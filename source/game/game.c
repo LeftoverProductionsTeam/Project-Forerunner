@@ -404,6 +404,9 @@ void game_tick(
 	profile_scope(game_tick_remove_quitting_players_section, remove_quitting_players_from_game();)
 	profile_scope(game_tick_allegiance_section, game_allegiance_update();)
 	HALO_PERF_BEGIN(_halo_perf_tick_units);
+	/* port: the speakers' mouths, before the units' update eases them shut
+	(game_sound.c; the sound manager moved them in the frames) */
+	game_sound_port_update_mouths();
 	profile_scope(game_tick_units_section, units_update();)
 	HALO_PERF_END(_halo_perf_tick_units);
 	/* (the host's actors drive the host's units, which a client of the
