@@ -1195,6 +1195,16 @@ lobbies and guests. Evidence is in `build/zombie-lan-verified-b6172c81`.
 Latest carries the tested runtime. Previous holds `552fb6e5`. Maps, receipts
 and owner settings retained their checksums.
 
+### Live camera as a guest
+
+Win64 `54ace63814d71d80c79da3101dca55daf728bfaabc0fbe83cee937fbead600ff`
+removed the hosting requirement for live camera controls. A joined Blood Gulch
+LAN client flew with Alt+M, moved its character with the camera parked after
+Alt+C, and returned to first person while host ticks advanced and the host
+view stayed independent. Private evidence is in
+`build/guest-camera-native-54ace638`. Public online gameplay was not separately
+tested. Latest carries the exact tested runtime and Previous holds `b6172c81`.
+
 ## Native camera review
 
 Win64 `ff104636916a076663a558e2094ccdc9582a547aff8d5b25e0b62d49c6b633b7`
