@@ -1171,6 +1171,19 @@ full native map presentation in playback remain open. Promoted the
 validated native writer to Latest with Previous `e15ab145`. Installed maps
 and configuration matched their prior hashes.
 
+### Regional live camera
+
+Win64 `552fb6e56ff59ff2d7971c8aed99ab8684e64c4568014b761799888e206063ca`
+opened the installed MegaWorld `fcfe9d44` / receipt `d7c07e86` through Extraction
+Play Solo. Native flight crossed from BSP 0 to 12 and back with the player
+stationary in BSP 0. With collision on, descent in BSP 12 stopped at Z -20.9.
+The separate normal-menu run verified bookmark recall, character movement
+under a parked view, and exit to first person. Evidence is in the
+`build/regional-machinima-{native,crossing}-552fb6e5` folders.
+Latest also includes the verified rebindable HUD toggle. Previous holds
+`deaca69b`, and the map, receipt and settings hashes stayed the same.
+Native regional recording review remains unavailable.
+
 ## Native camera review
 
 Win64 `ff104636916a076663a558e2094ccdc9582a547aff8d5b25e0b62d49c6b633b7`
