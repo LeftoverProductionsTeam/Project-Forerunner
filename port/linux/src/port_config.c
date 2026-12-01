@@ -3191,7 +3191,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Private OpenRemix FSR 3.1 upscaling. Choose off, quality, balanced or performance. HUD and weapons render at output resolution." },
 	{ "debug.pathtrace_temporal", _config_boolean, "true", "HALO_PATHTRACE_TEMPORAL", _environment_value, _platform_windows,
 		"Private OpenRemix temporal filtering at native resolution. FSR uses its own temporal resolve." },
-	{ "debug.pathtrace_samples", _config_integer, "1", "HALO_PATHTRACE_SAMPLES", _environment_value, _platform_windows,
+	{ "debug.pathtrace_samples", _config_integer, "2", "HALO_PATHTRACE_SAMPLES", _environment_value, _platform_windows,
 		"Private OpenRemix preview samples per pixel per frame. Clamped to 1–16. Higher values reduce noise and cost GPU time." },
 	{ "debug.pathtrace_material_textures", _config_boolean, "false", "HALO_PATHTRACE_TEXTURES", _environment_set_is_true, _platform_windows,
 		"Save native base textures and baked lightmaps next to a private BSP capture (Windows64). Up to 32 MiB." },

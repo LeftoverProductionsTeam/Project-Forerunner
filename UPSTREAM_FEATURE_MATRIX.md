@@ -515,6 +515,15 @@ saved Vulkan and Path Tracing from an OpenGL start. After restart,
 Blood Gulch used Vulkan and composited the traced world before the HUD.
 Evidence is under `build/vulkan-settings-release-check`.
 
+**Ultrawide tracing repair.** Win64 `a78e9ee1` shares the native raster
+projection with OpenRemix and uses ray-traced primary visibility. Fixed
+exposure, no provider bloom and two default samples reduce blown highlights
+and grain. Stock Blood Gulch reproduced overlapping silhouettes on the old
+build with and without FSR at 2560×1080, 8× MSAA and 80° FOV. In the repaired
+captures the overlapping silhouettes are gone in the checked views. Fine
+grain and missing baked-lightmap fidelity remain. Native-resolution and FSR
+Quality captures and logs are in `build/tracing-ultrawide-{baseline,repair}`.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |

@@ -288,6 +288,10 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	if (!status(preview.api.SetConfigVariable("rtx.native.backend", "pathtrace"), "select traced rendering") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "16" : "0"),
 			"set indirect lighting depth") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.primaryVisibility", "ray"), "trace primary visibility") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.autoExposure", "0"), "fix exposure") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.exposure", "0.86"), "set exposure") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bloom", "0"), "disable provider bloom") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.samples", samples_setting), "set samples per pixel") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.upscaler", want_fsr ? "fsr31" : "off"),
 			"select reconstruction mode") ||
@@ -769,16 +773,15 @@ static int upload_sky(short sky)
 	return TRUE;
 }
 
-int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_camera *camera)
+int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_frustum *frustum)
 {
 	const char *map = cache_file_loaded_map_name();
 	long tick = game_time_get();
 	remixapi_CameraInfo camera_info = {0};
-	remixapi_CameraInfoParameterizedEXT pose = {0};
 	remixapi_CameraTemporalEXT temporal = {0};
 	remixapi_InstanceInfo instance = {0};
 	remixapi_BackendCapabilitiesEXT capabilities = {0};
-	int new_scene, new_sky;
+	int new_scene, new_sky, column, row;
 	unsigned long camera_epoch = director_render_camera_epoch();
 
 	if (!structure || !map || !*map || !strcmp(map, "ui") || strlen(map) >= sizeof(preview.map))
@@ -814,22 +817,21 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 			map, bsp, sky, preview.mesh_generation, preview.history_generation);
 	}
 	temporal.historyResetEpoch = preview.history_generation;
-	pose.sType = REMIXAPI_STRUCT_TYPE_CAMERA_INFO_PARAMETERIZED_EXT;
-	pose.pNext = &temporal;
-	pose.position = (remixapi_Float3D){camera->position.x, camera->position.z, camera->position.y};
-	pose.forward = (remixapi_Float3D){camera->forward.i, camera->forward.k, camera->forward.j};
-	pose.up = (remixapi_Float3D){camera->up.i, camera->up.k, camera->up.j};
-	pose.right = (remixapi_Float3D){
-		pose.up.y * pose.forward.z - pose.up.z * pose.forward.y,
-		pose.up.z * pose.forward.x - pose.up.x * pose.forward.z,
-		pose.up.x * pose.forward.y - pose.up.y * pose.forward.x};
-	pose.aspect = (float)(camera->viewport_bounds.x1 - camera->viewport_bounds.x0) /
-		(camera->viewport_bounds.y1 - camera->viewport_bounds.y0);
-	pose.fovYInDegrees = camera->vertical_field_of_view * 57.2957795f;
-	pose.nearPlane = camera->z_near;
-	pose.farPlane = camera->z_far;
 	camera_info.sType = REMIXAPI_STRUCT_TYPE_CAMERA_INFO;
-	camera_info.pNext = &pose;
+	camera_info.pNext = &temporal;
+	/* Use the exact raster projection, including any view offsets. OpenRemix's
+	 * world Y/Z are swapped and its view depth is positive in front. */
+	for (column = 0; column < 4; ++column)
+	{
+		static const int halo_world_column[4] = {0, 2, 1, 3};
+		for (row = 0; row < 4; ++row)
+		{
+			camera_info.view[column][row] = row == 3 ? (column == 3 ? 1.0f : 0.0f) :
+				frustum->world_to_view.n[halo_world_column[column]][row] * (row == 2 ? -1.0f : 1.0f);
+			camera_info.projection[column][row] =
+				frustum->projection_matrix[column][row] * (column == 2 ? -1.0f : 1.0f);
+		}
+	}
 	instance.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
 	instance.mesh = preview.mesh;
 	instance.doubleSided = 1;
@@ -861,7 +863,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	return pathtrace_provider_traced;
 }
 #else
-struct render_camera;
+struct render_frustum;
 struct structure_bsp;
 struct win32_shared_frame_description;
 
@@ -873,9 +875,9 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	return 0;
 }
 
-int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_camera *camera)
+int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_frustum *frustum)
 {
-	(void)structure; (void)bsp; (void)sky; (void)camera;
+	(void)structure; (void)bsp; (void)sky; (void)frustum;
 	return -1;
 }
 

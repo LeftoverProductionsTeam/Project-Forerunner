@@ -4637,7 +4637,7 @@ static void bg_pathtrace_release(void)
 }
 
 static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp, short sky,
-	const struct render_camera *camera, short x0, short y0, short x1, short y1)
+	const struct render_frustum *frustum, short x0, short y0, short x1, short y1)
 {
 	const char *setting = config_string("display.world_tracing");
 	const char *path = config_string("debug.pathtrace_provider");
@@ -4729,7 +4729,7 @@ static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp
 			mode == bg_trace_path ? "path tracing" : "direct ray tracing");
 	}
 	bg_pathtrace_coverage_draws = 0;
-	frame = pathtrace_provider_draw(structure, bsp, sky, camera);
+	frame = pathtrace_provider_draw(structure, bsp, sky, frustum);
 	if (frame == pathtrace_provider_no_sky)
 		return FALSE;
 	if (frame == pathtrace_provider_error ||
