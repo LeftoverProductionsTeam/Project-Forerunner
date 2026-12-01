@@ -185,9 +185,22 @@ struct shader_model_definition
 
 struct shader_environment_diffuse_properties
 {
-	byte reserved_before_base_map[0x1C];
+	word flags;
+	byte reserved_before_base_map[0x1A];
 	struct tag_reference base_map;
-	byte reserved_before_texture_animation[0xB8];
+	byte reserved_before_detail[0x18];
+	short detail_function;
+	short pad_detail;
+	real primary_scale;
+	struct tag_reference primary;
+	real secondary_scale;
+	struct tag_reference secondary;
+	byte reserved_before_micro[0x18];
+	short micro_function;
+	short pad_micro;
+	real micro_scale;
+	struct tag_reference micro;
+	byte reserved_before_texture_animation[0x44];
 	short u_animation_function;
 	short pad_u_animation;
 	real u_animation_period;
@@ -266,6 +279,28 @@ long shader_environment_base_bitmap_group(const struct shader *shader, boolean *
 	/* The native environment setup uses this bit to enable alpha testing. */
 	*alpha_tested = TEST_FLAG(environment->flags, _shader_environment_alpha_tested_bit);
 	return environment->diffuse.base_map.index;
+}
+
+boolean shader_environment_get_detail(const struct shader *shader, struct shader_environment_detail *detail)
+{
+	const struct shader_environment_definition *environment;
+	const struct shader_environment_diffuse_properties *diffuse;
+
+	if (!shader || shader->base.type != _shader_type_environment)
+		return FALSE;
+	environment = SHADER_GET_ENVIRONMENT(shader);
+	diffuse = &environment->diffuse;
+	detail->groups[0] = diffuse->primary.index;
+	detail->groups[1] = diffuse->secondary.index;
+	detail->groups[2] = diffuse->micro.index;
+	detail->scales[0] = diffuse->primary_scale;
+	detail->scales[1] = diffuse->secondary_scale;
+	detail->scales[2] = diffuse->micro_scale;
+	detail->function = diffuse->detail_function;
+	detail->micro_function = diffuse->micro_function;
+	detail->blended = environment->type != 0;
+	detail->rescale = TEST_FLAG(diffuse->flags, 0);
+	return detail->groups[0] != NONE || detail->groups[1] != NONE || detail->groups[2] != NONE;
 }
 
 short shader_get_vertex_shader_permutation(

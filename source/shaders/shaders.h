@@ -30,6 +30,16 @@ struct render_animation
 short shader_get_vertex_shader_permutation(
 	struct shader const *shader);
 long shader_environment_base_bitmap_group(const struct shader *shader, boolean *alpha_tested);
+
+struct shader_environment_detail
+{
+	long groups[3];
+	real scales[3];
+	short function, micro_function;
+	boolean blended, rescale;
+};
+
+boolean shader_environment_get_detail(const struct shader *shader, struct shader_environment_detail *detail);
 boolean shader_is_mirror(
 	struct shader *shader);
 boolean shader_is_destructable(

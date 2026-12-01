@@ -524,6 +524,15 @@ captures the overlapping silhouettes are gone in the checked views. Fine
 grain and missing baked-lightmap fidelity remain. Native-resolution and FSR
 Quality captures and logs are in `build/tracing-ultrawide-{baseline,repair}`.
 
+**Layered world albedo.** Win64 `529b574e` combines the authored base,
+detail and microdetail layers for compatible opaque environment materials.
+The traced scene samples the combined albedo for direct and bounced light.
+Stock Blood Gulch uploaded ten layered textures within the 32 MiB budget.
+Matched-camera Ray Tracing and Path Tracing captures and logs are in
+`build/tracing-terrain-compare`. The supported inputs use whole repeats
+over a base UV tile. Bump maps, animated materials, baked irradiance and
+dynamic object transport retain their prior limits.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |

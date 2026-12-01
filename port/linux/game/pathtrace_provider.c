@@ -19,6 +19,7 @@
 #include "render/render_cameras.h"
 #include "render/render_sky_lighting.h"
 #include "shaders/shader_definitions.h"
+#include "shaders/shaders.h"
 #include "structures/structure_bsp_definitions.h"
 
 #define REMIX_WINAPI_NO_INCLUDE
@@ -57,8 +58,10 @@ enum
 
 struct preview_texture
 {
-	long group;
+	long group, detail_shader;
 	short page;
+	unsigned int width, height;
+	struct shader_environment_detail detail;
 	struct bitmap_data *bitmap;
 	const void *mcc_resource;
 	unsigned int mip, maximum_mip;
@@ -89,7 +92,7 @@ static struct
 		short page;
 		remixapi_MaterialHandle handle;
 	} emitters[maximum_preview_material_sections];
-	unsigned int texture_count, texture_bytes, mipmapped_textures, texture_levels, emitter_count;
+	unsigned int texture_count, texture_bytes, mipmapped_textures, texture_levels, emitter_count, layered_textures;
 	const struct structure_bsp *structure;
 	char map[128];
 	short bsp, sky;
@@ -191,7 +194,7 @@ static void retire_bsp(void)
 		if (texture->material[1]) preview.api.DestroyMaterial(texture->material[1]);
 		if (texture->handle) preview.api.DestroyTexture(texture->handle);
 	}
-	preview.texture_count = preview.texture_bytes = preview.mipmapped_textures = preview.texture_levels = preview.emitter_count = 0;
+	preview.texture_count = preview.texture_bytes = preview.mipmapped_textures = preview.texture_levels = preview.emitter_count = preview.layered_textures = 0;
 }
 
 void pathtrace_provider_close(void)
@@ -338,7 +341,7 @@ struct preview_mesh
 
 static unsigned int texture_level_texels(const struct preview_texture *texture, unsigned int mip)
 {
-	return MAX(texture->bitmap->width >> mip, 1) * MAX(texture->bitmap->height >> mip, 1);
+	return MAX(texture->width >> mip, 1) * MAX(texture->height >> mip, 1);
 }
 
 static unsigned int texture_size(const struct preview_texture *texture)
@@ -350,13 +353,23 @@ static unsigned int texture_size(const struct preview_texture *texture)
 	return texels * sizeof(pixel32);
 }
 
+static long detail_shader(const struct pathtrace_material *material, struct shader_environment_detail *detail)
+{
+	/* Keep native cutout masks on the unmodified bitmap path. */
+	if (!material->alpha_tested && shader_environment_get_detail(shader_definition_get(material->shader), detail))
+		return material->shader;
+	return NONE;
+}
+
 static unsigned int find_texture(const struct pathtrace_material *material)
 {
+	struct shader_environment_detail detail;
+	long shader = detail_shader(material, &detail);
 	unsigned int i;
 
 	for (i = 0; i < preview.texture_count; i++)
 		if (preview.textures[i].group == material->diffuse_group &&
-			preview.textures[i].page == material->diffuse_bitmap)
+			preview.textures[i].page == material->diffuse_bitmap && preview.textures[i].detail_shader == shader)
 			break;
 	return i;
 }
@@ -400,6 +413,9 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	texture = &preview.textures[i];
 	memset(texture, 0, sizeof(*texture));
 	texture->bitmap = bitmap;
+	texture->width = bitmap->width;
+	texture->height = bitmap->height;
+	texture->detail_shader = detail_shader(material, &texture->detail);
 #ifdef HALO_BGFX
 	texture->mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
 	if (texture->mcc_resource)
@@ -413,6 +429,20 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 		bitmap->height >> texture->mip > maximum_preview_texture_side)
 		return TRUE;
 
+	if (texture->detail_shader != NONE && bitmap->width <= maximum_preview_texture_side &&
+		bitmap->height <= maximum_preview_texture_side)
+	{
+		texture->width = MIN(maximum_preview_texture_side, 2 * bitmap->width);
+		texture->height = MIN(maximum_preview_texture_side, 2 * bitmap->height);
+		while (MAX(texture->width, texture->height) >> texture->maximum_mip > 1)
+			++texture->maximum_mip;
+	}
+	else
+	{
+		/* Keep the cache key even when the bounded bake cannot run. */
+		memset(&texture->detail, 0, sizeof(texture->detail));
+		texture->detail.groups[0] = texture->detail.groups[1] = texture->detail.groups[2] = NONE;
+	}
 	texture->group = material->diffuse_group;
 	texture->page = material->diffuse_bitmap;
 	texture->hash = 0x100000000ULL + (preview.mesh_generation << 16) + i;
@@ -437,7 +467,7 @@ static int read_texture_pixels(const struct preview_texture *texture, pixel32 *p
 
 			if (!mcc_texture_bridge_decode_mip(texture->mcc_resource, mip, width, height, pixels))
 				return FALSE;
-			pixels += texture_level_texels(texture, mip);
+			pixels += width * height;
 		}
 		return TRUE;
 	}
@@ -451,20 +481,173 @@ static int read_texture_pixels(const struct preview_texture *texture, pixel32 *p
 	return TRUE;
 }
 
+
+struct preview_texture_layer
+{
+	pixel32 *pixels;
+	unsigned int width, height;
+	float repeat_u, repeat_v;
+};
+
+static int read_texture_layer(struct bitmap_data *bitmap, struct preview_texture_layer *layer)
+{
+	struct preview_texture source = {0};
+
+	if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
+		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
+		return FALSE;
+	source.bitmap = bitmap;
+	source.width = layer->width = bitmap->width;
+	source.height = layer->height = bitmap->height;
+#ifdef HALO_BGFX
+	source.mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
+#endif
+	layer->pixels = malloc(texture_size(&source));
+	if (!layer->pixels)
+		return FALSE;
+	if (read_texture_pixels(&source, layer->pixels))
+		return TRUE;
+	free(layer->pixels);
+	layer->pixels = NULL;
+	return FALSE;
+}
+
+static void sample_layer(const struct preview_texture_layer *layer, float u, float v, float neutral, float channels[4])
+{
+	unsigned int channel;
+	float x, y;
+	int x0, y0, x1, y1;
+	pixel32 p00, p01, p10, p11;
+	if (!layer->pixels)
+	{
+		for (channel = 0; channel < 4; ++channel)
+			channels[channel] = neutral;
+		return;
+	}
+	u *= layer->repeat_u;
+	v *= layer->repeat_v;
+	x = (u - floorf(u)) * layer->width - 0.5f;
+	y = (v - floorf(v)) * layer->height - 0.5f;
+	x0 = (int)floorf(x);
+	y0 = (int)floorf(y);
+	x -= x0;
+	y -= y0;
+	x0 = (x0 + layer->width) % layer->width;
+	y0 = (y0 + layer->height) % layer->height;
+	x1 = (x0 + 1) % layer->width;
+	y1 = (y0 + 1) % layer->height;
+	p00 = layer->pixels[y0 * layer->width + x0];
+	p01 = layer->pixels[y0 * layer->width + x1];
+	p10 = layer->pixels[y1 * layer->width + x0];
+	p11 = layer->pixels[y1 * layer->width + x1];
+	for (channel = 0; channel < 4; ++channel)
+	{
+		unsigned int shift = channel * 8;
+		float top = (1.0f - x) * ((p00 >> shift) & 255) + x * ((p01 >> shift) & 255);
+		float bottom = (1.0f - x) * ((p10 >> shift) & 255) + x * ((p11 >> shift) & 255);
+		channels[channel] = ((1.0f - y) * top + y * bottom) / 255.0f;
+	}
+}
+
+static float blend_detail(float base, float detail, short function)
+{
+	switch (function)
+	{
+	case 0: return MIN(base * detail * 2.0f, 1.0f);
+	case 1: return base * detail;
+	case 2: return PIN(base + detail * 2.0f - 1.0f, 0.0f, 1.0f);
+	default: return base;
+	}
+}
+
+static int read_layered_texture(const struct preview_texture *texture, pixel32 *pixels, int *composed)
+{
+	struct preview_texture_layer base = {0}, layers[3] = {{0}};
+	const struct shader_environment_detail *detail = &texture->detail;
+	unsigned int i, x, y, width = MAX(texture->width >> texture->mip, 1);
+	unsigned int height = MAX(texture->height >> texture->mip, 1);
+
+	base.repeat_u = base.repeat_v = 1.0f;
+	if (!read_texture_layer(texture->bitmap, &base))
+		return FALSE;
+	for (i = 0; i < NUMBEROF(layers); ++i)
+	{
+		const struct bitmap_group *group;
+		struct bitmap_data *bitmap;
+		float u = detail->scales[i], v = u;
+		if (detail->groups[i] == NONE || !isfinite(u) || u <= 0.0f)
+			continue;
+		group = bitmap_group_get(detail->groups[i]);
+		if (!group || group->bitmaps.count <= 0)
+			continue;
+		bitmap = bitmap_group_try_and_get_bitmap(detail->groups[i], texture->page % group->bitmaps.count);
+		if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
+			continue;
+		if (detail->rescale)
+		{
+			u *= (float)base.width / bitmap->width;
+			v *= (float)base.height / bitmap->height;
+		}
+		/* One base tile can only encode detail that repeats at its edges. */
+		if (u < 1.0f || u > 128.0f || v < 1.0f || v > 128.0f ||
+			fabsf(u - roundf(u)) > 0.001f || fabsf(v - roundf(v)) > 0.001f)
+			continue;
+		layers[i].repeat_u = roundf(u);
+		layers[i].repeat_v = roundf(v);
+		*composed |= read_texture_layer(bitmap, &layers[i]);
+	}
+	for (y = 0; y < height; ++y)
+		for (x = 0; x < width; ++x)
+		{
+			float u = (x + 0.5f) / width, v = (y + 0.5f) / height;
+			float albedo[4], primary[4], secondary[4], micro[4], weight;
+			unsigned int channel;
+			pixel32 color;
+			sample_layer(&base, u, v, 1.0f, albedo);
+			sample_layer(&layers[0], u, v, detail->function == 1 ? 1.0f : 0.5f, primary);
+			sample_layer(&layers[1], u, v, detail->function == 1 ? 1.0f : 0.5f, secondary);
+			sample_layer(&layers[2], u, v, detail->micro_function == 1 ? 1.0f : 0.5f, micro);
+			/* Halo selects the detail mask from the base for blended surfaces
+			 * and from the secondary detail for regular environment shaders. */
+			weight = detail->blended ? albedo[3] : (layers[1].pixels ? secondary[3] : 1.0f);
+			color = (pixel32)(albedo[3] * 255.0f + 0.5f) << 24;
+			for (channel = 0; channel < 3; ++channel)
+			{
+				float value = albedo[channel];
+				if (layers[0].pixels || layers[1].pixels)
+					value = blend_detail(value, primary[channel] * weight + secondary[channel] * (1.0f - weight),
+						detail->function);
+				if (layers[2].pixels)
+					value = blend_detail(value, micro[channel], detail->micro_function);
+				color |= (pixel32)(value * 255.0f + 0.5f) << (channel * 8);
+			}
+			pixels[y * width + x] = color;
+		}
+	free(base.pixels);
+	for (i = 0; i < NUMBEROF(layers); ++i)
+		if (layers[i].pixels)
+			free(layers[i].pixels);
+	return TRUE;
+}
+
 static void upload_texture(struct preview_texture *texture)
 {
 	remixapi_TextureInfo info = {0};
-	unsigned int width = MAX(texture->bitmap->width >> texture->mip, 1);
-	unsigned int height = MAX(texture->bitmap->height >> texture->mip, 1);
+	remixapi_TextureInfoGenerateMipsEXT mips = {0};
+	unsigned int width = MAX(texture->width >> texture->mip, 1);
+	unsigned int height = MAX(texture->height >> texture->mip, 1);
 	unsigned int bytes = texture_size(texture);
 	pixel32 *pixels;
+	int composed = FALSE;
+	int layered = texture->detail.groups[0] != NONE || texture->detail.groups[1] != NONE || texture->detail.groups[2] != NONE;
 
 	if (bytes > maximum_preview_texture_bytes - preview.texture_bytes)
 		return;
-	pixels = malloc(bytes);
+	pixels = malloc(layered ? width * height * sizeof(pixel32) : bytes);
 	if (!pixels)
 		return;
-	if (read_texture_pixels(texture, pixels))
+	if (layered ?
+		read_layered_texture(texture, pixels, &composed) : read_texture_pixels(texture, pixels))
 	{
 		info.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
 		info.hash = texture->hash;
@@ -475,10 +658,21 @@ static void upload_texture(struct preview_texture *texture)
 		info.format = REMIXAPI_FORMAT_B8G8R8A8_SRGB;
 		info.data = pixels;
 		info.dataSize = bytes;
+		if (layered)
+		{
+			mips.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_GENERATE_MIPS_EXT;
+			mips.generate = 1;
+			info.pNext = &mips;
+			info.mipLevels = 1;
+			info.dataSize = width * height * sizeof(pixel32);
+		}
 		if (status(preview.api.CreateTexture(&info, &texture->handle), "upload base bitmap"))
 		{
+			preview.layered_textures += composed;
+			if (composed)
+				platform_log("OpenRemix preview: layered albedo shader %08lx at %ux%u", (unsigned long)texture->detail_shader, width, height);
 			preview.texture_bytes += bytes;
-			preview.texture_levels += info.mipLevels;
+			preview.texture_levels += texture->maximum_mip - texture->mip + 1;
 			preview.mipmapped_textures += texture->mip != 0;
 		}
 	}
@@ -699,6 +893,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (preview.scene_unlit)
 	{
 		preview.texture_count = 0;
+		preview.layered_textures = 0;
 		free(upload);
 		platform_log("OpenRemix preview: map %s BSP %d, keeping native baked lighting (no traceable lights)",
 			preview.map, preview.bsp);
@@ -720,8 +915,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 		free((void *)upload->surfaces[i].indices_values);
 	}
 	if (mesh)
-		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u base texture bytes, %u coarser textures, %u uploaded mip levels, %u radiosity materials)",
-			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.emitter_count);
+		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u base texture bytes, %u coarser textures, %u uploaded mip levels, %u layered textures, %u radiosity materials)",
+			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.layered_textures, preview.emitter_count);
 	free(upload);
 	preview.mesh = mesh;
 	return mesh != NULL;
