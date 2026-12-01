@@ -93,6 +93,7 @@ or one with no one else in it keeps the host's console as ever. FALSE on a
 build without internet hosting */
 boolean network_game_host_cheats_refused(
 	void);
+boolean network_game_host_allows_detached_camera(void);
 /**
  * @brief Whether game.start_with_one_player (or its older name,
  * debug.solo_game) is on (port/linux/src/port_config.c): a game this
