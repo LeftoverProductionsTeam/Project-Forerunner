@@ -5,6 +5,17 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Chupathingy presentation ragdolls
+
+The Windows x64 backend comes from BirchWoodGod and ChupathingyCE at
+`7d6cf0d4c4835bf64b8e3b5ca202c2452087608b`. The latest change to its rig and
+death-animation handoff is `5df89f01d5fa783020b6d6fe76c4456c42a96fb8`.
+The C bridge retains GPL-3.0-or-later notices. The unmodified Jolt Physics 5.5.0
+vendor tree retains its MIT license. Forerunner uses the existing Gameplay
+setting and the renderer pose path. Its single native Jolt world simulates
+limp bodies in the foreground BSP. Other regional simulation slots use the
+classic death pose. Other platforms retain their existing backend.
+
 ## Foundation and provenance
 
 The selected Windows x86 foundation is FractumSeraph's combined OpenCE/Chupathingy tree at

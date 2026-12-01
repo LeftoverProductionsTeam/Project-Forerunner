@@ -66,6 +66,10 @@ symbols in this file:
 
 /* ---------- headers */
 
+#ifdef HALO_PORT_RAGDOLLS
+#include "ragdolls.h"
+#endif
+
 #include "cseries.h"
 #include "cseries_windows.h"
 #include "real_math.h"
@@ -597,6 +601,9 @@ void game_time_update(
 					{
 						HALO_PERF_BEGIN(_halo_perf_tick);
 						game_tick();
+#ifdef HALO_PORT_RAGDOLLS
+						ragdolls_tick();
+#endif
 						HALO_PERF_END(_halo_perf_tick);
 						HALO_PERF_COUNT(_halo_perf_ticks, 1);
 						profile_scope(game_time_render_interpolation_tick_section, render_interpolation_tick();)

@@ -645,6 +645,9 @@ symbols in this file:
 
 #include "cseries.h"
 #include "biped_ragdoll.h"
+#ifdef HALO_PORT_RAGDOLLS
+#include "ragdolls.h"
+#endif
 #include "infection.h" /* port: port/linux/game/infection.c */
 #include "extraction.h" /* port: incapacitated bodies cannot pick up weapons */
 #include "units.h"
@@ -2868,6 +2871,9 @@ void unit_died(
 	if (!feigned)
 	{
 		unit->unit.feign_death_timer = 0;
+#ifdef HALO_PORT_RAGDOLLS
+		ragdolls_unit_died(unit_index);
+#endif
 	}
 	else
 	{
@@ -7648,7 +7654,7 @@ void unit_damage_aftermath(
 
 	if (lethal || feigned)
 	{
-#ifdef HALO_PRESENTATION_RAGDOLLS
+#if defined(HALO_PRESENTATION_RAGDOLLS) && !defined(HALO_PORT_RAGDOLLS)
 		if (lethal && unit->object.type == _object_type_biped)
 			biped_ragdoll_note_killing_blow(unit_index, &damage_data->epicenter,
 				&damage_data->direction, damage_definition->instantaneous_acceleration);

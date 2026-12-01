@@ -4531,7 +4531,7 @@ boolean biped_update(
 
 		if (TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
 		{
-#ifdef HALO_PRESENTATION_RAGDOLLS
+#if defined(HALO_PRESENTATION_RAGDOLLS) && !defined(HALO_PORT_RAGDOLLS)
 			biped_ragdoll_update(biped_index);
 #endif
 			biped_update_dead(biped_index, &animation);

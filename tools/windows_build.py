@@ -642,6 +642,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
         ffmpeg_inputs = [ffmpeg_stamp, *ffmpeg_archives]
     # the bgfx renderer (tools/bgfx_build.py): its libraries, and the define
     # and headers of the platform units (d3d8_gl.c, sdl_platform.c)
+    use_jolt = target.name == "windows64" and not target.server
     use_bgfx = target.bgfx and not target.server and bgfx_available(sln)
     use_openxr = target.name == "windows64" and getattr(sln, "with_openxr", False)
     if use_openxr and not use_bgfx:
@@ -721,6 +722,17 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             # Windows SDK, which has headers of the same names
             f"-I{XDK_INCLUDE}",
         ])
+        ragdoll_hooks = {
+            "source/game/game.c", "source/game/game_time.c", "source/objects/damage.c",
+            "source/render/render_objects.c", "source/saved games/game_state.c",
+            "source/units/bipeds.c", "source/units/units.c",
+            "port/linux/game/biped_ragdoll.c", "port/linux/game/ragdolls.c",
+            "port/linux/game/render_interpolation.c",
+        }
+
+        def game_unit_flags(source: Path) -> str:
+            return f"{game_cflags} -DHALO_PORT_RAGDOLLS" if use_jolt and source.as_posix() in ragdoll_hooks else game_cflags
+
         for source in game_sources(linux_config):
             if source.as_posix() in excluded:
                 continue
@@ -728,7 +740,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 # (the build's information, main_build_identity)
                 add_object(source, f"{game_cflags} {build_info_defines(getattr(sln, 'port_release', False))}")
             else:
-                add_object(source, game_cflags)
+                add_object(source, game_unit_flags(source))
         for source in sorted(Path(linux_config["game_sources"]).glob("*.c")):
             if source.name == "pathtrace_provider.c" and target.name == "windows64":
                 provider_flags = ["-Iport/windows/include"]
@@ -741,7 +753,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                     provider_flags += [*bgfx_include_flags(), "-DHALO_OPENREMIX_SDK", f"-I{_quote(sdk_include)}"]
                 add_object(source, f"{game_cflags} {' '.join(provider_flags)}")
             else:
-                add_object(source, game_cflags)
+                add_object(source, game_unit_flags(source))
         # the dedicated server's director, with the game browser (server/)
         if getattr(sln, "game_browser", False):
             for source in sorted(Path("server/src").glob("*.c")):
@@ -891,6 +903,22 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
         # (port/include/halo_math.h)
         for source in musl_math_sources():
             add_object(source, musl_math_cflags(abi))
+
+        if use_jolt:
+            jolt = Path("port/third_party/jolt")
+            sources = (jolt / "Jolt/Jolt.cmake").read_text(encoding="utf-8")
+            sources = sources.split("set(JOLT_PHYSICS_SRC_FILES", 1)[1].split("\n)", 1)[0]
+            units = [line.strip().removeprefix("${JOLT_PHYSICS_ROOT}/") for line in sources.splitlines()
+                     if line.strip().endswith(".cpp")]
+            jolt_flags = " ".join([f"--target={target.triple}", march_flag(sln), "-gcodeview", "-std=c++17",
+                                   OPTIMISATION, "-g", "-fno-rtti", "-fno-exceptions", "-ffp-contract=off",
+                                   "-fno-strict-aliasing", "-D_HAS_EXCEPTIONS=0", "-D_CRT_SECURE_NO_WARNINGS",
+                                   "-DNDEBUG", "-DHALO_JOLT", f"-I{jolt}", "-w"])
+            omitted = {"Core/JobSystemThreadPool.cpp", "Physics/StateRecorderImpl.cpp"}
+            for unit in units:
+                if unit not in omitted:
+                    add_object(jolt / "Jolt" / unit, jolt_flags)
+            add_object(Path(linux_config["game_sources"]) / "physics_jolt.cpp", jolt_flags)
 
         n.build(
             outputs=output,

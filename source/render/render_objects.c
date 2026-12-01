@@ -106,6 +106,9 @@ symbols in this file:
 #include "objects/widgets/widgets.h"
 #include "units/units.h"
 #include "biped_ragdoll.h"
+#ifdef HALO_PORT_RAGDOLLS
+#include "ragdolls.h"
+#endif
 #include "models/models.h"
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
@@ -687,6 +690,12 @@ static void find_rendered_foreground_objects(void)
 		object_unmarked_function,
 		object_mark_function);
 
+#ifdef HALO_PORT_RAGDOLLS
+	render_object_globals.rendered_object_count += ragdolls_find_rendered(
+		&render_object_globals.rendered_object_indices[render_object_globals.rendered_object_count],
+		MAXIMUM_RENDERED_OBJECTS - render_object_globals.rendered_object_count,
+		object_unmarked_function, object_mark_function);
+#endif
 	object_marker_end();
 }
 
@@ -803,7 +812,7 @@ static void render_object_list(
 		(overshield_effect.c), so they are not copied again */
 		real const *shown_functions = object->object.outgoing_function_values;
 
-#ifdef HALO_PRESENTATION_RAGDOLLS
+#if defined(HALO_PRESENTATION_RAGDOLLS) && !defined(HALO_PORT_RAGDOLLS)
 		if (!legs && object->object.type == _object_type_biped &&
 			TEST_FLAG(object->object.damage_flags, _object_dead_bit))
 		{

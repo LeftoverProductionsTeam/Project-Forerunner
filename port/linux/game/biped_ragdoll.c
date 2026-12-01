@@ -11,7 +11,7 @@
 
 #include "biped_ragdoll.h"
 
-#ifdef HALO_PRESENTATION_RAGDOLLS
+#if defined(HALO_PRESENTATION_RAGDOLLS) && !defined(HALO_PORT_RAGDOLLS)
 #include "cseries/profile.h"
 #include "cutscene/cinematics.h"
 #include "game/game.h"

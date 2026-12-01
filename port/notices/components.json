@@ -14,6 +14,24 @@
   },
   "components": [
     {
+      "name": "Jolt Physics",
+      "use": "Presentation-only rigid-body ragdolls in the Windows x64 game.",
+      "source": "https://github.com/jrouwe/JoltPhysics (v5.5.0, vendored by ChupathingyCE)",
+      "copyright": [
+        "Copyright 2021 Jorrit Rouwe"
+      ],
+      "license": "MIT",
+      "files": [
+        "port/third_party/jolt/LICENSE"
+      ],
+      "packages": [
+        "game"
+      ],
+      "covers": [
+        "port/third_party/jolt"
+      ]
+    },
+    {
       "name": "SDL3",
       "use": "The game's window, input, sound and files (beside the game on Linux and Windows, inside the app on macOS and Android).",
       "source": "https://github.com/libsdl-org/SDL (release 3.4.16)",

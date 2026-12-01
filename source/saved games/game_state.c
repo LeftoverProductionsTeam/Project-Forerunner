@@ -96,6 +96,9 @@ symbols in this file:
 
 #include "cseries.h"
 #include "biped_ragdoll.h"
+#ifdef HALO_PORT_RAGDOLLS
+#include "ragdolls.h"
+#endif
 #include "cseries_windows.h"
 #include "cseries/errors.h"
 #include "real_math.h"
@@ -284,7 +287,9 @@ static void game_state_call_before_load_procs(
 	game_state_before_load_proc *proc = before_load_procs;
 	long i;
 
-#ifdef HALO_PRESENTATION_RAGDOLLS
+#ifdef HALO_PORT_RAGDOLLS
+	ragdolls_reset();
+#elif defined(HALO_PRESENTATION_RAGDOLLS)
 	biped_ragdoll_reset();
 #endif
 	for (i =NUMBEROF(before_load_procs); i>0; i--, proc++)
