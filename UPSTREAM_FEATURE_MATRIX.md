@@ -509,6 +509,12 @@ menu input, captures and runtime logs. This is a Windows Vulkan preview
 for supported NVIDIA GPUs. Dynamic object lighting, baked-lightmap
 fidelity, VR, split-screen and wider hardware coverage remain open.
 
+Windows64 build `1713d483` restores the Renderer row by passing the
+actual bgfx build flag to the menu compiler. The ordinary Settings menu
+saved Vulkan and Path Tracing from an OpenGL start. After restart,
+Blood Gulch used Vulkan and composited the traced world before the HUD.
+Evidence is under `build/vulkan-settings-release-check`.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |

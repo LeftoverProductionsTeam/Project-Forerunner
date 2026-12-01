@@ -752,6 +752,9 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                             raise SystemExit(f"OpenRemix SDK is missing {header}")
                     provider_flags += [*bgfx_include_flags(), "-DHALO_OPENREMIX_SDK", f"-I{_quote(sdk_include)}"]
                 add_object(source, f"{game_cflags} {' '.join(provider_flags)}")
+            elif source.name == "menu_tags.c" and use_bgfx:
+                # Match the renderer compiled into the platform units.
+                add_object(source, f"{game_cflags} -DHALO_BGFX")
             else:
                 add_object(source, game_unit_flags(source))
         # the dedicated server's director, with the game browser (server/)
