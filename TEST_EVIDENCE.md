@@ -1129,6 +1129,22 @@ and one-slot fallback. Actual multi-neighbor junction rendering and foreground
 selection for split-screen terrain remain open. The existing
 `scenario_illumination_at_point` is an unused constant-output placeholder.
 
+## Chupathingy Jolt ragdolls
+
+Win64 `e68b94702b66c5ea2d983b075eaddd0a33f5fa9abad38425f69258c676deecad`
+shows Gameplay > Ragdolls Off by default. Switching to On saves
+`game.ragdolls`. In normal Silent Cartographer `a6e2ae62` gameplay, six
+14-body Grunt rigs took over from their death animations and came to rest.
+The local Blood Gulch pair with the host Off and the guest On agreed on
+native kills and deaths. The guest's 16-body multiplayer rigs came to rest
+while the host stayed on classic poses. That pair used the existing
+network test death trigger. Co-op, custom rigs and nonforeground regional
+ragdolls are outside this check.
+
+Evidence is in `build/ragdolls-{gameplay,beach,network-native}-e68b9470`.
+Latest has the tested executable. Previous holds `54ace638`. Both released
+mod maps, the campaign map and owner settings retained their checksums.
+
 ## Product Completion V3 — Live Machinima
 
 The exact Win64 camera build `e15ab1455839a1426e6525132d35eb05efa41c9e5bd12c11891e09f7849ca81b`
