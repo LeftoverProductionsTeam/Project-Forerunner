@@ -1755,6 +1755,27 @@ short collision_move_point(
 	return collision_count;
 }
 
+/* Sweep native terrain even when the camera's BSP has only a render binding. */
+void collision_move_structure_sphere(struct structure_bsp const *structure, short bsp,
+	real_point3d const *position, real_vector3d const *displacement, real radius, real_point3d *clipped_position)
+{
+	struct collision_bsp const *terrain = collision_structure_geometry(structure);
+	struct collision_bsp_test_sphere_result sphere;
+	struct collision_feature_list features;
+	struct collision_plane contact;
+	real_vector3d clipped_velocity;
+	real_point3d center;
+
+	*clipped_position = *position;
+	if (!terrain)
+		return;
+	point_from_line3d(position, displacement, 0.5f, &center);
+	collision_features_new(&features);
+	collision_collect_bsp_features(terrain, breakable_surface_flags_in_bsp(bsp), TRUE,
+		&center, magnitude3d(displacement) * 0.5f + radius + 0.0625f, 0.f, radius, &sphere, &features);
+	collision_move_point(position, displacement, &features, clipped_position, &clipped_velocity, 1, &contact);
+}
+
 short collision_move_bsp_pill(
 	short bsp,
 	unsigned long flags,

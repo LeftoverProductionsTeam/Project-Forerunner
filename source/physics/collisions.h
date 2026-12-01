@@ -133,6 +133,8 @@ struct structure_bsp;
 boolean collision_structure_bsp_line_clear(
 	short structure_bsp_index, unsigned long flags,
 	real_point3d const *from, real_point3d const *to);
+void collision_move_structure_sphere(struct structure_bsp const *structure, short bsp,
+	real_point3d const *position, real_vector3d const *displacement, real radius, real_point3d *clipped_position);
 boolean collision_object_blocks_pill(long object_index, real_point3d const *base, real height, real width);
 boolean collision_structure_blocks_pill(
 	struct structure_bsp const *structure, short structure_bsp_index,

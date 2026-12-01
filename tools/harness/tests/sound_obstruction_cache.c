@@ -37,6 +37,9 @@ struct scenario { struct { long count; } structure_bsp_references; };
 static struct scenario camera_scenario = {{3}};
 static struct structure_bsp camera_regions[] = {{0.f, 1.f}, {1.f, 2.f}, {2.f, 3.f}};
 static short followed_bsp = NONE;
+static short machinima_bsp = NONE;
+#define HALO_GAME_BROWSER 1
+static short director_machinima_camera_bsp(short player) { return player == 0 ? machinima_bsp : NONE; }
 static boolean regional_scene = TRUE;
 static struct scenario const *global_scenario_try_and_get(void) { return &camera_scenario; }
 static boolean scenario_uses_regional_gameplay(struct scenario const *scenario) { return scenario && regional_scene; }
@@ -89,6 +92,19 @@ int main(int argc, char **argv)
 		CHECK(observer_get_camera_bsp(0, &position, TRUE) == 1, "detached rendering lost the preview");
 		regional_scene = FALSE;
 		CHECK(observer_get_camera_bsp(0, &position, TRUE) == 0, "classic camera lost foreground");
+	}
+	CASE("detached-overlap")
+	{
+		real_point3d position = {.x = 0.9f};
+		camera_regions[1].min_x = 0.8f;
+		machinima_bsp = 1;
+		CHECK(observer_get_camera_bsp(0, &position, TRUE) == 1, "overlap reverted to the body foreground");
+		CHECK(observer_get_camera_bsp(0, &position, FALSE) == 0, "preview became a simulation hold");
+		position.x = 0.7f;
+		CHECK(observer_get_camera_bsp(0, &position, TRUE) == 0, "preferred camera BSP did not contain the eye");
+		position.x = 0.9f;
+		followed_bsp = 0;
+		CHECK(observer_get_camera_bsp(0, &position, TRUE) == 0, "camera preference overrode followed unit");
 	}
 	CASE("unloaded-followed-unit")
 	{

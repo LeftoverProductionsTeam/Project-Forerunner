@@ -1320,6 +1320,12 @@ short observer_get_camera_bsp(short local_player_index, real_point3d const *posi
 		if (bsp != NONE && (!allow_preview || bsp == foreground || scenario_structure_bsp_preview(bsp, FALSE)))
 			return bsp;
 	}
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+	bsp = director_machinima_camera_bsp(local_player_index);
+	if (bsp != NONE && scenario_structure_bsp_contains_point(allow_preview ?
+		scenario_structure_bsp_preview(bsp, FALSE) : scenario_structure_bsp_try_and_get(bsp), position))
+		return bsp;
+#endif
 	if (scenario_structure_bsp_contains_point(global_structure_bsp_get(), position))
 		return foreground;
 	for (bsp = 0; bsp < MIN(scenario->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO); bsp++)

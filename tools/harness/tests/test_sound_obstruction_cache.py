@@ -10,7 +10,7 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 from harness.audio import manager_types
 
 CASES = ['moving', 'next-tick', 'listener', 'region', 'regional-listeners', 'regional-source-move',
-         'tracked-origin', 'slot', 'impulse', 'out-of-range', 'detached-listener', 'unloaded-followed-unit']
+         'tracked-origin', 'slot', 'impulse', 'out-of-range', 'detached-listener', 'detached-overlap', 'unloaded-followed-unit']
 NEGATIVE_CONTROLS = {
     'keyed-on-position': ('entry->local_player_index != local_player_index)',
                           'entry->local_player_index != local_player_index ||\n\t\tsource->location.position.x != 2.f)',

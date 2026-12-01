@@ -228,6 +228,7 @@ static boolean director_update_controls(
 static long forge_flight_unit = NONE;
 static long forge_monitor_biped = NONE;
 static boolean machinima_active;
+static short machinima_bsp = NONE;
 #ifndef HALO_SERVER
 static boolean machinima_reviewing;
 static boolean machinima_review_was_paused;
@@ -875,13 +876,41 @@ static void director_forge_flight_update(struct flying_camera *camera,
 	flying_camera_update(camera, controls, command);
 	if (controls->active && (!machinima_active || machinima_collision))
 	{
+		short bsp = machinima_active ? observer_get_camera_bsp(0, &origin, TRUE) : NONE;
 		vector_from_points3d(&origin, &camera->position, &displacement);
-		collision_move_sphere(FLAG(_collision_test_structure_bit), &origin, &displacement, 0.20f,
-			NONE, &camera->position, &clipped_velocity, 1, &contact);
+		if (bsp != NONE && bsp != global_structure_bsp_index_get())
+		{
+			collision_move_structure_sphere(scenario_structure_bsp_preview(bsp, FALSE), bsp,
+				&origin, &displacement, 0.20f, &camera->position);
+		}
+		else
+		{
+			collision_move_sphere(FLAG(_collision_test_structure_bit), &origin, &displacement, 0.20f,
+				NONE, &camera->position, &clipped_velocity, 1, &contact);
+		}
 		command->position = camera->position;
 	}
 	if (machinima_active)
+	{
+		if (controls->active && scenario_uses_regional_gameplay(global_scenario_get()))
+		{
+			short bsp = observer_get_camera_bsp(0, &origin, TRUE);
+			vector_from_points3d(&origin, &camera->position, &displacement);
+			if (normalize3d(&displacement) > 0.f)
+			{
+				short next = players_visible_bsp_neighbor(bsp, &origin, &displacement, TRUE, NONE);
+				/* The authored, same-coordinate switch disambiguates overlap.
+				 * Starting inside its volume does not immediately switch back. */
+				if (next != NONE && players_position_crosses_bsp_route(bsp, next, &camera->position) &&
+					!players_position_crosses_bsp_route(bsp, next, &origin) &&
+					scenario_structure_bsp_contains_point(scenario_structure_bsp_preview(next, FALSE), &camera->position))
+					machinima_bsp = next;
+				else
+					machinima_bsp = observer_get_camera_bsp(0, &camera->position, TRUE);
+			}
+		}
 		command->timer = machinima_character_input ? 0.f : machinima_smoothing;
+	}
 	if (forge_monitor_biped != NONE)
 	{
 		/* Keep the Monitor below and just to the left of the placement ray. */
@@ -950,6 +979,11 @@ boolean director_machinima_active(short local_player_index)
 	return local_player_index == 0 && machinima_active;
 }
 
+short director_machinima_camera_bsp(short local_player_index)
+{
+	return director_machinima_active(local_player_index) ? machinima_bsp : NONE;
+}
+
 boolean director_machinima_reviewing(short local_player_index)
 {
 #ifdef HALO_SERVER
@@ -965,8 +999,7 @@ static boolean director_machinima_allowed(void)
 
 	if (!scenario || !game_in_progress() || cinematic_in_progress() ||
 		*director_camera_scripted || local_player_get_next(0) != NONE ||
-		scenario_uses_regional_gameplay(scenario) || forge_flight_unit != NONE ||
-		network_game_forge_hosting())
+		forge_flight_unit != NONE || network_game_forge_hosting())
 		return FALSE;
 #ifdef HALO_OPENXR
 	if (vr_openxr_running())
@@ -1014,8 +1047,11 @@ static void director_machinima_ease(real_vector2d input, real seconds)
 static boolean director_update_camera_review(unsigned int pressed, real seconds)
 {
 	boolean toggle = (pressed & HALO_MACHINIMA_REVIEW) != 0;
+	/* Native review does not restore region ownership from the recording yet. */
+	boolean allowed = (toggle || machinima_reviewing) && director_machinima_allowed() &&
+		!scenario_uses_regional_gameplay(global_scenario_get());
 
-	if (machinima_reviewing && (toggle || !director_machinima_allowed()))
+	if (machinima_reviewing && (toggle || !allowed))
 	{
 		network_recording_review_close();
 		machinima_reviewing = FALSE;
@@ -1023,7 +1059,7 @@ static boolean director_update_camera_review(unsigned int pressed, real seconds)
 		director_choose_game_perspective(0, TRUE);
 		return TRUE;
 	}
-	if (!machinima_reviewing && toggle && director_machinima_allowed())
+	if (!machinima_reviewing && toggle && allowed)
 	{
 		if (!network_recording_review_open())
 		{
@@ -1122,6 +1158,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 			director_apply_flying_pose(camera, &view->position, &view->forward, &view->up, view->field_of_view);
 		}
 		director_set_camera(0, (director_camera_update_proc)director_forge_flight_update, FALSE);
+		machinima_bsp = observer_get_camera_bsp(0, &camera->position, TRUE);
 		machinima_active = TRUE;
 		machinima_character_input = FALSE;
 		machinima_speed = 5.f;
@@ -1147,7 +1184,11 @@ static boolean director_update_machinima(short local_player_index, struct camera
 	if (pressed & HALO_MACHINIMA_SAVE)
 		director_save_camera();
 	if (pressed & HALO_MACHINIMA_LOAD)
+	{
+		machinima_bsp = NONE;
 		director_load_camera();
+		machinima_bsp = observer_get_camera_bsp(0, &camera->position, TRUE);
+	}
 	if (pressed & HALO_MACHINIMA_SMOOTHING)
 		machinima_smoothing = machinima_smoothing > 0.f ? 0.f : 0.3f;
 
