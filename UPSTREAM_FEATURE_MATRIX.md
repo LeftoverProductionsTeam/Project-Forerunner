@@ -524,14 +524,22 @@ captures the overlapping silhouettes are gone in the checked views. Fine
 grain and missing baked-lightmap fidelity remain. Native-resolution and FSR
 Quality captures and logs are in `build/tracing-ultrawide-{baseline,repair}`.
 
-**Layered world albedo.** Win64 `529b574e` combines the authored base,
-detail and microdetail layers for compatible opaque environment materials.
-The traced scene samples the combined albedo for direct and bounced light.
-Stock Blood Gulch uploaded ten layered textures within the 32 MiB budget.
-Matched-camera Ray Tracing and Path Tracing captures and logs are in
-`build/tracing-terrain-compare`. The supported inputs use whole repeats
-over a base UV tile. Bump maps, animated materials, baked irradiance and
-dynamic object transport retain their prior limits.
+**Traced world materials and nearby lights.** Windows64 Latest
+`988921ec` and OpenRemix `135d01a3` replace the previous combined texture
+bake (`529b574e`) with separate authored base, detail and microdetail
+sampling. Native local lights feed the traced world. Path Tracing emphasizes
+diffuse bounce light with the same direct exposure as Ray Tracing.
+[Material patch](tools/openremix-patches/0002-sample-authored-diffuse-detail-layers.patch)
+· [Bounce patch](tools/openremix-patches/0003-control-diffuse-bounce-emphasis.patch).
+
+On RTX 4070 Ti Vulkan at 1600×900 with FSR Quality, both matching stock
+Blood Gulch views (`50fe5240`) restored visible fine terrain detail across
+35 textured sections. A matched shadowed rock sample rose from 37.74 in
+direct ray tracing to 52.44 in Path Tracing on an 8-bit luma scale. The
+native flashlight raised nearby soil from 123.61 to 134.67 and back to
+123.65. Evidence and exact hashes are in `build/bloodgulch-bounce-review`;
+the source match is in `build/bloodgulch-material-match`. Bump, animated
+materials, baked irradiance and dynamic model transport remain incomplete.
 
 ## Implementation and acceptance boundaries
 

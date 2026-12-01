@@ -18,6 +18,7 @@ struct rasterizer_light_submit_parameters
 	real_vector3d up;
 	real_rgb_color color;
 	real radius;
+	long source_index;
 };
 
 struct rasterizer_lights

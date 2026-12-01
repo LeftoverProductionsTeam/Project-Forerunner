@@ -336,6 +336,15 @@ struct point_light_definition
 	byte reservedFC[0x8];
 };
 
+boolean point_light_get_cone(struct point_light_definition const *definition, real *cutoff, real *softness)
+{
+	if (!definition || !(definition->cutoff_angle > 0.0f && definition->cutoff_angle < _pi / 2))
+		return FALSE;
+	*cutoff = definition->cutoff_angle;
+	*softness = 1.0f - PIN(definition->falloff_angle / *cutoff, 0.0f, 1.0f);
+	return TRUE;
+}
+
 struct light_datum
 {
 	struct datum_header header;
@@ -1490,6 +1499,7 @@ void lights_preprocess_scene(
 					light_parameters.forward = light->forward;
 					light_parameters.up = light->up;
 					light_parameters.radius = light->radius;
+					light_parameters.source_index = scene_light_handle;
 					light_parameters.color = light->color;
 					/* port: the fuel rod's flight light greener, in this copy only */
 					if (light->parent_light_index == NONE)

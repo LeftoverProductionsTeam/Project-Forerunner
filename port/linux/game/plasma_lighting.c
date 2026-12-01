@@ -301,6 +301,7 @@ static void unit_light_submit(long rasterizer_index)
 		unit_light_count >= UNIT_LIGHTS || !plasma_lighting_selected(rasterizer_index))
 		return;
 	copy = rasterizer_lights.lights[rasterizer_index];
+	copy.source_index = NONE;
 	copy.color.red *= UNIT_LIGHT_SCALE;
 	copy.color.green *= UNIT_LIGHT_SCALE;
 	copy.color.blue *= UNIT_LIGHT_SCALE;

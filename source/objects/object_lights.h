@@ -15,6 +15,7 @@ header included in hcex build.
 /* ---------- structures */
 
 struct render_lighting;
+struct point_light_definition;
 
 /* ---------- prototypes/OBJECT_LIGHTS.C */
 
@@ -25,6 +26,7 @@ void lights_dispose_from_old_map(void);
 /* port: the lights made again, empty, if their array is out of order (object_lights.c) */
 boolean lights_port_recover(void);
 boolean lights_enable(boolean enable);
+boolean point_light_get_cone(struct point_light_definition const *definition, real *cutoff, real *softness);
 long light_new(long definition_index, long object_index, short object_attachment_index, short object_function_index, short object_change_color_index);
 long light_new_unattached(
 	long definition_index,

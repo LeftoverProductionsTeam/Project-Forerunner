@@ -1,0 +1,60 @@
+diff --git a/src/native/pathtrace/options.h b/src/native/pathtrace/options.h
+--- a/src/native/pathtrace/options.h
++++ b/src/native/pathtrace/options.h
+@@ -23,4 +23,5 @@
+     bool autoExposure = true, bloom = true;
+     float exposure = .98f, autoExposureTarget = .2f, autoExposureSpeed = 2;
++    float diffuseBounceGain = 1.f;
+     float autoExposureCentre = .75f, autoExposureMinEv = -16.3f, autoExposureMaxEv = 3.1f;
+     float bloomIntensity = .01f, bloomRadius = .85f;
+diff --git a/src/native/runtime/settings.cpp b/src/native/runtime/settings.cpp
+--- a/src/native/runtime/settings.cpp
++++ b/src/native/runtime/settings.cpp
+@@ -178,4 +178,5 @@
+         TRACE(autoExposure, 0, 1);
+         TRACE(exposure, .05, 8);
++        TRACE(diffuseBounceGain, 1., 3.);
+         TRACE(autoExposureTarget, .02, .6);
+         TRACE(autoExposureSpeed, .1, 16);
+diff --git a/src/native/pathtrace/gpu.h b/src/native/pathtrace/gpu.h
+--- a/src/native/pathtrace/gpu.h
++++ b/src/native/pathtrace/gpu.h
+@@ -123,5 +123,5 @@
+     uint32_t reuseConfig[4] = {}; // previous frame valid, diagnostics, ray counter address low/high
+     uint64_t indirectResults = 0, blueNoise = 0;
+-    float firefly[4] = {};       // outgoing local direct / indirect luminance limits; reserved
++    float firefly[4] = {};       // outgoing local direct / indirect luminance limits; material guide; diffuse bounce gain
+     uint32_t pathConfig[4] = {}; // adaptive termination, minimum completed bounces, sheet flags (1 traced indirect, 2 local lights), secondary ray mask
+     float domeTransform[3][4] = {};
+diff --git a/src/native/pathtrace/rendering.cpp b/src/native/pathtrace/rendering.cpp
+--- a/src/native/pathtrace/rendering.cpp
++++ b/src/native/pathtrace/rendering.cpp
+@@ -789,4 +789,5 @@
+     frame.firefly[0] = options.localDirectClamp;
+     frame.firefly[1] = options.indirectClamp;
++    frame.firefly[3] = options.diffuseBounceGain;
+     frame.pathConfig[0] = rouletteActive;
+     frame.pathConfig[1] = options.rouletteMinBounces;
+diff --git a/src/native/pathtrace/shaders/scene.glsl b/src/native/pathtrace/shaders/scene.glsl
+--- a/src/native/pathtrace/shaders/scene.glsl
++++ b/src/native/pathtrace/shaders/scene.glsl
+@@ -59,5 +59,5 @@
+   uvec4 reuseConfig;
+   uint64_t indirectResults, blueNoise;
+-  vec4 firefly; // outgoing local direct / indirect luminance limits; reserved
++  vec4 firefly; // outgoing local direct / indirect luminance limits; material guide; diffuse bounce gain
+   uvec4 pathConfig; // adaptive termination, minimum completed bounces, sheet flags (1 traced indirect, 2 local lights; bits 8-12 sky rays at a first surface), secondary ray mask (bits 0-7; bit 8: a view model is traced)
+   vec4 domeTransform[3];
+diff --git a/src/native/pathtrace/shaders/pathtrace.comp b/src/native/pathtrace/shaders/pathtrace.comp
+--- a/src/native/pathtrace/shaders/pathtrace.comp
++++ b/src/native/pathtrace/shaders/pathtrace.comp
+@@ -1010,4 +1010,9 @@
+     orcaInsert(orcaFirst,orcaDirection,(result-orcaBefore)/orcaThroughput);
+ #endif
++  // Apply the display gain once, after cache training, to the diffuse
++  // contribution arriving via secondary rays. Direct and extra sky samples
++  // retain their original exposure, as do glossy reflections.
++  if(maxBounces>0u&&frame.firefly.w>1)
++    result+=(frame.firefly.w-1)*max(result-(specular-extraSkySpecular),vec3(0));
+   result+=extraSky;
+   // The firefly limit applies to the lobe's estimate, not to the compensation
