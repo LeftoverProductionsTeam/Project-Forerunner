@@ -578,6 +578,23 @@ the outdoor Blood Gulch check is in `build/indoor-pathtrace-outdoor-control`.
 Animated models and transparent effects still use their native passes.
 Hardware and map coverage remain limited to verified runs.
 
+**Live indoor fixtures.** Windows64 Latest `c9145340` with the same OpenRemix
+`c7ab43f8` uses authored radiosity triangles as live area lights in Path
+Tracing. The native atlas supplies most static fill because caches do not
+retain individual fixture light contributions. BSPs without eligible metadata
+or over the 512-triangle fixture budget keep their full bake. Two direct
+samples, one indirect bounce and bounded light outliers reduce frame cost
+and variance. Missing base mip chains are generated within the existing
+texture budget without editing map assets.
+
+Stock Chill Out (155 fixture triangles) averaged 90 FPS versus 58 prior,
+and The Library (120 triangles) averaged 85 versus 72 in the respective
+10-second windows at 2560×1080, FSR Quality, RTX 4070 Ti. Walking and camera
+turns were exercised, and The Library flashlight still lit the adjacent
+floor. Chill Out still has some grain. The exact reported cave seam and
+broader map coverage remain unverified. Native captures and hashes are in
+`build/pathtrace-fixture-light-qa`.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |

@@ -57,7 +57,8 @@ enum
 	maximum_preview_textures = 128,
 	maximum_preview_texture_side = 1024,
 	maximum_preview_texture_bytes = 32 * 1024 * 1024,
-	maximum_preview_local_lights = 24
+	maximum_preview_local_lights = 24,
+	maximum_preview_fixture_triangles = 512
 };
 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
@@ -73,6 +74,7 @@ struct preview_texture
 {
 	long group, detail_shader;
 	short page;
+	int generate_base_mips;
 	unsigned int width, height;
 	struct shader_environment_detail detail;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
@@ -122,7 +124,8 @@ static struct
 	} baked_materials[maximum_preview_material_sections];
 	unsigned int baked_material_count;
 #endif
-	unsigned int baked_sections;
+	unsigned int baked_sections, fixture_sections, fixture_triangles, generated_base_mips;
+	float fixture_weight;
 	int baked_supported, baked_scene, indirect_light;
 	char samples_setting[8];
 	remixapi_MeshHandle mesh;
@@ -244,6 +247,10 @@ static void retire_bsp(void)
 	preview.baked_material_count = 0;
 #endif
 	preview.baked_sections = 0;
+	preview.fixture_sections = 0;
+	preview.generated_base_mips = 0;
+	preview.fixture_triangles = 0;
+	preview.fixture_weight = 0.0f;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	for (i = 0; i < preview.detail_bitmap_count; ++i)
 		preview.api.DestroyTexture(preview.detail_bitmaps[i].handle);
@@ -538,14 +545,31 @@ static int read_texture_pixels(const struct preview_texture *texture, pixel32 *p
 }
 
 
+static unsigned int base_bitmap_upload_size(const struct preview_texture *texture)
+{
+	if (texture->maximum_mip || MAX(texture->width, texture->height) <= 1)
+		return texture_size(texture);
+	/* The base upload generates the missing lower levels. Budget those too. */
+	unsigned int levels = 0, mip = 0;
+	for (;; ++mip)
+	{
+		levels += texture_level_texels(texture, mip);
+		if ((MAX(texture->width, texture->height) >> mip) <= 1)
+			break;
+	}
+	return levels * sizeof(pixel32);
+}
+
 static void upload_texture(struct preview_texture *texture)
 {
 	remixapi_TextureInfo info = {0};
 	unsigned int width = MAX(texture->width >> texture->mip, 1);
 	unsigned int height = MAX(texture->height >> texture->mip, 1);
 	unsigned int bytes = texture_size(texture);
+	unsigned int resident_bytes = texture->generate_base_mips ? base_bitmap_upload_size(texture) : bytes;
+	remixapi_TextureInfoGenerateMipsEXT mips = {0};
 	pixel32 *pixels;
-	if (bytes > maximum_preview_texture_bytes - preview.texture_bytes)
+	if (resident_bytes > maximum_preview_texture_bytes - preview.texture_bytes)
 		return;
 	pixels = malloc(bytes);
 	if (!pixels)
@@ -559,12 +583,20 @@ static void upload_texture(struct preview_texture *texture)
 		info.depth = 1;
 		info.mipLevels = texture->maximum_mip - texture->mip + 1;
 		info.format = REMIXAPI_FORMAT_B8G8R8A8_SRGB;
+		if (resident_bytes != bytes)
+		{
+			mips.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_GENERATE_MIPS_EXT;
+			mips.generate = 1;
+			info.pNext = &mips;
+		}
 		info.data = pixels;
 		info.dataSize = bytes;
 		if (status(preview.api.CreateTexture(&info, &texture->handle), "upload base bitmap"))
 		{
-			preview.texture_bytes += bytes;
+			preview.texture_bytes += resident_bytes;
 			preview.texture_levels += texture->maximum_mip - texture->mip + 1;
+			if (mips.generate)
+				++preview.generated_base_mips;
 			preview.mipmapped_textures += texture->mip != 0;
 		}
 	}
@@ -572,6 +604,28 @@ static void upload_texture(struct preview_texture *texture)
 }
 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+static void scale_baked_texels(pixel32 *pixels, unsigned int count, float weight)
+{
+	unsigned int lut[256], i;
+
+	for (i = 0; i < NUMBEROF(lut); ++i)
+	{
+		float encoded = i / 255.0f;
+		float linear = encoded <= 0.04045f ? encoded / 12.92f :
+			powf((encoded + 0.055f) / 1.055f, 2.4f);
+		linear *= weight;
+		encoded = linear <= 0.0031308f ? 12.92f * linear :
+			1.055f * powf(linear, 1.0f / 2.4f) - 0.055f;
+		lut[i] = (unsigned int)(encoded * 255.0f + 0.5f);
+	}
+	for (i = 0; i < count; ++i)
+	{
+		pixel32 p = pixels[i];
+		pixels[i] = (p & 0xff000000u) | (lut[(p >> 16) & 255] << 16) |
+			(lut[(p >> 8) & 255] << 8) | lut[p & 255];
+	}
+}
+
 static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips)
 {
 	struct preview_texture source = {0};
@@ -616,8 +670,13 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips)
 	mips.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_GENERATE_MIPS_EXT;
 	mips.generate = 1;
 	info.pNext = generate_mips ? &mips : NULL;
-	uploaded = read_texture_pixels(&source, pixels) &&
-		status(preview.api.CreateTexture(&info, &detail_bitmap->handle), "upload native material bitmap");
+	uploaded = read_texture_pixels(&source, pixels);
+	if (uploaded)
+	{
+		if (!generate_mips && preview.fixture_weight > 0.0f)
+			scale_baked_texels(pixels, info.dataSize / sizeof(*pixels), 1.0f - preview.fixture_weight);
+		uploaded = status(preview.api.CreateTexture(&info, &detail_bitmap->handle), "upload native material bitmap");
+	}
 	free(pixels);
 	if (!uploaded)
 		return NONE;
@@ -638,6 +697,18 @@ static struct bitmap_data *baked_chart(const struct pathtrace_material *material
 		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
 		return NULL;
 	return bitmap;
+}
+
+static int plan_baked_fixtures(void *context, const struct pathtrace_material *material)
+{
+	(void)context;
+	if (material->opaque && material->diffuse_group != NONE && baked_chart(material) &&
+		emissive_radiosity(material))
+	{
+		++preview.fixture_sections;
+		preview.fixture_triangles += material->surface_count;
+	}
+	return TRUE;
 }
 
 static int plan_baked_chart(void *context, const struct pathtrace_material *material)
@@ -741,7 +812,20 @@ static void upload_planned_textures(void)
 		++largest->mip;
 		total -= largest_size - texture_size(largest);
 	}
-	for (i = 0; i < preview.texture_count; i++)
+	/* Reserve every planned base image before spending the remainder on
+	 * generated mips. Never trade a material's base texture for more mips. */
+	for (i = 0; i < preview.texture_count; ++i)
+	{
+		struct preview_texture *texture = &preview.textures[i];
+		unsigned int extra = base_bitmap_upload_size(texture) - texture_size(texture);
+		if (extra && total <= maximum_preview_texture_bytes &&
+			extra <= maximum_preview_texture_bytes - total)
+		{
+			texture->generate_base_mips = TRUE;
+			total += extra;
+		}
+	}
+	for (i = 0; i < preview.texture_count; ++i)
 		upload_texture(&preview.textures[i]);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	for (i = 0; i < preview.texture_count; ++i)
@@ -853,6 +937,16 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	info.pNext = &opaque;
 	info.hash = 0x600000000ULL + (preview.mesh_generation << 16) + i;
 	info.albedoTexture = uri;
+	if (preview.fixture_weight > 0.0f)
+	{
+		const struct shader_radiosity_properties *radiosity = emissive_radiosity(material);
+		if (radiosity)
+		{
+			const real_rgb_color *color = &radiosity->color_of_emitted_light;
+			info.emissiveIntensity = radiosity->power * preview.fixture_weight;
+			info.emissiveColorConstant = (remixapi_Float3D){color->red, color->green, color->blue};
+		}
+	}
 	set_environment_sampler(&info);
 	preview.baked_materials[i].handle = NULL;
 	status(preview.api.CreateMaterial(&info, &preview.baked_materials[i].handle), "bind native lightmap");
@@ -1023,6 +1117,20 @@ static int upload_bsp(const struct structure_bsp *structure)
 		return FALSE;
 	}
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
+	if (preview.baked_scene && preview.indirect_light)
+	{
+		if (!pathtrace_scene_visit(structure, plan_baked_fixtures, NULL))
+		{
+			free(upload);
+			return FALSE;
+		}
+		/* Keep most of the authored bake: the map does not store separate
+		 * irradiance for each fixture. Bound the live triangle-light set. */
+		if (preview.fixture_triangles && preview.fixture_triangles <= maximum_preview_fixture_triangles)
+			preview.fixture_weight = 0.16f;
+		platform_log("OpenRemix preview: map %s BSP %d, authored fixture sections %u, triangles %u, live weight %.2f",
+			preview.map, preview.bsp, preview.fixture_sections, preview.fixture_triangles, preview.fixture_weight);
+	}
 	if (preview.baked_scene && !pathtrace_scene_visit(structure, plan_baked_chart, NULL))
 	{
 		free(upload);
@@ -1055,8 +1163,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 		free((void *)upload->surfaces[i].indices_values);
 	}
 	if (mesh)
-		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u texture bytes, %u coarser textures, %u uploaded mip levels, %u layered textures, %u radiosity materials)",
-			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.layered_textures, preview.emitter_count);
+		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u texture bytes, %u coarser textures, %u uploaded mip levels, %u generated base mip chains, %u layered textures, %u radiosity materials)",
+			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.generated_base_mips, preview.layered_textures, preview.emitter_count);
 	if (mesh && preview.baked_scene)
 		platform_log("OpenRemix preview: native irradiance in %u of %u opaque BSP sections", preview.baked_sections, upload->count);
 	free(upload);
@@ -1204,13 +1312,23 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	if (!outdoor_lighting && !preview.baked_supported && structure->lightmap_group.index != NONE)
 		return pathtrace_provider_no_sky;
 	use_baked = !outdoor_lighting && preview.baked_supported && structure->lightmap_group.index != NONE;
-	/* Static lighting is integrated in the lightmaps. Spend the indoor ray
-	 * budget on the nearest live lights and up to two indirect vertices. */
+	/* A second direct sample reduces variance near small fixtures. Keep
+	 * one indirect vertex indoors, where the atlas already supplies fill. */
 	if (preview.baked_scene != use_baked &&
 		(!status(preview.api.SetConfigVariable("rtx.native.pathtrace.samples",
 			use_baked ? "1" : preview.samples_setting), "set scene sample budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces",
-			preview.indirect_light ? (use_baked ? "2" : "4") : "0"), "set scene bounce budget")))
+			preview.indirect_light ? (use_baked ? "1" : "4") : "0"), "set scene bounce budget") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain",
+			use_baked || !preview.indirect_light ? "1.0" : "2.25"), "set scene bounce gain") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localSamples",
+			use_baked && preview.indirect_light ? "2" : "1"), "set local light sample budget") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp",
+			use_baked && preview.indirect_light ? "0.45" : "4.0"), "bound direct light outliers") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp",
+			use_baked && preview.indirect_light ? "0.15" : "1.5"), "bound indirect light outliers") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.emissiveSolidAngleSampling",
+			use_baked && preview.indirect_light ? "1" : "0"), "sample nearby area lights")))
 		return pathtrace_provider_error;
 	rewound = tick < preview.last_tick;
 	new_scene = preview.structure != structure || preview.bsp != bsp || preview.baked_scene != use_baked ||
