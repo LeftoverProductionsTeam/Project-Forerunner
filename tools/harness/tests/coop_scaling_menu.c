@@ -59,7 +59,7 @@ static boolean setting_write(char const *name,char const *value)
 struct player_profile { int unused; };
 static const short player_spawn_count=1;
 static const char *solo_map;
-static boolean solo_extraction_start_pending, snapshot_allowed, solo_started;
+static boolean solo_extraction_start_pending, snapshot_allowed, solo_started, solo_operation;
 static const char *main_get_map_name(void) { return solo_map; }
 static short main_get_solo_level_from_name(const char *name) { return strcmp(name,"a10") ? NONE : 0; }
 static const char *main_get_solo_level_name(short level) { (void)level; return "a10"; }
@@ -72,7 +72,8 @@ static void main_disallow_persistent_storage(void) { snapshot_allowed=FALSE; }
 static void main_set_difficulty(short difficulty) { (void)difficulty; }
 static void game_connection_set(short connection) { (void)connection; }
 static void player_ui_set_single_player_local_player_controller(short local,short controller) { (void)local; (void)controller; }
-static void main_menu_switch_to_single_player(void) { solo_started=TRUE; }
+static void extraction_select_solo(boolean operation) { solo_operation=operation; }
+static void main_menu_switch_to_single_player(void) { solo_started=TRUE; extraction_select_solo(FALSE); }
 static void player_ui_remember_player1_profile(boolean remember) { (void)remember; }
 static void ui_play_audio_feedback_sound(short sound) { (void)sound; }
 struct event_record { short controller_index; };
@@ -114,11 +115,12 @@ int main(int argc,char **argv)
   solo_extraction_start_pending=!ordinary;snapshot_allowed=TRUE;
   CHECK(switch_from_main_menu_to_single_player(&list,&event,&deleted)==!missing,"wrong OK button launch result");
   CHECK(solo_started==!missing&&snapshot_allowed==(ordinary||missing),"OK button bypassed operation launch policy");
+  CHECK(solo_operation==(!missing&&!ordinary),"wrong operation mode after OK");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"solo-extraction-fresh")) {
   solo_map="patrol@ce";solo_extraction_start_pending=TRUE;snapshot_allowed=TRUE;
-  CHECK(difficulty_start(1,0)&&solo_started&&!snapshot_allowed&&!solo_extraction_start_pending,
+  CHECK(difficulty_start(1,0)&&solo_started&&solo_operation&&!snapshot_allowed&&!solo_extraction_start_pending,
    "Extraction restored the old world or left its start request pending");
   CHECK(!strcmp(solo_map,"patrol@ce"),"Extraction launched a different scenario");
   return 0;
@@ -129,8 +131,8 @@ int main(int argc,char **argv)
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"solo-campaign-continue")) {
-  solo_map="a10";
-  CHECK(difficulty_start(1,0)&&solo_started&&snapshot_allowed,"ordinary campaign lost snapshot loading");
+  solo_map="a10"; solo_operation=TRUE;
+  CHECK(difficulty_start(1,0)&&solo_started&&!solo_operation&&snapshot_allowed,"ordinary campaign lost snapshot loading");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"entry-modes")) {

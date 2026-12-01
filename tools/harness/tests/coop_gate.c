@@ -30,9 +30,9 @@ static long data_next_index(void *data,long previous){return previous+1<player_c
 static struct player_datum *player_get(long i){CHECK(i>=0&&i<player_count,"invalid player");return &people[i];}
 static boolean coop_scripts_host(void){return host;}
 static boolean adaptations=TRUE,extraction;
+static boolean extraction_mode_selected(void) { return extraction; }
 static boolean config_boolean(char const *name)
 {
- if(!strcmp(name,"game.extraction"))return extraction;
  CHECK(!strcmp(name,"network.coop_script_adaptations"),"unknown policy");
  return adaptations;
 }

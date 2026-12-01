@@ -1451,7 +1451,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Show physics-driven deaths for players and AI. Off uses classic death animations.\n"
 		"This is a local visual setting for campaign, co-op, and multiplayer." },
 	{ "game.extraction", _config_boolean, "false", "HALO_EXTRACTION", _environment_value, _platform_desktop,
-		"Extraction gameplay remains unverified. Requires a native solo map\n"
+		"Explicit editor launch or co-op option for an authored Extraction map.\n"
+		"Ordinary solo Campaign ignores this setting. Requires a solo map\n"
 		"with extraction_deploy/extraction_activate controls, extraction_zone\n"
 		"and extraction_return. No raid timer; activate a ten-second signal\n"
 		"then physically return alive to bank owned weapons/ammo and redeploy.\n"
@@ -3192,7 +3193,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "debug.pathtrace_temporal", _config_boolean, "true", "HALO_PATHTRACE_TEMPORAL", _environment_value, _platform_windows,
 		"Private OpenRemix temporal filtering at native resolution. FSR uses its own temporal resolve." },
 	{ "debug.pathtrace_samples", _config_integer, "2", "HALO_PATHTRACE_SAMPLES", _environment_value, _platform_windows,
-		"Private OpenRemix preview samples per pixel per frame. Clamped to 1–16. Higher values reduce noise and cost GPU time." },
+		"Private OpenRemix preview samples per pixel per frame. Clamped to 1Ã¢â‚¬â€œ16. Higher values reduce noise and cost GPU time." },
 	{ "debug.pathtrace_material_textures", _config_boolean, "false", "HALO_PATHTRACE_TEXTURES", _environment_set_is_true, _platform_windows,
 		"Save native base textures and baked lightmaps next to a private BSP capture (Windows64). Up to 32 MiB." },
 	{ "debug.screenshot_directory", _config_string, "\"\"", "HALO_SCREENSHOT_DIR", _environment_value, _platform_all,

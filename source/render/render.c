@@ -101,7 +101,9 @@ symbols in this file:
 #include "models/models.h"
 #include "structure_culling.h" /* port: port/linux/game/structure_culling.c */
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+#include "cutscene/cinematics.h"
 #include "pathtrace_preview.h"
+#include "render/render_sky_lighting.h"
 #endif
 #include "halo_perf_log.h" /* port: console.perf_log */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
@@ -445,6 +447,21 @@ struct rendered_cluster *rendered_cluster_get(
 	return &render.rendered_clusters[rendered_cluster_index];
 }
 
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+/* Keep authored lighting in movie shots and enclosed campaign views.
+ * The traced preview has no baked irradiance or movie-star lighting. */
+static boolean render_world_can_trace(void)
+{
+	struct render_sky_outdoor_lighting sky;
+	const struct scenario *scenario = global_scenario_get();
+
+	if (cinematic_in_progress() || scenario->type == _scenario_type_main_menu)
+		return FALSE;
+	return scenario->type != _scenario_type_solo ||
+		(render.visible_sky_index != NONE && render_sky_get_outdoor_lighting(render.visible_sky_index, &sky));
+}
+#endif
+
 static void render_window(
 	short local_player_index,
 	const struct render_camera *camera,
@@ -507,7 +524,7 @@ static void render_window(
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 		if (render_view_bsp == NONE && rasterizer_target == _render_target_primary && !render.camera.mirrored &&
-			game_in_progress() && game_time_get() >= 30 && global_scenario_get()->type != _scenario_type_main_menu)
+			game_in_progress() && game_time_get() >= 30 && render_world_can_trace())
 			has_pathtrace_frame = halo_pathtrace_prepare(global_structure_bsp_get(), global_structure_bsp_index_get(),
 				render.visible_sky_index,
 				rasterizer_frustum, rasterizer_camera->viewport_bounds.x0, rasterizer_camera->viewport_bounds.y0,

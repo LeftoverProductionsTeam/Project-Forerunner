@@ -215,6 +215,15 @@ static struct
 	struct extraction_squad_choice squad_choices[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 	short next_squad_choice;
 } extraction;
+/* The solo menu chooses a mode for the launch. A direct editor launch can
+ * still request Extraction explicitly through its scoped configuration. */
+static enum
+{
+	_extraction_solo_external,
+	_extraction_solo_campaign,
+	_extraction_solo_operation
+} extraction_solo_launch;
+
 static struct extraction_run extraction_runs[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 
 /* Medical state is transient host authority, not a second save or inventory.
@@ -281,33 +290,46 @@ static boolean extraction_host_firefight_requested(void)
 	return game_connection() == _game_connection_network_server && config_boolean("network.firefight_encounter");
 }
 
-static boolean extraction_mode_selected(void)
+void extraction_select_solo(boolean operation)
 {
-	return extraction.authored_extraction || config_boolean("game.extraction");
+	extraction_solo_launch = operation ? _extraction_solo_operation : _extraction_solo_campaign;
+}
+
+boolean extraction_mode_selected(void)
+{
+	if (!global_scenario)
+		return FALSE;
+	if (global_scenario->type == _scenario_type_solo)
+	{
+		/* Classic solo menu paths always clear the operation choice. A
+		 * private co-op host picks the encounter mode in its lobby. */
+		if (game_connection() == _game_connection_local)
+		{
+			if (extraction_solo_launch == _extraction_solo_campaign)
+				return FALSE;
+			if (extraction_solo_launch == _extraction_solo_operation)
+				return TRUE;
+		}
+		if (!config_boolean("game.extraction"))
+			return FALSE;
+		/* A saved setting alone cannot turn a normal campaign into an
+		 * operation. Direct launches and co-op need an authored hub. */
+		if (!extraction.native_mode_checked)
+		{
+			extraction.native_mode_checked = TRUE;
+			extraction.authored_extraction =
+				scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE &&
+				scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE;
+		}
+		return extraction.authored_extraction;
+	}
+	return global_scenario->type == _scenario_type_multiplayer && extraction_authoritative_scene();
 }
 
 static boolean extraction_requested(void)
 {
 	return extraction_authoritative_scene() &&
 		(extraction_mode_selected() || coop_enemies_firefight_gear_active());
-}
-
-static void extraction_check_authored_mode(void)
-{
-	if (extraction.native_mode_checked || !extraction_authoritative_scene())
-		return;
-	extraction.native_mode_checked = TRUE;
-	if (config_boolean("game.extraction") ||
-		extraction_host_firefight_requested() ||
-		coop_enemies_authored_round())
-		return;
-
-	/* Existing Spark exports identify timerless Extraction through native
-	 * control names. The ordinary binder still admits every control, zone,
-	 * faction route and spawn before any gear can be reserved. */
-	extraction.authored_extraction =
-		scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE &&
-		scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE;
 }
 
 static short extraction_faction(short team)
@@ -370,7 +392,6 @@ static void extraction_prepare_spawn_binding(void)
 	/* The first native spawn can run before the regular Extraction tick. */
 	if (!extraction.bound && extraction_authoritative_scene())
 	{
-		extraction_check_authored_mode();
 		if (extraction_mode_selected())
 			extraction_bind();
 	}
@@ -3665,7 +3686,6 @@ void extraction_update(void)
 	long now, slot;
 	short index;
 	extraction_medical_update();
-	extraction_check_authored_mode();
 	if (!extraction_requested()) return;
 	if (!extraction.bound)
 	{

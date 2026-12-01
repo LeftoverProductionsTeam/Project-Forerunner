@@ -328,9 +328,11 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain", "2.25"), "emphasize diffuse bounce");
 	snprintf(samples_setting, sizeof(samples_setting), "%ld", samples);
 	/* Zero indirect bounces keeps the primary and direct-light shadow rays.
-	 * Full path tracing keeps the pinned OpenRemix default of 16 bounces. */
+	 * Four indirect bounces limit the cost of long interior paths. */
 	if (!status(preview.api.SetConfigVariable("rtx.native.backend", "pathtrace"), "select traced rendering") ||
-		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "16" : "0"),
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp", "4.0"), "limit direct light outliers") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp", "1.5"), "limit bounce light outliers") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "4" : "0"),
 			"set indirect lighting depth") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.primaryVisibility", "ray"), "trace primary visibility") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.autoExposure", "0"), "fix exposure") ||
@@ -341,7 +343,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 			"select reconstruction mode") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.taa",
 			config_boolean("debug.pathtrace_temporal") ? "1" : "0"), "set native temporal filtering") ||
-		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.denoiser", "off"), "disable denoising"))
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.denoiser", "off"), "disable high-cost denoising"))
 		return FALSE;
 
 	opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;

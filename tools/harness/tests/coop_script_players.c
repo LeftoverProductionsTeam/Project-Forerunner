@@ -47,10 +47,9 @@ static boolean coop_scripts_host(void)
 }
 static boolean adaptations = TRUE;
 static boolean extraction = FALSE;
+static boolean extraction_mode_selected(void) { return extraction; }
 static boolean config_boolean(char const *name)
 {
-	if (!strcmp(name, "game.extraction"))
-		return extraction;
 	CHECK(!strcmp(name, "network.coop_script_adaptations"), "unknown policy");
 	return adaptations;
 }

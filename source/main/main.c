@@ -1562,6 +1562,7 @@ boolean main_menu_fade_active(
 void main_menu_switch_to_single_player(
 	void)
 {
+	extraction_select_solo(FALSE);
 	main_globals.defer_map_change = TRUE;
 	return;
 }

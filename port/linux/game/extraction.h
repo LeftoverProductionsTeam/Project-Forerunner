@@ -31,6 +31,8 @@ struct extraction_pool_map
 
 struct extraction_pool_map const *extraction_regional_pool_map(void);
 
+void extraction_select_solo(boolean operation);
+boolean extraction_mode_selected(void);
 void extraction_reset(void);
 /* A restored world may contain items already committed to a stash. Banking
    stays disabled until a fresh map replaces that world. */

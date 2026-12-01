@@ -85,6 +85,7 @@ their handlers open opens.
 */
 
 #include "cseries.h"
+#include "extraction.h"
 #include "biped_ragdoll.h"
 #include "game/cheats.h"
 #include "math/real_math.h"
@@ -2407,7 +2408,10 @@ static boolean difficulty_start(short difficulty, short controller)
 	/* Setting the map name enables world snapshot loading. Extraction starts a
 	 * new mission, while gear.c independently opens the same player's stash. */
 	if (fresh_operation)
+	{
+		extraction_select_solo(TRUE);
 		main_disallow_persistent_storage();
+	}
 	return TRUE;
 }
 

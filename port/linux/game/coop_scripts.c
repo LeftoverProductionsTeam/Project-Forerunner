@@ -41,6 +41,7 @@ fires for whoever walks into it, and what it starts is sent to the clients
 #include "units/units.h"
 
 #include "coop_scripts.h"
+#include "extraction.h"
 #include "network_coop.h"
 #include "../src/port_config.h"
 
@@ -105,7 +106,7 @@ void coop_scripts_new_game(void)
 	 * Latch this for the operation just as for the classic campaign setting,
 	 * so the menu need not rewrite that setting for other sessions. */
 	coop_scripts_adaptations = config_boolean("network.coop_script_adaptations") &&
-		!config_boolean("game.extraction");
+		!extraction_mode_selected();
 }
 
 boolean coop_scripts_any_player_will_do(

@@ -736,6 +736,20 @@ static void enable_factions(boolean ships)
 }
 int main(int argc,char **argv)
 {
+ if(argc==2&&!strcmp(argv[1],"mode-isolation")) {
+  struct tag_block authored=scenario.object_names;
+  scenario.object_names.count=0;
+  extraction_reset();
+  CHECK(!extraction_mode_selected(),"saved Extraction setting armed stock Campaign");
+  scenario.object_names=authored;
+  extraction_reset();
+  CHECK(extraction_mode_selected(),"explicit authoring launch refused an authored operation");
+  extraction_select_solo(FALSE);
+  CHECK(!extraction_mode_selected(),"normal menu launch inherited Extraction");
+  extraction_select_solo(TRUE); enabled=FALSE;
+  CHECK(extraction_mode_selected(),"Extraction menu requires a global setting");
+  return 0;
+ }
  char const *case_name=argv[1]; long a; short before,i;
  boolean light=!strncmp(case_name,"light:",6);
  if(light)case_name+=6;

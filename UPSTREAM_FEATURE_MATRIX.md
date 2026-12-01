@@ -541,6 +541,23 @@ native flashlight raised nearby soil from 123.61 to 134.67 and back to
 the source match is in `build/bloodgulch-material-match`. Bump, animated
 materials, baked irradiance and dynamic model transport remain incomplete.
 
+**Campaign tracing compatibility.** Windows64 Latest `0a0c7276` keeps
+native lighting and visibility during campaign cinematics and in solo/co-op
+clusters without authored outdoor lighting. Eligible gameplay still traces.
+The retained OpenRemix provider `135d01a3` now uses four indirect bounces
+and bounds rare bright samples. The private REBLUR SH build reduced grain
+but dropped a 2560×1080 matched Blood Gulch view from about 92 to 52 FPS,
+so this release retains the lighter pipeline.
+
+Stock Pillar of Autumn launched from Campaign → Normal with the saved
+Extraction setting enabled and no Extraction admission or prompt. The 343
+Guilty Spark opening and The Library gameplay retained native lighting,
+and 343 resumed path tracing as control returned in the swamp. The recorded
+343 opening improved from about 29 to 96 FPS in that scripted window.
+Evidence, frame times and exact map/runtime hashes are in
+`build/campaign-dark-levels`. Full indoor path tracing and dynamic model
+transport remain incomplete.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |
