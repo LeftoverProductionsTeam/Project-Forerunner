@@ -1077,7 +1077,6 @@ static void crosshairs_draw(
 
 					if (weapon_hud_state_index_valid(state_index, NUMBER_OF_WEAPON_HUD_CROSSHAIR_STATES) &&
 						TEST_FLAG(render_flags, state_index) &&
-						(!hud_combat_readouts_hidden() || state_index == _crosshair_state_zoom) &&
 						TEST_FLAG(map_type_flags, element->use_on_map_type))
 					{
 						struct crosshair_state *state = &crosshair->states[state_index];
@@ -2169,11 +2168,8 @@ void hud_render_weapon_interface(
 	{
 		struct weapon_interface_state weapon_state = { 0 };
 
-		crosshairs_draw(
-			player,
-			NONE,
-			hud_globals->defaults.default_weapon_hud.index,
-			&weapon_state);
+		if (!hud_combat_readouts_hidden())
+			crosshairs_draw(player, NONE, hud_globals->defaults.default_weapon_hud.index, &weapon_state);
 	}
 	else
 #endif
@@ -2191,13 +2187,9 @@ void hud_render_weapon_interface(
 		hud_index = definition->weapon.interface_definition.hud_interface.index;
 		if (hud_index != NONE)
 		{
-			crosshairs_draw(
-				player,
-				weapon_index,
-				hud_index,
-				&weapon_state);
 			if (!hud_combat_readouts_hidden())
 			{
+				crosshairs_draw(player, weapon_index, hud_index, &weapon_state);
 				/* port: keep MCC child and inherited HUD components in one safe frame. */
 				mcc_hud_weapon_frame_begin(hud_index);
 				render_weapon_hud(
@@ -2216,7 +2208,7 @@ void hud_render_weapon_interface(
 				&weapon_state);
 		}
 	}
-	else if (!seat_disallows_hud && !unit_get_weapon_count(player->unit_index))
+	else if (!hud_combat_readouts_hidden() && !seat_disallows_hud && !unit_get_weapon_count(player->unit_index))
 	{
 		struct weapon_interface_state weapon_state = { 0 };
 
@@ -2227,9 +2219,8 @@ void hud_render_weapon_interface(
 			&weapon_state);
 	}
 
-	render_grenade_hud(
-		player->local_player_index,
-		player->unit_index);
+	if (!hud_combat_readouts_hidden())
+		render_grenade_hud(player->local_player_index, player->unit_index);
 	if (player->local_player_index != NONE)
 	{
 		get_hud_state(player->local_player_index)->last_weapon_index = weapon_index;

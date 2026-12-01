@@ -1618,7 +1618,7 @@ static void hud_draw_forge_aim(void)
 }
 #endif
 
-/* Local presentation only. Leave scripts, navigation and viewmodels alone. */
+/* Local presentation preference, independent of scripts and viewmodels. */
 static boolean combat_readouts_hidden;
 
 void hud_toggle_combat_readouts(void)
@@ -1641,6 +1641,30 @@ void hud_draw_screen(
 	extern boolean pc_menu_camera_preview_visible(short local_player_index);
 	camera_setup = pc_menu_camera_preview_visible(render.local_player_index);
 #endif
+
+	if (player_index != NONE && !game_time_get_paused() &&
+		render.local_player_index == local_player_get_next(NONE))
+	{
+		motion_sensor_tick();
+	}
+
+	if (hud_combat_readouts_hidden())
+	{
+		if (player_index != NONE)
+		{
+			struct player_datum *player = player_get(player_index);
+			boolean hud_sounds = hud_scripted_globals->show_hud && !mcc_skull_active(MCC_SKULL_BLIND);
+
+			if (hud_sounds && !camera_setup && !stubbs_mode_active() &&
+				perspective != _director_perspective_neutral &&
+				perspective != _director_perspective_scripted && player->unit_index != NONE)
+			{
+				hud_render_weapon_interface(player);
+			}
+			hud_play_unit_sounds(player, hud_sounds);
+		}
+		return;
+	}
 
 	rasterizer_hud_begin();
 	if (player_index != NONE)
@@ -1678,12 +1702,6 @@ void hud_draw_screen(
 		if (!cinematic_in_progress())
 			chat_draw(render.local_player_index);
 #endif
-
-		if (!game_time_get_paused() &&
-			render.local_player_index == local_player_get_next(NONE))
-		{
-			motion_sensor_tick();
-		}
 
 		/* port: MCC's Blind skull, "HUD and weapon do not display onscreen" (mcc_skulls.c) */
 		if (hud_scripted_globals->show_hud && !mcc_skull_active(MCC_SKULL_BLIND))

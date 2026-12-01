@@ -1195,6 +1195,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	network_votekick.c's) */
 	"controls.screenshot", "controls.push_to_talk", "controls.chat_all", "controls.chat_team",
 	"controls.chat_log", "controls.chat", "controls.team_chat", "controls.vote_yes", "controls.vote_no", "controls.voice_channel",
+	"controls.toggle_hud",
 };
 
 static const struct
@@ -1210,6 +1211,7 @@ static const struct
 	/* (SDL's is "\\", which a TOML string holds only escaped: controls.delta's
 	Mac default names it) */
 	{ "Backslash", SDL_SCANCODE_BACKSLASH },
+	{ "Backquote", SDL_SCANCODE_GRAVE },
 	{ "Mouse Left", INPUT_MOUSE + SDL_BUTTON_LEFT },
 	{ "Mouse Right", INPUT_MOUSE + SDL_BUTTON_RIGHT },
 	{ "Mouse Middle", INPUT_MOUSE + SDL_BUTTON_MIDDLE },
@@ -3539,19 +3541,36 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 		/* (nothing bound while the console or a chat line, either text
 		chat's, is being typed) */
 		console_active = console_is_active() != 0 || chat_typing || network_chat_typing();
-		/* Backquote toggles only the combat HUD. Shift+backquote still opens
-		   the debug console through its normal key queue. */
-		{
-			static BOOL backquote_held;
-			BOOL down = input.keys[SDL_SCANCODE_GRAVE] != 0;
-
-			if (down && !backquote_held && !console_active && !text_typing &&
-				!input.keys[SDL_SCANCODE_LSHIFT] && !input.keys[SDL_SCANCODE_RSHIFT])
-				hud_toggle_combat_readouts();
-			backquote_held = down;
-		}
 		debug_camera_update(&input, console_active);
-		held = console_active ? 0 : keyboard_bound_actions(&input);
+		held = keyboard_bound_actions(&input);
+		{
+			static BOOL hud_toggle_held;
+			BOOL down = (held & (1UL << HALO_KEYBOARD_TOGGLE_HUD)) != 0;
+
+			if (down && !hud_toggle_held && !console_active && !text_typing && !input.menus && !captured
+#ifdef HALO_GUIDE
+				&& !guide_capture
+#endif
+				)
+			{
+				int slot;
+				BOOL shift = input.keys[SDL_SCANCODE_LSHIFT] || input.keys[SDL_SCANCODE_RSHIFT];
+
+				/* Shift+Backquote belongs to the debug console. */
+				for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
+				{
+					int code = bindings[HALO_KEYBOARD_TOGGLE_HUD][slot];
+					if ((!shift || code != SDL_SCANCODE_GRAVE) && input_held(&input, code))
+					{
+						hud_toggle_combat_readouts();
+						break;
+					}
+				}
+			}
+			hud_toggle_held = down;
+		}
+		if (console_active)
+			held = 0;
 		/* (what the player last used: a gamepad's button or stick, or a key
 		or mouse button bound to an action) */
 		{

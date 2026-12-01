@@ -4691,14 +4691,17 @@ static void game_engine_post_rasterize_in_game(
 		0x771,
 		NULL != game_engine || network_coop_active());
 
-	if (game_engine && player)
-		internal_rasterize_target_name(player_index);
-	game_engine_rasterize_time_left();
+	if (!hud_combat_readouts_hidden())
+	{
+		if (game_engine && player)
+			internal_rasterize_target_name(player_index);
+		game_engine_rasterize_time_left();
 #ifdef HALO_GAME_BROWSER
-	/* port: a Bomb game type's HUD (game_engine_bomb.c) */
-	if (game_engine && player)
-		game_engine_bomb_rasterize(player_index);
+		/* port: a Bomb game type's HUD (game_engine_bomb.c) */
+		if (game_engine && player)
+			game_engine_bomb_rasterize(player_index);
 #endif
+	}
 
 	gamepad = input_get_gamepad_state(local_player_index);
 	fade = game_engine_globals.hud_message_timers[local_player_index];
@@ -4729,7 +4732,7 @@ static void game_engine_post_rasterize_in_game(
 	}
 	/* (port: who is talking, in the first view, while the scores are not
 	shown) */
-	if (fade <= 0.0f && local_player_index == local_player_get_next(NONE))
+	if (!hud_combat_readouts_hidden() && fade <= 0.0f && local_player_index == local_player_get_next(NONE))
 		game_engine_rasterize_voice_speakers();
 
 	game_engine_globals.hud_message_timers[local_player_index] = fade;

@@ -1289,6 +1289,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Open the pause menu." },
 	{ "controls.screenshot", _config_string, "\"F10\"", "HALO_KEY_SCREENSHOT", _environment_value, _platform_all,
 		"Save a PNG screenshot beside maps/ (press once per capture)." },
+	{ "controls.toggle_hud", _config_string, "\"Backquote\"", "HALO_KEY_TOGGLE_HUD", _environment_value, _platform_all,
+		"Toggle the gameplay HUD while keeping the first-person weapon visible." },
 	{ "controls.push_to_talk", _config_string, "\"V\"", "HALO_KEY_PUSH_TO_TALK", _environment_value, _platform_all,
 		"Voice chat: talk while it is held (audio.voice_chat \"push_to_talk\")." },
 	{ "controls.chat_all", _config_string, "\"T\"", "HALO_KEY_CHAT_ALL", _environment_value, _platform_all,

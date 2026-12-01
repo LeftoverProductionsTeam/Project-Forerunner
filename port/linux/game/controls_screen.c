@@ -159,16 +159,17 @@ static struct
 	{ "controls.flashlight", "FLASHLIGHT", 2 },
 	{ "controls.scoreboard", "SHOW SCORES", 2 },
 	{ "controls.pause", "PAUSE MENU", 2 },
-	{ "controls.chat_all", "CHAT", 2 },
-	{ "controls.chat_team", "TEAM CHAT", 2 },
-	{ "controls.chat_log", "CHAT LOG", 2 },
-	{ "controls.push_to_talk", "PUSH TO TALK", 2 },
-	{ "controls.voice_channel", "VOICE CHANNEL", 2 },
+	{ "controls.toggle_hud", "TOGGLE HUD", 2 },
+	{ "controls.chat_all", "CHAT", 3 },
+	{ "controls.chat_team", "TEAM CHAT", 3 },
+	{ "controls.chat_log", "CHAT LOG", 3 },
+	{ "controls.push_to_talk", "PUSH TO TALK", 3 },
+	{ "controls.voice_channel", "VOICE CHANNEL", 3 },
 };
 
 #define KEY_COUNT ((short)NUMBEROF(keys))
 
-static char const *const key_groups[] = { "MOVEMENT", "WEAPONS", "ACTIONS" };
+static char const *const key_groups[] = { "MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION" };
 
 /* ---------- globals */
 

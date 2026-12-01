@@ -4138,6 +4138,7 @@ static struct
 	{ "controls.scoreboard", L"SHOW SCORES", 2 },
 	{ "controls.pause", L"PAUSE MENU", 2 },
 	{ "controls.screenshot", L"SCREENSHOT", 2 },
+	{ "controls.toggle_hud", L"TOGGLE HUD", 2 },
 	{ "controls.push_to_talk", L"PUSH TO TALK", 3 },
 	{ "controls.chat_all", L"CHAT", 3 },
 	{ "controls.chat_team", L"TEAM CHAT", 3 },
