@@ -595,6 +595,16 @@ floor. Chill Out still has some grain. The exact reported cave seam and
 broader map coverage remain unverified. Native captures and hashes are in
 `build/pathtrace-fixture-light-qa`.
 
+**Retained traced geometry.** Windows64 Latest `85d8da5f` registers each
+resident BSP once with OpenRemix and reuses its static scene records until the
+BSP retires. Legacy providers can still draw the mesh per frame. At 2560×1080
+with FSR Quality on the RTX 4070 Ti, The Library's matched gameplay window
+improved from 85 to 95 FPS. Chill Out's longer controlled pan stayed near
+100 FPS on both builds, and its measured wall grain was unchanged. The Library
+flashlight retained the same floor response. An alternate area-light sampling
+budget increased grain in Chill Out and was discarded. Exact captures and
+frame times are in `build/pathtrace-retained-bsp-qa`.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |

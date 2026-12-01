@@ -129,6 +129,12 @@ static struct
 	int baked_supported, baked_scene, indirect_light;
 	char samples_setting[8];
 	remixapi_MeshHandle mesh;
+#ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
+	PFN_remixapi_AddSceneInstancesEXT add_scene_instances;
+	PFN_remixapi_DrawSceneInstancesEXT draw_scene_instances;
+	PFN_remixapi_RemoveSceneInstancesEXT remove_scene_instances;
+	uint64_t scene_instance;
+#endif
 	struct preview_texture textures[maximum_preview_textures];
 	struct
 	{
@@ -226,6 +232,13 @@ static void retire_bsp(void)
 {
 	unsigned int i;
 
+#ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
+	if (preview.scene_instance)
+	{
+		status(preview.remove_scene_instances(&preview.scene_instance, 1), "remove resident BSP placement");
+		preview.scene_instance = 0;
+	}
+#endif
 	if (preview.mesh)
 		preview.api.DestroyMesh(preview.mesh);
 	preview.mesh = NULL;
@@ -338,6 +351,14 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 #endif
 	preview.temporal_statistics = (PFN_remixapi_GetDenoisingStatisticsEXT)GetProcAddress(preview.module,
 		"remixapi_GetDenoisingStatisticsEXT");
+#ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
+	preview.add_scene_instances = (PFN_remixapi_AddSceneInstancesEXT)GetProcAddress(preview.module,
+		"remixapi_AddSceneInstancesEXT");
+	preview.draw_scene_instances = (PFN_remixapi_DrawSceneInstancesEXT)GetProcAddress(preview.module,
+		"remixapi_DrawSceneInstancesEXT");
+	preview.remove_scene_instances = (PFN_remixapi_RemoveSceneInstancesEXT)GetProcAddress(preview.module,
+		"remixapi_RemoveSceneInstancesEXT");
+#endif
 	if (want_fsr)
 	{
 		preview.reconstruction = (reconstruction_diagnostics_fn)GetProcAddress(preview.module,
@@ -1100,6 +1121,26 @@ static int upload_surface(void *context, const struct pathtrace_material *materi
 	return TRUE;
 }
 
+static remixapi_InstanceInfo bsp_placement(remixapi_MeshHandle mesh)
+{
+	remixapi_InstanceInfo instance = {0};
+	instance.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+	instance.mesh = mesh;
+	instance.doubleSided = 1;
+	instance.transform.matrix[0][0] = instance.transform.matrix[1][1] = instance.transform.matrix[2][2] = 1.0f;
+	return instance;
+}
+
+static int draw_bsp(void)
+{
+#ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
+	if (preview.scene_instance)
+		return status(preview.draw_scene_instances(NULL), "draw resident BSP placement");
+#endif
+	remixapi_InstanceInfo instance = bsp_placement(preview.mesh);
+	return status(preview.api.DrawInstance(&instance), "submit live BSP");
+}
+
 static int upload_bsp(const struct structure_bsp *structure)
 {
 	struct preview_mesh *upload = malloc(sizeof(*upload));
@@ -1169,6 +1210,18 @@ static int upload_bsp(const struct structure_bsp *structure)
 		platform_log("OpenRemix preview: native irradiance in %u of %u opaque BSP sections", preview.baked_sections, upload->count);
 	free(upload);
 	preview.mesh = mesh;
+#ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
+	if (mesh && preview.add_scene_instances && preview.draw_scene_instances && preview.remove_scene_instances)
+	{
+		remixapi_InstanceInfo instance = bsp_placement(mesh);
+		uint64_t placement = 0;
+		if (status(preview.add_scene_instances(&instance, 1, &placement), "register resident BSP placement"))
+		{
+			preview.scene_instance = placement;
+			platform_log("OpenRemix preview: retained BSP placement for %s:%d", preview.map, preview.bsp);
+		}
+	}
+#endif
 	return mesh != NULL;
 }
 
@@ -1300,7 +1353,6 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	long tick = game_time_get();
 	remixapi_CameraInfo camera_info = {0};
 	remixapi_CameraTemporalEXT temporal = {0};
-	remixapi_InstanceInfo instance = {0};
 	remixapi_BackendCapabilitiesEXT capabilities = {0};
 	struct render_sky_outdoor_lighting outdoor;
 	int new_scene, new_sky, rewound, column, row, use_baked, outdoor_lighting;
@@ -1381,12 +1433,8 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 				frustum->projection_matrix[column][row] * (column == 2 ? -1.0f : 1.0f);
 		}
 	}
-	instance.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
-	instance.mesh = preview.mesh;
-	instance.doubleSided = 1;
-	instance.transform.matrix[0][0] = instance.transform.matrix[1][1] = instance.transform.matrix[2][2] = 1.0f;
 	if (!status(preview.api.SetupCamera(&camera_info), "update live camera") ||
-		!status(preview.api.DrawInstance(&instance), "submit live BSP") ||
+		!draw_bsp() ||
 		!status(preview.api.DrawLightInstance(preview.sunlight), "submit native sky sun") ||
 		!status(preview.api.DrawLightInstance(preview.ambient), "submit native ambient sky") ||
 		!status(preview.api.Present(NULL), "render shared frame"))
