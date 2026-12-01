@@ -1184,6 +1184,17 @@ Latest also includes the verified rebindable HUD toggle. Previous holds
 `deaca69b`, and the map, receipt and settings hashes stayed the same.
 Native regional recording review remains unavailable.
 
+### Live camera in a hosted LAN game
+
+Win64 `b6172c81f84c6d705a4c2a7c1380c39e9a0d68403fac9efed907e9d06988d264`
+loaded original Zombie Apocalypse `12649191` through Multiplayer > Create
+Game > LAN. The host flew from X 94.6 to 97.3 and returned to the view of
+the stationary player. Focused host policy checks covered default access for
+a solo host, explicit authorization with guests, and refusal for public
+lobbies and guests. Evidence is in `build/zombie-lan-verified-b6172c81`.
+Latest carries the tested runtime. Previous holds `552fb6e5`. Maps, receipts
+and owner settings retained their checksums.
+
 ## Native camera review
 
 Win64 `ff104636916a076663a558e2094ccdc9582a547aff8d5b25e0b62d49c6b633b7`
