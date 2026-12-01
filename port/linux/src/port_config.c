@@ -842,6 +842,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"renderer. \"custom\" uses the individual light-effect switches.\n"
 		"It changes only what is drawn, and players are lit by it\n"
 		"only a little. Based on chester's dynamic lighting in GulchCE." },
+	{ "display.world_tracing", _config_string, "\"off\"", "HALO_WORLD_TRACING", _environment_value,
+		_platform_windows,
+		"Preview world rendering on Windows x64 Vulkan with OpenRemix. "
+		"Off keeps raster lighting; ray traces direct lighting; path adds indirect bounces." },
+	{ "display.tracing_upscaling", _config_string, "\"off\"", "HALO_TRACING_UPSCALING", _environment_value,
+		_platform_windows,
+		"FSR 3.1 quality, balanced or performance for world tracing. Off uses native resolution." },
 	/* GulchCE's individual effect names, consumed by the existing shared
 	 * lighting_config table only with display.light_effects = "custom".
 	 * Auto/Low/High/Off retain their existing meanings and defaults. */

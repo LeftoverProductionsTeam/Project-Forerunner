@@ -3024,7 +3024,13 @@ static void views_show(struct widget_instance *list, char const *view)
 		}
 		/* (the rows: the Gearbox menus' button bar is after them) */
 		if (!strncmp(child->name, "op_", 3))
+		{
 			child->visible = !mark || view_mark_has(mark->name, view);
+#if !defined(_WIN32) || !defined(HALO_64BIT)
+			if (!strcmp(child->name, "op_world_tracing") || !strcmp(child->name, "op_tracing_upscaling"))
+				child->visible = FALSE;
+#endif
+		}
 	}
 	if (list->focused_child && !list->focused_child->visible)
 	{

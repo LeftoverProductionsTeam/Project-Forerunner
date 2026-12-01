@@ -507,7 +507,7 @@ static void render_window(
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 		if (render_view_bsp == NONE && rasterizer_target == _render_target_primary && !render.camera.mirrored &&
-			game_in_progress() && game_time_get() >= 30)
+			game_in_progress() && game_time_get() >= 30 && global_scenario_get()->type != _scenario_type_main_menu)
 			has_pathtrace_frame = halo_pathtrace_prepare(global_structure_bsp_get(), global_structure_bsp_index_get(),
 				render.visible_sky_index,
 				&render.camera, rasterizer_camera->viewport_bounds.x0, rasterizer_camera->viewport_bounds.y0,

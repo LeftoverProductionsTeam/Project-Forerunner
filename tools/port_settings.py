@@ -234,6 +234,13 @@ SCREENS = {
                  "Engine and headlight illumination. Used with Light effects: Custom.", "desktop"),
                 ("WORLD LIGHT:", "display.world_lighting", ON_OFF,
                  "Powerup and teleporter illumination. Used with Light effects: Custom.", "desktop"),
+                ("WORLD TRACING:", "display.world_tracing",
+                 [("OFF", "off"), ("RAY TRACING", "ray"), ("PATH TRACING", "path")],
+                 "Preview for level geometry. Needs 64-bit Windows,\nVulkan and a supported NVIDIA RTX GPU. Off uses raster.", "desktop"),
+                ("TRACING UPSCALING:", "display.tracing_upscaling",
+                 [("OFF", "off"), ("QUALITY", "quality"), ("BALANCED", "balanced"),
+                  ("PERFORMANCE", "performance")],
+                 "FSR 3.1 for the traced world. Off uses native resolution.", "desktop"),
             ]),
             ("custom_light_effects", "WEAPON & SHIELD LIGHTS",
              "Used when Lighting > Light effects is Custom.", [

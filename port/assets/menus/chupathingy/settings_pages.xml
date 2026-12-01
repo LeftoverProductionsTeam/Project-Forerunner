@@ -155,6 +155,8 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_specular_light_limit" x="54" y="151" platform="android web switch console"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_vehicle_lighting" x="54" y="203" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_world_lighting" x="54" y="229" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_world_tracing" x="54" y="255" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_tracing_upscaling" x="54" y="281" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/view_custom_light_effects" x="54" y="73"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_plasma_lighting" x="54" y="73" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_muzzle_lighting" x="54" y="99" platform="desktop"/>

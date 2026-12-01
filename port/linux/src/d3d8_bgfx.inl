@@ -4608,6 +4608,8 @@ static const char bg_pathtrace_vertex_source[] =
 	"\tgl_Position = vec4(a_position.xy, 1.0, 1.0);\n"
 	"}\n";
 
+enum bg_world_tracing_mode { bg_trace_off, bg_trace_ray, bg_trace_path };
+
 static struct
 {
 	struct win32_shared_frame imported;
@@ -4615,6 +4617,8 @@ static struct
 	struct bg_shader *vertex, *fragment;
 	bgfx_program_handle_t program;
 	BOOL creating, disabled, shown;
+	enum bg_world_tracing_mode mode;
+	const char *upscaling;
 	unsigned int width, height;
 } bg_pathtrace = { .texture = BGFX_INVALID_HANDLE };
 
@@ -4635,13 +4639,44 @@ static void bg_pathtrace_release(void)
 static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp, short sky,
 	const struct render_camera *camera, short x0, short y0, short x1, short y1)
 {
+	const char *setting = config_string("display.world_tracing");
 	const char *path = config_string("debug.pathtrace_provider");
+	BOOL debug_provider = path && *path;
+	enum bg_world_tracing_mode mode = !strcmp(setting, "ray") ? bg_trace_ray :
+		!strcmp(setting, "path") || debug_provider ? bg_trace_path : bg_trace_off;
+	const char *fsr = config_string(debug_provider ? "debug.pathtrace_fsr" : "display.tracing_upscaling");
+	const char *upscaling = !strcmp(fsr, "quality") ? "quality" : !strcmp(fsr, "balanced") ? "balanced" :
+		!strcmp(fsr, "performance") ? "performance" : "off";
+	char packaged_provider[1024];
 	struct bg_target *target;
 	int frame;
 
-	if (!path || !*path || bg_pathtrace.disabled || !bg_active() || !bg.depth_stencil ||
+	if (bg_pathtrace.mode != mode || !bg_pathtrace.upscaling || strcmp(bg_pathtrace.upscaling, upscaling))
+	{
+		bg_pathtrace_release();
+		bg_pathtrace.mode = mode;
+		bg_pathtrace.upscaling = upscaling;
+		bg_pathtrace.disabled = FALSE;
+	}
+	if (mode == bg_trace_off || bg_pathtrace.disabled || !bg_active() || !bg.depth_stencil ||
 		bgfx_get_renderer_type() != BGFX_RENDERER_TYPE_VULKAN)
 		return FALSE;
+	if (!debug_provider)
+	{
+		const char *base = SDL_GetBasePath();
+		int length;
+
+		/* The AMD setup used excessive memory before producing its first frame.
+		 * Keep the user-facing preview on the verified vendor for now. */
+		if (bgfx_get_caps()->vendorId != 0x10de)
+			goto failed;
+		if (!base)
+			goto failed;
+		length = snprintf(packaged_provider, sizeof(packaged_provider), "%sremix.dll", base);
+		if (length < 0 || (size_t)length >= sizeof(packaged_provider))
+			goto failed;
+		path = packaged_provider;
+	}
 #ifdef HALO_OPENXR
 	if (vr_openxr_running())
 		return FALSE;
@@ -4679,7 +4714,8 @@ static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp
 	if (bg_pathtrace.creating)
 	{
 		struct win32_shared_frame_description description = {0};
-		BOOL opened = pathtrace_provider_open(path, bg_pathtrace.width, bg_pathtrace.height, &description);
+		BOOL opened = pathtrace_provider_open(path, bg_pathtrace.width, bg_pathtrace.height,
+			mode == bg_trace_path, upscaling, &description);
 		VkResult imported = opened ? bgfx_vk_shared_frame_import(&bg_pathtrace.imported, &description) :
 			VK_ERROR_INITIALIZATION_FAILED;
 		pathtrace_provider_close_handles(&description);
@@ -4689,7 +4725,8 @@ static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp
 			goto failed;
 		}
 		bg_pathtrace.creating = FALSE;
-		platform_log("OpenRemix preview: the Vulkan renderer imported the shared frame");
+		platform_log("OpenRemix preview: the Vulkan renderer imported the shared frame (%s)",
+			mode == bg_trace_path ? "path tracing" : "direct ray tracing");
 	}
 	bg_pathtrace_coverage_draws = 0;
 	frame = pathtrace_provider_draw(structure, bsp, sky, camera);

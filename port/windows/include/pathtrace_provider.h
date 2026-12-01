@@ -7,6 +7,7 @@ struct render_camera;
 struct structure_bsp;
 
 int pathtrace_provider_open(const char *path, unsigned int width, unsigned int height,
+	int indirect_light, const char *fsr,
 	struct win32_shared_frame_description *description);
 enum pathtrace_provider_result
 {

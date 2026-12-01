@@ -210,6 +210,7 @@ void pathtrace_provider_close(void)
 }
 
 int pathtrace_provider_open(const char *path, unsigned int width, unsigned int height,
+	int indirect_light, const char *fsr,
 	struct win32_shared_frame_description *description)
 {
 	remixapi_InitializeLibraryInfo library = {0};
@@ -222,7 +223,6 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	PFN_remixapi_InitializeLibrary initialize;
 	win32_configure_frame configure;
 	char full_path[1024], samples_setting[8];
-	const char *fsr = config_string("debug.pathtrace_fsr");
 	long samples = PIN(config_integer("debug.pathtrace_samples"), 1, 16);
 	int want_fsr = !strcmp(fsr, "quality") || !strcmp(fsr, "balanced") || !strcmp(fsr, "performance");
 	unsigned long length = GetFullPathNameA(path, sizeof(full_path), full_path, NULL);
@@ -283,7 +283,11 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		want_fsr = FALSE;
 	}
 	snprintf(samples_setting, sizeof(samples_setting), "%ld", samples);
-	if (!status(preview.api.SetConfigVariable("rtx.native.backend", "pathtrace"), "select path tracing") ||
+	/* Zero indirect bounces keeps the primary and direct-light shadow rays.
+	 * Full path tracing keeps the pinned OpenRemix default of 16 bounces. */
+	if (!status(preview.api.SetConfigVariable("rtx.native.backend", "pathtrace"), "select traced rendering") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "16" : "0"),
+			"set indirect lighting depth") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.samples", samples_setting), "set samples per pixel") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.upscaler", want_fsr ? "fsr31" : "off"),
 			"select reconstruction mode") ||
@@ -862,9 +866,10 @@ struct structure_bsp;
 struct win32_shared_frame_description;
 
 int pathtrace_provider_open(const char *path, unsigned int width, unsigned int height,
+	int indirect_light, const char *fsr,
 	struct win32_shared_frame_description *description)
 {
-	(void)path; (void)width; (void)height; (void)description;
+	(void)path; (void)width; (void)height; (void)indirect_light; (void)fsr; (void)description;
 	return 0;
 }
 

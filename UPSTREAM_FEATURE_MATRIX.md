@@ -493,6 +493,22 @@ One initial setup placement was followed by movement inputs. The run
 checks complete uploads and playback through the seam. Texture shimmer
 and performance deltas remain unquantified.
 
+**World Tracing in Settings.** Windows64 build
+`f68f57dc38d56c8e4128432c50ac72f2c79f0881bce5d63a93e2f3bee0c3a00d`
+uses the pinned OpenRemix Win32 provider `498d6339`. Select Vulkan in
+Display → Rendering, then choose Ray Tracing or Path Tracing under
+Display → Lighting → World Tracing. Off is the default. Ray Tracing uses
+direct light and shadow rays. Path Tracing enables indirect bounces. Both
+trace the opaque world and retain the native sky, weapon and HUD. FSR 3.1
+is optional and native resolution is the default.
+
+The normal Display menu saved Ray Tracing. Both modes composited in a
+stock Blood Gulch match at 800×600 on an RTX 4070 Ti. The title screen
+stayed raster. See `build/world-tracing-release-check` for the recorded
+menu input, captures and runtime logs. This is a Windows Vulkan preview
+for supported NVIDIA GPUs. Dynamic object lighting, baked-lightmap
+fidelity, VR, split-screen and wider hardware coverage remain open.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |
