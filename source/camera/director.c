@@ -1004,8 +1004,8 @@ static boolean director_machinima_allowed(void)
 	if (vr_openxr_running())
 		return FALSE;
 #endif
-	return (game_connection() == _game_connection_local && !network_game_is_active()) ||
-		network_game_host_allows_detached_camera();
+	/* Live flight owns only this view and its input. It works on clients too. */
+	return TRUE;
 }
 
 /* Adapted from thelinkin3000's SlipstreamCE playback_free_camera_speed
@@ -1043,10 +1043,13 @@ static void director_machinima_ease(real_vector2d input, real seconds)
 static boolean director_update_camera_review(unsigned int pressed, real seconds)
 {
 	boolean toggle = (pressed & HALO_MACHINIMA_REVIEW) != 0;
-	/* Native review does not restore region ownership from the recording yet. */
+	/* Review pauses simulation and does not restore recorded region ownership. */
 	boolean allowed = (toggle || machinima_reviewing) && director_machinima_allowed() &&
 		local_player_get_next(0) == NONE && !network_game_forge_hosting() &&
-		(game_connection() == _game_connection_local || network_game_is_splitscreen_local()) &&
+		((game_connection() == _game_connection_local && !network_game_is_active()) ||
+		 (game_connection() == _game_connection_network_server && network_game_port_hosting_local() &&
+		  network_game_is_splitscreen_local() &&
+		  network_game_server_port_remote_machine_count(global_network_game_server_get(), FALSE) == 0)) &&
 		!scenario_uses_regional_gameplay(global_scenario_get());
 
 	if (machinima_reviewing && (toggle || !allowed))
@@ -1149,7 +1152,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 			return FALSE;
 		if (!director_machinima_allowed())
 		{
-			hud_print_notice(0, "Free camera is available during local or authorized private host play.");
+			hud_print_notice(0, "Free camera is unavailable while another camera owns the view.");
 			return FALSE;
 		}
 		unit = unit_try_and_get(player_control_get_unit_index(0));

@@ -111,7 +111,6 @@ symbols in this file:
 #include "network_game_manager.h"
 #include "network_game_globals.h"
 #include "halo_ui_map_list.h"
-#include "network_server_manager.h"
 #include "network_server_manager_internal.h"
 #ifdef HALO_64BIT
 #include "cseries/cseries_windows.h"
@@ -354,21 +353,6 @@ boolean network_game_host_cheats_refused(
 		return FALSE;
 	}
 	return !config_boolean("network.host_cheats") && p2p_hosting_public_game();
-#else
-	return FALSE;
-#endif
-}
-
-boolean network_game_host_allows_detached_camera(void)
-{
-#ifdef HALO_GAME_BROWSER
-	struct network_game_server *server = global_network_game_server_get();
-
-	if (game_connection() != _game_connection_network_server || !server || p2p_hosting_public_game())
-		return FALSE;
-	/* A solo host can film by default. Private hosts with guests must opt in. */
-	return network_game_server_port_remote_machine_count(server, FALSE) == 0 ||
-		config_boolean("network.host_cheats");
 #else
 	return FALSE;
 #endif
