@@ -1,0 +1,49 @@
+diff --git a/src/native/pathtrace/shaders/pathtrace.comp b/src/native/pathtrace/shaders/pathtrace.comp
+--- a/src/native/pathtrace/shaders/pathtrace.comp
++++ b/src/native/pathtrace/shaders/pathtrace.comp
+@@ -139,7 +139,7 @@
+ }
+ // color: what the surface reflects. self: the part of its colour that emits
+ // instead (remixapi_MaterialInfoSelfIlluminationEXT), set with the emission.
+-struct Hit { float t; vec3 p; vec3 n; vec4 color; bool blended; bool blendedDraw; bool decal; uint decalMode; bool tinted; bool cacheable; vec3 previousPosition; vec3 previousNormal; bool historyValid; vec3 emission; float identity; vec3 ng; vec3 wo; vec2 rm; bool pbr; vec3 self; vec2 thick; };
++struct Hit { float t; vec3 p; vec3 n; vec4 color; bool blended; bool blendedDraw; bool decal; uint decalMode; bool tinted; bool cacheable; vec3 previousPosition; vec3 previousNormal; bool historyValid; vec3 emission; float identity; vec3 ng; vec3 wo; vec2 rm; bool pbr; vec3 self; vec2 thick; bool baked; };
+ // Every query rejects back faces of one-sided surfaces ((state.w&4)==0 below).
+ // With hardware face culling (target.z bit 2) one-sided instances enable
+ // facing culling in the TLAS and this flag culls exactly those back faces in
+@@ -254,6 +254,7 @@
+                  s.vertices.v[s.indices.i[tri+1]].uv.xy-ua,s.vertices.v[s.indices.i[tri+2]].uv.xy-ua);
+   }
+   hit.color=albedo(s,tri/3,bary,motion,hit.emission,hit.self);
++  hit.baked=s.textureState.w!=0u;
+   hit.identity=motion&&frame.splitLocal.w==3?debugTriangle(s.debugIdentity,originalTriangle(s,tri/3)):0;
+   {
+     vec3 w=vec3(1-bary.x-bary.y,bary);
+@@ -287,7 +288,7 @@
+ }
+ Hit closestGeometry(vec3 origin,vec3 direction,float maximum,bool motion,float minimum) {
+   Hit hit; hit.t=maximum; hit.p=vec3(0);hit.n=vec3(0);hit.color=vec4(0);hit.blended=false;hit.blendedDraw=false;hit.decal=false;hit.decalMode=0u;hit.cacheable=false;hit.previousPosition=vec3(0);hit.previousNormal=vec3(0);hit.historyValid=false;
+-  hit.emission=vec3(0);hit.self=vec3(0);hit.tinted=false;hit.thick=vec2(0);
++  hit.emission=vec3(0);hit.self=vec3(0);hit.tinted=false;hit.thick=vec2(0);hit.baked=false;
+   hit.identity=0;hit.ng=vec3(0);hit.wo=-direction;hit.rm=vec2(1,0);hit.pbr=false;
+   if ((frame.target.z&1)!=0) queryScene(staticScene,origin,direction,hit,motion,minimum);
+   if ((frame.target.z&2)!=0) queryScene(dynamicScene,origin,direction,hit,motion,minimum);
+@@ -416,7 +417,7 @@
+   Hit hit;
+   hit.t=normal.w==0?1e30:length(position.xyz-origin);
+   hit.p=position.xyz;hit.n=normal.w==0?vec3(0):normalize(normal.xyz);
+-  hit.color=imageLoad(primaryAlbedo,pixel);hit.blended=normal.w>=2;hit.blendedDraw=hit.blended;hit.decal=normal.w==4;hit.decalMode=0u;hit.tinted=normal.w==3;hit.cacheable=false;hit.thick=vec2(0);
++  hit.color=imageLoad(primaryAlbedo,pixel);hit.blended=normal.w>=2;hit.blendedDraw=hit.blended;hit.decal=normal.w==4;hit.decalMode=0u;hit.tinted=normal.w==3;hit.cacheable=false;hit.thick=vec2(0);hit.baked=false;
+   hit.previousPosition=previous.xyz;hit.previousNormal=hit.n;hit.historyValid=previous.w!=0;
+   hit.emission=imageLoad(primaryEmission,pixel).rgb;
+   // Alpha: a debug identity, or minus the self-illuminated share of the colour.
+@@ -1230,6 +1231,10 @@
+ // nearest valid one.
+ IndirectResult traceIndirect(Hit primary,ivec2 pixel,vec3 diffuseFactor,vec3 specularFactor) {
+   IndirectResult result=IndirectResult(vec3(0),rng,0);
++  // A lightmapped room already has its static transport. With no live
++  // emitters in the hierarchy, there is no transport left to estimate.
++  if (primary.baked && frame.localConfig.x==0u)
++    return result;
+   if(primary.t<1e30&&!primary.blended) {
+     for(uint i=0;i<frame.config.x;++i) {
+       vec3 firstDir,sampleSpecular;float pathDistance;

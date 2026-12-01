@@ -21,6 +21,7 @@ enum pathtrace_provider_result
  * The consumer must release that frame even if it uses the native view. */
 int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_frustum *frustum);
 void pathtrace_provider_close_handles(struct win32_shared_frame_description *description);
+void pathtrace_provider_invalidate_scene(void);
 void pathtrace_provider_close(void);
 
 #endif

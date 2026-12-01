@@ -11,6 +11,7 @@ int halo_pathtrace_prepare(const struct structure_bsp *structure, short bsp, sho
 	const struct render_frustum *frustum, short x0, short y0, short x1, short y1);
 void halo_pathtrace_bsp_coverage(int enabled);
 void halo_pathtrace_composite(void);
+void pathtrace_provider_invalidate_scene(void);
 #endif
 
 #endif

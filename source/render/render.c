@@ -243,6 +243,9 @@ void render_initialize_for_new_map(
 void render_dispose_from_old_map(
 	void)
 {
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+	pathtrace_provider_invalidate_scene();
+#endif
 	render_objects_dispose_from_old_map();
 }
 
@@ -448,17 +451,19 @@ struct rendered_cluster *rendered_cluster_get(
 }
 
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
-/* Keep authored lighting in movie shots and enclosed campaign views.
- * The traced preview has no baked irradiance or movie-star lighting. */
+/* Outdoor scripted shots retain the authored presentation. An enclosed
+ * solo view can trace once the provider has admitted its native lightmaps. */
 static boolean render_world_can_trace(void)
 {
 	struct render_sky_outdoor_lighting sky;
 	const struct scenario *scenario = global_scenario_get();
 
-	if (cinematic_in_progress() || scenario->type == _scenario_type_main_menu)
+	if (scenario->type == _scenario_type_main_menu)
 		return FALSE;
-	return scenario->type != _scenario_type_solo ||
-		(render.visible_sky_index != NONE && render_sky_get_outdoor_lighting(render.visible_sky_index, &sky));
+	if (!cinematic_in_progress())
+		return TRUE;
+	return scenario->type == _scenario_type_solo &&
+		!render_sky_get_outdoor_lighting(render.visible_sky_index, &sky);
 }
 #endif
 

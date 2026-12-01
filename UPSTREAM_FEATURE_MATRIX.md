@@ -558,6 +558,26 @@ Evidence, frame times and exact map/runtime hashes are in
 `build/campaign-dark-levels`. Full indoor path tracing and dynamic model
 transport remain incomplete.
 
+**Indoor world tracing.** Windows64 Latest `7458d437` with OpenRemix
+`c7ab43f8` samples the original BSP lightmaps at their own chart coordinates
+during primary ray shading. It retains authored static lighting and computes
+live direct light, shadow visibility and up to two indoor indirect bounces.
+Already-baked energy is applied once. Empty local-light sets skip the
+indirect estimator, and checkpoint rewind invalidates temporal history
+while keeping the same BSP resources.
+[Lightmap integration](tools/openremix-patches/0004-bridge-native-baked-irradiance.patch)
+· [Indoor ray budget](tools/openremix-patches/0005-skip-empty-indoor-light-paths.patch).
+
+The Pillar of Autumn cryo bay (178/178 opaque sections) averaged about
+98 FPS and The Library (332/332) about 72 FPS in the recorded 10-second
+windows at 2560×1080, FSR Quality, RTX 4070 Ti. The Library's normal
+flashlight lit nearby ground, and turning and walking left the static
+lighting stable. The trace retained the same mesh across cinematic skip.
+Exact hashes, frame times and captures are in `build/indoor-pathtrace-qa`;
+the outdoor Blood Gulch check is in `build/indoor-pathtrace-outdoor-control`.
+Animated models and transparent effects still use their native passes.
+Hardware and map coverage remain limited to verified runs.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |
