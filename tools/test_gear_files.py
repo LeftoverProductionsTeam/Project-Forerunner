@@ -80,6 +80,12 @@ def write(driver, target, data):
     return call(driver, 'write', target, source)
 
 
+def test_bank_transfer_survives_process_restart(transactions, tmp_path):
+    for operation in ('deposit', 'read', 'withdraw', 'read-withdrawn', 'read-withdrawn'):
+        result = call(transactions, 'native-hub-' + operation, tmp_path)
+        assert result.returncode == 0, result.stderr.decode(errors='replace')
+
+
 def test_binary_roundtrip_and_replacement(driver, tmp_path):
     target = tmp_path / 'owner.gear'
     assert call(driver, 'read', target).returncode == 3

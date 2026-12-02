@@ -132,6 +132,9 @@ boolean game_modes_player_change_biped(long player_index, long definition_index,
 	short profile, struct gear_session *gear, short *dropped);
 boolean game_modes_inventory_apply(long player_index, struct game_modes_inventory const *inventory,
 	long created[GAME_MODES_INVENTORY_WEAPONS]);
+/* Add to a free native inventory slot without dropping carried gear. */
+boolean game_modes_inventory_add(long player_index, struct game_modes_inventory const *inventory,
+	long created[GAME_MODES_INVENTORY_WEAPONS]);
 /* Same game-thread grant only: remove its exact provisional objects and, when
  * non-NULL, only its newly added grenades. No input may run before this rollback. */
 void game_modes_inventory_revoke(long unit_index, struct game_modes_inventory const *granted,

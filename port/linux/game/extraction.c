@@ -112,11 +112,12 @@ struct extraction_run
 	boolean blocked, loadout_seen, stash_preview, discard_stash, field_reached, field_exit_ready;
 	byte owner[GEAR_ID_BYTES];
 	byte discard_id[GEAR_ID_BYTES];
-	unsigned long discard_generation;
+	unsigned long discard_generation, gear_page_generation;
 	long discard_unit, discard_after, discard_deadline;
 	long dropship;
 	short dropship_team;
-	short report_page, start_kills, start_deaths, npc_kills;
+	short report_page, gear_page, start_kills, start_deaths, npc_kills;
+	boolean gear_browser;
 	boolean statistics_started, hub_briefed, ground_evacuation;
 	boolean resupply_visited, guidance_active;
 	boolean field_exit_notice_pending, field_exit_notice_sent, objectives_announced;
@@ -895,7 +896,7 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 	{
 		run->squad = NONE; run->squad_operation = 0;
 		run->discard_deadline = 0;
-		run->stash_preview = FALSE;
+		run->stash_preview = FALSE; run->gear_browser = FALSE;
 		memset(&run->report, 0, sizeof(run->report));
 		run->report_page = 0; run->statistics_started = FALSE;
 	}
@@ -1931,7 +1932,162 @@ static void extraction_loadout_notice(struct extraction_run *run)
 		(int)loadout.grenades[0], (int)loadout.grenades[1]);
 	extraction_tell(run, text);
 	extraction_tell(run, "Use: pair; Reload/Light-use: second; crouch-use: discard.");
-	extraction_tell(run, "Deploy: Reload/Light-use keeps stash safe.");
+	extraction_tell(run, "Crouch + Reload/Light + Use opens the gear bank.");
+}
+
+static void extraction_manage_gear(struct extraction_run *run, long unit_index, boolean crouch, boolean modifier)
+{
+	struct gear_session *gear = &run->gear;
+	struct unit_datum const *unit = unit_get(unit_index);
+	short count, item_index, grenade_type;
+	char text[96];
+
+	if (unit->object.parent_object_index != NONE)
+	{
+		extraction_tell(run, "GEAR BANK | Leave the vehicle to manage equipment.");
+		return;
+	}
+	if (!gear_ready_at_hub(gear))
+	{
+		extraction_tell(run, "GEAR BANK | Waiting for the previous save. Retry Use.");
+		return;
+	}
+	count = gear->record.count;
+	if (run->gear_page && run->gear_page_generation != gear->record.generation && !(crouch && modifier))
+	{
+		run->gear_page = 0;
+		extraction_tell(run, "GEAR BANK | Inventory changed. Use again to browse.");
+		return;
+	}
+	if (crouch && modifier)
+	{
+		run->gear_browser = !run->gear_browser;
+		run->gear_page = 0;
+		if (!run->gear_browser)
+		{
+			extraction_loadout_notice(run);
+			return;
+		}
+	}
+	else if (!crouch && !modifier)
+		run->gear_page = (run->gear_page + 1) % (count + 3);
+
+	run->gear_page = MIN(run->gear_page, count + 2);
+	item_index = run->gear_page > 0 && run->gear_page <= count ? run->gear_page - 1 : NONE;
+	grenade_type = run->gear_page > count ? run->gear_page - count - 1 : NONE;
+
+	if (crouch && !modifier && !run->gear_page)
+	{
+		struct game_modes_inventory carried;
+		long objects[GAME_MODES_INVENTORY_WEAPONS];
+		if (unit->unit.grenade_throw_state != _unit_grenade_throw_idle ||
+			!game_modes_inventory_capture(run->player, &carried))
+			extraction_tell(run, "DEPOSIT BLOCKED | Finish your current action and retry.");
+		else if (!carried.weapon_count && !carried.grenades[0] && !carried.grenades[1])
+			extraction_tell(run, "DEPOSIT | You are carrying no equipment.");
+		else
+		{
+			memcpy(objects, unit->unit.weapon_object_indices, sizeof(objects));
+			if (!gear_deposit(gear, &carried, objects))
+				extraction_tell(run, "DEPOSIT BLOCKED | Bank full or unavailable. Gear kept.");
+			else if (!game_modes_inventory_consume(run->player, &carried, objects))
+			{
+				extraction.suspended = TRUE;
+				extraction_notice("Gear bank stopped during deposit. Restart the map to reopen it.");
+				return;
+			}
+			else
+				extraction_tell(run, "DEPOSITED | Carried weapons and grenades banked.");
+		}
+	}
+	else if (crouch && !modifier && item_index != NONE)
+	{
+		if (gear_select_weapon(gear, item_index))
+		{
+			extraction_tell(run, "SELECTED | Weapon moved to the first loadout slot.");
+			run->gear_page = 0;
+		}
+		else
+		{
+			extraction_tell(run, "LOADOUT | Weapon unavailable here or save pending.");
+			if (gear->pending) run->gear_page = 0;
+		}
+	}
+	else if (!crouch && modifier && run->gear_page)
+	{
+		struct game_modes_inventory grant;
+		long created[GAME_MODES_INVENTORY_WEAPONS];
+		if (!gear_loadout(gear, &grant, FALSE))
+			return;
+		if (item_index != NONE && gear_item_available(gear, &gear->record.items[item_index]))
+		{
+			grant.weapon_count = 1;
+			grant.selected_slot = 0;
+			grant.weapons[0] = gear->record.items[item_index].equipment;
+			grant.weapons[0].slot = 0;
+		}
+		else if (grenade_type != NONE && gear->record.grenades[grenade_type])
+			grant.grenades[grenade_type] = 1;
+		else
+		{
+			extraction_tell(run, "WITHDRAWAL BLOCKED | No compatible equipment here.");
+			return;
+		}
+		if (!game_modes_inventory_add(run->player, &grant, created))
+			extraction_tell(run, "WITHDRAWAL BLOCKED | No usable carry slot. Gear kept.");
+		else if (!gear_withdraw(gear, item_index, grenade_type, created[0]))
+		{
+			game_modes_inventory_revoke(unit_index, &grant, created);
+			extraction_tell(run, "WITHDRAWAL BLOCKED | Bank unavailable. Gear kept.");
+		}
+		else
+		{
+			extraction_tell(run, "WITHDRAWN | Now carried. Deposit again to save it.");
+			if (item_index != NONE) run->gear_page = 0;
+		}
+	}
+
+	run->gear_page_generation = gear->record.generation;
+	if (!run->gear_page)
+	{
+		struct game_modes_inventory loadout;
+		snprintf(text, sizeof(text), "GEAR BANK | %d/%d weapons | %d frag | %d plasma",
+			(int)gear->record.count, GEAR_CAPACITY, (int)gear->record.grenades[0], (int)gear->record.grenades[1]);
+		extraction_tell(run, text);
+		if (game_modes_inventory_grenade_room(run->player, gear->grenade_room) &&
+			extraction_loadout(run, &loadout, TRUE, NULL))
+		{
+			snprintf(text, sizeof(text), "NEXT RUN | %.18s / %.18s",
+				loadout.weapon_count ? extraction_item_name(loadout.weapons[0].tag_path) : "carried gear",
+				loadout.weapon_count > 1 ? extraction_item_name(loadout.weapons[1].tag_path) : "-");
+			extraction_tell(run, text);
+		}
+		extraction_tell(run, "Use: browse | Crouch + Use: deposit all carried gear");
+		extraction_tell(run, "Crouch + Reload/Light + Use returns to Loadout.");
+	}
+	else if (item_index != NONE)
+	{
+		struct gear_item const *item = &gear->record.items[item_index];
+		snprintf(text, sizeof(text), "WEAPON %d/%d | %.32s", (int)item_index + 1, (int)count,
+			extraction_item_name(item->equipment.tag_path));
+		extraction_tell(run, text);
+		snprintf(text, sizeof(text), "Ammo %d loaded / %d spare",
+			(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0]);
+		extraction_tell(run, text);
+		if (gear_item_available(gear, item))
+		{
+			extraction_tell(run, "Use: next | Crouch + Use: select first loadout slot");
+			extraction_tell(run, "Reload/Light + Use: withdraw to hands");
+		}
+		else extraction_tell(run, "Use: next | Unavailable here. Stored safely.");
+	}
+	else
+	{
+		snprintf(text, sizeof(text), "GEAR BANK | %d %s grenades",
+			(int)gear->record.grenades[grenade_type], grenade_type ? "plasma" : "frag");
+		extraction_tell(run, text);
+		extraction_tell(run, "Use: next | Reload/Light + Use: withdraw one");
+	}
 }
 
 static boolean extraction_squad_busy(short squad, struct extraction_run const *except)
@@ -2327,6 +2483,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	run->resupply_visited = FALSE;
 	memset(run->guidance_route_next, 0, sizeof(run->guidance_route_next));
 	run->phase = _extraction_deployed; run->activation_ticks = 0; run->blocked = FALSE; run->loadout_seen = FALSE;
+	run->gear_browser = FALSE;
 	run->retry_tick = game_time_get();
 	if (!extraction.survival && starting_squad != NONE)
 	{
@@ -2741,6 +2898,14 @@ boolean extraction_control_touched(long control_index, long unit_index)
 				run->discard_deadline = 0; run->blocked = FALSE;
 				extraction_tell(run, "DISCARD COMPLETE | The previously confirmed weapon was removed.");
 				extraction_loadout_notice(run);
+				return TRUE;
+			}
+			if (run->gear_browser || (TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&
+				update_client_loadout_modifier_held(unit->unit.player_index)))
+			{
+				run->discard_deadline = 0;
+				extraction_manage_gear(run, unit_index, TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit),
+					update_client_loadout_modifier_held(unit->unit.player_index));
 				return TRUE;
 			}
 			if (TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit))

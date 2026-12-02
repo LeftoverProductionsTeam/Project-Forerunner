@@ -476,8 +476,8 @@ failed:
 	return FALSE;
 }
 
-boolean game_modes_inventory_apply(long player_index, struct game_modes_inventory const *inventory,
-	long created[GAME_MODES_INVENTORY_WEAPONS])
+static boolean game_modes_inventory_grant(long player_index, struct game_modes_inventory const *inventory,
+	long created[GAME_MODES_INVENTORY_WEAPONS], boolean replace)
 {
 	struct game_modes_inventory previous;
 	struct player_datum *player;
@@ -497,7 +497,7 @@ boolean game_modes_inventory_apply(long player_index, struct game_modes_inventor
 	/* Allocate all recovered objects before releasing any existing equipment. */
 	if (!game_modes_inventory_stage(player->unit_index, inventory, created)) return FALSE;
 	unit = unit_get(player->unit_index);
-	if (inventory->weapon_count)
+	if (replace && inventory->weapon_count)
 		for (index = 0; index < MAXIMUM_WEAPONS_PER_UNIT; index++)
 		{
 			long old = unit->unit.weapon_object_indices[index];
@@ -506,13 +506,25 @@ boolean game_modes_inventory_apply(long player_index, struct game_modes_inventor
 	for (index = 0; index < inventory->weapon_count; index++)
 		if (!unit_add_weapon_to_inventory(player->unit_index, created[index], _unit_add_weapon_starting)) goto failed;
 	for (index = 0; index < NUMBEROF(room); index++) unit->unit.grenade_counts[index] += inventory->grenades[index];
-	if (inventory->selected_slot != NONE) unit->unit.desired_weapon_index = inventory->selected_slot;
+	if (replace && inventory->selected_slot != NONE) unit->unit.desired_weapon_index = inventory->selected_slot;
 	return TRUE;
 failed:
 	/* A partial grant cannot survive a reservation cancellation. Old carried
 	 * weapons already dropped remain real world loot, never silently deleted. */
 	game_modes_inventory_revoke(player->unit_index, NULL, created);
 	return FALSE;
+}
+
+boolean game_modes_inventory_apply(long player_index, struct game_modes_inventory const *inventory,
+	long created[GAME_MODES_INVENTORY_WEAPONS])
+{
+	return game_modes_inventory_grant(player_index, inventory, created, TRUE);
+}
+
+boolean game_modes_inventory_add(long player_index, struct game_modes_inventory const *inventory,
+	long created[GAME_MODES_INVENTORY_WEAPONS])
+{
+	return game_modes_inventory_grant(player_index, inventory, created, FALSE);
 }
 
 void game_modes_inventory_revoke(long unit_index, struct game_modes_inventory const *granted,
@@ -525,7 +537,8 @@ void game_modes_inventory_revoke(long unit_index, struct game_modes_inventory co
 		struct weapon_datum *weapon = weapon_try_and_get(created[index]);
 		if (weapon)
 		{
-			if (weapon->object.parent_object_index == unit_index) unit_drop_weapon(unit_index, created[index]);
+			/* A native holstered weapon can have no parent object. */
+			unit_drop_weapon(unit_index, created[index]);
 			object_delete(created[index]);
 		}
 		created[index] = NONE;

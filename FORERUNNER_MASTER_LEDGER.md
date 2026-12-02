@@ -294,9 +294,16 @@ ForerunnerTest account now authenticate as distinct, bound players in private
 native sessions. Original identity files remain unchanged; credentials and new
 device recovery material stay in owner-only ignored storage.
 
-Deferred Extraction option: earn and spend currency on authored vehicle drops
-such as Warthogs and Scorpions. Keep the existing gear, transport and operation
-authority. Consider after the two-faction MegaWorld Extraction loop passes human acceptance.
+Extraction gear bank uses the existing Loadout terminal. Its browser shows
+weapon ammunition and grenade balances. Native carried gear can be deposited
+or withdrawn, and highlighting a weapon can move it to the front of the
+saved deployment loadout. The existing host-owned record and per-owner lock
+cover transfers and preserve the saved format.
+
+Extraction store acceptance remains open. Sell banked weapons for in-game
+credits and spend credits on native supply drops, including Warthogs, rocket
+launchers and overshields. Retain the authored vehicle-drop requirement and
+existing gear, transport and operation authority.
 
 Managed aircraft deployment checks recovery space while players can still use
 the loadout terminal. It counts only the saved weapons selected for the run,

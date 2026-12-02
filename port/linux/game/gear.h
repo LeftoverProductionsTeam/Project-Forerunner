@@ -65,6 +65,15 @@ boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *
 boolean gear_item_available(struct gear_session const *session, struct gear_item const *item);
 /* Rotate compatible gear from the selected loadout slot onward. Slot one
  * preserves the lead weapon. Stash order remains the durable choice. */
+/* Hub transactions use the same record and preserve exact native item identity.
+ * Transfer functions accept a committed or published write so the paired
+ * native inventory change happens exactly once; later actions flush first. */
+boolean gear_ready_at_hub(struct gear_session *session);
+boolean gear_select_weapon(struct gear_session *session, short index);
+boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
+	long const objects[GAME_MODES_INVENTORY_WEAPONS]);
+boolean gear_withdraw(struct gear_session *session, short index, short grenade_type,
+	long object_index);
 boolean gear_cycle_loadout(struct gear_session *session, short slot);
 /* Host UI preview, valid only until the next bank operation. */
 struct gear_item const *gear_loadout_choice(struct gear_session *session);

@@ -4328,6 +4328,49 @@ int main(int argc,char **argv)
    weapon_get(units[0].unit.weapon_object_indices[1])->weapon.magazines[0].rounds_loaded==3,"native grant/reopen ignored secondary selection");
   escape(0);extraction_reset();advance(1);touch(0,0);
   CHECK(run(0)->gear.record.reserved_count==2&&!memcmp(secondary,run(0)->gear.record.reserved[1].id,sizeof(secondary)),"recovery/redeployment changed secondary identity");
+ } else if(!strcmp(case_name,"gear-bank")) {
+  byte rifle[GEAR_ID_BYTES],pistol[GEAR_ID_BYTES];unsigned long generation;
+  a=pickup(0,1);pickup(0,2);weapon_get(a)->weapon.magazines[0].rounds_loaded=3;
+  units[0].unit.grenade_counts[1]=2;
+  units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+  input_queues[0].latched_control_flags=FLAG(_unit_control_weapon_reload_bit);touch(2,0);
+  CHECK(run(0)->gear_browser&&!run(0)->gear_page,"gear bank did not open from Loadout");
+  input_queues[0].latched_control_flags=0;fail_write=TRUE;touch(2,0);
+  CHECK(weapon_try_and_get(a)&&!run(0)->gear.record.count&&units[0].unit.grenade_counts[1]==2,
+   "failed deposit removed live equipment");
+  fail_write=FALSE;publish_failure=TRUE;touch(2,0);
+  CHECK(!weapon_try_and_get(a)&&run(0)->gear.record.count==2&&run(0)->gear.pending&&
+   !units[0].unit.grenade_counts[1]&&run(0)->gear.record.grenades[1]==2,
+   "published deposit did not consume the exact carried inventory");
+  publish_failure=FALSE;generation=run(0)->gear.record.generation;touch(2,0);
+  CHECK(run(0)->gear.record.generation==generation&&!run(0)->gear.pending,"deposit retry duplicated equipment");
+  memcpy(rifle,run(0)->gear.record.items[0].id,sizeof(rifle));
+  memcpy(pistol,run(0)->gear.record.items[1].id,sizeof(pistol));
+  units[0].unit.control_flags=0;touch(2,0);
+  input_queues[0].latched_control_flags=FLAG(_unit_control_weapon_reload_bit);fail_write=TRUE;touch(2,0);
+  CHECK(units[0].unit.weapon_object_indices[0]==NONE&&run(0)->gear.record.count==2,
+   "failed withdrawal leaked its provisional weapon");
+  fail_write=FALSE;touch(2,0);
+  a=units[0].unit.weapon_object_indices[0];
+  CHECK(a!=NONE&&weapon_get(a)->weapon.magazines[0].rounds_loaded==3&&
+   run(0)->gear.record.count==1&&!memcmp(run(0)->gear.record.items[0].id,pistol,sizeof(pistol)),
+   "weapon withdrawal changed ammunition or wrong bank entry");
+  input_queues[0].latched_control_flags=0;
+  touch(2,0);touch(2,0);touch(2,0); /* one weapon, frag, then plasma */
+  input_queues[0].latched_control_flags=FLAG(_unit_control_weapon_reload_bit);touch(2,0);
+  CHECK(units[0].unit.grenade_counts[1]==1&&run(0)->gear.record.grenades[1]==1,"grenade withdrawal did not conserve quantity");
+  input_queues[0].latched_control_flags=0;touch(2,0);
+  units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);touch(2,0);
+  CHECK(!weapon_try_and_get(a)&&run(0)->gear.record.count==2&&
+   !memcmp(run(0)->gear.record.items[1].id,rifle,sizeof(rifle))&&run(0)->gear.record.grenades[1]==2,
+   "redeposit changed weapon identity or grenade count");
+  units[0].unit.control_flags=0;touch(2,0);touch(2,0);
+  units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);touch(2,0);
+  CHECK(!memcmp(run(0)->gear.record.items[0].id,rifle,sizeof(rifle)),"highlighted weapon was not saved as first");
+  units[0].unit.control_flags=0;extraction_reset();advance(1);touch(0,0);
+  CHECK(run(0)->gear.record.reserved_count==2&&!memcmp(run(0)->gear.record.reserved[0].id,rifle,sizeof(rifle))&&
+   weapon_get(units[0].unit.weapon_object_indices[0])->weapon.magazines[0].rounds_loaded==3,
+   "new session did not deploy the saved selection and ammunition");
  } else if(!strcmp(case_name,"loadout-choice")) {
   struct game_modes_inventory chosen;
   unsigned long generation;

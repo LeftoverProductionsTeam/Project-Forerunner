@@ -129,7 +129,22 @@ int main(int argc, char **argv)
  }
  CHECK(gear_open(&session, owner), "owner record did not open");
  CHECK(!gear_open(&reopened, owner), "same owner admitted twice");
- if (!strcmp(case_name,"native-prepared")||!strcmp(case_name,"native-issued")||
+ if (!strcmp(case_name,"native-hub-deposit")) {
+  capture(2);
+  CHECK(!session.record.count&&gear_deposit(&session,&inventory,objects),"native hub deposit failed");
+  CHECK(gear_select_weapon(&session,1),"native bank selection failed");
+ } else if (!strcmp(case_name,"native-hub-read")) {
+  CHECK(session.record.count==2&&session.record.grenades[0]==2&&session.record.grenades[1]==1&&
+   gear_loadout(&session,&loadout,TRUE)&&loadout.weapons[0].rounds_loaded[0]==6&&
+   loadout.weapons[1].rounds_loaded[0]==5,"restart changed the deposited gear or saved order");
+ } else if (!strcmp(case_name,"native-hub-withdraw")) {
+  CHECK(session.record.count==2&&gear_withdraw(&session,1,NONE,objects[0])&&
+   gear_withdraw(&session,NONE,0,NONE),"native hub withdrawal failed");
+ } else if (!strcmp(case_name,"native-hub-read-withdrawn")) {
+  CHECK(session.record.count==1&&session.record.items[0].equipment.rounds_loaded[0]==6&&
+   session.record.grenades[0]==1&&session.record.grenades[1]==1,
+   "restart restored withdrawn gear or lost another banked item");
+ } else if (!strcmp(case_name,"native-prepared")||!strcmp(case_name,"native-issued")||
      !strcmp(case_name,"native-starter-prepared")||!strcmp(case_name,"native-starter-issued")) {
   earn(2);session.grenade_room[0]=session.grenade_room[1]=4;
   CHECK(gear_reserve(&session,strncmp(case_name,"native-starter-",15)!=0),"native preparation failed");

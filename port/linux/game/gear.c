@@ -542,23 +542,14 @@ boolean gear_lose(struct gear_session *session)
 	return gear_commit(session, &next);
 }
 
-boolean gear_prepare_escape(struct gear_session *session, struct game_modes_inventory const *inventory,
-	long const object_indices[GAME_MODES_INVENTORY_WEAPONS])
+static boolean gear_capture_items(struct gear_item *items, byte const run[GEAR_ID_BYTES],
+	struct game_modes_inventory const *inventory, long const object_indices[GAME_MODES_INVENTORY_WEAPONS])
 {
-	struct gear_record next;
 	short index;
 	byte source[GEAR_ID_BYTES + 4], *cursor;
-
-	if (!gear_flush(session)) return FALSE;
-	if (session->record.phase == _gear_escrow) return TRUE;
-	if (session->record.phase != _gear_deployed || inventory->weapon_count < 0 ||
-		inventory->weapon_count > GAME_MODES_INVENTORY_WEAPONS ||
-		session->record.count + inventory->weapon_count > GEAR_CAPACITY) return FALSE;
-	next = session->record;
-	next.escrow_count = inventory->weapon_count;
 	for (index = 0; index < inventory->weapon_count; index++)
 	{
-		struct gear_item *item = &next.escrow[index];
+		struct gear_item *item = &items[index];
 		long object_index, slot;
 		if (!VALID_INDEX(inventory->weapons[index].slot, GAME_MODES_INVENTORY_WEAPONS)) return FALSE;
 		object_index = object_indices[inventory->weapons[index].slot];
@@ -569,13 +560,28 @@ boolean gear_prepare_escape(struct gear_session *session, struct game_modes_inve
 			memcpy(item->id, world_gear[slot].id, GEAR_ID_BYTES);
 		else
 		{
-			memcpy(source, next.run, GEAR_ID_BYTES); cursor = source + GEAR_ID_BYTES;
+			memcpy(source, run, GEAR_ID_BYTES); cursor = source + GEAR_ID_BYTES;
 			gear_put32(&cursor, (unsigned long)object_index);
 			gear_id("forerunner item\n", source, sizeof(source), item->id);
 		}
 		memcpy(item->map_name, inventory->map_name, sizeof(item->map_name));
 		item->map_checksum = inventory->map_checksum; item->equipment = inventory->weapons[index];
 	}
+	return TRUE;
+}
+
+boolean gear_prepare_escape(struct gear_session *session, struct game_modes_inventory const *inventory,
+	long const object_indices[GAME_MODES_INVENTORY_WEAPONS])
+{
+	struct gear_record next;
+	if (!gear_flush(session)) return FALSE;
+	if (session->record.phase == _gear_escrow) return TRUE;
+	if (session->record.phase != _gear_deployed || inventory->weapon_count < 0 ||
+		inventory->weapon_count > GAME_MODES_INVENTORY_WEAPONS ||
+		session->record.count + inventory->weapon_count > GEAR_CAPACITY) return FALSE;
+	next = session->record;
+	next.escrow_count = inventory->weapon_count;
+	if (!gear_capture_items(next.escrow, next.run, inventory, object_indices)) return FALSE;
 	memcpy(next.escrow_grenades, inventory->grenades, sizeof(next.escrow_grenades));
 	next.phase = _gear_escrow;
 	return gear_commit(session, &next);
@@ -599,20 +605,94 @@ boolean gear_finish_escape(struct gear_session *session)
 	return gear_commit(session, &next);
 }
 
+boolean gear_ready_at_hub(struct gear_session *session)
+{
+	return gear_flush(session) && session->record.phase == _gear_idle;
+}
+
+boolean gear_select_weapon(struct gear_session *session, short index)
+{
+	struct gear_record next;
+	short selected[GEAR_LOADOUT_WEAPONS], first, at, original = index;
+	if (!gear_ready_at_hub(session) || !VALID_INDEX(index, session->record.count) ||
+		!gear_item_available(session, &session->record.items[index]) || !gear_selected(session, selected)) return FALSE;
+	first = selected[0];
+	if (first == index) return TRUE;
+	next = session->record;
+	/* Move up the compatible subsequence, preserving other caches' choices. */
+	for (at = index; at > first; at--)
+		if (gear_item_available(session, &session->record.items[at - 1]))
+		{
+			next.items[index] = session->record.items[at - 1];
+			index = at - 1;
+		}
+	next.items[first] = session->record.items[original];
+	return gear_commit(session, &next);
+}
+
+boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
+	long const objects[GAME_MODES_INVENTORY_WEAPONS])
+{
+	struct gear_record next;
+	byte seed[GEAR_ID_BYTES + 4], run[GEAR_ID_BYTES], *cursor = seed + GEAR_ID_BYTES;
+	short type;
+	if (!gear_ready_at_hub(session) || inventory->weapon_count < 0 ||
+		inventory->weapon_count > GAME_MODES_INVENTORY_WEAPONS ||
+		session->record.count + inventory->weapon_count > GEAR_CAPACITY) return FALSE;
+	next = session->record;
+	for (type = 0; type < 2; type++)
+	{
+		if (inventory->grenades[type] < 0 || next.grenades[type] > SHORT_MAX - inventory->grenades[type]) return FALSE;
+		next.grenades[type] += inventory->grenades[type];
+	}
+	memcpy(seed, next.owner, GEAR_ID_BYTES); gear_put32(&cursor, next.generation + 1);
+	gear_id("forerunner hub deposit\n", seed, sizeof(seed), run);
+	if (!gear_capture_items(next.items + next.count, run, inventory, objects)) return FALSE;
+	next.count += inventory->weapon_count;
+	return gear_commit(session, &next) || session->pending;
+}
+
+static void gear_track_item(long object_index, byte const id[GEAR_ID_BYTES])
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+	if (object_index != NONE && VALID_INDEX(slot, NUMBEROF(world_gear)))
+	{
+		world_gear[slot].object_index = object_index;
+		memcpy(world_gear[slot].id, id, GEAR_ID_BYTES);
+	}
+}
+
+boolean gear_withdraw(struct gear_session *session, short index, short grenade_type, long object_index)
+{
+	struct gear_record next;
+	byte id[GEAR_ID_BYTES];
+	if (!gear_ready_at_hub(session)) return FALSE;
+	next = session->record;
+	if (grenade_type != NONE)
+	{
+		if (index != NONE || object_index != NONE || !VALID_INDEX(grenade_type, 2) ||
+			!next.grenades[grenade_type]) return FALSE;
+		next.grenades[grenade_type]--;
+	}
+	else
+	{
+		if (!VALID_INDEX(index, next.count) || object_index == NONE ||
+			!gear_item_available(session, &next.items[index])) return FALSE;
+		memcpy(id, next.items[index].id, sizeof(id));
+		memmove(next.items + index, next.items + index + 1, (next.count - index - 1) * sizeof(next.items[0]));
+		next.count--;
+	}
+	if (!gear_commit(session, &next) && !session->pending) return FALSE;
+	if (object_index != NONE) gear_track_item(object_index, id);
+	return TRUE;
+}
+
 void gear_track_reserved(struct gear_session const *session, long const object_indices[GAME_MODES_INVENTORY_WEAPONS])
 {
 	short index;
 	if (session->record.phase != _gear_deployed) return;
 	for (index = 0; index < session->record.reserved_count; index++)
-	{
-		long object_index = object_indices[index];
-		long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
-		if (object_index != NONE && VALID_INDEX(slot, NUMBEROF(world_gear)))
-		{
-			world_gear[slot].object_index = object_index;
-			memcpy(world_gear[slot].id, session->record.reserved[index].id, GEAR_ID_BYTES);
-		}
-	}
+		gear_track_item(object_indices[index], session->record.reserved[index].id);
 }
 
 void gear_world_reset(void)
@@ -630,6 +710,11 @@ boolean gear_open(struct gear_session *session, byte const owner[GEAR_ID_BYTES])
 void gear_close(struct gear_session *session) { memset(session, 0, sizeof(*session)); session->descriptor = -1; }
 boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash) { return FALSE; }
 boolean gear_item_available(struct gear_session const *session, struct gear_item const *item) { return FALSE; }
+boolean gear_ready_at_hub(struct gear_session *session) { return FALSE; }
+boolean gear_select_weapon(struct gear_session *session, short index) { return FALSE; }
+boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
+	long const objects[GAME_MODES_INVENTORY_WEAPONS]) { return FALSE; }
+boolean gear_withdraw(struct gear_session *session, short index, short grenade_type, long object_index) { return FALSE; }
 boolean gear_cycle_loadout(struct gear_session *session, short slot) { return FALSE; }
 struct gear_item const *gear_loadout_choice(struct gear_session *session) { return NULL; }
 boolean gear_discard(struct gear_session *session, byte const id[GEAR_ID_BYTES], unsigned long generation) { return FALSE; }
