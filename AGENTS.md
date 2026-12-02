@@ -64,15 +64,21 @@ Guilty Spark is a separate editor project. Do not modify it, original game
 installations, maps, disc images, saves or personal assets. The user authorized
 copying game data from Guilty Spark into isolated Forerunner test staging;
 that authorization does not permit modifying the originals or distributing data.
-The owner's latest location rule is `D:\Project Forerunner` only, on `master`.
+All development belongs in this existing repository at `D:\Project Forerunner`
+on its existing primary branch, `master`. This includes unfinished and
+experimental source. Do not create branches, worktrees, nested repositories,
+or additional permanent project directories. Commit incremental source work
+locally on `master` even when the feature is unfinished. Bring earlier isolated
+or stashed source progress into `master` without losing changes. Never push
+without the owner's explicit permission.
 Use existing physical project paths for builds and tests. Never assign a new
 letter, create a SUBST or DOS device alias, attach a virtual disk, or mount a
 network share. Remove a stale mapping only after confirming it belongs to an
 owned completed test and rechecking its exact target. Preserve mapped data.
-Do not create external staging or nested project/repository copies. Reuse the
-existing ignored build/work locations; keep generated binaries, caches and test
-maps out of tracked source. After owned jobs stop, remove their disposable
-runtime/map payloads and scratch files while retaining compact useful evidence.
+Reuse the existing ignored build/work locations for temporary build products
+and runtime tests. Keep generated binaries, caches and test maps out of tracked
+source. After owned jobs stop, remove disposable runtime and map payloads and
+scratch files while retaining compact evidence.
 Full runtime retention is an explicit debugging choice, not the default.
 Reuse one incremental output per target via the configured Ninja target and
 `tools/forerunner_build.py --incremental TARGET`. Check aggregate build scratch
@@ -82,10 +88,10 @@ ownership rather than creating another workspace. Release the owned reservation
 after success, failure or handled interruption. A hard-interrupted lock or
 payload requires ownership and writer verification before cleanup. Keep only
 necessary evidence and dependencies. Never archive redundant scratch.
-The owner launches `Latest\halo.exe`
-and has one rollback under `Previous`. Only promote a focused-smoke-tested
-executable with its compatible map set using `tools/forerunner_playtest.py`.
-Keep saves outside any rotating payload.
+Local source commits and build promotion are separate. The owner launches
+`Latest\halo.exe`. Promote only a focused-smoke-tested executable and its
+compatible map set. Do not create or rotate a `Previous` directory. Keep saves
+outside the release payload.
 Replace managed payload files atomically; never edit shared rollback map bytes
 in place. Record compact evidence and remove disposable runtimes after each
 trial, including on failure.
