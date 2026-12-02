@@ -793,9 +793,31 @@ static void render_object_list(
 	struct render_model_effect const *parent_model_effect,
 	long object_index)
 {
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+	long detached_unit = NONE;
+	if (!data->shadow && !render.camera.mirrored && director_machinima_active(render.local_player_index))
+	{
+		long player_index = local_player_get_player_index(render.local_player_index);
+		if (player_index != NONE)
+			detached_unit = player_get(player_index)->unit_index;
+	}
+#endif
 	while (object_index != NONE)
 	{
 		struct object_datum *object = object_get(object_index);
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+		/* A detached camera can start inside its own biped. Hide the body
+		 * and its attachments for this view until the camera leaves it. */
+		if (object_index == detached_unit && object->object.type == _object_type_biped)
+		{
+			real radius = object->object.bounding_sphere_radius;
+			if (distance_squared3d(&render.camera.position, &object->object.bounding_sphere_center) <= radius * radius)
+			{
+				object_index = object->object.next_object_index;
+				continue;
+			}
+		}
+#endif
 		/* port: the player's own legs, seen looking down in first person
 		(port/linux/game/first_person_legs.c): its body drawn from the waist
 		down, nothing it carries */

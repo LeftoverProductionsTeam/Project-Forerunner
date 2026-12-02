@@ -1,0 +1,86 @@
+diff --git a/public/include/remix/remix_editor_ext.h b/public/include/remix/remix_editor_ext.h
+--- a/public/include/remix/remix_editor_ext.h
++++ b/public/include/remix/remix_editor_ext.h
+@@ -26,6 +26,10 @@
+ // are opaque Win32 NT handles owned by the caller, which must CloseHandle
+ // each one after import (or if import fails). The image and semaphore usage
+ // and the EXTERNAL ownership protocol are the same as the Linux contract.
++// Version 2 returns after queue submission. The consumer must submit its GPU
++// wait on ready and signal released for every successful Present, even during
++// warm-up, before calling Present again. The semaphore still owns image access.
++#define REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED 2u
+ typedef struct remixapi_EditorSharedFrameWin32 {
+   uint32_t version, width, height, memory_type;
+   uint64_t allocation_size;
+diff --git a/src/native/runtime/runtime.h b/src/native/runtime/runtime.h
+--- a/src/native/runtime/runtime.h
++++ b/src/native/runtime/runtime.h
+@@ -640,6 +640,7 @@
+   uint64_t m_sharedSize = 0;
+   uint32_t m_sharedMemoryType = 0;
+   bool m_sharedPresented = false;
++  bool m_sharedQueued = false;
+   VkSwapchainKHR m_swapchain = VK_NULL_HANDLE;
+   VkFormat m_swapchainFormat = VK_FORMAT_UNDEFINED;
+   VkExtent2D m_swapchainExtent = {};
+diff --git a/src/native/runtime/shared_frame.cpp b/src/native/runtime/shared_frame.cpp
+--- a/src/native/runtime/shared_frame.cpp
++++ b/src/native/runtime/shared_frame.cpp
+@@ -16,8 +16,12 @@
+ #endif
+   int RemixNativeRuntime::configureSharedFrame(PlatformSharedFrame &frame) {
+ #if defined(__linux__) || defined(_WIN32)
+-    if (!m_initialized || !m_headless || m_sharedImage || frame.version != 1 || frame.width < 16 ||
+-        frame.height < 16 || frame.width > 8192 || frame.height > 8192)
++    bool queued = false;
++#if defined(_WIN32)
++    queued = frame.version == REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED;
++#endif
++    if (!m_initialized || !m_headless || m_sharedImage || (frame.version != 1 && !queued) ||
++        frame.width < 16 || frame.height < 16 || frame.width > 8192 || frame.height > 8192)
+       return -1;
+ #if defined(_WIN32)
+     frame.memory_handle = frame.ready_handle = frame.released_handle = nullptr;
+@@ -146,6 +150,7 @@
+       std::memcpy(frame.device_uuid, identity.deviceUUID, 16);
+       frame.memory_type = type;
+       frame.allocation_size = requirements.size;
++      m_sharedQueued = queued;
+       return 0;
+     } catch (...) {
+ #if defined(_WIN32)
+@@ -203,6 +208,7 @@
+     m_sharedImage = VK_NULL_HANDLE;
+     m_sharedMemory = VK_NULL_HANDLE;
+     m_sharedPresented = false;
++    m_sharedQueued = false;
+   }
+ } // namespace remix
+ 
+diff --git a/src/native/runtime/presentation.cpp b/src/native/runtime/presentation.cpp
+--- a/src/native/runtime/presentation.cpp
++++ b/src/native/runtime/presentation.cpp
+@@ -965,11 +965,18 @@
+       if (m_pathTracer && !m_loading)
+         measured(m_frameBreakdown.presentReleaseMilliseconds, [&] { m_pathTracer->submitted(); });
+       if (m_headless) {
+-        // Do not acknowledge until ready is actually signaled. A worker crash
+-        // after the response cannot leave Godot waiting for an unsubmitted frame.
+-        result = vkWaitForFences(m_device, 1, &m_frames[m_frameIndex].fence, VK_TRUE, 30000000000ull);
+-        if (result != VK_SUCCESS)
+-          return fail(result);
++        // Legacy workers acknowledge a completed image. The in-process Win32
++        // consumer queues its own ready wait and can overlap CPU recording.
++        // Slot fences and the consumer's released semaphore still gate reuse.
++        if (!m_sharedQueued) {
++          const auto priorWait = p.fenceMilliseconds;
++          result = measured(p.fenceMilliseconds, [&] {
++            return vkWaitForFences(m_device, 1, &m_frames[m_frameIndex].fence, VK_TRUE, 30000000000ull);
++          });
++          p.fenceMilliseconds += priorWait;
++          if (result != VK_SUCCESS)
++            return fail(result);
++        }
+         m_sharedPresented = true;
+         presented();
+         m_frameIndex = (m_frameIndex + 1) % m_frameCount;

@@ -99,6 +99,10 @@ static struct
 	reconstruction_diagnostics_fn reconstruction;
 	PFN_remixapi_GetDenoisingStatisticsEXT temporal_statistics;
 	unsigned int temporal_readback_frames;
+#ifdef REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED
+	PFN_remixapi_GetFramePerformanceEXT frame_performance;
+	long hitch_threshold_ms;
+#endif
 	int fsr_reported;
 	int unavailable_reported;
 	remixapi_MaterialHandle material;
@@ -175,6 +179,27 @@ static int query_pathtrace_backend(remixapi_BackendCapabilitiesEXT *capabilities
 		return TRUE;
 	platform_log("OpenRemix preview: the provider GPU does not support path tracing");
 	return FALSE;
+}
+
+static int present_world_frame(void)
+{
+	if (!status(preview.api.Present(NULL), "render shared frame"))
+		return FALSE;
+#ifdef REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED
+	if (preview.frame_performance && preview.hitch_threshold_ms > 0)
+	{
+		remixapi_FramePerformanceEXT stats = {0};
+		stats.structSize = sizeof(stats);
+		if (preview.frame_performance(&stats) == REMIXAPI_ERROR_CODE_SUCCESS &&
+			stats.presentMilliseconds >= preview.hitch_threshold_ms)
+		{
+			platform_log("OpenRemix preview: slow frame in %s BSP %d %.1f ms (scene %.1f, record %.1f, fence %.1f)",
+				preview.map, preview.bsp, stats.presentMilliseconds, stats.sceneMilliseconds,
+				stats.recordMilliseconds, stats.fenceMilliseconds);
+		}
+	}
+#endif
+	return TRUE;
 }
 
 static void report_reconstruction(void)
@@ -344,6 +369,12 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	if (!status(preview.api.Startup(&startup), "start"))
 		return FALSE;
 	preview.started = TRUE;
+#ifdef REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED
+	preview.hitch_threshold_ms = config_integer("debug.frame_hitches");
+	if (preview.hitch_threshold_ms > 0)
+		preview.frame_performance = (PFN_remixapi_GetFramePerformanceEXT)GetProcAddress(preview.module,
+			"remixapi_GetFramePerformanceEXT");
+#endif
 	if (!query_pathtrace_backend(&capabilities))
 		return FALSE;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
@@ -417,8 +448,25 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	frame.height = height;
 	platform_log("OpenRemix preview: exporting %ux%u at %ld samples per pixel per frame (%s)",
 		width, height, samples, want_fsr ? fsr : "native resolution");
+#ifdef REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED
+	{
+		int configured;
+		frame.version = REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED;
+		configured = configure(&frame);
+		if (configured == -1)
+		{
+			frame.version = 1;
+			configured = configure(&frame);
+		}
+		if (configured)
+			return FALSE;
+		if (frame.version == REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED)
+			platform_log("OpenRemix preview: shared frame uses queued GPU handoff");
+	}
+#else
 	if (configure(&frame))
 		return FALSE;
+#endif
 	description->width = frame.width;
 	description->height = frame.height;
 	description->memory_type = frame.memory_type;
@@ -1437,7 +1485,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		!draw_bsp() ||
 		!status(preview.api.DrawLightInstance(preview.sunlight), "submit native sky sun") ||
 		!status(preview.api.DrawLightInstance(preview.ambient), "submit native ambient sky") ||
-		!status(preview.api.Present(NULL), "render shared frame"))
+		!present_world_frame())
 		return pathtrace_provider_error;
 	if (!preview.submitted)
 	{

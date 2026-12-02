@@ -605,6 +605,17 @@ flashlight retained the same floor response. An alternate area-light sampling
 budget increased grain in Chill Out and was discarded. Exact captures and
 frame times are in `build/pathtrace-retained-bsp-qa`.
 
+**Queued traced frames.** Windows64 Latest `652643a4` and OpenRemix
+`ea19599d` submit the shared-frame handoff without a redundant CPU wait
+after every traced frame. GPU ready and release semaphores still protect the
+image. Legacy shared-frame consumers retain the synchronous contract. In
+Chill Out at native 4K on an RTX 4070 Ti, matched camera pans improved from
+27.2 to 28.7 FPS and from 37.8 to 35.4 ms at the 95th percentile. The exact
+release pairing verified Path and Ray Tracing with FSR Quality at 2560×1080.
+Alt+M starts with a clear view inside the local biped and draws the player
+again from outside. Brief stalls during initial map and renderer setup
+remain. Captures, timing and hashes are in `build/pathtrace-queued-qa`.
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |
