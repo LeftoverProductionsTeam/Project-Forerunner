@@ -381,6 +381,11 @@ static const char tone_map_source[] =
 	"\tresult = vec4(pow(min(color, vec3(peak)), vec3(1.0 / GAMMA)), 1.0);\n"
 	"}\n";
 
+const char *xgpu_post_tone_map_glsl(void)
+{
+	return tone_map_source;
+}
+
 /* the back buffer into the window: the window's rows are from the bottom */
 static const char present_source[] =
 	"uniform sampler2D color_texture;\n"
@@ -498,7 +503,7 @@ static GLuint program_build(int which)
 	}
 	else if (which == _post_program_tone_map)
 	{
-		xgpu_text_append(&text, "%s", tone_map_source);
+		xgpu_text_append(&text, "%s", xgpu_post_tone_map_glsl());
 	}
 	else if (which == _post_program_present)
 	{

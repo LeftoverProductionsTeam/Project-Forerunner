@@ -475,6 +475,9 @@ struct xgpu_tone_mapping
 	float paper;
 };
 
+/* Native tone-map shader shared by OpenGL and bgfx; same curves/attribution. */
+const char *xgpu_post_tone_map_glsl(void);
+
 /* the tone mapping and presentation programs made now; FALSE if they
 cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare_hdr(void);

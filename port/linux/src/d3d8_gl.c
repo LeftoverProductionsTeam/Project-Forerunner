@@ -100,6 +100,8 @@ static UINT bg_visibility_result(DWORD index, unsigned long *number);
 static BOOL bg_back_buffer_size(int *width, int *height, int *pixel_width, int *pixel_height);
 static const char *bg_renderer_name(void);
 static void bg_screen_anti_alias(short x0, short y0, short x1, short y1);
+static void bg_hdr_read(void);
+static void bg_screen_tone_map(short x0, short y0, short x1, short y1);
 #endif
 #ifdef HALO_VULKAN
 /* the Android app's Vulkan backend in place of OpenGL ES (display.renderer =
@@ -2986,13 +2988,35 @@ static void hdr_calibration_draw(const struct render_target_entry *back_buffer, 
 /* display.hdr's settings, if they have changed: the back buffer's entries
 are made again in the format it takes (what they held is lost, and a frame
 clears them before it draws) */
+/* Shared native tone-curve/exposure settings; each backend owns its targets,
+ * program readiness and output format. Preserve actual HDR display headroom. */
+static const char *hdr_tone_read(struct xgpu_tone_mapping *tone)
+{
+	const char *curve = config_string("display.hdr_tone_mapping");
+	double exposure = config_real("display.hdr_exposure");
+	int value;
+	for (value = NUMBER_OF_XGPU_TONE_MAPPINGS - 1; value > 0 && strcmp(curve, tone_mapping_names[value]); value--)
+	{
+	}
+	tone->curve = value;
+	tone->exposure = (float)(!(exposure >= 0.25) ? 0.25 : exposure > 4.0 ? 4.0 : exposure);
+	return curve;
+}
+
 static void hdr_read(void)
 {
 	const char *curve;
-	double exposure;
+	struct xgpu_tone_mapping tone = hdr.tone_mapping;
 	BOOL wanted, supported = TRUE, active;
 	struct render_target_entry *entry;
-	int value;
+
+#ifdef HALO_BGFX
+	if (bg_active())
+	{
+		bg_hdr_read();
+		return;
+	}
+#endif
 
 	if (!device.gl_ready || (hdr.read && hdr.read_at == config_changes()))
 		return;
@@ -3016,26 +3040,23 @@ static void hdr_read(void)
 	}
 	hdr.read = TRUE;
 	hdr.read_at = config_changes();
-	curve = config_string("display.hdr_tone_mapping");
-	exposure = config_real("display.hdr_exposure");
+	/* Keep the display headroom initialized above on this first read too. */
+	tone = hdr.tone_mapping;
+	curve = hdr_tone_read(&tone);
 	wanted = config_boolean("display.hdr");
 	hdr.paper_white = hdr_nits((int)config_integer("display.hdr_paper_white"), 80, 1000);
 	hdr.peak_brightness = hdr_nits((int)config_integer("display.hdr_peak_brightness"), 250, 10000);
-	for (value = NUMBER_OF_XGPU_TONE_MAPPINGS - 1; value > 0 && strcmp(curve, tone_mapping_names[value]); value--)
-	{
-	}
-	exposure = !(exposure >= 0.25) ? 0.25 : exposure > 4.0 ? 4.0 : exposure;
 #ifdef HALO_GLES
 	supported = xgpu_capabilities.color_buffer_half_float;
 #endif
 	active = wanted && supported && xgpu_post_prepare_hdr();
 	/* (logged as it changes) */
 	if (active != hdr.active || wanted != hdr.wanted ||
-		(active && (value != hdr.tone_mapping.curve || (float)exposure != hdr.tone_mapping.exposure)))
+		(active && (tone.curve != hdr.tone_mapping.curve || tone.exposure != hdr.tone_mapping.exposure)))
 	{
 		if (active)
-			platform_log("HDR: on, %s tone mapping%s, exposure %.2f", tone_mapping_names[value],
-				strcmp(curve, tone_mapping_names[value]) ? " (the setting's is unknown)" : "", exposure);
+			platform_log("HDR: on, %s tone mapping%s, exposure %.2f", tone_mapping_names[tone.curve],
+				strcmp(curve, tone_mapping_names[tone.curve]) ? " (the setting's is unknown)" : "", tone.exposure);
 		else if (wanted && !supported)
 			platform_log("HDR: the GPU cannot draw into half floats, so off");
 		else if (wanted)
@@ -3044,8 +3065,7 @@ static void hdr_read(void)
 			platform_log("HDR: off");
 	}
 	hdr.wanted = wanted;
-	hdr.tone_mapping.curve = value;
-	hdr.tone_mapping.exposure = (float)exposure;
+	hdr.tone_mapping = tone;
 	if (active == hdr.active)
 		return;
 	hdr.active = active;
@@ -9217,6 +9237,13 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 	GLuint source, destination;
 	GLint corners[4];
 
+#ifdef HALO_BGFX
+	if (bg_active())
+	{
+		bg_screen_tone_map(x0, y0, x1, y1);
+		return;
+	}
+#endif
 	if (!device.gl_ready || !hdr.active)
 		return;
 	target = render_target_get(&device.back_buffer);

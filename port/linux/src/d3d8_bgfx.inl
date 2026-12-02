@@ -267,6 +267,8 @@ struct bg_target
 	unsigned long width, height, pixel_width, pixel_height;
 	float scale[2];
 	BOOL depth, fresh;
+	BOOL screen_buffer;
+	bgfx_texture_format_t format;
 	/* samples a pixel (0: not multisampled; bg_screen_samples) */
 	int samples;
 	bgfx_texture_handle_t texture;
@@ -294,7 +296,6 @@ static struct
 {
 	struct bg_openxr_image *images, *current, *eye[2];
 	struct bg_target msaa[2], *draw_target;
-	int msaa_bgra[2];
 	int begun, rendering_eye, rendered[2], failed;
 	int menu_requested, menu_rendered;
 	float menu_aspect;
@@ -376,8 +377,12 @@ static struct
 	bgfx_texture_handle_t post_texture;
 	bgfx_frame_buffer_handle_t post_framebuffer;
 	unsigned long post_width, post_height;
+	bgfx_texture_format_t post_format;
 	bgfx_uniform_handle_t fxaa_metrics, fxaa_bounds, fxaa_sampler;
 	struct bg_shader *fxaa_vertex, *fxaa_fragment;
+	bgfx_uniform_handle_t hdr_tone;
+	struct bg_shader *hdr_fragment;
+	BOOL hdr_failed;
 	/* the quads that are drawn every frame, kept out of the frame's transient
 	vertices: when a busy view used those up, the present drew only its
 	clear, and the whole window went black (#1047). The present's is the
@@ -2254,12 +2259,60 @@ static struct bg_target **bg_target_bucket(DWORD data)
 	return &bg.targets[((data >> 12) ^ (data >> 20)) % BG_TARGET_BUCKETS];
 }
 
+/* Both native screen targets and owned eye targets retire through the same
+ * framebuffer cache. bgfx defers GPU destruction until queued draws finish. */
+static void bg_target_framebuffers_release(bgfx_texture_handle_t texture)
+{
+	struct bg_framebuffer **link = &bg.framebuffers;
+	while (*link)
+	{
+		struct bg_framebuffer *entry = *link;
+		if (entry->color == texture.idx || entry->depth == texture.idx)
+		{
+			if (bg.view_framebuffer.idx == entry->handle.idx)
+				bg.view_framebuffer = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
+			if (bg.framebuffer.idx == entry->handle.idx)
+				bg.framebuffer = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
+			if (BGFX_HANDLE_IS_VALID(entry->handle)) bgfx_destroy_frame_buffer(entry->handle);
+			*link = entry->next; free(entry);
+		}
+		else link = &entry->next;
+	}
+}
+
+/* A format change is committed between frames, as on OpenGL. Only native
+ * screen colour targets change; saved maps, depth and shadow targets do not. */
+static void bg_hdr_targets_retire(void)
+{
+	unsigned long bucket;
+	for (bucket = 0; bucket < BG_TARGET_BUCKETS; bucket++)
+	{
+		struct bg_target **link = &bg.targets[bucket];
+		while (*link)
+		{
+			struct bg_target *entry = *link;
+			if (entry->screen_buffer && !entry->depth)
+			{
+				if (bg.target_color == entry) bg.target_color = NULL;
+				if (BGFX_HANDLE_IS_VALID(entry->texture))
+				{
+					bg_target_framebuffers_release(entry->texture);
+					bgfx_destroy_texture(entry->texture);
+				}
+				*link = entry->next; free(entry);
+			}
+			else link = &entry->next;
+		}
+	}
+}
+
 static struct bg_target *bg_target_get(const D3DSurface *surface)
 {
 	struct bg_target *entry;
 	unsigned long width, height;
 	float scale[2] = { 1.0f, 1.0f };
 	BOOL depth;
+	BOOL screen_buffer = FALSE;
 	int samples = 0;
 
 	if (!surface || !surface->Data)
@@ -2275,14 +2328,16 @@ static struct bg_target *bg_target_get(const D3DSurface *surface)
 	render_target_scale), and the shadow maps at display.shadow_resolution's */
 	if (width == (unsigned long)halo_screen_width() && height == SCREEN_HEIGHT)
 	{
+		screen_buffer = TRUE;
 		scale[0] = screen_scale[0];
 		scale[1] = screen_scale[1];
-		samples = bg_screen_samples(BGFX_TEXTURE_FORMAT_BGRA8);
+		samples = bg_screen_samples(hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F : BGFX_TEXTURE_FORMAT_BGRA8);
 	}
 	else if (!depth && width == SECONDARY_TARGET_WIDTH && height == SECONDARY_TARGET_HEIGHT)
 	{
+		screen_buffer = TRUE;
 		render_target_scale(_render_target_secondary, scale);
-		samples = bg_screen_samples(BGFX_TEXTURE_FORMAT_BGRA8);
+		samples = bg_screen_samples(hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F : BGFX_TEXTURE_FORMAT_BGRA8);
 	}
 	else if (!depth && surface_is_shadow_map(surface))
 	{
@@ -2314,14 +2369,26 @@ static struct bg_target *bg_target_get(const D3DSurface *surface)
 	entry->width = width;
 	entry->height = height;
 	entry->depth = depth;
+	entry->screen_buffer = screen_buffer;
+	entry->format = depth ? bg.depth_format : screen_buffer && hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F : BGFX_TEXTURE_FORMAT_BGRA8;
 	entry->scale[0] = scale[0];
 	entry->scale[1] = scale[1];
 	entry->samples = samples;
 	entry->pixel_width = (unsigned long)(width * scale[0] + 0.5f);
 	entry->pixel_height = (unsigned long)(height * scale[1] + 0.5f);
 	entry->texture = bgfx_create_texture_2d((uint16_t)entry->pixel_width, (uint16_t)entry->pixel_height, false, 1,
-		depth ? bg.depth_format : BGFX_TEXTURE_FORMAT_BGRA8,
+		entry->format,
 		bg_samples_flags(samples, depth) | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
+	if (!BGFX_HANDLE_IS_VALID(entry->texture) && entry->format == BGFX_TEXTURE_FORMAT_RGBA16F)
+	{
+		/* Keep this frame drawable in native SDR and disable HDR at the next
+		 * frame boundary. The cached fallback prevents retries per draw. */
+		bg.hdr_failed = TRUE;
+		entry->format = BGFX_TEXTURE_FORMAT_BGRA8;
+		entry->texture = bgfx_create_texture_2d((uint16_t)entry->pixel_width, (uint16_t)entry->pixel_height, false, 1,
+			entry->format, bg_samples_flags(samples, FALSE) | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
+		bg_log_once("HDR screen allocation failed; native SDR fallback is kept");
+	}
 	/* (cleared once: what a new target holds is undefined) */
 	entry->fresh = TRUE;
 	entry->next = *bg_target_bucket(entry->data);
@@ -2408,23 +2475,9 @@ static BOOL bg_composite_copy(bgfx_frame_buffer_handle_t framebuffer, unsigned l
 static void bg_openxr_msaa_release(int eye)
 {
 	struct bg_target *target = &bg_openxr.msaa[eye];
-	struct bg_framebuffer **link = &bg.framebuffers;
-	if (target->samples && BGFX_HANDLE_IS_VALID(target->texture))
+	if (target->pixel_width && BGFX_HANDLE_IS_VALID(target->texture))
 	{
-		while (*link)
-		{
-			struct bg_framebuffer *entry = *link;
-			if (entry->color == target->texture.idx || entry->depth == target->texture.idx)
-			{
-				if (bg.view_framebuffer.idx == entry->handle.idx)
-					bg.view_framebuffer = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
-				if (bg.framebuffer.idx == entry->handle.idx)
-					bg.framebuffer = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
-				if (BGFX_HANDLE_IS_VALID(entry->handle)) bgfx_destroy_frame_buffer(entry->handle);
-				*link = entry->next; free(entry);
-			}
-			else link = &entry->next;
-		}
+		bg_target_framebuffers_release(target->texture);
 		bgfx_destroy_texture(target->texture);
 	}
 	memset(target, 0, sizeof(*target));
@@ -2434,24 +2487,29 @@ static void bg_openxr_msaa_release(int eye)
 static struct bg_target *bg_openxr_msaa_target(struct bg_openxr_image *image, int eye)
 {
 	struct bg_target *target = &bg_openxr.msaa[eye];
-	bgfx_texture_format_t format = image->bgra ? BGFX_TEXTURE_FORMAT_BGRA8 : BGFX_TEXTURE_FORMAT_RGBA8;
+	bgfx_texture_format_t format = hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F : image->target.format;
 	int samples = bg_openxr.menu_requested ? 0 : bg_screen_samples(format);
-	if (samples < 2 || !BGFX_HANDLE_IS_VALID(bg.copy) || !BGFX_HANDLE_IS_VALID(bg.full_quad))
+	if (bg_openxr.menu_requested || (!hdr.active && samples < 2) ||
+		!BGFX_HANDLE_IS_VALID(bg.copy) || !BGFX_HANDLE_IS_VALID(bg.full_quad))
 	{
 		bg_openxr_msaa_release(eye);
 		return &image->target;
 	}
 	if (target->samples != samples || target->pixel_width != image->target.pixel_width ||
-		target->pixel_height != image->target.pixel_height || bg_openxr.msaa_bgra[eye] != image->bgra)
+		target->pixel_height != image->target.pixel_height || target->format != format)
 	{
 		bg_openxr_msaa_release(eye);
 		*target = image->target; target->samples = samples;
-		bg_openxr.msaa_bgra[eye] = image->bgra;
+		target->format = format;
 		target->texture = bgfx_create_texture_2d((uint16_t)target->pixel_width, (uint16_t)target->pixel_height, false, 1,
-			format, bg_samples_flags(samples, FALSE) | BGFX_TEXTURE_SRGB | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
+			format, bg_samples_flags(samples, FALSE) | (format == BGFX_TEXTURE_FORMAT_RGBA16F ? 0 : BGFX_TEXTURE_SRGB) |
+			BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP,
 			NULL, 0);
 		if (!BGFX_HANDLE_IS_VALID(target->texture))
+		{
+			if (hdr.active) bg.hdr_failed = TRUE;
 			bg_log_once("headset MSAA target unavailable; native single-sample rendering is kept");
+		}
 	}
 	if (!BGFX_HANDLE_IS_VALID(target->texture)) return &image->target;
 	/* Logical viewport settings may change without a swapchain resize. */
@@ -2478,7 +2536,7 @@ int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame)
 	bg_openxr.menu_requested = input.menus;
 	bg_openxr.menu_rendered = FALSE;
 	bg_openxr.menu_aspect = 0.0f;
-	if (bg_openxr.menu_requested || anti_aliasing() != _anti_aliasing_msaa)
+	if (bg_openxr.menu_requested || (!hdr.active && anti_aliasing() != _anti_aliasing_msaa))
 	{
 		bg_openxr_msaa_release(0);
 		bg_openxr_msaa_release(1);
@@ -2518,6 +2576,7 @@ int xgpu_openxr_eye_begin(int eye)
 		entry->bgra = image.bgra;
 		entry->target.pixel_width = image.width;
 		entry->target.pixel_height = image.height;
+		entry->target.format = image.bgra ? BGFX_TEXTURE_FORMAT_BGRA8 : BGFX_TEXTURE_FORMAT_RGBA8;
 		entry->target.texture = bgfx_create_texture_2d((uint16_t)image.width, (uint16_t)image.height, false, 1,
 			image.bgra ? BGFX_TEXTURE_FORMAT_BGRA8 : BGFX_TEXTURE_FORMAT_RGBA8,
 			BGFX_TEXTURE_RT | BGFX_TEXTURE_SRGB | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, image.handle);
@@ -2540,6 +2599,7 @@ int xgpu_openxr_eye_begin(int eye)
 	framebuffer = bg_framebuffer_get(bg_openxr.draw_target, NULL);
 	if (!BGFX_HANDLE_IS_VALID(framebuffer) && bg_openxr.draw_target != &entry->target)
 	{
+		if (hdr.active) bg.hdr_failed = TRUE;
 		struct bg_target rejected = *bg_openxr.draw_target;
 		bg_openxr_msaa_release(eye);
 		bg_openxr.msaa[eye] = rejected;

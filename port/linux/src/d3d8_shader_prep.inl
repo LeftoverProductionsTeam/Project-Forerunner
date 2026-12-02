@@ -323,10 +323,11 @@ static unsigned char prep_screen_samples(void)
 	{
 #ifdef HALO_OPENXR
 		if (bg_openxr.images)
-			samples = bg_screen_samples(bg_openxr.images->bgra ? BGFX_TEXTURE_FORMAT_BGRA8 : BGFX_TEXTURE_FORMAT_RGBA8);
+			samples = bg_screen_samples(hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F :
+				bg_openxr.images->bgra ? BGFX_TEXTURE_FORMAT_BGRA8 : BGFX_TEXTURE_FORMAT_RGBA8);
 		else
 #endif
-		samples = bg_screen_samples(BGFX_TEXTURE_FORMAT_BGRA8);
+		samples = bg_screen_samples(hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F : BGFX_TEXTURE_FORMAT_BGRA8);
 	}
 	else
 #endif
