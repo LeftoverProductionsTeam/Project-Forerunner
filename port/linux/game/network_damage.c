@@ -58,6 +58,7 @@ being hit looks and feels like on the clients).
 #include "cseries/errors.h"
 #include "game/game.h"
 #include "game/game_globals.h"
+#include "game/game_engine.h"
 #include "game/players.h"
 #include "networking/network_game_globals.h"
 #include "objects/objects.h"
@@ -2775,6 +2776,7 @@ static boolean distributed_report_valid(
 	boolean melee = FALSE;
 	boolean collision = FALSE;
 	boolean area;
+	boolean independent_bsp = network_regional_independent_bsp_ready();
 	real rate;
 	real reach;
 	struct damage_reach fired_reach;
@@ -2797,10 +2799,17 @@ static boolean distributed_report_valid(
 		_object_mask_biped | _object_mask_vehicle | _object_mask_weapon | _object_mask_equipment);
 	if (!target && static_target(report->object_index))
 		target = object_get(report->object_index);
-	if (!target || (network_regional_independent_bsp_ready() &&
+	if (!target || (independent_bsp &&
 			!distributed_machine_replication_bsp_matches(machine_index, object_get_regional_bsp(report->object_index))) ||
-		game_engine_object_parked(report->object_index, target->object.type) ||
 		!tag_index_is_group(report->damage.definition_index, DAMAGE_EFFECT_DEFINITION_TAG))
+		return FALSE;
+
+	/* The host camera may be in another active region. Keep the target in
+	 * the reporting player's scene after checking what the peer was sent. */
+	unit_index = distributed_living_unit(player);
+	if (independent_bsp && unit_index != NONE ?
+		game_engine_object_parked_for_unit(report->object_index, target->object.type, unit_index) :
+		game_engine_object_parked(report->object_index, target->object.type))
 		return FALSE;
 	/* numbers the game can take */
 	if (!distributed_damage_numbers_valid(&report->damage) ||
