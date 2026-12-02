@@ -236,6 +236,7 @@ static boolean machinima_review_was_paused;
 static boolean machinima_character_input;
 static unsigned int machinima_previous_buttons;
 static real machinima_speed;
+static real machinima_boost;
 static real machinima_smoothing;
 static boolean machinima_collision;
 static real_vector2d machinima_throttle;
@@ -979,6 +980,11 @@ boolean director_machinima_active(short local_player_index)
 	return local_player_index == 0 && machinima_active;
 }
 
+boolean director_machinima_flying(void)
+{
+	return machinima_active && !machinima_character_input;
+}
+
 short director_machinima_camera_bsp(short local_player_index)
 {
 	return director_machinima_active(local_player_index) ? machinima_bsp : NONE;
@@ -1091,13 +1097,14 @@ static boolean director_update_machinima(short local_player_index, struct camera
 	struct director *director = director_get(local_player_index);
 	struct flying_camera *camera = (struct flying_camera *)director->camera_data;
 	unsigned int buttons, pressed;
-	int raise, roll, zoom, speed;
+	int raise, roll, zoom, speed, boost;
+	float wheel;
 	boolean keyboard_available;
 
 	if (local_player_index != 0)
 		return FALSE;
 
-	buttons = halo_linux_machinima_keys(&roll, &zoom, &speed);
+	buttons = halo_linux_machinima_keys(&roll, &zoom, &speed, &wheel, &boost);
 	keyboard_available = !ui_widgets_take_input() && !console_is_active() && !network_chat_typing();
 	if (input_has_gamepad(0))
 	{
@@ -1168,8 +1175,10 @@ static boolean director_update_machinima(short local_player_index, struct camera
 		machinima_active = TRUE;
 		machinima_character_input = FALSE;
 		machinima_speed = 5.f;
+		machinima_boost = 1.f;
 		machinima_smoothing = 0.3f;
-		machinima_collision = TRUE;
+		machinima_collision = FALSE;
+		hud_print_notice(0, "Free camera: wheel speed, Shift boost, Alt+X collision");
 		csmemset(&machinima_throttle, 0, sizeof(machinima_throttle));
 	}
 
@@ -1199,7 +1208,10 @@ static boolean director_update_machinima(short local_player_index, struct camera
 		machinima_smoothing = machinima_smoothing > 0.f ? 0.f : 0.3f;
 
 	if (pressed & HALO_MACHINIMA_COLLISION)
+	{
 		machinima_collision = !machinima_collision;
+		hud_print_notice(0, machinima_collision ? "Camera collision on" : "Camera collision off");
+	}
 
 	/* A held shortcut can also be a gameplay key (C, S or X). */
 	if (machinima_character_input)
@@ -1218,6 +1230,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 	{
 		real seconds = PIN(controls->seconds_elapsed, 0.f, 0.05f);
 		int tools_key, flight_key;
+		real travel;
 		halo_linux_forge_keys(&tools_key, &flight_key, &raise);
 		if (input_has_gamepad(0))
 		{
@@ -1226,15 +1239,23 @@ static boolean director_update_machinima(short local_player_index, struct camera
 				!!pad->buttons[_gamepad_analog_button_left_trigger];
 		}
 
+		if (wheel != 0.f)
+		{
+			real scale = (real)pow(1.25, (double)PIN(wheel, -32.f, 32.f));
+			machinima_speed = PIN(machinima_speed * scale, 0.5f, 35.f);
+		}
 		machinima_speed = PIN(machinima_speed * (1.f + PIN(speed, -1, 1) * seconds * 2.f), 0.5f, 35.f);
+		/* Ease the speed modifier without changing the saved wheel speed. */
+		machinima_boost += PIN((boost ? 3.f : 1.f) - machinima_boost, -16.f * seconds, 16.f * seconds);
+		travel = machinima_speed * seconds * machinima_boost;
 		camera->field_of_view = PIN(camera->field_of_view + PIN(zoom, -1, 1) * seconds, _pi / 9.f, _pi / 2.f);
 		director_machinima_ease(player_control_port_debug_throttle[0], seconds);
 		controls->facing_delta.yaw = player_control_port_debug_facing[0].yaw;
 		controls->facing_delta.pitch = player_control_port_debug_facing[0].pitch;
 		controls->facing_delta.roll = PIN(roll, -1, 1) * seconds;
-		controls->position_delta.i = machinima_throttle.i * machinima_speed * seconds;
-		controls->position_delta.j = machinima_throttle.j * machinima_speed * seconds;
-		controls->position_delta.k = PIN(raise, -1, 1) * machinima_speed * seconds;
+		controls->position_delta.i = machinima_throttle.i * travel;
+		controls->position_delta.j = machinima_throttle.j * travel;
+		controls->position_delta.k = PIN(raise, -1, 1) * travel;
 		controls->active = TRUE;
 	}
 	return TRUE;

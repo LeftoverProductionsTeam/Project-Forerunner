@@ -158,6 +158,7 @@ void director_load_camera(
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 void director_toggle_forge_flight(void);
 boolean director_machinima_active(short local_player_index);
+boolean director_machinima_flying(void);
 short director_machinima_camera_bsp(short local_player_index);
 boolean director_machinima_reviewing(short local_player_index);
 boolean director_forge_flight_active(short local_player_index);

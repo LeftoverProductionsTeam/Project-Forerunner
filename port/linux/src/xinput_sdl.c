@@ -79,6 +79,10 @@ void hud_toggle_combat_readouts(void);
 
 /* main/console.c */
 extern unsigned char console_is_active(void);
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+/* camera/director.c: free flight owns the wheel, parked camera does not. */
+extern unsigned char director_machinima_flying(void);
+#endif
 /* the host's policy on the mouse's aiming assist (network_distributed.c) */
 extern unsigned char network_aim_assist_blocked(void);
 /* port/linux/game/network_chat.c: a chat line is typed, which takes the
@@ -1822,9 +1826,11 @@ static void test_input_menu_keys(struct platform_input_state *input)
 		next = strchr(name, '+');
 		if (next)
 			*next++ = 0;
-		/* The script's tokens cannot contain SDL's space in "Left Alt". */
+		/* Use compact names for modifiers in whitespace-separated scripts. */
 		if (!strcmp(name, "LAlt"))
 			scancode = SDL_SCANCODE_LALT;
+		else if (!strcmp(name, "LShift"))
+			scancode = SDL_SCANCODE_LSHIFT;
 		else
 			scancode = SDL_GetScancodeFromName(name);
 		if (scancode != SDL_SCANCODE_UNKNOWN)
@@ -2193,11 +2199,19 @@ static void test_input_gamepad(XINPUT_GAMEPAD *pad)
 		pad->bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = 255;
 }
 
-static void wheel_update(void)
+static void wheel_update(BOOL camera_owns_wheel)
 {
 	Uint64 now = SDL_GetTicks();
 
 	pthread_mutex_lock(&mouse_lock);
+	if (camera_owns_wheel)
+	{
+		mouse_wheel_accumulated = 0.0f;
+		wheel_scrolling = FALSE;
+		wheel_press_until_ms = 0;
+		pthread_mutex_unlock(&mouse_lock);
+		return;
+	}
 	/* (a chat line typed: the wheel scrolls its lines, network_chat.c) */
 	if (network_chat_typing())
 	{
@@ -3339,8 +3353,9 @@ int halo_linux_forge_thrust(void)
 }
 static unsigned int machinima_buttons;
 static int machinima_roll, machinima_zoom, machinima_speed;
+static float machinima_wheel;
 
-unsigned int halo_linux_machinima_keys(int *roll, int *zoom, int *speed)
+unsigned int halo_linux_machinima_keys(int *roll, int *zoom, int *speed, float *wheel, int *boost)
 {
 	unsigned int buttons;
 	pthread_mutex_lock(&mouse_lock);
@@ -3348,6 +3363,9 @@ unsigned int halo_linux_machinima_keys(int *roll, int *zoom, int *speed)
 	*roll = machinima_roll;
 	*zoom = machinima_zoom;
 	*speed = machinima_speed;
+	*wheel = machinima_wheel;
+	*boost = forge_thrust;
+	machinima_wheel = 0.0f;
 	pthread_mutex_unlock(&mouse_lock);
 	return buttons;
 }
@@ -3370,7 +3388,7 @@ void halo_linux_forge_edit_keys(int *grab, int *rotate, int *browse)
 	pthread_mutex_unlock(&mouse_lock);
 }
 
-static void debug_camera_update(const struct platform_input_state *input, BOOL blocked)
+static void debug_camera_update(const struct platform_input_state *input, BOOL blocked, BOOL camera_owns_wheel)
 {
 	pthread_mutex_lock(&mouse_lock);
 	debug_cam_middle = !blocked && !input->mouse_released &&
@@ -3409,7 +3427,11 @@ static void debug_camera_update(const struct platform_input_state *input, BOOL b
 	machinima_roll = blocked ? 0 : !!input->keys[SDL_SCANCODE_G] - !!input->keys[SDL_SCANCODE_T];
 	machinima_zoom = blocked ? 0 : !!input->keys[SDL_SCANCODE_PERIOD] - !!input->keys[SDL_SCANCODE_COMMA];
 	machinima_speed = blocked ? 0 : !!input->keys[SDL_SCANCODE_EQUALS] - !!input->keys[SDL_SCANCODE_MINUS];
-	if (debug_cam_middle)
+	if (camera_owns_wheel)
+		machinima_wheel += input->mouse_wheel;
+	else
+		machinima_wheel = 0.0f;
+	if (debug_cam_middle && !camera_owns_wheel)
 		debug_cam_wheel += input->mouse_wheel;
 	else
 		debug_cam_wheel = 0.0f;
@@ -3518,6 +3540,7 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 		struct platform_input_state input;
 		unsigned long held;
 		BOOL console_active;
+		BOOL camera_owns_wheel = FALSE;
 		short aiming_deflection;
 
 		platform_input_read(&input, TRUE);
@@ -3533,7 +3556,6 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 		test_input_menu_pointer(&input);
 #endif
 		mouse_poll(&input);
-		wheel_update();
 		keyboard_actions_held = 0;
 		keys_held_over_switch(&input);
 		test_input_menu_keys(&input);
@@ -3541,7 +3563,15 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 		/* (nothing bound while the console or a chat line, either text
 		chat's, is being typed) */
 		console_active = console_is_active() != 0 || chat_typing || network_chat_typing();
-		debug_camera_update(&input, console_active);
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+		camera_owns_wheel = !console_active && !text_typing && !input.menus && !input.mouse_released &&
+			!captured && director_machinima_flying();
+#ifdef HALO_GUIDE
+		camera_owns_wheel = camera_owns_wheel && !guide_capture;
+#endif
+#endif
+		wheel_update(camera_owns_wheel);
+		debug_camera_update(&input, console_active, camera_owns_wheel);
 		held = keyboard_bound_actions(&input);
 		{
 			static BOOL hud_toggle_held;

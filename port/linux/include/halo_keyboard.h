@@ -139,7 +139,7 @@ enum
 	HALO_MACHINIMA_REVIEW_FIRST = 1 << 12,
 	HALO_MACHINIMA_REVIEW_LAST = 1 << 13
 };
-unsigned int halo_linux_machinima_keys(int *roll, int *zoom, int *speed);
+unsigned int halo_linux_machinima_keys(int *roll, int *zoom, int *speed, float *wheel, int *boost);
 
 /* the mouse wheel's notches turned while a chat line is typed, since the
 last call (up positive): they scroll the lines, not the weapons */

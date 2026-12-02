@@ -1221,6 +1221,18 @@ view stayed independent. Private evidence is in
 `build/guest-camera-native-54ace638`. Public online gameplay was not separately
 tested. Latest carries the exact tested runtime and Previous holds `b6172c81`.
 
+### Free-camera speed and wall traversal
+
+Win64 Latest `bc417dbd` verified Alt+M flight in stock Chill Out with
+Path Tracing and FSR Quality at 2560×1080 on RTX 4070 Ti. Matched one-second
+flights covered 4.75 units at normal speed, 11.48 after four up notches,
+4.69 after four down notches, and 13.78 holding Shift. Releasing Shift
+restored 4.74. Alt+X collision stopped the boosted flight after 6.62 units.
+With collision off, the same input flew 13.93 units. Frame times during the
+session had a 19.25 ms 95th percentile and one frame above 25 ms, a 152 ms
+spike between test segments. Saved poses, hashes and frame times are in
+`build/machinima-flight-qa/path`. Previous holds `85d8da5f`.
+
 ## Native camera review
 
 Win64 `ff104636916a076663a558e2094ccdc9582a547aff8d5b25e0b62d49c6b633b7`
