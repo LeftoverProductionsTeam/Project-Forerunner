@@ -1199,7 +1199,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	network_votekick.c's) */
 	"controls.screenshot", "controls.push_to_talk", "controls.chat_all", "controls.chat_team",
 	"controls.chat_log", "controls.chat", "controls.team_chat", "controls.vote_yes", "controls.vote_no", "controls.voice_channel",
-	"controls.toggle_hud",
+	"controls.toggle_hud", "controls.use_equipment",
 };
 
 static const struct

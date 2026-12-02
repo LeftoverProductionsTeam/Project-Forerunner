@@ -130,6 +130,9 @@ struct extraction_run
 	long dropship;
 	short dropship_team;
 	short report_page, gear_page, start_kills, start_deaths, npc_kills;
+	short overshields, camouflage;
+	long overshield_body;
+	boolean overshield_active;
 	boolean gear_browser;
 	struct
 	{
@@ -788,7 +791,7 @@ static void extraction_run_close(struct extraction_run *run)
 		gear_close(&run->gear);
 	}
 	memset(run, 0, sizeof(*run));
-	run->player = run->unit = NONE;
+	run->player = run->unit = run->overshield_body = NONE;
 	run->dropship = NONE;
 	run->local_player = NONE;
 	run->squad = NONE;
@@ -919,6 +922,11 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 		run->discard_deadline = 0;
 		run->stash_preview = FALSE; run->gear_browser = FALSE; run->gear_sale_at = 0;
 		run->hud_bank.page = _extraction_bank_closed;
+		if (run->gear.opened)
+		{
+			run->overshields = run->camouflage = 0;
+			run->overshield_active = FALSE;
+		}
 		memset(&run->report, 0, sizeof(run->report));
 		run->report_page = 0; run->statistics_started = FALSE;
 	}
@@ -1976,11 +1984,117 @@ static void extraction_loadout_notice(struct extraction_run *run)
 	extraction_tell(run, "Crouch + Reload/Light + Use opens the gear bank.");
 }
 
+static struct extraction_run *extraction_overshield_run(long player_index, long unit_index)
+{
+	struct extraction_run *run;
+	struct unit_datum const *unit;
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	if (player_index == NONE || !VALID_INDEX(slot, NUMBEROF(extraction_runs)) || !extraction_owns_map() ||
+		extraction.suspended || cinematic_in_progress()) return NULL;
+	run = &extraction_runs[slot];
+	if (run->player != player_index || run->phase == _extraction_losing || run->phase == _extraction_settling ||
+		run->phase == _extraction_cancelling) return NULL;
+	unit = object_try_and_get_and_verify_type(unit_index, _object_mask_biped);
+	if (!unit || unit->unit.player_index != player_index || unit->object.parent_object_index != NONE ||
+		unit->object.maximum_shield_vitality <= 0.f || unit->object.body_vitality <= 0.f ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || extraction_unit_pending_death(unit) ||
+		extraction_medical_incapacitated(unit_index)) return NULL;
+	if (run->overshield_body != unit_index)
+	{
+		run->overshield_body = unit_index;
+		run->overshields = run->camouflage = 0;
+		run->overshield_active = FALSE;
+	}
+	return run;
+}
+
+boolean extraction_overshield_collect(long player_index)
+{
+	struct player_datum const *player = player_try_and_get(player_index);
+	struct extraction_run *run = player ? extraction_overshield_run(player_index, player->unit_index) : NULL;
+	char text[64];
+	if (!run || run->overshields >= GEAR_OVERSHIELD_CARRY) return FALSE;
+	run->overshields++;
+	snprintf(text, sizeof(text), "OVERSHIELD %d/3 | Press Use Equipment.", (int)run->overshields);
+	extraction_tell(run, text);
+	return TRUE;
+}
+
+boolean extraction_camouflage_collect(long player_index)
+{
+	struct player_datum const *player = player_try_and_get(player_index);
+	struct extraction_run *run = player ? extraction_overshield_run(player_index, player->unit_index) : NULL;
+	char text[64];
+
+	if (!run || run->camouflage >= GEAR_OVERSHIELD_CARRY) return FALSE;
+	run->camouflage++;
+	snprintf(text, sizeof(text), "CAMO %d/3 | Press Use Equipment.", (int)run->camouflage);
+	extraction_tell(run, text);
+	return TRUE;
+}
+
+boolean extraction_camouflage_use(long player_index, boolean consume)
+{
+	struct player_datum const *player = player_try_and_get(player_index);
+	struct extraction_run *run = player ? extraction_overshield_run(player_index, player->unit_index) : NULL;
+
+	if (!run || !run->camouflage) return FALSE;
+	if (consume) run->camouflage--;
+	return TRUE;
+}
+
+boolean extraction_overshield_activate(long player_index)
+{
+	struct player_datum const *player = player_try_and_get(player_index);
+	struct extraction_run *run = player ? extraction_overshield_run(player_index, player->unit_index) : NULL;
+	struct unit_datum const *unit;
+	char text[64];
+	if (!run || !run->overshields) return FALSE;
+	unit = unit_get(player->unit_index);
+	if (TEST_FLAG(unit->object.damage_flags, _object_shield_over_charging_bit) ||
+		!object_double_charge_shield(player->unit_index)) return FALSE;
+	run->overshields--;
+	run->overshield_active = TRUE;
+	snprintf(text, sizeof(text), "OVERSHIELD ACTIVE | %d charges carried.", (int)run->overshields);
+	extraction_tell(run, text);
+	return TRUE;
+}
+
+boolean extraction_overshield_preserve(long unit_index)
+{
+	struct unit_datum const *unit;
+	struct extraction_run const *run;
+	long slot;
+	if (!extraction_owns_map()) return FALSE;
+	unit = object_try_and_get_and_verify_type(unit_index, _object_mask_biped);
+	if (!unit || unit->unit.player_index == NONE) return FALSE;
+	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
+	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs))) return FALSE;
+	run = &extraction_runs[slot];
+	return run->player == unit->unit.player_index && run->overshield_body == unit_index && run->overshield_active;
+}
+
+short extraction_equipment_hud_count(long player_index, long unit, boolean camouflage)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	struct extraction_run const *run;
+	if (!extraction_owns_map() || player_index == NONE || !VALID_INDEX(slot, NUMBEROF(extraction_runs))) return 0;
+	run = &extraction_runs[slot];
+	return run->player == player_index && run->overshield_body == unit ? (camouflage ? run->camouflage : run->overshields) : 0;
+}
+
+static short extraction_carried_powerups(struct extraction_run const *run, long unit, boolean camouflage)
+{
+	return extraction_owns_map() && run->overshield_body == unit ? (camouflage ? run->camouflage : run->overshields) : 0;
+}
+
 static void extraction_carried_read(struct extraction_run const *run, long unit, struct extraction_carried_view *view)
 {
 	struct game_modes_inventory inventory;
 	short index;
 	view->count = view->grenades[0] = view->grenades[1] = 0;
+	view->overshields = extraction_carried_powerups(run, unit, FALSE);
+	view->camouflage = extraction_carried_powerups(run, unit, TRUE);
 	if (!game_modes_inventory_capture(run->player, &inventory)) return;
 	view->count = inventory.weapon_count;
 	memcpy(view->grenades, inventory.grenades, sizeof(view->grenades));
@@ -2002,7 +2116,8 @@ static char const *extraction_deposit_carried(struct extraction_run *run, long u
 	long objects[GAME_MODES_INVENTORY_WEAPONS];
 	struct unit_datum const *unit = unit_get(unit_index);
 	boolean partial = weapon != NONE || grenade != NONE;
-	short index;
+	short index, overshields = partial ? 0 : extraction_carried_powerups(run, unit_index, FALSE);
+	short camouflage = partial ? 0 : extraction_carried_powerups(run, unit_index, TRUE);
 	if (unit->unit.grenade_throw_state != _unit_grenade_throw_idle ||
 		!game_modes_inventory_capture(run->player, &carried))
 		return "Finish your current action and retry.";
@@ -2026,9 +2141,9 @@ static char const *extraction_deposit_carried(struct extraction_run *run, long u
 			selected.grenades[grenade] = 1;
 		}
 	}
-	if (!selected.weapon_count && !selected.grenades[0] && !selected.grenades[1])
+	if (!selected.weapon_count && !selected.grenades[0] && !selected.grenades[1] && !overshields && !camouflage)
 		return "You are carrying no equipment.";
-	if (!gear_deposit(&run->gear, &selected, objects))
+	if (!gear_deposit_with_powerups(&run->gear, &selected, objects, overshields, camouflage))
 		return "Bank full or unavailable. Gear kept.";
 	if (!game_modes_inventory_consume_part(run->player, &carried, &selected, objects))
 	{
@@ -2036,7 +2151,10 @@ static char const *extraction_deposit_carried(struct extraction_run *run, long u
 		extraction_notice("Gear bank stopped during deposit. Restart the map to reopen it.");
 		return "Gear bank stopped.";
 	}
-	return partial ? (weapon != NONE ? "Weapon banked." : "Grenade banked.") : "Carried weapons and grenades banked.";
+	run->overshields -= overshields;
+	run->camouflage -= camouflage;
+	return partial ? (weapon != NONE ? "Weapon banked." : "Grenade banked.") :
+		(overshields || camouflage) ? "Carried weapons, grenades and power-ups banked." : "Carried weapons and grenades banked.";
 }
 
 static boolean extraction_withdraw_gear(struct extraction_run *run, long unit_index, short item_index, short grenade_type,
@@ -2120,6 +2238,20 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit, NONE, NONE);
 	if (action == _extraction_terminal_deposit_selected && ((index != NONE) != (grenade_type != NONE)))
 		return extraction_deposit_carried(run, unit, index, grenade_type);
+	if (action == _extraction_terminal_deposit_powerup || action == _extraction_terminal_withdraw_powerup)
+	{
+		boolean deposit = action == _extraction_terminal_deposit_powerup;
+		boolean camouflage = grenade_type == 3;
+		short *charges = camouflage ? &run->camouflage : &run->overshields;
+		if ((grenade_type != 2 && !camouflage) || extraction_overshield_run(run->player, unit) != run)
+			return "Power-up storage unavailable.";
+		if (deposit ? !*charges : *charges >= GEAR_OVERSHIELD_CARRY)
+			return deposit ? "None of this power-up carried." : "Power-up carry limit reached.";
+		if (!gear_transfer_powerup(&run->gear, camouflage, deposit ? 1 : -1))
+			return deposit ? "Power-up bank full or unavailable." : "None available to withdraw.";
+		*charges += deposit ? -1 : 1;
+		return deposit ? "Power-up banked." : "Power-up withdrawn. Press Use Equipment.";
+	}
 	if (action == _extraction_terminal_withdraw)
 	{
 		if (index != NONE && !VALID_INDEX(index, run->gear.record.count)) return "Select a banked weapon.";
@@ -2152,7 +2284,7 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	struct gear_record const *record = &run->gear.record;
 	char const *feedback = NULL;
 	char title[80], text[64];
-	short index, type;
+	short index, type, consumables = extraction_owns_map() ? 4 : 2;
 	long now = game_time_get();
 
 	if (unit_get(unit)->object.parent_object_index != NONE)
@@ -2192,7 +2324,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	{
 		if (choose)
 			feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
-				_extraction_terminal_deposit_selected, run->hud_bank.deposit_weapon, run->hud_bank.deposit_grenade);
+				run->hud_bank.deposit_grenade >= 2 ? _extraction_terminal_deposit_powerup : _extraction_terminal_deposit_selected,
+				run->hud_bank.deposit_weapon, run->hud_bank.deposit_grenade);
 		else
 			run->hud_bank.deposit_row++;
 	}
@@ -2234,7 +2367,7 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			run->hud_bank.row = 0;
 		}
 	}
-	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) % (_extraction_bank_first_weapon + record->count + 2);
+	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) % (_extraction_bank_first_weapon + record->count + consumables);
 	else if (run->hud_bank.row == _extraction_bank_summary)
 	{
 		run->hud_bank.page = _extraction_bank_report;
@@ -2259,8 +2392,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	}
 	else if (run->hud_bank.row >= _extraction_bank_first_weapon + record->count)
 	{
-		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_withdraw,
-			NONE, run->hud_bank.row - _extraction_bank_first_weapon - record->count);
+		short consumable = run->hud_bank.row - _extraction_bank_first_weapon - record->count;
+		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
+			consumable >= 2 ? _extraction_terminal_withdraw_powerup : _extraction_terminal_withdraw, NONE, consumable);
 		run->hud_bank.row = 0;
 	}
 	else if (run->hud_bank.row >= _extraction_bank_first_weapon)
@@ -2275,13 +2409,17 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		struct extraction_carried_view carried;
 		short row;
 		extraction_carried_read(run, unit, &carried);
-		row = run->hud_bank.deposit_row % (carried.count + 2);
+		row = run->hud_bank.deposit_row % (carried.count + consumables);
 		run->hud_bank.deposit_row = row;
 		run->hud_bank.deposit_weapon = row < carried.count ? carried.items[row].object : NONE;
 		run->hud_bank.deposit_grenade = row < carried.count ? NONE : row - carried.count;
 		if (run->hud_bank.deposit_weapon != NONE)
 			snprintf(title, sizeof(title), "Deposit %.32s | %d/%d ammo", carried.items[row].name,
 				carried.items[row].loaded, carried.items[row].spare);
+		else if (run->hud_bank.deposit_grenade >= 2)
+			snprintf(title, sizeof(title), "Deposit %s | %d carried",
+				run->hud_bank.deposit_grenade == 2 ? "overshield" : "camo",
+				run->hud_bank.deposit_grenade == 2 ? carried.overshields : carried.camouflage);
 		else
 			snprintf(title, sizeof(title), "Deposit %s grenade | %d carried", run->hud_bank.deposit_grenade ? "plasma" : "frag",
 				carried.grenades[run->hud_bank.deposit_grenade]);
@@ -2318,6 +2456,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			snprintf(title, sizeof(title), "%.24s | %d/%d ammo", extraction_item_name(item->equipment.tag_path),
 				(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0]);
 		}
+		else if (type >= 2 && type < consumables)
+			snprintf(title, sizeof(title), "Withdraw %s | %d banked", type == 2 ? "overshield" : "camo",
+				type == 2 ? record->overshields : record->camouflage);
 		else if (VALID_INDEX(type, 2) && index >= 0)
 			snprintf(title, sizeof(title), "Withdraw %s grenade | %d banked", type ? "plasma" : "frag", record->grenades[type]);
 		else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash)
@@ -3219,6 +3360,9 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	view->generation = run->gear.record.generation;
 	view->credits = run->gear.record.credits;
 	view->count = run->gear.record.count;
+	view->overshields_enabled = extraction_owns_map();
+	view->overshields = view->overshields_enabled ? run->gear.record.overshields : 0;
+	view->camouflage = view->overshields_enabled ? run->gear.record.camouflage : 0;
 	extraction_carried_read(run, unit, &view->carried);
 	memcpy(view->grenades, run->gear.record.grenades, sizeof(view->grenades));
 	for (index = 0; index < view->count; index++)
@@ -4085,7 +4229,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			extraction_block(run, "STASH FULL | Drop unwanted weapons before returning, or make room on the next deployment."); return;
 		}
 		memcpy(objects, unit->unit.weapon_object_indices, sizeof(objects));
-		gear_prepare_escape(&run->gear, &equipment, objects);
+		gear_prepare_escape_with_powerups(&run->gear, &equipment, objects, extraction_carried_powerups(run, run->unit, FALSE), extraction_carried_powerups(run, run->unit, TRUE));
 		if (run->gear.record.phase != _gear_escrow)
 		{
 			extraction_block(run, "RETURN PENDING | Stash write failed; keep your gear and retry here."); return;
@@ -4097,6 +4241,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			extraction.suspended = TRUE;
 			extraction_notice("Recovery stopped: native equipment changed during settlement. Restart this map fresh."); return;
 		}
+		run->overshields = run->camouflage = 0;
 		run->phase = _extraction_settling; run->blocked = FALSE;
 		extraction_finish_return(run);
 	}
@@ -4452,6 +4597,20 @@ void extraction_update(void)
 		}
 		if (!player->quit_out_of_game)
 		{
+			if (!extraction.survival && run->overshield_body != NONE)
+			{
+				struct unit_datum const *body = player->unit_index == run->overshield_body ?
+					object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped) : NULL;
+				if (!body || TEST_FLAG(body->object.damage_flags, _object_dead_bit))
+				{
+					run->overshield_body = NONE;
+					run->overshields = run->camouflage = 0;
+					run->overshield_active = FALSE;
+				}
+				else if (body->object.shield_vitality <= 1.f &&
+					!TEST_FLAG(body->object.damage_flags, _object_shield_over_charging_bit))
+					run->overshield_active = FALSE;
+			}
 			if (extraction.survival)
 			{
 				short outcome = coop_enemies_firefight_outcome();

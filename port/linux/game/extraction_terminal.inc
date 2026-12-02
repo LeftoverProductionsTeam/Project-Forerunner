@@ -194,8 +194,10 @@ static short extraction_panel_count(void)
 	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_deploy ||
 		extraction_panel.tab == _extraction_tab_deploy) return 2;
 	if (extraction_panel.page == _extraction_page_actions) return NUMBEROF(extraction_terminal_actions);
-	if (extraction_panel.page == _extraction_page_carried) return extraction_panel.view.carried.count + 2;
-	if (extraction_panel.tab == _extraction_tab_stash) return extraction_panel.view.count + 4;
+	if (extraction_panel.page == _extraction_page_carried)
+		return extraction_panel.view.carried.count + 2 + 2 * extraction_panel.view.overshields_enabled;
+	if (extraction_panel.tab == _extraction_tab_stash)
+		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
 	return 0;
 }
@@ -204,7 +206,8 @@ static void extraction_panel_apply(enum extraction_terminal_action action, long 
 {
 	extraction_panel.message = extraction_terminal_apply(extraction_panel.player, extraction_panel.unit,
 		extraction_panel.control, extraction_panel.view.generation, action, index, grenade);
-	extraction_panel.page = action == _extraction_terminal_deposit_selected ? _extraction_page_carried : _extraction_page_list;
+	extraction_panel.page = (action == _extraction_terminal_deposit_selected || action == _extraction_terminal_deposit_powerup) ?
+		_extraction_page_carried : _extraction_page_list;
 	extraction_panel.row = extraction_panel.first = 0;
 	if (!extraction_panel_refresh()) extraction_panel_close();
 }
@@ -283,6 +286,8 @@ static void extraction_panel_choose(void)
 		struct extraction_carried_view const *carried = &extraction_panel.view.carried;
 		if (row < carried->count)
 			extraction_panel_apply(_extraction_terminal_deposit_selected, carried->items[row].object, NONE);
+		else if (row >= carried->count + 2)
+			extraction_panel_apply(_extraction_terminal_deposit_powerup, NONE, row - carried->count);
 		else
 			extraction_panel_apply(_extraction_terminal_deposit_selected, NONE, row - carried->count);
 	}
@@ -295,7 +300,10 @@ static void extraction_panel_choose(void)
 		extraction_panel.message = NULL;
 	}
 	else if (extraction_panel.tab == _extraction_tab_stash && row >= extraction_panel.view.count + 2)
-		extraction_panel_apply(_extraction_terminal_withdraw, NONE, row - extraction_panel.view.count - 2);
+	{
+		short type = row - extraction_panel.view.count - 2;
+		extraction_panel_apply(type >= 2 ? _extraction_terminal_withdraw_powerup : _extraction_terminal_withdraw, NONE, type);
+	}
 	else
 	{
 		extraction_panel.selected = row - (extraction_panel.tab == _extraction_tab_stash ? 2 : 0);
@@ -441,18 +449,20 @@ static void extraction_panel_render(void)
 		else if (extraction_panel.page == _extraction_page_carried && row >= view->carried.count)
 		{
 			short type = row - view->carried.count;
-			label = type ? "Deposit one plasma grenade" : "Deposit one frag grenade";
-			snprintf(details, sizeof(details), "%d carried", view->carried.grenades[type]);
-			available = view->carried.grenades[type] > 0;
+			short carried = type == 3 ? view->carried.camouflage : type == 2 ? view->carried.overshields : view->carried.grenades[type];
+			label = type == 3 ? "Deposit one camo charge" : type == 2 ? "Deposit one overshield" : type ? "Deposit one plasma grenade" : "Deposit one frag grenade";
+			snprintf(details, sizeof(details), "%d carried", carried);
+			available = carried > 0;
 		}
 		else if (extraction_panel.tab == _extraction_tab_stash && extraction_panel.page != _extraction_page_carried && row < 2)
 			label = row ? "Choose equipment to deposit" : "Deposit all carried equipment";
 		else if (extraction_panel.tab == _extraction_tab_stash && extraction_panel.page != _extraction_page_carried && row >= view->count + 2)
 		{
 			short type = row - view->count - 2;
-			label = type ? "Withdraw plasma grenade" : "Withdraw frag grenade";
-			snprintf(details, sizeof(details), "%d banked", view->grenades[type]);
-			available = view->grenades[type] > 0;
+			short banked = type == 3 ? view->camouflage : type == 2 ? view->overshields : view->grenades[type];
+			label = type == 3 ? "Withdraw camo" : type == 2 ? "Withdraw overshield" : type ? "Withdraw plasma grenade" : "Withdraw frag grenade";
+			snprintf(details, sizeof(details), "%d banked", banked);
+			available = banked > 0;
 		}
 		else
 		{

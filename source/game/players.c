@@ -5599,6 +5599,19 @@ static void player_handle_powerup_equipment(
 		return;
 
 	powerup_type = equipment_definition->equipment.powerup_type;
+	if (extraction_owns_map() &&
+		(powerup_type == _equipment_powerup_overshield || powerup_type == _equipment_powerup_active_camouflage))
+	{
+		boolean collected = powerup_type == _equipment_powerup_overshield ?
+			extraction_overshield_collect(player_index) : extraction_camouflage_collect(player_index);
+		if (collected)
+		{
+			if (player->local_player_index != NONE)
+				equipment_handle_pickup(equipment_index);
+			object_delete(equipment_index);
+		}
+		return;
+	}
 	if (powerup_type == _equipment_powerup_double_speed)
 	{
 		players_globals->double_speed_ticks += duration;
@@ -6130,6 +6143,28 @@ void players_update_before_game(
 						player->swapped_weapons = FALSE;
 					}
 
+					if (TEST_FLAG(action->control_flags, _unit_control_use_equipment_bit) &&
+						(TEST_FLAG(action->control_flags, _unit_control_crouch_modifier_bit) ||
+						 (TEST_FLAG(action->control_flags, UNIT_CONTROL_PORT_ACTION_ONLY_BIT) &&
+						  !TEST_FLAG(action->control_flags, _unit_control_action_bit))))
+					{
+						if (extraction_overshield_activate(iterator.datum_index))
+						{
+							SET_FLAG(action->control_flags, _unit_control_use_equipment_bit, FALSE);
+							player_over_shield_screen_effect(iterator.datum_index);
+						}
+						else if (extraction_camouflage_use(iterator.datum_index, FALSE) &&
+							!player->powerup_durations[_player_powerup_active_camouflage] &&
+							player_handle_powerup(iterator.datum_index, _player_powerup_active_camouflage, 45 * TICKS_PER_SECOND))
+						{
+							extraction_camouflage_use(iterator.datum_index, TRUE);
+							SET_FLAG(action->control_flags, _unit_control_use_equipment_bit, FALSE);
+							player_active_camo_screen_effect(iterator.datum_index);
+						}
+						else if (TEST_FLAG(action->control_flags, UNIT_CONTROL_PORT_ACTION_ONLY_BIT) &&
+							!TEST_FLAG(action->control_flags, _unit_control_action_bit))
+							SET_FLAG(action->control_flags, _unit_control_use_equipment_bit, FALSE);
+					}
 					if (TEST_FLAG(action->control_flags, _unit_control_use_equipment_bit) &&
 						unit->unit.equipment_object_index != NONE)
 					{

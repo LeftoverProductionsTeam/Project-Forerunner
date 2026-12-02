@@ -1274,6 +1274,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "controls.throw_grenade", _config_string, "\"Mouse Right, G\"", "HALO_KEY_THROW_GRENADE", _environment_value,
 		_platform_all,
 		"Throw a grenade." },
+	{ "controls.use_equipment", _config_string, "\"J\"", "HALO_KEY_USE_EQUIPMENT", _environment_value, _platform_all,
+		"Activate a carried Extraction power-up. Rebind in Controls Setup." },
 	{ "controls.melee", _config_string, "\"F, Mouse 4\"", "HALO_KEY_MELEE", _environment_value, _platform_all,
 		"Melee attack." },
 	{ "controls.reload", _config_string, "\"R\"", "HALO_KEY_RELOAD", _environment_value, _platform_all,

@@ -54,6 +54,7 @@ enum halo_keyboard_action
 	/* (ChupathingyCE's voice chat: the next channel; port/linux/game/voice_game.c) */
 	HALO_KEYBOARD_VOICE_CHANNEL,
 	HALO_KEYBOARD_TOGGLE_HUD,
+	HALO_KEYBOARD_USE_EQUIPMENT,
 	NUMBER_OF_HALO_KEYBOARD_ACTIONS
 };
 

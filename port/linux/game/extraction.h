@@ -48,6 +48,12 @@ void extraction_player_notice(long player_index, char const *text);
    assigned seat at the LZ, continuous boarding to the return hub and an ended
    native cinematic. Transport gameplay remains UNVERIFIED. */
 boolean extraction_owns_map(void);
+boolean extraction_overshield_collect(long player);
+boolean extraction_camouflage_collect(long player);
+boolean extraction_camouflage_use(long player, boolean consume);
+boolean extraction_overshield_activate(long player);
+boolean extraction_overshield_preserve(long unit);
+short extraction_equipment_hud_count(long player, long unit, boolean camouflage);
 boolean extraction_regional_hud_active(void);
 /* Host-owned radio labels for an opted-in operation, not native game teams.
  * NONE preserves ordinary co-op. A missing player gets a machine-private label
@@ -81,6 +87,8 @@ enum extraction_terminal_action
 {
 	_extraction_terminal_deposit,
 	_extraction_terminal_deposit_selected,
+	_extraction_terminal_deposit_powerup,
+	_extraction_terminal_withdraw_powerup,
 	_extraction_terminal_withdraw,
 	_extraction_terminal_primary,
 	_extraction_terminal_secondary,
@@ -99,14 +107,15 @@ struct extraction_terminal_item
 };
 struct extraction_carried_view
 {
-	short count, grenades[2];
+	short count, grenades[2], overshields, camouflage;
 	struct extraction_terminal_item items[GAME_MODES_INVENTORY_WEAPONS];
 };
 #if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
 struct extraction_terminal_view
 {
 	unsigned long generation, credits;
-	short count, grenades[2];
+	short count, grenades[2], overshields, camouflage;
+	boolean overshields_enabled;
 	char primary[48], secondary[48];
 	short report_pages;
 	char report_title[EXTRACTION_REPORT_LINE_LENGTH];

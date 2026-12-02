@@ -25,12 +25,13 @@ typedef struct {real yaw,pitch,roll;} real_euler_angles3d;
 typedef struct {real r,g,b;} real_rgb_color;
 #define NETWORK_RULES_TIME_WINDOW_TICKS 450
 #define csmemset memset
+#define SET_FLAG(value, bit, set) ((value) = (set) ? ((value) | FLAG(bit)) : ((value) & ~FLAG(bit)))
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->address)[index])
 enum { _object_mask_biped=1, _object_mask_control=2, _object_mask_weapon=4, _object_mask_vehicle=8, _object_type_vehicle=1, _object_type_biped=0, _object_type_control=8,
  _object_mask_unit=_object_mask_biped|_object_mask_vehicle, _object_type_weapon=2,
  _object_dead_bit=0, _unit_grenade_throw_idle=0, _unit_add_weapon_starting=0,
  _object_die_act_of_god_bit=1,
- _object_die_act_of_god_silent_bit=2, _object_die_act_of_god_no_statistics_bit=3,
+ _object_die_act_of_god_silent_bit=2, _object_die_act_of_god_no_statistics_bit=3, _object_shield_over_charging_bit=4,
  _unit_control_crouch_modifier_bit=0, _unit_control_jump_bit=1, _unit_control_integrated_light_bit=4, _unit_control_action_bit=6,
  _unit_control_weapon_reload_bit=10, _unit_control_weapon_primary_trigger_bit=11,
  _unit_control_weapon_secondary_trigger_bit=12, _unit_control_throw_grenade_bit=13,
@@ -45,7 +46,7 @@ struct tag_reference {long index;};
 #include "medical_hud_types.inc"
 #include "equipment_ownership.inc"
 struct object_fields { long first_child_object_index, next_object_index; short type; long parent_object_index, owner_player_index; unsigned long flags; short name_index; long damage_flags; real_point3d position;
- real_point3d bounding_sphere_center; real body_vitality, shield_vitality; short owner_team_index; real_vector3d forward,up,translational_velocity,angular_velocity;
+ real_point3d bounding_sphere_center; real body_vitality, shield_vitality, maximum_shield_vitality; short owner_team_index, shield_stun_ticks; real_vector3d forward,up,translational_velocity,angular_velocity;
  real_rgb_color base_change_colors[4], outgoing_change_colors[4]; };
 struct object_datum { long definition_index; struct object_fields object; };
 struct unit_animation { short state, seat_index; };
@@ -563,6 +564,7 @@ static void object_types_connect_regional_items(short bsp,struct structure_bsp c
 #include "regional_root_reconnect.inc"
 static void players_extraction_deployment_commit(long player,real_vector3d const *forward) {}
 void control_apply_touch_effect(long control_index);
+#include "overshield_charge.inc"
 #include "extraction.inc"
 #define vehicle_datum unit_datum
 #include "vehicle_brake.inc"
@@ -4405,6 +4407,41 @@ int main(int argc,char **argv)
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   CHECK(run(1)->phase==_extraction_deployed&&run(1)->gear.record.count==1&&!run(1)->gear.record.reserved_count&&
    control_updates[0]==2,"unified deploy lost banked gear or bypassed the authored switch");
+ } else if(!strcmp(case_name,"gear-overshield")) {
+  struct extraction_run *r;
+  struct gear_record persisted;
+  byte bytes[GEAR_RECORD_BYTES];
+  posix_ulong size;
+  touch(2,0);r=run(0);
+  units[0].object.maximum_shield_vitality=1.f;
+  CHECK(extraction_overshield_collect(player_handles[0])&&r->overshields==1&&units[0].object.shield_vitality==1.f,
+   "pickup applied its shield instead of storing a charge");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_deposit_powerup,NONE,2),"banked")&&
+   !r->overshields&&r->gear.record.overshields==1,"deposit failed");
+  size=gear_encode(&r->gear.record,bytes);
+  CHECK(bytes[4]==3&&gear_decode(bytes,size,r->owner,&persisted)&&persisted.overshields==1,"overshield save did not round-trip");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_withdraw_powerup,NONE,2),"withdrawn")&&
+   r->overshields==1&&!r->gear.record.overshields,"withdrawal failed");
+  CHECK(extraction_overshield_activate(player_handles[0])&&!r->overshields&&extraction_overshield_preserve(unit_handles[0]),
+   "activation failed to use native charging or preserve shielding");
+  CHECK(extraction_overshield_collect(player_handles[0])&&!extraction_overshield_activate(player_handles[0])&&r->overshields==1,
+   "a second activation consumed a charge before the first finished");
+  CHECK(extraction_camouflage_collect(player_handles[0])&&r->camouflage==1,"camo pickup failed");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_deposit_powerup,NONE,3),"banked")&&
+   !r->camouflage&&r->gear.record.camouflage==1,"camo deposit failed");
+  size=gear_encode(&r->gear.record,bytes);
+  CHECK(bytes[4]==4&&gear_decode(bytes,size,r->owner,&persisted)&&persisted.camouflage==1,"camo save did not round-trip");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_withdraw_powerup,NONE,3),"withdrawn")&&
+   extraction_camouflage_use(player_handles[0],FALSE)&&extraction_camouflage_use(player_handles[0],TRUE)&&!r->camouflage,
+   "camo withdrawal or consumption failed");
+  CHECK(extraction_camouflage_collect(player_handles[0]),"second camo pickup failed");
+  touch(0,0);escape(0);
+  CHECK(r->gear.record.camouflage==1&&!r->camouflage&&!r->gear.record.escrow_camouflage,"escape lost or duplicated camo");
+  CHECK(r->gear.record.overshields==1&&!r->overshields&&!r->gear.record.escrow_overshields,
+   "unused charge was not recovered exactly once with escape escrow");
+  extraction.survival=TRUE;
+  CHECK(!extraction_overshield_preserve(unit_handles[0])&&!extraction_overshield_collect(player_handles[0]),
+   "overshield feature escaped Extraction mode");
  } else if(!strcmp(case_name,"gear-deposit-one")) {
   long b;
   struct extraction_run *r;

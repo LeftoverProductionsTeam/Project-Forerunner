@@ -1692,7 +1692,8 @@ void hud_draw_screen(
 			follow_camera_draw(render.local_player_index);
 		/* port: the seconds left on a living player's powerups
 		(display.powerup_timers, off by default) */
-		if (player->unit_index != NONE && hud_scripted_globals->show_hud && !cinematic_in_progress())
+		if (player->unit_index != NONE && hud_scripted_globals->show_hud && !cinematic_in_progress() &&
+			!mcc_skull_active(MCC_SKULL_BLIND))
 			powerup_timers_draw(render.local_player_index);
 		/* port: the network co-op vote to skip a cinematic */
 		if (cinematic_in_progress())

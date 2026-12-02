@@ -2214,7 +2214,8 @@ void object_damage_update(
 					TRUE);
 			}
 		}
-		else if (object->object.shield_vitality > 1.f && game_engine_running())
+		else if (object->object.shield_vitality > 1.f && game_engine_running() &&
+			!extraction_overshield_preserve(object_index))
 		{
 			long player_index = player_index_from_unit_index(object_index);
 			real overcharge = object->object.shield_vitality - 1.f;

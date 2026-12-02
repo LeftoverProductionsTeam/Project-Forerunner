@@ -26,6 +26,7 @@ drain and shows none. hud.c calls in here.
 #include "units/units.h"
 
 #include "powerup_timers.h"
+#include "extraction.h"
 
 /* ---------- constants */
 
@@ -71,7 +72,8 @@ static long powerup_timers_overshield_ticks(
 	struct unit_datum *unit = unit_try_and_get(unit_index);
 	real above_full;
 
-	if (!unit || !game_engine_running() || unit->object.maximum_shield_vitality <= 0.0f)
+	if (!unit || !game_engine_running() || unit->object.maximum_shield_vitality <= 0.0f ||
+		extraction_overshield_preserve(unit_index))
 		return 0;
 	/* (still charging: all of it will drain) */
 	if (TEST_FLAG(unit->object.damage_flags, _object_shield_over_charging_bit))
@@ -112,12 +114,33 @@ void powerup_timers_draw(
 	rectangle2d bounds;
 	wchar_t text[96];
 	long ticks;
-	short height;
+	short height, overshields, camouflage;
 
-	if (!powerup_timers_enabled() || player_index == NONE || font_index == NONE)
+	if (player_index == NONE || font_index == NONE)
 		return;
 	player = player_get(player_index);
 	if (player->unit_index == NONE)
+		return;
+	overshields = extraction_equipment_hud_count(player_index, player->unit_index, FALSE);
+	camouflage = extraction_equipment_hud_count(player_index, player->unit_index, TRUE);
+	if (overshields || camouflage)
+	{
+		font = font_definition_get(font_index);
+		bounds = render.camera.window_bounds;
+		bounds.x0 += (short)((bounds.x1 - bounds.x0) * .18f);
+		bounds.y0 += 5;
+		bounds.y1 = bounds.y0 + font->ascending_height + font->descending_height;
+		if (overshields && camouflage)
+			usnprintf(text, NUMBEROF(text), L"OVERSHIELD %d  CAMO %d", (int)overshields, (int)camouflage);
+		else if (overshields)
+			usnprintf(text, NUMBEROF(text), L"OVERSHIELD %d", (int)overshields);
+		else
+			usnprintf(text, NUMBEROF(text), L"CAMO %d", (int)camouflage);
+		color.alpha = .85f;
+		draw_string_set_draw_mode(font_index, NONE, 0, 0, &color);
+		rasterizer_draw_unicode_string(&bounds, NULL, NULL, 0, text);
+	}
+	if (!powerup_timers_enabled())
 		return;
 	text[0] = 0;
 	ticks = player->powerup_durations[_player_powerup_active_camouflage];

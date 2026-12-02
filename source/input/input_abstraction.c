@@ -503,6 +503,11 @@ boolean input_abstraction_port_crouch(
 		keyboard_controls[controller_index].ticks[_game_control_crouch] != 0;
 }
 
+boolean input_abstraction_port_use_equipment(short controller_index)
+{
+	return TEST_FLAG(halo_keyboard_actions(controller_index), HALO_KEYBOARD_USE_EQUIPMENT);
+}
+
 boolean input_abstraction_port_action_only(
 	short controller_index)
 {

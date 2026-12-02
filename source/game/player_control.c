@@ -1629,6 +1629,14 @@ static void get_local_player_input_blob(
 					input->unit_control_flags,
 					_unit_control_use_equipment_bit,
 					effective_buttons[_button_melee_attack]);
+				/* The spare keyboard-action marker is otherwise sent only with Action.
+				 * This combination distinguishes the equipment key from ordinary melee. */
+				if (input_abstraction_port_use_equipment(gamepad_index) &&
+					!TEST_FLAG(input->unit_control_flags, _unit_control_action_bit))
+				{
+					SET_FLAG(input->unit_control_flags, UNIT_CONTROL_PORT_ACTION_ONLY_BIT, TRUE);
+					SET_FLAG(input->unit_control_flags, _unit_control_use_equipment_bit, TRUE);
+				}
 				SET_FLAG(
 					input->player_control_flags,
 					_player_control_rotate_weapons_bit,

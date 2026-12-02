@@ -156,6 +156,7 @@ static struct
 	{ "controls.switch_weapon", "SWITCH WEAPON", 1 },
 	{ "controls.switch_grenade", "SWITCH GRENADE", 1 },
 	{ "controls.action", "ACTION", 2 },
+	{ "controls.use_equipment", "USE EQUIPMENT", 2 },
 	{ "controls.flashlight", "FLASHLIGHT", 2 },
 	{ "controls.scoreboard", "SHOW SCORES", 2 },
 	{ "controls.pause", "PAUSE MENU", 2 },

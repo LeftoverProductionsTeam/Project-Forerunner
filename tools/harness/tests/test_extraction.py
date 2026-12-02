@@ -21,6 +21,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     if fault:
         equipment = mutated(equipment, *fault)
     files.append(('equipment.inc', equipment))
+    files.append(('overshield_charge.inc', function(read('source/objects/damage.c'), 'object_double_charge_shield')))
     files.append(('equipment_flags.inc', enum_with(read('source/items/weapon_definitions.h'), '_weapon_must_be_readied_bit')))
     files.append(('native_teams.inc', enum_with(read('source/game/game.h'), 'NUMBER_OF_SOLO_CAMPAIGN_TEAMS,')))
     files.append(('profile_types.inc', structure(read('source/scenario/scenario_definitions.h'), 'scenario_starting_profile_weapon') +
@@ -106,7 +107,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     return tuple(files)
 
 
-@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',
+@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',
                                  'notice-complete', 'notice-routing', 'notice-controller', 'notice-broadcast', 'notice-fallback',
                                  'battery-stash', 'stowed-loop', 'stowed-owner', 'stowed-ground', 'stowed-unmarked', 'stowed-nonplayer', 'stowed-parent',
                                  'biped-first', 'biped-second', 'biped-survival',
