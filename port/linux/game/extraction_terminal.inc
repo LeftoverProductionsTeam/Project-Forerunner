@@ -23,6 +23,7 @@ static struct
 	long player, unit, control;
 	short tab, page, row, first, selected;
 	unsigned int held;
+	unsigned long opened_at;
 	struct extraction_terminal_view view;
 	char const *message;
 	float tab_starts[NUMBER_OF_EXTRACTION_TABS], tab_ends[NUMBER_OF_EXTRACTION_TABS];
@@ -147,6 +148,9 @@ static void extraction_panel_process(void)
 {
 	unsigned int held = platform_guide_held(), pressed = held & ~extraction_panel.held;
 	extraction_panel.held = held;
+	/* Use may also map to a tab button under Guide capture. Let it release
+	 * without turning the initial open into a second navigation action. */
+	if (system_milliseconds() - extraction_panel.opened_at < 200) return;
 	if (pressed & GUIDE_INPUT_B)
 		extraction_panel_back();
 	else if (pressed & GUIDE_INPUT_START)
