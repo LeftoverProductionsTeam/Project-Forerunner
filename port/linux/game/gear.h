@@ -72,7 +72,7 @@ boolean gear_item_available(struct gear_session const *session, struct gear_item
  * Transfer functions accept a committed or published write so the paired
  * native inventory change happens exactly once; later actions flush first. */
 boolean gear_ready_at_hub(struct gear_session *session);
-boolean gear_select_weapon(struct gear_session *session, short index);
+boolean gear_select_weapon(struct gear_session *session, short index, short slot);
 /* Sell the exact recovered item that was quoted. Its removal and credit award
  * publish in a single replacement. A stale quote cannot sell a replacement. */
 boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYTES],

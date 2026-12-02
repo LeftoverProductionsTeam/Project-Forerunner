@@ -294,17 +294,17 @@ ForerunnerTest account now authenticate as distinct, bound players in private
 native sessions. Original identity files remain unchanged; credentials and new
 device recovery material stay in owner-only ignored storage.
 
-Extraction gear bank uses the existing Loadout terminal. Its browser shows
-weapon ammunition and grenade balances. Native carried gear can be deposited
-or withdrawn, and highlighting a weapon can move it to the front of the
-saved deployment loadout. The existing host-owned record and per-owner lock
-cover transfers and preserve the saved format.
+A single Use press opens the in-game gear panel at the native Loadout terminal
+for a single local player. The panel lists banked weapons, ammunition and
+grenades, shows credits, supports deposits and withdrawals, assigns the
+two deployment slots, and confirms sales. Ordinary controls in Be Native
+verified deposit, secondary assignment, withdrawal and one confirmed sale.
+The host-owned gear record remains authoritative. Online guests and
+local split-screen retain the existing HUD controls.
 
-Extraction store acceptance remains open. The Forerunner wallet and weapon
-sales use the locked gear record. Focused terminal, legacy-file, restart and
-failed-write tests pass. Purchases and physical delivery of Warthogs, rocket
-launchers and overshields still need the Spark supply-drop handoff and native
-acceptance. See the existing Spark integration contract for the required map.
+Extraction store acceptance remains open. Purchases and physical delivery of
+Warthogs, rocket launchers and overshields still need the Spark supply-drop
+handoff and native acceptance. See the existing Spark integration contract.
 
 Managed aircraft deployment checks recovery space while players can still use
 the loadout terminal. It counts only the saved weapons selected for the run,

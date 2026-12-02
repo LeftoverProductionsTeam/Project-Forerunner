@@ -638,13 +638,22 @@ boolean gear_ready_at_hub(struct gear_session *session)
 	return gear_flush(session) && session->record.phase == _gear_idle;
 }
 
-boolean gear_select_weapon(struct gear_session *session, short index)
+boolean gear_select_weapon(struct gear_session *session, short index, short slot)
 {
 	struct gear_record next;
 	short selected[GEAR_LOADOUT_WEAPONS], first, at, original = index;
 	if (!gear_ready_at_hub(session) || !VALID_INDEX(index, session->record.count) ||
-		!gear_item_available(session, &session->record.items[index]) || !gear_selected(session, selected)) return FALSE;
-	first = selected[0];
+		!gear_item_available(session, &session->record.items[index]) ||
+		(slot < 0 || slot >= gear_selected(session, selected))) return FALSE;
+	first = selected[slot];
+	/* Selecting the current primary as secondary swaps the pair. */
+	if (index < first)
+	{
+		next = session->record;
+		next.items[index] = session->record.items[first];
+		next.items[first] = session->record.items[index];
+		return gear_commit(session, &next);
+	}
 	if (first == index) return TRUE;
 	next = session->record;
 	/* Move up the compatible subsequence, preserving other caches' choices. */
@@ -760,7 +769,7 @@ void gear_close(struct gear_session *session) { memset(session, 0, sizeof(*sessi
 boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash) { return FALSE; }
 boolean gear_item_available(struct gear_session const *session, struct gear_item const *item) { return FALSE; }
 boolean gear_ready_at_hub(struct gear_session *session) { return FALSE; }
-boolean gear_select_weapon(struct gear_session *session, short index) { return FALSE; }
+boolean gear_select_weapon(struct gear_session *session, short index, short slot) { return FALSE; }
 boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYTES], unsigned long generation) { return FALSE; }
 boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
 	long const objects[GAME_MODES_INVENTORY_WEAPONS]) { return FALSE; }

@@ -754,6 +754,7 @@ void guide_pointer(struct halo_ui_pointer const *pointer);
 void guide_render(void);
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 #include "../../port/linux/game/forge_menu.inc"
+#include "../../port/linux/game/extraction_terminal.inc"
 #endif
 /* the pause menu's DELTA with what waits in it ("DELTA 2"), for
 its text's string list; NULL to leave it */
@@ -2517,7 +2518,7 @@ static boolean ui_widget_screens_of_code_active(
 #ifdef HALO_GUIDE
 	active = active || guide_active();
 #ifndef HALO_WEB
-	active = active || forge_side.open;
+	active = active || forge_side.open || extraction_panel.open;
 #endif
 #endif
 
@@ -8405,7 +8406,7 @@ static boolean ui_mouse_menus_active(
 	if (guide_active())
 		return TRUE;
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
-	if (forge_side.open)
+	if (forge_side.open || extraction_panel.open)
 		return TRUE;
 #endif
 #endif
@@ -8623,6 +8624,8 @@ static void ui_widgets_process_mouse(
 #ifndef HALO_WEB
 	else if (pointer_active && forge_side.open)
 		forge_side_pointer(&pointer);
+	else if (pointer_active && extraction_panel.open)
+		extraction_panel_pointer(&pointer);
 #endif
 	else
 #endif
@@ -9485,6 +9488,7 @@ void render_ui_widgets(
 #ifdef HALO_GUIDE
 		#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 		forge_side_render();
+		extraction_panel_render();
 #endif
 		/* (over all of them) */
 		guide_render();
@@ -10840,6 +10844,30 @@ void process_ui_widgets(
 	/* port: the Guide, over whatever is up, takes the input while open */
 	guide_update(widget_globals.active_widgets[0] != NULL);
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+	if (extraction_panel.requested)
+	{
+		extraction_panel.requested = FALSE;
+		if (!guide_active() && !forge_side.open && !widget_globals.active_widgets[0] &&
+			!main_menu_is_active() && extraction_panel_refresh())
+		{
+			extraction_panel_tab(_extraction_tab_stash);
+			extraction_panel.open = TRUE;
+			extraction_panel.held = 0;
+			platform_guide_capture(1);
+		}
+	}
+	if (extraction_panel.open)
+	{
+		if (guide_active() || widget_globals.active_widgets[0] || local_player_count() != 1 ||
+			main_menu_is_active() || !extraction_terminal_active(extraction_panel.player, extraction_panel.unit, extraction_panel.control))
+			extraction_panel_close();
+		else
+		{
+			extraction_panel_process();
+			event_manager_flush();
+			return;
+		}
+	}
 	if (forge_side_requested)
 	{
 		forge_side_requested = FALSE;

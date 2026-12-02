@@ -135,6 +135,22 @@ int main(int argc, char **argv)
   memcpy(sold,session.record.items[0].id,sizeof(sold));generation=session.record.generation;
   CHECK(gear_sell_weapon(&session,sold,generation),"sale failed");
   CHECK(!gear_sell_weapon(&session,sold,generation),"stale sale repeated");
+ } else if (!strcmp(case_name,"panel-loadout")) {
+  byte first[GEAR_ID_BYTES],third[GEAR_ID_BYTES];
+  earn(3);
+  memcpy(first,session.record.items[0].id,sizeof(first));
+  memcpy(third,session.record.items[2].id,sizeof(third));
+  CHECK(gear_select_weapon(&session,2,1)&&gear_loadout(&session,&loadout,TRUE)&&
+   loadout.weapons[0].rounds_loaded[0]==5&&loadout.weapons[1].rounds_loaded[0]==7&&
+   !memcmp(first,session.record.items[0].id,sizeof(first))&&
+   !memcmp(third,session.record.items[1].id,sizeof(third)),
+   "direct secondary selection moved the primary or selected a different weapon");
+  CHECK(gear_select_weapon(&session,0,1)&&gear_loadout(&session,&loadout,TRUE)&&
+   loadout.weapons[0].rounds_loaded[0]==7&&loadout.weapons[1].rounds_loaded[0]==5,
+   "assigning the existing primary as secondary did not swap slots");
+  gear_close(&session);
+  CHECK(gear_open(&session,owner)&&gear_loadout(&session,&loadout,TRUE)&&
+   loadout.weapons[1].rounds_loaded[0]==5,"direct selection did not persist");
  } else if (!strcmp(case_name,"native-sale-read")) {
   CHECK(session.record.count==1&&session.record.credits==GEAR_WEAPON_SALE_CREDITS&&
    session.record.items[0].equipment.rounds_loaded[0]==6,"sale did not survive a fresh process exactly once");
@@ -160,7 +176,7 @@ int main(int argc, char **argv)
  } else if (!strcmp(case_name,"native-hub-deposit")) {
   capture(2);
   CHECK(!session.record.count&&gear_deposit(&session,&inventory,objects),"native hub deposit failed");
-  CHECK(gear_select_weapon(&session,1),"native bank selection failed");
+  CHECK(gear_select_weapon(&session,1,0),"native bank selection failed");
  } else if (!strcmp(case_name,"native-hub-read")) {
   CHECK(session.record.count==2&&session.record.grenades[0]==2&&session.record.grenades[1]==1&&
    gear_loadout(&session,&loadout,TRUE)&&loadout.weapons[0].rounds_loaded[0]==6&&
