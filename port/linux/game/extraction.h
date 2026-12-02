@@ -77,15 +77,17 @@ boolean extraction_player_start_allowed(long player_index, struct player_startin
  * transition after successful deployment or activation, for native HaloScript. */
 boolean extraction_control_touched(long control_index, long unit_index);
 wchar_t const *extraction_control_prompt(long control_index);
-#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
 enum extraction_terminal_action
 {
 	_extraction_terminal_deposit,
 	_extraction_terminal_withdraw,
 	_extraction_terminal_primary,
 	_extraction_terminal_secondary,
-	_extraction_terminal_sell
+	_extraction_terminal_sell,
+	_extraction_terminal_deploy,
+	_extraction_terminal_deploy_starter
 };
+#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
 struct extraction_terminal_item
 {
 	char name[48];

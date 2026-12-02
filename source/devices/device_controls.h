@@ -100,6 +100,8 @@ void control_place(
 void control_touched(
 	long control_index,
 	long unit_index);
+/* Apply the native effect after an authorized touch has committed. */
+void control_apply_touch_effect(long control_index);
 void control_destroyed(
 	long control_index);
 

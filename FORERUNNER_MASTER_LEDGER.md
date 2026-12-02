@@ -300,7 +300,11 @@ grenades, shows credits, supports deposits and withdrawals, assigns the
 two deployment slots, and confirms sales. Ordinary controls in Be Native
 verified deposit, secondary assignment, withdrawal and one confirmed sale.
 The host-owned gear record remains authoritative. Online guests and
-local split-screen retain the existing HUD controls.
+split-screen players open the equivalent per-player HUD workflow with one Use.
+Both interfaces can launch a run with the selected loadout or keep the stash
+banked. Regional multiplayer maps lacking dedicated loadout controls use the
+faction terminal in each base. Authored Deploy controls and field calls remain
+available at their existing locations.
 
 Extraction store acceptance remains open. Purchases and physical delivery of
 Warthogs, rocket launchers and overshields still need the Spark supply-drop

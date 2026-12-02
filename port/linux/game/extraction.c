@@ -104,6 +104,17 @@ enum extraction_guidance_route
 #define EXTRACTION_GUIDANCE_ROUTE_FLAGS 12
 #define EXTRACTION_GUIDANCE_ROUTE_REACH .55f
 
+enum extraction_hud_bank_page
+{
+	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm
+};
+
+enum extraction_hud_bank_row
+{
+	_extraction_bank_summary, _extraction_bank_deposit, _extraction_bank_deploy, _extraction_bank_keep_stash,
+	_extraction_bank_first_weapon
+};
+
 struct extraction_run
 {
 	long player, unit, activation_ticks, retry_tick;
@@ -120,6 +131,13 @@ struct extraction_run
 	short dropship_team;
 	short report_page, gear_page, start_kills, start_deaths, npc_kills;
 	boolean gear_browser;
+	struct
+	{
+		long unit, control, confirm_after, confirm_until;
+		unsigned long generation;
+		short row, action;
+		enum extraction_hud_bank_page page;
+	} hud_bank;
 	boolean statistics_started, hub_briefed, ground_evacuation;
 	boolean resupply_visited, guidance_active;
 	boolean field_exit_notice_pending, field_exit_notice_sent, objectives_announced;
@@ -899,6 +917,7 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 		run->squad = NONE; run->squad_operation = 0;
 		run->discard_deadline = 0;
 		run->stash_preview = FALSE; run->gear_browser = FALSE; run->gear_sale_at = 0;
+		run->hud_bank.page = _extraction_bank_closed;
 		memset(&run->report, 0, sizeof(run->report));
 		run->report_page = 0; run->statistics_started = FALSE;
 	}
@@ -1996,6 +2015,214 @@ static boolean extraction_withdraw_gear(struct extraction_run *run, long unit_in
 	return TRUE;
 }
 
+static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash);
+
+static char const *extraction_terminal_deploy(struct extraction_run *run, long unit, boolean bring_stash)
+{
+	struct player_datum *player = player_try_and_get(run->player);
+	struct control_datum const *control;
+	short faction, name;
+	long control_index;
+	if (!player || player->unit_index != unit || !extraction_at_hub(unit)) return "Return to base to deploy.";
+	faction = extraction_faction((short)player->team_index);
+	if (extraction.separate_hubs)
+	{
+		if (!VALID_INDEX(faction, 2) || !extraction_in_faction_hub(faction, unit) ||
+			extraction_faction(unit_get(unit)->object.owner_team_index) != faction)
+			return "Use your own faction's base.";
+		name = extraction.hub_controls[faction][_extraction_hub_deploy_control];
+	}
+	else name = extraction.deploy_name;
+	if (name == NONE) return "This base has no deploy control.";
+	control_index = object_index_from_name_index(name);
+	control = control_try_and_get(control_index);
+	if (!control || control->object.name_index != name ||
+		control_definition_get(control->definition_index)->control.triggers_when != 0 ||
+		!device_can_change_position(control_index) ||
+		(scenario_uses_regional_gameplay(global_scenario) &&
+		 object_get_regional_bsp(control_index) != object_get_regional_bsp(unit)))
+		return "Deploy is unavailable at this base.";
+	if (!extraction_deploy(run, player, bring_stash)) return "Deployment did not start. Check gear and squad.";
+	/* The same authored switch effect follows both forms of deployment. */
+	control_apply_touch_effect(control_index);
+	return "Deployment started.";
+}
+
+static char const *extraction_apply_gear_action(struct extraction_run *run, long unit, unsigned long generation,
+	enum extraction_terminal_action action, short index, short grenade_type)
+{
+	char const *message;
+	if (!gear_ready_at_hub(&run->gear)) return "Terminal unavailable. Gear kept.";
+	if (run->gear.record.generation != generation) return "Stash changed. Review the updated list.";
+	if (action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_starter)
+		return extraction_terminal_deploy(run, unit, action == _extraction_terminal_deploy);
+	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit);
+	if (action == _extraction_terminal_withdraw)
+	{
+		extraction_withdraw_gear(run, unit, index, grenade_type, &message);
+		return message;
+	}
+	if (!VALID_INDEX(index, run->gear.record.count)) return "Select a banked weapon.";
+	if (action == _extraction_terminal_sell)
+		return gear_sell_weapon(&run->gear, run->gear.record.items[index].id, generation) ?
+			"Sold for 25 credits." : "Sale unavailable. Weapon kept.";
+	if (action == _extraction_terminal_primary || action == _extraction_terminal_secondary)
+		return gear_select_weapon(&run->gear, index, action == _extraction_terminal_secondary ? 1 : 0) ?
+			"Loadout saved for your next deployment." : "That loadout slot is unavailable.";
+	return "Select a terminal action.";
+}
+
+static void extraction_hud_bank(struct extraction_run *run, long unit, long control, boolean back, boolean choose)
+{
+	static struct
+	{
+		enum extraction_terminal_action action;
+		char const *name;
+	} const actions[] =
+	{
+		{ _extraction_terminal_withdraw, "Withdraw" },
+		{ _extraction_terminal_primary, "Set primary" },
+		{ _extraction_terminal_secondary, "Set secondary" },
+		{ _extraction_terminal_sell, "Sell" }
+	};
+	struct gear_record const *record = &run->gear.record;
+	char const *feedback = NULL;
+	char title[80], text[64];
+	short index, type;
+	long now = game_time_get();
+
+	if (unit_get(unit)->object.parent_object_index != NONE)
+	{
+		run->hud_bank.page = _extraction_bank_closed;
+		extraction_tell(run, "Leave the vehicle to use the gear terminal.");
+		return;
+	}
+	if (!gear_ready_at_hub(&run->gear))
+	{
+		extraction_tell(run, "Gear bank is waiting for a save. Retry Use.");
+		return;
+	}
+	if (run->hud_bank.page == _extraction_bank_closed || run->hud_bank.unit != unit ||
+		run->hud_bank.control != control || run->hud_bank.generation != record->generation)
+	{
+		if (run->hud_bank.page != _extraction_bank_closed) feedback = "Review the current stash before confirming.";
+		run->hud_bank.page = _extraction_bank_items;
+		run->hud_bank.unit = unit;
+		run->hud_bank.control = control;
+		run->hud_bank.row = 0;
+	}
+	else if (back)
+	{
+		if (run->hud_bank.page == _extraction_bank_confirm) run->hud_bank.page = _extraction_bank_actions;
+		else if (run->hud_bank.page == _extraction_bank_actions) run->hud_bank.page = _extraction_bank_items;
+		else
+		{
+			run->hud_bank.page = _extraction_bank_closed;
+			extraction_tell(run, "Gear terminal closed. Use opens it again.");
+			return;
+		}
+	}
+	else if (run->hud_bank.page == _extraction_bank_confirm)
+	{
+		if (!choose || now > run->hud_bank.confirm_until)
+		{
+			run->hud_bank.page = _extraction_bank_actions;
+			feedback = "Sale cancelled. Weapon kept.";
+		}
+		else if (now >= run->hud_bank.confirm_after)
+		{
+			feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
+				_extraction_terminal_sell, run->hud_bank.row - _extraction_bank_first_weapon, NONE);
+			run->hud_bank.page = _extraction_bank_items;
+			run->hud_bank.row = 0;
+		}
+	}
+	else if (run->hud_bank.page == _extraction_bank_actions)
+	{
+		if (!choose) run->hud_bank.action = (run->hud_bank.action + 1) % NUMBEROF(actions);
+		else if (actions[run->hud_bank.action].action == _extraction_terminal_sell)
+		{
+			if (record->items[run->hud_bank.row - _extraction_bank_first_weapon].recovered)
+			{
+				run->hud_bank.page = _extraction_bank_confirm;
+				run->hud_bank.confirm_after = now + TICKS_PER_SECOND;
+				run->hud_bank.confirm_until = now + 10 * TICKS_PER_SECOND;
+			}
+			else feedback = "Only recovered weapons can be sold.";
+		}
+		else
+		{
+			feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
+				actions[run->hud_bank.action].action, run->hud_bank.row - _extraction_bank_first_weapon, NONE);
+			run->hud_bank.page = _extraction_bank_items;
+			run->hud_bank.row = 0;
+		}
+	}
+	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) % (_extraction_bank_first_weapon + record->count + 2);
+	else if (run->hud_bank.row == _extraction_bank_deposit)
+	{
+		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_deposit, NONE, NONE);
+		run->hud_bank.row = 0;
+	}
+	else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash)
+	{
+		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
+			run->hud_bank.row == _extraction_bank_deploy ? _extraction_terminal_deploy : _extraction_terminal_deploy_starter,
+			NONE, NONE);
+		if (run->phase == _extraction_deployed) return;
+	}
+	else if (run->hud_bank.row >= _extraction_bank_first_weapon + record->count)
+	{
+		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_withdraw,
+			NONE, run->hud_bank.row - _extraction_bank_first_weapon - record->count);
+		run->hud_bank.row = 0;
+	}
+	else if (run->hud_bank.row >= _extraction_bank_first_weapon)
+	{
+		run->hud_bank.page = _extraction_bank_actions;
+		run->hud_bank.action = 0;
+	}
+
+	run->hud_bank.generation = record->generation;
+	index = run->hud_bank.row - _extraction_bank_first_weapon;
+	type = index - record->count;
+	if (run->hud_bank.page == _extraction_bank_confirm)
+	{
+		snprintf(title, sizeof(title), "Sell %.28s for 25 credits?", extraction_item_name(record->items[index].equipment.tag_path));
+		extraction_tell(run, "Wait 1s, then repeat Reload/Light + Use to sell.");
+		extraction_tell(run, "Use or Crouch + Use cancels.");
+	}
+	else
+	{
+		if (run->hud_bank.page == _extraction_bank_actions)
+			snprintf(title, sizeof(title), "%s | %.30s", actions[run->hud_bank.action].name, extraction_item_name(record->items[index].equipment.tag_path));
+		else if (VALID_INDEX(index, record->count))
+		{
+			struct gear_item const *item = &record->items[index];
+			snprintf(title, sizeof(title), "%.24s | %d/%d ammo", extraction_item_name(item->equipment.tag_path),
+				(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0]);
+		}
+		else if (VALID_INDEX(type, 2) && index >= 0)
+			snprintf(title, sizeof(title), "Withdraw %s grenade | %d banked", type ? "plasma" : "frag", record->grenades[type]);
+		else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash)
+			snprintf(title, sizeof(title), "%s", run->hud_bank.row == _extraction_bank_deploy ?
+				"Deploy with selected gear" : "Deploy and keep the stash banked");
+		else if (run->hud_bank.row == _extraction_bank_deposit)
+			snprintf(title, sizeof(title), "Deposit carried equipment");
+		else
+			snprintf(title, sizeof(title), "GEAR BANK | %d weapons | %lu credits", (int)record->count, record->credits);
+		extraction_tell(run, "Use: next | Reload/Light + Use: select");
+		if (feedback) extraction_tell(run, feedback);
+		else if (!run->hud_bank.row)
+		{
+			snprintf(text, sizeof(text), "%d frag | %d plasma | Crouch + Use: close", record->grenades[0], record->grenades[1]);
+			extraction_tell(run, text);
+		}
+		else extraction_tell(run, "Crouch + Use: back");
+	}
+	extraction_tell(run, title);
+}
+
 static void extraction_manage_gear(struct extraction_run *run, long unit_index, boolean crouch, boolean modifier)
 {
 	struct gear_session *gear = &run->gear;
@@ -2552,6 +2779,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	memset(run->guidance_route_next, 0, sizeof(run->guidance_route_next));
 	run->phase = _extraction_deployed; run->activation_ticks = 0; run->blocked = FALSE; run->loadout_seen = FALSE;
 	run->gear_browser = FALSE; run->gear_sale_at = 0;
+	run->hud_bank.page = _extraction_bank_closed;
 	run->retry_tick = game_time_get();
 	if (!extraction.survival && starting_squad != NONE)
 	{
@@ -2708,13 +2936,25 @@ static short extraction_hub_control(short name, short *faction)
 {
 	short side, service;
 
+	if (name == NONE) return NONE;
 	for (side = 0; side < 2; side++)
+	{
 		for (service = 0; service < NUMBER_OF_EXTRACTION_HUB_CONTROLS; service++)
 			if (name == extraction.hub_controls[side][service])
 			{
 				*faction = side;
 				return service;
 			}
+		/* The lobby selects factions in regional multiplayer. An older
+		 * separate-hub map can use its briefing terminal as the gear bank. */
+		if (extraction.separate_hubs && global_scenario->type == _scenario_type_multiplayer &&
+			extraction.loadout_name == NONE && extraction.hub_controls[side][_extraction_hub_loadout_control] == NONE &&
+			name == extraction.faction_names[side])
+		{
+			*faction = side;
+			return _extraction_hub_loadout_control;
+		}
+	}
 	return NONE;
 }
 
@@ -2769,7 +3009,18 @@ static wchar_t const *extraction_regional_control_prompt(short name_index)
 		if (!strcmp(binding->name, extraction_ground_call_names[faction]))
 			return extraction_ground_call_prompt;
 		if (!strcmp(binding->name, faction ? "extraction_covenant" : "extraction_unsc"))
-			return extraction_faction_briefing_prompts[faction];
+		{
+			short index;
+			for (index = 0; index < MIN(global_scenario->object_names.count, SHORT_MAX); index++)
+			{
+				struct scenario_object_name const *other =
+					TAG_BLOCK_GET_ELEMENT(&global_scenario->object_names, index, struct scenario_object_name);
+				if (!strcmp(other->name, extraction_hub_control_names[faction][_extraction_hub_loadout_control]) ||
+					!strcmp(other->name, "extraction_loadout"))
+					return extraction_faction_briefing_prompts[faction];
+			}
+			return extraction_hub_prompts[_extraction_hub_loadout_control];
+		}
 	}
 	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
 	{
@@ -2876,23 +3127,8 @@ char const *extraction_terminal_apply(long player, long unit, long control, unsi
 	enum extraction_terminal_action action, short index, short grenade_type)
 {
 	struct extraction_run *run = extraction_terminal_run(player, unit, control);
-	char const *message;
-	if (!run || !gear_ready_at_hub(&run->gear)) return "Terminal unavailable. Gear kept.";
-	if (run->gear.record.generation != generation) return "Stash changed. Review the updated list.";
-	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit);
-	if (action == _extraction_terminal_withdraw)
-	{
-		extraction_withdraw_gear(run, unit, index, grenade_type, &message);
-		return message;
-	}
-	if (!VALID_INDEX(index, run->gear.record.count)) return "Select a banked weapon.";
-	if (action == _extraction_terminal_sell)
-		return gear_sell_weapon(&run->gear, run->gear.record.items[index].id, generation) ?
-			"Sold for 25 credits." : "Sale unavailable. Weapon kept.";
-	if (action == _extraction_terminal_primary || action == _extraction_terminal_secondary)
-		return gear_select_weapon(&run->gear, index, action == _extraction_terminal_secondary ? 1 : 0) ?
-			"Loadout saved for your next deployment." : "That loadout slot is unavailable.";
-	return "Select a terminal action.";
+	return run ? extraction_apply_gear_action(run, unit, generation, action, index, grenade_type) :
+		"Terminal unavailable. Gear kept.";
 }
 #endif
 
@@ -2970,7 +3206,8 @@ boolean extraction_control_touched(long control_index, long unit_index)
 		return TRUE; /* Per-player pages never toggle a shared native device. */
 	}
 	for (faction = 0; faction < 2; faction++)
-		if (extraction.faction_names[faction] != NONE && control->object.name_index == extraction.faction_names[faction])
+		if (hub_service != _extraction_hub_loadout_control && extraction.faction_names[faction] != NONE &&
+			control->object.name_index == extraction.faction_names[faction])
 		{
 			struct game_modes_inventory loadout;
 			short team = faction ? _game_team_covenant : _game_team_human;
@@ -3081,6 +3318,19 @@ boolean extraction_control_touched(long control_index, long unit_index)
 				ui_widget_request_extraction_terminal(run->player, unit_index, control_index))
 				return TRUE;
 #endif
+			/* A shared screen or guest cannot take the first local controller.
+			 * Use the host-owned HUD workflow for that specific player. */
+			if (run->hud_bank.page != _extraction_bank_closed ||
+				((player->local_player_index == NONE || local_player_get_next(0) != NONE) &&
+				 !run->gear_browser && !run->discard_deadline &&
+				 !TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&
+				 !update_client_loadout_modifier_held(unit->unit.player_index)))
+			{
+				extraction_hud_bank(run, unit_index, control_index,
+					TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit),
+					update_client_loadout_modifier_held(unit->unit.player_index));
+				return TRUE;
+			}
 			if (run->gear_browser || (TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&
 				update_client_loadout_modifier_held(unit->unit.player_index)))
 			{

@@ -156,6 +156,11 @@ void control_touched(
 	return;
 }
 
+void control_apply_touch_effect(long control_index)
+{
+	control_toggle(control_index);
+}
+
 void control_destroyed(
 	long control_index)
 {

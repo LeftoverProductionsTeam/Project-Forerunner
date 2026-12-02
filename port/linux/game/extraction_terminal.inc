@@ -12,14 +12,18 @@ enum
 	EXTRACTION_PANEL_PROMPTS = 411
 };
 
-enum extraction_terminal_tab { _extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_store, NUMBER_OF_EXTRACTION_TABS };
-enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale };
+enum extraction_terminal_tab
+{
+	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_store,
+	NUMBER_OF_EXTRACTION_TABS
+};
+enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_deploy };
 
-static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "SUPPLY STORE" };
+static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "SUPPLY STORE" };
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell for 25 credits" };
 static struct
 {
-	boolean requested, open;
+	boolean requested, open, deploy_with_stash;
 	long player, unit, control;
 	short tab, page, row, first, selected;
 	unsigned int held;
@@ -61,7 +65,8 @@ static void extraction_panel_tab(short tab)
 
 static short extraction_panel_count(void)
 {
-	if (extraction_panel.page == _extraction_page_sale) return 2;
+	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_deploy ||
+		extraction_panel.tab == _extraction_tab_deploy) return 2;
 	if (extraction_panel.page == _extraction_page_actions) return NUMBEROF(extraction_terminal_actions);
 	if (extraction_panel.tab == _extraction_tab_stash) return extraction_panel.view.count + 3;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
@@ -79,7 +84,9 @@ static void extraction_panel_apply(enum extraction_terminal_action action, short
 
 static void extraction_panel_back(void)
 {
-	if (extraction_panel.page == _extraction_page_sale)
+	if (extraction_panel.page == _extraction_page_deploy)
+		extraction_panel_tab(_extraction_tab_deploy);
+	else if (extraction_panel.page == _extraction_page_sale)
 	{
 		extraction_panel.page = _extraction_page_actions;
 		extraction_panel.row = 3;
@@ -104,7 +111,13 @@ static void extraction_panel_choose(void)
 {
 	short row = extraction_panel.row;
 	if (!VALID_INDEX(row, extraction_panel_count())) return;
-	if (extraction_panel.page == _extraction_page_sale)
+	if (extraction_panel.page == _extraction_page_deploy)
+	{
+		if (!row) extraction_panel_apply(extraction_panel.deploy_with_stash ?
+			_extraction_terminal_deploy : _extraction_terminal_deploy_starter, NONE, NONE);
+		else extraction_panel_back();
+	}
+	else if (extraction_panel.page == _extraction_page_sale)
 	{
 		if (!row) extraction_panel_apply(_extraction_terminal_sell, extraction_panel.selected, NONE);
 		else extraction_panel_back();
@@ -125,6 +138,13 @@ static void extraction_panel_choose(void)
 			extraction_panel.message = NULL;
 		}
 		else extraction_panel_apply(actions[row], extraction_panel.selected, NONE);
+	}
+	else if (extraction_panel.tab == _extraction_tab_deploy)
+	{
+		extraction_panel.deploy_with_stash = !row;
+		extraction_panel.page = _extraction_page_deploy;
+		extraction_panel.row = 1;
+		extraction_panel.message = NULL;
 	}
 	else if (extraction_panel.tab == _extraction_tab_stash && !row)
 		extraction_panel_apply(_extraction_terminal_deposit, NONE, NONE);
@@ -216,11 +236,15 @@ static void extraction_panel_render(void)
 	ui_style_tabs(EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_TABS, 19,
 		extraction_terminal_tabs, NUMBER_OF_EXTRACTION_TABS, extraction_panel.tab, "Q", "E",
 		extraction_panel.tab_starts, extraction_panel.tab_ends);
-	if (extraction_panel.page == _extraction_page_sale)
+	if (extraction_panel.page == _extraction_page_deploy)
+		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_with_stash ?
+			"Deploy with selected gear? Gear taken into the run is at risk." :
+			"Deploy with the stash safely banked?");
+	else if (extraction_panel.page == _extraction_page_sale)
 		snprintf(info, sizeof(info), "Sell %.34s for 25 credits?", view->items[extraction_panel.selected].name);
 	else if (extraction_panel.page == _extraction_page_actions)
 		snprintf(info, sizeof(info), "%s", view->items[extraction_panel.selected].name);
-	else if (extraction_panel.tab == _extraction_tab_loadout)
+	else if (extraction_panel.tab == _extraction_tab_loadout || extraction_panel.tab == _extraction_tab_deploy)
 		snprintf(info, sizeof(info), "%.27s / %.27s", view->primary[0] ? view->primary : "Carried gear",
 			view->secondary[0] ? view->secondary : "Empty");
 	else if (extraction_panel.tab == _extraction_tab_stash)
@@ -237,13 +261,17 @@ static void extraction_panel_render(void)
 		char const *label;
 		boolean available = TRUE;
 		details[0] = 0;
-		if (extraction_panel.page == _extraction_page_sale)
+		if (extraction_panel.page == _extraction_page_deploy)
+			label = row ? "Cancel" : "Confirm deployment";
+		else if (extraction_panel.page == _extraction_page_sale)
 			label = row ? "Cancel" : "Confirm sale";
 		else if (extraction_panel.page == _extraction_page_actions)
 		{
 			label = extraction_terminal_actions[row];
 			available = extraction_panel_action_allowed(row);
 		}
+		else if (extraction_panel.tab == _extraction_tab_deploy)
+			label = row ? "Deploy and keep the stash banked" : "Deploy with selected gear";
 		else if (extraction_panel.tab == _extraction_tab_stash && !row)
 			label = "Deposit carried equipment";
 		else if (extraction_panel.tab == _extraction_tab_stash && row > view->count)

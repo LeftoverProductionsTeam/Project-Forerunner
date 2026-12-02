@@ -366,7 +366,8 @@ void distributed_send_notice_to_machine(long machine,char const *text) {
  remote_notices++;snprintf(last_remote_notice,sizeof(last_remote_notice),"%s",text);
 }
 static long player_ui_get_active_player_profile_index(short local) { return profile ? 0 : NONE; }
-static boolean player_ui_get_path_to_local_player_profile_directory(short local,char *path) { strcpy(path,"owned/profile"); return TRUE; }
+static boolean player_ui_get_path_to_local_player_profile_directory(short local,char *path)
+{ strcpy(path,local==1 ? "owned/second-profile" : "owned/profile"); return TRUE; }
 static boolean delta_peer_game_player_identity(int machine,int controller,struct delta_peer_identity *id)
 { CHECK((machine==1 && controller==2)||(delta_session && machine==players[0].network_player_data.machine_index && controller==players[0].network_player_data.controller_index),"wrong authenticated controller"); memcpy(id->account,machine==1?remote_account:host_account,16); id->bound=verified; return TRUE; }
 static boolean delta_peer_game_on_delta(void) { return delta_session; }
@@ -561,6 +562,7 @@ static void object_types_connect_regional_items(short bsp,struct structure_bsp c
 {rebound_root(bsp,structure,FLAG(2));}
 #include "regional_root_reconnect.inc"
 static void players_extraction_deployment_commit(long player,real_vector3d const *forward) {}
+void control_apply_touch_effect(long control_index);
 #include "extraction.inc"
 #define vehicle_datum unit_datum
 #include "vehicle_brake.inc"
@@ -4328,6 +4330,67 @@ int main(int argc,char **argv)
    weapon_get(units[0].unit.weapon_object_indices[1])->weapon.magazines[0].rounds_loaded==3,"native grant/reopen ignored secondary selection");
   escape(0);extraction_reset();advance(1);touch(0,0);
   CHECK(run(0)->gear.record.reserved_count==2&&!memcmp(secondary,run(0)->gear.record.reserved[1].id,sizeof(secondary)),"recovery/redeployment changed secondary identity");
+ } else if(!strcmp(case_name,"gear-faction-terminal")) {
+  short faction=NONE;
+  scenario.type=_scenario_type_multiplayer;
+  extraction.separate_hubs=TRUE;extraction.faction_names[0]=5;extraction.faction_names[1]=6;
+  extraction.loadout_name=NONE;
+  CHECK(extraction_hub_control(5,&faction)==_extraction_hub_loadout_control&&faction==0&&
+   extraction_hub_control(6,&faction)==_extraction_hub_loadout_control&&faction==1,
+   "faction terminals were not used when the map lacks loadout controls");
+  extraction.hub_controls[0][_extraction_hub_loadout_control]=2;
+  CHECK(extraction_hub_control(5,&faction)==NONE&&extraction_hub_control(2,&faction)==_extraction_hub_loadout_control&&faction==0,
+   "fallback overrode a dedicated loadout terminal");
+  scenario.type=_scenario_type_solo;
+  CHECK(extraction_hub_control(6,&faction)==NONE,"fallback displaced solo faction selection");
+ } else if(!strncmp(case_name,"gear-hud-",9)) {
+  boolean split=!strcmp(case_name,"gear-hud-split");
+  char const *prefix=split ? "P2 | " : "P3 | ";
+  byte selected[GEAR_ID_BYTES];
+  unsigned long generation;
+  int host_before,remote_before;
+  if(split) {local_views=2;players[1].local_player_index=1;}
+  touch(2,0); /* Open a separate host stash. */
+  touch(0,1);pickup(1,1);pickup(1,2);escape(1);
+  CHECK(run(1)->gear.record.count==2&&run(1)->gear.record.items[0].recovered,"fixture recovery failed");
+  generation=run(0)->gear.record.generation;
+  host_before=local_notices;remote_before=remote_notices;
+  touch(2,1);
+  CHECK(run(1)->hud_bank.page==_extraction_bank_items&&!run(1)->hud_bank.row&&
+   !strncmp(split?local_notice_history[(local_notices-1)%4]:last_remote_notice,prefix,5),
+   "ordinary Use did not show the correct player's terminal");
+  CHECK(split?remote_notices==remote_before:local_notices==host_before,"terminal notice crossed machines");
+  a=pickup(1,1);touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  CHECK(!weapon_try_and_get(a)&&run(1)->gear.record.count==3,"HUD deposit did not move carried gear");
+  memcpy(selected,run(1)->gear.record.items[0].id,sizeof(selected));
+  input_queues[1].latched_control_flags=0;for(i=0;i<_extraction_bank_first_weapon;i++)touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  input_queues[1].latched_control_flags=0;touch(2,1);touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  CHECK(!memcmp(selected,run(1)->gear.record.items[1].id,sizeof(selected))&&
+   run(1)->gear.record.items[0].recovered,"HUD secondary assignment chose a different weapon");
+  input_queues[1].latched_control_flags=0;for(i=0;i<_extraction_bank_first_weapon;i++)touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  input_queues[1].latched_control_flags=0;touch(2,1);touch(2,1);touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);touch(2,1);
+  CHECK(run(1)->hud_bank.page==_extraction_bank_confirm&&!run(1)->gear.record.credits,"HUD sale skipped confirmation");
+  advance(31);touch(2,1);
+  CHECK(run(1)->gear.record.credits==25&&run(1)->gear.record.count==2&&
+   run(0)->gear.record.generation==generation&&!run(0)->gear.record.count&&!run(0)->gear.record.credits,
+   "HUD sale duplicated a payment or modified another owner's stash");
+  input_queues[1].latched_control_flags=0;for(i=0;i<_extraction_bank_first_weapon;i++)touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);touch(2,1);
+  CHECK(run(1)->gear.record.count==1&&units[1].unit.weapon_object_indices[0]!=NONE&&
+   run(1)->gear.record.credits==25&&!run(0)->gear.record.count,"HUD withdrawal changed currency or another player's gear");
+  units[1].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);touch(2,1);
+  CHECK(run(1)->hud_bank.page==_extraction_bank_closed,"HUD terminal could not close");
+  units[1].unit.control_flags=0;input_queues[1].latched_control_flags=0;touch(2,1);
+  for(i=0;i<_extraction_bank_keep_stash;i++)touch(2,1);
+  CHECK(run(1)->hud_bank.row==_extraction_bank_keep_stash,"stash-safe deploy option missing");
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  CHECK(run(1)->phase==_extraction_deployed&&run(1)->gear.record.count==1&&!run(1)->gear.record.reserved_count&&
+   control_updates[0]==2,"unified deploy lost banked gear or bypassed the authored switch");
  } else if(!strcmp(case_name,"gear-bank-sale")) {
   touch(0,0);pickup(0,1);escape(0);
   CHECK(run(0)->gear.record.count==1&&run(0)->gear.record.items[0].recovered,"escape did not supply a sellable weapon");
