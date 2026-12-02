@@ -232,6 +232,8 @@ static short machinima_bsp = NONE;
 #ifndef HALO_SERVER
 static boolean machinima_reviewing;
 static boolean machinima_review_was_paused;
+static boolean machinima_review_requested;
+static boolean machinima_review_controls;
 #endif
 static boolean machinima_character_input;
 static unsigned int machinima_previous_buttons;
@@ -999,6 +1001,25 @@ boolean director_machinima_reviewing(short local_player_index)
 #endif
 }
 
+static boolean director_private_camera_session(void)
+{
+	return (game_connection() == _game_connection_local && !network_game_is_active()) ||
+		(game_connection() == _game_connection_network_server && network_game_port_hosting_local() &&
+			network_game_is_splitscreen_local() &&
+			network_game_server_port_remote_machine_count(global_network_game_server_get(), FALSE) == 0 &&
+			!network_game_host_cheats_refused());
+}
+
+#ifndef HALO_SERVER
+boolean director_camera_review_offered(void)
+{
+	struct scenario const *scenario = global_scenario_try_and_get();
+
+	return (!scenario || !scenario_uses_regional_gameplay(scenario)) &&
+		!network_game_forge_hosting() && director_private_camera_session();
+}
+#endif
+
 static boolean director_machinima_allowed(void)
 {
 	struct scenario const *scenario = global_scenario_try_and_get();
@@ -1046,9 +1067,23 @@ static void director_machinima_ease(real_vector2d input, real seconds)
 }
 
 #ifndef HALO_SERVER
+boolean director_request_camera_review(void)
+{
+	if (!director_machinima_allowed())
+		return FALSE;
+	machinima_review_requested = TRUE;
+	return TRUE;
+}
+
+boolean director_camera_review_panel(void)
+{
+	return machinima_reviewing && machinima_review_controls && director_machinima_allowed() &&
+		!ui_widgets_take_input() && !console_is_active() && !network_chat_typing();
+}
+
 static boolean director_update_camera_review(unsigned int pressed, real seconds)
 {
-	boolean toggle = (pressed & HALO_MACHINIMA_REVIEW) != 0;
+	boolean toggle = (pressed & HALO_MACHINIMA_REVIEW) != 0 || machinima_review_requested;
 	/* Review pauses simulation and does not restore recorded region ownership. */
 	boolean allowed = (toggle || machinima_reviewing) && director_machinima_allowed() &&
 		local_player_get_next(0) == NONE && !network_game_forge_hosting() &&
@@ -1058,12 +1093,17 @@ static boolean director_update_camera_review(unsigned int pressed, real seconds)
 		  network_game_server_port_remote_machine_count(global_network_game_server_get(), FALSE) == 0)) &&
 		!scenario_uses_regional_gameplay(global_scenario_get());
 
+	if (machinima_review_requested && allowed && ui_widgets_take_input())
+		ui_widgets_close_all_for_local_player(0);
+	machinima_review_requested = FALSE;
+
 	if (machinima_reviewing && (toggle || !allowed))
 	{
 		network_recording_review_close();
 		machinima_reviewing = FALSE;
 		game_time_set_paused(machinima_review_was_paused);
-		director_choose_game_perspective(0, TRUE);
+		if (!*director_camera_scripted)
+			director_choose_game_perspective(0, TRUE);
 		return TRUE;
 	}
 	if (!machinima_reviewing && toggle && allowed)
@@ -1078,10 +1118,17 @@ static boolean director_update_camera_review(unsigned int pressed, real seconds)
 		director_choose_game_perspective(0, TRUE);
 		machinima_review_was_paused = game_time_get_paused();
 		machinima_reviewing = TRUE;
+		machinima_review_controls = TRUE;
 		game_time_set_paused(TRUE);
 	}
 	if (!machinima_reviewing)
 		return FALSE;
+	if (!game_time_get_paused())
+		game_time_set_paused(TRUE);
+	if (pressed & HALO_MACHINIMA_REVIEW_CONTROLS)
+		machinima_review_controls = !machinima_review_controls;
+	network_recording_review_change(!!(pressed & HALO_MACHINIMA_REVIEW_NEWER) -
+		!!(pressed & HALO_MACHINIMA_REVIEW_OLDER));
 	director_inhibit_input(0);
 	director_inhibit_facing(0);
 	network_recording_review_update(seconds, (pressed & HALO_MACHINIMA_REVIEW_PLAY) != 0,
@@ -1104,7 +1151,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 	if (local_player_index != 0)
 		return FALSE;
 
-	buttons = halo_linux_machinima_keys(&roll, &zoom, &speed, &wheel, &boost);
+	buttons = halo_linux_machinima_keys(director_machinima_reviewing(0), &roll, &zoom, &speed, &wheel, &boost);
 	keyboard_available = !ui_widgets_take_input() && !console_is_active() && !network_chat_typing();
 	if (input_has_gamepad(0))
 	{
@@ -1114,6 +1161,21 @@ static boolean director_update_machinima(short local_player_index, struct camera
 		int left = !!pad->buttons[_gamepad_binary_button_dpad_left];
 		int right = !!pad->buttons[_gamepad_binary_button_dpad_right];
 
+#ifndef HALO_SERVER
+		if (machinima_reviewing)
+		{
+			if (left) buttons |= HALO_MACHINIMA_REVIEW_PREVIOUS;
+			if (right) buttons |= HALO_MACHINIMA_REVIEW_NEXT;
+			if (down) buttons |= HALO_MACHINIMA_REVIEW_SLOWER;
+			if (up) buttons |= HALO_MACHINIMA_REVIEW_FASTER;
+			if (pad->buttons[_gamepad_analog_button_a]) buttons |= HALO_MACHINIMA_REVIEW_PLAY;
+			if (pad->buttons[_gamepad_analog_button_b]) buttons |= HALO_MACHINIMA_REVIEW;
+			if (pad->buttons[_gamepad_analog_button_x]) buttons |= HALO_MACHINIMA_REVIEW_CONTROLS;
+			if (pad->buttons[_gamepad_analog_button_white]) buttons |= HALO_MACHINIMA_REVIEW_OLDER;
+			if (pad->buttons[_gamepad_analog_button_black]) buttons |= HALO_MACHINIMA_REVIEW_NEWER;
+		}
+		else
+#endif
 		if (pad->buttons[_gamepad_binary_button_right_thumb])
 		{
 			if (up) buttons |= HALO_MACHINIMA_TOGGLE;
@@ -1690,6 +1752,7 @@ void director_initialize_for_new_map(
 	machinima_character_input = FALSE;
 #ifndef HALO_SERVER
 	machinima_reviewing = FALSE;
+	machinima_review_requested = FALSE;
 	network_recording_review_close();
 #endif
 #endif

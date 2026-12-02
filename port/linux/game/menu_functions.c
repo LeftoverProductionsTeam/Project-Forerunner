@@ -98,6 +98,7 @@ their handlers open opens.
 #include "interface/event_manager.h"
 #include "interface/player_ui.h"
 #include "interface/ui_widget.h"
+#include "camera/director.h"
 #include "interface/ui_widget_event_handler_functions.h"
 #include "interface/virtual_keyboard.h"
 #include "main/main.h"
@@ -14577,6 +14578,12 @@ boolean pc_menu_event_function_invoke(
 		{
 			return delta_open(widget);
 		}
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+		else if (!strcmp(name, "port pause camera review"))
+		{
+			return widget->local_player_index == 0 && director_request_camera_review();
+		}
+#endif
 		else if (!strcmp(name, "port pause controls"))
 		{
 			return controls_open(widget);

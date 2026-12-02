@@ -41,6 +41,9 @@ struct render_camera;
 void network_recording_camera_frame(short local_player_index, struct render_camera const *view);
 boolean network_recording_review_open(void);
 void network_recording_review_close(void);
+boolean network_recording_review_change(int direction);
+void network_recording_review_draw(void);
+boolean network_recording_review_click(short x, short y);
 void network_recording_review_update(real seconds, boolean toggle, int step, int speed, int seek);
 boolean network_recording_review_camera(struct render_camera *view);
 #endif

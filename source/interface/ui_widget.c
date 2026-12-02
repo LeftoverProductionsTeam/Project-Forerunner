@@ -649,6 +649,9 @@ struct widget_instance;
 #include "main/console.h"
 #include "network_chat.h"
 #include "camera/director.h"
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+#include "network_recording.h"
+#endif
 #endif
 #include "input/input_abstraction.h"
 #include "interface/attract_mode.h"
@@ -8410,6 +8413,10 @@ static boolean ui_mouse_menus_active(
 		return TRUE;
 #endif
 #endif
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	if (director_camera_review_panel())
+		return TRUE;
+#endif
 	return virtual_keyboard_active() || ui_mouse_menu() != NULL || game_engine_showing_postgame();
 }
 
@@ -8643,6 +8650,14 @@ static void ui_widgets_process_mouse(
 	else if (pointer_active && !keyboard_active && controls_screen_active())
 		controls_screen_pointer(&pointer);
 #endif
+#endif
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	if (pointer_active && !keyboard_active && !overlay_active && director_camera_review_panel())
+	{
+		overlay_active = TRUE;
+		if (pointer.left_clicks && network_recording_review_click(pointer.click_x, pointer.click_y))
+			director_request_camera_review();
+	}
 #endif
 	/* the carnage report's prompt is text, not targets: a click or tap on
 	one of its parts presses that part's button (game_engine_postgame_prompt,

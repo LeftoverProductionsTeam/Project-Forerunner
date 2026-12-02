@@ -161,6 +161,11 @@ boolean director_machinima_active(short local_player_index);
 boolean director_machinima_flying(void);
 short director_machinima_camera_bsp(short local_player_index);
 boolean director_machinima_reviewing(short local_player_index);
+#ifndef HALO_SERVER
+boolean director_camera_review_offered(void);
+boolean director_request_camera_review(void);
+boolean director_camera_review_panel(void);
+#endif
 boolean director_forge_flight_active(short local_player_index);
 long director_forge_monitor_biped(short local_player_index);
 boolean director_forge_flight_aim(long unit_index, real_point3d *position, real_vector3d *forward);

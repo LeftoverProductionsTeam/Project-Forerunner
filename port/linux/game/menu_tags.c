@@ -35,6 +35,7 @@ FIRE too.
 #include "cseries.h"
 #include "bitmaps/bitmap_group.h"
 #include "game/game.h"
+#include "camera/director.h"
 #include "game/cheats.h"
 #include "tag_files/tag_groups.h"
 #include "cache/cache_files.h"
@@ -115,7 +116,7 @@ adds to */
 #define CUSTOM_CHANGE_SETTINGS_BUTTON "ui\shell\multiplayer_game\pause_game\change_settings_button"
 /* The pause patch adds up to eight buttons and their text tags, plus
  * the middle and bottom pieces of the stock box (a widget and bitmap each). */
-#define PAUSE_MAXIMUM_ADDED_BUTTONS 8
+#define PAUSE_MAXIMUM_ADDED_BUTTONS 9
 #define PAUSE_PATCH_TAGS (2 * PAUSE_MAXIMUM_ADDED_BUTTONS + 4 * 6)
 /* what a frame of ui.map's is drawn as in a game map, which has not got it */
 #define BLANK_PNG "ce/port/blank__0.png"
@@ -405,7 +406,7 @@ static char const *const port_function_names[] =
 	"port pause end game", "port coop friendly fire",
 	"port pause change teams",
 	"port pause moderation",
-	"port pause controls", "port pause guide", "port about open", "port delta open", "controller screen init", "controller screen defaults", "controller begin binding",
+	"port pause controls", "port pause guide", "port pause camera review", "port about open", "port delta open", "controller screen init", "controller screen defaults", "controller begin binding",
 	"port coop begin", "port coop player 2 list initialize", "port coop player 2",
 	"port lobby open", "port lobby add player", "port lobby join", "port lobby leave",
 	"port join4 open", "port join4 back", "port join4 done", "port join4 playing", "port join4 opener",
@@ -2013,8 +2014,13 @@ static boolean pause_list_patch(struct cache_file_tag_instance *instances, struc
 	long controls_widget = !controls || !build.menus ? NONE :
 		widget_named(menus_chosen() == _menus_chupathingy ? PAUSE_CONTROLS_SCREEN_CHUPATHINGY : PAUSE_CONTROLS_SCREEN);
 	boolean guide_row = pause_guide_offered();
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	boolean camera_review = director_camera_review_offered();
+#else
+	boolean camera_review = FALSE;
+#endif
 	long everyday = (change_teams != FALSE) + (settings != FALSE) + (friendly_fire != FALSE) +
-		(controls != FALSE) + (guide_row != FALSE);
+		(controls != FALSE) + (guide_row != FALSE) + (camera_review != FALSE);
 	long forge_widget = build.menus && pc_menu_forge_offered() ? widget_named("forerunner/forge/tools") : NONE;
 	long added = everyday + (end_game != FALSE) + (moderation != FALSE) + (forge_widget != NONE);
 	struct ui_widget_child_reference *grown = allocate((count + added) * sizeof(struct ui_widget_child_reference));
@@ -2080,6 +2086,13 @@ static boolean pause_list_patch(struct cache_file_tag_instance *instances, struc
 			function_index("port pause guide", "pause", 0), NONE, FALSE, NULL, NONE);
 		if (buttons[added - 1])
 			pause_guide_label = ((struct ui_widget_definition *)buttons[added - 1])->text_label_string_list.index;
+	}
+	if (camera_review)
+	{
+		names[added] = "pause/camera_review_button";
+		tags[added] = next_tag();
+		buttons[added++] = pause_button(instances, model, "pause/camera_review_button", "CAMERA REVIEW",
+			function_index("port pause camera review", "pause", 0), NONE, FALSE, NULL, NONE);
 	}
 	if (forge_widget != NONE)
 	{

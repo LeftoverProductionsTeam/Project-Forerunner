@@ -1315,6 +1315,20 @@ the return to BSP 12. Its remaining active lifetime expired during the
 pickup approach. Same-item re-equipping and multiplayer recovery remain open.
 The exact release run is in `build/megaworld-ground-preview/v3-drop-natural`.
 
+## Native camera review controls
+
+Win64 `45bb9869953e96e84138cfe88188e0b3c2b2867f51edaa954928be86773e0153`
+opened Camera Review from the ordinary Solo pause menu on Zombie Apocalypse.
+The match made a 204-frame camera take and finished it through Leave Game.
+The next Solo session opened that take, scrubbed to frame 114, switched to
+the older 240-frame take and then back to the new one. The controller D-pad
+stepped to frame 2 and selected half speed. The panel hid for a clean view,
+and the mouse Close action restored gameplay and resumed simulation ticks.
+The private fixture and native logs are under
+`build/machinima-native/theater-controls-native`. Playback still uses the
+loaded scene for camera review. Historical actors and effects require match
+replay.
+
 ## Product Completion V2 Windows checkpoint
 
 - Win64 `63e69238ddb4ec1f590c24a30fa20a0cf0b389fbe82813b30c5f3518ec96e1d8`

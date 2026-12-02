@@ -3355,9 +3355,48 @@ static unsigned int machinima_buttons;
 static int machinima_roll, machinima_zoom, machinima_speed;
 static float machinima_wheel;
 
-unsigned int halo_linux_machinima_keys(int *roll, int *zoom, int *speed, float *wheel, int *boost)
+static unsigned int machinima_shortcuts(const struct platform_input_state *input, BOOL blocked)
+{
+	unsigned int buttons = 0;
+
+	if (!blocked && (input->keys[SDL_SCANCODE_LALT] || input->keys[SDL_SCANCODE_RALT]))
+	{
+		if (input->keys[SDL_SCANCODE_M]) buttons |= HALO_MACHINIMA_TOGGLE;
+		if (input->keys[SDL_SCANCODE_C]) buttons |= HALO_MACHINIMA_FOCUS;
+		if (input->keys[SDL_SCANCODE_B]) buttons |= HALO_MACHINIMA_SAVE;
+		if (input->keys[SDL_SCANCODE_N]) buttons |= HALO_MACHINIMA_LOAD;
+		if (input->keys[SDL_SCANCODE_S]) buttons |= HALO_MACHINIMA_SMOOTHING;
+		if (input->keys[SDL_SCANCODE_X]) buttons |= HALO_MACHINIMA_COLLISION;
+		if (input->keys[SDL_SCANCODE_P]) buttons |= HALO_MACHINIMA_REVIEW;
+		if (input->keys[SDL_SCANCODE_K]) buttons |= HALO_MACHINIMA_REVIEW_PLAY;
+		if (input->keys[SDL_SCANCODE_T]) buttons |= HALO_MACHINIMA_REVIEW_CONTROLS;
+		if (input->keys[SDL_SCANCODE_PAGEUP]) buttons |= HALO_MACHINIMA_REVIEW_OLDER;
+		if (input->keys[SDL_SCANCODE_PAGEDOWN]) buttons |= HALO_MACHINIMA_REVIEW_NEWER;
+		if (input->keys[SDL_SCANCODE_LEFT]) buttons |= HALO_MACHINIMA_REVIEW_PREVIOUS;
+		if (input->keys[SDL_SCANCODE_RIGHT]) buttons |= HALO_MACHINIMA_REVIEW_NEXT;
+		if (input->keys[SDL_SCANCODE_DOWN]) buttons |= HALO_MACHINIMA_REVIEW_SLOWER;
+		if (input->keys[SDL_SCANCODE_UP]) buttons |= HALO_MACHINIMA_REVIEW_FASTER;
+		if (input->keys[SDL_SCANCODE_HOME]) buttons |= HALO_MACHINIMA_REVIEW_FIRST;
+		if (input->keys[SDL_SCANCODE_END]) buttons |= HALO_MACHINIMA_REVIEW_LAST;
+	}
+	return buttons;
+}
+
+unsigned int halo_linux_machinima_keys(int reviewing, int *roll, int *zoom, int *speed, float *wheel, int *boost)
 {
 	unsigned int buttons;
+
+	if (reviewing)
+	{
+		struct platform_input_state input;
+
+		/* The review clock runs without the game's controllers advancing. */
+		platform_input_read(&input, FALSE);
+		test_input_menu_keys(&input);
+		*roll = *zoom = *speed = *boost = 0;
+		*wheel = 0.0f;
+		return machinima_shortcuts(&input, console_is_active() || chat_typing || network_chat_typing());
+	}
 	pthread_mutex_lock(&mouse_lock);
 	buttons = machinima_buttons;
 	*roll = machinima_roll;
@@ -3406,24 +3445,7 @@ static void debug_camera_update(const struct platform_input_state *input, BOOL b
 	forge_thrust = !blocked && (input->keys[SDL_SCANCODE_LSHIFT] || input->keys[SDL_SCANCODE_RSHIFT]);
 	forge_vertical_input = blocked ? 0 : !!input->keys[SDL_SCANCODE_SPACE] -
 		!!(input->keys[SDL_SCANCODE_LCTRL] || input->keys[SDL_SCANCODE_RCTRL] || input->keys[SDL_SCANCODE_C]);
-	machinima_buttons = 0;
-	if (!blocked && (input->keys[SDL_SCANCODE_LALT] || input->keys[SDL_SCANCODE_RALT]))
-	{
-		if (input->keys[SDL_SCANCODE_M]) machinima_buttons |= HALO_MACHINIMA_TOGGLE;
-		if (input->keys[SDL_SCANCODE_C]) machinima_buttons |= HALO_MACHINIMA_FOCUS;
-		if (input->keys[SDL_SCANCODE_B]) machinima_buttons |= HALO_MACHINIMA_SAVE;
-		if (input->keys[SDL_SCANCODE_N]) machinima_buttons |= HALO_MACHINIMA_LOAD;
-		if (input->keys[SDL_SCANCODE_S]) machinima_buttons |= HALO_MACHINIMA_SMOOTHING;
-		if (input->keys[SDL_SCANCODE_X]) machinima_buttons |= HALO_MACHINIMA_COLLISION;
-		if (input->keys[SDL_SCANCODE_P]) machinima_buttons |= HALO_MACHINIMA_REVIEW;
-		if (input->keys[SDL_SCANCODE_K]) machinima_buttons |= HALO_MACHINIMA_REVIEW_PLAY;
-		if (input->keys[SDL_SCANCODE_LEFT]) machinima_buttons |= HALO_MACHINIMA_REVIEW_PREVIOUS;
-		if (input->keys[SDL_SCANCODE_RIGHT]) machinima_buttons |= HALO_MACHINIMA_REVIEW_NEXT;
-		if (input->keys[SDL_SCANCODE_DOWN]) machinima_buttons |= HALO_MACHINIMA_REVIEW_SLOWER;
-		if (input->keys[SDL_SCANCODE_UP]) machinima_buttons |= HALO_MACHINIMA_REVIEW_FASTER;
-		if (input->keys[SDL_SCANCODE_HOME]) machinima_buttons |= HALO_MACHINIMA_REVIEW_FIRST;
-		if (input->keys[SDL_SCANCODE_END]) machinima_buttons |= HALO_MACHINIMA_REVIEW_LAST;
-	}
+	machinima_buttons = machinima_shortcuts(input, blocked);
 	machinima_roll = blocked ? 0 : !!input->keys[SDL_SCANCODE_G] - !!input->keys[SDL_SCANCODE_T];
 	machinima_zoom = blocked ? 0 : !!input->keys[SDL_SCANCODE_PERIOD] - !!input->keys[SDL_SCANCODE_COMMA];
 	machinima_speed = blocked ? 0 : !!input->keys[SDL_SCANCODE_EQUALS] - !!input->keys[SDL_SCANCODE_MINUS];

@@ -155,6 +155,9 @@ game's carnage report, <name>.json beside the copy gives its address:
 #include "camera/director.h"
 #include "render/render_cameras.h"
 #include "../../third_party/zlib/zlib_prefixed.h"
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+#include "../src/ui_overlay.h"
+#endif
 #endif
 #include "game/game.h"
 #include "game/game_engine.h"
@@ -1819,14 +1822,18 @@ struct recording_camera_sample
 	boolean cut;
 };
 
-static struct
+struct recording_camera_review
 {
 	struct recording_camera_sample *samples;
 	long count, capacity;
 	short rate, speed;
 	boolean playing, cut;
 	double frame;
-} review;
+	char filename[MAX_PATH];
+};
+
+static struct recording_camera_review review;
+static real const review_speeds[] = { 0.25f, 0.5f, 1.f, 2.f, 4.f };
 
 static unsigned long recording_read_u32(byte const *at)
 {
@@ -2028,7 +2035,7 @@ void network_recording_review_close(void)
 	csmemset(&review, 0, sizeof(review));
 }
 
-boolean network_recording_review_open(void)
+static boolean review_open_relative(int direction)
 {
 	struct network_game *game = network_game_get_game();
 	byte hash[MAP_SHARE_HASH_BYTES];
@@ -2041,8 +2048,7 @@ boolean network_recording_review_open(void)
 	long scanned = 0;
 	int count = 0, index;
 	unsigned long budget = REVIEW_MAX_FILE_BYTES;
-
-	network_recording_review_close();
+	struct recording_camera_review previous = review;
 	if (family == NONE || !memcmp(hash, empty_hash, sizeof(hash)))
 	{
 		error(_error_silent, "camera review: could not identify the loaded map");
@@ -2054,15 +2060,22 @@ boolean network_recording_review_open(void)
 	do
 	{
 		int rank;
+		int order = strcmp(data.cFileName, previous.filename);
 
-		if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ||
+		if ((direction < 0 && order >= 0) || (direction > 0 && order <= 0) ||
+			data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ||
 			data.nFileSizeHigh || data.nFileSizeLow < 17 || data.nFileSizeLow > REVIEW_MAX_FILE_BYTES ||
 			strpbrk(data.cFileName, "/\\:") ||
 			snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s", data.cFileName) >= (int)sizeof(path) ||
 			(recording.file && !csstrcasecmp(path, recording.name)))
 			continue;
-		for (rank = 0; rank < count && strcmp(recent[rank], data.cFileName) > 0; rank++)
-			;
+		for (rank = 0; rank < count; rank++)
+		{
+			int compare = strcmp(recent[rank], data.cFileName);
+
+			if ((direction > 0 && compare >= 0) || (direction <= 0 && compare <= 0))
+				break;
+		}
 		if (rank == RECENT_FILMS)
 			continue;
 		count = MIN(count + 1, RECENT_FILMS);
@@ -2072,6 +2085,7 @@ boolean network_recording_review_open(void)
 	}
 	while (++scanned < RECORDING_MAXIMUM_FILES && FindNextFileA(files, &data));
 	CloseHandle(files);
+	csmemset(&review, 0, sizeof(review));
 	for (index = 0; index < count && budget; index++)
 	{
 		FILE *file;
@@ -2086,39 +2100,117 @@ boolean network_recording_review_open(void)
 		if (ok)
 		{
 			review.speed = 2;
-			error(_error_silent, "camera review: opened %ld frames at %hd Hz", review.count, review.rate);
+			snprintf(review.filename, sizeof(review.filename), "%s", recent[index]);
+			if (previous.samples)
+				free(previous.samples);
+			error(_error_silent, "camera review: opened %ld frames at %hd Hz: %s", review.count, review.rate, review.filename);
 			return TRUE;
 		}
 		network_recording_review_close();
 	}
+	review = previous;
 	return FALSE;
+}
+
+boolean network_recording_review_open(void)
+{
+	return review_open_relative(0);
+}
+
+boolean network_recording_review_change(int direction)
+{
+	return review.count && direction && review_open_relative(direction);
 }
 
 /* The SlipstreamCE Theater controls use discrete playback speeds and pause.
    Keep the camera's clock independent of the parked simulation. */
 void network_recording_review_update(real seconds, boolean toggle, int step, int speed, int seek)
 {
-	static real const speeds[] = { 0.25f, 0.5f, 1.f, 2.f, 4.f };
-
 	if (!review.count)
 		return;
 	if (toggle)
 		review.playing = !review.playing;
 	if (speed)
-		review.speed = (short)PIN(review.speed + speed, 0, (short)NUMBEROF(speeds) - 1);
+		review.speed = (short)PIN(review.speed + speed, 0, (short)NUMBEROF(review_speeds) - 1);
 	if (step || seek)
 	{
 		review.playing = FALSE;
 		review.frame = seek ? (seek < 0 ? 0.0 : review.count - 1) : floor(review.frame) + step;
 	}
 	else if (review.playing)
-		review.frame += PIN(seconds, 0.f, 0.1f) * review.rate * speeds[review.speed];
+		review.frame += PIN(seconds, 0.f, 0.1f) * review.rate * review_speeds[review.speed];
 	review.frame = PIN(review.frame, 0.0, review.count - 1);
 	if (review.frame == review.count - 1)
 		review.playing = FALSE;
 	if (toggle || step || speed || seek)
 		error(_error_silent, "camera review: frame %ld/%ld at %.2fx (%s)",
-			(long)review.frame + 1, review.count, speeds[review.speed], review.playing ? "playing" : "paused");
+			(long)review.frame + 1, review.count, review_speeds[review.speed], review.playing ? "playing" : "paused");
+}
+
+/* A private camera take uses the same playback panel regardless of input. */
+enum { REVIEW_PANEL_X = 82, REVIEW_PANEL_Y = 375, REVIEW_PANEL_WIDTH = 476,
+	REVIEW_SEEK_X = 98, REVIEW_SEEK_Y = 411, REVIEW_SEEK_WIDTH = 444 };
+enum { REVIEW_BUTTON_OLDER, REVIEW_BUTTON_PLAY, REVIEW_BUTTON_NEWER, REVIEW_BUTTON_CLOSE };
+
+static char const *const review_button_names[] = { "Older film", "Play", "Newer film", "Close" };
+
+void network_recording_review_draw(void)
+{
+	char stamp[48], status[48];
+	float progress, x;
+	int button;
+
+	if (!review.count)
+		return;
+	progress = review.count == 1 ? 0.f : (real)(review.frame / (review.count - 1));
+	snprintf(stamp, sizeof(stamp), "CAMERA REVIEW   %.19s", review.filename);
+	snprintf(status, sizeof(status), "%.2fx   %ld / %ld", review_speeds[review.speed],
+		(long)review.frame + 1, review.count);
+	ui_overlay_panel(REVIEW_PANEL_X, REVIEW_PANEL_Y, REVIEW_PANEL_WIDTH, 94, FALSE);
+	ui_overlay_text(UI_FONT_MENU, 13, REVIEW_SEEK_X, 383, UI_ALIGN_LEFT, 0xB6E9FFFF, stamp);
+	ui_overlay_text(UI_FONT_MENU, 13, REVIEW_SEEK_X + REVIEW_SEEK_WIDTH, 383,
+		UI_ALIGN_RIGHT, 0xB6E9FFFF, status);
+	ui_overlay_rect(REVIEW_SEEK_X, REVIEW_SEEK_Y, REVIEW_SEEK_WIDTH, 4, 2, 0x284665FF);
+	if (progress > 0.f)
+		ui_overlay_rect(REVIEW_SEEK_X, REVIEW_SEEK_Y, REVIEW_SEEK_WIDTH * progress, 4, 2, 0x52B7FFFF);
+	ui_overlay_rect(REVIEW_SEEK_X + REVIEW_SEEK_WIDTH * progress - 3,
+		REVIEW_SEEK_Y - 3, 6, 10, 3, 0xC9F2FFFF);
+	for (button = 0; button < NUMBEROF(review_button_names); button++)
+	{
+		char const *label = button == REVIEW_BUTTON_PLAY && review.playing ? "Pause" : review_button_names[button];
+
+		x = REVIEW_SEEK_X + button * (REVIEW_SEEK_WIDTH / 4);
+		ui_overlay_rect(x + 2, 424, REVIEW_SEEK_WIDTH / 4 - 4, 20, 4, 0x294F74CF);
+		ui_overlay_text(UI_FONT_MENU, 11, x + REVIEW_SEEK_WIDTH / 8, 428, UI_ALIGN_CENTER, 0xD9F5FFFF, label);
+	}
+	ui_overlay_text(UI_FONT_MENU, 11, 320, 451, UI_ALIGN_CENTER, 0xB6D9F5FF,
+		ui_overlay_keyboard() ? "ALT + ARROWS: STEP / SPEED    ALT + T: HIDE    ALT + P: CLOSE" :
+		"D-PAD: STEP / SPEED    LB/RB: CHANGE FILM    X: HIDE    B: CLOSE");
+}
+
+boolean network_recording_review_click(short x, short y)
+{
+	int button;
+
+	if (!review.count || x < REVIEW_SEEK_X || x > REVIEW_SEEK_X + REVIEW_SEEK_WIDTH)
+		return FALSE;
+	if (y >= REVIEW_SEEK_Y - 8 && y <= REVIEW_SEEK_Y + 10)
+	{
+		review.frame = floor((double)(x - REVIEW_SEEK_X) * (review.count - 1) / REVIEW_SEEK_WIDTH + 0.5);
+		review.playing = FALSE;
+		error(_error_silent, "camera review: scrubbed to frame %ld/%ld", (long)review.frame + 1, review.count);
+		return FALSE;
+	}
+	if (y < 424 || y > 444)
+		return FALSE;
+	button = MIN((x - REVIEW_SEEK_X) / (REVIEW_SEEK_WIDTH / 4), REVIEW_BUTTON_CLOSE);
+	if (button == REVIEW_BUTTON_CLOSE)
+		return TRUE;
+	if (button == REVIEW_BUTTON_PLAY)
+		network_recording_review_update(0.f, TRUE, 0, 0, 0);
+	else
+		network_recording_review_change(button == REVIEW_BUTTON_OLDER ? -1 : 1);
+	return FALSE;
 }
 
 boolean network_recording_review_camera(struct render_camera *view)

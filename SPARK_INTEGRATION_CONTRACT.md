@@ -5235,14 +5235,18 @@ can skip them by length. For the record 16 map identity, family 5 identifies
 a locally loaded MCC cache and carries the exact 32-byte map SHA-256. The
 other family values keep their established hash conventions.
 
-In Windows Latest, `Alt+P` opens native camera review from supported Solo
-sessions. The director selects a recent completed private HREC whose map
-identity matches the loaded cache. The active shot renders in the native
-scene with the simulation paused. `Alt+K` plays or pauses, `Alt+Left` and
-`Alt+Right` step, `Alt+Up` and `Alt+Down` adjust speed, and `Alt+Home` and
-`Alt+End` seek to the ends. `Alt+P` returns to gameplay. Match-state Theater
-playback, per-region detached rendering and operator capability discovery
-remain open.
+On supported Solo maps, Pause > Camera Review or `Alt+P` opens native
+camera review. The director selects a recent completed private HREC whose
+map identity matches the loaded cache. The active shot renders in the
+native scene with the simulation paused. The panel selects older or newer
+compatible films and scrubs by clicking the timeline. The controller
+uses A to play or pause, the D-pad to step or adjust speed, the bumpers
+to change film, X to toggle the panel and B to return to the game.
+Keyboard controls are `Alt+K` for play or pause, `Alt+Arrow` for step or
+speed, `Alt+Home` and `Alt+End` for the endpoints, `Alt+Page Up` and
+`Alt+Page Down` for film selection, and `Alt+T` for the panel.
+`Alt+P` returns to gameplay. Match-state Theater playback, per-region
+detached rendering and operator capability discovery remain open.
 
 Windows64/GL `build/native-delta-transport-complete-crew/result.json` passes two
 distinct authenticated players' normal boarding, seated insertion, native pilot

@@ -76,6 +76,9 @@ symbols in this file:
 #include "bitmaps/bitmap_utilities.h"
 #include "bitmaps/color_table_group.h"
 #include "camera/director.h"
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+#include "network_recording.h"
+#endif
 #include "cseries/profile.h"
 #include "cutscene/cinematics.h"
 #include "effects/effects.h"
@@ -621,6 +624,10 @@ void interface_draw_screen(
 		director_machinima_reviewing(render.local_player_index))
 	{
 		rasterizer_screen_effect(NULL);
+#ifndef HALO_SERVER
+		if (director_camera_review_panel())
+			network_recording_review_draw();
+#endif
 		return;
 	}
 #endif
