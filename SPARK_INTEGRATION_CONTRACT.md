@@ -2966,8 +2966,9 @@ Spark must supply and
 eventually validate its native starts, collision clearance and equipment.
 
 For Extraction store acceptance, supply one private compiled map and its mode
-receipt, with a drop zone and clear payload placement per participating faction,
-the exact native vehicle, weapon and equipment paths, and a reusable HaloScript
+receipt, with a powered touched-by-player store control in each faction's safe
+hub, a drop zone and clear payload placement per participating faction, the
+exact native vehicle, weapon and equipment paths, and a reusable HaloScript
 aircraft route. Include a compiled readback of the zone, placement, approach and
 departure and the script/device names used to request and acknowledge delivery.
 The handoff must identify successful arrival separately from abort so Forerunner
@@ -2975,7 +2976,10 @@ can verify fulfillment before charging the player's wallet. The installed
 MegaWorld cache already has a stock Warthog, rocket launcher and overshield.
 It lacks the store delivery route. The installed Be Native cache lacks these
 three native payload definitions. Keep existing deployment and evacuation
-aircraft bindings independent of the supply routes.
+aircraft bindings independent of the supply routes. Forerunner owns the
+player-facing terminal. A single Use should open it, with explicit Buy, Sell,
+quantity where applicable, prices, balance, confirmation, and delivery status.
+Stash and loadout keep their existing ownership and deployment rules.
 
 Native use begins a run or a cancellable ten-second signal activation. Leaving
 cancels it; death/replaced player handles, a different local saved profile or
