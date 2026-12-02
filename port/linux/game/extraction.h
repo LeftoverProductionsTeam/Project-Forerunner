@@ -80,6 +80,7 @@ wchar_t const *extraction_control_prompt(long control_index);
 enum extraction_terminal_action
 {
 	_extraction_terminal_deposit,
+	_extraction_terminal_deposit_selected,
 	_extraction_terminal_withdraw,
 	_extraction_terminal_primary,
 	_extraction_terminal_secondary,
@@ -87,15 +88,21 @@ enum extraction_terminal_action
 	_extraction_terminal_deploy,
 	_extraction_terminal_deploy_starter
 };
+#include "game_modes.h"
 enum { EXTRACTION_REPORT_LINE_LENGTH = 58, EXTRACTION_REPORT_MAX_PAGES = 6 };
-#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
 struct extraction_terminal_item
 {
 	char name[48];
-	long definition;
+	long definition, object;
 	short loaded, spare;
 	boolean available, recovered;
 };
+struct extraction_carried_view
+{
+	short count, grenades[2];
+	struct extraction_terminal_item items[GAME_MODES_INVENTORY_WEAPONS];
+};
+#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
 struct extraction_terminal_view
 {
 	unsigned long generation, credits;
@@ -106,12 +113,13 @@ struct extraction_terminal_view
 	long report_definitions[EXTRACTION_REPORT_MAX_PAGES];
 	char report[EXTRACTION_REPORT_MAX_PAGES][2][EXTRACTION_REPORT_LINE_LENGTH];
 	struct extraction_terminal_item items[32];
+	struct extraction_carried_view carried;
 };
 boolean ui_widget_request_extraction_terminal(long player, long unit, long control);
 boolean extraction_terminal_active(long player, long unit, long control);
 boolean extraction_terminal_read(long player, long unit, long control, struct extraction_terminal_view *view);
 char const *extraction_terminal_apply(long player, long unit, long control, unsigned long generation,
-	enum extraction_terminal_action action, short index, short grenade_type);
+	enum extraction_terminal_action action, long index, short grenade_type);
 #endif
 /* Host-only admission for opted-in named transports. Ordinary vehicles, NPC
  * pilots and authoritative client seat replay keep the native path. */

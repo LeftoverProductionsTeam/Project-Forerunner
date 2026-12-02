@@ -4405,6 +4405,29 @@ int main(int argc,char **argv)
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   CHECK(run(1)->phase==_extraction_deployed&&run(1)->gear.record.count==1&&!run(1)->gear.record.reserved_count&&
    control_updates[0]==2,"unified deploy lost banked gear or bypassed the authored switch");
+ } else if(!strcmp(case_name,"gear-deposit-one")) {
+  long b;
+  struct extraction_run *r;
+  unsigned long generation;
+  local_views=2;players[1].local_player_index=1;
+  a=pickup(1,1);b=pickup(1,2);
+  units[1].unit.grenade_counts[0]=2;
+  touch(2,1);r=run(1);
+  generation=r->gear.record.generation;
+  for(i=0;i<_extraction_bank_select_deposit;i++)touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  CHECK(r->hud_bank.page==_extraction_bank_carried&&r->hud_bank.deposit_weapon==a,"terminal did not preview the actual carried weapon");
+  fail_write=TRUE;touch(2,1);
+  CHECK(weapon_try_and_get(a)&&weapon_try_and_get(b)&&r->gear.record.generation==generation,"failed save removed carried equipment");
+  fail_write=FALSE;touch(2,1);
+  CHECK(!weapon_try_and_get(a)&&weapon_try_and_get(b)&&units[1].unit.grenade_counts[0]==2&&r->gear.record.count==1,
+   "depositing one weapon changed the rest of the kit");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[1],r->gear.record.generation,_extraction_terminal_deposit_selected,a,NONE),
+   "Carried weapon changed."),"stale weapon selection was accepted");
+  input_queues[1].latched_control_flags=0;touch(2,1);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  CHECK(weapon_try_and_get(b)&&units[1].unit.grenade_counts[0]==1&&r->gear.record.count==1&&r->gear.record.grenades[0]==1,
+   "depositing one grenade changed the rest of the kit");
  } else if(!strcmp(case_name,"gear-bank-sale")) {
   touch(0,0);pickup(0,1);escape(0);
   CHECK(run(0)->gear.record.count==1&&run(0)->gear.record.items[0].recovered,"escape did not supply a sellable weapon");

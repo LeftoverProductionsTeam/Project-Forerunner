@@ -141,6 +141,8 @@ void game_modes_inventory_revoke(long unit_index, struct game_modes_inventory co
 	long created[GAME_MODES_INVENTORY_WEAPONS]);
 /* Consume only the exact captured native gear after durable escape escrow.
  * Objective weapons remain mission state. Never accepts a client inventory. */
+boolean game_modes_inventory_consume_part(long player_index, struct game_modes_inventory const *expected,
+	const struct game_modes_inventory *selected, long const objects[GAME_MODES_INVENTORY_WEAPONS]);
 boolean game_modes_inventory_consume(long player_index, struct game_modes_inventory const *inventory,
 	long const objects[GAME_MODES_INVENTORY_WEAPONS]);
 

@@ -106,13 +106,13 @@ enum extraction_guidance_route
 
 enum extraction_hud_bank_page
 {
-	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm, _extraction_bank_report
+	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm, _extraction_bank_report, _extraction_bank_carried
 };
 
 enum extraction_hud_bank_row
 {
 	_extraction_bank_summary, _extraction_bank_deposit, _extraction_bank_deploy, _extraction_bank_keep_stash,
-	_extraction_bank_first_weapon
+	_extraction_bank_select_deposit, _extraction_bank_first_weapon
 };
 
 struct extraction_run
@@ -135,7 +135,8 @@ struct extraction_run
 	{
 		long unit, control, confirm_after, confirm_until;
 		unsigned long generation;
-		short row, action, report_page;
+		short row, action, report_page, deposit_row, deposit_grenade;
+		long deposit_weapon;
 		enum extraction_hud_bank_page page;
 	} hud_bank;
 	boolean statistics_started, hub_briefed, ground_evacuation;
@@ -1975,26 +1976,67 @@ static void extraction_loadout_notice(struct extraction_run *run)
 	extraction_tell(run, "Crouch + Reload/Light + Use opens the gear bank.");
 }
 
-static char const *extraction_deposit_carried(struct extraction_run *run, long unit_index)
+static void extraction_carried_read(struct extraction_run const *run, long unit, struct extraction_carried_view *view)
 {
-	struct game_modes_inventory carried;
+	struct game_modes_inventory inventory;
+	short index;
+	view->count = view->grenades[0] = view->grenades[1] = 0;
+	if (!game_modes_inventory_capture(run->player, &inventory)) return;
+	view->count = inventory.weapon_count;
+	memcpy(view->grenades, inventory.grenades, sizeof(view->grenades));
+	for (index = 0; index < view->count; index++)
+	{
+		struct game_modes_inventory_weapon const *weapon = &inventory.weapons[index];
+		struct extraction_terminal_item *item = &view->items[index];
+		snprintf(item->name, sizeof(item->name), "%s", extraction_item_name(weapon->tag_path));
+		item->definition = tag_loaded(WEAPON_DEFINITION_TAG, weapon->tag_path);
+		item->object = unit_get(unit)->unit.weapon_object_indices[weapon->slot];
+		item->loaded = weapon->rounds_loaded[0];
+		item->spare = weapon->rounds_reserve[0];
+	}
+}
+
+static char const *extraction_deposit_carried(struct extraction_run *run, long unit_index, long weapon, short grenade)
+{
+	struct game_modes_inventory carried, selected;
 	long objects[GAME_MODES_INVENTORY_WEAPONS];
 	struct unit_datum const *unit = unit_get(unit_index);
+	boolean partial = weapon != NONE || grenade != NONE;
+	short index;
 	if (unit->unit.grenade_throw_state != _unit_grenade_throw_idle ||
 		!game_modes_inventory_capture(run->player, &carried))
 		return "Finish your current action and retry.";
-	if (!carried.weapon_count && !carried.grenades[0] && !carried.grenades[1])
-		return "You are carrying no equipment.";
 	memcpy(objects, unit->unit.weapon_object_indices, sizeof(objects));
-	if (!gear_deposit(&run->gear, &carried, objects))
+	selected = carried;
+	if (partial)
+	{
+		selected.weapon_count = selected.grenades[0] = selected.grenades[1] = 0;
+		selected.selected_slot = NONE;
+		if (weapon != NONE)
+		{
+			for (index = 0; index < carried.weapon_count; index++)
+				if (objects[carried.weapons[index].slot] == weapon) break;
+			if (index == carried.weapon_count) return "Carried weapon changed. Choose it again.";
+			selected.weapons[0] = carried.weapons[index];
+			selected.weapon_count = 1;
+		}
+		else
+		{
+			if (!VALID_INDEX(grenade, 2) || !carried.grenades[grenade]) return "No grenades of that type to deposit.";
+			selected.grenades[grenade] = 1;
+		}
+	}
+	if (!selected.weapon_count && !selected.grenades[0] && !selected.grenades[1])
+		return "You are carrying no equipment.";
+	if (!gear_deposit(&run->gear, &selected, objects))
 		return "Bank full or unavailable. Gear kept.";
-	if (!game_modes_inventory_consume(run->player, &carried, objects))
+	if (!game_modes_inventory_consume_part(run->player, &carried, &selected, objects))
 	{
 		extraction.suspended = TRUE;
 		extraction_notice("Gear bank stopped during deposit. Restart the map to reopen it.");
 		return "Gear bank stopped.";
 	}
-	return "Carried weapons and grenades banked.";
+	return partial ? (weapon != NONE ? "Weapon banked." : "Grenade banked.") : "Carried weapons and grenades banked.";
 }
 
 static boolean extraction_withdraw_gear(struct extraction_run *run, long unit_index, short item_index, short grenade_type,
@@ -2068,17 +2110,20 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 }
 
 static char const *extraction_apply_gear_action(struct extraction_run *run, long unit, unsigned long generation,
-	enum extraction_terminal_action action, short index, short grenade_type)
+	enum extraction_terminal_action action, long index, short grenade_type)
 {
 	char const *message;
 	if (!gear_ready_at_hub(&run->gear)) return "Terminal unavailable. Gear kept.";
 	if (run->gear.record.generation != generation) return "Stash changed. Review the updated list.";
 	if (action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_starter)
 		return extraction_terminal_deploy(run, unit, action == _extraction_terminal_deploy);
-	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit);
+	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit, NONE, NONE);
+	if (action == _extraction_terminal_deposit_selected && ((index != NONE) != (grenade_type != NONE)))
+		return extraction_deposit_carried(run, unit, index, grenade_type);
 	if (action == _extraction_terminal_withdraw)
 	{
-		extraction_withdraw_gear(run, unit, index, grenade_type, &message);
+		if (index != NONE && !VALID_INDEX(index, run->gear.record.count)) return "Select a banked weapon.";
+		extraction_withdraw_gear(run, unit, (short)index, grenade_type, &message);
 		return message;
 	}
 	if (!VALID_INDEX(index, run->gear.record.count)) return "Select a banked weapon.";
@@ -2133,7 +2178,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	else if (back)
 	{
 		if (run->hud_bank.page == _extraction_bank_confirm) run->hud_bank.page = _extraction_bank_actions;
-		else if (run->hud_bank.page == _extraction_bank_actions || run->hud_bank.page == _extraction_bank_report)
+		else if (run->hud_bank.page == _extraction_bank_actions || run->hud_bank.page == _extraction_bank_report ||
+			run->hud_bank.page == _extraction_bank_carried)
 			run->hud_bank.page = _extraction_bank_items;
 		else
 		{
@@ -2141,6 +2187,14 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			extraction_tell(run, "Gear terminal closed. Use opens it again.");
 			return;
 		}
+	}
+	else if (run->hud_bank.page == _extraction_bank_carried)
+	{
+		if (choose)
+			feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
+				_extraction_terminal_deposit_selected, run->hud_bank.deposit_weapon, run->hud_bank.deposit_grenade);
+		else
+			run->hud_bank.deposit_row++;
 	}
 	else if (run->hud_bank.page == _extraction_bank_report)
 		run->hud_bank.report_page = (run->hud_bank.report_page + 1) % extraction_report_pages(run);
@@ -2191,6 +2245,11 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_deposit, NONE, NONE);
 		run->hud_bank.row = 0;
 	}
+	else if (run->hud_bank.row == _extraction_bank_select_deposit)
+	{
+		run->hud_bank.page = _extraction_bank_carried;
+		run->hud_bank.deposit_row = 0;
+	}
 	else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash)
 	{
 		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
@@ -2211,6 +2270,26 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	}
 
 	run->hud_bank.generation = record->generation;
+	if (run->hud_bank.page == _extraction_bank_carried)
+	{
+		struct extraction_carried_view carried;
+		short row;
+		extraction_carried_read(run, unit, &carried);
+		row = run->hud_bank.deposit_row % (carried.count + 2);
+		run->hud_bank.deposit_row = row;
+		run->hud_bank.deposit_weapon = row < carried.count ? carried.items[row].object : NONE;
+		run->hud_bank.deposit_grenade = row < carried.count ? NONE : row - carried.count;
+		if (run->hud_bank.deposit_weapon != NONE)
+			snprintf(title, sizeof(title), "Deposit %.32s | %d/%d ammo", carried.items[row].name,
+				carried.items[row].loaded, carried.items[row].spare);
+		else
+			snprintf(title, sizeof(title), "Deposit %s grenade | %d carried", run->hud_bank.deposit_grenade ? "plasma" : "frag",
+				carried.grenades[run->hud_bank.deposit_grenade]);
+		extraction_tell(run, "Use: next | Reload/Light + Use: deposit one");
+		extraction_tell(run, feedback ? feedback : "Crouch + Use: back");
+		extraction_tell(run, title);
+		return;
+	}
 	if (run->hud_bank.page == _extraction_bank_report)
 	{
 		char lines[3][EXTRACTION_REPORT_LINE_LENGTH];
@@ -2245,7 +2324,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			snprintf(title, sizeof(title), "%s", run->hud_bank.row == _extraction_bank_deploy ?
 				"Deploy with selected gear" : "Deploy and keep the stash banked");
 		else if (run->hud_bank.row == _extraction_bank_deposit)
-			snprintf(title, sizeof(title), "Deposit carried equipment");
+			snprintf(title, sizeof(title), "Deposit all carried equipment");
+		else if (run->hud_bank.row == _extraction_bank_select_deposit)
+			snprintf(title, sizeof(title), "Choose equipment to deposit");
 		else
 			snprintf(title, sizeof(title), "GEAR BANK | %d weapons | %lu credits", (int)record->count, record->credits);
 		extraction_tell(run, run->hud_bank.row == _extraction_bank_summary ?
@@ -2353,7 +2434,7 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 
 	if (crouch && !modifier && !run->gear_page)
 	{
-		extraction_tell(run, extraction_deposit_carried(run, unit_index));
+		extraction_tell(run, extraction_deposit_carried(run, unit_index, NONE, NONE));
 		if (extraction.suspended) return;
 	}
 	else if (crouch && !modifier && item_index != NONE)
@@ -3138,6 +3219,7 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	view->generation = run->gear.record.generation;
 	view->credits = run->gear.record.credits;
 	view->count = run->gear.record.count;
+	extraction_carried_read(run, unit, &view->carried);
 	memcpy(view->grenades, run->gear.record.grenades, sizeof(view->grenades));
 	for (index = 0; index < view->count; index++)
 	{
@@ -3173,7 +3255,7 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 }
 
 char const *extraction_terminal_apply(long player, long unit, long control, unsigned long generation,
-	enum extraction_terminal_action action, short index, short grenade_type)
+	enum extraction_terminal_action action, long index, short grenade_type)
 {
 	struct extraction_run *run = extraction_terminal_run(player, unit, control);
 	return run ? extraction_apply_gear_action(run, unit, generation, action, index, grenade_type) :

@@ -547,27 +547,48 @@ void game_modes_inventory_revoke(long unit_index, struct game_modes_inventory co
 		for (index = 0; index < NUMBEROF(granted->grenades); index++) unit->unit.grenade_counts[index] -= granted->grenades[index];
 }
 
-boolean game_modes_inventory_consume(long player_index, struct game_modes_inventory const *inventory,
-	long const objects[GAME_MODES_INVENTORY_WEAPONS])
+boolean game_modes_inventory_consume_part(long player_index, struct game_modes_inventory const *expected,
+	struct game_modes_inventory const *selected, long const objects[GAME_MODES_INVENTORY_WEAPONS])
 {
 	struct game_modes_inventory current;
 	struct player_datum *player;
 	struct unit_datum *unit;
 	short index;
+	unsigned int slots = 0;
 
-	if (!game_modes_inventory_capture(player_index, &current) || memcmp(&current, inventory, sizeof(current))) return FALSE;
+	if (!game_modes_inventory_capture(player_index, &current) || memcmp(&current, expected, sizeof(current)) ||
+		selected->weapon_count < 0 || selected->weapon_count > current.weapon_count) return FALSE;
 	player = player_get(player_index); unit = unit_get(player->unit_index);
 	if (unit->unit.grenade_throw_state != _unit_grenade_throw_idle) return FALSE;
-	for (index = 0; index < inventory->weapon_count; index++)
-		if (unit->unit.weapon_object_indices[inventory->weapons[index].slot] != objects[inventory->weapons[index].slot]) return FALSE;
-	for (index = 0; index < inventory->weapon_count; index++)
+	for (index = 0; index < current.weapon_count; index++)
 	{
-		long object_index = objects[inventory->weapons[index].slot];
+		short slot = current.weapons[index].slot;
+		if (unit->unit.weapon_object_indices[slot] != objects[slot]) return FALSE;
+		slots |= FLAG(slot);
+	}
+	for (index = 0; index < NUMBEROF(current.grenades); index++)
+		if (selected->grenades[index] < 0 || selected->grenades[index] > current.grenades[index]) return FALSE;
+	for (index = 0; index < selected->weapon_count; index++)
+	{
+		short slot = selected->weapons[index].slot;
+		if (!VALID_INDEX(slot, GAME_MODES_INVENTORY_WEAPONS) || !TEST_FLAG(slots, slot)) return FALSE;
+		slots &= ~FLAG(slot);
+	}
+	for (index = 0; index < selected->weapon_count; index++)
+	{
+		long object_index = objects[selected->weapons[index].slot];
 		if (!unit_drop_weapon(player->unit_index, object_index)) return FALSE;
 		object_delete(object_index);
 	}
-	for (index = 0; index < NUMBEROF(current.grenades); index++) unit->unit.grenade_counts[index] = 0;
+	for (index = 0; index < NUMBEROF(current.grenades); index++)
+		unit->unit.grenade_counts[index] -= selected->grenades[index];
 	return TRUE;
+}
+
+boolean game_modes_inventory_consume(long player_index, struct game_modes_inventory const *inventory,
+	long const objects[GAME_MODES_INVENTORY_WEAPONS])
+{
+	return game_modes_inventory_consume_part(player_index, inventory, inventory, objects);
 }
 
 /* game_engine.c's values of the variant's (its enums goal_radar,

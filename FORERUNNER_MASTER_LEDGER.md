@@ -296,7 +296,7 @@ device recovery material stay in owner-only ignored storage.
 
 A single Use press opens the in-game gear panel at the native Loadout terminal
 for a single local player. The panel lists banked weapons, ammunition and
-grenades, shows credits, supports deposits and withdrawals, assigns the
+grenades, shows credits, supports bulk and single-item deposits and withdrawals, assigns the
 two deployment slots, and confirms sales. Ordinary controls in Be Native
 verified deposit, secondary assignment, withdrawal and one confirmed sale.
 The host-owned gear record remains authoritative. Online guests and
