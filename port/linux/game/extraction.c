@@ -1984,7 +1984,9 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 			run->gear_page = 0;
 			snprintf(text, sizeof(text), "SOLD | %d credits. Balance %lu.",
 				GEAR_WEAPON_SALE_CREDITS, gear->record.credits);
+			run->gear_page_generation = gear->record.generation;
 			extraction_tell(run, text);
+			return;
 		}
 		else
 		{
@@ -2100,10 +2102,7 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 	if (!run->gear_page)
 	{
 		struct game_modes_inventory loadout;
-		snprintf(text, sizeof(text), "BANK | %d/%d arms | %d frag | %d plasma | %lu cr",
-			(int)gear->record.count, GEAR_CAPACITY, (int)gear->record.grenades[0], (int)gear->record.grenades[1],
-			gear->record.credits);
-		extraction_tell(run, text);
+		extraction_tell(run, "Use: browse | Crouch + Use: deposit");
 		if (game_modes_inventory_grenade_room(run->player, gear->grenade_room) &&
 			extraction_loadout(run, &loadout, TRUE, NULL))
 		{
@@ -2112,18 +2111,14 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 				loadout.weapon_count > 1 ? extraction_item_name(loadout.weapons[1].tag_path) : "-");
 			extraction_tell(run, text);
 		}
-		extraction_tell(run, "Use: browse | Crouch + Use: deposit all carried gear");
-		extraction_tell(run, "Crouch + Reload/Light + Use returns to Loadout.");
+		snprintf(text, sizeof(text), "BANK | %d/%d arms | %d frag | %d plasma | %lu cr",
+			(int)gear->record.count, GEAR_CAPACITY, (int)gear->record.grenades[0], (int)gear->record.grenades[1],
+			gear->record.credits);
+		extraction_tell(run, text);
 	}
 	else if (item_index != NONE)
 	{
 		struct gear_item const *item = &gear->record.items[item_index];
-		snprintf(text, sizeof(text), "WEAPON %d/%d | %.32s", (int)item_index + 1, (int)count,
-			extraction_item_name(item->equipment.tag_path));
-		extraction_tell(run, text);
-		snprintf(text, sizeof(text), "Ammo %d / %d spare%s", (int)item->equipment.rounds_loaded[0],
-			(int)item->equipment.rounds_reserve[0], item->recovered ? " | Eligible to sell" : "");
-		extraction_tell(run, text);
 		if (gear_item_available(gear, item))
 		{
 			extraction_tell(run, "Use: next | Crouch + Use: select first loadout slot");
@@ -2135,6 +2130,10 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 			extraction_tell(run, "Use: next | Unavailable here. Stored safely.");
 			if (item->recovered) extraction_tell(run, "Crouch + Reload/Light + Use to sell.");
 		}
+		snprintf(text, sizeof(text), "%d/%d | %.22s | Ammo %d/%d",
+			(int)item_index + 1, (int)count, extraction_item_name(item->equipment.tag_path),
+			(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0]);
+		extraction_tell(run, text);
 	}
 	else
 	{
