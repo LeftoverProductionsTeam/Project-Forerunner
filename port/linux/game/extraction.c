@@ -2205,6 +2205,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	struct game_modes_inventory loadout;
 	long created[GAME_MODES_INVENTORY_WEAPONS];
 	short weapons_to_reserve, faction = extraction_faction((short)player->team_index);
+	boolean managed_transport = VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE;
 	short starting_squad = NONE, pool_region = NONE, deployment_bsp = NONE, origin_bsp = NONE;
 	struct player_starting_location const *start = NULL;
 	real_point3d origin;
@@ -2221,7 +2222,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	}
 	/* Authored aircraft can hold the entire crew aboard until everyone banks.
 	 * Leave room for the largest native inventory while stash controls are reachable. */
-	if (VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE)
+	if (managed_transport)
 	{
 		int shortfall = run->gear.record.count - weapons_to_reserve + GAME_MODES_INVENTORY_WEAPONS - GEAR_CAPACITY;
 		if (shortfall > 0)
@@ -2233,7 +2234,8 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 			return FALSE;
 		}
 	}
-	if (game_engine_extraction_pools_enabled())
+	/* Physical insertion starts at the hub even when regional loot pools are enabled. */
+	if (game_engine_extraction_pools_enabled() && (!managed_transport || extraction.survival))
 	{
 		start = extraction_pool_deployment(run, faction, &pool_region, &deployment_bsp);
 		if (!start)
@@ -2337,7 +2339,8 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 			platform_log("extraction: squad %d operation %lu began; authored setup woken",
 				starting_squad + 1, extraction.squads[starting_squad].operation);
 	}
-	if (VALID_INDEX(faction, 2) && extraction.ground_calls[faction] != NONE)
+	if (VALID_INDEX(faction, 2) && extraction.ground_calls[faction] != NONE &&
+		(!managed_transport || extraction.survival))
 		extraction_tell(run, "DEPLOYED | Proceed on foot or by vehicle. Use your field evacuation terminal, then return to base to bank.");
 	else if (!extraction.survival && VALID_INDEX(faction, 2) && extraction.dropship_names[faction] != NONE)
 		extraction_tell(run, faction == 0 ?
@@ -3570,7 +3573,7 @@ static void extraction_brief_regional_player(struct extraction_run *run, struct 
 		extraction_medical_incapacitated(player->unit_index) ||
 		!extraction_in_faction_hub(faction, player->unit_index)) return;
 
-	if (extraction.ground_calls[faction] != NONE)
+	if (extraction.ground_calls[faction] != NONE && extraction.dropship_boarding_groups[faction] == NONE)
 		extraction_tell(run, faction == 0 ? "UNSC BASE | Use Deploy to equip and leave by ground." :
 			"COVENANT BASE | Use Deploy to equip and leave by ground.");
 	else extraction_tell(run, faction == 0 ?

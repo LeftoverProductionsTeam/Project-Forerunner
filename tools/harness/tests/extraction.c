@@ -504,7 +504,8 @@ static void hud_unit_deactivate_nav_point_with_flag(long unit,short flag)
  hud_ground_flag=NONE;
 }
 static boolean game_engine_extraction_pools_valid(void) {return TRUE;}
-static boolean game_engine_extraction_pools_enabled(void) {return FALSE;}
+static boolean extraction_pools_enabled;
+static boolean game_engine_extraction_pools_enabled(void) {return extraction_pools_enabled;}
 static boolean use_pool_fixture;
 static unsigned long blocked_pool_bsps;
 static short game_engine_extraction_pool_start(short region,short choice) {return use_pool_fixture ? 2 * region + choice : NONE;}
@@ -2965,8 +2966,14 @@ int main(int argc,char **argv)
      "native exit did not release the new crew or altered the prior bank");
     extraction_reset();return 0;
    }
-   if(!strcmp(case_name,"transport-boarded-hub")) {
+   if(!strcmp(case_name,"transport-boarded-hub")||!strcmp(case_name,"transport-boarded-hub-pools")) {
+    real_point3d start0=units[0].object.position,start1=units[1].object.position;
+    extraction_pools_enabled=!strcmp(case_name,"transport-boarded-hub-pools");
     dropships[0].object.position.x=0;touch(0,0);touch(0,1);
+    CHECK(run(0)->phase==_extraction_deployed&&run(1)->phase==_extraction_deployed,
+     "hub passengers could not deploy");
+    CHECK(!memcmp(&start0,&units[0].object.position,sizeof(start0))&&
+     !memcmp(&start1,&units[1].object.position,sizeof(start1)), "deploy moved a passenger away from the aircraft");
     units[0].object.parent_object_index=craft;units[0].unit.parent_seat_index=0;advance(1);
     CHECK(!device_groups[10].actual_value,"first insertion passenger abandoned deployed hub teammate");
     units[1].object.position.x=6.f;advance(1);

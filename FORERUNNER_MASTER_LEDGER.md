@@ -83,7 +83,10 @@ Updated 26 November 2026. This records the previous V2 checkpoint.
    in ordinary Delta-disabled multiplayer. Full admission and promotion
    require the authored aircraft, usable field controls and recorded flights,
    then native faction deployment, evacuation, banking and redeployment.
-   Keep `extraction.megaworld.v1` reserved.
+   Regional loot pools now leave aircraft-enabled players at base to board.
+   The installed `fcfe9d44` and retained 19-region `fd7a49fa` maps still
+   have deferred craft and no flight scripts or recordings. Full gameplay
+   and release acceptance remain open. Keep `extraction.megaworld.v1` reserved.
 3. **Original Zombie Apocalypse.** Preserve the installed `12649191` and
    tested Survival vehicle rules. Compare the exact original Demo
    `b38f35508188` against the installed map through native menus. Keep the
