@@ -163,6 +163,9 @@ frame: serial names it (a new serial's pixels are copied; the same
 serial's are not read again), 0 none */
 void ui_overlay_picture(int serial, const unsigned char *pixels, int width, int height, float x, float y,
 	float draw_width, float draw_height, unsigned int color);
+/* As above, using one region of a shared picture atlas. UVs run from 0 to 1. */
+void ui_overlay_picture_region(int serial, const unsigned char *pixels, int width, int height, float x, float y,
+	float draw_width, float draw_height, float u0, float v0, float u1, float v1, unsigned int color);
 
 /* a medal's icon (medal_icons.h's index: the site's medals, as
 stats.chupathingy.org draws them), size square, x, y its top left, tinted by

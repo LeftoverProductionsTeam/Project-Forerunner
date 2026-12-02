@@ -1814,15 +1814,17 @@ unsigned char *xgpu_texture_rgba(const DWORD *resource, unsigned long *width, un
 	const unsigned char *source;
 	unsigned long *texels, count, index, size;
 	unsigned char *rgba;
-	DWORD data = resource[1];
-#ifdef HALO_64BIT
-	unsigned int address = (unsigned int)data | PLATFORM_CONTIGUOUS_BASE;
-#else
-	unsigned long address = (unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(data);
-#endif
+	void const *registered_pixels = NULL;
+	unsigned long registered_bytes = 0;
+	long hud_asset;
+	BOOL registered = xgpu_mcc_texture_source(resource, &description, &registered_pixels,
+		&registered_bytes, &hud_asset);
 
-	xgpu_texture_describe(resource[3], resource[4], &description);
-	description.pc_layout = (resource[0] & D3DCOMMON_PORT_PC_LAYOUT) != 0;
+	if (!registered)
+	{
+		xgpu_texture_describe(resource[3], resource[4], &description);
+		description.pc_layout = (resource[0] & D3DCOMMON_PORT_PC_LAYOUT) != 0;
+	}
 	information = format_information(description.format);
 	/* (a plain picture: no cube, volume or palette, and not a huge one) */
 	if (description.cube_map || description.depth > 1 || !description.width || !description.height ||
@@ -1832,13 +1834,25 @@ unsigned char *xgpu_texture_rgba(const DWORD *resource, unsigned long *width, un
 		return NULL;
 	}
 	size = level_bytes(&description, 0);
-#ifdef HALO_64BIT
-	source = xbox_pointer(address);
-#else
-	source = (const unsigned char *)address;
-#endif
-	if (!size || !platform_is_contiguous((void *)source) || !platform_is_contiguous((void *)(source + size - 1)))
+	if (!size)
 		return NULL;
+	if (registered)
+	{
+		/* MCC's Data word is a token, not a physical address. */
+		source = registered_pixels;
+		if (!source || size > registered_bytes)
+			return NULL;
+	}
+	else
+	{
+#ifdef HALO_64BIT
+		source = xbox_pointer((unsigned int)resource[1] | PLATFORM_CONTIGUOUS_BASE);
+#else
+		source = (const unsigned char *)PLATFORM_PHYSICAL_TO_VIRTUAL(resource[1]);
+#endif
+		if (!platform_is_contiguous((void *)source) || !platform_is_contiguous((void *)(source + size - 1)))
+			return NULL;
+	}
 	count = description.width * description.height;
 	texels = malloc(count * sizeof(unsigned long));
 	rgba = malloc(count * 4);

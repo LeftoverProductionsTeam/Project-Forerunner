@@ -824,6 +824,13 @@ static float draw_icon(int icon, float size, float x, float y, unsigned int colo
 void ui_overlay_picture(int serial, const unsigned char *pixels, int width, int height, float x, float y,
 	float draw_width, float draw_height, unsigned int color)
 {
+	ui_overlay_picture_region(serial, pixels, width, height, x, y, draw_width, draw_height,
+		0.0f, 0.0f, 1.0f, 1.0f, color);
+}
+
+void ui_overlay_picture_region(int serial, const unsigned char *pixels, int width, int height, float x, float y,
+	float draw_width, float draw_height, float u0, float v0, float u1, float v1, unsigned int color)
+{
 	struct quad *quad;
 
 	if (!serial || !pixels || width <= 0 || height <= 0)
@@ -850,10 +857,10 @@ void ui_overlay_picture(int serial, const unsigned char *pixels, int width, int 
 	quad->height = draw_height;
 	quad->radius = PICTURE_MARK;
 	quad->top = quad->bottom = color;
-	quad->u0 = 0.0f;
-	quad->v0 = 0.0f;
-	quad->u1 = 1.0f;
-	quad->v1 = 1.0f;
+	quad->u0 = u0;
+	quad->v0 = v0;
+	quad->u1 = u1;
+	quad->v1 = v1;
 }
 
 /* ---------- the medals */

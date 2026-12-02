@@ -92,6 +92,7 @@ enum { EXTRACTION_REPORT_LINE_LENGTH = 58, EXTRACTION_REPORT_MAX_PAGES = 6 };
 struct extraction_terminal_item
 {
 	char name[48];
+	long definition;
 	short loaded, spare;
 	boolean available, recovered;
 };
@@ -102,6 +103,7 @@ struct extraction_terminal_view
 	char primary[48], secondary[48];
 	short report_pages;
 	char report_title[EXTRACTION_REPORT_LINE_LENGTH];
+	long report_definitions[EXTRACTION_REPORT_MAX_PAGES];
 	char report[EXTRACTION_REPORT_MAX_PAGES][2][EXTRACTION_REPORT_LINE_LENGTH];
 	struct extraction_terminal_item items[32];
 };

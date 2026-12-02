@@ -3144,6 +3144,7 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 		struct gear_item const *item = &run->gear.record.items[index];
 		struct extraction_terminal_item *entry = &view->items[index];
 		snprintf(entry->name, sizeof(entry->name), "%s", extraction_item_name(item->equipment.tag_path));
+		entry->definition = tag_loaded(WEAPON_DEFINITION_TAG, item->equipment.tag_path);
 		entry->loaded = item->equipment.rounds_loaded[0];
 		entry->spare = item->equipment.rounds_reserve[0];
 		entry->available = gear_item_available(&run->gear, item);
@@ -3154,6 +3155,8 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	{
 		char lines[3][EXTRACTION_REPORT_LINE_LENGTH];
 		extraction_report_lines(run, index, lines);
+		view->report_definitions[index] = index > 0 && index <= run->report.weapon_count && run->report.ready ?
+			tag_loaded(WEAPON_DEFINITION_TAG, run->report.weapons[index - 1].tag_path) : NONE;
 		if (!index) memcpy(view->report_title, lines[0], sizeof(view->report_title));
 		memcpy(view->report[index], &lines[1], sizeof(view->report[index]));
 	}

@@ -2,6 +2,10 @@
  * The host owns selection and transfers in extraction.c.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "extraction.h"
+#include "interface/weapon_hud_interface_definition.h"
+#include "items/weapon_definitions.h"
+/* The shared texture decoder takes the native hardware-format words. */
+unsigned char *xgpu_texture_rgba(const DWORD *resource, unsigned long *width, unsigned long *height);
 
 enum
 {
@@ -9,7 +13,10 @@ enum
 	EXTRACTION_PANEL_HEIGHT = 394, EXTRACTION_PANEL_LEFT = 107, EXTRACTION_PANEL_RIGHT = 533,
 	EXTRACTION_PANEL_TABS = 85, EXTRACTION_PANEL_LIST = 148,
 	EXTRACTION_PANEL_ROW = 27, EXTRACTION_PANEL_VISIBLE = 8, EXTRACTION_PANEL_STATUS = 375,
-	EXTRACTION_PANEL_PROMPTS = 411
+	EXTRACTION_PANEL_PROMPTS = 411,
+	EXTRACTION_ICON_COLUMNS = 8, EXTRACTION_ICON_ROWS = 5,
+	EXTRACTION_ICON_WIDTH = 84, EXTRACTION_ICON_HEIGHT = 22,
+	EXTRACTION_ICON_STRIDE = EXTRACTION_ICON_COLUMNS * EXTRACTION_ICON_WIDTH
 };
 
 enum extraction_terminal_tab
@@ -23,15 +30,129 @@ static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEP
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell for 25 credits" };
 static struct
 {
-	boolean requested, open, deploy_with_stash;
+	boolean requested, open, deploy_with_stash, icons_dirty;
 	long player, unit, control;
 	short tab, page, row, first, selected;
 	unsigned int held;
-	unsigned long opened_at;
+	unsigned long opened_at, icons_requested_at, icons_retry_at;
 	struct extraction_terminal_view view;
 	char const *message;
 	float tab_starts[NUMBER_OF_EXTRACTION_TABS], tab_ends[NUMBER_OF_EXTRACTION_TABS];
 } extraction_panel;
+
+static struct
+{
+	unsigned char pixels[EXTRACTION_ICON_STRIDE * EXTRACTION_ICON_ROWS * EXTRACTION_ICON_HEIGHT * 4];
+	long definitions[EXTRACTION_ICON_COLUMNS * EXTRACTION_ICON_ROWS];
+	boolean visible[EXTRACTION_ICON_COLUMNS * EXTRACTION_ICON_ROWS];
+	int serial, count;
+} extraction_icons;
+
+/* The HUD already selects the authored pickup sprite for this weapon. Pack
+ * those same sprites into the overlay's single picture texture. */
+static void extraction_icon_source(long definition, struct bitmap_data const **bitmap, real_rectangle2d const **clip)
+{
+	struct weapon_definition const *weapon;
+	struct weapon_hud_interface_definition const *interface;
+	long index;
+	if (definition == NONE || !hud_globals) return;
+	weapon = weapon_definition_get(definition);
+	index = weapon->weapon.interface_definition.hud_interface.index;
+	if (index == NONE) return;
+	interface = tag_get('wphi', index);
+	if (!interface) return;
+	hud_retrieve_bitmap_and_bounding_rect(hud_globals->messaging.messaging_icons.index,
+		interface->messaging_icon.sequence_index, 0, bitmap, clip);
+}
+
+static int extraction_icon_find(long definition)
+{
+	int index;
+	for (index = 0; index < extraction_icons.count; index++)
+		if (extraction_icons.definitions[index] == definition) return index;
+	return NONE;
+}
+
+static void extraction_icons_build(void)
+{
+	struct extraction_terminal_view const *view = &extraction_panel.view;
+	struct bitmap_data const *last = NULL;
+	unsigned char *pixels = NULL;
+	unsigned long width = 0, height = 0;
+	int slot;
+	unsigned long now = system_milliseconds();
+
+	extraction_panel.icons_dirty = FALSE;
+	extraction_icons.serial = extraction_icons.serial < 0x5FFFFFFF ? extraction_icons.serial + 1 : 0x50000000;
+	if (extraction_icons.serial < 0x50000000) extraction_icons.serial = 0x50000000;
+	extraction_icons.count = 0;
+	memset(extraction_icons.pixels, 0, sizeof(extraction_icons.pixels));
+	for (slot = 0; slot < view->count + view->report_pages; slot++)
+	{
+		long definition = slot < view->count ? view->items[slot].definition : view->report_definitions[slot - view->count];
+		struct bitmap_data const *bitmap = NULL;
+		real_rectangle2d const *clip = NULL;
+		int index, left, top, right, bottom, drawn_width, drawn_height, x, y, dest_x, dest_y;
+		float scale;
+		if (definition == NONE || extraction_icon_find(definition) != NONE ||
+			extraction_icons.count == NUMBEROF(extraction_icons.definitions)) continue;
+		index = extraction_icons.count++;
+		extraction_icons.definitions[index] = definition;
+		extraction_icons.visible[index] = FALSE;
+		extraction_icon_source(definition, &bitmap, &clip);
+		if (!bitmap) continue;
+		if (last != bitmap)
+		{
+			void const *hardware = _texture_cache_bitmap_get_hardware_format((struct bitmap_data *)bitmap, FALSE, TRUE);
+			if (!hardware && now - extraction_panel.icons_requested_at <= 1250)
+			{
+				extraction_panel.icons_dirty = TRUE;
+				extraction_panel.icons_retry_at = now + 125;
+			}
+			/* The platform decoder allocates on the C runtime heap. */
+			(free)(pixels);
+			pixels = hardware ? xgpu_texture_rgba(hardware, &width, &height) : NULL;
+			last = bitmap;
+		}
+		if (!pixels) continue;
+		if (clip && (!isfinite(clip->x0) || !isfinite(clip->x1) ||
+			!isfinite(clip->y0) || !isfinite(clip->y1))) continue;
+		left = clip ? (int)floorf(PIN(clip->x0, 0.f, 1.f) * width + .5f) : 0;
+		top = clip ? (int)floorf(PIN(clip->y0, 0.f, 1.f) * height + .5f) : 0;
+		right = clip ? (int)floorf(PIN(clip->x1, 0.f, 1.f) * width + .5f) : (int)width;
+		bottom = clip ? (int)floorf(PIN(clip->y1, 0.f, 1.f) * height + .5f) : (int)height;
+		if (right <= left || bottom <= top) continue;
+		scale = MIN((float)(EXTRACTION_ICON_WIDTH - 4) / (right - left),
+			(float)(EXTRACTION_ICON_HEIGHT - 2) / (bottom - top));
+		drawn_width = MAX(1, (int)((right - left) * scale));
+		drawn_height = MAX(1, (int)((bottom - top) * scale));
+		dest_x = (index % EXTRACTION_ICON_COLUMNS) * EXTRACTION_ICON_WIDTH + 2;
+		dest_y = (index / EXTRACTION_ICON_COLUMNS) * EXTRACTION_ICON_HEIGHT + (EXTRACTION_ICON_HEIGHT - drawn_height) / 2;
+		for (y = 0; y < drawn_height; y++)
+			for (x = 0; x < drawn_width; x++)
+			{
+				unsigned char const *sample = pixels +
+					((top + y * (bottom - top) / drawn_height) * width + left + x * (right - left) / drawn_width) * 4;
+				unsigned char *dest = extraction_icons.pixels + ((dest_y + y) * EXTRACTION_ICON_STRIDE + dest_x + x) * 4;
+				memcpy(dest, sample, 4);
+				if (dest[3]) extraction_icons.visible[index] = TRUE;
+			}
+	}
+	(free)(pixels);
+}
+
+static boolean extraction_icon_draw(long definition, float x, float y, boolean available)
+{
+	int index = extraction_icon_find(definition);
+	float u, v;
+	if (index == NONE || !extraction_icons.visible[index]) return FALSE;
+	u = (float)(index % EXTRACTION_ICON_COLUMNS) / EXTRACTION_ICON_COLUMNS;
+	v = (float)(index / EXTRACTION_ICON_COLUMNS) / EXTRACTION_ICON_ROWS;
+	ui_overlay_picture_region(extraction_icons.serial, extraction_icons.pixels, EXTRACTION_ICON_STRIDE,
+		EXTRACTION_ICON_ROWS * EXTRACTION_ICON_HEIGHT, x, y, EXTRACTION_ICON_WIDTH, EXTRACTION_ICON_HEIGHT,
+		u, v, u + 1.f / EXTRACTION_ICON_COLUMNS, v + 1.f / EXTRACTION_ICON_ROWS, available ? 0xFFFFFFFF : 0xFFFFFF80);
+	return TRUE;
+}
 
 boolean ui_widget_request_extraction_terminal(long player, long unit, long control)
 {
@@ -52,6 +173,8 @@ static void extraction_panel_close(void)
 
 static boolean extraction_panel_refresh(void)
 {
+	extraction_panel.icons_dirty = TRUE;
+	extraction_panel.icons_requested_at = extraction_panel.icons_retry_at = system_milliseconds();
 	return extraction_terminal_read(extraction_panel.player, extraction_panel.unit, extraction_panel.control, &extraction_panel.view);
 }
 
@@ -224,6 +347,7 @@ static void extraction_panel_render(void)
 	float y = EXTRACTION_PANEL_LIST;
 	int theme;
 	if (!extraction_panel.open || !ui_overlay_available() || guide_active()) return;
+	if (extraction_panel.icons_dirty && system_milliseconds() >= extraction_panel.icons_retry_at) extraction_icons_build();
 	count = extraction_panel_count();
 	ui_overlay_layer(4);
 	theme = ui_style_theme_current();
@@ -259,8 +383,13 @@ static void extraction_panel_render(void)
 	{
 		for (row = 0; row < view->report_pages; row++)
 		{
-			ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 10, y, UI_ALIGN_LEFT, view->report[row][0]);
-			ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 10, y + 15, UI_ALIGN_LEFT, view->report[row][1]);
+			if (extraction_icon_draw(view->report_definitions[row], EXTRACTION_PANEL_LEFT + 10, y + 5, TRUE))
+				ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 102, y + 9, UI_ALIGN_LEFT, view->report[row][1]);
+			else
+			{
+				ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 10, y, UI_ALIGN_LEFT, view->report[row][0]);
+				ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 10, y + 15, UI_ALIGN_LEFT, view->report[row][1]);
+			}
 			y += 35;
 		}
 	}
@@ -270,6 +399,7 @@ static void extraction_panel_render(void)
 	for (row = extraction_panel.first; row < count && row < extraction_panel.first + EXTRACTION_PANEL_VISIBLE; row++)
 	{
 		char const *label;
+		long definition = NONE;
 		boolean available = TRUE;
 		details[0] = 0;
 		if (extraction_panel.page == _extraction_page_deploy)
@@ -296,13 +426,16 @@ static void extraction_panel_render(void)
 		{
 			struct extraction_terminal_item const *item = &view->items[row - (extraction_panel.tab == _extraction_tab_stash ? 1 : 0)];
 			label = item->name;
+			definition = item->definition;
 			available = item->available;
+			if (!status && row == extraction_panel.row) status = item->name;
 			snprintf(details, sizeof(details), "%d loaded / %d spare", item->loaded, item->spare);
 		}
 		ui_style_row(EXTRACTION_PANEL_LEFT, y, EXTRACTION_PANEL_RIGHT - EXTRACTION_PANEL_LEFT,
 			EXTRACTION_PANEL_ROW - 3, row == extraction_panel.row);
-		ui_overlay_text(UI_FONT_MENU, 12.f, EXTRACTION_PANEL_LEFT + 10, y + 5, UI_ALIGN_LEFT,
-			ui_style_color(available ? UI_COLOR_NAME : UI_COLOR_LABEL), label);
+		if (!extraction_icon_draw(definition, EXTRACTION_PANEL_LEFT + 10, y + 1, available))
+			ui_overlay_text(UI_FONT_MENU, 12.f, EXTRACTION_PANEL_LEFT + 10, y + 5, UI_ALIGN_LEFT,
+				ui_style_color(available ? UI_COLOR_NAME : UI_COLOR_LABEL), label);
 		if (details[0]) ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_RIGHT - 10, y + 5, UI_ALIGN_RIGHT, details);
 		y += EXTRACTION_PANEL_ROW;
 	}
