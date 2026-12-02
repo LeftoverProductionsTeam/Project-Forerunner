@@ -300,10 +300,11 @@ or withdrawn, and highlighting a weapon can move it to the front of the
 saved deployment loadout. The existing host-owned record and per-owner lock
 cover transfers and preserve the saved format.
 
-Extraction store acceptance remains open. Sell banked weapons for in-game
-credits and spend credits on native supply drops, including Warthogs, rocket
-launchers and overshields. Retain the authored vehicle-drop requirement and
-existing gear, transport and operation authority.
+Extraction store acceptance remains open. The Forerunner wallet and weapon
+sales use the locked gear record. Focused terminal, legacy-file, restart and
+failed-write tests pass. Purchases and physical delivery of Warthogs, rocket
+launchers and overshields still need the Spark supply-drop handoff and native
+acceptance. See the existing Spark integration contract for the required map.
 
 Managed aircraft deployment checks recovery space while players can still use
 the loadout terminal. It counts only the saved weapons selected for the run,

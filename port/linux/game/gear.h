@@ -9,6 +9,8 @@
 #define GEAR_CAPACITY 32
 #define GEAR_LOADOUT_WEAPONS 2
 #define GEAR_ID_BYTES 16
+#define GEAR_WEAPON_SALE_CREDITS 25
+#define GEAR_CREDIT_LIMIT 1000000UL
 
 /* Append phases: existing idle/deployed/escrow records retain their values and
  * layout. Older readers safely reject an in-flight prepared reservation. */
@@ -20,12 +22,13 @@ struct gear_item
 	byte id[GEAR_ID_BYTES];
 	char map_name[256];
 	unsigned long map_checksum;
+	boolean recovered;
 	struct game_modes_inventory_weapon equipment;
 };
 
 struct gear_record
 {
-	unsigned long generation;
+	unsigned long generation, credits;
 	byte owner[GEAR_ID_BYTES], run[GEAR_ID_BYTES], settled_run[GEAR_ID_BYTES];
 	short phase, outcome, count, reserved_count, escrow_count;
 	short grenades[2], reserved_grenades[2], escrow_grenades[2];
@@ -70,6 +73,10 @@ boolean gear_item_available(struct gear_session const *session, struct gear_item
  * native inventory change happens exactly once; later actions flush first. */
 boolean gear_ready_at_hub(struct gear_session *session);
 boolean gear_select_weapon(struct gear_session *session, short index);
+/* Sell the exact recovered item that was quoted. Its removal and credit award
+ * publish in a single replacement. A stale quote cannot sell a replacement. */
+boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYTES],
+	unsigned long generation);
 boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
 	long const objects[GAME_MODES_INVENTORY_WEAPONS]);
 boolean gear_withdraw(struct gear_session *session, short index, short grenade_type,

@@ -20,10 +20,16 @@
 
 extern char const *platform_folder(enum port_folder folder);
 
-enum { GEAR_ITEM_BYTES = 546, GEAR_HEADER_BYTES = 80,
-	GEAR_RECORD_BYTES = GEAR_HEADER_BYTES + (GEAR_CAPACITY + 2 * GAME_MODES_INVENTORY_WEAPONS) * GEAR_ITEM_BYTES + 32 };
+enum { GEAR_ITEM_BYTES = 546, GEAR_HEADER_BYTES = 80, GEAR_WALLET_BYTES = 4,
+	GEAR_RECORD_BYTES = GEAR_HEADER_BYTES + GEAR_WALLET_BYTES +
+		(GEAR_CAPACITY + 2 * GAME_MODES_INVENTORY_WEAPONS) * (GEAR_ITEM_BYTES + 1) + 32 };
 
-static struct { long object_index; byte id[GEAR_ID_BYTES]; } world_gear[MAXIMUM_OBJECTS_PER_MAP];
+static struct
+{
+	long object_index;
+	byte id[GEAR_ID_BYTES];
+	boolean recovered;
+} world_gear[MAXIMUM_OBJECTS_PER_MAP];
 
 static boolean gear_nonzero(byte const id[GEAR_ID_BYTES])
 {
@@ -92,7 +98,7 @@ static unsigned long gear_get32(byte const **cursor)
 	return value;
 }
 
-static void gear_item_put(byte **cursor, struct gear_item const *item)
+static void gear_item_put(byte **cursor, struct gear_item const *item, boolean wallet)
 {
 	union { real value; unsigned int bits; } age;
 	short index;
@@ -105,9 +111,10 @@ static void gear_item_put(byte **cursor, struct gear_item const *item)
 	for (index = 0; index < 2; index++) gear_put16(cursor, (unsigned short)item->equipment.rounds_loaded[index]);
 	for (index = 0; index < 2; index++) gear_put16(cursor, (unsigned short)item->equipment.rounds_reserve[index]);
 	age.value = item->equipment.age; gear_put32(cursor, age.bits);
+	if (wallet) *(*cursor)++ = item->recovered;
 }
 
-static void gear_item_get(byte const **cursor, struct gear_item *item)
+static boolean gear_item_get(byte const **cursor, struct gear_item *item, boolean legacy)
 {
 	union { real value; unsigned int bits; } age;
 	short index;
@@ -120,6 +127,9 @@ static void gear_item_get(byte const **cursor, struct gear_item *item)
 	for (index = 0; index < 2; index++) item->equipment.rounds_loaded[index] = (short)gear_get16(cursor);
 	for (index = 0; index < 2; index++) item->equipment.rounds_reserve[index] = (short)gear_get16(cursor);
 	age.bits = (unsigned int)gear_get32(cursor); item->equipment.age = age.value;
+	if (!legacy && **cursor > 1) return FALSE;
+	item->recovered = legacy ? TRUE : *(*cursor)++;
+	return TRUE;
 }
 
 static boolean gear_has(struct gear_item const *items, short count, byte const id[GEAR_ID_BYTES])
@@ -149,7 +159,7 @@ static boolean gear_items_valid(struct gear_item const *items, short count)
 static boolean gear_record_valid(struct gear_record const *record)
 {
 	short index;
-	if (!gear_nonzero(record->owner) || record->phase < _gear_idle || record->phase > _gear_reserved ||
+	if (!gear_nonzero(record->owner) || record->credits > GEAR_CREDIT_LIMIT || record->phase < _gear_idle || record->phase > _gear_reserved ||
 		record->outcome < _gear_no_outcome || record->outcome > _gear_lost ||
 		record->count < 0 || record->count > GEAR_CAPACITY ||
 		record->reserved_count < 0 || record->reserved_count > GAME_MODES_INVENTORY_WEAPONS ||
@@ -177,9 +187,14 @@ static posix_ulong gear_encode(struct gear_record const *record, byte buffer[GEA
 {
 	byte *cursor = buffer;
 	short index;
+	boolean wallet = record->credits != 0;
 
+	/* Keep the old format until there's wallet or provenance data to preserve. */
+	for (index = 0; index < record->count; index++) wallet |= !record->items[index].recovered;
+	for (index = 0; index < record->reserved_count; index++) wallet |= !record->reserved[index].recovered;
+	for (index = 0; index < record->escrow_count; index++) wallet |= !record->escrow[index].recovered;
 	memcpy(cursor, "FRNG", 4); cursor += 4;
-	gear_put16(&cursor, 1); gear_put16(&cursor, (unsigned short)record->phase);
+	gear_put16(&cursor, wallet ? 2 : 1); gear_put16(&cursor, (unsigned short)record->phase);
 	gear_put32(&cursor, record->generation);
 	memcpy(cursor, record->owner, GEAR_ID_BYTES); cursor += GEAR_ID_BYTES;
 	memcpy(cursor, record->run, GEAR_ID_BYTES); cursor += GEAR_ID_BYTES;
@@ -191,9 +206,10 @@ static posix_ulong gear_encode(struct gear_record const *record, byte buffer[GEA
 	for (index = 0; index < 2; index++) gear_put16(&cursor, (unsigned short)record->reserved_grenades[index]);
 	for (index = 0; index < 2; index++) gear_put16(&cursor, (unsigned short)record->escrow_grenades[index]);
 	gear_put16(&cursor, (unsigned short)record->outcome);
-	for (index = 0; index < record->count; index++) gear_item_put(&cursor, &record->items[index]);
-	for (index = 0; index < record->reserved_count; index++) gear_item_put(&cursor, &record->reserved[index]);
-	for (index = 0; index < record->escrow_count; index++) gear_item_put(&cursor, &record->escrow[index]);
+	if (wallet) gear_put32(&cursor, record->credits);
+	for (index = 0; index < record->count; index++) gear_item_put(&cursor, &record->items[index], wallet);
+	for (index = 0; index < record->reserved_count; index++) gear_item_put(&cursor, &record->reserved[index], wallet);
+	for (index = 0; index < record->escrow_count; index++) gear_item_put(&cursor, &record->escrow[index], wallet);
 	identity_sha256(buffer, (int)(cursor - buffer), cursor);
 	return (posix_ulong)(cursor - buffer + 32);
 }
@@ -203,11 +219,13 @@ static boolean gear_decode(byte const *buffer, posix_ulong size, byte const owne
 	byte const *cursor = buffer;
 	byte digest[32];
 	short index;
+	unsigned short version;
 	posix_ulong expected;
 
 	if (size < GEAR_HEADER_BYTES + 32 || size > GEAR_RECORD_BYTES || memcmp(cursor, "FRNG", 4)) return FALSE;
 	cursor += 4;
-	if (gear_get16(&cursor) != 1) return FALSE;
+	version = gear_get16(&cursor);
+	if (version != 1 && version != 2) return FALSE;
 	memset(record, 0, sizeof(*record));
 	record->phase = (short)gear_get16(&cursor); record->generation = gear_get32(&cursor);
 	memcpy(record->owner, cursor, GEAR_ID_BYTES); cursor += GEAR_ID_BYTES;
@@ -223,13 +241,18 @@ static boolean gear_decode(byte const *buffer, posix_ulong size, byte const owne
 	if (record->count < 0 || record->count > GEAR_CAPACITY || record->reserved_count < 0 ||
 		record->reserved_count > GAME_MODES_INVENTORY_WEAPONS || record->escrow_count < 0 ||
 		record->escrow_count > GAME_MODES_INVENTORY_WEAPONS || memcmp(record->owner, owner, GEAR_ID_BYTES)) return FALSE;
-	expected = GEAR_HEADER_BYTES + (record->count + record->reserved_count + record->escrow_count) * GEAR_ITEM_BYTES + 32;
+	expected = GEAR_HEADER_BYTES + (version == 2 ? GEAR_WALLET_BYTES : 0) +
+		(record->count + record->reserved_count + record->escrow_count) * (GEAR_ITEM_BYTES + (version == 2)) + 32;
 	if (size != expected) return FALSE;
 	identity_sha256(buffer, (int)size - 32, digest);
 	if (memcmp(digest, buffer + size - 32, 32)) return FALSE;
-	for (index = 0; index < record->count; index++) gear_item_get(&cursor, &record->items[index]);
-	for (index = 0; index < record->reserved_count; index++) gear_item_get(&cursor, &record->reserved[index]);
-	for (index = 0; index < record->escrow_count; index++) gear_item_get(&cursor, &record->escrow[index]);
+	if (version == 2) record->credits = gear_get32(&cursor);
+	for (index = 0; index < record->count; index++)
+		if (!gear_item_get(&cursor, &record->items[index], version == 1)) return FALSE;
+	for (index = 0; index < record->reserved_count; index++)
+		if (!gear_item_get(&cursor, &record->reserved[index], version == 1)) return FALSE;
+	for (index = 0; index < record->escrow_count; index++)
+		if (!gear_item_get(&cursor, &record->escrow[index], version == 1)) return FALSE;
 	return gear_record_valid(record);
 }
 
@@ -543,7 +566,8 @@ boolean gear_lose(struct gear_session *session)
 }
 
 static boolean gear_capture_items(struct gear_item *items, byte const run[GEAR_ID_BYTES],
-	struct game_modes_inventory const *inventory, long const object_indices[GAME_MODES_INVENTORY_WEAPONS])
+	struct game_modes_inventory const *inventory, long const object_indices[GAME_MODES_INVENTORY_WEAPONS],
+	boolean escaped)
 {
 	short index;
 	byte source[GEAR_ID_BYTES + 4], *cursor;
@@ -556,8 +580,12 @@ static boolean gear_capture_items(struct gear_item *items, byte const run[GEAR_I
 		slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
 		if (object_index == NONE || !VALID_INDEX(slot, NUMBEROF(world_gear))) return FALSE;
 		memset(item, 0, sizeof(*item));
+		item->recovered = escaped;
 		if (world_gear[slot].object_index == object_index && gear_nonzero(world_gear[slot].id))
+		{
 			memcpy(item->id, world_gear[slot].id, GEAR_ID_BYTES);
+			item->recovered |= world_gear[slot].recovered;
+		}
 		else
 		{
 			memcpy(source, run, GEAR_ID_BYTES); cursor = source + GEAR_ID_BYTES;
@@ -581,7 +609,7 @@ boolean gear_prepare_escape(struct gear_session *session, struct game_modes_inve
 		session->record.count + inventory->weapon_count > GEAR_CAPACITY) return FALSE;
 	next = session->record;
 	next.escrow_count = inventory->weapon_count;
-	if (!gear_capture_items(next.escrow, next.run, inventory, object_indices)) return FALSE;
+	if (!gear_capture_items(next.escrow, next.run, inventory, object_indices, TRUE)) return FALSE;
 	memcpy(next.escrow_grenades, inventory->grenades, sizeof(next.escrow_grenades));
 	next.phase = _gear_escrow;
 	return gear_commit(session, &next);
@@ -647,25 +675,46 @@ boolean gear_deposit(struct gear_session *session, struct game_modes_inventory c
 	}
 	memcpy(seed, next.owner, GEAR_ID_BYTES); gear_put32(&cursor, next.generation + 1);
 	gear_id("forerunner hub deposit\n", seed, sizeof(seed), run);
-	if (!gear_capture_items(next.items + next.count, run, inventory, objects)) return FALSE;
+	if (!gear_capture_items(next.items + next.count, run, inventory, objects, FALSE)) return FALSE;
 	next.count += inventory->weapon_count;
 	return gear_commit(session, &next) || session->pending;
 }
 
-static void gear_track_item(long object_index, byte const id[GEAR_ID_BYTES])
+boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYTES], unsigned long generation)
+{
+	struct gear_record next;
+	short index;
+
+	if (!gear_ready_at_hub(session) || session->record.generation != generation ||
+		session->record.credits > GEAR_CREDIT_LIMIT - GEAR_WEAPON_SALE_CREDITS) return FALSE;
+	for (index = 0; index < session->record.count; index++)
+	{
+		struct gear_item const *item = &session->record.items[index];
+		if (!item->recovered || memcmp(item->id, id, GEAR_ID_BYTES)) continue;
+		next = session->record;
+		memmove(next.items + index, next.items + index + 1, (next.count - index - 1) * sizeof(next.items[0]));
+		next.count--;
+		next.credits += GEAR_WEAPON_SALE_CREDITS;
+		return gear_commit(session, &next) || session->pending;
+	}
+	return FALSE;
+}
+
+static void gear_track_item(long object_index, struct gear_item const *item)
 {
 	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
 	if (object_index != NONE && VALID_INDEX(slot, NUMBEROF(world_gear)))
 	{
 		world_gear[slot].object_index = object_index;
-		memcpy(world_gear[slot].id, id, GEAR_ID_BYTES);
+		memcpy(world_gear[slot].id, item->id, GEAR_ID_BYTES);
+		world_gear[slot].recovered = item->recovered;
 	}
 }
 
 boolean gear_withdraw(struct gear_session *session, short index, short grenade_type, long object_index)
 {
 	struct gear_record next;
-	byte id[GEAR_ID_BYTES];
+	struct gear_item withdrawn;
 	if (!gear_ready_at_hub(session)) return FALSE;
 	next = session->record;
 	if (grenade_type != NONE)
@@ -678,12 +727,12 @@ boolean gear_withdraw(struct gear_session *session, short index, short grenade_t
 	{
 		if (!VALID_INDEX(index, next.count) || object_index == NONE ||
 			!gear_item_available(session, &next.items[index])) return FALSE;
-		memcpy(id, next.items[index].id, sizeof(id));
+		withdrawn = next.items[index];
 		memmove(next.items + index, next.items + index + 1, (next.count - index - 1) * sizeof(next.items[0]));
 		next.count--;
 	}
 	if (!gear_commit(session, &next) && !session->pending) return FALSE;
-	if (object_index != NONE) gear_track_item(object_index, id);
+	if (object_index != NONE) gear_track_item(object_index, &withdrawn);
 	return TRUE;
 }
 
@@ -692,7 +741,7 @@ void gear_track_reserved(struct gear_session const *session, long const object_i
 	short index;
 	if (session->record.phase != _gear_deployed) return;
 	for (index = 0; index < session->record.reserved_count; index++)
-		gear_track_item(object_indices[index], session->record.reserved[index].id);
+		gear_track_item(object_indices[index], &session->record.reserved[index]);
 }
 
 void gear_world_reset(void)
@@ -712,6 +761,7 @@ boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *
 boolean gear_item_available(struct gear_session const *session, struct gear_item const *item) { return FALSE; }
 boolean gear_ready_at_hub(struct gear_session *session) { return FALSE; }
 boolean gear_select_weapon(struct gear_session *session, short index) { return FALSE; }
+boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYTES], unsigned long generation) { return FALSE; }
 boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
 	long const objects[GAME_MODES_INVENTORY_WEAPONS]) { return FALSE; }
 boolean gear_withdraw(struct gear_session *session, short index, short grenade_type, long object_index) { return FALSE; }

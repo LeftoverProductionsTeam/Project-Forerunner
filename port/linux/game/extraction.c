@@ -114,6 +114,8 @@ struct extraction_run
 	byte discard_id[GEAR_ID_BYTES];
 	unsigned long discard_generation, gear_page_generation;
 	long discard_unit, discard_after, discard_deadline;
+	long gear_sale_at;
+	byte gear_sale_id[GEAR_ID_BYTES];
 	long dropship;
 	short dropship_team;
 	short report_page, gear_page, start_kills, start_deaths, npc_kills;
@@ -896,7 +898,7 @@ static boolean extraction_open_gear(struct extraction_run *run, struct player_da
 	{
 		run->squad = NONE; run->squad_operation = 0;
 		run->discard_deadline = 0;
-		run->stash_preview = FALSE; run->gear_browser = FALSE;
+		run->stash_preview = FALSE; run->gear_browser = FALSE; run->gear_sale_at = 0;
 		memset(&run->report, 0, sizeof(run->report));
 		run->report_page = 0; run->statistics_started = FALSE;
 	}
@@ -1953,14 +1955,52 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 		return;
 	}
 	count = gear->record.count;
-	if (run->gear_page && run->gear_page_generation != gear->record.generation && !(crouch && modifier))
+	if (run->gear_page && run->gear_page_generation != gear->record.generation)
 	{
 		run->gear_page = 0;
+		run->gear_sale_at = 0;
 		extraction_tell(run, "GEAR BANK | Inventory changed. Use again to browse.");
 		return;
 	}
-	if (crouch && modifier)
+	if (crouch && modifier && run->gear_page > 0 && run->gear_page <= count)
 	{
+		struct gear_item const *item = &gear->record.items[run->gear_page - 1];
+		long now = game_time_get();
+		if (!item->recovered)
+		{
+			extraction_tell(run, "TRADE | Only equipment recovered in Extraction can be sold.");
+			return;
+		}
+		if (run->gear_sale_at && now - run->gear_sale_at <= 10 * TICKS_PER_SECOND &&
+			!memcmp(run->gear_sale_id, item->id, GEAR_ID_BYTES))
+		{
+			if (now - run->gear_sale_at < TICKS_PER_SECOND) return;
+			if (!gear_sell_weapon(gear, run->gear_sale_id, run->gear_page_generation))
+			{
+				extraction_tell(run, "SALE BLOCKED | Weapon kept. Check your balance or retry.");
+				return;
+			}
+			run->gear_sale_at = 0;
+			run->gear_page = 0;
+			snprintf(text, sizeof(text), "SOLD | %d credits. Balance %lu.",
+				GEAR_WEAPON_SALE_CREDITS, gear->record.credits);
+			extraction_tell(run, text);
+		}
+		else
+		{
+			run->gear_sale_at = now ? now : 1;
+			memcpy(run->gear_sale_id, item->id, GEAR_ID_BYTES);
+			snprintf(text, sizeof(text), "SELL %.25s FOR %d CREDITS?", extraction_item_name(item->equipment.tag_path),
+				GEAR_WEAPON_SALE_CREDITS);
+			extraction_tell(run, text);
+			extraction_tell(run, "Wait 1s, then repeat Crouch + Reload/Light + Use.");
+			extraction_tell(run, "Use alone cancels the sale.");
+			return;
+		}
+	}
+	else if (crouch && modifier)
+	{
+		run->gear_sale_at = 0;
 		run->gear_browser = !run->gear_browser;
 		run->gear_page = 0;
 		if (!run->gear_browser)
@@ -1969,8 +2009,17 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 			return;
 		}
 	}
-	else if (!crouch && !modifier)
-		run->gear_page = (run->gear_page + 1) % (count + 3);
+	else
+	{
+		boolean cancelling = run->gear_sale_at != 0;
+		run->gear_sale_at = 0;
+		if (cancelling)
+		{
+			extraction_tell(run, "SALE CANCELLED | Weapon remains banked.");
+			return;
+		}
+		if (!crouch && !modifier) run->gear_page = (run->gear_page + 1) % (count + 3);
+	}
 
 	run->gear_page = MIN(run->gear_page, count + 2);
 	item_index = run->gear_page > 0 && run->gear_page <= count ? run->gear_page - 1 : NONE;
@@ -2051,8 +2100,9 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 	if (!run->gear_page)
 	{
 		struct game_modes_inventory loadout;
-		snprintf(text, sizeof(text), "GEAR BANK | %d/%d weapons | %d frag | %d plasma",
-			(int)gear->record.count, GEAR_CAPACITY, (int)gear->record.grenades[0], (int)gear->record.grenades[1]);
+		snprintf(text, sizeof(text), "BANK | %d/%d arms | %d frag | %d plasma | %lu cr",
+			(int)gear->record.count, GEAR_CAPACITY, (int)gear->record.grenades[0], (int)gear->record.grenades[1],
+			gear->record.credits);
 		extraction_tell(run, text);
 		if (game_modes_inventory_grenade_room(run->player, gear->grenade_room) &&
 			extraction_loadout(run, &loadout, TRUE, NULL))
@@ -2071,15 +2121,20 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 		snprintf(text, sizeof(text), "WEAPON %d/%d | %.32s", (int)item_index + 1, (int)count,
 			extraction_item_name(item->equipment.tag_path));
 		extraction_tell(run, text);
-		snprintf(text, sizeof(text), "Ammo %d loaded / %d spare",
-			(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0]);
+		snprintf(text, sizeof(text), "Ammo %d / %d spare%s", (int)item->equipment.rounds_loaded[0],
+			(int)item->equipment.rounds_reserve[0], item->recovered ? " | Eligible to sell" : "");
 		extraction_tell(run, text);
 		if (gear_item_available(gear, item))
 		{
 			extraction_tell(run, "Use: next | Crouch + Use: select first loadout slot");
-			extraction_tell(run, "Reload/Light + Use: withdraw to hands");
+			extraction_tell(run, item->recovered ? "Reload/Light+Use: take | Add Crouch: sell" :
+				"Reload/Light + Use: withdraw to hands");
 		}
-		else extraction_tell(run, "Use: next | Unavailable here. Stored safely.");
+		else
+		{
+			extraction_tell(run, "Use: next | Unavailable here. Stored safely.");
+			if (item->recovered) extraction_tell(run, "Crouch + Reload/Light + Use to sell.");
+		}
 	}
 	else
 	{
@@ -2483,7 +2538,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	run->resupply_visited = FALSE;
 	memset(run->guidance_route_next, 0, sizeof(run->guidance_route_next));
 	run->phase = _extraction_deployed; run->activation_ticks = 0; run->blocked = FALSE; run->loadout_seen = FALSE;
-	run->gear_browser = FALSE;
+	run->gear_browser = FALSE; run->gear_sale_at = 0;
 	run->retry_tick = game_time_get();
 	if (!extraction.survival && starting_squad != NONE)
 	{

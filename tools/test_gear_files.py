@@ -1,4 +1,5 @@
 """The native gear file backend on disposable files and owned child processes."""
+import hashlib
 import os
 import shutil
 import subprocess
@@ -78,6 +79,24 @@ def write(driver, target, data):
     source = target.parent / 'input.bin'
     source.write_bytes(data)
     return call(driver, 'write', target, source)
+
+
+def test_wallet_opens_legacy_bank_without_rewriting_it(transactions, tmp_path):
+    assert call(transactions, 'native-hub-deposit', tmp_path).returncode == 0
+    target, = (tmp_path / 'gear').glob('*.gear')
+    current = target.read_bytes()
+    original = current[:4] + b'\x01\x00' + current[6:80] + current[84:630] + current[631:1177]
+    legacy = original + hashlib.sha256(original).digest()
+    target.write_bytes(legacy)
+    result = call(transactions, 'native-legacy-read', tmp_path)
+    assert result.returncode == 0, result.stderr.decode(errors='replace')
+    assert target.read_bytes() == legacy
+
+
+def test_weapon_sale_survives_process_restart(transactions, tmp_path):
+    for operation in ('native-sale', 'native-sale-read', 'native-sale-read'):
+        result = call(transactions, operation, tmp_path)
+        assert result.returncode == 0, result.stderr.decode(errors='replace')
 
 
 def test_bank_transfer_survives_process_restart(transactions, tmp_path):

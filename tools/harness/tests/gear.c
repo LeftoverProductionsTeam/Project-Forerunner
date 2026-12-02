@@ -129,7 +129,35 @@ int main(int argc, char **argv)
  }
  CHECK(gear_open(&session, owner), "owner record did not open");
  CHECK(!gear_open(&reopened, owner), "same owner admitted twice");
- if (!strcmp(case_name,"native-hub-deposit")) {
+ if (!strcmp(case_name,"native-sale")) {
+  byte sold[GEAR_ID_BYTES];unsigned long generation;
+  earn(2);
+  memcpy(sold,session.record.items[0].id,sizeof(sold));generation=session.record.generation;
+  CHECK(gear_sell_weapon(&session,sold,generation),"sale failed");
+  CHECK(!gear_sell_weapon(&session,sold,generation),"stale sale repeated");
+ } else if (!strcmp(case_name,"native-sale-read")) {
+  CHECK(session.record.count==1&&session.record.credits==GEAR_WEAPON_SALE_CREDITS&&
+   session.record.items[0].equipment.rounds_loaded[0]==6,"sale did not survive a fresh process exactly once");
+ } else if (!strcmp(case_name,"sale-write")) {
+  byte sold[GEAR_ID_BYTES];unsigned long generation;
+  earn(1);
+  capture(1);
+  CHECK(gear_deposit(&session,&inventory,objects),"fresh deposit failed");
+  memcpy(sold,session.record.items[1].id,sizeof(sold));
+  CHECK(!gear_sell_weapon(&session,sold,session.record.generation)&&!session.record.credits,"hub starter sold for credits");
+  memcpy(sold,session.record.items[0].id,sizeof(sold));generation=session.record.generation;
+  fail_write=TRUE;
+  CHECK(!gear_sell_weapon(&session,sold,generation)&&session.record.count==2&&!session.record.credits,
+   "failed sale removed gear or credited balance");
+  fail_write=FALSE;publish_failure=TRUE;
+  CHECK(gear_sell_weapon(&session,sold,generation)&&session.pending,"published sale lost its intent");
+  publish_failure=FALSE;
+  CHECK(!gear_sell_weapon(&session,sold,generation)&&session.record.credits==GEAR_WEAPON_SALE_CREDITS&&
+   session.record.count==1,"retry applied sale more than once");
+ } else if (!strcmp(case_name,"native-legacy-read")) {
+  CHECK(session.record.count==2&&!session.record.credits&&session.record.items[0].recovered&&
+   session.record.items[1].equipment.rounds_loaded[0]==5,"legacy equipment or default balance changed");
+ } else if (!strcmp(case_name,"native-hub-deposit")) {
   capture(2);
   CHECK(!session.record.count&&gear_deposit(&session,&inventory,objects),"native hub deposit failed");
   CHECK(gear_select_weapon(&session,1),"native bank selection failed");

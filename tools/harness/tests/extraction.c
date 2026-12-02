@@ -4328,6 +4328,24 @@ int main(int argc,char **argv)
    weapon_get(units[0].unit.weapon_object_indices[1])->weapon.magazines[0].rounds_loaded==3,"native grant/reopen ignored secondary selection");
   escape(0);extraction_reset();advance(1);touch(0,0);
   CHECK(run(0)->gear.record.reserved_count==2&&!memcmp(secondary,run(0)->gear.record.reserved[1].id,sizeof(secondary)),"recovery/redeployment changed secondary identity");
+ } else if(!strcmp(case_name,"gear-bank-sale")) {
+  touch(0,0);pickup(0,1);escape(0);
+  CHECK(run(0)->gear.record.count==1&&run(0)->gear.record.items[0].recovered,"escape did not supply a sellable weapon");
+  units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+  input_queues[0].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,0);
+  units[0].unit.control_flags=0;input_queues[0].latched_control_flags=0;touch(2,0);
+  units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+  input_queues[0].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,0);
+  CHECK(run(0)->gear_sale_at&&!run(0)->gear.record.credits,"sale preview spent the weapon");
+  touch(2,0);
+  CHECK(run(0)->gear.record.count==1,"quick repeat bypassed sale confirmation delay");
+  units[0].unit.control_flags=0;input_queues[0].latched_control_flags=0;touch(2,0);
+  CHECK(!run(0)->gear_sale_at&&run(0)->gear.record.count==1,"cancelling removed gear");
+  units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+  input_queues[0].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,0);
+  advance(31);touch(2,0);
+  CHECK(!run(0)->gear.record.count&&run(0)->gear.record.credits==GEAR_WEAPON_SALE_CREDITS,
+   "confirmed terminal sale did not exchange exactly one weapon");
  } else if(!strcmp(case_name,"gear-bank")) {
   byte rifle[GEAR_ID_BYTES],pistol[GEAR_ID_BYTES];unsigned long generation;
   a=pickup(0,1);pickup(0,2);weapon_get(a)->weapon.magazines[0].rounds_loaded=3;
