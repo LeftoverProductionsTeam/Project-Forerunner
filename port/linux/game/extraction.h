@@ -87,6 +87,7 @@ enum extraction_terminal_action
 	_extraction_terminal_deploy,
 	_extraction_terminal_deploy_starter
 };
+enum { EXTRACTION_REPORT_LINE_LENGTH = 58, EXTRACTION_REPORT_MAX_PAGES = 6 };
 #if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
 struct extraction_terminal_item
 {
@@ -99,6 +100,9 @@ struct extraction_terminal_view
 	unsigned long generation, credits;
 	short count, grenades[2];
 	char primary[48], secondary[48];
+	short report_pages;
+	char report_title[EXTRACTION_REPORT_LINE_LENGTH];
+	char report[EXTRACTION_REPORT_MAX_PAGES][2][EXTRACTION_REPORT_LINE_LENGTH];
 	struct extraction_terminal_item items[32];
 };
 boolean ui_widget_request_extraction_terminal(long player, long unit, long control);

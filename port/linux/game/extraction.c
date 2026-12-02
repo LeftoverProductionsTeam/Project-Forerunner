@@ -106,7 +106,7 @@ enum extraction_guidance_route
 
 enum extraction_hud_bank_page
 {
-	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm
+	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm, _extraction_bank_report
 };
 
 enum extraction_hud_bank_row
@@ -135,7 +135,7 @@ struct extraction_run
 	{
 		long unit, control, confirm_after, confirm_until;
 		unsigned long generation;
-		short row, action;
+		short row, action, report_page;
 		enum extraction_hud_bank_page page;
 	} hud_bank;
 	boolean statistics_started, hub_briefed, ground_evacuation;
@@ -1823,44 +1823,19 @@ static char const *extraction_item_name(char const *path)
 	return slash ? slash + 1 : path;
 }
 
-static void extraction_debrief(struct extraction_run *run)
+static short extraction_report_pages(struct extraction_run const *run)
+{
+	return run->report.ready ? run->report.weapon_count + 2 : 1;
+}
+
+/* Report pages are read-only. The authored debrief control can additionally
+ * browse and discard stash items through its existing interaction. */
+static void extraction_report_lines(struct extraction_run const *run, short page,
+	char lines[3][EXTRACTION_REPORT_LINE_LENGTH])
 {
 	struct extraction_report const *report = &run->report;
-	char lines[4][58]; /* Keep the existing remote controller prefix within 62 characters. */
-	short page, pages, report_pages, index;
-	struct player_datum *player = player_try_and_get(run->player);
-	boolean reverse = player && player->local_player_index >= 0 && player->local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
-		!network_chat_notice_visible();
-	/* Retry only an already published save, without advancing its selection.
-	 * A preview may have expired while its confirmed deletion awaited flush. */
-	if (run->gear.pending) (void)gear_loadout_choice(&run->gear);
-	if (run->gear.pending || run->phase == _extraction_settling || run->phase == _extraction_losing ||
-		run->phase == _extraction_cancelling)
-	{
-		extraction_tell(run, "DEBRIEF PENDING | Settlement must finish before results.");
-		return;
-	}
-	run->stash_preview = FALSE;
-	report_pages = report->ready ? report->weapon_count + 2 : 1;
-	pages = report_pages + run->gear.record.count;
-	page = run->report_page % pages;
-	memset(lines, 0, sizeof(lines));
-	if (page >= report_pages)
-	{
-		struct gear_item const *item = &run->gear.record.items[page - report_pages];
-		snprintf(lines[0], sizeof(lines[0]), "STASH %d/%d | %d/%d weapons stored",
-			(int)(page - report_pages + 1), (int)run->gear.record.count, (int)run->gear.record.count, GEAR_CAPACITY);
-		snprintf(lines[1], sizeof(lines[1]), "Weapon: %.45s", extraction_item_name(item->equipment.tag_path));
-		snprintf(lines[2], sizeof(lines[2]), "%s", gear_item_available(&run->gear, item) ?
-			"Compatible with this map and body." : "Unavailable here; safely retained in your stash.");
-		snprintf(lines[3], sizeof(lines[3]), "%s", run->gear.record.phase == _gear_idle ?
-			"Use: next | Crouch-use twice: confirm discard" : "Use: next | Finish this run before discarding");
-		memcpy(run->discard_id, item->id, GEAR_ID_BYTES);
-		run->discard_generation = run->gear.record.generation;
-		run->discard_unit = player ? player->unit_index : NONE;
-		run->stash_preview = TRUE;
-	}
-	else if (!report->ready)
+	memset(lines, 0, 3 * sizeof(lines[0]));
+	if (!report->ready)
 	{
 		snprintf(lines[0], sizeof(lines[0]), "DEBRIEF | %s",
 			run->gear.record.outcome == _gear_escaped ? "LAST RUN RECOVERED" :
@@ -1869,12 +1844,10 @@ static void extraction_debrief(struct extraction_run *run)
 			(int)run->gear.record.count, GEAR_CAPACITY, (int)run->gear.record.grenades[0], (int)run->gear.record.grenades[1]);
 		snprintf(lines[2], sizeof(lines[2]), "%s", run->gear.record.outcome == _gear_no_outcome ?
 			"No completed operation yet. Deploy from the hub." : "Previous-session item details are unavailable.");
-		snprintf(lines[3], sizeof(lines[3]), "Use: browse stash | Loadout: prepare your next run");
 	}
 	else
 	{
-		run->report.announced = TRUE;
-		snprintf(lines[0], sizeof(lines[0]), "DEBRIEF %d/%d | LAST RUN %s", (int)page + 1, (int)report_pages,
+		snprintf(lines[0], sizeof(lines[0]), "DEBRIEF | LAST RUN %s",
 			report->outcome == _gear_escaped ? "RECOVERED" : "PERSONAL GEAR LOST");
 		if (!page)
 		{
@@ -1911,7 +1884,53 @@ static void extraction_debrief(struct extraction_run *run)
 			snprintf(lines[1], sizeof(lines[1]), "Combat totals unavailable for this run.");
 			snprintf(lines[2], sizeof(lines[2]), "No combat totals are inferred from recovered equipment.");
 		}
-		snprintf(lines[3], sizeof(lines[3]), "Use: next page/stash | Loadout terminal: prepare run");
+	}
+}
+
+static void extraction_debrief(struct extraction_run *run)
+{
+	struct extraction_report const *report = &run->report;
+	char lines[4][EXTRACTION_REPORT_LINE_LENGTH]; /* Keep the existing remote controller prefix within 62 characters. */
+	short page, pages, report_pages, index;
+	struct player_datum *player = player_try_and_get(run->player);
+	boolean reverse = player && player->local_player_index >= 0 && player->local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
+		!network_chat_notice_visible();
+	/* Retry only an already published save, without advancing its selection.
+	 * A preview may have expired while its confirmed deletion awaited flush. */
+	if (run->gear.pending) (void)gear_loadout_choice(&run->gear);
+	if (run->gear.pending || run->phase == _extraction_settling || run->phase == _extraction_losing ||
+		run->phase == _extraction_cancelling)
+	{
+		extraction_tell(run, "DEBRIEF PENDING | Settlement must finish before results.");
+		return;
+	}
+	run->stash_preview = FALSE;
+	report_pages = extraction_report_pages(run);
+	pages = report_pages + run->gear.record.count;
+	page = run->report_page % pages;
+	memset(lines, 0, sizeof(lines));
+	if (page >= report_pages)
+	{
+		struct gear_item const *item = &run->gear.record.items[page - report_pages];
+		snprintf(lines[0], sizeof(lines[0]), "STASH %d/%d | %d/%d weapons stored",
+			(int)(page - report_pages + 1), (int)run->gear.record.count, (int)run->gear.record.count, GEAR_CAPACITY);
+		snprintf(lines[1], sizeof(lines[1]), "Weapon: %.45s", extraction_item_name(item->equipment.tag_path));
+		snprintf(lines[2], sizeof(lines[2]), "%s", gear_item_available(&run->gear, item) ?
+			"Compatible with this map and body." : "Unavailable here; safely retained in your stash.");
+		snprintf(lines[3], sizeof(lines[3]), "%s", run->gear.record.phase == _gear_idle ?
+			"Use: next | Crouch-use twice: confirm discard" : "Use: next | Finish this run before discarding");
+		memcpy(run->discard_id, item->id, GEAR_ID_BYTES);
+		run->discard_generation = run->gear.record.generation;
+		run->discard_unit = player ? player->unit_index : NONE;
+		run->stash_preview = TRUE;
+	}
+	else
+	{
+		extraction_report_lines(run, page, lines);
+		if (report->ready) run->report.announced = TRUE;
+		snprintf(lines[3], sizeof(lines[3]), "%s", report->ready ?
+			"Use: next page/stash | Loadout terminal: prepare run" :
+			"Use: browse stash | Loadout: prepare your next run");
 	}
 	run->report_page = (page + 1) % pages;
 	/* The inherited HUD and chat backends have opposite record ordering. */
@@ -2114,7 +2133,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	else if (back)
 	{
 		if (run->hud_bank.page == _extraction_bank_confirm) run->hud_bank.page = _extraction_bank_actions;
-		else if (run->hud_bank.page == _extraction_bank_actions) run->hud_bank.page = _extraction_bank_items;
+		else if (run->hud_bank.page == _extraction_bank_actions || run->hud_bank.page == _extraction_bank_report)
+			run->hud_bank.page = _extraction_bank_items;
 		else
 		{
 			run->hud_bank.page = _extraction_bank_closed;
@@ -2122,6 +2142,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			return;
 		}
 	}
+	else if (run->hud_bank.page == _extraction_bank_report)
+		run->hud_bank.report_page = (run->hud_bank.report_page + 1) % extraction_report_pages(run);
 	else if (run->hud_bank.page == _extraction_bank_confirm)
 	{
 		if (!choose || now > run->hud_bank.confirm_until)
@@ -2159,6 +2181,11 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		}
 	}
 	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) % (_extraction_bank_first_weapon + record->count + 2);
+	else if (run->hud_bank.row == _extraction_bank_summary)
+	{
+		run->hud_bank.page = _extraction_bank_report;
+		run->hud_bank.report_page = 0;
+	}
 	else if (run->hud_bank.row == _extraction_bank_deposit)
 	{
 		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_deposit, NONE, NONE);
@@ -2184,6 +2211,16 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	}
 
 	run->hud_bank.generation = record->generation;
+	if (run->hud_bank.page == _extraction_bank_report)
+	{
+		char lines[3][EXTRACTION_REPORT_LINE_LENGTH];
+		extraction_report_lines(run, run->hud_bank.report_page, lines);
+		extraction_tell(run, "Use: next report page | Crouch + Use: back");
+		extraction_tell(run, lines[2]);
+		extraction_tell(run, lines[1]);
+		extraction_tell(run, lines[0]);
+		return;
+	}
 	index = run->hud_bank.row - _extraction_bank_first_weapon;
 	type = index - record->count;
 	if (run->hud_bank.page == _extraction_bank_confirm)
@@ -2211,7 +2248,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			snprintf(title, sizeof(title), "Deposit carried equipment");
 		else
 			snprintf(title, sizeof(title), "GEAR BANK | %d weapons | %lu credits", (int)record->count, record->credits);
-		extraction_tell(run, "Use: next | Reload/Light + Use: select");
+		extraction_tell(run, run->hud_bank.row == _extraction_bank_summary ?
+			"Use: next | Reload/Light + Use: report" : "Use: next | Reload/Light + Use: select");
 		if (feedback) extraction_tell(run, feedback);
 		else if (!run->hud_bank.row)
 		{
@@ -3110,6 +3148,14 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 		entry->spare = item->equipment.rounds_reserve[0];
 		entry->available = gear_item_available(&run->gear, item);
 		entry->recovered = item->recovered;
+	}
+	view->report_pages = MIN(extraction_report_pages(run), EXTRACTION_REPORT_MAX_PAGES);
+	for (index = 0; index < view->report_pages; index++)
+	{
+		char lines[3][EXTRACTION_REPORT_LINE_LENGTH];
+		extraction_report_lines(run, index, lines);
+		if (!index) memcpy(view->report_title, lines[0], sizeof(view->report_title));
+		memcpy(view->report[index], &lines[1], sizeof(view->report[index]));
 	}
 	view->primary[0] = view->secondary[0] = 0;
 	if (!run->gear.pending && game_modes_inventory_grenade_room(player, run->gear.grenade_room) &&

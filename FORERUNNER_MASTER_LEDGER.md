@@ -303,7 +303,9 @@ The host-owned gear record remains authoritative. Online guests and
 split-screen players open the equivalent per-player HUD workflow with one Use.
 Both interfaces can launch a run with the selected loadout or keep the stash
 banked. Regional multiplayer maps lacking dedicated loadout controls use the
-faction terminal in each base. Authored Deploy controls and field calls remain
+faction terminal in each base. The Report tab also shows the last outcome and
+current-session recovered or lost gear and combat totals. The HUD workflow
+opens the same report from the gear-bank summary. Authored Deploy controls and field calls remain
 available at their existing locations.
 
 Extraction store acceptance remains open. Purchases and physical delivery of

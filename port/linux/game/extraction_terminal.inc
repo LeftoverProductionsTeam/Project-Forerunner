@@ -14,12 +14,12 @@ enum
 
 enum extraction_terminal_tab
 {
-	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_store,
+	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_report, _extraction_tab_store,
 	NUMBER_OF_EXTRACTION_TABS
 };
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_deploy };
 
-static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "SUPPLY STORE" };
+static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE" };
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell for 25 credits" };
 static struct
 {
@@ -250,9 +250,20 @@ static void extraction_panel_render(void)
 	else if (extraction_panel.tab == _extraction_tab_stash)
 		snprintf(info, sizeof(info), "%d / %d weapons | %d frag | %d plasma", view->count, (int)NUMBEROF(view->items),
 			view->grenades[0], view->grenades[1]);
+	else if (extraction_panel.tab == _extraction_tab_report)
+		snprintf(info, sizeof(info), "%s", view->report_title);
 	else
 		snprintf(info, sizeof(info), "This map has no supply deliveries.");
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_LEFT, 119, UI_ALIGN_LEFT, info);
+	if (extraction_panel.tab == _extraction_tab_report)
+	{
+		for (row = 0; row < view->report_pages; row++)
+		{
+			ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 10, y, UI_ALIGN_LEFT, view->report[row][0]);
+			ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT + 10, y + 15, UI_ALIGN_LEFT, view->report[row][1]);
+			y += 35;
+		}
+	}
 
 	extraction_panel.first = (short)PIN(extraction_panel.first,
 		MAX(extraction_panel.row - EXTRACTION_PANEL_VISIBLE + 1, 0), extraction_panel.row);
@@ -298,7 +309,10 @@ static void extraction_panel_render(void)
 	if (!status && extraction_panel.tab == _extraction_tab_loadout && extraction_panel.page == _extraction_page_list)
 		status = count ? "Select a weapon to assign it to a deployment slot." : "Deposit a weapon to prepare your next deployment.";
 	if (status) ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_STATUS, UI_ALIGN_LEFT, status);
-	ui_style_prompts(EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_PROMPTS, 13.f, prompts, NUMBEROF(prompts), NULL, NULL);
+	if (extraction_panel.tab == _extraction_tab_report)
+		ui_style_prompts(EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_PROMPTS, 13.f, prompts + 1, 1, NULL, NULL);
+	else
+		ui_style_prompts(EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_PROMPTS, 13.f, prompts, NUMBEROF(prompts), NULL, NULL);
 	ui_style_theme(theme);
 	ui_overlay_layer(0);
 }

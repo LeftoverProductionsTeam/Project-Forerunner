@@ -4360,6 +4360,20 @@ int main(int argc,char **argv)
    !strncmp(split?local_notice_history[(local_notices-1)%4]:last_remote_notice,prefix,5),
    "ordinary Use did not show the correct player's terminal");
   CHECK(split?remote_notices==remote_before:local_notices==host_before,"terminal notice crossed machines");
+  {
+   unsigned long guest_generation=run(1)->gear.record.generation;
+   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+   CHECK(run(1)->hud_bank.page==_extraction_bank_report&&!run(1)->hud_bank.report_page&&
+    strstr(split?local_notice_history[(local_notices-1)%4]:last_remote_notice,"LAST RUN RECOVERED"),
+    "terminal did not show the requesting player's completed run");
+   input_queues[1].latched_control_flags=0;touch(2,1);
+   CHECK(run(1)->hud_bank.report_page==1,"operation report did not page through recovered equipment");
+   units[1].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);touch(2,1);
+   units[1].unit.control_flags=0;
+   CHECK(run(1)->hud_bank.page==_extraction_bank_items&&!run(1)->hud_bank.row&&
+    run(1)->gear.record.generation==guest_generation&&run(0)->gear.record.generation==generation,
+    "reading a report wrote a stash or could not return to the gear bank");
+  }
   a=pickup(1,1);touch(2,1);
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   CHECK(!weapon_try_and_get(a)&&run(1)->gear.record.count==3,"HUD deposit did not move carried gear");
