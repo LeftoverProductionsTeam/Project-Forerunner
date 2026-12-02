@@ -4,6 +4,7 @@
 #include "harness.h"
 #include <limits.h>
 #include <stdint.h>
+#include <stdarg.h>
 #include <math.h>
 
 #undef match_assert
@@ -68,7 +69,7 @@ struct object_datum {
     struct {long parent_object_index,first_child_object_index,next_object_index,first_cluster_reference_index;short type;
         real_point3d position,bounding_sphere_center;real bounding_sphere_radius;
         unsigned long flags,damage_flags;struct location location;} object;
-    long weapon;short ammunition;
+    long definition_index,weapon;short ammunition;
     struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];} unit;
 };
 #define biped_datum object_datum
@@ -1051,6 +1052,18 @@ static boolean object_transfer_root_to_bsp(long root, short bsp)
 static void object_types_place_regional_bsp(short bsp, struct structure_bsp const *structure)
 {CHECK(structure != NULL && bsp != global_structure_bsp_index,"invalid regional placement request");}
 #include "queue_regional_bsp_switch.inc"
+static long players_bsp_report_ticks[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+static unsigned regional_report_count;
+static char regional_report[384];
+
+static void platform_log(char const *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vsnprintf(regional_report, sizeof(regional_report), format, args);
+    va_end(args);
+    regional_report_count++;
+}
 #include "queue_bsp_switch.inc"
 
 static long vote_excluded_player = NONE, vote_crossers, voted_players[2];
@@ -1509,7 +1522,14 @@ int main(int argc,char **argv)
         regional_test_other_root_bsp = old;
         host_player_structure_bsps[0] = host_player_structure_bsps[1] = old;
         main_globals.switch_to_structure_bsp_index = NONE;
+        memset(players_bsp_report_ticks, NONE, sizeof(players_bsp_report_ticks));
         player_queue_structure_bsp_switch(&people[0], units[2]);
+        CHECK(regional_report_count == 1 && strstr(regional_report, "result=destination_unavailable") &&
+              strstr(regional_report, "switch=0 volume=0 from=") && strstr(regional_report, "root="),
+              "missing authored switch context: %s", regional_report);
+        player_queue_structure_bsp_switch(&people[0], units[2]);
+        CHECK(regional_report_count == 1, "same tick flooded the transfer log");
+        ticks += 5 * TICKS_PER_SECOND;
         CHECK(!transferred_roots && global_structure_bsp_index == old,
               "host moved the vehicle before destination geometry was available");
         preview_available = TRUE;
@@ -1518,12 +1538,16 @@ int main(int argc,char **argv)
         player_queue_structure_bsp_switch(&people[0], units[2]);
         CHECK(!transferred_roots && regional_test_root_bsp == old,
               "blocked vehicle envelope changed the source region");
+        CHECK(regional_report_count == 2 && strstr(regional_report, "result=contact_changed"),
+              "collision diagnostic did not identify new contact: %s", regional_report);
         bsp_vehicle_contacts[destination] = 0;
         player_queue_structure_bsp_switch(&people[0], units[2]);
         CHECK(transferred_roots == 1 && regional_test_root_bsp == destination &&
               regional_test_other_root_bsp == old && global_structure_bsp_index == old &&
               main_globals.switch_to_structure_bsp_index == NONE,
               "host changed another player's region or requested a shared switch");
+        CHECK(regional_report_count == 3 && strstr(regional_report, "result=transferred"),
+              "success missing after a rate-limited failure: %s", regional_report);
         CHECK(host_player_structure_bsps[0] == NONE && host_player_structure_bsps[1] == old &&
               objects[0].object.parent_object_index == units[2],
               "transfer disturbed another client's input readiness or unseated the rider");
@@ -1675,7 +1699,7 @@ int main(int argc,char **argv)
         parked->object.bounding_sphere_center.x=3.f;
         parked->object.flags|=FLAG(_object_outside_of_map_bit);
         parked->object.location.cluster_index=NONE;
-        game_engine_set_regional_projectile_bsp(units[3],old);
+        game_engine_set_regional_object_bsp(units[3],old);
         scenario.type=_scenario_type_multiplayer;
         mcc_loaded=TRUE;
         global_structure_bsp_index=old;

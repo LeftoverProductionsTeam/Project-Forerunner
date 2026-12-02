@@ -103,7 +103,7 @@ def generated(fault=None):
          '\n' + '\n'.join(function(read('source/game/game_engine.c'), name) for name in
             ('game_engine_equipment_item_at_pad', 'game_engine_stocked_equipment_home',
              'game_engine_equipment_item_parked', 'game_engine_vehicle_empty',
-             'game_engine_set_regional_projectile_bsp', 'game_engine_record_regional_object',
+             'game_engine_set_regional_object_bsp', 'game_engine_record_regional_object',
              'game_engine_object_recorded_bsp',
              'game_engine_object_parked', 'game_engine_object_parked_for_unit',
              'game_engine_update_item_spawn_in_bsp', 'game_engine_update_item_spawn')) + '\n' +
@@ -131,8 +131,8 @@ def generated(fault=None):
             'continuous_bsp_route_contains', 'player_bsp_continuous_route_contains', 'players_position_crosses_bsp_route',
             'player_bsp_crossing_root',
             'players_occupied_regional_bsps', 'players_update_regional_bsp_holds', 'players_regional_crossing_active', 'players_coop_pending_continuous_bsp_switch', 'player_root_bsp_contacts',
-            'player_root_blocked_in_destination',
-            'players_capture_bsp_crossing_clearance', 'player_root_bsp_crossing_clear', 'players_continuous_bsp_crossing_valid',
+            'player_root_destination_blocker',
+            'players_capture_bsp_crossing_clearance', 'player_root_bsp_crossing_failure', 'players_continuous_bsp_crossing_valid',
             'players_coop_can_activate_structure_bsp',
             'players_vehicle_has_living_rider', 'players_coop_vehicle_passenger_crossing_bsp')) + '\n' + reconnect + '\n' + rescue),
         ('region_location.inc', '\n'.join(function(read('source/scenario/scenario.c'), name) for name in
@@ -142,7 +142,7 @@ def generated(fault=None):
         ('loader.inc', function(read('source/scenario/scenario.c'), 'scenario_switch_structure_bsp')),
         ('scripted_bsp.inc', function(read('source/hs/hs.c'), 'scenario_switch_structure_bsp_evaluate')),
         ('queue_bsp_switch.inc', '\n'.join(function(players, name) for name in
-            ('player_transfer_regional_root', 'player_queue_structure_bsp_switch'))),
+            ('player_report_regional_crossing', 'player_transfer_regional_root', 'player_queue_structure_bsp_switch'))),
         ('queue_regional_bsp_switch.inc', function(players, 'players_queue_regional_bsp_switch')),
         ('majority_bsp_vote.inc', '\n'.join(function(players, name) for name in
             ('players_coop_bsp_switch_majority', 'players_coop_finish_bsp_switch'))),
