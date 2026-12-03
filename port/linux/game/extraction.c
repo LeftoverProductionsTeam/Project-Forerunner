@@ -32,13 +32,17 @@
 #include "objects/object_types.h"
 #include "objects/damage.h"
 #include "physics/collisions.h"
+#include "physics/collision_bsp.h"
+#include "physics/collision_bsp_definitions.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
+#include "structures/structure_bsp_definitions.h"
 #include "tag_files/files.h"
 #include "tag_files/tag_groups.h"
 #include "tag_files/tag_files.h"
 #include "units/biped_definitions.h"
 #include "items/weapons.h"
+#include "items/equipment_definitions.h"
 #include "items/weapon_definitions.h"
 #include "units/units.h"
 #include "units/vehicles.h"
@@ -106,7 +110,7 @@ enum extraction_guidance_route
 
 enum extraction_hud_bank_page
 {
-	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm, _extraction_bank_report, _extraction_bank_carried
+	_extraction_bank_closed, _extraction_bank_items, _extraction_bank_actions, _extraction_bank_confirm, _extraction_bank_report, _extraction_bank_carried, _extraction_bank_order
 };
 
 enum extraction_hud_bank_row
@@ -250,6 +254,37 @@ static enum
 } extraction_solo_launch;
 
 static struct extraction_run extraction_runs[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+
+struct extraction_supply_flight
+{
+	char const *dispatch, *cancel, *busy, *delivered, *aborted, *cargo;
+	short bsp;
+};
+
+static struct extraction_supply_flight const extraction_supply_flights[] = {
+	{ "supply_unsc_dispatch", "supply_unsc_cancel", "supply_unsc_busy",
+		"supply_unsc_delivered", "supply_unsc_aborted", "supply_unsc_cargo", 0 },
+	{ "supply_cov_dispatch", "supply_cov_cancel", "supply_cov_busy",
+		"supply_cov_delivered", "supply_cov_aborted", "supply_cov_cargo", 11 }
+};
+
+struct extraction_supply_order
+{
+	boolean enabled, active, cancelling;
+	short cargo, delivered, aborted, product;
+	long buyer;
+	byte owner[GEAR_ID_BYTES];
+};
+
+static struct extraction_supply_order extraction_supply_orders[NUMBEROF(extraction_supply_flights)];
+
+struct extraction_supply_product const extraction_supply_catalog[EXTRACTION_SUPPLY_PRODUCTS] = {
+	{ "Overshield", "powerups\\over shield", 25, EQUIPMENT_DEFINITION_TAG },
+	{ "Rocket launcher", "weapons\\rocket launcher\\rocket launcher", 50, WEAPON_DEFINITION_TAG },
+	{ "Warthog", "vehicles\\warthog\\mp_warthog", 100, VEHICLE_DEFINITION_TAG }
+};
+
+static void extraction_bind_supply(void);
 
 /* Medical state is transient host authority, not a second save or inventory.
  * A native death is never cleared. New bodies/full player handles get new state. */
@@ -803,6 +838,7 @@ void extraction_reset(void)
 	short index;
 	for (index = 0; index < NUMBEROF(extraction_runs); index++) extraction_run_close(&extraction_runs[index]);
 	memset(&extraction, 0, sizeof(extraction));
+	memset(extraction_supply_orders, 0, sizeof(extraction_supply_orders));
 	for (index = 0; index < NUMBEROF(extraction.squads); index++)
 		extraction.squads[index].name = extraction.squads[index].ready_group = NONE;
 	extraction.deploy_name = extraction.activate_name = extraction.loadout_name = extraction.debrief_name = extraction.zone = extraction.return_zone = NONE;
@@ -1817,6 +1853,7 @@ finished:
 			extraction_notice("SURVIVAL GEAR UNAVAILABLE | Endless recovery needs unique native hub controls and extraction/return zones. No stash reserved.");
 		return;
 	}
+	if (extraction.admitted) extraction_bind_supply();
 	if (extraction.admitted && ground_routes) extraction_bind_guidance();
 	if (extraction.admitted && !extraction.suspended && global_scenario->type == _scenario_type_solo)
 		extraction_notice("HUB | Use the deployment control to begin. No raid timer.");
@@ -1824,6 +1861,166 @@ finished:
 		extraction_notice("Extraction unavailable: check native hub controls/zones, starts, dropships and optional faction controls/profiles.");
 }
 
+
+static boolean extraction_supply_script(char const *name)
+{
+	short index = hs_find_script_by_name(name);
+	struct hs_script const *script;
+	if (index == NONE || hs_scenario_script_disabled(index)) return FALSE;
+	script = TAG_BLOCK_GET_ELEMENT(&global_scenario->hs_scripts, index, struct hs_script);
+	return script->script_type == _hs_script_static && script->return_type == _hs_type_void;
+}
+
+static void extraction_bind_supply(void)
+{
+	short faction;
+	if (!extraction.regional_receipt_valid || !scenario_uses_regional_gameplay(global_scenario)) return;
+	for (faction = 0; faction < NUMBEROF(extraction_supply_orders); faction++)
+	{
+		struct extraction_supply_flight const *flight = &extraction_supply_flights[faction];
+		struct extraction_supply_order *order = &extraction_supply_orders[faction];
+		order->cargo = extraction_guidance_binding(flight->cargo);
+		order->enabled = order->cargo != NONE &&
+			extraction_supply_script(flight->dispatch) && extraction_supply_script(flight->cancel) &&
+			hs_runtime_port_scenario_boolean(flight->busy) != NONE &&
+			device_group_find_named(flight->delivered, &order->delivered) &&
+			device_group_find_named(flight->aborted, &order->aborted) && order->delivered != order->aborted;
+	}
+}
+
+static boolean extraction_supply_released(struct extraction_supply_order const *order)
+{
+	return device_group_get_value(order->delivered) >= 0.5f;
+}
+
+static long extraction_supply_definition(short product)
+{
+	struct extraction_supply_product const *item = &extraction_supply_catalog[product];
+	return tag_loaded(item->group, item->path);
+}
+
+static long extraction_supply_spawn(short faction, struct extraction_supply_order const *order)
+{
+	struct extraction_supply_flight const *flight = &extraction_supply_flights[faction];
+	struct structure_bsp const *structure = scenario_structure_bsp_try_and_get(flight->bsp);
+	struct scenario_cutscene_flag const *flag =
+		TAG_BLOCK_GET_ELEMENT(&global_scenario->cutscene_flags, order->cargo, struct scenario_cutscene_flag);
+	struct object_placement_data placement;
+	struct collision_bsp_test_vector_result floor;
+	real_vector3d down = { 0.f, 0.f, -24.f };
+	real_point3d origin = flag->position;
+	long definition = extraction_supply_definition(order->product);
+
+	if (definition == NONE || !structure || !structure->collision_bsp.count) return NONE;
+	origin.z += 0.1f;
+	if (!collision_bsp_test_vector(FLAG(_collision_test_front_facing_surfaces_bit),
+		TAG_BLOCK_GET_ELEMENT(&structure->collision_bsp, 0, struct collision_bsp),
+		0, NULL, &origin, &down, 1.f, &floor)) return NONE;
+
+	object_placement_data_new(&placement, definition, NONE);
+	placement.position = origin;
+	placement.position.z += down.k * floor.t + 0.35f;
+	vector3d_from_angle(&placement.forward, flag->facing.yaw);
+	return object_new_in_bsp(&placement, flight->bsp, structure);
+}
+
+static struct extraction_run *extraction_supply_buyer(struct extraction_supply_order const *order, short faction)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(order->buyer);
+	struct player_datum const *player = player_try_and_get(order->buyer);
+	struct extraction_run *run;
+	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs)) || !player || player->quit_out_of_game ||
+		extraction_faction((short)player->team_index) != faction) return NULL;
+	run = &extraction_runs[slot];
+	return run->player == order->buyer && !memcmp(order->owner, run->owner, sizeof(order->owner)) ? run : NULL;
+}
+
+static void extraction_update_supply(void)
+{
+	short faction;
+	for (faction = 0; faction < NUMBEROF(extraction_supply_orders); faction++)
+	{
+		struct extraction_supply_flight const *flight = &extraction_supply_flights[faction];
+		struct extraction_supply_order *order = &extraction_supply_orders[faction];
+		struct extraction_run *run;
+		unsigned long price;
+		long payload;
+		if (!order->active) continue;
+
+		run = extraction_supply_buyer(order, faction);
+		if (!extraction_supply_released(order))
+		{
+			if (device_group_get_value(order->aborted) >= 0.5f ||
+				hs_runtime_port_scenario_boolean(flight->busy) == FALSE)
+			{
+				order->active = FALSE;
+				if (run) extraction_tell(run, order->cancelling ?
+					"Supply order cancelled. No charge." : "Supply flight aborted. No charge.");
+			}
+			else if (!run && !order->cancelling)
+			{
+				order->cancelling = TRUE;
+				hs_evaluate_by_name(flight->cancel);
+			}
+			continue;
+		}
+
+		/* Consume the release once. Do not leave a payload in the world if
+		 * placement or the existing atomic wallet update fails. */
+		order->active = FALSE;
+		if (!run) continue;
+		price = extraction_supply_catalog[order->product].price;
+		payload = NONE;
+		if (gear_ready_at_hub(&run->gear) && run->gear.record.credits >= price)
+			payload = extraction_supply_spawn(faction, order);
+		if (payload == NONE || !gear_spend_credits(&run->gear, price))
+		{
+			if (payload != NONE) object_delete(payload);
+			extraction_tell(run, "Supply delivery failed. No charge.");
+			continue;
+		}
+		extraction_tell(run, "Supplies delivered at your faction cargo pad.");
+		if (config_string("debug.network_test")[0])
+			platform_log("network test: supply delivery faction %d product %d payload %ld bsp %d credits %lu",
+				faction, order->product, payload, flight->bsp, run->gear.record.credits);
+	}
+}
+
+static char const *extraction_supply_action(struct extraction_run *run, short faction, boolean cancel, long product)
+{
+	struct extraction_supply_flight const *flight;
+	struct extraction_supply_order *order;
+	if (!VALID_INDEX(faction, NUMBEROF(extraction_supply_orders)) || !extraction_supply_orders[faction].enabled)
+		return "Supply orders unavailable here.";
+	flight = &extraction_supply_flights[faction];
+	order = &extraction_supply_orders[faction];
+
+	if (cancel)
+	{
+		if (!order->active || extraction_supply_buyer(order, faction) != run) return "You have no active supply order.";
+		if (extraction_supply_released(order)) return "Supplies already released.";
+		if (order->cancelling) return "Cancellation requested.";
+		if (!hs_evaluate_by_name(flight->cancel)) return "Could not request cancellation.";
+		order->cancelling = TRUE;
+		return "Cancellation requested.";
+	}
+
+	if (!VALID_INDEX(product, NUMBEROF(extraction_supply_catalog))) return "Select a supply item.";
+	if (order->active || hs_runtime_port_scenario_boolean(flight->busy) != FALSE) return "A faction supply flight is busy.";
+	if (run->gear.record.credits < extraction_supply_catalog[product].price) return "Insufficient credits.";
+	if (extraction_supply_definition((short)product) == NONE) return "This supply item is unavailable here.";
+	if (!hs_evaluate_by_name(flight->dispatch) || hs_runtime_port_scenario_boolean(flight->busy) != TRUE ||
+		extraction_supply_released(order) || device_group_get_value(order->aborted) >= 0.5f)
+		return "Supply dispatch failed. No charge.";
+
+	order->buyer = run->player;
+	memcpy(order->owner, run->owner, sizeof(order->owner));
+	order->product = (short)product;
+	order->cancelling = FALSE;
+	order->active = TRUE;
+	extraction_tell(run, "Supply aircraft inbound. Collect at your faction cargo pad.");
+	return "Supply aircraft inbound. Collect at your faction cargo pad.";
+}
 
 static char const *extraction_item_name(char const *path)
 {
@@ -2233,6 +2430,12 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 	char const *message;
 	if (!gear_ready_at_hub(&run->gear)) return "Terminal unavailable. Gear kept.";
 	if (run->gear.record.generation != generation) return "Stash changed. Review the updated list.";
+	if (action == _extraction_terminal_supply_buy || action == _extraction_terminal_supply_cancel)
+	{
+		struct player_datum const *player = player_try_and_get(run->player);
+		return extraction_supply_action(run, player ? extraction_faction((short)player->team_index) : NONE,
+			action == _extraction_terminal_supply_cancel, index);
+	}
 	if (action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_starter)
 		return extraction_terminal_deploy(run, unit, action == _extraction_terminal_deploy);
 	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit, NONE, NONE);
@@ -2284,7 +2487,11 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	struct gear_record const *record = &run->gear.record;
 	char const *feedback = NULL;
 	char title[80], text[64];
+	struct player_datum const *player = player_try_and_get(run->player);
+	short faction = player ? extraction_faction((short)player->team_index) : NONE;
 	short index, type, consumables = extraction_owns_map() ? 4 : 2;
+	short first_supply = _extraction_bank_first_weapon + record->count + consumables;
+	boolean supplies = VALID_INDEX(faction, NUMBEROF(extraction_supply_orders)) && extraction_supply_orders[faction].enabled;
 	long now = game_time_get();
 
 	if (unit_get(unit)->object.parent_object_index != NONE)
@@ -2311,7 +2518,7 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	{
 		if (run->hud_bank.page == _extraction_bank_confirm) run->hud_bank.page = _extraction_bank_actions;
 		else if (run->hud_bank.page == _extraction_bank_actions || run->hud_bank.page == _extraction_bank_report ||
-			run->hud_bank.page == _extraction_bank_carried)
+			run->hud_bank.page == _extraction_bank_carried || run->hud_bank.page == _extraction_bank_order)
 			run->hud_bank.page = _extraction_bank_items;
 		else
 		{
@@ -2331,6 +2538,20 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	}
 	else if (run->hud_bank.page == _extraction_bank_report)
 		run->hud_bank.report_page = (run->hud_bank.report_page + 1) % extraction_report_pages(run);
+	else if (run->hud_bank.page == _extraction_bank_order)
+	{
+		if (!choose || now > run->hud_bank.confirm_until)
+		{
+			feedback = "Order not placed.";
+			run->hud_bank.page = _extraction_bank_items;
+		}
+		else if (now >= run->hud_bank.confirm_after)
+		{
+			feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
+				_extraction_terminal_supply_buy, run->hud_bank.row - first_supply, NONE);
+			run->hud_bank.page = _extraction_bank_items;
+		}
+	}
 	else if (run->hud_bank.page == _extraction_bank_confirm)
 	{
 		if (!choose || now > run->hud_bank.confirm_until)
@@ -2367,7 +2588,19 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			run->hud_bank.row = 0;
 		}
 	}
-	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) % (_extraction_bank_first_weapon + record->count + consumables);
+	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) %
+		(first_supply + (supplies ? EXTRACTION_SUPPLY_PRODUCTS + 1 : 0));
+	else if (supplies && run->hud_bank.row >= first_supply)
+	{
+		if (run->hud_bank.row == first_supply + EXTRACTION_SUPPLY_PRODUCTS)
+			feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_supply_cancel, NONE, NONE);
+		else
+		{
+			run->hud_bank.page = _extraction_bank_order;
+			run->hud_bank.confirm_after = now + TICKS_PER_SECOND;
+			run->hud_bank.confirm_until = now + 10 * TICKS_PER_SECOND;
+		}
+	}
 	else if (run->hud_bank.row == _extraction_bank_summary)
 	{
 		run->hud_bank.page = _extraction_bank_report;
@@ -2440,7 +2673,22 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	}
 	index = run->hud_bank.row - _extraction_bank_first_weapon;
 	type = index - record->count;
-	if (run->hud_bank.page == _extraction_bank_confirm)
+	if (supplies && run->hud_bank.row >= first_supply)
+	{
+		short product = run->hud_bank.row - first_supply;
+		if (VALID_INDEX(product, EXTRACTION_SUPPLY_PRODUCTS))
+		{
+			struct extraction_supply_product const *item = &extraction_supply_catalog[product];
+			snprintf(title, sizeof(title), "Order %s | %lu credits (%lu available)", item->label, item->price, record->credits);
+		}
+		else snprintf(title, sizeof(title), "Cancel supply order");
+		if (run->hud_bank.page == _extraction_bank_order)
+			extraction_tell(run, "Wait 1s, then repeat Reload/Light + Use to order.");
+		else
+			extraction_tell(run, "Use: next | Reload/Light + Use: select");
+		extraction_tell(run, feedback ? feedback : "Crouch + Use: back");
+	}
+	else if (run->hud_bank.page == _extraction_bank_confirm)
 	{
 		snprintf(title, sizeof(title), "Sell %.28s for 25 credits?", extraction_item_name(record->items[index].equipment.tag_path));
 		extraction_tell(run, "Wait 1s, then repeat Reload/Light + Use to sell.");
@@ -3369,6 +3617,26 @@ boolean extraction_terminal_active(long player, long unit, long control)
 	return extraction_terminal_run(player, unit, control) != NULL;
 }
 
+static void extraction_terminal_wallet_view(struct extraction_run *run, struct extraction_terminal_view *view)
+{
+	struct player_datum const *player = player_try_and_get(run->player);
+	short faction = player ? extraction_faction((short)player->team_index) : NONE;
+	struct extraction_supply_order const *order =
+		VALID_INDEX(faction, NUMBEROF(extraction_supply_orders)) ? &extraction_supply_orders[faction] : NULL;
+	view->credits = run->gear.record.credits;
+	view->supply_available = order && order->enabled;
+	view->supply_pending = view->supply_available && order->active;
+	view->supply_owned = view->supply_pending && extraction_supply_buyer(order, faction) == run;
+}
+
+boolean extraction_terminal_read_wallet(long player, long unit, long control, struct extraction_terminal_view *view)
+{
+	struct extraction_run *run = extraction_terminal_run(player, unit, control);
+	if (!run || view->generation != run->gear.record.generation) return FALSE;
+	extraction_terminal_wallet_view(run, view);
+	return TRUE;
+}
+
 boolean extraction_terminal_read(long player, long unit, long control, struct extraction_terminal_view *view)
 {
 	struct extraction_run *run = extraction_terminal_run(player, unit, control);
@@ -3376,7 +3644,8 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	short index;
 	if (!run) return FALSE;
 	view->generation = run->gear.record.generation;
-	view->credits = run->gear.record.credits;
+	extraction_terminal_wallet_view(run, view);
+	view->supply_rocket_definition = view->supply_available ? extraction_supply_definition(1) : NONE;
 	view->count = run->gear.record.count;
 	view->overshields_enabled = extraction_owns_map();
 	view->overshields = view->overshields_enabled ? run->gear.record.overshields : 0;
@@ -4602,6 +4871,7 @@ void extraction_update(void)
 		}
 		return;
 	}
+	extraction_update_supply();
 	data_iterator_new(&iterator, player_data);
 	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
 	{

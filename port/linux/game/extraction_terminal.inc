@@ -25,7 +25,7 @@ enum extraction_terminal_tab
 	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_report, _extraction_tab_store,
 	NUMBER_OF_EXTRACTION_TABS
 };
-enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_deploy, _extraction_page_carried };
+enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_purchase, _extraction_page_deploy, _extraction_page_carried };
 
 static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE" };
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
@@ -34,7 +34,7 @@ static struct
 	boolean requested, open, deploy_with_stash, icons_dirty;
 	long player, unit, control;
 	short tab, page, row, first, selected;
-	short sale_row, sale_count, sale_items[GEAR_CAPACITY];
+	short sale_row, sale_count, sale_items[GEAR_CAPACITY], product;
 	unsigned int held;
 	unsigned long opened_at, icons_requested_at, icons_retry_at;
 	struct extraction_terminal_view view;
@@ -89,12 +89,13 @@ static void extraction_icons_build(void)
 	if (extraction_icons.serial < 0x50000000) extraction_icons.serial = 0x50000000;
 	extraction_icons.count = 0;
 	memset(extraction_icons.pixels, 0, sizeof(extraction_icons.pixels));
-	for (slot = 0; slot < view->count + view->report_pages + view->carried.count; slot++)
+	for (slot = 0; slot <= view->count + view->report_pages + view->carried.count; slot++)
 	{
 		int report_row = slot - view->count;
 		long definition = report_row < 0 ? view->items[slot].definition :
 			report_row < view->report_pages ? view->report_definitions[report_row] :
-			view->carried.items[report_row - view->report_pages].definition;
+			report_row < view->report_pages + view->carried.count ?
+			view->carried.items[report_row - view->report_pages].definition : view->supply_rocket_definition;
 		struct bitmap_data const *bitmap = NULL;
 		real_rectangle2d const *clip = NULL;
 		int index, left, top, right, bottom, drawn_width, drawn_height, x, y, dest_x, dest_y;
@@ -199,9 +200,16 @@ static void extraction_panel_tab(short tab)
 	extraction_panel.message = NULL;
 }
 
+static short extraction_panel_supply_rows(void)
+{
+	/* Keep row positions stable when a delivery settles with the panel open. */
+	return extraction_panel.view.supply_available ? EXTRACTION_SUPPLY_PRODUCTS + 1 : 0;
+}
+
 static short extraction_panel_count(void)
 {
-	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_deploy ||
+	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_purchase ||
+		extraction_panel.page == _extraction_page_deploy ||
 		extraction_panel.tab == _extraction_tab_deploy) return 2;
 	if (extraction_panel.page == _extraction_page_actions) return NUMBEROF(extraction_terminal_actions);
 	if (extraction_panel.page == _extraction_page_carried)
@@ -209,7 +217,7 @@ static short extraction_panel_count(void)
 	if (extraction_panel.tab == _extraction_tab_stash)
 		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
-	if (extraction_panel.tab == _extraction_tab_store) return extraction_panel.sale_count;
+	if (extraction_panel.tab == _extraction_tab_store) return extraction_panel_supply_rows() + extraction_panel.sale_count;
 	return 0;
 }
 
@@ -232,6 +240,11 @@ static void extraction_panel_back(void)
 	}
 	else if (extraction_panel.page == _extraction_page_deploy)
 		extraction_panel_tab(_extraction_tab_deploy);
+	else if (extraction_panel.page == _extraction_page_purchase)
+	{
+		extraction_panel.page = _extraction_page_list;
+		extraction_panel.row = extraction_panel.product;
+	}
 	else if (extraction_panel.page == _extraction_page_sale)
 	{
 		if (extraction_panel.tab == _extraction_tab_store)
@@ -269,6 +282,11 @@ static void extraction_panel_choose(void)
 	{
 		if (!row) extraction_panel_apply(extraction_panel.deploy_with_stash ?
 			_extraction_terminal_deploy : _extraction_terminal_deploy_starter, NONE, NONE);
+		else extraction_panel_back();
+	}
+	else if (extraction_panel.page == _extraction_page_purchase)
+	{
+		if (!row) extraction_panel_apply(_extraction_terminal_supply_buy, extraction_panel.product, NONE);
 		else extraction_panel_back();
 	}
 	else if (extraction_panel.page == _extraction_page_sale)
@@ -312,8 +330,22 @@ static void extraction_panel_choose(void)
 	}
 	else if (extraction_panel.tab == _extraction_tab_store)
 	{
+		if (row < extraction_panel_supply_rows())
+		{
+			if (row == EXTRACTION_SUPPLY_PRODUCTS)
+				extraction_panel_apply(_extraction_terminal_supply_cancel, NONE, NONE);
+			else
+			{
+				extraction_panel.product = row;
+				extraction_panel.page = _extraction_page_purchase;
+				extraction_panel.row = 1;
+				extraction_panel.first = 0;
+				extraction_panel.message = NULL;
+			}
+			return;
+		}
 		extraction_panel.sale_row = row;
-		extraction_panel.selected = extraction_panel.sale_items[row];
+		extraction_panel.selected = extraction_panel.sale_items[row - extraction_panel_supply_rows()];
 		extraction_panel.page = _extraction_page_sale;
 		extraction_panel.row = 1; /* Cancel is the safe default. */
 		extraction_panel.first = 0;
@@ -406,6 +438,12 @@ static void extraction_panel_render(void)
 	float y = EXTRACTION_PANEL_LIST;
 	int theme;
 	if (!extraction_panel.open || !ui_overlay_available() || guide_active()) return;
+	if (!extraction_terminal_read_wallet(extraction_panel.player, extraction_panel.unit, extraction_panel.control, &extraction_panel.view) &&
+		!extraction_panel_refresh())
+	{
+		extraction_panel_close();
+		return;
+	}
 	if (extraction_panel.icons_dirty && system_milliseconds() >= extraction_panel.icons_retry_at) extraction_icons_build();
 	count = extraction_panel_count();
 	ui_overlay_layer(4);
@@ -423,6 +461,11 @@ static void extraction_panel_render(void)
 		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_with_stash ?
 			"Deploy with selected gear? Gear taken into the run is at risk." :
 			"Deploy with the stash safely banked?");
+	else if (extraction_panel.page == _extraction_page_purchase)
+	{
+		struct extraction_supply_product const *item = &extraction_supply_catalog[extraction_panel.product];
+		snprintf(info, sizeof(info), "Order %s for %lu credits?", item->label, item->price);
+	}
 	else if (extraction_panel.page == _extraction_page_sale)
 		snprintf(info, sizeof(info), "Sell %.34s for %d credits?",
 			view->items[extraction_panel.selected].name, GEAR_WEAPON_SALE_CREDITS);
@@ -439,7 +482,7 @@ static void extraction_panel_render(void)
 	else if (extraction_panel.tab == _extraction_tab_report)
 		snprintf(info, sizeof(info), "%s", view->report_title);
 	else
-		snprintf(info, sizeof(info), "Sell recovered weapons");
+		snprintf(info, sizeof(info), "%s", view->supply_available ? "Order supplies or sell recovered weapons" : "Sell recovered weapons");
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_LEFT, 119, UI_ALIGN_LEFT, info);
 	if (extraction_panel.tab == _extraction_tab_report)
 	{
@@ -466,6 +509,8 @@ static void extraction_panel_render(void)
 		details[0] = 0;
 		if (extraction_panel.page == _extraction_page_deploy)
 			label = row ? "Cancel" : "Confirm deployment";
+		else if (extraction_panel.page == _extraction_page_purchase)
+			label = row ? "Back" : "Confirm order";
 		else if (extraction_panel.page == _extraction_page_sale)
 			label = row ? "Cancel" : "Confirm sale";
 		else if (extraction_panel.page == _extraction_page_actions)
@@ -476,11 +521,27 @@ static void extraction_panel_render(void)
 		}
 		else if (extraction_panel.tab == _extraction_tab_store)
 		{
-			struct extraction_terminal_item const *item = &view->items[extraction_panel.sale_items[row]];
-			label = item->name;
-			definition = item->definition;
-			if (!status && row == extraction_panel.row) status = item->name;
-			snprintf(details, sizeof(details), "+%d credits", GEAR_WEAPON_SALE_CREDITS);
+			if (row >= extraction_panel_supply_rows())
+			{
+				struct extraction_terminal_item const *item =
+					&view->items[extraction_panel.sale_items[row - extraction_panel_supply_rows()]];
+				label = item->name;
+				definition = item->definition;
+				snprintf(details, sizeof(details), "Sell +%d credits", GEAR_WEAPON_SALE_CREDITS);
+			}
+			else if (row == EXTRACTION_SUPPLY_PRODUCTS)
+			{
+				label = "Cancel supply order";
+				available = view->supply_owned;
+			}
+			else
+			{
+				struct extraction_supply_product const *item = &extraction_supply_catalog[row];
+				label = item->label;
+				definition = row == 1 ? view->supply_rocket_definition : NONE;
+				available = view->credits >= item->price && !view->supply_pending;
+				snprintf(details, sizeof(details), "%lu credits", item->price);
+			}
 		}
 		else if (extraction_panel.tab == _extraction_tab_deploy)
 			label = row ? "Deploy and keep the stash banked" : "Deploy with selected gear";
@@ -525,9 +586,10 @@ static void extraction_panel_render(void)
 		status = count ? "Select a weapon to assign it to a deployment slot." : "Deposit a weapon to prepare your next deployment.";
 	if (extraction_panel.tab == _extraction_tab_store && extraction_panel.page == _extraction_page_list)
 	{
-		if (!status) status = "Bank a recovered weapon to sell it here.";
-		ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_STATUS + 14, UI_ALIGN_LEFT,
-			"Supply orders unavailable.");
+		if (!status)
+			status = view->supply_pending ? "Faction supply flight in progress." :
+				view->supply_available ? "Collect deliveries at your faction cargo pad." :
+				"Bank a recovered weapon to sell it here.";
 	}
 	if (status) ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_STATUS, UI_ALIGN_LEFT, status);
 	if (extraction_panel.tab == _extraction_tab_report)

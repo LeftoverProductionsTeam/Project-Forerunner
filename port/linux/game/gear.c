@@ -775,6 +775,16 @@ boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYT
 	return FALSE;
 }
 
+boolean gear_spend_credits(struct gear_session *session, unsigned long amount)
+{
+	struct gear_record next;
+
+	if (!amount || !gear_ready_at_hub(session) || session->record.credits < amount) return FALSE;
+	next = session->record;
+	next.credits -= amount;
+	return gear_commit(session, &next) || session->pending;
+}
+
 static void gear_track_item(long object_index, struct gear_item const *item)
 {
 	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
@@ -837,6 +847,7 @@ boolean gear_item_available(struct gear_session const *session, struct gear_item
 boolean gear_ready_at_hub(struct gear_session *session) { return FALSE; }
 boolean gear_select_weapon(struct gear_session *session, short index, short slot) { return FALSE; }
 boolean gear_sell_weapon(struct gear_session *session, byte const id[GEAR_ID_BYTES], unsigned long generation) { return FALSE; }
+boolean gear_spend_credits(struct gear_session *session, unsigned long amount) { return FALSE; }
 boolean gear_deposit(struct gear_session *session, struct game_modes_inventory const *inventory,
 	long const objects[GAME_MODES_INVENTORY_WEAPONS]) { return FALSE; }
 boolean gear_deposit_with_powerups(struct gear_session *session, struct game_modes_inventory const *inventory,

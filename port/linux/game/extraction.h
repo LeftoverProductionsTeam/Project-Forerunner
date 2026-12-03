@@ -102,8 +102,18 @@ enum extraction_terminal_action
 	_extraction_terminal_secondary,
 	_extraction_terminal_sell,
 	_extraction_terminal_deploy,
-	_extraction_terminal_deploy_starter
+	_extraction_terminal_deploy_starter,
+	_extraction_terminal_supply_buy,
+	_extraction_terminal_supply_cancel
 };
+enum { EXTRACTION_SUPPLY_PRODUCTS = 3 };
+struct extraction_supply_product
+{
+	char const *label, *path;
+	unsigned long price;
+	unsigned long group;
+};
+extern struct extraction_supply_product const extraction_supply_catalog[EXTRACTION_SUPPLY_PRODUCTS];
 #include "game_modes.h"
 enum { EXTRACTION_REPORT_LINE_LENGTH = 58, EXTRACTION_REPORT_MAX_PAGES = 6 };
 struct extraction_terminal_item
@@ -124,6 +134,8 @@ struct extraction_terminal_view
 	unsigned long generation, credits;
 	short count, grenades[2], overshields, camouflage;
 	boolean overshields_enabled;
+	boolean supply_available, supply_pending, supply_owned;
+	long supply_rocket_definition;
 	char primary[48], secondary[48];
 	short report_pages;
 	char report_title[EXTRACTION_REPORT_LINE_LENGTH];
@@ -135,6 +147,7 @@ struct extraction_terminal_view
 boolean ui_widget_request_extraction_terminal(long player, long unit, long control);
 boolean extraction_terminal_active(long player, long unit, long control);
 boolean extraction_terminal_read(long player, long unit, long control, struct extraction_terminal_view *view);
+boolean extraction_terminal_read_wallet(long player, long unit, long control, struct extraction_terminal_view *view);
 char const *extraction_terminal_apply(long player, long unit, long control, unsigned long generation,
 	enum extraction_terminal_action action, long index, short grenade_type);
 #endif

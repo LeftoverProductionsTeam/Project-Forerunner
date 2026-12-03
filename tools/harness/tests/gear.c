@@ -135,6 +135,25 @@ int main(int argc, char **argv)
   memcpy(sold,session.record.items[0].id,sizeof(sold));generation=session.record.generation;
   CHECK(gear_sell_weapon(&session,sold,generation),"sale failed");
   CHECK(!gear_sell_weapon(&session,sold,generation),"stale sale repeated");
+ } else if (!strcmp(case_name,"supply-debit")) {
+  unsigned long generation;
+  earn(2);
+  CHECK(gear_sell_weapon(&session,session.record.items[0].id,session.record.generation),"credit setup failed");
+  generation=session.record.generation;
+  CHECK(!gear_spend_credits(&session,GEAR_WEAPON_SALE_CREDITS+1)&&session.record.generation==generation,
+   "insufficient credits changed the wallet");
+  fail_write=TRUE;
+  CHECK(!gear_spend_credits(&session,GEAR_WEAPON_SALE_CREDITS)&&session.record.credits==GEAR_WEAPON_SALE_CREDITS,
+   "failed debit changed the balance");
+  fail_write=FALSE;publish_failure=TRUE;
+  CHECK(gear_spend_credits(&session,GEAR_WEAPON_SALE_CREDITS)&&session.pending,
+   "published debit lost its intent");
+  publish_failure=FALSE;
+  CHECK(!gear_spend_credits(&session,GEAR_WEAPON_SALE_CREDITS)&&session.record.generation==generation+1,
+   "repeat debit changed the wallet");
+  gear_close(&session);
+  CHECK(gear_open(&session,owner)&&!session.record.credits&&session.record.generation==generation+1,
+   "debit did not survive reopening");
  } else if (!strcmp(case_name,"panel-loadout")) {
   byte first[GEAR_ID_BYTES],third[GEAR_ID_BYTES];
   earn(3);
