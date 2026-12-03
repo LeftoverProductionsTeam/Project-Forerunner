@@ -24,6 +24,18 @@ The native map format stays compatible. The CMT Elite FP Arms were
 used in disposable private builds, and public redistribution permission
 remains unverified.
 
+## Island Warfare Conquest
+
+The Forerunner prototype uses the native team King of the Hill match. To
+opt in, the compiled scenario needs a `gs_conquest` HaloScript declaration
+and two to five native hill polygons with distinct hill IDs. Use matching
+Forerunner builds for testing. The host owns captures, contested state,
+and faction tickets through the normal objective snapshot. The match uses
+100 tickets per faction, five seconds per capture or neutralization stage,
+and ticket loss on player death and territorial disadvantage. The authored
+faction defense and reinforcement bindings still need a connected map and
+a live two-peer test. Spark's Cartographer Shore donor is a geometry control.
+
 ## Current product handoff
 
 Spark owns the layout-to-BSP Assembly bridge, compact hex-cluster world,

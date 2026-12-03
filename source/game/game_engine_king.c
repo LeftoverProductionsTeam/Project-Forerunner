@@ -88,6 +88,8 @@ symbols in this file:
 #include "game/players.h"
 #include "main/console.h"
 #include "math/geometry.h"
+#include "game/game.h"
+#include "hs/hs.h"
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_geometry.h"
 #include "rasterizer/rasterizer_model_types.h"
@@ -123,6 +125,9 @@ enum
 
 	/* port: Multi-Hill's most hills at once (king_variant.multi_hill) */
 	MAXIMUM_HILLS_AT_ONCE = 5,
+	CONQUEST_STARTING_TICKETS = 100,
+	CONQUEST_CAPTURE_TIME = 5 * TICKS_PER_SECOND,
+	CONQUEST_BLEED_INTERVAL = 3 * TICKS_PER_SECOND,
 };
 
 enum
@@ -195,6 +200,22 @@ struct king_extra_hills_network_state
 	long hill_ids[MAXIMUM_HILLS_AT_ONCE - 1];
 };
 
+/* The match host sends these alongside the existing hill
+ * snapshot. Team score is the opposing faction's spent tickets, so the
+ * native winner selection and scoreboard ordering can stay in use. */
+struct conquest_zone
+{
+	long owner;
+	long contender;
+	long progress;
+	long contested;
+};
+
+struct conquest_network_state
+{
+	struct conquest_zone zones[MAXIMUM_HILLS_AT_ONCE];
+};
+
 /* ---------- prototypes */
 
 static void point3d_to_point2d(
@@ -235,6 +256,9 @@ static short king_engine_hills[MAXIMUM_HILLS] = { 0 };
 /* port: the hills in play (the first king_globals' own), and how many */
 static struct king_hill king_hills[MAXIMUM_HILLS_AT_ONCE] = { 0 };
 static short king_hill_count = 0;
+static boolean conquest_active;
+static long conquest_next_bleed;
+static struct conquest_network_state conquest;
 
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
@@ -394,7 +418,15 @@ static void king_engine_player_killed_player(
 	long dead_player_index,
 	boolean friendly_fire)
 {
-	return;
+	if (conquest_active && game_connection() != _game_connection_network_client &&
+		game_engine_can_score() && dead_player_index != NONE)
+	{
+		struct player_datum *player = player_get(dead_player_index);
+		long team = player->team_index;
+
+		if (VALID_INDEX(team, 2) && king_globals.score[1 - team] < CONQUEST_STARTING_TICKETS)
+			king_globals.score[1 - team]++;
+	}
 }
 
 static void king_engine_prespawn_player_update(
@@ -448,10 +480,10 @@ static wchar_t *king_get_team_score_string(
 	long team_index,
 	wchar_t *buffer)
 {
-	ticks_to_unicode_time_string(
-		king_globals.score[team_index],
-		256,
-		buffer);
+	if (conquest_active && VALID_INDEX(team_index, 2))
+		usnprintf(buffer, 256, L"%d", CONQUEST_STARTING_TICKETS - (int)king_globals.score[1 - team_index]);
+	else
+		ticks_to_unicode_time_string(king_globals.score[team_index], 256, buffer);
 
 	return buffer;
 }
@@ -507,6 +539,36 @@ static boolean king_engine_initialize_for_new_map(
 	/* port: Multi-Hill's other hills (the host's, on its clients:
 	game_engine_king_read_network_state) */
 	king_pick_extra_hills(FALSE);
+	/* Spark maps opt in with the gs_conquest script and ordinary netgame
+	 * hill polygons. Leave existing King maps and variants on their rules. */
+	conquest_active = FALSE;
+	conquest_next_bleed = 0;
+	csmemset(&conquest, 0, sizeof(conquest));
+	if (game_engine_has_teams() && king_engine_num_hills >= 2 &&
+		king_engine_num_hills <= MAXIMUM_HILLS_AT_ONCE &&
+		hs_find_script_by_name("gs_conquest") != NONE)
+	{
+		short zone;
+		struct king_hill authored_hills[MAXIMUM_HILLS_AT_ONCE] = { 0 };
+
+		for (zone = 0; zone < king_engine_num_hills; zone++)
+		{
+			authored_hills[zone].hill_id = king_engine_hills[zone];
+			authored_hills[zone].hill_previous_controller = NONE;
+			authored_hills[zone].hill_state = king_hill_uncontrolled;
+			find_hill(&authored_hills[zone]);
+			if (authored_hills[zone].hill_point_count < 3)
+				break;
+			conquest.zones[zone].owner = NONE;
+			conquest.zones[zone].contender = NONE;
+		}
+		if (zone == king_engine_num_hills)
+		{
+			conquest_active = TRUE;
+			king_hill_count = zone;
+			csmemcpy(king_hills, authored_hills, sizeof(king_hills));
+		}
+	}
 	king_hills_to_globals();
 	match_assert(
 		"c:\\halo\\SOURCE\\game\\game_engine_king.c",
@@ -537,7 +599,7 @@ static void king_engine_player_update(
 			hill as it sees them) */
 			if (!network_game_distributed_client())
 				player->statistics.multiplayer_statistics.king_statistics.time_on_hill++;
-			if (!network_game_distributed_client() &&
+			if (!conquest_active && !network_game_distributed_client() &&
 				king_globals.score_tick[player->team_index] < game_time_get())
 			{
 				long score_to_win;
@@ -602,6 +664,32 @@ static boolean king_engine_display_score(
 	boolean result = TRUE;
 	long string_list_index;
 	wchar_t *string;
+
+	if (conquest_active)
+	{
+		if (message == king_message_you_are_on_the_hill && VALID_INDEX(player->team_index, 2))
+		{
+			short zone;
+
+			for (zone = 0; zone < king_hill_count; zone++)
+			{
+				struct conquest_zone const *capture = &conquest.zones[zone];
+
+				if (!player_inside_this_hill(player_index, &king_hills[zone]))
+					continue;
+				if (capture->contested)
+					usnprintf(buffer, buffer_size, L"Territory contested");
+				else if (capture->owner == player->team_index)
+					usnprintf(buffer, buffer_size, L"Territory held");
+				else
+					usnprintf(buffer, buffer_size, L"%s %d%%",
+						capture->owner == NONE ? L"Capturing" : L"Neutralizing",
+						(int)(100 * capture->progress / CONQUEST_CAPTURE_TIME));
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
 
 	switch (message)
 	{
@@ -815,9 +903,15 @@ void render_dynamic_quad(
 static wchar_t *king_get_score_header_string(
 	wchar_t *buffer)
 {
-	long string_list_index = tag_loaded('ustr', "ui\\multiplayer_game_text");
+	long string_list_index;
 	wchar_t const *string;
 
+	if (conquest_active)
+	{
+		ustrncpy_terminated(buffer, L"Tickets", 256);
+		return buffer;
+	}
+	string_list_index = tag_loaded('ustr', "ui\\multiplayer_game_text");
 	if (string_list_index != NONE)
 	{
 		string = unicode_string_list_get_string(
@@ -843,6 +937,96 @@ static boolean king_engine_goal_matches_player(
 	return matches;
 }
 
+static void conquest_update_zone(
+	struct conquest_zone *zone,
+	unsigned int occupants)
+{
+	long team = occupants == 1 ? 0 : 1;
+
+	zone->contested = occupants == 3;
+	if (zone->contested)
+		return;
+	if (!occupants || team == zone->owner || zone->contender != team)
+	{
+		if (zone->progress > 0)
+		{
+			if (!--zone->progress)
+				zone->contender = NONE;
+			return;
+		}
+		if (!occupants || team == zone->owner)
+			return;
+		zone->contender = team;
+	}
+
+	if (++zone->progress == CONQUEST_CAPTURE_TIME)
+	{
+		/* An enemy-controlled zone must be neutralized before capture. */
+		zone->owner = zone->owner == NONE ? team : NONE;
+		zone->progress = 0;
+		zone->contender = NONE;
+	}
+}
+
+static void conquest_update(void)
+{
+	short zone;
+	long controlled[2] = { 0, 0 };
+	long now = game_time_get();
+	boolean host_scoring = game_connection() != _game_connection_network_client && game_engine_can_score();
+
+	for (zone = 0; zone < king_hill_count; zone++)
+	{
+		struct king_hill *hill = &king_hills[zone];
+		struct conquest_zone *capture = &conquest.zones[zone];
+
+		if (host_scoring)
+		{
+			struct data_iterator iterator;
+			struct player_datum *player;
+			unsigned int occupants = 0;
+
+			data_iterator_new(&iterator, player_data);
+			while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+			{
+				struct unit_datum *unit;
+
+				if (!VALID_INDEX(player->team_index, 2) || player->quit_out_of_game ||
+					player->unit_index == NONE || !player_inside_this_hill(iterator.datum_index, hill))
+					continue;
+				unit = unit_get(player->unit_index);
+				if (!TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+					occupants |= 1u << player->team_index;
+			}
+			conquest_update_zone(capture, occupants);
+			if (VALID_INDEX(capture->owner, 2))
+				controlled[capture->owner]++;
+		}
+		hill->hill_state = capture->contested ? king_hill_contested :
+			capture->owner == 0 ? king_hill_controlled_red :
+			capture->owner == 1 ? king_hill_controlled_blue : king_hill_uncontrolled;
+	}
+
+	if (!host_scoring)
+		return;
+	if (!conquest_next_bleed)
+		conquest_next_bleed = now + CONQUEST_BLEED_INTERVAL;
+	if (now >= conquest_next_bleed)
+	{
+		if (controlled[0] != controlled[1])
+		{
+			long leading = controlled[0] > controlled[1] ? 0 : 1;
+
+			king_globals.score[leading] = MIN(king_globals.score[leading] +
+				controlled[leading] - controlled[1 - leading], CONQUEST_STARTING_TICKETS);
+		}
+		conquest_next_bleed = now + CONQUEST_BLEED_INTERVAL;
+	}
+	if (king_globals.score[0] == CONQUEST_STARTING_TICKETS ||
+		king_globals.score[1] == CONQUEST_STARTING_TICKETS)
+		game_engine_end_game();
+}
+
 static void king_engine_update(
 	void)
 {
@@ -850,7 +1034,7 @@ static void king_engine_update(
 
 	/* (a client of the distributed netcode has the host's hill) */
 	if (!network_game_distributed_client() &&
-		game_engine_can_score() &&
+		game_engine_can_score() && !conquest_active &&
 		game_engine_get_variant()->game_engine_variant.king.moving_hill &&
 		--king_globals.hill_timer == 0)
 	{
@@ -904,8 +1088,11 @@ static void king_engine_update(
 				game_engine_clear_goal_position(hill_index);
 			}
 		}
-		for (hill_index = 0; hill_index < king_hill_count; hill_index++)
-			king_calculate_hill_state(&king_hills[hill_index]);
+		if (conquest_active)
+			conquest_update();
+		else
+			for (hill_index = 0; hill_index < king_hill_count; hill_index++)
+				king_calculate_hill_state(&king_hills[hill_index]);
 	}
 	king_hills_to_globals();
 
@@ -1340,7 +1527,8 @@ struct game_engine king_engine =
 };
 
 typedef char verify_king_network_state_size[
-	sizeof(struct king_globals) + sizeof(struct king_extra_hills_network_state) <=
+	sizeof(struct king_globals) + sizeof(struct king_extra_hills_network_state) +
+		sizeof(struct conquest_network_state) <=
 		GAME_ENGINE_MAXIMUM_NETWORK_STATE_SIZE ? 1 : -1];
 typedef char verify_king_hill_points[
 	MAXIMUM_HILL_POINTS == NUMBEROF(king_globals.hill_points) ? 1 : -1];
@@ -1370,7 +1558,9 @@ long game_engine_king_write_network_state(
 	struct king_extra_hills_network_state extra_hills;
 	short hill_index;
 
-	if (size < (long)sizeof(king_globals))
+	long written = sizeof(king_globals);
+
+	if (size < written)
 		return 0;
 	csmemcpy(buffer, &king_globals, sizeof(king_globals));
 	/* port: Multi-Hill's other hills after it (a game of one hill sends
@@ -1383,8 +1573,16 @@ long game_engine_king_write_network_state(
 	extra_hills.hill_count = king_hill_count - 1;
 	for (hill_index = 1; hill_index < king_hill_count; hill_index++)
 		extra_hills.hill_ids[hill_index - 1] = king_hills[hill_index].hill_id;
-	csmemcpy(buffer + sizeof(king_globals), &extra_hills, sizeof(extra_hills));
-	return sizeof(king_globals) + sizeof(extra_hills);
+	csmemcpy(buffer + written, &extra_hills, sizeof(extra_hills));
+	written += sizeof(extra_hills);
+	if (conquest_active)
+	{
+		if (size < written + (long)sizeof(conquest))
+			return 0;
+		csmemcpy(buffer + written, &conquest, sizeof(conquest));
+		written += sizeof(conquest);
+	}
+	return written;
 }
 
 /* port: the hill as it stands, for the host's recordings
@@ -1483,17 +1681,48 @@ boolean game_engine_king_read_network_state(
 	if (folded == NONE)
 #endif
 	{
-		if (size == (long)(sizeof(state) + sizeof(extra_hills)))
+		long hills_size = sizeof(state) + sizeof(extra_hills);
+
+		if (conquest_active)
+		{
+			struct conquest_network_state received;
+
+			if (size != hills_size + (long)sizeof(received))
+				return FALSE;
 			csmemcpy(&extra_hills, buffer + sizeof(state), sizeof(extra_hills));
-		else if (size != (long)sizeof(state))
-			return FALSE;
-		csmemcpy(&state, buffer, sizeof(state));
+			csmemcpy(&state, buffer, sizeof(state));
+			if (extra_hills.hill_count != king_hill_count - 1 || state.hill_id != king_hills[0].hill_id ||
+				state.score[0] < 0 || state.score[0] > CONQUEST_STARTING_TICKETS ||
+				state.score[1] < 0 || state.score[1] > CONQUEST_STARTING_TICKETS)
+				return FALSE;
+			csmemcpy(&received, buffer + hills_size, sizeof(received));
+			for (hill_index = 0; hill_index < king_hill_count; hill_index++)
+			{
+				struct conquest_zone const *zone = &received.zones[hill_index];
+
+				if ((hill_index && extra_hills.hill_ids[hill_index - 1] != king_hills[hill_index].hill_id) ||
+					(zone->owner != NONE && !VALID_INDEX(zone->owner, 2)) ||
+					(zone->contender != NONE && !VALID_INDEX(zone->contender, 2)) ||
+					!VALID_INDEX(zone->progress, CONQUEST_CAPTURE_TIME) ||
+					!VALID_INDEX(zone->contested, 2))
+					return FALSE;
+			}
+			conquest = received;
+		}
+		else
+		{
+			if (size == hills_size)
+				csmemcpy(&extra_hills, buffer + sizeof(state), sizeof(extra_hills));
+			else if (size != (long)sizeof(state))
+				return FALSE;
+			csmemcpy(&state, buffer, sizeof(state));
+		}
 	}
 	if (!VALID_INDEX(extra_hills.hill_count, MAXIMUM_HILLS_AT_ONCE))
 		return FALSE;
 	for (team_index = 0; team_index < (long)NUMBEROF(state.score); team_index++)
 	{
-		if (!first)
+		if (!first && !conquest_active)
 			king_client_score_sounds(team_index, king_globals.score[team_index], state.score[team_index]);
 	}
 	csmemcpy(king_globals.score, state.score, sizeof(king_globals.score));
@@ -1544,7 +1773,15 @@ void game_engine_king_network_state_byte_swap(
 		return;
 	}
 #endif
-	if (size != (long)sizeof(*state))
+	if (size == (long)(sizeof(*state) + sizeof(struct king_extra_hills_network_state) +
+		sizeof(struct conquest_network_state)))
+	{
+		long count = (sizeof(struct king_extra_hills_network_state) +
+			sizeof(struct conquest_network_state)) / sizeof(long);
+
+		distributed_wire_swap(buffer + sizeof(*state), count, sizeof(long));
+	}
+	else if (size != (long)sizeof(*state))
 		return;
 	GAME_ENGINE_NETWORK_STATE_SWAP(state, score, score_tick, sizeof(long));
 	/* (who is on the hill: booleans, bytes; then the hill, every part of it
