@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Extraction progression settlement
+
+Win64 `a70c2d54` passed 64 focused checks covering gear compatibility,
+authenticated owner boundaries, objective gating, wallet changes and real
+file reopen across child-process exits. Reopening recovery escrow awarded
+one extraction and one authored operation exactly once, with weapons and
+both equipment types intact. A later failed deployment lost its issued
+weapons and kept the earlier counters, banked equipment and 50 credits.
+
+On the released `fcfe9d44` preview in private LAN, the UNSC guest completed
+a ground extraction and then redeployed the banked weapon. The Covenant
+host died in the field after Deploy. The isolated native file recorded a
+lost run, empty reservation and zero credits. The LAN guest used the
+existing session-only stash. A full authenticated two-player restart with
+live authored objective completion remains open. Latest was held.
+
 ## Sealed MegaWorld traversal over LAN
 
 Win64 `ce00ddd8` and Spark's private cache `fd7a49fa` with mode receipt
