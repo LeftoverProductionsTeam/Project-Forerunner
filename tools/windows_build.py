@@ -745,6 +745,13 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             if source.name == "pathtrace_provider.c" and target.name == "windows64":
                 provider_flags = ["-Iport/windows/include"]
                 sdk = os.environ.get("HALO_OPENREMIX_SDK")
+                if not sdk and use_bgfx:
+                    # Reuse the verified provider already staged by the local Windows build.
+                    pinned_include = (Path("build/openremix-win64") /
+                                      "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb" /
+                                      "public/include")
+                    if (pinned_include / "remix/remix_c.h").is_file():
+                        sdk = pinned_include
                 if sdk and use_bgfx:
                     sdk_include = Path(sdk).resolve(strict=True)
                     for header in ("remix_c.h", "remix_editor_ext.h", "remix_native_ext.h"):
