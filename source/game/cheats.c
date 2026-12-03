@@ -81,6 +81,8 @@ symbols in this file:
 	!defined(HALO_WEB) && !defined(HALO_BROWSER)
 #define NATIVE_FORGE_SIDECARS
 #include "forge_files.h"
+#include "coop_enemies.h"
+#include "cutscene/cinematics.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_game_manager.h"
 #ifdef HALO_GAME_BROWSER
@@ -162,6 +164,7 @@ static long forge_live_handle = NONE;
 static real_point3d forge_live_position;
 static real_vector3d forge_live_forward, forge_live_up;
 static char forge_live_token[33];
+static char forge_live_campaign_name[32];
 
 static struct
 {
@@ -1703,7 +1706,7 @@ static struct object_datum *forge_layout_copy(long handle)
 	return object && !TEST_FLAG(object->object.damage_flags, _object_dead_bit) ? object : NULL;
 }
 
-static boolean forge_layout_pose(long handle, struct object_datum const *object,
+static boolean forge_layout_pose(long handle, struct object_datum const *object, boolean campaign,
 	unsigned long *tag_group, char const **tag_path, real_euler_angles3d *angles)
 {
 	char const *path;
@@ -1711,7 +1714,7 @@ static boolean forge_layout_pose(long handle, struct object_datum const *object,
 	real pitch, yaw, roll, cp, sp, cy, sy;
 	struct location location;
 
-	if (!forge_placeable_object_get(handle) || object->object.name_index != NONE ||
+	if (!forge_placeable_object_get(handle) || (!campaign && object->object.name_index != NONE) ||
 		object->object.owner_player_index != NONE ||
 		object->object.owner_team_index < NONE || object->object.owner_team_index >= NUMBER_OF_SOLO_CAMPAIGN_TEAMS)
 		return FALSE;
@@ -1721,7 +1724,7 @@ static boolean forge_layout_pose(long handle, struct object_datum const *object,
 		strpbrk(path, "|\r\n") || tag_loaded(group, path) != object->definition_index ||
 		object->object.variant_number != 0 || !forge_copy_scale_supported(object->object.scale) ||
 		(object->object.scale != 0.f && !(object->object.scale > 0.f && object->object.scale < 100.f)) ||
-		(group == 'scen' && forge_has_remote_players()) ||
+		(group == 'scen' && !campaign && forge_has_remote_players()) ||
 		(group == 'weap' && weapon_is_flag(handle)) ||
 		!valid_real_point3d(&object->object.position) ||
 		!valid_real_vector3d_axes2(&object->object.forward, &object->object.up))
@@ -1776,7 +1779,7 @@ static boolean forge_sidecar_capture(char *text, char const *base, char const *r
 			had_copies = TRUE;
 		if (!object)
 			continue;
-		if (++count > FORGE_SIDECAR_OBJECTS || !forge_layout_pose(handle, object, &group, &path, &angles) ||
+		if (++count > FORGE_SIDECAR_OBJECTS || !forge_layout_pose(handle, object, FALSE, &group, &path, &angles) ||
 			TEST_FLAG(_object_mask_device, object->object.type) || forge_placement_physics(handle, object))
 			return FALSE;
 		/* Keep the upstream OBJECT row readable. Older editors ignore the
@@ -1922,7 +1925,7 @@ static boolean forge_hmv_folder(char map[FORGE_FILE_MAP_NAME_SIZE], char folder[
 	return TRUE;
 }
 
-static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *map)
+static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *map, long campaign_handle)
 {
 	boolean had_copies = FALSE;
 	long slot;
@@ -1942,10 +1945,11 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 		strcpy(layout->author, forge_hmv_author);
 	}
 	layout->map_hash = (unsigned int)cache_files_get_checksum();
-	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
+	for (slot = 0; slot < (campaign_handle != NONE ? 1 : NUMBEROF(forge_copies)); slot++)
 	{
-		long handle = forge_copies[slot];
-		struct object_datum *object = forge_layout_copy(handle);
+		boolean campaign = campaign_handle != NONE;
+		long handle = campaign ? campaign_handle : forge_copies[slot];
+		struct object_datum *object = campaign ? forge_placeable_object_get(handle) : forge_layout_copy(handle);
 		struct forge_file_record *record;
 		char const *path;
 		unsigned long group;
@@ -1958,7 +1962,7 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 			continue;
 		if (layout->record_count >= FORGE_SIDECAR_OBJECTS ||
 			(object->object.scale != 0.f && object->object.scale != 1.f) ||
-			!forge_layout_pose(handle, object, &group, &path, &angles) ||
+			!forge_layout_pose(handle, object, campaign, &group, &path, &angles) ||
 			!forge_file_path_valid(path, (int)strlen(path)))
 			return FALSE;
 		for (i = 0; i < layout->path_count; i++)
@@ -1977,9 +1981,20 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 		memcpy(record->position, object->object.position.n, sizeof(record->position));
 		memcpy(record->angles, angles.n, sizeof(record->angles));
 		record->count = 1;
-		record->flags = FORGE_RECORD_PLACE_AT_START | forge_placement_physics(handle, object);
+		record->flags = FORGE_RECORD_PLACE_AT_START |
+			(campaign ? FORGE_RECORD_PHYSICS_FIXED : forge_placement_physics(handle, object));
 	}
 	return had_copies;
+}
+
+static boolean forge_hmv_object_record(struct forge_file_layout const *layout,
+	struct forge_file_record const *record)
+{
+	return record->kind == _forge_record_object &&
+		(record->flags & ~FORGE_RECORD_PHYSICS_MASK) == FORGE_RECORD_PLACE_AT_START &&
+		!record->game_types && !record->variant && !record->respawn_seconds && !record->ai_team &&
+		!record->ai_behavior && !record->ai_route && !record->ai_options && record->count == 1 &&
+		record->path_index < layout->path_count;
 }
 
 /* Validated layouts may still contain properties that the current native
@@ -1997,10 +2012,7 @@ static boolean forge_hmv_placements(struct forge_file_layout const *layout, stru
 		real_point3d position;
 		real_euler_angles3d angles;
 		unsigned char physics = record->flags & FORGE_RECORD_PHYSICS_MASK;
-		if (record->kind != _forge_record_object || (record->flags & ~FORGE_RECORD_PHYSICS_MASK) != FORGE_RECORD_PLACE_AT_START ||
-			(physics && !forge_physics_supported()) ||
-			record->game_types || record->variant || record->respawn_seconds || record->ai_team ||
-			record->ai_behavior || record->ai_route || record->ai_options || record->count != 1 || record->path_index >= layout->path_count)
+		if (!forge_hmv_object_record(layout, record) || (physics && !forge_physics_supported()))
 			return FALSE;
 		path = &layout->paths[record->path_index];
 		memcpy(position.n, record->position, sizeof(record->position));
@@ -2028,8 +2040,58 @@ static boolean forge_live_host(void)
 #endif
 }
 
+static long forge_live_campaign_object(void)
+{
+#ifdef HALO_GAME_BROWSER
+	extern int config_boolean(char const *name);
+	extern int p2p_hosting_public_game(void);
+	short name_index;
+	long handle;
+	struct object_datum *object;
+
+	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
+		network_regional_bsp_active() || coop_enemies_firefight_active() ||
+		config_boolean("network.online") || p2p_hosting_public_game() || cinematic_in_progress())
+		return NONE;
+	name_index = scenario_object_name_index_from_string(global_scenario_get(), forge_live_campaign_name);
+	if (name_index == NONE)
+		return NONE;
+	handle = object_index_from_name_index(name_index);
+	object = forge_placeable_object_get(handle);
+	if (!object || object->object.type != _object_type_scenery ||
+		object->object.name_index != name_index || object->object.animation.animation_graph_index != NONE ||
+		!TEST_FLAG(object->object.flags, _object_connected_to_map_bit))
+		return NONE;
+	return handle;
+#else
+	return NONE;
+#endif
+}
+
+static boolean forge_live_campaign_position(struct forge_file_layout const *layout,
+	struct object_datum const *object, char const *path, real_point3d *position)
+{
+	struct forge_file_record const *record = &layout->records[0];
+	real_euler_angles3d angles;
+	real_vector3d forward, up;
+
+	if (layout->flags || layout->pack_count || layout->map_hash != (unsigned int)cache_files_get_checksum() ||
+		!forge_hmv_object_record(layout, record) ||
+		record->flags != (FORGE_RECORD_PLACE_AT_START | FORGE_RECORD_PHYSICS_FIXED) ||
+		layout->paths[0].group_tag != 'scen' || strcmp(layout->paths[0].path, path) ||
+		record->team != object->object.owner_team_index)
+		return FALSE;
+	memcpy(angles.n, record->angles, sizeof(record->angles));
+	vectors3d_from_euler_angles3d(&forward, &up, &angles);
+	if (dot_product3d(&forward, &object->object.forward) <= 0.99999f ||
+		dot_product3d(&up, &object->object.up) <= 0.99999f)
+		return FALSE;
+	memcpy(position->n, record->position, sizeof(record->position));
+	return valid_real_point3d(position);
+}
+
 static boolean forge_live_position_clear(long handle, struct object_datum const *object,
-	real_point3d const *position)
+	real_point3d const *position, boolean campaign)
 {
 	real_point3d center;
 	real_vector3d offset, sweep, translation;
@@ -2053,8 +2115,33 @@ static boolean forge_live_position_clear(long handle, struct object_datum const 
 		point_from_line3d(&vehicle.world_matrix.position, &translation, 1.f, &vehicle.world_matrix.position);
 		return physics_placement_clear(&vehicle, handle, TRUE, NULL);
 	}
-	return !collision_test_sphere(&center, object->object.bounding_sphere_radius, NONE) &&
-		!forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle);
+	if (collision_test_sphere(&center, object->object.bounding_sphere_radius, NONE))
+	{
+		struct collision_feature_list features;
+		struct collision_plane contact;
+		real_point3d floor_ray = *position;
+		real_vector3d down = {0};
+		real radius = object->object.bounding_sphere_radius;
+		real floor_tolerance;
+		unsigned long flags = _collision_test_environment_flags;
+
+		/* Authored scenery can sit below the bottom of its render sphere.
+		 * Measure the actual supporting floor, then still test other contacts. */
+		if (!campaign || !valid_real(radius) || radius <= 0.f)
+			return FALSE;
+		floor_ray.z += 0.01f;
+		down.k = -0.025f;
+		if (!collision_test_vector(flags, &floor_ray, &down, handle, &hit) ||
+			hit.plane.n.k < 0.99f || position->z < hit.point.z - 0.001f)
+			return FALSE;
+		floor_tolerance = radius - (center.z - hit.point.z) + 0.002f;
+		if (floor_tolerance <= 0.f ||
+			!collision_get_bsp_features_in_sphere(global_structure_bsp_index_get(), flags, &center,
+				radius + 0.01f, 0.f, radius, handle, &features) ||
+			collision_features_test_point_with_floor_tolerance(&features, &center, floor_tolerance, &contact))
+			return FALSE;
+	}
+	return !forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle);
 }
 
 /* Spark sends one native HMV placement against the last observed revision.
@@ -2069,6 +2156,7 @@ static void forge_live_update(void)
 	struct forge_sidecar_placement placement;
 	char map[FORGE_FILE_MAP_NAME_SIZE], folder[1060], request[1140], state[1140];
 	char revision[FORGE_FILE_DESCRIPTION_SIZE];
+	real_point3d destination;
 	char const *path;
 	unsigned long group;
 	long slot, handle = NONE;
@@ -2076,25 +2164,35 @@ static void forge_live_update(void)
 	real_euler_angles3d angles;
 	posix_ulong size;
 	int written;
-	boolean changed;
+	boolean changed, campaign;
 	extern char *getenv(char const *name);
 
 	if (!configured)
 	{
 		char const *token = getenv("HALO_SPARK_FORGE_LIVE");
+		char const *name = getenv("HALO_SPARK_CAMPAIGN_SCENERY");
 		configured = TRUE;
+		if (name && *name)
+		{
+			if (strlen(name) >= sizeof(forge_live_campaign_name))
+				return;
+			strcpy(forge_live_campaign_name, name);
+		}
 		if (token && strlen(token) == 32 && strspn(token, "0123456789abcdef") == 32)
 			strcpy(forge_live_token, token);
 	}
 	if (!forge_live_token[0] || ++poll % 6)
 		return;
-	if (!game_in_progress() || !network_game_forge_hosting() || !forge_live_host())
+	campaign = forge_live_campaign_name[0] != 0;
+	if (!game_in_progress() || (!campaign && (!network_game_forge_hosting() || !forge_live_host())))
 	{
 		forge_live_handle = NONE;
 		return;
 	}
 
-	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
+	if (campaign)
+		handle = forge_live_campaign_object();
+	for (slot = 0; !campaign && slot < NUMBEROF(forge_copies); slot++)
 		if (forge_layout_copy(forge_copies[slot]))
 		{
 			if (handle != NONE)
@@ -2104,11 +2202,11 @@ static void forge_live_update(void)
 			}
 			handle = forge_copies[slot];
 		}
-	object = forge_editable_copy_authorized(handle);
-	if (!object || !(forge_local_host() ? object->object.type == _object_type_scenery :
+	object = campaign ? forge_placeable_object_get(handle) : forge_editable_copy_authorized(handle);
+	if (!object || (!campaign && (!(forge_local_host() ? object->object.type == _object_type_scenery :
 		TEST_FLAG(_object_mask_vehicle | _object_mask_weapon | _object_mask_equipment, object->object.type)) ||
-		cheats_forge_object_physics(handle) != _forge_physics_fixed ||
-		!forge_layout_pose(handle, object, &group, &path, &angles) ||
+		cheats_forge_object_physics(handle) != _forge_physics_fixed)) ||
+		!forge_layout_pose(handle, object, campaign, &group, &path, &angles) ||
 		!forge_hmv_folder(map, folder, TRUE, TRUE))
 	{
 		forge_live_handle = NONE;
@@ -2130,24 +2228,35 @@ static void forge_live_update(void)
 		(!forge_live_has_request || forge_live_last_request != forge_file_crc32(0, bytes, (int)size)) &&
 		forge_file_decode(bytes, (int)size, map, &layout, NULL, 0) == _forge_file_ok &&
 		!strcmp(revision, layout.description) && layout.record_count == 1 && layout.path_count == 1 &&
-		forge_hmv_placements(&layout, &placement) &&
+		(campaign ? forge_live_campaign_position(&layout, object, path, &destination) :
+		 (forge_hmv_placements(&layout, &placement) &&
 		placement.object.definition_index == object->definition_index &&
 		placement.object.owner_team_index == object->object.owner_team_index &&
 		placement.physics == FORGE_RECORD_PHYSICS_FIXED &&
 		dot_product3d(&placement.object.forward, &object->object.forward) > 0.99999f &&
-		dot_product3d(&placement.object.up, &object->object.up) > 0.99999f)
+		dot_product3d(&placement.object.up, &object->object.up) > 0.99999f)))
 	{
 		/* A refused move stays refused if its obstacle is later removed. */
 		forge_live_last_request = forge_file_crc32(0, bytes, (int)size);
 		forge_live_has_request = TRUE;
-		if (forge_live_position_clear(handle, object, &placement.object.position) &&
-			forge_remember_transform(handle, object, &forge_last_move))
+		if (!campaign)
+			destination = placement.object.position;
+		if (forge_live_position_clear(handle, object, &destination, campaign))
 		{
-			forge_commit_transform(handle, object, &placement.object.position, NULL, NULL);
-			changed = TRUE;
+			if (campaign && distance_squared3d(&object->object.position, &destination) >= 0.0001f)
+			{
+				/* Native named scenery uses the existing co-op transform messages. */
+				object_set_position(handle, &destination, NULL, NULL);
+				changed = TRUE;
+			}
+			else if (!campaign && forge_remember_transform(handle, object, &forge_last_move))
+			{
+				forge_commit_transform(handle, object, &destination, NULL, NULL);
+				changed = TRUE;
+			}
 		}
 	}
-	if (!changed || !forge_hmv_capture(&layout, map))
+	if (!changed || !forge_hmv_capture(&layout, map, campaign ? handle : NONE))
 		return;
 	snprintf(layout.description, sizeof(layout.description), "Spark Live %u", forge_live_revision + 1);
 	written = forge_file_encode(&layout, bytes, sizeof(bytes), NULL);
@@ -2226,7 +2335,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 			(forge_hmv_metadata.title[0] || strcmp(layout->title, forge_hmv_title) ||
 			strcmp(layout->author, forge_hmv_author) || layout->description[0] || layout->date[0]))
 			goto done;
-		if (forge_hmv_capture(layout, map))
+		if (forge_hmv_capture(layout, map, NONE))
 		{
 			written = forge_file_encode(layout, bytes, FORGE_FILE_MAXIMUM_SIZE, NULL);
 			success = written > 0 && posix_gear_replace(path, bytes, (posix_ulong)written);
