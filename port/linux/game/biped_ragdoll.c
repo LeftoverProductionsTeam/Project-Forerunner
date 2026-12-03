@@ -1195,12 +1195,16 @@ static void ragdoll_sleep(struct ragdoll *ragdoll)
 		ragdoll->velocities[index] = *global_zero_vector3d;
 }
 
-/* a ragdoll for a body: a free one, one whose body is gone, or the longest
-asleep (or else the oldest), whose body the stock game draws again */
-static struct ragdoll *ragdoll_new(
-	long object_index)
+/* Keep existing poses until the newcomer has a valid rig. At capacity, a
+ * cohort of deaths on the same tick keeps its admitted awake poses instead
+ * of repeatedly replacing and rebuilding them. */
+static struct ragdoll *ragdoll_admit(
+	long object_index,
+	short bsp)
 {
 	struct ragdoll *chosen = NULL;
+	struct ragdoll candidate = {0};
+	boolean occupied = TRUE;
 	long index;
 
 	ragdolls_initialize();
@@ -1211,6 +1215,7 @@ static struct ragdoll *ragdoll_new(
 		if (ragdoll->object_index == NONE || !ragdoll_body(ragdoll))
 		{
 			chosen = ragdoll;
+			occupied = FALSE;
 			break;
 		}
 		if (!chosen ||
@@ -1220,9 +1225,15 @@ static struct ragdoll *ragdoll_new(
 			chosen = ragdoll;
 		}
 	}
-	csmemset(chosen, 0, sizeof(*chosen));
-	chosen->object_index = object_index;
-	chosen->start_time = biped_get(object_index)->unit.time_of_death;
+	candidate.object_index = object_index;
+	candidate.start_time = biped_get(object_index)->unit.time_of_death;
+	candidate.bsp = bsp;
+	if (occupied && !chosen->asleep && candidate.start_time <= chosen->start_time)
+		return NULL;
+	if (!ragdoll_build(&candidate, object_index))
+		return NULL;
+
+	*chosen = candidate;
 	return chosen;
 }
 
@@ -1589,13 +1600,9 @@ void biped_ragdoll_update(long biped_index)
 	{
 		if (!ragdoll_should_start(biped_index))
 			return;
-		ragdoll = ragdoll_new(biped_index);
-		ragdoll->bsp = bsp;
-		if (!ragdoll_build(ragdoll, biped_index))
-		{
-			ragdoll->object_index = NONE;
+		ragdoll = ragdoll_admit(biped_index, bsp);
+		if (!ragdoll)
 			return;
-		}
 		ragdoll_start(ragdoll, biped_index);
 	}
 	if (!ragdoll->asleep)

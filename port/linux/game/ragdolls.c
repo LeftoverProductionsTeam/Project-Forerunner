@@ -580,7 +580,9 @@ struct ragdoll_falling_damage
 /* ---------- globals */
 
 static struct ragdoll ragdolls[RAGDOLL_SLOTS];
-static struct ragdoll_rig ragdoll_rigs[RAGDOLL_SLOTS];
+/* Rig construction runs once at a time on the game tick. */
+static struct ragdoll ragdoll_candidate;
+static struct ragdoll_rig ragdoll_candidate_rig;
 /* by an object's absolute index, its ragdoll's slot plus one (0: none) */
 static unsigned char ragdoll_slot_by_object[MAXIMUM_OBJECTS_PER_MAP];
 static struct ragdoll_pending ragdoll_pending[RAGDOLL_PENDING];
@@ -2693,7 +2695,7 @@ static struct ragdoll *ragdoll_of_object(
 
 /* a slot for a new ragdoll: a free one, else the one asleep and not drawn
 for longest (the oldest of them), else the oldest asleep, else the oldest */
-static short ragdoll_slot_new(
+static short ragdoll_slot_for_start(
 	void)
 {
 	short slot, chosen = NONE;
@@ -2718,8 +2720,6 @@ static short ragdoll_slot_new(
 				chosen = slot;
 		}
 	}
-	if (chosen != NONE)
-		ragdoll_release(chosen, _ragdoll_released_replaced);
 	return chosen;
 }
 
@@ -2783,10 +2783,12 @@ to that; or, from a death animation that played a tick at least (from),
 from its pose the tick before, each part moving and turning as the
 animation moved it, so that this tick's step lands it on the pose the game
 has now */
-static boolean ragdoll_start(
+static void ragdoll_start(
 	long object_index,
 	struct object_datum *object,
-	struct ragdoll_pending const *from)
+	struct ragdoll_pending const *from,
+	short room,
+	short *awake)
 {
 	struct ragdoll_damage_note const *note = ragdoll_note_find(object_index);
 	long absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
@@ -2795,8 +2797,8 @@ static boolean ragdoll_start(
 	short node_count = (short)(object->object.node_matrices.size / (short)sizeof(real_matrix4x3));
 	boolean animated = from && from->have_previous && from->node_count == node_count;
 	boolean same_animation = animated && from->previous_animation == object->object.animation.state.index;
-	struct ragdoll *ragdoll;
-	struct ragdoll_rig *rig;
+	struct ragdoll *ragdoll = &ragdoll_candidate;
+	struct ragdoll_rig *rig = &ragdoll_candidate_rig;
 	short slot;
 	short index;
 	real_vector3d velocity = object->object.translational_velocity;
@@ -2804,12 +2806,10 @@ static boolean ragdoll_start(
 	boolean made;
 
 	if (!VALID_INDEX(absolute_index, MAXIMUM_OBJECTS_PER_MAP) || ragdoll_of_object(object_index) || !ragdoll_world_ready())
-		return FALSE;
-	slot = ragdoll_slot_new();
+		return;
+	slot = ragdoll_slot_for_start();
 	if (slot == NONE)
-		return FALSE;
-	ragdoll = &ragdolls[slot];
-	rig = &ragdoll_rigs[slot];
+		return;
 	/* (one that took over from the death animation: the blow that killed
 	it was long before, and its throw is in the animation) */
 	if (from && RAGDOLL_HANDOFF_ANIMATED(from->handoff))
@@ -2883,19 +2883,24 @@ static boolean ragdoll_start(
 		}
 		if (note)
 			ragdoll_apply_note(ragdoll, note, TRUE);
+		/* The world reserves physics bodies for the existing slot budget. */
+		if (ragdolls[slot].state == _ragdoll_awake)
+			--*awake;
+		ragdoll_release(slot, _ragdoll_released_replaced);
 		made = ragdoll_jolt_start(ragdoll, rig);
 	}
 	if (!made)
 	{
-		memset(ragdoll, 0, sizeof(*ragdoll));
-		ragdoll->state = _ragdoll_free;
-		ragdoll->object_index = NONE;
-		ragdoll->jolt = NONE;
 		ragdoll_stats.rejected++;
 		if (ragdolls_debug())
-			platform_log("ragdolls: %08lx (%s) no ragdoll: no body to make one of", (unsigned long)object_index,
+			platform_log("ragdolls: %08lx (%s) could not build or start a rig", (unsigned long)object_index,
 				ragdoll_object_name(object_index));
-		return FALSE;
+		return;
+	}
+	if (room != NONE && room != slot && *awake >= RAGDOLL_ACTIVE)
+	{
+		ragdoll_sleep(&ragdolls[room], "made room");
+		--*awake;
 	}
 	ragdoll->generation = ragdoll_generation;
 	ragdoll->state = _ragdoll_awake;
@@ -2905,7 +2910,9 @@ static boolean ragdoll_start(
 	ragdoll->started_tick = ragdoll_ticks;
 	ragdoll->drawn_frame = ragdoll_frames;
 	ragdoll_pose_make(ragdoll);
+	ragdolls[slot] = *ragdoll;
 	ragdoll_slot_by_object[absolute_index] = (unsigned char)(slot + 1);
+	++*awake;
 	ragdoll_stats.started++;
 	ragdoll_stats.start_ms += ragdoll_ms_since(started);
 	if (ragdolls_debug())
@@ -2918,7 +2925,6 @@ static boolean ragdoll_start(
 			"from its pose the tick before, moving as it last moved",
 			ragdoll->drive_ticks ? ", pulled toward the animation" : "");
 	}
-	return TRUE;
 }
 
 /* a tick of an awake ragdoll: its bodies where Jolt has them, the pose;
@@ -3662,12 +3668,7 @@ void ragdolls_tick(
 			else if (object->object.parent_object_index == NONE && (awake < RAGDOLL_ACTIVE || room != NONE))
 			{
 				starts++;
-				if (room != NONE)
-				{
-					ragdoll_sleep(&ragdolls[room], "made room");
-					awake--;
-				}
-				awake += ragdoll_start(pending->object_index, object, pending);
+				ragdoll_start(pending->object_index, object, pending, room, &awake);
 			}
 			else if (ragdoll_ticks - pending->due_tick < RAGDOLL_PENDING_TICKS)
 				done = FALSE;
