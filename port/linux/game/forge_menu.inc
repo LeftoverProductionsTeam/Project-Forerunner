@@ -161,8 +161,11 @@ static short forge_side_count(void)
 
 static boolean forge_side_property_available(short row)
 {
-	return (row != 4 || pc_menu_forge_physics_offered()) &&
-		(!pc_menu_forge_guest_offered() || row < 2 || pc_menu_forge_guest_placements_offered());
+	if (row == 4)
+		return pc_menu_forge_physics_offered();
+	if (row == 3 || !pc_menu_forge_guest_offered())
+		return TRUE;
+	return pc_menu_forge_guest_placements_offered();
 }
 
 static void forge_side_back(void)

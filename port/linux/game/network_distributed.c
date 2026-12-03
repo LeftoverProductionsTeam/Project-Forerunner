@@ -6426,6 +6426,7 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 	struct distributed_forge_pose const *pose = &request.pose;
 	struct player_datum const *player;
 	boolean rotate = type == _distributed_message_forge_rotate;
+	boolean refresh_selection;
 	enum forge_guest_action action;
 	unsigned long now;
 	char const *notice;
@@ -6514,6 +6515,14 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 			return;
 		}
 	}
+	/* Keep our selection current after our own edits without accepting a
+	 * stale selection when another editor moved or removed the object. */
+	refresh_selection = action == _forge_guest_move ||
+		(action == _forge_guest_rotate && distributed_forge_guests[machine_index].selected &&
+		 distributed_forge_guests[machine_index].selection.object_index == pose->object_index &&
+		 distributed_forge_guests[machine_index].selection.unit_index == pose->unit_index &&
+		 distributed_forge_guests[machine_index].selection.player_index == pose->player_index &&
+		 distributed_forge_pose_matches(&distributed_forge_guests[machine_index].selection));
 	if (action == _forge_guest_select)
 	{
 		distributed_forge_guests[machine_index].selection = *pose;
@@ -6522,7 +6531,7 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 	}
 	else if (cheats_forge_guest_edit(action, pose->unit_index, pose->object_index))
 	{
-		if (action == _forge_guest_move)
+		if (refresh_selection)
 			distributed_capture_forge_pose(&distributed_forge_guests[machine_index].selection, object_get(pose->object_index));
 		if (action == _forge_guest_remove && distributed_forge_guests[machine_index].selected &&
 			distributed_forge_guests[machine_index].selection.object_index == pose->object_index)
