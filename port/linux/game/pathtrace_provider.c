@@ -133,6 +133,7 @@ static struct
 	int baked_supported, baked_scene, indirect_light;
 	char samples_setting[8];
 	remixapi_MeshHandle mesh;
+	int bsp_double_sided;
 #ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
 	PFN_remixapi_AddSceneInstancesEXT add_scene_instances;
 	PFN_remixapi_DrawSceneInstancesEXT draw_scene_instances;
@@ -483,6 +484,7 @@ struct preview_mesh
 {
 	remixapi_MeshInfoSurfaceTriangles surfaces[maximum_preview_material_sections];
 	unsigned int count, textured;
+	int bsp_double_sided;
 };
 
 static unsigned int texture_level_texels(const struct preview_texture *texture, unsigned int mip)
@@ -771,8 +773,7 @@ static struct bitmap_data *baked_chart(const struct pathtrace_material *material
 static int plan_baked_fixtures(void *context, const struct pathtrace_material *material)
 {
 	(void)context;
-	if (material->opaque && material->diffuse_group != NONE && baked_chart(material) &&
-		emissive_radiosity(material))
+	if (material->opaque && emissive_radiosity(material))
 	{
 		++preview.fixture_sections;
 		preview.fixture_triangles += material->surface_count;
@@ -924,7 +925,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	wchar_t uri[24];
 	unsigned int i;
 
-	if (!radiosity)
+	if (!radiosity || (preview.baked_scene && preview.fixture_weight <= 0.0f))
 		return NULL;
 	color = &radiosity->color_of_emitted_light;
 
@@ -940,7 +941,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	opaque.roughnessConstant = 0.85f;
 	opaque.alphaTestType = material->alpha_tested ? 4 : 7;
 	opaque.alphaReferenceValue = 0x7f;
-	info.emissiveIntensity = radiosity->power;
+	info.emissiveIntensity = radiosity->power * (preview.baked_scene ? preview.fixture_weight : 1.0f);
 	info.emissiveColorConstant = (remixapi_Float3D){color->red, color->green, color->blue};
 	info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
 	info.pNext = &opaque;
@@ -1109,6 +1110,12 @@ static int upload_surface(void *context, const struct pathtrace_material *materi
 	if (mesh->count >= maximum_preview_material_sections)
 		return FALSE;
 
+	/* GOAT H1's traced materials honor authored sidedness (8176e6a05).
+	 * Opaque shader_environment BSP draws use native back-face culling.
+	 * The provider's flag is per instance, so keep mixed BSPs conservative. */
+	if (tag_get_group_tag(material->shader) != 'senv')
+		mesh->bsp_double_sided = TRUE;
+
 	vertices = malloc(material->vertex_count * sizeof(*vertices));
 	indices = malloc(material->surface_count * 3 * sizeof(*indices));
 	if (!vertices || !indices)
@@ -1174,7 +1181,7 @@ static remixapi_InstanceInfo bsp_placement(remixapi_MeshHandle mesh)
 	remixapi_InstanceInfo instance = {0};
 	instance.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
 	instance.mesh = mesh;
-	instance.doubleSided = 1;
+	instance.doubleSided = !preview.baked_scene || preview.bsp_double_sided;
 	instance.transform.matrix[0][0] = instance.transform.matrix[1][1] = instance.transform.matrix[2][2] = 1.0f;
 	return instance;
 }
@@ -1255,7 +1262,9 @@ static int upload_bsp(const struct structure_bsp *structure)
 		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u texture bytes, %u coarser textures, %u uploaded mip levels, %u generated base mip chains, %u layered textures, %u radiosity materials)",
 			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.generated_base_mips, preview.layered_textures, preview.emitter_count);
 	if (mesh && preview.baked_scene)
-		platform_log("OpenRemix preview: native irradiance in %u of %u opaque BSP sections", preview.baked_sections, upload->count);
+		platform_log("OpenRemix preview: native irradiance in %u of %u opaque BSP sections (%s)",
+			preview.baked_sections, upload->count, upload->bsp_double_sided ? "mixed sidedness" : "front faces");
+	preview.bsp_double_sided = upload->bsp_double_sided;
 	free(upload);
 	preview.mesh = mesh;
 #ifdef REMIXAPI_SCENE_INSTANCE_TRANSFORM_EXT
