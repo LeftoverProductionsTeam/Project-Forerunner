@@ -3984,3 +3984,20 @@ placed rifle at (89.90, -155.03, 0.10), and flight resumed to 10.6 before M
 returned to the player. Stock Blood Gulch fell back to the flight camera.
 Guest flight and a visible Monitor avatar remain open release gates. Spark's
 desktop UI was outside this import/export check.
+
+## Silent Cartographer LAN co-op, opening and exterior
+
+Private Windows x64 baseline 2184e9f2, Xbox Silent Cartographer cache
+a6e2ae62, Easy. The host chose the campaign map from Create Game > LAN and
+the guest used Join Game > LAN. Both rode the scripted Pelican at tick 120,
+landed, and saw live Marines and Covenant exchange fire on the beach. Both
+views showed the fallen Elite and received "Find the entrance to the map
+room." The host displayed the first checkpoint. The scripted Warthog appeared
+on both peers, the guest entered its driver's seat using Action, and both
+peers reported the same rider and vehicle position. Player damage, deaths and
+partner respawns were visible to both peers during exterior combat.
+
+The bounded run ended on the exterior approach before the map-room sequence
+or mission exit. Shared checkpoint restoration, the later objectives and
+cinematics, and the transition into Assault on the Control Room remain open.
+No runtime defect was confirmed within these checks. Latest was untouched.
