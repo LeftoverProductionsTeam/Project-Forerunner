@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Ice Fields live Extraction AI over LAN
+
+Windows x64 `b5babfb7b63ee53881070bf1801128c77a991eab08a35c0dae82c18dfedd853b`
+(source `1b9223503`) loaded Spark's exact `6ef83fda` cache and `84d17af1`
+mode receipt. Two Covenant players entered BSP 11 by the east ramp in a
+private LAN match with a third, idle UNSC player. Both peers saw the same
+two guards spawn and move. The host recorded both guards in fight state.
+Both peers recorded the guest's shield dropping from 1.00 to 0.96 and later
+to 0.12. The guest damaged a guard and both peers recorded its death at
+sampled tick 4128. The second guard survived the comparison window.
+
+The native actor check passed 294 matched snapshots and 565 actor pairs.
+The maximum recorded position difference was 0.056 world units. The
+other BSP's pilots were outside this encounter comparison.
+See `build/extraction-ai-sync-live/evidence/ice-fields-actor-comparison.json`
+and the `ice4-host` and `ice4-guest` logs. All 34 actor readback tests passed.
+The existing AI and networking code needed no changes for this encounter.
+
 ## Covenant ground bank over LAN
 
 On Win64 `7d25057b` with released `fcfe9d44` / `d7c07e86`,
