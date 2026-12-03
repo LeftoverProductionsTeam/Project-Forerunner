@@ -2128,8 +2128,12 @@ void network_recording_review_update(real seconds, boolean toggle, int step, int
 {
 	if (!review.count)
 		return;
-	if (toggle)
+	if (toggle && review.count > 1)
+	{
+		if (review.frame == review.count - 1)
+			review.frame = 0.0;
 		review.playing = !review.playing;
+	}
 	if (speed)
 		review.speed = (short)PIN(review.speed + speed, 0, (short)NUMBEROF(review_speeds) - 1);
 	if (step || seek)
@@ -2177,15 +2181,26 @@ void network_recording_review_draw(void)
 		REVIEW_SEEK_Y - 3, 6, 10, 3, 0xC9F2FFFF);
 	for (button = 0; button < NUMBEROF(review_button_names); button++)
 	{
-		char const *label = button == REVIEW_BUTTON_PLAY && review.playing ? "Pause" : review_button_names[button];
+		char const *label = review_button_names[button];
+		if (button == REVIEW_BUTTON_PLAY)
+		{
+			if (review.count == 1)
+				label = "Single frame";
+			else if (review.playing)
+				label = "Pause";
+			else if (review.frame == review.count - 1)
+				label = "Replay";
+		}
 
 		x = REVIEW_SEEK_X + button * (REVIEW_SEEK_WIDTH / 4);
 		ui_overlay_rect(x + 2, 424, REVIEW_SEEK_WIDTH / 4 - 4, 20, 4, 0x294F74CF);
 		ui_overlay_text(UI_FONT_MENU, 11, x + REVIEW_SEEK_WIDTH / 8, 428, UI_ALIGN_CENTER, 0xD9F5FFFF, label);
 	}
 	ui_overlay_text(UI_FONT_MENU, 11, 320, 451, UI_ALIGN_CENTER, 0xB6D9F5FF,
-		ui_overlay_keyboard() ? "ALT + ARROWS: STEP / SPEED    ALT + T: HIDE    ALT + P: CLOSE" :
-		"D-PAD: STEP / SPEED    LB/RB: CHANGE FILM    X: HIDE    B: CLOSE");
+		ui_overlay_keyboard() ? "ALT + K: PLAY / PAUSE    ALT + ARROWS: STEP / SPEED" :
+		"A: PLAY / PAUSE    D-PAD: STEP / SPEED    LB/RB: CHANGE FILM");
+	ui_overlay_text(UI_FONT_MENU, 10, 320, 462, UI_ALIGN_CENTER, 0xB6D9F5FF,
+		ui_overlay_keyboard() ? "ALT + T: HIDE    ALT + P: CLOSE" : "X: HIDE    B: CLOSE");
 }
 
 boolean network_recording_review_click(short x, short y)
