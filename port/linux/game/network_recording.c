@@ -2170,7 +2170,7 @@ void network_recording_review_draw(void)
 	snprintf(stamp, sizeof(stamp), "CAMERA REVIEW   %.19s", review.filename);
 	snprintf(status, sizeof(status), "%.2fx   %ld / %ld", review_speeds[review.speed],
 		(long)review.frame + 1, review.count);
-	ui_overlay_panel(REVIEW_PANEL_X, REVIEW_PANEL_Y, REVIEW_PANEL_WIDTH, 94, FALSE);
+	ui_overlay_panel(REVIEW_PANEL_X, REVIEW_PANEL_Y, REVIEW_PANEL_WIDTH, 101, FALSE);
 	ui_overlay_text(UI_FONT_MENU, 13, REVIEW_SEEK_X, 383, UI_ALIGN_LEFT, 0xB6E9FFFF, stamp);
 	ui_overlay_text(UI_FONT_MENU, 13, REVIEW_SEEK_X + REVIEW_SEEK_WIDTH, 383,
 		UI_ALIGN_RIGHT, 0xB6E9FFFF, status);
