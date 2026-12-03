@@ -1213,7 +1213,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 		return FALSE;
 	}
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
-	if (preview.baked_scene && preview.indirect_light)
+	if (preview.baked_scene)
 	{
 		if (!pathtrace_scene_visit(structure, plan_baked_fixtures, NULL))
 		{
@@ -1431,13 +1431,13 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain",
 			use_baked || !preview.indirect_light ? "1.0" : "2.25"), "set scene bounce gain") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localSamples",
-			use_baked && preview.indirect_light ? "2" : "1"), "set local light sample budget") ||
+			use_baked ? "2" : "1"), "set local light sample budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp",
-			use_baked && preview.indirect_light ? "0.45" : "4.0"), "bound direct light outliers") ||
+			use_baked ? "0.45" : "4.0"), "bound direct light outliers") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp",
 			use_baked && preview.indirect_light ? "0.15" : "1.5"), "bound indirect light outliers") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.emissiveSolidAngleSampling",
-			use_baked && preview.indirect_light ? "1" : "0"), "sample nearby area lights")))
+			use_baked ? "1" : "0"), "sample nearby area lights")))
 		return pathtrace_provider_error;
 	rewound = tick < preview.last_tick;
 	new_scene = preview.structure != structure || preview.bsp != bsp || preview.baked_scene != use_baked ||
@@ -1451,6 +1451,8 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		preview.structure = structure;
 		preview.bsp = bsp;
 		strcpy(preview.map, map);
+		platform_log("OpenRemix preview: %s BSP %d uses %d indirect bounces",
+			map, bsp, preview.indirect_light ? (use_baked ? 1 : 4) : 0);
 	}
 	preview.last_tick = tick;
 	new_sky = new_scene || sky != preview.sky;
