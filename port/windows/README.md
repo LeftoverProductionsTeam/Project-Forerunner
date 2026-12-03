@@ -246,18 +246,22 @@ argument to a function of the C runtime.
 
 ## Limits
 
-The optional `--with-openxr` configure flag includes an **unverified, incomplete**
-Windows64 OpenXR backend. It is off at runtime unless `vr.enabled` / `HALO_VR`
-is enabled. That path selects the existing bgfx Vulkan renderer; flat-screen
-defaults remain unchanged. One backend has Touch bindings for Quest 2 PCVR and
+Build Windows64 with the existing bgfx Vulkan renderer and `--with-openxr`.
+Start SteamVR with SteamVR set as the active OpenXR runtime, then run
+`halo.exe --vr` from the Windows64 build with your game data available.
+For VR on every launch, use `vr.enabled` or `HALO_VR`. The game uses the
+existing bgfx Vulkan renderer in VR. The normal desktop launch stays off. One backend has Touch bindings for Quest 2 PCVR and
 Index bindings for Vive/Index with Knuckles. It is not standalone Quest support.
 The device/session, renderer, stereo camera/FOV caller and basic controller
 input are connected in source through existing native frame/window and Xbox
 input paths. The enabled Windows64 build now compiles. Private native desktop
 Vulkan gameplay, missing-loader fallback, x86 peer comparison and selected real-source
 controller/PTT checks pass; see `TEST_EVIDENCE.md` for their limits and build identity.
-Headset stereo, comfort and physical interactions remain unverified; physical scopes,
-two-hand handling and OpenH1 interactions still need wiring. No headset was started.
+With a connected Vive, SteamVR started the Vulkan OpenXR session and generated
+the Knuckles bindings. Verification of physical tracking and controls requires
+active base stations and both controllers. Optional two-hand bracing and grip
+pickup are wired through native aiming and pickup. Physical reload, holsters
+and scopes from GOAT H1 are still open.
 
 Native menu frames have a compiled, hardware-unverified head-locked OpenXR quad path. It
 reuses the left-eye image, composites the existing menu and overlay once, and
@@ -275,8 +279,9 @@ Khronos headers use OpenH1's `OpenXR-SDK` `release-1.1.63` pin and SHA-256
 digests in `tools/windows_build.py`, fetched unchanged into ignored build data
 only when configured later. Their SPDX licence is Apache-2.0 OR MIT; see the
 [Khronos SDK licence](https://github.com/KhronosGroup/OpenXR-SDK/blob/release-1.1.63/LICENSE).
-The installed Windows `openxr_loader.dll` selects the active PC runtime; no
-loader/runtime or proprietary SDK is copied into this repository.
+The build stages Khronos's pinned x64 `openxr_loader.dll` and
+`OpenXR-LICENSE.txt` beside `halo.exe`. Keep them with a VR-enabled build.
+SteamVR supplies the runtime and creates the Index controller bindings.
 
 Basic controls reuse OpenH1's Xbox-style mapping: right A/B map to native A/B;
 left X/Y (Touch) or A/B (Index) map to native X/Y. The left/right triggers are
@@ -304,8 +309,8 @@ Touch/Index use their existing actions; no extra XR sync or headset microphone
 SDK was added. All button, microphone and headset behavior is unverified.
 
 `vr.aim = "controller"` / `HALO_VR_AIM=controller` optionally routes the right-hand
-aim pose through native first-person, on-foot facing. The default `"gamepad"`
-keeps native stick aiming. Source adapts OpenH1's separate body heading and
+aim pose through native first-person, on-foot facing. New configs default to
+`"controller"`. Set `"gamepad"` for native stick aiming. Source adapts OpenH1's separate body heading and
 eye-to-controller hit-point convergence; movement is rotated into native facing
 so pointing the hand does not steer walking. Menus, cinematics, vehicle seats,
 focus/tracking loss and map/restore transitions release the tracked path. Existing

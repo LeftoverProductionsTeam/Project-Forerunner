@@ -988,11 +988,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 
 #ifdef HALO_OPENXR
 	{ "vr.enabled", _config_boolean, "false", "HALO_VR", _environment_value, _platform_desktop,
-		"Optional Windows64 OpenXR/Vulkan integration. Source only, unverified.\n"
-		"Stereo, headset menus, input, native weapon posing and on-foot reticle\n"
-		"source are present. Physical interactions remain unfinished. Off by default.\n"
-		"Read at start-up; requires a build configured with --with-openxr." },
-	{ "vr.aim", _config_string, "\"gamepad\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
+		"Windows64 OpenXR/Vulkan mode. Start with --vr to enable it for one session.\n"
+		"Off by default. Requires a build configured with --with-openxr." },
+	{ "vr.aim", _config_string, "\"controller\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"Optional OpenXR aim: \"gamepad\" retains native stick aiming;\n"
 		"\"controller\" uses the dominant-hand aim pose on foot in first person.\n"
 		"Controller facing, eye convergence and body-directed movement are source\n"
@@ -1001,6 +999,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"firing ray per eye. Grip calibration, physical scopes and interactions\n"
 		"remain unfinished or unverified.\n"
 		"Vehicle aiming keeps native controls." },
+	{ "vr.resolution_scale", _config_real, "1.0", "HALO_VR_RESOLUTION_SCALE", _environment_value,
+		_platform_desktop,
+		"OpenXR eye image scale relative to the runtime recommendation (0.25 to 2.0).\n"
+		"Lower values reduce headset rendering cost. Read at start-up." },
 	{ "vr.weapon_grab", _config_boolean, "false", "HALO_VR_WEAPON_GRAB", _environment_value, _platform_desktop,
 		"Optional controller aim: reach within 20 cm of the offered weapon and\n"
 		"squeeze the weapon-hand grip to submit Halo's normal pickup/swap.\n"
@@ -3603,6 +3605,10 @@ static pthread_mutex_t config_lock = PTHREAD_MUTEX_INITIALIZER;
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 /* whether the command line has the argument name ("--server"), and with
 value, the one after it (or after "=": --config=<path>) */
+#ifdef HALO_OPENXR
+static int config_vr_command_line;
+#endif
+
 static int config_argument(const char *name, char *value, size_t size)
 {
 	char text[1024];
@@ -6389,6 +6395,9 @@ static void config_load(void)
 	command line or the environment, or by the file's server.enabled; a
 	probe is never one, whatever they say) */
 	config_probe_mode = config_argument("--probe", NULL, 0);
+#ifdef HALO_OPENXR
+	config_vr_command_line = !config_probe_mode && config_argument("--vr", NULL, 0);
+#endif
 	{
 		const char *environment = getenv("HALO_SERVER");
 
@@ -7339,6 +7348,10 @@ int config_loaded_yet(void)
 
 int config_boolean(const char *name)
 {
+#ifdef HALO_OPENXR
+	if (config_vr_command_line && !strcmp(name, "vr.enabled"))
+		return 1;
+#endif
 	return config_value(name, _config_boolean)->boolean;
 }
 

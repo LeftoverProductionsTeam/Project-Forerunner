@@ -76,9 +76,11 @@ SDL_DIR = THIRD_PARTY / f"SDL3-{SDL_VERSION}"
 
 # Same Khronos SDK pin as OpenH1 baed77571d53abe32b27434b4ba869f11db00fe9,
 # tools/linux_guest_build.py. Headers remain unchanged (Apache-2.0 OR MIT).
-# No loader is shipped: the user's installed OpenXR loader/runtime owns it.
 OPENXR_TAG = "release-1.1.63"
 OPENXR_DIR = THIRD_PARTY / f"OpenXR-{OPENXR_TAG}"
+OPENXR_LOADER_ARCHIVE = "OpenXR.Loader.1.1.63.nupkg"
+OPENXR_LOADER_SHA256 = "4e5a50a8807ef66f25180ff224e7d8150b594aa8ee4b07590f9ade55a8e98703"
+OPENXR_LICENSE_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 OPENXR_HEADERS = {
     "openxr.h": "17e8e334a7ad0c6933b31143330d4771010e393df5d5d9d08566eb15bb171a15",
     "openxr_platform.h": "f17e6d752e0065ede9f2a4c8932155acff96462306a2468a67a6ad77484641d8",
@@ -406,6 +408,31 @@ def fetch_openxr_headers() -> None:
             raise SystemExit(f"{url}: SHA-256 {digest}, not the pinned {expected}")
         directory.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(contents)
+
+
+def fetch_openxr_loader() -> tuple[Path, Path]:
+    """Stage the pinned Khronos desktop x64 loader and its redistribution notice."""
+    base = f"https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/download/{OPENXR_TAG}"
+    license_url = f"https://raw.githubusercontent.com/KhronosGroup/OpenXR-SDK/{OPENXR_TAG}/LICENSE"
+    archive = OPENXR_DIR / OPENXR_LOADER_ARCHIVE
+    notice = OPENXR_DIR / "OpenXR-LICENSE.txt"
+    for destination, url, expected in (
+        (archive, f"{base}/{OPENXR_LOADER_ARCHIVE}", OPENXR_LOADER_SHA256),
+        (notice, license_url, OPENXR_LICENSE_SHA256),
+    ):
+        if destination.is_file() and hashlib.sha256(destination.read_bytes()).hexdigest() == expected:
+            continue
+        with urllib.request.urlopen(url, timeout=30) as response:
+            contents = response.read()
+        if hashlib.sha256(contents).hexdigest() != expected:
+            raise SystemExit(f"{url}: SHA-256 does not match the pinned OpenXR dependency")
+        destination.write_bytes(contents)
+    loader = OPENXR_DIR / "openxr_loader.dll"
+    with zipfile.ZipFile(archive) as package:
+        dll = package.read("native/x64/release/bin/openxr_loader.dll")
+    if not loader.is_file() or loader.read_bytes() != dll:
+        loader.write_bytes(dll)
+    return loader, notice
 
 
 # The runtime of instrumented builds (-fprofile-generate), which LLVM for
@@ -1004,8 +1031,14 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
     # (network.masters_file, server.masters_file)
     masters = build / "masters.txt"
     n.build(outputs=masters, rule=f"{prefix}_copy", inputs=Path("port/assets/network/masters.txt"))
+    vr_files = []
+    if use_openxr:
+        for source in fetch_openxr_loader():
+            destination = build / source.name
+            n.build(outputs=destination, rule=f"{prefix}_copy", inputs=source)
+            vr_files.append(destination)
     n.build(outputs=prefix, rule="phony",
-            inputs=[output, *([] if target.server else [sdl_dll]), brokers, map_torrents, masters])
+            inputs=[output, *([] if target.server else [sdl_dll]), brokers, map_torrents, masters, *vr_files])
     if target.server:
         # the playlists the Linux server's download has (server/playlists)
         playlists = []

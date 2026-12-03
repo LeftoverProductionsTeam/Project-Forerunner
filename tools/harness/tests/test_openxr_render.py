@@ -22,7 +22,7 @@ def generated(fault=None):
     state = source[start:source.index('} bg_openxr;', start) + len('} bg_openxr;')]
     code = '\n'.join(function(source, name) for name in [
         'bg_view_set', 'bg_screen_samples', 'bg_samples_flags', 'bg_target_bucket', 'bg_target_get', 'bg_target_find',
-        'bg_framebuffer_get', 'bg_openxr_msaa_release', 'bg_openxr_msaa_target', 'bg_composite_copy',
+        'bg_framebuffer_get', 'bg_target_framebuffers_release', 'bg_openxr_msaa_release', 'bg_openxr_msaa_target', 'bg_composite_copy',
         'xgpu_openxr_frame_begin', 'xgpu_openxr_eye_begin', 'xgpu_openxr_eye_end', 'bg_openxr_frame_submitted'])
     code += '\n' + function(read('port/linux/src/d3d8_shader_prep.inl'), 'prep_screen_samples')
     if fault:

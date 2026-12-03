@@ -3,9 +3,8 @@
  * Adapted from OpenH1/goath1 port/linux/host/host_vr.c and host_vr_vulkan.h,
  * baed77571d53abe32b27434b4ba869f11db00fe9, AGPL-3.0-or-later.
  * OpenH1 attribution and the repository's upstream licences remain in force.
- * Uses the installed Windows OpenXR loader and Forerunner's existing Vulkan
- * device; no OpenH1 guest host, second renderer or private runtime loader.
- * UNVERIFIED: no compilation, runtime or hardware validation authorized.
+ * Uses the Khronos desktop loader, the active Windows OpenXR runtime,
+ * and Forerunner's existing Vulkan device.
  */
 #include <windows.h>
 #include <stdlib.h>
@@ -29,7 +28,7 @@ extern void platform_log(const char *format, ...);
 	X(xrEnumerateSwapchainFormats) X(xrCreateSwapchain) X(xrDestroySwapchain) \
 	X(xrEnumerateSwapchainImages) X(xrAcquireSwapchainImage) X(xrWaitSwapchainImage) \
 	X(xrReleaseSwapchainImage) X(xrWaitFrame) X(xrBeginFrame) X(xrEndFrame) \
-	X(xrStringToPath) X(xrCreateActionSet) X(xrDestroyActionSet) X(xrCreateAction) \
+	X(xrStringToPath) X(xrPathToString) X(xrGetCurrentInteractionProfile) X(xrCreateActionSet) X(xrDestroyActionSet) X(xrCreateAction) \
 	X(xrSuggestInteractionProfileBindings) X(xrAttachSessionActionSets) X(xrCreateActionSpace) \
 	X(xrSyncActions) X(xrGetActionStateBoolean) X(xrGetActionStateFloat) \
 	X(xrGetActionStateVector2f) X(xrGetActionStatePose) X(xrApplyHapticFeedback) X(xrStopHapticFeedback)
@@ -73,13 +72,14 @@ static struct
 	struct vr_openxr_frame input;
 	ULONGLONG input_ticks;
 	int haptic_active[2];
+	unsigned int submitted_layers;
 } vr;
 
 static int check(XrResult result, const char *operation)
 {
 	if (XR_FAILED(result))
 	{
-		platform_log("OpenXR: %s failed (%d); VR source remains unverified", operation, (int)result);
+		platform_log("OpenXR: %s failed (%d)", operation, (int)result);
 		return 0;
 	}
 	return 1;
@@ -131,12 +131,12 @@ static int prepare(void)
 
 	if (vr.attempted) return vr.prepared;
 	vr.attempted = 1;
-	/* Exclude the working directory from DLL search. The installed Khronos
-	   loader selects the user's active SteamVR or Meta PC runtime. */
+	/* The bundled Khronos loader selects the active SteamVR or Meta PC
+	   runtime. Exclude the working directory from DLL search. */
 	vr.loader = LoadLibraryExW(L"openxr_loader.dll", NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 	if (!vr.loader)
 	{
-		platform_log("OpenXR: installed loader unavailable; flat-screen Vulkan remains available");
+		platform_log("OpenXR: loader unavailable; flat-screen Vulkan remains available");
 		goto failed;
 	}
 	get_xr_proc = (PFN_xrGetInstanceProcAddr)GetProcAddress(vr.loader, "xrGetInstanceProcAddr");
@@ -174,7 +174,7 @@ static int prepare(void)
 	if (!check(xrGetVulkanGraphicsRequirements2KHR(vr.instance, vr.system, &vr.requirements),
 		"Vulkan graphics requirements")) goto failed;
 	vr.prepared = 1;
-	platform_log("OpenXR: shared Vulkan device negotiation prepared (UNVERIFIED)");
+	platform_log("OpenXR: shared Vulkan device negotiation prepared");
 	return 1;
 failed:
 	free(extensions);
@@ -347,7 +347,12 @@ static int swapchains_create(void)
 	XrEnvironmentBlendMode modes[16];
 	uint32_t count, index;
 	int eye, opaque = 0;
+	double scale = config_real("vr.resolution_scale");
 
+	/* GOAT H1 host_vr.c and vr.c (8176e6a, AGPL-3.0-or-later):
+	   scale the runtime recommendation, cap to its limit, and align to two pixels. */
+	if (!(scale >= 0.25 && scale <= 2.0))
+		scale = 1.0;
 	if (!check(xrEnumerateEnvironmentBlendModes(vr.instance, vr.system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
 		16, &count, modes), "blend modes")) return 0;
 	for (index = 0; index < count; index++) if (modes[index] == XR_ENVIRONMENT_BLEND_MODE_OPAQUE) opaque = 1;
@@ -372,13 +377,19 @@ static int swapchains_create(void)
 		create.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
 		create.format = vr.format;
 		create.sampleCount = 1;
-		create.width = views[eye].recommendedImageRectWidth;
-		create.height = views[eye].recommendedImageRectHeight;
+		create.width = (uint32_t)(views[eye].recommendedImageRectWidth * scale + 0.5);
+		create.height = (uint32_t)(views[eye].recommendedImageRectHeight * scale + 0.5);
+		if (create.width > views[eye].maxImageRectWidth) create.width = views[eye].maxImageRectWidth;
+		if (create.height > views[eye].maxImageRectHeight) create.height = views[eye].maxImageRectHeight;
+		create.width &= ~1u;
+		create.height &= ~1u;
 		create.faceCount = create.arraySize = create.mipCount = 1;
 		if (!create.width || !create.height) return 0;
 		if (!check(xrCreateSwapchain(vr.session, &create, &vr.swapchain[eye]), "create eye swapchain")) return 0;
 		vr.width[eye] = create.width;
 		vr.height[eye] = create.height;
+		platform_log("OpenXR: %s eye %ux%u (runtime recommends %ux%u)", eye ? "right" : "left",
+			vr.width[eye], vr.height[eye], views[eye].recommendedImageRectWidth, views[eye].recommendedImageRectHeight);
 		if (!check(xrEnumerateSwapchainImages(vr.swapchain[eye], 0, &vr.count[eye], NULL), "eye image count") ||
 			!vr.count[eye] || vr.count[eye] > 64) return 0;
 		vr.images[eye] = calloc(vr.count[eye], sizeof(*vr.images[eye]));
@@ -412,7 +423,7 @@ void vr_openxr_vulkan_bind(VkInstance instance, VkPhysicalDevice physical, VkDev
 	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
 	if (!check(xrCreateReferenceSpace(vr.session, &space, &vr.view_space), "create view space") ||
 		!actions_create() || !swapchains_create()) goto failed;
-	platform_log("OpenXR: Vulkan session, Touch and Index actions created (UNVERIFIED; tracked gameplay controls incomplete)");
+	platform_log("OpenXR: Vulkan session and Touch/Index action sets created");
 	return;
 failed:
 	/* Vulkan is still owned by bgfx, so leave its device alive. */
@@ -539,6 +550,23 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 	while (xrPollEvent(vr.instance, &event) == XR_SUCCESS)
 	{
 		if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) vr.unavailable = 1;
+		/* GOAT H1 host_vr.c (8176e6a, AGPL-3.0-or-later) reports the
+		   resolved interaction profile on reconnect or controller changes. */
+		if (event.type == XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED &&
+			((const XrEventDataInteractionProfileChanged *)&event)->session == vr.session)
+		{
+			int hand;
+			for (hand = 0; hand < 2; hand++)
+			{
+				XrInteractionProfileState profile = { XR_TYPE_INTERACTION_PROFILE_STATE };
+				char path[XR_MAX_PATH_LENGTH] = "";
+				uint32_t length;
+				if (xrGetCurrentInteractionProfile(vr.session, vr.hands[hand], &profile) == XR_SUCCESS &&
+					profile.interactionProfile != XR_NULL_PATH)
+					xrPathToString(vr.instance, profile.interactionProfile, sizeof(path), &length, path);
+				platform_log("OpenXR: %s hand profile: %s", hand ? "right" : "left", path[0] ? path : "none");
+			}
+		}
 		if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
 		{
 			const XrEventDataReferenceSpaceChangePending *changed = (const XrEventDataReferenceSpaceChangePending *)&event;
@@ -559,7 +587,11 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 					XrSessionBeginInfo session = { XR_TYPE_SESSION_BEGIN_INFO };
 					session.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 					vr.running = check(xrBeginSession(vr.session, &session), "begin session");
-					if (vr.running) vr.reference_serial++;
+					if (vr.running)
+				{
+					vr.reference_serial++;
+					platform_log("OpenXR: session running");
+				}
 				}
 				if (vr.state == XR_SESSION_STATE_STOPPING && vr.running)
 				{
@@ -733,6 +765,11 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		end.layers = &layer;
 	}
 	if (!check(xrEndFrame(vr.session, &end), "end frame")) vr.unavailable = 1;
+	else if (end.layerCount && !(vr.submitted_layers & (1u << mode)))
+	{
+		vr.submitted_layers |= 1u << mode;
+		platform_log("OpenXR: first %s layer submitted", mode == _vr_layer_stereo ? "stereo" : "menu");
+	}
 	vr.frame_begun = 0;
 }
 

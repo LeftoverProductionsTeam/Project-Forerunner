@@ -11,7 +11,7 @@ typedef bgfx_texture_handle_t bgfx_frame_buffer_handle_t;
 typedef bgfx_texture_handle_t bgfx_program_handle_t;
 #define BGFX_INVALID_HANDLE {UINT16_MAX}
 #define BGFX_HANDLE_IS_VALID(h) ((h).idx!=UINT16_MAX)
-enum {BGFX_TEXTURE_FORMAT_BGRA8=0,BGFX_TEXTURE_FORMAT_RGBA8=1,
+enum {BGFX_TEXTURE_FORMAT_BGRA8=0,BGFX_TEXTURE_FORMAT_RGBA8=1, BGFX_TEXTURE_FORMAT_RGBA16F=3,
  BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER_MSAA_X2=2,BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER_MSAA_X4=4,
  BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER_MSAA_X8=8,BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER_MSAA_X16=16,
  BGFX_TEXTURE_RT=32,BGFX_TEXTURE_SRGB=64,BGFX_TEXTURE_RT_MSAA_X2=128,BGFX_TEXTURE_RT_MSAA_X4=256,
@@ -23,17 +23,18 @@ enum {BGFX_TEXTURE_FORMAT_BGRA8=0,BGFX_TEXTURE_FORMAT_RGBA8=1,
 #define SECONDARY_TARGET_HEIGHT 240
 enum {_render_target_secondary};
 typedef struct {DWORD Data;unsigned long width,height;BOOL depth;} D3DSurface;
-typedef struct {unsigned int formats[3];} bgfx_caps_t;
+typedef struct {unsigned int formats[4];} bgfx_caps_t;
 struct platform_input_state {int menus;};
 #include "types.inc"
 #include "state.inc"
 static struct {
- BOOL ready,view_used;int depth_format;unsigned short view,view_rect[4];
+ BOOL ready,view_used,hdr_failed;int depth_format;unsigned short view,view_rect[4];
  bgfx_texture_handle_t full_quad,samplers[4];bgfx_program_handle_t copy;
  bgfx_frame_buffer_handle_t framebuffer,view_framebuffer;
  struct bg_framebuffer *framebuffers;struct bg_target *targets[BG_TARGET_BUCKETS];
 } bg;
 static struct {D3DSurface back_buffer;} device;
+static struct {BOOL active;} hdr;
 static float screen_scale[2]={2,2};
 static int bg_vulkan=TRUE,mode=_anti_aliasing_msaa,anti_aliasing_value;
 static struct {int samples;} anti_aliasing_values[]={{8}};
