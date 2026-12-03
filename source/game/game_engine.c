@@ -5436,6 +5436,7 @@ static struct
 	short weapon_bsp[EXTRACTION_POOL_ROWS_MAXIMUM];
 	short vehicle_bsp[EXTRACTION_POOL_ROWS_MAXIMUM], vehicle_home[EXTRACTION_POOL_ROWS_MAXIMUM];
 	byte vehicle_issued[EXTRACTION_POOL_ROWS_MAXIMUM];
+	byte vehicle_pooled[EXTRACTION_POOL_ROWS_MAXIMUM];
 	short encounter_bsp[EXTRACTION_POOL_ENCOUNTERS_MAXIMUM];
 	byte encounter_issued[EXTRACTION_POOL_ENCOUNTERS_MAXIMUM];
 	long weapon_definition[EXTRACTION_POOL_ROWS_MAXIMUM];
@@ -5450,7 +5451,7 @@ static struct
 } extraction_match_pools;
 
 /* A mixed collection must not bypass the authored weapon pool. */
-static boolean game_engine_pool_item_collection(long collection, short type, boolean require_all)
+static boolean game_engine_pool_item_collection(long collection, short type)
 {
 	struct item_collection_definition const *definition;
 	long index;
@@ -5468,7 +5469,7 @@ static boolean game_engine_pool_item_collection(long collection, short type, boo
 			continue;
 		if (entry->item.index != NONE && object_definition_get(entry->item.index)->object.type == type)
 			has_type = TRUE;
-		else if (require_all)
+		else
 			return FALSE;
 	}
 	return has_type;
@@ -5505,7 +5506,7 @@ static boolean game_engine_pool_validate_region(struct extraction_pool_map const
 			return FALSE;
 		placement = TAG_BLOCK_GET_ELEMENT(&scenario->netgame_equipment, row, struct scenario_netgame_equipment);
 		if (!game_engine_pool_item_collection(placement->item_collection.index,
-			weapon ? _object_type_weapon : _object_type_equipment, TRUE))
+			weapon ? _object_type_weapon : _object_type_equipment))
 			return FALSE;
 	}
 	for (index = 0; index < region->encounter_count; index++)
@@ -5547,7 +5548,7 @@ void game_engine_initialize_extraction_pools(struct scenario const *scenario)
 {
 	struct extraction_pool_map const *map;
 	short region_index;
-	long equipment_index, vehicle_element_size;
+	long vehicle_element_size;
 
 	if (extraction_match_pools.initialized)
 		return;
@@ -5566,14 +5567,6 @@ void game_engine_initialize_extraction_pools(struct scenario const *scenario)
 		}
 	}
 	extraction_match_pools.valid = TRUE;
-	for (equipment_index = 0; equipment_index < MIN(scenario->netgame_equipment.count,
-		NUMBEROF(extraction_match_pools.equipment_pooled)); equipment_index++)
-	{
-		struct scenario_netgame_equipment const *placement = TAG_BLOCK_GET_ELEMENT(
-			&scenario->netgame_equipment, equipment_index, struct scenario_netgame_equipment);
-		extraction_match_pools.equipment_pooled[equipment_index] =
-			game_engine_pool_item_collection(placement->item_collection.index, _object_type_weapon, FALSE);
-	}
 	extraction_match_pools.region_count = map->region_count;
 	csmemset(extraction_match_pools.weapon_bsp, NONE, sizeof(extraction_match_pools.weapon_bsp));
 	csmemset(extraction_match_pools.vehicle_bsp, NONE, sizeof(extraction_match_pools.vehicle_bsp));
@@ -5585,8 +5578,12 @@ void game_engine_initialize_extraction_pools(struct scenario const *scenario)
 		short preferred_start = random_range(0, NUMBEROF(region->player_starts));
 
 		short choice;
+		for (choice = 0; choice < region->weapon_count; choice++)
+			extraction_match_pools.equipment_pooled[map->weapon_rows[region->weapon_first + choice]] = TRUE;
 		for (choice = 0; choice < region->equipment_count; choice++)
 			extraction_match_pools.equipment_pooled[map->equipment_rows[region->equipment_first + choice]] = TRUE;
+		for (choice = 0; choice < region->vehicle_count; choice++)
+			extraction_match_pools.vehicle_pooled[map->vehicle_rows[region->vehicle_first + choice]] = TRUE;
 		extraction_match_pools.regions[region_index].start_rows[0] = region->player_starts[preferred_start];
 		extraction_match_pools.regions[region_index].start_rows[1] = region->player_starts[1 - preferred_start];
 	}
@@ -6071,7 +6068,7 @@ boolean game_engine_extraction_keeps_vehicle_wreck(long object_index, long home)
 /* Bind unambiguous compiled pads before the foreground geometry can claim
  * an overlapping home. Older or unspecified placements still use the scan. */
 void game_engine_register_regional_vehicle_home(
-	long object_index, struct scenario_object_datum const *placement)
+	long object_index, short row, struct scenario_object_datum const *placement)
 {
 	struct scenario const *scenario = global_scenario_get();
 	word flags = placement->on_bsp_flags;
@@ -6080,7 +6077,8 @@ void game_engine_register_regional_vehicle_home(
 	/* Keep the normal initial object sequence on host and guests. Remove the
 	 * stock vehicles through authoritative replication after registration,
 	 * even when the guest has no authored mode receipt of its own. */
-	if (extraction_match_pools.valid && placement->name_index == NONE &&
+	if (extraction_match_pools.valid && VALID_INDEX(row, NUMBEROF(extraction_match_pools.vehicle_pooled)) &&
+		extraction_match_pools.vehicle_pooled[row] &&
 		extraction_match_pools.stock_vehicle_count < NUMBEROF(extraction_match_pools.stock_vehicles))
 	{
 		extraction_match_pools.stock_vehicles[extraction_match_pools.stock_vehicle_count++] = object_index;
@@ -6263,17 +6261,23 @@ static void game_engine_place_extraction_vehicles(struct scenario *scenario,
 		object_activate(object_index);
 		platform_log("extraction: pooled vehicle row %d bsp %d object %08lx", row, bsp, (unsigned long)object_index);
 	}
-	for (index = 0; foreground != NONE && index < NUMBEROF(extraction_match_pools.encounter_bsp); index++)
+	for (index = 0; index < NUMBEROF(extraction_match_pools.encounter_bsp); index++)
 	{
-		if (extraction_match_pools.encounter_bsp[index] != foreground ||
-			extraction_match_pools.encounter_issued[index] ||
+		short bsp = extraction_match_pools.encounter_bsp[index];
+		short living;
+
+		if (bsp == NONE || extraction_match_pools.encounter_issued[index] ||
+			(bsp != foreground && !TEST_FLAG(occupied, bsp)) ||
+			!scenario_structure_bsp_try_and_get(bsp) ||
 			object_header_data->maximum_count - object_header_data->actual_count <= GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER)
 			continue;
-		extraction_match_pools.encounter_issued[index] = TRUE;
 		if (ai_scripting_living_count(index) <= 0)
 			ai_scripting_place(index);
-		platform_log("extraction: pooled encounter row %d bsp %d living %d", index, foreground,
-			ai_scripting_living_count(index));
+		living = ai_scripting_living_count(index);
+		if (living <= 0)
+			continue;
+		extraction_match_pools.encounter_issued[index] = TRUE;
+		platform_log("extraction: pooled encounter row %d bsp %d living %d", index, bsp, living);
 	}
 }
 

@@ -744,8 +744,10 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	if (!file)
 		return _ui_map_mode_unspecified;
 	length = fread(text, 1, sizeof(text), file);
+	/* The parser counts object key tokens in the parent chain. A regional
+	 * pool quantity is seven links below the receipt root. */
 	if (!ferror(file) && length < sizeof(text) &&
-		server_json_parse_tokens(&json, text, (int)length, 6, 4096))
+		server_json_parse_tokens(&json, text, (int)length, 7, 4096))
 	{
 		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign, &play_mode, pools);
 		server_json_document_free(&json);

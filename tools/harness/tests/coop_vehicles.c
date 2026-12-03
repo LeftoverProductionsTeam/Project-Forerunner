@@ -500,6 +500,19 @@ static long object_new_from_scenario_in_bsp(struct scenario_object_datum *placem
  data.position=placement->position;
  return object_new_in_bsp(&data,bsp,structure);
 }
+static short regional_encounter_living;
+static short regional_encounter_attempts;
+static short ai_scripting_living_count(long row)
+{
+ CHECK(row==0,"pool asked for a different encounter row");
+ return regional_encounter_living;
+}
+static void ai_scripting_place(long row)
+{
+ CHECK(row==0,"pool placed a different encounter row");
+ if (++regional_encounter_attempts > 1)
+  regional_encounter_living=1;
+}
 #include "home_respawn.inc"
 
 #define _object_mask_item (_object_mask_weapon | _object_mask_equipment)
@@ -570,10 +583,10 @@ static void untagged_vehicle_first_activation(void)
  respawn_mcc=TRUE;
  forced_pad_bsp=1;
  connection=1;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  CHECK(game_engine_vehicle_home_count==NONE,"a client registered the unresolved pad");
  connection=2;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  CHECK(game_engine_vehicle_home_count==1 && game_engine_vehicle_home_bsp(vehicle)==NONE,
        "the authored pad was lost or assigned a BSP before native containment");
  CHECK(!game_engine_connect_regional_vehicle(vehicle,0,&respawn_bsp[0]),
@@ -596,20 +609,20 @@ static void compiled_regional_home(void)
  rider_scenario.type=_scenario_type_multiplayer;
  rider_scenario.structure_bsp_references.count=2;
  connection=2;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  CHECK(game_engine_vehicle_home_count==NONE,"classic maps used regional ownership");
  respawn_mcc=TRUE;
  placement.on_bsp_flags=3;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  placement.on_bsp_flags=4;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  CHECK(game_engine_vehicle_home_count==NONE,"accepted ambiguous or out-of-range BSP flags");
  placement.on_bsp_flags=2;
  connection=1;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  CHECK(game_engine_vehicle_home_count==NONE,"client assigned an authoritative vehicle home");
  connection=2;
- game_engine_register_regional_vehicle_home(vehicle,&placement);
+ game_engine_register_regional_vehicle_home(vehicle,0,&placement);
  CHECK(game_engine_vehicle_home_count==1 && game_engine_vehicle_parked(vehicle),
        "a compiled foreign home became active in overlapping foreground geometry");
  game_engine_update_vehicle_respawn();
@@ -625,6 +638,7 @@ static void extraction_vehicle_once(void)
 {
  struct scenario_object_datum placement={.name_index=NONE,.on_bsp_flags=2,.position={10,0,0}};
  long stock=path_vehicle=make(1,0);
+ long unpooled=make(2,0);
  long issued;
  rider_scenario.type=_scenario_type_multiplayer;
  rider_scenario.structure_bsp_references.count=2;
@@ -632,8 +646,14 @@ static void extraction_vehicle_once(void)
  respawn_mcc=TRUE;
  extraction_match_pools.valid=TRUE;
  extraction_match_pools.region_count=1;
- extraction_match_pools.regions[0].bsp=1;
- game_engine_register_regional_vehicle_home(stock,&placement);
+ memset(extraction_match_pools.vehicle_bsp,-1,sizeof(extraction_match_pools.vehicle_bsp));
+ memset(extraction_match_pools.vehicle_home,-1,sizeof(extraction_match_pools.vehicle_home));
+ memset(extraction_match_pools.encounter_bsp,-1,sizeof(extraction_match_pools.encounter_bsp));
+ extraction_match_pools.vehicle_bsp[0]=1;
+ extraction_match_pools.vehicle_pooled[0]=TRUE;
+ extraction_match_pools.encounter_bsp[0]=1;
+ game_engine_register_regional_vehicle_home(stock,0,&placement);
+ game_engine_register_regional_vehicle_home(unpooled,1,&placement);
 
  connection=1;
  occupied_vehicle_bsps=FLAG(1);
@@ -643,26 +663,30 @@ static void extraction_vehicle_once(void)
  connection=2;
  occupied_vehicle_bsps=0;
  game_engine_update_vehicle_respawn();
- CHECK(!get(stock)&&!new_count,"spawned a vehicle before its remote region activated");
+ CHECK(!get(stock)&&get(unpooled)&&!new_count,"pool removed unrelated stock or spawned before activation");
+ CHECK(!regional_encounter_attempts,"encounter spawned before its region activated");
 
  occupied_vehicle_bsps=FLAG(1);
  game_engine_vehicle_home_count=MAXIMUM_VEHICLE_HOMES;
  game_engine_update_vehicle_respawn();
- CHECK(!new_count&&!extraction_match_pools.regions[0].vehicle_issued,"spent a pick without an ownership slot");
+ CHECK(!new_count&&!extraction_match_pools.vehicle_issued[0],"spent a pick without an ownership slot");
 
  game_engine_vehicle_home_count=0;
  headers.actual_count=headers.maximum_count-GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER;
  game_engine_update_vehicle_respawn();
- CHECK(!new_count&&!extraction_match_pools.regions[0].vehicle_issued,"spent a pick needed for the combat object reserve");
+ CHECK(!new_count&&!extraction_match_pools.vehicle_issued[0],"spent a pick needed for the combat object reserve");
  headers.actual_count=0;
  allocation_failed=TRUE;
  game_engine_update_vehicle_respawn();
- CHECK(!new_count&&!extraction_match_pools.regions[0].vehicle_issued,"spent a pick after allocation failed");
+ CHECK(!new_count&&!extraction_match_pools.vehicle_issued[0],"spent a pick after allocation failed");
 
  allocation_failed=FALSE;
  now+=TICKS_PER_SECOND;
  game_engine_update_vehicle_respawn();
  issued=game_engine_vehicle_homes[0].object_index;
+ CHECK(regional_encounter_attempts==2&&extraction_match_pools.encounter_issued[0],
+       "guest-only region did not retry native placement and issue its selected encounter");
+ regional_encounter_living=0;
  CHECK(new_count==1&&get(issued)&&replacement_bsp==1&&game_engine_vehicle_homes[0].extraction_once,
        "pool did not bind its one vehicle to the guest's region");
  regional_vehicle=issued;
@@ -697,6 +721,7 @@ static void extraction_vehicle_once(void)
        "returning to the recorded BSP failed to reconnect the wreck");
  CHECK(get(issued)&&TEST_FLAG(get(issued)->object.damage_flags,_object_dead_bit)&&new_count==1,
        "returning to the region replaced or revived its pooled wreck");
+ CHECK(regional_encounter_attempts==2,"returning to the region replaced its defeated encounter");
 
  object_delete(issued);
  now+=2*TICKS_PER_SECOND;
