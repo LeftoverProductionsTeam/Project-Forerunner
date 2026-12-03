@@ -3964,3 +3964,23 @@ No tests, builds, launches, audio/device enumeration or hardware/save access.
 Selected/unknown/off bindings, held-button resume, pause/Guide/chat/capture,
 hand tracking, recenter, microphone permission/device/mode changes, voting and
 Quest 2/Index plus Linux/non-XR parity require later authorized validation.
+
+## Hosted Forge editing and flight
+
+Two Win64 clients joined stock Blood Gulch through Forge Create Session and the
+LAN browser. Before the flight change, the guest selected a stock Warthog,
+placed a copy, selected and rotated that copy, then moved it from the same
+selection. Both peers matched the moved copy and tracked a second copy through
+deletion. The host saved the survivor with the normal Layouts action. Spark's
+editor import and export functions reopened the exact HMV with one fixed
+Warthog at (42.421, -89.656, 0.708), then exported it byte-identically and reopened
+it again. HMV SHA-256
+`e46ddc8dbff2b1a3b89789ad06123770a8af1f2f6cc8f1041aff84d4c1025cb9`.
+
+The flight build (`2184e9f2`) passed a second normal LAN session. M switched the
+host into flight, Space raised the camera from 0.6 to 5.6 while the player stayed
+parked, and the weapon catalog closed after placement. Both peers reported the
+placed rifle at (89.90, -155.03, 0.10), and flight resumed to 10.6 before M
+returned to the player. Stock Blood Gulch fell back to the flight camera.
+Guest flight and a visible Monitor avatar remain open release gates. Spark's
+desktop UI was outside this import/export check.

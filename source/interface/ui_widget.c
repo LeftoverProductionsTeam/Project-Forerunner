@@ -11056,7 +11056,7 @@ void process_ui_widgets(
 		halo_linux_forge_edit_keys(&grab_key_down, &rotate_key_down, &browse_key_down);
 		if (director_forge_flight_active(0))
 			tools_key_down |= browse_key_down;
-		if (input_has_gamepad(0) && network_game_port_hosting_local())
+		if (input_has_gamepad(0) && network_game_forge_hosting())
 		{
 			struct gamepad_state const *pad = input_get_gamepad_state(0);
 			fly_key_down |= pad->buttons[_gamepad_binary_button_dpad_down] != 0 ||

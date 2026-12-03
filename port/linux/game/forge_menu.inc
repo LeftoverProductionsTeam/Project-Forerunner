@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 */
 
 #include "halo_ui_pointer.h"
+#include "interface/hud_messaging.h"
 #include "../../port/linux/src/guide_input.h"
 #include "../../port/linux/src/ui_overlay.h"
 
@@ -201,10 +202,17 @@ static void forge_side_choose(void)
 		else
 		{
 			boolean old_terminal_state = terminal_command_running;
+			boolean placed;
 			terminal_command_running = TRUE;
-			forge_side.message = cheats_forge_catalog_place(forge_side.catalog[row]) ?
-				"Placed at your crosshair." : "Aim at open, nearby ground.";
+			placed = cheats_forge_catalog_place(forge_side.catalog[row]);
 			terminal_command_running = old_terminal_state;
+			if (placed && director_forge_flight_active(0))
+			{
+				forge_side_close();
+				hud_print_notice(0, "Placed at your crosshair");
+			}
+			else
+				forge_side.message = placed ? "Placed at your crosshair." : "Aim at open, nearby ground.";
 		}
 		return;
 	}

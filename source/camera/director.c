@@ -851,13 +851,12 @@ void director_script_camera(
 
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 /* Adapt Faber/OpenCE-Forge's Play/Monitor split and native collision
- * checks. In local Forge, park the player's unit while the camera flies. */
+ * checks. In Forge, the host's player stays parked while the camera flies. */
 static boolean director_forge_flight_allowed(long unit_index)
 {
 	struct unit_datum const *unit;
 
-	if (!network_game_port_hosting_local() || !network_game_forge_hosting() ||
-		network_game_host_cheats_refused() || !game_in_progress() ||
+	if (!network_game_forge_hosting() || network_game_host_cheats_refused() || !game_in_progress() ||
 		cinematic_in_progress() || *director_camera_scripted || local_player_get_next(0) != NONE)
 		return FALSE;
 #ifdef HALO_OPENXR
