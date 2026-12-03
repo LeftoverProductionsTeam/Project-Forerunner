@@ -407,6 +407,10 @@ static const struct config_setting config_settings[] =
 	{ "display.shadow_resolution", _config_integer, DEFAULT_SHADOW_RESOLUTION, "HALO_SHADOW_RESOLUTION",
 		_environment_value, _platform_all,
 		"Shadow size in pixels: 128, 256, 512 or 1024. The Xbox used 128." },
+	{ "display.hard_shadow_edges", _config_boolean, "false", "HALO_HARD_SHADOW_EDGES",
+		_environment_value, _platform_desktop,
+		"Use a single shadow-map texel for crisp projected object shadows. "
+		"Off keeps the Classic soft filter." },
 	{ "display.anisotropic_filtering", _config_integer, "0", "HALO_ANISOTROPIC_FILTERING", _environment_value,
 		_platform_all,
 		"Sharper textures seen at an angle: 0, 2, 4, 8 or 16.\n"

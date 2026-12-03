@@ -595,15 +595,33 @@ void _rasterizer_environment_shadow_draw(
 	{
 		if (!shadow_setup)
 		{
-			if (rasterizer_debug_options.shadow_convolution_enabled)
+			real_rgb_color receiver_light = local_shadow_color;
+			boolean hard_edges = FALSE;
+			boolean convolve;
+			DWORD shadow_filter;
+#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && \
+	!defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_XBOX_CONSOLE) && !defined(HALO_WEB)
+			extern int config_boolean(char const *name);
+			hard_edges = config_boolean("display.hard_shadow_edges") != 0;
+#endif
+			/* Adapt GulchCE's Modern Hard single-texel receiver choice
+			 * (chestahh, 20c6faaf, AGPLv3 or GPLv3) to the native object shadow map. */
+			convolve = !hard_edges && rasterizer_debug_options.shadow_convolution_enabled;
+			shadow_filter = hard_edges ? D3DTEXF_POINT : D3DTEXF_LINEAR;
+			if (hard_edges)
 			{
-				rasterizer_shadow_convolve();
+				/* GulchCE separates sunlight visibility from the baked fill.
+				 * This legacy projector only has one RGB light multiplier.
+				 * Keep a share of baked receiver light even at full occlusion. */
+				real retained_light = 0.42f;
+				receiver_light.red = retained_light + receiver_light.red * (1.f - retained_light);
+				receiver_light.green = retained_light + receiver_light.green * (1.f - retained_light);
+				receiver_light.blue = retained_light + receiver_light.blue * (1.f - retained_light);
 			}
+			if (convolve)
+				rasterizer_shadow_convolve();
 
-			rasterizer_set_target_as_texture(
-				0,
-				(rasterizer_debug_options.shadow_convolution_enabled != FALSE) + 2,
-				FALSE);
+			rasterizer_set_target_as_texture(0, convolve + 2, FALSE);
 			IDirect3DDevice8_SetTextureStageState(
 				global_d3d_device,
 				0,
@@ -618,17 +636,17 @@ void _rasterizer_environment_shadow_draw(
 				global_d3d_device,
 				0,
 				D3DTSS_MAGFILTER,
-				D3DTEXF_LINEAR);
+				shadow_filter);
 			IDirect3DDevice8_SetTextureStageState(
 				global_d3d_device,
 				0,
 				D3DTSS_MINFILTER,
-				D3DTEXF_LINEAR);
+				shadow_filter);
 			IDirect3DDevice8_SetTextureStageState(
 				global_d3d_device,
 				0,
 				D3DTSS_MIPFILTER,
-				D3DTEXF_LINEAR);
+				shadow_filter);
 
 			rasterizer_set_texture_direct(
 				1,
@@ -747,7 +765,7 @@ void _rasterizer_environment_shadow_draw(
 			csmemset(&pixel_shader, 0, sizeof(pixel_shader));
 			pixel_shader.texture_modes = 0x00000021;
 			pixel_shader.combiner_count = 4;
-			pixel_shader.constant_0[0] = real_rgb_color_to_pixel32(&local_shadow_color);
+			pixel_shader.constant_0[0] = real_rgb_color_to_pixel32(&receiver_light);
 			pixel_shader.constant_1[0] = 0x00FFFFFF;
 			pixel_shader.rgb_inputs[0] = 0x14200000;
 			pixel_shader.rgb_outputs[0] = 0x000000C0;
