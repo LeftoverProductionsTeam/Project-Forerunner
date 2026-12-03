@@ -2518,6 +2518,23 @@ int main(int argc,char **argv)
    units[faction].object.parent_object_index=NONE;
    recorded_aircraft=NONE;
    CHECK(unit_can_enter_seat(unit_handles[faction],transport,0,NULL),"deployed player could not board at its dedicated pad");
+   if(faction==1) {
+    struct unit_datum original=units[0];
+    ship->object.first_child_object_index=unit_handles[0];
+    units[0].object.next_object_index=NONE;
+    units[0].object.type=_object_type_biped;
+    units[0].object.owner_team_index=_game_team_human;
+    units[0].unit.player_index=NONE;
+    units[0].unit.parent_seat_index=1;
+    units[0].object.body_vitality=1.f;
+    CHECK(!unit_can_enter_seat(unit_handles[1],transport,0,NULL),"hostile live crew allowed entry");
+    units[0].object.body_vitality=0.f;
+    CHECK(unit_can_enter_seat(unit_handles[1],transport,0,NULL),"hostile inert gun blocked another seat");
+    units[0].unit.parent_seat_index=0;
+    CHECK(!unit_can_enter_seat(unit_handles[1],transport,0,NULL),"inert attachment lost its occupied seat");
+    units[0]=original;
+    ship->object.first_child_object_index=NONE;
+   }
    units[faction].object.parent_object_index=transport;units[faction].unit.parent_seat_index=0;
    units[faction].unit.animation.state=_unit_state_entering_seat;advance(1);
    CHECK(!device_groups[10].actual_value&&device_groups[11].actual_value==1.f,

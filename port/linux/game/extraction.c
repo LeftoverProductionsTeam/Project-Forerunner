@@ -4094,6 +4094,19 @@ static boolean extraction_transport_arrival_ready(short faction, long vehicle_in
 	return !recorded_animation_has_thread(vehicle_index);
 }
 
+/* A built-in inert gun unit on a managed transport can occupy its own seat,
+ * but cannot make the rest of the hull hostile to an eligible passenger. */
+boolean extraction_transport_allows_inactive_attachment(long vehicle_index, struct unit_datum const *attachment)
+{
+	short faction;
+	if (attachment->unit.player_index != NONE || !(attachment->object.body_vitality <= 0.f) ||
+		!extraction_requested() || !extraction.bound || !extraction.admitted) return FALSE;
+	for (faction = 0; faction < NUMBEROF(extraction.dropship_names); faction++)
+		if (extraction.dropship_names[faction] != NONE && extraction.dropship_boarding_groups[faction] != NONE &&
+			object_index_from_name_index(extraction.dropship_names[faction]) == vehicle_index) return TRUE;
+	return FALSE;
+}
+
 boolean extraction_transport_can_board(long unit_index, long vehicle_index, short seat_index)
 {
 	struct unit_datum *unit, *vehicle;

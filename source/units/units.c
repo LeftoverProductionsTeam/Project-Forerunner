@@ -3180,7 +3180,8 @@ boolean unit_can_enter_seat(
 			else if (unit->unit.player_index!=NONE &&
 				game_team_is_enemy(
 					unit->object.owner_team_index,
-					child_object->object.owner_team_index))
+					child_object->object.owner_team_index) &&
+				!extraction_transport_allows_inactive_attachment(target_unit_index, child_unit))
 			{
 				result = FALSE;
 			}

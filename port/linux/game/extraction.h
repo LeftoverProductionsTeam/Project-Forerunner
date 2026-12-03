@@ -155,6 +155,7 @@ char const *extraction_terminal_apply(long player, long unit, long control, unsi
 /* Host-only admission for opted-in named transports. Ordinary vehicles, NPC
  * pilots and authoritative client seat replay keep the native path. */
 boolean extraction_transport_can_board(long unit_index, long vehicle_index, short seat_index);
+boolean extraction_transport_allows_inactive_attachment(long vehicle_index, struct unit_datum const *attachment);
 /* True only for an occupied evacuation already inside a dedicated return pad. */
 boolean extraction_transport_brake_at_pad(long vehicle_index);
 /* Scope the native idle-pilot power cut to a named grounded field transfer. */
