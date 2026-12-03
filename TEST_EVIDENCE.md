@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Extraction supply store on the MegaWorld aircraft handoff
+
+The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest
+alongside the existing MegaWorld preview. Private LAN tests used ordinary
+terminal controls and isolated, seeded wallets. UNSC paid 25 credits for one
+overshield. An unaffordable Warthog and a repeated request were rejected,
+and a second flight cancelled before release left the balance at 50.
+Covenant paid 100 credits for one Warthog and 50 for one rocket launcher.
+The three releases produced distinct native payloads in their cargo BSPs
+and each charge advanced the wallet by one saved generation.
+
+The final Win64 build `9be2357b` repeated the UNSC order with both maps in the
+catalog and displayed the confirmed delivery in the terminal. Twenty-five
+credits were debited once from the seeded 75-credit wallet. The exact
+runtime, map and receipt were installed in Latest. Evidence is in
+`build/extraction-wallet-native/supply-latest-release.json`.
+
 ## Ice Fields live Extraction AI over LAN
 
 Windows x64 `b5babfb7b63ee53881070bf1801128c77a991eab08a35c0dae82c18dfedd853b`
