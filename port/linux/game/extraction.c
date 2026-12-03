@@ -2056,8 +2056,8 @@ static void extraction_report_lines(struct extraction_run const *run, short page
 			run->gear.record.outcome == _gear_lost ? "LAST RUN LOST" : "NO COMPLETED RUN");
 		snprintf(lines[1], sizeof(lines[1]), "Current stash: %d/%d weapons | %d frag | %d plasma",
 			(int)run->gear.record.count, GEAR_CAPACITY, (int)run->gear.record.grenades[0], (int)run->gear.record.grenades[1]);
-		snprintf(lines[2], sizeof(lines[2]), "%s", run->gear.record.outcome == _gear_no_outcome ?
-			"No completed operation yet. Deploy from the hub." : "Previous-session item details are unavailable.");
+		snprintf(lines[2], sizeof(lines[2]), "Extractions %lu | Objectives %lu | %lu cr",
+			run->gear.record.extractions, run->gear.record.completed_operations, run->gear.record.credits);
 	}
 	else
 	{
@@ -2068,7 +2068,8 @@ static void extraction_report_lines(struct extraction_run const *run, short page
 			snprintf(lines[1], sizeof(lines[1]), "%s: %d weapons | %d frag | %d plasma",
 				report->outcome == _gear_escaped ? "Secured" : "Owned loadout lost",
 				(int)report->weapon_count, (int)report->grenades[0], (int)report->grenades[1]);
-			snprintf(lines[2], sizeof(lines[2]), "Current stash: %d/%d weapons", (int)run->gear.record.count, GEAR_CAPACITY);
+			snprintf(lines[2], sizeof(lines[2]), "Extractions %lu | Objectives %lu | %lu cr",
+				run->gear.record.extractions, run->gear.record.completed_operations, run->gear.record.credits);
 		}
 		else if (page <= report->weapon_count)
 		{
@@ -4514,6 +4515,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 	{
 		struct game_modes_inventory equipment;
 		long objects[GAME_MODES_INVENTORY_WEAPONS];
+		enum gear_escape_reward reward = _gear_reward_none;
 		if (run->blocked && (unsigned long)now - (unsigned long)run->retry_tick < TICKS_PER_SECOND) return;
 		run->retry_tick = now;
 		if (!game_modes_inventory_capture(run->player, &equipment))
@@ -4525,7 +4527,15 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			extraction_block(run, "STASH FULL | Drop unwanted weapons before returning, or make room on the next deployment."); return;
 		}
 		memcpy(objects, unit->unit.weapon_object_indices, sizeof(objects));
-		gear_prepare_escape_with_powerups(&run->gear, &equipment, objects, extraction_carried_powerups(run, run->unit, FALSE), extraction_carried_powerups(run, run->unit, TRUE));
+		if (!extraction.survival)
+		{
+			reward = _gear_reward_extraction;
+			if (VALID_INDEX(run->squad, NUMBEROF(extraction.squads)) &&
+				extraction.squads[run->squad].ready_group != NONE && objectives_ready)
+				reward = _gear_reward_objectives;
+		}
+		gear_prepare_escape_with_powerups(&run->gear, &equipment, objects,
+			extraction_carried_powerups(run, run->unit, FALSE), extraction_carried_powerups(run, run->unit, TRUE), reward);
 		if (run->gear.record.phase != _gear_escrow)
 		{
 			extraction_block(run, "RETURN PENDING | Stash write failed; keep your gear and retry here."); return;

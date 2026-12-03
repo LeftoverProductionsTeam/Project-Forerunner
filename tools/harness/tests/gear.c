@@ -189,6 +189,27 @@ int main(int argc, char **argv)
   publish_failure=FALSE;
   CHECK(!gear_sell_weapon(&session,sold,generation)&&session.record.credits==GEAR_WEAPON_SALE_CREDITS&&
    session.record.count==1,"retry applied sale more than once");
+ } else if (!strcmp(case_name,"native-progress-escrow")) {
+  CHECK(gear_reserve(&session,FALSE)&&gear_confirm_deployment(&session),"progression deployment failed");
+  capture(2);
+  CHECK(gear_prepare_escape_with_powerups(&session,&inventory,objects,1,1,_gear_reward_objectives),
+   "progression escrow failed");
+  CHECK(session.record.phase==_gear_escrow&&!session.record.credits&&!session.record.extractions,
+   "progression published before settlement");
+ } else if (!strcmp(case_name,"native-progress-loss")) {
+  CHECK(session.record.count==2&&gear_reserve(&session,TRUE)&&gear_confirm_deployment(&session)&&gear_lose(&session),
+   "failed deployment did not settle as a loss");
+ } else if (!strcmp(case_name,"native-progress-read")||!strcmp(case_name,"native-progress-lost")) {
+  boolean lost=!strcmp(case_name,"native-progress-lost");
+  CHECK(session.record.phase==_gear_idle&&session.record.outcome==(lost?_gear_lost:_gear_escaped)&&
+   session.record.count==(lost?0:2)&&!session.record.escrow_count&&!session.record.reserved_count&&
+   session.record.overshields==1&&session.record.camouflage==1,"restart changed banked or lost equipment");
+  CHECK(session.record.credits==GEAR_EXTRACTION_CREDITS+GEAR_OBJECTIVE_CREDITS&&session.record.extractions==1&&
+   session.record.completed_operations==1&&!session.record.escrow_reward,"restart duplicated or lost reward");
+  size=session.record.generation;
+  gear_finish_escape(&session);
+  CHECK(session.record.generation==size&&session.record.extractions==1&&
+   session.record.credits==GEAR_EXTRACTION_CREDITS+GEAR_OBJECTIVE_CREDITS,"settlement was replayed after restart");
  } else if (!strcmp(case_name,"native-legacy-read")) {
   CHECK(session.record.count==2&&!session.record.credits&&session.record.items[0].recovered&&
    session.record.items[1].equipment.rounds_loaded[0]==5,"legacy equipment or default balance changed");

@@ -12,12 +12,15 @@
 #define GEAR_LOADOUT_WEAPONS 2
 #define GEAR_ID_BYTES 16
 #define GEAR_WEAPON_SALE_CREDITS 25
+#define GEAR_EXTRACTION_CREDITS 25
+#define GEAR_OBJECTIVE_CREDITS 25
 #define GEAR_CREDIT_LIMIT 1000000UL
 
 /* Append phases: existing idle/deployed/escrow records retain their values and
  * layout. Older readers safely reject an in-flight prepared reservation. */
 enum gear_phase { _gear_idle, _gear_deployed, _gear_escrow, _gear_reserved };
 enum gear_outcome { _gear_no_outcome, _gear_escaped, _gear_lost };
+enum gear_escape_reward { _gear_reward_none, _gear_reward_extraction, _gear_reward_objectives };
 
 struct gear_item
 {
@@ -30,7 +33,8 @@ struct gear_item
 
 struct gear_record
 {
-	unsigned long generation, credits;
+	unsigned long generation, credits, extractions, completed_operations;
+	short escrow_reward;
 	byte owner[GEAR_ID_BYTES], run[GEAR_ID_BYTES], settled_run[GEAR_ID_BYTES];
 	short phase, outcome, count, reserved_count, escrow_count;
 	short overshields, escrow_overshields, camouflage, escrow_camouflage;
@@ -110,7 +114,8 @@ boolean gear_lose(struct gear_session *session);
 boolean gear_prepare_escape(struct gear_session *session, struct game_modes_inventory const *inventory,
 	long const object_indices[GAME_MODES_INVENTORY_WEAPONS]);
 boolean gear_prepare_escape_with_powerups(struct gear_session *session, struct game_modes_inventory const *inventory,
-	long const object_indices[GAME_MODES_INVENTORY_WEAPONS], short overshields, short camouflage);
+	long const object_indices[GAME_MODES_INVENTORY_WEAPONS], short overshields, short camouflage,
+	enum gear_escape_reward reward);
 boolean gear_finish_escape(struct gear_session *session);
 void gear_track_reserved(struct gear_session const *session,
 	long const object_indices[GAME_MODES_INVENTORY_WEAPONS]);

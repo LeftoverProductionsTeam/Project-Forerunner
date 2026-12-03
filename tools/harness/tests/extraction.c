@@ -1703,6 +1703,9 @@ int main(int argc,char **argv)
    }
    device_groups[8].actual_value=0;units[0].object.position.x=0;advance(1);CHECK(run(0)->phase==_extraction_deployed&&!run(0)->gear.record.count&&weapon_try_and_get(a),"revoked objective banked gear");
    device_groups[8].actual_value=1;escape(0);CHECK(run(0)->gear.record.count==1&&run(1)->phase==_extraction_deployed,"scoped objective escape changed other squad");
+   CHECK(run(0)->gear.record.extractions==1&&run(0)->gear.record.completed_operations==1&&
+    run(0)->gear.record.credits==GEAR_EXTRACTION_CREDITS+GEAR_OBJECTIVE_CREDITS&&
+    !run(1)->gear.record.credits,"authored objective reward did not settle for the exact returning owner");
    touch(0,0);CHECK(run(0)->phase==_extraction_deployed&&device_groups[8].actual_value==0,"new operation inherited old mission success");return 0;
   }
   if(!strcmp(case_name,"squad-wipe-independent")) {
@@ -4514,7 +4517,7 @@ int main(int argc,char **argv)
   units[0].unit.control_flags=0;input_queues[0].latched_control_flags=0;touch(2,0);
   units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
   input_queues[0].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,0);
-  CHECK(run(0)->gear_sale_at&&!run(0)->gear.record.credits,"sale preview spent the weapon");
+  CHECK(run(0)->gear_sale_at&&run(0)->gear.record.credits==GEAR_EXTRACTION_CREDITS,"sale preview spent the weapon");
   touch(2,0);
   CHECK(run(0)->gear.record.count==1,"quick repeat bypassed sale confirmation delay");
   units[0].unit.control_flags=0;input_queues[0].latched_control_flags=0;touch(2,0);
@@ -4522,7 +4525,7 @@ int main(int argc,char **argv)
   units[0].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
   input_queues[0].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,0);
   advance(31);touch(2,0);
-  CHECK(!run(0)->gear.record.count&&run(0)->gear.record.credits==GEAR_WEAPON_SALE_CREDITS,
+  CHECK(!run(0)->gear.record.count&&run(0)->gear.record.credits==GEAR_EXTRACTION_CREDITS+GEAR_WEAPON_SALE_CREDITS,
    "confirmed terminal sale did not exchange exactly one weapon");
  } else if(!strcmp(case_name,"gear-bank")) {
   byte rifle[GEAR_ID_BYTES],pistol[GEAR_ID_BYTES];unsigned long generation;
