@@ -6347,3 +6347,19 @@ export target merely because a file can be written.
 
 Live-edit transactions remain a later gate. The immediate shared target is the
 authored native Firefight loop above, without a generic RPC framework.
+
+### Private Spark Live Link
+
+The desktop capability `forge.hmv_live_fixed_scenery.v1` enables position
+requests for one fixed, unused scenery copy in Local Forge. A Spark-owned
+process token scopes HMV request and readback files to the private save
+profile. Each move references the observed game revision and uses Forge's
+existing environment clearance and object history. The game exposes its
+actual accepted position through the same native HMV writer. Stock objects,
+hosted games and changes to tags, orientation or physics are outside this
+operation.
+
+This path reuses the ChupathingyCE HMV reader at `1b732f52d73f214d4f0068178d45753cca56dcf3`
+(GPL-3.0) already retained above, plus Forerunner's existing native Forge
+move and history code. Windows compiler syntax checks passed. Linked game
+and Spark acceptance are pending.

@@ -154,6 +154,14 @@ struct forge_fixed_pose
 static struct forge_fixed_pose forge_fixed_poses[FORGE_SIDECAR_OBJECTS];
 static short forge_fixed_count;
 static boolean forge_remote_physics_active;
+static void forge_live_update(void);
+static unsigned int forge_live_revision;
+static unsigned int forge_live_last_request;
+static boolean forge_live_has_request;
+static long forge_live_handle = NONE;
+static real_point3d forge_live_position;
+static real_vector3d forge_live_forward, forge_live_up;
+static char forge_live_token[33];
 
 static struct
 {
@@ -197,6 +205,9 @@ void cheats_forge_reset(void)
 #ifdef NATIVE_FORGE_SIDECARS
 	forge_fixed_count = 0;
 	forge_remote_physics_active = FALSE;
+	forge_live_handle = NONE;
+	forge_live_has_request = FALSE;
+	forge_live_revision++;
 	memset(&forge_hmv_metadata, 0, sizeof(forge_hmv_metadata));
 #endif
 }
@@ -445,6 +456,7 @@ void cheats_forge_update(void)
 {
 #ifdef NATIVE_FORGE_SIDECARS
 	short index = 0;
+	forge_live_update();
 	while (index < forge_fixed_count)
 	{
 		struct forge_fixed_pose const *pose = &forge_fixed_poses[index];
@@ -880,14 +892,14 @@ static boolean forge_editable_children(long object_index, struct object_datum co
 	return TRUE;
 }
 
-static struct object_datum *forge_editable_copy(long object_index)
+static struct object_datum *forge_editable_copy_authorized(long object_index)
 {
 	long slot;
 	struct object_header_datum *header;
 	struct object_datum *object;
 	struct item_datum *item;
 
-	if (object_index == NONE || !terminal_command_running || !game_in_progress() ||
+	if (object_index == NONE || !game_in_progress() ||
 		network_game_distributed_client() || network_game_host_cheats_refused())
 		return NULL;
 
@@ -911,6 +923,11 @@ static struct object_datum *forge_editable_copy(long object_index)
 		return NULL;
 
 	return object;
+}
+
+static struct object_datum *forge_editable_copy(long object_index)
+{
+	return terminal_command_running ? forge_editable_copy_authorized(object_index) : NULL;
 }
 
 boolean cheats_forge_physics_available(void)
@@ -1871,13 +1888,13 @@ done:
 static char const forge_hmv_title[] = "Forerunner placements";
 static char const forge_hmv_author[] = "Forerunner";
 
-static boolean forge_hmv_folder(char map[FORGE_FILE_MAP_NAME_SIZE], char folder[1060], boolean saving)
+static boolean forge_hmv_folder(char map[FORGE_FILE_MAP_NAME_SIZE], char folder[1060], boolean saving, boolean live)
 {
 	char root[1024];
 	char const *scenario;
 	size_t i, length;
 
-	if (!forge_layout_host() || global_scenario_index == NONE)
+	if ((!live && !forge_layout_host()) || global_scenario_index == NONE)
 		return FALSE;
 	scenario = tag_get_name(global_scenario_index);
 	if (!scenario)
@@ -1995,6 +2012,115 @@ static boolean forge_hmv_placements(struct forge_file_layout const *layout, stru
 	}
 	return TRUE;
 }
+/* Spark sends one native HMV placement against the last observed revision.
+ * A fresh process token scopes the files, and Local Forge owns every write.
+ * This uses the same HMV decoder, object handle, collision and history
+ * paths as Chupathingy HMV import and the existing Forerunner Forge tools. */
+static void forge_live_update(void)
+{
+	static boolean configured;
+	static unsigned int poll;
+	static unsigned char bytes[FORGE_FILE_MAXIMUM_SIZE];
+	static struct forge_file_layout layout;
+	struct forge_sidecar_placement placement;
+	char map[FORGE_FILE_MAP_NAME_SIZE], folder[1060], request[1140], state[1140];
+	char revision[FORGE_FILE_DESCRIPTION_SIZE];
+	char const *path;
+	unsigned long group;
+	long slot, handle = NONE;
+	struct object_datum *object;
+	real_euler_angles3d angles;
+	real_point3d center;
+	real_vector3d offset, sweep;
+	struct location location;
+	struct collision_result hit;
+	posix_ulong size;
+	int written;
+	boolean changed;
+	extern char *getenv(char const *name);
+
+	if (!configured)
+	{
+		char const *token = getenv("HALO_SPARK_FORGE_LIVE");
+		configured = TRUE;
+		if (token && strlen(token) == 32 && strspn(token, "0123456789abcdef") == 32)
+			strcpy(forge_live_token, token);
+	}
+	if (!forge_live_token[0] || ++poll % 6 || !forge_local_host() || !game_in_progress() ||
+		!network_game_forge_hosting() || forge_has_remote_players())
+		return;
+
+	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
+		if (forge_layout_copy(forge_copies[slot]))
+		{
+			if (handle != NONE)
+			{
+				forge_live_handle = NONE;
+				return;
+			}
+			handle = forge_copies[slot];
+		}
+	object = forge_editable_copy_authorized(handle);
+	if (!object || object->object.type != _object_type_scenery ||
+		cheats_forge_object_physics(handle) != _forge_physics_fixed ||
+		!forge_layout_pose(handle, object, &group, &path, &angles) ||
+		!forge_hmv_folder(map, folder, TRUE, TRUE))
+	{
+		forge_live_handle = NONE;
+		return;
+	}
+	snprintf(request, sizeof(request), "%s/spark-%s-in.hmv", folder, forge_live_token);
+	snprintf(state, sizeof(state), "%s/spark-%s-out.hmv", folder, forge_live_token);
+	if (!posix_mcc_share_path_safe(request) || !posix_mcc_share_path_safe(state))
+		return;
+
+	changed = handle != forge_live_handle ||
+		distance_squared3d(&object->object.position, &forge_live_position) > 0.000001f ||
+		dot_product3d(&object->object.forward, &forge_live_forward) < 0.99999f ||
+		dot_product3d(&object->object.up, &forge_live_up) < 0.99999f;
+	snprintf(revision, sizeof(revision), "Spark Live %u", forge_live_revision);
+	if (changed)
+		forge_live_has_request = FALSE;
+	if (!changed && posix_gear_read(request, bytes, sizeof(bytes), &size) == 1 &&
+		(!forge_live_has_request || forge_live_last_request != forge_file_crc32(0, bytes, (int)size)) &&
+		forge_file_decode(bytes, (int)size, map, &layout, NULL, 0) == _forge_file_ok &&
+		!strcmp(revision, layout.description) && layout.record_count == 1 && layout.path_count == 1 &&
+		forge_hmv_placements(&layout, &placement) &&
+		placement.object.definition_index == object->definition_index &&
+		placement.object.owner_team_index == object->object.owner_team_index &&
+		placement.physics == FORGE_RECORD_PHYSICS_FIXED &&
+		dot_product3d(&placement.object.forward, &object->object.forward) > 0.99999f &&
+		dot_product3d(&placement.object.up, &object->object.up) > 0.99999f)
+	{
+		/* A refused move stays refused if its obstacle is later removed. */
+		forge_live_last_request = forge_file_crc32(0, bytes, (int)size);
+		forge_live_has_request = TRUE;
+		vector_from_points3d(&object->object.position, &object->object.bounding_sphere_center, &offset);
+		point_from_line3d(&placement.object.position, &offset, 1.f, &center);
+		vector_from_points3d(&object->object.bounding_sphere_center, &center, &sweep);
+		scenario_location_from_point(&location, &center);
+		if (location.cluster_index != NONE &&
+			!collision_test_vector(_collision_test_environment_flags, &object->object.bounding_sphere_center, &sweep, handle, &hit) &&
+			!collision_test_sphere(&center, object->object.bounding_sphere_radius, NONE) &&
+			!forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle) &&
+			forge_remember_transform(handle, object, &forge_last_move))
+		{
+			forge_commit_transform(handle, object, &placement.object.position, NULL, NULL);
+			changed = TRUE;
+		}
+	}
+	if (!changed || !forge_hmv_capture(&layout, map))
+		return;
+	snprintf(layout.description, sizeof(layout.description), "Spark Live %u", forge_live_revision + 1);
+	written = forge_file_encode(&layout, bytes, sizeof(bytes), NULL);
+	if (written <= 0 || !posix_gear_replace(state, bytes, written))
+		return;
+	forge_live_revision++;
+	forge_live_handle = handle;
+	forge_live_position = object->object.position;
+	forge_live_forward = object->object.forward;
+	forge_live_up = object->object.up;
+}
 #endif
 
 boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char const **author)
@@ -2012,7 +2138,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 	boolean saved_file = action != _forge_hmv_load;
 
 	*title = *author = NULL;
-	if (!forge_hmv_folder(map, folder, saving))
+	if (!forge_hmv_folder(map, folder, saving, FALSE))
 		return FALSE;
 	snprintf(path, sizeof(path), "%s/%s", folder, saved_file ? "forerunner.hmv" : "import.hmv");
 	if (!posix_mcc_share_path_safe(path))
