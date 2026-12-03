@@ -894,13 +894,35 @@ static char const *extraction_resolve_owner_mode(struct player_datum const *play
 	boolean local = player->local_player_index >= 0 && player->local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS;
 	boolean private_regional = extraction.regional_receipt_valid && extraction.lan_session_gear;
 	boolean account_room = FALSE;
+	short slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	long remote_machine = !local && game_connection() == _game_connection_network_server ?
+		distributed_player_machine(slot) : NONE;
 #ifdef HALO_GAME_BROWSER
 	account_room = delta_peer_game_on_delta() && !private_regional;
 #endif
 	*session_only = FALSE;
-	if (!local && game_connection() == _game_connection_network_server && !account_room &&
-		extraction_lan_guest(distributed_player_machine((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index))))
+	if (!account_room && remote_machine != NONE && extraction_lan_guest(remote_machine))
 	{
+#ifdef HALO_GAME_BROWSER
+		if (private_regional)
+		{
+			struct extraction_run const *run = VALID_INDEX(slot, NUMBEROF(extraction_runs)) ? &extraction_runs[slot] : NULL;
+			boolean opened = run && run->player == player_index && run->gear.opened;
+			struct delta_peer_identity identity;
+			/* Keep an anonymous session's owner stable if proof arrives late.
+			 * A bound private-LAN guest uses the same verified account store
+			 * as native co-op. Losing proof never switches that guest to RAM. */
+			if ((!opened || !run->gear.session_only) &&
+				delta_peer_game_player_identity((int)remote_machine, player->network_player_data.controller_index, &identity) &&
+				identity.bound)
+			{
+				gear_account_owner(identity.account, owner);
+				return NULL;
+			}
+			if (opened && !run->gear.session_only)
+				return "STASH UNAVAILABLE | Restore your verified Delta profile to access this account's gear.";
+		}
+#endif
 		gear_session_owner(player_index, owner);
 		*session_only = TRUE;
 		return NULL;
@@ -916,8 +938,7 @@ static char const *extraction_resolve_owner_mode(struct player_datum const *play
 		struct delta_peer_identity identity;
 		/* The distributed lookup contains remote clients only. The host's
 		 * native player already carries its authoritative machine membership. */
-		long machine = local ? player->network_player_data.machine_index :
-			distributed_player_machine((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index));
+		long machine = local ? player->network_player_data.machine_index : remote_machine;
 		if (machine == NONE || !delta_peer_game_player_identity((int)machine,
 			player->network_player_data.controller_index, &identity) || !identity.bound)
 			return "DEPLOYMENT BLOCKED | Link your Delta account and enable Share My Profile in Delta Profile > Privacy.";

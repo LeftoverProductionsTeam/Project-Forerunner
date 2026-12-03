@@ -2919,7 +2919,7 @@ int main(int argc,char **argv)
        "passenger reaction showed a seat exit action the native animation refused");
      units[0].unit.animation.state=_unit_state_idle;
      CHECK(local_notices==notices+1&&strstr(local_notice_history[notices%4],"LANDED")&&
-       strstr(local_notice_history[notices%4],"Press your Action button"),
+       strstr(local_notice_history[notices%4],"Press Action to disembark"),
        "safe arrival did not tell the passenger how to disembark without the local seat prompt");
      advance(1);
      CHECK(local_notices==notices+1,"landing notice repeated while the player remained seated");
@@ -4235,7 +4235,25 @@ int main(int argc,char **argv)
   guest_address=0x64400001UL;
   CHECK(extraction_resolve_owner_mode(&players[1],player_handles[1],owner,&session_only)&&!session_only,
         "tunnel peer qualified for private storage");
-  online=TRUE;
+  guest_address=0x7f000001UL;
+  verified=TRUE;
+  gear_account_owner(remote_account,expected);
+  CHECK(!extraction_resolve_owner_mode(&players[1],player_handles[1],owner,&session_only)&&
+        !session_only&&!memcmp(owner,expected,GEAR_ID_BYTES),"bound LAN guest did not use its durable account");
+  run(1)->player=player_handles[1];
+  CHECK(gear_open(&run(1)->gear,owner),"durable LAN fixture could not open its account stash");
+  verified=FALSE;
+  CHECK(extraction_resolve_owner_mode(&players[1],player_handles[1],owner,&session_only)&&!session_only,
+        "guest with an open account stash fell back to temporary gear after losing proof");
+  gear_close(&run(1)->gear);
+  gear_session_owner(player_handles[1],expected);
+  CHECK(gear_open_session(&run(1)->gear,expected),"LAN fixture could not open temporary gear");
+  verified=TRUE;
+  CHECK(!extraction_resolve_owner_mode(&players[1],player_handles[1],owner,&session_only)&&
+        session_only&&!memcmp(owner,expected,GEAR_ID_BYTES),"late account proof replaced active temporary gear");
+  gear_close(&run(1)->gear);
+
+  online=TRUE;verified=FALSE;extraction.lan_session_gear=FALSE;
   CHECK(extraction_resolve_owner_mode(&players[0],player_handles[0],owner,&session_only)&&!session_only,
         "authenticated room fell back to a local owner");
  } else if(!strncmp(case_name,"lan-gear-",9)) {
