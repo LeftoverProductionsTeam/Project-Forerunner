@@ -4017,3 +4017,16 @@ Spark's editor import and export functions reopened and round-tripped
 byte-identically. This run exercised the real game and Spark HMV codec through
 the existing file exchange. The compiled Spark desktop launcher was outside
 this run.
+
+## Spark desktop LiveLink launch
+
+The existing private Spark desktop build 3ea94be6 reviewed the Forerunner
+capabilities, authored a fixed Blood Gulch Warthog, staged the one-record HMV
+and started the registered engine through Start private LAN Live Link. The
+previous runtime ee96b443 treated Spark's comment-only starter profile as a
+legacy settings file. Win64 eb0f19f8 reached the Forerunner main menu without
+that migration prompt, and Spark's Stop Live Link closed the game and released
+its profile. The Windows control run preserved an existing 800x600 window
+setting and still offered migration for that profile. The stock map hash
+matched throughout. This desktop test covers launch and stop. The two-player
+editing and layout readback evidence above used Spark's production HMV codec.

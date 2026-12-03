@@ -6423,6 +6423,8 @@ static void config_load(void)
 		}
 		if (result.ok)
 		{
+			/* A blank or comment-only starter file has no old profile settings. */
+			int new_config = !skipped && result.toptab.u.tab.size == 0;
 			char *updated = config_update_layout(text, result.toptab);
 			char *completed;
 
@@ -6498,7 +6500,8 @@ static void config_load(void)
 					}
 				}
 			}
-			config_find_new_defaults(text, result.toptab);
+			if (!new_config)
+				config_find_new_defaults(text, result.toptab);
 			for (index = 0; index < NUMBER_OF_CONFIG_SETTINGS; index++)
 			{
 				config_set_from_file(&config_values[index], &config_settings[index], result.toptab);
