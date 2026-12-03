@@ -238,6 +238,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "forge.hmv_live_fixed_scenery.v1");
 #ifdef HALO_GAME_BROWSER
 	server_json_string(&json, NULL, "forge.hmv_host_physics.v1");
+	server_json_string(&json, NULL, "forge.hmv_live_fixed_network_objects.v1");
 	server_json_string(&json, NULL, "forge.guest_rotate.v1");
 	server_json_string(&json, NULL, "forge.guest_placements.v1");
 	server_json_string(&json, NULL, "forge.live_physics.v1");

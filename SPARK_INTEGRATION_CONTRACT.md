@@ -6363,3 +6363,15 @@ This path reuses the ChupathingyCE HMV reader at `1b732f52d73f214d4f0068178d4575
 (GPL-3.0) already retained above, plus Forerunner's existing native Forge
 move and history code. Windows compiler syntax checks passed. Linked game
 and Spark acceptance are pending.
+
+The additive desktop capability `forge.hmv_live_fixed_network_objects.v1`
+uses the same exchange for one fixed, unused stock vehicle, weapon or equipment
+copy in a private LAN Forge session. Every joined peer must negotiate existing
+Forge physics support. The host validates the map checksum, tag, team, fixed
+physics and unchanged orientation, then checks movement clearance. Existing
+Forge history and object replication carry the accepted position, Undo and
+Redo. The editor reads the host's resulting HMV revision and can reopen the
+separate HMV saved through Forge Layouts. Local Forge scenery retains its
+existing capability and workflow. The pinned upstream ChupathingyCE
+`7d6cf0d4c4835bf64b8e3b5ca202c2452087608b` remains local-only. No upstream code
+or dependencies were added.

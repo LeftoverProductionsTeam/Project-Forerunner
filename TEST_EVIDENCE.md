@@ -4001,3 +4001,19 @@ The bounded run ended on the exterior approach before the map-room sequence
 or mission exit. Shared checkpoint restoration, the later objectives and
 cinematics, and the transition into Assault on the Control Room remain open.
 No runtime defect was confirmed within these checks. Latest was untouched.
+
+## Private LAN LiveLink runtime
+
+Win64 `ee96b443`, stock Xbox Blood Gulch `50fe5240`, and Spark codec from
+`36f2a317`. The host created a normal Forge session, the guest joined over LAN
+and the host opened a one-Warthog HMV through Load Layout. Spark's production
+codec moved the fixed copy from (42.421, -89.656, 0.708) to
+(43.921, -88.406, 2.108). Both peers reported the same object and position.
+A terrain-blocked move and a stale revision left the accepted snapshot intact.
+The host's normal Undo and Redo actions returned exact poses on both peers and
+advanced the editor readback to revisions 5 and 6. Save Layout produced HMV
+`cd356bb235ae2284a3d33ecf1143d6f85df8cffb485707b47e23b8c35567e81f`, which
+Spark's editor import and export functions reopened and round-tripped
+byte-identically. This run exercised the real game and Spark HMV codec through
+the existing file exchange. The compiled Spark desktop launcher was outside
+this run.

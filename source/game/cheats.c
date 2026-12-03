@@ -2012,10 +2012,54 @@ static boolean forge_hmv_placements(struct forge_file_layout const *layout, stru
 	}
 	return TRUE;
 }
+static boolean forge_live_host(void)
+{
+	if (forge_local_host())
+		return TRUE;
+#ifdef HALO_GAME_BROWSER
+	{
+		extern int config_boolean(char const *name);
+		extern int p2p_hosting_public_game(void);
+		return !config_boolean("network.online") && !p2p_hosting_public_game() &&
+			forge_physics_supported();
+	}
+#else
+	return FALSE;
+#endif
+}
+
+static boolean forge_live_position_clear(long handle, struct object_datum const *object,
+	real_point3d const *position)
+{
+	real_point3d center;
+	real_vector3d offset, sweep, translation;
+	struct location location;
+	struct collision_result hit;
+
+	vector_from_points3d(&object->object.position, &object->object.bounding_sphere_center, &offset);
+	point_from_line3d(position, &offset, 1.f, &center);
+	vector_from_points3d(&object->object.bounding_sphere_center, &center, &sweep);
+	scenario_location_from_point(&location, &center);
+	if (location.cluster_index == NONE ||
+		collision_test_vector(_collision_test_environment_flags, &object->object.bounding_sphere_center, &sweep, handle, &hit))
+		return FALSE;
+
+	if (object->object.type == _object_type_vehicle)
+	{
+		struct physics_instance vehicle;
+		if (!physics_instance_new(&vehicle, handle))
+			return FALSE;
+		vector_from_points3d(&object->object.position, position, &translation);
+		point_from_line3d(&vehicle.world_matrix.position, &translation, 1.f, &vehicle.world_matrix.position);
+		return physics_placement_clear(&vehicle, handle, TRUE, NULL);
+	}
+	return !collision_test_sphere(&center, object->object.bounding_sphere_radius, NONE) &&
+		!forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle);
+}
+
 /* Spark sends one native HMV placement against the last observed revision.
- * A fresh process token scopes the files, and Local Forge owns every write.
- * This uses the same HMV decoder, object handle, collision and history
- * paths as Chupathingy HMV import and the existing Forerunner Forge tools. */
+ * A process token scopes the files. The Forge host owns each edit and native
+ * Forge history and object replication carry the result. */
 static void forge_live_update(void)
 {
 	static boolean configured;
@@ -2030,10 +2074,6 @@ static void forge_live_update(void)
 	long slot, handle = NONE;
 	struct object_datum *object;
 	real_euler_angles3d angles;
-	real_point3d center;
-	real_vector3d offset, sweep;
-	struct location location;
-	struct collision_result hit;
 	posix_ulong size;
 	int written;
 	boolean changed;
@@ -2046,9 +2086,13 @@ static void forge_live_update(void)
 		if (token && strlen(token) == 32 && strspn(token, "0123456789abcdef") == 32)
 			strcpy(forge_live_token, token);
 	}
-	if (!forge_live_token[0] || ++poll % 6 || !forge_local_host() || !game_in_progress() ||
-		!network_game_forge_hosting() || forge_has_remote_players())
+	if (!forge_live_token[0] || ++poll % 6)
 		return;
+	if (!game_in_progress() || !network_game_forge_hosting() || !forge_live_host())
+	{
+		forge_live_handle = NONE;
+		return;
+	}
 
 	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
 		if (forge_layout_copy(forge_copies[slot]))
@@ -2061,7 +2105,8 @@ static void forge_live_update(void)
 			handle = forge_copies[slot];
 		}
 	object = forge_editable_copy_authorized(handle);
-	if (!object || object->object.type != _object_type_scenery ||
+	if (!object || !(forge_local_host() ? object->object.type == _object_type_scenery :
+		TEST_FLAG(_object_mask_vehicle | _object_mask_weapon | _object_mask_equipment, object->object.type)) ||
 		cheats_forge_object_physics(handle) != _forge_physics_fixed ||
 		!forge_layout_pose(handle, object, &group, &path, &angles) ||
 		!forge_hmv_folder(map, folder, TRUE, TRUE))
@@ -2095,14 +2140,7 @@ static void forge_live_update(void)
 		/* A refused move stays refused if its obstacle is later removed. */
 		forge_live_last_request = forge_file_crc32(0, bytes, (int)size);
 		forge_live_has_request = TRUE;
-		vector_from_points3d(&object->object.position, &object->object.bounding_sphere_center, &offset);
-		point_from_line3d(&placement.object.position, &offset, 1.f, &center);
-		vector_from_points3d(&object->object.bounding_sphere_center, &center, &sweep);
-		scenario_location_from_point(&location, &center);
-		if (location.cluster_index != NONE &&
-			!collision_test_vector(_collision_test_environment_flags, &object->object.bounding_sphere_center, &sweep, handle, &hit) &&
-			!collision_test_sphere(&center, object->object.bounding_sphere_radius, NONE) &&
-			!forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle) &&
+		if (forge_live_position_clear(handle, object, &placement.object.position) &&
 			forge_remember_transform(handle, object, &forge_last_move))
 		{
 			forge_commit_transform(handle, object, &placement.object.position, NULL, NULL);
