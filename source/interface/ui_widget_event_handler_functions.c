@@ -2146,6 +2146,12 @@ static boolean multiplayer_type_menu_initialize(
 	struct event_record *event,
 	boolean *widget_deleted)
 {
+#ifdef HALO_GAME_BROWSER
+	/* The rules picker reuses this event inside Server Setup. Keep the
+	 * current LAN host and its map when opening it to edit match rules. */
+	if (global_network_game_server_get() && !strcmp(widget->name, "gametype_select_screen"))
+		return TRUE;
+#endif
 	player_spawn_count = 1;
 #ifdef HALO_GAME_BROWSER
 	/* port: the Multiplayer menu ends a network game left behind, as System
