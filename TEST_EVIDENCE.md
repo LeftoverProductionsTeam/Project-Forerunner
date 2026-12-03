@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Firefight cooperative completion
+
+Win64 ce00ddd8 completed a private two-player B40 match via Firefight →
+Runtime Waves. Five waves crossed a round and set boundary, refilled owned
+weapons, and ended at 500 points. Both peers saw all five enemies alive and
+dead, shared lives fall from three to one, victory and lobby return.
+
+The same build loaded Spark's private 4a4388c0 / matching MCC13 receipt via
+Authored Encounter. Both peers cleared its two native waves, read the
+300-point score and saw Victory. Restart Level reset both loadouts and
+started a fresh wave. Both peers then saw Defeat after losing the round.
+The map's script owned these authored runs. The 68 focused pursuit,
+resupply, respawn and outcome checks passed. Private receipts and captures
+are in build/firefight-sets-e930a095-complete.
+
 ## Authored Extraction pool draws over LAN
 
 Local Win64 `ce00ddd8` admitted Spark's Ice Fields cache `6ef83fda` with
@@ -11,8 +26,8 @@ The fixture contains one equipment and one encounter choice.
 
 The regional vehicle harness passed guest-only activation, preserving unpooled
 stock and preventing a defeated encounter from respawning. Live loot, vehicle
-and enemy persistence across a BSP exit and return remains open. Latest
-still uses the prior verified build. See
+and enemy persistence across a BSP exit and return remains open. No build
+was promoted from that trial. See
 `build/extraction-ai-sync-live/evidence/regional-pools-lan-readback.json`.
 
 ## Extraction supply store on the MegaWorld aircraft handoff
