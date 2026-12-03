@@ -28,7 +28,8 @@ def generated(fault=None):
             children = mutated(children, *fault)
     return (('types.inc', types + '\n#define FIREFIGHT_MAX_TRACKED_ENEMIES ' +
              str(constant(source, 'FIREFIGHT_MAX_TRACKED_ENEMIES'))),
-            ('under_test.inc', code), ('children.inc', children))
+            ('under_test.inc', code), ('children.inc', children),
+            ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
 
 
 @pytest.mark.parametrize('case', ['hostile', 'ally-nearest', 'allied', 'quit',
@@ -66,6 +67,11 @@ def test_native_children(case):
 def test_native_child_reuse_negative(before, after, case):
     status, output = run(build('firefight_pursuit', generated((before, after))), 'child-' + case)
     assert status == CHECK_FAILED, output
+
+
+def test_authored_match_finish():
+    status, output = run(build('firefight_pursuit', generated()), 'authored-finish')
+    assert status == 0, output
 
 
 def test_round_and_set_boundaries():

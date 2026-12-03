@@ -2895,9 +2895,11 @@ static void main_won_map_private(
 		main_globals.won_map = FALSE;
 		return;
 	}
-	/* port: Firefight owns its result and repeats the arena. This must precede
-	both MCC and Xbox/CE campaign completion, including on defeat or abort. */
-	if (coop_enemies_firefight_active())
+	/* Firefight repeats its arena, including when an authored co-op script
+	   ends the match. Do not mark either result as campaign progress. */
+	if (coop_enemies_firefight_active() ||
+		(game_connection() == _game_connection_network_server && network_coop_active() &&
+		 coop_enemies_authored_round()))
 	{
 		main_globals.won_map = FALSE;
 		network_game_server_port_cooperative_won(NULL, 0);

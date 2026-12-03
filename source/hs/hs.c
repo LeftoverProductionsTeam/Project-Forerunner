@@ -2821,6 +2821,7 @@ symbols in this file:
 #include "saved games/game_state.h"
 #include "saved games/saved_game_files.h"
 #include "network_coop.h"
+#include "coop_enemies.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
 #include "ai/ai_scenario_definitions.h"
@@ -11787,10 +11788,14 @@ does nothing) */
 static void hs_sv_end_game(
 	void)
 {
-	if (global_network_game_server_get() && game_engine_running())
-		game_engine_end_game();
+	if (!global_network_game_server_get() || game_connection() != _game_connection_network_server)
+		return;
 
-	return;
+	if (game_engine_running())
+		game_engine_end_game();
+	else if (network_coop_active() && coop_enemies_authored_round())
+		/* Queue the normal lobby transition after script evaluation. */
+		main_won_map();
 }
 
 HS_EVALUATE_NO_ARGUMENTS(hs_sv_end_game_evaluate, hs_sv_end_game)

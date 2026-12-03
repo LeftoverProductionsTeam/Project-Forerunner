@@ -92,6 +92,18 @@ static struct player_datum *player_try_and_get(long player) {
 static void object_set_garbage(long unit,boolean value) {garbage_unit=unit;garbage_value=value;if(value)garbage_releases++;}
 #include "children.inc"
 
+static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
+static int multiplayer_ends, coop_ends;
+enum { _game_connection_network_server = 1 };
+static void *global_network_game_server_get(void) { return fixture_server ? &fixture_server : NULL; }
+static short game_connection(void) { return fixture_server ? _game_connection_network_server : 0; }
+static boolean game_engine_running(void) { return fixture_multiplayer; }
+static boolean network_coop_active(void) { return fixture_coop; }
+static char const *coop_enemies_authored_round(void) { return fixture_authored ? "gs_firefight" : NULL; }
+static void game_engine_end_game(void) { multiplayer_ends++; }
+static void main_won_map(void) { coop_ends++; }
+#include "authored_finish.inc"
+
 static void child_setup(void) {
  firefight.enabled=TRUE;firefight.phase=2;firefight.wave=1;firefight.lives=1;
  definitions[1].unit.flags=FLAG(_unit_is_destroyed_after_dying_bit);
@@ -221,6 +233,23 @@ static void test_progression(void)
 }
 
 int main(int argc,char **argv) {
+ if(argc==2&&!strcmp(argv[1],"authored-finish")){
+  fixture_coop=fixture_authored=TRUE;
+  hs_sv_end_game();
+  CHECK(!coop_ends&&!multiplayer_ends,"guest ended the host's match");
+  fixture_server=TRUE;
+  fixture_authored=FALSE;
+  hs_sv_end_game();
+  CHECK(!coop_ends,"ordinary campaign used the authored round exit");
+  fixture_authored=TRUE;
+  hs_sv_end_game();
+  CHECK(coop_ends==1&&!multiplayer_ends,"authored co-op host did not schedule lobby return");
+  fixture_multiplayer=TRUE;
+  fixture_coop=FALSE;
+  hs_sv_end_game();
+  CHECK(coop_ends==1&&multiplayer_ends==1,"native competitive match did not end normally");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"progression")){test_progression();return 0;}
  char const *name=argv[1];short i;long expected=handles[0];
  if(!strncmp(name,"child-",6)){child_setup();return native_children(name+6);}
