@@ -2,6 +2,7 @@
  * The host owns selection and transfers in extraction.c.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "extraction.h"
+#include "gear.h"
 #include "interface/weapon_hud_interface_definition.h"
 #include "items/weapon_definitions.h"
 /* The shared texture decoder takes the native hardware-format words. */
@@ -27,12 +28,13 @@ enum extraction_terminal_tab
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_deploy, _extraction_page_carried };
 
 static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE" };
-static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell for 25 credits" };
+static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
 static struct
 {
 	boolean requested, open, deploy_with_stash, icons_dirty;
 	long player, unit, control;
 	short tab, page, row, first, selected;
+	short sale_row, sale_count, sale_items[GEAR_CAPACITY];
 	unsigned int held;
 	unsigned long opened_at, icons_requested_at, icons_retry_at;
 	struct extraction_terminal_view view;
@@ -176,9 +178,17 @@ static void extraction_panel_close(void)
 
 static boolean extraction_panel_refresh(void)
 {
+	short index;
+	struct extraction_terminal_view *view = &extraction_panel.view;
+	if (!extraction_terminal_read(extraction_panel.player, extraction_panel.unit, extraction_panel.control, view))
+		return FALSE;
+	extraction_panel.sale_count = 0;
+	for (index = 0; index < view->count; index++)
+		if (view->items[index].recovered)
+			extraction_panel.sale_items[extraction_panel.sale_count++] = index;
 	extraction_panel.icons_dirty = TRUE;
 	extraction_panel.icons_requested_at = extraction_panel.icons_retry_at = system_milliseconds();
-	return extraction_terminal_read(extraction_panel.player, extraction_panel.unit, extraction_panel.control, &extraction_panel.view);
+	return TRUE;
 }
 
 static void extraction_panel_tab(short tab)
@@ -199,6 +209,7 @@ static short extraction_panel_count(void)
 	if (extraction_panel.tab == _extraction_tab_stash)
 		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
+	if (extraction_panel.tab == _extraction_tab_store) return extraction_panel.sale_count;
 	return 0;
 }
 
@@ -223,8 +234,16 @@ static void extraction_panel_back(void)
 		extraction_panel_tab(_extraction_tab_deploy);
 	else if (extraction_panel.page == _extraction_page_sale)
 	{
-		extraction_panel.page = _extraction_page_actions;
-		extraction_panel.row = 3;
+		if (extraction_panel.tab == _extraction_tab_store)
+		{
+			extraction_panel.page = _extraction_page_list;
+			extraction_panel.row = extraction_panel.sale_row;
+		}
+		else
+		{
+			extraction_panel.page = _extraction_page_actions;
+			extraction_panel.row = 3;
+		}
 	}
 	else if (extraction_panel.page == _extraction_page_actions)
 	{
@@ -290,6 +309,15 @@ static void extraction_panel_choose(void)
 			extraction_panel_apply(_extraction_terminal_deposit_powerup, NONE, row - carried->count);
 		else
 			extraction_panel_apply(_extraction_terminal_deposit_selected, NONE, row - carried->count);
+	}
+	else if (extraction_panel.tab == _extraction_tab_store)
+	{
+		extraction_panel.sale_row = row;
+		extraction_panel.selected = extraction_panel.sale_items[row];
+		extraction_panel.page = _extraction_page_sale;
+		extraction_panel.row = 1; /* Cancel is the safe default. */
+		extraction_panel.first = 0;
+		extraction_panel.message = NULL;
 	}
 	else if (extraction_panel.tab == _extraction_tab_stash && !row)
 		extraction_panel_apply(_extraction_terminal_deposit, NONE, NONE);
@@ -396,7 +424,8 @@ static void extraction_panel_render(void)
 			"Deploy with selected gear? Gear taken into the run is at risk." :
 			"Deploy with the stash safely banked?");
 	else if (extraction_panel.page == _extraction_page_sale)
-		snprintf(info, sizeof(info), "Sell %.34s for 25 credits?", view->items[extraction_panel.selected].name);
+		snprintf(info, sizeof(info), "Sell %.34s for %d credits?",
+			view->items[extraction_panel.selected].name, GEAR_WEAPON_SALE_CREDITS);
 	else if (extraction_panel.page == _extraction_page_actions)
 		snprintf(info, sizeof(info), "%s", view->items[extraction_panel.selected].name);
 	else if (extraction_panel.tab == _extraction_tab_loadout || extraction_panel.tab == _extraction_tab_deploy)
@@ -410,7 +439,7 @@ static void extraction_panel_render(void)
 	else if (extraction_panel.tab == _extraction_tab_report)
 		snprintf(info, sizeof(info), "%s", view->report_title);
 	else
-		snprintf(info, sizeof(info), "This map has no supply deliveries.");
+		snprintf(info, sizeof(info), "Sell recovered weapons");
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_LEFT, 119, UI_ALIGN_LEFT, info);
 	if (extraction_panel.tab == _extraction_tab_report)
 	{
@@ -443,6 +472,15 @@ static void extraction_panel_render(void)
 		{
 			label = extraction_terminal_actions[row];
 			available = extraction_panel_action_allowed(row);
+			if (row == 3) snprintf(details, sizeof(details), "+%d credits", GEAR_WEAPON_SALE_CREDITS);
+		}
+		else if (extraction_panel.tab == _extraction_tab_store)
+		{
+			struct extraction_terminal_item const *item = &view->items[extraction_panel.sale_items[row]];
+			label = item->name;
+			definition = item->definition;
+			if (!status && row == extraction_panel.row) status = item->name;
+			snprintf(details, sizeof(details), "+%d credits", GEAR_WEAPON_SALE_CREDITS);
 		}
 		else if (extraction_panel.tab == _extraction_tab_deploy)
 			label = row ? "Deploy and keep the stash banked" : "Deploy with selected gear";
@@ -485,6 +523,12 @@ static void extraction_panel_render(void)
 	}
 	if (!status && extraction_panel.tab == _extraction_tab_loadout && extraction_panel.page == _extraction_page_list)
 		status = count ? "Select a weapon to assign it to a deployment slot." : "Deposit a weapon to prepare your next deployment.";
+	if (extraction_panel.tab == _extraction_tab_store && extraction_panel.page == _extraction_page_list)
+	{
+		if (!status) status = "Bank a recovered weapon to sell it here.";
+		ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_STATUS + 14, UI_ALIGN_LEFT,
+			"Supply orders unavailable.");
+	}
 	if (status) ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_STATUS, UI_ALIGN_LEFT, status);
 	if (extraction_panel.tab == _extraction_tab_report)
 		ui_style_prompts(EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_PROMPTS, 13.f, prompts + 1, 1, NULL, NULL);
