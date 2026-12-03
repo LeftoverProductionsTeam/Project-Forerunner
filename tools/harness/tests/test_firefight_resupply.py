@@ -24,7 +24,7 @@ def test_equipment_only_respawn(case):
 
 
 def test_equipment_only_respawn_negative_control():
-    files = tuple((name, mutated(text, '!coop_enemies_firefight_active() ||', 'TRUE ||'))
+    files = tuple((name, mutated(text, '(!coop_enemies_firefight_active() && !extraction_owns_map()) ||', 'TRUE ||'))
                   if name == 'spawn_equipment.inc' else (name, text) for name, text in generated())
     status, output = run(build('extraction', files), 'resupply-profile-native')
     assert status == CHECK_FAILED, output
