@@ -187,7 +187,7 @@ struct camera_control
 {
 	short local_player_index;
 	boolean active;
-	byte pad3;
+	boolean hold_zoom;
 	real seconds_elapsed;
 	real_euler_angles3d facing_delta;
 	real_vector3d position_delta;
@@ -1138,7 +1138,7 @@ static boolean director_update_camera_review(unsigned int pressed, real seconds)
 }
 #endif
 
-static boolean director_update_machinima(short local_player_index, struct camera_control *controls)
+static boolean director_update_machinima(short local_player_index, struct camera_control *controls, boolean middle)
 {
 	struct director *director = director_get(local_player_index);
 	struct flying_camera *camera = (struct flying_camera *)director->camera_data;
@@ -1310,6 +1310,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 		machinima_boost += PIN((boost ? 3.f : 1.f) - machinima_boost, -16.f * seconds, 16.f * seconds);
 		travel = machinima_speed * seconds * machinima_boost;
 		camera->field_of_view = PIN(camera->field_of_view + PIN(zoom, -1, 1) * seconds, _pi / 9.f, _pi / 2.f);
+		controls->hold_zoom = middle;
 		director_machinima_ease(player_control_port_debug_throttle[0], seconds);
 		controls->facing_delta.yaw = player_control_port_debug_facing[0].yaw;
 		controls->facing_delta.pitch = player_control_port_debug_facing[0].pitch;
@@ -1543,7 +1544,7 @@ static boolean director_update_controls(
 	controls->local_player_index = local_player_index;
 	controls->seconds_elapsed = director_globals.dtime;
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
-	if (director_update_machinima(local_player_index, controls) ||
+	if (director_update_machinima(local_player_index, controls, middle != 0) ||
 		director_update_forge_controls(local_player_index, controls))
 		return FALSE;
 #endif
@@ -1818,6 +1819,9 @@ void director_update(
 
 			if (TEST_FLAG(command.flags, _observer_command_valid_bit))
 			{
+				/* Only the displayed FOV changes. Bookmarks and manual FOV keep the lens setting. */
+				if (controls.hold_zoom)
+					command.field_of_view = MAX(command.field_of_view * 0.85f, 0.001f);
 				if (director->camera_change_pause != 0.f)
 				{
 					if (director->camera_change_pause < 0.2f &&

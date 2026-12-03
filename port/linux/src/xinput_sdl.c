@@ -1679,7 +1679,8 @@ click:<x>:<y>, rclick:<x>:<y> and wheel:<notches> (positive away from the
 user), at a point of the menus' 640x480 (the middle 640 of a wide screen);
 a click moves there first and clicks 300 ms later. aim:<dx>:<dy> supplies
 relative mouse movement in play. shot saves the window to
-debug.screenshot_directory. Each acts once in its second. */
+debug.screenshot_directory. midshot holds the middle mouse button and
+captures 600 ms into the second. */
 static void test_input_menu_pointer(struct platform_input_state *input)
 {
 	static Uint64 step_done = (Uint64)-1;
@@ -1749,6 +1750,17 @@ static void test_input_menu_pointer(struct platform_input_state *input)
 	pictures, tools/light_effects_check.py) */
 	if (!strcmp(text, "fireshot"))
 	{
+		if (step_done != step && elapsed % 1000 >= 600)
+		{
+			halo_test_screenshot();
+			step_done = step;
+		}
+		return;
+	}
+	/* Use the same held middle-button state as an SDL mouse. */
+	if (!strcmp(text, "midshot"))
+	{
+		input->mouse_buttons[SDL_BUTTON_MIDDLE] = 1;
 		if (step_done != step && elapsed % 1000 >= 600)
 		{
 			halo_test_screenshot();
