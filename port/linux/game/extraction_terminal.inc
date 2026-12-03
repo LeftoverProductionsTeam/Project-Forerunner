@@ -229,6 +229,7 @@ static void extraction_panel_apply(enum extraction_terminal_action action, long 
 		_extraction_page_carried : _extraction_page_list;
 	extraction_panel.row = extraction_panel.first = 0;
 	if (!extraction_panel_refresh()) extraction_panel_close();
+	else if (extraction_panel.message == extraction_panel.view.supply_status) extraction_panel.message = NULL;
 }
 
 static void extraction_panel_back(void)
@@ -433,7 +434,8 @@ static void extraction_panel_render(void)
 	struct ui_style_prompt prompts[] = { { UI_BUTTON_A, "ENTER", "SELECT" }, { UI_BUTTON_B, "ESC", "BACK" } };
 	struct extraction_terminal_view const *view = &extraction_panel.view;
 	char info[128], details[64];
-	char const *status = extraction_panel.message;
+	char const *previous_supply_status = view->supply_status;
+	char const *status;
 	short row, count;
 	float y = EXTRACTION_PANEL_LIST;
 	int theme;
@@ -444,6 +446,9 @@ static void extraction_panel_render(void)
 		extraction_panel_close();
 		return;
 	}
+	if (previous_supply_status != view->supply_status && extraction_panel.tab == _extraction_tab_store)
+		extraction_panel.message = NULL;
+	status = extraction_panel.message;
 	if (extraction_panel.icons_dirty && system_milliseconds() >= extraction_panel.icons_retry_at) extraction_icons_build();
 	count = extraction_panel_count();
 	ui_overlay_layer(4);
@@ -587,7 +592,8 @@ static void extraction_panel_render(void)
 	if (extraction_panel.tab == _extraction_tab_store && extraction_panel.page == _extraction_page_list)
 	{
 		if (!status)
-			status = view->supply_pending ? "Faction supply flight in progress." :
+			status = view->supply_status ? view->supply_status :
+				view->supply_pending ? "Faction supply flight in progress." :
 				view->supply_available ? "Collect deliveries at your faction cargo pad." :
 				"Bank a recovered weapon to sell it here.";
 	}

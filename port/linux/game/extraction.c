@@ -138,6 +138,7 @@ struct extraction_run
 	long overshield_body;
 	boolean overshield_active;
 	boolean gear_browser;
+	char const *supply_status;
 	struct
 	{
 		long unit, control, confirm_after, confirm_until;
@@ -1935,6 +1936,13 @@ static struct extraction_run *extraction_supply_buyer(struct extraction_supply_o
 	return run->player == order->buyer && !memcmp(order->owner, run->owner, sizeof(order->owner)) ? run : NULL;
 }
 
+static char const *extraction_supply_report(struct extraction_run *run, char const *status)
+{
+	run->supply_status = status;
+	extraction_tell(run, status);
+	return status;
+}
+
 static void extraction_update_supply(void)
 {
 	short faction;
@@ -1954,7 +1962,7 @@ static void extraction_update_supply(void)
 				hs_runtime_port_scenario_boolean(flight->busy) == FALSE)
 			{
 				order->active = FALSE;
-				if (run) extraction_tell(run, order->cancelling ?
+				if (run) extraction_supply_report(run, order->cancelling ?
 					"Supply order cancelled. No charge." : "Supply flight aborted. No charge.");
 			}
 			else if (!run && !order->cancelling)
@@ -1976,10 +1984,10 @@ static void extraction_update_supply(void)
 		if (payload == NONE || !gear_spend_credits(&run->gear, price))
 		{
 			if (payload != NONE) object_delete(payload);
-			extraction_tell(run, "Supply delivery failed. No charge.");
+			extraction_supply_report(run, "Supply delivery failed. No charge.");
 			continue;
 		}
-		extraction_tell(run, "Supplies delivered at your faction cargo pad.");
+		extraction_supply_report(run, "Supplies delivered at your faction cargo pad.");
 		if (config_string("debug.network_test")[0])
 			platform_log("network test: supply delivery faction %d product %d payload %ld bsp %d credits %lu",
 				faction, order->product, payload, flight->bsp, run->gear.record.credits);
@@ -2002,7 +2010,8 @@ static char const *extraction_supply_action(struct extraction_run *run, short fa
 		if (order->cancelling) return "Cancellation requested.";
 		if (!hs_evaluate_by_name(flight->cancel)) return "Could not request cancellation.";
 		order->cancelling = TRUE;
-		return "Cancellation requested.";
+		run->supply_status = "Cancellation requested.";
+		return run->supply_status;
 	}
 
 	if (!VALID_INDEX(product, NUMBEROF(extraction_supply_catalog))) return "Select a supply item.";
@@ -2018,8 +2027,7 @@ static char const *extraction_supply_action(struct extraction_run *run, short fa
 	order->product = (short)product;
 	order->cancelling = FALSE;
 	order->active = TRUE;
-	extraction_tell(run, "Supply aircraft inbound. Collect at your faction cargo pad.");
-	return "Supply aircraft inbound. Collect at your faction cargo pad.";
+	return extraction_supply_report(run, "Supply aircraft inbound. Collect at your faction cargo pad.");
 }
 
 static char const *extraction_item_name(char const *path)
@@ -3625,6 +3633,7 @@ static void extraction_terminal_wallet_view(struct extraction_run *run, struct e
 		VALID_INDEX(faction, NUMBEROF(extraction_supply_orders)) ? &extraction_supply_orders[faction] : NULL;
 	view->credits = run->gear.record.credits;
 	view->supply_available = order && order->enabled;
+	view->supply_status = view->supply_available ? run->supply_status : NULL;
 	view->supply_pending = view->supply_available && order->active;
 	view->supply_owned = view->supply_pending && extraction_supply_buyer(order, faction) == run;
 }

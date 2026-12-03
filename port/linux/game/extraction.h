@@ -135,6 +135,7 @@ struct extraction_terminal_view
 	short count, grenades[2], overshields, camouflage;
 	boolean overshields_enabled;
 	boolean supply_available, supply_pending, supply_owned;
+	char const *supply_status;
 	long supply_rocket_definition;
 	char primary[48], secondary[48];
 	short report_pages;
