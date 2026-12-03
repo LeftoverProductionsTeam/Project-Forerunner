@@ -312,8 +312,12 @@ def test_feigned_state_negative_control(before, after, case):
     ("if (!distributed_checkpoint_synchronized)\n\t\t\t{", "if (TRUE)\n\t\t\t{", "partial-producers"),
     ("short limit = MIN(MAXIMUM_ENTRIES_PER_MESSAGE, RELIABLE_ENTRIES(struct distributed_inventory));",
      "short limit = MAXIMUM_ENTRIES_PER_MESSAGE;", "snapshot-batches"),
-    ("if (!unit || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))\n\t\t\tcontinue;\n\t\tdistributed_inventory_from_unit",
-     "if (!unit || !unit->unit.grenade_counts[0] || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))\n\t\t\tcontinue;\n\t\tdistributed_inventory_from_unit", "snapshot-empty"),
+    ("if (!unit || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||\n"
+     "\t\t\t(network_regional_independent_bsp_ready() && !distributed_machine_replication_bsp_matches(\n"
+     "\t\t\t\tmachine_index, object_get_regional_bsp(object_index))))",
+     "if (!unit || !unit->unit.grenade_counts[0] || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||\n"
+     "\t\t\t(network_regional_independent_bsp_ready() && !distributed_machine_replication_bsp_matches(\n"
+     "\t\t\t\tmachine_index, object_get_regional_bsp(object_index))))", "snapshot-empty"),
     ("if (!network_game_distributed_client())\n\t\treturn;\n\tobject_iterator_new(&iterator, _object_mask_projectile, 0);",
      "object_iterator_new(&iterator, _object_mask_projectile, 0);", "projectiles"),
     ("damage_replay_kill(event->object_index, &damage, event->node_index, event->region_index,\n"

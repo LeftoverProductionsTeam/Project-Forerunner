@@ -371,7 +371,17 @@ static void damage_replay_static(long index,struct damage_data *data,short node,
 static long *machine_get_player_list(long machine) {
     static long list[MAXIMUM_LOCAL_PLAYERS];CHECK(machine==1,"snapshot recipient");return list;
 }
-static void distributed_host_update_objects(void);
+/* These checkpoint cases run in the standard shared BSP. Keep the regional
+   branches out of the fixture and fail if one leaks into the tested path. */
+static boolean network_regional_independent_bsp_ready(void) {return FALSE;}
+static short object_get_regional_bsp(long index) {(void)index;CHECK(0,"regional object lookup outside fixture");return NONE;}
+static boolean distributed_machine_replication_bsp_matches(long machine,short bsp)
+{
+    (void)machine;(void)bsp;CHECK(0,"regional snapshot outside fixture");return FALSE;
+}
+static struct {long count;boolean refresh;} objects_host_regional[2];
+static struct {long start;short index;} damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];
+static void distributed_host_update_objects(boolean broadcast);
 static void distributed_change_from_object(long index,struct distributed_object_change *change) {
     struct object_datum *object=object_get(index);
     *change=description(index);change->definition_index=object->definition_index;
@@ -450,10 +460,15 @@ static long grenade_drop_new(struct object_placement_data *placement) {
     CHECK(placement->definition_index>=100&&placement->definition_index<=103,"grenade drop definition");
     grenade_drop_attempts++;return NONE;
 }
-static long game_engine_find_teleporter(real_point3d const *position,real radius,short type,short channel)
+static long game_engine_find_teleporter(short bsp,real_point3d const *position,real radius,short type,short channel)
 {
-    (void)position; (void)radius; (void)type; (void)channel;
+    (void)bsp;(void)position;(void)radius;(void)type;(void)channel;
     return NONE;
+}
+static void game_engine_present_network_teleport(long player,short bsp,
+    real_point3d const *before,real_point3d const *after)
+{
+    (void)player;(void)bsp;(void)before;(void)after;CHECK(0,"unexpected teleporter in fixture");
 }
 #include "under_test.inc"
 
@@ -609,21 +624,21 @@ static int exercise(char const *name) {
     if(!strncmp(name,"team-host-",10)) {
         struct distributed_object_change_message *message;
         client=FALSE;capture_host_changes=TRUE;corpse->object.owner_team_index=_game_team_player;
-        distributed_host_update_objects();CHECK(snapshot_count==1,"initial host description");
-        snapshot_count=0;distributed_host_update_objects();CHECK(!snapshot_count,"unchanged allegiance stays silent");
+        distributed_host_update_objects(TRUE);CHECK(snapshot_count==1,"initial host description");
+        snapshot_count=0;distributed_host_update_objects(TRUE);CHECK(!snapshot_count,"unchanged allegiance stays silent");
         corpse->object.owner_team_index=_game_team_covenant;
-        distributed_host_update_objects();CHECK(snapshot_count==1,"live allegiance reliably announced once");
+        distributed_host_update_objects(TRUE);CHECK(snapshot_count==1,"live allegiance reliably announced once");
         message=(void *)snapshot_packets[0].bytes;
         CHECK(message->header.count==1&&message->changes[0].change==_object_change_create&&
             message->changes[0].object_index==index&&message->changes[0].owner_team_index==_game_team_covenant,
             "same body update preserves identifier without delete/recreate");
-        snapshot_count=0;distributed_host_update_objects();CHECK(!snapshot_count,"settled allegiance stays silent");
-        object_delete(index);distributed_host_update_objects();CHECK(snapshot_count==1,"host deletion preserved");
+        snapshot_count=0;distributed_host_update_objects(TRUE);CHECK(!snapshot_count,"settled allegiance stays silent");
+        object_delete(index);distributed_host_update_objects(TRUE);CHECK(snapshot_count==1,"host deletion preserved");
         message=(void *)snapshot_packets[0].bytes;
         CHECK(message->header.count==1&&message->changes[0].change==_object_change_delete,"exact host delete");
         snapshot_count=0;index=DATUM_INDEX_NEW(3,0x1235);change=description(index);
         change.owner_team_index=_game_team_flood;distributed_client_create(&change);
-        distributed_host_update_objects();CHECK(snapshot_count==1,"reused slot announces new body");
+        distributed_host_update_objects(TRUE);CHECK(snapshot_count==1,"reused slot announces new body");
         message=(void *)snapshot_packets[0].bytes;
         CHECK(message->header.count==1&&message->changes[0].object_index==index&&
             message->changes[0].owner_team_index==_game_team_flood,"reused slot cannot inherit cached allegiance");
