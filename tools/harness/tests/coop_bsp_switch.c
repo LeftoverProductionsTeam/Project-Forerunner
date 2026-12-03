@@ -76,7 +76,9 @@ struct object_datum {
 #define unit_datum object_datum
 #define _object_mask_vehicle FLAG(_object_type_vehicle)
 #define _object_mask_biped FLAG(_object_type_biped)
-enum {_object_dead_bit=0, _object_type_biped=0, _object_type_vehicle=4, _object_type_machine=5, _object_type_control=6, _object_type_scenery=7, _object_type_light_fixture=8, _object_type_sound_scenery=9, _object_type_projectile=10};
+#define _object_mask_weapon FLAG(_object_type_weapon)
+#define _object_mask_equipment FLAG(_object_type_equipment)
+enum {_object_dead_bit=0, _object_type_biped=0, _object_type_vehicle=4, _object_type_weapon=1, _object_type_equipment=2, _object_type_machine=5, _object_type_control=6, _object_type_scenery=7, _object_type_light_fixture=8, _object_type_sound_scenery=9, _object_type_projectile=10};
 #define _object_mask_projectile FLAG(_object_type_projectile)
 #define _object_mask_machine FLAG(_object_type_machine)
 #define _object_mask_control FLAG(_object_type_control)
@@ -163,7 +165,7 @@ static struct structure_bsp *global_structure_bsp_get(void) {return global_struc
 static short global_structure_bsp_index_get(void);
 static struct collision_bsp *global_collision_bsp_get(void) {return global_collision_bsp;}
 struct item_datum {
-    struct {unsigned long flags;real_point3d position;long parent_object_index;} object;
+    struct {unsigned long flags;real_point3d position;long parent_object_index;short type;} object;
     struct {unsigned long flags;short rested_surface_index,bsp_index,netgame_equipment_index;long last_owned_time,item_on_rest_object_index;} item;
 };
 struct item_definition {struct {unsigned long flags;} item;};
@@ -401,6 +403,7 @@ static void structure_decals_update(unsigned long *old,unsigned long *current,sh
 }
 #define DATUM_INDEX_NEW(i,salt) ((long)(((unsigned long)(unsigned short)(salt)<<16)|(i)))
 boolean game_engine_object_parked(long object_index, short type);
+static boolean object_simulation_is_parked(long object_index, struct object_datum const *object);
 static struct collision_bsp const *collision_bsp_for_region(short bsp);
 #include "item_structure_support.inc"
 #include "bsp_activation.inc"
@@ -447,7 +450,7 @@ static struct mcc_runtime {
 } mcc_loaded_cache;
 static struct mcc_cache_bsp const *mcc_retained_bsps[2];
 static struct mcc_cache_bsp const *mcc_active_bsp;
-static struct mcc_cache_bsp const *mcc_preview_bsp;
+static uint32_t mcc_preview_bsps;
 static uint32_t mcc_failed_bsp_previews;
 static uint32_t mcc_bsp_preview_tick;
 static uint32_t mcc_bsps_in_use;
@@ -1037,6 +1040,12 @@ static struct structure_bsp const *scenario_structure_bsp_preview(short index, b
     preview_requests++;
     return preview_available?&structures[index]:NULL;
 }
+/* Fixture boundary for warming and holding the destination cache. */
+static boolean player_hold_regional_destination(short bsp)
+{
+    if (bsp==global_structure_bsp_index) return TRUE;
+    return scenario_structure_bsp_preview(bsp,TRUE)!=NULL;
+}
 static int transferred_roots;
 static long player_index_from_unit_index(long unit)
 {
@@ -1096,7 +1105,7 @@ static void network_coop_note_bsp_switch(short from, short to, long const *cross
 #include "majority_bsp_vote.inc"
 
 enum {MAXIMUM_SCENARIO_NETGAME_EQUIPMENT_PER_SCENARIO=200, _equipment_created_at_rest_bit=0,
-      _item_attached_to_unit_bit=2, _object_type_weapon=1, pickup_handle=0x40000};
+      _item_attached_to_unit_bit=2, pickup_handle=0x40000};
 struct scenario_netgame_equipment {
     unsigned long flags;
     short game_type[4],spawn_time;
@@ -1129,6 +1138,7 @@ static long object_new(struct object_placement_data const *placement)
     CHECK(VALID_INDEX(index,NUMBEROF(placed_pickups)),"too many pickups");
     placed_pickups[index].object.position=placement->position;
     placed_pickups[index].object.parent_object_index=NONE;
+    placed_pickups[index].object.type=_object_type_weapon;
     placed_pickups[index].item.last_owned_time=ticks;
     placed_pickups[index].item.netgame_equipment_index=NONE;
     return pickup_handle+index;
@@ -1152,8 +1162,17 @@ static void object_set_garbage(long index,boolean value)
 static struct game_engine_regional_object {
     long object_index;
     short bsp_index;
+    long suspended_at;
 } game_engine_regional_objects[8];
-#define _object_mask_item FLAG(_object_type_weapon)
+/* Most fixtures use the ordinary placement policy, with no Extraction pool. */
+static struct {
+    boolean enabled,valid;
+    short weapon_bsp[MAXIMUM_SCENARIO_NETGAME_EQUIPMENT_PER_SCENARIO];
+    long weapon_definition[MAXIMUM_SCENARIO_NETGAME_EQUIPMENT_PER_SCENARIO];
+    byte issued_equipment[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
+    byte equipment_contains_weapon[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
+} extraction_match_pools;
+#define _object_mask_item (_object_mask_weapon | _object_mask_equipment)
 static struct object_datum *unit_get(long index) {return object_get(index);}
 static short vehicle_home_bsp=NONE;
 static short game_engine_vehicle_home_bsp(long index)
@@ -2022,30 +2041,30 @@ int main(int argc,char **argv)
         test_region_lookup=mcc_loaded=TRUE;
         structures[0].clusters.count=structures[1].clusters.count=4;
 
-        CHECK(game_engine_find_teleporter(&border,.5f,_netgame_flag_teleporter_source,NONE)==4,
+        CHECK(game_engine_find_teleporter(NONE,&border,.5f,_netgame_flag_teleporter_source,NONE)==4,
               "the source in the next BSP suppressed the local source");
-        CHECK(game_engine_find_teleporter(NULL,0,_netgame_flag_teleporter_target,channel)==3,
+        CHECK(game_engine_find_teleporter(NONE,NULL,0,_netgame_flag_teleporter_target,channel)==3,
               "the destination in the next BSP shadowed the local channel");
         global_structure_bsp_index=1;
         global_structure_bsp=&structures[1];
-        CHECK(game_engine_find_teleporter(NULL,0,_netgame_flag_teleporter_target,channel)==0,
+        CHECK(game_engine_find_teleporter(NONE,NULL,0,_netgame_flag_teleporter_target,channel)==0,
               "the second BSP did not use its own channel");
         global_structure_bsp_index=NONE;
-        CHECK(game_engine_find_teleporter(NULL,0,_netgame_flag_teleporter_target,channel)==NONE,
+        CHECK(game_engine_find_teleporter(NONE,NULL,0,_netgame_flag_teleporter_target,channel)==NONE,
               "selected a regional teleporter without an active BSP");
 
         first=find_netgame_flags(NULL,0,0,_netgame_flag_teleporter_target,channel,1,&second);
         CHECK(first==1&&second==0,"changed the legacy global flag query");
         scenario.structure_bsp_references.count=1;
-        CHECK(game_engine_find_teleporter(NULL,0,_netgame_flag_teleporter_target,channel)==0,
+        CHECK(game_engine_find_teleporter(NONE,NULL,0,_netgame_flag_teleporter_target,channel)==0,
               "restricted teleporters on a single-BSP MCC map");
         scenario.structure_bsp_references.count=2;
         scenario.type=0;
-        CHECK(game_engine_find_teleporter(NULL,0,_netgame_flag_teleporter_target,channel)==0,
+        CHECK(game_engine_find_teleporter(NONE,NULL,0,_netgame_flag_teleporter_target,channel)==0,
               "restricted campaign teleporters");
         scenario.type=_scenario_type_multiplayer;
         mcc_loaded=FALSE;
-        CHECK(game_engine_find_teleporter(NULL,0,_netgame_flag_teleporter_target,channel)==0,
+        CHECK(game_engine_find_teleporter(NONE,NULL,0,_netgame_flag_teleporter_target,channel)==0,
               "changed the legacy global teleporter contract");
         return 0;
     }
@@ -2077,7 +2096,8 @@ int main(int argc,char **argv)
         if (three_regions||preview||listen_frame) mcc_loaded_cache.report.identity.scenario_type=_scenario_type_multiplayer;
         mcc_loaded_cache.report.tag_base=(uint32_t)(uintptr_t)mcc_regions[0].header;
         cold_crossing=!strcmp(name,"mcc-prepare-cold-crossing")||cold_regional;
-        mcc_loaded_cache.capacity=(overlap?2:region_count)*sizeof(mcc_regions[0]);
+        /* Exercise eviction with room for the active BSP and one preview. */
+        mcc_loaded_cache.capacity=(overlap||preview?2:region_count)*sizeof(mcc_regions[0]);
         for (short i=0;i<region_count;i++)
         {
             mcc_regions[i].structure=structures[i<2?i:0];
@@ -2119,7 +2139,7 @@ int main(int argc,char **argv)
             connection=_game_connection_network_server;
             bsp_player_regions[0]=destination;
             mcc_cache_bsp_set_active(&references[old],TRUE);
-            CHECK(mcc_cache_bsp_preview(&references[destination],TRUE),"foreground destination did not warm");
+            CHECK(mcc_cache_bsp_preview(&references[destination],TRUE,0),"foreground destination did not warm");
             host_player_structure_bsps[1]=old;
             players_globals->pending_teleport_starting_location_index=NONE;
             CHECK(scenario_switch_structure_bsp(destination),"listen foreground change failed");
@@ -2132,19 +2152,23 @@ int main(int argc,char **argv)
         {
             struct scenario_bsp_prepared prepared;
             struct structure_bsp const *geometry;
+            /* Both alternatives are linked into the same spare window. */
+            regions[2].address=regions[destination].address;
+            regions[2].structure_address=regions[destination].structure_address;
+            references[2].base_address=regions[2].address;
             mcc_cache_bsp_set_active(&references[old],TRUE);
             mcc_cache_bsp_set_in_use(&references[old],TRUE);
-            CHECK(!mcc_cache_bsp_preview(&references[destination],FALSE)&&!mcc_prepared_loads,
+            CHECK(!mcc_cache_bsp_preview(&references[destination],FALSE,0)&&!mcc_prepared_loads,
                   "a view loaded terrain during submission");
-            geometry=mcc_cache_bsp_preview(&references[destination],TRUE);
-            CHECK(geometry&&mcc_prepared_loads==1&&mcc_preview_bsp==&regions[destination],
+            geometry=mcc_cache_bsp_preview(&references[destination],TRUE,0);
+            CHECK(geometry&&mcc_prepared_loads==1&&mcc_preview_bsps==mcc_cache_bsp_bit(&regions[destination]),
                   "the spare warm slot did not prepare its checked geometry");
-            CHECK(mcc_cache_bsp_preview(&references[destination],FALSE)==geometry&&
-                  !mcc_cache_bsp_preview(&references[2],TRUE)&&mcc_prepared_loads==1,
+            CHECK(mcc_cache_bsp_preview(&references[destination],FALSE,0)==geometry&&
+                  !mcc_cache_bsp_preview(&references[2],TRUE,0)&&mcc_prepared_loads==1,
                   "an immediate camera turn replaced the preview without a cooldown");
             ticks+=30;
-            CHECK(!mcc_cache_bsp_preview(&references[2],FALSE)&&
-                  mcc_cache_bsp_preview(&references[destination],FALSE)==geometry,
+            CHECK(!mcc_cache_bsp_preview(&references[2],FALSE,0)&&
+                  mcc_cache_bsp_preview(&references[destination],FALSE,0)==geometry,
                   "a viewport replaced the warmed region during submission");
             {
                 uint32_t capacity=mcc_loaded_cache.capacity;
@@ -2152,17 +2176,17 @@ int main(int argc,char **argv)
                 regions[2].address=regions[old].address;
                 regions[2].structure_address=regions[2].address+24;
                 references[2].base_address=regions[2].address;
-                CHECK(!mcc_cache_bsp_preview(&references[2],TRUE)&&
-                      mcc_cache_bsp_preview(&references[destination],FALSE)==geometry&&
+                CHECK(!mcc_cache_bsp_preview(&references[2],TRUE,0)&&
+                      mcc_cache_bsp_preview(&references[destination],FALSE,0)==geometry&&
                       !mcc_prepared_releases,
                       "a preview that could not fit evicted an existing preview");
                 mcc_loaded_cache.capacity=capacity;
-                regions[2].address=(uint32_t)(uintptr_t)mcc_regions[2].header;
-                regions[2].structure_address=(uint32_t)(uintptr_t)&mcc_regions[2].structure;
+                regions[2].address=regions[destination].address;
+                regions[2].structure_address=regions[destination].structure_address;
                 references[2].base_address=regions[2].address;
             }
-            geometry=mcc_cache_bsp_preview(&references[2],TRUE);
-            CHECK(geometry&&mcc_preview_bsp==&regions[2]&&mcc_prepared_loads==2&&mcc_prepared_releases==1,
+            geometry=mcc_cache_bsp_preview(&references[2],TRUE,0);
+            CHECK(geometry&&mcc_preview_bsps==mcc_cache_bsp_bit(&regions[2])&&mcc_prepared_loads==2&&mcc_prepared_releases==1,
                   "the frame could not replace the preview with another route");
             CHECK(!mcc_cache_bsp_retained_structure(&references[2])&&
                   global_structure_bsp_index==old&&!test_tag_instances[2].base_address&&
@@ -2171,7 +2195,7 @@ int main(int argc,char **argv)
             if (!occupied_preview)
             {
                 CHECK(scenario_structure_bsp_prepare(&references[old],&references[2],&prepared)==_scenario_bsp_prepare_ready&&
-                      prepared.structure==geometry&&!mcc_preview_bsp&&mcc_prepared_loads==2,
+                      prepared.structure==geometry&&!mcc_preview_bsps&&mcc_prepared_loads==2,
                       "the BSP switch failed to reuse the already validated preview");
                 return 0;
             }
@@ -2182,11 +2206,11 @@ int main(int argc,char **argv)
             players_update_regional_bsp_holds();
             CHECK(retained_placement_bsps==(FLAG(old)|FLAG(2)),
                   "occupied placements must be retained along with the foreground");
-            CHECK(mcc_cache_bsp_pinned(&regions[2])&&!mcc_preview_bsp&&
+            CHECK(mcc_cache_bsp_pinned(&regions[2])&&!mcc_preview_bsps&&
                   scenario_structure_bsp_try_and_get(2)==geometry&&global_structure_bsp_index==old,
                   "an occupied preview was not promoted to native resident geometry");
             {
-                struct structure_bsp *other=&mcc_regions[2].structure;
+                struct structure_bsp *other=(struct structure_bsp *)geometry;
                 struct tag_block saved_clusters=other->clusters, saved_portals=other->cluster_portals;
                 short portal_index=0;
                 struct structure_cluster_portal portal={{0,1}};
