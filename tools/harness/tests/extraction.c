@@ -958,6 +958,29 @@ int main(int argc,char **argv)
   CHECK(hud_ground_flag==8,"hub region did not resume its return route");
   return 0;
  }
+ if(!strcmp(case_name,"regional-passenger-guidance")) {
+  struct scenario_cutscene_flag flags[]={
+   {.name="gs_unsc_deploy"}, {.name="gs_unsc_resupply",.position={9.f,0.f,0.f}},
+   {.name="gs_unsc_ground_call"}};
+  struct extraction_run *host=run(0);
+  extraction_reset();
+  scenario.cutscene_flags=(struct tag_block){NUMBEROF(flags),flags};
+  extraction_bind_guidance();
+  host->player=player_handles[0];
+  host->phase=_extraction_deployed;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_player;
+  extraction.dropship_names[0]=3;
+  extraction.dropship_boarding_groups[0]=10;
+  units[0].object.parent_object_index=dropship_handles[0];
+  units[0].object.position.x=9.f;
+
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_ground_flag==NONE&&!host->resupply_visited,"seated insertion completed on-foot resupply guidance");
+  units[0].object.parent_object_index=NONE;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_ground_flag==2&&host->resupply_visited,"field disembark did not resume walking guidance");
+  return 0;
+ }
  if(!strcmp(case_name,"regional-ground-evacuation")) {
   struct extraction_run *host=run(0);
   touch(0,0);
