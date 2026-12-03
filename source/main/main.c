@@ -2449,7 +2449,13 @@ static void main_revert_map_private(
 {
 	/* (a network client never reverts on its own: its game is the host's) */
 	if (main_coop_host())
-		main_coop_host_revert();
+	{
+		/* Missing or repeatedly refused checkpoints still let the normal
+		   co-op loss path restore the players. */
+		if (!main_coop_host_revert() && players_are_all_dead() && !extraction_owns_map() &&
+			!coop_enemies_firefight_active() && !coop_enemies_authored_round())
+			players_respawn_at_checkpoint();
+	}
 	else if (game_connection() != _game_connection_network_client)
 	{
 		game_state_revert();

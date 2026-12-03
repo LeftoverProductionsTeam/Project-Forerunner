@@ -924,6 +924,8 @@ symbols in this file:
 #include "networking/network_messages.h"
 #include "networking/network_server_manager.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "coop_enemies.h"
+#include "extraction.h"
 #include "saved games/game_state.h"
 #include "saved games/player_profile.h"
 #include "interface/ui_widget_definitions.h"
@@ -2084,14 +2086,29 @@ static boolean network_game_join_game_from_server_list(
 
 /* ---------- private code */
 
+/* Chupathingy co-op retry uses the host's checkpoint and lobby. Keep
+ * alternate mode ownership with the mode that started the match. */
+static boolean pause_game_campaign_coop_host(void)
+{
+	return global_network_game_server_get() != NULL && !extraction_owns_map() &&
+		!coop_enemies_firefight_active() && !coop_enemies_authored_round();
+}
+
 static boolean pause_game_restart_at_checkpoint(
 	struct widget_instance *widget,
 	struct event_record *event,
 	boolean *widget_deleted)
 {
-	/* port: in co-op this would revert only this machine */
 	if (network_coop_active())
-		return FALSE;
+	{
+		if (!pause_game_campaign_coop_host())
+			return FALSE;
+		if (!game_state_port_saved_game_valid())
+		{
+			network_game_server_port_cooperative_won(NULL, 0);
+			return TRUE;
+		}
+	}
 	main_revert_map();
 	return TRUE;
 }
@@ -2101,9 +2118,13 @@ static boolean pause_game_restart_level(
 	struct event_record *event,
 	boolean *widget_deleted)
 {
-	/* port: in co-op this would restart only this machine */
 	if (network_coop_active())
-		return FALSE;
+	{
+		if (!pause_game_campaign_coop_host())
+			return FALSE;
+		network_game_server_port_cooperative_won(NULL, 0);
+		return TRUE;
+	}
 	main_reset_map();
 	return TRUE;
 }
