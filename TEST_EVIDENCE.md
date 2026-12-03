@@ -972,6 +972,24 @@ isolated trial and is outside this release.
 
 ## Original Zombie Apocalypse native checks
 
+Win64 `8f1adfb7` (master `c2187220b`) kept the private LAN server alive
+when opening Game Type from Server Setup. Previously opening the rules
+picker disposed the server and left Start Game unusable. Two local LAN
+players entered the installed `12649191` MCC13 map through the menus with
+the native PC vehicle roster and a ten-minute Slayer limit. They fought the
+map's zombies with its authored weapons, took damage, died, and respawned.
+Both entered native postgame at the timer and displayed the same death
+totals (20 and 21). Shared samples covered 168 living carrier exits, 219
+enemy deaths, and 25 recoveries after apparent death. Both clients opened
+stereo output and converted all 852 audio permutations. Individual cues
+and the separate version-6 Demo were outside this round.
+
+Latest now uses that exact executable. The original map and its mode receipt
+matched before and after promotion. Compact evidence is in
+`build/zombie-lan-verified-b6172c81/original-fixed-round.json` and
+`original-fixed-postgame.png`.
+
+
 Latest Win64 3BC670B63399BA354F16FFB1B2B927275592E0E5D4EE6A742A88F00CC04C9EB5
 includes the full Host Zombie Apocalypse focus outline (4a5bc9fa4).
 Normal keyboard navigation showed the full label and all sides of the
