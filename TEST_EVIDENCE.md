@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## MegaWorld passenger and encounter acceptance
+
+Private two-faction LAN loaded passenger cache `73baf6b0` / `6f6ca02d`
+on Win64 `a70c2d54`. The UNSC guest boarded seat 4, flew to the field,
+disembarked and used the recall control. The empty Pelican stalled during
+recall and never admitted an occupied return. The Covenant host used Deploy
+and reached the landed Spirit. Read-only diagnostics found a valid passenger
+entrance, the friendly pilot, and a zero-vitality hostile gun in seat 9.
+
+On the combined Spark cache `420ecde6` / `379b5a6f`, Win64 `8b370d9d`
+restored eligible Spirit seats without releasing the occupied gun slot or
+allowing live hostile occupants. The closest sampled upper-walkway entrance
+was 1.079 units away against the native limit of 1.0. No ordinary Spirit
+boarding or occupied return was witnessed. The recalled Pelican ultimately
+rested outside the pickup volume at (-19.522, 41.226, -16.076).
+
+Combined LAN drew all 19 pools once. Both peers saw the Timberland guard
+identities. A guest rifle hit changed the same guard's health on both peers
+to about 0.967, and both saw it move. The guest walked BSP 0 → 12 past
+the former pine to x < −21 and returned to BSP 0 while the host stayed
+in BSP 11. The held mask reached 0x1800 while BSP 0 was unloaded. Both
+guards returned with the same handles and the injured guard retained its
+health on both peers. The compiled scenario has no squad
+objective-ready device group. Persistent objective credit cannot be tested
+through this mission, and anonymous LAN guests retain session-only gear.
+The 11 focused tests passed. The expanded selection reported 112 passes
+and the same five failures reproduced on the unchanged source. Latest
+remained on the prior verified release. Private evidence is retained under
+`build/megaworld-passenger-46c3372c`.
+
 ## Extraction progression settlement
 
 Win64 `a70c2d54` passed 64 focused checks covering gear compatibility,
