@@ -501,19 +501,19 @@ static boolean spark_pool_row(struct server_json_document const *json, int token
 }
 
 static boolean spark_pool_rows(struct server_json_document const *json, int token, short minimum,
-	short *storage, short *used, short *count, byte *seen)
+	short *storage, short *used, short *count, byte *seen, short limit)
 {
 	short index;
 	if (token < 0 || json->tokens[token].type != _server_json_array ||
 		json->tokens[token].size < minimum ||
-		json->tokens[token].size > EXTRACTION_POOL_ROWS_MAXIMUM - *used)
+		json->tokens[token].size > limit - *used)
 		return FALSE;
 	*count = (short)json->tokens[token].size;
 	for (index = 0; index < *count; index++)
 	{
 		short row;
 		if (!spark_pool_row(json, server_json_element(json, token, index),
-			EXTRACTION_POOL_ROWS_MAXIMUM, &row) || seen[row])
+			limit, &row) || seen[row])
 			return FALSE;
 		storage[(*used)++] = row;
 		seen[row] = TRUE;
@@ -522,13 +522,14 @@ static boolean spark_pool_rows(struct server_json_document const *json, int toke
 }
 
 static boolean spark_regional_extraction_pools(struct server_json_document const *json,
-	int token, struct extraction_pool_map *pools)
+	int token, struct extraction_pool_map *pools, boolean extended)
 {
 	struct extraction_pool_map scratch;
 	char region_ids[EXTRACTION_POOL_REGIONS_MAXIMUM][96];
 	byte seen_starts[MCC_SCENARIO_PLAYER_STARTS_MAXIMUM] = {0};
 	byte seen_weapons[EXTRACTION_POOL_ROWS_MAXIMUM] = {0}, seen_vehicles[EXTRACTION_POOL_ROWS_MAXIMUM] = {0};
-	short region_index, weapon_rows = 0, vehicle_rows = 0;
+	byte seen_encounters[EXTRACTION_POOL_ENCOUNTERS_MAXIMUM] = {0};
+	short region_index, weapon_rows = 0, vehicle_rows = 0, equipment_rows = 0, encounter_rows = 0;
 
 	if (token < 0 || json->tokens[token].type != _server_json_array ||
 		json->tokens[token].size < 1 || json->tokens[token].size > EXTRACTION_POOL_REGIONS_MAXIMUM)
@@ -543,7 +544,7 @@ static boolean spark_regional_extraction_pools(struct server_json_document const
 		short index;
 
 		if (object < 0 || json->tokens[object].type != _server_json_object ||
-			json->tokens[object].size != 5 ||
+			json->tokens[object].size != (extended ? 8 : 5) ||
 			!server_json_get_string(json, server_json_member(json, object, "regionId"),
 				region_ids[region_index], sizeof(region_ids[region_index])) || !region_ids[region_index][0] ||
 			!spark_pool_row(json, server_json_member(json, object, "bspIndex"), MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO, &region->bsp_index) ||
@@ -563,10 +564,31 @@ static boolean spark_regional_extraction_pools(struct server_json_document const
 		}
 		region->weapon_first = weapon_rows;
 		region->vehicle_first = vehicle_rows;
-		if (!spark_pool_rows(json, server_json_member(json, object, "weapons"), EXTRACTION_POOL_WEAPONS_PER_REGION,
-				pools->weapon_rows, &weapon_rows, &region->weapon_count, seen_weapons) ||
-			!spark_pool_rows(json, server_json_member(json, object, "vehicles"), 1,
-				pools->vehicle_rows, &vehicle_rows, &region->vehicle_count, seen_vehicles))
+		region->equipment_first = equipment_rows;
+		region->encounter_first = encounter_rows;
+		region->equipment_count = region->encounter_count = 0;
+		region->equipment_to_draw = region->encounters_to_draw = 0;
+		region->weapons_to_draw = EXTRACTION_POOL_WEAPONS_PER_REGION;
+		region->vehicles_to_draw = 1;
+		if (extended)
+		{
+			int counts = server_json_member(json, object, "quantities");
+			int limit = EXTRACTION_POOL_DRAW_MAXIMUM + 1;
+			if (counts < 0 || json->tokens[counts].type != _server_json_object || json->tokens[counts].size != 4 ||
+				!spark_pool_row(json, server_json_member(json, counts, "weapons"), limit, &region->weapons_to_draw) ||
+				!spark_pool_row(json, server_json_member(json, counts, "equipment"), limit, &region->equipment_to_draw) ||
+				!spark_pool_row(json, server_json_member(json, counts, "vehicles"), limit, &region->vehicles_to_draw) ||
+				!spark_pool_row(json, server_json_member(json, counts, "encounters"), limit, &region->encounters_to_draw) ||
+				!spark_pool_rows(json, server_json_member(json, object, "equipment"), region->equipment_to_draw,
+					pools->equipment_rows, &equipment_rows, &region->equipment_count, seen_weapons, EXTRACTION_POOL_ROWS_MAXIMUM) ||
+				!spark_pool_rows(json, server_json_member(json, object, "encounters"), region->encounters_to_draw,
+					pools->encounter_rows, &encounter_rows, &region->encounter_count, seen_encounters, EXTRACTION_POOL_ENCOUNTERS_MAXIMUM))
+				return FALSE;
+		}
+		if (!spark_pool_rows(json, server_json_member(json, object, "weapons"), region->weapons_to_draw,
+				pools->weapon_rows, &weapon_rows, &region->weapon_count, seen_weapons, EXTRACTION_POOL_ROWS_MAXIMUM) ||
+			!spark_pool_rows(json, server_json_member(json, object, "vehicles"), region->vehicles_to_draw,
+				pools->vehicle_rows, &vehicle_rows, &region->vehicle_count, seen_vehicles, EXTRACTION_POOL_ROWS_MAXIMUM))
 			return FALSE;
 	}
 	pools->region_count = region_index;
@@ -658,9 +680,12 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			regional_feature = TRUE;
 			continue;
 		}
-		if (regional && !strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE))
+		if (regional && (!strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE) ||
+			!strcmp(value, EXTRACTION_REGIONAL_POOLS_QUANTITIES_FEATURE)))
 		{
-			pools_feature = TRUE;
+			if (pools_feature)
+				return L"Duplicate Spark\r\nExtraction pool requirement";
+			pools_feature = !strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE) ? 1 : 2;
 			continue;
 		}
 		if (!extraction)
@@ -678,8 +703,8 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	}
 	if (regional && !regional_feature)
 		return L"Regional Extraction\r\nrequires mode metadata";
-	if (pools_feature != (pool_token >= 0) ||
-		(pools_feature && !spark_regional_extraction_pools(json, pool_token, pools)))
+	if ((pools_feature != 0) != (pool_token >= 0) ||
+		(pools_feature && !spark_regional_extraction_pools(json, pool_token, pools, pools_feature == 2)))
 		return L"Invalid Spark\r\nExtraction pools";
 	if (!spark_map_matches(path, version, campaign, expected))
 		return L"Spark metadata\r\nmap mismatch";
