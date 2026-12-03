@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Authored Extraction pool draws over LAN
+
+Local Win64 `ce00ddd8` admitted Spark's Ice Fields cache `6ef83fda` with
+its authored pool rows added to the private mode receipt. Two deployments
+each drew two weapons, one equipment pickup, two vehicles and one encounter
+in BSP 11. Weapon and vehicle rows changed between matches. In the shared
+BSP, host and guest matched all five spawned items and both guard identities.
+The fixture contains one equipment and one encounter choice.
+
+The regional vehicle harness passed guest-only activation, preserving unpooled
+stock and preventing a defeated encounter from respawning. Live loot, vehicle
+and enemy persistence across a BSP exit and return remains open. Latest
+still uses the prior verified build. See
+`build/extraction-ai-sync-live/evidence/regional-pools-lan-readback.json`.
+
 ## Extraction supply store on the MegaWorld aircraft handoff
 
 The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest

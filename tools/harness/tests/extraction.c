@@ -18,6 +18,7 @@
 #define MAXIMUM_WEAPONS_PER_UNIT 4
 #define TICKS_PER_SECOND 30
 #define WEAPON_DEFINITION_TAG 1
+#define EQUIPMENT_DEFINITION_TAG 0x65716970
 #define BIPED_DEFINITION_TAG 2
 #define VEHICLE_DEFINITION_TAG 0x76656869
 typedef unsigned short word;
@@ -153,6 +154,11 @@ static struct hs_script transport_scripts[3];
 static short completion_wakes, transport_wakes[2], transport_aborts[2];
 static struct hs_script squad_scripts[6];
 static short squad_wakes[2], squad_aborts[2], squad_begins[2];
+/* These fixtures do not author supply flight scripts or globals. */
+static short hs_find_script_by_name(char const *name) {(void)name;return NONE;}
+static short hs_runtime_port_scenario_boolean(char const *name) {(void)name;return NONE;}
+static boolean hs_scenario_script_disabled(short index) {(void)index;return FALSE;}
+static boolean hs_evaluate_by_name(char const *name) {(void)name;return FALSE;}
 static boolean hs_wake_by_name(char const *name)
 {
  if(!strcmp(name,"forerunner_pelican_complete"))transport_wakes[0]++;
@@ -466,8 +472,17 @@ static short scenario_object_name_index_from_string(struct scenario *map, char c
  return NONE;
 }
 enum {MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO = 16};
-struct structure_bsp {short bsp;};
-static struct structure_bsp fixture_hub_geometry={10};
+struct collision_bsp {short dummy;};
+struct collision_bsp_test_vector_result {real t;};
+struct structure_bsp {short bsp;struct tag_block collision_bsp;};
+static struct structure_bsp fixture_hub_geometry={.bsp=10};
+static boolean collision_bsp_test_vector(unsigned long flags,struct collision_bsp const *bsp,
+ short breakable_count,byte const *breakable_flags,real_point3d const *point,real_vector3d const *direction,
+ real limit,struct collision_bsp_test_vector_result *result)
+{
+ (void)flags;(void)bsp;(void)breakable_count;(void)breakable_flags;(void)point;(void)direction;(void)limit;(void)result;
+ return FALSE;
+}
 static boolean body_region_loaded;
 static short body_created_bsp=NONE, weapon_created_bsp=NONE;
 static long activated_body=NONE;
