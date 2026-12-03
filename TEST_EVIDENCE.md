@@ -1,5 +1,29 @@
 # Forerunner test evidence
 
+## Sealed MegaWorld traversal over LAN
+
+Win64 `ce00ddd8` and Spark's private cache `fd7a49fa` with mode receipt
+`868a8adf` loaded through the normal Extraction menu. The host rolled
+all 19 regional pools once, with three weapons and one vehicle per pool.
+The UNSC guest respawned and deployed to a different pool after losing
+their initial loadout. The active world remained on run 1.
+
+The Covenant host walked BSP 0 → 12 → 13, saw the Infinity pool
+materialize on arrival and returned to BSP 12. The UNSC guest drove the
+same rocket Warthog and driver seat across BSP 0 → 12 → 0. Host and guest
+agreed on 580 seated samples. Their 244 paired vehicle positions differed
+by at most 0.234 world units. The held BSP mask reached 0x3000 while the
+players occupied Infinity and the connector, with BSP 0 unloaded.
+
+Full vehicle clearance is blocked by Timberland pine scenery row 48 at
+(-13.952533, 17.837317, -20.970552), mask 0x1001. The Warthog stopped
+against it on two lines and reversed out. Independent Invader readback
+of the sealed cache found 14 native BSPs and zero native encounters or
+AI command lists. Spark received both authoring defects. Cross-region
+AI persistence and a guest-owned ground bank were not verified in this
+run. No runtime change or promotion. Private receipts and captures are
+in `build/regional-covenant-lan-fd7a-7d25`.
+
 ## Firefight cooperative completion
 
 Win64 ce00ddd8 completed a private two-player B40 match via Firefight →
