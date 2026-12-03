@@ -586,6 +586,7 @@ struct scenario_object_datum;
 struct tag_block;
 struct scenario;
 void game_engine_initialize_extraction_pools(struct scenario const *scenario);
+void game_engine_begin_extraction_pool_run(void);
 boolean game_engine_extraction_pools_enabled(void);
 short game_engine_extraction_pool_start(short region, short choice);
 boolean game_engine_extraction_pools_valid(void);

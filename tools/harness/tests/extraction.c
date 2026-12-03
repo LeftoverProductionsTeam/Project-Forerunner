@@ -508,6 +508,8 @@ static void hud_unit_deactivate_nav_point_with_flag(long unit,short flag)
 static boolean game_engine_extraction_pools_valid(void) {return TRUE;}
 static boolean extraction_pools_enabled;
 static boolean game_engine_extraction_pools_enabled(void) {return extraction_pools_enabled;}
+static short extraction_pool_rolls;
+static void game_engine_begin_extraction_pool_run(void) {extraction_pool_rolls++;}
 static boolean use_pool_fixture;
 static unsigned long blocked_pool_bsps;
 static short game_engine_extraction_pool_start(short region,short choice) {return use_pool_fixture ? 2 * region + choice : NONE;}
@@ -794,6 +796,30 @@ int main(int argc,char **argv)
   CHECK(players_extraction_deployment_move(player_handles[0],10,&start,&forward),"first move into a preview BSP failed");
   CHECK(fixture_pose_bsp==10&&fixture_simulation_holds==(prior_holds|FLAG(10)),"deployment did not preserve concurrent residency");
   return 0;
+ }
+ if(!strcmp(case_name,"regional-pool-run")) {
+  extraction_pools_enabled=TRUE;
+  for(i=0;i<2;i++)players[i].team_index=units[i].object.owner_team_index=_game_team_player;
+  extraction.dropship_boarding_groups[0]=0;
+  units[0].object.damage_flags=FLAG(_object_die_act_of_god_bit);
+  CHECK(!extraction_deploy(run(0),&players[0],FALSE)&&!extraction_pool_rolls,
+   "failed deployment rolled the world");
+  units[0].object.damage_flags=0;
+  touch(0,0);
+  CHECK(run(0)->phase==_extraction_deployed&&extraction_pool_rolls==1,
+   "first committed deployment did not roll");
+  touch(0,1);
+  CHECK(run(1)->phase==_extraction_deployed&&extraction_pool_rolls==1,
+   "overlapping deployment rerolled the shared world");
+  escape(0);
+  touch(0,0);
+  CHECK(run(0)->phase==_extraction_deployed&&extraction_pool_rolls==1,
+   "redeployment disturbed a guest still in the raid");
+  escape(0);escape(1);
+  advance(30);touch(0,0);
+  CHECK(run(0)->phase==_extraction_deployed&&extraction_pool_rolls==2,
+   "next settled raid reused the old roll");
+  extraction_reset();return 0;
  }
  if(!strcmp(case_name,"regional-pool-deploy")) {
   struct player_starting_location authored[8] = {0};

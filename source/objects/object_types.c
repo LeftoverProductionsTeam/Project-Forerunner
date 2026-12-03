@@ -1317,7 +1317,7 @@ void object_types_place_all(
 	{
 		short object_type;
 
-		/* The host rolls opted-in regional placements before any stock vehicle spawns. */
+		/* Validate regional pools before registering stock vehicle placements. */
 		game_engine_initialize_extraction_pools(scenario);
 		game_engine_vehicle_placement_begin();
 

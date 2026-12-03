@@ -2911,6 +2911,20 @@ static struct player_starting_location const *extraction_pool_deployment(
 	return NULL;
 }
 
+static boolean extraction_pool_world_busy(struct extraction_run const *deploying)
+{
+	short index;
+	for (index = 0; index < NUMBEROF(extraction_runs); index++)
+	{
+		struct extraction_run const *run = &extraction_runs[index];
+		if (run != deploying && (run->phase == _extraction_deployed || run->phase == _extraction_activating ||
+			run->phase == _extraction_ready || run->phase == _extraction_settling || run->phase == _extraction_losing ||
+			(run->phase == _extraction_returned && run->gear.pending)))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash)
 {
 	struct game_modes_inventory loadout;
@@ -3011,6 +3025,10 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 		if (unit->object.owner_team_index == _game_team_player)
 			extraction_set_player_team(player, unit, _game_team_human);
 	}
+	/* All concurrent deployments use the same physical map. Refresh the world
+	 * only on a committed deployment after every previous raid is settled. */
+	if (game_engine_extraction_pools_enabled() && !extraction_pool_world_busy(run))
+		game_engine_begin_extraction_pool_run();
 	if (VALID_INDEX(run->squad, NUMBEROF(extraction.squads)))
 	{
 		if (!extraction_squad_busy(run->squad, run))

@@ -5430,13 +5430,14 @@ static short game_engine_equipment_home_bsp[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIM
 static struct
 {
 	boolean initialized, enabled, valid;
+	unsigned long run_number;
 	short weapon_bsp[EXTRACTION_POOL_ROWS_MAXIMUM];
 	long weapon_definition[EXTRACTION_POOL_ROWS_MAXIMUM];
 	byte issued_equipment[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
 	byte equipment_contains_weapon[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
 	struct
 	{
-		short bsp, start_rows[2], vehicle_row;
+		short bsp, start_rows[2], vehicle_row, vehicle_home;
 		boolean vehicle_issued;
 	} regions[EXTRACTION_POOL_REGIONS_MAXIMUM];
 	short region_count, stock_vehicle_count;
@@ -5557,17 +5558,30 @@ void game_engine_initialize_extraction_pools(struct scenario const *scenario)
 	for (region_index = 0; region_index < map->region_count; region_index++)
 	{
 		struct extraction_pool_region const *region = &map->regions[region_index];
-		short choices[EXTRACTION_POOL_ROWS_MAXIMUM];
-		short remaining = region->weapon_count;
-		short vehicle_choice = random_range(0, region->vehicle_count);
 		short preferred_start = random_range(0, NUMBEROF(region->player_starts));
-		short selected[EXTRACTION_POOL_WEAPONS_PER_REGION];
-		short index;
 
 		extraction_match_pools.regions[region_index].bsp = region->bsp_index;
 		extraction_match_pools.regions[region_index].start_rows[0] = region->player_starts[preferred_start];
 		extraction_match_pools.regions[region_index].start_rows[1] = region->player_starts[1 - preferred_start];
-		extraction_match_pools.regions[region_index].vehicle_row = map->vehicle_rows[region->vehicle_first + vehicle_choice];
+		extraction_match_pools.regions[region_index].vehicle_row = NONE;
+		extraction_match_pools.regions[region_index].vehicle_home = NONE;
+	}
+}
+
+static void game_engine_roll_extraction_pools(struct extraction_pool_map const *map, struct scenario const *scenario)
+{
+	short region_index;
+	for (region_index = 0; region_index < map->region_count; region_index++)
+	{
+		struct extraction_pool_region const *region = &map->regions[region_index];
+		short choices[EXTRACTION_POOL_ROWS_MAXIMUM];
+		short remaining = region->weapon_count;
+		short selected[EXTRACTION_POOL_WEAPONS_PER_REGION];
+		short index;
+
+		if (!extraction_match_pools.regions[region_index].vehicle_issued)
+			extraction_match_pools.regions[region_index].vehicle_row =
+				map->vehicle_rows[region->vehicle_first + random_range(0, region->vehicle_count)];
 		csmemcpy(choices, &map->weapon_rows[region->weapon_first], remaining * sizeof(*choices));
 		for (index = 0; index < EXTRACTION_POOL_WEAPONS_PER_REGION; index++)
 		{
@@ -5581,11 +5595,9 @@ void game_engine_initialize_extraction_pools(struct scenario const *scenario)
 			extraction_match_pools.weapon_bsp[row] = region->bsp_index;
 			extraction_match_pools.weapon_definition[row] = random_item(placement->item_collection.index);
 		}
-		platform_log("extraction: match pool %d bsp %d weapons %d,%d,%d vehicle %d starts %d,%d",
-			region_index, region->bsp_index, selected[0], selected[1], selected[2],
-			extraction_match_pools.regions[region_index].vehicle_row,
-			extraction_match_pools.regions[region_index].start_rows[0],
-			extraction_match_pools.regions[region_index].start_rows[1]);
+		platform_log("extraction: run %lu pool %d bsp %d weapons %d,%d,%d vehicle %d",
+			extraction_match_pools.run_number, region_index, region->bsp_index, selected[0], selected[1], selected[2],
+			extraction_match_pools.regions[region_index].vehicle_row);
 	}
 }
 
@@ -5967,17 +5979,9 @@ static void game_engine_vehicle_home_track(
 		object_get(object_index)->object.vehicle_home_index = home;
 }
 
-static short game_engine_vehicle_home_add(
-	long object_index, real_point3d const *position, short bsp)
+static void game_engine_vehicle_home_bind(short home, long object_index, real_point3d const *position, short bsp)
 {
 	struct object_datum const *object = object_get(object_index);
-	short home;
-
-	if (game_engine_vehicle_home_count == NONE)
-		game_engine_vehicle_home_count = 0;
-	if (game_engine_vehicle_home_count >= MAXIMUM_VEHICLE_HOMES)
-		return NONE;
-	home = game_engine_vehicle_home_count++;
 	game_engine_vehicle_home_track(home, object_index);
 	game_engine_vehicle_homes[home].definition_index = object->definition_index;
 	game_engine_vehicle_homes[home].position = *position;
@@ -5987,11 +5991,21 @@ static short game_engine_vehicle_home_add(
 	game_engine_vehicle_homes[home].name_index = object->object.name_index;
 	game_engine_vehicle_homes[home].structure_bsp_index = bsp;
 	game_engine_vehicle_homes[home].extraction_once = FALSE;
+}
+
+static short game_engine_vehicle_home_add(long object_index, real_point3d const *position, short bsp)
+{
+	short home;
+	if (game_engine_vehicle_home_count == NONE)
+		game_engine_vehicle_home_count = 0;
+	if (game_engine_vehicle_home_count >= MAXIMUM_VEHICLE_HOMES)
+		return NONE;
+	home = game_engine_vehicle_home_count++;
+	game_engine_vehicle_home_bind(home, object_index, position, bsp);
 	return home;
 }
 
-/* A pooled vehicle is a bounded, one-per-region match object. Retaining its
- * wreck keeps the destroyed state visible when players return to the scene. */
+/* A pooled vehicle retains its wreck for the rest of the shared run. */
 boolean game_engine_extraction_keeps_vehicle_wreck(long object_index, long home)
 {
 	return VALID_INDEX(home, game_engine_vehicle_home_count) &&
@@ -6080,6 +6094,53 @@ static long game_engine_vehicle_home_current(
 	return object_index;
 }
 
+void game_engine_begin_extraction_pool_run(void)
+{
+	struct extraction_pool_map const *map = extraction_regional_pool_map();
+	struct scenario *scenario;
+	short row, region;
+
+	if (!map || !extraction_match_pools.valid || network_game_distributed_client())
+		return;
+	scenario = global_scenario_get();
+	for (row = 0; row < NUMBEROF(extraction_match_pools.weapon_bsp); row++)
+	{
+		struct scenario_netgame_equipment *placement;
+		struct item_datum *item;
+		long object_index;
+
+		if (extraction_match_pools.weapon_bsp[row] == NONE)
+			continue;
+		placement = TAG_BLOCK_GET_ELEMENT(&scenario->netgame_equipment, row, struct scenario_netgame_equipment);
+		object_index = placement->run_time_spawned_item_index;
+		item = item_try_and_get(object_index);
+		/* A carried or moved pickup belongs to gameplay, not to the pad. */
+		if (item && item->item.netgame_equipment_index == row && game_engine_equipment_item_at_pad(item, placement))
+			object_delete(object_index);
+		placement->run_time_spawned_item_index = NONE;
+		extraction_match_pools.issued_equipment[row] = FALSE;
+		extraction_match_pools.weapon_bsp[row] = NONE;
+	}
+	for (region = 0; region < extraction_match_pools.region_count; region++)
+	{
+		short home = extraction_match_pools.regions[region].vehicle_home;
+		if (home != NONE)
+		{
+			long object_index = game_engine_vehicle_homes[home].object_index;
+			struct unit_datum const *vehicle = (struct unit_datum const *)object_try_and_get_and_verify_type(object_index, _object_mask_vehicle);
+			/* Leave an occupied pool vehicle in service without issuing a duplicate. */
+			if (vehicle && !game_engine_vehicle_empty(vehicle))
+				continue;
+			if (vehicle)
+				object_delete(object_index);
+			game_engine_vehicle_home_track(home, NONE);
+		}
+		extraction_match_pools.regions[region].vehicle_issued = FALSE;
+	}
+	++extraction_match_pools.run_number;
+	game_engine_roll_extraction_pools(map, scenario);
+}
+
 static void game_engine_place_extraction_vehicles(struct scenario *scenario,
 	short foreground, unsigned long occupied)
 {
@@ -6101,13 +6162,13 @@ static void game_engine_place_extraction_vehicles(struct scenario *scenario,
 	{
 		short bsp = extraction_match_pools.regions[index].bsp;
 		short row = extraction_match_pools.regions[index].vehicle_row;
-		short home;
+		short home = extraction_match_pools.regions[index].vehicle_home;
 		struct structure_bsp const *structure;
 		struct scenario_object_datum *placement;
 		long object_index;
 
-		if (extraction_match_pools.regions[index].vehicle_issued ||
-			game_engine_vehicle_home_count >= MAXIMUM_VEHICLE_HOMES ||
+		if (row == NONE || extraction_match_pools.regions[index].vehicle_issued ||
+			(home == NONE && game_engine_vehicle_home_count >= MAXIMUM_VEHICLE_HOMES) ||
 			(bsp != foreground && !TEST_FLAG(occupied, bsp)) ||
 			object_header_data->maximum_count - object_header_data->actual_count <= GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER)
 			continue;
@@ -6120,12 +6181,16 @@ static void game_engine_place_extraction_vehicles(struct scenario *scenario,
 		object_index = object_new_from_scenario_in_bsp(placement, &scenario->vehicle_palette, bsp, structure);
 		if (object_index == NONE)
 			continue;
-		home = game_engine_vehicle_home_add(object_index, &placement->position, bsp);
+		if (home == NONE)
+			home = game_engine_vehicle_home_add(object_index, &placement->position, bsp);
+		else
+			game_engine_vehicle_home_bind(home, object_index, &placement->position, bsp);
 		if (home == NONE)
 		{
 			object_delete(object_index);
 			continue;
 		}
+		extraction_match_pools.regions[index].vehicle_home = home;
 		game_engine_vehicle_homes[home].extraction_once = TRUE;
 		extraction_match_pools.regions[index].vehicle_issued = TRUE;
 		object_activate(object_index);
@@ -11202,7 +11267,7 @@ static void game_engine_update_item_spawn_in_bsp(
 				pooled_weapon = TRUE;
 			}
 		}
-		if (home && !first_visit && *home != active_bsp)
+		if (home && !first_visit && !pooled_weapon && *home != active_bsp)
 			continue;
 		equipment = TAG_BLOCK_GET_ELEMENT(
 				&scenario->netgame_equipment,
@@ -11211,7 +11276,8 @@ static void game_engine_update_item_spawn_in_bsp(
 
 		if (home)
 		{
-			if (first_visit && *home == NONE &&
+			/* A run can add pads after its BSP has already been visited. */
+			if ((first_visit || pooled_weapon) && *home == NONE &&
 				scenario_structure_bsp_contains_placement(structure, &equipment->position))
 			{
 				*home = active_bsp;
