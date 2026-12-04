@@ -14,6 +14,7 @@
 #include "cache/cache_files.h"
 #include "cache/texture_cache.h"
 #include "game/game.h"
+#include "game/game_globals.h"
 #include "camera/director.h"
 #include "objects/object_lights.h"
 #include "rasterizer/rasterizer.h"
@@ -57,7 +58,7 @@ enum
 	maximum_preview_textures = 128,
 	maximum_preview_texture_side = 1024,
 	maximum_preview_texture_bytes = 32 * 1024 * 1024,
-	maximum_preview_local_lights = 24,
+	maximum_preview_local_lights = MAXIMUM_LIGHTS_PER_WINDOW,
 	maximum_preview_fixture_triangles = 512
 };
 
@@ -65,6 +66,7 @@ enum
 struct preview_detail_bitmap
 {
 	struct bitmap_data *bitmap;
+	int normal_map;
 	remixapi_TextureHandle handle;
 	uint64_t hash;
 };
@@ -87,6 +89,7 @@ struct preview_texture
 	unsigned int mip, maximum_mip;
 	remixapi_TextureHandle handle;
 	remixapi_MaterialHandle material[2];
+	float roughness, metallic;
 	uint64_t hash;
 };
 
@@ -419,18 +422,18 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	/* Give the traced diffuse bounce a readable amount of fill while retaining
 	 * the same exposure, sky and direct lights in both tracing modes. */
 	if (indirect_light)
-		status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain", "2.25"), "emphasize diffuse bounce");
+		status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain", "1.85"), "set diffuse bounce gain");
 	preview.indirect_light = indirect_light;
 	/* FSR traces fewer input pixels. Spend part of that saving on variance
 	 * reduction while preserving explicit diagnostic sample counts. */
 	samples = samples == 0 ? (want_fsr && indirect_light ? 4 : 2) : PIN(samples, 1, 16);
 	snprintf(preview.samples_setting, sizeof(preview.samples_setting), "%ld", samples);
 	/* Zero indirect bounces keeps the primary and direct-light shadow rays.
-	 * Four indirect bounces limit the cost of long interior paths. */
+	 * Two indirect bounces keep traced color transfer with a bounded cost. */
 	if (!status(preview.api.SetConfigVariable("rtx.native.backend", "pathtrace"), "select traced rendering") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp", "4.0"), "limit direct light outliers") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp", "1.5"), "limit bounce light outliers") ||
-		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "4" : "0"),
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "2" : "0"),
 			"set indirect lighting depth") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.primaryVisibility", "ray"), "trace primary visibility") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.autoExposure", "0"), "fix exposure") ||
@@ -514,21 +517,47 @@ static unsigned int texture_size(const struct preview_texture *texture)
 
 static long detail_shader(const struct pathtrace_material *material, struct shader_environment_detail *detail)
 {
-	/* Keep native cutout masks on the unmodified bitmap path. */
-	if (!material->alpha_tested && shader_environment_get_detail(shader_definition_get(material->shader), detail))
-		return material->shader;
-	return NONE;
+	if (!shader_environment_get_detail(shader_definition_get(material->shader), detail))
+		return NONE;
+	if (material->alpha_tested)
+	{
+		/* Keep the authored cutout mask. Only the bump map may be sampled
+		 * alongside it; layered color can change the base texture's alpha. */
+		detail->groups[0] = detail->groups[1] = detail->groups[2] = NONE;
+		if (detail->bump_group == NONE)
+			return NONE;
+	}
+	return material->shader;
+}
+
+/* Halo 1 authors a reflection tint/falloff and a physical surface type.
+ * OpenRemix traces a GGX lobe, using the original diffuse map for metal color.
+ * Keep the shiny dielectric case distinct from actual metal surfaces. */
+static void native_material_finish(const struct pathtrace_material *material, float *roughness, float *metallic)
+{
+	const struct shader *shader = shader_definition_get(material->shader);
+	float reflection = shader_environment_reflection_strength(shader);
+	short type = shader->base.physics.material_type;
+	int metal = type == _material_hollow_metal || type == _material_thin_metal || type == _material_thick_metal;
+
+	/* The collision category includes oxidized and painted metal. Retain
+	 * diffuse response where these legacy tags have no per-texel metal mask. */
+	*metallic = metal ? 0.55f : 0.0f;
+	*roughness = metal ? 0.52f - 0.24f * reflection : 0.85f - 0.47f * reflection;
 }
 
 static unsigned int find_texture(const struct pathtrace_material *material)
 {
 	struct shader_environment_detail detail;
 	long shader = detail_shader(material, &detail);
+	float roughness, metallic;
 	unsigned int i;
 
+	native_material_finish(material, &roughness, &metallic);
 	for (i = 0; i < preview.texture_count; i++)
 		if (preview.textures[i].group == material->diffuse_group &&
-			preview.textures[i].page == material->diffuse_bitmap && preview.textures[i].detail_shader == shader)
+			preview.textures[i].page == material->diffuse_bitmap && preview.textures[i].detail_shader == shader &&
+			preview.textures[i].roughness == roughness && preview.textures[i].metallic == metallic)
 			break;
 	return i;
 }
@@ -575,6 +604,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	texture->width = bitmap->width;
 	texture->height = bitmap->height;
 	texture->detail_shader = detail_shader(material, &texture->detail);
+	native_material_finish(material, &texture->roughness, &texture->metallic);
 #ifdef HALO_BGFX
 	texture->mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
 	if (texture->mcc_resource)
@@ -708,7 +738,33 @@ static void scale_baked_texels(pixel32 *pixels, unsigned int count, float weight
 	}
 }
 
-static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips)
+/* Halo stores a tangent-space normal in linear RGB. Increase moderate
+ * slopes before mip generation while avoiding grazing/backfacing normals
+ * that the tracer would discard. Never apply this to detail or lightmaps. */
+static void strengthen_environment_bump(pixel32 *pixels, unsigned int count)
+{
+	unsigned int i;
+
+	for (i = 0; i < count; ++i)
+	{
+		pixel32 p = pixels[i];
+		float x = ((p >> 16) & 255) * (2.0f / 255.0f) - 1.0f;
+		float y = ((p >> 8) & 255) * (2.0f / 255.0f) - 1.0f;
+		float z = (p & 255) * (2.0f / 255.0f) - 1.0f;
+		float length;
+
+		x *= 1.35f;
+		y *= 1.35f;
+		z = MAX(z, 0.35f);
+		length = sqrtf(x*x + y*y + z*z);
+		pixels[i] = (p & 0xff000000u) |
+			((pixel32)((x / length + 1.0f) * 127.5f + 0.5f) << 16) |
+			((pixel32)((y / length + 1.0f) * 127.5f + 0.5f) << 8) |
+			(pixel32)((z / length + 1.0f) * 127.5f + 0.5f);
+	}
+}
+
+static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, int normal_map)
 {
 	struct preview_texture source = {0};
 	remixapi_TextureInfo info = {0};
@@ -719,7 +775,7 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips)
 	int uploaded;
 
 	for (i = 0; i < preview.detail_bitmap_count; ++i)
-		if (preview.detail_bitmaps[i].bitmap == bitmap)
+		if (preview.detail_bitmaps[i].bitmap == bitmap && preview.detail_bitmaps[i].normal_map == normal_map)
 			return (short)i;
 	if (i == NUMBEROF(preview.detail_bitmaps))
 		return NONE;
@@ -755,7 +811,9 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips)
 	uploaded = read_texture_pixels(&source, pixels);
 	if (uploaded)
 	{
-		if (!generate_mips && preview.fixture_weight > 0.0f)
+		if (normal_map)
+			strengthen_environment_bump(pixels, info.dataSize / sizeof(*pixels));
+		else if (!generate_mips && preview.fixture_weight > 0.0f)
 			scale_baked_texels(pixels, info.dataSize / sizeof(*pixels), 1.0f - preview.fixture_weight);
 		uploaded = status(preview.api.CreateTexture(&info, &detail_bitmap->handle), "upload native material bitmap");
 	}
@@ -763,6 +821,7 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips)
 	if (!uploaded)
 		return NONE;
 	detail_bitmap->bitmap = bitmap;
+	detail_bitmap->normal_map = normal_map;
 	preview.texture_bytes += bytes;
 	++preview.detail_bitmap_count;
 	return (short)i;
@@ -797,7 +856,7 @@ static int plan_baked_chart(void *context, const struct pathtrace_material *mate
 	struct bitmap_data *bitmap;
 	(void)context;
 	if (material->opaque && material->diffuse_group != NONE && (bitmap = baked_chart(material)) != NULL)
-		upload_data_bitmap(bitmap, FALSE);
+		upload_data_bitmap(bitmap, FALSE, FALSE);
 	return TRUE;
 }
 #endif
@@ -834,7 +893,7 @@ static void upload_texture_details(struct preview_texture *texture)
 			continue;
 		texture->detail_repeat[i][0] = u;
 		texture->detail_repeat[i][1] = v;
-		texture->detail_bitmap[i] = upload_data_bitmap(bitmap, TRUE);
+		texture->detail_bitmap[i] = upload_data_bitmap(bitmap, TRUE, FALSE);
 		layered |= texture->detail_bitmap[i] != NONE;
 	}
 	preview.layered_textures += layered;
@@ -860,7 +919,7 @@ static void upload_texture_bump(struct preview_texture *texture)
 	if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
 		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
 		return;
-	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE);
+	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE, TRUE);
 	preview.bump_textures += texture->bump_bitmap != NONE;
 }
 
@@ -999,7 +1058,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 	opaque.albedoConstant = (remixapi_Float3D){1.0f, 1.0f, 1.0f};
 	opaque.opacityConstant = 1.0f;
-	opaque.roughnessConstant = 0.85f;
+	native_material_finish(material, &opaque.roughnessConstant, &opaque.metallicConstant);
 	opaque.alphaTestType = material->alpha_tested ? 4 : 7;
 	opaque.alphaReferenceValue = 0x7f;
 	info.emissiveIntensity = radiosity->power * (preview.baked_scene ? preview.fixture_weight : 1.0f);
@@ -1063,7 +1122,8 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 	opaque.albedoConstant = (remixapi_Float3D){1.0f, 1.0f, 1.0f};
 	opaque.opacityConstant = 1.0f;
-	opaque.roughnessConstant = 0.85f;
+	opaque.roughnessConstant = texture->roughness;
+	opaque.metallicConstant = texture->metallic;
 	opaque.alphaTestType = material->alpha_tested ? 4 : 7;
 	opaque.alphaReferenceValue = 0x7f;
 	bind_texture_details(texture, &opaque, &detail, paths);
@@ -1150,7 +1210,8 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 		opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 		opaque.albedoConstant = (remixapi_Float3D){1.0f, 1.0f, 1.0f};
 		opaque.opacityConstant = 1.0f;
-		opaque.roughnessConstant = 0.85f;
+		opaque.roughnessConstant = texture->roughness;
+		opaque.metallicConstant = texture->metallic;
 		opaque.alphaTestType = alpha ? 4 : 7; /* VK_COMPARE_OP_GREATER / ALWAYS */
 		opaque.alphaReferenceValue = 0x7f;
 		info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
@@ -1259,7 +1320,7 @@ static remixapi_InstanceInfo bsp_placement(remixapi_MeshHandle mesh)
 	remixapi_InstanceInfo instance = {0};
 	instance.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
 	instance.mesh = mesh;
-	instance.doubleSided = !preview.baked_scene || preview.bsp_double_sided;
+	instance.doubleSided = preview.bsp_double_sided;
 	instance.transform.matrix[0][0] = instance.transform.matrix[1][1] = instance.transform.matrix[2][2] = 1.0f;
 	return instance;
 }
@@ -1345,6 +1406,16 @@ static int upload_bsp(const struct structure_bsp *structure)
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 		platform_log("OpenRemix preview: native environment bump maps on %u material textures", preview.bump_textures);
 #endif
+	if (mesh)
+	{
+		unsigned int polished = 0, metals = 0;
+		for (i = 0; i < preview.texture_count; ++i)
+		{
+			polished += preview.textures[i].handle && preview.textures[i].roughness < 0.85f;
+			metals += preview.textures[i].handle && preview.textures[i].metallic > 0.0f;
+		}
+		platform_log("OpenRemix preview: authored reflection finish on %u textures (%u metallic)", polished, metals);
+	}
 	if (mesh && preview.baked_scene)
 		platform_log("OpenRemix preview: native irradiance in %u of %u opaque BSP sections (%s)",
 			preview.baked_sections, upload->count, upload->bsp_double_sided ? "mixed sidedness" : "front faces");
@@ -1511,9 +1582,9 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		(!status(preview.api.SetConfigVariable("rtx.native.pathtrace.samples",
 			use_baked ? "1" : preview.samples_setting), "set scene sample budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces",
-			preview.indirect_light ? (use_baked ? "1" : "4") : "0"), "set scene bounce budget") ||
+			preview.indirect_light ? (use_baked ? "1" : "2") : "0"), "set scene bounce budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain",
-			use_baked || !preview.indirect_light ? "1.0" : "2.25"), "set scene bounce gain") ||
+			use_baked || !preview.indirect_light ? "1.0" : "1.85"), "set scene bounce gain") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localSamples",
 			use_baked ? "2" : "1"), "set local light sample budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp",
@@ -1536,7 +1607,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		preview.bsp = bsp;
 		strcpy(preview.map, map);
 		platform_log("OpenRemix preview: %s BSP %d uses %d indirect bounces",
-			map, bsp, preview.indirect_light ? (use_baked ? 1 : 4) : 0);
+			map, bsp, preview.indirect_light ? (use_baked ? 1 : 2) : 0);
 	}
 	preview.last_tick = tick;
 	new_sky = new_scene || sky != preview.sky;

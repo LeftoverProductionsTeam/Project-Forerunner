@@ -227,6 +227,9 @@ struct shader_environment_definition
 	struct shader_environment_diffuse_properties diffuse;
 	byte reserved_before_reflection[0x150];
 	word reflection_flags;
+	byte reserved_before_reflection_brightness[0x22];
+	real view_perpendicular_brightness;
+	real view_parallel_brightness;
 };
 
 struct numeric_countdown_timer_state
@@ -255,6 +258,8 @@ typedef char shader_environment_v_animation_period_offset[
 	offsetof(struct shader_environment_definition, diffuse.v_animation_period) == 0x160 ? 1 : -1];
 typedef char shader_environment_reflection_flags_offset[
 	offsetof(struct shader_environment_definition, reflection_flags) == 0x2D0 ? 1 : -1];
+typedef char shader_environment_reflection_brightness_offset[
+	offsetof(struct shader_environment_definition, view_perpendicular_brightness) == 0x2F4 ? 1 : -1];
 typedef char shader_texture_animation_size[
 	sizeof(struct shader_texture_animation) == 0x38 ? 1 : -1];
 #ifndef HALO_64BIT
@@ -283,6 +288,22 @@ long shader_environment_base_bitmap_group(const struct shader *shader, boolean *
 	/* The native environment setup uses this bit to enable alpha testing. */
 	*alpha_tested = TEST_FLAG(environment->flags, _shader_environment_alpha_tested_bit);
 	return environment->diffuse.base_map.index;
+}
+
+real shader_environment_reflection_strength(const struct shader *shader)
+{
+	const struct shader_environment_definition *environment;
+	real perpendicular, parallel;
+
+	if (!shader || shader->base.type != _shader_type_environment)
+		return 0.0f;
+	environment = SHADER_GET_ENVIRONMENT(shader);
+	perpendicular = environment->view_perpendicular_brightness;
+	parallel = environment->view_parallel_brightness;
+	/* Bad tag values must not turn the whole material nonfinite. */
+	perpendicular = perpendicular > 0.0f ? MIN(1.0f, perpendicular) : 0.0f;
+	parallel = parallel > 0.0f ? MIN(1.0f, parallel) : 0.0f;
+	return MAX(perpendicular, parallel);
 }
 
 boolean shader_environment_get_detail(const struct shader *shader, struct shader_environment_detail *detail)

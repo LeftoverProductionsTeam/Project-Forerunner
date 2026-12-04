@@ -41,6 +41,7 @@ struct shader_environment_detail
 	boolean blended, rescale;
 };
 
+real shader_environment_reflection_strength(const struct shader *shader);
 boolean shader_environment_get_detail(const struct shader *shader, struct shader_environment_detail *detail);
 boolean shader_is_mirror(
 	struct shader *shader);
