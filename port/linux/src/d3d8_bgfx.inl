@@ -4805,7 +4805,7 @@ failed:
 	return FALSE;
 }
 
-static void bg_pathtrace_composite(void)
+static int bg_pathtrace_composite(void)
 {
 	struct bg_target *target = bg_target_get(&device.back_buffer);
 	struct bg_target *depth = bg_target_get(device.depth_stencil);
@@ -4817,10 +4817,10 @@ static void bg_pathtrace_composite(void)
 		!depth || !depth->depth || depth->pixel_width != target->pixel_width ||
 		depth->pixel_height != target->pixel_height || depth->samples != target->samples ||
 		bg_target_get(device.render_target) != target || bg.view + 3 >= BG_MAXIMUM_VIEWS)
-		return;
+		return FALSE;
 	framebuffer = bg_framebuffer_get(target, depth);
 	if (!BGFX_HANDLE_IS_VALID(framebuffer))
-		return;
+		return FALSE;
 
 	viewport[0] = viewport[1] = 0;
 	viewport[2] = (unsigned short)target->pixel_width;
@@ -4847,6 +4847,7 @@ static void bg_pathtrace_composite(void)
 		if (*config_string("debug.screenshot_directory"))
 			halo_test_screenshot();
 	}
+	return TRUE;
 }
 #endif
 

@@ -548,7 +548,8 @@ static void render_window(
 		HALO_PERF_RENDER_PART(_halo_perf_render_lens_flares);
 		rasterizer_lens_flares_submit_occlusion_tests();
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
-		render_object_shadows();
+		if (!has_pathtrace_frame)
+			render_object_shadows(FALSE);
 		HALO_PERF_RENDER_PART(_halo_perf_render_world);
 		lights_render_diffuse();
 
@@ -572,8 +573,10 @@ static void render_window(
 
 		structure_render_diffuse_texture(has_pathtrace_frame);
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+		/* The tracer submits static BSP geometry. Apply native moving
+		 * object shadows after it so the composite cannot cover them. */
 		if (has_pathtrace_frame)
-			halo_pathtrace_composite();
+			render_object_shadows(halo_pathtrace_composite());
 #endif
 
 		rasterizer_decals_begin(_decal_layer_primary);

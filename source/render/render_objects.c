@@ -290,7 +290,8 @@ struct object_render_data
 	struct render_lighting *lighting;
 	boolean shadow;
 	boolean no_planar_fog;
-	word pad;
+	boolean traced_shadow_receivers;
+	byte pad;
 	real_matrix4x3 shadow_matrix;
 	real shadow_bounding_radius;
 	long unused44;
@@ -600,7 +601,7 @@ real_rgb_color const *shield_color_colors(long unit_index, real_rgb_color const 
 real const *overshield_effect_values(long unit_index, real const *values, boolean arms);
 
 void render_object_shadows(
-	void)
+	boolean traced_receivers)
 {
 	profile_enter(render_object_shadows_section);
 
@@ -612,6 +613,7 @@ void render_object_shadows(
 		rasterizer_environment_shadows_begin();
 
 		data.shadow = TRUE;
+		data.traced_shadow_receivers = traced_receivers;
 		process_rendered_objects(&data);
 
 		rasterizer_environment_shadows_end();
@@ -1182,6 +1184,11 @@ static boolean render_object_shadow_begin(
 			shadow_intensity = (1.f - active_camouflage) * level_of_detail;
 		}
 	}
+
+	/* This projection attenuates the entire traced result, including
+	 * bounce light. Reserve part of it as fill under moving objects. */
+	if (data->traced_shadow_receivers)
+		shadow_intensity *= 0.62f;
 
 	shadow_color.red = shadow_color.red * shadow_intensity + (1.f - shadow_intensity);
 	shadow_color.green = shadow_color.green * shadow_intensity + (1.f - shadow_intensity);

@@ -10616,10 +10616,12 @@ void halo_pathtrace_bsp_coverage(int enabled)
 #endif
 }
 
-void halo_pathtrace_composite(void)
+int halo_pathtrace_composite(void)
 {
 #ifdef HALO_BGFX
-	bg_pathtrace_composite();
+	return bg_pathtrace_composite();
+#else
+	return FALSE;
 #endif
 }
 #endif
