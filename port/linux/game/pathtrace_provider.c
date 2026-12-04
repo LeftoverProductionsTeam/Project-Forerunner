@@ -72,6 +72,12 @@ struct preview_detail_bitmap
 };
 #endif
 
+struct preview_texture_layers
+{
+	struct bitmap_data *detail[3];
+	struct bitmap_data *bump;
+};
+
 struct preview_texture
 {
 	long group, detail_shader;
@@ -79,6 +85,7 @@ struct preview_texture
 	int generate_base_mips;
 	unsigned int width, height;
 	struct shader_environment_detail detail;
+	struct preview_texture_layers layers;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	short detail_bitmap[3];
 	short bump_bitmap;
@@ -546,19 +553,48 @@ static void native_material_finish(const struct pathtrace_material *material, fl
 	*roughness = metal ? 0.52f - 0.24f * reflection : 0.85f - 0.47f * reflection;
 }
 
-static unsigned int find_texture(const struct pathtrace_material *material)
+static struct bitmap_data *layer_bitmap(long group_index, short permutation)
+{
+	const struct bitmap_group *group;
+
+	if (group_index == NONE)
+		return NULL;
+	group = bitmap_group_get(group_index);
+	if (!group || group->bitmaps.count <= 0)
+		return NULL;
+	return bitmap_group_try_and_get_bitmap(group_index, MAX(0, permutation) % group->bitmaps.count);
+}
+
+static unsigned int find_texture(const struct pathtrace_material *material,
+	struct preview_texture_layers *resolved_layers)
 {
 	struct shader_environment_detail detail;
+	struct preview_texture_layers layers = {0};
 	long shader = detail_shader(material, &detail);
 	float roughness, metallic;
 	unsigned int i;
 
+	/* The legacy renderer wraps the original BSP permutation separately
+	 * for each texture group, including normals and layered color. */
+	if (shader != NONE)
+	{
+		for (i = 0; i < NUMBEROF(layers.detail); ++i)
+			layers.detail[i] = layer_bitmap(detail.groups[i], material->permutation);
+		layers.bump = layer_bitmap(detail.bump_group, material->permutation);
+	}
+	if (resolved_layers)
+		*resolved_layers = layers;
 	native_material_finish(material, &roughness, &metallic);
 	for (i = 0; i < preview.texture_count; i++)
-		if (preview.textures[i].group == material->diffuse_group &&
-			preview.textures[i].page == material->diffuse_bitmap && preview.textures[i].detail_shader == shader &&
-			preview.textures[i].roughness == roughness && preview.textures[i].metallic == metallic)
+	{
+		const struct preview_texture *texture = &preview.textures[i];
+
+		if (texture->group == material->diffuse_group && texture->page == material->diffuse_bitmap &&
+			texture->detail_shader == shader && texture->roughness == roughness && texture->metallic == metallic &&
+			texture->layers.bump == layers.bump &&
+			!memcmp(texture->layers.detail, layers.detail, sizeof(layers.detail)))
 			break;
+	}
 	return i;
 }
 
@@ -579,6 +615,7 @@ static const struct shader_radiosity_properties *emissive_radiosity(const struct
 static int plan_texture(void *context, const struct pathtrace_material *material)
 {
 	struct bitmap_data *bitmap;
+	struct preview_texture_layers layers;
 	struct preview_texture *texture;
 	unsigned int i;
 
@@ -591,7 +628,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	if (material->diffuse_group == NONE || material->diffuse_bitmap == NONE ||
 		preview.texture_count == maximum_preview_textures)
 		return TRUE;
-	i = find_texture(material);
+	i = find_texture(material, &layers);
 	if (i != preview.texture_count)
 		return TRUE;
 	bitmap = bitmap_group_try_and_get_bitmap(material->diffuse_group, material->diffuse_bitmap);
@@ -604,6 +641,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	texture->width = bitmap->width;
 	texture->height = bitmap->height;
 	texture->detail_shader = detail_shader(material, &texture->detail);
+	texture->layers = layers;
 	native_material_finish(material, &texture->roughness, &texture->metallic);
 #ifdef HALO_BGFX
 	texture->mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
@@ -869,18 +907,12 @@ static void upload_texture_details(struct preview_texture *texture)
 
 	for (i = 0; i < NUMBEROF(texture->detail_bitmap); ++i)
 	{
-		const struct bitmap_group *group;
-		struct bitmap_data *bitmap;
+		struct bitmap_data *bitmap = texture->layers.detail[i];
 		float u = detail->scales[i], v = u;
 
 		texture->detail_bitmap[i] = NONE;
-		if (!texture->handle || texture->detail_shader == NONE ||
-			detail->groups[i] == NONE || !isfinite(u) || u <= 0.0f)
+		if (!texture->handle || !isfinite(u) || u <= 0.0f)
 			continue;
-		group = bitmap_group_get(detail->groups[i]);
-		if (!group || group->bitmaps.count <= 0)
-			continue;
-		bitmap = bitmap_group_try_and_get_bitmap(detail->groups[i], texture->page % group->bitmaps.count);
 		if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
 			bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
 			continue;
@@ -903,19 +935,13 @@ static void upload_texture_details(struct preview_texture *texture)
 static void upload_texture_bump(struct preview_texture *texture)
 {
 	const struct shader_environment_detail *detail = &texture->detail;
-	const struct bitmap_group *group;
-	struct bitmap_data *bitmap;
+	struct bitmap_data *bitmap = texture->layers.bump;
 	float u = detail->bump_repeat.i, v = detail->bump_repeat.j;
 
 	texture->bump_bitmap = NONE;
-	if (!preview.bump_supported || !texture->handle || texture->detail_shader == NONE ||
-		detail->bump_group == NONE || !isfinite(u) || !isfinite(v) ||
+	if (!preview.bump_supported || !texture->handle || !isfinite(u) || !isfinite(v) ||
 		u < 0.0001f || v < 0.0001f || u > 1024.0f || v > 1024.0f)
 		return;
-	group = bitmap_group_get(detail->bump_group);
-	if (!group || group->bitmaps.count <= 0)
-		return;
-	bitmap = bitmap_group_try_and_get_bitmap(detail->bump_group, texture->page % group->bitmaps.count);
 	if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
 		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
 		return;
@@ -1189,7 +1215,7 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 		emitter = emissive_material(material, NULL);
 		return emitter ? emitter : preview.material;
 	}
-	i = find_texture(material);
+	i = find_texture(material, NULL);
 	if (i == preview.texture_count)
 	{
 		emitter = emissive_material(material, NULL);
@@ -1271,7 +1297,7 @@ static int upload_surface(void *context, const struct pathtrace_material *materi
 	surface->indices_count = material->surface_count * 3;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
 	{
-		unsigned int diffuse = find_texture(material);
+		unsigned int diffuse = find_texture(material, NULL);
 		if (preview.baked_scene && diffuse < preview.texture_count)
 			surface->material = baked_surface_material(material, diffuse);
 	}
