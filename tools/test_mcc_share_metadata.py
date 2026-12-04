@@ -148,6 +148,26 @@ def package(root, campaign=False, count=2):
         (root / f"assets/{name}.png").write_bytes(png()[0])
 
 
+def test_spark_mode_receipt_is_selected_and_bound_to_package_identity(metadata_tool, tmp_path):
+    (tmp_path / "first.map").touch()
+    (tmp_path / "second.spark-mode.json").write_text("{}")
+    before = run(metadata_tool, "digest", tmp_path, False)[1]
+    receipt = tmp_path / "first.spark-mode.json"
+    receipt.write_text('{"mode":"zombieSurvival"}')
+    entry = (1, receipt.stat().st_size, receipt.name)
+    assert plan(metadata_tool, tmp_path) == (1, [entry])
+    assert validate(metadata_tool, tmp_path, [entry]) == (1, [1])
+    assert validate(metadata_tool, tmp_path, [])[0] == 0
+    assert validate(metadata_tool, tmp_path, [entry, (1, 2, "second.spark-mode.json")])[0] == 0
+    with_receipt = run(metadata_tool, "digest", tmp_path, False)[1]
+    assert before != with_receipt
+    receipt.write_text('{"mode":"firefightModeX"}')
+    assert receipt.stat().st_size == entry[1]
+    assert run(metadata_tool, "digest", tmp_path, False)[1] != with_receipt
+    receipt.write_text("[]")
+    assert plan(metadata_tool, tmp_path) == (0, [])
+
+
 def test_map_only_folder(metadata_tool, tmp_path):
     (tmp_path / "first.map").write_bytes(b"map fixture, unused by metadata reader")
     assert plan(metadata_tool, tmp_path) == (1, [])

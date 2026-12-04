@@ -14,6 +14,7 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "posix.h"
 #include "server_json.h"
 #include "../game/mcc_sha256.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -170,6 +171,31 @@ static int workshop(const char *root, struct mcc_share_metadata_plan *plan)
     return i==length && add(plan,"workshop_id.txt",MCC_SHARE_METADATA_WORKSHOP,(unsigned)length);
 }
 
+/* A Spark export puts the receipt beside the map. Only the selected
+ * map's exact sibling may travel as metadata. The runtime still checks
+ * the receipt against the loaded map before it applies mode settings. */
+static int spark_mode_receipt(const char *root, const char *level,
+    struct mcc_share_metadata_plan *plan)
+{
+    char path[MCC_SHARE_METADATA_PATH], found[256], *text;
+    struct server_json_document document;
+    int length, ok=0;
+
+    snprintf(path,sizeof(path),"%s.map",level);
+    if (!posix_find_entry_case_insensitive(root,path,found,sizeof(found))) return 1;
+    snprintf(path,sizeof(path),"%s.spark-mode.json",level);
+    if (!posix_find_entry_case_insensitive(root,path,found,sizeof(found))) return 1;
+    text=malloc(STEAM_WORKSHOP_MAXIMUM_JSON);
+    if (!text) return 0;
+    length=json(root,path,text,&document);
+    if (length) {
+        server_json_document_free(&document);
+        if (length<32768) ok=add(plan,path,MCC_SHARE_METADATA_JSON,(unsigned)length);
+    }
+    free(text);
+    return ok;
+}
+
 static int metadata_plan(const char *root, int campaign, const char *level,
     struct mcc_share_metadata_plan *plan, char reason[128], int pictures)
 {
@@ -186,6 +212,7 @@ static int metadata_plan(const char *root, int campaign, const char *level,
     directory=posix_directory_open(root);
     if (!directory) return 0;
     posix_directory_close(directory);
+    if (!spark_mode_receipt(root,level,plan)) return 0;
     if (!posix_find_entry_case_insensitive(root,"ModInfo.json",found,sizeof(found))) {
         if (posix_find_entry_case_insensitive(root,"CampaignInfo.json",found,sizeof(found))) return 0;
         ok=!pictures || workshop(root,plan);
