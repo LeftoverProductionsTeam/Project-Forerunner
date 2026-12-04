@@ -552,10 +552,10 @@ static void native_material_finish(const struct pathtrace_material *material, fl
 	short type = shader->base.physics.material_type;
 	int metal = type == _material_hollow_metal || type == _material_thin_metal || type == _material_thick_metal;
 
-	/* The collision category includes oxidized and painted metal. Retain
-	 * diffuse response where these legacy tags have no per-texel metal mask. */
-	*metallic = metal ? 0.55f : 0.0f;
-	*roughness = metal ? 0.52f - 0.24f * reflection : 0.85f - 0.47f * reflection;
+	/* The physics tag also covers painted and oxidized surfaces. Use the
+	 * authored reflection to blend into the traced metal response. */
+	*metallic = metal ? 0.55f * reflection : 0.0f;
+	*roughness = 0.85f - (metal ? 0.57f : 0.47f) * reflection;
 }
 
 static struct bitmap_data *layer_bitmap(long group_index, short permutation)
