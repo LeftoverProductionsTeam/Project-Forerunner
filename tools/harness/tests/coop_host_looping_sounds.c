@@ -113,6 +113,12 @@ static struct distributed_coop_event last_client_event;
 static int game_connection(void){return connection;}
 static boolean network_regional_bsp_active(void){return regional_match;}
 static boolean network_regional_bsp_room_ready(void){return regional_negotiated;}
+static boolean network_regional_independent_bsp_ready(void){return regional_match && regional_negotiated;}
+enum {_scenario_type_campaign, _scenario_type_multiplayer};
+static struct scenario {short type;struct tag_block hs_scripts, machines;} authored_scenario;
+static boolean mcc_loaded;
+static boolean mcc_cache_tags_loaded(void){return mcc_loaded;}
+static struct scenario *global_scenario_get(void){return &authored_scenario;}
 static boolean coop_host(void){return host_enabled;}
 static boolean coop_client(void){return FALSE;}
 static boolean distributed_real_valid(real value){return value==value;}
@@ -263,6 +269,25 @@ int main(int argc,char **argv)
   CHECK(network_coop_devices_remote(),"regional client still decides device use");
   connection=_game_connection_network_server;
   CHECK(!network_coop_devices_remote(),"regional host lost device authority");
+ }
+ else if(!strcmp(name,"authored-device-scope"))
+ {
+  authored_scenario.type=_scenario_type_multiplayer;
+  authored_scenario.hs_scripts.count=1;
+  authored_scenario.machines.count=1;
+  CHECK(!authored_multiplayer_device_sync(),"stock map enabled MCC device sync");
+  mcc_loaded=TRUE;
+  connection=_game_connection_network_client;
+  CHECK(authored_multiplayer_device_sync(),"authored MCC multiplayer devices are not synchronized");
+  CHECK(!network_coop_devices_remote(),"MCC snapshots disabled ordinary device Use");
+  authored_scenario.hs_scripts.count=0;
+  CHECK(!authored_multiplayer_device_sync(),"unscripted MCC map enabled additional snapshots");
+  authored_scenario.hs_scripts.count=1;
+  authored_scenario.machines.count=0;
+  CHECK(!authored_multiplayer_device_sync(),"scenario without machines enabled device snapshots");
+  authored_scenario.machines.count=1;
+  authored_scenario.type=_scenario_type_campaign;
+  CHECK(!authored_multiplayer_device_sync(),"campaign entered ordinary multiplayer device path");
  }
  else if(!strcmp(name,"regional-fracture-events"))
  {

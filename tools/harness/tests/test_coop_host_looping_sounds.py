@@ -43,6 +43,7 @@ def generated(fault=None, faulty_function=None):
     types += structure(coop, 'distributed_coop_event') + '\n'
     types += structure(coop, 'distributed_coop_events_message') + '\n'
     types += enum_with(coop, '_coop_event_sound') + '\n'
+    types += enum_with(read('port/linux/game/network_coop.h'), '_coop_nav_point_unit_flag') + '\n'
     types += enum_with(read('port/linux/game/network_distributed.h'), '_coop_sound_impulse') + '\n'
     types += enum_with(definitions, '_looping_sound_fake_impulse_sound_bit') + '\n'
     types += enum_with(definitions, 'MAXIMUM_TRACKS_PER_LOOPING_SOUND') + '\n'
@@ -67,7 +68,7 @@ def generated(fault=None, faulty_function=None):
     queue = re.search(r'^static struct\n\{\n\tstruct distributed_coop_event events\[MAXIMUM_QUEUED_EVENTS\];.*?^} coop_events;', coop, re.M | re.S)
     assert queue
     queue_code = queue.group(0) + '\n' + '\n'.join(function(coop, name) for name in (
-        'regional_world_sync_active', 'network_coop_devices_remote', 'event_new', 'host_send_events', 'network_coop_private_sound',
+        'regional_world_sync_active', 'authored_multiplayer_device_sync', 'network_coop_devices_remote', 'event_new', 'host_send_events', 'network_coop_private_sound',
         'network_coop_handle_events'))
     audio_code = '\n'.join(function(sound, name) for name in (
         'scripted_sound_trace', 'scripted_sound_new_internal', 'scripted_sound_new', 'scripted_sound_new_private', 'scripted_sound_time'))
@@ -75,7 +76,7 @@ def generated(fault=None, faulty_function=None):
 
 
 @pytest.mark.parametrize('case', ['length', 'ended', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
-                                  'started-again', 'queue-full', 'resent-time', 'private-events', 'private-slot', 'private-audio', 'ordinary-impulse', 'regional-fracture-events', 'regional-device-authority'])
+                                  'started-again', 'queue-full', 'resent-time', 'private-events', 'private-slot', 'private-audio', 'ordinary-impulse', 'regional-fracture-events', 'regional-device-authority', 'authored-device-scope'])
 def test_host_looping_sounds(case):
     status, output = run(build('coop_host_looping_sounds', generated()), case)
     assert status == 0, output

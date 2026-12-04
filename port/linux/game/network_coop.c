@@ -74,6 +74,7 @@ index and tag, since the map placed them at the same index everywhere.
 
 #include "cseries.h"
 #include "mcc_object_names.h"
+#include "mcc_cache.h"
 #include "cseries/errors.h"
 #include "cache/cache_files.h"
 #include "camera/camera_scripting.h"
@@ -667,6 +668,19 @@ static boolean regional_world_sync_active(void)
 	return network_regional_bsp_active() && network_regional_bsp_room_ready();
 }
 
+/* MCC multiplayer guests do not run authoritative scenario scripts. Reuse
+ * the device exchange for authored machines without changing legacy Use. */
+static boolean authored_multiplayer_device_sync(void)
+{
+	const struct scenario *scenario;
+
+	if (!mcc_cache_tags_loaded())
+		return FALSE;
+	scenario = global_scenario_get();
+	return scenario->type == _scenario_type_multiplayer &&
+		scenario->hs_scripts.count > 0 && scenario->machines.count > 0;
+}
+
 /* host: sends count entries of entry_size in message to every client */
 static void send_to_clients(
 	void *message,
@@ -889,7 +903,8 @@ static boolean device_group_state(
 own groups. group_indices gets each entry's group index. Returns the count. */
 static short device_group_entries(
 	struct distributed_coop_device_group *entries,
-	short *group_indices)
+	short *group_indices,
+	boolean named_only)
 {
 	struct scenario *scenario = global_scenario_get();
 	struct object_iterator iterator;
@@ -914,6 +929,8 @@ static short device_group_entries(
 		short groups[2];
 		short role;
 
+		if (named_only && device->object.name_index == NONE)
+			continue;
 		groups[_device_group_role_power] = device->device.power_group_index;
 		groups[_device_group_role_position] = device->device.position_group_index;
 		for (role = 0; role < NUMBEROF(groups) && count < MAXIMUM_DEVICE_GROUPS; role++)
@@ -978,11 +995,11 @@ moved since the map loaded. A late joiner loaded the same map, so those are
 the ones it lacks, and a level's few moved devices (a light bridge) reach it
 within a tick or two instead of after a pass through hundreds. */
 static void host_send_device_groups(
-	void)
+	boolean named_only)
 {
 	static short group_indices[MAXIMUM_DEVICE_GROUPS];
 	struct distributed_coop_device_group *entries = host_devices.message.groups;
-	short count = device_group_entries(entries, group_indices);
+	short count = device_group_entries(entries, group_indices, named_only);
 	short moved_count = 0, moved_index = 0;
 	short index, sent = 0;
 
@@ -1115,7 +1132,7 @@ static boolean device_state_connected(long object_index, struct device_datum con
 /* host, each tick: the devices that moved or changed power (and, with the
 resent state, all that ever have) */
 static void host_send_device_states(
-	void)
+	boolean named_only)
 {
 	struct distributed_coop_device_states_message message;
 	struct object_iterator iterator;
@@ -1131,6 +1148,8 @@ static void host_send_device_states(
 		boolean changed;
 
 		if (absolute_index < 0 || absolute_index >= MAXIMUM_OBJECTS_PER_MAP)
+			continue;
+		if (named_only && device->object.name_index == NONE)
 			continue;
 		if (!device_state_connected(iterator.index, device, independent_regions))
 			continue;
@@ -2941,7 +2960,8 @@ boolean network_coop_set_players_vitality(
 void network_coop_note_device_snap(
 	short group_index)
 {
-	if ((coop_host() || (game_connection() == _game_connection_network_server && regional_world_sync_active())) &&
+	if ((coop_host() || (game_connection() == _game_connection_network_server &&
+		(regional_world_sync_active() || authored_multiplayer_device_sync()))) &&
 		group_index >= 0 && group_index < MAXIMUM_DEVICE_GROUPS)
 		host_devices.snap_counts[group_index]++;
 }
@@ -3818,12 +3838,17 @@ void network_coop_host_tick(
 
 	if (!coop_game())
 	{
-		if (regional_world_sync_active())
+		boolean regional = regional_world_sync_active();
+
+		if (regional || authored_multiplayer_device_sync())
 		{
 			host_resend_update();
-			host_send_device_groups();
-			host_send_device_states();
+			host_send_device_groups(!regional);
+			host_send_device_states(!regional);
 			host_resend.scene_refresh = FALSE;
+		}
+		if (regional)
+		{
 			host_send_broken_surfaces();
 			if (network_regional_independent_bsp_ready()) host_send_hud_state();
 			host_send_events();
@@ -3839,11 +3864,11 @@ void network_coop_host_tick(
 	host_count_skip_votes();
 	host_presentation(&message.presentation);
 	send_to_clients(&message, _distributed_message_coop_presentation, 1, sizeof(message.presentation));
-	host_send_device_groups();
+	host_send_device_groups(FALSE);
 	if (host_resend.joined || game_time_get() % OBJECT_NAMES_INTERVAL_TICKS == 0)
 		host_send_object_names();
 	host_send_object_transforms();
-	host_send_device_states();
+	host_send_device_states(FALSE);
 	host_resend.scene_refresh = FALSE;
 	host_send_object_looks();
 	host_send_screen_effect();
@@ -3983,19 +4008,24 @@ void network_coop_handle_device_states(
 {
 	struct distributed_coop_device_state const *states = entries;
 	boolean independent_regions;
+	boolean named_only = !network_coop_devices_remote();
 	short index;
 
-	if (!network_coop_devices_remote())
+	if (named_only && (game_connection() != _game_connection_network_client ||
+		!authored_multiplayer_device_sync()))
 		return;
 	independent_regions = network_regional_independent_bsp_ready();
 	for (index = 0; index < count; index++)
 	{
 		struct distributed_coop_device_state const *state = &states[index];
-		long device_index = object_find(state->name_index, state->object_index, state->definition_index,
-			_object_mask_device);
+		long device_index;
 		struct device_datum *device;
 		real difference;
 
+		if (named_only && state->name_index == NONE)
+			continue;
+		device_index = object_find(state->name_index, state->object_index, state->definition_index,
+			_object_mask_device);
 		if (device_index == NONE || !distributed_real_valid(state->position) || !distributed_real_valid(state->power))
 			continue;
 		device = object_get_and_verify_type(device_index, _object_mask_device);
@@ -4129,18 +4159,23 @@ void network_coop_handle_device_groups(
 	short count)
 {
 	struct distributed_coop_device_group const *groups = entries;
+	boolean named_only = !network_coop_devices_remote();
 	short index;
 
-	if (!network_coop_devices_remote())
+	if (named_only && (game_connection() != _game_connection_network_client ||
+		!authored_multiplayer_device_sync()))
 		return;
 	for (index = 0; index < count; index++)
 	{
 		struct distributed_coop_device_group const *entry = &groups[index];
-		short group_index = device_group_find(entry);
+		short group_index;
 		real value, here;
 		word flags;
 		boolean runtime, snap;
 
+		if (named_only && entry->group_index == NONE && entry->name_index == NONE)
+			continue;
+		group_index = device_group_find(entry);
 		if (group_index == NONE || !device_group_network_get(group_index, &here, &flags, &runtime))
 			continue;
 		if (!distributed_real_valid(entry->value))
