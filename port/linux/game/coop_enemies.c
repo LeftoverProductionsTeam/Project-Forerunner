@@ -606,6 +606,13 @@ void coop_enemies_firefight_send_status(long machine_index)
 		distributed_send_notice_to_machine(machine_index, firefight.outcome);
 }
 
+static boolean firefight_unit_can_act(struct unit_datum const *unit)
+{
+	return unit->object.body_vitality > 0.f && !(unit->object.damage_flags &
+		(FLAG(_object_die_act_of_god_bit) | FLAG(_object_die_act_of_god_silent_bit) |
+		 FLAG(_object_die_act_of_god_no_statistics_bit)));
+}
+
 /* Adapted from Faber's firefight_count_living_players and wipe check: quit
 players are not survivors, and an exhausted team must stay dead for 3 seconds. */
 static boolean firefight_check_defeat(long now)
@@ -626,9 +633,8 @@ static boolean firefight_check_defeat(long now)
 		if (unit && unit->unit.player_index == iterator.datum_index && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		{
 			alive++;
-			if (unit->object.body_vitality > 0.f && !(unit->object.damage_flags &
-				(FLAG(_object_die_act_of_god_bit) | FLAG(_object_die_act_of_god_silent_bit) |
-				 FLAG(_object_die_act_of_god_no_statistics_bit)))) standing++;
+			if (firefight_unit_can_act(unit))
+				standing++;
 		}
 	}
 	if (total > 0 && standing == 0)
@@ -701,24 +707,14 @@ static boolean firefight_authored_origin(real_point3d const *player_position)
 	return found;
 }
 
-/* Default: prefer a nearby native Grunt, or use another nearby hostile
-actor when the level has none. Explicit selection still requires the loaded
-variant and optional authored spawn encounter. */
-static boolean firefight_prepare(void)
+/* Wait before retiring the original encounter. Every present player
+ * needs their own living biped, ready and on foot. */
+static boolean firefight_opening_ready(real_point3d *player_position)
 {
 	struct data_iterator iterator;
 	struct player_datum *player;
-	struct actor_datum *actor;
-	struct object_iterator enemies;
-	real_point3d player_position;
-	short players = 0;
-	real nearest = 20.0f * 20.0f;
-	boolean explicit_actor = firefight.actor_path[0] != 0;
-	boolean found_origin = FALSE;
-	boolean found_grunt = FALSE;
+	boolean found = FALSE;
 
-	if (cinematic_in_progress())
-		return FALSE;
 	data_iterator_new(&iterator, player_data);
 	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
 	{
@@ -727,14 +723,31 @@ static boolean firefight_prepare(void)
 		if (player->quit_out_of_game)
 			continue;
 		unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
-		if (!unit || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || unit->object.parent_object_index != NONE)
+		if (!unit || unit->unit.player_index != iterator.datum_index ||
+			TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+			unit->object.parent_object_index != NONE || !firefight_unit_can_act(unit))
 			return FALSE;
-		if (!players)
-			player_position = unit->object.position;
-		players++;
+		if (!found)
+			*player_position = unit->object.position;
+		found = TRUE;
 	}
-	/* A co-op host may play alone; every present player must be ready. */
-	if (!players)
+	return found;
+}
+
+/* Default: prefer a nearby native Grunt, or use another nearby hostile
+actor when the level has none. Explicit selection still requires the loaded
+variant and optional authored spawn encounter. */
+static boolean firefight_prepare(void)
+{
+	struct actor_datum *actor;
+	struct object_iterator enemies;
+	real_point3d player_position;
+	real nearest = 20.0f * 20.0f;
+	boolean explicit_actor = firefight.actor_path[0] != 0;
+	boolean found_origin = FALSE;
+	boolean found_grunt = FALSE;
+
+	if (cinematic_in_progress() || !firefight_opening_ready(&player_position))
 		return FALSE;
 	if (!firefight.selection_valid || (firefight.spawn_encounter[0] && !explicit_actor))
 	{

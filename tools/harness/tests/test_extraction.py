@@ -63,7 +63,8 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     files.append(('survival.inc', survival))
     files.append(('survival_lives.inc', '\n'.join(function(director, name) for name in (
         'firefight_respawn_reserved', 'coop_enemies_firefight_can_spawn', 'coop_enemies_firefight_out_of_lives',
-        'coop_enemies_firefight_player_died', 'coop_enemies_firefight_player_spawned', 'firefight_check_defeat'))))
+        'coop_enemies_firefight_player_died', 'coop_enemies_firefight_player_spawned',
+        'firefight_unit_can_act', 'firefight_check_defeat', 'firefight_opening_ready'))))
     files.append(('survival_notices.inc', function(director, 'firefight_notice') + '\n' + function(director, 'firefight_equipment_reports')))
     files.append(('resupply.inc', function(director, 'firefight_resupply_players')))
     extraction = re.sub(r'^#include.*\n', '',
@@ -140,6 +141,11 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
                                  'medical-bleed', 'medical-replica', 'medical-restore', 'medical-gear'])
 def test_extraction_workflow(case):
     status, output = run(build('extraction', generated()), case)
+    assert status == 0, output
+
+
+def test_survival_opening():
+    status, output = run(build('extraction', generated()), 'ff-opening')
     assert status == 0, output
 
 

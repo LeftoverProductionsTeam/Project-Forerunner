@@ -1314,6 +1314,29 @@ int main(int argc,char **argv)
   }
   return 0;
  }
+ if(!strcmp(case_name,"ff-opening")) {
+  real_point3d origin;
+  CHECK(firefight_opening_ready(&origin),"two ready players could not start Survival");
+  units[1].object.body_vitality=0.f;
+  CHECK(!firefight_opening_ready(&origin),"downed guest allowed the opening to clear native enemies");
+  units[1].object.body_vitality=1.f;
+  units[1].object.damage_flags=FLAG(_object_die_act_of_god_silent_bit);
+  CHECK(!firefight_opening_ready(&origin),"pending death allowed the opening");
+  units[1].object.damage_flags=0;
+  units[1].unit.player_index=player_handles[0];
+  CHECK(!firefight_opening_ready(&origin),"a different player's body allowed the opening");
+  units[1].unit.player_index=player_handles[1];
+  units[1].object.parent_object_index=unit_handles[0];
+  CHECK(!firefight_opening_ready(&origin),"seated guest allowed the on-foot opening");
+  units[1].object.parent_object_index=NONE;
+  CHECK(firefight_opening_ready(&origin),"recovered guest did not release the opening");
+  players[1].quit_out_of_game=TRUE;
+  units[1].object.body_vitality=0.f;
+  CHECK(firefight_opening_ready(&origin),"disconnected guest blocked the remaining player");
+  players[0].quit_out_of_game=TRUE;
+  CHECK(!firefight_opening_ready(&origin),"empty game started Survival");
+  return 0;
+ }
  if(!strncmp(case_name,"ff-wipe-",8)) {
   firefight.enabled=firefight.gear=TRUE;firefight.phase=3;firefight.lives=0;
   memset(firefight.respawn_players,0xff,sizeof(firefight.respawn_players));
