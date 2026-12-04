@@ -522,10 +522,15 @@ never touches what is in them, port_folders.h) */
 static int zip_name_allowed(const char *name)
 {
 	static const char *const folders[] = { "data", "logs", "cache", "private" };
+	static const char config[] = "config.toml";
 	const char *c;
 	size_t index;
 
 	if (!*name || *name == '.')
+		return 0;
+	/* Preserve local settings and their backups even in older update archives. */
+	if (!SDL_strncasecmp(name, config, sizeof(config) - 1) &&
+		(!name[sizeof(config) - 1] || name[sizeof(config) - 1] == '.'))
 		return 0;
 	for (index = 0; index < sizeof(folders) / sizeof(*folders); index++)
 	{

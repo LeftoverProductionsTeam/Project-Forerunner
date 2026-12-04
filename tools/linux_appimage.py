@@ -42,6 +42,10 @@ from pathlib import Path
 from typing import Dict
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tools.ci_build import check_player_settings  # noqa: E402
+
 WORK = ROOT / "build/appimage"
 APPIMAGETOOL_URL = (
     "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
@@ -131,6 +135,9 @@ def main() -> int:
     args = parser.parse_args()
     if not (args.build / "halo").is_file():
         print(f"error: no halo in {args.build} (tools/ci_build.py linux64 release)", file=sys.stderr)
+        return 1
+
+    if check_player_settings(args.build):
         return 1
 
     WORK.mkdir(parents=True, exist_ok=True)

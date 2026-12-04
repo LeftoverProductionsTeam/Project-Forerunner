@@ -93,7 +93,9 @@ OUTPUTS = {
     "freebsd64": ["build/freebsd64/halo"],
     "windows": ["build/windows/halo.exe", "build/windows/SDL3.dll"],
     # the native 64-bit build (ninja windows64; tools/windows_build.py)
-    "windows64": ["build/windows64/halo.exe", "build/windows64/SDL3.dll"],
+    "windows64": ["build/windows64/halo.exe", "build/windows64/SDL3.dll",
+                  "build/windows64/openxr_loader.dll",
+                  "build/windows64/OpenXR-LICENSE.txt"],
     "android": [],  # the APK, below
     # the native 64-bit app (ninja android64; tools/android64_build.py): the
     # same app, built with -Pnative64, its APK below
@@ -178,10 +180,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("platform", choices=sorted(OUTPUTS))
     parser.add_argument("config", choices=["debug", "release", "profile"])
+    parser.add_argument("--openremix-provider", type=Path,
+                        help="Windows x64: directory containing the verified OpenRemix DLL and its two notices")
     parser.add_argument("--alpine", action="store_true",
                         help="a server: build it in Alpine Linux's Docker container (musl, static)")
     args = parser.parse_args()
     server = args.platform.startswith("server-")
+    if args.openremix_provider and args.platform != "windows64":
+        parser.error("--openremix-provider requires windows64")
     # (the repository whose releases are these builds, as GitHub names the one
     # this runs in: a fork's builds look for updates in the fork's releases,
     # port/linux/src/updater.c)
@@ -198,6 +204,8 @@ def main() -> int:
         return alpine_build(args.platform, args.config)
 
     configure = [sys.executable, "configure.py", "--portable"]
+    if args.platform == "windows64":
+        configure.append("--with-openxr")
     if server:
         # (the profiles are the 32-bit game's, which the servers' clang may
         # not read; a server's work is light)
@@ -270,7 +278,21 @@ def main() -> int:
     if server:
         return server_dist(args.platform, args.config, outputs)
 
-    dist = ROOT / "dist" / f"chupathingyce-{args.platform}-{args.config}"
+    return game_dist(args, outputs, apk_names)
+
+
+def game_dist(args, outputs, apk_names, dist=None, *, with_symbols=True):
+    if dist is None:
+        dist = ROOT / "dist" / f"chupathingyce-{args.platform}-{args.config}"
+    if args.openremix_provider:
+        provider = args.openremix_provider.resolve()
+        files = [provider / name for name in
+                 ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLicenses.txt")]
+        for path in files:
+            if not path.is_file() or path.is_relative_to(dist.resolve()):
+                print(f"error: expected OpenRemix distribution file outside the package: {path}", file=sys.stderr)
+                return 1
+        outputs = [*outputs, *files]
     if dist.exists():
         shutil.rmtree(dist)
     dist.mkdir(parents=True)
@@ -284,7 +306,7 @@ def main() -> int:
     if args.platform == "macos":
         # (the SDL3 inside it, the build's own: zlib license)
         shutil.copy2(ROOT / "build/macos/third_party/SDL3/LICENSE.txt", dist / "SDL3-LICENSE.txt")
-    if args.platform in ("windows", "windows64"):
+    if with_symbols and args.platform in ("windows", "windows64"):
         # the symbols of halo.exe and SDL3.dll, apart (players do not need
         # them): tools/symbolize_crash.py reads debug.txt's crash lines and
         # the crash reports' calls (port/windows/src/win32_crash.c) with
@@ -299,7 +321,8 @@ def main() -> int:
                     *sorted((ROOT / "build/windows/third_party").glob(f"SDL3-*/lib/{sdl_arch}/SDL3.pdb"))]:
             shutil.copy2(pdb, symbols)
             print(f"{pdb.relative_to(ROOT)} -> {symbols.relative_to(ROOT)}", flush=True)
-    keep_native_symbols(args.platform, args.config)
+    if with_symbols:
+        keep_native_symbols(args.platform, args.config)
     features = [] if args.platform == "freebsd64" else ["sdl3"]
     if args.platform == "android64":
         features.append("vulkan-android")
@@ -399,7 +422,16 @@ def main() -> int:
         # (deploy/: systemd, Docker, Pterodactyl, Kubernetes, other panels)
         shutil.copy2(ROOT / "deploy/halo-server", dist / "halo-server")
         shutil.copytree(ROOT / "deploy", dist / "deploy", ignore=shutil.ignore_patterns("*.zip", "__pycache__"))
-    return 0
+    return check_player_settings(dist)
+
+
+def check_player_settings(dist: Path) -> int:
+    """Refuse to distribute settings or backups from a local game run."""
+    settings = [path for path in dist.rglob("*")
+                if path.name.lower() == "config.toml" or path.name.lower().startswith("config.toml.")]
+    for path in sorted(settings):
+        print(f"error: player settings in the package: {path.relative_to(dist)}", file=sys.stderr)
+    return int(bool(settings))
 
 
 def alpine_build(platform: str, config: str) -> int:
