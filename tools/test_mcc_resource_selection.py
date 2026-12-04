@@ -54,7 +54,8 @@ def resource_tool(tmp_path_factory):
 
 
 @pytest.mark.parametrize('case', ['match', 'mismatch', 'override', 'unused', 'changed', 'cache', 'stage', 'both',
-    'owned_mismatch', 'unused_mismatch', 'all_mismatch', 'denied', 'geometry'])
+    'owned_mismatch', 'unused_mismatch', 'all_mismatch', 'denied', 'geometry',
+    'position', 'partial_position', 'shared_position'])
 def test_local_resources(resource_tool, tmp_path, case):
     def resource(value, kind=2):
         names = b'sound\\test__0__0\0' if kind == 2 else b'sound\\test_0\0'
@@ -76,5 +77,14 @@ def test_local_resources(resource_tool, tmp_path, case):
     if case == 'all_mismatch':
         (tmp_path / 'mcc_maps/_shared/singleplayer/sounds.map').write_bytes(resource(b'mid!'))
         (tmp_path / 'mcc_maps/_shared/multiplayer/bitmaps.map').write_bytes(resource(b'end!', 1))
+    if case in ('position', 'partial_position', 'shared_position'):
+        data = b'new!\x00' if case == 'partial_position' else b'new!'
+        names = b'prior_tag_name\x00'
+        end = 16 + len(data)
+        bank = struct.pack('<4I', 2, end, end + len(names), 1)
+        bank += data + names + struct.pack('<3I', 0, len(data), 16)
+        target = 'mcc_maps/sounds.map' if case == 'shared_position' else 'mcc_maps/p/sounds.map'
+        (tmp_path / target).write_bytes(bank)
+        (tmp_path / 'mcc_maps/_shared/multiplayer/sounds.map').unlink()
     result = subprocess.run([str(resource_tool), case], cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr

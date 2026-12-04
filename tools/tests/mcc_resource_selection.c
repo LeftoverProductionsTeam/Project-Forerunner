@@ -71,6 +71,25 @@ int main(int argc,char **argv) {
     struct mcc_runtime runtime;FILE *f;int status,i,before,mismatch,owned,all;
     struct mcc_resource_candidates candidates;
     assert(argc==2);
+    if(!strcmp(argv[1],"position") || !strcmp(argv[1],"partial_position") ||
+        !strcmp(argv[1],"shared_position")) {
+        unsigned char data[4];
+        int positional=!strcmp(argv[1],"position");
+        memset(&runtime,0,sizeof(runtime));
+        strcpy(runtime.level_name,name);
+        runtime.report.external_sound_count=1;
+        assert(mcc_resources_select(&runtime,NULL)==positional);
+        if(positional) {
+            assert(mcc_resources_read(&runtime,2,"sound\\test__0__0",16,4,data,
+                "sound\\test__permutations") && !memcmp(data,"new!",4));
+            assert(mcc_resources_read(&runtime,2,"sound\\test__0__0",16,2,data,
+                "sound\\test__permutations") && !memcmp(data,"ne",2));
+            assert(!mcc_resources_read(&runtime,2,"sound\\test__0__0",17,2,data,
+                "sound\\test__permutations"));
+        }
+        mcc_resources_dispose(&runtime);
+        return 0;
+    }
     if(!strcmp(argv[1],"geometry")) {
         f=mcc_open_explain(name,&source,&identity,reason,sizeof(reason));assert(f);
         bad_initial_bsp=1;

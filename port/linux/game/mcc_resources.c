@@ -43,6 +43,7 @@ struct mcc_resource_file {
     char *names;
     struct mcc_resource_item *items;
     uint32_t count,data_bytes;
+    int package_owned;
     char path[128];
 };
 /* port: each type's file, and (a Workshop item's "InheritSharedFiles":
@@ -74,7 +75,7 @@ static int mcc_resource_open(struct mcc_resource_file *file,unsigned type,char c
     unsigned char header[16],entry[12];
     uint32_t names,index,count,names_bytes,i;
     long length;
-    char path[128];
+    char path[128],companion[128],root[128];
     if (explicit_path) {
         snprintf(path,sizeof(path),"%s",explicit_path);errno=0;file->stream=fopen(path,"rb");
     } else file->stream=mcc_package_resource_open(level,type,path);
@@ -110,6 +111,9 @@ static int mcc_resource_open(struct mcc_resource_file *file,unsigned type,char c
     }
     file->count=count;
     file->data_bytes=names;
+    file->package_owned=mcc_package_resource_path(level,type,companion) &&
+        mcc_package_resource_path("mcc_maps/root",type,root) &&
+        strcmp(companion,root) && !strcmp(path,companion);
     qsort(file->items,count,sizeof(*file->items),mcc_resource_compare);
     strcpy(file->path,path);
     return 1;
@@ -164,14 +168,34 @@ static int mcc_resource_read_from(struct mcc_resource_file *file,char const *nam
         offset=found->offset;
     } else {
         /* Grouped MCC resources require the original, bounded slice. */
-        if (!group_name) return 0;
-        for (i=0;i<file->count;i++) if (!strcmp(file->names+file->items[i].name,group_name)) {
+        for (i=0;group_name && i<file->count;i++) if (!strcmp(file->names+file->items[i].name,group_name)) {
             if (found) return 0;
             found=&file->items[i];
         }
-        if (found && shared && bytes==found->size) offset=found->offset;
-        else if (!found || offset<found->offset || offset-found->offset>found->size ||
-            bytes>found->size-(offset-found->offset)) return 0;
+        if (found) {
+            if (shared && bytes==found->size) offset=found->offset;
+            else if (offset<found->offset || offset-found->offset>found->size ||
+                bytes>found->size-(offset-found->offset)) return 0;
+        } else {
+            uint32_t lo=0,hi=file->count;
+            /* OpenCE's renamed-member fallback applies only to the level's
+             * companion file. Admission checks a whole indexed member;
+             * decoders may read a prefix of that validated member. */
+            if (shared || !file->package_owned) return 0;
+            while (lo<hi) {
+                uint32_t middle=lo+(hi-lo)/2;
+                if (file->items[middle].offset<offset) lo=middle+1;
+                else hi=middle;
+            }
+            for (i=lo;i<file->count && file->items[i].offset==offset;i++) {
+                uint32_t size=file->items[i].size;
+                if (bytes==size || (out && bytes<size)) {
+                    found=&file->items[i];
+                    break;
+                }
+            }
+            if (!found) return 0;
+        }
     }
     return !out || (!fseek(file->stream,(long)offset,SEEK_SET) && fread(out,1,bytes,file->stream)==bytes);
 }

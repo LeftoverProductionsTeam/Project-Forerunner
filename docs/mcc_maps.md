@@ -1508,6 +1508,11 @@ Several data corrections are confined to MCC conversion:
   Duplicate names, size mismatches, and invalid ranges are refused. This is
   structural validation, not a content hash: supply the correct package's
   resources. Mercury Falling needs this for a relocated footstep sample.
+- If a tag was renamed after its package resource bank was built, the loader
+  can use the member at the descriptor's original offset and exact size.
+  Decoders may read a prefix from that member's start. Shared and root banks
+  still require the existing name or group match. Based on OpenCE
+  [#680](https://github.com/OpenCommunityEdition/OpenCE/pull/680).
 - Non-power-of-two 2D bitmaps retain their dimensions in a linear ARGB texture.
   Their declared source mip chain is validated, but only the base level is
   retained because the native linear texture path has no mipmaps. This handles
