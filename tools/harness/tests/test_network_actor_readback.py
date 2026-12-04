@@ -12,7 +12,8 @@ TEST = 'port/linux/game/network_test.c'
 CASES = ['host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
-         'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-parked-look', 'plane-parked-rest']
+         'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-parked-look', 'plane-parked-rest',
+         'scripted-actor-team']
 CONTROLS = {
     'client-ai-state': ('if ((host || local) && actor_data && unit->unit.actor_index != NONE)',
                         'if (actor_data && unit->unit.actor_index != NONE)', 'host-control'),
@@ -46,6 +47,7 @@ def generated(control=None):
     code = '\n'.join(function(actors, name) for name in
                      ('network_actors_new_game', 'actor_log_remember', 'network_actors_log_units'))
     code += '\n' + function(test, 'network_test_log_actors')
+    code += '\n' + function(read('source/ai/actors.c'), 'actor_set_team')
     moving = read('source/ai/actor_moving.c')
     code += '\n' + enum_with(read('source/ai/actors.h'), '_actor_vehicle_driver_directional_flying')
     code += '\n' + enum_with(read('source/ai/actors.h'), '_actor_action_obey')

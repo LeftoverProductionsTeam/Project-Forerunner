@@ -617,6 +617,10 @@ void actor_set_team(
 {
 	struct actor_datum *actor = actor_get(actor_index);
 
+	/* Perception and seat eviction read the actor team, while native
+	 * boarding reads the unit's team. A script changes both. */
+	actor->meta.team_index = team_index;
+
 	if (actor->meta.swarm)
 	{
 		if (actor->meta.swarm_cache_index != NONE)

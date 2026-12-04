@@ -22,8 +22,8 @@
 struct unit_datum
 {
 	long definition_index;
-	struct {real_point3d position;real body_vitality,shield_vitality;unsigned long damage_flags,flags;long parent_object_index;real_vector3d forward,translational_velocity;} object;
-	struct {long player_index,actor_index,driver_object_index;short parent_seat_index,current_weapon_index;long weapon_object_indices[4];
+	struct {real_point3d position;real body_vitality,shield_vitality;unsigned long damage_flags,flags;long parent_object_index;real_vector3d forward,translational_velocity;short owner_team_index;} object;
+	struct {long player_index,actor_index,driver_object_index,swarm_next_unit_index;short parent_seat_index,current_weapon_index;long weapon_object_indices[4];
 		unsigned long flags,control_flags;real_vector3d throttle;real seat_power[2];} unit;
 	struct {real speed,slide,turn;} vehicle;
 };
@@ -33,7 +33,7 @@ struct obey_individual_complex_control {
 };
 static int actor_data=1;
 static struct actor_datum {
- struct {long unit_index;short active,dormant,squad_index;boolean frozen;} meta;
+ struct {long unit_index,swarm_cache_index,swarm_unit_index;short active,dormant,squad_index,team_index;boolean frozen,swarm;} meta;
  struct {short action,default_state; boolean flying;
   struct {struct {struct obey_individual_complex_control complex_control;} obey;} action_data;
  } state;
@@ -147,6 +147,11 @@ static real normalize3d(real_vector3d *vector)
 	}
 	return length;
 }
+struct swarm_datum {short unit_count;long unit_indices[2];};
+static struct swarm_datum team_swarm;
+static struct swarm_datum *swarm_get(long index) {CHECK(index==0,"unexpected swarm");return &team_swarm;}
+static long reconciled_unit=NONE;
+static void network_player_reconcile_coop_team(long unit_index) {reconciled_unit=unit_index;}
 #include "under_test.inc"
 static long add(int slot)
 {
@@ -200,6 +205,25 @@ int main(int argc,char **argv)
 		human_plane = FALSE;
 		CHECK(!actor_move_plane_parked_facing(&native_actor, &facing) && facing.i < 0.f,
 			"ordinary vehicle lost native steering");
+	}
+	else CASE("scripted-actor-team")
+	{
+		long driver=add(0),passenger=add(1);
+		native_actor.meta.unit_index=driver;
+		native_actor.meta.team_index=world[0].object.owner_team_index=3;
+		world[1].object.owner_team_index=1;
+		actor_set_team(0x56780000, world[1].object.owner_team_index);
+		CHECK(native_actor.meta.team_index==world[1].object.owner_team_index &&
+			world[0].object.owner_team_index==native_actor.meta.team_index && reconciled_unit==driver,
+			"scripted crew metadata disagrees with the boarding team");
+		native_actor.meta.swarm=TRUE;
+		native_actor.meta.swarm_cache_index=0;
+		team_swarm.unit_count=2;
+		team_swarm.unit_indices[0]=driver;
+		team_swarm.unit_indices[1]=passenger;
+		actor_set_team(0x56780000,2);
+		CHECK(native_actor.meta.team_index==2 && world[0].object.owner_team_index==2 &&
+			world[1].object.owner_team_index==2,"scripted swarm changed unit teams without changing its AI team");
 	}
 	else CASE("plane-parked-rest")
 	{
