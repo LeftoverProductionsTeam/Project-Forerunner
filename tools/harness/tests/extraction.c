@@ -2548,6 +2548,29 @@ int main(int argc,char **argv)
    fixture_unit_bsp=10;
    CHECK(extraction_transport_at_return(faction,transport),"aircraft was refused at its own regional return pad");
    CHECK(extraction_transport_landing_signal(faction,transport),"native landing was refused in the assigned pad BSP");
+   CHECK(!extraction_transport_brake_at_pad(transport),"boardable idle aircraft acquired return braking");
+   {
+    short call_group=extraction.dropship_call_groups[faction];
+    real_vector3d force={0.f,0.f,1.f};
+    extraction.dropship_call_groups[faction]=12;
+    ship->unit.flags|=FLAG(_unit_not_enterable_by_player_bit);
+    ship->unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+    ship->object.translational_velocity.i=.0231f;
+    vehicle_apply_return_pad_brake(transport,ship,1000.f,&force);
+    CHECK(force.i<0.f && force.k==1.f && !extraction_transport_landing_signal(faction,transport),
+     "empty native rollout did not brake or reported landing before it stopped");
+    ship->unit.throttle.i=.1f;force.i=0.f;
+    vehicle_apply_return_pad_brake(transport,ship,1000.f,&force);
+    CHECK(force.i==0.f,"empty rollout brake opposed an active flight command");
+    ship->unit.throttle.i=0.f;
+    fixture_unit_bsp=9;
+    CHECK(!extraction_transport_brake_at_pad(transport),"empty aircraft braked at matching coordinates in the wrong BSP");
+    fixture_unit_bsp=10;
+    ship->unit.flags&=~FLAG(_unit_not_enterable_by_player_bit);
+    ship->unit.control_flags=0;
+    ship->object.translational_velocity.i=0.f;
+    extraction.dropship_call_groups[faction]=call_group;
+   }
    ship->object.position.x=9.f;
    CHECK(!extraction_transport_landing_signal(faction,transport),"ordinary terrain published arrival in the hub BSP");
    CHECK(extraction_transport_landed(faction,transport),"safely stopped aircraft could no longer release riders off-pad");

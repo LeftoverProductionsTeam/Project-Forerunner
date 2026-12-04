@@ -1568,7 +1568,7 @@ static real vehicle_plane_pilot_power(long vehicle_index, struct vehicle_datum c
 	return vehicle->unit.seat_power[0];
 }
 
-/* Retard the occupied ground roll through the native force integration. */
+/* Retard a managed touchdown through the native force integration. */
 static void vehicle_apply_return_pad_brake(long vehicle_index,
 	struct vehicle_datum const *vehicle, real mass, real_vector3d *force)
 {
