@@ -69,6 +69,24 @@
          throw invalid;
        material->detailFlags = detail->flags;
        for (unsigned i = 0; i < 3; ++i) {
+@@ -175,7 +187,7 @@
+         material->transmittanceDistance > 0 ||
+         (opaque && (pbr ? pbr->enabled != 0
+                        : material->roughness > 0 || material->metallic > 0 || material->roughnessTexture ||
+-                             material->metallicTexture || material->normalTexture));
++                             material->metallicTexture || (material->normalTexture && !material->hasRepeatedNormal)));
+     finite(&info.emissiveColorConstant.x, 3);
+     finite(&info.emissiveIntensity, 1);
+     if (info.emissiveIntensity < 0 || info.emissiveColorConstant.x < 0 || info.emissiveColorConstant.y < 0 ||
+@@ -226,6 +238,8 @@
+              a.suppressEmissionLight == b.suppressEmissionLight && a.selfIllumination == b.selfIllumination &&
+              a.selfIlluminationScale == b.selfIlluminationScale && a.roughnessTexture == b.roughnessTexture &&
+              a.metallicTexture == b.metallicTexture && a.normalTexture == b.normalTexture &&
++             a.hasRepeatedNormal == b.hasRepeatedNormal &&
++             std::equal(a.normalRepeat, a.normalRepeat + 2, b.normalRepeat) &&
+              a.normalEncoding == b.normalEncoding && a.roughness == b.roughness && a.metallic == b.metallic &&
+              a.remap[0] == b.remap[0] && a.remap[1] == b.remap[1] && a.scrollLayers == b.scrollLayers &&
+              std::equal(a.scroll, a.scroll + 6, b.scroll) && a.refractiveIndex == b.refractiveIndex &&
 --- a/src/native/pathtrace/frame_tables.h
 +++ b/src/native/pathtrace/frame_tables.h
 @@ -136,7 +136,7 @@
@@ -89,7 +107,7 @@
 +      if (material.hasRepeatedNormal)
 +        textures[2] = nullptr;
 +      // Layered diffuse surfaces reuse the map slots. The repeated normal
-+      // uses the reserved textureState.y slot and carries its UV repeat in pbr.z.
++      // uses the reserved textureState.y slot and carries its UV repeat in the opaque-only use of pbr.w.
        if (material.hasDetail) {
          value.material[0] |= 0x80000000u;
          value.pbrTextures[3] = material.detailFlags;
@@ -131,7 +149,7 @@
 +        value.textureState[1] = mapSlot(&material.normalTexture);
 +        const uint32_t repeat = detail::halfBits(material.normalRepeat[0]) |
 +                                (detail::halfBits(material.normalRepeat[1]) << 16);
-+        std::memcpy(&value.pbr[2], &repeat, sizeof(repeat));
++        std::memcpy(&value.pbr[3], &repeat, sizeof(repeat));
        }
        std::copy_n(material.emission, 3, value.emission);
        value.emission[3] = decode.selfIlluminationScale;
@@ -166,7 +184,7 @@
  // least .001); zero without a map or where it holds no direction.
  vec3 materialLocalNormal(Surface s,vec2 uv) {
 +  if(s.textureState.y!=0) {
-+    vec2 repeat=unpackHalf2x16(floatBitsToUint(s.pbr.z));
++    vec2 repeat=unpackHalf2x16(floatBitsToUint(s.pbr.w));
 +    vec3 local=textureGrad(textures[nonuniformEXT(s.textureState.y-1)],
 +                           uv*repeat,uvGradX*repeat,uvGradY*repeat).xyz*2-1;
 +    return vec3(local.xy,max(local.z,.001));
