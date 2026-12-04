@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Relay Foundry native multiplayer door
+
+Latest Win64 1a20f20d (master 989b173017) reuses authoritative named machine
+phase and device-group messages for ordinary scripted MCC matches. On exact
+Spark cache 7bd16e1c, a paired LAN run went from a repeatable guest stop at
+X=13.680 to both players crossing the door at X=14. Each peer saw the host
+reach about X=22 and the guest reach X=24.925. The host mixer captured opening,
+end-of-motion and closing sounds. Twenty-four focused checks passed. The
+separate BSP harness still fails on its existing missing equipment-pool
+fixture field, reproduced against the unmodified source.
+
+The complete Golden Map remains dependent on Spark. This cache contains one
+machine, a door trigger, two scripts, four player starts, and baked lightmaps.
+It has no authored AI encounters, vehicles, or objective progression.
+Paired gameplay used a private LAN launch and normal movement. Current
+automated menu trials reached Server Setup but did not enter the match.
+Full mission, normal-menu restart and gameplay persistence remain open.
+Evidence is under `build/zombie-lan-verified-b6172c81/relay-foundry-*`.
+
 ## MegaWorld passenger and encounter acceptance
 
 Win64 `21f795ef` loaded `420ecde6` / `379b5a6f` through the normal
