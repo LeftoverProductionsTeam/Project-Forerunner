@@ -92,6 +92,7 @@ struct preview_texture
 	float detail_repeat[3][2];
 #endif
 	struct bitmap_data *bitmap;
+	const struct preview_texture *shared_base;
 	const void *mcc_resource;
 	unsigned int mip, maximum_mip;
 	remixapi_TextureHandle handle;
@@ -291,7 +292,6 @@ static void retire_bsp(void)
 		struct preview_texture *texture = &preview.textures[i];
 		if (texture->material[0]) preview.api.DestroyMaterial(texture->material[0]);
 		if (texture->material[1]) preview.api.DestroyMaterial(texture->material[1]);
-		if (texture->handle) preview.api.DestroyTexture(texture->handle);
 	}
 	for (i = 0; i < preview.local_light_count; ++i)
 		if (preview.local_lights[i].handle) preview.api.DestroyLight(preview.local_lights[i].handle);
@@ -301,6 +301,11 @@ static void retire_bsp(void)
 		if (preview.baked_materials[i].handle) preview.api.DestroyMaterial(preview.baked_materials[i].handle);
 	preview.baked_material_count = 0;
 #endif
+	for (i = 0; i < preview.texture_count; ++i)
+	{
+		const struct preview_texture *texture = &preview.textures[i];
+		if (texture->handle && !texture->shared_base) preview.api.DestroyTexture(texture->handle);
+	}
 	preview.baked_sections = 0;
 	preview.fixture_sections = 0;
 	preview.generated_base_mips = 0;
@@ -618,7 +623,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	struct bitmap_data *bitmap;
 	struct preview_texture_layers layers;
 	struct preview_texture *texture;
-	unsigned int i;
+	unsigned int i, base;
 
 	int *scene_emits = context;
 
@@ -660,6 +665,18 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	texture->group = material->diffuse_group;
 	texture->page = material->diffuse_bitmap;
 	texture->hash = 0x100000000ULL + (preview.mesh_generation << 16) + i;
+	/* A material variant can change its finish, layers or surface coverage
+	 * without changing the authored base image. The first variant owns it. */
+	for (base = 0; base < i; ++base)
+	{
+		const struct preview_texture *owner = &preview.textures[base];
+		if (owner->bitmap == bitmap)
+		{
+			texture->shared_base = owner;
+			texture->hash = owner->hash;
+			break;
+		}
+	}
 	++preview.texture_count;
 	return TRUE;
 }
@@ -720,6 +737,11 @@ static void upload_texture(struct preview_texture *texture)
 	unsigned int resident_bytes = texture->generate_base_mips ? base_bitmap_upload_size(texture) : bytes;
 	remixapi_TextureInfoGenerateMipsEXT mips = {0};
 	pixel32 *pixels;
+	if (texture->shared_base)
+	{
+		texture->handle = texture->shared_base->handle;
+		return;
+	}
 	if (resident_bytes > maximum_preview_texture_bytes - preview.texture_bytes)
 		return;
 	pixels = malloc(bytes);
@@ -998,7 +1020,8 @@ static void upload_planned_textures(void)
 	unsigned int i, total = preview.texture_bytes;
 
 	for (i = 0; i < preview.texture_count; i++)
-		total += texture_size(&preview.textures[i]);
+		if (!preview.textures[i].shared_base)
+			total += texture_size(&preview.textures[i]);
 	while (total > maximum_preview_texture_bytes)
 	{
 		struct preview_texture *largest = NULL;
@@ -1009,7 +1032,7 @@ static void upload_planned_textures(void)
 			struct preview_texture *texture = &preview.textures[i];
 			unsigned int size = texture_size(texture);
 
-			if (texture->mip < texture->maximum_mip && size > largest_size)
+			if (!texture->shared_base && texture->mip < texture->maximum_mip && size > largest_size)
 			{
 				largest = texture;
 				largest_size = size;
@@ -1026,7 +1049,7 @@ static void upload_planned_textures(void)
 	{
 		struct preview_texture *texture = &preview.textures[i];
 		unsigned int extra = base_bitmap_upload_size(texture) - texture_size(texture);
-		if (extra && total <= maximum_preview_texture_bytes &&
+		if (!texture->shared_base && extra && total <= maximum_preview_texture_bytes &&
 			extra <= maximum_preview_texture_bytes - total)
 		{
 			texture->generate_base_mips = TRUE;
@@ -1441,12 +1464,15 @@ static int upload_bsp(const struct structure_bsp *structure)
 #endif
 	if (mesh)
 	{
-		unsigned int polished = 0, metals = 0;
+		unsigned int polished = 0, metals = 0, shared_base = 0;
 		for (i = 0; i < preview.texture_count; ++i)
 		{
 			polished += preview.textures[i].handle && preview.textures[i].roughness < 0.85f;
 			metals += preview.textures[i].handle && preview.textures[i].metallic > 0.0f;
+			shared_base += preview.textures[i].handle && preview.textures[i].shared_base;
 		}
+		if (shared_base)
+			platform_log("OpenRemix preview: reused base bitmaps across %u material variants", shared_base);
 		platform_log("OpenRemix preview: authored reflection finish on %u textures (%u metallic)", polished, metals);
 	}
 	if (mesh && preview.baked_scene)
