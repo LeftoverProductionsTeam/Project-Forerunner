@@ -83,7 +83,7 @@ struct preview_texture
 {
 	long group, detail_shader;
 	short page;
-	int generate_base_mips;
+	int generate_base_mips, alpha_tested;
 	unsigned int width, height;
 	struct shader_environment_detail detail;
 	struct preview_texture_layers layers;
@@ -533,14 +533,8 @@ static long detail_shader(const struct pathtrace_material *material, struct shad
 {
 	if (!shader_environment_get_detail(shader_definition_get(material->shader), detail))
 		return NONE;
-	if (material->alpha_tested)
-	{
-		/* Keep the authored cutout mask. Only the bump map may be sampled
-		 * alongside it; layered color can change the base texture's alpha. */
-		detail->groups[0] = detail->groups[1] = detail->groups[2] = NONE;
-		if (detail->bump_group == NONE)
-			return NONE;
-	}
+	/* OpenRemix's detail combiner keeps the base texel's alpha. The same
+	 * authored color layers can therefore be used on cutout materials. */
 	return material->shader;
 }
 
@@ -649,6 +643,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	texture->height = bitmap->height;
 	texture->detail_shader = detail_shader(material, &texture->detail);
 	texture->layers = layers;
+	texture->alpha_tested = material->alpha_tested;
 	native_material_finish(material, &texture->roughness, &texture->metallic);
 #ifdef HALO_BGFX
 	texture->mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
@@ -1493,12 +1488,25 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (mesh)
 	{
 		unsigned int polished = 0, metals = 0, shared_base = 0;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+		unsigned int cutout_layers = 0;
+#endif
 		for (i = 0; i < preview.texture_count; ++i)
 		{
 			polished += preview.textures[i].handle && preview.textures[i].roughness < 0.85f;
 			metals += preview.textures[i].handle && preview.textures[i].metallic > 0.0f;
 			shared_base += preview.textures[i].handle && preview.textures[i].shared_base;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+			if (preview.textures[i].handle && preview.textures[i].alpha_tested &&
+				(preview.textures[i].detail_bitmap[0] != NONE || preview.textures[i].detail_bitmap[1] != NONE ||
+				preview.textures[i].detail_bitmap[2] != NONE))
+				++cutout_layers;
+#endif
 		}
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+		if (cutout_layers)
+			platform_log("OpenRemix preview: authored color detail on %u cutout material textures", cutout_layers);
+#endif
 		if (shared_base)
 			platform_log("OpenRemix preview: reused base bitmaps across %u material variants", shared_base);
 		platform_log("OpenRemix preview: authored reflection finish on %u textures (%u metallic)", polished, metals);
