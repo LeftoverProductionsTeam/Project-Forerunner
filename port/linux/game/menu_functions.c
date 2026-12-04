@@ -3031,7 +3031,7 @@ static void views_show(struct widget_instance *list, char const *view)
 		if (!strncmp(child->name, "op_", 3))
 		{
 			child->visible = !mark || view_mark_has(mark->name, view);
-#if !defined(_WIN32) || !defined(HALO_64BIT)
+#ifndef HALO_OPENREMIX_SDK
 			if (!strcmp(child->name, "op_world_tracing") || !strcmp(child->name, "op_tracing_upscaling"))
 				child->visible = FALSE;
 #endif

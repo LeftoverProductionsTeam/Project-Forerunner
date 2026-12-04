@@ -768,24 +768,31 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 add_object(source, f"{game_cflags} {build_info_defines(getattr(sln, 'port_release', False))}")
             else:
                 add_object(source, game_unit_flags(source))
+        provider_flags = []
+        tracing_menu_flag = ""
+        if target.name == "windows64":
+            provider_flags.append("-Iport/windows/include")
+            sdk = os.environ.get("HALO_OPENREMIX_SDK")
+            if not sdk and use_bgfx:
+                # Reuse the verified provider already staged by the local Windows build.
+                pinned_include = (Path("build/openremix-win64") /
+                                  "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb" /
+                                  "public/include")
+                if (pinned_include / "remix/remix_c.h").is_file():
+                    sdk = pinned_include
+            if sdk and use_bgfx:
+                sdk_include = Path(sdk).resolve(strict=True)
+                for header in ("remix_c.h", "remix_editor_ext.h", "remix_native_ext.h",
+                               "remix_reconstruction_ext.h"):
+                    if not (sdk_include / "remix" / header).is_file():
+                        raise SystemExit(f"OpenRemix SDK is missing {header}")
+                tracing_menu_flag = "-DHALO_OPENREMIX_SDK"
+                provider_flags += [*bgfx_include_flags(), tracing_menu_flag, f"-I{_quote(sdk_include)}"]
         for source in sorted(Path(linux_config["game_sources"]).glob("*.c")):
-            if source.name == "pathtrace_provider.c" and target.name == "windows64":
-                provider_flags = ["-Iport/windows/include"]
-                sdk = os.environ.get("HALO_OPENREMIX_SDK")
-                if not sdk and use_bgfx:
-                    # Reuse the verified provider already staged by the local Windows build.
-                    pinned_include = (Path("build/openremix-win64") /
-                                      "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb" /
-                                      "public/include")
-                    if (pinned_include / "remix/remix_c.h").is_file():
-                        sdk = pinned_include
-                if sdk and use_bgfx:
-                    sdk_include = Path(sdk).resolve(strict=True)
-                    for header in ("remix_c.h", "remix_editor_ext.h", "remix_native_ext.h"):
-                        if not (sdk_include / "remix" / header).is_file():
-                            raise SystemExit(f"OpenRemix SDK is missing {header}")
-                    provider_flags += [*bgfx_include_flags(), "-DHALO_OPENREMIX_SDK", f"-I{_quote(sdk_include)}"]
+            if source.name == "pathtrace_provider.c" and provider_flags:
                 add_object(source, f"{game_cflags} {' '.join(provider_flags)}")
+            elif source.name == "menu_functions.c" and tracing_menu_flag:
+                add_object(source, f"{game_cflags} {tracing_menu_flag}")
             elif source.name == "menu_tags.c" and use_bgfx:
                 # Match the renderer compiled into the platform units.
                 add_object(source, f"{game_cflags} -DHALO_BGFX")

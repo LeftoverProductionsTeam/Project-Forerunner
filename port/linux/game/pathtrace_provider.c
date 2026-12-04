@@ -79,6 +79,7 @@ struct preview_texture
 	struct shader_environment_detail detail;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	short detail_bitmap[3];
+	short bump_bitmap;
 	float detail_repeat[3][2];
 #endif
 	struct bitmap_data *bitmap;
@@ -131,6 +132,10 @@ static struct
 	unsigned int baked_sections, fixture_sections, fixture_triangles, generated_base_mips;
 	float fixture_weight;
 	int baked_supported, baked_scene, indirect_light;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	int bump_supported;
+	unsigned int bump_textures;
+#endif
 	char samples_setting[8];
 	remixapi_MeshHandle mesh;
 	int bsp_double_sided;
@@ -332,7 +337,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	PFN_remixapi_InitializeLibrary initialize;
 	win32_configure_frame configure;
 	char full_path[1024];
-	long samples = PIN(config_integer("debug.pathtrace_samples"), 1, 16);
+	long samples = config_integer("debug.pathtrace_samples");
 	int want_fsr = !strcmp(fsr, "quality") || !strcmp(fsr, "balanced") || !strcmp(fsr, "performance");
 	unsigned long length = GetFullPathNameA(path, sizeof(full_path), full_path, NULL);
 
@@ -380,6 +385,9 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		return FALSE;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
 	preview.baked_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_BAKED_IRRADIANCE_BIT_EXT) != 0;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	preview.bump_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_REPEATED_NORMAL_BIT_EXT) != 0;
+#endif
 #endif
 	preview.temporal_statistics = (PFN_remixapi_GetDenoisingStatisticsEXT)GetProcAddress(preview.module,
 		"remixapi_GetDenoisingStatisticsEXT");
@@ -413,6 +421,9 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	if (indirect_light)
 		status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain", "2.25"), "emphasize diffuse bounce");
 	preview.indirect_light = indirect_light;
+	/* FSR traces fewer input pixels. Spend part of that saving on variance
+	 * reduction while preserving explicit diagnostic sample counts. */
+	samples = samples == 0 ? (want_fsr && indirect_light ? 4 : 2) : PIN(samples, 1, 16);
 	snprintf(preview.samples_setting, sizeof(preview.samples_setting), "%ld", samples);
 	/* Zero indirect bounces keeps the primary and direct-light shadow rays.
 	 * Four indirect bounces limit the cost of long interior paths. */
@@ -829,6 +840,47 @@ static void upload_texture_details(struct preview_texture *texture)
 	preview.layered_textures += layered;
 }
 
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+static void upload_texture_bump(struct preview_texture *texture)
+{
+	const struct shader_environment_detail *detail = &texture->detail;
+	const struct bitmap_group *group;
+	struct bitmap_data *bitmap;
+	float u = detail->bump_repeat.i, v = detail->bump_repeat.j;
+
+	texture->bump_bitmap = NONE;
+	if (!preview.bump_supported || !texture->handle || texture->detail_shader == NONE ||
+		detail->bump_group == NONE || !isfinite(u) || !isfinite(v) ||
+		u < 0.0001f || v < 0.0001f || u > 1024.0f || v > 1024.0f)
+		return;
+	group = bitmap_group_get(detail->bump_group);
+	if (!group || group->bitmaps.count <= 0)
+		return;
+	bitmap = bitmap_group_try_and_get_bitmap(detail->bump_group, texture->page % group->bitmaps.count);
+	if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
+		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
+		return;
+	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE);
+	preview.bump_textures += texture->bump_bitmap != NONE;
+}
+
+static void bind_texture_bump(const struct preview_texture *texture,
+	remixapi_MaterialInfo *info, remixapi_MaterialInfoOpaqueEXT *opaque,
+	remixapi_MaterialNormalRepeatEXT *normal, wchar_t path[24])
+{
+	if (!preview.bump_supported || !texture || !texture->handle || texture->bump_bitmap == NONE)
+		return;
+	_snwprintf(path, 24, L"0x%016llx",
+		(unsigned long long)preview.detail_bitmaps[texture->bump_bitmap].hash);
+	info->normalTexture = path;
+	normal->sType = REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT;
+	normal->repeat[0] = texture->detail.bump_repeat.i;
+	normal->repeat[1] = texture->detail.bump_repeat.j;
+	normal->pNext = opaque->pNext;
+	opaque->pNext = normal;
+}
+#endif
+
 static void bind_texture_details(const struct preview_texture *texture,
 	remixapi_MaterialInfoOpaqueEXT *opaque, remixapi_MaterialDetailEXT *detail, wchar_t paths[3][24])
 {
@@ -899,7 +951,12 @@ static void upload_planned_textures(void)
 		upload_texture(&preview.textures[i]);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	for (i = 0; i < preview.texture_count; ++i)
+	{
 		upload_texture_details(&preview.textures[i]);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+		upload_texture_bump(&preview.textures[i]);
+#endif
+	}
 #endif
 }
 
@@ -921,6 +978,10 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	remixapi_MaterialDetailEXT detail = {0};
 	wchar_t paths[3][24];
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	remixapi_MaterialNormalRepeatEXT normal = {0};
+	wchar_t bump_path[24];
+#endif
 #endif
 	wchar_t uri[24];
 	unsigned int i;
@@ -953,6 +1014,9 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 		info.albedoTexture = uri;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		bind_texture_details(texture, &opaque, &detail, paths);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
+#endif
 #endif
 	}
 	preview.emitters[i].handle = NULL;
@@ -974,6 +1038,10 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	remixapi_MaterialDetailEXT detail = {0};
 	remixapi_MaterialBakedIrradianceEXT baked = {0};
 	wchar_t uri[24], baked_uri[24], paths[3][24];
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	remixapi_MaterialNormalRepeatEXT normal = {0};
+	wchar_t bump_path[24];
+#endif
 	unsigned int chart, i;
 
 	if (!bitmap || !texture->handle)
@@ -999,6 +1067,9 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	opaque.alphaTestType = material->alpha_tested ? 4 : 7;
 	opaque.alphaReferenceValue = 0x7f;
 	bind_texture_details(texture, &opaque, &detail, paths);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
+#endif
 	baked.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT;
 	baked.texture = baked_uri;
 	baked.pNext = opaque.pNext;
@@ -1046,6 +1117,10 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	remixapi_MaterialDetailEXT detail = {0};
 	wchar_t paths[3][24];
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	remixapi_MaterialNormalRepeatEXT normal = {0};
+	wchar_t bump_path[24];
+#endif
 #endif
 	wchar_t uri[24];
 
@@ -1085,6 +1160,9 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 		info.albedoTexture = uri;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		bind_texture_details(texture, &opaque, &detail, paths);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
+#endif
 #endif
 		status(preview.api.CreateMaterial(&info, &texture->material[alpha]), "bind base bitmap");
 	}
@@ -1238,6 +1316,9 @@ static int upload_bsp(const struct structure_bsp *structure)
 	{
 		preview.texture_count = 0;
 		preview.layered_textures = 0;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+		preview.bump_textures = 0;
+#endif
 		free(upload);
 		platform_log("OpenRemix preview: map %s BSP %d, keeping native baked lighting (no traceable lights)",
 			preview.map, preview.bsp);
@@ -1261,6 +1342,9 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (mesh)
 		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u texture bytes, %u coarser textures, %u uploaded mip levels, %u generated base mip chains, %u layered textures, %u radiosity materials)",
 			upload->textured, upload->count, preview.texture_bytes, preview.mipmapped_textures, preview.texture_levels, preview.generated_base_mips, preview.layered_textures, preview.emitter_count);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+		platform_log("OpenRemix preview: native environment bump maps on %u material textures", preview.bump_textures);
+#endif
 	if (mesh && preview.baked_scene)
 		platform_log("OpenRemix preview: native irradiance in %u of %u opaque BSP sections (%s)",
 			preview.baked_sections, upload->count, upload->bsp_double_sided ? "mixed sidedness" : "front faces");

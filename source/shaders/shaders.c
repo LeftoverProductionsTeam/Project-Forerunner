@@ -200,7 +200,11 @@ struct shader_environment_diffuse_properties
 	short pad_micro;
 	real micro_scale;
 	struct tag_reference micro;
-	byte reserved_before_texture_animation[0x44];
+	byte reserved_before_bump[0x18];
+	real bump_scale;
+	struct tag_reference bump_map;
+	real_vector2d runtime_bump_scale;
+	byte reserved_before_texture_animation[0x10];
 	short u_animation_function;
 	short pad_u_animation;
 	real u_animation_period;
@@ -300,7 +304,12 @@ boolean shader_environment_get_detail(const struct shader *shader, struct shader
 	detail->micro_function = diffuse->micro_function;
 	detail->blended = environment->type != 0;
 	detail->rescale = TEST_FLAG(diffuse->flags, 0);
-	return detail->groups[0] != NONE || detail->groups[1] != NONE || detail->groups[2] != NONE;
+	detail->bump_group = diffuse->bump_map.index;
+	detail->bump_repeat = diffuse->runtime_bump_scale;
+	if (!(detail->bump_repeat.i > 0.f && detail->bump_repeat.j > 0.f))
+		detail->bump_repeat = (real_vector2d){diffuse->bump_scale, diffuse->bump_scale};
+	return detail->bump_group != NONE ||
+		detail->groups[0] != NONE || detail->groups[1] != NONE || detail->groups[2] != NONE;
 }
 
 short shader_get_vertex_shader_permutation(
