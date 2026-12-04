@@ -2272,6 +2272,9 @@ int main(int argc,char **argv)
   long craft=dropship_handles[faction],loot;
   boolean split_routes=!strncmp(case_name,"transport-called-split",22);
   boolean managed_call=!strcmp(case_name,"transport-called-managed-detour");
+  boolean spirit_return=!strcmp(case_name,"transport-spirit-return");
+  boolean retry_return=!strcmp(case_name,"transport-pelican-return-retry");
+  boolean managed_return=spirit_return||retry_return||!strcmp(case_name,"transport-pelican-return");
   boolean stash_space=!strcmp(case_name,"transport-stash-space");
   if(stash_space) {
    struct gear_record filled;
@@ -2355,12 +2358,11 @@ int main(int argc,char **argv)
     strcpy(authored_groups[0].name,authored_groups[10].name);authored_groups[10].name[0]=0;
    }
   }
-  if(!strcmp(case_name,"transport-spirit-return")||!strcmp(case_name,"transport-pelican-return")) {
-   boolean spirit=!strcmp(case_name,"transport-spirit-return");
-   scenario.trigger_volumes.count=5;strcpy(volumes[4].name,spirit?"spirit_return":"pelican_return");
+  if(managed_return) {
+   scenario.trigger_volumes.count=5;strcpy(volumes[4].name,spirit_return?"spirit_return":"pelican_return");
    scenario.device_groups.count=12;scenario.device_groups.address=authored_groups;
-   strcpy(authored_groups[10].name,spirit?"extraction_spirit_boarded":"extraction_pelican_boarded");
-   strcpy(authored_groups[11].name,spirit?"extraction_spirit_landed":"extraction_pelican_landed");
+   strcpy(authored_groups[10].name,spirit_return?"extraction_spirit_boarded":"extraction_pelican_boarded");
+   strcpy(authored_groups[11].name,spirit_return?"extraction_spirit_landed":"extraction_pelican_landed");
   }
   if(!strcmp(case_name,"transport-binding"))names[3].runtime_object_type=0;
   if(!strcmp(case_name,"transport-duplicate"))strcpy(names[4].name,"extraction_pelican");
@@ -2504,8 +2506,8 @@ int main(int argc,char **argv)
    CHECK(!unit_try_and_exit_seat(unit_handles[0]),"native exit reported an already detached vehicle");
    return 0;
   }
-  if(!strcmp(case_name,"transport-spirit-return")||!strcmp(case_name,"transport-pelican-return")) {
-   short faction=!strcmp(case_name,"transport-spirit-return")?1:0;
+  if(managed_return) {
+   short faction=spirit_return?1:0;
    long transport=dropship_handles[faction];
    struct unit_datum *ship=&dropships[faction];
    strcpy(transport_scripts[0].name,faction?"forerunner_spirit_complete":"forerunner_pelican_complete");
@@ -2610,6 +2612,7 @@ int main(int argc,char **argv)
    ship->object.translational_velocity.i=.007f;advance(1);
    CHECK(run(faction)->phase==_extraction_ready&&!transport_wakes[faction],"rolling in the pad bypassed native landing");
    ship->unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+   if(retry_return) publish_failure=TRUE;
    for(a=0;a<3;a++) {
     real_vector3d force={0.f,0.f,1.f};
     vehicle_apply_return_pad_brake(transport,ship,1000.f,&force);
@@ -2618,9 +2621,25 @@ int main(int argc,char **argv)
     advance(1);
     if(a<2)CHECK(run(faction)->phase==_extraction_ready,"braking bypassed native landing speed");
    }
+   if(retry_return) {
+    real_vector3d force={0.f,0.f,1.f};
+    CHECK(run(faction)->phase==_extraction_settling && !transport_wakes[faction],
+     "failed bank did not leave the seated passenger awaiting recovery");
+    vehicle_apply_return_pad_brake(transport,ship,1000.f,&force);
+    CHECK(force.i<0.f && force.k==1.f,"the return-pad brake released before the bank retry");
+    units[faction].object.parent_object_index=NONE;
+    CHECK(!extraction_transport_brake_at_pad(transport),"an empty craft braked during a retry");
+    units[faction].object.parent_object_index=transport;
+    publish_failure=FALSE;advance(TICKS_PER_SECOND);
+   }
    CHECK(run(faction)->phase==_extraction_returned&&transport_wakes[faction]==1&&run(faction)->gear.record.count==1,
     "aircraft arrival did not bank recovered gear and release its passengers");
    CHECK(!extraction_transport_brake_at_pad(transport),"settled evacuation left the brake active");
+   if(retry_return) {
+    advance(TICKS_PER_SECOND);
+    CHECK(run(faction)->gear.record.extractions==1 && run(faction)->gear.record.count==1 &&
+     transport_wakes[faction]==1,"retry repeated the extraction reward or transport completion");
+   }
    ship->object.up.k=.947f;
    ship->object.flags|=FLAG(_object_at_rest_bit);
    ship->object.translational_velocity.i=.0001f;advance(1);

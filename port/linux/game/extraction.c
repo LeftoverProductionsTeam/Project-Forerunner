@@ -380,7 +380,9 @@ boolean extraction_mode_selected(void)
 			extraction.native_mode_checked = TRUE;
 			extraction.authored_extraction =
 				scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE &&
-				scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE;
+				(scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE ||
+				 (scenario_object_name_index_from_string(global_scenario, "extraction_pelican_activate") != NONE &&
+				  scenario_object_name_index_from_string(global_scenario, "extraction_spirit_activate") != NONE));
 		}
 		return extraction.authored_extraction;
 	}
@@ -4331,7 +4333,9 @@ boolean extraction_transport_brake_at_pad(long vehicle_index)
 		for (index = 0; index < NUMBEROF(extraction_runs); index++)
 		{
 			struct extraction_run const *run = &extraction_runs[index];
-			if (run->phase == _extraction_ready && run->dropship == vehicle_index)
+			/* A seated crew still needs the pad while a durable bank retries. */
+			if ((run->phase == _extraction_ready || run->phase == _extraction_settling) &&
+				run->dropship == vehicle_index)
 			{
 				struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(run->unit, _object_mask_biped);
 				if (unit && extraction_player_dropship(unit) == vehicle_index)

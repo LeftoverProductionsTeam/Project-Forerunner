@@ -281,7 +281,7 @@ def test_native_squad_negative_control(before, after, case):
 @pytest.mark.parametrize('case', [
     'transport-loop', 'transport-covenant', 'transport-binding', 'transport-duplicate',
     'transport-hover-pelican', 'transport-hover-spirit', 'transport-landed-loop', 'transport-landed-egress', 'transport-landed-alias', 'transport-spirit-return',
-    'transport-pelican-return', 'transport-authored-high-slot', 'regional-hub-briefing',
+    'transport-pelican-return', 'transport-pelican-return-retry', 'transport-authored-high-slot', 'regional-hub-briefing',
     'regional-ground-evacuation', 'regional-ground-guidance', 'regional-passenger-guidance', 'regional-lan-ownership',
     'transport-admission-factions', 'transport-admission-npc', 'transport-admission-authority',
     'transport-admission-owner', 'transport-admission-death', 'transport-admission-ordinary', 'transport-admission-occupied',
@@ -322,9 +322,9 @@ def test_native_forced_exit_clears_crew_before_detach():
 
 def test_failed_native_consume_suspends_same_tick_crew_settlement():
     fault = (
-        'if (!game_modes_inventory_capture(player_index, &current) || memcmp(&current, inventory, sizeof(current))) return FALSE;',
+        'if (!game_modes_inventory_capture(player_index, &current) || memcmp(&current, expected, sizeof(current)) ||',
         'if (player_index == player_handles[0]) return FALSE;\n\t'
-        'if (!game_modes_inventory_capture(player_index, &current) || memcmp(&current, inventory, sizeof(current))) return FALSE;',
+        'if (!game_modes_inventory_capture(player_index, &current) || memcmp(&current, expected, sizeof(current)) ||',
     )
     status, output = run(build('extraction', generated(fault=fault)), 'transport-callback-settlement-fault')
     assert status == 0, output
