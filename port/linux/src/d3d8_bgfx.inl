@@ -6363,7 +6363,7 @@ static BOOL bg_initialize(void)
 #ifdef HALO_OPENXR
 		/* Both headset families use one Vulkan/OpenXR device. Flat-screen
 		   renderer selection is unchanged when VR is off. */
-		type = config_boolean("vr.enabled") ? BGFX_RENDERER_TYPE_VULKAN :
+		type = vr_openxr_renderer_requested() ? BGFX_RENDERER_TYPE_VULKAN :
 			strcmp(config_string("display.renderer"), "d3d11") == 0 ? BGFX_RENDERER_TYPE_DIRECT3D11 :
 			BGFX_RENDERER_TYPE_VULKAN;
 #else

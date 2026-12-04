@@ -45,6 +45,8 @@ struct vr_openxr_frame
 };
 
 int vr_openxr_requested(void);
+/* Prefer the desktop renderer unless the requested headset passed preflight. */
+int vr_openxr_renderer_requested(void);
 /* The render thread owns the complete wait/begin/acquire/release/end sequence.
    End every begun frame, even if tracking is invalid or no image is rendered. */
 int vr_openxr_frame_begin(struct vr_openxr_frame *frame);

@@ -136,7 +136,7 @@ static int prepare(void)
 	vr.loader = LoadLibraryExW(L"openxr_loader.dll", NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 	if (!vr.loader)
 	{
-		platform_log("OpenXR: loader unavailable; flat-screen Vulkan remains available");
+		platform_log("OpenXR: loader unavailable; using the configured desktop renderer");
 		goto failed;
 	}
 	get_xr_proc = (PFN_xrGetInstanceProcAddr)GetProcAddress(vr.loader, "xrGetInstanceProcAddr");
@@ -181,6 +181,11 @@ failed:
 	vr_openxr_vulkan_shutdown();
 	vr.attempted = 1;
 	return 0;
+}
+
+int vr_openxr_renderer_requested(void)
+{
+	return vr_openxr_requested() && prepare();
 }
 
 int vr_openxr_vulkan_prepared(void) { return vr.prepared; }

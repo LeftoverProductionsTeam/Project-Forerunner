@@ -2925,8 +2925,8 @@ BOOL platform_bgfx_chosen(void)
 	const char *renderer = config_string("display.renderer");
 
 #ifdef HALO_OPENXR
-	/* The optional headset path shares the existing Vulkan renderer. */
-	if (config_boolean("vr.enabled"))
+	/* Choose Vulkan for VR only when the runtime and headset are available. */
+	if (vr_openxr_renderer_requested())
 		return TRUE;
 #endif
 #ifdef _WIN32
