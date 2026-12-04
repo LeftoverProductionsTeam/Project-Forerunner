@@ -3331,8 +3331,10 @@ void network_game_server_client_machine_game_loading_complete(
 		struct network_game_server_client_machine *client_machine =
 			&server->client_machines[client_machine_index];
 
-		/* (the machines in the game: not a connection that has not joined) */
+		/* A pending downloader never received the start message. Its
+		 * transfer may end before the other machines finish loading. */
 		if (network_game_server_client_machine_is_joined_to_game(server, client_machine) &&
+			!network_game_server_map_pending[client_machine_index] &&
 			!map_share_machine_needs_map(client_machine->machine_index) &&
 			!TEST_FLAG(client_machine->flags, _network_client_machine_level_loaded_bit))
 		{
@@ -3375,6 +3377,7 @@ static void network_game_server_check_loading_complete(
 			&server->client_machines[client_machine_index];
 
 		if (network_game_server_client_machine_is_joined_to_game(server, client_machine) &&
+			!network_game_server_map_pending[client_machine_index] &&
 			!map_share_machine_needs_map(client_machine->machine_index) &&
 			!TEST_FLAG(client_machine->flags, _network_client_machine_level_loaded_bit))
 		{
@@ -6928,6 +6931,7 @@ static boolean network_game_server_idle_pregame_tasks(
 					!TEST_FLAG(
 						server->client_machines[i].flags,
 						_network_client_machine_level_loaded_bit) &&
+					!network_game_server_map_pending[i] &&
 					!map_share_machine_needs_map(server->client_machines[i].machine_index))
 				{
 					char ascii_name[MAXIMUM_MACHINE_NAME_LENGTH];
