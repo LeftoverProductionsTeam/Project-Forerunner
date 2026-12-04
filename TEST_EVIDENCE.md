@@ -1089,6 +1089,17 @@ isolated trial and is outside this release.
 
 ## Original Zombie Apocalypse native checks
 
+On master `2ea35f7eee`, private Windows LAN play opened the same `12649191`
+MCC13 map through the Zombies menu with two peers. Their readback agreed on
+519 live AI units, 371 moving units, 185 damaged units and 148 enemy deaths.
+It also showed 180 shared living carrier exits and 32 recoveries from apparent
+death. The strict snapshot check flagged 30 position differences, all on
+unparented bodies already dead on both peers. Neither peer entered postgame
+before the test timed out. Demo-equivalent infection and target choice remain
+unverified because the original version-6 Demo cache cannot load in this
+runtime. The previously accepted ten-minute round below still applies to its
+pinned build. See `build/zombie-lan-verified-b6172c81/current-original-parity-round.json`.
+
 Win64 `8f1adfb7` (master `c2187220b`) kept the private LAN server alive
 when opening Game Type from Server Setup. Previously opening the rules
 picker disposed the server and left Start Game unusable. Two local LAN
