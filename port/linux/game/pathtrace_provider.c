@@ -55,9 +55,10 @@ extern void platform_log(const char *format, ...);
 enum
 {
 	maximum_preview_material_sections = 1024,
-	maximum_preview_textures = 128,
+	maximum_preview_auxiliary_bitmaps = 128,
 	maximum_preview_texture_side = 1024,
 	maximum_preview_texture_bytes = 32 * 1024 * 1024,
+	preview_texture_layer_reserve = 2 * 1024 * 1024,
 	maximum_preview_local_lights = MAXIMUM_LIGHTS_PER_WINDOW,
 	maximum_preview_fixture_triangles = 512
 };
@@ -128,7 +129,7 @@ static struct
 	} local_lights[maximum_preview_local_lights];
 	unsigned int local_light_count;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
-	struct preview_detail_bitmap detail_bitmaps[maximum_preview_textures];
+	struct preview_detail_bitmap detail_bitmaps[maximum_preview_auxiliary_bitmaps];
 	unsigned int detail_bitmap_count;
 #endif
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
@@ -156,7 +157,7 @@ static struct
 	PFN_remixapi_RemoveSceneInstancesEXT remove_scene_instances;
 	uint64_t scene_instance;
 #endif
-	struct preview_texture textures[maximum_preview_textures];
+	struct preview_texture textures[maximum_preview_material_sections];
 	struct
 	{
 		long shader;
@@ -632,7 +633,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	if (!*scene_emits && emissive_radiosity(material))
 		*scene_emits = TRUE;
 	if (material->diffuse_group == NONE || material->diffuse_bitmap == NONE ||
-		preview.texture_count == maximum_preview_textures)
+		preview.texture_count == NUMBEROF(preview.textures))
 		return TRUE;
 	i = find_texture(material, &layers);
 	if (i != preview.texture_count)
@@ -825,7 +826,8 @@ static void strengthen_environment_bump(pixel32 *pixels, unsigned int count)
 	}
 }
 
-static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, int normal_map)
+static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, int normal_map,
+	unsigned int budget)
 {
 	struct preview_texture source = {0};
 	remixapi_TextureInfo info = {0};
@@ -849,7 +851,7 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, i
 	while (generate_mips && MAX(source.width, source.height) >> source.maximum_mip > 1)
 		++source.maximum_mip;
 	bytes = texture_size(&source);
-	if (bytes > maximum_preview_texture_bytes - preview.texture_bytes)
+	if (preview.texture_bytes > budget || bytes > budget - preview.texture_bytes)
 		return NONE;
 	source.maximum_mip = 0;
 	pixels = malloc(texture_size(&source));
@@ -917,7 +919,7 @@ static int plan_baked_chart(void *context, const struct pathtrace_material *mate
 	struct bitmap_data *bitmap;
 	(void)context;
 	if (material->opaque && material->diffuse_group != NONE && (bitmap = baked_chart(material)) != NULL)
-		upload_data_bitmap(bitmap, FALSE, FALSE);
+		upload_data_bitmap(bitmap, FALSE, FALSE, maximum_preview_texture_bytes);
 	return TRUE;
 }
 #endif
@@ -948,14 +950,14 @@ static void upload_texture_details(struct preview_texture *texture)
 			continue;
 		texture->detail_repeat[i][0] = u;
 		texture->detail_repeat[i][1] = v;
-		texture->detail_bitmap[i] = upload_data_bitmap(bitmap, TRUE, FALSE);
+		texture->detail_bitmap[i] = upload_data_bitmap(bitmap, TRUE, FALSE, maximum_preview_texture_bytes);
 		layered |= texture->detail_bitmap[i] != NONE;
 	}
 	preview.layered_textures += layered;
 }
 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
-static void upload_texture_bump(struct preview_texture *texture)
+static void upload_texture_bump(struct preview_texture *texture, unsigned int budget)
 {
 	const struct shader_environment_detail *detail = &texture->detail;
 	struct bitmap_data *bitmap = texture->layers.bump;
@@ -968,7 +970,7 @@ static void upload_texture_bump(struct preview_texture *texture)
 	if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
 		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
 		return;
-	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE, TRUE);
+	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE, TRUE, budget);
 	preview.bump_textures += texture->bump_bitmap != NONE;
 }
 
@@ -1017,12 +1019,34 @@ static void bind_texture_details(const struct preview_texture *texture,
  * the budget in BSP material order. */
 static void upload_planned_textures(void)
 {
-	unsigned int i, total = preview.texture_bytes;
+	unsigned int i, base_budget = maximum_preview_texture_bytes;
+	uint64_t total = preview.texture_bytes;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+	int has_detail = FALSE, has_bumps = FALSE;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	unsigned int bump_budget;
+#endif
+#endif
 
 	for (i = 0; i < preview.texture_count; i++)
-		if (!preview.textures[i].shared_base)
-			total += texture_size(&preview.textures[i]);
-	while (total > maximum_preview_texture_bytes)
+	{
+		const struct preview_texture *texture = &preview.textures[i];
+		if (!texture->shared_base)
+			total += texture_size(texture);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+		has_detail |= texture->layers.detail[0] || texture->layers.detail[1] || texture->layers.detail[2];
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+		has_bumps |= preview.bump_supported && texture->layers.bump;
+#endif
+#endif
+	}
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+	/* Leave room for authored layers on crowded BSPs, under the same total
+	 * budget. Small scenes keep the top level of every base image. */
+	if (has_detail || has_bumps)
+		base_budget -= preview_texture_layer_reserve;
+#endif
+	while (total > base_budget)
 	{
 		struct preview_texture *largest = NULL;
 		unsigned int largest_size = 0;
@@ -1049,8 +1073,8 @@ static void upload_planned_textures(void)
 	{
 		struct preview_texture *texture = &preview.textures[i];
 		unsigned int extra = base_bitmap_upload_size(texture) - texture_size(texture);
-		if (!texture->shared_base && extra && total <= maximum_preview_texture_bytes &&
-			extra <= maximum_preview_texture_bytes - total)
+		if (!texture->shared_base && extra && total <= base_budget &&
+			extra <= base_budget - total)
 		{
 			texture->generate_base_mips = TRUE;
 			total += extra;
@@ -1059,13 +1083,17 @@ static void upload_planned_textures(void)
 	for (i = 0; i < preview.texture_count; ++i)
 		upload_texture(&preview.textures[i]);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
-	for (i = 0; i < preview.texture_count; ++i)
-	{
-		upload_texture_details(&preview.textures[i]);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
-		upload_texture_bump(&preview.textures[i]);
+	/* Let authored normals have first choice, while leaving a share of
+	 * the reserve for detail color when the BSP uses both. */
+	bump_budget = maximum_preview_texture_bytes;
+	if (has_detail && preview.texture_bytes > maximum_preview_texture_bytes - 2 * preview_texture_layer_reserve)
+		bump_budget -= preview_texture_layer_reserve / 4;
+	for (i = 0; i < preview.texture_count; ++i)
+		upload_texture_bump(&preview.textures[i], bump_budget);
 #endif
-	}
+	for (i = 0; i < preview.texture_count; ++i)
+		upload_texture_details(&preview.textures[i]);
 #endif
 }
 
