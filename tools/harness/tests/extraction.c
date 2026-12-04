@@ -2551,6 +2551,7 @@ int main(int argc,char **argv)
    CHECK(!extraction_transport_brake_at_pad(transport),"boardable idle aircraft acquired return braking");
    {
     short call_group=extraction.dropship_call_groups[faction];
+    short call_bsp=fixture_control_bsp;
     real_vector3d force={0.f,0.f,1.f};
     extraction.dropship_call_groups[faction]=12;
     ship->unit.flags|=FLAG(_unit_not_enterable_by_player_bit);
@@ -2566,6 +2567,16 @@ int main(int argc,char **argv)
     fixture_unit_bsp=9;
     CHECK(!extraction_transport_brake_at_pad(transport),"empty aircraft braked at matching coordinates in the wrong BSP");
     fixture_unit_bsp=10;
+    ship->object.position.x=20.f;
+    fixture_control_bsp=9;
+    CHECK(!extraction_transport_brake_at_pad(transport),"field brake ignored the call control's BSP");
+    fixture_control_bsp=10;
+    CHECK(extraction_transport_brake_at_pad(transport),"locked aircraft could not brake during a ground pickup");
+    extraction.dropship_hover_transfer[faction]=TRUE;
+    CHECK(!extraction_transport_brake_at_pad(transport),"ground braking interfered with a hover pickup");
+    extraction.dropship_hover_transfer[faction]=FALSE;
+    fixture_control_bsp=call_bsp;
+    ship->object.position.x=7.f;
     ship->unit.flags&=~FLAG(_unit_not_enterable_by_player_bit);
     ship->unit.control_flags=0;
     ship->object.translational_velocity.i=0.f;

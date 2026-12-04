@@ -4343,12 +4343,12 @@ boolean extraction_transport_brake_at_pad(long vehicle_index)
 	for (faction = 0; faction < NUMBEROF(extraction.dropship_return_zones); faction++)
 	{
 		short zone = extraction.dropship_return_zones[faction];
-		boolean native_return = FALSE;
+		boolean native_touchdown = FALSE;
 		if (zone == NONE)
 			continue;
-		/* Managed native routes lock the cabin for the return, even after
-		 * insertion or an abandoned pickup. The pilot still has to command
-		 * a grounded touchdown before vehicle physics applies the brake. */
+		/* Managed native routes lock the cabin on approach, including empty
+		 * flights. The pilot still has to command a grounded touchdown
+		 * before vehicle physics applies the brake. */
 		if (extraction.dropship_landing_groups[faction] != NONE &&
 			extraction.dropship_boarding_groups[faction] != NONE && extraction.dropship_call_groups[faction] != NONE &&
 			extraction.dropship_names[faction] != NONE &&
@@ -4357,12 +4357,15 @@ boolean extraction_transport_brake_at_pad(long vehicle_index)
 		{
 			struct unit_datum const *ship =
 				object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle);
-			native_return = ship && TEST_FLAG(ship->unit.flags, _unit_not_enterable_by_player_bit);
+			native_touchdown = ship && TEST_FLAG(ship->unit.flags, _unit_not_enterable_by_player_bit);
 		}
-		if ((!native_return && extraction.dropship_evacuating[faction] != vehicle_index) ||
+		if (native_touchdown && !extraction.dropship_hover_transfer[faction] &&
+			extraction_transport_at_field(faction, vehicle_index))
+			return TRUE;
+		if ((!native_touchdown && extraction.dropship_evacuating[faction] != vehicle_index) ||
 			!extraction_transport_at_return(faction, vehicle_index))
 			continue;
-		if (native_return)
+		if (native_touchdown)
 			return TRUE;
 		for (index = 0; index < NUMBEROF(extraction_runs); index++)
 		{
