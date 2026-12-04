@@ -21,6 +21,13 @@ OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLi
 RECEIPT = ".forerunner-playtest.json"
 MEGAWORLD_REGIONS = 19
 REGIONAL_POOLS_FEATURE = "extraction.regional_pools.v1"
+REGIONAL_POOLS_QUANTITIES_FEATURE = "extraction.regional_pools.v2"
+# These bounds match the native pool reader in ui_map_list.c and extraction.h.
+EXTRACTION_POOL_BSPS_MAXIMUM = 16
+EXTRACTION_POOL_STARTS_MAXIMUM = 1536
+EXTRACTION_POOL_DRAW_MAXIMUM = 8
+EXTRACTION_POOL_ITEM_ROWS_MAXIMUM = 1024
+EXTRACTION_POOL_ENCOUNTERS_MAXIMUM = 128
 
 
 def payload_name(name):
@@ -100,7 +107,8 @@ def close_playtest(root, current):
 def check_pooled_megaworld_receipt(receipt, name):
     features = receipt.get("requiredNativeFeatures", [])
     pools = receipt.get("extractionPools")
-    has_pools_feature = isinstance(features, list) and REGIONAL_POOLS_FEATURE in features
+    extended = isinstance(features, list) and REGIONAL_POOLS_QUANTITIES_FEATURE in features
+    has_pools_feature = extended or (isinstance(features, list) and REGIONAL_POOLS_FEATURE in features)
     if pools is None and not has_pools_feature:
         return False
     if (receipt.get("mode") != "extraction" or receipt.get("scenarioType") != 1
@@ -109,7 +117,19 @@ def check_pooled_megaworld_receipt(receipt, name):
         raise ValueError(f"Keep partial Extraction pools in private staging: {name}")
 
     region_ids = set()
-    assigned_rows = {field: set() for field in ("playerStarts", "weapons", "vehicles")}
+    assigned_rows = {field: set() for field in ("playerStarts", "weapons", "vehicles", "encounters")}
+    # Weapons and equipment use the same scenario equipment table.
+    assigned_rows["equipment"] = assigned_rows["weapons"]
+    minimum_rows = {"playerStarts": 2, "weapons": 3, "vehicles": 1}
+    row_limits = {
+        "playerStarts": EXTRACTION_POOL_STARTS_MAXIMUM,
+        "weapons": EXTRACTION_POOL_ITEM_ROWS_MAXIMUM,
+        "equipment": EXTRACTION_POOL_ITEM_ROWS_MAXIMUM,
+        "vehicles": EXTRACTION_POOL_ITEM_ROWS_MAXIMUM,
+        "encounters": EXTRACTION_POOL_ENCOUNTERS_MAXIMUM,
+    }
+    if extended:
+        minimum_rows.update({"equipment": 0, "encounters": 0})
     for region in pools:
         if not isinstance(region, dict):
             raise ValueError(f"Invalid Extraction pool region: {name}")
@@ -117,10 +137,22 @@ def check_pooled_megaworld_receipt(receipt, name):
         if not isinstance(region_id, str) or not region_id.strip() or region_id in region_ids:
             raise ValueError(f"Extraction needs nineteen distinct region identities: {name}")
         region_ids.add(region_id)
-        for field, minimum in (("playerStarts", 2), ("weapons", 3), ("vehicles", 1)):
+        quantities = {}
+        if extended:
+            bsp_index = region.get("bspIndex")
+            if type(bsp_index) is not int or not 0 <= bsp_index < EXTRACTION_POOL_BSPS_MAXIMUM:
+                raise ValueError(f"Invalid BSP for Extraction region {region_id}: {name}")
+            quantities = region.get("quantities")
+            if (not isinstance(quantities, dict)
+                    or quantities.keys() != {"weapons", "equipment", "vehicles", "encounters"}
+                    or any(type(value) is not int or not 0 <= value <= EXTRACTION_POOL_DRAW_MAXIMUM
+                           for value in quantities.values())):
+                raise ValueError(f"Invalid draw quantities for Extraction region {region_id}: {name}")
+        for field, minimum in minimum_rows.items():
             rows = region.get(field)
-            if (not isinstance(rows, list) or len(rows) < minimum
+            if (not isinstance(rows, list) or len(rows) < max(minimum, quantities.get(field, 0))
                     or any(type(row) is not int or row < 0 for row in rows)
+                    or (extended and any(row >= row_limits[field] for row in rows))
                     or (field == "playerStarts" and len(rows) != minimum)
                     or len(set(rows)) != len(rows) or assigned_rows[field].intersection(rows)):
                 raise ValueError(f"Missing, invalid, or shared {field} for Extraction region {region_id}: {name}")

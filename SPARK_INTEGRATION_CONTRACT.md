@@ -1804,8 +1804,10 @@ crossings both ways at the repaired Ice Fields and Carousel switches on the priv
 b5178c77 cache. See the exact pairing and log path in [TEST_EVIDENCE.md](TEST_EVIDENCE.md).
 Spark editor presentation and full vehicle traversal are pending.
 
-A pooled MegaWorld receipt uses the existing `extraction.regional_pools.v1`
-feature and `extractionPools` records. Promotion through the managed Windows
+A pooled MegaWorld receipt declares `extraction.regional_pools.v1` or
+`extraction.regional_pools.v2` and supplies `extractionPools` records.
+Version 2 adds equipment and encounters with per-category draw counts.
+Promotion through the managed Windows
 playtest requires nineteen distinct logical region IDs. Use
 `--production-megaworld` to require the complete receipt in the staged release. Each needs two
 authored starts, at least three candidate weapon rows, and at least one
