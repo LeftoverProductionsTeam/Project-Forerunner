@@ -445,6 +445,10 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	/* Zero indirect bounces keeps the primary and direct-light shadow rays.
 	 * Two indirect bounces keep traced color transfer with a bounded cost. */
 	if (!status(preview.api.SetConfigVariable("rtx.native.backend", "pathtrace"), "select traced rendering") ||
+		/* A skylit BSP can also contain rooms with small, nearby fixtures.
+		 * Sample their solid angle without adding shadow rays. */
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.emissiveSolidAngleSampling", "1"),
+			"sample nearby area lights") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp", "4.0"), "limit direct light outliers") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp", "1.5"), "limit bounce light outliers") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces", indirect_light ? "2" : "0"),
@@ -1695,9 +1699,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp",
 			use_baked ? "0.45" : "4.0"), "bound direct light outliers") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp",
-			use_baked && preview.indirect_light ? "0.15" : "1.5"), "bound indirect light outliers") ||
-		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.emissiveSolidAngleSampling",
-			use_baked ? "1" : "0"), "sample nearby area lights")))
+			use_baked && preview.indirect_light ? "0.15" : "1.5"), "bound indirect light outliers")))
 		return pathtrace_provider_error;
 	rewound = tick < preview.last_tick;
 	new_scene = preview.structure != structure || preview.bsp != bsp || preview.baked_scene != use_baked ||
