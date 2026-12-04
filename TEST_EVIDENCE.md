@@ -1120,6 +1120,16 @@ isolated trial and is outside this release.
 
 ## Original Zombie Apocalypse native checks
 
+An Invader comparison of Demo b38f3550 and shipped MCC 12649191 independently
+confirmed that the three carrier tags and their three spawner weapon tags lost
+the Demo's sniper ammunition collision reference. The standard carrier uses
+the recovery animation graph. A separate shotgun-equipped Evolved variant is
+absent, while the unarmed Evolved variant used by the existing spawner survives.
+The absent variant's gameplay role is still unproven. The extracted comparison
+confirmed tag differences and made no changes to either original cache. Invader
+could not fully extract the original Demo scenario. Keep this separate from
+prior native gameplay acceptance and from the independent collision control.
+
 On master `2ea35f7eee`, private Windows LAN play opened the same `12649191`
 MCC13 map through the Zombies menu with two peers. Their readback agreed on
 519 live AI units, 371 moving units, 185 damaged units and 148 enemy deaths.

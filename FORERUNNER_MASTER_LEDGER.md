@@ -2,6 +2,21 @@
 
 Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
+## Flagship acceptance
+
+MegaWorld Extraction and original Zombie Apocalypse are the primary Spark
+authoring and Forerunner multiplayer acceptance experiences. Keep Relay Foundry
+and other isolated maps as regression fixtures. The original master directives
+remain in scope.
+
+- MegaWorld Extraction needs an authored combined handoff with reliable
+  passenger recall and return, usable faction access, and the missing squad
+  objective binding. Continue runtime work against the existing regional,
+  inventory, and progression systems.
+- Zombie Apocalypse retains original map behavior as the target. Compare the
+  owned Demo with the shipped map before changing gameplay. Preserve the working
+  carrier spawning and multiplayer AI exchange.
+
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
   engine failures. Final acceptance requires the Spark-authored compact
   hex-cluster map with underground interiors. Engine work now focuses on
