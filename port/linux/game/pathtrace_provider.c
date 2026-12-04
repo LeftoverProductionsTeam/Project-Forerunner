@@ -828,27 +828,38 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, i
 	remixapi_TextureInfo info = {0};
 	remixapi_TextureInfoGenerateMipsEXT mips = {0};
 	struct preview_detail_bitmap *detail_bitmap;
-	unsigned int i, bytes;
+	unsigned int i, bytes, maximum_source_mip = 0;
 	pixel32 *pixels;
 	int uploaded;
 
 	for (i = 0; i < preview.detail_bitmap_count; ++i)
 		if (preview.detail_bitmaps[i].bitmap == bitmap && preview.detail_bitmaps[i].normal_map == normal_map)
 			return (short)i;
-	if (i == NUMBEROF(preview.detail_bitmaps))
+	if (i == NUMBEROF(preview.detail_bitmaps) || preview.texture_bytes > budget)
 		return NONE;
 	source.bitmap = bitmap;
 	source.width = bitmap->width;
 	source.height = bitmap->height;
 #ifdef HALO_BGFX
 	source.mcc_resource = mcc_texture_cache_get(bitmap, TRUE);
+	if (normal_map && source.mcc_resource)
+		maximum_source_mip = rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap);
 #endif
 	while (generate_mips && MAX(source.width, source.height) >> source.maximum_mip > 1)
 		++source.maximum_mip;
-	bytes = texture_size(&source);
-	if (preview.texture_bytes > budget || bytes > budget - preview.texture_bytes)
-		return NONE;
-	source.maximum_mip = 0;
+	maximum_source_mip = MIN(maximum_source_mip, source.maximum_mip);
+	/* Dense BSPs can still show bump relief from a smaller authored mip
+	 * when the full-resolution normal would exceed the texture budget. */
+	for (;; ++source.mip)
+	{
+		bytes = texture_size(&source);
+		if ((MAX(source.width, source.height) >> source.mip) <= maximum_preview_texture_side &&
+			bytes <= budget - preview.texture_bytes)
+			break;
+		if (source.mip == maximum_source_mip)
+			return NONE;
+	}
+	source.maximum_mip = source.mip;
 	pixels = malloc(texture_size(&source));
 	if (!pixels)
 		return NONE;
@@ -856,8 +867,8 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, i
 	detail_bitmap->hash = 0x400000000ULL + (preview.mesh_generation << 16) + i;
 	info.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
 	info.hash = detail_bitmap->hash;
-	info.width = source.width;
-	info.height = source.height;
+	info.width = MAX(source.width >> source.mip, 1);
+	info.height = MAX(source.height >> source.mip, 1);
 	info.depth = 1;
 	info.mipLevels = 1;
 	info.format = REMIXAPI_FORMAT_B8G8R8A8_UNORM;
@@ -962,8 +973,7 @@ static void upload_texture_bump(struct preview_texture *texture, unsigned int bu
 	if (!preview.bump_supported || !texture->handle || !isfinite(u) || !isfinite(v) ||
 		u < 0.0001f || v < 0.0001f || u > 1024.0f || v > 1024.0f)
 		return;
-	if (!bitmap || bitmap->width <= 0 || bitmap->width > maximum_preview_texture_side ||
-		bitmap->height <= 0 || bitmap->height > maximum_preview_texture_side)
+	if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
 		return;
 	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE, TRUE, budget);
 	preview.bump_textures += texture->bump_bitmap != NONE;
