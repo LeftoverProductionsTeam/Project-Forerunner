@@ -51,7 +51,7 @@ CONTROLS = {
     "ignore-zero-mask": (("!structure_culling_tests || ", ""), "structure_culling_traverse", "walk-fallback"),
     "use-fog-far": (("rasterizer_globals.far_clip_distance", "render.camera.z_far"), "structure_culling_traverse", "walk-planes"),
     "skip-forward-normalization": (("scale_vector3d(&render.camera.forward, 1.0f / square_root(magnitude_squared3d(&render.camera.forward)),\n\t\t&planes[_structure_culling_frustum_plane_far].n);", "planes[_structure_culling_frustum_plane_far].n = render.camera.forward;"), "structure_culling_traverse", "walk-unit-forward"),
-    "drop-source-box": (("if (bucket->source_bounds && !render_frustum_cube_visible", "if (FALSE && bucket->source_bounds && !render_frustum_cube_visible"), "structure_culling_traverse", "source-fog-rejected"),
+    "drop-source-box": (("if (bucket->source_bounds && !source_visible)", "if (FALSE && bucket->source_bounds && !source_visible)"), "structure_culling_traverse", "source-fog-rejected"),
     "clamp-finer-box": (("render_frustum_cube_visible(frustum, bucket->source_bounds, FALSE)", "render_frustum_cube_visible(frustum, &bucket->bounds, FALSE)"), "structure_culling_traverse", "source-fog-straddling"),
     "triangles-in-portal-window": (("memcpy(planes, render.frustum.world_planes,", "memcpy(planes, frustum->world_planes,"), "structure_culling_traverse", "portal-window-subclusters-only"),
     "skip-profile-enter": (("profile_enter((*section));", ""), "structure_culling_traverse", "walk-profile"),
@@ -117,8 +117,10 @@ def generated(control=None):
     math = read("source/math/real_math.h")
     helpers = "\n".join(inline(math, name) for name in ["vector_from_points3d", "dot_product3d", "cross_product3d", "magnitude_squared3d", "scale_vector3d", "plane3d_distance_to_point"])
     helpers += "\n" + function(cameras, "render_frustum_cube_visible")
-    helpers += "\n" + function(read("source/structures/structure_visibility.c"), "structure_visibility_traverse_subclusters")
-    surface_walk = function(read("source/structures/structure_visibility.c"), "structure_visibility_compute")
+    visibility = read("source/structures/structure_visibility.c")
+    helpers += "\n" + function(visibility, "structure_visibility_collect_subclusters")
+    helpers += "\n" + function(visibility, "structure_visibility_traverse_subclusters")
+    surface_walk = function(visibility, "structure_visibility_compute")
     if control == "skip-missing-warning":
         surface_walk = mutated(surface_walk, *CONTROLS[control][0])
     surface_walk = surface_walk.split("profile_exit(render_structure_visibility_portal_traversal);", 1)[1]
