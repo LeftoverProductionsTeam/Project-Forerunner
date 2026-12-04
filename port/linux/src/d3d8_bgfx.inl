@@ -6248,6 +6248,13 @@ static BOOL bg_start(bgfx_renderer_type_t type, int width, int height)
 	}
 	bg_vulkan = type == BGFX_RENDERER_TYPE_VULKAN;
 	bg_d3d11 = type == BGFX_RENDERER_TYPE_DIRECT3D11;
+	if (bg_vulkan)
+	{
+		long frame_limit = config_integer("display.frames_in_flight");
+
+		/* bgfx clamps this request to its available command slots. */
+		init.swapChain.maxFrameLatency = (uint8_t)SDL_clamp(frame_limit, 0, UINT8_MAX);
+	}
 	init.swapChain.width = (uint32_t)width;
 	init.swapChain.height = (uint32_t)height;
 	init.reset = (uint32_t)bg_reset_flags();
