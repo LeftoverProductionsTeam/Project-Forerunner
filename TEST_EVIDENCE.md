@@ -2,6 +2,18 @@
 
 ## MegaWorld passenger and encounter acceptance
 
+Win64 `21f795ef` loaded `420ecde6` / `379b5a6f` through the normal
+Extraction host menu with both factions in private LAN. The Covenant guest
+spawned upstairs at (1317.380, 573.997, -14.350) and fell to the lower
+floor at z -15.650 while approaching Deploy. The tested lower-floor
+position did not offer the upper control. The match did not reach aircraft
+boarding or settlement. Spark received the access, recall touchdown and
+missing squad objective binding findings for this exact combined lineage.
+The existing 86 transport and nine selected regional and progression cases
+passed. The native file backend also passed gear transfer and progression
+across process restarts. See the `flagship-current` logs under
+`build/megaworld-passenger-46c3372c`. Latest was held.
+
 Private two-faction LAN loaded passenger cache `73baf6b0` / `6f6ca02d`
 on Win64 `a70c2d54`. The UNSC guest boarded seat 4, flew to the field,
 disembarked and used the recall control. The empty Pelican stalled during
