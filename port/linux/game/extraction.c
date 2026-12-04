@@ -4199,13 +4199,29 @@ boolean extraction_transport_can_disembark(struct unit_datum const *passenger)
 			(extraction.dropship_landing_groups[faction] != NONE || extraction.dropship_boarding_groups[faction] != NONE) &&
 			object_index_from_name_index(extraction.dropship_names[faction]) == ship)
 		{
+			struct extraction_run const *run;
+			long slot;
 			struct unit_datum *vehicle = (struct unit_datum *)
 				object_try_and_get_and_verify_type(ship, _object_mask_vehicle);
 			/* A damaged or destroyed craft must still release its passengers. */
-			return !vehicle || TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit) ||
+			if (!vehicle || TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit) ||
 				extraction_unit_pending_death(vehicle) || !(vehicle->object.body_vitality > 0.f) ||
 				extraction_transport_arrival_ready(faction, ship) ||
-				extraction_transport_completed_return(faction, ship);
+				extraction_transport_completed_return(faction, ship)) return TRUE;
+
+			/* A first insertion can settle on an uneven home pad after a rider
+			 * boards. Let that rider step out through native seat exit while
+			 * keeping the authored departure and return signals unchanged. */
+			slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(passenger->unit.player_index);
+			if (!VALID_INDEX(slot, NUMBEROF(extraction_runs))) return FALSE;
+			run = &extraction_runs[slot];
+			return run->player == passenger->unit.player_index && run->phase == _extraction_deployed &&
+				!run->field_reached && extraction.dropship_boarding_groups[faction] != NONE &&
+				extraction.dropship_completed[faction] != ship && !extraction.suspended &&
+				!cinematic_in_progress() && !recorded_animation_has_thread(ship) && !vehicle_is_hovering(ship) &&
+				TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) &&
+				TEST_FLAG(vehicle->object.flags, _object_at_rest_bit) && !vehicle_is_flipped(ship) &&
+				extraction_transport_at_return(faction, ship);
 		}
 	return TRUE;
 }

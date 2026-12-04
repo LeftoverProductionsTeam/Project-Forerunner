@@ -2584,6 +2584,22 @@ int main(int argc,char **argv)
     ship->object.first_child_object_index=NONE;
    }
    units[faction].object.parent_object_index=transport;units[faction].unit.parent_seat_index=0;
+   ship->object.up.k=.887f;
+   CHECK(!extraction_transport_can_disembark(&units[faction]),
+    "a tilted aircraft allowed exit before coming to rest");
+   ship->object.flags|=FLAG(_object_at_rest_bit);advance(1);
+   CHECK(extraction_transport_can_disembark(&units[faction]) &&
+    !device_groups[10].actual_value && !device_groups[11].actual_value,
+    "a first insertion stuck on its pad trapped its passenger or signaled departure");
+   recorded_aircraft=transport;
+   CHECK(!extraction_transport_can_disembark(&units[faction]),
+    "an authored flight allowed exit before native playback cleanup");
+   recorded_aircraft=NONE;
+   ship->object.position.x=9.f;
+   CHECK(!extraction_transport_can_disembark(&units[faction]),
+    "a tilted hull allowed the insertion fallback outside its home pad");
+   ship->object.position.x=7.f;
+   ship->object.up.k=1.f;ship->object.flags&=~FLAG(_object_at_rest_bit);
    units[faction].unit.animation.state=_unit_state_entering_seat;advance(1);
    CHECK(!device_groups[10].actual_value&&device_groups[11].actual_value==1.f,
     "aircraft released insertion before its passenger finished entering the seat");
