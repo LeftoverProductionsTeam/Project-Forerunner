@@ -159,7 +159,8 @@ static struct
 	struct
 	{
 		long shader;
-		short page;
+		const struct preview_texture *texture;
+		int alpha_tested;
 		remixapi_MaterialHandle handle;
 	} emitters[maximum_preview_material_sections];
 	unsigned int texture_count, texture_bytes, mipmapped_textures, texture_levels, emitter_count, layered_textures;
@@ -1074,9 +1075,14 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	if (!radiosity || (preview.baked_scene && preview.fixture_weight <= 0.0f))
 		return NULL;
 	color = &radiosity->color_of_emitted_light;
+	if (texture && !texture->handle)
+		texture = NULL;
 
+	/* The resolved texture includes the authored detail and normal pages.
+	 * An identical base page can still have a different material finish. */
 	for (i = 0; i < preview.emitter_count; i++)
-		if (preview.emitters[i].shader == material->shader && preview.emitters[i].page == material->diffuse_bitmap)
+		if (preview.emitters[i].shader == material->shader && preview.emitters[i].texture == texture &&
+			preview.emitters[i].alpha_tested == material->alpha_tested)
 			return preview.emitters[i].handle;
 	if (i == maximum_preview_material_sections)
 		return NULL;
@@ -1093,7 +1099,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	info.pNext = &opaque;
 	info.hash = 0x300000000ULL + (preview.mesh_generation << 16) + i;
 	set_environment_sampler(&info);
-	if (texture && texture->handle)
+	if (texture)
 	{
 		_snwprintf(uri, NUMBEROF(uri), L"0x%016llx", (unsigned long long)texture->hash);
 		info.albedoTexture = uri;
@@ -1108,7 +1114,8 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	if (!status(preview.api.CreateMaterial(&info, &preview.emitters[i].handle), "bind BSP radiosity material"))
 		return NULL;
 	preview.emitters[i].shader = material->shader;
-	preview.emitters[i].page = material->diffuse_bitmap;
+	preview.emitters[i].texture = texture;
+	preview.emitters[i].alpha_tested = material->alpha_tested;
 	preview.emitter_count++;
 	return preview.emitters[i].handle;
 }
