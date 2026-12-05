@@ -4879,12 +4879,12 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 		case _extraction_deployed:
 		{
 			boolean objectives_ready = extraction_squad_objectives_ready(run);
-			/* Native seat and landing prompts own insertion. Passing over a
-			 * cache in the aircraft must not consume the on-foot cue. */
+			/* Keep the boarding prompt while players walk to the aircraft.
+			 * Field guidance starts after arrival and disembarkation. */
 			if (extraction.dropship_boarding_groups[faction] != NONE &&
 				extraction.dropship_names[faction] != NONE &&
-				unit->object.parent_object_index != NONE &&
-				unit->object.parent_object_index == object_index_from_name_index(extraction.dropship_names[faction]))
+				(!run->field_reached || (unit->object.parent_object_index != NONE &&
+				 unit->object.parent_object_index == object_index_from_name_index(extraction.dropship_names[faction]))))
 				break;
 			if (objectives_ready) flag = route[_extraction_guidance_call];
 			if (!run->resupply_visited && route[_extraction_guidance_resupply] != NONE &&

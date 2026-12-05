@@ -971,9 +971,13 @@ int main(int argc,char **argv)
   players[0].team_index=units[0].object.owner_team_index=_game_team_player;
   extraction.dropship_names[0]=3;
   extraction.dropship_boarding_groups[0]=10;
-  units[0].object.parent_object_index=dropship_handles[0];
+  units[0].object.parent_object_index=NONE;
   units[0].object.position.x=9.f;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_ground_flag==NONE&&!host->resupply_visited,"walking to the aircraft completed on-foot resupply guidance");
 
+  host->field_reached=TRUE;
+  units[0].object.parent_object_index=dropship_handles[0];
   extraction_update_guidance(host,&players[0]);
   CHECK(hud_ground_flag==NONE&&!host->resupply_visited,"seated insertion completed on-foot resupply guidance");
   units[0].object.parent_object_index=NONE;
