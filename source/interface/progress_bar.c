@@ -189,6 +189,7 @@ symbols in this file:
 
 #include "interface/progress_bar_internal.h"
 #include "loading_picture.h" /* port: port/linux/game/loading_picture.c */
+#include "loading_screen.h"
 
 /* ---------- constants */
 
@@ -1618,6 +1619,10 @@ void progress_bar_begin(
 
 	/* port: drawing and feedback capture use the same framing this load. */
 	loading_widescreen_begin();
+#ifdef HALO_DESKTOP_LOADING_FALLBACK
+	if (loading_screen_bgfx_active())
+		loading_screen_reset();
+#endif
 	for (sound_index= 0; sound_index<NUMBER_OF_PROGRESS_BAR_SOUNDS; sound_index++)
 	{
 		if (progress_bar_globals.sounds[sound_index])
@@ -1883,6 +1888,10 @@ blocks them: progress_bar_is_active) */
 void progress_bar_download_display(
 	real progress)
 {
+#ifdef HALO_DESKTOP_LOADING_FALLBACK
+	if (!progress_bar_downloading && loading_screen_bgfx_active())
+		loading_screen_reset();
+#endif
 	progress_bar_downloading= TRUE;
 	progress_bar_display(progress);
 
@@ -1912,7 +1921,7 @@ void progress_bar_display(
 		if (!progress_bar_mode.texture0 && progress_bar_rendering_enabled)
 		{
 			progress_bar_make_stuff_ready();
-			progress_bar_globals.initial_progress= progress;
+			progress_bar_globals.initial_progress= progress<1.f ? progress : 0.f;
 		}
 
 		if (progress_bar_rendering_enabled)
@@ -2088,9 +2097,10 @@ static void progress_bar_render(
 	long sound_index;
 	long stage;
 
-	/* port (this fork): no loading_screen_step_due here, ChupathingyCE's pace
-	for the picture its CPU makes: the Xbox's drawing below runs, and draws
-	each frame it is called for */
+#ifdef HALO_DESKTOP_LOADING_FALLBACK
+	if (loading_screen_bgfx_active() && !loading_screen_step_due())
+		return;
+#endif
 	wobble_phase+= 0.01f;
 	progress= (real)((sin(wobble_phase)*0.05 + progress - last_t)*0.2 + last_t);
 	if (progress>1.0)
@@ -2112,12 +2122,29 @@ static void progress_bar_render(
 		}
 	}
 
-	/* port (this fork): the Xbox's own drawing, as it is: d3d8_gl.c has its
-	front buffer (the trails of the light) and its fixed-function draws
-	(fdad410f, 2428d2a2), and the map download screen draws through it
-	(progress_bar_download_display). ChupathingyCE draws the same picture with
-	the CPU instead (port/linux/game/loading_screen.c, halo_draw_picture),
-	which this fork leaves unused */
+#ifdef HALO_DESKTOP_LOADING_FALLBACK
+	/* ChupathingyCE's CPU effect uses the same loading art and mask without
+	 * sampling an Xbox front buffer or submitting fixed-function vertices. */
+	if (loading_screen_bgfx_active())
+	{
+		D3DLOCKED_RECT picture, mask;
+		if (IDirect3DTexture8_LockRect(progress_bar_mode.texture0, 0, &picture, NULL, 0)>=0)
+		{
+			if (IDirect3DTexture8_LockRect(progress_bar_mode.texture1, 0, &mask, NULL, 0)>=0)
+			{
+				loading_screen_draw(progress, color.red, progress<0.9f ? 0.9f : 0.9f - (progress - 0.9f)*9.f,
+					(unsigned int const *)picture.pBits, 320, 240, (unsigned int const *)mask.pBits, 128, 16);
+				IDirect3DTexture8_UnlockRect(progress_bar_mode.texture1, 0);
+			}
+			IDirect3DTexture8_UnlockRect(progress_bar_mode.texture0, 0);
+		}
+		rasterizer_forget_hardware_state();
+		return;
+	}
+#endif
+
+	/* OpenGL supports the Xbox effect's front-buffer feedback and
+	 * fixed-function vertices. Keep that path for the original effect. */
 	current_time= GetTickCount();
 	IDirect3DDevice8_GetTransform(global_d3d_device, D3DTS_WORLD, &progress_bar_globals.saved_world);
 	IDirect3DDevice8_GetTransform(global_d3d_device, D3DTS_VIEW, &progress_bar_globals.saved_view);

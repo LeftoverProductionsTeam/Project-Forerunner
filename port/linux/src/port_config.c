@@ -639,12 +639,12 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Hold the loading screen up for a while when a level loads, the way\n"
 		"the Xbox's disc did. The next two settings say how long. false loads\n"
 		"every level as fast as it can." },
-	{ "display.loading_screen_campaign_seconds", _config_real, "0.0", "HALO_LOADING_SCREEN_CAMPAIGN_SECONDS",
+	{ "display.loading_screen_campaign_seconds", _config_real, "0.75", "HALO_LOADING_SCREEN_CAMPAIGN_SECONDS",
 		_environment_value, _platform_all,
 		"The shortest time the loading screen stays up for a campaign level\n"
 		"on this machine, in seconds, up to 30. Split screen co-op counts.\n"
 		"0 means no wait. A longer load shows for as long as it takes." },
-	{ "display.loading_screen_multiplayer_seconds", _config_real, "0.0", "HALO_LOADING_SCREEN_MULTIPLAYER_SECONDS",
+	{ "display.loading_screen_multiplayer_seconds", _config_real, "0.75", "HALO_LOADING_SCREEN_MULTIPLAYER_SECONDS",
 		_environment_value, _platform_all,
 		"The same for every other game, up to 5: split screen multiplayer,\n"
 		"system link, online and network co-op. The network waits while the\n"

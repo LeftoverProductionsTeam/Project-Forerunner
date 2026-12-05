@@ -87,6 +87,7 @@ static void prep_present(void);
 d3d8_bgfx.inl, at the end of this file, which shares the device's state) */
 static BOOL bg_initialize(void);
 static BOOL bg_active(void);
+static void bg_draw_loading_picture(const unsigned char *rgba, long width, long height);
 static void bg_draw_vertices(D3DPRIMITIVETYPE type, unsigned long start, unsigned long count);
 static void bg_draw_indexed(D3DPRIMITIVETYPE type, unsigned long count, const WORD *indices);
 static void bg_draw_immediate(D3DPRIMITIVETYPE type, unsigned long count);
@@ -9787,6 +9788,15 @@ static void front_buffer_take(void)
 	device.front_buffer_taken = device.frame + 1;
 }
 
+int loading_screen_bgfx_active(void)
+{
+#ifdef HALO_BGFX
+	return bg_active();
+#else
+	return 0;
+#endif
+}
+
 /* the loading screen's picture (progress_bar.c, made by the CPU in
 port/linux/game/loading_screen.c): `rgba` bytes, its top row first, over the
 whole back buffer */
@@ -9796,7 +9806,16 @@ void halo_draw_picture(const unsigned char *rgba, long width, long height)
 	static long texture_width, texture_height;
 	struct render_target_entry *back_buffer;
 
-	if (!device.gl_ready || !rgba || width <= 0 || height <= 0)
+	if (!rgba || width <= 0 || height <= 0)
+		return;
+#ifdef HALO_BGFX
+	if (bg_active())
+	{
+		bg_draw_loading_picture(rgba, width, height);
+		return;
+	}
+#endif
+	if (!device.gl_ready)
 		return;
 	back_buffer = render_target_get(&device.back_buffer);
 	if (!back_buffer)

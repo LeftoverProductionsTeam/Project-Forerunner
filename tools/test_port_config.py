@@ -734,7 +734,7 @@ def test_renamed_setting(program, directory, defaults, kind):
 		"display.loading_screen_multiplayer_seconds")
 	cases = {
 		"chosen": (old_block + "loading_screen_min_seconds = 8\n", 8.0, ["loading_screen_campaign_seconds = 8"]),
-		"commented": (old_block + "# loading_screen_min_seconds = 0.0\n", 0.0, []),
+		"commented": (old_block + "# loading_screen_min_seconds = 0.0\n", 0.75, []),
 		"both": (old_block + "loading_screen_min_seconds = 8\n\nloading_screen_campaign_seconds = 3.0\n", 3.0,
 			["loading_screen_campaign_seconds = 3.0"]),
 	}
@@ -750,7 +750,7 @@ def test_renamed_setting(program, directory, defaults, kind):
 		check(values["display.loading_screen"] == "true", f"renamed/{name}: loading_screen is {values}")
 		check(float(values["display.loading_screen_campaign_seconds"]) == campaign,
 			f"renamed/{name}: campaign is {values['display.loading_screen_campaign_seconds']}, not {campaign}")
-		check(float(values["display.loading_screen_multiplayer_seconds"]) == 0.0,
+		check(float(values["display.loading_screen_multiplayer_seconds"]) == 0.75,
 			f"renamed/{name}: multiplayer is {values['display.loading_screen_multiplayer_seconds']}")
 		check("unknown setting" not in output, f"renamed/{name}: the old name is reported: {output}")
 		text = case.text()

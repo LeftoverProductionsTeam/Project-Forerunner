@@ -8,6 +8,12 @@ back buffer (loading_screen.c).
 #ifndef __LOADING_SCREEN_H
 #define __LOADING_SCREEN_H
 
+#if defined(HALO_64BIT) && !defined(HALO_ANDROID) && !defined(HALO_CONSOLE) && !defined(HALO_WEB)
+#define HALO_DESKTOP_LOADING_FALLBACK
+/* Whether the current desktop renderer needs the CPU loading effect. */
+int loading_screen_bgfx_active(void);
+#endif
+
 /* a new loading screen starts from black (the Xbox cleared its front buffer) */
 void loading_screen_reset(
 	void);

@@ -363,6 +363,8 @@ static struct
 	bgfx_texture_handle_t blank, blank_cube, blank_volume;
 	/* (1x1 white: a clear of some color channels, bg_clear_channels) */
 	bgfx_texture_handle_t white;
+	bgfx_texture_handle_t loading_picture;
+	long loading_width, loading_height;
 	struct bg_shader *shaders[BG_SHADER_BUCKETS];
 	struct bg_fragment *fragments[BG_SHADER_BUCKETS];
 	struct bg_program *programs[BG_SHADER_BUCKETS];
@@ -4344,6 +4346,61 @@ static void bg_quad_corners(unsigned char *vertices, float x0, float y0)
 	}
 }
 
+/* Submit the CPU loading image to the same back buffer as the menus. */
+static void bg_draw_loading_picture(const unsigned char *rgba, long width, long height)
+{
+	struct bg_target *target = bg_target_get(&device.back_buffer);
+	bgfx_frame_buffer_handle_t framebuffer;
+	bgfx_transient_vertex_buffer_t vertices;
+	unsigned short rect[4];
+	float fit_x = -1.0f, fit_y = 1.0f;
+
+	if (!target || !target->pixel_width || !target->pixel_height ||
+		!BGFX_HANDLE_IS_VALID(bg.blit) || width > UINT16_MAX / 4 || height > UINT16_MAX ||
+		bgfx_get_avail_transient_vertex_buffer(4, &bg.layout) < 4)
+		return;
+	framebuffer = bg_framebuffer_get(target, NULL);
+	if (!BGFX_HANDLE_IS_VALID(framebuffer))
+		return;
+	if (bg.loading_width != width || bg.loading_height != height)
+	{
+		if (BGFX_HANDLE_IS_VALID(bg.loading_picture))
+			bgfx_destroy_texture(bg.loading_picture);
+		bg.loading_picture = bgfx_create_texture_2d((uint16_t)width, (uint16_t)height, false, 1,
+			BGFX_TEXTURE_FORMAT_RGBA8, BGFX_TEXTURE_NONE, NULL, 0);
+		bg.loading_width = width;
+		bg.loading_height = height;
+	}
+	if (!BGFX_HANDLE_IS_VALID(bg.loading_picture))
+		return;
+	bgfx_update_texture_2d(bg.loading_picture, 0, 0, 0, 0, (uint16_t)width, (uint16_t)height,
+		bgfx_copy(rgba, (uint32_t)((size_t)width * height * 4)), (uint16_t)(width * 4));
+	if (!loading_widescreen_active())
+	{
+		float aspect = ((float)width * target->pixel_height) / ((float)height * target->pixel_width);
+
+		if (aspect < 1.0f)
+			fit_x = -aspect;
+		else
+			fit_y = 1.0f / aspect;
+	}
+	bgfx_alloc_transient_vertex_buffer(&vertices, 4, &bg.layout);
+	bg_quad_corners(vertices.data, fit_x, fit_y);
+	rect[0] = rect[1] = 0;
+	rect[2] = (unsigned short)target->pixel_width;
+	rect[3] = (unsigned short)target->pixel_height;
+	bg_view_set(framebuffer, rect, TRUE);
+	bgfx_set_view_clear(bg.view, BGFX_CLEAR_COLOR, 0x000000ff, 1.0f, 0);
+	bgfx_set_transient_vertex_buffer(0, &vertices, 0, 4);
+	bgfx_set_texture(0, bg.samplers[0], bg.loading_picture, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP, 0);
+	bgfx_submit(bg.view, bg.blit, 0, BGFX_DISCARD_ALL);
+	bg.view_used = TRUE;
+	target->fresh = FALSE;
+	target->written = ++bg.write_serial;
+	target->last_rendered = device.frame + 1;
+}
+
 /* a clear of some of the color channels (the Xbox's D3DCLEAR_TARGET_R, _G,
 _B, _A: the fog screen clears only alpha, leaving the picture under the
 fog), which bgfx's view clear can't mask: a quad over the view that writes
@@ -6364,6 +6421,8 @@ static BOOL bg_initialize(void)
 #endif
 	bg.framebuffer = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
 	bg.view_framebuffer = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
+	bg.loading_picture = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
+	bg.loading_width = bg.loading_height = 0;
 	bg.frame = 1;
 	SDL_GetWindowSizeInPixels(bg.window, &width, &height);
 
