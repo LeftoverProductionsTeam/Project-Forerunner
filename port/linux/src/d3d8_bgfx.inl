@@ -3018,6 +3018,8 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 	int dxt = description->compressed ? xgpu_texture_dxt(description) : 0;
 	unsigned long levels = description->levels ? description->levels : 1, level, full = 1, size, face, provided;
 	BOOL volume = description->depth > 1;
+	double upload_started;
+	unsigned long uploaded_bytes = 0;
 
 	if (description->compressed && !dxt)
 	{
@@ -3025,6 +3027,8 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 		entry->failed = TRUE;
 		return;
 	}
+	/* Count CPU preparation and submission here. GPU execution is asynchronous. */
+	upload_started = debug_settings.statistics ? stats_seconds() : 0.0;
 	/* bgfx's mipmapped textures have every level down to 1x1 (it has no
 	maximum level); the levels a texture lacks are made from its last */
 	size = description->width > description->height ? description->width : description->height;
@@ -3111,6 +3115,8 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 			}
 			free(decoded);
 		}
+		if (upload_started)
+			uploaded_bytes += memory->size;
 		if (volume)
 			bgfx_update_texture_3d(entry->texture, (uint8_t)level, 0, 0, 0, (uint16_t)width, (uint16_t)height,
 				(uint16_t)depth, memory);
@@ -3120,6 +3126,11 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 		else
 			bgfx_update_texture_2d(entry->texture, 0, (uint8_t)level, 0, 0, (uint16_t)width, (uint16_t)height, memory,
 				UINT16_MAX);
+	}
+	if (upload_started)
+	{
+		stats_frame.texture_seconds += stats_seconds() - upload_started;
+		xgpu_statistics_texture_upload(uploaded_bytes);
 	}
 }
 
@@ -3310,12 +3321,7 @@ static BOOL bg_texture_get(const DWORD *resource, const D3DCOLOR *palette, struc
 				bgfx_destroy_texture(entry->texture);
 				entry->created = FALSE;
 			}
-		{
-			double start = stats_seconds();
-
 			bg_texture_upload(entry, (const unsigned char *)xbox_pointer(entry->address), palette);
-			stats_frame.texture_seconds += stats_seconds() - start;
-		}
 		}
 		*description = entry->description;
 	}
