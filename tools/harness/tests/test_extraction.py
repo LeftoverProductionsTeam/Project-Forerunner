@@ -356,8 +356,8 @@ def test_native_faction_transport_calls(case):
 @pytest.mark.parametrize('before,after,case', [
     ('\n\t\t\textraction_faction((short)player->team_index) != faction) continue;',
      '\n\t\t\tFALSE) continue;', 'transport-called-ownership'),
-    ('(run->phase != _extraction_activating && run->phase != _extraction_ready) || run->gear.pending',
-     '(run->phase != _extraction_ready) || run->gear.pending', 'transport-called-loop'),
+    ('(run->phase != _extraction_activating && run->phase != _extraction_ready) ||\n\t\t\trun->gear.pending',
+     '(run->phase != _extraction_ready) ||\n\t\t\trun->gear.pending', 'transport-called-loop'),
 ])
 def test_native_faction_transport_call_negative_control(before, after, case):
     files = tuple((name, mutated(text, before, after)) if name == 'extraction.inc' else (name, text)
@@ -459,8 +459,8 @@ def test_native_transport_admission_negative_control():
 
 
 @pytest.mark.parametrize('before,after,case', [
-    ('if (run->phase == _extraction_ready && run->unit == unit_index &&',
-     'if (FALSE && run->unit == unit_index &&', 'transport-recall'),
+    ('if (!ground && !run->ground_evacuation && run->phase == _extraction_ready && run->unit == unit_index &&',
+     'if (FALSE && !run->ground_evacuation && run->phase == _extraction_ready && run->unit == unit_index &&', 'transport-recall'),
     ('(reusable && script->script_type == _hs_script_continuous)',
      '(script->script_type == _hs_script_continuous)', 'mission-signature'),
 ])

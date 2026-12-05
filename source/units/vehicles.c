@@ -1579,8 +1579,11 @@ static void vehicle_apply_return_pad_brake(long vehicle_index,
 		!extraction_transport_brake_at_pad(vehicle_index))
 		return;
 
-	force->i -= vehicle->object.translational_velocity.i * mass * 0.125f;
-	force->j -= vehicle->object.translational_velocity.j * mass * 0.125f;
+	/* A tilted hull turns residual hover lift into sideways thrust. Once the
+	 * pilot commands a ground stop, keep vertical lift and brake horizontally
+	 * without letting that thrust push the aircraft back out of its pad. */
+	force->i = -vehicle->object.translational_velocity.i * mass * 0.125f;
+	force->j = -vehicle->object.translational_velocity.j * mass * 0.125f;
 }
 
 static void update_human_plane_physics(
