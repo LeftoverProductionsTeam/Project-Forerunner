@@ -1,0 +1,23 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -9839,7 +9839,10 @@
+ 		// upon resizing the window quickly. See:
+ 		//  - https://github.com/mpv-player/mpv/issues/8360
+ 		//  - https://github.com/bkaradzic/bgfx/issues/3227
+-		result = vkDeviceWaitIdle(device);
++		{
++			VulkanHostTiming timing("swapchain recreation device idle");
++			result = vkDeviceWaitIdle(device);
++		}
+ 		BX_WARN(VK_SUCCESS == result, "Create swapchain error: vkDeviceWaitIdle() failed: %d: %s", result, getName(result) );
+ 
+ 		VkSurfaceCapabilitiesKHR surfaceCapabilities;
+@@ -11285,6 +11288,7 @@
+ 			{
+ 				BGFX_PROFILER_SCOPE("vkQueueSubmit", kColorDraw);
+ 
++				VulkanHostTiming timing("vkQueueSubmit");
+ 				VkResult result = vkQueueSubmit(m_queue, 1, &si, m_completedFence);
+ 
+ 				if (!s_renderVK->handleDeviceLost(result) )

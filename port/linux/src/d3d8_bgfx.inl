@@ -5637,6 +5637,9 @@ extern char bgfx_gpu_name[256];
 the frame's first timestamp on Windows (game issue #939), and nothing else
 reads it */
 extern int bgfx_vk_gpu_timer;
+#ifndef __APPLE__
+extern int bgfx_vk_host_timing;
+#endif
 
 /* this frame's shader and vertex work, for debug.gpu_stats's slow frames
 (D3DDevice_Present, after the frame); the next frame's starts */
@@ -6126,8 +6129,17 @@ static void bg_callback_trace(bgfx_callback_interface_t *self, const char *file,
 	(void)self;
 	(void)file;
 	(void)line;
+#ifndef __APPLE__
+	if (bgfx_vk_host_timing && !strncmp(format, "Vulkan host: ", 13))
+	{
+		char text[192];
+		vsnprintf(text, sizeof(text), format, arguments);
+		platform_log("%s", text);
+	}
+#else
 	(void)format;
 	(void)arguments;
+#endif
 }
 
 static void bg_callback_profiler_begin(bgfx_callback_interface_t *self, const char *name, uint32_t abgr,
@@ -6444,6 +6456,9 @@ static BOOL bg_start(bgfx_renderer_type_t type, int width, int height)
 		return FALSE;
 #endif
 	bgfx_vk_gpu_timer = config_boolean("debug.gpu_stats");
+#ifndef __APPLE__
+	bgfx_vk_host_timing = config_integer("debug.frame_hitches") > 0;
+#endif
 	if (!bgfx_init(&init))
 	{
 		platform_log("bgfx: %s does not start", bgfx_get_renderer_name(init.type));

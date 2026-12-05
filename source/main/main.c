@@ -4215,13 +4215,16 @@ static boolean main_loop_iteration(
 	long connection;
 #if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
 	int config_boolean(char const *name);
+	long config_integer(char const *name);
 	static int diagnostics_enabled = -1;
 	boolean frame_diagnostics;
+	double frame_start, stage_start;
+	double tick_ms = 0.0, render_ms = 0.0, throttle_ms = 0.0, present_ms = 0.0;
+
 	if (diagnostics_enabled < 0)
-		diagnostics_enabled = config_boolean("debug.gpu_stats");
+		diagnostics_enabled = config_integer("debug.frame_hitches") > 0 || config_boolean("debug.gpu_stats");
 	frame_diagnostics = diagnostics_enabled && !main_globals.main_menu_scenario_loaded;
-	double frame_start = frame_diagnostics ? main_frame_diagnostic_time() : 0.0;
-	double tick_ms = 0.0, render_ms = 0.0, throttle_ms = 0.0, present_ms = 0.0, stage_start;
+	frame_start = frame_diagnostics ? main_frame_diagnostic_time() : 0.0;
 #define MAIN_DIAGNOSTIC_BEGIN() if (frame_diagnostics) stage_start = main_frame_diagnostic_time()
 #define MAIN_DIAGNOSTIC_END(duration) if (frame_diagnostics) duration = main_frame_diagnostic_time() - stage_start
 #else
