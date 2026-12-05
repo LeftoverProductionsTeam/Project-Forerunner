@@ -337,7 +337,7 @@ static struct
 	long roam_point_count;
 	real_point3d roam_points[BOTS_MAXIMUM_ROAM_POINTS];
 	long roam_surfaces[BOTS_MAXIMUM_ROAM_POINTS];
-	struct bots_bot bots[BOTS_MAXIMUM];
+	struct bots_bot bots[BOTS_STRESS_CAPACITY];
 	/* the skill setting, read once a tick for every bot */
 	short skill;
 	/* the fight's counts for halo.log */
@@ -391,7 +391,8 @@ long bots_wanted_count(void)
 {
 	long count = config_integer("bots.count");
 
-	return count < 0 ? 0 : count > BOTS_MAXIMUM ? BOTS_MAXIMUM : count;
+	long maximum = HALO_PORT_MAXIMUM_NETWORK_MACHINES - bots_machine_first();
+	return PIN(count, 0, maximum);
 }
 
 short bots_skill(void)
@@ -412,9 +413,21 @@ short bots_teams(void)
 	return strcmp(config_string("bots.teams"), "against") ? _bots_teams_even : _bots_teams_against;
 }
 
+long bots_machine_first(void)
+{
+	static long stress = NONE;
+
+	/* Only the native harness with a local session and an explicit large
+	   request may reserve more machine slots. Never affect real guests. */
+	if (stress == NONE)
+		stress = config_integer("bots.count") > BOTS_MAXIMUM &&
+			!strncmp(config_string("debug.network_test"), "local:", 6);
+	return stress && network_game_is_splitscreen_local() ? 1 : BOTS_FIRST_MACHINE;
+}
+
 int bots_machine_is_bot(long machine_index)
 {
-	return machine_index >= BOTS_FIRST_MACHINE && machine_index < BOTS_FIRST_MACHINE + BOTS_MAXIMUM;
+	return machine_index >= bots_machine_first() && machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES;
 }
 
 void bots_network_player(long bot_index, struct network_player *player)
@@ -425,16 +438,23 @@ void bots_network_player(long bot_index, struct network_player *player)
 		"Johnson", "Jenkins", "Mendoza", "Bisenti", "Stacker", "Polaski", "Chips", "Kojo",
 		"Rawley", "Riley", "Wellsley", "Hall", "Fitzgerald", "Locklear", "Mitchell",
 	};
+	char stress_name[16];
 	char const *name = names[bot_index % BOTS_MAXIMUM];
+	long first = bots_machine_first();
 	long index;
 
+	if (first < BOTS_FIRST_MACHINE)
+	{
+		snprintf(stress_name, sizeof(stress_name), "Bot %03ld", bot_index + 1);
+		name = stress_name;
+	}
 	csmemset(player, 0, sizeof(*player));
 	for (index = 0; index < (long)NUMBEROF(player->name) - 1 && name[index]; index++)
 		player->name[index] = (wchar_t)name[index];
 	player->name[index] = 0;
 	player->primary_color_index = NONE;
 	player->icon_index = 0;
-	player->machine_index = (char)(BOTS_FIRST_MACHINE + bot_index);
+	player->machine_index = (char)(first + bot_index);
 	player->controller_index = 0;
 	player->team_index = 0;
 	player->player_list_index = NONE;
@@ -1297,7 +1317,7 @@ void bots_initialize_for_new_map(void)
 	long index;
 
 	csmemset(bots_globals.bots, 0, sizeof(bots_globals.bots));
-	for (index = 0; index < BOTS_MAXIMUM; index++)
+	for (index = 0; index < BOTS_STRESS_CAPACITY; index++)
 		bots_globals.bots[index].player_index = NONE;
 	bots_globals.map_ready = FALSE;
 	bots_globals.roam_point_count = 0;
@@ -1312,7 +1332,7 @@ void bots_initialize_for_new_map(void)
 	bots_globals.stuck_giveups = 0;
 	csmemset(bots_globals.combat_counts, 0, sizeof(bots_globals.combat_counts));
 	/* (the first line a minute into the game) */
-	bots_globals.last_report_tick = 0;
+	bots_globals.last_report_tick = bots_machine_first() < BOTS_FIRST_MACHINE ? NONE : 0;
 	/* (the weapon definitions are the new map's) */
 	bots_weapon_kinds.count = 0;
 }
@@ -1662,7 +1682,7 @@ static long bots_find_target(struct bots_bot *bot, struct player_datum *player, 
 	struct data_iterator iterator;
 	struct player_datum *other;
 	boolean hurt = game_time_get() - bot->hurt_tick < TICKS_PER_SECOND * 2;
-	struct bots_target_candidate candidates[BOTS_MAXIMUM + MAXIMUM_LOCAL_PLAYERS];
+	struct bots_target_candidate candidates[BOTS_STRESS_CAPACITY + MAXIMUM_LOCAL_PLAYERS];
 	long candidate_count = 0, index;
 	boolean ordered = TRUE;
 
@@ -1785,7 +1805,7 @@ static void bots_pick_roam_goal(struct bots_bot *bot, real_point3d const *positi
 		struct player_datum *player = player_get(bot->player_index);
 		struct data_iterator iterator;
 		struct player_datum *other;
-		long enemies[BOTS_MAXIMUM + MAXIMUM_LOCAL_PLAYERS];
+		long enemies[BOTS_STRESS_CAPACITY + MAXIMUM_LOCAL_PLAYERS];
 		long enemy_count = 0;
 
 		data_iterator_new(&iterator, player_data);
@@ -2965,7 +2985,7 @@ static void bots_report(void)
 		return;
 	bots_globals.last_report_tick = now;
 	line[0] = 0;
-	for (index = 0; index < BOTS_MAXIMUM; index++)
+	for (index = 0; index < HALO_PORT_MAXIMUM_NETWORK_MACHINES - bots_machine_first(); index++)
 	{
 		struct bots_bot *bot = &bots_globals.bots[index];
 		struct player_datum *player = bot->player_index != NONE ? player_try_and_get(bot->player_index) : NULL;
@@ -3026,7 +3046,7 @@ void bots_update_actions(struct player_action *actions)
 			bots_globals.tick_searches = 0;
 			bots_paths_scan();
 		}
-		bot_index = player->network_player_data.machine_index - BOTS_FIRST_MACHINE;
+		bot_index = player->network_player_data.machine_index - bots_machine_first();
 		bot = &bots_globals.bots[bot_index];
 		if (bot->player_index != iterator.datum_index)
 			bots_bot_reset(bot, iterator.datum_index, bot_index);

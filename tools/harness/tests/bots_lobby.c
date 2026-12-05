@@ -26,6 +26,7 @@ typedef unsigned short word;
 #define MAXIMUM_NETWORK_MACHINE_COUNT HALO_PORT_MAXIMUM_NETWORK_MACHINES
 #define MAXIMUM_NETWORK_PLAYER_COUNT HALO_PORT_MAXIMUM_NETWORK_PLAYERS
 #define NETWORK_GAME_PLAYER_SLOTS HALO_PORT_MAXIMUM_NETWORK_PLAYERS
+#define MAXIMUM_HOSTED_PLAYER_COUNT HALO_PORT_MAXIMUM_NETWORK_PLAYERS
 
 struct game_variant
 {
@@ -50,12 +51,15 @@ struct network_game_server
 /* the world the lobby asks */
 static boolean local_game;
 static long wanted;
+static boolean stress_lobby;
 static short teams_setting;
 static long sends;
 static short next_color;
 
 static boolean network_game_is_splitscreen_local(void) { return local_game; }
 static long bots_wanted_count(void) { return wanted; }
+static long config_integer(const char *name) { (void)name; return wanted; }
+static const char *config_string(const char *name) { (void)name; return stress_lobby ? "local:chillout:team_slayer" : ""; }
 static short bots_teams(void) { return teams_setting; }
 static boolean network_game_player_slot_held(long player_index) { (void)player_index; return FALSE; }
 static void get_unique_random_color(struct network_game_server *server, struct network_player *player)
@@ -329,6 +333,22 @@ int main(int argc, char **argv)
 		}
 		CHECK(named == 15, "%ld of 15 bots named", named);
 		CHECK(!bots_machine_is_bot(0) && !bots_machine_is_bot(BOTS_FIRST_MACHINE - 1), "a real machine is a bot");
+		return 0;
+	}
+	if (!strcmp(case_name, "full-stress-lobby"))
+	{
+		long even_team, other_team;
+		lobby(game_engine_slayer, 16);
+		wanted = BOTS_STRESS_CAPACITY;
+		stress_lobby = TRUE;
+		player(0, 0);
+		network_game_server_port_bots(&server);
+		CHECK(server.game.player_count == HALO_PORT_MAXIMUM_NETWORK_PLAYERS, "stress lobby has %d players",
+			server.game.player_count);
+		CHECK(bots_in(&even_team, &other_team) == BOTS_STRESS_CAPACITY, "wrong stress bot count");
+		CHECK(!bots_machine_is_bot(0) && bots_machine_is_bot(1), "human or first stress bot is misclassified");
+		local_game = FALSE;
+		CHECK(!bots_machine_is_bot(1), "stress mode leaks into remote games");
 		return 0;
 	}
 	fprintf(stderr, "unknown case: %s\n", case_name);

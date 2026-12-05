@@ -2215,7 +2215,9 @@ games: no bots there, which would need the clients told) */
 static void network_game_server_port_bots(
 	struct network_game_server *server)
 {
-	long slot_of_bot[BOTS_MAXIMUM];
+	long slot_of_bot[BOTS_STRESS_CAPACITY];
+	long first_bot;
+	long bot_capacity;
 	long team_counts[NUMBER_OF_MULTIPLAYER_TEAMS] = { 0, 0 };
 	long human_team = NONE;
 	long wanted = 0;
@@ -2225,9 +2227,15 @@ static void network_game_server_port_bots(
 
 	if (server->state != _network_game_server_state_pregame || server->sent_start_game_message)
 		return;
+	first_bot = bots_machine_first();
+	bot_capacity = HALO_PORT_MAXIMUM_NETWORK_MACHINES - first_bot;
 	if (network_game_is_splitscreen_local() && server->game.variant.game_engine_index == game_engine_slayer)
-		wanted = PIN(bots_wanted_count(), 0, BOTS_MAXIMUM);
-	for (bot_index = 0; bot_index < BOTS_MAXIMUM; bot_index++)
+	{
+		wanted = PIN(bots_wanted_count(), 0, bot_capacity);
+		if (first_bot < BOTS_FIRST_MACHINE)
+			server->game.maximum_players = MAXIMUM_HOSTED_PLAYER_COUNT;
+	}
+	for (bot_index = 0; bot_index < bot_capacity; bot_index++)
 		slot_of_bot[bot_index] = NONE;
 	for (slot = 0; slot < MAXIMUM_NETWORK_PLAYER_COUNT; slot++)
 	{
@@ -2236,7 +2244,7 @@ static void network_game_server_port_bots(
 		if (!network_player_is_valid(player))
 			continue;
 		if (bots_machine_is_bot(player->machine_index))
-			slot_of_bot[player->machine_index - BOTS_FIRST_MACHINE] = slot;
+			slot_of_bot[player->machine_index - first_bot] = slot;
 		else if (VALID_INDEX(player->team_index, NUMBER_OF_MULTIPLAYER_TEAMS))
 		{
 			team_counts[player->team_index]++;
@@ -2249,7 +2257,7 @@ static void network_game_server_port_bots(
 		wanted = 0;
 
 	/* those not wanted leave (the last first) */
-	for (bot_index = BOTS_MAXIMUM - 1; bot_index >= wanted; bot_index--)
+	for (bot_index = bot_capacity - 1; bot_index >= wanted; bot_index--)
 	{
 		if (slot_of_bot[bot_index] != NONE)
 		{

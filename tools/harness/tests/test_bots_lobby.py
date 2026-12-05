@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, port_limits, read, run, structure  # noqa: E402
 
 CASES = ["fills", "room", "fewer", "even", "against", "follows-players", "never-network", "slayer-only",
-         "not-once-started", "no-player-no-bots", "names-and-machines"]
+         "not-once-started", "no-player-no-bots", "names-and-machines", "full-stress-lobby"]
 GAME_MANAGER_FUNCTIONS = ("network_game_invalidate_player", "network_player_is_valid", "network_game_player_is_valid",
                           "network_game_add_player", "network_game_remove_player")
 
@@ -46,6 +46,7 @@ def generated(fault=None):
     match = re.search(r"^#define BOTS_FIRST_MACHINE .*$", bots_header, re.M)
     assert match, "BOTS_FIRST_MACHINE not found in bots.h"
     config += match.group(0) + "\n"
+    config += "#define BOTS_STRESS_CAPACITY (HALO_PORT_MAXIMUM_NETWORK_MACHINES - 1)\n"
     config += enum_with(bots_header, "_bots_teams_against") + "\n"
     config += enum_with(server, "_network_game_server_state_pregame") + "\n"
     config += enum_with(read("source/game/game_engine.h"), "game_engine_slayer") + "\n"
@@ -53,7 +54,7 @@ def generated(fault=None):
     code = ""
     for name in GAME_MANAGER_FUNCTIONS:
         code += function(manager, name) + "\n"
-    for name in ("bots_machine_is_bot", "bots_network_player"):
+    for name in ("bots_machine_first", "bots_machine_is_bot", "bots_network_player"):
         code += function(bots, name) + "\n"
     lobby = function(server, "network_game_server_port_bots")
     if fault:

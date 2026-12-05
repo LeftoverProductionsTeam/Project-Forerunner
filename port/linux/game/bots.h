@@ -17,6 +17,8 @@ struct network_player;
 #define BOTS_MAXIMUM 15
 /* the first bot's machine index (the last machine indices of the session) */
 #define BOTS_FIRST_MACHINE (HALO_PORT_MAXIMUM_NETWORK_MACHINES - BOTS_MAXIMUM)
+/* Storage for explicit one-player local stress tests. Normal games retain BOTS_MAXIMUM. */
+#define BOTS_STRESS_CAPACITY (HALO_PORT_MAXIMUM_NETWORK_MACHINES - 1)
 
 enum
 {
@@ -32,6 +34,7 @@ short bots_skill(void);
 short bots_teams(void);
 
 /* a machine is a bot's */
+long bots_machine_first(void);
 int bots_machine_is_bot(long machine_index);
 /* the network player for bot number `bot_index` (0 up): its machine,
 controller, name and no team or colour yet */
