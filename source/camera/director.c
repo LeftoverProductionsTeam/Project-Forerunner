@@ -1821,7 +1821,7 @@ void director_update(
 			{
 				/* Only the displayed FOV changes. Bookmarks and manual FOV keep the lens setting. */
 				if (controls.hold_zoom)
-					command.field_of_view = MAX(command.field_of_view * 0.85f, 0.001f);
+					command.field_of_view = MAX(command.field_of_view * 0.65f, 0.001f);
 				if (director->camera_change_pause != 0.f)
 				{
 					if (director->camera_change_pause < 0.2f &&
