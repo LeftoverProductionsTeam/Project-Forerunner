@@ -122,7 +122,7 @@ int halo_chat_taps(float *x, float *y);
 then goes at the top left: on Android, and in a browser once its touch
 controls have been used */
 int halo_chat_touch_layout(void);
-/* Native detached camera hotkeys. */
+/* Native camera hotkeys. */
 enum
 {
 	HALO_MACHINIMA_TOGGLE = 1 << 0,
@@ -141,7 +141,8 @@ enum
 	HALO_MACHINIMA_REVIEW_LAST = 1 << 13,
 	HALO_MACHINIMA_REVIEW_CONTROLS = 1 << 14,
 	HALO_MACHINIMA_REVIEW_OLDER = 1 << 15,
-	HALO_MACHINIMA_REVIEW_NEWER = 1 << 16
+	HALO_MACHINIMA_REVIEW_NEWER = 1 << 16,
+	HALO_CAMERA_TOGGLE_THIRD_PERSON = 1 << 17
 };
 unsigned int halo_linux_machinima_keys(int reviewing, int *roll, int *zoom, int *speed, float *wheel, int *boost);
 

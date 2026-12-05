@@ -135,6 +135,7 @@ symbols in this file:
 #include "flying_camera.h"
 #include "following_camera.h"
 #include "passenger_camera.h" /* port: port/linux/game/passenger_camera.c */
+#include "../../port/linux/src/port_config.h"
 #include "observer.h"
 #include "orbiting_camera.h"
 
@@ -1215,6 +1216,25 @@ static boolean director_update_machinima(short local_player_index, struct camera
 	if (!machinima_active)
 	{
 		struct unit_datum const *unit;
+
+		if ((pressed & HALO_CAMERA_TOGGLE_THIRD_PERSON) && director_machinima_allowed() &&
+			sightjack_watched_unit(local_player_index) == NONE)
+		{
+			unit = unit_try_and_get(player_control_get_unit_index(local_player_index));
+			if (unit && unit->object.type == _object_type_biped && unit->object.parent_object_index == NONE &&
+				!TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+			{
+				char const *setting = "display.on_foot_third_person";
+				boolean enabled = !config_boolean(setting);
+
+				if (config_set(setting, enabled ? "true" : "false"))
+				{
+					director_choose_game_perspective(local_player_index, FALSE);
+					hud_print_notice(local_player_index, enabled ? "Third-person camera on" : "Third-person camera off");
+				}
+			}
+			return FALSE;
+		}
 
 		if (!(pressed & HALO_MACHINIMA_TOGGLE))
 			return FALSE;

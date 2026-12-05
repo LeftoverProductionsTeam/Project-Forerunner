@@ -270,7 +270,7 @@ SCREENS = {
                  [("DEFAULT", "0")] + [(str(n), str(n)) for n in range(80, 151, 5)],
                  "How wide your weapon is drawn, horizontal at 16:9.\nDefault keeps the weapon's stock view.", None),
                 ("ON-FOOT THIRD PERSON:", "display.on_foot_third_person", ON_OFF,
-                 "Follow your character on foot in any game mode.\nScoped weapons return to first person while zoomed.", None),
+                 "Alt+T switches views on foot.\nScoped weapons return to first person while zoomed.", None),
                 ("CAMERA DISTANCE:", "display.third_person_distance",
                  [(f"{v / 100:g}", f"{v / 100:g}") for v in (
                      *range(45, 151, 5), *range(160, 251, 10), 275, 300, 325, 350, 375, 400, 420)],

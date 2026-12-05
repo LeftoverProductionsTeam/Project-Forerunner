@@ -3381,7 +3381,8 @@ static unsigned int machinima_shortcuts(const struct platform_input_state *input
 		if (input->keys[SDL_SCANCODE_X]) buttons |= HALO_MACHINIMA_COLLISION;
 		if (input->keys[SDL_SCANCODE_P]) buttons |= HALO_MACHINIMA_REVIEW;
 		if (input->keys[SDL_SCANCODE_K]) buttons |= HALO_MACHINIMA_REVIEW_PLAY;
-		if (input->keys[SDL_SCANCODE_T]) buttons |= HALO_MACHINIMA_REVIEW_CONTROLS;
+		if (input->keys[SDL_SCANCODE_T])
+			buttons |= HALO_MACHINIMA_REVIEW_CONTROLS | HALO_CAMERA_TOGGLE_THIRD_PERSON;
 		if (input->keys[SDL_SCANCODE_PAGEUP]) buttons |= HALO_MACHINIMA_REVIEW_OLDER;
 		if (input->keys[SDL_SCANCODE_PAGEDOWN]) buttons |= HALO_MACHINIMA_REVIEW_NEWER;
 		if (input->keys[SDL_SCANCODE_LEFT]) buttons |= HALO_MACHINIMA_REVIEW_PREVIOUS;
