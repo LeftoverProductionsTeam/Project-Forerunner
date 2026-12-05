@@ -4733,7 +4733,7 @@ static struct
 	bgfx_texture_handle_t texture;
 	struct bg_shader *vertex, *fragment;
 	bgfx_program_handle_t program;
-	BOOL creating, disabled, shown;
+	BOOL texture_pending, creating, disabled, shown;
 	enum bg_world_tracing_mode mode;
 	const char *upscaling;
 	unsigned int width, height;
@@ -4750,7 +4750,7 @@ static void bg_pathtrace_release(void)
 	if (BGFX_HANDLE_IS_VALID(bg_pathtrace.texture))
 		bgfx_destroy_texture(bg_pathtrace.texture);
 	bg_pathtrace.texture = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
-	bg_pathtrace.creating = bg_pathtrace.shown = FALSE;
+	bg_pathtrace.texture_pending = bg_pathtrace.creating = bg_pathtrace.shown = FALSE;
 }
 
 static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp, short sky,
@@ -4768,6 +4768,11 @@ static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp
 	struct bg_target *target;
 	int frame;
 
+#ifdef HALO_SHADER_PREP
+	/* The hidden shader passes can render several views before bgfx submits a frame. */
+	if (render_enumerate_active())
+		return FALSE;
+#endif
 	if (bg_pathtrace.mode != mode || !bg_pathtrace.upscaling || strcmp(bg_pathtrace.upscaling, upscaling))
 	{
 		bg_pathtrace_release();
@@ -4823,11 +4828,13 @@ static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp
 		bg_pathtrace.height = target->pixel_height;
 		bg_pathtrace.texture = bgfx_create_texture_2d((uint16_t)target->pixel_width, (uint16_t)target->pixel_height,
 			false, 1, BGFX_TEXTURE_FORMAT_RGBA8, BGFX_TEXTURE_BLIT_DST, NULL, 0);
-		bg_pathtrace.creating = TRUE;
-		if (BGFX_HANDLE_IS_VALID(bg_pathtrace.texture))
-			return FALSE; /* bgfx creates it during this frame's submission. */
-		goto failed;
+		if (!BGFX_HANDLE_IS_VALID(bg_pathtrace.texture))
+			goto failed;
+		bg_pathtrace.texture_pending = bg_pathtrace.creating = TRUE;
 	}
+	/* A bgfx handle can exist before its queued Vulkan texture is created. */
+	if (bg_pathtrace.texture_pending)
+		return FALSE;
 	if (bg_pathtrace.creating)
 	{
 		struct win32_shared_frame_description description = {0};
@@ -6005,6 +6012,9 @@ static void bg_present(void)
 #endif
 
 		frame_number = bgfx_frame(BGFX_FRAME_NONE);
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+		bg_pathtrace.texture_pending = FALSE;
+#endif
 #ifdef HALO_OPENXR
 		bg_openxr_frame_submitted();
 #endif
