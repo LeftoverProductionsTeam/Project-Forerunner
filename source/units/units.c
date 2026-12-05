@@ -3362,8 +3362,7 @@ boolean unit_enter_seat(
 	return result;
 }
 
-void unit_exit_seat_end(
-	long unit_index)
+static void unit_exit_seat_end_internal(long unit_index, boolean place_biped)
 {
 	struct unit_datum *unit = unit_get(unit_index);
 	long parent_unit_index = unit->object.parent_object_index;
@@ -3480,13 +3479,23 @@ void unit_exit_seat_end(
 
 		if (unit->object.type==_object_type_biped)
 		{
-			biped_exit_seat_end(unit_index, parent_unit_index);
+			biped_exit_seat_end(unit_index, parent_unit_index, place_biped);
 		}
 		object_compute_node_matrices_recursive(unit_index);
 		network_actors_note_seat_transition(unit_index);
 	}
 
 	return;
+}
+
+void unit_exit_seat_end(long unit_index)
+{
+	unit_exit_seat_end_internal(unit_index, TRUE);
+}
+
+void unit_exit_seat_end_without_placement(long unit_index)
+{
+	unit_exit_seat_end_internal(unit_index, FALSE);
 }
 
 void unit_impulse(

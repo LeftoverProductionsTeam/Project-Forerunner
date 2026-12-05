@@ -436,6 +436,7 @@ static boolean actor_state_apply(
 	struct client_actor *actor;
 	struct unit_datum *unit;
 	struct damage_network_state damage;
+	boolean left_seat = FALSE;
 	real_vector3d velocity;
 	real_vector3d forward;
 	real_vector3d up;
@@ -525,9 +526,10 @@ static boolean actor_state_apply(
 			network_objects_set_seat(state->unit_index, state->vehicle_index, state->seat_index);
 		}
 	}
-	else if (unit->object.parent_object_index != NONE)
+	else if (unit->object.parent_object_index != NONE && unit->unit.parent_seat_index != NONE)
 	{
-		network_objects_set_seat(state->unit_index, NONE, NONE);
+		unit_exit_seat_end_without_placement(state->unit_index);
+		left_seat = unit->object.parent_object_index == NONE;
 	}
 	damage_get_network_state(state->unit_index, &damage);
 	damage.shield_depleted = TEST_FLAG(state->flags, _distributed_actor_shield_depleted_bit);
@@ -556,7 +558,15 @@ static boolean actor_state_apply(
 		real dy = state->position.y - unit->object.position.y;
 		real dz = state->position.z - unit->object.position.z;
 
-		if (dx * dx + dy * dy + dz * dz > REMOTE_CORRECTION_TOLERANCE * REMOTE_CORRECTION_TOLERANCE &&
+		/* A carrier release already has a host-chosen clear pose. Applying the
+		 * normal movement blend can leave the guest on the carrier or inside
+		 * another released rider's collision for several updates. */
+		if (left_seat)
+		{
+			network_objects_correct(state->unit_index, &state->position, &forward, &up, &velocity, NULL,
+				_network_vehicle_write_state);
+		}
+		else if (dx * dx + dy * dy + dz * dz > REMOTE_CORRECTION_TOLERANCE * REMOTE_CORRECTION_TOLERANCE &&
 			network_objects_reconcile(state->unit_index, &state->position, &forward, &up, &velocity, NULL,
 				REMOTE_BLEND_DISTANCE, _network_vehicle_write_state))
 		{

@@ -184,7 +184,8 @@ void biped_build_flying_axes(
 	real_vector3d *up_vector);
 void biped_exit_seat_end(
 	long biped_index,
-	long seat_object_index);
+	long seat_object_index,
+	boolean place_biped);
 void biped_render_debug(
 	long biped_index);
 long biped_approximate_surface_index(

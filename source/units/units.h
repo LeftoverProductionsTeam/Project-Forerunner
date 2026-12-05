@@ -598,6 +598,7 @@ void unit_handle_region_destroyed(
 	unsigned long damage_flags);
 void unit_exit_seat_end(
 	long unit_index);
+void unit_exit_seat_end_without_placement(long unit_index);
 void units_update(void);
 void unit_export_function_values(
 	long object_index);

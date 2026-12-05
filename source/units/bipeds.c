@@ -1346,7 +1346,8 @@ static boolean biped_vehicle_should_eject_rider(long vehicle_index, struct unit_
 
 void biped_exit_seat_end(
 	long biped_index,
-	long seat_object_index)
+	long seat_object_index,
+	boolean place_biped)
 {
 	struct biped_datum *biped = biped_get(biped_index);
 
@@ -1358,7 +1359,7 @@ void biped_exit_seat_end(
 	biped->object.up = *global_up3d;
 	SET_FLAG(biped->biped.flags, _biped_airborne_bit, TRUE);
 
-	if (!biped_fix_position(biped_index, seat_object_index, NULL, 0, 2.f, TRUE, FALSE, TRUE))
+	if (place_biped && !biped_fix_position(biped_index, seat_object_index, NULL, 0, 2.f, TRUE, FALSE, TRUE))
 	{
 		real_point3d center;
 		real radius;

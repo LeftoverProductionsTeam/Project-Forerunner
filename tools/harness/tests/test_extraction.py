@@ -321,7 +321,7 @@ def test_native_transport_settlement(case):
 
 
 def test_native_forced_exit_clears_crew_before_detach():
-    exit_seat = function(read('source/units/units.c'), 'unit_exit_seat_end')
+    exit_seat = function(read('source/units/units.c'), 'unit_exit_seat_end_internal')
     notify = exit_seat.index('extraction_transport_seat_transition_started(unit);')
     assert notify < exit_seat.index('object_detach(unit_index);')
 
