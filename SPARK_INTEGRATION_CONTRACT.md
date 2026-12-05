@@ -28,8 +28,12 @@ active. A defeated bot squad stays defeated until a human claims and later
 vacates that squad. Maps without these named encounters keep existing play.
 Win64 source compilation and eight focused harness cases passed. The
 separate regional-base fixture fails on both this source and its parent.
-Installed Timberline abd1bd3e has seven native encounters and no bot squad
-bindings. Baked map authoring and ordinary LAN takeover remain pending.
+Installed Timberline 0b07627d / 0e360646 on Win64 d20c9e1b / b2df30d7
+has two Spartan patrol members in Squad 01 (Timberland) and two Elite patrol
+members in Squad 02 (Ice Fields). In normal LAN, the host Spartan and guest
+Elite used their native selectors. Each claim removed only its own patrol.
+The unclaimed patrol continued moving, including after Squad 01 rearmed
+when the host left it. Existing faction start and regional pool data match.
 
 ## Community credits and package handoff
 
