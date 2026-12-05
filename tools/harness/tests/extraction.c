@@ -2456,6 +2456,19 @@ int main(int argc,char **argv)
    native_animation_indices[8].animation_index=1;
    native_animations[1].frame_count=4;
    wall=TRUE;
+   extraction.admitted=FALSE;
+   CHECK(!unit_try_voluntary_seat_exit(unit_handles[faction]) &&
+         units[faction].unit.animation.state!=_unit_state_exiting_seat,
+         "unmanaged native hover skipped passenger exit clearance");
+   CHECK(unit_try_and_exit_seat(unit_handles[faction]),
+         "unmanaged scripted exit inherited the voluntary hover restriction");
+   units[faction].unit.animation.state=_unit_state_idle;
+   wall=FALSE;
+   CHECK(unit_try_voluntary_seat_exit(unit_handles[faction]),
+         "clear unmanaged hover could not transfer a passenger");
+   units[faction].unit.animation.state=_unit_state_idle;
+   extraction.admitted=TRUE;
+   wall=TRUE;
    CHECK(!unit_try_and_exit_seat(unit_handles[faction]) &&
          units[faction].unit.animation.state!=_unit_state_exiting_seat,
          "blocked exit started a hover disembarkation");

@@ -5188,8 +5188,9 @@ static boolean unit_hover_exit_clear(long unit_index, struct unit_datum const *u
 	return biped_fix_position(unit_index, ship, &exit_point, &safe_position, 2.f, TRUE, TRUE, TRUE);
 }
 
-boolean unit_try_and_exit_seat(
-	long unit_index)
+static boolean unit_try_and_exit_seat_internal(
+	long unit_index,
+	boolean voluntary)
 {
 	struct unit_datum *unit = unit_get(unit_index);
 	boolean result = FALSE;
@@ -5224,7 +5225,11 @@ boolean unit_try_and_exit_seat(
 						unit_definition->object.animation_graph.index,
 						animation_index);
 
-					if (unit->object.type == _object_type_biped && extraction_transport_uses_hover_exit(unit) &&
+					if (unit->object.type == _object_type_biped &&
+						(extraction_transport_uses_hover_exit(unit) ||
+						 (voluntary && unit->unit.player_index != NONE &&
+						  parent_unit->unit.driver_object_index != unit_index &&
+						  vehicle_is_hovering(unit->object.parent_object_index))) &&
 						!unit_hover_exit_clear(unit_index, unit, unit_definition, animation_graph, animation_index))
 						return FALSE;
 
@@ -5248,6 +5253,16 @@ boolean unit_try_and_exit_seat(
 	}
 
 	return result;
+}
+
+boolean unit_try_and_exit_seat(long unit_index)
+{
+	return unit_try_and_exit_seat_internal(unit_index, FALSE);
+}
+
+boolean unit_try_voluntary_seat_exit(long unit_index)
+{
+	return unit_try_and_exit_seat_internal(unit_index, TRUE);
 }
 
 short vehicle_scripting_unload(

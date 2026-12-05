@@ -100,7 +100,7 @@ boolean mcc_seat_update(long unit_index)
         if (TEST_FLAG(parent->object.damage_flags, _object_dead_bit))
             unit_exit_seat_end(unit_index);
         else if (TEST_FLAG(rider->unit.control_flags, _unit_control_action_bit))
-            unit_try_and_exit_seat(unit_index);
+            unit_try_voluntary_seat_exit(unit_index);
     }
     return TRUE;
 }

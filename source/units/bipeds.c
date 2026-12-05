@@ -4435,7 +4435,7 @@ boolean biped_update(
 
 			biped_vehicle_speech(biped_index);
 			if (TEST_FLAG(biped->unit.control_flags, _unit_control_action_bit))
-				unit_try_and_exit_seat(biped_index);
+				unit_try_voluntary_seat_exit(biped_index);
 
 			/* Replicated AI gets the clearance-tested exit in its next actor
 			 * state. Predicting a rollover from the guest's vehicle pose can

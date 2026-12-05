@@ -818,6 +818,7 @@ boolean unit_animation_busy(
 	struct unit_animation const *animation);
 boolean unit_try_and_exit_seat(
 	long unit_index);
+boolean unit_try_voluntary_seat_exit(long unit_index);
 short vehicle_scripting_unload(
 	long vehicle_index,
 	char const *seat_name);

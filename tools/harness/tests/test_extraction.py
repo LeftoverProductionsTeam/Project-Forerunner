@@ -102,7 +102,8 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     files.append(('native_unit_state.inc', enum_with(read('source/units/units.h'), '_unit_state_exiting_seat')))
     files.append(('native_seat_busy.inc', function(read('source/units/units.c'), 'unit_animation_busy')))
     files.append(('native_seats.inc', '\n'.join(function(read('source/units/units.c'), name) for name in (
-        'unit_adjust_for_seat_change', 'unit_can_enter_seat', 'unit_get_seat_entrance_point', 'unit_hover_exit_clear', 'unit_try_and_exit_seat'))))
+        'unit_adjust_for_seat_change', 'unit_can_enter_seat', 'unit_get_seat_entrance_point', 'unit_hover_exit_clear', 'unit_try_and_exit_seat_internal', 'unit_try_and_exit_seat',
+        'unit_try_voluntary_seat_exit'))))
     files.append(('controls.inc', '\n'.join((function(devices, 'device_can_change_position'),
                                             function(controls, 'control_toggle'), function(controls, 'control_apply_touch_effect'), function(controls, 'control_touched')))))
     return tuple(files)
