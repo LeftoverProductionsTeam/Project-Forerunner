@@ -1055,7 +1055,7 @@
 		<string text="Forward spill from plasma-weapon prongs.\nUsed with Light effects: Custom; GPU limits apply."/>
 		<string text="On foot, horizontal at 16:9, in degrees.\nDefault keeps the stock view."/>
 		<string text="How wide your weapon is drawn, horizontal at 16:9.\nDefault keeps the weapon's stock view."/>
-		<string text="Alt+T switches views on foot.\nScoped weapons return to first person while zoomed."/>
+		<string text="Alt+V switches views on foot by default.\nScoped weapons return to first person while zoomed."/>
 		<string text="Move the camera closer or farther away.\nClose positions adjust in 0.05 steps."/>
 		<string text="Shift the camera to either shoulder in 0.075 steps."/>
 		<string text="Raise or lower the camera in 0.05 steps."/>

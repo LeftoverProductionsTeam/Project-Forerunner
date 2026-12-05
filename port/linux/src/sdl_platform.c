@@ -5016,7 +5016,10 @@ void platform_pump_events(void)
 			{
 				movie_skip_presses++;
 			}
-			if (binding_capture == _binding_capture_waiting && event.key.down && !event.key.repeat &&
+			BOOL alt_key = event.key.scancode == SDL_SCANCODE_LALT || event.key.scancode == SDL_SCANCODE_RALT;
+			/* Let Alt wait for a second key. Releasing it alone still binds Alt. */
+			if (binding_capture == _binding_capture_waiting &&
+				(alt_key ? !event.key.down : event.key.down && !event.key.repeat) &&
 				event.key.scancode != SDL_SCANCODE_F11 && event.key.scancode != SDL_SCANCODE_F12)
 			{
 				binding_capture = _binding_capture_taken;
@@ -5024,6 +5027,8 @@ void platform_pump_events(void)
 				binding_capture_result = event.key.scancode == SDL_SCANCODE_ESCAPE ? 3 :
 					event.key.scancode == SDL_SCANCODE_DELETE ? 2 : 1;
 				binding_captured_input = event.key.scancode;
+				if (!alt_key && binding_capture_result == 1 && (event.key.mod & SDL_KMOD_ALT))
+					binding_captured_input |= INPUT_ALT;
 				break;
 			}
 			queue_keystroke(&event.key);

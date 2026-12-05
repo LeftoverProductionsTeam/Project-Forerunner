@@ -4187,6 +4187,9 @@ static struct
 	{ "controls.vote_no", L"VOTE NO", 3 },
 	/* (ChupathingyCE's voice chat, port/linux/game/voice_game.c) */
 	{ "controls.voice_channel", L"VOICE CHANNEL", 3 },
+	{ "controls.third_person", L"THIRD PERSON", 5 },
+	{ "controls.free_camera", L"FREE CAMERA", 5 },
+	{ "controls.theater_controls", L"THEATER CONTROLS", 5 },
 };
 
 static struct

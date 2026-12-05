@@ -270,7 +270,7 @@ SCREENS = {
                  [("DEFAULT", "0")] + [(str(n), str(n)) for n in range(80, 151, 5)],
                  "How wide your weapon is drawn, horizontal at 16:9.\nDefault keeps the weapon's stock view.", None),
                 ("ON-FOOT THIRD PERSON:", "display.on_foot_third_person", ON_OFF,
-                 "Alt+T switches views on foot.\nScoped weapons return to first person while zoomed.", None),
+                 "Alt+V switches views on foot by default.\nScoped weapons return to first person while zoomed.", None),
                 ("CAMERA DISTANCE:", "display.third_person_distance",
                  [(f"{v / 100:g}", f"{v / 100:g}") for v in (
                      *range(45, 151, 5), *range(160, 251, 10), 275, 300, 325, 350, 375, 400, 420)],
@@ -768,7 +768,7 @@ CONTROLLER_LINKS = [
 # port/linux/game/menu_functions.c's table of them: COMMUNICATION's are the
 # voice and text chat's keys), then the mouse's settings (MOUSE_ROWS) in the
 # same list (menu_functions.c's CONTROL_GROUP_MOUSE)
-CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION", "MOUSE"]
+CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION", "MOUSE", "CAMERA"]
 CONTROL_ROWS = 7
 
 # the settings whose rows have the wider spinner (a device's name, streamer

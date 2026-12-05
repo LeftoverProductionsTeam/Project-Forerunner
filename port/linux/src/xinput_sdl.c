@@ -1200,6 +1200,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	"controls.screenshot", "controls.push_to_talk", "controls.chat_all", "controls.chat_team",
 	"controls.chat_log", "controls.chat", "controls.team_chat", "controls.vote_yes", "controls.vote_no", "controls.voice_channel",
 	"controls.toggle_hud", "controls.use_equipment",
+	"controls.third_person", "controls.free_camera", "controls.theater_controls",
 };
 
 static const struct
@@ -1247,7 +1248,13 @@ int halo_input_from_name(const char *name)
 {
 	SDL_Scancode scancode;
 	size_t index;
+	BOOL alt = !strncmp(name, "Alt+", 4);
 
+	if (alt)
+	{
+		int key = halo_input_from_name(name + 4);
+		return key >= 0 && key < SDL_SCANCODE_COUNT ? key | INPUT_ALT : -1;
+	}
 	for (index = 0; index < sizeof(named_inputs) / sizeof(named_inputs[0]); index++)
 	{
 		if (same_name(name, named_inputs[index].name))
@@ -1267,6 +1274,14 @@ void halo_input_name(int input, char *name, size_t size)
 {
 	size_t index;
 
+	if (input >= 0 && (input & INPUT_ALT))
+	{
+		char key_name[64];
+
+		halo_input_name(input & ~INPUT_ALT, key_name, sizeof(key_name));
+		snprintf(name, size, "Alt+%s", key_name);
+		return;
+	}
 	for (index = 0; index < sizeof(named_inputs) / sizeof(named_inputs[0]); index++)
 	{
 		if (named_inputs[index].input == input)
@@ -1295,6 +1310,14 @@ void halo_input_shown_name(const char *binding, char *shown, size_t size)
 	int input = halo_input_from_name(binding);
 	SDL_Keycode key;
 
+	if (input >= 0 && (input & INPUT_ALT))
+	{
+		char key_name[64];
+
+		halo_input_shown_name(binding + 4, key_name, sizeof(key_name));
+		snprintf(shown, size, "Alt+%s", key_name);
+		return;
+	}
 	snprintf(shown, size, "%s", binding);
 #ifdef HALO_ANDROID
 	/* (the Android guest's SDL has no keyboard layouts to ask: the US
@@ -1408,12 +1431,19 @@ int halo_keyboard_binding_label(int action, int slot, char *shown, unsigned int 
 	return shown[0] != 0;
 }
 
+static BOOL keyboard_alt_down(const struct platform_input_state *input)
+{
+	return input->keys[SDL_SCANCODE_LALT] || input->keys[SDL_SCANCODE_RALT];
+}
+
 static BOOL input_held(const struct platform_input_state *input, int code)
 {
 	BOOL wheel = SDL_GetTicks() < wheel_press_until_ms;
 
 	if (code < 0)
 		return FALSE;
+	if (code & INPUT_ALT)
+		return keyboard_alt_down(input) && input->keys[code & ~INPUT_ALT] != 0;
 	if (code < SDL_SCANCODE_COUNT)
 		return input->keys[code] != 0;
 	if (code < INPUT_WHEEL)
@@ -1421,6 +1451,34 @@ static BOOL input_held(const struct platform_input_state *input, int code)
 	if (code == INPUT_WHEEL)
 		return wheel;
 	return wheel && wheel_direction == (code == INPUT_WHEEL_UP ? 1 : -1);
+}
+
+/* A configured Alt chord takes precedence over the same key on its own. */
+static BOOL binding_held(const struct platform_input_state *input, int code)
+{
+	int action, slot;
+
+	if (!input_held(input, code))
+		return FALSE;
+	if (code < SDL_SCANCODE_COUNT && keyboard_alt_down(input))
+	{
+		for (action = 0; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; action++)
+			for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
+				if (bindings[action][slot] == (INPUT_ALT | code))
+					return FALSE;
+	}
+	return TRUE;
+}
+
+static BOOL keyboard_action_down(const struct platform_input_state *input, int action)
+{
+	int slot;
+
+	bindings_read();
+	for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
+		if (binding_held(input, bindings[action][slot]))
+			return TRUE;
+	return FALSE;
 }
 
 /* the actions whose bindings are held (the game's, and the screenshot key's
@@ -1435,7 +1493,7 @@ static unsigned long keyboard_bound_actions(const struct platform_input_state *i
 	{
 		for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
 		{
-			if (input_held(input, bindings[action][slot]))
+			if (binding_held(input, bindings[action][slot]))
 				held |= 1UL << action;
 		}
 	}
@@ -1501,17 +1559,10 @@ unsigned long halo_keyboard_actions(short controller_index)
 int halo_push_to_talk_held(void)
 {
 	struct platform_input_state input;
-	int slot;
 
 	/* (the window losing the focus lets every key go: sdl_platform.c) */
-	bindings_read();
 	platform_input_read(&input, FALSE);
-	for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
-	{
-		if (input_held(&input, bindings[HALO_KEYBOARD_PUSH_TO_TALK][slot]))
-			return 1;
-	}
-	return controller_remap_talk();
+	return keyboard_action_down(&input, HALO_KEYBOARD_PUSH_TO_TALK) || controller_remap_talk();
 }
 
 /* A scroll of the wheel switches weapons once: it holds Y for WHEEL_PRESS_MS
@@ -3367,13 +3418,26 @@ static unsigned int machinima_buttons;
 static int machinima_roll, machinima_zoom, machinima_speed;
 static float machinima_wheel;
 
-static unsigned int machinima_shortcuts(const struct platform_input_state *input, BOOL blocked)
+static unsigned int machinima_shortcuts(const struct platform_input_state *input, BOOL blocked, BOOL reviewing)
 {
 	unsigned int buttons = 0;
 
-	if (!blocked && (input->keys[SDL_SCANCODE_LALT] || input->keys[SDL_SCANCODE_RALT]))
+	if (blocked)
+		return 0;
+	if (reviewing)
 	{
-		if (input->keys[SDL_SCANCODE_M]) buttons |= HALO_MACHINIMA_TOGGLE;
+		if (keyboard_action_down(input, HALO_KEYBOARD_THEATER_CONTROLS))
+			return HALO_MACHINIMA_REVIEW_CONTROLS;
+	}
+	else
+	{
+		if (keyboard_action_down(input, HALO_KEYBOARD_FREE_CAMERA))
+			return HALO_MACHINIMA_TOGGLE;
+		if (keyboard_action_down(input, HALO_KEYBOARD_THIRD_PERSON))
+			return HALO_CAMERA_TOGGLE_THIRD_PERSON;
+	}
+	if (keyboard_alt_down(input))
+	{
 		if (input->keys[SDL_SCANCODE_C]) buttons |= HALO_MACHINIMA_FOCUS;
 		if (input->keys[SDL_SCANCODE_B]) buttons |= HALO_MACHINIMA_SAVE;
 		if (input->keys[SDL_SCANCODE_N]) buttons |= HALO_MACHINIMA_LOAD;
@@ -3381,8 +3445,6 @@ static unsigned int machinima_shortcuts(const struct platform_input_state *input
 		if (input->keys[SDL_SCANCODE_X]) buttons |= HALO_MACHINIMA_COLLISION;
 		if (input->keys[SDL_SCANCODE_P]) buttons |= HALO_MACHINIMA_REVIEW;
 		if (input->keys[SDL_SCANCODE_K]) buttons |= HALO_MACHINIMA_REVIEW_PLAY;
-		if (input->keys[SDL_SCANCODE_T])
-			buttons |= HALO_MACHINIMA_REVIEW_CONTROLS | HALO_CAMERA_TOGGLE_THIRD_PERSON;
 		if (input->keys[SDL_SCANCODE_PAGEUP]) buttons |= HALO_MACHINIMA_REVIEW_OLDER;
 		if (input->keys[SDL_SCANCODE_PAGEDOWN]) buttons |= HALO_MACHINIMA_REVIEW_NEWER;
 		if (input->keys[SDL_SCANCODE_LEFT]) buttons |= HALO_MACHINIMA_REVIEW_PREVIOUS;
@@ -3408,7 +3470,7 @@ unsigned int halo_linux_machinima_keys(int reviewing, int *roll, int *zoom, int 
 		test_input_menu_keys(&input);
 		*roll = *zoom = *speed = *boost = 0;
 		*wheel = 0.0f;
-		return machinima_shortcuts(&input, console_is_active() || chat_typing || network_chat_typing());
+		return machinima_shortcuts(&input, console_is_active() || chat_typing || network_chat_typing(), TRUE);
 	}
 	pthread_mutex_lock(&mouse_lock);
 	buttons = machinima_buttons;
@@ -3458,7 +3520,7 @@ static void debug_camera_update(const struct platform_input_state *input, BOOL b
 	forge_thrust = !blocked && (input->keys[SDL_SCANCODE_LSHIFT] || input->keys[SDL_SCANCODE_RSHIFT]);
 	forge_vertical_input = blocked ? 0 : !!input->keys[SDL_SCANCODE_SPACE] -
 		!!(input->keys[SDL_SCANCODE_LCTRL] || input->keys[SDL_SCANCODE_RCTRL] || input->keys[SDL_SCANCODE_C]);
-	machinima_buttons = machinima_shortcuts(input, blocked);
+	machinima_buttons = machinima_shortcuts(input, blocked, FALSE);
 	machinima_roll = blocked ? 0 : !!input->keys[SDL_SCANCODE_G] - !!input->keys[SDL_SCANCODE_T];
 	machinima_zoom = blocked ? 0 : !!input->keys[SDL_SCANCODE_PERIOD] - !!input->keys[SDL_SCANCODE_COMMA];
 	machinima_speed = blocked ? 0 : !!input->keys[SDL_SCANCODE_EQUALS] - !!input->keys[SDL_SCANCODE_MINUS];
