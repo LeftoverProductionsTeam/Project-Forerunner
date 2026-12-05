@@ -1541,7 +1541,7 @@ The response has these fields:
 | `native_features` | Optional native desktop CE feature identifiers. These include `extraction.squad_objectives.v1` and `character.biped_hands.v1`. Older or unsupported builds omit features they lack. |
 | `map_targets` | Optional native build-target list with `cache_version`, `tag_space_bytes`, `invader_engine`, `default` and, for expanded MCC13, `required_feature`. The MCC13 target can report `max_player_starts`, `max_netgame_equipment` and `max_netgame_flags` from the native loader. The optional `max_sky_references` field reports the scenario sky-slot limit. Treat a missing field as eight. Include `maps.mcc13_sky_slots_16.v1` in `requiredNativeFeatures` for an MCC13 cache with more than eight sky slots. |
 | `process_entrypoints` | Inherited CLI entrypoints listed below; not live-edit RPC operations |
-| `startup_map` | Optional desktop CE startup metadata: setting/environment, `basename@ce`, cache version 609, solo scenario, native-menu profile creation, fresh start and no network hosting. Windows64 fresh-profile/native-hub startup passes on the exact binary above; other targets remain unverified. Older and non-desktop/server builds may omit it. Not a new operation or loaded-map acknowledgement. |
+| `startup_map` | Optional desktop CE startup metadata: setting/environment, `basename@ce`, cache version 609, solo scenario, native-menu profile creation, fresh start and no network hosting. Windows64 fresh-profile/native-hub startup passes on the exact binary above; other targets remain unverified. Older and non-desktop/server builds may omit it. A build can advertise optional loaded revision readback with `ready_log`. |
 | `upstream_projects` | OpenCE, ChupathingyCE, FractumSeraph/OpenCE attribution |
 
 Network numbers describe the compiled code, not universal peer compatibility or
@@ -1549,6 +1549,14 @@ an acceptance result. Read [test evidence](TEST_EVIDENCE.md) for actual runs.
 An additive response field may be ignored by a version-1 client; changing the
 meaning of an existing field or operation requires a new contract version.
 Clients must refuse unknown versions and required operations absent from the list.
+
+When `startup_map.ready_log` is `spark-playtest-ready-v1`, the runtime writes
+`spark-playtest-ready-v1 <basename@ce> <sha256>` to its diagnostic log after the
+requested CE map is loaded and local simulation has begun. The digest uses the
+opened cache bytes. Accept the event only from the current owned process or its
+fresh private log, and require an exact match to the staged selector and
+compiled SHA-256. A missing or mismatched event leaves the revision unconfirmed.
+This records which revision started. Gameplay acceptance still requires play.
 
 The reference client is [tools/spark_runtime.py](tools/spark_runtime.py):
 

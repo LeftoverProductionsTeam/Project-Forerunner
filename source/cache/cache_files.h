@@ -83,6 +83,9 @@ boolean cache_files_give_time_to_precache(
 (cache_files.c) */
 char const *cache_file_loaded_map_name(
 	void);
+#if defined(HALO_CUSTOM_EDITION) && defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+boolean cache_files_ce_startup_sha256(char const *map, char sha256[65]);
+#endif
 void const *cache_file_loaded_header(
 	void);
 char const *cache_files_build_region(

@@ -285,6 +285,9 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, "profile", "native-menu-create-or-existing");
 	server_json_boolean(&json, "fresh_start", 1);
 	server_json_boolean(&json, "network_host", 0);
+#if defined(HALO_CUSTOM_EDITION) && defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	server_json_string(&json, "ready_log", "spark-playtest-ready-v1");
+#endif
 	server_json_object_end(&json);
 #endif
 	server_json_array_begin(&json, "upstream_projects");

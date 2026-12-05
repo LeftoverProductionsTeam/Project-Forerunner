@@ -91,6 +91,7 @@ their handlers open opens.
 #include "math/real_math.h"
 #include "network_distributed.h"
 #include "game/game.h"
+#include "cache/cache_files.h"
 #include "interface/hud_messaging.h"
 #include "interface/terminal.h"
 #include "networking/network_game_globals.h"
@@ -1502,13 +1503,35 @@ void pc_menu_start_map_update(unsigned char main_menu_loaded)
 	static boolean checked;
 	static boolean profile_notice;
 	static char requested_map[68];
+#if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	static boolean awaiting_first_tick;
+#endif
 	char const *map;
 	char const *network_start;
 	char file[64], canonical[68], why[192];
 	struct player_profile profile;
 
 	if (checked)
+	{
+#if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+		if (awaiting_first_tick && !main_menu_loaded && game_in_progress() &&
+			game_time_initialized() && game_time_get() > 0)
+		{
+			char const *loaded = cache_file_loaded_map_name();
+			char digest[65];
+
+			if (loaded && !_stricmp(loaded, requested_map))
+			{
+				awaiting_first_tick = FALSE;
+				if (cache_files_ce_startup_sha256(loaded, digest))
+					platform_log("spark-playtest-ready-v1 %s %s", requested_map, digest);
+				else
+					platform_log("menus: could not confirm the loaded authored CE map revision: %s", requested_map);
+			}
+		}
+#endif
 		return;
+	}
 	map = config_string("game.start_map");
 	if (!map[0])
 	{
@@ -1570,6 +1593,9 @@ void pc_menu_start_map_update(unsigned char main_menu_loaded)
 	Opt out afterwards; no existing save is removed or rewritten here. */
 	main_disallow_persistent_storage();
 	platform_log("menus: starting authored CE solo map fresh: %s", requested_map);
+#if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	awaiting_first_tick = TRUE;
+#endif
 #else
 	(void)main_menu_loaded;
 #endif

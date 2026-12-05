@@ -474,6 +474,30 @@ platform.h) */
 
 static struct cached_map_file ce_map_file;
 static char ce_map_name[64];
+#if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#include "../../port/linux/src/map_archive.h"
+#include "../../port/linux/src/map_file_hash.h"
+static char ce_map_open_path[256];
+
+/* Hash the accepted CE file while its read handle is still held. */
+boolean cache_files_ce_startup_sha256(char const *map, char sha256[65])
+{
+	static char const digits[] = "0123456789abcdef";
+	unsigned char map_hash[MAP_ARCHIVE_HASH_SIZE], digest[32];
+	unsigned int i;
+
+	if (!ce_map_file.file || !ce_map_open_path[0] || _stricmp(map, ce_map_name) ||
+		!map_file_hash_both(ce_map_open_path, map_hash, digest))
+		return FALSE;
+	for (i = 0; i < sizeof(digest); ++i)
+	{
+		sha256[2 * i] = digits[digest[i] >> 4];
+		sha256[2 * i + 1] = digits[digest[i] & 15];
+	}
+	sha256[64] = 0;
+	return TRUE;
+}
+#endif
 /* each request's file, if not the map's: a Custom Edition map's resource
 map, for its indexed tags' pixels and samples (port/linux/game/ce_resources.c) */
 static HANDLE ce_request_files[MAXIMUM_SIMULTANEOUS_CACHE_REQUESTS];
@@ -631,6 +655,9 @@ static boolean ce_map_open(
 		ce_refused_map_name[0] = 0;
 		ce_map_file.file = file;
 		ce_map_file.header = header;
+#if defined(_WIN32) && defined(HALO_64BIT) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+		strcpy(ce_map_open_path, path);
+#endif
 		memset(ce_map_name, 0, sizeof(ce_map_name));
 		strncpy(ce_map_name, map_name, sizeof(ce_map_name) - 1);
 		error(_error_silent, "%s map %s: %s, build %.32s", map_family_kind(family), map_name, path,
