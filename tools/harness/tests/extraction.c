@@ -2553,6 +2553,7 @@ int main(int argc,char **argv)
    CHECK(extraction_transport_at_return(faction,transport),"aircraft was refused at its own regional return pad");
    CHECK(extraction_transport_landing_signal(faction,transport),"native landing was refused in the assigned pad BSP");
    CHECK(!extraction_transport_brake_at_pad(transport),"boardable idle aircraft acquired return braking");
+   CHECK(!extraction_transport_idle_at_pad(transport),"ordinary parked aircraft lost pilot power");
    {
     short call_group=extraction.dropship_call_groups[faction];
     short call_bsp=fixture_control_bsp;
@@ -2560,7 +2561,15 @@ int main(int argc,char **argv)
     extraction.dropship_call_groups[faction]=12;
     ship->unit.flags|=FLAG(_unit_not_enterable_by_player_bit);
     ship->unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);
+    CHECK(extraction_transport_idle_at_pad(transport),"landed native aircraft kept powered lift at home before physics could settle");
+    ship->unit.flags&=~FLAG(_unit_not_enterable_by_player_bit);
+    CHECK(extraction_transport_idle_at_pad(transport),"opening passenger seats restarted lift while the native pilot was parked");
+    ship->unit.flags|=FLAG(_unit_not_enterable_by_player_bit);
+    recorded_aircraft=transport;
+    CHECK(!extraction_transport_idle_at_pad(transport),"active flight recording lost pilot power at home");
+    recorded_aircraft=NONE;
     ship->object.translational_velocity.i=.0231f;
+    CHECK(!extraction_transport_idle_at_pad(transport),"rolling aircraft lost pilot power before native landing");
     vehicle_apply_return_pad_brake(transport,ship,1000.f,&force);
     CHECK(force.i<0.f && force.j==0.f && force.k==1.f && !extraction_transport_landing_signal(faction,transport),
      "empty native rollout kept sideways lift or reported landing before it stopped");
@@ -2570,6 +2579,8 @@ int main(int argc,char **argv)
     ship->unit.throttle.i=0.f;
     fixture_unit_bsp=9;
     CHECK(!extraction_transport_brake_at_pad(transport),"empty aircraft braked at matching coordinates in the wrong BSP");
+    ship->object.translational_velocity.i=0.f;
+    CHECK(!extraction_transport_idle_at_pad(transport),"aircraft lost pilot power at matching home coordinates in the wrong BSP");
     fixture_unit_bsp=10;
     ship->object.position.x=20.f;
     fixture_control_bsp=9;

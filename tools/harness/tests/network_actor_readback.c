@@ -111,7 +111,7 @@ struct vehicle_definition {real ai_steering_max_throttle,ai_avoidance_distance,a
 static struct vehicle_definition plane_tag={.65f,4.f,1.8f,0,_vehicle_type_human_plane};
 static boolean human_plane=TRUE;
 static boolean grounded_field_transfer;
-static boolean extraction_transport_idle_at_field(long id) {(void)id;return grounded_field_transfer;}
+static boolean extraction_transport_idle_at_pad(long id) {(void)id;return grounded_field_transfer;}
 static struct actor_datum *actor_get(long index) { struct actor_datum *a=actor_try_and_get(index);CHECK(a,"unknown actor");return a; }
 static struct unit_datum *vehicle_get(long id) {return unit_get(id);}
 static struct unit_datum *unit_try_and_get(long id) {return object_try_and_get_and_verify_type(id,_object_mask_unit);}

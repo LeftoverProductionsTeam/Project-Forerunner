@@ -159,7 +159,7 @@ boolean extraction_transport_allows_inactive_attachment(long vehicle_index, stru
 /* True only for an occupied evacuation already inside a dedicated return pad. */
 boolean extraction_transport_brake_at_pad(long vehicle_index);
 /* Scope the native idle-pilot power cut to a named grounded field transfer. */
-boolean extraction_transport_idle_at_field(long vehicle_index);
+boolean extraction_transport_idle_at_pad(long vehicle_index);
 /* Native voluntary player exits from transports with authored landing signals. */
 struct unit_datum;
 boolean extraction_transport_can_disembark(struct unit_datum const *passenger);

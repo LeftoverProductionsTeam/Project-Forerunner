@@ -1556,13 +1556,13 @@ static real vehicle_plane_pilot_power(long vehicle_index, struct vehicle_datum c
 	{
 		struct actor_datum const *pilot = vehicle_plane_ai_pilot(vehicle_index, vehicle);
 		/* An arrived Extraction pilot can still apply near-weightless idle
-		 * lift and steering torque. Release both so contacts can settle the
-		 * hull. Native playback and new pilot orders keep seat power. */
+		 * lift and steering torque. Let the hull settle on either authored
+		 * pad. Native playback and new pilot orders keep seat power. */
 		if (actor_move_plane_pilot_suspended(pilot, vehicle_index) ||
 			(vehicle->unit.throttle.i == 0.f && vehicle->unit.throttle.j == 0.f &&
 			 !TEST_FLAG(vehicle->unit.control_flags, _unit_control_jump_bit) &&
 			 actor_move_plane_is_parked(pilot, vehicle_index) &&
-			 extraction_transport_idle_at_field(vehicle_index)))
+			 extraction_transport_idle_at_pad(vehicle_index)))
 			return 0.f;
 	}
 	return vehicle->unit.seat_power[0];
