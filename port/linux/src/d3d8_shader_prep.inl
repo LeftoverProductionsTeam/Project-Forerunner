@@ -701,7 +701,9 @@ pipelines are made at a draw, so that they are made before it is shown */
 int halo_gpu_warm_draws(void)
 {
 #ifdef HALO_BGFX
-	return prep_enabled() && bg_active();
+	/* Vulkan keeps shader-key preparation and caches pipelines as they are used.
+	 * The hidden sweep would create pipelines for unseen draws on one live frame. */
+	return prep_enabled() && bg_active() && !bg_vulkan;
 #else
 	return FALSE;
 #endif
