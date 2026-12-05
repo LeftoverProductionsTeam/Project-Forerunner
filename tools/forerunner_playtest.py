@@ -18,6 +18,8 @@ from forerunner_build import GIB, ROOT, file_checksum, linked_path, scratch_admi
 
 MAP_FOLDERS = {"maps", "maps_ce", "mcc_maps"}
 OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLicenses.txt")
+OPENXR_FILES = ("openxr_loader.dll", "OpenXR-LICENSE.txt")
+OPTIONAL_FILES = (*OPENREMIX_FILES, *OPENXR_FILES)
 RECEIPT = ".forerunner-playtest.json"
 MEGAWORLD_REGIONS = 19
 REGIONAL_POOLS_FEATURE = "extraction.regional_pools.v1"
@@ -34,7 +36,7 @@ def payload_name(name):
     path = PurePosixPath(name)
     if path.as_posix() != name or any(part in {"..", "."} or ":" in part for part in path.parts) or "\\" in name:
         raise ValueError(f"Invalid payload name: {name}")
-    if name in {"halo.exe", "SDL3.dll", *OPENREMIX_FILES}:
+    if name in {"halo.exe", "SDL3.dll", *OPTIONAL_FILES}:
         return path
     if len(path.parts) == 2 and path.parts[0] in MAP_FOLDERS and (
         path.suffix.lower() in {".map", ".txt"} or name.lower().endswith(".spark-mode.json")
@@ -45,7 +47,7 @@ def payload_name(name):
 
 def payload(directory):
     paths = [directory / name for name in ("halo.exe", "SDL3.dll")]
-    paths.extend(directory / name for name in OPENREMIX_FILES if os.path.lexists(directory / name))
+    paths.extend(directory / name for name in OPTIONAL_FILES if os.path.lexists(directory / name))
     for folder in sorted(MAP_FOLDERS):
         path = directory / folder
         if path.is_dir() and not linked_path(path):
@@ -174,9 +176,10 @@ def promote(root, stage, pins, *, production_megaworld=False):
         raise ValueError("Use a fresh disposable stage directly under build")
     if stage.resolve() == current or "halo.exe" not in pins:
         raise ValueError("Pin the staged executable")
-    provider_pins = set(pins).intersection(OPENREMIX_FILES)
-    if provider_pins and provider_pins != set(OPENREMIX_FILES):
-        raise ValueError("Include the complete OpenRemix provider and its license notices")
+    for provider, files in (("OpenRemix", OPENREMIX_FILES), ("OpenXR", OPENXR_FILES)):
+        provider_pins = set(pins).intersection(files)
+        if provider_pins and provider_pins != set(files):
+            raise ValueError(f"Include the complete {provider} provider and its license notices")
     complete_pools = False
     for name, digest in pins.items():
         path = stage / payload_name(name)

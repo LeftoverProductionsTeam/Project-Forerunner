@@ -1,5 +1,21 @@
 # Forerunner known limitations
 
+## Forerunner 1.0 feature freeze
+
+Feature freeze is active. Release work covers confirmed defects, compatibility,
+performance and verification. The public version stays at 0.9.1 while these
+acceptance gates are open.
+
+- **MegaWorld Extraction:** Verify both factions through occupied deployment,
+  recall, return and banking on one complete Spark handoff. The installed
+  ground preview and private passenger candidates have separate acceptance.
+- **Zombie Apocalypse:** Verify a full normal-menu cooperative round through
+  postgame on the restored map and the exact candidate.
+- **Distribution:** Verify release packages and retained settings on supported
+  platforms. Local harness results are separate from native package acceptance.
+
+The earlier engineering checkpoint follows.
+
 Checkpoint date: 2026-11-14. This is an active engineering project, not a completed
 unified-engine release. Refer to [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for current
 run outcomes and [UPSTREAM_FEATURE_MATRIX.md](UPSTREAM_FEATURE_MATRIX.md) for

@@ -779,7 +779,7 @@ static boolean collision_test_line(unsigned long flags,real_point3d const *from,
 
 #define _real_epsilon .00001f
 #define _collision_test_for_projectiles_flags (FLAG(_collision_test_structure_bit)|FLAG(_collision_test_objects_bit)|FLAG(_collision_test_media_bit))
-enum {_scenario_trigger_volume_type_axis_aligned,_scenario_trigger_volume_type_oriented,_collision_result_structure};
+enum {_scenario_trigger_volume_type_axis_aligned,_scenario_trigger_volume_type_oriented,_collision_result_structure,_collision_result_object};
 typedef struct {real x0,x1,y0,y1,z0,z1;} real_rectangle3d;
 typedef struct {real_point3d position;real_vector3d forward,up;} real_matrix4x3;
 struct scenario_trigger_volume {short type; real_point3d position; real_vector3d forward,up,extents;real_rectangle3d bounds;};
@@ -799,6 +799,7 @@ static int seam_traces, combat_traces;
 static boolean combat_trace, combat_region_resident;
 static short combat_region;
 static real seam_impact_t;
+static boolean seam_object_hit;
 static struct collision_bsp const *collision_bsp_for_region(short bsp)
 {
     if (bsp==NONE||bsp==global_structure_bsp_index_get())
@@ -821,14 +822,15 @@ static boolean collision_test_bsp_vector(short bsp,unsigned long flags,real_poin
         return TRUE;
     }
     CHECK((bsp==global_structure_bsp_index_get())==seam_return_to_foreground&&
-          flags==FLAG(_collision_test_structure_bit),
-          "a seam trace targeted the wrong BSP or included objects or media");
+          flags==(FLAG(_collision_test_structure_bit)|FLAG(_collision_test_objects_bit))&&ignored==units[2],
+          "a seam trace lost the destination, object mask or ignored handle");
     CHECK(fabsf(p->x-(seam_return_to_foreground ? 2.5f : 1.5f))<.0001f&&
           fabsf(v->i-(seam_return_to_foreground ? -2.5f : 2.5f))<.0001f,
           "the neighbor ray was not clipped to the rotated seam entry");
     seam_traces++;
     if(seam_impact_t<0.f) return FALSE;
-    *hit=(struct collision_result){_collision_result_structure,bsp,seam_impact_t,
+    *hit=(struct collision_result){seam_object_hit?_collision_result_object:_collision_result_structure,
+        seam_object_hit?NONE:bsp,seam_impact_t,
         {p->x+v->i*seam_impact_t,p->y+v->j*seam_impact_t,p->z+v->k*seam_impact_t}};
     return TRUE;
 }
@@ -2539,30 +2541,38 @@ int main(int argc,char **argv)
                         expected_spatial_tree=(struct bsp3d const *)&collisions[destination];
                         short transfer=NONE;
                         seam_impact_t=.6f;
-                        CHECK(projectile_trace_resident_seam(destination,&eye,&target,&impact,&transfer)&&
+                        CHECK(projectile_trace_resident_seam(destination,&eye,&target,units[2],&impact,&transfer)&&
                               transfer==old&&impact.bsp_index==old&&fabsf(impact.t-.75f)<.0001f&&seam_traces==1,
                               "a shot lost its whole-segment impact time or destination BSP");
                         impact.t=1.f;
                         seam_impact_t=-1.f;
                         another_spatial_tree=(struct bsp3d const *)&collisions[old];
-                        CHECK(!projectile_trace_resident_seam(destination,&eye,&target,&impact,&transfer)&&
+                        CHECK(!projectile_trace_resident_seam(destination,&eye,&target,units[2],&impact,&transfer)&&
                               transfer==old&&seam_traces==2,
                               "a clear projectile crossing lost the resident destination owner");
-                        CHECK(!projectile_trace_resident_seam(destination,&outside_upper_level,&upper_end,&impact,&transfer)&&
+                        CHECK(!projectile_trace_resident_seam(destination,&outside_upper_level,&upper_end,units[2],&impact,&transfer)&&
                               transfer==NONE&&seam_traces==2,
                               "a shot on an overlapping upper level crossed an underground seam");
                         switches[0].cutscene_flag_index=0;
-                        CHECK(!projectile_trace_resident_seam(destination,&eye,&target,&impact,&transfer)&&
+                        CHECK(!projectile_trace_resident_seam(destination,&eye,&target,units[2],&impact,&transfer)&&
                               transfer==NONE&&seam_traces==2,"a marked teleporter also routed a projectile");
                         switches[0]=(struct scenario_bsp_switch_trigger_volume){0,old,destination,NONE};
                         seam_return_to_foreground=TRUE;
                         seam_impact_t=.6f;
                         impact.t=1.f;
-                        CHECK(projectile_trace_resident_seam(old,&target,&eye,&impact,&transfer)&&
+                        CHECK(projectile_trace_resident_seam(old,&target,&eye,units[2],&impact,&transfer)&&
                               transfer==destination&&impact.bsp_index==destination&&
                               fabsf(impact.t-.75f)<.0001f&&seam_traces==3,
                               "a resident projectile could not hit terrain after returning to the foreground");
                         seam_return_to_foreground=FALSE;
+                        seam_object_hit=TRUE;
+                        switches[0]=(struct scenario_bsp_switch_trigger_volume){0,destination,old,NONE};
+                        impact.t=1.f;
+                        CHECK(projectile_trace_resident_seam(destination,&eye,&target,units[2],&impact,&transfer)&&
+                              impact.type==_collision_result_object&&impact.bsp_index==NONE&&transfer==old&&
+                              fabsf(impact.t-.75f)<.0001f&&seam_traces==4,
+                              "a destination object hit lost its model index or world-region ownership");
+                        seam_object_hit=FALSE;
                         expected_spatial_tree=another_spatial_tree=NULL;
                     }
                     return 0;

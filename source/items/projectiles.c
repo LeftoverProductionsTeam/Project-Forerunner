@@ -1317,10 +1317,10 @@ static void projectile_effect_new(
 	return;
 }
 
-/* Probe only resident terrain along a real, markerless connection. A
- * nearby or vertically overlapping BSP is not itself a projectile route. */
+/* Trace into resident collision through an authored, markerless connection.
+ * Nearby or overlapping geometry alone does not establish a route. */
 static boolean projectile_trace_resident_seam(short source, real_point3d const *from,
-	real_point3d const *to, struct collision_result *collision, short *foreign_bsp)
+	real_point3d const *to, long ignored, struct collision_result *collision, short *foreign_bsp)
 {
 	struct scenario const *scenario;
 	struct tag_block const *routes;
@@ -1328,8 +1328,8 @@ static boolean projectile_trace_resident_seam(short source, real_point3d const *
 	real_vector3d vector;
 	long index;
 	short clear_bsp = NONE;
+	short hit_bsp = NONE;
 	boolean ambiguous = FALSE;
-	boolean hit = FALSE;
 
 	*foreign_bsp = NONE;
 	if (source == NONE)
@@ -1353,8 +1353,7 @@ static boolean projectile_trace_resident_seam(short source, real_point3d const *
 		real_point3d entry_point;
 		real_vector3d tail;
 		real entry;
-		unsigned long flags = _collision_test_for_projectiles_flags &
-			~(FLAG(_collision_test_objects_bit) | FLAG(_collision_test_media_bit));
+		unsigned long flags = _collision_test_for_projectiles_flags & ~FLAG(_collision_test_media_bit);
 
 		if (route->source_structure_bsp_index != source || destination == source ||
 			route->cutscene_flag_index != NONE ||
@@ -1367,13 +1366,14 @@ static boolean projectile_trace_resident_seam(short source, real_point3d const *
 
 		point_from_line3d(from, &vector, entry, &entry_point);
 		vector_from_points3d(&entry_point, to, &tail);
-		if (collision_test_bsp_vector(destination, flags, &entry_point, &tail, NONE, &candidate))
+		if (collision_test_bsp_vector(destination, flags, &entry_point, &tail, ignored, &candidate))
 		{
 			candidate.t = entry + (1.f - entry) * candidate.t;
-			if (candidate.type == _collision_result_structure && candidate.t < collision->t)
+			if (candidate.t < collision->t)
 			{
 				*collision = candidate;
-				hit = TRUE;
+				/* An object hit carries a model BSP index, not a world region. */
+				hit_bsp = destination;
 			}
 		}
 		else if (scenario_structure_bsp_contains_point(neighbor, to))
@@ -1383,8 +1383,8 @@ static boolean projectile_trace_resident_seam(short source, real_point3d const *
 		}
 	}
 
-	*foreign_bsp = hit ? collision->bsp_index : ambiguous ? NONE : clear_bsp;
-	return hit;
+	*foreign_bsp = hit_bsp != NONE ? hit_bsp : ambiguous ? NONE : clear_bsp;
+	return hit_bsp != NONE;
 }
 
 static boolean projectile_trace_line_in_bsp(short bsp, unsigned long flags,
@@ -1452,7 +1452,7 @@ static boolean projectile_collision_test_line(
 	}
 
 	return projectile_trace_resident_seam(bsp, &projectile->object.position,
-		new_position, collision, foreign_bsp);
+		new_position, projectile->projectile.ignore_object_index, collision, foreign_bsp);
 }
 
 static void projectile_detonate(
