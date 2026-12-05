@@ -366,6 +366,17 @@ void debug_pvs(
 	return;
 }
 
+static short structure_camera_leaf_cluster(struct structure_bsp const *structure, long leaf_index)
+{
+	struct structure_leaf const *leaf;
+
+	if (!structure || leaf_index == NONE || (leaf_index & LONG_MAX) >= structure->leaves.count)
+		return NONE;
+
+	leaf = TAG_BLOCK_GET_ELEMENT(&structure->leaves, leaf_index & LONG_MAX, struct structure_leaf);
+	return VALID_INDEX(leaf->cluster_index, structure->clusters.count) ? leaf->cluster_index : NONE;
+}
+
 void structure_visibility_find_camera(
 	struct structure_bsp const *structure,
 	const struct render_camera *camera,
@@ -375,44 +386,30 @@ void structure_visibility_find_camera(
 		&TAG_BLOCK_GET_ELEMENT(&structure->collision_bsp, 0, struct collision_bsp)->bsp3d,
 		0,
 		&camera->position) : NONE;
+	short cluster_index = structure_camera_leaf_cluster(structure, leaf_index);
 
-	if (structure && leaf_index == NONE && previous_leaf != NONE &&
-		(previous_leaf & LONG_MAX) < structure->leaves.count)
-		leaf_index = previous_leaf;
-
-	render.leaf_index = leaf_index;
-
-	render.cluster_index = NONE;
-	render.visible_sky_index = NONE;
-	render.visible_sky_model = FALSE;
-
-	/* port: a leaf (from the map) that is no leaf, or in no cluster, is
-	in none */
-	if (leaf_index != NONE &&
-		(leaf_index & LONG_MAX) < structure->leaves.count)
+	/* A portal edge can resolve to a leaf without a renderable cluster.
+	 * The caller only supplies history for this player, view, and BSP. */
+	if (cluster_index == NONE)
 	{
-		struct structure_leaf *leaf = TAG_BLOCK_GET_ELEMENT(
-			&structure->leaves,
-			leaf_index & LONG_MAX,
-			struct structure_leaf);
-		struct structure_cluster *cluster;
-		struct structure_visibility_sky *sky;
-
-		if (leaf->cluster_index < 0 || leaf->cluster_index >= structure->clusters.count)
-		{
-			return;
-		}
-		render.cluster_index = leaf->cluster_index;
-		cluster = TAG_BLOCK_GET_ELEMENT(&structure->clusters, render.cluster_index, struct structure_cluster);
-		render.visible_sky_index = cluster->sky_index;
-		sky = (struct structure_visibility_sky *)scenario_get_sky(render.visible_sky_index);
-		if (sky && sky->model.index != NONE)
-		{
-			render.visible_sky_model = TRUE;
-		}
+		leaf_index = previous_leaf;
+		cluster_index = structure_camera_leaf_cluster(structure, leaf_index);
 	}
 
-	return;
+	render.leaf_index = cluster_index != NONE ? leaf_index : NONE;
+	render.cluster_index = cluster_index;
+	render.visible_sky_index = NONE;
+	render.visible_sky_model = FALSE;
+	if (cluster_index != NONE)
+	{
+		struct structure_cluster const *cluster =
+			TAG_BLOCK_GET_ELEMENT(&structure->clusters, cluster_index, struct structure_cluster);
+		struct structure_visibility_sky const *sky;
+
+		render.visible_sky_index = cluster->sky_index;
+		sky = (struct structure_visibility_sky const *)scenario_get_sky(render.visible_sky_index);
+		render.visible_sky_model = sky && sky->model.index != NONE;
+	}
 }
 
 /* ---------- private code */

@@ -22,6 +22,7 @@
 #include "rasterizer/rasterizer_swizzle.h"
 #include "render/render_cameras.h"
 #include "render/render_sky_lighting.h"
+#include "scenario/scenario.h"
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 #include "structures/structure_bsp_definitions.h"
@@ -1703,16 +1704,20 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	remixapi_CameraTemporalEXT temporal = {0};
 	remixapi_BackendCapabilitiesEXT capabilities = {0};
 	struct render_sky_outdoor_lighting outdoor;
-	int new_scene, new_sky, rewound, column, row, use_baked, outdoor_lighting, zombie_outdoors, denoise;
+	int new_scene, new_sky, rewound, column, row, wants_baked, use_baked, outdoor_lighting, zombie_outdoors, denoise;
 	const char *scene_samples;
 	unsigned long camera_epoch = director_render_camera_epoch();
 
 	if (!structure || !map || !*map || !strcmp(map, "ui") || strlen(map) >= sizeof(preview.map))
 		return pathtrace_provider_error;
 	outdoor_lighting = render_sky_get_outdoor_lighting(sky, &outdoor);
-	if (!outdoor_lighting && !preview.baked_supported && structure->lightmap_group.index != NONE)
+	/* Regional BSPs can share a sky across open and enclosed spaces. The
+	 * sky alone cannot replace the authored irradiance in those spaces. */
+	wants_baked = structure->lightmap_group.index != NONE &&
+		(!outdoor_lighting || scenario_uses_regional_gameplay(global_scenario_get()));
+	if (wants_baked && !preview.baked_supported)
 		return pathtrace_provider_no_sky;
-	use_baked = !outdoor_lighting && preview.baked_supported && structure->lightmap_group.index != NONE;
+	use_baked = wants_baked;
 	zombie_outdoors = preview.indirect_light && outdoor_lighting && !strcmp(map, "fonzie's zombie apocalypse");
 	denoise = zombie_outdoors && preview.denoiser_supported;
 	scene_samples = preview.default_samples && (use_baked || denoise) ? "1" : preview.samples_setting;
