@@ -2797,6 +2797,9 @@ symbols in this file:
 #include "game/game_engine.h"
 #include "game/players.h"
 #include "interface/attract_mode.h"
+#ifdef HALO_PORT_RAGDOLLS
+#include "ragdolls.h"
+#endif
 #include "interface/hud.h"
 #include "interface/terminal.h"
 #include "interface/ui_widget.h"
@@ -16750,6 +16753,15 @@ static boolean hs_compile_and_evaluate_command(
 	(players.c; a client is told it is the host's) */
 	if (hs_host_player_command(expression, "bringto"))
 		return players_coop_bring_to_host();
+#ifdef HALO_PORT_RAGDOLLS
+	/* ChupathingyCE's existing ragdoll diagnostics are console-only. */
+	{
+		char const *text = hs_host_player_command(expression, "ragdolls");
+
+		if (text)
+			return ragdolls_command(text);
+	}
+#endif
 	/* port: the players' vote to kick a player ("votekick <player name>",
 	or the name's start: Tab completes it), on any machine of a network
 	game: the host counts (network_votekick.c) */
