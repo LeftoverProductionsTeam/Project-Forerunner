@@ -286,6 +286,8 @@ symbols in this file:
 /* port: port/linux/game/network_objects.c's (a client deletes the host's
 objects on the host's word alone) */
 boolean network_objects_may_delete(long object_index);
+boolean network_objects_client_has(long object_index);
+boolean network_game_distributed_client(void);
 /* port: port/linux/game/network_distributed.c's (riders leave a vehicle on
 the ground whose up is below it: 0 but in a network game whose version's
 layout says another) */
@@ -4435,7 +4437,12 @@ boolean biped_update(
 			if (TEST_FLAG(biped->unit.control_flags, _unit_control_action_bit))
 				unit_try_and_exit_seat(biped_index);
 
-			if (biped_vehicle_should_eject_rider(biped->object.parent_object_index, vehicle))
+			/* Replicated AI gets the clearance-tested exit in its next actor
+			 * state. Predicting a rollover from the guest's vehicle pose can
+			 * release riders early and leave them inside scenery or each other. */
+			if (!(biped->unit.player_index == NONE && network_game_distributed_client() &&
+					network_objects_client_has(biped_index)) &&
+				biped_vehicle_should_eject_rider(biped->object.parent_object_index, vehicle))
 			{
 				/* port: existing AI command diagnostics identify actual flight exits. */
 				if (ai_debug.print_command_lists)
