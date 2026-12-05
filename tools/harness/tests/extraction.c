@@ -1022,6 +1022,39 @@ int main(int argc,char **argv)
         "ground evacuation did not consume and bank the real equipped item once");
   return 0;
  }
+ if(!strcmp(case_name,"regional-hub-default-squad")) {
+  struct extraction_run *host=run(0);
+  host->player=player_handles[0];
+  extraction.separate_hubs=TRUE;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_human;
+  extraction.faction_hubs[0]=5;
+  extraction.faction_hub_bsps[0]=fixture_unit_bsp=fixture_control_bsp=0;
+  controls[5].object.name_index=9;controls[6].object.name_index=10;
+  controls[5].object.position.z=1.f;controls[6].object.position.z=-1.f;
+  controls[5].device.position_group_index=6;controls[6].device.position_group_index=7;
+  controls[5].device.power_group_index=controls[6].device.power_group_index=3;
+  device_groups[3].actual_value=1.f;
+  extraction.squads[0].name=9;extraction.squads[1].name=10;
+  units[0].object.position.z=1.f;
+  CHECK(extraction_hub_default_squad(0)==0,"faction selector at the hub was not resolved");
+  fixture_control_bsp=11;
+  CHECK(extraction_hub_default_squad(0)==NONE,"a selector in another BSP was accepted");
+  fixture_control_bsp=0;
+  controls[6].object.position.z=1.f;
+  CHECK(!extraction_squad_deployment_ready(host,&players[0])&&host->squad==NONE,
+        "deployment silently selected between two squads");
+  controls[6].object.position.z=-1.f;
+  units[0].object.parent_object_index=dropship_handles[0];
+  CHECK(!extraction_squad_deployment_ready(host,&players[0])&&host->squad==NONE,
+        "a seated player was auto-assigned");
+  units[0].object.parent_object_index=NONE;
+  CHECK(extraction_squad_deployment_ready(host,&players[0])&&host->squad==0,
+        "deployment did not select the only squad at the base");
+  host->squad=1;
+  CHECK(extraction_squad_deployment_ready(host,&players[0])&&host->squad==1,
+        "deployment overrode a squad already selected");
+  return 0;
+ }
  if(!strcmp(case_name,"regional-hub-briefing")) {
   struct extraction_run *guest=run(1);
   int host_before=local_notices, guest_before=remote_notices;

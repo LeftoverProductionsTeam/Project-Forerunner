@@ -182,7 +182,7 @@ static char const *const extraction_hub_control_names[2][NUMBER_OF_EXTRACTION_HU
 };
 
 static wchar_t const *const extraction_hub_prompts[NUMBER_OF_EXTRACTION_HUB_CONTROLS] = {
-	L"Press %action to use the deployment terminal",
+	L"Press %action to deploy",
 	L"Press %action to open the gear terminal",
 	L"Press %action for operation report"
 };
@@ -191,12 +191,12 @@ static char const *const extraction_store_names[2] = {
 	"extraction_unsc_store", "extraction_covenant_store"
 };
 static wchar_t const extraction_store_prompt[] = L"Press %action to open the supply store";
-static wchar_t const extraction_air_call_prompt[] = L"Press %action to request evacuation";
+static wchar_t const extraction_air_call_prompt[] = L"Press %action to call your evacuation aircraft";
 static wchar_t const extraction_ground_call_prompt[] = L"Press %action to request ground evacuation";
 static wchar_t const *const extraction_faction_briefing_prompts[2] = {
 	L"Press %action for the UNSC briefing", L"Press %action for the Covenant briefing"
 };
-static wchar_t const extraction_squad_prompt[] = L"Press %action to choose this squad";
+static wchar_t const extraction_squad_prompt[] = L"Squad Selector | Press %action to choose a squad";
 
 static char const *const extraction_ground_call_names[2] = {
 	"extraction_unsc_ground_call", "extraction_cov_ground_call"
@@ -3085,9 +3085,58 @@ static void extraction_squad_choose(struct extraction_run *run, struct player_da
 	extraction_squad_notice(squad, text);
 }
 
-static boolean extraction_squad_deployment_ready(struct extraction_run *run)
+/* A regional hub with one available squad does not need a separate
+ * selection step. Keep authored selectors for hubs with a real choice. */
+static short extraction_hub_default_squad(short faction)
+{
+	short squad, result = NONE;
+	short bsp, zone;
+	if (!extraction.separate_hubs || !VALID_INDEX(faction, 2)) return NONE;
+	bsp = extraction.faction_hub_bsps[faction];
+	zone = extraction.faction_hubs[faction];
+	if (bsp == NONE || zone == NONE) return NONE;
+	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
+	{
+		short name = extraction.squads[squad].name;
+		long object;
+		struct control_datum const *control;
+		if (name == NONE) continue;
+		object = object_index_from_name_index(name);
+		control = control_try_and_get(object);
+		if (!control || control->object.name_index != name ||
+			object_get_regional_bsp(object) != bsp ||
+			!scenario_trigger_volume_test_point(zone, &control->object.position) ||
+			!device_can_change_position(object)) continue;
+		if (result != NONE) return NONE;
+		result = squad;
+	}
+	return result;
+}
+
+static boolean extraction_squad_deployment_ready(struct extraction_run *run,
+	struct player_datum const *player)
 {
 	short squad = run->squad;
+	if (squad == NONE && extraction.separate_hubs)
+	{
+		short faction = extraction_faction((short)player->team_index);
+		struct unit_datum const *unit = unit_get(player->unit_index);
+		short candidate = extraction_hub_default_squad(faction);
+		if (candidate != NONE && extraction_faction(unit->object.owner_team_index) == faction &&
+			unit->object.parent_object_index == NONE && extraction_in_faction_hub(faction, player->unit_index))
+		{
+			short members;
+			if (extraction_squad_busy(candidate, run))
+			{
+				extraction_tell(run, "SQUAD IN FIELD | Wait at the base until your squad returns.");
+				return FALSE;
+			}
+			if (!extraction_squad_admit(run, candidate, faction, &members)) return FALSE;
+			run->squad = squad = candidate;
+			run->squad_operation = 0;
+			extraction_remember_squad(run, faction);
+		}
+	}
 	if (VALID_INDEX(squad, NUMBEROF(extraction.squads)) && extraction.squads[squad].name != NONE)
 	{
 		boolean busy = extraction_squad_busy(squad, run);
@@ -3107,7 +3156,7 @@ static boolean extraction_squad_deployment_ready(struct extraction_run *run)
 	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
 		if (extraction.squads[squad].name != NONE)
 		{
-			extraction_tell(run, "CHOOSE SQUAD | Use a squad terminal at the hub before deployment."); return FALSE;
+			extraction_tell(run, "CHOOSE SQUAD | Use a Squad Selector at your base, then use Deploy."); return FALSE;
 		}
 	return TRUE; /* Older maps retain their existing ungrouped operation. */
 }
@@ -3223,7 +3272,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	if (extraction_medical_incapacitated(player->unit_index)) return FALSE;
 	run->discard_deadline = 0;
 	if (!extraction_open_gear(run, player) || !extraction_restore_squad(run, player) ||
-		!extraction_squad_deployment_ready(run)) return FALSE;
+		!extraction_squad_deployment_ready(run, player)) return FALSE;
 	if (!game_modes_inventory_grenade_room(run->player, run->gear.grenade_room) ||
 		!extraction_loadout(run, &loadout, bring_stash, &weapons_to_reserve) ||
 		!game_modes_inventory_loadout_valid(&loadout))
@@ -4574,7 +4623,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		extraction.squads[run->squad].ready_group != NONE)
 	{
 		if (objectives_ready && !run->objectives_announced)
-			extraction_tell(run, "OBJECTIVES COMPLETE | Use the field terminal to evacuate.");
+			extraction_tell(run, "OBJECTIVES COMPLETE | Use the Evacuation Call control at your landing zone.");
 		run->objectives_announced = objectives_ready;
 	}
 	if (run->phase == _extraction_deployed)
@@ -4601,7 +4650,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			run->field_exit_notice_pending = FALSE;
 			run->field_exit_notice_sent = TRUE;
 			run->field_reached = TRUE;
-			extraction_tell(run, "ON FOOT | Follow your mission objectives. Use the field terminal to call evacuation.");
+			extraction_tell(run, "ON FOOT | Complete your objectives. Wait for the evacuation prompt.");
 		}
 		/* Arrival is an operation milestone. Exit guidance follows the live seat gate. */
 		run->field_exit_ready = exit_ready;
@@ -4627,7 +4676,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			extraction_tell(run, run->ground_evacuation ?
 				"GROUND EVACUATION READY | Return to your faction base and dismount to bank your gear." :
 				extraction.dropship_names[0] != NONE || extraction.dropship_names[1] != NONE ?
-				"EVAC SIGNAL READY | Wait for your dropship, then board and stay aboard." :
+				"EVAC SIGNAL READY | Stay at the pickup zone. Board your dropship and stay aboard to bank at base." :
 				"EXTRACTION SIGNAL READY | Reach the return point alive.");
 			return_ready = extraction_return_ready(run, unit);
 		}
