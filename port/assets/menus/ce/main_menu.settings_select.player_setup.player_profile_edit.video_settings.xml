@@ -1055,7 +1055,7 @@
 		<string text="Forward spill from plasma-weapon prongs.\nUsed with Light effects: Custom; GPU limits apply."/>
 		<string text="On foot, horizontal at 16:9, in degrees.\nDefault keeps the stock view."/>
 		<string text="How wide your weapon is drawn, horizontal at 16:9.\nDefault keeps the weapon's stock view."/>
-		<string text="Follow your character on foot in campaign and co-op.\nScoped weapons return to first person while zoomed."/>
+		<string text="Follow your character on foot in any game mode.\nScoped weapons return to first person while zoomed."/>
 		<string text="Move the third-person camera closer or farther away."/>
 		<string text="Shift the third-person camera to either shoulder."/>
 		<string text="Raise or lower the third-person camera."/>

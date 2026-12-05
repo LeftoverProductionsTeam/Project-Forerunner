@@ -59,7 +59,7 @@ static struct unit_datum *local_camera_unit(short local_player_index)
 	struct unit_datum *unit;
 
 	if (local_player_index < 0 || local_player_index >= MAXIMUM_LOCAL_PLAYERS ||
-		game_engine_running() || cinematic_in_progress() ||
+		cinematic_in_progress() ||
 		(director_camera_scripted && *director_camera_scripted))
 		return NULL;
 	player_index = local_player_get_player_index(local_player_index);
@@ -96,7 +96,8 @@ static struct unit_seat const *reference_seat(short local_player_index, long *ve
 	char const *name;
 	short reference_role, index;
 
-	if (!third_person_camera_toggle(local_player_index, "display.passenger_third_person"))
+	/* Preserve the campaign and co-op restriction for the separate passenger option. */
+	if (game_engine_running() || !third_person_camera_toggle(local_player_index, "display.passenger_third_person"))
 		return NULL;
 	unit = local_camera_unit(local_player_index);
 	if (!unit || unit->object.parent_object_index == NONE || unit->unit.parent_seat_index < 0)
