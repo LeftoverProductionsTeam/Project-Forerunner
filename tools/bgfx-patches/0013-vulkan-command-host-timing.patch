@@ -1,0 +1,110 @@
+diff --git a/src/bgfx.cpp b/src/bgfx.cpp
+--- a/src/bgfx.cpp
++++ b/src/bgfx.cpp
+@@ -47,6 +47,9 @@
+ 
+ namespace bgfx
+ {
++#if BGFX_CONFIG_RENDERER_VULKAN
++	extern "C" int bgfx_vk_host_timing;
++#endif
+ #define BGFX_API_THREAD_MAGIC UINT32_C(0x78666762)
+ 
+ #if BGFX_CONFIG_MULTITHREADED
+@@ -3456,6 +3459,20 @@
+ 	RenderFrame::Enum Context::renderFrame(int32_t _msecs)
+ 	{
+ 		BGFX_PROFILER_SCOPE("bgfx::renderFrame", kColorSubmit);
++#if BGFX_CONFIG_RENDERER_VULKAN
++		const bool timeVulkan = bgfx_vk_host_timing && m_rendererInitialized
++			&& RendererType::Vulkan == m_renderCtx->getRendererType();
++		int64_t flipTicks = 0, preTicks = 0, submitTicks = 0, postTicks = 0;
++		const auto timed = [timeVulkan](int64_t& ticks, auto operation)
++		{
++			const int64_t start = timeVulkan ? bx::getHPCounter() : 0;
++			operation();
++			if (timeVulkan)
++			{
++				ticks += bx::getHPCounter() - start;
++			}
++		};
++#endif
+ 
+ #if BX_PLATFORM_OSX || BX_PLATFORM_IOS || BX_PLATFORM_VISIONOS
+ 		NSAutoreleasePoolScope pool;
+@@ -3466,7 +3483,11 @@
+ 			if (!m_flushPrevFrame)
+ 			{
+ 				BGFX_PROFILER_SCOPE("bgfx/flip", kColorSubmit);
++#if BGFX_CONFIG_RENDERER_VULKAN
++				timed(flipTicks, [this] { flip(); });
++#else
+ 				flip();
++#endif
+ 			}
+ 		}
+ 
+@@ -3474,7 +3495,11 @@
+ 		{
+ 			{
+ 				BGFX_PROFILER_SCOPE("bgfx/Exec commands pre", kColorResource);
++#if BGFX_CONFIG_RENDERER_VULKAN
++				timed(preTicks, [this] { rendererExecCommands(m_render->m_cmdPre); });
++#else
+ 				rendererExecCommands(m_render->m_cmdPre);
++#endif
+ 			}
+ 
+ 			if (m_rendererInitialized)
+@@ -3488,7 +3513,11 @@
+ 
+ 				{
+ 					BGFX_PROFILER_SCOPE("bgfx/Render submit", kColorSubmit);
++#if BGFX_CONFIG_RENDERER_VULKAN
++					timed(submitTicks, [this] { m_renderCtx->submit(m_render, m_clearQuad, m_mipGen, m_textVideoMemBlitter); });
++#else
+ 					m_renderCtx->submit(m_render, m_clearQuad, m_mipGen, m_textVideoMemBlitter);
++#endif
+ 					m_flipped = false;
+ 				}
+ 
+@@ -3510,7 +3539,11 @@
+ 
+ 			{
+ 				BGFX_PROFILER_SCOPE("bgfx/Exec commands post", kColorResource);
++#if BGFX_CONFIG_RENDERER_VULKAN
++				timed(postTicks, [this] { rendererExecCommands(m_render->m_cmdPost); });
++#else
+ 				rendererExecCommands(m_render->m_cmdPost);
++#endif
+ 			}
+ 
+ 			m_flipAfterRender = 0 != (m_render->m_reset & BGFX_RESET_FLIP_AFTER_RENDER);
+@@ -3523,7 +3556,11 @@
+ 				if (!m_flushPrevFrame)
+ 				{
+ 					BGFX_PROFILER_SCOPE("bgfx/flip", kColorSubmit);
++#if BGFX_CONFIG_RENDERER_VULKAN
++					timed(flipTicks, [this] { flip(); });
++#else
+ 					flip();
++#endif
+ 				}
+ 			}
+ 		}
+@@ -3532,6 +3569,15 @@
+ 			return RenderFrame::Timeout;
+ 		}
+ 
++#if BGFX_CONFIG_RENDERER_VULKAN
++		const double ms = 1000.0 / bx::getHPFrequency();
++		if (timeVulkan && (flipTicks + preTicks + submitTicks + postTicks) * ms > 16.0)
++		{
++			trace(__FILE__, uint16_t(__LINE__),
++				"Vulkan host: bgfx flip %.1f, commands pre %.1f, submit %.1f, commands post %.1f ms",
++				flipTicks * ms, preTicks * ms, submitTicks * ms, postTicks * ms);
++		}
++#endif
+ 		return m_exit
+ 			? RenderFrame::Exiting
+ 			: RenderFrame::Render

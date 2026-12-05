@@ -1,0 +1,61 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -11357,19 +11357,25 @@
+ 	void CommandQueueVK::consume()
+ 	{
+ 		BGFX_PROFILER_SCOPE("CommandQueueVK::consume", kColorResource);
+-		VulkanHostTiming timing("command queue resource retirement");
++		const int64_t start = bgfx_vk_host_timing ? bx::getHPCounter() : 0;
+ 
+ 		m_consumeIndex = (m_consumeIndex + 1) % s_renderVK->m_maxFrameLatency;
+ 
++		const size_t allocations = m_recycleAllocs[m_consumeIndex].size();
++		const size_t resources = m_release[m_consumeIndex].size();
+ 		for (DeviceMemoryAllocationVK& alloc : m_recycleAllocs[m_consumeIndex])
+ 		{
+ 			s_renderVK->m_memoryLru.recycle(alloc);
+ 		}
+ 
+ 		m_recycleAllocs[m_consumeIndex].clear();
++		const int64_t recycled = start ? bx::getHPCounter() : 0;
++		int64_t worst = 0;
++		VkObjectType worstType = VK_OBJECT_TYPE_UNKNOWN;
+ 
+ 		for (const Resource& resource : m_release[m_consumeIndex])
+ 		{
++			const int64_t destroyStart = start ? bx::getHPCounter() : 0;
+ 			switch (resource.m_type)
+ 			{
+ 			case VK_OBJECT_TYPE_BUFFER:                destroy<VkBuffer             >(resource.m_handle); break;
+@@ -11391,9 +11397,30 @@
+ 				BX_ASSERT(false, "Invalid resource type: %d", resource.m_type);
+ 				break;
+ 			}
++			if (start)
++			{
++				const int64_t elapsed = bx::getHPCounter() - destroyStart;
++				if (elapsed > worst)
++				{
++					worst = elapsed;
++					worstType = resource.m_type;
++				}
++			}
+ 		}
+ 
+ 		m_release[m_consumeIndex].clear();
++		if (start)
++		{
++			const int64_t now = bx::getHPCounter();
++			const double ms = 1000.0 / bx::getHPFrequency();
++			if ((now - start) * ms > 8.0)
++			{
++				bgfx::trace(__FILE__, uint16_t(__LINE__),
++					"Vulkan host: retire %u allocations %.1f ms, %u objects %.1f ms (slowest VkObjectType %d %.1f ms)",
++					unsigned(allocations), (recycled - start) * ms, unsigned(resources), (now - recycled) * ms,
++					int(worstType), worst * ms);
++			}
++		}
+ 	}
+ 
+ 	void CommandQueueVK::addExternal(TextureHandle _handle)

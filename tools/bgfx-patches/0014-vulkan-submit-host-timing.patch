@@ -1,0 +1,79 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -5322,6 +5322,7 @@
+ 			graphicsPipeline.basePipelineHandle = VK_NULL_HANDLE;
+ 			graphicsPipeline.basePipelineIndex  = 0;
+ 
++			VulkanHostTiming timing("pipeline cache lookup and creation");
+ 			uint32_t length = g_callback->cacheReadSize(hash);
+ 			bool cached = length > 0;
+ 
+@@ -7768,6 +7769,7 @@
+ 		}
+ 
+ 		BGFX_PROFILER_SCOPE("OcclusionQueryVK::reset", kColorFrame);
++		VulkanHostTiming timing("occlusion query readback");
+ 
+ 		const VkDevice device = s_renderVK->m_device;
+ 		const VkQueryPool queryPool = m_queryPool[_frameInFlight];
+@@ -11147,6 +11149,7 @@
+ 	VkResult CommandQueueVK::alloc(VkCommandBuffer* _outCommandBuffer)
+ 	{
+ 		BGFX_PROFILER_SCOPE("CommandQueueVK::alloc", kColorResource);
++		VulkanHostTiming timing("command buffer acquire and reset");
+ 
+ 		VkResult result = VK_SUCCESS;
+ 
+@@ -11239,6 +11242,7 @@
+ 	void CommandQueueVK::kick(bool _wait)
+ 	{
+ 		BGFX_PROFILER_SCOPE("CommandQueueVK::kick", kColorDraw);
++		VulkanHostTiming timing("command buffer finish and submit");
+ 
+ 		if (VK_NULL_HANDLE != m_activeCommandBuffer)
+ 		{
+@@ -11353,6 +11357,7 @@
+ 	void CommandQueueVK::consume()
+ 	{
+ 		BGFX_PROFILER_SCOPE("CommandQueueVK::consume", kColorResource);
++		VulkanHostTiming timing("command queue resource retirement");
+ 
+ 		m_consumeIndex = (m_consumeIndex + 1) % s_renderVK->m_maxFrameLatency;
+ 
+@@ -11878,6 +11883,7 @@
+ 
+ 	void RendererContextVK::submit(Frame* _render, const ClearQuad& /*_clearQuad*/, const MipGen& /*_mipGen*/, TextVideoMemBlitter& _textVideoMemBlitter)
+ 	{
++const int64_t hostStart = bgfx_vk_host_timing ? bx::getHPCounter() : 0;
+ #if defined(HALO_OPENXR)
+ 		openxr_frame_submitted = false;
+ #endif
+@@ -11929,6 +11935,7 @@
+ 		}
+ 
+ 		_render->sort();
++		const int64_t hostDraw = hostStart ? bx::getHPCounter() : 0;
+ 
+ 		RenderDraw currentState;
+ 		currentState.clear();
+@@ -13272,7 +13279,19 @@
+ 			}
+ 		}
+ 
++		const int64_t hostKick = hostStart ? bx::getHPCounter() : 0;
+ 		kick();
++		if (hostStart)
++		{
++			const int64_t hostEnd = bx::getHPCounter();
++			const double ms = 1000.0 / bx::getHPFrequency();
++			if ((hostEnd - hostStart) * ms > 16.0)
++			{
++				bgfx::trace(__FILE__, uint16_t(__LINE__),
++					"Vulkan host: Vulkan submit setup %.1f, record %.1f, kick %.1f ms",
++					(hostDraw - hostStart) * ms, (hostKick - hostDraw) * ms, (hostEnd - hostKick) * ms);
++			}
++		}
+ #if defined(HALO_OPENXR)
+ 		openxr_frame_submitted = !m_lost;
+ #endif

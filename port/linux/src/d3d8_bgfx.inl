@@ -5922,6 +5922,10 @@ static void bg_clip_finish(uint32_t frame_number)
 static void bg_present(void)
 {
 	double frame_start, frame_end;
+#ifndef __APPLE__
+	double present_entry = bgfx_vk_host_timing && bg_vulkan ? stats_seconds() : 0.0;
+	double swap_start, swap_end;
+#endif
 	uint32_t frame_number;
 	BOOL window;
 	int letterbox[4] = { 0, 0, 0, 0 };
@@ -6099,10 +6103,27 @@ static void bg_present(void)
 		bg.stat_cached_vertices = bg.stat_streamed_vertices = 0;
 		bg.drawn = bg.skipped = bg.stat_starved = bg.stat_tests = bg.stat_seen = bg.stat_waited = 0;
 	}
+#ifndef __APPLE__
+	swap_start = present_entry > 0.0 ? stats_seconds() : 0.0;
+#endif
 	platform_video_swap();
+#ifndef __APPLE__
+	swap_end = present_entry > 0.0 ? stats_seconds() : 0.0;
+#endif
 	bg_window_update();
 	if (bg.frame % 60 == 0)
 		bg_vertex_cache_trim();
+#ifndef __APPLE__
+	if (present_entry > 0.0)
+	{
+		double finish = stats_seconds();
+		if (finish - present_entry > 0.020)
+			platform_log("Vulkan present phases: %.1f ms, preparation %.1f, bgfx %.1f, swap and pacing %.1f, finish %.1f",
+				(finish - present_entry) * 1000.0, (frame_start - present_entry) * 1000.0,
+				(frame_end - frame_start) * 1000.0, (swap_end - swap_start) * 1000.0,
+				(finish - swap_end) * 1000.0);
+	}
+#endif
 	/* the next frame's */
 	bg.frame++;
 	bg.uniform_bytes = 0;
