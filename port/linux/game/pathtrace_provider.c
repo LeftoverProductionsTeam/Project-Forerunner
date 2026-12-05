@@ -1588,7 +1588,17 @@ static int upload_sky(short sky)
 	preview.sunlight = preview.ambient = NULL;
 	preview.sky = sky;
 	preview.sky_available = render_sky_get_outdoor_lighting(sky, &native);
-
+	if (preview.zombie_outdoors && preview.baked_scene)
+	{
+		/* The original lightmap already contains the full sky contribution.
+		 * Keep a smaller traced sky for directional response and reflections. */
+		native.sunlight_radiance.red *= 0.30f;
+		native.sunlight_radiance.green *= 0.30f;
+		native.sunlight_radiance.blue *= 0.30f;
+		native.ambient_radiance.red *= 0.30f;
+		native.ambient_radiance.green *= 0.30f;
+		native.ambient_radiance.blue *= 0.30f;
+	}
 
 	light.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO;
 	distant.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_DISTANT_EXT;
@@ -1699,6 +1709,7 @@ static int submit_local_lights(void)
 int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_frustum *frustum)
 {
 	const char *map = cache_file_loaded_map_name();
+	const char *scenario_name = global_scenario_index != NONE ? tag_get_name(global_scenario_index) : NULL;
 	long tick = game_time_get();
 	remixapi_CameraInfo camera_info = {0};
 	remixapi_CameraTemporalEXT temporal = {0};
@@ -1711,18 +1722,25 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	if (!structure || !map || !*map || !strcmp(map, "ui") || strlen(map) >= sizeof(preview.map))
 		return pathtrace_provider_error;
 	outdoor_lighting = render_sky_get_outdoor_lighting(sky, &outdoor);
-	/* Regional BSPs can share a sky across open and enclosed spaces. The
-	 * sky alone cannot replace the authored irradiance in those spaces. */
+	/* A staged or renamed MCC cache reports its filename as the loaded map
+	 * name. Its scenario tag still identifies the original lighting. */
+	zombie_outdoors = preview.indirect_light && outdoor_lighting &&
+		((scenario_name && !csstrcasecmp(tag_name_strip_path(scenario_name), "fonzie's zombie apocalypse")) ||
+		 !csstrcasecmp(map, "fonzie's zombie apocalypse") ||
+		 !csstrcasecmp(map, "zombie_apocalypse_restored"));
+	/* The Demo's terrain has authored shadows and fill in its lightmaps.
+	 * A second sky solution lifts those shadows and adds stochastic noise.
+	 * Reuse the authored static light while tracing the live lighting. */
 	wants_baked = structure->lightmap_group.index != NONE &&
-		(!outdoor_lighting || scenario_uses_regional_gameplay(global_scenario_get()));
+		(!outdoor_lighting || scenario_uses_regional_gameplay(global_scenario_get()) ||
+		 (zombie_outdoors && preview.baked_supported));
 	if (wants_baked && !preview.baked_supported)
 		return pathtrace_provider_no_sky;
 	use_baked = wants_baked;
-	zombie_outdoors = preview.indirect_light && outdoor_lighting && !strcmp(map, "fonzie's zombie apocalypse");
 	denoise = zombie_outdoors && preview.denoiser_supported;
-	scene_samples = preview.default_samples && (use_baked || denoise) ? "1" : preview.samples_setting;
-	/* Keep the original map's outdoor sky and remove the extra diffuse gain
-	 * there. OpenRemix can filter traced lighting before FSR reconstruction. */
+	scene_samples = preview.samples_setting;
+	if (preview.default_samples && (use_baked || denoise))
+		scene_samples = zombie_outdoors ? "2" : "1";
 	if ((preview.baked_scene != use_baked || preview.zombie_outdoors != zombie_outdoors) &&
 		(!status(preview.api.SetConfigVariable("rtx.native.pathtrace.denoiser",
 			denoise ? "reblur-sh" : "off"),
