@@ -3596,6 +3596,143 @@ static boolean ragdolls_out_of_memory(
 	return TRUE;
 }
 
+static boolean ragdoll_contact_ready(struct ragdoll const *ragdoll)
+{
+	short reason;
+
+	return ragdoll->state != _ragdoll_free && ragdoll->generation == ragdoll_generation &&
+		ragdoll->jolt != NONE && ragdoll->jolt_generation == physics_jolt_generation() &&
+		ragdoll_body(ragdoll, &reason) && ragdolls_body_in_world(ragdoll->object_index);
+}
+
+static boolean ragdoll_contact_clear(long attacker, real_point3d const *origin, real_point3d const *point)
+{
+	struct collision_result collision;
+	real_vector3d ray;
+
+	ragdoll_between(origin, point, &ray);
+	return !collision_test_bsp_vector(object_get_regional_bsp(attacker),
+		FLAG(_collision_test_front_facing_surfaces_bit) | FLAG(_collision_test_structure_bit) |
+		FLAG(_collision_test_objects_bit) | _collision_test_objects_sight_blocking_flags,
+		origin, &ray, attacker, &collision);
+}
+
+static void ragdoll_player_contact(struct ragdoll *ragdoll, real_vector3d const *direction,
+	short part, real metres_per_second, boolean melee)
+{
+	float velocity[3] = {direction->i * metres_per_second, direction->j * metres_per_second,
+		direction->k * metres_per_second};
+	short index;
+
+	/* Keep player contact in the local Jolt world. The native corpse, hit
+	   tests, game state and network simulation still use Halo's own pose. */
+	if (ragdoll->state == _ragdoll_asleep)
+	{
+		ragdoll->state = _ragdoll_awake;
+		ragdoll->still_ticks = 0;
+		ragdoll->awake_ticks = 0;
+		ragdoll->woken = ++ragdoll_sequence;
+		ragdoll_stats.woken++;
+	}
+	ragdoll->drive_ticks = 0;
+	if (melee)
+	{
+		for (index = 0; index < ragdoll->particle_count; index++)
+			physics_jolt_rig_add_velocity(ragdoll->jolt, index, velocity);
+	}
+	else
+		physics_jolt_rig_add_velocity(ragdoll->jolt, part, velocity);
+	if (ragdolls_debug())
+		platform_log("ragdolls: %08lx (%s) %s by player", (unsigned long)ragdoll->object_index,
+			ragdoll_object_name(ragdoll->object_index), melee ? "struck" : "pushed");
+}
+
+void ragdolls_player_melee(long attacker, real_point3d const *origin, real_vector3d const *facing, real reach)
+{
+	struct ragdoll *hit = NULL;
+	short slot, part;
+	real nearest = reach;
+
+	if (!ragdolls_enabled() || !ragdoll_local_player_body(attacker) || !ragdolls_body_in_world(attacker))
+		return;
+
+	for (slot = 0; slot < RAGDOLL_SLOTS; slot++)
+	{
+		struct ragdoll *ragdoll = &ragdolls[slot];
+
+		if (!ragdoll_contact_ready(ragdoll))
+			continue;
+		for (part = 0; part < ragdoll->particle_count; part++)
+		{
+			struct ragdoll_particle const *particle = &ragdoll->particles[part];
+			real_vector3d to_part;
+			real along, radius;
+
+			ragdoll_between(origin, &particle->position, &to_part);
+			along = dot_product3d(&to_part, facing);
+			radius = particle->radius + 0.10f;
+			if (along > 0.f && along < nearest &&
+				dot_product3d(&to_part, &to_part) - along * along <= radius * radius &&
+				ragdoll_contact_clear(attacker, origin, &particle->position))
+			{
+				hit = ragdoll;
+				nearest = along;
+			}
+		}
+	}
+	if (hit)
+		ragdoll_player_contact(hit, facing, NONE, 5.f, TRUE);
+}
+
+static void ragdoll_walk_contacts(short *awake)
+{
+	short local, slot, part;
+
+	for (local = 0; local < MAXIMUM_LOCAL_PLAYERS; local++)
+	{
+		long player_index = local_player_get_player_index(local);
+		struct player_datum const *player = player_index != NONE ? player_get(player_index) : NULL;
+		struct biped_datum const *biped = player ? biped_try_and_get(player->unit_index) : NULL;
+		real_point3d base;
+		real_vector3d motion;
+		real height, radius, speed;
+
+		if (!biped || biped->object.parent_object_index != NONE ||
+			TEST_FLAG(biped->object.damage_flags, _object_dead_bit) || !ragdolls_body_in_world(player->unit_index))
+			continue;
+		motion = biped->object.translational_velocity;
+		motion.k = 0.f;
+		speed = ragdoll_normalize(&motion) * RAGDOLL_JOLT_METRES * TICKS_PER_SECOND;
+		if (speed < 0.25f)
+			continue;
+		biped_get_physics_pill(player->unit_index, &base, &height, &radius);
+		for (slot = 0; slot < RAGDOLL_SLOTS; slot++)
+		{
+			struct ragdoll *ragdoll = &ragdolls[slot];
+			boolean sleeping = ragdoll->state == _ragdoll_asleep;
+
+			if ((sleeping && *awake >= RAGDOLL_ACTIVE) || !ragdoll_contact_ready(ragdoll))
+				continue;
+			for (part = 0; part < ragdoll->particle_count; part++)
+			{
+				struct ragdoll_particle const *particle = &ragdoll->particles[part];
+				real_point3d center = base;
+				real_vector3d delta;
+				real reach = radius + particle->radius;
+
+				center.z = PIN(particle->position.z, base.z, base.z + MAX(0.f, height));
+				ragdoll_between(&center, &particle->position, &delta);
+				if (dot_product3d(&delta, &delta) > reach * reach || dot_product3d(&motion, &delta) <= 0.f ||
+					!ragdoll_contact_clear(player->unit_index, &center, &particle->position))
+					continue;
+				ragdoll_player_contact(ragdoll, &motion, part, MIN(1.f, speed * 0.3f), FALSE);
+				*awake += sleeping;
+				break;
+			}
+		}
+	}
+}
+
 void ragdolls_tick(
 	void)
 {
@@ -3700,6 +3837,8 @@ void ragdolls_tick(
 	/* (what moves in the world where the game has it, then Jolt's step:
 	two collision steps a tick, the joints and contacts solved at 60 a
 	second) */
+	if (ragdoll_ticks % 4 == 0 && physics_jolt_exists())
+		ragdoll_walk_contacts(&awake);
 	starts_ms = ragdoll_ms_since(started);
 	if (awake && physics_jolt_exists())
 	{

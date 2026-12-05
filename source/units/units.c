@@ -9622,6 +9622,14 @@ void unit_cause_player_melee_damage(
 		8797,
 		global_current_collision_user_depth > 1);
 	--global_current_collision_user_depth;
+#ifdef HALO_PORT_RAGDOLLS
+	if (best_object_index == NONE && breakable_surface_index == NONE)
+		ragdolls_player_melee(unit_index, &ray_origin, facing, 0.8f
+#ifdef HALO_GAME_BROWSER
+			* melee_reach
+#endif
+		);
+#endif
 
 	{
 		short index = unit_get(unit_index)->unit.current_weapon_index;

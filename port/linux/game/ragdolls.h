@@ -31,6 +31,8 @@ that follows it, or to wake a ragdoll it strikes */
 void ragdolls_note_damage(long object_index, struct damage_data const *damage);
 /* game_time.c, after each game tick: the ragdolls a tick on */
 void ragdolls_tick(void);
+/* A local melee that missed native targets can still strike the drawn pose. */
+void ragdolls_player_melee(long attacker, real_point3d const *origin, real_vector3d const *facing, real reach);
 /* a checkpoint revert or a saved game loaded (game_state.c): none left, the
 bodies are not these */
 void ragdolls_reset(void);
