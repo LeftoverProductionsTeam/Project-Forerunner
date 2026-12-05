@@ -1561,8 +1561,9 @@ static real vehicle_plane_pilot_power(long vehicle_index, struct vehicle_datum c
 		if (actor_move_plane_pilot_suspended(pilot, vehicle_index) ||
 			(vehicle->unit.throttle.i == 0.f && vehicle->unit.throttle.j == 0.f &&
 			 !TEST_FLAG(vehicle->unit.control_flags, _unit_control_jump_bit) &&
-			 actor_move_plane_is_parked(pilot, vehicle_index) &&
-			 extraction_transport_idle_at_pad(vehicle_index)))
+			 extraction_transport_idle_at_pad(vehicle_index) &&
+			 (actor_move_plane_is_parked(pilot, vehicle_index) ||
+			  actor_move_plane_has_hold_order(pilot, vehicle_index))))
 			return 0.f;
 	}
 	return vehicle->unit.seat_power[0];
@@ -2572,7 +2573,9 @@ static boolean vehicle_controls_wake_physics(
 		vehicle->unit.throttle.i == 0.f && vehicle->unit.throttle.j == 0.f &&
 		!TEST_FLAG(vehicle->unit.control_flags, _unit_control_jump_bit) &&
 		vehicle->unit.driver_object_index != NONE && vehicle_is_landed(vehicle_index) &&
-		actor_move_plane_is_parked(vehicle_plane_ai_pilot(vehicle_index, vehicle), vehicle_index))
+		(actor_move_plane_is_parked(vehicle_plane_ai_pilot(vehicle_index, vehicle), vehicle_index) ||
+		 (extraction_transport_idle_at_pad(vehicle_index) &&
+		  actor_move_plane_has_hold_order(vehicle_plane_ai_pilot(vehicle_index, vehicle), vehicle_index))))
 		return FALSE;
 
 	return (TEST_FLAG(definition->flags, 0) && vehicle->vehicle.speed != 0.f) ||

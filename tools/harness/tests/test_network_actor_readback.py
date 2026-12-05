@@ -51,11 +51,13 @@ def generated(control=None):
     moving = read('source/ai/actor_moving.c')
     code += '\n' + enum_with(read('source/ai/actors.h'), '_actor_vehicle_driver_directional_flying')
     code += '\n' + enum_with(read('source/ai/actors.h'), '_actor_action_obey')
+    ai_scenario = read('source/ai/ai_scenario_definitions.h')
+    code += '\n' + enum_with(ai_scenario, '_ai_atom_pause = 0') + '\n' + enum_with(ai_scenario, '_ai_atom_wait_modifier_alerted')
     code += '\n' + '\n'.join(function(moving, name) for name in
                                   ('actor_move_plane_vehicle_definition', 'actor_move_plane_definition', 'actor_move_sample_plane_position',
                                    'actor_move_plane_approach_scale', 'actor_path_at_destination', 'actor_move_plane_stop_heading',
                                    'actor_move_plane_grounded', 'actor_move_plane_pilot_suspended', 'actor_move_plane_is_parked',
-                                   'actor_move_plane_parked_facing'))
+                                   'actor_move_plane_has_hold_order', 'actor_move_plane_parked_facing'))
     code += '\n' + function(read('source/ai/action_obey.c'), 'action_obey_destination_facing')
     code += '\n' + enum_with(read('source/units/units.h'), '_unit_possessed_by_recording_bit')
     vehicles = read('source/units/vehicles.c')

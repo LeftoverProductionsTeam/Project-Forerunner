@@ -2485,6 +2485,31 @@ boolean actor_move_plane_is_parked(struct actor_datum const *actor, long vehicle
 		TEST_FLAG(vehicle_get(vehicle_index)->object.flags, _object_on_ground_bit);
 }
 
+/* Check the running command, since a native hold list keeps the pilot in
+ * obey even after all movement has finished. */
+boolean actor_move_plane_has_hold_order(struct actor_datum const *actor, long vehicle_index)
+{
+	struct scenario const *scenario;
+	struct obey_state_data const *obey;
+	struct ai_command_list_definition const *list;
+	struct ai_command_definition const *command;
+
+	if (!actor || actor->state.action != _actor_action_obey ||
+		actor->input.vehicle_index != vehicle_index || !actor_move_plane_definition(actor) ||
+		actor->control.moving || actor->control.path.path.valid)
+		return FALSE;
+	scenario = global_scenario_get();
+	obey = &actor->state.action_data.obey;
+	if (!scenario || obey->finished || !VALID_INDEX(obey->command_list_index, scenario->ai_command_lists.count))
+		return FALSE;
+	list = TAG_BLOCK_GET_ELEMENT(&scenario->ai_command_lists, obey->command_list_index, struct ai_command_list_definition);
+	if (!VALID_INDEX(obey->simple_control.current_command_index, list->commands.count))
+		return FALSE;
+	command = TAG_BLOCK_GET_ELEMENT(&list->commands, obey->simple_control.current_command_index, struct ai_command_definition);
+	return command->atom_type == _ai_atom_pause ||
+		(command->atom_type == _ai_atom_wait && command->atom_modifier == _ai_atom_wait_modifier_told_to_advance);
+}
+
 /* Keep the parked hull level when the pilot looks around before departure. */
 boolean actor_move_plane_parked_facing(struct actor_datum const *actor, real_vector3d *facing)
 {

@@ -31,11 +31,27 @@ struct obey_individual_complex_control {
  boolean destination_valid,destination_keep_moving,destination_facing;
  real_point3d destination_point,destination_facing_point;
 };
+struct obey_state_data {
+ short command_list_index;
+ boolean finished;
+ struct {byte current_command_index;} simple_control;
+ struct obey_individual_complex_control complex_control;
+};
+struct tag_block {int count;void *data;};
+struct ai_command_definition {short atom_type,atom_modifier;};
+struct ai_command_list_definition {struct tag_block commands;};
+struct scenario {struct tag_block ai_command_lists;};
+static struct ai_command_definition pilot_order;
+static struct ai_command_list_definition pilot_list={{1,&pilot_order}};
+static struct scenario pilot_scenario={{1,&pilot_list}};
+static struct scenario *global_scenario_get(void) {return &pilot_scenario;}
+#define VALID_INDEX(index,count) ((unsigned)(index)<(unsigned)(count))
+#define TAG_BLOCK_GET_ELEMENT(block,index,type) ((type *)(block)->data + (index))
 static int actor_data=1;
 static struct actor_datum {
  struct {long unit_index,swarm_cache_index,swarm_unit_index;short active,dormant,squad_index,team_index;boolean frozen,swarm;} meta;
  struct {short action,default_state; boolean flying;
-  struct {struct {struct obey_individual_complex_control complex_control;} obey;} action_data;
+  struct {struct obey_state_data obey;} action_data;
  } state;
  struct {boolean moving;real_point3d moving_towards_point;
   struct {boolean at_destination;real destination_distance;struct {boolean valid;short step_index,step_count;} path;} path;} control;
@@ -276,10 +292,22 @@ int main(int argc,char **argv)
 		native_actor.control.path.path.valid = TRUE;
 		CHECK(vehicle_plane_pilot_power(ship_index, ship) == 1.f &&
 			vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "new route failed to power and wake the plane");
-		grounded_field_transfer = FALSE;
 		native_actor.control.path.path.valid = FALSE;
 		native_actor.state.action = _actor_action_obey;
-		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "a scripted facing order was held asleep");
+		pilot_order.atom_type = _ai_atom_pause;
+		CHECK(vehicle_plane_pilot_power(ship_index, ship) == 0.f &&
+			!vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "a native pad pause kept the pilot powered");
+		pilot_order.atom_type = _ai_atom_wait;
+		pilot_order.atom_modifier = _ai_atom_wait_modifier_told_to_advance;
+		CHECK(vehicle_plane_pilot_power(ship_index, ship) == 0.f &&
+			!vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "a commanded native pad hold did not stay parked");
+		pilot_order.atom_type = _ai_atom_go_to_and_face;
+		CHECK(vehicle_plane_pilot_power(ship_index, ship) == 1.f &&
+			vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "a new scripted approach was held asleep");
+		pilot_order.atom_type = _ai_atom_pause;
+		grounded_field_transfer = FALSE;
+		CHECK(vehicle_plane_pilot_power(ship_index, ship) == 1.f &&
+			vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "a pause outside the managed pad changed plane physics");
 		native_actor.state.action = _actor_action_alert;
 		ship->unit.throttle.i = .5f;
 		CHECK(vehicle_controls_wake_physics(ship_index, ship, &plane_tag), "native throttle failed to wake the plane");

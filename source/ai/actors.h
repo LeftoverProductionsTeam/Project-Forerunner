@@ -1346,6 +1346,9 @@ boolean actor_move_plane_pilot_suspended(
 boolean actor_move_plane_is_parked(
 	struct actor_datum const *actor,
 	long vehicle_index);
+boolean actor_move_plane_has_hold_order(
+	struct actor_datum const *actor,
+	long vehicle_index);
 boolean actor_move_plane_parked_facing(
 	struct actor_datum const *actor, real_vector3d *facing);
 void actor_move_update(
