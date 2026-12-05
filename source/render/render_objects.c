@@ -827,7 +827,7 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	/* Stock bipeds have no mount markers. Place the grip against the hip
 	   or upper back, with the rifle barrel running down across the torso. */
 	real_point3d offset = hip ? (real_point3d){.x = 0.02f, .y = -0.15f, .z = -0.03f} :
-		(real_point3d){.x = -0.075f, .y = -0.10f, .z = 0.03f};
+		(real_point3d){.x = -0.105f, .y = -0.10f, .z = 0.03f};
 	real_vector3d forward = hip ? (real_vector3d){.i = 0.0f, .j = 0.0f, .k = -1.0f} :
 		(real_vector3d){.i = 0.0f, .j = 0.8f, .k = -0.6f};
 	real_vector3d up = hip ? (real_vector3d){.i = 1.0f, .j = 0.0f, .k = 0.0f} :
