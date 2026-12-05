@@ -1951,6 +1951,8 @@ static void main_change_map_name(
 
 	if (main_globals.frame_start_milliseconds >= main_globals.map_change_load_timer)
 	{
+		boolean mcc_map = mcc_level_name(main_globals.soloplayer_map_name);
+
 		if (bink_playback_stop_for_texture_cache())
 			error(_error_silent, "map change: stopped the movie that was playing");
 		/* port: the map copied into the cache before anything of this game
@@ -1959,7 +1961,7 @@ static void main_change_map_name(
 		game stays. The menus the copy's loading screen closed are opened
 		again. (An MCC level has its own checks: #1149) */
 		if (game_in_progress() && main_globals.connection == _game_connection_local &&
-			!mcc_level_name(main_globals.soloplayer_map_name) &&
+			!mcc_map &&
 			!game_precache_new_map_refusable(main_globals.soloplayer_map_name))
 		{
 			ui_widgets_set_fade_value(-1.0f);
@@ -1988,9 +1990,11 @@ static void main_change_map_name(
 			options.map_name[NUMBEROF(options.map_name) - 1] = 0;
 			options.difficulty = global_difficulty_level;
 			game_dispose_from_old_map();
-			/* port: an MCC level that isn't there goes back to the menus
-			with its reason, as one that fails to load does (#1149) */
-			if (!game_precache_new_map(options.map_name, TRUE) && mcc_main_load_failed(options.map_name))
+			/* port: non-MCC maps already completed the blocking precache
+			 * above, including the loading screen. MCC still needs this load
+			 * and returns to the menus with its reason if it fails. */
+			if (mcc_map && !game_precache_new_map(options.map_name, TRUE) &&
+				mcc_main_load_failed(options.map_name))
 			{
 				main_globals.map_change_load_timer = 0;
 				return;
