@@ -145,7 +145,7 @@ struct extraction_terminal_view
 	struct extraction_terminal_item items[32];
 	struct extraction_carried_view carried;
 };
-boolean ui_widget_request_extraction_terminal(long player, long unit, long control);
+boolean ui_widget_request_extraction_terminal(long player, long unit, long control, boolean store);
 boolean extraction_terminal_active(long player, long unit, long control);
 boolean extraction_terminal_read(long player, long unit, long control, struct extraction_terminal_view *view);
 boolean extraction_terminal_read_wallet(long player, long unit, long control, struct extraction_terminal_view *view);

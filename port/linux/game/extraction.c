@@ -187,6 +187,10 @@ static wchar_t const *const extraction_hub_prompts[NUMBER_OF_EXTRACTION_HUB_CONT
 	L"Press %action for operation report"
 };
 
+static char const *const extraction_store_names[2] = {
+	"extraction_unsc_store", "extraction_covenant_store"
+};
+static wchar_t const extraction_store_prompt[] = L"Press %action to open the supply store";
 static wchar_t const extraction_air_call_prompt[] = L"Press %action to request evacuation";
 static wchar_t const extraction_ground_call_prompt[] = L"Press %action to request ground evacuation";
 static wchar_t const *const extraction_faction_briefing_prompts[2] = {
@@ -2504,7 +2508,7 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 	return "Select a terminal action.";
 }
 
-static void extraction_hud_bank(struct extraction_run *run, long unit, long control, boolean back, boolean choose)
+static void extraction_hud_bank(struct extraction_run *run, long unit, long control, boolean back, boolean choose, boolean store)
 {
 	static struct
 	{
@@ -2545,7 +2549,7 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		run->hud_bank.page = _extraction_bank_items;
 		run->hud_bank.unit = unit;
 		run->hud_bank.control = control;
-		run->hud_bank.row = 0;
+		run->hud_bank.row = store && supplies ? first_supply : 0;
 	}
 	else if (back)
 	{
@@ -3491,11 +3495,32 @@ static void extraction_begin_squad_activation(struct extraction_run const *calle
 	}
 }
 
+static short extraction_store_faction(short name)
+{
+	struct scenario_object_name const *binding;
+	short faction;
+	if (!global_scenario || !VALID_INDEX(name, global_scenario->object_names.count)) return NONE;
+	binding = TAG_BLOCK_GET_ELEMENT(&global_scenario->object_names, name, struct scenario_object_name);
+	if (binding->runtime_object_type != _object_type_control) return NONE;
+	for (faction = 0; faction < NUMBEROF(extraction_store_names); faction++)
+		if (!strcmp(binding->name, extraction_store_names[faction])) return faction;
+	return NONE;
+}
+
 static short extraction_hub_control(short name, short *faction)
 {
 	short side, service;
 
 	if (name == NONE) return NONE;
+	if (extraction.separate_hubs && extraction.regional_receipt_valid)
+	{
+		side = extraction_store_faction(name);
+		if (side != NONE)
+		{
+			*faction = side;
+			return _extraction_hub_loadout_control;
+		}
+	}
 	for (side = 0; side < 2; side++)
 	{
 		for (service = 0; service < NUMBER_OF_EXTRACTION_HUB_CONTROLS; service++)
@@ -3532,7 +3557,8 @@ static wchar_t const *extraction_control_label(short name, short *squad)
 	if (name == extraction.ground_calls[0] || name == extraction.ground_calls[1])
 		return extraction_ground_call_prompt;
 	if (name == extraction.loadout_name || service == _extraction_hub_loadout_control)
-		return extraction_hub_prompts[_extraction_hub_loadout_control];
+		return extraction.regional_receipt_valid && extraction_store_faction(name) != NONE ?
+			extraction_store_prompt : extraction_hub_prompts[_extraction_hub_loadout_control];
 	if (name == extraction.debrief_name || service == _extraction_hub_debrief_control)
 		return extraction_hub_prompts[_extraction_hub_debrief_control];
 	if (name == extraction.faction_names[0])
@@ -3560,6 +3586,7 @@ static wchar_t const *extraction_regional_control_prompt(short name_index)
 	if (!VALID_INDEX(name_index, global_scenario->object_names.count)) return NULL;
 	binding = TAG_BLOCK_GET_ELEMENT(&global_scenario->object_names, name_index, struct scenario_object_name);
 	if (binding->runtime_object_type != _object_type_control) return NULL;
+	if (extraction_store_faction(name_index) != NONE) return extraction_store_prompt;
 	if (!strcmp(binding->name, "extraction_loadout"))
 		return extraction_hub_prompts[_extraction_hub_loadout_control];
 	if (!strcmp(binding->name, "extraction_deploy"))
@@ -3899,6 +3926,8 @@ boolean extraction_control_touched(long control_index, long unit_index)
 	{
 		if (extraction_open_gear(run, player))
 		{
+			boolean store = extraction.regional_receipt_valid &&
+				extraction_store_faction(control->object.name_index) != NONE;
 			run->stash_preview = FALSE;
 			if (!run->gear.pending && run->discard_stash) run->discard_deadline = 0;
 			/* Standing cancels a preview, but cannot undo an already published
@@ -3921,12 +3950,12 @@ boolean extraction_control_touched(long control_index, long unit_index)
 				!run->discard_deadline && !TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&
 				!update_client_loadout_modifier_held(unit->unit.player_index) &&
 				extraction_terminal_active(run->player, unit_index, control_index) &&
-				ui_widget_request_extraction_terminal(run->player, unit_index, control_index))
+				ui_widget_request_extraction_terminal(run->player, unit_index, control_index, store))
 				return TRUE;
 #endif
 			/* A shared screen or guest cannot take the first local controller.
 			 * Use the host-owned HUD workflow for that specific player. */
-			if (run->hud_bank.page != _extraction_bank_closed ||
+			if (store || run->hud_bank.page != _extraction_bank_closed ||
 				((player->local_player_index == NONE || local_player_get_next(0) != NONE) &&
 				 !run->gear_browser && !run->discard_deadline &&
 				 !TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&
@@ -3934,7 +3963,7 @@ boolean extraction_control_touched(long control_index, long unit_index)
 			{
 				extraction_hud_bank(run, unit_index, control_index,
 					TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit),
-					update_client_loadout_modifier_held(unit->unit.player_index));
+					update_client_loadout_modifier_held(unit->unit.player_index), store);
 				return TRUE;
 			}
 			if (run->gear_browser || (TEST_FLAG(unit->unit.control_flags, _unit_control_crouch_modifier_bit) &&

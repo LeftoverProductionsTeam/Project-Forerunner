@@ -4544,6 +4544,16 @@ int main(int argc,char **argv)
   CHECK(extraction_regional_control_prompt(1)==extraction_air_call_prompt,
    "guest lost the Spirit recall prompt");
   CHECK(extraction_regional_control_prompt(3)==NULL,"a vehicle was treated as a terminal");
+  strcpy(names[1].name,"extraction_covenant_store");
+  CHECK(extraction_regional_control_prompt(1)==extraction_store_prompt,"guest lost the native supply store prompt");
+  {
+   short side=NONE;
+   extraction.separate_hubs=TRUE;
+   CHECK(extraction_hub_control(1,&side)==NONE,"nonregional store was admitted");
+   extraction.regional_receipt_valid=TRUE;
+   CHECK(extraction_hub_control(1,&side)==_extraction_hub_loadout_control&&side==1,
+    "Covenant store did not resolve to its own unified terminal");
+  }
  } else if(!strcmp(case_name,"gear-faction-terminal")) {
   short faction=NONE;
   scenario.type=_scenario_type_multiplayer;

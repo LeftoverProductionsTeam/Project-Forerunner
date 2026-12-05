@@ -10865,7 +10865,7 @@ void process_ui_widgets(
 		if (!guide_active() && !forge_side.open && !widget_globals.active_widgets[0] &&
 			!main_menu_is_active() && extraction_panel_refresh())
 		{
-			extraction_panel_tab(_extraction_tab_stash);
+			extraction_panel_tab(extraction_panel.start_at_store ? _extraction_tab_store : _extraction_tab_stash);
 			extraction_panel.open = TRUE;
 			extraction_panel.held = 0;
 			extraction_panel.opened_at = system_milliseconds();

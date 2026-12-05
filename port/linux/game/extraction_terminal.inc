@@ -31,7 +31,7 @@ static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEP
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
 static struct
 {
-	boolean requested, open, deploy_with_stash, icons_dirty;
+	boolean requested, open, deploy_with_stash, icons_dirty, start_at_store;
 	long player, unit, control;
 	short tab, page, row, first, selected;
 	short sale_row, sale_count, sale_items[GEAR_CAPACITY], product;
@@ -160,13 +160,14 @@ static boolean extraction_icon_draw(long definition, float x, float y, boolean a
 	return TRUE;
 }
 
-boolean ui_widget_request_extraction_terminal(long player, long unit, long control)
+boolean ui_widget_request_extraction_terminal(long player, long unit, long control, boolean store)
 {
 	if (local_player_count() != 1 || !ui_overlay_available() || guide_active() || forge_side.open ||
 		ui_widgets_take_input()) return FALSE;
 	extraction_panel.player = player;
 	extraction_panel.unit = unit;
 	extraction_panel.control = control;
+	extraction_panel.start_at_store = store;
 	extraction_panel.requested = TRUE;
 	return TRUE;
 }
