@@ -664,6 +664,15 @@ static real lens_flare_evaluate_corona_rotation_function(
 
 /* ---------- public code */
 
+/* Structure flare indices are local to the BSP. The old GPU results may
+ * still arrive, so the new markers must take fresh occlusion slots. */
+void rasterizer_lights_reset_for_new_structure_bsp(void)
+{
+	local_lens_flare_count = 0;
+	memset(local_lens_flare_occlusion_test_results2, 0, sizeof(local_lens_flare_occlusion_test_results2));
+	memset(lens_flare_occlusion_slots, 0, sizeof(lens_flare_occlusion_slots));
+}
+
 void rasterizer_lights_reset_for_new_map(
 	void)
 {
@@ -671,10 +680,7 @@ void rasterizer_lights_reset_for_new_map(
 		local_lens_flare_occlusion_test_results,
 		0,
 		sizeof(local_lens_flare_occlusion_test_results));
-	memset(local_lens_flare_occlusion_test_results2, 0, sizeof(local_lens_flare_occlusion_test_results2));
-	local_lens_flare_count = 0;
-	/* port: (lens_flare_occlusion_test_index) */
-	memset(lens_flare_occlusion_slots, 0, sizeof(lens_flare_occlusion_slots));
+	rasterizer_lights_reset_for_new_structure_bsp();
 
 	return;
 }

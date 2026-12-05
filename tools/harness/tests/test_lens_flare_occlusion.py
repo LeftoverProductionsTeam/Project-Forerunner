@@ -12,10 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
 CASES = ["own-counts", "stable-slots", "reused-late", "reused-dropped", "no-slot", "split-screen", "new-map",
-         "occlusion-off"]
+         "new-bsp", "occlusion-off"]
 FUNCTIONS = ("lens_flare_parameters_get", "lens_flare_occlusion_test_results_get", "lens_flare_occlusion_test_index",
              "lens_flare_occlusion_visible_pixels", "rasterizer_lights_begin_for_new_frame",
-             "rasterizer_lights_reset_for_new_map")
+             "rasterizer_lights_reset_for_new_structure_bsp", "rasterizer_lights_reset_for_new_map")
 
 # a fault (one or more changes, each to config.inc or a function) and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -62,7 +62,7 @@ NEGATIVE_CONTROLS = {
                                "(lens_flare_parameters->compressed_window_index & _lens_flare_window_index_mask);"),),
                              "split-screen"),
     # the slots kept from one map to the next: a new map's flare at an old one's marker reads the old one's count
-    "slots-kept-over-map": ((("rasterizer_lights_reset_for_new_map",
+    "slots-kept-over-map": ((("rasterizer_lights_reset_for_new_structure_bsp",
                               "memset(lens_flare_occlusion_slots, 0, sizeof(lens_flare_occlusion_slots));", ""),),
                             "new-map"),
     # with the occlusion tests off, a count waited for that never comes

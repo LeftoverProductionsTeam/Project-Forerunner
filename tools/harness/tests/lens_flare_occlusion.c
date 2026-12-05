@@ -384,7 +384,7 @@ int main(int argc, char **argv)
 	/* the map changes while the GPU is behind, the old map's last counts to
 	come: the new map's flare at the same marker, hidden, takes the same slot
 	and is never shown by the old flare's count */
-	CASE("new-map")
+	if (!strcmp(case_name, "new-map") || !strcmp(case_name, "new-bsp"))
 	{
 		static short const one[1] = { 0 };
 
@@ -394,7 +394,15 @@ int main(int argc, char **argv)
 		CHECK(visibility_of(0, 0) > 200, "the old map's flare at %d", visibility_of(0, 0));
 		latency = 6;
 		run_frame(one, 1);
-		rasterizer_lights_reset_for_new_map();
+		if (!strcmp(case_name, "new-bsp"))
+		{
+			byte *object_flare = &local_lens_flare_occlusion_test_results[0].data[0][0];
+			*object_flare = 137;
+			rasterizer_lights_reset_for_new_structure_bsp();
+			CHECK(*object_flare == 137, "BSP reload cleared a persistent object's flare");
+		}
+		else
+			rasterizer_lights_reset_for_new_map();
 		shown[0][0] = 0;
 		for (round = 0; round < 30; round++)
 		{

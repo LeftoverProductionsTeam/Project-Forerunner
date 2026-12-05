@@ -190,6 +190,7 @@ symbols in this file:
 #include "scenario_definitions.h"
 #include "fog_definitions.h"
 #include "sky_definitions.h"
+#include "rasterizer/rasterizer.h"
 #include "render/render_cameras.h"
 #include "render/render_debug.h"
 #include "scenario/wind.h"
@@ -1477,6 +1478,12 @@ boolean scenario_switch_structure_bsp(
 
 			/* Port: native campaign scripts also switch BSPs through this loader. */
 			result = structure_bsp_index != old_structure_bsp_index;
+			if (result && had_old_structure_bsp)
+			{
+				/* Reloading the original BSP keeps its scripted cluster and flare history. */
+				objects_clear_activating_cluster();
+				rasterizer_lights_reset_for_new_structure_bsp();
+			}
 			if (had_old_structure_bsp)
 			{
 				if (result && !foreground_only && game_connection() == _game_connection_network_server &&

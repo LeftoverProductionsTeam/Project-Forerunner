@@ -361,7 +361,8 @@ static void game_engine_record_regional_object(long index,struct object_datum co
 static short object_disconnected_bsp=NONE;
 #include "objects.inc"
 #pragma clang diagnostic pop
-static int foreground_refreshes;
+static int foreground_refreshes, flare_resets;
+static void rasterizer_lights_reset_for_new_structure_bsp(void) {flare_resets++;}
 static void scenario_call_disconnect_from_structure_bsp_procs(boolean foreground_only)
 {
     disconnects++;
@@ -1170,7 +1171,7 @@ static struct {
     short weapon_bsp[MAXIMUM_SCENARIO_NETGAME_EQUIPMENT_PER_SCENARIO];
     long weapon_definition[MAXIMUM_SCENARIO_NETGAME_EQUIPMENT_PER_SCENARIO];
     byte issued_equipment[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
-    byte equipment_contains_weapon[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
+    byte equipment_pooled[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
 } extraction_match_pools;
 #define _object_mask_item (_object_mask_weapon | _object_mask_equipment)
 static struct object_datum *unit_get(long index) {return object_get(index);}
@@ -2313,8 +2314,13 @@ int main(int argc,char **argv)
                 }
             }
 
+            object_globals->pvs_activation_type=_pvs_activation_cluster;
+            object_globals->pvs_activation.cluster_index=0;
             CHECK(!scenario_switch_structure_bsp(destination),
                   "cold crossing accepted an invalid leaf or a new obstruction");
+            CHECK(object_globals->pvs_activation_type==_pvs_activation_cluster&&
+                  object_globals->pvs_activation.cluster_index==0&&!flare_resets,
+                  "rollback discarded the source visibility state");
             CHECK(global_structure_bsp_index==old&&global_collision_bsp==&collisions[old]&&
                   disconnects==1&&reconnects==1&&loads[destination]==1&&loads[old]==1&&
                   unloads[destination]==1&&!teleports&&!ejections&&!menu&&
@@ -2330,6 +2336,8 @@ int main(int argc,char **argv)
             mcc_region_live[old]=TRUE;
             mcc_loaded_cache.bsp_addresses[old]=regions[old].address;
             CHECK(scenario_switch_structure_bsp(destination),"a valid cold crossing was refused");
+            CHECK(object_globals->pvs_activation_type==_pvs_activation_normal&&flare_resets==1,
+                  "real crossing inherited visibility from the source BSP");
             CHECK(global_structure_bsp_index==destination&&global_collision_bsp==&collisions[destination]&&
                   disconnects==2&&reconnects==2&&!mcc_prepared_loads&&
                   objects[0].object.parent_object_index==passenger&&clock_starts==2&&collision_log,

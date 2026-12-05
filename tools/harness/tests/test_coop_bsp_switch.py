@@ -18,8 +18,9 @@ def generated(fault=None):
         reconnect = mutated(reconnect,
                             'bsp_switch->destination_structure_bsp_index != global_structure_bsp_index',
                             'FALSE')
-    objects = function(read('source/objects/objects.c'), 'object_pvs_clear') + '\n' + function(
-        read('source/objects/objects.c'), 'objects_disconnect_from_structure_bsp')
+    object_source = read('source/objects/objects.c')
+    objects = '\n'.join(function(object_source, name) for name in (
+        'object_pvs_clear', 'objects_clear_activating_cluster', 'objects_disconnect_from_structure_bsp'))
     if fault == 'activation':
         objects = mutated(objects, '\t\tobject_pvs_clear();', '\t\t;')
     mcc_cache = read('port/linux/game/mcc_cache.c')
