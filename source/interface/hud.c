@@ -545,7 +545,12 @@ static void hud_show_action_response(
 		struct control_datum *control = control_get(player->action_object_index);
 		wchar_t const *extraction_prompt = extraction_control_prompt(player->action_object_index);
 
-		if (control->control.custom_name_index != NONE)
+		if (extraction_prompt)
+		{
+			hud_enable_custom_state_message(render.local_player_index, TRUE);
+			hud_set_state_text(render.local_player_index, extraction_prompt);
+		}
+		else if (control->control.custom_name_index != NONE)
 		{
 			hud_set_state_message(
 				render.local_player_index,
@@ -556,11 +561,10 @@ static void hud_show_action_response(
 				control->control.custom_name_index,
 				TRUE);
 		}
-		else if (extraction_prompt || !hud_action_name_available(item_name_index))
+		else if (!hud_action_name_available(item_name_index))
 		{
 			hud_enable_custom_state_message(render.local_player_index, TRUE);
-			hud_set_state_text(render.local_player_index,
-				extraction_prompt ? extraction_prompt : L"Press %action to use device");
+			hud_set_state_text(render.local_player_index, L"Press %action to use device");
 		}
 		else
 		{

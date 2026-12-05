@@ -629,6 +629,21 @@ static const struct shader_radiosity_properties *emissive_radiosity(const struct
 	return radiosity;
 }
 
+static float fixture_emission_intensity(const struct shader_radiosity_properties *radiosity)
+{
+	const real_rgb_color *color = &radiosity->color_of_emitted_light;
+	float intensity = radiosity->power;
+
+	if (preview.baked_scene)
+	{
+		/* Halo's radiosity power already contributed to the indoor lighting.
+		 * Keep the live contribution without washing out the fixture's artwork. */
+		float peak = MAX(color->red, MAX(color->green, color->blue));
+		intensity = MIN(intensity * preview.fixture_weight, 0.45f / peak);
+	}
+	return intensity;
+}
+
 static int plan_texture(void *context, const struct pathtrace_material *material)
 {
 	struct bitmap_data *bitmap;
@@ -1165,7 +1180,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	native_material_finish(material, &opaque.roughnessConstant, &opaque.metallicConstant);
 	opaque.alphaTestType = material->alpha_tested ? 4 : 7;
 	opaque.alphaReferenceValue = 0x7f;
-	info.emissiveIntensity = radiosity->power * (preview.baked_scene ? preview.fixture_weight : 1.0f);
+	info.emissiveIntensity = fixture_emission_intensity(radiosity);
 	info.emissiveColorConstant = (remixapi_Float3D){color->red, color->green, color->blue};
 	info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
 	info.pNext = &opaque;
@@ -1249,7 +1264,7 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 		if (radiosity)
 		{
 			const real_rgb_color *color = &radiosity->color_of_emitted_light;
-			info.emissiveIntensity = radiosity->power * preview.fixture_weight;
+			info.emissiveIntensity = fixture_emission_intensity(radiosity);
 			info.emissiveColorConstant = (remixapi_Float3D){color->red, color->green, color->blue};
 		}
 	}
@@ -1700,7 +1715,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	use_baked = !outdoor_lighting && preview.baked_supported && structure->lightmap_group.index != NONE;
 	zombie_outdoors = preview.indirect_light && outdoor_lighting && !strcmp(map, "fonzie's zombie apocalypse");
 	denoise = zombie_outdoors && preview.denoiser_supported;
-	scene_samples = use_baked || (denoise && preview.default_samples) ? "1" : preview.samples_setting;
+	scene_samples = preview.default_samples && (use_baked || denoise) ? "1" : preview.samples_setting;
 	/* Keep the original map's outdoor sky and remove the extra diffuse gain
 	 * there. OpenRemix can filter traced lighting before FSR reconstruction. */
 	if ((preview.baked_scene != use_baked || preview.zombie_outdoors != zombie_outdoors) &&

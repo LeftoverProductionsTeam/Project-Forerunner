@@ -4530,6 +4530,20 @@ int main(int argc,char **argv)
    weapon_get(units[0].unit.weapon_object_indices[1])->weapon.magazines[0].rounds_loaded==3,"native grant/reopen ignored secondary selection");
   escape(0);extraction_reset();advance(1);touch(0,0);
   CHECK(run(0)->gear.record.reserved_count==2&&!memcmp(secondary,run(0)->gear.record.reserved[1].id,sizeof(secondary)),"recovery/redeployment changed secondary identity");
+ } else if(!strcmp(case_name,"gear-client-prompts")) {
+  names[2].runtime_object_type=_object_type_control;
+  CHECK(extraction_regional_control_prompt(2)==extraction_hub_prompts[_extraction_hub_loadout_control],
+   "guest lost the legacy unified terminal prompt");
+  names[1].runtime_object_type=_object_type_control;
+  CHECK(extraction_regional_control_prompt(1)==extraction_air_call_prompt,
+   "guest lost the shared recall prompt");
+  strcpy(names[1].name,"extraction_pelican_activate");
+  CHECK(extraction_regional_control_prompt(1)==extraction_air_call_prompt,
+   "guest lost the Pelican recall prompt");
+  strcpy(names[1].name,"extraction_spirit_activate");
+  CHECK(extraction_regional_control_prompt(1)==extraction_air_call_prompt,
+   "guest lost the Spirit recall prompt");
+  CHECK(extraction_regional_control_prompt(3)==NULL,"a vehicle was treated as a terminal");
  } else if(!strcmp(case_name,"gear-faction-terminal")) {
   short faction=NONE;
   scenario.type=_scenario_type_multiplayer;

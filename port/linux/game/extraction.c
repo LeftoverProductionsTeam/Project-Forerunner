@@ -183,10 +183,11 @@ static char const *const extraction_hub_control_names[2][NUMBER_OF_EXTRACTION_HU
 
 static wchar_t const *const extraction_hub_prompts[NUMBER_OF_EXTRACTION_HUB_CONTROLS] = {
 	L"Press %action to use the deployment terminal",
-	L"Press %action for loadout and stash",
+	L"Press %action to open the gear terminal",
 	L"Press %action for operation report"
 };
 
+static wchar_t const extraction_air_call_prompt[] = L"Press %action to request evacuation";
 static wchar_t const extraction_ground_call_prompt[] = L"Press %action to request ground evacuation";
 static wchar_t const *const extraction_faction_briefing_prompts[2] = {
 	L"Press %action for the UNSC briefing", L"Press %action for the Covenant briefing"
@@ -3527,7 +3528,7 @@ static wchar_t const *extraction_control_label(short name, short *squad)
 	if (name == extraction.deploy_name || service == _extraction_hub_deploy_control)
 		return extraction_hub_prompts[_extraction_hub_deploy_control];
 	if (name == extraction.activate_name || name == extraction.dropship_activate_names[0] ||
-		name == extraction.dropship_activate_names[1]) return L"Press %action to request evacuation";
+		name == extraction.dropship_activate_names[1]) return extraction_air_call_prompt;
 	if (name == extraction.ground_calls[0] || name == extraction.ground_calls[1])
 		return extraction_ground_call_prompt;
 	if (name == extraction.loadout_name || service == _extraction_hub_loadout_control)
@@ -3559,6 +3560,16 @@ static wchar_t const *extraction_regional_control_prompt(short name_index)
 	if (!VALID_INDEX(name_index, global_scenario->object_names.count)) return NULL;
 	binding = TAG_BLOCK_GET_ELEMENT(&global_scenario->object_names, name_index, struct scenario_object_name);
 	if (binding->runtime_object_type != _object_type_control) return NULL;
+	if (!strcmp(binding->name, "extraction_loadout"))
+		return extraction_hub_prompts[_extraction_hub_loadout_control];
+	if (!strcmp(binding->name, "extraction_deploy"))
+		return extraction_hub_prompts[_extraction_hub_deploy_control];
+	if (!strcmp(binding->name, "extraction_debrief"))
+		return extraction_hub_prompts[_extraction_hub_debrief_control];
+	if (!strcmp(binding->name, "extraction_activate") ||
+		!strcmp(binding->name, "extraction_pelican_activate") ||
+		!strcmp(binding->name, "extraction_spirit_activate"))
+		return extraction_air_call_prompt;
 	for (faction = 0; faction < 2; faction++)
 	{
 		for (service = 0; service < NUMBER_OF_EXTRACTION_HUB_CONTROLS; service++)
