@@ -105,11 +105,14 @@ symbols in this file:
 #include "objects/object_lights_rendering.h"
 #include "objects/widgets/widgets.h"
 #include "units/units.h"
+#include "items/weapons.h"
+#include "items/weapon_definitions.h"
 #include "biped_ragdoll.h"
 #ifdef HALO_PORT_RAGDOLLS
 #include "ragdolls.h"
 #endif
 #include "models/models.h"
+#include "models/model_definitions.h"
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 #include "game/players.h"
@@ -118,7 +121,6 @@ symbols in this file:
 #include "camera/director.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 #include "camera/observer.h"
-#include "models/model_definitions.h"
 #include "units/biped_definitions.h"
 #endif
 #include "cutscene/cinematics.h"
@@ -790,6 +792,129 @@ static real object_get_level_of_detail_pixels(
 	return render_frustum_sphere_diameter_in_pixels(&render.frustum, &center, radius);
 }
 
+enum stowed_weapon_mount
+{
+	_stowed_weapon_none,
+	_stowed_weapon_back,
+	_stowed_weapon_hip,
+};
+
+static enum stowed_weapon_mount stowed_weapon_mount(struct weapon_definition const *weapon)
+{
+	char const *label = weapon->weapon.label;
+
+	/* Stock third-person animation labels identify the carried weapon class.
+	   Objective items, vehicle guns and equipment have no mount. */
+	if (!_stricmp(label, "hp") || !_stricmp(label, "pp") || !_stricmp(label, "ne") ||
+		weapon->weapon.weapon_type == _weapon_type_plasma_pistol ||
+		weapon->weapon.weapon_type == _weapon_type_needler)
+		return _stowed_weapon_hip;
+	if (!_stricmp(label, "ar") || !_stricmp(label, "pr") || !_stricmp(label, "sr") ||
+		!_stricmp(label, "sg") || !_stricmp(label, "rl") || !_stricmp(label, "ft") ||
+		weapon->weapon.weapon_type == _weapon_type_plasma_rifle ||
+		weapon->weapon.weapon_type == _weapon_type_shotgun)
+		return _stowed_weapon_back;
+	return _stowed_weapon_none;
+}
+
+static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_index,
+	real_matrix4x3 const *body_nodes, enum stowed_weapon_mount mount, real_matrix4x3 *pose)
+{
+	boolean hip = mount == _stowed_weapon_hip;
+	struct object_marker marker;
+	struct model *model = model_definition_get(model_index);
+	char const *name = hip ? "weapon_hip" : "weapon_back";
+	real_point3d offset = hip ? (real_point3d){.x = 0.02f, .y = -0.24f, .z = -0.02f} :
+		(real_point3d){.x = -0.24f, .y = 0.0f, .z = 0.04f};
+	real_vector3d forward = hip ? (real_vector3d){.i = 0.0f, .j = 0.0f, .k = -1.0f} :
+		(real_vector3d){.i = 0.0f, .j = -0.6f, .k = 0.8f};
+	real_vector3d up = hip ? (real_vector3d){.i = 1.0f, .j = 0.0f, .k = 0.0f} :
+		(real_vector3d){.i = 0.0f, .j = 0.8f, .k = 0.6f};
+	real_matrix4x3 anchor, mount_offset;
+	short node;
+
+	if (model_get_marker_by_name(model_index, name, unit->object.region_permutations,
+		NULL, NONE, body_nodes, TEST_FLAG(unit->object.flags, _object_mirrored_bit), &marker, 1))
+	{
+		*pose = marker.matrix;
+		return TRUE;
+	}
+
+	node = model_find_node(model_index, hip ? "bip01 pelvis" : "bip01 spine1");
+	if (node == NONE && !hip)
+		node = model_find_node(model_index, "bip01 spine");
+	if (!VALID_INDEX(node, MIN(model->nodes.count, MAXIMUM_NODES_PER_MODEL)))
+		return FALSE;
+
+	/* Use the model's bind-pose axes and follow the animated torso or pelvis. */
+	matrix4x3_multiply(&body_nodes[node], model_get_default_inverse_matrix(model, node), &anchor);
+	anchor.position = body_nodes[node].position;
+	matrix4x3_from_point_and_vectors(&mount_offset, &offset, &forward, &up);
+	matrix4x3_multiply(&anchor, &mount_offset, pose);
+	return TRUE;
+}
+
+static void render_stowed_weapons(struct object_render_data const *data, struct unit_datum const *unit,
+	long body_model, real_matrix4x3 const *body_nodes, struct render_model_effect const *effect)
+{
+	unsigned int drawn_mounts = 0;
+	short slot;
+
+	if (!body_nodes || body_model == NONE || unit->unit.player_index == NONE ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+		return;
+
+	for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
+	{
+		long weapon_index = unit->unit.weapon_object_indices[slot];
+		struct weapon_datum const *weapon;
+		struct weapon_definition const *definition;
+		struct model const *model;
+		enum stowed_weapon_mount mount;
+		real_matrix4x3 pose, nodes[MAXIMUM_NODES_PER_MODEL];
+		real radius, pixels;
+		short node;
+		long model_index;
+
+		if (slot == unit->unit.current_weapon_index || weapon_index == NONE)
+			continue;
+		weapon = weapon_try_and_get(weapon_index);
+		/* During a draw, drop or replicated update a slot can temporarily
+		   retain an item already drawn by the normal held/world path. */
+		if (!weapon || weapon->object.parent_object_index != NONE ||
+			TEST_FLAG(weapon->object.flags, _object_connected_to_map_bit) ||
+			!TEST_FLAG(weapon->item.flags, _item_attached_to_unit_bit) ||
+			weapon->object.owner_player_index != unit->unit.player_index)
+			continue;
+
+		definition = weapon_definition_get(weapon->definition_index);
+		mount = stowed_weapon_mount(definition);
+		model_index = definition->object.model.index;
+		if (mount == _stowed_weapon_none || TEST_FLAG(drawn_mounts, mount) || model_index == NONE ||
+			!stowed_weapon_pose(unit, body_model, body_nodes, mount, &pose))
+			continue;
+		model = model_definition_get(model_index);
+		if (model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes))
+			continue;
+		radius = weapon->object.bounding_sphere_radius * pose.scale;
+		if (radius <= 0.0f)
+			continue;
+		pixels = render_frustum_sphere_diameter_in_pixels(&render.frustum, &pose.position, radius);
+		if (!data->shadow && !render_frustum_sphere_visible(&render.frustum, &pose.position, radius))
+			continue;
+		model_get_node_matrices(model, nodes, NULL, NULL, NULL);
+		for (node = 0; node < model->nodes.count; node++)
+			matrix4x3_multiply(&pose, &nodes[node], &nodes[node]);
+		render_model(model_index, data->shadow ? pixels * 0.3f : pixels,
+			nodes, weapon->object.region_permutations, object_get_change_colors(weapon_index),
+			weapon->object.outgoing_function_values, data->lighting, &pose.position, radius,
+			effect, weapon_index, weapon->object.forced_shader_permutation_index,
+			data->shadow ? FLAG(_render_model_shadow_bit) :
+			(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0));
+		SET_FLAG(drawn_mounts, mount, TRUE);
+	}
+}
+
 static void render_object_list(
 	struct object_render_data *data,
 	struct render_model_effect const *parent_model_effect,
@@ -1037,6 +1162,11 @@ static void render_object_list(
 						object->object.forced_shader_permutation_index,
 						FLAG(_render_model_shadow_bit));
 				}
+				if (!legs && object->object.type == _object_type_biped)
+					render_stowed_weapons(data, (struct unit_datum const *)object,
+						definition->object.model.index, node_matrices,
+						!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
+							&model_effect : NULL);
 			}
 
 			if (!data->shadow && !legs && object->object.first_widget_index != NONE)
