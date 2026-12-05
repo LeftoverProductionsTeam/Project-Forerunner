@@ -4194,11 +4194,40 @@ static void main_game_render(
 	return;
 }
 
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+void platform_log(const char *format, ...);
+static double main_frame_diagnostic_time(void)
+{
+	static LARGE_INTEGER frequency;
+	LARGE_INTEGER count;
+
+	if (!frequency.QuadPart)
+		QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&count);
+	return (double)count.QuadPart * 1000.0 / (double)frequency.QuadPart;
+}
+#endif
+
 static boolean main_loop_iteration(
 	void)
 {
 	boolean render_frame;
 	long connection;
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+	int config_boolean(char const *name);
+	static int diagnostics_enabled = -1;
+	boolean frame_diagnostics;
+	if (diagnostics_enabled < 0)
+		diagnostics_enabled = config_boolean("debug.gpu_stats");
+	frame_diagnostics = diagnostics_enabled && !main_globals.main_menu_scenario_loaded;
+	double frame_start = frame_diagnostics ? main_frame_diagnostic_time() : 0.0;
+	double tick_ms = 0.0, render_ms = 0.0, throttle_ms = 0.0, present_ms = 0.0, stage_start;
+#define MAIN_DIAGNOSTIC_BEGIN() if (frame_diagnostics) stage_start = main_frame_diagnostic_time()
+#define MAIN_DIAGNOSTIC_END(duration) if (frame_diagnostics) duration = main_frame_diagnostic_time() - stage_start
+#else
+#define MAIN_DIAGNOSTIC_BEGIN() ((void)0)
+#define MAIN_DIAGNOSTIC_END(duration) ((void)0)
+#endif
 #ifdef HALO_CONSOLE_BRINGUP_LOG
 		/* port: the loop's pulse in the port's log (the console developer
 		tools) */
@@ -4604,8 +4633,10 @@ static boolean main_loop_iteration(
 					HALO_PERF_END(_halo_perf_network);
 
 					MAIN_STAGE("game_time_update");
+					MAIN_DIAGNOSTIC_BEGIN();
 					profile_scope(main_game_time_update_section,
 						game_time_update((real)main_globals.halt_time_scale*main_globals.seconds_elapsed);)
+					MAIN_DIAGNOSTIC_END(tick_ms);
 
 					render_frame = main_globals.main_menu_scenario_loaded ||
 						(main_globals.halt_time_scale &&
@@ -4645,6 +4676,7 @@ static boolean main_loop_iteration(
 
 				if (render_frame && !debug_no_drawing)
 				{
+					MAIN_DIAGNOSTIC_BEGIN();
 					MAIN_STAGE("profile_render_start");
 					profile_render_start();
 					MAIN_STAGE("render_interpolation_frame_begin");
@@ -4667,6 +4699,7 @@ static boolean main_loop_iteration(
 					(port/linux/game/plasma_lighting.c) */
 					plasma_lighting_frame_end();
 					profile_render_end();
+					MAIN_DIAGNOSTIC_END(render_ms);
 				}
 			}
 			/* port: nothing drawn on a dedicated server, nor waited for */
@@ -4684,15 +4717,19 @@ static boolean main_loop_iteration(
 
 			MAIN_STAGE("main_rasterizer_throttle");
 			HALO_PERF_BEGIN(_halo_perf_vsync_wait);
+			MAIN_DIAGNOSTIC_BEGIN();
 			if (!main_server_mode())
 				profile_scope(main_throttle_section, main_rasterizer_throttle();)
+			MAIN_DIAGNOSTIC_END(throttle_ms);
 			HALO_PERF_END(_halo_perf_vsync_wait);
 
 			if (render_frame && !debug_no_drawing)
 			{
 				MAIN_STAGE("main_present_frame");
 				HALO_PERF_BEGIN(_halo_perf_present);
+				MAIN_DIAGNOSTIC_BEGIN();
 				profile_scope(main_present_section, main_present_frame();)
+				MAIN_DIAGNOSTIC_END(present_ms);
 				HALO_PERF_END(_halo_perf_present);
 			}
 		}
@@ -4712,6 +4749,18 @@ static boolean main_loop_iteration(
 			main_reset_time();
 			main_globals.halt_time_scale = TRUE;
 		}
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+	if (frame_diagnostics && present_ms > 0.0)
+	{
+		double total = main_frame_diagnostic_time() - frame_start;
+		if (total > 20.0)
+			platform_log("slow gameplay loop: %.1f ms; tick %.1f, render %.1f, throttle %.1f, present %.1f, other %.1f",
+				total, tick_ms, render_ms, throttle_ms, present_ms,
+				total - tick_ms - render_ms - throttle_ms - present_ms);
+	}
+#endif
+#undef MAIN_DIAGNOSTIC_BEGIN
+#undef MAIN_DIAGNOSTIC_END
 	return TRUE;
 }
 
