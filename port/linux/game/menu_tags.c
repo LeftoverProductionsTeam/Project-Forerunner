@@ -467,6 +467,7 @@ static char const *const port_function_names[] =
 	"port forge cycle physics",
 	"port forge guest rotate",
 	"port forge guest remove",
+	"port lobby cycle bots", "port host local game",
 };
 
 /* the PC version's game data functions that the Xbox's have not, from

@@ -14,6 +14,8 @@ constants and structures (config.inc) and the code (under_test.inc).
 
 typedef unsigned short word;
 #define VALID_INDEX(index, count) ((index) >= 0 && (index) < (count))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(value, low, high) ((value) < (low) ? (low) : (value) > (high) ? (high) : (value))
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #define csmemset memset
@@ -51,15 +53,12 @@ struct network_game_server
 /* the world the lobby asks */
 static boolean local_game;
 static long wanted;
-static boolean stress_lobby;
 static short teams_setting;
 static long sends;
 static short next_color;
 
 static boolean network_game_is_splitscreen_local(void) { return local_game; }
-static long bots_wanted_count(void) { return wanted; }
 static long config_integer(const char *name) { (void)name; return wanted; }
-static const char *config_string(const char *name) { (void)name; return stress_lobby ? "local:chillout:team_slayer" : ""; }
 static short bots_teams(void) { return teams_setting; }
 static boolean network_game_player_slot_held(long player_index) { (void)player_index; return FALSE; }
 static void get_unique_random_color(struct network_game_server *server, struct network_player *player)
@@ -161,7 +160,7 @@ int main(int argc, char **argv)
 	long team0, team1, count;
 
 	/* as many as asked for, once: the lobby unchanged after (nothing sent
-	again); more than 15 asked for is 15 */
+	again); a larger request expands the local lobby */
 	CASE("fills")
 	{
 		lobby(game_engine_slayer, 16);
@@ -175,7 +174,7 @@ int main(int argc, char **argv)
 		CHECK(sends == 1 && server.game.player_count == 7, "the lobby changed again (%ld sends)", sends);
 		wanted = 99;
 		network_game_server_port_bots(&server);
-		CHECK(bots_in(&team0, &team1) == 15, "%ld bots for 99, not 15", bots_in(&team0, &team1));
+		CHECK(bots_in(&team0, &team1) == 99 && server.game.player_count == 100, "99 bots did not fit");
 		return 0;
 	}
 	/* as far as the game has room */
@@ -259,28 +258,25 @@ int main(int argc, char **argv)
 		network_game_server_port_bots(&server);
 		CHECK(bots_in(&team0, &team1) == 0, "%ld bots in a network game", bots_in(&team0, &team1));
 		CHECK(sends == 0, "a network game's lobby sent for bots");
-		local_game = TRUE;
-		network_game_server_port_bots(&server);
-		local_game = FALSE;
-		network_game_server_port_bots(&server);
-		CHECK(bots_in(&team0, &team1) == 0, "%ld bots stayed in a network game", bots_in(&team0, &team1));
+		CHECK(server.game.player_count == 1, "network player count changed");
+		CHECK(!bots_machine_is_bot(1) && !bots_machine_is_bot(127), "real guests were treated as bots");
 		return 0;
 	}
-	/* Slayer alone (the other gametypes' goals are not the bots' yet): none
-	in CTF, and those of a Slayer lobby leave when it becomes CTF */
-	CASE("slayer-only")
+	CASE("all-local-gametypes")
 	{
-		lobby(game_engine_ctf, 16);
-		player(0, 0);
-		wanted = 6;
+		short mode;
+		for (mode = first_usable_game_engine_index; mode <= game_engine_bomb; mode++)
+		{
+			lobby(mode, 16);
+			player(0, 0);
+			wanted = 127;
+			network_game_server_port_bots(&server);
+			CHECK(server.game.player_count == 128 && bots_in(&team0, &team1) == 127,
+				"mode %d did not fill a 128-player lobby", mode);
+		}
+		server.game.variant.game_engine_index = game_engine_none;
 		network_game_server_port_bots(&server);
-		CHECK(bots_in(&team0, &team1) == 0, "%ld bots in CTF", bots_in(&team0, &team1));
-		server.game.variant.game_engine_index = game_engine_slayer;
-		network_game_server_port_bots(&server);
-		CHECK(bots_in(&team0, &team1) == 6, "%ld bots in Slayer, not 6", bots_in(&team0, &team1));
-		server.game.variant.game_engine_index = game_engine_king;
-		network_game_server_port_bots(&server);
-		CHECK(bots_in(&team0, &team1) == 0, "%ld bots stayed for King of the Hill", bots_in(&team0, &team1));
+		CHECK(server.game.player_count == 1, "bots stayed without an active game type");
 		return 0;
 	}
 	/* nothing changes once the game is started, nor in the game */
@@ -339,14 +335,20 @@ int main(int argc, char **argv)
 	{
 		long even_team, other_team;
 		lobby(game_engine_slayer, 16);
-		wanted = BOTS_STRESS_CAPACITY;
-		stress_lobby = TRUE;
+		wanted = BOTS_MAXIMUM;
 		player(0, 0);
 		network_game_server_port_bots(&server);
 		CHECK(server.game.player_count == HALO_PORT_MAXIMUM_NETWORK_PLAYERS, "stress lobby has %d players",
 			server.game.player_count);
-		CHECK(bots_in(&even_team, &other_team) == BOTS_STRESS_CAPACITY, "wrong stress bot count");
-		CHECK(!bots_machine_is_bot(0) && bots_machine_is_bot(1), "human or first stress bot is misclassified");
+		CHECK(bots_in(&even_team, &other_team) == BOTS_MAXIMUM, "wrong full lobby bot count");
+		CHECK(!bots_machine_is_bot(0) && bots_machine_is_bot(1), "human or first bot is misclassified");
+		CHECK(server.game.players[127].name[0] == L'B', "high bot slot was left unnamed");
+		lobby(game_engine_ctf, 16);
+		player(0, 0);
+		player(1, 1);
+		network_game_server_port_bots(&server);
+		CHECK(server.game.player_count == 128 && bots_in(&even_team, &other_team) == 126,
+			"bots did not leave two seats for controllers already in the lobby");
 		local_game = FALSE;
 		CHECK(!bots_machine_is_bot(1), "stress mode leaks into remote games");
 		return 0;

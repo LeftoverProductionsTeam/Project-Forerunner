@@ -1616,9 +1616,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 
 	/* ---- bots */
 	{ "bots.count", _config_integer, "0", "HALO_BOTS", _environment_value, _platform_all,
-		"Computer players (bots) in a local (split screen) Slayer game: 0 to 15\n"
-		"join its lobby with the players, as far as the game has room. Not in\n"
-		"system link or internet games. 0: none, as in the stock game." },
+		"Computer players in a local multiplayer lobby: 0 to 127, up to 128\n"
+		"total players including local controllers. System link and internet\n"
+		"games do not use this setting." },
 	{ "bots.skill", _config_string, "\"normal\"", "HALO_BOT_SKILL", _environment_value, _platform_all,
 		"How well the bots play: \"recruit\", \"easy\", \"normal\", \"heroic\",\n"
 		"\"veteran\" or \"legendary\" (how soon they react, how well they aim,\n"

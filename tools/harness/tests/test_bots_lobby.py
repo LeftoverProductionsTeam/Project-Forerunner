@@ -1,6 +1,4 @@
-"""The real lobby of network_server_manager.c's bots (bots.count): as many as the setting asks for join a local Slayer
-game's lobby, as far as it has room, on the teams bots.teams asks for, follow the players' team changes and leave when
-fewer are asked for; none in a game other machines may join, in another gametype, or once the game has started."""
+"""Check local bot lobby size, team assignments and multiplayer isolation."""
 
 import re
 import sys
@@ -11,21 +9,22 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, port_limits, read, run, structure  # noqa: E402
 
-CASES = ["fills", "room", "fewer", "even", "against", "follows-players", "never-network", "slayer-only",
+CASES = ["fills", "room", "fewer", "even", "against", "follows-players", "never-network", "all-local-gametypes",
          "not-once-started", "no-player-no-bots", "names-and-machines", "full-stress-lobby"]
 GAME_MANAGER_FUNCTIONS = ("network_game_invalidate_player", "network_player_is_valid", "network_game_player_is_valid",
                           "network_game_add_player", "network_game_remove_player")
 
 # a fault in network_game_server_port_bots, and the case that must catch it
 NEGATIVE_CONTROLS = {
-    "bots-in-network-games": (("network_game_is_splitscreen_local() && ", ""), "never-network"),
-    "bots-in-any-gametype": ((" && server->game.variant.game_engine_index == game_engine_slayer", ""), "slayer-only"),
+    "bots-in-network-games": ((" ||\n\t\t!network_game_is_splitscreen_local()", ""), "never-network"),
+    "bots-only-in-slayer": (("<= game_engine_bomb", "== game_engine_slayer"), "all-local-gametypes"),
     "bots-once-started": (("server->state != _network_game_server_state_pregame || server->sent_start_game_message",
                            "server->state != _network_game_server_state_pregame"), "not-once-started"),
     "teams-not-evened": (("team_counts[1] < team_counts[0] ? 1 : 0", "1"), "even"),
     "against-the-players": (("human_team == 0 ? 1 : 0", "human_team"), "against"),
     "one-too-many-stays": (("bot_index >= wanted; bot_index--", "bot_index > wanted; bot_index--"), "fewer"),
-    "bots-alone": (("if (human_team == NONE)\n\t\twanted = 0;", ""), "no-player-no-bots"),
+    "bots-alone": (("wanted = humans ? MIN(wanted, MAX(0, server->game.maximum_players - humans)) : 0;",
+                    "wanted = MIN(wanted, MAX(0, server->game.maximum_players - humans));"), "no-player-no-bots"),
     "teams-not-followed": (("else if (server->game.players[slot_of_bot[bot_index]].team_index != team_index)",
                             "else if (0)"), "follows-players"),
 }
@@ -42,11 +41,7 @@ def generated(fault=None):
         config += f"#define {name} {constant(limits, name)}\n"
     config += f"#define MAXIMUM_LOCAL_PLAYERS {constant(read('source/game/players.h'), 'MAXIMUM_LOCAL_PLAYERS')}\n"
     config += f"#define NUMBER_OF_MULTIPLAYER_TEAMS {constant(server, 'NUMBER_OF_MULTIPLAYER_TEAMS')}\n"
-    config += f"#define BOTS_MAXIMUM {constant(bots_header, 'BOTS_MAXIMUM')}\n"
-    match = re.search(r"^#define BOTS_FIRST_MACHINE .*$", bots_header, re.M)
-    assert match, "BOTS_FIRST_MACHINE not found in bots.h"
-    config += match.group(0) + "\n"
-    config += "#define BOTS_STRESS_CAPACITY (HALO_PORT_MAXIMUM_NETWORK_MACHINES - 1)\n"
+    config += "\n".join(re.findall(r"^#define BOTS_(?:FIRST_MACHINE|MAXIMUM) .*$", bots_header, re.M)) + "\n"
     config += enum_with(bots_header, "_bots_teams_against") + "\n"
     config += enum_with(server, "_network_game_server_state_pregame") + "\n"
     config += enum_with(read("source/game/game_engine.h"), "game_engine_slayer") + "\n"
@@ -54,7 +49,7 @@ def generated(fault=None):
     code = ""
     for name in GAME_MANAGER_FUNCTIONS:
         code += function(manager, name) + "\n"
-    for name in ("bots_machine_first", "bots_machine_is_bot", "bots_network_player"):
+    for name in ("bots_wanted_count", "bots_machine_is_bot", "bots_network_player"):
         code += function(bots, name) + "\n"
     lobby = function(server, "network_game_server_port_bots")
     if fault:

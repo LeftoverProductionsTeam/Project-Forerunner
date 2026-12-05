@@ -2202,22 +2202,13 @@ static void network_game_server_list(
 	map_torrents_playing(game->map.name, (unsigned long)game->map.version, 1);
 }
 
-/* port: the bots (port/linux/game/bots.c, the settings' bots.count and
-bots.teams): in the lobby of a local (split screen) Slayer game, as many bot
-players as the settings ask for, as far as the game has room, each the one
-player of a machine of its own (BOTS_FIRST_MACHINE up, which no real machine
-is). In a team game they even the teams with the players or, for bots.teams
-"against", all take the team the players are not on; the players may change
-teams in the lobby, and the bots follow. They leave when the setting asks
-for fewer, or the game is another gametype. Not once the game has been
-started, nor in a game other machines may join (system link and internet
-games: no bots there, which would need the clients told) */
+/* Keep the local bot roster in sync until the match starts. Human
+   controllers share machine zero; each bot uses one other machine. */
 static void network_game_server_port_bots(
 	struct network_game_server *server)
 {
-	long slot_of_bot[BOTS_STRESS_CAPACITY];
-	long first_bot;
-	long bot_capacity;
+	long slot_of_bot[BOTS_MAXIMUM];
+	long humans = 0;
 	long team_counts[NUMBER_OF_MULTIPLAYER_TEAMS] = { 0, 0 };
 	long human_team = NONE;
 	long wanted = 0;
@@ -2225,17 +2216,13 @@ static void network_game_server_port_bots(
 	long bot_index;
 	boolean changed = FALSE;
 
-	if (server->state != _network_game_server_state_pregame || server->sent_start_game_message)
+	if (server->state != _network_game_server_state_pregame || server->sent_start_game_message ||
+		!network_game_is_splitscreen_local())
 		return;
-	first_bot = bots_machine_first();
-	bot_capacity = HALO_PORT_MAXIMUM_NETWORK_MACHINES - first_bot;
-	if (network_game_is_splitscreen_local() && server->game.variant.game_engine_index == game_engine_slayer)
-	{
-		wanted = PIN(bots_wanted_count(), 0, bot_capacity);
-		if (first_bot < BOTS_FIRST_MACHINE)
-			server->game.maximum_players = MAXIMUM_HOSTED_PLAYER_COUNT;
-	}
-	for (bot_index = 0; bot_index < bot_capacity; bot_index++)
+	if (server->game.variant.game_engine_index >= first_usable_game_engine_index &&
+		server->game.variant.game_engine_index <= game_engine_bomb)
+		wanted = bots_wanted_count();
+	for (bot_index = 0; bot_index < BOTS_MAXIMUM; bot_index++)
 		slot_of_bot[bot_index] = NONE;
 	for (slot = 0; slot < MAXIMUM_NETWORK_PLAYER_COUNT; slot++)
 	{
@@ -2244,20 +2231,27 @@ static void network_game_server_port_bots(
 		if (!network_player_is_valid(player))
 			continue;
 		if (bots_machine_is_bot(player->machine_index))
-			slot_of_bot[player->machine_index - first_bot] = slot;
-		else if (VALID_INDEX(player->team_index, NUMBER_OF_MULTIPLAYER_TEAMS))
+			slot_of_bot[player->machine_index - BOTS_FIRST_MACHINE] = slot;
+		else
 		{
-			team_counts[player->team_index]++;
-			if (human_team == NONE)
-				human_team = player->team_index;
+			humans++;
+			if (VALID_INDEX(player->team_index, NUMBER_OF_MULTIPLAYER_TEAMS))
+			{
+				team_counts[player->team_index]++;
+				if (human_team == NONE)
+					human_team = player->team_index;
+			}
 		}
 	}
-	/* (no bots before a player is in: the lobby's own first player) */
-	if (human_team == NONE)
-		wanted = 0;
+	if (wanted > 15 && humans && server->game.maximum_players < MAXIMUM_HOSTED_PLAYER_COUNT)
+	{
+		server->game.maximum_players = MAXIMUM_HOSTED_PLAYER_COUNT;
+		changed = TRUE;
+	}
+	wanted = humans ? MIN(wanted, MAX(0, server->game.maximum_players - humans)) : 0;
 
 	/* those not wanted leave (the last first) */
-	for (bot_index = bot_capacity - 1; bot_index >= wanted; bot_index--)
+	for (bot_index = BOTS_MAXIMUM - 1; bot_index >= wanted; bot_index--)
 	{
 		if (slot_of_bot[bot_index] != NONE)
 		{

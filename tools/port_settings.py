@@ -1907,10 +1907,14 @@ WIDGET_PATCHES = {
         f'<on event="start" run="mp type set mode" open="{MT}/join_game/join_game_screen"/>',
         '<on event="left_mouse" run="mouse emit accept event"/>',
     ]},
-    # (Co-op, after Create Game's: _coop)
-    f"{MT}/multiplayer_type_select_list": {"insert_before": {
-        f"{MT}/multiplayer_type_gametypes_item": [f'<child widget="{MT}/multiplayer_type_coop_item" y="309"/>'],
-    }},
+    f"{MT}/multiplayer_type_select_list": {
+        "insert_before": {f"{MT}/multiplayer_type_gametypes_item": [
+            f'<child widget="{MT}/multiplayer_type_create_lan_local_item" y="309"/>',
+            f'<child widget="{MT}/multiplayer_type_coop_item" y="342"/>',
+        ]},
+        "offsets": {f"{MT}/multiplayer_type_gametypes_item": (0, 379)},
+    },
+    f"{MT}/multiplayer_type_select_screen": {"offsets": {"main_menu/blueline": (64, 372)}},
     # (the Map screen's and New Game's lists: SINGLEPLAYER or MULTIPLAYER
     # maps, the first row's chooser's (_map_kind); B on the Map screen goes
     # from a co-op level's difficulties back to the level, else out of the
@@ -2741,11 +2745,13 @@ def _lobby() -> list:
                      # (SWITCH TEAM first: hidden in a game without teams, which
                      # moves the focus to the first shown, START NOW; at the end
                      # it traps none)
-                     [f'<child widget="{base}/lobby_button_team" x="120" y="1"/>',
-                      f'<child widget="{base}/lobby_button_start" x="250" y="1"/>',
-                      f'<child widget="{base}/lobby_button_add" x="380" y="1"/>',
-                      f'<child widget="{base}/lobby_button_leave" x="510" y="1"/>'])
+                     [f'<child widget="{base}/lobby_button_bots" x="0" y="1"/>',
+                      f'<child widget="{base}/lobby_button_team" x="128" y="1"/>',
+                      f'<child widget="{base}/lobby_button_start" x="256" y="1"/>',
+                      f'<child widget="{base}/lobby_button_add" x="384" y="1"/>',
+                      f'<child widget="{base}/lobby_button_leave" x="512" y="1"/>'])
     for key, caption, handlers in (
+        ("bots", "BOTS 0", ['<on event="a" run="port lobby cycle bots"/>']),
         ("add", "ADD PLAYER", [f'<on event="a" run="port lobby add player" open="{base}/join4_screen"/>',
                                f'<on event="start" run="port lobby add player" open="{base}/join4_screen"/>']),
         ("team", "SWITCH TEAM", ['<on event="a" run="swap player team"/>', '<on event="start" run="swap player team"/>']),
@@ -2959,7 +2965,14 @@ def _coop() -> list:
     (ui_widget.c's widget_takes_events_of_controller; menu_functions.c's
     coop_begin)"""
     base = f"{MT}/coop"
-    lines = _widget(f"{MT}/multiplayer_type_coop_item",
+    local_game = f"{MT}/connected/connected_map_select_wrapper"
+    lines = _widget(f"{MT}/multiplayer_type_create_lan_local_item",
+                    [("type", "text"), ("left", 51), ("width", 232), ("height", 32), ("bitmap", "bitmaps/list_item_bkd"),
+                     ("text", "LOCAL GAME"), ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 5)],
+                    [f'<on event="a" run="port host local game" open="{local_game}"/>',
+                     f'<on event="start" run="port host local game" open="{local_game}"/>',
+                     '<on event="left_mouse" run="mouse emit accept event"/>'])
+    lines += _widget(f"{MT}/multiplayer_type_coop_item",
                     [("type", "text"), ("left", 51), ("width", 232), ("height", 32), ("bitmap", "bitmaps/list_item_bkd"),
                      ("string_list", f"{MT}/multiplayer_options"), ("string_index", 7), ("font", "ui\\large_ui"),
                      ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 5)],

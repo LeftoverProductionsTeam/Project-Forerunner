@@ -10565,7 +10565,24 @@ static void append_hosting_status(wchar_t *text, size_t count, wchar_t const *se
 	text[length] = 0;
 }
 
+extern long bots_wanted_count(void);
 static void map_vote_lobby_check(void);
+
+/* The local lobby uses the same persistent count as the bot simulation. */
+static boolean lobby_cycle_bots(void)
+{
+	static const long choices[] = {0, 1, 3, 7, 15, 31, 63, 95, 127};
+	long count = bots_wanted_count();
+	unsigned int index;
+	char text[8];
+
+	if (!global_network_game_server_get() || !network_game_is_splitscreen_local())
+		return FALSE;
+	for (index = 0; index < NUMBEROF(choices) && choices[index] <= count; index++)
+		;
+	snprintf(text, sizeof(text), "%ld", choices[index % NUMBEROF(choices)]);
+	return setting_write("bots.count", text);
+}
 
 /* "port lobby update" */
 static void lobby_update(struct widget_instance *list)
@@ -10591,7 +10608,20 @@ static void lobby_update(struct widget_instance *list)
 	lobby_join_help(list);
 	map_vote_lobby_check();
 	visible_set(named(list, "lobby_button_team", 0), game && game->variant.universal_variant.teams);
-	/* (the buttons' focus, off Switch Team when it is hidden) */
+	{
+		struct widget_instance *bots = named(list, "lobby_button_bots", 0);
+		boolean local = game && state == _client_state_pregame && global_network_game_server_get() &&
+			network_game_is_splitscreen_local();
+		visible_set(bots, local);
+		if (local)
+		{
+			wchar_t label[16];
+			long count = bots_wanted_count();
+			usnprintf(label, NUMBEROF(label), L"BOTS %d", (int)count);
+			text_set_length(bots, label, NUMBEROF(label));
+		}
+	}
+	/* (move the focus away from any hidden buttons) */
 	focus_off_hidden(named(list, "lobby_button_bar", 0));
 	visible_set(named(description, "lobby_right_item", 0), game != NULL && state >= _client_state_pregame);
 	if (!game || state < _client_state_pregame)
@@ -14915,6 +14945,14 @@ boolean pc_menu_event_function_invoke(
 		else if (!strcmp(name, "port lobby join"))
 		{
 			return lobby_join_start(widget, controller, widget_deleted);
+		}
+		else if (!strcmp(name, "port lobby cycle bots"))
+		{
+			return lobby_cycle_bots();
+		}
+		else if (!strcmp(name, "port host local game"))
+		{
+			return multiplayer_host(widget, event, controller, widget_deleted, TRUE, FALSE);
 		}
 		else if (!strcmp(name, "port lobby leave"))
 		{
