@@ -2969,7 +2969,7 @@ static void platform_refresh_rate_forget(void)
 }
 #endif
 
-static float platform_refresh_rate(void)
+float platform_refresh_rate(void)
 {
 #ifndef HALO_ANDROID
 	Uint64 now = SDL_GetTicks();

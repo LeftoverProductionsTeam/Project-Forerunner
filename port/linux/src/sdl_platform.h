@@ -158,6 +158,7 @@ void platform_video_present_area(int *x, int *y, int *width, int *height);
 just written it (the main thread's) */
 void platform_display_apply(void);
 void platform_video_swap(void);
+float platform_refresh_rate(void);
 #ifdef HALO_BROWSER
 /* Browser performance meter: the main-loop callback brackets one sample;
 platform_video_swap counts frames produced inside it. */
