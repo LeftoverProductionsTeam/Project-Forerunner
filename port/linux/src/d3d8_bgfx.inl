@@ -6262,6 +6262,15 @@ static BOOL bg_start(bgfx_renderer_type_t type, int width, int height)
 	init.fallback = false;
 	init.limits.maxTransientVbSize = 64u << 20;
 	init.limits.maxTransientIbSize = 8u << 20;
+#if defined(_WIN32) && defined(HALO_64BIT)
+	if (init.type == BGFX_RENDERER_TYPE_VULKAN)
+	{
+		/* Dense MCC regional maps can exhaust the default frame allocation
+		 * before the world passes and HUD have all submitted their draws. */
+		init.limits.maxTransientVbSize = 96u << 20;
+		init.limits.maxTransientIbSize = 12u << 20;
+	}
+#endif
 	init.callback = &bg_callback;
 	if (!init.swapChain.nwh)
 	{
