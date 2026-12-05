@@ -143,7 +143,8 @@ static struct
 #endif
 	unsigned int baked_sections, fixture_sections, fixture_triangles, generated_base_mips;
 	float fixture_weight;
-	int baked_supported, baked_scene, indirect_light;
+	int baked_supported, baked_scene, zombie_outdoors, indirect_light;
+	int denoiser_supported, default_samples;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	int bump_supported;
 	unsigned int bump_textures;
@@ -352,6 +353,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	remixapi_MaterialInfoOpaqueEXT opaque = {0};
 	remixapi_MaterialInfo material = {0};
 	PFN_remixapi_InitializeLibrary initialize;
+	PFN_remixapi_GetDenoisingCapabilitiesEXT get_denoising_capabilities;
 	win32_configure_frame configure;
 	char full_path[1024];
 	long samples = config_integer("debug.pathtrace_samples");
@@ -438,6 +440,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	if (indirect_light)
 		status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain", "1.85"), "set diffuse bounce gain");
 	preview.indirect_light = indirect_light;
+	preview.default_samples = samples == 0;
 	/* FSR traces fewer input pixels. Spend part of that saving on variance
 	 * reduction while preserving explicit diagnostic sample counts. */
 	samples = samples == 0 ? (want_fsr && indirect_light ? 4 : 2) : PIN(samples, 1, 16);
@@ -500,6 +503,15 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	if (configure(&frame))
 		return FALSE;
 #endif
+	get_denoising_capabilities = (PFN_remixapi_GetDenoisingCapabilitiesEXT)GetProcAddress(preview.module,
+		"remixapi_GetDenoisingCapabilitiesEXT");
+	if (get_denoising_capabilities && config_boolean("debug.pathtrace_temporal"))
+	{
+		remixapi_DenoisingCapabilitiesEXT denoising = {0};
+		denoising.structSize = sizeof(denoising);
+		preview.denoiser_supported = get_denoising_capabilities(&denoising) == REMIXAPI_ERROR_CODE_SUCCESS &&
+			denoising.reblurShSupported;
+	}
 	description->width = frame.width;
 	description->height = frame.height;
 	description->memory_type = frame.memory_type;
@@ -1676,7 +1688,8 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	remixapi_CameraTemporalEXT temporal = {0};
 	remixapi_BackendCapabilitiesEXT capabilities = {0};
 	struct render_sky_outdoor_lighting outdoor;
-	int new_scene, new_sky, rewound, column, row, use_baked, outdoor_lighting;
+	int new_scene, new_sky, rewound, column, row, use_baked, outdoor_lighting, zombie_outdoors, denoise;
+	const char *scene_samples;
 	unsigned long camera_epoch = director_render_camera_epoch();
 
 	if (!structure || !map || !*map || !strcmp(map, "ui") || strlen(map) >= sizeof(preview.map))
@@ -1685,15 +1698,21 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	if (!outdoor_lighting && !preview.baked_supported && structure->lightmap_group.index != NONE)
 		return pathtrace_provider_no_sky;
 	use_baked = !outdoor_lighting && preview.baked_supported && structure->lightmap_group.index != NONE;
-	/* A second direct sample reduces variance near small fixtures. Keep
-	 * one indirect vertex indoors, where the atlas already supplies fill. */
-	if (preview.baked_scene != use_baked &&
-		(!status(preview.api.SetConfigVariable("rtx.native.pathtrace.samples",
-			use_baked ? "1" : preview.samples_setting), "set scene sample budget") ||
+	zombie_outdoors = preview.indirect_light && outdoor_lighting && !strcmp(map, "fonzie's zombie apocalypse");
+	denoise = zombie_outdoors && preview.denoiser_supported;
+	scene_samples = use_baked || (denoise && preview.default_samples) ? "1" : preview.samples_setting;
+	/* Keep the original map's outdoor sky and remove the extra diffuse gain
+	 * there. OpenRemix can filter traced lighting before FSR reconstruction. */
+	if ((preview.baked_scene != use_baked || preview.zombie_outdoors != zombie_outdoors) &&
+		(!status(preview.api.SetConfigVariable("rtx.native.pathtrace.denoiser",
+			denoise ? "reblur-sh" : "off"),
+			"set scene lighting denoiser") ||
+		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.samples",
+			scene_samples), "set scene sample budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.bounces",
 			preview.indirect_light ? (use_baked ? "1" : "2") : "0"), "set scene bounce budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.diffuseBounceGain",
-			use_baked || !preview.indirect_light ? "1.0" : "1.85"), "set scene bounce gain") ||
+			use_baked || zombie_outdoors || !preview.indirect_light ? "1.0" : "1.85"), "set scene bounce gain") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localSamples",
 			use_baked ? "2" : "1"), "set local light sample budget") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.localDirectClamp",
@@ -1701,6 +1720,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.indirectClamp",
 			use_baked && preview.indirect_light ? "0.15" : "1.5"), "bound indirect light outliers")))
 		return pathtrace_provider_error;
+	preview.zombie_outdoors = zombie_outdoors;
 	rewound = tick < preview.last_tick;
 	new_scene = preview.structure != structure || preview.bsp != bsp || preview.baked_scene != use_baked ||
 		strcmp(map, preview.map);
@@ -1713,8 +1733,8 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		preview.structure = structure;
 		preview.bsp = bsp;
 		strcpy(preview.map, map);
-		platform_log("OpenRemix preview: %s BSP %d uses %d indirect bounces",
-			map, bsp, preview.indirect_light ? (use_baked ? 1 : 2) : 0);
+		platform_log("OpenRemix preview: %s BSP %d uses %d indirect bounces at %s samples per pixel",
+			map, bsp, preview.indirect_light ? (use_baked ? 1 : 2) : 0, scene_samples);
 	}
 	preview.last_tick = tick;
 	new_sky = new_scene || sky != preview.sky;
