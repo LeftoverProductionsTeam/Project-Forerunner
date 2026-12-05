@@ -4320,10 +4320,15 @@ void network_objects_handle_states(
 				forward.k * object->object.forward.k >= angle_tolerance &&
 			up.i * object->object.up.i + up.j * object->object.up.j + up.k * object->object.up.k >= angle_tolerance)
 		{
-			/* (a copy kept where it is still takes the host's velocities: left to its own physics they decay
-			between corrections, and a rider's frame, the vehicle's motion, goes wrong with them) */
-			if (vehicle_riding_enabled() && object->object.type == _object_type_vehicle && !own_vehicle &&
-				!distributed_vehicle_unsteered(state->object_index))
+			/* Keep the host's momentum between position corrections. A dead
+			 * AI biped no longer receives living actor updates, even if a
+			 * blast moves it while the two poses still agree. */
+			if ((vehicle_riding_enabled() && object->object.type == _object_type_vehicle && !own_vehicle &&
+				!distributed_vehicle_unsteered(state->object_index)) ||
+				(object->object.type == _object_type_biped &&
+				 TEST_FLAG(state->flags, _distributed_object_dead_bit) &&
+				 TEST_FLAG(object->object.damage_flags, _object_dead_bit) &&
+				 unit_get(state->object_index)->unit.player_index == NONE))
 			{
 				object->object.translational_velocity = velocity;
 				object->object.angular_velocity = angular_velocity;
