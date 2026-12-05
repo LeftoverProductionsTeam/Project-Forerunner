@@ -1400,6 +1400,7 @@ static void bg_cache_write(Uint64 hash, unsigned long uniform_size, const char *
 	char path[1100], temporary[1120];
 	struct bg_cache_header header;
 	FILE *file;
+	BOOL written;
 
 	if (!*bg_jobs.folder)
 		return;
@@ -1415,10 +1416,10 @@ static void bg_cache_write(Uint64 hash, unsigned long uniform_size, const char *
 	file = fopen(temporary, "wb");
 	if (!file)
 		return;
-	if (fwrite(&header, sizeof(header), 1, file) == 1 && fwrite(msl, 1, header.length, file) == header.length &&
-		fclose(file) == 0)
-		rename(temporary, path);
-	else
+	written = fwrite(&header, sizeof(header), 1, file) == 1 &&
+		fwrite(msl, 1, header.length, file) == header.length;
+	/* SDL replaces an existing cache entry on Windows as well. */
+	if (fclose(file) != 0 || !written || !SDL_RenamePath(temporary, path))
 		remove(temporary);
 }
 
@@ -6196,9 +6197,7 @@ static void bg_callback_cache_write(bgfx_callback_interface_t *self, uint64_t id
 	{
 		BOOL written = fwrite(data, 1, size, file) == size;
 
-		if (fclose(file) == 0 && written)
-			rename(temporary, path);
-		else
+		if (fclose(file) != 0 || !written || !SDL_RenamePath(temporary, path))
 			remove(temporary);
 	}
 }
