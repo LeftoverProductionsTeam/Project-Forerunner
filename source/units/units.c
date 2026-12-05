@@ -3241,6 +3241,7 @@ boolean unit_enter_seat(
 		struct animation_graph *animation_graph;
 		struct animation_graph_unit_seat *animation_seat;
 		long animation_graph_index;
+		boolean invisible_seat;
 
 		{
 			struct unit_datum *target_unit = unit_get(target_unit_index);
@@ -3281,6 +3282,7 @@ boolean unit_enter_seat(
 				unit_index,
 				"");
 
+			invisible_seat = TEST_FLAG(seat->flags, _unit_seat_invisible_bit);
 			unit->unit.parent_seat_index = seat_index;
 			unit->object.parent_object_index = target_unit_index;
 			unit_update_driver_and_gunner(target_unit_index);
@@ -3351,6 +3353,11 @@ boolean unit_enter_seat(
 				object_compute_node_matrices_recursive(unit_index);
 			}
 		}
+
+		/* Invisible seats without an enter clip never reach the animation
+		 * completion callback that normally hides their occupant. */
+		if (invisible_seat && unit->unit.animation.state != _unit_state_entering_seat)
+			object_set_visibility(unit_index, FALSE);
 
 		extraction_transport_seat_transition_started(unit);
 		ai_handle_enter_vehicle(unit_index, target_unit_index);
