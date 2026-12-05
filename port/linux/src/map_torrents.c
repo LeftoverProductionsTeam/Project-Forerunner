@@ -721,7 +721,7 @@ static void index_fetch_start(void)
 	pthread_t thread;
 	const char *urls = config_string("maps.index_url");
 
-	if (index_fetch.started || !urls[0])
+	if (index_fetch.started || !urls[0] || !config_boolean("network.online"))
 		return;
 	index_fetch.started = 1;
 	snprintf(index_fetch.urls, sizeof(index_fetch.urls), "%s", urls);

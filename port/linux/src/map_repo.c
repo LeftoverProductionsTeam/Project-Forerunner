@@ -667,7 +667,7 @@ int map_repo_download(const struct map_repo_transport *transport, const char *na
 	{
 		halted = map_repo.info.halt;
 		if (halted)
-			snprintf(detail, sizeof(detail), "%s", map_repo.info.halt_reason);
+			snprintf(detail, sizeof(detail), "%.*s", (int)sizeof(detail) - 1, map_repo.info.halt_reason);
 		else
 		{
 			found = map_index_find(map_repo.index, map_repo.index_size, name, version, MAP_INDEX_KIND_CE, entry, detail,
@@ -724,15 +724,16 @@ int map_repo_download(const struct map_repo_transport *transport, const char *na
 		}
 		if (received != entry->size)
 		{
-			snprintf(detail, sizeof(detail), "mirror %s gave %u bytes, not %u", chosen[index].id, received, entry->size);
+			snprintf(detail, sizeof(detail), "mirror %.*s gave %u bytes, not %u",
+				MAP_MIRROR_ID_SIZE - 1, chosen[index].id, received, entry->size);
 			mismatched = 1;
 			transport->remove(transport->context, path);
 			continue;
 		}
 		if (memcmp(sha256, entry->sha256, MAP_INDEX_HASH_SIZE))
 		{
-			snprintf(detail, sizeof(detail), "mirror %s gave a file that isn't the index's (its SHA-256 differs)",
-				chosen[index].id);
+			snprintf(detail, sizeof(detail), "mirror %.*s gave a file that isn't the index's (its SHA-256 differs)",
+				MAP_MIRROR_ID_SIZE - 1, chosen[index].id);
 			mismatched = 1;
 			transport->remove(transport->context, path);
 			continue;

@@ -443,7 +443,8 @@ void map_repo_game_refresh_soon(void)
 	if (!game_enabled())
 		return;
 	load_once();
-	if (!map_repo_refresh_due((long long)time(NULL), refresh_flags()))
+	/* Private playtests can still use a previously verified local index. */
+	if (!config_boolean("network.online") || !map_repo_refresh_due((long long)time(NULL), refresh_flags()))
 		return;
 	pthread_mutex_lock(&map_repo_game.lock);
 	if (map_repo_game.refreshing)
