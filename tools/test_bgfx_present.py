@@ -25,7 +25,11 @@ def function_body(source, signature):
 
 
 def test_present_needs_no_transient_vertices():
-	blit = function_body(read(), "static void bg_blit(")
+	source = read()
+	present = function_body(source, "static void bg_blit(")
+	assert "bg_blit_to(" in present
+	assert "transient" not in present
+	blit = function_body(source, "static BOOL bg_blit_to(")
 	assert "transient" not in blit
 	assert "bgfx_set_dynamic_vertex_buffer(0, bg.present_quad, 0, 4);" in blit
 	# (its corners written again only when the letterbox changes)
