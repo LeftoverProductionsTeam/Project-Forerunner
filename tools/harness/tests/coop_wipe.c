@@ -63,6 +63,7 @@ static int mcc_checkpoint_capture(void *image,unsigned long bytes,unsigned long 
 static long game_time_get(void){return tick;}
 static boolean game_time_get_paused(void){return paused;}
 static boolean players_are_all_dead(void){return all_dead;}
+static void cinematic_port_checkpoint(void) {}
 static boolean main_coop_host_revert(void){if(!game_state_globals.saved_game_valid)return FALSE;reverts++;return TRUE;}
 static void players_respawn_at_checkpoint(void){respawns++;}
 /* The real mode owns recovery; this fixture checks the main-loop dispatch

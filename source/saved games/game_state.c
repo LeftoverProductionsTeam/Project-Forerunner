@@ -101,6 +101,7 @@ symbols in this file:
 #endif
 #include "cseries_windows.h"
 #include "cseries/errors.h"
+#include "cutscene/cinematics.h"
 #include "real_math.h"
 #include "console.h"
 #include "game_state.h"
@@ -256,7 +257,8 @@ static game_state_after_load_proc after_load_procs[] =
 	/* port: restore matching homes or forget an unrelated disk/core load. */
 	coop_vehicles_after_load,
 	/* port: (vehicle_riding.c: also for a revert in the same structure) */
-	bipeds_riding_latch
+	bipeds_riding_latch,
+	cinematic_port_checkpoint
 };
 
 /* ---------- public code */
@@ -395,7 +397,10 @@ void game_state_save(
 	game_state_globals.saved_game_valid = (game_state_write_to_file()!=FALSE);
 	/* port: never associate new players with an older or failed save. */
 	if (game_state_globals.saved_game_valid)
+	{
 		network_coop_checkpoint_saved();
+		cinematic_port_checkpoint();
+	}
 	main_start_time();
 	game_state_note_event("checkpoint saved");
 

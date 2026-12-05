@@ -125,6 +125,7 @@ typedef char verify_hud_global_default_title_bounds_offset[
 /* ---------- globals */
 
 struct cinematic_global_data *cinematic_globals = NULL;
+static boolean cinematic_skip_checkpoint_taken = FALSE;
 
 /* ---------- public code */
 
@@ -157,6 +158,7 @@ void cinematic_initialize_for_new_map(
 		cinematic_globals->queued_titles,
 		NONE,
 		sizeof(cinematic_globals->queued_titles));
+	cinematic_skip_checkpoint_taken = FALSE;
 
 	return;
 }
@@ -165,8 +167,22 @@ void cinematic_skip_start(
 	void)
 {
 	cinematic_globals->can_be_skipped = TRUE;
+	cinematic_skip_checkpoint_taken = FALSE;
 
 	return;
+}
+
+/* Called after a successful save or checkpoint restore. */
+void cinematic_port_checkpoint(
+	void)
+{
+	cinematic_skip_checkpoint_taken = cinematic_globals->can_be_skipped;
+}
+
+boolean cinematic_port_holds_checkpoints(
+	void)
+{
+	return cinematic_globals->can_be_skipped && cinematic_skip_checkpoint_taken;
 }
 
 void cinematic_skip_stop(

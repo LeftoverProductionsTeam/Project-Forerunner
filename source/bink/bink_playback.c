@@ -487,6 +487,21 @@ void bink_playback_stop(
 	return;
 }
 
+/* Release the movie's texture memory before changing maps. */
+boolean bink_playback_stop_for_texture_cache(
+	void)
+{
+	if (!bink_globals.initialized || !bink_globals.memory_pool_base)
+		return FALSE;
+	SET_FLAG(bink_globals.flags, _bink_playback_return_to_main_menu_when_finished_bit, FALSE);
+	bink_playback_stop();
+	/* (no movie open, but its memory still taken) */
+	if (bink_globals.memory_pool_base)
+		bink_free_texture_cache();
+
+	return TRUE;
+}
+
 void bink_playback_dispose(
 	void)
 {
