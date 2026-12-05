@@ -3948,15 +3948,24 @@ boolean player_position_switches_bsp(
 	return FALSE;
 }
 
-/* Continuous co-op crossings classify an occupied vehicle by its root on
- * both sides of the seam. Marked transitions keep their native seat test. */
+static boolean players_regional_crossing_active(void)
+{
+	struct scenario const *scenario = global_scenario_try_and_get();
+
+	return network_regional_bsp_active() ||
+		(game_connection() == _game_connection_local && scenario && scenario_uses_regional_gameplay(scenario));
+}
+
+/* Continuous regional and co-op crossings use the vehicle root on both
+ * sides of the seam. Marked transitions keep their native seat test. */
 static boolean player_in_bsp_switch_volume(
 	struct scenario_bsp_switch_trigger_volume const *volume,
 	long unit_index,
 	long root_index)
 {
 	return scenario_trigger_volume_test_object(volume->trigger_volume_index,
-		volume->cutscene_flag_index == NONE && network_synchronizes_structure_bsp() ? root_index : unit_index);
+		volume->cutscene_flag_index == NONE &&
+		(network_synchronizes_structure_bsp() || players_regional_crossing_active()) ? root_index : unit_index);
 }
 
 /* Parallel markerless routes can lead to the same loaded BSP. Use the
@@ -4049,14 +4058,6 @@ short players_visible_bsp_neighbor(short source_bsp, real_point3d const *positio
 		}
 	}
 	return neighbor;
-}
-
-static boolean players_regional_crossing_active(void)
-{
-	struct scenario const *scenario = global_scenario_try_and_get();
-
-	return network_regional_bsp_active() ||
-		(game_connection() == _game_connection_local && scenario && scenario_uses_regional_gameplay(scenario));
 }
 
 static struct scenario_bsp_switch_trigger_volume const *players_coop_pending_continuous_bsp_switch(

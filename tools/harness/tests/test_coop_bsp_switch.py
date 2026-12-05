@@ -128,10 +128,10 @@ def generated(fault=None):
          '\n'.join(function(players, name) for name in (
             'player_teleport_with_policy', 'player_teleport', 'players_coop_teleport_stacked', 'is_player_in_trigger',
             'player_teleport_on_bsp_switch', 'players_cancel_bsp_switch_gather',
-            'player_in_bsp_switch_volume', 'players_coop_bsp_switch_trigger',
+            'players_regional_crossing_active', 'player_in_bsp_switch_volume', 'players_coop_bsp_switch_trigger',
             'continuous_bsp_route_contains', 'player_bsp_continuous_route_contains', 'players_position_crosses_bsp_route',
             'player_bsp_crossing_root',
-            'players_occupied_regional_bsps', 'players_update_regional_bsp_holds', 'players_regional_crossing_active', 'players_coop_pending_continuous_bsp_switch', 'player_root_bsp_contacts',
+            'players_occupied_regional_bsps', 'players_update_regional_bsp_holds', 'players_coop_pending_continuous_bsp_switch', 'player_root_bsp_contacts',
             'player_root_destination_blocker',
             'players_capture_bsp_crossing_clearance', 'player_root_bsp_crossing_failure', 'players_continuous_bsp_crossing_valid',
             'players_coop_can_activate_structure_bsp',

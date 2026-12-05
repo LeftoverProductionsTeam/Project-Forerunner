@@ -2996,10 +2996,22 @@ int main(int argc,char **argv)
         switches[0].cutscene_flag_index = 0;
         CHECK(!player_in_bsp_switch_volume(&switches[0], units[1], units[2]),
               "vehicle root overrode a marked transition's native trigger");
-        coop = FALSE;
+        coop = connected = FALSE;
+        connection = _game_connection_local;
         switches[0].cutscene_flag_index = NONE;
         CHECK(player_in_bsp_switch_volume(&switches[0], units[0], units[2]),
-              "local crossing stopped using the native seat trigger");
+              "classic local crossing stopped using the native seat trigger");
+        mcc_loaded = TRUE;
+        scenario.type = _scenario_type_multiplayer;
+        scenario.structure_bsp_references.count = 2;
+        CHECK(!player_in_bsp_switch_volume(&switches[0], units[0], units[2]),
+              "regional local seat triggered before the vehicle entered");
+        connected = TRUE;
+        CHECK(player_in_bsp_switch_volume(&switches[0], units[1], units[2]),
+              "regional local crossing missed a vehicle whose seat was outside");
+        switches[0].cutscene_flag_index = 0;
+        CHECK(!player_in_bsp_switch_volume(&switches[0], units[1], units[2]),
+              "regional local root overrode a marked transition's seat trigger");
         return 0;
     }
     if(!strcmp(name,"host-superseded")||!strcmp(name,"regional-host-superseded"))
