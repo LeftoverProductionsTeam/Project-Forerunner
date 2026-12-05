@@ -11,6 +11,26 @@ Authoritative source: `D:\Project Forerunner`, local `master`. Spark is
 handoff; each team updates only its own source/checkpoint at meaningful milestones.
 No separate coordination service or repeated cross-project polling/builds.
 
+## Extraction rival squad takeover
+
+A regional Extraction map can pair its existing squad selector
+extraction_squad_NN with a native encounter named extraction_squad_NN_bots.
+Give the encounter an explicit home BSP, native Spartan actor variants,
+base starting positions, patrols, and the intended enemy allegiance. Enable
+Not Initially Created, disable Respawn Enabled, and keep this encounter
+outside regional encounter pools and scripted placement. The host owns its
+placement and removal. Existing faction hub volumes and player starts
+still choose where players spawn.
+
+When a human claims a slot through its normal selector, the host removes
+that slot’s bot encounter. Other vacant squads and regular encounters stay
+active. A defeated bot squad stays defeated until a human claims and later
+vacates that squad. Maps without these named encounters keep existing play.
+Win64 source compilation and eight focused harness cases passed. The
+separate regional-base fixture fails on both this source and its parent.
+Installed Timberline abd1bd3e has seven native encounters and no bot squad
+bindings. Baked map authoring and ordinary LAN takeover remain pending.
+
 ## Community credits and package handoff
 
 Forerunner's [contributors](CONTRIBUTORS.md) and

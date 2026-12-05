@@ -320,6 +320,15 @@ struct firing_position_definition
 	long surface_index;
 };
 
+// encounter_definition.flags
+enum
+{
+	_encounter_not_initially_created_bit = 0,
+	_encounter_respawn_enabled_bit,
+	_encounter_blind_bit,
+	_encounter_deaf_bit,
+};
+
 struct encounter_definition
 {
 	char name[TAG_STRING_LENGTH+1];

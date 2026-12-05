@@ -6,6 +6,8 @@
 #include "devices/device_controls.h"
 #include "devices/devices.h"
 #include "ai/ai.h"
+#include "ai/ai_scenario_definitions.h"
+#include "ai/ai_script.h"
 #include "ai/actors.h"
 #include "game/game.h"
 #include "game/game_engine.h"
@@ -245,7 +247,11 @@ static struct
 	long last_tick;
 	/* Optional hub choices only; native scripts still own mission objectives,
 	 * and every member keeps their existing independent gear transaction. */
-	struct { short name, ready_group, pool_region; unsigned long operation; boolean notified, banked, unconfirmed_escape; } squads[EXTRACTION_SQUADS];
+	struct {
+		short name, ready_group, pool_region, bot_encounter;
+		unsigned long operation;
+		boolean notified, banked, unconfirmed_escape, bots_deployed;
+	} squads[EXTRACTION_SQUADS];
 	/* Map-local choices for verified reconnects. Only live runs occupy seats. */
 	struct extraction_squad_choice squad_choices[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 	short next_squad_choice;
@@ -848,7 +854,7 @@ void extraction_reset(void)
 	memset(&extraction, 0, sizeof(extraction));
 	memset(extraction_supply_orders, 0, sizeof(extraction_supply_orders));
 	for (index = 0; index < NUMBEROF(extraction.squads); index++)
-		extraction.squads[index].name = extraction.squads[index].ready_group = NONE;
+		extraction.squads[index].name = extraction.squads[index].ready_group = extraction.squads[index].bot_encounter = NONE;
 	extraction.deploy_name = extraction.activate_name = extraction.loadout_name = extraction.debrief_name = extraction.zone = extraction.return_zone = NONE;
 	extraction.dropship_names[0] = extraction.dropship_names[1] = NONE;
 	extraction.dropship_activate_names[0] = extraction.dropship_activate_names[1] = NONE;
@@ -1447,6 +1453,53 @@ static void extraction_bind_guidance(void)
 	if (bound) extraction.guidance_arrow = find_nav_point("default");
 }
 
+/* Reserved encounters belong only to vacant human squad slots. They must
+ * be script-spawned and separate from the region loot/encounter rolls. */
+static boolean extraction_encounter_in_pool(long row)
+{
+	short region;
+	for (region = 0; region < extraction.pools.region_count; region++)
+	{
+		struct extraction_pool_region const *pool = &extraction.pools.regions[region];
+		short index;
+		for (index = 0; index < pool->encounter_count; index++)
+			if (extraction.pools.encounter_rows[pool->encounter_first + index] == row)
+				return TRUE;
+	}
+	return FALSE;
+}
+
+static void extraction_bind_vacant_squads(void)
+{
+	short squad;
+	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
+	{
+		long row, match = NONE;
+		char name[TAG_STRING_LENGTH + 1];
+		if (extraction.squads[squad].name == NONE) continue;
+		snprintf(name, sizeof(name), "extraction_squad_%02d_bots", squad + 1);
+		for (row = 0; row < MIN(global_scenario->ai_encounters.count, SHORT_MAX); row++)
+		{
+			struct encounter_definition const *encounter = TAG_BLOCK_GET_ELEMENT(
+				&global_scenario->ai_encounters, row, struct encounter_definition);
+			if (strncmp(name, encounter->name, sizeof(encounter->name))) continue;
+			if (match != NONE || !encounter->squads.count ||
+				!TEST_FLAG(encounter->flags, _encounter_not_initially_created_bit) ||
+				TEST_FLAG(encounter->flags, _encounter_respawn_enabled_bit) ||
+				!VALID_INDEX(encounter->runtime_structure_bsp_reference_index,
+					MIN(global_scenario->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO)) ||
+				extraction_encounter_in_pool(row))
+			{
+				platform_log("extraction: refused ambiguous or independently managed bot encounter %s", name);
+				match = NONE;
+				break;
+			}
+			match = row;
+		}
+		extraction.squads[squad].bot_encounter = (short)match;
+	}
+}
+
 static void extraction_bind(void)
 {
 	short index, faction, squad;
@@ -1470,7 +1523,7 @@ static void extraction_bind(void)
 		(extraction.lan_session_gear && !delta_peer_game_on_delta());
 #endif
 	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
-		extraction.squads[squad].name = extraction.squads[squad].ready_group = NONE;
+		extraction.squads[squad].name = extraction.squads[squad].ready_group = extraction.squads[squad].bot_encounter = NONE;
 	extraction.deploy_name = extraction.activate_name = extraction.loadout_name = extraction.debrief_name = NONE;
 	extraction.ground_calls[0] = extraction.ground_calls[1] = NONE;
 	extraction.ground_zones[0] = extraction.ground_zones[1] = NONE;
@@ -1882,6 +1935,7 @@ finished:
 			extraction_notice("SURVIVAL GEAR UNAVAILABLE | Endless recovery needs unique native hub controls and extraction/return zones. No stash reserved.");
 		return;
 	}
+	if (extraction.admitted && !extraction.survival && regional) extraction_bind_vacant_squads();
 	if (extraction.admitted) extraction_bind_supply();
 	if (extraction.admitted && ground_routes) extraction_bind_guidance();
 	if (extraction.admitted && !extraction.suspended && global_scenario->type == _scenario_type_solo)
@@ -5040,12 +5094,42 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 	}
 }
 
+static void extraction_update_vacant_squad(short squad, boolean human, long now)
+{
+	short row = extraction.squads[squad].bot_encounter, bsp;
+	struct encounter_definition const *encounter;
+	if (row == NONE) return;
+	if (human)
+	{
+		if (extraction.squads[squad].bots_deployed)
+		{
+			ai_erase(row, NONE, NONE, TRUE);
+			extraction.squads[squad].bots_deployed = FALSE;
+			platform_log("extraction: human squad %d replaced its bot team", squad + 1);
+		}
+		return;
+	}
+	/* Retry unloaded or crowded bases at most once per second. A defeated
+	 * team stays defeated until a human squad claims and then vacates it. */
+	if (extraction.squads[squad].bots_deployed || now % TICKS_PER_SECOND ||
+		extraction_squad_busy(squad, NULL) || !object_header_data ||
+		object_header_data->maximum_count - object_header_data->actual_count <= GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER)
+		return;
+	encounter = TAG_BLOCK_GET_ELEMENT(&global_scenario->ai_encounters, row, struct encounter_definition);
+	bsp = encounter->runtime_structure_bsp_reference_index;
+	if ((bsp != global_structure_bsp_index_get() && !TEST_FLAG(players_occupied_regional_bsps(), bsp)) ||
+		!scenario_structure_bsp_try_and_get(bsp)) return;
+	if (ai_scripting_living_count(row) <= 0) ai_scripting_place(row);
+	extraction.squads[squad].bots_deployed = ai_scripting_living_count(row) > 0;
+}
+
 void extraction_update(void)
 {
 	struct data_iterator iterator;
 	struct player_datum *player;
 	long now, slot;
 	short index;
+	boolean human_squads[EXTRACTION_SQUADS] = {FALSE};
 	extraction_medical_update();
 	if (!extraction_requested()) return;
 	if (!extraction.bound)
@@ -5118,6 +5202,7 @@ void extraction_update(void)
 				extraction_brief_regional_player(run, player);
 			extraction_update_run(run, player, now);
 			extraction_update_guidance(run, player);
+			if (VALID_INDEX(run->squad, NUMBEROF(human_squads))) human_squads[run->squad] = TRUE;
 			if (extraction.suspended)
 			{
 				/* Clear the published aircraft signals before HaloScript runs
@@ -5134,6 +5219,8 @@ void extraction_update(void)
 	}
 	extraction_transport_readiness();
 	extraction_transport_completions();
+	for (index = 0; index < NUMBEROF(extraction.squads); index++)
+		extraction_update_vacant_squad(index, human_squads[index], now);
 	for (index = 0; index < NUMBEROF(extraction.squads); index++)
 		if (!extraction.survival && extraction.squads[index].operation && !extraction.squads[index].notified &&
 			!extraction_squad_busy(index, NULL))

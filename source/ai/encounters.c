@@ -390,15 +390,6 @@ enum
 	_actor_combat_status_visible = 7,
 };
 
-// encounter_definition.flags (TU-local until ai_scenario_definitions.h names them)
-enum
-{
-	_encounter_not_initially_created_bit = 0,
-	_encounter_respawn_enabled_bit,
-	_encounter_blind_bit,
-	_encounter_deaf_bit,
-};
-
 // squad_definition.unique_leader_type (TU-local until ai_scenario_definitions.h names them)
 enum
 {

@@ -81,6 +81,8 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     files.append(('notice_hud.inc', function(hud_messages, 'hud_print_notice') + '\n' +
                   function(hud_messages, 'hud_messaging_notice_text')))
     files.append(('cutscene_flag.inc', structure(read('source/scenario/scenario_definitions.h'), 'scenario_cutscene_flag')))
+    files.append(('encounter_binding.inc', enum_with(read('source/ai/ai_scenario_definitions.h'),
+        '_encounter_not_initially_created_bit')))
     files.append(('extraction.inc', extraction))
     files.append(('evacuation.inc', function(director, 'firefight_try_evacuation')))
     hud = read('source/interface/hud_nav_points.c')
@@ -181,7 +183,7 @@ def test_native_squad_radio(case):
 
 
 @pytest.mark.parametrize('case', [
-    'squad-loop', 'squad-operation-begin', 'squad-independent', 'squad-pending', 'squad-loss', 'squad-restore', 'squad-return-roam',
+    'squad-vacant-bot-takeover', 'squad-vacant-bot-binding', 'squad-loop', 'squad-operation-begin', 'squad-independent', 'squad-pending', 'squad-loss', 'squad-restore', 'squad-return-roam',
     'squad-bank-disconnect', 'squad-bank-escrow-disconnect', 'squad-bank-unsettled-disconnect',
     'squad-bank-escrow-unconfirmed', 'squad-wipe-independent',
     'squad-capacity', 'squad-state', 'squad-identity', 'squad-faction', 'squad-leave', 'squad-join-active',

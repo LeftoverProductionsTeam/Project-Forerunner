@@ -83,7 +83,7 @@ struct scenario_trigger_volume { char name[32]; short type; };
 #include "mission_types.inc"
 #include "profile_types.inc"
 struct player_starting_location { real_point3d position; real facing; short team_index, structure_bsp_reference_index; };
-struct scenario { short type; struct tag_block object_names, trigger_volumes, players, hs_scripts, starting_profiles, device_groups,bipeds,biped_palette; struct tag_reference hud_messages; struct tag_block controls, control_palette, structure_bsp_references, vehicles, vehicle_palette, cutscene_flags; };
+struct scenario { short type; struct tag_block object_names, trigger_volumes, players, hs_scripts, starting_profiles, device_groups,bipeds,biped_palette; struct tag_reference hud_messages; struct tag_block controls, control_palette, structure_bsp_references, vehicles, vehicle_palette, cutscene_flags, ai_encounters; };
 struct object_placement_data { long definition_index,owner_player_index; short owner_team_index,variant_number; real_point3d position; real_vector3d forward,up,translational_velocity,angular_velocity; };
 struct delta_peer_identity { byte account[16]; int bound; };
 struct data_iterator { short next; long datum_index; };
@@ -484,6 +484,7 @@ static boolean collision_bsp_test_vector(unsigned long flags,struct collision_bs
  return FALSE;
 }
 static boolean body_region_loaded;
+static unsigned long players_occupied_regional_bsps(void) {return body_region_loaded?FLAG(10):0;}
 static short body_created_bsp=NONE, weapon_created_bsp=NONE;
 static long activated_body=NONE;
 static struct structure_bsp const *scenario_structure_bsp_try_and_get(short bsp)
@@ -582,6 +583,19 @@ static void object_types_connect_regional_items(short bsp,struct structure_bsp c
 static void players_extraction_deployment_commit(long player,real_vector3d const *forward) {}
 void control_apply_touch_effect(long control_index);
 #include "overshield_charge.inc"
+#include "encounter_binding.inc"
+struct encounter_definition {char name[TAG_STRING_LENGTH+1]; unsigned long flags; short runtime_structure_bsp_reference_index; struct tag_block squads;};
+static struct {long maximum_count,actual_count;} encounter_object_headers={.maximum_count=128};
+#define object_header_data (&encounter_object_headers)
+enum {GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER=6};
+static short rival_alive[2], rival_placed[2], rival_erased[2];
+static short ai_scripting_living_count(long row) {CHECK(row>=0&&row<2,"unrelated encounter checked");return rival_alive[row];}
+static void ai_scripting_place(long row) {CHECK(row>=0&&row<2,"unrelated encounter placed");rival_placed[row]++;rival_alive[row]=2;}
+static void ai_erase(long row,long platoon,long squad,boolean immediate)
+{
+ CHECK(row>=0&&row<2&&platoon==NONE&&squad==NONE&&immediate,"unsafe takeover erase");
+ rival_erased[row]++;rival_alive[row]=0;
+}
 #include "extraction.inc"
 #define vehicle_datum unit_datum
 #include "vehicle_brake.inc"
@@ -776,6 +790,46 @@ int main(int argc,char **argv)
  boolean light=!strncmp(case_name,"light:",6);
  if(light)case_name+=6;
  initialize();
+ if(!strncmp(case_name,"squad-vacant-bot-",17)) {
+  struct encounter_definition bots[] = {
+   {.name="extraction_squad_01_bots",.flags=FLAG(_encounter_not_initially_created_bit),.runtime_structure_bsp_reference_index=10,.squads={1}},
+   {.name="extraction_squad_02_bots",.flags=FLAG(_encounter_not_initially_created_bit),.runtime_structure_bsp_reference_index=10,.squads={1}},
+   {.name="extraction_squad_01_bots",.flags=FLAG(_encounter_not_initially_created_bit),.runtime_structure_bsp_reference_index=10,.squads={1}}
+  };
+  scenario.structure_bsp_references.count=11;
+  scenario.ai_encounters=(struct tag_block){2,bots};
+  extraction.squads[0].name=5;extraction.squads[1].name=6;
+  extraction_bind_vacant_squads();
+  CHECK(extraction.squads[0].bot_encounter==0&&extraction.squads[1].bot_encounter==1,"reserved native encounters missing");
+  if(!strcmp(case_name,"squad-vacant-bot-binding")) {
+   scenario.ai_encounters.count=3;
+   extraction.pools.region_count=1;
+   extraction.pools.regions[0].encounter_count=1;
+   extraction.pools.encounter_rows[0]=1;
+   extraction_bind_vacant_squads();
+   CHECK(extraction.squads[0].bot_encounter==NONE&&extraction.squads[1].bot_encounter==NONE,
+    "duplicate or pool-owned encounter accepted as stand-ins");
+   return 0;
+  }
+  advance(TICKS_PER_SECOND);
+  CHECK(!rival_placed[0]&&!rival_placed[1],"rivals placed in unloaded base");
+  body_region_loaded=TRUE;
+  advance(TICKS_PER_SECOND);
+  CHECK(rival_placed[0]==1&&rival_placed[1]==1,"vacant squad not populated");
+  rival_alive[1]=0;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_player;
+  extraction_squad_choose(run(0),&players[0],0,TRUE);
+  CHECK(run(0)->squad==0,"normal hub selection did not claim the bot squad");
+  advance(1);
+  CHECK(rival_erased[0]==1&&!rival_alive[0]&&!rival_erased[1],"joining did not replace only the claimed squad");
+  advance(TICKS_PER_SECOND);
+  CHECK(rival_placed[0]==1&&rival_placed[1]==1,"occupied or defeated bot squad spawned again");
+  extraction_squad_choose(run(0),&players[0],0,TRUE);
+  CHECK(run(0)->squad==NONE,"normal hub selection did not leave the squad");
+  advance(TICKS_PER_SECOND);
+  CHECK(rival_placed[0]==2&&rival_placed[1]==1,"only the newly vacant squad should repopulate");
+  return 0;
+ }
  if(!strcmp(case_name,"regional-root-reconnect")) {
   scenario.structure_bsp_references.count=1;
   object_types_reconnect_to_structure_bsp();
