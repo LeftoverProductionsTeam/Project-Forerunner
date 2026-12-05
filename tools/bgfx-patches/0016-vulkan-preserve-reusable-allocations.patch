@@ -1,0 +1,49 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -6015,17 +6015,6 @@
+ 			// The argument is there to indicate this, but it's ignored right now, for the above
+ 			// reason: any cached memory is fine, as long as we don't partition it.
+ 			BX_UNUSED(_forcePrivateDeviceAllocation);
+-			{
+-				// Check LRU cache.
+-				int memoryType = selectMemoryType(requirements->memoryTypeBits, propertyFlags, 0);
+-				bool found = m_memoryLru.find(bx::narrowCast<uint32_t>(requirements->size), memoryType, memory);
+-				if (found)
+-				{
+-					return VK_SUCCESS;
+-				}
+-			}
+-
+-
+ 			VkMemoryAllocateInfo ma;
+ 			ma.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+ 			ma.pNext = NULL;
+@@ -6040,6 +6029,12 @@
+ 
+ 				if (searchIndex >= 0)
+ 				{
++					// A fallback memory type may also have a retired allocation.
++					if (m_memoryLru.find(bx::narrowCast<uint32_t>(requirements->size), searchIndex, memory) )
++					{
++						return VK_SUCCESS;
++					}
++
+ 					BGFX_PROFILER_SCOPE("vkAllocateMemory", kColorResource);
+ 
+ 					ma.memoryTypeIndex = searchIndex;
+@@ -6503,6 +6498,14 @@
+ 
+ 	void MemoryLruVK::recycle(DeviceMemoryAllocationVK& _alloc)
+ 	{
++		// An allocation larger than the entire cache can never be retained.
++		// Do not evict its useful entries just to discard this allocation too.
++		if (_alloc.size > BGFX_CONFIG_CACHED_DEVICE_MEMORY_ALLOCATIONS_SIZE)
++		{
++			freeDeviceMemory(_alloc);
++			return;
++		}
++
+ 		if (kMaxEntries == lru.getNumHandles() )
+ 		{
+ 			// Evict LRU
