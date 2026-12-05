@@ -1,8 +1,8 @@
-"""Rotate the local Windows playtest payload after its focused smoke test.
+"""Install the local Windows playtest payload after its focused smoke test.
 
 Use a staged halo.exe and its tested SHA-256. Optional --file PATH=SHA256
 arguments name verified map payloads or SDL3.dll in the same staging folder.
-Latest's settings and persistent save directories are outside the rotation.
+Latest's settings and persistent saves stay in place.
 """
 
 import argparse
@@ -60,29 +60,29 @@ def payload(directory):
     return result
 
 
-def seal_rollback(previous):
-    files = {name: file_checksum(path) for name, path in payload(previous).items()}
-    (previous / RECEIPT).write_text(json.dumps(files, indent=2) + "\n", encoding="utf-8")
+def seal_rollback(rollback):
+    files = {name: file_checksum(path) for name, path in payload(rollback).items()}
+    (rollback / RECEIPT).write_text(json.dumps(files, indent=2) + "\n", encoding="utf-8")
 
 
-def check_rollback(previous):
-    if not previous.is_dir() or linked_path(previous):
-        raise ValueError("Previous must be the managed rollback directory")
-    files = payload(previous)
-    receipt = previous / RECEIPT
-    config = previous / "config.toml"
+def check_rollback(rollback):
+    if not rollback.is_dir() or linked_path(rollback):
+        raise ValueError("The rollback must be the managed rollback directory")
+    files = payload(rollback)
+    receipt = rollback / RECEIPT
+    config = rollback / "config.toml"
     if linked_path(receipt) or linked_path(config) or not config.is_file():
-        raise ValueError("Previous has a linked settings or receipt file")
+        raise ValueError("The rollback has a linked settings or receipt file")
     expected = set(files.values()) | {config, receipt}
-    for path in previous.rglob("*"):
-        if path == previous / path.name and path.name in MAP_FOLDERS and path.is_dir() and not linked_path(path):
+    for path in rollback.rglob("*"):
+        if path == rollback / path.name and path.name in MAP_FOLDERS and path.is_dir() and not linked_path(path):
             continue
         if path not in expected:
-            raise ValueError(f"Keep the unexpected file before rotating Previous: {path}")
+            raise ValueError(f"Unexpected file in the rollback: {path}")
     if json.loads(receipt.read_text(encoding="utf-8")) != {
         name: file_checksum(path) for name, path in files.items()
     }:
-        raise ValueError("Previous contains modified payloads")
+        raise ValueError("The rollback contains modified payloads")
 
 
 def close_playtest(root, current):
@@ -163,7 +163,6 @@ def check_pooled_megaworld_receipt(receipt, name):
 def promote(root, stage, pins, *, production_megaworld=False):
     build = root / "build"
     latest = root / "Latest"
-    previous = root / "Previous"
     # Older checkouts use a junction to the original managed directory.
     current = latest.resolve()
     if current not in (latest, build / "windows-playtest-current") or not current.is_dir():
@@ -210,17 +209,15 @@ def promote(root, stage, pins, *, production_megaworld=False):
     if reserve > 4 * GIB:
         raise ValueError("Playtest replacement exceeds its 4 GiB scratch allowance")
     with scratch_admission(root, reserve):
-        install_payload(root, build, current, previous, stage, pins)
+        install_payload(root, build, current, stage, pins)
 
 
-def install_payload(root, build, current, previous, stage, pins):
+def install_payload(root, build, current, stage, pins):
     temporary = build / "playtest-promotion"
     temporary.mkdir()
     replacement = temporary / "replacement"
     rollback = temporary / "rollback"
-    retired = temporary / "retired"
     installed = []
-    moved_previous = False
     recoverable = True
     try:
         for name, digest in pins.items():
@@ -231,26 +228,24 @@ def install_payload(root, build, current, previous, stage, pins):
                 raise ValueError(f"Staged file changed while copying: {name}")
 
         close_playtest(root, current)
-        check_rollback(previous)
         files = payload(current)
         for name, file in files.items():
             backup = rollback / name
             backup.parent.mkdir(parents=True, exist_ok=True)
             os.link(file, backup)
-        shutil.copyfile(previous / "config.toml", rollback / "config.toml")
+        config = current / "config.toml"
+        if linked_path(config) or not config.is_file():
+            raise ValueError("The installed playtest config is missing or linked")
+        shutil.copyfile(config, rollback / "config.toml")
         seal_rollback(rollback)
+        check_rollback(rollback)
         for name in pins:
             target = current / name
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(replacement / name, target)
             installed.append(name)
-        previous.rename(retired)
-        moved_previous = True
-        rollback.rename(previous)
     except BaseException:
         try:
-            if moved_previous:
-                retired.rename(previous)
             for name in reversed(installed):
                 if name in files:
                     copy = replacement / name
