@@ -3016,13 +3016,14 @@ static void bg_downsample(const unsigned char *source, unsigned long width, unsi
 static void bg_texture_upload(struct bg_texture *entry, const unsigned char *base, const D3DCOLOR *palette)
 {
 	struct xgpu_texture_description *description = &entry->description;
-	int dxt = description->compressed ? xgpu_texture_dxt(description) : 0;
+	int dxt = description->compressed && !description->pc_multipurpose
+		? xgpu_texture_dxt(description) : 0;
 	unsigned long levels = description->levels ? description->levels : 1, level, full = 1, size, face, provided;
 	BOOL volume = description->depth > 1;
 	double upload_started;
 	unsigned long uploaded_bytes = 0;
 
-	if (description->compressed && !dxt)
+	if (description->compressed && !xgpu_texture_dxt(description))
 	{
 		bg_log_once("compressed textures other than DXT");
 		entry->failed = TRUE;
@@ -3091,7 +3092,11 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 		else if (level == from)
 		{
 			memory = bgfx_alloc((uint32_t)(width * height * depth * 4));
-			xgpu_texture_decode_level(description, level, source, palette, (unsigned long *)memory->data);
+			if (!xgpu_texture_decode_level(description, level, source,
+				palette, (unsigned long*)memory->data))
+			{
+				memset(memory->data, 0, width * height * depth * 4);
+			} 
 		}
 		else
 		{
@@ -3115,6 +3120,23 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 				memset(memory->data, 0, width * height * depth * 4);
 			}
 			free(decoded);
+		}
+		if (description->pc_multipurpose)
+		{
+			unsigned int* texels = (unsigned int*)memory->data;
+			unsigned long index;
+
+			for (index = 0; index < width * height * depth; index++)
+			{
+				unsigned int texel = texels[index];
+				unsigned int alpha = texel >> 24;
+				unsigned int red = (texel >> 16) & 0xff;
+				unsigned int green = (texel >> 8) & 0xff;
+				unsigned int blue = texel & 0xff;
+
+				texels[index] = (red << 24) | (blue << 16) |
+					(green << 8) | alpha;
+			}
 		}
 		if (upload_started)
 			uploaded_bytes += memory->size;
@@ -3262,7 +3284,9 @@ static BOOL bg_texture_get(const DWORD *resource, const D3DCOLOR *palette, struc
 	for (entry = bg.textures[bucket]; entry; entry = entry->next)
 	{
 		if (entry->data == data && entry->format_word == format_word && entry->size_word == size_word &&
-			entry->palette_hash == hash)
+			entry->palette_hash == hash &&
+			entry->description.pc_multipurpose ==
+			((resource[0] & D3DCOMMON_PORT_PC_MULTIPURPOSE) != 0))
 			break;
 	}
 	if (!entry)
@@ -3274,6 +3298,8 @@ static BOOL bg_texture_get(const DWORD *resource, const D3DCOLOR *palette, struc
 		entry->palette_hash = hash;
 		entry->override = -1;
 		xgpu_texture_describe(format_word, size_word, &entry->description);
+		entry->description.pc_multipurpose =
+			(resource[0] & D3DCOMMON_PORT_PC_MULTIPURPOSE) != 0;
 #ifdef HALO_64BIT
 		entry->address = (unsigned int)data | PLATFORM_CONTIGUOUS_BASE; /* an Xbox address */
 #else
