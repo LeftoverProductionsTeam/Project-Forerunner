@@ -4270,3 +4270,46 @@ The paired receipts and captures are in
 `build/ragdoll-contact-check/goat-{ray,path}-installed-provider/` and the
 Classic receipt is in `goat-classic-release/`. Latest was promoted with
 SHA-256 `9e41644b04f58ae0dcfb87b622b5fd5e69ffb0d3b2fe4bae5b877dab547d029f`.
+
+## 10 December - Timberland authored mip levels
+
+Win64 `d693578188` adapts [Chupathingy `a36253f0`](https://github.com/ChupathingyCE/chupathingyce/commit/a36253f0c8).
+The stock Custom Edition Timberland cache was
+`69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea`.
+Alt+M and the existing saved north/east poses from `tools/picture_check_poses.txt`
+matched the view across Vulkan and D3D11 before and after, and OpenGL as the
+reference. All runs used the RTX 4070 Ti at 960x540 with tracing off.
+In the same east-view tree crop (82,345 to 177,530), mean absolute RGB error
+from the OpenGL reference fell from 1.898 to 0.201 on Vulkan and 1.936 to 0.184
+on D3D11, in 8-bit channel values. The initial Windows `vulkan` alias resolved to
+OpenGL and those images were excluded from the Vulkan pair. Backend logs,
+receipts and comparison sheets are in `build/timberland-mips/`.
+
+The incremental build passed and focused checks reported 22 passed, one skipped.
+Latest was promoted at executable SHA-256
+`ae64d531307c1ee4641f00fc2dd1a217c05cdda4f25e2a7eaf5c5c87395c4127`.
+The promotion receipt verifies the installed provider, config, MegaWorld map,
+and rollback executable hashes.
+
+## 10 December - GoatH1 invalid encounter iterator
+
+Win64 `95ea06a208` takes [GoatH1 `14e17c4a`](https://github.com/OpenH1/goath1/commit/14e17c4af0)
+with upstream attribution. The native iterator starts empty for a missing
+or invalid encounter. An exact-source check passed invalid indices, unknown
+reference types, an uninitialized map, valid encounter/squad/platoon traversal,
+and iterator reuse. Its pre-fix control read a stale actor slot. Thirty
+existing encounter regressions and the incremental Windows64 build passed.
+
+The stock runtime loaded the exact retained Spark-authored CE609 Firefight
+fixture `87b6401da8afb785437dea16682acb9e6b02417ddb63b311178b1b0e6e327dd1`
+under D3D11. In native HaloScript, `ai_allow_charge none true` returned
+successfully. The compiled encounter `gs_w01_g01` returned one live actor
+before and after the native walk and fire input. The first lookup used the
+wave label and was rejected. The compiled encounter name passed. This run
+exercised solo gameplay. The earlier two-peer acceptance remains in its own
+receipt.
+
+Latest subsequently received the combined build at SHA-256
+`834c6befca0c23fdc927d2b8ce984e248afe329649ca2a3349074058a183f871`.
+The console transcript, gameplay captures and promotion receipt are in
+`build/goath1-invalid-encounter-verified/`.

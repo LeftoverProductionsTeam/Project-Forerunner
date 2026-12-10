@@ -40,11 +40,13 @@ remain in scope.
   handoffs still need their own acceptance. See the existing Spark contract
   for fixed-count co-op launch settings and the exact evidence.
 
-Latest runs Win64 `e6a008cd14`, SHA-256
-`9e41644b04f58ae0dcfb87b622b5fd5e69ffb0d3b2fe4bae5b877dab547d029f`,
-with the released MegaWorld ground preview `fcfe9d44`. The traced flashlight
-uses GoatH1-derived wall clearance in the existing OpenRemix path. The prior
-stock holster placement was verified through movement and switching in Blood Gulch.
+Latest runs Win64 `95ea06a208`, SHA-256
+`834c6befca0c23fdc927d2b8ce984e248afe329649ca2a3349074058a183f871`,
+with the released MegaWorld ground preview `fcfe9d44`. Chupathingy's stored
+mip levels passed matched Timberland checks and GoatH1's empty encounter
+iterator passed the native CE609 smoke. OpenRemix uses the previously verified
+wall-safe flashlight. Stock holster placement was verified through movement
+and switching in Blood Gulch.
 A reach-and-draw animation and custom-rig coverage remain open. Classic terrain
 still needs a usable original-runtime reference. Reflection coverage remains
 limited to the tested stock pose and backends. The private V3 candidate
