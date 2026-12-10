@@ -3013,12 +3013,55 @@ static void bg_downsample(const unsigned char *source, unsigned long width, unsi
 	}
 }
 
+/* A DDS header lets bgfx allocate only the authored mip levels. Texels are
+ * uploaded afterward and sampling stops at the last real level, as it does
+ * in OpenGL. Copying an Xbox DXT texture's 4x4 mip into smaller levels can
+ * leave only transparent corner texels when foliage is viewed at a distance. */
+static bgfx_texture_handle_t bg_texture_levels_create(const struct xgpu_texture_description *description, int dxt,
+	unsigned long levels)
+{
+	const bgfx_memory_t *memory = bgfx_alloc(128);
+	uint32_t *header = (uint32_t *)memory->data;
+	BOOL volume = description->depth > 1;
+
+	memset(header, 0, 128);
+	header[0] = 0x20534444; /* "DDS " */
+	header[1] = 124;
+	/* (caps, height, width, pixel format, level count, depth) */
+	header[2] = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | (volume ? 0x800000 : 0);
+	header[3] = (uint32_t)description->height;
+	header[4] = (uint32_t)description->width;
+	header[6] = volume ? (uint32_t)description->depth : 0;
+	header[7] = (uint32_t)levels;
+	header[19] = 32;
+	if (dxt)
+	{
+		header[20] = 0x4; /* a four-character code */
+		header[21] = dxt == 1 ? 0x31545844 : dxt == 3 ? 0x33545844 : 0x35545844; /* "DXT1", "DXT3", "DXT5" */
+	}
+	else
+	{
+		/* (A8R8G8B8: bgfx's BGRA8) */
+		header[20] = 0x40 | 0x1;
+		header[22] = 32;
+		header[23] = 0x00ff0000;
+		header[24] = 0x0000ff00;
+		header[25] = 0x000000ff;
+		header[26] = 0xff000000;
+	}
+	/* (a texture, with levels; a whole cube map, or a volume) */
+	header[27] = 0x1000 | 0x400000 | 0x8;
+	header[28] = description->cube_map ? 0x200 | 0xfc00 : volume ? 0x200000 : 0;
+	return bgfx_create_texture(memory, BGFX_TEXTURE_NONE | (description->cube_map || volume ? 0 : BGFX_SAMPLER_NONE), 0,
+		NULL);
+}
+
 static void bg_texture_upload(struct bg_texture *entry, const unsigned char *base, const D3DCOLOR *palette)
 {
 	struct xgpu_texture_description *description = &entry->description;
 	int dxt = description->compressed && !description->pc_multipurpose
 		? xgpu_texture_dxt(description) : 0;
-	unsigned long levels = description->levels ? description->levels : 1, level, full = 1, size, face, provided;
+	unsigned long levels = description->levels ? description->levels : 1, level, full = 1, size, face;
 	BOOL volume = description->depth > 1;
 	double upload_started;
 	unsigned long uploaded_bytes = 0;
@@ -3031,22 +3074,22 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 	}
 	/* Count CPU preparation and submission here. GPU execution is asynchronous. */
 	upload_started = debug_settings.statistics ? stats_seconds() : 0.0;
-	/* bgfx's mipmapped textures have every level down to 1x1 (it has no
-	maximum level); the levels a texture lacks are made from its last */
+	/* The ordinary bgfx allocation is sufficient for a complete mip chain. */
 	size = description->width > description->height ? description->width : description->height;
 	if (volume && description->depth > size)
 		size = description->depth;
 	for (; size > 1; size >>= 1)
 		full++;
-	provided = levels;
-	if (levels > 1)
+	if (levels > full)
 		levels = full;
 	if (!entry->created)
 	{
 		bgfx_texture_format_t format = dxt == 1 ? BGFX_TEXTURE_FORMAT_BC1 : dxt == 3 ? BGFX_TEXTURE_FORMAT_BC2 :
 			dxt == 5 ? BGFX_TEXTURE_FORMAT_BC3 : BGFX_TEXTURE_FORMAT_BGRA8;
 
-		if (volume)
+		if (levels > 1 && levels < full)
+			entry->texture = bg_texture_levels_create(description, dxt, levels);
+		else if (volume)
 			entry->texture = bgfx_create_texture_3d((uint16_t)description->width, (uint16_t)description->height,
 				(uint16_t)description->depth, levels > 1, format, BGFX_TEXTURE_NONE, NULL, 0);
 		else if (description->cube_map)
@@ -3065,61 +3108,31 @@ static void bg_texture_upload(struct bg_texture *entry, const unsigned char *bas
 		entry->mipmapped = levels > 1;
 	}
 	for (face = 0; face < (description->cube_map ? 6UL : 1UL); face++)
-	for (level = 0; level < (entry->mipmapped ? levels : 1); level++)
+	for (level = 0; level < levels; level++)
 	{
 		unsigned long width = bg_level_dimension(description->width, level);
 		unsigned long height = bg_level_dimension(description->height, level);
 		unsigned long depth = volume ? bg_level_dimension(description->depth, level) : 1;
-		unsigned long from = level < provided ? level : provided - 1;
 		const unsigned char *source = base + face * xgpu_texture_face_size(description) +
-			xgpu_texture_level_offset(description, from);
+			xgpu_texture_level_offset(description, level);
 		const bgfx_memory_t *memory;
 
 		/* (Halo PC's cube map: its levels one after another, each the six
 		faces', the second and third swapped; xbox_textures.c's upload) */
 		if (description->pc_layout && description->cube_map)
-			source = base + xgpu_texture_level_offset(description, from) * 6 +
-				(face == 1 ? 2 : face == 2 ? 1 : face) * xgpu_texture_level_bytes(description, from);
+			source = base + xgpu_texture_level_offset(description, level) * 6 +
+				(face == 1 ? 2 : face == 2 ? 1 : face) * xgpu_texture_level_bytes(description, level);
 
 		if (dxt)
 		{
-			/* (a missing level: the last one's first blocks, as many as it has) */
-			unsigned long blocks = ((width + 3) / 4) * ((height + 3) / 4) * depth * (dxt == 1 ? 8 : 16);
-			unsigned long available = xgpu_texture_level_bytes(description, from);
-
-			memory = bgfx_copy(source, (uint32_t)(level == from ? available : blocks < available ? blocks : available));
-		}
-		else if (level == from)
-		{
-			memory = bgfx_alloc((uint32_t)(width * height * depth * 4));
-			if (!xgpu_texture_decode_level(description, level, source,
-				palette, (unsigned long*)memory->data))
-			{
-				memset(memory->data, 0, width * height * depth * 4);
-			} 
+			memory = bgfx_copy(source, (uint32_t)xgpu_texture_level_bytes(description, level));
 		}
 		else
 		{
-			/* (a missing level: the last one, point sampled down) */
-			unsigned long from_width = bg_level_dimension(description->width, from);
-			unsigned long from_height = bg_level_dimension(description->height, from);
-			unsigned long from_depth = volume ? bg_level_dimension(description->depth, from) : 1;
-			unsigned long *decoded = malloc(from_width * from_height * from_depth * 4), x, y, z;
-
 			memory = bgfx_alloc((uint32_t)(width * height * depth * 4));
-			if (decoded && xgpu_texture_decode_level(description, from, source, palette, decoded))
-			{
-				for (z = 0; z < depth; z++)
-				for (y = 0; y < height; y++)
-				for (x = 0; x < width; x++)
-					((unsigned int *)memory->data)[(z * height + y) * width + x] = (unsigned int)decoded[
-						((z * from_depth / depth) * from_height + y * from_height / height) * from_width + x * from_width / width];
-			}
-			else
-			{
+			if (!xgpu_texture_decode_level(description, level, source,
+				palette, (unsigned long *)memory->data))
 				memset(memory->data, 0, width * height * depth * 4);
-			}
-			free(decoded);
 		}
 		if (description->pc_multipurpose)
 		{
