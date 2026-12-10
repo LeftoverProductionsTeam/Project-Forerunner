@@ -62,6 +62,39 @@ banking while the guest remained aboard. Evidence is retained under
 selected pilot, seat and settlement regressions passed. The added control
 failed with the old flight halt restored. Latest and Previous were held.
 
+The `bd5fba20` repeat on `38674660` / `53bb4657` traced the native Spirit
+commands. The empty craft reached `pt_spirit_home` #8 (p3, face p4) and
+enabled recall. The LAN guest walked the upper south rim from
+(1317.380, 573.997, -14.350), used Deploy and seat 8 for insertion, exited,
+used recall control 387, then boarded seat 3 at a native distance of
+0.902. On that occupied return #2 accepted p0. The hull remained in
+contact at origin (1334.333, 546.866, -1.171) at tick 14940, with
+up.k 0.871, motion 0.0077, and throttle 0.098. It never reached #3.
+Exact-cache BSP and scenery readback put the floor about 14.3 units below
+the origin and identified tall pine row 709 within 3.45 units horizontally.
+The contact datum was not captured. In the earlier north-pad miss,
+the Spirit still headed north near the commanded landing point. At tick
+12870 its center was (1322.412, 576.544, -10.804), forward.y 0.938 and
+motion 0.3311, before settling 1.578 units beyond the north edge. The
+command result for that occupied approach remains unverified. Host,
+guest and command traces for the repeat are in
+`build/aircraft-v3-spirit-home-trace`.
+
+Win64 `bd5fba20` on passenger-only `73baf6b0` / `6f6ca02d` completed an
+occupied UNSC evacuation through the normal private Extraction host menu.
+The host deployed at control 380, entered Pelican seat 4, disembarked
+at Timberland and completed the call at control 386. The recalled Pelican
+spent about 82 seconds on its first command before continuing. It settled
+at the field with up.k 0.985 and zero motion. The host reboarded through
+seat 1 and stayed seated for the occupied return. The native bank confirmed
+one weapon and one frag in the stash. The isolated gear file validated
+its checksum and recorded one extraction, zero escrow and zero reserved
+items. The player exited at the hub, returned to control 380, redeployed,
+and boarded seat 4 again. The second occupied insertion settled in the
+field at center (-28.936, 47.310, -16.320), up.k 0.959 and zero motion.
+The player initiated seat exit before the fixed smoke window ended.
+Logs and the settled gear readback are in `build/aircraft-v3-unsc-passenger`.
+
 Win64 `21f795ef` loaded `420ecde6` / `379b5a6f` through the normal
 Extraction host menu with both factions in private LAN. The Covenant guest
 spawned upstairs at (1317.380, 573.997, -14.350) and fell to the lower

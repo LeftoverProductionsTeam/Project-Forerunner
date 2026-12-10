@@ -95,9 +95,23 @@ after the normal recall and boarding. Its final center was (1322.389,
 582.000 and the final go-to target is (1324.600, 578.200, −12.800).
 The final approach needs a physically reachable touchdown inside the
 existing pad, followed by normal cabin exit and settlement proof.
-Capture the actual loaded arrival because the earlier commanded arrival
-used an empty aircraft. The pilot changed from Obey to Alert on the final
-leg. The reason for that transition is still open.
+The pilot changed from Obey to Alert on the final leg. Capture command
+results and the loaded arrival pose together to resolve that transition.
+
+The next occupied replay on the same cache accepted `pt_spirit_home` #2
+(`go_to p0 keep_moving`, target 1337.290, 546.030, -6.250) after boarding
+seat 3. It remained at roughly (1334.33, 546.87, -1.17) with native ground
+contact and never reached #3. BSP floor at that XY is z -15.454. The
+nearby tall pine, scenery row 709, is at (1331.677, 549.057, -15.116)
+with collision geometry up to z -3.293. The exact contact object is
+unconfirmed. Spark needs to author a departure climb and turn with
+clearance for the occupied hull around that scenery before proceeding to
+p0. Verify the swept hull and command #3 in a matched map and receipt.
+Keep home target p3, the existing pad and the native settlement criteria.
+Retest the occupied transition from p5 to p3 and p4 after clearing the
+earlier departure gate. On this replay the empty Spirit completed the
+approach and enabled recall. The occupied replay never reached the final
+approach, so the cause of the earlier 1.58-unit miss remains open.
 
 ### Compact world boundary construction
 

@@ -17,9 +17,15 @@ remain in scope.
   Passenger Hold `38674660` verified the grounded stop on the empty Pelican
   and an occupied Spirit insertion, recall and return flight. The Spirit
   stopped outside its home volume and retained the passenger's unbanked gear.
-  Occupied Pelican evacuation, Spirit settlement, the northern Covenant
-  guest approach and authenticated banking remain open. See the native
-  evidence and Spark contract for the exact spawn and touchdown measurements.
+  A matched replay verified the south-rim route from a second spawn and
+  found a Spirit departure obstruction before the home approach. Spark
+  needs an occupied route with verified scenery clearance before the final
+  home approach can be retested. Passenger-only `73baf6b0` verified an
+  occupied Pelican evacuation, durable local banking and a second occupied
+  insertion. Combined-map cooperative banking, Spirit settlement, the
+  northern Covenant guest approach and authenticated banking remain open.
+  See the native evidence and Spark contract for the measured route, spawn
+  and touchdown.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
   owned Demo with the shipped map before changing gameplay. Preserve the working
   carrier spawning and multiplayer AI exchange.
