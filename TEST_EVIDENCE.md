@@ -4082,3 +4082,42 @@ its profile. The Windows control run preserved an existing 800x600 window
 setting and still offered migration for that profile. The stock map hash
 matched throughout. This desktop test covers launch and stop. The two-player
 editing and layout readback evidence above used Spark's production HMV codec.
+
+## 10 December - Classic black terrain recovery (unresolved)
+
+Recovered clean local `master` at `69ace29ea69e99921f7a001589b7adbadb77097f`.
+Ragdoll/holster commits and the Vulkan allocation revert are present; both
+existing deferred stashes remain intact. No prior native/compiler job or
+storage reservation was active. Incremental Windows64 build passed after
+restoring the installed MSVC include/x64 library environment; log:
+`build/classic-terrain-recovery-build.log`. Latest was not promoted.
+
+Private hidden-window Classic/OpenGL captures used restored cache SHA-256
+`941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff`,
+camera position `(94,-144,4)`, forward `(0,.992876838,-.119145221)`,
+up `(0,.119145221,.992876838)`, FOV `1.04719755`, and 960x540 output
+(852x480 scene). Saved camera readback confirms the settled pose. Both the
+rebuilt Forerunner baseline and retained Chupathingy 0.9.2c/`23a3d432`
+reproduce nearly black ground. Four unobscured full-render ground probes
+match exactly: RGB `(13,9,3)`, `(13,9,4)`, `(12,7,3)`, `(8,6,2)`.
+
+Raw inspection finds one owning BSP, populated incident directions and valid
+lightmap UV ranges. Ground uses RGB565 page 1 (64x128) of
+`levels\test\bloodgulch\bloodgulch_doomsky_nosun`, material color `(1,1,1)`
+and the default flat bump. Diagnostic T2 at two unobscured ground pixels is
+`(16,16,8)`, matching authored `0x1081`; post-combiner T0 is `(255,255,255)`.
+Particle/transparent draws obscure other diagnostic pixels. These captures
+isolate the existing stages; they are not a proposed lighting workaround.
+
+Refreshed read-only upstream/main to `ca96c4478f`; inspected affected
+Classic environment, texture and shader changes. OpenSauce extensions and
+MCC scenery CPU-lighting changes do not establish a terrain correction.
+The first *incorrect* value remains unproven: upstream reproduces the
+symptom and the sampled dark bake survives to the GPU. A verified original
+game reference/lighting contract is needed to distinguish authored darkness
+from a shared port defect before changing brightness, sampling or combiners.
+No engine source, assets, lighting defaults, rollback payload or multiplayer
+contract changed. Spartan reflections remain independently unverified;
+stock/other-mode regression acceptance is not claimed. Owned jobs stopped,
+reservations released and disposable runtime/map copies removed. Compact
+receipts, shader excerpts and four frames: `build/classic-terrain-recovery/`.
