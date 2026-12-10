@@ -863,10 +863,10 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	}
 	else if (!_stricmp(label, "ar"))
 	{
-		/* Carry the assault rifle close to the spine, grip high on the right. */
+		/* Carry the assault rifle high, with the grip toward the spine. */
 		offset = (real_point3d){-0.109f, -0.053f, 0.085f};
 		forward = (real_vector3d){0.0f, 0.28f, -0.96f};
-		up = (real_vector3d){0.0f, 0.96f, 0.28f};
+		up = (real_vector3d){0.0f, -0.96f, -0.28f};
 	}
 	else if (!_stricmp(label, "sr") || !_stricmp(label, "sg"))
 	{
