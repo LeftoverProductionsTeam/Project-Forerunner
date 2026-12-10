@@ -113,6 +113,28 @@ earlier departure gate. On this replay the empty Spirit completed the
 approach and enabled recall. The occupied replay never reached the final
 approach, so the cause of the earlier 1.58-unit miss remains open.
 
+On combined `420ecde6` / `379b5a6f`, the occupied UNSC Pelican settled at
+(-12.113, 47.514, -15.560). The UNSC host exited at (-11.493, 46.765,
+-17.621) and reached control 382 before Timberland patrol fire ended
+the run. Retest a continuous insertion-to-recall route with the authored
+guards active and verify which field control and zone are intended. The
+passenger-only parent isolated the occupied transport loop. Combined
+recall and banking still need gameplay acceptance.
+
+The passenger-only parent banks a returned Pelican, then the authored
+`pt_pelican_hold` command list fails on command 2 (`loop always` with
+target `-1`). The pilot leaves the hold and the banked hull rolled from
+(-23.225, 32.068, -14.551) to (-26.379, 23.128, -19.039). Replace command
+2 of `pt_pelican_hold` with native `wait until told to advance` (atom
+type 19, modifier 2). Keep the initial two-second pause. The existing
+`ai_command_list` calls still select the next flight. Forerunner already
+recognizes the native wait as a parked pilot order. Preserve the native
+landing, seat and settlement gates. The isolated `904a17ed` derivative
+verified the native wait through an occupied guest bank, normal exit and
+a second occupied insertion with the reissued rifle in the same LAN
+match. Verify the equivalent change on the next combined Spark export
+with patrols active.
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`

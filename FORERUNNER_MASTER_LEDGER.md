@@ -20,12 +20,16 @@ remain in scope.
   A matched replay verified the south-rim route from a second spawn and
   found a Spirit departure obstruction before the home approach. Spark
   needs an occupied route with verified scenery clearance before the final
-  home approach can be retested. Passenger-only `73baf6b0` verified an
-  occupied Pelican evacuation, durable local banking and a second occupied
-  insertion. Combined-map cooperative banking, Spirit settlement, the
-  northern Covenant guest approach and authenticated banking remain open.
-  See the native evidence and Spark contract for the measured route, spawn
-  and touchdown.
+  home approach can be retested. Passenger-only `73baf6b0` verified
+  occupied Pelican evacuation, durable local banking and recovered-gear
+  redeployment after a LAN process restart. A private native-wait derivative
+  verified synchronized remote boarding, a single UNSC session bank and
+  same-match reinsertion with the reissued rifle.
+  Spark needs to export the Pelican hold correction and verify the combined
+  field route with its patrols. Combined-map banking, Spirit settlement,
+  the northern Covenant guest approach and authenticated guest persistence
+  remain open. See the test evidence and Spark contract for the route and
+  exact command change.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
   owned Demo with the shipped map before changing gameplay. Preserve the working
   carrier spawning and multiplayer AI exchange.

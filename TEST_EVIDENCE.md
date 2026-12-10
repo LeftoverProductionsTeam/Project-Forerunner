@@ -95,6 +95,53 @@ field at center (-28.936, 47.310, -16.320), up.k 0.959 and zero motion.
 The player initiated seat exit before the fixed smoke window ended.
 Logs and the settled gear readback are in `build/aircraft-v3-unsc-passenger`.
 
+In a two-peer LAN run, Win64 `bd5fba20` on combined candidate
+`420ecde6` / `379b5a6f` admitted UNSC Deploy and Pelican seat 4. The
+occupied Pelican settled at center (-12.113, 47.514, -15.560), up.k 0.967,
+with the guest in BSP 11. The host disembarked, reached control 382 at
+(-9.395, 45.959, -17.508) and died under Timberland patrol fire before
+recall. Native gear settled as a loss with zero stash, reservation,
+escrow or extraction credit. Logs and gear readback are under
+`build/aircraft-v3-unsc-coop-combined`.
+
+On passenger-only `73baf6b0` / `6f6ca02d` with two Win64 `bd5fba20`
+LAN peers connected, the UNSC host deployed, inserted, recalled at
+control 386, boarded seat 1 for evacuation and returned. The host's
+profile-owned record showed one weapon, one frag, one extraction, 25
+credits, and zero reservation or escrow. The checksum and generation
+were unchanged after waiting and exiting. The inactive Covenant guest
+retained its original loadout and had no durable gear record or reward.
+BSP residency excluded the UNSC hull from that guest's view.
+
+The Pelican banked near center (-23.225, 32.068, -14.551), then rolled to
+(-26.379, 23.128, -19.039). The host exited using native Action once it
+settled. The hull blocked the exit route from the resulting position.
+The native command log shows `pt_pelican_hold` #2 failed on a loop with
+no target. After process restart, the same isolated profile opened the
+Gear Terminal with the same checksum, one weapon, one frag and 25
+credits. Selecting Deploy with saved gear moved the recovered assault
+rifle from the stash to its reservation and left credits and extraction
+count unchanged. The host then boarded seat 4 and exited the landed
+aircraft at the second field insertion. Evidence is in
+`build/aircraft-v3-unsc-coop-passenger` and
+`build/aircraft-v3-unsc-coop-reopen`.
+
+An isolated native-hold derivative `904a17ed` / `b81ca182` changes only
+the second Pelican hold command to native wait plus the cache checksum.
+Win64 `bd5fba20` stayed unchanged. This LAN run put the remote guest
+on UNSC through the pregame team selector. Both peers reported the same
+Pelican handle and passenger seat during insertion (seat 4) and return
+(seat 1). The guest HUD and host agreed on a single session bank of one
+weapon and one frag. Neither peer created a durable gear record. The
+parked hull settled at (-26.637, 33.225, -14.643), up.k 0.956 and zero
+motion. The guest left the seat normally, walked around the west slope,
+used Deploy again and boarded the same Pelican in the same match. Both
+peers showed seat 4 on the second flight with the reissued rifle. The
+Pelican settled at the field (up.k 0.953, zero motion) and the guest
+exited using ordinary Action. The host logged one bank across the
+match. The guest HUD capture, peer comparison and byte-diff receipt
+are in `build/aircraft-v3-unsc-coop-native-wait`.
+
 Win64 `21f795ef` loaded `420ecde6` / `379b5a6f` through the normal
 Extraction host menu with both factions in private LAN. The Covenant guest
 spawned upstairs at (1317.380, 573.997, -14.350) and fell to the lower
