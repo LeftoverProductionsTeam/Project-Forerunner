@@ -750,7 +750,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             f"-I{XDK_INCLUDE}",
         ])
         ragdoll_hooks = {
-            "source/game/game.c", "source/game/game_time.c", "source/objects/damage.c",
+            "source/game/game.c", "source/game/game_time.c", "source/hs/hs.c", "source/objects/damage.c",
             "source/render/render_objects.c", "source/saved games/game_state.c",
             "source/units/bipeds.c", "source/units/units.c",
             "port/linux/game/biped_ragdoll.c", "port/linux/game/ragdolls.c",

@@ -4083,7 +4083,7 @@ setting and still offered migration for that profile. The stock map hash
 matched throughout. This desktop test covers launch and stop. The two-player
 editing and layout readback evidence above used Spark's production HMV codec.
 
-## 10 December - Classic black terrain recovery (unresolved)
+## 10 December - Classic black terrain recovery (blocked pending a usable original-runtime reference)
 
 Recovered clean local `master` at `69ace29ea69e99921f7a001589b7adbadb77097f`.
 Ragdoll/holster commits and the Vulkan allocation revert are present; both
@@ -4145,3 +4145,35 @@ third-person armor at the recorded pose. Other visor angles, first-person
 arms and custom Spartan materials remain unverified. The PC mask order in
 the patch matches the upstream shader contract. Frames and numeric readback:
 build/spartan-reflection-check/matched-result.json.
+
+## 10 December - Local ragdoll contact and stock weapon stow
+
+Windows64 omitted the existing ragdoll console dispatch because the build
+did not define HALO_PORT_RAGDOLLS for hs.c. Stock Blood Gulch rejected the
+fixture commands before the change. With the restored hook, the same
+native game accepted the existing local fixture, and a 16-body Spartan
+settled. Ordinary crouch and melee input woke it and displaced its resting
+center by 1.62 world units. Subsequent forward movement logged three
+player pushes and a second wake. The fixture creates the target and lets
+it settle, while native input drives contact. It does not establish a
+multiplayer or custom rig result.
+
+On the same stock map, a separate native third-person run showed the
+pistol on the thigh, the rifle on the back after switching to the pistol,
+and the pistol on the thigh again after walking and switching back. This
+covers the existing stock mounts and normal key binding. The incremental
+Windows64 build passed. Focused build checks passed 15 with one skip.
+Runnable identity 56d0e9f1 and map identity 50fe5240 are pinned in the
+receipts under build/ragdoll-contact-check/. Latest was not promoted.
+
+The first performance follow-up used the same native fixture and timed
+crouch, melee, walk, grenade and fire inputs with ragdolls on and off.
+Startup took 180.2 ms on and 173.0 ms off, mostly in rendering and present.
+With ragdolls on, 176 busy ragdoll ticks averaged 0.249 ms and peaked at
+0.922 ms. Its largest post-startup hitches were 103–106 ms during combat,
+split mainly between the game tick and render stages. The off run had no
+post-startup hitch above the 25 ms logging threshold. Corpse positions and
+combat events can diverge across the two runs, so the results do not
+attribute those combat hitches to Jolt. Repeated, tick-matched combat
+profiling is the next performance gate. Raw logs: profile-on and profile-off
+under build/ragdoll-contact-check/.
