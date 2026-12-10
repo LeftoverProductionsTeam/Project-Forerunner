@@ -70,6 +70,35 @@ surface/underground entry routes for ordinary multiplayer traversal. Extraction
 adds native faction bindings and recorded flights on that world. The remaining
 standalone evidence below is retained for regression diagnosis.
 
+Private Airlift Operation `c9081b58` / `5a17b129` woke the authored UNSC
+Squad 01 setup in LAN and passed occupied Pelican insertion and field exit.
+The Covenant guest spawned at (1314.544, 579.594, −14.350) and fell to
+z −15.650 approaching upper Deploy (1318.577, 575.534, −14.210).
+The lower gear terminal at (1315.979, 576.253, −15.516) offered no action
+from the tested near side of the wall. Spark needs to verify a continuous
+walk-up route from that guest start to an unobstructed faction deployment
+control, then to a legal Spirit passenger entrance. The native seat radius
+and return settlement gates still apply.
+
+The retained Passenger Hold cache `38674660` / `53bb4657` has a usable
+south-rim approach from the Covenant start (1314.544, 574.048, −14.350).
+Follow the upper south rim east, turn north to Deploy, and approach the
+Spirit's near-side passenger entrance from the upper east doorway. A
+private LAN guest boarded seat 8 at a measured distance of 0.950, flew to
+the field, disembarked and completed the call countdown at control 387.
+This establishes one walk-up route and leaves the northern guest spawn
+from the Airlift run open.
+
+On `38674660`, the occupied Spirit returned with the guest in seat 2
+after the normal recall and boarding. Its final center was (1322.389,
+583.578, −12.812) at rest. The authored home volume spans y 574.000 to
+582.000 and the final go-to target is (1324.600, 578.200, −12.800).
+The final approach needs a physically reachable touchdown inside the
+existing pad, followed by normal cabin exit and settlement proof.
+Capture the actual loaded arrival because the earlier commanded arrival
+used an empty aircraft. The pilot changed from Obey to Alert on the final
+leg. The reason for that transition is still open.
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`

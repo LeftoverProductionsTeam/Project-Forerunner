@@ -21,6 +21,47 @@ Evidence is under `build/zombie-lan-verified-b6172c81/relay-foundry-*`.
 
 ## MegaWorld passenger and encounter acceptance
 
+Private Airlift Operation `c9081b58` / `5a17b129` opened through the normal
+Extraction menus on two Win64 LAN peers using `999178dd`. The UNSC host
+deployed from the gear terminal, boarded Pelican seat 4 with ordinary Use,
+flew to Timberland and disembarked at full health. Squad 01 started its
+authored operation and the field defenders killed the host. The runtime
+recorded the lost reservation and woke the authored abort handler. The run
+ended before the UNSC recall. The Covenant guest fell from z −14.350 to
+−15.650 by the upper Deploy terminal and received no action at the tested
+lower gear terminal approach (1316.245, 575.997, −15.650). Neither craft made
+an occupied return. Evidence is in `build/aircraft-v3-airlift`.
+
+Passenger hold `38674660` / `53bb4657` on Win64 `0b815c4b` let the UNSC
+LAN guest deploy, board seat 4, disembark and complete the field call.
+The guest received the corrected countdown cue. The empty aircraft left
+the authored home approach target (−23.000, 35.000, −13.820) for a flight
+hold at its old contact point (−18.748, 37.749, −14.122). It stalled on the
+ground at (−16.848, 38.419, −15.637), up.k 0.879 with throttle 0.205, past
+the return volume's east edge at x −19.000. No pickup or bank occurred.
+Invader extracted the exact cache's native command list and return volume.
+The seat, movement and call inputs and both peers' logs are retained under
+`build/aircraft-v3-passenger`.
+
+Win64 `bd5fba20` stopped the empty Pelican inside its authored home volume
+on the same `38674660` cache. At tick 9240 its center was
+(−23.887, 38.964, −14.480), with native ground/rest/landed, up.k 0.983,
+zero throttle and the authored home target still recorded. The UNSC player
+boarded seat 4 for insertion, disembarked and finished the recall countdown.
+Patrol fire killed the caller. A redeployment also ended in field combat
+before a second boarding. The player never banked in this run.
+
+In the same private LAN match the Covenant guest deployed from the upper
+south rim, boarded seat 8, landed, disembarked and called evacuation. The
+recalled Spirit reached the pickup and the guest boarded seat 2 with normal
+Use. Host and guest readback tracked the occupied return in BSP 11. At tick
+14970 the Spirit was landed and settled at center (1322.389, 583.578,
+−12.812), beyond the authored north edge at y 582.000. The host withheld
+banking while the guest remained aboard. Evidence is retained under
+`build/aircraft-v3-stophold`. Incremental Windows64 compilation and all 156
+selected pilot, seat and settlement regressions passed. The added control
+failed with the old flight halt restored. Latest and Previous were held.
+
 Win64 `21f795ef` loaded `420ecde6` / `379b5a6f` through the normal
 Extraction host menu with both factions in private LAN. The Covenant guest
 spawned upstairs at (1317.380, 573.997, -14.350) and fell to the lower

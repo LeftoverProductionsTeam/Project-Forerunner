@@ -10,9 +10,16 @@ and other isolated maps as regression fixtures. The original master directives
 remain in scope.
 
 - MegaWorld Extraction needs an authored combined handoff with reliable
-  passenger recall and return, usable faction access, and the missing squad
-  objective binding. Continue runtime work against the existing regional,
-  inventory, and progression systems.
+  passenger recall, occupied return and banking for both factions. Aircraft
+  transport is partially implemented for the flagship. Spark's private Airlift
+  Operation `c9081b58` started the authored UNSC squad operation and passed
+  normal Pelican deployment, boarding, insertion and field exit in private LAN.
+  Passenger Hold `38674660` verified the grounded stop on the empty Pelican
+  and an occupied Spirit insertion, recall and return flight. The Spirit
+  stopped outside its home volume and retained the passenger's unbanked gear.
+  Occupied Pelican evacuation, Spirit settlement, the northern Covenant
+  guest approach and authenticated banking remain open. See the native
+  evidence and Spark contract for the exact spawn and touchdown measurements.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
   owned Demo with the shipped map before changing gameplay. Preserve the working
   carrier spawning and multiplayer AI exchange.
@@ -42,7 +49,8 @@ remain in scope.
 
 Latest runs Win64 `4fed274d1c`, SHA-256
 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`,
-with the released MegaWorld ground preview `fcfe9d44`. The wide-view near
+with the installed Timberline ground preview `0b07627d` / `0e360646`.
+`Previous` retains the `fcfe9d44` / `d7c07e86` ground preview. The wide-view near
 plane restored clipped geometry in Chill Out. The stock Library Monitor
 resumed its deferred route on both co-op peers. This build includes Chupathingy's
 verified mip levels and GoatH1's verified empty encounter iterator. OpenRemix uses the previously verified
