@@ -818,28 +818,66 @@ static enum stowed_weapon_mount stowed_weapon_mount(struct weapon_definition con
 }
 
 static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_index,
-	real_matrix4x3 const *body_nodes, enum stowed_weapon_mount mount, real_matrix4x3 *pose)
+	real_matrix4x3 const *body_nodes, enum stowed_weapon_mount mount,
+	struct weapon_definition const *weapon, real_matrix4x3 const *weapon_nodes,
+	byte const *weapon_permutations, real_matrix4x3 *pose)
 {
 	boolean hip = mount == _stowed_weapon_hip;
 	struct object_marker marker;
 	struct model *model = model_definition_get(model_index);
+	char const *label = weapon->weapon.label;
 	char const *name = hip ? "weapon_hip" : "weapon_back";
-	/* Stock bipeds have no mount markers. Place the grip against the hip
-	   or upper back, with the rifle barrel running down across the torso. */
-	real_point3d offset = hip ? (real_point3d){.x = 0.0f, .y = -0.055f, .z = 0.02f} :
-		(real_point3d){.x = -0.105f, .y = -0.10f, .z = 0.03f};
-	real_vector3d forward = hip ? (real_vector3d){.i = 0.0f, .j = 0.0f, .k = -1.0f} :
-		(real_vector3d){.i = 0.0f, .j = 0.8f, .k = -0.6f};
-	real_vector3d up = hip ? (real_vector3d){.i = 1.0f, .j = 0.0f, .k = 0.0f} :
-		(real_vector3d){.i = 0.0f, .j = 0.6f, .k = 0.8f};
-	real_matrix4x3 anchor, mount_offset;
+	real_point3d offset = hip ? (real_point3d){0.0f, -0.047f, 0.02f} :
+		(real_point3d){-0.109f, -0.10f, 0.045f};
+	real_vector3d forward = hip ? (real_vector3d){0.0f, 0.0f, -1.0f} :
+		(real_vector3d){0.0f, 0.8f, -0.6f};
+	real_vector3d up = hip ? (real_vector3d){1.0f, 0.0f, 0.0f} :
+		(real_vector3d){0.0f, 0.6f, 0.8f};
+	real_matrix4x3 anchor, mount_offset, socket_inverse;
 	short node;
 
 	if (model_get_marker_by_name(model_index, name, unit->object.region_permutations,
 		NULL, NONE, body_nodes, TEST_FLAG(unit->object.flags, _object_mirrored_bit), &marker, 1))
 	{
 		*pose = marker.matrix;
+		/* Pair an authored body socket with a contact marker on the weapon.
+		   Body markers authored for the weapon model origin still work. */
+		if (model_get_marker_by_name(weapon->object.model.index, "weapon_holster", weapon_permutations,
+			NULL, NONE, weapon_nodes, FALSE, &marker, 1))
+		{
+			matrix4x3_inverse(&marker.matrix, &socket_inverse);
+			matrix4x3_multiply(pose, &socket_inverse, pose);
+		}
 		return TRUE;
+	}
+
+	/* Stock profiles use the weapon's grip (its root node) and the animated
+	   body axes. Long barrels run down from the right shoulder. Wider
+	   receivers and sidearms need clearance on their armor-facing side. */
+	if (hip)
+	{
+		if (!_stricmp(label, "pp") || weapon->weapon.weapon_type == _weapon_type_plasma_pistol)
+			offset.x = -0.028f;
+		if (!_stricmp(label, "ne") || weapon->weapon.weapon_type == _weapon_type_needler)
+			offset = (real_point3d){-0.03f, -0.079f, 0.005f};
+	}
+	else if (!_stricmp(label, "sr") || !_stricmp(label, "sg"))
+	{
+		offset = (real_point3d){!_stricmp(label, "sr") ? -0.125f : -0.109f, -0.105f, 0.065f};
+		forward = (real_vector3d){0.0f, 0.6f, -0.8f};
+		up = (real_vector3d){0.0f, 0.8f, 0.6f};
+	}
+	else if (!_stricmp(label, "rl"))
+	{
+		offset = (real_point3d){-0.138f, -0.055f, 0.015f};
+	}
+	else if (!_stricmp(label, "ft"))
+	{
+		offset = (real_point3d){-0.162f, -0.065f, 0.03f};
+	}
+	else if (!_stricmp(label, "pr") || weapon->weapon.weapon_type == _weapon_type_plasma_rifle)
+	{
+		offset = (real_point3d){-0.123f, -0.08f, 0.03f};
 	}
 
 	node = model_find_node(model_index, hip ? "bip01 r thigh" : "bip01 spine1");
@@ -847,16 +885,20 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	{
 		node = model_find_node(model_index, hip ? "bip01 pelvis" : "bip01 spine");
 		if (hip)
-			offset.y = -0.105f;
+			offset.y -= 0.05f;
 	}
 	if (!VALID_INDEX(node, MIN(model->nodes.count, MAXIMUM_NODES_PER_MODEL)))
 		return FALSE;
 
-	/* Use the model's bind-pose axes and follow the animated torso or pelvis. */
+	/* Remove the bind rotations while retaining animated node motion. The
+	   stock held path also uses the root as the grip. Cancel its model
+	   transform so a non-zero weapon root doesn't shift the mount. */
 	matrix4x3_multiply(&body_nodes[node], model_get_default_inverse_matrix(model, node), &anchor);
 	anchor.position = body_nodes[node].position;
 	matrix4x3_from_point_and_vectors(&mount_offset, &offset, &forward, &up);
 	matrix4x3_multiply(&anchor, &mount_offset, pose);
+	matrix4x3_inverse(&weapon_nodes[0], &socket_inverse);
+	matrix4x3_multiply(pose, &socket_inverse, pose);
 	return TRUE;
 }
 
@@ -896,11 +938,14 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 		definition = weapon_definition_get(weapon->definition_index);
 		mount = stowed_weapon_mount(definition);
 		model_index = definition->object.model.index;
-		if (mount == _stowed_weapon_none || TEST_FLAG(drawn_mounts, mount) || model_index == NONE ||
-			!stowed_weapon_pose(unit, body_model, body_nodes, mount, &pose))
+		if (mount == _stowed_weapon_none || TEST_FLAG(drawn_mounts, mount) || model_index == NONE)
 			continue;
 		model = model_definition_get(model_index);
 		if (model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes))
+			continue;
+		model_get_node_matrices(model, nodes, NULL, NULL, NULL);
+		if (!stowed_weapon_pose(unit, body_model, body_nodes, mount, definition, nodes,
+			weapon->object.region_permutations, &pose))
 			continue;
 		radius = weapon->object.bounding_sphere_radius * pose.scale;
 		if (radius <= 0.0f)
@@ -908,7 +953,6 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 		pixels = render_frustum_sphere_diameter_in_pixels(&render.frustum, &pose.position, radius);
 		if (!data->shadow && !render_frustum_sphere_visible(&render.frustum, &pose.position, radius))
 			continue;
-		model_get_node_matrices(model, nodes, NULL, NULL, NULL);
 		for (node = 0; node < model->nodes.count; node++)
 			matrix4x3_multiply(&pose, &nodes[node], &nodes[node]);
 		render_model(model_index, data->shadow ? pixels * 0.3f : pixels,
