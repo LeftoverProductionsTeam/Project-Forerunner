@@ -47,7 +47,7 @@ component validator. Validation of the resulting tree is recorded separately.
 
 ## GoatH1 RT2 review
 
-Current upstream RT2 at [d3edcc5c](https://github.com/OpenH1/goath1/commit/d3edcc5ca716c9273cdede7f3ba155a7a8ea80c5)
+The earlier upstream RT2 pin [d3edcc5c](https://github.com/OpenH1/goath1/commit/d3edcc5ca716c9273cdede7f3ba155a7a8ea80c5)
 keeps the new GPU glow pass off by default and documents an exit crash when
 enabled. Its direct-light visibility and model-reflection fixes belong to LT2's
 Vulkan light buffers and model materials. Forerunner's existing OpenRemix BSP
@@ -61,6 +61,8 @@ MegaWorld and Zombie Apocalypse.
 - LT2 replaces GoatH1's lighting pass behind HALO_LT2=1. It reuses GoatH1's Vulkan geometry and acceleration structures, material and visibility buffers, sky, prepass and compose. Forerunner submits maps, materials and lights to OpenRemix through its C API and composites a shared image through bgfx. The OpenRemix interface does not expose LT2's required inputs or light buffer. GoatH1's 4K performance target uses 1080p internal lighting with DLSS. The reported RTX 4090 figures are not a native-resolution OpenRemix comparison. [GoatH1 LT2 design and benchmark settings](https://github.com/OpenH1/goath1/blob/9c027aab10edabb9ee47acb6644755cb2159500e/docs/lt2.md)
 - Forerunner takes the shared structure culling portion of [644d727c](https://github.com/OpenH1/goath1/commit/644d727cc8472e4ba0cc5ba4ae3cf7e732dbceb2), an LT2 ancestor. It reuses fog-clamped source box results inside each cluster and rejects an empty facing cone before calculating distance. Resident BSP and portal selection rules retain their existing semantics. Windows x64 compiled and 53 culling cases plus 37 negative controls passed.
 - Matched Windows 3840×2160 runs on RTX 4070 Ti, 621.40, used stock Blood Gulch and Chill Out with identical maps, SDL and OpenRemix binaries, native resolution, AA off, and 2 path samples per frame. Mean FPS before/after was 120.00/120.00 in raster for both scenes (paced), 9.68/9.85 in OpenRemix Path on Blood Gulch, and 25.80/26.42 on Chill Out. One eight-second sample per scene and mode is insufficient to establish a speedup. The lighting pass is unchanged. Evidence is in the existing build/pathtrace-queued-qa area under rt2-before and rt2-after.
+
+- Follow-up at [GoatH1 master 28f7932d](https://github.com/OpenH1/goath1/commit/28f7932d41f377c666356ee811639ffb9936d114): Forerunner adapts the first-person flashlight emitter placement and collision clearance from [d00bc7b4](https://github.com/OpenH1/goath1/commit/d00bc7b4de) and [c59aecdfd](https://github.com/OpenH1/goath1/commit/c59aecdfd20ba86c9b9840d3ea0522d8fb551a78) to OpenRemix. It reuses the local unit's native flashlight, its cone and the camera aim ray. LT2 glass, reflection and bake changes require its own GPU material, visibility and lighting buffers.
 
 ## Optional path tracing source audit
 

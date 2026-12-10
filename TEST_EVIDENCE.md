@@ -4250,3 +4250,23 @@ dead on both peers and one had a shared live movement sample. All three final
 deaths were visible on both. The quicker second-wave kill fell between
 the guest's living samples. See the logs, actor-agreement.json, and captured
 host/guest Victory screens in `build/spark-authored-ai-fired/`.
+
+## 10 December - GoatH1 flashlight placement in Ray and Path Tracing
+
+Win64 `e6a008cd14` adapts the flashlight emitter clearance from GoatH1
+`c59aecdfd2`. The existing first-person native light supplies the cone. Two
+read-only collision queries keep the traced emitter on the camera's side of
+an obstruction and aim it at the visible surface under the crosshair.
+Classic uses the original light submission.
+
+The incremental build passed. Existing build, lighting configuration and
+structure visibility checks passed 24 with one skip. The extracted production
+pose function passed open, blocked and near-contact clearance cases. Native
+Chill Out `81819e9d` ran Classic, direct Ray Tracing and Path Tracing on
+Vulkan. The traced runs imported and composited OpenRemix frames, turned on
+the flashlight with Q, walked and crouched near a wall, and exited cleanly.
+Both traced release checks used the installed OpenRemix DLL `08ae81ce`.
+The paired receipts and captures are in
+`build/ragdoll-contact-check/goat-{ray,path}-installed-provider/` and the
+Classic receipt is in `goat-classic-release/`. Latest was promoted with
+SHA-256 `9e41644b04f58ae0dcfb87b622b5fd5e69ffb0d3b2fe4bae5b877dab547d029f`.
