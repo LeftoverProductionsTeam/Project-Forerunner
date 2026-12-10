@@ -104,6 +104,31 @@ recall. Native gear settled as a loss with zero stash, reservation,
 escrow or extraction credit. Logs and gear readback are under
 `build/aircraft-v3-unsc-coop-combined`.
 
+On the same combined cache and runtime, the host left the occupied
+Pelican near (-13.595, 46.448, -17.855), walked west beneath the guard
+ridge and used control 386 (`extraction_pelican_activate`). Both guards
+remained alive. The host completed the ten-second call at full health
+and shields. The empty aircraft accepted `pt_pelican_home` #5, p2
+(-18.800, 35.000, -9.500), but never reached #6 or started
+`pt_pelican_recall`. It remained in native ground contact near
+(-18.3, 49.2, -15.0), with zero throttle, through tick 11310. The
+previous control 382 is `extraction_unsc_ground_call`. The stall
+precedes the pickup and is separate from the earlier combat loss.
+Evidence is under `build/aircraft-v3-unsc-combined-native-combat`.
+
+The isolated combined derivative `d872177c` / `61599676` replaced only
+command 2 of `pt_pelican_hold` with native wait and resealed the cache.
+The same runtime held at the Timberland insertion and allowed seat exit
+inside the pickup volume. The empty Pelican reached `pt_pelican_home`
+#7 and settled inside the hub at (-23.886, 38.967, -14.481), up.k 0.983
+and zero motion. The first run on this derivative ended in patrol fire
+before call activation. After respawn, another attempt reached the
+parked Pelican at the hub under fire and died before boarding. The hull
+remained in the pad with zero motion. The derivative passed the earlier
+empty home leg. The combined pickup and bank remain open. Native
+command traces and the byte readback are under
+`build/aircraft-v3-unsc-combined-native-wait`.
+
 On passenger-only `73baf6b0` / `6f6ca02d` with two Win64 `bd5fba20`
 LAN peers connected, the UNSC host deployed, inserted, recalled at
 control 386, boarded seat 1 for evacuation and returned. The host's

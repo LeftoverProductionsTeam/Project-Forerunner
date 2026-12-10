@@ -116,10 +116,14 @@ approach, so the cause of the earlier 1.58-unit miss remains open.
 On combined `420ecde6` / `379b5a6f`, the occupied UNSC Pelican settled at
 (-12.113, 47.514, -15.560). The UNSC host exited at (-11.493, 46.765,
 -17.621) and reached control 382 before Timberland patrol fire ended
-the run. Retest a continuous insertion-to-recall route with the authored
-guards active and verify which field control and zone are intended. The
-passenger-only parent isolated the occupied transport loop. Combined
-recall and banking still need gameplay acceptance.
+the run. The exact-cache retry used the west approach beneath the active
+guard ridge and completed the call at control 386
+(`extraction_pelican_activate`) at full health. Control 382 is the
+ground-extraction call. The empty Pelican then remained grounded near
+(-18.3, 49.2, -15.0) on `pt_pelican_home` #5, targeting p2
+(-18.800, 35.000, -9.500). It never reached command #6 or started recall.
+Check the empty departure corridor with the existing pilot commands and
+authored scenery intact. Keep the field and hub validation gates.
 
 The passenger-only parent banks a returned Pelican, then the authored
 `pt_pelican_hold` command list fails on command 2 (`loop always` with
@@ -132,8 +136,11 @@ recognizes the native wait as a parked pilot order. Preserve the native
 landing, seat and settlement gates. The isolated `904a17ed` derivative
 verified the native wait through an occupied guest bank, normal exit and
 a second occupied insertion with the reissued rifle in the same LAN
-match. Verify the equivalent change on the next combined Spark export
-with patrols active.
+match. The isolated combined derivative `d872177c` also held the insertion
+and passed the empty home leg with the guards present. The player died
+before recall on that derivative. Export the native wait on the combined
+map and verify the foot route to control 386 and pickup with the patrols
+active.
 
 ### Compact world boundary construction
 

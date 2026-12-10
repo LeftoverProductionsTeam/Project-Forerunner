@@ -25,8 +25,11 @@ remain in scope.
   redeployment after a LAN process restart. A private native-wait derivative
   verified synchronized remote boarding, a single UNSC session bank and
   same-match reinsertion with the reissued rifle.
-  Spark needs to export the Pelican hold correction and verify the combined
-  field route with its patrols. Combined-map banking, Spirit settlement,
+  The unchanged combined map accepted the recall call at full health
+  while the empty Pelican stalled on home command 5. A combined derivative
+  using the native wait cleared that leg. Spark needs the wait in the
+  combined export and a repeat of the field-to-pickup flow with patrols.
+  Combined-map banking, Spirit settlement,
   the northern Covenant guest approach and authenticated guest persistence
   remain open. See the test evidence and Spark contract for the route and
   exact command change.
