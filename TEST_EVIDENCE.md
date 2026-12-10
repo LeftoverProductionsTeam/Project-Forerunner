@@ -4203,3 +4203,29 @@ on D3D11 host and OpenGL guest. Build and network startup checks passed 17
 cases with one skip. The extra unit-owner test fails to compile because it
 lacks stubs for two existing calls in players.c. That source and harness
 match `1f1975f643`. Managed promotion verified the installed hash.
+
+The supplied reference prompted a higher, steeper assault-rifle carry and a
+closer stock pistol fit. Windows64 `b11c49b6e7` passed the same stock map in
+D3D11 with movement, crouch, and switch-back input and exited normally.
+`build/holster-release-smoke/holster-reference-fit.jpg` and `reference-01.png`
+through `reference-03.png` are from that exact build. Latest was promoted with
+SHA-256 `5119aa166310a116e9f1128d7b80d977ca7902b1238047906fe06874b0b82947`.
+
+## 10 December - Spark-authored Firefight in native co-op
+
+Win64 `b11c49b6e7` ran the retained Spark CE609 facing/HUD fixture
+`87b6401da8afb785437dea16682acb9e6b02417ddb63b311178b1b0e6e327dd1`.
+Its compiled gs_firefight owned the waves, and the runtime suppressed the
+built-in director. The default per-player co-op policy produced two opening
+actors. With Extra Enemies None, the existing fixed-count policy, the
+controller spawned one Grunt and then two. D3D11 host and OpenGL guest walked
+the native floor and fired finite pistol ammunition through gameplay input.
+Both displayed Victory. No test command created, damaged or killed actors.
+
+The existing actor comparator passed 36 snapshot pairs and 19 per-unit
+comparisons. Maximum paired position difference was 0.089 world units.
+At the one-second sampling cadence, two actors were seen alive, damaged and
+dead on both peers and one had a shared live movement sample. All three final
+deaths were visible on both. The quicker second-wave kill fell between
+the guest's living samples. See the logs, actor-agreement.json, and captured
+host/guest Victory screens in `build/spark-authored-ai-fired/`.

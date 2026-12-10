@@ -1916,6 +1916,28 @@ complete message at a word boundary. Both maps kept the built-in
 director off. These checks cover offline native play; co-op and human-player
 acceptance remain open. Menu admission still uses the existing cache catalogs.
 
+Win64 `b11c49b6e7` verified the Spark-authored CE609 cache
+`87b6401da8afb785437dea16682acb9e6b02417ddb63b311178b1b0e6e327dd1`
+on two private co-op peers. Use the existing native encounter/squad editor
+for actor variants, starts, facing, counts and patrols, and the compiled
+HaloScript controller for wave activation. An authored controller owns those
+spawns. The built-in Firefight director must be off. For fixed authored counts
+use the existing Extra Enemies setting None (`network.coop_enemies_mode=none`);
+Firefight's Authored Encounter entry already selects None. A directly launched
+private co-op test must opt into that same setting. With the normal co-op
+per-player default, the configured one-Grunt opening produced two.
+
+Keep the existing mode receipt and identify the exact native cache, variant,
+encounter/squad, owning BSP, starts and chosen scaling policy in the handoff.
+The paired test used a D3D11 host and OpenGL guest, one opening Grunt, then two
+in the second wave. Native actor identity, live movement, damage and death
+agreed within the existing comparator's limits. Both displayed Victory.
+See `build/spark-authored-ai-fired/actor-agreement.json` and the victory frames.
+This accepts one authored co-op workflow. Other authored maps and modes need
+their own gameplay check. Legacy Zombie Apocalypse keeps its existing owner,
+settings and regression evidence.
+
+
 Forerunner's finite host director may select an original loaded Zombie variant
 and native spawn location once compatible source exists. It remains separate
 from Spark's `gs_firefight` HaloScript controller: select exactly one wave owner.

@@ -34,9 +34,14 @@ remain in scope.
   Keep authenticated multiplayer and the authored aircraft operation open.
 - **Earlier Survival and Firefight checkpoint.** Preserve original Zombie Apocalypse fidelity, then polish Survival and Firefight.
 - **Unified runtime checkpoint.** Complete the remaining scope and preserve classic support.
+- **Native Spark AI spawning.** Implemented and verified for the bounded
+  CE609 authored Firefight on two Windows64 peers. Native actors, squads,
+  placement, and host replication are the reuse path. Other supported-mode
+  handoffs still need their own acceptance. See the existing Spark contract
+  for fixed-count co-op launch settings and the exact evidence.
 
-Latest runs Win64 `745e2bd39c`, SHA-256
-`23d0c31fe85d481a8e3540fba969c466d89d9cb9b64f5825bd26ebb9e194f62a`,
+Latest runs Win64 `b11c49b6e7`, SHA-256
+`5119aa166310a116e9f1128d7b80d977ca7902b1238047906fe06874b0b82947`,
 with the released MegaWorld ground preview `fcfe9d44`. This increment verifies
 stock static holster placement through movement and switching in Blood Gulch.
 A reach-and-draw animation and custom-rig coverage remain open. Classic terrain
