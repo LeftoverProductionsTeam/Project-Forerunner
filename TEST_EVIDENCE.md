@@ -129,6 +129,22 @@ empty home leg. The combined pickup and bank remain open. Native
 command traces and the byte readback are under
 `build/aircraft-v3-unsc-combined-native-wait`.
 
+Before the match-end fix, two UNSC peers on the same combined derivative
+entered postgame at match start, after native Extraction admission. Win64
+`ad6960b2` lets admitted Extraction own its end conditions. Both UNSC peers
+stayed in the match, used Deploy and boarded the same Pelican in seats 4
+and 1. Both peers reported that hull and both seats through insertion.
+The hull settled at (-28.918, 47.181, -16.370), up.k 0.952 and zero motion.
+Both exited with normal Action. The host used control 386 and reached
+EVAC SIGNAL READY at (-25.758, 47.876, -17.207). The empty Pelican spent
+about a minute in contact near the hub before lifting. Timberland patrol
+fire killed both players before pickup and both reservations settled as
+losses. Live-patrol boarding after recall and banking on the combined
+map remain open. The incremental Windows64 build passed. The two
+existing harness suites had 451 passes and 14 unrelated failures,
+each reproduced using the unchanged master copy of game_engine.c.
+Evidence is under `build/aircraft-v3-unsc-combined-native-wait/coop-acceptance`.
+
 On passenger-only `73baf6b0` / `6f6ca02d` with two Win64 `bd5fba20`
 LAN peers connected, the UNSC host deployed, inserted, recalled at
 control 386, boarded seat 1 for evacuation and returned. The host's
@@ -166,6 +182,29 @@ Pelican settled at the field (up.k 0.953, zero motion) and the guest
 exited using ordinary Action. The host logged one bank across the
 match. The guest HUD capture, peer comparison and byte-diff receipt
 are in `build/aircraft-v3-unsc-coop-native-wait`.
+
+On the exact passenger native-wait derivative `904a17ed` / `b81ca182`,
+Win64 `ad6960b2` carried two UNSC players using ordinary controls. Both
+peers agreed on Pelican `e7f403a1` and seats 4 and 1 for insertion and the
+occupied return. Both completed the ten-second call and each banked one
+weapon and one frag. The guest received one LAN session bank. The host's
+checksum and saved-profile owner matched, with one extraction, 25
+credits and no remaining escrow. Waiting and normal seat exit left that
+record unchanged. Both players used Deploy again with the rifle and frag.
+The host's new reservation held one weapon and one frag, and its credits
+and extraction count stayed unchanged. The guest had zero durable files.
+All 49 gear and native persistence tests passed.
+
+The same trial exposed a second-flight blocker. The Pelican continued to
+move with zero throttle after banking near the north edge of
+`pelican_return`. By tick 18300 it was at rest with native landed state
+at center (-21.930, 41.015, -16.135), 1.615 units north of y 39.400.
+The host approached within 1.25 horizontal units of the parked hull and
+normal Action offered no seat. Both runs were redeployed, but no second
+flight occurred in this trial. The previous guest-only second flight
+remains verified. The exact pad and command readback, matched peer
+traces, and gear records are under
+`build/aircraft-v3-unsc-combined-native-wait/passenger-acceptance`.
 
 Win64 `21f795ef` loaded `420ecde6` / `379b5a6f` through the normal
 Extraction host menu with both factions in private LAN. The Covenant guest

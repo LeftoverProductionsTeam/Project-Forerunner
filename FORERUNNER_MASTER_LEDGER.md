@@ -29,10 +29,14 @@ remain in scope.
   while the empty Pelican stalled on home command 5. A combined derivative
   using the native wait cleared that leg. Spark needs the wait in the
   combined export and a repeat of the field-to-pickup flow with patrols.
-  Combined-map banking, Spirit settlement,
-  the northern Covenant guest approach and authenticated guest persistence
-  remain open. See the test evidence and Spark contract for the route and
-  exact command change.
+  The same-faction match-end fix passed a private two-UNSC run on the
+  passenger derivative with an occupied return, one bank per player and
+  both gear reissues. The Pelican drifted 1.615 units past the authored
+  north pad edge after that bank and stayed locked for the second flight.
+  Combined live-patrol banking, stable Pelican reboarding, Spirit
+  clearance and settlement, the northern Covenant guest approach and
+  authenticated guest persistence remain open. See the test evidence and
+  Spark contract for the exact route and pad observations.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
   owned Demo with the shipped map before changing gameplay. Preserve the working
   carrier spawning and multiplayer AI exchange.

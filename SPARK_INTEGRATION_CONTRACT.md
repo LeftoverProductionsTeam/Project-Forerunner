@@ -142,6 +142,27 @@ before recall on that derivative. Export the native wait on the combined
 map and verify the foot route to control 386 and pickup with the patrols
 active.
 
+Two UNSC peers on the combined native-wait derivative with Win64
+`ad6960b2` both deployed and rode the same Pelican to Timberland. The host
+completed control 386 from (-25.758, 47.876, -17.207). Both were lost to
+patrol fire while the empty craft was returning. The authored test still
+needs a protected approach and a place to wait for pickup with the live
+patrols, followed by occupied return and banking. Keep the native wait
+and existing return gates. Covenant Spirit clearance remains open.
+
+On passenger-only native wait `904a17ed` / `b81ca182`, Win64
+`ad6960b2` verified two occupied UNSC seats through return, one bank per
+player, normal egress and both gear reissues. The Pelican crossed the
+north boundary after the bank while throttle stayed zero. Compiled
+`pelican_return` row 30 starts at (-27.000, 31.400, -16.120) and measures
+(8.000, 8.000, 4.000). It stopped at center (-21.930, 41.015, -16.135)
+with native ground/rest/landed and no eligible seat. The pad's north limit
+is y 39.400. The final native `pt_pelican_home` command points toward
+(-30, 35, -13.820) from the touchdown target (-23, 35, -13.820).
+Validate the final occupied approach and parking on the existing pad
+through both players' exit and next boarding. Keep the valid native wait,
+and preserve the existing seat and settlement gates.
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`
