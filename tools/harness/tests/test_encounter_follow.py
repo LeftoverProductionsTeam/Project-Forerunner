@@ -26,7 +26,17 @@ def generated(fault=None):
     effect_part = function(effects, 'effect_generate_part')
     damage_part = effect_part[effect_part.index('case DAMAGE_EFFECT_DEFINITION_TAG:'):
                               effect_part.index('case LIGHT_DEFINITION_TAG:')]
+    actions = read('source/ai/actions.c')
+    moving = read('source/ai/actor_moving.c')
+    obey = read('source/ai/action_obey.c')
+    patrol = '\n'.join([function(moving, 'actor_get_navigation_bsp'),
+                        function(obey, 'action_obey_command_list_waits_for_bsp'),
+                        function(obey, 'action_obey_command_list_setup'),
+                        function(actions, 'actor_action_handle_pending_command_list')])
+    if fault == 'foreground-patrol':
+        patrol = mutated(patrol, 'bsp != actor_get_navigation_bsp(actor)', 'bsp != global_structure_bsp_index_get()')
     return (
+        ('patrol_commands.inc', patrol),
         ('limits.inc', '#define MAXIMUM_FOLLOW_TARGET_UNITS %d\n#define NUMBER_OF_FIRING_POSITION_GROUP_INDICES %d\n' % (
             constant(source, 'MAXIMUM_FOLLOW_TARGET_UNITS'), constant(source, 'NUMBER_OF_FIRING_POSITION_GROUP_INDICES')) +
          enum_with(definitions, 'NUMBER_OF_SQUAD_FLAGS') + '\n' +
@@ -82,4 +92,16 @@ def test_encounter_follow(case):
 @pytest.mark.parametrize('fault,case', [('last', 'nearest'), ('dead', 'death-respawn'), ('enemy', 'opposing-nearer')])
 def test_encounter_follow_negative(fault, case):
     status, output = run(build('encounter_follow', generated(fault)), case)
+    assert status == CHECK_FAILED, output
+
+
+@pytest.mark.parametrize('case', ['patrol-coop', 'patrol-ownership', 'patrol-replace',
+                                  'patrol-native-delay', 'patrol-solo'])
+def test_pending_patrol(case):
+    status, output = run(build('encounter_follow', generated()), case)
+    assert status == 0, output
+
+
+def test_pending_patrol_rejects_foreground_only():
+    status, output = run(build('encounter_follow', generated('foreground-patrol')), 'patrol-ownership')
     assert status == CHECK_FAILED, output

@@ -1060,6 +1060,9 @@ boolean actor_action_handle_pending_command_list(
 	{
 		boolean blocked = FALSE;
 
+		if (action_obey_command_list_waits_for_bsp(actor, actor->state.command_list_index))
+			return FALSE;
+
 		if (!actor->state.command_list_immediate &&
 			(actor->state.mode == 0 || actor_action_deny_transition(actor_index)))
 		{

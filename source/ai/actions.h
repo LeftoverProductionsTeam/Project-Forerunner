@@ -551,6 +551,10 @@ void action_alert_flush_structure_indices(
 
 /* ---------- prototypes/ACTION_OBEY.C */
 
+struct actor_datum;
+boolean action_obey_command_list_waits_for_bsp(
+	struct actor_datum const *actor,
+	short command_list_index);
 boolean action_obey_command_list_setup(
 	long actor_index,
 	short command_list_index,

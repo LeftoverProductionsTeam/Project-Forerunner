@@ -270,6 +270,7 @@ symbols in this file:
 #include "units/unit_definitions.h"
 #include "units/biped_definitions.h"
 #include "memory/data.h"
+#include "network_coop.h"
 #include "units/units.h"
 
 /* ---------- constants */
@@ -448,6 +449,27 @@ static void action_obey_individual_update(
 
 /* ---------- public code */
 
+/* The actor can navigate a resident BSP even when another BSP is foreground.
+ * Retrying a scripted order must never borrow another actor's navigation scene. */
+boolean action_obey_command_list_waits_for_bsp(
+	struct actor_datum const *actor,
+	short command_list_index)
+{
+	struct scenario *scenario = global_scenario_try_and_get();
+	struct ai_command_list_definition const *command_list;
+	short bsp;
+
+	if (!scenario || !VALID_INDEX(command_list_index, scenario->ai_command_lists.count) ||
+		(!network_coop_active() && !network_regional_independent_bsp_ready()))
+		return FALSE;
+
+	command_list = TAG_BLOCK_GET_ELEMENT(
+		&scenario->ai_command_lists, command_list_index, struct ai_command_list_definition);
+	bsp = command_list->runtime_structure_bsp_reference_index;
+	return VALID_INDEX(bsp, scenario->structure_bsp_references.count) &&
+		(bsp != actor_get_navigation_bsp(actor) || !scenario_structure_bsp_try_and_get(bsp));
+}
+
 boolean action_obey_command_list_setup(
 	long actor_index,
 	short command_list_index,
@@ -486,6 +508,20 @@ boolean action_obey_command_list_setup(
 				actor->state.command_list_index = command_list_index;
 			}
 		}
+		else if (action_obey_command_list_waits_for_bsp(actor, command_list_index))
+		{
+			if (actor->state.command_list_index != command_list_index ||
+				!actor->state.command_list_immediate)
+			{
+				error(_error_silent,
+					"co-op: command list %s waits for structure bsp %d (actor bsp %d)",
+					command_list->name,
+					command_list->runtime_structure_bsp_reference_index,
+					actor_get_navigation_bsp(actor));
+			}
+			actor->state.command_list_index = command_list_index;
+			actor->state.command_list_immediate = TRUE;
+		}
 		else if (command_list->runtime_structure_bsp_reference_index != NONE &&
 			command_list->runtime_structure_bsp_reference_index != actor_get_navigation_bsp(actor))
 		{
@@ -498,6 +534,12 @@ boolean action_obey_command_list_setup(
 		{
 			state_data->command_list_index = command_list_index;
 			success = TRUE;
+			/* A new executable order supersedes an earlier deferred script order. */
+			if (actor->state.command_list_immediate)
+			{
+				actor->state.command_list_index = NONE;
+				actor->state.command_list_immediate = FALSE;
+			}
 		}
 	}
 

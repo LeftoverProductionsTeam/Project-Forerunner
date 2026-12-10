@@ -26,13 +26,19 @@ struct tag_block { long count; void *address; };
 struct squad_definition { char name[32]; unsigned long flags; short platoon_index; unsigned long firing_position_groups[8]; };
 struct firing_position_definition { real_point3d position; short group_index; };
 struct encounter_definition { char name[32]; struct tag_block squads, platoons, firing_positions; short runtime_structure_bsp_reference_index; };
-struct scenario { struct tag_block ai_encounters, structure_bsp_references; short type; };
+struct scenario { struct tag_block ai_encounters, structure_bsp_references, ai_command_lists; short type; };
+struct ai_command_list_definition { char name[32]; short runtime_structure_bsp_reference_index; unsigned long flags; };
+struct obey_state_data { short command_list_index; boolean initiative, allow_looking, allow_communication; };
+struct action_state_data { struct obey_state_data obey; };
 struct squad_datum { short current_count; boolean automatic_migration_target; };
 struct platoon_datum { boolean defending; };
 struct encounter_datum { short follow_target_type, squad_count, team_index, current_count; long follow_target_unit_index, follow_target_ai_index; real follow_target_distance; short remain_active_timer; long last_active_time; boolean active; };
 struct actor_datum {
- struct { short squad_index,disconnected_squad_index; long unit_index,swarm_unit_index,encounter_index,disconnected_encounter_index; boolean active,encounterless,swarm,erase_next_tick; short swarm_unit_count; long last_active_time; } meta;
- struct { short mode; } state;
+ struct { short squad_index,disconnected_squad_index; long unit_index,swarm_unit_index,encounter_index,disconnected_encounter_index; boolean active,encounterless,swarm,erase_next_tick; short swarm_unit_count,swarm_cache_index; long last_active_time; } meta;
+ struct {
+  short mode, command_list_index;
+  boolean command_list_immediate;
+ } state;
  struct { struct { real_point3d body_position; } position; } input;
 };
 struct unit_datum {
@@ -168,7 +174,99 @@ static void encounter_iterator_new(struct encounter_iterator *iterator,boolean a
 static struct encounter_datum *encounter_iterator_next(struct encounter_iterator *iterator)
 { return ++iterator->index==0 ? &encounter : NULL; }
 #define object_datum unit_datum
+static boolean coop_active, patrol_transition_denied;
+static short last_patrol, patrol_starts;
+static boolean network_coop_active(void) { return coop_active; }
+static boolean actor_action_deny_transition(long actor_index)
+{ (void)actor_index; return patrol_transition_denied; }
+static void actor_look_secondary_stop(long actor_index) { (void)actor_index; }
+/* The no-cache warning has no actor description in this fixture. */
+#define ai_debug_describe_actor(index,encounter,short_name,buffer,size) ((buffer)[0] = 0)
+#define action_obey_individuals_iterate(actor,setup,state,proc,context) ((void)(context))
+#define _ai_command_list_allow_initiative_bit 0
+#define _ai_command_list_allow_targeting_bit 1
+#define _ai_command_list_disable_looking_bit 2
+#define _ai_command_list_disable_communication_bit 3
+#define _actor_action_obey 1
+static void actor_action_change(long index, short action, struct action_state_data *state)
+{
+ CHECK(index == 0x20000 && action == _actor_action_obey, "unexpected action change");
+ last_patrol = state->obey.command_list_index;
+ patrol_starts++;
+}
 #include "under_test.inc"
+#include "patrol_commands.inc"
+
+static int test_patrol_command(char const *case_name)
+{
+ static struct ai_command_list_definition commands[] = {
+  {"floor two", 1, 0}, {"floor one", 0, 0}, {"unbound", NONE, 0}, {"invalid BSP", 5, 0}
+ };
+ struct actor_datum *actor = &actors[0];
+ struct obey_state_data order;
+ scenario.ai_command_lists = (struct tag_block){4, commands};
+ scenario.structure_bsp_references.count = 2;
+ actor->meta.unit_index = unit_handles[0] = 0x30000;
+ actor->state.mode = 1;
+ actor->state.command_list_index = NONE;
+ unit_bsp = resident_bsp = global_structure_bsp_index = 0;
+
+ if (!strcmp(case_name, "patrol-coop")) {
+  coop_active = TRUE;
+  CHECK(!action_obey_command_list_setup(0x20000, 0, &order), "wrong floor ran immediately");
+  CHECK(actor->state.command_list_index == 0 && actor->state.command_list_immediate, "missing order was dropped");
+  CHECK(!actor_action_handle_pending_command_list(0x20000) &&
+        !actor_action_handle_pending_command_list(0x20000) && actor->state.command_list_index == 0,
+        "retry consumed the waiting order");
+  unit_bsp = resident_bsp = global_structure_bsp_index = 1;
+  CHECK(actor_action_handle_pending_command_list(0x20000) && patrol_starts == 1 && last_patrol == 0,
+        "original order failed to resume on its floor");
+  CHECK(!actor_action_handle_pending_command_list(0x20000) && patrol_starts == 1 &&
+        actor->state.command_list_index == NONE && !actor->state.command_list_immediate,
+        "resumed order was not consumed exactly once");
+ } else if (!strcmp(case_name, "patrol-ownership")) {
+  regional_ready = TRUE;
+  unit_bsp = 1;
+  CHECK(!action_obey_command_list_setup(0x20000, 0, &order), "unavailable navigation scene was used");
+  CHECK(!actor_action_handle_pending_command_list(0x20000) && actor->state.command_list_index == 0,
+        "the actor's unavailable scene dropped its order");
+  resident_bsp = 1;
+  unit_bsp = 0;
+  CHECK(!actor_action_handle_pending_command_list(0x20000), "other actor's resident BSP admitted the order");
+  unit_bsp = 1;
+  CHECK(global_structure_bsp_index == 0 && actor_action_handle_pending_command_list(0x20000),
+        "the resident actor BSP did not resume under a different foreground BSP");
+ } else if (!strcmp(case_name, "patrol-replace")) {
+  coop_active = TRUE;
+  CHECK(!action_obey_command_list_setup(0x20000, 0, &order), "unexpected old order admission");
+  unit_bsp = resident_bsp = 1;
+  CHECK(action_obey_command_list_setup(0x20000, 2, &order) && order.command_list_index == 2,
+        "unbound replacement was refused");
+  CHECK(actor->state.command_list_index == NONE && !actor_action_handle_pending_command_list(0x20000),
+        "the old order replayed after its replacement");
+ } else if (!strcmp(case_name, "patrol-native-delay")) {
+  coop_active = TRUE;
+  actor->state.command_list_index = 0;
+  patrol_transition_denied = TRUE;
+  CHECK(!actor_action_handle_pending_command_list(0x20000) && actor->state.command_list_index == 0,
+        "pending spawn order failed to wait for its scene");
+  unit_bsp = resident_bsp = 1;
+  CHECK(!actor_action_handle_pending_command_list(0x20000) && actor->state.command_list_index == 0,
+        "ordinary pending order bypassed its existing transition delay");
+  patrol_transition_denied = FALSE;
+  CHECK(actor_action_handle_pending_command_list(0x20000) && patrol_starts == 1, "spawn order never ran");
+ } else {
+  CHECK(!strcmp(case_name, "patrol-solo"), "unknown patrol case");
+  CHECK(!action_obey_command_list_setup(0x20000, 0, &order) && actor->state.command_list_index == NONE,
+        "solo wrong-BSP behavior changed");
+  coop_active = TRUE;
+  CHECK(!action_obey_command_list_setup(0x20000, 3, &order) && actor->state.command_list_index == NONE,
+        "invalid BSP was queued");
+  CHECK(action_obey_command_list_setup(0x20000, 1, &order) && order.command_list_index == 1,
+        "valid local BSP route was rejected");
+ }
+ return 0;
+}
 typedef unsigned long tag;
 enum {OBJECT_DEFINITION_TAG=1,DAMAGE_EFFECT_DEFINITION_TAG,SOUND_DEFINITION_TAG};
 enum {_effect_environment_anywhere,_effect_environment_air,_effect_environment_water,_effect_environment_vacuum};
@@ -270,6 +368,8 @@ static struct {struct {real motion_sensor_range;} defaults;} radar_hud={{15}}, *
 int main(int argc,char **argv)
 {
  char const *case_name=argc>1?argv[1]:"";short i,expected=0;
+ if (!strncmp(case_name, "patrol-", 7))
+  return test_patrol_command(case_name);
  scenario.ai_encounters.count=1;scenario.ai_encounters.address=&definition;
  if(!strcmp(case_name,"regional-motion-sensor"))
  {
