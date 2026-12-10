@@ -64,6 +64,22 @@ MegaWorld and Zombie Apocalypse.
 
 - Follow-up at [GoatH1 master 28f7932d](https://github.com/OpenH1/goath1/commit/28f7932d41f377c666356ee811639ffb9936d114): Forerunner adapts the first-person flashlight emitter placement and collision clearance from [d00bc7b4](https://github.com/OpenH1/goath1/commit/d00bc7b4de) and [c59aecdfd](https://github.com/OpenH1/goath1/commit/c59aecdfd20ba86c9b9840d3ea0522d8fb551a78) to OpenRemix. It reuses the local unit's native flashlight, its cone and the camera aim ray. LT2 glass, reflection and bake changes require its own GPU material, visibility and lighting buffers.
 
+## 10 December rendering, lighting and AI placement review
+
+Compared Forerunner `c00719eafd` with [Chupathingy `ca96c447`](https://github.com/ChupathingyCE/chupathingyce/commit/ca96c4478f9a0cfdd8629bb8045a640d60b7728f),
+[GoatH1 `28f7932d`](https://github.com/OpenH1/goath1/commit/28f7932d41f377c666356ee811639ffb9936d114),
+[OpenCE `d75a850e`](https://github.com/OpenCommunityEdition/OpenCE/commit/d75a850e1342ecfa7365fec55d383773cc3d4b30)
+and [Fractum's OpenCE `fd9cb577`](https://github.com/FractumSeraph/OpenCE/commit/fd9cb5777e18517d01797271d2ea51645f734013).
+These findings are source comparisons.
+
+| Capability | Status and reuse decision |
+| --- | --- |
+| Classic bgfx texture mip levels | Implemented upstream and absent locally. [Chupathingy `a36253f0`](https://github.com/ChupathingyCE/chupathingyce/commit/a36253f0c8) preserves the stored level count, fixing a reported loss of distant foliage in Silent Cartographer and Timberland. Forerunner's `bg_texture_upload` still fills through 1x1 by copying compressed blocks or downsampling decoded pixels. Adapt the explicit level-count allocation while retaining PC multipurpose decoding and cube-face ordering. A matched foliage view on Vulkan and D3D11 with OpenGL as a reference would verify the result. |
+| Native AI placement and routes | Already implemented and verified for the [Spark CE609 two-peer Firefight fixture](TEST_EVIDENCE.md#10-december---spark-authored-firefight-in-native-co-op). [Chupathingy `4e4d07a6`](https://github.com/ChupathingyCE/chupathingyce/commit/4e4d07a6e7) provides Forge-authored sidecar routes. Our creator workflow uses Spark's native encounters, squads and patrols. [GoatH1 `7552d9e5`](https://github.com/OpenH1/goath1/commit/7552d9e5ef) defers a scripted patrol until its BSP loads. Forerunner checks the actor's navigation BSP, so an adaptation needs the actor's BSP ownership and a reproduced cross-BSP route failure. |
+| Empty AI script references | Implemented upstream and absent locally. [GoatH1 `14e17c4a`](https://github.com/OpenH1/goath1/commit/14e17c4af0) initializes the native actor iterator to empty. In Forerunner, an invalid encounter can leave `next_actor_index` unset while the next call still reads it. This fix belongs in the existing iterator and preserves authored spawn counts and placement selection. |
+| OpenSauce directional lightmaps | Implemented upstream and absent locally. [Chupathingy `c035ae06`](https://github.com/ChupathingyCE/chupathingyce/commit/c035ae06a1) loads per-BSP lightmap and sky sets. [`17d60571`](https://github.com/ChupathingyCE/chupathingyce/commit/17d605713b) samples the three directional maps on bgfx for opted-in OpenSauce materials. A compatible OpenSauce fixture is needed to verify this feature. The Classic terrain defect uses a standard lightmap and still awaits its original-runtime reference. |
+| OpenCE lighting | The [modern-lighting port](https://github.com/OpenCommunityEdition/OpenCE/commit/07a00a1c4f) and [baked-sun preservation fix](https://github.com/OpenCommunityEdition/OpenCE/commit/328811c56d) operate in OpenCE's OpenGL shadow pass. Forerunner already resets BSP-local flare history on a successful BSP change and submits attached lights from interpolated markers, covering the main behavior of OpenCE's [flare reset](https://github.com/OpenCommunityEdition/OpenCE/commit/11fa733b9b) and [reversing-headlight fix](https://github.com/OpenCommunityEdition/OpenCE/commit/4f2ac5447b). OpenRemix has the previously integrated GoatH1 flashlight fix. |
+
 ## Optional path tracing source audit
 
 - [OpenH1 master at 1b00fcfb](https://github.com/OpenH1/goath1/blob/1b00fcfb1210cbed44e3495f6292a747ca2c6899/docs/rt-plan/4-path-tracing.md) documents an optional opaque path tracer sharing Halo material records, scene acceleration structures, native sky and lights, raster transparencies and the HUD. Its performance figures are targets and have no Forerunner measurement.
