@@ -7387,8 +7387,8 @@ boolean game_engine_should_end_game(
 {
 	boolean should_end_game = FALSE;
 
-	/* port: Infection's round ends by its own rules (infection.c) */
-	if (infection_enabled())
+	/* Infection and admitted Extraction matches own their end conditions. */
+	if (infection_enabled() || extraction_owns_map())
 		return FALSE;
 	if (game_engine && !multiple_teams_alive())
 		should_end_game = TRUE;
