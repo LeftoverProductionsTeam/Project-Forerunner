@@ -826,6 +826,8 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	struct object_marker marker;
 	struct model *model = model_definition_get(model_index);
 	char const *label = weapon->weapon.label;
+	boolean left_thigh = hip && !_stricmp(label, "hp");
+	char const *thigh_node = left_thigh ? "bip01 l thigh" : "bip01 r thigh";
 	char const *name = hip ? "weapon_hip" : "weapon_back";
 	real_point3d offset = hip ? (real_point3d){0.0f, -0.041f, 0.022f} :
 		(real_point3d){-0.109f, -0.10f, 0.045f};
@@ -864,9 +866,9 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	else if (!_stricmp(label, "ar"))
 	{
 		/* Carry the assault rifle high, with the grip toward the spine. */
-		offset = (real_point3d){-0.109f, -0.053f, 0.085f};
-		forward = (real_vector3d){0.0f, 0.28f, -0.96f};
-		up = (real_vector3d){0.0f, -0.96f, -0.28f};
+		offset = (real_point3d){-0.109f, -0.035f, 0.095f};
+		forward = (real_vector3d){0.0f, 0.15f, -0.988686f};
+		up = (real_vector3d){0.0f, -0.988686f, -0.15f};
 	}
 	else if (!_stricmp(label, "sr") || !_stricmp(label, "sg"))
 	{
@@ -887,13 +889,15 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 		offset = (real_point3d){-0.123f, -0.08f, 0.03f};
 	}
 
-	node = model_find_node(model_index, hip ? "bip01 r thigh" : "bip01 spine1");
+	node = model_find_node(model_index, hip ? thigh_node : "bip01 spine1");
 	if (node == NONE)
 	{
 		node = model_find_node(model_index, hip ? "bip01 pelvis" : "bip01 spine");
 		if (hip)
 			offset.y -= 0.05f;
 	}
+	if (left_thigh)
+		offset.y = -offset.y;
 	if (!VALID_INDEX(node, MIN(model->nodes.count, MAXIMUM_NODES_PER_MODEL)))
 		return FALSE;
 
