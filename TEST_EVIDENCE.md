@@ -4337,3 +4337,27 @@ This was a controlled script-driven crossing. Logs, movement comparison and
 the Latest receipt for SHA-256
 `322fdbb8410327804cd59aa6482a3ff01bee5a464257c69531af327734360c44`
 are under `build/goath1-cross-bsp-patrol/`.
+
+## 10 December - Wide-view near-plane clipping
+
+Win64 `4fed274d1c` adapts [GoatH1 `561a0ebd`](https://github.com/OpenH1/goath1/commit/561a0ebd15).
+The shared frusta limit the wide camera's near-plane reach using the full
+viewport before tiling. The existing weapon and OpenXR eye paths keep their
+own projection. The focused geometry check passed stock, wide, offset,
+already-short and zero near distances. The incremental Windows64 build
+passed, with 22 existing regressions passed and one skipped.
+
+Stock Chill Out cache
+`81819e9d7037a6b6c4e9a7472a431ebb53ed25ea00d8af634ac8384f1fe13d8b`
+ran D3D11 at 1280x540 with matched inputs at the 150-degree setting.
+The ledge's lower-left corner was clipped on the previous build and filled
+in on the new build. Mean absolute RGB change in the room-center crop was
+under 0.01 on the 8-bit scale. Four stock-FOV frames averaged less than 0.37
+per channel of run-to-run difference. The same candidate ran direct ray and
+path tracing with the installed OpenRemix DLL and composited shared frames
+before the HUD. Both traced runs exited cleanly.
+
+Latest uses SHA-256
+`999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`.
+The image comparison, test receipts and protected release checksums are in
+`build/goath1-wide-fov/`.

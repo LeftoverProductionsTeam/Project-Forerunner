@@ -40,9 +40,10 @@ remain in scope.
   handoffs still need their own acceptance. See the existing Spark contract
   for fixed-count co-op launch settings and the exact evidence.
 
-Latest runs Win64 `cb3e645b45`, SHA-256
-`322fdbb8410327804cd59aa6482a3ff01bee5a464257c69531af327734360c44`,
-with the released MegaWorld ground preview `fcfe9d44`. The stock Library Monitor
+Latest runs Win64 `4fed274d1c`, SHA-256
+`999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`,
+with the released MegaWorld ground preview `fcfe9d44`. The wide-view near
+plane restored clipped geometry in Chill Out. The stock Library Monitor
 resumed its deferred route on both co-op peers. This build includes Chupathingy's
 verified mip levels and GoatH1's verified empty encounter iterator. OpenRemix uses the previously verified
 wall-safe flashlight. Stock holster placement was verified through movement
