@@ -534,6 +534,14 @@ boolean object_light_interpolate = TRUE;
 boolean debug_lights;
 boolean debug_object_lights;
 struct data_array *light_data;
+
+boolean point_light_is_unit_flashlight(long light_index, long unit_index)
+{
+	const struct light_datum *light = light_data ? datum_try_and_get(light_data, light_index) : NULL;
+
+	return light && light->object_index == unit_index &&
+		TEST_FLAG(light_definition_get(light->definition_index)->flags, _light_definition_is_first_person_flashlight_bit);
+}
 struct cluster_partition light_cluster_partition;
 
 /* port: the clusters' lights kept for lighting objects (lights_port_cluster):

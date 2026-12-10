@@ -15,11 +15,14 @@
 #include "cache/texture_cache.h"
 #include "game/game.h"
 #include "game/game_globals.h"
+#include "game/players.h"
 #include "camera/director.h"
 #include "objects/object_lights.h"
+#include "physics/collisions.h"
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_lights.h"
 #include "rasterizer/rasterizer_swizzle.h"
+#include "render/render.h"
 #include "render/render_cameras.h"
 #include "render/render_sky_lighting.h"
 #include "scenario/scenario.h"
@@ -1630,19 +1633,62 @@ static int upload_sky(short sky)
 	return TRUE;
 }
 
+/* Adapt GoatH1 c59aecdfd2: cast the traced flashlight from beside and above
+ * the eye, retracted short of an obstruction. Keep the beam on the aim ray. */
+static void traced_flashlight_pose(long unit_index, real influence,
+	real_point3d *position, real_vector3d *forward)
+{
+	const struct render_camera *camera = &render.camera;
+	const unsigned long collision_flags = FLAG(_collision_test_front_facing_surfaces_bit) |
+		FLAG(_collision_test_back_facing_surfaces_bit) | FLAG(_collision_test_structure_bit) |
+		FLAG(_collision_test_objects_bit) | _collision_test_objects_sight_blocking_flags;
+	const real wall_margin = 0.02f;
+	real_vector3d left, from_eye, aim_ray;
+	real_point3d target;
+	struct collision_result collision;
+	real side, above, lamp_fraction = 1.0f, aim_fraction = 1.0f;
+
+	cross_product3d(&camera->up, &camera->forward, &left);
+	vector_from_points3d(&camera->position, position, &from_eye);
+	side = dot_product3d(&left, &from_eye);
+	side = side < 0.0f ? MIN(side, -0.2f) : MAX(side, 0.2f);
+	above = MAX(dot_product3d(&camera->up, &from_eye), 0.24f);
+	from_eye = (real_vector3d){side * left.i + above * camera->up.i,
+		side * left.j + above * camera->up.j, side * left.k + above * camera->up.k};
+
+	if (collision_test_vector(collision_flags, &camera->position, &from_eye, unit_index, &collision))
+		lamp_fraction = PIN(collision.t - wall_margin / magnitude3d(&from_eye), 0.0f, 1.0f);
+	point_from_line3d(&camera->position, &from_eye, lamp_fraction, position);
+
+	scale_vector3d(&camera->forward, influence, &aim_ray);
+	if (collision_test_vector(collision_flags, &camera->position, &aim_ray, unit_index, &collision))
+		aim_fraction = PIN(collision.t, 0.0f, 1.0f);
+	point_from_line3d(&camera->position, &aim_ray, aim_fraction, &target);
+	vector_from_points3d(position, &target, forward);
+	if (dot_product3d(forward, &camera->forward) <= 0.0f || normalize3d(forward) == 0.0f)
+		*forward = camera->forward;
+}
+
 /* The native renderer has already selected and interpolated these lights for
  * this window. Submit just their world emitters, excluding biped-only copies. */
 static int submit_local_lights(void)
 {
 	struct preview_local_light active[maximum_preview_local_lights];
 	unsigned int count = 0, slot;
+	long first_person_unit = NONE;
 	long i;
+
+	if (render.local_player_index != NONE && !render.camera.mirrored &&
+		director_get_perspective(render.local_player_index) == _director_perspective_first_person)
+		first_person_unit = player_control_get_unit_index(render.local_player_index);
 
 	for (i = 0; i < rasterizer_lights.light_count && count < NUMBEROF(active); ++i)
 	{
 		const struct rasterizer_light_submit_parameters *native = &rasterizer_lights.lights[i];
 		struct preview_local_light *entry = &active[count];
 		remixapi_LightInfo light = {0};
+		real_point3d position = native->position;
+		real_vector3d forward = native->forward;
 		float cutoff, softness, influence, strength;
 
 		if (native->source_index == NONE || native->radius <= 0.0f ||
@@ -1651,7 +1697,6 @@ static int submit_local_lights(void)
 		memset(entry, 0, sizeof(*entry));
 		entry->source = native->source_index;
 		entry->sphere.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_SPHERE_EXT;
-		entry->sphere.position = (remixapi_Float3D){native->position.x, native->position.z, native->position.y};
 		/* Halo defines an influence radius. The provider needs a physical
 		 * emitter radius and radiance for inverse-square falloff. */
 		influence = MIN(native->radius, 12.0f);
@@ -1662,12 +1707,14 @@ static int submit_local_lights(void)
 			native->color.green * strength, native->color.blue * strength};
 		if (point_light_get_cone(native->definition, &cutoff, &softness))
 		{
+			if (first_person_unit != NONE && point_light_is_unit_flashlight(native->source_index, first_person_unit))
+				traced_flashlight_pose(first_person_unit, influence, &position, &forward);
 			entry->sphere.shaping_hasvalue = TRUE;
-			entry->sphere.shaping_value.direction = (remixapi_Float3D){native->forward.i,
-				native->forward.k, native->forward.j};
+			entry->sphere.shaping_value.direction = (remixapi_Float3D){forward.i, forward.k, forward.j};
 			entry->sphere.shaping_value.coneAngleDegrees = cutoff * 57.2957795f;
 			entry->sphere.shaping_value.coneSoftness = softness;
 		}
+		entry->sphere.position = (remixapi_Float3D){position.x, position.z, position.y};
 
 		for (slot = 0; slot < preview.local_light_count; ++slot)
 		{
