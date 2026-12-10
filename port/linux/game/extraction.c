@@ -4730,7 +4730,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			extraction_tell(run, run->ground_evacuation ?
 				"GROUND EVACUATION READY | Return to your faction base and dismount to bank your gear." :
 				extraction.dropship_names[0] != NONE || extraction.dropship_names[1] != NONE ?
-				"EVAC SIGNAL READY | Stay at the pickup zone. Board your dropship and stay aboard to bank at base." :
+				"EVAC SIGNAL READY | Wait for your dropship to land. Stay aboard until your gear is banked." :
 				"EXTRACTION SIGNAL READY | Reach the return point alive.");
 			return_ready = extraction_return_ready(run, unit);
 		}
