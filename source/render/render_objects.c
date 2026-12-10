@@ -897,7 +897,12 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 			offset.y -= 0.05f;
 	}
 	if (left_thigh)
-		offset.y = -offset.y;
+	{
+		/* Place the human pistol along the outside of the thigh plate. */
+		offset.x = 0.015f;
+		offset.y = -offset.y + 0.006f;
+		offset.z = -0.046f;
+	}
 	if (!VALID_INDEX(node, MIN(model->nodes.count, MAXIMUM_NODES_PER_MODEL)))
 		return FALSE;
 
