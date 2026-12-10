@@ -4177,3 +4177,29 @@ combat events can diverge across the two runs, so the results do not
 attribute those combat hitches to Jolt. Repeated, tick-matched combat
 profiling is the next performance gate. Raw logs: profile-on and profile-off
 under build/ragdoll-contact-check/.
+
+## 10 December - Full-size weapon holster placement
+
+Windows64 `745e2bd39c` seats stock weapons using the animated spine/thigh,
+the weapon grip in its native model coordinates, and different clearances
+for long receivers and wide sidearms. Authored body sockets can pair with a
+weapon_holster marker. Existing body-only sockets retain their origin
+convention. The inventory, switch animation and ownership paths are unchanged.
+
+D3D11 Blood Gulch `50fe5240` captures show the pistol and Needler on the
+thigh and the assault rifle, sniper and rocket launcher on the back across
+standing, moving, crouching or switching samples. The native test spawned
+additional stock weapons for setup; ordinary controls picked them up and
+switched them. The visual record and native frames are in
+`build/holster-release-smoke/holster-gameplay.jpg` and `frame-01.png` through
+`frame-06.png`. The native swap has no verified hand-to-mount retrieval.
+Other weapon classes, custom sockets and custom rigs need visual coverage.
+
+The installed executable SHA-256 is
+`23d0c31fe85d481a8e3540fba969c466d89d9cb9b64f5825bd26ebb9e194f62a`.
+It passed an incremental Windows64 build and a D3D11 stock render and
+control check. Private OpenCE LAN logged both players crouching and moving
+on D3D11 host and OpenGL guest. Build and network startup checks passed 17
+cases with one skip. The extra unit-owner test fails to compile because it
+lacks stubs for two existing calls in players.c. That source and harness
+match `1f1975f643`. Managed promotion verified the installed hash.

@@ -35,9 +35,13 @@ remain in scope.
 - **Earlier Survival and Firefight checkpoint.** Preserve original Zombie Apocalypse fidelity, then polish Survival and Firefight.
 - **Unified runtime checkpoint.** Complete the remaining scope and preserve classic support.
 
-Latest runs Win64 SHA-256
-`e930a0952a9b899da0def9cb0edde32e6dd23c0fbc3ded2204cd4626ea81af80`
-with the released MegaWorld ground preview `fcfe9d44`. The private V3 candidate
+Latest runs Win64 `745e2bd39c`, SHA-256
+`23d0c31fe85d481a8e3540fba969c466d89d9cb9b64f5825bd26ebb9e194f62a`,
+with the released MegaWorld ground preview `fcfe9d44`. This increment verifies
+stock static holster placement through movement and switching in Blood Gulch.
+A reach-and-draw animation and custom-rig coverage remain open. Classic terrain
+still needs a usable original-runtime reference. Reflection coverage remains
+limited to the tested stock pose and backends. The private V3 candidate
 adds authored match pools, recovery of regional drops, persistent AI and
 host-side remote combat effects. The full Spark map `fd7a49fa` with receipt
 `868a8adf` passed 19-region pool coverage. Win64 `8dcb0d7b` passed private LAN
