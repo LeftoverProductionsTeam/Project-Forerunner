@@ -4313,3 +4313,27 @@ Latest subsequently received the combined build at SHA-256
 `834c6befca0c23fdc927d2b8ce984e248afe329649ca2a3349074058a183f871`.
 The console transcript, gameplay captures and promotion receipt are in
 `build/goath1-invalid-encounter-verified/`.
+
+## 10 December - Library Monitor cross-BSP order
+
+Win64 `cb3e645b45` adapts [GoatH1 `7552d9e5`](https://github.com/OpenH1/goath1/commit/7552d9e5ef).
+The patched host retries the same pending order against the actor's navigation
+BSP and checked residency. The incremental Windows64 build and 171 focused
+encounter, actor readback and co-op BSP cases passed. The foreground-only
+negative control failed as expected when actor ownership differed.
+
+Two local peers used unmodified Xbox Library cache
+`6560cd88af4c5b4e2f02f14017085a7b47e9a9622198c30f36b03d3d3943d6b8`.
+The stock `bsp2_monitor` encounter was placed and forced active through
+HaloScript. Both builds received `monitor3_1` once while BSP 1 owned the
+actor. The previous build rejected it and the Monitor stayed at its spawn.
+The patched build recorded the wait, then reported the order running after
+both peers loaded BSP 2. No order was reissued. The existing actor comparator
+checked 30 paired snapshots and found no persistent disagreement. There
+was a one-sample offset around the authored teleport. Final host and guest
+positions were 0.031 world units apart. All peer processes exited cleanly.
+
+This was a controlled script-driven crossing. Logs, movement comparison and
+the Latest receipt for SHA-256
+`322fdbb8410327804cd59aa6482a3ff01bee5a464257c69531af327734360c44`
+are under `build/goath1-cross-bsp-patrol/`.
