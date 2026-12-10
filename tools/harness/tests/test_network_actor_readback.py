@@ -12,7 +12,8 @@ TEST = 'port/linux/game/network_test.c'
 CASES = ['host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
-         'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-parked-look', 'plane-parked-rest',
+         'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
+         'plane-parked-look', 'plane-parked-rest',
          'scripted-actor-team']
 CONTROLS = {
     'client-ai-state': ('if ((host || local) && actor_data && unit->unit.actor_index != NONE)',
@@ -22,6 +23,9 @@ CONTROLS = {
     'stale-position': ('unit->object.position.x,', '0.0,', 'host-world'),
     'parked-look-steers': ('*facing = heading;',
                            '/* keep the look override */', 'plane-parked-look'),
+    'grounded-halt-keeps-flight-path': (
+        'actor->control.moving &&\n\t\t(actor->state.action != _actor_action_obey || actor->control.path.destination_orders.keep_moving ||\n'
+        '\t\t !actor_move_plane_grounded(actor)))', 'actor->control.moving)', 'plane-grounded-command-halt'),
     'powered-seat-wakes-parked-plane': ('actor_move_plane_is_parked(vehicle_plane_ai_pilot(vehicle_index, vehicle), vehicle_index)',
                                       'FALSE', 'plane-parked-rest'),
     'wrong-table': ('boolean host = connection == _game_connection_network_server;',
@@ -57,7 +61,7 @@ def generated(control=None):
                                   ('actor_move_plane_vehicle_definition', 'actor_move_plane_definition', 'actor_move_sample_plane_position',
                                    'actor_move_plane_approach_scale', 'actor_path_at_destination', 'actor_move_plane_stop_heading',
                                    'actor_move_plane_grounded', 'actor_move_plane_pilot_suspended', 'actor_move_plane_is_parked',
-                                   'actor_move_plane_has_hold_order', 'actor_move_plane_parked_facing'))
+                                   'actor_move_plane_has_hold_order', 'actor_move_plane_parked_facing', 'actor_move_halt'))
     code += '\n' + function(read('source/ai/action_obey.c'), 'action_obey_destination_facing')
     code += '\n' + enum_with(read('source/units/units.h'), '_unit_possessed_by_recording_bit')
     vehicles = read('source/units/vehicles.c')

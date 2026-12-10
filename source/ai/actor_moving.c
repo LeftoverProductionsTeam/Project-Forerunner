@@ -3827,8 +3827,13 @@ boolean actor_move_halt(
 {
 	struct actor_datum *actor = actor_get(actor_index);
 
+	/* A grounded scripted stop must release the flight path. Reusing the
+	 * airborne halt makes the pilot chase the old contact point as the hull
+	 * settles, which can lift it back out of the landing pad. */
 	if (actor->input.vehicle_driver_type == _actor_vehicle_driver_directional_flying &&
-		actor->control.moving)
+		actor->control.moving &&
+		(actor->state.action != _actor_action_obey || actor->control.path.destination_orders.keep_moving ||
+		 !actor_move_plane_grounded(actor)))
 	{
 		return actor_move_to_point(
 			actor_index,

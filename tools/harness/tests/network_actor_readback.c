@@ -14,6 +14,7 @@
 #define _object_at_rest_bit 2
 #define _unit_control_jump_bit 0
 #define _vehicle_type_human_plane 1
+#define _destination_halt 0
 #define vehicle_datum unit_datum
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MIN(a,b) ((a)<(b)?(a):(b))
@@ -54,11 +55,14 @@ static struct actor_datum {
   struct {struct obey_state_data obey;} action_data;
  } state;
  struct {boolean moving;real_point3d moving_towards_point;
-  struct {boolean at_destination;real destination_distance;struct {boolean valid;short step_index,step_count;} path;} path;} control;
- struct {struct {struct {short destination_type;} destination;} move;} orders;
- struct {short vehicle_driver_type;long vehicle_index;real_vector3d facing_vector;
+  struct {boolean at_destination;real destination_distance;struct {boolean valid;short step_index,step_count;} path;
+   struct actor_destination {short destination_type;boolean keep_moving;} destination_orders;
+  } path;} control;
+ struct {struct {struct actor_destination destination;} move;} orders;
+ struct {short vehicle_driver_type;long vehicle_index,pathfinding_surface_index;real_vector3d facing_vector;
   struct {real_point3d body_position,head_position;real_vector3d body_facing,velocity;} position;} input;
  struct {real_vector3d throttle,facing_vector;} output;
+ struct {short current_position_index;} firing_positions;
 } native_actor;
 static struct actor_datum *actor_try_and_get(long index) { return index==0x56780000 ? &native_actor : NULL; }
 static struct unit_datum world[8];
@@ -133,6 +137,21 @@ static struct unit_datum *vehicle_get(long id) {return unit_get(id);}
 static struct unit_datum *unit_try_and_get(long id) {return object_try_and_get_and_verify_type(id,_object_mask_unit);}
 static boolean vehicle_is_landed(long id) {return TEST_FLAG(vehicle_get(id)->object.flags,_object_on_ground_bit);}
 static boolean vehicle_is_human_plane(long id) {(void)id;return human_plane;}
+static int flight_halts;
+static boolean actor_move_to_point(long index,real_point3d const *point,long surface,long ignored)
+{
+	struct actor_datum const *actor=actor_get(index);
+	CHECK(point==&actor->input.position.body_position && surface==actor->input.pathfinding_surface_index &&
+		ignored==NONE,"flight halt changed its target");
+	flight_halts++;
+	return TRUE;
+}
+static boolean actor_path_refresh(long index,boolean force,void *path)
+{
+	CHECK(actor_get(index)->control.path.destination_orders.destination_type==_destination_halt && force && !path,
+		"grounded halt must refresh the native stop");
+	return TRUE;
+}
 static struct vehicle_definition *vehicle_specific_definition_get(long index) {(void)index;return &plane_tag;}
 static void object_get_origin(long id,real_point3d *p) {*p=unit_get(id)->object.position;}
 static void object_get_orientation(long id,real_vector3d *f,real_vector3d *u) {(void)u;*f=unit_get(id)->object.forward;}
@@ -345,6 +364,28 @@ int main(int argc,char **argv)
 		native_actor.state.action_data.obey.complex_control.destination_keep_moving=FALSE;
 		human_plane=FALSE;
 		CHECK(actor_path_at_destination(actor),"legacy aircraft arrival changed");
+	}
+	else CASE("plane-grounded-command-halt")
+	{
+		long actor=0x56780000;
+		long ship=add(1);
+		native_actor.input.vehicle_index=ship;
+		native_actor.input.vehicle_driver_type=_actor_vehicle_driver_directional_flying;
+		native_actor.state.action=_actor_action_obey;
+		native_actor.control.moving=TRUE;
+		native_actor.control.path.destination_orders.destination_type=1;
+		world[1].object.flags=FLAG(_object_on_ground_bit);
+		CHECK(actor_move_halt(actor) && !flight_halts &&
+			native_actor.control.path.destination_orders.destination_type==_destination_halt,
+			"scripted touchdown issued an airborne hold at the old contact point");
+		native_actor.control.path.destination_orders.keep_moving=TRUE;
+		CHECK(actor_move_halt(actor) && flight_halts==1,"continuing waypoints lost their flight halt");
+		native_actor.control.path.destination_orders.keep_moving=FALSE;
+		world[1].object.flags=0;
+		CHECK(actor_move_halt(actor) && flight_halts==2,"airborne pilot lost its position hold");
+		world[1].object.flags=FLAG(_object_on_ground_bit);
+		human_plane=FALSE;
+		CHECK(actor_move_halt(actor) && flight_halts==3,"legacy flight halt changed");
 	}
 	else CASE("plane-landing-heading")
 	{
