@@ -40,8 +40,8 @@ remain in scope.
   handoffs still need their own acceptance. See the existing Spark contract
   for fixed-count co-op launch settings and the exact evidence.
 
-Latest runs Win64 `66c7f3651d`, SHA-256
-`990044f64d081bc5f623b1de0eb0384ce3cf818cb005f827ae643cc3504f5d27`,
+Latest runs Win64 `a7b37e0003`, SHA-256
+`7cb2875c520faf9e009694a15a697daabb4834661260b26e37e06feec3eefc34`,
 with the released MegaWorld ground preview `fcfe9d44`. This increment verifies
 stock static holster placement through movement and switching in Blood Gulch.
 A reach-and-draw animation and custom-rig coverage remain open. Classic terrain

@@ -4220,6 +4220,18 @@ The build, network startup and actor-evidence checks passed 47 with one skip.
 Latest was promoted with SHA-256
 `990044f64d081bc5f623b1de0eb0384ce3cf818cb005f827ae643cc3504f5d27`.
 
+Win64 `a7b37e0003` matches the supplied placement landmarks on the stock
+models: a near-vertical rifle close to the back with its grip high and inward,
+and a pistol seated along the outside of the left thigh plate. An actual
+Alt+M free-camera session in D3D11 Blood Gulch captured both mounts from the
+rear and side with pose readback. Crouch, movement and switch-back ran after
+returning to gameplay. Both isolated sessions exited normally. Evidence:
+`build/holster-release-smoke/alt-m-holster-inspection.jpg` and the poses and
+receipts under `build/ragdoll-contact-check/holster-alt-m-{release,profile}/`.
+The incremental build and 47 focused checks passed with one skip. Latest was
+promoted with SHA-256
+`7cb2875c520faf9e009694a15a697daabb4834661260b26e37e06feec3eefc34`.
+
 ## 10 December - Spark-authored Firefight in native co-op
 
 Win64 `b11c49b6e7` ran the retained Spark CE609 facing/HUD fixture
