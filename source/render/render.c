@@ -63,6 +63,7 @@ symbols in this file:
 #include "cseries/errors.h"
 #include "render.h"
 #include "render_cameras_internal.h"
+#include "math/real_math.h"
 #include "game/players.h"
 #include "vr_render.h" /* port: optional stereo traversal, port/linux/game/vr_render.c */
 #include "render_particles.h"
@@ -728,6 +729,29 @@ static void render_locate_player_camera(struct render_window const *window)
 	}
 }
 
+/* At wide angles a near-plane corner can reach through a wall beside
+ * the player. Keep every corner within the native Spartan's radius. */
+static real render_near_clip_distance(
+	struct render_camera const *camera,
+	real_rectangle2d const *bounds)
+{
+	real width = (real)(camera->viewport_bounds.x1 - camera->viewport_bounds.x0);
+	real height = (real)(camera->viewport_bounds.y1 - camera->viewport_bounds.y0);
+	real half_tangent, across, up, limit;
+
+	if (camera->z_near <= 0.0f || width <= 0.0f || height <= 0.0f)
+		return camera->z_near;
+
+#ifdef HALO_CONSOLE_ANAMORPHIC_SCREEN
+	width *= rasterizer_screen_pixel_aspect();
+#endif
+	half_tangent = tangent(camera->vertical_field_of_view * 0.5f);
+	across = MAX(-bounds->x0, bounds->x1) * width / height * half_tangent;
+	up = MAX(-bounds->y0, bounds->y1) * half_tangent;
+	limit = 0.2f / square_root(1.0f + across * across + up * up);
+	return MIN(limit, camera->z_near);
+}
+
 static void render_player_frame(
 	struct render_window *window,
 	const point2d *screenshot_combined_index)
@@ -879,6 +903,15 @@ static void render_player_frame(
 			sizeof(rectangle2d)));
 
 	render_camera_build_frustum_bounds(camera, &frustum_bounds);
+	/* Both scene frusta use the full view's corners before any screenshot tile. */
+#ifdef HALO_OPENXR
+	if (!vr_render_eye_pass())
+#endif
+	{
+		camera->z_near = render_near_clip_distance(camera, &frustum_bounds);
+		window->rasterizer_camera.z_near =
+			render_near_clip_distance(&window->rasterizer_camera, &frustum_bounds);
+	}
 
 	if (screenshot_combined_index != NULL)
 	{
