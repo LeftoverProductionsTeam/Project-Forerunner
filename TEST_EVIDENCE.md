@@ -4121,3 +4121,27 @@ contract changed. Spartan reflections remain independently unverified;
 stock/other-mode regression acceptance is not claimed. Owned jobs stopped,
 reservations released and disposable runtime/map copies removed. Compact
 receipts, shader excerpts and four frames: `build/classic-terrain-recovery/`.
+
+The original-game follow-up found a pinned CE609 derivative (SHA-256
+0a677fbc48e268daa99ef0a32a37e2518d8dab08882c332b6f250a180241a2be).
+Original Halo CE 1.10 reached an exception before producing a map frame or
+camera readback in the isolated run. The original Demo bundle contains its
+Demo v6 source, with no verified matching debug-camera route. Installed MCC
+has no registered package for the exact restored MCC13 cache. Original game
+files were preserved. No original-game appearance claim or terrain engine
+change follows. Launch evidence: build/classic-terrain-recovery/original-ce/.
+
+## 10 December - Stock CE Spartan reflection smoke
+
+The existing reflection patch and OpenGL control rendered stock CE Blood
+Gulch (81764a45) with Classic lighting and the same recorded player input.
+The same Windows64 executable (2d2e0bfe) ran on OpenGL, D3D11 and Vulkan.
+All runs exited normally. Player position matched at (105.026, -162.209,
+0.021), with camera readback agreeing within 0.0001 across runs. The stock
+Spartan had the same red armor tint and visible highlight pattern. Over
+8,065 red armor pixels, the median largest RGB channel difference from
+OpenGL was 1/255 for D3D11 and 0/255 for Vulkan. This checks the stock
+third-person armor at the recorded pose. Other visor angles, first-person
+arms and custom Spartan materials remain unverified. The PC mask order in
+the patch matches the upstream shader contract. Frames and numeric readback:
+build/spartan-reflection-check/matched-result.json.
