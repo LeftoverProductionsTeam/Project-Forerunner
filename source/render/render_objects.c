@@ -827,7 +827,7 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	struct model *model = model_definition_get(model_index);
 	char const *label = weapon->weapon.label;
 	char const *name = hip ? "weapon_hip" : "weapon_back";
-	real_point3d offset = hip ? (real_point3d){0.0f, -0.047f, 0.02f} :
+	real_point3d offset = hip ? (real_point3d){0.0f, -0.041f, 0.022f} :
 		(real_point3d){-0.109f, -0.10f, 0.045f};
 	real_vector3d forward = hip ? (real_vector3d){0.0f, 0.0f, -1.0f} :
 		(real_vector3d){0.0f, 0.8f, -0.6f};
@@ -860,6 +860,13 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 			offset.x = -0.028f;
 		if (!_stricmp(label, "ne") || weapon->weapon.weapon_type == _weapon_type_needler)
 			offset = (real_point3d){-0.03f, -0.079f, 0.005f};
+	}
+	else if (!_stricmp(label, "ar"))
+	{
+		/* Carry the assault rifle close to the spine, grip high on the right. */
+		offset = (real_point3d){-0.109f, -0.053f, 0.085f};
+		forward = (real_vector3d){0.0f, 0.28f, -0.96f};
+		up = (real_vector3d){0.0f, 0.96f, 0.28f};
 	}
 	else if (!_stricmp(label, "sr") || !_stricmp(label, "sg"))
 	{
