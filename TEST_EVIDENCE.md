@@ -4211,6 +4211,15 @@ D3D11 with movement, crouch, and switch-back input and exited normally.
 through `reference-03.png` are from that exact build. Latest was promoted with
 SHA-256 `5119aa166310a116e9f1128d7b80d977ca7902b1238047906fe06874b0b82947`.
 
+The follow-up reference correction flipped the stock assault rifle 180 degrees
+around the barrel axis. Its grip projects toward the spine and its muzzle
+points down. Win64 `66c7f3651d` passed matched rear-camera D3D11 Blood Gulch
+standing, moving, crouching and weapon switching, with a clean process exit.
+The comparison is in `build/holster-release-smoke/rifle-holster-flip.jpg`.
+The build, network startup and actor-evidence checks passed 47 with one skip.
+Latest was promoted with SHA-256
+`990044f64d081bc5f623b1de0eb0384ce3cf818cb005f827ae643cc3504f5d27`.
+
 ## 10 December - Spark-authored Firefight in native co-op
 
 Win64 `b11c49b6e7` ran the retained Spark CE609 facing/HUD fixture
