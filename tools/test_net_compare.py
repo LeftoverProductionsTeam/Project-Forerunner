@@ -160,7 +160,8 @@ def make_data(tmp_path):
     return data
 
 
-def test_copy_of_a_flat_folder(tmp_path):
+@pytest.mark.parametrize("relative_work", [False, True])
+def test_copy_of_a_flat_folder(tmp_path, monkeypatch, relative_work):
     build = tmp_path / "build"
     build.mkdir()
     (build / "halo").write_text("#!/bin/sh\n")
@@ -174,8 +175,12 @@ def test_copy_of_a_flat_folder(tmp_path):
     (data / "maps" / "test.map").write_text("original map")
     (data / "maps_ce").mkdir()
     (data / "maps_ce" / "test.map").write_text("original CE map")
-    copy = net_compare.prepare_copy(tmp_path / "work", "A", build / "halo", data)
+    monkeypatch.chdir(tmp_path)
+    work = Path("work") if relative_work else tmp_path / "work"
+    copy = net_compare.prepare_copy(work, "A", build / "halo", data)
     assert copy["executable"] == tmp_path / "work/A/bin/halo"
+    assert copy["data"] == tmp_path / "work/A/data"
+    assert copy["saves"] == tmp_path / "work/A/saves"
     assert not (tmp_path / "work/A/bin/config.toml").exists()
     if os.name == "nt":
         assert not copy["executable"].samefile(build / "halo")

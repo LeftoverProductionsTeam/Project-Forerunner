@@ -1955,6 +1955,30 @@ the requested revision entered play. Use the current private session's
 exact map identity and observed gameplay for the invitation gate. See
 [the candidate evidence](TEST_EVIDENCE.md#product-completion-v3-win64-owner-review).
 
+The newer three-donor CE609 package `e77bd4c4` (Blood Gulch `5f9e9ee7`)
+passed fresh recipient installation and exact-hash System Link gameplay
+in the extracted Windows owner-review runtime. Use the existing
+reviewed-runtime registration with the installed build and network
+versions filled in. In this package those fields are 0.9.1-dev and 44.
+Supply owned Xbox UI and the matching CE bitmaps, sounds and loc
+resource banks locally. The install reused existing matching bytes and
+refused a stale requested hash. A stock cache with the same filename
+was refused on native join.
+
+Spark's invitation check prepared the exact native client and blocked
+the incompatible MCC route and unconfirmed launch. System Link used
+the runtime's native join flow. Keep the end-to-end invitation gate
+open for a live opaque host link. The game readback must show admission
+of the intended cache and joined player ticks. The existing
+`nativeHandoffUnobserved` result still describes launcher evidence.
+The Windows local restart returned the guest to the active match with
+a third peer present. The package's documented custom_maps dedicated
+rotation admitted the lobby and still needs a gameplay receipt.
+Authenticated Extraction needs two authorized
+test profiles and an exact authored objective through award, complete
+process restart and redeployment. Carry the existing reward and gear
+readbacks into that test. [Forerunner evidence](TEST_EVIDENCE.md#spark-ce609-recipient-and-local-session-recovery)
+
 ### Enhanced Zombie Apocalypse handoff
 
 Keep original Zombie Apocalypse on its existing native weapon-driven

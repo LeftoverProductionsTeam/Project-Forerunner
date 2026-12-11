@@ -1,5 +1,63 @@
 # Forerunner test evidence
 
+## Spark CE609 recipient and local session recovery
+
+Spark's three-donor Blood Gulch archive SHA-256 begins `e77bd4c4`. The
+fresh desktop library imported the exact 70,833,976-byte CE609 cache
+`5f9e9ee70bba3726d4146e6462da97e1a7d2ae501c52136627ed0cc8a716dac9`.
+Spark's native recipient action installed it into the extracted Win64
+owner-review package `f9cb3f8e` with local CE resource banks. A second
+setup reused the matching install. A changed requested hash was
+rejected. With the executable review and declared build 0.9.1-dev /
+OpenCE 44, Spark prepared an opaque community invitation for the exact
+client. The wrong MCC adapter and an unconfirmed handoff were refused.
+A direct LAN address is outside Spark's existing invitation format.
+The opaque link used here was a preview test vector.
+
+A candidate `81cce382` OpenGL listen host and the extracted package
+`554933fd` on D3D11 entered the exact authored map over same-machine
+System Link and moved using the existing native input harness. The
+guest log verified the host's size and hash. Seventeen matched seconds
+had zero mismatches, zero client corrections and 0.046 world units
+maximum positional separation. A separate native negative run tried
+stock CE Blood Gulch `81764a45` under the same filename. The session
+reported a different map revision and denied the unapproved download.
+
+For guest restart, a steady third peer kept the Slayer match active.
+The packaged guest closed at host tick 420 and reopened with its same
+isolated save. It matched the cache again and resumed play by host tick
+751. The steady peer observed the same match through tick 1081. A
+two-player control entered stock game-over after its sole guest left.
+These tests cover session entry and recovery on one Windows machine.
+The successful join used System Link. Live invitation delivery remains open.
+
+The packaged dedicated server accepted the same cache under the existing
+custom_maps rotation syntax and enrolled the local client. That run
+reached the pregame countdown. It produced no admitted gameplay ticks.
+The listen-server recovery above is the accepted path for this fixture.
+
+The installed OpenCE peer declared 41 and refused the host's newer
+announcement. Forerunner rejected the requested 41 hosting pin under
+its existing compatibility policy. Reverse automation never reached
+gameplay. The installed Chupathingy 0.9.2c guest did play on Forerunner's
+stock Blood Gulch host. Twelve matched seconds stayed within 0.071
+world units and had no mismatched observations. The comparator found
+too few drift samples for full acceptance, and the reverse host did
+not enroll a local player through the automation.
+
+The LAN comparator now resolves relative staging roots before launching
+children in a different working directory. The prior relative-root
+trial quit looking for Xbox UI data despite a valid staged map. Focused
+Windows multiplayer and package checks passed 245 with 11 skips. The
+two MCC fixtures used their required x86 linker libraries. Ubuntu WSL2
+ran 39 comparator checks with seven Windows-only skips. Eleven
+Windows Extraction ownership, disconnect, restore and binding cases
+passed. WSL2 lacks the required Linux Clang and SDL3 build inputs.
+These tests leave authenticated objective settlement and restart,
+independent computers, internet invitations, public community matches
+and Linux runtime packaging open. Receipts and native logs are in
+`build/multiplayer-interop-acceptance`.
+
 ## MCC resource refusal in host setup
 
 The prior Windows owner-review build logged the refusal of MCC Blood

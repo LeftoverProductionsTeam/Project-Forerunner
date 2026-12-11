@@ -429,7 +429,8 @@ def prepare_copy(work, name, executable, data_root, wrapper=""):
         raise SystemExit(f"net_compare: no executable {executable}")
     if not (data_root / "maps").is_dir():
         raise SystemExit(f"net_compare: no maps folder in {data_root}")
-    folder = work / name
+    # The child runs in its bin folder, so its data and save roots must be absolute.
+    folder = work.resolve() / name
     # A staging directory inside either input can recursively copy itself.
     resolved_folder = folder.resolve()
     if any(resolved_folder == source or source in resolved_folder.parents

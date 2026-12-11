@@ -1383,6 +1383,15 @@ now allows the lobby to retry its cached missing-map lookup. See
 Spark Online packaging and recipient adoption, external community server
 compatibility, and mixed Windows/Linux sessions retain separate acceptance.
 
+The later Spark three-donor CE609 ZIP `e77bd4c4` installed exact cache
+`5f9e9ee7` into the extracted Windows owner-review package. Local
+System Link matched the host's bytes, rejected the stock CE cache of
+the same name, and returned the restarted guest to the continuing
+Slayer match with a steady third peer. Spark's exact-client invitation
+preview passed. Join through a live invitation, authenticated
+progression restart, independent computers and native Linux runtime
+distribution remain open. See [native evidence](TEST_EVIDENCE.md#spark-ce609-recipient-and-local-session-recovery).
+
 Previous authenticated aircraft continuation (unchanged engine `fe5fd79c86`):
 `build/native-delta-squad-transport-redeployment/result.json` PASSES two verified
 accounts' separate native insertions, queued Pelican evacuations, independent
