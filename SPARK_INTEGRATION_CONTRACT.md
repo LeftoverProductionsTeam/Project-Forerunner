@@ -6491,6 +6491,22 @@ reload. Missing or ambiguous points retain the stock magazine-node lookup
 and ordinary reload remains available. Desktop maps need no extra content.
 No sidecar, tag schema or network revision is required.
 
+Spark 9f48ce63 authored the M6D point on the original first-person model
+weapons/pistol/fp/fp. Node 1 is frame magazine. Offset is (0, 0, 0.04) in
+native units and the marker preserves the default orientation. Preview,
+Restore, Save, reopen, CE compilation and independent Invader readback passed.
+The CE609 cache is
+13cd34f395ca1fb272f1afe482a715f73dce76ff690049f4dbe4a037af0ab64d.
+The preserved stock cache is 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c.
+The exact Windows64 runtime
+70d3b39b047826254db8f751ebfe28748e5e6c418ea5504520d61cdef42343ec
+advertised the feature and rendered both caches in separate private
+desktop SWAT sessions. In the existing tracked-input harness, the relocated
+point consumes a reload gesture at its new location and misses at the old one.
+Physical hand fit and mixed VR/desktop peers remain unverified. Receipt
+%TEMP%/Spark-VrAuthoring-Acceptance-55d2903c/acceptance.json identifies the retained map.
+The two desktop receipts are kept under build/vr-full-integration.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared
