@@ -1,5 +1,49 @@
 # Forerunner test evidence
 
+## Tracked magazine reload and Vive frame intervals
+
+Win64 source `8aefdd0f88`, executable
+`4f9f42013ee1347491d1c095aa36bb4abd5e8e581554b797ddb3a5a34004a45a`,
+adapts GoatH1 `28f7932d` through Halo's native reload action. The
+121 OpenXR input and render checks include mirrored pose capture,
+magazine and tube reach, grip ownership, the native fallback, and
+cancellation on tracking loss, weapon change and seat entry. Ammunition
+and the reload animation run through the existing native simulation.
+
+The same binary passed 32 compared seconds of stock A30 with two
+same-machine desktop Vulkan peers and `vr.manual_reload` enabled.
+The comparator reported no persistent divergence, 0.175 world units
+maximum player position separation, zero client corrections and one
+transient ammunition-count mismatch. Frame intervals on A30 were 10.0 ms
+median on both peers, with 10.35 ms host and 11.28 ms guest at p95.
+The comparison validates the existing desktop route and native peer
+agreement. See `build/vr-native-reload-lan`.
+
+A real HTC Vive and two Index controllers submitted native stereo
+in stock Derelict using SteamVR OpenXR. Local gameplay produced 2,414
+timed frames after excluding the first two seconds on the map.
+Engine frame intervals were 11.10 ms median, 13.41 ms p95 and 23.84 ms
+p99, with 35 intervals over 22.2 ms and a 121.69 ms maximum. These are
+engine intervals, with no compositor dropped-frame receipt. Vive wands,
+Quest Touch, and two tracked peers remain separate gates. See
+`build/vr-native-reload-vive`.
+
+The player carried a plasma pistol, so this run did not exercise magazine
+insertion. The player reported forward stick input moving to the right of
+the view. The stick bridge and the game's native forward/strafe mapping
+were already aligned. `372730d2c8` uses the headset's horizontal direction
+in the tracked camera's basis when rotating the native throttle, with hand
+aim still independent. The full input and stereo suite passed 126 cases,
+including five movement projections with the weapon aimed sideways.
+The correction build
+`9677a6154b247b816a7655c00e987e74c49bdb678d32da576ebd1faea1f4c2db`
+reached the same Derelict geometry in a private Vive and Index session.
+It recorded 2,659 engine frame intervals after excluding two seconds
+on the map. Median was 11.12 ms, p95 13.04 ms and maximum 18.23 ms.
+In the local CTF run the player confirmed that forward movement followed
+the headset both straight ahead and when looking away from the weapon.
+See `build/vr-views-relative-walk`.
+
 ## OpenXR physical crouch and Win64 owner review
 
 Win64 `ab8f7f73ea`, executable
