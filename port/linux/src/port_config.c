@@ -1023,6 +1023,12 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Optional OpenXR controller aim. Lower your headset 35 cm below the recentered\n"
 		"height to crouch, then rise within 28 cm to release. Recenter at your normal\n"
 		"play height. Uses native on-foot crouch and retains the crouch button." },
+	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
+		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
+		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"
+		"Uses native reload timing and animation. The reload button still works.\n"
+		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
+		"Shell-fed weapons and weapons without a magazine node use button reload." },
 	{ "vr.two_handed", _config_boolean, "false", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"

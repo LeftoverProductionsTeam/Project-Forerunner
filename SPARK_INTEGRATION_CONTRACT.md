@@ -6455,6 +6455,14 @@ stowed weapons. The VR reach positions are local controller settings.
 The first-person stowed model, physical retrieval animation and tracked
 two-player acceptance remain open.
 
+Optional `vr.manual_reload` (`HALO_VR_MANUAL_RELOAD=true`) uses a support-hand
+pouch gesture and the posed first-person animation node whose name contains
+`magazine`, `tubes` or `clip`. A tracked insertion submits the existing native
+reload action, with the native timing, animation and ammunition rules. The
+setting is per player. A shell-fed weapon or a weapon without a matching
+node uses the standard reload input. The support grip is reserved when the
+option is active. A grip assigned to push-to-talk retains priority.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared

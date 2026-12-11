@@ -2725,7 +2725,8 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	turn_hand = menus ? 1 : vr_openxr_turn_hand();
 	grab = !menus && !strcmp(config_string("vr.aim"), "controller") &&
 		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters"));
-	support = !menus && !strcmp(config_string("vr.aim"), "controller") && config_boolean("vr.two_handed");
+	support = !menus && !strcmp(config_string("vr.aim"), "controller") &&
+		(config_boolean("vr.two_handed") || config_boolean("vr.manual_reload"));
 	if (!menus)
 	{
 		if (openxr_layout_known && (weapon_hand != openxr_layout_weapon || turn_hand != openxr_layout_turn ||
@@ -2797,7 +2798,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	/* Physical pickup or holstering reserves this squeeze; it must not also toggle the
 	 * native grip button. PTT remains its owner when assigned above. */
 	if (grab) { if (weapon_hand) right_grip = FALSE; else left_grip = FALSE; }
-	/* The support hand owns its squeeze while two-handed mode is enabled. */
+	/* Tracked bracing or reload owns the support squeeze. */
 	if (support) { if (weapon_hand) left_grip = FALSE; else right_grip = FALSE; }
 	/* Keep the assigned button reserved during a tracking gap; it must not
 	   become a grenade/zoom action while its voice input is unavailable. */

@@ -697,9 +697,12 @@ remain. Captures, timing and hashes are in `build/pathtrace-queued-qa`.
 
 GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 
-- `vr_reload.c` and `vr.c` contain magazine/shell insertion, native reload
-  admission, host timing and the ordinary reload fallback. Forerunner uses
-  button reload. Manual reload requires integration.
+- `vr_reload.c` and `vr.c` supply the pouch, grip latch, tracked magazine
+  and tube insertion, haptics and bounded native reload request. Forerunner
+  adapts those through `vr.manual_reload` and the native input and animation
+  path used by GoatH1 clients. This keeps native ammunition authority for
+  solo, host and guest. Shell-by-shell input and held/ejected magazine
+  rendering remain upstream.
 - `vr_holster.c` draws the first-person stowed models. The reach-to-draw
   input is integrated here. The first-person holster visuals remain open.
 - `vr_aim.c`, `vr_scope.c`, `vr_grab.c` and `vr.c` cover eye-aligned scopes,

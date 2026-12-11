@@ -14,12 +14,13 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
-static BOOL grab_enabled,support_enabled,holsters_enabled,crouch_enabled;
+static BOOL grab_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static int config_boolean(char const *name)
 {
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
  if(!strcmp(name,"vr.physical_crouch"))return crouch_enabled;
+ if(!strcmp(name,"vr.manual_reload"))return reload_enabled;
  CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;
 }
 static BOOL openxr_talk_armed, openxr_talk_held;
@@ -74,7 +75,13 @@ struct render_camera {real_point3d position;real_vector3d forward,up;};
 struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;long weapon_object_indices[4];} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward;} object;};
-struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;struct {long flags;} item;};
+struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
+ struct {long flags;} item;struct {struct {short state,rounds_total,rounds_loaded;} magazines[1];} weapon;};
+struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum;};
+struct weapon_definition {struct {struct {short count;struct weapon_magazine_definition contents;} magazines;} weapon;};
+#define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->contents)
+static struct weapon_definition reload_definition;
+static struct weapon_datum reload_weapon;
 static struct weapon_datum stowed_weapon;
 static enum stowed_weapon_mount stowed_mount;
 static short next_weapon;
@@ -102,16 +109,19 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  int holster_hand;real_vector3d holster_position;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
- BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;} stereo;
+ BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
+ BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
+ long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
+ int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;} stereo;
 static long now;
 static long game_time_get(void){return now;}
 static unsigned long system_milliseconds(void){return now;}
 static short unit_inventory_get_must_be_readied_weapon(long handle){return NONE;}
 static short unit_inventory_next_weapon(long handle,short slot,short delta){return next_weapon;}
-static long unit_inventory_get_weapon(long handle,short slot){return slot==1?90:NONE;}
-static struct weapon_datum *weapon_try_and_get(long handle){return handle==90?&stowed_weapon:NULL;}
-static long weapon_definition_get(long handle){return handle;}
-static enum stowed_weapon_mount weapon_stowed_mount(long handle){return stowed_mount;}
+static long unit_inventory_get_weapon(long handle,short slot){return slot==1?90:slot==0&&reload_enabled?88:NONE;}
+static struct weapon_datum *weapon_try_and_get(long handle){return handle==90?&stowed_weapon:handle==88?&reload_weapon:NULL;}
+static struct weapon_definition *weapon_definition_get(long handle){return &reload_definition;}
+static enum stowed_weapon_mount weapon_stowed_mount(struct weapon_definition *definition){return stowed_mount;}
 static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_calls++;}
 static int global_current_collision_user_depth,global_current_collision_users[8];
 static BOOL openxr_mirrored_draws;
@@ -148,7 +158,7 @@ static void reset(void)
  input.hand[0].grip.valid = input.hand[1].grip.valid = TRUE;
  input.reference_serial = 1;
  connected = TRUE;
- grab_enabled=support_enabled=holsters_enabled=crouch_enabled=FALSE;now=100;
+ grab_enabled=support_enabled=holsters_enabled=crouch_enabled=reload_enabled=FALSE;now=100;
  crouch_biped.object.parent_object_index=NONE;
  crouch_biped.biped.crouch=0.f;
  talk = "off";
@@ -170,6 +180,100 @@ static void talk_button(int binding, BOOL down)
  else input.hand[binding - 2].buttons = down ? _vr_button_stick : 0;
 }
 
+static int check_tracked_reload(char const *test)
+{
+ const unsigned long reload_flag=1ul<<_unit_control_weapon_reload_bit;
+ unsigned long flags=0;
+ int hand=strcmp(test,"left")!=0, offhand=1-hand;
+ BOOL tube=!strcmp(test,"tube");
+ real side=hand?-1.f:1.f;
+ real_point3d well={0.42f/METRES_PER_WORLD_UNIT,
+                    -(0.06f+(hand?0.15f:-0.15f))/METRES_PER_WORLD_UNIT,
+                    -0.32f/METRES_PER_WORLD_UNIT};
+ XINPUT_GAMEPAD pad;
+
+ reload_enabled=TRUE;
+ dominant=hand?"right":"left";
+ unit.unit.current_weapon_index=0;
+ reload_weapon.definition_index=1;
+ reload_weapon.object.parent_object_index=42;
+ reload_definition.weapon.magazines.count=1;
+ reload_definition.weapon.magazines.contents=(struct weapon_magazine_definition){36,36};
+ reload_weapon.weapon.magazines[0].rounds_total=90;
+ reload_weapon.weapon.magazines[0].rounds_loaded=12;
+ held_name=tube?"weapons\\rocket launcher":"weapons\\assault rifle";
+ stereo.active=stereo.origin_valid=stereo.aim_synced=stereo.weapon_camera_valid=TRUE;
+ stereo.eye=0;stereo.aim_unit=42;stereo.aim_hand=hand;stereo.reference_serial=1;stereo.yaw_cos=1;
+ stereo.weapon_mirrored=!hand;
+ stereo.weapon_camera.forward.i=1;
+ stereo.weapon_camera.up.k=1;
+ input.eye[0].valid=input.eye[1].valid=TRUE;
+ input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
+ input.hand[0].aim.orientation[3]=input.hand[1].aim.orientation[3]=1;
+ input.hand[offhand].grip.position[0]=side*(tube?0.14f:0.22f);
+ input.hand[offhand].grip.position[1]=tube?-0.08f:-0.66f;
+ input.hand[offhand].grip.position[2]=tube?0.12f:-0.06f;
+ vr_render_reload_well(0,88,&well);
+ CHECK(stereo.reload_well_valid && fabsf(stereo.reload_well.i-0.06f)<0.0001f &&
+     fabsf(stereo.reload_well.j+0.10f)<0.0001f && fabsf(stereo.reload_well.k-0.12f)<0.0001f,
+     "pose capture should use the actual mirrored weapon and its camera offset");
+ vr_render_player_reload(0,42,TRUE,0,&flags);
+ openxr_gamepad_read(&pad,FALSE);
+ input.hand[offhand].squeeze=0.95f;
+ input.hand[offhand].buttons=_vr_button_primary;
+ openxr_gamepad_read(&pad,FALSE);
+ CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE] &&
+     pad.bAnalogButtons[offhand?XINPUT_GAMEPAD_A:XINPUT_GAMEPAD_X],
+     "reload reserves the offhand squeeze but leaves its face button");
+ vr_render_player_reload(0,42,TRUE,0,&flags);
+ CHECK(stereo.reload_held && !flags && haptic_calls==1,"pouch pickup must cue once without reloading");
+
+ input.hand[offhand].grip.position[0]=0.06f;
+ input.hand[offhand].grip.position[1]=-0.10f;
+ input.hand[offhand].grip.position[2]=-0.04f;
+ if(!strcmp(test,"untracked")) input.hand[offhand].aim.valid=FALSE;
+ else if(!strcmp(test,"reference")) input.reference_serial=stereo.reference_serial=2;
+ else if(!strcmp(test,"rebind")) dominant="left";
+ else if(!strcmp(test,"seat")) unit.object.parent_object_index=50;
+ else if(!strcmp(test,"voice")) talk="left_grip";
+ else if(!strcmp(test,"native")) flags=reload_flag;
+ else if(!strcmp(test,"released")) input.hand[offhand].squeeze=0.f;
+ else if(!strcmp(test,"ammo")) reload_weapon.weapon.magazines[0].rounds_total=0;
+ else if(!strcmp(test,"shell")) reload_definition.weapon.magazines.contents.rounds_reloaded=1;
+ else if(!strcmp(test,"stale")) stereo.reload_well_tick-=5;
+ else if(!strcmp(test,"off")) reload_enabled=FALSE;
+ else if(!strcmp(test,"outside")) input.hand[offhand].grip.position[0]+=0.10f;
+ now++;
+ vr_render_player_reload(0,42,TRUE,!strcmp(test,"switched")?1:0,&flags);
+ if(!strcmp(test,"right")||!strcmp(test,"left")||tube||!strcmp(test,"expiry"))
+ {
+  int tick;
+  CHECK(flags==reload_flag && haptic_calls==3 && !stereo.reload_held,"one insertion requests the native reload");
+  if(!strcmp(test,"expiry"))
+  {
+   for(tick=1;tick<=16;tick++)
+   {
+    now++;flags=0;
+    vr_render_player_reload(0,42,TRUE,0,&flags);
+    CHECK(flags==(tick<=15?reload_flag:0),"reload request bounded to the upstream retry interval");
+   }
+  }
+  else
+  {
+   reload_weapon.weapon.magazines[0].state=_magazine_reloading;
+   now++;flags=0;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+   CHECK(!flags && !stereo.reload_pending && haptic_calls==3,"native reload consumes the request");
+  }
+ }
+ else
+ {
+  CHECK(flags==(!strcmp(test,"native")?reload_flag:0) && !stereo.reload_pending && haptic_calls==1,
+      "invalid or interrupted tracking must not request a reload");
+ }
+ return 0;
+}
+
 int main(int argc, char **argv)
 {
  char const *case_name = argv[1];
@@ -178,6 +282,7 @@ int main(int argc, char **argv)
  static char const *bindings[] = { "left_grip", "right_grip", "left_stick", "right_stick" };
  reset();
  memset(&neutral, 0, sizeof(neutral));
+ if(!strncmp(case_name,"reload-",7)) return check_tracked_reload(case_name+7);
  if(!strncmp(case_name,"support-",8)) {
   real_euler_angles2d facing={0,0};real_vector2d throttle={0,0};
   struct render_camera base={{0,0,0},{1,0,0},{0,0,1}};

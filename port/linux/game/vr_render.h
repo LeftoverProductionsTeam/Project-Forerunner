@@ -21,6 +21,7 @@ boolean vr_render_weapon_camera(struct render_camera *camera);
 /* OpenH1's dominant-hand reflection, after native render interpolation.
    Draw winding is scoped to the native first-person draw only. */
 void vr_render_weapon_nodes(short local_player_index, real_matrix4x3 *nodes, short count);
+void vr_render_reload_well(short local, long weapon, real_point3d const *point);
 void vr_render_weapon_draw_begin(void);
 void vr_render_weapon_draw_end(void);
 /* Scoped to native crosshairs_draw. One world target per frame, projected
@@ -40,6 +41,8 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	real previous_yaw, real turn_delta, real_euler_angles2d *facing, real_vector2d *throttle);
 void vr_render_reset_aim(void);
 void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsigned long *flags);
+void vr_render_player_reload(short local, long unit_index, boolean tracked, short selected_slot,
+	unsigned long *flags);
 boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot);
 /* Optional dominant-grip pickup of the native offered weapon; native actions
    and host admission remain unchanged. No ammunition or inventory grant. */

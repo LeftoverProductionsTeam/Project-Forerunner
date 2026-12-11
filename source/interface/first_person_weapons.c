@@ -133,6 +133,8 @@ symbols in this file:
 #endif
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 #ifdef HALO_OPENXR
+#include <string.h>
+#include "../../port/linux/src/port_config.h"
 #include "vr_render.h"
 #endif
 #include "shaders/shader_definitions.h" /* port: (the shield's flare on the arms) */
@@ -1716,6 +1718,24 @@ static void first_person_weapon_build_node_matrices(
 #ifdef HALO_OPENXR
 		vr_render_weapon_nodes(local_player_index, first_person_weapon->node_matrices,
 			(short)MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION));
+		if (local_player_index == 0 && vr_render_eye_pass() && config_boolean("vr.manual_reload"))
+		{
+			real_point3d const *well = NULL;
+			short node_index;
+			/* GoatH1's magazine/tube node lookup, using our existing animation
+			 * matrices so the gesture follows the weapon actually drawn. */
+			for (node_index = 1; node_index < MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION); node_index++)
+			{
+				struct animation_graph_node const *node = TAG_BLOCK_GET_ELEMENT(&animation_graph->nodes,
+					node_index, struct animation_graph_node);
+				if (strstr(node->name, "magazine") || strstr(node->name, "tubes") || strstr(node->name, "clip"))
+				{
+					well = &first_person_weapon->node_matrices[node_index].position;
+					break;
+				}
+			}
+			vr_render_reload_well(local_player_index, first_person_weapon->weapon_index, well);
+		}
 #endif
 	}
 
