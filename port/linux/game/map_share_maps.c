@@ -7,6 +7,9 @@ OpenCE's map sharing on this fork's map families (map_share_maps.h).
 #include "cseries.h"
 #include "cseries/cseries_windows.h"
 #include "halo_map_families.h"
+#ifdef HALO_MAP_LIST
+#include "halo_ui_map_list.h"
+#endif
 #include "map_share_maps.h"
 #include "map_share.h"
 
@@ -299,6 +302,8 @@ boolean custom_edition_map_present(
 void custom_edition_maps_look_again(
 	void)
 {
-	/* (nothing kept: the menus' map lists look in the folders each time they
-	are filled, ui_map_list_refresh) */
+#ifdef HALO_MAP_LIST
+	/* The lobby may have looked up the map while it was still downloading. */
+	ui_map_list_forget_missing();
+#endif
 }

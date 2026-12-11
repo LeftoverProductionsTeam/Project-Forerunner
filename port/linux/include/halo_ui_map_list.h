@@ -117,6 +117,8 @@ long ui_map_list_find(char const *map_name);
 /* as ui_map_list_find, the list filled anew for a name it lacks
 (ui_widget_event_handler_functions.c, which has the Xbox's names) */
 long ui_map_list_lookup(char const *map_name);
+/* A peer transfer changed the local cache files. Retry a previously missing name. */
+void ui_map_list_forget_missing(void);
 /* a row's string list index for one of its strings: an Xbox map's own in
 ui.map, or one of this list's (ui_map_list_text) */
 short ui_map_list_string_index(long row, short kind);

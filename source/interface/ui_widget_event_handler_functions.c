@@ -1826,14 +1826,20 @@ static char *ui_single_player_level(
 }
 
 #ifdef HALO_MAP_LIST
+static char missing_map_name[64];
+
+void ui_map_list_forget_missing(void)
+{
+	missing_map_name[0] = 0;
+}
+
 /* port: the row of the menus' map list that plays a map's name, the list
 filled anew for a name it lacks (a game's map the list hasn't been shown
-since, or one new in maps\ce): NONE if none does. A name looked for in vain
-isn't looked for again until another is */
+since, or one new in maps\ce): NONE if none does. A missing name is remembered until
+another lookup misses or a peer transfer changes the local files. */
 long ui_map_list_lookup(
 	char const *map_name)
 {
-	static char missing[64];
 	long row;
 
 	if (!map_name)
@@ -1841,12 +1847,12 @@ long ui_map_list_lookup(
 	if (!ui_map_list_count())
 		ui_map_list_refresh(event_handler_functions.multiplayer_levels);
 	row = ui_map_list_find(map_name);
-	if (row == NONE && strncmp(missing, map_name, sizeof(missing) - 1))
+	if (row == NONE && strncmp(missing_map_name, map_name, sizeof(missing_map_name) - 1))
 	{
 		ui_map_list_refresh(event_handler_functions.multiplayer_levels);
 		row = ui_map_list_find(map_name);
 		if (row == NONE)
-			snprintf(missing, sizeof(missing), "%s", map_name);
+			snprintf(missing_map_name, sizeof(missing_map_name), "%s", map_name);
 	}
 	return row;
 }

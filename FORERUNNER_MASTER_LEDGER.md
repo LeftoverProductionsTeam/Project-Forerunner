@@ -1334,6 +1334,16 @@ This is private Windows co-op download/join acceptance, not the finished Black
 Echo mission, resource redistribution, Internet performance or platform parity.
 No hosted job, spending change, push or publication. Full goal remains active.
 
+The current Win64 private LAN acceptance also covers Spark's CE609
+gsmegaroad (bb36c99c). The default index refused the missing unapproved
+cache. With a reviewed single-cache index, a fresh guest downloaded
+matching bytes, saw the corrected map name and preview in the lobby,
+then spawned and moved alongside the host. The existing transfer hook
+now allows the lobby to retry its cached missing-map lookup. See
+[the native comparison](TEST_EVIDENCE.md#fresh-guest-ce-map-transfer-and-lobby-refresh).
+Spark Online packaging and recipient adoption, external community server
+compatibility, and mixed Windows/Linux sessions retain separate acceptance.
+
 Previous authenticated aircraft continuation (unchanged engine `fe5fd79c86`):
 `build/native-delta-squad-transport-redeployment/result.json` PASSES two verified
 accounts' separate native insertions, queued Pelican evacuations, independent

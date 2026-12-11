@@ -1886,6 +1886,18 @@ and spawns in native co-op. The preceding unapproved attempt correctly refuses.
 Local Halo resource maps were supplied separately; complete Black Echo, other
 platforms and Internet transfer performance remain unverified.
 
+The same native path now passes a fresh Win64 LAN guest on Spark CE609
+gsmegaroad (bb36c99c, 77,695,844 bytes). Join Game in the LAN lobby
+showed native transfer progress from the host. The installed cache matched
+the reviewed file, retained its downloaded-map classification, and showed
+the correct lobby name and image before both peers entered Slayer. The
+existing refresh hook retries the cached missing name. Supply matching CE
+resource banks locally and preserve the published map's bytes when
+generating the private index. Spark Online's validated Build-to-Share and
+ZIP recipient adoption remain their own workflow. That ZIP carries no
+native peer-transfer approval. See
+[the Win64 evidence](TEST_EVIDENCE.md#fresh-guest-ce-map-transfer-and-lobby-refresh).
+
 ### Enhanced Zombie Apocalypse handoff
 
 Keep original Zombie Apocalypse on its existing native weapon-driven

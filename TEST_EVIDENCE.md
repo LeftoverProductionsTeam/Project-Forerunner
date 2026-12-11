@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Fresh-guest CE map transfer and lobby refresh
+
+Spark's retained CE609 gsmegaroad cache passed Invader header and CRC
+readback (2FEE7644). Its 77,695,844 bytes have SHA-256
+bb36c99c4f9acbcb57a67cf715ca344762ce6864a644b2057dff38b565aa66ae.
+Win64 5959ce3e advertised the match in LAN. A guest with the CE resource
+banks and no copy of the level received the expected refusal with the
+default approved index. With a local index containing only the reviewed
+cache it downloaded the exact file and could play, while its pregame
+lobby still said Unknown Level.
+
+The incremental Win64 candidate
+30333ef57866ea49edc25ddf5badd5a2736017c8305923bc3b05d48e017f202a
+clears the cached missing-map name through the existing transfer refresh
+hook. In a fresh private Delta LAN session on one Windows machine, the
+guest chose Join Game, saw the native download screen, downloaded the
+exact SHA-256 from the host and saw the correct name and preview in the
+two-player lobby before the host started Slayer. The OpenGL host and
+D3D11 guest both spawned, walked and turned on the downloaded level.
+Player readback passed 35 matched seconds with no mismatched samples
+and a maximum position difference of 0.075 world units. The installed
+guest cache was marked downloaded. CE resource banks were supplied
+locally. The incremental build passed and focused checks reported
+119 passed and 8 skipped.
+
+Evidence is in build/ce-authored-map-lobby-fix-lan, including download
+and before/after lobby images, both gameplay views, the checksum receipt
+and player agreement. The refusal log is in build/ce-authored-map-share-lan.
+The test covers direct native private LAN transfer. Spark Online ZIP
+distribution, public servers and mixed-platform play remain separate gates.
+Latest, Previous and the released MegaWorld map and mode hashes matched
+their recorded values.
+
 ## SteamVR Vive and Index native play
 
 The existing Win64 5959ce3e build used the active SteamVR OpenXR runtime
