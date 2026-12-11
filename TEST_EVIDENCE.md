@@ -1403,6 +1403,24 @@ The device-bound 48 kHz mix peaked at 0.361 in the retained melee
 excerpt. Both the WAV and readback are in D:/Spark Private Playtests.
 Readback SHA-256 is 46e5952e19e7b7d7270a5a013298dae047f5e4d79c249115261c3b14bbc5581a.
 
+## Enhanced Zombie Apocalypse with authored resupply
+
+Win64 f0b51b57 tested Spark’s exact 4f916e2b / 710d7ada pair on two
+independent local MCC co-op clients. Extra Enemies None retained the
+one-then-two authored Standard zombies. The three named weapons were
+hidden at start and appeared after the first wave. Both clients recorded
+each original pistol pickup consumed once. Only the collecting player
+rose from 83 to 191 total rounds. The guest also equipped the original
+shotgun through ordinary Action. Restart Level restored both starting
+profiles and hid the weapon placements. Exact private resupply readback
+SHA-256 is 78c7db800a0cc3468048783886fbc394cbd3680844e8c599fff8e5765ce6db10.
+
+A separate run of the same cache matched all three death samples at
+ticks 360, 495 and 585. Both peers displayed Victory and score 400.
+Ordinary post-Victory restart showed the initial wave and loadout again.
+The victory, score and reset captures are beside the cache. Victory
+readback SHA-256 is 81163a09b098cd281ff7d3a9567656c7c028b9c09652ed6e7d324d331576debf.
+
 ## Enhanced Zombie Apocalypse kit pistol over LAN
 
 Win64 f0b51b57 ran the exact private Spark cache b482f817 / mode a9fc75d5

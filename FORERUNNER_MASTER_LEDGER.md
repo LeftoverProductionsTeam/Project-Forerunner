@@ -92,8 +92,10 @@ remain in scope.
   restart. Both compiled arenas have zero resupply placements. Spark owes
   an authored native resupply pickup and a new cache receipt before the
   two-peer round can close. The repaired melee cue reached the final mix
-  during an exact native LAN melee kill. Authored resupply and broader
-  modes remain open.
+  during an exact native LAN melee kill. The configured Enhanced cache
+  4f916e2b / 710d7ada passed native pistol ammunition transfers, the
+  original shotgun reward, both waves, team score 400 and restart on two
+  LAN clients. Broader modes remain open.
   Keep that result scoped to the exact derivative. The original weapon-driven
   map remains its own compatibility baseline.
 

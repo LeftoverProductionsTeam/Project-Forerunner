@@ -1853,15 +1853,40 @@ private melee readback has SHA-256
 46e5952e19e7b7d7270a5a013298dae047f5e4d79c249115261c3b14bbc5581a.
 Broader rule and content acceptance remains open.
 
-**Next Spark handoff.** Both current caches have one starting profile
-and zero weapon, equipment and netgame-equipment placements. Author enough
-native ammunition pickups for both players to refill the starting pistol
-between the first and second waves. Keep `gs_firefight` as the single wave owner and
-`network.firefight_encounter=false`. Deliver the updated cache and mode
-hashes with compiled readback for the pickup tags and locations. On LAN,
-spend reserve ammo before collection, check that both peers see each
-pickup consumed once and only the collecting player's reserve refilled,
-and verify that restart restores the authored starting state.
+#### Enhanced arena with native resupply
+
+Spark delivered D:/Spark Private Playtests/zombie_apocalypse_enhanced_kit.
+The MCC13 cache SHA-256 is
+4f916e2bb1b63189ac8d063f3cb31a6a6ea9426159de66dc36bca730a26f56bf.
+The paired mode SHA-256 is
+710d7ada82655b1e1c418c2d7bce9d347167b6e2c8887459b0b2ad323d561398.
+Use Firefight → Authored Encounter → MCC Singleplayer. The mode keeps
+network.firefight_encounter=false, with Extra Enemies None so the
+compiled gs_firefight controls the one-then-two Standard Zombie encounters.
+
+The native starting profile equips the original pistol (12 loaded, 72
+reserve) with two frag grenades. The existing one-shot Logic / Events
+sequence releases three hidden native weapon placements after wave one.
+Two original pistols at (-3.9, -4, 0.2) and (-5, -2, 0.2) each supply
+12 loaded and 108 reserve rounds. The original shotgun at (-2.9, -3, 0.2)
+has 12 loaded and 188 reserve. The existing score is 100 for wave one
+and 300 for wave two. Use the pause menu’s Restart Level to replay the
+cache and reset the profile, encounters, score and hidden pickups.
+
+The private authoring readback has SHA-256
+2e83b8399bd057b79fbd9ee41aca36bdba9d29447a7d1d44df97bff9417542fc.
+Win64 f0b51b57 verified wave-one release, consumption of each pistol on
+both peers, separate ammunition changes from 83 to 191 total rounds,
+and the guest’s original shotgun pickup. Normal restart restored each
+starting pistol and hid the supplies. This test covers two independent
+LAN processes on one PC. Native resupply readback SHA-256 is
+78c7db800a0cc3468048783886fbc394cbd3680844e8c599fff8e5765ce6db10.
+A second playback of the same private pair verified all three native
+actor deaths at matching ticks 360, 495 and 585. Both clients showed
+Victory and team score 400. Normal post-Victory restart restored
+Wave 1, both starting pistols and the first-round objective. Exact
+Victory and restart readback SHA-256 is
+81163a09b098cd281ff7d3a9567656c7c028b9c09652ed6e7d324d331576debf.
 
 The native solo validator continues to refuse authored multiple lives,
 difficulty scaling and automatic resupply overrides. Runtime Waves LAN
