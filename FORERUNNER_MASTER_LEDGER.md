@@ -32,6 +32,13 @@ The [candidate evidence](TEST_EVIDENCE.md#product-completion-v3-win64-owner-revi
 pins exact scopes and resource measurements. Latest and Previous retain
 their verified hashes. Final promotion remains pending.
 
+The newer asset-free Win64 owner-review archive in
+`build/v3-final-acceptance/integrated-81cce382` contains the exact
+`81cce382` runtime used for the Spirit replay and private Alpine LAN.
+The archive passed member verification, fresh isolated startup and
+Spark discovery. It preserves the previous owner-review artifact.
+[New review evidence](TEST_EVIDENCE.md#integrated-win64-owner-review-and-alpine-lan).
+
 ## Flagship acceptance
 
 MegaWorld Extraction and original Zombie Apocalypse are the primary Spark
@@ -72,7 +79,13 @@ remain in scope.
   The hull traced opposing BSP faces and a snow boulder during the
   slow p0 departure. The older persistent guest stall at
   (1330.580, 558.396, -10.904), guest seat authority and repeatability
-  of the p5 approach remain open. Keep the pad and native banking criteria.
+  of the p5 approach remain open. The unchanged south-pad cache reached
+  occupied seat-2 return on Win64 `81cce382`, then held grounded near
+  (1327.567, 560.943, -11.424) through tick 13140. No bank or reward
+  was issued. The revised authored route needs occupied hull clearance
+  from that pickup before testing banking and redeployment again. Keep
+  the pad and native banking criteria.
+  [Repeat return evidence](TEST_EVIDENCE.md#repeat-occupied-spirit-return-from-native-seat-2).
   The combined live-patrol operation still needs a usable pickup route and
   occupied return. See the Spark contract for map-specific gates.
 - Zombie Apocalypse retains original map behavior as the target. Compare the

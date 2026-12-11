@@ -189,6 +189,56 @@ Latest, Previous, the verified ground preview and retained Be Native
 map matched their protected hashes. No public install, update,
 publication or promotion was performed.
 
+## Integrated Win64 owner review and Alpine LAN
+
+The asset-free private review ZIP at
+`build/v3-final-acceptance/integrated-81cce382/Forerunner-Win64-0.9.1-integrated-review.zip`
+is 38,381,416 bytes, SHA-256
+`45207c610098c64bc86778d8b5af1efbc94b760585d7eaea7304ceb67bf648de`.
+Its 40 archive members matched the existing Windows distribution stage.
+The exact executable is
+`81cce3825b005b57a2b6d71196955b90bc47c3432b0688019cb03fd0e5d7dae1`.
+From a fresh extraction the packaged-install marker took effect, Spark
+capability discovery returned contract v1, and the native client loaded
+Spark's locally supplied Alpine MCC13 `db41f216`. The package includes the
+previously pinned OpenRemix provider and existing OpenXR dependency.
+Game data, playtest profiles and settings stay outside the ZIP.
+
+A rendered private LAN comparison on the same executable and exact
+Alpine cache passed with OpenGL on the host and D3D11 on the guest.
+Both peers joined, spawned, moved, fired and threw grenades with scripted
+controller input. The comparator matched 42 seconds with zero tick
+offset, maximum position difference 0.195 world units and maximum aim
+difference one degree. Three seconds of grenade-count differences
+stayed within the existing tolerances. No client movement corrections
+were recorded. This was same-machine LAN with the cache already available
+to both peers. Live invitation, map transfer and independent-computer
+acceptance retain separate gates.
+
+A separate one-kill Slayer QA variant on the extracted package and same
+cache used ordinary movement and weapon inputs. Both peers agreed on
+damage, the guest's death and a 1–0 result at tick 3960. The game showed
+the stock postgame report and proceeded through its normal Continue
+prompt. The host selected the same cache through MCC Multiplayer, then
+started a new standard Slayer LAN round. The guest joined from the LAN
+browser. Both spawned, moved and agreed on reset scores, deaths and
+full loadouts. This verifies a completed short round and ordinary
+rehost and rejoin. Captures and readback are in `alpine-round`.
+
+Separately, Spark's latest private invitation receipt verified that
+`distribution_creator` cache `63afc96b` reached gameplay between a
+native Linux WSL2 host and Windows guest over an isolated broker on
+the same physical PC. The package was `4bfcb512` and the peer builds
+were `72900c79` and `999178dd`. This does not close public-provider
+or independent-computer matchmaking.
+[Exact invitation handoff](SPARK_INTEGRATION_CONTRACT.md#creator-zip-to-live-private-forerunner-invitation).
+
+The extracted archive's solo OpenGL smoke recorded 1,155 post-warmup
+application frames over 11.54 seconds on the RTX 4070 Ti. The p95 and p99
+intervals were 10.004 and 10.018 ms. This sample does not cover sustained
+MegaWorld streaming, VRAM growth, traced gameplay or other GPUs.
+The prior release and ground preview file hashes still match.
+
 ## Fresh-guest CE map transfer and lobby refresh
 
 Spark's retained CE609 gsmegaroad cache passed Invader header and CRC
@@ -383,6 +433,35 @@ Windows64 incremental build and nine focused transport and BSP checks
 passed. The original diagnostic replay and the host-rider follow-up are
 under `build/spirit-south-pad-contact`. The follow-up subdirectory is
 named `v44`. Its lobby advertised version 43 after the map selection.
+
+### Repeat occupied Spirit return from native seat 2
+
+The private Win64 review executable `81cce382` replayed the unchanged
+south-pad cache `f5dd39a9` and mode receipt `f10f05bd` through the normal
+Extraction and LAN menus on two processes. A first approach walked off
+the upper deck and ended through the host menu. In the second match the
+Covenant host followed the south rim from the alternate upper-deck
+start (1313.172, 575.426, -14.350), collected two plasma grenades,
+used Deploy, and boarded the Spirit in seat 8 at tick 2910.
+
+The player rode the insertion, stepped out, and used field control 387.
+After the native countdown and recall, the Spirit came to rest at
+(1330.836, 558.436, -13.472). The player boarded seat 2 at tick 7320.
+The occupied return left the ground, then stopped on a later part of
+the approach. The grounded center held near (1327.567, 560.943,
+-11.424) from ticks 10260 through 13140, about 96 simulation seconds.
+Up.k stayed near 0.52, throttle near 0.33 and seat 2 remained occupied.
+The UNSC guest stayed connected and healthy in BSP 0 while the host
+rode in BSP 11. The stall pose differs from both the earlier remote
+seat-1 stall and the successful host seat-1 touchdown.
+
+The native gear record still showed an active deployment with no stash,
+escrow, credits or completed extraction. The host ended the match through
+the ordinary menu and received RUN LOST. The exact hull contact on this
+seat-2 route was unobserved. The map needs a checked occupied approach
+from this pickup pose before using this route to verify settlement,
+gear persistence or redeployment. Readback and frames are in
+`build/integrated-spirit-f5dd39a9`.
 
 ### Stock dropped item physics over LAN
 
