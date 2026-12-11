@@ -148,9 +148,13 @@ remain in scope.
   and ammunition restoration, and the same-level restart lobby. The
   [capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
   track the open engine gates. Spark's earlier private Black Echo opening
-  reached its named sequel. Its later checkpoint retry has compile and
-  script readback evidence and still needs the matching playable retry
-  export for an induced failure, checkpoint restore and objective replay.
+  reached its named sequel. The latest retry cache `85ece60a` now passes
+  native co-op admission, fixed crew setup and an isolated two-peer camera
+  and dialogue check. The host advanced the native Marine clip. The guest
+  reached Deploy through play and was refused by the existing Delta
+  identity gate. Continue the authored natural insertion, visible guest
+  animation, checkpoint restore, objective replay and sequel on a bound
+  pair. [Black Echo evidence](TEST_EVIDENCE.md#black-echo-native-cinematic-and-retry-handoff)
   Stock Silent Cartographer also passed its natural co-op opening on
   Win64 5959ce3e after correcting the guest's letterbox transition.
   Both final mixers received all five opening dialogue cues and both
@@ -189,6 +193,13 @@ remain in scope.
   In Be Native LAN, both peers saw a dropped rifle land and settle.
   Approaching it consumed the loose rifle once and transferred ammo to
   the host. [Native drop evidence](TEST_EVIDENCE.md#settled-weapon-pickup-in-be-native).
+- **Native Linux64.** Existing managed build and native execution pass
+  on Ubuntu WSL2. Both stock maps reached rendered two-peer play using
+  Classic OpenGL and llvmpipe. The rendered comparison lacked sufficient
+  samples. The same A30 co-op case passed headless on two native Linux
+  processes. GPU-rendered synchronization, a portable package and a
+  mixed-platform match remain open.
+  [Linux evidence](TEST_EVIDENCE.md#native-linux64-classic-smoke).
 - **SteamVR hardware.** Private Win64 5959ce3e submitted menu and stereo
   layers on a physical HTC Vive. Both Index controller profiles bound.
   User-operated stock Derelict verified basic on-foot movement, aiming

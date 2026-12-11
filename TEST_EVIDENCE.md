@@ -58,6 +58,37 @@ independent computers, internet invitations, public community matches
 and Linux runtime packaging open. Receipts and native logs are in
 `build/multiplayer-interop-acceptance`.
 
+## Native Linux64 Classic smoke
+
+The managed incremental Linux64 target completed all 2905 build steps
+at source `c643061c38` on x86-64 Ubuntu 26.04.1 under WSL2. Clang 21.1.8
+and SDL 3.4.2 were staged from Ubuntu packages in the owned toolchain
+directory. The executable is
+`72900c796354dcb95a6d2a9e7241a493b3ddb08265cd1699ab0e8e48b2685bdb`.
+Its native version probe returned OpenCE build-0 and network version 45.
+This configuration uses Classic OpenGL and system libraries, with bgfx
+and FFmpeg disabled. The managed build restored the Windows build graph.
+
+The existing network comparison ran on two Linux processes with stock
+Xbox Derelict `1c6353df` and A30 `4875fa10`. Both peers created
+OpenGL 4.5 windows via SDL X11 and Mesa llvmpipe. Derelict reached
+Slayer movement, damage and death. A30 reached the native opening
+dialogue and subsequent co-op movement and combat. The rendered
+comparator returned ERROR for both runs. Derelict produced eight
+matched seconds and A30 produced twenty. Neither provided the
+required consecutive on-foot prediction samples.
+
+The same A30 executable and cache passed the existing headless co-op
+comparison on private loopback with unchanged tolerances. It compared
+39 seconds with a zero-tick offset, a maximum player position
+difference of 0.113 world units, and a one-degree maximum aim
+difference. The host judged 1,166 on-foot samples. Fifty differed
+beyond the per-tick threshold, within the existing acceptance limit.
+Logs, input pins and comparison reports are in
+`build/linux64-native-validation`. GPU-rendered synchronization,
+portable packaging and Windows/Linux or independent-computer play
+remain open.
+
 ## MCC resource refusal in host setup
 
 The prior Windows owner-review build logged the refusal of MCC Blood
@@ -281,6 +312,41 @@ final-mix event logs, input and native readback are under
 insertion, automatic team-wipe recovery and replay of the beach
 opening. Completing the restored objective and advancing to a named
 successor were outside the observed sequence.
+
+## Black Echo native cinematic and retry handoff
+
+Win64 `81cce382` admitted Spark's CE609 retry cache
+`85ece60ae63b324fbc88ec9df23dc1c55f4452fac99eeb5127a89bbdd8136ca8`
+on OpenGL and D3D11 peers using the exact CE banks. The older
+`23ea7826` had the two cameras at (-10, 10, 6) and (-10, -10, 6),
+outside the rescue scene. Both peers followed the authored view.
+Spark's intervening `aaa68ea2` moved both positions, with incorrect
+angles in the compiled readback. The final cache gives the positions
+(51.35, -88.70, 2.60) and (58.20, -87.20, 2.35) and yaw/pitch
+(42.72, -14.94) and (152.75, -16.25) degrees.
+
+The standard co-op scaling on aaa68ea2 produced two pilots, while
+the script waited for one. Both players boarded seats 4 and 1 through
+normal controls and the aircraft remained parked. The documented
+fixed-count Extraction launch on 85ece60a admitted the hub, kept a
+single pilot and Marine, set the pilot seat and reported landed 1.
+The guest used the actual Deploy control. The host refused deployment
+because the guest lacked a bound Delta account with profile sharing.
+
+A separate diagnostic on the same live exact map placed the authored
+Marine and invoked the authored scene through the host console. Both
+peers reached the insertion and departure views at sampled ticks 3720
+and 3750 and returned to the game view. Their exact advance sound
+started at ticks 3699 and 3700. The host's native custom animation
+time counted down from 33 through 4. Guest console authority was
+preserved. Camera telemetry shows both cuts. Captures show letterbox and
+the return to the player view.
+The guest's Marine clip, natural insertion and authored checkpoint
+restore, completed objective replay and named transition remain open.
+The existing stock Silent Cartographer recovery result remains valid.
+
+Scene captures, the exact crew and camera readback, and logs are in
+`build/black-echo-cinematic-85ece60a-fixed-count`.
 
 ## Spirit south-pad occupied return and hull contacts
 

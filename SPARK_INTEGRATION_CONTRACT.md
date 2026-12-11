@@ -6882,14 +6882,25 @@ safe-save gate and requests a checkpoint restore on rescue failure. Compile
 and readback are recorded upstream. Resume runtime acceptance with the
 reviewed playable retry cache, its matching banks, the exact objective and
 failure trigger, and its named successor cache if testing progression.
-At Spark a92931b1, the retry record still stops at compile and scenario
-readback. A reviewed playable retry cache is pending. Include
-the native insertion and actor-animation cue order with the playable
-CE609 package. The stock Silent Cartographer LAN run confirms both
-peers restore the native checkpoint after a team wipe and resume the
-beach opening. The authored rescue failure, completed objective replay,
-configured insertion and named co-op transition remain the Black Echo
-acceptance gates.
+The CE609 retry cache `85ece60a` supersedes the earlier placeholder
+camera exports `23ea7826` and `aaa68ea2`. Supply its exact owned CE
+resource banks from the build receipt. Select the existing authored
+Extraction launch, Extra Enemies None and the built-in Firefight
+director off. In private LAN this admitted the authored hub, seated
+one pilot, placed one Marine and set the native landed output. The
+guest reached the Deploy device through ordinary controls. The existing
+Delta binding and profile-sharing requirement stopped guest deployment.
+Use a bound pair for the natural insertion and rescue retry.
+
+Both peers showed the cinematic bars and followed `tf_insertion` and
+`tf_departure` in the corrected cache when the cue was isolated with
+the local host console. Both started the authored Marine advance sound.
+The host's animation time advanced through the native `stand rifle
+signal-move` clip. The camera evidence does not show that clip on the
+guest. Keep the authored trigger, foreground actor framing, checkpoint
+restore and complete objective replay as the gameplay gate. A complete
+named transition also needs its matching successor cache. See the
+[exact runtime evidence](TEST_EVIDENCE.md#black-echo-native-cinematic-and-retry-handoff).
 
 The stock Silent Cartographer cinematic now has native two-peer acceptance
 for letterbox fade-in, camera playback, the five opening dialogue cues and
