@@ -1803,6 +1803,20 @@ exact pair, spawned the first wave, saw native attacks and player defeat,
 and restarted through the pause menu. Next, verify the second wave, score
 and victory with two independent LAN players on this exact cache.
 
+The original-pistol derivative is
+`D:/Spark Private Playtests/zombie_apocalypse_enhanced_orig`.
+Cache SHA-256 is
+`3de182c78cf1994d06f17f086fc1fca1a73d6c06e09e3ef9eb2c4a6c30581d74`.
+Mode SHA-256 is
+`ef1ce906b08d1530cc4a28dae106b36fe0bbb1e9faa9a694240ee3a3c9dd8486`.
+The same Authored Encounter route applies. Independent H1A readback verified
+the original starting pistol, 400-point melee, flash intensity 3 and the
+original Flood pain sound now linked directly. The source repair is opt-in
+and only changes imported tags. Win64 f0b51b57 loaded the exact pair and
+displayed the original starting pistol. Live firing and audible melee
+playback remain open. Keep this separate from the kit-pistol
+candidate's recorded gameplay results.
+
 The native solo validator continues to refuse authored multiple lives,
 difficulty scaling and resupply overrides. Runtime Waves LAN coverage
 uses native host settings and is separate from this authored-map receipt.

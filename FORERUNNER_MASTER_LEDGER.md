@@ -70,11 +70,12 @@ remain in scope.
   round and ended in victory at 2,000 points. All 20 rematch actors agreed
   across peers for movement, damage and death. Larger waves, varied content
   and wider multiplayer acceptance remain open.
-- **Enhanced Zombie Apocalypse.** Native encounters and host replication
-  have bounded Firefight acceptance. The enhanced Zombie campaign is
-  partially implemented and awaits a separately compiled Spark handoff
-  with reviewed Zombie actor groups and round rules. Keep the original
-  weapon-driven experience as its own compatibility baseline.
+- **Enhanced Zombie Apocalypse.** Spark delivered private MCC13
+  `b482f817` with two original-actor encounters. Forerunner Win64
+  `f0b51b57` verified first-wave combat, timeout, defeat and restart.
+  Second-wave combat, team score, victory and a second LAN peer remain
+  open on that exact map. The original weapon-driven map remains its
+  own compatibility baseline. See the Spark integration contract.
 
 - **Campaign co-op recovery.** The native menu now follows Chupathingy's
   host-only actions through the stock Xbox confirmation widgets. Two LAN
