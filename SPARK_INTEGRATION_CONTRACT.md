@@ -267,6 +267,16 @@ acceptance run needs an occupied crossing in both directions, the same
 driver seat, and the stationary peer's independent BSP. Keep the installed
 ground preview separate.
 
+Exact 36d29660 readback puts Warthog row 164 at (1321.421, 571.413,
+-15.922), with both Slayer spawn bits and native BSP 11 containment.
+The matched mode lists it in the authored Extraction vehicle pool.
+Forerunner draws pooled vehicles on committed Deploy, then issues the
+selected rows when their BSP is active. The f0b51b57 local probe stayed
+in phase 0. Its east-side walk reached z -14.350, but the tested Action
+attempts did not commit Deploy. Confirm the ordinary Deploy interaction
+and actual vehicle draw before changing the authored pad or evaluating
+occupied clearance.
+
 ## Historical standalone Black Echo candidates
 
 The current UNSC dedicated-pad export is
