@@ -4297,6 +4297,7 @@ static void client_presentation_apply(
 	struct distributed_coop_presentation const *presentation)
 {
 	boolean cinematic = TEST_FLAG(presentation->flags, _presentation_cinematic_bit);
+	boolean letterbox = TEST_FLAG(presentation->flags, _presentation_letterbox_bit);
 	boolean host_camera_wanted;
 	boolean host_camera_unmoved;
 
@@ -4346,9 +4347,10 @@ static void client_presentation_apply(
 			"earlier build films no cutscene): this machine watches the cutscene's actors");
 	}
 	client_host_camera_set(host_camera_wanted);
-	/* (also outside a cinematic: a cutscene that leaves the players their
-	controls shows the bars too) */
-	cinematic_show_letterbox(TEST_FLAG(presentation->flags, _presentation_letterbox_bit));
+	/* Scripts can show the bars with player control enabled. Apply only
+	changes so tick-by-tick presentation does not reset the animation clock. */
+	if (cinematic_globals->show_letterbox != letterbox)
+		cinematic_show_letterbox(letterbox);
 	objects_port_set_activating_cluster((short)(presentation->activating_cluster - 1));
 	if (coop_presentation.host_camera && host_camera_unmoved)
 	{

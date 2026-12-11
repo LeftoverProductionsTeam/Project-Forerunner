@@ -118,8 +118,13 @@ remain in scope.
   reached its named sequel. Its later checkpoint retry has compile and
   script readback evidence and still needs the matching playable retry
   export for an induced failure, checkpoint restore and objective replay.
-  Co-op mission transitions, combined insertion, dialogue and objective
-  progression retain their own acceptance gates.
+  Stock Silent Cartographer also passed its natural co-op opening on
+  Win64 5959ce3e after correcting the guest's letterbox transition.
+  Both final mixers received all five opening dialogue cues and both
+  players returned to normal movement.
+  [Cinematic evidence](TEST_EVIDENCE.md#silent-cartographer-co-op-cinematic).
+  Authored dialogue, co-op mission transitions, combined insertion and
+  objective progression retain their own acceptance gates.
 - **Playable Covenant appearance.** Be Native bce7a0a3 / fc76140a passed
   two-peer OpenCE LAN with both players selecting the native Elite.
   The Yellow host and Red guest each appeared in the selected profile

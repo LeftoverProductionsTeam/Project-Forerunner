@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Silent Cartographer co-op cinematic
+
+Stock Xbox B30 a6e2ae62 played its unskipped opening in private LAN.
+On Win64 9fbcb622, the OpenGL host showed 90-pixel top and bottom
+cinematic bars at 960×720. The D3D11 guest showed none in the sampled
+opening views. Every incoming presentation tick reapplied the true
+letterbox flag and reset the guest's animation timer before the bars
+could grow.
+
+Win64 5959ce3e applies the existing flag only when it differs from the
+guest's cinematic state. In the replay both peers showed the full bars
+during the cinematic and cleared them on the beach. Ordinary forward
+controls then moved the host 4.42 units and the guest 4.21 units. All five
+named Cortana, pilot and sergeant insertion cues started on both peers
+and were captured in each final software mix. Relative cue timing after
+the first shared cue differed by at most 75 ms in the fixed replay.
+The two listeners and audio recording starts varied. The capture used
+the software mix, with physical audio devices outside this check.
+
+Incremental Windows64 built and 64 existing cinematic-title,
+skip-checkpoint and cooperative audio checks passed. Baseline captures
+are under `build/b30-cinematic-dialogue-lan`. Fixed captures, mixer logs
+and `cinematic-readback.json` are under
+`build/b30-cinematic-letterbox-fixed`.
+
 ## Ice Fields LAN foot loop and regional AI
 
 On exact Spark 36d29660 / 6325113e and Win64 f0b51b57, two private

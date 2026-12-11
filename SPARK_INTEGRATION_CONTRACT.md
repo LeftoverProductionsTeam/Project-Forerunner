@@ -152,10 +152,13 @@ the last descent, contact and facing targets 2.8 units south. Win64 ad6960b2
 landed the empty Spirit inside the original pad and recalled it. Normal
 Action from the west admitted the guest to passenger seat 1 at distance
 0.698. Occupied return stalled at native home command 2, grounded at
-(1330.580, 558.396, -10.904), with throttle 0.201. Check occupied hull
-clearance at this pickup pose and progress beyond command 2 before retesting
-touchdown and banking. The newer stall differs from the earlier pine
-approach. Preserve the existing home volume and native settlement gates.
+(1330.580, 558.396, -10.904), with throttle 0.201. Spark 1342e5b0
+confirmed the same cache, the target (1330.650, 558.500, 0.500) and
+a clear center ray toward it. The static query leaves hull contact,
+placed-object collision and live steering unresolved. Capture that
+contact identity and steering target on the stalled command before
+revising the departure. Preserve the existing home volume and native
+settlement gates for the later touchdown and banking check.
 The exact replay is in Spark's docs/MEGAWORLD_PASSENGER_AUTHORING.md.
 
 On combined `420ecde6` / `379b5a6f`, the occupied UNSC Pelican settled at
@@ -6763,8 +6766,17 @@ safe-save gate and requests a checkpoint restore on rescue failure. Compile
 and readback are recorded upstream. Resume runtime acceptance with the
 reviewed playable retry cache, its matching banks, the exact objective and
 failure trigger, and its named successor cache if testing progression.
-Cooperative retry and transition, configured insertion through the mission,
-and native timed dialogue playback still need gameplay evidence.
+Cooperative retry and transition and configured insertion through the
+authored mission still need gameplay evidence.
+
+The stock Silent Cartographer cinematic now has native two-peer acceptance
+for letterbox fade-in, camera playback, the five opening dialogue cues and
+return to control. Guest presentation applies changes through the existing
+cinematic functions. For an authored dialogue or animation check, provide
+the compiled cache and banks, the native trigger, and the expected camera,
+dialogue and character-animation cue order. The stock replay provides a
+runtime reference for the same native calls.
+[Playback evidence](TEST_EVIDENCE.md#silent-cartographer-co-op-cinematic).
 
 Legacy target conversion remains Spark's responsibility. The
 [compatibility matrix](COMPATIBILITY_MATRIX.md) records the evidence limits for
