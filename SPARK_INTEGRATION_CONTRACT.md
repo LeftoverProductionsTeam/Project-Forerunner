@@ -6478,6 +6478,19 @@ setting is per player. A shell-fed weapon or a weapon without a matching
 node uses the standard reload input. The support grip is reserved when the
 option is active. A grip assigned to push-to-talk retains priority.
 
+#### Weapon reload point v1
+
+The existing discovery command advertises `vr.weapon_reload_marker.v1` on
+OpenXR-capable builds. The content is one optional `vr_reload` marker in the
+weapon's native first-person model. Spark edits and validates its node and
+local position using the regular model tag. Forerunner uses the remapped,
+animated position, including dominant-hand reflection, as the insertion
+point for its existing manual reload gesture. The gesture uses position.
+Native magazine rules, animation, input and replication still execute the
+reload. Missing or ambiguous points retain the stock magazine-node lookup
+and ordinary reload remains available. Desktop maps need no extra content.
+No sidecar, tag schema or network revision is required.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared

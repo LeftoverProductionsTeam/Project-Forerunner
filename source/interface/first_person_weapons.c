@@ -1331,6 +1331,18 @@ static boolean first_person_weapon_animation_fits(
 	return FALSE;
 }
 
+#ifdef HALO_OPENXR
+static boolean first_person_weapon_authored_reload_point(long weapon_index, real_point3d *point)
+{
+	struct object_marker markers[2];
+	if (first_person_weapon_get_marker_by_name(weapon_index, "vr_reload", markers, NUMBEROF(markers)) != 1 ||
+		!valid_real_point3d(&markers[0].matrix.position))
+		return FALSE;
+	*point = markers[0].matrix.position;
+	return TRUE;
+}
+#endif
+
 static void first_person_weapon_build_node_matrices(
 	short local_player_index)
 {
@@ -1720,11 +1732,15 @@ static void first_person_weapon_build_node_matrices(
 			(short)MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION));
 		if (local_player_index == 0 && vr_render_eye_pass() && config_boolean("vr.manual_reload"))
 		{
+			real_point3d authored;
 			real_point3d const *well = NULL;
 			short node_index;
-			/* GoatH1's magazine/tube node lookup, using our existing animation
-			 * matrices so the gesture follows the weapon actually drawn. */
-			for (node_index = 1; node_index < MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION); node_index++)
+			/* Resolve the optional native point on the same pose that was drawn,
+			 * after interpolation and dominant-hand reflection. */
+			if (first_person_weapon_authored_reload_point(first_person_weapon->weapon_index, &authored))
+				well = &authored;
+			/* Stock content retains GoatH1's magazine/tube node lookup. */
+			for (node_index = 1; !well && node_index < MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION); node_index++)
 			{
 				struct animation_graph_node const *node = TAG_BLOCK_GET_ELEMENT(&animation_graph->nodes,
 					node_index, struct animation_graph_node);

@@ -223,6 +223,9 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "extraction.pelican_return_pad.v1");
 	server_json_string(&json, NULL, "extraction.hover_transfer.v1");
 	server_json_string(&json, NULL, "character.biped_hands.v1");
+#ifdef HALO_OPENXR
+	server_json_string(&json, NULL, "vr.weapon_reload_marker.v1");
+#endif
 	server_json_string(&json, NULL, "forge.hmv_base_placements.v1");
 #if HALO_MCC && defined(HALO_64BIT)
 	server_json_string(&json, NULL, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE);

@@ -38,6 +38,7 @@ def generated(fault=None):
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'controller_reload_reset', 'vr_render_reload_well',
          'vr_render_player_reload', 'vr_render_player_aim', 'vr_render_player_holster', 'vr_render_player_grab'])
+    geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_reload_point')
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
@@ -96,7 +97,8 @@ def test_physical_crouch(case):
 
 @pytest.mark.parametrize('case', ['right', 'left', 'tube', 'untracked', 'reference', 'rebind',
                                  'switched', 'seat', 'voice', 'native', 'released', 'ammo',
-                                 'shell', 'stale', 'off', 'expiry', 'outside'])
+                                 'shell', 'stale', 'off', 'expiry', 'outside', 'authored', 'authored-miss',
+                                 'authored-duplicate', 'authored-invalid'])
 def test_tracked_reload(case):
     status, output = run(build('openxr_input', generated()), 'reload-' + case)
     assert status == 0, output

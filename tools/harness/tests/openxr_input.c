@@ -148,6 +148,16 @@ static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;r
 static long object_get_ultimate_parent(long object){return object;}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
 static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){return FALSE;}
+struct object_marker { real_matrix4x3 matrix; };
+static short authored_marker_count;
+static real_point3d authored_marker_position;
+static short first_person_weapon_get_marker_by_name(long weapon, char const *name,
+    struct object_marker *markers, short capacity)
+{
+ if(weapon!=88 || strcmp(name,"vr_reload")) return 0;
+ if(authored_marker_count && capacity) markers[0].matrix.position=authored_marker_position;
+ return authored_marker_count < capacity ? authored_marker_count : capacity;
+}
 #include "cull.inc"
 #include "pose.inc"
 
@@ -213,9 +223,21 @@ static int check_tracked_reload(char const *test)
  input.hand[offhand].grip.position[0]=side*(tube?0.14f:0.22f);
  input.hand[offhand].grip.position[1]=tube?-0.08f:-0.66f;
  input.hand[offhand].grip.position[2]=tube?0.12f:-0.06f;
+ {
+  real_point3d authored;
+  BOOL materialized=!strcmp(test,"authored")||!strcmp(test,"authored-miss");
+  authored_marker_count=!strcmp(test,"authored-duplicate")?2:materialized||!strcmp(test,"authored-invalid");
+  authored_marker_position=well;
+  authored_marker_position.z+=0.10f/METRES_PER_WORLD_UNIT;
+  if(!strcmp(test,"authored-invalid")) authored_marker_position.z=NAN;
+  CHECK(first_person_weapon_authored_reload_point(88,&authored)==materialized,
+      "one finite native point overrides the stock pose");
+  if(materialized) well=authored;
+ }
  vr_render_reload_well(0,88,&well);
  CHECK(stereo.reload_well_valid && fabsf(stereo.reload_well.i-0.06f)<0.0001f &&
-     fabsf(stereo.reload_well.j+0.10f)<0.0001f && fabsf(stereo.reload_well.k-0.12f)<0.0001f,
+     fabsf(stereo.reload_well.j+((!strcmp(test,"authored")||!strcmp(test,"authored-miss"))?0.f:0.10f))<0.0001f &&
+     fabsf(stereo.reload_well.k-0.12f)<0.0001f,
      "pose capture should use the actual mirrored weapon and its camera offset");
  vr_render_player_reload(0,42,TRUE,0,&flags);
  openxr_gamepad_read(&pad,FALSE);
@@ -229,7 +251,7 @@ static int check_tracked_reload(char const *test)
  CHECK(stereo.reload_held && !flags && haptic_calls==1,"pouch pickup must cue once without reloading");
 
  input.hand[offhand].grip.position[0]=0.06f;
- input.hand[offhand].grip.position[1]=-0.10f;
+ input.hand[offhand].grip.position[1]=!strcmp(test,"authored")?0.f:-0.10f;
  input.hand[offhand].grip.position[2]=-0.04f;
  if(!strcmp(test,"untracked")) input.hand[offhand].aim.valid=FALSE;
  else if(!strcmp(test,"reference")) input.reference_serial=stereo.reference_serial=2;
@@ -245,7 +267,8 @@ static int check_tracked_reload(char const *test)
  else if(!strcmp(test,"outside")) input.hand[offhand].grip.position[0]+=0.10f;
  now++;
  vr_render_player_reload(0,42,TRUE,!strcmp(test,"switched")?1:0,&flags);
- if(!strcmp(test,"right")||!strcmp(test,"left")||tube||!strcmp(test,"expiry"))
+ if(!strcmp(test,"right")||!strcmp(test,"left")||tube||!strcmp(test,"expiry")||
+    !strcmp(test,"authored")||!strcmp(test,"authored-duplicate")||!strcmp(test,"authored-invalid"))
  {
   int tick;
   CHECK(flags==reload_flag && haptic_calls==3 && !stereo.reload_held,"one insertion requests the native reload");
