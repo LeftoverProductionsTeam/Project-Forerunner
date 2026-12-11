@@ -1391,8 +1391,17 @@ its death on either peer. Receipts, comparisons and victory and score
 captures are under build/zombie-enhanced-original-lan.
 
 This covers the exact enhanced derivative. The legacy carrier-driven
-baseline, authored resupply rules and audible melee playback have their
-own gates. The separate kit-pistol playtest is recorded below.
+baseline and authored resupply retain their own gates. The separate
+kit-pistol playtest is recorded below.
+
+On the exact original-pistol pair, Win64 f0b51b57 recorded ordinary
+F melee. Both peers saw original zombie e2740002 alive at tick 360 and
+dead at tick 375, with the player’s 12:84 rounds unchanged. Invader
+read back pain2 in the compiled repaired Flood pain tag. The native
+capture recorded pistol_melee_2 at frame 576480 and pain2 at 583200.
+The device-bound 48 kHz mix peaked at 0.361 in the retained melee
+excerpt. Both the WAV and readback are in D:/Spark Private Playtests.
+Readback SHA-256 is 46e5952e19e7b7d7270a5a013298dae047f5e4d79c249115261c3b14bbc5581a.
 
 ## Enhanced Zombie Apocalypse kit pistol over LAN
 

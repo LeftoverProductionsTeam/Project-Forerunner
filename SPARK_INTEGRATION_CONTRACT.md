@@ -1846,7 +1846,12 @@ Native pistol fire damaged the imported actor and the team cleared one
 then two authored Zombies. Both peers saw Victory and a team wave-clear
 score of 400. The actor comparator passed for all three matching bodies.
 See the [native evidence](TEST_EVIDENCE.md#enhanced-zombie-apocalypse-original-pistol-over-lan).
-Audible melee playback and broader rule and content acceptance remain open.
+Ordinary original-pistol melee killed the same original Standard zombie
+for both LAN clients with ammunition unchanged. The repaired Flood pain
+permutation pain2 reached the 48 kHz final audio mix after the swing. The
+private melee readback has SHA-256
+46e5952e19e7b7d7270a5a013298dae047f5e4d79c249115261c3b14bbc5581a.
+Broader rule and content acceptance remains open.
 
 **Next Spark handoff.** Both current caches have one starting profile
 and zero weapon, equipment and netgame-equipment placements. Author enough
