@@ -186,6 +186,17 @@ the seat on the host. Keep that authority discrepancy separate from
 the authored clearance review.
 [Exact contacts and occupied return evidence](TEST_EVIDENCE.md#spirit-south-pad-occupied-return-and-hull-contacts).
 
+The exact same cache has a new occupied route result on Win64 `81cce382`.
+Normal recall settled at center (1330.836, 558.436, -13.472). From
+there the Covenant host boarded seat 2. The returning hull took off
+and later held grounded at roughly (1327.567, 560.943, -11.424)
+for 96 simulation seconds, with up.k near 0.52 and throttle 0.33.
+Survey the occupied hull from this recalled pickup through that later
+approach before revising the flight. The contact owner and command at
+this pose remain unverified. The host stayed seated. The native
+settlement guard issued no bank. Preserve the original home volume and
+banking rules. [Repeat route evidence](TEST_EVIDENCE.md#repeat-occupied-spirit-return-from-native-seat-2).
+
 On combined `420ecde6` / `379b5a6f`, the occupied UNSC Pelican settled at
 (-12.113, 47.514, -15.560). The UNSC host exited at (-11.493, 46.765,
 -17.621) and reached control 382 before Timberland patrol fire ended
@@ -7008,3 +7019,28 @@ distance defaults changed. The attributed private Spark ZIP has SHA-256
 reopened at the exact cache hash. Retail MCC installation and gameplay
 await the matching Excession template. LAN and full match acceptance remain
 open. Attribution and private use terms ship with the ZIP.
+
+## Creator ZIP to live private Forerunner invitation
+
+Spark created and compiled the shared arena `distribution_creator` as
+MCC13. The map SHA-256 is
+`63afc96b72e57e86c2077b3b96a2f1fb2327a5690f518da739e1667d206d1fb3`.
+Its private attributed Spark ZIP SHA-256 is
+`4bfcb512ceb4503b91e926425207cff701d32cba9e0eea3af688ce3f14489b8b`.
+The fresh recipient installed `mcc_maps/distribution_creator.map`.
+Invader reported zero stubs and external bitmap and sound references.
+
+The private WSL2 Linux host `72900c796354` emitted a real game invitation.
+Spark desktop `7249e07b6ab5` handed it to the reviewed Windows
+Forerunner `999178dd5ece` profile after explicit confirmation. The
+Windows runtime joined the Linux host through existing signaling over
+an isolated local broker. Both runtimes verified the exact cache and
+entered Slayer. Two named players moved and supplied 26 matched samples
+across ticks 30–780. The largest observed positional separation was
+0.074 world units. These two native environments shared one physical PC.
+
+The exact private package and compiler receipt are in Windows temp
+`Spark-Distribution-Create-2062784b-0c`. Native logs, the Windows
+gameplay render and independent `match-readback.json` are in
+`Spark-Distribution-Invite-3c943108-8`. Keep live public-provider
+validation, physical two-computer acceptance and human gameplay separate.
