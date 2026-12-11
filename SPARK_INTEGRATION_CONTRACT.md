@@ -277,6 +277,15 @@ attempts did not commit Deploy. Confirm the ordinary Deploy interaction
 and actual vehicle draw before changing the authored pad or evaluating
 occupied clearance.
 
+A placement-only Team Slayer diagnostic kept the 36d29660 BSPs and
+switches byte-identical. Both LAN clients joined Win64 f0b51b57 and the
+native item roster showed the staged Warthog at (1339.700, 530.700,
+-14.96) after settling. The guest had no live initial biped in BSP 11.
+This confirms stock vehicle creation in Slayer. Extraction deployment,
+ordinary boarding and occupied independent traversal on 36d29660 are
+still open. Stay on the exact route and establish a valid initial Ice
+Fields player before the next physical crossing.
+
 ## Historical standalone Black Echo candidates
 
 The current UNSC dedicated-pad export is
@@ -4364,6 +4373,15 @@ through the wheel contact bands at both mouths and recheck both
 directions. The native contact check was preserved. See the
 `native-island-floor-*.json` and `native-return-floor-*.json` readbacks
 under `build/megaworld-death-island-warthog-lan`.
+
+A six-unit floor readback of bff59561 confirmed missing shared floor on
+3→0 near (-204.226, 493.204) and a +0.211 rise on 3→4. Spark tried
+the existing terrain-matched apron path on the retained bridge plan.
+The source trials with a tree and boulder moved to supported ground
+still fail the 25% grade check near (-209.759, 488.636, -23.882).
+Other island offsets reach donor pickup 16. Keep abc29c35 as the
+center-lane witness. A full-width replacement still needs a native build
+and ordinary two-peer occupancy on both sides of each landing.
 
 Seam clearance now checks nearby vehicles, machines and controls with a known
 destination BSP before committing the shared switch. It takes contact from
