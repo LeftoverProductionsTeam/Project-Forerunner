@@ -26,6 +26,13 @@ Use the exact biped, model and animation-graph identities in new authoring
 handoffs and verify each added rig in gameplay.
 [Native acceptance](TEST_EVIDENCE.md#imported-covenant-elite-ragdoll-in-lan).
 
+Use native weapon, pickup and equipment tags for authored drops. The
+host keeps authority over the loose item and normal pickup rules apply.
+In Be Native LAN, an incompatible carried rifle dropped on native
+faction selection, settled on the original terrain on both peers, and
+was consumed once by the compatible host's proximity ammo pickup.
+[Native drop evidence](TEST_EVIDENCE.md#settled-weapon-pickup-in-be-native).
+
 ### Extended vehicle boarding handoff
 
 Spark's currently supported seats use native entry, exit, seat labels and
@@ -6241,6 +6248,14 @@ separation and native-eye convergence adapt OpenH1 `baed77571d53abe32b27434b4ba8
 Native facing/throttle carry the action; no network fields or version changed.
 Map lifecycle and `source/saved games/game_state.c::before_load_procs` release
 outside-image tracking state. No new Spark export or content schema is required.
+A user-operated Win64 `--vr` run verified the SteamVR runtime with an HTC
+Vive and both Valve Index controller profiles. It submitted menu and
+stereo layers and reached native Derelict movement, aiming and firing.
+Keep normal authored geometry, collision, weapon models and animation
+graphs for this path. Mixed-peer VR, grip and support-hand handling,
+physical reload and holstering remain separate acceptance gates.
+[Hardware evidence](TEST_EVIDENCE.md#steamvr-vive-and-index-native-play).
+
 Optional controller snap turning now reuses the same pin's `vr.c` latch and
 0.7/0.3 thresholds in `vr_render.c::controller_turn_delta`. `vr.turn` defaults
 to native `"smooth"`; `"snap"` uses `vr.snap_turn_angle` (30 degrees, 1..180).

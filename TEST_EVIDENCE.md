@@ -1,5 +1,37 @@
 # Forerunner test evidence
 
+## SteamVR Vive and Index native play
+
+The existing Win64 5959ce3e build used the active SteamVR OpenXR runtime
+with a physical HTC Vive and Valve Index controllers. An initial start
+created a Vulkan session, then the Vive remained in standby after
+Lighthouse tracking reset. After the user woke the headset in the
+tracked area, the private `--vr` run submitted both menu and stereo layers
+at 1852×2056 per eye. Both hand profiles were Valve Index.
+
+Stock Derelict carousel.map 1c6353df started through normal local game
+controls. Automated input selected the menus and captured frames. During
+the user-operated part, native samples moved 9.618 world units between
+ticks 510 and 900 and recorded changing aim in place at ticks 1410 and
+1470. The desktop mirror recorded the plasma pistol battery decreasing
+from 99 to 98. The timed runtime exited cleanly. This is a bounded check
+of real hardware, OpenXR submission and local controls. Grip pickup,
+two-hand handling, physical reload, mixed VR/desktop peers and longer
+sessions remain open. The logs, mirror frames and `vive-readback.json`
+are under `build/openxr-vive-awake-native`.
+
+## Settled weapon pickup in Be Native
+
+In private OpenCE LAN on Be Native bce7a0a3 / fc76140a and Win64
+5959ce3e, the native Covenant terminal dropped the guest's incompatible
+rifle at tick 960. Both peers saw object index 20 in flight, then at rest
+at (38.46, -104.25, 0.66) by tick 990. The host walked over it. At tick
+1980 both peers removed the loose item and agreed the host's rifle
+reserve went from 240 to 420. This verifies native drop, terrain
+contact and one proximity ammo transfer. The later grenade test
+occurred after the pickup, so blast response remains open. Evidence is
+in `build/be-native-dropped-gear-lan/native-drop-readback.json`.
+
 ## Silent Cartographer co-op cinematic
 
 Stock Xbox B30 a6e2ae62 played its unskipped opening in private LAN.

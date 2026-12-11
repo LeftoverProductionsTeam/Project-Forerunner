@@ -150,6 +150,14 @@ remain in scope.
   Ice Fields LAN. [Evidence](TEST_EVIDENCE.md#imported-covenant-elite-ragdoll-in-lan).
   The [Spark contract](SPARK_INTEGRATION_CONTRACT.md#native-death-animations-and-ragdolls)
   records the supported authoring path and boarding handoff.
+  In Be Native LAN, both peers saw a dropped rifle land and settle.
+  Approaching it consumed the loose rifle once and transferred ammo to
+  the host. [Native drop evidence](TEST_EVIDENCE.md#settled-weapon-pickup-in-be-native).
+- **SteamVR hardware.** Private Win64 5959ce3e submitted menu and stereo
+  layers on a physical HTC Vive. Both Index controller profiles bound.
+  User-operated stock Derelict verified basic on-foot movement, aiming
+  and firing. The launch was opt-in with `--vr`.
+  [Hardware evidence](TEST_EVIDENCE.md#steamvr-vive-and-index-native-play).
 
 Each acceptance result applies to its recorded map, build and player flow.
 Carry forward the remaining gates in this ledger and the
