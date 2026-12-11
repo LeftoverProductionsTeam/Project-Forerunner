@@ -124,6 +124,24 @@ remain in scope.
   handoffs still need their own acceptance. See the existing Spark contract
   for fixed-count co-op launch settings and the exact evidence.
 
+- **Independent engine acceptance.** OpenSauce/Chupathingy occupied-seat
+  boarding is implemented upstream. Forerunner integration requires the
+  reviewed CE609 LAN fixture with an occupied powered target seat, an
+  authored boarding seat, and ejection and transfer keyframes. Resume it on
+  that receipt. Native animation, weapon interaction and physics checks
+  can advance on existing fixtures. The imported Covenant Elite passed
+  the death-animation handoff, settling and local player contact on private
+  Ice Fields LAN. [Evidence](TEST_EVIDENCE.md#imported-covenant-elite-ragdoll-in-lan).
+  The [Spark contract](SPARK_INTEGRATION_CONTRACT.md#native-death-animations-and-ragdolls)
+  records the supported authoring path and boarding handoff.
+
+Each acceptance result applies to its recorded map, build and player flow.
+Carry forward the remaining gates in this ledger and the
+[capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements).
+Resume blocked MegaWorld and Extraction gates on new authored receipts
+that address their recorded failures. Keep independent native capability
+work moving when a map or upstream dependency is pending.
+
 Latest runs Win64 `4fed274d1c`, SHA-256
 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`,
 with the installed Timberline ground preview `0b07627d` / `0e360646`.
@@ -133,7 +151,7 @@ resumed its deferred route on both co-op peers. This build includes Chupathingy'
 verified mip levels and GoatH1's verified empty encounter iterator. OpenRemix uses the previously verified
 wall-safe flashlight. Stock holster placement was verified through movement
 and switching in Blood Gulch.
-A reach-and-draw animation and custom-rig coverage remain open. Classic terrain
+A reach-and-draw animation and broader custom-rig coverage remain open. Classic terrain
 still needs a usable original-runtime reference. Reflection coverage remains
 limited to the tested stock pose and backends. The private V3 candidate
 adds authored match pools, recovery of regional drops, persistent AI and

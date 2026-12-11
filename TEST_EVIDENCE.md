@@ -1753,6 +1753,28 @@ and one-slot fallback. Actual multi-neighbor junction rendering and foreground
 selection for split-screen terrain remain open. The existing
 `scenario_illumination_at_point` is an unused constant-output placeholder.
 
+## Imported Covenant Elite ragdoll in LAN
+
+Win64 9fbcb622 and Spark Ice Fields cache 36d29660 / 6325113e supplied
+the existing imported `elite_gs_player_covenant` biped e7e70673. The private
+stage 8e01cd18 / a7925dad pins the eight existing Covenant starts to native
+row 1189. Byte comparison limits changes to the starts and CRC, with zero
+Invader CRC mismatches, protection flags or stubs. The test used the
+untouched biped, model, animations and BSP collision.
+
+A normal plasma grenade killed the D3D11 guest in BSP 11. Both peers first
+sampled one death at tick 300 and agreed on the same respawn body e8bb00a6
+by tick 930. The OpenGL host stayed in BSP 0 with ragdolls Off. The guest's
+native `stand airborne-dead` clip transferred from frame 7 of 42 to an
+18-body Jolt rig 10 ticks after death. The rig settled after 48 solver
+ticks. After respawn, ordinary movement logged two local pushes against the
+old body, which settled again. The host reported zero collision-reference
+allocation failures. This covers the imported Elite in the guest's
+foreground BSP. It leaves other rigs and regional corpse persistence open.
+
+Exact scope, local pose readback and a settled frame are under
+`build/ragdoll-imported-elite-1189-lan`.
+
 ## Chupathingy Jolt ragdolls
 
 Win64 `e68b94702b66c5ea2d983b075eaddd0a33f5fa9abad38425f69258c676deecad`

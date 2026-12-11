@@ -11,6 +11,32 @@ Authoritative source: `D:\Project Forerunner`, local `master`. Spark is
 handoff; each team updates only its own source/checkpoint at meaningful milestones.
 No separate coordination service or repeated cross-project polling/builds.
 
+## Native death animations and ragdolls
+
+Author or import the biped with its native model, matching animation graph,
+and `uses_limp_body_physics` biped flag. Keep the compatible standing and
+airborne death clips on the graph. Existing Win64 Gameplay > Ragdolls uses
+the model's skeletal hierarchy and the native death pose to build the rig
+against the foreground BSP. Each peer chooses its own presentation setting.
+The host continues to determine damage, death and respawn.
+
+Spark's imported Covenant Elite passed the airborne death handoff, settling
+and contact from the respawned player on the private Ice Fields LAN replay.
+Use the exact biped, model and animation-graph identities in new authoring
+handoffs and verify each added rig in gameplay.
+[Native acceptance](TEST_EVIDENCE.md#imported-covenant-elite-ragdoll-in-lan).
+
+### Extended vehicle boarding handoff
+
+Spark's currently supported seats use native entry, exit, seat labels and
+the matching biped animation graph. OpenSauce boarding into an occupied seat
+is an upstream integration gate. The handoff requires a small reviewed
+CE609 LAN cache, its resource identity, the biped and vehicle tags, the
+boarding-to-powered-seat mapping, and the authored ejection and transfer
+keyframes. Preserve the cache's extension declaration for a controlled
+admission and animation check.
+[Upstream implementation and dependencies](UPSTREAM_FEATURE_MATRIX.md#authored-seats-and-campaign-checkpoint-reuse).
+
 ## Extraction rival squad takeover
 
 A regional Extraction map can pair its existing squad selector
