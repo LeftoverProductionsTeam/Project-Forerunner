@@ -127,8 +127,9 @@ remain in scope.
   round trip through BSP 11→10→3→10→11 via the upper Carousel landing.
   The host stayed in BSP 0. Both peers agreed the guest retained the
   same driver seat, equipment and full vitality. A separate lower-deck
-  attempt overturned before the return switch. The lower ramp and the
-  Warthog with a legal Spartan driver remain open.
+  attempt overturned before the return switch. Spark `e5b2aeeb` confirmed
+  a 1.700-unit loss of collision support on that line. A graded lower
+  ramp and the Warthog with a legal Spartan driver remain open.
   See [the LAN readback](TEST_EVIDENCE.md#continuous-ice-fields-to-carousel-ghost-round-trip).
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
   engine failures. Final acceptance requires the Spark-authored compact
@@ -277,8 +278,10 @@ and switching in Blood Gulch.
 A reach-and-draw animation and broader custom-rig coverage remain open. Classic terrain
 still needs a usable original-runtime reference. Exact Ice Fields corridor
 36d29660 reproduces the same black wall, floor and ceiling samples in
-Classic OpenGL, D3D11 and Vulkan with BSP 10 resident. Spark's existing
-tunnel bake is the next authored gate for this cache. Reflection coverage remains
+Classic OpenGL, D3D11 and Vulkan with BSP 10 resident. Spark `e5b2aeeb`
+confirmed the existing pages and pinned the Halo Tool chart packing
+failure. A partitioned chart and a new native bake are the next authored
+gate for this cache. Reflection coverage remains
 limited to the tested stock pose and backends. The private V3 candidate
 adds authored match pools, recovery of regional drops, persistent AI and
 host-side remote combat effects. The full Spark map `fd7a49fa` with receipt

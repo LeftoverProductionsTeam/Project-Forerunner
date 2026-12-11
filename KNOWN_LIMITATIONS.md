@@ -69,7 +69,7 @@ source provenance.
 | Squad operations and progression | Existing native code has scoped mission gates, notices and radio, equipment ownership, recovery escrow, incapacitation and biofoam. Exact private fixtures verify bounded squad and settlement flows. Live authored branching and restart with authenticated owners, cross-squad alliances and shared-world outcomes, six independent players and larger squad load remain open. |
 | Voice and mission presentation | Regional proximity routes have native harness evidence and stock positional audio has a real mixer sample. Live cross-region voice and wider platform interoperability remain open. Spark can author native sound and script cues, and uses the existing scoped radio and notice conventions. Full per-squad cinematics and dialogue remain open. |
 | Machinima and Theater | Native private HREC camera capture and Camera Review passed, along with HREC camera playback and export in the local browser viewer. Native historical actor/effect replay, campaign-native recording and Spark's complete editor round trip remain open. |
-| Installation and distribution | Win64 portable package can be staged and measured locally. Clean-machine installation and upgrade, accessibility, signed public distribution and other supported-platform packages remain open. Native reviewed-index CE transfer has independent Win64 evidence. One Spark CE609 ZIP passed same-machine Win64 recipient installation, local join and guest restart. The native Linux64 build runs on Ubuntu WSL2 and passed a headless two-process A30 co-op comparison. Rendered Linux sessions reached gameplay with llvmpipe and fell short of the comparison sample requirements. A private Spark invitation on an isolated broker also verified native Linux-to-Windows match entry and movement on one physical PC. Independent computers, public community matches and invitation providers, GPU-rendered Linux synchronization and portable Linux packaging remain open. |
+| Installation and distribution | Win64 portable package can be staged and measured locally. Clean-machine installation and upgrade, accessibility, signed public distribution and other supported-platform packages remain open. Native reviewed-index CE transfer has independent Win64 evidence. One Spark CE609 ZIP passed same-machine Win64 recipient installation, local join and guest restart. The native Linux64 host-SDK build passed same-machine A30 co-op comparisons headless and on WSL2 Classic OpenGL with Mesa D3D12. That build requires GLIBC_2.43 and fails the portable release baseline. A private Spark invitation on an isolated broker also verified native Linux-to-Windows match entry and movement on one physical PC. Independent computers, public community matches and invitation providers, bare-metal Linux and portable Linux packaging remain open. |
 
 See the [native evidence](TEST_EVIDENCE.md), [upstream inventory](UPSTREAM_FEATURE_MATRIX.md)
 and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and authoring boundaries.
@@ -85,8 +85,11 @@ and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and a
   for occupied Pelican and Spirit runs through reboarding and a second
   bank. Traverse the repaired MegaWorld seams in vehicles while another
   peer occupies a different BSP. Play Black Echo from insertion through
-  objective replay after failure and the authored sequel. Exercise a
-  multi-object Forge edit and Spark's Machinima round trip.
+  objective replay after failure and the authored sequel. Play the stock
+  campaign through ordinary transitions, compare the restored Zombie map
+  to the original Demo and exercise the authored Firefight rules at
+  representative load. Verify a multi-object Forge edit and Spark's
+  Machinima round trip.
 - **Authenticated and community play.** Use two authorized profiles for
   reward, bank, process restart and reissue. Verify a live Spark invitation,
   matching cache join and recovery on independent computers and a

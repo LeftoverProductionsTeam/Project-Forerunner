@@ -212,6 +212,26 @@ Logs, input pins and comparison reports are in
 portable packaging and Windows/Linux or independent-computer play
 remain open.
 
+### Linux64 owner-review follow-up
+
+The managed Ubuntu 26.04.1 WSL2 build at `208dc84fe6` produced native ELF
+`757efa252192d44be55e2f897972b0d11671581c9e165de6011bbe0e506d71e5`
+with network version 45. On two local processes, stock Xbox A30
+`4875fa10` passed 34 compared seconds headless and 34 GPU-rendered,
+using the existing co-op comparator and unchanged thresholds. Both
+rendered peers reported Classic OpenGL 4.6 on Mesa 26.0.8 D3D12 and AMD
+Radeon Graphics. Maximum peer position and aim differences were 0.122
+world units and 1 degree headless, and 0.099 world units and 1 degree
+rendered. The rendered run had three transient grenade-count mismatches
+and 24 client corrections. Neither comparison reported a divergence.
+Reports and exact inputs are in `build/linux64-final-candidate`.
+
+The host-SDK executable and SDL3 both require GLIBC_2.43 and fail the
+portable release check at GLIBC_2.31. The WSL2 runs establish local
+Classic gameplay on that build. Bare-metal Linux, independent peers,
+other Linux rendering backends and portable distribution are separate
+gates.
+
 ## MCC resource refusal in host setup
 
 The prior Windows owner-review build logged the refusal of MCC Blood

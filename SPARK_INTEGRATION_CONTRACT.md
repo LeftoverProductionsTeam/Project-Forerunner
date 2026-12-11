@@ -360,11 +360,14 @@ The two attached RGB565 pages in
 `levels/spark/assembly_92b9ce75/region_10.bitmap` contain 6,071 and
 1,512 zero texels, respectively, plus only packed values 0xf800 and
 0xffe0. The mouth-only bake acceptance on 867b8ec7 covers a different
-layout. Rebake the enclosed connector on 36d29660 using the existing
-native tunnel-lighting workflow. Retain the route geometry, switch
-volumes, stock donor lightmaps and material bindings. Return the exact
-cache and mode receipt with BSP 10 lightmap readback for the matched
-interior and mouth captures.
+layout. Spark `e5b2aeeb` confirmed the two extracted pages match the
+native bitmap payload. Halo Tool reached final convergence on 36d29660
+and rejected the oversized smooth chart for `gsconnector56e8e7bbx`.
+It emitted no replacement pages or cache. Use the existing long-connector
+chart partitioning on the exact grade, preserving the collision, switch
+volumes, donor lightmaps and material bindings. Return the exact cache
+and mode receipt with BSP 10 readback for the matched interior and mouth
+captures. See Spark’s `docs/MEGAWORLD_SEAM_ROUTES_20261108.md` at that revision.
 [Rendering evidence](TEST_EVIDENCE.md#ice-fields-corridor-interior-lightmap-comparison). The [LAN evidence](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai)
 records this separately from the foot crossing.
 
@@ -386,9 +389,12 @@ full vitality at (791.969, −18.275, −31.343) while the Ghost rolled
 to up.k −0.008 at tick 14490. Both peers recorded the death by tick
 14520 before any 3→10 transfer. Check native ramp and lower-deck
 contact along (787.210, −23.598) to (792.450, −17.370) against the
-upper turnaround at (792.168, −16.710, −29.040). The rollover
-cause remains open. Both stages retain Spark's geometry and switches
-and use native vehicle physics.
+upper turnaround at (792.168, −16.710, −29.040). Spark `e5b2aeeb`
+measured a 1.700-unit support drop across consecutive sections 0.509
+units apart on the exact return line. A graded return between the
+measured floors needs at least 10.007 horizontal units before landings
+at the existing 25% grade limit. Await a corrected lower route with
+native clearance readback. Preserve the verified upper route.
 
 For the Warthog pass, row 164 is at (1321.421, 571.413, -15.922) in
 BSP 11 and is eligible for the Extraction pool after Deploy. The
