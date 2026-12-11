@@ -1,5 +1,75 @@
 # Forerunner test evidence
 
+## Product Completion V3 Win64 owner review
+
+The optimized Windows x64 owner-review build uses clean source
+608c71f7001cd63186a0d8a4f3c6b3b986644bae, with the existing native
+renderer, OpenXR and the installed OpenRemix provider (08ae81ce).
+Executable SHA-256 is
+554933fd1226870e6ab352b8342d34cfd6450c4dc7e2bda1ced77d5366c995d1.
+The portable ZIP under build/v3-final-acceptance/final is 38,381,374 bytes.
+Its SHA-256 is
+f9cb3f8eb8bc44307ad6fd02d927e2b408373a4bc0c4bf52d7ede396b7f7da30.
+Every extracted file matched its staged source. The package has the proper
+packaged-install marker, runtime dependencies and notices. Halo maps,
+user settings and saves are supplied separately. The extracted executable
+opened a fresh isolated profile and retained the configured 60 fps cap
+after restart. Spark's reference client verified contract v1 and returned
+the same source identity.
+
+Stock Blood Gulch ran on D3D11 and OpenGL. Packaged Vulkan and OpenRemix
+composited Path Tracing before the HUD on stock Chill Out. Each visible
+sample ran at 1280×720 with a 60 fps cap. Timings below use post-warmup
+application frame intervals and the Windows peak process working set.
+
+| Gameplay sample | Frame p50 | Frame p95 | Frame p99 | Peak working set |
+| --- | ---: | ---: | ---: | ---: |
+| Latest OpenGL Blood Gulch | 16.67 ms | 17.09 ms | 17.90 ms | 337 MiB |
+| Candidate OpenGL Blood Gulch | 16.67 ms | 17.07 ms | 18.50 ms | 337 MiB |
+| Candidate D3D11 Blood Gulch | 16.67 ms | 16.90 ms | 17.48 ms | 895 MiB |
+| Candidate Vulkan Path Chill Out | 16.67 ms | 16.97 ms | 17.62 ms | 991 MiB |
+
+These are short capped samples with ordinary input and independent
+spawns. A deterministic comparison, VRAM, regional stream/eviction
+pressure and long-session stability remain unverified on this package.
+Startup and shader-warmup frames are retained in the traces.
+
+The exact candidate passed private two-peer CE609 gsmegaroad through
+ordinary LAN menus and movement. The fresh guest downloaded from the
+host, matched the reviewed cache hash, and showed the correct lobby
+name and thumbnail before play. Player comparison passed 30 seconds
+with no mismatched samples. The preceding optimized 28ab3915 build
+played stock Silent Cartographer's opening in LAN and then both peers
+walked on the beach. Both logs recorded five opening dialogue cues.
+Full campaign transitions and a new physical VR run remain open.
+
+The initial representative regression selection reported 740 passes,
+144 skips and five Extraction failures. Two fixtures had assumed a zero
+wallet after a now-rewarded extraction, one negative control matched
+three production call sites, and the paired Deploy controls missed the
+co-op mode gate. The fix recognizes the two named co-op Deploy terminals
+through the existing selection rule, then performs normal admission.
+The regional positive fixture makes the guest's BSP resident before
+equipping them. After correction all 456 Extraction checks passed,
+including the 14 focused rechecks. The broad selection and its repeat
+coverage are separate receipts. Native paired solo-cache co-op remains
+pending a compatible authored handoff.
+
+Spark f9f1b0e7 reports ZIP import and native menu startup for stock MCC
+Blood Gulch 1b712ba7, with gameplay refused for the sound resource.
+The follow-up used the same cache and final package, with official MCC
+shared resources copied locally to each isolated peer. The singleplayer
+bitmap bank 74e2436e was selected. The multiplayer sounds bank 81658a8d
+did not satisfy native admission. The menu stayed on its previous map.
+Evidence is under build/v3-final-acceptance/final/mcc-share-resources.
+Gameplay for this exact MCC Share export requires a sound resource
+that satisfies every native external reference. Do not substitute empty
+audio, weaker validation or redistribution of original resource banks.
+
+Latest, Previous, the verified ground preview and retained Be Native
+map matched their protected hashes. No public install, update,
+publication or promotion was performed.
+
 ## Fresh-guest CE map transfer and lobby refresh
 
 Spark's retained CE609 gsmegaroad cache passed Invader header and CRC

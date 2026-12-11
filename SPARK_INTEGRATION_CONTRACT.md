@@ -1898,6 +1898,17 @@ ZIP recipient adoption remain their own workflow. That ZIP carries no
 native peer-transfer approval. See
 [the Win64 evidence](TEST_EVIDENCE.md#fresh-guest-ce-map-transfer-and-lobby-refresh).
 
+Spark f9f1b0e7 verified a ZIP round trip and Forerunner menu startup for
+stock MCC Blood Gulch 1b712ba7. Both the handoff and the Forerunner
+608c71f7 follow-up refused the exact cache before gameplay. The follow-up
+supplied the official MCC standard sets. The singleplayer bitmap bank
+74e2436e matched, and the installed multiplayer sounds bank 81658a8d did
+not satisfy native resource admission. Keep the exact cache hash in
+the handoff and identify a locally owned matching sound bank or a
+reviewed self-contained export. External-reference validation and the
+private invitation gameplay gate remain in effect. See
+[the candidate evidence](TEST_EVIDENCE.md#product-completion-v3-win64-owner-review).
+
 ### Enhanced Zombie Apocalypse handoff
 
 Keep original Zombie Apocalypse on its existing native weapon-driven
@@ -2944,8 +2955,16 @@ Once the control is live, the host checks faction, hub and usability
 before granting gear. On-foot settlement also checks the returning faction's
 hub. Use the distinct field and aircraft return volumes for physical transport.
 
-**Forerunner admission.** The current catalog and authoritative Extraction
-entry still admit solo scenarios. For authored solo Extraction, the optional
+With Extraction selected in solo-cache co-op, the launcher recognizes both
+faction Deploy names together. The existing authored activation controls and
+native hub, start, BSP and device-tag admission still apply. Focused tests cover
+an unloaded control, malformed paired layouts, an ordinary start outside either
+hub and a guest whose control and body share the resident BSP. Ordinary native
+co-op gameplay on an exact paired solo cache remains an acceptance gate. The
+released MCC regional ground preview has its own map and mode receipt.
+
+**Original standalone admission checkpoint.** At this checkpoint the catalog
+and authoritative Extraction entry admitted solo scenarios. For authored solo Extraction, the optional
 paired hub volumes now filter first spawns and respawns through the existing
 native start scorer. Each hub needs at least one eligible start and a faction
 control. Malformed or overlapping assignments fail Extraction admission.

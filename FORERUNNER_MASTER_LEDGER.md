@@ -2,6 +2,32 @@
 
 Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
+## Win64 owner review checkpoint
+
+Optimized local source 608c71f700 stages the asset-free portable owner review
+ZIP under build/v3-final-acceptance/final. Package startup, configuration
+retention, Spark discovery, stock Classic rendering and a private CE map
+download and match passed. The packaged OpenRemix provider composited traced
+Chill Out. The campaign opening and exterior passed on the immediately
+preceding optimized build. The co-op admission fix for paired faction Deploy
+controls passes the Extraction harness; its exact authored solo-cache
+gameplay remains open.
+
+Spark Share ZIP delivery of MCC Blood Gulch 1b712ba7 preserved the cache.
+Native admission still refuses it with the installed standard MCC sounds
+bank 81658a8d. The contract records the missing matching resource.
+
+The compact world still needs the authored vehicle-clearance repairs and
+native regional AI placements. The combined UNSC live-patrol loop and the
+occupied Spirit departure, touchdown and banking remain open. Preserve the
+verified original and Enhanced Zombie Apocalypse rounds and the bounded
+Firefight configuration. The [capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
+carry the remaining rendering, physics, animation, hardware VR, multiplayer
+recovery, campaign transitions, Forge and platform gates into owner review.
+The [candidate evidence](TEST_EVIDENCE.md#product-completion-v3-win64-owner-review)
+pins exact scopes and resource measurements. Latest and Previous retain
+their verified hashes. Final promotion remains pending.
+
 ## Flagship acceptance
 
 MegaWorld Extraction and original Zombie Apocalypse are the primary Spark
