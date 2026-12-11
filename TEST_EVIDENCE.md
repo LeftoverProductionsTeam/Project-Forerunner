@@ -1,5 +1,36 @@
 # Forerunner test evidence
 
+## OpenXR physical crouch and Win64 owner review
+
+Win64 `ab8f7f73ea`, executable
+`20ee3936ebff298e8122631e0a4903ea28c854d36336a73f74b79940e454575e`,
+adapts GoatH1's height hysteresis, native crouch flag and camera lift.
+The OpenXR input and stereo suites passed 104 cases, including posture
+thresholds, button ownership, focus, recenter, seats and invalid poses.
+Same-machine A30 co-op with the option enabled and XR off passed 26
+compared seconds. Maximum position separation was 0.119 units, with 16
+native corrections and three transient grenade differences. This verifies
+the existing desktop path. Two tracked players and comfort are hardware
+gates. Logs and comparator receipt are in `build/final-vr-posture-lan`.
+
+The asset-free Win64 ZIP in `build/v3-final-acceptance/final-ab8f7f73`
+has SHA-256
+`489809e217e85eb4f9cf2162d991214a37b0ed6cbc35f6861b74091791ecf0f7`.
+The existing packager staged 40 members with the previously verified
+OpenRemix provider. Fresh unpack matched every member and answered Spark
+capability discovery. Native play reached tick 480 on stock Derelict
+(D3D11) and tick 630 on the released MegaWorld preview (Vulkan). The package
+retained an explicitly enabled posture setting across a restart. These are
+bounded startup and gameplay checks. Latest, Previous and the preceding
+owner-review archive retain their hashes.
+
+The final Windows regression batch passed 971 distinct cases and skipped
+one. The initial vehicle and Forge harness omitted the production
+authorization helper after it moved. Restoring that dependency passed
+all 101 affected cases. The runtime is unchanged by the harness repair.
+The batch includes Extraction and gear, Firefight, campaign and co-op,
+BSP switches, Forge, server rotation, OpenXR and packaged notices.
+
 ## Rider ejection after leaving a client map
 
 The OpenCE `cbb69c69` lifecycle adaptation passed 12 host-rule checks,

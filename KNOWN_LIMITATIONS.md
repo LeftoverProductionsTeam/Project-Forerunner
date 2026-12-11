@@ -74,6 +74,30 @@ source provenance.
 See the [native evidence](TEST_EVIDENCE.md), [upstream inventory](UPSTREAM_FEATURE_MATRIX.md)
 and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and authoring boundaries.
 
+## Owner verification
+
+- **Tracked VR.** On two independent PCs, play a cooperative session with
+  the Vive, Index Knuckles and Quest Touch profiles. Swap host and guest
+  roles. Check aim, movement, physical and button crouch, pickup,
+  weapon switching, combat and one recoverable disconnect. Record
+  frame times and missed submissions. Include a desktop peer.
+- **Integrated authored gameplay.** Use Spark's matching cache receipts
+  for occupied Pelican and Spirit runs through reboarding and a second
+  bank. Traverse the repaired MegaWorld seams in vehicles while another
+  peer occupies a different BSP. Play Black Echo from insertion through
+  objective replay after failure and the authored sequel. Exercise a
+  multi-object Forge edit and Spark's Machinima round trip.
+- **Authenticated and community play.** Use two authorized profiles for
+  reward, bank, process restart and reissue. Verify a live Spark invitation,
+  matching cache join and recovery on independent computers and a
+  supported community server. Repeat on Windows and a GPU-rendered Linux
+  setup.
+- **Fidelity and distribution.** Compare the exact restored Zombie map
+  against a usable original-runtime reference and verify the authored
+  Ice Fields connector bake when it arrives. Measure representative
+  Classic, Hybrid and traced gameplay on supported GPUs. Verify a clean
+  native install and an upgrade that keeps the player's settings.
+
 ## Integration constraints
 
 - Network version numbers alone are not compatibility proof. OpenCE and Fractum

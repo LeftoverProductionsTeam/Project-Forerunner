@@ -39,6 +39,16 @@ The archive passed member verification, fresh isolated startup and
 Spark discovery. It preserves the previous owner-review artifact.
 [New review evidence](TEST_EVIDENCE.md#integrated-win64-owner-review-and-alpine-lan).
 
+Win64 `ab8f7f73ea` is staged as a separate asset-free
+[owner-review ZIP](TEST_EVIDENCE.md#openxr-physical-crouch-and-win64-owner-review).
+It contains the dedicated CE lobby fix and the opt-in GoatH1 physical
+crouch adaptation. The unpacked candidate passed stock and MegaWorld
+preview play, settings retention and Spark discovery. A30 desktop co-op
+passed with the new setting enabled. See the consolidated
+[owner checks](KNOWN_LIMITATIONS.md#owner-verification) for hardware,
+integrated authored play and external acceptance. The previous review
+ZIP, Latest and Previous retain their protected hashes.
+
 ## Flagship acceptance
 
 MegaWorld Extraction and original Zombie Apocalypse are the primary Spark
