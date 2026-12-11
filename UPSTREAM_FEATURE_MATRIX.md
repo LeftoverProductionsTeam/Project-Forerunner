@@ -694,6 +694,10 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   standalone Vulkan LT2/RT resources. `report-hitch-times` aligns report
   timestamps. These changes supply no replacement for the bgfx/OpenXR frame
   loop. Headset timing still requires measurement.
+- GoatH1 suggests Touch and Steam Frame and can use runtime remapping. The
+  existing Forerunner adapter suggests explicit Index and Touch profiles. It
+  now also includes Khronos Vive wand paths and maps the pad to the same
+  native actions. Physical wand and Quest Touch acceptance remain open.
 | Audio, HUD, input | Inherited SDL3 platform/audio/input and HUD modules | Retain existing implementations and artwork notices. Headless dummy-audio runs prove no audible/spatial audio result. |
 | Recording and replay | Inherited `network_recording.c`, `guide_record.c`; Fractum viewer/service code | Existing private HREC camera capture and native Camera Review have gameplay evidence, and the local browser viewer played and exported an actual camera take. Historical actor/effect replay, campaign-native recording and a complete creator round trip remain open. |
 | Spark adapter and MegaWorld | Forerunner `server_mode.c` capability contract v1, `tools/spark_runtime.py` reference client and native regional transfer code. Spark authors and compiles the connections. | Read-only discovery verified on Win64. Latest ships the ground preview. Private builds have native walking and banking evidence on specific map hashes. Regional transfer log context is implemented, discoverable and verified during native foot crossings at both repaired seams in the private Win64 build. The retained Death Island bridge passed one native independent-BSP Warthog round trip on LAN. The sealed 14-BSP candidate also passed a bounded BSP 0 to 12 Warthog round trip. The pine obstruction, full-width geometry, connected 19-region world, persistent AI and complete editor workflow remain open. |

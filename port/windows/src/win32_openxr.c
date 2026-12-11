@@ -1,5 +1,5 @@
 /*
- * Shared OpenXR backend for Quest 2 PCVR (Touch) and Vive/Index (Knuckles).
+ * Shared OpenXR backend for Quest Touch, Index Knuckles and Vive wands.
  * Adapted from OpenH1/goath1 port/linux/host/host_vr.c and host_vr_vulkan.h,
  * baed77571d53abe32b27434b4ba869f11db00fe9, AGPL-3.0-or-later.
  * OpenH1 attribution and the repository's upstream licences remain in force.
@@ -42,6 +42,7 @@ static PFN_xrEnumerateInstanceExtensionProperties xrEnumerateInstanceExtensionPr
 enum xr_action
 {
 	_action_primary, _action_secondary, _action_stick_click, _action_menu,
+	_action_pad_touch,
 	_action_stick, _action_trigger, _action_squeeze, _action_aim, _action_grip,
 	_action_haptic, NUMBER_OF_ACTIONS
 };
@@ -72,6 +73,8 @@ static struct
 	struct vr_openxr_frame input;
 	ULONGLONG input_ticks;
 	int haptic_active[2];
+	int vive_wand[2], pad_armed[2];
+	unsigned int pad_button[2];
 	unsigned int submitted_layers;
 } vr;
 
@@ -280,6 +283,22 @@ static const struct binding index_bindings[] = {
 	{ _action_secondary, "/user/hand/left/input/b/click" }
 };
 
+/* Standard Vive pose, trigger, menu and haptic paths from Khronos hello_xr.
+   The wand's binary squeeze feeds the existing OpenXR float grip action. */
+static const char vive_profile[] = "/interaction_profiles/htc/vive_controller";
+#define WAND_BINDINGS(side) \
+	{ _action_stick_click, "/user/hand/" side "/input/trackpad/click" }, \
+	{ _action_pad_touch, "/user/hand/" side "/input/trackpad/touch" }, \
+	{ _action_stick, "/user/hand/" side "/input/trackpad" }, \
+	{ _action_trigger, "/user/hand/" side "/input/trigger/value" }, \
+	{ _action_squeeze, "/user/hand/" side "/input/squeeze/click" }, \
+	{ _action_menu, "/user/hand/" side "/input/menu/click" }, \
+	{ _action_aim, "/user/hand/" side "/input/aim/pose" }, \
+	{ _action_grip, "/user/hand/" side "/input/grip/pose" }, \
+	{ _action_haptic, "/user/hand/" side "/output/haptic" }
+static const struct binding vive_bindings[] = { WAND_BINDINGS("left"), WAND_BINDINGS("right") };
+#undef WAND_BINDINGS
+
 static void bindings_suggest(const char *profile, const struct binding *bindings, uint32_t count)
 {
 	XrActionSuggestedBinding suggested[24];
@@ -302,7 +321,7 @@ static void bindings_suggest(const char *profile, const struct binding *bindings
 static int actions_create(void)
 {
 	static const char *names[NUMBER_OF_ACTIONS] = {
-		"primary", "secondary", "stick_click", "menu", "stick", "trigger", "squeeze", "aim", "grip", "haptic"
+		"primary", "secondary", "stick_click", "menu", "pad_touch", "stick", "trigger", "squeeze", "aim", "grip", "haptic"
 	};
 	XrActionSetCreateInfo set = { XR_TYPE_ACTION_SET_CREATE_INFO };
 	XrSessionActionSetsAttachInfo attach = { XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO };
@@ -316,7 +335,7 @@ static int actions_create(void)
 	for (action = 0; action < NUMBER_OF_ACTIONS; action++)
 	{
 		XrActionCreateInfo create = { XR_TYPE_ACTION_CREATE_INFO };
-		create.actionType = action <= _action_menu ? XR_ACTION_TYPE_BOOLEAN_INPUT :
+		create.actionType = action <= _action_pad_touch ? XR_ACTION_TYPE_BOOLEAN_INPUT :
 			action == _action_stick ? XR_ACTION_TYPE_VECTOR2F_INPUT :
 			action <= _action_squeeze ? XR_ACTION_TYPE_FLOAT_INPUT :
 			action == _action_haptic ? XR_ACTION_TYPE_VIBRATION_OUTPUT : XR_ACTION_TYPE_POSE_INPUT;
@@ -330,6 +349,7 @@ static int actions_create(void)
 		(uint32_t)(sizeof(touch_bindings) / sizeof(touch_bindings[0])));
 	bindings_suggest("/interaction_profiles/valve/index_controller", index_bindings,
 		(uint32_t)(sizeof(index_bindings) / sizeof(index_bindings[0])));
+	bindings_suggest(vive_profile, vive_bindings, (uint32_t)(sizeof(vive_bindings) / sizeof(vive_bindings[0])));
 	for (hand = 0; hand < 2; hand++)
 	{
 		XrActionSpaceCreateInfo space = { XR_TYPE_ACTION_SPACE_CREATE_INFO };
@@ -428,7 +448,7 @@ void vr_openxr_vulkan_bind(VkInstance instance, VkPhysicalDevice physical, VkDev
 	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
 	if (!check(xrCreateReferenceSpace(vr.session, &space, &vr.view_space), "create view space") ||
 		!actions_create() || !swapchains_create()) goto failed;
-	platform_log("OpenXR: Vulkan session and Touch/Index action sets created");
+	platform_log("OpenXR: Vulkan session and gameplay actions created");
 	return;
 failed:
 	/* Vulkan is still owned by bgfx, so leave its device alive. */
@@ -457,38 +477,87 @@ static void locate_hand(XrSpace space, XrAction action, XrPath hand, struct vr_o
 		(location.locationFlags & valid) == valid) pose_copy(&location.pose, out);
 }
 
+/* The top/bottom click stands in for a face button and the middle for a
+   stick click. Own that action until release, even if the thumb slides. */
+static void wand_pad_input(struct vr_openxr_hand *hand, int touch, int click_active, int *armed, unsigned int *button)
+{
+	float x = hand->stick[0], y = hand->stick[1];
+	int clicked = (hand->buttons & _vr_button_stick) != 0;
+	int valid = x >= -1.f && x <= 1.f && y >= -1.f && y <= 1.f;
+
+	hand->buttons &= ~_vr_button_stick;
+	if (!click_active || !clicked)
+	{
+		*armed = click_active;
+		*button = 0;
+	}
+	else if (*armed)
+	{
+		*armed = 0;
+		if (touch && valid)
+		{
+			float lateral = x < 0.f ? -x : x;
+			if (y > 0.55f && y > lateral) *button = _vr_button_primary;
+			else if (y < -0.55f && -y > lateral) *button = _vr_button_secondary;
+			else if (lateral <= 0.55f && y >= -0.55f && y <= 0.55f) *button = _vr_button_stick;
+		}
+	}
+	hand->buttons |= *button;
+	if (!touch || !valid || clicked) hand->stick[0] = hand->stick[1] = 0.f;
+}
+
 static void input_read(struct vr_openxr_frame *frame, int locate_poses)
 {
 	XrActiveActionSet active = { vr.action_set, XR_NULL_PATH };
 	XrActionsSyncInfo sync = { XR_TYPE_ACTIONS_SYNC_INFO };
 	int hand, action;
 
-	if (!frame->focused) return;
+	if (!frame->focused)
+	{
+		vr.pad_armed[0] = vr.pad_armed[1] = 0;
+		vr.pad_button[0] = vr.pad_button[1] = 0;
+		return;
+	}
 	sync.countActiveActionSets = 1;
 	sync.activeActionSets = &active;
 	/* XR_SESSION_NOT_FOCUSED is a positive result, not XR_FAILED. */
 	if (xrSyncActions(vr.session, &sync) != XR_SUCCESS)
 	{
 		frame->focused = 0;
+		vr.pad_armed[0] = vr.pad_armed[1] = 0;
+		vr.pad_button[0] = vr.pad_button[1] = 0;
 		return;
 	}
 	for (hand = 0; hand < 2; hand++)
 	{
 		XrActionStateGetInfo get = { XR_TYPE_ACTION_STATE_GET_INFO };
 		XrActionStateVector2f stick = { XR_TYPE_ACTION_STATE_VECTOR2F };
+		int click_active = 0;
 		get.subactionPath = vr.hands[hand];
 		for (action = _action_primary; action <= _action_menu; action++)
 		{
 			XrActionStateBoolean state = { XR_TYPE_ACTION_STATE_BOOLEAN };
 			get.action = vr.actions[action];
-			if (XR_SUCCEEDED(xrGetActionStateBoolean(vr.session, &get, &state)) && state.isActive && state.currentState)
-				frame->hand[hand].buttons |= 1u << action;
+			if (XR_SUCCEEDED(xrGetActionStateBoolean(vr.session, &get, &state)) && state.isActive)
+			{
+				if (action == _action_stick_click) click_active = 1;
+				if (state.currentState) frame->hand[hand].buttons |= 1u << action;
+			}
 		}
 		get.action = vr.actions[_action_stick];
 		if (XR_SUCCEEDED(xrGetActionStateVector2f(vr.session, &get, &stick)) && stick.isActive)
 		{
 			frame->hand[hand].stick[0] = stick.currentState.x;
 			frame->hand[hand].stick[1] = stick.currentState.y;
+		}
+		if (vr.vive_wand[hand])
+		{
+			XrActionStateBoolean touch = { XR_TYPE_ACTION_STATE_BOOLEAN };
+			get.action = vr.actions[_action_pad_touch];
+			wand_pad_input(&frame->hand[hand],
+				XR_SUCCEEDED(xrGetActionStateBoolean(vr.session, &get, &touch)) &&
+					touch.isActive && touch.currentState && stick.isActive,
+				click_active, &vr.pad_armed[hand], &vr.pad_button[hand]);
 		}
 		for (action = _action_trigger; action <= _action_squeeze; action++)
 		{
@@ -569,6 +638,9 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 				if (xrGetCurrentInteractionProfile(vr.session, vr.hands[hand], &profile) == XR_SUCCESS &&
 					profile.interactionProfile != XR_NULL_PATH)
 					xrPathToString(vr.instance, profile.interactionProfile, sizeof(path), &length, path);
+				vr.vive_wand[hand] = !strcmp(path, vive_profile);
+				vr.pad_armed[hand] = 0;
+				vr.pad_button[hand] = 0;
 				platform_log("OpenXR: %s hand profile: %s", hand ? "right" : "left", path[0] ? path : "none");
 			}
 		}

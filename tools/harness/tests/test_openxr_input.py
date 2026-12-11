@@ -22,6 +22,7 @@ def generated(fault=None):
     ])
     code = '\n'.join(function(source, name) for name in
         ['merge_button', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
+    code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'wand_pad_input')
     if fault:
         code = mutated(code, *fault)
     types += '\n' + enum_with(pad, 'D3DCULL_NONE =')
@@ -74,6 +75,13 @@ def test_two_handed_weapon(case):
                                  'disabled', 'button'])
 def test_holster_draw(case):
     status, output = run(build('openxr_input', generated()), 'holster-' + case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('case', ['touch-move', 'top', 'bottom', 'center', 'held', 'side', 'invalid',
+                                 'inactive'])
+def test_vive_wand_pad(case):
+    status, output = run(build('openxr_input', generated()), 'wand-' + case)
     assert status == 0, output
 
 

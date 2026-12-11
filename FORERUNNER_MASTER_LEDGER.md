@@ -1364,6 +1364,10 @@ Optional XR holster draw (source base `604880d744`) adapts GoatH1's
 carried weapon via native inventory rotation. Independent headset and two-peer
 tracked play, first-person holster visuals and reload remain open.
 [Win64 and same-machine LAN evidence](TEST_EVIDENCE.md#openxr-holster-draw).
+The Vive wand profile supplies tracked grip/aim, trigger, squeeze, menu,
+haptics and trackpad input through the same Windows bridge as Index and
+Touch. Physical wand/Quest, paired headset play and headset timing remain
+separate acceptance gates. [Controller evidence](TEST_EVIDENCE.md#openxr-vive-wand-profile).
 
 Previous optional two-handed bracing (source base `45642bd8a2`):
 `vr.two_handed` / `HALO_VR_TWO_HANDED`, off by default, adapts OpenH1

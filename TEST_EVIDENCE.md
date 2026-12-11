@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## OpenXR Vive wand profile
+
+The final incremental Win64 OpenXR build from source base `841f0f2a73`
+compiled and linked. Executable SHA-256
+`43b7ada2ed145f239b5423196c0c24397770f2787bd261bf3f64988af0309af3`.
+97 input and stereo checks passed. The eight wand cases cover touch axes,
+top/bottom/center clicks, held input, inactive click, side clicks and invalid
+coordinates. The final source clears the click latch on inactive actions.
+
+The initial wand-profile build `3dde690a` passed same-machine stock
+`a30` LAN co-op with XR off and OpenGL on both peers.
+26 matched seconds produced no persistent divergence, 0.102 world units
+maximum positional separation and 14 native corrections. Transient mismatches
+were recorded in two grenade samples and one round sample. Receipt
+`build/vr-vive-wand-lan/result.json`.
+
+Physical acceptance needs two tracked headsets on independent local PCs.
+Verify profile resolution and aim on each peer, then exchange host and
+guest roles for movement, firing, pickup, switch, damage and death. Measure
+headset frame pacing and missed submissions during play. The latest tests
+provide no new headset measurements.
+
 ## OpenXR holster draw
 
 The Win64 OpenXR incremental build from source base `604880d744` compiled and

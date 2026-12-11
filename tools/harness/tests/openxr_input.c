@@ -465,6 +465,53 @@ int main(int argc, char **argv)
   vr_render_weapon_draw_end();CHECK(draw_cull_mode(D3DCULL_CW)==D3DCULL_CW,"winding leaked to world/HUD");
   stereo.eye=NONE;nodes[0]=original;vr_render_weapon_nodes(0,&nodes[0],1);vr_render_weapon_draw_begin();
   CHECK(!memcmp(&nodes[0],&original,sizeof(original))&&!openxr_mirrored_draws,"flat rendering changed");
+ } else if (!strncmp(case_name,"wand-",5)) {
+  char const *scenario = case_name + 5;
+  struct vr_openxr_hand *hand = &input.hand[0];
+  unsigned int button = 0, expected = 0;
+  int armed = FALSE;
+
+  hand->stick[0] = .8f;
+  wand_pad_input(hand,FALSE,TRUE,&armed,&button);
+  CHECK(armed && hand->stick[0]==0,"wand moved without contact");
+  hand->stick[0] = .3f;
+  hand->stick[1] = .8f;
+  wand_pad_input(hand,TRUE,TRUE,&armed,&button);
+  CHECK(hand->stick[0]==.3f && hand->stick[1]==.8f && !hand->buttons,
+   "touch should steer without a face button");
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(pad.sThumbLX>0 && pad.sThumbLY>0,"touch missed the native movement axes");
+
+  hand->buttons = _vr_button_stick | _vr_button_menu;
+  if (!strcmp(scenario,"touch-move")) return 0;
+  if (!strcmp(scenario,"top")) expected = _vr_button_primary;
+  if (!strcmp(scenario,"bottom")) {
+   hand->stick[1] = -.8f;
+   expected = _vr_button_secondary;
+  }
+  if (!strcmp(scenario,"center")) {
+   hand->stick[1] = 0.f;
+   expected = _vr_button_stick;
+  }
+  if (!strcmp(scenario,"held")) armed = FALSE;
+  if (!strcmp(scenario,"inactive")) {
+   hand->buttons = 0;
+   wand_pad_input(hand,FALSE,FALSE,&armed,&button);
+   CHECK(!armed && !button,"an inactive pad action rearmed the click");
+   hand->buttons = _vr_button_stick | _vr_button_menu;
+  }
+  if (!strcmp(scenario,"side")) hand->stick[0] = .95f;
+  if (!strcmp(scenario,"invalid")) hand->stick[1] = NAN;
+  wand_pad_input(hand,TRUE,TRUE,&armed,&button);
+  CHECK(hand->buttons==(expected|_vr_button_menu) && !hand->stick[0] && !hand->stick[1],
+   "wand click mapped to the wrong button, lost menu, or also moved");
+  hand->buttons = _vr_button_stick;
+  hand->stick[1] = -.9f;
+  wand_pad_input(hand,TRUE,TRUE,&armed,&button);
+  CHECK(hand->buttons==expected,"sliding while clicked emitted another button");
+  hand->buttons = 0;
+  wand_pad_input(hand,FALSE,TRUE,&armed,&button);
+  CHECK(armed && !button && !hand->buttons,"pad release did not clear the action");
  } else if (!strncmp(case_name,"holster-",8)) {
   char const *scenario = case_name + 8;
   int hand = !strcmp(scenario,"left-hip") ? 0 : 1;

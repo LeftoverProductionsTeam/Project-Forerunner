@@ -968,7 +968,7 @@ the setting for one start of the game. It has priority over the file.
 | `game.workshop_maps` | `true` | `HALO_WORKSHOP_MAPS` | Discover installed Halo CE Steam Workshop maps on desktop. Local MCC packages take precedence. Android and web use local packages. |
 | `game.mcc_skulls` | `""` | `HALO_MCC_SKULLS` | The MCC skulls on when an MCC map starts, as MCC's skull menu would turn them on: their names split by commas (fog, black_eye, mythic, iron, famine, catch, anger, thunderstorm, thats_just_wrong, assassins, bandanna, boom, eye_patch, recession, blind, ghost, sputnik). A map's own scripts may turn skulls on and off after that. This setting never affects Xbox or Custom Edition maps (ChupathingyCE's; desktop). |
 | `game.solo_skulls` | `""` | `HALO_SOLO_SKULLS` | Optional existing skull effects for native local solo maps, including Xbox/CE content. Same 17 names listed above; unknown or unimplemented names are skipped with a warning. Empty preserves stock behavior. Applied at map start/restart and cleared on disposal. Never applies to network sessions, multiplayer scenarios, editors or MCC maps. No scoring multiplier, Skull menu, Spark rules import or multiplayer negotiation is added. New source only, unbuilt and untested. |
-| `vr.enabled` | `false` | `HALO_VR` | Optional Windows64 builds configured with `--with-openxr` only. Selects the existing bgfx/Vulkan renderer and installed OpenXR runtime. Source connects device/session negotiation, eye swapchains, Touch/Index actions, native stereo views, headset menus, weapon posing, per-eye on-foot reticles, basic Xbox-style controller input and rumble. Both stick clicks together provide Start/pause; Touch also has its left menu button. Physical scopes and interactions remain unfinished; pose/reticle alignment and comfort remain unverified. Off by default; source only, unbuilt and untested on either headset. |
+| `vr.enabled` | `false` | `HALO_VR` | Optional Windows64 builds configured with `--with-openxr` only. Selects the existing bgfx/Vulkan renderer and installed OpenXR runtime. Supplies stereo, headset menus, native tracked weapon posing and input profiles for Touch, Index Knuckles and Vive wands. Both stick clicks together provide Start/pause. Touch uses the left menu button. On Vive wands, touch the pads to move or turn. Click the top or bottom for X/Y on the left or A/B on the right. Center click is a native stick click. Either wand menu button pauses. The Vive wand and Touch profiles still require physical testing. |
 | `vr.aim` | `"gamepad"` | `HALO_VR_AIM` | Optional Windows64 OpenXR builds only. `"controller"` uses the right-hand aim pose for native first-person on-foot facing and weapon posing, with eye convergence and body-directed movement adapted from OpenH1. Other values retain native stick aim and body-relative weapon posing. Unzoomed on-foot reticles project one native firing reference per eye. Native ownership and vehicle controls take precedence. Grip/reticle calibration, physical scopes/interactions and remote hand poses remain unfinished/unverified. |
 | `vr.weapon_grab` | `false` | `HALO_VR_WEAPON_GRAB` | Optional OpenXR controller aim: reach/grip pickup of the current native offered world weapon. Body range, ownership and host admission remain native. Reserves the weapon-hand grip BLACK action; use existing bindings for that action as needed. Face-button pickup remains available. Grip PTT takes precedence. Requires release after tracking/layout changes. Source only; hardware/calibration unverified. |
 | `vr.holsters` | `false` | `HALO_VR_HOLSTERS` | Optional OpenXR controller aim. Reach toward the weapon-hand shoulder for a long gun or the weapon-hand hip for a sidearm, then squeeze to select the next eligible stowed weapon via Halo's normal switch. Supports left-handed aim and retains the switch button. Reserves the weapon-hand BLACK action. Assigned grip push-to-talk takes priority. The XR cue accompanies the native ready animation. Headset fit remains unverified. |
@@ -1522,6 +1522,15 @@ results, and all the ports:
 - Compile without fused multiply-add (`-ffp-contract=off`).
 - Use the math functions of musl (`port/include/halo_math.h`,
   `port/third_party/musl-math`), not the math functions of the system.
+
+### Two-player Windows VR
+
+Use matching Windows64 OpenXR builds and the same map revision. Start each PC's
+OpenXR runtime and launch the game with `--vr`. Set `vr.aim = "controller"`
+on both peers and enable `vr.holsters` if testing the draw gesture. Join the
+host through the ordinary System Link menu. The OpenXR log names the active
+profile for each hand and records the first stereo submission. Each peer
+uses its own headset and tracked controllers.
 
 ### Play on one computer
 
