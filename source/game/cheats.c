@@ -215,9 +215,12 @@ void cheats_forge_reset(void)
 #endif
 }
 
+static void cheats_restore_client_rider_ejection(void);
+
 void cheats_dispose_from_old_map(
 	void)
 {
+	cheats_restore_client_rider_ejection();
 	cheats_forge_reset();
 }
 
@@ -2378,6 +2381,18 @@ ejection off (Coldsnap's settings script) would otherwise have its clients
 throw their players out of an overturned vehicle the host keeps them in
 (cheats_network_client_enforce) */
 static boolean cheats_map_rider_ejection = TRUE;
+static boolean cheats_client_applied_rider_ejection;
+
+static void cheats_restore_client_rider_ejection(void)
+{
+	/* OpenCE cbb69c6950: a client's map rules expire when that map ends.
+	   HaloScript restores saved local settings for downloaded maps separately. */
+	if (cheats_client_applied_rider_ejection)
+	{
+		rider_ejection = TRUE;
+		cheats_client_applied_rider_ejection = FALSE;
+	}
+}
 
 void cheats_map_set_rider_ejection(
 	boolean value)
@@ -2453,6 +2468,8 @@ void cheats_network_client_enforce(
 		!player_autoaim_flag || !player_magnetism_flag;
 	csmemset(&cheat, 0, sizeof(cheat));
 	rider_ejection = cheats_map_rider_ejection;
+	if (!host)
+		cheats_client_applied_rider_ejection = TRUE;
 	player_autoaim_flag = TRUE;
 	player_magnetism_flag = TRUE;
 	changed |= game_time_reset_speed();
@@ -2586,6 +2603,7 @@ static long cheat_player_index(
 void cheats_initialize_for_new_map(
 	void)
 {
+	cheats_restore_client_rider_ejection();
 	/* port: (the new map's scripts set their own) */
 	cheats_map_rider_ejection = TRUE;
 	/* port: (each game's console objects counted anew) */

@@ -6,6 +6,7 @@ public, the setting and the Delta List bit."""
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -130,3 +131,83 @@ def test_setting_and_list_bit():
     assert re.search(r"_delta_capability_host_cheats = 18,", DELTA_H.read_text(encoding="utf-8"))
     browser = BROWSER_C.read_text(encoding="utf-8")
     assert 'config_boolean("network.host_cheats") ? 1u << _delta_capability_host_cheats' in browser
+
+
+@pytest.mark.parametrize(("case", "omit"), [
+    ("client-leave", None),
+    ("client-next-map", None),
+    ("host", None),
+    ("local", None),
+    ("downloaded", None),
+    ("client-leave", "cheats_dispose_from_old_map"),
+    ("client-next-map", "cheats_initialize_for_new_map"),
+])
+def test_rider_ejection_lifetime(tmp_path, case, omit):
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("no clang")
+    sys.path.insert(0, str(ROOT / "tools"))
+    from harness import function
+
+    text = CHEATS_C.read_text(encoding="utf-8")
+    hs = HS_C.read_text(encoding="utf-8")
+    parts = []
+    for name in ("cheats_restore_client_rider_ejection", "cheats_map_set_rider_ejection",
+                 "cheats_network_client_enforce", "cheats_dispose_from_old_map",
+                 "cheats_initialize_for_new_map"):
+        body = function(text, name)
+        parts.append(body.replace("cheats_restore_client_rider_ejection();", "") if name == omit else body)
+    saved = hs.index("} hs_downloaded_map_settings;")
+    restore = hs[hs.rindex("static struct", 0, saved):saved + len("} hs_downloaded_map_settings;")]
+    program = PRELUDE + r"""
+#define csmemcmp memcmp
+#define csmemset memset
+#define console_warning(...) ((void)0)
+#define error(...) ((void)0)
+static boolean client, host_refused;
+static boolean rider_ejection = TRUE, stun_enable = TRUE;
+static boolean player_autoaim_flag = TRUE, player_magnetism_flag = TRUE;
+static struct cheat_globals { boolean active; } cheat;
+static boolean cheats_map_rider_ejection = TRUE, cheats_client_applied_rider_ejection;
+boolean cheats_console_objects_refusal_logged;
+int cheats_console_objects_made;
+static boolean network_game_distributed_client(void) { return client; }
+static boolean network_game_host_cheats_refused(void) { return host_refused; }
+static boolean game_time_reset_speed(void) { return FALSE; }
+static boolean cheats_network_client_rasterizer_enforce(void) { return FALSE; }
+static void cheats_forge_reset(void) {}
+static void cheats_load(void) {}
+""" + "\n".join(parts) + "\n" + restore + "\n" + "\n".join(
+        function(hs, name) for name in ("hs_downloaded_map_settings_save", "hs_downloaded_map_settings_restore")
+    ) + r"""
+int main(int argc, char **argv)
+{
+    char const *mode = argv[1];
+    boolean downloaded = !strcmp(mode, "downloaded");
+    host_refused = !strcmp(mode, "host");
+    client = !host_refused && strcmp(mode, "local");
+    if (downloaded)
+    {
+        rider_ejection = FALSE;
+        hs_downloaded_map_settings_save();
+    }
+    rider_ejection = downloaded;
+    cheats_map_set_rider_ejection(downloaded);
+    cheats_network_client_enforce();
+    if (rider_ejection != downloaded) return 2;
+    client = host_refused = FALSE;
+
+    if (strcmp(mode, "client-next-map"))
+    {
+        cheats_dispose_from_old_map();
+        if (downloaded) hs_downloaded_map_settings_restore();
+    }
+    if (strcmp(mode, "client-leave")) cheats_initialize_for_new_map();
+    return rider_ejection != (!strcmp(mode, "client-leave") || !strcmp(mode, "client-next-map"));
+}
+"""
+    source = tmp_path / "rider_ejection.c"
+    source.write_text(program, encoding="utf-8")
+    binary = tmp_path / "rider_ejection.exe"
+    subprocess.run([cc, "-std=c11", "-Wall", "-Werror", str(source), "-o", str(binary)], check=True)
+    assert subprocess.run([str(binary), case]).returncode == (1 if omit else 0)

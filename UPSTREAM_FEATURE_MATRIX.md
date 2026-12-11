@@ -730,6 +730,21 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   `unit_ready_desired_weapon`. Retaining a stale slot can no longer stow a
   rifle the host has dropped or transferred. The upstream fault controls and
   native LAN regression are in the [test evidence](TEST_EVIDENCE.md#current-weapon-ownership-during-a-co-op-switch).
+- OpenCE [cbb69c69](https://github.com/OpenCommunityEdition/OpenCE/commit/cbb69c6950fd153752a542b0caf5349c63c55328)
+  supplies the client map disposal policy for rider ejection. The local
+  adaptation resets the live client value when leaving the map and preserves
+  the existing HaloScript restoration of saved settings for downloaded maps.
+
+Recent gameplay deltas checked against those retained decisions:
+
+| Reference | Status |
+| --- | --- |
+| [Chupathingy `ca96c447`](https://github.com/ChupathingyCE/chupathingyce/tree/ca96c4478f9a0cfdd8629bb8045a640d60b7728f) and [OpenSauce `d200c970`](https://github.com/MirisWisdom/OpenSauce/tree/d200c970c918921d40e9fb376ec685c77797c8b7) | Boarding and ejection require extension admission and the powered-seat/keyframe fixture. The existing first-person seat-camera interpolation, Jolt death handoff and player contacts are already integrated. OpenSauce's actor-transform weapon drop is a scripted transformation, separate from an allied equipment exchange. |
+| [OpenCE-Faber `2b1f63ff`](https://github.com/SutlabSol/OpenCE-Faber/tree/2b1f63ff5d4161ecd9c70447cc97a934178938ce) | New `.yelo` loader work is available at [`1473a9e7`](https://github.com/SutlabSol/OpenCE-Faber/commit/1473a9e7e7b4f08fca338771f7d884f1afa6f1f5). It is a second reference for the pending cache-admission comparison. The accompanying SPV3 UI/GL effects do not establish extended boarding support on Forerunner's existing cache layouts. |
+| [Halo Content Evolved `fe1ca90f`](https://github.com/Watanoge/halo-content-evolved/commit/fe1ca90f28b011516852dfb4ef4414c80e9005e0) | Campaign loadout and skull changes use that fork's tag injector and randomizer. This is scripted loadout selection. No paired wield or allied exchange path was identified in this delta. |
+| [GoatH1 `117dae21`](https://github.com/OpenH1/goath1/commit/117dae21aa9859f6adcafc72ae16c23f6859b5d4) | Held-weapon caster changes target LT2's visibility inputs. The current Forerunner OpenRemix and bgfx paths do not use that shader. |
+| [GulchCE `1aed93d9`](https://github.com/chestahh/GulchCE/tree/1aed93d94a51ea75df35a600ed3e4081b3dcd7d9) and [OpenCE `d75a850e`](https://github.com/OpenCommunityEdition/OpenCE/tree/d75a850e1342ecfa7365fec55d383773cc3d4b30) | GulchCE's scripted rider pose delta exercises its reconciliation path. The published OpenCE effects changes include desktop flare batching, an additive particle lookup shortcut, and an empty sun-map clear optimization. The particle shortcut needs the local shader-key serializer and matching draw-state and pixel checks. |
+| [DecompRemix VR `75112a07`](https://github.com/moistman42069/HaloCE-DecompRemix-VR-PC-Android/commit/75112a07a9f89b1fd3fe22535073bf6dc7735b80) | The native stowed-model draw overlaps the existing verified Forerunner third-person holster path. Keep the current mount, model markers and placement evidence. Physical hand interactions are part of the fork's VR implementation. |
 
 ## MegaWorld and authored gameplay upstream review
 

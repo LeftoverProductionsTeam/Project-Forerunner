@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Rider ejection after leaving a client map
+
+The OpenCE `cbb69c69` lifecycle adaptation passed 12 host-rule checks,
+including normal departure, recovery at next-map initialization, local and
+host rules, and saved settings restoration for downloaded maps. Both
+removed-cleanup controls reproduced the client setting leak.
+
+Incremental Windows64 OpenXR build SHA-256
+`ce33f4faa77b6d0962512da1602c04d7ee0991e9cd208641ba1c9715275087be`.
+Stock Blood Gulch same-machine LAN passed the existing scripted combat
+comparison for 26 matched seconds. Sampled positions differed by up to
+0.080 world units and the client registered three corrections. The drift
+stream also recorded a 97.347-unit maximum during this combat run. The
+fixture validates map-rule cleanup. The stock LAN run supplies a separate
+compatibility check. Authored-map client-to-host and occupied-seat boarding
+gameplay remain open. Receipt `build/upstream-rider-rules-lan/result.json`.
+
 ## Current weapon ownership during a co-op switch
 
 OpenCE `8bc7401d`'s original fixture reproduced the stale current-weapon

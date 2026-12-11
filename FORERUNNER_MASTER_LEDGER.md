@@ -209,6 +209,9 @@ remain in scope.
   The OpenCE weapon ownership guard now preserves dropped and transferred
   equipment when a replica readies another weapon.
   [Weapon-switch evidence](TEST_EVIDENCE.md#current-weapon-ownership-during-a-co-op-switch).
+  The OpenCE rider-ejection policy now expires at client map teardown.
+  Authored occupied-seat acceptance still requires its own fixture.
+  [Map rule evidence](TEST_EVIDENCE.md#rider-ejection-after-leaving-a-client-map).
 - **Vulkan warm-cache writes.** The compatible Chupathingy backport stopped
   replacing identical driver blobs. A matched Blood Gulch replay verified
   68 unchanged cache files and replacement of three stale entries. Cold

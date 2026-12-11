@@ -6976,6 +6976,12 @@ acceptance remain open. Extended occupied-seat boarding still requires a reviewe
 extension-compatible toolchain, a rig with reuse rights and matching keys, and
 runtime admission for the relevant cache extension.
 
+An authored map can set the existing HaloScript `rider_ejection` value for
+its own session. On a Forerunner client, that map rule expires on departure
+or the next map's initialization. Downloaded map settings still use
+HaloScript's saved-local restoration. This uses the existing native
+global and requires no new seat schema or multiplayer field.
+
 Legacy target conversion remains Spark's responsibility. The
 [compatibility matrix](COMPATIBILITY_MATRIX.md) records the evidence limits for
 Xbox, PC, CE, MCC and the community runtimes; unsupported gameplay is not a valid
