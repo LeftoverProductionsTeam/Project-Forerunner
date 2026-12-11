@@ -86,6 +86,12 @@ remain in scope.
   from that pickup before testing banking and redeployment again. Keep
   the pad and native banking criteria.
   [Repeat return evidence](TEST_EVIDENCE.md#repeat-occupied-spirit-return-from-native-seat-2).
+  Spark's boulder correction `43877414` verified seat-2 occupied return,
+  native southern-pad settlement, one host bank and disembark in private
+  LAN. Home command 2 advanced after 54 seconds with remaining BSP
+  contacts. Repeat occupied flights, guest-rider acceptance and same-match
+  redeployment remain open. Spark has the recall pine and exit approach
+  measurements. [Corrected cache evidence](TEST_EVIDENCE.md#boulder-corrected-spirit-occupied-return-and-bank).
   The combined live-patrol operation still needs a usable pickup route and
   occupied return. See the Spark contract for map-specific gates.
 - Zombie Apocalypse retains original map behavior as the target. Compare the

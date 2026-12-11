@@ -536,6 +536,39 @@ from this pickup pose before using this route to verify settlement,
 gear persistence or redeployment. Readback and frames are in
 `build/integrated-spirit-f5dd39a9`.
 
+### Boulder-corrected Spirit occupied return and bank
+
+Win64 29b71c74872bd7061e978230d41b01edfd93c5b2872716400b3d36de542efb24
+ran Spark 3822d55d's map 43877414 with receipt c134a88f in private
+same-machine LAN. The Covenant host used ordinary Deploy and Action,
+inserted in seat 8, disembarked, held field control 387 and recalled the
+Spirit. The UNSC guest stayed healthy in BSP 0. The recalled craft
+settled at (1330.790, 558.409, -13.537), up.k .988. The host boarded
+seat 2 at tick 10590 from 0.435 units.
+
+Occupied home command 2 dwelled 54 seconds before advancing to command 3.
+At tick 10980 the hull center was (1330.581, 558.387, -10.904). The gun
+contacted BSP 11 face 451 at depth .0131. Later the rear contacted face
+3814 at depth .1273 at tick 11970. No passenger Spirit contact with the
+relocated boulder was logged. During empty recall command 5, the right
+front and middle arm contacted the pine e61303a4 at
+(1336.3552, 558.3568, -14.7383) and the right rear arm touched face 153.
+Recall cleared the contact and landed. The occupied home flight entered
+commands 6 and 8, banked at the southern pad and settled upright at
+(1323.807, 574.951, -13.575), up.k .972.
+
+The HUD and the checksummed host gear record confirm one bank, one
+recovered plasma pistol, one plasma grenade, one extraction and 25
+credits. The guest received no bank. Ordinary Action released seat 2
+after the craft settled. The host reached the east doorway approach
+from the apron at (1320.598, 576.426, -14.441) and did not reach the
+upper Deploy terminal on that approach. Same-match gear reissue and
+second boarding remain open, along with seat 1 and remote-rider replay.
+Runtime and authored bytes were preserved.
+
+Pins, input, contact samples and the captured bank are in
+`build/spirit-departure-43877414-lan`.
+
 ### Stock dropped item physics over LAN
 
 The same Win64 executable played unchanged Xbox Derelict 1c6353df

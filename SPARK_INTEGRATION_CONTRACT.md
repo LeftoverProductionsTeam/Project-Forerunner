@@ -254,6 +254,27 @@ Validate the final occupied approach and parking on the existing pad
 through both players' exit and next boarding. Keep the valid native wait,
 and preserve the existing seat and settlement gates.
 
+### Boulder-corrected Spirit return receipt
+
+Spark 3822d55d delivered private map
+438774142158a29bfc3831878c4749ffae6c39b47986f73dc4368b77cf779084
+with receipt c134a88fa3cd280772ef648cd10842544079f1e18928c93262ef142cd983c5d9.
+On Win64 29b71c74 the Covenant host completed ordinary seat-8 insertion,
+recall and seat-2 evacuation. The UNSC peer remained in BSP 0. The host
+landed, banked once and disembarked. Keep the current southern pad and
+native banking checks.
+
+Survey the swept hull on recall command 5 around tall pine e61303a4
+at (1336.3552, 558.3568, -14.7383) and BSP 11 faces 153 and 577.
+On occupied home command 2 the moved boulder was absent from the trace.
+Gun contact with face 451 and rear contact with face 3814 still appeared
+while the leg took 54 seconds. Preserve these contacts as repeatability
+evidence. Verify a walkable link from seat-2 exit on the apron near
+(1322.360, 580.053, -15.561) to the upper Covenant Deploy. The host
+reached the east doorway approach but did not complete gear reissue or
+second boarding. Seat 1 and remote-rider repeats remain open.
+[Exact LAN evidence](TEST_EVIDENCE.md#boulder-corrected-spirit-occupied-return-and-bank).
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`
