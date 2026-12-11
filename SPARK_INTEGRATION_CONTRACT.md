@@ -224,6 +224,26 @@ transition to measure preview rendering, vehicle crossing and independent
 occupancy. The existing ground Extraction preview remains the playable
 release during this work.
 
+### Private Timberline Ice Fields handoff
+
+Spark's matched replay is `D:/Spark Private Playtests/megaworld_ice_fields_corridor_trial`.
+The cache SHA-256 is
+`36d296601915d2b5fb692a380fc6ac7f901c336f5bd39645b80fa54b6debaf84`
+and the mode SHA-256 is
+`6325113efc4d63653d30e02c7ace1bcf6f607e27e6732687a64113908bcf197b`.
+Use the adjacent native and runtime readbacks. The installed 0b07627d
+layout remains the parent. The candidate keeps Ice Fields' visibility
+and lightmaps and changes the adjacent connector grade and return
+trigger. All 26 directional landing checks pass on 14 native BSPs.
+
+Forerunner Win64 `ad6960b2` verified local Extraction infantry movement
+11→10 and 10→11 with the same biped, at ticks 1006 and 3149. Next, stage
+one mobile vehicle at the existing Ice Fields approach in private LAN.
+Measure its occupied path across the switch in both directions and keep
+a peer stationary in another BSP to verify independent residency.
+The local trial did not test a vehicle at the switch. Intended vehicle
+coverage and independent residency are required before promotion.
+
 ## Historical standalone Black Echo candidates
 
 The current UNSC dedicated-pad export is
@@ -1765,24 +1785,27 @@ platforms and Internet transfer performance remain unverified.
 
 Keep original Zombie Apocalypse on its existing native weapon-driven
 carrier and multiplayer rules. The private MCC13 legacy export a203742e
-has a zombieSurvival receipt with the finite director disabled. The
-handoff currently lacks a separate compiled enhanced Zombie build and
-its authored encounter and round readback.
+has a zombieSurvival receipt with the finite director disabled.
 
-For the first enhanced co-op acceptance, deliver a separate native
-campaign-scenario cache through the existing Authored Encounter route
-with its matching Spark Firefight mode receipt and
-network.firefight_encounter=false. Use Zombie Apocalypse's native actor
-variants and author the Zombie wave and survival rules through the
-existing encounter, squad and HaloScript workflow. Supply the cache hash,
-scenario and resource identities, actor tag paths and counts, spawn
-locations and BSPs, starting and resupply equipment, and the expected
-scoring, defeat, victory and restart behavior. Flag requested rules that
-the existing native exporter refuses. Its solo validator currently rejects
-multiple players or lives, authored difficulty scaling and resupply
-overrides. A registered authored controller remains the sole wave owner.
-The eight-to-twelve Runtime Waves LAN acceptance uses native host settings
-and provides a separate runtime regression.
+Spark delivered the separate private `D:/Spark Private Playtests/zombie_apocalypse_enhanced`
+test arena. Cache SHA-256 is
+`b482f8176976ab0ea415fcb5ae0635108962289de8ecc8357bd9436a46638eb2`.
+Mode SHA-256 is
+`a9fc75d58edf918e7ad7462edd3a1a099086cb5c52d5bfa4ecc3640198af6e8e`.
+Use Firefight → Authored Encounter → MCC Singleplayer. The receipt sets
+`network.firefight_encounter=false`, so the map's HaloScript owns the waves.
+
+Compiled readback confirms the original Standard Zombie actor in native
+encounters of one and two actors, the authored starts, stock pistol loadout
+and zero carrier vehicle placements. The adjacent authoring receipt lists
+the native actor reference and coordinates. Win64 f0b51b57 loaded the
+exact pair, spawned the first wave, saw native attacks and player defeat,
+and restarted through the pause menu. Next, verify the second wave, score
+and victory with two independent LAN players on this exact cache.
+
+The native solo validator continues to refuse authored multiple lives,
+difficulty scaling and resupply overrides. Runtime Waves LAN coverage
+uses native host settings and is separate from this authored-map receipt.
 
 ## Companion check-in: current source and the missing connection
 
