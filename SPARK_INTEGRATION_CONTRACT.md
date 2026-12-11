@@ -1761,6 +1761,29 @@ and spawns in native co-op. The preceding unapproved attempt correctly refuses.
 Local Halo resource maps were supplied separately; complete Black Echo, other
 platforms and Internet transfer performance remain unverified.
 
+### Enhanced Zombie Apocalypse handoff
+
+Keep original Zombie Apocalypse on its existing native weapon-driven
+carrier and multiplayer rules. The private MCC13 legacy export a203742e
+has a zombieSurvival receipt with the finite director disabled. The
+handoff currently lacks a separate compiled enhanced Zombie build and
+its authored encounter and round readback.
+
+For the first enhanced co-op acceptance, deliver a separate native
+campaign-scenario cache through the existing Authored Encounter route
+with its matching Spark Firefight mode receipt and
+network.firefight_encounter=false. Use Zombie Apocalypse's native actor
+variants and author the Zombie wave and survival rules through the
+existing encounter, squad and HaloScript workflow. Supply the cache hash,
+scenario and resource identities, actor tag paths and counts, spawn
+locations and BSPs, starting and resupply equipment, and the expected
+scoring, defeat, victory and restart behavior. Flag requested rules that
+the existing native exporter refuses. Its solo validator currently rejects
+multiple players or lives, authored difficulty scaling and resupply
+overrides. A registered authored controller remains the sole wave owner.
+The eight-to-twelve Runtime Waves LAN acceptance uses native host settings
+and provides a separate runtime regression.
+
 ## Companion check-in: current source and the missing connection
 
 Spark has implemented the first registration/discovery connection in existing

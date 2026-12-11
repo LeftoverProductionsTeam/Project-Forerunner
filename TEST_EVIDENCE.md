@@ -315,6 +315,38 @@ AI persistence and a guest-owned ground bank were not verified in this
 run. No runtime change or promotion. Private receipts and captures are
 in `build/regional-covenant-lan-fd7a-7d25`.
 
+## Firefight escalating waves under two-peer load
+
+Win64 ad6960b2 ran stock B40 0a7b26d6 on Normal through Firefight →
+Runtime Waves on a loopback LAN. The host used the existing settings for
+eight initial enemies, growth of four, two waves, three shared lives and
+resupply. OpenGL host and D3D11 guest used ordinary movement, aim,
+weapon fire, grenades, reload and pickup input.
+
+The opening match cleared eight enemies, resupplied, and progressed to
+twelve enemies. The team spent its shared lives and lost with five Grunts
+remaining and a team score of 1,500. Both peers returned to the lobby.
+Starting again from the lobby reset lives, score and wave. Both players
+fought through the same escalation, received native resupply, lost one
+life each, and saw victory at 2,000 points with one shared life left.
+Both returned to the lobby after victory.
+
+The existing actor check passed both matches. Each peer sampled all eight
+and all twelve enemies alive at once in their respective waves. The
+wave-scoped rematch comparison matched 779 actor samples across 57
+snapshots with no persistent divergence and a maximum paired position
+difference of 0.083 world units. All 20 wave actors moved, took damage
+and died on both peers. The full actor comparison passed at its existing
+thresholds. Thirty existing actor-check tests passed.
+
+The retained receipt, logs, comparisons and both victory captures are
+under build/firefight-density-configured. The initial setup was discarded
+after Runtime Waves briefly advertised its pregame lobby using the default
+online setting. The gameplay runs explicitly disabled Internet play.
+This covers two local peers and a peak of twelve wave actors on B40.
+Higher loads, cross-computer performance and the enhanced Zombie authored
+cache remain open.
+
 ## Firefight cooperative completion
 
 Win64 ce00ddd8 completed a private two-player B40 match via Firefight →

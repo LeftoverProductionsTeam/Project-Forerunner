@@ -63,6 +63,19 @@ remain in scope.
   and use existing recorded animation, hover, native seats and departure.
   Offer the verified ground preview through its exact Win64 LAN mode receipt.
   Keep authenticated multiplayer and the authored aircraft operation open.
+- **Firefight Runtime Waves.** Implemented and verified on stock B40 with
+  two Win64 LAN peers, Normal difficulty, and eight then twelve enemies.
+  Native combat exercised score, casualties, paid respawns and resupply.
+  An initial defeat returned both peers to the lobby. The rematch reset the
+  round and ended in victory at 2,000 points. All 20 rematch actors agreed
+  across peers for movement, damage and death. Larger waves, varied content
+  and wider multiplayer acceptance remain open.
+- **Enhanced Zombie Apocalypse.** Native encounters and host replication
+  have bounded Firefight acceptance. The enhanced Zombie campaign is
+  partially implemented and awaits a separately compiled Spark handoff
+  with reviewed Zombie actor groups and round rules. Keep the original
+  weapon-driven experience as its own compatibility baseline.
+
 - **Earlier Survival and Firefight checkpoint.** Preserve original Zombie Apocalypse fidelity, then polish Survival and Firefight.
 - **Unified runtime checkpoint.** Complete the remaining scope and preserve classic support.
 - **Native Spark AI spawning.** Implemented and verified for the bounded
