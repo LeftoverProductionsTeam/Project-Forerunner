@@ -88,7 +88,10 @@ remain in scope.
   The newer original-pistol derivative 3de182c7 passed a complete round
   on two LAN peers with the same Win64. Both saw one then two mobile
   original Zombies, synchronized damage and deaths, and victory at 400
-  team points. Audible melee playback and broader modes remain open.
+  team points. The same LAN session verified team defeat and normal host
+  restart. Both compiled arenas have zero resupply placements. Spark owes
+  an authored native resupply pickup and a new cache receipt before the
+  two-peer round can close. Audible melee playback and broader modes remain open.
   Keep that result scoped to the exact derivative. The original weapon-driven
   map remains its own compatibility baseline.
 

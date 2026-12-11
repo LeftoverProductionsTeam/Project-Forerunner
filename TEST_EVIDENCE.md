@@ -1371,9 +1371,12 @@ original-pistol pair on Easy through Firefight → Authored Encounter.
 The OpenGL host and D3D11 guest played on a private loopback LAN. The
 compiled HaloScript ran the match with the native runtime wave director off.
 
-Earlier attempts verified defeat and normal host restart while the players
-lost to close-range attacks. The successful attempt used the longer floor
-lane and ordinary pistol fire, grenade and movement input. Both peers
+Both logs from that LAN session show both players dead at tick 870 of round
+five, with one death each. The host used the ordinary pause-menu restart.
+Round six reset the clock on both peers and started both players at full
+vitality, zero deaths and 12 rounds loaded plus 84 in reserve. The successful
+attempt used the longer floor lane and ordinary pistol fire, grenade and
+movement input. Both peers
 saw one then two original Standard Zombies and victory. Both objective
 panels showed a team wave-clear score of 400, with both players alive.
 The original pistol's first-wave shots spent native magazine rounds and
@@ -1407,6 +1410,13 @@ HUDs displayed Victory and both Mission Objectives showed team wave-clear
 score 400. The private readback and six HUD captures are beside the map in
 D:/Spark Private Playtests. Readback SHA-256 is 84f14796c9aa6d6c7affd8a0d6878d778581ddab806ba22a8bb19a042e000ef2.
 The separate original-pistol map has its own two-peer evidence above.
+
+Invader readback of the exact 3de182c7 and b482f817 compiled scenarios
+found zero equipment, weapon and netgame-equipment placements, and one
+starting profile in each. The ammunition restored on restart came from
+that profile. Inter-wave resupply remains open on both handoffs. The
+placement readback is in
+`build/zombie-enhanced-original-lan/resupply-placement-readback.json`.
 
 ## Original Zombie Apocalypse native checks
 

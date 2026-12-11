@@ -1848,9 +1848,20 @@ score of 400. The actor comparator passed for all three matching bodies.
 See the [native evidence](TEST_EVIDENCE.md#enhanced-zombie-apocalypse-original-pistol-over-lan).
 Audible melee playback and broader rule and content acceptance remain open.
 
+**Next Spark handoff.** Both current caches have one starting profile
+and zero weapon, equipment and netgame-equipment placements. Author enough
+native ammunition pickups for both players to refill the starting pistol
+between the first and second waves. Keep `gs_firefight` as the single wave owner and
+`network.firefight_encounter=false`. Deliver the updated cache and mode
+hashes with compiled readback for the pickup tags and locations. On LAN,
+spend reserve ammo before collection, check that both peers see each
+pickup consumed once and only the collecting player's reserve refilled,
+and verify that restart restores the authored starting state.
+
 The native solo validator continues to refuse authored multiple lives,
-difficulty scaling and resupply overrides. Runtime Waves LAN coverage
-uses native host settings and is separate from this authored-map receipt.
+difficulty scaling and automatic resupply overrides. Runtime Waves LAN
+coverage uses native host settings and is separate from this authored-map
+receipt.
 
 ## Companion check-in: current source and the missing connection
 
