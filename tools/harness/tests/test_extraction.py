@@ -240,7 +240,8 @@ def test_controller_loadout_negative_control():
 
 def test_starter_deployment_negative_control():
     files = tuple((name, mutated(text,
-        '!update_client_loadout_modifier_held(unit->unit.player_index)', 'TRUE'))
+        'return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index));',
+        'return !extraction_deploy(run, player, TRUE);'))
                   if name == 'extraction.inc' else (name, text) for name, text in generated())
     status, output = run(build('extraction', files), 'starter-run-loss')
     assert status == CHECK_FAILED, output

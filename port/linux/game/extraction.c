@@ -390,7 +390,9 @@ boolean extraction_mode_selected(void)
 		{
 			extraction.native_mode_checked = TRUE;
 			extraction.authored_extraction =
-				scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE &&
+				(scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE ||
+				 (scenario_object_name_index_from_string(global_scenario, "extraction_unsc_deploy") != NONE &&
+				  scenario_object_name_index_from_string(global_scenario, "extraction_covenant_deploy") != NONE)) &&
 				(scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE ||
 				 (scenario_object_name_index_from_string(global_scenario, "extraction_pelican_activate") != NONE &&
 				  scenario_object_name_index_from_string(global_scenario, "extraction_spirit_activate") != NONE));

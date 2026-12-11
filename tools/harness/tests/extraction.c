@@ -1255,6 +1255,7 @@ int main(int argc,char **argv)
    touch(5,1);
    CHECK(!file_count,"coordinates alone granted access from another BSP");
    fixture_unit_bsp=fixture_control_bsp=10;
+   body_region_loaded=TRUE; /* The live guest and terminal share the resident BSP. */
    touch(5,1);
    CHECK(run(1)->phase==_extraction_deployed,"host refused an owned control inside its hub");
    return 0;
@@ -4682,12 +4683,13 @@ int main(int argc,char **argv)
   boolean split=!strcmp(case_name,"gear-hud-split");
   char const *prefix=split ? "P2 | " : "P3 | ";
   byte selected[GEAR_ID_BYTES];
-  unsigned long generation;
+  unsigned long generation, guest_credits;
   int host_before,remote_before;
   if(split) {local_views=2;players[1].local_player_index=1;}
   touch(2,0); /* Open a separate host stash. */
   touch(0,1);pickup(1,1);pickup(1,2);escape(1);
   CHECK(run(1)->gear.record.count==2&&run(1)->gear.record.items[0].recovered,"fixture recovery failed");
+  guest_credits=run(1)->gear.record.credits;
   generation=run(0)->gear.record.generation;
   host_before=local_notices;remote_before=remote_notices;
   touch(2,1);
@@ -4723,15 +4725,17 @@ int main(int argc,char **argv)
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   input_queues[1].latched_control_flags=0;touch(2,1);touch(2,1);touch(2,1);
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);touch(2,1);
-  CHECK(run(1)->hud_bank.page==_extraction_bank_confirm&&!run(1)->gear.record.credits,"HUD sale skipped confirmation");
+  CHECK(run(1)->hud_bank.page==_extraction_bank_confirm&&run(1)->gear.record.credits==guest_credits,
+   "HUD sale skipped confirmation or credited the sale too early");
   advance(31);touch(2,1);
-  CHECK(run(1)->gear.record.credits==25&&run(1)->gear.record.count==2&&
+  CHECK(run(1)->gear.record.credits==guest_credits+GEAR_WEAPON_SALE_CREDITS&&run(1)->gear.record.count==2&&
    run(0)->gear.record.generation==generation&&!run(0)->gear.record.count&&!run(0)->gear.record.credits,
    "HUD sale duplicated a payment or modified another owner's stash");
   input_queues[1].latched_control_flags=0;for(i=0;i<_extraction_bank_first_weapon;i++)touch(2,1);
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);touch(2,1);
   CHECK(run(1)->gear.record.count==1&&units[1].unit.weapon_object_indices[0]!=NONE&&
-   run(1)->gear.record.credits==25&&!run(0)->gear.record.count,"HUD withdrawal changed currency or another player's gear");
+   run(1)->gear.record.credits==guest_credits+GEAR_WEAPON_SALE_CREDITS&&!run(0)->gear.record.count,
+   "HUD withdrawal changed currency or another player's gear");
   units[1].unit.control_flags=FLAG(_unit_control_crouch_modifier_bit);touch(2,1);
   CHECK(run(1)->hud_bank.page==_extraction_bank_closed,"HUD terminal could not close");
   units[1].unit.control_flags=0;input_queues[1].latched_control_flags=0;touch(2,1);
