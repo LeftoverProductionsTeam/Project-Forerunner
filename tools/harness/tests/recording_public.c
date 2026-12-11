@@ -128,6 +128,7 @@ int main(int argc, char **argv)
 	if (!strcmp(case_name, "no-camera-track"))
 	{
 		memset(record(_record_camera, 44), 0x31, 44);
+		memset(record(_record_camera_bsp, 6), 0x34, 6);
 		memset(record(_record_camera, 4), 0x32, 4);
 		length = public_records(in, in_length, out, &live);
 		CHECK(length == 0 && !live, "private camera data made this a public block");

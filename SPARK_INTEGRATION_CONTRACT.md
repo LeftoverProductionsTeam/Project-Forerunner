@@ -275,6 +275,15 @@ reached the east doorway approach but did not complete gear reissue or
 second boarding. Seat 1 and remote-rider repeats remain open.
 [Exact LAN evidence](TEST_EVIDENCE.md#boulder-corrected-spirit-occupied-return-and-bank).
 
+Spark `9ee424c3` sampled the exact unchanged cache. The direct line from
+the east approach loses BSP 11 floor. From (1320.600, 576.400, -14.470),
+walk west to x 1319.800, north to y 576.600, west to x 1319.600, then
+north to y 576.800. Cross west to x 1318.800 and go south to y 576.000
+for upper Deploy control 3 at (1318.550, 575.600, -14.245). Native floor
+and sampled clearance pass on that jog. Live biped traversal, reissue to
+the banked owner and second boarding in the same match remain open.
+Keep the southern pad and the existing flight and settlement gates.
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`
@@ -5806,8 +5815,12 @@ from the rendered camera, including roll and effective vertical FOV.
 Spark can map each contiguous shot into its existing Director timeline
 when record 20 is present. Keep the basis vectors and distinguish the
 rendered vertical FOV from the native script camera's input lens.
-The recorder omits these records from public copies. Existing HREC readers
-can skip them by length. For the record 16 map identity, family 5 identifies
+Regional takes add optional record 21 after each pose. Its six-byte
+payload is the same u32 tick followed by a u16 compiled BSP index.
+Native Camera Review uses that index for the view and treats a BSP
+change as a cut. Older readers can skip record 21 and still import
+the poses from record 20. The recorder omits both records from public
+copies. For the record 16 map identity, family 5 identifies
 a locally loaded MCC cache and carries the exact 32-byte map SHA-256. The
 other family values keep their established hash conventions.
 
@@ -5821,8 +5834,10 @@ to change film, X to toggle the panel and B to return to the game.
 Keyboard controls are `Alt+K` for play or pause, `Alt+Arrow` for step or
 speed, `Alt+Home` and `Alt+End` for the endpoints, `Alt+Page Up` and
 `Alt+Page Down` for film selection, and `Alt+T` for the panel.
-`Alt+P` returns to gameplay. Match-state Theater playback, per-region
-detached rendering and operator capability discovery remain open.
+`Alt+P` returns to gameplay. Regional review requires a completed take
+with BSP metadata for every pose. The camera uses the recorded BSP
+while the player stays in the current simulation region. Historical
+actor and effect playback, and operator capability discovery, remain open.
 
 Windows64/GL `build/native-delta-transport-complete-crew/result.json` passes two
 distinct authenticated players' normal boarding, seated insertion, native pilot

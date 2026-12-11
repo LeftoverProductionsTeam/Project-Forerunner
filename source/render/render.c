@@ -77,6 +77,9 @@ symbols in this file:
 #include "structures/structure_bsp_definitions.h"
 #include "camera/director.h"
 #include "camera/observer.h"
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+#include "network_recording.h"
+#endif
 #ifdef HALO_SHADER_PREP
 #include "render_enumerate.h" /* port: port/linux/game/render_enumerate.c */
 #endif
@@ -177,6 +180,21 @@ void render_sky(
 
 struct render_globals render;
 static short render_view_bsp = NONE;
+
+static short render_window_source_bsp(struct render_window const *window, boolean allow_cold)
+{
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	if (director_machinima_reviewing(window->local_player_index))
+	{
+		short recorded = network_recording_review_bsp();
+		if (recorded != NONE && (allow_cold || scenario_structure_bsp_preview(recorded, FALSE)))
+			return recorded;
+	}
+#else
+	(void)allow_cold;
+#endif
+	return observer_get_camera_bsp(window->local_player_index, &window->render_camera.position, TRUE);
+}
 
 short render_structure_bsp_index(void)
 {
@@ -767,7 +785,7 @@ static void render_player_frame(
 	has_mirror = FALSE;
 
 	HALO_PERF_RENDER_PART(_halo_perf_render_setup);
-	render_view_bsp = observer_get_camera_bsp(window->local_player_index, &window->render_camera.position, TRUE);
+	render_view_bsp = render_window_source_bsp(window, FALSE);
 	if (render_view_bsp == global_structure_bsp_index_get())
 		render_view_bsp = NONE;
 	render_locate_player_camera(window);
@@ -1039,7 +1057,7 @@ void render_frame(
 		window = &windoze[window_index];
 		if (window->console_window || window->local_player_index == NONE || window->render_camera.mirrored)
 			continue;
-		source_bsp = observer_get_camera_bsp(window->local_player_index, &window->render_camera.position, TRUE);
+		source_bsp = render_window_source_bsp(window, TRUE);
 		if (VALID_INDEX(source_bsp, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO))
 			visible |= 1UL << source_bsp;
 		first = players_visible_bsp_neighbor(source_bsp, &window->render_camera.position, &window->render_camera.forward, FALSE, NONE);

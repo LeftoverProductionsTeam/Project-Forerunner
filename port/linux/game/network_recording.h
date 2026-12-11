@@ -46,6 +46,7 @@ void network_recording_review_draw(void);
 boolean network_recording_review_click(short x, short y);
 void network_recording_review_update(real seconds, boolean toggle, int step, int speed, int seek);
 boolean network_recording_review_camera(struct render_camera *view);
+short network_recording_review_bsp(void);
 #endif
 /* a bullet's hit on a player the fair play checks looked at: its shooter and
 target (player indices), where it hit, the verdict, how far off the

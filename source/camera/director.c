@@ -1013,10 +1013,7 @@ static boolean director_private_camera_session(void)
 #ifndef HALO_SERVER
 boolean director_camera_review_offered(void)
 {
-	struct scenario const *scenario = global_scenario_try_and_get();
-
-	return (!scenario || !scenario_uses_regional_gameplay(scenario)) &&
-		!network_game_forge_hosting() && director_private_camera_session();
+	return !network_game_forge_hosting() && director_private_camera_session();
 }
 #endif
 
@@ -1084,14 +1081,9 @@ boolean director_camera_review_panel(void)
 static boolean director_update_camera_review(unsigned int pressed, real seconds)
 {
 	boolean toggle = (pressed & HALO_MACHINIMA_REVIEW) != 0 || machinima_review_requested;
-	/* Review pauses simulation and does not restore recorded region ownership. */
+	/* The review owns only the view. Keep the active simulation paused. */
 	boolean allowed = (toggle || machinima_reviewing) && director_machinima_allowed() &&
-		local_player_get_next(0) == NONE && !network_game_forge_hosting() &&
-		((game_connection() == _game_connection_local && !network_game_is_active()) ||
-		 (game_connection() == _game_connection_network_server && network_game_port_hosting_local() &&
-		  network_game_is_splitscreen_local() &&
-		  network_game_server_port_remote_machine_count(global_network_game_server_get(), FALSE) == 0)) &&
-		!scenario_uses_regional_gameplay(global_scenario_get());
+		local_player_get_next(0) == NONE && director_camera_review_offered();
 
 	if (machinima_review_requested && allowed && ui_widgets_take_input())
 		ui_widgets_close_all_for_local_player(0);

@@ -126,6 +126,8 @@ a type a reader does not know it skips:
  20 camera:   private detached camera: tick (4), position, forward and up
               (3 floats each), vertical field of view in radians (float).
               A tick alone ends the shot.
+ 21 camera BSP: private regional view: tick (4), structure BSP index (2).
+                Follows the camera sample it describes.
 
 A block goes to the file every 10 seconds, or sooner when 192 kilobytes of
 records have come: a host that stops loses no more than that.
@@ -153,6 +155,7 @@ game's carnage report, <name>.json beside the copy gives its address:
 #include "cseries/errors.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
 #include "camera/director.h"
+#include "camera/observer.h"
 #include "render/render_cameras.h"
 #include "../../third_party/zlib/zlib_prefixed.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
@@ -234,6 +237,7 @@ enum
 	_record_hill,
 	_record_local,
 	_record_camera,
+	_record_camera_bsp,
 };
 
 /* event_log.h's EVENT_LOG_* the public copy leaves out: a moderator's
@@ -447,7 +451,7 @@ static unsigned long public_records(
 		if (size > length - read - 5)
 			break;
 		read += 5 + size;
-		if (type == _record_camera)
+		if (type == _record_camera || type == _record_camera_bsp)
 			continue;
 		if (type != _record_game && type != _record_walls && type != _record_tag && type != _record_player &&
 			type != _record_map && type != _record_marks)
@@ -1819,6 +1823,7 @@ struct recording_camera_sample
 	real_vector3d forward;
 	real_vector3d up;
 	real fov;
+	short bsp;
 	boolean cut;
 };
 
@@ -1871,6 +1876,7 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 	sample.up.j = recording_read_real(record + 32);
 	sample.up.k = recording_read_real(record + 36);
 	sample.fov = recording_read_real(record + 40);
+	sample.bsp = NONE;
 	if (!valid_real_point3d(&sample.position) ||
 		!valid_real_vector3d_axes2(&sample.forward, &sample.up) ||
 		!valid_real(sample.fov) || sample.fov <= 0.f || sample.fov >= _pi)
@@ -1902,6 +1908,23 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 	return TRUE;
 }
 
+static boolean review_camera_bsp_record(byte const *record, unsigned long size, short bsp_count)
+{
+	struct recording_camera_sample *sample;
+	short bsp;
+
+	if (size != 6 || !review.count || review.cut)
+		return FALSE;
+	sample = &review.samples[review.count - 1];
+	bsp = (short)(record[4] | record[5] << 8);
+	if (sample->tick != recording_read_u32(record) || sample->bsp != NONE || !VALID_INDEX(bsp, bsp_count))
+		return FALSE;
+	sample->bsp = bsp;
+	if (review.count > 1 && (sample - 1)->bsp != bsp)
+		sample->cut = TRUE;
+	return TRUE;
+}
+
 static boolean review_inflate(byte *packed, unsigned long bytes, byte *unpacked, unsigned long size, byte kind)
 {
 	z_stream stream;
@@ -1921,9 +1944,13 @@ static boolean review_inflate(byte *packed, unsigned long bytes, byte *unpacked,
 
 static boolean review_read(FILE *file, short family, char const *map, byte const *hash, unsigned long *budget)
 {
+	struct scenario const *scenario = global_scenario_try_and_get();
+	short bsp_count = scenario && scenario_uses_regional_gameplay(scenario) ?
+		MIN(scenario->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO) : 0;
 	byte header[9];
 	byte *packed = NULL, *unpacked = NULL;
 	unsigned long packed_total = 0;
+	long regional_samples = 0;
 	boolean map_matches = FALSE, ended = FALSE, ok = FALSE;
 	char const *problem = "film header";
 	size_t read;
@@ -2006,6 +2033,13 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 				if (!map_matches || !review_camera_record(record, length))
 					goto finish;
 			}
+			else if (type == _record_camera_bsp)
+			{
+				problem = "film camera BSP";
+				if (!map_matches || !review_camera_bsp_record(record, length, bsp_count))
+					goto finish;
+				regional_samples++;
+			}
 			else if (type == _record_end)
 			{
 				problem = "film end record";
@@ -2017,7 +2051,8 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 		}
 	}
 	problem = "incomplete film";
-	ok = !ferror(file) && map_matches && ended && review.rate && review.count;
+	ok = !ferror(file) && map_matches && ended && review.rate && review.count &&
+		(!bsp_count || regional_samples == review.count);
 finish:
 	if (!ok)
 		error(_error_silent, "camera review: %s rejected after %ld samples", problem, review.count);
@@ -2259,6 +2294,11 @@ boolean network_recording_review_camera(struct render_camera *view)
 	return TRUE;
 }
 
+short network_recording_review_bsp(void)
+{
+	return review.count ? review.samples[(long)review.frame].bsp : NONE;
+}
+
 void network_recording_camera_frame(short local_player_index, struct render_camera const *view)
 {
 	boolean active;
@@ -2293,6 +2333,13 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		at = put_real(at, view->up.j);
 		at = put_real(at, view->up.k);
 		put_real(at, view->vertical_field_of_view);
+		if (scenario_uses_regional_gameplay(global_scenario_get()))
+		{
+			short bsp = observer_get_camera_bsp(local_player_index, &view->position, TRUE);
+			at = recording_begin(_record_camera_bsp, 6);
+			if (at)
+				put_u16(put_u32(at, (unsigned long)recording.camera_tick), bsp);
+		}
 	}
 }
 #endif

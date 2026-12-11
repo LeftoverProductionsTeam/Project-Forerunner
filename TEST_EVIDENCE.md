@@ -2957,6 +2957,21 @@ The private fixture and native logs are under
 loaded scene for camera review. Historical actors and effects require match
 replay.
 
+### Regional private Camera Review
+
+On the retained MegaWorld preview `fcfe9d44` with mode `d7c07e86`, the
+normal free camera flew BSP 0 to 12 with the player stationary in BSP 0.
+Leaving through the native menu completed HREC `e6de4709` with 2,020
+poses and one private BSP record per pose. The first review run reached
+BSP 12 with an invalid leaf because visibility still used the live eye.
+Win64 `bb5a2932` applied the recorded view to both visibility and drawing.
+It reopened the exact take, sought to BSP 12 at leaf 2/cluster 0, sought
+back to BSP 0 and returned control with the player still in BSP 0.
+The live match stayed paused during review. Existing HREC camera records
+remain readable. Thirty-three focused privacy and camera checks passed.
+Evidence is under `build/regional-camera-review-final` and
+`build/regional-camera-review-verified`.
+
 ## Product Completion V2 Windows checkpoint
 
 - Win64 `63e69238ddb4ec1f590c24a30fa20a0cf0b389fbe82813b30c5f3518ec96e1d8`
