@@ -67,9 +67,12 @@ remain in scope.
   clearance and settlement, and authenticated guest persistence remain open.
   Spark's northern-start revision f87024bb reached Deploy, insertion and
   recall through ordinary LAN controls. Gear interaction remains open.
-  The Spirit south-pad revision f5dd39a9 passed empty home landing, field
-  recall and guest boarding. Occupied home command 2 stalled at
-  (1330.580, 558.396, -10.904). Keep the pad and native banking criteria.
+  The Spirit south-pad revision f5dd39a9 passed occupied touchdown,
+  one bank and disembark with the Covenant host in private LAN.
+  The hull traced opposing BSP faces and a snow boulder during the
+  slow p0 departure. The older persistent guest stall at
+  (1330.580, 558.396, -10.904), guest seat authority and repeatability
+  of the p5 approach remain open. Keep the pad and native banking criteria.
   The combined live-patrol operation still needs a usable pickup route and
   occupied return. See the Spark contract for map-specific gates.
 - Zombie Apocalypse retains original map behavior as the target. Compare the

@@ -224,6 +224,54 @@ insertion, automatic team-wipe recovery and replay of the beach
 opening. Completing the restored objective and advancing to a named
 successor were outside the observed sequence.
 
+## Spirit south-pad occupied return and hull contacts
+
+Win64 14243282dd139c2f4fdc6ee44b570f5c327c96c44cfaad6a8ee3dc4229592ae4
+ran Spark's unchanged south-pad cache f5dd39a9 and receipt f10f05bd1 in
+private LAN. The Covenant host deployed, entered seat 8, disembarked
+in the field, activated control 387, waited through recall and entered
+seat 1 at a measured 0.707 units. The UNSC guest stayed in BSP 0.
+The flight and banking used the existing native commands and rules.
+
+The existing powered mass-point debug switch now logs the solver's
+selected surface, owner, normal and depth. During occupied home command
+2 toward (1330.650, 558.500, 0.500), tick 14070 showed the left front arm
+touching BSP 11 face 153 at depth 0.0469 (normal -0.23548, -0.95515,
+-0.17956) and the rear contacting face 3114 at depth 0.1081 (normal
+0.82897, 0.55751, -0.04469). The gun alternated between face 559 and
+snow boulder e6800411 at (1330.0325, 554.9653, -15.2536). At tick 14280
+the same boulder touched the gun at depth 0.1273 and the rear at 0.0704.
+The right front arm then contacted face 152 at tick 14340. These were
+live hull contacts on the approach to p0. The older stationary guest
+pose still needs a matched capture of its contacts.
+
+The occupied craft advanced to command 3 after about 28 seconds.
+Command 6 to p5 returned FAILED, then command 8 reached the original
+home volume. At tick 15390 the craft retained seat 1, landed at center
+(1323.789, 574.949, -13.910), and rested upright with up.k 0.978. The
+host received a single GEAR BANKED result (stash 1/32, one plasma
+grenade), and used ordinary Action to disembark. The UNSC guest received
+no bank. Same-cache guest deployment separately passed, while two local
+seat-8 predictions were corrected back to an unseated host state.
+Repeatable guest return, p5 clearance and redeployment remain open.
+
+Windows64 incremental build and nine focused transport and BSP checks
+passed. The original diagnostic replay and the host-rider follow-up are
+under `build/spirit-south-pad-contact`. The follow-up subdirectory is
+named `v44`. Its lobby advertised version 43 after the map selection.
+
+### Stock dropped item physics over LAN
+
+The same Win64 executable played unchanged Xbox Derelict 1c6353df
+in a two-peer OpenCE LAN Slayer match. Ordinary grenade inputs killed
+the host player. Native plasma pistol object 60 moved from
+(-5.61, 3.77, -1.89) at tick 1050 to (-5.23, 4.17, -2.24) at tick
+1080, with no owner and the rest flag clear. By tick 1110 both peers
+agreed it was resting at (-5.26, 4.82, -2.77). The dropped frag grenade
+also settled, with a 0.01-unit difference between the reported positions.
+Logs are under `build/spirit-south-pad-contact/stock-item`. This checks stock drop and settling.
+Cross-region dropped item physics and player contact remain separate.
+
 ## Ice Fields LAN foot loop and regional AI
 
 On exact Spark 36d29660 / 6325113e and Win64 f0b51b57, two private

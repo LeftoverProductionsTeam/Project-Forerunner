@@ -162,11 +162,29 @@ Action from the west admitted the guest to passenger seat 1 at distance
 (1330.580, 558.396, -10.904), with throttle 0.201. Spark 1342e5b0
 confirmed the same cache, the target (1330.650, 558.500, 0.500) and
 a clear center ray toward it. The static query leaves hull contact,
-placed-object collision and live steering unresolved. Capture that
-contact identity and steering target on the stalled command before
-revising the departure. Preserve the existing home volume and native
-settlement gates for the later touchdown and banking check.
-The exact replay is in Spark's docs/MEGAWORLD_PASSENGER_AUTHORING.md.
+placed-object collision and live steering unresolved. The exact older replay is in Spark's docs/MEGAWORLD_PASSENGER_AUTHORING.md.
+
+The matched south-pad LAN follow-up reached occupied home command 2 with
+the Covenant host in seat 1. The native solver recorded the left front arm
+against BSP 11 face 153 and the rear against opposing face 3114. The gun
+also contacted floor face 559 and the placed snow boulder
+`mp_boulder_snow_large_00` at (1330.0325, 554.9653, -15.2536).
+The rear contacted that same boulder while the right front arm briefly
+contacted face 152. Review these locations against the swept hull from
+the recalled pickup through p0. The center ray alone misses these
+contacts. The lane cleared after about 28 seconds on this pickup pose.
+Keep the existing home volume, p3 and native settlement criteria. Also
+review the #6 p5 leg, which returned FAILED during this same flight.
+
+With the Covenant host aboard, native touchdown and one bank passed at
+center (1323.789, 574.949, -13.910), followed by native seat exit. The
+UNSC guest remained in BSP 0 and received no bank. The earlier remote
+rider stayed on command 2 at a different center and attitude. The exact
+contact at that older settled pose still needs a matched replay. The
+current guest-driven attempt predicted seat 8 twice without retaining
+the seat on the host. Keep that authority discrepancy separate from
+the authored clearance review.
+[Exact contacts and occupied return evidence](TEST_EVIDENCE.md#spirit-south-pad-occupied-return-and-hull-contacts).
 
 On combined `420ecde6` / `379b5a6f`, the occupied UNSC Pelican settled at
 (-12.113, 47.514, -15.560). The UNSC host exited at (-11.493, 46.765,
@@ -323,8 +341,15 @@ upper turnaround at (792.168, −16.710, −29.040). The rollover
 cause remains open. Both stages retain Spark's geometry and switches
 and use native vehicle physics.
 
-The Warthog still needs a boardable native placement and legal Spartan
-driver while an independent LAN peer stays in another BSP.
+For the Warthog pass, row 164 is at (1321.421, 571.413, -15.922) in
+BSP 11 and is eligible for the Extraction pool after Deploy. The
+placement-only Slayer control spawned that Warthog but left the
+regional guest without a live biped. The matched handoff needs a valid
+Spartan start in BSP 11 and a stock W-driver seat the player can reach
+while the other peer remains in another BSP. The existing Elite graph
+has no Warthog entry or exit keyframes. Keep the Ghost upper turnaround
+as the verified route while the lower-deck rollover contact and grade
+are checked against a reviewed ramp handoff.
 An earlier solo probe found the row 164 pad empty before Deploy. The
 Warthog acceptance run needs an occupied crossing in both directions,
 with the same driver seat and the stationary peer's independent BSP.

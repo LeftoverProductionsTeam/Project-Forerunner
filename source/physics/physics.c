@@ -114,6 +114,7 @@ symbols in this file:
 #include "render/render_debug.h"
 #include "scenario/scenario.h"
 #include "structures/structure_bsp_definitions.h"
+#include "tag_files/tag_files.h"
 #include "units/bipeds.h"
 #include "units/unit_definitions.h"
 #include "units/vehicles.h"
@@ -292,6 +293,8 @@ static void rotate_vectors3d_by_angular_velocity(
 real global_gravity = 0.0035651792f;
 real global_water_density = 1.0f;
 real global_air_density = 0.0011f;
+extern boolean debug_objects_vehicle_powered_mass_points;
+
 real global_physics_collision_depth = 0.2f;
 real_plane3d depths_of_hell =
 {
@@ -826,6 +829,23 @@ static void compute_ground_plane(
 			&features) &&
 		collision_features_test_point(&features, &mass_point->position, &collision))
 	{
+		if (debug_objects_vehicle_powered_mass_points && !(game_time_get() % 30) &&
+			object_get_type(object_index) == _object_type_vehicle)
+		{
+			struct object_datum const *vehicle = object_get(object_index);
+			struct object_datum const *contact = collision.object_index != NONE ?
+				object_get(collision.object_index) : NULL;
+			real_point3d const *origin = contact ? &contact->object.position : &mass_point->position;
+			error(_error_silent,
+				"vehicle contact: tick %ld bsp %d vehicle %08lx %s mass point %.32s center %.4f %.4f %.4f radius %.4f depth %.4f "
+				"owner %08lx %s origin %.4f %.4f %.4f surface %ld material %d normal %.5f %.5f %.5f",
+				game_time_get(), (int)bsp, (unsigned long)object_index, tag_get_name(vehicle->definition_index),
+				mass_point_definition->name, mass_point->position.x, mass_point->position.y, mass_point->position.z,
+				mass_point_definition->radius, collision.t,
+				(unsigned long)collision.object_index, contact ? tag_get_name(contact->definition_index) : "structure",
+				origin->x, origin->y, origin->z, collision.surface_index, (int)collision.material_index,
+				collision.plane.n.i, collision.plane.n.j, collision.plane.n.k);
+		}
 		mass_point->ground_plane = collision.plane;
 		mass_point->ground_depth = collision.t;
 		mass_point->ground_material_type = get_material_type(
