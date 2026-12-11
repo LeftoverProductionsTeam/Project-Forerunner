@@ -1019,6 +1019,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"to the weapon-hand hip and squeeze to select the next stowed weapon.\n"
 		"The normal weapon-switch button and native ready animation still work.\n"
 		"Reserves the weapon hand's BLACK action. Grip push-to-talk has priority." },
+	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
+		"Optional OpenXR controller aim. Lower your headset 35 cm below the recentered\n"
+		"height to crouch, then rise within 28 cm to release. Recenter at your normal\n"
+		"play height. Uses native on-foot crouch and retains the crouch button." },
 	{ "vr.two_handed", _config_boolean, "false", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"

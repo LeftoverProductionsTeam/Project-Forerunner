@@ -14,11 +14,12 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
-static BOOL grab_enabled,support_enabled,holsters_enabled;
+static BOOL grab_enabled,support_enabled,holsters_enabled,crouch_enabled;
 static int config_boolean(char const *name)
 {
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
+ if(!strcmp(name,"vr.physical_crouch"))return crouch_enabled;
  CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;
 }
 static BOOL openxr_talk_armed, openxr_talk_held;
@@ -84,6 +85,13 @@ static char const *tag_get_name(long handle){return handle==1?held_name:NULL;}
 struct collision_result {real_point3d point;};
 static struct unit_datum unit={{NONE,0},{1}};
 static struct player_datum player={42};
+struct biped_datum { long definition_index; struct {long parent_object_index,damage_flags;} object;
+ struct {real crouch;} biped; };
+struct biped_definition {struct {real standing_camera_height,crouching_camera_height;} biped;};
+static struct biped_datum crouch_biped={0,{NONE,0},{0}};
+static struct biped_definition crouch_definition={{0.62f,0.36f}};
+static struct biped_datum *biped_try_and_get(long handle){return handle==42?&crouch_biped:NULL;}
+static struct biped_definition *biped_definition_get(long handle){return &crouch_definition;}
 static real_vector3d world_up={0,0,1};
 static real_vector3d const *global_up3d=&world_up;
 static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored;
@@ -93,7 +101,8 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
- int support_hand;real support_weight;real_vector3d support_line;} stereo;
+ int support_hand;real support_weight;real_vector3d support_line;
+ BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;} stereo;
 static long now;
 static long game_time_get(void){return now;}
 static unsigned long system_milliseconds(void){return now;}
@@ -139,7 +148,9 @@ static void reset(void)
  input.hand[0].grip.valid = input.hand[1].grip.valid = TRUE;
  input.reference_serial = 1;
  connected = TRUE;
- grab_enabled=support_enabled=holsters_enabled=FALSE;now=100;
+ grab_enabled=support_enabled=holsters_enabled=crouch_enabled=FALSE;now=100;
+ crouch_biped.object.parent_object_index=NONE;
+ crouch_biped.biped.crouch=0.f;
  talk = "off";
  voice = "push_to_talk";
  openxr_talk_armed = openxr_talk_held = FALSE;
@@ -512,6 +523,56 @@ int main(int argc, char **argv)
   hand->buttons = 0;
   wand_pad_input(hand,FALSE,TRUE,&armed,&button);
   CHECK(armed && !button && !hand->buttons,"pad release did not clear the action");
+ } else if (!strncmp(case_name,"crouch-",7)) {
+  unsigned long flags=0;
+  const unsigned long crouch_flag=1ul<<_unit_control_crouch_modifier_bit;
+  const char *test=case_name+7;
+  crouch_enabled=TRUE;
+  stereo.reference_serial=1;
+  stereo.origin[1]=1.6f;
+  input.eye[0].valid=input.eye[1].valid=TRUE;
+  input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
+  vr_render_player_crouch(0,42,TRUE,&flags);
+  CHECK(flags==0,"standing armed the gesture without crouching");
+  input.eye[0].position[1]=input.eye[1].position[1]=1.2f;
+  vr_render_player_crouch(0,42,TRUE,&flags);
+  CHECK(flags==crouch_flag,"physical crouch should use the native flag");
+  crouch_biped.biped.crouch=0.5f;
+  CHECK(fabsf(physical_crouch_lift(42)-0.13f)<0.001f,"compensate for the native drop");
+  flags=0;
+  if(!strcmp(test,"thresholds")) {
+   input.eye[0].position[1]=input.eye[1].position[1]=1.28f;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   CHECK(flags==crouch_flag,"hysteresis should hold just above the activation line");
+   flags=0;
+   input.eye[0].position[1]=input.eye[1].position[1]=1.4f;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   CHECK(flags==0,"standing releases the native flag");
+   CHECK(physical_crouch_lift(42)>0.f,"compensation continues during the standing animation");
+   crouch_biped.biped.crouch=0.f;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   CHECK(physical_crouch_lift(42)==0.f,"standing ends compensation");
+  } else if(!strcmp(test,"button")) {
+   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
+   flags=crouch_flag;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   CHECK(flags==crouch_flag && physical_crouch_lift(42)==0.f,"native button owns the camera drop");
+  } else {
+   if(!strcmp(test,"focus"))input.focused=FALSE;
+   if(!strcmp(test,"reference"))input.reference_serial++;
+   if(!strcmp(test,"seat"))crouch_biped.object.parent_object_index=88;
+   if(!strcmp(test,"disabled"))crouch_enabled=FALSE;
+   if(!strcmp(test,"invalid"))input.eye[0].position[1]=NAN;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   CHECK(flags==0 && physical_crouch_lift(42)==0.f,"transition clears gesture and camera offset");
+   input.focused=TRUE;
+   input.reference_serial=stereo.reference_serial;
+   input.eye[0].position[1]=input.eye[1].position[1]=1.2f;
+   crouch_biped.object.parent_object_index=NONE;
+   crouch_enabled=TRUE;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   CHECK(flags==0,"still lowered after transition needs a new standing sample");
+  }
  } else if (!strncmp(case_name,"holster-",8)) {
   char const *scenario = case_name + 8;
   int hand = !strcmp(scenario,"left-hip") ? 0 : 1;

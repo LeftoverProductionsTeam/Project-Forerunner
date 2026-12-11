@@ -34,7 +34,8 @@ def generated(fault=None):
         ['wrapped_yaw', 'quaternion_rotate', 'world_axes', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
          'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
-         'controller_turn_delta', 'vr_render_player_aim', 'vr_render_player_holster', 'vr_render_player_grab'])
+         'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
+         'physical_crouch_lift', 'vr_render_player_aim', 'vr_render_player_holster', 'vr_render_player_grab'])
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
@@ -82,6 +83,12 @@ def test_holster_draw(case):
                                  'inactive'])
 def test_vive_wand_pad(case):
     status, output = run(build('openxr_input', generated()), 'wand-' + case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize("case", ["thresholds", "button", "focus", "reference", "seat", "disabled", "invalid"])
+def test_physical_crouch(case):
+    status, output = run(build("openxr_input", generated()), "crouch-" + case)
     assert status == 0, output
 
 

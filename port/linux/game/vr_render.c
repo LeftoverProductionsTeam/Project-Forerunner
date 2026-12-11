@@ -36,10 +36,13 @@
 #include "scenario/scenario.h"
 #include "tag_files/tag_files.h"
 #include "units/units.h"
+#include "units/bipeds.h"
+#include "units/biped_definitions.h"
 #include "../src/vr_openxr.h"
 #include "../src/port_config.h"
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 
 #define METRES_PER_WORLD_UNIT 3.048f
 
@@ -84,6 +87,9 @@ static struct
 	int support_hand;
 	real support_weight;
 	real_vector3d support_line;
+	boolean crouch_armed, crouch_held, crouch_from_head;
+	long crouch_unit;
+	unsigned int crouch_reference;
 } stereo;
 
 static real wrapped_yaw(real yaw)
@@ -100,6 +106,12 @@ static void controller_support_reset(void)
 	stereo.support_unit = stereo.support_weapon = NONE;
 }
 
+static void physical_crouch_reset(void)
+{
+	stereo.crouch_armed = stereo.crouch_held = stereo.crouch_from_head = FALSE;
+	stereo.crouch_unit = NONE;
+}
+
 void vr_render_reset_aim(void)
 {
 	stereo.aim_synced = FALSE;
@@ -109,6 +121,7 @@ void vr_render_reset_aim(void)
 	stereo.weapon_mirrored = FALSE;
 	stereo.reticle_checked = stereo.reticle_scoped = FALSE;
 	stereo.listener_valid = stereo.listener_path_valid = FALSE;
+	physical_crouch_reset();
 	stereo.grab_armed = FALSE;
 	stereo.grab_unit = stereo.grab_object = NONE;
 	stereo.holster_armed = stereo.holster_sample = FALSE;
@@ -147,6 +160,7 @@ static void recenter(struct vr_openxr_frame const *frame)
 
 	stereo.snap_armed = FALSE;
 	controller_support_reset();
+	physical_crouch_reset();
 	quaternion_rotate(frame->eye[0].orientation, xr_forward, forward[0]);
 	quaternion_rotate(frame->eye[1].orientation, xr_forward, forward[1]);
 	yaw = ABS(forward[0][0] + forward[1][0]) + ABS(forward[0][2] + forward[1][2]) > _real_epsilon ?
@@ -161,6 +175,75 @@ static void recenter(struct vr_openxr_frame const *frame)
 		stereo.origin[axis] = (frame->eye[0].position[axis] + frame->eye[1].position[axis]) * 0.5f;
 	stereo.reference_serial = frame->reference_serial;
 	stereo.origin_valid = TRUE;
+}
+
+/* GoatH1 vr.c::crouch_update and vr_render.c::crouch_lift at 28f7932d
+ * (AGPL-3.0-or-later). Reuse the standing threshold and hysteresis around
+ * the existing OpenXR recenter pose. Halo still owns the collision capsule,
+ * biped animation and the crouch input sent to the host. */
+void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsigned long *flags)
+{
+	struct vr_openxr_frame frame;
+	struct biped_datum const *biped;
+	real drop;
+
+	if (local != 0)
+		return;
+	if (!tracked || !config_boolean("vr.physical_crouch") ||
+		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+		!frame.eye[0].valid || !frame.eye[1].valid || frame.reference_serial != stereo.reference_serial)
+		goto unavailable;
+	biped = biped_try_and_get(unit_index);
+	if (!biped || biped->object.parent_object_index != NONE)
+		goto unavailable;
+	drop = stereo.origin[1] - (frame.eye[0].position[1] + frame.eye[1].position[1]) * 0.5f;
+	if (!isfinite(drop))
+		goto unavailable;
+	if (unit_index != stereo.crouch_unit || frame.reference_serial != stereo.crouch_reference)
+	{
+		physical_crouch_reset();
+		stereo.crouch_unit = unit_index;
+		stereo.crouch_reference = frame.reference_serial;
+	}
+
+	if (drop < 0.28f)
+	{
+		stereo.crouch_armed = TRUE;
+		stereo.crouch_held = FALSE;
+	}
+	else if (stereo.crouch_armed && drop > 0.35f)
+		stereo.crouch_held = TRUE;
+
+	if (stereo.crouch_held)
+	{
+		stereo.crouch_from_head = TRUE;
+		*flags |= FLAG(_unit_control_crouch_modifier_bit);
+	}
+	else if (TEST_FLAG(*flags, _unit_control_crouch_modifier_bit) || biped->biped.crouch <= 0.f)
+		stereo.crouch_from_head = FALSE;
+	return;
+
+unavailable:
+	physical_crouch_reset();
+}
+
+/* The native camera has already lowered with the biped. The tracked view
+ * and hands apply the physical displacement, so add back the native drop. */
+static real physical_crouch_lift(long unit_index)
+{
+	struct biped_datum const *biped;
+	struct biped_definition const *definition;
+
+	if (!stereo.crouch_from_head || stereo.crouch_unit != unit_index ||
+		!config_boolean("vr.physical_crouch"))
+		return 0.f;
+	biped = biped_try_and_get(unit_index);
+	if (!biped || biped->object.parent_object_index != NONE ||
+		TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
+		return 0.f;
+	definition = biped_definition_get(biped->definition_index);
+	return biped->biped.crouch *
+		(definition->biped.standing_camera_height - definition->biped.crouching_camera_height);
 }
 
 static void eye_camera(struct render_camera const *base, struct vr_openxr_frame const *frame,
@@ -553,6 +636,7 @@ void vr_render_reticle_end(void)
 short vr_render_prepare(struct render_window *windows, short count, struct render_window **prepared)
 {
 	struct vr_openxr_frame frame;
+	struct render_camera base;
 	short eye;
 
 	stereo.active = FALSE;
@@ -593,13 +677,18 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	}
 	if (!stereo.origin_valid || stereo.reference_serial != frame.reference_serial)
 		recenter(&frame);
+	base = windows[0].render_camera;
 	if (windows[0].local_player_index == 0)
-		prepare_weapon_camera(&windows[0].render_camera, &frame);
+	{
+		if (frame.focused && stereo.aim_synced)
+			base.position.z += physical_crouch_lift(stereo.aim_unit);
+		prepare_weapon_camera(&base, &frame);
+	}
 	for (eye = 0; eye < 2; eye++)
 	{
 		stereo.windows[eye * 2] = windows[0];
 		stereo.windows[eye * 2 + 1] = windows[1];
-		eye_camera(&windows[0].render_camera, &frame, eye, windows[0].local_player_index == NONE,
+		eye_camera(&base, &frame, eye, windows[0].local_player_index == NONE,
 			&stereo.windows[eye * 2].render_camera);
 		stereo.windows[eye * 2].rasterizer_camera = stereo.windows[eye * 2].render_camera;
 	}
@@ -918,7 +1007,7 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 	world_axes(translation, &forward, &left, &up, &offset);
 	hand_position.x = eye.x + offset.i / METRES_PER_WORLD_UNIT;
 	hand_position.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
-	hand_position.z = eye.z + offset.k / METRES_PER_WORLD_UNIT;
+	hand_position.z = eye.z + physical_crouch_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 	line = weapon->object.forward;
 	if (!valid_real_point3d(&hand_position) || !valid_real_point3d(&weapon->object.bounding_sphere_center) ||
 		!valid_real_vector3d(&line) || !(weapon->object.bounding_sphere_radius >= 0.f) || normalize3d(&line) <= 0.f) goto unavailable;
@@ -1002,7 +1091,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	world_axes(translation, &forward, &left, &up, &offset);
 	origin.x = eye.x + offset.i / METRES_PER_WORLD_UNIT;
 	origin.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
-	origin.z = eye.z + offset.k / METRES_PER_WORLD_UNIT;
+	origin.z = eye.z + physical_crouch_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 	controller_weapon_forward(&frame, rotated);
 	world_axes(rotated, &forward, &left, &up, &direction);
 	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.0f ||

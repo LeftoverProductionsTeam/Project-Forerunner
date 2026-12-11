@@ -6402,6 +6402,14 @@ graphs for this path. Mixed-peer VR, grip and support-hand handling,
 physical reload and holstering remain separate acceptance gates.
 [Hardware evidence](TEST_EVIDENCE.md#steamvr-vive-and-index-native-play).
 
+Optional `vr.physical_crouch` works through the existing biped crouch input.
+Recenter at a normal play height, then lower the headset 35 cm. The
+controller crouch button is still available. Missions and multiplayer
+retain native biped crouch collision and animation. Biped tags supply
+the standing and crouching camera heights. Existing Spark content needs
+no new field. Physical clearance, controller comfort and mixed-peer
+posture playback still need hardware verification.
+
 Optional controller snap turning now reuses the same pin's `vr.c` latch and
 0.7/0.3 thresholds in `vr_render.c::controller_turn_delta`. `vr.turn` defaults
 to native `"smooth"`; `"snap"` uses `vr.snap_turn_angle` (30 degrees, 1..180).

@@ -705,8 +705,9 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 - `vr_aim.c`, `vr_scope.c`, `vr_grab.c` and `vr.c` cover eye-aligned scopes,
   hand grip, two-hand handling, snap turning, posture and room-scale
   movement. Forerunner has tracked aim, snap turning, native stick
-  locomotion/interact, grip pickup and bracing. Physical crouch, room motion
-  and eye-aligned scopes remain upstream.
+  locomotion/interact, grip pickup and bracing. Optional physical crouch
+  adapts GoatH1's standing threshold and native crouch camera compensation.
+  Room motion and eye-aligned scopes remain upstream.
 - `vr_vehicle.c`, `vr_cabin.c` and `vr_seat.c` provide tracked vehicle
   grips, steering and cabin poses. Forerunner uses native seated controls.
 - Public head review found VR on `master`. The checked
