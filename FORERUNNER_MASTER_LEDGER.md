@@ -76,6 +76,13 @@ remain in scope.
   with reviewed Zombie actor groups and round rules. Keep the original
   weapon-driven experience as its own compatibility baseline.
 
+- **Campaign co-op recovery.** The native menu now follows Chupathingy's
+  host-only actions through the stock Xbox confirmation widgets. Two LAN
+  peers on Silent Cartographer verified menu ownership, checkpoint position
+  and ammunition restoration, and the same-level restart lobby. The
+  [capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
+  track the open engine gates. Full mission transitions remain open.
+
 - **Earlier Survival and Firefight checkpoint.** Preserve original Zombie Apocalypse fidelity, then polish Survival and Firefight.
 - **Unified runtime checkpoint.** Complete the remaining scope and preserve classic support.
 - **Native Spark AI spawning.** Implemented and verified for the bounded

@@ -574,6 +574,7 @@ static struct
 	long map_strings;
 	/* a network co-op game's map's: its pause menu gets FRIENDLY FIRE too */
 	boolean coop;
+	boolean coop_joined;
 } build;
 
 /* ---------- private code */
@@ -1929,6 +1930,37 @@ static boolean pause_moderation_offered(boolean host)
 #endif
 }
 
+/* ChupathingyCE 42c3d35644 (Milenko): match campaign restart handlers
+rather than button names. Stock Xbox rows open a confirmation widget which
+runs the action. Check that widget without following any further links. */
+static boolean pause_widget_restarts(struct ui_widget_definition const *widget, long revert, long restart,
+	boolean check_confirmation)
+{
+	struct ui_widget_event_handler_reference const *handlers = xbox_pointer(widget->event_handlers.address);
+	long handler;
+
+	for (handler = 0; handler < widget->event_handlers.count; handler++)
+	{
+		struct ui_widget_event_handler_reference const *event = &handlers[handler];
+
+		if (TEST_FLAG(event->flags, _event_handler_run_function_bit) &&
+			((revert != NONE && event->function == revert) ||
+			(restart != NONE && event->function == restart)))
+			return TRUE;
+		if (check_confirmation && TEST_FLAG(event->flags, _event_handler_open_widget_bit) &&
+			event->widget_tag.group_tag == UI_WIDGET_DEFINITION_TAG && event->widget_tag.index != NONE &&
+			pause_widget_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, event->widget_tag.index), revert, restart, FALSE))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static boolean pause_row_restarts(struct ui_widget_definition const *button)
+{
+	return pause_widget_restarts(button, ui_function_named("pause game restart at checkpoint"),
+		ui_function_named("pause game restart level"), TRUE);
+}
+
 /* a Custom Edition map's stock row that this list replaces with its own:
 CHANGE SETTINGS (Halo PC's settings screen, which no map has: the menus'
 SETTINGS stands for it), and GAME OPTIONS while it opens Halo PC's stock
@@ -1945,6 +1977,8 @@ static boolean pause_row_replaced(long button_tag)
 
 	if (button_tag == NONE)
 		return FALSE;
+	if (build.coop_joined && pause_row_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, button_tag)))
+		return TRUE;
 	if (tag_name_ends(button_tag, "\\pause_game\\change_settings_button"))
 		return TRUE;
 	if (!tag_name_ends(button_tag, "\\pause_game\\game_options_button"))
@@ -2449,11 +2483,11 @@ static void pause_patch(struct cache_file_tag_instance *instances, boolean setti
 	boolean box_grown = FALSE;
 	short grow = 0;
 
-	/* the campaign's (a network co-op game's too, which gets FRIENDLY FIRE):
-	no END GAME, which is the multiplayer game engine's */
+	/* Campaign pause menus keep team-recovery actions on the host. */
+	build.coop_joined = solo_screen != NONE && game_connection() == _game_connection_network_client;
 	if (solo_screen != NONE)
 	{
-		if (settings || pause_controls_offered() || pause_guide_offered())
+		if (settings || pause_controls_offered() || pause_guide_offered() || build.coop_joined)
 		{
 			pause_screen_patch(instances, solo_screen, NONE, FALSE, settings, settings && build.coop, FALSE,
 				&patched_list, &grow, &box_grown);
@@ -2832,7 +2866,8 @@ void menu_tags_loaded(
 	it in a client's game that was not a team game) */
 	if (menus_chosen() == _menus_xbox)
 	{
-		if (game_map && (pause_controls_offered() || (tag_loaded(UI_WIDGET_DEFINITION_TAG, SOLO_PAUSE_SCREEN) == NONE &&
+		if (game_map && (pause_controls_offered() || (coop && game_connection() == _game_connection_network_client) ||
+			(tag_loaded(UI_WIDGET_DEFINITION_TAG, SOLO_PAUSE_SCREEN) == NONE &&
 			(global_network_game_server_get() != NULL || team_change_pause_offered() ||
 			tag_loaded(UI_WIDGET_DEFINITION_TAG, CUSTOM_CHANGE_SETTINGS_BUTTON) != NONE))))
 		{

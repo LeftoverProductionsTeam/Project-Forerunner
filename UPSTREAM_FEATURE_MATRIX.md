@@ -670,6 +670,30 @@ remain. Captures, timing and hashes are in `build/pathtrace-queued-qa`.
 | Recording and replay | Inherited `network_recording.c`, `guide_record.c`; Fractum viewer/service code | Retain source; replay fidelity and production playback acceptance remain open. Do not treat every recording format as deterministic Theater. |
 | Spark adapter and MegaWorld | Forerunner `server_mode.c` capability contract v1, `tools/spark_runtime.py` reference client and native regional transfer code. Spark authors and compiles the connections. | Read-only discovery verified on Win64. Latest ships the ground preview. Private builds have native walking and banking evidence on specific map hashes. Regional transfer log context is implemented, discoverable and verified during native foot crossings at both repaired seams in the private Win64 build. The retained Death Island bridge passed one native independent-BSP Warthog round trip on LAN. Compact Warthog traversal and the complete editor workflow remain open. |
 
+### Authored seats and campaign checkpoint reuse
+
+- Chupathingy [42c3d356](https://github.com/ChupathingyCE/chupathingyce/commit/42c3d35644)
+  and [deafaad4](https://github.com/ChupathingyCE/chupathingyce/commit/deafaad452)
+  are already adapted through Forerunner's native co-op pause menu in
+  a20be535ba. Keep the Forerunner mode-ownership gate for Extraction and
+  Firefight. The OpenCE lineage also supplies the skippable-cinematic
+  save arbitration integrated in 4c6fb66a74.
+- OpenSauce's [unit extension contract](https://github.com/MirisWisdom/OpenSauce/wiki/Doc_Halo1_UnitExtensions)
+  attaches a boarder to a native seat, targets another seat, and declares
+  effects at authored animation keyframes. Chupathingy
+  [c6ed42bf](https://github.com/ChupathingyCE/chupathingyce/commit/c6ed42bf42)
+  retains seat extensions and
+  [2cc966df](https://github.com/ChupathingyCE/chupathingyce/commit/2cc966dfb2)
+  retains boarding and ejection animations. The nearby Delta gate concerns
+  biped seats. The adaptation relies on the OpenSauce loader and schemas.
+  Forerunner still refuses memory-upgrade caches. Select a reviewed asset and
+  compatible admission boundary before offering this workflow in Spark.
+  [Upstream release scope](https://github.com/ChupathingyCE/chupathingyce/releases/tag/v0.9.2c).
+- No compatible dual-wield or allied weapon exchange implementation was
+  identified in the inspected native inventory and interaction paths.
+  Keep world pickup and script-owned equipment changes as distinct
+  capabilities.
+
 ## MegaWorld and authored gameplay upstream review
 
 | Source reviewed | Reuse decision |

@@ -421,6 +421,7 @@ static long objects_host_last_objects[3]={10,11,12};
 static struct {long checksum,weapons_checksum,time,carried_time,ammunition_time;} objects_host_inventories[3];
 static struct {int count;} objects_host_viewers={2};
 static struct {long time;} objects_host_machines[2]={{99},{88}};
+static struct {long count;short structure_bsp_index;int refresh;} objects_host_regional[2]={{2,4,1},{1,7,1}};
 static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index;} objects_host_vehicle_predictions[3];
 static struct {long object_index,time;} objects_client_dead[3];
 static struct {long object_index,time;float interval;} objects_client_unsteered_path[3];
@@ -446,6 +447,8 @@ int main(void){
  network_objects_reverted();
  assert(mcc_resets==1 && objects_host_told_count==3 && objects_client_local_allocation);
  assert(objects_host_machines[0].time==99 && objects_host_machines[1].time==88);
+ assert(objects_host_regional[0].count==2 && objects_host_regional[0].structure_bsp_index==4 && objects_host_regional[0].refresh);
+ assert(objects_host_regional[1].count==1 && objects_host_regional[1].structure_bsp_index==7 && objects_host_regional[1].refresh);
  for(i=0;i<3;i++){
   assert(objects_host_told[i]==10+i && objects_client_has[i]==10+i);
   assert(objects_client_checkpoint_pending[i]);
@@ -470,7 +473,11 @@ int main(void){
  }
  network_objects_new_game();assert(mcc_resets==2 && !objects_host_told_count && !objects_client_local_allocation);
  for(i=0;i<3;i++)assert(objects_host_told[i]==NONE && objects_client_has[i]==NONE && objects_host_told_team[i]==NONE);
- for(i=0;i<2;i++)assert(objects_host_machines[i].time==NONE);
+ for(i=0;i<2;i++){
+  assert(objects_host_machines[i].time==NONE);
+  assert(!objects_host_regional[i].count && !objects_host_regional[i].refresh);
+  assert(objects_host_regional[i].structure_bsp_index==NONE);
+ }
  return 0;
 }
 ''')
@@ -527,14 +534,16 @@ int main(void){
 @pytest.mark.parametrize("fault", [None, "damage", "object", "delete", "harmless"])
 def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
     source = (ROOT / "source/effects/effects.c").read_text()
-    actual = function(source, "effect_delete") + function(source, "effects_discard_gameplay")
+    actual = "\n".join(function(source, name) for name in (
+        "effect_delete", "effect_part_is_regional_gameplay",
+        "effect_definition_has_gameplay", "effects_discard_gameplay"))
     if fault in ("damage", "object"):
         token = "DAMAGE_EFFECT_DEFINITION_TAG" if fault == "damage" else "OBJECT_DEFINITION_TAG"
-        actual = mutated(actual, "part->runtime_base_class_tag == " + token, "FALSE")
+        actual = mutated(actual, "class_tag == " + token, "FALSE")
     elif fault == "delete":
         actual = mutated(actual, "\t\t\teffect_delete(effect_index);", "\t\t\t(void)effect_index;")
     elif fault == "harmless":
-        actual = mutated(actual, "if (gameplay)", "if (TRUE)")
+        actual = mutated(actual, "if (effect_definition_has_gameplay(definition))", "if (TRUE)")
     # Real effect deletion traverses linked locations and removes the datum.
     # Tag/data-array views are reduced fake-world boundaries, not ABI claims.
     code = r'''
@@ -547,6 +556,7 @@ def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->elements)[index])
 typedef int boolean;
+typedef unsigned long tag;
 struct data_array {int valid;};
 struct effect_datum {long definition_index;long location_datum_indices[2];};
 struct effect_location_datum {long next_instance_location_index;};
@@ -606,3 +616,54 @@ int main(void){
         assert failure.value.returncode == 1
     else:
         run_c(tmp_path, code)
+
+
+def test_pause_restart_actions_include_stock_confirmation(tmp_path):
+    source = (ROOT / "port/linux/game/menu_tags.c").read_text()
+    actual = function(source, "pause_widget_restarts")
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+typedef int boolean;
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+#define FLAG(bit) (1U << (bit))
+#define TEST_FLAG(flags, bit) ((flags) & FLAG(bit))
+#define UI_WIDGET_DEFINITION_TAG 'DeLa'
+#define _event_handler_open_widget_bit 3
+#define _event_handler_run_function_bit 7
+struct tag_reference {long group_tag, index;};
+struct ui_widget_event_handler_reference {unsigned long flags; short function; struct tag_reference widget_tag;};
+struct ui_widget_definition {struct {long count; void const *address;} event_handlers;};
+static struct ui_widget_definition widgets[2];
+static void const *xbox_pointer(void const *address){return address;}
+static struct ui_widget_definition const *tag_get(long group, long index){
+ assert(group==UI_WIDGET_DEFINITION_TAG && index>=0 && index<2);
+ return &widgets[index];
+}
+''' + actual + r'''
+int main(void){
+ const long revert=11, restart=12;
+ struct ui_widget_event_handler_reference direct={FLAG(_event_handler_run_function_bit),11,{0,NONE}};
+ struct ui_widget_event_handler_reference open={FLAG(_event_handler_open_widget_bit),0,{UI_WIDGET_DEFINITION_TAG,0}};
+ struct ui_widget_event_handler_reference confirm={FLAG(_event_handler_run_function_bit),12,{0,NONE}};
+ struct ui_widget_event_handler_reference nested={FLAG(_event_handler_open_widget_bit),0,{UI_WIDGET_DEFINITION_TAG,1}};
+ struct ui_widget_definition direct_row={{1,&direct}}, open_row={{1,&open}};
+
+ widgets[0].event_handlers.count=1;
+ widgets[0].event_handlers.address=&confirm;
+ assert(pause_widget_restarts(&direct_row,revert,restart,TRUE));
+ assert(pause_widget_restarts(&open_row,revert,restart,TRUE));
+ assert(!pause_widget_restarts(&open_row,NONE,NONE,TRUE));
+ confirm.function=10;
+ assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
+ open.widget_tag.group_tag='bitm';
+ assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
+ open.widget_tag.group_tag=UI_WIDGET_DEFINITION_TAG;
+ widgets[0].event_handlers.address=&nested;
+ widgets[1]=direct_row;
+ assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
+ return 0;
+}
+''')

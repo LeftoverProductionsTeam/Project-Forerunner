@@ -3101,6 +3101,14 @@ platform's acceptance. Spark next: emit per-member calls through its existing
 HSC authoring path, using a stable flag for a shared location objective and
 deactivating the old marker when that squad advances.
 
+For campaign checkpoints and insertions, Spark supplies native HaloScript save
+and cinematic commands together with the scenario's appropriate animation graphs,
+vehicle seats, recordings and trigger volumes. The co-op host owns save, revert
+and campaign restart. Joined players follow the existing native restore or lobby
+transition. Forerunner's patched campaign pause menu hides the host-only actions
+on the guest. Use the existing HSC and tag workflow for those operations. The
+separate Extraction and Firefight outcomes retain their own mode rules.
+
 A candidate needs the native Use control `extraction_deploy`, the
 `extraction_return` hub volume, and a field route. The shared route uses
 `extraction_activate` and `extraction_zone`. Controls must be powered, usable,

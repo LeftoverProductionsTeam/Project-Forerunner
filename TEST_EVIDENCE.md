@@ -4283,6 +4283,33 @@ returned to the player. Stock Blood Gulch fell back to the flight camera.
 Guest flight and a visible Monitor avatar remain open release gates. Spark's
 desktop UI was outside this import/export check.
 
+## Silent Cartographer LAN checkpoint and restart
+
+Win64 f0b51b57 ran exact stock Xbox Silent Cartographer a6e2ae62 through
+normal local LAN menus. The baseline ad6960b2 exposed both host-only rows
+on the guest. A direct upstream-handler port still exposed them.
+Readback from the unchanged Xbox cache found that the rows open one
+confirmation widget containing the native functions 11 and 12.
+
+The final candidate hides Revert to Saved and Restart Level on the D3D11
+guest. The OpenGL host retains both. Ordinary movement and fire changed
+both players' positions and rifle totals from 285 to 270 rounds. The host
+confirmed Revert to Saved. The native log recorded a 972-tick restore
+while the network clock stayed at tick 5567. At tick 5610 both peers
+reported the saved positions and 285 rounds for each player again.
+Both machines returned to the same lobby after the host confirmed Restart
+Level. Starting again replayed the Pelican insertion and put both players
+back on the beach with 300 rifle rounds. Both moved after disembarking.
+
+The incremental Windows64 build and all 39 focused checkpoint and
+cinematic tests passed. The suite again exercises the current regional
+object cache and production effect classifier, including the existing
+negative controls. The stock widget graph and test logs are in
+build/campaign-checkpoint-lan-ad6960b2. Captures, input and native readback are
+in build/campaign-checkpoint-lan-final. Scope is the stock Xbox campaign
+pause menu and one two-peer recovery sequence. MCC-owned menus and full
+campaign progression remain open.
+
 ## Silent Cartographer LAN co-op, opening and exterior
 
 Private Windows x64 baseline 2184e9f2, Xbox Silent Cartographer cache

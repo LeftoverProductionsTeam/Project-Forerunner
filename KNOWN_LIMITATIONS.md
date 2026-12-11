@@ -9,8 +9,8 @@ acceptance gates are open.
 - **MegaWorld Extraction:** Verify both factions through occupied deployment,
   recall, return and banking on one complete Spark handoff. The installed
   ground preview and private passenger candidates have separate acceptance.
-- **Zombie Apocalypse:** Verify a full normal-menu cooperative round through
-  postgame on the restored map and the exact candidate.
+- **Zombie Apocalypse:** Preserve the pinned full cooperative baseline.
+  Exact Demo parity and the separate enhanced Spark candidate remain open.
 - **Distribution:** Verify release packages and retained settings on supported
   platforms. Local harness results are separate from native package acceptance.
 
@@ -47,17 +47,27 @@ source provenance.
 
 ## Unfinished acceptance requirements
 
-| Requirement | Remaining gate |
+| Capability | Current classification and remaining acceptance |
 | --- | --- |
-| Classic campaign/multiplayer/co-op | Human rendered play, complete matches/campaign, map changes, reconnects, vehicles, checkpoints/reset, AI and cross-platform regression. Bounded automated movement/combat is covered. |
-| 128-player sessions | Source capacity exists; full session load, synchronization, resource limits, and performance have not been demonstrated. |
-| Firefight | Bounded B40 encounter completes three two-enemy waves with shared score/victory on two automated rendered clients. Shared lives/defeat, loaded actor/native spawn selection and tracked AI kill credit have later unbuilt, untested source. Full Faber HUD, individual point totals/medals, configurable multi-group waves/objectives, late join/reconnect, creator maps and human acceptance remain open. |
-| Extraction | Flagship gameplay acceptance remains incomplete. Host/local source connects native weapon/grenade ownership, optional hub loadout terminal, locked persistent reservations, physical escape, loss, saved-escrow recovery, hub respawn and redeployment. Windows64 compiles and focused source/Windows OS checks pass; stock-map x64/x86 native compatibility is checked separately. No compiled authored-map multiplayer Extraction loop is gameplay verified. Armor/equipment, rarity/upgrades, full original hub/menu, Survival reward settlement and general cross-cache gear remain open. Native multiplayer owners need inherited verified host-bound identity; local profiles and remote accounts have separate host-managed banks. Banking is disabled after checkpoint/core restore until a fresh map; this avoids resurrected-item rewards. |
-| Zombies | Existing multiplayer Infection source is inherited but not accepted through a completed match. AI Flood survival, barricades, scarcity, and optional extraction endings remain unimplemented. |
-| Forge/Spark integration | Read-only versioned engine discovery is tested; Spark's new registration/discovery consumer and prepared-round export are source-only. Its OpenCE build and exact-hash shared-folder launch guards still need a reviewed Forerunner route. Manipulation, transactions, conflict detection, persistence, and Spark create/test/revise remain open. Faber's Windows hooks are not a cross-platform editing API. |
-| VR | OpenH1 source reviewed; no integration or headset test. Its inspected Windows build disables VR. Linux tracking and mixed desktop/VR combat require real hardware evidence. |
-| MegaWorld | No two-way player/vehicle traversal between connected environments demonstrated. Existing maps/BSP transitions do not establish a 19-map seamless world. |
-| Product/release | Installers, clean-machine testing, accessibility, performance budgets, supported-platform packages, and human release review remain open. No public release is authorized. |
+| Classic rendering and original materials | Partially verified. Chupathingy mip fidelity passed matched Timberland captures. Stock Spartan reflections passed for the recorded pose and backends. Restored Zombie terrain still needs an exact usable original-runtime reference. OpenSauce directional lightmaps are upstream and need compatible authored material and cache data. |
+| Ray tracing, path tracing, dynamic lighting and shadows | Partially verified. OpenRemix Ray and Path Tracing and the traced flashlight have bounded Windows Vulkan acceptance. Inherited GulchCE effects and the existing lighting controls are the reuse path. Broader material and shadow parity, cross-vendor acceptance and regional rendering budgets remain open. |
+| Performance and frame times | Partially verified. The queued OpenRemix handoff improved sustained pacing in measured scenes. Startup and isolated gameplay stalls remain open. Compare capped frame times and stage attribution before optimizing. |
+| Ragdolls, physics and dropped equipment | Partially verified. Optional Chupathingy Jolt ragdolls pass stock local wake, push and settle. Native authoritative item drops and pickups have cooperative evidence. Custom rigs, busy corpse interaction, regional persistence and performance at the corpse budget remain open. |
+| Weapon holstering and animation | Stock full-size back and thigh stow is verified during movement, crouch and switching. Animated retrieval and custom biped and weapon attachment coverage are incomplete. Use native animation graphs and attachment markers for authoring. |
+| Dual wielding, hijacking and allied weapon exchanges | No compatible native dual-wield or allied exchange implementation was identified in the reviewed paths. Native held-action ground pickup and weapon swapping are verified separately. Authored boarding exists upstream through OpenSauce and Chupathingy seat extensions. Forerunner needs compatible cache admission, animation keyframes and peer validation before exposing those fields. |
+| Playable Covenant and multiplayer customization | Partially verified. Authored Extraction has native Covenant biped and starting-profile acceptance on specific caches. The playable biped needs player physics, usable animations and seat labels. General multiplayer species selection and matching first-person presentation remain open. |
+| Campaign scripts, cinematics and insertion | Partially verified. Stock Silent Cartographer passed host-controlled LAN checkpoint restoration and same-level restart. Authored insertions use native HaloScript, recorded flight and seat state. Full campaign transitions, longer cinematic sequences and a combined authored two-faction transport operation remain open. |
+| Cooperative AI and multiplayer | Partially verified. Host-authoritative encounters, combat, deferred BSP patrol orders and bounded LAN matches have native evidence. Late join across additional modes, mixed-runtime sessions and 128-player load need separate acceptance. |
+| Forge and Spark | Partially verified. Private native LAN placement, HMV readback, Undo and Redo passed for a fixed stock object. Existing discovery and admitted tags define the current creator boundary. Additional objects, peer dependency readiness and full Forge save/export remain open. |
+| VR | Partially implemented. Windows64 OpenXR builds and input/stereo fixtures pass, with desktop fallback evidence. Headset tracking, physical reloads and holsters, and mixed desktop/VR gameplay need hardware acceptance. |
+| Legacy maps and native modding | Partially verified on exact Xbox, PC/CE and MCC fixtures. Keep their native loaders and resource banks distinct. OpenSauce memory-upgrade caches and extended model, script and material support need independent admission and evidence. Halo Content Evolved's importer and export writers are upstream references. |
+| Firefight | Verified for bounded stock and Spark-authored cooperative matches. Runtime Waves also passed an eight-to-twelve-enemy LAN escalation, resupply, defeat, restart and victory. Larger waves, broader objectives and rules, and reconnects remain open. |
+| Zombie Apocalypse | The legacy carrier-driven MCC13 conversion passed a pinned cooperative round. The enhanced native-spawner version awaits a separate compiled Spark cache and authored rules readback. Original Demo parity remains open. |
+| Extraction and MegaWorld | Ground preview is released. There is private two-peer Pelican banking/redeployment and Death Island Warthog traversal evidence. Combined-map aircraft reboarding, Spirit clearance and touchdown, full regional persistence and 19-region acceptance remain open. |
+| Product/release | Installer and clean-machine coverage, accessibility, supported-platform packages and release performance budgets remain open. |
+
+See the [native evidence](TEST_EVIDENCE.md), [upstream inventory](UPSTREAM_FEATURE_MATRIX.md)
+and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and authoring boundaries.
 
 ## Integration constraints
 
