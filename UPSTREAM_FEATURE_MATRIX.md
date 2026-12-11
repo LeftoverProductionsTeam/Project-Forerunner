@@ -725,6 +725,11 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   identified in the inspected native inventory and interaction paths.
   Keep world pickup and script-owned equipment changes as distinct
   capabilities.
+- OpenCE [8bc7401d](https://github.com/OpenCommunityEdition/OpenCE/commit/8bc7401d7e4b06b03b5090a2f54e84ff537b5400)
+  supplies the current-weapon parent check now integrated in
+  `unit_ready_desired_weapon`. Retaining a stale slot can no longer stow a
+  rifle the host has dropped or transferred. The upstream fault controls and
+  native LAN regression are in the [test evidence](TEST_EVIDENCE.md#current-weapon-ownership-during-a-co-op-switch).
 
 ## MegaWorld and authored gameplay upstream review
 

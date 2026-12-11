@@ -13,6 +13,13 @@ No separate coordination service or repeated cross-project polling/builds.
 
 ## Native death animations and ragdolls
 
+Native equipment authoring continues to use the existing weapon tags and
+unit inventory slots. During a weapon switch, a co-op replica stows the
+current weapon only while that unit still holds it. The host's drop or
+transfer remains authoritative. This recovery uses the normal ready
+animation and requires no new Spark fields. Dual wield and allied weapon
+exchange remain separate unsupported capabilities.
+
 Author or import the biped with its native model, matching animation graph,
 and `uses_limp_body_physics` biped flag. Keep the compatible standing and
 airborne death clips on the graph. Existing Win64 Gameplay > Ragdolls uses

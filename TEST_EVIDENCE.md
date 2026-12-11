@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Current weapon ownership during a co-op switch
+
+OpenCE `8bc7401d`'s original fixture reproduced the stale current-weapon
+bug in Forerunner. With the guard absent, readying the next weapon also
+stowed the old weapon after it had been dropped or attached to another unit.
+With the guard, all three ownership cases and the two removed-guard controls
+pass. Reconnecting the existing pickup fixture to the regional admission
+check restored that suite. The combined check passed 21 cases.
+
+Incremental Windows64 OpenXR build SHA-256
+`ccb269d1517586f8a26e3e9210ecbc4d0eda0896d91b6e7c0570819b9abbd2c8`.
+Stock `a30` same-machine LAN co-op passed over 32 matched seconds. Maximum
+separation was 0.112 world units, with 14 native corrections and transient
+round and grenade differences. The regression fixture drives the exact
+stale-parent ordering. The LAN run checks ordinary compatibility.
+Receipt `build/upstream-current-weapon-lan/result.json`.
+
 ## OpenXR Vive wand profile
 
 The final incremental Win64 OpenXR build from source base `841f0f2a73`

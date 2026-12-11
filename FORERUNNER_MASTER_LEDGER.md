@@ -206,6 +206,9 @@ remain in scope.
   In Be Native LAN, both peers saw a dropped rifle land and settle.
   Approaching it consumed the loose rifle once and transferred ammo to
   the host. [Native drop evidence](TEST_EVIDENCE.md#settled-weapon-pickup-in-be-native).
+  The OpenCE weapon ownership guard now preserves dropped and transferred
+  equipment when a replica readies another weapon.
+  [Weapon-switch evidence](TEST_EVIDENCE.md#current-weapon-ownership-during-a-co-op-switch).
 - **Vulkan warm-cache writes.** The compatible Chupathingy backport stopped
   replacing identical driver blobs. A matched Blood Gulch replay verified
   68 unchanged cache files and replacement of three stale entries. Cold

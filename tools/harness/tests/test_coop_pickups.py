@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, ROOT, build, function, mutated, read, run
 
-CASES = ['counts', 'eligibility', 'health-kits', 'floor-and-walls', 'occupied-and-full', 'checkpoint-and-bsp', 'copies', 'contended-swap', 'missing-swap']
+CASES = ['counts', 'eligibility', 'health-kits', 'floor-and-walls', 'occupied-and-full', 'checkpoint-and-bsp', 'copies', 'contended-swap', 'missing-swap', 'parked-swap']
 
 
 def generated(fault=None):
@@ -16,7 +16,9 @@ def generated(fault=None):
                     read('port/linux/game/coop_pickups.c'), flags=re.M)
     if fault:
         source = mutated(source, *fault)
-    swap = function(read('source/game/players.c'), 'player_handle_weapon_swap')
+    players = read('source/game/players.c')
+    swap = '\n'.join(function(players, name) for name in
+                     ('player_action_target_in_region', 'player_handle_weapon_swap'))
     return (('under_test.inc', source), ('weapon_swap.inc', swap))
 
 

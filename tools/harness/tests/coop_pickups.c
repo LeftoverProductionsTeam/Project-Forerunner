@@ -146,6 +146,16 @@ static void hud_picked_up_weapon(short local, long definition) { (void)local; (v
 static void player_network_picked_up(struct player_datum *player, long index, int type, long definition, int count)
 { (void)player; (void)index; (void)type; (void)definition; (void)count; }
 static void player_control_unzoom(long unit) { (void)unit; }
+static struct scenario { boolean regional; } swap_scenario;
+static boolean swap_target_parked;
+static struct scenario const *global_scenario_try_and_get(void) { return &swap_scenario; }
+static boolean scenario_uses_regional_gameplay(struct scenario const *scenario) { return scenario->regional; }
+static struct test_object *object_try_and_get(long index) { return item_try_and_get(index); }
+static boolean game_engine_object_parked_for_unit(long target, short type, long unit)
+{
+ (void)target; (void)type; (void)unit;
+ return swap_target_parked;
+}
 #include "weapon_swap.inc"
 
 static void setup(short type)
@@ -177,6 +187,14 @@ int main(int argc,char **argv)
   swap_units[0].held = 15;
   player_handle_weapon_swap(0);
   CHECK(swap_units[0].held == 15, "a deleted target caused a drop");
+ } else CASE("parked-swap") {
+  swap_scenario.regional = TRUE;
+  swap_target_parked = TRUE;
+  swap_players[0] = (struct player_datum){0, 0, 0, _player_action_result_swap_for_weapon};
+  swap_units[0].held = 15;
+  player_handle_weapon_swap(0);
+  CHECK(swap_units[0].held == 15 && objects[0].object.parent_object_index == NONE,
+        "a target parked in another region caused a swap");
  } else CASE("counts") {
   for(int p=1;p<=128;p++)for(int pct=25;pct<=200;pct+=25){
    long sum=0;for(int n=1;n<=2000;n++){
