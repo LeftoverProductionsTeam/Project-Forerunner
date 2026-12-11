@@ -697,6 +697,16 @@ Runtime and authored bytes were preserved.
 Pins, input, contact samples and the captured bank are in
 `build/spirit-departure-43877414-lan`.
 
+Spark `9ee424c3` surveyed the doorway jog to upper Deploy on the unchanged
+`43877414` / `c134a88f` pair. Follow-up Win64 `bb5a2932` LAN sessions
+admitted both factions. One walked from a western Covenant spawn and
+dropped from z -14.350 to -15.650 near (1317.429, 575.266), before the
+surveyed jog. The stricter control spawned outside the surveyed upper
+walkway and stopped before steering. These runs leave the approach from
+the actual seat-2 exit, gear reissue and repeat boarding open. See
+`build/spirit-deploy-doorway-coop/route.json` and
+`build/spirit-deploy-walkway-native/alternate-start.json`.
+
 ### Stock dropped item physics over LAN
 
 The same Win64 executable played unchanged Xbox Derelict 1c6353df

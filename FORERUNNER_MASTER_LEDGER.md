@@ -102,6 +102,9 @@ remain in scope.
   contacts. Repeat occupied flights, guest-rider acceptance and same-match
   redeployment remain open. Spark has the recall pine and exit approach
   measurements. [Corrected cache evidence](TEST_EVIDENCE.md#boulder-corrected-spirit-occupied-return-and-bank).
+  Spark `9ee424c3` found supported floor on the east doorway jog to upper
+  Deploy on the same cache. The post-landing live walk, gear reissue and
+  second boarding still need one continuous occupied run from the apron.
   The combined live-patrol operation still needs a usable pickup route and
   occupied return. See the Spark contract for map-specific gates.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
