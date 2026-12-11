@@ -4186,8 +4186,8 @@ boarded Warthog `e26f0000` with E, staged it inside BSP 0, then drove the
 entire 0 → 3 → 4 route without a seat change, sampled at ticks 2040 and
 6480. It reversed through 4 → 3 at tick 7560. A separate short return
 crossed 3 → 0 at tick 2464 and remained in the same vehicle and seat.
-These were local native runs with Delta Peer disabled. An uninterrupted
-return and multiplayer bridge traversal remain open.
+These local native runs used Delta Peer disabled and left multiplayer
+and the same-match return open for the later check below.
 
 Normal driver-view captures show the neighboring connector before entry,
 the dark-walled bridge, the island approach, and the base re-entry.
@@ -4196,7 +4196,24 @@ the return lane. Native BSP readback at the recorded path shows the
 floor dropping from Z 92.3 at (-77.848, 11.781) to Z 82.0 at
 (-73.939, 13.076), where the vehicle fell. Retain this candidate for
 a marked, safe return approach before applying it to other regions.
-Four local screenshots are in `build/evidence/megaworld-death-island-bff59561`.
+Four historical local screenshots are in `build/evidence/megaworld-death-island-bff59561`.
+The later private `abc29c35` placement derivative completed one LAN
+round trip on `ad6960b2` with the guest in the same Warthog seat through
+0→3→4→3→0 and the host holding BSP 0. The bridge, switch, and collision
+data match `bff59561`.
+
+Spark can reproduce the island-side contact mismatch on switch 6
+(3→4). At refused origin (-86.062, 13.955, 93.326), the bridge floor is
+Z 92.9719 and the island sample is Z 93.0727. The middle lane passed
+at (-83.673, 14.558, 93.324). On switch 5 (3→0), the sample around
+(-204.011, 493.300) rises from bridge Z -23.8821 to base Z -22.9558.
+The center return approach was refused just south of that raised
+surface. The west half passed at (-205.605, 491.843, -23.532).
+For full-width vehicle clearance, align the overlapping native collision
+through the wheel contact bands at both mouths and recheck both
+directions. The native contact check was preserved. See the
+`native-island-floor-*.json` and `native-return-floor-*.json` readbacks
+under `build/megaworld-death-island-warthog-lan`.
 
 Seam clearance now checks nearby vehicles, machines and controls with a known
 destination BSP before committing the shared switch. It takes contact from

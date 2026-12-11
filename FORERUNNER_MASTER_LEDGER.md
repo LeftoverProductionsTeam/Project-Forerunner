@@ -41,6 +41,13 @@ remain in scope.
   owned Demo with the shipped map before changing gameplay. Preserve the working
   carrier spawning and multiplayer AI exchange.
 
+- **Death Island vehicle traversal.** The private placement derivative
+  `abc29c35` completed a two-peer Warthog round trip through
+  BSP 0→3→4→3→0 on Win64 `ad6960b2`. The host stayed in BSP 0 and the
+  guest held the same driver seat with full health and shields. The
+  existing Spark contract records raised overlap surfaces at both mouths
+  that require authoring work for full-width clearance. The full compact
+  world and the Ice Fields–Carousel Warthog route remain separate gates.
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
   engine failures. Final acceptance requires the Spark-authored compact
   hex-cluster map with underground interiors. Engine work now focuses on

@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## Death Island Warthog LAN round trip
+
+Win64 `ad6960b2` completed the Death Island bridge round trip in one LAN
+match using `HALO_DEBUG_INDEPENDENT_REGIONAL_BSP=true` on both peers.
+The private `abc29c35` derivative
+of `bff59561` changed existing Slayer start positions and the stock
+Warthog placement and facing to start at the original bridge approach.
+Readback limited changed bytes to those rows and the cache checksum. The
+native bridge, switches, BSP collision, and environmental data were
+identical to the parent cache.
+
+The guest boarded normally and kept driver seat 0 in Warthog
+`e2710002` through 0→3, 3→4, 4→3 and 3→0. The host remained healthy in
+BSP 0. Host transfers arrived at ticks 2070, 9018, 9486 and 17916. Both
+peers agreed on the same seat through 533 samples. Maximum sampled position
+difference was 0.358 units. Both reported final position (-206.002, 493.712,
+-23.528) and full health and shields. The host held masks 0x1, 0x9, 0x11,
+0x9 and 0x1. Peak resident geometry was 10,600,812 bytes and the host
+reported zero collision-reference allocation failures.
+
+Off-center contact checks refused the first island approach and two
+base-return approaches. The validated route used the middle of the
+island landing and the west half of the base return. The Spark contract
+records the sampled collision differences. The guest reversed through
+the bridge under ordinary controls. This verifies the bridge round trip
+from the placed test start. The longer approach from stock starts and
+other routes retain their existing acceptance scope. Evidence is under
+`build/megaworld-death-island-warthog-lan`.
+
 ## Relay Foundry native multiplayer door
 
 Latest Win64 1a20f20d (master 989b173017) reuses authoritative named machine
