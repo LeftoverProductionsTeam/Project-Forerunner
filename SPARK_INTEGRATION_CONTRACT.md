@@ -6900,6 +6900,45 @@ dialogue and character-animation cue order. The stock replay provides a
 runtime reference for the same native calls.
 [Playback evidence](TEST_EVIDENCE.md#silent-cartographer-co-op-cinematic).
 
+#### Black Echo private authoring handoff
+
+Both files use the solo `be_native@ce` slot. Stage one at a time in a private
+profile with the matching CE banks. The original and Latest remain unchanged.
+
+| Variant | SHA-256 | Local file under `%TEMP%` |
+| --- | --- | --- |
+| Checkpoint retry | `b96bcf29a402ad0ed640761baae6221fd25fcbe20aa7da560e3ae440268f581e` | `GuiltySpark-BlackEcho-c10078f8-0ad/handoff/be_native.map` |
+| Retry with authored cinematic | `85ece60ae63b324fbc88ec9df23dc1c55f4452fac99eeb5127a89bbdd8136ca8` | `GuiltySpark-BlackEcho-Cinematic-daed6a87-198/handoff/be_native.map` |
+
+| Matching CE bank | SHA-256 |
+| --- | --- |
+| `bitmaps.map` | `317658e0ebd4aa189bac68e994fe0b515928f44d17b62ba676d8850aa329dd3d` |
+| `sounds.map` | `81658a8d9b127b2771558a35e664ec3f1a2b370f271fe957426d945001ceb5d2` |
+| `loc.map` | `1321e17b5a86be84b1930b6eb2e7fdfe9285275d5d54cbe3d4a3635e2bf04041` |
+
+`gs_mission` waits for Pelican insertion and a live `be_marines` unit before
+the cue. `gs_rescue_cinematic` cuts to `tf_insertion`, starts the Marine's
+`stand rifle signal-move` clip from `characters/marine/marine.model_animations`
+and plays the existing Advance line at gain 0.4. It waits 39 simulation ticks,
+then checks animation and audio completion with separate 180-tick limits. It
+cuts to `tf_departure` for 27 ticks and returns the view and input to the player.
+The mission requests a native safe save before issuing `be_rescue_route`.
+If the Marine dies, the rescue failure waits 60 ticks and calls `game_revert`.
+The package has no added successor. Invader source and scenario readback,
+including the exact sound path and camera coordinates, accompany each file.
+
+Forerunner `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`
+loaded both exact caches. In the cinematic variant, a private diagnostic set the
+insertion prerequisites and then induced rescue failure. Native playback reported
+34, 29, 25, 21, 17, 13, 8, 4 and 0 remaining animation ticks. The final mixer
+recorded dialogue at frame 90,240 at 48 kHz. The camera returned to first person.
+The native restore returned one living Marine. The console transcript, audio,
+rendered frames and exact run receipt are in `%TEMP%/GuiltySpark-BlackEcho-HandoffPlay-4a2a5803-b55`.
+Normal insertion, successful objective replay, named progression and two-peer
+acceptance remain open. Extended occupied-seat boarding still requires a reviewed
+extension-compatible toolchain, a rig with reuse rights and matching keys, and
+runtime admission for the relevant cache extension.
+
 Legacy target conversion remains Spark's responsibility. The
 [compatibility matrix](COMPATIBILITY_MATRIX.md) records the evidence limits for
 Xbox, PC, CE, MCC and the community runtimes; unsupported gameplay is not a valid
