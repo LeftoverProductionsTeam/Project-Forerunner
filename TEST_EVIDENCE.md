@@ -1468,6 +1468,75 @@ loading-screen path is desktop SDR Vulkan. HDR and tracked headset timing,
 unseen pipeline states, crossing multiple regions and full-world budgets
 remain open.
 
+### Vulkan vertex expiry and present stalls
+
+The 157.0 ms allocation batch appeared four frames after the 60-frame
+vertex expiry sweep. The pinned bgfx queue deferred free work until the
+relevant frame slot was safe. Its object destruction took 0.1 ms on
+that frame. The tested ChupathingyCE and bgfx revisions retain bulk expiry
+or synchronous recycling. Source `e7e8dfd6da` isolates the cadence from
+the earlier reverted combined change. Vulkan spreads the same idle
+expiry over 64 frames. The bgfx memory policy and fences are unchanged.
+
+On current Win64, matched RTX 4070 Ti replays used cache `0b07627d`, the
+same 2,700 recorded ticks, learned recipes, application-cache setup,
+output size and fps cap. All tick hashes matched. After ten seconds,
+p99 went from 10.277 to 10.034 ms, maximum from 111.228 to 12.514 ms and
+frames over 25 ms from 12 to zero. Maximum logged retirement went from
+108.3 ms for 1,116 allocations to 9.1 ms for 68. Peak reported vertex
+cache was 47 then 48 MiB. This match stayed in BSP 0.
+Both submitted all 58 listed map recipes. See
+`build/vulkan-retirement-matched/comparison.json`.
+
+The corrected Win64 completed 166 focused renderer and OpenXR tests,
+with four unavailable architecture cases skipped. Classic OpenGL's
+first 300 B30 replay hashes match the retained run exactly. Stock
+Chill Out with the previously verified OpenRemix provider `08ae81ce`
+imported and composited its live Vulkan BSP before the HUD. Logs are
+in `build/vulkan-retirement-matched/renderer-regression`.
+
+### Ice Fields regional Vulkan and LAN pacing
+
+Win64 `f93d4593` played the retained Ice Fields route on the private QA
+cache `dfdf0865` and mode `a6778fe2`. The fixture uses the same eight
+Covenant start overrides as the prior walking receipt. Two processes on
+one PC joined through the native Extraction lobby at 960×720 with a
+100 fps cap. Ordinary movement carried the guest from BSP 11 to 10 at
+tick 3498 and back at 3746 while the UNSC host remained in BSP 0. Native
+AI wounded and killed the host, who respawned and returned fire. The
+guest picked up grenades and both peers agreed on its final position.
+Host BSP residency changed from `00000801` to `00000401` and back. The
+collision proxy pools reported zero allocation failures.
+
+About 147 seconds of map frames were recorded per peer. After ten
+seconds, host and guest p99 were 10.561 and 10.313 ms. The host had nine
+frames over 25 ms and the guest had two. The host peaked at 162.023 ms
+on the return crossing, with 156.9 ms in the simulation tick and 1.6 ms
+in present. The guest peaked at 75.068 ms with 67.3 ms in a new graphics
+pipeline. Maximum logged retirement was 32.6 ms for 25 allocations on
+the host. The capture scopes the remaining crossing and pipeline hitches
+to different stages. It provides no matched comparison for those hitches.
+
+Host and guest mean CPU use was 0.584 and 0.338 of one logical core.
+Peak sampled working sets were 1,183 and 984 MiB. Whole-GPU utilization
+peaked at 26% and desktop VRAM at 4,449 MiB with both peers active.
+See `build/vulkan-retirement-matched/ice-fields-lan-sustained/readback.json`
+and adjacent raw logs. The physical Derelict Vive pacing evidence predates
+this patch. The owner confirmed the Vive worked and moved on without a
+new timed headset capture.
+
+### Blood Gulch prediction spike
+
+The prior 97.346741-unit maximum follows the host log's
+`the host brings player 1 near the first` message. The scripted combat
+fixture used `object_set_position` to bring the respawned guest from
+across the map into firing range. At tick 690 both peers placed the guest
+near (83.9, -156.8). At 720 both placed it near (36.3, -71.1).
+The next host interval's maximum was 0.000008 units. The sampled
+spike was the in-flight mismatch across the deliberately relocated
+position. No production prediction correction was made.
+See `build/upstream-rider-rules-lan`.
+
 ## Ice Fields connector floor lighting
 
 Spark's `867b8ec7` / `11572552` uses the same boulder-corrected
