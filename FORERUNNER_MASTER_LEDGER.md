@@ -211,6 +211,12 @@ remain in scope.
   68 unchanged cache files and replacement of three stale entries. Cold
   pipeline stalls and sustained regional performance remain open.
   [Exact cache and frame evidence](TEST_EVIDENCE.md#vulkan-warm-cache-writes).
+- **Spark-authored door.** Exact Owner Review Arena `08bf37bf`
+  from the sealed preview.8 authoring workflow passed native two-peer
+  trigger and collision. Both players crossed on the immediate approach
+  and saw the timed closure from the far side. Broader Forge and LiveLink
+  integration remain open.
+  [Door evidence](TEST_EVIDENCE.md#owner-review-arena-authored-door-over-lan).
 - **Native Linux64.** Existing managed build and native execution pass
   on Ubuntu WSL2. Both stock maps reached rendered two-peer play using
   Classic OpenGL and llvmpipe. The rendered comparison lacked sufficient

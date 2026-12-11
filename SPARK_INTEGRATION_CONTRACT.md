@@ -7020,6 +7020,18 @@ reopened at the exact cache hash. Retail MCC installation and gameplay
 await the matching Excession template. LAN and full match acceptance remain
 open. Attribution and private use terms ship with the ZIP.
 
+## Owner Review Arena native trigger and door
+
+Preview.8's `owner_review_arena.map` cache `08bf37bf` passed private
+Win64 LAN using the exact export on both peers. Ordinary movement
+into `gs_tv_7a22b2665ca8` opened `gs_obj_0726dee7232b` on Vulkan and
+D3D11. Both players crossed its native collision and saw the door
+close from the far side. The stock door's timed close still applies
+when automatic activation is disabled. The generated trigger waits
+for all players to leave before it can open the door again. Verify
+the intended approach timing when reusing the door tag.
+[LAN evidence](TEST_EVIDENCE.md#owner-review-arena-authored-door-over-lan).
+
 ## Creator ZIP to live private Forerunner invitation
 
 Spark created and compiled the shared arena `distribution_creator` as

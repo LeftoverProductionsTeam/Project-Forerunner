@@ -606,6 +606,33 @@ automated menu trials reached Server Setup but did not enter the match.
 Full mission, normal-menu restart and gameplay persistence remain open.
 Evidence is under `build/zombie-lan-verified-b6172c81/relay-foundry-*`.
 
+## Owner Review Arena authored door over LAN
+
+Spark preview.8's retained native arena is MCC13
+`08bf37bf6d556746307565b0139144d4b49d339a4dc4459f10cf32ba7df6522b`.
+The editor authoring and fresh Share ZIP reopen were already recorded
+by Spark. Win64 `0df2a8bd` admitted that exact cache on both peers,
+using Vulkan on the host and D3D11 on the guest. Both logs reported
+the SHA-256 match.
+
+The door was closed at start. The host walked to X=11.500 and both
+peers saw it open while the guest stayed at X=4. A delayed approach
+found it closed again. The players stopped at X=13.680 and X=13.280.
+Both backed out of the trigger. On a continuous second approach they
+passed the X=14 door.
+At tick 4380 the host measured the players at X=21.180 and X=20.957.
+The guest saw X=21.227 and X=20.957. Both then faced back and saw the
+closed door from the far side. The stock door has a timed close even
+with automatic activation disabled. The generated script rearms
+after all players leave its trigger.
+
+The map and scripts were preserved. This is a bounded same-machine
+LAN test of one authored device and trigger with the exact cache
+already installed on both peers. Runtime Forge edits and independent
+host/guest machines retain separate gates. The admission logs,
+crossing samples and paired frames are in
+`build/owner-review-arena-08bf37bf-lan`.
+
 ## MegaWorld passenger and encounter acceptance
 
 Private Airlift Operation `c9081b58` / `5a17b129` opened through the normal
