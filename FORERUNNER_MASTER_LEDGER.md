@@ -206,6 +206,11 @@ remain in scope.
   In Be Native LAN, both peers saw a dropped rifle land and settle.
   Approaching it consumed the loose rifle once and transferred ammo to
   the host. [Native drop evidence](TEST_EVIDENCE.md#settled-weapon-pickup-in-be-native).
+- **Vulkan warm-cache writes.** The compatible Chupathingy backport stopped
+  replacing identical driver blobs. A matched Blood Gulch replay verified
+  68 unchanged cache files and replacement of three stale entries. Cold
+  pipeline stalls and sustained regional performance remain open.
+  [Exact cache and frame evidence](TEST_EVIDENCE.md#vulkan-warm-cache-writes).
 - **Native Linux64.** Existing managed build and native execution pass
   on Ubuntu WSL2. Both stock maps reached rendered two-peer play using
   Classic OpenGL and llvmpipe. The rendered comparison lacked sufficient

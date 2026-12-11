@@ -6219,6 +6219,17 @@ beside the shaders as <hash>.pipeline so that the next run makes them from
 what the driver made the last time. The driver checks the data is its own
 (the device's and the driver's versions are in it) and makes the pipeline
 from scratch when it is not. */
+
+/* ChupathingyCE ac4efa420f skips writing a cache blob the driver returned
+ * unchanged. The pinned bgfx reads and writes one pipeline at a time on
+ * the render thread, so only the most recent successful read is needed. */
+static struct
+{
+	uint64_t id;
+	uint32_t size;
+	Uint64 hash;
+} bg_pipeline_read;
+
 static void bg_pipeline_path(char *path, size_t size, uint64_t id)
 {
 	snprintf(path, size, "%s/%016llx.pipeline", bg_jobs.folder, (unsigned long long)id);
@@ -6230,6 +6241,7 @@ static uint32_t bg_callback_cache_read_size(bgfx_callback_interface_t *self, uin
 	SDL_PathInfo info;
 
 	(void)self;
+	bg_pipeline_read.size = 0;
 	if (!*bg_jobs.folder)
 		return 0;
 	bg_pipeline_path(path, sizeof(path), id);
@@ -6251,6 +6263,12 @@ static bool bg_callback_cache_read(bgfx_callback_interface_t *self, uint64_t id,
 		return false;
 	read = fread(data, 1, size, file) == size;
 	fclose(file);
+	if (read)
+	{
+		bg_pipeline_read.id = id;
+		bg_pipeline_read.size = size;
+		bg_pipeline_read.hash = bg_hash(data, size, 14695981039346656037ULL);
+	}
 	return read;
 }
 
@@ -6258,9 +6276,12 @@ static void bg_callback_cache_write(bgfx_callback_interface_t *self, uint64_t id
 {
 	char path[1100], temporary[1120];
 	FILE *file;
+	BOOL unchanged = size && bg_pipeline_read.size == size && bg_pipeline_read.id == id &&
+		bg_pipeline_read.hash == bg_hash(data, size, 14695981039346656037ULL);
 
 	(void)self;
-	if (!*bg_jobs.folder || !size)
+	bg_pipeline_read.size = 0;
+	if (!*bg_jobs.folder || !size || unchanged)
 		return;
 	bg_pipeline_path(path, sizeof(path), id);
 	snprintf(temporary, sizeof(temporary), "%s.tmp", path);

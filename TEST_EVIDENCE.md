@@ -1130,6 +1130,29 @@ remain open. The backend-verified readback is in
 `build/rendering-stock-motion/verified-backend-readback.json` and both
 Vulkan traces are in `build/rendering-stock-vulkan-motion`.
 
+## Vulkan warm-cache writes
+
+The pinned Win64 baseline `81cce382` rewrote all 68 unchanged pipeline
+files on a warm replay. The `0df2a8bd` build reuses ChupathingyCE
+`ac4efa420f` to skip persisting a blob that matches the one just read.
+The same warm cache retained all 68 hashes and timestamps. A separate
+run substituted three valid blobs from another pipeline on the same
+GPU. It replaced all three and left the other 65 untouched. The new
+pipeline in the warm route was still written. The recorded 930
+Blood Gulch ticks agreed in baseline, cold, warm and refresh runs.
+
+On this RTX 4070 Ti, post-warmup p99 was 16.681 ms on baseline warm and
+16.686 ms after the fix. The observed warm maximum went from 26.087 ms
+to 22.557 ms. One replay per build gives no general frame-time claim.
+Fresh cache sizes differed with the separate executable paths. A
+300-tick control installed both binaries successively at the same
+owned `halo.exe` path. Both cold runs wrote 65 files totaling 136,947,198
+bytes. This correction removes redundant warm writes. Cold graphics
+pipeline stalls and sustainable large-world resource use remain open.
+Stock OpenGL and D3D11 both matched the same first 300 replay ticks.
+The incremental Windows64 build and 12 existing renderer checks passed.
+Receipts are in `build/vulkan-pipeline-control`.
+
 ## Ice Fields connector floor lighting
 
 Spark's `867b8ec7` / `11572552` uses the same boulder-corrected
