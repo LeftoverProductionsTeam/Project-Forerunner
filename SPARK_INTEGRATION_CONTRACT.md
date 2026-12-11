@@ -1823,8 +1823,12 @@ encounters of one and two actors, the authored starts, stock pistol loadout
 and zero carrier vehicle placements. The adjacent authoring receipt lists
 the native actor reference and coordinates. Win64 f0b51b57 loaded the
 exact pair, spawned the first wave, saw native attacks and player defeat,
-and restarted through the pause menu. Full two-peer victory was verified
-on the separately pinned original-pistol derivative below.
+and restarted through the pause menu. On the same b482f817 / a9fc75d5
+pair, two independent MCC co-op clients also cleared both waves with
+Extra Enemies None and the built-in director disabled. Ordinary host
+pistol fire cleared all three authored Standard zombies. Both clients
+observed all three deaths, displayed Victory and showed team wave-clear
+score 400 in Mission Objectives. See the [kit-pistol evidence](TEST_EVIDENCE.md#enhanced-zombie-apocalypse-kit-pistol-over-lan).
 
 The original-pistol derivative is
 `D:/Spark Private Playtests/zombie_apocalypse_enhanced_orig`.

@@ -53,7 +53,9 @@ remain in scope.
   existing Spark contract records raised overlap surfaces at both mouths
   that require authoring work for full-width clearance. The full compact
   world and the Ice Fields–Carousel Warthog route remain separate gates.
-  Spark's 36d29660 Ice Fields correction passed local foot travel both ways.
+  The earlier d0c4c13b route passed the solo Ghost round trip from Ice
+  Fields through Carousel and back. Spark's 36d29660 Ice Fields correction
+  separately passed local foot travel both ways.
   Verify a boardable Warthog on the corrected route while an independent
   LAN peer stays in another BSP.
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
@@ -80,7 +82,9 @@ remain in scope.
   and wider multiplayer acceptance remain open.
 - **Enhanced Zombie Apocalypse.** Spark delivered private MCC13
   `b482f817` with two original-actor encounters. Forerunner Win64
-  `f0b51b57` verified first-wave combat, timeout, defeat and restart.
+  `f0b51b57` verified solo first-wave combat, timeout, defeat and restart.
+  Two MCC LAN clients later verified both waves, the same three native
+  actor deaths, Victory and team score 400 on b482f817.
   The newer original-pistol derivative 3de182c7 passed a complete round
   on two LAN peers with the same Win64. Both saw one then two mobile
   original Zombies, synchronized damage and deaths, and victory at 400

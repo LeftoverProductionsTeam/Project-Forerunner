@@ -1388,8 +1388,25 @@ its death on either peer. Receipts, comparisons and victory and score
 captures are under build/zombie-enhanced-original-lan.
 
 This covers the exact enhanced derivative. The legacy carrier-driven
-baseline, the separate kit-pistol map, authored resupply rules and audible
-melee playback have their own evidence gates.
+baseline, authored resupply rules and audible melee playback have their
+own gates. The separate kit-pistol playtest is recorded below.
+
+## Enhanced Zombie Apocalypse kit pistol over LAN
+
+Win64 f0b51b57 ran the exact private Spark cache b482f817 / mode a9fc75d5
+through native MCC campaign co-op on two independent local LAN processes.
+The existing harness hosted and joined. Extra Enemies None kept the
+map’s authored counts of one zombie followed by two, and the built-in
+Firefight director stayed off. The host walked around the ramp and cleared
+both waves with the stock pistol. The guest moved independently and saw
+the same waves. All movement, firing and reloads used ordinary input.
+
+Both clients saw native zombies e2740002, e28a0004 and e2890002 alive and
+dead. The first dead samples matched at ticks 480, 1350 and 1680. Both
+HUDs displayed Victory and both Mission Objectives showed team wave-clear
+score 400. The private readback and six HUD captures are beside the map in
+D:/Spark Private Playtests. Readback SHA-256 is 84f14796c9aa6d6c7affd8a0d6878d778581ddab806ba22a8bb19a042e000ef2.
+The separate original-pistol map has its own two-peer evidence above.
 
 ## Original Zombie Apocalypse native checks
 
