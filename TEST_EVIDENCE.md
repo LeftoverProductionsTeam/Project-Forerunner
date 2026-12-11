@@ -190,6 +190,40 @@ are under `build/b30-cinematic-dialogue-lan`. Fixed captures, mixer logs
 and `cinematic-readback.json` are under
 `build/b30-cinematic-letterbox-fixed`.
 
+### Silent Cartographer automatic LAN checkpoint recovery
+
+The optimized Win64 build from 4c6c4191d917ba9443e2fdad87b9922624f0c7d6
+(a90a1a74b5d1ad4a08809a654ea3c6f40afcba24181bbc193a6255600eb493d7)
+ran the unchanged Xbox B30 a6e2ae62 on Easy through the ordinary private
+LAN menus. At 960 by 720, four opening views on each peer measured 90
+black rows at both edges. The bars cleared by the next sampled beach
+view. Both peers ran the native camera and Pelican insertion, with
+matching sampled cinematic actor counts and seat assignments. All five
+named cues started on both peers and appeared in the final software
+mix. Script start ticks differed by up to two ticks. Custom actor
+animation cues and physical audio output remain separate checks.
+
+Both players moved and fired on the beach, then died to grenades
+thrown through the normal controls. Both peers showed two deaths at
+ticks 4080 and 4140. The host automatically restored 3035 ticks of
+world state while keeping the network clock at 4147. By tick 4170 both
+peers showed both players alive at the saved positions, with full
+health and shields, four frag grenades, 300 rifle rounds each and
+restored death counts. Both peers then walked and fired again. The
+host pause menu showed the restored beach-clear objective, and the
+native sergeant cue replayed on both peers. The host's confirmed level
+restart returned both peers to the same enlisted-player lobby. A
+focused repeat used the lobby's Start Game key and carried both peers
+back into B30. Both peers replayed the first four cues and were still
+aboard the Pelican at tick 1050 when the test reached its time limit.
+
+All 167 focused cinematic and checkpoint checks passed. Captures,
+final-mix event logs, input and native readback are under
+`build/b30-cinematic-recovery-current`. This run covers the stock
+insertion, automatic team-wipe recovery and replay of the beach
+opening. Completing the restored objective and advancing to a named
+successor were outside the observed sequence.
+
 ## Ice Fields LAN foot loop and regional AI
 
 On exact Spark 36d29660 / 6325113e and Win64 f0b51b57, two private

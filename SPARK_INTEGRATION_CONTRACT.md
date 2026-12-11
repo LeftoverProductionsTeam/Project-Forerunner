@@ -6823,8 +6823,14 @@ safe-save gate and requests a checkpoint restore on rescue failure. Compile
 and readback are recorded upstream. Resume runtime acceptance with the
 reviewed playable retry cache, its matching banks, the exact objective and
 failure trigger, and its named successor cache if testing progression.
-Cooperative retry and transition and configured insertion through the
-authored mission still need gameplay evidence.
+At Spark a92931b1, the retry record still stops at compile and scenario
+readback. A reviewed playable retry cache is pending. Include
+the native insertion and actor-animation cue order with the playable
+CE609 package. The stock Silent Cartographer LAN run confirms both
+peers restore the native checkpoint after a team wipe and resume the
+beach opening. The authored rescue failure, completed objective replay,
+configured insertion and named co-op transition remain the Black Echo
+acceptance gates.
 
 The stock Silent Cartographer cinematic now has native two-peer acceptance
 for letterbox fade-in, camera playback, the five opening dialogue cues and

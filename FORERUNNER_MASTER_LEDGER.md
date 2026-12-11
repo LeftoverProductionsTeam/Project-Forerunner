@@ -151,7 +151,10 @@ remain in scope.
   Stock Silent Cartographer also passed its natural co-op opening on
   Win64 5959ce3e after correcting the guest's letterbox transition.
   Both final mixers received all five opening dialogue cues and both
-  players returned to normal movement.
+  players returned to normal movement. Win64 4c6c4191 repeated that
+  opening and verified automatic checkpoint restore after both
+  players died in ordinary gameplay. Both peers restored the saved
+  player state and replayed the beach opening.
   [Cinematic evidence](TEST_EVIDENCE.md#silent-cartographer-co-op-cinematic).
   Authored dialogue, co-op mission transitions, combined insertion and
   objective progression retain their own acceptance gates.
