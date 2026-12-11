@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Ice Fields LAN foot loop and regional AI
+
+On exact Spark 36d29660 / 6325113e and Win64 f0b51b57, two private
+Extraction LAN runs stopped host simulation on the Ice Fields approach.
+In the second run the guest held at (1337.570, 529.050, −15.703) and
+received no host tick beyond 10434. The host's symbolized stack ended
+in `halt_and_catch_fire` from `structure_bsp_get_cluster_pvs`. Firing
+position evaluation used a region's cluster indexes against the host's
+foreground BSP. The runtime fix uses the existing actor BSP for the
+native visibility and collision checks.
+
+Incremental Win64 9fbcb622 and 73 existing encounter and actor-readback
+checks passed. On a private 36d29660 derivative dfdf0865 / a6778fe2,
+only eight existing Covenant hub starts were pinned to start 1185.
+Byte comparison permitted only those positions, headings and the
+cache checksum. Invader reported a valid CRC, zero stubs and zero
+protection flags.
+
+Normal movement took the D3D11 guest's same body e6aa043b across
+11→10 at tick 4182 and 10→11 at 4788. Both peers agreed on the
+return at (1337.141, 527.720, −15.707), with full health and shields
+and the two plasma grenades collected en route still held. The
+OpenGL host stayed in BSP 0. Its resident masks were 0x801, 0x401
+and 0x801, with zero collision-reference allocation failures. Two
+Ice Fields actors retained their handles and vitality across the
+leave and return, while the host's local actors kept moving.
+The corridor was very dark in the guest view. This verifies physical
+infantry traversal at the tested mouth. Vehicle clearance, the
+Carousel end and lighting across backends retain their own gates.
+Private receipts and captures are under
+`build/megaworld-ice-fields-bsp-sight-hub-replay`. The control stack is
+`build/megaworld-ice-fields-36d29660-lan-route/host-stall-stack.txt`.
+
 ## Death Island Warthog LAN round trip
 
 Win64 `ad6960b2` completed the Death Island bridge round trip in one LAN

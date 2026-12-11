@@ -1505,12 +1505,31 @@ static void pre_evaluator_panic(
 	return;
 }
 
+static short firing_position_target_bsp(
+	struct firing_position_evaluation_context const *evaluation_context,
+	short actor_bsp)
+{
+	if (evaluation_context->has_target && evaluation_context->target_prop_index!=NONE)
+	{
+		long target_object_index= prop_get(evaluation_context->target_prop_index)->unit_index;
+		if (object_try_and_get(target_object_index))
+		{
+			short region= object_get_regional_bsp(target_object_index);
+			if (region!=NONE)
+				return region;
+		}
+	}
+	return actor_bsp;
+}
+
 static void firing_position_compute_line_of_sight(
 	long actor_index,
 	struct firing_position_evaluation_context *evaluation_context,
 	struct firing_position *firing_position)
 {
 	struct actor_datum *actor= actor_get(actor_index);
+	/* Firing-position clusters belong to the actor's regional navigation BSP. */
+	short bsp= scenario_uses_regional_gameplay(global_scenario_get()) ? actor_get_navigation_bsp(actor) : NONE;
 
 	match_assert(
 		"c:\\halo\\SOURCE\\ai\\actor_firing_position.c",
@@ -1530,7 +1549,8 @@ static void firing_position_compute_line_of_sight(
 				NULL,
 				NULL,
 				&estimated_position);
-			firing_position->line_of_sight= ai_test_line_of_sight(
+			firing_position->line_of_sight= ai_test_line_of_sight_in_bsp(
+				bsp,
 				&actor->input.position.head_position,
 				actor->input.position.body_location.cluster_index,
 				&estimated_position,
@@ -1544,6 +1564,10 @@ static void firing_position_compute_line_of_sight(
 		{
 			firing_position->line_of_sight= _ai_line_of_sight_obstructed;
 		}
+	}
+	else if (bsp!=NONE && firing_position_target_bsp(evaluation_context, bsp)!=bsp)
+	{
+		firing_position->line_of_sight= _ai_line_of_sight_obstructed;
 	}
 	else
 	{
@@ -1602,7 +1626,8 @@ static void firing_position_compute_line_of_sight(
 				line_of_sight_mode= _ai_line_of_sight_expand_source;
 			}
 		}
-		firing_position->line_of_sight= ai_test_line_of_sight(
+		firing_position->line_of_sight= ai_test_line_of_sight_in_bsp(
+			bsp,
 			&estimated_position,
 			firing_position->definition->cluster_index,
 			&evaluation_context->target_line_of_sight_position,
@@ -2191,18 +2216,7 @@ short actor_select_firing_position(
 		else
 		{
 			short bsp= actor_get_navigation_bsp(actor);
-			short target_bsp= bsp;
-
-			if (evaluation_context->has_target && evaluation_context->target_prop_index!=NONE)
-			{
-				long target_object_index= prop_get(evaluation_context->target_prop_index)->unit_index;
-				if (object_try_and_get(target_object_index))
-				{
-					short region= object_get_regional_bsp(target_object_index);
-					if (region!=NONE)
-						target_bsp= region;
-				}
-			}
+			short target_bsp= firing_position_target_bsp(evaluation_context, bsp);
 
 			if (evaluation_context->has_target && evaluation_context->find_path_distance_to_target && target_bsp==bsp)
 			{

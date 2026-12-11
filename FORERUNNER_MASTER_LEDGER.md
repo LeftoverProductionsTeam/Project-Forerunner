@@ -55,7 +55,10 @@ remain in scope.
   world and the Ice Fields–Carousel Warthog route remain separate gates.
   The earlier d0c4c13b route passed the solo Ghost round trip from Ice
   Fields through Carousel and back. Spark's 36d29660 Ice Fields correction
-  separately passed local foot travel both ways.
+  passed local foot travel both ways. A two-peer diagnosis on the exact
+  cache found a host assertion in AI firing-position sight testing. The
+  BSP-aware fix passed the 11→10→11 LAN foot loop on a controlled hub-start
+  copy with the same route geometry. See [the replay](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai).
   Verify a boardable Warthog on the corrected route while an independent
   LAN peer stays in another BSP.
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate

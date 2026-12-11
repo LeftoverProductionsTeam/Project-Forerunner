@@ -256,7 +256,16 @@ and lightmaps and changes the adjacent connector grade and return
 trigger. All 26 directional landing checks pass on 14 native BSPs.
 
 Forerunner Win64 `ad6960b2` verified local Extraction infantry movement
-11→10 and 10→11 with the same biped, at ticks 1006 and 3149. Next, stage
+11→10 and 10→11 with the same biped, at ticks 1006 and 3149. Win64
+`9fbcb622` also passed both directions in private LAN with the host in
+BSP 0 after correcting a runtime AI sight assertion. A test copy pinned
+the existing Covenant hub start for repeatable movement. Native collision,
+switches, vehicles and materials match 36d29660. The D3D11 guest view
+remains very dark inside the connector. Classification needs a matched
+capture and material readback. The [LAN evidence](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai)
+records this separately from the foot crossing.
+
+For the remaining occupied crossing, stage
 one mobile vehicle at the existing Ice Fields approach in private LAN.
 Measure its occupied path across the switch in both directions and keep
 a peer stationary in another BSP to verify independent residency.
@@ -4390,6 +4399,13 @@ still fail the 25% grade check near (-209.759, 488.636, -23.882).
 Other island offsets reach donor pickup 16. Keep abc29c35 as the
 center-lane witness. A full-width replacement still needs a native build
 and ordinary two-peer occupancy on both sides of each landing.
+
+Spark replayed the exact retained bridge plan. A bounded taper cleared
+the 26.2% joined span and exposed a 27.0% cross slope in the native
+island edge near (-86.069, 18.774, 93.143). The 25% vehicle bound
+cannot be met with that edge fixed. Full-width work needs a localized
+terrain reconstruction or a separately proven landing. Existing
+center-lane evidence remains accepted.
 
 Seam clearance now checks nearby vehicles, machines and controls with a known
 destination BSP before committing the shared switch. It takes contact from
