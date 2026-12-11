@@ -1364,6 +1364,33 @@ map and user configuration passed exact checksum readback after promotion.
 The experimental camera inside Extraction exposed a clipped spawn view in an
 isolated trial and is outside this release.
 
+## Enhanced Zombie Apocalypse original pistol over LAN
+
+Win64 f0b51b57 used Spark's exact MCC13 3de182c7 / ef1ce906
+original-pistol pair on Easy through Firefight → Authored Encounter.
+The OpenGL host and D3D11 guest played on a private loopback LAN. The
+compiled HaloScript ran the match with the native runtime wave director off.
+
+Earlier attempts verified defeat and normal host restart while the players
+lost to close-range attacks. The successful attempt used the longer floor
+lane and ordinary pistol fire, grenade and movement input. Both peers
+saw one then two original Standard Zombies and victory. Both objective
+panels showed a team wave-clear score of 400, with both players alive.
+The original pistol's first-wave shots spent native magazine rounds and
+reduced the first actor's vitality. No diagnostic command created or
+damaged any actor.
+
+The existing actor comparison passed 251 snapshots and 114 actor pairs
+with a maximum paired position difference of 0.196 world units and no
+persistent divergence. All three shared actor identities moved, took
+damage and died. One wave-two actor had no nonlethal damage sample before
+its death on either peer. Receipts, comparisons and victory and score
+captures are under build/zombie-enhanced-original-lan.
+
+This covers the exact enhanced derivative. The legacy carrier-driven
+baseline, the separate kit-pistol map, authored resupply rules and audible
+melee playback have their own evidence gates.
+
 ## Original Zombie Apocalypse native checks
 
 An Invader comparison of Demo b38f3550 and shipped MCC 12649191 independently

@@ -113,6 +113,25 @@ earlier departure gate. On this replay the empty Spirit completed the
 approach and enabled recall. The occupied replay never reached the final
 approach, so the cause of the earlier 1.58-unit miss remains open.
 
+Spark's f87024bb / f0c28e34 northern-start revision moves the two
+Covenant starts and Gear control to the upper east walkway. The LAN guest
+reached Deploy at z -14.35 and completed insertion, field exit and recall.
+Normal Gear interaction remains to be verified.
+
+The later Spirit south-pad cache
+f5dd39a9ad175fb14e56c6ef44fb0b6a6a137f6502627c92c1050b8feeecf938
+and receipt f10f05bd18c258b567197a9c32d8ccb20cd09cab9113fa9f483ee81ce92e8ae3
+are in the existing Spark Passenger Validation c6db5e73 folder. It moves
+the last descent, contact and facing targets 2.8 units south. Win64 ad6960b2
+landed the empty Spirit inside the original pad and recalled it. Normal
+Action from the west admitted the guest to passenger seat 1 at distance
+0.698. Occupied return stalled at native home command 2, grounded at
+(1330.580, 558.396, -10.904), with throttle 0.201. Check occupied hull
+clearance at this pickup pose and progress beyond command 2 before retesting
+touchdown and banking. The newer stall differs from the earlier pine
+approach. Preserve the existing home volume and native settlement gates.
+The exact replay is in Spark's docs/MEGAWORLD_PASSENGER_AUTHORING.md.
+
 On combined `420ecde6` / `379b5a6f`, the occupied UNSC Pelican settled at
 (-12.113, 47.514, -15.560). The UNSC host exited at (-11.493, 46.765,
 -17.621) and reached control 382 before Timberland patrol fire ended
@@ -241,8 +260,12 @@ Forerunner Win64 `ad6960b2` verified local Extraction infantry movement
 one mobile vehicle at the existing Ice Fields approach in private LAN.
 Measure its occupied path across the switch in both directions and keep
 a peer stationary in another BSP to verify independent residency.
-The local trial did not test a vehicle at the switch. Intended vehicle
-coverage and independent residency are required before promotion.
+The local run found no boardable Warthog at authored row 164. An
+injected Ghost was boarded and did not cross a switch. Verify a legal
+native Warthog at the approach before testing vehicle clearance. The next
+acceptance run needs an occupied crossing in both directions, the same
+driver seat, and the stationary peer's independent BSP. Keep the installed
+ground preview separate.
 
 ## Historical standalone Black Echo candidates
 
@@ -1800,8 +1823,8 @@ encounters of one and two actors, the authored starts, stock pistol loadout
 and zero carrier vehicle placements. The adjacent authoring receipt lists
 the native actor reference and coordinates. Win64 f0b51b57 loaded the
 exact pair, spawned the first wave, saw native attacks and player defeat,
-and restarted through the pause menu. Next, verify the second wave, score
-and victory with two independent LAN players on this exact cache.
+and restarted through the pause menu. Full two-peer victory was verified
+on the separately pinned original-pistol derivative below.
 
 The original-pistol derivative is
 `D:/Spark Private Playtests/zombie_apocalypse_enhanced_orig`.
@@ -1813,9 +1836,13 @@ The same Authored Encounter route applies. Independent H1A readback verified
 the original starting pistol, 400-point melee, flash intensity 3 and the
 original Flood pain sound now linked directly. The source repair is opt-in
 and only changes imported tags. Win64 f0b51b57 loaded the exact pair and
-displayed the original starting pistol. Live firing and audible melee
-playback remain open. Keep this separate from the kit-pistol
-candidate's recorded gameplay results.
+displayed the original starting pistol. The same runtime later opened the
+exact pair through Authored Encounter with two independent LAN peers.
+Native pistol fire damaged the imported actor and the team cleared one
+then two authored Zombies. Both peers saw Victory and a team wave-clear
+score of 400. The actor comparator passed for all three matching bodies.
+See the [native evidence](TEST_EVIDENCE.md#enhanced-zombie-apocalypse-original-pistol-over-lan).
+Audible melee playback and broader rule and content acceptance remain open.
 
 The native solo validator continues to refuse authored multiple lives,
 difficulty scaling and resupply overrides. Runtime Waves LAN coverage

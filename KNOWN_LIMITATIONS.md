@@ -10,7 +10,8 @@ acceptance gates are open.
   recall, return and banking on one complete Spark handoff. The installed
   ground preview and private passenger candidates have separate acceptance.
 - **Zombie Apocalypse:** Preserve the pinned full cooperative baseline.
-  Exact Demo parity and the separate enhanced Spark candidate remain open.
+  Exact Demo parity and broader enhanced rules remain open. The separate
+  original-pistol Enhanced candidate passed a bounded two-peer round.
 - **Distribution:** Verify release packages and retained settings on supported
   platforms. Local harness results are separate from native package acceptance.
 
@@ -62,7 +63,7 @@ source provenance.
 | VR | Partially implemented. Windows64 OpenXR builds and input/stereo fixtures pass, with desktop fallback evidence. Headset tracking, physical reloads and holsters, and mixed desktop/VR gameplay need hardware acceptance. |
 | Legacy maps and native modding | Partially verified on exact Xbox, PC/CE and MCC fixtures. Keep their native loaders and resource banks distinct. OpenSauce memory-upgrade caches and extended model, script and material support need independent admission and evidence. Halo Content Evolved's importer and export writers are upstream references. |
 | Firefight | Verified for bounded stock and Spark-authored cooperative matches. Runtime Waves also passed an eight-to-twelve-enemy LAN escalation, resupply, defeat, restart and victory. Larger waves, broader objectives and rules, and reconnects remain open. |
-| Zombie Apocalypse | The legacy carrier-driven MCC13 conversion passed a pinned cooperative round. The enhanced native-spawner version awaits a separate compiled Spark cache and authored rules readback. Original Demo parity remains open. |
+| Zombie Apocalypse | The legacy carrier-driven MCC13 conversion passed a pinned cooperative round. The separate 3de182c7 Enhanced cache passed two-peer combat and victory at 400 points with the original pistol. Broader rules, original Demo parity and audible melee remain open. |
 | Extraction and MegaWorld | Ground preview is released. There is private two-peer Pelican banking/redeployment and Death Island Warthog traversal evidence. Combined-map aircraft reboarding, Spirit clearance and touchdown, full regional persistence and 19-region acceptance remain open. |
 | Product/release | Installer and clean-machine coverage, accessibility, supported-platform packages and release performance budgets remain open. |
 

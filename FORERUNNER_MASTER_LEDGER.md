@@ -34,9 +34,14 @@ remain in scope.
   both gear reissues. The Pelican drifted 1.615 units past the authored
   north pad edge after that bank and stayed locked for the second flight.
   Combined live-patrol banking, stable Pelican reboarding, Spirit
-  clearance and settlement, the northern Covenant guest approach and
-  authenticated guest persistence remain open. See the test evidence and
-  Spark contract for the exact route and pad observations.
+  clearance and settlement, and authenticated guest persistence remain open.
+  Spark's northern-start revision f87024bb reached Deploy, insertion and
+  recall through ordinary LAN controls. Gear interaction remains open.
+  The Spirit south-pad revision f5dd39a9 passed empty home landing, field
+  recall and guest boarding. Occupied home command 2 stalled at
+  (1330.580, 558.396, -10.904). Keep the pad and native banking criteria.
+  The combined live-patrol operation still needs a usable pickup route and
+  occupied return. See the Spark contract for map-specific gates.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
   owned Demo with the shipped map before changing gameplay. Preserve the working
   carrier spawning and multiplayer AI exchange.
@@ -48,6 +53,9 @@ remain in scope.
   existing Spark contract records raised overlap surfaces at both mouths
   that require authoring work for full-width clearance. The full compact
   world and the Ice Fields–Carousel Warthog route remain separate gates.
+  Spark's 36d29660 Ice Fields correction passed local foot travel both ways.
+  Verify a boardable Warthog on the corrected route while an independent
+  LAN peer stays in another BSP.
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
   engine failures. Final acceptance requires the Spark-authored compact
   hex-cluster map with underground interiors. Engine work now focuses on
@@ -73,9 +81,12 @@ remain in scope.
 - **Enhanced Zombie Apocalypse.** Spark delivered private MCC13
   `b482f817` with two original-actor encounters. Forerunner Win64
   `f0b51b57` verified first-wave combat, timeout, defeat and restart.
-  Second-wave combat, team score, victory and a second LAN peer remain
-  open on that exact map. The original weapon-driven map remains its
-  own compatibility baseline. See the Spark integration contract.
+  The newer original-pistol derivative 3de182c7 passed a complete round
+  on two LAN peers with the same Win64. Both saw one then two mobile
+  original Zombies, synchronized damage and deaths, and victory at 400
+  team points. Audible melee playback and broader modes remain open.
+  Keep that result scoped to the exact derivative. The original weapon-driven
+  map remains its own compatibility baseline.
 
 - **Campaign co-op recovery.** The native menu now follows Chupathingy's
   host-only actions through the stock Xbox confirmation widgets. Two LAN
