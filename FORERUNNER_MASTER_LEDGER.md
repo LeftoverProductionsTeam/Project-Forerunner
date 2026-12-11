@@ -50,20 +50,24 @@ remain in scope.
   `abc29c35` completed a two-peer Warthog round trip through
   BSP 0→3→4→3→0 on Win64 `ad6960b2`. The host stayed in BSP 0 and the
   guest held the same driver seat with full health and shields. The
-  existing Spark contract records raised overlap surfaces at both mouths
-  that require authoring work for full-width clearance. The full compact
-  world and the Ice Fields–Carousel Warthog route remain separate gates.
+  existing Spark contract records raised overlap surfaces at both mouths.
+  Spark's latest apron survey measured a 27% stock-edge cross slope
+  against the 25% vehicle-grade limit. Full-width clearance still needs
+  an authored landing. The full compact world and the Ice
+  Fields–Carousel Warthog route remain separate gates.
   The earlier d0c4c13b route passed the solo Ghost round trip from Ice
   Fields through Carousel and back. Spark's 36d29660 Ice Fields correction
   passed local foot travel both ways. A two-peer diagnosis on the exact
   cache found a host assertion in AI firing-position sight testing. The
   BSP-aware fix passed the 11→10→11 LAN foot loop on a controlled hub-start
   copy with the same route geometry. See [the replay](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai).
-  A staged stock Ghost passed both directions at each Ice Fields–Carousel
-  switch while the host stayed in BSP 0. The upper Carousel landing
-  turnaround passed. A lower-deck attempt overturned before the return
-  switch. A continuous full return, the lower ramp, and the Warthog
-  with a legal Spartan driver remain open.
+  Private stage 99627c1f / d2e0cb3a passed a continuous occupied Ghost
+  round trip through BSP 11→10→3→10→11 via the upper Carousel landing.
+  The host stayed in BSP 0. Both peers agreed the guest retained the
+  same driver seat, equipment and full vitality. A separate lower-deck
+  attempt overturned before the return switch. The lower ramp and the
+  Warthog with a legal Spartan driver remain open.
+  See [the LAN readback](TEST_EVIDENCE.md#continuous-ice-fields-to-carousel-ghost-round-trip).
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
   engine failures. Final acceptance requires the Spark-authored compact
   hex-cluster map with underground interiors. Engine work now focuses on

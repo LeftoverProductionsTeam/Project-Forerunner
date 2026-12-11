@@ -271,7 +271,14 @@ both directions of 11↔10 and 10↔3 while the host stayed in BSP 0.
 The upper landing provided a usable Carousel turnaround. The test
 window ended partway through the longer return along BSP 10.
 
-Separate stage 99627c1f entered the lower deck. The same driver held
+On the same Win64, 99627c1f / d2e0cb3a subsequently completed one
+LAN loop through 11→10→3→10→11. The guest used the original Ghost
+e3930124 and stayed in seat 0 while the host stayed in BSP 0. The
+four transfers occurred at ticks 3032, 8834, 8982, 14268. The guest finished
+in Ice Fields at (1341.999, 531.748, -14.940) with full vitality and the same
+equipment. See [the continuous replay](TEST_EVIDENCE.md#continuous-ice-fields-to-carousel-ghost-round-trip).
+
+A separate replay of stage 99627c1f entered the lower deck. The same driver held
 full vitality at (791.969, −18.275, −31.343) while the Ghost rolled
 to up.k −0.008 at tick 14490. Both peers recorded the death by tick
 14520 before any 3→10 transfer. Check native ramp and lower-deck

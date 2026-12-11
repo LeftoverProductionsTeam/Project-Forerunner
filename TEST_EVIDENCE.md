@@ -59,6 +59,30 @@ rollover and the very dark D3D11 connector view remain open.
 Receipts and frames are under `build/megaworld-ice-fields-ghost-crossing-lan`
 and `build/megaworld-ice-fields-ghost-roundtrip-lan`.
 
+## Continuous Ice Fields to Carousel Ghost round trip
+
+On Win64 9fbcb622, the D3D11 Covenant guest boarded Ghost e3930124
+through ordinary Action, drove from Ice Fields through the connector to
+Carousel's upper landing, reversed back across the switch and drove to
+Ice Fields in one uninterrupted private Extraction match. The OpenGL host
+stayed at (−17.873, 65.990, −17.752) in BSP 0. Transfers 11→10→3→10→11
+occurred at ticks 3032, 8834, 8982, 14268. Both peers agreed on
+driver body e6aa043b, Ghost e3930124 and seat 0 across 414 common
+seated samples. The guest finished at (1341.999, 531.748, -14.940) with full
+health and shields, the same weapon and all three plasma grenades.
+
+The host's resident masks followed 0x801, 0x401, 0x9, 0x401 and 0x801
+with zero collision-reference allocation failures. Both sampled live Ice
+Fields actors retained their identifiers and vitality. This reuses
+byte-bounded stage 99627c1f / d2e0cb3a from Spark 36d29660 / 6325113e.
+Only the eight existing Covenant hub starts, stock Ghost placement and
+roster flags, mode registration of that row, and CRC differ from Spark.
+The lower-deck rollover, connector darkness and Warthog
+acceptance retain their existing gates.
+
+Native logs, exact receipts and endpoint frames are under
+`build/megaworld-ice-fields-ghost-upper-loop-lan`.
+
 ## Death Island Warthog LAN round trip
 
 Win64 `ad6960b2` completed the Death Island bridge round trip in one LAN
