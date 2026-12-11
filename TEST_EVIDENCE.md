@@ -104,10 +104,29 @@ two-player control entered stock game-over after its sole guest left.
 These tests cover session entry and recovery on one Windows machine.
 The successful join used System Link. Live invitation delivery remains open.
 
-The packaged dedicated server accepted the same cache under the existing
-custom_maps rotation syntax and enrolled the local client. That run
-reached the pregame countdown. It produced no admitted gameplay ticks.
-The listen-server recovery above is the accepted path for this fixture.
+The owner-review dedicated server enrolled the client but stalled at
+countdown. The current pre-fix build reproduced this with two clients.
+Native validation used bloodgulch@ce, then lobby setup passed the authored
+custom_maps path to a loader that interpreted it as Xbox. Keep the validated
+CE name from rotation admission through lobby setup. A rejected map
+selection now follows the existing skip-to-next-entry path.
+
+Win64 d696f8c00014f1ed6f1e7ac5528d54f2acc02561a8e4c51e9ac0f766a94bb93a
+started dedicated Slayer on the unchanged Spark cache 5f9e9ee7. Both
+private local clients matched the host's cache size and SHA-256 and each
+logged 54 gameplay samples. In the two-player restart control, one departure
+ended the round and both clients played the next round. With three players,
+the restarting peer's last sample was host tick 450. It reopened with the
+same local saves, matched the cache and resumed the same round at host
+tick 810. The other two players stayed active through tick 1140. The server
+logged one round start. This covers same-machine dedicated gameplay and
+session recovery with an installed matching cache.
+
+The incremental Windows64 build passed. The existing lobby and rotation
+harnesses passed 60 cases and skipped one after the rotation fixture
+adopted the Windows temporary directory API. See
+`build/dedicated-spark-ce609-fixed` and
+`build/dedicated-spark-ce609-active-recovery`.
 
 The installed OpenCE peer declared 41 and refused the host's newer
 announcement. Forerunner rejected the requested 41 hosting pin under

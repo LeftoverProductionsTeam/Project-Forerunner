@@ -433,13 +433,20 @@ static void server_entry_check_custom_edition(
 #ifdef HALO_CUSTOM_EDITION
 	boolean cache_files_ce_map_check(char const *map_name, char *text, long size);
 	static char why[512];
-	char map_name[SERVER_MAP_SIZE + 4];
+	char map_name[sizeof(entry->level)];
 
 	if (entry->rejected[0] || entry->map_kind != _server_map_custom)
 		return;
-	snprintf(map_name, sizeof(map_name), "%s@ce", entry->map_name);
+	if (snprintf(map_name, sizeof(map_name), "%s@ce", entry->map_name) >= (int)sizeof(map_name))
+	{
+		snprintf(entry->rejected, sizeof(entry->rejected), "the map's name is too long");
+		return;
+	}
 	if (cache_files_ce_map_check(map_name, why, sizeof(why)))
 		snprintf(entry->rejected, sizeof(entry->rejected), "the map %s can't be played: %s", entry->map_name, why);
+	else
+		/* The lobby and the cache loader use the validated CE family name. */
+		snprintf(entry->level, sizeof(entry->level), "%s", map_name);
 #else
 	(void)entry;
 #endif
@@ -636,7 +643,11 @@ static boolean server_apply_entry(
 			return FALSE;
 		}
 		main_set_multiplayer_map_name(entry->level);
-		network_game_server_change_map_name(network_server, entry->level);
+		if (!network_game_server_change_map_name(network_server, entry->level))
+		{
+			server_log(_server_log_warning, "lobby", "%s could not be selected", entry->level);
+			return FALSE;
+		}
 		player_ui_set_game_variant(&variant);
 		player_ui_set_game_variant_options(&options);
 		network_game_server_change_game_variant(network_server, &variant);

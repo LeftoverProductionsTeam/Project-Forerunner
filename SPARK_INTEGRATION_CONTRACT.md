@@ -2011,8 +2011,14 @@ open for a live opaque host link. The game readback must show admission
 of the intended cache and joined player ticks. The existing
 `nativeHandoffUnobserved` result still describes launcher evidence.
 The Windows local restart returned the guest to the active match with
-a third peer present. The package's documented custom_maps dedicated
-rotation admitted the lobby and still needs a gameplay receipt.
+a third peer present. For dedicated rotation use the existing
+`custom_maps\bloodgulch:slayer` syntax and install the exact cache and
+owned CE banks on the server and clients. Win64 d696f8c0 resolves that
+entry to the validated CE family name internally. Private dedicated
+Slayer passed matching-cache admission and gameplay. A third client
+also restarted into the continuing dedicated match while both other
+players stayed active. Independent computers and live invitation
+delivery remain separate acceptance gates.
 Authenticated Extraction needs two authorized
 test profiles and an exact authored objective through award, complete
 process restart and redeployment. Carry the existing reward and gear

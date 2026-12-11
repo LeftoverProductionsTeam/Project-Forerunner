@@ -1451,7 +1451,10 @@ The later Spark three-donor CE609 ZIP `e77bd4c4` installed exact cache
 System Link matched the host's bytes, rejected the stock CE cache of
 the same name, and returned the restarted guest to the continuing
 Slayer match with a steady third peer. Spark's exact-client invitation
-preview passed. Join through a live invitation, authenticated
+preview passed. Dedicated Win64 now carries the validated CE family
+name into the lobby and passed exact-cache gameplay with two local
+clients. A third client restarted into a continuing dedicated match
+with two steady peers. Join through a live invitation, authenticated
 progression restart, independent computers and native Linux runtime
 distribution remain open. See [native evidence](TEST_EVIDENCE.md#spark-ce609-recipient-and-local-session-recovery).
 

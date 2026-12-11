@@ -14,6 +14,9 @@ folder. test_server_rotation.py takes the code (under_test.inc).
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 /* the folder that stands for the data root (d:\), and the settings read */
 static char data_root[512];
@@ -144,14 +147,28 @@ static char const *repeated(char character, int count)
 
 /* ---------- map files */
 
+static void make_directory(char const *path)
+{
+#ifdef _WIN32
+	_mkdir(path);
+#else
+	mkdir(path, 0755);
+#endif
+}
+
 /* a folder of the case beside the executable: the data root */
 static void make_root(char const *executable, char const *case_name)
 {
 	char const *slash = strrchr(executable, '/');
+#ifdef _WIN32
+	char const *backslash = strrchr(executable, '\\');
+	if (backslash && (!slash || backslash > slash))
+		slash = backslash;
+#endif
 
 	snprintf(data_root, sizeof(data_root), "%.*s/root-%s-%d", slash ? (int)(slash - executable) : 1,
 		slash ? executable : ".", case_name, (int)getpid());
-	mkdir(data_root, 0755);
+	make_directory(data_root);
 }
 
 static void make_folder(char const *relative)
@@ -159,7 +176,7 @@ static void make_folder(char const *relative)
 	char path[1024];
 
 	snprintf(path, sizeof(path), "%s/%s", data_root, relative);
-	mkdir(path, 0755);
+	make_directory(path);
 }
 
 /* a cache file's header of size bytes: its signatures, version and
