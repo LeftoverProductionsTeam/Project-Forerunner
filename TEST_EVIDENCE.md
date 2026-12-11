@@ -1253,6 +1253,60 @@ Stock OpenGL and D3D11 both matched the same first 300 replay ticks.
 The incremental Windows64 build and 12 existing renderer checks passed.
 Receipts are in `build/vulkan-pipeline-control`.
 
+## Vulkan cold pipeline preparation
+
+The Win64 adaptation uses ChupathingyCE's pipeline recipes and hidden-sweep
+deduplication. Build `949279186139205f90ac56f80ddc003ca3b244c88617c591869e8e685ca45220`
+supplied the full replays. Build `0703c3d0a0f5346310681300876790594308faf9d53d8377d75ef5267d3df985`
+also deduplicates recipes shared by the stock and local lists.
+The existing shader-key cache carries state and stencil and the loading
+screen submits bounded batches into private targets. Seven UI and 91
+Silent Cartographer recipes came from the same native Win64 renderer and
+stock caches. The stock list's generated pixel IDs were renumbered without
+replacing the older recipes. The bgfx pin and driver cache remain in use.
+
+On the RTX 4070 Ti, a cold application-cache Silent Cartographer replay
+submitted the listed recipes before map readiness. With recipes present,
+98 of 103 driver entries were first written before readiness and five
+after. Without recipes, 10 were written before readiness and 93 after.
+All 900 simulation ticks matched. There were still three frames above
+25 ms in the first two seconds, including the map-ready transition.
+This was an empty app cache, with the system driver's cache left in place.
+The final build `29b71c74872bd7061e978230d41b01edfd93c5b2872716400b3d36de542efb24`
+matched the first 300 ticks and prepared all 98 stock recipes before play.
+
+The released 19-BSP MegaWorld cache `0b07627d` ran 3,600 ticks in private
+Vulkan Slayer. The recorded control moved and fought within BSP 0.
+After warmup, a 101-second resource window averaged 34.5% of one logical
+core, 869.4–880.0 MiB process working set and 2,978.9–3,090.8 MiB private
+commit. Median whole-GPU use was 30%. Whole-desktop VRAM ranged from
+2,391 to 2,644 MiB. Frames after ten seconds had p99 of 10.529 ms and a
+144.546 ms maximum. The matching frame spent 141.4 ms retiring 1,024
+Vulkan allocations. Scope is the sampled route and single-region load.
+
+The 2,700-tick replay with learned recipes submitted 58 MegaWorld
+pipelines under the loading screen. Driver entries first written after
+map readiness fell from 60 to three. Across 70.9 measured seconds after
+warmup it used 35.6% of one core, 864.3–874.1 MiB resident and
+2,974.7–3,065.8 MiB private commit, with 29% median whole-GPU use and
+2,380–2,484 MiB whole-desktop VRAM. Frame p99 after ten seconds was
+10.244 ms. The 160.574 ms hitch included 157.0 ms retiring 1,048 allocations.
+These measurements do not establish a sustained pacing improvement.
+
+OpenGL and D3D11 both agreed with the first 300 native Silent Cartographer
+ticks. The opt-in Vulkan sweep submitted 72 Silent Cartographer draws,
+skipped 10,477 repeated states, skipped none for room and agreed on the
+same first 300 ticks. The short prepared MegaWorld rerun matched its first
+300 ticks and submitted seven distinct UI recipes instead of 14 entries
+from the combined lists. The incremental Win64 build and 38 focused
+shader-key, model-effects and OpenXR checks passed. Four unavailable
+architecture cases were skipped.
+
+Receipts and frame traces are in `build/vulkan-cold-precache`. The new
+loading-screen path is desktop SDR Vulkan. HDR and tracked headset timing,
+unseen pipeline states, crossing multiple regions and full-world budgets
+remain open.
+
 ## Ice Fields connector floor lighting
 
 Spark's `867b8ec7` / `11572552` uses the same boulder-corrected

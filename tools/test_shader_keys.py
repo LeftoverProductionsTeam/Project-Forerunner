@@ -28,6 +28,7 @@ k 6822c58b59dab8f8 0 e 0
 k 00000000000000ff 5 0 0
 p 0 3:1 120:1
 k 6822c58b59dab8f8 2 0 0
+s 6822c58b59dab8f8 2 0 0 2006465007 ff000000ff00 22
 """
 
 
@@ -43,7 +44,7 @@ def lines_of(keys):
     """the C test's lines for keys (shader_keys.read_keys' sets), in any order."""
     return sorted(f"{vertex:016x} {flags:x} {packed:x}" + "".join(f" {slot}:{value:x}" for slot, value in pixel
                                                                   if slot < 57 or 100 <= slot <= 121)
-                  for vertex, flags, packed, pixel in keys)
+                  for vertex, flags, packed, pixel in (key for key in keys if len(key) == 4))
 
 
 def compilers():

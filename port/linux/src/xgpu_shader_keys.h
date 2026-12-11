@@ -76,6 +76,24 @@ void xgpu_shader_key_writer_add(struct xgpu_shader_key_writer *writer, const str
 void xgpu_shader_key_writer_flush(struct xgpu_shader_key_writer *writer);
 void xgpu_shader_key_writer_close(struct xgpu_shader_key_writer *writer);
 
+/* ChupathingyCE's optional "s" records in the existing shader-key list. */
+struct xgpu_pipeline_key
+{
+	struct xgpu_program_key program;
+	unsigned long long state, stencil;
+	unsigned long target;
+};
+
+struct xgpu_pipeline_key_list
+{
+	struct xgpu_pipeline_key *keys;
+	unsigned long count, capacity;
+};
+
+BOOL xgpu_pipeline_keys_parse(const char *text, unsigned long size, const char *map, struct xgpu_pipeline_key_list *list);
+void xgpu_pipeline_key_list_free(struct xgpu_pipeline_key_list *list);
+void xgpu_shader_key_writer_add_pipeline(struct xgpu_shader_key_writer *writer, const struct xgpu_pipeline_key *key);
+
 #ifndef XGPU_SHADER_KEYS_TEST
 /* the stock maps' list (port/assets/shaders/stock.keys), embedded in the
 game by tools/embed_assets.py: its text, or NULL with *size 0 */

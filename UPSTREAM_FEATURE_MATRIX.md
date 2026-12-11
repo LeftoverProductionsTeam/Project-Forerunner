@@ -79,6 +79,27 @@ These findings are source comparisons.
 | Native AI placement and routes | Already implemented and verified for the [Spark CE609 two-peer Firefight fixture](TEST_EVIDENCE.md#10-december---spark-authored-firefight-in-native-co-op). [Chupathingy `4e4d07a6`](https://github.com/ChupathingyCE/chupathingyce/commit/4e4d07a6e7) provides Forge-authored sidecar routes. Our creator workflow uses Spark's native encounters, squads and patrols. [GoatH1 `7552d9e5`](https://github.com/OpenH1/goath1/commit/7552d9e5ef) defers a scripted patrol until its BSP loads. Integrated in `cb3e645b45` using the actor's navigation BSP and checked residency. The stock Library order resumed after loading BSP 2 and the Monitor's movement replicated to the guest. |
 | Empty AI script references | Integrated and verified in `95ea06a208` from [GoatH1 `14e17c4a`](https://github.com/OpenH1/goath1/commit/14e17c4af0). The native iterator returns empty for invalid references and preserves valid traversal. Focused regressions and the CE609 native smoke passed. |
 | OpenSauce directional lightmaps | Implemented upstream and absent locally. [Chupathingy `c035ae06`](https://github.com/ChupathingyCE/chupathingyce/commit/c035ae06a1) loads per-BSP lightmap and sky sets. [`17d60571`](https://github.com/ChupathingyCE/chupathingyce/commit/17d605713b) samples the three directional maps on bgfx for opted-in OpenSauce materials. The feature also depends on Chupathingy's [OpenSauce tag loader and schema](https://github.com/ChupathingyCE/chupathingyce/commit/9112576772) and [memory-upgrade admission](https://github.com/ChupathingyCE/chupathingyce/commit/3561f96ca6). Forerunner refuses caches declaring those upgrades. No compatible directional-lightmap fixture was found in the installed runtimes or retained playtest maps, so loader and material integration are blocked pending such a fixture. The Classic terrain defect uses a standard lightmap and still awaits its original-runtime reference. |
+
+### Vulkan loading-screen pipeline preparation
+
+- [Chupathingy `ded6318b`](https://github.com/ChupathingyCE/chupathingyce/commit/ded6318b1c19fb5d31216e0cd0b58c5667022ee0)
+  and [`71378181`](https://github.com/ChupathingyCE/chupathingyce/commit/71378181487869f1bebd4300d469f2c7f96eef4e)
+  supply the shader-list pipeline records, reserved loading-screen views
+  and duplicate-sweep policy. Forerunner keeps the pinned bgfx backend,
+  driver cache validation and existing map/graphics settings. Native
+  Vulkan recordings seed the UI and Silent Cartographer. Other levels
+  can learn recipes from play. Keep the exhaustive sweep out of normal
+  Vulkan gameplay.
+- GoatH1's [LT2 weapon-light caster change](https://github.com/OpenH1/goath1/commit/117dae21aa9859f6adcafc72ae16c23f6859b5d4)
+  and [LT2/RT resource lifetime changes](https://github.com/OpenH1/goath1/commit/7fc43a9fc13be39f56048c8800867321056572b4)
+  depend on its standalone Vulkan shader and acceleration-structure
+  ownership. The retained Forerunner RT2 culling reuse and OpenRemix
+  compositor are separate paths.
+- OpenCE's [empty sun-depth reuse](https://github.com/OpenCommunityEdition/OpenCE/commit/37a66aa5d70fcdcd6e9f9a251f2f51d3f41c8285)
+  and [additive particle shortcut](https://github.com/OpenCommunityEdition/OpenCE/commit/c699627089ed1708ff4b8a39ee985c12aa567b3d)
+  target GL shadow attachments and particle draw state. They remain separate
+  from Vulkan pipeline creation. No dark-terrain or directional-lightmap
+  reference changed.
 | OpenCE lighting | The [modern-lighting port](https://github.com/OpenCommunityEdition/OpenCE/commit/07a00a1c4f) and [baked-sun preservation fix](https://github.com/OpenCommunityEdition/OpenCE/commit/328811c56d) operate in OpenCE's OpenGL shadow pass. Forerunner already resets BSP-local flare history on a successful BSP change and submits attached lights from interpolated markers, covering the main behavior of OpenCE's [flare reset](https://github.com/OpenCommunityEdition/OpenCE/commit/11fa733b9b) and [reversing-headlight fix](https://github.com/OpenCommunityEdition/OpenCE/commit/4f2ac5447b). OpenRemix has the previously integrated GoatH1 flashlight fix. |
 
 - [GoatH1 wide-view near-plane fix](https://github.com/OpenH1/goath1/commit/561a0ebd15) is integrated in `4fed274d1c` in the shared camera frusta. Forerunner already uploads MCC cubes, volumes and palette textures through its native upload paths, so GoatH1's [MCC texture bridge workaround](https://github.com/OpenH1/goath1/commit/1d29ee1fef) is unnecessary here. The [soft-particle fix](https://github.com/OpenH1/goath1/commit/a4361488179ecbbf30d28c1790f48adec7deeca2) targets GoatH1's Vulkan effects pass.

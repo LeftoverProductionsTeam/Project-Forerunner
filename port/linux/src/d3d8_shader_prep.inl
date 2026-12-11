@@ -107,6 +107,11 @@ static struct
 	char noting_map[64];
 	struct xgpu_shader_key_writer *writer;
 	unsigned long flushed_frame;
+#ifdef HALO_BGFX
+	struct xgpu_pipeline_key_list pipelines;
+	unsigned char *pipeline_done;
+	unsigned long pipelines_done, pipelines_submitted;
+#endif
 } prep;
 
 /* (debug.frame_hitches) */
@@ -271,6 +276,18 @@ static struct vertex_shader_object *prep_vertex_program(unsigned long long code_
 
 /* ---------- a map's own list */
 
+static void prep_program_key(struct xgpu_program_key *key, struct vertex_shader_object *object,
+	BOOL immediate, BOOL lit, BOOL plasma, BOOL depth_bias, unsigned long packed_mask,
+	const struct nv2a_pixel_shader_key *pixel)
+{
+	memset(key, 0, sizeof(*key));
+	key->vertex_code = object->code_hash;
+	key->flags = (immediate ? _xgpu_key_immediate_bit : 0) | (lit ? _xgpu_key_lit_bit : 0) |
+		(plasma ? _xgpu_key_plasma_bit : 0) | (depth_bias ? _xgpu_key_depth_bias_bit : 0);
+	key->packed_mask = immediate ? 0 : packed_mask;
+	key->pixel = *pixel;
+}
+
 /* a draw's key, the first time the map draws with its program: into the
 map's list */
 static void prep_note(unsigned long *noted, struct vertex_shader_object *object, BOOL immediate, BOOL lit,
@@ -281,14 +298,24 @@ static void prep_note(unsigned long *noted, struct vertex_shader_object *object,
 	*noted = shader_prep_serial;
 	if (!prep.writer || !object)
 		return;
-	memset(&key, 0, sizeof(key));
-	key.vertex_code = object->code_hash;
-	key.flags = (immediate ? _xgpu_key_immediate_bit : 0) | (lit ? _xgpu_key_lit_bit : 0) |
-		(plasma ? _xgpu_key_plasma_bit : 0) | (depth_bias ? _xgpu_key_depth_bias_bit : 0);
-	key.packed_mask = immediate ? 0 : packed_mask;
-	key.pixel = *pixel;
+	prep_program_key(&key, object, immediate, lit, plasma, depth_bias, packed_mask, pixel);
 	xgpu_shader_key_writer_add(prep.writer, &key);
 }
+
+#ifdef HALO_BGFX
+static void prep_note_pipeline(struct vertex_shader_object *object, BOOL immediate, BOOL lit,
+	BOOL depth_bias, unsigned long packed_mask, const struct nv2a_pixel_shader_key *pixel,
+	uint64_t state, uint64_t stencil, unsigned long target)
+{
+	struct xgpu_pipeline_key key = {0};
+	if (!prep.writer || !object) return;
+	prep_program_key(&key.program, object, immediate, lit, FALSE, depth_bias, packed_mask, pixel);
+	key.state = state;
+	key.stencil = stencil;
+	key.target = target;
+	xgpu_shader_key_writer_add_pipeline(prep.writer, &key);
+}
+#endif
 
 /* the map now played: its own list opened (scenario_load) */
 static void prep_noting_start(const char *map)
@@ -534,12 +561,92 @@ static BOOL prep_in_parallel(void)
 	return xgpu_parallel_compile;
 }
 
+#ifdef HALO_BGFX
+static int prep_pipeline_order(const void *a, const void *b)
+{
+	return memcmp(a, b, sizeof(struct xgpu_pipeline_key));
+}
+
+static void prep_pipelines_finish(void)
+{
+	if (prep.pipelines.count)
+		platform_log("pipelines: %s: %lu of %lu listed submitted at the loading screen",
+			prep.map, prep.pipelines_submitted, prep.pipelines.count);
+	xgpu_pipeline_key_list_free(&prep.pipelines);
+	free(prep.pipeline_done);
+	prep.pipeline_done = NULL;
+	prep.pipelines_done = prep.pipelines_submitted = 0;
+}
+
+static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
+{
+	const struct xgpu_program_key *program = &pipeline->program;
+	struct vertex_shader_object *object = prep_vertex_program(program->vertex_code);
+	struct nv2a_pixel_shader_key key = program->pixel;
+	struct bg_shader *vertex, *fragment;
+	BOOL lit = (program->flags & _xgpu_key_lit_bit) != 0;
+
+	if (!object || !object->instructions || (program->flags & _xgpu_key_plasma_bit))
+		return -1;
+	if (key.alpha_test_samples)
+		key.alpha_test_samples = prep_screen_samples();
+	key.count_samples = 0;
+	key.per_pixel_lighting = lit && object->lighting.lights && !object->lighting_failed && per_pixel_lighting() ?
+		(unsigned char)object->lighting.lights : 0;
+	vertex = bg_vertex_shader(object, (program->flags & _xgpu_key_immediate_bit) != 0,
+		key.per_pixel_lighting != 0, FALSE);
+	fragment = bg_fragment_shader(&key, program->flags & _xgpu_key_depth_bias_bit ? _bg_shader_depth_bias : 0);
+	if (!vertex || !fragment)
+		return 0;
+	return bg_pipeline_warm(vertex, fragment, &key, pipeline);
+}
+
+static void prep_pipelines_frame(void)
+{
+	unsigned long i, submitted = 0;
+	double deadline = prep_seconds() + PREP_LOADING_BUDGET;
+	for (i = 0; i < prep.pipelines.count && submitted < 12 && prep_seconds() < deadline; i++)
+	{
+		int result;
+		if (prep.pipeline_done[i]) continue;
+		result = prep_pipeline(&prep.pipelines.keys[i]);
+		if (!result) continue;
+		prep.pipeline_done[i] = 1;
+		prep.pipelines_done++;
+		if (result > 0) submitted++;
+	}
+	prep.pipelines_submitted += submitted;
+}
+
+/* prep_present queues draws after bg_present. Keep the loading screen up
+ * through the present that actually submits the last batch. */
+static BOOL prep_pipeline_batch_queued(void)
+{
+	return bg.pipeline_warm_views && bg.pipeline_warm_frame == bg.frame;
+}
+#endif
+
 /* each frame (D3DDevice_Present): the map's keys, as far as the frame's
 budget goes */
 static void prep_frame(void)
 {
 	double start, deadline;
 
+#ifdef HALO_BGFX
+	if (prep.loading && prep.reported && prep.pipelines.count)
+	{
+		if (prep_seconds() - prep.started < PREP_WAIT_SECONDS && bg_pipeline_prep_allowed())
+			prep_pipelines_frame();
+		if (!prep_pipeline_batch_queued() &&
+			(prep.pipelines_done == prep.pipelines.count || prep_seconds() - prep.started >= PREP_WAIT_SECONDS ||
+			 !bg_pipeline_prep_allowed()))
+		{
+			prep_pipelines_finish();
+			prep.loading = FALSE;
+		}
+		return;
+	}
+#endif
 	if (!prep.total || prep.reported || !prep_renderer_up())
 		return;
 	start = prep_seconds();
@@ -568,7 +675,11 @@ static void prep_frame(void)
 			prep.made, prep_in_parallel() ? " in parallel" : "", prep.failed, prep_seconds() - prep.started,
 			prep.loading ? prep.where : "(some in play)");
 		prep.reported = TRUE;
+#ifdef HALO_BGFX
+		prep.loading = prep.loading && prep.pipelines.count;
+#else
 		prep.loading = FALSE;
+#endif
 		prep.done = prep.total;
 		xgpu_shader_key_list_free(&prep.keys);
 	}
@@ -587,6 +698,9 @@ static void prep_begin(const char *map, BOOL loading)
 	pending taken) */
 	prep_collect(0.0, TRUE);
 	xgpu_shader_key_list_free(&prep.keys);
+#ifdef HALO_BGFX
+	prep_pipelines_finish();
+#endif
 	snprintf(prep.map, sizeof(prep.map), "%s", map);
 	prep.next = prep.done = prep.total = prep.made = prep.failed = 0;
 	prep.reported = FALSE;
@@ -596,7 +710,13 @@ static void prep_begin(const char *map, BOOL loading)
 	if (!*map)
 		return;
 	if ((stock = xgpu_shader_keys_stock(&stock_size)) != NULL)
+	{
 		xgpu_shader_keys_parse(stock, stock_size, map, &prep.keys);
+#ifdef HALO_BGFX
+		if (loading && bg_pipeline_prep_allowed())
+			xgpu_pipeline_keys_parse(stock, stock_size, map, &prep.pipelines);
+#endif
+	}
 	before = prep.keys.count;
 	prep_list_path(path, sizeof(path), map);
 	if ((file = fopen(path, "rb")) != NULL)
@@ -614,16 +734,38 @@ static void prep_begin(const char *map, BOOL loading)
 			while (whole && text[whole - 1] != '\n')
 				whole--;
 			xgpu_shader_keys_parse(text, whole, NULL, &prep.keys);
+#ifdef HALO_BGFX
+			if (loading && bg_pipeline_prep_allowed())
+				xgpu_pipeline_keys_parse(text, whole, NULL, &prep.pipelines);
+#endif
 		}
 		free(text);
 		fclose(file);
 	}
 	prep.total = prep.keys.count;
+#ifdef HALO_BGFX
+	if (prep.pipelines.count)
+	{
+		unsigned long i, kept = 0;
+		/* Stock and locally learned recipes can refer to the same pipeline. */
+		qsort(prep.pipelines.keys, prep.pipelines.count, sizeof(*prep.pipelines.keys), prep_pipeline_order);
+		for (i = 0; i < prep.pipelines.count; i++)
+			if (!kept || prep_pipeline_order(&prep.pipelines.keys[kept - 1], &prep.pipelines.keys[i]))
+				prep.pipelines.keys[kept++] = prep.pipelines.keys[i];
+		prep.pipelines.count = kept;
+		prep.pipeline_done = calloc(prep.pipelines.count, 1);
+		if (!prep.pipeline_done) prep_pipelines_finish();
+	}
+#endif
 	if (!prep.total)
 	{
 		/* (nothing to wait for) */
 		prep.reported = TRUE;
+#ifdef HALO_BGFX
+		prep.loading = prep.loading && prep.pipelines.count;
+#else
 		prep.loading = FALSE;
+#endif
 	}
 	else
 	{
@@ -642,8 +784,32 @@ void d3d8_gl_map_loading(const char *name)
 	prep_begin(map, TRUE);
 }
 
+/* A cached map can skip the file-copy loading screen. Reuse its normal
+ * loading-screen loop when there are Vulkan pipeline recipes to draw. */
+int d3d8_gl_cached_map_pipelines(const char *name)
+{
+#ifdef HALO_BGFX
+	char map[64];
+	if (prep_enabled() && bg_pipeline_prep_allowed())
+	{
+		prep_map_name(map, sizeof(map), name);
+		if (strcmp(prep.map, map)) prep_begin(map, TRUE);
+		if (prep.pipelines.count) return TRUE;
+		/* Shader translation can continue on its existing background path. */
+		prep.loading = FALSE;
+	}
+#else
+	(void)name;
+#endif
+	return FALSE;
+}
+
 float d3d8_gl_map_progress(void)
 {
+#ifdef HALO_BGFX
+	if (prep.loading && prep.pipelines.count)
+		return (float)(prep.done + prep.pipelines_done) / (float)(prep.total + prep.pipelines.count);
+#endif
 	if (!prep.loading || !prep.total)
 		return -1.0f;
 	return (float)prep.done / (float)prep.total;
@@ -651,6 +817,14 @@ float d3d8_gl_map_progress(void)
 
 int d3d8_gl_map_waiting(void)
 {
+#ifdef HALO_BGFX
+	if (prep.loading && prep.pipelines.count && prep_enabled())
+	{
+		if (prep_pipeline_batch_queued() || prep_seconds() - prep.started < PREP_WAIT_SECONDS)
+			return TRUE;
+		prep_pipelines_finish();
+	}
+#endif
 	if (!prep.loading || !prep.total || !prep_enabled())
 		return FALSE;
 	if (prep.reported || prep_seconds() - prep.started > PREP_WAIT_SECONDS)
@@ -667,6 +841,9 @@ void d3d8_gl_map_loaded(const char *name)
 
 	prep_map_name(map, sizeof(map), name);
 	frame_times_write("loaded", 0.0, map);
+#ifdef HALO_BGFX
+	prep_pipelines_finish();
+#endif
 	if (prep_renderer_up())
 		prep_noting_start(map);
 	/* (a map loaded without its loading screen, one in the cache already:

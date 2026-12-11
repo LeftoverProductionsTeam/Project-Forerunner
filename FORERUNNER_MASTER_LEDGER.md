@@ -216,6 +216,12 @@ remain in scope.
   replacing identical driver blobs. A matched Blood Gulch replay verified
   68 unchanged cache files and replacement of three stale entries. Cold
   pipeline stalls and sustained regional performance remain open.
+- **Vulkan cold pipeline preparation.** The existing shader-key cache now
+  carries pipeline recipes and submits them in bounded loading-screen
+  batches. UI and Silent Cartographer include stock seeds. The released
+  MegaWorld cache has a sustained private sample within BSP 0. Full
+  regional load and VR timing remain open.
+  [Pipeline and resource evidence](TEST_EVIDENCE.md#vulkan-cold-pipeline-preparation).
   [Exact cache and frame evidence](TEST_EVIDENCE.md#vulkan-warm-cache-writes).
 - **Spark-authored door.** Exact Owner Review Arena `08bf37bf`
   from the sealed preview.8 authoring workflow passed native two-peer

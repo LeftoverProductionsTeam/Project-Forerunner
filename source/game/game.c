@@ -305,7 +305,8 @@ static void game_loading_screen_hold_progress(
 	boolean loaded);
 static void game_loading_screen_hold(
 	unsigned long hold_start,
-	unsigned long hold_milliseconds);
+	unsigned long hold_milliseconds,
+	boolean prepare_pipelines);
 
 /* ---------- public code */
 
@@ -1083,11 +1084,17 @@ static boolean game_precache_map(
 			globals->loading_progress = 1.0f;
 		}
 	}
-	else if (hold_milliseconds > 0)
+	else if (blocking)
 	{
+		boolean prepare_pipelines = FALSE;
+#ifdef HALO_SHADER_PREP
+		extern int d3d8_gl_cached_map_pipelines(char const *name);
+		prepare_pipelines = d3d8_gl_cached_map_pipelines(map_name);
+#endif
 		/* port: a map already in its cache file loads at once; the loading
-		screen is still held for display.loading_screen's seconds */
-		game_loading_screen_hold(hold_start, hold_milliseconds);
+		screen can be held for its minimum duration and listed pipelines. */
+		if (hold_milliseconds || prepare_pipelines)
+			game_loading_screen_hold(hold_start, hold_milliseconds, prepare_pipelines);
 	}
 
 	if (blocking)
@@ -1337,8 +1344,15 @@ static void game_loading_screen_hold_progress(
 /* the loading screen alone, held for a map already loaded */
 static void game_loading_screen_hold(
 	unsigned long hold_start,
-	unsigned long hold_milliseconds)
+	unsigned long hold_milliseconds,
+	boolean prepare_pipelines)
 {
+#ifdef HALO_SHADER_PREP
+	extern int d3d8_gl_map_waiting(void);
+	extern float d3d8_gl_map_progress(void);
+#else
+	(void)prepare_pipelines;
+#endif
 	game_globals->map_load_in_progress = TRUE;
 	game_globals->loading_progress = 0.0f;
 	ui_widget_load_progress_widget();
@@ -1348,11 +1362,23 @@ static void game_loading_screen_hold(
 		if (loading_screen_skip_pressed())
 			break;
 		game_loading_screen_hold_progress(hold_start, hold_milliseconds, TRUE);
+#ifdef HALO_SHADER_PREP
+		if (prepare_pipelines)
+		{
+			real progress = d3d8_gl_map_progress();
+			if (progress >= 0.0f)
+				game_globals->loading_progress = progress;
+		}
+#endif
 		main_pregame_render();
 		main_rasterizer_throttle();
 		main_present_frame();
 	}
-	while (system_milliseconds() - hold_start < hold_milliseconds);
+	while (system_milliseconds() - hold_start < hold_milliseconds
+#ifdef HALO_SHADER_PREP
+		|| (prepare_pipelines && d3d8_gl_map_waiting())
+#endif
+		);
 	progress_bar_end();
 	ui_widgets_close_all();
 	game_globals->map_load_in_progress = FALSE;

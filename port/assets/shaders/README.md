@@ -38,6 +38,7 @@ chupathingy shader keys 1
 p <number> <slot>:<value> ...
 map <name>
 k <vertex code> <flags> <packed mask> <pixel key number>
+s <vertex code> <flags> <packed mask> <pixel key number> <state> <stencil> <targets>
 ```
 
 - `p` numbers a pixel shader key for the `k` lines after it, until another
@@ -54,6 +55,12 @@ k <vertex code> <flags> <packed mask> <pixel key number>
   skipped, and a field a list doesn't give is 0.
 - `map` starts one map's keys, by its file's name. A map's own list has no
   `map` line.
+- `s` records a Vulkan pipeline using the same program fields as `k`.
+  The remaining hexadecimal values give the bgfx state, front and back
+  stencil, and color and depth target classes. The runtime derives samples
+  and surface formats from the active renderer. These are recipes for the
+  existing loading screen, with driver blobs still in the pipeline cache.
+  Older readers skip the additional records.
 - `k` is a key: the vertex program's code hash (FNV-1a, 64 bits, of its
   words as little-endian bytes), its flags (1 immediate mode, 2 lit for each
   pixel, 4 drawn with a depth bias, 8 the Light effects' form) and its packed attributes, in

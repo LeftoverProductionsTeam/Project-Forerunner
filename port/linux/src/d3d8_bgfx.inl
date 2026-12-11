@@ -238,6 +238,9 @@ struct bg_program
 #ifdef HALO_SHADER_PREP
 	/* the map whose shader key list has it (d3d8_shader_prep.inl) */
 	unsigned long noted;
+	unsigned long pipeline_map;
+	uint64_t recent_pipelines[8];
+	unsigned int recent_pipeline_count, recent_pipeline_next;
 #endif
 };
 
@@ -430,6 +433,11 @@ static struct
 	struct bg_vertex_entry *vertex_buckets[BG_VERTEX_BUCKETS];
 	unsigned long vertex_cache_bytes;
 	unsigned long stat_cached_vertices, stat_streamed_vertices;
+#ifdef HALO_SHADER_PREP
+	unsigned long enumerate_submitted, enumerate_repeated, enumerate_no_room;
+	unsigned long pipeline_warm_frame;
+	uint16_t pipeline_warm_views;
+#endif
 	/* this frame's shader and vertex work (bg_frame_account) */
 	struct
 	{
@@ -4138,9 +4146,181 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 /* ---------- drawing */
 
 #ifdef HALO_SHADER_PREP
+/* ChupathingyCE ded6318b1c/7137818148: submit the listed pipeline once
+ * under the loading screen with its matching target class and vertex layout. */
+#define BG_PIPELINE_VIEW 4000
+#define BG_PIPELINE_SIZE 16
+
+static BOOL bg_pipeline_prep_allowed(void)
+{
+	return bg_active() && bg_vulkan && !hdr.active
+#ifdef HALO_OPENXR
+		&& !vr_openxr_renderer_requested()
+#endif
+		;
+}
+
+static bgfx_frame_buffer_handle_t bg_pipeline_framebuffer(unsigned long target, int samples)
+{
+	static struct
+	{
+		bgfx_frame_buffer_handle_t handle;
+		int samples;
+		bgfx_texture_format_t depth_format;
+		BOOL created;
+	} framebuffers[16];
+	unsigned int color = target & 3, depth = (target >> 4) & 3;
+	unsigned int index = color * 4 + depth;
+	bgfx_texture_handle_t attachments[2];
+	uint8_t count = 0, i;
+
+	if (framebuffers[index].created && framebuffers[index].samples == samples &&
+		framebuffers[index].depth_format == bg.depth_format)
+		return framebuffers[index].handle;
+	if (framebuffers[index].created && BGFX_HANDLE_IS_VALID(framebuffers[index].handle))
+		bgfx_destroy_frame_buffer(framebuffers[index].handle);
+	framebuffers[index].created = TRUE;
+	framebuffers[index].samples = samples;
+	framebuffers[index].depth_format = bg.depth_format;
+	framebuffers[index].handle = (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
+	if (color)
+		attachments[count++] = bgfx_create_texture_2d(BG_PIPELINE_SIZE, BG_PIPELINE_SIZE, false, 1,
+			BGFX_TEXTURE_FORMAT_BGRA8, bg_samples_flags(samples, FALSE), NULL, 0);
+	if (depth)
+		attachments[count++] = bgfx_create_texture_2d(BG_PIPELINE_SIZE, BG_PIPELINE_SIZE, false, 1,
+			bg.depth_format, bg_samples_flags(samples, TRUE), NULL, 0);
+	if (BGFX_HANDLE_IS_VALID(attachments[0]) && (count == 1 || BGFX_HANDLE_IS_VALID(attachments[1])))
+		framebuffers[index].handle = bgfx_create_frame_buffer_from_handles(count, attachments, true);
+	if (!BGFX_HANDLE_IS_VALID(framebuffers[index].handle))
+		for (i = 0; i < count; i++)
+			if (BGFX_HANDLE_IS_VALID(attachments[i])) bgfx_destroy_texture(attachments[i]);
+	return framebuffers[index].handle;
+}
+
+/* Positive on submit, zero if this frame has no room, negative if unsuitable. */
+static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment,
+	const struct nv2a_pixel_shader_key *key, const struct xgpu_pipeline_key *pipeline)
+{
+	const uint64_t allowed = BGFX_STATE_WRITE_MASK | BGFX_STATE_DEPTH_TEST_MASK | BGFX_STATE_BLEND_MASK |
+		BGFX_STATE_BLEND_EQUATION_MASK | BGFX_STATE_CULL_MASK | BGFX_STATE_FRONT_CCW |
+		BGFX_STATE_PT_MASK | BGFX_STATE_MSAA;
+	unsigned long target = pipeline->target;
+	unsigned int color = target & 0xf, depth = (target >> 4) & 0xf;
+	unsigned long uniforms = ((vertex->uniform_size + 255) & ~255UL) + ((fragment->uniform_size + 255) & ~255UL);
+	bgfx_program_handle_t program;
+	bgfx_frame_buffer_handle_t framebuffer;
+	bgfx_transient_vertex_buffer_t vertices;
+	bgfx_view_id_t view;
+	int samples, stage;
+
+	if (color > 3 || depth > 2 || (!color && !depth) || target > 0xff ||
+		(pipeline->state & ~allowed) || key->plasma_model)
+		return -1;
+	samples = color >= 2 || depth == 2 ? bg_screen_samples(BGFX_TEXTURE_FORMAT_BGRA8) : 0;
+	if (color && depth && (color >= 2) != (depth == 2) && samples > 1)
+		return -1;
+	if (bg.uniform_bytes + uniforms > BG_UNIFORM_BUDGET / 2 ||
+		bgfx_get_avail_transient_vertex_buffer(3 + BG_OVERLAY_RESERVE_VERTICES, &bg.layout) < 3 + BG_OVERLAY_RESERVE_VERTICES)
+		return 0;
+	program = bg_program_get(vertex, fragment);
+	framebuffer = bg_pipeline_framebuffer(target, samples);
+	if (!BGFX_HANDLE_IS_VALID(program) || !BGFX_HANDLE_IS_VALID(framebuffer))
+		return -1;
+	bg.uniform_bytes += uniforms;
+	view = (bgfx_view_id_t)(BG_PIPELINE_VIEW + color * 4 + depth);
+	bgfx_set_view_frame_buffer(view, framebuffer);
+	bgfx_set_view_rect(view, 0, 0, BG_PIPELINE_SIZE, BG_PIPELINE_SIZE, 0.0f, 1.0f);
+	bgfx_set_view_clear(view, BGFX_CLEAR_NONE, 0, 1.0f, 0);
+	bgfx_alloc_transient_vertex_buffer(&vertices, 3, &bg.layout);
+	memset(vertices.data, 0, 3 * BG_VERTEX_BYTES);
+	bgfx_set_transient_vertex_buffer(0, &vertices, 0, 3);
+	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+	{
+		bgfx_texture_handle_t blank = key->sampler_type[stage] == _xgpu_sampler_cube ? bg.blank_cube :
+			key->sampler_type[stage] == _xgpu_sampler_3d ? bg.blank_volume : bg.blank;
+		bgfx_set_texture((uint8_t)stage, bg.samplers[stage],
+			BGFX_HANDLE_IS_VALID(blank) ? blank : bg.blank, UINT32_MAX);
+	}
+	bgfx_set_state((pipeline->state & ~BGFX_STATE_MSAA) | (samples > 1 ? BGFX_STATE_MSAA : 0), 0);
+	bgfx_set_stencil((uint32_t)pipeline->stencil, (uint32_t)(pipeline->stencil >> 32));
+	bgfx_submit(view, program, 0, BGFX_DISCARD_ALL);
+	bg.pipeline_warm_frame = bg.frame;
+	bg.pipeline_warm_views |= (uint16_t)(1u << (view - BG_PIPELINE_VIEW));
+	return 1;
+}
+
+static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_object *program, BOOL immediate,
+	BOOL depth_bias, unsigned long packed_mask, const struct nv2a_pixel_shader_key *key,
+	uint64_t state, uint32_t stencil, uint32_t back_stencil)
+{
+	unsigned long target = (bg.target_color ? bg.target_color->screen_buffer ? 2 : 1 : 0) |
+		(unsigned long)(bg.target_depth ? bg.target_depth->screen_buffer ? 2 : 1 : 0) << 4;
+	uint64_t both = (stencil & ~BGFX_STENCIL_FUNC_REF_MASK) | (uint64_t)back_stencil << 32;
+	uint64_t seen;
+	unsigned int i;
+
+	if (key->plasma_model || (state & BGFX_STATE_BLEND_INDEPENDENT)) return;
+	state &= ~BGFX_STATE_MSAA;
+	seen = ((state * 1099511628211ULL ^ both) * 1099511628211ULL) ^ target;
+	if (entry->pipeline_map != shader_prep_serial)
+	{
+		entry->pipeline_map = shader_prep_serial;
+		entry->recent_pipeline_count = entry->recent_pipeline_next = 0;
+	}
+	for (i = 0; i < entry->recent_pipeline_count; i++)
+		if (entry->recent_pipelines[i] == seen) return;
+	entry->recent_pipelines[entry->recent_pipeline_next] = seen;
+	entry->recent_pipeline_next = (entry->recent_pipeline_next + 1) % 8;
+	if (entry->recent_pipeline_count < 8) entry->recent_pipeline_count++;
+	prep_note_pipeline(program, immediate, key->per_pixel_lighting != 0, depth_bias, packed_mask, key,
+		state, both, target);
+}
+
 /* (port/linux/game/render_enumerate.c: a map's first frame is being drawn
 through every shader, unseen) */
 int render_enumerate_active(void);
+
+/* ChupathingyCE ded6318b1c and 7137818148: use the hidden draw budget for
+ * distinct pipelines. All these draws bind one stream with bg.layout.
+ * A framebuffer handle conservatively identifies the render pass. */
+#define BG_ENUMERATE_PIPELINES 8192
+struct bg_enumerate_pipeline
+{
+	uint64_t state;
+	uint32_t stencil, back_stencil, rgba;
+	uint16_t program, framebuffer;
+	BOOL occupied;
+};
+
+static struct bg_enumerate_pipeline *bg_enumerate_slot(const struct bg_enumerate_pipeline *key)
+{
+	static struct bg_enumerate_pipeline *slots;
+	static unsigned long frame = ~0UL;
+	uint64_t hash = key->state;
+	unsigned long index, probes;
+
+	if (!slots && !(slots = calloc(BG_ENUMERATE_PIPELINES, sizeof(*slots))))
+		return NULL;
+	if (frame != bg.frame)
+	{
+		frame = bg.frame;
+		memset(slots, 0, BG_ENUMERATE_PIPELINES * sizeof(*slots));
+	}
+	hash = (hash ^ ((uint64_t)key->program << 16 | key->framebuffer)) * 1099511628211ULL;
+	hash = (hash ^ ((uint64_t)key->back_stencil << 32 | key->stencil)) * 1099511628211ULL;
+	hash = (hash ^ key->rgba) * 1099511628211ULL;
+	index = (unsigned long)(hash >> 17) % BG_ENUMERATE_PIPELINES;
+	for (probes = 0; probes < 16; probes++)
+	{
+		struct bg_enumerate_pipeline *slot = &slots[index];
+		if (!slot->occupied || (slot->state == key->state && slot->stencil == key->stencil &&
+			slot->back_stencil == key->back_stencil && slot->rgba == key->rgba &&
+			slot->program == key->program && slot->framebuffer == key->framebuffer))
+			return slot;
+		index = (index + 1) % BG_ENUMERATE_PIPELINES;
+	}
+	return NULL;
+}
 
 /* whether a draw of the pass through every shader leaves the frame that is
 shown half of the uniform space and of the transient buffers there were
@@ -4185,6 +4365,11 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	unsigned int plasma_mask;
 	BOOL has_depth, native, starved;
 	int stage;
+#ifdef HALO_SHADER_PREP
+	BOOL enumerate_pipeline;
+	struct bg_program *drawn_program = NULL;
+	struct bg_enumerate_pipeline precache_key, *precache_slot = NULL;
+#endif
 
 	if (!vertex_count || !program || !declaration || !program->instructions)
 		return;
@@ -4242,6 +4427,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 
 		handle = entry ? entry->program : (bgfx_program_handle_t)BGFX_INVALID_HANDLE;
 #ifdef HALO_SHADER_PREP
+		drawn_program = entry;
 		if (entry && entry->noted != shader_prep_serial)
 		{
 			prep_note(&entry->noted, program, immediate, key.per_pixel_lighting != 0, plasma_mask != 0,
@@ -4258,6 +4444,28 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		((vertex_shader->uniform_size + 255) & ~255UL) + ((fragment_shader->uniform_size + 255) & ~255UL) : 0;
 	if (bg.uniform_bytes + uniform_bytes > BG_UNIFORM_BUDGET)
 		bg_log_once("more draws than a frame's uniform space holds");
+#ifdef HALO_SHADER_PREP
+	enumerate_pipeline = bg_vulkan && BGFX_HANDLE_IS_VALID(handle) &&
+		render_enumerate_active() && !bg.test_active;
+	if (enumerate_pipeline)
+	{
+		state = bg_state(has_depth, &stencil, &back_stencil, &rgba) | bg_topology(type);
+		precache_key.state = state;
+		precache_key.stencil = stencil;
+		precache_key.back_stencil = back_stencil;
+		precache_key.rgba = (state & BGFX_STATE_BLEND_INDEPENDENT) ? rgba : 0;
+		precache_key.program = handle.idx;
+		precache_key.framebuffer = bg.framebuffer.idx;
+		precache_key.occupied = TRUE;
+		precache_slot = bg_enumerate_slot(&precache_key);
+		if (precache_slot && precache_slot->occupied)
+		{
+			bgfx_discard(BGFX_DISCARD_ALL);
+			bg.enumerate_repeated++;
+			return;
+		}
+	}
+#endif
 	if (!immediate && BGFX_HANDLE_IS_VALID(handle))
 		cached = bg_vertex_cache_get(declaration, first, vertex_count);
 #ifdef HALO_SHADER_PREP
@@ -4269,6 +4477,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	{
 		bgfx_discard(BGFX_DISCARD_ALL);
 		bg.skipped++;
+		if (enumerate_pipeline) bg.enumerate_no_room++;
 		return;
 	}
 #endif
@@ -4323,7 +4532,10 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	}
 
 	bg_uniforms_update(texture_scale, key.per_pixel_lighting != 0);
-	state = bg_state(has_depth, &stencil, &back_stencil, &rgba) | bg_topology(type);
+#ifdef HALO_SHADER_PREP
+	if (!enumerate_pipeline)
+#endif
+		state = bg_state(has_depth, &stencil, &back_stencil, &rgba) | bg_topology(type);
 	bgfx_set_state(state, rgba);
 	bgfx_set_stencil(stencil, back_stencil);
 	bg_view_set(bg.framebuffer, rect, FALSE);
@@ -4342,6 +4554,18 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	{
 		bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_ALL);
 	}
+#ifdef HALO_SHADER_PREP
+	if (drawn_program && bg_pipeline_prep_allowed() && !bg.test_active && !plasma_mask)
+		bg_pipeline_note(drawn_program, program, immediate,
+			has_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE], declaration->packed_mask,
+			&key, state, stencil, back_stencil);
+	if (enumerate_pipeline)
+	{
+		/* A draw that failed the room check leaves an equivalent draw eligible. */
+		if (precache_slot) *precache_slot = precache_key;
+		bg.enumerate_submitted++;
+	}
+#endif
 	bg.view_used = TRUE;
 	bg.drawn++;
 }
@@ -5976,6 +6200,15 @@ static void bg_present(void)
 	if (!bg_openxr.begun)
 		xgpu_openxr_frame_begin(&idle_frame);
 #endif
+#ifdef HALO_SHADER_PREP
+	if (bg.pipeline_warm_views && bg.pipeline_warm_frame != bg.frame)
+	{
+		unsigned int i;
+		for (i = 0; i < 16; i++)
+			if (bg.pipeline_warm_views & (1u << i)) bgfx_reset_view((bgfx_view_id_t)(BG_PIPELINE_VIEW + i));
+		bg.pipeline_warm_views = 0;
+	}
+#endif
 
 	bg_warm();
 	bg.present_view = (unsigned short)(bg.view + 1);
@@ -6142,6 +6375,14 @@ static void bg_present(void)
 		bg.stat_cached_vertices = bg.stat_streamed_vertices = 0;
 		bg.drawn = bg.skipped = bg.stat_starved = bg.stat_tests = bg.stat_seen = bg.stat_waited = 0;
 	}
+#ifdef HALO_SHADER_PREP
+	if (bg.enumerate_submitted || bg.enumerate_repeated || bg.enumerate_no_room)
+	{
+		platform_log("bgfx: Vulkan shader preparation submitted %lu draws, skipped %lu repeated states and %lu for room",
+			bg.enumerate_submitted, bg.enumerate_repeated, bg.enumerate_no_room);
+		bg.enumerate_submitted = bg.enumerate_repeated = bg.enumerate_no_room = 0;
+	}
+#endif
 #ifndef __APPLE__
 	swap_start = present_entry > 0.0 ? stats_seconds() : 0.0;
 #endif

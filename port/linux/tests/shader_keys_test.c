@@ -91,6 +91,7 @@ static BOOL keys_equal(const struct xgpu_program_key *a, const struct xgpu_progr
 int main(int argc, char **argv)
 {
 	struct xgpu_shader_key_list list = { NULL, 0, 0 }, again = { NULL, 0, 0 };
+	struct xgpu_pipeline_key_list pipelines = { NULL, 0, 0 }, pipelines_again = { NULL, 0, 0 };
 	struct xgpu_shader_key_writer *writer;
 	const char *map;
 	unsigned long size = 0, index;
@@ -120,7 +121,8 @@ int main(int argc, char **argv)
 	}
 	printf("code hash %016llx\n", xgpu_vertex_code_hash(words, 4));
 	map = strcmp(argv[2], "-") ? argv[2] : NULL;
-	if (!(text = read_file(argv[1], &size)) || !xgpu_shader_keys_parse(text, size, map, &list))
+	if (!(text = read_file(argv[1], &size)) || !xgpu_shader_keys_parse(text, size, map, &list) ||
+		!xgpu_pipeline_keys_parse(text, size, map, &pipelines))
 	{
 		fprintf(stderr, "%s: not a shader key list\n", argv[1]);
 		return 1;
@@ -136,6 +138,8 @@ int main(int argc, char **argv)
 	}
 	for (index = 0; index < list.count; index++)
 		xgpu_shader_key_writer_add(writer, &list.keys[index]);
+	for (index = 0; index < pipelines.count; index++)
+		xgpu_shader_key_writer_add_pipeline(writer, &pipelines.keys[index]);
 	/* (a key already written is not written again) */
 	if (list.count)
 		xgpu_shader_key_writer_add(writer, &list.keys[0]);
@@ -145,13 +149,27 @@ int main(int argc, char **argv)
 		return 1;
 	for (index = 0; index < list.count; index++)
 		xgpu_shader_key_writer_add(writer, &list.keys[index]);
+	for (index = 0; index < pipelines.count; index++)
+		xgpu_shader_key_writer_add_pipeline(writer, &pipelines.keys[index]);
 	xgpu_shader_key_writer_close(writer);
-	if (!(text = read_file(argv[3], &size)) || !xgpu_shader_keys_parse(text, size, NULL, &again))
+	if (!(text = read_file(argv[3], &size)) || !xgpu_shader_keys_parse(text, size, NULL, &again) ||
+		!xgpu_pipeline_keys_parse(text, size, NULL, &pipelines_again))
 	{
 		fprintf(stderr, "%s: not read back\n", argv[3]);
 		return 1;
 	}
 	free(text);
+	if (pipelines.count != pipelines_again.count)
+		return 1;
+	for (index = 0; index < pipelines.count; index++)
+	{
+		const struct xgpu_pipeline_key *a = &pipelines.keys[index], *b = &pipelines_again.keys[index];
+		if (!keys_equal(&a->program, &b->program) || a->state != b->state ||
+			a->stencil != b->stencil || a->target != b->target)
+			return 1;
+	}
+	xgpu_pipeline_key_list_free(&pipelines);
+	xgpu_pipeline_key_list_free(&pipelines_again);
 	if (again.count != list.count)
 	{
 		fprintf(stderr, "%lu keys written, %lu read back\n", list.count, again.count);
