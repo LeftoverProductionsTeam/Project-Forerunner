@@ -114,7 +114,18 @@ remain in scope.
   peers on Silent Cartographer verified menu ownership, checkpoint position
   and ammunition restoration, and the same-level restart lobby. The
   [capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
-  track the open engine gates. Full mission transitions remain open.
+  track the open engine gates. Spark's earlier private Black Echo opening
+  reached its named sequel. Its later checkpoint retry has compile and
+  script readback evidence and still needs the matching playable retry
+  export for an induced failure, checkpoint restore and objective replay.
+  Co-op mission transitions, combined insertion, dialogue and objective
+  progression retain their own acceptance gates.
+- **Playable Covenant appearance.** Be Native bce7a0a3 / fc76140a passed
+  two-peer OpenCE LAN with both players selecting the native Elite.
+  The Yellow host and Red guest each appeared in the selected profile
+  color on the other peer. Both peers agreed on their native movement,
+  airborne and landing states. See [the LAN evidence](TEST_EVIDENCE.md#be-native-covenant-appearance-in-lan)
+  for the Extraction scope and separate Delta profile prerequisite.
 
 - **Earlier Survival and Firefight checkpoint.** Preserve original Zombie Apocalypse fidelity, then polish Survival and Firefight.
 - **Unified runtime checkpoint.** Complete the remaining scope and preserve classic support.

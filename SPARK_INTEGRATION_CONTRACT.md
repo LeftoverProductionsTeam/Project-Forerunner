@@ -6033,8 +6033,14 @@ permutations initialize the body, using the existing replicated appearance.
 The stock Elite's torso, arms, legs and head shaders already read channel A.
 Custom armor should keep that binding and preserve function-driven effects.
 The focused check exercises two distinct profile colors and
-preservation of a secondary channel. Lobby readback, reconnect, transitions
-and rendered two-client Elite colors require native Elite acceptance.
+preservation of a secondary channel. Exact Be Native bce7a0a3 / fc76140a
+passed native OpenCE LAN with both players using the Covenant terminal.
+Yellow on the host and Red on the guest rendered on the other peer's Elite,
+with matching body identities and sampled movement, jump and landing states.
+The test uses native session-only gear for the guest. In the default Delta
+room the same terminal preserved the bound-profile requirement.
+Lobby color readback, reconnect, and appearance through campaign transitions
+remain open. [Native evidence](TEST_EVIDENCE.md#be-native-covenant-appearance-in-lan).
 
 ### First-person arms for authored characters
 
@@ -6750,9 +6756,15 @@ menu/map replacement and every native restore. Scripted CE transitions do not
 award a stock mission selected earlier in the solo menu. Reduced MCC/CE builds
 keep their feature gates. These ordinary campaign transitions do not implement
 continuous MegaWorld traversal. Spark can use standard native `map_name` source
-within these limits, without a new export schema or launcher. All local behavior,
-camera placement, peer progression and platform parity remain unverified; no
-tests/builds/launches ran, and discovery was not upgraded.
+within these limits. Spark's earlier private Black Echo CE609 dc822e94
+played the opening camera and loaded named sequel caaecf33 in Forerunner
+eb0f19f8. The later authored retry in Spark c11ec2f1 waits on the native
+safe-save gate and requests a checkpoint restore on rescue failure. Compile
+and readback are recorded upstream. Resume runtime acceptance with the
+reviewed playable retry cache, its matching banks, the exact objective and
+failure trigger, and its named successor cache if testing progression.
+Cooperative retry and transition, configured insertion through the mission,
+and native timed dialogue playback still need gameplay evidence.
 
 Legacy target conversion remains Spark's responsibility. The
 [compatibility matrix](COMPATIBILITY_MATRIX.md) records the evidence limits for

@@ -941,6 +941,30 @@ frames are in `build/periodic-capture-acceptance-b628807e`. Scripted and
 player-triggered requests use their prior paths. Candidate stays private
 for the next renderer batch.
 
+## Be Native Covenant appearance in LAN
+
+Win64 9fbcb622 loaded the exact private copy of Spark's shipped Be
+Native CE609 map bce7a0a3 and Extraction receipt fc76140a, with the three
+installed CE resource banks. The private host and guest saved Yellow and
+Red respectively through the native profile editor. Both selected Covenant
+at the authored terminal through ordinary Action in OpenCE LAN, retaining
+full health and shields. Both peers agreed on the authored Elite tag
+e51a03a6 and living bodies e2900009 and e28d000d.
+
+The OpenGL host saw the guest's Red Elite. The D3D11 guest saw the host's
+Yellow Elite. Both peers agreed on left/right grounded movement at ticks
+5550 and 5760, airborne at 5610 and 5820, and soft landing at 5640 and
+5850, respectively. The host kept its local profile and the guest used the
+existing LAN session stash. The default Delta room trial showed the bound
+profile requirement for both players at the same faction terminal.
+
+The readback and appearance frames are in
+`build/black-echo-elite-colors-opence-lan`. Native color selection frames
+and the Delta control are in `build/black-echo-elite-colors-lan`.
+This is Black Echo hub and character acceptance in Extraction.
+Mission dialogue, checkpoint retry, map progression, reconnect and
+first-person Elite arms remain separate gates.
+
 ## Be Native field guidance release
 
 Latest Win64 is `DEACA69B00335F048795C611AF09DED5EA75A7EE41DA0421F0816EAE7865CE5C`
