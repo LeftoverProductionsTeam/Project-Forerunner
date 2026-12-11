@@ -89,13 +89,13 @@ remain in scope.
   on two LAN peers with the same Win64. Both saw one then two mobile
   original Zombies, synchronized damage and deaths, and victory at 400
   team points. The same LAN session verified team defeat and normal host
-  restart. Both compiled arenas have zero resupply placements. Spark owes
-  an authored native resupply pickup and a new cache receipt before the
-  two-peer round can close. The repaired melee cue reached the final mix
+  restart. Both earlier arenas have zero resupply placements. The
+  repaired melee cue reached the final mix
   during an exact native LAN melee kill. The configured Enhanced cache
   4f916e2b / 710d7ada passed native pistol ammunition transfers, the
-  original shotgun reward, both waves, team score 400 and restart on two
-  LAN clients. Broader modes remain open.
+  original shotgun reward, both waves, team score 400, victory, team
+  defeat and restart on two LAN clients. The exact configured cache
+  passes the bounded two-player acceptance. Broader modes remain open.
   Keep that result scoped to the exact derivative. The original weapon-driven
   map remains its own compatibility baseline.
 

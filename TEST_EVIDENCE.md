@@ -1421,6 +1421,15 @@ Ordinary post-Victory restart showed the initial wave and loadout again.
 The victory, score and reset captures are beside the cache. Victory
 readback SHA-256 is 81163a09b098cd281ff7d3a9567656c7c028b9c09652ed6e7d324d331576debf.
 
+Forerunner independently verified defeat and restart on the same full
+hash pair and Win64. The OpenGL host and D3D11 guest fought the first
+Standard Zombie and then used ordinary frag grenades for a controlled
+team wipe. Both logs reported both players dead at tick 2820, and both
+screens showed Defeat. After the host's normal Restart Level, both
+logs agreed at the new tick 150 on zero deaths, full health and shields,
+84 total pistol rounds and two frag grenades per player. Logs, inputs
+and captures are in `build/zombie-enhanced-resupply-defeat-lan`.
+
 ## Enhanced Zombie Apocalypse kit pistol over LAN
 
 Win64 f0b51b57 ran the exact private Spark cache b482f817 / mode a9fc75d5

@@ -1907,6 +1907,14 @@ Wave 1, both starting pistols and the first-round objective. Exact
 Victory and restart readback SHA-256 is
 81163a09b098cd281ff7d3a9567656c7c028b9c09652ed6e7d324d331576debf.
 
+Forerunner completed the defeat path on the same cache and runtime.
+Both clients showed Defeat after a team wipe during wave one using ordinary
+movement and frag grenades. Both peer logs showed the wipe at tick 2820.
+The host used Restart Level. Both peers re-entered the same arena with
+zero deaths, full health and shields, the starting pistol loadout and
+both frag grenades. This completes the bounded two-client LAN run for
+the configured Enhanced cache. The original map keeps its own baseline.
+
 The native solo validator continues to refuse authored multiple lives,
 difficulty scaling and automatic resupply overrides. Runtime Waves LAN
 coverage uses native host settings and is separate from this authored-map
