@@ -274,6 +274,39 @@ static int check_tracked_reload(char const *test)
  return 0;
 }
 
+static int check_walking_direction(char const *test)
+{
+ real_euler_angles2d facing={0,0};
+ real_vector2d throttle={1.f,0.f}, expected={1.f,0.f}, motion;
+ real half_turn=0.f;
+ int axis=1, eye;
+ stereo.origin_valid=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
+ input.hand[1].aim.valid=TRUE;
+ input.hand[1].aim.orientation[1]=-.70710678f;
+ input.hand[1].aim.orientation[3]=.70710678f;
+ if(!strcmp(test,"left")) {half_turn=.70710678f;expected=(real_vector2d){0.f,1.f};}
+ if(!strcmp(test,"right")) {half_turn=-.70710678f;expected=(real_vector2d){0.f,-1.f};}
+ if(!strcmp(test,"strafe"))
+ {
+  half_turn=.70710678f;throttle=(real_vector2d){0.f,1.f};
+  expected=(real_vector2d){-1.f,0.f};
+ }
+ if(!strcmp(test,"vertical")) {half_turn=-.70710678f;axis=0;}
+ for(eye=0;eye<2;eye++)
+ {
+  input.eye[eye].valid=TRUE;
+  input.eye[eye].orientation[axis]=half_turn;
+  input.eye[eye].orientation[3]=sqrtf(1.f-half_turn*half_turn);
+ }
+ CHECK(vr_render_player_aim(0,42,TRUE,0.f,0.f,&facing,&throttle),"tracked aim must remain active");
+ CHECK(sinf(facing.yaw)<-.99f,"movement must leave the weapon aimed independently to the right");
+ motion.i=cosf(facing.yaw)*throttle.i-sinf(facing.yaw)*throttle.j;
+ motion.j=sinf(facing.yaw)*throttle.i+cosf(facing.yaw)*throttle.j;
+ CHECK(fabsf(motion.i-expected.i)<.001f && fabsf(motion.j-expected.j)<.001f,
+     "native forward/strafe must project into the headset's horizontal view");
+ return 0;
+}
+
 int main(int argc, char **argv)
 {
  char const *case_name = argv[1];
@@ -283,6 +316,7 @@ int main(int argc, char **argv)
  reset();
  memset(&neutral, 0, sizeof(neutral));
  if(!strncmp(case_name,"reload-",7)) return check_tracked_reload(case_name+7);
+ if(!strncmp(case_name,"walk-",5)) return check_walking_direction(case_name+5);
  if(!strncmp(case_name,"support-",8)) {
   real_euler_angles2d facing={0,0};real_vector2d throttle={0,0};
   struct render_camera base={{0,0,0},{1,0,0},{0,0,1}};

@@ -1204,13 +1204,14 @@ unavailable:
 boolean vr_render_player_aim(short local_player_index, long unit_index, boolean permitted,
 	real previous_yaw, real turn_delta, real_euler_angles2d *facing, real_vector2d *throttle)
 {
+	static const float xr_forward[3] = { 0.f, 0.f, -1.f };
 	struct vr_openxr_frame frame;
 	struct unit_datum *unit;
 	struct collision_result collision;
 	real_point3d eye, origin, point;
 	real_vector3d forward, left, up = *global_up3d, offset, direction, ray, from_line, aim, eye_forward;
-	float rotated[3], translation[3];
-	real distance = 100.0f, along, across, nearest, turn, turn_cos, turn_sin, move_forward;
+	float rotated[3], translation[3], eye_direction[3];
+	real distance = 100.0f, along, across, nearest, move_yaw, turn, turn_cos, turn_sin, move_forward;
 	short axis;
 	boolean hit, allowed;
 	int hand = vr_openxr_weapon_hand();
@@ -1285,9 +1286,20 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	facing->yaw = arctangent(aim.j, aim.i);
 	facing->pitch = arctangent(aim.k, (real)sqrt(aim.i * aim.i + aim.j * aim.j));
 	facing->yaw = wrapped_yaw(facing->yaw);
-	/* Native biped throttle is relative to desired facing (positive j is
-	   left). Preserve body-directed walking while the hand aims elsewhere. */
-	turn = stereo.body_yaw - facing->yaw;
+	/* GoatH1 vr.c::halo_vr_aim gets headset yaw from its forward vector in
+	 * game axes. Use that same yaw for walking without coupling it to hand
+	 * aim. Halo applies the forward/left throttle about the native facing. */
+	move_yaw = stereo.body_yaw;
+	if (frame.eye[0].valid && frame.eye[1].valid)
+	{
+		quaternion_rotate(frame.eye[0].orientation, xr_forward, rotated);
+		quaternion_rotate(frame.eye[1].orientation, xr_forward, eye_direction);
+		for (axis = 0; axis < 3; axis++) rotated[axis] += eye_direction[axis];
+		world_axes(rotated, &forward, &left, &up, &offset);
+		if (valid_real_vector3d(&offset) && offset.i * offset.i + offset.j * offset.j > 0.04f)
+			move_yaw = arctangent(offset.j, offset.i);
+	}
+	turn = move_yaw - facing->yaw;
 	turn_cos = cosine(turn);
 	turn_sin = sine(turn);
 	move_forward = throttle->i;

@@ -102,6 +102,12 @@ def test_tracked_reload(case):
     assert status == 0, output
 
 
+@pytest.mark.parametrize('case', ['level', 'left', 'right', 'strafe', 'vertical'])
+def test_tracked_walking_direction(case):
+    status, output = run(build('openxr_input', generated()), 'walk-' + case)
+    assert status == 0, output
+
+
 def test_focus_negative_control():
     guard = 'if (!frame.focused || (!menus && !frame.should_render))'
     status, output = run(build('openxr_input', generated((guard, 'if (FALSE)'))), 'focus')

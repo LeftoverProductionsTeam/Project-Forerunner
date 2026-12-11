@@ -711,6 +711,14 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   locomotion/interact, grip pickup and bracing. Optional physical crouch
   adapts GoatH1's standing threshold and native crouch camera compensation.
   Room motion and eye-aligned scopes remain upstream.
+- `vr_hands.c::hands_learn` identifies the native wrist and finger nodes and
+  distinguishes arms from weapon geometry. `vr_hands_pose` follows the
+  support controller and blends back onto the foregrip. `left_fingers_free`
+  curls the fingers from the squeeze action. Forerunner has the upstream
+  pose-mirroring pass and two-hand aim blend. The independent hand pose
+  and analog curl remain upstream. This source uses grip and trigger
+  actions for curl. Independently tracked fingers require a runtime that
+  exposes joint data.
 - `vr_vehicle.c`, `vr_cabin.c` and `vr_seat.c` provide tracked vehicle
   grips, steering and cabin poses. Forerunner uses native seated controls.
 - Public head review found VR on `master`. The checked
