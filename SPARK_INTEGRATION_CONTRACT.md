@@ -6985,3 +6985,26 @@ separate HMV saved through Forge Layouts. Local Forge scenery retains its
 existing capability and workflow. The pinned upstream ChupathingyCE
 `7d6cf0d4c4835bf64b8e3b5ca202c2452087608b` remains local-only. No upstream code
 or dependencies were added.
+
+## Alpine CE to MCC private conversion handoff
+
+Use Alpine 1.0.0 converted to MCC13 at
+`%TEMP%/GuiltySpark-Alpine-97ef5327-8e0/handoff/alpine.map`.
+The 128,955,354-byte cache has SHA-256
+`db41f21616082fa789b5e37c60babddb5c66f56387ef4998d7c0e24009ab6e50`.
+Stage it in a private Forerunner data root as
+`mcc_maps/alpine/alpine.map`. Forerunner
+`999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`
+accepted `local:mcc_maps\alpine\alpine:slayer` with OpenCE protocol.
+The local player spawned, moved and used weapons and grenades. The runtime
+converted 60 audio permutations and recorded 220 mixer events. Logs and
+render captures are in `%TEMP%/GuiltySpark-Alpine-Forerunner-90cb3e5e-248`.
+
+Invader found zero stubs or external bitmap or sound references and the same
+1,658 recursive scenario tag identities on the source and output. The build
+substitutes the MCC multiplayer UI root and records nine sound tags whose
+distance defaults changed. The attributed private Spark ZIP has SHA-256
+`23ddfb7ac38eef5ad412d200192e920989ad3201adc62edbd6a45552d5d955e6` and
+reopened at the exact cache hash. Retail MCC installation and gameplay
+await the matching Excession template. LAN and full match acceptance remain
+open. Attribution and private use terms ship with the ZIP.
