@@ -27,6 +27,7 @@
 #include "game/players.h"
 #include "game/game.h"
 #include "items/weapons.h"
+#include "items/weapon_definitions.h"
 #include "objects/objects.h"
 #include "physics/collisions.h"
 #include "physics/collision_usage.h"
@@ -71,6 +72,12 @@ static struct
 	long grab_unit, grab_object, grab_until;
 	unsigned int grab_reference;
 	int grab_hand;
+	boolean holster_armed, holster_sample;
+	long holster_unit;
+	unsigned int holster_reference;
+	unsigned long holster_time;
+	int holster_hand;
+	real_vector3d holster_position;
 	boolean support_armed, support_held;
 	long support_unit, support_weapon, support_tick;
 	unsigned int support_reference;
@@ -104,6 +111,7 @@ void vr_render_reset_aim(void)
 	stereo.listener_valid = stereo.listener_path_valid = FALSE;
 	stereo.grab_armed = FALSE;
 	stereo.grab_unit = stereo.grab_object = NONE;
+	stereo.holster_armed = stereo.holster_sample = FALSE;
 	controller_support_reset();
 }
 
@@ -755,6 +763,103 @@ static real controller_turn_delta(struct vr_openxr_frame const *frame, real nati
 		return (real)(degrees * (_pi / 180.0)) * (x > 0.f ? -1.f : 1.f);
 	}
 	return 0.f;
+}
+
+/* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
+ * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
+ * limit and draw cue. Forerunner selects through its normal weapon cycle. */
+boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot)
+{
+	static real const socket[3][3] = {
+		{ 0.f, 0.f, 0.f },
+		{ -0.12f, 0.14f, -0.08f }, /* forward, dominant side, up in metres */
+		{ 0.02f, 0.24f, -0.68f },
+	};
+	struct vr_openxr_frame frame;
+	struct unit_datum const *unit;
+	struct weapon_datum const *weapon;
+	real_vector3d position, change;
+	float relative[3];
+	unsigned long now, elapsed;
+	short next, axis;
+	int hand;
+	boolean pressing, steady;
+	enum stowed_weapon_mount mount;
+
+	if (local != 0) return FALSE;
+	if (!permitted || !config_boolean("vr.holsters") || strcmp(config_string("vr.aim"), "controller") ||
+		!stereo.aim_synced || stereo.aim_unit != unit_index || !stereo.origin_valid ||
+		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+		frame.reference_serial != stereo.reference_serial || !frame.eye[0].valid || !frame.eye[1].valid)
+		goto unavailable;
+	hand = vr_openxr_weapon_hand();
+	if (stereo.aim_hand != hand || !frame.hand[hand].grip.valid || !frame.hand[hand].aim.valid ||
+		!(frame.hand[hand].squeeze >= 0.f && frame.hand[hand].squeeze <= 1.f) ||
+		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+		 !strcmp(config_string("vr.push_to_talk"), hand ? "right_grip" : "left_grip")))
+		goto unavailable;
+	unit = object_try_and_get_and_verify_type(unit_index, _object_mask_biped);
+	if (!unit || unit->object.parent_object_index != NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+		unit->unit.player_index != local_player_get_player_index(local) ||
+		director_get_perspective(local) != _director_perspective_first_person)
+		goto unavailable;
+	for (axis = 0; axis < 3; axis++)
+		relative[axis] = frame.hand[hand].grip.position[axis] -
+			(frame.eye[0].position[axis] + frame.eye[1].position[axis]) * 0.5f;
+	position.i = relative[0] * stereo.yaw_sin - relative[2] * stereo.yaw_cos;
+	position.j = (relative[0] * stereo.yaw_cos + relative[2] * stereo.yaw_sin) * (hand ? 1.f : -1.f);
+	position.k = relative[1];
+	if (!valid_real_vector3d(&position)) goto unavailable;
+
+	now = system_milliseconds();
+	elapsed = now - stereo.holster_time;
+	if (!stereo.holster_sample || stereo.holster_unit != unit_index ||
+		stereo.holster_reference != frame.reference_serial || stereo.holster_hand != hand || elapsed > 100)
+	{
+		stereo.holster_armed = FALSE;
+		elapsed = 0;
+	}
+	change.i = position.i - stereo.holster_position.i;
+	change.j = position.j - stereo.holster_position.j;
+	change.k = position.k - stereo.holster_position.k;
+	steady = elapsed && magnitude_squared3d(&change) <= (0.002f * elapsed) * (0.002f * elapsed);
+	stereo.holster_sample = TRUE;
+	stereo.holster_unit = unit_index;
+	stereo.holster_reference = frame.reference_serial;
+	stereo.holster_hand = hand;
+	stereo.holster_time = now;
+	stereo.holster_position = position;
+	pressing = stereo.holster_armed && frame.hand[hand].squeeze > 0.6f;
+	if (frame.hand[hand].squeeze <= 0.3f) stereo.holster_armed = TRUE;
+	else if (pressing) stereo.holster_armed = FALSE;
+	if (!pressing || !steady || stereo.support_held ||
+		!(frame.hand[hand].trigger >= 0.f && frame.hand[hand].trigger <= 0.05f) ||
+		!VALID_INDEX(selected_slot, MAXIMUM_WEAPONS_PER_UNIT) || selected_slot != unit->unit.current_weapon_index ||
+		unit_inventory_get_must_be_readied_weapon(unit_index) != NONE)
+		return FALSE;
+	next = unit_inventory_next_weapon(unit_index, selected_slot, 1);
+	if (next == NONE || next == selected_slot) return FALSE;
+	weapon = weapon_try_and_get(unit_inventory_get_weapon(unit_index, next));
+	if (!weapon || weapon->object.parent_object_index != NONE ||
+		TEST_FLAG(weapon->object.flags, _object_connected_to_map_bit) ||
+		!TEST_FLAG(weapon->item.flags, _item_attached_to_unit_bit) ||
+		weapon->object.owner_player_index != unit->unit.player_index)
+		return FALSE;
+	mount = weapon_stowed_mount(weapon_definition_get(weapon->definition_index));
+	if (mount == _stowed_weapon_none) return FALSE;
+	change.i = position.i - socket[mount][0];
+	change.j = position.j - socket[mount][1];
+	change.k = position.k - socket[mount][2];
+	if (magnitude_squared3d(&change) > 0.20f * 0.20f) return FALSE;
+
+	/* One squeeze owns this draw or the offered-world-weapon pickup. */
+	stereo.grab_armed = FALSE;
+	stereo.grab_object = NONE;
+	vr_openxr_haptic(hand, 0.5f, 0.05f);
+	return TRUE;
+unavailable:
+	stereo.holster_armed = stereo.holster_sample = FALSE;
+	return FALSE;
 }
 
 /* OpenH1's offered-weapon swap policy, through the existing native input.

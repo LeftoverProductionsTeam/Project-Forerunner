@@ -14,8 +14,13 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
-static BOOL grab_enabled,support_enabled;
-static int config_boolean(char const *name){if(!strcmp(name,"vr.two_handed"))return support_enabled;CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;}
+static BOOL grab_enabled,support_enabled,holsters_enabled;
+static int config_boolean(char const *name)
+{
+ if(!strcmp(name,"vr.two_handed"))return support_enabled;
+ if(!strcmp(name,"vr.holsters"))return holsters_enabled;
+ CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;
+}
 static BOOL openxr_talk_armed, openxr_talk_held;
 static int openxr_talk_binding, mouse_lock;
 static unsigned int openxr_talk_reference;
@@ -54,6 +59,8 @@ static char const *config_string(char const *name)
 #define _object_mask_biped 1
 #define _object_mask_weapon 2
 #define _object_dead_bit 0
+#define _object_connected_to_map_bit 1
+#define _item_attached_to_unit_bit 0
 #define _director_perspective_first_person 0
 #define MAXIMUM_COLLISION_USER_STACK_DEPTH 8
 #define _collision_user_aim_assist 0
@@ -66,6 +73,11 @@ struct render_camera {real_point3d position;real_vector3d forward,up;};
 struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;long weapon_object_indices[4];} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward;} object;};
+struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;struct {long flags;} item;};
+static struct weapon_datum stowed_weapon;
+static enum stowed_weapon_mount stowed_mount;
+static short next_weapon;
+static int haptic_calls;
 static struct object_datum offered,held_weapon;
 static char const *held_name="weapons\\assault rifle\\assault rifle";
 static char const *tag_get_name(long handle){return handle==1?held_name:NULL;}
@@ -78,10 +90,20 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin;struct render_camera weapon_camera;
  BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
+ BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
+ int holster_hand;real_vector3d holster_position;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;} stereo;
 static long now;
 static long game_time_get(void){return now;}
+static unsigned long system_milliseconds(void){return now;}
+static short unit_inventory_get_must_be_readied_weapon(long handle){return NONE;}
+static short unit_inventory_next_weapon(long handle,short slot,short delta){return next_weapon;}
+static long unit_inventory_get_weapon(long handle,short slot){return slot==1?90:NONE;}
+static struct weapon_datum *weapon_try_and_get(long handle){return handle==90?&stowed_weapon:NULL;}
+static long weapon_definition_get(long handle){return handle;}
+static enum stowed_weapon_mount weapon_stowed_mount(long handle){return stowed_mount;}
+static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_calls++;}
 static int global_current_collision_user_depth,global_current_collision_users[8];
 static BOOL openxr_mirrored_draws;
 static unsigned long config_changes(void){return 0;}
@@ -117,7 +139,7 @@ static void reset(void)
  input.hand[0].grip.valid = input.hand[1].grip.valid = TRUE;
  input.reference_serial = 1;
  connected = TRUE;
- grab_enabled=support_enabled=FALSE;now=100;
+ grab_enabled=support_enabled=holsters_enabled=FALSE;now=100;
  talk = "off";
  voice = "push_to_talk";
  openxr_talk_armed = openxr_talk_held = FALSE;
@@ -443,6 +465,61 @@ int main(int argc, char **argv)
   vr_render_weapon_draw_end();CHECK(draw_cull_mode(D3DCULL_CW)==D3DCULL_CW,"winding leaked to world/HUD");
   stereo.eye=NONE;nodes[0]=original;vr_render_weapon_nodes(0,&nodes[0],1);vr_render_weapon_draw_begin();
   CHECK(!memcmp(&nodes[0],&original,sizeof(original))&&!openxr_mirrored_draws,"flat rendering changed");
+ } else if (!strncmp(case_name,"holster-",8)) {
+  char const *scenario = case_name + 8;
+  int hand = !strcmp(scenario,"left-hip") ? 0 : 1;
+  BOOL draw = !strcmp(scenario,"shoulder") || !strcmp(scenario,"left-hip");
+  float *grip = input.hand[hand].grip.position;
+
+  holsters_enabled = TRUE;
+  dominant = hand ? "right" : "left";
+  stereo.origin_valid = stereo.aim_synced = TRUE;
+  stereo.aim_unit = 42;
+  stereo.aim_hand = hand;
+  stereo.yaw_cos = 1.f;
+  stereo.reference_serial = input.reference_serial;
+  unit.unit.current_weapon_index = 0;
+  input.eye[0].valid = input.eye[1].valid = TRUE;
+  input.hand[hand].aim.valid = TRUE;
+  next_weapon = 1;
+  stowed_weapon.object.parent_object_index = NONE;
+  stowed_weapon.object.owner_player_index = 1;
+  stowed_weapon.item.flags = FLAG(_item_attached_to_unit_bit);
+  stowed_mount = hand ? _stowed_weapon_back : _stowed_weapon_hip;
+  grip[0] = hand ? .14f : -.24f;
+  grip[1] = hand ? -.08f : -.68f;
+  grip[2] = hand ? .12f : -.02f;
+  if (!strcmp(scenario,"outside") || !strcmp(scenario,"button")) grip[2] = -.5f;
+  if (!strcmp(scenario,"held")) input.hand[hand].squeeze = 1.f;
+  CHECK(!vr_render_player_holster(0,42,TRUE,0),"draw without a fresh squeeze");
+  now += 33;
+  input.hand[hand].squeeze = 1.f;
+  if (!strcmp(scenario,"swing")) grip[0] += .09f;
+  if (!strcmp(scenario,"focus")) input.focused = FALSE;
+  if (!strcmp(scenario,"reference")) input.reference_serial = ++stereo.reference_serial;
+  if (!strcmp(scenario,"ptt")) talk = "right_grip";
+  if (!strcmp(scenario,"brace")) stereo.support_held = TRUE;
+  if (!strcmp(scenario,"seat")) unit.object.parent_object_index = 17;
+  if (!strcmp(scenario,"ownership")) stowed_weapon.object.owner_player_index = 2;
+  if (!strcmp(scenario,"no-slot")) next_weapon = 0;
+  if (!strcmp(scenario,"disabled")) holsters_enabled = FALSE;
+  stereo.grab_armed = TRUE;
+  stereo.grab_object = 77;
+  CHECK(vr_render_player_holster(0,42,TRUE,0)==draw,"holster draw admission mismatch");
+  CHECK(haptic_calls==draw,"holster cue without a draw");
+  if (draw) CHECK(!stereo.grab_armed && stereo.grab_object==NONE,"draw also requested world pickup");
+  now += 33;
+  CHECK(!vr_render_player_holster(0,42,TRUE,0),"held squeeze repeated a draw");
+  if (!strcmp(scenario,"button")) {
+   reset();
+   holsters_enabled = TRUE;
+   openxr_gamepad_read(&pad,FALSE);
+   input.hand[1].squeeze = 1.f;
+   input.hand[0].buttons = _vr_button_secondary;
+   openxr_gamepad_read(&pad,FALSE);
+   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_Y] && !pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK],
+    "holstering consumed the native switch or leaked the reserved grip");
+  }
  } else CASE("snap-hand") {
   dominant="left";input.hand[1].stick[0]=.9f;
   CHECK(controller_turn_delta(&input,0)==0,"move stick caused snap turning");

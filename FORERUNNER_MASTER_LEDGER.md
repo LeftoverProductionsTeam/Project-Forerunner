@@ -1359,6 +1359,12 @@ cinematics, full Black Echo, six independent clients, VR and other platforms sta
 open. Spark `4339020` advances recovered radio authoring but still records no
 retained combined candidate. No hosted jobs or push. The full goal remains active.
 
+Optional XR holster draw (source base `604880d744`) adapts GoatH1's
+`holsters_update` at `28f7932d`. The weapon-hand grip selects the next eligible
+carried weapon via native inventory rotation. Independent headset and two-peer
+tracked play, first-person holster visuals and reload remain open.
+[Win64 and same-machine LAN evidence](TEST_EVIDENCE.md#openxr-holster-draw).
+
 Previous optional two-handed bracing (source base `45642bd8a2`):
 `vr.two_handed` / `HALO_VR_TWO_HANDED`, off by default, adapts OpenH1
 `baed7757`'s foregrip reach, grip hysteresis, smoothing, blend and one-handed

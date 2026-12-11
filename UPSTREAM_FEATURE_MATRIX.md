@@ -672,7 +672,28 @@ remain. Captures, timing and hashes are in `build/pathtrace-queued-qa`.
 | Firefight | Faber `firefight.c`, `firefight_spawner.c`, `firefight_generators.c`, `firefight_stats.c`, `firefight_network.c`; Forerunner `coop_enemies.c` and native callbacks | Faber-derived actor/wave handling extends existing co-op. Bounded two-account native combat, resupply, healthy paid respawn, victory, defeat/loss, lobby return and restart pass in the current master checkpoint. Authored HaloScript encounters keep the separate finite director OFF. Other content/rules/platforms and human acceptance remain open; no foreign native-struct packet was imported. |
 | Extraction and AI zombie survival | No corresponding native mode found in the reviewed foundation/Faber trees; Forerunner `extraction.c`, `gear.c`, existing native inventory/HaloScript/AI/transport | Shared authoritative gear and Extraction are implemented. Two verified clients in separate squads pass an owned native combat/loot/physical Spirit evacuation/independent banking/hub exit/same-ID redeployment slice. The separate original and Enhanced Zombie Apocalypse loops have bounded cooperative gameplay evidence on their respective caches. The complete Spark Black Echo mission, combined two-faction transport, original Demo parity, and larger squads/platforms remain open. |
 | Vulkan/Metal | Inherited `tools/bgfx_build.py`, `port/linux/src/d3d8_bgfx.inl`; OpenH1 host renderers | Keep existing optional bgfx path before replacing stable rendering. Windows64 has bounded OpenGL, D3D11 and Vulkan gameplay evidence. Physical Windows SteamVR OpenXR also passed on the recorded Vive setup. Other backend and platform acceptance remains open. |
-| OpenXR, tracked input, hand interaction | OpenH1 `port/linux/host/host_vr.c`, `port/linux/src/vr.c`, `port/linux/game/vr_*.c`; Forerunner `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c` | Optional Windows64 OpenXR uses the existing bgfx/Vulkan backend, tracked aim/stereo, handed input and PTT. Opt-in offered-world-weapon grip pickup adapts OpenH1 `vr_grab.c` / `vr.c` at `baed77571d53abe32b27434b4ba869f11db00fe9`, through native pickup admission. Windows64 compiles; 31 focused input checks and XR-disabled desktop fallback pass (current master ledger). A physical Vive and Index pair passed local menu, stereo, movement, aim and fire. Physical reload, holsters, grip and two-hand handling, mixed-session play and platform parity remain open. |
+| OpenXR, tracked input, hand interaction | OpenH1 `port/linux/host/host_vr.c`, `port/linux/src/vr.c`, `port/linux/game/vr_*.c`; Forerunner `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c` | Optional Windows64 OpenXR uses bgfx/Vulkan, native stereo and aim, handed inputs and PTT. Offered-weapon pickup and two-handed bracing adapt OpenH1 `baed7757`. GoatH1 `28f7932d` supplies holster draw reach, thresholds and cue. Forerunner feeds its native inventory rotation and retains button switching. Input/stereo fixtures and XR-off LAN pass. The earlier physical Vive HMD with Index controllers passed local menu, stereo, locomotion, aim and fire. Physical interaction and mixed-session acceptance remain open. |
+
+GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
+
+- `vr_reload.c` and `vr.c` contain magazine/shell insertion, native reload
+  admission, host timing and the ordinary reload fallback. Forerunner uses
+  button reload. Manual reload requires integration.
+- `vr_holster.c` draws the first-person stowed models. The reach-to-draw
+  input is integrated here. The first-person holster visuals remain open.
+- `vr_aim.c`, `vr_scope.c`, `vr_grab.c` and `vr.c` cover eye-aligned scopes,
+  hand grip, two-hand handling, snap turning, posture and room-scale
+  movement. Forerunner has tracked aim, snap turning, native stick
+  locomotion/interact, grip pickup and bracing. Physical crouch, room motion
+  and eye-aligned scopes remain upstream.
+- `vr_vehicle.c`, `vr_cabin.c` and `vr_seat.c` provide tracked vehicle
+  grips, steering and cabin poses. Forerunner uses native seated controls.
+- Public head review found VR on `master`. The checked
+  `input-held-one-source` and `mac-input-wait` branch tips address keyboard or
+  queue timing. `vk-serial-hang-fixes` and `vk-gpu-hold` touch GoatH1's
+  standalone Vulkan LT2/RT resources. `report-hitch-times` aligns report
+  timestamps. These changes supply no replacement for the bgfx/OpenXR frame
+  loop. Headset timing still requires measurement.
 | Audio, HUD, input | Inherited SDL3 platform/audio/input and HUD modules | Retain existing implementations and artwork notices. Headless dummy-audio runs prove no audible/spatial audio result. |
 | Recording and replay | Inherited `network_recording.c`, `guide_record.c`; Fractum viewer/service code | Existing private HREC camera capture and native Camera Review have gameplay evidence, and the local browser viewer played and exported an actual camera take. Historical actor/effect replay, campaign-native recording and a complete creator round trip remain open. |
 | Spark adapter and MegaWorld | Forerunner `server_mode.c` capability contract v1, `tools/spark_runtime.py` reference client and native regional transfer code. Spark authors and compiles the connections. | Read-only discovery verified on Win64. Latest ships the ground preview. Private builds have native walking and banking evidence on specific map hashes. Regional transfer log context is implemented, discoverable and verified during native foot crossings at both repaired seams in the private Win64 build. The retained Death Island bridge passed one native independent-BSP Warthog round trip on LAN. The sealed 14-BSP candidate also passed a bounded BSP 0 to 12 Warthog round trip. The pine obstruction, full-width geometry, connected 19-region world, persistent AI and complete editor workflow remain open. |

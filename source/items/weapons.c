@@ -529,6 +529,24 @@ static struct weapons_globals data_00307140 =
 
 /* ---------- public code */
 
+enum stowed_weapon_mount weapon_stowed_mount(struct weapon_definition const *weapon)
+{
+	char const *label = weapon->weapon.label;
+
+	/* Stock third-person animation labels identify the carried weapon class.
+	   Objective items, vehicle guns and equipment have no mount. */
+	if (!_stricmp(label, "hp") || !_stricmp(label, "pp") || !_stricmp(label, "ne") ||
+		weapon->weapon.weapon_type == _weapon_type_plasma_pistol ||
+		weapon->weapon.weapon_type == _weapon_type_needler)
+		return _stowed_weapon_hip;
+	if (!_stricmp(label, "ar") || !_stricmp(label, "pr") || !_stricmp(label, "sr") ||
+		!_stricmp(label, "sg") || !_stricmp(label, "rl") || !_stricmp(label, "ft") ||
+		weapon->weapon.weapon_type == _weapon_type_plasma_rifle ||
+		weapon->weapon.weapon_type == _weapon_type_shotgun)
+		return _stowed_weapon_back;
+	return _stowed_weapon_none;
+}
+
 void weapons_initialize(
 	void)
 {

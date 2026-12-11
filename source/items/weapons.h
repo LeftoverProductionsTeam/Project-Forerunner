@@ -156,6 +156,16 @@ enum
 #define weapon_get(index)			((struct weapon_datum*)object_get_and_verify_type(index, _object_mask_weapon))
 #define weapon_try_and_get(index)	((struct weapon_datum*)object_try_and_get_and_verify_type(index, _object_mask_weapon))
 
+enum stowed_weapon_mount
+{
+	_stowed_weapon_none,
+	_stowed_weapon_back,
+	_stowed_weapon_hip,
+};
+
+struct weapon_definition;
+enum stowed_weapon_mount weapon_stowed_mount(struct weapon_definition const *weapon);
+
 /* ---------- structures */
 
 struct weapon_trigger

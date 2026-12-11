@@ -27,12 +27,13 @@ def generated(fault=None):
     types += '\n' + enum_with(pad, 'D3DCULL_NONE =')
     types += '\n' + enum_with(read('source/game/players.h'), '_player_action_result_reload')
     types += '\n' + enum_with(read('source/units/units.h'), '_unit_control_crouch_modifier_bit =')
+    types += '\n' + enum_with(read('source/items/weapons.h'), '_stowed_weapon_none,')
     render = read('port/linux/game/vr_render.c')
     geometry = '\n'.join(function(render, name) for name in
         ['wrapped_yaw', 'quaternion_rotate', 'world_axes', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
          'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
-         'controller_turn_delta', 'vr_render_player_aim', 'vr_render_player_grab'])
+         'controller_turn_delta', 'vr_render_player_aim', 'vr_render_player_holster', 'vr_render_player_grab'])
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
@@ -65,6 +66,14 @@ def test_physical_weapon_grip(case):
                                  'weapon', 'seat', 'release', 'disabled', 'gap'])
 def test_two_handed_weapon(case):
     status, output = run(build('openxr_input', generated()), 'support-' + case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('case', ['shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
+                                 'reference', 'ptt', 'brace', 'seat', 'ownership', 'no-slot',
+                                 'disabled', 'button'])
+def test_holster_draw(case):
+    status, output = run(build('openxr_input', generated()), 'holster-' + case)
     assert status == 0, output
 
 

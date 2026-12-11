@@ -1014,6 +1014,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"A grip assigned to push-to-talk stays reserved for voice, not pickup.\n"
 		"No extra pickup range, inventory grant or network format. Source only;\n"
 		"hand calibration and headset/gameplay acceptance are unverified." },
+	{ "vr.holsters", _config_boolean, "false", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
+		"Optional OpenXR controller aim: reach over the weapon-hand shoulder or\n"
+		"to the weapon-hand hip and squeeze to select the next stowed weapon.\n"
+		"The normal weapon-switch button and native ready animation still work.\n"
+		"Reserves the weapon hand's BLACK action. Grip push-to-talk has priority." },
 	{ "vr.two_handed", _config_boolean, "false", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"

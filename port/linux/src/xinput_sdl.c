@@ -2723,7 +2723,8 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	right = frame.hand[1].buttons;
 	weapon_hand = menus ? 1 : vr_openxr_weapon_hand();
 	turn_hand = menus ? 1 : vr_openxr_turn_hand();
-	grab = !menus && !strcmp(config_string("vr.aim"), "controller") && config_boolean("vr.weapon_grab");
+	grab = !menus && !strcmp(config_string("vr.aim"), "controller") &&
+		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters"));
 	support = !menus && !strcmp(config_string("vr.aim"), "controller") && config_boolean("vr.two_handed");
 	if (!menus)
 	{
@@ -2793,7 +2794,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	else if (talk_binding == 2) { talk_down = right_grip; right_grip = FALSE; }
 	else if (talk_binding == 3) { talk_down = (left & _vr_button_stick) != 0; left &= ~_vr_button_stick; }
 	else if (talk_binding == 4) { talk_down = (right & _vr_button_stick) != 0; right &= ~_vr_button_stick; }
-	/* Physical pickup reserves this squeeze; it must not also toggle the
+	/* Physical pickup or holstering reserves this squeeze; it must not also toggle the
 	 * native grip button. PTT remains its owner when assigned above. */
 	if (grab) { if (weapon_hand) right_grip = FALSE; else left_grip = FALSE; }
 	/* The support hand owns its squeeze while two-handed mode is enabled. */

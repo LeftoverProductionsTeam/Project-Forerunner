@@ -792,31 +792,6 @@ static real object_get_level_of_detail_pixels(
 	return render_frustum_sphere_diameter_in_pixels(&render.frustum, &center, radius);
 }
 
-enum stowed_weapon_mount
-{
-	_stowed_weapon_none,
-	_stowed_weapon_back,
-	_stowed_weapon_hip,
-};
-
-static enum stowed_weapon_mount stowed_weapon_mount(struct weapon_definition const *weapon)
-{
-	char const *label = weapon->weapon.label;
-
-	/* Stock third-person animation labels identify the carried weapon class.
-	   Objective items, vehicle guns and equipment have no mount. */
-	if (!_stricmp(label, "hp") || !_stricmp(label, "pp") || !_stricmp(label, "ne") ||
-		weapon->weapon.weapon_type == _weapon_type_plasma_pistol ||
-		weapon->weapon.weapon_type == _weapon_type_needler)
-		return _stowed_weapon_hip;
-	if (!_stricmp(label, "ar") || !_stricmp(label, "pr") || !_stricmp(label, "sr") ||
-		!_stricmp(label, "sg") || !_stricmp(label, "rl") || !_stricmp(label, "ft") ||
-		weapon->weapon.weapon_type == _weapon_type_plasma_rifle ||
-		weapon->weapon.weapon_type == _weapon_type_shotgun)
-		return _stowed_weapon_back;
-	return _stowed_weapon_none;
-}
-
 static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_index,
 	real_matrix4x3 const *body_nodes, enum stowed_weapon_mount mount,
 	struct weapon_definition const *weapon, real_matrix4x3 const *weapon_nodes,
@@ -952,7 +927,7 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 			continue;
 
 		definition = weapon_definition_get(weapon->definition_index);
-		mount = stowed_weapon_mount(definition);
+		mount = weapon_stowed_mount(definition);
 		model_index = definition->object.model.index;
 		if (mount == _stowed_weapon_none || TEST_FLAG(drawn_mounts, mount) || model_index == NONE)
 			continue;

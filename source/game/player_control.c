@@ -674,6 +674,7 @@ static void handle_one_player_input(
 	/* port: controller facing is independent of native body turning. */
 	real previous_yaw;
 	boolean tracked_aim = FALSE;
+	boolean allow_controller_aim;
 #endif
 
 	csmemset(
@@ -759,6 +760,15 @@ static void handle_one_player_input(
 			player->desired_weapon_index = unit->unit.desired_weapon_index;
 		}
 
+#ifdef HALO_OPENXR
+		allow_controller_aim = !director_inhibited_facing(local_player_index) &&
+			!director_inhibited_input(local_player_index) &&
+			!player_control_port_menu_has_controller(local_player_index) &&
+			!cinematic_in_progress() && player_control_camera_control_is_active();
+		if (vr_render_player_holster(local_player_index, player->unit_index,
+			allow_controller_aim, player->desired_weapon_index))
+			SET_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit, TRUE);
+#endif
 		if (TEST_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit) ||
 			unit_inventory_get_weapon(
 				player->unit_index,
@@ -836,10 +846,7 @@ static void handle_one_player_input(
 		/* port: reuse native facing/throttle and existing network actions.
 		   Menus, scripted cameras and vehicle seats retain native ownership. */
 		tracked_aim = vr_render_player_aim(local_player_index, player->unit_index,
-			!director_inhibited_facing(local_player_index) &&
-			!director_inhibited_input(local_player_index) &&
-			!player_control_port_menu_has_controller(local_player_index) &&
-			!cinematic_in_progress() && player_control_camera_control_is_active(),
+			allow_controller_aim,
 			previous_yaw, input.facing_delta.yaw, &player->desired_angles, &input.throttle);
 		if (tracked_aim)
 			player->desired_angles.pitch = PIN(player->desired_angles.pitch,

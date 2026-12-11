@@ -6399,6 +6399,14 @@ unverified or unfinished; Spark must not advertise full VR support from these
 source interfaces. Existing native weapon HUD/model tags remain sufficient;
 there is no new map-side VR schema or projectile-flight prediction.
 
+Optional `vr.holsters` uses the existing native weapon animation label and
+weapon type to select shoulder or hip. A successful reach submits native
+weapon rotation and uses the existing ready animation and replication.
+Spark-authored weapons use the same native classification as third-person
+stowed weapons. The VR reach positions are local controller settings.
+The first-person stowed model, physical retrieval animation and tracked
+two-player acceptance remain open.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared

@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## OpenXR holster draw
+
+The Win64 OpenXR incremental build from source base `604880d744` compiled and
+linked. Executable SHA-256
+`20844199bdabdd584416bca351806a03b3cdd6d217d788dda86ca4e49dc07248`.
+89 focused input and stereo checks passed, including 14 new holster cases
+covering shoulder draw, mirrored hip draw, lost focus, recenter, PTT, bracing,
+fast motion, ownership and ordinary weapon-switch input.
+
+Existing same-machine LAN replay on stock `a30` passed with
+`HALO_VR_HOLSTERS=true`, XR disabled and OpenGL on both peers.
+37 matched seconds produced no persistent divergence, 0.123 world units
+maximum positional separation and 14 native corrections. Two samples each
+had transient round and grenade differences. Receipt
+`build/vr-holster-lan/result.json`. This run covers the desktop fallback.
+Tracked draw, rendered hand fit and headset frame pacing remain open.
+
 ## Spark CE609 recipient and local session recovery
 
 Spark's three-donor Blood Gulch archive SHA-256 begins `e77bd4c4`. The
