@@ -232,6 +232,20 @@ Classic gameplay on that build. Bare-metal Linux, independent peers,
 other Linux rendering backends and portable distribution are separate
 gates.
 
+The pinned Debian 11 amd64 sysroot and SDL 3.4.16 source downloaded and
+passed their existing SHA-256 checks. The managed portable SDL rule
+declines a checkout path containing a space. In the physical checkout,
+pkgconf 2.5.1 emitted duplicated and split sysroot paths. A separate
+CMake configuration with the documented `PKG_CONFIG_FDO_SYSROOT_RULES`
+mode passed the existing `--check-sdl` driver configuration check.
+That run used a materialized sysroot under the scratch safeguards.
+SDL discovered unversioned library names for some of those files, so
+it cannot supply the production package. The existing portable rule
+still needs a verified path and exact versioned dependency names before
+link, package and clean-install checks. No portable Linux archive
+was staged. See `build/linux64-final-candidate/portable-sdl-config.log`
+and the [pkgconf manual](https://github.com/pkgconf/pkgconf/blob/main/man/pkgconf.1).
+
 ## MCC resource refusal in host setup
 
 The prior Windows owner-review build logged the refusal of MCC Blood
