@@ -314,9 +314,19 @@ Forerunner Win64 `ad6960b2` verified local Extraction infantry movement
 `9fbcb622` also passed both directions in private LAN with the host in
 BSP 0 after correcting a runtime AI sight assertion. A test copy pinned
 the existing Covenant hub start for repeatable movement. Native collision,
-switches, vehicles and materials match 36d29660. The D3D11 guest view
-remains very dark inside the connector. Classification needs a matched
-capture and material readback. The [LAN evidence](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai)
+switches, vehicles and materials match 36d29660. A matched comparison
+of the dark D3D11 guest view followed a verified BSP 10 transfer. Classic OpenGL, D3D11 and Vulkan all
+rendered black wall, floor and ceiling samples at (867.4, 59.1, -26.3).
+The two attached RGB565 pages in
+`levels/spark/assembly_92b9ce75/region_10.bitmap` contain 6,071 and
+1,512 zero texels, respectively, plus only packed values 0xf800 and
+0xffe0. The mouth-only bake acceptance on 867b8ec7 covers a different
+layout. Rebake the enclosed connector on 36d29660 using the existing
+native tunnel-lighting workflow. Retain the route geometry, switch
+volumes, stock donor lightmaps and material bindings. Return the exact
+cache and mode receipt with BSP 10 lightmap readback for the matched
+interior and mouth captures.
+[Rendering evidence](TEST_EVIDENCE.md#ice-fields-corridor-interior-lightmap-comparison). The [LAN evidence](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai)
 records this separately from the foot crossing.
 
 Private stage a35ede2d / 0754c130 placed stock Ghost row 168 at the

@@ -851,6 +851,82 @@ health and shields throughout. See `build/regional-split-bank-407f9675`
 for the input tape, exact pairing, native log and bank readback.
 Remote Covenant settlement and cross-BSP travel remain separate gates.
 
+## Ice Fields corridor interior lightmap comparison
+
+The current Win64 runtime 14243282 ran exact Spark MCC13 36d29660
+and receipt 6325113e with Classic settings and 960 by 720 output.
+A controlled start near the Ice Fields mouth and ordinary forward
+input loaded BSP 10 through the native 11-to-10 seam. The detached
+camera then held (867.4, 59.1, -26.3) at a 70-degree lens. This
+matches the position and heading of the retained dark guest view
+to the recorded precision. The comparison used a settled camera
+and a verified resident BSP for each render backend.
+
+OpenGL, D3D11 and Vulkan all reported median RGB (0, 0, 0) in four
+25-by-25 crops of the left and right walls, floor and ceiling. The
+same distant opening crop measured (46, 40, 77) in all three. The
+native chart-identifier view displayed the metal surfaces. This
+isolates the symptom from a missing tunnel or a D3D11-only result.
+
+Invader extracted BSP 10 lightmap tag
+`levels/spark/assembly_92b9ce75/region_10.bitmap`. Both RGB565 pages
+match the cache bytes starting at offset 183269674. Page 0 has 6,071
+black texels out of 8,192 and page 1 has 1,512 out of 4,096. The only
+remaining packed values on either page are 0xf800 and 0xffe0. The
+isolated environment diffuse-light T2 probe returned zero at all
+four interior crops. Its overall output was also black, so it does
+not establish which nonzero texels are sampled elsewhere. The normal
+views and native readback support an authored-bake follow-up.
+
+The older 867b8ec7 witness verified a local mouth seam correction on a
+different layout. The Spark integration contract records the exact camera and BSP tag for a new
+corridor bake on the current route. The runtime lighting settings
+and original caches remain intact. Matched frames and byte readback
+are under `build/ice-fields-connector-source`.
+
+## 11 December - Desktop Vulkan selection
+
+The incremental Windows64 build (executable SHA-256 81cce382) loaded
+stock Carousel 1c6353df in seven isolated local Slayer sessions. The
+vulkan spelling in both the config and environment started bgfx Vulkan
+on the RTX 4070 Ti. The existing bgfx, OpenGL and D3D11 selections each
+started the requested backend. All seven sessions reached ordinary
+player ticks and exited normally.
+
+With the pinned OpenRemix provider 08ae81ce, the vulkan alias also
+imported and composited shared frames before the HUD in both Ray
+Tracing (zero indirect bounces) and Path Tracing (two indirect bounces),
+at native 960 by 720 with two samples per pixel. These are startup and
+composition checks on one Windows GPU. The incremental build passed,
+with 19 focused tests passed and two skipped. See
+`build/ice-fields-connector-source/renderer-smoke` for logs and hashes.
+
+## 11 December - Blood Gulch gameplay frame pacing
+
+Fifteen-second post-load windows used stock Blood Gulch, Classic rendering,
+1280 by 720 output and a 60 FPS cap on a Windows RTX 4070 Ti. A local
+Slayer player moved, turned and fired using normal input. Each sample
+started with a fresh private save. Spawn and camera direction varied.
+Windows supplied process CPU time and working set. NVIDIA SMI measured
+the full desktop GPU and VRAM use. These are ordinary gameplay samples.
+
+| Build and backend | Frames | p95 / p99 frame time (ms) | Frames above 25 ms | CPU (% of one logical core) | Mean working set (MiB) | Median whole-GPU use |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Latest D3D11 | 899 | 16.675 / 16.885 | 2 | 31.3 | 733 | 11% |
+| QA D3D11 | 900 | 16.673 / 16.803 | 0 | 31.7 | 774 | 26% |
+| Latest Vulkan | 880 | 21.293 / 31.032 | 23 | 31.9 | 442 | 30.5% |
+| QA Vulkan | 899 | 16.671 / 17.003 | 1 | 44.5 | 430 | 29% |
+
+QA executable SHA-256 starts 14243282 and predates the renderer alias.
+The Latest Vulkan log attributes one 85.5 ms bgfx submission to a frame
+with 79.2 ms spent creating a graphics pipeline. The route variation
+and one sample per case preclude a build-to-build speedup claim. A
+repeatable cold and warm route is still needed for optimization.
+Repeated large-world crossings, sustained VRAM use and stress limits
+remain open. The backend-verified readback is in
+`build/rendering-stock-motion/verified-backend-readback.json` and both
+Vulkan traces are in `build/rendering-stock-vulkan-motion`.
+
 ## Ice Fields connector floor lighting
 
 Spark's `867b8ec7` / `11572552` uses the same boulder-corrected

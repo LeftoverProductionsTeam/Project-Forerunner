@@ -968,6 +968,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.renderer", _config_string, "\"gl\"", "HALO_RENDERER", _environment_value, _platform_desktop,
 		"What draws the game. \"gl\" is OpenGL, the default. \"bgfx\" is a new\n"
 		"renderer we are testing: Metal on macOS, Vulkan on Windows and Linux.\n"
+#ifndef __APPLE__
+		"On Windows and Linux, \"vulkan\" also selects bgfx's Vulkan backend.\n"
+#endif
 #ifdef _WIN32
 		"On Windows, \"d3d11\" draws with Direct3D 11 instead, for testing on\n"
 		"computers whose Vulkan is missing or bad.\n"
@@ -6644,6 +6647,22 @@ static void config_load(void)
 		config_apply_server_mode();
 	else if (config_probe_mode)
 		config_apply_probe_mode();
+#endif
+#if defined(HALO_BGFX) && !defined(__APPLE__) && !defined(HALO_ANDROID)
+	{
+		long renderer = config_setting_index("display.renderer");
+		/* Give the setup UI and renderer the same canonical value. */
+		if (renderer >= 0 && config_values[renderer].string &&
+			strcmp(config_values[renderer].string, "vulkan") == 0)
+		{
+			char *canonical = strdup("bgfx");
+			if (canonical)
+			{
+				free(config_values[renderer].string);
+				config_values[renderer].string = canonical;
+			}
+		}
+	}
 #endif
 	config_check_words();
 #if !defined(HALO_ANDROID) && !defined(HALO_XBOX_CONSOLE)

@@ -128,7 +128,8 @@ To switch:
 
 Or set `renderer` under `[display]` in `config.toml` to `"gl"`, `"bgfx"`
 or `"d3d11"`. For one run only, start the game with the environment
-variable `HALO_RENDERER=bgfx`.
+variable `HALO_RENDERER=bgfx`. On Windows and Linux, `renderer = "vulkan"`
+and `HALO_RENDERER=vulkan` select the same Vulkan backend.
 
 If bgfx or Direct3D 11 can't start, the game uses OpenGL and says so in
 `logs/debug.txt`. The line `renderer=` in `debug.txt` says what drew the

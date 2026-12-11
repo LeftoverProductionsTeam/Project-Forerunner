@@ -82,11 +82,17 @@ These findings are source comparisons.
 
 - [GoatH1 wide-view near-plane fix](https://github.com/OpenH1/goath1/commit/561a0ebd15) is integrated in `4fed274d1c` in the shared camera frusta. Forerunner already uploads MCC cubes, volumes and palette textures through its native upload paths, so GoatH1's [MCC texture bridge workaround](https://github.com/OpenH1/goath1/commit/1d29ee1fef) is unnecessary here. The [soft-particle fix](https://github.com/OpenH1/goath1/commit/a4361488179ecbbf30d28c1790f48adec7deeca2) targets GoatH1's Vulkan effects pass.
 
+The Ice Fields BSP 10 dark connector reproduces at a matched pose under
+OpenGL, D3D11 and Vulkan. Native cache readback identifies the authored
+lightmap pages for Spark's corridor bake. The standard-lightmap Zombie
+Apocalypse reference and the OpenSauce directional fixture remain separate
+gates. [Matched Classic evidence](TEST_EVIDENCE.md#ice-fields-corridor-interior-lightmap-comparison)
+
 ## Optional path tracing source audit
 
 - [OpenH1 master at 1b00fcfb](https://github.com/OpenH1/goath1/blob/1b00fcfb1210cbed44e3495f6292a747ca2c6899/docs/rt-plan/4-path-tracing.md) documents an optional opaque path tracer sharing Halo material records, scene acceleration structures, native sky and lights, raster transparencies and the HUD. Its performance figures are targets and have no Forerunner measurement.
 - [NVIDIA DXVK-Remix direct SDK](https://github.com/NVIDIAGameWorks/dxvk-remix/blob/c63f9dd9eb81e7351e4d5823882952e49753f4f5/documentation/RemixSDK.md) can accept camera, mesh, material, and light data without intercepting Forerunner's legacy draw calls. The zlib-licensed renderer's Windows SDK uses a versioned C interface in the runtime library and owns its acceleration structures. Review bundled binary terms separately. Compare a thin optional adapter over Forerunner's scene data with the native Vulkan path before deciding which renderer to ship.
-- [TheGreatHMMMM's Halo compatibility mod](https://github.com/TheGreatHMMMM/halo-rtx-compat/tree/2eaf31db8a5580dd812a38649f153696a65523e3) targets the 2003 PC executable (GPL-3.0). Use it to compare Halo material and effects handling. The [Halo DXVK-Remix fork](https://github.com/TheGreatHMMMM/halo-dxvk-remix/tree/d35f037e463ca7bb17809f0e7764c4c151d5cf09) is zlib-licensed, and [OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix/tree/13c3a1001be4d5eb40a8037c136ca6efca8461eb) offers a Remix API-compatible vendor-agnostic candidate under Apache-2.0. Runtime compatibility, visual fidelity, hardware coverage, frame time, VRAM and Spark controls remain unverified.
+- [TheGreatHMMMM's Halo compatibility mod](https://github.com/TheGreatHMMMM/halo-rtx-compat/tree/2eaf31db8a5580dd812a38649f153696a65523e3) targets the 2003 PC executable (GPL-3.0). Use it to compare Halo material and effects handling. The [Halo DXVK-Remix fork](https://github.com/TheGreatHMMMM/halo-dxvk-remix/tree/d35f037e463ca7bb17809f0e7764c4c151d5cf09) is zlib-licensed, and [OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix/tree/13c3a1001be4d5eb40a8037c136ca6efca8461eb) offers a Remix API-compatible vendor-agnostic candidate under Apache-2.0. The pinned Windows exporter now has bounded native Vulkan acceptance for Ray and Path Tracing on an RTX 4070 Ti, as recorded below. Full Classic material parity, cross-vendor acceptance and regional resource budgets remain open.
 
 ### Direct integration decision
 

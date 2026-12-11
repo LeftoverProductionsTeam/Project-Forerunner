@@ -212,7 +212,10 @@ verified mip levels and GoatH1's verified empty encounter iterator. OpenRemix us
 wall-safe flashlight. Stock holster placement was verified through movement
 and switching in Blood Gulch.
 A reach-and-draw animation and broader custom-rig coverage remain open. Classic terrain
-still needs a usable original-runtime reference. Reflection coverage remains
+still needs a usable original-runtime reference. Exact Ice Fields corridor
+36d29660 reproduces the same black wall, floor and ceiling samples in
+Classic OpenGL, D3D11 and Vulkan with BSP 10 resident. Spark's existing
+tunnel bake is the next authored gate for this cache. Reflection coverage remains
 limited to the tested stock pose and backends. The private V3 candidate
 adds authored match pools, recovery of regional drops, persistent AI and
 host-side remote combat effects. The full Spark map `fd7a49fa` with receipt
