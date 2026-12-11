@@ -112,6 +112,7 @@ BG_VERTEX_VOLATILE_FRAMES) */
 #define BG_VERTEX_BUCKETS 4096
 #define BG_VERTEX_CACHE_BUDGET (512UL << 20)
 #define BG_VERTEX_UNUSED_FRAMES 300
+#define BG_VERTEX_VULKAN_TRIM_FRAMES 64
 #define BG_VERTEX_REWRITE_FRAMES 2
 #define BG_VERTEX_VOLATILE_REWRITES 4
 #define BG_VERTEX_VOLATILE_FRAMES 600
@@ -3984,12 +3985,14 @@ static void bg_vertex_entry_free(struct bg_vertex_entry *entry)
 	free(entry);
 }
 
-/* drops the ranges not drawn from for a while (bg_present) */
-static void bg_vertex_cache_trim(void)
+/* Drop unused ranges. Vulkan queues the corresponding allocations behind
+ * a frame fence, so sweeping all buckets together batches driver frees
+ * onto a later present. Spread the existing expiry over consecutive frames. */
+static void bg_vertex_cache_trim(unsigned long first, unsigned long count)
 {
 	unsigned long bucket;
 
-	for (bucket = 0; bucket < BG_VERTEX_BUCKETS; bucket++)
+	for (bucket = first; bucket < first + count; bucket++)
 	{
 		struct bg_vertex_entry **link = &bg.vertex_buckets[bucket];
 
@@ -6391,8 +6394,15 @@ static void bg_present(void)
 	swap_end = present_entry > 0.0 ? stats_seconds() : 0.0;
 #endif
 	bg_window_update();
-	if (bg.frame % 60 == 0)
-		bg_vertex_cache_trim();
+	if (bg_vulkan)
+	{
+		const unsigned long buckets = BG_VERTEX_BUCKETS / BG_VERTEX_VULKAN_TRIM_FRAMES;
+		bg_vertex_cache_trim((bg.frame % BG_VERTEX_VULKAN_TRIM_FRAMES) * buckets, buckets);
+	}
+	else if (bg.frame % 60 == 0)
+	{
+		bg_vertex_cache_trim(0, BG_VERTEX_BUCKETS);
+	}
 #ifndef __APPLE__
 	if (present_entry > 0.0)
 	{
