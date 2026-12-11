@@ -54,7 +54,8 @@ static unsigned long countdown_timer_get_time_remaining(unsigned long *timer) { 
 static void countdown_timer_set_time_remaining(unsigned long *timer, unsigned long value) { *timer = value; }
 static struct network_game_server the_server, *current;
 static struct network_game_server *global_network_game_server_get(void) { return current; }
-static void *global_network_game_client_get(void) { return NULL; }
+static int local_client;
+static void *global_network_game_client_get(void) { return local_client ? &local_client : NULL; }
 static long network_game_client_get_local_machine_index(void) { return 0; }
 static int mcc_level_name(char const *name) { return name && !strncmp(name, "mcc_maps\\", 9); }
 /* the check: its answer for the map asked about (1 fine, 0 running, -1 failed) */
@@ -68,8 +69,10 @@ static void mcc_validation_cancel(void) { cancels++; }
 static char const *mcc_validation_error(void) { return "The package is damaged."; }
 static int mcc_identity_prepare_host(char const *name) { (void)name; identity_prepared++; return 1; }
 static void mcc_identity_host_clear(void) { host_cleared++; }
-static int errors_shown;
+static int errors_shown, lobby_errors;
 static void display_error_text_when_main_menu_loaded(wchar_t const *text) { (void)text; errors_shown++; }
+static void display_error_text_deferred(wchar_t const *text, short player)
+{ if (player==NONE && !wcscmp(text,L"The package is damaged.")) lobby_errors++; }
 static int events;
 static void network_event(char const *format, ...) { (void)format; events++; }
 static char menu_map[64], override_map[64];
@@ -99,6 +102,7 @@ static void reset(void)
 	strcpy(menu_map, "mcc_maps\\123\\a10");
 	override_map[0] = 0;
 	check_status = 0;
+	local_client = lobby_errors = 0;
 	errors_shown = events = map_changes = cancels = updates = identity_prepared = cooperative_applied = 0;
 	cooperative_difficulty = NONE;
 	mcc_ui_network_server_dispose(&the_server);
@@ -126,6 +130,15 @@ int main(void)
 	CHECK(!mcc_ui_network_map_refused(map, sizeof(map), reason, sizeof(reason)));
 	mcc_ui_network_update_map(&the_server);
 	CHECK(errors_shown == 1 && events == 2 && !mcc_ui_network_map_refused(map, sizeof(map), reason, sizeof(reason)));
+	/* A listen host sees the error in the current menu without leaving it. */
+	reset();
+	local_client = 1;
+	CHECK(mcc_ui_network_defer_map(&the_server, "mcc_maps\\123\\a10"));
+	check_status = -1;
+	mcc_ui_network_update_map(&the_server);
+	mcc_ui_network_update_map(&the_server);
+	CHECK(lobby_errors == 1 && !errors_shown && !map_changes);
+	CHECK(!strcmp(the_server.game.map.name, "bloodgulch"));
 	/* a check that passes: the map changes, nothing refused */
 	reset();
 	check_status = 1;
@@ -187,7 +200,7 @@ def compile_and_run(tmp_path, functions):
     functions = re.sub(r"^(void|boolean) ", r"static \1 ", functions, flags=re.M)
     source = tmp_path / "mcc_check.c"
     source.write_text(HARNESS.replace("@STATE@", STATE).replace("@FUNCTIONS@", functions))
-    binary = tmp_path / "mcc_check"
+    binary = tmp_path / ("mcc_check.exe" if sys.platform == "win32" else "mcc_check")
     subprocess.run([cc, "-std=gnu99", "-Wall", "-Wno-unused-function", "-Wno-unused-variable", str(source),
                     "-o", str(binary)], check=True)
     return subprocess.run([str(binary)], capture_output=True, text=True)

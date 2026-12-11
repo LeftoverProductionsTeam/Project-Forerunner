@@ -104,7 +104,6 @@ int main(void) {
     subprocess.run([str(binary)], check=True, capture_output=True)
 
 
-@pytest.mark.skip(reason="this fork, since the merge of ChupathingyCE 38aae92ee: the fork's validation slice calls mcc_package_stage_redirect and mcc_resources_check_paths, which its stand-ins lack")
 @pytest.mark.parametrize("threaded", [False, True])
 def test_incremental_cache_cancellation_and_changed_files(tmp_path, threaded):
     (tmp_path / "cseries.h").write_text("typedef int boolean;\ntypedef unsigned char byte;\n")
@@ -118,11 +117,12 @@ def test_incremental_cache_cancellation_and_changed_files(tmp_path, threaded):
 #define INFINITE (~0u)
 static int worker_enabled,worker_quit,worker_done,worker_hold,event_handle,thread_handle;
 static unsigned long (__stdcall *worker_function)(void *);
+static void *worker_parameter;
 static void *CreateEventA(void *a,int b,int c,void *d) {
     (void)a;(void)b;(void)c;(void)d;worker_quit=0;return &event_handle;
 }
 static void *CreateThread(void *a,unsigned long b,unsigned long (__stdcall *fn)(void *),void *d,int e,void *f) {
-    (void)a;(void)b;(void)d;(void)e;(void)f;worker_function=fn;worker_done=0;
+    (void)a;(void)b;(void)e;(void)f;worker_function=fn;worker_parameter=d;worker_done=0;
     return worker_enabled ? &thread_handle : NULL;
 }
 static int SetEvent(void *h) {assert(h==&event_handle);worker_quit=1;return 1;}
@@ -131,7 +131,7 @@ static unsigned long WaitForSingleObject(void *h,unsigned long timeout) {
     if(h==&event_handle)return worker_quit ? WAIT_OBJECT_0 : 258;
     assert(h==&thread_handle);
     if(!timeout && worker_hold && !worker_quit)return 258;
-    if(!worker_done){worker_function(NULL);worker_done=1;}
+    if(!worker_done){worker_function(worker_parameter);worker_done=1;}
     return WAIT_OBJECT_0;
 }
 static int CloseHandle(void *h) {(void)h;return 1;}
@@ -140,6 +140,8 @@ static int CloseHandle(void *h) {(void)h;return 1;}
 #include "mcc_precache.h"
 #include "mcc_cache_format.h"
 #include "mcc_validation.h"
+#include "mcc_resources.h"
+#include "mcc_package.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -160,16 +162,33 @@ static FILE *mcc_open_explain(char const *n,struct mcc_cache_source *s,struct mc
 }
 static int close_file(FILE *f) {closed++;return fclose(f);}
 #define fclose close_file
-static struct mcc_resource_check *mcc_resources_check_begin(char const *n,
+struct mcc_resource_check *mcc_resources_check_begin(char const *n,
     struct mcc_cache_source const *s,char *r,size_t z) {
     (void)n;(void)s;(void)r;(void)z;allocated++;return calloc(1,sizeof(struct mcc_resource_check));
 }
-static int mcc_resources_check_step(struct mcc_resource_check *c,uint32_t *sum,unsigned char *digest) {
+int mcc_resources_check_step(struct mcc_resource_check *c,uint32_t *sum,unsigned char *digest) {
     steps++;if(bad)return -1;
     if(++c->step<3)return 0;
     *sum=123;memset(digest,42,32);if(changes)stamps.files[0].written_low++;return 1;
 }
-static void mcc_resources_check_end(struct mcc_resource_check *c) {if(c){freed++;free(c);}}
+void mcc_resources_check_end(struct mcc_resource_check *c) {if(c){freed++;free(c);}}
+int mcc_resources_check_paths(struct mcc_resource_check const *c, char paths[2][128]) {
+    assert(c);
+    memset(paths,0,2*128);
+    return 1;
+}
+/* This fixture validates installed maps through the menu. The resource
+ * selection tests exercise staged packages and expected host digests. */
+void mcc_package_stage_redirect(char const *name, char const *folder) {
+    assert(!name && !folder);
+}
+int mcc_package_shared_resource(char const *path, unsigned type) {
+    (void)path;(void)type;assert(0);return 0;
+}
+struct mcc_resource_check *mcc_resources_check_begin_candidate(char const *n,
+    struct mcc_cache_source const *s,struct mcc_resource_candidates *c,char *r,size_t z) {
+    (void)n;(void)s;(void)c;(void)r;(void)z;assert(0);return NULL;
+}
 ''' + (ROOT / "port/linux/game/mcc_validation.inl").read_text() + r'''
 static void finish(char const *name) {
     int i;assert(!mcc_validation_request(name,NULL,NULL));

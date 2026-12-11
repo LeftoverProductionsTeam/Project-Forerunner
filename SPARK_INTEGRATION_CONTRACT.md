@@ -1816,8 +1816,15 @@ in `native_features` in Spark's existing discovery client). Missing fields mean
 unsupported; the actual preceding executable is refused. Contract version and
 RPC operations are unchanged. Version-1 clients may ignore the additive field.
 The separate Spark session can use this contract without depending on private C
-structures. Standalone server/mobile/browser builds have not passed this adapter's
-acceptance; do not infer their support from the desktop executable.
+structures. Standalone server/mobile/browser builds have their own adapter
+acceptance gates.
+
+Use the declared capability IDs and the existing native input formats
+together. The process entrypoints cover discovery and launch. Supported
+creator data enters through native scenario tags and script, Spark mode
+receipts, and the HMV/HREC workflows documented below. Whole-match
+Theater playback, arbitrary live operations and general network launch
+require their own acceptance.
 
 ## Existing engine entrypoints
 
@@ -1905,8 +1912,12 @@ supplied the official MCC standard sets. The singleplayer bitmap bank
 74e2436e matched, and the installed multiplayer sounds bank 81658a8d did
 not satisfy native resource admission. Keep the exact cache hash in
 the handoff and identify a locally owned matching sound bank or a
-reviewed self-contained export. External-reference validation and the
-private invitation gameplay gate remain in effect. See
+reviewed self-contained export. The current Win64 runtime shows the
+existing refusal text during the host's setup flow, and retains the
+requested cache identity and failure reason in the native log. A setup
+screen, fallback lobby or launched process does not establish that
+the requested revision entered play. Use the current private session's
+exact map identity and observed gameplay for the invitation gate. See
 [the candidate evidence](TEST_EVIDENCE.md#product-completion-v3-win64-owner-review).
 
 ### Enhanced Zombie Apocalypse handoff

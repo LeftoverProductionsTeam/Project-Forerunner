@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## MCC resource refusal in host setup
+
+The prior Windows owner-review build logged the refusal of MCC Blood
+Gulch 1b712ba7, then queued the reason for the next main-menu load. The
+host could continue through setup without seeing why the selection fell
+back. The current incremental Win64 candidate
+3a7051db91f32e90fbf6fff82186fa6fe0d7ff26deb995ebc5e7a6b4ca13359f
+uses the existing deferred dialog for a listen host. The package
+admission and dedicated playlist refusal retain their existing behavior.
+
+The ordinary LAN map chooser displayed the exact missing sounds.map
+reason on selection of the same MCC cache and official resource
+sets. After dismissing the dialog, the host backed out, selected stock
+Xbox Derelict 1c6353df and started Slayer through the normal lobby.
+OpenGL host and D3D11 guest both spawned and moved. Eleven matched
+seconds passed the existing player comparison with no mismatched
+seconds and maximum separation of 0.076 units. Both MCC staging copies
+retained their exact hash and the refusal remained in the host log.
+
+Windows64 incremental build and 63 focused checks passed. Four
+platform-specific comparison checks were skipped. This includes the
+restored installed-map validation cancellation and changed-file cases
+with and without the validation worker. Discovery v1 still advertised
+the expected HMV and regional pool features. Screenshot, package
+refusal, discovery and player readback are under
+build/mcc-host-resource-error. The exact MCC sound resource remains
+required. Latest, Previous, the ground preview and the owner-review ZIP
+passed their existing hash checks.
+
+
 ## Product Completion V3 Win64 owner review
 
 The optimized Windows x64 owner-review build uses clean source

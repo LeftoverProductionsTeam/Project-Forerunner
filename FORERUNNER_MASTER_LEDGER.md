@@ -15,7 +15,11 @@ gameplay remains open.
 
 Spark Share ZIP delivery of MCC Blood Gulch 1b712ba7 preserved the cache.
 Native admission still refuses it with the installed standard MCC sounds
-bank 81658a8d. The contract records the missing matching resource.
+bank 81658a8d. The current candidate now reports the missing resource in
+the host's active setup flow. Two peers then played a deliberately
+selected stock Derelict match in the same LAN session. The contract
+retains the matching-resource gate. Restored MCC validation tests cover
+cancelled work and changed files in both execution modes.
 
 The compact world still needs the authored vehicle-clearance repairs and
 native regional AI placements. The combined UNSC live-patrol loop and the
@@ -3229,9 +3233,13 @@ clients: six real enemies move and die on both peers, team scores reach
 200/400/600, both receive victory and return to pregame. Actor and player
 comparisons pass. Inputs were automated; full Faber and human acceptance remain open.
 
-## Work and acceptance
+## Early foundation acceptance
 
-| Item | Implementation / verification | Remaining gate |
+This table preserves the November foundation snapshot. Current scope and
+remaining gates are in the [verified checkpoint](#flagship-acceptance)
+and [capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements).
+
+| Item | Implementation / verification | Remaining gate at that checkpoint |
 | --- | --- | --- |
 | Foundation comparison | Exact histories inspected; repaired Windows x86 baseline compiled; 4/4 mixed-peer movement sessions pass | Campaign/co-op, complete matches and wider platform regression |
 | Upstream Workshop filename validation | Imported production parser, upstream tests and fuzz regressions in `b2bd6043`; integrated build and restored suite pass | Broader map/gameplay coverage |
@@ -3258,7 +3266,12 @@ The user authorized copying data from Guilty Spark. Xbox map copies came from
 the copies. The editor repository and original runtimes were not changed.
 Only test processes started by this run may be stopped.
 
-## Exact next action
+## Historical source increments
+
+The entries below describe the state when each change was made. The
+current acceptance above supersedes their old implementation status and
+next actions. In particular, stock campaign guest completion was later
+saved and checked in a controlled A10-to-A30 LAN transition.
 
 Object-sync source correction: native creation excludes scenery. `forge_clone`
 now refuses host scenery copies before allocation/quota changes, avoiding host-only

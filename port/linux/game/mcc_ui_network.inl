@@ -104,7 +104,7 @@ void mcc_ui_network_update_map(struct network_game_server *server)
     char const *selected;
     uint32_t checksum;
     int status;
-    wchar_t message[320];
+    static wchar_t message[320];
     unsigned i;
     if (server!=global_network_game_server_get() ||
         server->state!=_network_game_server_state_pregame || server->sent_start_game_message ||
@@ -135,7 +135,11 @@ void mcc_ui_network_update_map(struct network_game_server *server)
         if (!mcc_pending_error_shown) {
             for (i=0;reason[i] && i<319;i++) message[i]=(unsigned char)reason[i];
             message[i]=0;
-            display_error_text_when_main_menu_loaded(message);
+            /* A listen host remains in the setup or lobby menus. */
+            if (global_network_game_client_get())
+                display_error_text_deferred(message,NONE);
+            else
+                display_error_text_when_main_menu_loaded(message);
             mcc_pending_error_shown=1;
         }
         /* The pick is let go (#1132): before, the lobby waited for it for
