@@ -33,6 +33,32 @@ Private receipts and captures are under
 `build/megaworld-ice-fields-bsp-sight-hub-replay`. The control stack is
 `build/megaworld-ice-fields-36d29660-lan-route/host-stall-stack.txt`.
 
+## Ice Fields–Carousel occupied Ghost crossings
+
+Win64 9fbcb622 ran Spark's unchanged route geometry in private LAN
+stage a35ede2d / 0754c130. Byte readback limits cache changes to hub
+starts, the native Ghost placement and its roster flags, and the CRC.
+The matching private receipt keeps the staged Ghost outside the random
+pool. An OpenGL host stayed in BSP 0 while the D3D11 guest boarded the
+Ghost using ordinary Action. Both logs agreed on Ghost e3930124,
+driver seat 0, for 395 common samples. The guest crossed 11→10 and
+10→11 at ticks 5409 and 6240, then crossed 11→10, 10→3, and 3→10
+at ticks 8115, 12893, and 13388. Host residency included 0x801,
+0x401, and 0x9 with zero collision-reference allocation failures.
+The timed run ended partway through the long return inside BSP 10,
+with both players healthy and the guest still in seat 0.
+
+Stage 99627c1f / d2e0cb3a took the Ghost beyond the upper Carousel
+turnaround to the lower deck. At tick 14430 it was upright at
+(787.210, −23.598, −30.740). By tick 14490 its up.k was −0.008 at
+the lower ramp approach and both clients logged the player's death by
+14520. No return switch occurred. This separates the lower-deck
+rollover from the previously verified upper lane. The cause of the
+rollover and the very dark D3D11 connector view remain open.
+
+Receipts and frames are under `build/megaworld-ice-fields-ghost-crossing-lan`
+and `build/megaworld-ice-fields-ghost-roundtrip-lan`.
+
 ## Death Island Warthog LAN round trip
 
 Win64 `ad6960b2` completed the Death Island bridge round trip in one LAN

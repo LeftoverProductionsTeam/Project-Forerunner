@@ -59,8 +59,11 @@ remain in scope.
   cache found a host assertion in AI firing-position sight testing. The
   BSP-aware fix passed the 11→10→11 LAN foot loop on a controlled hub-start
   copy with the same route geometry. See [the replay](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai).
-  Verify a boardable Warthog on the corrected route while an independent
-  LAN peer stays in another BSP.
+  A staged stock Ghost passed both directions at each Ice Fields–Carousel
+  switch while the host stayed in BSP 0. The upper Carousel landing
+  turnaround passed. A lower-deck attempt overturned before the return
+  switch. A continuous full return, the lower ramp, and the Warthog
+  with a legal Spartan driver remain open.
 - **Earlier independent MegaWorld multiplayer checkpoint.** Use retained corridor caches to isolate
   engine failures. Final acceptance requires the Spark-authored compact
   hex-cluster map with underground interiors. Engine work now focuses on

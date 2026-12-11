@@ -265,16 +265,27 @@ remains very dark inside the connector. Classification needs a matched
 capture and material readback. The [LAN evidence](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai)
 records this separately from the foot crossing.
 
-For the remaining occupied crossing, stage
-one mobile vehicle at the existing Ice Fields approach in private LAN.
-Measure its occupied path across the switch in both directions and keep
-a peer stationary in another BSP to verify independent residency.
-The local run found no boardable Warthog at authored row 164. An
-injected Ghost was boarded and did not cross a switch. Verify a legal
-native Warthog at the approach before testing vehicle clearance. The next
-acceptance run needs an occupied crossing in both directions, the same
-driver seat, and the stationary peer's independent BSP. Keep the installed
-ground preview separate.
+Private stage a35ede2d / 0754c130 placed stock Ghost row 168 at the
+Ice Fields mouth. On Win64 9fbcb622 the Covenant guest kept seat 0 through
+both directions of 11↔10 and 10↔3 while the host stayed in BSP 0.
+The upper landing provided a usable Carousel turnaround. The test
+window ended partway through the longer return along BSP 10.
+
+Separate stage 99627c1f entered the lower deck. The same driver held
+full vitality at (791.969, −18.275, −31.343) while the Ghost rolled
+to up.k −0.008 at tick 14490. Both peers recorded the death by tick
+14520 before any 3→10 transfer. Check native ramp and lower-deck
+contact along (787.210, −23.598) to (792.450, −17.370) against the
+upper turnaround at (792.168, −16.710, −29.040). The rollover
+cause remains open. Both stages retain Spark's geometry and switches
+and use native vehicle physics.
+
+The Warthog still needs a boardable native placement and legal Spartan
+driver while an independent LAN peer stays in another BSP.
+An earlier solo probe found the row 164 pad empty before Deploy. The
+Warthog acceptance run needs an occupied crossing in both directions,
+with the same driver seat and the stationary peer's independent BSP.
+Keep the installed ground preview separate.
 
 Exact 36d29660 readback puts Warthog row 164 at (1321.421, 571.413,
 -15.922), with both Slayer spawn bits and native BSP 11 containment.
