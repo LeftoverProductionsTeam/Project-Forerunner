@@ -1557,6 +1557,86 @@ sidecar be016e5f. The original and shortened captures are under
 build/extraction-briefing-5b08b14d-menu-live and
 build/extraction-briefing-5b08b14d-menu-short, respectively.
 
+### Covenant western-spawn deployment and Spirit recall
+
+On 5b08b14d / 492521c5 and Win64 7baf22c6, the Covenant host
+used the western upper-floor route from (1314.544, 579.594,
+-14.350) through (1313.364, 575.150, -14.350), then the south
+rim and east jog. Selector 389 offered Action at
+(1318.775, 575.888, -14.350) and joined Squad 02. Deploy datum
+381 offered Action from (1318.793, 575.088, -14.350). Native
+seat 8 accepted the host by tick 12930. The UNSC guest remained
+healthy in BSP 0. The upper bank 379 remained unusable from
+the tried approaches.
+
+Normal field exit reached (1332.016, 558.926, -15.158). The
+host reached call 387 at (1328.032, 562.803, -15.209), activated
+and completed the ten-second countdown. The recalled Spirit
+remained near (1326.776, 560.677, -6.879) through tick 19110.
+It had up.k 0.995, throttle 0.325, no legal seat and less than
+0.002 measured motion from tick 16170. A second native call
+acknowledged recall and did not move it. The skyward frame shows
+the craft beside a rock shelf. No live collision owner or active
+command index was recorded. The compiled list and exact pins
+are linked in the integration contract.
+
+The isolated 878c4fab / eef6a771 UNSC repair kept its objective
+pair dormant throughout the usual walk to the Pelican. The
+regional pair was already present. The guest was in seat 4 from
+tick 2670, and the new objective pair first appeared at tick 3090
+when seat 4 was airborne at (-29.011, 51.262, -10.497). The guest
+landed and disembarked normally at full health. This closes the
+boarding-walk regression for the tested route and leaves the
+landed-only gate to the newer combined cache.
+
+### Combined Covenant field insertion and loss
+
+Win64 7baf22c6 with 9772d4b5 / 7c90faf5 passed both native landed
+field objective gates in private two-peer LAN. UNSC used seat 4 and
+its objective actors first appeared at tick 10800, at Pelican rest.
+Covenant used seat 2 at tick 17520. Its Marine pair first appeared at
+tick 18360 after the Spirit's LANDED cue. Both players disembarked
+through native Action. The Covenant host died in field combat, with
+both Marines still alive. The abort callback and RUN LOST, SQUAD 02
+READY and REPORT READY notices fired. See the detailed
+[map handoff](SPARK_INTEGRATION_CONTRACT.md) and
+build/extraction-combined-9772d4b5. Successful Covenant combat,
+evacuation and settlement remain open.
+
+### Sheltered Covenant court and same-player redeployment
+
+The exact 9ac3ef89 / 68c2922f follow-up and Win64 7baf22c6 passed the
+native selector, Gear Bank, Supply Store and Deploy. The host opened
+the store and bank at full health and shields after vacating Squad 02
+and its two rival actors reappeared on their west-side patrol. After
+a later field loss, the owner read the debrief, used Deploy again and
+boarded Spirit seat 4 from (1324.368, 579.716, -15.660) at tick 14490.
+The same Spirit then made a second occupied insertion. See
+build/extraction-sheltered-9ac3ef89/host.log, pins.json and
+court-report.png. Seat 4 disembarked at (1330.477, 557.172, -15.176).
+The second field attempt also ended in the authored abort and report
+before player 0 could clear the objectives. Occupied evacuation and
+successful settlement remain open.
+
+### Native Linux64 directed LAN guest restart
+
+WSL2 ran actual Linux64 Forerunner processes using stock Carousel and
+native direct-IP joins, with online play disabled. The server at
+127.0.0.250 retained one round while the guest at 127.0.0.253 stopped
+after host tick 119 and restarted with the same saved profile. The
+guest and a stable peer reached host tick 690 in that round. Two other
+clients stayed connected during the restart. The restarted guest's
+saved profiles were byte-identical across the run.
+
+Linux64 f02054ef29ae896714b537bb8653a01823a16a8f913fc62f287b35eb8905952d
+and Carousel 1c6353df6e4530437841b09775e62fa067caa46bb0e40f4579bbf2276991a38e.
+See build/wsl-direct-ip-dedicated-live-rejoin/receipt.json.
+This establishes same-computer Linux64 native profile and direct-IP
+rejoin. Extraction progression and independent-computer acceptance
+remain separate gates. The Win64 Extraction guest on 9772d4b5 received
+the expected LAN SESSION STASH notice on Deploy. An unsigned remote
+guest's native stash expires on disconnect or at match end.
+
 ## Extraction supply store on the MegaWorld aircraft handoff
 
 The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest

@@ -623,13 +623,32 @@ authored stage 2 marker still leads to the locked evacuation call.
 Spark's private 5b08b14d / 492521c5 candidate directs the squad to
 Resupply and passed a complete guest UNSC operation through combat,
 recall, occupied return, one session bank, report and gear reissue.
-The clean replay drew regional patrol row 4, which shares both
-starts with authored objective row 6. Separating the patrol route
-and reviewing the insertion trigger's on-foot approach remain
-authored follow-ups. A second occupied insertion and an
-authenticated restart remain open. The Covenant central spawn approach
-dropped to the lower floor before bank or selector access. The western
-spawn route and Spirit field call still need native gameplay.
+The clean replay drew regional patrol row 4, which shared starts
+with authored objective row 6. Spark's combined 9772d4b5 / 7c90faf5
+separates the patrol and narrows the UNSC insertion trigger. On this
+candidate, the UNSC pair appeared after the Pelican landed and the
+guest exited normally. The tested Covenant lower-court Bank and
+Supply Store now open. The first host spawn died before deploying
+in the court occupied by both vacant Squad 02 bots. After respawn,
+native Deploy started the Squad 02 operation and removed its bots.
+Occupied Spirit seat 2 insertion opened the field objective and
+normal exit. Combat ended in a verified loss with the authored abort
+and Report Ready. Spark's 9ac3ef89 / 68c2922f follow-up relocates only the vacant
+Squad 02 patrol. On that exact pair the Covenant host used the
+selector to claim and vacate Squad 02, opened the Gear Bank and
+Supply Store with the rival patrol active, and used Deploy. After
+field loss, the owner read the loss debrief and the same player began
+operation 2, boarded seat 4 and flew a second occupied insertion after
+the empty Spirit returned. Successful objective completion, occupied
+recall, settlement and gear reissue remain open. Earlier 5b08b14d western-route boarding and
+field recall are confirmed. That recalled Spirit remained about
+8.3 units above the player with no legal seat offer.
+
+Native Linux64 direct-IP guest restart and same-profile rejoin passed
+in the same WSL2 stock round with online play disabled. An unsigned
+remote Extraction guest still gets a session-only stash. Durable
+remote Extraction persistence, a second occupied insertion and
+independent-computer verification remain open.
 [Post-run evidence](TEST_EVIDENCE.md#extraction-post-run-report-and-ground-redeployment).
 [Complete flight evidence](TEST_EVIDENCE.md#timberline-same-session-evacuation-and-gear-reissue).
 

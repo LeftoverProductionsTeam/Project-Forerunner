@@ -254,6 +254,132 @@ advance the insertion objective. Retain native trigger semantics
 and verify the revised route in a focused replay.
 [Complete UNSC replay](TEST_EVIDENCE.md#timberline-same-session-evacuation-and-gear-reissue).
 
+### Covenant western approach and isolated UNSC insertion correction
+
+Win64 7baf22c6 ran exact 5b08b14d / 492521c5 on a private two-peer
+LAN. The Covenant host started at (1314.544, 579.594, -14.350),
+followed the western strip and south rim, and reached the upper
+platform at z -14.350. Normal Use at selector 389 joined Squad 02.
+Use at Deploy 381 from (1318.793, 575.088, -14.350) deployed the
+same player. The Gear Bank 379 offered no Action on the tested
+upper approaches. The host boarded Spirit seat 8, inserted and
+exited at (1332.016, 558.926, -15.158). Control 387 accepted the
+call and the ten-second countdown completed. This pair has no
+native Squad 02 objective readiness binding.
+
+The recalled aircraft e8160002 held at center
+(1326.776, 560.677, -6.879) near an elevated rock shelf, about
+8.3 vertical units above the player. From ticks 16170 to 19110
+the motion dropped below 0.002 with throttle 0.325, up.k 0.995
+and no usable seat. Normal re-call acknowledged the input and
+left the hold unchanged. The compiled recall list is row 7
+pt_spirit_recall. Nearby authored targets are p1
+(1325, 565, -4.8) and p2 (1329.800, 560.741, -9.7).
+The live command index and contact surface were not logged.
+Use the exact runtime and map pins, host trace and matched
+skyward frame in build/extraction-covenant-western-5b08b14d and
+the static list in build/extraction-briefing-5b08b14d-encounter/spirit-recall-readback.txt.
+Return, banking and reissue did not occur on that pair.
+
+Spark's isolated MCC13 878c4fab / eef6a771 insertion candidate
+changed three native bytes outside the CRC. On Win64 7baf22c6
+the same UNSC boarding walk yielded only the regional patrol
+through tick 2580. Occupied seat 4 began at tick 2670. The mission
+pair first appeared at tick 3090 while the guest was still
+airborne inside the narrower volume. The guest landed and exited
+normally at (-30.049, 46.678, -17.076). The walking overlap is
+resolved on this pair. The landed-only gate requires the combined
+candidate. Inputs and exact receipts are under
+build/extraction-insertion-878c4fab.
+
+The combined Spirit return delivery is
+`D:/Spark Private Playtests/megaworld_19_extraction_spirit_return`,
+cache `9772d4b57f91de32e6cf0245d900ab8e86c273022ae8ed32801d3bfea8bd473b`
+and mode `7c90faf5ef6290f6c23e44d826ed0aa5434228d59ade64755ae40116c042a75d`.
+Its handoff combines the lower Covenant court, separate Timberland
+patrol, landed gates for both squads, Squad 02's two-Marine field
+objective and the 43877414 Spirit home approach. Verify the new
+objectives, court controls and actual Spirit recall and occupied
+return before using it for persistence acceptance. Preserve the
+accepted UNSC run on its previous exact pair.
+
+On this combined pair, Win64 7baf22c6 ran a private two-peer LAN match.
+The UNSC guest used native Deploy and boarded Pelican seat 4. The
+authored defenders f8ff0000 and f9020280 first appear at tick 10800
+near their two native starts, with the Pelican grounded, landed and at
+rest in BSP 0. Player 1 was still riding. Their ordinary exit followed
+with the ON FOOT notice. The earlier airborne objective start was
+absent on this run. The accepted UNSC full-loop receipt stays pinned
+to 5b08b14d / 492521c5.
+
+In BSP 11 the Covenant host reached Gear Bank 379 at
+(1322.036, 581.026, -15.554) and later used Supply Store 385 from
+(1322.097, 583.102, -15.574). Both opened their native UI. The first
+spawn (1324.252, 582.207, -15.540) took damage in the hub and died by
+tick 570 while using the bank. Both hostile Elite actors were present
+at tick 30, e812000b near (1325.927, 580.991, -15.704) and e80f0008
+at (1325.284, 584.882, -15.605). Native encounter row 8
+extraction_squad_02_bots has matching starts
+(1325.882, 580.806, -15.702) and (1325.285, 584.882, -15.606).
+Its authored team is Covenant, separate from the human field
+defenders in row 9. The log identifies the two hub actors and the
+damage timeline. A successful retry used Deploy 381 at
+(1322.055, 582.078, -15.551) after respawn. The runtime began Squad
+02 operation 1 and removed only its vacant squad bots. The separate
+selector's Use action was unverified from the tested east approach.
+Approaching the Spirit from (1323.000, 581.267, -15.476) offered
+seat 2 at a native distance of 0.883 units. Normal Action boarded
+seat 2 by tick 17520. The Spirit inserted in BSP 11 and issued
+the LANDED cue before the field pair 81680008 and 816b000d first
+appeared at tick 18360. The host disembarked normally at
+(1329.454, 555.537, -15.230). Both Marines were still alive when
+the host died in the ensuing combat. The authored abort callback,
+RUN LOST, SQUAD 02 READY and REPORT READY all fired. Successful
+readiness, occupied evacuation, settlement and reissue stay open.
+The pins, host trace and terminal frames are in
+build/extraction-combined-9772d4b5.
+
+Spark's sheltered-court follow-up
+`D:/Spark Private Playtests/megaworld_19_extraction_sheltered_court`
+has cache `9ac3ef899ee07b157938fee8974651534e37de0ca3d08bf8760f6438ce04b05a`
+and mode `68c2922fe676ed6d26275e9c8565df3cf0db86b1461725e54953a0694139e5aa`.
+It moves only vacant Squad 02's native starts, move and firing
+positions to the west route. Win64 7baf22c6 on this exact follow-up
+verified the native Squad Selector at (1321.825, 584.172, -15.627).
+The Covenant host joined Squad 02, removing both bots, then left
+through the same selector. The bots respawned and patrolled around
+X 1308 while the host opened Supply Store 385 and Gear Bank 379
+and kept full health and shields. Deploy 381 then started Squad 02
+and removed its bots again. The operator accidentally threw a
+grenade during the first bank approach while the panel was closed.
+That self-inflicted death preceded the successful native control
+checks. Both players stayed in the private match. After a later
+occupied Spirit insertion, field combat produced the ordinary lost
+run and authored abort. The owner reopened the bank and read Report
+with one death, zero completed objectives and zero credits. A second
+physical Deploy began Squad 02 operation 2. The empty Spirit returned
+to the hub and was landed at center (1323.752, 574.969, -13.956) at
+tick 12510. Normal Action from (1324.368, 579.716, -15.660)
+boarded seat 4 at tick 14490 and the same hull took that player on
+a second occupied insertion. Seat 4 exited at
+(1330.477, 557.172, -15.176). The player still had full health and
+0.88 shield at tick 15690 and was dead by tick 15720. The second
+authored abort and loss report fired, and the guest remained in BSP 0.
+Successful objective clearance and occupied evacuation still need a
+replay. The observed deaths interrupted the field attempts before
+recall and provide no current Spirit recall result.
+See build/extraction-sheltered-9ac3ef89/court-controls.png,
+court-bank.png and court-report.png with host.log and pins.json.
+
+Stock Carousel on Linux64 f02054ef in WSL2 passed direct-IP dedicated
+rejoin in the same round with online play disabled and the same saved
+profile. As of Win64 7baf22c6, private Extraction uses session-only gear
+for unsigned remote guests. Direct IP and the player display name
+currently select no durable remote stash. A locally hosted player
+opens their local saved profile stash. Durable authenticated remote
+persistence remains an independent acceptance gate. See
+build/wsl-direct-ip-dedicated-live-rejoin/receipt.json.
+
 ### Retained passenger hold evidence
 
 The retained Passenger Hold cache `38674660` / `53bb4657` has a usable
