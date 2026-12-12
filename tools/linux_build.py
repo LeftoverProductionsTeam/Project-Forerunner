@@ -347,7 +347,8 @@ def ffmpeg_build(n: Writer, name: str, root: Path, cc: str, target_os: str, arch
     n.build(outputs=[*archives, stamp], rule=f"{name}_ffmpeg",
             implicit=[Path("tools/ffmpeg_build.py"), *([sysroot_stamp] if sysroot_stamp else [])])
     # (the sources include FFmpeg's headers, the generated ones among them)
-    cflags = ["-DHALO_BINK_FFMPEG", f"-I{root / 'src'}", f"-I{root / 'build'}"]
+    source = (root / "build" if target_os == "linux" else root) / "src"
+    cflags = ["-DHALO_BINK_FFMPEG", f"-I{source}", f"-I{root / 'build'}"]
     # (FFmpeg's libraries call each other's symbols: the group is what a static
     # link needs to resolve them in one pass; Apple's linker needs none)
     link = ([str(archive) for archive in archives] if not group

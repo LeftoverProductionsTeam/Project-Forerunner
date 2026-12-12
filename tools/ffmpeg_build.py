@@ -87,18 +87,21 @@ def run(command, **kwargs):
     subprocess.run([str(part) for part in command], check=True, **kwargs)
 
 
-def fetch(root):
-    """the FFmpeg source, once"""
-    source = root / "src"
+def fetch(root, source):
+    """Keep one copy of the pinned FFmpeg source."""
     if (source / "configure").is_file():
-        return source
+        return
+    cached = root / "src"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    if source != cached and (cached / "configure").is_file():
+        cached.rename(source)
+        return
     archive = download.DOWNLOADS / f"ffmpeg-{FFMPEG_VERSION}.tar.xz"
     print(f"{Path(__file__).name}: FFmpeg {FFMPEG_VERSION} ({archive.name})")
     download.fetch_file(FFMPEG_URLS, archive, FFMPEG_SHA256)
     with tarfile.open(archive) as tar:
         tar.extractall(root)
     (root / f"ffmpeg-{FFMPEG_VERSION}").rename(source)
-    return source
 
 
 def main():
@@ -116,17 +119,21 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     sysroot = Path(sysroot_argument).resolve() if sysroot_argument else None
 
-    source = fetch(root)
-    print(f"ffmpeg_build.py: FFmpeg {FFMPEG_VERSION} in {source} ({target_os}, {arch})")
-
     build = root / "build"
+    # FFmpeg configure accepts a physical src directory within its working
+    # directory. GNU make can then use relative paths, even in a checkout
+    # whose path contains spaces.
+    local_source = target_os == "linux"
+    source = (build if local_source else root) / "src"
+    configure_program = Path("src/configure") if local_source else source / "configure"
     # (the port's own target, and against its system root when it has one, so
     # that the libraries are the ones the build links to)
     sysroot_flags = []
     if sysroot:
         multiarch = "i386-linux-gnu" if arch == "x86" else f"{arch}-linux-gnu"
-        sysroot_flags = [f"--sysroot={sysroot}", "-isystem", f"{sysroot}/usr/include/{multiarch}",
-                         "-L", f"{sysroot}/usr/lib/{multiarch}"]
+        sysroot_path = os.path.relpath(sysroot, build) if local_source else str(sysroot)
+        sysroot_flags = [f"--sysroot={sysroot_path}", "-isystem", f"{sysroot_path}/usr/include/{multiarch}",
+                         "-L", f"{sysroot_path}/usr/lib/{multiarch}"]
     windows = target_os in ("win32", "win64")
     # (Windows: LLVM's archiver, and lld for configure's test programs, as the
     # game links)
@@ -139,7 +146,7 @@ def main():
         windows_tools = [f"--ar={bin_dir / 'llvm-ar'}", f"--nm={bin_dir / 'llvm-nm'}",
                          f"--ranlib={bin_dir / 'llvm-ranlib'}", f"--strip={bin_dir / 'llvm-strip'}"]
     link_flags = ["-fuse-ld=lld"] if windows else []
-    configure = [source / "configure",
+    configure = [configure_program,
                  f"--prefix={msys_path(root / 'out') if windows else root / 'out'}",
                  f"--target-os={target_os}", f"--arch={arch}", "--enable-cross-compile",
                  f"--cc={compiler}",
@@ -172,7 +179,11 @@ def main():
     if stamp.is_file() and stamp.read_text() != "\n".join(str(part) for part in configure):
         # (the options changed: the whole build starts over, generated sources
         # such as libavcodec/codec_list.c among them)
+        if local_source and source.is_dir() and not source.is_symlink():
+            source.rename(root / "src")
         shutil.rmtree(build)
+    fetch(root, source)
+    print(f"ffmpeg_build.py: FFmpeg {FFMPEG_VERSION} in {source} ({target_os}, {arch})")
     if not (build / "config.h").is_file():
         build.mkdir(parents=True, exist_ok=True)
         with open(root / "configure.log", "w") as log:

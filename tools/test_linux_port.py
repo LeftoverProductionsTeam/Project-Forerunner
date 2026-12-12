@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tools import linux_appimage, linux_build, linux_link_check, linux_msvc_semantics, linux_sysroot
+from tools import ffmpeg_build, linux_appimage, linux_build, linux_link_check, linux_msvc_semantics, linux_sysroot
 
 # for tests that compile for the Linux target (and run what they build)
 linux_host_only = pytest.mark.skipif(not sys.platform.startswith("linux"),
@@ -205,6 +205,36 @@ def test_appimage_resolves_versioned_library_in_path_with_spaces(tmp_path, monke
     library.unlink()
     with pytest.raises(RuntimeError, match="could not resolve libSDL3"):
         linux_appimage.libraries_needed(binary)
+
+
+@linux_host_only
+def test_linux_ffmpeg_uses_its_physical_relative_source_directory(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout with spaces"
+    root = checkout / "build/linux64/ffmpeg"
+    build = root / "build"
+    sysroot = checkout / "build/linux64/third_party/sysroot"
+    write(root / "src/configure", "pinned source")
+    monkeypatch.setattr(sys, "argv", ["ffmpeg_build.py", str(root), "--target-os", "linux",
+                                     "--arch", "x86_64", "--sysroot", str(sysroot)])
+    configured = []
+
+    def run(command, *, cwd, **_options):
+        assert cwd == build
+        if command[0] == Path("src/configure"):
+            configured.append(command)
+            assert "--sysroot=../../third_party/sysroot" in " ".join(map(str, command))
+            assert (cwd / "src/configure").read_text() == "pinned source"
+            write(cwd / "config.h", "configured")
+        else:
+            for library in ffmpeg_build.LIBRARIES:
+                write(cwd / library / f"{library}.a", "")
+    monkeypatch.setattr(ffmpeg_build, "run", run)
+
+    ffmpeg_build.main()
+    assert not (root / "src").exists()
+    assert len(configured) == 1
+    assert (build / "src/configure").is_file()
+    assert not (build / "src").is_symlink()
 
 
 # ---------- game sources
