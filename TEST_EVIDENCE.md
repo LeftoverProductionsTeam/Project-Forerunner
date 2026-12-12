@@ -20,6 +20,16 @@ the resulting positions. See `build/wind-checkpoint-d40-lan`.
 The stock run covers native checkpoint transitions. The reported
 Halo CE Overhaul 2.0 cache remains a separate compatibility fixture.
 
+Local c38d24ed47 adds ownership to the native wind cache. The two
+added regression cases reproduced the old vector from another BSP
+when the new palette slot used either the same or a different wind tag.
+The sampler now waits for the new BSP's wind tick and handles an
+unloaded BSP. Eight focused cases passed. Windows64 executable
+`336079fc7a0e872a8ac8ea3a37eb26f818811ddf3c46dd9efeedb864a1a68d90`
+repeated the native D40 checkpoint check with both peers entering BSP 1
+at tick 570, restoring BSP 0 at tick 810 and moving afterward.
+See `build/wind-bsp-unload-checkpoint-lan`.
+
 ## Native allied weapon exchange
 
 Win64 SHA-256 `b7628331946cf662040823319ab7ee89e5652eaed3413f3cfc3a9ab0fc2680c5`
@@ -39,8 +49,19 @@ Local receipts are in `build/allied-exchange-verified-lan/` and
 `build/allied-exchange-guest-lan/`. Forty-four focused checks passed
 across the allied exchange, ordinary co-op pickup and native seat
 suites. They cover mixed weapon classes, preserved ammunition,
-and denial of invalid or stale offers. A live mixed-class trade and
-repeated trades under active combat remain unverified.
+and denial of invalid or stale offers.
+
+The mixed-class check used the same stock B30 cache with Win64 SHA-256
+`edb3546412231060c721f390ed1f7c8fb06c49f57ba92e23ed518ed5088759c6`.
+After the existing AI update pause, the host walked to a loose Needler
+and held Action. By tick 2940 both peers showed Needler 1003 on the
+player and the former assault rifle 914 unowned and settled. The host
+approached a Marine, stopped and held Action while the offer stayed
+visible. From tick 3570 to 3720 the Marine received Needler 1003 and
+the host received assault rifle 9. Both peers agreed on each owner
+and the original rifle remained on the ground. Raw logs and the
+ownership receipt are in `build/allied-exchange-mixed-stable-lan`.
+Repeated trades under active combat remain open.
 
 ## Tracked magazine reload and Vive frame intervals
 

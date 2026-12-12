@@ -250,11 +250,13 @@ remain in scope.
   Native allied weapon exchange is opt-in. On stock Silent Cartographer,
   the normal hold action exchanged two assault-rifle instances with a
   Marine when either peer initiated. Both local peers agreed on the
-  resulting owners. Mixed weapon types passed targeted engine checks.
-  [Gameplay and scope](TEST_EVIDENCE.md#native-allied-weapon-exchange).
-  The Chupathingy wind-palette guard is integrated. The engine cases
-  reproduce the two prior failures and stock D40 restored a different
-  BSP on both LAN peers. [Evidence](TEST_EVIDENCE.md#weather-palette-across-a-checkpoint-revert).
+  resulting owners. A native host Needler-for-rifle trade also passed
+  on both peers after an ordinary ground pickup and dropped-rifle
+  settlement. [Gameplay and scope](TEST_EVIDENCE.md#native-allied-weapon-exchange).
+  The wind-palette guard now checks which BSP produced the cached sample.
+  Focused stale and missing palette cases passed, and stock D40 restored
+  a checkpoint in another BSP on both peers.
+  [Evidence](TEST_EVIDENCE.md#weather-palette-across-a-checkpoint-revert).
 - **Vulkan warm-cache writes.** The compatible Chupathingy backport stopped
   replacing identical driver blobs. A matched Blood Gulch replay verified
   68 unchanged cache files and replacement of three stale entries. Cold
