@@ -2,6 +2,16 @@
 
 ## OpenXR heading and independent grip
 
+Win64 `2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`
+adds one 25 ms support-controller cue on the accepted grip edge.
+The existing OpenXR input and render suites passed 171 cases, including
+handedness, stock and authored grips, misses and repeated eye sampling.
+See build/vr-support-feedback.log and build/vr-support-win64.log.
+The stub checks requests. Confirm physical output and timing in the
+grouped headset run with Spark's vr_approach.map
+`6a61d147e07cbfa63cb9bcab534f6970a189aae9936d0f538de311fc15889149`.
+Spark reports the solo Rally and Exit result separately.
+
 Windows64 `81680685611429cc561db7c345572a432f00e3074f9833bd1640e31573d9d029`
 includes the co-op HUD fixes and controller correction. Both stick layouts,
 an invalid axis and a missing magazine node reproduced an inherited eject

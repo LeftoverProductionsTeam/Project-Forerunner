@@ -7052,6 +7052,10 @@ Two Hands enabled, the existing brace accepts a support squeeze within
 stock reach remains available for missing or invalid markers. A stale
 authored pose cannot reattach the brace. Native weapon classification,
 reload priority, aim blending and multiplayer outputs still apply.
+A successful new grip on either the stock reach or the marker gives
+the support controller one short pulse through the focused OpenXR
+session. No new action, cache field or network message is required.
+Missing the grip and holding a squeeze produce no extra feedback.
 
 No marker or version change is needed for the OpenXR heading and grip
 correction. Coincident grips (4 cm or closer) release a brace and require

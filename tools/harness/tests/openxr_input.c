@@ -91,7 +91,7 @@ static struct weapon_datum reload_weapon;
 static struct weapon_datum stowed_weapon;
 static enum stowed_weapon_mount stowed_mount;
 static short next_weapon;
-static int haptic_calls;
+static int haptic_calls, last_haptic_hand = -1;
 static struct object_datum offered,held_weapon,offered_vehicle,offered_device;
 struct unit_seat {char marker_name[32];};
 struct unit_definition {struct {struct {short count;struct unit_seat contents;} seats;} unit;};
@@ -138,7 +138,7 @@ static long unit_inventory_get_weapon(long handle,short slot){return slot==1?90:
 static struct weapon_datum *weapon_try_and_get(long handle){return handle==90?&stowed_weapon:handle==88?&reload_weapon:NULL;}
 static struct weapon_definition *weapon_definition_get(long handle){return &reload_definition;}
 static enum stowed_weapon_mount weapon_stowed_mount(struct weapon_definition *definition){return stowed_mount;}
-static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_calls++;}
+static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_calls++;last_haptic_hand=hand;}
 static int global_current_collision_user_depth,global_current_collision_users[8];
 static BOOL openxr_mirrored_draws;
 static unsigned long config_changes(void){return 0;}
@@ -573,6 +573,7 @@ int main(int argc, char **argv)
     for(i=0;i<5;i++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
    input.hand[offhand].squeeze=1;
    now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
+   CHECK(haptic_calls==expected&&(!expected||last_haptic_hand==offhand),"marker feedback differed from actual grip");
    CHECK(stereo.support_held==expected,"authored support reach or stock fallback differed");
    return 0;
   }
@@ -587,6 +588,7 @@ int main(int argc, char **argv)
    for(i=0;i<8;i++) {
     vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);prepare_weapon_camera(&base,&input);
    }
+   CHECK(haptic_calls==1&&last_haptic_hand==offhand,"duplicate sample repeated grip feedback");
    CHECK(stereo.support_weight==before,"same-tick/eye calls advanced support blend");return 0;
   }
   for(i=0;i<8;i++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
@@ -594,9 +596,11 @@ int main(int argc, char **argv)
    CHECK(!stereo.support_weight&&!stereo.support_held,"out-of-reach squeeze braced a weapon");
    input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
    now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
+   CHECK(!haptic_calls,"missed squeeze produced feedback");
    CHECK(!stereo.support_weight,"held failed squeeze attached when moved into range");return 0;
   }
   prepare_weapon_camera(&base,&input);
+  CHECK(haptic_calls==1&&last_haptic_hand==offhand,"brace feedback must reach only the support hand once");
   CHECK(stereo.support_held&&stereo.support_weight==1&&sinf(facing.yaw)<-.15f&&
    stereo.weapon_camera_valid&&stereo.weapon_camera.forward.j<-.15f,"native aim and weapon posing did not share two-hand direction");
   if(!strcmp(case_name+8,"loop")||!strcmp(case_name+8,"left")||!strcmp(case_name+8,"held"))return 0;

@@ -507,6 +507,9 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 		}
 		else if (along > 0.08f && along < 0.70f && across < 0.18f)
 			stereo.support_held = TRUE;
+		/* Confirm only a newly accepted grip, once across both eyes. */
+		if (stereo.support_held)
+			vr_openxr_haptic(offhand, 0.3f, 0.025f);
 	}
 	seconds = (real)elapsed / TICKS_PER_SECOND;
 	if (stereo.support_held)
