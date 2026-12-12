@@ -4,19 +4,22 @@ Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSI
 
 ## Current integration evidence
 
-The grounded Covenant Gear Bank and Squad 02 selector passed ordinary
-Action on exact private pair 29de5d41 / 492597e3 with a separate UNSC LAN
-peer. Mission readiness and the full bank/reissue loop have their own
-candidate gates. Keep the [Spark map pins and outstanding repairs](SPARK_INTEGRATION_CONTRACT.md#private-megaworld-acceptance-candidates)
-with the recorded traversal evidence. Black Echo still needs the authored
-completion and named successor after the accepted recovery and replay.
-Authenticated restart needs independent authorized profiles. The next
-live Forge editor-to-peer check and regional Machinima importer check
-retain their own Spark dependencies.
+The [feature limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
+and [owner checks](KNOWN_LIMITATIONS.md#owner-verification) remain the release
+gates. The rows below reconcile the current branches of evidence with the
+historical milestones retained in this ledger.
 
-Optional [OpenXR controller melee](SPARK_INTEGRATION_CONTRACT.md#optional-controller-melee)
-now enters the native action path. Automated input coverage and the
-desktop co-op smoke are separate from tracked hardware acceptance.
+| Requirement | Verified scope and remaining gate |
+| --- | --- |
+| Classic fidelity, effects, audio and physics | Stock Timberland mip fidelity, the tested Spartan reflection pose, Ice Fields relights on their exact caches, stock positional audio and optional Elite ragdolls have native receipts. Restored Zombie terrain and directional lightmaps need their respective reference and authored fixture. Wider material, audio and custom rig parity and sustained pacing remain open. |
+| Independent BSP residency and synchronized combat | Ice Fields and Death Island have exact foot and occupied vehicle receipts with another peer resident in BSP 0. Native regional actors, weapon damage, vehicles and retained equipment work on the pinned routes. The compact cache still needs its own two-way traversal and simultaneous populated-region coverage, including projectiles, animation and environmental ownership. The lower Carousel deck needs corrected collision winding. |
+| Adjacent BSP frame pacing | On Death Island 504a21e4, loading-screen preparation submitted all 89 learned Vulkan recipes. The new controlled foot crossing still spent over 130 ms in bgfx commands before submission with or without the recipes. Keep resource submission and retirement separate from Ice Fields' host simulation spike. [Matched-route evidence](TEST_EVIDENCE.md#death-island-loading-screen-pipeline-replay). |
+| Campaign, checkpoints and recovery | Stock Silent Cartographer proves letterbox, cameras, dialogue and LAN checkpoint recovery. Black Echo 85ece60a proves insertion and post-recovery objective replay to the facility. Clean completion, the guest animation and the named successor remain open. |
+| Extraction | The released ground preview and exact UNSC occupied settlement and redeployment receipts stand. The separate Covenant route proves bank, reissue and second boarding. Repeat insertion still needs authored clearance. Grounded 29de5d41 proves Gear Bank and Squad 02 selection; its fixture leaves readiness and the full evacuation and reissue loop open. [Exact Spark map gates](SPARK_INTEGRATION_CONTRACT.md#private-megaworld-acceptance-candidates). |
+| Zombie Apocalypse and Firefight | Preserve original Zombie compatibility and the bounded Enhanced 4f916e2b cooperative loop. Firefight proves authored waves and stock B40 runtime waves through 12 enemies with scoring, resupply and outcomes. Broader wave load and reconnect acceptance remain open. |
+| Forge, Machinima and Spark | Native LAN Forge HMV placement, guest edits and restore passed on the recorded fixtures. Native Camera Review crosses regions. Compiled Spark-to-peer Live Link and importer handling of HREC record 21 remain open. Existing discovery, private launch and native cache readback remain the creator paths. |
+| Advanced character and OpenXR interaction | Stock static holsters, native ally exchange and optional ragdolls have bounded acceptance. Extended occupied-seat transfer needs a compatible authored seat and ejection fixture. Native dual wielding remains missing. The OpenXR hand, reload and opt-in melee work has automated coverage. Physical Vive locomotion and aim have bounded evidence. Eye-aligned scopes and tracked grenade aiming still need implementation. Physical regrip, reload and vehicle controls and sustained mixed-peer pacing need hardware acceptance. |
+| Dedicated play, persistence and compatibility | Windows and Linux WSL2 have native map admission and same-computer session recovery evidence, including direct-IP restart into a continuing match. Stock and Spark caches retain their native format and resource checks. Two-profile authenticated objective and inventory restart, independent computers and community-server coverage remain open. |
 
 ## Win64 owner review checkpoint
 

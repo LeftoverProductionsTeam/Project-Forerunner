@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## MCC invalid modifier shader diagnostics
+
+Win64 57d8ba6ddbeae8c801c20deb99d532b08417abc74d54addd9eae2d8436b6782a
+uses the Chupathingy warning fix with per-map tag-slot tracking. The
+production-code fixture covered 64 distinct invalid shaders, 1,000 repeated
+draw reports, a high tag slot, two objects sharing the same shader, and
+reuse of the same slot after a map change. The renderer and shader-key
+suites passed 26 checks with four architecture-specific skips.
+
+Stock Chill Out 81819e9d passed native LAN on the same binary with a
+Classic OpenGL host and D3D11 guest. The comparator matched 33 seconds at
+zero tick offset and measured 0.089 units maximum pair separation, no
+mismatched seconds and no client corrections. Spark capability discovery
+also succeeded. See build/modifier-shader-stock-lan and
+build/modifier-shader-focused.log. The affected upstream Workshop maps
+were not replayed.
+
+
 ## Scripted Escape at the Extraction Gear Terminal
 
 The test-input keyboard now passes through the same held-key filter as
@@ -2284,6 +2302,28 @@ Fields host simulation spike. The comparison does not establish a
 general frame-time reduction or a hitch-free crossing. Evidence is in
 build/region-pacing-native-pairs/before and
 build/region-pacing-manual-after/after.
+
+### Death Island loading-screen pipeline replay
+
+Two fresh Win64 Vulkan LAN profiles ran the same foot route from
+BSP 0 through the short seam into BSP 3 and back. A second peer stayed in
+BSP 0 in the Warthog driver seat. Both runs used cache 504a21e4, executable
+733bfece, 960×720 and the 100 fps cap. The prepared run seeded only the
+two peers' learned recipe lists, deduplicated to 89 recipes. All 89
+submitted at the loading screen. The app pipeline caches started empty;
+the system driver cache was retained. Both outbound transfers occurred
+at (-205.597, 490.310, -23.882), and the reverse crossings differed by
+less than 0.01 units.
+
+The first host transfer frame took 231.5 ms cold and 209.3 ms prepared.
+The bgfx commands before submission consumed 134.3 and 132.4 ms. Both
+runs retired over 1,000 Vulkan allocations a few frames later. Session
+ages and the parked Warthog position varied. The preparation covers
+learned keys, and this exact first-entry hitch remains. The leading
+stall in both runs is resource work ahead of Vulkan submission. Neither
+run isolates which bgfx command type accounts for that cost. See the
+paired logs and pins under build/region-pipeline-preparation-lan/cold and
+build/region-pipeline-preparation-lan/prepared-route.
 
 ### Vulkan vertex expiry and present stalls
 

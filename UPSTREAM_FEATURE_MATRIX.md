@@ -128,6 +128,31 @@ OpenCE and Fractum still point to the earlier reviewed tips.
   [a110df6c](https://github.com/ChupathingyCE/chupathingyce/commit/a110df6c99154b5766331a41bbf99011c621a841)
   targets growing tables. Forerunner currently uses static tables here.
 
+### Chupathingy follow-up at c6c40bdd
+
+OpenCE d75a850e, GoatH1/OpenH1 6a9a51f5 and Faber 2b1f63ff still
+resolve to the reviewed heads. Chupathingy advanced from 9f49b09a
+to [c6c40bdd](https://github.com/ChupathingyCE/chupathingyce/commit/c6c40bddcbd998f1c18b2927d2812a2e494a2fee).
+
+- [6c06b0e7](https://github.com/ChupathingyCE/chupathingyce/commit/6c06b0e7dbfe4790ceb183b6c220aea7c239d0f1)
+  identified an error written on every draw in some MCC Workshop campaigns.
+  Its GPL-3.0 diagnostic gating is integrated with a native tag-slot bitset
+  cleared on map load. The same invalid modifier falls back to the regular
+  object draw. Spark can use the reported shader name, type and object tag.
+- [0bfbd8f2](https://github.com/ChupathingyCE/chupathingyce/commit/0bfbd8f29d8c1e2686baeb946b63f64b9376a598)
+  makes batches of pipelines in parallel through a renderer callback
+  absent from Forerunner's pin. Its memory branch also updates renderer
+  resource ownership. Both require dependency and lifetime validation,
+  including Classic and OpenRemix, before integration.
+- [b33fd797](https://github.com/ChupathingyCE/chupathingyce/commit/b33fd7970b3002ec0fd113bcc535d09e585bee08)
+  binds valid volume textures when warming plasma-effect pipelines.
+  Forerunner's current warm path excludes plasma-model keys. Retain the
+  upstream fix if compatible volume preparation is later enabled.
+- [22e12cd9](https://github.com/ChupathingyCE/chupathingyce/commit/22e12cd920452d13ff1974dc66f2615f99d25ccc)
+  allows one safe player to anchor an online checkpoint. Compatibility
+  with independent regional residency and Extraction recovery must be
+  established before changing Forerunner's native save eligibility.
+
 ## 10 December rendering, lighting and AI placement review
 
 Compared Forerunner `c00719eafd` with [Chupathingy `ca96c447`](https://github.com/ChupathingyCE/chupathingyce/commit/ca96c4478f9a0cfdd8629bb8045a640d60b7728f),

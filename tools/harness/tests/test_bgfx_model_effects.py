@@ -28,6 +28,10 @@ def generated(fault=None):
     for name in ['plasma_model_emit_uniform', 'plasma_model_emit_pixel']:
         code += '\n' + function(effects, name)
     code += '\n' + function(read('port/linux/src/nv2a_psh.c'), 'model_lighting')
+    objects = read('source/render/render_objects.c')
+    reported = next(line for line in objects.splitlines() if line.startswith('static unsigned char invalid_modifier_reported['))
+    code += '\n'.join(['\n' + reported, function(objects, 'render_objects_initialize_for_new_map'),
+                       function(objects, 'render_object_report_invalid_modifier')])
     for name in ['prep_start', 'prep_collect']:
         code += '\n' + function(prep, name)
     if fault:
@@ -38,7 +42,7 @@ def generated(fault=None):
 @pytest.mark.parametrize('case', ['pixel', 'vertex', 'pending-vertex', 'pending-pixel', 'failed-link',
                                  'native-fallback', 'capabilities', 'startup-failure', 'missing-fields',
                                  'one-slot', 'invalid-volume', 'shader-vulkan', 'shader-metal', 'shader-d3d11',
-                                 'preparation'])
+                                 'preparation', 'modifier-logging'])
 def test_model_effects(case):
     status, output = run(build('bgfx_model_effects', generated()), case)
     assert status == 0, output

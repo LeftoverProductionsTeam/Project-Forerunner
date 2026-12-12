@@ -203,6 +203,9 @@ static struct
 	boolean collect;
 } port_shadow_windows[PORT_SHADOW_WINDOWS];
 
+/* Modifier shader tags are stable until the map changes. */
+static unsigned char invalid_modifier_reported[(UNSIGNED_SHORT_MAX + 1) / 8];
+
 /* render_object_shadows' start: this frame's threshold from the last
 frame's shadows, and their list emptied for this one's */
 static void port_shadow_limit_begin(
@@ -440,6 +443,7 @@ void render_objects_initialize_for_new_map(
 	short window;
 	/* port: no previous map's crowd/threshold or frame identity survives. */
 	csmemset(port_shadow_windows, 0, sizeof(port_shadow_windows));
+	csmemset(invalid_modifier_reported, 0, sizeof(invalid_modifier_reported));
 	for (window = 0; window < PORT_SHADOW_WINDOWS; window++)
 		port_shadow_windows[window].frame = NONE;
 	data_make_valid(cached_object_render_states);
@@ -956,6 +960,21 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 	}
 }
 
+/* ChupathingyCE 6c06b0e7db (GPL-3.0): report the invalid modifier once.
+ * Bound the lookup by the native tag slot and clear it at each map load. */
+static void render_object_report_invalid_modifier(long shader_index, long object_definition_index, short type)
+{
+	unsigned int slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(shader_index);
+	unsigned char mask = (unsigned char)(1U << (slot % 8));
+	unsigned char *entry = &invalid_modifier_reported[slot / 8];
+
+	if (*entry & mask)
+		return;
+	*entry |= mask;
+	error(_error_silent, "### ERROR invalid modifier shader %s (type %d) on %s: drawn without it",
+		tag_get_name(shader_index), type, tag_get_name(object_definition_index));
+}
+
 static void render_object_list(
 	struct object_render_data *data,
 	struct render_model_effect const *parent_model_effect,
@@ -1092,10 +1111,8 @@ static void render_object_list(
 						}
 						else
 						{
-							error(
-								_error_silent,
-								"### ERROR invalid modifier shader",
-								model_effect.modifier_shader->base.type);
+							render_object_report_invalid_modifier(definition->object.modifier_shader.index,
+								object->definition_index, model_effect.modifier_shader->base.type);
 							model_effect.modifier_shader = NULL;
 						}
 					}

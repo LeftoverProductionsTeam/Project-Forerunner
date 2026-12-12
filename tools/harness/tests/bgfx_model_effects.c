@@ -118,7 +118,24 @@ static void glAttachShader(GLuint program,GLuint shader){(void)program;(void)sha
 static void glLinkProgram(GLuint program){(void)program;abort();}
 static int xgpu_program_finish(GLuint program,BOOL wait){(void)program;(void)wait;abort();}
 static void prep_gl_take(struct prep_pending *p,BOOL linked){(void)p;(void)linked;abort();}
+/* Native modifier diagnostics and map reset share the production helpers. */
+#define UNSIGNED_SHORT_MAX UINT16_MAX
+#define PORT_SHADOW_WINDOWS 4
+#define csmemset memset
+static struct { long frame; } port_shadow_windows[PORT_SHADOW_WINDOWS];
+static int cached_object_render_states, modifier_reports;
+static void data_make_valid(int state) { (void)state; }
+static const char *tag_get_name(long index) { return index == 9 ? "object" : "modifier"; }
+enum { _error_silent };
+static void modifier_error(int level,const char *format,...)
+{
+ (void)level;
+ (void)format;
+ modifier_reports++;
+}
+#define error modifier_error
 #include "under_test.inc"
+#undef error
 static void shader_case(const char *name)
 {
  bg_vulkan=!strcmp(name,"shader-vulkan");bg_d3d11=!strcmp(name,"shader-d3d11");
@@ -138,6 +155,19 @@ static void shader_case(const char *name)
 int main(int argc,char **argv)
 {
  const char *case_name=argc>1?argv[1]:"";DWORD instruction=42;
+ CASE("modifier-logging"){
+  render_objects_initialize_for_new_map();
+  for(int tag=1;tag<=64;tag++) render_object_report_invalid_modifier(tag,9,3);
+  for(int draw=0;draw<1000;draw++) render_object_report_invalid_modifier(draw%64+1,9,3);
+  CHECK(modifier_reports==64,"invalid modifier warning was repeated or left unreported");
+  render_object_report_invalid_modifier(0x1234fffe,9,3);
+  render_object_report_invalid_modifier(0x1234fffe,10,3);
+  CHECK(modifier_reports==65,"highest tag slots or shared shader failed");
+  render_objects_initialize_for_new_map();
+  render_object_report_invalid_modifier(1,9,3);
+  CHECK(modifier_reports==66,"the previous map suppressed a reused tag slot");
+  return 0;
+ }
  if(!strncmp(case_name,"shader-",7)){shader_case(case_name);return 0;}
  CASE("capabilities"){
   caps.limits.maxTextureSamplers=7;bg_model_effects_start();CHECK(!bg_model_effects_supported()&&!uniform_creates&&!texture_creates,"exceeded sampler budget");

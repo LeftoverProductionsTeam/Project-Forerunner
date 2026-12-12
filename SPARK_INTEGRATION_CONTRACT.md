@@ -2531,6 +2531,12 @@ Do not bind a Spark client to private C pointers, chat-command payloads or an
 unversioned debug console. Do not infer feature negotiation or undo support from
 the ability to launch a process.
 
+An invalid modifier shader in a native playtest reports its shader tag,
+type and object tag in the normal runtime log, once per shader in the
+loaded map. The existing object draw continues with its regular material.
+Use the named modifier field for authoring diagnosis. Shader log output
+requires no new cache field or discovery revision.
+
 ## Actual Firefight integration boundary
 
 | Operation / input | Current support |
