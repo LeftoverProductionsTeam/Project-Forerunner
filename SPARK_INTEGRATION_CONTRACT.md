@@ -402,6 +402,33 @@ pins.json. Occupied evacuation, settlement and reissue remain open.
 
 #### Covenant recall, same-player settlement and second insertion
 
+**Repeat Spirit list 6 blocked before field landing.** Private
+megaworld_19_extraction_repeat cache
+`e733870803f20c06343509a248e6463187abda40a8dfaa6168de1ae57a51537e`,
+mode `0039f561153875a443bf698c99776b3bce57e114491f75e09bdad740b213033c`,
+Win64 `2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`.
+Local private LAN, Vulkan host, OpenGL guest. Normal Covenant body,
+authored roster and ordinary controls. First host start
+(1324.246,583.251,-15.610) failed to reach Deploy. See tree view
+16958 and aircraft view 06140 in build/spirit-repeat-e7338708/host.
+Check player clearance here. No individual biped contact attribution.
+
+The fresh start (1323.000,581.250,-15.477) reached control 381 and
+boarded e81a0002 seat 2. See build/spirit-repeat-e7338708-court
+for exact pins, both named logs, inputs, window15455 and host.debug.txt.
+Departure brushed 6077 and cleared. Pilot advanced #2→#3→#4→#5.
+Last command #5 go to p2 keep_moving, radius 3.10. Review the turn
+before p2 (1331.800049,556.25,-5.4). Nearest sampled origin, tick
+3330 (1336.085,554.860,-5.421), was 4.505 away. The hull overshot
+to (1340.113,555.516,-6.718) at 3510. First logged subsequent
+contacts on 2787/3814/1565 at 3660/3840/4020. At 4710 left arm
+front (1328.1440,554.2662,-10.7390) against 2787 depth 0.2135,
+left arm mida (1329.5270,553.7453,-11.2065) against 3814 depth
+0.2478 and lower point (1335.2533,554.0120,-14.2258) against 1565
+depth 0.0486. Still seated at 6060 (1332.023,555.023,-11.629),
+ground 1, landed 0, up 0.945, throttle 0.172. No field release,
+objective or bank on this revision. Preserve the earlier acceptance below.
+
 Private `megaworld_19_extraction_recall` cache
 `bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8`,
 mode `eaafcc2a807edf623e89500b76c965cb4f737adef9ed07ae828c2aa94da2a4c6`,
