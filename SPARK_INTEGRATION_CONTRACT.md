@@ -294,19 +294,25 @@ friendly defense, author the friendly and hostile squads and their
 defense gate. Preserve ordinary enemy encounters and settlement.
 The local host terminal now has an Inventory tab for carried gear and an
 unarmed Deploy choice. The guest HUD bank also offers unarmed Deploy.
-Deposit carried weapons before using it. Existing carried grenades and
-banked gear stay with their current owners. Keep native Deploy powered and
-in the owning hub BSP so the menu can dispatch its authored effect.
-Explicit one-weapon kit selection, reserve weapon slots and loose ammo
+The Deploy list and guest HUD bank also offer a one-weapon kit. It issues
+the first compatible selected stash weapon with its stored ammo, or a
+compatible authored faction starter when available. Remaining weapons
+stay banked. Both explicit choices require deposit of carried weapons
+first. Keep native Deploy powered and in the owning hub BSP so the menu
+can dispatch its authored effect. Reserve weapon slots and loose ammo
 storage remain open. Existing banked grenades, overshield and camouflage
 can be withdrawn at base. Native equipment use activates carried
 overshield first, then camouflage when eligible.
 
 Ground evacuation uses the existing controls `extraction_unsc_ground_call` and
 `extraction_cov_ground_call` with the matching `extraction_unsc_ground_zone` and
-`extraction_cov_ground_zone`. The field air call uses the existing faction
-evacuation pilot and passenger bindings. Passenger travel needs its
-own authored route receipts and a runtime fare transaction.
+`extraction_cov_ground_zone`. Keep ground calls inside their oriented
+field volume and outside both faction hubs. Keep field air calls inside
+their faction's existing landing zone with its native pilot and passenger
+bindings. The user and field call must share the resident BSP when used.
+Hub services stay inside their owning faction's hub volume and BSP.
+Passenger travel needs its own authored route receipts and a runtime fare
+transaction.
 
 For paid Pelican rides, export a reachable pickup, named destination
 and native landed, boarded, arrived and abort signals. Retain stock

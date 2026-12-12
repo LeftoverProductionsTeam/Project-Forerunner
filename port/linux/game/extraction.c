@@ -119,7 +119,7 @@ enum extraction_hud_bank_page
 enum extraction_hud_bank_row
 {
 	_extraction_bank_summary, _extraction_bank_deposit, _extraction_bank_deploy, _extraction_bank_keep_stash,
-	_extraction_bank_select_deposit, _extraction_bank_unarmed, _extraction_bank_first_weapon
+	_extraction_bank_select_deposit, _extraction_bank_unarmed, _extraction_bank_one, _extraction_bank_first_weapon
 };
 
 struct extraction_run
@@ -2261,12 +2261,13 @@ static void extraction_debrief(struct extraction_run *run)
 }
 
 static boolean extraction_loadout(struct extraction_run *run, struct game_modes_inventory *loadout,
-	boolean bring_stash, short *weapons_to_reserve)
+	boolean bring_stash, short weapon_limit, short *weapons_to_reserve)
 {
 	struct player_datum *player;
 	struct unit_datum *unit;
 	short faction;
-	if (!gear_loadout(&run->gear, loadout, bring_stash)) return FALSE;
+	if (!gear_loadout_limited(&run->gear, loadout, bring_stash, weapon_limit) ||
+		loadout->weapon_count > weapon_limit) return FALSE;
 	if (weapons_to_reserve)
 		*weapons_to_reserve = run->gear.record.phase == _gear_idle ? loadout->weapon_count : 0;
 	if (extraction.faction_names[0] == NONE && extraction.faction_names[1] == NONE) return TRUE;
@@ -2275,7 +2276,7 @@ static boolean extraction_loadout(struct extraction_run *run, struct game_modes_
 	if (!unit || unit->unit.player_index != run->player) return FALSE;
 	faction = extraction_faction(unit->object.owner_team_index);
 	return faction != NONE && extraction.faction_names[faction] != NONE &&
-		game_modes_inventory_starting_profile(extraction.faction_profiles[faction], GEAR_LOADOUT_WEAPONS,
+		game_modes_inventory_starting_profile(extraction.faction_profiles[faction], weapon_limit,
 			run->gear.grenade_room, loadout);
 }
 
@@ -2283,7 +2284,7 @@ static void extraction_loadout_notice(struct extraction_run *run)
 {
 	struct game_modes_inventory loadout;
 	char text[128];
-	if (!game_modes_inventory_grenade_room(run->player, run->gear.grenade_room) || !extraction_loadout(run, &loadout, TRUE, NULL))
+	if (!game_modes_inventory_grenade_room(run->player, run->gear.grenade_room) || !extraction_loadout(run, &loadout, TRUE, GEAR_LOADOUT_WEAPONS, NULL))
 	{
 		extraction_block(run, "LOADOUT PENDING | Native equipment or stash unavailable. Retry at the terminal."); return;
 	}
@@ -2508,9 +2509,9 @@ static boolean extraction_withdraw_gear(struct extraction_run *run, long unit_in
 	return TRUE;
 }
 
-static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, boolean unarmed);
+static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, short weapon_limit);
 
-static char const *extraction_terminal_deploy(struct extraction_run *run, long unit, boolean bring_stash, boolean unarmed)
+static char const *extraction_terminal_deploy(struct extraction_run *run, long unit, boolean bring_stash, short weapon_limit)
 {
 	struct player_datum *player = player_try_and_get(run->player);
 	struct control_datum const *control;
@@ -2535,14 +2536,15 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 		(scenario_uses_regional_gameplay(global_scenario) &&
 		 object_get_regional_bsp(control_index) != object_get_regional_bsp(unit)))
 		return "Deploy is unavailable at this base.";
-	if (unarmed)
+	if (weapon_limit < GEAR_LOADOUT_WEAPONS)
 	{
 		struct game_modes_inventory carried;
 		if (!game_modes_inventory_capture(run->player, &carried) || carried.weapon_count)
-			return "Deposit your carried weapons before deploying unarmed.";
+			return weapon_limit ? "Deposit your carried weapons before issuing a one-weapon kit." :
+				"Deposit your carried weapons before deploying unarmed.";
 	}
-	if (!extraction_deploy(run, player, bring_stash, unarmed)) return "Deployment did not start. Check gear and squad.";
-	/* The same authored switch effect follows both forms of deployment. */
+	if (!extraction_deploy(run, player, bring_stash, weapon_limit)) return "Deployment did not start. Check gear and squad.";
+	/* Every loadout choice uses the authored deployment switch effect. */
 	control_apply_touch_effect(control_index);
 	return "Deployment started.";
 }
@@ -2560,9 +2562,11 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 			action == _extraction_terminal_supply_cancel, index);
 	}
 	if (action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_starter ||
-		action == _extraction_terminal_deploy_unarmed)
-		return extraction_terminal_deploy(run, unit, action == _extraction_terminal_deploy,
-			action == _extraction_terminal_deploy_unarmed);
+		action == _extraction_terminal_deploy_unarmed || action == _extraction_terminal_deploy_one)
+		return extraction_terminal_deploy(run, unit,
+			action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_one,
+			action == _extraction_terminal_deploy_unarmed ? 0 :
+			action == _extraction_terminal_deploy_one ? 1 : GEAR_LOADOUT_WEAPONS);
 	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit, NONE, NONE);
 	if (action == _extraction_terminal_deposit_selected && ((index != NONE) != (grenade_type != NONE)))
 		return extraction_deposit_carried(run, unit, index, grenade_type);
@@ -2742,11 +2746,12 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		run->hud_bank.deposit_row = 0;
 	}
 	else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash ||
-		run->hud_bank.row == _extraction_bank_unarmed)
+		run->hud_bank.row == _extraction_bank_unarmed || run->hud_bank.row == _extraction_bank_one)
 	{
 		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
 			run->hud_bank.row == _extraction_bank_deploy ? _extraction_terminal_deploy :
-			run->hud_bank.row == _extraction_bank_unarmed ? _extraction_terminal_deploy_unarmed : _extraction_terminal_deploy_starter,
+			run->hud_bank.row == _extraction_bank_unarmed ? _extraction_terminal_deploy_unarmed :
+			run->hud_bank.row == _extraction_bank_one ? _extraction_terminal_deploy_one : _extraction_terminal_deploy_starter,
 			NONE, NONE);
 		if (run->phase == _extraction_deployed) return;
 	}
@@ -2841,6 +2846,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 				"Deploy with selected gear" : "Deploy and keep the stash banked");
 		else if (run->hud_bank.row == _extraction_bank_unarmed)
 			snprintf(title, sizeof(title), "Deploy unarmed");
+		else if (run->hud_bank.row == _extraction_bank_one)
+			snprintf(title, sizeof(title), "Deploy with one weapon");
 		else if (run->hud_bank.row == _extraction_bank_deposit)
 			snprintf(title, sizeof(title), "Deposit all carried equipment");
 		else if (run->hud_bank.row == _extraction_bank_select_deposit)
@@ -2982,7 +2989,7 @@ static void extraction_manage_gear(struct extraction_run *run, long unit_index, 
 		struct game_modes_inventory loadout;
 		extraction_tell(run, "Use: browse | Crouch + Use: deposit");
 		if (game_modes_inventory_grenade_room(run->player, gear->grenade_room) &&
-			extraction_loadout(run, &loadout, TRUE, NULL))
+			extraction_loadout(run, &loadout, TRUE, GEAR_LOADOUT_WEAPONS, NULL))
 		{
 			snprintf(text, sizeof(text), "NEXT RUN | %.18s / %.18s",
 				loadout.weapon_count ? extraction_item_name(loadout.weapons[0].tag_path) : "carried gear",
@@ -3351,7 +3358,7 @@ static boolean extraction_pool_world_busy(struct extraction_run const *deploying
 	return FALSE;
 }
 
-static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, boolean unarmed)
+static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, short weapon_limit)
 {
 	struct game_modes_inventory loadout;
 	long created[GAME_MODES_INVENTORY_WEAPONS];
@@ -3367,11 +3374,16 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 		!extraction_squad_deployment_ready(run, player)) return FALSE;
 	weapons_to_reserve = 0;
 	if (!game_modes_inventory_grenade_room(run->player, run->gear.grenade_room) ||
-		!(unarmed ? run->gear.record.phase == _gear_idle && gear_loadout(&run->gear, &loadout, FALSE) :
-			extraction_loadout(run, &loadout, bring_stash, &weapons_to_reserve)) ||
+		!(!weapon_limit ? run->gear.record.phase == _gear_idle && gear_loadout(&run->gear, &loadout, FALSE) :
+			extraction_loadout(run, &loadout, bring_stash, weapon_limit, &weapons_to_reserve)) ||
 		!game_modes_inventory_loadout_valid(&loadout))
 	{
 		extraction_block(run, "DEPLOYMENT PENDING | Select compatible gear and retry; no recovered equipment granted."); return FALSE;
+	}
+	if (weapon_limit == 1 && loadout.weapon_count != 1)
+	{
+		extraction_tell(run, "DEPLOYMENT BLOCKED | No compatible banked or faction starter weapon.");
+		return FALSE;
 	}
 	/* Authored aircraft can hold the entire crew aboard until everyone banks.
 	 * Leave room for the largest native inventory while stash controls are reachable. */
@@ -3397,7 +3409,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 			return FALSE;
 		}
 	}
-	if (!gear_reserve(&run->gear, bring_stash))
+	if (!gear_reserve_limited(&run->gear, bring_stash, weapon_limit))
 	{
 		extraction_block(run, "DEPLOYMENT PENDING | Select compatible gear and retry; no recovered equipment granted."); return FALSE;
 	}
@@ -3506,7 +3518,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 		extraction_tell(run, faction == 0 ?
 			"DEPLOYED | Board a Pelican passenger seat." :
 			"DEPLOYED | Board a Spirit passenger seat.");
-	else if (unarmed) extraction_tell(run, "DEPLOYED UNARMED | Stored gear stays banked.");
+	else if (!weapon_limit) extraction_tell(run, "DEPLOYED UNARMED | Stored gear stays banked.");
 	else extraction_tell(run, !extraction.survival && !run->gear.record.reserved_count && !run->gear.record.reserved_grenades[0] && !run->gear.record.reserved_grenades[1] ?
 		"DEPLOYED | Stored gear stays safe. Native starters/carried gear and field loot must escape to be recovered. No raid timer." : extraction.survival ?
 		"SURVIVAL DEPLOYED | Gear is at risk. Recover through an available evacuation point or finite victory." :
@@ -3891,7 +3903,7 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	}
 	view->primary[0] = view->secondary[0] = 0;
 	if (!run->gear.pending && game_modes_inventory_grenade_room(player, run->gear.grenade_room) &&
-		extraction_loadout(run, &loadout, TRUE, NULL))
+		extraction_loadout(run, &loadout, TRUE, GEAR_LOADOUT_WEAPONS, NULL))
 	{
 		if (loadout.weapon_count > 0)
 			snprintf(view->primary, sizeof(view->primary), "%s", extraction_item_name(loadout.weapons[0].tag_path));
@@ -4149,7 +4161,7 @@ boolean extraction_control_touched(long control_index, long unit_index)
 			if (run->phase == _extraction_hub || run->phase == _extraction_lost || run->phase == _extraction_returned)
 			{
 				/* Signal HaloScript only after granting the reserved loadout. */
-				return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), FALSE);
+				return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), GEAR_LOADOUT_WEAPONS);
 			}
 			if (run->phase == _extraction_deployed || run->phase == _extraction_activating || run->phase == _extraction_ready)
 				extraction_tell(run, "DEPLOYMENT ACTIVE | Finish the current operation.");
@@ -5255,7 +5267,7 @@ void extraction_update(void)
 					if (game_modes_inventory_capture(run->player, &owned))
 					{
 						run->retry_tick = now;
-						extraction_deploy(run, player, TRUE, FALSE);
+						extraction_deploy(run, player, TRUE, GEAR_LOADOUT_WEAPONS);
 					}
 				}
 				if (outcome > 0 && (run->phase == _extraction_deployed || run->phase == _extraction_activating)) run->phase = _extraction_ready;

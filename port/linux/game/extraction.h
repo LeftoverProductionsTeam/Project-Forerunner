@@ -106,7 +106,7 @@ enum extraction_terminal_action
 	_extraction_terminal_deploy_starter,
 	_extraction_terminal_supply_buy,
 	_extraction_terminal_supply_cancel,
-	_extraction_terminal_deploy_unarmed
+	_extraction_terminal_deploy_unarmed, _extraction_terminal_deploy_one
 };
 enum { EXTRACTION_SUPPLY_PRODUCTS = 3 };
 struct extraction_supply_product

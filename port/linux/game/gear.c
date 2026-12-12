@@ -489,11 +489,17 @@ boolean gear_discard(struct gear_session *session, byte const id[GEAR_ID_BYTES],
 
 boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash)
 {
+	return gear_loadout_limited(session, inventory, bring_stash, GEAR_LOADOUT_WEAPONS);
+}
+
+boolean gear_loadout_limited(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash, short weapon_limit)
+{
 	short index, count, indices[GEAR_LOADOUT_WEAPONS];
 	char const *map = cache_file_loaded_map_name();
 	memset(inventory, 0, sizeof(*inventory));
 	inventory->selected_slot = NONE;
-	if (!gear_flush(session) || !map || strlen(map) >= sizeof(inventory->map_name)) return FALSE;
+	if (weapon_limit < 0 || weapon_limit > GEAR_LOADOUT_WEAPONS ||
+		!gear_flush(session) || !map || strlen(map) >= sizeof(inventory->map_name)) return FALSE;
 	strcpy(inventory->map_name, map);
 	inventory->map_checksum = cache_files_get_checksum();
 	if (session->record.phase == _gear_deployed || session->record.phase == _gear_reserved)
@@ -505,6 +511,7 @@ boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *
 	else if (session->record.phase == _gear_idle)
 	{
 		count = bring_stash ? gear_selected(session, indices) : 0;
+		count = MIN(count, weapon_limit);
 		for (index = 0; index < count; index++)
 			inventory->weapons[inventory->weapon_count++] = session->record.items[indices[index]].equipment;
 		if (bring_stash)
@@ -519,11 +526,16 @@ boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *
 
 boolean gear_reserve(struct gear_session *session, boolean bring_stash)
 {
+	return gear_reserve_limited(session, bring_stash, GEAR_LOADOUT_WEAPONS);
+}
+
+boolean gear_reserve_limited(struct gear_session *session, boolean bring_stash, short weapon_limit)
+{
 	struct gear_record next;
 	byte seed[GEAR_ID_BYTES + 4], *cursor = seed + GEAR_ID_BYTES;
 	short count, index, kept, indices[GEAR_LOADOUT_WEAPONS];
 
-	if (!gear_flush(session)) return FALSE;
+	if (weapon_limit < 0 || weapon_limit > GEAR_LOADOUT_WEAPONS || !gear_flush(session)) return FALSE;
 	if (session->record.phase == _gear_reserved)
 		return !memcmp(session->record.run, session->run, GEAR_ID_BYTES);
 	if (session->record.phase != _gear_idle) return FALSE;
@@ -532,6 +544,7 @@ boolean gear_reserve(struct gear_session *session, boolean bring_stash)
 	gear_id("forerunner run\n", seed, sizeof(seed), next.run);
 	memcpy(session->run, next.run, GEAR_ID_BYTES);
 	count = bring_stash ? gear_selected(session, indices) : 0;
+	count = MIN(count, weapon_limit);
 	for (index = 0; index < count; index++)
 	{
 		next.reserved[next.reserved_count] = next.items[indices[index]];
@@ -879,6 +892,7 @@ boolean gear_open_session(struct gear_session *session, byte const owner[GEAR_ID
 boolean gear_open(struct gear_session *session, byte const owner[GEAR_ID_BYTES]) { return FALSE; }
 void gear_close(struct gear_session *session) { memset(session, 0, sizeof(*session)); session->descriptor = -1; }
 boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash) { return FALSE; }
+boolean gear_loadout_limited(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash, short weapon_limit) { return FALSE; }
 boolean gear_item_available(struct gear_session const *session, struct gear_item const *item) { return FALSE; }
 boolean gear_ready_at_hub(struct gear_session *session) { return FALSE; }
 boolean gear_select_weapon(struct gear_session *session, short index, short slot) { return FALSE; }
@@ -894,6 +908,7 @@ boolean gear_cycle_loadout(struct gear_session *session, short slot) { return FA
 struct gear_item const *gear_loadout_choice(struct gear_session *session) { return NULL; }
 boolean gear_discard(struct gear_session *session, byte const id[GEAR_ID_BYTES], unsigned long generation) { return FALSE; }
 boolean gear_reserve(struct gear_session *session, boolean bring_stash) { return FALSE; }
+boolean gear_reserve_limited(struct gear_session *session, boolean bring_stash, short weapon_limit) { return FALSE; }
 boolean gear_confirm_deployment(struct gear_session *session) { return FALSE; }
 boolean gear_cancel_reservation(struct gear_session *session) { return FALSE; }
 boolean gear_lose(struct gear_session *session) { return FALSE; }

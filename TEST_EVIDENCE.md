@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Extraction one-weapon kit
+
+Deploy with one weapon uses the first compatible selected banked weapon
+with its stored ammo, or an authored faction starter if available. It
+asks players to deposit carried weapons before issuing a kit. The second
+banked weapon stays with the player. The host uses the existing
+reservation, grant and authored Deploy effect.
+
+Windows64 build baf0f0b7 passed 14 focused harness checks, including the
+preserved weapon ID, issued magazine count, carried-gear refusal and
+confirmation rollback coverage. The native startup smoke on the pinned
+integrated supply cache e7d1e447 / bbf3f4f0 loaded the map, advanced 150
+simulation ticks and exited normally. These receipts cover the host
+action and startup. Ordinary terminal use and both complete faction
+loops remain open.
+
 ## Extraction Inventory and unarmed deployment
 
 The existing local terminal has an Inventory tab for carried equipment.

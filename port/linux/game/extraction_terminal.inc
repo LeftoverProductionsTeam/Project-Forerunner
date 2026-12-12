@@ -228,7 +228,7 @@ static short extraction_panel_count(void)
 {
 	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_purchase ||
 		extraction_panel.page == _extraction_page_deploy) return 2;
-	if (extraction_panel.tab == _extraction_tab_deploy) return 3;
+	if (extraction_panel.tab == _extraction_tab_deploy) return 4;
 	if (extraction_panel.page == _extraction_page_actions) return NUMBEROF(extraction_terminal_actions);
 	if (extraction_panel_shows_carried())
 		return extraction_panel.view.carried.count + 2 + 2 * extraction_panel.view.overshields_enabled;
@@ -333,7 +333,8 @@ static void extraction_panel_choose(void)
 	else if (extraction_panel.tab == _extraction_tab_deploy)
 	{
 		extraction_panel.deploy_action = !row ? _extraction_terminal_deploy :
-			row == 1 ? _extraction_terminal_deploy_starter : _extraction_terminal_deploy_unarmed;
+			row == 1 ? _extraction_terminal_deploy_starter :
+			row == 2 ? _extraction_terminal_deploy_unarmed : _extraction_terminal_deploy_one;
 		extraction_panel.page = _extraction_page_deploy;
 		extraction_panel.row = 1;
 		extraction_panel.message = NULL;
@@ -485,7 +486,9 @@ static void extraction_panel_render(void)
 		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_action == _extraction_terminal_deploy ?
 			"Deploy with selected gear? Gear taken into the run is at risk." :
 			extraction_panel.deploy_action == _extraction_terminal_deploy_unarmed ?
-			"Deploy unarmed? Your stash stays banked." : "Deploy with the stash safely banked?");
+			"Deploy unarmed? Your stash stays banked." :
+			extraction_panel.deploy_action == _extraction_terminal_deploy_one ?
+			"Deploy with one weapon? Your other weapons stay banked." : "Deploy with the stash safely banked?");
 	else if (extraction_panel.page == _extraction_page_purchase)
 	{
 		struct extraction_supply_product const *item = &extraction_supply_catalog[extraction_panel.product];
@@ -569,7 +572,8 @@ static void extraction_panel_render(void)
 			}
 		}
 		else if (extraction_panel.tab == _extraction_tab_deploy)
-			label = !row ? "Deploy with selected gear" : row == 1 ? "Deploy and keep the stash banked" : "Deploy unarmed";
+			label = !row ? "Deploy with selected gear" : row == 1 ? "Deploy and keep the stash banked" :
+				row == 2 ? "Deploy unarmed" : "Deploy with one weapon";
 		else if (extraction_panel_shows_carried() && row >= view->carried.count)
 		{
 			short type = row - view->carried.count;

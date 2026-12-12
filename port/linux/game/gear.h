@@ -70,6 +70,7 @@ void gear_close(struct gear_session *session);
  * FALSE leaves the idle stash behind; a prepared/deployed run always returns
  * its existing reservation, even if the next gesture changes. */
 boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash);
+boolean gear_loadout_limited(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash, short weapon_limit);
 /* Read-only admission for a stored item. Unavailable gear remains inspectable
  * and explicitly discardable; this does not make it deployable. */
 boolean gear_item_available(struct gear_session const *session, struct gear_item const *item);
@@ -104,6 +105,7 @@ boolean gear_discard(struct gear_session *session, byte const id[GEAR_ID_BYTES],
 /* FALSE leaves stored weapons/grenades banked. A prepared run's existing
  * reservation stays authoritative if the player's choice changes on retry. */
 boolean gear_reserve(struct gear_session *session, boolean bring_stash);
+boolean gear_reserve_limited(struct gear_session *session, boolean bring_stash, short weapon_limit);
 /* Confirm after the native grant, before any input/simulation can use it.
  * A published intent is authoritative even if its flush still needs retry. */
 boolean gear_confirm_deployment(struct gear_session *session);
