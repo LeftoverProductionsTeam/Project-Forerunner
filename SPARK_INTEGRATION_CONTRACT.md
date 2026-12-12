@@ -440,6 +440,14 @@ about 767 units between Carousel and Ice Fields. The compact Atlas is
 still a precompile layout. Keep the visual and complete gameplay gates
 open on both pairs.
 
+Spark's road-only Timberland–Sidewinder replay passed Halo Tool
+structure and lighting and Invader CE609 validation
+(`4c43f005d8e6786c9fc88b90d477c61a0f1c0dfd58bc684dd5af5867b1963749`,
+CRC `12D9799C`). The disposable authoring source used the surveyed
+36.45-unit crossing and corrected Timberland spawn 29 height. Spark
+retired the scratch cache. Ordinary traversal, regional art and complete
+Extraction still require the same compiled compact integrated cache.
+
 The corrected integrated pair is private. Stage the two
 matching files together in the same isolated discovery root before
 opening the normal Extraction menu.
