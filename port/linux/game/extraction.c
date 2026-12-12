@@ -166,7 +166,7 @@ struct extraction_run
 	byte field_exit_stable_ticks;
 	byte guidance_route_next[NUMBER_OF_EXTRACTION_GUIDANCE_ROUTES];
 	short guidance_flag;
-	long guidance_unit;
+	long guidance_unit, guidance_object;
 	short squad;
 	unsigned long squad_operation;
 	struct extraction_report report;
@@ -862,7 +862,10 @@ static void extraction_clear_guidance(struct extraction_run *run)
 {
 	if (run->guidance_active)
 	{
-		hud_unit_deactivate_nav_point_with_flag(run->guidance_unit, run->guidance_flag);
+		if (run->guidance_object != NONE)
+			hud_unit_deactivate_nav_point_with_object(run->guidance_unit, run->guidance_object);
+		else
+			hud_unit_deactivate_nav_point_with_flag(run->guidance_unit, run->guidance_flag);
 		run->guidance_active = FALSE;
 	}
 }
@@ -1526,7 +1529,7 @@ static void extraction_bind_guidance(void)
 			bound |= *count > 0;
 		}
 	}
-	if (bound) extraction.guidance_arrow = find_nav_point("default");
+	if (bound || extraction.separate_hubs) extraction.guidance_arrow = find_nav_point("default");
 }
 
 /* Reserved encounters belong only to vacant human squad slots. They must
@@ -2029,7 +2032,7 @@ finished:
 			extraction.field_use_air[faction] = extraction_field_use_authored(extraction.dropship_activate_names[faction]);
 		}
 	if (extraction.admitted) extraction_bind_supply();
-	if (extraction.admitted && ground_routes) extraction_bind_guidance();
+	if (extraction.admitted && (ground_routes || extraction.separate_hubs)) extraction_bind_guidance();
 	if (extraction.admitted && !extraction.suspended && global_scenario->type == _scenario_type_solo)
 		extraction_notice("HUB | Use the deployment control to begin. No raid timer.");
 	else if (!extraction.admitted)
@@ -2966,7 +2969,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	if (run->hud_bank.row >= first_squad)
 	{
 		short squad = squads[run->hud_bank.row - first_squad];
-		snprintf(title, sizeof(title), "%s Squad %02d", run->squad == squad ? "Leave" : "Join", squad + 1);
+		snprintf(title, sizeof(title), "%s Squad %02d%s", run->squad == squad ? "Leave" :
+			extraction.squads[squad].ready_group != NONE ? "Accept" : "Join", squad + 1,
+			extraction.squads[squad].ready_group != NONE ? " mission" : "");
 		extraction_tell(run, "Use: next | Reload/Light + Use: select");
 		if (feedback) extraction_tell(run, feedback);
 	}
@@ -3962,11 +3967,23 @@ static boolean extraction_field_player_ready(struct extraction_run const *run, s
 
 static char const *extraction_field_objective(struct extraction_run const *run)
 {
+	struct player_datum const *player = player_try_and_get(run->player);
+	short faction = player ? extraction_faction((short)player->team_index) : NONE;
+
 	if (run->phase == _extraction_ready)
-		return run->ground_evacuation ? "Return to base to bank your gear." : "Board your evacuation aircraft.";
-	if (run->phase == _extraction_activating) return "Hold the evacuation zone.";
-	return extraction_squad_objectives_ready(run) ? "Objectives ready. Proceed to an evacuation zone." :
-		"Complete your squad's objective before extracting.";
+	{
+		if (run->ground_evacuation) return "Return to headquarters on foot or by vehicle to bank your gear.";
+		struct unit_datum const *unit = player ? unit_try_and_get(player->unit_index) : NULL;
+		if (run->dropship != NONE && unit && unit->object.parent_object_index == run->dropship)
+			return "Stay aboard. Gear and rewards are settled at headquarters.";
+		return "Go to the pickup point and board your evacuation aircraft.";
+	}
+	if (run->phase == _extraction_activating) return "Stay in the call zone until evacuation is ready.";
+	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE)
+		return faction ? "Board a Spirit passenger seat to reach the mission area." :
+			"Board a Pelican passenger seat to reach the mission area.";
+	return extraction_squad_objectives_ready(run) ? "Objectives ready. Recover loot, then press Action at the evacuation marker." :
+		"Follow your mission waypoint. Complete the objective before calling evacuation.";
 }
 
 #if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
@@ -4411,7 +4428,7 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 				return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), GEAR_LOADOUT_WEAPONS);
 			}
 			if (run->phase == _extraction_deployed || run->phase == _extraction_activating || run->phase == _extraction_ready)
-				extraction_tell(run, "DEPLOYMENT ACTIVE | Finish the current operation.");
+				extraction_tell(run, extraction_field_objective(run));
 		}
 		return TRUE;
 	}
@@ -4446,7 +4463,7 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 			extraction_tell(run, faction ? "INSERTION PENDING | Board the Spirit at your base and ride to the field." :
 				"INSERTION PENDING | Board the Pelican at your base and ride to the field.");
 		else
-			extraction_tell(run, "OBJECTIVES INCOMPLETE | Finish your squad's authored mission before calling extraction.");
+			extraction_tell(run, "EVACUATION LOCKED | Follow the mission waypoint and complete the objective first.");
 		return TRUE;
 	}
 	if (run->phase == _extraction_deployed && run->unit == unit_index)
@@ -5262,11 +5279,8 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			run->field_exit_notice_pending = FALSE;
 			run->field_exit_notice_sent = TRUE;
 			run->field_reached = TRUE;
-			extraction_tell(run, "ON FOOT | Complete your objectives. Wait for the evacuation prompt.");
-#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
-			if (run->local_player == 0)
-				extraction_tell(run, "FIELD KIT | Reload/Light + Action with no object selected.");
-#endif
+			extraction_tell(run, extraction_field_objective(run));
+			extraction_tell(run, "FIELD KIT | Hold Reload or Light and press Action with no object selected.");
 		}
 		/* Revoke a published notice immediately when the native gate closes. */
 		run->field_exit_ready = exit_ready;
@@ -5526,6 +5540,18 @@ static void extraction_transport_completions(void)
 
 /* Wait for the faction's live spawn so a late joiner sees the host's
  * instructions at their own hub, after the match-level notice has passed. */
+static long extraction_hub_console(short faction, long unit)
+{
+	short name = extraction.faction_names[faction];
+	long terminal = name != NONE ? object_index_from_name_index(name) : NONE;
+	struct control_datum const *control = control_try_and_get(terminal);
+
+	if (!control || control->object.name_index != extraction.faction_names[faction] ||
+		TEST_FLAG(control->object.flags, _object_outside_of_map_bit) ||
+		object_get_regional_bsp(terminal) != object_get_regional_bsp(unit)) return NONE;
+	return terminal;
+}
+
 static void extraction_brief_regional_player(struct extraction_run *run, struct player_datum const *player)
 {
 	struct unit_datum const *unit;
@@ -5540,12 +5566,14 @@ static void extraction_brief_regional_player(struct extraction_run *run, struct 
 		extraction_medical_incapacitated(player->unit_index) ||
 		!extraction_in_faction_hub(faction, player->unit_index)) return;
 
-	if (extraction.ground_calls[faction] != NONE && extraction.dropship_boarding_groups[faction] == NONE)
-		extraction_tell(run, faction == 0 ? "UNSC BASE | Use Deploy to equip and leave by ground." :
-			"COVENANT BASE | Use Deploy to equip and leave by ground.");
-	else extraction_tell(run, faction == 0 ?
-		"UNSC | Use Deploy, then board the Pelican." :
-		"Covenant | Use Deploy, then board the Spirit.");
+	if (extraction_hub_console(faction, player->unit_index) != NONE && extraction.guidance_arrow != NONE)
+		extraction_tell(run, faction == 0 ? "UNSC HQ | Follow the marker to the wall terminal. Press Action." :
+			"COVENANT HQ | Follow the marker to the wall terminal. Press Action.");
+	else if (extraction.ground_calls[faction] != NONE && extraction.dropship_boarding_groups[faction] == NONE)
+		extraction_tell(run, "HQ | Use Deploy to equip and leave by ground.");
+	else
+		extraction_tell(run, faction == 0 ? "UNSC | Use Deploy, then board the Pelican." :
+			"Covenant | Use Deploy, then board the Spirit.");
 	run->hub_briefed = TRUE;
 }
 
@@ -5571,7 +5599,7 @@ static short extraction_guidance_next(struct extraction_run *run, short faction,
 static void extraction_update_guidance(struct extraction_run *run, struct player_datum const *player)
 {
 	short faction, flag = NONE;
-	long unit_index = player->unit_index;
+	long unit_index = player->unit_index, target = NONE;
 	struct unit_datum const *unit;
 
 	if (extraction.guidance_arrow == NONE) return;
@@ -5588,6 +5616,16 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 		case _extraction_hub:
 		case _extraction_lost:
 		case _extraction_returned:
+			if (extraction.separate_hubs && extraction_in_faction_hub(faction, unit_index))
+			{
+				target = extraction_hub_console(faction, unit_index);
+				if (target != NONE)
+				{
+					if (player->action_result == _player_action_result_touch_device &&
+						player->action_object_index == target) target = NONE;
+					break;
+				}
+			}
 			flag = route[_extraction_guidance_deploy];
 			break;
 		case _extraction_deployed:
@@ -5644,13 +5682,17 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 			break;
 		}
 	}
-	if (run->guidance_active && run->guidance_flag == flag && run->guidance_unit == unit_index)
-		return;
+	if (run->guidance_active && run->guidance_flag == flag && run->guidance_object == target &&
+		run->guidance_unit == unit_index) return;
 	extraction_clear_guidance(run);
-	if (flag != NONE)
+	if (flag != NONE || target != NONE)
 	{
-		hud_unit_activate_nav_point_with_flag(extraction.guidance_arrow, unit_index, flag, .35f);
+		if (target != NONE)
+			hud_unit_activate_nav_point_with_object(extraction.guidance_arrow, unit_index, target, .35f);
+		else
+			hud_unit_activate_nav_point_with_flag(extraction.guidance_arrow, unit_index, flag, .35f);
 		run->guidance_flag = flag;
+		run->guidance_object = target;
 		run->guidance_unit = unit_index;
 		run->guidance_active = TRUE;
 	}

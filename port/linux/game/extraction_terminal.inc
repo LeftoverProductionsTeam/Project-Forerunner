@@ -31,7 +31,7 @@ enum extraction_terminal_tab
 };
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_purchase, _extraction_page_deploy, _extraction_page_carried };
 
-static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE", "INVENTORY", "SQUAD" };
+static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLIES", "INVENTORY", "MISSIONS" };
 static char const *const extraction_field_tabs[] = { "INVENTORY", "OBJECTIVES", "SUPPLIES", "EVACUATION" };
 static short const extraction_field_tab_ids[] = {
 	_extraction_tab_inventory, _extraction_tab_squad, _extraction_tab_store, _extraction_tab_evac
@@ -566,7 +566,7 @@ static void extraction_panel_render(void)
 		snprintf(info, sizeof(info), "%s", view->report_title);
 	else if (extraction_panel.tab == _extraction_tab_squad)
 		snprintf(info, sizeof(info), "%s", view->squad_count ?
-			"Choose a squad for the authored operation" : "No squad choices at this base");
+			"Choose a mission, then open Deploy to begin" : "No missions are assigned to this base");
 	else
 		snprintf(info, sizeof(info), "%s", view->supply_available ? "Order supplies or sell recovered weapons" : "Sell recovered weapons");
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_LEFT, 119, UI_ALIGN_LEFT, info);
@@ -634,7 +634,7 @@ static void extraction_panel_render(void)
 		else if (extraction_panel.tab == _extraction_tab_squad)
 		{
 			short squad = view->squads[row];
-			label = squad == view->selected_squad ? "Leave squad" : "Join squad";
+			label = squad == view->selected_squad ? "Leave mission" : "Accept mission";
 			snprintf(details, sizeof(details), "Squad %02d", squad + 1);
 		}
 		else if (extraction_panel.tab == _extraction_tab_evac)

@@ -537,6 +537,17 @@ static void hud_unit_deactivate_nav_point_with_flag(long unit,short flag)
  CHECK(unit==unit_handles[0]&&flag==hud_ground_flag,"cleared the wrong ground guide");
  hud_ground_flag=NONE;
 }
+static long hud_terminal_object=NONE;
+static void hud_unit_activate_nav_point_with_object(short style,long unit,long object,real offset)
+{
+ CHECK(style==0&&unit==unit_handles[1]&&hud_terminal_object==NONE,"wrong terminal guide viewer, style or uncleared marker");
+ hud_terminal_object=object;
+}
+static void hud_unit_deactivate_nav_point_with_object(long unit,long object)
+{
+ CHECK(unit==unit_handles[1]&&object==hud_terminal_object,"cleared the wrong terminal guide");
+ hud_terminal_object=NONE;
+}
 static boolean game_engine_extraction_pools_valid(void) {return TRUE;}
 static boolean extraction_pools_enabled;
 static boolean game_engine_extraction_pools_enabled(void) {return extraction_pools_enabled;}
@@ -1342,6 +1353,22 @@ int main(int argc,char **argv)
   extraction_brief_regional_player(guest,&players[1]);
   CHECK(remote_notices==guest_before+1 && local_notices==host_before && strstr(last_remote_notice,"board the Spirit"),
         "first live Covenant hub briefing repeated or went to the wrong player");
+  guest->hub_briefed=FALSE;
+  extraction.separate_hubs=TRUE;
+  extraction.guidance_arrow=0;
+  extraction.faction_names[1]=6;
+  units[1].object.owner_team_index=players[1].team_index;
+  controls[4].object.name_index=6;
+  fixture_control_bsp=11;
+  players[1].action_object_index=NONE;
+  extraction_brief_regional_player(guest,&players[1]);
+  CHECK(strstr(last_remote_notice,"wall terminal"),"faction HQ did not introduce its mounted terminal");
+  extraction_update_guidance(guest,&players[1]);
+  CHECK(hud_terminal_object==control_handles[4],"hub marker missed the live faction terminal");
+  players[1].action_result=_player_action_result_touch_device;
+  players[1].action_object_index=control_handles[4];
+  extraction_update_guidance(guest,&players[1]);
+  CHECK(hud_terminal_object==NONE,"terminal marker obscured the native Action prompt");
   CHECK(!guest->gear.opened && !file_count,"briefing reserved gear");
   return 0;
  }

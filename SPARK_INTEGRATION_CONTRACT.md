@@ -422,6 +422,54 @@ encounter 8 actors e812000b and e80f0008 both had actor/body team 1,
 matching the Blue player. UNSC encounter 7 stayed actor/body team 0.
 Covenant terminal Use and both full loops remain open.
 
+#### Current 19-map owner playtest handoff
+
+Latest currently ships `megaworld_19_playtest` (`0b07627d` map /
+`0e360646` mode). The corrected integrated pair is private. Stage the two
+matching files together in the same isolated discovery root before
+opening the normal Extraction menu.
+
+- Map `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400`
+- Mode `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707`
+
+The previous `a9777278` revision corrected both front markers and the
+interaction radius but left the Covenant console across a solid face
+from the ordinary east-court approach. In `c0837526`, Spark relocated
+only Covenant control row 1 and its Bank waypoint, with a new cache
+CRC. Normal entry through Extraction matched both cache identities and
+loaded the corrected map. Both factions spawned at full vitals and
+opened the unified menu through native Action (UNSC 378, Covenant 379).
+Forerunner observed both visible faction consoles and ten hidden native
+bindings. Runtime admission, volumes and native device checks remain
+authoritative. Both factions accepted their assigned mission and began
+an unarmed deployment through the panel after banking their starter kit.
+
+Covenant then boarded Spirit seat 1 by normal Action and rode to the
+field. The private runtime logged the home Spirit on the ground at
+(1323.379, 578.229, -13.023), then the field Spirit grounded and at rest
+at (1331.270, 557.935, -13.556), with the native disembark prompt. Pelican
+was grounded at its home position (-22.933, 34.962, -13.639). The owner
+screenshot has no verified map or stop identity. Use the existing
+authored hover opt-ins for the next private transfer pair. The runtime
+checks native hover state and the cleared playback thread, so an AI
+arrival followed by native `vehicle_hover` can satisfy those conditions.
+`recording_play_and_hover` is the existing arrival path for recorded
+legs. Verify stable hull and reachable seat clearance at both holds.
+Also verify the UNSC path from the bunker to transport. The sampled
+direct line met a solid wall at y=49.333 with the marker beyond it.
+
+Keep the two console names and their faction/BSP ownership. HQ guidance
+targets the live console and yields to the native Action prompt. Field
+guidance uses the existing authored objective waypoints and evacuation
+gates. For the next integrated pass, Spark should verify that each
+ordinary spawn has a readable walking approach, that each mission points
+to its actual objective, and that the compact 19-map arrangement
+preserves short traversable links, stock sky and HUD identity, and
+consistent regional lighting. Capture exact crossing and camera evidence
+on the same pair. Terminal acceptance is scoped to the tested opening;
+paid passenger fares and complete mission settlement and redeployment
+remain open on this pair.
+
 ### Private Timberline defender waypoint
 
 Spark's exact private briefing candidate is

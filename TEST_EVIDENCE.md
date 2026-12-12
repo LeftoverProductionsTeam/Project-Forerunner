@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Integrated 19-map Extraction opening
+
+Windows64 AC015A67, OpenGL, local LAN host for each faction. Both normal
+Extraction launches selected `megaworld_19_extraction_supply` and loaded
+the SHA-256-matched private `c0837526` / `3ebc17a6` pair. The installed
+Latest still contains `megaworld_19_playtest` (`0b07627d` /
+`0e360646`). These are different matched map/mode pairs.
+
+The first corrected `a9777278` replay opened the UNSC panel but hit a
+solid approach on the Covenant side at about (1320.752, 578.573,
+-15.650). Spark moved Covenant row 1 and its waypoint to the sheltered
+court wall. The `c0837526` replay verified the powered native Action
+offer and unified terminal at control 379 from (1320.896, 577.880,
+-15.650) and at UNSC control 378 from (-15.303, 63.221, -17.752).
+Both tested spawns held full vitals before the terminal interaction.
+The native inspection listed exactly two usable visible controls and
+ten script-only anchors. In each faction the player accepted the
+assigned mission, banked the starting kit, and selected and confirmed
+Deploy unarmed. Both native setup scripts woke. The host recorded zero
+carried grenades and no equipped weapon after each launch.
+Covenant boarded Spirit seat 1 through ordinary Action and reached the
+native disembark prompt at the grounded Ice Fields field stop.
+Disembarkation was outside the capture window. The UNSC direct path
+toward the Pelican stopped against a bunker wall at y=49.333.
+See `build/extraction-opening-flow` for the matching debug logs and
+panel captures.
+
+Six focused Extraction cases passed, including the owned base console
+waypoint, handoff to the native Action prompt, the legacy briefing,
+regional guidance and the host/guest Field Kit checks. Full local and
+cooperative mission loops, paid rides and sustained rendering acceptance
+are still open on this exact pair.
+
 ## Native home hover transfer
 
 Windows64 build c595501a advertises extraction.home_hover_transfer.v1.
