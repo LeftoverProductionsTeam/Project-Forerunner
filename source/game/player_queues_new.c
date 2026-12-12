@@ -469,7 +469,10 @@ void update_server_next_update(
 		(its network lost, until the host drops it) stands still, its
 		buttons and trigger let go, where it faces: its last input held
 		would walk it off a ledge, or empty its weapon. (A datagram or two
-		lost is not that: the last input is held a third of a second.) */
+		lost is not that: the last input is held a third of a second.) The
+		one-shot buttons it holds stay held: holding one does nothing, and
+		let go here, its input coming back still holding it was a new press,
+		the action a second time (the flashlight off again) */
 		boolean other_bsp = !network_coop_player_has_structure_bsp(DATUM_INDEX_NEW(queue_index, queue->identifier));
 		if (other_bsp || (update_server_distributed_inputs[queue_index].valid &&
 			game_time_initialized() &&
@@ -481,6 +484,7 @@ void update_server_next_update(
 			action->throttle.i = 0.f;
 			action->throttle.j = 0.f;
 			action->primary_trigger = 0.f;
+<<<<<<< HEAD
 			action->control_flags = 0;
 			if (other_bsp)
 			{
@@ -488,6 +492,11 @@ void update_server_next_update(
 				action->desired_grenade_index = NONE;
 				action->desired_zoom_level = NONE;
 			}
+=======
+			/* With no resident BSP, even one-shot input is inadmissible. */
+			if (other_bsp) action->control_flags = 0;
+			else action->control_flags &= LATCHED_CONTROL_FLAGS;
+>>>>>>> 13461ca05d (Netcode: an input stall keeps the one-shot buttons held)
 		}
 		update->update.action_count += 1;
 	}
