@@ -521,8 +521,14 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     mcc_loading_stage(MCC_LOADING_SCENARIO);
     mcc_bitmaps_prepare_gpu(runtime);
     mcc_campaign_begin();
-    error(_error_silent, "mcc: loaded %s (%lu tags, %lu bytes of runtime tags)", name,
-        (unsigned long)runtime->report.tag_count, (unsigned long)runtime->used);
+    /* Keep the map boundary in the same stream as regional transfers. */
+    {
+        static char const loaded[] = "mcc: loaded %s (%lu tags, %lu bytes of runtime tags)";
+        unsigned long tags = (unsigned long)runtime->report.tag_count;
+        unsigned long bytes = (unsigned long)runtime->used;
+        error(_error_silent, loaded, name, tags, bytes);
+        platform_log(loaded, name, tags, bytes);
+    }
     return (struct cache_file_tag_header *)runtime->tags;
 failed:
     error(_error_silent, "mcc: refused %s: %s", name ? name : "(unnamed)", problem);
