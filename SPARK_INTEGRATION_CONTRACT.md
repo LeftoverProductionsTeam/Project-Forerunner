@@ -1533,9 +1533,21 @@ reachable transfer pose until the riders finish the ordinary seat cycle.
 Use `recording_play_and_hover` on arrival, `vehicle_test_seat_list` to
 confirm the crew, and release hover before the next leg. Native
 `vehicle_unload` and the normal player exit both use seat animations and
-the selected exit clip's capsule-clearance check. Use the supported native
-plane flight model for each aircraft. The hub return still needs native
-grounded banking and ordinary maps keep their existing rules.
+the selected exit clip's capsule-clearance check. Use the supported
+native plane flight model for each aircraft.
+
+For an airborne hub departure and return, require
+`extraction.home_hover_transfer.v1` and declare the additional unique
+static boolean `gs_pelican_hover_home` or `gs_spirit_hover_home`. Keep the
+per-aircraft named return volume (`pelican_return` or `spirit_return`),
+landing and boarding outputs, and home BSP ownership. Author the hold
+above the surface with clearance under the entire hull and a reachable
+native seat entrance and exit. End the native flight recording in hover
+inside the correct return volume. The landing output requires native
+hover without the grounded flag after playback cleanup. Keep that pose
+through boarding, occupied settlement and passenger exit, then release
+hover for the next leg. Routes without the home declaration keep their
+existing grounded banking gate.
 
 Native recorded flight uses Bungie's playback, unit controls and collision.
 Managed aircraft with a landing output now wait for playback cleanup before

@@ -2754,7 +2754,8 @@ int main(int argc,char **argv)
    dropships[a].object.flags|=FLAG(_object_on_ground_bit);dropships[a].vehicle.on_ground_ticks=5;
   }
   if(!strncmp(case_name,"transport-hover-",16)) {
-   short faction=!strcmp(case_name,"transport-hover-spirit");
+   boolean hover_home=!strncmp(case_name,"transport-hover-home-",21);
+   short faction=strstr(case_name,"spirit")!=NULL;
    long craft=dropship_handles[faction];
    struct unit_datum *ship=&dropships[faction];
    short group=10+faction;
@@ -2762,6 +2763,15 @@ int main(int argc,char **argv)
    transport_scripts[0].script_type=_hs_script_static;
    transport_scripts[0].return_type=_hs_type_boolean;
    scenario.hs_scripts.count=1;scenario.hs_scripts.address=transport_scripts;
+   if(hover_home) {
+    strcpy(transport_scripts[1].name,faction?"gs_spirit_hover_home":"gs_pelican_hover_home");
+    transport_scripts[1].script_type=_hs_script_static;
+    transport_scripts[1].return_type=_hs_type_boolean;
+    scenario.hs_scripts.count=2;
+    scenario.trigger_volumes.count=5;
+    strcpy(volumes[4].name,faction?"spirit_return":"pelican_return");
+    strcpy(authored_groups[11-faction].name,faction?"extraction_spirit_boarded":"extraction_pelican_boarded");
+   }
    players[faction].team_index=units[faction].object.owner_team_index=faction?_game_team_covenant:_game_team_human;
    human_plane_aircraft=craft;
    ship->object.parent_object_index=ship->object.first_child_object_index=NONE;
@@ -2773,6 +2783,18 @@ int main(int argc,char **argv)
    CHECK(run(faction)->phase==_extraction_deployed,"fixture could not deploy from the hub");
    CHECK(!device_groups[group].actual_value &&
          !unit_can_enter_seat(unit_handles[faction],craft,0,NULL),"field opt-in bypassed hub landing");
+   if(hover_home) {
+    ship->object.position.x=7.f;
+    ship->object.flags|=FLAG(_object_on_ground_bit);
+    advance(1);
+    CHECK(!device_groups[group].actual_value&&!extraction_transport_can_board(unit_handles[faction],craft,0),
+     "home hover accepted ground contact");
+    ship->object.flags&=~FLAG(_object_on_ground_bit);
+    advance(1);
+    CHECK(extraction.dropship_hover_home[faction]&&device_groups[group].actual_value==1.f&&
+     extraction_transport_can_board(unit_handles[faction],craft,0)&&!extraction_transport_brake_at_pad(craft),
+     "airborne hub transfer did not publish native boarding");
+   }
    ship->object.position.x=20;
    units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;
    recorded_aircraft=craft;advance(1);
@@ -2848,9 +2870,20 @@ int main(int argc,char **argv)
    units[faction].object.parent_object_index=craft;
    units[faction].unit.parent_seat_index=0;advance(1);
    CHECK(run(faction)->dropship==craft,"hover pickup failed to register physical boarding");
-   recorded_aircraft=craft;ship->object.position.x=0;advance(1);
+   recorded_aircraft=craft;ship->object.position.x=hover_home?7.f:0.f;advance(1);
    CHECK(run(faction)->phase==_extraction_ready,"active return recording settled the run");
    recorded_aircraft=NONE;advance(1);
+   if(hover_home) {
+    CHECK(run(faction)->phase==_extraction_returned&&
+      !extraction.dropship_return_stop[faction]&&device_groups[group].actual_value==1.f&&
+      extraction_transport_can_disembark(&units[faction])&&extraction_transport_uses_hover_exit(&units[faction]),
+      "native airborne return did not bank and release the passenger");
+    wall=TRUE;
+    CHECK(!unit_try_voluntary_seat_exit(unit_handles[faction]),"blocked home exit skipped native clearance");
+    wall=FALSE;
+    CHECK(unit_try_voluntary_seat_exit(unit_handles[faction]),"clear home hover exit failed");
+    return 0;
+   }
    CHECK(run(faction)->phase==_extraction_ready,"a hub hover settled a field-only route");
    ship->vehicle.flags=0;ship->vehicle.on_ground_ticks=5;
    ship->object.flags|=FLAG(_object_on_ground_bit);advance(1);

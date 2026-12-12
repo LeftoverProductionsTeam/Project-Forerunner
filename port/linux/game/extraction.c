@@ -246,7 +246,7 @@ static struct
 	short dropship_activate_names[2], dropship_zones[2]; /* optional paired field routes */
 	short dropship_boarding_groups[2]; /* optional host-derived native outputs */
 	short dropship_landing_groups[2]; /* optional touchdown or transfer output */
-	boolean dropship_hover_transfer[2];
+	boolean dropship_hover_transfer[2], dropship_hover_home[2];
 	short dropship_call_groups[2]; /* optional faction-specific evacuation requests */
 	/* Full native handles for this arrival, cleared by actual LZ boarding. */
 	long dropship_evacuating[2], dropship_banked[2], dropship_completed[2];
@@ -1275,20 +1275,18 @@ static boolean extraction_transport_at_field(short faction, long ship)
 		(return_zone == extraction.return_zone || !extraction_in_owned_volume(return_zone, hub_bsp, ship));
 }
 
-/* The compiled declaration opts in to field hover. It is never executed. */
-static boolean extraction_bind_field_hover(struct scenario const *scenario, short faction)
+/* HaloScript declarations opt in to native hover at a transfer site. */
+static boolean extraction_bind_hover(struct scenario const *scenario, char const *name, boolean allowed, boolean *enabled)
 {
-	char const *name = faction ? "gs_spirit_hover_field" : "gs_pelican_hover_field";
 	short index;
-	extraction.dropship_hover_transfer[faction] = FALSE;
+	*enabled = FALSE;
 	for (index = 0; index < MIN(scenario->hs_scripts.count, SHORT_MAX); index++)
 	{
 		struct hs_script const *script = TAG_BLOCK_GET_ELEMENT(&scenario->hs_scripts, index, struct hs_script);
 		if (strcmp(script->name, name)) continue;
-		if (extraction.dropship_hover_transfer[faction] || script->script_type != _hs_script_static ||
-			script->return_type != _hs_type_boolean || extraction.dropship_landing_groups[faction] == NONE ||
-			extraction.dropship_names[faction] == NONE) return FALSE;
-		extraction.dropship_hover_transfer[faction] = TRUE;
+		if (*enabled || !allowed || script->script_type != _hs_script_static ||
+			script->return_type != _hs_type_boolean) return FALSE;
+		*enabled = TRUE;
 	}
 	return TRUE;
 }
@@ -1733,7 +1731,6 @@ static void extraction_bind(void)
 		if (!device_group_find_named(faction ? "extraction_spirit_landed" : "extraction_pelican_landed",
 			&extraction.dropship_landing_groups[faction]) ||
 			(extraction.dropship_landing_groups[faction] != NONE && extraction.dropship_names[faction] == NONE)) unique = FALSE;
-		if (!extraction_bind_field_hover(global_scenario, faction)) unique = FALSE;
 		if (!device_group_find_named(faction ? "extraction_spirit_called" : "extraction_pelican_called",
 			&extraction.dropship_call_groups[faction]) ||
 			(extraction.dropship_call_groups[faction] != NONE && extraction.dropship_names[faction] == NONE)) unique = FALSE;
@@ -1807,6 +1804,17 @@ static void extraction_bind(void)
 				unique = FALSE;
 			extraction.return_zone = index;
 		}
+	}
+	for (faction = 0; faction < 2; faction++)
+	{
+		boolean has_landing_binding = extraction.dropship_names[faction] != NONE &&
+			extraction.dropship_landing_groups[faction] != NONE;
+		if (!extraction_bind_hover(global_scenario, faction ? "gs_spirit_hover_field" : "gs_pelican_hover_field",
+			has_landing_binding, &extraction.dropship_hover_transfer[faction])) unique = FALSE;
+		if (!extraction_bind_hover(global_scenario, faction ? "gs_spirit_hover_home" : "gs_pelican_hover_home",
+			has_landing_binding && extraction.dropship_return_zones[faction] != NONE &&
+			extraction.dropship_boarding_groups[faction] != NONE,
+			&extraction.dropship_hover_home[faction])) unique = FALSE;
 	}
 	deploy = extraction.deploy_name != NONE ? control_try_and_get(object_index_from_name_index(extraction.deploy_name)) : NULL;
 	activate = extraction.activate_name != NONE ? control_try_and_get(object_index_from_name_index(extraction.activate_name)) : NULL;
@@ -4732,6 +4740,7 @@ static boolean extraction_transport_hover_ready(long vehicle_index)
 		object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle);
 	return vehicle && vehicle->object.body_vitality > 0.f &&
 		!TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit) &&
+		!TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) &&
 		!extraction_unit_pending_death(vehicle) && vehicle_is_hovering(vehicle_index);
 }
 
@@ -4744,7 +4753,8 @@ static boolean extraction_transport_landed(short faction, long vehicle_index)
 	if (recorded_animation_has_thread(vehicle_index))
 		return FALSE;
 	at_field = extraction_transport_at_field(faction, vehicle_index);
-	if (extraction.dropship_hover_transfer[faction] && at_field)
+	if ((extraction.dropship_hover_transfer[faction] && at_field) ||
+		(extraction.dropship_hover_home[faction] && extraction_transport_at_return(faction, vehicle_index)))
 		return extraction_transport_hover_ready(vehicle_index);
 	if (!vehicle_is_landed(vehicle_index))
 		return FALSE;
@@ -4855,9 +4865,11 @@ boolean extraction_transport_uses_hover_exit(struct unit_datum const *passenger)
 	if (passenger->unit.player_index == NONE || ship == NONE ||
 		!extraction_requested() || !extraction.bound || !extraction.admitted) return FALSE;
 	for (faction = 0; faction < NUMBEROF(extraction.dropship_names); faction++)
-		if (extraction.dropship_hover_transfer[faction] && extraction.dropship_names[faction] != NONE &&
+		if (extraction.dropship_names[faction] != NONE &&
 			object_index_from_name_index(extraction.dropship_names[faction]) == ship)
-			return extraction_transport_at_field(faction, ship) && extraction_transport_hover_ready(ship);
+			return ((extraction.dropship_hover_transfer[faction] && extraction_transport_at_field(faction, ship)) ||
+				(extraction.dropship_hover_home[faction] && extraction_transport_at_return(faction, ship))) &&
+				extraction_transport_hover_ready(ship);
 	return FALSE;
 }
 
@@ -4890,7 +4902,7 @@ boolean extraction_transport_can_disembark(struct unit_datum const *passenger)
 			run = &extraction_runs[slot];
 			return run->player == passenger->unit.player_index && run->phase == _extraction_deployed &&
 				!run->field_reached && extraction.dropship_boarding_groups[faction] != NONE &&
-				extraction.dropship_completed[faction] != ship && !extraction.suspended &&
+				!extraction.dropship_hover_home[faction] && extraction.dropship_completed[faction] != ship && !extraction.suspended &&
 				!cinematic_in_progress() && !recorded_animation_has_thread(ship) && !vehicle_is_hovering(ship) &&
 				TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) &&
 				TEST_FLAG(vehicle->object.flags, _object_at_rest_bit) && !vehicle_is_flipped(ship) &&
@@ -5007,7 +5019,7 @@ boolean extraction_transport_idle_at_pad(long vehicle_index)
 				return !extraction.dropship_hover_transfer[faction];
 			/* The authored landing signal can open the cabin before physics
 			 * sleeps. Keep lift off for the parked pilot across that change. */
-			return extraction.dropship_return_zones[faction] != NONE &&
+			return !extraction.dropship_hover_home[faction] && extraction.dropship_return_zones[faction] != NONE &&
 				extraction.dropship_boarding_groups[faction] != NONE &&
 				extraction.dropship_call_groups[faction] != NONE &&
 				scenario_uses_regional_gameplay(global_scenario) &&
@@ -5044,7 +5056,8 @@ boolean extraction_transport_brake_at_pad(long vehicle_index)
 		if (native_touchdown && !extraction.dropship_hover_transfer[faction] &&
 			extraction_transport_at_field(faction, vehicle_index))
 			return TRUE;
-		if ((!native_touchdown && extraction.dropship_evacuating[faction] != vehicle_index) ||
+		if (extraction.dropship_hover_home[faction] ||
+			(!native_touchdown && extraction.dropship_evacuating[faction] != vehicle_index) ||
 			!extraction_transport_at_return(faction, vehicle_index))
 			continue;
 		if (native_touchdown)
@@ -5501,8 +5514,8 @@ static void extraction_transport_completions(void)
 		extraction.dropship_completed[faction] = ship;
 		if (ship == extraction.dropship_banked[faction])
 		{
-			extraction.dropship_return_stop[faction] = extraction.dropship_return_zones[faction] != NONE &&
-				extraction.dropship_landing_groups[faction] != NONE;
+			extraction.dropship_return_stop[faction] = !extraction.dropship_hover_home[faction] &&
+				extraction.dropship_return_zones[faction] != NONE && extraction.dropship_landing_groups[faction] != NONE;
 			if (extraction_wake_mission_script(faction ? "forerunner_spirit_complete" : "forerunner_pelican_complete", TRUE))
 				platform_log("extraction: %s crew banked; authored transport completion woken", faction ? "Spirit" : "Pelican");
 		}

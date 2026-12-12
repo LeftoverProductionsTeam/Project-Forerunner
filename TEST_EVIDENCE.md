@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## Native home hover transfer
+
+Windows64 build c595501a advertises extraction.home_hover_transfer.v1.
+Ten focused checks passed. The new Pelican and Spirit cases require an
+authored home volume and native hovering without ground contact for
+boarding, reject banking during playback, and bank the occupied return
+in hover before allowing the standard clearance-checked passenger exit.
+The field-only controls still require grounded home return. Native
+repeatability and visual hull clearance await authored hover holds.
+
 ## Mounted console Use and Covenant patrol ownership
 
 Win64 a8a3df1b on ccae47c0 / dcac99c3 showed mounted UNSC control
