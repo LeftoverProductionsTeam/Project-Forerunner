@@ -6507,6 +6507,19 @@ Physical hand fit and mixed VR/desktop peers remain unverified. Receipt
 %TEMP%/Spark-VrAuthoring-Acceptance-55d2903c/acceptance.json identifies the retained map.
 The two desktop receipts are kept under build/vr-full-integration.
 
+Spark fe4b1f4e adds an opt-in Test physical reload control for its isolated
+Forerunner playtest. It uses the existing HALO_VR_MANUAL_RELOAD setting and
+the reviewed vr.weapon_reload_marker.v1 capability. Accepted working tags
+use the existing native compiler before the verified cache is staged.
+Windows app 12c088e303c270f40d0597d0565130a688598d66763ca9d7854cc25c7add68ef
+started the exact Be Native solo cache bce7a0a3 through Forerunner
+e2fb909bd430705e09759b2f5ff4bde55f05ee74075f5deb5106920bf49e94cd.
+The longer QA run submitted OpenXR stereo and menu layers and identified
+both Valve Index controller profiles. Forerunner waited for first-time
+native player profile creation. The receipt has no map-entry tick, tracked
+reload or physical headset acceptance. The Spark probe is kept at
+%TEMP%/Spark-Vr-Playtest-f0469b14-map-entry/acceptance.json.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared
