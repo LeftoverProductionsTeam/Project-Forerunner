@@ -915,6 +915,38 @@ start for exact-cache evidence, or supply a separately pinned derivative
 with the previous near-bridge start and driver placements to isolate lane
 clearance. Neither the center nor outer lanes of 2b03f012 are accepted.
 
+**Death Island private driver derivative.** On
+`504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181`
+(no mode), Win64
+`2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`
+passed the occupied center round trip in private OpenGL Slayer LAN.
+Set `HALO_DEBUG_INDEPENDENT_REGIONAL_BSP=true` on both test copies as
+in the prior standalone test. Without the host offer the control stayed
+in BSP 0. No change to default room negotiation. Guest Action boarded
+e2710002 seat 0, host stayed in BSP 0. Switches 4/6/7/5 transferred
+at 1008/3579/3921/7947. Host held 1→9→11→9→1 (hex). All 265 matched
+seated samples through 8190 agreed on root and seat. Largest sampled
+position difference 0.252 units rounded up. Base stop
+(-205.346,493.100,-23.528). Evidence in build/death-driver-504a21e4-regional,
+including both named loads, host transfer rows and inputs. This verifies
+the derivative from the new near-bridge starts, excluding stock approach.
+
+Two further occupied out-and-back drives in the same match kept
+e2710002 seat 0. In switch order 4/6/7/5, positive side ticks
+10315/13250/13562/18254 and opposite side 18737/22116/22445/26511.
+Switch 7 reported contact_changed at 22443 and passed two ticks later.
+Across stations 60–480, perpendicular offsets from the authored line
+were +1.49 to +1.76 out and +1.56 to +1.79 back, then −2.01 to −1.76
+out and −1.95 to −1.39 back. Lane changes used the base end. This
+covers usable lanes, not full-width clearance. Before switch 4 at
+8940 a wide base approach struck BSP 0 surfaces 21278 and 21122
+(front bumper depths 0.2512 and 0.2160). Backing out and realigning
+worked. All 883 paired driver samples retained seat and root through
+27030. Peak local tick difference in position was 1.203 units rounded
+up at 20670 (guest host_tick 20673). For 189 exact tick and host_tick
+matches the maximum was 0.482 rounded up. Final position
+(-207.927,492.556,-23.528), full vitality, held mask 1 on both.
+
 ## Historical standalone Black Echo candidates
 
 The current UNSC dedicated-pad export is
@@ -7056,6 +7088,10 @@ A successful new grip on either the stock reach or the marker gives
 the support controller one short pulse through the focused OpenXR
 session. No new action, cache field or network message is required.
 Missing the grip and holding a squeeze produce no extra feedback.
+Spark reports ordinary desktop Rally and Exit on vr_approach.map
+`6a61d147e07cbfa63cb9bcab534f6970a189aae9936d0f538de311fc15889149`.
+Use this exact solo fixture for tracked movement and scene checks.
+Keep the authored-marker mixed-peer receipt separate.
 
 No marker or version change is needed for the OpenXR heading and grip
 correction. Coincident grips (4 cm or closer) release a brace and require

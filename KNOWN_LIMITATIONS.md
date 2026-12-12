@@ -79,7 +79,9 @@ and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and a
 - **Tracked VR.** Play stock A30 with a Vive and Index controllers through
   the cinematic into combat. Check binocular health and ammo, headset-relative
   movement, one-handed pistol aim, independent fingers, support-hand release
-  and regrip, holster draw and weapon switching. On the pistol or assault
+  and regrip, holster draw and weapon switching. Confirm a single tactile
+  cue on successful regrip and silence on a miss. Include Spark's
+  vr_approach.map (6a61d147) through Rally and Exit. On the pistol or assault
   rifle, eject and remove the magazine, take one from the hip and insert it.
   Check a native vehicle seat and recovery from a tracking interruption.
   Repeat representative controls with Vive wands and Quest Touch. Use two
