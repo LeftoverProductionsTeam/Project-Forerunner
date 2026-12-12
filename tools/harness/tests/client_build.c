@@ -10,12 +10,31 @@ left out. test_client_build.py takes the code (under_test.inc).
 
 #include "harness.h"
 
+char const *build_identity_platform(void) { return "Windows"; }
+char const *build_identity_architecture(void) { return "x64"; }
+char const *build_identity_version(void) { return "0.9.1-dev"; }
+
 #include "under_test.inc"
 
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 	char text[16];
+
+	CASE("origin")
+	{
+		long number;
+		char flavor[32], repository[64], version[64];
+
+		main_build_identity(&number, flavor, sizeof(flavor), repository, sizeof(repository), version, sizeof(version));
+		CHECK(number == 0 && !strcmp(flavor, "fixture") && !strcmp(repository, "Owner/Forerunner"),
+			"build metadata changed: %ld, '%s', '%s'", number, flavor, repository);
+#ifdef HALO_WEB
+		CHECK(!strcmp(version, "OpenCE Web | local build (fixture)"), "'%s'", version);
+#else
+		CHECK(!strcmp(version, "Forerunner Windows x64 | 0.9.1-dev (fixture)"), "'%s'", version);
+#endif
+	}
 
 	/* printable ASCII is kept as it is, the rest left out */
 	CASE("printable")

@@ -75,7 +75,7 @@ static void platform_test_pointer_event(float x,float y,int button,int wheel) {
 #define platform_log(...) ((void)0)
 #include "test_pointer.inc"
 static void replay_input(char const *kind) {
- char const *scripts[]={"shot","fireshot","click:20:30","rclick:20:30","wheel:2","capture","clip"};
+ char const *scripts[]={"shot\r\n","fireshot\n","click:20:30","rclick:20:30","wheel:2","capture\r\n","clip\n"};
  int start=!strcmp(kind,"shot")?0:!strcmp(kind,"pointer")?2:5;
  int end=!strcmp(kind,"shot")?2:!strcmp(kind,"pointer")?5:7;
  struct platform_input_state input={0};

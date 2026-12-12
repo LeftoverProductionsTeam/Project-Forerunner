@@ -56,6 +56,45 @@ build/modifier-shader-focused.log. The affected upstream Workshop maps
 were not replayed.
 
 
+## Firefight active-wave admission and reconnect
+
+Windows64 candidate
+b40c3cebc7261993ff4f02dd53a0bac564976259e0cfc9e85079a30316bb85f6
+hosted stock B40 0a7b26d6 through the ordinary Firefight > Runtime
+Waves menu. A new same-PC LAN guest joined after the first enemy,
+e48d00de, spawned at tick 1140. The guest received set 1, round 1,
+wave 1/2, one live enemy, zero carriers pending, zero team score and
+seven shared lives. Host and guest agreed the enemy was alive at
+ticks 1470, 1500 and 1530.
+
+The same guest process was restarted with its isolated profile and
+rejoined the continuing game. The host replayed the current wave
+summary. The host then killed the enemy with ordinary aim and fire.
+Both peers recorded the same dead actor at tick 1950. The guest
+received one score-100 notice, then resupply and reinforcements.
+This verifies a private, single-PC active-wave join and reconnect
+through one cleared wave. Larger groups and independent computers
+remain separate gates. Pins, paired logs, HUD frames and the exact
+receipt are under build/firefight-live-status-v1.
+
+The initial candidate 2dc48bb0 completed a separate live-wave
+reconnect but called the Windows guest OpenCE Web in the host log.
+The client build formatter now uses the existing native platform,
+architecture and version fields. The browser's build label and the
+protocol fields retain their existing formats. Native and browser
+format regressions passed on Windows, and the formatter produced
+the Linux x64 label under WSL GCC with fixture build metadata. The
+follow-up Firefight logs did not receive the peer-build message, so
+live metadata delivery remains open on that exact run.
+
+The native input parser now accepts Windows and Unix line endings
+as separators. Previously a file-ending shot or capture command
+was consumed without taking a frame. Both cases reproduced in the
+existing harness and passed with the fix. The isolated native
+fresh-join and reconnect HUD frames were captured with a final
+shot command ending in a newline. The incremental Win64 build and
+81 focused existing and extended checks passed.
+
 ## Upstream first-person animation and OpenXR HUD fit
 
 Windows64 candidate

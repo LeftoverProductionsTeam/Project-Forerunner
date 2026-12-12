@@ -1687,8 +1687,8 @@ static const char *test_input_menu_current(size_t *length)
 
 	for (;;)
 	{
-		token += strspn(token, " ,");
-		*length = strcspn(token, " ,");
+		token += strspn(token, " ,\t\r\n");
+		*length = strcspn(token, " ,\t\r\n");
 		if (!*length)
 			return NULL;
 		if (!step)
@@ -1710,8 +1710,8 @@ static const char *test_input_menu_token(size_t *length)
 		return NULL;
 	for (;;)
 	{
-		token += strspn(token, " ,");
-		*length = strcspn(token, " ,");
+		token += strspn(token, " ,\t\r\n");
+		*length = strcspn(token, " ,\t\r\n");
 		if (!*length)
 			return NULL;
 		if (!step)
@@ -1758,8 +1758,8 @@ static void test_input_menu_pointer(struct platform_input_state *input)
 	step = elapsed / 1000;
 	for (;;)
 	{
-		token += strspn(token, " ,");
-		length = strcspn(token, " ,");
+		token += strspn(token, " ,\t\r\n");
+		length = strcspn(token, " ,\t\r\n");
 		if (!length)
 			return;
 		if (!step)

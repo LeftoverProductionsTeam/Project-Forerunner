@@ -4873,13 +4873,20 @@ void main_build_identity(
 	flavor[flavor_size - 1] = 0;
 	_snprintf(repository, repository_size - 1, "%s", HALO_BUILD_REPOSITORY);
 	repository[repository_size - 1] = 0;
-#ifdef HALO_NATIVE_BUILD_INFO
-	main_native_build_label(version, version_size);
-#else
+#if defined(HALO_WEB) || defined(HALO_BROWSER)
 	if (HALO_BUILD_NUMBER > 0)
 		_snprintf(version, version_size - 1, "OpenCE Web | build %d (%s)", HALO_BUILD_NUMBER, HALO_BUILD_FLAVOR);
 	else
 		_snprintf(version, version_size - 1, "OpenCE Web | local build (%s)", HALO_BUILD_FLAVOR);
-	version[version_size - 1] = 0;
+#else
+	{
+		extern char const *build_identity_platform(void);
+		extern char const *build_identity_architecture(void);
+		extern char const *build_identity_version(void);
+
+		_snprintf(version, version_size - 1, "Forerunner %s %s | %s (%s)",
+			build_identity_platform(), build_identity_architecture(), build_identity_version(), HALO_BUILD_FLAVOR);
+	}
 #endif
+	version[version_size - 1] = 0;
 }

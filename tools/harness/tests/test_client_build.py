@@ -19,11 +19,23 @@ NEGATIVE_CONTROLS = {
 }
 
 
-def generated(fault=None):
+def generated(fault=None, web=False):
     code = function(read("port/linux/game/network_distributed.c"), "distributed_build_text")
     if fault:
         code = mutated(code, *fault)
-    return (("under_test.inc", code + "\n"),)
+    # The production function reads the target's build defines.
+    identity = (
+        ("#define HALO_WEB 1\n" if web else "")
+        + '#define _snprintf snprintf\n#define HALO_BUILD_NUMBER 0\n'
+          '#define HALO_BUILD_FLAVOR "fixture"\n#define HALO_BUILD_REPOSITORY "Owner/Forerunner"\n'
+        + function(read("source/main/main.c"), "main_build_identity"))
+    return (("under_test.inc", code + "\n" + identity + "\n"),)
+
+
+@pytest.mark.parametrize("web", [False, True])
+def test_advertised_build_label(web):
+    status, output = run(build("client_build", generated(web=web)), "origin")
+    assert status == 0, output
 
 
 @pytest.mark.parametrize("case", CASES)
