@@ -15,10 +15,12 @@ CASES = ["on-map", "carried-scenery", "carried-vehicle", "carried-detach", "carr
 def generated(fault=None):
     coop = read("port/linux/game/network_coop.c")
     objects = read("source/objects/objects.c")
+    units = read("source/units/units.c")
     code = "\n".join([
         function(objects, "objects_scripting_attach"),
         function(objects, "objects_scripting_detach"),
-        function(read("source/units/units.c"), "unit_network_add_weapon"),
+        function(units, "unit_store_weapon_in_slot"),
+        function(units, "unit_network_add_weapon"),
         function(coop, "client_apply_attach"),
     ])
     if fault:

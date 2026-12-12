@@ -130,7 +130,8 @@ def generated(fault=None):
     code += "\n" + "\n".join(function(units, name) for name in (
         "unit_kill", "unit_kill_silent", "unit_kill_no_statistics",
         "unit_drop_current_weapon", "unit_drop_inventory_weapons",
-        "unit_network_forget_weapon", "unit_network_add_weapon", "unit_network_drop_weapon"))
+        "unit_network_forget_weapon", "unit_store_weapon_in_slot",
+        "unit_network_add_weapon", "unit_network_drop_weapon"))
     code += "\n" + "\n".join(function(objects, name) for name in (
         "distributed_client_release_item", "distributed_client_delete",
         "distributed_client_request_objects", "distributed_client_create_failed",
