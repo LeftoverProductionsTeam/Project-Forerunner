@@ -64,6 +64,38 @@ MegaWorld and Zombie Apocalypse.
 
 - Follow-up at [GoatH1 master 28f7932d](https://github.com/OpenH1/goath1/commit/28f7932d41f377c666356ee811639ffb9936d114): Forerunner adapts the first-person flashlight emitter placement and collision clearance from [d00bc7b4](https://github.com/OpenH1/goath1/commit/d00bc7b4de) and [c59aecdfd](https://github.com/OpenH1/goath1/commit/c59aecdfd20ba86c9b9840d3ea0522d8fb551a78) to OpenRemix. It reuses the local unit's native flashlight, its cone and the camera aim ray. LT2 glass, reflection and bake changes require its own GPU material, visibility and lighting buffers.
 
+## Adjacent-region pacing and upstream reuse
+
+- The reviewed OpenCE and Chupathingy tips remain d75a850e and
+  9f49b09a. OpenH1 and GoatH1 currently resolve to the same 6a9a51f5
+  tree. Its bounded [BSP cache](https://github.com/OpenH1/goath1/blob/4549a984dc3a87708c652a77b449af7731686e59/port/linux/game/structure_bsp_cache.c)
+  avoids repeated reads. Forerunner keeps its own separate resident
+  geometry windows and uses a spare preview slot after a simulation
+  hold ends. This is the same reuse principle with no upstream code
+  import or added memory budget. Multi-BSP material preparation and
+  the OpenRemix renderer boundary still apply.
+- [GulchCE 5504ed04](https://github.com/chestahh/GulchCE/commit/5504ed0496f86b1f02aba16aaa3eab954213b2db)
+  cuts redundant OpenGL pixel shader compilation by ignoring unused
+  combiner state. GulchCE is AGPLv3 and its original graphics work is
+  offered under AGPLv3 or GPLv3. A local port needs an equivalent-key
+  draw comparison with Forerunner's existing Classic combiner and
+  shader cache. The published result uses OpenGL and does not cover
+  Vulkan or OpenXR pipelines.
+- [SlipstreamCE 632c2990](https://github.com/thelinkin3000/SlipstreamCE/commit/632c299079ff7770c35d200d9a4f089e4d55b7c7)
+  removes file lookups and map-list rebuilds while drawing LAN rows.
+  Its AGPLv3 implementation is a candidate for lobby responsiveness.
+  Keep MCC and CE package ownership checks when adapting it. The
+  in-match profile has no map-browser work.
+- [Chimera e0b13af4](https://github.com/SnowyMouse/chimera/tree/e0b13af4d02a6b8b36191e585e7885cd6a2ef878)
+  uses tick-swapped model and device snapshots in its GPLv3
+  signature-hook interpolation code. Forerunner already has native
+  render interpolation and peer correction. Compare reset rules for
+  seats, teleports and region changes within that path.
+- [Faber 2b1f63ff](https://github.com/SutlabSol/OpenCE-Faber/tree/2b1f63ff5d4161ecd9c70447cc97a934178938ce)
+  integrates an AGPLv3 OpenSauce loader and post-processing for SPV3.
+  Its reviewed admission changes concern OpenSauce caches. They
+  supply no direct fix for stalls in the standard MCC crossing.
+
 ## 12 December upstream performance and stability review
 
 Reviewed [OpenCE d75a850e](https://github.com/OpenCommunityEdition/OpenCE/commit/d75a850e1342ecfa7365fec55d383773cc3d4b30),

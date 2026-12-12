@@ -535,6 +535,7 @@ static boolean cache_file_structure_bsp_tag_valid(struct scenario_structure_bsp_
 {return !reject_reference[ref->structure_bsp.index];}
 #define cache_file_structure_bsp_reference_verify cache_file_structure_bsp_tag_valid
 #define NUMBEROF(array) ((int)(sizeof(array)/sizeof((array)[0])))
+boolean mcc_cache_bsp_retain(struct scenario_structure_bsp_reference const *reference, boolean replace_oldest);
 #include "mcc_bsp.inc"
 #undef NUMBEROF
 static boolean scenario_structure_bsp_load(struct scenario_structure_bsp_reference *ref)
@@ -2271,8 +2272,9 @@ int main(int argc,char **argv)
             players_update_regional_bsp_holds();
             CHECK(retained_placement_bsps==FLAG(old),
                   "vacated regional placements were retained");
-            CHECK(!mcc_cache_bsp_pinned(&regions[2])&&!mcc_region_live[2]&&mcc_region_live[old],
-                  "a deceased occupant leaked its regional hold or released the foreground");
+            CHECK(!mcc_cache_bsp_pinned(&regions[2])&&!scenario_structure_bsp_try_and_get(2)&&
+                  mcc_cache_bsp_preview(&references[2],FALSE,0)==geometry&&mcc_region_live[old],
+                  "a deceased occupant left a simulation hold or lost the checked preview");
             return 0;
         }
         if (occupied_regions)
@@ -2715,11 +2717,18 @@ int main(int argc,char **argv)
                         CHECK(mcc_region_live[old]&&mcc_active_bsp==&regions[old],
                               "releasing a simulation hold unloaded the active BSP");
                         mcc_cache_bsp_set_in_use(&references[destination],FALSE);
-                        CHECK(!mcc_region_live[destination]&&!scenario_structure_bsp_try_and_get(destination)&&
-                              mcc_region_live[2]&&mcc_region_live[3],
-                              "releasing an inactive hold leaked or evicted another BSP");
+                        CHECK(mcc_region_live[destination]&&!scenario_structure_bsp_try_and_get(destination)&&
+                              mcc_region_live[2]&&mcc_region_live[3]&&
+                              mcc_cache_bsp_preview(&references[destination],FALSE,0)==&mcc_regions[destination].structure,
+                              "the vacated BSP did not become a preview in the spare slot");
+                        mcc_cache_bsp_set_in_use(&references[destination],TRUE);
+                        CHECK(scenario_structure_bsp_try_and_get(destination)==&mcc_regions[destination].structure&&
+                              mcc_prepared_loads==3&&mcc_prepared_releases==0,
+                              "a return reloaded geometry or failed to restore the simulation hold");
+                        mcc_cache_bsp_set_in_use(&references[destination],FALSE);
                         scenario_structure_bsp_unload(&references[old]);
-                        CHECK(!mcc_region_live[old]&&mcc_region_live[2]&&!mcc_region_live[3]&&!mcc_active_bsp,
+                        CHECK(!mcc_region_live[old]&&!mcc_region_live[destination]&&
+                              mcc_region_live[2]&&!mcc_region_live[3]&&!mcc_active_bsp,
                               "unloading the foreground disturbed held geometry or kept an unheld neighbor");
                         mcc_cache_bsp_set_in_use(&references[2],FALSE);
                         CHECK(!mcc_region_live[2]&&!mcc_bsps_in_use&&mcc_prepared_releases==4,

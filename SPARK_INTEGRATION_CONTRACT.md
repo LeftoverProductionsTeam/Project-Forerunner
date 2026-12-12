@@ -986,6 +986,13 @@ position difference 0.252 units rounded up. Base stop
 including both named loads, host transfer rows and inputs. This verifies
 the derivative from the new near-bridge starts, excluding stock approach.
 
+The later Vulkan check on the same derivative verified an occupied
+0→3→0→3 over the short base seam with the other player in BSP 0.
+The vacated connector can stay resident as a preview without a
+simulation hold. Spark needs no new switch flag or cache format.
+The first guest crossing still had a render/present spike.
+[Performance evidence](TEST_EVIDENCE.md#short-death-island-seam-and-bounded-bsp-reuse).
+
 Two further occupied out-and-back drives in the same match kept
 e2710002 seat 0. In switch order 4/6/7/5, positive side ticks
 10315/13250/13562/18254 and opposite side 18737/22116/22445/26511.

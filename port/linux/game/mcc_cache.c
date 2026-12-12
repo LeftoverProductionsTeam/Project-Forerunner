@@ -819,7 +819,14 @@ void mcc_cache_bsp_set_in_use(struct scenario_structure_bsp_reference const *ref
         if (slot != NONE) mcc_cache_remove_retained_slot(slot);
     } else if (mcc_bsps_in_use & bit) {
         mcc_bsps_in_use &= ~bit;
-        mcc_cache_bsp_release(bsp);
+        /* A quick return can reuse the checked geometry. The caller has
+         * already parked its simulation objects. Keep the BSP preview-only
+         * in a spare slot so it cannot displace a prepared neighbor. */
+        if (mcc_active_bsp && bsp != mcc_active_bsp && mcc_cache_bsp_keep_two_neighbors() &&
+            mcc_cache_bsp_retain(reference, FALSE))
+            mcc_preview_bsps |= bit;
+        else
+            mcc_cache_bsp_release(bsp);
     }
 }
 

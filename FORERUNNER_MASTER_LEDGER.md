@@ -287,6 +287,12 @@ remain in scope.
   regional load and VR timing remain open.
   [Pipeline and resource evidence](TEST_EVIDENCE.md#vulkan-cold-pipeline-preparation).
   [Exact cache and frame evidence](TEST_EVIDENCE.md#vulkan-warm-cache-writes).
+- **Repeat regional crossings.** A vacated MCC simulation BSP can stay
+  as preview-only in a spare existing slot. Both desktop Vulkan peers
+  agreed on the occupied Death Island seam transfers. The repeat
+  approach stayed below 25 ms in this run. First-crossing render and
+  present spikes and the longer Ice Fields return remain open.
+  [Evidence](TEST_EVIDENCE.md#short-death-island-seam-and-bounded-bsp-reuse).
 - **MCC texture packing.** The OpenCE native swizzle backport passed
   byte-layout checks and matched Vulkan MegaWorld replays. The isolated
   packing comparison improved. Map readiness and regional traversal

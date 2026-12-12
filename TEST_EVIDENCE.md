@@ -2181,6 +2181,73 @@ long texels, rectangular, cube and volume layouts, linear padding and
 the DXT mip tail. Windows64 built and 29 checks passed, with one skip.
 Exact inputs and frame traces are in build/upstream-swizzle-matched.
 
+### MegaWorld combat pacing and allocation retirement
+
+Exact installed MegaWorld `0b07627d / 0e360646`, Win64 Vulkan on
+RTX 4070 Ti, 1280×720 at 100 fps, identical recorded inputs and
+shader recipes. All four runs matched all 1,500 native simulation
+hashes in both run orders. The recording included native combat and
+up to two living actors in foreground BSP 0. It exercised no release
+of a remote BSP hold. At ticks 300–1499:
+
+| Run | p99 | Maximum | Frames over 25 ms |
+| --- | ---: | ---: | ---: |
+| f285079d before | 14.092 ms | 31.371 ms | 5 |
+| f2abc4aa after | 75.101 ms | 337.558 ms | 313 |
+| f2abc4aa first in reverse order | 17.275 ms | 67.494 ms | 12 |
+| f285079d second in reverse order | 11.991 ms | 52.237 ms | 2 |
+
+The 337.558 ms interval includes 326.1 ms recycling 18 allocations
+inside CommandQueueVK::consume. The 98 Vulkan object destructions
+rounded to 0.0 ms. MemoryLruVK::recycle may synchronously free cached
+device memory at its existing count or byte cap. Current profiling
+combines those evictions with other recycling work. It does not
+measure individual frees or attribute them to a resource class.
+The extreme outlier did not repeat. Both candidate samples still
+had higher p99 than their baseline pair, so there is no sustained
+pacing acceptance for this build. See build/region-pacing-megaworld-combat
+and its -reversed counterpart. Another 178 focused OpenXR input,
+render and Vulkan startup checks passed. This is a desktop and
+automated test batch. Populated multi-region combat and physical
+headset pacing remain open.
+
+### Short Death Island seam and bounded BSP reuse
+
+Two same-PC private Windows64 Vulkan LAN runs used Death Island driver
+`504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181`,
+960×720 and a 100 fps cap. After boarding through native Use, the guest
+drove and reversed along the short base approach. The host stayed in
+BSP 0. Baseline `f285079d` transferred guest P1 0→3→0→3 at
+621/882/1084. Candidate `f2abc4aa` transferred guest P0 at
+1673/1929/2130. Each paired seat sample matched Warthog e2710002 seat 0
+(49 baseline, 38 candidate). Largest host-tick-aligned position
+differences were 0.184 and 0.054 game units rounded up.
+
+The checked 646,292-byte BSP 3 became preview-only after the candidate
+returned to BSP 0. The host trace at ticks 1950 and 2100 showed resident
+mask 9, simulation hold mask 1 and a 54,802,992-byte tag window.
+The next transfer restored hold mask 9 with no preview bytes. The
+baseline could repopulate a nearby visible preview before the next
+sample. The native-code regression directly checks reuse without a
+second geometry load, no live placements from a preview, and release on
+unload. Windows64 built and 148 focused checks passed with one skip.
+
+| Crossing | Host maximum before / after | Guest maximum before / after |
+| --- | ---: | ---: |
+| First 0→3 | 19.874 / 16.596 ms | 80.954 / 148.729 ms |
+| 3→0 | 23.731 / 22.419 ms | 32.229 / 32.739 ms |
+| Repeat 0→3 | 24.742 / 10.586 ms | 19.423 / 22.810 ms |
+
+Each window is −0.9 to +0.6 seconds from the host log observation.
+Approach coordinates and vehicle seats agree. Spawn sides, boarding
+paths and timings differ. The first candidate guest spike had 0.1 ms
+of simulation, 76.6 ms of rendering and 69.9 ms of present including
+60.7 ms in bgfx pre-submit commands. This is distinct from the Ice
+Fields host simulation spike. The comparison does not establish a
+general frame-time reduction or a hitch-free crossing. Evidence is in
+build/region-pacing-native-pairs/before and
+build/region-pacing-manual-after/after.
+
 ### Vulkan vertex expiry and present stalls
 
 The 157.0 ms allocation batch appeared four frames after the 60-frame
