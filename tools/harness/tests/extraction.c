@@ -5119,6 +5119,44 @@ int main(int argc,char **argv)
    r->gear.record.grenades[0]==1&&!memcmp(id,r->gear.record.items[0].id,sizeof(id))&&
    units[0].unit.weapon_object_indices[0]==NONE&&units[0].unit.weapon_object_indices[1]==NONE&&control_updates[0]==1,
    "unarmed deploy did not preserve the stash and use the authored switch");
+ } else if(!strcmp(case_name,"deploy-one-reserve")||!strcmp(case_name,"deploy-two-reserves")) {
+  short count=!strcmp(case_name,"deploy-one-reserve") ? 3 : 4;
+  enum extraction_terminal_action deploy=count==3 ? _extraction_terminal_deploy_reserve_one : _extraction_terminal_deploy_reserve_two;
+  struct extraction_run *r;
+  byte kept[GEAR_ID_BYTES], reserve[GEAR_ID_BYTES];
+  short slot;
+  touch(2,0);r=run(0);
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,deploy,NONE,NONE),
+   "Deployment did not start")&&r->gear.record.phase==_gear_idle,"reserve loadout dispatched without compatible banked gear");
+  for(slot=0;slot<4;slot++) {
+   a=pickup(0,slot%2+1);
+   weapon_get(a)->weapon.magazines[0].rounds_loaded=(short)(slot+3);
+  }
+  extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_deposit,NONE,NONE);
+  pickup(0,1);
+  extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_deposit,NONE,NONE);
+  CHECK(r->gear.record.count==5,"could not prepare stash for the reserve loadout");
+  memcpy(kept,r->gear.record.items[4].id,sizeof(kept));
+  memcpy(reserve,r->gear.record.items[0].id,sizeof(reserve));
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,
+   count==3?_extraction_terminal_reserve_first:_extraction_terminal_reserve_second,0,NONE),"saved"),
+   "reserve assignment failed");
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,deploy,NONE,NONE),
+   "Deployment started")&&r->gear.record.reserved_count==count&&r->gear.record.count==5-count&&
+   !memcmp(kept,r->gear.record.items[r->gear.record.count-1].id,sizeof(kept))&&
+   !memcmp(reserve,r->gear.record.reserved[count-1].id,sizeof(reserve)),
+   "reserve deploy moved the wrong gear or changed the untouched stash");
+  for(slot=0;slot<count;slot++)CHECK(units[0].unit.weapon_object_indices[slot]!=NONE,"a reserved weapon missed a native slot");
+  a=units[0].unit.weapon_object_indices[count-1];
+  CHECK(weapon_get(a)->weapon.magazines[0].rounds_loaded==3,"reserve grant lost stored magazine");
+  units[0].object.position.x=20.f;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_human;
+  CHECK(strstr(extraction_terminal_apply(player_handles[0],unit_handles[0],NONE,r->gear.record.generation,
+   _extraction_terminal_field_weapon,a,NONE),"selected")&&units[0].unit.desired_weapon_index==count-1,
+   "Field Kit could not switch to the reserve weapon");
+  escape(0);
+  CHECK(r->phase==_extraction_returned&&r->gear.record.count==5&&!r->gear.record.reserved_count,
+   "return settlement lost or duplicated reserve gear");
  } else if(!strcmp(case_name,"deploy-one")) {
   struct extraction_run *r;
   byte id[GEAR_ID_BYTES];

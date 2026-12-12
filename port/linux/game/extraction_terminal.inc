@@ -36,13 +36,27 @@ static char const *const extraction_field_tabs[] = { "INVENTORY", "OBJECTIVES", 
 static short const extraction_field_tab_ids[] = {
 	_extraction_tab_inventory, _extraction_tab_squad, _extraction_tab_store, _extraction_tab_evac
 };
-static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
+static char const *const extraction_terminal_actions[] = {
+	"Withdraw", "Set primary", "Set secondary", "Sell", "Set first reserve", "Set second reserve"
+};
+static struct
+{
+	enum extraction_terminal_action action;
+	char const *label, *prompt;
+} const extraction_deploy_choices[] = {
+	{ _extraction_terminal_deploy, "Deploy with selected gear", "Deploy with selected gear? Gear taken into the run is at risk." },
+	{ _extraction_terminal_deploy_starter, "Deploy and keep the stash banked", "Deploy with the stash safely banked?" },
+	{ _extraction_terminal_deploy_unarmed, "Deploy unarmed", "Deploy unarmed? Your stash stays banked." },
+	{ _extraction_terminal_deploy_one, "Deploy with one weapon", "Deploy with one weapon? Your other weapons stay banked." },
+	{ _extraction_terminal_deploy_reserve_one, "Deploy with two weapons plus one reserve", "Deploy with three banked weapons?" },
+	{ _extraction_terminal_deploy_reserve_two, "Deploy with two weapons plus two reserves", "Deploy with four banked weapons?" }
+};
 static struct
 {
 	boolean requested, open, icons_dirty, start_at_store;
 	long player, unit, control;
 	short tab, page, row, first, selected;
-	enum extraction_terminal_action deploy_action;
+	short deploy_choice;
 	short sale_row, sale_count, sale_items[GEAR_CAPACITY], product;
 	unsigned int held;
 	unsigned long opened_at, icons_requested_at, icons_retry_at;
@@ -251,7 +265,7 @@ static short extraction_panel_count(void)
 {
 	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_purchase ||
 		extraction_panel.page == _extraction_page_deploy) return 2;
-	if (extraction_panel.tab == _extraction_tab_deploy) return 4;
+	if (extraction_panel.tab == _extraction_tab_deploy) return NUMBEROF(extraction_deploy_choices);
 	if (extraction_panel.page == _extraction_page_actions) return NUMBEROF(extraction_terminal_actions);
 	if (extraction_panel_shows_carried())
 		return extraction_panel.view.carried.count + 2 + 2 * extraction_panel.view.overshields_enabled;
@@ -325,7 +339,7 @@ static void extraction_panel_choose(void)
 	if (!VALID_INDEX(row, extraction_panel_count())) return;
 	if (extraction_panel.page == _extraction_page_deploy)
 	{
-		if (!row) extraction_panel_apply(extraction_panel.deploy_action, NONE, NONE);
+		if (!row) extraction_panel_apply(extraction_deploy_choices[extraction_panel.deploy_choice].action, NONE, NONE);
 		else extraction_panel_back();
 	}
 	else if (extraction_panel.page == _extraction_page_purchase)
@@ -341,7 +355,8 @@ static void extraction_panel_choose(void)
 	else if (extraction_panel.page == _extraction_page_actions)
 	{
 		enum extraction_terminal_action const actions[] =
-			{ _extraction_terminal_withdraw, _extraction_terminal_primary, _extraction_terminal_secondary };
+			{ _extraction_terminal_withdraw, _extraction_terminal_primary, _extraction_terminal_secondary,
+			  _extraction_terminal_sell, _extraction_terminal_reserve_first, _extraction_terminal_reserve_second };
 		if (!extraction_panel_action_allowed(row))
 		{
 			extraction_panel.message = row == 3 ? "Only recovered weapons can be sold." : "This weapon is unavailable here.";
@@ -357,9 +372,7 @@ static void extraction_panel_choose(void)
 	}
 	else if (extraction_panel.tab == _extraction_tab_deploy)
 	{
-		extraction_panel.deploy_action = !row ? _extraction_terminal_deploy :
-			row == 1 ? _extraction_terminal_deploy_starter :
-			row == 2 ? _extraction_terminal_deploy_unarmed : _extraction_terminal_deploy_one;
+		extraction_panel.deploy_choice = row;
 		extraction_panel.page = _extraction_page_deploy;
 		extraction_panel.row = 1;
 		extraction_panel.message = NULL;
@@ -526,12 +539,7 @@ static void extraction_panel_render(void)
 		extraction_panel_tab_index(), "Q", "E",
 		extraction_panel.tab_starts, extraction_panel.tab_ends);
 	if (extraction_panel.page == _extraction_page_deploy)
-		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_action == _extraction_terminal_deploy ?
-			"Deploy with selected gear? Gear taken into the run is at risk." :
-			extraction_panel.deploy_action == _extraction_terminal_deploy_unarmed ?
-			"Deploy unarmed? Your stash stays banked." :
-			extraction_panel.deploy_action == _extraction_terminal_deploy_one ?
-			"Deploy with one weapon? Your other weapons stay banked." : "Deploy with the stash safely banked?");
+		snprintf(info, sizeof(info), "%s", extraction_deploy_choices[extraction_panel.deploy_choice].prompt);
 	else if (extraction_panel.page == _extraction_page_purchase)
 	{
 		struct extraction_supply_product const *item = &extraction_supply_catalog[extraction_panel.product];
@@ -622,8 +630,7 @@ static void extraction_panel_render(void)
 			}
 		}
 		else if (extraction_panel.tab == _extraction_tab_deploy)
-			label = !row ? "Deploy with selected gear" : row == 1 ? "Deploy and keep the stash banked" :
-				row == 2 ? "Deploy unarmed" : "Deploy with one weapon";
+			label = extraction_deploy_choices[row].label;
 		else if (extraction_panel.tab == _extraction_tab_squad)
 		{
 			short squad = view->squads[row];

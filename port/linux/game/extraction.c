@@ -119,7 +119,8 @@ enum extraction_hud_bank_page
 enum extraction_hud_bank_row
 {
 	_extraction_bank_summary, _extraction_bank_deposit, _extraction_bank_deploy, _extraction_bank_keep_stash,
-	_extraction_bank_select_deposit, _extraction_bank_unarmed, _extraction_bank_one, _extraction_bank_first_weapon
+	_extraction_bank_select_deposit, _extraction_bank_unarmed, _extraction_bank_one,
+	_extraction_bank_reserve_one, _extraction_bank_reserve_two, _extraction_bank_first_weapon
 };
 
 struct extraction_run
@@ -2580,12 +2581,11 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 		(scenario_uses_regional_gameplay(global_scenario) &&
 		 object_get_regional_bsp(control_index) != object_get_regional_bsp(unit)))
 		return "Deploy is unavailable at this base.";
-	if (weapon_limit < GEAR_LOADOUT_WEAPONS)
+	if (weapon_limit != GEAR_LOADOUT_WEAPONS)
 	{
 		struct game_modes_inventory carried;
 		if (!game_modes_inventory_capture(run->player, &carried) || carried.weapon_count)
-			return weapon_limit ? "Deposit your carried weapons before issuing a one-weapon kit." :
-				"Deposit your carried weapons before deploying unarmed.";
+			return "Deposit your carried weapons before issuing this loadout.";
 	}
 	if (!extraction_deploy(run, player, bring_stash, weapon_limit)) return "Deployment did not start. Check gear and squad.";
 	/* Every loadout choice uses the authored deployment switch effect. */
@@ -2649,6 +2649,8 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 			action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_one,
 			action == _extraction_terminal_deploy_unarmed ? 0 :
 			action == _extraction_terminal_deploy_one ? 1 : GEAR_LOADOUT_WEAPONS);
+	if (action == _extraction_terminal_deploy_reserve_one || action == _extraction_terminal_deploy_reserve_two)
+		return extraction_terminal_deploy(run, unit, TRUE, action == _extraction_terminal_deploy_reserve_one ? 3 : 4);
 	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit, NONE, NONE);
 	if (action == _extraction_terminal_deposit_selected && ((index != NONE) != (grenade_type != NONE)))
 		return extraction_deposit_carried(run, unit, index, grenade_type);
@@ -2676,9 +2678,14 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 	if (action == _extraction_terminal_sell)
 		return gear_sell_weapon(&run->gear, run->gear.record.items[index].id, generation) ?
 			"Sold for 25 credits." : "Sale unavailable. Weapon kept.";
-	if (action == _extraction_terminal_primary || action == _extraction_terminal_secondary)
-		return gear_select_weapon(&run->gear, index, action == _extraction_terminal_secondary ? 1 : 0) ?
+	if (action == _extraction_terminal_primary || action == _extraction_terminal_secondary ||
+		action == _extraction_terminal_reserve_first || action == _extraction_terminal_reserve_second)
+	{
+		short slot = action == _extraction_terminal_primary ? 0 :
+			action == _extraction_terminal_secondary ? 1 : action == _extraction_terminal_reserve_first ? 2 : 3;
+		return gear_select_weapon(&run->gear, index, slot) ?
 			"Loadout saved for your next deployment." : "That loadout slot is unavailable.";
+	}
 	return "Select a terminal action.";
 }
 
@@ -2693,7 +2700,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		{ _extraction_terminal_withdraw, "Withdraw" },
 		{ _extraction_terminal_primary, "Set primary" },
 		{ _extraction_terminal_secondary, "Set secondary" },
-		{ _extraction_terminal_sell, "Sell" }
+		{ _extraction_terminal_sell, "Sell" },
+		{ _extraction_terminal_reserve_first, "Set first reserve" },
+		{ _extraction_terminal_reserve_second, "Set second reserve" }
 	};
 	struct gear_record const *record = &run->gear.record;
 	char const *feedback = NULL;
@@ -2845,12 +2854,15 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		run->hud_bank.deposit_row = 0;
 	}
 	else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash ||
-		run->hud_bank.row == _extraction_bank_unarmed || run->hud_bank.row == _extraction_bank_one)
+		run->hud_bank.row == _extraction_bank_unarmed || run->hud_bank.row == _extraction_bank_one ||
+		run->hud_bank.row == _extraction_bank_reserve_one || run->hud_bank.row == _extraction_bank_reserve_two)
 	{
 		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
 			run->hud_bank.row == _extraction_bank_deploy ? _extraction_terminal_deploy :
 			run->hud_bank.row == _extraction_bank_unarmed ? _extraction_terminal_deploy_unarmed :
-			run->hud_bank.row == _extraction_bank_one ? _extraction_terminal_deploy_one : _extraction_terminal_deploy_starter,
+			run->hud_bank.row == _extraction_bank_one ? _extraction_terminal_deploy_one :
+			run->hud_bank.row == _extraction_bank_reserve_one ? _extraction_terminal_deploy_reserve_one :
+			run->hud_bank.row == _extraction_bank_reserve_two ? _extraction_terminal_deploy_reserve_two : _extraction_terminal_deploy_starter,
 			NONE, NONE);
 		if (run->phase == _extraction_deployed) return;
 	}
@@ -2954,6 +2966,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			snprintf(title, sizeof(title), "Deploy unarmed");
 		else if (run->hud_bank.row == _extraction_bank_one)
 			snprintf(title, sizeof(title), "Deploy with one weapon");
+		else if (run->hud_bank.row == _extraction_bank_reserve_one || run->hud_bank.row == _extraction_bank_reserve_two)
+			snprintf(title, sizeof(title), "Deploy with two weapons plus %d reserve",
+				run->hud_bank.row == _extraction_bank_reserve_one ? 1 : 2);
 		else if (run->hud_bank.row == _extraction_bank_deposit)
 			snprintf(title, sizeof(title), "Deposit all carried equipment");
 		else if (run->hud_bank.row == _extraction_bank_select_deposit)
@@ -3475,6 +3490,12 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	if (weapon_limit == 1 && loadout.weapon_count != 1)
 	{
 		extraction_tell(run, "DEPLOYMENT BLOCKED | No compatible banked or faction starter weapon.");
+		return FALSE;
+	}
+	if (weapon_limit > GEAR_LOADOUT_WEAPONS &&
+		(run->gear.record.phase == _gear_reserved ? run->gear.record.reserved_count : weapons_to_reserve) != weapon_limit)
+	{
+		extraction_tell(run, "DEPLOYMENT BLOCKED | Bank enough compatible weapons for the selected reserves.");
 		return FALSE;
 	}
 	/* Authored aircraft can hold the entire crew aboard until everyone banks.

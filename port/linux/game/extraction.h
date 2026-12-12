@@ -109,7 +109,9 @@ enum extraction_terminal_action
 	_extraction_terminal_supply_cancel,
 	_extraction_terminal_deploy_unarmed, _extraction_terminal_deploy_one,
 	_extraction_terminal_squad,
-	_extraction_terminal_field_weapon, _extraction_terminal_field_powerup, _extraction_terminal_field_evac
+	_extraction_terminal_field_weapon, _extraction_terminal_field_powerup, _extraction_terminal_field_evac,
+	_extraction_terminal_deploy_reserve_one, _extraction_terminal_deploy_reserve_two,
+	_extraction_terminal_reserve_first, _extraction_terminal_reserve_second
 };
 enum { EXTRACTION_SUPPLY_PRODUCTS = 3, EXTRACTION_TERMINAL_SQUADS = 32 };
 struct extraction_supply_product

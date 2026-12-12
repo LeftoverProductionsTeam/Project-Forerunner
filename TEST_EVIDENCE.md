@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## Extraction reserve weapons
+
+Windows64 build 22e89d4c and 33 focused harness checks passed. Explicit
+three- and four-weapon kits issue native reserve slots only with enough
+compatible banked gear. Both cases verify exact item identity, stored
+magazine count, Field Kit switching and return settlement without
+duplication. The two extra options leave prior deploy configurations
+available. Native host/guest weapon-switch and both-faction acceptance
+still require the playable integrated pair.
+
 ## Guest Extraction Field Kit
 
 The guest uses the same host-owned field actions through player-specific

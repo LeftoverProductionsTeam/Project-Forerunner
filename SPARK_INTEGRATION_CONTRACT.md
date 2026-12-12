@@ -318,8 +318,12 @@ the first compatible selected stash weapon with its stored ammo, or a
 compatible authored faction starter when available. Remaining weapons
 stay banked. Both explicit choices require deposit of carried weapons
 first. Keep native Deploy powered and in the owning hub BSP so the menu
-can dispatch its authored effect. Reserve weapon slots and loose ammo
-storage remain open. Existing banked grenades, overshield and camouflage
+can dispatch its authored effect. The Deploy list can issue two selected weapons plus one or two reserves
+from compatible banked gear. Assign reserves through Loadout. The Field
+Kit selects them through native weapon slots, and the existing banking
+transaction covers all four. The prior zero-, one- and two-weapon choices
+remain available. These options use the existing native weapon inventory
+and require no cache conversion. Loose ammo storage remains open. Existing banked grenades, overshield and camouflage
 can be withdrawn at base. Native equipment use activates carried
 overshield first, then camouflage when eligible.
 

@@ -424,11 +424,11 @@ boolean gear_item_available(struct gear_session const *session, struct gear_item
 	return item->map_checksum == cache_files_get_checksum() && !strcmp(item->map_name, map);
 }
 
-static short gear_selected(struct gear_session const *session, short indices[GEAR_LOADOUT_WEAPONS])
+static short gear_selected(struct gear_session const *session, short *indices, short limit)
 {
 	short count = 0, index;
 
-	for (index = 0; index < session->record.count && count < GEAR_LOADOUT_WEAPONS; index++)
+	for (index = 0; index < session->record.count && count < limit; index++)
 	{
 		if (gear_item_available(session, &session->record.items[index]))
 			indices[count++] = index;
@@ -462,7 +462,7 @@ boolean gear_cycle_loadout(struct gear_session *session, short slot)
 struct gear_item const *gear_loadout_choice(struct gear_session *session)
 {
 	short indices[GEAR_LOADOUT_WEAPONS];
-	if (!gear_flush(session) || session->record.phase != _gear_idle || !gear_selected(session, indices)) return NULL;
+	if (!gear_flush(session) || session->record.phase != _gear_idle || !gear_selected(session, indices, GEAR_LOADOUT_WEAPONS)) return NULL;
 	return &session->record.items[indices[0]];
 }
 
@@ -494,11 +494,11 @@ boolean gear_loadout(struct gear_session *session, struct game_modes_inventory *
 
 boolean gear_loadout_limited(struct gear_session *session, struct game_modes_inventory *inventory, boolean bring_stash, short weapon_limit)
 {
-	short index, count, indices[GEAR_LOADOUT_WEAPONS];
+	short index, count, indices[GAME_MODES_INVENTORY_WEAPONS];
 	char const *map = cache_file_loaded_map_name();
 	memset(inventory, 0, sizeof(*inventory));
 	inventory->selected_slot = NONE;
-	if (weapon_limit < 0 || weapon_limit > GEAR_LOADOUT_WEAPONS ||
+	if (weapon_limit < 0 || weapon_limit > GAME_MODES_INVENTORY_WEAPONS ||
 		!gear_flush(session) || !map || strlen(map) >= sizeof(inventory->map_name)) return FALSE;
 	strcpy(inventory->map_name, map);
 	inventory->map_checksum = cache_files_get_checksum();
@@ -510,8 +510,7 @@ boolean gear_loadout_limited(struct gear_session *session, struct game_modes_inv
 	}
 	else if (session->record.phase == _gear_idle)
 	{
-		count = bring_stash ? gear_selected(session, indices) : 0;
-		count = MIN(count, weapon_limit);
+		count = bring_stash ? gear_selected(session, indices, weapon_limit) : 0;
 		for (index = 0; index < count; index++)
 			inventory->weapons[inventory->weapon_count++] = session->record.items[indices[index]].equipment;
 		if (bring_stash)
@@ -533,9 +532,9 @@ boolean gear_reserve_limited(struct gear_session *session, boolean bring_stash, 
 {
 	struct gear_record next;
 	byte seed[GEAR_ID_BYTES + 4], *cursor = seed + GEAR_ID_BYTES;
-	short count, index, kept, indices[GEAR_LOADOUT_WEAPONS];
+	short count, index, kept, reserved, indices[GAME_MODES_INVENTORY_WEAPONS];
 
-	if (weapon_limit < 0 || weapon_limit > GEAR_LOADOUT_WEAPONS || !gear_flush(session)) return FALSE;
+	if (weapon_limit < 0 || weapon_limit > GAME_MODES_INVENTORY_WEAPONS || !gear_flush(session)) return FALSE;
 	if (session->record.phase == _gear_reserved)
 		return !memcmp(session->record.run, session->run, GEAR_ID_BYTES);
 	if (session->record.phase != _gear_idle) return FALSE;
@@ -543,15 +542,17 @@ boolean gear_reserve_limited(struct gear_session *session, boolean bring_stash, 
 	memcpy(seed, next.owner, GEAR_ID_BYTES); gear_put32(&cursor, next.generation + 1);
 	gear_id("forerunner run\n", seed, sizeof(seed), next.run);
 	memcpy(session->run, next.run, GEAR_ID_BYTES);
-	count = bring_stash ? gear_selected(session, indices) : 0;
-	count = MIN(count, weapon_limit);
+	count = bring_stash ? gear_selected(session, indices, weapon_limit) : 0;
 	for (index = 0; index < count; index++)
 	{
 		next.reserved[next.reserved_count] = next.items[indices[index]];
 		next.reserved[next.reserved_count++].equipment.slot = index;
 	}
-	for (index = kept = 0; index < next.count; index++)
-		if ((count < 1 || index != indices[0]) && (count < 2 || index != indices[1])) next.items[kept++] = next.items[index];
+	for (index = kept = reserved = 0; index < next.count; index++)
+	{
+		if (reserved < count && index == indices[reserved]) reserved++;
+		else next.items[kept++] = next.items[index];
+	}
 	next.count = kept;
 	for (index = 0; index < 2; index++)
 	{
@@ -739,10 +740,10 @@ boolean gear_transfer_powerup(struct gear_session *session, boolean camouflage, 
 boolean gear_select_weapon(struct gear_session *session, short index, short slot)
 {
 	struct gear_record next;
-	short selected[GEAR_LOADOUT_WEAPONS], first, at, original = index;
+	short selected[GAME_MODES_INVENTORY_WEAPONS], first, at, original = index;
 	if (!gear_ready_at_hub(session) || !VALID_INDEX(index, session->record.count) ||
 		!gear_item_available(session, &session->record.items[index]) ||
-		(slot < 0 || slot >= gear_selected(session, selected))) return FALSE;
+		(slot < 0 || slot >= gear_selected(session, selected, NUMBEROF(selected)))) return FALSE;
 	first = selected[slot];
 	/* Selecting the current primary as secondary swaps the pair. */
 	if (index < first)
