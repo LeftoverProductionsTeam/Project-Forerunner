@@ -227,6 +227,8 @@ static void print_spark_capabilities(void)
 #ifdef HALO_OPENXR
 	server_json_string(&json, NULL, "vr.weapon_reload_marker.v1");
 	server_json_string(&json, NULL, "vr.holster_socket.v1");
+	server_json_string(&json, NULL, "vr.support_grip.v1");
+	server_json_string(&json, NULL, "vr.world_grip.v1");
 #endif
 	server_json_string(&json, NULL, "forge.hmv_base_placements.v1");
 #if HALO_MCC && defined(HALO_64BIT)

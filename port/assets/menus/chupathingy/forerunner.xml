@@ -443,8 +443,8 @@
 		<on event="b" back="true" />
 		<on event="back" back="true" />
 		<child widget="forerunner/banner" x="0" y="14" />
-		<child widget="forerunner/vr/title" x="60" y="148" />
-		<child widget="forerunner/vr/description" x="60" y="186" />
+		<child widget="forerunner/vr/title" x="60" y="138" />
+		<child widget="forerunner/vr/description" x="60" y="175" />
 		<child widget="forerunner/vr/settings" />
 	</widget>
 	<widget name="forerunner/vr/title" type="text" width="520" height="35" text="VIRTUAL REALITY" font="ui\large_ui" color="#FFE3F4F6" />
@@ -495,16 +495,17 @@
 		<child widget="error/warning_creating_player_profile_screen" />
 	</widget>
 	<widget name="forerunner/vr/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/headset" x="60" y="210" />
-		<child widget="forerunner/vr/renderer" x="60" y="237" />
-		<child widget="forerunner/vr/aim" x="60" y="264" />
-		<child widget="forerunner/vr/hand" x="60" y="291" />
-		<child widget="forerunner/vr/turn" x="60" y="318" />
-		<child widget="forerunner/vr/grab" x="60" y="345" />
-		<child widget="forerunner/vr/support" x="60" y="372" />
-		<child widget="forerunner/vr/holsters" x="60" y="399" />
-		<child widget="forerunner/vr/save" x="60" y="435" />
-		<child widget="forerunner/vr/cancel" x="336" y="435" />
+		<child widget="forerunner/vr/headset" x="60" y="200" />
+		<child widget="forerunner/vr/renderer" x="60" y="227" />
+		<child widget="forerunner/vr/aim" x="60" y="254" />
+		<child widget="forerunner/vr/hand" x="60" y="281" />
+		<child widget="forerunner/vr/turn" x="60" y="308" />
+		<child widget="forerunner/vr/grab" x="60" y="335" />
+		<child widget="forerunner/vr/support" x="60" y="362" />
+		<child widget="forerunner/vr/holsters" x="60" y="389" />
+		<child widget="forerunner/vr/world_grip" x="60" y="416" />
+		<child widget="forerunner/vr/save" x="60" y="447" />
+		<child widget="forerunner/vr/cancel" x="336" y="447" />
 	</widget>
 	<widget name="forerunner/vr/headset" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/headset/label" />
@@ -568,6 +569,14 @@
 	</widget>
 	<widget name="forerunner/vr/holsters/label" type="text" controller="1" width="290" height="24" text="HOLSTER DRAW" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
 	<widget name="forerunner/vr/holsters/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.holsters" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/world_grip" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/world_grip/label" />
+		<child widget="forerunner/vr/world_grip/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/world_grip/label" type="text" controller="1" width="290" height="24" text="WORLD GRIP" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/world_grip/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.world_grip" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/save" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="SAVE" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">

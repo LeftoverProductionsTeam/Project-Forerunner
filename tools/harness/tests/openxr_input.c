@@ -14,10 +14,11 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
-static BOOL grab_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
+static BOOL grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static int config_boolean(char const *name)
 {
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
+ if(!strcmp(name,"vr.world_grip"))return world_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
  if(!strcmp(name,"vr.physical_crouch"))return crouch_enabled;
  if(!strcmp(name,"vr.manual_reload"))return reload_enabled;
@@ -60,6 +61,10 @@ static char const *config_string(char const *name)
 #define METRES_PER_WORLD_UNIT 3.048f
 #define _object_mask_biped 1
 #define _object_mask_weapon 2
+#define _object_mask_vehicle 4
+#define _object_mask_machine 8
+#define _object_mask_control 16
+#define UNIT_CONTROL_PORT_ACTION_ONLY_BIT 15
 #define _object_dead_bit 0
 #define _object_connected_to_map_bit 1
 #define _item_attached_to_unit_bit 0
@@ -73,7 +78,7 @@ typedef struct {real yaw,pitch;} real_euler_angles2d;
 typedef struct {real i,j;} real_vector2d;
 struct render_camera {real_point3d position;real_vector3d forward,up;};
 struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;long weapon_object_indices[4];} unit;};
-struct player_datum {long unit_index;short action_result;long action_object_index;};
+struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward;} object;};
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
  struct {long flags;} item;struct {struct {short state,rounds_total,rounds_loaded;} magazines[1];} weapon;};
@@ -86,7 +91,11 @@ static struct weapon_datum stowed_weapon;
 static enum stowed_weapon_mount stowed_mount;
 static short next_weapon;
 static int haptic_calls;
-static struct object_datum offered,held_weapon;
+static struct object_datum offered,held_weapon,offered_vehicle,offered_device;
+struct unit_seat {char marker_name[32];};
+struct unit_definition {struct {struct {short count;struct unit_seat contents;} seats;} unit;};
+static struct unit_definition vehicle_definition={{{1,{"driver"}}}};
+static struct unit_definition *unit_definition_get(long handle){return &vehicle_definition;}
 static char const *held_name="weapons\\assault rifle\\assault rifle";
 static char const *tag_get_name(long handle){return handle==1?held_name:NULL;}
 struct collision_result {real_point3d point;};
@@ -109,6 +118,8 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  int holster_hand;real_vector3d holster_position;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
+ BOOL support_grip_valid;long support_grip_weapon,support_grip_unit,support_grip_tick;
+ unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
@@ -129,7 +140,7 @@ static unsigned long config_changes(void){return 0;}
 static double config_real(char const *name){return 30.0;}
 static long local_player_get_player_index(short local){return 1;}
 static struct player_datum *player_try_and_get(long handle){return &player;}
-static void *object_try_and_get_and_verify_type(long handle,long mask){if(mask==_object_mask_weapon)return handle==77?&offered:(handle==88||handle==89?&held_weapon:NULL);return handle==42?&unit:NULL;}
+static void *object_try_and_get_and_verify_type(long handle,long mask){if(mask==_object_mask_weapon)return handle==77?&offered:(handle==88||handle==89?&held_weapon:NULL);if(mask==_object_mask_vehicle)return handle==100?&offered_vehicle:NULL;if(mask==(_object_mask_machine|_object_mask_control))return handle==101?&offered_device:NULL;return handle==42?&unit:NULL;}
 static int director_get_perspective(short local){return 0;}
 static int cinematic_in_progress(void){return FALSE;}
 static real cosine(real x){return cosf(x);}
@@ -154,9 +165,15 @@ static real_point3d authored_marker_position;
 static short holster_marker_count;
 static real_point3d holster_marker_position;
 static char const *holster_marker_name;
+static short seat_marker_count;
+static real_point3d seat_marker_position;
 static short object_get_marker_by_name(long object, char const *name,
     struct object_marker *markers, short capacity)
 {
+ if(object==100 && !strcmp(name,"driver")) {
+  if(seat_marker_count && capacity) markers[0].matrix.position=seat_marker_position;
+  return seat_marker_count<capacity?seat_marker_count:capacity;
+ }
  if(object!=42 || !holster_marker_name || strcmp(name,holster_marker_name)) return 0;
  if(holster_marker_count && capacity) markers[0].matrix.position=holster_marker_position;
  return holster_marker_count < capacity ? holster_marker_count : capacity;
@@ -164,11 +181,12 @@ static short object_get_marker_by_name(long object, char const *name,
 static short first_person_weapon_get_marker_by_name(long weapon, char const *name,
     struct object_marker *markers, short capacity)
 {
- if(weapon!=88 || strcmp(name,"vr_reload")) return 0;
+ if(weapon!=88 || (strcmp(name,"vr_reload") && strcmp(name,"vr_support"))) return 0;
  if(authored_marker_count && capacity) markers[0].matrix.position=authored_marker_position;
  return authored_marker_count < capacity ? authored_marker_count : capacity;
 }
 #include "cull.inc"
+static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip, real_point3d *position);
 #include "pose.inc"
 
 static void reset(void)
@@ -178,7 +196,7 @@ static void reset(void)
  input.hand[0].grip.valid = input.hand[1].grip.valid = TRUE;
  input.reference_serial = 1;
  connected = TRUE;
- grab_enabled=support_enabled=holsters_enabled=crouch_enabled=reload_enabled=FALSE;now=100;
+ grab_enabled=world_enabled=support_enabled=holsters_enabled=crouch_enabled=reload_enabled=FALSE;now=100;
  crouch_biped.object.parent_object_index=NONE;
  crouch_biped.biped.crouch=0.f;
  talk = "off";
@@ -240,7 +258,7 @@ static int check_tracked_reload(char const *test)
   authored_marker_position=well;
   authored_marker_position.z+=0.10f/METRES_PER_WORLD_UNIT;
   if(!strcmp(test,"authored-invalid")) authored_marker_position.z=NAN;
-  CHECK(first_person_weapon_authored_reload_point(88,&authored)==materialized,
+  CHECK(first_person_weapon_authored_point(88, "vr_reload",&authored)==materialized,
       "one finite native point overrides the stock pose");
   if(materialized) well=authored;
  }
@@ -353,7 +371,8 @@ int main(int argc, char **argv)
  if(!strncmp(case_name,"support-",8)) {
   real_euler_angles2d facing={0,0};real_vector2d throttle={0,0};
   struct render_camera base={{0,0,0},{1,0,0},{0,0,1}};
-  int i,hand=!strcmp(case_name+8,"left")?0:1,offhand=1-hand;real before;
+  char const *scenario=case_name+8;
+  int i,hand=strcmp(scenario,"left")&&strcmp(scenario,"authored-left"),offhand=1-hand;real before;
   if(!hand)dominant="left";
   support_enabled=TRUE;stereo.origin_valid=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
   input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
@@ -378,6 +397,25 @@ int main(int argc, char **argv)
   if(!strcmp(case_name+8,"held")) {
    CHECK(!stereo.support_weight&&!stereo.support_held,"held grip attached on activation");
    input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
+  }
+  if(!strncmp(scenario,"authored",8)) {
+   real_point3d point;
+   real lateral=hand?.4f:-.4f;
+   BOOL expected=strcmp(scenario,"authored-miss")&&strcmp(scenario,"authored-stale");
+   BOOL found;
+   stereo.active=stereo.weapon_camera_valid=TRUE;stereo.eye=0;
+   authored_marker_count=!strcmp(scenario,"authored-duplicate")?2:strcmp(scenario,"authored-absent")!=0;
+   authored_marker_position=(real_point3d){.4f/METRES_PER_WORLD_UNIT,-lateral/METRES_PER_WORLD_UNIT,0};
+   if(!strcmp(scenario,"authored-invalid"))authored_marker_position.z=NAN;
+   found=first_person_weapon_authored_point(88,"vr_support",&point);
+   vr_render_support_grip(0,88,found?&point:NULL);
+   if(!strcmp(scenario,"authored")||!strcmp(scenario,"authored-left"))input.hand[offhand].grip.position[0]=lateral;
+   if(!strcmp(scenario,"authored-stale"))
+    for(i=0;i<5;i++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
+   input.hand[offhand].squeeze=1;
+   now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
+   CHECK(stereo.support_held==expected,"authored support reach or stock fallback differed");
+   return 0;
   }
   if(!strcmp(case_name+8,"near"))input.hand[offhand].grip.position[2]=-.01f;
   if(!strcmp(case_name+8,"far"))input.hand[offhand].grip.position[2]=-1.f;
@@ -430,6 +468,36 @@ int main(int argc, char **argv)
   input.hand[offhand].squeeze=1;
   for(i=0;i<8;i++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
   CHECK(stereo.support_held&&stereo.support_weight==1,"fresh squeeze did not restore support grip");return 0;
+ }
+ if(!strncmp(case_name,"world-",6)) {
+  char const *scenario=case_name+6;
+  int hand=strcmp(scenario,"device-left")!=0;
+  BOOL boarding=!strncmp(scenario,"seat",4);
+  BOOL expected=!strcmp(scenario,"seat")||!strcmp(scenario,"device")||!strcmp(scenario,"device-left");
+  unsigned long flags=0;
+  if(!hand)dominant="left";
+  world_enabled=TRUE;stereo.origin_valid=stereo.aim_synced=TRUE;
+  stereo.aim_unit=42;stereo.reference_serial=input.reference_serial;stereo.yaw_cos=1;
+  player.action_result=boarding?_player_action_result_enter_vehicle:_player_action_result_touch_device;
+  player.action_object_index=boarding?100:101;
+  seat_marker_count=1;seat_marker_position=(real_point3d){.1f,0,0};
+  offered_device.object.bounding_sphere_center=(real_point3d){.1f,0,0};
+  input.hand[hand].grip.position[2]=-.3048f;
+  if(!strcmp(scenario,"seat-missing"))seat_marker_count=0;
+  if(!strcmp(scenario,"seat-ambiguous"))seat_marker_count=2;
+  if(!strcmp(scenario,"seat-bad-id"))player.action_seat_index=1;
+  if(!strcmp(scenario,"seat-miss"))seat_marker_position.y=.18f;
+  if(!strcmp(scenario,"device-absent"))player.action_object_index=100;
+  if(!strcmp(scenario,"device-far"))input.hand[hand].grip.position[0]=1.f;
+  if(!strcmp(scenario,"device-not-offered"))player.action_result=_player_action_result_reload;
+  vr_render_player_grab(0,42,TRUE,&flags);CHECK(!flags,"world grip emitted before squeeze");
+  input.hand[hand].squeeze=1.f;
+  if(!strcmp(scenario,"device-ptt"))talk="right_grip";
+  if(!strcmp(scenario,"device-disabled"))world_enabled=FALSE;
+  vr_render_player_grab(0,42,TRUE,&flags);
+  CHECK(flags==(expected?(FLAG(_unit_control_action_bit)|FLAG(UNIT_CONTROL_PORT_ACTION_ONLY_BIT)):0),"world grip did not use native Action only");
+  flags=0;now++;vr_render_player_grab(0,42,TRUE,&flags);CHECK(!flags,"held world grip repeated the action");
+  return 0;
  }
  if(!strncmp(case_name,"grab-",5)) {
   unsigned long flags=0;

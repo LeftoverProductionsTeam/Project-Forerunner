@@ -1014,6 +1014,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"A grip assigned to push-to-talk stays reserved for voice, not pickup.\n"
 		"No extra pickup range, inventory grant or network format. Source only;\n"
 		"hand calibration and headset/gameplay acceptance are unverified." },
+	{ "vr.world_grip", _config_boolean, "false", "HALO_VR_WORLD_GRIP", _environment_value, _platform_desktop,
+		"Optional controller aim: squeeze the weapon-hand grip near a vehicle seat\n"
+		"or device currently offered by the game. Sends native Action only.\n"
+		"Grip push-to-talk retains priority. The Action button remains available." },
 	{ "vr.holsters", _config_boolean, "false", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim: reach over the weapon-hand shoulder or\n"
 		"to the weapon-hand hip and squeeze to select the next stowed weapon.\n"

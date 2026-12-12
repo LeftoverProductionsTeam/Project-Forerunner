@@ -2724,7 +2724,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	weapon_hand = menus ? 1 : vr_openxr_weapon_hand();
 	turn_hand = menus ? 1 : vr_openxr_turn_hand();
 	grab = !menus && !strcmp(config_string("vr.aim"), "controller") &&
-		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters"));
+		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters") || config_boolean("vr.world_grip"));
 	support = !menus && !strcmp(config_string("vr.aim"), "controller") &&
 		(config_boolean("vr.two_handed") || config_boolean("vr.manual_reload"));
 	if (!menus)

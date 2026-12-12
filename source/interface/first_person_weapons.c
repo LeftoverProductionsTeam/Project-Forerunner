@@ -1332,10 +1332,10 @@ static boolean first_person_weapon_animation_fits(
 }
 
 #ifdef HALO_OPENXR
-static boolean first_person_weapon_authored_reload_point(long weapon_index, real_point3d *point)
+static boolean first_person_weapon_authored_point(long weapon_index, char const *name, real_point3d *point)
 {
 	struct object_marker markers[2];
-	if (first_person_weapon_get_marker_by_name(weapon_index, "vr_reload", markers, NUMBEROF(markers)) != 1 ||
+	if (first_person_weapon_get_marker_by_name(weapon_index, name, markers, NUMBEROF(markers)) != 1 ||
 		!valid_real_point3d(&markers[0].matrix.position))
 		return FALSE;
 	*point = markers[0].matrix.position;
@@ -1730,6 +1730,12 @@ static void first_person_weapon_build_node_matrices(
 #ifdef HALO_OPENXR
 		vr_render_weapon_nodes(local_player_index, first_person_weapon->node_matrices,
 			(short)MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION));
+		if (local_player_index == 0 && vr_render_eye_pass() && config_boolean("vr.two_handed"))
+		{
+			real_point3d support;
+			boolean authored = first_person_weapon_authored_point(first_person_weapon->weapon_index, "vr_support", &support);
+			vr_render_support_grip(local_player_index, first_person_weapon->weapon_index, authored ? &support : NULL);
+		}
 		if (local_player_index == 0 && vr_render_eye_pass() && config_boolean("vr.manual_reload"))
 		{
 			real_point3d authored;
@@ -1737,7 +1743,7 @@ static void first_person_weapon_build_node_matrices(
 			short node_index;
 			/* Resolve the optional native point on the same pose that was drawn,
 			 * after interpolation and dominant-hand reflection. */
-			if (first_person_weapon_authored_reload_point(first_person_weapon->weapon_index, &authored))
+			if (first_person_weapon_authored_point(first_person_weapon->weapon_index, "vr_reload", &authored))
 				well = &authored;
 			/* Stock content retains GoatH1's magazine/tube node lookup. */
 			for (node_index = 1; !well && node_index < MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION); node_index++)

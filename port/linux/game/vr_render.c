@@ -36,6 +36,7 @@
 #include "scenario/scenario.h"
 #include "tag_files/tag_files.h"
 #include "units/units.h"
+#include "units/unit_definitions.h"
 #include "units/bipeds.h"
 #include "units/biped_definitions.h"
 #include "../src/vr_openxr.h"
@@ -87,6 +88,11 @@ static struct
 	int support_hand;
 	real support_weight;
 	real_vector3d support_line;
+	boolean support_grip_valid;
+	long support_grip_weapon, support_grip_unit, support_grip_tick;
+	unsigned int support_grip_reference;
+	int support_grip_hand;
+	real_point3d support_grip;
 	boolean crouch_armed, crouch_held, crouch_from_head;
 	long crouch_unit;
 	unsigned int crouch_reference;
@@ -138,6 +144,7 @@ void vr_render_reset_aim(void)
 	stereo.grab_unit = stereo.grab_object = NONE;
 	stereo.holster_armed = stereo.holster_sample = FALSE;
 	controller_support_reset();
+	stereo.support_grip_valid = FALSE;
 	controller_reload_reset();
 	stereo.reload_well_valid = FALSE;
 }
@@ -344,6 +351,9 @@ static real_vector3d const *weapon_offset(void)
 	return &offset;
 }
 
+static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip,
+	real_point3d *position);
+
 /* Only the existing input tick advances the latch/filter. Lost rendering can
  * cancel it; two eyes or extra draw passes cannot advance it twice. */
 static void controller_support_update(struct vr_openxr_frame const *frame, long unit_index, struct unit_datum const *unit)
@@ -404,7 +414,21 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	else if (stereo.support_armed && !stereo.support_held && frame->hand[offhand].squeeze > 0.6f)
 	{
 		stereo.support_armed = FALSE;
-		if (along > 0.08f && along < 0.70f && across < 0.18f) stereo.support_held = TRUE;
+		if (stereo.support_grip_valid && stereo.support_grip_weapon == weapon_index &&
+			stereo.support_grip_unit == unit_index && stereo.support_grip_hand == hand &&
+			stereo.support_grip_reference == frame->reference_serial)
+		{
+			real_point3d hand_position;
+			/* A stale pose must not move an authored grip back to the stock reach. */
+			if ((unsigned long)now - (unsigned long)stereo.support_grip_tick <= 4 && length > 0.04f)
+			{
+				controller_grip_world_position(unit_index, &frame->hand[offhand].grip, &hand_position);
+				stereo.support_held = valid_real_point3d(&hand_position) &&
+					distance3d(&hand_position, &stereo.support_grip) <= 0.18f / METRES_PER_WORLD_UNIT;
+			}
+		}
+		else if (along > 0.08f && along < 0.70f && across < 0.18f)
+			stereo.support_held = TRUE;
 	}
 	seconds = (real)elapsed / TICKS_PER_SECOND;
 	if (stereo.support_held)
@@ -534,6 +558,21 @@ void vr_render_weapon_nodes(short local_player_index, real_matrix4x3 *nodes, sho
 			basis[axis]->k -= along * normal.k;
 		}
 	}
+}
+
+/* One observation of the animated, dominant-hand-reflected model per frame. */
+void vr_render_support_grip(short local, long weapon, real_point3d const *point)
+{
+	if (local != 0 || !stereo.active || stereo.eye != 0 || !stereo.weapon_camera_valid ||
+		!stereo.aim_synced || !config_boolean("vr.two_handed")) return;
+	stereo.support_grip_valid = point && valid_real_point3d(point);
+	if (!stereo.support_grip_valid) return;
+	stereo.support_grip = *point;
+	stereo.support_grip_weapon = weapon;
+	stereo.support_grip_unit = stereo.aim_unit;
+	stereo.support_grip_tick = game_time_get();
+	stereo.support_grip_reference = stereo.reference_serial;
+	stereo.support_grip_hand = stereo.aim_hand;
 }
 
 /* Capture the same posed node the player sees, including the handedness
@@ -1150,6 +1189,36 @@ unavailable:
 	controller_reload_reset();
 }
 
+/* Resolve the interaction Halo already offers. Missing seat markers leave
+ * the regular Action button available; pointing at another object cannot
+ * create an offer or broaden native admission. */
+static boolean controller_world_grip_point(struct player_datum const *player, real_point3d *point)
+{
+	long index = player->action_object_index;
+	if (player->action_result == _player_action_result_enter_vehicle)
+	{
+		struct object_datum const *object = object_try_and_get_and_verify_type(index, _object_mask_vehicle);
+		struct unit_definition const *definition;
+		struct unit_seat const *seat;
+		struct object_marker markers[2];
+		if (!object) return FALSE;
+		definition = unit_definition_get(object->definition_index);
+		if (!definition || !VALID_INDEX(player->action_seat_index, definition->unit.seats.count)) return FALSE;
+		seat = TAG_BLOCK_GET_ELEMENT(&definition->unit.seats, player->action_seat_index, struct unit_seat);
+		if (!seat->marker_name[0] || object_get_marker_by_name(index, seat->marker_name, markers, NUMBEROF(markers)) != 1)
+			return FALSE;
+		*point = markers[0].matrix.position;
+	}
+	else if (player->action_result == _player_action_result_touch_device)
+	{
+		struct object_datum const *object = object_try_and_get_and_verify_type(index, _object_mask_machine | _object_mask_control);
+		if (!object) return FALSE;
+		*point = object->object.bounding_sphere_center;
+	}
+	else return FALSE;
+	return valid_real_point3d(point);
+}
+
 /* OpenH1's offered-weapon swap policy, through the existing native input.
  * Only the current offered world weapon qualifies, including on a client.
  * Reaching for another object never broadens host pickup admission. */
@@ -1165,9 +1234,11 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 	int hand;
 	char const *talk;
 	boolean reserved;
+	boolean weapon_grab = config_boolean("vr.weapon_grab");
+	boolean world_grip = config_boolean("vr.world_grip");
 
 	if (local != 0) return;
-	if (!flags || !permitted || !config_boolean("vr.weapon_grab"))
+	if (!flags || !permitted || (!weapon_grab && !world_grip))
 	{
 		stereo.grab_armed = FALSE; stereo.grab_unit = stereo.grab_object = NONE; return;
 	}
@@ -1192,8 +1263,19 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 	}
 	if (frame.hand[hand].squeeze <= 0.3f) stereo.grab_armed = TRUE;
 	player = player_try_and_get(local_player_get_player_index(local));
-	if (!player || player->unit_index != unit_index ||
-		(player->action_result != _player_action_result_pickup_weapon &&
+	if (!player || player->unit_index != unit_index) goto unavailable;
+	if (player->action_result == _player_action_result_enter_vehicle || player->action_result == _player_action_result_touch_device)
+	{
+		stereo.grab_object = NONE;
+		if (!world_grip || !stereo.grab_armed || frame.hand[hand].squeeze <= 0.6f) return;
+		stereo.grab_armed = FALSE;
+		if (TEST_FLAG(*flags, _unit_control_action_bit) || !controller_world_grip_point(player, &nearest)) return;
+		controller_grip_world_position(unit_index, &frame.hand[hand].grip, &hand_position);
+		if (valid_real_point3d(&hand_position) && distance3d(&nearest, &hand_position) <= 0.28f / METRES_PER_WORLD_UNIT)
+			*flags |= FLAG(_unit_control_action_bit) | FLAG(UNIT_CONTROL_PORT_ACTION_ONLY_BIT);
+		return;
+	}
+	if (!weapon_grab || (player->action_result != _player_action_result_pickup_weapon &&
 		 player->action_result != _player_action_result_swap_for_weapon &&
 		 player->action_result != _player_action_result_add_weapon_to_inventory)) goto unavailable;
 	weapon = object_try_and_get_and_verify_type(player->action_object_index, _object_mask_weapon);

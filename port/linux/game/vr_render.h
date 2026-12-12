@@ -22,6 +22,7 @@ boolean vr_render_weapon_camera(struct render_camera *camera);
    Draw winding is scoped to the native first-person draw only. */
 void vr_render_weapon_nodes(short local_player_index, real_matrix4x3 *nodes, short count);
 void vr_render_reload_well(short local, long weapon, real_point3d const *point);
+void vr_render_support_grip(short local, long weapon, real_point3d const *point);
 void vr_render_weapon_draw_begin(void);
 void vr_render_weapon_draw_end(void);
 /* Scoped to native crosshairs_draw. One world target per frame, projected

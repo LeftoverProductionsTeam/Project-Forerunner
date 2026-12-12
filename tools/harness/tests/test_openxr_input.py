@@ -37,12 +37,20 @@ def generated(fault=None):
          'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'controller_reload_reset', 'vr_render_reload_well',
-         'vr_render_player_reload', 'vr_render_player_aim', 'controller_grip_world_position',
-         'vr_render_player_holster', 'vr_render_player_grab'])
-    geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_reload_point')
+         'vr_render_player_reload', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
+         'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab'])
+    geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
+
+
+@pytest.mark.parametrize('case', ['seat', 'seat-missing', 'seat-ambiguous', 'seat-bad-id', 'seat-miss',
+                                 'device', 'device-left', 'device-absent', 'device-far',
+                                 'device-not-offered', 'device-ptt', 'device-disabled'])
+def test_world_grip_native_action(case):
+    status, output = run(build('openxr_input', generated()), 'world-' + case)
+    assert status == 0, output
 
 
 @pytest.mark.parametrize('case', ['mapping', 'focus', 'pause', 'ptt', 'reference', 'privacy', 'axes',
@@ -69,7 +77,9 @@ def test_physical_weapon_grip(case):
 
 @pytest.mark.parametrize('case', ['loop', 'left', 'near', 'far', 'side', 'held', 'duplicate', 'mapping',
                                  'tracking', 'reference', 'ownership', 'one-handed', 'ptt', 'nonfinite',
-                                 'weapon', 'seat', 'release', 'disabled', 'gap'])
+                                 'weapon', 'seat', 'release', 'disabled', 'gap',
+                                 'authored', 'authored-left', 'authored-miss', 'authored-stale',
+                                 'authored-duplicate', 'authored-invalid', 'authored-absent'])
 def test_two_handed_weapon(case):
     status, output = run(build('openxr_input', generated()), 'support-' + case)
     assert status == 0, output
