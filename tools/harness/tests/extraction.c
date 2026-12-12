@@ -1261,7 +1261,8 @@ int main(int argc,char **argv)
    return 0;
   }
   advance(1);
-  if(strcmp(case_name,"separate-hubs-control")){
+  if(strcmp(case_name,"separate-hubs-control") && strcmp(case_name,"separate-hubs-debrief-auto") &&
+     strcmp(case_name,"separate-hubs-report-terminal")){
    CHECK(!extraction_owns_map()&&!file_count,"invalid dual hub admitted");
    return 0;
   }
@@ -1276,11 +1277,50 @@ int main(int argc,char **argv)
   touch(0,0);touch(5,1);
   CHECK(run(0)->phase==_extraction_deployed&&run(1)->phase==_extraction_deployed,
    "an owned deploy control did not reserve gear at its hub");
+  if(!strcmp(case_name,"separate-hubs-report-terminal")){
+   struct extraction_run *r=run(0);
+   struct gear_record bank;
+   int guest_notices;
+   extraction.regional_receipt_valid=TRUE;
+   pickup(0,1);escape(0);bank=r->gear.record;
+   before=local_notices;guest_notices=remote_notices;
+   CHECK(!r->report.announced&&strstr(local_notice_history[(local_notices-1)%4],"GEAR BANKED"),"bank and report were announced together");
+   advance(1);
+   CHECK(r->report.announced&&!r->report_page&&local_notices==before+1&&
+    strstr(local_notice_history[(local_notices-1)%4],"REPORT READY"),"settled player was not directed to the existing gear report");
+   advance(2);
+   CHECK(local_notices==before+1&&remote_notices==guest_notices,"terminal reminder repeated or reached the other player");
+   CHECK(!memcmp(&bank,&r->gear.record,sizeof(bank)),"terminal reminder changed the bank");
+   return 0;
+  }
   units[1].object.position.z=3.f;
   CHECK(!extraction_at_return(run(1),unit_handles[1]),"opposing hub accepted a Covenant return");
   units[1].object.position.z=-3.f;
   pickup(1,1);escape(1);
   CHECK(run(1)->gear.record.count==2,"Covenant hub did not bank the kit and recovered gear");
+  if(!strcmp(case_name,"separate-hubs-debrief-auto")){
+   struct extraction_run *r=run(1);
+   struct gear_record bank=r->gear.record;
+   int local_before=local_notices;
+   CHECK(strstr(last_remote_notice,"GEAR BANKED"),"Covenant settlement did not announce its bank");
+   CHECK(strstr(last_remote_notice,"Debrief available at the hub"),"Covenant bank did not direct this player to the debrief");
+   before=remote_notices;
+   units[1].object.parent_object_index=dropship_handles[1];
+   advance(1);
+   CHECK(!r->report.announced&&remote_notices==before,"debrief interrupted the seated passenger");
+   units[1].object.parent_object_index=NONE;
+   units[1].object.position.z=3.f;
+   advance(1);
+   CHECK(!r->report.announced&&remote_notices==before,"debrief announced in the opposing hub");
+   units[1].object.position.z=-3.f;
+   advance(1);
+   CHECK(r->report.announced&&r->report_page==1&&remote_notices==before+4&&
+    strstr(remote_notice_history[before%4],"P3 | DEBRIEF"),"on-foot faction report did not reach its owner");
+   advance(2);
+   CHECK(remote_notices==before+4&&local_notices==local_before,"faction debrief repeated or leaked to the other player");
+   CHECK(!memcmp(&bank,&r->gear.record,sizeof(bank)),"automatic faction report changed the bank");
+   return 0;
+  }
   before=remote_notices;
   touch(6,1);
   CHECK(remote_notices==before+4 && strstr(remote_notice_history[before%4],"DEBRIEF"),

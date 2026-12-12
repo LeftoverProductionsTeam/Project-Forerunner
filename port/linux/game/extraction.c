@@ -2121,6 +2121,21 @@ static char const *extraction_item_name(char const *path)
 	return slash ? slash + 1 : path;
 }
 
+static boolean extraction_has_debrief(short faction)
+{
+	return extraction.debrief_name != NONE || (VALID_INDEX(faction, 2) &&
+		extraction.hub_controls[faction][_extraction_hub_debrief_control] != NONE);
+}
+
+static boolean extraction_has_regional_gear_report(short faction)
+{
+	return extraction.regional_receipt_valid && (extraction.loadout_name != NONE ||
+		(VALID_INDEX(faction, 2) &&
+		 (extraction.hub_controls[faction][_extraction_hub_loadout_control] != NONE ||
+		  (extraction.separate_hubs && global_scenario->type == _scenario_type_multiplayer &&
+		   extraction.faction_names[faction] != NONE))));
+}
+
 static short extraction_report_pages(struct extraction_run const *run)
 {
 	return run->report.ready ? run->report.weapon_count + 2 : 1;
@@ -4578,8 +4593,11 @@ static boolean extraction_return_ready(struct extraction_run *run, struct unit_d
 
 static void extraction_finish_return(struct extraction_run *run)
 {
+	struct unit_datum const *unit;
 	char text[128];
+	char const *banked = run->gear.session_only ? "SESSION GEAR BANKED" : "GEAR BANKED";
 	char const *exit_hint = "";
+	short faction;
 	run->retry_tick = game_time_get();
 	extraction_report_stage(run, _gear_escaped);
 	if (!gear_finish_escape(&run->gear))
@@ -4590,18 +4608,15 @@ static void extraction_finish_return(struct extraction_run *run)
 		!memcmp(run->report.run, run->gear.run, GEAR_ID_BYTES)) run->report.ready = TRUE;
 	extraction_remember_bank(run);
 	run->phase = _extraction_returned; run->blocked = FALSE;
-	if (run->dropship != NONE)
-	{
-		struct unit_datum const *rider = object_try_and_get_and_verify_type(run->unit, _object_mask_biped);
-		if (rider && extraction_player_dropship(rider) == run->dropship &&
-			extraction_transport_can_disembark(rider))
-			exit_hint = " Use your seat exit to disembark at the hub.";
-	}
-	if (extraction.debrief_name != NONE)
-		snprintf(text, sizeof(text), "GEAR BANKED | Debrief available at the hub.%s", exit_hint);
+	unit = object_try_and_get_and_verify_type(run->unit, _object_mask_biped);
+	faction = unit ? extraction_faction(unit->object.owner_team_index) : NONE;
+	if (run->dropship != NONE && unit && extraction_player_dropship(unit) == run->dropship &&
+		extraction_transport_can_disembark(unit))
+		exit_hint = " Use your seat exit to disembark at the hub.";
+	if (extraction_has_debrief(faction))
+		snprintf(text, sizeof(text), "%s | Debrief available at the hub.%s", banked, exit_hint);
 	else
-		snprintf(text, sizeof(text), "%s | Stash %d/%d | Frag %d Plasma %d.%s",
-			run->gear.session_only ? "SESSION GEAR BANKED" : "GEAR BANKED",
+		snprintf(text, sizeof(text), "%s | Stash %d/%d | Frag %d Plasma %d.%s", banked,
 			(int)run->gear.record.count, GEAR_CAPACITY, (int)run->gear.record.grenades[0], (int)run->gear.record.grenades[1], exit_hint);
 	extraction_tell(run, text);
 }
@@ -4636,14 +4651,22 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		return;
 	}
 	if ((run->phase == _extraction_returned || run->phase == _extraction_lost) &&
-		extraction.debrief_name != NONE && run->report.ready && !run->report.announced && !run->gear.pending &&
+		run->report.ready && !run->report.announced && !run->gear.pending &&
 		!cinematic_in_progress() && !extraction_resolve_owner(player, run->player, owner) && !memcmp(owner, run->owner, GEAR_ID_BYTES))
 	{
 		unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
 		if (unit && unit->unit.player_index == run->player && unit->object.parent_object_index == NONE &&
 			!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !extraction_unit_pending_death(unit) &&
 			!extraction_medical_incapacitated(player->unit_index) && extraction_at_return(run, player->unit_index))
-			extraction_debrief(run);
+		{
+			short faction = extraction_faction(unit->object.owner_team_index);
+			if (extraction_has_debrief(faction)) extraction_debrief(run);
+			else if (extraction_has_regional_gear_report(faction))
+			{
+				run->report.announced = TRUE;
+				extraction_tell(run, "REPORT READY | Open your run report at the gear bank.");
+			}
+		}
 	}
 	if (run->phase != _extraction_deployed && run->phase != _extraction_activating && run->phase != _extraction_ready) return;
 	unit = (struct unit_datum *)object_try_and_get_and_verify_type(run->unit, _object_mask_biped);

@@ -1389,6 +1389,34 @@ and enemy persistence across a BSP exit and return remains open. No build
 was promoted from that trial. See
 `build/extraction-ai-sync-live/evidence/regional-pools-lan-readback.json`.
 
+## Extraction post-run report and ground redeployment
+
+Incremental Win64 7baf22c6 reproduced the ground loop on the retained
+fcfe9d44 / d7c07e86 pair in private two-peer LAN. Ordinary controls
+took the UNSC guest from Deploy to the field terminal, through the
+native ten-second ground call, back to the hub, into the gear report
+and into a second deployment. The Covenant host remained in BSP 11.
+The guest received one session stash bank for one weapon and one frag,
+then one private report hint. Use and Reload + Use at gear bank datum
+378 showed one extraction and 25 credits. Report access did not
+produce a second bank. The recovered weapon and frag reissued on
+redeployment. Pins, input and logs are in
+build/extraction-report-ground-fcfe9d44.
+
+The focused faction debrief case reproduced the missing bank guidance
+before the fix. The final 495 Extraction and gear checks include the
+returning passenger, another faction's hub, the correct owner on foot,
+one announcement and unchanged bank data. They also exercise the
+gear-terminal reminder and existing loss and escrow paths.
+
+On current MegaWorld 0b07627d / 0e360646 with the same binary, both
+peers joined and normal UNSC Deploy succeeded. The native Action offer
+at ground terminal datum 382 refused evacuation with the authored
+squad objective still incomplete. This was a gate check. Full
+objective completion, settlement and authenticated restart on the
+current pair remain open. This replay is in
+build/extraction-report-native-lan.
+
 ## Extraction supply store on the MegaWorld aircraft handoff
 
 The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest

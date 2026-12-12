@@ -3618,6 +3618,13 @@ delivery status. Keep existing gear ownership and deployment checks. Field
 evacuation controls stay at the pickup site. Existing maps can keep their
 legacy controls and required script bindings.
 
+Spark's compiled dde3710e / 47d65936 supply-aircraft pair passed the three
+catalog payloads across both faction cargo BSPs and a cancellation before
+release in private LAN. It uses native pilots, script dispatch, delivery and
+abort signals and the host wallet. Reuse those verified bindings for related
+candidates.
+[Supply evidence](TEST_EVIDENCE.md#extraction-supply-store-on-the-megaworld-aircraft-handoff).
+
 Native use begins a run or a cancellable ten-second signal activation. Leaving
 cancels it; death/replaced player handles, a different local saved profile or
 any checkpoint/disk/core restore invalidate the run. The restore callback also
@@ -3643,6 +3650,13 @@ reading a report neither grants nor consumes equipment. Detailed run pages last
 for the session; restart fallback shows only the persisted outcome/current stash,
 without inventing previous-run item history. Maps omitting the control retain
 their existing notices. Older runtimes do not implement this optional name.
+Faction-specific debrief controls use the same automatic personal
+result as the shared debrief, after the owner settles and returns on
+foot to their own hub. Regional maps using only the gear bank offer
+a private one-time prompt to view the existing Report action. A LAN
+session stash is still identified as temporary at settlement. The
+report uses the same native bank and requires no new marker or tag.
+[Post-run evidence](TEST_EVIDENCE.md#extraction-post-run-report-and-ground-redeployment).
 The same terminal now appends per-owner stash pages, also after restart, covering
 all stored items rather than only currently compatible loadout choices. Native
 Use advances pages; crouch-use on a displayed item requests its explicit discard,

@@ -420,6 +420,7 @@ def test_native_stash_preview_negative_control():
 
 @pytest.mark.parametrize('case', [
     'debrief-empty', 'debrief-success', 'debrief-loss', 'debrief-pending', 'debrief-auto',
+    'separate-hubs-debrief-auto', 'separate-hubs-report-terminal',
     'debrief-stats-reset', 'debrief-owner', 'debrief-remote', 'debrief-restart', 'debrief-npc-credit',
     'debrief-redeploy', 'debrief-field', 'debrief-battery', 'debrief-fallback',
 ])

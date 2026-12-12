@@ -613,9 +613,21 @@ current-session recovered or lost gear and combat totals. The HUD workflow
 opens the same report from the gear-bank summary. Authored Deploy controls and field calls remain
 available at their existing locations.
 
-Extraction store acceptance remains open. Purchases and physical delivery of
-Warthogs, rocket launchers and overshields still need the Spark supply-drop
-handoff and native acceptance. See the existing Spark integration contract.
+The faction debrief now presents the same private report on foot at the
+returning owner's base. Regional maps with only the gear bank direct
+that owner to the existing Report action. Normal private LAN on the
+retained ground cache passed Deploy, ground call, one bank, report
+read and redeployment. Current MegaWorld admitted both peers and accepted UNSC Deploy.
+The UNSC ground call still requires its
+authored squad objective before a settlement replay.
+[Post-run evidence](TEST_EVIDENCE.md#extraction-post-run-report-and-ground-redeployment).
+
+Spark's dde3710e / 47d65936 supply-flight cache already verified native
+overshield, Warthog and rocket launcher delivery into the owning faction's
+cargo BSP. Each confirmed release charged the seeded buyer once. The
+UNSC cancellation kept the wallet unchanged. Keep this acceptance scoped to
+the tested private LAN flows.
+[Supply evidence](TEST_EVIDENCE.md#extraction-supply-store-on-the-megaworld-aircraft-handoff).
 
 Managed aircraft deployment checks recovery space while players can still use
 the loadout terminal. It counts only the saved weapons selected for the run,
