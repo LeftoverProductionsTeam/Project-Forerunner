@@ -6551,6 +6551,33 @@ native player profile creation. The receipt has no map-entry tick, tracked
 reload or physical headset acceptance. The Spark probe is kept at
 %TEMP%/Spark-Vr-Playtest-f0469b14-map-entry/acceptance.json.
 
+#### Support-hand and world grips
+
+OpenXR discovery advertises vr.support_grip.v1 when the runtime can consume
+the optional vr_support marker in a native first-person weapon model. With
+Two Hands enabled, the existing brace accepts a support squeeze within
+18 cm of the posed marker, including the dominant-hand reflection. The
+stock reach remains available for missing or invalid markers. A stale
+authored pose cannot reattach the brace. Native weapon classification,
+reload priority, aim blending and multiplayer outputs still apply.
+
+The independent World Grip setting is off by default and advertised as
+vr.world_grip.v1. On foot, a weapon-hand squeeze can use the existing
+native offer for an empty vehicle seat with a reviewed marker, or a reachable
+device. The action remains eligible only within 28 cm of its seat marker or
+device center. Host-side boarding and device validation, the Action button,
+voice priority and native seated controls continue to apply.
+
+Forerunner a834071c passed 142 OpenXR input cases. Spark c097fcb2 passed
+native Invader support-point readback on the owned CE assault-rifle model.
+The earlier Windows runtime 782fcd3f passed a private mixed OpenXR/desktop
+SWAT run on the exact authored M6D cache 13cd34f3. The OpenXR host submitted
+stereo frames with both Index profiles. The comparison reported no
+mismatched seconds over 24 measured seconds. This used deterministic
+input. Physical reload, support grip and seat/device interactions remain
+separate gates. The mixed-peer receipt is kept at
+%TEMP%/Spark-AuthoredReload-MixedPeer-782fcd3f.json.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared
