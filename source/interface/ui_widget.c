@@ -4662,6 +4662,13 @@ static boolean ui_widget_load_children_recursive(
 {
 	boolean result = TRUE;
 	long child_index;
+	long skipped_height = 0;
+	/* Mode ownership is established after menu tag loading. Use the same
+	 * authority check as the buttons when instantiating a co-op pause list. */
+	boolean filter_restarts = widget->type == _ui_widget_type_column_list && widget->parent &&
+		network_coop_active() && widget->parent->definition_tag_index ==
+		tag_loaded(UI_WIDGET_DEFINITION_TAG, "ui\\shell\\solo_game\\pause_game\\pause_game") &&
+		!pause_game_campaign_coop_host();
 
 	if (TEST_FLAG(definition->list_flags, _list_items_generated_from_string_list_tag))
 	{
@@ -4717,6 +4724,14 @@ static boolean ui_widget_load_children_recursive(
 			(struct ui_widget_child_reference *)xbox_pointer(definition->child_widgets.address) + child_index;
 		short controller_index = widget->local_player_index;
 
+		if (filter_restarts && reference->widget_tag.index != NONE &&
+			pc_menu_pause_row_restarts(reference->widget_tag.index))
+		{
+			if (child_index + 1 < definition->child_widgets.count &&
+				reference[1].vertical_offset > reference->vertical_offset)
+				skipped_height += reference[1].vertical_offset - reference->vertical_offset;
+			continue;
+		}
 		if (TEST_FLAG(reference->flags, _child_widget_use_custom_controller_index_bit))
 		{
 			if (reference->custom_controller_index >= 0 &&
@@ -4749,7 +4764,7 @@ static boolean ui_widget_load_children_recursive(
 				break;
 			}
 			child->horizontal_offset = reference->horizontal_offset + widget->horizontal_offset;
-			child->vertical_offset = reference->vertical_offset + widget->vertical_offset;
+			child->vertical_offset = (short)(reference->vertical_offset + widget->vertical_offset - skipped_height);
 			ui_widget_add_child(widget, child);
 		}
 	}

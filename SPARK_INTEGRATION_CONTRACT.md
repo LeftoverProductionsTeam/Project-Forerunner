@@ -7564,19 +7564,29 @@ The CE609 retry cache `85ece60a` supersedes the earlier placeholder
 camera exports `23ea7826` and `aaa68ea2`. Supply its exact owned CE
 resource banks from the build receipt. Select the existing authored
 Extraction launch, Extra Enemies None and the built-in Firefight
-director off. In private LAN this admitted the authored hub, seated
-one pilot, placed one Marine and set the native landed output. The
-guest reached the Deploy device through ordinary controls. The existing
-Delta binding and profile-sharing requirement stopped guest deployment.
-Use a bound pair for the natural insertion and rescue retry.
+director off. The Delta launch still requires a bound, sharing profile.
+A direct private OpenCE LAN guest can Deploy with session gear. On
+Win64 `4c843826` the guest used the hub, boarded Pelican seat 4, landed
+and exited. Both peers received the initial objective, natural rescue
+cameras and Advance sound, escort update and facility objective after
+the Marine and guest reached the rally. The connected host stayed in
+the hub. This does not verify authenticated persistence.
+
+Keep using native `hud_set_objective_text`. Forerunner replays the
+current value to a newly loaded peer through the existing co-op event.
+No cache change is needed. Extraction owns manual recovery, so the
+campaign Load Last Checkpoint and Restart Level rows are suppressed.
+Exercise the scripted failure by losing the Marine before the rally.
+No failure occurred in the successful run. The exact successor cache
+and a view showing the guest's Marine animation are still needed.
 
 Both peers showed the cinematic bars and followed `tf_insertion` and
 `tf_departure` in the corrected cache when the cue was isolated with
 the local host console. Both started the authored Marine advance sound.
 The host's animation time advanced through the native `stand rifle
 signal-move` clip. The camera evidence does not show that clip on the
-guest. Keep the authored trigger, foreground actor framing, checkpoint
-restore and complete objective replay as the gameplay gate. A complete
+guest. Keep foreground actor framing, checkpoint restoration and
+complete objective replay as the gameplay gate. A complete
 named transition also needs its matching successor cache. See the
 [exact runtime evidence](TEST_EVIDENCE.md#black-echo-native-cinematic-and-retry-handoff).
 

@@ -121,6 +121,7 @@ void network_coop_vehicle_dropped(long vehicle_index, long carrier_index);
 void network_coop_note_title(short title_index, real delay);
 /* hud_messaging.c, hud.c: value is a message index, or TRUE/FALSE */
 void network_coop_note_hud(short kind, short value);
+void network_coop_objective_ready(long machine);
 /* player_effects.c: the script screen shake (a, b, c as the function takes them) */
 void network_coop_note_player_effect(short kind, real a, real b, real c);
 /* hud_nav_points.c: activate (or, with nav_index NONE, deactivate) a nav point.

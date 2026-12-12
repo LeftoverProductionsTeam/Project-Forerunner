@@ -3140,6 +3140,10 @@ void network_coop_note_hud(
 {
 	struct distributed_coop_event *event = event_new(_coop_event_hud);
 
+	/* A full transient queue must not erase the objective from the next
+	 * checkpoint or a joining player's initial state. */
+	if (kind == _coop_hud_objective && coop_host())
+		host_hud_state.objective = value;
 	if (!event)
 		return;
 	event->type = (byte)kind;
@@ -3147,8 +3151,24 @@ void network_coop_note_hud(
 	/* (help text shows only while the scripts show it; the presentation
 	saying so comes a little after the event, so the event carries it) */
 	event->frame = (short)hud_scripted_globals->show_hud_help_text;
-	if (kind == _coop_hud_objective)
-		host_hud_state.objective = value;
+}
+
+/* The lobby roster can precede the receiver's loaded world. Replay the
+ * current objective after its first ready boundary, only to that machine.
+ * Do not retrigger everyone's timed banner on periodic world refreshes. */
+void network_coop_objective_ready(long machine)
+{
+	struct distributed_coop_event *event;
+
+	if (machine == NONE || host_hud_state.objective == NONE || !coop_host())
+		return;
+	event = event_new(_coop_event_hud);
+	if (!event)
+		return;
+	event->type = _coop_hud_objective;
+	event->value = host_hud_state.objective;
+	coop_events.audience[coop_events.count - 1] = machine;
+	error(_error_silent, "co-op: objective %d replayed for loaded machine %ld", event->value, machine);
 }
 
 void network_coop_note_player_effect(

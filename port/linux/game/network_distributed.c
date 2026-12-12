@@ -8527,6 +8527,7 @@ static void distributed_handle_message(
 		{
 			distributed_send_all_statistics(machine_index);
 			distributed_send_game_state(machine_index);
+			network_coop_objective_ready(machine_index);
 			coop_enemies_firefight_send_status(machine_index);
 		}
 		break;

@@ -23,7 +23,7 @@ def generated(fault=None):
         'network_coop_checkpoint_saved', 'client_clear_nav_points', 'network_coop_checkpoint_reset',
         'network_coop_reset_recovery', 'network_coop_reverted'))
     if fault == 'client':
-        code = mutated(code, 'if (!coop_host() && !coop_client())', 'if (!coop_host())')
+        code = mutated(code, 'if (!coop_host() && !coop_client() &&', 'if (!coop_host() &&')
     elif fault == 'clear':
         code = mutated(code, 'hud_clear_player_nav_points(player_index);', '(void)player_index;')
     elif fault == 'team':

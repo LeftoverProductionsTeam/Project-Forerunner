@@ -96,7 +96,7 @@ static void error(int level,char const *fmt,...){(void)level;(void)fmt;}
     code = prefix + kinds + structure(header, "distributed_message_header")
     code += "typedef struct {real x, y, z;} real_point3d;\n"
     code += structure(header, "distributed_vector")
-    for name in ("distributed_forge_pose", "distributed_forge_edit"):
+    for name in ("distributed_forge_pose", "distributed_forge_edit", "distributed_structure_bsp_message"):
         code += structure(source, name)
     code += r'''
 static long distributed_sender_times[MAXIMUM_SENDERS];
@@ -117,6 +117,7 @@ struct network_rules_layout {int epoch_kind;};
 static struct network_rules_layout const *distributed_wire_layout(void){static struct network_rules_layout layout;return &layout;}
 static int network_objects_client_synchronized(void){return 1;}
 static int distributed_legacy_host(void){return 0;}
+static int network_regional_independent_bsp_ready(void){return 0;}
 static int network_rules_client_takes_unsynchronized(int type,int stream,int batch){(void)type;(void)stream;(void)batch;return 1;}
 '''
     code += checkpoint_reset or "static void distributed_reset_checkpoint_state(boolean receive){(void)receive;}\n"
@@ -354,6 +355,9 @@ static int distributed_sent_statistics[2],distributed_statistics_cursor,distribu
 static long distributed_game_state_checksum,distributed_game_state_time,distributed_host_update_number;
 static long distributed_sent_structure_bsp_index,distributed_pickup_count;
 static short distributed_host_structure_bsp_index;
+static long distributed_host_structure_bsp_start, distributed_host_structure_bsp_offer;
+static short distributed_machine_sent_bsp[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+static boolean distributed_machine_bsp_ack[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static struct {boolean valid;} distributed_machines;
 static struct {long flags,unit_index,vehicle_index,seat_index;} distributed_sent_units[2];
 static long distributed_player_machines[2];
@@ -392,12 +396,16 @@ int main(void){
  sender=distributed_sender_times[HOST_SENDER];assert(received==100);
  provisional();
  distributed_host_structure_bsp_index=1;
+ distributed_host_structure_bsp_start=7;distributed_host_structure_bsp_offer=9;
+ distributed_machine_sent_bsp[0]=1;distributed_machine_bsp_ack[0]=TRUE;
  send(NONE,_distributed_message_objects_synchronized,2,100,1,12);
  assert(!distributed_checkpoint_synchronized && provisional_inputs==3);
  send(NONE,_distributed_message_objects_synchronized,2,100,0,12);
  assert(distributed_checkpoint_synchronized && !provisional_inputs && !distributed_pickup_count);
  assert(distributed_last_sent_time==NONE && !distributed_machines.valid);
  assert(distributed_host_structure_bsp_index==1);
+ assert(distributed_host_structure_bsp_start==7 && distributed_host_structure_bsp_offer==9);
+ assert(distributed_machine_sent_bsp[0]==NONE && !distributed_machine_bsp_ack[0]);
  for(i=0;i<2;i++){
   assert(!distributed_predictions[i].valid && distributed_predictions[i].taken_host_time==NONE);
   assert(!distributed_host_states[i] && !distributed_accepted[i].valid && !distributed_sends[i]);
@@ -417,6 +425,7 @@ int main(void){
  assert(distributed_batches[HOST_SENDER].size==17); /* Duplicate marker preserves current work. */
  distributed_reset_checkpoint_state(TRUE);
  assert(distributed_host_structure_bsp_index==NONE);
+ assert(distributed_host_structure_bsp_start==NONE && distributed_host_structure_bsp_offer==NONE);
  for(i=0;i<MAXIMUM_SENDERS;i++){
   assert(distributed_sender_times[i]==NONE);
   for(j=0;j<NUMBER_OF_DISTRIBUTED_MESSAGES;j++)assert(distributed_received_times[i][j]==NONE);

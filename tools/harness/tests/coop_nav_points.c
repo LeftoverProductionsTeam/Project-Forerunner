@@ -44,11 +44,15 @@ static short local_player_get_next(short previous){return previous<1?(short)(pre
 static long local_player_get_player_index(short local){return player_handles[local]+(stale&&local==0?0x10000:0);}
 static struct hud_nav_point_player_datum *get_nav_point_datum(short local)
 {CHECK(VALID_INDEX(local,MAXIMUM_LOCAL_PLAYERS),"out of bounds local HUD");return &views[local];}
+static struct {int count;long audience[MAXIMUM_QUEUED_EVENTS];} coop_events;
 static boolean coop_host(void){return role==1;}
+static boolean coop_game(void){return role==1 || role==2;}
+static boolean network_regional_independent_bsp_ready(void){return FALSE;}
+static long distributed_player_machine(short index){(void)index;return NONE;}
 static boolean coop_client(void){return role==2;}
 static struct distributed_coop_event *event_new(byte kind)
 {struct distributed_coop_event *e;if(role!=1||queue_used==queue_limit)return NULL;if(kind==_coop_event_nav_point)sent++;
- e=&events[queue_used++];memset(e,0,sizeof(*e));e->name_index=NONE;e->definition_index=NONE;return e;}
+ e=&events[queue_used++];coop_events.count=queue_used;memset(e,0,sizeof(*e));e->name_index=NONE;e->definition_index=NONE;return e;}
 #define global_scenario_get() (&scenario_state)
 #define hud_globals (&hud_definition)
 static void *object_try_and_get_and_verify_type(long index,int mask)
@@ -63,7 +67,7 @@ static long player_index_from_unit_index(long unit)
 static void error(int level,char const *text,...){(void)level;CHECK(!strncmp(text,"co-op: reverted",15),"unexpected native HUD error: %s",text);}
 static long machine_players[HALO_PORT_MAXIMUM_NETWORK_MACHINES][MAXIMUM_LOCAL_PLAYERS];
 static long *machine_get_player_list(short machine){return machine_players[machine];}
-static int coop_events,client_devices,client_names_differing[1],host_player_structure_bsps[1];
+static int client_devices,client_names_differing[1],host_player_structure_bsps[1];
 static struct {int offered,voters;} skip_vote;
 static void skip_vote_clear(void){}
 static void client_stop_script_sounds(void){}

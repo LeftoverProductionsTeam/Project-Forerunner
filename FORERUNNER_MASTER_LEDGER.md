@@ -212,13 +212,14 @@ remain in scope.
   and ammunition restoration, and the same-level restart lobby. The
   [capability limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
   track the open engine gates. Spark's earlier private Black Echo opening
-  reached its named sequel. The latest retry cache `85ece60a` now passes
-  native co-op admission, fixed crew setup and an isolated two-peer camera
-  and dialogue check. The host advanced the native Marine clip. The guest
-  reached Deploy through play and was refused by the existing Delta
-  identity gate. Continue the authored natural insertion, visible guest
-  animation, checkpoint restore, objective replay and sequel on a bound
-  pair. [Black Echo evidence](TEST_EVIDENCE.md#black-echo-native-cinematic-and-retry-handoff)
+  reached its named sequel. Retry cache `85ece60a` on Win64 `4c843826`
+  passed private OpenCE guest Deploy, occupied insertion, natural LAN
+  dialogue and camera cuts, Marine escort and synchronized facility
+  objective. The guest used session gear while the host stayed in the
+  hub. The earlier host clip evidence stands. Verify guest animation,
+  scripted rescue failure, checkpoint restoration and objective replay.
+  A named sequel requires its successor cache. Verify persistent
+  ownership with an authenticated pair. [Black Echo evidence](TEST_EVIDENCE.md#black-echo-native-cinematic-and-retry-handoff)
   Stock Silent Cartographer also passed its natural co-op opening on
   Win64 5959ce3e after correcting the guest's letterbox transition.
   Both final mixers received all five opening dialogue cues and both

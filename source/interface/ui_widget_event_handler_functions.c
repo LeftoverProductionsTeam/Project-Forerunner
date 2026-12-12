@@ -2094,7 +2094,7 @@ static boolean network_game_join_game_from_server_list(
 
 /* Chupathingy co-op retry uses the host's checkpoint and lobby. Keep
  * alternate mode ownership with the mode that started the match. */
-static boolean pause_game_campaign_coop_host(void)
+boolean pause_game_campaign_coop_host(void)
 {
 	return global_network_game_server_get() != NULL && !extraction_owns_map() &&
 		!coop_enemies_firefight_active() && !coop_enemies_authored_round();

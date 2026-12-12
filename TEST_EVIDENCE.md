@@ -745,6 +745,37 @@ successor were outside the observed sequence.
 
 ## Black Echo native cinematic and retry handoff
 
+**Ordinary Black Echo LAN progression, 12 December.** Exact CE609
+`85ece60a` and three [bank hashes](SPARK_INTEGRATION_CONTRACT.md#black-echo-private-authoring-handoff)
+as below. Windows64
+`4c843826b63445b9847059b0fd499011f8663162792875149f8c35f0b1933ea7`,
+OpenGL host P1 and D3D11 guest P0, same machine, private OpenCE v44,
+Extraction on, Extra Enemies None, Firefight director off. Only the
+session guest deployed. The isolated host had no saved player profile.
+
+- Before correction, host confirmation of Load Last Checkpoint failed
+  handler 11 under Extraction. CE's fullscreen OK button lives in a child
+  list. Both peers now omit Load Last Checkpoint and Restart Level where
+  the mode owns recovery. The existing script path remains separate.
+- On `350f4452` the host's opening objective was absent on the guest
+  even after Deploy. The fixed host replayed objective 2 for newly loaded
+  machine 1. Both showed the boarding instructions, then the escort
+  objective and finally “Investigate the Covenant facility”.
+- The guest used Deploy and the Pelican seat 4 offer at tick 1800,
+  rode by 1830 and disembarked at (78.294, -125.341, 0.417). The Advance
+  sound started at host/guest ticks 3899/3900. Both cameras visited
+  (51.3, -88.7, 2.6) and (58.2, -87.2, 2.3), then returned to first person
+  by tick 3990. The surviving Marine and guest reached the rally. Both
+  peers recorded encounter actor `e3ce0011` at tick 10020, within 0.01
+  units of each other.
+- Receipts in `build/black-echo-85ece60a-{opence,pause,hud}` include input,
+  pins, peer logs and captures. In the final hud directory compare host
+  windows 02203/14707/34910 and guest 02150/14747/34831. The checkpoint,
+  epoch and navigation suites passed 190 cases including negative controls.
+  No forced mission failure, authenticated progression or successor
+  transition is claimed. The Marine survived until the rescue succeeded.
+
+
 Win64 `81cce382` admitted Spark's CE609 retry cache
 `85ece60ae63b324fbc88ec9df23dc1c55f4452fac99eeb5127a89bbdd8136ca8`
 on OpenGL and D3D11 peers using the exact CE banks. The older
@@ -771,7 +802,7 @@ started at ticks 3699 and 3700. The host's native custom animation
 time counted down from 33 through 4. Guest console authority was
 preserved. Camera telemetry shows both cuts. Captures show letterbox and
 the return to the player view.
-The guest's Marine clip, natural insertion and authored checkpoint
+The guest's Marine clip and authored checkpoint
 restore, completed objective replay and named transition remain open.
 The existing stock Silent Cartographer recovery result remains valid.
 

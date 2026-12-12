@@ -236,6 +236,7 @@ struct widget_instance *ui_widget_load_by_name_or_tag(
 	short focused_child_index);
 /* port: the screen the engine opens by name after a network game, or the
 PC menus' own where they are loaded (port/linux/game/menu_tags.c) */
+boolean pc_menu_pause_row_restarts(long button_tag);
 char const *pc_menus_screen(
 	char const *name);
 void main_screen_shell_load(

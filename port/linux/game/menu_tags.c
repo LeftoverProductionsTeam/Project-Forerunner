@@ -90,6 +90,7 @@ void cache_files_set_tag_instances(void *instances, long count);
 char *tag_get_name(long tag_index);
 char const *ui_widget_event_handler_function_name(long function_index);
 
+boolean pc_menu_pause_row_restarts(long button_tag);
 void menu_tags_loaded(char const *map_name);
 void menu_tags_unloaded(void);
 char const *pc_menus_root_name(void);
@@ -1931,8 +1932,9 @@ static boolean pause_moderation_offered(boolean host)
 }
 
 /* ChupathingyCE 42c3d35644 (Milenko): match campaign restart handlers
-rather than button names. Stock Xbox rows open a confirmation widget which
-runs the action. Check that widget without following any further links. */
+rather than button names. Xbox confirmations run the handler directly.
+CE fullscreen dialogs put it on a button in a child list. Inspect only
+that fixed layout, never another screen opened by the confirmation. */
 static boolean pause_widget_restarts(struct ui_widget_definition const *widget, long revert, long restart,
 	boolean check_confirmation)
 {
@@ -1948,16 +1950,43 @@ static boolean pause_widget_restarts(struct ui_widget_definition const *widget, 
 			(restart != NONE && event->function == restart)))
 			return TRUE;
 		if (check_confirmation && TEST_FLAG(event->flags, _event_handler_open_widget_bit) &&
-			event->widget_tag.group_tag == UI_WIDGET_DEFINITION_TAG && event->widget_tag.index != NONE &&
-			pause_widget_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, event->widget_tag.index), revert, restart, FALSE))
-			return TRUE;
+			event->widget_tag.group_tag == UI_WIDGET_DEFINITION_TAG && event->widget_tag.index != NONE)
+		{
+			struct ui_widget_definition const *dialog = tag_get(UI_WIDGET_DEFINITION_TAG, event->widget_tag.index);
+			struct ui_widget_child_reference const *parts = xbox_pointer(dialog->child_widgets.address);
+			long part;
+
+			if (pause_widget_restarts(dialog, revert, restart, FALSE))
+				return TRUE;
+			for (part = 0; part < dialog->child_widgets.count; part++)
+			{
+				struct tag_reference const *ref = &parts[part].widget_tag;
+				struct ui_widget_definition const *bar;
+				struct ui_widget_child_reference const *buttons;
+				long button;
+
+				if (ref->group_tag != UI_WIDGET_DEFINITION_TAG || ref->index == NONE)
+					continue;
+				bar = tag_get(UI_WIDGET_DEFINITION_TAG, ref->index);
+				if (bar->type != _widget_type_column_list)
+					continue;
+				buttons = xbox_pointer(bar->child_widgets.address);
+				for (button = 0; button < bar->child_widgets.count; button++)
+				{
+					ref = &buttons[button].widget_tag;
+					if (ref->group_tag == UI_WIDGET_DEFINITION_TAG && ref->index != NONE &&
+						pause_widget_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, ref->index), revert, restart, FALSE))
+						return TRUE;
+				}
+			}
+		}
 	}
 	return FALSE;
 }
 
-static boolean pause_row_restarts(struct ui_widget_definition const *button)
+boolean pc_menu_pause_row_restarts(long button_tag)
 {
-	return pause_widget_restarts(button, ui_function_named("pause game restart at checkpoint"),
+	return pause_widget_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, button_tag), ui_function_named("pause game restart at checkpoint"),
 		ui_function_named("pause game restart level"), TRUE);
 }
 
@@ -1977,7 +2006,7 @@ static boolean pause_row_replaced(long button_tag)
 
 	if (button_tag == NONE)
 		return FALSE;
-	if (build.coop_joined && pause_row_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, button_tag)))
+	if (build.coop_joined && pc_menu_pause_row_restarts(button_tag))
 		return TRUE;
 	if (tag_name_ends(button_tag, "\\pause_game\\change_settings_button"))
 		return TRUE;

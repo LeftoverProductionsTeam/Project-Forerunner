@@ -618,6 +618,53 @@ int main(void){
         run_c(tmp_path, code)
 
 
+def test_current_objective_for_newly_loaded_coop_machine(tmp_path):
+    source = (ROOT / "port/linux/game/network_coop.c").read_text()
+    actual = "\n".join(function(source, name) for name in (
+        "network_coop_note_hud", "network_coop_objective_ready"))
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+typedef unsigned char byte;
+#define NONE -1
+#define error(...) ((void)0)
+enum { _coop_event_hud, _coop_hud_objective, _coop_hud_checkpoint };
+struct distributed_coop_event { byte type; short value, frame; };
+static struct distributed_coop_event events[2];
+static struct {short count; long audience[2];} coop_events;
+static struct {short objective;} host_hud_state = {NONE};
+static struct hud {int show_hud_help_text;} hud, *hud_scripted_globals = &hud;
+static int host=1, full;
+static int coop_host(void){return host;}
+static struct distributed_coop_event *event_new(byte kind){
+ if(!host || full)return NULL;
+ assert(kind==_coop_event_hud && coop_events.count<2);
+ return &events[coop_events.count++];
+}
+''' + actual + r'''
+int main(void){
+ network_coop_objective_ready(1);
+ assert(!coop_events.count);
+ full=1;
+ network_coop_note_hud(_coop_hud_objective,0);
+ network_coop_objective_ready(1);
+ assert(host_hud_state.objective==0 && !coop_events.count);
+ full=0;
+ network_coop_note_hud(_coop_hud_checkpoint,1);
+ host=0;
+ network_coop_note_hud(_coop_hud_objective,9);
+ network_coop_objective_ready(1);
+ host=1;
+ network_coop_objective_ready(NONE);
+ assert(coop_events.count==1);
+ network_coop_objective_ready(3);
+ assert(coop_events.count==2 && coop_events.audience[1]==3);
+ assert(events[1].type==_coop_hud_objective && events[1].value==0);
+ return 0;
+}
+''')
+
+
 def test_pause_restart_actions_include_stock_confirmation(tmp_path):
     source = (ROOT / "port/linux/game/menu_tags.c").read_text()
     actual = function(source, "pause_widget_restarts")
@@ -635,11 +682,13 @@ typedef int boolean;
 #define _event_handler_run_function_bit 7
 struct tag_reference {long group_tag, index;};
 struct ui_widget_event_handler_reference {unsigned long flags; short function; struct tag_reference widget_tag;};
-struct ui_widget_definition {struct {long count; void const *address;} event_handlers;};
-static struct ui_widget_definition widgets[2];
+#define _widget_type_column_list 3
+struct ui_widget_child_reference {struct tag_reference widget_tag;};
+struct ui_widget_definition {struct {long count; void const *address;} event_handlers, child_widgets; short type;};
+static struct ui_widget_definition widgets[3];
 static void const *xbox_pointer(void const *address){return address;}
 static struct ui_widget_definition const *tag_get(long group, long index){
- assert(group==UI_WIDGET_DEFINITION_TAG && index>=0 && index<2);
+ assert(group==UI_WIDGET_DEFINITION_TAG && index>=0 && index<3);
  return &widgets[index];
 }
 ''' + actual + r'''
@@ -649,7 +698,9 @@ int main(void){
  struct ui_widget_event_handler_reference open={FLAG(_event_handler_open_widget_bit),0,{UI_WIDGET_DEFINITION_TAG,0}};
  struct ui_widget_event_handler_reference confirm={FLAG(_event_handler_run_function_bit),12,{0,NONE}};
  struct ui_widget_event_handler_reference nested={FLAG(_event_handler_open_widget_bit),0,{UI_WIDGET_DEFINITION_TAG,1}};
- struct ui_widget_definition direct_row={{1,&direct}}, open_row={{1,&open}};
+ struct ui_widget_definition direct_row={{1,&direct},{0,NULL},0}, open_row={{1,&open},{0,NULL},0};
+ struct ui_widget_child_reference parts[]={{{'bitm',9}},{{UI_WIDGET_DEFINITION_TAG,1}}};
+ struct ui_widget_child_reference buttons[]={{{UI_WIDGET_DEFINITION_TAG,NONE}},{{UI_WIDGET_DEFINITION_TAG,2}}};
 
  widgets[0].event_handlers.count=1;
  widgets[0].event_handlers.address=&confirm;
@@ -663,6 +714,22 @@ int main(void){
  open.widget_tag.group_tag=UI_WIDGET_DEFINITION_TAG;
  widgets[0].event_handlers.address=&nested;
  widgets[1]=direct_row;
+ assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
+
+ /* CE fullscreen confirmation -> column list -> OK. No arbitrary link traversal. */
+ widgets[0].child_widgets.count=2;
+ widgets[0].child_widgets.address=parts;
+ widgets[1].child_widgets.count=2;
+ widgets[1].child_widgets.address=buttons;
+ widgets[2]=direct_row;
+ assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
+ widgets[1].type=_widget_type_column_list;
+ assert(pause_widget_restarts(&open_row,revert,restart,TRUE));
+ direct.function=restart;
+ assert(pause_widget_restarts(&open_row,revert,restart,TRUE));
+ direct.function=10;
+ assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
+ widgets[2]=open_row;
  assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
  return 0;
 }
