@@ -330,8 +330,25 @@ field volume and outside both faction hubs. Keep field air calls inside
 their faction's existing landing zone with its native pilot and passenger
 bindings. The user and field call must share the resident BSP when used.
 Hub services stay inside their owning faction's hub volume and BSP.
-Passenger travel needs its own authored route receipts and a runtime fare
-transaction.
+
+For an in-zone ground or emergency air call, opt in per field control
+using the same native `device_flags.not_usable_from_any_side = 1` bit
+(mask `0x10`). This is a separate field capability from menu-only hub
+dispatch. Keep the control row automatic and live, its name and native
+groups intact, and its placement in the authored route volume and BSP.
+Leave anchors without this bit on the existing walk-up path. In
+separate-hub multiplayer, eligible deployed players on foot receive
+an Action prompt within the opted-in zone. Native pickups and offered
+interactions take priority. If both calls are available, Action calls
+the aircraft and Crouch + Action requests ground evacuation. The host
+enforces native mission, faction, volume, power and one-use checks.
+Keep legacy UI control rows and their script identities until the
+corrected integrated candidate proves the replacement flow. This
+contract removes the need to target a model and retains the native
+objects required by scripts. Field supply ordering still needs a
+player-facing order action. Current orders deliver cargo to the existing
+faction pad and are placed through the base terminal. Passenger travel
+needs its own authored route receipts and runtime fare transaction.
 
 For paid Pelican rides, export a reachable pickup, named destination
 and native landed, boarded, arrived and abort signals. Retain stock

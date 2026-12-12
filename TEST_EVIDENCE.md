@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## In-zone native evacuation actions
+
+Windows64 build 8d9bf5dc and seven focused harness checks passed.
+Ground and aircraft actions dispatch the same native switches as
+walk-up controls. The tests cover authored opt-in readback, native
+target priority, same-BSP qualification, one call per Action press,
+ground preference on Crouch + Action in a shared zone and normal
+ground return and banking. A compiled Spark candidate with field flags
+still needs host and guest gameplay acceptance for both factions.
+
 ## Menu-only Extraction hub bindings
 
 Native device flag bit 4 keeps the exact authored Deploy and squad

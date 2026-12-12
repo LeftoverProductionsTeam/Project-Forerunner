@@ -91,6 +91,7 @@ boolean extraction_player_start_allowed(long player_index, struct player_startin
  * actions. FALSE preserves ordinary controls and the authored state/effect
  * transition after successful deployment or activation, for native HaloScript. */
 boolean extraction_control_touched(long control_index, long unit_index);
+boolean extraction_field_input(long player_index, unsigned long control_flags);
 wchar_t const *extraction_control_prompt(long control_index);
 enum extraction_terminal_action
 {

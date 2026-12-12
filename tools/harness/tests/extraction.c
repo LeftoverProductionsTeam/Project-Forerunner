@@ -134,7 +134,8 @@ static struct scenario_object_name names[11] = { {"extraction_deploy"}, {"extrac
 static struct scenario_starting_profile faction_profiles[2];
 static struct scenario_object_datum body_placements[2];
 static struct scenario_object_palette_entry body_palette[2];
-struct scenario_device_datum { short power_group_index, position_group_index; };
+enum { _scenario_device_not_usable_bit = 4 };
+struct scenario_device_datum { short power_group_index, position_group_index; unsigned long flags; };
 struct scenario_control_datum { struct scenario_object_datum object; struct scenario_device_datum device; };
 static struct scenario_control_datum placed_controls[7];
 static struct scenario_device_datum const *control_scenario_device_data(struct scenario_control_datum const *control)
@@ -1093,7 +1094,42 @@ int main(int argc,char **argv)
   CHECK(hud_ground_flag==2&&host->resupply_visited,"field disembark did not resume walking guidance");
   return 0;
  }
- if(!strcmp(case_name,"regional-ground-evacuation")) {
+ if(!strcmp(case_name,"regional-air-action")) {
+  unsigned long use=FLAG(_unit_control_action_bit);
+  struct extraction_run *host=run(0);
+  touch(0,0);
+  extraction.separate_hubs=TRUE;
+  scenario.controls=(struct tag_block){7,placed_controls};
+  names[1].runtime_object_type=_object_type_control;
+  names[1].runtime_scenario_datum_index=1;
+  placed_controls[1].object.name_index=1;
+  CHECK(!extraction_field_use_authored(1),"unmarked aircraft binding opted into in-zone Use");
+  placed_controls[1].device.flags=FLAG(_scenario_device_not_usable_bit);
+  CHECK(extraction_field_use_authored(1),"aircraft flag did not survive native placement readback");
+  extraction.field_use_air[0]=extraction.field_use_ground[0]=TRUE;
+  extraction.activate_name=extraction.zone=extraction.loadout_name=NONE;
+  extraction.dropship_names[0]=3;
+  extraction.dropship_activate_names[0]=1;extraction.dropship_zones[0]=2;
+  extraction.ground_calls[0]=2;extraction.ground_zones[0]=2;
+  controls[1].device.flags|=FLAG(_device_not_usable_bit);
+  controls[2].device.flags|=FLAG(_device_not_usable_bit);
+  players[0].action_result=_player_action_result_reload;players[0].action_object_index=NONE;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_human;
+  units[0].object.position.x=20.f;
+  CHECK(extraction_field_calls_apply(host,&players[0],use)&&
+   host->phase==_extraction_activating&&!host->ground_evacuation&&control_updates[1]==1&&!control_updates[2],
+   "plain Action did not dispatch only the native aircraft binding");
+  host->phase=_extraction_deployed;
+  CHECK(extraction_field_calls_apply(host,&players[0],use)&&control_updates[1]==1&&!control_updates[2],
+   "held Action dispatched a second call");
+  extraction_field_calls_apply(host,&players[0],0);
+  CHECK(extraction_field_calls_apply(host,&players[0],use|FLAG(_unit_control_crouch_modifier_bit))&&
+   host->phase==_extraction_activating&&host->ground_evacuation&&control_updates[1]==1&&control_updates[2]==1,
+   "crouched Action did not select ground evacuation in the shared zone");
+  return 0;
+ }
+ if(!strcmp(case_name,"regional-ground-evacuation")||!strcmp(case_name,"regional-ground-action")) {
+  boolean field_action=!strcmp(case_name,"regional-ground-action");
   struct extraction_run *host=run(0);
   touch(0,0);
   CHECK(host->phase==_extraction_deployed,"deployment did not reserve the player's gear");
@@ -1117,7 +1153,29 @@ int main(int argc,char **argv)
   touch(1,0);
   CHECK(host->phase==_extraction_deployed,"another faction used the ground call");
   players[0].team_index=units[0].object.owner_team_index=_game_team_human;
-  touch(1,0); advance(300);
+  if(field_action) {
+   unsigned long use=FLAG(_unit_control_action_bit);
+   players[0].action_result=_player_action_result_reload;players[0].action_object_index=NONE;
+   controls[1].device.flags|=FLAG(_device_not_usable_bit);
+   CHECK(!extraction_field_calls_apply(host,&players[0],use)&&host->phase==_extraction_deployed,
+    "unmarked field binding accepted Action");
+   extraction.field_use_ground[0]=TRUE;
+   extraction_field_calls_apply(host,&players[0],0);
+   touch(1,0);
+   CHECK(host->phase==_extraction_deployed,"indirect field control allowed direct targeting");
+   fixture_unit_bsp=0;
+   CHECK(!extraction_field_calls_apply(host,&players[0],use),"field action ignored BSP ownership");
+   fixture_unit_bsp=10;
+   CHECK(extraction_field_calls_apply(host,&players[0],use)&&host->phase==_extraction_deployed,
+    "held Action triggered across a BSP boundary");
+   extraction_field_calls_apply(host,&players[0],0);
+   players[0].action_object_index=control_handles[2];
+   CHECK(!extraction_field_calls_apply(host,&players[0],use),"field action took priority over an offered object");
+   extraction_field_calls_apply(host,&players[0],0);
+   players[0].action_object_index=NONE;
+   CHECK(extraction_field_calls_apply(host,&players[0],use),"field action did not use the opted-in ground binding");
+  } else touch(1,0);
+  advance(300);
   CHECK(host->phase==_extraction_ready && host->ground_evacuation,"ground evacuation depended on an aircraft");
   advance(900); CHECK(host->phase==_extraction_ready,"ground evacuation imposed a raid timer");
   units[0].object.position.x=0.f; advance(1);

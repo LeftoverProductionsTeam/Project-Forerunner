@@ -151,7 +151,8 @@ struct extraction_run
 		enum extraction_hud_bank_page page;
 	} hud_bank;
 	boolean statistics_started, hub_briefed, ground_evacuation;
-	boolean resupply_visited, guidance_active;
+	boolean resupply_visited, guidance_active, field_use_held;
+	byte field_call_offers;
 	boolean field_exit_notice_pending, field_exit_notice_sent, objectives_announced;
 	byte field_exit_stable_ticks;
 	byte guidance_route_next[NUMBER_OF_EXTRACTION_GUIDANCE_ROUTES];
@@ -227,6 +228,7 @@ static struct
 	boolean survival, evacuation, completion_notified, squad_script_warning, squad_notice_warning, squad_radio_warning;
 	short deploy_name, activate_name, loadout_name, debrief_name, zone, return_zone;
 	short ground_calls[2], ground_zones[2];
+	boolean field_use_ground[2], field_use_air[2];
 	short guidance_flags[2][NUMBER_OF_EXTRACTION_GUIDANCE_FLAGS], guidance_arrow;
 	short guidance_routes[2][NUMBER_OF_EXTRACTION_GUIDANCE_ROUTES][EXTRACTION_GUIDANCE_ROUTE_FLAGS];
 	byte guidance_route_counts[2][NUMBER_OF_EXTRACTION_GUIDANCE_ROUTES];
@@ -1307,6 +1309,24 @@ static boolean extraction_authored_control(short index, short volume, short bsp)
 		control_definition_get(definition)->control.triggers_when == 0;
 }
 
+static boolean extraction_field_use_authored(short index)
+{
+	struct scenario_object_name const *name;
+	struct scenario_object_datum const *placement;
+	struct tag_block *placements;
+	long size;
+
+	if (!VALID_INDEX(index, global_scenario->object_names.count)) return FALSE;
+	name = TAG_BLOCK_GET_ELEMENT(&global_scenario->object_names, index, struct scenario_object_name);
+	if (name->runtime_object_type != _object_type_control) return FALSE;
+	placements = scenario_get_object_type_scenario_datums(global_scenario, _object_type_control, &size);
+	if (!VALID_INDEX(name->runtime_scenario_datum_index, placements->count)) return FALSE;
+	placement = tag_block_get_element_with_size(placements, name->runtime_scenario_datum_index, size);
+	return placement->name_index == index && TEST_FLAG(
+		control_scenario_device_data((struct scenario_control_datum const *)placement)->flags,
+		_scenario_device_not_usable_bit);
+}
+
 static boolean extraction_ground_route_bound(short faction)
 {
 	short call = extraction.ground_calls[faction], zone = extraction.ground_zones[faction];
@@ -1946,6 +1966,12 @@ finished:
 		return;
 	}
 	if (extraction.admitted && !extraction.survival && regional) extraction_bind_vacant_squads();
+	if (extraction.admitted && extraction.separate_hubs && global_scenario->type == _scenario_type_multiplayer)
+		for (faction = 0; faction < 2; faction++)
+		{
+			extraction.field_use_ground[faction] = extraction_field_use_authored(extraction.ground_calls[faction]);
+			extraction.field_use_air[faction] = extraction_field_use_authored(extraction.dropship_activate_names[faction]);
+		}
 	if (extraction.admitted) extraction_bind_supply();
 	if (extraction.admitted && ground_routes) extraction_bind_guidance();
 	if (extraction.admitted && !extraction.suspended && global_scenario->type == _scenario_type_solo)
@@ -3973,7 +3999,7 @@ char const *extraction_terminal_apply(long player, long unit, long control, unsi
 }
 #endif
 
-boolean extraction_control_touched(long control_index, long unit_index)
+static boolean extraction_control_use(long control_index, long unit_index, boolean field_binding)
 {
 	struct object_datum *control;
 	struct unit_datum *unit;
@@ -3994,7 +4020,12 @@ boolean extraction_control_touched(long control_index, long unit_index)
 		(extraction.survival && coop_enemies_firefight_outcome() != 0 && control->object.name_index != extraction.debrief_name)) return TRUE;
 	/* Recheck authored power, usability and one-use locks on the host before
 	 * reserving gear or accepting activation. A queued action may be stale. */
-	if (!device_can_change_position(control_index)) return TRUE;
+	if (field_binding)
+	{
+		if (!activation || !device_can_change_position_via_binding(control_index) ||
+			device_can_change_position(control_index)) return TRUE;
+	}
+	else if (!device_can_change_position(control_index)) return TRUE;
 	unit = (struct unit_datum *)object_try_and_get_and_verify_type(unit_index, _object_mask_biped);
 	if (!unit || unit->unit.player_index == NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
 		extraction_unit_pending_death(unit) || extraction_medical_incapacitated(unit_index)) return TRUE;
@@ -4277,6 +4308,89 @@ boolean extraction_control_touched(long control_index, long unit_index)
 		return FALSE;
 	}
 	return TRUE;
+}
+
+boolean extraction_control_touched(long control_index, long unit_index)
+{
+	return extraction_control_use(control_index, unit_index, FALSE);
+}
+
+/* Membership and the exact live native binding are both needed; the
+ * Not Usable flag opts this specific route into an in-zone Action. */
+static long extraction_field_call(short name, boolean present)
+{
+	struct control_datum const *control;
+	long object;
+
+	if (!present || name == NONE) return NONE;
+	object = object_index_from_name_index(name);
+	control = control_try_and_get(object);
+	return control && control->object.name_index == name &&
+		device_can_change_position_via_binding(object) && !device_can_change_position(object) ? object : NONE;
+}
+
+static boolean extraction_field_calls_apply(struct extraction_run *run, struct player_datum const *player,
+	unsigned long control_flags)
+{
+	short faction = extraction_faction((short)player->team_index);
+	struct unit_datum const *unit = object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
+	long air = NONE, ground = NONE, call;
+	byte offers;
+	boolean pressed = TEST_FLAG(control_flags, _unit_control_action_bit);
+	boolean new_press = pressed && !run->field_use_held;
+
+	run->field_use_held = pressed;
+	if (VALID_INDEX(faction, 2) && (extraction.field_use_air[faction] || extraction.field_use_ground[faction]) &&
+		unit && run->unit == player->unit_index &&
+		unit->unit.player_index == run->player && unit->object.parent_object_index == NONE &&
+		extraction_faction(unit->object.owner_team_index) == faction &&
+		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !extraction_unit_pending_death(unit) &&
+		!extraction_medical_incapacitated(player->unit_index) &&
+		(run->phase == _extraction_deployed || (run->phase == _extraction_ready && !run->ground_evacuation)) &&
+		extraction_squad_objectives_ready(run))
+	{
+		if (extraction.field_use_ground[faction] && run->phase == _extraction_deployed)
+			ground = extraction_field_call(extraction.ground_calls[faction],
+				extraction_at_ground_zone(faction, player->unit_index));
+		if (extraction.field_use_air[faction])
+			air = extraction_field_call(extraction.dropship_activate_names[faction],
+				extraction_at_call_zone(faction, player->unit_index));
+	}
+	offers = (air != NONE ? 1 : 0) | (ground != NONE ? 2 : 0);
+	if (run->field_call_offers != offers)
+	{
+		run->field_call_offers = offers;
+		if (offers == 3) extraction_tell(run, "EVACUATION | Action calls aircraft. Crouch + Action requests ground evacuation.");
+		else if (offers == 2) extraction_tell(run, "GROUND EVACUATION | Press Action with no object selected.");
+		else if (offers == 1) extraction_tell(run, "AIR EVACUATION | Press Action with no object selected.");
+	}
+	if (!pressed || !offers || player->action_object_index != NONE ||
+		player->action_result != _player_action_result_reload) return FALSE;
+	if (new_press)
+	{
+		call = ground != NONE && (air == NONE || TEST_FLAG(control_flags, _unit_control_crouch_modifier_bit)) ? ground : air;
+		if (!extraction_control_use(call, player->unit_index, TRUE))
+			control_apply_touch_effect(call);
+	}
+	return TRUE;
+}
+
+boolean extraction_field_input(long player_index, unsigned long control_flags)
+{
+	struct player_datum const *player;
+	struct extraction_run *run;
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+
+	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs)) || !extraction.separate_hubs ||
+		game_connection() != _game_connection_network_server || !global_scenario ||
+		global_scenario->type != _scenario_type_multiplayer || extraction.suspended ||
+		!(extraction.field_use_air[0] || extraction.field_use_air[1] ||
+		  extraction.field_use_ground[0] || extraction.field_use_ground[1]) ||
+		cinematic_in_progress() || !extraction_owns_map()) return FALSE;
+	player = player_try_and_get(player_index);
+	run = &extraction_runs[slot];
+	if (!player || player->quit_out_of_game || run->player != player_index) return FALSE;
+	return extraction_field_calls_apply(run, player, control_flags);
 }
 
 static boolean extraction_transport_seat_allowed(struct unit_datum const *vehicle, short seat_index, boolean passenger_only)

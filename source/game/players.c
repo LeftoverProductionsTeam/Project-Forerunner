@@ -6193,10 +6193,11 @@ void players_update_before_game(
 					extraction_medical_control(iterator.datum_index, action);
 					/* port: not for the keyboard's action key, which only acts
 					(units.h, UNIT_CONTROL_PORT_ACTION_ONLY_BIT) */
-					if (TEST_FLAG(action->control_flags, _unit_control_action_bit) &&
-						unit->object.parent_object_index == NONE)
+					boolean field_action = extraction_field_input(iterator.datum_index, action->control_flags);
+					if (field_action || (TEST_FLAG(action->control_flags, _unit_control_action_bit) &&
+						unit->object.parent_object_index == NONE))
 					{
-						if (!stubbs_horde_player_action(iterator.datum_index) && /* port: Stubbs mode only */
+						if (!field_action && !stubbs_horde_player_action(iterator.datum_index) && /* port: Stubbs mode only */
 							!player_handle_action(iterator.datum_index) &&
 							!TEST_FLAG(action->control_flags, UNIT_CONTROL_PORT_ACTION_ONLY_BIT))
 							SET_FLAG(action->control_flags, _unit_control_weapon_reload_bit, TRUE);
