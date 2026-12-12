@@ -352,6 +352,24 @@ Local package, loader, Spark, settings and rollback receipts are in
 `build/linux64-portable-acceptance`. Multiplayer evidence is in
 `build/linux64-portable-acceptance/mixed-dedicated-directed`.
 
+#### Full portable Linux64 with bgfx and FFmpeg
+
+Source 56a34c8287 builds pinned FFmpeg 7.1 through its supported relative
+source layout and reuses the existing SDL from the managed build. The
+asset-free full archive SHA-256 is `96da0d2f013a82a811b351b1ea67f5901399360056bd6f17693ff9fad85fe964`. The executable
+is `f02054ef29ae896714b537bb8653a01823a16a8f913fc62f287b35eb8905952d`. The executable and SDL require GLIBC_2.29
+at most. The Debian 11 loader started the extracted executable, and
+Spark discovery reported contract 1. The original 640×480, 481-frame
+Bink intro played into the ordinary menu.
+
+The WSL2 software Vulkan device triggered the normal OpenGL fallback,
+which entered stock Derelict. With the per-run blocklist override,
+bgfx used Mesa lavapipe and the same map reached tick 811 through
+native input. The packaged default is preserved. Hardware Vulkan and
+independent machines remain separate owner checks. The additional Linux
+FFmpeg path regression and six managed-update refusal checks passed.
+Exact receipts are in `build/linux64-portable-acceptance`.
+
 ## MCC resource refusal in host setup
 
 The prior Windows owner-review build logged the refusal of MCC Blood

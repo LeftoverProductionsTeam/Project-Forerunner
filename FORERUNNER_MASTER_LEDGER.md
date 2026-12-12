@@ -57,8 +57,12 @@ installation, settings retention through replacement and rollback, and
 Spark discovery. Its mixed Windows/WSL2 dedicated run passed exact CE
 map admission, gameplay and a Windows restart into the continuing match.
 [Exact package and receipts](TEST_EVIDENCE.md#managed-portable-linux64-package).
-The full Linux rendering and movie configuration and external verification
-remain open. The existing Win64 owner-review archives stay sealed.
+The full portable candidate also passed stock Bink playback, software
+Vulkan with the existing test override, and normal OpenGL fallback.
+[Full package evidence](TEST_EVIDENCE.md#full-portable-linux64-with-bgfx-and-ffmpeg).
+The existing Win64 owner-review archives stay sealed. See the
+[owner checks](KNOWN_LIMITATIONS.md#owner-verification) for remaining
+physical hardware and external installation verification.
 
 ## Flagship acceptance
 
