@@ -1541,6 +1541,32 @@ corridor bake on the current route. The runtime lighting settings
 and original caches remain intact. Matched frames and byte readback
 are under `build/ice-fields-connector-source`.
 
+## Ice Fields baked tunnel and two native foot crossings
+
+Spark's MCC13 c202d3fe relight with mode receipt ac4cb7e9 passed a
+Classic OpenGL tunnel rendering and foot seam check on Win64
+3ccd86a4efc42e32e2e575fd786423a8d067e480b4d6130e0b8f64ddff121a8e.
+The existing regional Extraction lobby admitted both peers on one PC.
+Native debug-camera positioning set up the Covenant player at the
+known BSP 11 mouth start. Ordinary movement carried the same biped
+e6a60437 through switch 21 (BSP 11 to 10) at tick 1654 and switch 20
+(BSP 10 to 11) at tick 2453. It returned to
+(1337.141, 527.720, -15.707) at full health and shields. The UNSC
+guest stayed in BSP 0. The host logged zero collision-reference
+allocation failures.
+
+After BSP 10 became resident, the Classic capture used the retained
+960×720 camera at (867.4, 59.1, -26.3) and 70-degree FOV. At four
+matched wall, floor and ceiling patches the parent capture was
+RGB (0, 0, 0). The baked build measured left wall (86, 102, 122),
+right wall (91, 106, 123), floor (83, 95, 110) and ceiling
+(105, 119, 137). The parent comparison uses Win64 14243282.
+The relit pair also rendered the textured mouth from BSP 11 after the
+return. Captures, camera readbacks, crop coordinates and peer logs
+are under build/ice-fields-chart-c202d3fe-walk. The scope is OpenGL
+and the Ice Fields foot seam. The row 164 Warthog, matched D3D11 and
+Vulkan captures, and other connected-world crossings remain open.
+
 ## 11 December - Desktop Vulkan selection
 
 The incremental Windows64 build (executable SHA-256 81cce382) loaded

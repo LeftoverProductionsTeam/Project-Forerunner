@@ -427,6 +427,25 @@ captures. See Spark’s `docs/MEGAWORLD_SEAM_ROUTES_20261108.md` at that revisio
 [Rendering evidence](TEST_EVIDENCE.md#ice-fields-corridor-interior-lightmap-comparison). The [LAN evidence](TEST_EVIDENCE.md#ice-fields-lan-foot-loop-and-regional-ai)
 records this separately from the foot crossing.
 
+Spark delivered the BSP 10 chart partition and Halo Tool bake as cache
+c202d3febdc44b21d4068e32f03cabe55e7f5a77ace8da1c39a7ed231f0d5628
+and mode
+ac4cb7e9a361ab3440eb1a2c218ff6aec0ca60ea5ab439c1845260c3bb81a911.
+The verified CRC is 5BAA5FAE. The readback retains all 148 oriented
+render triangles, the collision fields, the original tag index,
+26 switches and the other 13 BSPs. Halo Tool emitted the 256×128
+lightmap and Spark restored the 17 compiled placement masks.
+
+On Win64 3ccd86a4, Classic OpenGL rendered textured floor, walls
+and ceiling at the retained tunnel camera, and a separate mouth capture
+rendered after returning from BSP 10. The exact pair admitted two LAN
+peers. After a controlled start at the Ice Fields mouth, normal foot
+controls carried the same healthy biped 11→10 at tick 1654 and 10→11
+at 2453 while the UNSC peer remained in BSP 0. The relight acceptance
+covers that OpenGL camera and foot seam. D3D11 and Vulkan matched
+rendering, and occupied Warthog acceptance on its exact control pair,
+remain separate. [Runtime evidence](TEST_EVIDENCE.md#ice-fields-baked-tunnel-and-two-native-foot-crossings).
+
 Private stage a35ede2d / 0754c130 placed stock Ghost row 168 at the
 Ice Fields mouth. On Win64 9fbcb622 the Covenant guest kept seat 0 through
 both directions of 11↔10 and 10↔3 while the host stayed in BSP 0.

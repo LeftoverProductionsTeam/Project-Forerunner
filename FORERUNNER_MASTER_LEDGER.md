@@ -125,6 +125,10 @@ remain in scope.
   now verifies ordinary UNSC Deploy and regional vehicle issue. The draw
   placed row 165 and the Spartan stayed in BSP 0. Warthog row 164 boarding
   and both occupied crossings remain open.
+  Spark's c202d3fe tunnel bake subsequently passed the Classic OpenGL
+  matched interior and controlled two-way Ice Fields foot seam with a
+  second LAN peer in BSP 0.
+  [Relight and foot evidence](TEST_EVIDENCE.md#ice-fields-baked-tunnel-and-two-native-foot-crossings).
   [Exact handoffs](SPARK_INTEGRATION_CONTRACT.md#boulder-corrected-spirit-return-receipt).
   The combined live-patrol operation still needs a usable pickup route and
   occupied return. See the Spark contract for map-specific gates.
