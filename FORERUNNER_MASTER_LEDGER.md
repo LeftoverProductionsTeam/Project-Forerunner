@@ -1395,8 +1395,12 @@ retained combined candidate. No hosted jobs or push. The full goal remains activ
 
 Optional XR holster draw (source base `604880d744`) adapts GoatH1's
 `holsters_update` at `28f7932d`. The weapon-hand grip selects the next eligible
-carried weapon via native inventory rotation. Independent headset and two-peer
-tracked play, first-person holster visuals and reload remain open.
+carried weapon via native inventory rotation. Forerunner dcc4c61ec8 adds live
+reach to the animated body sockets already authored in Spark. The existing VR
+settings expose Holster Draw. Win64 b7628331 passed 123 OpenXR input cases,
+capability discovery and Spark private launch on Be Native bce7a0a3.
+Physical holster fit and tracked peers, first-person holster visuals and
+authored reload gameplay acceptance remain open.
 [Win64 and same-machine LAN evidence](TEST_EVIDENCE.md#openxr-holster-draw).
 The Vive wand profile supplies tracked grip/aim, trigger, squeeze, menu,
 haptics and trackpad input through the same Windows bridge as Index and

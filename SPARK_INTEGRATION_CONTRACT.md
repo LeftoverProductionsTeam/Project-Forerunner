@@ -6466,9 +6466,19 @@ Optional `vr.holsters` uses the existing native weapon animation label and
 weapon type to select shoulder or hip. A successful reach submits native
 weapon rotation and uses the existing ready animation and replication.
 Spark-authored weapons use the same native classification as third-person
-stowed weapons. The VR reach positions are local controller settings.
+stowed weapons. An OpenXR runtime advertising vr.holster_socket.v1 uses the
+body model’s animated weapon_hip or weapon_back socket for tracked reach.
+Either dominant hand reaches the same authored body position. Missing,
+ambiguous or invalid sockets retain the existing stock reach. Players can
+enable Holster Draw in Forerunner’s VR settings. The setting is off by default.
 The first-person stowed model, physical retrieval animation and tracked
 two-player acceptance remain open.
+
+Forerunner dcc4c61ec8 passed 123 OpenXR input cases and Windows64 discovery
+on b7628331946cf662040823319ab7ee89e5652eaed3413f3cfc3a9ab0fc2680c5.
+Spark launched that exact runtime with the existing Be Native bce7a0a3
+fixture. The handoff confirms staging and process launch. The tracked draw
+cases use the existing native-input harness, with physical fit still open.
 
 Optional `vr.manual_reload` (`HALO_VR_MANUAL_RELOAD=true`) uses a support-hand
 pouch gesture and the posed first-person animation node whose name contains
