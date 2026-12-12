@@ -1875,7 +1875,42 @@ for resident.png, mouth.png, colors.json and camera readbacks, and
 build/ice-fields-b2b5adf2-play-{d3d11,vulkan} for first-person.png
 and return.png. Each directory contains pins.json and both logs.
 Vehicle draws on the matched runs were 170 and 174. No Warthog
-boarding or occupied traversal was established.
+boarding or occupied traversal was established on that pair.
+
+### Private Ice Fields driver and upper Carousel transfers
+
+On 02bf8568 / 722273a7 and Win64 7baf22c6, the host walked from
+the BSP 11 spawn via the west exit to the guest-deployed Warthog.
+The first offer on the near side was the passenger seat. The driver
+walked around it to seat 0. The host log retained eaf1028f in seat 0
+at all 623 one-second samples from 5430 to 24090. No forced boarding,
+camera relocation or map editing was used.
+
+| Tick | Switch | BSP | Vehicle transfer position |
+| --- | --- | --- | --- |
+| 11531 | 21 | 11→10 | 1335.081, 526.290, -15.353 |
+| 18576 | 19 | 10→3 | 793.271, -15.712, -29.350 |
+| 18675 | 18 | 3→10 | 794.087, -14.860, -29.350 |
+| 23425 | 20 | 10→11 | 1336.669, 528.426, -15.334 |
+
+The driver reversed outbound and changed direction on the upper
+landing. Returning along the wall, forward travel stopped short of a
+transfer. Backing up triggered 20. The last held mask was 0x801.
+Both local players finished alive. The guest stayed at
+(-16.578,63.897,-17.752) and its trace labeled the absent remote
+unit dead with zero deaths. Only the host observed the driver.
+The staging wait expired after the four transfers and cleaned up both
+processes. Full map exit and lower deck passage remain untested.
+See build/ice-fields-driver-02bf8568 for the logs, frames and pins.
+
+The Vulkan host at 960×720 logged 23,401 outbound frames 39900–63300
+with median 10.000 ms, p99 10.522 ms and three above 33.33 ms.
+Return frames 63660–79440 had median 10.000 ms, p99 10.745 ms and one
+above 33.33 ms. Frame 63209 included 58.5 ms in render and no pipeline
+creation. The GPU samples in those windows peaked at 0.21 and 0.20 ms.
+These are two-process desktop measurements with diagnostic frame
+logging. The additional native co-op vehicle and Forge, recorded flight
+and gear suites passed 145 cases in build/sheltered-authority-tests.log.
 
 ## 11 December - Desktop Vulkan selection
 

@@ -797,6 +797,31 @@ Spartan start and the existing pool constrained to that row can make
 the test repeatable. Retain the verified Ghost and upper Carousel
 route. Pins and peer logs are under build/ice-fields-exact-native-deploy.
 
+Spark's private traversal fixture `megaworld_ice_fields_driver`
+uses cache `02bf85684b7bcc0271815e5c97c168a5883d9e0f0442d8bdbb3954c745643cb7`
+and mode `722273a7fcaaf582fe673f307695e6f6a40319bb1f3c223a79826bb27d06136a`.
+The parent is the lower ramp trial 8d05c864 / a8468cd0. On Win64
+`7baf22c69e495e8846c4fdee96bf8692295c2c9a82cc520c75c41cd6b34fcc61`,
+the private BSP 11 host spawned as cyborg_mp. The UNSC guest used
+ordinary Deploy in BSP 0. Pool 17 issued row 164 as eaf1028f.
+The driver reached the pad via the western exit on foot. Normal
+Action at 0.237 units from the driver entrance led to seat 0 by
+tick 5430. With the same hull and driver, the host reversed down the
+connector to the upper Carousel landing and drove forward back toward
+Ice Fields. Switches 21, 19, 18 and 20 transferred at 11531, 18576,
+18675 and 23425. Held BSPs were 0+10, 0+3, 0+10 and 0+11.
+The driver reached a closed end near (1336.89,528.92,-15.34) still in
+BSP 10. Reversing slightly triggered switch 20. The returned vehicle
+stopped facing the end wall in BSP 11. Review the return trigger
+coverage against the vehicle center and provide a clear drive-out
+line. There is no solver attribution for that wall. The guest stayed
+in BSP 0 without a remote driver replica. These four occupied transfers
+do not establish a clear onward exit, the separate lower diagonal
+or full-length driving in both orientations. Keep the private body
+override and pool out of normal Extraction. See
+build/ice-fields-driver-02bf8568/host.log, guest.log, pins.json,
+offer.png, driver.png, inside.png, outlet.png and return.png.
+
 ## Historical standalone Black Echo candidates
 
 The current UNSC dedicated-pad export is
