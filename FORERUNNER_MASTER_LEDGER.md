@@ -307,7 +307,10 @@ remain in scope.
   mixed SteamVR and desktop LAN comparison. The native cinematic quad
   returned to stereo and both Index profiles bound. Independent support
   posing, finger fallback, HUD fit and native physical reload input pass
-  focused checks. Full physical interaction and 90 Hz combat pacing
+  focused checks. [Win64 81680685](TEST_EVIDENCE.md#openxr-heading-and-independent-grip)
+  keeps a controller remap or interrupted tracking sample from issuing a
+  stale action. Stock desktop A30 passed private GL and mixed Vulkan/GL
+  comparisons. Full physical interaction and 90 Hz combat pacing
   remain open.
   [Mixed LAN and pacing evidence](TEST_EVIDENCE.md#stock-silent-cartographer-vr-interactions-and-mixed-lan).
 

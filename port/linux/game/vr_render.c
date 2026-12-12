@@ -106,7 +106,8 @@ static struct
 	long crouch_unit;
 	unsigned int crouch_reference;
 	boolean reload_armed, reload_held, reload_pending, reload_well_valid;
-	boolean reload_eject_armed, reload_ejected, reload_spent_held, reload_spent_removed;
+	short reload_eject_hand;
+	boolean reload_ejected, reload_spent_held, reload_spent_removed;
 	long reload_magazine_weapon, reload_magazine_model;
 	short reload_magazine_node;
 	long reload_unit, reload_weapon, reload_tick, reload_press_tick;
@@ -139,7 +140,8 @@ static void physical_crouch_reset(void)
 static void controller_reload_reset(void)
 {
 	stereo.reload_armed = stereo.reload_held = stereo.reload_pending = FALSE;
-	stereo.reload_eject_armed = stereo.reload_ejected = FALSE;
+	stereo.reload_eject_hand = NONE;
+	stereo.reload_ejected = FALSE;
 	stereo.reload_spent_held = stereo.reload_spent_removed = FALSE;
 	stereo.reload_unit = stereo.reload_weapon = NONE;
 }
@@ -1596,12 +1598,20 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	{
 		/* OpenH1 vr.c::reload_update uses a distinct stick-down edge so
 		   the ordinary reload button remains the native fallback. */
-		stick = frame.hand[vr_openxr_turn_hand()].stick[1];
-		if (stick > -.3f)
-			stereo.reload_eject_armed = TRUE;
-		else if (stereo.reload_eject_armed && stick < -.7f)
+		int turn_hand = vr_openxr_turn_hand();
+
+		/* Like snap turning, the release and press must come from the
+		 * same physical stick with continuous valid samples. */
+		stick = frame.hand[turn_hand].stick[1];
+		if (!(stick >= -1.f && stick <= 1.f))
+			stereo.reload_eject_hand = NONE;
+		else if (stick > -.3f)
+			stereo.reload_eject_hand = (short)turn_hand;
+		else if (stereo.reload_eject_hand != turn_hand)
+			stereo.reload_eject_hand = NONE;
+		else if (stick < -.7f)
 		{
-			stereo.reload_eject_armed = FALSE;
+			stereo.reload_eject_hand = NONE;
 			if (!stereo.reload_ejected)
 			{
 				stereo.reload_ejected = TRUE;
@@ -1609,6 +1619,8 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 			}
 		}
 	}
+	else
+		stereo.reload_eject_hand = NONE;
 	if (squeeze <= 0.3f)
 	{
 		if (stereo.reload_spent_held)

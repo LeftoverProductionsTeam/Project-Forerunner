@@ -109,7 +109,8 @@ def test_physical_crouch(case):
 
 @pytest.mark.parametrize('case', ['right', 'left', 'tube', 'untracked', 'reference', 'rebind',
                                  'switched', 'seat', 'voice', 'native', 'released', 'ammo',
-                                 'shell', 'stale', 'off', 'expiry', 'outside', 'eject', 'authored', 'authored-miss',
+                                 'shell', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-swap', 'eject-left',
+                                 'eject-invalid', 'eject-hidden', 'authored', 'authored-miss',
                                  'authored-duplicate', 'authored-invalid'])
 def test_tracked_reload(case):
     status, output = run(build('openxr_input', generated()), 'reload-' + case)

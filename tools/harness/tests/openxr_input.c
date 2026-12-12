@@ -125,7 +125,7 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
- BOOL reload_eject_armed,reload_ejected,reload_spent_held,reload_spent_removed;
+ short reload_eject_hand;BOOL reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;} stereo;
@@ -283,8 +283,8 @@ static int check_tracked_reload(char const *test)
 {
  const unsigned long reload_flag=1ul<<_unit_control_weapon_reload_bit;
  unsigned long flags=0;
- int hand=strcmp(test,"left")!=0, offhand=1-hand;
- BOOL tube=!strcmp(test,"tube"), eject=!strcmp(test,"eject");
+ int hand=strcmp(test,"left")!=0 && strcmp(test,"eject-left")!=0, offhand=1-hand;
+ BOOL tube=!strcmp(test,"tube"), eject=!strncmp(test,"eject",5);
  real side=hand?-1.f:1.f;
  real_point3d well={0.42f/METRES_PER_WORLD_UNIT,
                     -(0.06f+(hand?0.15f:-0.15f))/METRES_PER_WORLD_UNIT,
@@ -330,6 +330,29 @@ static int check_tracked_reload(char const *test)
      "pose capture should use the actual mirrored weapon and its camera offset");
  if(eject){stereo.reload_magazine_weapon=88;stereo.reload_magazine_node=5;}
  vr_render_player_reload(0,42,TRUE,0,&flags);
+ if(eject && strcmp(test,"eject")){
+  int first=vr_openxr_turn_hand();
+  if(!strcmp(test,"eject-hidden")){
+   stereo.reload_magazine_node=NONE;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+   stereo.reload_magazine_node=5;
+  }else if(!strcmp(test,"eject-invalid")){
+   input.hand[first].stick[1]=NAN;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+  }else{
+   swap_sticks=first?"yes":"no";
+   CHECK(vr_openxr_turn_hand()!=first,"test must change the turn controller");
+  }
+  input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!stereo.reload_ejected&&!flags&&!haptic_calls,"held stick inherited an unrelated eject edge");
+  input.hand[vr_openxr_turn_hand()].stick[1]=0.f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(stereo.reload_ejected&&!flags&&haptic_calls==1,"fresh input did not rearm on current controller");
+  return 0;
+ }
  if(eject){
   input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;
   vr_render_player_reload(0,42,TRUE,0,&flags);

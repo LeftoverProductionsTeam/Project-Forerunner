@@ -753,6 +753,17 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 Forerunner entry points are `win32_openxr.c`, `xinput_sdl.c`, `vr_render.c`
 and `player_control.c`. [Verification](TEST_EVIDENCE.md#openxr-heading-and-independent-grip).
 
+### Standalone co-op and VR comparison, 12 December
+
+| Pinned source and license | Forerunner decision |
+| --- | --- |
+| [DecompRemix VR f9ef816e](https://github.com/moistman42069/HaloCE-DecompRemix-VR-PC-Android/tree/f9ef816e9a15d94070b4c8f62a616436f8eb8349/port/linux/game), AGPLv3 license | `vr_manual_reload.c` requires release after tracking loss. Apply that principle to stick remapping with the existing OpenXR snap-turn pattern. Its `network_vr_pose.c` has a separate capability exchange and joint layout. Retain Forerunner pose negotiation. |
+| [MCCVR 8d675cf8](https://github.com/MOTYSHIZ/MCCVR-Halo-Build/tree/8d675cf87181b0e1f353bddbec21b22adb762fba), MIT with authorship note | `native_vr_actions.cpp` relies on MCC-specific runtime addresses and profile layouts. Keep native OpenXR actions and the Halo input path. |
+| [Halo2 VR fd000990](https://github.com/Rankiseth/halo2-vr/tree/fd000990555922d8d7d155f89a77fcbb908d28b9) | Bindings documentation and posters only. No reusable dual-wield implementation or project license found. |
+| [Coop Evolved 2af1075f](https://github.com/Sledmine/coop-evolved/tree/2af1075fb1dacf16118404914fa20bd3ee7965c2), GPLv3 license | Balltze/Blam Lua gameplay integration. No project license found for [Mimic ccf2c0f9](https://github.com/Sledmine/mimic/tree/ccf2c0f9ad947931090418e599ee115014852474). The loaded-peer event and campaign checkpoint cache already exist in Forerunner. |
+
+No code or assets imported from these candidates.
+
 ### Authored seats and campaign checkpoint reuse
 
 - Chupathingy [42c3d356](https://github.com/ChupathingyCE/chupathingyce/commit/42c3d35644)

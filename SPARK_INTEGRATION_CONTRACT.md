@@ -6972,6 +6972,11 @@ Shell-fed guns and guns with neither a usable posed node nor an authored
 reload marker retain the standard reload input. A grip assigned to
 push-to-talk retains priority.
 
+When the turn controller changes or its axis becomes invalid, a held
+input cannot inherit the other controller's eject action. The same rule
+applies when a tracked magazine node becomes unavailable. No new
+bindings, markers or network fields are required.
+
 Stock first-person arms and magazine nodes work without a Spark export.
 The free support hand uses the local tracked pose and existing two-hand
 latch. Optional OpenXR finger joints supply individual curl. Controller

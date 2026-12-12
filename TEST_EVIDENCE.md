@@ -2,6 +2,24 @@
 
 ## OpenXR heading and independent grip
 
+Windows64 `81680685611429cc561db7c345572a432f00e3074f9833bd1640e31573d9d029`
+includes the co-op HUD fixes and controller correction. Both stick layouts,
+an invalid axis and a missing magazine node reproduced an inherited eject
+press before the change. All four cases now require fresh input and passed
+alongside the normal gesture. OpenXR input and rendering passed 171 checks
+(`build/openxr-rebind-regression.log`). No physical session was run.
+
+Stock A30 on this binary passed both private desktop comparisons, 36
+seconds each on the map pinned below. The first host request `vk` resolved
+to OpenGL, giving two GL peers. Maximum separation was 0.119 units, with
+15 corrections, three seconds of grenade disagreement and one of rounds.
+The explicit Vulkan host and GL guest reached 0.116 units maximum, 19
+corrections and four seconds of grenade disagreement. Both had zero tick
+offset, at most one degree of aim separation and no sustained divergence.
+See `build/black-echo-openxr-a30` and `build/black-echo-openxr-a30-vulkan`
+for pins, actual renderer logs and comparator results. These short sessions
+do not measure sustained Vulkan or VR pacing.
+
 Windows64 incremental build on 02075423a6 plus the OpenXR correction,
 SHA-256 `7a9c830dc4847181ab41fd5600433b53caa1521b9dc52de0aaf2cc46c27cb134`.
 Native input fixtures reproduced vertical walking reverting to body yaw,
