@@ -1899,6 +1899,19 @@ int main(int argc,char **argv)
    CHECK(extraction.squads[0].ready_group==8&&device_groups[8].actual_value==0,"stale authored objective admitted");
    touch(6,1);touch(0,0);touch(0,1);a=pickup(0,1);
    units[0].object.position.x=units[1].object.position.x=20;
+   if(!strcmp(case_name,"squad-objective-insertion-prompt")) {
+    int before=local_notices;
+    extraction.dropship_names[0]=12;
+    extraction.dropship_boarding_groups[0]=7;
+    touch(1,0);
+    CHECK(run(0)->phase==_extraction_deployed&&!control_updates[1], "missing insertion opened evacuation");
+    CHECK(local_notices==before+1&&strstr(local_notice_history[before%4],"Board the Pelican"),"missing insertion had no actionable prompt");
+    run(0)->field_reached=TRUE;
+    before=local_notices;
+    touch(1,0);
+    CHECK(local_notices==before+1&&strstr(local_notice_history[before%4],"OBJECTIVES INCOMPLETE"),"field objectives lost their own prompt");
+    return 0;
+   }
    if(!strcmp(case_name,"squad-objective-guidance")) {
     extraction.guidance_arrow=0;
     extraction.guidance_flags[0][_extraction_guidance_call]=2;

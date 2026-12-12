@@ -4167,7 +4167,13 @@ boolean extraction_control_touched(long control_index, long unit_index)
 	if (!ground && !extraction_at_call_zone(faction, unit_index)) return TRUE;
 	if (!extraction_squad_objectives_ready(run))
 	{
-		extraction_tell(run, "OBJECTIVES INCOMPLETE | Finish your squad's authored mission before calling extraction."); return TRUE;
+		if (!ground && run->phase == _extraction_deployed && !run->field_reached && VALID_INDEX(faction, 2) &&
+			extraction.dropship_names[faction] != NONE && extraction.dropship_boarding_groups[faction] != NONE)
+			extraction_tell(run, faction ? "INSERTION PENDING | Board the Spirit at your base and ride to the field." :
+				"INSERTION PENDING | Board the Pelican at your base and ride to the field.");
+		else
+			extraction_tell(run, "OBJECTIVES INCOMPLETE | Finish your squad's authored mission before calling extraction.");
+		return TRUE;
 	}
 	if (run->phase == _extraction_deployed && run->unit == unit_index)
 	{

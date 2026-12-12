@@ -1,5 +1,44 @@
 # Forerunner test evidence
 
+## MegaWorld local Extraction roster and early evacuation prompt
+
+The installed playtest log at playtest-data/logs/debug.txt:107671–108036
+identifies MegaWorld 0b07627d with installed mode 0e360646. The 06:10
+local launch inherited 127 configured multiplayer bots. The bgfx draw
+path reported transient vertex or index exhaustion and skipped draws.
+Deployment succeeded. The recorded player did not reach an occupied
+insertion notice and got the generic objectives-incomplete response
+from Evacuation Call. Two later NPC eliminations did not produce the
+authored completion signal.
+
+The local Extraction lobby now uses the authored mode roster and hides the
+ordinary bot control. Other local multiplayer lobbies keep the saved count.
+When a managed aircraft insertion is pending, a locked aircraft evacuation
+call now identifies the Pelican or Spirit and directs the player to board at
+base. The change retains the authored objective, activation and banking
+checks. The Windows64 build passed 187 focused Extraction, transport and
+lobby checks. A stock Chill Out control on the roster change kept all
+three configured multiplayer bots.
+
+A controlled Extraction → Play Solo replay used the exact installed
+map and the same 127-bot setting on Latest e737588d and candidate
+cd40a496d759fe644e9bc7f4554cb31e6298c9b691c4081c21915349cb6209d8.
+Both reached tick 540 in the UNSC hub on Vulkan at 960×720 with World
+Tracing off. The baseline spawned 127 bots. The candidate recorded
+one player and no multiplayer bots. Native spawn poses differed by
+about 1.55 units, and the same input walked both forward. From seconds
+5–16 after map load, median frame time went from 22.44 to 10.00 ms,
+p95 from 35.49 to 11.62 ms and p99 from 47.67 to 17.58 ms. Frames above
+33.33 ms fell from 29 to 4. The candidate still had a 60.06 ms frame in
+that window and a 163.9 ms frame at second 3.9 with 153.1 ms in the host
+tick. Neither short replay logged transient exhaustion or a BSP transfer.
+This verifies the roster and hub pacing correction. The reported
+cross-region world and HUD flicker still needs a matched crossing.
+Logs, native frames and metrics are in build/megaworld-owner-roster-controlled.
+
+The installed map's stage 2 waypoint and missing Squad 02 binding remain
+tracked under the [existing Spark handoff](SPARK_INTEGRATION_CONTRACT.md#installed-timberline-objective-and-private-terminal-handoff).
+
 ## Restored Zombie Apocalypse traced lightmaps
 
 Compared Windows64 Latest e737588d with candidate

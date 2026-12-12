@@ -27,6 +27,7 @@ enum
 
 /* the settings (bots.count, bots.skill, bots.teams) */
 long bots_wanted_count(void);
+int bots_local_lobby_allows_roster(void);
 short bots_skill(void);
 short bots_teams(void);
 

@@ -100,6 +100,7 @@ and each bot's kills and deaths; debug.bot_trace logs each bot's state.
 #include "tag_files/tag_files.h"
 
 #include "bots.h"
+#include "halo_ui_map_list.h"
 #include "bots_combat.h"
 
 #include <math.h>
@@ -386,6 +387,16 @@ static struct
 } bots_paths;
 
 /* ---------- settings */
+
+int bots_local_lobby_allows_roster(void)
+{
+#ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
+	/* Regional Extraction has its own authored factions and encounter roster. */
+	if (ui_map_list_hosting_regional_extraction())
+		return FALSE;
+#endif
+	return network_game_is_splitscreen_local();
+}
 
 long bots_wanted_count(void)
 {

@@ -2219,7 +2219,8 @@ static void network_game_server_port_bots(
 	if (server->state != _network_game_server_state_pregame || server->sent_start_game_message ||
 		!network_game_is_splitscreen_local())
 		return;
-	if (server->game.variant.game_engine_index >= first_usable_game_engine_index &&
+	if (bots_local_lobby_allows_roster() &&
+		server->game.variant.game_engine_index >= first_usable_game_engine_index &&
 		server->game.variant.game_engine_index <= game_engine_bomb)
 		wanted = bots_wanted_count();
 	for (bot_index = 0; bot_index < BOTS_MAXIMUM; bot_index++)

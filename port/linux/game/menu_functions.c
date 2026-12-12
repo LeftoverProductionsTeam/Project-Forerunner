@@ -150,6 +150,7 @@ MULTIPLAYER) */
 #include "halo_ui_map_list.h"
 #endif
 #include "network_voice.h"
+#include "bots.h"
 #include "text/draw_string.h"
 /* (cache_files.c: a map file's header checksum, its version) */
 unsigned long cache_files_map_version(char const *map_name);
@@ -10565,7 +10566,6 @@ static void append_hosting_status(wchar_t *text, size_t count, wchar_t const *se
 	text[length] = 0;
 }
 
-extern long bots_wanted_count(void);
 static void map_vote_lobby_check(void);
 
 /* The local lobby uses the same persistent count as the bot simulation. */
@@ -10576,7 +10576,7 @@ static boolean lobby_cycle_bots(void)
 	unsigned int index;
 	char text[8];
 
-	if (!global_network_game_server_get() || !network_game_is_splitscreen_local())
+	if (!global_network_game_server_get() || !bots_local_lobby_allows_roster())
 		return FALSE;
 	for (index = 0; index < NUMBEROF(choices) && choices[index] <= count; index++)
 		;
@@ -10611,7 +10611,7 @@ static void lobby_update(struct widget_instance *list)
 	{
 		struct widget_instance *bots = named(list, "lobby_button_bots", 0);
 		boolean local = game && state == _client_state_pregame && global_network_game_server_get() &&
-			network_game_is_splitscreen_local();
+			bots_local_lobby_allows_roster();
 		visible_set(bots, local);
 		if (local)
 		{
