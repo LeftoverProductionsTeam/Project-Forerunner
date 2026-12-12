@@ -2,6 +2,17 @@
 
 Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
+## MegaWorld 1.0 scope
+
+The owner approved the 19 original Halo CE multiplayer maps as the complete
+MegaWorld 1.0 world. Keep adjacent environments blended, space maps overhead
+and enclosed maps underground. Use short native land bridges, caves and
+tunnels with reliable two-way infantry, occupied vehicle and aircraft routes.
+Finish Extraction, randomized native AI encounters, loot and faction bases
+inside that footprint. Preserve existing MegaWorld campaign integration work
+and defer further campaign map integration and all additional regions until
+after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
+
 ## Current integration evidence
 
 The [feature limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
@@ -12,10 +23,10 @@ historical milestones retained in this ledger.
 | Requirement | Verified scope and remaining gate |
 | --- | --- |
 | Classic fidelity, effects, audio and physics | Stock Timberland mip fidelity, the tested Spartan reflection pose, Ice Fields relights on their exact caches, stock positional audio and optional Elite ragdolls have native receipts. Restored Zombie terrain and directional lightmaps need their respective reference and authored fixture. Wider material, audio and custom rig parity and sustained pacing remain open. |
-| Independent BSP residency and synchronized combat | Ice Fields and Death Island have exact foot and occupied vehicle receipts with another peer resident in BSP 0. Native regional actors, weapon damage, vehicles and retained equipment work on the pinned routes. The compact cache still needs its own two-way traversal and simultaneous populated-region coverage, including projectiles, animation and environmental ownership. The lower Carousel deck needs corrected collision winding. |
+| Independent BSP residency and synchronized combat | Ice Fields and Death Island have exact foot and occupied vehicle receipts with another peer resident in BSP 0. Native regional actors, weapon damage, vehicles and retained equipment work on the pinned routes. The compact cache still needs its own two-way traversal and simultaneous populated-region coverage, including projectiles, animation and environmental ownership. Spark corrected the lower Carousel deck winding in 0f9b339a. Verify occupied gameplay on that exact cache. |
 | Adjacent BSP frame pacing | On Death Island 504a21e4, upload staging overflow drove the Vulkan pre-submit hitch. Reusing the native fence-owned staging buffers lowered matched first-crossing pre-submit time from 86.0 to 33.1 ms and the worst frame from 146.18 to 92.67 ms. CPU rendering and the later geometry batch remain open. Keep this separate from the Ice Fields host simulation spike and full compact-world acceptance. [Matched-route evidence](TEST_EVIDENCE.md#vulkan-staging-allocations-at-the-death-island-seam). |
 | Campaign, checkpoints and recovery | Stock Silent Cartographer proves letterbox, cameras, dialogue and LAN checkpoint recovery. Black Echo 85ece60a proves insertion and post-recovery objective replay to the facility. Clean completion, the guest animation and the named successor remain open. |
-| Extraction | The released ground preview and exact UNSC occupied settlement and redeployment receipts stand. The separate Covenant route proves bank, reissue and second boarding. Repeat insertion still needs authored clearance. Grounded 29de5d41 proves Gear Bank and Squad 02 selection; its fixture leaves readiness and the full evacuation and reissue loop open. [Exact Spark map gates](SPARK_INTEGRATION_CONTRACT.md#private-megaworld-acceptance-candidates). |
+| Extraction | The released ground preview and exact UNSC occupied settlement and redeployment receipts stand. The separate Covenant route proves bank, reissue and second boarding. Repeat insertion still needs authored clearance. Grounded 820b3195 has ten native terminal interactions. Both Covenant field calls and the guest Store purchase remain open on that cache. Squad 02 readiness and the full sortie have separate authored gates. [Exact Spark map gates](SPARK_INTEGRATION_CONTRACT.md#private-megaworld-acceptance-candidates). |
 | Zombie Apocalypse and Firefight | Preserve original Zombie compatibility and the bounded Enhanced 4f916e2b cooperative loop. Firefight proves authored waves and stock B40 runtime waves through 12 enemies with scoring, resupply and outcomes. Broader wave load and reconnect acceptance remain open. |
 | Forge, Machinima and Spark | Native LAN Forge HMV placement, guest edits and restore passed on the recorded fixtures. Native Camera Review crosses regions. Compiled Spark-to-peer Live Link and importer handling of HREC record 21 remain open. Existing discovery, private launch and native cache readback remain the creator paths. |
 | Advanced character and OpenXR interaction | Stock static holsters, native ally exchange and optional ragdolls have bounded acceptance. Extended occupied-seat transfer needs a compatible authored seat and ejection fixture. Native dual wielding remains missing. The OpenXR hand, reload and opt-in melee work has automated coverage. Physical Vive locomotion and aim have bounded evidence. Eye-aligned scopes and tracked grenade aiming still need implementation. Physical regrip, reload and vehicle controls and sustained mixed-peer pacing need hardware acceptance. |

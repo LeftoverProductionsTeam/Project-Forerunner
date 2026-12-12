@@ -127,6 +127,14 @@ a live two-peer test. Spark's Cartographer Shore donor is a geometry control.
 
 ## Current product handoff
 
+MegaWorld 1.0 uses the 19 original Halo CE multiplayer maps. Place adjacent
+environments together, space maps overhead and enclosed maps underground.
+Connect them with short native land bridges, caves and tunnels for infantry,
+occupied vehicles and aircraft. Build randomized native AI encounters, loot,
+faction bases and Extraction within that footprint. Preserve existing
+MegaWorld campaign integration work for after 1.0. Standalone campaign and
+Black Echo remain separate handoffs.
+
 Spark owns the layout-to-BSP Assembly bridge, compact hex-cluster world,
 underground interiors and map-specific recorded flights. Forerunner owns
 runtime execution and in-game acceptance. The compact export needs a matched
@@ -666,6 +674,38 @@ logs, and the one-bank readback are under build/spirit-seat2-east-jog-native.
 
 ### Private MegaWorld acceptance candidates
 
+Spark's current grounded-terminal candidate is megaworld_19_covenant_hub_walkup
+`820b3195c1ccceb2dd284bbbe7204fe948406465fd53a1cf4e0f2765a9e654ba` /
+`179537a43c032a23cd2bd6f80cb2140d1f4f872401323ec4e7ffdd6de0fb14a3`.
+It retains the 12 terminal identities, rotates both Gear Banks, seats the
+Covenant Store on the upper shelf and moves southern start 1166 onto the
+surveyed approach. Spark read back all 48 footprint samples. A native walk
+from row 1165 reached the upper deck.
+
+Two Windows64 OpenGL LAN peers used this exact pair on runtime
+`581cb8ccdb16f6e825dae214f08b7ff6f71eacdc151ddba6593db9b7fc66399b`.
+The Covenant host spawned at row 1166, walked the north and east upper
+rim, opened Gear Bank 379 and the relocated Store 385, joined Squad 02
+at selector 389, and used Deploy 381. The UNSC guest used Gear Bank 378,
+joined Squad 01 at 388, and deployed at 380. Store 384 offered native Use
+and returned the LAN stash text on the guest. Guest Store tabs and
+purchase remain open. The guest reached Pelican call 386 near
+(-24.614, 48.199, -17.305) and ground call 382 near
+(-9.380, 45.804, -17.523). Both accepted Use and enforced
+OBJECTIVES INCOMPLETE before the authored squad objective. The Covenant
+host reached the lower hub floor and stopped on the tested east approach
+at (1320.040, 576.459, -15.650). Covenant field calls 383 and 387 remain
+unverified. The run covers interaction at ten terminals and does not
+establish either faction's full sortie on this candidate. Paired logs
+and controls are in build/extraction-covenant-walkup-820b3195.
+
+The corrected Carousel candidate is megaworld_carousel_outward
+`0f9b339ab8acc64e5754bde93e7d0d7de9e5c9d0e4bf37089e478078b13751f6` /
+`83d8a58cf3aaa7c2af29a95dce276938e525e8731ffeaa7fef11dd976ad1e7fa`.
+Spark native readback verifies the outward-facing solid with the original
+14 BSPs, lightmaps and 26 switches. The occupied lower-deck descent,
+toe ascent and return remain the gameplay gate.
+
 The grounded-terminal pair is megaworld_19_grounded_controls.map
 `29de5d4157d5fa7be2d2c4d1a0c360f517bd362b1a32670039993a46b56915ca`
 with mode
@@ -692,9 +732,9 @@ The Extraction shared-floor pair
 `48a18aee8f68c05d88fe397104c5a078fcf997fb4e869894cafbfd84e366c685` /
 `444ce65186813dc94dde3c022bbbf0d6b5e10ea62d220a719196235ffbc52d41`
 changes the Ice Fields landing and switch on bc16a94d. Its Spirit flight
-commands remain those of bc16a94d. The e7338708 field entry contact and
-Carousel 1ac5d8f3 deck winding still need newly authored repairs before
-repeat acceptance. Hold each candidate to its own map and mode hashes.
+commands remain those of bc16a94d. The e7338708 field entry contact still
+needs a new Spirit fixture. Keep the 1ac5d8f3 deck winding result as the
+failure reference for the new Carousel pair.
 
 ### Compact world boundary construction
 
