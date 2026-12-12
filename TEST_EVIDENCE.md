@@ -1417,6 +1417,18 @@ objective completion, settlement and authenticated restart on the
 current pair remain open. This replay is in
 build/extraction-report-native-lan.
 
+The retained exact-pair captures show UNSC Deploy datum 380
+at (-17.050, 64.049, -17.618) and ground evacuation datum 382
+at (-9.104, 45.864, -17.364), both in BSP 0. The front approaches
+offered native Action for both controls. Deploy began squad 1's authored
+setup. The guest reached datum 382 at (-9.279, 46.232, -17.468)
+on foot at full health and shields. Its screenshot shows the
+holographic control above the ground texture and the objective refusal.
+The views establish appearance and reachability from those approaches.
+They do not measure model-base clearance or attribute a runtime offset.
+See deploy-380.png and ground-call-382.png alongside the exact pins and
+peer logs. The combined objective-completion replay is currently open.
+
 ## Extraction supply store on the MegaWorld aircraft handoff
 
 The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest
