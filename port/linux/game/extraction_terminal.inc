@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "extraction.h"
 #include "gear.h"
+#include "interface/hud_weapon.h"
 #include "interface/weapon_hud_interface_definition.h"
 #include "items/weapon_definitions.h"
 /* The shared texture decoder takes the native hardware-format words. */
@@ -15,7 +16,9 @@ enum
 	EXTRACTION_PANEL_TABS = 85, EXTRACTION_PANEL_LIST = 148,
 	EXTRACTION_PANEL_ROW = 27, EXTRACTION_PANEL_VISIBLE = 8, EXTRACTION_PANEL_STATUS = 375,
 	EXTRACTION_PANEL_PROMPTS = 411,
-	EXTRACTION_ICON_COLUMNS = 8, EXTRACTION_ICON_ROWS = 5,
+	EXTRACTION_ICON_COLUMNS = 8, EXTRACTION_ICON_ROWS = 6,
+	/* Valid tag datums cannot use absolute indices 0xfffe or 0xfffd. */
+	EXTRACTION_ICON_FRAG = -2, EXTRACTION_ICON_PLASMA = -3,
 	EXTRACTION_ICON_WIDTH = 84, EXTRACTION_ICON_HEIGHT = 22,
 	EXTRACTION_ICON_STRIDE = EXTRACTION_ICON_COLUMNS * EXTRACTION_ICON_WIDTH
 };
@@ -57,6 +60,11 @@ static void extraction_icon_source(long definition, struct bitmap_data const **b
 	struct weapon_definition const *weapon;
 	struct weapon_hud_interface_definition const *interface;
 	long index;
+	if (definition == EXTRACTION_ICON_FRAG || definition == EXTRACTION_ICON_PLASMA)
+	{
+		hud_retrieve_grenade_icon(definition == EXTRACTION_ICON_FRAG ? 0 : 1, bitmap, clip);
+		return;
+	}
 	if (definition == NONE || !hud_globals) return;
 	weapon = weapon_definition_get(definition);
 	index = weapon->weapon.interface_definition.hud_interface.index;
@@ -89,10 +97,12 @@ static void extraction_icons_build(void)
 	if (extraction_icons.serial < 0x50000000) extraction_icons.serial = 0x50000000;
 	extraction_icons.count = 0;
 	memset(extraction_icons.pixels, 0, sizeof(extraction_icons.pixels));
-	for (slot = 0; slot <= view->count + view->report_pages + view->carried.count; slot++)
+	for (slot = -2; slot <= view->count + view->report_pages + view->carried.count; slot++)
 	{
 		int report_row = slot - view->count;
-		long definition = report_row < 0 ? view->items[slot].definition :
+		long definition = slot == -2 ? EXTRACTION_ICON_FRAG :
+			slot == -1 ? EXTRACTION_ICON_PLASMA :
+			report_row < 0 ? view->items[slot].definition :
 			report_row < view->report_pages ? view->report_definitions[report_row] :
 			report_row < view->report_pages + view->carried.count ?
 			view->carried.items[report_row - view->report_pages].definition : view->supply_rocket_definition;
@@ -555,6 +565,7 @@ static void extraction_panel_render(void)
 		{
 			short type = row - view->carried.count;
 			short carried = type == 3 ? view->carried.camouflage : type == 2 ? view->carried.overshields : view->carried.grenades[type];
+			if (type < 2) definition = type ? EXTRACTION_ICON_PLASMA : EXTRACTION_ICON_FRAG;
 			label = type == 3 ? "Deposit one camo charge" : type == 2 ? "Deposit one overshield" : type ? "Deposit one plasma grenade" : "Deposit one frag grenade";
 			snprintf(details, sizeof(details), "%d carried", carried);
 			available = carried > 0;
@@ -565,6 +576,7 @@ static void extraction_panel_render(void)
 		{
 			short type = row - view->count - 2;
 			short banked = type == 3 ? view->camouflage : type == 2 ? view->overshields : view->grenades[type];
+			if (type < 2) definition = type ? EXTRACTION_ICON_PLASMA : EXTRACTION_ICON_FRAG;
 			label = type == 3 ? "Withdraw camo" : type == 2 ? "Withdraw overshield" : type ? "Withdraw plasma grenade" : "Withdraw frag grenade";
 			snprintf(details, sizeof(details), "%d banked", banked);
 			available = banked > 0;
@@ -582,9 +594,13 @@ static void extraction_panel_render(void)
 		}
 		ui_style_row(EXTRACTION_PANEL_LEFT, y, EXTRACTION_PANEL_RIGHT - EXTRACTION_PANEL_LEFT,
 			EXTRACTION_PANEL_ROW - 3, row == extraction_panel.row);
-		if (!extraction_icon_draw(definition, EXTRACTION_PANEL_LEFT + 10, y + 1, available))
-			ui_overlay_text(UI_FONT_MENU, 12.f, EXTRACTION_PANEL_LEFT + 10, y + 5, UI_ALIGN_LEFT,
+		{
+			float label_x = EXTRACTION_PANEL_LEFT + 10;
+			if (extraction_icon_draw(definition, label_x, y + 1, available))
+				label_x += EXTRACTION_ICON_WIDTH;
+			ui_overlay_text(UI_FONT_MENU, 12.f, label_x, y + 5, UI_ALIGN_LEFT,
 				ui_style_color(available ? UI_COLOR_NAME : UI_COLOR_LABEL), label);
+		}
 		if (details[0]) ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_RIGHT - 10, y + 5, UI_ALIGN_RIGHT, details);
 		y += EXTRACTION_PANEL_ROW;
 	}

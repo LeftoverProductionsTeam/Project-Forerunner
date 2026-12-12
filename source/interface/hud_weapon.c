@@ -712,6 +712,27 @@ finished:
 	return;
 }
 
+/* Use the grenade HUD from the live map's globals, including custom art. */
+void hud_retrieve_grenade_icon(
+	short grenade_type,
+	struct bitmap_data const **bitmap,
+	real_rectangle2d const **clip)
+{
+	struct game_globals const *globals = scenario_get_game_globals();
+	struct game_globals_grenade const *grenade;
+	struct grenade_hud_interface_definition const *definition;
+
+	*bitmap = NULL;
+	*clip = NULL;
+	if (!globals || !VALID_INDEX(grenade_type, globals->grenades.count)) return;
+	grenade = TAG_BLOCK_GET_ELEMENT(&globals->grenades, grenade_type, struct game_globals_grenade);
+	if (grenade->hud_interface.index == NONE) return;
+	definition = grenade_hud_interface_definition_get(grenade->hud_interface.index);
+	if (!definition) return;
+	hud_retrieve_overlay_icon(&definition->overlays,
+		FLAG(_grenade_overlay_on_default_bit) | FLAG(_grenade_overlay_on_always_bit), bitmap, clip);
+}
+
 static void hud_update_weapon_local_player(
 	short local_player_index,
 	long weapon_index,

@@ -3,6 +3,12 @@
 #pragma once
 
 struct player_datum;
+struct bitmap_data;
+
+void hud_retrieve_grenade_icon(
+	short grenade_type,
+	struct bitmap_data const **bitmap,
+	real_rectangle2d const **clip);
 
 void hud_initialize_weapon_interface(
 	void);

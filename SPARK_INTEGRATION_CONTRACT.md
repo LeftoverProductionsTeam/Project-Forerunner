@@ -274,6 +274,37 @@ the existing landed insertion, occupied return and settlement gates.
 The renderer's geometry-pressure fix provides no authoring substitute
 for these corrections.
 
+### Wall-mounted Extraction terminals and paid transport
+
+Mount each hub terminal's visible face and interaction point on an
+accessible base wall. Author native control placement against actual
+BSP support and keep the use point reachable from the walkable side.
+Preserve the control names, faction binding, regional ownership, native
+activation and waypoint alignment. Return the private map and mode
+hashes plus transform and support readback for each moved control.
+Verify ordinary walk-up, Use and menu exit for both factions.
+
+The local host menu reuses the map's weapon and grenade sprites. Guest
+and split-screen interaction currently use the host-authoritative HUD
+workflow. Keep that path until an equivalent per-player menu has passed
+LAN acceptance. The existing mission and squad controls still drive
+native encounter scripts. A terminal mission list needs authored
+briefing, waypoint, guarding encounter and completion bindings. For
+friendly defense, author the friendly and hostile squads and their
+defense gate. Preserve ordinary enemy encounters and settlement.
+Loadout needs a deliberate empty choice, one or two equipped slots,
+two carried reserves and explicit inventory use of stored consumables.
+
+For paid Pelican rides, export a reachable pickup, named destination
+and native landed, boarded, arrived and abort signals. Retain stock
+seat and control rules. Use the existing Extraction player credit and
+host order ownership for a quoted fare. A booking needs to reject
+insufficient funds, avoid double charges on repeated Use, and resolve
+a cancellation or failed pickup without a second fare. Supply drops
+and emergency evacuation keep their existing contract. Set the pilot
+route and fare on the private candidate before integrated playtesting.
+No existing supply dispatch represents a passenger ride.
+
 ### Private Timberline defender waypoint
 
 Spark's exact private briefing candidate is

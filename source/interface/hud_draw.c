@@ -1338,6 +1338,30 @@ pixel32 get_flash_color(
 	return real_argb_color_to_pixel32(&result);
 }
 
+/* Inventory art uses the first valid frame of an ordinary HUD overlay. */
+void hud_retrieve_overlay_icon(
+	struct weapon_hud_overlay_definition const *overlays,
+	long type_flags,
+	struct bitmap_data const **bitmap,
+	real_rectangle2d const **clip)
+{
+	long index;
+
+	*bitmap = NULL;
+	*clip = NULL;
+	if (overlays->bitmap.index == NONE) return;
+	for (index = 0; index < overlays->items.count; ++index)
+	{
+		struct weapon_hud_overlay_item const *item =
+			TAG_BLOCK_GET_ELEMENT(&overlays->items, index, struct weapon_hud_overlay_item);
+
+		if (TEST_FLAG(item->flags, _hud_overlay_runtime_invalid_bit) || !(item->type & type_flags))
+			continue;
+		hud_retrieve_bitmap_and_bounding_rect(overlays->bitmap.index, item->sequence_index, 0, bitmap, clip);
+		if (*bitmap) return;
+	}
+}
+
 void hud_draw_weapon_overlays(
 	short local_player_index,
 	struct hud_absolute_placement_definition const *absolute_placement,

@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## Native Extraction terminal item icons
+
+The local terminal menu uses the live map's grenade overlay frame for
+frag and plasma rows in both Stash and Carried. Weapon and grenade
+labels stay visible beside their icons. Atlas lookup keeps the same
+texture decoder and falls back to readable text when art is unavailable.
+The host still owns all item transactions. Invader read back the mapped
+grenade overlay sequences and default-state flags on installed MegaWorld
+and the integrated private supply cache. Exact readback is under
+build/terminal-native-icon-readback.
+Win64 d391e291 loaded private supply e7d1e447 on OpenGL and passed the
+native 150-tick simulation check. A rendered terminal walkthrough on
+this executable remains open.
+
 ## MegaWorld geometry pressure and HUD submissions
 
 Adapted ChupathingyCE bfc29c0661 using the existing bgfx transient and
