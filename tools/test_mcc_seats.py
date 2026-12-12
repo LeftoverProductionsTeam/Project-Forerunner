@@ -26,7 +26,6 @@ typedef int boolean;
 #define TRUE 1
 #define FALSE 0
 #define NONE -1
-#define NULL ((void *)0)
 #define TEST_FLAG(v,b) (((v)&(1UL<<(b)))!=0)
 enum {_object_dead_bit=0,_unit_control_action_bit=1,_object_mask_biped=1,_object_mask_vehicle=2,
       _object_mask_unit=3,_game_connection_network_client=2,_unit_nearby_seat_available=2};
@@ -62,7 +61,7 @@ static short unit_find_nearby_seat(long u,long p,short *s){(void)u;(void)p;*s=0;
 static int game_connection(void){return connection;}
 static int unit_enter_seat(long u,long p,short s){++boarded;units[u].object.parent_object_index=p;units[u].unit.parent_seat_index=s;return 1;}
 static void unit_exit_seat_end(long u){++exited;units[u].object.parent_object_index=NONE;units[u].unit.parent_seat_index=NONE;}
-static int unit_try_and_exit_seat(long u){unit_exit_seat_end(u);return 1;}
+static int unit_try_voluntary_seat_exit(long u){unit_exit_seat_end(u);return 1;}
 static int distributed_object_index_valid(long i){return i>=0&&i<20&&exists[i];}
 static int network_objects_client_has(long i){return i>=0&&i<20&&known[i];}
 static int unit_has_animation_to_enter_seat(long u,long p,short s){(void)u;return animation&&s>=0&&s<definitions[p].unit.seats.count;}
@@ -146,8 +145,6 @@ int main(int argc,char **argv){
     path.write_text(source)
     exe = folder / ("seats.exe" if sys.platform == "win32" else "seats")
     args = [clang, "-std=gnu89", str(path), "-o", str(exe)]
-    if sys.platform == "win32":
-        args[1:1] = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld"]
     result = subprocess.run(args, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return exe

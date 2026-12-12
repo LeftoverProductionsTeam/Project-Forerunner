@@ -297,6 +297,9 @@ symbols in this file:
 #endif
 #include "mcc_seats.h" /* port: port/linux/game/mcc_seats.c */
 
+/* Campaign interaction option from the platform configuration. */
+int config_boolean(char const *name);
+
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
 /* port/linux/game/network_distributed.c's */
@@ -433,6 +436,7 @@ static void player_reset_action_result(
 	long player_index);
 static boolean player_handle_weapon_swap(
 	long player_index);
+static long player_allied_weapon_offer(struct player_datum const *player, long ally_index);
 static void player_over_shield_screen_effect(
 	long player_index);
 static void player_active_camo_screen_effect(
@@ -2275,6 +2279,16 @@ static boolean player_handle_action(
 	result = FALSE;
 	switch (player->action_result)
 	{
+	case _player_action_result_swap_for_weapon:
+	{
+		struct weapon_datum const *weapon = weapon_try_and_get(player->action_object_index);
+		/* While offering an ally's weapon, holding Action must reach the
+		   swap threshold without first starting an ordinary reload. */
+		result = weapon && weapon->object.parent_object_index != NONE &&
+			player_allied_weapon_offer(player, weapon->object.parent_object_index) == player->action_object_index;
+		break;
+	}
+
 	case _player_action_result_touch_device:
 		/* port: on a co-op client the host decides device use; the action is
 		relayed to it (network_coop.c) */
@@ -4930,6 +4944,45 @@ static void player_reset_action_result(
 	return;
 }
 
+/* Reuse the usual held-action offer and the existing campaign team matrix.
+ * A distributed client has no actor datums. The host revalidates the actor
+ * and exact weapon at execution before moving either inventory item. */
+static long player_allied_weapon_offer(struct player_datum const *player, long ally_index)
+{
+	struct scenario const *scenario = global_scenario_try_and_get();
+	struct unit_datum const *unit, *ally;
+	struct collision_result collision;
+	real_point3d eye;
+	real_vector3d direction;
+
+	if (!config_boolean("network.coop_allied_weapon_exchange") || !scenario ||
+		scenario->type != _scenario_type_solo || game_engine_running() || extraction_owns_map() ||
+		cinematic_in_progress() || ally_index == player->unit_index ||
+		!player_action_target_in_region(player->unit_index, ally_index))
+		return NONE;
+	unit = unit_try_and_get(player->unit_index);
+	ally = (struct unit_datum const *)object_try_and_get_and_verify_type(ally_index, _object_mask_biped);
+	if (!unit || !ally || ally->unit.player_index != NONE ||
+		(players_decide_pickups() && ally->unit.actor_index == NONE) ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+		TEST_FLAG(ally->object.damage_flags, _object_dead_bit) ||
+		!game_solo_teams_are_friendly(unit->object.owner_team_index, ally->object.owner_team_index) ||
+		distance3d(&unit->object.position, &ally->object.position) > 1.0f)
+		return NONE;
+	unit_get_camera_position(player->unit_index, &eye);
+	if (!fast_vector_intersects_sphere(&eye, &unit->unit.aiming_vector,
+		&ally->object.bounding_sphere_center, ally->object.bounding_sphere_radius))
+		return NONE;
+	vector_from_points3d(&eye, &ally->object.bounding_sphere_center, &direction);
+	if (collision_test_vector(_collision_test_for_line_of_sight_flags, &eye, &direction,
+		player->unit_index, &collision) &&
+		(collision.type != _collision_result_object || collision.object_index != ally_index))
+		return NONE;
+	if (!unit_can_exchange_held_weapons(player->unit_index, ally_index))
+		return NONE;
+	return ally->unit.weapon_object_indices[ally->unit.current_weapon_index];
+}
+
 static boolean player_handle_weapon_swap(
 	long player_index)
 {
@@ -4947,8 +5000,23 @@ static boolean player_handle_weapon_swap(
 	/* port: another player can claim the proposed weapon before this
 	 * control is processed. Keep the held weapon if the target left the world. */
 	weapon = weapon_try_and_get(player->action_object_index);
-	if (!weapon || weapon->object.parent_object_index != NONE ||
-		!TEST_FLAG(weapon->object.flags, _object_connected_to_map_bit) ||
+	if (!weapon)
+		return FALSE;
+	if (weapon->object.parent_object_index != NONE)
+	{
+		long ally_index = weapon->object.parent_object_index;
+		long definition_index = weapon->definition_index;
+
+		if (player->action_result != _player_action_result_swap_for_weapon ||
+			player_allied_weapon_offer(player, ally_index) != player->action_object_index ||
+			!unit_exchange_held_weapons(player->unit_index, ally_index))
+			return FALSE;
+		hud_picked_up_weapon(player->local_player_index, definition_index);
+		player_network_picked_up(player, player_index, _network_pickup_weapon, definition_index, 0);
+		player_control_unzoom(player->unit_index);
+		return TRUE;
+	}
+	if (!TEST_FLAG(weapon->object.flags, _object_connected_to_map_bit) ||
 		!player_action_target_in_region(player->unit_index, player->action_object_index))
 		return FALSE;
 
@@ -5255,10 +5323,15 @@ static void player_examine_nearby_unit(
 	long player_index,
 	long unit_index)
 {
-	/* port: the legacy biped interaction remains empty outside MCC. */
 	short seat_index;
 	if (mcc_seat_nearby(player_index, unit_index, &seat_index))
 		player_set_action_result(player_index, _player_action_result_enter_vehicle, unit_index, seat_index);
+	else
+	{
+		long weapon_index = player_allied_weapon_offer(player_get(player_index), unit_index);
+		if (weapon_index != NONE)
+			player_set_action_result(player_index, _player_action_result_swap_for_weapon, weapon_index, NONE);
+	}
 	return;
 }
 

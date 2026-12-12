@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Native allied weapon exchange
+
+Win64 SHA-256 `b7628331946cf662040823319ab7ee89e5652eaed3413f3cfc3a9ab0fc2680c5`
+ran stock Silent Cartographer (`b30.map` SHA-256
+`a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f`)
+with two same-machine LAN peers and allied exchanges enabled. Each
+initiator approached and aimed at a Marine, then held the ordinary Action
+key. The existing AI update pause kept the trade opportunity stable.
+Both peers saw the two existing assault rifles change owners in each run.
+
+| Initiator | Player unit | Marine | Rifle to player | Rifle to Marine | Compared ticks |
+| --- | --- | --- | --- | --- | --- |
+| Host | 911 | 5 | 9 | 914 | 1680–1830 |
+| Guest | 906 | 920 | 922 | 909 | 1230–1350 |
+
+Local receipts are in `build/allied-exchange-verified-lan/` and
+`build/allied-exchange-guest-lan/`. Forty-four focused checks passed
+across the allied exchange, ordinary co-op pickup and native seat
+suites. They cover mixed weapon classes, preserved ammunition,
+and denial of invalid or stale offers. A live mixed-class trade and
+repeated trades under active combat remain unverified.
+
 ## Tracked magazine reload and Vive frame intervals
 
 Win64 source `8aefdd0f88`, executable

@@ -17,8 +17,7 @@ Native equipment authoring continues to use the existing weapon tags and
 unit inventory slots. During a weapon switch, a co-op replica stows the
 current weapon only while that unit still holds it. The host's drop or
 transfer remains authoritative. This recovery uses the normal ready
-animation and requires no new Spark fields. Dual wield and allied weapon
-exchange remain separate unsupported capabilities.
+animation and requires no new Spark fields.
 
 Author or import the biped with its native model, matching animation graph,
 and `uses_limp_body_physics` biped flag. Keep the compatible standing and
@@ -47,9 +46,31 @@ the matching biped animation graph. OpenSauce boarding into an occupied seat
 is an upstream integration gate. The handoff requires a small reviewed
 CE609 LAN cache, its resource identity, the biped and vehicle tags, the
 boarding-to-powered-seat mapping, and the authored ejection and transfer
-keyframes. Preserve the cache's extension declaration for a controlled
-admission and animation check.
+keyframes. For the first fixture, place one occupied powered seat and
+one native boarding entry seat in a small LAN arena. Supply the entry
+marker, the seat extension's target seat index and occupied-seat access
+flag, the boarder and rider animation tags with the extended seat clips,
+and the intended keyframe order. Eject the original rider before the
+boarder transfers, and set the powered-seat takeover on transfer.
+Preserve the cache header, extension declaration and resource identities
+for the admission check.
 [Upstream implementation and dependencies](UPSTREAM_FEATURE_MATRIX.md#authored-seats-and-campaign-checkpoint-reuse).
+
+## Allied weapon exchange
+
+Discover `campaign.allied_weapon_exchange.v1` through the existing
+runtime capability response. Opt in through the campaign playtest
+configuration with `network.coop_allied_weapon_exchange = true`
+(`HALO_NET_COOP_ALLIED_WEAPON_EXCHANGE=true`). Match the setting on both
+peers for the same prompts. The host validates nearby, visible, friendly
+on-foot AI and applies the exchange on the ordinary hold-to-swap action.
+The two native weapon objects trade owners with their ammunition and
+battery charge. Each biped needs a compatible standing weapon class
+and its usual hand and grip markers. Both weapons need to be readied and
+idle. An occupied backup slot with the same weapon type prevents the
+exchange. No new tag block, animation marker or replication message is
+required. The capability is off by default.
+[Host and guest LAN evidence](TEST_EVIDENCE.md#native-allied-weapon-exchange).
 
 ## Extraction rival squad takeover
 

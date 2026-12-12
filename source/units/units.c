@@ -13018,8 +13018,8 @@ host's unit had them (the host has applied the game's rules) */
 
 void unit_network_forget_weapon(long unit_index, short slot);
 
-/* the weapon into the slot, as unit_add_weapon_to_inventory puts one in */
-void unit_network_add_weapon(
+/* Put an existing weapon into a slot without a world drop or ammunition grant. */
+static void unit_store_weapon_in_slot(
 	long unit_index,
 	long weapon_index,
 	short slot)
@@ -13035,6 +13035,72 @@ void unit_network_add_weapon(
 	item_in_unit_inventory(weapon_index, unit_index);
 	unit->unit.weapon_object_indices[slot] = weapon_index;
 	unit->unit.weapon_last_used_at_game_time[slot] = 0;
+}
+
+void unit_network_add_weapon(long unit_index, long weapon_index, short slot)
+{
+	unit_store_weapon_in_slot(unit_index, weapon_index, slot);
+}
+
+boolean unit_can_exchange_held_weapons(long first_index, long second_index)
+{
+	struct unit_datum const *first = unit_try_and_get(first_index);
+	struct unit_datum const *second = unit_try_and_get(second_index);
+	long first_weapon_index, second_weapon_index;
+	struct weapon_datum const *first_weapon, *second_weapon;
+
+	if (!first || !second || first_index == second_index ||
+		first->object.parent_object_index != NONE || second->object.parent_object_index != NONE ||
+		!VALID_INDEX(first->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT) ||
+		!VALID_INDEX(second->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT) ||
+		first->unit.current_weapon_index != first->unit.desired_weapon_index ||
+		second->unit.current_weapon_index != second->unit.desired_weapon_index)
+		return FALSE;
+	first_weapon_index = first->unit.weapon_object_indices[first->unit.current_weapon_index];
+	second_weapon_index = second->unit.weapon_object_indices[second->unit.current_weapon_index];
+	first_weapon = weapon_try_and_get(first_weapon_index);
+	second_weapon = weapon_try_and_get(second_weapon_index);
+	if (!first_weapon || !second_weapon ||
+		first_weapon->object.parent_object_index != first_index ||
+		second_weapon->object.parent_object_index != second_index ||
+		first_weapon->weapon.state != _weapon_state_idle || second_weapon->weapon.state != _weapon_state_idle ||
+		weapon_is_flag(first_weapon_index) || weapon_is_flag(second_weapon_index))
+		return FALSE;
+	/* Replacing the same type leaves both inventory layouts intact. The
+	 * normal pickup check is needed when either slot changes weapon type. */
+	if (first_weapon->definition_index != second_weapon->definition_index &&
+		(!unit_approve_weapon_pickup(first_index, second_weapon_index) ||
+		 !unit_approve_weapon_pickup(second_index, first_weapon_index)))
+		return FALSE;
+	return unit_can_use_weapon(first_index, second_weapon_index) &&
+		unit_can_use_weapon(second_index, first_weapon_index);
+}
+
+/* Both ownership and animation checks precede the first mutation. Move the
+ * two existing objects and let Halo ready each one in the vacated slot. */
+boolean unit_exchange_held_weapons(long first_index, long second_index)
+{
+	struct unit_datum *first, *second;
+	short first_slot, second_slot;
+	long first_weapon, second_weapon;
+
+	if (!unit_can_exchange_held_weapons(first_index, second_index))
+		return FALSE;
+	first = unit_get(first_index);
+	second = unit_get(second_index);
+	first_slot = first->unit.current_weapon_index;
+	second_slot = second->unit.current_weapon_index;
+	first_weapon = first->unit.weapon_object_indices[first_slot];
+	second_weapon = second->unit.weapon_object_indices[second_slot];
+
+	first_person_weapon_message_from_unit(first_index, 13);
+	first_person_weapon_message_from_unit(second_index, 13);
+	first->unit.current_weapon_index = second->unit.current_weapon_index = NONE;
+	unit_store_weapon_in_slot(first_index, second_weapon, first_slot);
+	unit_store_weapon_in_slot(second_index, first_weapon, second_slot);
+	unit_ready_desired_weapon(first_index, FALSE);
+	unit_ready_desired_weapon(second_index, FALSE);
+	return TRUE;
 }
 
 /* the slot's weapon out onto the ground, as unit_drop_current_weapon drops

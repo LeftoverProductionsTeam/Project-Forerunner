@@ -156,6 +156,18 @@ static boolean game_engine_object_parked_for_unit(long target, short type, long 
  (void)target; (void)type; (void)unit;
  return swap_target_parked;
 }
+static long player_allied_weapon_offer(struct player_datum const *player, long ally)
+{
+    (void)player;
+    (void)ally;
+    return NONE;
+}
+static boolean unit_exchange_held_weapons(long player, long ally)
+{
+    (void)player;
+    (void)ally;
+    return FALSE;
+}
 #include "weapon_swap.inc"
 
 static void setup(short type)

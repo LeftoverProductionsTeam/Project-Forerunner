@@ -2101,6 +2101,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Host: refill living players' carried weapon reserves and battery charge\n"
 		"between continuing Firefight waves. Fixed at map start. Does not refill\n"
 		"loaded magazines, cancel reloads or grant equipment. Off by default." },
+	{ "network.coop_allied_weapon_exchange", _config_boolean, "false", "HALO_NET_COOP_ALLIED_WEAPON_EXCHANGE",
+		_environment_value, _platform_all,
+		"Allow holding the ordinary weapon-swap button to trade held weapons\n"
+		"with an on-foot campaign ally. The host decides the trade. Enable\n"
+		"on each peer for matching prompts. Off by default." },
 	{ "network.coop_pickups", _config_string, "\"none\"", "HALO_NET_COOP_PICKUPS", _environment_value, _platform_all,
 		"Extra campaign weapons, grenades, health kits, overshields and camouflage.\n"
 		"Modes: \"none\", \"per_player\" (coop_enemies percent per extra player),\n"

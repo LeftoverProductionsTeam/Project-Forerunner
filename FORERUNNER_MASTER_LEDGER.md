@@ -232,6 +232,11 @@ remain in scope.
   The OpenCE rider-ejection policy now expires at client map teardown.
   Authored occupied-seat acceptance still requires its own fixture.
   [Map rule evidence](TEST_EVIDENCE.md#rider-ejection-after-leaving-a-client-map).
+  Native allied weapon exchange is opt-in. On stock Silent Cartographer,
+  the normal hold action exchanged two assault-rifle instances with a
+  Marine when either peer initiated. Both local peers agreed on the
+  resulting owners. Mixed weapon types passed targeted engine checks.
+  [Gameplay and scope](TEST_EVIDENCE.md#native-allied-weapon-exchange).
 - **Vulkan warm-cache writes.** The compatible Chupathingy backport stopped
   replacing identical driver blobs. A matched Blood Gulch replay verified
   68 unchanged cache files and replacement of three stale entries. Cold
