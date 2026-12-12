@@ -1771,13 +1771,13 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	outdoor_lighting = render_sky_get_outdoor_lighting(sky, &outdoor);
 	/* A staged or renamed MCC cache reports its filename as the loaded map
 	 * name. Its scenario tag still identifies the original lighting. */
-	zombie_outdoors = preview.indirect_light && outdoor_lighting &&
+	zombie_outdoors = outdoor_lighting &&
 		((scenario_name && !csstrcasecmp(tag_name_strip_path(scenario_name), "fonzie's zombie apocalypse")) ||
 		 !csstrcasecmp(map, "fonzie's zombie apocalypse") ||
 		 !csstrcasecmp(map, "zombie_apocalypse_restored"));
 	/* The Demo's terrain has authored shadows and fill in its lightmaps.
 	 * A second sky solution lifts those shadows and adds stochastic noise.
-	 * Reuse the authored static light while tracing the live lighting. */
+	 * Both modes start with the same authored static light. Path tracing adds indirect bounces. */
 	wants_baked = structure->lightmap_group.index != NONE &&
 		(!outdoor_lighting || scenario_uses_regional_gameplay(global_scenario_get()) ||
 		 (zombie_outdoors && preview.baked_supported));

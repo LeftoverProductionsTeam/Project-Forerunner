@@ -826,6 +826,17 @@ Alt+M starts with a clear view inside the local biped and draws the player
 again from outside. Brief stalls during initial map and renderer setup
 remain. Captures, timing and hashes are in `build/pathtrace-queued-qa`.
 
+The restored Zombie Apocalypse comparison uses current
+[GoatH1 LT2 source and design at 6a9a51f5](https://github.com/OpenH1/goath1/blob/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c/docs/lt2.md)
+as the feature reference. Its [MCC PBR integration](https://github.com/OpenH1/goath1/commit/2ab0d89294154a1dd34068851a7b82f09c65fff3)
+feeds primary and secondary hit evaluation from the native model and
+material passes. Forerunner's OpenRemix scene submission covers opaque BSP
+materials and native emitters. Models, first-person weapons and transparent
+effects still use native raster draws. Sharing the Demo's authored
+irradiance in both tracing modes closes the dark-room regression on this
+cache. Traced model geometry, material masks and imported normal/ORM maps
+remain integration requirements. See [matched evidence](TEST_EVIDENCE.md#restored-zombie-apocalypse-traced-lightmaps).
+
 ## Implementation and acceptance boundaries
 
 | Capability | Actual source examined | Current integration decision and evidence |

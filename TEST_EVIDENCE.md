@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Restored Zombie Apocalypse traced lightmaps
+
+Compared Windows64 Latest e737588d with candidate
+5630cc9bc8b8df8053afb335aa4dad987082264dd9134508fef74e6231e89184 on restored
+cache 941c55ae, with installed OpenRemix 08ae81ce on the RTX 4070 Ti. The
+fixed spawn camera and frame captures used 640×480 Vulkan. Both builds
+completed native startup and simulation. Latest Ray Tracing submitted 35
+textured BSP sections and five environment bump maps but skipped the
+authored lightmaps. The same build's Path Tracing bound 35 lightmaps. The
+candidate binds the same 35 in both modes and keeps zero indirect
+bounces for Ray Tracing and one for Path Tracing in this baked scene.
+
+With FSR Quality, an unobscured center-wall crop averaged 12.15 before
+and 61.29 after in Ray Tracing, measured as 8-bit luma. The mean absolute
+luma change between frames 180 and 270 fell from 4.80 to 0.10. Path Tracing
+averaged 61.31 before and 61.28 after. At native resolution, the same Ray
+Tracing crop went from 8.51 to 61.55 and the two-frame change went from
+3.14 to 0.03. See build/zombie-tracing-owner-reference for the captures,
+backend logs and exact rectangle measurements. These are an indoor
+spawn-camera receipt for the original restored cache. Classic outdoor
+terrain, animated model tracing and GoatH1 parity remain open.
+
 ## Single loading screen for MCC maps
 
 Adapted [ChupathingyCE 02e9f375](https://github.com/ChupathingyCE/chupathingyce/commit/02e9f375b63d0c91ce0a9d9b496cfe49c7b14dce).
