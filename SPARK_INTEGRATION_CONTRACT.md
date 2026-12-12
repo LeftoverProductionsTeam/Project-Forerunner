@@ -6578,6 +6578,15 @@ input. Physical reload, support grip and seat/device interactions remain
 separate gates. The mixed-peer receipt is kept at
 %TEMP%/Spark-AuthoredReload-MixedPeer-782fcd3f.json.
 
+The updated Windows64 runtime is
+c00603448877afe5ce693ce9bd395095db1a1b9a0618e70eb89558b0983979ec.
+The exact authored cache 13cd34f3 passed the same mixed peer match with
+manual reload, Two Hands and World Grip enabled on the OpenXR host.
+It submitted stereo frames and resolved both Index profiles. The native
+desktop peer comparison had no divergence over 24 measured seconds.
+This deterministic run did not perform a physical reload or grip gesture.
+Receipt: %TEMP%/Spark-AuthoredReload-MixedPeer-c0060344.json.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared
