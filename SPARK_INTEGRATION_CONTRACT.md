@@ -380,6 +380,22 @@ and emergency evacuation keep their existing contract. Set the pilot
 route and fare on the private candidate before integrated playtesting.
 No existing supply dispatch represents a passenger ride.
 
+#### Integrated wall-terminal playtest
+
+Spark d24859a9 staged the private integrated map
+`ccae47c015345a9452934c0bd16191c05579f50e7042d5381eb46620b5400287`
+with mode
+`dcac99c392c0f856201ee6728e8b2ce6b79108a228033a5dc7c2a16b7563d44f`.
+The two faction consoles retain their models and collision. Ten
+legacy rows retain their existing named automatic controls, native
+groups and activation volumes, with native flag 0x10 and model-free
+control definitions. Spark's ordinary LAN run admitted UNSC, but
+recorded shield loss by tick 240 and death before the first console
+interaction after spawning at (-17.821, 62.414, -17.752). The source
+of that damage and whether the HUD matches the player state remain
+unconfirmed. The receipt establishes map admission. Both faction
+terminal interactions and mission completion remain open.
+
 ### Private Timberline defender waypoint
 
 Spark's exact private briefing candidate is
