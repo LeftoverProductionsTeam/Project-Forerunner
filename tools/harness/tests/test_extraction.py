@@ -111,7 +111,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     return tuple(files)
 
 
-@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-client-prompts',
+@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'deploy-unarmed', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-client-prompts',
                                  'supply-release-deployed', 'supply-release-debit-failed',
                                  'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',
                                  'notice-complete', 'notice-routing', 'notice-controller', 'notice-broadcast', 'notice-fallback',
@@ -251,8 +251,8 @@ def test_controller_loadout_negative_control():
 
 def test_starter_deployment_negative_control():
     files = tuple((name, mutated(text,
-        'return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index));',
-        'return !extraction_deploy(run, player, TRUE);'))
+        'return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), FALSE);',
+        'return !extraction_deploy(run, player, TRUE, FALSE);'))
                   if name == 'extraction.inc' else (name, text) for name, text in generated())
     status, output = run(build('extraction', files), 'starter-run-loss')
     assert status == CHECK_FAILED, output
@@ -679,8 +679,8 @@ def test_departed_refund_negative_control():
 
 def test_native_deployment_signal_negative_control():
     files = tuple((name, mutated(text,
-        'return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index));',
-        'extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index)); return TRUE;'))
+        'return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), FALSE);',
+        'extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), FALSE); return TRUE;'))
         if name == 'extraction.inc' else (name, text) for name, text in generated())
     status, output = run(build('extraction', files), 'native-controls')
     assert status == CHECK_FAILED, output

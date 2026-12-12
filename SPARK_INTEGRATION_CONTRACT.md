@@ -292,8 +292,21 @@ native encounter scripts. A terminal mission list needs authored
 briefing, waypoint, guarding encounter and completion bindings. For
 friendly defense, author the friendly and hostile squads and their
 defense gate. Preserve ordinary enemy encounters and settlement.
-Loadout needs a deliberate empty choice, one or two equipped slots,
-two carried reserves and explicit inventory use of stored consumables.
+The local host terminal now has an Inventory tab for carried gear and an
+unarmed Deploy choice. The guest HUD bank also offers unarmed Deploy.
+Deposit carried weapons before using it. Existing carried grenades and
+banked gear stay with their current owners. Keep native Deploy powered and
+in the owning hub BSP so the menu can dispatch its authored effect.
+Explicit one-weapon kit selection, reserve weapon slots and loose ammo
+storage remain open. Existing banked grenades, overshield and camouflage
+can be withdrawn at base. Native equipment use activates carried
+overshield first, then camouflage when eligible.
+
+Ground evacuation uses the existing controls `extraction_unsc_ground_call` and
+`extraction_cov_ground_call` with the matching `extraction_unsc_ground_zone` and
+`extraction_cov_ground_zone`. The field air call uses the existing faction
+evacuation pilot and passenger bindings. Passenger travel needs its
+own authored route receipts and a runtime fare transaction.
 
 For paid Pelican rides, export a reachable pickup, named destination
 and native landed, boarded, arrived and abort signals. Retain stock

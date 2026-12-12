@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Extraction Inventory and unarmed deployment
+
+The existing local terminal has an Inventory tab for carried equipment.
+It uses the existing native item icons, counts and deposit transactions.
+The Deploy list and per-player HUD bank offer unarmed deployment. The
+host asks the player to deposit any carried weapons first. It preserves
+banked gear and carried grenades and uses the authored Deploy effect.
+
+Targeted tests covered refusal with a carried weapon, bank preservation,
+the authored effect, existing HUD actions and failed confirmation.
+The final Windows64 build 57d9af73 passed seven focused checks and loaded
+exact integrated supply e7d1e447 / bbf3f4f0 on OpenGL. The initial
+22-second launch loaded the map but missed the simulation marker.
+The 45-second retry reached the 150-tick marker and exited normally.
+See build/extraction-inventory-native/retry. The smoke does not
+establish ordinary terminal use or completed faction missions.
+
 ## Native Extraction terminal item icons
 
 The local terminal menu uses the live map's grenade overlay frame for

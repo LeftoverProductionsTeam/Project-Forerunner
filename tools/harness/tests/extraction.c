@@ -924,7 +924,7 @@ int main(int argc,char **argv)
   for(i=0;i<2;i++)players[i].team_index=units[i].object.owner_team_index=_game_team_player;
   extraction.dropship_boarding_groups[0]=0;
   units[0].object.damage_flags=FLAG(_object_die_act_of_god_bit);
-  CHECK(!extraction_deploy(run(0),&players[0],FALSE)&&!extraction_pool_rolls,
+  CHECK(!extraction_deploy(run(0),&players[0],FALSE,FALSE)&&!extraction_pool_rolls,
    "failed deployment rolled the world");
   units[0].object.damage_flags=0;
   touch(0,0);
@@ -3121,7 +3121,7 @@ int main(int argc,char **argv)
    }
    units[0].unit.control_flags=0;
    CHECK(r->gear.record.count==GEAR_CAPACITY-2,"hub discard did not make room");
-   CHECK(!extraction_deploy(r,&players[0],FALSE)&&r->gear.record.count==GEAR_CAPACITY-2,
+   CHECK(!extraction_deploy(r,&players[0],FALSE,FALSE)&&r->gear.record.count==GEAR_CAPACITY-2,
     "safe-stash deployment counted saved weapons that were not chosen");
    touch(0,0);
    CHECK(r->phase==_extraction_deployed&&r->gear.record.reserved_count==2&&
@@ -4914,6 +4914,25 @@ int main(int argc,char **argv)
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   CHECK(weapon_try_and_get(b)&&units[1].unit.grenade_counts[0]==1&&r->gear.record.count==1&&r->gear.record.grenades[0]==1,
    "depositing one grenade changed the rest of the kit");
+ } else if(!strcmp(case_name,"deploy-unarmed")) {
+  struct extraction_run *r;
+  byte id[GEAR_ID_BYTES];
+  touch(2,0);r=run(0);
+  a=pickup(0,1);
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,
+   _extraction_terminal_deploy_unarmed,NONE,NONE),"Deposit your carried weapons")&&
+   weapon_try_and_get(a)&&r->gear.record.phase==_gear_idle,
+   "unarmed deployment stripped carried gear or started reservation");
+  units[0].unit.grenade_counts[0]=1;
+  extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,_extraction_terminal_deposit,NONE,NONE);
+  CHECK(r->gear.record.count==1&&r->gear.record.grenades[0]==1,"test setup could not bank carried gear");
+  memcpy(id,r->gear.record.items[0].id,sizeof(id));
+  CHECK(strstr(extraction_apply_gear_action(r,unit_handles[0],r->gear.record.generation,
+   _extraction_terminal_deploy_unarmed,NONE,NONE),"Deployment started")&&
+   r->phase==_extraction_deployed&&r->gear.record.count==1&&!r->gear.record.reserved_count&&
+   r->gear.record.grenades[0]==1&&!memcmp(id,r->gear.record.items[0].id,sizeof(id))&&
+   units[0].unit.weapon_object_indices[0]==NONE&&units[0].unit.weapon_object_indices[1]==NONE&&control_updates[0]==1,
+   "unarmed deploy did not preserve the stash and use the authored switch");
  } else if(!strcmp(case_name,"gear-bank-sale")) {
   touch(0,0);pickup(0,1);escape(0);
   CHECK(run(0)->gear.record.count==1&&run(0)->gear.record.items[0].recovered,"escape did not supply a sellable weapon");

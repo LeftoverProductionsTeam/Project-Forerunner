@@ -26,17 +26,19 @@ enum
 enum extraction_terminal_tab
 {
 	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_report, _extraction_tab_store,
+	_extraction_tab_inventory,
 	NUMBER_OF_EXTRACTION_TABS
 };
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_purchase, _extraction_page_deploy, _extraction_page_carried };
 
-static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE" };
+static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE", "INVENTORY" };
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
 static struct
 {
-	boolean requested, open, deploy_with_stash, icons_dirty, start_at_store;
+	boolean requested, open, icons_dirty, start_at_store;
 	long player, unit, control;
 	short tab, page, row, first, selected;
+	enum extraction_terminal_action deploy_action;
 	short sale_row, sale_count, sale_items[GEAR_CAPACITY], product;
 	unsigned int held;
 	unsigned long opened_at, icons_requested_at, icons_retry_at;
@@ -217,13 +219,18 @@ static short extraction_panel_supply_rows(void)
 	return extraction_panel.view.supply_available ? EXTRACTION_SUPPLY_PRODUCTS + 1 : 0;
 }
 
+static boolean extraction_panel_shows_carried(void)
+{
+	return extraction_panel.page == _extraction_page_carried || extraction_panel.tab == _extraction_tab_inventory;
+}
+
 static short extraction_panel_count(void)
 {
 	if (extraction_panel.page == _extraction_page_sale || extraction_panel.page == _extraction_page_purchase ||
-		extraction_panel.page == _extraction_page_deploy ||
-		extraction_panel.tab == _extraction_tab_deploy) return 2;
+		extraction_panel.page == _extraction_page_deploy) return 2;
+	if (extraction_panel.tab == _extraction_tab_deploy) return 3;
 	if (extraction_panel.page == _extraction_page_actions) return NUMBEROF(extraction_terminal_actions);
-	if (extraction_panel.page == _extraction_page_carried)
+	if (extraction_panel_shows_carried())
 		return extraction_panel.view.carried.count + 2 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_stash)
 		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
@@ -236,7 +243,8 @@ static void extraction_panel_apply(enum extraction_terminal_action action, long 
 {
 	extraction_panel.message = extraction_terminal_apply(extraction_panel.player, extraction_panel.unit,
 		extraction_panel.control, extraction_panel.view.generation, action, index, grenade);
-	extraction_panel.page = (action == _extraction_terminal_deposit_selected || action == _extraction_terminal_deposit_powerup) ?
+	extraction_panel.page = extraction_panel.tab != _extraction_tab_inventory &&
+		(action == _extraction_terminal_deposit_selected || action == _extraction_terminal_deposit_powerup) ?
 		_extraction_page_carried : _extraction_page_list;
 	extraction_panel.row = extraction_panel.first = 0;
 	if (!extraction_panel_refresh()) extraction_panel_close();
@@ -292,8 +300,7 @@ static void extraction_panel_choose(void)
 	if (!VALID_INDEX(row, extraction_panel_count())) return;
 	if (extraction_panel.page == _extraction_page_deploy)
 	{
-		if (!row) extraction_panel_apply(extraction_panel.deploy_with_stash ?
-			_extraction_terminal_deploy : _extraction_terminal_deploy_starter, NONE, NONE);
+		if (!row) extraction_panel_apply(extraction_panel.deploy_action, NONE, NONE);
 		else extraction_panel_back();
 	}
 	else if (extraction_panel.page == _extraction_page_purchase)
@@ -325,12 +332,13 @@ static void extraction_panel_choose(void)
 	}
 	else if (extraction_panel.tab == _extraction_tab_deploy)
 	{
-		extraction_panel.deploy_with_stash = !row;
+		extraction_panel.deploy_action = !row ? _extraction_terminal_deploy :
+			row == 1 ? _extraction_terminal_deploy_starter : _extraction_terminal_deploy_unarmed;
 		extraction_panel.page = _extraction_page_deploy;
 		extraction_panel.row = 1;
 		extraction_panel.message = NULL;
 	}
-	else if (extraction_panel.page == _extraction_page_carried)
+	else if (extraction_panel_shows_carried())
 	{
 		struct extraction_carried_view const *carried = &extraction_panel.view.carried;
 		if (row < carried->count)
@@ -474,9 +482,10 @@ static void extraction_panel_render(void)
 		extraction_terminal_tabs, NUMBER_OF_EXTRACTION_TABS, extraction_panel.tab, "Q", "E",
 		extraction_panel.tab_starts, extraction_panel.tab_ends);
 	if (extraction_panel.page == _extraction_page_deploy)
-		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_with_stash ?
+		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_action == _extraction_terminal_deploy ?
 			"Deploy with selected gear? Gear taken into the run is at risk." :
-			"Deploy with the stash safely banked?");
+			extraction_panel.deploy_action == _extraction_terminal_deploy_unarmed ?
+			"Deploy unarmed? Your stash stays banked." : "Deploy with the stash safely banked?");
 	else if (extraction_panel.page == _extraction_page_purchase)
 	{
 		struct extraction_supply_product const *item = &extraction_supply_catalog[extraction_panel.product];
@@ -490,7 +499,7 @@ static void extraction_panel_render(void)
 	else if (extraction_panel.tab == _extraction_tab_loadout || extraction_panel.tab == _extraction_tab_deploy)
 		snprintf(info, sizeof(info), "%.27s / %.27s", view->primary[0] ? view->primary : "Carried gear",
 			view->secondary[0] ? view->secondary : "Empty");
-	else if (extraction_panel.page == _extraction_page_carried)
+	else if (extraction_panel_shows_carried())
 		snprintf(info, sizeof(info), "Choose one carried item to bank");
 	else if (extraction_panel.tab == _extraction_tab_stash)
 		snprintf(info, sizeof(info), "%d / %d weapons | %d frag | %d plasma", view->count, (int)NUMBEROF(view->items),
@@ -560,8 +569,8 @@ static void extraction_panel_render(void)
 			}
 		}
 		else if (extraction_panel.tab == _extraction_tab_deploy)
-			label = row ? "Deploy and keep the stash banked" : "Deploy with selected gear";
-		else if (extraction_panel.page == _extraction_page_carried && row >= view->carried.count)
+			label = !row ? "Deploy with selected gear" : row == 1 ? "Deploy and keep the stash banked" : "Deploy unarmed";
+		else if (extraction_panel_shows_carried() && row >= view->carried.count)
 		{
 			short type = row - view->carried.count;
 			short carried = type == 3 ? view->carried.camouflage : type == 2 ? view->carried.overshields : view->carried.grenades[type];
@@ -583,7 +592,7 @@ static void extraction_panel_render(void)
 		}
 		else
 		{
-			boolean carried = extraction_panel.page == _extraction_page_carried;
+			boolean carried = extraction_panel_shows_carried();
 			struct extraction_terminal_item const *item = carried ? &view->carried.items[row] :
 				&view->items[row - (extraction_panel.tab == _extraction_tab_stash ? 2 : 0)];
 			label = item->name;

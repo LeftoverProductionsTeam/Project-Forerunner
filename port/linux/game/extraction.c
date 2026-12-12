@@ -119,7 +119,7 @@ enum extraction_hud_bank_page
 enum extraction_hud_bank_row
 {
 	_extraction_bank_summary, _extraction_bank_deposit, _extraction_bank_deploy, _extraction_bank_keep_stash,
-	_extraction_bank_select_deposit, _extraction_bank_first_weapon
+	_extraction_bank_select_deposit, _extraction_bank_unarmed, _extraction_bank_first_weapon
 };
 
 struct extraction_run
@@ -2508,9 +2508,9 @@ static boolean extraction_withdraw_gear(struct extraction_run *run, long unit_in
 	return TRUE;
 }
 
-static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash);
+static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, boolean unarmed);
 
-static char const *extraction_terminal_deploy(struct extraction_run *run, long unit, boolean bring_stash)
+static char const *extraction_terminal_deploy(struct extraction_run *run, long unit, boolean bring_stash, boolean unarmed)
 {
 	struct player_datum *player = player_try_and_get(run->player);
 	struct control_datum const *control;
@@ -2535,7 +2535,13 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 		(scenario_uses_regional_gameplay(global_scenario) &&
 		 object_get_regional_bsp(control_index) != object_get_regional_bsp(unit)))
 		return "Deploy is unavailable at this base.";
-	if (!extraction_deploy(run, player, bring_stash)) return "Deployment did not start. Check gear and squad.";
+	if (unarmed)
+	{
+		struct game_modes_inventory carried;
+		if (!game_modes_inventory_capture(run->player, &carried) || carried.weapon_count)
+			return "Deposit your carried weapons before deploying unarmed.";
+	}
+	if (!extraction_deploy(run, player, bring_stash, unarmed)) return "Deployment did not start. Check gear and squad.";
 	/* The same authored switch effect follows both forms of deployment. */
 	control_apply_touch_effect(control_index);
 	return "Deployment started.";
@@ -2553,8 +2559,10 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 		return extraction_supply_action(run, player ? extraction_faction((short)player->team_index) : NONE,
 			action == _extraction_terminal_supply_cancel, index);
 	}
-	if (action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_starter)
-		return extraction_terminal_deploy(run, unit, action == _extraction_terminal_deploy);
+	if (action == _extraction_terminal_deploy || action == _extraction_terminal_deploy_starter ||
+		action == _extraction_terminal_deploy_unarmed)
+		return extraction_terminal_deploy(run, unit, action == _extraction_terminal_deploy,
+			action == _extraction_terminal_deploy_unarmed);
 	if (action == _extraction_terminal_deposit) return extraction_deposit_carried(run, unit, NONE, NONE);
 	if (action == _extraction_terminal_deposit_selected && ((index != NONE) != (grenade_type != NONE)))
 		return extraction_deposit_carried(run, unit, index, grenade_type);
@@ -2733,10 +2741,12 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		run->hud_bank.page = _extraction_bank_carried;
 		run->hud_bank.deposit_row = 0;
 	}
-	else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash)
+	else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash ||
+		run->hud_bank.row == _extraction_bank_unarmed)
 	{
 		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation,
-			run->hud_bank.row == _extraction_bank_deploy ? _extraction_terminal_deploy : _extraction_terminal_deploy_starter,
+			run->hud_bank.row == _extraction_bank_deploy ? _extraction_terminal_deploy :
+			run->hud_bank.row == _extraction_bank_unarmed ? _extraction_terminal_deploy_unarmed : _extraction_terminal_deploy_starter,
 			NONE, NONE);
 		if (run->phase == _extraction_deployed) return;
 	}
@@ -2829,6 +2839,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		else if (run->hud_bank.row == _extraction_bank_deploy || run->hud_bank.row == _extraction_bank_keep_stash)
 			snprintf(title, sizeof(title), "%s", run->hud_bank.row == _extraction_bank_deploy ?
 				"Deploy with selected gear" : "Deploy and keep the stash banked");
+		else if (run->hud_bank.row == _extraction_bank_unarmed)
+			snprintf(title, sizeof(title), "Deploy unarmed");
 		else if (run->hud_bank.row == _extraction_bank_deposit)
 			snprintf(title, sizeof(title), "Deposit all carried equipment");
 		else if (run->hud_bank.row == _extraction_bank_select_deposit)
@@ -3339,7 +3351,7 @@ static boolean extraction_pool_world_busy(struct extraction_run const *deploying
 	return FALSE;
 }
 
-static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash)
+static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, boolean unarmed)
 {
 	struct game_modes_inventory loadout;
 	long created[GAME_MODES_INVENTORY_WEAPONS];
@@ -3353,8 +3365,10 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	run->discard_deadline = 0;
 	if (!extraction_open_gear(run, player) || !extraction_restore_squad(run, player) ||
 		!extraction_squad_deployment_ready(run, player)) return FALSE;
+	weapons_to_reserve = 0;
 	if (!game_modes_inventory_grenade_room(run->player, run->gear.grenade_room) ||
-		!extraction_loadout(run, &loadout, bring_stash, &weapons_to_reserve) ||
+		!(unarmed ? run->gear.record.phase == _gear_idle && gear_loadout(&run->gear, &loadout, FALSE) :
+			extraction_loadout(run, &loadout, bring_stash, &weapons_to_reserve)) ||
 		!game_modes_inventory_loadout_valid(&loadout))
 	{
 		extraction_block(run, "DEPLOYMENT PENDING | Select compatible gear and retry; no recovered equipment granted."); return FALSE;
@@ -3492,6 +3506,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 		extraction_tell(run, faction == 0 ?
 			"DEPLOYED | Board a Pelican passenger seat." :
 			"DEPLOYED | Board a Spirit passenger seat.");
+	else if (unarmed) extraction_tell(run, "DEPLOYED UNARMED | Stored gear stays banked.");
 	else extraction_tell(run, !extraction.survival && !run->gear.record.reserved_count && !run->gear.record.reserved_grenades[0] && !run->gear.record.reserved_grenades[1] ?
 		"DEPLOYED | Stored gear stays safe. Native starters/carried gear and field loot must escape to be recovered. No raid timer." : extraction.survival ?
 		"SURVIVAL DEPLOYED | Gear is at risk. Recover through an available evacuation point or finite victory." :
@@ -4134,7 +4149,7 @@ boolean extraction_control_touched(long control_index, long unit_index)
 			if (run->phase == _extraction_hub || run->phase == _extraction_lost || run->phase == _extraction_returned)
 			{
 				/* Signal HaloScript only after granting the reserved loadout. */
-				return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index));
+				return !extraction_deploy(run, player, !update_client_loadout_modifier_held(unit->unit.player_index), FALSE);
 			}
 			if (run->phase == _extraction_deployed || run->phase == _extraction_activating || run->phase == _extraction_ready)
 				extraction_tell(run, "DEPLOYMENT ACTIVE | Finish the current operation.");
@@ -5240,7 +5255,7 @@ void extraction_update(void)
 					if (game_modes_inventory_capture(run->player, &owned))
 					{
 						run->retry_tick = now;
-						extraction_deploy(run, player, TRUE);
+						extraction_deploy(run, player, TRUE, FALSE);
 					}
 				}
 				if (outcome > 0 && (run->phase == _extraction_deployed || run->phase == _extraction_activating)) run->phase = _extraction_ready;
