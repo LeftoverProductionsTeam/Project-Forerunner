@@ -1912,6 +1912,14 @@ These are two-process desktop measurements with diagnostic frame
 logging. The additional native co-op vehicle and Forge, recorded flight
 and gear suites passed 145 cases in build/sheltered-authority-tests.log.
 
+On private 1031ad4e / 2a32e762 and Win64 7baf22c6 the guest deployed
+row 164 as eb87028f. The Spartan host boarded seat 0 and reversed into
+BSP 10 at tick 14344. The driver then traveled forward through the
+widened return trigger at tick 14847 and steered right past the
+boulder to open ice. Held masks changed from 0x401 to 0x801 and the
+guest remained in BSP 0. The movement and contact trace in
+build/ice-fields-exit-1031ad4e covers the changed seam only.
+
 ## 11 December - Desktop Vulkan selection
 
 The incremental Windows64 build (executable SHA-256 81cce382) loaded

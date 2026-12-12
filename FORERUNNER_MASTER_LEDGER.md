@@ -131,8 +131,9 @@ remain in scope.
   matched and first-person D3D11 and Vulkan views and the two-way
   foot seam. Deploy drew 170 and 174 there. Private 02bf8568 / 722273a7
   then verified Spartan seat 0 and four occupied upper-route transfers.
-  The last required backing off an end wall. Clear onward travel and
-  lower Carousel ramp acceptance remain open.
+  The last required backing off an end wall. Private 1031ad4e /
+  2a32e762 then passed forward switch 20 and continued onto open ice.
+  The separate lower Carousel ramp remains open.
   [Relight and foot evidence](TEST_EVIDENCE.md#ice-fields-baked-tunnel-and-two-native-foot-crossings).
   [Exact handoffs](SPARK_INTEGRATION_CONTRACT.md#boulder-corrected-spirit-return-receipt).
   The combined live-patrol operation still needs a usable pickup route and

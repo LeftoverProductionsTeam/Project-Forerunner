@@ -822,6 +822,28 @@ override and pool out of normal Extraction. See
 build/ice-fields-driver-02bf8568/host.log, guest.log, pins.json,
 offer.png, driver.png, inside.png, outlet.png and return.png.
 
+The private `megaworld_ice_fields_exit` revision passed the forward
+return seam and drive-out on the same Win64 7baf22c6, Classic OpenGL.
+Cache `1031ad4eb383cd3805a0542a99cd6fd79c3890ad6b93449439361294f6ed393d`,
+mode `2a32e762bd57215a5074ee530eab4a779709cc72287fabee0ed8faa3040dde8f`.
+The private Spartan walked out of the lower room through the north
+door and around the west side. The BSP 0 guest deployed Warthog
+eb87028f. Host seat 0 crossed into BSP 10 at 14344. From
+(1328.476,519.507,-15.550) the driver accelerated forward at 50°
+through switch 20 at 14847 (1335.981,528.128,-15.365). The crossing
+was offset 807.853 in X minus Y, close to the previous stopped line
+807.966. Forward throttle remained 1.00 across the transfer.
+
+In BSP 11 the front right bumper and tire contacted snow boulder
+fbb402d5 at (1340.8260,531.0524,-15.6913) at tick 14910, depths
+0.0276 and 0.0644. The player steered right and drove on without
+reverse to (1348.031,523.741,-15.417) with full vitality. No change
+to the boulder is required by this pass. See the logs, contacts.log,
+host.input, exit.png, turn.png and clear.png under
+build/ice-fields-exit-1031ad4e. Preserve this as a private seam
+result. The lower diagonal and the length of the new route were
+not tested on this revision.
+
 ## Historical standalone Black Echo candidates
 
 The current UNSC dedicated-pad export is
