@@ -665,6 +665,53 @@ int main(void){
 ''')
 
 
+def test_host_can_start_fresh_after_extraction_quarantine(tmp_path):
+    ownership = function((ROOT / "port/linux/game/extraction.c").read_text(), "extraction_restart_required")
+    handlers = (ROOT / "source/interface/ui_widget_event_handler_functions.c").read_text()
+    actual = "\n".join(function(handlers, name) for name in (
+        "pause_game_campaign_coop_host", "pause_game_restart_at_checkpoint", "pause_game_restart_level"))
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+typedef int boolean;
+#define TRUE 1
+#define FALSE 0
+struct widget_instance;
+struct event_record;
+static struct {int suspended;} extraction;
+static int host,operation,waves,authored,valid,rounds,loads;
+static void *global_network_game_server_get(void){return host?&host:NULL;}
+static int extraction_owns_map(void){return operation;}
+static int coop_enemies_firefight_active(void){return waves;}
+static int coop_enemies_authored_round(void){return authored;}
+static int network_coop_active(void){return TRUE;}
+static int game_state_port_saved_game_valid(void){return valid;}
+static void network_game_server_port_cooperative_won(void *map,long credit){
+ assert(!map && !credit);rounds++;
+}
+static void main_revert_map(void){loads++;}
+static void main_reset_map(void){assert(0);}
+''' + ownership + actual + r'''
+int main(void){
+ int state;
+ for(state=0;state<64;state++){
+  int campaign, fresh;
+  host=state&1; operation=state&2; extraction.suspended=state&4;
+  waves=state&8;authored=state&16;valid=state&32;
+  campaign=host&&!operation&&!waves&&!authored;
+  fresh=host&&(!operation||extraction.suspended)&&!waves&&!authored;
+  loads=rounds=0;
+  assert(pause_game_restart_at_checkpoint(NULL,NULL,NULL)==campaign);
+  assert(loads==(campaign&&valid) && rounds==(campaign&&!valid));
+  rounds=loads=0;
+  assert(pause_game_restart_level(NULL,NULL,NULL)==fresh);
+  assert(!loads && rounds==fresh && extraction.suspended==(state&4));
+ }
+ return 0;
+}
+''')
+
+
 def test_pause_restart_actions_include_stock_confirmation(tmp_path):
     source = (ROOT / "port/linux/game/menu_tags.c").read_text()
     actual = function(source, "pause_widget_restarts")
@@ -725,8 +772,10 @@ int main(void){
  assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
  widgets[1].type=_widget_type_column_list;
  assert(pause_widget_restarts(&open_row,revert,restart,TRUE));
+ assert(pause_widget_restarts(&open_row,revert,NONE,TRUE));
  direct.function=restart;
  assert(pause_widget_restarts(&open_row,revert,restart,TRUE));
+ assert(!pause_widget_restarts(&open_row,revert,NONE,TRUE));
  direct.function=10;
  assert(!pause_widget_restarts(&open_row,revert,restart,TRUE));
  widgets[2]=open_row;

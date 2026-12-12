@@ -763,6 +763,32 @@ successor were outside the observed sequence.
 
 ## Black Echo native cinematic and retry handoff
 
+**Cooperative rescue retry and fresh operation, 12 December.** Same CE609
+`85ece60ae63b324fbc88ec9df23dc1c55f4452fac99eeb5127a89bbdd8136ca8`
+and owned banks below, private OpenCE v44 on one Windows machine, OpenGL
+host in hub and D3D11 guest using normal Deploy, seat 4 and landed exit.
+In `build/black-echo-85ece60a-rescue` Win64
+`81680685611429cc561db7c345572a432f00e3074f9833bd1640e31573d9d029`
+used one controlled loss after natural insertion. The host cue erased
+be_marines at tick 5011. The mission issued failure and restored its own
+checkpoint at clock 5077 (2296 ticks back). Both peers showed failure,
+then the escort prompt and living Marine e2850002. The guest walked to
+(50.371,-89.180,0.134). Both logged e2e60011/e2a1012d at tick 7200 and
+showed the facility objective. Compare host frames 17532/18538/27318
+and guest 17565/18567/27643.
+
+Win64 `9d7f57ae0272627ecac5f120a44b44a36b7fcadaf616f481f0767b3d6b253e7d`
+in `build/black-echo-85ece60a-fresh` repeated controlled loss, restoring
+991 ticks at clock 4177. Host frame 15020 offered Restart Level, guest
+15278 did not. Neither offered manual load. Normal host confirmation
+(16758) restarted both peers at the hub. Guest P1 deployed again and
+host 20547 showed the opening objective with Restart Level hidden.
+Both folders contain pins, inputs and paired logs. Banking remains
+suspended on restored worlds. Natural combat loss, clean settlement,
+named successor and authenticated rewards remain separate gates.
+532 checkpoint, navigation and Extraction cases passed.
+
+
 **Ordinary Black Echo LAN progression, 12 December.** Exact CE609
 `85ece60a` and three [bank hashes](SPARK_INTEGRATION_CONTRACT.md#black-echo-private-authoring-handoff)
 as below. Windows64

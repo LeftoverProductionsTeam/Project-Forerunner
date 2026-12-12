@@ -4668,7 +4668,8 @@ static boolean ui_widget_load_children_recursive(
 	boolean filter_restarts = widget->type == _ui_widget_type_column_list && widget->parent &&
 		network_coop_active() && widget->parent->definition_tag_index ==
 		tag_loaded(UI_WIDGET_DEFINITION_TAG, "ui\\shell\\solo_game\\pause_game\\pause_game") &&
-		!pause_game_campaign_coop_host();
+		!pause_game_campaign_coop_host(FALSE);
+	boolean filter_level = filter_restarts && !pause_game_campaign_coop_host(TRUE);
 
 	if (TEST_FLAG(definition->list_flags, _list_items_generated_from_string_list_tag))
 	{
@@ -4725,7 +4726,7 @@ static boolean ui_widget_load_children_recursive(
 		short controller_index = widget->local_player_index;
 
 		if (filter_restarts && reference->widget_tag.index != NONE &&
-			pc_menu_pause_row_restarts(reference->widget_tag.index))
+			pc_menu_pause_row_restarts(reference->widget_tag.index, filter_level))
 		{
 			if (child_index + 1 < definition->child_widgets.count &&
 				reference[1].vertical_offset > reference->vertical_offset)

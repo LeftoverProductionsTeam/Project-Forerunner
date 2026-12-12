@@ -7579,11 +7579,15 @@ the hub. This does not verify authenticated persistence.
 
 Keep using native `hud_set_objective_text`. Forerunner replays the
 current value to a newly loaded peer through the existing co-op event.
-No cache change is needed. Extraction owns manual recovery, so the
-campaign Load Last Checkpoint and Restart Level rows are suppressed.
-Exercise the scripted failure by losing the Marine before the rally.
-No failure occurred in the successful run. The exact successor cache
-and a view showing the guest's Marine animation are still needed.
+Extraction owns recovery. Controlled loss of the Marine before the
+rally on `85ece60a` restored the escort on both peers. Walking the
+escort again advanced both to the facility. After a saved-world restore,
+banking stays suspended. The host can now confirm Restart Level and
+the guest can Deploy again in the fresh round. Manual Load Last
+Checkpoint remains hidden. Never promise settlement on the restored
+branch. Tell players to restart fresh before pursuing `gs_settled_7`.
+Supply the named successor and transition for this retry revision.
+Natural loss, guest animation and clean mission completion remain open.
 
 Both peers showed the cinematic bars and followed `tf_insertion` and
 `tf_departure` in the corrected cache when the cue was isolated with
@@ -7638,8 +7642,8 @@ insertion prerequisites and then induced rescue failure. Native playback reporte
 recorded dialogue at frame 90,240 at 48 kHz. The camera returned to first person.
 The native restore returned one living Marine. The console transcript, audio,
 rendered frames and exact run receipt are in `%TEMP%/GuiltySpark-BlackEcho-HandoffPlay-4a2a5803-b55`.
-Normal insertion, successful objective replay, named progression and two-peer
-acceptance remain open. Extended occupied-seat boarding still requires a reviewed
+The later two-peer retry above covers insertion and restored objective
+replay. Named progression still needs a linked successor. Extended occupied-seat boarding still requires a reviewed
 extension-compatible toolchain, a rig with reuse rights and matching keys, and
 runtime admission for the relevant cache extension.
 

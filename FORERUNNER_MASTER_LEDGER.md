@@ -216,8 +216,10 @@ remain in scope.
   passed private OpenCE guest Deploy, occupied insertion, natural LAN
   dialogue and camera cuts, Marine escort and synchronized facility
   objective. The guest used session gear while the host stayed in the
-  hub. The earlier host clip evidence stands. Verify guest animation,
-  scripted rescue failure, checkpoint restoration and objective replay.
+  hub. Controlled Marine loss restored the shared escort and replayed
+  through the facility objective. Win64 `9d7f57ae` also passed host-only
+  fresh restart and guest redeployment. Verify guest animation, natural
+  loss and clean mission settlement.
   A named sequel requires its successor cache. Verify persistent
   ownership with an authenticated pair. [Black Echo evidence](TEST_EVIDENCE.md#black-echo-native-cinematic-and-retry-handoff)
   Stock Silent Cartographer also passed its natural co-op opening on

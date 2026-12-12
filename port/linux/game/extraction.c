@@ -423,6 +423,12 @@ boolean extraction_owns_map(void)
 	return extraction_mode_selected() && !extraction.survival && extraction_requested() && extraction.bound && extraction.admitted;
 }
 
+/* Quarantine ends only on a new world. Never resume banking in place. */
+boolean extraction_restart_required(void)
+{
+	return extraction.suspended && extraction_owns_map();
+}
+
 boolean extraction_regional_hud_active(void)
 {
 #if HALO_MCC && defined(HALO_SPARK_MODE_RECEIPTS) && defined(HALO_64BIT)

@@ -90,7 +90,7 @@ void cache_files_set_tag_instances(void *instances, long count);
 char *tag_get_name(long tag_index);
 char const *ui_widget_event_handler_function_name(long function_index);
 
-boolean pc_menu_pause_row_restarts(long button_tag);
+boolean pc_menu_pause_row_restarts(long button_tag, boolean include_level);
 void menu_tags_loaded(char const *map_name);
 void menu_tags_unloaded(void);
 char const *pc_menus_root_name(void);
@@ -1984,10 +1984,10 @@ static boolean pause_widget_restarts(struct ui_widget_definition const *widget, 
 	return FALSE;
 }
 
-boolean pc_menu_pause_row_restarts(long button_tag)
+boolean pc_menu_pause_row_restarts(long button_tag, boolean include_level)
 {
 	return pause_widget_restarts(tag_get(UI_WIDGET_DEFINITION_TAG, button_tag), ui_function_named("pause game restart at checkpoint"),
-		ui_function_named("pause game restart level"), TRUE);
+		include_level ? ui_function_named("pause game restart level") : NONE, TRUE);
 }
 
 /* a Custom Edition map's stock row that this list replaces with its own:
@@ -2006,7 +2006,7 @@ static boolean pause_row_replaced(long button_tag)
 
 	if (button_tag == NONE)
 		return FALSE;
-	if (build.coop_joined && pc_menu_pause_row_restarts(button_tag))
+	if (build.coop_joined && pc_menu_pause_row_restarts(button_tag, TRUE))
 		return TRUE;
 	if (tag_name_ends(button_tag, "\\pause_game\\change_settings_button"))
 		return TRUE;

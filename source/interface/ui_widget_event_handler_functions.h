@@ -19,7 +19,7 @@ struct widget_instance;
 
 /* ---------- prototypes/UI_WIDGET_EVENT_HANDLER_FUNCTIONS.C */
 
-boolean pause_game_campaign_coop_host(void);
+boolean pause_game_campaign_coop_host(boolean restart_level);
 
 boolean ui_widget_event_handler_function_invoke(
 	struct widget_instance *widget,

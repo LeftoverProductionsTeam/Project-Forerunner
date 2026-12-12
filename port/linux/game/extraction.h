@@ -56,6 +56,7 @@ void extraction_player_notice(long player_index, char const *text);
    assigned seat at the LZ, continuous boarding to the return hub and an ended
    native cinematic. Transport gameplay remains UNVERIFIED. */
 boolean extraction_owns_map(void);
+boolean extraction_restart_required(void);
 boolean extraction_overshield_collect(long player);
 boolean extraction_camouflage_collect(long player);
 boolean extraction_camouflage_use(long player, boolean consume);

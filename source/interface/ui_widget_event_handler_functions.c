@@ -2094,9 +2094,12 @@ static boolean network_game_join_game_from_server_list(
 
 /* Chupathingy co-op retry uses the host's checkpoint and lobby. Keep
  * alternate mode ownership with the mode that started the match. */
-boolean pause_game_campaign_coop_host(void)
+boolean pause_game_campaign_coop_host(boolean restart_level)
 {
-	return global_network_game_server_get() != NULL && !extraction_owns_map() &&
+	/* An interrupted operation can be restarted in a fresh lobby round.
+	 * It must never be resumed through manual checkpoint loading. */
+	return global_network_game_server_get() != NULL &&
+		(!extraction_owns_map() || (restart_level && extraction_restart_required())) &&
 		!coop_enemies_firefight_active() && !coop_enemies_authored_round();
 }
 
@@ -2107,7 +2110,7 @@ static boolean pause_game_restart_at_checkpoint(
 {
 	if (network_coop_active())
 	{
-		if (!pause_game_campaign_coop_host())
+		if (!pause_game_campaign_coop_host(FALSE))
 			return FALSE;
 		if (!game_state_port_saved_game_valid())
 		{
@@ -2126,7 +2129,7 @@ static boolean pause_game_restart_level(
 {
 	if (network_coop_active())
 	{
-		if (!pause_game_campaign_coop_host())
+		if (!pause_game_campaign_coop_host(TRUE))
 			return FALSE;
 		network_game_server_port_cooperative_won(NULL, 0);
 		return TRUE;
