@@ -931,6 +931,34 @@ round trip claimed. See build/carousel-lower-1031ad4e for pins, inputs,
 frames, named loads and transfers in host.log, guest.log and native
 contacts in host.debug.txt. No changes to physics or the upper seam.
 
+**Carousel clearance follow-up. Inverted solid confirmed.** Exact
+`1ac5d8f36dabe408d8379475f7fd3dbb164b94830e15abc4405eb8d266d8ee19`
+and `8404d5199e7de89e28da8b5b8d25ba9b755fc55c5e9c364d4a6ead10ba328acc`,
+Win64 `2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`.
+OpenGL LAN, guest normal Deploy in BSP 0. Host drove e8dc0041 seat 0
+through 21 at 7457 and 19 at 14956. On side descent at 15030 the roof
+touched row 1005 f2e2007c with normal Z −0.97106 and rear tire +0.97106.
+After backing to (789.279,-17.515,-31.900) the occupied ascent reached
+(794.203,-24.169,-30.046) under the lip. At 17700 the front bumpers
+hit BSP 3 faces 749/830 at depths 0.1296/0.2412. Front right tire center
+Z −30.2256, radius 0.26, depth 0.1933, normal +Z resolves to −30.2923.
+Roof front left Z −29.9908, radius 0.30, depth 0.0016, normal −Z
+resolves to −29.6924. Reversed to the lower slope still seated.
+Side entry into the slab prevents clean toe and crest acceptance.
+
+Invader extraction of the exact model_collision_geometry confirms
+inward planes. Surface designators 0,1,2,3 have no reverse bit.
+At origin Z −30.95 plane 2 is −Z at local top 1.257630 and plane 3
+is +Z at local bottom 0.657630. Slope planes 0/1 likewise point in.
+Spark should reverse winding and normals for the standalone solid
+from export_graded_deck before JMS emission. Check collision_layer's
+[0,2,1] order for a shell versus a scenery solid. Keep shared BSP
+winding unchanged. Verify signed outward normals on the recompiled
+faces, including top +Z, base −Z and slope top
+(−0.156677,0.180237,0.971065), before replay. See
+build/carousel-clearance-1ac5d8f3/deck-planes.json, host.debug.txt,
+host.log, guest.log, both inputs and host/window59222.bmp.
+
 Death Island `megaworld_death_island_clear.map` matches
 `2b03f012c630bd6ab2070fdd56122ac7acdb1d4a0e0cd8428cf23fba62ba8ee1`.
 No sidecar. The previous near-bridge LAN setup cannot be replayed directly
