@@ -96,6 +96,7 @@ symbols in this file:
 #include "interface/hud_messaging.h"
 #include "interface/hud_unit.h"
 #include "interface/hud_weapon.h"
+#include "vr_render.h"
 #include "interface/interface.h"
 #include "interface/motion_sensor.h"
 #include "interface/weapon_hud_interface_definition.h"
@@ -1723,7 +1724,15 @@ void hud_draw_screen(
 				hud_show_action_response(player_index);
 				hud_play_unit_sounds(player, hud_scripted_globals->show_hud);
 				if (!camera_setup)
+				{
+#ifdef HALO_OPENXR
+					vr_render_hud_begin();
+#endif
 					hud_render_unit_interface(player);
+#ifdef HALO_OPENXR
+					vr_render_hud_end();
+#endif
+				}
 				hud_render_nav_points(render.local_player_index);
 				hud_render_damage_indicators(render.local_player_index);
 			}

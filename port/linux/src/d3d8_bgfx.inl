@@ -301,7 +301,8 @@ static struct
 	struct bg_openxr_image *images, *current, *eye[2];
 	struct bg_target msaa[2], *draw_target;
 	int begun, rendering_eye, rendered[2], failed;
-	int menu_requested, menu_rendered;
+	int menu_requested, menu_rendered, cinematic;
+	const float *hud_transform;
 	float menu_aspect;
 } bg_openxr;
 #endif
@@ -2500,8 +2501,12 @@ static struct bg_target *bg_openxr_msaa_target(struct bg_openxr_image *image, in
 {
 	struct bg_target *target = &bg_openxr.msaa[eye];
 	bgfx_texture_format_t format = hdr.active ? BGFX_TEXTURE_FORMAT_RGBA16F : image->target.format;
-	int samples = bg_openxr.menu_requested ? 0 : bg_screen_samples(format);
-	if (bg_openxr.menu_requested || (!hdr.active && samples < 2) ||
+	int samples;
+
+	if (bg_openxr.menu_requested)
+		return &image->target;
+	samples = bg_screen_samples(format);
+	if ((!hdr.active && samples < 2) ||
 		!BGFX_HANDLE_IS_VALID(bg.copy) || !BGFX_HANDLE_IS_VALID(bg.full_quad))
 	{
 		bg_openxr_msaa_release(eye);
@@ -2530,7 +2535,7 @@ static struct bg_target *bg_openxr_msaa_target(struct bg_openxr_image *image, in
 	return target;
 }
 
-int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame)
+int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame, int cinematic)
 {
 	struct platform_input_state input;
 
@@ -2545,16 +2550,18 @@ int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame)
 	bg_openxr.draw_target = NULL;
 	bg_openxr.failed = FALSE;
 	platform_input_read(&input, FALSE);
-	bg_openxr.menu_requested = input.menus;
+	bg_openxr.menu_requested = input.menus || cinematic;
+	bg_openxr.cinematic = cinematic;
 	bg_openxr.menu_rendered = FALSE;
+	bg_openxr.hud_transform = NULL;
 	bg_openxr.menu_aspect = 0.0f;
-	if (bg_openxr.menu_requested || (!hdr.active && anti_aliasing() != _anti_aliasing_msaa))
+	if ((input.menus && !cinematic) || (!hdr.active && anti_aliasing() != _anti_aliasing_msaa))
 	{
 		bg_openxr_msaa_release(0);
 		bg_openxr_msaa_release(1);
 	}
-	/* Native menus keep their ordinary single render and input layout. Their
-	   completed canvas is presented as a quad instead of stereo gameplay. */
+	/* As in HaloCE-VR (astromaddie), keep scripted camera motion on a
+	   flat cinema screen. Menus and cinematics share the native quad. */
 	if (bg_openxr.menu_requested)
 		frame->should_render = FALSE;
 	return 1;
@@ -2673,7 +2680,7 @@ static void bg_openxr_frame_submitted(void)
 	if (submitted && !bg_openxr.failed)
 	{
 		if (bg_openxr.menu_rendered)
-			layer = _vr_layer_menu;
+			layer = bg_openxr.cinematic ? _vr_layer_cinematic : _vr_layer_menu;
 		else if (bg_openxr.rendered[0] && bg_openxr.rendered[1])
 			layer = _vr_layer_stereo;
 	}
@@ -3708,6 +3715,13 @@ void xgpu_bgfx_texture_delete(unsigned int name)
 
 /* ---------- the draw's uniforms (prepare_draw's) */
 
+#ifdef HALO_OPENXR
+void xgpu_openxr_hud_transform(const float *transform)
+{
+	bg_openxr.hud_transform = transform;
+}
+#endif
+
 static void bg_uniforms_update(float texture_scale[4][4], BOOL lit)
 {
 	struct draw_uniforms *converted = &bg_uniforms;
@@ -3716,6 +3730,17 @@ static void bg_uniforms_update(float texture_scale[4][4], BOOL lit)
 
 	memcpy(converted->viewport_scale, device.viewport_scale, sizeof(converted->viewport_scale));
 	memcpy(converted->viewport_offset, device.viewport_offset, sizeof(converted->viewport_offset));
+#ifdef HALO_OPENXR
+	if (bg_openxr.current && bg_openxr.hud_transform)
+	{
+		const float *transform = bg_openxr.hud_transform;
+
+		converted->viewport_scale[0] = transform[0];
+		converted->viewport_scale[1] = transform[1];
+		converted->viewport_offset[0] += transform[2];
+		converted->viewport_offset[1] += transform[3];
+	}
+#endif
 	memcpy(converted->texture_scale, texture_scale, sizeof(converted->texture_scale));
 	converted->point_size = D3D__RenderState[D3DRS_POINTSIZE] ? dword_to_float(D3D__RenderState[D3DRS_POINTSIZE]) : 1.0f;
 	for (stage = 0; stage < 8; stage++)
@@ -6201,7 +6226,7 @@ static void bg_present(void)
 
 	/* Pump session events for callers outside the stereo game renderer too. */
 	if (!bg_openxr.begun)
-		xgpu_openxr_frame_begin(&idle_frame);
+		xgpu_openxr_frame_begin(&idle_frame, FALSE);
 #endif
 #ifdef HALO_SHADER_PREP
 	if (bg.pipeline_warm_views && bg.pipeline_warm_frame != bg.frame)

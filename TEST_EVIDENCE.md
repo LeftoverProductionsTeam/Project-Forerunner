@@ -63,6 +63,41 @@ and the original rifle remained on the ground. Raw logs and the
 ownership receipt are in `build/allied-exchange-mixed-stable-lan`.
 Repeated trades under active combat remain open.
 
+## Stock Silent Cartographer VR interactions and mixed LAN
+
+Incremental Win64 on the local 2051eb2e57 source base, with the stock
+interaction integration, produced SHA-256
+3ccd86a4efc42e32e2e575fd786423a8d067e480b4d6130e0b8f64ddff121a8e.
+Unmodified A30 SHA-256
+4875fa105e6c517589a796cfdcc7fcaa07e98df13d14e601bfc9eb1eab7e30b5
+ran with a SteamVR Vulkan host and a Classic OpenGL desktop guest on
+one PC. The native LAN comparator passed 43 compared seconds with a
+0.108-unit maximum positional difference, 1 degree maximum aim
+difference and 14 client corrections. Two seconds each had grenade
+and round-count discrepancies. Native inputs were automated.
+
+The real Vive session negotiated both Valve Index profiles. It
+submitted the cinematic quad and resumed stereo. The 162 focused
+OpenXR cases passed, including support-hand detachment, per-finger
+fallback, binocular HUD bounds, magazine eject and insertion with the
+native reload request, and the existing Spark markers and grip paths.
+GoatH1 dae8c8d6 supplied the pose, curl and magazine patterns.
+Astromaddie's HaloCE-VR supplied the flat cinema approach.
+
+SteamVR's process cumulative stats for the 61-second connection report
+5457 presents, 0 dropped presents and 498 reprojected presents at a 90 Hz
+target. Application averages were 6.103 ms CPU and 2.678 ms GPU.
+Compositor averages were 0.534 ms CPU and 0.495 ms GPU. The compositor
+also wrote a separate global dropped-frame counter after the report.
+After a three-second map warmup, 3665 engine intervals had an 11.211 ms
+median, 14.405 ms p95 and 22.696 ms p99. The timing sample includes
+scripted and automated play. It leaves sustained combat pacing and
+physical aim, hand fit, regrip and magazine handling open.
+
+Hash pins, peer logs, engine intervals and the per-process compositor
+receipt are under build/vr-stock-integration. The independent GoatH1
+bindings proposal remains under build/vr-full-integration/goath1-review.
+
 ## Tracked magazine reload and Vive frame intervals
 
 Win64 source `8aefdd0f88`, executable

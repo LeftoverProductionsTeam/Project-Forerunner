@@ -6511,11 +6511,24 @@ cases use the existing native-input harness, with physical fit still open.
 
 Optional `vr.manual_reload` (`HALO_VR_MANUAL_RELOAD=true`) uses a support-hand
 pouch gesture and the posed first-person animation node whose name contains
-`magazine`, `tubes` or `clip`. A tracked insertion submits the existing native
-reload action, with the native timing, animation and ammunition rules. The
-setting is per player. A shell-fed weapon or a weapon without a matching
-node uses the standard reload input. The support grip is reserved when the
-option is active. A grip assigned to push-to-talk retains priority.
+`magazine`, `tubes` or `clip`. On a gun with a magazine model node,
+pressing the turn stick down ejects the old magazine. Grip and release it,
+then grip at the support-side hip and bring the fresh magazine to the well.
+A tracked insertion submits the existing native reload action, with the
+native timing, animation and ammunition rules. The setting is per player.
+Shell-fed guns and guns with neither a usable posed node nor an authored
+reload marker retain the standard reload input. A grip assigned to
+push-to-talk retains priority.
+
+Stock first-person arms and magazine nodes work without a Spark export.
+The free support hand uses the local tracked pose and existing two-hand
+latch. Optional OpenXR finger joints supply individual curl. Controller
+actions provide fallback. Cinematics use the existing flat XR quad and
+weapon and health readouts use a binocular HUD layout. These changes use
+the existing OpenXR capability and native wire format. Stock A30 mixed
+SteamVR and desktop LAN passed on one PC. Physical fit, physical magazine
+handling and independent tracked peers remain open.
+[Exact evidence](TEST_EVIDENCE.md#stock-silent-cartographer-vr-interactions-and-mixed-lan).
 
 #### Weapon reload point v1
 

@@ -32,12 +32,12 @@ def generated(fault=None):
     types += '\n' + enum_with(read('source/items/weapons.h'), '_magazine_idle =')
     render = read('port/linux/game/vr_render.c')
     geometry = '\n'.join(function(render, name) for name in
-        ['wrapped_yaw', 'quaternion_rotate', 'world_axes', 'weapon_offset', 'controller_support_reset',
+        ['hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'world_axes', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
-         'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
+         'vr_render_eye_pass', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'controller_reload_reset', 'vr_render_reload_well',
-         'vr_render_player_reload', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
+         'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
          'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
@@ -109,7 +109,7 @@ def test_physical_crouch(case):
 
 @pytest.mark.parametrize('case', ['right', 'left', 'tube', 'untracked', 'reference', 'rebind',
                                  'switched', 'seat', 'voice', 'native', 'released', 'ammo',
-                                 'shell', 'stale', 'off', 'expiry', 'outside', 'authored', 'authored-miss',
+                                 'shell', 'stale', 'off', 'expiry', 'outside', 'eject', 'authored', 'authored-miss',
                                  'authored-duplicate', 'authored-invalid'])
 def test_tracked_reload(case):
     status, output = run(build('openxr_input', generated()), 'reload-' + case)
@@ -119,6 +119,22 @@ def test_tracked_reload(case):
 @pytest.mark.parametrize('case', ['level', 'left', 'right', 'strafe', 'vertical'])
 def test_tracked_walking_direction(case):
     status, output = run(build('openxr_input', generated()), 'walk-' + case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('hand', ['left', 'right'])
+def test_independent_support_pose(hand):
+    status, output = run(build('openxr_input', generated()), 'pose-support-' + hand)
+    assert status == 0, output
+
+
+def test_weapon_waits_for_tracked_pose_after_cinematic():
+    status, output = run(build('openxr_input', generated()), 'weapon-visibility')
+    assert status == 0, output
+
+
+def test_binocular_readout_fit():
+    status, output = run(build('openxr_input', generated()), 'hud-fit')
     assert status == 0, output
 
 

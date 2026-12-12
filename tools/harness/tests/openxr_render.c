@@ -100,7 +100,7 @@ static int bgfx_vk_openxr_finish_frame(void){queue_finished=1;queue_event=++even
 static void vr_openxr_eye_release(int eye){CHECK(queue_finished,"image released before queue submission");if(acquired[eye]){acquired[eye]=0;release_count++;}++events;}
 static void vr_openxr_frame_end(enum vr_openxr_layer value,float aspect){(void)aspect;CHECK(!acquired[0]&&!acquired[1],"frame ended holding image");layer=value;end_event=++events;}
 #include "under_test.inc"
-static void start(void){struct vr_openxr_frame frame;queue_finished=0;CHECK(xgpu_openxr_frame_begin(&frame),"frame did not start");}
+static void start(void){struct vr_openxr_frame frame;queue_finished=0;CHECK(xgpu_openxr_frame_begin(&frame,0),"frame did not start");}
 static void eyes(void){for(int eye=0;eye<2;eye++){CHECK(xgpu_openxr_eye_begin(eye),"eye begin failed");xgpu_openxr_eye_end();}}
 static int cached_texture(unsigned short index){for(struct bg_framebuffer *f=bg.framebuffers;f;f=f->next)if(f->color==index||f->depth==index)return 1;return 0;}
 int main(int argc,char **argv)
@@ -144,6 +144,15 @@ int main(int argc,char **argv)
   CHECK(owned_freed==2&&!bg_openxr.msaa[0].samples&&!bg_openxr.msaa[1].samples,"off retained eye targets");eyes();bg_openxr_frame_submitted();CHECK(copies==2,"off introduced resolve");
   mode=_anti_aliasing_msaa;menu=1;start();CHECK(xgpu_openxr_eye_begin(0)&&!bg_openxr.draw_target->samples,"menu used MSAA");xgpu_openxr_eye_end();
   bg_openxr.menu_rendered=TRUE;bg_openxr_frame_submitted();CHECK(layer==_vr_layer_menu&&owned_created==2,"menu did not keep native single canvas");
+ } else CASE("cinematic") {
+  struct vr_openxr_frame frame;
+  start();eyes();bg_openxr_frame_submitted();
+  CHECK(xgpu_openxr_frame_begin(&frame,1)&&!frame.should_render&&bg_openxr.menu_requested,"cinematic requested stereo");
+  CHECK(xgpu_openxr_eye_begin(0)&&!bg_openxr.draw_target->samples,"cinema quad used MSAA");
+  xgpu_openxr_eye_end();bg_openxr.menu_rendered=TRUE;bg_openxr_frame_submitted();
+  CHECK(layer==_vr_layer_cinematic&&owned_created==2&&!owned_freed,"cinema failed to reuse flat canvas or freed stereo targets");
+  CHECK(xgpu_openxr_frame_begin(&frame,0)&&frame.should_render&&!bg_openxr.menu_requested,"stereo did not resume after cinema");
+  eyes();bg_openxr_frame_submitted();CHECK(layer==_vr_layer_stereo&&owned_created==2,"resumed stereo recreated eye targets");
  } else CASE("allocation-failure") {
   fail_allocation=1;start();eyes();bg_openxr_frame_submitted();int attempts=owned_created;
   start();eyes();bg_openxr_frame_submitted();CHECK(!copies&&owned_created==attempts&&layer==_vr_layer_stereo,"allocation fallback retried or lost native frame");

@@ -2190,6 +2190,9 @@ void hud_render_weapon_interface(
 			if (!hud_combat_readouts_hidden())
 			{
 				crosshairs_draw(player, weapon_index, hud_index, &weapon_state);
+#ifdef HALO_OPENXR
+				vr_render_hud_begin();
+#endif
 				/* port: keep MCC child and inherited HUD components in one safe frame. */
 				mcc_hud_weapon_frame_begin(hud_index);
 				render_weapon_hud(
@@ -2201,6 +2204,9 @@ void hud_render_weapon_interface(
 					NULL,
 					NULL);
 				mcc_hud_weapon_frame_end(); /* port: do not affect later HUD draws. */
+#ifdef HALO_OPENXR
+				vr_render_hud_end();
+#endif
 			}
 			play_weapon_hud_sounds(
 				player->local_player_index,
@@ -2220,7 +2226,15 @@ void hud_render_weapon_interface(
 	}
 
 	if (!hud_combat_readouts_hidden())
+	{
+#ifdef HALO_OPENXR
+		vr_render_hud_begin();
+#endif
 		render_grenade_hud(player->local_player_index, player->unit_index);
+#ifdef HALO_OPENXR
+		vr_render_hud_end();
+#endif
+	}
 	if (player->local_player_index != NONE)
 	{
 		get_hud_state(player->local_player_index)->last_weapon_index = weapon_index;

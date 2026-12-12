@@ -54,9 +54,10 @@ enum vr_openxr_layer
 {
 	_vr_layer_none,
 	_vr_layer_stereo,
-	_vr_layer_menu
+	_vr_layer_menu,
+	_vr_layer_cinematic
 };
-/* Menu frames reuse eye zero as a head-locked quad; aspect is the native
+/* Menu and cinematic frames reuse eye zero as a head-locked quad; aspect is the native
    desktop canvas width/height, independent of the swapchain's pixel shape. */
 void vr_openxr_frame_end(enum vr_openxr_layer layer, float menu_aspect);
 void vr_openxr_haptic(int hand, float amplitude, float seconds);
@@ -70,6 +71,8 @@ int vr_openxr_input_read(struct vr_openxr_frame *frame);
    PTT stay physical. OpenH1 vr.c hands_assign_input/hand_controller, pin above. */
 int vr_openxr_weapon_hand(void);
 int vr_openxr_turn_hand(void);
+/* Index, middle, ring, little and thumb curls. One validity bit per finger. */
+unsigned int vr_openxr_finger_curls(int hand, float curls[5]);
 
 /* Platform renderer only: the VkImage bits accepted by bgfx's existing
    external-texture argument. Runtime ownership remains acquire -> release. */
@@ -84,9 +87,11 @@ void vr_openxr_eye_release(int eye);
 
 /* Existing renderer entry points for the game-side stereo camera adapter.
    Present submits and closes the frame, including skipped/failed eye pairs. */
-int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame);
+int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame, int cinematic);
 int xgpu_openxr_eye_begin(int eye);
 void xgpu_openxr_eye_end(void);
+/* Borrow the current eye HUD transform for native readout draws. NULL ends the scope. */
+void xgpu_openxr_hud_transform(const float *transform);
 /* First-person model draw scope; never changes native render-state values. */
 void xgpu_openxr_mirrored_draws(int mirrored);
 

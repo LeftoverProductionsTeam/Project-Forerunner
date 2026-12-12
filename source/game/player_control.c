@@ -855,6 +855,12 @@ static void handle_one_player_input(
 		vr_render_player_crouch(local_player_index, player->unit_index, tracked_aim, &input.unit_control_flags);
 		vr_render_player_reload(local_player_index, player->unit_index, tracked_aim, player->desired_weapon_index,
 			&input.unit_control_flags);
+		if (tracked_aim && vr_render_reload_blocks_fire())
+		{
+			input.unit_control_flags &= ~(FLAG(_unit_control_weapon_primary_trigger_bit) |
+				FLAG(_unit_control_weapon_secondary_trigger_bit));
+			input.primary_trigger = 0.f;
+		}
 		vr_render_player_grab(local_player_index, player->unit_index, tracked_aim, &input.unit_control_flags);
 #endif
 		if (unit->object.parent_object_index == NONE)

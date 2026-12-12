@@ -110,9 +110,11 @@ static struct biped_datum *biped_try_and_get(long handle){return handle==42?&cro
 static struct biped_definition *biped_definition_get(long handle){return &crouch_definition;}
 static real_vector3d world_up={0,0,1};
 static real_vector3d const *global_up3d=&world_up;
-static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored;
+static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin;struct render_camera weapon_camera;
+ BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
+ real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
  BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
@@ -122,6 +124,8 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
+ BOOL reload_eject_armed,reload_ejected,reload_spent_held,reload_spent_removed;
+ long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;} stereo;
 static long now;
@@ -155,6 +159,22 @@ static void scale_vector3d(real_vector3d const *v,real scale,real_vector3d *out)
 static real distance3d(real_point3d const *a,real_point3d const *b){real_vector3d v;vector_from_points3d(a,b,&v);return sqrtf(magnitude_squared3d(&v));}
 static int valid_real_point3d(real_point3d const *p){return isfinite(p->x)&&isfinite(p->y)&&isfinite(p->z);}
 static int valid_real_vector3d(real_vector3d const *v){return isfinite(v->i)&&isfinite(v->j)&&isfinite(v->k);}
+static int valid_real_vector3d_axes2(real_vector3d const *a,real_vector3d const *b){
+ return valid_real_vector3d(a)&&valid_real_vector3d(b)&&fabsf(dot_product3d(a,a)-1.f)<.001f&&
+   fabsf(dot_product3d(b,b)-1.f)<.001f&&fabsf(dot_product3d(a,b))<.001f;
+}
+static void point_from_line3d(real_point3d const *p,real_vector3d const *v,real s,real_point3d *result){
+ *result=(real_point3d){p->x+v->i*s,p->y+v->j*s,p->z+v->k*s};
+}
+static void matrix4x3_from_point_and_vectors(real_matrix4x3 *m,real_point3d const *p,
+ real_vector3d const *f,real_vector3d const *up){
+ m->scale=1.f;m->position=*p;m->forward=*f;m->up=*up;cross_product3d(up,f,&m->left);
+}
+static unsigned int finger_mask;
+static float finger_curls[5];
+static unsigned int vr_openxr_finger_curls(int hand,float out[5]){
+ memcpy(out,finger_curls,sizeof(finger_curls));return finger_mask;
+}
 static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;return connected;}
 static long object_get_ultimate_parent(long object){return object;}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
@@ -218,12 +238,47 @@ static void talk_button(int binding, BOOL down)
  else input.hand[binding - 2].buttons = down ? _vr_button_stick : 0;
 }
 
+static int check_support_pose(int hand)
+{
+ const struct render_camera view={{1.f,2.f,3.f},{1.f,0.f,0.f},{0.f,0.f,1.f}};
+ struct vr_openxr_hand *support=&input.hand[1-hand];
+ real_point3d before;
+ dominant=hand?"right":"left";
+ stereo.aim_synced=TRUE;stereo.aim_unit=42;stereo.aim_hand=hand;
+ stereo.yaw_cos=1.f;
+ input.hand[hand].aim.valid=TRUE;
+ input.hand[hand].aim.orientation[3]=1.f;
+ support->grip.valid=TRUE;support->grip.orientation[1]=1.f;
+ support->aim.valid=TRUE;support->aim.orientation[3]=1.f;
+ support->grip.position[0]=.25f;support->grip.position[1]=.10f;support->grip.position[2]=-.24f;
+ support->trigger=.35f;support->squeeze=.55f;
+ finger_mask=1u<<1;finger_curls[1]=.85f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(stereo.weapon_camera_valid && stereo.support_pose_valid,"both tracked poses exist");
+ CHECK(fabsf(stereo.support_pose.position.x-(1.f+.24f/METRES_PER_WORLD_UNIT))<.0001f&&
+       fabsf(stereo.support_pose.position.y-(2.f-.25f/METRES_PER_WORLD_UNIT))<.0001f,
+       "support grip uses the head tracking origin and native axes");
+ CHECK(stereo.support_pose.forward.i>.99f,"free hand orientation comes from aim, not the grip-space axes");
+ CHECK(fabsf(stereo.support_curl[0]-.35f)<.0001f&&fabsf(stereo.support_curl[1]-.85f)<.0001f&&
+       fabsf(stereo.support_curl[2]-.55f)<.0001f,"valid tracked curl and per-finger controller fallback");
+ before=stereo.support_pose.position;
+ input.hand[hand].aim.orientation[1]=.70710678f;
+ input.hand[hand].aim.orientation[3]=.70710678f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(stereo.support_pose_valid && distance3d(&before,&stereo.support_pose.position)<.0001f,
+       "aiming the weapon does not drag a free support grip with it");
+ support->grip.valid=FALSE;
+ prepare_weapon_camera(&view,&input);
+ CHECK(!stereo.support_pose_valid && stereo.weapon_camera_valid,"lose the free pose without losing weapon aim");
+ return 0;
+}
+
 static int check_tracked_reload(char const *test)
 {
  const unsigned long reload_flag=1ul<<_unit_control_weapon_reload_bit;
  unsigned long flags=0;
  int hand=strcmp(test,"left")!=0, offhand=1-hand;
- BOOL tube=!strcmp(test,"tube");
+ BOOL tube=!strcmp(test,"tube"), eject=!strcmp(test,"eject");
  real side=hand?-1.f:1.f;
  real_point3d well={0.42f/METRES_PER_WORLD_UNIT,
                     -(0.06f+(hand?0.15f:-0.15f))/METRES_PER_WORLD_UNIT,
@@ -236,10 +291,11 @@ static int check_tracked_reload(char const *test)
  reload_weapon.definition_index=1;
  reload_weapon.object.parent_object_index=42;
  reload_definition.weapon.magazines.count=1;
- reload_definition.weapon.magazines.contents=(struct weapon_magazine_definition){36,36};
+ reload_definition.weapon.magazines.contents=eject?
+  (struct weapon_magazine_definition){12,12}:(struct weapon_magazine_definition){36,36};
  reload_weapon.weapon.magazines[0].rounds_total=90;
- reload_weapon.weapon.magazines[0].rounds_loaded=12;
- held_name=tube?"weapons\\rocket launcher":"weapons\\assault rifle";
+ reload_weapon.weapon.magazines[0].rounds_loaded=eject?7:12;
+ held_name=eject?"weapons\\pistol":tube?"weapons\\rocket launcher":"weapons\\assault rifle";
  stereo.active=stereo.origin_valid=stereo.aim_synced=stereo.weapon_camera_valid=TRUE;
  stereo.eye=0;stereo.aim_unit=42;stereo.aim_hand=hand;stereo.reference_serial=1;stereo.yaw_cos=1;
  stereo.weapon_mirrored=!hand;
@@ -264,10 +320,32 @@ static int check_tracked_reload(char const *test)
  }
  vr_render_reload_well(0,88,&well);
  CHECK(stereo.reload_well_valid && fabsf(stereo.reload_well.i-0.06f)<0.0001f &&
-     fabsf(stereo.reload_well.j+((!strcmp(test,"authored")||!strcmp(test,"authored-miss"))?0.f:0.10f))<0.0001f &&
-     fabsf(stereo.reload_well.k-0.12f)<0.0001f,
+     fabsf(stereo.reload_well.j+((!strcmp(test,"authored")||!strcmp(test,"authored-miss"))?0.f:0.10f))<0.0001f && fabsf(stereo.reload_well.k-0.12f)<0.0001f,
      "pose capture should use the actual mirrored weapon and its camera offset");
+ if(eject){stereo.reload_magazine_weapon=88;stereo.reload_magazine_node=5;}
  vr_render_player_reload(0,42,TRUE,0,&flags);
+ if(eject){
+  input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(stereo.reload_ejected&&vr_render_reload_blocks_fire()&&haptic_calls==1&&!flags,
+        "stick down ejects a visible magazine once without reloading");
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(haptic_calls==1,"held eject repeats");
+  input.hand[vr_openxr_turn_hand()].stick[1]=0;
+  input.hand[offhand].grip.position[0]=.06f;
+  input.hand[offhand].grip.position[1]=-.14f;
+  input.hand[offhand].grip.position[2]=-.04f;
+  input.hand[offhand].squeeze=.95f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(stereo.reload_spent_held&&!stereo.reload_held&&!flags&&haptic_calls==2,
+        "offhand grasps the spent magazine without reloading");
+  input.hand[offhand].squeeze=0.f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(stereo.reload_spent_removed&&!stereo.reload_spent_held,"released spent magazine was retained");
+  input.hand[offhand].grip.position[0]=side*.22f;
+  input.hand[offhand].grip.position[1]=-.66f;
+  input.hand[offhand].grip.position[2]=-.06f;
+ }
  openxr_gamepad_read(&pad,FALSE);
  input.hand[offhand].squeeze=0.95f;
  input.hand[offhand].buttons=_vr_button_primary;
@@ -276,7 +354,7 @@ static int check_tracked_reload(char const *test)
      pad.bAnalogButtons[offhand?XINPUT_GAMEPAD_A:XINPUT_GAMEPAD_X],
      "reload reserves the offhand squeeze but leaves its face button");
  vr_render_player_reload(0,42,TRUE,0,&flags);
- CHECK(stereo.reload_held && !flags && haptic_calls==1,"pouch pickup must cue once without reloading");
+ CHECK(stereo.reload_held && !flags && haptic_calls==(eject?3:1),"pouch pickup must cue once without reloading");
 
  input.hand[offhand].grip.position[0]=0.06f;
  input.hand[offhand].grip.position[1]=!strcmp(test,"authored")?0.f:-0.10f;
@@ -295,11 +373,11 @@ static int check_tracked_reload(char const *test)
  else if(!strcmp(test,"outside")) input.hand[offhand].grip.position[0]+=0.10f;
  now++;
  vr_render_player_reload(0,42,TRUE,!strcmp(test,"switched")?1:0,&flags);
- if(!strcmp(test,"right")||!strcmp(test,"left")||tube||!strcmp(test,"expiry")||
+ if(!strcmp(test,"right")||!strcmp(test,"left")||tube||eject||!strcmp(test,"expiry")||
     !strcmp(test,"authored")||!strcmp(test,"authored-duplicate")||!strcmp(test,"authored-invalid"))
  {
   int tick;
-  CHECK(flags==reload_flag && haptic_calls==3 && !stereo.reload_held,"one insertion requests the native reload");
+  CHECK(flags==reload_flag && haptic_calls==(eject?5:3) && !stereo.reload_held,"one insertion requests the native reload");
   if(!strcmp(test,"expiry"))
   {
    for(tick=1;tick<=16;tick++)
@@ -314,7 +392,7 @@ static int check_tracked_reload(char const *test)
    reload_weapon.weapon.magazines[0].state=_magazine_reloading;
    now++;flags=0;
    vr_render_player_reload(0,42,TRUE,0,&flags);
-   CHECK(!flags && !stereo.reload_pending && haptic_calls==3,"native reload consumes the request");
+   CHECK(!flags && !stereo.reload_pending && haptic_calls==(eject?5:3),"native reload consumes the request");
   }
  }
  else
@@ -368,6 +446,42 @@ int main(int argc, char **argv)
  memset(&neutral, 0, sizeof(neutral));
  if(!strncmp(case_name,"reload-",7)) return check_tracked_reload(case_name+7);
  if(!strncmp(case_name,"walk-",5)) return check_walking_direction(case_name+5);
+ if(!strcmp(case_name,"pose-support-right")) return check_support_pose(1);
+ if(!strcmp(case_name,"pose-support-left")) return check_support_pose(0);
+ if(!strcmp(case_name,"weapon-visibility")) {
+  stereo.cinematic=TRUE;
+  CHECK(!vr_render_weapon_visible(),"cinematic draws a native viewmodel");
+  stereo.cinematic=FALSE;stereo.active=TRUE;stereo.eye=0;stereo.weapon_tracking_required=TRUE;
+  CHECK(!vr_render_weapon_visible(),"eye pass fell back to a head-locked weapon");
+  stereo.weapon_camera_valid=TRUE;
+  CHECK(vr_render_weapon_visible(),"valid controller pose did not restore the weapon");
+  stereo.weapon_camera_valid=FALSE;stereo.weapon_tracking_required=FALSE;
+  CHECK(vr_render_weapon_visible(),"gamepad weapon was hidden");
+  stereo.active=FALSE;stereo.weapon_tracking_required=TRUE;
+  CHECK(vr_render_weapon_visible(),"desktop weapon was hidden");
+  return 0;
+ }
+ if(!strcmp(case_name,"hud-fit")) {
+  float transform[2][4], ray[2][2];
+  struct vr_openxr_frame frame={0};
+  float fov[2][4]={{-.9f,.65f,.8f,-.72f},{-.65f,.9f,.76f,-.84f}};
+  memcpy(frame.fov,fov,sizeof(fov));
+  CHECK(hud_view_fit(&frame,854,480,transform),"valid asymmetric eye FOV rejected");
+  for(int eye=0;eye<2;eye++){
+   float x=(100.f-transform[eye][2])/transform[eye][0];
+   float y=(100.f-transform[eye][3])/transform[eye][1];
+   float left=tanf(fov[eye][0]),right=tanf(fov[eye][1]);
+   float down=tanf(fov[eye][3]),up=tanf(fov[eye][2]);
+   ray[eye][0]=(left+right)*.5f+x*(right-left)*.5f;
+   ray[eye][1]=(up+down)*.5f+y*(up-down)*.5f;
+   CHECK(fabsf(ray[eye][0]-ray[eye][1]*-1)<.0001f,"readout has unequal angular aspect");
+   CHECK(x>-.85f&&x<.85f&&y>-.85f&&y<.85f,"readout falls outside the eye's central view");
+  }
+  CHECK(fabsf(ray[0][0]-ray[1][0])<.0001f&&fabsf(ray[0][1]-ray[1][1])<.0001f,"readout does not fuse across asymmetric eyes");
+  frame.fov[0][0]=NAN;
+  CHECK(!hud_view_fit(&frame,854,480,transform),"invalid FOV accepted");
+  return 0;
+ }
  if(!strncmp(case_name,"support-",8)) {
   real_euler_angles2d facing={0,0};real_vector2d throttle={0,0};
   struct render_camera base={{0,0,0},{1,0,0},{0,0,1}};

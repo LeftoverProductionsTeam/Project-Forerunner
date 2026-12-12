@@ -421,6 +421,54 @@ loaded, stops nothing: an index names its sound only.) */
 static long first_person_weapon_sound_indices[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 /* Derived from the body and weapon tags, so old save images keep their layout. */
 static long first_person_weapon_hands_models[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+#ifdef HALO_OPENXR
+/* GoatH1's hands_learn samples the weapon's native idle animation. Remap
+   it once on weapon or hands-model changes, and reuse it in both eyes. */
+static struct
+{
+	long graph, model;
+	boolean valid;
+	real_matrix4x3 nodes[MAXIMUM_NODES_PER_ANIMATION];
+} first_person_vr_idle;
+
+static real_matrix4x3 const *first_person_weapon_vr_idle(long graph_index, long model_index, short const *remapping)
+{
+	struct animation_graph const *graph;
+	struct animation_graph_first_person_weapon_animations const *weapon;
+	struct animation const *animation;
+	real_orientation orientations[MAXIMUM_NODES_PER_ANIMATION];
+	real_matrix4x3 matrices[MAXIMUM_NODES_PER_ANIMATION];
+	short idle_index;
+
+	if (first_person_vr_idle.graph == graph_index && first_person_vr_idle.model == model_index)
+		return first_person_vr_idle.valid ? first_person_vr_idle.nodes : NULL;
+	first_person_vr_idle.graph = graph_index;
+	first_person_vr_idle.model = model_index;
+	first_person_vr_idle.valid = FALSE;
+	graph = animation_graph_definition_get(graph_index);
+	if (!graph->first_person_weapon_animations.count || graph->nodes.count <= 0 ||
+		graph->nodes.count > MAXIMUM_NODES_PER_ANIMATION)
+		return NULL;
+	weapon = TAG_BLOCK_GET_ELEMENT(&graph->first_person_weapon_animations, 0,
+		struct animation_graph_first_person_weapon_animations);
+	if (!VALID_INDEX(_first_person_weapon_animation_idle, weapon->animations.count))
+		return NULL;
+	idle_index = animation_graph_animation_index_get(&weapon->animations)[_first_person_weapon_animation_idle].animation_index;
+	if (!VALID_INDEX(idle_index, graph->animations.count))
+		return NULL;
+	animation = TAG_BLOCK_GET_ELEMENT(&graph->animations, idle_index, struct animation);
+	if (!animation->frame_count || animation->node_count != graph->nodes.count)
+		return NULL;
+	csmemset(matrices, 0, sizeof(matrices));
+	animation_get_node_orientations(NULL, animation, 0, orientations);
+	animation_graph_node_matrices_from_orientations(graph_index, matrices, orientations,
+		global_origin3d, global_forward3d, global_up3d);
+	model_remap_node_matrices_to_match_animation_graph(model_index, first_person_vr_idle.nodes,
+		graph_index, matrices, remapping);
+	first_person_vr_idle.valid = TRUE;
+	return first_person_vr_idle.nodes;
+}
+#endif
 
 static long first_person_weapon_select_hands(
 	struct unit_datum const *unit,
@@ -508,6 +556,10 @@ void first_person_weapons_initialize_for_new_map(
 	void)
 {
 	short local_player_index;
+
+#ifdef HALO_OPENXR
+	first_person_vr_idle.graph = first_person_vr_idle.model = NONE;
+#endif
 
 	for (local_player_index=0; local_player_index<MAXIMUM_NUMBER_OF_LOCAL_PLAYERS; local_player_index++)
 	{
@@ -712,6 +764,11 @@ void first_person_weapon_draw(
 							weapon_definition->weapon.interface_definition.first_person_animations.index,
 							first_person_weapon->node_matrices,
 							first_person_weapon->weapon_node_remapping_table);
+#ifdef HALO_OPENXR
+						vr_render_reload_magazine(first_person_weapon->weapon_index,
+							weapon_definition->weapon.interface_definition.first_person_model.index,
+							model_node_matrices);
+#endif
 						render_model(
 							weapon_definition->weapon.interface_definition.first_person_model.index,
 							0.0f,
@@ -768,6 +825,16 @@ void first_person_weapon_draw(
 							weapon_definition->weapon.interface_definition.first_person_animations.index,
 							first_person_weapon->node_matrices,
 							first_person_weapon->hands_node_remapping_table);
+#ifdef HALO_OPENXR
+						if (render.local_player_index == 0 && vr_render_hands_tracked())
+						{
+							real_matrix4x3 const *idle = first_person_weapon_vr_idle(
+								weapon_definition->weapon.interface_definition.first_person_animations.index,
+								hands_model, first_person_weapon->hands_node_remapping_table);
+							if (idle)
+								vr_render_hands_pose(hands_model, idle, model_node_matrices);
+						}
+#endif
 						render_model(
 							hands_model,
 							0.0f,
@@ -849,6 +916,9 @@ void first_person_weapon_render_update(
 				player_control_get_zoom_level(render.local_player_index)==NONE &&
 				!mcc_skull_active(MCC_SKULL_BLIND); /* port: MCC's Blind skull (mcc_skulls.c) */
 
+#ifdef HALO_OPENXR
+			visible = visible && vr_render_weapon_visible();
+#endif
 			first_person_weapon_set_visibility(render.local_player_index, visible);
 			if (first_person_weapon->visible)
 			{

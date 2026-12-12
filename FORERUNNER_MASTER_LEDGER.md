@@ -286,6 +286,13 @@ remain in scope.
   User-operated stock Derelict verified basic on-foot movement, aiming
   and firing. The launch was opt-in with `--vr`.
   [Hardware evidence](TEST_EVIDENCE.md#steamvr-vive-and-index-native-play).
+- **Stock VR interaction integration.** Stock A30 passed the automated
+  mixed SteamVR and desktop LAN comparison. The native cinematic quad
+  returned to stereo and both Index profiles bound. Independent support
+  posing, finger fallback, HUD fit and native physical reload input pass
+  focused checks. Full physical interaction and 90 Hz combat pacing
+  remain open.
+  [Mixed LAN and pacing evidence](TEST_EVIDENCE.md#stock-silent-cartographer-vr-interactions-and-mixed-lan).
 
 Each acceptance result applies to its recorded map, build and player flow.
 Carry forward the remaining gates in this ledger and the

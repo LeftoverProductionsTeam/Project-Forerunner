@@ -28,6 +28,8 @@
 #include "game/game.h"
 #include "items/weapons.h"
 #include "items/weapon_definitions.h"
+#include "models/models.h"
+#include "models/model_definitions.h"
 #include "objects/objects.h"
 #include "physics/collisions.h"
 #include "physics/collision_usage.h"
@@ -51,6 +53,8 @@ static struct
 {
 	struct render_window windows[4];
 	real_rectangle2d bounds[2];
+	float hud_transform[2][4];
+	boolean hud_fit_valid;
 	boolean active, origin_valid;
 	boolean listener_valid;
 	unsigned long listener_time;
@@ -66,8 +70,13 @@ static struct
 	long aim_unit;
 	int aim_hand, turn_hand;
 	real body_yaw;
-	boolean weapon_camera_valid, weapon_mirrored;
+	boolean weapon_camera_valid, weapon_mirrored, weapon_tracking_required, cinematic;
 	struct render_camera weapon_camera;
+	boolean support_pose_valid;
+	real_matrix4x3 support_pose;
+	real_point3d hand_view_origin;
+	real_vector3d hand_body_forward, hand_body_left;
+	real support_curl[5];
 	boolean reticle_checked, reticle_valid, reticle_scoped, reticle_visible;
 	long reticle_unit, reticle_weapon;
 	real_point3d reticle_target;
@@ -97,6 +106,9 @@ static struct
 	long crouch_unit;
 	unsigned int crouch_reference;
 	boolean reload_armed, reload_held, reload_pending, reload_well_valid;
+	boolean reload_eject_armed, reload_ejected, reload_spent_held, reload_spent_removed;
+	long reload_magazine_weapon, reload_magazine_model;
+	short reload_magazine_node;
 	long reload_unit, reload_weapon, reload_tick, reload_press_tick;
 	long reload_well_weapon, reload_well_tick;
 	int reload_hand, reload_well_hand;
@@ -127,6 +139,8 @@ static void physical_crouch_reset(void)
 static void controller_reload_reset(void)
 {
 	stereo.reload_armed = stereo.reload_held = stereo.reload_pending = FALSE;
+	stereo.reload_eject_armed = stereo.reload_ejected = FALSE;
+	stereo.reload_spent_held = stereo.reload_spent_removed = FALSE;
 	stereo.reload_unit = stereo.reload_weapon = NONE;
 }
 
@@ -147,6 +161,8 @@ void vr_render_reset_aim(void)
 	stereo.support_grip_valid = FALSE;
 	controller_reload_reset();
 	stereo.reload_well_valid = FALSE;
+	stereo.reload_magazine_weapon = stereo.reload_magazine_model = NONE;
+	stereo.reload_magazine_node = NONE;
 }
 
 static void quaternion_rotate(float const q[4], float const v[3], float out[3])
@@ -269,6 +285,38 @@ static real physical_crouch_lift(long unit_index)
 		(definition->biped.standing_camera_height - definition->biped.crouching_camera_height);
 }
 
+/* Fit the native flat readouts into the central binocular FOV. Work in
+   tangent space so their size, aspect and direction agree in both eyes. */
+static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, short height,
+	float transform[2][4])
+{
+	float fov[2][4], half_width, half_height, units_per_pixel;
+	int eye, edge;
+
+	if (width <= 0 || height <= 0)
+		return FALSE;
+	for (eye = 0; eye < 2; ++eye)
+		for (edge = 0; edge < 4; ++edge)
+			fov[eye][edge] = tanf(frame->fov[eye][edge]);
+	half_width = MIN(MIN(-fov[0][0], fov[0][1]), MIN(-fov[1][0], fov[1][1]));
+	half_height = MIN(MIN(-fov[0][3], fov[0][2]), MIN(-fov[1][3], fov[1][2]));
+	/* Leave margin for peripheral vision and the headset's lens edges. */
+	units_per_pixel = 1.25f * MIN(half_width / width, half_height / height);
+	if (!(units_per_pixel > 0.f) || !isfinite(units_per_pixel))
+		return FALSE;
+	for (eye = 0; eye < 2; ++eye)
+	{
+		transform[eye][0] = (fov[eye][1] - fov[eye][0]) / (2.f * units_per_pixel);
+		transform[eye][1] = (fov[eye][3] - fov[eye][2]) / (2.f * units_per_pixel);
+		transform[eye][2] = (fov[eye][1] + fov[eye][0]) / (2.f * units_per_pixel);
+		transform[eye][3] = -(fov[eye][2] + fov[eye][3]) / (2.f * units_per_pixel);
+		for (edge = 0; edge < 4; ++edge)
+			if (!isfinite(transform[eye][edge]))
+				return FALSE;
+	}
+	return TRUE;
+}
+
 static void eye_camera(struct render_camera const *base, struct vr_openxr_frame const *frame,
 	short eye, boolean preserve_base_orientation, struct render_camera *camera)
 {
@@ -371,7 +419,7 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	int hand = vr_openxr_weapon_hand(), offhand = 1 - hand;
 	boolean fresh;
 
-	if (stereo.reload_held || !config_boolean("vr.two_handed") ||
+	if (stereo.reload_held || stereo.reload_ejected || !config_boolean("vr.two_handed") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
 		!frame->hand[hand].grip.valid || !frame->hand[offhand].grip.valid ||
@@ -468,6 +516,7 @@ static void controller_weapon_forward(struct vr_openxr_frame const *frame, float
 static void prepare_weapon_camera(struct render_camera const *base, struct vr_openxr_frame const *frame)
 {
 	static const float xr_up[3] = { 0.f, 1.f, 0.f };
+	static const float xr_forward[3] = { 0.f, 0.f, -1.f };
 	struct unit_datum *unit;
 	long player_index = local_player_get_player_index(0);
 	struct player_datum *player = player_index != NONE ? player_try_and_get(player_index) : NULL;
@@ -479,6 +528,8 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	real across = hand == 0 ? -1.f : 1.f;
 
 	stereo.weapon_mirrored = FALSE;
+	stereo.support_pose_valid = FALSE;
+	stereo.weapon_tracking_required = FALSE;
 	if (!player || cinematic_in_progress() || director_get_perspective(0) != _director_perspective_first_person)
 		return;
 	unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
@@ -493,6 +544,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		stereo.weapon_camera_valid = TRUE;
 		return;
 	}
+	stereo.weapon_tracking_required = TRUE;
 	if (!stereo.aim_synced || stereo.aim_unit != player->unit_index || stereo.aim_hand != hand ||
 		!frame->focused || !frame->hand[hand].aim.valid)
 		return;
@@ -526,6 +578,290 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		right.k * offset->i * across - hand_up.k * offset->j - forward.k * offset->k) / METRES_PER_WORLD_UNIT;
 	stereo.weapon_camera_valid = valid_real_point3d(&stereo.weapon_camera.position);
 	stereo.weapon_mirrored = stereo.weapon_camera_valid && hand == 0;
+	stereo.hand_body_forward = body;
+	stereo.hand_body_left = left;
+	stereo.hand_view_origin = base->position;
+	for (axis = 0; axis < 3; axis++)
+		relative[axis] = (frame->eye[0].position[axis] + frame->eye[1].position[axis]) * .5f -
+			stereo.origin[axis];
+	world_axes(relative, &body, &left, &up, &translation);
+	point_from_line3d(&stereo.hand_view_origin, &translation, 1.f / METRES_PER_WORLD_UNIT,
+		&stereo.hand_view_origin);
+	if (stereo.weapon_camera_valid && frame->hand[1 - hand].grip.valid && frame->hand[1 - hand].aim.valid)
+	{
+		struct vr_openxr_hand const *support = &frame->hand[1 - hand];
+		real_point3d origin = base->position;
+		short finger;
+		float curls[5];
+		unsigned int tracked_fingers = vr_openxr_finger_curls(1 - hand, curls);
+
+		for (axis = 0; axis < 3; axis++)
+			relative[axis] = support->grip.position[axis] - stereo.origin[axis];
+		world_axes(relative, &body, &left, &up, &translation);
+		point_from_line3d(&origin, &translation, 1.f / METRES_PER_WORLD_UNIT, &origin);
+		quaternion_rotate(support->aim.orientation, xr_forward, rotated);
+		world_axes(rotated, &body, &left, &up, &forward);
+		quaternion_rotate(support->aim.orientation, xr_up, rotated);
+		world_axes(rotated, &body, &left, &up, &hand_up);
+		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
+		{
+			matrix4x3_from_point_and_vectors(&stereo.support_pose, &origin, &forward, &hand_up);
+			for (finger = 0; finger < NUMBEROF(stereo.support_curl); finger++)
+				stereo.support_curl[finger] = PIN(tracked_fingers & (1u << finger) ?
+					curls[finger] : (finger == 0 ? support->trigger : support->squeeze), 0.f, 1.f);
+			stereo.support_pose_valid = TRUE;
+		}
+	}
+}
+
+/* The wrist subtree and squeeze curl adapt OpenH1 vr_hands.c::hands_learn,
+ * left_fingers_free and support_hold, dae8c8d6 (AGPL-3.0-or-later).
+ * Work on the remapped hands model so no weapon node or simulation pose is edited. */
+static short hand_node_find(struct model const *model, char const *name)
+{
+	short index;
+	for (index = 0; index < model->nodes.count; index++)
+	{
+		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
+		if (strstr(node->name, name))
+			return index;
+	}
+	return NONE;
+}
+
+static boolean hand_node_descends(struct model const *model, short index, short root)
+{
+	short limit = (short)model->nodes.count;
+	while (limit-- > 0 && VALID_INDEX(index, model->nodes.count))
+	{
+		if (index == root)
+			return TRUE;
+		index = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node)->parent_node_index;
+	}
+	return FALSE;
+}
+
+/* Blend in a proper rotation basis even when the existing draw is reflected. */
+static void hand_pose_blend(real_matrix4x3 *animated, real_matrix4x3 target, real weight, boolean mirrored)
+{
+	real_quaternion before, after, rotation;
+	real_point3d start = animated->position;
+	real scale = animated->scale;
+
+	if (mirrored)
+	{
+		negate_vector3d(&animated->left, &animated->left);
+		negate_vector3d(&target.left, &target.left);
+	}
+	matrix4x3_rotation_to_quaternion(animated, &before);
+	matrix4x3_rotation_to_quaternion(&target, &after);
+	quaternions_interpolate_and_normalize(&before, &after, weight, &rotation);
+	matrix4x3_from_point_and_quaternion(animated, &start, &rotation);
+	if (mirrored)
+		negate_vector3d(&animated->left, &animated->left);
+	animated->position.x += (target.position.x - start.x) * weight;
+	animated->position.y += (target.position.y - start.y) * weight;
+	animated->position.z += (target.position.z - start.z) * weight;
+	animated->scale = scale;
+}
+
+static void hand_pose_turn(real_matrix4x3 *pose, real_point3d const *pivot,
+	real_vector3d const *axis, real angle)
+{
+	real_matrix4x3 rotation;
+	real_vector3d offset;
+	matrix4x3_rotation_from_axis_and_angle(&rotation, axis, sine(angle), cosine(angle));
+	vector_from_points3d(pivot, &pose->position, &offset);
+	matrix4x3_transform_vector(&rotation, &offset, &offset);
+	matrix4x3_multiply(&rotation, pose, pose);
+	point_from_line3d(pivot, &offset, 1.f, &pose->position);
+}
+
+static void hand_pose_fingers(struct model const *model, short wrist, real_matrix4x3 *nodes)
+{
+	static char const *const names[] = { "index", "middle", "ring", "pinky", "thumb" };
+	short roots[NUMBEROF(names)] = { NONE, NONE, NONE, NONE, NONE };
+	real_vector3d across, along, toward, thumbward;
+	real sign;
+	short index, finger;
+
+	for (index = 0; index < model->nodes.count; index++)
+	{
+		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
+		if (node->parent_node_index != wrist)
+			continue;
+		for (finger = 0; finger < NUMBEROF(names); finger++)
+			if (strstr(node->name, names[finger]))
+				roots[finger] = index;
+	}
+	if (roots[0] == NONE || roots[3] == NONE || roots[4] == NONE)
+		return;
+	vector_from_points3d(&nodes[roots[0]].position, &nodes[roots[3]].position, &across);
+	if (normalize3d(&across) <= 0.0001f)
+		return;
+	vector_from_points3d(&nodes[wrist].position, &nodes[roots[0]].position, &along);
+	cross_product3d(&across, &along, &toward);
+	vector_from_points3d(&nodes[roots[0]].position, &nodes[roots[4]].position, &thumbward);
+	sign = dot_product3d(&toward, &thumbward) >= 0.f ? 1.f : -1.f;
+	for (finger = 0; finger < NUMBEROF(names); finger++)
+	{
+		short joint = roots[finger], depth;
+		for (depth = 0; depth < 3 && VALID_INDEX(joint, model->nodes.count); depth++)
+		{
+			real_point3d pivot = nodes[joint].position;
+			real curl = stereo.support_curl[finger] * (finger == 4 ? 0.35f : 0.85f) * sign;
+			for (index = 0; index < model->nodes.count; index++)
+				if (hand_node_descends(model, index, joint))
+					hand_pose_turn(&nodes[index], &pivot, &across, curl);
+			joint = TAG_BLOCK_GET_ELEMENT(&model->nodes, joint, struct model_node)->first_child_node_index;
+		}
+	}
+}
+
+static void hand_align_bone(real_matrix4x3 *node, real_point3d const *old_end,
+	real_point3d const *new_start, real_point3d const *new_end)
+{
+	real_matrix4x3 rotation;
+	real_vector3d before, after, axis;
+	real sine_angle, cosine_angle;
+	vector_from_points3d(&node->position, old_end, &before);
+	vector_from_points3d(new_start, new_end, &after);
+	if (normalize3d(&before) <= 0.0001f || normalize3d(&after) <= 0.0001f)
+		return;
+	cross_product3d(&before, &after, &axis);
+	sine_angle = MIN(normalize3d(&axis), 1.f);
+	cosine_angle = PIN(dot_product3d(&before, &after), -1.f, 1.f);
+	if (sine_angle > 0.0001f || cosine_angle < 0.f)
+	{
+		if (sine_angle <= 0.0001f)
+		{
+			cross_product3d(&before, &node->up, &axis);
+			if (normalize3d(&axis) <= 0.0001f)
+			{
+				cross_product3d(&before, &node->left, &axis);
+				if (normalize3d(&axis) <= 0.0001f)
+					return;
+			}
+		}
+		matrix4x3_rotation_from_axis_and_angle(&rotation, &axis, sine_angle, cosine_angle);
+		matrix4x3_multiply(&rotation, node, node);
+	}
+	node->position = *new_start;
+}
+
+/* OpenH1 vr_hands.c::arm_reach: anchor at the torso and bend down and
+ * outward in body axes, independent of the current weapon animation. */
+static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
+	real_matrix4x3 const *idle, short wrist, short other, real side,
+	real_point3d const *animated_wrist)
+{
+	short forearm = TAG_BLOCK_GET_ELEMENT(&model->nodes, wrist, struct model_node)->parent_node_index;
+	short shoulder_node;
+	real_point3d shoulder, elbow, old_elbow;
+	real_vector3d along, bend;
+	real upper, lower, reach, projection, height;
+	real_point3d const *hand = &nodes[wrist].position;
+	real_vector3d const *left = &stereo.hand_body_left, *forward = &stereo.hand_body_forward;
+
+	if (!VALID_INDEX(forearm, model->nodes.count))
+		return;
+	shoulder_node = TAG_BLOCK_GET_ELEMENT(&model->nodes, forearm, struct model_node)->parent_node_index;
+	if (!VALID_INDEX(shoulder_node, model->nodes.count) || shoulder_node == 0 ||
+		shoulder_node == forearm || forearm == wrist || shoulder_node == wrist ||
+		hand_node_descends(model, other, shoulder_node))
+		return;
+	old_elbow = nodes[forearm].position;
+	upper = distance3d(&idle[shoulder_node].position, &idle[forearm].position);
+	lower = distance3d(&idle[forearm].position, &idle[wrist].position);
+	/* GoatH1's default vr.shoulders, in metres from the tracked head. */
+	point_from_line3d(&stereo.hand_view_origin, left, side * .19f / METRES_PER_WORLD_UNIT, &shoulder);
+	point_from_line3d(&shoulder, forward, -.07f / METRES_PER_WORLD_UNIT, &shoulder);
+	shoulder.z -= .20f / METRES_PER_WORLD_UNIT;
+	vector_from_points3d(&shoulder, hand, &along);
+	reach = normalize3d(&along);
+	if (upper <= 0.0001f || lower <= 0.0001f || reach <= 0.0001f)
+		return;
+	/* Shift the shoulder along the reach if the tracked wrist is outside
+	 * the arm's native reach. Keep the wrist at the tracked grip. */
+	reach = PIN(reach, ABS(upper - lower) + 0.0001f, (upper + lower) * 0.999f);
+	point_from_line3d(hand, &along, -reach, &shoulder);
+	bend.i = side * .6f * left->i - .3f * forward->i;
+	bend.j = side * .6f * left->j - .3f * forward->j;
+	bend.k = -1.f;
+	projection = dot_product3d(&along, &bend);
+	bend.i -= along.i * projection;
+	bend.j -= along.j * projection;
+	bend.k -= along.k * projection;
+	if (normalize3d(&bend) <= 0.0001f)
+		return;
+	projection = (upper * upper + reach * reach - lower * lower) / (2.f * reach);
+	height = square_root(MAX(0.f, upper * upper - projection * projection));
+	point_from_line3d(&shoulder, &along, projection, &elbow);
+	point_from_line3d(&elbow, &bend, height, &elbow);
+	hand_align_bone(&nodes[shoulder_node], &old_elbow, &shoulder, &elbow);
+	hand_align_bone(&nodes[forearm], animated_wrist, &elbow, hand);
+}
+
+boolean vr_render_hands_tracked(void)
+{
+	return vr_render_eye_pass() && stereo.weapon_tracking_required && stereo.weapon_camera_valid;
+}
+
+void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_matrix4x3 *nodes)
+{
+	struct model const *model = model_definition_get(hands_model);
+	real_matrix4x3 poised[MAXIMUM_NODES_PER_MODEL];
+	real_matrix4x3 rest_inverse, wrist_pose, move, basis;
+	real_point3d animated_wrist;
+	real_vector3d centre = { 0.f, 0.f, 0.f };
+	real weight = 1.f - stereo.support_weight;
+	real side = stereo.weapon_mirrored ? -1.f : 1.f;
+	short wrist, right_wrist, index, children = 1;
+
+	if (!model || model->nodes.count <= 0 || model->nodes.count > MAXIMUM_NODES_PER_MODEL)
+		return;
+	wrist = hand_node_find(model, "l wrist");
+	right_wrist = hand_node_find(model, "r wrist");
+	if (wrist == NONE || right_wrist == NONE)
+		return;
+	animated_wrist = nodes[right_wrist].position;
+	hand_pose_reach(model, nodes, idle, right_wrist, wrist, -side, &animated_wrist);
+	if (!stereo.support_pose_valid)
+		return;
+
+	animated_wrist = nodes[wrist].position;
+	if (weight > .001f)
+	{
+		basis = stereo.support_pose;
+		if (stereo.weapon_mirrored)
+			negate_vector3d(&basis.left, &basis.left);
+		/* GoatH1 centres the stock idle hand on its grip using the wrist
+		   and its knuckles. Its orientation comes from controller aim. */
+		for (index = 0; index < model->nodes.count; index++)
+		{
+			struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
+			if (node->parent_node_index == wrist)
+			{
+				centre.i += idle[index].position.x - idle[wrist].position.x;
+				centre.j += idle[index].position.y - idle[wrist].position.y;
+				centre.k += idle[index].position.z - idle[wrist].position.z;
+				children++;
+			}
+		}
+		matrix4x3_transform_vector(&basis, &centre, &centre);
+		matrix4x3_multiply(&basis, &idle[wrist], &wrist_pose);
+		point_from_line3d(&basis.position, &centre, -1.f / children, &wrist_pose.position);
+		matrix4x3_inverse(&idle[wrist], &rest_inverse);
+		matrix4x3_multiply(&wrist_pose, &rest_inverse, &move);
+		for (index = 0; index < model->nodes.count; index++)
+			if (hand_node_descends(model, index, wrist))
+				matrix4x3_multiply(&move, &idle[index], &poised[index]);
+		hand_pose_fingers(model, wrist, poised);
+		for (index = 0; index < model->nodes.count; index++)
+			if (hand_node_descends(model, index, wrist))
+				hand_pose_blend(&nodes[index], poised[index], weight, stereo.weapon_mirrored);
+	}
+	hand_pose_reach(model, nodes, idle, wrist, right_wrist, side, &animated_wrist);
 }
 
 /* OpenH1 vr_hands.c::vr_hands_mirror at the retained pin: reflect each
@@ -599,6 +935,70 @@ void vr_render_reload_well(short local, long weapon, real_point3d const *point)
 	stereo.reload_well_valid = valid_real_vector3d(&stereo.reload_well);
 }
 
+/* GoatH1 vr_reload_weapon_nodes: move only the magazine's model subtree.
+   The native weapon and its animation graph keep their original transforms. */
+void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *nodes)
+{
+	static char const *const names[] = { "magazine", "clip", "tubes", "ammo" };
+	struct model const *model;
+	short index, root;
+
+	if (!vr_render_hands_tracked() || !config_boolean("vr.manual_reload"))
+		return;
+	model = model_definition_get(model_index);
+	if (!model || model->nodes.count <= 1 || model->nodes.count > MAXIMUM_NODES_PER_MODEL)
+		return;
+	if (stereo.reload_magazine_model != model_index || stereo.reload_magazine_weapon != weapon)
+	{
+		short name;
+		stereo.reload_magazine_model = model_index;
+		stereo.reload_magazine_weapon = weapon;
+		stereo.reload_magazine_node = NONE;
+		for (name = 0; name < NUMBEROF(names) && stereo.reload_magazine_node == NONE; name++)
+		{
+			index = hand_node_find(model, names[name]);
+			if (index > 0)
+				stereo.reload_magazine_node = index;
+		}
+	}
+	root = stereo.reload_magazine_node;
+	if (root == NONE || stereo.reload_weapon != weapon || !stereo.reload_ejected)
+		return;
+	if ((stereo.reload_spent_held || stereo.reload_held) && stereo.support_pose_valid)
+	{
+		real_matrix4x3 placement = stereo.support_pose, inverse, move;
+
+		if (stereo.weapon_mirrored)
+			negate_vector3d(&placement.left, &placement.left);
+		point_from_line3d(&placement.position, &placement.forward, .08f / METRES_PER_WORLD_UNIT,
+			&placement.position);
+		matrix4x3_inverse(&nodes[root], &inverse);
+		matrix4x3_multiply(&placement, &inverse, &move);
+		for (index = root; index < model->nodes.count; index++)
+			if (hand_node_descends(model, index, root))
+				matrix4x3_multiply(&move, &nodes[index], &nodes[index]);
+	}
+	else
+	{
+		for (index = root; index < model->nodes.count; index++)
+		{
+			if (hand_node_descends(model, index, root))
+			{
+				if (stereo.reload_spent_removed)
+					nodes[index].scale = 0.f;
+				else
+					point_from_line3d(&nodes[index].position, &stereo.weapon_camera.up,
+						-.04f / METRES_PER_WORLD_UNIT, &nodes[index].position);
+			}
+		}
+	}
+}
+
+boolean vr_render_reload_blocks_fire(void)
+{
+	return stereo.reload_ejected || stereo.reload_pending;
+}
+
 void vr_render_weapon_draw_begin(void)
 {
 	xgpu_openxr_mirrored_draws(stereo.active && stereo.eye != NONE &&
@@ -613,6 +1013,24 @@ void vr_render_weapon_draw_end(void)
 boolean vr_render_eye_pass(void)
 {
 	return stereo.active && stereo.eye != NONE;
+}
+
+void vr_render_hud_begin(void)
+{
+	if (vr_render_eye_pass() && stereo.hud_fit_valid)
+		xgpu_openxr_hud_transform(stereo.hud_transform[stereo.eye]);
+}
+
+void vr_render_hud_end(void)
+{
+	if (vr_render_eye_pass() && stereo.hud_fit_valid)
+		xgpu_openxr_hud_transform(NULL);
+}
+
+boolean vr_render_weapon_visible(void)
+{
+	return !stereo.cinematic && (!vr_render_eye_pass() ||
+		!stereo.weapon_tracking_required || stereo.weapon_camera_valid);
 }
 
 boolean vr_render_weapon_camera(struct render_camera *camera)
@@ -717,19 +1135,22 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	struct vr_openxr_frame frame;
 	struct render_camera base;
 	short eye;
+	boolean cinematic = cinematic_in_progress();
 
 	stereo.active = FALSE;
+	stereo.cinematic = FALSE;
 	stereo.listener_valid = FALSE;
 	stereo.weapon_camera_valid = FALSE;
 	stereo.reticle_checked = stereo.reticle_scoped = FALSE;
 	stereo.eye = NONE;
 	*prepared = windows;
-	if (!xgpu_openxr_frame_begin(&frame))
+	if (!xgpu_openxr_frame_begin(&frame, cinematic))
 	{
 		stereo.snap_armed = FALSE;
 		controller_support_reset();
 		return count;
 	}
+	stereo.cinematic = cinematic;
 	if (!frame.focused || !frame.hand[0].grip.valid || !frame.hand[1].grip.valid)
 		controller_support_reset();
 	if (!frame.focused)
@@ -757,6 +1178,8 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	if (!stereo.origin_valid || stereo.reference_serial != frame.reference_serial)
 		recenter(&frame);
 	base = windows[0].render_camera;
+	stereo.hud_fit_valid = hud_view_fit(&frame, base.viewport_bounds.x1 - base.viewport_bounds.x0,
+		base.viewport_bounds.y1 - base.viewport_bounds.y0, stereo.hud_transform);
 	if (windows[0].local_player_index == 0)
 	{
 		if (frame.focused && stereo.aim_synced)
@@ -1084,8 +1507,8 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	float hand_point[3], pointing[3], vertical[3];
 	long weapon_index, now;
 	int hand = vr_openxr_weapon_hand(), offhand = 1 - hand, axis;
-	real squeeze;
-	boolean tube;
+	real squeeze, stick;
+	boolean tube, magazine_visible;
 	char const *name;
 
 	if (local != 0) return;
@@ -1137,31 +1560,35 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	}
 	if (!stereo.reload_well_valid || stereo.reload_well_weapon != weapon_index || stereo.reload_well_hand != hand ||
 		(unsigned long)now - (unsigned long)stereo.reload_well_tick > 4) goto unavailable;
+	magazine_visible = stereo.reload_magazine_weapon == weapon_index && stereo.reload_magazine_node != NONE;
+	if (magazine_visible)
+	{
+		/* OpenH1 vr.c::reload_update uses a distinct stick-down edge so
+		   the ordinary reload button remains the native fallback. */
+		stick = frame.hand[vr_openxr_turn_hand()].stick[1];
+		if (stick > -.3f)
+			stereo.reload_eject_armed = TRUE;
+		else if (stereo.reload_eject_armed && stick < -.7f)
+		{
+			stereo.reload_eject_armed = FALSE;
+			if (!stereo.reload_ejected)
+			{
+				stereo.reload_ejected = TRUE;
+				vr_openxr_haptic(hand, .3f, .025f);
+			}
+		}
+	}
 	if (squeeze <= 0.3f)
 	{
+		if (stereo.reload_spent_held)
+			stereo.reload_spent_removed = TRUE;
+		stereo.reload_spent_held = FALSE;
 		stereo.reload_armed = TRUE;
 		stereo.reload_held = FALSE;
 		return;
 	}
-	if (stereo.reload_armed && squeeze > 0.6f)
-	{
-		stereo.reload_armed = FALSE;
-		if (stereo.support_held) return;
-		for (axis = 0; axis < 3; axis++)
-			hand_point[axis] = frame.hand[offhand].grip.position[axis] -
-				(frame.eye[0].position[axis] + frame.eye[1].position[axis]) * 0.5f;
-		name = tag_get_name(weapon->definition_index);
-		tube = name && (strstr(name, "rocket") || strstr(name, "fuel rod") || strstr(name, "plasma_cannon"));
-		relative.i = hand_point[0] * stereo.yaw_sin - hand_point[2] * stereo.yaw_cos - pouch[tube][0];
-		relative.j = (hand_point[0] * stereo.yaw_cos + hand_point[2] * stereo.yaw_sin) *
-			(offhand ? 1.f : -1.f) - pouch[tube][1];
-		relative.k = hand_point[1] - pouch[tube][2];
-		if (!(magnitude_squared3d(&relative) <= pouch[tube][3] * pouch[tube][3])) return;
-		stereo.reload_held = TRUE;
-		vr_openxr_haptic(offhand, 0.35f, 0.03f);
+	if (!(stereo.reload_armed && squeeze > .6f) && !stereo.reload_held)
 		return;
-	}
-	if (!stereo.reload_held) return;
 	controller_weapon_forward(&frame, pointing);
 	quaternion_rotate(frame.hand[hand].aim.orientation, xr_up, vertical);
 	forward = (real_vector3d){ pointing[0], pointing[1], pointing[2] };
@@ -1177,8 +1604,39 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	insertion.i = dot_product3d(&relative, &right) - stereo.reload_well.i;
 	insertion.j = dot_product3d(&relative, &up) - stereo.reload_well.j;
 	insertion.k = dot_product3d(&relative, &forward) - stereo.reload_well.k;
+	if (stereo.reload_armed && squeeze > 0.6f)
+	{
+		real_vector3d spent = insertion;
+
+		stereo.reload_armed = FALSE;
+		if (stereo.support_held) return;
+		spent.j += .04f;
+		if (stereo.reload_ejected && !stereo.reload_spent_removed &&
+			magnitude_squared3d(&spent) < .07f * .07f)
+		{
+			stereo.reload_spent_held = TRUE;
+			vr_openxr_haptic(offhand, .35f, .03f);
+			return;
+		}
+		for (axis = 0; axis < 3; axis++)
+			hand_point[axis] = frame.hand[offhand].grip.position[axis] -
+				(frame.eye[0].position[axis] + frame.eye[1].position[axis]) * 0.5f;
+		name = tag_get_name(weapon->definition_index);
+		tube = name && (strstr(name, "rocket") || strstr(name, "fuel rod") || strstr(name, "plasma_cannon"));
+		relative.i = hand_point[0] * stereo.yaw_sin - hand_point[2] * stereo.yaw_cos - pouch[tube][0];
+		relative.j = (hand_point[0] * stereo.yaw_cos + hand_point[2] * stereo.yaw_sin) *
+			(offhand ? 1.f : -1.f) - pouch[tube][1];
+		relative.k = hand_point[1] - pouch[tube][2];
+		if (!(magnitude_squared3d(&relative) <= pouch[tube][3] * pouch[tube][3])) return;
+		stereo.reload_held = TRUE;
+		if (magazine_visible)
+			stereo.reload_ejected = stereo.reload_spent_removed = TRUE;
+		vr_openxr_haptic(offhand, 0.35f, 0.03f);
+		return;
+	}
 	if (!(magnitude_squared3d(&insertion) < 0.07f * 0.07f)) return;
 	stereo.reload_held = FALSE;
+	stereo.reload_ejected = FALSE;
 	stereo.reload_pending = TRUE;
 	stereo.reload_press_tick = now;
 	*flags |= FLAG(_unit_control_weapon_reload_bit);

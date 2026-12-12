@@ -7,6 +7,7 @@
  * and Forerunner's existing Vulkan device.
  */
 #include <windows.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "vr_openxr_vulkan.h"
@@ -38,6 +39,9 @@ XR_FUNCTIONS(DECLARE_XR)
 static PFN_xrGetInstanceProcAddr get_xr_proc;
 static PFN_xrCreateInstance xrCreateInstance;
 static PFN_xrEnumerateInstanceExtensionProperties xrEnumerateInstanceExtensionProperties;
+static PFN_xrCreateHandTrackerEXT xrCreateHandTrackerEXT;
+static PFN_xrDestroyHandTrackerEXT xrDestroyHandTrackerEXT;
+static PFN_xrLocateHandJointsEXT xrLocateHandJointsEXT;
 
 enum xr_action
 {
@@ -56,6 +60,10 @@ static struct
 	XrSession session;
 	XrSessionState state;
 	XrSpace space, view_space, aim[2], grip[2];
+	int hand_tracking;
+	XrHandTrackerEXT hand_tracker[2];
+	float finger_curl[2][5];
+	unsigned int finger_valid[2];
 	XrActionSet action_set;
 	XrAction actions[NUMBER_OF_ACTIONS];
 	XrPath hands[2];
@@ -76,6 +84,7 @@ static struct
 	int vive_wand[2], pad_armed[2];
 	unsigned int pad_button[2];
 	unsigned int submitted_layers;
+	int cinematic_presented;
 } vr;
 
 static int check(XrResult result, const char *operation)
@@ -103,6 +112,7 @@ void vr_openxr_vulkan_shutdown(void)
 		vr_openxr_frame_end(_vr_layer_none, 0.0f);
 	for (eye = 0; eye < 2; eye++)
 	{
+		if (vr.hand_tracker[eye]) xrDestroyHandTrackerEXT(vr.hand_tracker[eye]);
 		if (vr.aim[eye]) xrDestroySpace(vr.aim[eye]);
 		if (vr.grip[eye]) xrDestroySpace(vr.grip[eye]);
 		if (vr.swapchain[eye]) xrDestroySwapchain(vr.swapchain[eye]);
@@ -121,6 +131,9 @@ void vr_openxr_vulkan_shutdown(void)
 	get_xr_proc = NULL;
 	xrCreateInstance = NULL;
 	xrEnumerateInstanceExtensionProperties = NULL;
+	xrCreateHandTrackerEXT = NULL;
+	xrDestroyHandTrackerEXT = NULL;
+	xrLocateHandJointsEXT = NULL;
 }
 
 static int prepare(void)
@@ -128,7 +141,7 @@ static int prepare(void)
 	XrInstanceCreateInfo create = { XR_TYPE_INSTANCE_CREATE_INFO };
 	XrSystemGetInfo system = { XR_TYPE_SYSTEM_GET_INFO };
 	XrExtensionProperties *extensions = NULL;
-	const char *extension = XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME;
+	const char *enabled[] = { XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME, XR_EXT_HAND_TRACKING_EXTENSION_NAME };
 	uint32_t count = 0, index;
 	int found = 0;
 
@@ -154,7 +167,10 @@ static int prepare(void)
 	for (index = 0; index < count; index++) extensions[index].type = XR_TYPE_EXTENSION_PROPERTIES;
 	if (!check(xrEnumerateInstanceExtensionProperties(NULL, count, &count, extensions), "read extensions")) goto failed;
 	for (index = 0; index < count; index++)
-		if (!strcmp(extensions[index].extensionName, extension)) found = 1;
+	{
+		if (!strcmp(extensions[index].extensionName, enabled[0])) found = 1;
+		if (!strcmp(extensions[index].extensionName, enabled[1])) vr.hand_tracking = 1;
+	}
 	free(extensions);
 	extensions = NULL;
 	if (!found)
@@ -165,14 +181,27 @@ static int prepare(void)
 	strcpy(create.applicationInfo.applicationName, "Forerunner");
 	strcpy(create.applicationInfo.engineName, "Forerunner OpenCE");
 	create.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
-	create.enabledExtensionCount = 1;
-	create.enabledExtensionNames = &extension;
+	create.enabledExtensionCount = vr.hand_tracking ? 2 : 1;
+	create.enabledExtensionNames = enabled;
 	if (!check(xrCreateInstance(&create, &vr.instance), "create instance")) goto failed;
 #define LOAD_XR(name) if (XR_FAILED(get_xr_proc(vr.instance, #name, (PFN_xrVoidFunction *)&name)) || !name) goto failed;
 	XR_FUNCTIONS(LOAD_XR)
 #undef LOAD_XR
 	system.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
 	if (!check(xrGetSystem(vr.instance, &system, &vr.system), "select headset")) goto failed;
+	if (vr.hand_tracking)
+	{
+		PFN_xrGetSystemProperties properties = NULL;
+		XrSystemHandTrackingPropertiesEXT tracking = { XR_TYPE_SYSTEM_HAND_TRACKING_PROPERTIES_EXT };
+		XrSystemProperties result = { XR_TYPE_SYSTEM_PROPERTIES, &tracking };
+		vr.hand_tracking =
+			XR_SUCCEEDED(get_xr_proc(vr.instance, "xrGetSystemProperties", (PFN_xrVoidFunction *)&properties)) &&
+			properties && XR_SUCCEEDED(properties(vr.instance, vr.system, &result)) && tracking.supportsHandTracking &&
+			XR_SUCCEEDED(get_xr_proc(vr.instance, "xrCreateHandTrackerEXT", (PFN_xrVoidFunction *)&xrCreateHandTrackerEXT)) &&
+			XR_SUCCEEDED(get_xr_proc(vr.instance, "xrDestroyHandTrackerEXT", (PFN_xrVoidFunction *)&xrDestroyHandTrackerEXT)) &&
+			XR_SUCCEEDED(get_xr_proc(vr.instance, "xrLocateHandJointsEXT", (PFN_xrVoidFunction *)&xrLocateHandJointsEXT)) &&
+			xrCreateHandTrackerEXT && xrDestroyHandTrackerEXT && xrLocateHandJointsEXT;
+	}
 	vr.requirements.type = XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN2_KHR;
 	if (!check(xrGetVulkanGraphicsRequirements2KHR(vr.instance, vr.system, &vr.requirements),
 		"Vulkan graphics requirements")) goto failed;
@@ -448,6 +477,18 @@ void vr_openxr_vulkan_bind(VkInstance instance, VkPhysicalDevice physical, VkDev
 	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
 	if (!check(xrCreateReferenceSpace(vr.session, &space, &vr.view_space), "create view space") ||
 		!actions_create() || !swapchains_create()) goto failed;
+	if (vr.hand_tracking)
+	{
+		int hand;
+		for (hand = 0; hand < 2; hand++)
+		{
+			XrHandTrackerCreateInfoEXT tracker = { XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT };
+			tracker.hand = hand ? XR_HAND_RIGHT_EXT : XR_HAND_LEFT_EXT;
+			tracker.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
+			if (XR_FAILED(xrCreateHandTrackerEXT(vr.session, &tracker, &vr.hand_tracker[hand])))
+				vr.hand_tracker[hand] = XR_NULL_HANDLE;
+		}
+	}
 	platform_log("OpenXR: Vulkan session and gameplay actions created");
 	return;
 failed:
@@ -506,12 +547,76 @@ static void wand_pad_input(struct vr_openxr_hand *hand, int touch, int click_act
 	if (!touch || !valid || clicked) hand->stick[0] = hand->stick[1] = 0.f;
 }
 
+/* Convert each reported finger's bend to the avatar's existing curl input.
+ * Joint poses remain local to rendering. Controller actions still own input. */
+static unsigned int track_finger_curls(int hand, float curls[5])
+{
+	static const XrHandJointEXT joints[5][3] = {
+		{ XR_HAND_JOINT_INDEX_PROXIMAL_EXT, XR_HAND_JOINT_INDEX_INTERMEDIATE_EXT, XR_HAND_JOINT_INDEX_DISTAL_EXT },
+		{ XR_HAND_JOINT_MIDDLE_PROXIMAL_EXT, XR_HAND_JOINT_MIDDLE_INTERMEDIATE_EXT, XR_HAND_JOINT_MIDDLE_DISTAL_EXT },
+		{ XR_HAND_JOINT_RING_PROXIMAL_EXT, XR_HAND_JOINT_RING_INTERMEDIATE_EXT, XR_HAND_JOINT_RING_DISTAL_EXT },
+		{ XR_HAND_JOINT_LITTLE_PROXIMAL_EXT, XR_HAND_JOINT_LITTLE_INTERMEDIATE_EXT, XR_HAND_JOINT_LITTLE_DISTAL_EXT },
+		{ XR_HAND_JOINT_THUMB_METACARPAL_EXT, XR_HAND_JOINT_THUMB_PROXIMAL_EXT, XR_HAND_JOINT_THUMB_DISTAL_EXT }
+	};
+	XrHandJointsLocateInfoEXT locate = { XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT };
+	XrHandJointLocationsEXT result = { XR_TYPE_HAND_JOINT_LOCATIONS_EXT };
+	XrHandJointLocationEXT locations[XR_HAND_JOINT_COUNT_EXT];
+	unsigned int valid = 0;
+	int index;
+
+	if (!vr.hand_tracker[hand])
+		return 0;
+	locate.baseSpace = vr.space;
+	locate.time = vr.frame.predictedDisplayTime;
+	result.jointCount = XR_HAND_JOINT_COUNT_EXT;
+	result.jointLocations = locations;
+	if (xrLocateHandJointsEXT(vr.hand_tracker[hand], &locate, &result) != XR_SUCCESS || !result.isActive)
+		return 0;
+	for (index = 0; index < 5; index++)
+	{
+		const XrHandJointLocationEXT *a = &locations[joints[index][0]];
+		const XrHandJointLocationEXT *b = &locations[joints[index][1]];
+		const XrHandJointLocationEXT *c = &locations[joints[index][2]];
+		XrVector3f start, end;
+		float denom, dot;
+
+		if (!(a->locationFlags & b->locationFlags & c->locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT))
+			continue;
+		start.x = b->pose.position.x - a->pose.position.x;
+		start.y = b->pose.position.y - a->pose.position.y;
+		start.z = b->pose.position.z - a->pose.position.z;
+		end.x = c->pose.position.x - b->pose.position.x;
+		end.y = c->pose.position.y - b->pose.position.y;
+		end.z = c->pose.position.z - b->pose.position.z;
+		denom = sqrtf((start.x * start.x + start.y * start.y + start.z * start.z) *
+			(end.x * end.x + end.y * end.y + end.z * end.z));
+		if (!(denom > 0.000001f) || !isfinite(denom))
+			continue;
+		dot = (start.x * end.x + start.y * end.y + start.z * end.z) / denom;
+		if (!isfinite(dot))
+			continue;
+		curls[index] = dot <= 0.f ? 1.f : dot >= 1.f ? 0.f : acosf(dot) * 0.63661977f;
+		valid |= 1u << index;
+	}
+	return valid;
+}
+
+unsigned int vr_openxr_finger_curls(int hand, float curls[5])
+{
+	if (hand < 0 || hand > 1 || !curls || vr.state != XR_SESSION_STATE_FOCUSED)
+		return 0;
+	memcpy(curls, vr.finger_curl[hand], sizeof(vr.finger_curl[hand]));
+	return vr.finger_valid[hand];
+}
+
 static void input_read(struct vr_openxr_frame *frame, int locate_poses)
 {
 	XrActiveActionSet active = { vr.action_set, XR_NULL_PATH };
 	XrActionsSyncInfo sync = { XR_TYPE_ACTIONS_SYNC_INFO };
 	int hand, action;
 
+	if (locate_poses)
+		vr.finger_valid[0] = vr.finger_valid[1] = 0;
 	if (!frame->focused)
 	{
 		vr.pad_armed[0] = vr.pad_armed[1] = 0;
@@ -573,6 +678,8 @@ static void input_read(struct vr_openxr_frame *frame, int locate_poses)
 		{
 			locate_hand(vr.aim[hand], vr.actions[_action_aim], vr.hands[hand], &frame->hand[hand].aim);
 			locate_hand(vr.grip[hand], vr.actions[_action_grip], vr.hands[hand], &frame->hand[hand].grip);
+			if (frame->hand[hand].grip.valid)
+				vr.finger_valid[hand] = track_finger_curls(hand, vr.finger_curl[hand]);
 		}
 	}
 }
@@ -823,11 +930,11 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		end.layerCount = 1;
 		end.layers = &layer;
 	}
-	else if (mode == _vr_layer_menu && !vr.unavailable && vr.frame.shouldRender &&
+	else if ((mode == _vr_layer_menu || mode == _vr_layer_cinematic) && !vr.unavailable && vr.frame.shouldRender &&
 		vr.view_space && menu_aspect > 0.0f && vr.released[0] && !vr.owned[0] && !vr.owned[1])
 	{
 		/* OpenH1's head-locked quad approach, using the existing left image
-		   only while native menus own the frame. No second UI renderer. */
+		   when native menus or cinematics own the frame. */
 		menu.space = vr.view_space;
 		menu.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
 		menu.subImage.swapchain = vr.swapchain[0];
@@ -842,10 +949,21 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		end.layers = &layer;
 	}
 	if (!check(xrEndFrame(vr.session, &end), "end frame")) vr.unavailable = 1;
-	else if (end.layerCount && !(vr.submitted_layers & (1u << mode)))
+	else if (end.layerCount)
 	{
-		vr.submitted_layers |= 1u << mode;
-		platform_log("OpenXR: first %s layer submitted", mode == _vr_layer_stereo ? "stereo" : "menu");
+		if (!(vr.submitted_layers & (1u << mode)))
+		{
+			vr.submitted_layers |= 1u << mode;
+			platform_log("OpenXR: first %s layer submitted", mode == _vr_layer_stereo ? "stereo" :
+				mode == _vr_layer_cinematic ? "cinematic" : "menu");
+		}
+		if (mode == _vr_layer_cinematic)
+			vr.cinematic_presented = 1;
+		else if (mode == _vr_layer_stereo && vr.cinematic_presented)
+		{
+			vr.cinematic_presented = 0;
+			platform_log("OpenXR: stereo resumed after cinematic");
+		}
 	}
 	vr.frame_begun = 0;
 }

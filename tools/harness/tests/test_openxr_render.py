@@ -31,13 +31,14 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', ['pipeline', 'formats', 'reuse-resize', 'off-menu', 'allocation-failure',
-                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view'])
+                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic'])
 def test_eye_lifecycle(case):
     status, output = run(build('openxr_render', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('bg_openxr.menu_requested = input.menus || cinematic;', 'bg_openxr.menu_requested = input.menus;'), 'cinematic'),
     (('samples = bg_openxr.draw_target ? bg_openxr.draw_target->samples : 0;', 'samples = 0;'), 'pipeline'),
     (('if (bg_openxr.current && data == bg_openxr.current->target.data)\n\t\treturn bg_openxr.draw_target;',
       'if (bg_openxr.current && data == bg_openxr.current->target.data)\n\t\treturn &bg_openxr.current->target;'), 'pipeline'),

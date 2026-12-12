@@ -61,7 +61,7 @@ source provenance.
 | Campaign scripts, cinematics and insertion | Partially verified. Stock Silent Cartographer passed host-controlled LAN checkpoint restoration and same-level restart. Authored insertions use native HaloScript, recorded flight and seat state. The stock B30 opening and checkpoint workflow have LAN evidence. Two native profiles also saved stock A10 Normal completion in a controlled co-op transition to A30. Black Echo 85ece60a passed isolated two-peer camera and dialogue playback and the host's native Marine animation. The guest needs a bound Delta account with profile sharing to Deploy. Guest animation, authored checkpoint and objective replay, ordinary full-campaign transitions and the Black Echo sequel remain open. |
 | Cooperative AI and multiplayer | Partially verified. Host-authoritative encounters, combat, deferred BSP patrol orders and bounded LAN matches have native evidence. Late join across additional modes, mixed-runtime sessions and 128-player load need separate acceptance. |
 | Forge and Spark | Partially verified. Private native LAN placement, HMV readback, Undo and Redo passed for a fixed stock object. Spark desktop launch and stop also passed independently. A Spark-authored door opened, closed and let both LAN peers cross on exact Owner Review Arena. Multi-object authoring, broader peer dependency readiness and equivalent live Forge editing remain open. |
-| VR | Partially implemented. Windows64 OpenXR builds, input/stereo fixtures and desktop fallback pass. A physical SteamVR Vive with Index controllers reached local Derelict stereo gameplay and verified headset-relative walking with independent weapon aim, with a bounded engine frame-timing capture. Vive wand input, opt-in grip pickup, two-handed bracing, shoulder/hip draw, physical crouch and tracked magazine reload have focused input coverage. Physical magazine insertion, Vive wand and Quest Touch play, independent hand posing and finger joints, first-person holster visuals, physical vehicle controls, mixed desktop/VR, two tracked peers and compositor pacing remain open. |
+| VR | Partially implemented. A physical Vive with Index controllers reached stock Derelict gameplay and verified headset-relative walking and independent aim. Stock A30 passed automated mixed desktop/SteamVR LAN on one PC, including cinematic quad submission, stereo resumption and a bounded compositor pacing sample. Independent support-hand posing, individual OpenXR curls with controller fallback, and tracked magazine ejection and insertion passed focused checks. Physical weapon fit and reload, Vive wand and Quest Touch play, first-person holster visuals, physical vehicle controls, two independently tracked peers and sustained headset pacing remain open. [Stock A30 evidence](TEST_EVIDENCE.md#stock-silent-cartographer-vr-interactions-and-mixed-lan). |
 | Legacy maps and native modding | Partially verified on exact Xbox, PC/CE and MCC fixtures. Keep their native loaders and resource banks distinct. OpenSauce memory-upgrade caches and extended model, script and material support need independent admission and evidence. Halo Content Evolved's importer and export writers are upstream references. |
 | Firefight | Verified for bounded stock and Spark-authored cooperative matches. Runtime Waves also passed an eight-to-twelve-enemy LAN escalation, resupply, defeat, restart and victory. Larger waves, broader objectives and rules, and reconnects remain open. |
 | Zombie Apocalypse | The legacy carrier-driven MCC13 conversion passed a pinned cooperative round. The separate 3de182c7 Enhanced cache passed two-peer combat and victory at 400 points with the original pistol. The exact 4f916e2b Enhanced run also passed original-weapon resupply and both restart outcomes. The native melee cue reached the final mix on a separate exact cache. Broader rules and original Demo parity remain open. |
@@ -76,11 +76,16 @@ and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and a
 
 ## Owner verification
 
-- **Tracked VR.** On two independent PCs, play a cooperative session with
-  the Vive, Index Knuckles and Quest Touch profiles. Swap host and guest
-  roles. Check aim, movement, physical and button crouch, pickup,
-  weapon switching, combat and one recoverable disconnect. Record
-  frame times and missed submissions. Include a desktop peer.
+- **Tracked VR.** Play stock A30 with a Vive and Index controllers through
+  the cinematic into combat. Check binocular health and ammo, headset-relative
+  movement, one-handed pistol aim, independent fingers, support-hand release
+  and regrip, holster draw and weapon switching. On the pistol or assault
+  rifle, eject and remove the magazine, take one from the hip and insert it.
+  Check a native vehicle seat and recovery from a tracking interruption.
+  Repeat representative controls with Vive wands and Quest Touch. Use two
+  independently tracked players, swap host and guest and include a desktop
+  peer. Capture application and compositor CPU/GPU frame times, presented,
+  dropped and reprojected frames against each headset's target refresh.
 - **Integrated authored gameplay.** Use Spark's matching cache receipts
   for occupied Pelican and Spirit runs through reboarding and a second
   bank. Traverse the repaired MegaWorld seams in vehicles while another
