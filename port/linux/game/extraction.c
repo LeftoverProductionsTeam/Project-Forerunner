@@ -2549,12 +2549,50 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 	return "Deployment started.";
 }
 
+static void extraction_squad_choose(struct extraction_run *run, struct player_datum const *player,
+	short squad, boolean in_hub);
+
+/* The selector is still the authored squad binding. Its location scopes the
+ * choice to this faction without requiring a second interaction. */
+static boolean extraction_hub_squad_available(short faction, short squad)
+{
+	short bsp, zone, name;
+	long object;
+	struct control_datum const *control;
+
+	if (!extraction.separate_hubs || !VALID_INDEX(faction, 2) ||
+		!VALID_INDEX(squad, NUMBEROF(extraction.squads))) return FALSE;
+	bsp = extraction.faction_hub_bsps[faction];
+	zone = extraction.faction_hubs[faction];
+	name = extraction.squads[squad].name;
+	if (bsp == NONE || zone == NONE || name == NONE) return FALSE;
+	object = object_index_from_name_index(name);
+	control = control_try_and_get(object);
+	return control && control->object.name_index == name && object_get_regional_bsp(object) == bsp &&
+		scenario_trigger_volume_test_point(zone, &control->object.position) && device_can_change_position(object);
+}
+
 static char const *extraction_apply_gear_action(struct extraction_run *run, long unit, unsigned long generation,
 	enum extraction_terminal_action action, long index, short grenade_type)
 {
 	char const *message;
 	if (!gear_ready_at_hub(&run->gear)) return "Terminal unavailable. Gear kept.";
 	if (run->gear.record.generation != generation) return "Stash changed. Review the updated list.";
+	if (action == _extraction_terminal_squad)
+	{
+		struct player_datum const *player = player_try_and_get(run->player);
+		short faction = player ? extraction_faction((short)player->team_index) : NONE;
+		short previous = run->squad;
+
+		if (!player || player->unit_index != unit || !VALID_INDEX(faction, 2) ||
+			!VALID_INDEX(index, NUMBEROF(extraction.squads)) || !extraction_in_faction_hub(faction, unit) ||
+			extraction_faction(unit_get(unit)->object.owner_team_index) != faction ||
+			!extraction_hub_squad_available(faction, (short)index))
+			return "Squad unavailable at this base.";
+		extraction_squad_choose(run, player, (short)index, TRUE);
+		if (run->squad == previous) return "Squad unchanged. Check the operation status.";
+		return run->squad == NONE ? "Squad left." : "Squad joined.";
+	}
 	if (action == _extraction_terminal_supply_buy || action == _extraction_terminal_supply_cancel)
 	{
 		struct player_datum const *player = player_try_and_get(run->player);
@@ -2619,9 +2657,16 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	struct player_datum const *player = player_try_and_get(run->player);
 	short faction = player ? extraction_faction((short)player->team_index) : NONE;
 	short index, type, consumables = extraction_owns_map() ? 4 : 2;
+	short squads[EXTRACTION_SQUADS], squad_count = 0;
 	short first_supply = _extraction_bank_first_weapon + record->count + consumables;
 	boolean supplies = VALID_INDEX(faction, NUMBEROF(extraction_supply_orders)) && extraction_supply_orders[faction].enabled;
+	short first_squad = first_supply + (supplies ? EXTRACTION_SUPPLY_PRODUCTS + 1 : 0);
 	long now = game_time_get();
+
+	for (index = 0; index < EXTRACTION_SQUADS; index++)
+		if (extraction_hub_squad_available(faction, index)) squads[squad_count++] = index;
+	if (run->hud_bank.row >= first_squad + squad_count)
+		run->hud_bank.row = _extraction_bank_summary;
 
 	if (unit_get(unit)->object.parent_object_index != NONE)
 	{
@@ -2717,8 +2762,18 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 			run->hud_bank.row = 0;
 		}
 	}
-	else if (!choose) run->hud_bank.row = (run->hud_bank.row + 1) %
-		(first_supply + (supplies ? EXTRACTION_SUPPLY_PRODUCTS + 1 : 0));
+	else if (!choose)
+	{
+		short row = run->hud_bank.row + 1;
+		/* Show squad choices before the variable-length stash and store. */
+		if (squad_count && row == _extraction_bank_first_weapon) row = first_squad;
+		else if (squad_count && row == first_squad + squad_count) row = _extraction_bank_first_weapon;
+		else if (row == first_squad) row = _extraction_bank_summary;
+		run->hud_bank.row = row;
+	}
+	else if (run->hud_bank.row >= first_squad)
+		feedback = extraction_apply_gear_action(run, unit, run->hud_bank.generation, _extraction_terminal_squad,
+			squads[run->hud_bank.row - first_squad], NONE);
 	else if (supplies && run->hud_bank.row >= first_supply)
 	{
 		if (run->hud_bank.row == first_supply + EXTRACTION_SUPPLY_PRODUCTS)
@@ -2805,7 +2860,14 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	}
 	index = run->hud_bank.row - _extraction_bank_first_weapon;
 	type = index - record->count;
-	if (supplies && run->hud_bank.row >= first_supply)
+	if (run->hud_bank.row >= first_squad)
+	{
+		short squad = squads[run->hud_bank.row - first_squad];
+		snprintf(title, sizeof(title), "%s Squad %02d", run->squad == squad ? "Leave" : "Join", squad + 1);
+		extraction_tell(run, "Use: next | Reload/Light + Use: select");
+		if (feedback) extraction_tell(run, feedback);
+	}
+	else if (supplies && run->hud_bank.row >= first_supply)
 	{
 		short product = run->hud_bank.row - first_supply;
 		if (VALID_INDEX(product, EXTRACTION_SUPPLY_PRODUCTS))
@@ -3189,23 +3251,9 @@ static void extraction_squad_choose(struct extraction_run *run, struct player_da
 static short extraction_hub_default_squad(short faction)
 {
 	short squad, result = NONE;
-	short bsp, zone;
-	if (!extraction.separate_hubs || !VALID_INDEX(faction, 2)) return NONE;
-	bsp = extraction.faction_hub_bsps[faction];
-	zone = extraction.faction_hubs[faction];
-	if (bsp == NONE || zone == NONE) return NONE;
 	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
 	{
-		short name = extraction.squads[squad].name;
-		long object;
-		struct control_datum const *control;
-		if (name == NONE) continue;
-		object = object_index_from_name_index(name);
-		control = control_try_and_get(object);
-		if (!control || control->object.name_index != name ||
-			object_get_regional_bsp(object) != bsp ||
-			!scenario_trigger_volume_test_point(zone, &control->object.position) ||
-			!device_can_change_position(object)) continue;
+		if (!extraction_hub_squad_available(faction, squad)) continue;
 		if (result != NONE) return NONE;
 		result = squad;
 	}
@@ -3686,10 +3734,9 @@ static short extraction_hub_control(short name, short *faction)
 				*faction = side;
 				return service;
 			}
-		/* The lobby selects factions in regional multiplayer. An older
-		 * separate-hub map can use its briefing terminal as the gear bank. */
+		/* The lobby assigns factions in multiplayer. The faction control is the
+		 * main terminal even on caches that also have legacy service controls. */
 		if (extraction.separate_hubs && global_scenario->type == _scenario_type_multiplayer &&
-			extraction.loadout_name == NONE && extraction.hub_controls[side][_extraction_hub_loadout_control] == NONE &&
 			name == extraction.faction_names[side])
 		{
 			*faction = side;
@@ -3762,18 +3809,7 @@ static wchar_t const *extraction_regional_control_prompt(short name_index)
 		if (!strcmp(binding->name, extraction_ground_call_names[faction]))
 			return extraction_ground_call_prompt;
 		if (!strcmp(binding->name, faction ? "extraction_covenant" : "extraction_unsc"))
-		{
-			short index;
-			for (index = 0; index < MIN(global_scenario->object_names.count, SHORT_MAX); index++)
-			{
-				struct scenario_object_name const *other =
-					TAG_BLOCK_GET_ELEMENT(&global_scenario->object_names, index, struct scenario_object_name);
-				if (!strcmp(other->name, extraction_hub_control_names[faction][_extraction_hub_loadout_control]) ||
-					!strcmp(other->name, "extraction_loadout"))
-					return extraction_faction_briefing_prompts[faction];
-			}
 			return extraction_hub_prompts[_extraction_hub_loadout_control];
-		}
 	}
 	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
 	{
@@ -3869,8 +3905,13 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 {
 	struct extraction_run *run = extraction_terminal_run(player, unit, control);
 	struct game_modes_inventory loadout;
-	short index;
+	short index, faction;
 	if (!run) return FALSE;
+	faction = extraction_faction((short)player_get(player)->team_index);
+	view->squad_count = 0;
+	view->selected_squad = run->squad;
+	for (index = 0; index < EXTRACTION_SQUADS && view->squad_count < NUMBEROF(view->squads); index++)
+		if (extraction_hub_squad_available(faction, index)) view->squads[view->squad_count++] = index;
 	view->generation = run->gear.record.generation;
 	extraction_terminal_wallet_view(run, view);
 	view->supply_rocket_definition = view->supply_available ? extraction_supply_definition(1) : NONE;

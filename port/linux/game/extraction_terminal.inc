@@ -26,12 +26,12 @@ enum
 enum extraction_terminal_tab
 {
 	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_report, _extraction_tab_store,
-	_extraction_tab_inventory,
+	_extraction_tab_inventory, _extraction_tab_squad,
 	NUMBER_OF_EXTRACTION_TABS
 };
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_purchase, _extraction_page_deploy, _extraction_page_carried };
 
-static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE", "INVENTORY" };
+static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE", "INVENTORY", "SQUAD" };
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
 static struct
 {
@@ -235,6 +235,7 @@ static short extraction_panel_count(void)
 	if (extraction_panel.tab == _extraction_tab_stash)
 		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
+	if (extraction_panel.tab == _extraction_tab_squad) return extraction_panel.view.squad_count;
 	if (extraction_panel.tab == _extraction_tab_store) return extraction_panel_supply_rows() + extraction_panel.sale_count;
 	return 0;
 }
@@ -339,6 +340,8 @@ static void extraction_panel_choose(void)
 		extraction_panel.row = 1;
 		extraction_panel.message = NULL;
 	}
+	else if (extraction_panel.tab == _extraction_tab_squad)
+		extraction_panel_apply(_extraction_terminal_squad, extraction_panel.view.squads[row], NONE);
 	else if (extraction_panel_shows_carried())
 	{
 		struct extraction_carried_view const *carried = &extraction_panel.view.carried;
@@ -476,7 +479,7 @@ static void extraction_panel_render(void)
 	ui_style_theme(UI_THEME_BLUE);
 	ui_style_clock((unsigned int)system_milliseconds());
 	ui_style_panel(EXTRACTION_PANEL_X, EXTRACTION_PANEL_Y, EXTRACTION_PANEL_WIDTH, EXTRACTION_PANEL_HEIGHT, 1.f);
-	ui_style_text(UI_TEXT_TITLE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_Y + 9, UI_ALIGN_LEFT, "GEAR TERMINAL");
+	ui_style_text(UI_TEXT_TITLE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_Y + 9, UI_ALIGN_LEFT, "EXTRACTION TERMINAL");
 	snprintf(info, sizeof(info), "%lu CREDITS", view->credits);
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_Y + 15, UI_ALIGN_RIGHT, info);
 	ui_style_tabs(EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_TABS, 19,
@@ -509,6 +512,9 @@ static void extraction_panel_render(void)
 			view->grenades[0], view->grenades[1]);
 	else if (extraction_panel.tab == _extraction_tab_report)
 		snprintf(info, sizeof(info), "%s", view->report_title);
+	else if (extraction_panel.tab == _extraction_tab_squad)
+		snprintf(info, sizeof(info), "%s", view->squad_count ?
+			"Choose a squad for the authored operation" : "No squad choices at this base");
 	else
 		snprintf(info, sizeof(info), "%s", view->supply_available ? "Order supplies or sell recovered weapons" : "Sell recovered weapons");
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_LEFT, 119, UI_ALIGN_LEFT, info);
@@ -574,6 +580,12 @@ static void extraction_panel_render(void)
 		else if (extraction_panel.tab == _extraction_tab_deploy)
 			label = !row ? "Deploy with selected gear" : row == 1 ? "Deploy and keep the stash banked" :
 				row == 2 ? "Deploy unarmed" : "Deploy with one weapon";
+		else if (extraction_panel.tab == _extraction_tab_squad)
+		{
+			short squad = view->squads[row];
+			label = squad == view->selected_squad ? "Leave squad" : "Join squad";
+			snprintf(details, sizeof(details), "Squad %02d", squad + 1);
+		}
 		else if (extraction_panel_shows_carried() && row >= view->carried.count)
 		{
 			short type = row - view->carried.count;

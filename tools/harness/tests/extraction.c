@@ -4787,10 +4787,37 @@ int main(int argc,char **argv)
    extraction_hub_control(6,&faction)==_extraction_hub_loadout_control&&faction==1,
    "faction terminals were not used when the map lacks loadout controls");
   extraction.hub_controls[0][_extraction_hub_loadout_control]=2;
-  CHECK(extraction_hub_control(5,&faction)==NONE&&extraction_hub_control(2,&faction)==_extraction_hub_loadout_control&&faction==0,
-   "fallback overrode a dedicated loadout terminal");
+  CHECK(extraction_hub_control(5,&faction)==_extraction_hub_loadout_control&&faction==0&&
+   extraction_hub_control(2,&faction)==_extraction_hub_loadout_control&&faction==0,
+   "main terminal displaced a legacy loadout control");
   scenario.type=_scenario_type_solo;
   CHECK(extraction_hub_control(6,&faction)==NONE,"fallback displaced solo faction selection");
+ } else if(!strcmp(case_name,"gear-unified-squad")) {
+  struct extraction_run *guest=run(1);
+  extraction.separate_hubs=TRUE;
+  extraction.hub_controls[1][_extraction_hub_loadout_control]=2;
+  extraction.faction_hubs[0]=5;extraction.faction_hubs[1]=6;
+  extraction.faction_hub_bsps[0]=extraction.faction_hub_bsps[1]=fixture_unit_bsp=fixture_control_bsp=0;
+  players[1].team_index=units[1].object.owner_team_index=_game_team_covenant;
+  units[1].object.position.z=-1.f;
+  controls[5].object.name_index=9;controls[6].object.name_index=10;
+  controls[5].object.position.z=1.f;controls[6].object.position.z=-1.f;
+  controls[5].device.position_group_index=6;controls[6].device.position_group_index=7;
+  controls[5].device.power_group_index=controls[6].device.power_group_index=3;
+  device_groups[3].actual_value=1.f;
+  extraction.squads[0].name=9;extraction.squads[1].name=10;
+  touch(2,1);
+  CHECK(guest->hud_bank.page==_extraction_bank_items,"main faction terminal did not open the guest menu");
+  CHECK(!strcmp(extraction_apply_gear_action(guest,unit_handles[1],guest->gear.record.generation,
+   _extraction_terminal_squad,0,NONE),"Squad unavailable at this base.")&&guest->squad==NONE,
+   "another faction's squad was selected through the menu");
+  for(i=0;i<_extraction_bank_first_weapon;i++)touch(2,1);
+  CHECK(strstr(last_remote_notice,"Join Squad 02"),"guest menu did not list its authored squad");
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+  CHECK(guest->squad==1&&run(0)->squad==NONE&&control_updates[3]==0&&control_updates[4]==0,
+   "terminal selected the wrong player, squad or native switch");
+  touch(2,1);
+  CHECK(guest->squad==NONE,"terminal could not leave the selected squad");
  } else if(!strncmp(case_name,"gear-hud-",9)) {
   boolean split=!strcmp(case_name,"gear-hud-split");
   char const *prefix=split ? "P2 | " : "P3 | ";

@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Unified faction terminal
+
+Separate-hub multiplayer now routes the existing UNSC and Covenant
+faction anchors to the Extraction interface while keeping the legacy
+controls. The local panel and host-owned HUD offer join and leave
+actions for the native squads at that player's hub. The authored squad
+control supplies faction eligibility, and membership changes reuse native
+squad authority without toggling the selector device.
+
+Windows64 build 935a139a and 12 focused harness checks passed. They cover
+faction anchor routing, a guest choosing and leaving its eligible squad,
+cross-faction rejection, native squad locks and capacity, legacy controls
+and the prior one-weapon choice. The corrected integrated wall cache
+has not been delivered. These checks do not establish native terminal
+walk-up or either full faction loop.
+
 ## Extraction one-weapon kit
 
 Deploy with one weapon uses the first compatible selected banked weapon

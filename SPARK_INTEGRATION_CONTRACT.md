@@ -284,6 +284,17 @@ activation and waypoint alignment. Return the private map and mode
 hashes plus transform and support readback for each moved control.
 Verify ordinary walk-up, Use and menu exit for both factions.
 
+For separate-hub multiplayer, rows named `extraction_unsc` and
+`extraction_covenant` open the main faction terminal even when legacy
+Gear, Store, Deploy, Debrief and Squad controls also exist. Keep each
+anchor reachable, powered and inside its own hub volume and BSP. The
+menu offers carried inventory, stash, loadout, Deploy, Report, Store and
+authored squad selection. Existing selectors determine squad eligibility.
+Keep the internal Deploy and squad controls live, powered, usable and in
+their authored faction hub. No separate player touch is needed for those
+menu actions. Preserve legacy script identities and control settings for
+this acceptance pass. Solo faction selection retains the existing path.
+
 The local host menu reuses the map's weapon and grenade sprites. Guest
 and split-screen interaction currently use the host-authoritative HUD
 workflow. Keep that path until an equivalent per-player menu has passed
