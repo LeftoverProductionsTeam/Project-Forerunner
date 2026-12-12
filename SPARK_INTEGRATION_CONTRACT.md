@@ -884,11 +884,25 @@ build/ice-fields-exit-1031ad4e. Preserve this as a private seam
 result. The lower diagonal and the length of the new route were
 not tested on this revision.
 
-**Private traversal availability after the recall run.** Rechecked the
-1031ad4e / 2a32e762 files against the hashes above. The ordinary driver
-fixture remains available for the lower Carousel out-and-back. The
-previous one-way seam evidence covers no lower ramp travel. Preserve
-the named load line and transfers together in each new host log.
+**Lower Carousel blocked on 1031ad4e / 2a32e762.** Windows64
+`9d7f57ae0272627ecac5f120a44b44a36b7fcadaf616f481f0767b3d6b253e7d`,
+private same-machine OpenGL LAN, both logs name megaworld_ice_fields_exit.
+Guest P1 deployed in BSP 0. Host P0 entered e9520041 by Action, seat 0
+at 6390. Switch 21 reported contact_changed at 11266 and 13344.
+Realignment transferred 11→10 at 14589, then 10→3 via 19 at 21883.
+Held masks 401 then 009. The guest saw no remote replica across regions.
+The driver backed off the upper approach onto the slope, then tried to
+back down to the toe and drive up. Neither cleared the pinch. At 23400,
+seat retained, up 0.817 near (787.414,-17.360,-31.360), rear right
+bumper touched fc4c007c carousel_deck underside (depth 0.2742, normal
+0.15668,-0.18024,-0.97106) while the right rear tire touched its upper
+face (0.2599). Left rear tire touched fc290059 metal_small (0.0427)
+at scenery origin (786.823,-17.3863,-31.9523). Left rear bumper
+contacted BSP 3 surface 1 (0.0646). Check this side entry and lower
+tie-in for clearance before another run. No clean toe approach or
+round trip claimed. See build/carousel-lower-1031ad4e for pins, inputs,
+frames, named loads and transfers in host.log, guest.log and native
+contacts in host.debug.txt. No changes to physics or the upper seam.
 
 Death Island `megaworld_death_island_clear.map` matches
 `2b03f012c630bd6ab2070fdd56122ac7acdb1d4a0e0cd8428cf23fba62ba8ee1`.
