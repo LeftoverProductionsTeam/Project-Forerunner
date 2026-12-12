@@ -112,6 +112,24 @@ formation fidelity. Keep the previous longer carrier and Enhanced
 Zombie Apocalypse receipts on their exact pairs. Spark's report is
 zombie_apocalypse_restored-native-combat-readback.json.
 
+The follow-up on the same runtime and installed cache used the existing
+private LAN launcher. Both players moved, fired, reloaded, threw grenades,
+died and respawned through native gameplay. Across 181 paired snapshots
+through tick 5400, the peers matched 156 living actors, 113 moving actors,
+18 damaged actors, 78 deaths and 32 living dismounts by actor, previous
+vehicle and seat. Two guest-only dismount samples had the actor already
+alive and unseated on the host. Both were alive and unseated on the guest
+at the next sample. Formation and targeting parity with the original
+Demo, barricades and native postgame remain open on this cache.
+See build/zombie-restored-941c55ae-actor-lan/actor-readback.json and both
+pinned native logs.
+
+An additional 18 campaign level, checkpoint format and timing, and
+network compatibility checks passed. All 15 Spark discovery checks
+passed against the exact compiled executable. They cover read-only
+discovery and native capability negotiation. Live Forge editing and
+regional HREC import remain separate editor integration gates.
+
 ## Scripted Escape at the Extraction Gear Terminal
 
 The test-input keyboard now passes through the same held-key filter as
