@@ -460,6 +460,11 @@ physical guest traversal after opening. Both fixture receipts and the
 power and spawn requirements are linked in the Spark contract. The full
 reopened Spark desktop project-to-game workflow and human play remain open.
 
+Stock Battle Creek c65ac17d on Win64 7baf22c6 passed local Forge
+placement, native HMV save and confirmed restore of two different
+equipment pickups together. Multi-object peer editing remains open.
+[Local evidence](TEST_EVIDENCE.md#local-forge-two-object-save-and-restore).
+
 A remote Forge host can now undo an armed Warthog copy without treating
 its factory weapon as an occupant. On stock Blood Gulch, one connected
 guest and one late joiner received the host's Spark HMV Warthog and gun.

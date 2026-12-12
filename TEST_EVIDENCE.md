@@ -2505,6 +2505,18 @@ MegaWorld and Zombie Apocalypse.
   before landing reproduced. The route, Covenant, remote delivery and
   evacuation completion remain open.
 
+## Local Forge two-object save and restore
+
+In an isolated local profile, Win64 7baf22c6 opened Local Forge on
+Battle Creek c65ac17d. The F5 equipment palette placed a health pack
+and overshield at different positions. Save Layout wrote a 245-byte
+forerunner.hmv with a valid payload CRC and SHA-256
+5f0e22d2ee333ea7c2742d177de6c3cd0b41e3bfb2c5c4b3e3054b74193ab3ae.
+Load Saved with confirmation restored both. The independent readback
+had two records at (8.221,15.425,-0.217) and (8.030,16.162,-0.217).
+See build/forge-local-two-7baf22c6/0-forerunner.hmv, restored.png,
+host.input and pins.json. Peer editing and Spark import remain separate.
+
 ## Forge and camera settings release
 
 Latest Win64 is `18E298F5CE8B67BFD9FE4737ED4E03ABCC24BC594A3368E4ED053CA474D15DCB`
