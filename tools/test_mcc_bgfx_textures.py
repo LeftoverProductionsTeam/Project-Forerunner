@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from harness import function, mutated, read, structure
+from test_hud_button_style import run_c
 
 ROOT = Path(__file__).resolve().parents[1]
 BGFX = "port/linux/src/d3d8_bgfx.inl"
@@ -176,3 +177,95 @@ def test_bridge_logs_textures_not_drawn_and_skips_gl_warmup_under_bgfx():
     assert "xgpu_mcc_texture_failed(" in function(bridge, "xgpu_mcc_texture_get")
     assert "if (xgpu_bgfx) return 0;" in function(bridge, "mcc_texture_bridge_prepare")
     assert '"display.mcc_texture_prepare_mb"' in read("port/linux/src/port_config.c")
+
+
+def test_mcc_native_swizzle_preserves_layout(tmp_path):
+    """Check packed bytes for linear, Morton, cube and volume descriptors."""
+    mcc = read("port/linux/game/mcc_bitmaps.c")
+    swizzle = read("source/rasterizer/rasterizer_swizzle.c")
+    helpers = [function(swizzle, 'compute_swizzle_masks')]
+    for dim in ('2d', '3d'):
+        for width in ('byte', 'word', 'long'):
+            helpers.append(function(swizzle, f'rasterizer_xbox_bitmap_swizzle{dim}_{width}'))
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t byte;
+typedef uint16_t word;
+#define match_assert(file,line,condition) assert(condition)
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
+struct bitmap_data {short type, format, width, height, depth, mipmap_count, flags;};
+static unsigned long rasterizer_swizzle_x_mask, rasterizer_swizzle_y_mask, rasterizer_swizzle_z_mask;
+static unsigned rasterizer_xbox_bitmap_get_max_mipmap_count(struct bitmap_data *bitmap)
+{
+    return bitmap->flags & 2 ? 0 : bitmap->mipmap_count;
+}
+""" + "\n".join(helpers + [function(mcc, 'mcc_bitmap_bytes'), function(mcc, 'mcc_bitmap_pack')]) + r"""
+/* Independent Morton address oracle for rectangular and volume textures. */
+static unsigned address(unsigned x, unsigned y, unsigned z, unsigned w, unsigned h, unsigned d)
+{
+    unsigned bit, position = 1, result = 0;
+    for (bit = 1; bit < w || bit < h || bit < d; bit <<= 1) {
+        if (bit < w) { if (x & bit) result |= position; position <<= 1; }
+        if (bit < h) { if (y & bit) result |= position; position <<= 1; }
+        if (bit < d) { if (z & bit) result |= position; position <<= 1; }
+    }
+    return result;
+}
+static void check(struct bitmap_data bitmap)
+{
+    static const unsigned cube_faces[] = {0, 2, 1, 3, 4, 5};
+    uint32_t input[4096], result[4096], expected[4096];
+    byte *src = (byte *)input, *dst = (byte *)expected;
+    unsigned faces = bitmap.type == 2 ? 6 : 1, bytes = mcc_bitmap_bytes(bitmap.format);
+    unsigned i, face, level, end = 0, input_size = 0;
+    for (i = 0; i < sizeof(input); i++) src[i] = (i * 173 + i / 19) & 255;
+    memset(result, 0, sizeof(result));
+    memset(expected, 0, sizeof(expected));
+    for (face = 0; face < faces; face++) {
+        input_size = 0;
+        for (level = 0; level <= bitmap.mipmap_count; level++) {
+            unsigned w = MAX(bitmap.width >> level, 1), h = MAX(bitmap.height >> level, 1);
+            unsigned d = MAX(bitmap.depth >> level, 1);
+            unsigned len = bytes ? w * h * d * bytes : ((w+3)/4) * ((h+3)/4) * d * 8;
+            unsigned src_offset = input_size + (faces == 6 ? cube_faces[face] : 0) * len;
+            unsigned x, y, z;
+            if (bitmap.flags & 16) {
+                unsigned pitch = (w * bytes + 63) & ~63u;
+                for (y = 0; y < h; y++)
+                    memcpy(dst + end + y*pitch, src + src_offset + y*w*bytes, w*bytes);
+                end += pitch * h;
+            } else {
+                if (!bytes) memcpy(dst + end, src + src_offset, len);
+                else for (z = 0; z < d; z++) for (y = 0; y < h; y++) for (x = 0; x < w; x++)
+                    memcpy(dst + end + address(x,y,z,w,h,d)*bytes,
+                        src + src_offset + ((z*h+y)*w+x)*bytes, bytes);
+                end += len;
+            }
+            input_size += len * faces;
+        }
+        end = (end + 127) & ~127u;
+    }
+    assert(mcc_bitmap_pack(&bitmap, src, input_size, (byte *)result, end));
+    assert(!memcmp(result, expected, sizeof(result)));
+    assert(!mcc_bitmap_pack(&bitmap, src, input_size-1, (byte *)result, end));
+}
+int main(void)
+{
+    static const short formats[] = {0, 6, 11};
+    unsigned i;
+    for (i = 0; i < 3; i++) {
+        struct bitmap_data rectangular = {0,formats[i],16,4,1,4,0};
+        struct bitmap_data cube = {2,formats[i],8,8,1,3,0};
+        struct bitmap_data volume = {1,formats[i],8,4,4,3,0};
+        check(rectangular); check(cube); check(volume);
+    }
+    {
+        struct bitmap_data linear = {0,11,7,5,1,0,16};
+        struct bitmap_data compressed = {0,14,16,8,1,4,2};
+        check(linear); check(compressed);
+    }
+    return 0;
+}
+""")

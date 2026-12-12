@@ -64,6 +64,35 @@ MegaWorld and Zombie Apocalypse.
 
 - Follow-up at [GoatH1 master 28f7932d](https://github.com/OpenH1/goath1/commit/28f7932d41f377c666356ee811639ffb9936d114): Forerunner adapts the first-person flashlight emitter placement and collision clearance from [d00bc7b4](https://github.com/OpenH1/goath1/commit/d00bc7b4de) and [c59aecdfd](https://github.com/OpenH1/goath1/commit/c59aecdfd20ba86c9b9840d3ea0522d8fb551a78) to OpenRemix. It reuses the local unit's native flashlight, its cone and the camera aim ray. LT2 glass, reflection and bake changes require its own GPU material, visibility and lighting buffers.
 
+## 12 December upstream performance and stability review
+
+Reviewed [OpenCE d75a850e](https://github.com/OpenCommunityEdition/OpenCE/commit/d75a850e1342ecfa7365fec55d383773cc3d4b30),
+[Chupathingy 9f49b09a](https://github.com/ChupathingyCE/chupathingyce/commit/9f49b09afba6516625f6b2ea0c705aca350bd787),
+[GoatH1 6a9a51f5](https://github.com/OpenH1/goath1/commit/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c)
+and [Fractum OpenCE fd9cb577](https://github.com/FractumSeraph/OpenCE/commit/fd9cb5777e18517d01797271d2ea51645f734013).
+OpenCE and Fractum still point to the earlier reviewed tips.
+
+- Integrated [OpenCE 2f0188d3](https://github.com/OpenCommunityEdition/OpenCE/commit/2f0188d3f948e30634a7b67b147766fef876a211)
+  to reuse native Xbox swizzling and clear the target once. No authored
+  format or creator workflow changes. [Matched evidence](TEST_EVIDENCE.md#mcc-texture-packing-on-vulkan).
+- [GoatH1 df1d0a00](https://github.com/OpenH1/goath1/commit/df1d0a00df6f1f5393eb1882ec4b17dc440469d7)
+  prepares compatible materials from inactive BSPs via its rewritten
+  stand-in enumeration. Forerunner's earlier enumeration uses the
+  current BSP. A compatible adaptation must cover actual target,
+  blend and depth combinations through Forerunner's bgfx recipe cache
+  before claiming the crossing pipeline miss is fixed. GoatH1's
+  separate RT2/LT2 pipeline and stream patches require its Vulkan
+  renderer. Its threaded MCC decoder keeps its own Morton packer.
+  The native swizzle backport uses shared masks and must remain serial.
+- [OpenCE 03aa35e1](https://github.com/OpenCommunityEdition/OpenCE/commit/03aa35e1402485cde3a45d8bc5d6c20adc0638f1)
+  batches desktop OpenGL flare visibility. Its benchmark is on Mercury
+  Rising II with 517 rectangles. This is an OpenGL candidate for a
+  representative flare-heavy replay with the existing fenced readback.
+  The current Vulkan hitch trace is in other stages.
+- Chupathingy's level-sized co-op table allocation
+  [a110df6c](https://github.com/ChupathingyCE/chupathingyce/commit/a110df6c99154b5766331a41bbf99011c621a841)
+  targets growing tables. Forerunner currently uses static tables here.
+
 ## 10 December rendering, lighting and AI placement review
 
 Compared Forerunner `c00719eafd` with [Chupathingy `ca96c447`](https://github.com/ChupathingyCE/chupathingyce/commit/ca96c4478f9a0cfdd8629bb8045a640d60b7728f),

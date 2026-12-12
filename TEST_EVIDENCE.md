@@ -2148,6 +2148,26 @@ loading-screen path is desktop SDR Vulkan. HDR and tracked headset timing,
 unseen pipeline states, crossing multiple regions and full-world budgets
 remain open.
 
+### MCC texture packing on Vulkan
+
+On RTX 4070 Ti, two runs per build replayed the same 600 ticks from
+MegaWorld `0b07627d / 0e360646` with the retained shader recipes and
+a 100 fps cap. All simulation hashes matched. The before build
+`18164cee` measured 11.061 and 10.460 ms p99 at ticks 300–599. With
+the OpenCE packer, `de7afc7d` measured 10.861 and 10.711 ms. All four
+runs had zero frames over 25 ms in that window. Each had a 149–166 ms
+frame near map readiness. The route stayed in BSP 0.
+
+A CPU comparison compiled both packers with Clang -O2 and alternated
+the variants on the same 2048×1024 RGBA image. Eighty calls per sample
+averaged 5.088 and 5.200 ms before, and 2.212 and 2.138 ms with the
+native swizzle. Both produced identical bytes. This measures packing
+only. The native replay does not establish an end-to-end loading or
+frame-pacing improvement. Focused coverage includes byte, word and
+long texels, rectangular, cube and volume layouts, linear padding and
+the DXT mip tail. Windows64 built and 29 checks passed, with one skip.
+Exact inputs and frame traces are in build/upstream-swizzle-matched.
+
 ### Vulkan vertex expiry and present stalls
 
 The 157.0 ms allocation batch appeared four frames after the 60-frame

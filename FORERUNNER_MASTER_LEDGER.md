@@ -287,6 +287,11 @@ remain in scope.
   regional load and VR timing remain open.
   [Pipeline and resource evidence](TEST_EVIDENCE.md#vulkan-cold-pipeline-preparation).
   [Exact cache and frame evidence](TEST_EVIDENCE.md#vulkan-warm-cache-writes).
+- **MCC texture packing.** The OpenCE native swizzle backport passed
+  byte-layout checks and matched Vulkan MegaWorld replays. The isolated
+  packing comparison improved. Map readiness and regional traversal
+  still have separate measured frame spikes.
+  [Evidence](TEST_EVIDENCE.md#mcc-texture-packing-on-vulkan).
 - **Spark-authored door.** Exact Owner Review Arena `08bf37bf`
   from the sealed preview.8 authoring workflow passed native two-peer
   trigger and collision. Both players crossed on the immediate approach
