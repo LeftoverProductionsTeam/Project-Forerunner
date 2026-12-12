@@ -952,6 +952,17 @@ static void network_objects_vehicle_writing(
 		biped_riding_vehicle_writing(object_index);
 }
 
+/* A corrected parent has new nodes. Refresh its riders, weapons and
+ * attachments before a frame can draw them from the old pose. */
+void network_objects_refresh_children(long object_index)
+{
+	long child;
+
+	for (child = object_get(object_index)->object.first_child_object_index; child != NONE;
+		child = object_get(child)->object.next_object_index)
+		object_compute_node_matrices_recursive(child);
+}
+
 static boolean distributed_write_object_pose(long object_index, struct object_datum const *object,
 	real_point3d const *position, real_vector3d const *forward, real_vector3d const *up)
 {
@@ -960,7 +971,10 @@ static boolean distributed_write_object_pose(long object_index, struct object_da
 	/* Prediction reconciles a pose inside its region. The authored portal owns transfers. */
 	if (network_regional_independent_bsp_ready() && object->object.parent_object_index == NONE)
 		bsp = object_get_regional_bsp(object_index);
-	return object_set_physics_pose(object_index, bsp, position, forward, up);
+	if (!object_set_physics_pose(object_index, bsp, position, forward, up))
+		return FALSE;
+	network_objects_refresh_children(object_index);
+	return TRUE;
 }
 
 /* (the transform checked) */

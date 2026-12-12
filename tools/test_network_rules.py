@@ -268,11 +268,10 @@ def test_policy_setting_is_documented():
 def test_the_version_and_the_wire():
     limits = (ROOT / "port/linux/include/halo_port_limits.h").read_text(encoding="utf-8")
     delta = (ROOT / "port/linux/include/delta.h").read_text(encoding="utf-8")
-    # (port, this fork: its hosts announce 44, OpenCE's newest, and speak its
-    # own wire, chupa-43a, ahead of ChupathingyCE's chupa-41a, rows 42 and 43:
-    # 44 changed no message; its clients still join hosts of 41 and before:
-    # tools/test_delta_compat.py)
-    assert "#define HALO_PORT_NETWORK_VERSION 44\n" in limits
+    # The shipped 45 join uses the native 44 layout. The default host
+    # remains 44 unless an accepted table or explicit configuration says otherwise.
+    assert "#define HALO_PORT_NETWORK_VERSION 45\n" in limits
+    assert "#define DELTA_NATIVE_LAYOUT_NEWEST 44\n" in delta
     assert "#define DELTA_BUILT_IN_HOSTING 44\n" in delta
     assert "#define HALO_PORT_HOST_NETWORK_VERSION_MINIMUM 42\n" in limits
     assert '#define DELTA_WIRE "chupa-43a"' in delta
@@ -351,6 +350,49 @@ def _function(source, name):
     return body[:body.index("\n}\n")]
 
 
+def test_packet_verifier_excludes_version_gated_fields(tmp_path):
+    cc = compiler()
+    if not cc:
+        pytest.skip("no C compiler")
+    source = (ROOT / "source/memory/data_packets.c").read_text(encoding="utf-8")
+    verify = _function(source, "_data_packet_verify")
+    fixture = tmp_path / "packet_versions.c"
+    fixture.write_text(
+        """
+#include <stdlib.h>
+#define __CSERIES_H
+#define __int64 long long
+typedef unsigned char boolean;
+#include "memory/data_packet_groups.h"
+#define display_assert(...) ((void)0)
+#define system_exit(code) abort()
+""" + "static void " + verify + """
+}
+int main(void)
+{
+    struct data_packet_field fields[] = {
+        {_data_packet_field_bytes, 5, 0, 0, 0},
+        {_data_packet_field_bytes, 9, 46, 0, 0},
+        {_data_packet_field_bytes, 2, 0, 0, 0},
+        {_data_packet_field_end, 0, 0, 0, 0},
+    };
+    struct data_packet_definition packet = {.version = 45};
+    short packet_size;
+    short field_count;
+    _data_packet_verify(&packet, &packet_size, fields, &field_count);
+    return packet_size != 7 || field_count != 4 || fields[1].size != 0;
+}
+""", encoding="utf-8")
+    binary = tmp_path / "packet_versions"
+    compiled = subprocess.run(
+        [cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
+         "-I", str(ROOT / "source"), "-I", str(ROOT / "source/cseries"),
+         str(fixture), "-o", str(binary)], capture_output=True, text=True)
+    assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+    result = subprocess.run([str(binary)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_epoch_glue_uses_the_rules():
     """network_distributed.c's glue for a layout with a checkpoint epoch goes
     by network_rules.c's tested rules: what a client holds back and takes
@@ -403,7 +445,7 @@ def test_join_paths_know_the_hosts_number():
     request = _function(manager, "static void network_game_client_send_join_request")
     # (port, this fork: its request has the version word natively, the whole of
     # it to a host not known, 74558eff8; a table's tail is not used)
-    assert "join_game_request.network_version = HALO_PORT_NETWORK_VERSION;" in request
+    assert "join_game_request.network_version = HALO_PORT_NETWORK_VERSION == 45 && version == 44 ? 44 : HALO_PORT_NETWORK_VERSION;" in request
     # (network_rules_join_request_tail_size: the whole request to a host not
     # known, tools/test_join_request_version.py runs it)
     assert "short tail = (short)network_rules_join_request_tail_size(version, native);" in request

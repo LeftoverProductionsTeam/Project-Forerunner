@@ -80,12 +80,56 @@ static struct
 	int space_change_pending;
 	struct vr_openxr_frame input;
 	ULONGLONG input_ticks;
-	int haptic_active[2];
 	int vive_wand[2], pad_armed[2];
 	unsigned int pad_button[2];
 	unsigned int submitted_layers;
 	int cinematic_presented;
 } vr;
+
+/* GoatH1 e4f67ed694: drain haptics before ending or destroying the session.
+ * Input callers only use the binding published under this lock. */
+static SRWLOCK haptics_lock = SRWLOCK_INIT;
+static struct
+{
+	XrSession session;
+	XrAction action;
+	XrPath hands[2];
+	int active[2];
+} haptics;
+
+static void haptics_set_session(int enabled)
+{
+	int hand;
+
+	AcquireSRWLockExclusive(&haptics_lock);
+	if (enabled)
+	{
+		haptics.session = vr.session;
+		haptics.action = vr.actions[_action_haptic];
+		memcpy(haptics.hands, vr.hands, sizeof(haptics.hands));
+	}
+	else if (haptics.session)
+	{
+		for (hand = 0; hand < 2; hand++)
+		{
+			if (haptics.active[hand])
+			{
+				XrHapticActionInfo info = { XR_TYPE_HAPTIC_ACTION_INFO };
+				info.action = haptics.action;
+				info.subactionPath = haptics.hands[hand];
+				xrStopHapticFeedback(haptics.session, &info);
+			}
+		}
+		memset(&haptics, 0, sizeof(haptics));
+	}
+	ReleaseSRWLockExclusive(&haptics_lock);
+}
+
+static void openxr_session_unavailable(void)
+{
+	haptics_set_session(0);
+	vr.unavailable = 1;
+}
 
 static int check(XrResult result, const char *operation)
 {
@@ -106,6 +150,7 @@ void vr_openxr_vulkan_shutdown(void)
 {
 	int eye;
 
+	haptics_set_session(0);
 	/* The renderer has finished with runtime images before this call. On
 	   session/device loss destroy the session rather than reusing stale handles. */
 	if (vr.session && vr.frame_begun && !vr.owned[0] && !vr.owned[1])
@@ -493,7 +538,7 @@ void vr_openxr_vulkan_bind(VkInstance instance, VkPhysicalDevice physical, VkDev
 	return;
 failed:
 	/* Vulkan is still owned by bgfx, so leave its device alive. */
-	vr.unavailable = 1;
+	openxr_session_unavailable();
 }
 
 static void pose_copy(const XrPosef *in, struct vr_openxr_pose *out)
@@ -730,7 +775,7 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 	if (!vr.session || vr.unavailable || vr.frame_begun) return 0;
 	while (xrPollEvent(vr.instance, &event) == XR_SUCCESS)
 	{
-		if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) vr.unavailable = 1;
+		if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) openxr_session_unavailable();
 		/* GOAT H1 host_vr.c (8176e6a, AGPL-3.0-or-later) reports the
 		   resolved interaction profile on reconnect or controller changes. */
 		if (event.type == XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED &&
@@ -777,13 +822,14 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 					platform_log("OpenXR: session running");
 				}
 				}
+				haptics_set_session(vr.state == XR_SESSION_STATE_FOCUSED && vr.running && !vr.unavailable);
 				if (vr.state == XR_SESSION_STATE_STOPPING && vr.running)
 				{
 					check(xrEndSession(vr.session), "end session");
 					vr.running = 0;
 				}
 				if (vr.state == XR_SESSION_STATE_EXITING || vr.state == XR_SESSION_STATE_LOSS_PENDING)
-					vr.unavailable = 1;
+					openxr_session_unavailable();
 			}
 		}
 		event.type = XR_TYPE_EVENT_DATA_BUFFER;
@@ -794,7 +840,7 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 	if (!check(xrWaitFrame(vr.session, &wait, &vr.frame), "wait frame") ||
 		!check(xrBeginFrame(vr.session, &begin), "begin frame"))
 	{
-		vr.unavailable = 1;
+		openxr_session_unavailable();
 		return 0;
 	}
 	vr.frame_begun = 1;
@@ -883,7 +929,7 @@ VkImage vr_openxr_vulkan_acquire(int eye)
 	if (vr.acquired[eye] >= vr.count[eye]) goto failed;
 	return vr.images[eye][vr.acquired[eye]].image;
 failed:
-	vr.unavailable = 1;
+	openxr_session_unavailable();
 	return VK_NULL_HANDLE;
 }
 
@@ -894,7 +940,7 @@ void vr_openxr_vulkan_release(int eye)
 	if (eye < 0 || eye > 1 || !vr.owned[eye] || !vr.waited[eye]) return;
 	if (!check(xrReleaseSwapchainImage(vr.swapchain[eye], &release), "release eye"))
 	{
-		vr.unavailable = 1;
+		openxr_session_unavailable();
 		return;
 	}
 	vr.owned[eye] = vr.waited[eye] = 0;
@@ -949,7 +995,7 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		end.layerCount = 1;
 		end.layers = &layer;
 	}
-	if (!check(xrEndFrame(vr.session, &end), "end frame")) vr.unavailable = 1;
+	if (!check(xrEndFrame(vr.session, &end), "end frame")) openxr_session_unavailable();
 	else if (end.layerCount)
 	{
 		if (!(vr.submitted_layers & (1u << mode)))
@@ -974,19 +1020,26 @@ void vr_openxr_haptic(int hand, float amplitude, float seconds)
 	XrHapticActionInfo info = { XR_TYPE_HAPTIC_ACTION_INFO };
 	XrHapticVibration vibration = { XR_TYPE_HAPTIC_VIBRATION };
 
-	if (hand < 0 || hand > 1 || !vr.running || vr.unavailable) return;
-	info.action = vr.actions[_action_haptic];
-	info.subactionPath = vr.hands[hand];
-	if (!(amplitude > 0.0f) || !(seconds > 0.0f) || vr.state != XR_SESSION_STATE_FOCUSED)
+	if (hand < 0 || hand > 1) return;
+
+	AcquireSRWLockExclusive(&haptics_lock);
+	if (haptics.session)
 	{
-		if (vr.haptic_active[hand])
-			xrStopHapticFeedback(vr.session, &info);
-		vr.haptic_active[hand] = 0;
-		return;
+		info.action = haptics.action;
+		info.subactionPath = haptics.hands[hand];
+		if (amplitude > 0.0f && seconds > 0.0f)
+		{
+			vibration.amplitude = amplitude > 1.0f ? 1.0f : amplitude;
+			vibration.duration = (XrDuration)((seconds > 1.0f ? 1.0f : seconds) * 1e9);
+			vibration.frequency = XR_FREQUENCY_UNSPECIFIED;
+			haptics.active[hand] = xrApplyHapticFeedback(haptics.session, &info,
+				(const XrHapticBaseHeader *)&vibration) == XR_SUCCESS;
+		}
+		else if (haptics.active[hand])
+		{
+			xrStopHapticFeedback(haptics.session, &info);
+			haptics.active[hand] = 0;
+		}
 	}
-	vibration.amplitude = amplitude > 1.0f ? 1.0f : amplitude;
-	vibration.duration = (XrDuration)((seconds > 1.0f ? 1.0f : seconds) * 1e9);
-	vibration.frequency = XR_FREQUENCY_UNSPECIFIED;
-	vr.haptic_active[hand] = xrApplyHapticFeedback(vr.session, &info,
-		(const XrHapticBaseHeader *)&vibration) == XR_SUCCESS;
+	ReleaseSRWLockExclusive(&haptics_lock);
 }

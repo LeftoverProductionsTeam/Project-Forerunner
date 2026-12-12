@@ -165,6 +165,26 @@ recorded OpenCE and GoatH1/OpenH1 heads still match. The pinned OpenH1
 inactive-BSP material walk targets preparation before the first draw.
 The previously prepared Death Island run still had the upload stall.
 
+## Current Chupathingy Delta and GoatH1 OpenXR reconciliation
+
+Reviewed [ChupathingyCE dafdbd1f](https://github.com/ChupathingyCE/chupathingyce/commit/dafdbd1f5a31aed01ff4544779dd4abe4d31bf9f)
+and [GoatH1 6a9a51f5](https://github.com/OpenH1/goath1/commit/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c).
+Adapted Chupathingy's [correction attachment refresh](https://github.com/ChupathingyCE/chupathingyce/commit/aad9fc12be4101bff490df5b246b262194de4359),
+[map-authored aim rules](https://github.com/ChupathingyCE/chupathingyce/commit/563eba213898e985884ae4ff356e9e5dff5b5724),
+[map settings restoration](https://github.com/ChupathingyCE/chupathingyce/commit/190ac5175718c7afcf11fd157d8ccdf5de383d40)
+and [version-gated packet field sizing](https://github.com/ChupathingyCE/chupathingyce/commit/372abf19fccb9a30bd3f1ed3ee7a10800eebf750).
+GoatH1's [haptic session fix](https://github.com/OpenH1/goath1/commit/e4f67ed694697498f5ecbbbf0ef06d9a490d405d)
+now drains controller pulses before OpenXR session teardown and focus loss.
+
+| Delta item | Compatibility decision |
+|---|---|
+| Plain version 45 join | Existing Forerunner client admits 45 using the native 44 layout. Its baseline host announcement is 44. Signed table facts and explicit supported settings select newer announcements. |
+| Capability bits 27–29 | Blocked on verified peer identity and migration. Chupathingy assigns these to grenade counts, biped seats and match tickets. Existing Forerunner builds use the same numbers for Forge physics, guest edits and guest placements and can advertise the same HELLO build label. |
+| [Layout-2 project tags](https://github.com/ChupathingyCE/chupathingyce/commit/450621fab3bd9af73fa11ba46246b661b755d190) and [signed platform floors](https://github.com/ChupathingyCE/chupathingyce/commit/0d53cb6a47606a14fce5c7ed205585871a031d50) | Reviewed. These remain separate admission integrations requiring negotiation, legacy fallback and cross-project fixtures. |
+
+The adapted fixes use the existing multiplayer wire, authority and Spark
+authoring contract. See [test evidence](TEST_EVIDENCE.md#upstream-network-and-openxr-regression).
+
 ## 12 December rendering and OpenXR reconciliation
 
 Reviewed the current heads of [ChupathingyCE b0ddc0e0](https://github.com/ChupathingyCE/chupathingyce/commit/b0ddc0e08207c35efe91aec41643faff50b0f0ec),

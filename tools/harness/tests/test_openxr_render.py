@@ -27,11 +27,16 @@ def generated(fault=None):
     code += '\n' + function(read('port/linux/src/d3d8_shader_prep.inl'), 'prep_screen_samples')
     if fault:
         code = mutated(code, *fault)
-    return (('types.inc', types), ('state.inc', state), ('under_test.inc', code))
+    windows = read('port/windows/src/win32_openxr.c')
+    begin = windows.index('static SRWLOCK haptics_lock')
+    end = windows.index('} haptics;', begin) + len('} haptics;')
+    haptics = windows[begin:end] + '\n' + '\n'.join(function(windows, name) for name in (
+        'haptics_set_session', 'openxr_session_unavailable', 'vr_openxr_haptic'))
+    return (('types.inc', types), ('state.inc', state), ('under_test.inc', code), ('haptics.inc', haptics))
 
 
 @pytest.mark.parametrize('case', ['pipeline', 'formats', 'reuse-resize', 'off-menu', 'allocation-failure',
-                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic'])
+                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic', 'haptics'])
 def test_eye_lifecycle(case):
     status, output = run(build('openxr_render', generated()), case)
     assert status == 0, output

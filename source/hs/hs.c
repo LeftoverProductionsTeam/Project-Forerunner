@@ -13726,7 +13726,7 @@ HUD text every player sees), a cheat (deathless players), and the camera's
 clip distances (what the player sees of the world, kept into the maps
 played after it). The gameplay settings Halo PC lets a map set for its own
 games, rider_ejection and stun_enable, it may set: they are put back as
-they were when the map is unloaded (hs_downloaded_map_settings_restore) */
+they were when the map is unloaded (hs_map_settings_restore) */
 static char const *const hs_functions_denied_to_downloaded_maps[]=
 {
 	"player0_look_invert_pitch",
@@ -13750,36 +13750,43 @@ static char const *const hs_globals_denied_to_downloaded_maps[]=
 static boolean hs_scenario_downloaded = FALSE;
 
 #ifdef HALO_CUSTOM_EDITION
-/* port: the gameplay settings a downloaded map may set, as they were before
-it was loaded: put back when it is unloaded, so the maps played after it play
-as they would have (hs_globals_denied_to_downloaded_maps) */
+/* Save the local values before map scripts run so their rules expire
+ * on every unload, including an installed map hosted directly. */
 extern boolean rider_ejection;
 extern boolean stun_enable;
+extern boolean player_autoaim_flag;
+extern boolean player_magnetism_flag;
 static struct
 {
 	boolean saved;
 	boolean rider_ejection;
 	boolean stun_enable;
-} hs_downloaded_map_settings;
+	boolean autoaim;
+	boolean magnetism;
+} hs_map_settings;
 
-static void hs_downloaded_map_settings_save(
+static void hs_map_settings_save(
 	void)
 {
-	hs_downloaded_map_settings.saved = TRUE;
-	hs_downloaded_map_settings.rider_ejection = rider_ejection;
-	hs_downloaded_map_settings.stun_enable = stun_enable;
+	hs_map_settings.saved = TRUE;
+	hs_map_settings.rider_ejection = rider_ejection;
+	hs_map_settings.stun_enable = stun_enable;
+	hs_map_settings.autoaim = player_autoaim_flag;
+	hs_map_settings.magnetism = player_magnetism_flag;
 
 	return;
 }
 
-static void hs_downloaded_map_settings_restore(
+static void hs_map_settings_restore(
 	void)
 {
-	if (!hs_downloaded_map_settings.saved)
+	if (!hs_map_settings.saved)
 		return;
-	hs_downloaded_map_settings.saved = FALSE;
-	rider_ejection = hs_downloaded_map_settings.rider_ejection;
-	stun_enable = hs_downloaded_map_settings.stun_enable;
+	hs_map_settings.saved = FALSE;
+	rider_ejection = hs_map_settings.rider_ejection;
+	stun_enable = hs_map_settings.stun_enable;
+	player_autoaim_flag = hs_map_settings.autoaim;
+	player_magnetism_flag = hs_map_settings.magnetism;
 
 	return;
 }
@@ -14256,8 +14263,6 @@ static void hs_scenario_functions_check(
 	if (hs_scenario_downloaded)
 	{
 		error(_error_silent, "%s is a downloaded map: its scripts may call and set less", cache_file_loaded_map_name());
-		hs_downloaded_map_settings_restore();
-		hs_downloaded_map_settings_save();
 	}
 #endif
 #ifdef HALO_MAP_LIST
@@ -14782,6 +14787,10 @@ void hs_initialize_for_new_map(
 {
 	struct scenario *scenario;
 
+#ifdef HALO_CUSTOM_EDITION
+	hs_map_settings_restore();
+	hs_map_settings_save();
+#endif
 	scripted_multiplayer_bsp = NONE;
 	scripted_multiplayer_bsp_reported = FALSE;
 	scenario = global_scenario_index != NONE ? global_scenario_get() : NULL;
@@ -14814,7 +14823,7 @@ void hs_dispose_from_old_map(
 	csmemset(hs_scenario_disabled_globals, 0, sizeof(hs_scenario_disabled_globals));
 	csmemset(hs_scenario_skipped_nodes, 0, sizeof(hs_scenario_skipped_nodes));
 #ifdef HALO_CUSTOM_EDITION
-	hs_downloaded_map_settings_restore();
+	hs_map_settings_restore();
 #endif
 	hs_runtime_dispose_from_old_map();
 	object_lists_dispose_from_old_map();

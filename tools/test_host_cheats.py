@@ -136,6 +136,8 @@ def test_setting_and_list_bit():
 @pytest.mark.parametrize(("case", "omit"), [
     ("client-leave", None),
     ("client-next-map", None),
+    ("scripted-aim", None),
+    ("installed-map-settings", None),
     ("host", None),
     ("local", None),
     ("downloaded", None),
@@ -153,12 +155,12 @@ def test_rider_ejection_lifetime(tmp_path, case, omit):
     hs = HS_C.read_text(encoding="utf-8")
     parts = []
     for name in ("cheats_restore_client_rider_ejection", "cheats_map_set_rider_ejection",
-                 "cheats_network_client_enforce", "cheats_dispose_from_old_map",
+                 "cheats_map_set_player_autoaim", "cheats_map_set_player_magnetism", "cheats_network_client_enforce", "cheats_dispose_from_old_map",
                  "cheats_initialize_for_new_map"):
         body = function(text, name)
         parts.append(body.replace("cheats_restore_client_rider_ejection();", "") if name == omit else body)
-    saved = hs.index("} hs_downloaded_map_settings;")
-    restore = hs[hs.rindex("static struct", 0, saved):saved + len("} hs_downloaded_map_settings;")]
+    saved = hs.index("} hs_map_settings;")
+    restore = hs[hs.rindex("static struct", 0, saved):saved + len("} hs_map_settings;")]
     program = PRELUDE + r"""
 #define csmemcmp memcmp
 #define csmemset memset
@@ -169,6 +171,7 @@ static boolean rider_ejection = TRUE, stun_enable = TRUE;
 static boolean player_autoaim_flag = TRUE, player_magnetism_flag = TRUE;
 static struct cheat_globals { boolean active; } cheat;
 static boolean cheats_map_rider_ejection = TRUE, cheats_client_applied_rider_ejection;
+static boolean cheats_map_player_autoaim = TRUE, cheats_map_player_magnetism = TRUE;
 boolean cheats_console_objects_refusal_logged;
 int cheats_console_objects_made;
 static boolean network_game_distributed_client(void) { return client; }
@@ -178,7 +181,7 @@ static boolean cheats_network_client_rasterizer_enforce(void) { return FALSE; }
 static void cheats_forge_reset(void) {}
 static void cheats_load(void) {}
 """ + "\n".join(parts) + "\n" + restore + "\n" + "\n".join(
-        function(hs, name) for name in ("hs_downloaded_map_settings_save", "hs_downloaded_map_settings_restore")
+        function(hs, name) for name in ("hs_map_settings_save", "hs_map_settings_restore")
     ) + r"""
 int main(int argc, char **argv)
 {
@@ -186,10 +189,38 @@ int main(int argc, char **argv)
     boolean downloaded = !strcmp(mode, "downloaded");
     host_refused = !strcmp(mode, "host");
     client = !host_refused && strcmp(mode, "local");
+    if (!strcmp(mode, "scripted-aim"))
+    {
+        cheats_map_set_player_autoaim(FALSE);
+        cheats_map_set_player_magnetism(TRUE);
+        player_autoaim_flag = TRUE;
+        player_magnetism_flag = FALSE;
+        cheats_network_client_enforce();
+        if (player_autoaim_flag || !player_magnetism_flag) return 2;
+        cheats_initialize_for_new_map();
+        cheats_network_client_enforce();
+        if (!player_autoaim_flag || !player_magnetism_flag) return 3;
+        cheats_map_set_player_magnetism(FALSE);
+        cheats_network_client_enforce();
+        if (player_magnetism_flag) return 4;
+        cheats_dispose_from_old_map();
+        return !player_magnetism_flag;
+    }
+    if (!strcmp(mode, "installed-map-settings"))
+    {
+        client = FALSE;
+        player_autoaim_flag = FALSE;
+        hs_map_settings_save();
+        rider_ejection = stun_enable = player_magnetism_flag = FALSE;
+        player_autoaim_flag = TRUE;
+        hs_map_settings_restore();
+        hs_map_settings_restore();
+        return !rider_ejection || !stun_enable || player_autoaim_flag || !player_magnetism_flag;
+    }
     if (downloaded)
     {
         rider_ejection = FALSE;
-        hs_downloaded_map_settings_save();
+        hs_map_settings_save();
     }
     rider_ejection = downloaded;
     cheats_map_set_rider_ejection(downloaded);
@@ -200,7 +231,7 @@ int main(int argc, char **argv)
     if (strcmp(mode, "client-next-map"))
     {
         cheats_dispose_from_old_map();
-        if (downloaded) hs_downloaded_map_settings_restore();
+        if (downloaded) hs_map_settings_restore();
     }
     if (strcmp(mode, "client-leave")) cheats_initialize_for_new_map();
     return rider_ejection != (!strcmp(mode, "client-leave") || !strcmp(mode, "client-next-map"));

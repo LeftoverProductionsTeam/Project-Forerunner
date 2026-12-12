@@ -56,6 +56,32 @@ build/modifier-shader-focused.log. The affected upstream Workshop maps
 were not replayed.
 
 
+## Upstream network and OpenXR regression
+
+Windows64 candidate
+f427381524de01175e4701133eab2c8eaa7bfe984d6f58a587180a743a151d2d
+built with the existing incremental workflow. The focused suite passed
+242 checks with one skip. Production-code fixtures covered corrected
+attachment trees, a rejected regional pose, map-authored aim rules and
+settings restoration, a skipped packet field between included fields,
+and controller haptics revoked before OpenXR session teardown. Haptic
+lifetime and input regressions used automated fixtures.
+
+Private same-PC OpenGL LAN on stock Blood Gulch 50fe5240 paired the
+candidate and installed Windows64 e737588d. The installed host and
+candidate guest passed 23 matched seconds, zero tick offset, 0.097
+world units maximum paired separation and 690 accepted prediction
+samples. With the candidate advertising 45 and the installed peer
+joining at 44, the comparison matched 23 seconds (0.116 units maximum)
+and a longer repeat matched 50 seconds (0.075 units maximum). Neither
+candidate-host run recorded a mismatched second. The host's drift
+sampler collected only 230 and 0 qualifying prediction pairs against
+the required 300, so the candidate-host drift gate remains open. Logs:
+build/delta-44-45-upstream-interop.
+
+Independent-computer play, direct Chupathingy peer interop, browser
+WebRTC and physical headset haptics have no acceptance receipt here.
+
 ## Firefight active-wave admission and reconnect
 
 Windows64 candidate

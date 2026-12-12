@@ -10,6 +10,8 @@ fall, airborne; 0 lying), recomputed each tick unless lying limp, when it
 stays where it was in the world and relaxes onto the ground there (objects.c,
 bipeds.c). */
 #define BODY 0x12340007L
+#define ATTACHMENT 0x12340008L
+#define SIBLING 0x12340009L
 #define FALL_POSE 0.36f
 #define RELAXATION_ITERATIONS 4
 struct _object_datum
@@ -17,7 +19,7 @@ struct _object_datum
 	real_point3d position;
 	real_vector3d forward, up, translational_velocity, angular_velocity;
 	unsigned long flags, damage_flags;
-	long parent_object_index;
+	long parent_object_index, first_child_object_index, next_object_index;
 	short type;
 };
 struct _unit_datum { short unused; };
@@ -25,7 +27,7 @@ struct _biped_datum { unsigned long flags; byte limp_body_current_relaxation_ite
 struct biped_datum { long definition_index; struct _object_datum object; struct _unit_datum unit; struct _biped_datum biped; };
 #define object_datum biped_datum
 struct biped_definition { struct { unsigned long flags; } biped; };
-static struct biped_datum body;
+static struct biped_datum body, attachment, sibling;
 static struct biped_definition definition;
 static boolean debug_biped_limp_body_disable;
 static real_point3d node;
@@ -33,7 +35,20 @@ static int interpolations;
 static boolean independent;
 static short pose_bsp;
 
-static struct biped_datum *object_get(long index) { CHECK(index == BODY, "not the body"); return &body; }
+static struct biped_datum *object_get(long index)
+{
+	if (index == ATTACHMENT) return &attachment;
+	if (index == SIBLING) return &sibling;
+	CHECK(index == BODY, "unexpected object");
+	return &body;
+}
+static int attachment_refreshes;
+static void object_compute_node_matrices_recursive(long index)
+{
+	CHECK(index == ATTACHMENT || index == SIBLING, "unexpected attachment");
+	object_get(index)->object.position = body.object.position;
+	attachment_refreshes++;
+}
 static void *object_get_and_verify_type(long index, unsigned long mask)
 {
 	CHECK(index == BODY && TEST_FLAG(mask, body.object.type), "not a biped");
@@ -155,6 +170,7 @@ static void lying(real x, real y)
 
 	memset(&body, 0, sizeof(body));
 	body.object.type = _object_type_biped;
+	body.object.first_child_object_index = NONE;
 	body.object.forward.i = 1.0f;
 	body.object.up.k = 1.0f;
 	body.object.position.x = x;
@@ -209,6 +225,29 @@ int main(int argc, char **argv)
 		independent = FALSE;
 		CHECK(network_objects_reconcile(BODY, &position, &forward, &up, &velocity, NULL, 1.0f, 0)
 			&& pose_bsp == NONE, "classic correction acquired a regional BSP");
+	}
+	CASE("attached-pose")
+	{
+		real_point3d position = {3.0f, 0.0f, 0.0f};
+		real_vector3d forward = {1.0f, 0.0f, 0.0f}, up = {0.0f, 0.0f, 1.0f};
+
+		lying(0.0f, 0.0f);
+		body.object.parent_object_index = NONE;
+		body.object.first_child_object_index = ATTACHMENT;
+		attachment.object.next_object_index = SIBLING;
+		sibling.object.next_object_index = NONE;
+		independent = TRUE;
+		CHECK(network_objects_reconcile(BODY, &position, &forward, &up, NULL, NULL, 1.0f, 0),
+			"expected hard correction");
+		CHECK(attachment_refreshes == 2 && attachment.object.position.x == 3.f &&
+			sibling.object.position.x == 3.f, "hard correction left a stale attachment");
+		position.x = 3.5f;
+		network_objects_reconcile(BODY, &position, &forward, &up, NULL, NULL, 1.0f, 0);
+		CHECK(attachment_refreshes == 4 && sibling.object.position.x == 3.25f,
+			"blended correction left a stale attachment");
+		position.x = 8.f;
+		network_objects_reconcile(BODY, &position, &forward, &up, NULL, NULL, 1.0f, 0);
+		CHECK(attachment_refreshes == 4, "rejected BSP correction updated attachments");
 	}
 	CASE("pushed")
 	{

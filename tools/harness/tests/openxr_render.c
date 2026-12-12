@@ -103,8 +103,67 @@ static void vr_openxr_frame_end(enum vr_openxr_layer value,float aspect){(void)a
 static void start(void){struct vr_openxr_frame frame;queue_finished=0;CHECK(xgpu_openxr_frame_begin(&frame,0),"frame did not start");}
 static void eyes(void){for(int eye=0;eye<2;eye++){CHECK(xgpu_openxr_eye_begin(eye),"eye begin failed");xgpu_openxr_eye_end();}}
 static int cached_texture(unsigned short index){for(struct bg_framebuffer *f=bg.framebuffers;f;f=f->next)if(f->color==index||f->depth==index)return 1;return 0;}
+
+typedef int SRWLOCK, XrSession, XrAction, XrPath, XrResult;
+typedef int64_t XrDuration;
+typedef struct { int type; XrAction action; XrPath subactionPath; } XrHapticActionInfo;
+typedef struct { int type; float frequency, amplitude; XrDuration duration; } XrHapticVibration;
+typedef struct { int type; } XrHapticBaseHeader;
+enum { XR_TYPE_HAPTIC_ACTION_INFO, XR_TYPE_HAPTIC_VIBRATION, XR_SUCCESS=0,
+ XR_FREQUENCY_UNSPECIFIED=0, _action_haptic=0 };
+#define SRWLOCK_INIT 0
+static struct { XrSession session; XrAction actions[1]; XrPath hands[2]; int unavailable; } vr;
+static int haptic_lock_depth, haptic_pulses, haptic_stops;
+static void AcquireSRWLockExclusive(SRWLOCK *lock)
+{
+ CHECK(!*lock && !haptic_lock_depth,"haptics entered the lock twice");
+ *lock=1;haptic_lock_depth=1;
+}
+static void ReleaseSRWLockExclusive(SRWLOCK *lock)
+{
+ CHECK(*lock && haptic_lock_depth,"haptics unlocked outside its lock");
+ haptic_lock_depth=0;*lock=0;
+}
+static XrResult xrApplyHapticFeedback(XrSession session, const XrHapticActionInfo *info,
+ const XrHapticBaseHeader *base)
+{
+ const XrHapticVibration *pulse=(const XrHapticVibration *)base;
+ CHECK(haptic_lock_depth && session==5 && info->action==6 && info->subactionPath==8,
+  "haptic pulse used a closed or wrong binding");
+ CHECK(pulse->amplitude==1.0f && pulse->duration==1000000000,"haptic clamp changed");
+ haptic_pulses++;
+ return XR_SUCCESS;
+}
+static XrResult xrStopHapticFeedback(XrSession session, const XrHapticActionInfo *info)
+{
+ CHECK(haptic_lock_depth && session==5 && info->action==6 && info->subactionPath==8,
+  "haptic stop used a closed or wrong binding");
+ haptic_stops++;
+ return XR_SUCCESS;
+}
+#include "haptics.inc"
+
+static void verify_haptic_lifetime(void)
+{
+ vr_openxr_haptic(1,2.f,2.f);
+ CHECK(!haptic_pulses,"unpublished session accepted a haptic pulse");
+ vr.session=5;vr.actions[0]=6;vr.hands[0]=7;vr.hands[1]=8;
+ haptics_set_session(1);
+ vr_openxr_haptic(1,2.f,2.f);
+ vr_openxr_haptic(1,0.f,1.f);
+ CHECK(haptic_pulses==1 && haptic_stops==1,"explicit release lost the stop");
+ vr_openxr_haptic(1,2.f,2.f);
+ openxr_session_unavailable();
+ CHECK(vr.unavailable && haptic_stops==2,"runtime loss left a pulse active");
+ vr_openxr_haptic(1,2.f,2.f);
+ haptics_set_session(0);
+ CHECK(haptic_pulses==2 && haptic_stops==2,"inactive session allowed a pulse or repeated its stop");
+}
+
 int main(int argc,char **argv)
 {
+ if (argc>1 && !strcmp(argv[1],"haptics")) {verify_haptic_lifetime();return 0;}
+
  const char *case_name=argc>1?argv[1]:"";
  bg.ready=TRUE;bg.depth_format=2;bg.copy.idx=3;bg.full_quad.idx=1;bg.framebuffer=(bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
  bg.view_framebuffer=(bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
