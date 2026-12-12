@@ -182,6 +182,68 @@ existing hub. This spawn approach is distinct from the southern apron
 return grade. Preserve the southern pad and native settlement checks.
 Covenant controls and the Spirit field call still need a gameplay pass.
 
+### Private Timberline defender waypoint
+
+Spark's exact private briefing candidate is
+`D:/Spark Private Playtests/megaworld_19_extraction_briefing`.
+Match cache `5b08b14d35d9bd8214c6bdef8a8691a73e8066f14ff0cccb5b08efc8a7bfc925`
+with mode `492521c5bddc5dd1c908cdfe0fcdca8d9e40f12c3d8662a27e00230e65c7a8bf`.
+It retains the four control placements and both Covenant HUD anchors.
+All 14 native BSPs, tag order and regional masks were preserved in
+Spark's readback. Stage 2 now points to gs_unsc_resupply near the
+defenders. Stage 3 still points to the Pelican call after the living
+count reaches zero. The current same-stem menu description
+`5ced4b661aa38efc64a037d7358f1fe2f58fe3c0c4900f20851697db4286df0d`
+advises UNSC Squad 01 to clear the defenders near Resupply. At
+960x720 the native Select Map panel clipped the action to
+"Pelican, clear the...". The exact same cache showed the complete
+line "Clear the guards at Resupply." when only the disposable local
+description changed. Put that sentence first in the authored preview.
+The source cache and source description were preserved.
+
+Win64 7baf22c6 reproduced UNSC seat 4 insertion and normal field exit
+on two local LAN peers. The stage 2 marker led to the lower bunker.
+First-run death produced RUN LOST, SQUAD 01 READY and REPORT READY.
+The guest redeployed. The Pelican had parked at center
+(-20.382, 37.114, -15.001) with ground and landed set. The tested
+approaches offered no second seat. On foot, the guest eliminated both
+newly placed defenders, and the host emitted OBJECTIVES COMPLETE.
+The guest went down in that final grenade exchange before calling
+evacuation. Treat the verified living-count transition and loss as
+separate from recall, occupied return and banking.
+
+Spark surveyed an alternate upper-floor approach from the northern
+Covenant spawn (1313.169, 578.214, -14.350). Follow the narrow west
+strip at x approximately 1313.4 to y 574.6, jog through
+(1313.6, 574.4) and (1313.8, 574.2), and follow the south rim east
+to (1318.0, 574.2). Jog north and east through (1318.0, 574.4),
+(1318.2, 574.6), (1318.4, 574.8), (1318.6, 575.0) and
+(1318.8, 575.0), then follow the east strip to the controls.
+The center and four neighboring floor samples passed on the
+0.2-unit survey grid. That western-spawn route still needs live
+traversal and control use. On the clean LAN run the Covenant host
+instead spawned at (1317.375, 579.580, -14.350). The straight south
+approach at constant X dropped between y 579.206 and 576.956 and
+stayed at z -15.650 at y 575.080. Bank 379 and selector 389 remain
+unverified from that central spawn. Survey the west connection or
+another continuous upper route. The southern apron return grade
+remains a separate handoff.
+
+The clean UNSC LAN replay on 5b08b14d passed occupied insertion,
+combat, call 386, occupied seat 1 return, one session bank, hub exit,
+report and gear reissue on another Deploy. Both native completion
+hooks woke. The guest's report showed one extraction, one objective,
+one assault rifle and 50 credits. The Covenant host earned no bank.
+A second occupied insertion and authenticated restart remain separate.
+Four live Elite actors appeared at Timberland on this replay. The
+first pair appeared at tick 960 while the guest was at Deploy,
+and the second at tick 2310 before boarding. Check attribution of
+eb46027c / eb430279 and ed5d027f / ed5a023a to the exact encounter
+rows and the vacant-team takeover. The previous run showed two.
+Do not alter the living-count gate or banking rules to address
+the roster difference.
+[Complete UNSC replay](TEST_EVIDENCE.md#timberline-same-session-evacuation-and-gear-reissue).
+
 ### Retained passenger hold evidence
 
 The retained Passenger Hold cache `38674660` / `53bb4657` has a usable

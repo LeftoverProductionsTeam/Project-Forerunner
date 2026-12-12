@@ -618,16 +618,18 @@ returning owner's base. Regional maps with only the gear bank direct
 that owner to the existing Report action. Normal private LAN on the
 retained ground cache passed Deploy, ground call, one bank, report
 read and redeployment. Current MegaWorld admitted both peers and accepted UNSC Deploy.
-Current MegaWorld also passed occupied UNSC insertion and field exit.
-Its authored stage 2 marker leads to the locked call and the HUD omits
-the defender objective. Objective completion and settlement remain open.
-Spark's private e135dc08 terminal candidate passed native walk-up to the
-Pelican call. The lower Covenant spawn approach did not reach the upper
-bank or selector, and the Spirit field call remains unverified. Keep
-these authored flow gates separate from the accepted standalone ground
-bank, report and reissue loop.
+The installed MegaWorld passed UNSC insertion and field exit. Its
+authored stage 2 marker still leads to the locked evacuation call.
+Spark's private 5b08b14d / 492521c5 candidate directs the squad to
+Resupply and passed a complete guest UNSC operation through combat,
+recall, occupied return, one session bank, report and gear reissue.
+The clean replay had four live Timberland defenders and the earlier
+match had two. Encounter attribution, second occupied insertion and an
+authenticated restart remain open. The Covenant central spawn approach
+dropped to the lower floor before bank or selector access. The western
+spawn route and Spirit field call still need native gameplay.
 [Post-run evidence](TEST_EVIDENCE.md#extraction-post-run-report-and-ground-redeployment).
-[Flight and terminal evidence](TEST_EVIDENCE.md#megaworld-extraction-mission-guidance-and-terminal-reachability).
+[Complete flight evidence](TEST_EVIDENCE.md#timberline-same-session-evacuation-and-gear-reissue).
 
 Spark's dde3710e / 47d65936 supply-flight cache already verified native
 overshield, Warthog and rocket launcher delivery into the owning faction's

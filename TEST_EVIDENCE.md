@@ -1437,8 +1437,9 @@ guest used Deploy 380, boarded Pelican seat 4, flew to Timberland and
 disembarked at (-29.738, 46.796, -17.046) with full health and shields.
 The HUD said "Complete your objectives. Wait for the evacuation prompt."
 It gave no defender objective, and the visible marker led to the
-evacuation call. Native rifle hits damaged both defending actors.
-Both survived this run. The guest then reached control 386 at
+evacuation call. Native rifle hits damaged two upper-ridge actors.
+The authored defenders at the lower bunker survived. The guest then
+reached control 386 at
 (-25.447, 47.997, -17.262). The UI offered E to call the aircraft.
 Action produced OBJECTIVES INCOMPLETE, with the guest still healthy
 and deployed. There was no recall or settlement in this run.
@@ -1460,6 +1461,85 @@ uses and the Spirit call remain open. See build/extraction-guidance-e135dc08
 for full pins, native logs, inputs, pelican-call-386-corrected.png and
 covenant-lower-approach.png. Latest and Previous stayed on their installed
 hashes.
+
+### Timberline native defender completion
+
+Spark's private 5b08b14d / 492521c5 pair on Win64 7baf22c6
+passed ordinary UNSC Deploy, native Pelican seat 4, occupied insertion
+and field exit with the Covenant peer remaining in BSP 11. The stage 2
+waypoint appeared at the lower bunker beside the two authored defenders.
+The on-foot text still gives generic objective guidance. Both guards
+took combat damage. The first player death triggered RUN LOST,
+SQUAD 01 READY and REPORT READY. Normal Deploy accepted the same guest
+again and reset the two defenders.
+
+The empty Pelican parked on the home approach with center
+(-20.382, 37.114, -15.001), ground 1, landed 1, up.k 0.981 and zero
+motion. On the tested redeployment approaches the host offered no seat
+from either side, including (-20.124, 37.086, -15.954). A fresh
+insertion and the same-session second boarding gate are separate cases.
+
+On the redeployment's on-foot route the guest killed the first defender
+with the assault rifle at the bunker and the second with a plasma
+grenade. Both dead flags were visible in the authoritative log by tick
+24150. The host sent OBJECTIVES COMPLETE to the guest, who went down
+in the same exchange. This verifies the authored readiness transition.
+That attempt yielded no evacuation call, occupied return or bank.
+The pins, both peer logs, inputs and first-defender-down.png are under
+build/extraction-briefing-5b08b14d.
+
+### Timberline same-session evacuation and gear reissue
+
+A fresh two-peer LAN match on the exact 5b08b14d / 492521c5 briefing
+pair and Win64 7baf22c6 completed the UNSC loop in one guest run.
+The guest deployed at 380, boarded Pelican seat 4, inserted and
+disembarked normally. The stage 2 waypoint led to the lower bunker.
+Four native Elite actors were live there at tick 4110. eb46027c
+and eb430279 first appeared at tick 960 while the guest stood at the
+hub. ed5d027f and ed5a023a first appeared at tick 2310 during the
+walk to the Pelican. This was one deployment. The previous match
+showed two defenders. Encounter-row attribution remains open.
+
+From (-20.220, 50.269, -17.631) the guest killed three Elites with
+the assault rifle. After picking up a dropped plasma grenade, the
+guest killed the fourth and withdrew to (-19.882, 51.156, -17.670)
+at full health and shields. The host sent OBJECTIVES COMPLETE.
+Action from (-25.441, 48.028, -17.261) at call 386 started the
+ten-second countdown. The recalled Pelican landed around
+(-29.018, 47.166, -16.362). A north-side walk around its nose
+reached (-29.211, 48.078, -17.116), where native Use boarded seat 1.
+
+The occupied return landed at home. The host recorded exactly one
+SESSION GEAR BANKED for the UNSC guest, then woke the Pelican crew
+and Squad 01 authored completion hooks. The guest exited normally
+at (-19.257, 37.772, -17.002). At control 378 the guest report
+showed one extraction, one objective, one secured assault rifle,
+zero rounds and 50 credits. Another normal Deploy reissued the
+empty rifle and resumed the operation. Neither report access nor
+redeployment added a bank. The Covenant host received no settlement.
+
+The separate Covenant central-spawn route failed under ordinary
+forward input. At x 1317.375 the host was on the upper floor at
+y 579.206, z -14.350, then was on the lower floor at y 576.956,
+z -15.650. It remained on the lower floor at y 575.080 and did
+not use bank 379 or selector 389. The surveyed west strip from the
+other spawn and the southern apron grade remain separate.
+
+Exact pins, native inputs and both logs are in
+build/extraction-briefing-5b08b14d-clean. The retained frames include
+evacuation-countdown.png, occupied-return.png,
+unsc-recovered-debrief.png and covenant-middle-strip-drop.png.
+Second occupied insertion after settlement, authenticated restart
+and independent-computer play remain open. Neither release slot nor
+authored cache was modified.
+
+On the native Select Map screen at 960x720, the 5ced4b66 sidecar
+displayed up to "Pelican, clear the..." and clipped the objective
+location. The same cache and mode rendered the complete line
+"Clear the guards at Resupply." with a shortened local QA-only
+sidecar be016e5f. The original and shortened captures are under
+build/extraction-briefing-5b08b14d-menu-live and
+build/extraction-briefing-5b08b14d-menu-short, respectively.
 
 ## Extraction supply store on the MegaWorld aircraft handoff
 
