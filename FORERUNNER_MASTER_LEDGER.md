@@ -623,8 +623,10 @@ authored stage 2 marker still leads to the locked evacuation call.
 Spark's private 5b08b14d / 492521c5 candidate directs the squad to
 Resupply and passed a complete guest UNSC operation through combat,
 recall, occupied return, one session bank, report and gear reissue.
-The clean replay had four live Timberland defenders and the earlier
-match had two. Encounter attribution, second occupied insertion and an
+The clean replay drew regional patrol row 4, which shares both
+starts with authored objective row 6. Separating the patrol route
+and reviewing the insertion trigger's on-foot approach remain
+authored follow-ups. A second occupied insertion and an
 authenticated restart remain open. The Covenant central spawn approach
 dropped to the lower floor before bank or selector access. The western
 spawn route and Spirit field call still need native gameplay.

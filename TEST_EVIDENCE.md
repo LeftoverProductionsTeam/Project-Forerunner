@@ -1498,7 +1498,23 @@ Four native Elite actors were live there at tick 4110. eb46027c
 and eb430279 first appeared at tick 960 while the guest stood at the
 hub. ed5d027f and ed5a023a first appeared at tick 2310 during the
 walk to the Pelican. This was one deployment. The previous match
-showed two defenders. Encounter-row attribution remains open.
+showed two defenders and drew the separate upstairs row 2
+gs_timberland_guard. The clean host logged a pool draw of row 4
+gs_timberland_patrol. On exact Invader readback, row 4 and objective
+row 6 gs_timberline_defenders share actor palette row 2, starts
+(-14.580, 51.150, -17.680) and (-12.464, 48.903, -17.520), and
+facing 133.280 degrees. Vacant-squad row 7 uses actor palette 4 and
+different starts. The extra pair comes from authored overlap.
+
+At tick 2310 player 1 was still on foot at
+(-21.090, 40.976, -17.242). The first seat-4 record was at tick 2670.
+The preceding walking sample at 2280 was
+(-20.878, 43.246, -17.588). Native insertion volume row 34 has
+axis-aligned orientation and corner (-35, 41, -17.8) with size
+(14, 12, 7.15). These samples are consistent with briefly entering
+its southeast corner on the way to the Pelican. The exact
+trigger-test tick was not instrumented. The extraction readback
+is in build/extraction-briefing-5b08b14d-encounter/native-readback.txt.
 
 From (-20.220, 50.269, -17.631) the guest killed three Elites with
 the assault rifle. After picking up a dropped plasma grenade, the

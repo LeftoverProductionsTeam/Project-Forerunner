@@ -192,14 +192,14 @@ It retains the four control placements and both Covenant HUD anchors.
 All 14 native BSPs, tag order and regional masks were preserved in
 Spark's readback. Stage 2 now points to gs_unsc_resupply near the
 defenders. Stage 3 still points to the Pelican call after the living
-count reaches zero. The current same-stem menu description
+count reaches zero. The longer same-stem menu description
 `5ced4b661aa38efc64a037d7358f1fe2f58fe3c0c4900f20851697db4286df0d`
-advises UNSC Squad 01 to clear the defenders near Resupply. At
-960x720 the native Select Map panel clipped the action to
-"Pelican, clear the...". The exact same cache showed the complete
-line "Clear the guards at Resupply." when only the disposable local
-description changed. Put that sentence first in the authored preview.
-The source cache and source description were preserved.
+advised UNSC Squad 01 to clear the defenders near Resupply. At
+960x720 the native Select Map panel clipped that wording at
+"Pelican, clear the...". Spark 33b7484c adopted the full line
+"Clear the guards at Resupply." The delivered sidecar now matches
+the verified native preview byte for byte
+(`be016e5f8c0c61cd8f2e9e179f37334845e32c6ba6472fd0244e4472cb7af909`).
 
 Win64 7baf22c6 reproduced UNSC seat 4 insertion and normal field exit
 on two local LAN peers. The stage 2 marker led to the lower bunker.
@@ -235,13 +235,23 @@ report and gear reissue on another Deploy. Both native completion
 hooks woke. The guest's report showed one extraction, one objective,
 one assault rifle and 50 credits. The Covenant host earned no bank.
 A second occupied insertion and authenticated restart remain separate.
-Four live Elite actors appeared at Timberland on this replay. The
-first pair appeared at tick 960 while the guest was at Deploy,
-and the second at tick 2310 before boarding. Check attribution of
-eb46027c / eb430279 and ed5d027f / ed5a023a to the exact encounter
-rows and the vacant-team takeover. The previous run showed two.
-Do not alter the living-count gate or banking rules to address
-the roster difference.
+Spark 6b779644 and exact native readback identify the overlapping
+groups. Regional row 4 gs_timberland_patrol and objective row 6
+gs_timberline_defenders share actor palette row 2, both starts
+and facing. The earlier replay drew row 2 gs_timberland_guard
+upstairs. Vacant-squad row 7 uses a separate actor palette and
+starts. Separate the ambient patrol along a supported native
+route while preserving the regional pool, objective living-count
+gate and banking rules.
+
+The objective pair was already live at tick 2310. Player 1 was
+on foot near (-21.090, 40.976, -17.242), with the first seat-4 record
+at tick 2670. Native insertion volume row 34 spans X -35 to -21,
+Y 41 to 53 and Z -17.80 to -10.65. The preceding walk samples
+straddle its southeast corner. Review that approach overlap with
+the stage 1 authoring so a walk to the waiting Pelican does not
+advance the insertion objective. Retain native trigger semantics
+and verify the revised route in a focused replay.
 [Complete UNSC replay](TEST_EVIDENCE.md#timberline-same-session-evacuation-and-gear-reissue).
 
 ### Retained passenger hold evidence
