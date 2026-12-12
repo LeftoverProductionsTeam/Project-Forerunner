@@ -100,6 +100,7 @@ def generate_linux64_build(n: Writer, sln: Any) -> None:
         command=(
             "$linux64_cc $ldflags -o $out @$out.rsp $libs"
             " && $python tools/linux_link_check.py $out.rsp $out"
+            + (" && $python tools/linux_glibc_check.py $out" if sdl else "")
         ),
         description="LINUX64 LINK $out",
         rspfile="$out.rsp",
@@ -152,7 +153,8 @@ def generate_linux64_build(n: Writer, sln: Any) -> None:
                               *(f"-l{lib}" for lib in config.get("libraries", [])),
                               *(["-lstdc++"] if use_bgfx else [])]),
         },
-        implicit=[Path("tools/linux_link_check.py"), *([sdl.libsdl] if sdl else []), *ffmpeg_inputs, *bgfx_libraries],
+        implicit=[Path("tools/linux_link_check.py"),
+                  *([sdl.libsdl, Path("tools/linux_glibc_check.py")] if sdl else []), *ffmpeg_inputs, *bgfx_libraries],
     )
     # (the portable build's SDL3, beside the executable, and its license)
     sdl_outputs = []

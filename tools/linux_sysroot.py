@@ -34,7 +34,9 @@ import hashlib
 import http.client
 import io
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import time
@@ -291,24 +293,72 @@ SDL_SHA256 = "7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68"
 # too: without its library's name, SDL would link to it, and the Steam Deck
 # has no 32-bit libdecor), and XInput 2.1's scrolling (without it, SDL drops
 # the wheel's button events as emulated, and an X11 mouse wheel sends nothing)
-SDL_REQUIRED = [
-    "SDL_VIDEO_DRIVER_X11_DYNAMIC", "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC", "HAVE_LIBDECOR_H",
-    "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR", "SDL_VIDEO_OPENGL_GLX",
-    "SDL_VIDEO_OPENGL_EGL", "SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_SCROLLINFO",
-    "SDL_AUDIO_DRIVER_PIPEWIRE_DYNAMIC", "SDL_AUDIO_DRIVER_PULSEAUDIO_DYNAMIC",
-    "SDL_AUDIO_DRIVER_ALSA_DYNAMIC", "SDL_UDEV_DYNAMIC", "HAVE_DBUS_DBUS_H",
-]
+SDL_REQUIRED = (
+    "HAVE_LIBDECOR_H", "SDL_VIDEO_OPENGL_GLX", "SDL_VIDEO_OPENGL_EGL",
+    "SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_SCROLLINFO", "HAVE_DBUS_DBUS_H",
+)
+
+# SDL guesses the runtime filename from the selected library path. The
+# development .so can be a regular file in managed build storage.
+SDL_DRIVERS = {
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC": "libX11.so.6",
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC_XCURSOR": "libXcursor.so.1",
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC_XEXT": "libXext.so.6",
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC_XFIXES": "libXfixes.so.3",
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC_XINPUT2": "libXi.so.6",
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC_XRANDR": "libXrandr.so.2",
+    "SDL_VIDEO_DRIVER_X11_DYNAMIC_XSS": "libXss.so.1",
+    "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC": "libwayland-client.so.0",
+    "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_CURSOR": "libwayland-cursor.so.0",
+    "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_EGL": "libwayland-egl.so.1",
+    "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR": "libdecor-0.so.0",
+    "SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_XKBCOMMON": "libxkbcommon.so.0",
+    "SDL_AUDIO_DRIVER_PIPEWIRE_DYNAMIC": "libpipewire-0.3.so.0",
+    "SDL_AUDIO_DRIVER_PULSEAUDIO_DYNAMIC": "libpulse.so.0",
+    "SDL_AUDIO_DRIVER_ALSA_DYNAMIC": "libasound.so.2",
+    "SDL_UDEV_DYNAMIC": "libudev.so.1",
+}
 
 
 def check_sdl(build_config: Path) -> None:
-    """stops (exit status 1) if SDL was built without one of SDL_REQUIRED,
-    as when the system root lacks a header SDL looks for"""
-    defined = {line.split()[1] for line in build_config.read_text().splitlines()
-               if line.startswith("#define ") and len(line.split()) > 2}
-    missing = [name for name in SDL_REQUIRED if name not in defined]
-    if missing:
-        sys.exit(f"SDL3 was built without {', '.join(missing)}: refer to {build_config.parent.parent.parent}"
-                 "/CMakeFiles/CMakeConfigureLog.yaml")
+    """Require the desktop drivers and their pinned runtime library names."""
+    defined = dict(re.findall(r"^#define[ \t]+(\w+)[ \t]+([^\r\n]+)", build_config.read_text(), re.M))
+    missing = [name for name in SDL_REQUIRED if defined.get(name) != "1"]
+    wrong = [f"{name} ({defined.get(name, 'missing')}, expected {soname})"
+             for name, soname in SDL_DRIVERS.items() if defined.get(name) != f'"{soname}"']
+    if missing or wrong:
+        sys.exit(f"SDL3 driver configuration failed: {', '.join(missing + wrong)}. Refer to "
+                 f"{build_config.parent.parent.parent}/CMakeFiles/CMakeConfigureLog.yaml")
+
+
+def build_sdl(source: Path, build: Path, sysroot: Path, toolchain: Path, cc: str, options: List[str]) -> None:
+    """Build the pinned SDL against the same sysroot as the executable."""
+    probe_paths = (
+        "usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu",
+        "usr/lib/i386-linux-gnu", "lib/i386-linux-gnu",
+    )
+    def library_path(soname):
+        for folder in probe_paths:
+            candidate = sysroot / folder / soname
+            if candidate.is_file():
+                return candidate
+        sys.exit(f"SDL3 sysroot is missing {soname}: {sysroot}")
+
+    names = [*SDL_DRIVERS.values(), "libXrender.so.1"]
+    pins = [f"-D{name[3:name.index('.so')].upper().replace('-', '_')}_LIB:FILEPATH={library_path(name)}"
+            for name in names]
+    cmake = ["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja", "--fresh",
+             f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", f"-DHALO_SYSROOT={sysroot}", f"-DCMAKE_C_COMPILER={cc}"]
+    with (build.parent / "sdl3-configure.log").open("w") as log:
+        subprocess.run([*cmake, *options, *pins], stdout=log, check=True)
+    check_sdl(build / "include-config-release/build_config/SDL_build_config.h")
+    try:
+        with (build.parent / "sdl3-build.log").open("w") as log:
+            subprocess.run(["ninja", "-C", str(build)], stdout=log, check=True)
+    finally:
+        # CMake emits links to the full-version SDL binary. Its build output
+        # is in managed scratch, which accepts regular files only.
+        materialize_links(build)
 
 
 def stamp_text(packages: List[Tuple[str, str, str]] = PACKAGES) -> str:
@@ -400,6 +450,16 @@ def extract(archive: tarfile.TarFile, destination: Path, strip: int = 0) -> None
             os.symlink(link, target)
 
 
+def materialize_links(folder: Path) -> None:
+    """Keep same-tree file contents at link names in managed scratch."""
+    root = folder.resolve()
+    links = [(link, link.resolve()) for link in folder.rglob("*") if link.is_symlink()]
+    for link, target in links:
+        link.unlink()
+        if target.is_relative_to(root) and target.is_file():
+            shutil.copy2(target, link)
+
+
 def make(folder: Path, arch: str = "i386") -> None:
     packages = ARCHES[arch]
     stamp = folder / "stamp"
@@ -413,19 +473,25 @@ def make(folder: Path, arch: str = "i386") -> None:
             path.unlink()
     sysroot = folder / "sysroot"
     sysroot.mkdir(parents=True)
-    for path, digest, snapshot in packages:
-        print(f"Downloading {path.rsplit('/', 1)[-1]}", flush=True)
-        mirrors = DEBIAN_MIRRORS + [SNAPSHOT.format(snapshot)]
-        with deb_data(download([mirror + path for mirror in mirrors], digest)) as archive:
-            extract(archive, sysroot)
-    print(f"Downloading SDL3-{SDL_VERSION}.tar.gz", flush=True)
-    with tarfile.open(fileobj=io.BytesIO(download(SDL_URLS, SDL_SHA256)), mode="r:gz") as archive:
-        extract(archive, folder / "SDL3", strip=1)
+    try:
+        for path, digest, snapshot in packages:
+            print(f"Downloading {path.rsplit('/', 1)[-1]}", flush=True)
+            mirrors = DEBIAN_MIRRORS + [SNAPSHOT.format(snapshot)]
+            with deb_data(download([mirror + path for mirror in mirrors], digest)) as archive:
+                extract(archive, sysroot)
+        print(f"Downloading SDL3-{SDL_VERSION}.tar.gz", flush=True)
+        with tarfile.open(fileobj=io.BytesIO(download(SDL_URLS, SDL_SHA256)), mode="r:gz") as archive:
+            extract(archive, folder / "SDL3", strip=1)
+    finally:
+        materialize_links(sysroot)
+        materialize_links(folder / "SDL3")
     stamp.write_text(stamp_text(packages))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--check-sdl":
+    if len(sys.argv) >= 7 and sys.argv[1] == "--build-sdl":
+        build_sdl(*(Path(arg).resolve() for arg in sys.argv[2:6]), sys.argv[6], sys.argv[7:])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--check-sdl":
         check_sdl(Path(sys.argv[2]))
     elif len(sys.argv) == 2:
         make(Path(sys.argv[1]))

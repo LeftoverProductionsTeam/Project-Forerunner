@@ -501,22 +501,16 @@ def portable_sdl(n: Writer, sln: Any, build_dir: Path, cc: str, sysroot: Path, s
     options = SDL_OPTIONS + ([f"-DCMAKE_C_COMPILER_LAUNCHER={launcher}"] if launcher else [])
     n.rule(
         name=f"{name}_sdl3",
-        # (SDL's build takes the system root's include folders from
-        # pkg-config, which splits a path at its spaces: a checkout in a folder
-        # with a space in its name is said, rather than failing deep in SDL)
-        command=(f"case \"$$PWD\" in *\" \"*) echo \"{label} SDL3: the portable build cannot be made in a folder "
-                 f"whose path has a space ($$PWD): move the checkout\" >&2; exit 1;; esac && "
-                 f"cmake -S {sdl_source} -B {sdl_build} -G Ninja --fresh "
-                 f"\"-DCMAKE_TOOLCHAIN_FILE=$$PWD/{toolchain}\" \"-DHALO_SYSROOT=$$PWD/{sysroot}\" "
-                 f"-DCMAKE_C_COMPILER={cc} {' '.join(options)} > {build_dir}/sdl3-configure.log && "
-                 f"ninja -C {sdl_build} > {build_dir}/sdl3-build.log && "
-                 f"$python {SYSROOT_SCRIPT} --check-sdl "
-                 f"{sdl_build}/include-config-release/build_config/SDL_build_config.h"),
+        command=(f"$python {SYSROOT_SCRIPT} --build-sdl "
+                 f"{_quote(sdl_source)} {_quote(sdl_build)} {_quote(sysroot)} {_quote(toolchain)} "
+                 f"{_quote(cc)} {' '.join(_quote(option) for option in options)}"
+                 f" && $python tools/linux_glibc_check.py {_quote(libsdl)}"),
         description=f"{label} SDL3",
         pool="console",
         restat=True,
     )
-    n.build(outputs=libsdl, rule=f"{name}_sdl3", implicit=[stamp, toolchain])
+    n.build(outputs=libsdl, rule=f"{name}_sdl3",
+            implicit=[stamp, toolchain, SYSROOT_SCRIPT, Path("tools/linux_glibc_check.py")])
     cflags = [f"--sysroot={_quote(sysroot)}", f"-isystem {_quote(sdl_source / 'include')}"]
     # (DT_RPATH rather than DT_RUNPATH: it comes before LD_LIBRARY_PATH,
     # which Steam sets for the games it starts, so that the SDL beside the

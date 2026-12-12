@@ -85,12 +85,17 @@ Terminal=false
 
 def libraries_needed(path: Path) -> Dict[str, Path]:
     """The shared libraries ldd finds for path, by name"""
-    done = subprocess.run(["ldd", str(path)], capture_output=True, text=True)
+    done = subprocess.run(["ldd", str(path)], capture_output=True, text=True, check=True)
     found = {}
     for line in done.stdout.splitlines():
-        match = re.match(r"\s*(\S+)\s+=>\s+(\S+)", line)
-        if match and Path(match.group(2)).is_file():
-            found[match.group(1)] = Path(match.group(2))
+        match = re.fullmatch(r"\s*(\S+)\s+=>\s+(.+?)(?:\s+\(0x[0-9a-f]+\))?\s*", line)
+        if not match:
+            continue
+        name, resolved = match.groups()
+        library = Path(resolved)
+        if not library.is_file():
+            raise RuntimeError(f"{path}: could not resolve {name} ({resolved})")
+        found[name] = library
     return found
 
 
@@ -150,7 +155,12 @@ def main() -> int:
     halo = app / "usr/bin/halo"
     halo.chmod(halo.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-    if bundle_libraries(app):
+    try:
+        bundled = bundle_libraries(app)
+    except (RuntimeError, subprocess.CalledProcessError) as error:
+        print(f"error: cannot package runtime dependencies: {error}", file=sys.stderr)
+        return 1
+    if bundled:
         if not shutil.which("patchelf"):
             print("error: libraries to bundle, and no patchelf to set their RUNPATH", file=sys.stderr)
             return 1

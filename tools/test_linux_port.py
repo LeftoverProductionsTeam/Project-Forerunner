@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tools import linux_build, linux_link_check, linux_msvc_semantics
+from tools import linux_appimage, linux_build, linux_link_check, linux_msvc_semantics, linux_sysroot
 
 # for tests that compile for the Linux target (and run what they build)
 linux_host_only = pytest.mark.skipif(not sys.platform.startswith("linux"),
@@ -153,6 +153,58 @@ def test_link_check_rejects_undefined_weak_references(tmp_path):
     # a file-local copy elsewhere does not satisfy the reference
     assert check(caller, local) == 1
     assert check(caller, local, provider) == 0
+
+
+# ---------- portable SDL dependencies
+
+
+@pytest.mark.parametrize("use_development_name", [False, True])
+def test_portable_sdl_requires_versioned_runtime_libraries(tmp_path, use_development_name):
+    defines = dict.fromkeys(linux_sysroot.SDL_REQUIRED, "1")
+    defines.update({key: f'"{name}"' for key, name in linux_sysroot.SDL_DRIVERS.items()})
+    if use_development_name:
+        defines["SDL_VIDEO_DRIVER_X11_DYNAMIC"] = '"libX11.so"'
+    config = write(tmp_path / "checkout with spaces" / "SDL_build_config.h",
+                   "".join(f"#define {key} {value}\n" for key, value in defines.items()))
+    if use_development_name:
+        with pytest.raises(SystemExit, match=r"libX11[.]so.*expected libX11[.]so[.]6"):
+            linux_sysroot.check_sdl(config)
+    else:
+        linux_sysroot.check_sdl(config)
+
+
+@linux_host_only
+def test_portable_sysroot_materializes_in_tree_library_links(tmp_path):
+    sysroot = tmp_path / "sysroot with spaces"
+    library = write(sysroot / "libtest.so.1.2", "portable library")
+    soname = sysroot / "libtest.so.1"
+    soname.symlink_to(library.name)
+    devel = sysroot / "libtest.so"
+    devel.symlink_to(soname.name)
+    outside = write(tmp_path / "outside", "unchanged")
+    invalid = sysroot / "stray"
+    invalid.symlink_to(outside)
+    linux_sysroot.materialize_links(sysroot)
+    assert devel.read_bytes() == soname.read_bytes() == library.read_bytes()
+    assert not any(path.is_symlink() for path in sysroot.iterdir())
+    assert not invalid.exists()
+    assert outside.read_text() == "unchanged"
+
+
+def test_appimage_resolves_versioned_library_in_path_with_spaces(tmp_path, monkeypatch):
+    library = write(tmp_path / "package with spaces" / "libSDL3.so.0", "")
+    binary = library.with_name("halo")
+
+    def output(command, **options):
+        assert command == ["ldd", str(binary)]
+        assert options["check"]
+        return subprocess.CompletedProcess(command, 0, f"\tlibSDL3.so.0 => {library} (0x7f00)\n")
+
+    monkeypatch.setattr(linux_appimage.subprocess, "run", output)
+    assert linux_appimage.libraries_needed(binary) == {"libSDL3.so.0": library}
+    library.unlink()
+    with pytest.raises(RuntimeError, match="could not resolve libSDL3"):
+        linux_appimage.libraries_needed(binary)
 
 
 # ---------- game sources
