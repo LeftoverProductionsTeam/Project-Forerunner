@@ -32,11 +32,11 @@ def generated(fault=None):
     types += '\n' + enum_with(read('source/items/weapons.h'), '_magazine_idle =')
     render = read('port/linux/game/vr_render.c')
     geometry = '\n'.join(function(render, name) for name in
-        ['hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'world_axes', 'weapon_offset', 'controller_support_reset',
+        ['hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
          'vr_render_eye_pass', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
-         'physical_crouch_lift', 'controller_reload_reset', 'vr_render_reload_well',
+         'physical_crouch_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
          'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
          'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
@@ -77,7 +77,7 @@ def test_physical_weapon_grip(case):
 
 @pytest.mark.parametrize('case', ['loop', 'left', 'near', 'far', 'side', 'held', 'duplicate', 'mapping',
                                  'tracking', 'reference', 'ownership', 'one-handed', 'ptt', 'nonfinite',
-                                 'weapon', 'seat', 'release', 'disabled', 'gap',
+                                 'weapon', 'seat', 'release', 'disabled', 'gap', 'overlap', 'overlap-left',
                                  'authored', 'authored-left', 'authored-miss', 'authored-stale',
                                  'authored-duplicate', 'authored-invalid', 'authored-absent'])
 def test_two_handed_weapon(case):
@@ -116,7 +116,7 @@ def test_tracked_reload(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['level', 'left', 'right', 'strafe', 'vertical'])
+@pytest.mark.parametrize('case', ['level', 'left', 'right', 'strafe', 'vertical', 'down-left', 'up-right', 'past-down'])
 def test_tracked_walking_direction(case):
     status, output = run(build('openxr_input', generated()), 'walk-' + case)
     assert status == 0, output

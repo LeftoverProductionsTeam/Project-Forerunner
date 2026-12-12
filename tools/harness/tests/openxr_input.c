@@ -54,6 +54,7 @@ static char const *config_string(char const *name)
 #define VALID_INDEX(i,n) ((i)>=0&&(i)<(n))
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
 #define TICKS_PER_SECOND 30
+#define _real_epsilon 0.000001f
 #define MAXIMUM_WEAPONS_PER_UNIT 4
 #define PIN(v,a,b) ((v)<(a)?(a):((v)>(b)?(b):(v)))
 #define _pi 3.14159265358979323846f
@@ -112,7 +113,7 @@ static real_vector3d world_up={0,0,1};
 static real_vector3d const *global_up3d=&world_up;
 static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
- real body_yaw,origin[3],yaw_cos,yaw_sin;struct render_camera weapon_camera;
+ real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
  real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
  BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
@@ -267,6 +268,11 @@ static int check_support_pose(int hand)
  prepare_weapon_camera(&view,&input);
  CHECK(stereo.support_pose_valid && distance3d(&before,&stereo.support_pose.position)<.0001f,
        "aiming the weapon does not drag a free support grip with it");
+ support->aim.valid=FALSE;support->grip.position[0]+=.1f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(stereo.support_pose_valid && stereo.support_pose.forward.i<-.99f &&
+       fabsf(stereo.support_pose.position.y-before.y+.1f/METRES_PER_WORLD_UNIT)<.0001f,
+       "free hand stopped following a valid grip when only its aim was unavailable");
  support->grip.valid=FALSE;
  prepare_weapon_camera(&view,&input);
  CHECK(!stereo.support_pose_valid && stereo.weapon_camera_valid,"lose the free pose without losing weapon aim");
@@ -426,13 +432,29 @@ static int check_walking_direction(char const *test)
   input.eye[eye].valid=TRUE;
   input.eye[eye].orientation[axis]=half_turn;
   input.eye[eye].orientation[3]=sqrtf(1.f-half_turn*half_turn);
+  if(!strcmp(test,"down-left") || !strcmp(test,"up-right") || !strcmp(test,"past-down")) {
+   /* Head yaw +/-90 followed by pitch to vertical or just beyond it. */
+   float side=!strcmp(test,"up-right")?-1.f:1.f;
+   float pitch=!strcmp(test,"past-down")?100.f:90.f;
+   float s=.70710678f*sinf(pitch*_pi/360.f), c=.70710678f*cosf(pitch*_pi/360.f);
+   input.eye[eye].orientation[0]=-s*side;input.eye[eye].orientation[1]=c*side;
+   input.eye[eye].orientation[2]=s;input.eye[eye].orientation[3]=c;
+   throttle=(real_vector2d){.6f,.8f};expected=(real_vector2d){-.8f*side,.6f*side};
+  }
  }
+ real_vector2d stick=throttle;
  CHECK(vr_render_player_aim(0,42,TRUE,0.f,0.f,&facing,&throttle),"tracked aim must remain active");
  CHECK(sinf(facing.yaw)<-.99f,"movement must leave the weapon aimed independently to the right");
  motion.i=cosf(facing.yaw)*throttle.i-sinf(facing.yaw)*throttle.j;
  motion.j=sinf(facing.yaw)*throttle.i+cosf(facing.yaw)*throttle.j;
  CHECK(fabsf(motion.i-expected.i)<.001f && fabsf(motion.j-expected.j)<.001f,
      "native forward/strafe must project into the headset's horizontal view");
+ recenter(&input);
+ CHECK(vr_render_player_aim(0,42,TRUE,facing.yaw,0.f,&facing,&stick),"lost aim on recenter");
+ motion.i=cosf(facing.yaw)*stick.i-sinf(facing.yaw)*stick.j;
+ motion.j=sinf(facing.yaw)*stick.i+cosf(facing.yaw)*stick.j;
+ CHECK(fabsf(motion.i-expected.i)<.001f && fabsf(motion.j-expected.j)<.001f &&
+       sinf(facing.yaw)<-.99f,"recenter rotated world movement or aim");
  return 0;
 }
 
@@ -486,7 +508,7 @@ int main(int argc, char **argv)
   real_euler_angles2d facing={0,0};real_vector2d throttle={0,0};
   struct render_camera base={{0,0,0},{1,0,0},{0,0,1}};
   char const *scenario=case_name+8;
-  int i,hand=strcmp(scenario,"left")&&strcmp(scenario,"authored-left"),offhand=1-hand;real before;
+  int i,hand=strcmp(scenario,"left")&&strcmp(scenario,"authored-left")&&strcmp(scenario,"overlap-left"),offhand=1-hand;real before;
   if(!hand)dominant="left";
   support_enabled=TRUE;stereo.origin_valid=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
   input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
@@ -555,6 +577,9 @@ int main(int argc, char **argv)
   CHECK(stereo.support_held&&stereo.support_weight==1&&sinf(facing.yaw)<-.15f&&
    stereo.weapon_camera_valid&&stereo.weapon_camera.forward.j<-.15f,"native aim and weapon posing did not share two-hand direction");
   if(!strcmp(case_name+8,"loop")||!strcmp(case_name+8,"left")||!strcmp(case_name+8,"held"))return 0;
+  if(!strncmp(scenario,"overlap",7)) {
+   input.hand[offhand].grip.position[0]=0;input.hand[offhand].grip.position[2]=-.02f;
+  }
   if(!strcmp(case_name+8,"tracking"))input.hand[offhand].grip.valid=FALSE;
   if(!strcmp(case_name+8,"reference"))input.reference_serial=stereo.reference_serial=2;
   if(!strcmp(case_name+8,"ownership"))held_weapon.object.parent_object_index=43;
@@ -574,6 +599,7 @@ int main(int argc, char **argv)
     input.hand[offhand].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);CHECK(!stereo.support_weight,"one-handed native weapon braced");}
   }
   input.hand[offhand].grip.valid=TRUE;input.hand[offhand].grip.position[0]=.1f;
+  input.hand[offhand].grip.position[2]=-.4f;
   held_weapon.object.parent_object_index=42;held_name="weapons\\assault rifle\\assault rifle";
   unit.object.parent_object_index=NONE;talk="off";support_enabled=TRUE;input.hand[offhand].squeeze=1;
   now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);

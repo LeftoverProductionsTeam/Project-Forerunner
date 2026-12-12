@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## OpenXR heading and independent grip
+
+Windows64 incremental build on 02075423a6 plus the OpenXR correction,
+SHA-256 `7a9c830dc4847181ab41fd5600433b53caa1521b9dc52de0aaf2cc46c27cb134`.
+Native input fixtures reproduced vertical walking reverting to body yaw,
+collapsed grips keeping stale two-hand aim and a valid palm disappearing
+when only offhand aim was lost. Both handed layouts failed the latter two.
+A follow-up at 100 degrees of pitch caught direction reversing beyond
+vertical. All 167 OpenXR input/render checks now pass, including diagonal
+motion and recenter with independent aim. The POSIX configuration suite
+passed 95 checks in Ubuntu WSL. See build/vr-livingfray-xr.log and
+build/vr-portconfig-linux.log.
+
+The same executable passed the private A30 desktop co-op comparator
+(automated Vulkan host, Classic GL guest, same PC, stock map
+`4875fa105e6c517589a796cfdcc7fcaa07e98df13d14e601bfc9eb1eab7e30b5`).
+Over 34 compared seconds maximum separation was 0.069 units, aim 1 degree,
+18 corrections, one second of grenade disagreement, no sustained divergence.
+See build/vr-heading-final-lan/{pins,result}.json and match/runs/a30.AB.1.
+This run had no headset. The existing physical interaction gate includes
+looking down and back up while walking, free-hand orientation, wrist fit
+and regrip with both controller layouts. No new hardware or pacing claim.
+
 ## Weather palette across a checkpoint revert
 
 The Chupathingy backport `66916b0016` guards the native wind sampler

@@ -6977,6 +6977,12 @@ stock reach remains available for missing or invalid markers. A stale
 authored pose cannot reattach the brace. Native weapon classification,
 reload priority, aim blending and multiplayer outputs still apply.
 
+No marker or version change is needed for the OpenXR heading and grip
+correction. Coincident grips (4 cm or closer) release a brace and require
+a fresh squeeze. With only the support aim space missing, a valid grip
+can still pose the free hand. This visual fallback grants no new interaction.
+[Focused checks and desktop LAN](TEST_EVIDENCE.md#openxr-heading-and-independent-grip).
+
 The independent World Grip setting is off by default and advertised as
 vr.world_grip.v1. On foot, a weapon-hand squeeze can use the existing
 native offer for an empty vehicle seat with a reviewed marker, or a reachable

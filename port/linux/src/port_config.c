@@ -996,9 +996,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.aim", _config_string, "\"controller\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"Optional OpenXR aim: \"gamepad\" retains native stick aiming;\n"
 		"\"controller\" uses the dominant-hand aim pose on foot in first person.\n"
-		"Controller facing, eye convergence and body-directed movement are source\n"
-		"only, unverified. Gamepad weapons retain native body aim; controller\n"
-		"models use the hand camera. Unzoomed on-foot reticles project the native\n"
+		"With controller aim, walking follows the headset even when looking down.\n"
+		"Turn the dominant hand to aim independently. Gamepad weapons retain\n"
+		"native body aim. Unzoomed on-foot reticles project the native\n"
 		"firing ray per eye. Grip calibration, physical scopes and interactions\n"
 		"remain unfinished or unverified.\n"
 		"Vehicle aiming keeps native controls." },
@@ -1036,7 +1036,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.two_handed", _config_boolean, "false", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"
-		"Release to return to one hand. Pistols/needler/flag/ball stay one-handed.\n"
+		"Release or bring both grips together to detach. Release and squeeze\n"
+		"again to reattach. Pistols, needler, flag and ball stay one-handed.\n"
 		"Reserves the support grip's native WHITE-button action during gameplay;\n"
 		"assigned grip push-to-talk retains priority. Disabled by default.\n"
 		"Reuses OpenH1's reach, smoothing and blend; no damage/recoil or packet\n"

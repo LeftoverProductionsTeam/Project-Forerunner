@@ -188,10 +188,39 @@ static void world_axes(float const v[3], real_vector3d const *forward,
 	out->k = -z * forward->k - x * left->k + v[1] * up->k;
 }
 
+/* Looking straight down at a hand erases horizontal forward, but the
+ * headset's lateral axis still carries yaw. Recenter and walk in the same
+ * basis, averaging both views to cancel symmetric eye cant. */
+static void headset_horizontal(struct vr_openxr_frame const *frame, float out[3])
+{
+	static float const forward[3] = { 0.f, 0.f, -1.f };
+	static float const right[3] = { 1.f, 0.f, 0.f };
+	float a[3], b[3], horizontal, vertical;
+
+	quaternion_rotate(frame->eye[0].orientation, forward, a);
+	quaternion_rotate(frame->eye[1].orientation, forward, b);
+	out[0] = a[0] + b[0];
+	out[1] = 0.f;
+	out[2] = a[2] + b[2];
+	horizontal = out[0] * out[0] + out[2] * out[2];
+	vertical = a[1] + b[1];
+	if (vertical * vertical > horizontal)
+	{
+		quaternion_rotate(frame->eye[0].orientation, right, a);
+		quaternion_rotate(frame->eye[1].orientation, right, b);
+		/* Past vertical, projected forward grows again pointing backwards.
+		 * Keep the lateral heading until forward agrees with it again. */
+		if (horizontal <= 0.04f || out[0] * (a[2] + b[2]) - out[2] * (a[0] + b[0]) < 0.f)
+		{
+			out[0] = a[2] + b[2];
+			out[2] = -(a[0] + b[0]);
+		}
+	}
+}
+
 static void recenter(struct vr_openxr_frame const *frame)
 {
-	static const float xr_forward[3] = { 0.0f, 0.0f, -1.0f };
-	float forward[2][3];
+	float forward[3];
 	real yaw;
 	short axis;
 
@@ -200,10 +229,9 @@ static void recenter(struct vr_openxr_frame const *frame)
 	physical_crouch_reset();
 	controller_reload_reset();
 	stereo.reload_well_valid = FALSE;
-	quaternion_rotate(frame->eye[0].orientation, xr_forward, forward[0]);
-	quaternion_rotate(frame->eye[1].orientation, xr_forward, forward[1]);
-	yaw = ABS(forward[0][0] + forward[1][0]) + ABS(forward[0][2] + forward[1][2]) > _real_epsilon ?
-		arctangent(-(forward[0][0] + forward[1][0]), -(forward[0][2] + forward[1][2])) : 0.0f;
+	headset_horizontal(frame, forward);
+	yaw = ABS(forward[0]) + ABS(forward[2]) > _real_epsilon ?
+		arctangent(-forward[0], -forward[2]) : 0.0f;
 	/* OpenH1 keeps world heading stable when the XR reference is recentered. */
 	if (stereo.origin_valid && stereo.aim_synced)
 		stereo.body_yaw = wrapped_yaw(stereo.body_yaw + yaw - stereo.origin_yaw);
@@ -481,14 +509,14 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	seconds = (real)elapsed / TICKS_PER_SECOND;
 	if (stereo.support_held)
 	{
-		if (length > 0.04f)
-		{
-			amount = (real)(1.0 - exp(-seconds / 0.05f));
-			stereo.support_line.i += (line.i - stereo.support_line.i) * amount;
-			stereo.support_line.j += (line.j - stereo.support_line.j) * amount;
-			stereo.support_line.k += (line.k - stereo.support_line.k) * amount;
-			if (normalize3d(&stereo.support_line) <= 0.f) goto unavailable;
-		}
+		/* Collapsed grips no longer define a direction. Require a new
+		 * squeeze before the hands can cross and steer the brace again. */
+		if (length <= 0.04f) goto unavailable;
+		amount = (real)(1.0 - exp(-seconds / 0.05f));
+		stereo.support_line.i += (line.i - stereo.support_line.i) * amount;
+		stereo.support_line.j += (line.j - stereo.support_line.j) * amount;
+		stereo.support_line.k += (line.k - stereo.support_line.k) * amount;
+		if (normalize3d(&stereo.support_line) <= 0.f) goto unavailable;
 		stereo.support_weight = MIN(1.f, stereo.support_weight + seconds / 0.15f);
 	}
 	else stereo.support_weight = MAX(0.f, stereo.support_weight - seconds / 0.15f);
@@ -587,9 +615,12 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	world_axes(relative, &body, &left, &up, &translation);
 	point_from_line3d(&stereo.hand_view_origin, &translation, 1.f / METRES_PER_WORLD_UNIT,
 		&stereo.hand_view_origin);
-	if (stereo.weapon_camera_valid && frame->hand[1 - hand].grip.valid && frame->hand[1 - hand].aim.valid)
+	if (stereo.weapon_camera_valid && frame->hand[1 - hand].grip.valid)
 	{
 		struct vr_openxr_hand const *support = &frame->hand[1 - hand];
+		/* Pose only. A missing aim space must not pin a tracked palm to
+		 * the animation or grant a new gameplay action. */
+		float const *orientation = support->aim.valid ? support->aim.orientation : support->grip.orientation;
 		real_point3d origin = base->position;
 		short finger;
 		float curls[5];
@@ -599,9 +630,9 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 			relative[axis] = support->grip.position[axis] - stereo.origin[axis];
 		world_axes(relative, &body, &left, &up, &translation);
 		point_from_line3d(&origin, &translation, 1.f / METRES_PER_WORLD_UNIT, &origin);
-		quaternion_rotate(support->aim.orientation, xr_forward, rotated);
+		quaternion_rotate(orientation, xr_forward, rotated);
 		world_axes(rotated, &body, &left, &up, &forward);
-		quaternion_rotate(support->aim.orientation, xr_up, rotated);
+		quaternion_rotate(orientation, xr_up, rotated);
 		world_axes(rotated, &body, &left, &up, &hand_up);
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
 		{
@@ -1768,13 +1799,12 @@ unavailable:
 boolean vr_render_player_aim(short local_player_index, long unit_index, boolean permitted,
 	real previous_yaw, real turn_delta, real_euler_angles2d *facing, real_vector2d *throttle)
 {
-	static const float xr_forward[3] = { 0.f, 0.f, -1.f };
 	struct vr_openxr_frame frame;
 	struct unit_datum *unit;
 	struct collision_result collision;
 	real_point3d eye, origin, point;
 	real_vector3d forward, left, up = *global_up3d, offset, direction, ray, from_line, aim, eye_forward;
-	float rotated[3], translation[3], eye_direction[3];
+	float rotated[3], translation[3];
 	real distance = 100.0f, along, across, nearest, move_yaw, turn, turn_cos, turn_sin, move_forward;
 	short axis;
 	boolean hit, allowed;
@@ -1856,9 +1886,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	move_yaw = stereo.body_yaw;
 	if (frame.eye[0].valid && frame.eye[1].valid)
 	{
-		quaternion_rotate(frame.eye[0].orientation, xr_forward, rotated);
-		quaternion_rotate(frame.eye[1].orientation, xr_forward, eye_direction);
-		for (axis = 0; axis < 3; axis++) rotated[axis] += eye_direction[axis];
+		headset_horizontal(&frame, rotated);
 		world_axes(rotated, &forward, &left, &up, &offset);
 		if (valid_real_vector3d(&offset) && offset.i * offset.i + offset.j * offset.j > 0.04f)
 			move_yaw = arctangent(offset.j, offset.i);

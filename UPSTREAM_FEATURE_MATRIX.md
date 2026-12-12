@@ -693,7 +693,7 @@ remain. Captures, timing and hashes are in `build/pathtrace-queued-qa`.
 | Firefight | Faber `firefight.c`, `firefight_spawner.c`, `firefight_generators.c`, `firefight_stats.c`, `firefight_network.c`; Forerunner `coop_enemies.c` and native callbacks | Faber-derived actor/wave handling extends existing co-op. Bounded two-account native combat, resupply, healthy paid respawn, victory, defeat/loss, lobby return and restart pass in the current master checkpoint. Authored HaloScript encounters keep the separate finite director OFF. Other content/rules/platforms and human acceptance remain open; no foreign native-struct packet was imported. |
 | Extraction and AI zombie survival | No corresponding native mode found in the reviewed foundation/Faber trees; Forerunner `extraction.c`, `gear.c`, existing native inventory/HaloScript/AI/transport | Shared authoritative gear and Extraction are implemented. Two verified clients in separate squads pass an owned native combat/loot/physical Spirit evacuation/independent banking/hub exit/same-ID redeployment slice. The separate original and Enhanced Zombie Apocalypse loops have bounded cooperative gameplay evidence on their respective caches. The complete Spark Black Echo mission, combined two-faction transport, original Demo parity, and larger squads/platforms remain open. |
 | Vulkan/Metal | Inherited `tools/bgfx_build.py`, `port/linux/src/d3d8_bgfx.inl`; OpenH1 host renderers | Keep existing optional bgfx path before replacing stable rendering. Windows64 has bounded OpenGL, D3D11 and Vulkan gameplay evidence. Physical Windows SteamVR OpenXR also passed on the recorded Vive setup. Other backend and platform acceptance remains open. |
-| OpenXR, tracked input, hand interaction | OpenH1 `port/linux/host/host_vr.c`, `port/linux/src/vr.c`, `port/linux/game/vr_*.c`; Forerunner `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c` | Optional Windows64 OpenXR uses bgfx/Vulkan, native stereo and aim, handed inputs and PTT. Offered-weapon pickup and two-handed bracing adapt OpenH1 `baed7757`. GoatH1 `28f7932d` supplies holster draw reach, thresholds and cue. Forerunner feeds its native inventory rotation and retains button switching. Input/stereo fixtures and XR-off LAN pass. The earlier physical Vive HMD with Index controllers passed local menu, stereo, locomotion, aim and fire. Physical interaction and mixed-session acceptance remain open. |
+| OpenXR, tracked input, hand interaction | OpenH1 `port/linux/host/host_vr.c`, `port/linux/src/vr.c`, `port/linux/game/vr_*.c`; Forerunner `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c` | Optional Windows64 OpenXR uses bgfx/Vulkan, native stereo and aim, handed inputs and PTT. Offered-weapon pickup and two-handed bracing adapt OpenH1 `baed7757`. GoatH1 `28f7932d` supplies holster draw reach, thresholds and cue. Forerunner feeds its native inventory rotation and retains button switching. Input/stereo fixtures and XR-off LAN pass. The earlier physical Vive HMD with Index controllers passed local menu, stereo, locomotion, aim and fire. Stock A30 passed automated mixed SteamVR/desktop LAN. Physical interaction and two tracked peers remain open. |
 
 GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 
@@ -701,8 +701,8 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   and tube insertion, haptics and bounded native reload request. Forerunner
   adapts those through `vr.manual_reload` and the native input and animation
   path used by GoatH1 clients. This keeps native ammunition authority for
-  solo, host and guest. Shell-by-shell input and held/ejected magazine
-  rendering remain upstream.
+  solo, host and guest. Forerunner now poses the model magazine subtree
+  during manual reload. Shell-by-shell input remains upstream.
 - `vr_holster.c` draws the first-person stowed models. The reach-to-draw
   input is integrated here. The first-person holster visuals remain open.
 - `vr_aim.c`, `vr_scope.c`, `vr_grab.c` and `vr.c` cover eye-aligned scopes,
@@ -715,10 +715,10 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   distinguishes arms from weapon geometry. `vr_hands_pose` follows the
   support controller and blends back onto the foregrip. `left_fingers_free`
   curls the fingers from the squeeze action. Forerunner has the upstream
-  pose-mirroring pass and two-hand aim blend. The independent hand pose
-  and analog curl remain upstream. This source uses grip and trigger
-  actions for curl. Independently tracked fingers require a runtime that
-  exposes joint data.
+  pose-mirroring pass, two-hand aim blend and independent support pose
+  with reach and finger curl (316c79c31d). The stock fallback uses grip and trigger
+  actions for curl. Forerunner also consumes available XR_EXT_hand_tracking
+  joints per finger, falling back independently for missing joints.
 - `vr_vehicle.c`, `vr_cabin.c` and `vr_seat.c` provide tracked vehicle
   grips, steering and cabin poses. Forerunner uses native seated controls.
 - Public head review found VR on `master`. The checked
@@ -734,6 +734,24 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 | Audio, HUD, input | Inherited SDL3 platform/audio/input and HUD modules | Retain existing implementations and artwork notices. Headless dummy-audio runs prove no audible/spatial audio result. |
 | Recording and replay | Inherited `network_recording.c`, `guide_record.c`; Fractum viewer/service code | Existing private HREC camera capture and native Camera Review have gameplay evidence, and the local browser viewer played and exported an actual camera take. Historical actor/effect replay, campaign-native recording and a complete creator round trip remain open. |
 | Spark adapter and MegaWorld | Forerunner `server_mode.c` capability contract v1, `tools/spark_runtime.py` reference client and native regional transfer code. Spark authors and compiles the connections. | Read-only discovery verified on Win64. Latest ships the ground preview. Private builds have native walking and banking evidence on specific map hashes. Regional transfer log context is implemented, discoverable and verified during native foot crossings at both repaired seams in the private Win64 build. The retained Death Island bridge passed one native independent-BSP Warthog round trip on LAN. The sealed 14-BSP candidate also passed a bounded BSP 0 to 12 Warthog round trip. The pine obstruction, full-width geometry, connected 19-region world, persistent AI and complete editor workflow remain open. |
+
+### LivingFray HaloCEVR interaction comparison
+
+[Source snapshot](https://github.com/LivingFray/HaloCEVR/tree/18603218f96e9c31f887c069c1a112fe1edb943a)
+reviewed for behavior only. No project license found at that revision. No
+code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
+
+| Path in HaloCEVR | Forerunner coverage and compatible opportunities |
+| --- | --- |
+| `Extras/Bindings`, `InputHandler.cpp` | Knuckles and Touch action sets separate movement, looking and handed controls. Forerunner already binds Index, Touch and Vive via OpenXR and separates turn and dominant hands. Optional hand-relative walking and close-hand dominance swaps are absent. Keep headset movement independent of aim. |
+| `Game.cpp`, `InputHandler.cpp` | Both support turning and crouching. Forerunner uses tracked eye offsets and the native collision capsule. Room-scale body translation remains open. Use one stable horizontal heading for recenter and walking, including near vertical. |
+| `WeaponHandler.cpp`, `InputHandler.cpp` | Free wrist posing, distance-gated bracing and shoulder switching overlap our existing pose, finger, grip and shoulder/hip paths. Forerunner already supports tracked magazine interactions. Keep grip-only rendering separate from input eligibility. Toggle bracing, zoom-dependent smoothing and first-person stowed models remain separate options. |
+| Grenades and melee | HaloCEVR temporarily changes the local player pose for throws and detects vertical swings. Keep native player position, facing, buttons and host validation. No separate offhand throw vector or swing trigger here. A gesture could request the native action with debouncing. |
+| Scope, HUD and camera | HaloCEVR has a dedicated scope pass and adjustable curved UI overlay. Forerunner fits the HUD to both eyes, projects the unzoomed reticle per eye and presents cinematics on a quad. Native zoom remains. Eye-aligned optics and user-adjustable HUD distance are open. |
+| Vehicle and feedback | HaloCEVR uses separate yaw/pitch rates in vehicles and JSON feedback by item and grip. Forerunner retains native seated controls, optional offered-seat interaction, motor routing and gesture cues. Independent vehicle sensitivity and event-specific support-hand feedback could reuse existing settings and OpenXR output. Neither path here proves a tracked wheel. |
+
+Forerunner entry points are `win32_openxr.c`, `xinput_sdl.c`, `vr_render.c`
+and `player_control.c`. [Verification](TEST_EVIDENCE.md#openxr-heading-and-independent-grip).
 
 ### Authored seats and campaign checkpoint reuse
 
