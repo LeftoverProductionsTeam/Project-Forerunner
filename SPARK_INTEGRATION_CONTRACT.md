@@ -6406,6 +6406,20 @@ copies. For the record 16 map identity, family 5 identifies
 a locally loaded MCC cache and carries the exact 32-byte map SHA-256. The
 other family values keep their established hash conventions.
 
+**Regional import handoff, 12 December.** Spark 79276723's existing
+`src/hrecTake.ts` read the real private take in
+`build/regional-camera-review-verified`, SHA-256
+`e6de4709e9a6c66b5cee05a006b70c4559e9c5b0cb8a1c278cdf01524b9a3071`.
+The map identity matched fcfe9d44 and all 2,020 operator ticks had a
+matching record 21. Native Camera Review cuts between BSP 0 (44–1473)
+and BSP 12 (1474–2063). Spark's full operator import produced one
+63-key track with zero cuts. Its existing trim and key routines produced
+64 and 60 keys separately with matching endpoint positions and finite
+lens and basis values. Spark should associate record 21 by tick and split
+before key reduction even on a continuous camera path. Preserve both
+boundary poses and the existing fallback for older takes without BSPs.
+This is importer evidence. The ordinary editor round trip remains open.
+
 On supported Solo maps, Pause > Camera Review or `Alt+P` opens native
 camera review. The director selects a recent completed private HREC whose
 map identity matches the loaded cache. The active shot renders in the
