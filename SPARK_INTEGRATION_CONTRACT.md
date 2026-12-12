@@ -145,6 +145,45 @@ walk-up route from that guest start to an unobstructed faction deployment
 control, then to a legal Spirit passenger entrance. The native seat radius
 and return settlement gates still apply.
 
+### Installed Timberline objective and private terminal handoff
+
+The installed 0b07627d / 0e360646 pair passed UNSC Deploy, Pelican seat 4
+insertion and field exit on 7baf22c6 in ordinary two-peer LAN. The guest
+saw generic objective text followed by the evacuation call prompt and
+OBJECTIVES INCOMPLETE at datum 386. Both defenders survived the tested
+engagement. Spark's script readback identifies the stage 2 gate as
+gs_timberline_defenders after entry into extraction_pelican_zone. The
+stage 2 marker points at the locked evacuation call. Add player-visible
+directions to clear those defenders and guide the owning squad toward
+the actual combat objective. Point to the evacuation call after the
+existing readiness signal opens it. The installed parent has no
+Squad 02 equivalent readiness binding or mission in the recovered
+script. Full mission completion remains open for both squads.
+[Gameplay evidence](TEST_EVIDENCE.md#megaworld-extraction-mission-guidance-and-terminal-reachability).
+
+Spark's terminal-only 429165fa / 7dbffcc7 readback supports all four
+model bases in their intended BSP and trigger. It moves Covenant Gear
+Bank row 1 from unsupported space, Squad 02 selector row 11 off its
+1.3-unit shelf, and lowers aircraft call rows 8 and 9 by 0.239 and
+0.203 units. The combined candidate is
+`D:/Spark Private Playtests/megaworld_19_extraction_guidance`.
+Use the matching cache
+`e135dc089b8cb8cf98f1ee7640796ea337271805e3c5224371ff9eebbb0056a3`
+and mode
+`a55bb81ffdf9621ffaf57cec18d273bd54fd957925dd9c8e6cba2a94db28b261`.
+This pair also moves gs_cov_deploy and gs_cov_bank to their native
+controls. The paired local LAN run verified ordinary walk-up to the
+Pelican call and its native action target. The Covenant east approach
+from (1313.169, 578.214, -14.350) dropped to Z -15.650. Native Action
+from (1319.590, 578.049, -15.650) offered neither upper bank 379 nor
+selector 389. Supply a continuous ordinary route from this spawn to the
+upper controls or a supported reachable authoring placement in the
+existing hub. This spawn approach is distinct from the southern apron
+return grade. Preserve the southern pad and native settlement checks.
+Covenant controls and the Spirit field call still need a gameplay pass.
+
+### Retained passenger hold evidence
+
 The retained Passenger Hold cache `38674660` / `53bb4657` has a usable
 south-rim approach from the Covenant start (1314.544, 574.048, −14.350).
 Follow the upper south rim east, turn north to Deploy, and approach the

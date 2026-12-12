@@ -618,9 +618,16 @@ returning owner's base. Regional maps with only the gear bank direct
 that owner to the existing Report action. Normal private LAN on the
 retained ground cache passed Deploy, ground call, one bank, report
 read and redeployment. Current MegaWorld admitted both peers and accepted UNSC Deploy.
-The UNSC ground call still requires its
-authored squad objective before a settlement replay.
+Current MegaWorld also passed occupied UNSC insertion and field exit.
+Its authored stage 2 marker leads to the locked call and the HUD omits
+the defender objective. Objective completion and settlement remain open.
+Spark's private e135dc08 terminal candidate passed native walk-up to the
+Pelican call. The lower Covenant spawn approach did not reach the upper
+bank or selector, and the Spirit field call remains unverified. Keep
+these authored flow gates separate from the accepted standalone ground
+bank, report and reissue loop.
 [Post-run evidence](TEST_EVIDENCE.md#extraction-post-run-report-and-ground-redeployment).
+[Flight and terminal evidence](TEST_EVIDENCE.md#megaworld-extraction-mission-guidance-and-terminal-reachability).
 
 Spark's dde3710e / 47d65936 supply-flight cache already verified native
 overshield, Warthog and rocket launcher delivery into the owning faction's

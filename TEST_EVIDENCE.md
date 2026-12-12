@@ -1429,6 +1429,38 @@ They do not measure model-base clearance or attribute a runtime offset.
 See deploy-380.png and ground-call-382.png alongside the exact pins and
 peer logs. The combined objective-completion replay is currently open.
 
+## MegaWorld Extraction mission guidance and terminal reachability
+
+On the installed 0b07627d / 0e360646 pair, Win64 7baf22c6 ran two
+same-machine LAN peers through the ordinary Extraction menus. The UNSC
+guest used Deploy 380, boarded Pelican seat 4, flew to Timberland and
+disembarked at (-29.738, 46.796, -17.046) with full health and shields.
+The HUD said "Complete your objectives. Wait for the evacuation prompt."
+It gave no defender objective, and the visible marker led to the
+evacuation call. Native rifle hits damaged both defending actors.
+Both survived this run. The guest then reached control 386 at
+(-25.447, 47.997, -17.262). The UI offered E to call the aircraft.
+Action produced OBJECTIVES INCOMPLETE, with the guest still healthy
+and deployed. There was no recall or settlement in this run.
+Pins, ordinary inputs, both peer logs and field-on-foot.png,
+field-waypoint.png and pelican-call-386-locked.png are under
+build/extraction-unsc-mission-0b07627d.
+
+On Spark's private e135dc08 / a55bb81f pair with the same executable,
+both peers again entered normal LAN Extraction. The UNSC guest walked
+to the lowered Pelican call at (-25.025, 48.067, -17.144). The host
+logged Action 10 for object 386 while the guest was close, and the
+guest captured the terminal from the west at (-26.436, 48.057, -17.160).
+This was a reachability check before deployment. The Covenant host
+started at (1313.169, 578.214, -14.350) and dropped to the lower floor
+on the direct east approach. At (1319.590, 578.049, -15.650) normal
+Action toward bank 379 and Squad 02 selector 389 yielded action 0,
+object -1. The upper route from this spawn, both Covenant hub control
+uses and the Spirit call remain open. See build/extraction-guidance-e135dc08
+for full pins, native logs, inputs, pelican-call-386-corrected.png and
+covenant-lower-approach.png. Latest and Previous stayed on their installed
+hashes.
+
 ## Extraction supply store on the MegaWorld aircraft handoff
 
 The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest
