@@ -2,6 +2,7 @@
  * by a fixture. This exercises no loader, headset, microphone or renderer. */
 #include "harness.h"
 #include <math.h>
+#include <stdint.h>
 #include "types.inc"
 typedef int BOOL;
 typedef short SHORT;
@@ -15,8 +16,10 @@ static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
 static BOOL grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
+static BOOL melee_enabled;
 static int config_boolean(char const *name)
 {
+ if(!strcmp(name,"vr.melee_gesture"))return melee_enabled;
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
  if(!strcmp(name,"vr.world_grip"))return world_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
@@ -128,7 +131,11 @@ static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_vali
  short reload_eject_hand;BOOL reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
- int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;} stereo;
+ int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
+ int64_t melee_sample_time;long melee_unit,melee_weapon,melee_press_tick;
+ unsigned int melee_reference;int melee_hand,melee_fast_samples;BOOL melee_latched;
+ float melee_world[3],melee_relative[3];
+} stereo;
 static long now;
 static long game_time_get(void){return now;}
 static unsigned long system_milliseconds(void){return now;}
@@ -481,6 +488,74 @@ static int check_walking_direction(char const *test)
  return 0;
 }
 
+static int check_tracked_melee(char const *test)
+{
+ BOOL should_attack = !strcmp(test,"right") || !strcmp(test,"left");
+ BOOL tracked = strcmp(test,"seat") != 0;
+ unsigned long flags = 0, native_flags = 0, melee_flag = FLAG(_unit_control_use_equipment_bit);
+ long weapon = 88;
+ int hand, sample;
+ dominant = !strcmp(test,"left") ? "left" : "right";
+ hand = vr_openxr_weapon_hand();
+ melee_enabled = strcmp(test,"desktop") != 0;
+ input.eye[0].valid = input.eye[1].valid = TRUE;
+ input.eye[0].orientation[3] = input.eye[1].orientation[3] = 1.f;
+ input.hand[hand].grip.valid = TRUE;
+ input.hand[hand].squeeze = strcmp(test,"ungripped") ? 1.f : 0.f;
+ if(!strcmp(test,"ptt")) talk = "right_grip";
+ if(!strcmp(test,"support")) stereo.support_held = TRUE;
+ if(!strcmp(test,"reload")) stereo.reload_ejected = TRUE;
+ if(!strcmp(test,"crouch")) native_flags = FLAG(_unit_control_crouch_modifier_bit);
+
+ controller_melee_reset();
+ input.sample_time = 1000000000;
+ now = 1;
+ vr_render_player_melee(0, 42, weapon, tracked, &flags);
+ CHECK(!flags,"motion emitted before a fresh sample");
+ for(sample=0; sample<2; ++sample) {
+  float movement = !strcmp(test,"jump") ? 0.36f : 0.09f;
+  input.hand[hand].grip.position[0] += movement;
+  if(!strcmp(test,"head-motion")) {
+   input.eye[0].position[0] += movement;
+   input.eye[1].position[0] += movement;
+  }
+  if(strcmp(test,"stale")) input.sample_time += 30000000;
+  if(sample==1 && !strcmp(test,"tracking")) input.hand[hand].grip.valid=FALSE;
+  if(sample==1 && !strcmp(test,"swap")) weapon=90;
+  if(sample==1 && !strcmp(test,"recenter")) ++input.reference_serial;
+  now++;
+  flags = native_flags;
+  vr_render_player_melee(0,42,weapon,tracked,&flags);
+  CHECK(flags == (native_flags | ((sample==1 && should_attack) ? melee_flag : 0)),
+        "native melee pulse did not match fresh tracked movement and input ownership");
+ }
+
+ if(should_attack) {
+  flags = 0;
+  vr_render_player_melee(0,42,weapon,tracked,&flags);
+  CHECK(flags == melee_flag,"a new input read in the same game tick lost the pulse");
+  now++;
+  flags = 0;
+  vr_render_player_melee(0,42,weapon,tracked,&flags);
+  CHECK(!flags,"same tracked sample repeated the pulse in a new tick");
+  input.sample_time += 30000000;
+  input.hand[hand].grip.position[0] += .09f;
+  vr_render_player_melee(0,42,weapon,tracked,&flags);
+  CHECK(!flags,"continued movement repeated the pulse");
+  ++now;
+  input.sample_time += 30000000;
+  vr_render_player_melee(0,42,weapon,tracked,&flags);
+  for(sample=0; sample<2; ++sample) {
+   ++now;
+   input.sample_time += 30000000;
+   input.hand[hand].grip.position[0] -= .09f;
+   vr_render_player_melee(0,42,weapon,tracked,&flags);
+  }
+  CHECK(flags == melee_flag,"settled hand did not rearm for the next gesture");
+ }
+ return 0;
+}
+
 int main(int argc, char **argv)
 {
  char const *case_name = argv[1];
@@ -489,6 +564,7 @@ int main(int argc, char **argv)
  static char const *bindings[] = { "left_grip", "right_grip", "left_stick", "right_stick" };
  reset();
  memset(&neutral, 0, sizeof(neutral));
+ if(!strncmp(case_name,"melee-",6)) return check_tracked_melee(case_name+6);
  if(!strncmp(case_name,"reload-",7)) return check_tracked_reload(case_name+7);
  if(!strncmp(case_name,"walk-",5)) return check_walking_direction(case_name+5);
  if(!strcmp(case_name,"pose-support-right")) return check_support_pose(1);

@@ -38,11 +38,19 @@ def generated(fault=None):
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
          'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
-         'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab'])
+         'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
+         'controller_melee_reset', 'vr_render_player_melee'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
+
+
+@pytest.mark.parametrize('case', ['right', 'left', 'desktop', 'head-motion', 'tracking', 'stale', 'seat',
+                                 'swap', 'ptt', 'support', 'reload', 'crouch', 'ungripped', 'recenter', 'jump'])
+def test_tracked_melee(case):
+    status, output = run(build('openxr_input', generated()), 'melee-' + case)
+    assert status == 0, output
 
 
 @pytest.mark.parametrize('case', ['seat', 'seat-missing', 'seat-ambiguous', 'seat-bad-id', 'seat-miss',

@@ -2,6 +2,22 @@
 
 Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
+## Current integration evidence
+
+The grounded Covenant Gear Bank and Squad 02 selector passed ordinary
+Action on exact private pair 29de5d41 / 492597e3 with a separate UNSC LAN
+peer. Mission readiness and the full bank/reissue loop have their own
+candidate gates. Keep the [Spark map pins and outstanding repairs](SPARK_INTEGRATION_CONTRACT.md#private-megaworld-acceptance-candidates)
+with the recorded traversal evidence. Black Echo still needs the authored
+completion and named successor after the accepted recovery and replay.
+Authenticated restart needs independent authorized profiles. The next
+live Forge editor-to-peer check and regional Machinima importer check
+retain their own Spark dependencies.
+
+Optional [OpenXR controller melee](SPARK_INTEGRATION_CONTRACT.md#optional-controller-melee)
+now enters the native action path. Automated input coverage and the
+desktop co-op smoke are separate from tracked hardware acceptance.
+
 ## Win64 owner review checkpoint
 
 Optimized local source 608c71f700 stages the asset-free portable owner review

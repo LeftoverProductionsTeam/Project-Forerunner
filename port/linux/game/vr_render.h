@@ -55,5 +55,6 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 /* Optional dominant-grip pickup of the native offered weapon; native actions
    and host admission remain unchanged. No ammunition or inventory grant. */
 void vr_render_player_grab(short local, long unit_index, boolean permitted, unsigned long *flags);
+void vr_render_player_melee(short local, long unit_index, long weapon_index, boolean tracked, unsigned long *flags);
 #endif
 #endif

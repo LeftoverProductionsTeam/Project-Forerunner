@@ -115,6 +115,12 @@ static struct
 	int reload_hand, reload_well_hand;
 	unsigned int reload_reference;
 	real_vector3d reload_well;
+	int64_t melee_sample_time;
+	long melee_unit, melee_weapon, melee_press_tick;
+	unsigned int melee_reference;
+	int melee_hand, melee_fast_samples;
+	boolean melee_latched;
+	float melee_world[3], melee_relative[3];
 } stereo;
 
 static real wrapped_yaw(real yaw)
@@ -146,8 +152,17 @@ static void controller_reload_reset(void)
 	stereo.reload_unit = stereo.reload_weapon = NONE;
 }
 
+static void controller_melee_reset(void)
+{
+	stereo.melee_sample_time = 0;
+	stereo.melee_press_tick = NONE;
+	stereo.melee_fast_samples = 0;
+	stereo.melee_latched = FALSE;
+}
+
 void vr_render_reset_aim(void)
 {
+	controller_melee_reset();
 	stereo.aim_synced = FALSE;
 	stereo.snap_armed = FALSE;
 	stereo.aim_unit = NONE;
@@ -1811,6 +1826,98 @@ unavailable:
 /* Adapted from OpenH1's halo_vr_aim and vr_aim_converge at the pin above.
    Native shots still originate at Halo's deterministic eye. Converge that
    facing on the controller's hit point, without moving the simulated body. */
+/* Head-local motion checks adapted from GoatH1 vr.c::melee_update,
+ * 6a9a51f56ea0f787ca42e804a376bac36a9e1e4c (AGPL-3.0-or-later).
+ * Detect input here and let native player actions handle the whole attack. */
+void vr_render_player_melee(short local, long unit_index, long weapon_index, boolean tracked, unsigned long *flags)
+{
+	struct vr_openxr_frame frame;
+	struct vr_openxr_hand const *weapon_hand;
+	float head_delta[3], relative[3], inverse[4];
+	float seconds, world_squared = 0.f, relative_squared = 0.f;
+	unsigned long const conflicting_actions = FLAG(_unit_control_action_bit) | FLAG(_unit_control_swap_weapons_bit) |
+		FLAG(_unit_control_weapon_reload_bit) | FLAG(_unit_control_throw_grenade_bit) |
+		FLAG(_unit_control_weapon_primary_trigger_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit) |
+		FLAG(_unit_control_crouch_modifier_bit) | FLAG(_unit_control_use_equipment_bit);
+	int hand, axis;
+	long now;
+
+	if (local != 0) return;
+	if (!tracked || weapon_index == NONE || !flags || (*flags & conflicting_actions) ||
+		!config_boolean("vr.melee_gesture") || stereo.support_held || stereo.reload_held ||
+		vr_render_reload_blocks_fire() || !vr_openxr_tracking_read(&frame) ||
+		!frame.focused || !frame.should_render || !frame.eye[0].valid || !frame.eye[1].valid ||
+		frame.sample_time <= 0)
+		goto unavailable;
+
+	hand = vr_openxr_weapon_hand();
+	weapon_hand = &frame.hand[hand];
+	if (!weapon_hand->grip.valid || !(weapon_hand->squeeze >= 0.6f && weapon_hand->squeeze <= 1.f) ||
+		!(weapon_hand->trigger >= 0.f && weapon_hand->trigger <= 0.05f) ||
+		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+		 !strcmp(config_string("vr.push_to_talk"), hand ? "right_grip" : "left_grip")))
+		goto unavailable;
+
+	if (stereo.melee_unit != unit_index || stereo.melee_weapon != weapon_index ||
+		stereo.melee_hand != hand || stereo.melee_reference != frame.reference_serial)
+		controller_melee_reset();
+	now = game_time_get();
+	if (stereo.melee_sample_time == frame.sample_time) goto emit;
+	for (axis = 0; axis < 3; ++axis)
+	{
+		head_delta[axis] = weapon_hand->grip.position[axis] -
+			0.5f * (frame.eye[0].position[axis] + frame.eye[1].position[axis]);
+		inverse[axis] = -frame.eye[0].orientation[axis];
+	}
+	inverse[3] = frame.eye[0].orientation[3];
+	quaternion_rotate(inverse, head_delta, relative);
+
+	seconds = stereo.melee_sample_time ?
+		(float)((double)(frame.sample_time - stereo.melee_sample_time) / 1e9) : 0.f;
+	for (axis = 0; axis < 3; ++axis)
+	{
+		float world_step = weapon_hand->grip.position[axis] - stereo.melee_world[axis];
+		float relative_step = relative[axis] - stereo.melee_relative[axis];
+		world_squared += world_step * world_step;
+		relative_squared += relative_step * relative_step;
+		stereo.melee_world[axis] = weapon_hand->grip.position[axis];
+		stereo.melee_relative[axis] = relative[axis];
+	}
+	if (seconds <= 0.f || seconds > 0.08f ||
+		!(world_squared <= 0.25f * 0.25f && relative_squared <= 0.25f * 0.25f))
+		controller_melee_reset();
+	else if (world_squared <= seconds * seconds * 0.65f * 0.65f &&
+		relative_squared <= seconds * seconds * 0.65f * 0.65f)
+	{
+		stereo.melee_latched = FALSE;
+		stereo.melee_fast_samples = 0;
+	}
+	else if (!stereo.melee_latched && world_squared >= seconds * seconds * 2.3f * 2.3f &&
+		relative_squared >= seconds * seconds * 2.1f * 2.1f)
+	{
+		if (++stereo.melee_fast_samples == 2)
+		{
+			stereo.melee_latched = TRUE;
+			stereo.melee_press_tick = now;
+		}
+	}
+	else
+		stereo.melee_fast_samples = 0;
+
+	stereo.melee_unit = unit_index;
+	stereo.melee_weapon = weapon_index;
+	stereo.melee_hand = hand;
+	stereo.melee_reference = frame.reference_serial;
+	stereo.melee_sample_time = frame.sample_time;
+emit:
+	if (stereo.melee_press_tick == now)
+		*flags |= FLAG(_unit_control_use_equipment_bit);
+	return;
+
+unavailable:
+	controller_melee_reset();
+}
+
 boolean vr_render_player_aim(short local_player_index, long unit_index, boolean permitted,
 	real previous_yaw, real turn_delta, real_euler_angles2d *facing, real_vector2d *throttle)
 {

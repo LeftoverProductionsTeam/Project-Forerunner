@@ -1023,6 +1023,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"to the weapon-hand hip and squeeze to select the next stowed weapon.\n"
 		"The normal weapon-switch button and native ready animation still work.\n"
 		"Reserves the weapon hand's BLACK action. Grip push-to-talk has priority." },
+	{ "vr.melee_gesture", _config_boolean, "false", "HALO_VR_MELEE_GESTURE", _environment_value, _platform_desktop,
+		"Optional on-foot OpenXR controller aim: move the tracked weapon hand\n"
+		"while squeezing its grip to use the native melee action. The normal\n"
+		"melee button and grip push-to-talk retain priority." },
 	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Lower your headset 35 cm below the recentered\n"
 		"height to crouch, then rise within 28 cm to release. Recenter at your normal\n"

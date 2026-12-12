@@ -664,6 +664,38 @@ repair. Retain Halo's native biped collision, seat exit and the existing
 southern pad and bank validation. Pins, native interaction and route
 logs, and the one-bank readback are under build/spirit-seat2-east-jog-native.
 
+### Private MegaWorld acceptance candidates
+
+The grounded-terminal pair is megaworld_19_grounded_controls.map
+`29de5d4157d5fa7be2d2c4d1a0c360f517bd362b1a32670039993a46b56915ca`
+with mode
+`492597e3247ef32ca04e4076279b44dd7d5d4ff39e0a58bff0dde0625a6f4fbd`.
+Native readback covers 12 controls. Two Win64 OpenGL peers admitted the
+exact pair on runtime
+`f2abc4aa1a04e6445ba806623acc8c3bebe9eee2489d0bad74a7852ca521ba2d`.
+From the central Covenant spawn the host walked east to the upper strip
+and south to Gear Bank 379, where native Action opened the Gear Terminal.
+Farther south, selector 389 registered native Action and confirmed
+Squad 02 membership. The UNSC guest stayed in BSP 0. Accept these two
+Covenant controls from that approach. UNSC terminal interaction and
+Squad 02 mission readiness remain open on this fixture. See
+build/extraction-grounded-controls-29de5d41 for paired logs, pinned hashes
+and the Gear Terminal capture at host/window36880.bmp.
+
+Keep megaworld_19_compact_shared_landings
+`b704296e9a4266b72acbd580f913d646f48d5313ad5499a2b9bec49b3f514d5f` /
+`d7bf4eb63d56667e03be9e45476bcb31857447a833e9861d964ec25a30f1848c`
+as the separate compact traversal candidate. Spark checked all 26 landing
+directions and corrected the Death Island and Infinity return origins.
+Live two-way occupied crossing on this pair is pending.
+The Extraction shared-floor pair
+`48a18aee8f68c05d88fe397104c5a078fcf997fb4e869894cafbfd84e366c685` /
+`444ce65186813dc94dde3c022bbbf0d6b5e10ea62d220a719196235ffbc52d41`
+changes the Ice Fields landing and switch on bc16a94d. Its Spirit flight
+commands remain those of bc16a94d. The e7338708 field entry contact and
+Carousel 1ac5d8f3 deck winding still need newly authored repairs before
+repeat acceptance. Hold each candidate to its own map and mode hashes.
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`
@@ -7150,6 +7182,19 @@ both Valve Index controller profiles. Forerunner waited for first-time
 native player profile creation. The receipt has no map-entry tick, tracked
 reload or physical headset acceptance. The Spark probe is kept at
 %TEMP%/Spark-Vr-Playtest-f0469b14-map-entry/acceptance.json.
+
+#### Optional controller melee
+
+Enable `vr.melee_gesture` or `HALO_VR_MELEE_GESTURE=true` in a private
+Windows64 OpenXR playtest with controller aim. A fresh, tracked movement
+while squeezing the weapon-hand grip can invoke the native melee action
+on foot. A release or settled pose rearms the gesture. Native button
+melee and grip push-to-talk retain priority. Tracked brace, physical
+reload, seat or camera ownership, recenter and invalid samples gate the
+gesture. It is off by default. Stock and custom maps use the same native
+eligibility, timing, animation and multiplayer action. Spark authors can
+use existing weapon and animation tags with no new markers or cache
+fields. Physical comfort and mixed headset/desktop acceptance are open.
 
 #### Support-hand and world grips
 

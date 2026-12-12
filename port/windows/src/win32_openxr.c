@@ -804,6 +804,7 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 		vr.space_change_pending = 0;
 	}
 	frame->reference_serial = vr.reference_serial;
+	frame->sample_time = vr.frame.predictedDisplayTime;
 	vr.views_valid = 0;
 	vr.released[0] = vr.released[1] = 0;
 	frame->focused = vr.state == XR_SESSION_STATE_FOCUSED;

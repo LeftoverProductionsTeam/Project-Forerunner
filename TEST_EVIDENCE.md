@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## Optional OpenXR controller melee
+
+Incremental Win64 build
+44cf1c5b249e6d995c4c3dd5dd526344e5600ab0b363d753c7a17a28b60db3d4
+includes the GoatH1 motion input adaptation. The existing OpenXR input
+and render suites passed 186 checks. The new cases cover both hands,
+duplicate samples, head-only movement, tracking loss, recentering,
+weapon changes, a seat, support brace, native crouch, reload and grip
+push-to-talk. Logs are build/vr-melee-focused.log and build/vr-melee-win64.log.
+
+Private stock A30 co-op on the same executable passed with a Vulkan host
+and OpenGL guest. The host requested OpenXR and the new gesture option,
+then used the native flat-screen path when the isolated OpenXR runtime
+was unavailable. The comparator matched 36 seconds at zero tick offset.
+Position separation averaged 0.017 units and peaked at 0.069. Maximum
+predicted drift was 0.022132 units, with 19 corrections and four seconds of
+grenade disagreement. Pins and both logs are under build/vr-melee-a30-lan.
+Physical gesture tuning and live OpenXR melee observed by another peer
+remain open.
+
 ## OpenXR heading and independent grip
 
 Win64 `2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`

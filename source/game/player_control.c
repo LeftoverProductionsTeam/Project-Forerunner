@@ -862,6 +862,8 @@ static void handle_one_player_input(
 			input.primary_trigger = 0.f;
 		}
 		vr_render_player_grab(local_player_index, player->unit_index, tracked_aim, &input.unit_control_flags);
+		vr_render_player_melee(local_player_index, player->unit_index, current_weapon_index, tracked_aim,
+			&input.unit_control_flags);
 #endif
 		if (unit->object.parent_object_index == NONE)
 		{
