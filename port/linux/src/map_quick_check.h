@@ -18,7 +18,8 @@ game's own checks when it is played (ce_map_checks.c), as every map is.
   'tags', 1 to 65535 tags whose instances lie in it, each one's handle its
   own index, its name in it and ended within 256 bytes, its data in it (a
   structure BSP's none; only bitmaps, sounds, fonts and strings held by the
-  resource maps); the scenario one of them; the model data inside the file.
+  resource maps); the scenario one of them ('prot' needs a bounded scenario
+  and matching structure BSP references); the model data inside the file.
 
 Plain C and plain types: the fuzz target (tools/tests/host_fuzz/
 map_quick_check) and the tests (tools/test_map_host_download.py) build it

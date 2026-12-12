@@ -85,7 +85,7 @@ def harness(tmp_path_factory):
     result = subprocess.run(
         [cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-O1", "-g", *sanitize, "-DZ_PREFIX",
          "-Dz_errmsg=z_port_errmsg", f"-I{SOURCE}", f"-I{ZLIB}", f"-I{MONOCYPHER}", str(TEST),
-         str(SOURCE / "map_archive.c"),
+         str(SOURCE / "map_archive.c"), str(SOURCE / "map_quick_check.c"),
          *map(str, objects), "-o", str(binary)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     return binary
@@ -114,6 +114,29 @@ def make_map(name="testmap", size=0x3000, version=609, checksum=0x1234ABCD, kind
     header[0x7FC:0x800] = foot
     body = bytes((index * 7 + 3) & 0xFF for index in range(size - 0x800))
     return bytes(header) + body
+
+
+def test_protected_scenario_quarantine(harness, tmp_path):
+    """Only the header-named CE scenario with complete BSP references qualifies."""
+    path = tmp_path / "testmap.map"
+    base = 0x40440000
+    data = bytearray(make_map(tag_size=0x1000))
+    tags = memoryview(data)[0x800:0x1800]
+    tags[:] = bytes(len(tags))
+    struct.pack_into("<10I", tags, 0, base + 40, 0xe1740000, 0, 2, 0, 0, 0, 0, 0, 0x74616773)
+    struct.pack_into("<8I", tags, 40, 0x70726f74, 0, 0, 0xe1740000, base + 110, base + 128, 0, 0)
+    struct.pack_into("<8I", tags, 72, 0x73627370, 0, 0, 0xea5d0001, base + 110, 0, 0, 0)
+    struct.pack_into("<II", tags, 128 + 0x5a4, 1, base + 0x700)
+    struct.pack_into("<8I", tags, 0x700, 0x1800, 0x800, base + 0x2000, 0, 0x73627370, 0, 0, 0xea5d0001)
+    path.write_bytes(data)
+    assert run(harness, "quick", path, "testmap") == "ok"
+    for offset, value in [(4, 0xe1750000), (40, 0), (60, base + 0xff0), (128 + 0x5a4, 17),
+                          (128 + 0x5a8, base + 0xffc), (0x700, 0x2fff), (0x708, base),
+                          (0x71c, 0xea5c0001), (0x71c, 0xe1740000)]:
+        broken = bytearray(data)
+        struct.pack_into("<I", broken, 0x800 + offset, value)
+        path.write_bytes(broken)
+        assert run(harness, "quick", path, "testmap").startswith("refused:"), offset
 
 
 def make_zip(entries, method=zipfile.ZIP_DEFLATED):

@@ -22,7 +22,8 @@ from forerunner_build import GIB, ROOT, file_checksum, linked_path, scratch_admi
 MAP_FOLDERS = {"maps", "maps_ce", "mcc_maps"}
 OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLicenses.txt")
 OPENXR_FILES = ("openxr_loader.dll", "OpenXR-LICENSE.txt")
-OPTIONAL_FILES = (*OPENREMIX_FILES, *OPENXR_FILES)
+MAP_INDEX = "map_torrents.txt"
+OPTIONAL_FILES = (*OPENREMIX_FILES, *OPENXR_FILES, MAP_INDEX)
 RECEIPT = ".forerunner-playtest.json"
 MEGAWORLD_REGIONS = 19
 REGIONAL_POOLS_FEATURE = "extraction.regional_pools.v1"
@@ -293,6 +294,11 @@ def verify_and_install_windows64(root):
                 (current / "SDL3.dll", stage / "SDL3.dll"),
                 (current / "maps" / "ui.map", data / "maps" / "ui.map"),
             ]
+            # Fresh installs need the approved list even with torrents disabled.
+            # Leave an owner-supplied index intact.
+            add_index = not os.path.lexists(current / MAP_INDEX)
+            if add_index:
+                sources.append((build / "windows64" / MAP_INDEX, stage / MAP_INDEX))
             for name in maps:
                 for suffix in (".map", ".spark-mode.json"):
                     relative = Path("mcc_maps") / (name + suffix)
@@ -302,7 +308,11 @@ def verify_and_install_windows64(root):
                     raise ValueError(f"Missing or linked smoke input: {source}")
                 shutil.copyfile(source, target)
 
-            digest = file_checksum(stage / "halo.exe")
+            pins = {"halo.exe": file_checksum(stage / "halo.exe")}
+            if add_index:
+                pins[MAP_INDEX] = file_checksum(stage / MAP_INDEX)
+                if pins[MAP_INDEX] != file_checksum(root / "port/assets/network" / MAP_INDEX):
+                    raise ValueError("Staged approved map list differs from the bundled index")
             output = stage / "smoke"
             scratch = output / "scratch"
             scratch.mkdir(parents=True)
@@ -311,7 +321,7 @@ def verify_and_install_windows64(root):
                                    seconds=30, port=23251, writer=None)
             if run_smoke(args):
                 raise RuntimeError("Native startup checks failed. See diagnostics above.")
-        promote(root, stage, {"halo.exe": digest})
+        promote(root, stage, pins)
 
 
 def launch_private_extraction(root, manifest):

@@ -8,6 +8,7 @@ repository's, where it can reach it):
   map_archive_test name <text>                    valid | invalid
   map_archive_test setting <text>                 ask | always | never
   map_archive_test extract <zip> <name> [<out>]   ok <size> <crc32> | refused: <why>
+  map_archive_test quick <map> <name>             ok | refused: <why>
   map_archive_test header <map> <name> <version>  ok | refused: <why>
   map_archive_test hashed <text>                  hashed <base> <digits> | plain
   map_archive_test display <text>                 the name a player knows the map by
@@ -21,6 +22,7 @@ No file is written but <out>; nothing in an archive names a path.
 */
 
 #include "map_archive.h"
+#include "map_quick_check.h"
 #include "zlib_prefixed.h"
 
 #include <stdio.h>
@@ -199,6 +201,20 @@ int main(int argc, char **argv)
 			printf(" %s", files[index]);
 		printf("\n");
 		free(listing);
+		return 0;
+	}
+	if (argc == 4 && !strcmp(argv[1], "quick"))
+	{
+		struct memory memory = {0};
+		memory.archive = read_file(argv[2], &memory.archive_size);
+		if (!memory.archive)
+			return 2;
+		if (map_quick_check(memory_read, &memory, memory.archive_size, argv[3], MAP_ARCHIVE_MAXIMUM_SIZE,
+			error, sizeof(error)))
+			puts("ok");
+		else
+			printf("refused: %s\n", error);
+		free(memory.archive);
 		return 0;
 	}
 	if ((argc == 4 || argc == 5 || argc == 6) && !strcmp(argv[1], "extract"))
