@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Scripted Escape at the Extraction Gear Terminal
+
+The test-input keyboard now passes through the same held-key filter as
+the physical keyboard. The earlier native replay on the grounded-control
+map closed the terminal and opened Pause with the same injected Escape.
+Win64 SHA-256
+733bfecea043fa0618e517dc8facda71d7576d6c6eaa08dc135f868e29370e83
+passed 24 focused keyboard checks and an isolated two-peer OpenGL replay
+on 29de5d41 / 492597e3. The Covenant host opened Gear Bank 379, closed
+the terminal with one scripted Escape, moved 0.171 units on the next
+forward input, and opened Pause with a separate Escape. See pins and
+host captures window22037, window23711, window23876 and window24024
+under build/extraction-terminal-keyboard-handoff. The previous Pause
+capture is build/extraction-grounded-controls-29de5d41/host/window48123.bmp.
+This receipt exercises the native input test path and menu handoff.
+
+
 ## Optional OpenXR controller melee
 
 Incremental Win64 build

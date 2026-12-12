@@ -76,37 +76,36 @@ and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and a
 
 ## Owner verification
 
-- **Tracked VR.** Play stock A30 with a Vive and Index controllers through
-  the cinematic into combat. Check binocular health and ammo, headset-relative
-  movement, one-handed pistol aim, independent fingers, support-hand release
-  and regrip, holster draw and weapon switching. Confirm a single tactile
-  cue on successful regrip and silence on a miss. Include Spark's
-  vr_approach.map (6a61d147) through Rally and Exit. On the pistol or assault
-  rifle, eject and remove the magazine, take one from the hip and insert it.
-  Check a native vehicle seat and recovery from a tracking interruption.
-  Repeat representative controls with Vive wands and Quest Touch. Use two
-  independently tracked players, swap host and guest and include a desktop
-  peer. Capture application and compositor CPU/GPU frame times, presented,
-  dropped and reprojected frames against each headset's target refresh.
-- **Integrated authored gameplay.** Use Spark's matching cache receipts
-  for occupied Pelican and Spirit runs through reboarding and a second
-  bank. Traverse the repaired MegaWorld seams in vehicles while another
-  peer occupies a different BSP. In Black Echo verify guest animation,
-  natural rescue failure, clean completion and a supplied sequel. Play the stock
-  campaign through ordinary transitions and exercise authored Firefight at
-  representative load. Verify live Spark Forge editing and Spark's
-  Machinima round trip.
-- **Authenticated and community play.** Use two authorized profiles for
-  reward, bank, process restart and reissue. Verify a live Spark invitation,
-  matching cache join and recovery on independent computers and a
-  supported community server. Repeat on Windows and a GPU-rendered Linux
-  setup.
-- **Fidelity and distribution.** Compare the exact restored Zombie map
-  against a usable original-runtime reference. Measure representative
-  Classic, Hybrid and traced gameplay on supported GPUs. Verify a clean
-  native install and settings-preserving upgrade on an independent Windows
-  and bare-metal Linux machine. Complete accessibility and public signing
-  when preparing distribution.
+- [ ] **Tracked VR gameplay.** Use stock A30 from the opening cinematic into
+  combat with HTC Vive wands, Valve Index controllers and Quest Touch.
+  Check binocular health and ammo, headset-relative turning and movement,
+  one-handed pistol aim, independent hands and available finger tracking,
+  support-hand release and regrip, holster draw and weapon switching.
+  Confirm one tactile cue on a successful regrip and silence on a miss.
+  On a magazine-fed rifle or pistol, eject and remove the magazine, take a
+  replacement from the hip and insert it. Check opt-in melee, entering and
+  controlling a native vehicle and recovery after a brief tracking loss.
+  Walk Spark's vr_approach.map (6a61d147) through Rally and Exit.
+- [ ] **Cooperative VR and pacing.** Play with two independently tracked
+  players, swap host and guest, and include a mixed desktop peer. Confirm
+  native interaction and inventory outcomes agree. Capture application
+  CPU/GPU frame times, compositor timing, presented, dropped and
+  reprojected frames against each headset's configured refresh rate.
+- [ ] **Independent accounts and computers.** Use two authorized profiles
+  to complete a live Extraction objective, settle distinct gear and credits,
+  and verify correct ownership and one reward each after disconnect,
+  process restart, rejoin and reissue. Check Spark package invitation and
+  matching-cache admission, LAN and internet reconnect and recovery, and
+  a supported community server from independent Windows and Linux computers.
+- [ ] **Physical platform and distribution.** Use native GPU rendering on
+  independent Windows and bare-metal Linux systems. Check representative
+  Classic, Hybrid and traced gameplay where supported. Verify clean install,
+  settings-preserving upgrade, rollback and accessibility. Confirm signing
+  inputs for the owner-approved release candidate.
+
+The outstanding authored-map and engine checks stay in the [acceptance
+table above](#unfinished-acceptance-requirements) and the
+[master ledger](FORERUNNER_MASTER_LEDGER.md#current-integration-evidence).
 
 ## Integration constraints
 

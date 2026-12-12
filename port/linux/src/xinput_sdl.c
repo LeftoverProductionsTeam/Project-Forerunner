@@ -3656,8 +3656,8 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 #endif
 		mouse_poll(&input);
 		keyboard_actions_held = 0;
-		keys_held_over_switch(&input);
 		test_input_menu_keys(&input);
+		keys_held_over_switch(&input);
 		chat_escape_update(&input);
 		/* (nothing bound while the console or a chat line, either text
 		chat's, is being typed) */
