@@ -537,15 +537,17 @@ static void hud_unit_deactivate_nav_point_with_flag(long unit,short flag)
  CHECK(unit==unit_handles[0]&&flag==hud_ground_flag,"cleared the wrong ground guide");
  hud_ground_flag=NONE;
 }
-static long hud_terminal_object=NONE;
+static long hud_terminal_object=NONE, hud_terminal_viewer=NONE;
 static void hud_unit_activate_nav_point_with_object(short style,long unit,long object,real offset)
 {
- CHECK(style==0&&unit==unit_handles[1]&&hud_terminal_object==NONE,"wrong terminal guide viewer, style or uncleared marker");
+ CHECK(style==0&&(unit==unit_handles[0]||unit==unit_handles[1])&&hud_terminal_object==NONE,
+       "wrong object guide viewer, style or uncleared marker");
+ hud_terminal_viewer=unit;
  hud_terminal_object=object;
 }
 static void hud_unit_deactivate_nav_point_with_object(long unit,long object)
 {
- CHECK(unit==unit_handles[1]&&object==hud_terminal_object,"cleared the wrong terminal guide");
+ CHECK(unit==hud_terminal_viewer&&object==hud_terminal_object,"cleared the wrong object guide");
  hud_terminal_object=NONE;
 }
 static boolean game_engine_extraction_pools_valid(void) {return TRUE;}
@@ -1228,6 +1230,15 @@ int main(int argc,char **argv)
   players[0].action_result=_player_action_result_reload;players[0].action_object_index=NONE;
   players[0].team_index=units[0].object.owner_team_index=_game_team_human;
   units[0].object.position.x=20.f;
+  extraction.guidance_arrow=0;
+  memset(extraction.guidance_flags,NONE,sizeof(extraction.guidance_flags));
+  controls[1].object.position.x=0.f;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object==NONE,"badly placed aircraft anchor received a pickup marker");
+  controls[1].object.position.x=20.f;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object==control_handles[1]&&hud_terminal_viewer==unit_handles[0],
+        "completed objectives did not mark the native aircraft zone for its player");
   CHECK(extraction_field_calls_apply(host,&players[0],use)&&
    host->phase==_extraction_activating&&!host->ground_evacuation&&control_updates[1]==1&&!control_updates[2],
    "plain Action did not dispatch only the native aircraft binding");
@@ -1361,8 +1372,29 @@ int main(int argc,char **argv)
   controls[4].object.name_index=6;
   fixture_control_bsp=11;
   players[1].action_object_index=NONE;
+  extraction.faction_arrival_staging[1]=2;
+  units[1].object.flags|=FLAG(_object_on_ground_bit);
+  units[1].object.position.x=20.f;
   extraction_brief_regional_player(guest,&players[1]);
-  CHECK(strstr(last_remote_notice,"wall terminal"),"faction HQ did not introduce its mounted terminal");
+  extraction_update_guidance(guest,&players[1]);
+  CHECK(!guest->hub_briefed&&hud_terminal_object==NONE,"airlift staging exposed the terminal at spawn");
+  units[1].object.position.x=0.f;
+  units[1].object.parent_object_index=dropship_handles[1];
+  extraction_brief_regional_player(guest,&players[1]);
+  extraction_update_guidance(guest,&players[1]);
+  CHECK(!guest->hub_briefed&&hud_terminal_object==NONE,"seated airlift exposed the terminal early");
+  units[1].object.parent_object_index=NONE;
+  units[1].object.flags&=~FLAG(_object_on_ground_bit);
+  extraction_brief_regional_player(guest,&players[1]);
+  CHECK(!guest->hub_briefed,"airborne disembarkation exposed the terminal early");
+  units[1].object.flags|=FLAG(_object_on_ground_bit);
+  fixture_unit_bsp=0;
+  extraction_brief_regional_player(guest,&players[1]);
+  extraction_update_guidance(guest,&players[1]);
+  CHECK(!guest->hub_briefed&&hud_terminal_object==NONE,"landing in another BSP exposed the terminal");
+  fixture_unit_bsp=11;
+  extraction_brief_regional_player(guest,&players[1]);
+  CHECK(guest->hub_briefed&&strstr(last_remote_notice,"wall terminal"),"faction HQ did not introduce its mounted terminal");
   extraction_update_guidance(guest,&players[1]);
   CHECK(hud_terminal_object==control_handles[4],"hub marker missed the live faction terminal");
   players[1].action_result=_player_action_result_touch_device;
@@ -2879,6 +2911,12 @@ int main(int argc,char **argv)
    CHECK(unit_try_and_exit_seat(unit_handles[faction]) &&
          units[faction].unit.animation.state==_unit_state_exiting_seat && observed_root_frame==3,
          "the native exit clip did not start after clearance");
+   units[faction].unit.animation.state=_unit_state_idle;
+   units[faction].unit.player_index=NONE;
+   CHECK(unit_try_and_exit_seat(unit_handles[faction]) &&
+         units[faction].unit.animation.state==_unit_state_exiting_seat,
+         "a scripted infantry rider could not play its native exit while hovering");
+   units[faction].unit.player_index=player_handles[faction];
    ship->vehicle.flags=0;advance(1);
    CHECK(!device_groups[group].actual_value && !extraction_transport_can_disembark(&units[faction]),
          "released hover left the passenger gate open");

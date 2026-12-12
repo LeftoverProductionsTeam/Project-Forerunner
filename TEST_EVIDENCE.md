@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## Extraction mission cues and HQ arrival
+
+Readback of c0837526 / 3ebc17a6 found the aircraft call controls and ground
+waypoints at different coordinates. The current runtime uses the
+matching native aircraft activation volume and its hidden control for
+pickup guidance when the existing scoped mission gate completes. The
+focused fixture verifies that an out-of-volume control is refused and
+that only the correct owner receives the scoped guidance.
+
+An exact Windows D01E9F8E same-computer session entered from the ordinary
+Extraction menu using Delta-capable LAN. Both peers matched the cache.
+UNSC host and Covenant guest used their respective controls 378 and
+379 and began squad operations 1 and 2. The host held BSP 0 and BSP 11
+concurrently. The host reached Pelican seat 4. The Covenant guest
+deployed, but remained on foot when the capture ended. This does not
+verify the objective-complete waypoint during live combat or settlement
+for either faction. An earlier legacy-only lobby correctly refused the
+regional launch. Logs are under `build/extraction-opening-flow/mission-lan`.
+
+Spark's transport authoring fixture compiled recorded and zero-recording
+AI hover routes for Pelican and Spirit through Invader and read back the
+native script bindings. Windows64 2EA66BB0 compiled and advertised the native HQ arrival and
+hover capabilities through Spark discovery. Fourteen focused checks
+covered hover exit, scripted infantry egress and the initial HQ
+guidance gate while staged, seated, airborne or in the wrong BSP. The exact compact
+cache with first-join airlift and one-way infantry drops is still pending.
+
 ## Exact private Extraction launch
 
 The Windows private launcher staged the tested AC015A67 executable and

@@ -254,6 +254,7 @@ static struct
 	short faction_names[2], faction_profiles[2]; /* optional native hub choices */
 	short faction_hubs[2]; /* paired authored start volumes */
 	short faction_hub_bsps[2]; /* compiled start ownership on regional maps */
+	short faction_arrival_staging[2];
 	short hub_controls[2][NUMBER_OF_EXTRACTION_HUB_CONTROLS];
 	long faction_bipeds[2];
 	short faction_variants[2]; /* optional nonautomatic native biped placements */
@@ -932,6 +933,7 @@ void extraction_reset(void)
 	extraction.faction_names[0] = extraction.faction_names[1] = NONE;
 	extraction.faction_profiles[0] = extraction.faction_profiles[1] = NONE;
 	extraction.faction_hubs[0] = extraction.faction_hubs[1] = NONE;
+	extraction.faction_arrival_staging[0] = extraction.faction_arrival_staging[1] = NONE;
 	memset(extraction.hub_controls, NONE, sizeof(extraction.hub_controls));
 	extraction.faction_bipeds[0] = extraction.faction_bipeds[1] = NONE;
 	extraction.last_tick = NONE;
@@ -1619,6 +1621,7 @@ static void extraction_bind(void)
 	extraction.faction_names[0] = extraction.faction_names[1] = NONE;
 	extraction.faction_profiles[0] = extraction.faction_profiles[1] = NONE;
 	extraction.faction_hubs[0] = extraction.faction_hubs[1] = NONE;
+	extraction.faction_arrival_staging[0] = extraction.faction_arrival_staging[1] = NONE;
 	memset(extraction.hub_controls, NONE, sizeof(extraction.hub_controls));
 	extraction.faction_bipeds[0] = extraction.faction_bipeds[1] = NONE;
 	extraction.zone = extraction.return_zone = NONE;
@@ -1774,6 +1777,14 @@ static void extraction_bind(void)
 				if (extraction.faction_hubs[faction] != NONE || volume->type != _scenario_trigger_volume_type_oriented)
 					unique = FALSE;
 				extraction.faction_hubs[faction] = index;
+			}
+			else if (regional && !extraction.survival &&
+				!strcmp(volume->name, faction ? "extraction_cov_arrival" : "extraction_unsc_arrival"))
+			{
+				if (extraction.faction_arrival_staging[faction] != NONE ||
+					volume->type != _scenario_trigger_volume_type_oriented)
+					unique = FALSE;
+				extraction.faction_arrival_staging[faction] = index;
 			}
 			else if (regional && !extraction.survival && !strcmp(volume->name, extraction_ground_zone_names[faction]))
 			{
@@ -4463,7 +4474,7 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 			extraction_tell(run, faction ? "INSERTION PENDING | Board the Spirit at your base and ride to the field." :
 				"INSERTION PENDING | Board the Pelican at your base and ride to the field.");
 		else
-			extraction_tell(run, "EVACUATION LOCKED | Follow the mission waypoint and complete the objective first.");
+			extraction_tell(run, "OBJECTIVES INCOMPLETE | Follow your mission waypoint before calling evacuation.");
 		return TRUE;
 	}
 	if (run->phase == _extraction_deployed && run->unit == unit_index)
@@ -4521,6 +4532,21 @@ static long extraction_field_route(struct extraction_run const *run, struct play
 	return extraction.field_use_air[faction] && (run->phase == _extraction_deployed ||
 		(run->phase == _extraction_ready && !run->ground_evacuation)) ?
 		extraction_field_call(extraction.dropship_activate_names[faction], extraction_at_call_zone(faction, player->unit_index)) : NONE;
+}
+
+/* Use the real menu-only aircraft anchor as a waypoint. Ground call flags
+ * can be outside the aircraft activation volume even in the same region. */
+static long extraction_air_call_waypoint(short faction, long unit)
+{
+	short zone = extraction.dropship_zones[faction];
+	long call = extraction_field_call(extraction.dropship_activate_names[faction],
+		extraction.field_use_air[faction] && zone != NONE);
+	struct control_datum const *control = control_try_and_get(call);
+
+	if (!control || !extraction_field_control_in_region(control->object.name_index, unit) ||
+		!scenario_trigger_volume_test_point(zone, &control->object.position))
+		return NONE;
+	return call;
 }
 
 static boolean extraction_field_calls_apply(struct extraction_run *run, struct player_datum const *player,
@@ -5245,7 +5271,15 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		extraction.squads[run->squad].ready_group != NONE)
 	{
 		if (objectives_ready && !run->objectives_announced)
-			extraction_tell(run, "OBJECTIVES COMPLETE | Use the Evacuation Call control at your landing zone.");
+		{
+			short faction = extraction_faction((short)player->team_index);
+			if (VALID_INDEX(faction, 2) && extraction_air_call_waypoint(faction, run->unit) != NONE)
+				extraction_tell(run, "OBJECTIVES COMPLETE | Go to the aircraft pickup marker. Press Action with no object selected.");
+			else if (VALID_INDEX(faction, 2) && extraction.field_use_ground[faction])
+				extraction_tell(run, "OBJECTIVES COMPLETE | At the ground evacuation zone, press Action with no object selected.");
+			else
+				extraction_tell(run, "OBJECTIVES COMPLETE | Use the Evacuation Call control at your landing zone.");
+		}
 		run->objectives_announced = objectives_ready;
 	}
 	if (run->phase == _extraction_deployed)
@@ -5552,6 +5586,18 @@ static long extraction_hub_console(short faction, long unit)
 	return terminal;
 }
 
+/* An opted-in faction places new starts in protected staging within the
+ * native HQ. Its separate arrival craft drops players outside staging. */
+static boolean extraction_hub_arrival_pending(short faction, long unit_index, struct unit_datum const *unit)
+{
+	short staging = extraction.faction_arrival_staging[faction];
+
+	return unit->object.parent_object_index != NONE ||
+		(staging != NONE && (!TEST_FLAG(unit->object.flags, _object_on_ground_bit) ||
+			!extraction_in_faction_hub(faction, unit_index) ||
+			scenario_trigger_volume_test_object(staging, unit_index)));
+}
+
 static void extraction_brief_regional_player(struct extraction_run *run, struct player_datum const *player)
 {
 	struct unit_datum const *unit;
@@ -5564,7 +5610,8 @@ static void extraction_brief_regional_player(struct extraction_run *run, struct 
 	if (!unit || unit->unit.player_index != run->player || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
 		!(unit->object.body_vitality > 0.0f) || extraction_unit_pending_death(unit) ||
 		extraction_medical_incapacitated(player->unit_index) ||
-		!extraction_in_faction_hub(faction, player->unit_index)) return;
+		!extraction_in_faction_hub(faction, player->unit_index) ||
+		extraction_hub_arrival_pending(faction, player->unit_index, unit)) return;
 
 	if (extraction_hub_console(faction, player->unit_index) != NONE && extraction.guidance_arrow != NONE)
 		extraction_tell(run, faction == 0 ? "UNSC HQ | Follow the marker to the wall terminal. Press Action." :
@@ -5616,6 +5663,8 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 		case _extraction_hub:
 		case _extraction_lost:
 		case _extraction_returned:
+			if (run->phase == _extraction_hub && !run->hub_briefed &&
+				extraction_hub_arrival_pending(faction, unit_index, unit)) break;
 			if (extraction.separate_hubs && extraction_in_faction_hub(faction, unit_index))
 			{
 				target = extraction_hub_console(faction, unit_index);
@@ -5638,7 +5687,12 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 				(!run->field_reached || (unit->object.parent_object_index != NONE &&
 				 unit->object.parent_object_index == object_index_from_name_index(extraction.dropship_names[faction]))))
 				break;
-			if (objectives_ready) flag = route[_extraction_guidance_call];
+			if (objectives_ready)
+			{
+				target = extraction_air_call_waypoint(faction, unit_index);
+				if (target != NONE) break;
+				flag = route[_extraction_guidance_call];
+			}
 			if (!run->resupply_visited && route[_extraction_guidance_resupply] != NONE &&
 				extraction_field_control_in_region(extraction.ground_calls[faction], unit_index))
 			{
@@ -5663,6 +5717,7 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 		}
 		case _extraction_activating:
 			if (run->ground_evacuation) flag = route[_extraction_guidance_call];
+			else target = extraction_air_call_waypoint(faction, unit_index);
 			break;
 		case _extraction_ready:
 		case _extraction_settling:

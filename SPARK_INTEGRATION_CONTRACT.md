@@ -436,9 +436,13 @@ in that log.
 Spark's independent native readback found 12 modeled controls on the
 installed pair and two modeled consoles on the private pair. Both
 compiled maps retain 14 physical BSPs and 26 directed switches, with
-about 767 units between Carousel and Ice Fields. The compact Atlas is
-still a precompile layout. Keep the visual and complete gameplay gates
-open on both pairs.
+about 767 units between Carousel and Ice Fields. The compact Atlas is still in authoring. Spark reviewed the two console
+mounts against the existing compact geometry reference `b704296e`. The
+Covenant mount moves to (931.284180, 188.060486, -15.124393) at yaw 90.
+The proposed 52-unit Death Island link still contacts Blood Gulch's
+receiving shoulder near (-44.5, -96.5, -11.7). No replacement integrated
+cache was handed off. Keep the visual and complete gameplay gates open
+on both playable pairs.
 
 Spark's road-only Timberland–Sidewinder replay passed Halo Tool
 structure and lighting and Invader CE609 validation
@@ -494,9 +498,14 @@ direct line met a solid wall at y=49.333 with the marker beyond it.
 Spark 5234ab5b compiled the recorded airborne controller and exports the existing capability only when the native script declares it. Invader found zero embedded recordings in c0837526. No replacement gameplay cache has been delivered. Keep the exact pair and author a compatible seated hover route before repeating the flight check.
 
 Keep the two console names and their faction/BSP ownership. HQ guidance
-targets the live console and yields to the native Action prompt. Field
-guidance uses the existing authored objective waypoints and evacuation
-gates. For the next integrated pass, Spark should verify that each
+targets the live console and yields to the native Action prompt. The
+runtime uses the existing mission objectives gate and authored mission
+waypoints. Once the objective completes, it can mark the faction's
+aircraft call without a visible device. Use the existing menu-only
+binding with its native control origin inside the matching field
+activation volume and the same BSP as the player. An out-of-volume or
+other-region anchor is ineligible. Ground call flags, native Action
+ownership and each faction's existing allowed routes remain in force. For the next integrated pass, Spark should verify that each
 ordinary spawn has a readable walking approach, that each mission points
 to its actual objective, and that the compact 19-map arrangement
 preserves short traversable links, stock sky and HUD identity, and
@@ -1635,8 +1644,10 @@ existing grounded banking gate.
 For authoring without a captured controller recording, use the same
 native pilot and command list that already fly the route. Author a
 terminal waypoint and a tight transfer volume high enough for full hull
-clearance and low enough for the native seat entrance and exit. After
-the approach reaches the volume and the pilot's command list reaches
+clearance and low enough for the native seat entrance and exit. Spark
+compiled both programmatic controllers with zero recordings and a
+terminal Wait for advance. The existing playable cache has the wait
+atom at grounded stops. After the approach reaches the volume and the pilot's command list reaches
 its explicit end or authored wait-for-advance atom, call native
 `vehicle_hover` once. HaloScript `ai_command_list_status (ai_actors
 <pilot>)` returns 1 for a finished list, 2 for a wait-for-advance atom,
@@ -1658,6 +1669,48 @@ for stock behavior and the existing native playback implementation.
 The compact world still needs site-specific flight and clearance
 evidence. Spark can use programmatic AI approaches for both airframes
 without supplying those stock clips or a physical controller recording.
+
+#### Extraction join airlift
+
+For a map that opens with a faction airlift, require
+`extraction.hq_arrival.v1`. Add an oriented
+`extraction_unsc_arrival` and `extraction_cov_arrival` as protected
+staging volumes inside the corresponding native HQ volumes and BSPs.
+Place faction starts inside their own staging area. Keep the one
+visible console and the intended disembark point outside staging but
+inside that faction's HQ. Use a separate scripted Pelican or Spirit.
+The normal raid aircraft keeps its existing gear and boarding gates.
+
+Use native continuous HaloScript on the authority to admit newly
+spawned players from the respective staging volume, including late
+joiners. Select each staged player and their reviewed passenger seat
+through native campaign seating. Keep the staging area isolated from
+ground access to the terminal until the ride has run. Fly to the
+authored HQ hold and use native seat disembarkation with a clear clip.
+Forerunner suppresses the initial HQ briefing and console waypoint
+in staging, while attached, while airborne, and in the wrong HQ.
+The existing native marker and Action prompt take over when the player
+is on foot in their own HQ outside staging. Maps without the arrival
+volumes keep the ordinary ground start.
+
+Verify each faction's first join and late join, empty and occupied
+state, native exit clearance, and the actual prompt on both peers on
+one pinned cache. The existing private `c0837526` pair still starts
+players on the ground.
+
+For one-way Marine and Covenant reinforcement drops, give each aircraft
+its own scenario object and dedicated pilot. Fly the approach, hold
+native hover above the surveyed drop zone, and unload only the assigned
+infantry with native `unit_exit_vehicle` or an unambiguous native
+`vehicle_unload` seat label. Wait for those units to clear their seats.
+Release hover and send the pilot down the authored outbound path.
+After the craft reaches the out-of-play exit, destroy the empty aircraft
+using native `object_destroy` and retire only its dedicated pilot. A
+campaign recording can instead use `recording_play_and_delete` on the
+departure leg after confirming the infantry and players are clear.
+Keep the delivered actors active and keep these flights separate from
+the player evacuation and paid passenger bindings. The two authored
+troop routes still need native multiplayer acceptance.
 
 Native recorded flight uses Bungie's playback, unit controls and collision.
 Managed aircraft with a landing output now wait for playback cleanup before

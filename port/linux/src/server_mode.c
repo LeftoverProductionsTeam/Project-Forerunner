@@ -223,6 +223,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "extraction.pelican_return_pad.v1");
 	server_json_string(&json, NULL, "extraction.hover_transfer.v1");
 	server_json_string(&json, NULL, "extraction.home_hover_transfer.v1");
+	server_json_string(&json, NULL, "extraction.hq_arrival.v1");
 	server_json_string(&json, NULL, "character.biped_hands.v1");
 	server_json_string(&json, NULL, "campaign.allied_weapon_exchange.v1");
 #ifdef HALO_OPENXR
