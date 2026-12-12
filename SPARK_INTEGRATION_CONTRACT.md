@@ -7798,6 +7798,14 @@ existing capability and workflow. The pinned upstream ChupathingyCE
 `7d6cf0d4c4835bf64b8e3b5ca202c2452087608b` remains local-only. No upstream code
 or dependencies were added.
 
+**Native Forge equipment lifetime.** Existing plain HMV placements need
+no conversion or timed respawn fields. While hosting Forge, editable copies
+remain until normal gameplay consumption, removal or reset. Battle Creek
+c65ac17d on Win64 18164cee passed two stock equipment records, guest
+rotation and move, removal, empty-layout restore and ordinary pickup on a
+private same-machine LAN. [Evidence](TEST_EVIDENCE.md#private-lan-forge-equipment-lifetime-and-guest-edits).
+The fixed-object Spark live exchange above keeps its one-object limit.
+
 ## Alpine CE to MCC private conversion handoff
 
 Use Alpine 1.0.0 converted to MCC13 at

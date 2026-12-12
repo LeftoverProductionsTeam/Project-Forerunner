@@ -76,7 +76,7 @@ def generated(fault=None):
                     'forge_copy_scale_supported', 'forge_create_copy', 'forge_clone_at_position',
                     'cheat_forge_clone', 'cheat_forge_clone_at',
                     'cheat_forge_pick', 'forge_space_occupied', 'forge_aim_placement', 'forge_place_copy', 'cheat_forge_place',
-                    'forge_editable_children', 'forge_editable_copy_authorized', 'forge_editable_copy',
+                    'forge_editable_children', 'forge_editable_copy_authorized', 'cheats_forge_keep_item', 'forge_editable_copy',
                     'forge_move_copy', 'forge_remember_transform', 'forge_commit_transform',
                     'forge_move_selected_copy', 'cheat_forge_move_selected', 'forge_settle_turned_vehicle',
                     'forge_quarter_turn', 'forge_rotate_copy', 'cheat_forge_rotate_selected',
@@ -133,6 +133,11 @@ def test_initial_scripted_appearance():
                                  'position', 'position-outside', 'position-nan', 'position-client'])
 def test_native_scaled_clone(case):
     status, output = run(build('coop_vehicles', generated()), 'clone-' + case)
+    assert status == 0, output
+
+
+def test_forge_item_purge():
+    status, output = run(build('coop_vehicles', generated()), 'forge-purge')
     assert status == 0, output
 
 

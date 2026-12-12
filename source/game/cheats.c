@@ -931,6 +931,13 @@ static struct object_datum *forge_editable_copy_authorized(long object_index)
 	return object;
 }
 
+/* Keep the host's editable layout intact across the multiplayer item purge.
+The normal pickup, explicit removal and map-reset paths still own deletion. */
+boolean cheats_forge_keep_item(long object_index)
+{
+	return network_game_forge_hosting() && forge_editable_copy_authorized(object_index) != NULL;
+}
+
 static struct object_datum *forge_editable_copy(long object_index)
 {
 	return terminal_command_running ? forge_editable_copy_authorized(object_index) : NULL;

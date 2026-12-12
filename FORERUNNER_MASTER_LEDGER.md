@@ -469,7 +469,10 @@ reopened Spark desktop project-to-game workflow and human play remain open.
 
 Stock Battle Creek c65ac17d on Win64 7baf22c6 passed local Forge
 placement, native HMV save and confirmed restore of two different
-equipment pickups together. Multi-object peer editing remains open.
+equipment pickups together. Win64 18164cee also passed private same-PC
+LAN guest rotation, move, removal, host save and restore of these pickups
+past the multiplayer purge. Live Spark editing remains separate.
+[LAN evidence](TEST_EVIDENCE.md#private-lan-forge-equipment-lifetime-and-guest-edits).
 [Local evidence](TEST_EVIDENCE.md#local-forge-two-object-save-and-restore).
 
 A remote Forge host can now undo an armed Warthog copy without treating

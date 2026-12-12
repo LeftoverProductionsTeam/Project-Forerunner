@@ -171,6 +171,8 @@ static struct item_datum *item_try_and_get(long index) {
 static void object_delete(long index) { identifiers[index&65535]=0; }
 static boolean network_game_distributed_client(void){return connection==1;}
 static boolean network_game_host_cheats_refused(void){return clone_refused;}
+static boolean forge_host;
+static boolean network_game_forge_hosting(void){return forge_host;}
 static void *global_network_game_server_get(void){return connection==2?&game:NULL;}
 static boolean cheats_console_objects_xbox(void){return clone_xbox;}
 static boolean cheats_console_object_allowed(void){return clone_quota;}
@@ -1180,6 +1182,25 @@ int main(int argc,char **argv) {
    CHECK(!cheat_forge_remove_selected()&&identifiers[selected&65535]&&get(last),"unsafe selected removal deleted an object");
   }
   CHECK(get(source),"selected removal touched the original");
+  return 0;
+ }
+ if(!strcmp(argv[1],"forge-purge")) {
+  long source=reset(),copy;
+  get(source)->object.type=_object_type_equipment;
+  copy=cheat_forge_clone(source);
+  CHECK(copy!=NONE,"missing Forge equipment");
+  get(copy)->object.type=_object_type_equipment;
+  CHECK(!cheats_forge_keep_item(copy),"ordinary LAN copy escaped cleanup");
+  forge_host=TRUE;
+  CHECK(!cheats_forge_keep_item(source)&&cheats_forge_keep_item(copy),"wrong placement exempted");
+  get(copy)->item.flags=FLAG(_item_belongs_to_player_bit);
+  CHECK(!cheats_forge_keep_item(copy),"owned equipment still editable");
+  get(copy)->item.flags=0;
+  CHECK(cheat_forge_undo()&&!cheats_forge_keep_item(copy),"purge protection blocked removal");
+  copy=cheat_forge_clone(source);
+  CHECK(copy!=NONE&&cheats_forge_keep_item(copy),"second copy unprotected");
+  cheats_forge_reset();
+  CHECK(!cheats_forge_keep_item(copy),"protection survived layout reset");
   return 0;
  }
  if(!strncmp(argv[1],"undo-",5)) {

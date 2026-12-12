@@ -77,6 +77,7 @@ enum forge_guest_action
 boolean cheats_forge_guest_edit(enum forge_guest_action action, long unit_index, long object_index);
 union real_point3d;
 void cheats_forge_reset(void);
+boolean cheats_forge_keep_item(long object_index);
 void cheats_forge_update(void);
 boolean cheat_forge_pick(void);
 long cheat_forge_place(void);

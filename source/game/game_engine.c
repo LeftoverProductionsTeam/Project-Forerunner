@@ -556,6 +556,7 @@ symbols in this file:
 #include "bitmaps/bitmap_group_lookup.h"
 #include "cache/cache_files.h"
 #include "effects/player_effects.h"
+#include "cheats.h"
 #include "game_allegiance.h"
 #include "game.h"
 #include "game_globals.h"
@@ -4270,7 +4271,8 @@ static void game_engine_update_purge(
 				/* Regional pads keep their current stock while the BSP is inactive. */
 				if (!game_engine_item_suspended(item_index) && can_delete_item(item_index) &&
 					game_engine_stocked_equipment_home(item_index, item) == NONE &&
-					!game_engine_extraction_item_issued(item_index, item))
+					!game_engine_extraction_item_issued(item_index, item) &&
+					!cheats_forge_keep_item(item_index))
 					object_delete(item_index);
 			}
 		}

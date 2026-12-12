@@ -2621,6 +2621,44 @@ MegaWorld and Zombie Apocalypse.
   before landing reproduced. The route, Covenant, remote delivery and
   evacuation completion remain open.
 
+## Private LAN Forge equipment lifetime and guest edits
+
+Two isolated Windows copies on one computer, OpenGL, network v44, guest
+edits enabled, stock Battle Creek
+`c65ac17d830552cdebfc173c1e8aa17f1f009149138c2c8e72afda1f79f88a60`.
+In build/forge-duo-2c8d7479 (runtime
+`2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`),
+the host placed an overshield and health pack through the equipment
+catalog at samples 11520 and 11850. Each disappeared 900 ticks later
+without a pickup. Load Saved brought both back at 13230. Both vanished
+at 14130 even after the guest rotated the shield. The multiplayer purge
+treated editable copies as abandoned drops. The earlier health pack
+also expired at 2460, before the host walked out of the tunnel.
+
+In build/forge-purge-18164cee, runtime
+`18164cee39f92189b40f8e8ef45eaeae12efd4fa39cf5efa23fd1ff2029872db`,
+the host loaded the same duo-forerunner.hmv at sample 570. The first
+resave matched all 245 bytes (699e14e9). Guest F5 rotation changed only
+the overshield yaw to 1.5708 radians (one-forerunner.hmv, 19980029).
+The health pack rotation was refused for clearance, leaving that save
+unchanged. Select and Move placed the pack at (7.056,8.926,-0.217)
+from (9.681,14.173,-0.217) while retaining the rotated shield.
+Guest removal reduced the host's 32 items to 31 at 6870. Nonempty
+load was refused. Removing the second copy left 30 at 8010. Confirmed
+Load Saved restored 32 on both peers at 8370. After another 900 ticks,
+moved-forerunner.hmv and restored-forerunner.hmv matched byte for byte,
+including both native transforms and a valid payload CRC, SHA-256
+`5ec6a2a77e441bd5534c26abe59d00a6d01dcfbe9f4b28c5b87363eea34f28e0`.
+Ordinary host pickup left 31 at 9810 and both peers reported shield
+2.84 at 10080. See guest frames 21230, 28227, 30497, 34259 and 37649,
+host 31715, 35478, 39372 and 40326, both .input and .log files and pins.json.
+
+Guest total item counts led host replacement/deletion batches at samples
+900, 1800 and 2700 and agreed again 30 ticks later each time. No duplicate
+HMV records. This covers two stock equipment copies and the native guest
+menu only. Independent computers and live Spark editing remain separate.
+build/forge-purge-check.log records 102 passing native harness cases.
+
 ## Local Forge two-object save and restore
 
 In an isolated local profile, Win64 7baf22c6 opened Local Forge on
