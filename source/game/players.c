@@ -5783,6 +5783,14 @@ void players_handle_deleted_object(
 	return;
 }
 
+short player_get_nearby_interactions(long unit_index, long *object_indices, short maximum_count)
+{
+	struct unit_datum const *unit = unit_get(unit_index);
+	return objects_in_bsp_sphere(object_get_regional_bsp(unit_index), 0, _object_mask_player_interaction,
+		&unit->object.location, &unit->object.bounding_sphere_center, unit->object.bounding_sphere_radius,
+		object_indices, maximum_count);
+}
+
 static void player_examine_nearby_objects(
 	long player_index)
 {
@@ -5799,15 +5807,7 @@ static void player_examine_nearby_objects(
 		unit = unit_get(player->unit_index);
 		if (unit->object.parent_object_index == NONE)
 		{
-			object_count = objects_in_bsp_sphere(
-				object_get_regional_bsp(player->unit_index),
-				0,
-				_object_mask_player_interaction,
-				&unit->object.location,
-				&unit->object.bounding_sphere_center,
-				unit->object.bounding_sphere_radius,
-				object_indices,
-				NUMBEROF(object_indices));
+			object_count = player_get_nearby_interactions(player->unit_index, object_indices, NUMBEROF(object_indices));
 			for (object_number = 0; object_number < object_count; object_number++)
 			{
 				if (!player_action_target_in_region(player->unit_index, object_indices[object_number]))

@@ -1633,6 +1633,44 @@ static void network_test_run_cues(
 	}
 }
 
+/* Observe each stock Use gate without adding an interaction offer. */
+static void network_test_log_device_offers(long now, long player_index, struct player_datum const *player)
+{
+	struct scenario const *scenario = global_scenario_try_and_get();
+	struct unit_datum const *unit = unit_try_and_get(player->unit_index);
+	struct object_iterator controls;
+	long candidates[16];
+	short bsp, count;
+	real_point3d camera;
+
+	if (!unit || unit->object.parent_object_index != NONE) return;
+	bsp = object_get_regional_bsp(player->unit_index);
+	unit_get_camera_position(player->unit_index, &camera);
+	count = player_get_nearby_interactions(player->unit_index, candidates, NUMBEROF(candidates));
+	object_iterator_new(&controls, _object_mask_control, 0);
+	while (object_iterator_next(&controls))
+	{
+		struct object_datum const *object = object_get(controls.index);
+		boolean nearby = FALSE, region = TRUE;
+		short index;
+		if (object_get_regional_bsp(controls.index) != bsp ||
+			distance_squared3d(&camera, &object->object.bounding_sphere_center) > 9.f) continue;
+		for (index = 0; index < count; index++)
+			if (candidates[index] == controls.index) nearby = TRUE;
+		if (scenario && scenario_uses_regional_gameplay(scenario))
+			region = !TEST_FLAG(object->object.flags, _object_outside_of_map_bit) &&
+				!game_engine_object_parked_for_unit(controls.index, object->object.type, player->unit_index);
+		platform_log("network test: device offer tick=%ld player=%ld object=%ld tag=%s bsp=%d "
+			"nearby=%d region=%d aim=%d front=%d power=%d candidates=%d",
+			now, DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index), DATUM_INDEX_TO_ABSOLUTE_INDEX(controls.index),
+			tag_get_name(object->definition_index), bsp, nearby, region,
+			fast_vector_intersects_sphere(&camera, &unit->unit.aiming_vector, &object->object.bounding_sphere_center,
+				object->object.bounding_sphere_radius),
+			device_frontfacing(controls.index, &camera, &unit->unit.aiming_vector),
+			device_can_change_position(controls.index), count);
+	}
+}
+
 /* Sample once at the requested interval, including after a checkpoint rewinds. */
 static void network_test_log_actors(
 	void)
@@ -1670,10 +1708,13 @@ static void network_test_log_actors(
 		}
 		data_iterator_new(&players, player_data);
 		while ((player = data_iterator_next(&players)) != NULL)
+		{
 			platform_log("network test: interaction %ld player %ld local %d action %d object %ld",
 				now, DATUM_INDEX_TO_ABSOLUTE_INDEX(players.datum_index), player->local_player_index,
 				player->action_result, player->action_object_index == NONE ? -1L :
 				DATUM_INDEX_TO_ABSOLUTE_INDEX(player->action_object_index));
+			network_test_log_device_offers(now, players.datum_index, player);
+		}
 	}
 }
 

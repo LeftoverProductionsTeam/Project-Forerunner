@@ -486,6 +486,7 @@ void player_handle_powerup_minor(
 	short powerup_index,
 	short duration);
 void players_handle_deleted_object(long deleted_object_index);
+short player_get_nearby_interactions(long unit_index, long *object_indices, short maximum_count);
 
 void player_add_equipment(
 	long unit_index,

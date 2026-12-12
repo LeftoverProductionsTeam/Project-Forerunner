@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Mounted console Use and Covenant patrol ownership
+
+Win64 a8a3df1b on ccae47c0 / dcac99c3 showed mounted UNSC control
+378 in BSP 0 passing nearby, region, aim and power checks. Stock
+`device_frontfacing` returned false at tick 1050 and no Use offer was
+published. Original e7d1e447 / bbf3f4f0 used the same B40 holo-control
+tag and gave action 10 at object 378 after all five gates passed.
+The baseline also started a native UNSC deployment. This isolates
+the mounted front marker from the runtime dispatch path.
+
+Win64 9977d058 on the mounted cache observed Covenant encounter 8
+units e812000b and e80f0008 with actor and body team 1 during native
+patrol, matching the ordinary Blue player. The UNSC encounter 7
+patrol retained actor and body team 0. See build/terminal-native-offer
+for both the offer probes and the native allegiance samples.
+
 ## MegaWorld UNSC hub allegiance and terminal approach
 
 Spark's exact ccae47c0 / dcac99c3 pair admitted through ordinary Extraction
@@ -2872,6 +2888,16 @@ The pinned backend already checks its 128 MiB device-memory LRU before
 calling the driver. It recycles retired whole allocations of compatible
 type and size. These logs isolate cold allocation misses. They do not
 show that increasing the cache cap or changing eviction would help.
+
+In the pinned Vulkan backend, buffer and texture creation ask for
+device-local backing memory before binding and keep it for the object's
+lifetime. Destruction queues the allocation in the in-flight slot.
+Only the retired slot returns backing memory to the LRU. The cache
+matches memory type and a whole block from the requested size up to
+twice that size. Still-live BSP resources and replacements in the
+same pre-submit batch cannot supply it. The existing fenced staging
+pages address transient upload allocation; they do not replace
+destination image and vertex-buffer allocations.
 
 | Transfer window | Baseline median / p95 / p99 / max ms | Overflow median / p95 / p99 / max ms |
 | --- | --- | --- |

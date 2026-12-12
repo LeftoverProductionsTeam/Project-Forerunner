@@ -404,9 +404,23 @@ instrumented baseline did not reproduce the lethal hit.
 A second blocker appeared on the corrected UNSC run. Control 378 was
 powered and visible at (-14.906, 63.473, -17.068). From
 (-15.675, 62.839, -17.752) at yaw 40, with several look heights and normal
-Action, the host retained action 0 and object -1. Recheck the wall pose
-against the native front marker and the interaction bounds from the
-walkable side. Covenant terminal Use and both full loops remain open.
+Action, the host retained action 0 and object -1. In Win64 a8a3df1b
+at tick 1050, mounted UNSC control 378 passed the nearby query, BSP,
+aim and power gates and failed only the native front-marker gate.
+The identical B40 holo-control tag on the original placement in
+e7d1e447 passed every gate and produced native action 10 for object 378.
+A native deployment also started on that baseline. No runtime Use rule
+change is warranted by these results.
+
+Spark readback found that the stock marker points toward local -X
+while both reviewed wall approaches are on local +X. From the broader
+standing approach, native interaction radius can also fail. Spark
+is compiling a local front-marker and radius correction for the two
+visible consoles. Preserve named bindings, volumes, collision and
+normal Use. On Win64 9977d058 with the same existing cache, Covenant
+encounter 8 actors e812000b and e80f0008 both had actor/body team 1,
+matching the Blue player. UNSC encounter 7 stayed actor/body team 0.
+Covenant terminal Use and both full loops remain open.
 
 ### Private Timberline defender waypoint
 
