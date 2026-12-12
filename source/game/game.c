@@ -699,7 +699,9 @@ boolean game_load(
 		game_options_verify(options));
 
 	random_seed_debug_log(TRUE);
-	mcc_loading_begin(options->map_name); /* port: no-op for Xbox/CE loads */
+	/* port: the MCC conversion screen owns the minimum display time. */
+	if (mcc_level_name(options->map_name))
+		mcc_loading_begin(options->map_name, game_loading_screen_hold_milliseconds(options->map_name));
 	csmemcpy(&game_globals->options, options, sizeof(*options));
 	/* port: debug.determinism's games all play from one seed
 	(port/linux/game/determinism_check.c) */
@@ -1084,7 +1086,9 @@ static boolean game_precache_map(
 			globals->loading_progress = 1.0f;
 		}
 	}
-	else if (blocking)
+	/* MCC reads in place. Its conversion screen handles the hold and
+	 * cached pipelines when game_load starts the actual load. */
+	else if (blocking && !mcc_level_name(map_name))
 	{
 		boolean prepare_pipelines = FALSE;
 #ifdef HALO_SHADER_PREP

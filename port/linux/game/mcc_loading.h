@@ -17,7 +17,7 @@ enum mcc_loading_stage {
 
 /* Returns whether visual feedback started. Pair every load with end, even
  * when presentation is unavailable: network work reporting has its own lifetime. */
-int mcc_loading_begin(char const *name);
+int mcc_loading_begin(char const *name, unsigned long hold_milliseconds);
 void mcc_loading_stage(enum mcc_loading_stage stage);
 void mcc_loading_update(enum mcc_loading_stage stage, unsigned long done, unsigned long total);
 void mcc_loading_pulse(void);
@@ -26,7 +26,7 @@ void mcc_loading_end(int success);
 #if defined(HALO_MCC) && !HALO_MCC
 /* no MCC maps in this build (HALO_MCC, halo_port_features.h): the hooks
 the shared code calls do nothing, their arguments unevaluated */
-#define mcc_loading_begin(a0) ((void)sizeof(a0), (int)0)
+#define mcc_loading_begin(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (int)0)
 #define mcc_loading_end(a0) ((void)sizeof(a0), (void)0)
 #endif
 

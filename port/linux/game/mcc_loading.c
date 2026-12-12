@@ -19,6 +19,7 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "mcc_cache.h"
 #include "mcc_loading.h"
 #include "mcc_load_network.h"
+#include "loading_screen.h"
 #include "interface/progress_bar.h"
 #include <xtl.h>
 #include "rasterizer/xbox/rasterizer_xbox.h"
@@ -28,7 +29,7 @@ int config_boolean(char const *name);
 
 static struct {
     int active, drawing, stage;
-    DWORD last_frame;
+    DWORD last_frame, hold_start, hold;
     real progress;
 } mcc_loading;
 
@@ -36,15 +37,14 @@ static struct {
 static real const mcc_loading_limits[] = {0.001f, 0.12f, 0.16f, 0.22f,
     0.30f, 0.55f, 0.88f, 0.96f, 0.99f};
 
-void mcc_loading_pulse(void)
+static void mcc_loading_draw(void)
 {
     DWORD now;
     D3DVIEWPORT8 viewport;
     IDirect3DSurface8 *surface;
     D3DSURFACE_DESC description;
-    if (mcc_loading.drawing) return;
-    mcc_load_network_pulse();
-    if (!mcc_loading.active) return;
+    real shown;
+    if (!mcc_loading.active || mcc_loading.drawing) return;
     now = GetTickCount();
     if ((DWORD)(now - mcc_loading.last_frame) < 50) return;
     mcc_loading.last_frame = now;
@@ -74,7 +74,12 @@ void mcc_loading_pulse(void)
     viewport.MaxZ = 1.f;
     IDirect3DDevice8_SetViewport(global_d3d_device, &viewport);
     IDirect3DDevice8_BeginScene(global_d3d_device);
-    progress_bar_display(mcc_loading.progress);
+    shown = mcc_loading.progress;
+    if (mcc_loading.hold) {
+        real held = (real)(now - mcc_loading.hold_start) / (real)mcc_loading.hold;
+        shown = MIN(shown, MAX(held, 0.001f));
+    }
+    progress_bar_display(shown);
     IDirect3DDevice8_EndScene(global_d3d_device);
     IDirect3DDevice8_Present(global_d3d_device, NULL, NULL, NULL, NULL);
     /* The next game window installs its own viewport. The loading renderer
@@ -83,7 +88,14 @@ void mcc_loading_pulse(void)
     mcc_loading.drawing = 0;
 }
 
-int mcc_loading_begin(char const *name)
+void mcc_loading_pulse(void)
+{
+    if (mcc_loading.drawing) return;
+    mcc_load_network_pulse();
+    mcc_loading_draw();
+}
+
+int mcc_loading_begin(char const *name, unsigned long hold_milliseconds)
 {
     if (mcc_loading.active) return 0;
     mcc_load_network_begin(name);
@@ -93,10 +105,29 @@ int mcc_loading_begin(char const *name)
     mcc_loading.active = 1;
     mcc_loading.stage = -1;
     mcc_loading.progress = mcc_loading_limits[0];
-    mcc_loading.last_frame = GetTickCount() - 50;
+    mcc_loading.hold = (DWORD)hold_milliseconds;
+    mcc_loading.hold_start = GetTickCount();
+    mcc_loading.last_frame = mcc_loading.hold_start - 50;
     progress_bar_eachframe();
     progress_bar_begin(FALSE);
     mcc_loading_stage(MCC_LOADING_RESOURCES);
+#ifdef HALO_SHADER_PREP
+    /* Submit cached Vulkan pipelines on the same screen, before changing tags. */
+    {
+        extern int d3d8_gl_cached_map_pipelines(char const *name);
+        extern int d3d8_gl_map_waiting(void);
+        if (d3d8_gl_cached_map_pipelines(name)) {
+            while (d3d8_gl_map_waiting()) {
+                if (loading_screen_skip_pressed()) {
+                    mcc_loading.hold = 0;
+                    break;
+                }
+                mcc_loading_draw();
+                Sleep(10);
+            }
+        }
+    }
+#endif
     return 1;
 }
 
@@ -134,8 +165,16 @@ void mcc_loading_end(int success)
     if (!mcc_loading.active) return;
     if (success) {
         mcc_loading.progress = 1.f;
+        while ((DWORD)(GetTickCount() - mcc_loading.hold_start) < mcc_loading.hold) {
+            if (loading_screen_skip_pressed()) {
+                mcc_loading.hold = 0;
+                break;
+            }
+            mcc_loading_draw();
+            Sleep(10);
+        }
         mcc_loading.last_frame = GetTickCount() - 50;
-        mcc_loading_pulse();
+        mcc_loading_draw();
     }
     progress_bar_end();
     progress_bar_eachframe();

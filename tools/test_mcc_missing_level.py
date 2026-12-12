@@ -74,18 +74,18 @@ struct game_runtime_globals_prefix { boolean map_load_in_progress; real loading_
 static struct game_runtime_globals_prefix globals_storage;
 static struct game_runtime_globals_prefix *game_globals = &globals_storage;
 static int global_scenario_index = NONE, player_spawn_count = 1;
-static int mcc_present, status_asks, ends, begins;
+static int map_present, status_asks, ends, begins, holds, pipeline_queries;
 static void error(int kind, char const *format, ...) { (void)kind; (void)format; }
 #define match_assert(f, l, c) ((void)(f), (void)(l), (void)(c))
 #define match_vassert(f, l, c, m) ((void)(f), (void)(l), (void)(c), (void)(m))
 static boolean mcc_level_name(char const *name) { return !strncmp(name, "mcc_maps\\", 9); }
 /* (the MCC level isn't there; no stock map is being copied) */
-static boolean cache_files_precache_map_loaded(char const *name) { return mcc_level_name(name) && mcc_present; }
+static boolean cache_files_precache_map_loaded(char const *name) { (void)name; return map_present; }
 static boolean copy_going;
 static boolean cache_files_precache_in_progress(void) { return copy_going; }
 static boolean cache_files_precache_is_copying_map(char const *name) { (void)name; return copy_going; }
 static boolean cache_files_precache_map_begin(char const *name, boolean copy) {
-    (void)copy; begins++; return !mcc_level_name(name) || mcc_present; }
+    (void)copy; begins++; return !mcc_level_name(name) || map_present; }
 /* (a copy that never started never finishes) */
 static short cache_files_precache_map_status(real *progress) { (void)progress; status_asks++; return _cached_map_file_in_progress; }
 static void cache_files_precache_map_end(void) { ends++; }
@@ -99,11 +99,13 @@ static void ui_widgets_close_all(void) {}
 static void display_error_damaged_media(void) {}
 static void main_save_current_solo_map(char const *n) { (void)n; }
 static void player_ui_remember_player1_profile(boolean b) { (void)b; }
-static unsigned long game_loading_screen_hold_milliseconds(char const *n) { (void)n; return 0; }
+static unsigned long game_loading_screen_hold_milliseconds(char const *n) { (void)n; return map_present ? 750 : 0; }
+int d3d8_gl_cached_map_pipelines(char const *n) { (void)n; pipeline_queries++; return TRUE; }
 static unsigned long system_milliseconds(void) { return 0; }
 static boolean loading_screen_skip_pressed(void) { return FALSE; }
 static void game_loading_screen_hold_progress(unsigned long a, unsigned long b, boolean c) { (void)a; (void)b; (void)c; }
-static void game_loading_screen_hold(unsigned long a, unsigned long b) { (void)a; (void)b; }
+static void game_loading_screen_hold(unsigned long a, unsigned long b, boolean p) { (void)a; (void)b; (void)p; holds++; }
+static void cache_files_precache_map_abandon(void) {}
 static void main_pregame_render(void) {}
 static void main_rasterizer_throttle(void) {}
 static void main_present_frame(void) {}
@@ -115,9 +117,11 @@ int main(int argc, char **argv)
     char name[64];
     long result;
     snprintf(name, sizeof(name), "%s", argv[1]);
-    copy_going = argc > 2;
+    map_present = argc > 2 && !strcmp(argv[2], "ready");
+    copy_going = argc > 2 && !strcmp(argv[2], "copying");
     result = (long)game_precache_new_map(name, TRUE);
     printf("result %ld begins %d status %d ends %d\n", result, begins, status_asks, ends);
+    if (map_present) printf("holds %d pipeline queries %d\n", holds, pipeline_queries);
     return 0;
 }
 """
@@ -129,13 +133,25 @@ def precache_source(game_c):
     if body.startswith("void game_precache_new_map("):
         body = body.replace("void game_precache_new_map(", "void precache_void(", 1)
         body += "\n#define game_precache_new_map(a, b) (precache_void(a, b), 1)\n"
-    return PRECACHE_PRELUDE + body + PRECACHE_MAIN
+    return PRECACHE_PRELUDE + function(game_c, "game_precache_map") + body + PRECACHE_MAIN
 
 
 def test_missing_mcc_level_is_not_waited_for(cc, tmp_path):
     binary = build(cc, tmp_path, "precache", precache_source(read("source/game/game.c")))
     result = run(binary, "mcc_maps\\2886943774\\a30")
     assert result.stdout.split() == ["result", "0", "begins", "1", "status", "0", "ends", "0"], result.stdout
+
+
+@pytest.mark.parametrize(("map_name", "expected"), [
+    ("mcc_maps\\megaworld_19_playtest", "holds 0 pipeline queries 0"),
+    ("levels\\test\\bloodgulch\\bloodgulch", "holds 1 pipeline queries 1"),
+])
+def test_ready_mcc_leaves_the_loading_screen_to_conversion(cc, tmp_path, map_name, expected):
+    binary = build(cc, tmp_path, "precache_ready", precache_source(read("source/game/game.c")),
+                   flags=("-DHALO_SHADER_PREP",))
+    result = run(binary, map_name, "ready")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["result 1 begins 0 status 0 ends 0", expected]
 
 
 def test_a_copy_that_is_not_going_is_not_waited_for(cc, tmp_path):

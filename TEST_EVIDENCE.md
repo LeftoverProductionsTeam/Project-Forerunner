@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## Single loading screen for MCC maps
+
+Adapted [ChupathingyCE 02e9f375](https://github.com/ChupathingyCE/chupathingyce/commit/02e9f375b63d0c91ce0a9d9b496cfe49c7b14dce).
+The MCC conversion screen now owns the configured minimum display time and
+the existing cached Vulkan pipeline preparation. The stock cache still
+runs its existing loading screen. The MCC lease continues to report
+conversion work without counting idle display frames.
+
+Windows64 469265a0d798848abc811eeafbce87878b770245dc81c9741e4bd2917296202a
+passed native startup and 150 simulation ticks on installed MegaWorld
+0b07627d with Vulkan and restored Zombie Apocalypse 941c55ae with OpenGL.
+Both logs recorded one conversion start. The targeted precache fixture
+checks that ready MCC maps omit the generic timed screen and stock maps
+keep it. The focused Windows checks passed 32 cases with four
+architecture skips. All 13 precache suite checks passed on WSL.
+
+In a second smoke check, a D3D11 host and an OpenGL guest each logged
+one MegaWorld conversion start and reached tick 480. Stock Chill Out
+also reached tick 480 on both peers. These short sessions test loading
+and admission. Both stayed below the comparator's 300-sample drift gate.
+See build/single-mcc-loading-native-verified/results.json and
+build/single-mcc-loading-lan.
+
 ## MCC multiplayer BSP budget preflight
 
 Native MCC admission and direct loads now check every compiled multiplayer BSP
