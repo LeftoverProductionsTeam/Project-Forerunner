@@ -640,6 +640,23 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	DWORD final_efg = state[D3DRS_PSFINALCOMBINERINPUTSEFG];
 	int stage;
 
+#ifndef HALO_GLES
+	if (key->count_samples)
+	{
+		/* Two triangles per rectangle. Sample-frequency shading keeps an
+		   MSAA pixel with only some samples passing from being counted whole. */
+		xgpu_text_append(&text,
+			"#version 450 core\n"
+			"layout(early_fragment_tests) in;\n"
+			"layout(std430, binding=0) buffer FlareVisibility { uint counts[]; };\n"
+			"void main() {\n");
+		if (key->count_samples == 2)
+			xgpu_text_append(&text, "  if ((gl_SampleMaskIn[0] & (1 << gl_SampleID)) != 0)\n");
+		xgpu_text_append(&text, "    atomicAdd(counts[gl_PrimitiveID / 2], 1u);\n}\n");
+		return text.buffer;
+	}
+#endif
+
 	if (combiner_count > 8)
 		combiner_count = 8;
 

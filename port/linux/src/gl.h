@@ -221,6 +221,8 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glBindBuffer) \
 	X(glBufferData) \
 	X(glBufferSubData) \
+	X(glClearNamedBufferSubData) \
+	X(glCopyNamedBufferSubData) \
 	X(glBufferStorage) \
 	X(glMapBufferRange) \
 	X(glUnmapBuffer) \
@@ -476,6 +478,8 @@ pointers, sees the declarations without these aliases */
 #define glBindBuffer halo_glBindBuffer
 #define glBufferData halo_glBufferData
 #define glBufferSubData halo_glBufferSubData
+#define glClearNamedBufferSubData halo_glClearNamedBufferSubData
+#define glCopyNamedBufferSubData halo_glCopyNamedBufferSubData
 #define glBufferStorage halo_glBufferStorage
 #define glMapBufferRange halo_glMapBufferRange
 #define glUnmapBuffer halo_glUnmapBuffer

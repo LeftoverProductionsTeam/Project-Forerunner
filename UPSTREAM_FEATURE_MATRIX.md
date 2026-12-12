@@ -116,11 +116,13 @@ OpenCE and Fractum still point to the earlier reviewed tips.
   separate RT2/LT2 pipeline and stream patches require its Vulkan
   renderer. Its threaded MCC decoder keeps its own Morton packer.
   The native swizzle backport uses shared masks and must remain serial.
-- [OpenCE 03aa35e1](https://github.com/OpenCommunityEdition/OpenCE/commit/03aa35e1402485cde3a45d8bc5d6c20adc0638f1)
-  batches desktop OpenGL flare visibility. Its benchmark is on Mercury
-  Rising II with 517 rectangles. This is an OpenGL candidate for a
-  representative flare-heavy replay with the existing fenced readback.
-  The current Vulkan hitch trace is in other stages.
+- Integrated chestahh's AGPLv3-compatible [OpenCE 03aa35e1](https://github.com/OpenCommunityEdition/OpenCE/commit/03aa35e1402485cde3a45d8bc5d6c20adc0638f1)
+  for OpenGL flare visibility. Forerunner preserves its existing AMD and
+  legacy query fallback, fenced slot ownership and console readback. The
+  stock Library drew 79 visibility rectangles in its first batch with
+  4x MSAA. The [matched frame-time sample](TEST_EVIDENCE.md#batched-opengl-lens-flare-visibility)
+  applies to desktop OpenGL only. Vulkan BSP uploads and simulation are
+  separate gates.
 - Integrated [Chupathingy 8aae5800](https://github.com/ChupathingyCE/chupathingyce/commit/8aae5800b6c1c3884c4c0c88207ec125becfcb6c)
   for the widget teardown also fixed by [OpenCE 2fd06579](https://github.com/OpenCommunityEdition/OpenCE/commit/2fd06579dd9256236329fe8faa7d0826b639c4eb).
   [Native and automated evidence](TEST_EVIDENCE.md#menu-teardown-during-a-screen-replacement).

@@ -22,6 +22,7 @@ Conventions carried over from the Xbox:
 */
 
 #include "plasma_model_shader.h" /* the Light effects (port/linux/src/plasma_model_shader.c) */
+#include "flare_visibility.h"
 #include "plasma_occlusion.h"
 #include "xgpu.h"
 #include "xgpu_shader_keys.h"
@@ -1483,12 +1484,13 @@ presented) the fence its copies wait on */
 struct visibility_batch
 {
 	GLuint queries[VISIBILITY_TEST_SLOTS];
+	unsigned char flare[VISIBILITY_TEST_SLOTS];
 	unsigned short slots[VISIBILITY_TEST_SLOTS];
 	ULONGLONG tests[VISIBILITY_TEST_SLOTS];
 	float areas[VISIBILITY_TEST_SLOTS];
 	unsigned long count, read, frame;
 	ULONGLONG serial;
-	BOOL sealed, failed;
+	BOOL sealed, failed, has_flare_counts;
 	GLsync fence;
 };
 #endif
@@ -1638,6 +1640,13 @@ struct gl_device
 	visible */
 	BOOL visibility_unavailable;
 	BOOL visibility_logging;
+	BOOL visibility_cpu_queries;
+	GLuint flare_counter_buffer, flare_index_buffer;
+	BOOL flare_batch_reported;
+	BOOL flare_shader_failed;
+	BOOL preparing_flare_draw;
+	unsigned long flare_draw_count;
+	float flare_vertices[VISIBILITY_TEST_SLOTS][4][4];
 	/* except with AMD's own driver, the GPU copies each batch's counts into
 	its part of this buffer, mapped for the CPU to read */
 	GLuint visibility_buffer;
@@ -4100,6 +4109,8 @@ static BOOL visibility_queries_initialize(void)
 	return TRUE;
 }
 
+static WORD *quad_indices(const WORD *indices, unsigned long count, unsigned long *out_count);
+
 static void visibility_results_initialize(void)
 {
 	const char *vendor = (const char *)glGetString(GL_VENDOR);
@@ -4141,6 +4152,34 @@ static void visibility_results_initialize(void)
 		platform_log("GPU: AMD's driver; visibility test queries are read on the CPU");
 	else
 		platform_log("GPU: no persistent buffers (OpenGL 4.4); visibility test queries are read on the CPU");
+
+	device.visibility_cpu_queries = !device.visibility_mapped;
+	if (device.visibility_mapped && glClearNamedBufferSubData && glCopyNamedBufferSubData &&
+		glBindVertexBuffer && glMemoryBarrier && !strncmp(XGPU_GL_VERSION_LINE, "#version 450", 12))
+	{
+		unsigned long index_count;
+		WORD *indices = quad_indices(NULL, 4 * VISIBILITY_TEST_SLOTS, &index_count);
+
+		if (!indices)
+			return;
+		glGenBuffers(1, &device.flare_index_buffer);
+		state_element_array_buffer(device.flare_index_buffer);
+		glBufferData(GL_ELEMENT_ARRAY_BUFFER, index_count * sizeof(*indices), indices, GL_STATIC_DRAW);
+		free(indices);
+		/* Shader atomics stay in GPU memory. Only the finished counts cross
+		   into the mapped readback buffer. */
+		glGenBuffers(1, &device.flare_counter_buffer);
+		glBindBuffer(GL_SHADER_STORAGE_BUFFER, device.flare_counter_buffer);
+		glBufferStorage(GL_SHADER_STORAGE_BUFFER, VISIBILITY_TEST_SLOTS * sizeof(GLuint), NULL, 0);
+		glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+		if (!visibility_readback_gl_ok("flare buffer creation") || !device.flare_index_buffer)
+		{
+			glDeleteBuffers(1, &device.flare_counter_buffer);
+			state_element_array_buffer(0);
+			glDeleteBuffers(1, &device.flare_index_buffer);
+			device.flare_counter_buffer = device.flare_index_buffer = 0;
+		}
+	}
 }
 
 static BOOL visibility_readback_gl_ok(const char *phase)
@@ -4324,6 +4363,7 @@ HRESULT WINAPI D3DDevice_EndVisibilityTest(DWORD index)
 	{
 		struct visibility_batch *batch = &device.visibility_batches[device.visibility_batch];
 
+		batch->flare[batch->count] = FALSE;
 		batch->slots[batch->count] = (unsigned short)index;
 		batch->tests[batch->count] = test;
 		batch->areas[batch->count++] = device.query_area[index];
@@ -6342,6 +6382,9 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	key.fog_table_mode = (unsigned char)D3D__RenderState[D3DRS_FOGTABLEMODE];
 #ifdef HALO_GLES
 	key.count_samples = device.visibility_test_active && xgpu_capabilities.atomic_counters;
+#else
+	if (device.preparing_flare_draw)
+		key.count_samples = target_samples > 1 ? 2 : 1;
 #endif
 
 	entry = NULL;
@@ -8694,6 +8737,88 @@ void WINAPI D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive_type, UINT 
 	RENDER_TIME_END();
 }
 
+#ifndef HALO_GLES
+void xgpu_draw_flare_visibility(void)
+{
+	struct vertex_layout layout = {0};
+	unsigned long count = device.flare_draw_count;
+	unsigned long offset, first_test;
+	const GLuint zero = 0;
+
+	if (!count)
+		return;
+	layout_attribute(&layout, 0, 0, 4, GL_FLOAT, GL_FALSE, FALSE, 0);
+	glClearNamedBufferSubData(device.flare_counter_buffer, GL_R32UI, 0, count * sizeof(GLuint),
+		GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
+	offset = stream_upload(device.flare_vertices, count * sizeof(device.flare_vertices[0]));
+	state_vertex_array(vertex_array_get(&layout));
+	state_vertex_buffer(0, device.stream_buffer, offset, 4 * sizeof(float));
+	state_element_array_buffer(device.flare_index_buffer);
+	glDrawElements(GL_TRIANGLES, (GLsizei)(count * 6), GL_UNSIGNED_SHORT, NULL);
+	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+	first_test = device.visibility_batch * VISIBILITY_TEST_SLOTS +
+		device.visibility_batches[device.visibility_batch].count - count;
+	glCopyNamedBufferSubData(device.flare_counter_buffer, device.visibility_buffer, 0,
+		first_test * sizeof(GLuint), count * sizeof(GLuint));
+	device.flare_draw_count = 0;
+	if (!device.flare_batch_reported)
+	{
+		platform_log("GPU: batched lens flare visibility (%lu rectangles in first draw)", count);
+		device.flare_batch_reported = TRUE;
+	}
+}
+
+int xgpu_submit_flare_visibility(short x0, short y0, short x1, short y1, float depth, unsigned long slot)
+{
+	struct visibility_batch *batch;
+	unsigned long test;
+	float (*vertices)[4];
+
+	if (!device.visibility_mapped || !device.flare_counter_buffer || device.flare_shader_failed ||
+		device.visibility_batch >= VISIBILITY_BATCH_COUNT)
+		return FALSE;
+	batch = &device.visibility_batches[device.visibility_batch];
+	if (batch->count >= VISIBILITY_TEST_SLOTS)
+	{
+		xgpu_draw_flare_visibility();
+		return FALSE;
+	}
+	test = device.visibility_batch * VISIBILITY_TEST_SLOTS + batch->count;
+	if (!device.flare_draw_count)
+	{
+		struct program_entry *entry;
+
+		device.preparing_flare_draw = TRUE;
+		entry = prepare_draw(TRUE);
+		device.preparing_flare_draw = FALSE;
+		if (!entry)
+		{
+			device.flare_shader_failed = TRUE;
+			platform_log("GPU: flare visibility uses individual queries");
+			return FALSE;
+		}
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, device.flare_counter_buffer);
+	}
+	vertices = device.flare_vertices[device.flare_draw_count++];
+	vertices[0][0] = vertices[3][0] = x0;
+	vertices[1][0] = vertices[2][0] = x1;
+	vertices[0][1] = vertices[1][1] = y0;
+	vertices[2][1] = vertices[3][1] = y1;
+	vertices[0][2] = vertices[1][2] = vertices[2][2] = vertices[3][2] = depth;
+	vertices[0][3] = vertices[1][3] = vertices[2][3] = vertices[3][3] = 1.0f;
+	/* A sequential counter per submission, even when a slot is tested twice. */
+	slot %= VISIBILITY_TEST_SLOTS;
+	device.visibility_mapped[test] = VISIBILITY_UNCOPIED;
+	device.query_pending[slot] = TRUE;
+	batch->has_flare_counts = TRUE;
+	batch->flare[batch->count] = TRUE;
+	batch->slots[batch->count] = (unsigned short)slot;
+	batch->tests[batch->count] = ++device.visibility_ended[slot];
+	batch->areas[batch->count++] = target_scale[0] * target_scale[1] * (float)target_samples;
+	return TRUE;
+}
+#endif
+
 /* ---------- immediate mode */
 
 void WINAPI D3DDevice_Begin(D3DPRIMITIVETYPE primitive_type)
@@ -9474,7 +9599,7 @@ and with the buffer the readback would stop once all of them had. The
 batches still waiting keep their queries and are read from them. */
 static void visibility_fall_back_to_queries(void)
 {
-	unsigned long i, copy;
+	unsigned long i;
 
 	for (i = 0; i < VISIBILITY_BATCH_COUNT; i++)
 	{
@@ -9505,7 +9630,7 @@ static void visibility_send_batch(void)
 	batch = &device.visibility_batches[device.visibility_batch];
 	if (!batch->count)
 		return;
-	if (device.visibility_mapped)
+	if (device.visibility_mapped && (batch->has_flare_counts || !device.visibility_cpu_queries))
 	{
 		volatile GLuint *counts = device.visibility_mapped + device.visibility_batch * VISIBILITY_TEST_SLOTS;
 
@@ -9514,11 +9639,16 @@ static void visibility_send_batch(void)
 		/* (the coherent mapping makes these writes visible to the copies
 		sent after them; a place that still holds VISIBILITY_UNCOPIED
 		once the fence has passed is a copy that failed) */
-		for (i = 0; i < batch->count; i++)
-			counts[i] = VISIBILITY_UNCOPIED;
-		for (i = 0; i < batch->count; i++)
-			glGetQueryBufferObjectuiv(batch->queries[i], device.visibility_buffer, GL_QUERY_RESULT,
-				(GLintptr)((device.visibility_batch * VISIBILITY_TEST_SLOTS + i) * sizeof(GLuint)));
+		if (!device.visibility_cpu_queries)
+		{
+			for (i = 0; i < batch->count; i++)
+				if (!batch->flare[i])
+					counts[i] = VISIBILITY_UNCOPIED;
+			for (i = 0; i < batch->count; i++)
+				if (!batch->flare[i])
+					glGetQueryBufferObjectuiv(batch->queries[i], device.visibility_buffer, GL_QUERY_RESULT,
+						(GLintptr)((device.visibility_batch * VISIBILITY_TEST_SLOTS + i) * sizeof(GLuint)));
+		}
 		batch->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 		if (!batch->fence || (device.visibility_logging && !visibility_readback_gl_ok("query copies")))
 		{
@@ -9551,22 +9681,11 @@ static void visibility_read_batch(void)
 	struct visibility_batch *batch;
 	unsigned long i, oldest, pending = 0, oldest_age = 0;
 	GLint binding = 0;
-	BOOL bound = TRUE, fall_back = FALSE;
+	BOOL query_buffer_unbound = FALSE, fall_back = FALSE;
 
 	if (device.visibility_unavailable)
 		return;
-	/* (unbound: a query read with a query buffer bound takes its pointer for
-	an offset into it) */
-	if (!device.visibility_mapped)
-	{
-		visibility_readback_gl_ok("before readback");
-		glGetIntegerv(GL_QUERY_BUFFER_BINDING, &binding);
-		if (!visibility_readback_gl_ok("read binding"))
-			return;
-		glBindBuffer(GL_QUERY_BUFFER, 0);
-		bound = visibility_readback_gl_ok("unbind query buffer");
-	}
-	while (bound)
+	for (;;)
 	{
 		oldest = VISIBILITY_BATCH_COUNT;
 		for (i = 0; i < VISIBILITY_BATCH_COUNT; i++)
@@ -9613,7 +9732,13 @@ static void visibility_read_batch(void)
 			GLuint available = 0, samples = 0;
 			float area = batch->areas[test];
 
-			if (device.visibility_mapped)
+			/* With the mapping lost, only individual queries still have a count. */
+			if (batch->flare[test] && !device.visibility_mapped)
+			{
+				batch->read++;
+				continue;
+			}
+			if (device.visibility_mapped && (batch->flare[test] || !device.visibility_cpu_queries))
 			{
 				samples = device.visibility_mapped[oldest * VISIBILITY_TEST_SLOTS + test];
 				if (samples == VISIBILITY_UNCOPIED)
@@ -9625,6 +9750,21 @@ static void visibility_read_batch(void)
 			}
 			else
 			{
+				/* With a query buffer bound, the pointer would be taken for an offset. */
+				if (!query_buffer_unbound)
+				{
+					visibility_readback_gl_ok("before readback");
+					glGetIntegerv(GL_QUERY_BUFFER_BINDING, &binding);
+					if (!visibility_readback_gl_ok("read binding"))
+						return;
+					glBindBuffer(GL_QUERY_BUFFER, 0);
+					if (!visibility_readback_gl_ok("unbind query buffer"))
+					{
+						glBindBuffer(GL_QUERY_BUFFER, (GLuint)binding);
+						return;
+					}
+					query_buffer_unbound = TRUE;
+				}
 				glGetQueryObjectuiv(batch->queries[test], GL_QUERY_RESULT_AVAILABLE, &available);
 				if (!visibility_readback_gl_ok("availability"))
 				{
@@ -9668,9 +9808,9 @@ static void visibility_read_batch(void)
 			break;
 		device.visibility_stats.completed++;
 		batch->count = batch->read = 0;
-		batch->sealed = FALSE;
+		batch->sealed = batch->has_flare_counts = FALSE;
 	}
-	if (!device.visibility_mapped)
+	if (query_buffer_unbound)
 	{
 		glBindBuffer(GL_QUERY_BUFFER, (GLuint)binding);
 		visibility_readback_gl_ok("restore query buffer");

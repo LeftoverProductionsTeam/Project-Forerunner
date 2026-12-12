@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## Batched OpenGL lens flare visibility
+
+Windows64 baseline AC015A67 and candidate 6C14348F started the stock
+Library (c20) with the same native scene start and no input, RTX 4070 Ti
+driver 621.40, OpenGL 4.5, 1024x768, 4x MSAA, native scale and VSync off.
+Candidate log recorded 79 rectangles in the first batched draw and no
+visibility fallback. The 7–22 second window after map load contained
+25,119 baseline frames and 26,323 candidate frames.
+
+| Frame time | Median | p95 | p99 | Maximum |
+| --- | --- | --- | --- | --- |
+| Baseline | 0.522 ms | 0.989 ms | 1.891 ms | 4.426 ms |
+| Batched | 0.535 ms | 0.774 ms | 1.178 ms | 6.352 ms |
+
+This single fixed scene shows lower p95 and p99, with a slightly higher
+median and worse single-frame maximum. It does not establish a general
+speedup, parity across drivers, or a fix for Vulkan BSP crossings. Logs
+are under `build/extraction-opening-flow/flare`. The incremental Windows64
+build and 39 visibility/readback checks passed. The upstream author and
+source are retained in the feature inventory.
+
 ## Integrated 19-map Extraction opening
 
 Windows64 AC015A67, OpenGL, local LAN host for each faction. Both normal

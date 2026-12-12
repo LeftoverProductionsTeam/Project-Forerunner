@@ -105,6 +105,7 @@ symbols in this file:
 #include "main/main.h"
 #endif
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
+#include "flare_visibility.h" /* port: port/linux/src/d3d8_gl.c */
 
 /* ---------- constants */
 
@@ -1086,7 +1087,12 @@ void rasterizer_lens_flares_submit_occlusion_tests(
 
 				/* port: the first-person weapon's projection (view_fov.c) */
 				if (first_person)
+				{
+#ifndef HALO_GLES
+					xgpu_draw_flare_visibility(); /* port: finish the previous projection */
+#endif
 					viewmodel_projection_begin();
+				}
 
 				switch (definition->occlusion_offset_direction)
 				{
@@ -1126,10 +1132,18 @@ void rasterizer_lens_flares_submit_occlusion_tests(
 						local_lens_flare_occlusion_tests[lens_flare_index]);
 
 				if (first_person)
+				{
+#ifndef HALO_GLES
+					xgpu_draw_flare_visibility(); /* port: while the weapon projection is active */
+#endif
 					viewmodel_projection_end();
+				}
 			}
 		}
 
+#ifndef HALO_GLES
+		xgpu_draw_flare_visibility(); /* finish this window before changing projection */
+#endif
 #ifdef HALO_CONSOLE_GL_LAYER
 		{
 			extern void d3d8_gl_visibility_tests_end(void);

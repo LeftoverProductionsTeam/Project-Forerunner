@@ -458,6 +458,8 @@ legs. Verify stable hull and reachable seat clearance at both holds.
 Also verify the UNSC path from the bunker to transport. The sampled
 direct line met a solid wall at y=49.333 with the marker beyond it.
 
+Spark 5234ab5b compiled the recorded airborne controller and exports the existing capability only when the native script declares it. Invader found zero embedded recordings in c0837526. No replacement gameplay cache has been delivered. Keep the exact pair and author a compatible seated hover route before repeating the flight check.
+
 Keep the two console names and their faction/BSP ownership. HQ guidance
 targets the live console and yields to the native Action prompt. Field
 guidance uses the existing authored objective waypoints and evacuation

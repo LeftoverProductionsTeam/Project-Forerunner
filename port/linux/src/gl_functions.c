@@ -51,6 +51,7 @@ int gl_functions_load(void)
 		!strcmp(#name, "glDebugMessageCallback") || !strcmp(#name, "glBufferStorage") || \
 		!strcmp(#name, "glMemoryBarrier") || !strcmp(#name, "glVertexAttribFormat") || \
 		!strcmp(#name, "glVertexAttribIFormat") || !strcmp(#name, "glVertexAttribBinding") || \
+		!strcmp(#name, "glClearNamedBufferSubData") || !strcmp(#name, "glCopyNamedBufferSubData") || \
 		!strcmp(#name, "glBindVertexBuffer") || !strcmp(#name, "glGetQueryBufferObjectuiv") || \
 		!strcmp(#name, "glBindTextures") || !strcmp(#name, "glCreateQueries"))
 #ifdef HALO_ANDROID
