@@ -447,7 +447,7 @@ struct ragdoll
 	seconds, the last tick: the game's body thrown further than its own) */
 	real_point3d body;
 	/* the tick it started on (ragdoll_ticks) */
-	unsigned long started_tick;
+	unsigned long started_tick, last_walk_tick;
 	/* the cluster its middle is in (NONE: none): the render finds it there */
 	short drawn_cluster;
 	/* the frame it was last drawn in (ragdoll_frames) */
@@ -2908,6 +2908,7 @@ static void ragdoll_start(
 	ragdoll->started = ragdoll->woken = ++ragdoll_sequence;
 	ragdoll->body = object->object.position;
 	ragdoll->started_tick = ragdoll_ticks;
+	ragdoll->last_walk_tick = ragdoll_ticks;
 	ragdoll->drawn_frame = ragdoll_frames;
 	ragdoll_pose_make(ragdoll);
 	ragdolls[slot] = *ragdoll;
@@ -3618,7 +3619,7 @@ static boolean ragdoll_contact_clear(long attacker, real_point3d const *origin, 
 }
 
 static void ragdoll_player_contact(struct ragdoll *ragdoll, real_vector3d const *direction,
-	short part, real metres_per_second, boolean melee)
+	real metres_per_second, boolean melee)
 {
 	float velocity[3] = {direction->i * metres_per_second, direction->j * metres_per_second,
 		direction->k * metres_per_second};
@@ -3635,13 +3636,10 @@ static void ragdoll_player_contact(struct ragdoll *ragdoll, real_vector3d const 
 		ragdoll_stats.woken++;
 	}
 	ragdoll->drive_ticks = 0;
-	if (melee)
-	{
-		for (index = 0; index < ragdoll->particle_count; index++)
-			physics_jolt_rig_add_velocity(ragdoll->jolt, index, velocity);
-	}
-	else
-		physics_jolt_rig_add_velocity(ragdoll->jolt, part, velocity);
+	/* Move the rig together. A shove on a single foot mostly disappears
+	   into the joint constraints before the torso starts sliding. */
+	for (index = 0; index < ragdoll->particle_count; index++)
+		physics_jolt_rig_add_velocity(ragdoll->jolt, index, velocity);
 	if (ragdolls_debug())
 		platform_log("ragdolls: %08lx (%s) %s by player", (unsigned long)ragdoll->object_index,
 			ragdoll_object_name(ragdoll->object_index), melee ? "struck" : "pushed");
@@ -3681,7 +3679,7 @@ void ragdolls_player_melee(long attacker, real_point3d const *origin, real_vecto
 		}
 	}
 	if (hit)
-		ragdoll_player_contact(hit, facing, NONE, 5.f, TRUE);
+		ragdoll_player_contact(hit, facing, 5.f, TRUE);
 }
 
 static void ragdoll_walk_contacts(short *awake)
@@ -3711,7 +3709,9 @@ static void ragdoll_walk_contacts(short *awake)
 			struct ragdoll *ragdoll = &ragdolls[slot];
 			boolean sleeping = ragdoll->state == _ragdoll_asleep;
 
-			if ((sleeping && *awake >= RAGDOLL_ACTIVE) || !ragdoll_contact_ready(ragdoll))
+			/* One short nudge per stride, including overlapping local players. */
+			if (ragdoll_ticks - ragdoll->last_walk_tick < TICKS_PER_SECOND / 3 ||
+				(sleeping && *awake >= RAGDOLL_ACTIVE) || !ragdoll_contact_ready(ragdoll))
 				continue;
 			for (part = 0; part < ragdoll->particle_count; part++)
 			{
@@ -3725,7 +3725,18 @@ static void ragdoll_walk_contacts(short *awake)
 				if (dot_product3d(&delta, &delta) > reach * reach || dot_product3d(&motion, &delta) <= 0.f ||
 					!ragdoll_contact_clear(player->unit_index, &center, &particle->position))
 					continue;
-				ragdoll_player_contact(ragdoll, &motion, part, MIN(1.f, speed * 0.3f), FALSE);
+				real push = MIN(0.8f, speed * 0.3f);
+				if (!sleeping)
+				{
+					/* Do not add speed to a body already sliding away. */
+					struct ragdoll_particle const *root = &ragdoll->particles[0];
+					real_vector3d step;
+					ragdoll_between(&root->previous, &root->position, &step);
+					push -= MAX(0.f, dot_product3d(&step, &motion) * RAGDOLL_JOLT_METRES * TICKS_PER_SECOND);
+					if (push <= 0.f) break;
+				}
+				ragdoll->last_walk_tick = ragdoll_ticks;
+				ragdoll_player_contact(ragdoll, &motion, push, FALSE);
 				*awake += sleeping;
 				break;
 			}
