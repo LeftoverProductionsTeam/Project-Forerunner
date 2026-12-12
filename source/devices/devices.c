@@ -950,8 +950,9 @@ void device_touched(
 	return;
 }
 
-boolean device_can_change_position(
-	long device_index)
+static boolean device_position_change_allowed(
+	long device_index,
+	boolean player_use)
 {
 	struct device_datum *device = device_get(device_index);
 	boolean can_change = FALSE;
@@ -971,7 +972,7 @@ boolean device_can_change_position(
 		{
 			can_change = FALSE;
 		}
-		if (TEST_FLAG(device->device.flags, _device_not_usable_bit))
+		if (player_use && TEST_FLAG(device->device.flags, _device_not_usable_bit))
 		{
 			can_change = FALSE;
 		}
@@ -982,6 +983,16 @@ boolean device_can_change_position(
 	}
 
 	return can_change;
+}
+
+boolean device_can_change_position(long device_index)
+{
+	return device_position_change_allowed(device_index, TRUE);
+}
+
+boolean device_can_change_position_via_binding(long device_index)
+{
+	return device_position_change_allowed(device_index, FALSE);
 }
 
 void device_effect_new(

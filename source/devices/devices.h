@@ -149,6 +149,8 @@ void device_port_set_state(
 	real position);
 boolean device_can_change_position(
 	long device_index);
+/* An already validated native binding retains power and one-use checks. */
+boolean device_can_change_position_via_binding(long device_index);
 boolean device_frontfacing(
 	long device_index,
 	real_point3d const *position,

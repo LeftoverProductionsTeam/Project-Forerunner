@@ -290,10 +290,18 @@ Gear, Store, Deploy, Debrief and Squad controls also exist. Keep each
 anchor reachable, powered and inside its own hub volume and BSP. The
 menu offers carried inventory, stash, loadout, Deploy, Report, Store and
 authored squad selection. Existing selectors determine squad eligibility.
-Keep the internal Deploy and squad controls live, powered, usable and in
-their authored faction hub. No separate player touch is needed for those
-menu actions. Preserve legacy script identities and control settings for
-this acceptance pass. Solo faction selection retains the existing path.
+Keep internal Deploy and squad controls automatic, live, powered and in
+their authored faction hub. No separate player touch is needed. In
+separate-hub multiplayer, Spark can set the existing native control
+field `device_flags.not_usable_from_any_side = 1` (device flag bit 4,
+mask `0x10`) on the internal Deploy and squad rows. This is the opt-in
+for menu-only activation. It requires no new tag, global, map receipt
+key or marker. Retain names, groups, touch trigger definitions, placement
+and BSP ownership. Leave the faction anchors and field controls directly
+usable. The equipment terminal still validates faction ownership, power
+and one-use locks before dispatch. Solo keeps its existing interaction
+rules. Confirm both factions on an exact compiled private candidate
+before suppressing legacy interaction in the integrated build.
 
 The local host menu reuses the map's weapon and grenade sprites. Guest
 and split-screen interaction currently use the host-authoritative HUD

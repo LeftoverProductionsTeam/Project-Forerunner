@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+## Menu-only Extraction hub bindings
+
+Native device flag bit 4 keeps the exact authored Deploy and squad
+controls alive but removes them from player Use targeting. The
+authorized separate-hub multiplayer terminal retains the native power
+and one-use locks when acting through those bindings. Windows64 build
+7eb7dc8a and nine focused harness checks passed, including direct-use
+rejection, solo preservation, binding authorization, power and one-use
+lock enforcement. A compiled map with the opt-in set still needs native
+UNSC and Covenant walk-up tests.
+
 ## Unified faction terminal
 
 Separate-hub multiplayer now routes the existing UNSC and Covenant

@@ -106,12 +106,14 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     files.append(('native_seats.inc', '\n'.join(function(read('source/units/units.c'), name) for name in (
         'unit_adjust_for_seat_change', 'unit_can_enter_seat', 'unit_get_seat_entrance_point', 'unit_hover_exit_clear', 'unit_try_and_exit_seat_internal', 'unit_try_and_exit_seat',
         'unit_try_voluntary_seat_exit'))))
-    files.append(('controls.inc', '\n'.join((function(devices, 'device_can_change_position'),
+    files.append(('controls.inc', '\n'.join((function(devices, 'device_position_change_allowed'),
+                                            function(devices, 'device_can_change_position'),
+                                            function(devices, 'device_can_change_position_via_binding'),
                                             function(controls, 'control_toggle'), function(controls, 'control_apply_touch_effect'), function(controls, 'control_touched')))))
     return tuple(files)
 
 
-@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'deploy-unarmed', 'deploy-one', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-unified-squad', 'gear-client-prompts',
+@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'deploy-unarmed', 'deploy-one', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-unified-squad', 'gear-internal-hub-binding', 'gear-client-prompts',
                                  'supply-release-deployed', 'supply-release-debit-failed',
                                  'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',
                                  'notice-complete', 'notice-routing', 'notice-controller', 'notice-broadcast', 'notice-fallback',

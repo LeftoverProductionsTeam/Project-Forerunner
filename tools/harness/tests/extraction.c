@@ -405,6 +405,7 @@ static void device_effect_new(long control,long effect) { for(short i=0;i<NUMBER
 static void __attribute__((noreturn)) display_assert(void *unused,char const *path,int line,boolean fatal) { (void)unused;(void)path;(void)line;(void)fatal;abort(); }
 static void __attribute__((noreturn)) system_exit(long code) { (void)code;abort(); }
 boolean device_can_change_position(long control_index);
+boolean device_can_change_position_via_binding(long control_index);
 static boolean scenario_trigger_volume_test_point(short zone,real_point3d const *p)
 {
  if(zone==2)return p->x>10.f&&p->x<25.f;
@@ -4792,6 +4793,23 @@ int main(int argc,char **argv)
    "main terminal displaced a legacy loadout control");
   scenario.type=_scenario_type_solo;
   CHECK(extraction_hub_control(6,&faction)==NONE,"fallback displaced solo faction selection");
+ } else if(!strcmp(case_name,"gear-internal-hub-binding")) {
+  long deploy=control_handles[0];
+  short power=controls[0].device.power_group_index;
+  short position=controls[0].device.position_group_index;
+  extraction.separate_hubs=TRUE;
+  extraction.faction_names[0]=5;
+  controls[0].device.flags|=FLAG(_device_not_usable_bit);
+  CHECK(!device_can_change_position(deploy)&&!extraction_hub_binding_ready(0,deploy),
+   "hidden control was accepted by an ordinary player or solo deployment");
+  scenario.type=_scenario_type_multiplayer;
+  CHECK(extraction_hub_binding_ready(0,deploy)&&!device_can_change_position(deploy)&&
+   !extraction_hub_binding_ready(1,deploy),"only the bound faction should use the internal control");
+  device_groups[power].actual_value=0.f;
+  CHECK(!extraction_hub_binding_ready(0,deploy),"internal binding ignored power");
+  device_groups[power].actual_value=1.f;
+  device_groups[position].flags=FLAG(_device_group_can_change_only_once_bit)|FLAG(_device_group_changed_once_bit);
+  CHECK(!extraction_hub_binding_ready(0,deploy),"internal binding ignored the native one-use lock");
  } else if(!strcmp(case_name,"gear-unified-squad")) {
   struct extraction_run *guest=run(1);
   extraction.separate_hubs=TRUE;

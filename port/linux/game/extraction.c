@@ -2511,6 +2511,16 @@ static boolean extraction_withdraw_gear(struct extraction_run *run, long unit_in
 
 static boolean extraction_deploy(struct extraction_run *run, struct player_datum *player, boolean bring_stash, short weapon_limit);
 
+/* Internal Deploy and Squad bindings on separate-hub multiplayer maps
+ * can opt out of direct player targeting through the native device flag. */
+static boolean extraction_hub_binding_ready(short faction, long control)
+{
+	if (extraction.separate_hubs && global_scenario->type == _scenario_type_multiplayer &&
+		VALID_INDEX(faction, 2) && extraction.faction_names[faction] != NONE)
+		return device_can_change_position_via_binding(control);
+	return device_can_change_position(control);
+}
+
 static char const *extraction_terminal_deploy(struct extraction_run *run, long unit, boolean bring_stash, short weapon_limit)
 {
 	struct player_datum *player = player_try_and_get(run->player);
@@ -2532,7 +2542,7 @@ static char const *extraction_terminal_deploy(struct extraction_run *run, long u
 	control = control_try_and_get(control_index);
 	if (!control || control->object.name_index != name ||
 		control_definition_get(control->definition_index)->control.triggers_when != 0 ||
-		!device_can_change_position(control_index) ||
+		!extraction_hub_binding_ready(faction, control_index) ||
 		(scenario_uses_regional_gameplay(global_scenario) &&
 		 object_get_regional_bsp(control_index) != object_get_regional_bsp(unit)))
 		return "Deploy is unavailable at this base.";
@@ -2569,7 +2579,7 @@ static boolean extraction_hub_squad_available(short faction, short squad)
 	object = object_index_from_name_index(name);
 	control = control_try_and_get(object);
 	return control && control->object.name_index == name && object_get_regional_bsp(object) == bsp &&
-		scenario_trigger_volume_test_point(zone, &control->object.position) && device_can_change_position(object);
+		scenario_trigger_volume_test_point(zone, &control->object.position) && extraction_hub_binding_ready(faction, object);
 }
 
 static char const *extraction_apply_gear_action(struct extraction_run *run, long unit, unsigned long generation,
