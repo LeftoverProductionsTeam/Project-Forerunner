@@ -69,7 +69,7 @@ source provenance.
 | Squad operations and progression | Existing native code has scoped mission gates, notices and radio, equipment ownership, recovery escrow, incapacitation and biofoam. Exact private fixtures verify bounded squad and settlement flows. Live authored branching and restart with authenticated owners, cross-squad alliances and shared-world outcomes, six independent players and larger squad load remain open. |
 | Voice and mission presentation | Regional proximity routes have native harness evidence and stock positional audio has a real mixer sample. Live cross-region voice and wider platform interoperability remain open. Spark can author native sound and script cues, and uses the existing scoped radio and notice conventions. Full per-squad cinematics and dialogue remain open. |
 | Machinima and Theater | Native private HREC camera capture and Camera Review passed, including seeking across BSPs on the retained MegaWorld preview. The local browser viewer passed HREC camera playback and export. Native historical actor/effect replay, campaign-native recording and Spark's complete editor round trip remain open. |
-| Installation and distribution | Win64 portable package can be staged and measured locally. Clean-machine installation and upgrade, accessibility, signed public distribution and other supported-platform packages remain open. Native reviewed-index CE transfer has independent Win64 evidence. One Spark CE609 ZIP passed same-machine Win64 recipient installation, local join and guest restart. The native Linux64 host-SDK build passed same-machine A30 co-op comparisons headless and on WSL2 Classic OpenGL with Mesa D3D12. That build requires GLIBC_2.43 and fails the portable release baseline. The pinned Debian 11 SDL configuration passed its driver probe. The managed portable rule still rejects the current checkout path, and its staged dependency names require verification before packaging. A private Spark invitation on an isolated broker also verified native Linux-to-Windows match entry and movement on one physical PC. Independent computers, public community matches and invitation providers, bare-metal Linux and portable Linux packaging remain open. |
+| Installation and distribution | The asset-free Linux64 managed Classic package passed a local clean install, settings retention, rollback, glibc 2.31 compatibility, Spark discovery and mixed Windows/WSL2 dedicated CE gameplay and recovery on one physical PC. Native reviewed-index CE transfer and Spark package installation have independent Win64 evidence. The full Linux graphics and movie configuration, additional supported packages, installation on an independent clean machine, accessibility and signed public distribution remain open. [Package evidence](TEST_EVIDENCE.md#managed-portable-linux64-package). |
 
 See the [native evidence](TEST_EVIDENCE.md), [upstream inventory](UPSTREAM_FEATURE_MATRIX.md)
 and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and authoring boundaries.
@@ -99,7 +99,9 @@ and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and a
   against a usable original-runtime reference and verify the authored
   Ice Fields connector bake when it arrives. Measure representative
   Classic, Hybrid and traced gameplay on supported GPUs. Verify a clean
-  native install and an upgrade that keeps the player's settings.
+  native install and settings-preserving upgrade on an independent Windows
+  and bare-metal Linux machine. Complete accessibility and public signing
+  when preparing distribution.
 
 ## Integration constraints
 

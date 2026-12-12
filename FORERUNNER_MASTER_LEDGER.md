@@ -49,6 +49,17 @@ passed with the new setting enabled. See the consolidated
 integrated authored play and external acceptance. The previous review
 ZIP, Latest and Previous retain their protected hashes.
 
+## Linux64 managed package
+
+The Debian 11 build now accepts the physical checkout path with spaces.
+The asset-free managed Classic archive passes the glibc 2.31 gate, fresh
+installation, settings retention through replacement and rollback, and
+Spark discovery. Its mixed Windows/WSL2 dedicated run passed exact CE
+map admission, gameplay and a Windows restart into the continuing match.
+[Exact package and receipts](TEST_EVIDENCE.md#managed-portable-linux64-package).
+The full Linux rendering and movie configuration and external verification
+remain open. The existing Win64 owner-review archives stay sealed.
+
 ## Flagship acceptance
 
 MegaWorld Extraction and original Zombie Apocalypse are the primary Spark

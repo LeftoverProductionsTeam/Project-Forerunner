@@ -312,6 +312,46 @@ link, package and clean-install checks. No portable Linux archive
 was staged. See `build/linux64-final-candidate/portable-sdl-config.log`
 and the [pkgconf manual](https://github.com/pkgconf/pkgconf/blob/main/man/pkgconf.1).
 
+### Managed portable Linux64 package
+
+Source 94e4a63bea built from the physical checkout with its space in
+the path. SDL 3.4.16 selected versioned X11, Wayland, audio and udev
+runtime names in the pinned Debian 11 amd64 sysroot. The executable and
+bundled SDL both require GLIBC_2.29 at most. The extracted archive
+resolved the bundled SDL from its own directory. The Debian 11 loader
+also started stock Derelict through at least tick 30 with native input.
+On WSL2, the same archive rendered Derelict in Classic OpenGL 4.6 on
+Mesa D3D12 with AMD Radeon Graphics. Input reached death and respawn
+at tick 810 before a clean exit. Six focused Linux packaging and
+portability checks passed.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Asset-free managed archive | 3c4710c78875f8f690dc8b884f6d041955fb9e63de0ae51f8df3dc0dc0c9a5c4 |
+| Linux executable | e8559efd7f32db1f0a8279313919bc5feff97822e9d772e278641c3ad9f89507 |
+| Bundled SDL3 | 954dfaff8f26cc49156d19983a18954bcb16db47dc3568c9cf1f62bdfd7f62d6 |
+
+A clean install from the archive launched stock Derelict, created
+settings in a fresh XDG profile and reported the managed updater off.
+Replacing the stopped test installation's executable and SDL with the
+new pair and rolling back to 757efa25 both preserved the same settings
+path and the saved vsync value. The extracted executable advertised
+Spark discovery contract 1, Linux x64, network version 45 and the native
+dedicated entry point.
+
+The same Linux executable hosted dedicated Slayer on stock CE Blood
+Gulch 81764a45. Two Linux clients and Windows Latest 999178dd each
+matched the exact cache size and hash and entered gameplay over
+directed private LAN. The Windows guest closed after tick 180, joined
+the same round at tick 492 with its original local save root, and
+matched the CE cache again. Both Linux peers remained active through
+tick 630. The server recorded one round start. All peers shared one
+physical PC. This was the managed Classic profile without bgfx or FFmpeg.
+
+Local package, loader, Spark, settings and rollback receipts are in
+`build/linux64-portable-acceptance`. Multiplayer evidence is in
+`build/linux64-portable-acceptance/mixed-dedicated-directed`.
+
 ## MCC resource refusal in host setup
 
 The prior Windows owner-review build logged the refusal of MCC Blood
