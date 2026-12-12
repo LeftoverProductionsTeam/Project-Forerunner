@@ -600,13 +600,19 @@ static void players_extraction_deployment_commit(long player,real_vector3d const
 void control_apply_touch_effect(long control_index);
 #include "overshield_charge.inc"
 #include "encounter_binding.inc"
-struct encounter_definition {char name[TAG_STRING_LENGTH+1]; unsigned long flags; short runtime_structure_bsp_reference_index; struct tag_block squads;};
+struct encounter_definition {char name[TAG_STRING_LENGTH+1]; unsigned long flags; short runtime_structure_bsp_reference_index; short team_index; struct tag_block squads;};
+struct actor_datum {struct {long encounter_index;} meta;};
+static struct actor_datum *actor_try_and_get(long index) {return NULL;}
+static struct unit_datum *unit_try_and_get(long index);
+#define object_try_and_get(index) object_try_and_get_and_verify_type((index), _object_mask_unit|_object_mask_weapon|_object_mask_control)
+static short rival_team[2]={NONE,NONE}, rival_team_at_place[2]={NONE,NONE};
 static struct {long maximum_count,actual_count;} encounter_object_headers={.maximum_count=128};
 #define object_header_data (&encounter_object_headers)
 enum {GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER=6};
 static short rival_alive[2], rival_placed[2], rival_erased[2];
 static short ai_scripting_living_count(long row) {CHECK(row>=0&&row<2,"unrelated encounter checked");return rival_alive[row];}
-static void ai_scripting_place(long row) {CHECK(row>=0&&row<2,"unrelated encounter placed");rival_placed[row]++;rival_alive[row]=2;}
+static void ai_scripting_place(long row) {CHECK(row>=0&&row<2,"unrelated encounter placed");rival_team_at_place[row]=rival_team[row];rival_placed[row]++;rival_alive[row]=2;}
+static void ai_scripting_set_team(long row,short team) {CHECK(row>=0&&row<2,"unrelated encounter retagged");rival_team[row]=team;}
 static void ai_erase(long row,long platoon,long squad,boolean immediate)
 {
  CHECK(row>=0&&row<2&&platoon==NONE&&squad==NONE&&immediate,"unsafe takeover erase");
@@ -878,6 +884,18 @@ int main(int argc,char **argv)
    extraction_bind_vacant_squads();
    CHECK(extraction.squads[0].bot_encounter==NONE&&extraction.squads[1].bot_encounter==NONE,
     "duplicate or pool-owned encounter accepted as stand-ins");
+   return 0;
+  }
+  if(!strcmp(case_name,"squad-vacant-bot-multiplayer-team")) {
+   bots[0].team_index=_game_team_human;bots[1].team_index=_game_team_covenant;
+   body_region_loaded=TRUE;
+   scenario.type=_scenario_type_multiplayer;extraction.separate_hubs=TRUE;
+   extraction_update_vacant_squad(0,FALSE,TICKS_PER_SECOND);
+   extraction_update_vacant_squad(1,FALSE,TICKS_PER_SECOND);
+   CHECK(rival_placed[0]==1&&rival_placed[1]==1&&rival_team_at_place[0]==_team_red&&rival_team_at_place[1]==_team_blue,
+    "vacant patrols did not acquire the faction lobby allegiance before placement");
+   CHECK(bots[0].team_index==_game_team_human&&bots[1].team_index==_game_team_covenant,
+    "runtime faction assignment overwrote the authored teams");
    return 0;
   }
   advance(TICKS_PER_SECOND);

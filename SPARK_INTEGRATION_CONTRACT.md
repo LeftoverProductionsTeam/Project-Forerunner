@@ -391,10 +391,22 @@ legacy rows retain their existing named automatic controls, native
 groups and activation volumes, with native flag 0x10 and model-free
 control definitions. Spark's ordinary LAN run admitted UNSC, but
 recorded shield loss by tick 240 and death before the first console
-interaction after spawning at (-17.821, 62.414, -17.752). The source
-of that damage and whether the HUD matches the player state remain
-unconfirmed. The receipt establishes map admission. Both faction
-terminal interactions and mission completion remain open.
+interaction after spawning at (-17.821, 62.414, -17.752). The original
+lethal hit remains unattributed. Spark identified the hostile indicators
+as two authored `extraction_squad_01_bots` Spartans in encounter 7.
+The runtime now sets reserved vacant encounters' live Human/Covenant
+teams to the owning Red/Blue team before placement. Preserve the
+original authored teams, patrols and hostile field encounters.
+Win64 3b664c6e showed friendly radar and reticle indications for the
+UNSC patrol and full health and shields through tick 4050. The
+instrumented baseline did not reproduce the lethal hit.
+
+A second blocker appeared on the corrected UNSC run. Control 378 was
+powered and visible at (-14.906, 63.473, -17.068). From
+(-15.675, 62.839, -17.752) at yaw 40, with several look heights and normal
+Action, the host retained action 0 and object -1. Recheck the wall pose
+against the native front marker and the interaction bounds from the
+walkable side. Covenant terminal Use and both full loops remain open.
 
 ### Private Timberline defender waypoint
 

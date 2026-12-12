@@ -41,6 +41,7 @@ Called each frame from game_stats_update (main.c).
 #ifdef HALO_GAME_BROWSER
 
 #include "cseries.h"
+#include "extraction.h"
 #include "cseries/cseries_windows.h"
 #include "game/game.h"
 #include "game/game_engine.h"
@@ -1136,6 +1137,8 @@ void game_events_damage(
 	/* port (this fork): the kills and their headshots, for the host's fair
 	play checks (network_fairplay.c), whether or not the game is recorded */
 	victim_unit = unit_try_and_get(object_index);
+	if (victim_unit && victim_unit->unit.player_index != NONE)
+		extraction_trace_predeploy_damage(object_index, owner_object_index, owner_player_index, definition_index, amount, killing);
 	network_fairplay_damage(owner_player_index, victim_unit ? victim_unit->unit.player_index : NONE, headshot,
 		killing);
 	if (!game_events.recording)

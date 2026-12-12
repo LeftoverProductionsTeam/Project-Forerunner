@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## MegaWorld UNSC hub allegiance and terminal approach
+
+Spark's exact ccae47c0 / dcac99c3 pair admitted through ordinary Extraction
+menus. Spark identified the red-indicator actors as the two native
+Spartans from encounter 7, `extraction_squad_01_bots`. The reserved
+vacant encounter's runtime campaign team was different from the owning
+native multiplayer team. The fix calls the existing AI team setter
+before placing the reserved vacant squad. Six focused checks passed for
+both team mappings, placement order and neighboring squad behaviors.
+
+Baseline Win64 feda6734 and corrected Win64 3b664c6e used the same cache
+but selected different native UNSC starts. The baseline run did not
+reproduce the original death and yielded no damage instigator.
+The corrected run showed friendly indicators and stayed at 1.00/1.00
+through tick 4050. It rendered the wall-mounted control but produced no
+native interaction offer on the tested approach. See
+build/predeploy-attribution for retained logs and captures.
+
 ## Extraction reserve weapons
 
 Windows64 build 22e89d4c and 33 focused harness checks passed. Explicit
@@ -2845,6 +2863,15 @@ dedicated path. Three pages carried 48 MiB on the patched crossing. The same
 2,601 texture updates took 11.5 ms, and pre-submit commands took 33.1 ms versus
 86.0. Device allocations fell to 128 in 12.1 ms. Host CPU rendering on that
 frame remained about 49 ms. No authored data or BSP residency rule changed.
+
+In the later 107.4 ms capture, the pre-submit batch spent 22.3 ms
+creating 276 vertex buffers, 20.7 ms creating 283 textures and 8.6 ms
+on 2,601 texture updates. The overlapping 38.2 ms comprises 475
+`vkAllocateMemory` calls for 118.17 MiB. The API frame wait was 0.0 ms.
+The pinned backend already checks its 128 MiB device-memory LRU before
+calling the driver. It recycles retired whole allocations of compatible
+type and size. These logs isolate cold allocation misses. They do not
+show that increasing the cache cap or changing eviction would help.
 
 | Transfer window | Baseline median / p95 / p99 / max ms | Overflow median / p95 / p99 / max ms |
 | --- | --- | --- |

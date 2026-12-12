@@ -771,6 +771,45 @@ static void extraction_tell(struct extraction_run const *run, char const *text)
 			DATUM_INDEX_TO_ABSOLUTE_INDEX(run->player), run->phase, text);
 }
 
+void extraction_trace_predeploy_damage(long victim, long source, long source_player, long definition, real amount, boolean killing)
+{
+	struct unit_datum const *target, *attacker;
+	struct object_datum const *source_object;
+	struct actor_datum const *actor;
+	long player, slot, encounter = NONE;
+	char const *name = "-";
+	struct extraction_run const *run;
+
+	if (amount <= 0.f || game_connection() != _game_connection_network_server ||
+		!config_string("debug.network_test")[0] || !extraction_owns_map()) return;
+	target = object_try_and_get_and_verify_type(victim, _object_mask_biped);
+	if (!target || target->unit.player_index == NONE) return;
+	player = target->unit.player_index;
+	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player);
+	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs))) return;
+	run = &extraction_runs[slot];
+	if (run->player == player && run->phase != _extraction_hub) return;
+
+	attacker = unit_try_and_get(source);
+	source_object = object_try_and_get(source);
+	actor = attacker && attacker->unit.actor_index != NONE ? actor_try_and_get(attacker->unit.actor_index) : NULL;
+	if (actor && actor->meta.encounter_index != NONE)
+	{
+		encounter = DATUM_INDEX_TO_ABSOLUTE_INDEX(actor->meta.encounter_index);
+		if (VALID_INDEX(encounter, global_scenario->ai_encounters.count))
+			name = TAG_BLOCK_GET_ELEMENT(&global_scenario->ai_encounters, encounter, struct encounter_definition)->name;
+	}
+	platform_log("extraction predeploy damage: tick=%ld victim=%08lx bsp=%d xyz=%.3f,%.3f,%.3f "
+		"source=%08lx source_player=%08lx source_bsp=%d actor=%08lx encounter=%ld:%s source_tag=%s "
+		"effect=%s amount=%.4f killing=%d",
+		game_time_get(), (unsigned long)victim, object_get_regional_bsp(victim),
+		target->object.position.x, target->object.position.y, target->object.position.z,
+		(unsigned long)source, (unsigned long)source_player, source_object ? object_get_regional_bsp(source) : NONE,
+		(unsigned long)(attacker ? attacker->unit.actor_index : NONE), encounter, name,
+		source_object ? tag_get_name(source_object->definition_index) : "-",
+		definition == NONE ? "-" : tag_get_name(definition), amount, killing);
+}
+
 static void extraction_block(struct extraction_run *run, char const *text)
 {
 	if (!run->blocked)
@@ -5629,6 +5668,14 @@ static void extraction_update_vacant_squad(short squad, boolean human, long now)
 	bsp = encounter->runtime_structure_bsp_reference_index;
 	if ((bsp != global_structure_bsp_index_get() && !TEST_FLAG(players_occupied_regional_bsps(), bsp)) ||
 		!scenario_structure_bsp_try_and_get(bsp)) return;
+	/* The authored roster uses campaign allegiance. Native multiplayer
+	 * players use Red/Blue, so set only this admitted vacant encounter's
+	 * live team before it places actors. Do not retag encounter data. */
+	if (extraction.separate_hubs && global_scenario->type == _scenario_type_multiplayer)
+	{
+		if (encounter->team_index == _game_team_human) ai_scripting_set_team(row, _team_red);
+		else if (encounter->team_index == _game_team_covenant) ai_scripting_set_team(row, _team_blue);
+	}
 	if (ai_scripting_living_count(row) <= 0) ai_scripting_place(row);
 	extraction.squads[squad].bots_deployed = ai_scripting_living_count(row) > 0;
 }
