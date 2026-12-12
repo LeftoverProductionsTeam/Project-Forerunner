@@ -37,7 +37,8 @@ def generated(fault=None):
          'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'controller_reload_reset', 'vr_render_reload_well',
-         'vr_render_player_reload', 'vr_render_player_aim', 'vr_render_player_holster', 'vr_render_player_grab'])
+         'vr_render_player_reload', 'vr_render_player_aim', 'controller_grip_world_position',
+         'vr_render_player_holster', 'vr_render_player_grab'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_reload_point')
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
@@ -76,7 +77,8 @@ def test_two_handed_weapon(case):
 
 @pytest.mark.parametrize('case', ['shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
                                  'reference', 'ptt', 'brace', 'seat', 'ownership', 'no-slot',
-                                 'disabled', 'button'])
+                                 'disabled', 'button', 'authored-back', 'authored-left-hip',
+                                 'authored-miss', 'authored-moved', 'authored-duplicate', 'authored-invalid'])
 def test_holster_draw(case):
     status, output = run(build('openxr_input', generated()), 'holster-' + case)
     assert status == 0, output

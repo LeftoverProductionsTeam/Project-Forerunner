@@ -151,6 +151,16 @@ static int collision_test_vector(long flags,real_point3d const *p,real_vector3d 
 struct object_marker { real_matrix4x3 matrix; };
 static short authored_marker_count;
 static real_point3d authored_marker_position;
+static short holster_marker_count;
+static real_point3d holster_marker_position;
+static char const *holster_marker_name;
+static short object_get_marker_by_name(long object, char const *name,
+    struct object_marker *markers, short capacity)
+{
+ if(object!=42 || !holster_marker_name || strcmp(name,holster_marker_name)) return 0;
+ if(holster_marker_count && capacity) markers[0].matrix.position=holster_marker_position;
+ return holster_marker_count < capacity ? holster_marker_count : capacity;
+}
 static short first_person_weapon_get_marker_by_name(long weapon, char const *name,
     struct object_marker *markers, short capacity)
 {
@@ -737,8 +747,10 @@ int main(int argc, char **argv)
   }
  } else if (!strncmp(case_name,"holster-",8)) {
   char const *scenario = case_name + 8;
-  int hand = !strcmp(scenario,"left-hip") ? 0 : 1;
-  BOOL draw = !strcmp(scenario,"shoulder") || !strcmp(scenario,"left-hip");
+  BOOL authored = !strncmp(scenario,"authored-",9);
+  int hand = strcmp(scenario,"left-hip") && strcmp(scenario,"authored-left-hip");
+  BOOL draw = !strcmp(scenario,"shoulder") || !strcmp(scenario,"left-hip") ||
+   (authored && strcmp(scenario,"authored-miss"));
   float *grip = input.hand[hand].grip.position;
 
   holsters_enabled = TRUE;
@@ -759,12 +771,30 @@ int main(int argc, char **argv)
   grip[0] = hand ? .14f : -.24f;
   grip[1] = hand ? -.08f : -.68f;
   grip[2] = hand ? .12f : -.02f;
+  if (authored) {
+   holster_marker_name = hand ? "weapon_back" : "weapon_hip";
+   holster_marker_count = !strcmp(scenario,"authored-duplicate") ? 2 : 1;
+   holster_marker_position = (real_point3d){.30f/3.048f,.50f/3.048f,-.40f/3.048f};
+   if (!strcmp(scenario,"authored-invalid")) holster_marker_position.x = NAN;
+   if (!strcmp(scenario,"authored-back") || !strcmp(scenario,"authored-left-hip") ||
+       !strcmp(scenario,"authored-moved")) {
+    stereo.body_yaw = _pi/2.f;
+    stereo.origin[0] = 1.f;
+    stereo.origin[1] = .9f;
+    stereo.origin[2] = -1.f;
+    grip[0] = 1.3f;
+    grip[1] = .5f;
+    grip[2] = -1.5f;
+   }
+   if (!strcmp(scenario,"authored-moved")) holster_marker_position.z += .2f;
+  }
   if (!strcmp(scenario,"outside") || !strcmp(scenario,"button")) grip[2] = -.5f;
   if (!strcmp(scenario,"held")) input.hand[hand].squeeze = 1.f;
   CHECK(!vr_render_player_holster(0,42,TRUE,0),"draw without a fresh squeeze");
   now += 33;
   input.hand[hand].squeeze = 1.f;
   if (!strcmp(scenario,"swing")) grip[0] += .09f;
+  if (!strcmp(scenario,"authored-moved")) holster_marker_position.z -= .2f;
   if (!strcmp(scenario,"focus")) input.focused = FALSE;
   if (!strcmp(scenario,"reference")) input.reference_serial = ++stereo.reference_serial;
   if (!strcmp(scenario,"ptt")) talk = "right_grip";

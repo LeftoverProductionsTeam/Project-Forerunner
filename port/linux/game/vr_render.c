@@ -894,6 +894,24 @@ static real controller_turn_delta(struct vr_openxr_frame const *frame, real nati
 	return 0.f;
 }
 
+/* Match tracked grip positions to native object geometry in Halo units. */
+static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip,
+	real_point3d *position)
+{
+	real_vector3d forward = {cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f};
+	real_vector3d left, up = *global_up3d, offset, facing;
+	float translation[3];
+	int axis;
+
+	cross_product3d(&up, &forward, &left);
+	director_camera_deterministic(unit_index, position, &facing);
+	for (axis = 0; axis < 3; axis++) translation[axis] = grip->position[axis] - stereo.origin[axis];
+	world_axes(translation, &forward, &left, &up, &offset);
+	position->x += offset.i / METRES_PER_WORLD_UNIT;
+	position->y += offset.j / METRES_PER_WORLD_UNIT;
+	position->z += physical_crouch_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
+}
+
 /* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
  * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
  * limit and draw cue. Forerunner selects through its normal weapon cycle. */
@@ -907,6 +925,8 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 	struct vr_openxr_frame frame;
 	struct unit_datum const *unit;
 	struct weapon_datum const *weapon;
+	struct object_marker markers[2];
+	real_point3d hand_position;
 	real_vector3d position, change;
 	float relative[3];
 	unsigned long now, elapsed;
@@ -976,10 +996,22 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 		return FALSE;
 	mount = weapon_stowed_mount(weapon_definition_get(weapon->definition_index));
 	if (mount == _stowed_weapon_none) return FALSE;
-	change.i = position.i - socket[mount][0];
-	change.j = position.j - socket[mount][1];
-	change.k = position.k - socket[mount][2];
-	if (magnitude_squared3d(&change) > 0.20f * 0.20f) return FALSE;
+	/* Match the body socket used by the stowed model. The controller hand
+	 * selects the grip we track, while the marker stays on its authored side. */
+	if (object_get_marker_by_name(unit_index, mount == _stowed_weapon_hip ? "weapon_hip" : "weapon_back",
+		markers, NUMBEROF(markers)) == 1 && valid_real_point3d(&markers[0].matrix.position))
+	{
+		controller_grip_world_position(unit_index, &frame.hand[hand].grip, &hand_position);
+		if (!valid_real_point3d(&hand_position) ||
+			!(distance3d(&hand_position, &markers[0].matrix.position) <= 0.20f / METRES_PER_WORLD_UNIT)) return FALSE;
+	}
+	else
+	{
+		change.i = position.i - socket[mount][0];
+		change.j = position.j - socket[mount][1];
+		change.k = position.k - socket[mount][2];
+		if (magnitude_squared3d(&change) > 0.20f * 0.20f) return FALSE;
+	}
 
 	/* One squeeze owns this draw or the offered-world-weapon pickup. */
 	stereo.grab_armed = FALSE;
@@ -1126,12 +1158,11 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 	struct vr_openxr_frame frame;
 	struct player_datum *player;
 	struct object_datum *weapon;
-	real_point3d eye, hand_position, nearest;
-	real_vector3d forward, left, up = *global_up3d, offset, delta, line;
-	float translation[3];
+	real_point3d hand_position, nearest;
+	real_vector3d delta, line;
 	real along, half_length;
 	long now;
-	int hand, axis;
+	int hand;
 	char const *talk;
 	boolean reserved;
 
@@ -1167,14 +1198,7 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 		 player->action_result != _player_action_result_add_weapon_to_inventory)) goto unavailable;
 	weapon = object_try_and_get_and_verify_type(player->action_object_index, _object_mask_weapon);
 	if (!weapon || weapon->object.parent_object_index != NONE) goto unavailable;
-	forward.i = cosine(stereo.body_yaw); forward.j = sine(stereo.body_yaw); forward.k = 0.f;
-	cross_product3d(&up, &forward, &left);
-	director_camera_deterministic(unit_index, &eye, &line);
-	for (axis = 0; axis < 3; axis++) translation[axis] = frame.hand[hand].grip.position[axis] - stereo.origin[axis];
-	world_axes(translation, &forward, &left, &up, &offset);
-	hand_position.x = eye.x + offset.i / METRES_PER_WORLD_UNIT;
-	hand_position.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
-	hand_position.z = eye.z + physical_crouch_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
+	controller_grip_world_position(unit_index, &frame.hand[hand].grip, &hand_position);
 	line = weapon->object.forward;
 	if (!valid_real_point3d(&hand_position) || !valid_real_point3d(&weapon->object.bounding_sphere_center) ||
 		!valid_real_vector3d(&line) || !(weapon->object.bounding_sphere_radius >= 0.f) || normalize3d(&line) <= 0.f) goto unavailable;
