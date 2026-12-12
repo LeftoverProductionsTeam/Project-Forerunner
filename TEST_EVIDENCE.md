@@ -1,5 +1,47 @@
 # Forerunner test evidence
 
+## MegaWorld geometry pressure and HUD submissions
+
+Adapted ChupathingyCE bfc29c0661 using the existing bgfx transient and
+static buffer paths. Only missing vertex or index buffers spill. Attempts
+are limited to 256 draws and 16 MiB per frame and the buffers are retired
+after submission. World draws leave room in both transient buffers for
+the native interface. The desktop overlay keeps its existing reservation.
+
+Win64 ba0b3e61 replayed 1,500 ticks over roughly 50 seconds on Vulkan at
+1280×720 and 100 fps with World Tracing off. Both runs used installed
+MegaWorld 0b07627d / 0e360646, inputs a5b885f7 and fresh application
+profiles. All simulation hashes matched. With normal limits the game
+used zero overflow buffers and recorded zero geometry drops. With a
+forced 2 MiB vertex and 256 KiB index budget, it recovered 1,200,879
+draws and dropped 27,287 world draws once the limit was reached. No
+interface draw was dropped for geometry in either replay. These counts
+are summed over the reported 60-frame windows.
+
+| After the first 10 seconds | Frames | Median ms | p95 ms | p99 ms | Worst ms | Frames >25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard buffers | 4014 | 10.000 | 10.069 | 10.473 | 17.246 | 0 |
+| Forced pressure | 4012 | 10.000 | 10.057 | 10.475 | 117.945 | 1 |
+
+The pressure peak followed the frame 1900 screenshot and spent 113.8 ms
+in present. The pressure workload intentionally exceeds available world
+capacity. It is a geometry and interface test, with 54 focused renderer
+and HUD tests passed, and provides no new two-faction Extraction
+acceptance. See build/megaworld-hud-reserve/receipt.json.
+
+The same executable then ran two private Vulkan LAN peers on Death
+Island 504a21e4 with the fixture's existing independent-residency option.
+Ordinary walking crossed 0→3 and 3→0 twice at ticks 350, 554, 1393 and
+1531. The guest stayed in BSP 0. Both peers logged zero geometry drops.
+The warm connector capture shows the native HUD and the region together.
+The host's first outbound frame still took 107.4 ms, with 43.9 ms in
+render and 62.9 ms in present. Over the post-warm-up session, host and
+guest p99 were 31.64 and 26.20 ms, and their worst frames were 107.36
+and 53.70 ms. This run had no matched baseline, so it establishes
+crossing behavior and the remaining hitch. See
+build/death-island-hud-reserve-crossing/readback.json and the paired logs
+for all four transfer events.
+
 ## MegaWorld Blood Gulch lighting and Plasma Rifle HUD placement
 
 On Win64 cd40a496 Vulkan with World Tracing off, stock Xbox Blood Gulch

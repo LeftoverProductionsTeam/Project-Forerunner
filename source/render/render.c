@@ -310,6 +310,7 @@ void render_interface_begin(
 	}
 	rasterizer_interface_begin(centered);
 #elif !defined(HALO_XBOX_CONSOLE)
+	halo_screen_interface_geometry(TRUE);
 	if (centered)
 		halo_screen_ui_offset(TRUE);
 #else
@@ -330,6 +331,7 @@ void render_interface_end(
 	}
 	(void)centered;
 #elif !defined(HALO_XBOX_CONSOLE)
+	halo_screen_interface_geometry(FALSE);
 	if (centered)
 		halo_screen_ui_offset(FALSE);
 #else
@@ -694,7 +696,9 @@ static void render_window(
 			/* port (this fork): the view's menus centred in it (a quarter's
 			are 320 wide) */
 			halo_screen_ui_offset_view(rasterizer_camera->viewport_bounds.x1 - rasterizer_camera->viewport_bounds.x0);
+			halo_screen_interface_geometry(TRUE);
 			render_ui_widgets(local_player_index, &bounds);
+			halo_screen_interface_geometry(FALSE);
 			halo_screen_ui_offset(FALSE);
 #else
 			render_interface_begin(TRUE);

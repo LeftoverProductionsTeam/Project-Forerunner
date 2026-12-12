@@ -265,6 +265,15 @@ Verify Plasma Rifle charge and heat, grenade count, shield, health and
 radar in first person on the same candidate.
 [Exact native evidence](TEST_EVIDENCE.md#megaworld-blood-gulch-lighting-and-plasma-rifle-hud-placement).
 
+For the next integrated Extraction candidate, pin the cache and mode
+together. Verify the imported HUD family and released Blood Gulch camera
+after the new bake. From the ordinary menus, use each squad's native
+selector and confirm the objective marker points at its actual defender
+group until clearance, then at the offered faction aircraft call. Retain
+the existing landed insertion, occupied return and settlement gates.
+The renderer's geometry-pressure fix provides no authoring substitute
+for these corrections.
+
 ### Private Timberline defender waypoint
 
 Spark's exact private briefing candidate is

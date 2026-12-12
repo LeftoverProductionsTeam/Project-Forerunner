@@ -61,3 +61,25 @@ def test_overlay_room_left_by_the_scene():
 	assert "#define BG_OVERLAY_RESERVE_VERTICES" in source
 	draw = function_body(source, "static void bg_draw(")
 	assert "vertex_count + BG_OVERLAY_RESERVE_VERTICES" in draw
+	guard = draw.index("if (!interface_geometry_active)")
+	assert guard < draw.index("vertices_needed += BG_HUD_RESERVE_VERTICES;")
+	assert guard < draw.index("indices_needed += BG_HUD_RESERVE_INDICES;")
+	assert "bg.stat_interface_starved++;" in draw
+
+
+def test_geometry_overflow_is_bounded_and_retired_after_submission():
+	draw = function_body(read(), "static void bg_draw(")
+	short = draw.index("if (vertex_short || index_short)")
+	limit = draw.index("BG_GEOMETRY_SPILL_DRAWS", short)
+	create_vertices = draw.index("spill_vertices = bgfx_create_vertex_buffer(", limit)
+	create_indices = draw.index("spill_indices = bgfx_create_index_buffer(", limit)
+	assert "BG_GEOMETRY_SPILL_BYTES" in draw[limit:create_vertices]
+	assert create_vertices < create_indices
+	failed = draw.index("if (starved)", create_indices)
+	assert draw.index("bgfx_destroy_vertex_buffer(spill_vertices)", failed) < draw.index("return;", failed)
+	submit = draw.index("bgfx_submit(bg.view, handle", failed)
+	assert draw.index("bgfx_destroy_vertex_buffer(spill_vertices)", submit) > submit
+	assert draw.index("bgfx_destroy_index_buffer(spill_indices)", submit) > submit
+	present = function_body(read(), "static void bg_present(")
+	assert "bg.geometry_spill_bytes = 0;" in present
+	assert "bg.geometry_spill_draws = 0;" in present

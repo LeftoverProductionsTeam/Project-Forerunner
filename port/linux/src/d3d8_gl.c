@@ -867,6 +867,19 @@ static struct
 #endif
 } hdr;
 
+#ifdef HALO_BGFX
+static BOOL interface_geometry_active;
+#endif
+
+void halo_screen_interface_geometry(unsigned char active)
+{
+#ifdef HALO_BGFX
+	interface_geometry_active = active != 0;
+#else
+	(void)active;
+#endif
+}
+
 void halo_screen_ui_offset(unsigned char centered)
 {
 	ui_offset = centered ? (halo_screen_width() - 640) / 2 : 0;

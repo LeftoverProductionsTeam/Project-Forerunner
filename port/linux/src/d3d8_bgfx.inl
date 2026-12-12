@@ -125,6 +125,14 @@ draws past it are skipped rather than overrun it */
 scene's vertices. A busy view that used them all up took the overlay's
 screens and text with it */
 #define BG_OVERLAY_RESERVE_VERTICES ((1UL << 20) / BG_VERTEX_BYTES)
+/* Leave room for native meters, reticles, text and widgets as well as the
+ * desktop overlay. This reserves capacity in the existing frame buffers. */
+#define BG_HUD_RESERVE_VERTICES 1024
+#define BG_HUD_RESERVE_INDICES 8192
+/* The ordinary transient path is unchanged. Limit exceptional upload bytes
+ * and handles so repeated pressure cannot flood the render thread. */
+#define BG_GEOMETRY_SPILL_BYTES (16UL << 20)
+#define BG_GEOMETRY_SPILL_DRAWS 256
 /* occlusion queries, used as a ring (bgfx built with 4096) */
 #define BG_QUERY_COUNT 4096
 #define BG_COMPOSITE_LEVELS 16
@@ -486,7 +494,8 @@ and passed on after the frame (bg_present) */
 	unsigned long drawn, skipped, stat_tests, stat_seen, stat_waited;
 	/* draws left out because the frame's transient vertices or indices ran
 	out */
-	unsigned long stat_starved;
+	unsigned long stat_starved, stat_spilled, stat_interface_starved;
+	unsigned long geometry_spill_bytes, geometry_spill_draws;
 	/* time in bgfx_frame (waiting for the render thread and the GPU) */
 	double stat_frame_wait;
 } bg;
@@ -4385,13 +4394,15 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	bgfx_transient_vertex_buffer_t vertices;
 	bgfx_transient_index_buffer_t generated_indices;
 	bgfx_vertex_buffer_handle_t cached = BGFX_INVALID_HANDLE;
+	bgfx_vertex_buffer_handle_t spill_vertices = BGFX_INVALID_HANDLE;
+	bgfx_index_buffer_handle_t spill_indices = BGFX_INVALID_HANDLE;
 	float texture_scale[4][4];
 	unsigned short rect[4];
-	unsigned long generated, uniform_bytes;
+	unsigned long generated, uniform_bytes, vertices_needed, indices_needed;
 	uint32_t stencil, back_stencil, rgba;
 	uint64_t state;
 	unsigned int plasma_mask;
-	BOOL has_depth, native, starved;
+	BOOL has_depth, native, vertex_short, index_short;
 	int stage;
 #ifdef HALO_SHADER_PREP
 	BOOL enumerate_pipeline;
@@ -4509,28 +4520,77 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		return;
 	}
 #endif
-	starved = (!BGFX_HANDLE_IS_VALID(cached) &&
-			bgfx_get_avail_transient_vertex_buffer((uint32_t)(vertex_count + BG_OVERLAY_RESERVE_VERTICES), &bg.layout) <
-				vertex_count + BG_OVERLAY_RESERVE_VERTICES) ||
-		(generated && bgfx_get_avail_transient_index_buffer((uint32_t)generated, false) < generated);
-	if (starved && BGFX_HANDLE_IS_VALID(handle))
+	if (!BGFX_HANDLE_IS_VALID(handle) || (!native && !generated) ||
+		bg.uniform_bytes + uniform_bytes > BG_UNIFORM_BUDGET)
 	{
-		/* (the scene loses this draw; the picture is still presented,
-		bg_blit) */
-		static BOOL logged;
-
-		if (!logged)
-			platform_log("bgfx: a frame ran out of transient vertices or indices; its draws past them are left out");
-		logged = TRUE;
-		bg.stat_starved++;
-	}
-	if (!BGFX_HANDLE_IS_VALID(handle) || (!native && !generated) || bg.uniform_bytes + uniform_bytes > BG_UNIFORM_BUDGET ||
-		starved)
-	{
-		/* (drop the textures set for it) */
 		bgfx_discard(BGFX_DISCARD_ALL);
 		bg.skipped++;
 		return;
+	}
+
+	vertices_needed = vertex_count + BG_OVERLAY_RESERVE_VERTICES;
+	indices_needed = generated;
+	if (!interface_geometry_active)
+	{
+		vertices_needed += BG_HUD_RESERVE_VERTICES;
+		indices_needed += BG_HUD_RESERVE_INDICES;
+	}
+	vertex_short = !BGFX_HANDLE_IS_VALID(cached) &&
+		bgfx_get_avail_transient_vertex_buffer((uint32_t)vertices_needed, &bg.layout) < vertices_needed;
+	index_short = generated && bgfx_get_avail_transient_index_buffer((uint32_t)indices_needed, false) < indices_needed;
+	if (vertex_short || index_short)
+	{
+		static BOOL spill_logged, spill_drop_logged;
+		unsigned long vertex_bytes = vertex_short ? vertex_count * BG_VERTEX_BYTES : 0;
+		uint64_t index_bytes = index_short ? (uint64_t)generated * sizeof(WORD) : 0;
+		BOOL starved = bg.geometry_spill_draws >= BG_GEOMETRY_SPILL_DRAWS ||
+			vertex_bytes > BG_GEOMETRY_SPILL_BYTES - bg.geometry_spill_bytes ||
+			index_bytes > BG_GEOMETRY_SPILL_BYTES - bg.geometry_spill_bytes - vertex_bytes;
+
+		/* ChupathingyCE bfc29c0661: recover the draw using only the missing
+		 * buffer. bgfx retires it after the submitted frame consumes it. */
+		if (!starved)
+		{
+			bg.geometry_spill_draws++;
+			bg.geometry_spill_bytes += vertex_bytes + (unsigned long)index_bytes;
+			if (vertex_short)
+			{
+				const bgfx_memory_t *memory = bgfx_alloc((uint32_t)vertex_bytes);
+
+				if (immediate)
+					memcpy(memory->data, device.immediate_vertices, vertex_bytes);
+				else
+					bg_vertices_convert(memory->data, declaration, first, vertex_count);
+				spill_vertices = bgfx_create_vertex_buffer(memory, &bg.layout, BGFX_BUFFER_NONE);
+				starved = !BGFX_HANDLE_IS_VALID(spill_vertices);
+			}
+			if (!starved && index_short)
+			{
+				const bgfx_memory_t *memory = bgfx_alloc((uint32_t)index_bytes);
+
+				bg_indices(type, indices, indices ? index_count : vertex_count, rebase, (WORD *)memory->data);
+				spill_indices = bgfx_create_index_buffer(memory, BGFX_BUFFER_NONE);
+				starved = !BGFX_HANDLE_IS_VALID(spill_indices);
+			}
+		}
+		if (starved)
+		{
+			if (!spill_drop_logged)
+				platform_log("bgfx: geometry overflow budget or buffer limit reached; remaining draws may be skipped");
+			spill_drop_logged = TRUE;
+			if (BGFX_HANDLE_IS_VALID(spill_vertices))
+				bgfx_destroy_vertex_buffer(spill_vertices);
+			bgfx_discard(BGFX_DISCARD_ALL);
+			bg.stat_starved++;
+			if (interface_geometry_active)
+				bg.stat_interface_starved++;
+			bg.skipped++;
+			return;
+		}
+		if (!spill_logged)
+			platform_log("bgfx: transient geometry full; using bounded overflow buffers");
+		spill_logged = TRUE;
+		bg.stat_spilled++;
 	}
 	bg.uniform_bytes += uniform_bytes;
 
@@ -4542,6 +4602,11 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		bgfx_set_vertex_buffer(0, cached, 0, (uint32_t)vertex_count);
 		bg.stat_cached_vertices += vertex_count;
 	}
+	else if (BGFX_HANDLE_IS_VALID(spill_vertices))
+	{
+		bgfx_set_vertex_buffer(0, spill_vertices, 0, (uint32_t)vertex_count);
+		bg.stat_streamed_vertices += vertex_count;
+	}
 	else
 	{
 		bgfx_alloc_transient_vertex_buffer(&vertices, (uint32_t)vertex_count, &bg.layout);
@@ -4552,7 +4617,9 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		bgfx_set_transient_vertex_buffer(0, &vertices, 0, (uint32_t)vertex_count);
 		bg.stat_streamed_vertices += vertex_count;
 	}
-	if (generated)
+	if (BGFX_HANDLE_IS_VALID(spill_indices))
+		bgfx_set_index_buffer(spill_indices, 0, (uint32_t)generated);
+	else if (generated)
 	{
 		bgfx_alloc_transient_index_buffer(&generated_indices, (uint32_t)generated, false);
 		bg_indices(type, indices, indices ? index_count : vertex_count, rebase, (WORD *)generated_indices.data);
@@ -4582,6 +4649,10 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	{
 		bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_ALL);
 	}
+	if (BGFX_HANDLE_IS_VALID(spill_vertices))
+		bgfx_destroy_vertex_buffer(spill_vertices);
+	if (BGFX_HANDLE_IS_VALID(spill_indices))
+		bgfx_destroy_index_buffer(spill_indices);
 #ifdef HALO_SHADER_PREP
 	if (drawn_program && bg_pipeline_prep_allowed() && !bg.test_active && !plasma_mask)
 		bg_pipeline_note(drawn_program, program, immediate,
@@ -6395,10 +6466,12 @@ static void bg_present(void)
 
 		platform_log("bgfx frame %lu: %lu draws, %lu skipped (%lu for transient room), %u views, %lu KB uniforms; "
 			"GPU %.2f ms, frame %.2f ms; %lu visibility tests, %lu seen, %lu waited; in bgfx_frame %.2f ms; vertices %lu cached, %lu streamed, "
-			"cache %lu MB", device.frame, bg.drawn / 60, bg.skipped / 60, bg.stat_starved / 60,
+			"cache %lu MB; geometry overflow %lu recovered, %lu dropped (%lu interface)", device.frame, bg.drawn / 60, bg.skipped / 60, bg.stat_starved / 60,
 			(unsigned)bg.present_view + 1, bg.uniform_bytes / 1024, gpu, cpu, bg.stat_tests / 60, bg.stat_seen / 60,
 			bg.stat_waited / 60, bg.stat_frame_wait * 1000.0 / 60.0, bg.stat_cached_vertices / 60,
-			bg.stat_streamed_vertices / 60, bg.vertex_cache_bytes >> 20);
+			bg.stat_streamed_vertices / 60, bg.vertex_cache_bytes >> 20, bg.stat_spilled, bg.stat_starved,
+			bg.stat_interface_starved);
+		bg.stat_spilled = bg.stat_interface_starved = 0;
 		bg.stat_frame_wait = 0.0;
 		bg.stat_cached_vertices = bg.stat_streamed_vertices = 0;
 		bg.drawn = bg.skipped = bg.stat_starved = bg.stat_tests = bg.stat_seen = bg.stat_waited = 0;
@@ -6442,6 +6515,8 @@ static void bg_present(void)
 	/* the next frame's */
 	bg.frame++;
 	bg.uniform_bytes = 0;
+	bg.geometry_spill_bytes = 0;
+	bg.geometry_spill_draws = 0;
 	bg.view = 0;
 	bg.view_used = FALSE;
 	bgfx_set_view_mode(0, BGFX_VIEW_MODE_SEQUENTIAL);
@@ -6783,6 +6858,18 @@ static BOOL bg_start(bgfx_renderer_type_t type, int width, int height)
 		init.limits.maxTransientIbSize = 12u << 20;
 	}
 #endif
+	/* ChupathingyCE's geometry pressure control for local native tests. */
+	{
+		const char *setting = getenv("HALO_BGFX_TRANSIENT_MB");
+		int megabytes = setting ? atoi(setting) : 0;
+
+		if (megabytes >= 2 && megabytes < 64)
+		{
+			init.limits.maxTransientVbSize = (uint32_t)megabytes << 20;
+			init.limits.maxTransientIbSize = (uint32_t)megabytes << 17;
+			platform_log("bgfx: transient test budget %d MiB vertices, %d KiB indices", megabytes, megabytes << 7);
+		}
+	}
 	init.callback = &bg_callback;
 	if (!init.swapChain.nwh)
 	{

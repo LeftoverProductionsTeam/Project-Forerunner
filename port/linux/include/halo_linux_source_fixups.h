@@ -98,6 +98,8 @@ each permutation's level (port/linux/game/model_detail.c) */
 int halo_model_detail_stock(void);
 /* while TRUE, drawing shifts right to center 640-column layouts */
 void halo_screen_ui_offset(unsigned char centered);
+/* Mark native interface draws that can use the HUD's transient reserve. */
+void halo_screen_interface_geometry(unsigned char active);
 /* the same for a player's view of a split screen (its width): a half
 screen's 640 columns are centred as the screen's, a quarter's 320 in the
 quarter; the shift in effect */
