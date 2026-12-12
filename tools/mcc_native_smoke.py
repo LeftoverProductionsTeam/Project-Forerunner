@@ -47,26 +47,31 @@ def run_case(args, name, binary):
     output.mkdir(parents=True, exist_ok=True)
     init = data / "init.txt"
     original = init.read_bytes() if init.exists() else None
-    debug = data / "debug.txt"
-    offset = debug.stat().st_size if debug.exists() else 0
+    saves = args.scratch / name / "saves"
+    logs = saves / "logs"
+    debug_paths = (logs / "debug.txt", data / "debug.txt")
+    debug_offsets = {path: path.stat().st_size for path in debug_paths if path.exists()}
     marker = "mcc_smoke_" + uuid.uuid4().hex
     env = {key: value for key, value in os.environ.items() if not key.startswith("HALO_")}
-    env.update(HALO_DATA_ROOT=str(data), HALO_SAVE_ROOT=str(args.scratch / name / "saves"),
+    env.update(HALO_DATA_ROOT=str(data), HALO_SAVE_ROOT=str(saves), HALO_LOG_ROOT=str(logs),
                HALO_HIDDEN_WINDOW="1", HALO_EXIT_AFTER=str(args.seconds),
                HALO_NULL_RENDERER="0", HALO_MAX_FPS="30", HALO_NO_VSYNC="1", HALO_NO_AUDIO="1",
                HALO_DISPLAY_MODE="windowed", HALO_WINDOW_SIZE="640x480", HALO_FULLSCREEN="0",
                HALO_NET_ONLINE="0", HALO_NET_PUBLIC_LOBBY="0", HALO_NET_ALLOW_UPNP="0",
                HALO_NET_ADDRESS="127.0.0.236", HALO_NET_BROADCAST="127.0.0.237",
-               HALO_NET_JOIN_FROM_CLIPBOARD="0", HALO_UPDATE_ANSWER="never", HALO_CRASH_REPORTS="no",
+               HALO_NET_JOIN_FROM_CLIPBOARD="0", HALO_UPDATE_AUTO="0", HALO_UPDATE_ANSWER="never",
+               HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no",
                HALO_CONSOLE_LOG="all", HALO_TELNET_CONSOLE="1", HALO_TELNET_CONSOLE_PORT=str(args.port))
     transcript = ""
     process = connection = None
     def trace():
-        if not debug.exists():
-            return ""
-        with debug.open("rb") as stream:
-            stream.seek(offset)
-            return stream.read().decode("latin1")
+        entries = []
+        for path in debug_paths:
+            if path.is_file():
+                with path.open("rb") as stream:
+                    stream.seek(debug_offsets.get(path, 0))
+                    entries.append(stream.read().decode("latin1"))
+        return "\n".join(entries)
     try:
         init.write_text(f"map_name mcc_maps\\{name}\n", encoding="ascii")
         with (output / "stdout.log").open("wb") as stdout, (output / "stderr.log").open("wb") as stderr:

@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## Local Windows64 Latest updater
+
+Launched Latest/Update Latest.bat from D:/ with no developer shell. The
+launcher initialized Visual Studio x64 and ran the managed incremental
+build. The exact staged executable loaded installed MegaWorld 0b07627d
+and original Zombie Apocalypse 941c55ae, advanced 150 native simulation
+ticks on each and exited normally. The managed install matched the
+Windows64 SHA-256
+e737588d38f18d419b7f5aecb4579ed956a0934ad527db6699dec7ace8d06267.
+The installed MCC maps, sidecars, settings, dependency DLLs and checked
+Previous files retained their hashes. The missing-Python case exited
+with an error. Build and smoke helper tests passed 25 cases with one skip.
+
 ## MCC invalid modifier shader diagnostics
 
 Win64 57d8ba6ddbeae8c801c20deb99d532b08417abc74d54addd9eae2d8436b6782a

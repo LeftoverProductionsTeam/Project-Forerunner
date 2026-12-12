@@ -11,7 +11,10 @@ import os
 import re
 import shutil
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from forerunner_build import GIB, ROOT, file_checksum, linked_path, scratch_admission
 
@@ -162,7 +165,7 @@ def check_pooled_megaworld_receipt(receipt, name):
     return True
 
 
-def promote(root, stage, pins, *, production_megaworld=False):
+def playtest_directory(root):
     build = root / "build"
     latest = root / "Latest"
     # Older checkouts use a junction to the original managed directory.
@@ -171,6 +174,12 @@ def promote(root, stage, pins, *, production_megaworld=False):
         raise ValueError("Latest must be the managed Windows playtest")
     if linked_path(build) or linked_path(current):
         raise ValueError("Build and the managed playtest must be physical directories")
+    return current
+
+
+def promote(root, stage, pins, *, production_megaworld=False):
+    build = root / "build"
+    current = playtest_directory(root)
     stage = stage.absolute()
     if stage.parent.resolve() != build or linked_path(stage):
         raise ValueError("Use a fresh disposable stage directly under build")
@@ -266,15 +275,63 @@ def install_payload(root, build, current, stage, pins):
     print(root / "Latest" / "halo.exe")
 
 
+def verify_and_install_windows64(root):
+    """Smoke the exact executable against the installed maps before promotion."""
+    from mcc_native_smoke import run_smoke
+
+    build = root / "build"
+    current = playtest_directory(root)
+    maps = ("megaworld_19_playtest", "zombie_apocalypse_restored")
+    with ExitStack() as cleanup:
+        with scratch_admission(root, GIB):
+            stage = Path(cleanup.enter_context(TemporaryDirectory(prefix="update-latest-", dir=build)))
+            data = stage / "data"
+            (data / "maps").mkdir(parents=True)
+            (data / "mcc_maps").mkdir()
+            sources = [
+                (build / "windows64" / "halo.exe", stage / "halo.exe"),
+                (current / "SDL3.dll", stage / "SDL3.dll"),
+                (current / "maps" / "ui.map", data / "maps" / "ui.map"),
+            ]
+            for name in maps:
+                for suffix in (".map", ".spark-mode.json"):
+                    relative = Path("mcc_maps") / (name + suffix)
+                    sources.append((current / relative, data / relative))
+            for source, target in sources:
+                if not source.is_file() or linked_path(source):
+                    raise ValueError(f"Missing or linked smoke input: {source}")
+                shutil.copyfile(source, target)
+
+            digest = file_checksum(stage / "halo.exe")
+            output = stage / "smoke"
+            scratch = output / "scratch"
+            scratch.mkdir(parents=True)
+            args = SimpleNamespace(executable=stage / "halo.exe", data_root=data,
+                                   output=output, scratch=scratch, maps=maps,
+                                   seconds=30, port=23251, writer=None)
+            if run_smoke(args):
+                raise RuntimeError("Native startup checks failed. See diagnostics above.")
+        promote(root, stage, {"halo.exe": digest})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", type=Path)
-    parser.add_argument("sha256")
+    parser.add_argument("stage", type=Path, nargs="?")
+    parser.add_argument("sha256", nargs="?")
+    parser.add_argument("--verify-windows64", action="store_true",
+                        help="smoke the incremental Windows64 build on the installed maps and install it")
     parser.add_argument("--file", action="append", default=[], metavar="PATH=SHA256")
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
     try:
+        if args.verify_windows64:
+            if os.name != "nt" or args.stage or args.sha256 or args.file or args.production_megaworld:
+                parser.error("--verify-windows64 is Windows-only and takes no additional options")
+            verify_and_install_windows64(ROOT)
+            return
+        if args.stage is None or args.sha256 is None:
+            parser.error("supply the stage and tested SHA-256 or use --verify-windows64")
         pins = dict(entry.rsplit("=", 1) for entry in args.file)
         if "halo.exe" in pins or len(pins) != len(args.file):
             raise ValueError("Supply each staged file pin once")
