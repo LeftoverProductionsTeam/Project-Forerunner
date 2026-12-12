@@ -425,7 +425,22 @@ Covenant terminal Use and both full loops remain open.
 #### Current 19-map owner playtest handoff
 
 Latest currently ships `megaworld_19_playtest` (`0b07627d` map /
-`0e360646` mode). The corrected integrated pair is private. Stage the two
+`0e360646` mode). In the playtest log directory configured by Latest,
+the last recorded MegaWorld load was `mcc_maps/megaworld_19_playtest` at
+06:10:51 local time on December 12, after a successful cache identity
+match at 06:10:40. Runtime loaded 11,768 tags, and the host reported
+127 multiplayer bots at tick zero. The log has no link to the owner's
+specific report. No private `megaworld_19_extraction_supply` load appears
+in that log.
+
+Spark's independent native readback found 12 modeled controls on the
+installed pair and two modeled consoles on the private pair. Both
+compiled maps retain 14 physical BSPs and 26 directed switches, with
+about 767 units between Carousel and Ice Fields. The compact Atlas is
+still a precompile layout. Keep the visual and complete gameplay gates
+open on both pairs.
+
+The corrected integrated pair is private. Stage the two
 matching files together in the same isolated discovery root before
 opening the normal Extraction menu.
 
