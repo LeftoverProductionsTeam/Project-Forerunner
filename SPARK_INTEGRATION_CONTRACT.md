@@ -448,9 +448,19 @@ CRC `12D9799C`). The disposable authoring source used the surveyed
 retired the scratch cache. Ordinary traversal, regional art and complete
 Extraction still require the same compiled compact integrated cache.
 
-The corrected integrated pair is private. Stage the two
-matching files together in the same isolated discovery root before
-opening the normal Extraction menu.
+Use [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat)
+from the Forerunner checkout and choose **Extraction** in the main menu.
+The [candidate manifest](docs/forerunner/private-extraction.json) pins
+the exact runtime, map, sidecar, SDL3 and UI map. The launcher copies
+only those files into one temporary installation, verifies them again,
+and prints the source revision and three payload identities. It refuses
+a changed file or a sidecar that names another cache. It keeps private
+profiles and a per-run `launch.json`, native logs and runtime output in
+`playtest-data/private-extraction`. When reporting a playtest, attach
+the per-run receipt and the native `mcc: loaded` line. The temporary
+runtime and map payload are removed on normal exit. The launch uses
+OpenGL and zero multiplayer filler bots. Authored AI remains enabled.
+Latest, Previous and sealed candidates stay separate.
 
 - Map `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400`
 - Mode `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707`
@@ -1621,6 +1631,33 @@ hover without the grounded flag after playback cleanup. Keep that pose
 through boarding, occupied settlement and passenger exit, then release
 hover for the next leg. Routes without the home declaration keep their
 existing grounded banking gate.
+
+For authoring without a captured controller recording, use the same
+native pilot and command list that already fly the route. Author a
+terminal waypoint and a tight transfer volume high enough for full hull
+clearance and low enough for the native seat entrance and exit. After
+the approach reaches the volume and the pilot's command list reaches
+its explicit end or authored wait-for-advance atom, call native
+`vehicle_hover` once. HaloScript `ai_command_list_status (ai_actors
+<pilot>)` returns 1 for a finished list, 2 for a wait-for-advance atom,
+3 while running, and 0 for no command list. Use the status matching the
+authored terminal atom. Then wait for the runtime's existing landed
+output before opening boarding or accepting exit. For an opted-in
+hover that output tests native hover, absence of the grounded flag,
+volume membership and playback cleanup. Keep the existing native
+boarding and banking outputs and use the existing timeout and abort
+handling. Waiting for the landed output before calling hover would
+require touchdown on the old route and deadlock an opted-in hover.
+Native hover holds the pose it receives. It does not raise the aircraft
+or make a blocked seat reachable.
+
+Local readback of stock A30 `4875fa10` found 63 recording rows, including
+`foehammer_rubble_in` and `lz_cship_drop`. Stock B30 `a6e2ae62` had 34,
+including `insertion_pelican_1` and `extraction_pelican_drop`. Use these
+for stock behavior and the existing native playback implementation.
+The compact world still needs site-specific flight and clearance
+evidence. Spark can use programmatic AI approaches for both airframes
+without supplying those stock clips or a physical controller recording.
 
 Native recorded flight uses Bungie's playback, unit controls and collision.
 Managed aircraft with a landing output now wait for playback cleanup before

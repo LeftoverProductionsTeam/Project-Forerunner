@@ -1,0 +1,24 @@
+{
+  "runtimeRevision": "ce72a7c7e233a144fcaab28492e59addad288b70",
+  "sparkRevision": "06476495f86278caba6e0cf7fda72a77a9bb1c97",
+  "runtime": {
+    "path": "build/extraction-opening-flow/bin/halo.exe",
+    "sha256": "ac015a67e761c79f52059fed94f9453655500d162db2489359cbf82cc67434f6"
+  },
+  "sdl": {
+    "path": "build/extraction-opening-flow/bin/SDL3.dll",
+    "sha256": "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
+  },
+  "ui": {
+    "path": "Latest/maps/ui.map",
+    "sha256": "35e3e560478d85178749be310ad13d6d6ecde618d32675261a3554592333a833"
+  },
+  "map": {
+    "path": "build/predeploy-attribution/corrected/megaworld_19_extraction_supply.map",
+    "sha256": "c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400"
+  },
+  "mode": {
+    "path": "build/predeploy-attribution/corrected/megaworld_19_extraction_supply.spark-mode.json",
+    "sha256": "3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707"
+  }
+}

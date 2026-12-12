@@ -1,5 +1,17 @@
 # Forerunner test evidence
 
+## Exact private Extraction launch
+
+The Windows private launcher staged the tested AC015A67 executable and
+c0837526 / 3ebc17a6 cache and mode. Existing scripted ordinary menu
+inputs selected Extraction, matched the cache SHA-256 and loaded
+11,825 tags. The native hub admitted with the UNSC HQ prompt. The
+runtime exited normally, the temporary stage was removed, and the
+private launch receipt and logs remained. Separate negative checks
+rejected a changed executable pin and a validly hashed sidecar that
+identified a different map. This verifies launch provenance and
+admission only. See the [owner workflow](SPARK_INTEGRATION_CONTRACT.md#current-19-map-owner-playtest-handoff).
+
 ## Batched OpenGL lens flare visibility
 
 Windows64 baseline AC015A67 and candidate 6C14348F started the stock

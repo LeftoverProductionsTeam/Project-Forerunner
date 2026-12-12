@@ -314,17 +314,111 @@ def verify_and_install_windows64(root):
         promote(root, stage, {"halo.exe": digest})
 
 
+def launch_private_extraction(root, manifest):
+    """Launch one pinned candidate through the ordinary Extraction menu."""
+    receipt = json.loads(manifest.read_text(encoding="utf-8"))
+    inputs = {"runtime": "halo.exe", "sdl": "SDL3.dll", "ui": "maps/ui.map",
+              "map": None, "mode": None}
+    sources = {}
+    pins = {}
+    revision = receipt.get("runtimeRevision", "") if isinstance(receipt, dict) else ""
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Supply the full candidate runtime source revision")
+    for key in inputs:
+        item = receipt.get(key, {})
+        if (not isinstance(item, dict) or not isinstance(item.get("path"), str)
+                or not isinstance(item.get("sha256"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])):
+            raise ValueError(f"Supply the candidate {key} path and SHA-256")
+        source = root / item["path"]
+        if not source.is_file() or linked_path(source):
+            raise ValueError(f"Missing or linked candidate {key}: {source}")
+        if file_checksum(source) != item["sha256"]:
+            raise ValueError(f"Candidate {key} SHA-256 mismatch: {source}")
+        sources[key], pins[key] = source, item["sha256"]
+
+    map_name = sources["map"].name
+    mode_name = sources["map"].stem + ".spark-mode.json"
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]*\.map", map_name)
+            or sources["mode"].name != mode_name):
+        raise ValueError("The map and mode must have matching filenames")
+    mode = json.loads(sources["mode"].read_text(encoding="utf-8"))
+    if (not isinstance(mode, dict) or mode.get("mode") != "extraction"
+            or mode.get("fileName") != map_name or mode.get("cacheSha256") != pins["map"]):
+        raise ValueError("The sidecar must identify this exact Extraction map")
+    inputs["map"], inputs["mode"] = "mcc_maps/" + map_name, "mcc_maps/" + mode_name
+
+    # Keep this candidate's profiles and per-run receipts out of both release folders.
+    with scratch_admission(root, 2 * GIB), TemporaryDirectory(prefix="private-extraction-", dir=root / "build") as work:
+        stage = Path(work)
+        for key, target in inputs.items():
+            destination = stage / target
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(sources[key], destination)
+            if file_checksum(destination) != pins[key]:
+                raise ValueError(f"Candidate {key} changed during staging")
+        candidate = root
+        identity = "-".join(pins[key][:12] for key in ("map", "mode", "runtime"))
+        for part in ("playtest-data", "private-extraction", identity):
+            candidate /= part
+            if linked_path(candidate):
+                raise ValueError(f"Linked private playtest directory: {candidate}")
+            candidate.mkdir(exist_ok=True)
+        saves = candidate / "saves"
+        if linked_path(saves):
+            raise ValueError(f"Linked private save directory: {saves}")
+        saves.mkdir(exist_ok=True)
+        logs = candidate / stage.name
+        logs.mkdir()
+
+        report = {**receipt, "selectedMap": map_name, "selectedMode": mode_name,
+                  "dataRoot": str(stage), "saveRoot": str(saves), "logRoot": str(logs)}
+        (logs / "launch.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Private Extraction | {map_name}\nRuntime source {revision}", flush=True)
+        if receipt.get("sparkRevision"):
+            print(f"Spark source {receipt['sparkRevision']}", flush=True)
+        for key in ("runtime", "map", "mode"):
+            print(f"{key.capitalize()} SHA-256 {pins[key]}", flush=True)
+        print(f"Choose Extraction in the main menu. Log and launch receipt: {logs}", flush=True)
+        environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+        environment.update(
+            HALO_DATA_ROOT=str(stage), HALO_SAVE_ROOT=str(saves), HALO_LOG_ROOT=str(logs),
+            HALO_CACHE_ROOT=str(stage / "cache"), HALO_RENDERER="gl", HALO_BOTS="0",
+            HALO_NET_ONLINE="false", HALO_NET_PUBLIC_LOBBY="false", HALO_NET_ALLOW_UPNP="false",
+            HALO_NET_REPORT_EVENTS="false", HALO_UPDATE_AUTO="false", HALO_UPDATE_ANSWER="never",
+            HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no", HALO_CONSOLE_LOG="all")
+        try:
+            with (logs / "runtime.log").open("wb") as runtime_log:
+                result = subprocess.run([str(stage / "halo.exe")], cwd=stage, env=environment,
+                                        stdout=runtime_log, stderr=subprocess.STDOUT)
+        finally:
+            # The Xbox filesystem puts decompressed cache slots beside the local saves.
+            for slot in range(6):
+                cache = saves / "z" / f"cache{slot:03d}.map"
+                if cache.is_file() and not linked_path(cache):
+                    cache.unlink()
+        if result.returncode:
+            raise RuntimeError(f"Private runtime exited with code {result.returncode}. See {logs}")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path, nargs="?")
     parser.add_argument("sha256", nargs="?")
     parser.add_argument("--verify-windows64", action="store_true",
                         help="smoke the incremental Windows64 build on the installed maps and install it")
+    parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
+                        help="launch a hash-pinned Extraction trial without installing it")
     parser.add_argument("--file", action="append", default=[], metavar="PATH=SHA256")
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
     try:
+        if args.private_extraction:
+            if (os.name != "nt" or args.stage or args.sha256 or args.file
+                    or args.production_megaworld or args.verify_windows64):
+                parser.error("--private-extraction takes only the Windows candidate manifest")
+            launch_private_extraction(ROOT, args.private_extraction)
+            return
         if args.verify_windows64:
             if os.name != "nt" or args.stage or args.sha256 or args.file or args.production_megaworld:
                 parser.error("--verify-windows64 is Windows-only and takes no additional options")
