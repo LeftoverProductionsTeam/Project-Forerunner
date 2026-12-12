@@ -153,6 +153,54 @@ walk-up route from that guest start to an unobstructed faction deployment
 control, then to a legal Spirit passenger entrance. The native seat radius
 and return settlement gates still apply.
 
+### Integrated Covenant and UNSC landed-insertion replay
+
+Private megaworld_19_integrated_extraction uses cache
+106016bc477c4c7fd47ba57e10b3cc062588bbb9e79530796b02f2c7294de0c1
+and mode 1312bd19e6c6afd90ef108174b8f32d4c2026931e90db6096db3afb2f177c8bd.
+Two Win64 OpenGL peers on 3986578891 used both native squad selectors,
+both Deploy controls and ordinary Action to board Spirit seat 2 and Pelican
+seat 4. Both disembarked from their occupied field landings. The two Squad 02
+Marines first appear in the sampled trace at tick 6450, after the Spirit
+landing notice. The two Squad 01 Covenant defenders first appear at tick
+9780, after the Pelican landing notice. The Covenant host killed one Marine
+and died. Native loss, squad abort, report availability and second Deploy
+passed. The UNSC guest killed one defender. Objective completion and occupied
+evacuation remain open for both squads on this exact candidate.
+
+After the Covenant loss, the Spirit stayed near center
+(1326.775, 560.677, -6.880) in BSP 11 with ground contact, throttle 0.325
+and near-zero motion through tick 24000. Second Deploy did not restore it
+to the home pad. Check the authored abort/return leg from the actual field
+landing and record its active command and full-hull contacts. Retain the
+existing pad and settlement gates. Logs and native input are in
+build/extraction-integrated-106016bc.
+
+This combined cache includes both faction cargo anchors but lacks the
+native supply_unsc_dispatch and supply_cov_dispatch script declarations.
+Integrate the existing faction flight bindings from the verified supply
+candidate before treating this map as a supply delivery test.
+
+The newer private megaworld_19_extraction_supply cache
+e7d1e44707c4d0300c8112a2dae34eb4356bf9c69dab1edce3381dd7bb48f481 and
+mode bbf3f4f0ac51461faed02cb94ccbb67775f266d7d752593559be157ea9f6dd5b
+include both native dispatch scripts and inherit the Spirit home
+correction from 6df47122 / a5ee5799. On Win64 2d4e657d the Covenant host
+and UNSC guest used Stores 385 and 384. A fresh guest selected and
+confirmed a 100-credit Warthog. The host refused it for insufficient
+credits. A paid delivery needs a funded player and is still open on
+this pair. Preserve the separate dde3710e / 47d65936 delivery receipt.
+
+The Covenant host inserted occupied in seat 2 and exited normally with
+a single landing notice. The host killed one of the two Squad 02
+defenders and died. The corrected Spirit returned empty after the
+abort to (1322.616, 578.962, -12.813) in BSP 11 with landed true and
+zero throttle. The second walk-up ended at
+(1324.772, 583.265, -15.666) without a second boarding. Keep the exact
+paid delivery, occupied evacuation, bank, gear reissue and subsequent
+boarding gates open. Keep authenticated objective and inventory
+restart separate from this same-machine local-profile replay.
+
 ### Installed Timberline objective and private terminal handoff
 
 The installed 0b07627d / 0e360646 pair passed UNSC Deploy, Pelican seat 4

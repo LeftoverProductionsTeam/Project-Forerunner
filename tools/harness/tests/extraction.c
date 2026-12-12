@@ -3166,6 +3166,12 @@ int main(int argc,char **argv)
        !wcscmp(extraction_transport_passenger_prompt(&units[0]),L"Stay seated until the exit opens"),
        "passenger reaction showed a seat exit action the native animation refused");
      units[0].unit.animation.state=_unit_state_idle;
+     CHECK(local_notices==notices&&!run(0)->field_exit_ready,
+       "one tick of native rest published a landing notice");
+     recorded_aircraft=craft;advance(1);
+     CHECK(local_notices==notices&&!run(0)->field_exit_ready,
+       "a one-tick opening and closure spammed the passenger");
+     recorded_aircraft=NONE;advance(EXTRACTION_EXIT_NOTICE_STABLE_TICKS);
      CHECK(local_notices==notices+1&&strstr(local_notice_history[notices%4],"LANDED")&&
        strstr(local_notice_history[notices%4],"Press Action to disembark"),
        "safe arrival did not tell the passenger how to disembark without the local seat prompt");
@@ -3179,7 +3185,7 @@ int main(int argc,char **argv)
        "resumed movement left the landing notice active");
      advance(1);
      CHECK(local_notices==notices+2,"moving notice repeated while the player remained seated");
-     recorded_aircraft=NONE;advance(1);
+     recorded_aircraft=NONE;advance(EXTRACTION_EXIT_NOTICE_STABLE_TICKS);
      CHECK(run(0)->field_exit_ready&&extraction_transport_can_disembark(&units[0])&&
        local_notices==notices+3&&strstr(local_notice_history[(notices+2)%4],"LANDED"),
        "the reopened seat exit did not restore landing guidance");

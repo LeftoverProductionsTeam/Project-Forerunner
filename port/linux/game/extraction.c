@@ -86,6 +86,7 @@ enum extraction_phase
 
 enum
 {
+	EXTRACTION_EXIT_NOTICE_STABLE_TICKS = 3,
 	EXTRACTION_SQUAD_MEMBERS = 6,
 	EXTRACTION_SQUADS = (HALO_PORT_MAXIMUM_NETWORK_PLAYERS + EXTRACTION_SQUAD_MEMBERS - 1) / EXTRACTION_SQUAD_MEMBERS
 };
@@ -152,6 +153,7 @@ struct extraction_run
 	boolean statistics_started, hub_briefed, ground_evacuation;
 	boolean resupply_visited, guidance_active;
 	boolean field_exit_notice_pending, field_exit_notice_sent, objectives_announced;
+	byte field_exit_stable_ticks;
 	byte guidance_route_next[NUMBER_OF_EXTRACTION_GUIDANCE_ROUTES];
 	short guidance_flag;
 	long guidance_unit;
@@ -3462,6 +3464,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	run->dropship = NONE;
 	run->field_reached = FALSE;
 	run->field_exit_ready = FALSE;
+	run->field_exit_stable_ticks = 0;
 	run->field_exit_notice_pending = run->field_exit_notice_sent = FALSE;
 	run->ground_evacuation = FALSE;
 	run->resupply_visited = FALSE;
@@ -4722,6 +4725,13 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			!exiting && !unit_animation_busy(&unit->unit.animation);
 
 		if (at_field) run->field_reached = TRUE;
+		/* Pavement contact can briefly enter and leave the native exit gate.
+		 * Delay the durable notice, leaving native egress and its live prompt immediate. */
+		if (!exit_ready)
+			run->field_exit_stable_ticks = 0;
+		else if (run->field_exit_stable_ticks < EXTRACTION_EXIT_NOTICE_STABLE_TICKS)
+			run->field_exit_stable_ticks++;
+		exit_ready = run->field_exit_stable_ticks == EXTRACTION_EXIT_NOTICE_STABLE_TICKS;
 		if (exit_ready && !run->field_exit_ready && !extraction.survival)
 			extraction_tell(run, extraction.dropship_hover_transfer[faction]
 				? "AT TRANSFER | Press Action to exit and deploy."
@@ -4737,7 +4747,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			run->field_reached = TRUE;
 			extraction_tell(run, "ON FOOT | Complete your objectives. Wait for the evacuation prompt.");
 		}
-		/* Arrival is an operation milestone. Exit guidance follows the live seat gate. */
+		/* Revoke a published notice immediately when the native gate closes. */
 		run->field_exit_ready = exit_ready;
 	}
 	if ((run->phase == _extraction_activating || run->phase == _extraction_ready) && !objectives_ready)

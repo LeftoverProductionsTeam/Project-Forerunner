@@ -56,6 +56,62 @@ build/modifier-shader-focused.log. The affected upstream Workshop maps
 were not replayed.
 
 
+## Extraction aircraft landing notices and dual-faction supply access
+
+The Win64 replay 3986578891 on 106016bc / 1312bd19 reached occupied
+field landings in Spirit seat 2 and Pelican seat 4 across two local
+LAN peers. Both used their native squad selector and Deploy. Squad 02
+Marines first appeared at tick 6450 and Squad 01 defenders at 9780,
+after their respective touchdown notices. The Pelican guest received
+LANDED, WAIT TO DISEMBARK and LANDED around tick 9750 before using
+ordinary Action to exit. Both squads killed one defender. The Covenant
+player died, received the loss report and used Deploy again. The empty
+Spirit stalled on that map before it reached home.
+
+Extraction now waits for three consecutive eligible ticks before
+publishing the arrival notice. It retracts a published notice as soon
+as the gate closes. Native boarding, egress, authored mission signals
+and settlement keep their existing rules. Regression coverage exercises
+a one-tick opening and closure, safe opening, closure and reopening.
+The incremental Win64 build passed along with 495 Extraction and gear
+checks. Another 263 existing Firefight resupply and pursuit, cooperative
+checkpoint recovery and recording tests passed.
+
+Private combined supply replay pins:
+
+- Runtime 2d4e657de1dba07717242a5e19609a048fb17e735d8ee95058dd684b907b57d8.
+- Map e7d1e44707c4d0300c8112a2dae34eb4356bf9c69dab1edce3381dd7bb48f481.
+- Mode bbf3f4f0ac51461faed02cb94ccbb67775f266d7d752593559be157ea9f6dd5b.
+
+On that exact pair the Covenant host opened Store 385 and the UNSC
+guest opened Store 384. The guest chose and confirmed the 100-credit
+Warthog through the native guest text input and received Insufficient
+credits from the host. The run used fresh local profiles. The separate
+dde3710e / 47d65936 delivery acceptance remains applicable to that pair.
+
+The Covenant host boarded Spirit seat 2, received one LANDED notice
+and then ON FOOT after normal Action, with no intervening warning. The
+host killed one Marine and died before Squad 02 readiness. Loss and
+report notices appeared. The amended route carried the empty Spirit
+back to BSP 11 at (1322.616, 578.962, -12.813), landed with zero throttle.
+The last walk-up ended near (1324.772, 583.265, -15.666) without a second
+boarding receipt. The route still needs objective completion, occupied
+return, banking, reissue and paid supply delivery on the combined cache.
+The Pelican change itself has focused regression coverage for the
+interrupted notice sequence. The fixed executable's native leg exercised
+the Spirit. See build/extraction-integrated-106016bc and
+build/extraction-supply-e7d1e447 for fixed pins, captures and paired logs.
+
+Spark independently ran the same fixed executable on the installed
+original-restored Zombie Apocalypse 941c55ae / 10ff8461. Both LAN peers
+loaded and sampled moving players. They agreed on host health 0.70 at
+tick 690. The host receipt counted 75 actors with 21 damage observations
+and 20 death observations. This short receipt observed zero carrier
+exits and did not establish player-visible barricade behavior or
+formation fidelity. Keep the previous longer carrier and Enhanced
+Zombie Apocalypse receipts on their exact pairs. Spark's report is
+zombie_apocalypse_restored-native-combat-readback.json.
+
 ## Scripted Escape at the Extraction Gear Terminal
 
 The test-input keyboard now passes through the same held-key filter as
