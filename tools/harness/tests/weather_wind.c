@@ -13,13 +13,18 @@ struct wind_definition { real local_variation_weight, local_variation_rate, damp
 struct wind_state { boolean valid; real_vector3d velocity3d; real velocity; };
 
 static struct { short count; struct wind_state wind_states[2]; } wind_globals;
+short global_structure_bsp_index, wind_structure_bsp_index;
 static struct structure_weather_palette_entry entries[] = { { { 10 } }, { { 11 } } };
 static struct structure_bsp bsp = { { 2, entries } };
 static struct wind_definition definition = { 0.f, 0.f, 0.5f };
 static const real_vector3d zero;
 static const real_vector3d *global_zero_vector3d = &zero;
 
-static struct structure_bsp *global_structure_bsp_get(void) { return &bsp; }
+static struct structure_bsp *global_structure_bsp_get(void)
+{
+    CHECK(global_structure_bsp_index != NONE, "wind query requested an unloaded BSP");
+    return &bsp;
+}
 
 static void *weather_entry(struct tag_block *block, short index)
 {
@@ -58,8 +63,17 @@ int main(int argc, char **argv)
         entries[1].wind.index = NONE;
     else if (!strcmp(mode, "no-weather"))
         index = NONE;
+    else if (!strcmp(mode, "stale-bsp") || !strcmp(mode, "stale-bsp-same-wind"))
+    {
+        global_structure_bsp_index = 1;
+        if (!strcmp(mode, "stale-bsp"))
+            entries[1].wind.index = 20;
+    }
+    else if (!strcmp(mode, "unloaded-bsp"))
+        global_structure_bsp_index = wind_structure_bsp_index = NONE;
     else if (!strcmp(mode, "updated-bsp"))
     {
+        global_structure_bsp_index = wind_structure_bsp_index = 1;
         entries[1].wind.index = 20;
         wind_globals.wind_states[1].velocity3d = (real_vector3d){ -2.f, 0.f, 8.f };
     }
@@ -73,6 +87,6 @@ int main(int argc, char **argv)
     }
     else
         CHECK(current.i == 0.f && current.j == 0.f && current.k == 0.f,
-              "a missing current BSP wind should yield still air");
+              "stale or missing current BSP wind should yield still air");
     return 0;
 }

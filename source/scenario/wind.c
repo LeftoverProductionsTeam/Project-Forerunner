@@ -127,12 +127,16 @@ typedef char wind_globals_size_assert[
 
 long global_environment_index = NONE;
 
+/* Palette slots are local to the BSP sampled by the last wind tick. */
+static short wind_structure_bsp_index = NONE;
+
 /* ---------- public code */
 
 void wind_dispose_from_old_map(
 	void)
 {
 	wind_globals.initialized = FALSE;
+	wind_structure_bsp_index = NONE;
 
 	return;
 }
@@ -267,6 +271,7 @@ void wind_update(
 	}
 
 	wind_globals.count = weather_palette_count;
+	wind_structure_bsp_index = global_structure_bsp_index;
 
 	return;
 }
@@ -277,19 +282,15 @@ void scenario_get_current_from_weather_palette(
 	long flags,
 	short weather_palette_index)
 {
-	struct wind_state *state;
-	struct tag_block *weather_palette_block = &global_structure_bsp_get()->weather_palette;
-
-	if (VALID_INDEX(weather_palette_index, wind_globals.count))
+	/* A BSP switch or checkpoint revert can precede the next wind tick.
+	 * Sample only the BSP that owns the cached vectors. */
+	if (wind_structure_bsp_index != NONE && wind_structure_bsp_index == global_structure_bsp_index &&
+		VALID_INDEX(weather_palette_index, wind_globals.count))
 	{
-		state = &wind_globals.wind_states[weather_palette_index];
-		/* port: the wind states are the last wind_update's, made from the
-		bsp loaded then. A revert to a checkpoint in another bsp (or a
-		switch_bsp) loads that bsp before the next wind_update, and the
-		particles ask in between with its palette: the entry may be past
-		its end, or name no wind where the old bsp's did (an MCC Workshop
-		b30 asked for an empty 'wind' tag there, #2442). Such an entry has
-		no wind until wind_update makes its state again */
+		struct tag_block *weather_palette_block = &global_structure_bsp_get()->weather_palette;
+		struct wind_state *state = &wind_globals.wind_states[weather_palette_index];
+
+		/* The current palette can omit wind or have fewer entries. */
 		if (state->valid &&
 			(weather_palette_index >= weather_palette_block->count ||
 				TAG_BLOCK_GET_ELEMENT(
@@ -305,7 +306,7 @@ void scenario_get_current_from_weather_palette(
 		{
 			struct structure_weather_palette_entry *weather_palette =
 				TAG_BLOCK_GET_ELEMENT(
-					&global_structure_bsp_get()->weather_palette,
+					weather_palette_block,
 					weather_palette_index,
 					struct structure_weather_palette_entry);
 			struct wind_definition *definition =
