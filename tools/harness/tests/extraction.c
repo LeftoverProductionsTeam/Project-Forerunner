@@ -1108,6 +1108,44 @@ int main(int argc,char **argv)
   CHECK(hud_ground_flag==2&&host->resupply_visited,"field disembark did not resume walking guidance");
   return 0;
  }
+ if(!strcmp(case_name,"guest-field-kit")) {
+  struct extraction_run *guest=run(1);
+  unsigned long use=FLAG(_unit_control_action_bit);
+  unsigned long generation;
+  long carried;
+  int host_before;
+  touch(0,1);
+  players[1].team_index=units[1].object.owner_team_index=_game_team_human;
+  players[1].action_result=_player_action_result_reload;players[1].action_object_index=NONE;
+  units[1].object.position.x=20.f;
+  carried=pickup(1,1);pickup(1,2);
+  generation=guest->gear.record.generation;
+  host_before=local_notices;
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);
+  CHECK(extraction_field_input(player_handles[1],use)&&guest->field_hud.open&&
+   !field_panel_requests&&local_notices==host_before&&strstr(last_remote_notice,"Objectives"),
+   "guest field kit did not open on the intended peer");
+  input_queues[1].latched_control_flags=0;
+  CHECK(extraction_field_input(player_handles[1],use)&&guest->field_hud.row==0,
+   "holding Action advanced the field kit");
+  extraction_field_input(player_handles[1],0);
+  CHECK(extraction_field_input(player_handles[1],use)&&strstr(last_remote_notice,"loaded"),
+   "guest could not inspect native ammunition");
+  extraction_field_input(player_handles[1],0);
+  extraction_field_input(player_handles[1],use);
+  extraction_field_input(player_handles[1],0);
+  input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);
+  CHECK(extraction_field_input(player_handles[1],use)&&units[1].unit.desired_weapon_index==1&&
+   strstr(last_remote_notice,"Weapon selected")&&guest->gear.record.generation==generation,
+   "guest selection did not preserve inventory and ownership");
+  extraction_field_input(player_handles[1],0);
+  players[1].action_object_index=carried;
+  CHECK(!extraction_field_input(player_handles[1],use),"guest field kit intercepted a native interaction");
+  players[1].action_object_index=NONE;
+  CHECK(extraction_field_input(player_handles[1],use|FLAG(_unit_control_crouch_modifier_bit))&&
+   !guest->field_hud.open&&local_notices==host_before,"guest field kit did not close privately");
+  return 0;
+ }
  if(!strcmp(case_name,"field-kit")) {
   struct extraction_terminal_view view={0};
   struct extraction_run *host=run(0);

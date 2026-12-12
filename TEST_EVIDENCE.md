@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## Guest Extraction Field Kit
+
+The guest uses the same host-owned field actions through player-specific
+HUD notices and existing Action inputs. Seven focused harness checks
+passed. The new guest case verifies private prompts, one advancement per
+press, native ammunition and weapon selection, native interaction priority,
+and close. Windows64 linked as 8eadc07c in build/extraction-guest-field-kit
+because a live game held the normal build output. The live game was left
+running. Native LAN walk-up acceptance remains open.
+
 ## Extraction Field Kit
 
 Windows64 build 59a52ead compiled the local field version of the

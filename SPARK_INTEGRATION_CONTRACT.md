@@ -359,9 +359,12 @@ weapons and ammunition, grenades, powerups, objective status and
 available evacuation. It can select a carried weapon, use a powerup,
 order or cancel cargo at the existing faction cargo pad, and dispatch
 opted-in ground and emergency calls in their zones. Base stash and
-settlement remain separate transactions. Guest field actions still use
-the existing native inputs. Passenger travel needs its own authored
-route receipts and runtime fare transaction.
+settlement remain separate transactions. Guests and split-screen
+players open the host-owned Field Kit through the same chord. Action
+moves to the next item, Reload/Light + Action selects, and Crouch +
+Action closes. Cargo orders show prices and require confirmation.
+Passenger travel needs authored route receipts and a runtime fare
+transaction.
 
 For paid Pelican rides, export a reachable pickup, named destination
 and native landed, boarded, arrived and abort signals. Retain stock
