@@ -252,6 +252,9 @@ remain in scope.
   Marine when either peer initiated. Both local peers agreed on the
   resulting owners. Mixed weapon types passed targeted engine checks.
   [Gameplay and scope](TEST_EVIDENCE.md#native-allied-weapon-exchange).
+  The Chupathingy wind-palette guard is integrated. The engine cases
+  reproduce the two prior failures and stock D40 restored a different
+  BSP on both LAN peers. [Evidence](TEST_EVIDENCE.md#weather-palette-across-a-checkpoint-revert).
 - **Vulkan warm-cache writes.** The compatible Chupathingy backport stopped
   replacing identical driver blobs. A matched Blood Gulch replay verified
   68 unchanged cache files and replacement of three stale entries. Cold

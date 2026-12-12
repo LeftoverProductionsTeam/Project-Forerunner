@@ -67,8 +67,8 @@ on-foot AI and applies the exchange on the ordinary hold-to-swap action.
 The two native weapon objects trade owners with their ammunition and
 battery charge. Each biped needs a compatible standing weapon class
 and its usual hand and grip markers. Both weapons need to be readied and
-idle. An occupied backup slot with the same weapon type prevents the
-exchange. No new tag block, animation marker or replication message is
+idle. A different incoming weapon type cannot duplicate a carried backup.
+No new tag block, animation marker or replication message is
 required. The capability is off by default.
 [Host and guest LAN evidence](TEST_EVIDENCE.md#native-allied-weapon-exchange).
 
@@ -4170,6 +4170,9 @@ Live seated AI traversal remains open.
 
 Use a native two-BSP scenario for the first separate-region handoff. Keep
 each BSP's clusters, portals, collision, lighting, weather and sound data.
+A weather palette entry can leave its wind tag empty. The native sampler
+handles that case when switching BSPs and restoring checkpoints. Keep
+each region's authored weather palette indices local to its BSP.
 Use matching world coordinates at the road or foot seam and paired native
 markerless switch volumes. Verify the two CE609 and MCC13 builds independently.
 H1A Tool can import and compile native content, and Invader documents its

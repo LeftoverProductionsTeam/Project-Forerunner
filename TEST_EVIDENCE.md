@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## Weather palette across a checkpoint revert
+
+The Chupathingy backport `66916b0016` guards the native wind sampler
+while a newly loaded BSP is waiting for its first wind update. Before the
+patch, focused cases reproduced an out-of-range palette read and a query
+for a missing wind tag. Both now return still air in that interval.
+Same-BSP wind, authored damping, refreshed wind and no-weather cases
+passed. The combined weather, BSP and exchange check passed 122 cases.
+
+Win64 executable SHA-256
+`782fcd3f8641be42aea274cf279075befecc9ca9e43189d6894356322c3cd521`
+ran the unchanged retail D40 map
+`7c6dccc9f928f4a44db992c4d6f5fa6191e9cfd331bb0d0b631540f0fc9bc796`.
+The existing HaloScript diagnostic saved BSP 0, switched to BSP 1 and
+reverted. On same-machine LAN, both peers reported BSP 1 at tick 570
+and restored BSP 0 at tick 810. Each then moved and both peers observed
+the resulting positions. See `build/wind-checkpoint-d40-lan`.
+The stock run covers native checkpoint transitions. The reported
+Halo CE Overhaul 2.0 cache remains a separate compatibility fixture.
+
 ## Native allied weapon exchange
 
 Win64 SHA-256 `b7628331946cf662040823319ab7ee89e5652eaed3413f3cfc3a9ab0fc2680c5`

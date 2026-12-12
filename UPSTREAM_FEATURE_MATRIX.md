@@ -755,9 +755,15 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
   compatible admission boundary before offering this workflow in Spark.
   [Upstream release scope](https://github.com/ChupathingyCE/chupathingyce/releases/tag/v0.9.2c).
 - No compatible dual-wield or allied weapon exchange implementation was
-  identified in the inspected native inventory and interaction paths.
-  Keep world pickup and script-owned equipment changes as distinct
-  capabilities.
+  identified in the inspected upstream inventory and interaction paths.
+  Forerunner now supports opt-in allied exchange through its existing
+  held-action offer, native inventory and weapon ready transition.
+  [Verification](TEST_EVIDENCE.md#native-allied-weapon-exchange).
+- Chupathingy [fb4c3252](https://github.com/ChupathingyCE/chupathingyce/commit/fb4c3252d95162f9316088a16ca4e9866b4e8d82)
+  supplies the wind-palette transition fix now integrated in Forerunner.
+  A new BSP can have fewer palette entries or an entry with no wind tag.
+  Pending the next wind tick, those cases return still air through the
+  native sampler.
 - OpenCE [8bc7401d](https://github.com/OpenCommunityEdition/OpenCE/commit/8bc7401d7e4b06b03b5090a2f54e84ff537b5400)
   supplies the current-weapon parent check now integrated in
   `unit_ready_desired_weapon`. Retaining a stale slot can no longer stow a
