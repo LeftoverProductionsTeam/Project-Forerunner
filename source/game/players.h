@@ -480,6 +480,7 @@ unsigned long const *players_get_combined_pvs(
 
 void player_control_fix_for_loaded_game_state(void);
 
+boolean player_activate_extraction_powerup(long player_index, boolean camouflage);
 void player_handle_powerup_minor(
 	long player_index,
 	short powerup_index,

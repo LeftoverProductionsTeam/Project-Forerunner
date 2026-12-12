@@ -108,7 +108,8 @@ enum extraction_terminal_action
 	_extraction_terminal_supply_buy,
 	_extraction_terminal_supply_cancel,
 	_extraction_terminal_deploy_unarmed, _extraction_terminal_deploy_one,
-	_extraction_terminal_squad
+	_extraction_terminal_squad,
+	_extraction_terminal_field_weapon, _extraction_terminal_field_powerup, _extraction_terminal_field_evac
 };
 enum { EXTRACTION_SUPPLY_PRODUCTS = 3, EXTRACTION_TERMINAL_SQUADS = 32 };
 struct extraction_supply_product
@@ -137,7 +138,8 @@ struct extraction_terminal_view
 {
 	unsigned long generation, credits;
 	short count, grenades[2], overshields, camouflage;
-	boolean overshields_enabled;
+	boolean overshields_enabled, field_air, field_ground;
+	char const *field_objective;
 	boolean supply_available, supply_pending, supply_owned;
 	char const *supply_status;
 	long supply_rocket_definition;

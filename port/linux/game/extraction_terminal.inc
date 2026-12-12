@@ -27,11 +27,15 @@ enum extraction_terminal_tab
 {
 	_extraction_tab_stash, _extraction_tab_loadout, _extraction_tab_deploy, _extraction_tab_report, _extraction_tab_store,
 	_extraction_tab_inventory, _extraction_tab_squad,
-	NUMBER_OF_EXTRACTION_TABS
+	NUMBER_OF_EXTRACTION_TABS, _extraction_tab_evac = NUMBER_OF_EXTRACTION_TABS
 };
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_purchase, _extraction_page_deploy, _extraction_page_carried };
 
 static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLY STORE", "INVENTORY", "SQUAD" };
+static char const *const extraction_field_tabs[] = { "INVENTORY", "OBJECTIVES", "SUPPLIES", "EVACUATION" };
+static short const extraction_field_tab_ids[] = {
+	_extraction_tab_inventory, _extraction_tab_squad, _extraction_tab_store, _extraction_tab_evac
+};
 static char const *const extraction_terminal_actions[] = { "Withdraw", "Set primary", "Set secondary", "Sell" };
 static struct
 {
@@ -213,6 +217,25 @@ static void extraction_panel_tab(short tab)
 	extraction_panel.message = NULL;
 }
 
+static boolean extraction_panel_in_field(void)
+{
+	return extraction_panel.control == NONE;
+}
+
+static short extraction_panel_tab_index(void)
+{
+	short index;
+	if (!extraction_panel_in_field()) return extraction_panel.tab;
+	for (index = 0; index < NUMBEROF(extraction_field_tab_ids); index++)
+		if (extraction_field_tab_ids[index] == extraction_panel.tab) return index;
+	return 0;
+}
+
+static void extraction_panel_move_to_tab(short index)
+{
+	extraction_panel_tab(extraction_panel_in_field() ? extraction_field_tab_ids[index] : index);
+}
+
 static short extraction_panel_supply_rows(void)
 {
 	/* Keep row positions stable when a delivery settles with the panel open. */
@@ -235,6 +258,7 @@ static short extraction_panel_count(void)
 	if (extraction_panel.tab == _extraction_tab_stash)
 		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
+	if (extraction_panel.tab == _extraction_tab_evac) return 2;
 	if (extraction_panel.tab == _extraction_tab_squad) return extraction_panel.view.squad_count;
 	if (extraction_panel.tab == _extraction_tab_store) return extraction_panel_supply_rows() + extraction_panel.sale_count;
 	return 0;
@@ -342,10 +366,20 @@ static void extraction_panel_choose(void)
 	}
 	else if (extraction_panel.tab == _extraction_tab_squad)
 		extraction_panel_apply(_extraction_terminal_squad, extraction_panel.view.squads[row], NONE);
+	else if (extraction_panel.tab == _extraction_tab_evac)
+		extraction_panel_apply(_extraction_terminal_field_evac, row, NONE);
 	else if (extraction_panel_shows_carried())
 	{
 		struct extraction_carried_view const *carried = &extraction_panel.view.carried;
-		if (row < carried->count)
+		if (extraction_panel_in_field())
+		{
+			if (row < carried->count)
+				extraction_panel_apply(_extraction_terminal_field_weapon, carried->items[row].object, NONE);
+			else if (row >= carried->count + 2)
+				extraction_panel_apply(_extraction_terminal_field_powerup, row - carried->count, NONE);
+			else extraction_panel.message = "Use the native grenade controls.";
+		}
+		else if (row < carried->count)
 			extraction_panel_apply(_extraction_terminal_deposit_selected, carried->items[row].object, NONE);
 		else if (row >= carried->count + 2)
 			extraction_panel_apply(_extraction_terminal_deposit_powerup, NONE, row - carried->count);
@@ -415,8 +449,11 @@ static void extraction_panel_process(void)
 		extraction_panel_close();
 	else if (extraction_panel.page == _extraction_page_list &&
 		(pressed & (GUIDE_INPUT_LEFT_BUMPER | GUIDE_INPUT_RIGHT_BUMPER | GUIDE_INPUT_LEFT | GUIDE_INPUT_RIGHT)))
-		extraction_panel_tab((extraction_panel.tab + NUMBER_OF_EXTRACTION_TABS +
-			((pressed & (GUIDE_INPUT_RIGHT_BUMPER | GUIDE_INPUT_RIGHT)) ? 1 : -1)) % NUMBER_OF_EXTRACTION_TABS);
+		{
+		short count = extraction_panel_in_field() ? NUMBEROF(extraction_field_tabs) : NUMBER_OF_EXTRACTION_TABS;
+		extraction_panel_move_to_tab((extraction_panel_tab_index() + count +
+			((pressed & (GUIDE_INPUT_RIGHT_BUMPER | GUIDE_INPUT_RIGHT)) ? 1 : -1)) % count);
+	}
 	else if (pressed & (GUIDE_INPUT_UP | GUIDE_INPUT_DOWN | GUIDE_INPUT_LEFT_TRIGGER | GUIDE_INPUT_RIGHT_TRIGGER))
 		extraction_panel_step((pressed & (GUIDE_INPUT_UP | GUIDE_INPUT_LEFT_TRIGGER) ? -1 : 1) *
 			(pressed & (GUIDE_INPUT_LEFT_TRIGGER | GUIDE_INPUT_RIGHT_TRIGGER) ? EXTRACTION_PANEL_VISIBLE : 1));
@@ -436,10 +473,10 @@ static void extraction_panel_pointer(struct halo_ui_pointer const *pointer)
 	{
 		if (extraction_panel.page == _extraction_page_list &&
 			y >= EXTRACTION_PANEL_TABS && y < EXTRACTION_PANEL_TABS + 19)
-			for (tab = 0; tab < NUMBER_OF_EXTRACTION_TABS; tab++)
+			for (tab = 0; tab < (extraction_panel_in_field() ? NUMBEROF(extraction_field_tabs) : NUMBER_OF_EXTRACTION_TABS); tab++)
 				if (x >= extraction_panel.tab_starts[tab] && x < extraction_panel.tab_ends[tab])
 				{
-					extraction_panel_tab(tab);
+					extraction_panel_move_to_tab(tab);
 					return;
 				}
 		if (x < EXTRACTION_PANEL_LEFT || x >= EXTRACTION_PANEL_RIGHT || y < EXTRACTION_PANEL_LIST) return;
@@ -479,11 +516,14 @@ static void extraction_panel_render(void)
 	ui_style_theme(UI_THEME_BLUE);
 	ui_style_clock((unsigned int)system_milliseconds());
 	ui_style_panel(EXTRACTION_PANEL_X, EXTRACTION_PANEL_Y, EXTRACTION_PANEL_WIDTH, EXTRACTION_PANEL_HEIGHT, 1.f);
-	ui_style_text(UI_TEXT_TITLE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_Y + 9, UI_ALIGN_LEFT, "EXTRACTION TERMINAL");
+	ui_style_text(UI_TEXT_TITLE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_Y + 9, UI_ALIGN_LEFT,
+		extraction_panel_in_field() ? "FIELD KIT" : "EXTRACTION TERMINAL");
 	snprintf(info, sizeof(info), "%lu CREDITS", view->credits);
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_Y + 15, UI_ALIGN_RIGHT, info);
 	ui_style_tabs(EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_TABS, 19,
-		extraction_terminal_tabs, NUMBER_OF_EXTRACTION_TABS, extraction_panel.tab, "Q", "E",
+		extraction_panel_in_field() ? extraction_field_tabs : extraction_terminal_tabs,
+		extraction_panel_in_field() ? NUMBEROF(extraction_field_tabs) : NUMBER_OF_EXTRACTION_TABS,
+		extraction_panel_tab_index(), "Q", "E",
 		extraction_panel.tab_starts, extraction_panel.tab_ends);
 	if (extraction_panel.page == _extraction_page_deploy)
 		snprintf(info, sizeof(info), "%s", extraction_panel.deploy_action == _extraction_terminal_deploy ?
@@ -506,7 +546,11 @@ static void extraction_panel_render(void)
 		snprintf(info, sizeof(info), "%.27s / %.27s", view->primary[0] ? view->primary : "Carried gear",
 			view->secondary[0] ? view->secondary : "Empty");
 	else if (extraction_panel_shows_carried())
-		snprintf(info, sizeof(info), "Choose one carried item to bank");
+		snprintf(info, sizeof(info), "%s",
+			extraction_panel_in_field() ? "Select a carried weapon or powerup" : "Choose one carried item to bank");
+	else if (extraction_panel.tab == _extraction_tab_evac ||
+		(extraction_panel_in_field() && extraction_panel.tab == _extraction_tab_squad))
+		snprintf(info, sizeof(info), "%s", view->field_objective);
 	else if (extraction_panel.tab == _extraction_tab_stash)
 		snprintf(info, sizeof(info), "%d / %d weapons | %d frag | %d plasma", view->count, (int)NUMBEROF(view->items),
 			view->grenades[0], view->grenades[1]);
@@ -586,12 +630,20 @@ static void extraction_panel_render(void)
 			label = squad == view->selected_squad ? "Leave squad" : "Join squad";
 			snprintf(details, sizeof(details), "Squad %02d", squad + 1);
 		}
+		else if (extraction_panel.tab == _extraction_tab_evac)
+		{
+			label = row ? "Request ground evacuation" : "Call emergency aircraft";
+			available = row ? view->field_ground : view->field_air;
+			if (!available) snprintf(details, sizeof(details), "Unavailable here");
+		}
 		else if (extraction_panel_shows_carried() && row >= view->carried.count)
 		{
 			short type = row - view->carried.count;
 			short carried = type == 3 ? view->carried.camouflage : type == 2 ? view->carried.overshields : view->carried.grenades[type];
 			if (type < 2) definition = type ? EXTRACTION_ICON_PLASMA : EXTRACTION_ICON_FRAG;
-			label = type == 3 ? "Deposit one camo charge" : type == 2 ? "Deposit one overshield" : type ? "Deposit one plasma grenade" : "Deposit one frag grenade";
+			if (extraction_panel_in_field())
+				label = type == 3 ? "Activate camouflage" : type == 2 ? "Activate overshield" : type ? "Plasma grenade" : "Frag grenade";
+			else label = type == 3 ? "Deposit one camo charge" : type == 2 ? "Deposit one overshield" : type ? "Deposit one plasma grenade" : "Deposit one frag grenade";
 			snprintf(details, sizeof(details), "%d carried", carried);
 			available = carried > 0;
 		}
@@ -637,6 +689,7 @@ static void extraction_panel_render(void)
 			status = view->supply_status ? view->supply_status :
 				view->supply_pending ? "Faction supply flight in progress." :
 				view->supply_available ? "Collect deliveries at your faction cargo pad." :
+				extraction_panel_in_field() ? "No supply flight is configured for this faction." :
 				"Bank a recovered weapon to sell it here.";
 	}
 	if (status) ui_style_text(UI_TEXT_LINE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_STATUS, UI_ALIGN_LEFT, status);

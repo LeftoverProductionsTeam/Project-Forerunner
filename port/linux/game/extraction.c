@@ -3868,6 +3868,22 @@ wchar_t const *extraction_control_prompt(long control_index)
 }
 
 #if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
+static long extraction_field_route(struct extraction_run const *run, struct player_datum const *player, boolean ground);
+static boolean extraction_control_use(long control_index, long unit_index, boolean field_binding);
+
+static boolean extraction_field_player_ready(struct extraction_run const *run, struct player_datum const *player)
+{
+	struct unit_datum const *unit;
+	if ((run->phase != _extraction_deployed && run->phase != _extraction_activating && run->phase != _extraction_ready) ||
+		!extraction_call_owner_current(run, player) || extraction_at_hub(player->unit_index)) return FALSE;
+	unit = object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
+	return unit && unit->unit.player_index == run->player && unit->object.parent_object_index == NONE &&
+		extraction_faction((short)player->team_index) != NONE &&
+		extraction_faction((short)player->team_index) == extraction_faction(unit->object.owner_team_index) &&
+		!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && !extraction_unit_pending_death(unit) &&
+		!extraction_medical_incapacitated(player->unit_index);
+}
+
 static struct extraction_run *extraction_terminal_run(long player_index, long unit_index, long control_index)
 {
 	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
@@ -3883,8 +3899,11 @@ static struct extraction_run *extraction_terminal_run(long player_index, long un
 		return NULL;
 	player = player_try_and_get(player_index);
 	if (!player || player->quit_out_of_game || player->local_player_index != 0 ||
-		player->unit_index != unit_index || player->action_result != _player_action_result_touch_device ||
-		player->action_object_index != control_index)
+		player->unit_index != unit_index) return NULL;
+	run = &extraction_runs[slot];
+	if (control_index == NONE)
+		return extraction_owns_map() && run->player == player_index && extraction_field_player_ready(run, player) ? run : NULL;
+	if (player->action_result != _player_action_result_touch_device || player->action_object_index != control_index)
 		return NULL;
 	unit = object_try_and_get_and_verify_type(unit_index, _object_mask_biped);
 	control = object_try_and_get_and_verify_type(control_index, _object_mask_control);
@@ -3903,7 +3922,6 @@ static struct extraction_run *extraction_terminal_run(long player_index, long un
 			!extraction_in_faction_hub(faction, unit_index)) return NULL;
 	}
 	else if (name != extraction.loadout_name) return NULL;
-	run = &extraction_runs[slot];
 	if (run->player != player_index || !run->gear.opened || run->gear.record.phase != _gear_idle ||
 		(run->phase != _extraction_hub && run->phase != _extraction_lost && run->phase != _extraction_returned) ||
 		extraction_resolve_owner(player, player_index, owner) || memcmp(run->owner, owner, GEAR_ID_BYTES))
@@ -3929,11 +3947,24 @@ static void extraction_terminal_wallet_view(struct extraction_run *run, struct e
 	view->supply_owned = view->supply_pending && extraction_supply_buyer(order, faction) == run;
 }
 
+static void extraction_terminal_field_status(struct extraction_run const *run, struct player_datum const *player,
+	struct extraction_terminal_view *view)
+{
+	view->field_ground = extraction_field_route(run, player, TRUE) != NONE;
+	view->field_air = extraction_field_route(run, player, FALSE) != NONE;
+	view->field_objective = run->phase == _extraction_ready ?
+		(run->ground_evacuation ? "Return to base to bank your gear." : "Board your evacuation aircraft.") :
+		run->phase == _extraction_activating ? "Hold the evacuation zone." :
+		extraction_squad_objectives_ready(run) ? "Objectives ready. Proceed to an evacuation zone." :
+		"Complete your squad's objective before extracting.";
+}
+
 boolean extraction_terminal_read_wallet(long player, long unit, long control, struct extraction_terminal_view *view)
 {
 	struct extraction_run *run = extraction_terminal_run(player, unit, control);
 	if (!run || view->generation != run->gear.record.generation) return FALSE;
 	extraction_terminal_wallet_view(run, view);
+	if (control == NONE) extraction_terminal_field_status(run, player_get(player), view);
 	return TRUE;
 }
 
@@ -3943,6 +3974,17 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	struct game_modes_inventory loadout;
 	short index, faction;
 	if (!run) return FALSE;
+	if (control == NONE)
+	{
+		view->generation = run->gear.record.generation;
+		extraction_terminal_wallet_view(run, view);
+		extraction_terminal_field_status(run, player_get(player), view);
+		view->count = view->report_pages = view->squad_count = 0;
+		view->overshields_enabled = TRUE;
+		extraction_carried_read(run, unit, &view->carried);
+		view->supply_rocket_definition = view->supply_available ? extraction_supply_definition(1) : NONE;
+		return TRUE;
+	}
 	faction = extraction_faction((short)player_get(player)->team_index);
 	view->squad_count = 0;
 	view->selected_squad = run->squad;
@@ -3994,8 +4036,38 @@ char const *extraction_terminal_apply(long player, long unit, long control, unsi
 	enum extraction_terminal_action action, long index, short grenade_type)
 {
 	struct extraction_run *run = extraction_terminal_run(player, unit, control);
-	return run ? extraction_apply_gear_action(run, unit, generation, action, index, grenade_type) :
-		"Terminal unavailable. Gear kept.";
+	if (!run) return "Terminal unavailable. Gear kept.";
+	if (control != NONE) return extraction_apply_gear_action(run, unit, generation, action, index, grenade_type);
+	if (run->gear.record.generation != generation) return "Inventory changed. Review the updated list.";
+	if (action == _extraction_terminal_supply_buy || action == _extraction_terminal_supply_cancel)
+		return extraction_supply_action(run, extraction_faction((short)player_get(player)->team_index),
+			action == _extraction_terminal_supply_cancel, index);
+	if (action == _extraction_terminal_field_weapon)
+	{
+		struct unit_datum *body = unit_get(unit);
+		short slot;
+		for (slot = 0; slot < NUMBEROF(body->unit.weapon_object_indices); slot++)
+			if (index != NONE && body->unit.weapon_object_indices[slot] == index && unit_can_use_weapon(unit, index))
+			{
+				body->unit.desired_weapon_index = slot;
+				return "Weapon selected.";
+			}
+		return "Carried weapon unavailable.";
+	}
+	if (action == _extraction_terminal_field_powerup)
+		return (index == 2 || index == 3) && player_activate_extraction_powerup(player, index == 3) ?
+			"Powerup activated." : "Powerup unavailable.";
+	if (action == _extraction_terminal_field_evac && (index == 0 || index == 1))
+	{
+		long call = extraction_field_route(run, player_get(player), index == 1);
+		if (call != NONE && !extraction_control_use(call, unit, TRUE))
+		{
+			control_apply_touch_effect(call);
+			return "Evacuation requested.";
+		}
+		return "Evacuation unavailable. Check the objective and call zone.";
+	}
+	return "Use your base terminal for banking and deployment.";
 }
 #endif
 
@@ -4329,6 +4401,18 @@ static long extraction_field_call(short name, boolean present)
 		device_can_change_position_via_binding(object) && !device_can_change_position(object) ? object : NONE;
 }
 
+static long extraction_field_route(struct extraction_run const *run, struct player_datum const *player, boolean ground)
+{
+	short faction = extraction_faction((short)player->team_index);
+	if (!VALID_INDEX(faction, 2) || !extraction_squad_objectives_ready(run)) return NONE;
+	if (ground)
+		return extraction.field_use_ground[faction] && run->phase == _extraction_deployed ?
+			extraction_field_call(extraction.ground_calls[faction], extraction_at_ground_zone(faction, player->unit_index)) : NONE;
+	return extraction.field_use_air[faction] && (run->phase == _extraction_deployed ||
+		(run->phase == _extraction_ready && !run->ground_evacuation)) ?
+		extraction_field_call(extraction.dropship_activate_names[faction], extraction_at_call_zone(faction, player->unit_index)) : NONE;
+}
+
 static boolean extraction_field_calls_apply(struct extraction_run *run, struct player_datum const *player,
 	unsigned long control_flags)
 {
@@ -4349,12 +4433,8 @@ static boolean extraction_field_calls_apply(struct extraction_run *run, struct p
 		(run->phase == _extraction_deployed || (run->phase == _extraction_ready && !run->ground_evacuation)) &&
 		extraction_squad_objectives_ready(run))
 	{
-		if (extraction.field_use_ground[faction] && run->phase == _extraction_deployed)
-			ground = extraction_field_call(extraction.ground_calls[faction],
-				extraction_at_ground_zone(faction, player->unit_index));
-		if (extraction.field_use_air[faction])
-			air = extraction_field_call(extraction.dropship_activate_names[faction],
-				extraction_at_call_zone(faction, player->unit_index));
+		ground = extraction_field_route(run, player, TRUE);
+		air = extraction_field_route(run, player, FALSE);
 	}
 	offers = (air != NONE ? 1 : 0) | (ground != NONE ? 2 : 0);
 	if (run->field_call_offers != offers)
@@ -4381,15 +4461,30 @@ boolean extraction_field_input(long player_index, unsigned long control_flags)
 	struct extraction_run *run;
 	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
 
-	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs)) || !extraction.separate_hubs ||
-		game_connection() != _game_connection_network_server || !global_scenario ||
-		global_scenario->type != _scenario_type_multiplayer || extraction.suspended ||
-		!(extraction.field_use_air[0] || extraction.field_use_air[1] ||
-		  extraction.field_use_ground[0] || extraction.field_use_ground[1]) ||
-		cinematic_in_progress() || !extraction_owns_map()) return FALSE;
+	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs)) || game_connection() == _game_connection_network_client ||
+		!extraction.bound || !extraction.admitted || extraction.survival || extraction.suspended ||
+		cinematic_in_progress()) return FALSE;
 	player = player_try_and_get(player_index);
 	run = &extraction_runs[slot];
 	if (!player || player->quit_out_of_game || run->player != player_index) return FALSE;
+#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
+	if (player->local_player_index == 0 && TEST_FLAG(control_flags, _unit_control_action_bit) &&
+		update_client_loadout_modifier_held(player_index) && player->action_object_index == NONE &&
+		extraction_owns_map() && extraction_field_player_ready(run, player))
+	{
+		if (run->field_use_held || ui_widget_request_extraction_terminal(player_index, player->unit_index, NONE, FALSE))
+		{
+			run->field_use_held = TRUE;
+			return TRUE;
+		}
+	}
+#endif
+	if (!(extraction.field_use_air[0] || extraction.field_use_air[1] ||
+		  extraction.field_use_ground[0] || extraction.field_use_ground[1]) || !extraction_owns_map())
+	{
+		if (!TEST_FLAG(control_flags, _unit_control_action_bit)) run->field_use_held = FALSE;
+		return FALSE;
+	}
 	return extraction_field_calls_apply(run, player, control_flags);
 }
 
@@ -4945,6 +5040,10 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			run->field_exit_notice_sent = TRUE;
 			run->field_reached = TRUE;
 			extraction_tell(run, "ON FOOT | Complete your objectives. Wait for the evacuation prompt.");
+#if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
+			if (run->local_player == 0)
+				extraction_tell(run, "FIELD KIT | Reload/Light + Action with no object selected.");
+#endif
 		}
 		/* Revoke a published notice immediately when the native gate closes. */
 		run->field_exit_ready = exit_ready;

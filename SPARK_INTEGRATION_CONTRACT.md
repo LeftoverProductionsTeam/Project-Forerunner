@@ -345,10 +345,23 @@ enforces native mission, faction, volume, power and one-use checks.
 Keep legacy UI control rows and their script identities until the
 corrected integrated candidate proves the replacement flow. This
 contract removes the need to target a model and retains the native
-objects required by scripts. Field supply ordering still needs a
-player-facing order action. Current orders deliver cargo to the existing
-faction pad and are placed through the base terminal. Passenger travel
-needs its own authored route receipts and runtime fare transaction.
+objects required by scripts. Source admission reads the automatic
+native control row, tag type, trigger, placement and groups. It does
+not require a model, collision model or animation graph reference.
+Use a private duplicate control tag for a model-free binding; retain
+its native placement and group definitions and verify its live datum,
+native group effect and zone/BSP ownership on the compiled pair.
+Keep models and collision on both visible faction anchors.
+
+The local first player can open Field Kit with Reload/Light + Action
+on foot outside the hub with no object selected. The panel shows carried
+weapons and ammunition, grenades, powerups, objective status and
+available evacuation. It can select a carried weapon, use a powerup,
+order or cancel cargo at the existing faction cargo pad, and dispatch
+opted-in ground and emergency calls in their zones. Base stash and
+settlement remain separate transactions. Guest field actions still use
+the existing native inputs. Passenger travel needs its own authored
+route receipts and runtime fare transaction.
 
 For paid Pelican rides, export a reachable pickup, named destination
 and native landed, boarded, arrived and abort signals. Retain stock

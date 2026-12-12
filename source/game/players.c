@@ -5094,6 +5094,26 @@ boolean player_handle_powerup(
 	return TRUE;
 }
 
+boolean player_activate_extraction_powerup(long player_index, boolean camouflage)
+{
+	struct player_datum *player = player_try_and_get(player_index);
+	if (!player) return FALSE;
+	if (!camouflage)
+	{
+		if (!extraction_overshield_activate(player_index)) return FALSE;
+		player_over_shield_screen_effect(player_index);
+	}
+	else
+	{
+		if (!extraction_camouflage_use(player_index, FALSE) ||
+			player->powerup_durations[_player_powerup_active_camouflage] ||
+			!player_handle_powerup(player_index, _player_powerup_active_camouflage, 45 * TICKS_PER_SECOND)) return FALSE;
+		extraction_camouflage_use(player_index, TRUE);
+		player_active_camo_screen_effect(player_index);
+	}
+	return TRUE;
+}
+
 void player_handle_powerup_minor(
 	long player_index,
 	short powerup_type,
@@ -6223,19 +6243,9 @@ void players_update_before_game(
 						 (TEST_FLAG(action->control_flags, UNIT_CONTROL_PORT_ACTION_ONLY_BIT) &&
 						  !TEST_FLAG(action->control_flags, _unit_control_action_bit))))
 					{
-						if (extraction_overshield_activate(iterator.datum_index))
-						{
+						if (player_activate_extraction_powerup(iterator.datum_index, FALSE) ||
+							player_activate_extraction_powerup(iterator.datum_index, TRUE))
 							SET_FLAG(action->control_flags, _unit_control_use_equipment_bit, FALSE);
-							player_over_shield_screen_effect(iterator.datum_index);
-						}
-						else if (extraction_camouflage_use(iterator.datum_index, FALSE) &&
-							!player->powerup_durations[_player_powerup_active_camouflage] &&
-							player_handle_powerup(iterator.datum_index, _player_powerup_active_camouflage, 45 * TICKS_PER_SECOND))
-						{
-							extraction_camouflage_use(iterator.datum_index, TRUE);
-							SET_FLAG(action->control_flags, _unit_control_use_equipment_bit, FALSE);
-							player_active_camo_screen_effect(iterator.datum_index);
-						}
 						else if (TEST_FLAG(action->control_flags, UNIT_CONTROL_PORT_ACTION_ONLY_BIT) &&
 							!TEST_FLAG(action->control_flags, _unit_control_action_bit))
 							SET_FLAG(action->control_flags, _unit_control_use_equipment_bit, FALSE);

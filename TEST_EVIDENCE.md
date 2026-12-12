@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## Extraction Field Kit
+
+Windows64 build 59a52ead compiled the local field version of the
+Extraction panel. Eight focused harness checks passed. The new
+case covers opening once per press, carried-only inventory, native
+weapon selection, a carried consumable, rejection of field banking
+and loss of access on death. Existing checks cover opted-in field
+calls and cargo settlement on the active wallet. Controller/UI play
+and both-faction mission acceptance await Spark's exact compiled pair.
+
 ## In-zone native evacuation actions
 
 Windows64 build 8d9bf5dc and seven focused harness checks passed.

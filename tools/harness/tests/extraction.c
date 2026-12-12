@@ -11,6 +11,8 @@
 #endif
 #define valid_real(x) isfinite(x)
 #define HALO_GAME_BROWSER 1
+#define HALO_GUIDE 1
+static int field_panel_requests;
 #define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 16
 #define HALO_PORT_MAXIMUM_NETWORK_MACHINES 16
 #define MAXIMUM_NUMBER_OF_LOCAL_PLAYERS 4
@@ -610,7 +612,19 @@ static void ai_erase(long row,long platoon,long squad,boolean immediate)
  CHECK(row>=0&&row<2&&platoon==NONE&&squad==NONE&&immediate,"unsafe takeover erase");
  rival_erased[row]++;rival_alive[row]=0;
 }
+boolean ui_widget_request_extraction_terminal(long player, long unit, long control, boolean store)
+{
+ if(control!=NONE)return FALSE;
+ field_panel_requests++;
+ return TRUE;
+}
+boolean player_activate_extraction_powerup(long player_index, boolean camouflage);
 #include "extraction.inc"
+boolean player_activate_extraction_powerup(long player_index, boolean camouflage)
+{
+ return camouflage ? extraction_camouflage_use(player_index,TRUE) : extraction_overshield_activate(player_index);
+}
+
 #define vehicle_datum unit_datum
 #include "vehicle_brake.inc"
 #undef vehicle_datum
@@ -1092,6 +1106,37 @@ int main(int argc,char **argv)
   units[0].object.parent_object_index=NONE;
   extraction_update_guidance(host,&players[0]);
   CHECK(hud_ground_flag==2&&host->resupply_visited,"field disembark did not resume walking guidance");
+  return 0;
+ }
+ if(!strcmp(case_name,"field-kit")) {
+  struct extraction_terminal_view view={0};
+  struct extraction_run *host=run(0);
+  unsigned long use=FLAG(_unit_control_action_bit);
+  long first, second;
+  touch(0,0);
+  players[0].team_index=units[0].object.owner_team_index=_game_team_human;
+  players[0].action_result=_player_action_result_reload;players[0].action_object_index=NONE;
+  CHECK(!extraction_terminal_active(player_handles[0],unit_handles[0],NONE),"field kit opened at the hub");
+  units[0].object.position.x=20.f;
+  first=pickup(0,1);second=pickup(0,2);
+  input_queues[0].latched_control_flags=FLAG(_unit_control_integrated_light_bit);
+  CHECK(extraction_field_input(player_handles[0],use)&&field_panel_requests==1,"field chord did not request the local panel");
+  CHECK(extraction_field_input(player_handles[0],use)&&field_panel_requests==1,"held field chord reopened the panel");
+  CHECK(extraction_terminal_read(player_handles[0],unit_handles[0],NONE,&view)&&
+   view.carried.count==2&&!view.count,"field read exposed banked equipment or missed carried weapons");
+  CHECK(strstr(extraction_terminal_apply(player_handles[0],unit_handles[0],NONE,view.generation,
+   _extraction_terminal_field_weapon,second,NONE),"selected")&&units[0].unit.desired_weapon_index==1,
+   "field selection did not select a carried native weapon");
+  CHECK(strstr(extraction_terminal_apply(player_handles[0],unit_handles[0],NONE,view.generation,
+   _extraction_terminal_deposit,NONE,NONE),"base terminal")&&weapon_try_and_get(first)&&weapon_try_and_get(second),
+   "field kit allowed remote banking");
+  host->overshield_body=unit_handles[0];host->camouflage=1;
+  units[0].object.maximum_shield_vitality=1.f;
+  CHECK(strstr(extraction_terminal_apply(player_handles[0],unit_handles[0],NONE,view.generation,
+   _extraction_terminal_field_powerup,3,NONE),"activated")&&!host->camouflage,
+   "field kit did not apply its carried powerup");
+  units[0].object.damage_flags=FLAG(_object_dead_bit);
+  CHECK(!extraction_terminal_active(player_handles[0],unit_handles[0],NONE),"dead player retained field kit authority");
   return 0;
  }
  if(!strcmp(case_name,"regional-air-action")) {
