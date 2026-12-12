@@ -2046,6 +2046,20 @@ guest's native stash expires on disconnect or at match end.
 
 ## Extraction supply store on the MegaWorld aircraft handoff
 
+A Warthog ordered at the faction Store can now finish delivery after the
+buyer starts deployment. The order still belongs to the same player and
+uses the authored cargo pad. The host charges once at release and removes
+the payload if the wallet write fails.
+
+The 497 Extraction and gear checks passed, plus a negative control
+that restores the old hub-only release check and fails the new case.
+Incremental Win64 build 6aa999b2 passed. In a headless LAN smoke, both
+peers loaded the pinned combined cache e7d1e447 / bbf3f4f0 and sampled
+both player bodies. That map load used Slayer setup. Paid delivery after
+deployment and occupied evacuation through banking still need a native
+Extraction replay on the combined pair. Supply routes currently end at
+the faction cargo pads. Field delivery needs a safe authored destination.
+
 The matching Spark `dde3710e7` map and `47d65936` receipt are in Latest
 alongside the existing MegaWorld preview. Private LAN tests used ordinary
 terminal controls and isolated, seeded wallets. UNSC paid 25 credits for one

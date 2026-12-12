@@ -111,7 +111,9 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
     return tuple(files)
 
 
-@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-client-prompts', 'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',
+@pytest.mark.parametrize('case', ['loop', 'mode-isolation', 'gear-bank', 'gear-bank-sale', 'gear-deposit-one', 'gear-overshield', 'gear-hud-guest', 'gear-hud-split', 'gear-faction-terminal', 'gear-client-prompts',
+                                 'supply-release-deployed', 'supply-release-debit-failed',
+                                 'loadout-choice', 'loadout-secondary', 'loadout-secondary-pending', 'loadout-secondary-unavailable', 'loadout-secondary-release', 'stash-discard', 'discard-pending', 'discard-state', 'discard-identity',
                                  'notice-complete', 'notice-routing', 'notice-controller', 'notice-broadcast', 'notice-fallback',
                                  'battery-stash', 'stowed-loop', 'stowed-owner', 'stowed-ground', 'stowed-unmarked', 'stowed-nonplayer', 'stowed-parent',
                                  'biped-first', 'biped-second', 'biped-survival',
@@ -145,6 +147,15 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
 def test_extraction_workflow(case):
     status, output = run(build('extraction', generated()), case)
     assert status == 0, output
+
+
+def test_supply_release_regression_rejects_hub_only_wallet_check():
+    files = tuple((name, mutated(source, 'gear_can_spend_credits(&run->gear, price)',
+                                  'gear_ready_at_hub(&run->gear) && run->gear.record.credits >= price'))
+                  if name == 'extraction.inc' else (name, source)
+                  for name, source in generated())
+    status, output = run(build('extraction', files), 'supply-release-deployed')
+    assert status == CHECK_FAILED and 'cargo release did not attempt Warthog placement' in output
 
 
 def test_survival_opening():

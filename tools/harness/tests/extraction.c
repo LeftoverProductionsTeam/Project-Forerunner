@@ -154,11 +154,16 @@ static struct hs_script transport_scripts[3];
 static short completion_wakes, transport_wakes[2], transport_aborts[2];
 static struct hs_script squad_scripts[6];
 static short squad_wakes[2], squad_aborts[2], squad_begins[2];
-/* These fixtures do not author supply flight scripts or globals. */
+static boolean supply_fixture, supply_inbound;
 static short hs_find_script_by_name(char const *name) {(void)name;return NONE;}
-static short hs_runtime_port_scenario_boolean(char const *name) {(void)name;return NONE;}
+static short hs_runtime_port_scenario_boolean(char const *name)
+{return supply_fixture&&!strcmp(name,"supply_unsc_busy")?supply_inbound:NONE;}
 static boolean hs_scenario_script_disabled(short index) {(void)index;return FALSE;}
-static boolean hs_evaluate_by_name(char const *name) {(void)name;return FALSE;}
+static boolean hs_evaluate_by_name(char const *name)
+{
+ if(!supply_fixture||strcmp(name,"supply_unsc_dispatch"))return FALSE;
+ supply_inbound=TRUE;return TRUE;
+}
 static boolean hs_wake_by_name(char const *name)
 {
  if(!strcmp(name,"forerunner_pelican_complete"))transport_wakes[0]++;
@@ -272,7 +277,8 @@ static long tag_loaded(long group,char const *path)
 { long tag=group==CONTROL_DEFINITION_TAG ? (!strcmp(path,tag_get_name(99))?99:NONE) :
   group==BIPED_DEFINITION_TAG ? (!strcmp(path,tag_get_name(4))?4:!strcmp(path,tag_get_name(5))?5:NONE) :
   !strcmp(path,tag_get_name(1)) ? 1 : !strcmp(path,tag_get_name(2)) ? 2 : NONE;
- if(group==VEHICLE_DEFINITION_TAG)tag=!strcmp(path,"vehicles\\pelican")?90:NONE;
+ if(group==VEHICLE_DEFINITION_TAG)
+  tag=!strcmp(path,"vehicles\\pelican")?90:supply_fixture&&!strcmp(path,"vehicles\\warthog\\mp_warthog")?92:NONE;
  return tag==missing_tag ? NONE : tag; }
 static struct weapon_definition *weapon_definition_get(long tag) { return &weapon_tag; }
 static struct game_globals *scenario_get_game_globals(void) { return &globals; }
@@ -476,19 +482,25 @@ struct collision_bsp {short dummy;};
 struct collision_bsp_test_vector_result {real t;};
 struct structure_bsp {short bsp;struct tag_block collision_bsp;};
 static struct structure_bsp fixture_hub_geometry={.bsp=10};
+static struct collision_bsp supply_floor;
+static struct structure_bsp const supply_geometry={.bsp=0,.collision_bsp={1,&supply_floor}};
 static boolean collision_bsp_test_vector(unsigned long flags,struct collision_bsp const *bsp,
  short breakable_count,byte const *breakable_flags,real_point3d const *point,real_vector3d const *direction,
  real limit,struct collision_bsp_test_vector_result *result)
 {
- (void)flags;(void)bsp;(void)breakable_count;(void)breakable_flags;(void)point;(void)direction;(void)limit;(void)result;
- return FALSE;
+ (void)flags;(void)breakable_count;(void)breakable_flags;(void)point;(void)direction;(void)limit;
+ if(bsp!=&supply_floor)return FALSE;
+ result->t=0.125f;return TRUE;
 }
 static boolean body_region_loaded;
 static unsigned long players_occupied_regional_bsps(void) {return body_region_loaded?FLAG(10):0;}
 static short body_created_bsp=NONE, weapon_created_bsp=NONE;
 static long activated_body=NONE;
 static struct structure_bsp const *scenario_structure_bsp_try_and_get(short bsp)
-{return body_region_loaded&&bsp==fixture_hub_geometry.bsp?&fixture_hub_geometry:NULL;}
+{
+ if(supply_fixture&&bsp==supply_geometry.bsp)return &supply_geometry;
+ return body_region_loaded&&bsp==fixture_hub_geometry.bsp?&fixture_hub_geometry:NULL;
+}
 static long object_new_in_bsp(struct object_placement_data *placement,short bsp,struct structure_bsp const *structure)
 {
  CHECK(structure ? bsp==structure->bsp : bsp==NONE,"object placement got the wrong region geometry");
@@ -790,6 +802,47 @@ int main(int argc,char **argv)
  boolean light=!strncmp(case_name,"light:",6);
  if(light)case_name+=6;
  initialize();
+ if(!strncmp(case_name,"supply-release-",15)) {
+  struct scenario_cutscene_flag cargo={.position={7.f,8.f,5.f}};
+  struct extraction_run *buyer=run(0);
+  struct extraction_supply_order *order=&extraction_supply_orders[0];
+  struct gear_record funded;
+  unsigned long generation;
+  short before;
+  boolean expect_delivery=!strcmp(case_name,"supply-release-deployed");
+  char const *message;
+
+  supply_fixture=TRUE;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_player;
+  scenario.cutscene_flags=(struct tag_block){1,&cargo};
+  *order=(struct extraction_supply_order){.enabled=TRUE,.cargo=0,.delivered=10,.aborted=11};
+  CHECK(extraction_open_gear(buyer,&players[0]),"buyer wallet did not open");
+  funded=buyer->gear.record;funded.credits=150;
+  CHECK(gear_commit(&buyer->gear,&funded),"could not fund fixture");
+  message=extraction_apply_gear_action(buyer,players[0].unit_index,buyer->gear.record.generation,
+   _extraction_terminal_supply_buy,2,NONE);
+  CHECK(supply_inbound&&order->active&&buyer->gear.record.credits==150,"Warthog order did not start without charging: %s",message);
+  touch(0,0);
+  CHECK(buyer->phase==_extraction_deployed&&buyer->gear.record.phase==_gear_deployed,
+   "buyer could not deploy while the order was inbound");
+  before=weapon_count;generation=buyer->gear.record.generation;
+  extraction_update_supply();
+  CHECK(order->active&&before==weapon_count,"inbound aircraft released its cargo too early");
+  device_groups[order->delivered].actual_value=1.f;
+  fail_write=!expect_delivery;
+  extraction_update_supply();
+  CHECK(weapon_count==before+1,"cargo release did not attempt Warthog placement");
+  CHECK(!order->active&&buyer->gear.record.phase==_gear_deployed,"delivery changed the active run");
+  if(expect_delivery) {
+   CHECK(weapons[before].handle!=NONE&&weapons[before].datum.definition_index==92&&weapon_created_bsp==0&&
+    fabsf(weapons[before].datum.object.position.z-2.45f)<.001f,"Warthog missed its grounded faction cargo pad");
+  } else CHECK(weapons[before].handle==NONE,"failed debit left a free Warthog");
+  fail_write=FALSE;
+  extraction_update_supply();
+  CHECK(weapon_count==before+1&&buyer->gear.record.credits==(expect_delivery?50:150)&&
+   buyer->gear.record.generation==generation+expect_delivery,"release did not settle exactly once");
+  return 0;
+ }
  if(!strncmp(case_name,"squad-vacant-bot-",17)) {
   struct encounter_definition bots[] = {
    {.name="extraction_squad_01_bots",.flags=FLAG(_encounter_not_initially_created_bit),.runtime_structure_bsp_reference_index=10,.squads={1}},

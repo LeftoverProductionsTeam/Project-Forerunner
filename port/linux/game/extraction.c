@@ -2071,7 +2071,8 @@ static void extraction_update_supply(void)
 		if (!run) continue;
 		price = extraction_supply_catalog[order->product].price;
 		payload = NONE;
-		if (gear_ready_at_hub(&run->gear) && run->gear.record.credits >= price)
+		/* The buyer may have deployed while the supply aircraft was inbound. */
+		if (gear_can_spend_credits(&run->gear, price))
 			payload = extraction_supply_spawn(faction, order);
 		if (payload == NONE || !gear_spend_credits(&run->gear, price))
 		{

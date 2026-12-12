@@ -79,6 +79,7 @@ boolean gear_item_available(struct gear_session const *session, struct gear_item
  * Transfer functions accept a committed or published write so the paired
  * native inventory change happens exactly once; later actions flush first. */
 boolean gear_ready_at_hub(struct gear_session *session);
+boolean gear_can_spend_credits(struct gear_session *session, unsigned long amount);
 boolean gear_spend_credits(struct gear_session *session, unsigned long amount);
 boolean gear_transfer_powerup(struct gear_session *session, boolean camouflage, short bank_delta);
 boolean gear_select_weapon(struct gear_session *session, short index, short slot);
