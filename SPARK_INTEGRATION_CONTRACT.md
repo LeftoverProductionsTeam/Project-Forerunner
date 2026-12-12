@@ -238,6 +238,33 @@ existing hub. This spawn approach is distinct from the southern apron
 return grade. Preserve the southern pad and native settlement checks.
 Covenant controls and the Spirit field call still need a gameplay pass.
 
+### Installed Blood Gulch rendering and Plasma Rifle HUD
+
+On installed 0b07627d / 0e360646, Blood Gulch is part of merged BSP 0.
+Vulkan fixed-camera comparison reproduced the reported dark ground and
+faceted shading. Stock MCC 1b712ba7 references
+`levels\test\bloodgulch\bloodgulch.sky` and its own 15-page bake. The merged
+BSP assigns Timberland's sky to 27 of 28 clusters, Sidewinder's to one,
+and uses the assembly's 23-page bake. Restore the Blood Gulch cluster sky
+assignment and validate the donor's material and lighting treatment in
+the existing Spark assembly and bake. Preserve BSP ownership, switches,
+collision and accepted routes. Recheck the retained red-canyon pose and
+the adjoining region after compiling the matching private pair.
+
+The installed copy and namespaced donor copy of `ui\hud\master plasma`
+and `weapons\plasma rifle\plasma rifle` mix 480p offsets with unflagged
+960p fields. The private 18-field offset-only control edc68fa3 / d63956cf
+failed the first-person visual comparison. The weapon background atlases
+also carry different dimensions and scale flags from stock MCC, and the
+shield and health atlas is repacked. Private supply e7d1e447 retains
+these settings. Preserve the matching stock HUD definitions, atlas
+geometry, HUD numbers and meter channel encoding as a set when compiling
+the shared and donor copies for MCC13. If importing the legacy artwork,
+normalize offsets, dimensions, registration and meter encoding together.
+Verify Plasma Rifle charge and heat, grenade count, shield, health and
+radar in first person on the same candidate.
+[Exact native evidence](TEST_EVIDENCE.md#megaworld-blood-gulch-lighting-and-plasma-rifle-hud-placement).
+
 ### Private Timberline defender waypoint
 
 Spark's exact private briefing candidate is

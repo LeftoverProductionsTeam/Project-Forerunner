@@ -1,5 +1,51 @@
 # Forerunner test evidence
 
+## MegaWorld Blood Gulch lighting and Plasma Rifle HUD placement
+
+On Win64 cd40a496 Vulkan with World Tracing off, stock Xbox Blood Gulch
+50fe5240 and installed MegaWorld 0b07627d / 0e360646 were captured at
+(96, -150, 3) and (349.30423, -56.87489, -16.86321) respectively, at yaw
+126, pitch 2 and 1280×540. All 72 stock player starts matched the MegaWorld
+translation. The dark foreground, hard triangular shading and different
+sky reproduced in MegaWorld at the matched camera. The stock MCC map
+1b712ba7 supplied an independent tag reference. Its known external-sound
+resource refusal required the Xbox map for native visual comparison.
+
+The stock MCC BSP has 30 clusters referencing its Blood Gulch sky and 15
+baked pages. The installed merged BSP 0 has 28 clusters, 27 referencing
+Timberland's sky and one Sidewinder's, and 23 baked pages plus the unlit
+group. The installed scenario has no Blood Gulch sky reference. These
+are compiled authoring differences. The comparison does not isolate
+every shaded triangle to a specific texel or normal. See
+build/megaworld-bloodgulch-hud-readback/bloodgulch-vulkan-comparison.png.
+
+Both copies of the Plasma Rifle HUD chain contain legacy 480p offsets in
+unflagged MCC fields. The loader divides those authored coordinates by
+two, shifting the panel, counter, icon and warnings relative to the
+meters, which carry the 480p flag in the unprefixed chain. Private
+offset-only control edc68fa3 / d63956cf re-encodes 18 offsets across both
+chains. Only 40 map bytes changed including CRC. Invader CRC, protection,
+external-tag and stub checks reported zero. The first-person Vulkan
+comparison used identical test-only Plasma Rifle starting profiles on
+temporary copies 20340a5d and 7c43b878. Both completed the native 150-tick
+gate. The offset edit changed the top-left geometry but left the lower
+meter detached and crowded the grenade indicator. This control failed
+visual acceptance and is retained under build for comparison.
+
+Installed weapon background pages include 128-by-32 sheets versus
+512-by-128 in stock MCC, with different half-scale flags. The stock
+shield and health atlas has four pages. Stock Xbox first-person playback
+shows the expected shield fill, health pips and larger motion sensor at
+the same resolution. The installed MegaWorld atlas is repacked
+into one 512-by-512 page. The newer Spark supply cache e7d1e447 preserves
+the affected atlas layouts, unit placements, master Plasma Rifle offsets
+and scenario sky list. The complete HUD needs a consistent import of
+placement units, atlas geometry and meter encoding. Validation passed
+177 HUD and MCC cases, with one platform skip. Per-field readbacks,
+map pins and first-person frames are under
+build/megaworld-bloodgulch-hud-readback.
+[Existing Spark handoff](SPARK_INTEGRATION_CONTRACT.md#installed-blood-gulch-rendering-and-plasma-rifle-hud).
+
 ## MegaWorld local Extraction roster and early evacuation prompt
 
 The installed playtest log at playtest-data/logs/debug.txt:107671–108036
