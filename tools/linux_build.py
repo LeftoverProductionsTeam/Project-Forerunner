@@ -503,14 +503,12 @@ def portable_sdl(n: Writer, sln: Any, build_dir: Path, cc: str, sysroot: Path, s
         name=f"{name}_sdl3",
         command=(f"$python {SYSROOT_SCRIPT} --build-sdl "
                  f"{_quote(sdl_source)} {_quote(sdl_build)} {_quote(sysroot)} {_quote(toolchain)} "
-                 f"{_quote(cc)} {' '.join(_quote(option) for option in options)}"
-                 f" && $python tools/linux_glibc_check.py {_quote(libsdl)}"),
+                 f"{_quote(cc)} {' '.join(_quote(option) for option in options)}"),
         description=f"{label} SDL3",
         pool="console",
         restat=True,
     )
-    n.build(outputs=libsdl, rule=f"{name}_sdl3",
-            implicit=[stamp, toolchain, SYSROOT_SCRIPT, Path("tools/linux_glibc_check.py")])
+    n.build(outputs=libsdl, rule=f"{name}_sdl3", implicit=[stamp, toolchain, SYSROOT_SCRIPT])
     cflags = [f"--sysroot={_quote(sysroot)}", f"-isystem {_quote(sdl_source / 'include')}"]
     # (DT_RPATH rather than DT_RUNPATH: it comes before LD_LIBRARY_PATH,
     # which Steam sets for the games it starts, so that the SDL beside the

@@ -100,7 +100,7 @@ def generate_linux64_build(n: Writer, sln: Any) -> None:
         command=(
             "$linux64_cc $ldflags -o $out @$out.rsp $libs"
             " && $python tools/linux_link_check.py $out.rsp $out"
-            + (" && $python tools/linux_glibc_check.py $out" if sdl else "")
+            + (f' && $python tools/linux_glibc_check.py $out "{sdl.libsdl}"' if sdl else "")
         ),
         description="LINUX64 LINK $out",
         rspfile="$out.rsp",
