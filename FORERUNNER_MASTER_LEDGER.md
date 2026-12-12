@@ -653,8 +653,11 @@ operation 2, boarded seat 4 and flew a second occupied insertion after
 the empty Spirit returned. Two later seat 2 runs cleared both
 defenders and passed Squad 02 readiness and activation. One recall
 stayed near home. The other stopped at command 3 against BSP 11
-faces 362, 514, 3461 and a small pine. Occupied evacuation, banking
-and reissue still require field arrival and a legal seat.
+faces 362, 514, 3461 and a small pine. On the later private
+[bc16a94d recall correction](SPARK_INTEGRATION_CONTRACT.md#covenant-recall-same-player-settlement-and-second-insertion),
+the Covenant host passed seat 1 evacuation, one settlement, hub exit,
+gear reissue and second boarding. Repeat insertion stalled at deploy
+command 7 with hull contacts. Remote authenticated restart remains open.
 [Exact contacts](TEST_EVIDENCE.md#squad-02-field-objective-and-recall). Earlier 5b08b14d western-route boarding and
 field recall are confirmed. That recalled Spirit remained about
 8.3 units above the player with no legal seat offer.

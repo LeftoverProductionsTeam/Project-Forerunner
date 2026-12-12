@@ -400,6 +400,46 @@ contacts. Retain the southern pad, objective gate and native landing
 checks. See pilot.log, host.log, guest.log, recall-contact.png and
 pins.json. Occupied evacuation, settlement and reissue remain open.
 
+#### Covenant recall, same-player settlement and second insertion
+
+Private `megaworld_19_extraction_recall` cache
+`bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8`,
+mode `eaafcc2a807edf623e89500b76c965cb4f737adef9ed07ae828c2aa94da2a4c6`,
+Win64 `7a9c830dc4847181ab41fd5600433b53caa1521b9dc52de0aaf2cc46c27cb134`.
+Two private local processes, Vulkan host in BSP 11 and GL guest in BSP 0,
+ordinary scripted controls with native pilot/contact logging. Both logs
+name the loaded map. No driver fixture, spawn override or flight correction.
+
+- The Covenant host deployed, boarded at seat 2, landed and exited. Two
+  credited NPC eliminations, OBJECTIVES COMPLETE and the normal evacuation
+  call advanced Squad 02. Recall #3 advanced to #4 in two seconds. Face
+  116 contact at 4050 was 0.0311. #5 brushed the tall pine at 4350.
+  #7 still contacted small pine e63503c6 and tall pine e6750406 at 4590,
+  then face 362 at 4680 (0.4262). Landed and unlocked at tick 5040.
+- The approach to seat 5 stopped at distance 2.087. Walking west around
+  the hull reached seat 1, distance 0.994 at 7980. Action boarded, home
+  ran through #8, one GEAR BANKED notice reported stash 1/32 and plasma
+  1, and one authored operation 1 settlement woke. SQUAD 02 READY and
+  REPORT READY followed. The host exited at (1323.996,578.814,-15.671).
+  From (1322.022,582.104,-15.554) Deploy began operation 2. Inventory
+  changed from empty to d5d:0 and g0/1 by 11670. Seat 2 was closest at
+  12570 and the same player was riding by 12600.
+- **Repeat insertion still blocked.** On the unchanged `pt_spirit_deploy`
+  #7, transient landed 1 at 15330 still showed locked 1. Action did not
+  release the rider. At 16560 origin (1333.352,556.239,-13.283) had
+  throttle 0.098, motion 0.0131, landed 0, locked 1. Left front contacted
+  large snow boulder e63d03ce (1332.3817,551.2212,-14.8893) depth 0.0945,
+  rear tall pine e61403a5 (1336.3552,558.3568,-14.7383) depth 0.1174,
+  lower mass point face 740 depth 0.1026. Spark should check final approach
+  clearance and field volume here while preserving the new recall leg.
+  No claim that any one contact alone explains the stop.
+
+See `build/extraction-recall-bc16a94d` pins.json, host.log, guest.log,
+pilot.log, inputs and captures. The remote log showed the nonresident
+host as dead while the host was active. This proves local saved-profile
+reissue within a match. Same-region observation, authenticated remote
+restart, credit persistence and repeatable touchdown remain open.
+
 Stock Carousel on Linux64 f02054ef in WSL2 passed direct-IP dedicated
 rejoin in the same round with online play disabled and the same saved
 profile. As of Win64 7baf22c6, private Extraction uses session-only gear
@@ -843,6 +883,23 @@ host.input, exit.png, turn.png and clear.png under
 build/ice-fields-exit-1031ad4e. Preserve this as a private seam
 result. The lower diagonal and the length of the new route were
 not tested on this revision.
+
+**Private traversal availability after the recall run.** Rechecked the
+1031ad4e / 2a32e762 files against the hashes above. The ordinary driver
+fixture remains available for the lower Carousel out-and-back. The
+previous one-way seam evidence covers no lower ramp travel. Preserve
+the named load line and transfers together in each new host log.
+
+Death Island `megaworld_death_island_clear.map` matches
+`2b03f012c630bd6ab2070fdd56122ac7acdb1d4a0e0cd8428cf23fba62ba8ee1`.
+No sidecar. The previous near-bridge LAN setup cannot be replayed directly
+on that identity. All 229 start and 24 vehicle XYZ rows match the unstaged
+scenario readback in build/megaworld-death-island-warthog-lan. Row 9 is
+(68.099991,36.049122,-21.075043). The private abc29c35 placement was
+(-205.453283,495.235868,-23.78). Use ordinary travel from the original
+start for exact-cache evidence, or supply a separately pinned derivative
+with the previous near-bridge start and driver placements to isolate lane
+clearance. Neither the center nor outer lanes of 2b03f012 are accepted.
 
 ## Historical standalone Black Echo candidates
 
