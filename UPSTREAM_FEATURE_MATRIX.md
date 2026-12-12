@@ -89,6 +89,9 @@ OpenCE and Fractum still point to the earlier reviewed tips.
   Rising II with 517 rectangles. This is an OpenGL candidate for a
   representative flare-heavy replay with the existing fenced readback.
   The current Vulkan hitch trace is in other stages.
+- Integrated [Chupathingy 8aae5800](https://github.com/ChupathingyCE/chupathingyce/commit/8aae5800b6c1c3884c4c0c88207ec125becfcb6c)
+  for the widget teardown also fixed by [OpenCE 2fd06579](https://github.com/OpenCommunityEdition/OpenCE/commit/2fd06579dd9256236329fe8faa7d0826b639c4eb).
+  [Native and automated evidence](TEST_EVIDENCE.md#menu-teardown-during-a-screen-replacement).
 - Chupathingy's level-sized co-op table allocation
   [a110df6c](https://github.com/ChupathingyCE/chupathingyce/commit/a110df6c99154b5766331a41bbf99011c621a841)
   targets growing tables. Forerunner currently uses static tables here.

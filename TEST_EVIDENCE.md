@@ -2148,6 +2148,19 @@ loading-screen path is desktop SDR Vulkan. HDR and tracked headset timing,
 unseen pipeline states, crossing multiple regions and full-world budgets
 remain open.
 
+### Menu teardown during a screen replacement
+
+The Chupathingy backport detaches an already-closing child before its
+parent and siblings are freed. The focused regression exercises the
+child's deleted handler replacing the screen. With the old links
+restored, it fails. The adjacent controls harness now passes its state
+to the current scripted pointer helper. All 20 widget and input checks
+passed. Windows64 `f285079d36f5bdaa2d6f08b2d3a5af824db952add2acd7a7d02ae18903fe85dd`
+created a profile, hosted Battle Creek and admitted a second player
+through the native LAN menu. Both opened and closed Forge Tools and
+agreed on player positions at tick 300. Gameplay smoke receipts are in
+build/upstream-menu-native-f285079d.
+
 ### MCC texture packing on Vulkan
 
 On RTX 4070 Ti, two runs per build replayed the same 600 ticks from

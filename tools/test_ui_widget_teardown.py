@@ -41,7 +41,7 @@ struct widget_instance {
     boolean delete_recursion_lock, pause_game_time;
     short local_player_index, type;
     long definition_tag_index;
-    struct widget_instance *parent,*child,*next,*previous;
+    struct widget_instance *parent,*child,*next,*previous,*focused_child;
     union {
         struct { void *text; } text_box;
         struct { void *list_items,*item_text; struct widget_instance *extended_description; } list;
@@ -57,18 +57,25 @@ static int cleanup_count, opened, freed, stacks, keyboard = 1, settings_closed;
 static int widget_memory_pool, we_are_at_the_main_menu;
 static wchar_t const *ui_widget_port_error_text;
 static struct widget_instance *ui_widget_port_error_text_box;
-static struct widget_instance saving, difficulty;
+static struct widget_instance saving, difficulty, screen, sibling;
 static struct ui_widget_event_handler_reference handler = {
     _widget_event_deleted, 0, (1<<_event_handler_run_function_bit)|(1<<_event_handler_open_widget_bit), {17}
 };
 static struct ui_widget_definition saving_definition = {"saving profile", {1, &handler}};
 #define xbox_pointer(p) (p)
-#define ui_widget_definition_get(tag) (&saving_definition)
+static struct ui_widget_definition inert_definition = {"screen or sibling", {0, NULL}};
+#define ui_widget_definition_get(tag) ((tag) ? &inert_definition : &saving_definition)
 static void player_control_inhibit_buttons(int a,int b,int c) {}
 static boolean ui_widget_event_handler_function_invoke(struct widget_instance *w,
     struct event_record *e,short f,boolean *deleted) {cleanup_count++;return TRUE;}
+void ui_widget_delete(struct widget_instance *widget);
 static struct widget_instance *ui_widget_launch_widget(struct widget_instance *w,long tag)
-    {opened++;widget_globals.active_widgets[0]=&difficulty;return &difficulty;}
+{
+    opened++;
+    if (w->parent) ui_widget_delete(w->parent);
+    widget_globals.active_widgets[0]=&difficulty;
+    return &difficulty;
+}
 static boolean game_time_get_paused(void) {return FALSE;}
 static void game_time_set_paused(boolean p) {}
 static void main_menu_ensure_player_queues_exist(void) {}
@@ -76,7 +83,7 @@ static void game_time_dispose_from_old_map(void) {}
 static void game_time_initialize_for_new_map(void) {}
 static void game_time_start(void) {}
 static void sound_pause(boolean p) {}
-static void ui_widget_delete_children_recursive(struct widget_instance *w) {}
+static void ui_widget_delete_children_recursive(struct widget_instance *w);
 static void dispose_pointer(int pool,void *pointer) {freed++;}
 static boolean virtual_keyboard_active(void) {return keyboard;}
 static void virtual_keyboard_close(void) {keyboard=0;}
@@ -110,19 +117,37 @@ int main(void)
     widget_globals.active_widgets[0]=&saving;
     ui_widget_delete(&saving);
     assert(cleanup_count==2 && opened==1);
+    /* A child opens a successor while it is being deleted. The old screen
+       and sibling can be freed by that transition before the child resumes. */
+    saving.delete_recursion_lock=FALSE;
+    screen.local_player_index=sibling.local_player_index=NONE;
+    screen.definition_tag_index=sibling.definition_tag_index=1;
+    screen.child=screen.focused_child=&saving;
+    saving.parent=sibling.parent=&screen;
+    saving.next=&sibling;
+    sibling.previous=&saving;
+    widget_globals.active_widgets[0]=&screen;
+    cleanup_count=opened=freed=0;
+    ui_widget_delete(&saving);
+    assert(cleanup_count==1 && opened==1 && freed==3);
+    assert(widget_globals.active_widgets[0]==&difficulty);
+    assert(!saving.parent && !saving.next && !screen.focused_child);
     return 0;
 }
 '''
 
 
-def generated(regression=False):
+def generated(regression=False, closing_child_regression=False):
     source = (ROOT / 'source/interface/ui_widget.c').read_text()
     state = 'static boolean ui_widgets_closing_all;'
     assert state in source
     delete = function(source, 'ui_widget_delete')
     if regression:
         delete = mutated(delete, ' && !ui_widgets_closing_all', '')
-    return STUBS + state + '\n' + delete + '\n' + function(source, 'ui_widgets_close_all') + MAIN
+    children = function(source, 'ui_widget_delete_children_recursive')
+    if closing_child_regression:
+        children = mutated(children, 'if (child->delete_recursion_lock)', 'if (FALSE)')
+    return STUBS + state + '\n' + delete + '\n' + children + '\n' + function(source, 'ui_widgets_close_all') + MAIN
 
 
 def test_profile_completion_and_map_teardown(tmp_path):
@@ -133,3 +158,8 @@ def test_old_profile_successor_leak_is_detected(tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         run_c(tmp_path, generated(regression=True))
 
+
+
+def test_old_closing_child_links_are_detected(tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        run_c(tmp_path, generated(closing_child_regression=True))

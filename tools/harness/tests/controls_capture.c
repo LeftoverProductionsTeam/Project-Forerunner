@@ -57,6 +57,11 @@ static boolean b(void){boolean deleted=FALSE;CHECK(controls_back(&screen,&delete
 #define HALO_CAPTURE 1
 #define SDL_BUTTON_LEFT 1
 #define SDL_BUTTON_RIGHT 3
+#define SDL_BUTTON_MIDDLE 2
+struct platform_input_state {
+ int menus, mouse_released, mouse_buttons[4];
+ float mouse_dx, mouse_dy;
+};
 static char test_input_menu[4096];
 static Uint64 test_input_menu_since;
 static int screenshots,clips,pointer_moves,pointer_clicks,pointer_wheels;
@@ -73,13 +78,14 @@ static void replay_input(char const *kind) {
  char const *scripts[]={"shot","fireshot","click:20:30","rclick:20:30","wheel:2","capture","clip"};
  int start=!strcmp(kind,"shot")?0:!strcmp(kind,"pointer")?2:5;
  int end=!strcmp(kind,"shot")?2:!strcmp(kind,"pointer")?5:7;
+ struct platform_input_state input={0};
  int script,run;
  for(script=start;script<end;script++)for(run=0;run<2;run++) {
   int shots=screenshots,old_clips=clips,moves=pointer_moves,clicks=pointer_clicks,wheels=pointer_wheels;
   test_input_menu_since+=10000;input_clock=test_input_menu_since;strcpy(test_input_menu,scripts[script]);
-  test_input_menu_pointer();test_input_menu_pointer();
+  test_input_menu_pointer(&input);test_input_menu_pointer(&input);
   if(script==1)CHECK(screenshots==shots,"fireshot captured before its firing delay");
-  input_clock+=650;test_input_menu_pointer();test_input_menu_pointer();
+  input_clock+=650;test_input_menu_pointer(&input);test_input_menu_pointer(&input);
   if(script<2||script==5)CHECK(screenshots==shots+1,"new script lost or duplicated a same-index screenshot");
   if(script==6)CHECK(clips==old_clips+1,"new script lost or duplicated a clip");
   if(script==2||script==3)CHECK(pointer_moves==moves+1&&pointer_clicks==clicks+1,"new script lost or duplicated its pointer move/click");
