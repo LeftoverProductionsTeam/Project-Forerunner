@@ -333,9 +333,9 @@ static real physical_crouch_lift(long unit_index)
 /* Fit the native flat readouts into the central binocular FOV. Work in
    tangent space so their size, aspect and direction agree in both eyes. */
 static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, short height,
-	float transform[2][4])
+	float degrees, float transform[2][4])
 {
-	float fov[2][4], half_width, half_height, units_per_pixel;
+	float fov[2][4], half_width, half_height, binocular_fit, units_per_pixel;
 	int eye, edge;
 
 	if (width <= 0 || height <= 0)
@@ -345,10 +345,14 @@ static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, sh
 			fov[eye][edge] = tanf(frame->fov[eye][edge]);
 	half_width = MIN(MIN(-fov[0][0], fov[0][1]), MIN(-fov[1][0], fov[1][1]));
 	half_height = MIN(MIN(-fov[0][3], fov[0][2]), MIN(-fov[1][3], fov[1][2]));
-	/* Leave margin for peripheral vision and the headset's lens edges. */
-	units_per_pixel = 1.25f * MIN(half_width / width, half_height / height);
-	if (!(units_per_pixel > 0.f) || !isfinite(units_per_pixel))
+	binocular_fit = MIN(half_width / width, half_height / height);
+	if (!(binocular_fit > 0.f) || !isfinite(binocular_fit))
 		return FALSE;
+	/* Keep the existing automatic fit. Match GoatH1's angular size control
+	 * for explicit sizes, within 80 percent of the shared eye field. */
+	units_per_pixel = degrees >= 20.f && degrees <= 120.f ?
+		MIN(2.f * tanf(degrees * ((float)_pi / 360.f)) / width, 1.6f * binocular_fit) :
+		1.25f * binocular_fit;
 	for (eye = 0; eye < 2; ++eye)
 	{
 		transform[eye][0] = (fov[eye][1] - fov[eye][0]) / (2.f * units_per_pixel);
@@ -1230,7 +1234,7 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		recenter(&frame);
 	base = windows[0].render_camera;
 	stereo.hud_fit_valid = hud_view_fit(&frame, base.viewport_bounds.x1 - base.viewport_bounds.x0,
-		base.viewport_bounds.y1 - base.viewport_bounds.y0, stereo.hud_transform);
+		base.viewport_bounds.y1 - base.viewport_bounds.y0, (float)config_real("vr.hud_size"), stereo.hud_transform);
 	if (windows[0].local_player_index == 0)
 	{
 		if (frame.focused && stereo.aim_synced)

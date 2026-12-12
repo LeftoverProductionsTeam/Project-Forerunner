@@ -248,7 +248,7 @@ struct interpolated_first_person
 	long weapon_index;
 	long animation_graph_index;
 	short node_count;
-	boolean has_previous;
+	boolean has_previous, cut_pending;
 	real_matrix4x3 previous[MAXIMUM_INTERPOLATED_NODES];
 	real_matrix4x3 latest[MAXIMUM_INTERPOLATED_NODES];
 };
@@ -711,6 +711,7 @@ void render_interpolation_reset(void)
 	{
 		interpolated_first_person[index].node_count = 0;
 		interpolated_first_person[index].has_previous = FALSE;
+		interpolated_first_person[index].cut_pending = FALSE;
 	}
 }
 
@@ -1954,6 +1955,13 @@ static struct observer_result const *render_interpolation_blended_camera(
 
 /* ---------- first-person weapon */
 
+/* The native animator deliberately started an animation without a blend. */
+void render_interpolation_first_person_cut(short local_player_index)
+{
+	if (local_player_index >= 0 && local_player_index < MAXIMUM_LOCAL_PLAYERS)
+		interpolated_first_person[local_player_index].cut_pending = TRUE;
+}
+
 /* The first-person weapon and hands are posed in world space from the drawn
 camera each frame, from animation state that changes once a tick: blend the
 pose relative to the camera. */
@@ -2001,6 +2009,12 @@ void render_interpolation_first_person(
 	for (node_index = 0; node_index < node_count; node_index++)
 		matrix4x3_multiply(&inverse_camera, &node_matrices[node_index], &first_person->latest[node_index]);
 	first_person->node_count = node_count;
+	if (first_person->cut_pending)
+	{
+		/* Keep this pose as the next tick's starting point. */
+		first_person->has_previous = FALSE;
+		first_person->cut_pending = FALSE;
+	}
 	if (!first_person->has_previous)
 		return;
 	/* a node's move is not limited: one weapon's own animations, a melee

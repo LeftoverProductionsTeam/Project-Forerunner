@@ -9,8 +9,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run, structure
 
-CASES = ['melee', 'weapon', 'graph', 'within a tick', 'gap', 'not a number', 'half turn', 'large turn', 'authored hands']
+CASES = ['melee', 'animation cut', 'cut between frames', 'weapon', 'graph', 'within a tick',
+         'gap', 'not a number', 'half turn', 'large turn', 'authored hands']
 CONTROLS = [
+    ('if (first_person->cut_pending)', 'if (FALSE)', 'animation cut'),
     # the distance limit the weapon's identity replaced
     ('<= REAL_MAX))', '<= 0.25f * 0.25f))', 'melee'),
     ('first_person->node_count == node_count &&\n\t\t\tfirst_person->weapon_index == weapon_index &&',
@@ -48,7 +50,7 @@ def generated(fault=None):
         [function(source, name) for name in
          ['lerp', 'point_lerp', 'vector_length', 'basis_is_rotation', 'quaternion_from_basis',
           'basis_from_quaternion', 'rotation_from_matrix', 'matrix_blend_rotations', 'distance_squared',
-          'render_interpolation_first_person']])
+          'render_interpolation_first_person_cut', 'render_interpolation_first_person']])
     if fault:
         code = mutated(code, *fault)
     hands = read('source/interface/first_person_weapons.c')

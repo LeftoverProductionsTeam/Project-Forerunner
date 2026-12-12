@@ -1006,6 +1006,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		_platform_desktop,
 		"OpenXR eye image scale relative to the runtime recommendation (0.25 to 2.0).\n"
 		"Lower values reduce headset rendering cost. Read at start-up." },
+	{ "vr.hud_size", _config_real, "0.0", "HALO_VR_HUD_SIZE", _environment_value, _platform_desktop,
+		"OpenXR gameplay HUD width in degrees (20 to 120), limited by the shared\n"
+		"view of both eyes. 0 uses the automatic fit. Menus and cutscenes\n"
+		"keep their own sizing." },
 	{ "vr.weapon_grab", _config_boolean, "false", "HALO_VR_WEAPON_GRAB", _environment_value, _platform_desktop,
 		"Optional controller aim: reach within 20 cm of the offered weapon and\n"
 		"squeeze the weapon-hand grip to submit Halo's normal pickup/swap.\n"

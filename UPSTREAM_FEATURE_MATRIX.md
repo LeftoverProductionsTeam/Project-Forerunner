@@ -165,6 +165,30 @@ recorded OpenCE and GoatH1/OpenH1 heads still match. The pinned OpenH1
 inactive-BSP material walk targets preparation before the first draw.
 The previously prepared Death Island run still had the upload stall.
 
+## 12 December rendering and OpenXR reconciliation
+
+Reviewed the current heads of [ChupathingyCE b0ddc0e0](https://github.com/ChupathingyCE/chupathingyce/commit/b0ddc0e08207c35efe91aec41643faff50b0f0ec),
+[OpenCE d75a850e](https://github.com/OpenCommunityEdition/OpenCE/commit/d75a850e1342ecfa7365fec55d383773cc3d4b30),
+[OpenH1 and GoatH1 6a9a51f5](https://github.com/OpenH1/goath1/commit/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c),
+[GulchCE 1aed93d9](https://github.com/chestahh/GulchCE/commit/1aed93d94a51ea75df35a600ed3e4081b3dcd7d9),
+[SlipstreamCE 3421c76b](https://github.com/thelinkin3000/SlipstreamCE/commit/3421c76bab4ed18fd6c741608656dc6d630a4dc6),
+[OpenRemix 13c3a100](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb),
+[Fractum fd9cb577](https://github.com/FractumSeraph/OpenCE/commit/fd9cb5777e18517d01797271d2ea51645f734013)
+and [Faber 2b1f63ff](https://github.com/SutlabSol/OpenCE-Faber/commit/2b1f63ff5d4161ecd9c70447cc97a934178938ce).
+OpenH1 and GoatH1 resolve to the same master head. This refresh compares
+the affected paths and builds on the earlier licensed-source reviews.
+
+| Capability | Status and reuse decision |
+| --- | --- |
+| BC7, PC multipurpose, mipmaps | Local source contains the CE BC7 marker fix f47d4c06 and mixed-use PC multipurpose bitmap split 7d425537. MCC BC7 decodes in mcc_bitmaps.c. Authored mip lengths carry forward through d6935781. Upstream Chupathingy fe769b35's package-owned renamed resource lookup is already covered by local 80c349fa. The current resource tests use the full BSP admission entry point. Native BC7 texture parity on a representative custom cache remains open. |
+| Reflections, lighting, transparency | Local source retains native object shadow centering and whole-tick lightning and contrails from compatible earlier work. Chupathingy's latest contrail change also resets its clock when maps change. OpenCE's OpenGL flare batching remains a measured-workload candidate. GoatH1 LT2 glass and OpenRemix use distinct material and lighting paths. Keep the bounded stock Spartan reflection receipt and the original-runtime reference gate for black terrain. |
+| HDR and shader keys | GoatH1 45d2b809's secondary-display fix uses its DXGI display adapter and Vulkan swapchain. Forerunner's OpenGL tone mapping and current bgfx targets need a native secondary-display/HDR output check before adapting that boundary. GulchCE 5504ed04's OpenGL combiner key canonicalizer remains an unintegrated optimization. It needs draw equivalence and cache measurement against local Classic shaders. SlipstreamCE's reviewed list changes target lobby drawing. |
+| OpenSauce | Chupathingy and Faber have reference implementations for header and tag loading. Directional material sampling needs a validated authored directional-lightmap cache and matching banks. Preserve CE admission gates for memory upgrades and mod data. |
+| First-person animation | Adapted GPL-3.0-or-later [Chupathingy 965b0d24](https://github.com/ChupathingyCE/chupathingyce/commit/965b0d2436e2828e4acbdeceb849cba12e22cc29) to the local per-player pose record. Native zero-blend state changes preserve the cut for that tick. The next tick can blend normally. Tracked hands are posed after the native animation pass. |
+| OpenXR | The existing OpenXR path supports independent support-hand rendering, per-finger tracking where XR_EXT_hand_tracking is available, trigger/squeeze fallback, opt-in physical reload, holsters, motion melee, offered-seat/device interaction and native haptics. This change adds angular HUD sizing to the existing binocular transform. Physical interaction acceptance across Vive, Index and Touch remains bounded to the recorded hardware sessions. GoatH1's optical and vehicle views depend on additional render passes and compositor layers. Offhand grenade aim needs a host-authoritative native throw direction. No verified native dual-wield implementation was found in the reviewed projects. |
+
+[Focused tests and native replay](TEST_EVIDENCE.md#upstream-first-person-animation-and-openxr-hud-fit)
+
 ## 10 December rendering, lighting and AI placement review
 
 Compared Forerunner `c00719eafd` with [Chupathingy `ca96c447`](https://github.com/ChupathingyCE/chupathingyce/commit/ca96c4478f9a0cfdd8629bb8045a640d60b7728f),

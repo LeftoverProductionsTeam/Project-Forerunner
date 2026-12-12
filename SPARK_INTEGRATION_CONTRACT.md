@@ -7340,6 +7340,16 @@ desktop peer comparison had no divergence over 24 measured seconds.
 This deterministic run did not perform a physical reload or grip gesture.
 Receipt: %TEMP%/Spark-AuthoredReload-MixedPeer-c0060344.json.
 
+OpenXR gameplay HUD fit accepts `vr.hud_size` in the runtime profile or
+`HALO_VR_HUD_SIZE` at launch. Set 20–120 degrees for a requested width or
+0 for the existing automatic fit. Explicit size still fits the central
+field shared by both eyes and preserves the native readout aspect.
+Spark can pass the profile setting for stock and authored maps without
+export changes. Use the existing `vr_support` and `vr_reload` marker
+contracts for weapon authoring. This setting only changes local gameplay
+readout projection. Per-eye fit has automated coverage. Physical
+readability, eye-aligned scope projection and hardware acceptance remain open.
+
 Optional `vr.dominant_hand="left"` / `HALO_VR_DOMINANT_HAND=left` now follows
 OpenH1 `vr.c::{hands_assign_input,hand_controller}` at that same retained pin.
 `vr.swap_sticks` accepts auto/yes/no (auto follows the weapon hand). Shared

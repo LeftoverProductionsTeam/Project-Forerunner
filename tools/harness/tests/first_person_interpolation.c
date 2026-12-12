@@ -76,13 +76,18 @@ static void pose(short node, real x, real angle)
 }
 
 /* a frame drawn a fraction into a tick, both nodes so far along x */
-static void frame(long tick, real fraction, long weapon, long graph, real x)
+static void player_frame(short player, long tick, real fraction, long weapon, long graph, real x)
 {
 	interpolation_tick = tick;
 	interpolation_fraction = fraction;
 	pose(0, x, 0.0f);
 	pose(1, x, 0.0f);
-	render_interpolation_first_person(0, weapon, graph, nodes, NODES, &camera);
+	render_interpolation_first_person(player, weapon, graph, nodes, NODES, &camera);
+}
+
+static void frame(long tick, real fraction, long weapon, long graph, real x)
+{
+	player_frame(0, tick, fraction, weapon, graph, x);
 }
 
 static void expect(real x)
@@ -123,6 +128,29 @@ int main(int argc, char **argv)
 		frame(11, 0.75f, WEAPON, GRAPH, 0.8f);
 		expect(0.6f);
 		/* (from the tick's pose, not the last frame drawn) */
+		frame(12, 0.5f, WEAPON, GRAPH, 1.6f);
+		expect(1.2f);
+	}
+	CASE("animation cut")
+	{
+		player_frame(1, 10, 1.0f, WEAPON, GRAPH, 0.0f);
+		render_interpolation_first_person_cut(0);
+		frame(11, 0.25f, WEAPON, GRAPH, 0.8f);
+		expect(0.8f);
+		player_frame(1, 11, 0.25f, WEAPON, GRAPH, 0.8f);
+		expect(0.2f);
+		frame(11, 0.75f, WEAPON, GRAPH, 0.8f);
+		expect(0.8f);
+		frame(12, 0.5f, WEAPON, GRAPH, 1.6f);
+		expect(1.2f);
+	}
+	CASE("cut between frames")
+	{
+		frame(11, 0.25f, WEAPON, GRAPH, 0.4f);
+		expect(0.1f);
+		render_interpolation_first_person_cut(0);
+		frame(11, 0.75f, WEAPON, GRAPH, 0.8f);
+		expect(0.8f);
 		frame(12, 0.5f, WEAPON, GRAPH, 1.6f);
 		expect(1.2f);
 	}

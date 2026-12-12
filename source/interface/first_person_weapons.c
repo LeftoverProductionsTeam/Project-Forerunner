@@ -1356,6 +1356,12 @@ static void first_person_weapon_set_state(
 								local_player_index,
 								interpolation_frame_count);
 						}
+#ifdef HALO_PORT_FRAMES_BETWEEN_TICKS
+						else
+						{
+							render_interpolation_first_person_cut(local_player_index);
+						}
+#endif
 						first_person_weapon->state= new_state;
 						first_person_weapon->state_animation.index= animation_index;
 						first_person_weapon->state_animation.frame_index= 0;

@@ -587,7 +587,7 @@ int main(int argc, char **argv)
   struct vr_openxr_frame frame={0};
   float fov[2][4]={{-.9f,.65f,.8f,-.72f},{-.65f,.9f,.76f,-.84f}};
   memcpy(frame.fov,fov,sizeof(fov));
-  CHECK(hud_view_fit(&frame,854,480,transform),"valid asymmetric eye FOV rejected");
+  CHECK(hud_view_fit(&frame,854,480,0.f,transform),"valid asymmetric eye FOV rejected");
   for(int eye=0;eye<2;eye++){
    float x=(100.f-transform[eye][2])/transform[eye][0];
    float y=(100.f-transform[eye][3])/transform[eye][1];
@@ -599,8 +599,21 @@ int main(int argc, char **argv)
    CHECK(x>-.85f&&x<.85f&&y>-.85f&&y<.85f,"readout falls outside the eye's central view");
   }
   CHECK(fabsf(ray[0][0]-ray[1][0])<.0001f&&fabsf(ray[0][1]-ray[1][1])<.0001f,"readout does not fuse across asymmetric eyes");
+  {
+   float auto_scale=transform[0][0];
+   float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
+   float half_width;
+   CHECK(hud_view_fit(&frame,854,480,35.f,transform),"explicit HUD size refused");
+   half_width=(right-left)*854.f/(4.f*transform[0][0]);
+   CHECK(fabsf(half_width-tanf(35.f*(float)_pi/360.f))<.0001f,"HUD did not use the requested angle");
+   CHECK(hud_view_fit(&frame,854,480,120.f,transform),"maximum HUD size refused");
+   half_width=(right-left)*854.f/(4.f*transform[0][0]);
+   CHECK(fabsf(half_width-.8f*right)<.0001f,"wide HUD crossed the shared eye margin");
+   CHECK(hud_view_fit(&frame,854,480,NAN,transform) && transform[0][0]==auto_scale,
+     "invalid HUD size did not restore automatic fit");
+  }
   frame.fov[0][0]=NAN;
-  CHECK(!hud_view_fit(&frame,854,480,transform),"invalid FOV accepted");
+  CHECK(!hud_view_fit(&frame,854,480,0.f,transform),"invalid FOV accepted");
   return 0;
  }
  if(!strncmp(case_name,"support-",8)) {

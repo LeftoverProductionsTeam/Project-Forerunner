@@ -56,6 +56,29 @@ build/modifier-shader-focused.log. The affected upstream Workshop maps
 were not replayed.
 
 
+## Upstream first-person animation and OpenXR HUD fit
+
+Windows64 candidate
+2dc48bb0c9bd0cd529d5916f55879d426f16e20020c5df370322823b80c90b16.
+The first-person regression verifies a native animation cut, repeated
+frames in that tick, another local player and resumed blending on the
+next tick. A separate case covers a cut after that tick's first draw.
+The existing OpenXR case covers asymmetric eye FOVs, 35-degree sizing,
+the common field margin for a 120-degree request and invalid size
+fallback. The MCC resource suite now calls the updated BSP admission
+stub. Focused first-person, OpenXR, MCC resources, texture and shader
+suites passed 236 checks with four skips.
+
+The candidate ran stock Chill Out 81819e9d with a bgfx Vulkan host and
+D3D11 guest at a configured 144 FPS cap. The two peers used movement,
+melee, fire and reload inputs and reached tick 600. The existing paired
+comparator passed 18 seconds with zero mismatched seconds and 0.080
+world units greatest separation. Screens, inputs, pins, logs and
+comparison are under build/upstream-compat-chillout-lan. This is a
+desktop smoke. The specific animation cut and angular HUD transform
+are covered by the automated tests. A physical headset session and
+optical scopes were outside this replay.
+
 ## Extraction aircraft landing notices and dual-faction supply access
 
 The Win64 replay 3986578891 on 106016bc / 1312bd19 reached occupied
