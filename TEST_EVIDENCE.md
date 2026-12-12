@@ -863,6 +863,33 @@ the actual seat-2 exit, gear reissue and repeat boarding open. See
 `build/spirit-deploy-doorway-coop/route.json` and
 `build/spirit-deploy-walkway-native/alternate-start.json`.
 
+### Seat-2 apron replay and native floor readback
+
+The exact 43877414 cache and c134a88f mode receipt repeated the occupied
+Spirit insertion, recall, seat-2 return and one bank on Win64
+3ccd86a4efc42e32e2e575fd786423a8d067e480b4d6130e0b8f64ddff121a8e.
+Native Action used upper Deploy datum 381 on initial departure. The
+Covenant host rode seat 8 for insertion and seat 2 for evacuation. The
+UNSC peer stayed in BSP 0. The bank stored one weapon and one plasma
+grenade. The same healthy host exited onto the southern apron at
+(1322.751, 579.384, -15.571) at tick 12060, then stopped at
+(1321.689, 576.599, -15.037) before the surveyed east doorway jog.
+The interaction record at tick 14340 was action 0, object -1.
+Gear reissue and second boarding remain open.
+
+Spark's native cache readback puts BSP 11 floor face 2890 under the
+stopped player at Z -15.0652. All 15 samples from (1321.689, 576.599)
+to (1320.600, 576.400) hit face 2890, climbing 0.5948 over 1.107
+horizontal units. That is a 53.7% grade along the attempted diagonal.
+The readback identifies the floor. The runtime contact trace for the
+exact obstruction is still open. Spark will target the approach grade
+and preserve the southern pad and accepted bank. Tunnel lightmaps
+retain their separate handoff.
+
+Pins, input, native interaction logs and the preserved bank are under
+build/spirit-seat2-east-jog-native.
+[Creator handoff](SPARK_INTEGRATION_CONTRACT.md#boulder-corrected-spirit-return-receipt).
+
 ### Stock dropped item physics over LAN
 
 The same Win64 executable played unchanged Xbox Derelict 1c6353df

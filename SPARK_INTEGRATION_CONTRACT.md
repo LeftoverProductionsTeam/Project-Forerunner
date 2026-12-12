@@ -309,6 +309,28 @@ and sampled clearance pass on that jog. Live biped traversal, reissue to
 the banked owner and second boarding in the same match remain open.
 Keep the southern pad and the existing flight and settlement gates.
 
+The exact 43877414 / c134a88f pair repeated occupied insertion, recall,
+seat-2 evacuation and one bank on Win64
+3ccd86a4efc42e32e2e575fd786423a8d067e480b4d6130e0b8f64ddff121a8e.
+Native Action targeted upper Deploy datum 381 on initial departure. The
+UNSC peer stayed in BSP 0 throughout. This run's actual seat-2 exit was
+(1322.751, 579.384, -15.571) at tick 12060 on the southern apron. From
+there the same healthy biped reached (1324.228, 577.102, -15.669), then
+stopped at the east-side approach lip near (1321.689, 576.599, -15.037)
+despite forward input. The final interaction record was action 0,
+object -1. It never reached the higher surveyed jog start at
+(1320.600, 576.400, -14.470). Gear reissue and second boarding remain open.
+
+Spark's native readback attributes the floor under the stop to BSP 11
+face 2890 at Z -15.0652. All 15 samples from there to (1320.600, 576.400)
+hit face 2890 and climb 0.5948 units over 1.107 horizontal units, a 53.7%
+grade along the attempted diagonal. This attributes the floor. A
+runtime contact trace at the stopped biped still needs to establish the
+exact obstruction. Spark is checking that segment for the local grade
+repair. Retain Halo's native biped collision, seat exit and the existing
+southern pad and bank validation. Pins, native interaction and route
+logs, and the one-bank readback are under build/spirit-seat2-east-jog-native.
+
 ### Compact world boundary construction
 
 Discovery `map_targets` reports `max_scenario_bsps` and `bsp_membership_bits`
@@ -462,6 +484,22 @@ This confirms stock vehicle creation in Slayer. Extraction deployment,
 ordinary boarding and occupied independent traversal on 36d29660 are
 still open. Stay on the exact route and establish a valid initial Ice
 Fields player before the next physical crossing.
+
+On the original 36d29660 / 6325113e pair and Win64
+3ccd86a4efc42e32e2e575fd786423a8d067e480b4d6130e0b8f64ddff121a8e,
+the UNSC guest used native Deploy datum 380 from
+(-16.572, 63.905, -17.752) in BSP 0. Host phase 1 and pool 17's
+BSP 11 selection confirmed the shared Deploy path. The server issued
+row 165 as vehicle ee9f0266 in the Covenant host's resident BSP 11.
+This draw left Warthog row 164 unissued. The live Spartan was in BSP 0,
+and the Ice Fields host used the existing Elite. The floor approach
+from that host's upper spawn reached (1318.170, 575.136, -15.650).
+Warthog boarding, vehicle ownership and both occupied directions
+remain open. The crossing needs a legal Spartan approach to BSP 11
+and a native draw of row 164. A reviewed private cache with a reachable
+Spartan start and the existing pool constrained to that row can make
+the test repeatable. Retain the verified Ghost and upper Carousel
+route. Pins and peer logs are under build/ice-fields-exact-native-deploy.
 
 ## Historical standalone Black Echo candidates
 

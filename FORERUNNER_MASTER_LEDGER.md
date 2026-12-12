@@ -118,8 +118,14 @@ remain in scope.
   redeployment remain open. Spark has the recall pine and exit approach
   measurements. [Corrected cache evidence](TEST_EVIDENCE.md#boulder-corrected-spirit-occupied-return-and-bank).
   Spark `9ee424c3` found supported floor on the east doorway jog to upper
-  Deploy on the same cache. The post-landing live walk, gear reissue and
-  second boarding still need one continuous occupied run from the apron.
+  Deploy on the same cache. A second occupied run banked and exited the
+  southern apron, then stopped before the jog at (1321.689, 576.599,
+  -15.037). Spark measured a 53.7% approach grade on BSP 11 face 2890.
+  Gear reissue and second boarding remain open. The Ice Fields exact pair
+  now verifies ordinary UNSC Deploy and regional vehicle issue. The draw
+  placed row 165 and the Spartan stayed in BSP 0. Warthog row 164 boarding
+  and both occupied crossings remain open.
+  [Exact handoffs](SPARK_INTEGRATION_CONTRACT.md#boulder-corrected-spirit-return-receipt).
   The combined live-patrol operation still needs a usable pickup route and
   occupied return. See the Spark contract for map-specific gates.
 - Zombie Apocalypse retains original map behavior as the target. Compare the
