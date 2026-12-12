@@ -635,7 +635,11 @@ static void extraction_panel_render(void)
 		{
 			short squad = view->squads[row];
 			label = squad == view->selected_squad ? "Leave mission" : "Accept mission";
-			snprintf(details, sizeof(details), "Squad %02d", squad + 1);
+			if (view->mission_titles[row][0])
+				snprintf(details, sizeof(details), "%02d | %s", squad + 1, view->mission_titles[row]);
+			else snprintf(details, sizeof(details), "Squad %02d", squad + 1);
+			if (row == extraction_panel.row && !status && view->mission_briefings[row][0])
+				status = view->mission_briefings[row];
 		}
 		else if (extraction_panel.tab == _extraction_tab_evac)
 		{

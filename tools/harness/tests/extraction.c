@@ -1814,6 +1814,23 @@ int main(int argc,char **argv)
   if(!strcmp(case_name,"squad-duplicate"))strcpy(names[10].name,names[9].name);
   if(!strcmp(case_name,"squad-alias"))control_handles[6]=control_handles[5];
   if(!strcmp(case_name,"squad-missing"))control_handles[6]=NONE;
+  if(!strcmp(case_name,"squad-objective-text")) {
+   static wchar_t const words[]=L"Coast patrol\0Visit the pass.\0Return the cargo.";
+   static struct hud_state_message_element lines[]={{0,13},{0,16},{0,18}};
+   static struct hud_state_message_definition rows[]={
+    {.name="sq01_title",.element_count=1},
+    {.name="sq01_brief",.element_count=1,.text_start_index=13,.element_start_index=1},
+    {.name="delivery",.element_count=1,.text_start_index=29,.element_start_index=2}};
+   char out[25];
+   for(i=0;i<3;i++)lines[i].type=_hud_message_type_text;
+   scenario.hud_messages.index=3;
+   notice_text.text_data=(struct tag_data){sizeof(words),(void*)words};
+   notice_text.elements=(struct tag_block){3,lines};notice_text.messages=(struct tag_block){3,rows};
+   strcpy(rows[2].name,"sq01_title");
+   CHECK(!hud_messaging_named_notice("sq01_title",out,sizeof(out))&&!out[0],"duplicate title accepted");
+   strcpy(rows[2].name,"delivery");
+   CHECK(!hud_messaging_named_notice("sq01_title",out,12)&&!out[0],"title silently truncated");
+  }
   if(!strncmp(case_name,"squad-objective-",16)) {
    scenario.device_groups.count=10;scenario.device_groups.address=authored_groups;
    strcpy(authored_groups[8].name,"extraction_squad_01_ready");strcpy(authored_groups[9].name,"extraction_squad_02_ready");
@@ -1997,13 +2014,16 @@ int main(int argc,char **argv)
    touch(0,0);
    CHECK(run(0)->phase==_extraction_deployed&&squad_begins[0]==1&&!squad_begins[1],
     "first confirmed deployment did not wake its own setup");
+   strcpy(extraction.squads[0].task,"Active stage");
    touch(0,1);advance(1);
+   CHECK(!strcmp(extraction.squads[0].task,"Active stage"),"second deployment reset current task");
    CHECK(run(1)->phase==_extraction_deployed&&squad_begins[0]==1,"another member restarted the active squad");
    escape(0);escape(1);
    CHECK(squad_wakes[0]==1&&!squad_wakes[1],"setup interfered with independent settlement");
    touch(6,1);touch(0,1);
    CHECK(run(1)->phase==_extraction_deployed&&squad_begins[1]==1,"independent squad could not begin");
    touch(0,0);
+   CHECK(!extraction.squads[0].task[0],"redeployment retained previous task");
    CHECK(run(0)->squad_operation==2&&squad_begins[0]==2&&squad_begins[1]==1,
     "redeployment did not rearm only the returning squad");
    return 0;
@@ -2118,6 +2138,21 @@ int main(int argc,char **argv)
    CHECK(extraction.squads[0].ready_group==8&&device_groups[8].actual_value==0,"stale authored objective admitted");
    touch(6,1);touch(0,0);touch(0,1);a=pickup(0,1);
    units[0].object.position.x=units[1].object.position.x=20;
+   if(!strcmp(case_name,"squad-objective-text")) {
+    int before=remote_notices;
+    CHECK(!strcmp(extraction.squads[0].title,"Coast patrol")&&!extraction.squads[1].title[0],"title lost or crossed squads");
+    CHECK(!strcmp(extraction_field_objective(run(0)),"Visit the pass."),"initial briefing missing");
+    CHECK(extraction_script_notice("forerunner_squad_02_objective",2)&&remote_notices==before+1&&
+     !strcmp(extraction_field_objective(run(1)),"Return the cargo.")&&!strcmp(extraction_field_objective(run(0)),"Visit the pass."),"stage not scoped to guest");
+    touch(1,1);
+    CHECK(strstr(last_remote_notice,"Return the cargo.")&&run(1)->phase==_extraction_deployed&&!control_updates[1],"blocked call lost guest instructions or advanced");
+    extraction_script_notice("forerunner_squad_02_notice",0);
+    extraction_script_notice("forerunner_squad_02_objective",8);
+    CHECK(!strcmp(extraction_field_objective(run(1)),"Return the cargo.")&&!extraction_squad_objectives_ready(run(1)),"ordinary notice or invalid index changed mission");
+    device_groups[9].actual_value=1;
+    CHECK(strstr(extraction_field_objective(run(1)),"Objectives ready"),"task masked ready state");
+    return 0;
+   }
    if(!strcmp(case_name,"squad-objective-insertion-prompt")) {
     int before=local_notices;
     extraction.dropship_names[0]=12;

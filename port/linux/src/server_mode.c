@@ -30,6 +30,7 @@ without a display to wait for, and its exits.
 #include "build_identity.h"
 #include "delta.h"
 #include "halo_port_features.h"
+#include "halo_spark_map_features.h"
 #include "../game/mcc_cache_format.h"
 #include "scenario/scenario_limits.h"
 
@@ -215,23 +216,11 @@ static void print_spark_capabilities(void)
 #if !defined(HALO_CONSOLE)
 	/* Optional native gameplay contract, not a live RPC or platform acceptance. */
 	server_json_array_begin(&json, "native_features");
-	server_json_string(&json, NULL, "extraction.squad_objectives.v1");
-	server_json_string(&json, NULL, "extraction.squad_begin.v1");
-	server_json_string(&json, NULL, "extraction.squad_notices.v1");
-	server_json_string(&json, NULL, "extraction.squad_radio.v1");
-	server_json_string(&json, NULL, "extraction.faction_landing_zones.v1");
-	server_json_string(&json, NULL, "extraction.pelican_return_pad.v1");
-	server_json_string(&json, NULL, "extraction.hover_transfer.v1");
-	server_json_string(&json, NULL, "extraction.home_hover_transfer.v1");
-	server_json_string(&json, NULL, "extraction.hq_arrival.v1");
-	server_json_string(&json, NULL, "character.biped_hands.v1");
-	server_json_string(&json, NULL, "campaign.allied_weapon_exchange.v1");
-#ifdef HALO_OPENXR
-	server_json_string(&json, NULL, "vr.weapon_reload_marker.v1");
-	server_json_string(&json, NULL, "vr.holster_socket.v1");
-	server_json_string(&json, NULL, "vr.support_grip.v1");
-	server_json_string(&json, NULL, "vr.world_grip.v1");
-#endif
+	{
+		size_t index;
+		for (index = 0; index < sizeof(spark_map_features) / sizeof(spark_map_features[0]); index++)
+			server_json_string(&json, NULL, spark_map_features[index].name);
+	}
 	server_json_string(&json, NULL, "forge.hmv_base_placements.v1");
 #if HALO_MCC && defined(HALO_64BIT)
 	server_json_string(&json, NULL, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE);

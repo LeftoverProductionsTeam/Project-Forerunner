@@ -102,6 +102,7 @@ void hud_print_message(
 void hud_print_notice(short local_player_index, char const *text);
 /* port: read one native plain-text HMT message for the existing ASCII notice
  * carrier. Reject unsupported/overlong text without changing global HUD state. */
+boolean hud_messaging_named_notice(char const *name, char *text, long capacity);
 boolean hud_messaging_notice_text(short message_index, char *text, long capacity);
 void hud_add_item_message(
 	short local_player_index,

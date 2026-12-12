@@ -263,6 +263,7 @@ static struct
 	 * and every member keeps their existing independent gear transaction. */
 	struct {
 		short name, ready_group, pool_region, bot_encounter;
+		char title[25], briefing[81], task[81];
 		unsigned long operation;
 		boolean notified, banked, unconfirmed_escape, bots_deployed;
 	} squads[EXTRACTION_SQUADS];
@@ -600,11 +601,14 @@ boolean extraction_script_notice(char const *name, short message_index)
 	short squad;
 	long list, reference, object;
 	char query[32], text[128];
+	boolean objective = FALSE;
 	if (!name) return FALSE;
 	for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
 	{
 		snprintf(query, sizeof(query), "forerunner_squad_%02d_notice", squad + 1);
 		if (!strcmp(name, query)) break;
+		snprintf(query, sizeof(query), "forerunner_squad_%02d_objective", squad + 1);
+		if (!strcmp(name, query)) { objective = TRUE; break; }
 	}
 	if (squad == NUMBEROF(extraction.squads)) return FALSE;
 	snprintf(query, sizeof(query), "forerunner_squad_%02d_players", squad + 1);
@@ -612,18 +616,20 @@ boolean extraction_script_notice(char const *name, short message_index)
 	 * checks rather than allowing a script to choose arbitrary recipients. */
 	extraction_script_players(query, &list);
 	if (list == NONE) return TRUE;
-	if (hud_messaging_notice_text(message_index, text, sizeof(text)))
+	if (hud_messaging_notice_text(message_index, text, objective ? sizeof(extraction.squads[squad].task) : sizeof(text)))
 	{
 		for (object = object_list_get_first(list, &reference); object != NONE; object = object_list_get_next(list, &reference))
 		{
 			struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(object, _object_mask_biped);
-			if (unit) extraction_player_notice(unit->unit.player_index, text);
+			if (!unit) continue;
+			if (objective) strcpy(extraction.squads[squad].task, text);
+			extraction_player_notice(unit->unit.player_index, text);
 		}
 	}
 	else if (!extraction.squad_notice_warning)
 	{
 		extraction.squad_notice_warning = TRUE;
-		platform_log("extraction: squad notices require a nonempty plain-text HMT message, printable ASCII, at most 127 characters");
+		platform_log("extraction: squad notices require a nonempty plain-text HMT message, printable ASCII, at most 127 characters (80 for objectives)");
 	}
 	object_list_delete(list);
 	return TRUE;
@@ -1745,6 +1751,13 @@ static void extraction_bind(void)
 		for (squad = 0; squad < NUMBEROF(extraction.squads); squad++)
 		{
 			char group[32];
+			if (extraction.squads[squad].name != NONE)
+			{
+				snprintf(group, sizeof(group), "sq%02d_title", squad + 1);
+				hud_messaging_named_notice(group, extraction.squads[squad].title, sizeof(extraction.squads[squad].title));
+				snprintf(group, sizeof(group), "sq%02d_brief", squad + 1);
+				hud_messaging_named_notice(group, extraction.squads[squad].briefing, sizeof(extraction.squads[squad].briefing));
+			}
 			snprintf(group, sizeof(group), "extraction_squad_%02d_ready", squad + 1);
 			if (!device_group_find_named(group, &extraction.squads[squad].ready_group) ||
 				(extraction.squads[squad].ready_group != NONE && extraction.squads[squad].name == NONE)) unique = FALSE;
@@ -2980,11 +2993,15 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 	if (run->hud_bank.row >= first_squad)
 	{
 		short squad = squads[run->hud_bank.row - first_squad];
-		snprintf(title, sizeof(title), "%s Squad %02d%s", run->squad == squad ? "Leave" :
+		if (extraction.squads[squad].title[0])
+			snprintf(title, sizeof(title), "%s %s | Squad %02d", run->squad == squad ? "Leave" : "Accept",
+				extraction.squads[squad].title, squad + 1);
+		else snprintf(title, sizeof(title), "%s Squad %02d%s", run->squad == squad ? "Leave" :
 			extraction.squads[squad].ready_group != NONE ? "Accept" : "Join", squad + 1,
 			extraction.squads[squad].ready_group != NONE ? " mission" : "");
 		extraction_tell(run, "Use: next | Reload/Light + Use: select");
 		if (feedback) extraction_tell(run, feedback);
+		else if (extraction.squads[squad].briefing[0]) extraction_tell(run, extraction.squads[squad].briefing);
 	}
 	else if (supplies && run->hud_bank.row >= first_supply)
 	{
@@ -3650,6 +3667,7 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 		if (!extraction_squad_busy(run->squad, run))
 		{
 			starting_squad = run->squad;
+			strcpy(extraction.squads[starting_squad].task, extraction.squads[starting_squad].briefing);
 			extraction.squads[run->squad].pool_region = pool_region;
 			if (!++extraction.squads[run->squad].operation) ++extraction.squads[run->squad].operation;
 			extraction.squads[run->squad].notified = FALSE;
@@ -3976,6 +3994,14 @@ static boolean extraction_field_player_ready(struct extraction_run const *run, s
 		!extraction_medical_incapacitated(player->unit_index);
 }
 
+static char const *extraction_current_task(struct extraction_run const *run)
+{
+	if (VALID_INDEX(run->squad, NUMBEROF(extraction.squads)) &&
+		run->squad_operation == extraction.squads[run->squad].operation && extraction.squads[run->squad].task[0])
+		return extraction.squads[run->squad].task;
+	return NULL;
+}
+
 static char const *extraction_field_objective(struct extraction_run const *run)
 {
 	struct player_datum const *player = player_try_and_get(run->player);
@@ -3993,8 +4019,10 @@ static char const *extraction_field_objective(struct extraction_run const *run)
 	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE)
 		return faction ? "Board a Spirit passenger seat to reach the mission area." :
 			"Board a Pelican passenger seat to reach the mission area.";
-	return extraction_squad_objectives_ready(run) ? "Objectives ready. Recover loot, then press Action at the evacuation marker." :
-		"Follow your mission waypoint. Complete the objective before calling evacuation.";
+	if (extraction_squad_objectives_ready(run))
+		return "Objectives ready. Recover loot, then press Action at the evacuation marker.";
+	if (extraction_current_task(run)) return extraction_current_task(run);
+	return "Follow your mission waypoint. Complete the objective before calling evacuation.";
 }
 
 #if defined(HALO_GAME_BROWSER) && defined(HALO_GUIDE) && !defined(HALO_WEB)
@@ -4099,7 +4127,12 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 	view->squad_count = 0;
 	view->selected_squad = run->squad;
 	for (index = 0; index < EXTRACTION_SQUADS && view->squad_count < NUMBEROF(view->squads); index++)
-		if (extraction_hub_squad_available(faction, index)) view->squads[view->squad_count++] = index;
+		if (extraction_hub_squad_available(faction, index))
+		{
+			view->mission_titles[view->squad_count] = extraction.squads[index].title;
+			view->mission_briefings[view->squad_count] = extraction.squads[index].briefing;
+			view->squads[view->squad_count++] = index;
+		}
 	view->generation = run->gear.record.generation;
 	extraction_terminal_wallet_view(run, view);
 	view->supply_rocket_definition = view->supply_available ? extraction_supply_definition(1) : NONE;
@@ -4473,6 +4506,7 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 			extraction.dropship_names[faction] != NONE && extraction.dropship_boarding_groups[faction] != NONE)
 			extraction_tell(run, faction ? "INSERTION PENDING | Board the Spirit at your base and ride to the field." :
 				"INSERTION PENDING | Board the Pelican at your base and ride to the field.");
+		else if (extraction_current_task(run)) extraction_tell(run, extraction_current_task(run));
 		else
 			extraction_tell(run, "OBJECTIVES INCOMPLETE | Follow your mission waypoint before calling evacuation.");
 		return TRUE;

@@ -1121,6 +1121,29 @@ boolean hud_messaging_notice_text(short message_index, char *text, long capacity
 	return TRUE;
 }
 
+/* Resolve optional creator text once at scenario binding. Ambiguous names
+ * use the same default as absent or unsupported text. */
+boolean hud_messaging_named_notice(char const *name, char *text, long capacity)
+{
+	struct scenario *scenario = global_scenario_get();
+	struct hud_message_text_definition *messages;
+	short index, found = NONE;
+	if (!text || capacity <= 0) return FALSE;
+	text[0] = 0;
+	if (!scenario || scenario->hud_messages.index == NONE || !name || !*name) return FALSE;
+	messages = HUD_MESSAGE_TEXT_DEFINITION_GET(scenario->hud_messages.index);
+	if (messages->messages.count > 32767) return FALSE;
+	for (index = 0; index < messages->messages.count; index++)
+	{
+		struct hud_state_message_definition const *message =
+			TAG_BLOCK_GET_ELEMENT(&messages->messages, index, struct hud_state_message_definition);
+		if (!memchr(message->name, 0, sizeof(message->name)) || strcmp(message->name, name)) continue;
+		if (found != NONE) return FALSE;
+		found = index;
+	}
+	return found != NONE && hud_messaging_notice_text(found, text, capacity);
+}
+
 short hud_messaging_port_message_count(
 	void)
 {

@@ -4385,6 +4385,43 @@ is `tools/fixtures/extraction_transport_controls_native.txt`; use standard nativ
 Unicode strings, not a competing placement/save format. Original assets remain
 private. No editor/source dependency or new runtime interface is introduced.
 
+**Creator mission text and map requirements**
+
+Use the existing scenario HUD message tag, numbered squad selector and
+ready group. Require `extraction.mission_text.v1` in the existing
+`requiredNativeFeatures` list when the design depends on these cues.
+
+* For Squad 01, write unique HMT entries `sq01_title` (up to 24 characters)
+  and `sq01_brief` (up to 80). Substitute the two-digit selector number.
+  The terminal displays the title and briefing. The Field Kit starts each
+  operation with that briefing. Existing maps retain default guidance.
+* To change the task, evaluate an ordinary static HSC helper on a stage
+  transition, for example
+  `(script static hud_message forerunner_squad_01_objective gs_mission_obj_2)`.
+  Reuse Spark’s generated objective HMT entry or return a conditional HMT
+  reference from this helper. Call it once per change with eligible players.
+  A normal squad notice remains transient. Use one nonempty plain text
+  element, printable ASCII, up to 80 characters for a task. Follow Spark’s
+  existing percent and control character restrictions.
+* The host uses the same player policy as squad notices below. Invalid updates
+  leave the current task intact. Later members share the active task. The
+  next operation resets it. Insertion, readiness and return prompts retain
+  priority. Only native objective groups and settlement can grant progress.
+  The task is session guidance and does not enter profile storage.
+
+The desktop picker now shares its map feature list with discovery.
+`character.biped_hands.v1` and the four OpenXR marker features below are
+cross-mode cache capabilities. Require VR features only on OpenXR builds
+when indispensable. `campaign.allied_weapon_exchange.v1` requires campaign
+mode and the separate opt-in setting above. Extraction keys remain scoped
+to Extraction. These declarations never enable player settings. Forge
+tool capabilities are outside the map requirement list.
+
+Spark handoff remains open for emitting the numbered HMT bindings and
+helper from the existing mission editor, compiled readback and ordinary
+host/guest terminal and Field Kit verification. Existing generated
+`gs_mission_obj_N` messages alone do not imply a squad number.
+
 Squad-authored text extension (`extraction.squad_notices.v1`): require this
 optional feature through existing version-1 discovery for private mission cues.
 Declare an ordinary zero-argument native HSC helper:

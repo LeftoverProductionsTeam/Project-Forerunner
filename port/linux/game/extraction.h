@@ -149,6 +149,7 @@ struct extraction_terminal_view
 	char primary[48], secondary[48];
 	short report_pages, squad_count, selected_squad;
 	short squads[EXTRACTION_TERMINAL_SQUADS];
+	char const *mission_titles[EXTRACTION_TERMINAL_SQUADS], *mission_briefings[EXTRACTION_TERMINAL_SQUADS];
 	char report_title[EXTRACTION_REPORT_LINE_LENGTH];
 	long report_definitions[EXTRACTION_REPORT_MAX_PAGES];
 	char report[EXTRACTION_REPORT_MAX_PAGES][2][EXTRACTION_REPORT_LINE_LENGTH];

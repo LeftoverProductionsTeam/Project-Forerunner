@@ -2,6 +2,13 @@
 
 Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
+Creator direction applies across the ledger. Use Spark-authored Halo tags,
+scripts and mode receipts as inputs. Keep flagship maps as editable regression
+examples. The existing Spark contract records bindings and limits. Mission
+text and shared feature admission passed focused runtime tests. Editor export
+and live two-peer mission text remain open. The picker still has fixed mode
+families and does not yet accept arbitrary new mode IDs.
+
 ## MegaWorld 1.0 scope
 
 The owner approved the 19 original Halo CE multiplayer maps as the complete

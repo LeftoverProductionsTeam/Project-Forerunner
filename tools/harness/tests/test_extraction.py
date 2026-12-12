@@ -79,7 +79,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
         structure(hud_messages, 'hud_state_message_element'),
         structure(hud_messages, 'hud_message_text_definition')))))
     files.append(('notice_hud.inc', function(hud_messages, 'hud_print_notice') + '\n' +
-                  function(hud_messages, 'hud_messaging_notice_text')))
+                  function(hud_messages, 'hud_messaging_notice_text') + '\n' + function(hud_messages, 'hud_messaging_named_notice')))
     files.append(('cutscene_flag.inc', structure(read('source/scenario/scenario_definitions.h'), 'scenario_cutscene_flag')))
     files.append(('encounter_binding.inc', enum_with(read('source/ai/ai_scenario_definitions.h'),
         '_encounter_not_initially_created_bit')))
@@ -270,7 +270,7 @@ def test_starter_deployment_negative_control():
     'squad-notice-storage', 'squad-notice-text', 'squad-notice-icon', 'squad-notice-bounds',
     'squad-notice-termination', 'squad-notice-long', 'squad-notice-index',
     'squad-objective-loop', 'squad-objective-escrow', 'squad-objective-alias', 'squad-objective-duplicate',
-    'squad-objective-guidance', 'squad-objective-insertion-prompt',
+    'squad-objective-guidance', 'squad-objective-insertion-prompt', 'squad-objective-text',
 ])
 def test_squad_native_objectives(case):
     status, output = run(build('extraction', generated()), case)

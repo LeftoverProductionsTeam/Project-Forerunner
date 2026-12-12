@@ -79,6 +79,7 @@ is fetched (its page shows the pictures itself: online_client.js).
 
 #ifdef HALO_SPARK_MODE_RECEIPTS
 #include "../src/server_json.h"
+#include "halo_spark_map_features.h"
 #include "mcc_cache_format.h"
 #include "mcc_sha256.h"
 #endif
@@ -599,12 +600,6 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	char const *path, char const *base, short version, boolean campaign, short *play_mode,
 	struct extraction_pool_map *pools)
 {
-	static char const *const features[] = {
-		"extraction.squad_objectives.v1", "extraction.squad_begin.v1",
-		"extraction.faction_landing_zones.v1", "extraction.pelican_return_pad.v1",
-		"extraction.hover_transfer.v1", "extraction.home_hover_transfer.v1", "extraction.hq_arrival.v1",
-		"extraction.squad_notices.v1", "extraction.squad_radio.v1"
-	};
 	char filename[128], expected[65], mode[24], scenario[512], value[96];
 	double schema, cache_version, scenario_type;
 	int banks = server_json_member(json, 0, "requiredResourceBanks");
@@ -688,11 +683,11 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			pools_feature = !strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE) ? 1 : 2;
 			continue;
 		}
-		if (!extraction)
-			return L"Unsupported Spark\r\nnative requirement";
-		while (feature < NUMBEROF(features) && strcmp(features[feature], value))
+		while (feature < NUMBEROF(spark_map_features) && strcmp(spark_map_features[feature].name, value))
 			feature++;
-		if (feature == NUMBEROF(features))
+		if (feature == NUMBEROF(spark_map_features) ||
+			(spark_map_features[feature].extraction_only && !extraction) ||
+			(spark_map_features[feature].campaign_only && (!campaign || strcmp(mode, "campaign"))))
 			return L"Unsupported Spark\r\nnative requirement";
 	}
 	for (index = 0; (token = server_json_element(json, banks, index)) >= 0; index++)
