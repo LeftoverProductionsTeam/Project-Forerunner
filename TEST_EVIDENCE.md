@@ -2325,6 +2325,57 @@ run isolates which bgfx command type accounts for that cost. See the
 paired logs and pins under build/region-pipeline-preparation-lan/cold and
 build/region-pipeline-preparation-lan/prepared-route.
 
+### Vulkan staging allocations at the Death Island seam
+
+Same-PC private Vulkan LAN on 504a21e4 reproduced the host's cold transfer
+at (-205.597, 490.310, -23.882), with the other peer seated in BSP 0.
+Baseline Win64 a27f96ee spent 84.9 ms in the pre-submit command batch.
+Of that, 2,601 texture updates took 66.3 ms and 281 geometry buffer creates
+took 12.0 ms. Vulkan made 1,160 device allocations in 60.9 ms, including
+allocations inside texture and geometry uploads. Staging handled 78.47 MiB
+in 66.5 ms. Driver creation of the buffer and image objects themselves took
+0.5 and 0.4 ms. The API frame wait was 0.0 ms. A later frame took 25.0 ms
+retiring 1,080 allocations. These timings overlap within the command batch.
+
+Win64 581cb8cc reused the pinned Vulkan renderer's staging scratch allocator,
+adding up to four lazy 16 MiB pages per in-flight slot. The existing frame
+fence controls reuse. The pages use the existing retirement path after four
+unused turns of the slot. Large or unaccommodated uploads retain the
+dedicated path. Three pages carried 48 MiB on the patched crossing. The same
+2,601 texture updates took 11.5 ms, and pre-submit commands took 33.1 ms versus
+86.0. Device allocations fell to 128 in 12.1 ms. Host CPU rendering on that
+frame remained about 49 ms. No authored data or BSP residency rule changed.
+
+| Transfer window | Baseline median / p95 / p99 / max ms | Overflow median / p95 / p99 / max ms |
+| --- | --- | --- |
+| Cold 0→3 | 10.00 / 12.31 / 77.82 / 146.18 | 10.00 / 10.29 / 80.17 / 92.67 |
+| Cold 3→0 | 10.00 / 10.02 / 18.96 / 19.50 | 10.00 / 10.01 / 18.79 / 23.66 |
+| Warm 0→3 | 10.00 / 10.12 / 17.93 / 19.33 | 10.00 / 10.01 / 16.99 / 20.76 |
+| Warm 3→0 | 10.00 / 10.06 / 12.74 / 15.90 | 10.00 / 10.02 / 11.94 / 16.11 |
+
+Each window is −0.35 to +0.75 seconds from observing the transfer log,
+at 960×720 with a 100 fps cap. The first outbound coordinates match
+exactly. The returns and replay positions match closely. The first
+window had four frames over 25 ms before and two afterward. Its p99
+varies with the small sample count. Vulkan's CPU rendering and the first
+static buffer batch still produce a visible hitch. Both peers stayed
+in the match and collision reference allocation-failure counters stayed
+at zero. Focused bgfx, model-effects and regional transition checks
+passed 123 cases. The comparison and native logs are under
+build/death-island-resource-profile.
+
+In a separate local Vulkan MegaWorld combat comparison, both executables
+replayed 1,500 recorded gameplay ticks on 0b07627d. All simulation hashes
+matched. The replay used the retained map and UI recipes, fresh application
+caches, 1280×720 and a 100 fps cap. Over the interval starting ten seconds
+after map readiness, median stayed at 10.00 ms, p95 went from 11.63 to
+10.01 ms, p99 from 24.03 to 10.37 ms and maximum from 85.69 to 15.05 ms.
+The count above 25 ms went from 33 to zero. The run used one BSP and
+one render peer and retains the system driver cache. See
+build/bsp-staging-combat-comparison/frame-summary.json for frame counts.
+The independent headset and occupied vehicle and aircraft pacing gates
+remain open.
+
 ### Vulkan vertex expiry and present stalls
 
 The 157.0 ms allocation batch appeared four frames after the 60-frame

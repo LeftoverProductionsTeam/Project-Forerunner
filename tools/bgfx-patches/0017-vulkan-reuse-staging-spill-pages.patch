@@ -1,0 +1,194 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -33,7 +33,7 @@
+ 	{
+ 		ResourceMemory, ResourceMemoryLru, ResourceVkAllocate, ResourceVkBuffer,
+ 		ResourceVkImage, ResourceBindBuffer, ResourceBindImage, ResourceBufferUpload,
+-		ResourceStaging, ResourceStageCount
++		ResourceStaging, ResourceOverflowPage, ResourceStagingSpill, ResourceStageCount
+ 	};
+ 
+ 	struct ResourceTiming { int64_t ticks; uint64_t bytes; uint32_t count; };
+@@ -54,6 +54,7 @@
+ 		static const char* const names[] = {
+ 			"memory allocation path", "memory LRU lookup", "vkAllocateMemory", "vkCreateBuffer",
+ 			"vkCreateImage", "vkBindBufferMemory", "vkBindImageMemory", "buffer upload", "staging buffer",
++			"staging overflow page", "dedicated staging spill",
+ 		};
+ 		static_assert(BX_COUNTOF(names) == ResourceStageCount, "Update Vulkan resource labels");
+ 		const double ms = 1000.0 / bx::getHPFrequency();
+@@ -3045,6 +3046,11 @@
+ 			for (uint32_t ii = 0; ii < m_maxFrameLatency; ++ii)
+ 			{
+ 				m_scratchStagingBuffer[ii].destroy();
++				for (StagingOverflowPage& page : m_scratchStagingOverflow[ii])
++				{
++					if (page.created)
++						page.buffer.destroy();
++				}
+ 			}
+ 
+ 			m_frameBuffers.each([](FrameBufferVK& _frameBuffer) { _frameBuffer.destroy(); });
+@@ -6166,6 +6172,8 @@
+ 			if (VK_SUCCESS != result)
+ 			{
+ 				BX_TRACE("Create host buffer error: vkAllocateMemory failed %d: %s.", result, getName(result) );
++				vkDestroyBuffer(m_device, *_buffer, m_allocatorCb);
++				*_buffer = VK_NULL_HANDLE;
+ 				return result;
+ 			}
+ 
+@@ -6173,6 +6181,9 @@
+ 			if (VK_SUCCESS != result)
+ 			{
+ 				BX_TRACE("Create host buffer error: vkBindBufferMemory failed %d: %s.", result, getName(result) );
++				vkDestroyBuffer(m_device, *_buffer, m_allocatorCb);
++				*_buffer = VK_NULL_HANDLE;
++				recycleMemory(*_memory);
+ 				return result;
+ 			}
+ 
+@@ -6204,26 +6215,109 @@
+ 			return createHostBuffer(_size, flags, _buffer, _memory, false, _data);
+ 		}
+ 
++		// Use the existing per-frame staging lifetime for short upload bursts.
++		// Reserve pages only when the 32 MiB primary buffer fills.
++		static constexpr uint32_t kStagingOverflowPages = 4;
++		static constexpr uint32_t kStagingOverflowIdleSlots = 4;
++		struct StagingOverflowPage
++		{
++			StagingScratchBufferVK buffer;
++			uint32_t idle = 0;
++			bool created = false;
++			bool failedThisFrame = false;
++		};
++
++		bool createStagingOverflowPage(StagingScratchBufferVK& page)
++		{
++			const uint32_t size = BGFX_CONFIG_MAX_STAGING_SCRATCH_BUFFER_SIZE;
++			ProfileResource resource(ResourceOverflowPage, size);
++			page.m_buffer = VK_NULL_HANDLE;
++			page.m_deviceMem = {};
++			if (VK_SUCCESS != createStagingBuffer(size, &page.m_buffer, &page.m_deviceMem))
++				return false;
++
++			void* data = NULL;
++			if (VK_SUCCESS != vkMapMemory(m_device, page.m_deviceMem.mem,
++				page.m_deviceMem.offset, size, 0, &data))
++			{
++				vkDestroyBuffer(m_device, page.m_buffer, m_allocatorCb);
++				recycleMemory(page.m_deviceMem);
++				return false;
++			}
++
++			page.m_data = static_cast<uint8_t*>(data);
++			page.m_size = size;
++			page.m_chunkPos = 0;
++			page.m_align = uint32_t(m_deviceProperties.limits.optimalBufferCopyOffsetAlignment);
++			return true;
++		}
++
++		StagingScratchBufferVK* allocFromOverflowStaging(uint32_t slot, uint32_t size, uint32_t align, uint32_t& offset)
++		{
++			for (StagingOverflowPage& page : m_scratchStagingOverflow[slot])
++			{
++				if (!page.created)
++				{
++					if (page.failedThisFrame)
++						break;
++					page.created = createStagingOverflowPage(page.buffer);
++					if (!page.created)
++					{
++						page.failedThisFrame = true;
++						break;
++					}
++					page.idle = 0;
++				}
++				offset = page.buffer.alloc(size, align);
++				if (offset != UINT32_MAX)
++					return &page.buffer;
++			}
++			return NULL;
++		}
++
++		void finishOverflowStaging()
++		{
++			for (StagingOverflowPage& page : m_scratchStagingOverflow[m_cmd.m_currentFrameInFlight])
++			{
++				page.failedThisFrame = false;
++				if (!page.created)
++					continue;
++				if (page.buffer.m_chunkPos)
++				{
++					page.buffer.flush();
++					page.idle = 0;
++				}
++				else if (++page.idle >= kStagingOverflowIdleSlots)
++				{
++					page.buffer.destroy();
++					page.created = false;
++				}
++			}
++		}
++
+ 		StagingBufferVK allocFromScratchStagingBuffer(uint32_t _size, uint32_t _align, const void* _data = NULL)
+ 		{
+ 			ProfileResource resource(ResourceStaging, _size);
+ 			BGFX_PROFILER_SCOPE("RendererContextVK::allocFromScratchStagingBuffer", kColorResource);
+ 
+ 			StagingBufferVK result;
+-			StagingScratchBufferVK& scratch = m_scratchStagingBuffer[m_cmd.m_currentFrameInFlight];
++			const uint32_t slot = m_cmd.m_currentFrameInFlight;
+ 
+ 			if (_size <= BGFX_CONFIG_MAX_STAGING_SCRATCH_BUFFER_SIZE)
+ 			{
+-				const uint32_t scratchOffset = scratch.alloc(_size, _align);
+-
+-				if (UINT32_MAX != scratchOffset)
++				StagingScratchBufferVK* scratch = &m_scratchStagingBuffer[slot];
++				uint32_t scratchOffset = scratch->alloc(_size, _align);
++				if (scratchOffset == UINT32_MAX)
++					scratch = allocFromOverflowStaging(slot, _size, _align, scratchOffset);
++
++				if (scratch != NULL)
+ 				{
+ 					result.m_isFromScratch = true;
+-					result.m_deviceMem = scratch.m_deviceMem;
++					result.m_deviceMem = scratch->m_deviceMem;
+ 					result.m_size   = _size;
+ 					result.m_offset = scratchOffset;
+-					result.m_buffer = scratch.m_buffer;
+-					result.m_data   = scratch.m_data + result.m_offset;
++					result.m_buffer = scratch->m_buffer;
++					result.m_data   = scratch->m_data + result.m_offset;
+ 
+ 					if (_data != NULL)
+ 					{
+@@ -6236,7 +6330,8 @@
+ 				}
+ 			}
+ 
+-			// Not enough space or too big, we will create a new staging buffer on the spot.
++			// Keep the dedicated path for large uploads, or when the pages are full or unavailable.
++			ProfileResource spill(ResourceStagingSpill, _size);
+ 			VK_CHECK(createStagingBuffer(_size, &result.m_buffer, &result.m_deviceMem, _data) );
+ 
+ 			result.m_isFromScratch = false;
+@@ -6290,6 +6385,7 @@
+ 
+ 		ChunkedScratchBufferVK m_uniformScratchBuffer;
+ 		StagingScratchBufferVK m_scratchStagingBuffer[BGFX_CONFIG_MAX_FRAME_LATENCY];
++		StagingOverflowPage m_scratchStagingOverflow[BGFX_CONFIG_MAX_FRAME_LATENCY][kStagingOverflowPages];
+ 
+ 		uint32_t        m_maxFrameLatency;
+ 		CommandQueueVK  m_cmd;
+@@ -13370,6 +13466,7 @@
+ 		{
+ 			BGFX_PROFILER_SCOPE("stagingScratchBuffer::flush", kColorResource);
+ 			stagingScratchBuffer.flush();
++			finishOverflowStaging();
+ 		}
+ 
+ 		if (!_render->m_flush)

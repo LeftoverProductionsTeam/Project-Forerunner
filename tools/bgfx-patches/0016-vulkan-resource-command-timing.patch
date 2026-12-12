@@ -1,0 +1,306 @@
+diff --git a/src/bgfx.cpp b/src/bgfx.cpp
+--- a/src/bgfx.cpp
++++ b/src/bgfx.cpp
+@@ -49,6 +49,8 @@
+ {
+ #if BGFX_CONFIG_RENDERER_VULKAN
+ 	extern "C" int bgfx_vk_host_timing;
++	extern "C" void bgfx_vk_resource_profile_begin();
++	extern "C" void bgfx_vk_resource_profile_end(bool report);
+ #endif
+ #define BGFX_API_THREAD_MAGIC UINT32_C(0x78666762)
+ 
+@@ -3462,7 +3464,7 @@
+ #if BGFX_CONFIG_RENDERER_VULKAN
+ 		const bool timeVulkan = bgfx_vk_host_timing && m_rendererInitialized
+ 			&& RendererType::Vulkan == m_renderCtx->getRendererType();
+-		int64_t flipTicks = 0, preTicks = 0, submitTicks = 0, postTicks = 0;
++		int64_t flipTicks = 0, waitTicks = 0, preTicks = 0, submitTicks = 0, postTicks = 0;
+ 		const auto timed = [timeVulkan](int64_t& ticks, auto operation)
+ 		{
+ 			const int64_t start = timeVulkan ? bx::getHPCounter() : 0;
+@@ -3491,7 +3493,13 @@
+ 			}
+ 		}
+ 
++#if BGFX_CONFIG_RENDERER_VULKAN
++		bool ready;
++		timed(waitTicks, [this, _msecs, &ready] { ready = apiSemWait(_msecs); });
++		if (ready)
++#else
+ 		if (apiSemWait(_msecs) )
++#endif
+ 		{
+ 			{
+ 				BGFX_PROFILER_SCOPE("bgfx/Exec commands pre", kColorResource);
+@@ -3571,11 +3579,11 @@
+ 
+ #if BGFX_CONFIG_RENDERER_VULKAN
+ 		const double ms = 1000.0 / bx::getHPFrequency();
+-		if (timeVulkan && (flipTicks + preTicks + submitTicks + postTicks) * ms > 16.0)
++		if (timeVulkan && (flipTicks + preTicks + submitTicks + postTicks + waitTicks) * ms > 16.0)
+ 		{
+ 			trace(__FILE__, uint16_t(__LINE__),
+-				"Vulkan host: bgfx flip %.1f, commands pre %.1f, submit %.1f, commands post %.1f ms",
+-				flipTicks * ms, preTicks * ms, submitTicks * ms, postTicks * ms);
++				"Vulkan host: bgfx flip %.1f, commands pre %.1f, submit %.1f, commands post %.1f, API frame wait %.1f ms",
++				flipTicks * ms, preTicks * ms, submitTicks * ms, postTicks * ms, waitTicks * ms);
+ 		}
+ #endif
+ 		return m_exit
+@@ -3996,10 +4004,22 @@
+ 			}
+ 		}
+ 
++#if BGFX_CONFIG_RENDERER_VULKAN
++		const bool profile = bgfx_vk_host_timing && m_rendererInitialized
++			&& RendererType::Vulkan == m_renderCtx->getRendererType();
++		struct CommandTiming { int64_t total, maximum; uint32_t count; };
++		CommandTiming timings[CommandBuffer::ReadBuffer + 1] = {};
++		const int64_t commandsStart = profile ? bx::getHPCounter() : 0;
++		if (profile)
++			bgfx_vk_resource_profile_begin();
++#endif
+ 		do
+ 		{
+ 			uint8_t command;
+ 			_cmdbuf.read(command);
++#if BGFX_CONFIG_RENDERER_VULKAN
++			const int64_t start = profile ? bx::getHPCounter() : 0;
++#endif
+ 
+ 			switch (command)
+ 			{
+@@ -4581,9 +4601,60 @@
+ 				BX_ASSERT(false, "Invalid command: %d", command);
+ 				break;
+ 			}
++#if BGFX_CONFIG_RENDERER_VULKAN
++			if (profile && command <= CommandBuffer::ReadBuffer)
++			{
++				const int64_t elapsed = bx::getHPCounter() - start;
++				CommandTiming& timing = timings[command];
++				timing.count++;
++				timing.total += elapsed;
++				timing.maximum = bx::max(timing.maximum, elapsed);
++			}
++#endif
+ 		} while (!end);
+ 
++#if BGFX_CONFIG_RENDERER_VULKAN
++		const int64_t flushStart = profile ? bx::getHPCounter() : 0;
++#endif
+ 		flushTextureUpdateBatch(_cmdbuf);
++#if BGFX_CONFIG_RENDERER_VULKAN
++		if (profile)
++		{
++			const int64_t finish = bx::getHPCounter();
++			const double ms = 1000.0 / bx::getHPFrequency();
++			const bool report = (finish - commandsStart) * ms > 8.0;
++			if (report)
++			{
++				static const char* const names[] = {
++					"RendererInit", "RendererShutdownBegin", "CreateVertexLayout", "CreateIndexBuffer",
++					"CreateVertexBuffer", "CreateDynamicIndexBuffer", "UpdateDynamicIndexBuffer",
++					"CreateDynamicVertexBuffer", "UpdateDynamicVertexBuffer", "CreateShader", "CreateProgram",
++					"CreateTexture", "UpdateTexture", "ClearTexture", "ResizeTexture", "CreateFrameBuffer",
++					"ResizeFrameBuffer", "CreateUniform", "UpdateViewName", "InvalidateOcclusionQuery",
++					"SetName", "End", "RendererShutdownEnd", "DestroyVertexLayout", "DestroyIndexBuffer",
++					"DestroyVertexBuffer", "DestroyDynamicIndexBuffer", "DestroyDynamicVertexBuffer",
++					"DestroyShader", "DestroyProgram", "DestroyTexture", "DestroyFrameBuffer",
++					"DestroyUniform", "ReadTexture", "ReadBuffer",
++				};
++				static_assert(BX_COUNTOF(names) == BX_COUNTOF(timings), "Update command labels");
++				const char* phase = &_cmdbuf == &m_render->m_cmdPre ? "pre" : "post";
++				trace(__FILE__, uint16_t(__LINE__),
++					"Vulkan host: %s command batch %.1f ms, final texture update flush %.1f ms",
++					phase, (finish - commandsStart) * ms, (finish - flushStart) * ms);
++				for (uint32_t ii = 0; ii < BX_COUNTOF(timings); ++ii)
++				{
++					const CommandTiming& timing = timings[ii];
++					if (timing.count && timing.total * ms >= 0.25)
++					{
++						trace(__FILE__, uint16_t(__LINE__),
++							"Vulkan host: %s %s x%u %.1f ms (max %.1f ms)",
++							phase, names[ii], timing.count, timing.total * ms, timing.maximum * ms);
++					}
++				}
++			}
++			bgfx_vk_resource_profile_end(report);
++		}
++#endif
+ 	}
+ 
+ 	uint32_t topologyConvert(TopologyConvert::Enum _conversion, void* _dst, uint32_t _dstSize, const void* _indices, uint32_t _numIndices, bool _index32)
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -29,6 +29,69 @@
+ 
+ namespace bgfx { namespace vk
+ {
++	enum ResourceStage
++	{
++		ResourceMemory, ResourceMemoryLru, ResourceVkAllocate, ResourceVkBuffer,
++		ResourceVkImage, ResourceBindBuffer, ResourceBindImage, ResourceBufferUpload,
++		ResourceStaging, ResourceStageCount
++	};
++
++	struct ResourceTiming { int64_t ticks; uint64_t bytes; uint32_t count; };
++	static thread_local bool resourceProfileActive;
++	static thread_local ResourceTiming resourceTimings[ResourceStageCount];
++
++	extern "C" void bgfx_vk_resource_profile_begin()
++	{
++		bx::memSet(resourceTimings, 0, sizeof(resourceTimings));
++		resourceProfileActive = true;
++	}
++
++	extern "C" void bgfx_vk_resource_profile_end(bool report)
++	{
++		resourceProfileActive = false;
++		if (!report)
++			return;
++		static const char* const names[] = {
++			"memory allocation path", "memory LRU lookup", "vkAllocateMemory", "vkCreateBuffer",
++			"vkCreateImage", "vkBindBufferMemory", "vkBindImageMemory", "buffer upload", "staging buffer",
++		};
++		static_assert(BX_COUNTOF(names) == ResourceStageCount, "Update Vulkan resource labels");
++		const double ms = 1000.0 / bx::getHPFrequency();
++		for (uint32_t ii = 0; ii < ResourceStageCount; ++ii)
++		{
++			const ResourceTiming& timing = resourceTimings[ii];
++			if (timing.count && timing.ticks * ms >= 0.25)
++			{
++				bgfx::trace(__FILE__, uint16_t(__LINE__),
++					"Vulkan host: resource %s x%u %.1f ms (%.2f MiB)",
++					names[ii], timing.count, timing.ticks * ms, double(timing.bytes) / (1024.0 * 1024.0));
++			}
++		}
++	}
++
++	struct ProfileResource
++	{
++		explicit ProfileResource(ResourceStage stage, uint64_t bytes = 0)
++			: m_stage(stage), m_bytes(bytes), m_start(resourceProfileActive ? bx::getHPCounter() : 0)
++		{
++		}
++
++		~ProfileResource()
++		{
++			if (m_start)
++			{
++				ResourceTiming& timing = resourceTimings[m_stage];
++				timing.ticks += bx::getHPCounter() - m_start;
++				timing.bytes += m_bytes;
++				timing.count++;
++			}
++		}
++
++		ResourceStage m_stage;
++		uint64_t m_bytes;
++		int64_t m_start;
++	};
++
+ 	struct VulkanHostTiming
+ 	{
+ 		explicit VulkanHostTiming(const char* _name)
+@@ -6004,6 +6067,7 @@
+ 		VkResult allocateMemory(const VkMemoryRequirements* requirements, VkMemoryPropertyFlags propertyFlags, DeviceMemoryAllocationVK* memory, bool _forcePrivateDeviceAllocation)
+ 		{
+ 			BGFX_PROFILER_SCOPE("RendererContextVK::allocateMemory", kColorResource);
++			ProfileResource resource(ResourceMemory, requirements->size);
+ 
+ 			// Forcing the use of a private device allocation for a certain memory allocation
+ 			// can be desirable when memory mapping the allocation. A memory allocation
+@@ -6017,6 +6081,7 @@
+ 			BX_UNUSED(_forcePrivateDeviceAllocation);
+ 			{
+ 				// Check LRU cache.
++				ProfileResource resource(ResourceMemoryLru, requirements->size);
+ 				int memoryType = selectMemoryType(requirements->memoryTypeBits, propertyFlags, 0);
+ 				bool found = m_memoryLru.find(bx::narrowCast<uint32_t>(requirements->size), memoryType, memory);
+ 				if (found)
+@@ -6046,6 +6111,7 @@
+ 					memory->memoryTypeIndex = searchIndex;
+ 					memory->size = bx::narrowCast<uint32_t>(ma.allocationSize);
+ 					memory->offset = 0;
++					ProfileResource resource(ResourceVkAllocate, ma.allocationSize);
+ 					result = vkAllocateMemory(m_device, &ma, m_allocatorCb, &memory->mem);
+ 				}
+ 			}
+@@ -6076,7 +6142,10 @@
+ 			bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+ 			bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+ 
+-			result = vkCreateBuffer(m_device, &bci, m_allocatorCb, _buffer);
++			{
++				ProfileResource resource(ResourceVkBuffer, _size);
++				result = vkCreateBuffer(m_device, &bci, m_allocatorCb, _buffer);
++			}
+ 			if (VK_SUCCESS != result)
+ 			{
+ 				BX_TRACE("Create host buffer error: vkCreateBuffer failed %d: %s.", result, getName(result) );
+@@ -6137,6 +6206,7 @@
+ 
+ 		StagingBufferVK allocFromScratchStagingBuffer(uint32_t _size, uint32_t _align, const void* _data = NULL)
+ 		{
++			ProfileResource resource(ResourceStaging, _size);
+ 			BGFX_PROFILER_SCOPE("RendererContextVK::allocFromScratchStagingBuffer", kColorResource);
+ 
+ 			StagingBufferVK result;
+@@ -6842,14 +6912,20 @@
+ 
+ 		const VkAllocationCallbacks* allocatorCb = s_renderVK->m_allocatorCb;
+ 		const VkDevice device = s_renderVK->m_device;
+-		VK_CHECK(vkCreateBuffer(device, &bci, allocatorCb, &m_buffer) );
++		{
++			ProfileResource resource(ResourceVkBuffer, _size);
++			VK_CHECK(vkCreateBuffer(device, &bci, allocatorCb, &m_buffer) );
++		}
+ 
+ 		VkMemoryRequirements mr;
+ 		vkGetBufferMemoryRequirements(device, m_buffer, &mr);
+ 
+ 		VK_CHECK(s_renderVK->allocateMemory(&mr, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &m_deviceMem, false) );
+ 
+-		VK_CHECK(vkBindBufferMemory(device, m_buffer, m_deviceMem.mem, m_deviceMem.offset) );
++		{
++			ProfileResource resource(ResourceBindBuffer, _size);
++			VK_CHECK(vkBindBufferMemory(device, m_buffer, m_deviceMem.mem, m_deviceMem.offset) );
++		}
+ 
+ 		if (!m_dynamic)
+ 		{
+@@ -6860,6 +6936,7 @@
+ 	void BufferVK::update(VkCommandBuffer _commandBuffer, uint32_t _offset, uint32_t _size, void* _data, bool _discard)
+ 	{
+ 		BGFX_PROFILER_SCOPE("BufferVK::update", kColorFrame);
++		ProfileResource resource(ResourceBufferUpload, _size);
+ 		BX_UNUSED(_discard);
+ 
+ 		StagingBufferVK stagingBuffer = s_renderVK->allocFromScratchStagingBuffer(_size, 16, _data);
+@@ -8155,7 +8232,10 @@
+ 		}
+ 		else
+ 		{
+-			result = vkCreateImage(device, &ici, allocatorCb, &m_textureImage);
++			{
++				ProfileResource resource(ResourceVkImage);
++				result = vkCreateImage(device, &ici, allocatorCb, &m_textureImage);
++			}
+ 			if (VK_SUCCESS != result)
+ 			{
+ 				BX_TRACE("Create texture image error: vkCreateImage failed %d: %s.", result, getName(result) );
+@@ -8172,7 +8252,10 @@
+ 				return result;
+ 			}
+ 
+-			result = vkBindImageMemory(device, m_textureImage, m_textureDeviceMem.mem, m_textureDeviceMem.offset);
++			{
++				ProfileResource resource(ResourceBindImage, imageMemReq.size);
++				result = vkBindImageMemory(device, m_textureImage, m_textureDeviceMem.mem, m_textureDeviceMem.offset);
++			}
+ 			if (VK_SUCCESS != result)
+ 			{
+ 				BX_TRACE("Create texture image error: vkBindImageMemory failed %d: %s.", result, getName(result) );

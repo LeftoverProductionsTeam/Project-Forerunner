@@ -153,6 +153,18 @@ to [c6c40bdd](https://github.com/ChupathingyCE/chupathingyce/commit/c6c40bddcbd9
   with independent regional residency and Extraction recovery must be
   established before changing Forerunner's native save eligibility.
 
+The Death Island command trace places the cold stall in texture staging
+spill, with thousands of texture updates queued at the transfer.
+The upstream bgfx [parallel callback](https://github.com/bkaradzic/bgfx/commit/7122fbf77965fc9b7fcd1d1f1b75c66c3f042027)
+parallelizes pipeline and shader preparation. Its newer [transient targets](https://github.com/bkaradzic/bgfx/commit/a84e4ddbd280976537944d55f3d77d6bf17fc6ef)
+address render target memory. Forerunner's bounded spill pages reuse the
+pinned staging implementation and fence ownership. The current
+[Chupathingy head](https://github.com/ChupathingyCE/chupathingyce/commit/933e702e1e00e2869e9da512a2139d12b95a807e)
+adds bot goal and replay work since the earlier rendering review. The
+recorded OpenCE and GoatH1/OpenH1 heads still match. The pinned OpenH1
+inactive-BSP material walk targets preparation before the first draw.
+The previously prepared Death Island run still had the upload stall.
+
 ## 10 December rendering, lighting and AI placement review
 
 Compared Forerunner `c00719eafd` with [Chupathingy `ca96c447`](https://github.com/ChupathingyCE/chupathingyce/commit/ca96c4478f9a0cfdd8629bb8045a640d60b7728f),
