@@ -127,7 +127,9 @@ remain in scope.
   and both occupied crossings remain open.
   Spark's c202d3fe tunnel bake subsequently passed the Classic OpenGL
   matched interior and controlled two-way Ice Fields foot seam with a
-  second LAN peer in BSP 0.
+  second LAN peer in BSP 0. Regenerated b2b5adf2 / 375464e6 passed
+  matched and first-person D3D11 and Vulkan views and the two-way
+  foot seam. Deploy drew 170 and 174, leaving driver access open.
   [Relight and foot evidence](TEST_EVIDENCE.md#ice-fields-baked-tunnel-and-two-native-foot-crossings).
   [Exact handoffs](SPARK_INTEGRATION_CONTRACT.md#boulder-corrected-spirit-return-receipt).
   The combined live-patrol operation still needs a usable pickup route and

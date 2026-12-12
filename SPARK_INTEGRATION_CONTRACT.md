@@ -679,9 +679,20 @@ rendered after returning from BSP 10. The exact pair admitted two LAN
 peers. After a controlled start at the Ice Fields mouth, normal foot
 controls carried the same healthy biped 11→10 at tick 1654 and 10→11
 at 2453 while the UNSC peer remained in BSP 0. The relight acceptance
-covers that OpenGL camera and foot seam. D3D11 and Vulkan matched
-rendering, and occupied Warthog acceptance on its exact control pair,
-remain separate. [Runtime evidence](TEST_EVIDENCE.md#ice-fields-baked-tunnel-and-two-native-foot-crossings).
+covers that OpenGL camera and foot seam.
+
+The regenerated private `megaworld_ice_fields_corridor_relit` passed
+Classic D3D11 and Vulkan on Win64
+`7baf22c69e495e8846c4fdee96bf8692295c2c9a82cc520c75c41cd6b34fcc61`.
+Cache `b2b5adf2ce6b07e090c63332e2ece83dd5682db0ab55108d3f2abf7db05db948`
+and mode `375464e62c60498606336b6b61bd3db486fba7877b043d292e7ff8d706c1900d`
+show textured tunnel surfaces in BSP 10 at the matched camera and in
+first person after walking through switch 21. Switch 20 returned the
+same player to BSP 11. The second local LAN peer stayed in BSP 0.
+UNSC Deploy drew pool 17 rows 170 (eb9d02fc) and 174 (eb8f030f)
+respectively. Neither issued Warthog 164. Only the Elite was in Ice
+Fields. Provide a legal Spartan start or approach there with 164
+available for boarding. No driver seat or hull contact was tested. [Runtime evidence](TEST_EVIDENCE.md#ice-fields-baked-tunnel-and-two-native-foot-crossings).
 
 Private stage a35ede2d / 0754c130 placed stock Ghost row 168 at the
 Ice Fields mouth. On Win64 9fbcb622 the Covenant guest kept seat 0 through

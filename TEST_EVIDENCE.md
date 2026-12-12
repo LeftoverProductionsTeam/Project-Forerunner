@@ -1812,8 +1812,26 @@ right wall (91, 106, 123), floor (83, 95, 110) and ceiling
 The relit pair also rendered the textured mouth from BSP 11 after the
 return. Captures, camera readbacks, crop coordinates and peer logs
 are under build/ice-fields-chart-c202d3fe-walk. The scope is OpenGL
-and the Ice Fields foot seam. The row 164 Warthog, matched D3D11 and
-Vulkan captures, and other connected-world crossings remain open.
+and the Ice Fields foot seam.
+
+On the regenerated b2b5adf2 / 375464e6 pair, Win64 7baf22c6 ran
+two local peers at 960×720. Only the mouth start used camera placement.
+Normal walking took the host through switches 21 and 20 with the guest
+in BSP 0. D3D11 transferred at ticks 836 and 1208, Vulkan at 714
+and 1083. Both hosts logged resident 0xC01 and held 0x401 at tick 900.
+At the retained 70° interior pose, the same 17×17 median RGB samples
+on D3D11 were (81,98,117), (90,105,121), (83,95,110), (106,119,137)
+for left wall, right wall, floor and ceiling. Vulkan differed only on
+the left wall (81,97,116). Both mouths showed the snowy exit.
+
+With script camera control released before walking, the HUD and
+player camera showed the lit tunnel and return on D3D11 (788,981)
+and Vulkan (730,923). See build/ice-fields-b2b5adf2-{d3d11,vulkan}
+for resident.png, mouth.png, colors.json and camera readbacks, and
+build/ice-fields-b2b5adf2-play-{d3d11,vulkan} for first-person.png
+and return.png. Each directory contains pins.json and both logs.
+Vehicle draws on the matched runs were 170 and 174. No Warthog
+boarding or occupied traversal was established.
 
 ## 11 December - Desktop Vulkan selection
 
