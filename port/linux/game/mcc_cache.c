@@ -448,6 +448,8 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
         mcc_cache_status_string(status),(unsigned long)runtime->report.problem_tag,
         (unsigned long)runtime->report.problem_location);
     if (status != MCC_CACHE_OK) goto failed;
+    problem = "Its playable structure BSPs failed native preflight. See debug.txt for the failing slot.";
+    if (!mcc_cache_runtime_bsps_checked(runtime)) goto failed;
     problem = "Its MCC resources could not be selected. See debug.txt for the failing check.";
     if (!mcc_resources_select_paths(runtime,raw,
         mcc_validation_resources(runtime->level_name,resource_paths) ? resource_paths : NULL)) goto failed;
@@ -586,16 +588,39 @@ static boolean mcc_cache_bsp_header_fits(struct mcc_runtime *runtime,
     return offset <= bsp->size && sizeof(structure) <= bsp->size - offset &&
         offset <= UINT32_MAX - bsp->file_offset &&
         mcc_runtime_read(runtime, bsp->file_offset + offset, sizeof(structure), &structure) &&
-        structure_bsp_port_verify(&structure);
+        structure_bsp_port_verify(&structure) &&
+        structure.cluster_data.size <= MAXIMUM_CLUSTER_DATA_SIZE &&
+        structure.sound_cluster_data.size <= MAXIMUM_SOUND_CLUSTER_DATA_SIZE;
 }
 
-int mcc_cache_initial_bsp_checked(struct mcc_runtime *runtime)
+int mcc_cache_runtime_bsps_checked(struct mcc_runtime *runtime)
 {
-    if (runtime->report.bsp_count &&
-        mcc_cache_bsp_header_fits(runtime, &runtime->report.bsps[0])) return TRUE;
-    snprintf(runtime->failure, sizeof(runtime->failure),
-        "The first MCC structure BSP is missing, unreadable, or exceeds this runtime's geometry limits.");
-    return FALSE;
+    uint32_t count = runtime->report.bsp_count, index;
+
+    if (!count) {
+        snprintf(runtime->failure, sizeof(runtime->failure), "The initial MCC structure BSP is missing.");
+        return FALSE;
+    }
+    if (runtime->report.identity.scenario_type == _scenario_type_multiplayer) {
+        if (count > MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO) {
+            snprintf(runtime->failure, sizeof(runtime->failure),
+                "This multiplayer cache has %lu physical BSPs. Native placement masks support %d.",
+                (unsigned long)count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO);
+            return FALSE;
+        }
+    } else {
+        /* Legacy campaign transitions validate their destination when it loads. */
+        count = 1;
+    }
+    for (index = 0; index < count; ++index) {
+        if (!mcc_cache_bsp_header_fits(runtime, &runtime->report.bsps[index])) {
+            snprintf(runtime->failure, sizeof(runtime->failure),
+                "MCC structure BSP slot %lu is unreadable or exceeds native collision, surface or visibility limits.",
+                (unsigned long)index);
+            return FALSE;
+        }
+    }
+    return TRUE;
 }
 
 boolean mcc_cache_bsp_reference_checked(struct scenario_structure_bsp_reference const *reference)

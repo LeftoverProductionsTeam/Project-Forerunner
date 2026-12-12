@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## MCC multiplayer BSP budget preflight
+
+Native MCC admission and direct loads now check every compiled multiplayer BSP
+header before resource conversion. The fixed-size header check reports the
+first failing slot and uses the existing 16-bit placement limit. Stock
+campaign admission still checks the initial slot and validates later
+destinations on load. The PAS size limit now admits the full triangular table
+of 130,816 bytes for 512 clusters. The regional regression checks a later
+invalid header, 17 physical slots, and valid, short and oversized PAS tables.
+Regional and independent MCC reader tests passed 125 cases with one skip.
+
+Windows64 3986578891f196b84f8181c8cf939a9d66276f71d49106ae78763567ad3354b2
+passed a private two-peer OpenGL admission and local movement regression
+on Integrated Walkup 9f22d756 / a52b0b38. The host occupied Ice Fields BSP 11
+and the guest Timberland BSP 0. Both captures show their own first-person
+view and HUD. The exact 14-slot cache's maximum per-slot counts were
+112 clusters, 266 portals and 59,434 render surfaces. Its raw BSP sections
+total 20,307,068 bytes, and native runtime tags used 36,861,520 bytes. These
+are file/load measurements. This run did not exercise crossings, sustained
+regional combat, or the upper limits in a native map. Paired logs, pins and
+captures are in build/megaworld-29-preflight-final-lan. Stock Chill Out
+also passed with an OpenGL host and D3D11 guest. The comparator matched
+14 seconds without a mismatched second, with 0.104 world units maximum
+separation. See build/megaworld-preflight-stock-lan.
+
 ## Local Windows64 Latest updater
 
 Launched Latest/Update Latest.bat from D:/ with no developer shell. The

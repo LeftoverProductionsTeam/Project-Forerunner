@@ -24,6 +24,8 @@
 #define NETWORK_GAME_MAXIMUM_PLAYER_COUNT 16
 #include <limits.h>
 #define SHORT_MAX SHRT_MAX
+#define UNSIGNED_SHORT_MAX USHRT_MAX
+#include "bsp_capacity.inc"
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define VALID_INDEX(index, count) (index>=0 && index<count)
@@ -448,6 +450,7 @@ struct mcc_cache_bsp;
 static struct mcc_runtime {
     struct {uint32_t bsp_count,tag_base;struct {uint16_t scenario_type;} identity;struct mcc_cache_bsp const *bsps;} report;
     uint32_t capacity,used,bsp_addresses[4];
+    char failure[192];
 } mcc_loaded_cache;
 static struct mcc_cache_bsp const *mcc_retained_bsps[2];
 static struct mcc_cache_bsp const *mcc_active_bsp;
@@ -463,6 +466,7 @@ static boolean mcc_prepare_fixture,mcc_region_live[4];
 static struct structure_bsp mcc_file_structure;
 static boolean mcc_file_read_failed;
 static int mcc_file_reads;
+static uint32_t mcc_invalid_header_offset;
 static int mcc_runtime_read(struct mcc_runtime *runtime,uint32_t offset,uint32_t size,void *out)
 {
     CHECK(runtime==&mcc_loaded_cache&&size==sizeof(mcc_file_structure)&&
@@ -470,6 +474,8 @@ static int mcc_runtime_read(struct mcc_runtime *runtime,uint32_t offset,uint32_t
     mcc_file_reads++;
     if (mcc_file_read_failed) return FALSE;
     memcpy(out,&mcc_file_structure,size);
+    if (offset == mcc_invalid_header_offset)
+        ((struct structure_bsp *)out)->clusters.count = 513;
     return TRUE;
 }
 static boolean structure_bsp_port_verify(struct structure_bsp const *bsp);
@@ -1276,6 +1282,46 @@ int main(int argc,char **argv)
     short old=relocated||!strcmp(name,"reverse")||!strcmp(name,"reverse-refused")||!strcmp(name,"connected-reverse")?1:0,destination=1-old;
     struct object_datum before[4];
     setup(old,destination);
+    if (!strcmp(name, "mcc-map-geometry-preflight"))
+    {
+        struct mcc_cache_bsp checked[] = {
+            {.file_offset=0x1000,.size=1024,.address=0x40001000,.structure_address=0x40001018},
+            {.file_offset=0x2000,.size=1024,.address=0x40002000,.structure_address=0x40002018}
+        };
+        mcc_prepare_fixture=TRUE;
+        mcc_loaded_cache.report.bsps=checked;
+        mcc_loaded_cache.report.identity.scenario_type=_scenario_type_multiplayer;
+        mcc_loaded_cache.report.bsp_count=2;
+        mcc_file_structure.collision_bsp.count=1;
+        mcc_file_structure.clusters.count=512;
+        mcc_file_structure.surfaces.count=1;
+        mcc_file_structure.cluster_data.size=32768;
+        mcc_file_structure.sound_cluster_data.size=130816;
+
+        CHECK(mcc_cache_runtime_bsps_checked(&mcc_loaded_cache)&&mcc_file_reads==2,
+              "valid 512-cluster visibility and audio tables did not pass preflight");
+        mcc_file_structure.sound_cluster_data.size--;
+        CHECK(!mcc_cache_runtime_bsps_checked(&mcc_loaded_cache)&&mcc_file_reads==3&&
+              strstr(mcc_loaded_cache.failure,"slot 0"),
+              "truncated packed sound table passed");
+        mcc_file_structure.sound_cluster_data.size=130817;
+        CHECK(!mcc_cache_runtime_bsps_checked(&mcc_loaded_cache)&&mcc_file_reads==4,
+              "oversized packed sound table passed");
+        mcc_file_structure.sound_cluster_data.size=130816;
+        mcc_invalid_header_offset=0x2018;
+        CHECK(!mcc_cache_runtime_bsps_checked(&mcc_loaded_cache)&&mcc_file_reads==6&&
+              strstr(mcc_loaded_cache.failure,"slot 1"),
+              "too many clusters in a later region did not fail admission");
+        mcc_loaded_cache.report.bsp_count=17;
+        CHECK(!mcc_cache_runtime_bsps_checked(&mcc_loaded_cache)&&mcc_file_reads==6&&
+              strstr(mcc_loaded_cache.failure,"17 physical BSPs"),
+              "unrepresentable placement mask did not fail before reading geometry");
+        mcc_loaded_cache.report.bsp_count=2;
+        mcc_loaded_cache.report.identity.scenario_type=0;
+        CHECK(mcc_cache_runtime_bsps_checked(&mcc_loaded_cache)&&mcc_file_reads==7,
+              "campaign no longer validates later BSPs on demand");
+        return 0;
+    }
     if (!strcmp(name, "qualified-object-clusters"))
     {
         long head=7, cursor=NONE;
