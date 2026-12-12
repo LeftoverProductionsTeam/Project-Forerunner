@@ -371,6 +371,35 @@ recall and provide no current Spirit recall result.
 See build/extraction-sheltered-9ac3ef89/court-controls.png,
 court-bank.png and court-report.png with host.log and pins.json.
 
+On the same sheltered pair and Win64
+`7baf22c69e495e8846c4fdee96bf8692295c2c9a82cc520c75c41cd6b34fcc61`,
+two private LAN runs now pass Covenant seat 2 insertion, ordinary exit,
+both Squad 02 defender eliminations, OBJECTIVES COMPLETE, Action and
+the ten-second hold through EVAC SIGNAL READY. The UNSC peer stayed
+in BSP 0. In build/extraction-squad02-ridge-9ac3ef89 the empty ship
+remained at (1323.793,573.900,-13.194) through tick 7410 despite a
+second acknowledged call. That run did not trace the pilot.
+
+The instrumented run under build/extraction-squad02-pilot-9ac3ef89
+reached `pt_spirit_recall` #3 (go to p1, keep moving) after #1 set
+radius 3.40 and #2 targeted p0. It never advanced to #4. At tick 5160
+BSP 11 Spirit e8160002 was grounded at (1324.965,563.056,-9.011),
+up.k 0.967, throttle 0.279, motion 0.0001. The player was at
+(1328.003,562.685,-15.198). Seat -1, locked 1. Acknowledged re-call
+left the ship there through 5460. The solver at tick 5160 reported
+
+- right front arm on face 362, depth 0.2218
+- left front arm on face 514, depth 0.1292
+- gun mass point on face 3461, depth 0.1798
+- left rear arm and body on small snow pine e63503c6 at
+  (1322.4639,563.0312,-12.7031), depths 0.1355 and 0.2555.
+
+Spark should clear the entire hull on the p0 to p1 approach and
+descent past these surfaces. Moving only the tree leaves structural
+contacts. Retain the southern pad, objective gate and native landing
+checks. See pilot.log, host.log, guest.log, recall-contact.png and
+pins.json. Occupied evacuation, settlement and reissue remain open.
+
 Stock Carousel on Linux64 f02054ef in WSL2 passed direct-IP dedicated
 rejoin in the same round with online play disabled and the same saved
 profile. As of Win64 7baf22c6, private Extraction uses session-only gear

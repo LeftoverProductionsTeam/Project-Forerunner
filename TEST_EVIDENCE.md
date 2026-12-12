@@ -1618,6 +1618,50 @@ The second field attempt also ended in the authored abort and report
 before player 0 could clear the objectives. Occupied evacuation and
 successful settlement remain open.
 
+### Squad 02 field objective and recall
+
+Windows64 7baf22c6, cache 9ac3ef89 and mode 68c2922f, same-computer
+LAN. In build/extraction-squad02-{ridge,pilot}-9ac3ef89 the Covenant
+host deployed, boarded e8160002 seat 2 and disembarked normally.
+Walking over the ridge near (1327.2,559.8) brought the authored pair
+into view. Both hosts logged two operation NPC eliminations, OBJECTIVES
+COMPLETE, ordinary Evacuation Call use and the ten-second hold.
+The guest stayed in BSP 0 and had no local replica of the remote
+host. This verifies the host objective and readiness on a live LAN
+session. It leaves same-region cooperative combat and authenticated
+settlement open.
+
+The ridge run stayed grounded near home after a second call. The pilot
+run reached command 3 of pt_spirit_recall but remained 6.187 units
+above the caller through tick 5460. At tick 5160 the solver reported
+BSP 11 faces 362, 514 and 3461 plus pine e63503c6. Boarding stayed
+locked. See the exact mass points in the Spark contract and pilot.log
+alongside the two peer logs. No evacuation seat, bank or reissue.
+Separately, the earlier loss in build/extraction-squad02-field-9ac3ef89
+returned the empty ship to (1322.712,575.657,-12.036). At tick 4740
+the unlocked seat 2 was still 2.140 units away with action 0. The
+previous lower empty arrival and seat 4 redeployment remain valid.
+
+Vulkan host frame-times.csv on the ridge run covers 248.7 seconds after
+map load at 960×720 on an RTX 4070 Ti, with the OpenGL guest on the
+same machine. During seconds 10–120, including insertion and combat,
+10,877 frames had median 10.000 ms, p95 11.084, p99 15.528 and five
+over 33.33 ms. The 64.081 ms maximum included 54.8 ms in present.
+Separately, a 265.659 ms frame at +4.424 s spent 257.0 ms in tick.
+Neither logged pipeline creation. The first two post-load frames
+were 551.736 and 1275.869 ms. Frame logging changes background
+pacing. This is desktop diagnostic evidence only.
+
+Native Windows file recovery, Extraction, OpenXR input/render and
+recording checks passed 647 cases. Checkpoint recovery and off-map
+attachment fixtures now include the slot helper used by the native
+network inventory wrapper. The recovery, attachment, allied exchange,
+cinematic skip and timed camera groups passed 189 cases. Logs are
+build/sheltered-focused-verification.log and
+build/sheltered-progression-restored.log. Disposable saves verify
+restart handling. Only one current named device enrollment was found,
+so the two-account live objective, credits and stash restart is open.
+
 ### Native Linux64 directed LAN guest restart
 
 WSL2 ran actual Linux64 Forerunner processes using stock Carousel and
