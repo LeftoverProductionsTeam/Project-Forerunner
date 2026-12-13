@@ -174,7 +174,7 @@ def main():
 
 
 def run_smoke(args):
-    binary = args.scratch / "bin" / "halo.exe"
+    binary = args.scratch / "bin" / "forerunner.exe"
     binary.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(args.executable, binary)
     shutil.copy2(args.executable.parent / "SDL3.dll", binary.parent / "SDL3.dll")

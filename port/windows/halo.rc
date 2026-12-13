@@ -30,8 +30,8 @@ BEGIN
             VALUE "CompanyName", "Leftover Productions Team"
             VALUE "FileDescription", "Forerunner"
             VALUE "FileVersion", HALO_RC_VERSION_STRING
-            VALUE "InternalName", "halo"
-            VALUE "OriginalFilename", "halo.exe"
+            VALUE "InternalName", "forerunner"
+            VALUE "OriginalFilename", "forerunner.exe"
             VALUE "ProductName", "Forerunner"
             VALUE "ProductVersion", HALO_RC_VERSION_STRING
         END

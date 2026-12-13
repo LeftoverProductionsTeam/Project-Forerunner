@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 # the game's executable, by its names before and after the rename
-GAME_MODULE = r"(?:halo|chupathingy)\.exe"
+GAME_MODULE = r"(?:forerunner|halo|chupathingy)\.exe"
 # the crash lines with an address in them (win32_crash.c's crash_filter)
 BASE = re.compile(r"crash: " + GAME_MODULE + r" at (?:0x)?([0-9A-Fa-f]+)")
 EXCEPTION = re.compile(r"crash: exception \w+ at (?:0x)?([0-9A-Fa-f]+)")

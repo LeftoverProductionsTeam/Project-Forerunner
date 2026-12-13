@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from forerunner_build import GIB, ROOT, file_checksum, linked_path, scratch_admission
 
 
+GAME_EXE = "forerunner.exe"
 MAP_FOLDERS = {"maps", "maps_ce", "mcc_maps"}
 OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLicenses.txt")
 OPENXR_FILES = ("openxr_loader.dll", "OpenXR-LICENSE.txt")
@@ -40,7 +41,7 @@ def payload_name(name):
     path = PurePosixPath(name)
     if path.as_posix() != name or any(part in {"..", "."} or ":" in part for part in path.parts) or "\\" in name:
         raise ValueError(f"Invalid payload name: {name}")
-    if name in {"halo.exe", "SDL3.dll", *OPTIONAL_FILES}:
+    if name in {GAME_EXE, "halo.exe", "SDL3.dll", *OPTIONAL_FILES}:
         return path
     if len(path.parts) == 2 and path.parts[0] in MAP_FOLDERS and (
         path.suffix.lower() in {".map", ".txt"} or name.lower().endswith(".spark-mode.json")
@@ -51,7 +52,7 @@ def payload_name(name):
 
 def payload(directory):
     paths = [directory / name for name in ("halo.exe", "SDL3.dll")]
-    paths.extend(directory / name for name in OPTIONAL_FILES if os.path.lexists(directory / name))
+    paths.extend(directory / name for name in (GAME_EXE, *OPTIONAL_FILES) if os.path.lexists(directory / name))
     for folder in sorted(MAP_FOLDERS):
         path = directory / folder
         if path.is_dir() and not linked_path(path):
@@ -94,13 +95,13 @@ def check_rollback(rollback):
 def close_playtest(root, current):
     if os.name != "nt":
         return
-    environment = dict(os.environ, FORERUNNER_LATEST_EXE=str(root / "Latest" / "halo.exe"),
+    environment = dict(os.environ, FORERUNNER_LATEST_EXE=str(current / GAME_EXE),
                        FORERUNNER_CURRENT_EXE=str(current / "halo.exe"),
                        FORERUNNER_PREVIOUS_EXE=str(root / "Previous" / "halo.exe"))
     command = (
         "$ErrorActionPreference='Stop'; "
         "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_PREVIOUS_EXE); "
-        "Get-Process -Name halo -ErrorAction SilentlyContinue | Where-Object {$_.Path -in $paths} | "
+        "Get-Process -Name halo,forerunner -ErrorAction SilentlyContinue | Where-Object {$_.Path -in $paths} | "
         "ForEach-Object { if (!$_.CloseMainWindow() -or !$_.WaitForExit(15000)) "
         "{ throw 'The playtest could not close normally.' } }; exit 0"
     )
@@ -191,6 +192,8 @@ def promote(root, stage, pins, *, production_megaworld=False):
     stage = stage.absolute()
     if stage.parent.resolve() != build or linked_path(stage):
         raise ValueError("Use a fresh disposable stage directly under build")
+    if GAME_EXE in pins or linked_path(current / GAME_EXE):
+        raise ValueError("The installed forerunner.exe must come from the verified build")
     if stage.resolve() == current or "halo.exe" not in pins:
         raise ValueError("Pin the staged executable")
     for provider, files in (("OpenRemix", OPENREMIX_FILES), ("OpenXR", OPENXR_FILES)):
@@ -226,6 +229,7 @@ def promote(root, stage, pins, *, production_megaworld=False):
 
     # Replacement files use independent allocations; the rollback uses links.
     reserve = sum((stage / name).stat().st_size for name in pins) + 64 * 1024 ** 2
+    reserve += (stage / "halo.exe").stat().st_size
     if reserve > 4 * GIB:
         raise ValueError("Playtest replacement exceeds its 4 GiB scratch allowance")
     with scratch_admission(root, reserve):
@@ -247,6 +251,19 @@ def install_payload(root, build, current, stage, pins):
             if file_checksum(target) != digest.lower():
                 raise ValueError(f"Staged file changed while copying: {name}")
 
+        # Spark discovery and old shortcuts still open halo.exe. Windows hard
+        # links share file attributes, so hide only an independent legacy copy.
+        legacy = replacement / "halo.exe"
+        shutil.copyfile(legacy, replacement / GAME_EXE)
+        if file_checksum(replacement / GAME_EXE) != pins["halo.exe"].lower():
+            raise ValueError("Installed executable checksum mismatch")
+        if os.name == "nt":
+            import ctypes
+            import stat
+            if not ctypes.windll.kernel32.SetFileAttributesW(
+                    str(legacy), legacy.stat().st_file_attributes | stat.FILE_ATTRIBUTE_HIDDEN):
+                raise ctypes.WinError()
+
         close_playtest(root, current)
         files = payload(current)
         for name, file in files.items():
@@ -259,7 +276,7 @@ def install_payload(root, build, current, stage, pins):
         shutil.copyfile(config, rollback / "config.toml")
         seal_rollback(rollback)
         check_rollback(rollback)
-        for name in pins:
+        for name in (*pins, GAME_EXE):
             target = current / name
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(replacement / name, target)
@@ -280,7 +297,7 @@ def install_payload(root, build, current, stage, pins):
     finally:
         if recoverable and temporary.resolve().parent == build and not linked_path(temporary):
             shutil.rmtree(temporary)
-    print(root / "Latest" / "halo.exe")
+    print(current / GAME_EXE)
 
 
 def verify_and_install_windows64(root):
@@ -337,7 +354,7 @@ def launch_private_extraction(root, manifest, export=None, renderer="gl", lighti
     revision = receipt.get("runtimeRevision", "") if isinstance(receipt, dict) else ""
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Supply the full candidate runtime source revision")
-    fixed = {"runtime": "halo.exe", "sdl": "SDL3.dll", "ui": "maps/ui.map"}
+    fixed = {"runtime": GAME_EXE, "sdl": "SDL3.dll", "ui": "maps/ui.map"}
     fixed.update((name, name) for name in (*OPENXR_FILES, *OPENREMIX_FILES) if name in receipt)
     if export is None:
         fixed.update(map=None, mode=None)
@@ -364,7 +381,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     runtime = root / "build/windows64"
     sources = {"runtime": runtime / "halo.exe", "sdl": runtime / "SDL3.dll",
                "ui": root / "Latest/maps/ui.map", "map": path, "mode": sidecar}
-    inputs = {"runtime": "halo.exe", "sdl": "SDL3.dll", "ui": "maps/ui.map"}
+    inputs = {"runtime": GAME_EXE, "sdl": "SDL3.dll", "ui": "maps/ui.map"}
     if candidate:
         for key, target in fixed.items():
             source = root / candidate[key]["path"]
@@ -566,7 +583,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                   "configFile": str(settings)}
         environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
         environment.update(HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_LOG_ROOT=str(logs))
-        check = subprocess.run([str(stage / "halo.exe"), "--spark-check-map", inputs["map"]],
+        check = subprocess.run([str(stage / GAME_EXE), "--spark-check-map", inputs["map"]],
                                cwd=stage, env=environment, capture_output=True, timeout=45,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         (logs / "validation.log").write_bytes(check.stderr + check.stdout)
@@ -605,7 +622,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                HALO_SCREENSHOT_DIR=str(logs))
         try:
             with (logs / "runtime.log").open("wb") as runtime_log:
-                result = subprocess.run([str(stage / "halo.exe")], cwd=stage, env=environment,
+                result = subprocess.run([str(stage / GAME_EXE)], cwd=stage, env=environment,
                                         stdout=runtime_log, stderr=subprocess.STDOUT)
         finally:
             # The Xbox filesystem puts decompressed cache slots beside the local saves.
