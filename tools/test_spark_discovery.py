@@ -222,6 +222,24 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert any(item.get("choices") for item in settings.values())
 
 
+def test_installed_acceptance_maps(tmp_path):
+    from forerunner_playtest import installed_acceptance_maps
+
+    folder = tmp_path / "mcc_maps"
+    folder.mkdir()
+    assert installed_acceptance_maps(tmp_path) == ["megaworld_19_playtest", "zombie_apocalypse_restored"]
+    for suffix in (".map", ".spark-mode.json"):
+        pair = [folder / (name + suffix) for name in
+                ("megaworld_19_extraction_supply", "zombie_apocalypse_enhanced_kit")]
+        for path in pair:
+            path.touch()
+        # Even a lone sidecar or a lone map must reach the missing-file guard.
+        assert installed_acceptance_maps(tmp_path) == [
+            "megaworld_19_extraction_supply", "zombie_apocalypse_restored", "zombie_apocalypse_enhanced_kit"]
+        for path in pair:
+            path.unlink()
+
+
 def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     import stat
     import forerunner_playtest as p

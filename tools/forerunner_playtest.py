@@ -300,15 +300,30 @@ def install_payload(root, build, current, stage, pins):
     print(current / GAME_EXE)
 
 
+def installed_acceptance_maps(current):
+    # A partial update must fail staging instead of quietly testing an older map.
+    def present(name):
+        return any(os.path.lexists(current / "mcc_maps" / (name + suffix))
+                   for suffix in (".map", ".spark-mode.json"))
+
+    integrated = "megaworld_19_extraction_supply"
+    enhanced = "zombie_apocalypse_enhanced_kit"
+    maps = [integrated if present(integrated) else "megaworld_19_playtest",
+            "zombie_apocalypse_restored"]
+    if present(enhanced):
+        maps.append(enhanced)
+    return maps
+
+
 def verify_and_install_windows64(root):
     """Smoke the exact executable against the installed maps before promotion."""
     from mcc_native_smoke import run_smoke
 
     build = root / "build"
     current = playtest_directory(root)
-    maps = ("megaworld_19_playtest", "zombie_apocalypse_restored")
+    maps = installed_acceptance_maps(current)
     with ExitStack() as cleanup:
-        with scratch_admission(root, GIB):
+        with scratch_admission(root, 2 * GIB):
             stage = Path(cleanup.enter_context(TemporaryDirectory(prefix="update-latest-", dir=build)))
             data = stage / "data"
             (data / "maps").mkdir(parents=True)
@@ -333,6 +348,24 @@ def verify_and_install_windows64(root):
                 shutil.copyfile(source, target)
 
             pins = {"halo.exe": file_checksum(stage / "halo.exe")}
+            env = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+            env.update(HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_LOG_ROOT=str(stage))
+            for name in maps:
+                cache = data / "mcc_maps" / (name + ".map")
+                check = subprocess.run([str(stage / "halo.exe"), "--spark-check-map", str(cache)],
+                                       cwd=stage, env=env, capture_output=True, timeout=45,
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+                if check.returncode:
+                    raise ValueError(f"{name}: native admission failed. {check.stderr.decode(errors='replace').strip()}")
+                receipt = json.loads(check.stdout)
+                family = receipt.get("runtimeMode", receipt["mode"])
+                expected = {"zombie_apocalypse_restored": "zombieSurvival",
+                            "zombie_apocalypse_enhanced_kit": "firefight"}.get(name, "extraction")
+                if family != expected:
+                    raise ValueError(f"{name}: expected {expected}, received {family}")
+                print(f"{name} {family} map={file_checksum(cache)} "
+                      f"mode={file_checksum(cache.with_suffix('.spark-mode.json'))}", flush=True)
+
             if add_index:
                 pins[MAP_INDEX] = file_checksum(stage / MAP_INDEX)
                 if pins[MAP_INDEX] != file_checksum(root / "port/assets/network" / MAP_INDEX):

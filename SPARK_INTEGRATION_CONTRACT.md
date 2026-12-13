@@ -130,8 +130,39 @@ with partial health. Eighteen descended over 0.5 in their first 45 ticks.
 For e36e00fb, tick 3 to 45 Z was 4.975275 to 1.963283 on host and
 4.967463 to 1.960013 on guest, health 1.0. No first-45-tick deaths.
 Receipts are playtest-data/zombie-air-final/{pins.json,host.log,guest.log}.
-The opening camera did not establish canopy effect visibility. Direct
-player kill attribution and independent computers remain unverified.
+Follow-up on the identical forest pair, same-PC LAN with normal test
+inputs, playtest-data/zombie-air-traceA, diagnostic executable SHA-256
+4257da50deffea0f79a56e798e1e4c1e54a63e4ab8269c7a3af1d9d40e0fb486.
+Through common tick 1299 both sides recorded 56 unseated Standard actors,
+54 moving over 0.5 horizontally while alive, 16 drops over 0.5 in 45 ticks,
+20 deaths, and the same 17 victims with lethal native game_events_damage
+and a non-null owner player. No first-45-tick deaths. The native effect
+passed visibility on both sides. A separate isolated diagnostic view
+at (63,-146,4) looking +Y on executable SHA-256
+1d0f216fef5f0ccde9bde79e93e6660f3278dfbc5eab03a148221381ac4edc1e
+captured red airborne bursts at the trees, frames 00756 and 00805 in
+playtest-data/zombie-air-traceB/frames. Observer and traces removed.
+This does not establish independent PC or player-view visibility for
+every drop. Keep the original authored effect and collision checks.
+
+## Installed PC creator acceptance
+
+Runtime fc2af9b1a, SHA-256
+12a9ad61c3c70e11113768123285c06c5f6dd52e29d441aec6de8af332613f09.
+With both MegaWorld pairs installed the normal Extraction menu selected
+megaworld_19_extraction_supply c0837526 / 3ebc17a6, 11,825 tags. Vulkan
+private host admitted the hub, Pelican 7 and Spirit 9, full vitals through
+tick 510. See playtest-data/installed-menu-C/host.log and frames.csv.
+At 100 FPS cap, 1,580 map frames after the first 100 measured median
+10.000, p95 10.398, p99 15.881, max 31.735 ms (992.2 ms max including
+startup). Stationary spawn only. No new flight or settlement acceptance.
+The installed Enhanced Kit uses firefight. The restored forest uses
+zombieSurvival. Both retain their independent mode receipts.
+The managed Windows verifier admitted and ran all three pairs for 30 s
+each before installing the above digest as Latest/forerunner.exe and
+Latest/halo.exe. Exact hashes and results in playtest-data/installed-menu-C/install.log.
+This supersedes older installed identity notes only. Private launch
+manifests keep their own runtime pins.
 
 ## Island Warfare Conquest
 
