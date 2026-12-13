@@ -367,6 +367,16 @@ static short setting_value_index(struct pc_menu_setting const *setting, char con
 		if (!_stricmp(setting->values[index], current))
 			return index;
 	}
+	/* A preset list may represent a finer config value. Keep the original
+	   selectable without rounding it to a different preset on Save. */
+	if (setting->value_count && !strcmp(setting->values[setting->value_count - 1], "@keep"))
+	{
+		if (text_is_number(current, &current_number))
+			for (index = 0; index < setting->value_count - 1; index++)
+				if (text_is_number(setting->values[index], &value_number) && value_number == current_number)
+					return index;
+		return (short)(setting->value_count - 1);
+	}
 	if (current[0] == '-' && !text_is_number(current, &current_number))
 	{
 		for (index = 0; index < setting->value_count; index++)
@@ -670,7 +680,8 @@ static boolean setting_save(struct widget_instance *widget)
 		widget->parameters.list.selected_index >= setting->value_count)
 		return FALSE;
 	if (!strcmp(setting->setting, "graphics.preset")) return TRUE;
-	if (widget->parameters.list.selected_index == setting->loaded_index)
+	if (widget->parameters.list.selected_index == setting->loaded_index ||
+		!strcmp(setting->values[widget->parameters.list.selected_index], "@keep"))
 		return TRUE;
 	if (!config_write(setting->setting, setting->values[widget->parameters.list.selected_index]))
 	{
@@ -2712,6 +2723,8 @@ static boolean setting_changed_save(struct widget_instance *spinner, struct pc_m
 
 	if (index < 0 || index >= setting->value_count || index == setting->loaded_index || setting->loaded_index == NONE)
 		return TRUE;
+	if (!strcmp(setting->values[index], "@keep"))
+		return TRUE;
 	if (!setting_write(setting->setting, setting->values[index]))
 	{
 		platform_log("menus: could not set %s", setting->setting);
@@ -3658,10 +3671,10 @@ static void profile_gamepad_layout(struct widget_instance *picture)
 }
 
 /* the Chupathingy menus' settings picture (port/assets/menus/chupathingy):
-a frame for each of its nine rows (SETUP's last), then the Xbox's five button settings,
+a frame for each settings row, then the Xbox's five button settings,
 which CONTROLS' row shows for the edited profile */
 #ifdef HALO_PRESENTATION_RAGDOLLS
-#define CHUPATHINGY_ABOUT_FRAME 7
+#define CHUPATHINGY_ABOUT_FRAME 8
 #else
 #define CHUPATHINGY_ABOUT_FRAME 6
 #endif

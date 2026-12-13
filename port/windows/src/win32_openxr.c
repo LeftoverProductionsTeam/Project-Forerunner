@@ -95,6 +95,7 @@ static struct
 	XrAction action;
 	XrPath hands[2];
 	int active[2];
+	float strength;
 } haptics;
 
 static void haptics_set_session(int enabled)
@@ -104,6 +105,8 @@ static void haptics_set_session(int enabled)
 	AcquireSRWLockExclusive(&haptics_lock);
 	if (enabled)
 	{
+		double strength = config_real("vr.haptics");
+		haptics.strength = strength >= 0 && strength <= 1 ? (float)strength : 1.0f;
 		haptics.session = vr.session;
 		haptics.action = vr.actions[_action_haptic];
 		memcpy(haptics.hands, vr.hands, sizeof(haptics.hands));
@@ -854,6 +857,16 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 	vr.views_valid = 0;
 	vr.released[0] = vr.released[1] = 0;
 	frame->focused = vr.state == XR_SESSION_STATE_FOCUSED;
+	if (frame->focused)
+	{
+		static unsigned long feedback_revision;
+		unsigned long revision = config_changes();
+		if (feedback_revision != revision)
+		{
+			haptics_set_session(1);
+			feedback_revision = revision;
+		}
+	}
 	frame->display_period = (float)((double)vr.frame.predictedDisplayPeriod / 1e9);
 	locate.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 	locate.displayTime = vr.frame.predictedDisplayTime;
@@ -1027,9 +1040,9 @@ void vr_openxr_haptic(int hand, float amplitude, float seconds)
 	{
 		info.action = haptics.action;
 		info.subactionPath = haptics.hands[hand];
-		if (amplitude > 0.0f && seconds > 0.0f)
+		if (amplitude > 0.0f && seconds > 0.0f && haptics.strength > 0.0f)
 		{
-			vibration.amplitude = amplitude > 1.0f ? 1.0f : amplitude;
+			vibration.amplitude = haptics.strength * (amplitude > 1.0f ? 1.0f : amplitude);
 			vibration.duration = (XrDuration)((seconds > 1.0f ? 1.0f : seconds) * 1e9);
 			vibration.frequency = XR_FREQUENCY_UNSPECIFIED;
 			haptics.active[hand] = xrApplyHapticFeedback(haptics.session, &info,

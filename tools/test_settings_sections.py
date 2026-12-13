@@ -32,3 +32,32 @@ def test_audio_and_video_rows_fit_before_help():
                 continue
             for _, position in entry[2]:
                 assert 73 + position * spec["spacing"] + 28 <= spec["help_top"], entry
+
+
+def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
+    import xml.etree.ElementTree as ET
+
+    menus = ROOT / "port/assets/menus/chupathingy"
+    widgets = {node.get("name"): node for file in ("settings.xml", "forerunner.xml")
+               for node in ET.parse(menus / file).findall("widget")}
+    assert widgets["chupathingy/settings/list"].find("child[@widget='chupathingy/settings/vr_item']") is not None
+    for entry in ("chupathingy/settings/vr_item", "forerunner/vr"):
+        assert widgets[entry].find("on[@event='a']").get("open") == "forerunner/vr/screen"
+    assert widgets["forerunner/vr/more"].find("on[@event='a']").get("open") == "forerunner/vr/hands/screen"
+    settings = set()
+    for base in ("forerunner/vr/", "forerunner/vr/hands/"):
+        assert widgets[base+"screen"].find(f"child[@widget='{base}settings']") is not None
+        rows = widgets[base+"settings"].findall("child")
+        assert [row.get("widget") for row in rows[-2:]] == ["forerunner/vr/save", "forerunner/vr/cancel"]
+        for row, following in zip(rows[:-2], rows[1:]):
+            item = widgets[row.get("widget")]
+            assert int(row.get("y")) + int(item.get("height")) <= int(following.get("y"))
+            if item.get("name") == "forerunner/vr/more":
+                continue
+            spinner = widgets[item.findall("child")[1].get("widget")]
+            assert spinner.find("on[@event='created']").get("run") == "port setting load"
+            assert len(spinner.get("strings").split("|")) == len(spinner.get("values").split("|"))
+            assert spinner.get("setting") not in settings
+            settings.add(spinner.get("setting"))
+    source = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert settings == set(re.findall(r'\{ "(vr\.\w+)", _config_', source))

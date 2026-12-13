@@ -1061,6 +1061,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"\"no\" keeps left movement/right turning. Auto/unknown values follow\n"
 		"the dominant hand. Gamepad aim and menus keep native layout. Snap\n"
 		"turning follows the selected physical turn stick. Unverified hardware." },
+	{ "vr.haptics", _config_real, "1.0", "HALO_VR_HAPTICS", _environment_value, _platform_desktop,
+		"OpenXR controller vibration strength from 0 (off) to 1 (full).\n"
+		"Applies to interaction feedback and rumble on both hands." },
+	{ "vr.shoulders", _config_string, "\"0.19, -0.20, -0.07\"", "HALO_VR_SHOULDERS", _environment_value,
+		_platform_desktop,
+		"GoatH1 shoulder offset in metres from the headset, outward, up, forward.\n"
+		"The first coordinate is mirrored per arm. Each must be in -1..1." },
 	{ "vr.weapon_offset", _config_string, "\"0.15, -0.22, 0.30\"", "HALO_VR_WEAPON_OFFSET", _environment_value,
 		_platform_desktop,
 		"With controller aim, approximate native weapon grip from its animation\n"

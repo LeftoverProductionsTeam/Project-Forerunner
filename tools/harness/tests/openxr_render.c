@@ -113,6 +113,8 @@ enum { XR_TYPE_HAPTIC_ACTION_INFO, XR_TYPE_HAPTIC_VIBRATION, XR_SUCCESS=0,
  XR_FREQUENCY_UNSPECIFIED=0, _action_haptic=0 };
 #define SRWLOCK_INIT 0
 static struct { XrSession session; XrAction actions[1]; XrPath hands[2]; int unavailable; } vr;
+static double strength_setting=1.0;
+static double config_real(const char *key){CHECK(!strcmp(key,"vr.haptics"),"wrong setting");return strength_setting;}
 static int haptic_lock_depth, haptic_pulses, haptic_stops;
 static void AcquireSRWLockExclusive(SRWLOCK *lock)
 {
@@ -130,7 +132,7 @@ static XrResult xrApplyHapticFeedback(XrSession session, const XrHapticActionInf
  const XrHapticVibration *pulse=(const XrHapticVibration *)base;
  CHECK(haptic_lock_depth && session==5 && info->action==6 && info->subactionPath==8,
   "haptic pulse used a closed or wrong binding");
- CHECK(pulse->amplitude==1.0f && pulse->duration==1000000000,"haptic clamp changed");
+ CHECK(pulse->amplitude==strength_setting && pulse->duration==1000000000,"haptic clamp changed");
  haptic_pulses++;
  return XR_SUCCESS;
 }
@@ -148,6 +150,11 @@ static void verify_haptic_lifetime(void)
  vr_openxr_haptic(1,2.f,2.f);
  CHECK(!haptic_pulses,"unpublished session accepted a haptic pulse");
  vr.session=5;vr.actions[0]=6;vr.hands[0]=7;vr.hands[1]=8;
+ strength_setting=0;
+ haptics_set_session(1);
+ vr_openxr_haptic(1,2.f,2.f);
+ CHECK(!haptic_pulses,"disabled vibration produced feedback");
+ strength_setting=.5;
  haptics_set_session(1);
  vr_openxr_haptic(1,2.f,2.f);
  vr_openxr_haptic(1,0.f,1.f);

@@ -43,6 +43,7 @@ static char const *config_string(char const *name)
  if(!strcmp(name,"vr.dominant_hand"))return dominant;
  if(!strcmp(name,"vr.swap_sticks"))return swap_sticks;
  if(!strcmp(name,"vr.turn"))return turn_mode;
+ if(!strcmp(name,"vr.shoulders"))return "0.19,-0.20,-0.07";
  if(!strcmp(name,"vr.weapon_offset"))return "0.15,-0.22,0.30";
  CHECK(FALSE,"unknown setting %s",name);return "";
 }

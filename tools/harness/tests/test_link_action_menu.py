@@ -23,7 +23,7 @@ def generated(fault=None):
     return (('under_test_types.inc', structure(source, 'pc_menu_setting')), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['chosen_already', 'chosen', 'graphics-preview', 'graphics-custom', 'graphics-save',
+@pytest.mark.parametrize('case', ['chosen_already', 'chosen', 'graphics-vr-custom', 'graphics-preview', 'graphics-custom', 'graphics-save',
                                  'graphics-light-custom'])
 def test_case(case):
     status, output = run(build('link_action_menu', generated()), case)
@@ -34,7 +34,7 @@ def test_case(case):
     (('setting_value_index(setting, "none")', 'setting->loaded_index'), 'chosen_already'),
     (('player_link_begin(atoi(value + 5) - 1);', 'player_link_begin(atoi(value + 5));'), 'chosen'),
     (('settings_each(screen, graphics_preset_row_show);',
-      'settings_each(screen, graphics_preset_row_show); settings_each(screen, setting_changed_save);'), 'graphics-preview'),
+      '{ settings_each(screen, graphics_preset_row_show); settings_each(screen, setting_changed_save); }'), 'graphics-preview'),
     (('if (!graphics_preset_matches)', 'if (FALSE)'), 'graphics-custom'),
 ])
 def test_negative_control(fault, case):

@@ -84,6 +84,13 @@ static void graphics_case(char const *case_name)
 {
  for(short i=0;i<NUMBEROF(graphics_presets);i++)snprintf(graphics_values[i],sizeof(graphics_values[i]),"%s",graphics_presets[i].classic);
  config_writes=0;graphics_open();CHECK(graphics_spinner.parameters.list.selected_index==0,"classic not recognized");
+ if(!strcmp(case_name,"graphics-vr-custom")){
+  struct pc_menu_setting fit={101,"vr.hud_size",3,{"40.0","50.0","@keep"},0};
+  CHECK(setting_value_index(&fit,"47.0")==2,"custom HUD was rounded");
+  CHECK(setting_value_index(&fit,"50")==1,"equivalent HUD preset missed");
+  graphics_spinner.parameters.list.selected_index=2;
+  CHECK(setting_changed_save(&graphics_spinner,&fit)&&!config_writes,"keep overwrote HUD");return;
+ }
  if(!strcmp(case_name,"graphics-light-custom")){
   short light=NONE;
   for(short i=0;i<NUMBEROF(graphics_presets);i++)if(!strcmp(graphics_presets[i].name,"display.light_effects"))light=i;

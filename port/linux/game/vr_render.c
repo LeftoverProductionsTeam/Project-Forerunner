@@ -424,28 +424,33 @@ static void eye_camera(struct render_camera const *base, struct vr_openxr_frame 
 
 /* OpenH1's game-hands offset is the grip from the original animation camera,
    in metres, right/up/forward. Invalid/out-of-range settings use its defaults. */
-static real_vector3d const *weapon_offset(void)
+static real_vector3d const *tracked_offset(boolean shoulder)
 {
-	static boolean initialized;
-	static unsigned long read_at;
-	static real_vector3d offset;
+	static boolean initialized[2];
+	static unsigned long read_at[2];
+	static real_vector3d offset[2];
 	unsigned long changes = config_changes();
 	real_vector3d parsed;
 	char extra;
 
-	if (!initialized || changes != read_at)
+	if (!initialized[shoulder] || changes != read_at[shoulder])
 	{
-		offset.i = 0.15f;
-		offset.j = -0.22f;
-		offset.k = 0.30f;
-		if (sscanf(config_string("vr.weapon_offset"), " %f , %f , %f %c", &parsed.i, &parsed.j, &parsed.k, &extra) == 3 &&
+		offset[shoulder].i = shoulder ? .19f : .15f;
+		offset[shoulder].j = shoulder ? -.20f : -.22f;
+		offset[shoulder].k = shoulder ? -.07f : .30f;
+		if (sscanf(config_string(shoulder ? "vr.shoulders" : "vr.weapon_offset"), " %f , %f , %f %c", &parsed.i, &parsed.j, &parsed.k, &extra) == 3 &&
 			parsed.i >= -1.f && parsed.i <= 1.f && parsed.j >= -1.f && parsed.j <= 1.f &&
 			parsed.k >= -1.f && parsed.k <= 1.f)
-			offset = parsed;
-		initialized = TRUE;
-		read_at = changes;
+			offset[shoulder] = parsed;
+		initialized[shoulder] = TRUE;
+		read_at[shoulder] = changes;
 	}
-	return &offset;
+	return &offset[shoulder];
+}
+
+static real_vector3d const *weapon_offset(void)
+{
+	return tracked_offset(FALSE);
 }
 
 static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip,
@@ -828,10 +833,11 @@ static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
 	old_elbow = nodes[forearm].position;
 	upper = distance3d(&idle[shoulder_node].position, &idle[forearm].position);
 	lower = distance3d(&idle[forearm].position, &idle[wrist].position);
-	/* GoatH1's default vr.shoulders, in metres from the tracked head. */
-	point_from_line3d(&stereo.hand_view_origin, left, side * .19f / METRES_PER_WORLD_UNIT, &shoulder);
-	point_from_line3d(&shoulder, forward, -.07f / METRES_PER_WORLD_UNIT, &shoulder);
-	shoulder.z -= .20f / METRES_PER_WORLD_UNIT;
+	/* GoatH1 vr.c shoulder offset, mirrored in head-local space. */
+	real_vector3d const *fit = tracked_offset(TRUE);
+	point_from_line3d(&stereo.hand_view_origin, left, side * fit->i / METRES_PER_WORLD_UNIT, &shoulder);
+	point_from_line3d(&shoulder, forward, fit->k / METRES_PER_WORLD_UNIT, &shoulder);
+	shoulder.z += fit->j / METRES_PER_WORLD_UNIT;
 	vector_from_points3d(&shoulder, hand, &along);
 	reach = normalize3d(&along);
 	if (upper <= 0.0001f || lower <= 0.0001f || reach <= 0.0001f)
