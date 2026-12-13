@@ -2,6 +2,11 @@
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 #include "cseries.h"
 #include "pathtrace_scene.h"
+#ifdef HALO_BGFX
+#include "mcc_texture_cache.h"
+#include "../src/mcc_texture_bridge.h"
+#endif
+#include <stdlib.h>
 
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmap_group_lookup.h"
@@ -147,6 +152,8 @@ struct pathtrace_obj
 	const char *texture_prefix;
 	long vertices, triangles;
 	long texture_bytes, texture_count;
+	unsigned long *decoded;
+	long decoded_capacity;
 	struct
 	{
 		long group;
@@ -167,6 +174,7 @@ static FILE *open_capture_file(const char *path)
 static void write_texture(struct pathtrace_obj *obj, long group, short index)
 {
 	pixel32 row[maximum_texture_side];
+	unsigned long *pixels = NULL;
 	struct bitmap_data *bitmap;
 	char filename[512];
 	unsigned char header[18] = {0};
@@ -189,8 +197,35 @@ static void write_texture(struct pathtrace_obj *obj, long group, short index)
 		bitmap->width > maximum_texture_side || bitmap->height > maximum_texture_side)
 		return;
 	size = sizeof(header) + bitmap->width * bitmap->height * 4L;
-	if (size > capture_texture_bytes - obj->texture_bytes ||
-		!texture_cache_bitmap_load(bitmap) || !bitmap_2d_read_color_row(bitmap, 0, row))
+	if (size > capture_texture_bytes - obj->texture_bytes)
+		return;
+#ifdef HALO_BGFX
+	/* MCC pages can be immutable bridge resources without a classic base
+	 * address. Reuse the preview renderer's decoder and one capture buffer. */
+	{
+		const void *resource = mcc_texture_cache_get(bitmap, TRUE);
+		if (resource)
+		{
+			long count = bitmap->width * bitmap->height;
+			if (count > obj->decoded_capacity)
+			{
+				unsigned long *buffer = realloc(obj->decoded, count * sizeof(*buffer));
+				if (!buffer)
+					return;
+				obj->decoded = buffer;
+				obj->decoded_capacity = count;
+			}
+			pixels = obj->decoded;
+			if (!mcc_texture_bridge_decode_mip(resource, 0, bitmap->width, bitmap->height, pixels))
+			{
+				platform_log("Scene capture: cannot decode MCC bitmap %08lx-%d (%dx%d)",
+					(unsigned long)group, index, bitmap->width, bitmap->height);
+				return;
+			}
+		}
+	}
+#endif
+	if (!pixels && (!texture_cache_bitmap_load(bitmap) || !bitmap_2d_read_color_row(bitmap, 0, row)))
 		return;
 
 	length = snprintf(filename, sizeof(filename), "%s-%08lx-%d.tga", obj->texture_prefix, (unsigned long)group, index);
@@ -210,7 +245,9 @@ static void write_texture(struct pathtrace_obj *obj, long group, short index)
 	failed = fwrite(header, 1, sizeof(header), file) != sizeof(header);
 	for (y = 0; y < bitmap->height && !failed; y++)
 	{
-		if (y != 0 && !bitmap_2d_read_color_row(bitmap, y, row))
+		if (pixels)
+			failed = fwrite(pixels + y * bitmap->width, 4, bitmap->width, file) != bitmap->width;
+		else if (y != 0 && !bitmap_2d_read_color_row(bitmap, y, row))
 			failed = TRUE;
 		else
 			failed = fwrite(row, 4, bitmap->width, file) != bitmap->width;
@@ -232,8 +269,9 @@ static int write_material(void *context, const struct pathtrace_material *materi
 		material->permutation, (unsigned long)material->lightmap_group, material->lightmap_bitmap,
 		(unsigned long)material->diffuse_group, material->diffuse_bitmap, material->alpha_tested);
 	write_texture(obj, material->diffuse_group, material->diffuse_bitmap);
-	if (material->lightmap_vertices)
-		write_texture(obj, material->lightmap_group, material->lightmap_bitmap);
+	if (!material->lightmap_vertices && material->lightmap_bitmap != NONE && material->lightmap_group != NONE)
+		fprintf(obj->file, "# missing_lightmap_uv %08lx %d\n",
+			(unsigned long)material->lightmap_group, material->lightmap_bitmap);
 	for (index = 0; index < material->vertex_count; index++)
 	{
 		struct pathtrace_vertex vertex;
@@ -299,8 +337,23 @@ void pathtrace_scene_capture(const struct structure_bsp *structure, short bsp,
 			MAX(1, camera->viewport_bounds.y1 - camera->viewport_bounds.y0));
 	obj.file = file;
 	if (config_boolean("debug.pathtrace_material_textures"))
+	{
+		long index;
 		obj.texture_prefix = path;
+		/* Reserve native lighting before optional diffuse images consume
+		 * the bounded capture budget. write_texture deduplicates pages. */
+		for (index = 0; index < structure->lightmaps.count && obj.texture_count < maximum_capture_textures; index++)
+		{
+			const struct structure_lightmap *page = TAG_BLOCK_GET_ELEMENT(
+				&structure->lightmaps, index, struct structure_lightmap);
+			if (page->materials.count)
+				write_texture(&obj, structure->lightmap_group.index, page->bitmap_index);
+		}
+	}
 	failed = !pathtrace_scene_visit(structure, write_material, &obj);
+	if (obj.decoded)
+		free(obj.decoded);
+	platform_log("Scene capture: %ld textures requested, %ld bytes written", obj.texture_count, obj.texture_bytes);
 	failed |= fclose(file) != 0;
 	if (!failed && *config_string("debug.screenshot_directory"))
 		halo_test_screenshot();

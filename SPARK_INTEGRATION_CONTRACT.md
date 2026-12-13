@@ -471,6 +471,97 @@ matching pair using the same executable.
 
 #### Private Spark export checks on Windows64
 
+**Integrated control receipt.** Win64
+`27f2119b49433af2b4ad5076c5b77203002284f2a3bd6a2d2be249b15bf502bf`
+with map `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400`
+and mode `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707`
+loaded the native HQ via menu input. Under
+`playtest-data/private-spark/c0837526cf79-3ebc17a64c9e-27f2119b4943`,
+see `private-spark-1vy6yc4n` (Vulkan), `private-spark-8w3aqx25` (D3D11)
+and `private-spark-potg11ai` (OpenGL). All 22 BSP 0 decoded page hashes
+and 152 material references matched. The HUD and geometry were present
+at three different spawns. This does not verify a new GPU bake, matched
+final frames or transitions. Spark should hand off the bake inputs below.
+Team King Conquest requirements above are unchanged. No new playable
+Conquest pair or two-peer acceptance is recorded.
+
+Same-PC LAN `private-spark-w1hwh_to` admitted both processes after server
+setup. Host held 0x801 and guest held 0x800 at tick 150. The host reported
+two healthy players and both HQ notices. Guest local position agreed but
+its remote player 0 had no local unit (logged dead). Check visibility and
+state on reunion before accepting synchronization. Earlier join during
+setup in `private-spark-r6sn9ra3` had pregame update errors and no load.
+Wait until server settings are confirmed. The launcher now flags a missing
+MCC load even on exit 0. Mode progress still requires gameplay evidence.
+
+**Private owner workflow, Windows64.** Run from `D:\Project Forerunner`.
+Use the development build in `build\windows64`. Keep the installed UI and
+CE resource banks intact. Drag the file onto the launcher as described
+below, or run these commands with your own export path.
+
+```powershell
+$map = 'build\predeploy-attribution\corrected\megaworld_19_extraction_supply.map'
+.\build\windows64\halo.exe --spark-check-map $map
+python tools\forerunner_playtest.py --spark-map $map --renderer vulkan --check-lighting
+```
+
+* **Lighting.** Select the printed mode and enter gameplay for at least
+  30 simulation ticks. Exit normally. Compare `result.json`, the window BMP
+  and `debug.txt` beside `launch.json`. Choose `gl` (default), `d3d11` or
+  `vulkan`. A fallback is reported as a failed backend check. The optional
+  lighting check reads the first active gameplay BSP using the existing
+  scene export, hashes native decoded TGA pages, and discards scratch
+  geometry and textures. Its 128-texture, 1024-pixel side and 32 MiB limits
+  apply to the capture only. Missing UVs, pages or a screenshot require
+  investigation. Omit the check for performance runs. A decoded page hash
+  cannot establish the bake source or final shader output. For GPU bake
+  acceptance supply the matching cache, receipt, bake revision, BSP/page
+  dimensions and reference camera. Compare materials on both sides of each
+  seam. A first-BSP capture alone does not cover a crossing.
+* **Missions and progression.** Select the printed campaign or Extraction
+  menu, start the exported scenario, trigger an objective, checkpoint,
+  fail and retry. Verify objective and successor on each player. For
+  inventory, note quantities and credits before deployment, after banking
+  and after relaunch of the identical triple. A different runtime, map or
+  mode hash selects a different private save folder. Offline profiles
+  cannot certify authenticated restart or shared progression.
+* **Aircraft.** Test the authored seat prompt, rider identity, hold,
+  disembark, departure, recall and return. For AI holds check command
+  status 2 at the scripted wait inside the stop volume, then actual
+  hover and clearance. For a recording use `recording_play_and_hover`.
+  Inspect the seat and hull at each stop. A landing is not hover evidence.
+* **Multiplayer.** Use the ordinary private LAN host menu on the mode
+  named by the receipt. Join a matching build and cache from Multiplayer
+  after the lobby is ready. For dedicated operation use a separate data
+  root with the matching map and banks. In a private TOML file set
+  `[server]`, `public = false`, `rotation_fallback = false` and e.g.
+  `rotation = 'mcc_maps\my_map:slayer'` on separate lines. Set
+  `HALO_DATA_ROOT` for that process and run
+  `build\windows64\halo.exe --server --config <private.toml>`.
+  See [server configuration](docs/dedicated_server.md#mcc-maps) for
+  coop and namespaces. A Slayer rotation does not select Extraction.
+  This is a server configuration path, not certification of custom modes.
+* **Graphics, physics and VR.** Query the authoring catalog first.
+  Use `display.renderer`, `game.ragdolls` and `vr.enabled` under their
+  TOML sections in a private profile. For OpenXR use the Windows64
+  runtime with `--vr` and an active OpenXR runtime. The isolated desktop
+  launcher filters inherited HALO variables. It is not a VR test.
+* **SparkLink and Live Link.** Use SparkLink shared source, export
+  the acknowledged HMV and import through Forge Layouts on the matching
+  stock map. For live editing review the registered runtime in Spark,
+  open the identical stock map and choose Forerunner Live Link →
+  Start private Live Link (or Start private LAN Live Link). Use one
+  eligible fixed copy, verify position readback and Undo. Spark owns the
+  process token and temporary profile. Use Stop Live Link when finished.
+  See [limits and pending linked tests](#private-spark-live-link).
+* **Recovery.** Resolve the named receipt error and export both files
+  again. If validation passed but the game failed, compare the loaded
+  map name and active renderer in `runtime.log` with the launch receipt.
+  Inspect `debug.txt` for tag corrections or missing resource banks.
+  Preserve the failing run directory, restore the last matching input
+  pair and relaunch. Never edit a checksum to force admission.
+
+
 Drag one exported `.map` or its matching `.spark-mode.json` onto
 [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).
 With no argument the pinned Extraction workflow below is unchanged.

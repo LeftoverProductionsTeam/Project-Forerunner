@@ -22,6 +22,12 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+**Private runtime handoff.** [Windows64 workflow and receipts](SPARK_INTEGRATION_CONTRACT.md#private-spark-export-checks-on-windows64)
+on 27f2119b cover the same 22 decoded HQ pages on three renderers and
+same-PC LAN faction admission after lobby setup. Early join, distant
+unit state, a new Spark GPU bake, sustained crossings and complete
+multiplayer progression remain open. Preserve the earlier evidence below.
+
 **Creator discovery and session admission (private Windows64).**
 [Authoring contract](SPARK_INTEGRATION_CONTRACT.md#discovering-creator-controls-in-a-windows64-development-build)
 exposes 373 HaloScript entries, 21 scoped requirements and 562 settings

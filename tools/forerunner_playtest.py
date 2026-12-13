@@ -361,7 +361,7 @@ def launch_private_extraction(root, manifest):
     run_private_pair(root, inputs, sources, pins, receipt, "Extraction")
 
 
-def launch_spark_map(root, path):
+def launch_spark_map(root, path, renderer="gl", lighting=False):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
@@ -410,10 +410,95 @@ def launch_spark_map(root, path):
         raise ValueError(f"Re-export the matching mode for {path.name}. Actual map SHA-256 {pins['map']}")
     receipt = {key: {"path": str(source), "sha256": pins[key]} for key, source in sources.items()}
     receipt.update(runtimeRevision=capabilities["build"]["commit"], build=capabilities["build"])
-    run_private_pair(root, inputs, sources, pins, receipt, None)
+    run_private_pair(root, inputs, sources, pins, receipt, None, renderer, lighting)
 
 
-def run_private_pair(root, inputs, sources, pins, receipt, menu):
+def lighting_receipt(stage):
+    """Summarize the existing native capture without retaining extracted assets."""
+    scene = stage / "lighting.obj"
+    if not scene.is_file():
+        return {"error": "No gameplay BSP capture. Enter gameplay for at least 30 ticks and check runtime.log."}
+    pages = {}
+    missing_uv = set()
+    with scene.open(encoding="utf-8", errors="replace") as stream:
+        header = stream.readline().strip()
+        camera = stream.readline().strip()
+        for line in stream:
+            if line.startswith("# missing_lightmap_uv "):
+                missing_uv.add("-".join(line.split()[2:]))
+            if not line.startswith("# material "):
+                continue
+            match = re.search(r" lightmap ([0-9a-f]{8}) ([0-9]+) ", line)
+            if match and match[1] != "ffffffff":
+                key = f"{match[1]}-{match[2]}"
+                pages[key] = pages.get(key, 0) + 1
+    result = {"scene": header, "camera": camera, "pages": []}
+    for key, count in pages.items():
+        texture = stage / f"lighting.obj-{key}.tga"
+        page = {"bitmap": key, "materialReferences": count}
+        result["pages"].append(page)
+        if texture.is_file():
+            with texture.open("rb") as stream:
+                data = stream.read(18)
+            width = int.from_bytes(data[12:14], "little")
+            height = int.from_bytes(data[14:16], "little")
+            if (len(data) == 18 and data[2] == 2 and data[16] == 32 and width and height
+                    and texture.stat().st_size == 18 + 4 * width * height):
+                page.update(width=width, height=height, tgaSha256=file_checksum(texture))
+                continue
+        result["error"] = "Incomplete page capture. Check bitmap references, UVs and the 128-texture / 32 MiB capture limit."
+    if missing_uv:
+        result["missingUvPages"] = sorted(missing_uv)
+    if not pages:
+        result["error"] = "No authored lightmap references in the captured BSP. Check the scenario and lightmap group."
+    return result
+
+
+def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None):
+    actual = None
+    loaded = []
+    with (logs / "runtime.log").open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            match = re.search(r"(?:^|: )renderer=([\w-]+)", line)
+            if match:
+                actual = match[1]
+            if "mcc: loaded " in line:
+                loaded.append(line.split("mcc: loaded ", 1)[1].strip())
+    result = {"exitCode": exit_code, "rendererRequested": renderer, "rendererActual": actual,
+              "mccLoads": loaded}
+    problems = []
+    if expected_mcc:
+        names = [PurePosixPath(item.split(" (", 1)[0].replace("\\", "/")).stem.casefold() for item in loaded]
+        result["selectedMccLoaded"] = expected_mcc.casefold() in names
+        if not result["selectedMccLoaded"]:
+            problems.append(f"No native load recorded for {expected_mcc}. Check menu selection and lobby admission")
+    if exit_code:
+        problems.append(f"Runtime exited with code {exit_code}")
+    expected = {"gl": "gl", "vulkan": "bgfx-vulkan", "d3d11": "bgfx-d3d11"}[renderer]
+    if actual != expected:
+        problems.append(f"Requested {expected}, observed {actual or 'no renderer'}. Check startup and fallback in runtime.log")
+    if lighting:
+        audit = lighting_receipt(stage)
+        debug = logs / "debug.txt"
+        if debug.is_file():
+            with debug.open(encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    if "Path tracing scene capture:" in line and "(incomplete capture)" in line:
+                        problems.append("Incomplete BSP capture. Inspect material vertex and surface ranges")
+        if "missingUvPages" in audit:
+            problems.append("Check materials without lightmap UVs on pages: " + ", ".join(audit["missingUvPages"]))
+        if not any(logs.glob("*.bmp")):
+            problems.append("No frame saved. Check screenshot output before comparing lighting")
+        result["lighting"] = audit
+        if "error" in audit:
+            problems.append(audit["error"])
+    (logs / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if problems:
+        raise RuntimeError(". ".join(problems) + f" See {logs}")
+    print(f"Renderer {actual}. Session receipt: {logs / 'result.json'}", flush=True)
+
+
+def run_private_pair(root, inputs, sources, pins, receipt, menu, renderer="gl", lighting=False):
     map_name, mode_name = sources["map"].name, sources["mode"].name
     revision = receipt["runtimeRevision"]
     private = "private-extraction" if menu else "private-spark"
@@ -458,6 +543,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, menu):
                     "Campaign / custom missions" if validation["scenarioType"] == 0 else
                     "Survival" if validation["mode"] == "zombieSurvival" else "Multiplayer")
             print(f"Native receipt accepted: {validation['mode']} (cache {validation['cacheVersion']})", flush=True)
+        report.update(rendererRequested=renderer, lightingCheck=lighting)
         (logs / "launch.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"Private {menu} | {map_name}\nRuntime source {revision}", flush=True)
         if receipt.get("sparkRevision"):
@@ -468,11 +554,14 @@ def run_private_pair(root, inputs, sources, pins, receipt, menu):
         environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
         environment.update(
             HALO_DATA_ROOT=str(stage), HALO_SAVE_ROOT=str(saves), HALO_LOG_ROOT=str(logs),
-            HALO_CACHE_ROOT=str(stage / "cache"), HALO_RENDERER="gl", HALO_BOTS="0",
+            HALO_CACHE_ROOT=str(stage / "cache"), HALO_RENDERER=renderer, HALO_BOTS="0",
             HALO_NET_ONLINE="false", HALO_NET_PUBLIC_LOBBY="false", HALO_NET_ALLOW_UPNP="false",
             HALO_WORKSHOP_MAPS="false", HALO_MAP_TORRENTS="false", HALO_NET_FIREFIGHT_ENCOUNTER="false",
             HALO_NET_REPORT_EVENTS="false", HALO_UPDATE_AUTO="false", HALO_UPDATE_ANSWER="never",
             HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no", HALO_CONSOLE_LOG="all")
+        if lighting:
+            environment.update(HALO_PATHTRACE_SCENE="lighting.obj", HALO_PATHTRACE_TEXTURES="1",
+                               HALO_SCREENSHOT_DIR=str(logs))
         try:
             with (logs / "runtime.log").open("wb") as runtime_log:
                 result = subprocess.run([str(stage / "halo.exe")], cwd=stage, env=environment,
@@ -483,8 +572,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, menu):
                 cache = saves / "z" / f"cache{slot:03d}.map"
                 if cache.is_file() and not linked_path(cache):
                     cache.unlink()
-        if result.returncode:
-            raise RuntimeError(f"Private runtime exited with code {result.returncode}. See {logs}")
+        expected_mcc = sources["map"].stem if report.get("validation", {}).get("cacheVersion") == 13 else None
+        record_playtest_result(logs, stage, renderer, lighting, result.returncode, expected_mcc)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -492,6 +581,8 @@ def main():
     parser.add_argument("sha256", nargs="?")
     parser.add_argument("--verify-windows64", action="store_true",
                         help="smoke the incremental Windows64 build on the installed maps and install it")
+    parser.add_argument("--renderer", choices=("gl", "vulkan", "d3d11"), help="private Spark renderer")
+    parser.add_argument("--check-lighting", action="store_true", help="inspect first gameplay BSP and decoded lightmaps")
     parser.add_argument("--spark-map", type=Path, help="privately play a matching Spark map and mode pair")
     parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
                         help="launch a hash-pinned Extraction trial without installing it")
@@ -499,12 +590,14 @@ def main():
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
+    if (args.renderer or args.check_lighting) and not args.spark_map:
+        parser.error("--renderer and --check-lighting require --spark-map")
     try:
         if args.spark_map:
             if (os.name != "nt" or args.stage or args.sha256 or args.file or args.private_extraction
                     or args.production_megaworld or args.verify_windows64):
                 parser.error("--spark-map takes only the Windows Spark export path")
-            launch_spark_map(ROOT, args.spark_map)
+            launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting)
             return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file

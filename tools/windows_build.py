@@ -793,7 +793,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 add_object(source, f"{game_cflags} {' '.join(provider_flags)}")
             elif source.name == "menu_functions.c" and tracing_menu_flag:
                 add_object(source, f"{game_cflags} {tracing_menu_flag}")
-            elif source.name == "menu_tags.c" and use_bgfx:
+            elif source.name in ("menu_tags.c", "pathtrace_scene.c") and use_bgfx:
                 # Match the renderer compiled into the platform units.
                 add_object(source, f"{game_cflags} -DHALO_BGFX")
             else:

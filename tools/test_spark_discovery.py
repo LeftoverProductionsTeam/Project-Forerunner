@@ -160,6 +160,39 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert any(item.get("choices") for item in settings.values())
 
 
+def test_private_renderer_fallback_and_page_evidence(tmp_path):
+    from forerunner_playtest import record_playtest_result
+
+    log = tmp_path / "runtime.log"
+    log.write_text("renderer=bgfx-vulkan\nchupathingyce: renderer=gl\n")
+    with pytest.raises(RuntimeError, match="observed gl"):
+        record_playtest_result(tmp_path, tmp_path, "vulkan", False, 0)
+    assert json.loads((tmp_path / "result.json").read_text())["rendererActual"] == "gl"
+    with pytest.raises(RuntimeError, match="No native load recorded"):
+        record_playtest_result(tmp_path, tmp_path, "gl", False, 0, "trial")
+    log.write_text("renderer=gl\nchupathingyce: mcc: loaded mcc_maps\\trial (123 tags, 456 bytes of runtime tags)\n")
+    record_playtest_result(tmp_path, tmp_path, "gl", False, 0, "trial")
+    assert json.loads((tmp_path / "result.json").read_text())["selectedMccLoaded"] is True
+
+    with pytest.raises(RuntimeError, match="No gameplay BSP"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    (tmp_path / "lighting.obj").write_text(
+        "# Forerunner BSP 3 map test\n# camera 1 2 3\n"
+        "# material permutation 0 lightmap abcd1234 1 diffuse ffffffff -1 alpha_test 0\n"
+        "# material permutation 1 lightmap abcd1234 1 diffuse ffffffff -1 alpha_test 0\n")
+    (tmp_path / "window00001.bmp").touch()
+    page = tmp_path / "lighting.obj-abcd1234-1.tga"
+    header = bytearray(18)
+    header[2], header[12], header[14], header[16] = 2, 2, 1, 32
+    page.write_bytes(header)
+    with pytest.raises(RuntimeError, match="Incomplete page"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    page.write_bytes(header + bytes(8))
+    record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    entry, = json.loads((tmp_path / "result.json").read_text())["lighting"]["pages"]
+    assert entry["materialReferences"] == 2 and entry["width"] == 2 and len(entry["tgaSha256"]) == 64
+
+
 def test_discovery_preserves_existing_configuration(runtime):
     folder, _ = runtime
     config = folder / "config.toml"
