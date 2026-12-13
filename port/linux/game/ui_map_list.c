@@ -455,13 +455,28 @@ static void wide_from_text(
 #ifdef HALO_SPARK_MODE_RECEIPTS
 /* Hash the exact file, including its header. The native catalog and loader
  * still own scenario admission and resource selection. */
-static boolean spark_map_matches(char const *path, short version, boolean campaign, char const *expected)
+static FILE *spark_open_input(char const *path, boolean host_path)
+{
+#ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
+	/* A creator's D: drive is a Windows path, not the emulated Xbox disc. */
+	if (host_path)
+	{
+		FILE *file = NULL;
+		return fopen_s(&file, path, "rb") ? NULL : file;
+	}
+#else
+	(void)host_path;
+#endif
+	return fopen(path, "rb");
+}
+
+static boolean spark_map_matches(char const *path, short version, boolean campaign, char const *expected, boolean host_path)
 {
 	static char const hex[] = "0123456789abcdef";
 	struct mcc_sha256 hash;
 	unsigned char buffer[32768], digest[32];
 	char actual[65];
-	FILE *file = fopen(path, "rb");
+	FILE *file = spark_open_input(path, host_path);
 	size_t read, index;
 	boolean valid;
 
@@ -598,7 +613,7 @@ static boolean spark_regional_extraction_pools(struct server_json_document const
 
 static wchar_t const *spark_mode_description(struct server_json_document const *json,
 	char const *path, char const *base, short version, boolean campaign, short *play_mode,
-	struct extraction_pool_map *pools)
+	struct extraction_pool_map *pools, char *validated_mode)
 {
 	char filename[128], expected[65], mode[24], scenario[512], value[96];
 	double schema, cache_version, scenario_type;
@@ -701,9 +716,12 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	if ((pools_feature != 0) != (pool_token >= 0) ||
 		(pools_feature && !spark_regional_extraction_pools(json, pool_token, pools, pools_feature == 2)))
 		return L"Invalid Spark\r\nExtraction pools";
-	if (!spark_map_matches(path, version, campaign, expected))
+	if (!spark_map_matches(path, version, campaign, expected, validated_mode != NULL))
 		return L"Spark metadata\r\nmap mismatch";
-	if (version == 609 && !map_family_resources_ready(NULL, 0))
+	/* Offline receipt validation precedes catalog and bank initialization. */
+	if (validated_mode)
+		strcpy(validated_mode, mode);
+	else if (version == 609 && !map_family_resources_ready(NULL, 0))
 		return L"Spark map needs\r\nCE resource banks";
 	if (campaign && extraction && version == 609)
 		*play_mode = _ui_map_mode_extraction;
@@ -716,7 +734,7 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 #endif
 
 static short ui_map_list_spark_read(char const *path, short cache_version, boolean campaign,
-	wchar_t *description, long size, struct extraction_pool_map *pools)
+	wchar_t *description, long size, struct extraction_pool_map *pools, char *validated_mode)
 {
 #ifdef HALO_SPARK_MODE_RECEIPTS
 	static char const suffix[] = ".spark-mode.json";
@@ -727,6 +745,7 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	struct server_json_document json;
 	size_t name_length = strlen(path);
 	char const *base = strrchr(path, '\\');
+	char const *slash = strrchr(path, '/');
 	FILE *file;
 	size_t length;
 
@@ -735,7 +754,7 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 		return _ui_map_mode_unspecified;
 	memcpy(receipt, path, name_length - 4);
 	memcpy(receipt + name_length - 4, suffix, sizeof(suffix));
-	file = fopen(receipt, "rb");
+	file = spark_open_input(receipt, validated_mode != NULL);
 	if (!file)
 		return _ui_map_mode_unspecified;
 	length = fread(text, 1, sizeof(text), file);
@@ -744,7 +763,9 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	if (!ferror(file) && length < sizeof(text) &&
 		server_json_parse_tokens(&json, text, (int)length, 7, 4096))
 	{
-		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign, &play_mode, pools);
+		if (slash && (!base || slash > base))
+			base = slash;
+		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign, &play_mode, pools, validated_mode);
 		server_json_document_free(&json);
 	}
 	fclose(file);
@@ -764,14 +785,54 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	(void)description;
 	(void)size;
 	(void)pools;
+	(void)validated_mode;
 	return _ui_map_mode_unspecified;
 #endif
 }
 
+#ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
+/* Same receipt parser as the catalog. No map activation, profile or network. */
+int ui_map_list_validate_spark_pair(char const *path)
+{
+	unsigned char header[0x64];
+	wchar_t label[128] = L"Missing matching .spark-mode.json or invalid map path";
+	char mode[24] = {0};
+	FILE *file = spark_open_input(path, TRUE);
+	size_t bytes = file ? fread(header, 1, sizeof(header), file) : 0;
+	int version, i;
+	if (file)
+		fclose(file);
+	if (bytes != sizeof(header) || memcmp(header, "daeh", 4) || header[6] || header[7] ||
+		header[0x60] > 1 || header[0x61])
+	{
+		fprintf(stderr, "Expected a readable solo or multiplayer Halo cache header.\n");
+		return 0;
+	}
+	version = header[4] | (header[5] << 8);
+	if (version != 609 && version != MCC_CACHE_VERSION)
+	{
+		fprintf(stderr, "Unsupported Spark cache version %d. Expected 609 or %d.\n", version, MCC_CACHE_VERSION);
+		return 0;
+	}
+	ui_map_list_spark_read(path, (short)version, !header[0x60], label, NUMBEROF(label), NULL, mode);
+	if (!mode[0])
+	{
+		for (i = 0; label[i]; i++)
+			if (label[i] != L'\r')
+				fputc(label[i] == L'\n' ? ' ' : (int)label[i], stderr);
+		fputc('\n', stderr);
+		return 0;
+	}
+	/* mode is restricted to the catalog's fixed vocabulary. */
+	printf("{\"mode\":\"%s\",\"cacheVersion\":%d,\"scenarioType\":%d}\n", mode, version, header[0x60]);
+	return 1;
+}
+#endif
+
 short ui_map_list_spark_description(char const *path, short cache_version, boolean campaign,
 	wchar_t *description, long size)
 {
-	return ui_map_list_spark_read(path, cache_version, campaign, description, size, NULL);
+	return ui_map_list_spark_read(path, cache_version, campaign, description, size, NULL, NULL);
 }
 
 short ui_map_list_spark_read_pools(char const *path, struct extraction_pool_map *pools)
@@ -782,7 +843,7 @@ short ui_map_list_spark_read_pools(char const *path, struct extraction_pool_map 
 
 	if (pools)
 		pools->region_count = 0;
-	mode = ui_map_list_spark_read(path, MCC_CACHE_VERSION, FALSE, description, NUMBEROF(description), pools);
+	mode = ui_map_list_spark_read(path, MCC_CACHE_VERSION, FALSE, description, NUMBEROF(description), pools, NULL);
 	if (pools && mode != _ui_map_mode_regional_extraction)
 		pools->region_count = 0;
 	return mode;

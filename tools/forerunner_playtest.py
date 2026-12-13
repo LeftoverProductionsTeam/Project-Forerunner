@@ -358,8 +358,67 @@ def launch_private_extraction(root, manifest):
         raise ValueError("The sidecar must identify this exact Extraction map")
     inputs["map"], inputs["mode"] = "mcc_maps/" + map_name, "mcc_maps/" + mode_name
 
+    run_private_pair(root, inputs, sources, pins, receipt, "Extraction")
+
+
+def launch_spark_map(root, path):
+    """Test an editor export with the local build, without creating an install manifest."""
+    from spark_runtime import discover
+
+    if path.name.endswith(".spark-mode.json"):
+        path = path.with_name(path.name.removesuffix(".spark-mode.json") + ".map")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]*\.map", path.name):
+        raise ValueError("Select a Spark .map or its matching .spark-mode.json")
+    path = path.absolute()
+    sidecar = path.with_suffix(".spark-mode.json")
+    runtime = root / "build/windows64"
+    sources = {"runtime": runtime / "halo.exe", "sdl": runtime / "SDL3.dll",
+               "ui": root / "Latest/maps/ui.map", "map": path, "mode": sidecar}
+    inputs = {"runtime": "halo.exe", "sdl": "SDL3.dll", "ui": "maps/ui.map"}
+    for source in sources.values():
+        if not source.is_file() or linked_path(source):
+            raise ValueError(f"Missing or linked playtest input: {source}")
+    if sidecar.stat().st_size >= 32768:
+        raise ValueError("Spark mode receipt must be smaller than 32768 bytes")
+    mode = json.loads(sidecar.read_text(encoding="utf-8"))
+    if not isinstance(mode, dict) or not isinstance(mode.get("requiredNativeFeatures"), list) or not all(
+            isinstance(name, str) for name in mode["requiredNativeFeatures"]):
+        raise ValueError("Expected a Spark receipt with requiredNativeFeatures as an array of names")
+    capabilities = discover(sources["runtime"], required_features=mode["requiredNativeFeatures"])
+    if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
+        raise ValueError("The development runtime lacks native Spark pair validation")
+    folder = "maps_ce" if mode.get("cacheVersion") == 609 else "mcc_maps"
+    inputs.update(map=f"{folder}/{path.name}", mode=f"{folder}/{sidecar.name}")
+    if folder == "maps_ce":
+        for bank in ("bitmaps.map", "loc.map", "sounds.map"):
+            inputs[bank] = f"maps_ce/{bank}"
+            sources[bank] = root / "Latest" / inputs[bank]
+    description = path.with_suffix(".txt")
+    if description.exists():
+        inputs["description"] = f"{folder}/{description.name}"
+        sources["description"] = description
+    if (runtime / "openxr_loader.dll").is_file():
+        inputs["xr"] = "openxr_loader.dll"
+        sources["xr"] = runtime / inputs["xr"]
+    for source in sources.values():
+        if not source.is_file() or linked_path(source):
+            raise ValueError(f"Missing or linked playtest input: {source}")
+    if sum(source.stat().st_size for source in sources.values()) > 2 * GIB:
+        raise ValueError("The selected playtest exceeds the private staging allowance")
+    pins = {key: file_checksum(source) for key, source in sources.items()}
+    if mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]:
+        raise ValueError(f"Re-export the matching mode for {path.name}. Actual map SHA-256 {pins['map']}")
+    receipt = {key: {"path": str(source), "sha256": pins[key]} for key, source in sources.items()}
+    receipt.update(runtimeRevision=capabilities["build"]["commit"], build=capabilities["build"])
+    run_private_pair(root, inputs, sources, pins, receipt, None)
+
+
+def run_private_pair(root, inputs, sources, pins, receipt, menu):
+    map_name, mode_name = sources["map"].name, sources["mode"].name
+    revision = receipt["runtimeRevision"]
+    private = "private-extraction" if menu else "private-spark"
     # Keep this candidate's profiles and per-run receipts out of both release folders.
-    with scratch_admission(root, 2 * GIB), TemporaryDirectory(prefix="private-extraction-", dir=root / "build") as work:
+    with scratch_admission(root, 2 * GIB), TemporaryDirectory(prefix=private + "-", dir=root / "build") as work:
         stage = Path(work)
         for key, target in inputs.items():
             destination = stage / target
@@ -369,7 +428,7 @@ def launch_private_extraction(root, manifest):
                 raise ValueError(f"Candidate {key} changed during staging")
         candidate = root
         identity = "-".join(pins[key][:12] for key in ("map", "mode", "runtime"))
-        for part in ("playtest-data", "private-extraction", identity):
+        for part in ("playtest-data", private, identity):
             candidate /= part
             if linked_path(candidate):
                 raise ValueError(f"Linked private playtest directory: {candidate}")
@@ -383,18 +442,35 @@ def launch_private_extraction(root, manifest):
 
         report = {**receipt, "selectedMap": map_name, "selectedMode": mode_name,
                   "dataRoot": str(stage), "saveRoot": str(saves), "logRoot": str(logs)}
+        if not menu:
+            environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+            environment.update(HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_LOG_ROOT=str(logs))
+            check = subprocess.run([str(stage / "halo.exe"), "--spark-check-map", inputs["map"]],
+                                   cwd=stage, env=environment, capture_output=True, timeout=45,
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            (logs / "validation.log").write_bytes(check.stderr + check.stdout)
+            if check.returncode:
+                reason = check.stderr.decode(errors="replace").strip().splitlines()
+                raise ValueError(f"{reason[-1] if reason else 'Spark validation failed'}. See {logs}")
+            validation = json.loads(check.stdout)
+            report["validation"] = validation
+            menu = ("Extraction" if validation["mode"] == "extraction" else
+                    "Campaign / custom missions" if validation["scenarioType"] == 0 else
+                    "Survival" if validation["mode"] == "zombieSurvival" else "Multiplayer")
+            print(f"Native receipt accepted: {validation['mode']} (cache {validation['cacheVersion']})", flush=True)
         (logs / "launch.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"Private Extraction | {map_name}\nRuntime source {revision}", flush=True)
+        print(f"Private {menu} | {map_name}\nRuntime source {revision}", flush=True)
         if receipt.get("sparkRevision"):
             print(f"Spark source {receipt['sparkRevision']}", flush=True)
         for key in ("runtime", "map", "mode"):
             print(f"{key.capitalize()} SHA-256 {pins[key]}", flush=True)
-        print(f"Choose Extraction in the main menu. Log and launch receipt: {logs}", flush=True)
+        print(f"Choose {menu} in the main menu. Log and launch receipt: {logs}", flush=True)
         environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
         environment.update(
             HALO_DATA_ROOT=str(stage), HALO_SAVE_ROOT=str(saves), HALO_LOG_ROOT=str(logs),
             HALO_CACHE_ROOT=str(stage / "cache"), HALO_RENDERER="gl", HALO_BOTS="0",
             HALO_NET_ONLINE="false", HALO_NET_PUBLIC_LOBBY="false", HALO_NET_ALLOW_UPNP="false",
+            HALO_WORKSHOP_MAPS="false", HALO_MAP_TORRENTS="false", HALO_NET_FIREFIGHT_ENCOUNTER="false",
             HALO_NET_REPORT_EVENTS="false", HALO_UPDATE_AUTO="false", HALO_UPDATE_ANSWER="never",
             HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no", HALO_CONSOLE_LOG="all")
         try:
@@ -416,6 +492,7 @@ def main():
     parser.add_argument("sha256", nargs="?")
     parser.add_argument("--verify-windows64", action="store_true",
                         help="smoke the incremental Windows64 build on the installed maps and install it")
+    parser.add_argument("--spark-map", type=Path, help="privately play a matching Spark map and mode pair")
     parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
                         help="launch a hash-pinned Extraction trial without installing it")
     parser.add_argument("--file", action="append", default=[], metavar="PATH=SHA256")
@@ -423,6 +500,12 @@ def main():
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
     try:
+        if args.spark_map:
+            if (os.name != "nt" or args.stage or args.sha256 or args.file or args.private_extraction
+                    or args.production_megaworld or args.verify_windows64):
+                parser.error("--spark-map takes only the Windows Spark export path")
+            launch_spark_map(ROOT, args.spark_map)
+            return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file
                     or args.production_megaworld or args.verify_windows64):
@@ -441,7 +524,7 @@ def main():
             raise ValueError("Supply each staged file pin once")
         promote(ROOT, args.stage, {"halo.exe": args.sha256, **pins},
                 production_megaworld=args.production_megaworld)
-    except (ValueError, OSError, RuntimeError) as error:
+    except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"forerunner_playtest: {error}\n")
 
 

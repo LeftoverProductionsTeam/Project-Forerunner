@@ -422,6 +422,35 @@ encounter 8 actors e812000b and e80f0008 both had actor/body team 1,
 matching the Blue player. UNSC encounter 7 stayed actor/body team 0.
 Covenant terminal Use and both full loops remain open.
 
+#### Private Spark export checks on Windows64
+
+Drag one exported `.map` or its matching `.spark-mode.json` onto
+[Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).
+With no argument the pinned Extraction workflow below is unchanged.
+With an export, the launcher uses `build/windows64/halo.exe` and the
+ordinary menus. It stages only the selected pair, optional same-stem
+briefing, runtime files, UI and required CE family banks. Workshop
+discovery, map torrents and public listing are off. An export change
+needs a relaunch, with no engine rebuild. The hashes of the map, receipt
+and executable identify the private save directory under
+`playtest-data/private-spark`. Each successful launch records the source
+paths, payload hashes, build identity and parsed mode in `launch.json`,
+with `validation.log` and `runtime.log` beside it. The build commit is
+the compiled base revision and may have local changes.
+
+For editor preflight, query `--spark-capabilities 1` and require
+`--spark-check-map` in `process_entrypoints` before invoking
+`halo.exe --spark-check-map "<path to export.map>"`. Use the native
+catalog's same-stem version 1 receipt (under 32768 bytes). Exit 0
+prints JSON with `mode`, `cacheVersion` and `scenarioType`. Exit 3
+reports a rejection on stderr. This checks header family, scenario
+type, file name, SHA-256, mode settings, scoped native requirements,
+declared bank names and regional pool structure. It does not load tags,
+establish bank availability, execute scripts or prove gameplay.
+Use the ordinary loader and gameplay logs for those gates. Built-in
+mode labels do not register arbitrary JSON actions. Native encounters,
+objectives, rules and events still need compiled scenario bindings.
+
 #### Current 19-map owner playtest handoff
 
 Latest currently ships `megaworld_19_playtest` (`0b07627d` map /

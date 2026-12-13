@@ -31,6 +31,10 @@ without a display to wait for, and its exits.
 #include "delta.h"
 #include "halo_port_features.h"
 #include "halo_spark_map_features.h"
+#if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#define SPARK_PAIR_CHECK
+extern int ui_map_list_validate_spark_pair(char const *path);
+#endif
 #include "../game/mcc_cache_format.h"
 #include "scenario/scenario_limits.h"
 
@@ -176,6 +180,9 @@ static void print_help(void)
 		"  --keygen         writes a publisher key for the master servers and prints its public key\n"
 		"  --sign <text>    prints the publisher key's signature of the text (an application's proof)\n"
 		"  --version        prints the build and its network version\n"
+#ifdef SPARK_PAIR_CHECK
+		"  --spark-check-map <map>  validate the matching Spark mode receipt without launching\n"
+#endif
 		"  --spark-capabilities 1  prints read-only Spark runtime discovery as JSON\n");
 }
 
@@ -211,6 +218,9 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "--config");
 	server_json_string(&json, NULL, "--server");
 	server_json_string(&json, NULL, "--probe");
+#ifdef SPARK_PAIR_CHECK
+	server_json_string(&json, NULL, "--spark-check-map");
+#endif
 	server_json_array_end(&json);
 #if defined(HALO_CUSTOM_EDITION) && !defined(HALO_SERVER) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_BROWSER)
 #if !defined(HALO_CONSOLE)
@@ -309,6 +319,18 @@ static void answer_command_line(void)
 
 	for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
 	{
+#ifdef SPARK_PAIR_CHECK
+		if (!strcmp(argument, "--spark-check-map"))
+		{
+			char path[512];
+			if (!posix_command_line_argument(index + 1, path, sizeof(path)))
+			{
+				fprintf(stderr, "--spark-check-map requires a .map path.\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
+			exit(ui_map_list_validate_spark_pair(path) ? EXIT_SUCCESS : SERVER_EXIT_CONFIGURATION);
+		}
+#endif
 		if (!strcmp(argument, "--spark-capabilities"))
 		{
 			char version[32];

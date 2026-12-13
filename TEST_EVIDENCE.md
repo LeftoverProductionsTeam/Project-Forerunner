@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Private Spark export selection
+
+Win64 receipt checks accepted Be Native (609), Relay Sweep, Enhanced
+and restored Zombie Apocalypse, compact clearance and shared landings,
+and two-terminal MegaWorld (13). Seventeen discovery tests passed
+including changed bytes, missing sidecar, invalid settings and a
+mode-incompatible requirement. Binary 828e6f57 staged Relay Sweep from
+its sidecar and MegaWorld from its map through the main menu.
+
+After the concurrent AI rebuild, the launcher and ordinary menu clicks
+on Win64 OpenGL 640x480, executable
+`e91f4131ea9baca69880089bc5be43c45c93a6bb3a3d3367878edaf12ac42918`,
+selected c0837526 / 3ebc17a6. The loader reported 11825 tags, native
+hub admission, Pelican 7, Spirit 9 and UNSC terminal guidance. At tick
+150 health and shield were full and collision allocation failures zero.
+Normal exit removed the stage. Receipt and log are in
+`playtest-data/private-spark/c0837526cf79-3ebc17a64c9e-e91f4131ea9b/private-spark-pq6brusl`.
+This covers menu to spawn only.
+
 ## Restored Zombie Apocalypse | standard actors on foot
 
 Private Windows two-client LAN with automated players, restored map SHA-256

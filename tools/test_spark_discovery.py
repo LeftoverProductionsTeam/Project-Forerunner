@@ -79,6 +79,50 @@ def test_unsupported_discovery_version_is_explicit_and_read_only(runtime, versio
     assert "supported Spark contract version is 1" in result.stderr
 
 
+def test_spark_pair_uses_catalog_validation_without_launching(runtime):
+    import hashlib
+
+    folder, executable = runtime
+    if "--spark-check-map" not in json.loads(query(runtime, "1").stdout)["process_entrypoints"]:
+        pytest.skip("desktop pair check unavailable")
+    # Only a header and receipt. This checks admission, never tag loading.
+    cache = folder / "Creator Test.map"
+    header = bytearray(2048)
+    header[:8] = b"daeh" + (13).to_bytes(4, "little")
+    cache.write_bytes(header)
+    mode = {"schemaVersion": 1, "cacheVersion": 13, "scenarioType": 0,
+            "fileName": cache.name, "cacheSha256": hashlib.sha256(header).hexdigest(),
+            "scenarioPath": "levels/test", "mode": "firefight", "requiredResourceBanks": [],
+            "requiredNativeFeatures": [], "runtimeSettings": {"network.firefight_encounter": False}}
+    sidecar = cache.with_suffix(".spark-mode.json")
+
+    def check(expected, reason=""):
+        before = set(folder.rglob("*"))
+        result = subprocess.run([str(executable), "--spark-check-map", str(cache)], cwd=folder,
+                                env={k: v for k, v in os.environ.items() if not k.startswith("HALO_")},
+                                capture_output=True, text=True, timeout=15)
+        assert set(folder.rglob("*")) == before
+        assert result.returncode == expected, result.stderr
+        if expected:
+            assert not result.stdout and reason in result.stderr
+        else:
+            assert json.loads(result.stdout) == {"mode": mode["mode"], "cacheVersion": 13, "scenarioType": 0}
+
+    check(3, "Missing matching")
+    sidecar.write_text(json.dumps(mode))
+    check(0)
+    mode.update(mode="campaign", runtimeSettings={})
+    sidecar.write_text(json.dumps(mode))
+    check(0)
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["extraction.hq_arrival.v1"])))
+    check(3, "native requirement")
+    sidecar.write_text(json.dumps(dict(mode, runtimeSettings={"unknown": True})))
+    check(3, "mode settings")
+    sidecar.write_text(json.dumps(mode))
+    cache.write_bytes(header + b"changed")
+    check(3, "map mismatch")
+
+
 def test_discovery_preserves_existing_configuration(runtime):
     folder, _ = runtime
     config = folder / "config.toml"
