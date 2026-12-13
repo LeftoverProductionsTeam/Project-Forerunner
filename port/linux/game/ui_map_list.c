@@ -765,9 +765,6 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			return L"Use a distinct mode ID with letters, digits, dot, dash or underscore";
 		if (!server_json_get_string(json, family, mode, sizeof(selection->runtime)) || !spark_native_mode(mode))
 			return L"Expected runtimeMode campaign, multiplayer, firefight, zombieSurvival or extraction";
-		if (server_json_member(json, 0, "rules") >= 0 || server_json_member(json, 0, "actions") >= 0 ||
-			server_json_member(json, 0, "conditions") >= 0 || server_json_member(json, 0, "events") >= 0)
-			return L"Compile events, conditions and actions into the map as HaloScript";
 	}
 	else
 	{
@@ -775,6 +772,9 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			return L"Custom mode needs runtimeMode and mode.identity.v1";
 		strcpy(mode, selection->identity);
 	}
+	if (server_json_member(json, 0, "rules") >= 0 || server_json_member(json, 0, "actions") >= 0 ||
+		server_json_member(json, 0, "conditions") >= 0 || server_json_member(json, 0, "events") >= 0)
+		return L"Compile events, conditions and actions into the map as HaloScript";
 	extraction = !strcmp(mode, "extraction");
 #if HALO_MCC && defined(HALO_64BIT)
 #ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
@@ -862,8 +862,8 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	{
 #ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
 		extern boolean hs_spark_map_function_available(char const *name);
-		if (!identity_feature || json->tokens[functions].type != _server_json_array)
-			return L"requiredMapFunctions needs a custom mode and a list of native names";
+		if (json->tokens[functions].type != _server_json_array)
+			return L"requiredMapFunctions needs a list of native names";
 		for (index = 0; (token = server_json_element(json, functions, index)) >= 0; index++)
 			if (!server_json_get_string(json, token, value, sizeof(value)) || !hs_spark_map_function_available(value))
 				return L"Unsupported requiredMapFunctions entry. Check --spark-authoring";

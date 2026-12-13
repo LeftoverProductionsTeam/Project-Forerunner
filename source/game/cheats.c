@@ -2234,20 +2234,47 @@ static void forge_live_update(void)
 	snprintf(revision, sizeof(revision), "Spark Live %u", forge_live_revision);
 	if (changed)
 		forge_live_has_request = FALSE;
-	if (!changed && posix_gear_read(request, bytes, sizeof(bytes), &size) == 1 &&
-		(!forge_live_has_request || forge_live_last_request != forge_file_crc32(0, bytes, (int)size)) &&
-		forge_file_decode(bytes, (int)size, map, &layout, NULL, 0) == _forge_file_ok &&
-		!strcmp(revision, layout.description) && layout.record_count == 1 && layout.path_count == 1 &&
-		(campaign ? forge_live_campaign_position(&layout, object, path, &destination) :
+	if (!changed && posix_gear_read(request, bytes, sizeof(bytes), &size) == 1)
+	{
+		unsigned int crc = forge_file_crc32(0, bytes, (int)size);
+		char why[128] = {0};
+		if (forge_live_has_request && forge_live_last_request == crc)
+			return;
+		/* Suppress repeated diagnostics without evicting the last evaluated
+		 * move on malformed input. Reset when the published pose changes. */
+		{
+			static unsigned int checked_revision, checked_crc;
+			static boolean checked;
+			if (checked && checked_revision == forge_live_revision && checked_crc == crc)
+				return;
+			checked_revision = forge_live_revision;
+			checked_crc = crc;
+			checked = TRUE;
+		}
+		if (forge_file_decode(bytes, (int)size, map, &layout, why, sizeof(why)) != _forge_file_ok)
+		{
+			error(_error_log, "Spark Live %u: HMV refused (%s). Export again from current readback.", forge_live_revision, why);
+			return;
+		}
+		if (strcmp(revision, layout.description))
+		{
+			error(_error_log, "Spark Live %u: stale edit. Refresh the object before moving it.", forge_live_revision);
+			return;
+		}
+		if (layout.record_count != 1 || layout.path_count != 1 ||
+			!(campaign ? forge_live_campaign_position(&layout, object, path, &destination) :
 		 (forge_hmv_placements(&layout, &placement) &&
 		placement.object.definition_index == object->definition_index &&
 		placement.object.owner_team_index == object->object.owner_team_index &&
 		placement.physics == FORGE_RECORD_PHYSICS_FIXED &&
 		dot_product3d(&placement.object.forward, &object->object.forward) > 0.99999f &&
 		dot_product3d(&placement.object.up, &object->object.up) > 0.99999f)))
-	{
+		{
+			error(_error_log, "Spark Live %u: move one object. Keep tag, team, rotation and physics unchanged.", forge_live_revision);
+			return;
+		}
 		/* A refused move stays refused if its obstacle is later removed. */
-		forge_live_last_request = forge_file_crc32(0, bytes, (int)size);
+		forge_live_last_request = crc;
 		forge_live_has_request = TRUE;
 		if (!campaign)
 			destination = placement.object.position;
@@ -2264,7 +2291,11 @@ static void forge_live_update(void)
 				forge_commit_transform(handle, object, &destination, NULL, NULL);
 				changed = TRUE;
 			}
+			else if (!campaign)
+				error(_error_log, "Spark Live %u: could not save the original transform. Move cancelled.", forge_live_revision);
 		}
+		else
+			error(_error_log, "Spark Live %u: destination blocked or outside the allowed area. Choose a clear position.", forge_live_revision);
 	}
 	if (!changed || !forge_hmv_capture(&layout, map, campaign ? handle : NONE))
 		return;

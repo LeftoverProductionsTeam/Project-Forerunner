@@ -254,6 +254,9 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "forge.guest_rotate.v1");
 	server_json_string(&json, NULL, "forge.guest_placements.v1");
 	server_json_string(&json, NULL, "forge.live_physics.v1");
+#if defined(_WIN64) && !defined(HALO_SERVER)
+	server_json_string(&json, NULL, "machinima.hrec_private_camera.v1");
+#endif
 #endif
 #endif
 	server_json_array_end(&json);
@@ -374,8 +377,39 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "groups", "gs_hill_<id>_red, gs_hill_<id>_blue, gs_hill_<id>_contested (0/1), gs_tickets_red, gs_tickets_blue (remaining fraction)");
 	server_json_string(&json, "usage", "Unique optional output groups. Read with device_group_get. Initialize tickets at 1, hills at 0.");
 	server_json_object_end(&json);
-	server_json_string(&json, "requiredMapFunctions", "Optional array of map_functions names");
+	server_json_string(&json, "requiredMapFunctions", "Optional array of map_functions names for native and custom modes");
 	server_json_object_end(&json);
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	/* Desktop workflows are discovery metadata, never map requirements.
+	 * Advertise the file formats without reporting live profile values. */
+	server_json_object_begin(&json, "live_link");
+	server_json_string(&json, "format", "HMV");
+	server_json_string(&json, "session_variable", "HALO_SPARK_FORGE_LIVE");
+	server_json_string(&json, "token_pattern", "^[0-9a-f]{32}$");
+	server_json_string(&json, "request", "spark-<token>-in.hmv");
+	server_json_string(&json, "readback", "spark-<token>-out.hmv");
+	server_json_string(&json, "revision", "Copy the latest Spark Live <revision> description. Wait for a new revision and verify the accepted position.");
+	server_json_string(&json, "operation", "Position only, one record and one tag path. Preserve map checksum, tag, team, rotation and fixed physics. Destination must be clear.");
+	server_json_string(&json, "local_forge", "forge.hmv_live_fixed_scenery.v1");
+	server_json_string(&json, "private_lan_forge", "forge.hmv_live_fixed_network_objects.v1");
+	server_json_string(&json, "campaign", "forge.hmv_live_campaign_scenery.v1");
+	server_json_string(&json, "campaign_variable", "HALO_SPARK_CAMPAIGN_SCENERY");
+	server_json_string(&json, "campaign_limits", "Private co-op host, one named unanimated scenery object, outside cinematics, regional gameplay and Firefight.");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, "camera_recording");
+	server_json_string(&json, "requires", "machinima.hrec_private_camera.v1");
+	server_json_string(&json, "setting", "network.record_my_games");
+	server_json_string(&json, "scope", "Local operator 0, private recording, not public copies or network clients");
+	server_json_string(&json, "format", "HREC v2 little-endian");
+	server_json_integer(&json, "pose_record", 20);
+	server_json_integer(&json, "pose_bytes", 44);
+	server_json_integer(&json, "cut_bytes", 4);
+	server_json_string(&json, "layout", "u32 tick, f32 position[3], forward[3], up[3], vertical FOV in radians. A cut contains only the tick.");
+	server_json_integer(&json, "region_record", 21);
+	server_json_integer(&json, "region_bytes", 6);
+	server_json_string(&json, "region_binding", "Optional u32 tick, u16 BSP. Match the preceding pose tick once, validate the BSP against the map, cut on BSP change.");
+	server_json_object_end(&json);
+#endif
 	hs_spark_map_functions(&json);
 	server_json_array_begin(&json, "runtime_settings");
 	for (index = 0; config_setting_info(index, &info); index++)

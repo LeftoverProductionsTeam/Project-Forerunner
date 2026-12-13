@@ -114,6 +114,14 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     check(3, "Missing matching")
     sidecar.write_text(json.dumps(mode))
     check(0)
+    sidecar.write_text(json.dumps(dict(mode, requiredMapFunctions=["ai_place", "sleep_until"])))
+    check(0)
+    for invalid in ("ai_place", ["forge_place"], [12]):
+        sidecar.write_text(json.dumps(dict(mode, requiredMapFunctions=invalid)))
+        check(3, "requiredMapFunctions")
+    for field in ("rules", "events", "actions", "conditions"):
+        sidecar.write_text(json.dumps(dict(mode, **{field: []})))
+        check(3, "Compile events")
     custom = dict(mode, mode="pat.Relay-01", runtimeMode="firefight",
                   requiredNativeFeatures=["mode.identity.v1"],
                   requiredMapFunctions=["sleep_until", "volume_test_objects", "vehicle_hover"])
@@ -200,6 +208,17 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert len(items) == len(catalog[key])
         return items
 
+    if os.name == "nt" and features["build"]["architecture"] == "x64":
+        link = catalog["live_link"]
+        camera = catalog["camera_recording"]
+        for key in ("local_forge", "private_lan_forge", "campaign"):
+            assert link[key] in features["native_features"]
+        assert link["operation"].startswith("Position only")
+        assert camera["requires"] in features["native_features"]
+        assert (camera["pose_record"], camera["pose_bytes"], camera["cut_bytes"]) == (20, 44, 4)
+        assert (camera["region_record"], camera["region_bytes"]) == (21, 6)
+        assert camera["setting"] in indexed("runtime_settings")
+        assert camera["requires"] not in indexed("map_requirements")
     assert catalog["custom_mode"]["requires"] == "mode.identity.v1"
     assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]
     functions = indexed("map_functions")
