@@ -6,6 +6,7 @@ Latest's settings and persistent saves stay in place.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -508,15 +509,25 @@ def lighting_receipt(stage):
         texture = stage / f"lighting.obj-{key}.tga"
         page = {"bitmap": key, "materialReferences": count}
         result["pages"].append(page)
-        if texture.is_file():
+        if texture.is_file() and not linked_path(texture):
             with texture.open("rb") as stream:
                 data = stream.read(18)
-            width = int.from_bytes(data[12:14], "little")
-            height = int.from_bytes(data[14:16], "little")
-            if (len(data) == 18 and data[2] == 2 and data[16] == 32 and width and height
-                    and texture.stat().st_size == 18 + 4 * width * height):
-                page.update(width=width, height=height, tgaSha256=file_checksum(texture))
-                continue
+                width = int.from_bytes(data[12:14], "little")
+                height = int.from_bytes(data[14:16], "little")
+                size = 4 * width * height
+                # pathtrace_scene.c emits uncompressed top-left BGRA8.
+                # Compare the native mip with Spark's decoded RGBA8 after
+                # compilation, independent of PNG/TGA headers and padding.
+                if (len(data) == 18 and data[:3] == bytes((0, 0, 2)) and data[16:] == bytes((32, 0x28))
+                        and 0 < size <= 32 * 1024 * 1024 and texture.stat().st_size == 18 + size):
+                    pixels = bytearray(stream.read(size))
+                    if len(pixels) == size:
+                        digest = hashlib.sha256(data)
+                        digest.update(pixels)
+                        pixels[0::4], pixels[2::4] = pixels[2::4], pixels[0::4]
+                        page.update(width=width, height=height, tgaSha256=digest.hexdigest(),
+                                    rgba8Sha256=hashlib.sha256(pixels).hexdigest())
+                        continue
         result["error"] = "Incomplete page capture. Check bitmap references, UVs and the 128-texture / 32 MiB capture limit."
     if missing_uv:
         result["missingUvPages"] = sorted(missing_uv)

@@ -335,6 +335,7 @@ def test_ce_load_requires_selected_tag_table(tmp_path):
 
 
 def test_private_renderer_fallback_and_page_evidence(tmp_path):
+    import hashlib
     from forerunner_playtest import record_playtest_result
 
     log = tmp_path / "runtime.log"
@@ -361,9 +362,16 @@ def test_private_renderer_fallback_and_page_evidence(tmp_path):
     page.write_bytes(header)
     with pytest.raises(RuntimeError, match="Incomplete page"):
         record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    # Reject an incorrect origin rather than silently comparing flipped rows.
     page.write_bytes(header + bytes(8))
+    with pytest.raises(RuntimeError, match="Incomplete page"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    header[17] = 0x28
+    page.write_bytes(header + bytes(range(8)))
     record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
     entry, = json.loads((tmp_path / "result.json").read_text())["lighting"]["pages"]
+    assert entry["rgba8Sha256"] == hashlib.sha256(bytes([2, 1, 0, 3, 6, 5, 4, 7])).hexdigest()
+    assert entry["tgaSha256"] == hashlib.sha256(page.read_bytes()).hexdigest()
     assert entry["materialReferences"] == 2 and entry["width"] == 2 and len(entry["tgaSha256"]) == 64
 
 
