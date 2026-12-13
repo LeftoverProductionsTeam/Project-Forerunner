@@ -1,5 +1,36 @@
 # Forerunner test evidence
 
+## Remote aircraft BSP preparation during private Extraction startup
+
+Win64 Vulkan, hidden 640x480, audio off, identical menu input, 45 s from
+launch. Private receipts in playtest-data/private-spark/c0837526cf79-3ebc17a64c9e-<exe prefix>/.
+Nearest rank from frames.csv map rows after 120 startup frames, ms.
+
+| EXE prefix / session suffix | frames | p50 | p95 | p99 | max | max including startup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 769b314ef3e3 / d909w9x5 | 1592 | 10.001 | 13.134 | 19.734 | 164.715 | 954.415 |
+| fdc35dc756c1 / ephp6f8c | 1649 | 10.000 | 10.959 | 15.419 | 44.634 | 1012.296 |
+| 1a2d94b1c11c / _wo8t8zy | 1698 | 10.000 | 10.342 | 14.346 | 30.991 | 1062.972 |
+
+The baseline predates camera and input imports. After those imports,
+temporary probes reproduced 163 ms in HaloScript object_create (0f544335b68e),
+156 ms preparing Spirit BSP 11 (ab18cd2962be), 143 ms geometry and
+7 ms validation (3e9f55f63981). In ef7e4fa37472 buffer setup took
+140 ms for 553 materials versus 3 ms reading and 3 ms compressing.
+Probes removed. Skipping occupied pages under the arena lock retained
+identical first-fit results in 250,000 generated comparisons with holes,
+alignment and fixed addresses. The 153 ms tick in diagnostic fotzatvr
+fell to 18.5 and 17.9 ms. Present took 36.6 ms in the first optimized
+44.7 ms loop. Initial loading remains slow. This isolates scripted
+regional creation at spawn. Combat, crossings, network, VR and Vulkan
+driver allocations require separate acceptance.
+
+Final development SHA-256
+1a2d94b1c11c6a8a11979888bc34c671dfa8be581a3e47a5d52a3fc94b5fcdc8
+was built on 7ed29009 with the allocator change pending. The legacy
+map has supply flights only. Custom stores have focused native checks,
+with a matching authored multiplayer map still needed.
+
 ## Private Spark export selection
 
 Win64 receipt checks accepted Be Native (609), Relay Sweep, Enhanced

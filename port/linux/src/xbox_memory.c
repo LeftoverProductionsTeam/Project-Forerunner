@@ -83,6 +83,9 @@ first page of a block also records the block length. As many as the largest
 window has (platform.h); CONTIGUOUS_PAGE_COUNT is this one's */
 static DWORD page_protection[PLATFORM_CONTIGUOUS_MAXIMUM / PAGE_SIZE_BYTES];
 static unsigned long block_page_count[PLATFORM_CONTIGUOUS_MAXIMUM / PAGE_SIZE_BYTES];
+/* Pages above this exclusive limit are occupied. Protected by arena_lock.
+ * Start at the maximum until the platform selects its actual window. */
+static unsigned long free_page_limit = PLATFORM_CONTIGUOUS_MAXIMUM / PAGE_SIZE_BYTES;
 static BOOL arena_reserved = FALSE;
 static pthread_mutex_t arena_lock = PTHREAD_MUTEX_INITIALIZER;
 #ifdef HALO_CUSTOM_EDITION
@@ -627,10 +630,16 @@ void *platform_contiguous_alloc(unsigned long size, unsigned long alignment,
 	else if (count <= CONTIGUOUS_PAGE_COUNT)
 	{
 		/* top-down first fit, like the Xbox contiguous allocator */
-		unsigned long candidate = CONTIGUOUS_PAGE_COUNT - count;
-
-		for (;;)
+		unsigned long end;
+		/* BSP materials allocate many short buffers back to back. Skip the
+		 * occupied suffix without skipping any holes or changing first fit. */
+		if (free_page_limit > CONTIGUOUS_PAGE_COUNT)
+			free_page_limit = CONTIGUOUS_PAGE_COUNT;
+		while (free_page_limit && page_protection[free_page_limit - 1])
+			free_page_limit--;
+		for (end = free_page_limit; end >= count; )
 		{
+			unsigned long candidate = end - count;
 			candidate -= candidate % alignment_pages;
 			if (pages_free(candidate, count))
 			{
@@ -639,7 +648,7 @@ void *platform_contiguous_alloc(unsigned long size, unsigned long alignment,
 			}
 			if (candidate == 0)
 				break;
-			candidate--;
+			end = candidate + count - 1;
 		}
 	}
 	if (first == CONTIGUOUS_PAGE_COUNT)
@@ -733,6 +742,8 @@ void platform_contiguous_free(void *address)
 		for (page = first; page < first + count; page++)
 			page_protection[page] = 0;
 		block_page_count[first] = 0;
+		if (first + count > free_page_limit)
+			free_page_limit = first + count;
 #ifdef HALO_64BIT
 		reprotect_host_pages(address, count * PAGE_SIZE_BYTES);
 	}
@@ -829,7 +840,11 @@ BOOL WINAPI VirtualProtect(LPVOID address, SIZE_T size, DWORD new_protect, PDWOR
 	for (page = contiguous_page(address); page <= last && page < CONTIGUOUS_PAGE_COUNT; page++)
 	{
 		if (page_protection[page])
+		{
 			page_protection[page] = new_protect & ~(PAGE_WRITECOMBINE | PAGE_NOCACHE);
+			if (!page_protection[page] && page >= free_page_limit)
+				free_page_limit = page + 1;
+		}
 	}
 	/* (the whole host pages: their protection changes, and with it what the
 	memory watch sees) */
@@ -873,7 +888,11 @@ BOOL WINAPI VirtualProtect(LPVOID address, SIZE_T size, DWORD new_protect, PDWOR
 			page++)
 		{
 			if (page_protection[page])
+			{
 				page_protection[page] = new_protect & ~(PAGE_WRITECOMBINE | PAGE_NOCACHE);
+				if (!page_protection[page] && page >= free_page_limit)
+					free_page_limit = page + 1;
+			}
 		}
 		pthread_mutex_unlock(&arena_lock);
 	}
