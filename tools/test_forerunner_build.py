@@ -146,3 +146,38 @@ def test_explicit_msvc_sdk_paths_are_validated_and_x86_only(tmp_path, monkeypatc
     (vc / "lib/x86").rmdir()
     with pytest.raises(ValueError, match="required x86"):
         build.msvc_environment(vc, sdk)
+
+
+@pytest.mark.skipif(build.os.name != "nt", reason="Windows exclusive QA lease")
+@pytest.mark.parametrize("operation", ["build", "update smoke"])
+def test_latest_queue_waits_only_for_busy_slot(tmp_path, monkeypatch, operation):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("FORERUNNER_QUEUE_LATEST", "1")
+    lock = tmp_path / "Spark-Forerunner-intensive-v1.lock"
+    lock.write_text("Spark")
+    waits = []
+
+    def release(seconds):
+        waits.append(seconds)
+        assert lock.read_text() == "Spark"
+        lock.unlink()
+
+    monkeypatch.setattr(build.time, "sleep", release)
+    with build.intensive_lease(operation):
+        assert waits == [5]
+    assert not lock.exists()
+
+
+@pytest.mark.skipif(build.os.name != "nt", reason="Windows exclusive QA lease")
+def test_latest_queue_timeout_preserves_owner(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    lock = tmp_path / "Spark-Forerunner-intensive-v1.lock"
+    lock.write_text("Spark")
+    monkeypatch.setenv("FORERUNNER_QUEUE_LATEST", "1")
+    with pytest.raises(OSError, match="QA paused"), build.intensive_lease("preflight"):
+        pytest.fail("preflight should fail immediately")
+    clock = iter([0, 601])
+    monkeypatch.setattr(build.time, "monotonic", lambda: next(clock))
+    with pytest.raises(OSError, match="Timed out"), build.intensive_lease("build"):
+        pytest.fail("unexpected admission")
+    assert lock.read_text() == "Spark"

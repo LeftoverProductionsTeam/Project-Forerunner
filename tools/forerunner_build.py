@@ -131,12 +131,24 @@ def intensive_lease(operation):
     if not folder.is_absolute() or linked_path(folder):
         raise OSError("Unsafe QA lock directory")
     path = folder / "Spark-Forerunner-intensive-v1.lock"
-    try:
-        # The handle is non-inheritable. Windows removes this file on last
-        # close even if the QA supervisor dies. No path-based deletion.
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY | os.O_BINARY)
-    except OSError as error:
-        raise OSError(f"QA paused. Cannot exclusively reserve {path}. Check active Spark/Forerunner jobs.") from error
+    queued = operation in ("build", "update smoke") and os.environ.get("FORERUNNER_QUEUE_LATEST") == "1"
+    deadline = time.monotonic() + 600 if queued else None
+    announced = False
+    while True:
+        try:
+            # Windows removes this non-inheritable lease on last close.
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY | os.O_BINARY)
+            break
+        except OSError as error:
+            if deadline is None or not isinstance(error, FileExistsError):
+                raise OSError(f"QA paused. Cannot exclusively reserve {path}. Check active Spark/Forerunner jobs.") from error
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise OSError(f"Timed out waiting for {path}. Retry after the active job finishes.") from error
+            if not announced:
+                print("Waiting up to 10 minutes for the active Spark or Forerunner job to finish...", flush=True)
+                announced = True
+            time.sleep(min(5, remaining))
     with os.fdopen(fd, "w", encoding="ascii") as stream:
         json.dump(dict(project="Forerunner", operation=operation, ownerPid=os.getpid(),
                        nonce=os.urandom(16).hex(), started=time.time()), stream)

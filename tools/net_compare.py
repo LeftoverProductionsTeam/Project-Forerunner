@@ -848,11 +848,11 @@ class ResourceWatch:
         self.grouped = False
         self.done = threading.Event()
         self.reason = None
-        self.deadline = time.monotonic() + (900 if operation == "build" else 600)
         self.thread = threading.Thread(target=self.monitor, daemon=True, name="QA headroom")
 
     def begin(self):
         self.lease.__enter__()
+        self.deadline = time.monotonic() + (900 if self.operation == "build" else 600)
         try:
             try:
                 # A single utilization spike is not sustained contention.
