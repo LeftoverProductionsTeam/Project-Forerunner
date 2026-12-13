@@ -160,6 +160,61 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert any(item.get("choices") for item in settings.values())
 
 
+def test_owner_export_pins_runtime_without_requiring_default_map(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+    import spark_runtime
+
+    manifest = tmp_path / "pins.json"
+    pins = {"runtimeRevision": "a" * 40, "sparkRevision": "b" * 40}
+    for key in ("runtime", "sdl", "ui", "openxr_loader.dll"):
+        src = tmp_path / key
+        src.write_bytes(key.encode())
+        pins[key] = {"path": key, "sha256": p.file_checksum(src)}
+    manifest.write_text(json.dumps(pins))
+    cache = tmp_path / "My Test.map"
+    cache.write_bytes(b"first export")
+    mode = cache.with_suffix(".spark-mode.json")
+    run = []
+    monkeypatch.setattr(p, "run_private_pair", lambda *a, **kw: run.append((a, kw)))
+    monkeypatch.setattr(spark_runtime, "discover", lambda exe, **kw: {
+        "process_entrypoints": ["--spark-check-map"], "build": {"commit": "aaaaaaaa"}})
+    with pytest.raises(ValueError, match="Missing .*My Test"):
+        p.launch_private_extraction(tmp_path, manifest, cache)
+    mode.write_text("{")
+    with pytest.raises(ValueError, match="Invalid Spark mode file"):
+        p.launch_private_extraction(tmp_path, manifest, mode)
+    mode.write_text(json.dumps({"fileName": cache.name, "mode": "zombieSurvival", "cacheVersion": 13,
+                                "cacheSha256": p.file_checksum(cache), "requiredNativeFeatures": []}))
+    p.launch_private_extraction(tmp_path, manifest, mode)
+    args, options = run[0]
+    assert args[2]["runtime"] == tmp_path / "runtime"
+    assert args[2]["map"] == cache and args[2]["mode"] == mode
+    assert args[4]["runtimeRevision"] == pins["runtimeRevision"]
+    assert not options["pinned_trial"] and "sparkRevision" not in args[4]
+    cache.write_bytes(b"another export")
+    with pytest.raises(ValueError, match="Re-export the matching mode"):
+        p.launch_private_extraction(tmp_path, manifest, cache)
+    (tmp_path / "openxr_loader.dll").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed private openxr_loader.dll"):
+        p.launch_private_extraction(tmp_path, manifest, cache)
+    assert len(run) == 1
+
+
+def test_ce_load_requires_selected_tag_table(tmp_path):
+    from forerunner_playtest import record_playtest_result
+
+    (tmp_path / "runtime.log").write_text("renderer=gl\n")
+    debug = tmp_path / "debug.txt"
+    debug.write_text("Custom Edition map trial@ce: checked (2 ms)\n"
+                     "Custom Edition map other@ce: 421 tags, 23 model parts (123 bytes of model data)\n")
+    with pytest.raises(RuntimeError, match="No native CE tag load"):
+        record_playtest_result(tmp_path, tmp_path, "gl", False, 0, expected_ce="trial")
+    assert json.loads((tmp_path / "result.json").read_text())["problems"]
+    debug.write_text("12.12.26 01:16:20  Custom Edition map trial@ce: 421 tags, 23 model parts (123 bytes of model data)\n")
+    record_playtest_result(tmp_path, tmp_path, "gl", False, 0, expected_ce="trial")
+    assert json.loads((tmp_path / "result.json").read_text())["selectedCeTagsLoaded"]
+
+
 def test_private_renderer_fallback_and_page_evidence(tmp_path):
     from forerunner_playtest import record_playtest_result
 

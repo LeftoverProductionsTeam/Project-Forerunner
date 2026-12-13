@@ -11,7 +11,7 @@ set "FORERUNNER_PYTHON=python.exe"
 :launch
 if "%~1"=="" goto pinned
 title Forerunner - Private Spark Playtest
-"%FORERUNNER_PYTHON%" tools\forerunner_playtest.py --spark-map "%~f1"
+"%FORERUNNER_PYTHON%" tools\forerunner_playtest.py --private-extraction docs\forerunner\private-extraction.json --spark-map "%~f1"
 goto done
 :pinned
 "%FORERUNNER_PYTHON%" tools\forerunner_playtest.py --private-extraction docs\forerunner\private-extraction.json

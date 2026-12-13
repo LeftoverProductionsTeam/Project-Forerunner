@@ -9,6 +9,13 @@ text and shared feature admission passed focused runtime tests. Editor export
 and live two-peer mission text remain open. The picker still has fixed mode
 families and does not yet accept arbitrary new mode IDs.
 
+The [private Windows handoff](SPARK_INTEGRATION_CONTRACT.md#private-runtime-handoff-for-windows-x64)
+pins engine 061c08b43e for the default trial and new exports. Verified
+MCC13 desktop loads on three renderers, CE609 hub admission, two-client
+dedicated Slayer and CE cooperative entry on one machine. Keep checkpoint
+recovery, authenticated restart, regional pacing, linked editor operations,
+GPU bake provenance and physical VR open. No release promotion.
+
 ## MegaWorld 1.0 scope
 
 The owner approved the 19 original Halo CE multiplayer maps as the complete

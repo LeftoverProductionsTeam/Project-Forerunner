@@ -1,12 +1,12 @@
 {
-  "runtimeRevision": "ce72a7c7e233a144fcaab28492e59addad288b70",
+  "runtimeRevision": "061c08b43e6966ad0de9e697e5d7658a556bad20",
   "sparkRevision": "06476495f86278caba6e0cf7fda72a77a9bb1c97",
   "runtime": {
-    "path": "build/extraction-opening-flow/bin/halo.exe",
-    "sha256": "ac015a67e761c79f52059fed94f9453655500d162db2489359cbf82cc67434f6"
+    "path": "build/private-runtime-061c08b43e/halo.exe",
+    "sha256": "a065b2ea16deadc4dadd846ce1d0c6ddcd86d691d8c65cdb8175b0a1c1b4b922"
   },
   "sdl": {
-    "path": "build/extraction-opening-flow/bin/SDL3.dll",
+    "path": "build/private-runtime-061c08b43e/SDL3.dll",
     "sha256": "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
   },
   "ui": {
@@ -20,5 +20,29 @@
   "mode": {
     "path": "build/predeploy-attribution/corrected/megaworld_19_extraction_supply.spark-mode.json",
     "sha256": "3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707"
+  },
+  "openxr_loader.dll": {
+    "path": "build/private-runtime-061c08b43e/openxr_loader.dll",
+    "sha256": "66946ea6e9cc2649e299ec412521c5eafe56c635d05055097fe4db81e11932df"
+  },
+  "OpenXR-LICENSE.txt": {
+    "path": "build/private-runtime-061c08b43e/OpenXR-LICENSE.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "remix.dll": {
+    "path": "build/private-runtime-061c08b43e/remix.dll",
+    "sha256": "ea19599d3ac38e2243776f7c7c2cadb968e277545709c541fb71361b237cc028"
+  },
+  "OpenRemix-LICENSE.txt": {
+    "path": "build/private-runtime-061c08b43e/OpenRemix-LICENSE.txt",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "OpenRemix-ThirdPartyLicenses.txt": {
+    "path": "build/private-runtime-061c08b43e/OpenRemix-ThirdPartyLicenses.txt",
+    "sha256": "33308fc8e037c3fde849eb06092535096a70f209e8059e212be00bb198eb8e59"
+  },
+  "editorBuild": {
+    "sourceCommit": "e6a07f92b0386f09332ce6cbfa9a6666f92c6be0",
+    "sha256": "118d227872450626baf3926607bfbfc33c8a97738b9fcf1fd40b4e94357ab0f9"
   }
 }

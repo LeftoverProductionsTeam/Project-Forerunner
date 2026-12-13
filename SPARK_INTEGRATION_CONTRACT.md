@@ -469,6 +469,105 @@ For extraction also include `"game.extraction":true`. Extra settings fail
 validation. Recompile changed tags or scripts in Spark and relaunch the
 matching pair using the same executable.
 
+#### Private runtime handoff for Windows x64
+
+**Candidate for testing.** The engine is `061c08b43e6966ad0de9e697e5d7658a556bad20`,
+SHA-256 `a065b2ea16deadc4dadd846ce1d0c6ddcd86d691d8c65cdb8175b0a1c1b4b922`.
+The [manifest](docs/forerunner/private-extraction.json) pins the engine,
+SDL, OpenXR loader, OpenRemix, their notices, UI and default trial.
+The installed Spark executable matched its own BUILD.json at `e6a07f92`.
+Spark source was at `882d77c2`. The older `06476495` identifies the
+default map's authoring history. No editor binary was replaced.
+The local private runtime folder `build/private-runtime-061c08b43e`
+contains the compiled discovery results in `capabilities.json` and
+`authoring.json` (32 features, 21 map requirements, 373 map functions,
+562 settings). Use these definitions for this binary. The catalog
+does not imply the editor exposes every setting or arbitrary mode IDs.
+
+**Start here.** From `D:\Project Forerunner`, double-click
+[Launch Private Extraction.bat](Launch%20Private%20Extraction.bat)
+for the corrected two-terminal trial. Drag your own export pair's
+`.map` or `.spark-mode.json` onto the same file for custom play.
+Keep both files together. The console prints the exact hashes, menu,
+settings and log location. A private run stages disposable copies.
+Each path keeps its own profiles and config.toml by map, mode
+and runtime hash. Changing any hash starts a different profile. A
+private update does not replace Latest, Previous or an older profile.
+Only one managed session can use this checkout at once.
+
+**Desktop acceptance.** Menu inputs loaded the same MCC13 trial across
+OpenGL (`private-extraction-lfb7mkto`), D3D11 (`private-spark-4_ous74j`)
+and Vulkan (`private-spark-ixzop53t`). All 22 decoded BSP 0 pages and
+152 material references matched. Each captured frame showed interior geometry and the HUD. D3D11 used a different spawn. These are
+capture runs. See [measured pacing](TEST_EVIDENCE.md#vulkan-cached-geometry-at-the-death-island-seam)
+for the preceding engine comparison, including the slower warm crossing.
+The map is the existing long-layout fixture. No compact-world, GPU bake
+provenance or sustained visual acceptance follows from these captures.
+
+**CE missions and co-op.** For Black Echo, drag
+`Latest\maps_ce\be_native.spark-mode.json`, select Extraction, then
+the CE map and difficulty. Choose OK, then START GAME in Server Setup.
+`private-spark-r656wb9d` stopped before the tag load. On the confirmed
+path `private-spark-v9f0aln3` loaded 3,681 native tags and admitted the
+hub. The launcher distinguishes CE tag load from a lobby hash check.
+CE campaign staging includes the original Carousel lobby dependency.
+Without it, both auto and OpenCE-only trials reported a missing map.
+With it, both peers entered Spark's standalone `vr_approach@ce`
+(`6a61d147`), moved to Rally and returned to the menu, then
+loaded the mission again. See `build/pass3/approach-lobby`.
+This was a desktop LAN test with CE banks and no sidecar. It does not
+prove the Exit trigger, checkpoint retry or physical VR. The drag-and-drop
+workflow requires a mode receipt. For standalone CE campaigns use the
+native Custom Edition campaign picker with the matching CE banks.
+
+**Dedicated host.** In a fresh PowerShell from the checkout, use the
+private runtime and a separate per-server writable data and settings
+location. The example copies stock UI and Blood Gulch into the server data root. Keep the console open.
+
+```powershell
+$rt = (Resolve-Path 'build/private-runtime-061c08b43e').Path
+$sv = Join-Path $rt 'private-server'
+New-Item -ItemType Directory -Force -Path $sv | Out-Null
+$cfg = Join-Path $sv 'server.toml'
+if (!(Test-Path $cfg)) { Copy-Item "$rt\server.toml" $cfg }
+$env:HALO_CONFIG_FILE = $cfg
+$env:HALO_DATA_ROOT = "$sv\data"
+New-Item -ItemType Directory -Force -Path "$sv\data\maps" | Out-Null
+foreach ($map in 'ui.map','bloodgulch.map') {
+    if (!(Test-Path "$sv\data\maps\$map")) { Copy-Item "Latest\maps\$map" "$sv\data\maps" }
+}
+$env:HALO_SAVE_ROOT = "$sv\saves"
+$env:HALO_LOG_ROOT = "$sv\logs"
+$env:HALO_NET_ONLINE = 'false'
+$env:HALO_SERVER_PUBLIC = 'false'
+& "$rt\halo.exe" --server --config $cfg
+```
+
+Two loopback clients joined Blood Gulch Slayer on this configuration
+with private staged data, explicit loopback addresses and announcements
+at version 44. Both reached tick 480. The server stopped with exit 0.
+Use `build/pass3/dedicated` for logs and exact configuration. The server
+logged a reliable endpoint failure during shutdown after both clients left.
+Independent PCs and reconnect recovery remain separate checks.
+
+**Settings and linked editing.** Use the private settings file printed
+at launch for audio, controls and physics. It survived relaunch of
+`941c55ae / 10ff8461`. The launcher overrides renderer and online
+settings. The included `Forerunner-VR.cmd` and `Forerunner-tracing.cmd`
+use stock installed data and separate test settings, outside the staged
+map picker. For SparkLink and Live Link follow the steps below with this
+private executable selected. End-to-end editor control and tracked VR
+remain unverified on this binary.
+
+**Owner checks**
+
+- [ ] Compare HUD, lighting, movement and transitions on the intended
+  Spark bake with the reference camera and matching bake receipt.
+- [ ] On two independent systems, test join, disconnect, reconnect,
+  checkpoint recovery and authenticated settlement after restart.
+- [ ] Check tracking, hand interaction, HUD comfort and frame delivery
+  on Vive, Index controllers and Quest 2 with the intended OpenXR runtime.
+
 #### Private Spark export checks on Windows64
 
 **Integrated control receipt.** Win64
@@ -499,14 +598,14 @@ The launcher flags a missing MCC load even on exit 0. Mode progress
 still requires gameplay evidence.
 
 **Private owner workflow, Windows64.** Run from `D:\Project Forerunner`.
-Use the development build in `build\windows64`. Keep the installed UI and
+Use `build\private-runtime-061c08b43e`. Keep the installed UI and
 CE resource banks intact. Drag the file onto the launcher as described
 below, or run these commands with your own export path.
 
 ```powershell
 $map = 'build\predeploy-attribution\corrected\megaworld_19_extraction_supply.map'
-.\build\windows64\halo.exe --spark-check-map $map
-python tools\forerunner_playtest.py --spark-map $map --renderer vulkan --check-lighting
+.\build\private-runtime-061c08b43e\halo.exe --spark-check-map $map
+python tools\forerunner_playtest.py --private-extraction docs/forerunner/private-extraction.json --spark-map $map --renderer vulkan --check-lighting
 ```
 
 * **Lighting.** Select the printed mode and enter gameplay for at least
@@ -541,7 +640,7 @@ python tools\forerunner_playtest.py --spark-map $map --renderer vulkan --check-l
   `[server]`, `public = false`, `rotation_fallback = false` and e.g.
   `rotation = 'mcc_maps\my_map:slayer'` on separate lines. Set
   `HALO_DATA_ROOT` for that process and run
-  `build\windows64\halo.exe --server --config <private.toml>`.
+  `build\private-runtime-061c08b43e\halo.exe --server --config <private.toml>`.
   See [server configuration](docs/dedicated_server.md#mcc-maps) for
   coop and namespaces. A Slayer rotation does not select Extraction.
   This is a server configuration path, not certification of custom modes.
@@ -568,10 +667,10 @@ python tools\forerunner_playtest.py --spark-map $map --renderer vulkan --check-l
 
 Drag one exported `.map` or its matching `.spark-mode.json` onto
 [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).
-With no argument the pinned Extraction workflow below is unchanged.
-With an export, the launcher uses `build/windows64/halo.exe` and the
+With no argument it loads the pinned Extraction trial.
+With an export, the launcher uses the same pinned runtime and the
 ordinary menus. It stages only the selected pair, optional same-stem
-briefing, runtime files, UI and required CE family banks. Workshop
+briefing, runtime files, UI, CE campaign lobby map and required CE banks as applicable. Workshop
 discovery, map torrents and public listing are off. An export change
 needs a relaunch, with no engine rebuild. The hashes of the map, receipt
 and executable identify the private save directory under
@@ -626,7 +725,7 @@ Extraction still require the same compiled compact integrated cache.
 Use [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat)
 from the Forerunner checkout and choose **Extraction** in the main menu.
 The [candidate manifest](docs/forerunner/private-extraction.json) pins
-the exact runtime, map, sidecar, SDL3 and UI map. The launcher copies
+the exact runtime, map, sidecar, libraries, notices and UI. The launcher copies
 only those files into one temporary installation, verifies them again,
 and prints the source revision and three payload identities. It refuses
 a changed file or a sidecar that names another cache. It keeps private
