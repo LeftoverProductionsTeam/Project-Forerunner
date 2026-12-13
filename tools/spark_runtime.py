@@ -20,7 +20,7 @@ class RuntimeContractError(ValueError):
     pass
 
 
-def discover(executable, required=(), version=1, required_features=()):
+def discover(executable, required=(), version=1, required_features=(), *, authoring=False):
     if type(version) is not int or version != 1:
         raise RuntimeContractError("this reference client supports Spark contract version 1")
     executable = Path(executable).resolve()
@@ -29,15 +29,15 @@ def discover(executable, required=(), version=1, required_features=()):
     environment = {k: v for k, v in os.environ.items() if not k.startswith("HALO_")}
     environment.update(HALO_UPDATE_AUTO="false", HALO_NET_ONLINE="false", HALO_CRASH_REPORTS="no")
 
-    def invoke(arguments):
+    def invoke(arguments, limit=65536):
         result = subprocess.run([str(executable), *arguments], cwd=executable.parent, env=environment,
                                 capture_output=True, text=True, timeout=15,
                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         if result.returncode:
             raise RuntimeContractError(f"engine rejected discovery (exit {result.returncode}): "
                                        + result.stderr.strip()[:1024])
-        if len(result.stdout) > 65536:
-            raise RuntimeContractError("engine discovery response exceeds 64 KiB")
+        if len(result.stdout) > limit:
+            raise RuntimeContractError(f"engine discovery response exceeds {limit // 1024} KiB")
         return result.stdout
 
     if "--spark-capabilities" not in invoke(["--help"]):
@@ -61,6 +61,20 @@ def discover(executable, required=(), version=1, required_features=()):
     missing = sorted(set(required_features) - set(features))
     if missing:
         raise RuntimeContractError("unsupported required native feature(s): " + ", ".join(missing))
+    if authoring:
+        entries = reply.get("process_entrypoints")
+        if not isinstance(entries, list) or "--spark-authoring" not in entries:
+            raise RuntimeContractError("this engine does not advertise --spark-authoring")
+        try:
+            catalog = json.loads(invoke(["--spark-authoring", str(version)], limit=4 * 1024 * 1024))
+        except json.JSONDecodeError as error:
+            raise RuntimeContractError("invalid Spark authoring catalog JSON") from error
+        if (not isinstance(catalog, dict) or catalog.get("schema") != "spark-forerunner.authoring" or
+                type(catalog.get("contract_version")) is not int or catalog["contract_version"] != version or
+                any(not isinstance(catalog.get(key), list)
+                    for key in ("map_functions", "runtime_settings", "map_requirements"))):
+            raise RuntimeContractError("incompatible Spark authoring catalog")
+        return catalog
     return reply
 
 
@@ -70,9 +84,11 @@ def main():
     parser.add_argument("--require", action="append", default=[])
     parser.add_argument("--require-feature", action="append", default=[])
     parser.add_argument("--contract-version", type=int, default=1)
+    parser.add_argument("--authoring", action="store_true", help="query compiled map functions and settings")
     args = parser.parse_args()
     try:
-        reply = discover(args.engine, args.require, args.contract_version, required_features=args.require_feature)
+        reply = discover(args.engine, args.require, args.contract_version, required_features=args.require_feature,
+                         authoring=args.authoring)
     except (RuntimeContractError, OSError, subprocess.SubprocessError) as error:
         print(f"spark_runtime: {error}", file=sys.stderr)
         return 2

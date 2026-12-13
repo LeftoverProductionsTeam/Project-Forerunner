@@ -422,6 +422,53 @@ encounter 8 actors e812000b and e80f0008 both had actor/body team 1,
 matching the Blue player. UNSC encounter 7 stayed actor/body team 0.
 Covenant terminal Use and both full loops remain open.
 
+#### Discovering creator controls in a Windows64 development build
+
+Run `python tools/spark_runtime.py --engine build/windows64/halo.exe --authoring`.
+The client checks discovery first. Only run `--spark-authoring 1` when advertised
+in `process_entrypoints`. This separate read-only JSON reply uses schema
+`spark-forerunner.authoring`, contract version 1. Refresh it when the executable
+hash changes. A local build may differ from its reported base commit.
+
+* `map_functions` lists native HaloScript calls admitted by the map function
+  table, with return type, argument bounds, optional usage and help. A null
+  maximum means no fixed upper bound in the node checker. Use `parameters`
+  for fixed signatures. Special forms still require the native parser.
+  Reject entries with `download_allowed=false` for downloaded maps. This
+  describes syntax and permissions. Map references, execution context and
+  multiplayer results still need validation. The general list omits the
+  conditional campaign and pack-menu exception for `map_name` and
+  non-Halo game-specific extensions.
+* `map_requirements` names the receipt features and their applicable scope.
+  `all` still requires compatible tags. `campaign` requires campaign mode,
+  `mcc13` requires cache version 13 and `regional_extraction` requires an
+  admitted regional Extraction session. Do not copy all discovery features
+  into `requiredNativeFeatures`. Forge operations and diagnostics are separate.
+* `runtime_settings` describes build settings by name, type, compiled
+  `default_text`, optional help and enumerated `choices` where available.
+  These are local player, server or test settings. Never apply them as
+  arbitrary map overrides. Live values and credentials are excluded.
+
+**Authoring boundaries**
+
+| Area | Existing creator input | Limits to observe |
+| --- | --- | --- |
+| Regions, collision, physics and environment | Compile native BSPs, switch volumes, collision, scenery and physics tags. Use regional pool requirements for Extraction. | Player residency, resource limits and collision admission remain engine decisions. Verify independent peers at the seam. |
+| Materials, light, audio and effects | Use native shaders, maps, lightmaps, sky references, sounds and effect tags. | The player selects renderer and enhancements. A setting does not establish LT2 parity or frame pacing. |
+| Objects, equipment, vehicles and VR | Supply native object definitions, seats, animation graphs, biped hands, reload, support, holster and world grip markers. | Omitted overrides keep runtime defaults. Hardware tracking and replication require separate checks. |
+| Encounters and factions | Author teams, squads, starts, patrols and commands. Use `ai_allegiance`, `ai_place` and native encounter conditions. | Extraction vacant rosters have multiplayer ownership rules. Do not remap unrelated campaign encounters. |
+| Rules, objectives and campaigns | Combine scenario globals, scripts, `sleep_until`, `volume_test_objects`, nav points, cinematics and `game_save`. | Use an existing mode envelope. A new label cannot register a network game type or guarantee checkpoint replication. |
+| Terminals, HUD and economy | Bind native controls, groups, squad scripts and HUD messages. Use `forerunner_squad_01_begin`, `extraction_squad_01_ready`, completion and abort bindings described below. | The unified terminal, Field Kit, reserve limits, banking and rewards are Extraction logic. Host and peers share fixed supply products and prices. Private preflight rejects `extractionSupplySchemaVersion`, `extractionSupply` and `extractionSupplyOffers` until supported together. |
+| Aircraft | Bind command lists or recordings, `vehicle_hover`, `vehicle_test_seat` and `vehicle_unload`. Author transfer zones and seat access. | Hover capability does not certify clearance. Cargo routes do not provide paid passenger booking or refunds. |
+| Forge, Machinima, Firefight and Zombie Survival | Use supported HMV operations, camera scripts and authored encounters in their existing contexts. | Local edits and camera playback do not create replicated rules. Keep native wave controllers separate from scripted spawning. |
+| Servers and persistence | Configure the host independently. Use existing session, membership and settlement checks. | Maps cannot grant authentication, change protocol support or bypass reconnect and reward ownership checks. |
+
+The entire receipt `runtimeSettings` object for campaign and multiplayer is
+`{}`. For firefight and zombieSurvival use `{"network.firefight_encounter":false}`.
+For extraction also include `"game.extraction":true`. Extra settings fail
+validation. Recompile changed tags or scripts in Spark and relaunch the
+matching pair using the same executable.
+
 #### Private Spark export checks on Windows64
 
 Drag one exported `.map` or its matching `.spark-mode.json` onto

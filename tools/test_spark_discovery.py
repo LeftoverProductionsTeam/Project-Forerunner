@@ -28,14 +28,14 @@ def runtime(tmp_path):
     return folder, executable
 
 
-def query(runtime, *arguments):
+def query(runtime, *arguments, option="--spark-capabilities"):
     folder, executable = runtime
     before = {p.relative_to(folder): None if p.is_dir() else p.read_bytes() for p in folder.rglob("*")}
     environment = {k: v for k, v in os.environ.items() if not k.startswith("HALO_")}
     environment.update(HALO_DATA_ROOT=str(folder / "missing-data"), HALO_SAVE_ROOT=str(folder / "unused-saves"),
                        HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_CRASH_REPORTS="no",
                        HALO_DISCORD_APPLICATION="", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    result = subprocess.run([str(executable), "--spark-capabilities", *arguments], cwd=folder,
+    result = subprocess.run([str(executable), option, *arguments], cwd=folder,
                             env=environment, capture_output=True, text=True, timeout=15,
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     after = {p.relative_to(folder): None if p.is_dir() else p.read_bytes() for p in folder.rglob("*")}
@@ -111,6 +111,9 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     check(3, "Missing matching")
     sidecar.write_text(json.dumps(mode))
     check(0)
+    for key in ("extractionSupplySchemaVersion", "extractionSupply", "extractionSupplyOffers"):
+        sidecar.write_text(json.dumps(dict(mode, **{key: 1})))
+        check(3, "Fixed supply catalog")
     mode.update(mode="campaign", runtimeSettings={})
     sidecar.write_text(json.dumps(mode))
     check(0)
@@ -121,6 +124,40 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     sidecar.write_text(json.dumps(mode))
     cache.write_bytes(header + b"changed")
     check(3, "map mismatch")
+
+
+def test_authoring_catalog_matches_native_contract(runtime):
+    from spark_runtime import discover
+
+    folder, executable = runtime
+    features = json.loads(query(runtime, "1").stdout)
+    if "--spark-authoring" not in features["process_entrypoints"]:
+        pytest.skip("authoring catalog unavailable on this build")
+    config = folder / "config.toml"
+    config.write_text('# PRIVATE_MARKER\n[display]\nmax_fps = 73\n')
+    result = query(runtime, "1", "--config", str(config), option="--spark-authoring")
+    assert result.returncode == 0 and "PRIVATE_MARKER" not in result.stdout
+    catalog = json.loads(result.stdout)
+    assert catalog == discover(executable, authoring=True)
+    assert query(runtime, "2", option="--spark-authoring").returncode == 3
+
+    def indexed(key):
+        items = {item["name"]: item for item in catalog[key]}
+        assert len(items) == len(catalog[key])
+        return items
+
+    functions = indexed("map_functions")
+    assert "forge_place" not in functions
+    assert functions["vehicle_hover"]["parameters"] == ["vehicle", "boolean"]
+    assert functions["volume_test_objects"]["returns"] == "boolean"
+    assert functions["sleep_until"]["min_args"] == 1 and functions["sleep_until"]["max_args"] == 3
+    assert all(isinstance(f["download_allowed"], bool) for f in functions.values())
+    requirements = indexed("map_requirements")
+    assert requirements.keys() <= set(features["native_features"])
+    assert requirements["extraction.regional_pools.v2"]["scope"] == "regional_extraction"
+    settings = indexed("runtime_settings")
+    assert settings["display.max_fps"]["default_text"] != "73"
+    assert any(item.get("choices") for item in settings.values())
 
 
 def test_discovery_preserves_existing_configuration(runtime):

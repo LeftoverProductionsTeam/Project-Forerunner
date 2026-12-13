@@ -182,6 +182,7 @@ static void print_help(void)
 		"  --version        prints the build and its network version\n"
 #ifdef SPARK_PAIR_CHECK
 		"  --spark-check-map <map>  validate the matching Spark mode receipt without launching\n"
+		"  --spark-authoring 1  print native map functions and build settings as JSON\n"
 #endif
 		"  --spark-capabilities 1  prints read-only Spark runtime discovery as JSON\n");
 }
@@ -220,6 +221,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "--probe");
 #ifdef SPARK_PAIR_CHECK
 	server_json_string(&json, NULL, "--spark-check-map");
+	server_json_string(&json, NULL, "--spark-authoring");
 #endif
 	server_json_array_end(&json);
 #if defined(HALO_CUSTOM_EDITION) && !defined(HALO_SERVER) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_BROWSER)
@@ -311,6 +313,75 @@ static void print_spark_capabilities(void)
 	exit(failed ? EXIT_FAILURE : EXIT_SUCCESS);
 }
 
+#ifdef SPARK_PAIR_CHECK
+extern void hs_spark_map_functions(struct server_json *json);
+
+/* Keep the large catalog out of the bounded version-one discovery reply.
+ * Report compiled defaults only, never local settings or credentials. */
+static void spark_requirement(struct server_json *json, const char *name, const char *scope)
+{
+	server_json_object_begin(json, NULL);
+	server_json_string(json, "name", name);
+	server_json_string(json, "scope", scope);
+	server_json_object_end(json);
+}
+
+static void print_spark_authoring(void)
+{
+	struct server_json json;
+	struct config_setting_info info;
+	int index, failed;
+	size_t feature;
+
+	server_json_begin(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "schema", "spark-forerunner.authoring");
+	server_json_integer(&json, "contract_version", 1);
+	server_json_string(&json, "commit", build_identity_commit());
+	server_json_array_begin(&json, "map_requirements");
+	for (feature = 0; feature < sizeof(spark_map_features) / sizeof(spark_map_features[0]); feature++)
+	{
+		spark_requirement(&json, spark_map_features[feature].name,
+			spark_map_features[feature].extraction_only ? "extraction" :
+			spark_map_features[feature].campaign_only ? "campaign" : "all");
+	}
+	spark_requirement(&json, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE, "mcc13");
+	spark_requirement(&json, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE, "mcc13");
+	spark_requirement(&json, "extraction.megaworld.v1", "regional_extraction");
+	spark_requirement(&json, "extraction.regional_pools.v1", "regional_extraction");
+	spark_requirement(&json, "extraction.regional_pools.v2", "regional_extraction");
+	server_json_array_end(&json);
+	hs_spark_map_functions(&json);
+	server_json_array_begin(&json, "runtime_settings");
+	for (index = 0; config_setting_info(index, &info); index++)
+	{
+		if (!info.written)
+			continue;
+		server_json_object_begin(&json, NULL);
+		server_json_string(&json, "name", info.name);
+		server_json_string(&json, "type", info.type);
+		server_json_string(&json, "default_text", info.default_text);
+		if (config_setting_word(info.name, 0))
+		{
+			int choice;
+			const char *word;
+			server_json_array_begin(&json, "choices");
+			for (choice = 0; (word = config_setting_word(info.name, choice)) != NULL; choice++)
+				server_json_string(&json, NULL, word);
+			server_json_array_end(&json);
+		}
+		if (info.comment)
+			server_json_string(&json, "help", info.comment);
+		server_json_object_end(&json);
+	}
+	server_json_array_end(&json);
+	server_json_object_end(&json);
+	failed = json.failed || puts(server_json_text(&json)) == EOF;
+	server_json_free(&json);
+	exit(failed ? EXIT_FAILURE : EXIT_SUCCESS);
+}
+#endif
+
 /* the command line's arguments that are answered and end the process */
 static void answer_command_line(void)
 {
@@ -320,6 +391,16 @@ static void answer_command_line(void)
 	for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
 	{
 #ifdef SPARK_PAIR_CHECK
+		if (!strcmp(argument, "--spark-authoring"))
+		{
+			char version[32];
+			if (!posix_command_line_argument(index + 1, version, sizeof(version)) || strcmp(version, "1"))
+			{
+				fprintf(stderr, "--spark-authoring: supported Spark contract version is 1\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
+			print_spark_authoring();
+		}
 		if (!strcmp(argument, "--spark-check-map"))
 		{
 			char path[512];

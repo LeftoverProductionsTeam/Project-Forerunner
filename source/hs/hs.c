@@ -13818,6 +13818,67 @@ static boolean hs_name_listed(
 	return FALSE;
 }
 
+static void hs_map_argument_bounds(short function_index, struct hs_function_definition const *function,
+	short *minimum_count, short *maximum_count)
+{
+	if (function->parse == hs_macro_function_parse)
+	{
+		*minimum_count = *maximum_count = function->parameter_count;
+	}
+	else if (function_index<(short)NUMBEROF(hs_special_form_argument_counts))
+	{
+		*minimum_count = hs_special_form_argument_counts[function_index].minimum;
+		*maximum_count = hs_special_form_argument_counts[function_index].maximum;
+	}
+	else
+	{
+		*minimum_count = 0;
+		*maximum_count = NONE;
+	}
+}
+
+#if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+/* Read the compiled Halo table without a loaded scenario. Never export
+ * console-only calls, raw pointers, or map-specific numeric opcodes. */
+#include "../../port/linux/src/server_json.h"
+void hs_spark_map_functions(struct server_json *json)
+{
+	short index;
+	server_json_array_begin(json, "map_functions");
+	for (index = 0; index < hs_function_table_count; index++)
+	{
+		struct hs_function_definition const *function = hs_function_table.functions[index];
+		short minimum, maximum, parameter;
+		if (!hs_function_allowed_in_maps[index] || !function || !function->name || !function->evaluate)
+			continue;
+		hs_map_argument_bounds(index, function, &minimum, &maximum);
+		server_json_object_begin(json, NULL);
+		server_json_string(json, "name", function->name);
+		server_json_string(json, "returns", hs_type_names[function->return_type]);
+		server_json_integer(json, "min_args", minimum);
+		if (maximum == NONE)
+			server_json_null(json, "max_args");
+		else
+			server_json_integer(json, "max_args", maximum);
+		server_json_boolean(json, "download_allowed",
+			!hs_name_listed(function->name, hs_functions_denied_to_downloaded_maps));
+		if (function->parse == hs_macro_function_parse)
+		{
+			server_json_array_begin(json, "parameters");
+			for (parameter = 0; parameter < function->parameter_count; parameter++)
+				server_json_string(json, NULL, hs_type_names[HS_FUNCTION_PARAMETER_TYPE(function, parameter)]);
+			server_json_array_end(json);
+		}
+		if (function->usage && *function->usage)
+			server_json_string(json, "usage", function->usage);
+		if (function->help && *function->help)
+			server_json_string(json, "help", function->help);
+		server_json_object_end(json);
+	}
+	server_json_array_end(json);
+}
+#endif
+
 /* port: why a map's script may not have the node (_hs_node_refusal_none if
 it may), and the function or global it names. A map may not have:
 - a link (to the next argument, or a call's first node) that isn't a node:
@@ -13896,20 +13957,7 @@ static short hs_syntax_node_check(
 	if (from_map && hs_scenario_downloaded && hs_name_listed(function->name, hs_functions_denied_to_downloaded_maps))
 		return _hs_node_refusal_downloaded_function;
 
-	if (function->parse == hs_macro_function_parse)
-	{
-		minimum_count = maximum_count = function->parameter_count;
-	}
-	else if (function_index<(short)NUMBEROF(hs_special_form_argument_counts))
-	{
-		minimum_count = hs_special_form_argument_counts[function_index].minimum;
-		maximum_count = hs_special_form_argument_counts[function_index].maximum;
-	}
-	else
-	{
-		minimum_count = 0;
-		maximum_count = NONE;
-	}
+	hs_map_argument_bounds(function_index, function, &minimum_count, &maximum_count);
 	/* (counted no further than one past the most it may have) */
 	if (maximum_count != NONE)
 	{

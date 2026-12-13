@@ -22,6 +22,20 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+**Creator discovery and session admission (private Windows64).**
+[Authoring contract](SPARK_INTEGRATION_CONTRACT.md#discovering-creator-controls-in-a-windows64-development-build)
+exposes 373 HaloScript entries, 21 scoped requirements and 562 settings
+(53 with choices) on development executable
+`a58f915f8d21dade568355d2b83fb201c4f046155fc40b18518bdb6c95196110`.
+18 discovery and preflight tests passed. Fixed supply indices still prevent
+custom catalogs. On c0837526 / 3ebc17a6, menu Extraction in
+`playtest-data/private-spark/c0837526cf79-3ebc17a64c9e-a58f915f8d21/private-spark-9rz_he48`
+gave both local players faction HQ guidance, held mask 0x801 at tick 150
+and retained full vitals at tick 330. Separate loopback host and guest
+loaded the same 11,825 tags under Slayer. These are opening and load
+checks only. Networked Extraction progression and cross-mode composition
+remain open.
+
 The [feature limits](KNOWN_LIMITATIONS.md#unfinished-acceptance-requirements)
 and [owner checks](KNOWN_LIMITATIONS.md#owner-verification) remain the release
 gates. The rows below reconcile the current branches of evidence with the

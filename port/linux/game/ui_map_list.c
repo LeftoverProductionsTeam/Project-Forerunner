@@ -641,6 +641,13 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		settings < 0 || json->tokens[settings].type != _server_json_object)
 		return L"Invalid Spark\r\nmap metadata";
 
+	/* The current host and peers share fixed product indices. Never certify
+	 * a private export that would silently substitute products or prices. */
+	if (validated_mode && (server_json_member(json, 0, "extractionSupplySchemaVersion") >= 0 ||
+		server_json_member(json, 0, "extractionSupply") >= 0 ||
+		server_json_member(json, 0, "extractionSupplyOffers") >= 0))
+		return L"Fixed supply catalog. Remove custom supply overrides or use a compatible host and client.";
+
 	extraction = !strcmp(mode, "extraction");
 #if HALO_MCC && defined(HALO_64BIT)
 #ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
