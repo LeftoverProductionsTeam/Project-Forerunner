@@ -20,6 +20,9 @@ keep their place and size at any field of view.
 #include "models/model_definitions.h"
 #include "units/units.h"
 #include "render/render.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "rasterizer/rasterizer.h"
 #include <xtl.h>
 #include "rasterizer/xbox/rasterizer_xbox.h"
@@ -59,6 +62,10 @@ static boolean first_person_legs_enabled(
 	static unsigned long changes = (unsigned long)-1;
 	static boolean enabled = FALSE;
 
+#ifdef HALO_OPENXR
+	if (vr_render_eye_pass())
+		return TRUE;
+#endif
 	if (changes != config_changes())
 	{
 		changes = config_changes();

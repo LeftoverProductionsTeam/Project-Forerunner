@@ -23,6 +23,9 @@ symbols in this file:
 /* ---------- headers */
 
 #include "first_person_camera.h"
+#ifdef HALO_OPENXR
+#include "../../port/linux/game/vr_render.h"
+#endif
 #include "observer.h"
 #include "static_camera.h"
 
@@ -143,6 +146,13 @@ void first_person_camera_update(
 	match_assert("c:\\halo\\SOURCE\\camera\\first_person_camera.c", 158, result);
 	player_control_get_facing_direction(action->local_player_index, &facing_direction);
 	first_person_camera_for_unit_and_vector(unit_index, &facing_direction, &result->command);
+#ifdef HALO_OPENXR
+	if (action->local_player_index == 0 && vr_render_vehicle_head(unit_index, &result->command.position))
+	{
+		result->command.forward = facing_direction;
+		observer_up_from_forward(&facing_direction, &result->command.up);
+	}
+#endif
 	result->command.field_of_view = player_control_get_field_of_view(action->local_player_index);
 	if (camera->field_of_view != result->command.field_of_view)
 	{

@@ -84,9 +84,9 @@ typedef struct {real scale;real_vector3d forward,left,up;real_point3d position;}
 typedef struct {real yaw,pitch;} real_euler_angles2d;
 typedef struct {real i,j;} real_vector2d;
 struct render_camera {real_point3d position;real_vector3d forward,up;};
-struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;long weapon_object_indices[4];} unit;};
+struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
-struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward;} object;};
+struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
  struct {long flags;} item;struct {struct {short state,rounds_total,rounds_loaded;} magazines[1];} weapon;};
 struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum;};
@@ -131,7 +131,7 @@ static struct {BOOL active,origin_valid,floor_space,aim_synced,snap_armed,weapon
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
- short reload_eject_hand;BOOL reload_ejected,reload_spent_held,reload_spent_removed;
+ short reload_eject_hand;BOOL reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
@@ -218,6 +218,17 @@ static short first_person_weapon_get_marker_by_name(long weapon, char const *nam
 }
 #include "cull.inc"
 static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip, real_point3d *position);
+enum { _unit_state_entering_seat=21, _unit_state_exiting_seat };
+static int vr_openxr_running(void){return connected;}
+static struct unit_datum *unit_get(long i){return i==42?&unit:NULL;}
+static struct object_datum *object_get(long i){return i==100?&offered_vehicle:NULL;}
+static void matrix4x3_inverse_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
+ real_vector3d d={p->x-m->position.x,p->y-m->position.y,p->z-m->position.z};
+ *out=(real_point3d){dot_product3d(&m->forward,&d),dot_product3d(&m->left,&d),dot_product3d(&m->up,&d)};
+}
+static void matrix4x3_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
+ *out=(real_point3d){m->position.x+p->x*m->forward.i+p->y*m->left.i,m->position.y+p->x*m->forward.j+p->y*m->left.j,m->position.z+p->z};
+}
 #include "pose.inc"
 
 static void reset(void)
@@ -351,7 +362,7 @@ static int check_tracked_reload(char const *test)
      "pose capture should use the actual mirrored weapon and its camera offset");
  if(eject){stereo.reload_magazine_weapon=88;stereo.reload_magazine_node=5;}
  vr_render_player_reload(0,42,TRUE,0,&flags);
- if(eject && strcmp(test,"eject")){
+ if(eject && strcmp(test,"eject") && strcmp(test,"eject-button")){
   int first=vr_openxr_turn_hand();
   if(!strcmp(test,"eject-hidden")){
    stereo.reload_magazine_node=NONE;
@@ -375,7 +386,11 @@ static int check_tracked_reload(char const *test)
   return 0;
  }
  if(eject){
-  input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;
+  if(!strcmp(test,"eject-button")){
+   input.hand[1].buttons=_vr_button_secondary;
+   openxr_gamepad_read(&pad,FALSE);
+   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_B]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_X],"eject also sent melee or action");
+  }else input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(stereo.reload_ejected&&vr_render_reload_blocks_fire()&&haptic_calls==1&&!flags,
         "stick down ejects a visible magazine once without reloading");
@@ -401,7 +416,7 @@ static int check_tracked_reload(char const *test)
  input.hand[offhand].buttons=_vr_button_primary;
  openxr_gamepad_read(&pad,FALSE);
  CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE] &&
-     pad.bAnalogButtons[offhand?XINPUT_GAMEPAD_A:XINPUT_GAMEPAD_X],
+     pad.bAnalogButtons[offhand?XINPUT_GAMEPAD_X:XINPUT_GAMEPAD_A],
      "reload reserves the offhand squeeze but leaves its face button");
  vr_render_player_reload(0,42,TRUE,0,&flags);
  CHECK(stereo.reload_held && !flags && haptic_calls==(eject?3:1),"pouch pickup must cue once without reloading");
@@ -596,6 +611,31 @@ int main(int argc, char **argv)
   CHECK(vr_render_weapon_visible(),"desktop weapon was hidden");
   return 0;
  }
+ if(!strcmp(case_name,"visor")) {
+  real_point3d head;
+  struct vr_openxr_frame frame=input;
+  unit.object.parent_object_index=100;
+  holster_marker_name="head";
+  CHECK(!vr_render_vehicle_head(42,&head),"missing head must fall back");
+  holster_marker_count=1;holster_marker_position=(real_point3d){1,2,3};
+  CHECK(vr_render_vehicle_head(42,&head)&&head.z==3,"missing seated visor");
+  offered_vehicle.object.forward.i=1;offered_vehicle.object.up.k=1;
+  frame.eye[0].position[0]=-.032f;frame.eye[1].position[0]=.032f;
+  frame.eye[0].position[1]=frame.eye[1].position[1]=1.1f;
+  stereo.origin[1]=1.8f;
+  seat_camera(42,&head,&frame);
+  CHECK(fabsf(frame.eye[0].position[1]-1.8f)<.0001f && frame.eye[1].position[0]==.032f,"standing lift or IPD lost");
+  offered_vehicle.object.forward=(real_vector3d){0,1,0};offered_vehicle.object.position.z=5;
+  head.z=42;frame.eye[0].position[1]=1.2f;
+  seat_camera(42,&head,&frame);
+  CHECK(head.x==-2&&head.y==1&&head.z==8&&fabsf(frame.eye[0].position[1]-1.9f)<.0001f,"vehicle anchor or lean lost");
+  unit.unit.parent_seat_index=1;head.z=9;
+  seat_camera(42,&head,&frame);
+  CHECK(head.z==9,"passenger inherited driver height");
+  unit.object.parent_object_index=NONE;
+  CHECK(!vr_render_vehicle_head(42,&head),"seat leaked on foot");
+  return 0;
+ }
  if(!strcmp(case_name,"hud-fit")) {
   float transform[2][4], ray[2][2];
   struct vr_openxr_frame frame={0};
@@ -617,6 +657,7 @@ int main(int argc, char **argv)
    float auto_scale=transform[0][0];
    float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
    float half_width;
+   CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(22.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
    CHECK(hud_view_fit(&frame,854,480,35.f,transform),"explicit HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-tanf(35.f*(float)_pi/360.f))<.0001f,"HUD did not use the requested angle");
@@ -782,7 +823,7 @@ int main(int argc, char **argv)
   if(!strcmp(case_name+5,"mapping")) {
    openxr_gamepad_read(&pad,FALSE);input.hand[hand].squeeze=1;input.hand[0].buttons=_vr_button_primary;
    openxr_gamepad_read(&pad,FALSE);
-   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]&&pad.bAnalogButtons[XINPUT_GAMEPAD_X],"physical grab toggled its native grip action or removed manual Action");
+   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]&&pad.bAnalogButtons[XINPUT_GAMEPAD_A],"physical grab toggled its native grip action or removed manual Action");
    grab_enabled=FALSE;openxr_gamepad_read(&pad,FALSE);
    CHECK(!memcmp(&pad,&neutral,sizeof(pad)),"live grab change did not require neutral input");
    input.hand[0].buttons=0;input.hand[hand].squeeze=0;openxr_gamepad_read(&pad,FALSE);
@@ -824,13 +865,26 @@ int main(int argc, char **argv)
   return 0;
  }
  CASE("mapping") {
+  input.hand[0].buttons=_vr_button_primary;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_X],"left primary must jump");
+  unsigned long flags=0;stereo.reference_serial=input.reference_serial;input.hand[1].aim.valid=TRUE;
+  input.hand[0].buttons=0;input.hand[1].buttons=_vr_button_secondary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags,"held button leaked into gameplay");
+  input.hand[1].buttons=0;vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[1].buttons=_vr_button_secondary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(flags==FLAG(_unit_control_weapon_reload_bit),"right secondary must reload");
+  flags=0;vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags,"held button repeated reload");
   input.hand[0].buttons = input.hand[1].buttons = _vr_button_primary | _vr_button_secondary;
   input.hand[0].squeeze = input.hand[1].squeeze = 1.f;
   input.hand[0].trigger = .5f;
   input.hand[1].trigger = 1.f;
   input.hand[0].stick[0] = -1.f; input.hand[0].stick[1] = 1.f;
   CHECK(openxr_gamepad_read(&pad, FALSE), "XR pad not connected");
-  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A] == 255 && pad.bAnalogButtons[XINPUT_GAMEPAD_B] == 255 &&
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A] == 255 && pad.bAnalogButtons[XINPUT_GAMEPAD_B] == 0 &&
    pad.bAnalogButtons[XINPUT_GAMEPAD_X] == 255 && pad.bAnalogButtons[XINPUT_GAMEPAD_Y] == 255, "native face buttons not mapped");
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE] == 255 && pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK] == 255, "native grip actions missing");
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] == 127 && pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] == 255,
@@ -928,7 +982,7 @@ int main(int argc, char **argv)
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER]==255&&pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]==63,
    "left weapon/secondary triggers not assigned");
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]==255&&!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&
-   pad.bAnalogButtons[XINPUT_GAMEPAD_A]==255,"grip role or physical face label changed");
+   pad.bAnalogButtons[XINPUT_GAMEPAD_X]==255,"grip role or physical face label changed");
   CHECK(pad.sThumbLY==32767&&(pad.wButtons&XINPUT_GAMEPAD_RIGHT_THUMB),"left-handed sticks/clicks not assigned");
  } else CASE("stick-choice") {
   dominant="left";swap_sticks="no";input.hand[0].stick[1]=1.f;input.hand[1].stick[0]=.5f;

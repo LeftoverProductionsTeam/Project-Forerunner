@@ -166,7 +166,7 @@ symbols in this file:
 #include "network_recording.h"
 #endif
 #ifdef HALO_OPENXR
-#include "../../port/linux/src/vr_openxr.h"
+#include "../../port/linux/game/vr_render.h"
 #endif
 #endif
 
@@ -774,6 +774,10 @@ static void director_choose_game_perspective(
 	short local_player_index,
 	boolean force)
 {
+#ifdef HALO_OPENXR
+	static boolean seat_views[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+	boolean visor;
+#endif
 	/* port: remember only local display choices, never a shared seat flag */
 	static boolean local_following_views[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 	boolean local_following = passenger_camera_enabled(local_player_index) ||
@@ -789,6 +793,14 @@ static void director_choose_game_perspective(
 	 * Reconsider setting and zoom changes even when the seat state agrees. */
 	if (local_following)
 		following = TRUE;
+#ifdef HALO_OPENXR
+	visor = local_player_index == 0 && vr_render_vehicle_head(unit_index, NULL);
+	if (visor)
+		following = FALSE;
+	if (visor != seat_views[local_player_index])
+		force = TRUE;
+	seat_views[local_player_index] = visor;
+#endif
 	if (force || director->seat_state != perspective ||
 		local_following != local_following_views[local_player_index])
 	{

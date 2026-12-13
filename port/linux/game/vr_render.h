@@ -16,6 +16,7 @@ boolean vr_render_window_begin(struct render_window *window, short *native_windo
 void vr_render_window_end(struct render_window *window);
 void vr_render_finish(void);
 boolean vr_render_eye_pass(void);
+boolean vr_render_vehicle_head(long unit_index, real_point3d *head);
 /* Only changes position/orientation while native first-person nodes build. */
 boolean vr_render_weapon_camera(struct render_camera *camera);
 boolean vr_render_weapon_visible(void);

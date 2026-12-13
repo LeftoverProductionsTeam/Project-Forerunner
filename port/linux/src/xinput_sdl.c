@@ -2912,9 +2912,19 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	}
 	if (!pause_combo && (menus || frame.should_render))
 	{
-		merge_button(&xr, XINPUT_GAMEPAD_A, right & _vr_button_primary);
-		merge_button(&xr, XINPUT_GAMEPAD_B, right & _vr_button_secondary);
-		merge_button(&xr, XINPUT_GAMEPAD_X, left & _vr_button_primary);
+		if (!menus && !strcmp(config_string("vr.aim"), "controller"))
+		{
+			/* Physical sides stay fixed when the dominant hand changes.
+			 * Right secondary is consumed by the tracked reload path. */
+			merge_button(&xr, XINPUT_GAMEPAD_A, left & _vr_button_primary);
+			merge_button(&xr, XINPUT_GAMEPAD_X, right & _vr_button_primary);
+		}
+		else
+		{
+			merge_button(&xr, XINPUT_GAMEPAD_A, right & _vr_button_primary);
+			merge_button(&xr, XINPUT_GAMEPAD_B, right & _vr_button_secondary);
+			merge_button(&xr, XINPUT_GAMEPAD_X, left & _vr_button_primary);
+		}
 		merge_button(&xr, XINPUT_GAMEPAD_Y, left & _vr_button_secondary);
 		merge_button(&xr, XINPUT_GAMEPAD_WHITE, weapon_hand ? left_grip : right_grip);
 		merge_button(&xr, XINPUT_GAMEPAD_BLACK, weapon_hand ? right_grip : left_grip);

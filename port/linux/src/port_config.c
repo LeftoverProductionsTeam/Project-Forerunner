@@ -1034,6 +1034,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.height", _config_string, "\"standing\"", "HALO_VR_HEIGHT", _environment_value, _platform_desktop,
 		"Standing uses the calibrated OpenXR room floor on foot. Seated or a runtime\n"
 		"without STAGE uses Halo's eye height at recenter. Vehicles retain their seat height." },
+	{ "vr.hands", _config_string, "\"floating\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
+		"Controller aim: floating shows tracked hands only. arms adds the animated arm rig." },
 	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Lower your headset 35 cm below the recentered\n"
 		"height to crouch, then rise within 28 cm to release. Recenter at your normal\n"
@@ -1041,7 +1043,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
 		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"
-		"Uses native reload timing and animation. The reload button still works.\n"
+		"Right secondary ejects. Pull out and release the spent magazine. Right primary still uses native reload.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
 	{ "vr.two_handed", _config_boolean, "false", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,

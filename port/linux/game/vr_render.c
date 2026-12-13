@@ -107,6 +107,7 @@ static struct
 	unsigned int crouch_reference;
 	boolean reload_armed, reload_held, reload_pending, reload_well_valid;
 	short reload_eject_hand;
+	boolean reload_button_armed;
 	boolean reload_ejected, reload_spent_held, reload_spent_removed;
 	long reload_magazine_weapon, reload_magazine_model;
 	short reload_magazine_node;
@@ -367,11 +368,11 @@ static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, sh
 	binocular_fit = MIN(half_width / width, half_height / height);
 	if (!(binocular_fit > 0.f) || !isfinite(binocular_fit))
 		return FALSE;
-	/* Keep the existing automatic fit. Match GoatH1's angular size control
-	 * for explicit sizes, within 80 percent of the shared eye field. */
+	/* Keep corner readouts inside a central 44-degree panel even on wide
+	 * headsets. Explicit sizes retain the shared binocular safety margin. */
 	units_per_pixel = degrees >= 20.f && degrees <= 120.f ?
 		MIN(2.f * tanf(degrees * ((float)_pi / 360.f)) / width, 1.6f * binocular_fit) :
-		1.25f * binocular_fit;
+		MIN(2.f * tanf(22.f * (float)_pi / 180.f) / width, binocular_fit);
 	for (eye = 0; eye < 2; ++eye)
 	{
 		transform[eye][0] = (fov[eye][1] - fov[eye][0]) / (2.f * units_per_pixel);
@@ -854,6 +855,18 @@ static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
 		shoulder_node == forearm || forearm == wrist || shoulder_node == wrist ||
 		hand_node_descends(model, other, shoulder_node))
 		return;
+	/* GoatH1 vr_hands.c: collapse each arm at its own wrist, keeping
+	 * a nonsingular normal transform and all tracked fingers intact. */
+	if (strcmp(config_string("vr.hands"), "arms"))
+	{
+		for (short i = 0; i < model->nodes.count; ++i)
+			if (hand_node_descends(model, i, shoulder_node) && !hand_node_descends(model, i, wrist))
+			{
+				nodes[i] = nodes[wrist];
+				nodes[i].scale = .0001f;
+			}
+		return;
+	}
 	old_elbow = nodes[forearm].position;
 	upper = distance3d(&idle[shoulder_node].position, &idle[forearm].position);
 	lower = distance3d(&idle[forearm].position, &idle[wrist].position);
@@ -866,10 +879,24 @@ static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
 	reach = normalize3d(&along);
 	if (upper <= 0.0001f || lower <= 0.0001f || reach <= 0.0001f)
 		return;
-	/* Shift the shoulder along the reach if the tracked wrist is outside
-	 * the arm's native reach. Keep the wrist at the tracked grip. */
-	reach = PIN(reach, ABS(upper - lower) + 0.0001f, (upper + lower) * 0.999f);
-	point_from_line3d(hand, &along, -reach, &shoulder);
+	/* OpenH1/goath1 6a9a51f56e vr_hands.c, AGPL-3.0-or-later.
+	 * Limit shoulder travel to 5 cm. Distribute excess reach over both
+	 * segments rather than dragging the shoulder into the visor. */
+	if (reach > (upper + lower) * .999f)
+	{
+		real advance = MIN(.05f / METRES_PER_WORLD_UNIT, reach - (upper + lower) * .999f);
+		real stretch;
+		point_from_line3d(&shoulder, &along, advance, &shoulder);
+		reach -= advance;
+		stretch = reach / ((upper + lower) * .999f);
+		upper *= stretch;
+		lower *= stretch;
+	}
+	else if (reach < ABS(upper - lower) + .0001f)
+	{
+		reach = ABS(upper - lower) + .0001f;
+		point_from_line3d(hand, &along, -reach, &shoulder);
+	}
 	bend.i = side * .6f * left->i - .3f * forward->i;
 	bend.j = side * .6f * left->j - .3f * forward->j;
 	bend.k = -1.f;
@@ -912,7 +939,24 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 	animated_wrist = nodes[right_wrist].position;
 	hand_pose_reach(model, nodes, idle, right_wrist, wrist, -side, &animated_wrist);
 	if (!stereo.support_pose_valid)
+	{
+		/* Tracking loss must not leave an animated second arm across the sight. */
+		short root = wrist;
+		for (index = 0; index < model->nodes.count; ++index)
+		{
+			short parent = TAG_BLOCK_GET_ELEMENT(&model->nodes, root, struct model_node)->parent_node_index;
+			if (!VALID_INDEX(parent, model->nodes.count) || !parent || hand_node_descends(model, right_wrist, parent))
+				break;
+			root = parent;
+		}
+		for (index = 0; index < model->nodes.count; ++index)
+			if (hand_node_descends(model, index, root))
+			{
+				nodes[index] = nodes[wrist];
+				nodes[index].scale = .0001f;
+			}
 		return;
+	}
 
 	animated_wrist = nodes[wrist].position;
 	if (weight > .001f)
@@ -1215,10 +1259,75 @@ void vr_render_reticle_end(void)
 	stereo.reticle_scoped = FALSE;
 }
 
+/* OpenH1/goath1 6a9a51f56e vr_seat.c (AGPL-3.0-or-later): follow
+ * the animated rider's head during entry, then retain its vehicle-local
+ * position. Never alter the seat tag, aiming camera or replicated pose. */
+boolean vr_render_vehicle_head(long unit_index, real_point3d *head)
+{
+	struct unit_datum *unit;
+	struct object_marker marker;
+	if (!vr_openxr_running() || unit_index == NONE)
+		return FALSE;
+	unit = object_try_and_get_and_verify_type(unit_index, _object_mask_biped);
+	if (!unit || unit->object.parent_object_index == NONE || unit->unit.parent_seat_index == NONE ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+		!object_try_and_get_and_verify_type(unit->object.parent_object_index, _object_mask_vehicle) ||
+		object_get_marker_by_name(unit_index, "head", &marker, 1) != 1 ||
+		!valid_real_point3d(&marker.matrix.position))
+		return FALSE;
+	if (head) *head = marker.matrix.position;
+	return TRUE;
+}
+
+static void seat_camera(long index, real_point3d *head, struct vr_openxr_frame *frame)
+{
+	static long rider = NONE, parent;
+	static short slot;
+	static real_point3d anchor;
+	static float neutral[3];
+	static unsigned int reference;
+	static boolean entering;
+	struct unit_datum *unit;
+	struct object_datum *vehicle;
+	real_matrix4x3 pose;
+	short axis, eye;
+	if (index == NONE)
+	{
+		rider = NONE;
+		return;
+	}
+	unit = unit_get(index);
+	vehicle = object_get(unit->object.parent_object_index);
+	matrix4x3_from_point_and_vectors(&pose, &vehicle->object.position, &vehicle->object.forward, &vehicle->object.up);
+	if (rider != index || parent != unit->object.parent_object_index ||
+		slot != unit->unit.parent_seat_index || reference != frame->reference_serial)
+	{
+		rider = index;
+		parent = unit->object.parent_object_index;
+		slot = unit->unit.parent_seat_index;
+		reference = frame->reference_serial;
+		for (axis = 0; axis < 3; ++axis)
+			neutral[axis] = .5f * (frame->eye[0].position[axis] + frame->eye[1].position[axis]);
+		matrix4x3_inverse_transform_point(&pose, head, &anchor);
+	}
+	if (entering || unit->unit.animation.state == _unit_state_entering_seat ||
+		unit->unit.animation.state == _unit_state_exiting_seat)
+		matrix4x3_inverse_transform_point(&pose, head, &anchor);
+	else
+		matrix4x3_transform_point(&pose, &anchor, head);
+	entering = unit->unit.animation.state == _unit_state_entering_seat;
+	/* Enter at visor height regardless of standing/seated calibration.
+	 * Preserve IPD and all physical leaning after boarding. */
+	for (eye = 0; eye < 2; ++eye)
+		for (axis = 0; axis < 3; ++axis)
+			frame->eye[eye].position[axis] += stereo.origin[axis] - neutral[axis];
+}
+
 short vr_render_prepare(struct render_window *windows, short count, struct render_window **prepared)
 {
 	struct vr_openxr_frame frame;
 	struct render_camera base;
+	long rider = NONE;
 	short eye;
 	boolean cinematic = cinematic_in_progress();
 
@@ -1271,11 +1380,14 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		{
 			long index = local_player_get_player_index(0);
 			struct player_datum *local = index != NONE ? player_try_and_get(index) : NULL;
-			if (local && local->unit_index != NONE)
+			if (local && vr_render_vehicle_head(local->unit_index, &base.position))
+				rider = local->unit_index;
+			else if (local && local->unit_index != NONE)
 				base.position.z += tracked_eye_lift(local->unit_index);
 		}
 		prepare_weapon_camera(&base, &frame);
 	}
+	seat_camera(rider, &base.position, &frame);
 	for (eye = 0; eye < 2; eye++)
 	{
 		stereo.windows[eye * 2] = windows[0];
@@ -1598,16 +1710,23 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	long weapon_index, now;
 	int hand = vr_openxr_weapon_hand(), offhand = 1 - hand, axis;
 	real squeeze, stick;
-	boolean tube, magazine_visible;
+	boolean tube, magazine_visible, button_press = FALSE;
 	char const *name;
 
 	if (local != 0) return;
-	if (!tracked || !config_boolean("vr.manual_reload") || !flags ||
+	if (!tracked || !flags || !vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+		frame.reference_serial != stereo.reference_serial || !frame.hand[hand].aim.valid)
+	{
+		stereo.reload_button_armed = FALSE;
+		goto unavailable;
+	}
+	button_press = stereo.reload_button_armed && (frame.hand[1].buttons & _vr_button_secondary);
+	stereo.reload_button_armed = !(frame.hand[1].buttons & _vr_button_secondary);
+	if (!config_boolean("vr.manual_reload") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
-		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
-		frame.reference_serial != stereo.reference_serial || !frame.eye[0].valid || !frame.eye[1].valid ||
-		!frame.hand[hand].aim.valid || !frame.hand[offhand].grip.valid || !frame.hand[offhand].aim.valid)
+		!frame.eye[0].valid || !frame.eye[1].valid ||
+		!frame.hand[offhand].grip.valid || !frame.hand[offhand].aim.valid)
 		goto unavailable;
 	squeeze = frame.hand[offhand].squeeze;
 	if (!(squeeze >= 0.f && squeeze <= 1.f)) goto unavailable;
@@ -1653,8 +1772,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	magazine_visible = stereo.reload_magazine_weapon == weapon_index && stereo.reload_magazine_node != NONE;
 	if (magazine_visible)
 	{
-		/* OpenH1 vr.c::reload_update uses a distinct stick-down edge so
-		   the ordinary reload button remains the native fallback. */
+		/* Retain OpenH1's stick-down gesture alongside right secondary. */
 		int turn_hand = vr_openxr_turn_hand();
 
 		/* Like snap turning, the release and press must come from the
@@ -1669,15 +1787,20 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		else if (stick < -.7f)
 		{
 			stereo.reload_eject_hand = NONE;
-			if (!stereo.reload_ejected)
-			{
-				stereo.reload_ejected = TRUE;
-				vr_openxr_haptic(hand, .3f, .025f);
-			}
+			button_press = TRUE;
+		}
+		if (button_press && !stereo.reload_ejected)
+		{
+			stereo.reload_ejected = TRUE;
+			vr_openxr_haptic(hand, .3f, .025f);
 		}
 	}
 	else
+	{
 		stereo.reload_eject_hand = NONE;
+		if (button_press) goto unavailable;
+	}
+	button_press = FALSE;
 	if (squeeze <= 0.3f)
 	{
 		if (stereo.reload_spent_held)
@@ -1744,6 +1867,8 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	vr_openxr_haptic(hand, 0.3f, 0.025f);
 	return;
 unavailable:
+	if (button_press)
+		*flags |= FLAG(_unit_control_weapon_reload_bit);
 	controller_reload_reset();
 }
 
