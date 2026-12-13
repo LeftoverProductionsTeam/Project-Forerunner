@@ -27,16 +27,16 @@ typedef int boolean;
 static int king_hill_count = 2, writes, lookups, errors;
 static struct {long hill_id;} king_hills[]={{17},{9}};
 static struct {int score[2];} king_globals;
-static float values[5];
+static float values[7];
 #define error(...) errors++
 static boolean device_group_find_named(const char *name,short *group) {
-    const char *names[]={"gs_hill_17_red","gs_hill_17_blue","gs_hill_17_contested","gs_tickets_red","gs_tickets_blue"};
+    const char *names[]={"gs_hill_17_red","gs_hill_17_blue","gs_hill_17_contested","gs_tickets_red","gs_tickets_blue","gs_hill_17_red_progress","gs_hill_17_blue_progress"};
     lookups++;
     *group=NONE;
-    for(int i=0;i<5;i++) if(!strcmp(name,names[i])) *group=i;
+    for(int i=0;i<7;i++) if(!strcmp(name,names[i])) *group=i;
     return strcmp(name,"gs_hill_9_blue") != 0;
 }
-static float device_group_get_value(short i){assert(i>=0 && i<5);return values[i];}
+static float device_group_get_value(short i){assert(i>=0 && i<7);return values[i];}
 static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;}
 ''' + src[src.index("struct conquest_zone\n"):src.index("\n};",src.index("struct conquest_network_state\n"))+3] + r'''
 static struct conquest_network_state conquest;
@@ -52,15 +52,27 @@ static void hold(int occupants) {
 int main(void) {
     conquest.zones[0].owner = conquest.zones[0].contender = NONE;
     conquest_publish();
-    assert(errors==1 && lookups==8 && writes==2 && values[3]==1 && values[4]==1);
-    hold(1);
-    assert(values[0]==1 && values[1]==0 && writes==3);
+    assert(errors==1 && lookups==12 && writes==2 && values[3]==1 && values[4]==1);
+    for(int i=0;i<75;i++) conquest_update_zone(&conquest.zones[0],1);
+    conquest_publish();
+    assert(values[5]==.5f && !values[6]);
     hold(3);
-    assert(values[0]==1 && values[2]==1 && writes==4);
+    assert(values[5]==.5f && values[2]);
+    conquest_update_zone(&conquest.zones[0],0);
+    conquest_publish();
+    assert(values[5]<.5f && values[5]>0 && !values[2]);
+    hold(1);
+    assert(values[0]==1 && values[1]==0 && !values[5]);
+    hold(3);
+    assert(values[0]==1 && values[2]==1 && !values[6]);
+    conquest_update_zone(&conquest.zones[0],2);
+    conquest_publish();
+    assert(values[6]>0 && values[0]);
+    for(int i=1;i<150;i++) conquest_update_zone(&conquest.zones[0],2);
+    conquest_publish();
+    assert(!values[6] && !values[0] && !values[1] && !values[2]);
     hold(2);
-    assert(!values[0] && !values[1] && !values[2]);
-    hold(2);
-    assert(values[1]==1 && lookups==8);
+    assert(values[1]==1 && lookups==12);
     king_globals.score[0]=25;
     king_globals.score[1]=100;
     conquest_publish();

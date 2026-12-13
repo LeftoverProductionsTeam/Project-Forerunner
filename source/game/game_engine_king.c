@@ -266,7 +266,7 @@ static struct conquest_network_state conquest;
    Derive them on peers from the same validated objective state as the HUD. */
 static struct
 {
-	short owner[MAXIMUM_HILLS_AT_ONCE][2], contested[MAXIMUM_HILLS_AT_ONCE], tickets[2];
+	short owner[MAXIMUM_HILLS_AT_ONCE][2], progress[MAXIMUM_HILLS_AT_ONCE][2], contested[MAXIMUM_HILLS_AT_ONCE], tickets[2];
 	boolean bound;
 } conquest_outputs;
 
@@ -302,6 +302,10 @@ static void conquest_publish(void)
 			conquest_outputs.owner[zone][1] = conquest_group(name);
 			snprintf(name, sizeof(name), "gs_hill_%d_contested", id);
 			conquest_outputs.contested[zone] = conquest_group(name);
+			snprintf(name, sizeof(name), "gs_hill_%d_red_progress", id);
+			conquest_outputs.progress[zone][0] = conquest_group(name);
+			snprintf(name, sizeof(name), "gs_hill_%d_blue_progress", id);
+			conquest_outputs.progress[zone][1] = conquest_group(name);
 		}
 		conquest_outputs.tickets[0] = conquest_group("gs_tickets_red");
 		conquest_outputs.tickets[1] = conquest_group("gs_tickets_blue");
@@ -311,7 +315,12 @@ static void conquest_publish(void)
 	{
 		struct conquest_zone const *state = &conquest.zones[zone];
 		for (team = 0; team < 2; team++)
+		{
 			conquest_write(conquest_outputs.owner[zone][team], state->owner == team ? 1.f : 0.f);
+			if (conquest_outputs.progress[zone][team] != NONE)
+				conquest_write(conquest_outputs.progress[zone][team],
+					state->contender == team ? (real)state->progress / CONQUEST_CAPTURE_TIME : 0.f);
+		}
 		conquest_write(conquest_outputs.contested[zone], state->contested ? 1.f : 0.f);
 	}
 	for (team = 0; team < 2; team++)

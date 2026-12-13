@@ -842,7 +842,7 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			pools_feature = !strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE) ? 1 : 2;
 			continue;
 		}
-		if (!strcmp(value, SPARK_CONQUEST_OUTPUTS) && (campaign || strcmp(mode, "multiplayer")))
+		if ((!strcmp(value, SPARK_CONQUEST_OUTPUTS) || !strcmp(value, SPARK_CONQUEST_PROGRESS)) && (campaign || strcmp(mode, "multiplayer")))
 			return L"Conquest outputs require multiplayer and Team King";
 		if (!strcmp(value, "mode.identity.v1"))
 		{

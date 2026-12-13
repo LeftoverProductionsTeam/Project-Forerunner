@@ -146,7 +146,13 @@ Declare unique, output-only device groups for the signals you use.
 Use the netgame flag hill ID in decimal, independent of polygon order.
 For hill 17, `gs_hill_17_red` and `gs_hill_17_blue` report ownership
 (0 or 1), and `gs_hill_17_contested` reports simultaneous occupation.
-Initialize all three to zero. During a contest ownership is retained.
+For partial captures require `mode.conquest_progress.v1` and bind
+`gs_hill_17_red_progress` or `gs_hill_17_blue_progress`. Initialize
+these optional outputs to zero. Each reports the contender's fraction
+of the current phase, freezes during a contest and decays on withdrawal.
+At neutralization and capture the fraction resets to zero. Use ownership
+changes for completion events. No additional network messages are needed.
+Initialize the three ownership and contest groups to zero. During a contest ownership is retained.
 Both ownership groups are zero after neutralization until recapture.
 `gs_tickets_red` and `gs_tickets_blue` report the fraction remaining
 from 1 to 0. Initialize both to 1. Omitted outputs are skipped.

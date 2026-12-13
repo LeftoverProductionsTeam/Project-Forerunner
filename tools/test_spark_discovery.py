@@ -147,11 +147,13 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.conquest_outputs.v1"])))
     cache.write_bytes(header)
     check(3, "Conquest outputs require multiplayer")
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.conquest_progress.v1"])))
+    check(3, "Conquest outputs require multiplayer")
     header[0x60] = 1
     cache.write_bytes(header)
     mode.update(mode="multiplayer", scenarioType=1, cacheSha256=hashlib.sha256(header).hexdigest())
     sidecar.write_text(json.dumps(dict(mode, mode="pat.territories", runtimeMode="multiplayer",
-                                      requiredNativeFeatures=["mode.identity.v1", "mode.conquest_outputs.v1"],
+                                      requiredNativeFeatures=["mode.identity.v1", "mode.conquest_outputs.v1", "mode.conquest_progress.v1"],
                                       requiredMapFunctions=["device_group_get", "sleep_until", "ai_place"])))
     check(0, custom="pat.territories")
     route = dict(faction="unsc", bsp=0, route=0, zone=3, approach=1, release=2, departure=3,
@@ -211,6 +213,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements["extraction.regional_pools.v2"]["scope"] == "regional_extraction"
     assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
     outputs = catalog["custom_mode"]["conquest_outputs"]
+    assert outputs["progress_requires"] == "mode.conquest_progress.v1"
+    assert "gs_hill_<id>_blue_progress" in outputs["progress_groups"]
     assert requirements[outputs["requires"]]["scope"] == "multiplayer"
     assert "gs_hill_<id>_red" in outputs["groups"]
     settings = indexed("runtime_settings")
