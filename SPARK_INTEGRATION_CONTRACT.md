@@ -113,6 +113,26 @@ The native map format stays compatible. The CMT Elite FP Arms were
 used in disposable private builds, and public redistribution permission
 remains unverified.
 
+## Restored forest Standard emitter, Win64 0d25d241a
+
+Latest executable SHA-256 d935badc681b1bded925afad8e3f92669cb8d40b42ce4a1f177cefcff27e0c80.
+The restored pair is 941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff /
+10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043.
+Keep the existing emitter and red creation effect. The host keeps the landing
+spread, checks the standing biped capsule against structure and a vertical
+object trace, then uses emitter Z above clear columns. Blocked columns
+retain the ground fallback. Mixed carriers retain their prior behavior.
+
+Both same-PC native peers loaded 2,166 tags. Through common tick 1890,
+the same 56 unseated Standard actors (e56803f4) moved more than 0.5
+horizontally while alive. Both recorded 19 deaths and five actors
+with partial health. Eighteen descended over 0.5 in their first 45 ticks.
+For e36e00fb, tick 3 to 45 Z was 4.975275 to 1.963283 on host and
+4.967463 to 1.960013 on guest, health 1.0. No first-45-tick deaths.
+Receipts are playtest-data/zombie-air-final/{pins.json,host.log,guest.log}.
+The opening camera did not establish canopy effect visibility. Direct
+player kill attribution and independent computers remain unverified.
+
 ## Island Warfare Conquest
 
 Win64 f2e024009 adds optional native scenario outputs. Discover
@@ -575,7 +595,7 @@ hidden `Latest/halo.exe` for existing shortcuts and Spark discovery.
 The private launcher starts `forerunner.exe` from its isolated stage.
 The [manifest](docs/forerunner/private-extraction.json) pins the engine,
 SDL, OpenXR loader, development OpenRemix, notices, UI and default trial.
-Latest has the same executable and its existing different OpenRemix DLL.
+Latest now has the newer forest build listed above. This isolated trial retains its own executable and OpenRemix DLL.
 The trial is the two-terminal c0837526 / 3ebc17a6 export. Latest retains
 its installed maps. No Spark executable was replaced.
 The local folder build/private-runtime-c34cd3e03 contains capabilities.json
