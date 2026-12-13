@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## Win64 custom mode identity and managed install
+
+522de775b39ee2326cb474cd5d15c5cf6d346163, SHA-256
+2a63ea88a5453399509bdedfb1e0a4290201a29a1117e458e88496a00a506f99.
+21 discovery and pair tests on the development build. The rebuilt
+commit passed managed startup and simulation on megaworld_19_playtest
+and zombie_apocalypse_restored (30.83 and 30.81 seconds). Latest
+received the executable. Its config remained ab6d613d2ab7b6780c2a577f172c6431bbc54f2d4472349da65f9a177ff18104.
+Installed and private authoring and discovery JSON matched.
+
+On an isolated copy of c0837526, added mode.identity.v1, selected
+Pat.Squad-Operations / extraction and required sleep_until, vehicle_hover
+and volume_test_objects. Mode 3dc081bc2ad6e4afcc0c67c43a18c01db14b096650dfe3c2c3716cea6e34e10f.
+The private menu selected the intended map, admitted the native hub and
+resolved Pelican 7 and Spirit 9. Receipt private-spark-p1b5bsyf.
+Win64 Vulkan, 640x480, audio off, 45 seconds from launch. After skipping
+120 map frames, 1747 frames had nearest-rank p50/p95/p99/max
+10.000/10.546/12.718/30.939 ms. Including startup the worst frame
+was 1007.21 ms. No new scenario code was compiled. This checks custom
+identity and native dispatch, not new rules or peer synchronization.
+
 ## Remote aircraft BSP preparation during private Extraction startup
 
 Win64 Vulkan, hidden 640x480, audio off, identical menu input, 45 s from

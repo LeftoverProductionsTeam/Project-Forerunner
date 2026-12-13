@@ -504,20 +504,54 @@ on a tag mismatch. Re-export the paired cache and mode rather than reusing
 a sidecar after recompiling. Automated receipt and native order tests passed.
 A full editor export through two-player purchase and collection is open.
 
+#### Custom mode identities on Win64
+
+The existing schemaVersion 1 receipt accepts a creator-defined mode ID.
+Check for `mode.identity.v1` in native_features before exporting.
+Keep the original map, native settings, resource banks, cache hash and
+all existing requirements. For example, change the mode in a solo
+Firefight export with no other feature requirements using these fields.
+
+```json
+{
+  "mode": "Pat.Relay-01",
+  "runtimeMode": "firefight",
+  "requiredNativeFeatures": ["mode.identity.v1"],
+  "requiredMapFunctions": ["sleep_until", "volume_test_objects"]
+}
+```
+
+The ID uses 1–63 ASCII letters, digits, dots, underscores or hyphens
+and begins with a letter or digit. Native mode names are reserved.
+runtimeMode selects campaign, multiplayer, firefight, zombieSurvival
+or extraction and keeps that binding's scenario, service and authority
+checks. Legacy exports omit runtimeMode and the identity feature.
+The picker displays the ID with the native family. --spark-check-map
+returns both fields for custom pairs. Private saves remain specific to
+the exact map, mode file and executable hashes.
+
+Compile gameplay in the scenario. Native startup and continuous scripts
+can combine conditions such as volume_test_objects with sleep_until,
+ai_place, objectives and other allowed map functions. The optional
+requiredMapFunctions array checks names in --spark-authoring 1.
+It does not prove the scripts exist or change downloaded-map restrictions.
+Raw rules, events, conditions or actions arrays are rejected on custom
+receipts. No JSON interpreter or second network gametype is introduced.
+Spark's current exporter still writes the native family. Editor support
+for these optional fields and end-to-end custom multiplayer are open.
+
 #### Private runtime handoff for Windows x64
 
-**Candidate for testing.** The engine is `061c08b43e6966ad0de9e697e5d7658a556bad20`,
-SHA-256 `a065b2ea16deadc4dadd846ce1d0c6ddcd86d691d8c65cdb8175b0a1c1b4b922`.
+Win64 522de775b39ee2326cb474cd5d15c5cf6d346163
+SHA-256 2a63ea88a5453399509bdedfb1e0a4290201a29a1117e458e88496a00a506f99.
 The [manifest](docs/forerunner/private-extraction.json) pins the engine,
-SDL, OpenXR loader, OpenRemix, their notices, UI and default trial.
-The installed Spark executable matched its own BUILD.json at `e6a07f92`.
-Spark source was at `882d77c2`. The older `06476495` identifies the
-default map's authoring history. No editor binary was replaced.
-The local private runtime folder `build/private-runtime-061c08b43e`
-contains the compiled discovery results in `capabilities.json` and
-`authoring.json` (32 features, 21 map requirements, 373 map functions,
-562 settings). Use these definitions for this binary. The catalog
-does not imply the editor exposes every setting or arbitrary mode IDs.
+SDL, OpenXR loader, development OpenRemix, notices, UI and default trial.
+Latest has the same executable and its existing different OpenRemix DLL.
+The trial is the two-terminal c0837526 / 3ebc17a6 export. Latest retains
+its installed maps. No Spark executable was replaced.
+The local folder build/private-runtime-522de775b contains capabilities.json
+and authoring.json with 34 features, 23 map requirements, 373 map functions
+and 562 settings. Both binaries returned identical catalogs.
 
 **Start here.** From `D:\Project Forerunner`, double-click
 [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat)
@@ -530,7 +564,17 @@ and runtime hash. Changing any hash starts a different profile. A
 private update does not replace Latest, Previous or an older profile.
 Only one managed session can use this checkout at once.
 
-**Desktop acceptance.** Menu inputs loaded the same MCC13 trial across
+**Current lighting readback.** On 522de775b the same private manifest
+and native menu input loaded the trial on OpenGL (i57z9ksj), D3D11
+(eh17wwhf) and Vulkan (3e35zioh). All 22 decoded BSP 0 pages matched
+by SHA-256, dimensions and 152 material references. Receipts are under
+playtest-data/private-extraction/c0837526cf79-3ebc17a64c9e-2a63ea88a545.
+This excludes GPU bake provenance, final pixel comparison and crossings.
+For a new bake provide the paired export and bake report with page
+identities, BSP and reference views. Use --check-lighting and --renderer
+gl, d3d11 or vulkan with --spark-map on the same manifest.
+
+**Earlier desktop acceptance.** Menu inputs loaded the same MCC13 trial across
 OpenGL (`private-extraction-lfb7mkto`), D3D11 (`private-spark-4_ous74j`)
 and Vulkan (`private-spark-ixzop53t`). All 22 decoded BSP 0 pages and
 152 material references matched. Each captured frame showed interior geometry and the HUD. D3D11 used a different spawn. These are
