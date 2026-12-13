@@ -882,13 +882,15 @@ static void host_send_events(
 group doesn't exist. */
 static boolean device_group_state(
 	short group_index,
+	boolean runtime_only,
 	struct distributed_coop_device_group *entry)
 {
 	word flags;
 	boolean runtime;
 
 	if (group_index < 0 || group_index >= MAXIMUM_DEVICE_GROUPS ||
-		!device_group_network_get(group_index, &entry->value, &flags, &runtime))
+		!device_group_network_get(group_index, &entry->value, &flags, &runtime) ||
+		(runtime_only && !runtime))
 	{
 		return FALSE;
 	}
@@ -920,7 +922,7 @@ static short device_group_entries(
 		entry->object_index = NONE;
 		entry->definition_index = NONE;
 		entry->role = _device_group_role_power;
-		if (device_group_state(group_index, entry))
+		if (device_group_state(group_index, FALSE, entry))
 			group_indices[count++] = group_index;
 	}
 	object_iterator_new(&iterator, _object_mask_device, 0);
@@ -936,20 +938,17 @@ static short device_group_entries(
 		for (role = 0; role < NUMBEROF(groups) && count < MAXIMUM_DEVICE_GROUPS; role++)
 		{
 			struct distributed_coop_device_group *entry = &entries[count];
-			real value;
-			word flags;
-			boolean runtime;
 
-			/* scenario groups were listed above */
-			if (!device_group_network_get(groups[role], &value, &flags, &runtime) || !runtime)
+			/* Read the runtime bit and state together. Scenario groups are
+			 * already listed above. Keep the per-tick regional census. */
+			if (!device_group_state(groups[role], TRUE, entry))
 				continue;
 			entry->group_index = NONE;
 			entry->name_index = device->object.name_index;
 			entry->object_index = iterator.index;
 			entry->definition_index = device->definition_index;
 			entry->role = (byte)role;
-			if (device_group_state(groups[role], entry))
-				group_indices[count++] = groups[role];
+			group_indices[count++] = groups[role];
 		}
 	}
 
