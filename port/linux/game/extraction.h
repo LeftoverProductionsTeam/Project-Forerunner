@@ -154,7 +154,8 @@ struct extraction_terminal_view
 {
 	unsigned long generation, credits;
 	short count, grenades[2], overshields, camouflage;
-	boolean overshields_enabled, field_air, field_ground;
+	boolean overshields_enabled;
+	char const *field_air_reason, *field_ground_reason;
 	char const *field_objective;
 	boolean supply_available, supply_pending, supply_owned;
 	char const *supply_status;

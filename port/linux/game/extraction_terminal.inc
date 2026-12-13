@@ -644,9 +644,10 @@ static void extraction_panel_render(void)
 		}
 		else if (extraction_panel.tab == _extraction_tab_evac)
 		{
+			char const *reason = row ? view->field_ground_reason : view->field_air_reason;
 			label = row ? "Request ground evacuation" : "Call emergency aircraft";
-			available = row ? view->field_ground : view->field_air;
-			if (!available) snprintf(details, sizeof(details), "Unavailable here");
+			available = reason == NULL;
+			if (reason) snprintf(details, sizeof(details), "%s", reason);
 		}
 		else if (extraction_panel_shows_carried() && row >= view->carried.count)
 		{

@@ -1270,9 +1270,43 @@ int main(int argc,char **argv)
   extraction_update_guidance(host,&players[0]);
   CHECK(hud_terminal_object[0]==control_handles[1],
         "completed objectives did not mark the native aircraft zone for its player");
+  {
+   struct extraction_terminal_view view={0};
+   extraction_terminal_field_status(host,&players[0],&view);
+   CHECK(!view.field_air_reason&&!view.field_ground_reason,"valid routes were disabled");
+   units[0].object.position.x=30.f;
+   extraction_terminal_field_status(host,&players[0],&view);
+   CHECK(view.field_air_reason&&strstr(view.field_air_reason,"pickup zone")&&
+    view.field_ground_reason&&strstr(view.field_ground_reason,"ground zone"),"field menu missed route-specific directions");
+   CHECK(strstr(extraction_apply_field_action(host,&players[0],host->gear.record.generation,
+    _extraction_terminal_field_evac,0),"pickup zone")&&!control_updates[1],"stale evacuation preview dispatched after leaving zone");
+   units[0].object.position.x=20.f;
+  }
   CHECK(extraction_field_calls_apply(host,&players[0],use)&&
    host->phase==_extraction_activating&&!host->ground_evacuation&&control_updates[1]==1&&!control_updates[2],
    "plain Action did not dispatch only the native aircraft binding");
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object[0]==control_handles[1],"activation lost the pickup marker");
+  CHECK(strstr(extraction_field_route(host,&players[0],FALSE,NULL),"Hold"),"countdown gave no hold instruction");
+  host->phase=_extraction_ready;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object[0]==control_handles[1],"pickup marker disappeared before boarding");
+  CHECK(strstr(extraction_field_objective(host),"lands"),"landed pickup instructions missing");
+  extraction.dropship_hover_transfer[0]=TRUE;
+  CHECK(strstr(extraction_field_objective(host),"hover"),"hover pickup required landing");
+  extraction.dropship_hover_transfer[0]=FALSE;
+  extraction.dropship_names[0]=NONE;
+  CHECK(strstr(extraction_field_objective(host),"return point"),"hub-only return requested an aircraft");
+  extraction.dropship_names[0]=3;
+  units[0].object.parent_object_index=dropship_handles[0];
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object[0]==NONE,"seated passenger still directed to pickup");
+  units[0].object.parent_object_index=NONE;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object[0]==control_handles[1],"cancelled boarding did not restore pickup marker");
+  host->phase=_extraction_settling;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_terminal_object[0]==NONE,"settlement redirected player to pickup");
   host->phase=_extraction_deployed;
   CHECK(extraction_field_calls_apply(host,&players[0],use)&&control_updates[1]==1&&!control_updates[2],
    "held Action dispatched a second call");

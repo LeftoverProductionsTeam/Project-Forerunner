@@ -280,8 +280,8 @@ def test_squad_native_objectives(case):
 @pytest.mark.parametrize('before,after,case', [
     ('if (run->squad != squad || run->squad_operation != extraction.squads[squad].operation ||',
      'if (FALSE || run->squad_operation != extraction.squads[squad].operation ||', 'squad-query-loop'),
-    ('if (!extraction_squad_objectives_ready(run))',
-     'if (FALSE)', 'squad-objective-loop'),
+    ('if (!extraction_squad_objectives_ready(run))\n\t{',
+     'if (FALSE)\n\t{', 'squad-objective-loop'),
 ])
 def test_squad_objective_negative_control(before, after, case):
     files = tuple((name, mutated(text, before, after)) if name == 'extraction.inc' else (name, text)

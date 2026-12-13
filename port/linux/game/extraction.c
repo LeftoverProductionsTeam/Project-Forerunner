@@ -4082,7 +4082,8 @@ wchar_t const *extraction_control_prompt(long control_index)
 	return extraction_control_label(control->object.name_index, &squad);
 }
 
-static long extraction_field_route(struct extraction_run const *run, struct player_datum const *player, boolean ground);
+static char const *extraction_field_route(struct extraction_run const *run, struct player_datum const *player,
+	boolean ground, long *call);
 static boolean extraction_control_use(long control_index, long unit_index, boolean field_binding);
 
 static boolean extraction_field_player_ready(struct extraction_run const *run, struct player_datum const *player)
@@ -4117,7 +4118,11 @@ static char const *extraction_field_objective(struct extraction_run const *run)
 		struct unit_datum const *unit = player ? unit_try_and_get(player->unit_index) : NULL;
 		if (run->dropship != NONE && unit && unit->object.parent_object_index == run->dropship)
 			return "Stay aboard. Gear and rewards are settled at headquarters.";
-		return "Go to the pickup point and board your evacuation aircraft.";
+		if (!VALID_INDEX(faction, 2) || extraction.dropship_names[faction] == NONE)
+			return "Reach the return point alive.";
+		return extraction.dropship_hover_transfer[faction] ?
+			"Go to pickup. Board when the dropship holds its hover." :
+			"Go to pickup. Board when the dropship lands.";
 	}
 	if (run->phase == _extraction_activating) return "Stay in the call zone until evacuation is ready.";
 	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE)
@@ -4212,8 +4217,8 @@ static void extraction_terminal_products(struct extraction_run *run, struct extr
 static void extraction_terminal_field_status(struct extraction_run const *run, struct player_datum const *player,
 	struct extraction_terminal_view *view)
 {
-	view->field_ground = extraction_field_route(run, player, TRUE) != NONE;
-	view->field_air = extraction_field_route(run, player, FALSE) != NONE;
+	view->field_ground_reason = extraction_field_route(run, player, TRUE, NULL);
+	view->field_air_reason = extraction_field_route(run, player, FALSE, NULL);
 	view->field_objective = extraction_field_objective(run);
 }
 
@@ -4323,8 +4328,10 @@ static char const *extraction_apply_field_action(struct extraction_run *run, str
 			"Powerup activated." : "Powerup unavailable.";
 	if (action == _extraction_terminal_field_evac && (index == 0 || index == 1))
 	{
-		long call = extraction_field_route(run, player, index == 1);
-		if (call != NONE && !extraction_control_use(call, unit, TRUE))
+		long call;
+		char const *reason = extraction_field_route(run, player, index == 1, &call);
+		if (reason) return reason;
+		if (!extraction_control_use(call, unit, TRUE))
 		{
 			control_apply_touch_effect(call);
 			return "Evacuation requested.";
@@ -4676,16 +4683,31 @@ static long extraction_field_call(short name, boolean present)
 		device_can_change_position_via_binding(object) && !device_can_change_position(object) ? object : NONE;
 }
 
-static long extraction_field_route(struct extraction_run const *run, struct player_datum const *player, boolean ground)
+/* One host decision for the panel, remote HUD and the actual call. A
+ * successful preview grants no authority. Re-evaluate when Action is used. */
+static char const *extraction_field_route(struct extraction_run const *run, struct player_datum const *player,
+	boolean ground, long *call)
 {
 	short faction = extraction_faction((short)player->team_index);
-	if (!VALID_INDEX(faction, 2) || !extraction_squad_objectives_ready(run)) return NONE;
-	if (ground)
-		return extraction.field_use_ground[faction] && run->phase == _extraction_deployed ?
-			extraction_field_call(extraction.ground_calls[faction], extraction_at_ground_zone(faction, player->unit_index)) : NONE;
-	return extraction.field_use_air[faction] && (run->phase == _extraction_deployed ||
-		(run->phase == _extraction_ready && !run->ground_evacuation)) ?
-		extraction_field_call(extraction.dropship_activate_names[faction], extraction_at_call_zone(faction, player->unit_index)) : NONE;
+	long target;
+
+	if (call) *call = NONE;
+	if (!VALID_INDEX(faction, 2)) return "Join a faction first.";
+	if (!(ground ? extraction.field_use_ground[faction] : extraction.field_use_air[faction]))
+		return "No Field Kit route.";
+	if (!extraction_squad_objectives_ready(run)) return "Finish the objective.";
+	if (run->phase == _extraction_activating) return "Hold the call zone.";
+	if (run->phase == _extraction_ready && run->ground_evacuation) return "Return to HQ.";
+	if (run->phase != _extraction_deployed && (ground || run->phase != _extraction_ready))
+		return "Call already active.";
+	if (ground ? !extraction_at_ground_zone(faction, player->unit_index) :
+		!extraction_at_call_zone(faction, player->unit_index))
+		return ground ? "Enter ground zone." : "Enter pickup zone.";
+	target = extraction_field_call(ground ? extraction.ground_calls[faction] :
+		extraction.dropship_activate_names[faction], TRUE);
+	if (target == NONE) return "Call control offline.";
+	if (call) *call = target;
+	return NULL;
 }
 
 /* Use the real menu-only aircraft anchor as a waypoint. Ground call flags
@@ -4723,8 +4745,8 @@ static boolean extraction_field_calls_apply(struct extraction_run *run, struct p
 		(run->phase == _extraction_deployed || (run->phase == _extraction_ready && !run->ground_evacuation)) &&
 		extraction_squad_objectives_ready(run))
 	{
-		ground = extraction_field_route(run, player, TRUE);
-		air = extraction_field_route(run, player, FALSE);
+		extraction_field_route(run, player, TRUE, &ground);
+		extraction_field_route(run, player, FALSE, &air);
 	}
 	offers = (air != NONE ? 1 : 0) | (ground != NONE ? 2 : 0);
 	if (run->field_call_offers != offers)
@@ -4812,10 +4834,11 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 		}
 		else
 		{
+			char const *reason = extraction_field_route(run, player, entry != 4, NULL);
 			action = _extraction_terminal_field_evac;
 			item = entry - 4;
 			snprintf(label, sizeof(label), "%s | %s", item ? "Ground evacuation" : "Emergency aircraft",
-				extraction_field_route(run, player, item != 0) != NONE ? "available" : "unavailable here");
+				reason ? reason : "available");
 		}
 	}
 	else if (row < first_supply + extraction_product_count(faction))
@@ -5502,9 +5525,11 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			run->phase = _extraction_ready;
 			extraction_tell(run, run->ground_evacuation ?
 				"GROUND EVACUATION READY | Reach HQ on foot or dismount there. Gear banks automatically." :
-				extraction.dropship_names[0] != NONE || extraction.dropship_names[1] != NONE ?
-				"EVAC SIGNAL READY | Wait for your dropship to land. Stay aboard until your gear is banked." :
-				"EXTRACTION SIGNAL READY | Reach the return point alive.");
+				!VALID_INDEX(faction, 2) || extraction.dropship_names[faction] == NONE ?
+				"EXTRACTION SIGNAL READY | Reach the return point alive." :
+				extraction.dropship_hover_transfer[faction] ?
+				"EVAC SIGNAL READY | Wait for your dropship to hover at pickup. Board when prompted." :
+				"EVAC SIGNAL READY | Wait for your dropship to land at pickup. Board when prompted.");
 			return_ready = extraction_return_ready(run, unit);
 		}
 	}
@@ -5886,6 +5911,11 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 			break;
 		case _extraction_ready:
 		case _extraction_settling:
+			/* The call is ready before the aircraft arrives. Keep the validated
+			 * pickup marker until seating, including after an aborted boarding. */
+			if (run->phase == _extraction_ready && !run->ground_evacuation &&
+				unit->object.parent_object_index == NONE)
+				target = extraction_air_call_waypoint(faction, unit_index);
 			if (run->ground_evacuation)
 			{
 				flag = route[_extraction_guidance_bank];
