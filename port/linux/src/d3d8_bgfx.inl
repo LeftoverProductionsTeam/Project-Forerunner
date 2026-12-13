@@ -325,10 +325,9 @@ struct bg_composite
 	bgfx_texture_handle_t texture;
 	uint16_t sources[BG_COMPOSITE_LEVELS];
 	unsigned long written[BG_COMPOSITE_LEVELS];
-	/* how many levels the game rendered, from the first; the levels past
-	them are made of the last one it did (bg_composite_fill), each in a
-	target of its own, copied into the texture's level */
-	unsigned long rendered;
+	/* One bit per authored level. Gaps are generated from the nearest
+	   larger level, without overwriting a smaller authored target. */
+	unsigned long rendered_mask;
 	bgfx_texture_handle_t scratch[BG_COMPOSITE_LEVELS];
 	bgfx_frame_buffer_handle_t scratch_framebuffer[BG_COMPOSITE_LEVELS], level_framebuffer[BG_COMPOSITE_LEVELS];
 	/* the frame the levels were last made for, and whether they were */
@@ -2805,7 +2804,7 @@ static struct bg_composite *bg_composite_find(const struct xgpu_texture_descript
 		(*full)++;
 	if (*full > BG_COMPOSITE_LEVELS || description->levels < 2)
 		return NULL;
-	for (level = 0; level < *full; level++)
+	for (level = 0; level < *full && level < description->levels; level++)
 	{
 		unsigned long width = description->width >> level ? description->width >> level : 1;
 		unsigned long height = description->height >> level ? description->height >> level : 1;
@@ -2813,10 +2812,10 @@ static struct bg_composite *bg_composite_find(const struct xgpu_texture_descript
 		targets[level] = level ? bg_target_find(data + xgpu_texture_level_offset(description, level)) : first;
 		if (!targets[level] || targets[level]->width != width || targets[level]->height != height ||
 			targets[level]->pixel_width != width || targets[level]->pixel_height != height)
-			break;
+			continue;
+		*rendered |= 1UL << level;
 	}
-	*rendered = level;
-	if (!*rendered)
+	if (!(*rendered & 1UL))
 		return NULL;
 	for (composite = bg.composites; composite; composite = composite->next)
 	{
@@ -2922,32 +2921,38 @@ static void bg_composite_fill(const struct xgpu_texture_description *description
 	struct bg_target *targets[BG_COMPOSITE_LEVELS];
 	struct bg_composite *composite;
 	unsigned long level, full, rendered;
-	BOOL changed = FALSE;
+	unsigned long dirty;
 
 	composite = bg_composite_find(description, data, first, targets, &full, &rendered);
 	if (!composite)
 		return;
-	/* (again only once a level was drawn into since) */
-	for (level = 0; level < rendered; level++)
+	dirty = composite->filled ? rendered ^ composite->rendered_mask : ~0UL;
+	for (level = 0; level < full; level++)
 	{
-		if (composite->sources[level] != targets[level]->texture.idx || composite->written[level] != targets[level]->written)
-			changed = TRUE;
-	}
-	if (!changed && rendered == composite->rendered && composite->filled)
-	{
-		composite->filled_frame = bg.frame;
-		return;
+		unsigned long bit = 1UL << level;
+		if (rendered & bit)
+		{
+			if (!(dirty & bit) && (composite->sources[level] != targets[level]->texture.idx ||
+				composite->written[level] != targets[level]->written))
+				dirty |= bit;
+		}
+		else if (dirty & (bit >> 1))
+			dirty |= bit;
 	}
 	composite->filled_frame = bg.frame;
+	if (!dirty)
+		return;
 	composite->filled = FALSE;
-	composite->rendered = rendered;
+	composite->rendered_mask = rendered;
 	for (level = 0; level < full; level++)
 	{
 		unsigned long width = composite->width >> level ? composite->width >> level : 1;
 		unsigned long height = composite->height >> level ? composite->height >> level : 1;
 		bgfx_texture_handle_t source;
 
-		if (level < rendered)
+		if (!(dirty & (1UL << level)))
+			continue;
+		if (rendered & (1UL << level))
 		{
 			composite->sources[level] = targets[level]->texture.idx;
 			composite->written[level] = targets[level]->written;
@@ -2956,7 +2961,7 @@ static void bg_composite_fill(const struct xgpu_texture_description *description
 		else
 		{
 			source = bg_composite_scratch(composite, level,
-				level - 1 < rendered ? targets[level - 1]->texture : composite->scratch[level - 1]);
+				(rendered & (1UL << (level - 1))) ? targets[level - 1]->texture : composite->scratch[level - 1]);
 		}
 		if (!bg_composite_copy(bg_composite_level_framebuffer(composite, level), width, height, source, NULL))
 			return;

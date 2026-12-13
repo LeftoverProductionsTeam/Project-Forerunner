@@ -5480,7 +5480,7 @@ struct mip_composite
 	GLuint texture;
 	/* the levels last copied, and each one's target's texture and written
 	serial then */
-	unsigned long rendered_levels;
+	unsigned long rendered_mask;
 	GLuint level_sources[MIP_COMPOSITE_LEVELS];
 	unsigned long level_written[MIP_COMPOSITE_LEVELS];
 };
@@ -5547,11 +5547,11 @@ static void render_target_delete(struct render_target_entry *entry)
 	{
 		unsigned long level;
 
-		for (level = 0; level < composite->rendered_levels; level++)
+		for (level = 0; level < MIP_COMPOSITE_LEVELS; level++)
 		{
-			if (composite->level_sources[level] == entry->target.texture)
+			if ((composite->rendered_mask & (1UL << level)) && composite->level_sources[level] == entry->target.texture)
 			{
-				composite->rendered_levels = 0;
+				composite->rendered_mask = 0;
 				break;
 			}
 		}
@@ -5631,12 +5631,13 @@ static void copy_level_by_blit(GLuint source, GLuint destination, GLint level, G
 }
 #endif
 
-static GLuint mip_composite_get(const struct xgpu_texture_description *description, unsigned long data)
+static GLuint mip_composite_get(const struct xgpu_texture_description *description, unsigned long data, struct xgpu_render_target *first)
 {
 	struct mip_composite *composite;
 	struct xgpu_render_target *targets[MIP_COMPOSITE_LEVELS];
-	unsigned long level, rendered_levels = 0;
-	BOOL changed;
+	unsigned long level, rendered_mask = 0, dirty = 0;
+	if (!description->levels || description->levels > MIP_COMPOSITE_LEVELS)
+		return first->texture;
 
 	for (composite = mip_composites; composite; composite = composite->next)
 	{
@@ -5664,7 +5665,7 @@ static GLuint mip_composite_get(const struct xgpu_texture_description *descripti
 
 			glTexImage2D(GL_TEXTURE_2D, (GLint)level, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
 		}
-		composite->rendered_levels = ~0UL;
+		composite->rendered_mask = 0;
 		composite->next = mip_composites;
 		mip_composites = composite;
 	}
@@ -5673,28 +5674,33 @@ static GLuint mip_composite_get(const struct xgpu_texture_description *descripti
 		unsigned long width = description->width >> level ? description->width >> level : 1;
 		unsigned long height = description->height >> level ? description->height >> level : 1;
 		struct xgpu_render_target *target =
-			xgpu_render_target_find(data + xgpu_texture_level_offset(description, level));
+			level ? xgpu_render_target_find(data + xgpu_texture_level_offset(description, level)) : first;
 
 		if (!target || target->width != width || target->height != height ||
 			target->gl_width != width || target->gl_height != height)
-			break;
+		{
+			if (!level)
+				return first->texture;
+			continue;
+		}
 		targets[level] = target;
-		rendered_levels++;
+		rendered_mask |= 1UL << level;
+		if (!(composite->rendered_mask & (1UL << level)) ||
+			target->texture != composite->level_sources[level] ||
+			target->written != composite->level_written[level])
+			dirty |= 1UL << level;
 	}
-	changed = rendered_levels != composite->rendered_levels;
-	for (level = 0; level < rendered_levels && !changed; level++)
-	{
-		changed = targets[level]->texture != composite->level_sources[level] ||
-			targets[level]->written != composite->level_written[level];
-	}
-	if (!changed)
+	if (!dirty && rendered_mask == composite->rendered_mask)
 		return composite->texture;
-	composite->rendered_levels = rendered_levels;
-	for (level = 0; level < rendered_levels; level++)
+	for (level = 0; level < description->levels; level++)
 	{
-		struct xgpu_render_target *target = targets[level];
-		GLsizei width = (GLsizei)target->width, height = (GLsizei)target->height;
-
+		struct xgpu_render_target *target;
+		GLsizei width, height;
+		if (!(dirty & (1UL << level)))
+			continue;
+		target = targets[level];
+		width = (GLsizei)target->width;
+		height = (GLsizei)target->height;
 		composite->level_sources[level] = target->texture;
 		composite->level_written[level] = target->written;
 		render_target_resolve(target);
@@ -5715,13 +5721,25 @@ static GLuint mip_composite_get(const struct xgpu_texture_description *descripti
 #endif
 	}
 	glBindTexture(GL_TEXTURE_2D, composite->texture);
-	/* levels the game did not render come from the ones it did */
-	if (rendered_levels < description->levels)
+	/* As in OpenCE #813, a missing level does not invalidate authored
+	   levels below it. Limit generation to each gap in our composite. */
+	for (level = 1; level < description->levels; level++)
 	{
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, rendered_levels ? (GLint)rendered_levels - 1 : 0);
-		glGenerateMipmap(GL_TEXTURE_2D);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+		unsigned long base = level - 1;
+		if (rendered_mask & (1UL << level))
+			continue;
+		while (level + 1 < description->levels && !(rendered_mask & (1UL << (level + 1))))
+			level++;
+		if ((dirty & (1UL << base)) || rendered_mask != composite->rendered_mask)
+		{
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, (GLint)base);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)level);
+			glGenerateMipmap(GL_TEXTURE_2D);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)description->levels - 1);
+		}
 	}
+	composite->rendered_mask = rendered_mask;
 	xgpu_gl_state_invalidate();
 	return composite->texture;
 }
@@ -5864,7 +5882,7 @@ static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale
 				}
 				if (!description.linear && !description.cube_map && description.levels > 1 &&
 					target->width == description.width && target->height == description.height)
-					gl_texture = mip_composite_get(&description, texture->Data);
+					gl_texture = mip_composite_get(&description, texture->Data, target);
 				else
 					description.levels = 1;
 #ifdef HALO_BROWSER
