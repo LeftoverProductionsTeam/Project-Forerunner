@@ -319,6 +319,16 @@ manifests keep their own runtime pins.
 
 ## Island Warfare Conquest
 
+PC source following e144bfcd53 publishes all bound groups immediately
+after accepting the complete King state, including the initial snapshot.
+No new tags or protocol fields. The existing native C harness now runs
+the outer game state writer, King writer and reader with reduced fixture
+types. It rejects every undersized send, truncated receive and mismatched
+hill ID. A full snapshot restores contested capture, progress, ownership
+and remaining tickets without duplicate writes on replay. Ordinary King
+retains its base-state fallback. No live capacity failure has been observed.
+The full engine and a playable two-peer Spark fixture still need validation.
+
 Win64 f2e024009 adds optional native scenario outputs. Discover
 `mode.conquest_outputs.v1` under native_features and the binding details
 under custom_mode.conquest_outputs in --spark-authoring 1. Use mode

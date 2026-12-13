@@ -1633,7 +1633,10 @@ long game_engine_king_write_network_state(
 
 	long written = sizeof(king_globals);
 
-	if (size < written)
+	/* Conquest peers require the complete hill and ticket snapshot. Do
+	   not fall back to a single classic hill when capacity is limited. */
+	if (size < written || (conquest_active &&
+		(king_hill_count < 2 || size < written + (long)sizeof(extra_hills) + (long)sizeof(conquest))))
 		return 0;
 	csmemcpy(buffer, &king_globals, sizeof(king_globals));
 	/* port: Multi-Hill's other hills after it (a game of one hill sends
@@ -1650,8 +1653,6 @@ long game_engine_king_write_network_state(
 	written += sizeof(extra_hills);
 	if (conquest_active)
 	{
-		if (size < written + (long)sizeof(conquest))
-			return 0;
 		csmemcpy(buffer + written, &conquest, sizeof(conquest));
 		written += sizeof(conquest);
 	}
@@ -1825,6 +1826,10 @@ boolean game_engine_king_read_network_state(
 		hills_moved = TRUE;
 	king_hill_count = (short)(extra_hills.hill_count + 1);
 	king_hills_to_globals();
+	/* Apply the accepted scores and zones together for scripts that
+	   run before the next local King update, including late join. */
+	if (conquest_active)
+		conquest_publish();
 	if (hills_moved && !first)
 		game_engine_play_multiplayer_sound(_multiplayer_sound_hill_move);
 	return TRUE;

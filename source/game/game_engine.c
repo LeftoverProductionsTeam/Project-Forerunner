@@ -12207,7 +12207,12 @@ long game_engine_write_network_state(
 	case game_engine_slayer: written = infection_enabled() ? infection_write_network_state(buffer, size) :
 		game_engine_slayer_write_network_state(buffer, size); break;
 	case game_engine_oddball: written = game_engine_oddball_write_network_state(buffer, size); break;
-	case game_engine_king: written = game_engine_king_write_network_state(buffer, size); break;
+	case game_engine_king:
+		written = game_engine_king_write_network_state(buffer, size);
+		/* A postgame prefix alone is not a valid King snapshot. */
+		if (!written)
+			return 0;
+		break;
 	case game_engine_race: written = game_engine_race_write_network_state(buffer, size); break;
 #ifdef HALO_GAME_BROWSER
 	case game_engine_bomb: written = game_engine_bomb_write_network_state(buffer, size); break;

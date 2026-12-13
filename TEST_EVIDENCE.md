@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## PC Conquest snapshot boundary
+
+The focused tools/test_conquest_outputs.py harness first reproduced a
+partial King result when only the base state fit. The outer writer still
+returned a postgame prefix after King rejected an undersized buffer.
+Both cases now return zero. Full state, first join, repeat, wrong hill ID
+and truncation checks passed with extracted production functions and stub
+device groups. No change to ticket, capture or wire format. This does
+not establish live Conquest or remote-region reunion.
+
 ## PC baseline verification, 2026-12-13
 
 Installed Win64 0.9.1-dev from 998a0448f7. Both Latest executables SHA-256

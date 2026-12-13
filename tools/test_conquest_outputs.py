@@ -13,8 +13,11 @@ def test_conquest_outputs(tmp_path):
     if not cc:
         pytest.skip("clang required")
     src = (Path(__file__).resolve().parents[1] / "source/game/game_engine_king.c").read_text()
+    engine = (Path(__file__).resolve().parents[1] / "source/game/game_engine.c").read_text()
     code = r'''
-#include <assert.h>
+#include <stdlib.h>
+/* Report failures without opening a Windows CRT dialog. */
+#define assert(x) do { if (!(x)) { fprintf(stderr,"%s\n",#x); exit(1); } } while (0)
 #include <stdio.h>
 #include <string.h>
 #define NONE -1
@@ -25,8 +28,20 @@ def test_conquest_outputs(tmp_path):
 typedef float real;
 typedef int boolean;
 static int king_hill_count = 2, writes, lookups, errors;
-static struct {long hill_id;} king_hills[]={{17},{9}};
-static struct {int score[2];} king_globals;
+typedef unsigned char byte;
+#define FALSE 0
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define VALID_INDEX(i,n) ((i)>=0 && (i)<(n))
+#define csmemcpy memcpy
+#define csmemset memset
+#define king_hill_uncontrolled 0
+#define find_hill(h) assert(0)
+#define king_client_score_sounds(...) assert(0)
+#define game_engine_play_multiplayer_sound(...) assert(0)
+static struct king_hill {long hill_id, hill_previous_controller, hill_state;} king_hills[5]={{17},{9}};
+static struct king_globals {long score[2], score_tick[2], hill_id, hill_timer;} king_globals;
+static void king_hills_to_globals(void){king_globals.hill_id=king_hills[0].hill_id;}
+static boolean conquest_active=TRUE;
 static float values[7];
 #define error(...) errors++
 static boolean device_group_find_named(const char *name,short *group) {
@@ -38,11 +53,23 @@ static boolean device_group_find_named(const char *name,short *group) {
 }
 static float device_group_get_value(short i){assert(i>=0 && i<7);return values[i];}
 static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;}
-''' + src[src.index("struct conquest_zone\n"):src.index("\n};",src.index("struct conquest_network_state\n"))+3] + r'''
+''' + src[src.index("struct king_extra_hills_network_state\n"):src.index("\n};",src.index("struct conquest_network_state\n"))+3] + r'''
 static struct conquest_network_state conquest;
 ''' + src[src.index("static struct\n{\n\tshort owner["):src.index("static short conquest_group")] + "\n".join(
         function(src, name) for name in ("conquest_group", "conquest_write", "conquest_publish",
-                                        "conquest_update_zone")) + r'''
+                                        "conquest_update_zone", "game_engine_king_write_network_state",
+                                        "game_engine_king_read_network_state")) + r'''
+enum {game_engine_ctf, game_engine_slayer, game_engine_oddball, game_engine_king, game_engine_race};
+static struct {long postgame_state;} game_engine_globals;
+#define game_engine 1
+#define game_engine_get_type() game_engine_king
+#define game_engine_ctf_write_network_state(a,b) 0
+#define infection_enabled() 0
+#define infection_write_network_state(a,b) 0
+#define game_engine_slayer_write_network_state(a,b) 0
+#define game_engine_oddball_write_network_state(a,b) 0
+#define game_engine_race_write_network_state(a,b) 0
+''' + function(engine, "game_engine_write_network_state") + r'''
 static void hold(int occupants) {
     for(int i=0;i<CONQUEST_CAPTURE_TIME;i++) {
         conquest_update_zone(&conquest.zones[0],occupants);
@@ -77,17 +104,40 @@ int main(void) {
     king_globals.score[1]=100;
     conquest_publish();
     assert(values[3]==0 && values[4]==.75f);
-    /* Apply the same state to a fresh peer, then publish it unchanged. */
+    /* Pass a real King payload through the production writer and reader.
+       An undersized send must never advertise a partial Conquest state. */
+    byte wire[sizeof(king_globals)+sizeof(struct king_extra_hills_network_state)+sizeof(conquest)];
+    king_hills_to_globals();
+    conquest.zones[1].owner=conquest.zones[1].contender=NONE;
+    for(int i=0;i<75;i++) conquest_update_zone(&conquest.zones[0],1);
+    conquest_update_zone(&conquest.zones[0],3);
+    for(long size=0;size<(long)sizeof(wire);size++)
+        assert(game_engine_king_write_network_state(wire,size)==0);
+    byte packet[sizeof(long)+sizeof(wire)];
+    for(long size=0;size<(long)sizeof(packet);size++)
+        assert(game_engine_write_network_state(packet,size)==0);
+    assert(game_engine_write_network_state(packet,sizeof(packet))==sizeof(packet));
+    memcpy(wire,packet+sizeof(long),sizeof(wire));
+    memset(&conquest,0,sizeof(conquest));
+    memset(&king_globals,0,sizeof(king_globals));
     memset(values,0,sizeof(values));
     conquest_outputs.bound=0;
     writes=0;
-    conquest_publish();
-    conquest_publish();
-    assert(writes==2 && values[1]==1 && values[4]==.75f);
+    assert(!game_engine_king_read_network_state(wire,sizeof(wire)-1,TRUE));
+    king_hills[1].hill_id=12;
+    assert(!game_engine_king_read_network_state(wire,sizeof(wire),TRUE));
+    assert(!writes && !king_globals.score[0] && !conquest_outputs.bound);
+    king_hills[1].hill_id=9;
+    assert(game_engine_king_read_network_state(wire,sizeof(wire),TRUE));
+    assert(writes==4 && values[1]==1 && values[2]==1 && values[4]==.75f && values[5]==.5f);
+    assert(game_engine_king_read_network_state(wire,sizeof(wire),FALSE));
+    assert(writes==4);
+    conquest_active=FALSE;
+    assert(game_engine_king_write_network_state(wire,sizeof(king_globals))==sizeof(king_globals));
 }
 '''
     source = tmp_path / "signals.c"
     binary = tmp_path / ("signals.exe" if os.name == "nt" else "signals")
     source.write_text(code)
-    subprocess.run([cc, "-std=c11", str(source), "-o", str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
+    subprocess.run([cc, "-std=c11", str(source), "-o", str(binary)], check=True, timeout=15)
+    subprocess.run([str(binary)], check=True, timeout=10)
