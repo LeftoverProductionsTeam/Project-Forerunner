@@ -2827,6 +2827,8 @@ int main(int argc,char **argv)
    strcpy(authored_groups[11].name,"extraction_spirit_boarded");
    device_groups[10].actual_value=device_groups[11].actual_value=1.f;
    if(!strncmp(case_name,"transport-boarded-squad-call",28)) {
+    if(!strcmp(case_name,"transport-boarded-squad-call-mission"))
+     strcpy(authored_groups[8].name,"extraction_squad_01_ready");
     scenario.object_names.count=11;
     for(a=5;a<9;a++)names[a].name[0]=0;
     for(a=0;a<2;a++) {
@@ -3624,6 +3626,10 @@ int main(int argc,char **argv)
     loot=pickup(0,1);guest_loot=pickup(1,2);
     units[0].object.position.x=dropships[0].object.position.x=20.f;
     units[1].object.position.x=recall?0.f:20.f;
+    if(!strcmp(case_name,"transport-boarded-squad-call-mission")) {
+     CHECK(extraction.squads[0].ready_group==8,"Pelican mission missing readiness binding");
+     device_groups[8].actual_value=1.f;
+    }
     touch(1,0);
     CHECK(run(0)->phase==_extraction_activating&&control_updates[1]==1,"one native call did not start");
     CHECK(run(1)->phase==(other_squad||recall?_extraction_deployed:_extraction_activating),"call missed its own squadmate or reached another operation");
@@ -3665,6 +3671,16 @@ int main(int argc,char **argv)
      "both passengers did not physically return and bank");
     CHECK(!weapon_try_and_get(loot)&&!weapon_try_and_get(guest_loot)&&run(0)->gear.record.count==1&&run(1)->gear.record.count==1,
      "shared request did not settle each player's own gear exactly once");
+    if(!strcmp(case_name,"transport-boarded-squad-call-mission")) {
+     advance(2);
+     for(int rider=0;rider<2;rider++) {
+      struct extraction_run *r=run(rider);
+      CHECK(r->report.ready&&r->report.mission&&r->report.paid==50&&r->gear.record.credits==50&&
+       r->gear.record.completed_operations==1&&r->gear.record.extractions==1,
+       "occupied Pelican did not settle each mission once");
+     }
+     CHECK(strstr(last_remote_notice,"MISSION COMPLETE")&&strstr(last_remote_notice,"+50 cr"),"guest lost personal receipt");
+    }
     extraction_reset();return 0;
    }
    if(!strcmp(case_name,"transport-boarded-returned-crew")) {

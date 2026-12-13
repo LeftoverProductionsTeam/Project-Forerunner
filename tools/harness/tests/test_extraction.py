@@ -329,7 +329,7 @@ def test_native_squad_negative_control(before, after, case):
     'transport-boarded-forced-exit',
     'transport-boarded-squad-field', 'transport-boarded-squad-hub',
     'transport-boarded-squad-wait', 'transport-boarded-squad-mixed',
-    'transport-boarded-squad-stale', 'transport-boarded-squad-call',
+    'transport-boarded-squad-stale', 'transport-boarded-squad-call', 'transport-boarded-squad-call-mission',
     'transport-boarded-squad-call-isolated', 'transport-boarded-squad-call-leaves',
     'transport-boarded-squad-call-recall',
 ])
