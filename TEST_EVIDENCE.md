@@ -1,5 +1,47 @@
 # Forerunner test evidence
 
+## PC candidate and retained regional reunion, 2026-12-13
+
+Guarded incremental Win64 build with two workers, source 73786afdee,
+SHA-256 c58aaf5489f534ee3a948ad31d6d68967d9ec9fcffb3b6cbd2abe05c1d01b1a8.
+Native discovery reported 37 features. The candidate admitted all three
+installed pairs from the PC baseline table as Extraction, zombieSurvival
+and firefight respectively. These are preflight results.
+
+Reanalysed existing same-PC LAN host and guest logs for Death Island
+driver 504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181,
+no mode. For each host switch 5 transfer from BSP 3 back to 0, compare
+net_compare paired samples before the next departure. First shared tick
+means both bodies present on both peers. Distances are in world units.
+
+| Private run | Walker | Return ticks | First shared ticks | Both present | Max difference |
+|---|---|---|---|---:|---:|
+| pc-seam-998a | host | 365 676 985 1294 1606 | 390 690 990 1320 1620 | 21/21 | 0.104 |
+| pc-seam-998a-prep64 | guest | 374 688 999 1309 1621 | 390 720 1021 1320 1650 | 18/19 | 0.150 |
+| pc-seam-bgfx-prep64 | host | 367 676 987 1298 1608 | 390 690 990 1320 1620 | 21/21 | 0.103 |
+
+All 15 pedestrian returns eventually reunited. At tick 690 after the guest
+returned at 688, the guest lacked the host body. It was present at 720.
+An absent unit index alone cannot establish death. All 60 samples with
+both bodies agreed on teams, health, shields, scores, deaths, weapons,
+rounds, grenades and riding state. Equipment and damage stayed constant.
+Roughly one-second sampling cannot establish immediate visibility. These
+older binaries and this route leave current-build combat, vehicle transfers,
+independent computers and scale open.
+
+The log comparator previously reported a three-second absence at tick
+150 for separate misses at seconds 5, 9 and 13. A later continuous absence
+at 13–15 was dated to the first miss as well. Both regression cases failed
+before the correction. Seven focused checks passed after clearing streaks
+for fields absent from the next comparison. The same three log pairs
+retained identical metrics and six divergence reports each with three
+seconds skipped. The generic comparator still counts nonresident units
+as alive-state differences. No tolerance was changed.
+
+Admission at 38% GPU with 9363 MiB VRAM free held the graphical pass.
+No new timing result or installation. Both Latest hashes, config and the
+Previous executable matched the pre-build values.
+
 ## PC Conquest snapshot boundary
 
 The focused tools/test_conquest_outputs.py harness first reproduced a

@@ -279,6 +279,9 @@ def compare_pair(host, client, tolerances, skip_seconds):
             continue
         figures["seconds"] += 1
         found = []
+        # Only fields compared on consecutive samples can sustain a streak.
+        # A roster reunion, respawn or weapon swap can remove a check entirely.
+        compared = set()
         players = sorted(set(host_sample["players"]) | set(client_sample["players"]))
         for index in players:
             h = host_sample["players"].get(index)
@@ -327,11 +330,15 @@ def compare_pair(host, client, tolerances, skip_seconds):
                 key = (index, field)
                 if bad:
                     figures["mismatches"][field] = figures["mismatches"].get(field, 0) + 1
+                compared.add(key)
                 count = streaks.note(key, bad, host_tick, detail)
                 if count == allowed:
                     first_tick, first_detail = streaks.first[key]
                     found.append({"player": index, "field": field, "tick": first_tick,
                                   "detail": first_detail, "seconds": count})
+        for key in streaks.counts.keys() - compared:
+            del streaks.counts[key]
+            streaks.first.pop(key, None)
         divergences.extend(found)
     return divergences, figures
 

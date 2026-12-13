@@ -77,6 +77,16 @@ def test_sparse_matching_seconds_cannot_pass(tmp_path, one_match):
     assert any("seconds matched between peers" in problem for problem in result["problems"])
 
 
+@pytest.mark.parametrize("missing", [{5, 9, 13}, {5, 9, 13, 14, 15}])
+def test_reappearing_player_breaks_absence_streak(tmp_path, missing):
+    host, client = write_logs(tmp_path, client_player_1=lambda second:
+        "" if second in missing else player(1, -second * 2.0, machine=1))
+    result = judge(host, client, persist=3)
+    assert result["figures"]["mismatches"]["present"] == len(missing)
+    assert [(d["field"], d["tick"]) for d in result["divergences"]] == (
+        [("present", 13 * net_compare.TICKS_PER_SECOND)] if 15 in missing else [])
+
+
 def test_position_apart(tmp_path):
     result = judge(*write_logs(tmp_path, client_shift=2.5))
     first = result["divergences"][0]

@@ -36,7 +36,11 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
 supersede prior launcher and selection notes. The ten capability rows below
 remain scoped to their recorded builds. Historical checkpoints do not
-certify the integrated runtime. New browser messages need a native build.
+certify the integrated runtime. The [73786afdee build and LAN review](TEST_EVIDENCE.md#pc-candidate-and-retained-regional-reunion-2026-12-13)
+include a successful native build with the browser changes, installed
+pair preflight and 15 eventual pedestrian reunions on earlier binaries.
+One early sample lacked the remote body. Immediate visibility, combat
+and current candidate gameplay remain open.
 Guarded update and private export launch still need ordinary gameplay.
 The PC release gate includes frame stability, distant peer reunion,
 settlement, campaign completion, creator-authored rules and editor round
