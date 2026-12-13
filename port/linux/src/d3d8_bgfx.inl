@@ -3691,7 +3691,7 @@ static void bg_bind_textures(struct nv2a_pixel_shader_key *key, float texture_sc
 		}
 		bg_stage_textures[stage].handle = handle;
 		bg_stage_textures[stage].flags = bg_sampler_flags(stage, mipmapped, hires,
-			key->sampler_type[stage] == _xgpu_sampler_2d);
+			key->sampler_type[stage] == _xgpu_sampler_2d && description.format != D3DFMT_P8);
 	}
 }
 
