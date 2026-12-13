@@ -785,6 +785,8 @@ class ResourceWatch:
     def __init__(self, cwd, operation):
         self.lease = intensive_lease(operation)
         self.graphics = operation != "build"
+        self.update_smoke = operation == "update smoke"
+        self.min_vram = None
         destination = Path(cwd or ".").resolve()
         while not destination.exists() and destination.parent != destination:
             destination = destination.parent
@@ -805,6 +807,14 @@ class ResourceWatch:
                         time.sleep(1)
                     sample = resource_sample(self.paths, graphics=self.graphics)
                     pressure = resource_pressure(sample, admission=True, graphics=self.graphics)
+                    # Retry transient load before choosing a renderer. Only
+                    # updater simulation can use the null renderer.
+                    if self.update_smoke and pressure and (pressure != "busy" or attempt == 2):
+                        if not resource_pressure(sample, admission=True, graphics=False):
+                            self.graphics = False
+                            print("Update using native headless simulation due to GPU load or VRAM. "
+                                  "Graphics unverified.", file=sys.stderr, flush=True)
+                            pressure = None
                     if pressure != "busy":
                         break
             except (ValueError, subprocess.SubprocessError) as error:
@@ -821,10 +831,13 @@ class ResourceWatch:
     def monitor(self):
         busy = 0
         try:
-            while not self.done.wait(4):
+            while not self.done.wait(1 if self.update_smoke else 4):
                 if time.monotonic() >= self.deadline:
                     raise OSError("session deadline reached")
                 sample = resource_sample(self.paths, graphics=self.graphics)
+                if self.update_smoke and self.graphics:
+                    free = sample["vram"]
+                    self.min_vram = free if self.min_vram is None else min(self.min_vram, free)
                 pressure = resource_pressure(sample, graphics=self.graphics)
                 busy = busy + 1 if pressure == "busy" else 0
                 if pressure and (pressure != "busy" or busy >= 3):
@@ -845,6 +858,8 @@ class ResourceWatch:
         self.done.set()
         try:
             self.thread.join()
+            if self.min_vram is not None:
+                print(f"Update smoke minimum sampled VRAM free: {self.min_vram} MiB", file=sys.stderr)
         finally:
             self.lease.__exit__(None, None, None)
         if self.reason:
@@ -872,7 +887,7 @@ def qa_batch(destination, operation):
     session.begin()
     _session = session
     try:
-        yield
+        yield session
     finally:
         try:
             stop_all()

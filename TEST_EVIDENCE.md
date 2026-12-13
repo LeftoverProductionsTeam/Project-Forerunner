@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## PC Latest dd0104adc
+
+2026-12-13. Two-worker Windows64 incremental build under the shared
+Spark lease after the desktop job released it. CPU admission reported
+13,293 MiB RAM, 17,156 MiB commit, 511,310 MiB minimum free disk and
+6 ms scheduling delay. The native updater selected headless simulation
+at 70% GPU, 2,739 MiB free VRAM. No changes to Windows or user applications.
+All three installed map and sidecar hashes matched the PC baseline table.
+Each loaded in isolation, completed the 150-tick marker and returned 0
+without detected errors. Elapsed times were 30.62 s for MegaWorld supply,
+30.49 s for restored Zombie and 30.53 s for the enhanced kit.
+
+Post-install discovery reported Windows x64 0.9.1-dev dd0104ad, 37 features
+and all three pairs. Latest/forerunner.exe and Latest/halo.exe both matched
+the tested binary SHA-256
+ec1c4a775a43435d1bb9c1265f486ccfd677618d699d68dfe91bf666163f740d.
+Latest/config.toml and Previous/halo.exe matched their pre-update hashes.
+Focused updater and smoke tests passed 21/21. The earlier focused cleanup
+and guard set passed 16/16 with overlap. Keep graphics, pacing and full
+multiplayer gameplay open. Do not attribute earlier timings to this binary.
+
 ## PC candidate and retained regional reunion, 2026-12-13
 
 Guarded incremental Win64 build with two workers, source 73786afdee,
@@ -110,13 +131,26 @@ do not participate. Interactive user sessions are never cleanup targets.
 | Metric | Admit | Stop managed QA |
 |---|---:|---:|
 | Physical RAM and commit available, each | ≥8 GiB | <5 GiB |
-| VRAM free | ≥4 GiB | <2 GiB |
+| VRAM free, graphics | ≥4 GiB | <2 GiB |
 | Free space on project, destination and temporary volumes | ≥12 GiB | <8 GiB |
-| CPU busy | <65% | ≥90% for three readings |
-| GPU busy | <35% | ≥95% for three readings |
+| CPU busy | Pause on three readings ≥90% | ≥90% for three readings |
+| GPU busy, graphical jobs only | Pause on three readings ≥95% | ≥95% for three readings |
+| Scheduler wake delay | Pause on three readings ≥500 ms late | ≥500 ms late for three readings |
 
-The watchdog waits four seconds between samples. Missing GPU telemetry
-fails closed. This PC uses NVIDIA SMI. Managed runs use below-normal
+Updated by dd0104adc. CPU builds skip GPU telemetry and the VRAM floor.
+Graphical QA checks both. If only GPU headroom prevents startup, the
+updater explicitly selects the native null renderer before launching.
+It still checks the cache and sidecar, startup, 150 ticks of simulation,
+diagnostics and clean exit. That result excludes graphics acceptance.
+Renderer tests and stress jobs cannot select this fallback.
+A low memory, commit, VRAM or disk reading stops the applicable job
+immediately. For utilization and scheduling, three successive busy
+samples block a launch or stop the job. Admission takes extra samples
+one second apart only on contention. Wake delay measures oversleep
+on the 400 ms CPU sample as a proxy for responsiveness.
+The watchdog waits one second between updater samples and four seconds
+otherwise. Missing GPU telemetry
+fails closed for graphical QA. This PC uses NVIDIA SMI. Managed runs use below-normal
 Windows job priority, up to four compiler workers and 15 minutes for
 builds or 10 minutes for gameplay batches, with shorter client limits.
 Pressure ends owned jobs and prevents new launches. Retain incomplete

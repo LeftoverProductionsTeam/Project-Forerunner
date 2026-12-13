@@ -376,7 +376,7 @@ def verify_and_install_windows64(root):
     maps = installed_acceptance_maps(current)
     require_idle_playtest(current)
     with ExitStack() as cleanup:
-        with qa_batch(root, "update smoke"), scratch_admission(root, 2 * GIB):
+        with qa_batch(root, "update smoke") as watch, scratch_admission(root, 2 * GIB):
             stage = Path(cleanup.enter_context(TemporaryDirectory(prefix="update-latest-", dir=build)))
             data = stage / "data"
             (data / "maps").mkdir(parents=True)
@@ -414,7 +414,8 @@ def verify_and_install_windows64(root):
             scratch.mkdir(parents=True)
             args = SimpleNamespace(executable=stage / "halo.exe", data_root=data,
                                    output=output, scratch=scratch, maps=maps,
-                                   seconds=30, port=23251, writer=None)
+                                   seconds=30, port=23251, writer=None,
+                                   headless=watch is not None and not watch.graphics)
             if run_smoke(args):
                 raise RuntimeError("Native startup checks failed. See diagnostics above.")
             if installed_acceptance_maps(current) != maps or validate_installed_pairs(

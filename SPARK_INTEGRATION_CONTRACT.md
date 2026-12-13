@@ -16,8 +16,11 @@ No separate coordination service or repeated cross-project polling/builds.
 From `D:\Project Forerunner`, run
 `python tools\forerunner_playtest.py --check-installed` to compare both
 executable hashes and read the installed native map and mode identities.
-[Installed verification](TEST_EVIDENCE.md#pc-baseline-verification-2026-12-13)
-covers the integrated supply map and both Zombie exports.
+[Installed verification](TEST_EVIDENCE.md#pc-latest-dd0104adc)
+covers the integrated supply map and both Zombie exports on dd0104adc.
+The updater reports null_renderer for headless native simulation.
+Keep GPU approval separate. The shared lease is unchanged. CPU builds
+skip GPU admission and graphics tests retain the VRAM reserve.
 
 Drag a new paired map or its sidecar onto
 [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).

@@ -530,6 +530,37 @@ def test_background_gpu_and_transient_peak(idle_pc, monkeypatch, operation):
     assert not idle_pc.exists()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
+@pytest.mark.parametrize("samples, reason", [
+    ([dict(SAFE, gpu=99)] * 3, "busy"),
+    ([dict(SAFE, wake_lag_ms=501)] * 3, "busy"),
+    ([dict(SAFE, gpu=99), dict(SAFE, vram=512)], "vram"),
+])
+def test_sustained_contention_releases_slot(idle_pc, monkeypatch, samples, reason):
+    readings = iter(samples)
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: next(readings))
+    monkeypatch.setattr(net_compare.time, "sleep", lambda seconds: None)
+    with pytest.raises(OSError, match=reason):
+        with net_compare.qa_batch(idle_pc.parent, "benchmark"):
+            pytest.fail("unsafe job admitted")
+    assert not idle_pc.exists() and not net_compare.RUNNING
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
+def test_update_switches_to_simulation_before_launch(idle_pc, monkeypatch):
+    sample = dict(SAFE, vram=2700, gpu=77)
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: sample)
+    with net_compare.qa_batch(idle_pc.parent, "update smoke") as watch:
+        assert not watch.graphics
+    with pytest.raises(OSError, match="vram"):
+        with net_compare.qa_batch(idle_pc.parent, "render"):
+            pytest.fail("render check silently downgraded")
+    sample["ram"] = 1024
+    with pytest.raises(OSError, match="ram"):
+        with net_compare.qa_batch(idle_pc.parent, "update smoke"):
+            pytest.fail("low memory ignored")
+
+
 def test_cpu_build_headroom():
     cpu_only = dict(cpu=40, ram=8192, commit=8192, disk=12288)
     check = net_compare.resource_pressure

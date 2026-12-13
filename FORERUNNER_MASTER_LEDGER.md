@@ -31,8 +31,8 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
-**PC release decision, 2026-12-13.** Retain 998a0448f7. The
-[installed identity and regression record](TEST_EVIDENCE.md#pc-baseline-verification-2026-12-13)
+**PC release decision, 2026-12-13.** Installed dd0104adc after three native headless checks. The
+[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-dd0104adc)
 and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
 supersede prior launcher and selection notes. The ten capability rows below
 remain scoped to their recorded builds. Historical checkpoints do not
@@ -41,7 +41,7 @@ include a successful native build with the browser changes, installed
 pair preflight and 15 eventual pedestrian reunions on earlier binaries.
 One early sample lacked the remote body. Immediate visibility, combat
 and current candidate gameplay remain open.
-Guarded update and private export launch still need ordinary gameplay.
+The guarded update passed. Private export launch still needs ordinary gameplay.
 The PC release gate includes frame stability, distant peer reunion,
 settlement, campaign completion, creator-authored rules and editor round
 trips. Keep the [external checks](KNOWN_LIMITATIONS.md#owner-verification)

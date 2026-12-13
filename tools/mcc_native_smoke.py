@@ -64,6 +64,8 @@ def run_case(args, name, binary):
                HALO_NET_JOIN_FROM_CLIPBOARD="0", HALO_UPDATE_AUTO="0", HALO_UPDATE_ANSWER="never",
                HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no",
                HALO_CONSOLE_LOG="all", HALO_TELNET_CONSOLE="1", HALO_TELNET_CONSOLE_PORT=str(args.port))
+    if getattr(args, "headless", False):
+        env.update(HALO_NULL_RENDERER="1", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     transcript = ""
     process = connection = None
     def trace():
@@ -126,6 +128,7 @@ def run_case(args, name, binary):
         (output / "console.log").write_text(transcript, encoding="utf-8")
     diagnostics = trace() + (output / "stderr.log").read_text(errors="replace")
     result = check_result(diagnostics, transcript, marker, name, process.returncode)
+    result["null_renderer"] = env["HALO_NULL_RENDERER"] == "1"
     result["elapsed_seconds"] = round(time.monotonic() - started, 2)
     result["executable_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
     (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
