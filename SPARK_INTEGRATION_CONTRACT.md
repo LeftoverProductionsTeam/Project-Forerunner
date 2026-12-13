@@ -16,8 +16,8 @@ No separate coordination service or repeated cross-project polling/builds.
 From `D:\Project Forerunner`, run
 `python tools\forerunner_playtest.py --check-installed` to compare both
 executable hashes and read the installed native map and mode identities.
-[Installed verification](TEST_EVIDENCE.md#pc-latest-84d7afae)
-covers the integrated supply map and both Zombie exports on 84d7afae.
+[Installed verification](TEST_EVIDENCE.md#pc-latest-2fececc3)
+covers the integrated supply map and both Zombie exports on 2fececc3.
 The updater reports null_renderer for headless native simulation.
 Keep GPU approval separate. The shared lease is unchanged. CPU builds
 skip GPU admission. Graphical QA uses [measured per-workload headroom](TEST_EVIDENCE.md#windows-graphical-qa-calibration).
@@ -33,7 +33,22 @@ objective readiness, call phase, volume and live control again on use.
 The hover instruction follows the existing field transfer binding. No
 new marker or mode key is needed. Paid transport remains separate.
 
-For a lighting check, load the selected map first. The capture is one-shot.
+For a standalone Spark CE609 multiplayer lighting rebuild with no mode file,
+run the following from the Forerunner root. The example uses the private
+8b21e2c9 export. Select gl, d3d11 or vulkan. Use --installed for Latest.
+
+```powershell
+python tools/forerunner_playtest.py --installed --spark-map "playtest-data/spark-gpu-8b21e2c9/longest.map" --check-lighting --renderer vulkan
+```
+
+This starts a 65-second local Slayer check with scripted movement, capped
+at 30 FPS and 640×480. Inspect launch.json for cache, resource bank and
+executable hashes. In result.json verify selectedCeTagsLoaded, lastPlayerTick,
+framesAfterWarmup, lighting.scene and each page's rgba8Sha256 against
+the decoded authored page. No synthetic receipt is created. A supplied
+mode or adjacent mode must still pass full validation. A standalone check
+never certifies a custom gametype. For an interactive paired lighting check,
+load the selected map first. The capture is one-shot.
 The launcher checks the captured BSP map name, including the CE @ce suffix,
 and both native logs. Inspect lighting.completeFrames in result.json for
 complete native screenshots. Compare the actual images and page hashes
@@ -338,6 +353,20 @@ This supersedes older installed identity notes only. Private launch
 manifests keep their own runtime pins.
 
 ## Island Warfare Conquest
+
+Win64 2fececc3 exposes optional input mode.conquest_locks.v1 through
+custom_mode.conquest_outputs.lock_input. Add the feature to
+requiredNativeFeatures on a multiplayer receipt. In a gs_conquest Team
+King scenario add a unique device group such as gs_hill_17_locked.
+Start it at 1 to gate hill 17, and use native device_group_set to set
+it to 0 when the preceding objective completes. The host samples the
+group at scoring ticks. Values at least 0.5 freeze capture and decay,
+retain ownership and exclude the hill from the ticket difference.
+The contested signal still follows simultaneous occupation. Below 0.5
+or without a binding the hill scores normally. Duplicate lookup fails
+with a diagnostic and no lock. Existing King snapshots carry results.
+No new network messages. Native code and offline custom receipt checks
+passed. A live authored match still needs verification.
 
 PC source following e144bfcd53 publishes all bound groups immediately
 after accepting the complete King state, including the initial snapshot.

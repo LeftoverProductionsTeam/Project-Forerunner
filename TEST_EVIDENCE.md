@@ -1,5 +1,94 @@
 # Forerunner test evidence
 
+## PC Latest 2fececc3
+
+Windows x64 0.9.1-dev, runtime source 2fececc37. Both installed names
+match SHA-256 0b44639617d7bddc8a1573fb0da711e802503d28405213b43dbbd20224faa4ec.
+Native discovery returned 38 features including mode.conquest_locks.v1.
+The guarded updater rendered each map to its 150-tick check and exited
+normally. All three map and mode hashes were checked again after installation.
+
+| Map | Cache / mode SHA-256 prefixes | Seconds |
+|---|---|---:|
+| megaworld_19_extraction_supply | c0837526 / 3ebc17a6 | 30.84 |
+| zombie_apocalypse_restored | 941c55ae / 10ff8461 | 30.76 |
+| zombie_apocalypse_enhanced_kit | 4f916e2b / 710d7ada | 30.70 |
+
+Previous/halo.exe and Latest/config.toml hashes were unchanged. Installed
+smoke used isolated saves. This does not qualify a 1.0 feature freeze.
+
+Spark multi-page evidence on earlier 84d7afae only. Receipt
+GuiltySpark-QA-d49eb02588bf/prisoner-light-edca1b/acceptance.json,
+SHA-256 1fca89f0836536b6774c1ecb1a4566e1c59d5e62a5d2dde61d7859b33542efdd,
+records CE609 cache b7ae2158284af0eff2c3f9467ec803209d9c92d0ef820dcb70510784aa070c86.
+Two edited 256×256 pages e5c50451-0 and e5c50451-1 read back with zero
+errors on D3D11, Vulkan and GL. Keep this separate from the current
+single-page run and multi-region visual acceptance.
+
+## PC regional guest traversal 2fececc3
+
+Private playtest-data/pc-seam-2fececc3-1797161032. Both staged peers matched
+0b44639617d7bddc8a1573fb0da711e802503d28405213b43dbbd20224faa4ec
+and loaded megaworld_death_island_driver on Vulkan, exact private map
+504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181.
+Same PC, 1280×720, 60 FPS cap, hidden clients. Native scripted mouse and
+movement keys drove the guest from (-207.783,496.712) at yaw -69.
+The first attempt used the other spawn, missed the path and is excluded.
+
+Through tick 2400 the host recorded 17 transfers, 0 to 3 and back eight
+times then outbound again. The host held masks 1 and 9, the guest 1 and 8.
+On the guest the remote host body was absent in 34 samples during separation
+and present by the first logged sample after all eight returns (ticks 420,
+660, 930, 1110, 1380, 1650, 1890, 2160). This is one-second sampling.
+The host never reported the stationary player dead. Over 80 paired local
+tick labels the moving guest's maximum XY difference was 0.2251 at 1500.
+This comparison includes prediction and sample timing. It does not verify
+immediate replication, combat, occupied vehicles or independent computers.
+
+| Seconds [5,77) | FPS | 1% low | P95 ms | P99 ms | Worst ms |
+|---|---:|---:|---:|---:|---:|
+| Stationary host | 60.00 | 58.05 | 16.743 | 17.036 | 17.843 |
+| Moving guest | 59.97 | 53.31 | 16.690 | 17.058 | 37.267 |
+
+Peak desktop VRAM delta 1045 MiB. Guest worst from second 15 was 25.411 ms.
+This reversed the driving role from the 998a0448 host baseline. It does
+not establish a fix for the earlier 92.43 ms cold crossing.
+
+## PC creator candidate 2fececc3
+
+Native Conquest fixture passed locked and unlocked scoring, absence of
+a binding, contest updates, snapshot and replay. Seven compiled-discovery
+and launcher checks passed including custom mode admission and rejection
+outside multiplayer. A campaign fixture cannot require Conquest locks.
+Live Team King on a corresponding authored scenario remains open.
+
+Spark 8b21e2c9 Longest CE609 cache SHA-256
+9772a16daf3c426b6c3946e30aeec9de27520a10ac5017972ec7b34359e4bda5
+ran through the standalone launcher with a local scripted player. All
+three runs reached tick 1680. BSP 0 page e4c50351-0, 256×256, nine
+material ranges matched the earlier decoded RGBA8 digest
+320b7e9688e9fbc50d241f2c9a311577155c5954db1562b4d1698f99e7313290.
+Each candidate's six sampled periodic frames after frame zero contained
+nonblack pixels. Sampling does not rule out shorter visual faults.
+
+Desktop 640×480, 30 FPS cap, first five map seconds excluded. Frame
+statistics use the existing bench summarizer. The moving bot followed
+different paths. These are functional timings, not throughput comparisons.
+
+| Runtime and backend | Frames | FPS | 1% low | P95 ms | P99 ms | Worst ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 84d7afae Vulkan | 1550 | 30.00 | 29.31 | 33.336 | 33.340 | 43.989 |
+| 2fececc3 Vulkan | 1549 | 30.00 | 29.98 | 33.337 | 33.340 | 33.423 |
+| 2fececc3 D3D11 | 1546 | 30.00 | 29.96 | 33.337 | 33.351 | 33.462 |
+
+Retained private receipts under playtest-data/private-spark in the
+9772a16daf3c-standalone-0b44639617d7 directory, private-spark-5vttzkqv
+and private-spark-4h2vflxb. Peak desktop free VRAM deltas were 447 and
+145 MiB respectively. This is single-page native gameplay evidence.
+The 370 MiB Vulkan burst supersedes 353 MiB for the conservative QA
+estimate. Two concurrent budgets cover the 1241 MiB delta plus 455 MiB
+burst observed in the alternate spawn control.
+
 ## PC Latest 84d7afae
 
 Windows x64 0.9.1-dev, build 84d7afae3b. Installed discovery and map checks

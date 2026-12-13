@@ -32,8 +32,8 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
-**PC release decision, 2026-12-13.** Installed 84d7afae after three rendered native checks. The
-[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-84d7afae)
+**PC release decision, 2026-12-13.** Installed 2fececc3 after three rendered native checks. The
+[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-2fececc3)
 and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
 supersede prior launcher and selection notes. The ten capability rows below
 remain scoped to their recorded builds. Historical checkpoints do not
@@ -53,7 +53,10 @@ PC integrated pacing and stability (TEST_EVIDENCE.md, 2026-12-13) measured
 11 live regional transfers per run. Cold Vulkan crossing remains open at
 92.43 ms installed vs 109.39 ms with 64 MiB preparation. Keep preparation
 opt-in. Spark 8b21e2c9 single-page Longest matched on D3D11 and Vulkan.
-Multi-page lighting, sustained visual continuity and release acceptance remain open.
+Spark confirmed both Prisoner pages on three renderers with 84d7afae.
+[Current guest traversal](TEST_EVIDENCE.md#pc-regional-guest-traversal-2fececc3)
+verified 17 transfers and eight sampled reunions. Sustained visual continuity,
+host cold latency, combat and final release acceptance remain open.
 
 [Win64 998a0448f7](SPARK_INTEGRATION_CONTRACT.md#win64-creator-handoff-998a0448f7)
 is a historical reference. See measured receipt verification, native

@@ -189,7 +189,7 @@ def resource_sample(paths, *, graphics=True):
 # Sequential passes share the same allowance. Unknown backends use the largest
 # observed native capture. Never infer path-tracing capacity from these samples.
 def graphics_budget(operation):
-    peak, burst = (491, 353)
+    peak, burst = (491, 370)
     if operation in ("update smoke", "smoke"):
         peak, burst = 304, 144
     elif operation == "lighting d3d11":
