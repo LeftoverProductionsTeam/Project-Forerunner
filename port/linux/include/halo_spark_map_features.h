@@ -9,6 +9,9 @@ static struct
 	char const *name;
 	int extraction_only, campaign_only;
 } const spark_map_features[] = {
+#if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	{ "mode.identity.v1", 0, 0 },
+#endif
 	{ "extraction.squad_objectives.v1", 1, 0 },
 	{ "extraction.squad_begin.v1", 1, 0 },
 	{ "extraction.squad_notices.v1", 1, 0 },

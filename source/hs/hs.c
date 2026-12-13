@@ -13841,6 +13841,19 @@ static void hs_map_argument_bounds(short function_index, struct hs_function_defi
 /* Read the compiled Halo table without a loaded scenario. Never export
  * console-only calls, raw pointers, or map-specific numeric opcodes. */
 #include "../../port/linux/src/server_json.h"
+boolean hs_spark_map_function_available(char const *name)
+{
+	short index;
+	for (index = 0; index < hs_function_table_count; index++)
+	{
+		struct hs_function_definition const *function = hs_function_table.functions[index];
+		if (hs_function_allowed_in_maps[index] && function && function->evaluate &&
+			function->name && !strcmp(function->name, name))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 void hs_spark_map_functions(struct server_json *json)
 {
 	short index;

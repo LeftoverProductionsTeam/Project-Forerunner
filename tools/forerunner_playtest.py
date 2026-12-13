@@ -117,7 +117,14 @@ def check_pooled_megaworld_receipt(receipt, name):
     has_pools_feature = extended or (isinstance(features, list) and REGIONAL_POOLS_FEATURE in features)
     if pools is None and not has_pools_feature:
         return False
-    if (receipt.get("mode") != "extraction" or receipt.get("scenarioType") != 1
+    family = receipt.get("mode")
+    if "runtimeMode" in receipt:
+        if (not isinstance(features, list) or features.count("mode.identity.v1") != 1
+                or not isinstance(family, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}", family)
+                or family in ("campaign", "multiplayer", "extraction", "firefight", "zombieSurvival")):
+            raise ValueError(f"Invalid custom Extraction identity: {name}")
+        family = receipt["runtimeMode"]
+    if (family != "extraction" or receipt.get("scenarioType") != 1
             or not has_pools_feature or not isinstance(pools, list)
             or len(pools) != MEGAWORLD_REGIONS):
         raise ValueError(f"Keep partial Extraction pools in private staging: {name}")
@@ -420,7 +427,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         receipt["runtimeRevision"] = candidate["runtimeRevision"]
         receipt["editorBuild"] = candidate.get("editorBuild")
         if "map" in fixed:
-            if mode.get("mode") != "extraction":
+            if mode.get("runtimeMode", mode.get("mode")) != "extraction":
                 raise ValueError("The default trial requires the paired Extraction mode")
             receipt["sparkRevision"] = candidate.get("sparkRevision")
     run_private_pair(root, inputs, sources, pins, receipt, renderer, lighting,
@@ -568,9 +575,10 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
             raise ValueError(f"{reason[-1] if reason else 'Spark validation failed'}. See {logs}")
         validation = json.loads(check.stdout)
         report["validation"] = validation
-        menu = ("Extraction" if validation["mode"] == "extraction" else
+        family = validation.get("runtimeMode", validation["mode"])
+        menu = ("Extraction" if family == "extraction" else
                 "Campaign / custom missions" if validation["scenarioType"] == 0 else
-                "Survival" if validation["mode"] == "zombieSurvival" else "Multiplayer")
+                "Survival" if family == "zombieSurvival" else "Multiplayer")
         print(f"Native receipt accepted: {validation['mode']} (cache {validation['cacheVersion']})", flush=True)
         report.update(rendererRequested=renderer, lightingCheck=lighting)
         (logs / "launch.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

@@ -353,6 +353,19 @@ static void print_spark_authoring(void)
 	spark_requirement(&json, "extraction.regional_pools.v2", "regional_extraction");
 	spark_requirement(&json, "extraction.supply.v1", "regional_extraction");
 	server_json_array_end(&json);
+	server_json_object_begin(&json, "custom_mode");
+	server_json_string(&json, "requires", "mode.identity.v1");
+	server_json_string(&json, "mode", "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$");
+	server_json_array_begin(&json, "runtimeMode");
+	server_json_string(&json, NULL, "campaign");
+	server_json_string(&json, NULL, "multiplayer");
+	server_json_string(&json, NULL, "firefight");
+	server_json_string(&json, NULL, "zombieSurvival");
+	server_json_string(&json, NULL, "extraction");
+	server_json_array_end(&json);
+	server_json_string(&json, "rules", "Compile events, conditions and actions into scenario HaloScript");
+	server_json_string(&json, "requiredMapFunctions", "Optional array of map_functions names");
+	server_json_object_end(&json);
 	hs_spark_map_functions(&json);
 	server_json_array_begin(&json, "runtime_settings");
 	for (index = 0; config_setting_info(index, &info); index++)

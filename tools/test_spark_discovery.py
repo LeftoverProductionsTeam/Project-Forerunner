@@ -96,7 +96,7 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
             "requiredNativeFeatures": [], "runtimeSettings": {"network.firefight_encounter": False}}
     sidecar = cache.with_suffix(".spark-mode.json")
 
-    def check(expected, reason=""):
+    def check(expected, reason="", custom=None):
         before = set(folder.rglob("*"))
         result = subprocess.run([str(executable), "--spark-check-map", str(cache)], cwd=folder,
                                 env={k: v for k, v in os.environ.items() if not k.startswith("HALO_")},
@@ -106,11 +106,30 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
         if expected:
             assert not result.stdout and reason in result.stderr
         else:
-            assert json.loads(result.stdout) == {"mode": mode["mode"], "cacheVersion": 13, "scenarioType": mode["scenarioType"]}
+            reply = {"mode": mode["mode"], "cacheVersion": 13, "scenarioType": mode["scenarioType"]}
+            if custom:
+                reply.update(mode=custom, runtimeMode=mode["mode"])
+            assert json.loads(result.stdout) == reply
 
     check(3, "Missing matching")
     sidecar.write_text(json.dumps(mode))
     check(0)
+    custom = dict(mode, mode="pat.Relay-01", runtimeMode="firefight",
+                  requiredNativeFeatures=["mode.identity.v1"],
+                  requiredMapFunctions=["sleep_until", "volume_test_objects", "vehicle_hover"])
+    sidecar.write_text(json.dumps(custom))
+    check(0, custom=custom["mode"])
+    for mutation, message in [
+        ({"mode": "../test"}, "distinct mode ID"),
+        ({"mode": "campaign"}, "distinct mode ID"),
+        ({"runtimeMode": "unknown"}, "Expected runtimeMode"),
+        ({"requiredNativeFeatures": []}, "mode.identity.v1"),
+        ({"requiredMapFunctions": ["forge_place"]}, "requiredMapFunctions"),
+        ({"events": []}, "Compile events"),
+        ({"runtimeSettings": {}}, "mode settings"),
+    ]:
+        sidecar.write_text(json.dumps(dict(custom, **mutation)))
+        check(3, message)
     for key in ("extractionSupplySchemaVersion", "extractionSupply", "extractionSupplyOffers"):
         sidecar.write_text(json.dumps(dict(mode, **{key: 1})))
         check(3, "Fixed supply catalog")
@@ -171,6 +190,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert len(items) == len(catalog[key])
         return items
 
+    assert catalog["custom_mode"]["requires"] == "mode.identity.v1"
+    assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]
     functions = indexed("map_functions")
     assert "forge_place" not in functions
     assert functions["vehicle_hover"]["parameters"] == ["vehicle", "boolean"]

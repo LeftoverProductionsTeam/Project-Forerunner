@@ -705,11 +705,30 @@ static wchar_t const *spark_supply_stores(struct server_json_document const *jso
 	return NULL;
 }
 
+/* Keep the creator identity separate from the native menu and simulation.
+ * No sidecar expression evaluation. Rules are ordinary compiled HaloScript. */
+struct spark_mode_selection
+{
+	char identity[64];
+	char runtime[24];
+	boolean accepted;
+};
+
+static boolean spark_native_mode(char const *name)
+{
+	return !strcmp(name, "campaign") || !strcmp(name, "multiplayer") ||
+		!strcmp(name, "extraction") || !strcmp(name, "firefight") || !strcmp(name, "zombieSurvival");
+}
+
 static wchar_t const *spark_mode_description(struct server_json_document const *json,
 	char const *path, char const *base, short version, boolean campaign, short *play_mode,
-	struct extraction_pool_map *pools, char *validated_mode)
+	struct extraction_pool_map *pools, struct spark_mode_selection *selection, boolean offline)
 {
-	char filename[128], expected[65], mode[24], scenario[512], value[96];
+	char filename[128], expected[65], scenario[512], value[96];
+	char *mode = selection->runtime;
+	int family = server_json_member(json, 0, "runtimeMode");
+	int functions = server_json_member(json, 0, "requiredMapFunctions");
+	boolean identity_feature = FALSE;
 	double schema, cache_version, scenario_type;
 	int banks = server_json_member(json, 0, "requiredResourceBanks");
 	int native = server_json_member(json, 0, "requiredNativeFeatures");
@@ -730,12 +749,32 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		strcmp(filename, base) ||
 		!server_json_get_string(json, server_json_member(json, 0, "cacheSha256"), expected, sizeof(expected)) ||
 		strspn(expected, "0123456789abcdef") != 64 ||
-		!server_json_get_string(json, server_json_member(json, 0, "mode"), mode, sizeof(mode)) ||
+		!server_json_get_string(json, server_json_member(json, 0, "mode"), selection->identity, sizeof(selection->identity)) ||
 		banks < 0 || json->tokens[banks].type != _server_json_array ||
 		native < 0 || json->tokens[native].type != _server_json_array ||
 		settings < 0 || json->tokens[settings].type != _server_json_object)
 		return L"Invalid Spark\r\nmap metadata";
 
+	if (family >= 0)
+	{
+		char const *id = selection->identity;
+		char const *letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+		if (!id[0] || !strchr(letters, id[0]) ||
+			id[strspn(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")] ||
+			spark_native_mode(id))
+			return L"Use a distinct mode ID with letters, digits, dot, dash or underscore";
+		if (!server_json_get_string(json, family, mode, sizeof(selection->runtime)) || !spark_native_mode(mode))
+			return L"Expected runtimeMode campaign, multiplayer, firefight, zombieSurvival or extraction";
+		if (server_json_member(json, 0, "rules") >= 0 || server_json_member(json, 0, "actions") >= 0 ||
+			server_json_member(json, 0, "conditions") >= 0 || server_json_member(json, 0, "events") >= 0)
+			return L"Compile events, conditions and actions into the map as HaloScript";
+	}
+	else
+	{
+		if (!spark_native_mode(selection->identity))
+			return L"Custom mode needs runtimeMode and mode.identity.v1";
+		strcpy(mode, selection->identity);
+	}
 	extraction = !strcmp(mode, "extraction");
 #if HALO_MCC && defined(HALO_64BIT)
 #ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
@@ -803,12 +842,32 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			pools_feature = !strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE) ? 1 : 2;
 			continue;
 		}
+		if (!strcmp(value, "mode.identity.v1"))
+		{
+			if (identity_feature) return L"Duplicate mode.identity.v1";
+			identity_feature = TRUE;
+		}
 		while (feature < NUMBEROF(spark_map_features) && strcmp(spark_map_features[feature].name, value))
 			feature++;
 		if (feature == NUMBEROF(spark_map_features) ||
 			(spark_map_features[feature].extraction_only && !extraction) ||
 			(spark_map_features[feature].campaign_only && (!campaign || strcmp(mode, "campaign"))))
 			return L"Unsupported Spark\r\nnative requirement";
+	}
+	if ((family >= 0) != identity_feature)
+		return L"Custom mode needs runtimeMode and mode.identity.v1 together";
+	if (functions >= 0)
+	{
+#ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
+		extern boolean hs_spark_map_function_available(char const *name);
+		if (!identity_feature || json->tokens[functions].type != _server_json_array)
+			return L"requiredMapFunctions needs a custom mode and a list of native names";
+		for (index = 0; (token = server_json_element(json, functions, index)) >= 0; index++)
+			if (!server_json_get_string(json, token, value, sizeof(value)) || !hs_spark_map_function_available(value))
+				return L"Unsupported requiredMapFunctions entry. Check --spark-authoring";
+#else
+		return L"Map function discovery unavailable";
+#endif
 	}
 	for (index = 0; (token = server_json_element(json, banks, index)) >= 0; index++)
 	{
@@ -828,12 +887,10 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		wchar_t const *error = spark_supply_stores(json, pools);
 		if (error) return error;
 	}
-	if (!spark_map_matches(path, version, campaign, expected, validated_mode != NULL))
+	if (!spark_map_matches(path, version, campaign, expected, offline))
 		return L"Spark metadata\r\nmap mismatch";
 	/* Offline receipt validation precedes catalog and bank initialization. */
-	if (validated_mode)
-		strcpy(validated_mode, mode);
-	else if (version == 609 && !map_family_resources_ready(NULL, 0))
+	if (!offline && version == 609 && !map_family_resources_ready(NULL, 0))
 		return L"Spark map needs\r\nCE resource banks";
 	if (campaign && extraction && version == 609)
 		*play_mode = _ui_map_mode_extraction;
@@ -841,16 +898,18 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		*play_mode = _ui_map_mode_regional_extraction;
 	else if (!campaign && !strcmp(mode, "zombieSurvival"))
 		*play_mode = _ui_map_mode_survival;
+	selection->accepted = TRUE;
 	return label;
 }
 #endif
 
 static short ui_map_list_spark_read(char const *path, short cache_version, boolean campaign,
-	wchar_t *description, long size, struct extraction_pool_map *pools, char *validated_mode)
+	wchar_t *description, long size, struct extraction_pool_map *pools, struct spark_mode_selection *validated_mode)
 {
 #ifdef HALO_SPARK_MODE_RECEIPTS
 	static char const suffix[] = ".spark-mode.json";
 	char receipt[512], text[32768];
+	struct spark_mode_selection selection = {0};
 	wchar_t previous[128];
 	wchar_t const *label = L"Invalid Spark\r\nmap metadata";
 	short play_mode = _ui_map_mode_unspecified;
@@ -877,13 +936,24 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	{
 		if (slash && (!base || slash > base))
 			base = slash;
-		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign, &play_mode, pools, validated_mode);
+		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign, &play_mode, pools, &selection, validated_mode != NULL);
+		if (validated_mode && selection.accepted) *validated_mode = selection;
 		server_json_document_free(&json);
 	}
 	fclose(file);
 
 	wide_copy(previous, NUMBEROF(previous), description);
 	wide_copy(description, size, label);
+	if (selection.accepted && strcmp(selection.identity, selection.runtime))
+	{
+		wchar_t title[64];
+		int i;
+		for (i = 0; selection.identity[i]; i++) title[i] = selection.identity[i];
+		title[i] = 0;
+		wide_copy(description, size, title);
+		wide_append(description, size, L"\r\n");
+		wide_append(description, size, label);
+	}
 	if (previous[0])
 	{
 		wide_append(description, size, L"\r\n\r\n");
@@ -908,7 +978,7 @@ int ui_map_list_validate_spark_pair(char const *path)
 {
 	unsigned char header[0x64];
 	wchar_t label[128] = L"Missing matching .spark-mode.json or invalid map path";
-	char mode[24] = {0};
+	struct spark_mode_selection selected = {0};
 	FILE *file = spark_open_input(path, TRUE);
 	size_t bytes = file ? fread(header, 1, sizeof(header), file) : 0;
 	int version, i;
@@ -926,8 +996,8 @@ int ui_map_list_validate_spark_pair(char const *path)
 		fprintf(stderr, "Unsupported Spark cache version %d. Expected 609 or %d.\n", version, MCC_CACHE_VERSION);
 		return 0;
 	}
-	ui_map_list_spark_read(path, (short)version, !header[0x60], label, NUMBEROF(label), NULL, mode);
-	if (!mode[0])
+	ui_map_list_spark_read(path, (short)version, !header[0x60], label, NUMBEROF(label), NULL, &selected);
+	if (!selected.accepted)
 	{
 		for (i = 0; label[i]; i++)
 			if (label[i] != L'\r')
@@ -935,8 +1005,11 @@ int ui_map_list_validate_spark_pair(char const *path)
 		fputc('\n', stderr);
 		return 0;
 	}
-	/* mode is restricted to the catalog's fixed vocabulary. */
-	printf("{\"mode\":\"%s\",\"cacheVersion\":%d,\"scenarioType\":%d}\n", mode, version, header[0x60]);
+	/* Only an ASCII identifier and a recognized native mode reach here. */
+	printf("{\"mode\":\"%s\",", selected.identity);
+	if (strcmp(selected.identity, selected.runtime))
+		printf("\"runtimeMode\":\"%s\",", selected.runtime);
+	printf("\"cacheVersion\":%d,\"scenarioType\":%d}\n", version, header[0x60]);
 	return 1;
 }
 #endif
