@@ -14,6 +14,7 @@ boolean mcc_cache_available(char const *name);
 boolean mcc_cache_present(char const *name, unsigned long checksum,
     char *message, long message_size);
 boolean mcc_cache_require(char const *name, unsigned long checksum);
+boolean mcc_cache_require_join(char const *name, unsigned long checksum);
 boolean mcc_cache_precache_ready(char const *name);
 void mcc_cache_precache_clear(void);
 unsigned long mcc_cache_checksum(char const *name);
@@ -61,6 +62,7 @@ the shared code calls do nothing, their arguments unevaluated */
 #define mcc_cache_checksum(a0) ((void)sizeof(a0), (unsigned long)0)
 #define mcc_cache_precache_ready(a0) ((void)sizeof(a0), (boolean)0)
 #define mcc_cache_read(a0, a1, a2, a3) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (boolean)0)
+#define mcc_cache_require_join(a0, a1) mcc_cache_require(a0, a1)
 #define mcc_cache_require(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (boolean)0)
 #define mcc_cache_tags_load(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (struct cache_file_tag_header *)0)
 #define mcc_cache_tags_loaded() ((boolean)0)

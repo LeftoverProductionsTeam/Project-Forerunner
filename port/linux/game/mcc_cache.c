@@ -286,7 +286,7 @@ boolean mcc_cache_present(char const *name, unsigned long checksum, char *messag
  * (a Workshop item's number, or a maps_mcc folder), its level, and the whole
  * reason, which the menus' text may shorten; for a file that isn't there,
  * where it was looked for */
-static void mcc_cache_require_log(char const *name, char const *message)
+static boolean mcc_cache_require_log(char const *name, char const *message)
 {
     char canonical[64], path[128], reason[320];
     char const *package = "?", *level = "?";
@@ -294,6 +294,7 @@ static void mcc_cache_require_log(char const *name, char const *message)
     struct mcc_cache_identity identity;
     struct mcc_cache_source source;
     FILE *stream;
+    boolean missing;
     name = mcc_identity_local_name(name);
     if (mcc_package_name(name, canonical) && (separator = strrchr(canonical, '\\')) != NULL &&
         separator > canonical + 9) {
@@ -301,29 +302,52 @@ static void mcc_cache_require_log(char const *name, char const *message)
         package = canonical + 9;
         level = separator + 1;
     }
+    errno = 0;
     stream = mcc_open_explain(name, &source, &identity, reason, sizeof(reason));
+    missing = !stream && errno == ENOENT;
     if (stream) {
         fclose(stream);
         error(_error_silent, "mcc: can't play %s (%s %s, level %s): %s", name ? name : "(unnamed)",
             strspn(package, "0123456789") == strlen(package) ? "Workshop item" : "package", package, level, message);
-        return;
+        return FALSE;
     }
-    if (!mcc_path(name, path)) snprintf(path, sizeof(path), "(no path: the name is invalid)");
+    if (!mcc_path(name, path)) {
+        missing = FALSE;
+        snprintf(path, sizeof(path), "(no path: the name is invalid)");
+    }
     error(_error_silent, "mcc: can't play %s (%s %s, level %s): %s (looked for %s)", name ? name : "(unnamed)",
         strspn(package, "0123456789") == strlen(package) ? "Workshop item" : "package", package, level, reason, path);
+    return missing;
 }
 
-boolean mcc_cache_require(char const *name, unsigned long checksum)
+static boolean mcc_require_level(char const *name, unsigned long checksum, boolean joining)
 {
     char message[512];
     wchar_t text[512];
     size_t i;
     if (mcc_cache_present(name, checksum, message, sizeof(message))) return TRUE;
-    mcc_cache_require_log(name, message);
+    if (mcc_cache_require_log(name, message) && joining) {
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+        /* Legacy hosts can send a Workshop level without the digest refusal
+         * in mcc_identity.c. Only offer an absent file on a network join. */
+        boolean browser_screen_offer_missing_mcc(char const *level);
+        if (mcc_identity_check(name) && browser_screen_offer_missing_mcc(name)) return FALSE;
+#endif
+    }
     for (i = 0; message[i] && i < NUMBEROF(text) - 1; ++i) text[i] = (unsigned char)message[i];
     text[i] = 0;
     display_error_text_when_main_menu_loaded(text);
     return FALSE;
+}
+
+boolean mcc_cache_require(char const *name, unsigned long checksum)
+{
+    return mcc_require_level(name, checksum, FALSE);
+}
+
+boolean mcc_cache_require_join(char const *name, unsigned long checksum)
+{
+    return mcc_require_level(name, checksum, TRUE);
 }
 
 void *mcc_runtime_pointer(struct mcc_runtime *runtime, uint32_t address, uint32_t bytes)

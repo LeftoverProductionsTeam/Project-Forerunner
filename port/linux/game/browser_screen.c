@@ -342,6 +342,7 @@ static struct
 	id; offer_display is its title */
 	boolean offer_workshop;
 	char offer_workshop_id[24];
+	char offer_workshop_level[128];
 	/* (why a Workshop item wasn't fetched: the Workshop's own short sentence) */
 	char offer_workshop_why[96];
 	/* (a game picked in the list whose MCC map is missing: its invite, the
@@ -1153,6 +1154,7 @@ static void offer_workshop_item(
 
 	if (!mcc_map_item(game->map, id, sizeof(id)))
 		return;
+	snprintf(browser_screen.offer_workshop_level, sizeof(browser_screen.offer_workshop_level), "%s", game->map);
 	csstrncpy(browser_screen.offer_workshop_id, id, sizeof(browser_screen.offer_workshop_id) - 1);
 	browser_screen.offer_workshop_id[sizeof(browser_screen.offer_workshop_id) - 1] = 0;
 	/* (the list's name for it until Steam answers with the item's own) */
@@ -1299,6 +1301,16 @@ static void follow_download(
 			(int)sizeof(browser_screen.offer_workshop_why)))
 		{
 		case WORKSHOP_JOIN_INSTALLED:
+			mcc_maps_rescan();
+			if (browser_screen.offer_workshop_level[0] &&
+				mcc_maps_find(browser_screen.offer_workshop_level) == NONE)
+			{
+				snprintf(browser_screen.offer_workshop_why, sizeof(browser_screen.offer_workshop_why),
+					"Check Workshop item %s and Steam map discovery.", browser_screen.offer_workshop_id);
+				browser_screen.offer = _offer_failed;
+				browser_screen.offer_time = system_milliseconds();
+				break;
+			}
 			browser_screen.offer = _offer_none;
 			snprintf(text, sizeof(text), "Got %s", browser_screen.offer_display);
 			set_status(text);
@@ -2617,6 +2629,7 @@ void browser_screen_workshop_missing(
 	}
 	csstrncpy(browser_screen.offer_workshop_id, id, sizeof(browser_screen.offer_workshop_id) - 1);
 	browser_screen.offer_workshop_id[sizeof(browser_screen.offer_workshop_id) - 1] = 0;
+	browser_screen.offer_workshop_level[0] = 0;
 	browser_screen.offer_join_invite[0] = 0;
 	/* (the host's name for it until Steam answers with its own title, never
 	the bare number; printable characters only) */
@@ -2645,6 +2658,24 @@ void browser_screen_workshop_missing(
 	(void)id;
 	(void)title;
 #endif
+}
+
+boolean browser_screen_offer_missing_mcc(char const *level)
+{
+	char id[24], installed[24];
+	short i;
+	if (!mcc_map_item(level, id, sizeof(id)) || !workshop_browser_id_valid(id) ||
+		browser_screen.rejoin_pending || browser_screen.offer != _offer_none)
+		return FALSE;
+	/* A package already present without the requested level needs an
+	 * update. Do not loop through an immediate "installed" rejoin. */
+	for (i = 0; i < mcc_maps_count(FALSE); ++i)
+		if (mcc_map_item(mcc_maps_level_name(i), installed, sizeof(installed)) && !strcmp(id, installed))
+			return FALSE;
+	browser_screen_workshop_missing(id, strrchr(level, '\\') + 1);
+	if (browser_screen.rejoin_pending)
+		snprintf(browser_screen.offer_workshop_level, sizeof(browser_screen.offer_workshop_level), "%s", level);
+	return browser_screen.rejoin_pending;
 }
 
 boolean browser_screen_open_map_offer(

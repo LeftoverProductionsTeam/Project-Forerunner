@@ -1553,7 +1553,7 @@ boolean cache_files_map_present(
 		and precached once it is there */
 		if (mcc_share_game_downloading(map_name))
 			return TRUE;
-		return mcc_cache_require(map_name, version);
+		return mcc_cache_require_join(map_name, version);
 	}
 	family = map_family_parse(map_name, file, sizeof(file));
 	/* (a pack's Xbox map: its maps_<pack> folder's file, of the host's

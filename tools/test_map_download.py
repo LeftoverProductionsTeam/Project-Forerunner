@@ -167,13 +167,13 @@ def write(tmp_path, data, name="archive.zip"):
 # ---------- names and the setting
 
 
-@pytest.mark.parametrize("name", ["sneak", "bigass_v2.1", "Coldsnap", "a", "x" * 31, "ze-ro_1.2"])
+@pytest.mark.parametrize("name", ["sneak", "bigass_v2.1", "Coldsnap", "a", "x" * 31, "ze-ro_1.2", "[H2]_Ivory_Tower"])
 def test_valid_names(harness, name):
     assert run(harness, "name", name) == "valid"
 
 
 @pytest.mark.parametrize("name", [".hidden", "a..b", "../x", "a/b", "a\\b", "a b", "x" * 32, "c:x", "map%20",
-                                  "bigassv2,104", "a?b", "a&type=halor"])
+                                  "[H2]/x", "[H2]..x", "[H2]%2f", "bigassv2,104", "a?b", "a&type=halor"])
 def test_invalid_names(harness, name):
     assert run(harness, "name", name) == "invalid"
 

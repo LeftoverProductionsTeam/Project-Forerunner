@@ -359,7 +359,8 @@ int map_archive_name_valid(const char *name)
 		char character = name[index];
 
 		if (!((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-			(character >= '0' && character <= '9') || character == '_' || character == '-' || character == '.'))
+			(character >= '0' && character <= '9') || character == '_' || character == '-' || character == '.' ||
+			character == '[' || character == ']'))
 		{
 			return 0;
 		}
