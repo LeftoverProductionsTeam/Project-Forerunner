@@ -1,5 +1,73 @@
 # Forerunner test evidence
 
+## PC texture binding and Guide performance, cfa90ebdc
+
+Windows x64. Compared the previously installed SHA-256
+`ba9cf4a95e7c565945bc5fb2066097e5b90ecf2ff4bc407d07257d4c6328fe81`
+with `010e6a826fedcf44854268d8336f3599f614147557369c131ae93a96a41241f1`.
+Adapted Milenko's ChupathingyCE 9405047b47 and 64242cf701 under GPLv3.
+Standard bgfx binds only hash the stage palette for P8. MCC and GL
+already did this. The Guide caches row membership for its compiled
+platform while keeping values live and checking Steam and Workshop offers.
+Thirteen focused texture, Guide and settings tests passed. The renderer
+thread mode and GPU memory limits are unchanged.
+
+One run per binary per backend on RTX 4070 Ti. Used tools/bench.py
+run and summarize with stock Blood Gulch Slayer, seed 1, hidden 1280×720,
+native MSAA 2x, audio and vsync off, uncapped. Recorded inputs from
+pc-sustained-998a/inputs.bin (ea652f10), map 50fe5240. Measured ticks
+900–1799. Each complete 1,800-tick file matched the reference with
+no warnings, SHA-256 dfc2886b3a348c7be8aa56b76aa6de0414f77dc64907688ca6f9aa99d426581b.
+Checked actual renderer in each out.log. The 1% low uses the mean of
+the slowest 1% of frames. CPU timing was unavailable.
+
+| Backend and binary | FPS | 1% low | Median ms | P95 ms | P99 ms | Worst ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Vulkan ba9cf4a9 | 633.83 | 370.62 | 1.479 | 2.127 | 2.481 | 6.826 |
+| Vulkan 010e6a82 | 849.32 | 489.82 | 1.128 | 1.594 | 1.831 | 6.341 |
+| D3D11 ba9cf4a9 | 906.41 | 386.44 | 1.049 | 1.502 | 2.179 | 5.181 |
+| D3D11 010e6a82 | 1224.01 | 472.71 | 0.773 | 1.140 | 1.771 | 3.855 |
+
+Private playtest-data receipts in table order are pc-palette-ba9cf4a9-1797164568,
+pc-palette-010e6a82-1797164715, pc-d3d-palette-ba9cf4a9-1797164824 and
+pc-d3d-palette-010e6a82-1797164893. Peak desktop free VRAM deltas
+were 439, 406, 104 and 107 MiB. These are desktop samples, not process allocations.
+
+OpenGL 640×480 uncapped, F3 then Q, seconds [10,16). Guide Settings
+median fell from 0.795 to 0.616 ms and P99 from 1.124 to 0.819 ms.
+Both captures showed the same eight rows and values. Private receipts
+pc-guide-nyepv2r1 and pc-guide-xq_4tqyn. These are menu timings only.
+
+
+Two local LAN clients, Vulkan at 1280×720 capped at 60 FPS. Death Island
+driver fixture 504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181
+without a sidecar. The host walked between BSPs 0 and 3. Seconds [5,77)
+from the first map frame, one session per build.
+
+| Role and binary | Transfers | FPS | 1% low | P95 ms | P99 ms | Worst ms | Worst from 15 s, ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Host ba9cf4a9 | 18 | 59.22 | 28.99 | 17.017 | 24.719 | 108.159 | 41.779 |
+| Host 010e6a82 | 17 | 59.49 | 31.99 | 16.895 | 22.531 | 103.969 | 35.499 |
+| Guest ba9cf4a9 | 0 | 60.00 | 57.85 | 16.751 | 17.068 | 17.881 | 17.881 |
+| Guest 010e6a82 | 0 | 60.00 | 58.26 | 16.670 | 16.963 | 17.641 | 17.641 |
+
+Private receipts pc-seam-ba9cf4a9-1797166262 and pc-seam-cfa90ebd-1797165510.
+Desktop free VRAM fell by up to 1096 and 1114 MiB respectively. Excluded
+pc-seam-ba9cf4a9-1797165919 because the guest moved instead of the host.
+Candidate guest samples showed remote absence in 34 one-second samples and
+reappearance after all eight returns at ticks 420, 660, 930, 1170, 1440,
+1710, 1920 and 2190. Distant visibility remains unverified. The initial
+crossing still hit 103.969 and 83.982 ms frames at 8.54 and 8.63 s. The
+MCC path already skipped redundant palette hashing. Crossing counts differ
+and no regional performance improvement is attributed to these changes.
+
+Guarded Windows64 update passed rendered startup, simulation advance and
+clean exit for MegaWorld c0837526/3ebc17a6, restored 941c55ae/10ff8461
+and enhanced 4f916e2b/710d7ada (30.84, 30.77 and 30.80 seconds). Latest
+forerunner.exe and halo.exe both matched the candidate digest above.
+Installed discovery returned 38 features and all three pairs. Previous/halo.exe
+and Latest/config.toml hashes were unchanged.
+
 ## PC Latest 2fececc3
 
 Windows x64 0.9.1-dev, runtime source 2fececc37. Both installed names

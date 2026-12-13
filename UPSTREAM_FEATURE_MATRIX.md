@@ -211,6 +211,16 @@ OpenCE and Fractum still point to the earlier reviewed tips.
   [a110df6c](https://github.com/ChupathingyCE/chupathingyce/commit/a110df6c99154b5766331a41bbf99011c621a841)
   targets growing tables. Forerunner currently uses static tables here.
 
+### PC follow-up through ChupathingyCE 4388c1c2e1
+
+Forerunner cfa90ebdc adapts Milenko's GPLv3 changes 9405047b47
+(P8-only stage palette hashing) and 64242cf701 (Guide row caching).
+The local Guide checks dynamic Steam and Workshop visibility and reads
+setting values live. MCC shadow flags from 781103e094 and glow behavior
+from e7613098d1 were already present. OpenCE d75a850e and GoatH1
+6a9a51f56ea0 were unchanged at review. See TEST_EVIDENCE.md for the
+matched PC replays and remaining cold MCC crossing hitch.
+
 ### Chupathingy follow-up at c6c40bdd
 
 OpenCE d75a850e, GoatH1/OpenH1 6a9a51f5 and Faber 2b1f63ff still
