@@ -1,5 +1,7 @@
 #include "harness.h"
 #include <float.h>
+#include <limits.h>
+#define UNSIGNED_SHORT_MAX USHRT_MAX
 #define REAL_MAX FLT_MAX
 #define MIN(a,b) ((a)<(b)?(a):(b))
 #define MAX(a,b) ((a)>(b)?(a):(b))

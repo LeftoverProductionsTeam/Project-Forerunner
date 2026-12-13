@@ -5,6 +5,24 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Chupathingy follow-up at 1a390e1d
+
+Read-only upstream head checks matched the existing review pins for
+GoatH1/OpenH1, OpenCE, Faber, FractumSeraph, Chimera, GulchCE, SlipstreamCE
+and Halo Content Evolved. This checks default branch movement only.
+Chupathingy advanced. Selected GPL-3.0-or-later changes by Milenko retain
+authorship and original commit references in Git.
+
+- e7613098d1 drops glow particles with invalid position or size before
+  sprite bounds are computed. 781103e094 respects the MCC default shadow
+  flag unless the object explicitly excludes shadows. No LT2 parity claim.
+- d4b6e0ec00, 0c436c3fb4 and 6cf3f966aa keep high-rate camera turns while
+  preserving original tick steps and scripted snaps.
+- 13461ca05d preserves one-shot input latches during packet silence.
+  Forerunner still clears input and selections when the player has no
+  resident BSP. The virtual-machine check in 25ac514a66 depends on upstream
+  network bot support absent here. No blanket change to late join timing.
+
 ### Chupathingy presentation ragdolls
 
 The Windows x64 backend comes from BirchWoodGod and ChupathingyCE at
