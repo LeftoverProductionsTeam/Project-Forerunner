@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+## PC Latest 84d7afae
+
+Windows x64 0.9.1-dev, build 84d7afae3b. Installed discovery and map checks
+passed. Latest/forerunner.exe and Latest/halo.exe both have SHA-256
+f5619c4d0424113d742ed28eb1654dc444703e8d6a633ca926e6bc8666faae95.
+Previous/halo.exe and Latest/config.toml hashes were unchanged.
+MegaWorld supply, restored Zombie and enhanced kit reached 150 ticks and
+exited successfully with graphics enabled in 30.81, 30.75 and 30.81 seconds.
+This confirms rendered startup and simulation, excluding visual review,
+sustained pacing, multiplayer and full mission completion.
+
 ## Windows graphical QA calibration
 
 Local measurements, 12,282 MiB NVIDIA adapter, Win64 1ce51ec9c. Hidden
@@ -11,15 +22,17 @@ specifications. Disposable data and profiles, one client at a time.
 | Check | Starting free MiB | Lowest free MiB | Peak delta MiB | Largest interval drop MiB |
 |---|---:|---:|---:|---:|
 | Default updater, three sequential installed maps | 11001 | 10861 | 140 | 75 |
+| Subsequent 84d7afae updater, same maps | 10919 | 10615 | 304 | 144 |
 | MegaWorld D3D11 scene and textures | 11004 | 10692 | 312 | 181 |
 | MegaWorld Vulkan scene and textures | 11004 | 10513 | 491 | 353 |
 
-All five runs reached the delayed 150-tick marker and exited normally.
+All eight runs reached the delayed 150-tick marker and exited normally.
 MegaWorld c0837526 / 3ebc17a6 BSP 0 returned 22 pages on both requested
 backends, 114089 vertices and 59434 triangles. These are native capture
 measurements. They do not validate a new Spark GPU bake, visual quality,
 LT2, long gameplay or large crossings.
 
+Updater calibration uses the higher of the two observed batches (304 + 144 MiB).
 Admission reserves observed peak plus one measured burst per concurrent
 rendered client. The conservative fallback for unmeasured single-client
 checks is the largest capture above. Graphical peer comparisons reserve

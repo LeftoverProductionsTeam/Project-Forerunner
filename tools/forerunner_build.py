@@ -191,7 +191,7 @@ def resource_sample(paths, *, graphics=True):
 def graphics_budget(operation):
     peak, burst = (491, 353)
     if operation in ("update smoke", "smoke"):
-        peak, burst = 140, 75
+        peak, burst = 304, 144
     elif operation == "lighting d3d11":
         peak, burst = 312, 181
     clients = 2 if operation == "multiplayer" else 1

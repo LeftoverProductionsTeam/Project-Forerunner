@@ -603,6 +603,8 @@ def test_update_switches_to_simulation_before_launch(idle_pc, monkeypatch):
 
 def test_measured_headroom_and_pressure():
     check = net_compare.resource_pressure
+    assert check(dict(SAFE, vram=447), True, operation="update smoke")
+    assert not check(dict(SAFE, vram=448), True, operation="update smoke")
     assert not check(dict(SAFE, vram=512), True, operation="lighting d3d11")
     assert check(dict(SAFE, vram=512), True, operation="lighting vulkan")
     assert not check(dict(SAFE, vram=900), True, operation="lighting vulkan")

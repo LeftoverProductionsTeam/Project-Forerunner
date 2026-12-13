@@ -32,8 +32,8 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
-**PC release decision, 2026-12-13.** Installed 1ce51ec9c after three native headless checks. The
-[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-1ce51ec9c)
+**PC release decision, 2026-12-13.** Installed 84d7afae after three rendered native checks. The
+[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-84d7afae)
 and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
 supersede prior launcher and selection notes. The ten capability rows below
 remain scoped to their recorded builds. Historical checkpoints do not
