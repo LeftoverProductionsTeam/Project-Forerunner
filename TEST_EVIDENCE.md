@@ -7638,3 +7638,24 @@ Latest uses SHA-256
 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`.
 The image comparison, test receipts and protected release checksums are in
 `build/goath1-wide-fov/`.
+
+## PC server browser and co-op device reads, Win64 5298634eef
+
+- 75799cef64 adapted Chupathingy CE resource guidance. Twelve targeted tests passed. Actual damaged downloads remain a separate issue.
+- 4637f25d10 sampled 20,000 seeded co-op device scenarios with identical entries and indices. Runtime group reads fell from 21,462,395 to 17,831,673 (16.9% in this harness).
+- 5298634eef removes the Online Games confirmation. Thirteen compiled join-selection cases passed with simulated services. Password, account, admission and download checks remain. No live public join tested.
+
+Local Vulkan RTX 4070 Ti, 1280x720 uncapped hidden single-host Slayer, seed 7, muted. Same 600 simulation ticks per pair on 522de775b and 5298634eef. Frame stats exclude ticks 0-119. CPU core equivalents, peak working set and sampled system GPU load include startup. Local traces under build/upstream-performance-522de.
+
+| Trace | FPS | 1% low | median / p95 / p99 / max ms | CPU cores | MiB | GPU % |
+|---|---:|---:|---|---:|---:|---:|
+| Blood Gulch repeat before | 362.25 | 36.32 | 1.881 / 8.924 / 19.750 / 75.439 | 0.87 | 528 | 29 |
+| Blood Gulch repeat after | 73.18 | 15.46 | 10.584 / 31.910 / 48.026 / 115.838 | 0.41 | 432 | 24 |
+| Blood Gulch final before | 143.45 | 31.48 | 4.904 / 18.213 / 27.337 / 50.078 | 0.71 | 431 | 28 |
+| Blood Gulch final after | 335.50 | 63.11 | 2.607 / 5.847 / 10.280 / 40.084 | 0.93 | 434 | 29 |
+| MegaWorld repeat before | 187.40 | 28.85 | 3.045 / 17.466 / 28.668 / 71.364 | 0.87 | 835 | 20 |
+| MegaWorld repeat after | 465.51 | 206.72 | 2.031 / 2.931 / 3.514 / 22.384 | 0.91 | 836 | 20 |
+
+Tick hashes matched per map. The stock comparison reversed across runs during shared workstation activity. No reliable frame-rate gain or regression established. These runs cannot establish multiplayer throughput, VR, LT2 or cross-region hitch acceptance.
+
+Managed Win64 verification passed installed MegaWorld and restored Zombie Apocalypse startup and simulation (30.89 and 30.83 seconds). Only Latest/halo.exe replaced, config hash unchanged. The private launcher accepted c0837526 / 3ebc17a6, loaded megaworld_19_extraction_supply on bgfx-vulkan via automated menu input and exited cleanly (private-extraction-vncjubvr). Catalogs matched Latest. This checks launch, not mission completion.

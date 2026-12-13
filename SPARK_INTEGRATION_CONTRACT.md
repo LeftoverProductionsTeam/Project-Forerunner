@@ -542,14 +542,14 @@ for these optional fields and end-to-end custom multiplayer are open.
 
 #### Private runtime handoff for Windows x64
 
-Win64 522de775b39ee2326cb474cd5d15c5cf6d346163
-SHA-256 2a63ea88a5453399509bdedfb1e0a4290201a29a1117e458e88496a00a506f99.
+Win64 5298634eefe6885dafd593fde9877c33a56c68bc
+SHA-256 efe96b4fe86bfb1c779130e5253d42af9dd115f0b07df4544695d9b3ed44d6e8.
 The [manifest](docs/forerunner/private-extraction.json) pins the engine,
 SDL, OpenXR loader, development OpenRemix, notices, UI and default trial.
 Latest has the same executable and its existing different OpenRemix DLL.
 The trial is the two-terminal c0837526 / 3ebc17a6 export. Latest retains
 its installed maps. No Spark executable was replaced.
-The local folder build/private-runtime-522de775b contains capabilities.json
+The local folder build/private-runtime-5298634ee contains capabilities.json
 and authoring.json with 34 features, 23 map requirements, 373 map functions
 and 562 settings. Both binaries returned identical catalogs.
 
@@ -564,7 +564,7 @@ and runtime hash. Changing any hash starts a different profile. A
 private update does not replace Latest, Previous or an older profile.
 Only one managed session can use this checkout at once.
 
-**Current lighting readback.** On 522de775b the same private manifest
+**Prior lighting readback.** On 522de775b the earlier private manifest
 and native menu input loaded the trial on OpenGL (i57z9ksj), D3D11
 (eh17wwhf) and Vulkan (3e35zioh). All 22 decoded BSP 0 pages matched
 by SHA-256, dimensions and 152 material references. Receipts are under

@@ -5,6 +5,33 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC source comparison at 5298634eef
+
+Current scope is PC desktop, PC OpenXR and PC hosts. Compared public
+branch, tag and pull heads with the earlier pins. Selected code and
+patches were inspected. Tip listings alone establish no feature parity.
+Local comparison inputs are build/upstream-live-refs.json,
+upstream-release-pr.json, upstream-source-compare.json,
+upstream-source-pr.json and upstream-pc-diffs.json in build.
+The public API rate limit interrupted PR lookup. Direct PR diffs supplied
+the remaining selected changes. Large diffs were sampled.
+
+| Source and release reference | Classification and decision |
+| --- | --- |
+| Chupathingy 4b31dbf79 vs v0.9.2c 23a3d432c | Integrated Milenko's 47c5f34521 in 75799cef6 for legible CE bank instructions and correct map-family names. Already implemented or stronger for 8c8614c76f, since sound_manager.c also caches obstruction within a tick. The newer 6b168df06f and d838f4db0b change host hit history and network tests. Awaiting regional reconciliation and latency replay. |
+| Chupathingy #2651, #2424, #2461 | Partial interoperability. The wire and signaling proposals add negotiation and peer changes. Keep existing Delta admission until mixed peers pass. Desktop stereo settings do not implement OpenXR tracking or controller input. |
+| OpenCE d75a850e1 build-534 | Partial. #813 ac589bcf9b adds direct OpenGL per-level attachments and validity masks. The native water loop in rasterizer_xbox_water.c starts at level zero and advances consecutively. Our GL and bgfx composite paths handle that case and generate the tail. Sparse levels beyond a gap need a reproducer before adopting alternate handling. #788 ae808bb91f adds loose model and environment shader replacement. Partial support for native shaders, missing these overrides. #894 57c68e4ae5 adds local Forge camera and viewport handling. Preserve native multiplayer Forge and editor authority. #671 and #662 overlap skulls and MCC script loading, incomplete parity. Android clock revert 978c44a3 excluded. |
+| GoatH1 6a9a51f56 vs build-2565 28f7932d4 | Partial. #1916 43536953b5 adds waterfall, foam and sheet response in xgpu_spirv and xgpu_vulkan_stream. The PT toggle change also uses that backend. Incompatible with direct transplantation to bgfx/OpenRemix. b204fe34 overlaps the existing immutable MCC texel bridge. No dynamic model LT2 parity claim. |
+| GulchCE 1aed93d94 build-839 | Incompatible direct import. 406738bc avoids resetting GL compiler thread counts between map loads. Our gl_parallel_compile_start is in device startup. No equivalent per-map call found. #101 adds a separate mutator protocol. Preserve the native mode contract and licensing boundary. |
+| SlipstreamCE 3421c76ba build-144 | Partial. 3bcb5c90 adds parallel plasma light queries. Requires immutable collision context across active BSPs. #8 adds subtitle footer layout in a separate subtitle UI. No blind replacement. |
+| BirchWoodGod cbcdbe8c7 vs v1.1.3 e08267300 | Partial. 05bcacf8 inspired one group read per device role in 4637f25d1. No Vita platform code imported. Retain the regional census because the upstream dirty list relies on a device version and invalidation hooks. 626b0f31 assumes a CE model read-ahead stream absent here. |
+| Faber 2b1f63ff5 v2.27.3, Fractum 5d43bfcc2 fs.00424 | Unchanged earlier source decisions. Faber launch routing differs. OpenSauce cache/postprocessing, SPV3 and complete replay remain partial. Fractum tip itself changes CI. |
+| Halo Content Evolved fe1ca90f2 vs build-155 7b93a9a18 | Partial loadout and skull functionality. Preserve host inventory and native campaign gates. |
+| Chimera e0b13af4d vs 1.0.0r1326 f8859e01e, OpenSauce d200c970c | Incompatible direct transplant of retail hooks. Tip changes concern zstd and issue templates respectively. No additional scripting or shader runtime imported. |
+| OpenRemix 13c3a1001, forward-plus-renderer fb505e1c | Awaiting matched denoising and provider tests. Keep installed provider and its notices intact. |
+| HaloCEVR 18603218f vs 1.4.0 ada2d3ba2 | #151 HUD toggle and #143 vehicle transition logging use OpenVR and hooks. Independent OpenXR comfort testing remains open. |
+| bitmoda/OpenCE-Mantle ccedcec37 | Forerunner stronger for playtest isolation. Mantle 1fb583a97 restores init.txt on launch. Our private launcher stages a separate data root. No license inferred. Could not verify a separate mastercheese runtime from the supplied name. |
+
 ### Chupathingy follow-up at 1a390e1d
 
 Read-only upstream head checks matched the existing review pins for
