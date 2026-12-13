@@ -90,6 +90,8 @@ symbols in this file:
 #include "math/geometry.h"
 #include "game/game.h"
 #include "hs/hs.h"
+#include "devices/devices.h"
+#include <stdio.h>
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_geometry.h"
 #include "rasterizer/rasterizer_model_types.h"
@@ -259,6 +261,63 @@ static short king_hill_count = 0;
 static boolean conquest_active;
 static long conquest_next_bleed;
 static struct conquest_network_state conquest;
+
+/* Optional scenario outputs only. No group values feed back into scoring.
+   Derive them on peers from the same validated objective state as the HUD. */
+static struct
+{
+	short owner[MAXIMUM_HILLS_AT_ONCE][2], contested[MAXIMUM_HILLS_AT_ONCE], tickets[2];
+	boolean bound;
+} conquest_outputs;
+
+static short conquest_group(char const *name)
+{
+	short group = NONE;
+	if (!device_group_find_named(name, &group))
+	{
+		error(_error_silent, "Conquest: expected a unique device group named %s", name);
+		return NONE;
+	}
+	return group;
+}
+
+static void conquest_write(short group, real value)
+{
+	if (group != NONE && device_group_get_value(group) != value)
+		device_group_set_actual_value(group, value);
+}
+
+static void conquest_publish(void)
+{
+	short zone, team;
+	if (!conquest_outputs.bound)
+	{
+		for (zone = 0; zone < king_hill_count; zone++)
+		{
+			char name[32];
+			int id = (int)king_hills[zone].hill_id;
+			snprintf(name, sizeof(name), "gs_hill_%d_red", id);
+			conquest_outputs.owner[zone][0] = conquest_group(name);
+			snprintf(name, sizeof(name), "gs_hill_%d_blue", id);
+			conquest_outputs.owner[zone][1] = conquest_group(name);
+			snprintf(name, sizeof(name), "gs_hill_%d_contested", id);
+			conquest_outputs.contested[zone] = conquest_group(name);
+		}
+		conquest_outputs.tickets[0] = conquest_group("gs_tickets_red");
+		conquest_outputs.tickets[1] = conquest_group("gs_tickets_blue");
+		conquest_outputs.bound = TRUE;
+	}
+	for (zone = 0; zone < king_hill_count; zone++)
+	{
+		struct conquest_zone const *state = &conquest.zones[zone];
+		for (team = 0; team < 2; team++)
+			conquest_write(conquest_outputs.owner[zone][team], state->owner == team ? 1.f : 0.f);
+		conquest_write(conquest_outputs.contested[zone], state->contested ? 1.f : 0.f);
+	}
+	for (team = 0; team < 2; team++)
+		conquest_write(conquest_outputs.tickets[team],
+			(real)(CONQUEST_STARTING_TICKETS - king_globals.score[1 - team]) / CONQUEST_STARTING_TICKETS);
+}
 
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
@@ -543,6 +602,7 @@ static boolean king_engine_initialize_for_new_map(
 	 * hill polygons. Leave existing King maps and variants on their rules. */
 	conquest_active = FALSE;
 	conquest_next_bleed = 0;
+	conquest_outputs.bound = FALSE;
 	csmemset(&conquest, 0, sizeof(conquest));
 	if (game_engine_has_teams() && king_engine_num_hills >= 2 &&
 		king_engine_num_hills <= MAXIMUM_HILLS_AT_ONCE &&
@@ -1008,7 +1068,10 @@ static void conquest_update(void)
 	}
 
 	if (!host_scoring)
+	{
+		conquest_publish();
 		return;
+	}
 	if (!conquest_next_bleed)
 		conquest_next_bleed = now + CONQUEST_BLEED_INTERVAL;
 	if (now >= conquest_next_bleed)
@@ -1022,6 +1085,7 @@ static void conquest_update(void)
 		}
 		conquest_next_bleed = now + CONQUEST_BLEED_INTERVAL;
 	}
+	conquest_publish();
 	if (king_globals.score[0] == CONQUEST_STARTING_TICKETS ||
 		king_globals.score[1] == CONQUEST_STARTING_TICKETS)
 		game_engine_end_game();

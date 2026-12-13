@@ -4,6 +4,8 @@
 #ifndef HALO_SPARK_MAP_FEATURES_H
 #define HALO_SPARK_MAP_FEATURES_H
 
+#define SPARK_CONQUEST_OUTPUTS "mode.conquest_outputs.v1"
+
 static struct
 {
 	char const *name;
@@ -11,6 +13,7 @@ static struct
 } const spark_map_features[] = {
 #if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	{ "mode.identity.v1", 0, 0 },
+	{ SPARK_CONQUEST_OUTPUTS, 0, 0 },
 #endif
 	{ "extraction.squad_objectives.v1", 1, 0 },
 	{ "extraction.squad_begin.v1", 1, 0 },
