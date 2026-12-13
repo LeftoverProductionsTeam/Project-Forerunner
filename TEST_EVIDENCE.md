@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## Windows graphical QA calibration
+
+Local measurements, 12,282 MiB NVIDIA adapter, Win64 1ce51ec9c. Hidden
+640×480, capped 30 FPS. NVIDIA SMI sampled desktop-wide free memory
+approximately every 1.5 seconds. These changes include other applications,
+can miss short peaks and are neither process allocations nor minimum PC
+specifications. Disposable data and profiles, one client at a time.
+
+| Check | Starting free MiB | Lowest free MiB | Peak delta MiB | Largest interval drop MiB |
+|---|---:|---:|---:|---:|
+| Default updater, three sequential installed maps | 11001 | 10861 | 140 | 75 |
+| MegaWorld D3D11 scene and textures | 11004 | 10692 | 312 | 181 |
+| MegaWorld Vulkan scene and textures | 11004 | 10513 | 491 | 353 |
+
+All five runs reached the delayed 150-tick marker and exited normally.
+MegaWorld c0837526 / 3ebc17a6 BSP 0 returned 22 pages on both requested
+backends, 114089 vertices and 59434 triangles. These are native capture
+measurements. They do not validate a new Spark GPU bake, visual quality,
+LT2, long gameplay or large crossings.
+
+Admission reserves observed peak plus one measured burst per concurrent
+rendered client. The conservative fallback for unmeasured single-client
+checks is the largest capture above. Graphical peer comparisons reserve
+two such clients. Functional capture and peer runs use 640×480 at 30 FPS
+under constrained headroom. Explicit peer settings and benchmark sizes
+stay intact. These estimates are local QA inputs. Recalibrate with fresh
+watchdog logs when workloads change. Reduced headroom was tested with
+synthetic telemetry without intentionally exhausting the desktop GPU.
+
 ## PC multi-page capture and interrupted settlement
 
 Four focused tests passed under the shared CPU guard on Windows. A
@@ -204,7 +233,7 @@ do not participate. Interactive user sessions are never cleanup targets.
 | Metric | Admit | Stop managed QA |
 |---|---:|---:|
 | Physical RAM and commit available, each | ≥8 GiB | <5 GiB |
-| VRAM free, graphics | ≥4 GiB | <2 GiB |
+| VRAM free, graphics | [Measured workload estimate](#windows-graphical-qa-calibration) | Exhaustion, imminent depletion below burst allowance, or three pressured samples |
 | Free space on project, destination and temporary volumes | ≥12 GiB | <8 GiB |
 | CPU busy | Pause on three readings ≥90% | ≥90% for three readings |
 | GPU busy, graphical jobs only | Pause on three readings ≥95% | ≥95% for three readings |
@@ -216,12 +245,13 @@ updater explicitly selects the native null renderer before launching.
 It still checks the cache and sidecar, startup, 150 ticks of simulation,
 diagnostics and clean exit. That result excludes graphics acceptance.
 Renderer tests and stress jobs cannot select this fallback.
-A low memory, commit, VRAM or disk reading stops the applicable job
-immediately. For utilization and scheduling, three successive busy
+A low physical memory, commit or disk reading stops the applicable job
+immediately. Graphics jobs watch for allocation and device failures in
+managed logs, including short jobs that exit before the next sample. For utilization and scheduling, three successive busy
 samples block a launch or stop the job. Admission takes extra samples
 one second apart only on contention. Wake delay measures oversleep
 on the 400 ms CPU sample as a proxy for responsiveness.
-The watchdog waits one second between updater samples and four seconds
+The watchdog waits one second between graphical samples and four seconds
 otherwise. Missing GPU telemetry
 fails closed for graphical QA. This PC uses NVIDIA SMI. Managed runs use below-normal
 Windows job priority, up to four compiler workers and 15 minutes for

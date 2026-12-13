@@ -37,20 +37,21 @@ def main():
     if not engine.is_file() or not (data / "maps/ui.map").is_file():
         parser.error("provide a compiled engine and an authorized Xbox map fixture with ui.map")
     try:
-        with net_compare.qa_batch(work, "render"):
-            return capture(args, work, engine, data)
+        with net_compare.qa_batch(work, "render") as watch:
+            return capture(args, work, engine, data, compact=bool(watch and watch.compact))
     except OSError as error:
         parser.exit(2, f"forerunner_render_check: {error}\n")
 
 
-def capture(args, work, engine, data):
+def capture(args, work, engine, data, *, compact=False):
     work.mkdir(parents=True)
     copy = net_compare.prepare_copy(work, "game", engine, data)
     frames = work / "frames"
     frames.mkdir()
     settings = SimpleNamespace(start=4, skip=0, seconds=args.seconds, events=False, window=True, display=None)
-    extra = ["HALO_EXIT_AFTER=" + str(args.seconds), "HALO_FULLSCREEN=false", "HALO_WINDOW_SIZE=960x540",
-             "HALO_MAX_FPS=60", "HALO_SCREENSHOT_DIR=" + str(frames), "HALO_SCREENSHOT_EVERY=240",
+    size, fps = ("640x480", 30) if compact else ("960x540", 60)
+    extra = ["HALO_EXIT_AFTER=" + str(args.seconds), "HALO_FULLSCREEN=false", "HALO_WINDOW_SIZE=" + size,
+             f"HALO_MAX_FPS={fps}", "HALO_SCREENSHOT_DIR=" + str(frames), "HALO_SCREENSHOT_EVERY=240",
              "HALO_SCREENSHOT_LIMIT=32",
              "HALO_USAGE_STATS=false", "HALO_MAP_TORRENTS=false", "HALO_NET_MAPS_URL=", "HALO_WORKSHOP_MAPS=false",
              "HALO_NET_REPORT_HOSTED=false", "HALO_NET_REPORT_GAMES=false", "HALO_NET_REPORT_EVENTS=false",
@@ -71,7 +72,7 @@ def capture(args, work, engine, data):
     text = log_path.read_text(encoding="utf-8", errors="replace")
     report = {"schema": "forerunner.native-render/1", "exit": code, "engine": str(engine),
               "engine_sha256": hashlib.sha256(engine.read_bytes()).hexdigest(), "map": args.map,
-              "native_player_ticks_logged": "network test: tick " in text,
+              "requested_size": size, "fps_cap": fps, "native_player_ticks_logged": "network test: tick " in text,
               "frames": [str(path) for path in images], "log": str(log_path), "visual_review_required": True}
     (work / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

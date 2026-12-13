@@ -21,7 +21,7 @@ import net_compare
 from forerunner_build import GIB, ROOT, linked_path, scratch_admission, scratch_usage
 
 
-FAILURES = ("recompile scripts", "recompile.)", "error loading scripts",
+FAILURES = tuple(error.decode() for error in net_compare.GPU_ERRORS) + ("recompile scripts", "recompile.)", "error loading scripts",
             "scripts won't run", "unsupported script", "invalid script",
             "mcc: refused", "exception halt", "exception assert", "assertion failed",
             "failed to allocate", "could not load", "invalid mcc script parameter",
@@ -196,6 +196,8 @@ def run_smoke(args):
         results.append(result)
         print(json.dumps(result), flush=True)
         (args.output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+        if not result["passed"]:
+            return 1
     return 0 if all(result["passed"] for result in results) else 1
 
 

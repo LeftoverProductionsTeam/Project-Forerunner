@@ -13,7 +13,7 @@ import re
 import shutil
 import struct
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -687,7 +687,10 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
     revision = receipt["runtimeRevision"]
     private = "private-extraction" if pinned_trial else "private-spark"
     # Keep this candidate's profiles and per-run receipts out of both release folders.
-    with scratch_admission(root, 2 * GIB), TemporaryDirectory(prefix=private + "-", dir=root / "build") as work:
+    import net_compare
+    batch = net_compare.qa_batch(root, "lighting " + renderer) if lighting else nullcontext()
+    with batch as watch, scratch_admission(root, 2 * GIB), TemporaryDirectory(
+            prefix=private + "-", dir=root / "build") as work:
         stage = Path(work)
         for key, target in inputs.items():
             destination = stage / target
@@ -731,6 +734,9 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                 "Campaign / custom missions" if validation["scenarioType"] == 0 else
                 "Survival" if family == "zombieSurvival" else "Multiplayer")
         print(f"Native receipt accepted: {validation['mode']} (cache {validation['cacheVersion']})", flush=True)
+        if watch and watch.compact:
+            report.update(qaWindowSize="640x480", qaFpsCap=30)
+            print("Compact lighting check at 640x480, 30 FPS cap. Private settings retained.", flush=True)
         report.update(rendererRequested=renderer, lightingCheck=lighting)
         (logs / "launch.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"Private {menu} | {map_name}\nRuntime source {revision}", flush=True)
@@ -755,10 +761,17 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         if lighting:
             environment.update(HALO_PATHTRACE_SCENE="lighting.obj", HALO_PATHTRACE_TEXTURES="1",
                                HALO_SCREENSHOT_DIR=str(logs))
+            if watch and watch.compact:
+                environment.update(HALO_WINDOW_SIZE="640x480", HALO_DISPLAY_MODE="windowed",
+                                   HALO_FULLSCREEN="0", HALO_MAX_FPS="30")
         try:
             with (logs / "runtime.log").open("wb") as runtime_log:
-                result = subprocess.run([str(stage / GAME_EXE)], cwd=stage, env=environment,
-                                        stdout=runtime_log, stderr=subprocess.STDOUT)
+                options = dict(cwd=stage, env=environment, stdout=runtime_log, stderr=subprocess.STDOUT)
+                if watch:
+                    result = net_compare.run_owned([str(stage / GAME_EXE)], timeout=600,
+                                                   operation="lighting " + renderer, **options)
+                else:
+                    result = subprocess.run([str(stage / GAME_EXE)], **options)
         finally:
             # The Xbox filesystem puts decompressed cache slots beside the local saves.
             for slot in range(6):

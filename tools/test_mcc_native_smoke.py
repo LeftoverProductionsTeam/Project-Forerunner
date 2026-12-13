@@ -6,7 +6,8 @@ LOADED = "mcc: loaded mcc_maps\\b40 (5172 tags, 20224832 bytes of runtime tags)"
 MARKER = "mcc_smoke_test"
 
 
-@pytest.mark.parametrize("fatal", ["type is inconsistent with usage (you need to recompile scripts.)",
+@pytest.mark.parametrize("fatal", ["VK_ERROR_OUT_OF_DEVICE_MEMORY", "DXGI_ERROR_DEVICE_REMOVED",
+                                  "type is inconsistent with usage (you need to recompile scripts.)",
                                   "the scenario's scripts won't run", "EXCEPTION halt",
                                   "EXCEPTION assert in units.c,#1512: control_data->weapon_index",
                                   "backpack_1_argl: this is not a valid object name.",

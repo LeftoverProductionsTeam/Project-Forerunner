@@ -184,16 +184,39 @@ def resource_sample(paths, *, graphics=True):
     return dict(sample, gpu=max(row[0] for row in rows), vram=min(row[1] for row in rows))
 
 
-def resource_pressure(sample, admission=False, *, graphics=True):
+# Desktop free-memory deltas in MiB, not GPU specifications. See TEST_EVIDENCE.
+# Reserve one observed refill burst beyond the peak for each concurrent client.
+# Sequential passes share the same allowance. Unknown backends use the largest
+# observed native capture. Never infer path-tracing capacity from these samples.
+def graphics_budget(operation):
+    peak, burst = (491, 353)
+    if operation in ("update smoke", "smoke"):
+        peak, burst = 140, 75
+    elif operation == "lighting d3d11":
+        peak, burst = 312, 181
+    clients = 2 if operation == "multiplayer" else 1
+    return clients * (peak + burst), clients * burst
+
+
+def resource_pressure(sample, admission=False, *, graphics=True, operation="gameplay", previous_free=None):
     # MiB free, apart from percent busy. Leave room for the desktop and
     # unrelated work. Hard floors abort immediately, busy samples get grace.
-    floors = dict(ram=8192, commit=8192, vram=4096, disk=12288) if admission else dict(
-        ram=5120, commit=5120, vram=2048, disk=8192)
-    if not graphics:
-        del floors["vram"]
+    floors = dict(ram=8192, commit=8192, disk=12288) if admission else dict(
+        ram=5120, commit=5120, disk=8192)
     for name, floor in floors.items():
         if sample[name] < floor:
             return f"{name} below {floor} MiB"
+    if graphics:
+        free = sample["vram"]
+        required, burst = graphics_budget(operation)
+        if admission and free < required:
+            return f"vram below {operation} QA estimate of {required} MiB"
+        if not admission:
+            drop = previous_free - free if previous_free is not None else 0
+            if free <= 0 or (drop >= free and free < burst):
+                return "vram exhausted or falling faster than remaining headroom"
+            if free < burst:
+                return "vram pressure"
     # Scheduling delay is a proxy for desktop starvation, independent of load.
     if sample["cpu"] >= 90 or (graphics and sample["gpu"] >= 95) or sample.get("wake_lag_ms", 0) >= 500:
         return "busy"

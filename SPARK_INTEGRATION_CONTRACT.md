@@ -20,7 +20,11 @@ executable hashes and read the installed native map and mode identities.
 covers the integrated supply map and both Zombie exports on 1ce51ec9c.
 The updater reports null_renderer for headless native simulation.
 Keep GPU approval separate. The shared lease is unchanged. CPU builds
-skip GPU admission and graphics tests retain the VRAM reserve.
+skip GPU admission. Graphical QA uses [measured per-workload headroom](TEST_EVIDENCE.md#windows-graphical-qa-calibration).
+Private --check-lighting sessions use the shared slot and a ten-minute
+deadline. Enter gameplay promptly. When headroom is tight, launch.json
+records qaWindowSize and qaFpsCap for the compact check. Ordinary private
+play remains interactive. A scene capture alone does not verify visual fidelity.
 
 Keep the named aircraft call anchor inside its own faction's field volume
 and BSP. The existing in-zone binding supplies the pickup marker until

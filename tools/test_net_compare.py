@@ -543,7 +543,7 @@ def test_windows_missing_executable_leaves_no_running_copy(idle_pc, tmp_path):
 
 
 @pytest.mark.parametrize("field,value", [("cpu", 90), ("gpu", 95), ("wake_lag_ms", 500), ("ram", 8191),
-                                         ("commit", 8191), ("vram", 4095), ("disk", 12287)])
+                                         ("commit", 8191), ("vram", 0), ("disk", 12287)])
 def test_admission_limits(field, value):
     assert not net_compare.resource_pressure(SAFE, admission=True)
     assert net_compare.resource_pressure({**SAFE, field: value}, admission=True)
@@ -580,8 +580,16 @@ def test_sustained_contention_releases_slot(idle_pc, monkeypatch, samples, reaso
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
 def test_update_switches_to_simulation_before_launch(idle_pc, monkeypatch):
-    sample = dict(SAFE, vram=2700, gpu=77)
+    sample = dict(SAFE, vram=1024, gpu=77)
     monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: sample)
+    with net_compare.qa_batch(idle_pc.parent, "update smoke") as watch:
+        assert watch.graphics
+    with net_compare.qa_batch(idle_pc.parent, "render") as watch:
+        assert watch.graphics and watch.compact
+    with pytest.raises(OSError, match="vram"):
+        with net_compare.qa_batch(idle_pc.parent, "multiplayer"):
+            pytest.fail("both peers reserved only one client's memory")
+    sample["vram"] = 128
     with net_compare.qa_batch(idle_pc.parent, "update smoke") as watch:
         assert not watch.graphics
     with pytest.raises(OSError, match="vram"):
@@ -591,6 +599,68 @@ def test_update_switches_to_simulation_before_launch(idle_pc, monkeypatch):
     with pytest.raises(OSError, match="ram"):
         with net_compare.qa_batch(idle_pc.parent, "update smoke"):
             pytest.fail("low memory ignored")
+
+
+def test_measured_headroom_and_pressure():
+    check = net_compare.resource_pressure
+    assert not check(dict(SAFE, vram=512), True, operation="lighting d3d11")
+    assert check(dict(SAFE, vram=512), True, operation="lighting vulkan")
+    assert not check(dict(SAFE, vram=900), True, operation="lighting vulkan")
+    assert not check(dict(SAFE, vram=512), previous_free=520)
+    assert check(dict(SAFE, vram=250), previous_free=260) == "vram pressure"
+    assert "exhausted" in check(dict(SAFE, vram=250), previous_free=600)
+    assert not check(dict(SAFE, vram=250), operation="update smoke", previous_free=275)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows graphical peers")
+def test_compact_peers_keep_explicit_settings(idle_pc, monkeypatch):
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: dict(SAFE, vram=2010))
+    copy = dict(data=idle_pc.parent, saves=idle_pc.parent)
+    args = SimpleNamespace(window=True, start=5, skip=0, seconds=10, events=False, display=None)
+    with net_compare.qa_batch(idle_pc.parent, "multiplayer") as watch:
+        env = net_compare.copy_environment(copy, "127.0.0.1", "127.0.0.2", "join", 1, args,
+                                           ["HALO_MAX_FPS=45"])
+        assert env["HALO_WINDOW_SIZE"] == "640x480" and env["HALO_MAX_FPS"] == "45"
+        assert "HALO_NULL_RENDERER" not in env
+        watch.previous_free = 300
+        with pytest.raises(OSError, match="before next client"):
+            net_compare.start([sys.executable, "-c", "pass"])
+    assert not idle_pc.exists() and not net_compare.RUNNING
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows graphics monitor")
+@pytest.mark.parametrize("levels,should_stop", [([300, 800, 750], False), ([300, 290, 285], True)])
+def test_live_pressure_grace(idle_pc, monkeypatch, levels, should_stop):
+    watch = net_compare.ResourceWatch(idle_pc.parent, "render")
+    watch.initial_vram = watch.min_vram = watch.previous_free = 500
+    samples = iter(levels)
+    waits = iter([False] * len(levels) + [True])
+    monkeypatch.setattr(watch.done, "wait", lambda seconds: next(waits))
+    monkeypatch.setattr(net_compare, "resource_sample", lambda *a, **kw: dict(SAFE, vram=next(samples)))
+    watch.monitor()
+    assert bool(watch.reason) == should_stop
+    if should_stop:
+        assert "vram pressure" in watch.reason
+
+
+def test_split_allocation_error(tmp_path):
+    path = tmp_path / "native.log"
+    path.write_bytes(b"." * 65533 + b"VK_ERROR_OUT_OF_")
+    offset = net_compare.check_gpu_log(path, 0)
+    with path.open("ab") as output:
+        output.write(b"DEVICE_MEMORY")
+    with pytest.raises(OSError, match="vk_error_out_of_device_memory"):
+        net_compare.check_gpu_log(path, offset)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job cleanup")
+def test_short_gpu_failure_releases_slot(idle_pc, tmp_path):
+    with pytest.raises(OSError, match="gl_out_of_memory"):
+        with net_compare.qa_batch(tmp_path, "render"):
+            with (tmp_path / "render.log").open("wb") as log:
+                net_compare.run_owned([sys.executable, "-c", "print('GL_OUT_OF_MEMORY')"],
+                                      timeout=10, stdout=log)
+    assert not idle_pc.exists() and not net_compare.RUNNING
 
 
 def test_cpu_build_headroom():

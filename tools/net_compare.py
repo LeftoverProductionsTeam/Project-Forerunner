@@ -36,7 +36,7 @@ import atexit
 import ctypes
 import tempfile
 import threading
-from forerunner_build import intensive_lease, resource_pressure, resource_sample
+from forerunner_build import graphics_budget, intensive_lease, resource_pressure, resource_sample
 from contextlib import contextmanager
 import json
 import math
@@ -562,6 +562,10 @@ def copy_environment(copy, address, broadcast, test, seed, args, extra):
         # (on the display the tool was started with: DISPLAY or
         # WAYLAND_DISPLAY as they are, or --display's)
         environment["HALO_HIDDEN_WINDOW"] = "1"
+        if _session and _session.operation == "multiplayer" and _session.compact:
+            # Functional comparisons only. Explicit per-peer choices below win.
+            environment.update(HALO_WINDOW_SIZE="640x480", HALO_MAX_FPS="30",
+                               HALO_DISPLAY_MODE="windowed", HALO_FULLSCREEN="0")
         if args.display:
             environment["DISPLAY"] = args.display
             environment.pop("WAYLAND_DISPLAY", None)
@@ -802,12 +806,41 @@ _session = None
 _jobs = threading.RLock()
 
 
+GPU_ERRORS = (b"vk_error_out_of_device_memory", b"vk_error_out_of_host_memory",
+              b"dxgi_error_device_removed", b"dxgi_error_device_hung", b"gl_out_of_memory",
+              b"out of video memory", b"out of device memory", b"e_outofmemory")
+
+
+def check_gpu_log(path, offset):
+    """Scan only new bytes in a managed child's fresh log, including split messages."""
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        tail = b""
+        # Limit each pass to bytes already present, even under a log flood.
+        remaining = os.fstat(stream.fileno()).st_size - offset
+        while remaining > 0:
+            block = stream.read(min(remaining, 65536))
+            if not block:
+                break
+            remaining -= len(block)
+            data = tail + block.lower()
+            error = next((value for value in GPU_ERRORS if value in data), None)
+            if error:
+                raise OSError(f"{error.decode()} in {path}")
+            tail = data[-max(map(len, GPU_ERRORS)):]
+        return max(offset, stream.tell() - len(tail))
+
+
 class ResourceWatch:
     def __init__(self, cwd, operation):
         self.lease = intensive_lease(operation)
         self.graphics = operation not in ("build", "headless multiplayer")
         self.update_smoke = operation == "update smoke"
-        self.min_vram = None
+        self.operation = operation
+        self.min_vram = self.initial_vram = self.previous_free = None
+        self.max_drop = 0
+        self.compact = False
+        self.logs = {}
         destination = Path(cwd or ".").resolve()
         while not destination.exists() and destination.parent != destination:
             destination = destination.parent
@@ -827,7 +860,8 @@ class ResourceWatch:
                     if attempt:
                         time.sleep(1)
                     sample = resource_sample(self.paths, graphics=self.graphics)
-                    pressure = resource_pressure(sample, admission=True, graphics=self.graphics)
+                    pressure = resource_pressure(sample, admission=True, graphics=self.graphics,
+                                                 operation=self.operation)
                     # Retry transient load before choosing a renderer. Only
                     # updater simulation can use the null renderer.
                     if self.update_smoke and pressure and (pressure != "busy" or attempt == 2):
@@ -844,24 +878,40 @@ class ResourceWatch:
                   file=sys.stderr, flush=True)
             if pressure:
                 raise OSError(f"QA paused before launch: {pressure}")
+            if self.graphics:
+                self.initial_vram = self.previous_free = self.min_vram = sample["vram"]
+                budget, _ = graphics_budget(self.operation)
+                self.compact = self.initial_vram < 2 * budget
+                print(f"QA {self.operation} estimate {budget} MiB, compact functional capture {self.compact}",
+                      file=sys.stderr, flush=True)
             self.thread.start()
         except BaseException:
             self.lease.__exit__(*sys.exc_info())
             raise
 
+    def check_logs(self):
+        with _jobs:
+            for path, offset in self.logs.items():
+                self.logs[path] = check_gpu_log(path, offset)
+
     def monitor(self):
         busy = 0
         try:
-            while not self.done.wait(1 if self.update_smoke else 4):
+            while not self.done.wait(1 if self.graphics else 4):
                 if time.monotonic() >= self.deadline:
                     raise OSError("session deadline reached")
                 sample = resource_sample(self.paths, graphics=self.graphics)
-                if self.update_smoke and self.graphics:
+                self.check_logs()
+                pressure = resource_pressure(sample, graphics=self.graphics, operation=self.operation,
+                                             previous_free=self.previous_free)
+                if self.graphics:
                     free = sample["vram"]
-                    self.min_vram = free if self.min_vram is None else min(self.min_vram, free)
-                pressure = resource_pressure(sample, graphics=self.graphics)
-                busy = busy + 1 if pressure == "busy" else 0
-                if pressure and (pressure != "busy" or busy >= 3):
+                    self.min_vram = min(self.min_vram, free)
+                    self.max_drop = max(self.max_drop, self.previous_free - free)
+                    self.previous_free = free
+                transient = pressure in ("busy", "vram pressure")
+                busy = busy + 1 if transient else 0
+                if pressure and (not transient or busy >= 3):
                     raise OSError(f"{pressure} {sample}")
         except Exception as error:
             with _jobs:
@@ -879,8 +929,11 @@ class ResourceWatch:
         self.done.set()
         try:
             self.thread.join()
+            if not self.reason:
+                self.check_logs()
             if self.min_vram is not None:
-                print(f"Update smoke minimum sampled VRAM free: {self.min_vram} MiB", file=sys.stderr)
+                print(f"QA {self.operation} desktop VRAM MiB: initial {self.initial_vram}, minimum {self.min_vram}, "
+                      f"peak delta {self.initial_vram - self.min_vram}, largest drop {self.max_drop}", file=sys.stderr)
         finally:
             self.lease.__exit__(None, None, None)
         if self.reason:
@@ -933,6 +986,13 @@ def start(command, *, operation="gameplay", **options):
                     raise OSError(_session.reason)
                 if time.monotonic() >= _session.deadline:
                     raise OSError("QA session deadline reached")
+                if _session.graphics:
+                    # Staging and earlier clients can change the available budget.
+                    required, _ = graphics_budget(_session.operation)
+                    if RUNNING and _session.operation == "multiplayer":
+                        required = graphics_budget("gameplay")[0]
+                    if _session.previous_free < required:
+                        raise OSError(f"QA paused before next client: vram below {required} MiB")
                 process = _start(command, **options)
         return process
     except BaseException:
@@ -969,6 +1029,16 @@ def _start(command, **options):
                 job.assign(process)
                 process.net_compare_job = job
                 RUNNING.append(process)
+                if _session and _session.graphics:
+                    process.qa_logs = []
+                    for channel in ("stdout", "stderr"):
+                        stream = options.get(channel)
+                        name = getattr(stream, "name", None)
+                        if (isinstance(name, (str, Path)) and str(name).endswith(".log")
+                                and "w" in getattr(stream, "mode", "")):
+                            path = Path(name).resolve()
+                            _session.logs[path] = 0
+                            process.qa_logs.append(path)
                 job.resume(process)
             except BaseException:
                 job.close()
@@ -1016,6 +1086,14 @@ def stop(process):
     with _jobs:
         if process in RUNNING:
             RUNNING.remove(process)
+            if _session:
+                for path in getattr(process, "qa_logs", ()):
+                    offset = _session.logs.pop(path, 0)
+                    if not _session.reason:
+                        try:
+                            check_gpu_log(path, offset)
+                        except OSError as error:
+                            _session.reason = f"QA stopped: {error}"
     finish_idle_session()
 
 
