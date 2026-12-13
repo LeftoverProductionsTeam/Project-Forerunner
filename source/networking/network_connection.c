@@ -1767,7 +1767,9 @@ boolean network_connection_idle(
 			}
 			else
 			{
-				error(_error_silent, "timeout in network_connection_idle");
+				/* ChupathingyCE e70940a760, with the negotiated timeout. */
+				error(_error_silent, "timeout in network_connection_idle: nothing heard for %lu ms (the limit is %ld ms)",
+					current_time - connection->last_keep_alive_time, (long)timeout);
 				return FALSE;
 			}
 		}
@@ -2023,7 +2025,9 @@ static boolean network_connection_flush_reliable(
 			by default) */
 			if (current_time - connection->reliable_outgoing_time >= network_client_timeout_milliseconds())
 			{
-				error(_error_silent, "a reliable connection's peer has stopped reading");
+				error(_error_silent, "a reliable connection's peer has stopped reading: %ld bytes waiting, none taken "
+					"for %lu ms (the limit is %lu ms)", (long)circular_queue_size(queue),
+					current_time - connection->reliable_outgoing_time, (unsigned long)network_client_timeout_milliseconds());
 				return FALSE;
 			}
 			break;

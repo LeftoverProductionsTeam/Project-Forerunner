@@ -491,8 +491,12 @@ two healthy players and both HQ notices. Guest local position agreed but
 its remote player 0 had no local unit (logged dead). Check visibility and
 state on reunion before accepting synchronization. Earlier join during
 setup in `private-spark-r6sn9ra3` had pregame update errors and no load.
-Wait until server settings are confirmed. The launcher now flags a missing
-MCC load even on exit 0. Mode progress still requires gameplay evidence.
+On 98063d5b, the early guest can now join during validation. The host
+must wait for CHECKING MAP to change to START GAME before confirming.
+Same-PC run `private-spark-1b8azc3a` matched both hashes and reached both
+HQs. No change to map requirements, server settings or protocol.
+The launcher flags a missing MCC load even on exit 0. Mode progress
+still requires gameplay evidence.
 
 **Private owner workflow, Windows64.** Run from `D:\Project Forerunner`.
 Use the development build in `build\windows64`. Keep the installed UI and

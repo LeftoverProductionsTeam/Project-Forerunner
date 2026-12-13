@@ -6476,7 +6476,12 @@ static boolean network_game_server_handle_client_machines(
 			{
 				short machine_index = client_machine->machine_index;
 
-				network_event("client machine %x timed out", machine_index);
+				/* ChupathingyCE e70940a760, Milenko. */
+				network_event("client machine %x timed out: nothing heard for %lu ms (%s)", machine_index,
+					system_milliseconds() - client_machine->last_heard_time,
+					!network_game_server_client_machine_is_joined_to_game(server, client_machine) ? "joining" :
+					TEST_FLAG(client_machine->flags, _network_client_machine_level_loaded_bit) ? "in the game" :
+					"loading or joining the game in progress");
 				if (!network_game_server_drop_client_machine(server, client_machine))
 					network_event("failed to remove client machine %x from game", machine_index);
 			}

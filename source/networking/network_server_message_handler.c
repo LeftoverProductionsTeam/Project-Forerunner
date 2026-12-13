@@ -1688,6 +1688,14 @@ boolean network_game_server_flush_game_data_pregame(
 
 		if (game)
 		{
+			/* A join can precede the host's map validation. Broadcast attaches
+			 * identity before per-machine sizing, so defer here as well as
+			 * in settings_layout. Keep the pending bit for the next flush. */
+			if (!mcc_identity_host_ready(game->map.name))
+			{
+				network_game_settings_update_time = system_milliseconds();
+				return TRUE;
+			}
 			result = network_game_server_send_game_settings_to_all_machines(server, game, sizeof(*game));
 		}
 		else

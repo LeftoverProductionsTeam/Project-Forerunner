@@ -1511,6 +1511,38 @@ static long player_spawn_default_biped(struct game_globals const *globals)
 	}
 }
 
+/* Adapted from Milenko, ChupathingyCE ac82f68eea, GPL-3.0-or-later. */
+/* port: how near another player's unit makes a starting location taken,
+in world units (a biped is about 0.7 tall) */
+#define STARTING_LOCATION_TAKEN_DISTANCE 0.5f
+
+/* port: TRUE if another player's unit stands on the starting location
+(find_best_starting_location_index's pick for a map with no game engine) */
+static boolean starting_location_taken(
+	long player_index,
+	struct player_starting_location const *starting_location)
+{
+	struct data_iterator iterator;
+	struct player_datum *other;
+
+	if (!starting_location)
+		return TRUE;
+	data_iterator_new(&iterator, player_data);
+	while ((other = data_iterator_next(&iterator)) != NULL)
+	{
+		real_point3d origin;
+
+		if (iterator.datum_index != player_index && other->unit_index != NONE &&
+			distance_squared3d(object_get_origin(other->unit_index, &origin), &starting_location->position) <
+				STARTING_LOCATION_TAKEN_DISTANCE * STARTING_LOCATION_TAKEN_DISTANCE)
+		{
+			return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
 static long find_best_starting_location_index(long player_index, short spawn_bsp)
 {
 	struct scenario *scenario;
@@ -1597,7 +1629,13 @@ static long find_best_starting_location_index(long player_index, short spawn_bsp
 		for (offset = 0; offset < starting_location_count; ++offset)
 		{
 			starting_location_index = (short)((first + offset) % starting_location_count);
-			if (player_starting_location_in_active_bsp(player_get_starting_location(starting_location_index)))
+			starting_location = player_get_starting_location(starting_location_index);
+			if (!player_starting_location_in_active_bsp(starting_location))
+				continue;
+			/* Keep the first eligible fallback if all starts are occupied. */
+			if (best_starting_location_index == NONE)
+				best_starting_location_index = starting_location_index;
+			if (!starting_location_taken(player_index, starting_location))
 			{
 				best_starting_location_index = starting_location_index;
 				break;

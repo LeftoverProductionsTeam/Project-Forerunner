@@ -22,6 +22,14 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+**Early MCC admission.** Private Win64
+`98063d5bb5636fce03c36c944689ecc7c761044770d6dab7b305ae802f5a9142`
+deferred the lobby broadcast before attaching identity. On c0837526 /
+3ebc17a6, `private-spark-1b8azc3a` admitted the guest before map validation
+completed, sent settings after validation and reached both faction HQs.
+At tick 450 the host held 0x801 and guest held 0x800. Same-PC only.
+The distant host had no unit on the guest. Reunion remains open.
+
 **Private runtime handoff.** [Windows64 workflow and receipts](SPARK_INTEGRATION_CONTRACT.md#private-spark-export-checks-on-windows64)
 on 27f2119b cover the same 22 decoded HQ pages on three renderers and
 same-PC LAN faction admission after lobby setup. Early join, distant

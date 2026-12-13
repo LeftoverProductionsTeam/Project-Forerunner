@@ -132,6 +132,49 @@ def test_host_identity_outlives_client_and_follows_map(tmp_path):
     assert result.stdout == "ok\n"
 
 
+def test_early_join_defers_pregame_broadcast(tmp_path):
+    handler = (ROOT / "source/networking/network_server_message_handler.c").read_text(encoding="latin-1")
+    source = tmp_path / "pregame.c"
+    source.write_text(r"""
+#include <assert.h>
+typedef int boolean;
+enum { TRUE = 1, FALSE = 0, NETWORK_GAME_SETTINGS_UPDATE_INTERVAL = 250 };
+struct network_game { struct { const char *name; } map; };
+struct network_game_server { struct network_game game; };
+static unsigned long now, network_game_settings_update_time;
+static int ready, sends, network_game_settings_update_pending, success;
+#define system_milliseconds() now
+#define network_event(...) ((void)0)
+#define network_game_server_get_game(server) (&(server)->game)
+#define mcc_identity_host_ready(name) (ready)
+/* The real broadcaster owns pending and time after a send attempt. */
+#define network_game_server_send_game_settings_to_all_machines(s,g,n) \
+    (sends++, network_game_settings_update_time = now, network_game_settings_update_pending = !success, success)
+""" + function(handler, "network_game_server_flush_game_data_pregame") + r"""
+int main(void) {
+    struct network_game_server server = {{{"pending"}}};
+    now = 250;
+    network_game_settings_update_pending = TRUE;
+    assert(network_game_server_flush_game_data_pregame(&server));
+    assert(!sends && network_game_settings_update_pending);
+    ready = TRUE;
+    now = 499;
+    assert(network_game_server_flush_game_data_pregame(&server) && !sends);
+    now = 500;
+    assert(!network_game_server_flush_game_data_pregame(&server));
+    assert(sends == 1 && network_game_settings_update_pending);
+    success = TRUE;
+    now = 750;
+    assert(network_game_server_flush_game_data_pregame(&server));
+    assert(sends == 2 && !network_game_settings_update_pending);
+    now = 1000;
+    assert(network_game_server_flush_game_data_pregame(&server) && sends == 2);
+    return 0;
+}
+""")
+    subprocess.run([str(compile_tool(tmp_path, [source]))], check=True, timeout=10)
+
+
 def test_settings_wait_for_identity():
     """Every host path's record (split screen, System Link, Create Game, a
     dedicated server's rotation, the next game) is sized by

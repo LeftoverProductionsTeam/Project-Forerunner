@@ -96,6 +96,24 @@ MegaWorld and Zombie Apocalypse.
   Its reviewed admission changes concern OpenSauce caches. They
   supply no direct fix for stalls in the standard MCC crossing.
 
+## Creator runtime pass, 12 December
+
+At ChupathingyCE 993be47c85, adapted Milenko's GPL-3.0-or-later
+[split spawn](https://github.com/ChupathingyCE/chupathingyce/commit/ac82f68eeae0c96cfc04d0030e7f8613910688f1)
+and [timeout context](https://github.com/ChupathingyCE/chupathingyce/commit/e70940a760c4330a086883679091fc222cc3c969).
+The no-variant fallback still requires an active-BSP start and excludes
+Extraction. Preserve the configured reliable timeout. Chupathingy's LAN bot
+patch spans queues and wire negotiation and its vehicle escape uses mpbots,
+absent here. Its console join patch does not govern Windows MCC admission.
+Fractum 5d43bfcc25 merges Chupathingy b568999e1 and OpenCE d75a850e
+with separate compatibility choices. No wholesale merge.
+
+OpenH1 and GoatH1 resolve to the same 6a9a51f5 tree. LT2 vehicle shadow
+156e43d735 is already in that lineage and requires traced owner geometry.
+The earlier pinned reviews still apply to OpenCE d75a850e, Faber 2b1f63ff,
+Chimera e0b13af4, GulchCE 1aed93d9 and SlipstreamCE 3421c76b.
+Live head checks do not certify those engines or establish tracing parity.
+
 ## 12 December upstream performance and stability review
 
 Reviewed [OpenCE d75a850e](https://github.com/OpenCommunityEdition/OpenCE/commit/d75a850e1342ecfa7365fec55d383773cc3d4b30),

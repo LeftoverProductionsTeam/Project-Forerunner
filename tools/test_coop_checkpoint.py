@@ -349,6 +349,57 @@ int main(void){
 ''')
 
 
+def test_no_variant_fallback_prefers_free_start_in_active_bsp(tmp_path):
+    source = (ROOT / "source/game/players.c").read_text()
+    body = function(source, "find_best_starting_location_index")
+    fallback = body[body.index("if (best_starting_location_index == NONE && !game_engine_running()"):]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stddef.h>
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+#define PIN(n,a,b) (n)
+#define real_random_range(a,b) 0.0f
+#define game_engine_running() 0
+#define extraction_owns_map() extraction
+typedef int boolean;
+typedef float real;
+typedef struct {real x;} real_point3d;
+struct player_starting_location {real_point3d position; int active;};
+struct player_datum {long unit_index;};
+struct data_iterator {int datum_index;};
+static struct player_starting_location starts[] = {{{1},1}, {{5},0}, {{4},1}};
+static struct player_datum players[] = {{0},{1}};
+static int extraction;
+#define data_iterator_new(it,data) ((it)->datum_index=-1)
+#define data_iterator_next(it) (++(it)->datum_index < 2 ? &players[(it)->datum_index] : NULL)
+#define player_get_starting_location(i) (&starts[i])
+#define player_starting_location_in_active_bsp(s) ((s)->active)
+static real_point3d *object_get_origin(long i,real_point3d *p){p->x=i?1.1f:4;return p;}
+static real distance_squared3d(real_point3d *a,real_point3d *b){return (a->x-b->x)*(a->x-b->x);}
+""" + next(line for line in source.splitlines() if line.startswith("#define STARTING_LOCATION_TAKEN_DISTANCE")) +
+          "\n" + function(source, "starting_location_taken") + r"""
+static long pick(long player_index) {
+    short best_starting_location_index=NONE, starting_location_count=3, starting_location_index;
+    struct player_starting_location *starting_location;
+""" + fallback + r"""
+int main(void){
+    assert(pick(0)==2);
+    starts[2].active=0;
+    assert(pick(0)==0);
+    starts[0].active=0;
+    assert(pick(0)==NONE);
+    starts[0].active=1;
+    players[1].unit_index=NONE;
+    assert(pick(0)==0);
+    extraction=1;
+    assert(pick(0)==NONE);
+    return 0;
+}
+""")
+
+
 def test_spawn_support_distinguishes_players_from_terrain(tmp_path):
     source = (ROOT / "source/units/bipeds.c").read_text()
     run_c(tmp_path, r'''
