@@ -31,6 +31,11 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+[Win64 998a0448f7](SPARK_INTEGRATION_CONTRACT.md#win64-creator-handoff-998a0448f7)
+is the installed executable. See measured receipt verification, native
+script checks, Live Link diagnostics, camera discovery and two-peer
+D3D11 residency. Distant entity readback and reunion remain open.
+
 [PC checks on 23e755228 and fc2af9b1a](SPARK_INTEGRATION_CONTRACT.md#pc-regional-inventory-and-gpu-lighting-checks)
 supersede the earlier installed identity and single-page GPU status.
 CE Longest matched the compiled GPU lightmap on three PC renderers.

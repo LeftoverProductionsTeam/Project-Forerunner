@@ -145,6 +145,60 @@ playtest-data/zombie-air-traceB/frames. Observer and traces removed.
 This does not establish independent PC or player-view visibility for
 every drop. Keep the original authored effect and collision checks.
 
+## Win64 creator handoff 998a0448f7
+
+The desktop build SHA-256 is
+8d3a6805295d5412be8a7668d725fdf19d6e6c3644953f835bf11561dc844ae9.
+Use `--spark-capabilities 1` and `--spark-authoring 1` on that executable.
+Read `live_link` for the one-object HMV protocol, session variables and
+private campaign limits. Check the next readback revision and position.
+Spark Live diagnostics distinguish stale requests, bad HMV data, changed
+object properties, blocked destinations and unavailable transform history.
+No token is printed. The runtime retains its native clearance and authority
+checks. A live editor round trip remains open.
+
+`machinima.hrec_private_camera.v1` describes a desktop workflow.
+Read `camera_recording` for private HREC pose, cut and BSP records.
+Do not require this in a map. Three focused camera privacy checks passed.
+The desktop discovery, Conquest and shader suite passed 26 tests, including
+rejection of modified header, middle and final bytes on a multi-chunk file.
+
+Windows browser builds use the system SHA-256 provider with the existing
+portable verifier when initialization is unavailable. A read or hashing
+error rejects admission. Three warm process launches with `--spark-check-map`
+on the same 279898504-byte integrated cache took 830/772/778 ms before
+and 230/186/183 ms after the change. These are preflight checks only.
+
+### Traced material scope
+
+The optional provider separates color, baked chart and normal texture
+lookups and respects the native specular-only mask flag. The C harness
+checks aliasing and mask-only behavior. The 9f7d3e03b6 Vulkan local Blood
+Gulch run with installed remix.dll 08ae81ce reported 35/35 textured sections,
+five environment bump textures, ten layered textures and four metallic
+finishes. Two indirect bounces, two samples, 640x480, 60 FPS limit.
+Of 1394 map frames, excluding the first 100, median/p95/p99/max were
+16.667/17.008/26.777/116.334 ms. The peak coincided with new pipeline
+creation and a screenshot. Startup-inclusive worst was 370.324 ms.
+This does not certify moving model shadows, LT2 parity or sustained combat.
+
+### Installed PC pair
+
+Only Latest/forerunner.exe and the compatibility halo.exe changed. Both
+match the digest above. Five installed Spark pairs passed preflight.
+The D3D11 host used the ordinary menu, with a separate guest on this PC.
+Both loaded mcc_maps/megaworld_19_extraction_supply, c0837526 / 3ebc17a6,
+reached tick 2490 and exited normally. At tick 2400 host mask 0x801 and
+guest mask 0x001 remained resident. In playtest-data/pc-cng-lan, host
+and guest recorded 4985 and 4931 map frames. Excluding 100 initial frames
+per peer, median/p95/p99/max in ms were 16.667/17.029/17.233/31.418 and
+16.667/16.998/17.271/29.514. Both ran 640x480 capped at 60. Map selection
+still paused 614 ms. A prior 17 s UI pause skipped timed inputs. The
+retry allowed more time, so the cause of the entire delay remains open.
+The host observed two living players at tick 2100. Guest reported the remote
+slot as dead while outside its resident region. This stationary session
+does not establish reunion, traversal, combat, settlement or account recovery.
+
 ## PC regional inventory and GPU lighting checks
 
 Latest Win64 23e755228, including a0bbd0951, has SHA-256
@@ -669,8 +723,8 @@ can combine conditions such as volume_test_objects with sleep_until,
 ai_place, objectives and other allowed map functions. The optional
 requiredMapFunctions array checks names in --spark-authoring 1.
 It does not prove the scripts exist or change downloaded-map restrictions.
-Raw rules, events, conditions or actions arrays are rejected on custom
-receipts. No JSON interpreter or second network gametype is introduced.
+Native and custom modes both accept requiredMapFunctions and reject raw
+rules, events, conditions or actions. No JSON interpreter or second network gametype is introduced.
 Spark's current exporter still writes the native family. Editor support
 for these optional fields and end-to-end custom multiplayer are open.
 
