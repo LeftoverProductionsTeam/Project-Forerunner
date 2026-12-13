@@ -54,7 +54,10 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
             assert int(row.get("y")) + int(item.get("height")) <= int(following.get("y"))
             if item.get("name") == "forerunner/vr/more":
                 continue
-            spinner = widgets[item.findall("child")[1].get("widget")]
+            position = item.findall("child")[1]
+            spinner = widgets[position.get("widget")]
+            for axis, dimension in (("x", "width"), ("y", "height")):
+                assert 0 <= int(position.get(axis)) <= int(item.get(dimension)) - int(spinner.get(dimension))
             assert spinner.find("on[@event='created']").get("run") == "port setting load"
             assert len(spinner.get("strings").split("|")) == len(spinner.get("values").split("|"))
             assert spinner.get("setting") not in settings
