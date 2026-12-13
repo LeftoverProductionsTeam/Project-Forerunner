@@ -6,8 +6,10 @@ Creator direction applies across the ledger. Use Spark-authored Halo tags,
 scripts and mode receipts as inputs. Keep flagship maps as editable regression
 examples. The existing Spark contract records bindings and limits. Mission
 text and shared feature admission passed focused runtime tests. Editor export
-and live two-peer mission text remain open. The picker still has fixed mode
-families and does not yet accept arbitrary new mode IDs.
+and live two-peer mission text remain open. Win64 accepts distinct custom IDs via mode.identity.v1 with a native
+runtimeMode. Compile conditions, events and actions into native HaloScript.
+Conquest ownership, ticket and per-team progress outputs are available.
+A two-peer authored Conquest session remains open.
 
 The [private Windows handoff](SPARK_INTEGRATION_CONTRACT.md#private-runtime-handoff-for-windows-x64)
 pins engine 061c08b43e for the default trial and new exports. Verified
@@ -28,6 +30,13 @@ and defer further campaign map integration and all additional regions until
 after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
+
+[PC checks on 23e755228 and fc2af9b1a](SPARK_INTEGRATION_CONTRACT.md#pc-regional-inventory-and-gpu-lighting-checks)
+supersede the earlier installed identity and single-page GPU status.
+CE Longest matched the compiled GPU lightmap on three PC renderers.
+Indoor brightness review, multiple pages and regional lighting remain open.
+Stationary two-peer HQ residency and a focused inventory reunion regression
+passed. Live reunion and sustained traversal remain separate gates.
 
 **Early MCC admission.** Private Win64
 `98063d5bb5636fce03c36c944689ecc7c761044770d6dab7b305ae802f5a9142`

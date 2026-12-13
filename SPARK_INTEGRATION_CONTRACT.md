@@ -145,6 +145,57 @@ playtest-data/zombie-air-traceB/frames. Observer and traces removed.
 This does not establish independent PC or player-view visibility for
 every drop. Keep the original authored effect and collision checks.
 
+## PC regional inventory and GPU lighting checks
+
+Latest Win64 23e755228, including a0bbd0951, has SHA-256
+c115356c89a740aa663e7f17081f49d937e2966d9f5afbc6a1d0fc075c7e9096
+for both executable names. Only the executables were promoted. The network
+change uses existing reliable inventory messages after object creation
+for units entering a stationary peer's acknowledged region. No new map
+flag or protocol. The independent-object-lifetimes regression failed
+before the change and passes with stowed equipment, unchanged loadout
+and no repeat on the next tick. Eleven related checks passed.
+
+On c0837526 / 3ebc17a6, same-PC OpenGL LAN, ordinary host Extraction menu
+plus test guest, both logs reached tick 2610. At tick 2550 the host held
+0x801 and guest 0x800. No sampled collision reference allocation failures.
+After the first 100 map frames at 60 FPS cap, median/p95/p99/max ms were
+16.667/16.673/16.921/17.530 on host (5123 frames) and
+16.667/16.890/17.170/17.980 on guest (5077 frames).
+See playtest-data/regional-inventory-23e755. The guest lacks a body for
+the out-of-region host and logs dead despite full host vitals. No claim
+of live reunion, combat, crossing performance or mission settlement.
+
+### GPU Longest single-page receipt
+
+Spark 0401894a, CE609 local:longest@ce:slayer without a mode sidecar.
+Map SHA-256 52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec652b5da2e1c56abea618b.
+Forerunner fc2af9b1a, executable digest in the following section.
+Separate disposable data roots with maps_ce/longest.map, CE banks,
+maps/ui.map and maps/carousel.map. Set HALO_PATHTRACE_SCENE=lighting.obj
+relative to each data root, HALO_PATHTRACE_TEXTURES=1 and enter native
+gameplay past tick 30. A reused scene file fails exclusive creation.
+Private results now include rgba8Sha256 (decoded top-left RGBA8 mip 0,
+no header, no row padding). Compare with the decoded compiled bitmap.
+
+D3D11 and Vulkan both loaded the selected CE tags, BSP 0, 3832 vertices,
+2319 triangles, nine references to e4c50351 page 0, 256 by 256.
+RGBA8 digest e5b38c9d699f70f0965b233b81429cb373ff271d8ffe68611b6f120a5a846194.
+Repacking all texels to little-endian RGB565 matched the cache at
+0x1320646 and Spark's independent extraction, SHA-256
+c362b5a81617778de462831ee7bd7524e5efa36a8ad9aef2a8fbb61722c7e42a.
+Spark separately confirmed OpenGL. See playtest-data/gpu-verified-0401894a-d3d11
+and gpu-verified-0401894a-vulkan for native results, frames and hashes.
+The captures are dark. The source contains 45280 texels at (1,3,2)
+in 5/6/5 and 19071 black. Indoor illumination needs creator review.
+No brightness compensation. Decoding evidence does not establish matching
+final pixels across different camera positions, multi-page baking or seams.
+
+On the same executable, private-spark-6ymctvps, private-spark-opcqjfcy
+and private-spark-q96znq8t under playtest-data/private-spark/c0837526cf79-3ebc17a64c9e-12a9ad61c3c7
+matched 22 RGBA8 pages and 152 material references on GL, D3D11 and
+Vulkan. This MegaWorld control does not establish GPU bake provenance.
+
 ## Installed PC creator acceptance
 
 Runtime fc2af9b1a, SHA-256
