@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## PC multi-page capture and interrupted settlement
+
+Four focused tests passed under the shared CPU guard on Windows. A
+synthetic two-page capture retained page 0 and identified missing and
+truncated page 1 by bitmap and index. Restoring page 1 preserved both
+distinct hashes and its two material references. The existing scene and
+renderer validation test also passed. Spark fc992d0d reported independent
+Prisoner compiler readback with deterministic input. A GPU-baked gameplay
+cache for that test has not been delivered.
+
+The native Windows gear backend rejected both truncated and checksum-damaged
+escrow records without changing their bytes in disposable storage. After
+the test restored the original file, a fresh process settled two items,
+both powerups, one extraction and one objective reward. Another fresh
+process confirmed the same balance and byte-identical settlement. This
+tests local recovery with a fixture identity. Automatic repair, live account
+authentication and network reconnection were outside these checks.
+
 ## PC installed peer comparison 1ce51ec9c
 
 Installed catalog, custom receipt admission, settings preservation and

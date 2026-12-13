@@ -99,6 +99,25 @@ def test_weapon_sale_survives_process_restart(transactions, tmp_path):
         assert result.returncode == 0, result.stderr.decode(errors='replace')
 
 
+@pytest.mark.parametrize("damage", ["truncated", "checksum"])
+def test_damaged_escrow_preserved_until_restored(transactions, tmp_path, damage):
+    assert call(transactions, "native-progress-escrow", tmp_path).returncode == 0
+    target, = (tmp_path / "gear").glob("*.gear")
+    intact = target.read_bytes()
+    damaged = intact[:-1] if damage == "truncated" else intact[:-1] + bytes([intact[-1] ^ 1])
+    target.write_bytes(damaged)
+    rejected = call(transactions, "native-progress-read", tmp_path)
+    assert rejected.returncode != 0
+    assert b"owner record did not open" in rejected.stderr + rejected.stdout
+    assert target.read_bytes() == damaged
+    target.write_bytes(intact)
+    assert call(transactions, "native-progress-read", tmp_path).returncode == 0
+    settled = target.read_bytes()
+    assert settled != intact
+    assert call(transactions, "native-progress-read", tmp_path).returncode == 0
+    assert target.read_bytes() == settled
+
+
 def test_extraction_progression_survives_process_restart(transactions, tmp_path):
     for operation in ('escrow', 'read', 'read', 'loss', 'lost', 'lost'):
         result = call(transactions, 'native-progress-' + operation, tmp_path)

@@ -559,7 +559,11 @@ def lighting_receipt(stage):
         texture = stage / f"lighting.obj-{key}.tga"
         page = {"bitmap": key, "materialReferences": count}
         result["pages"].append(page)
-        if texture.is_file() and not linked_path(texture):
+        if linked_path(texture):
+            page["error"] = "linked file"
+        elif not texture.is_file():
+            page["error"] = "missing file"
+        else:
             with texture.open("rb") as stream:
                 data = stream.read(18)
                 width = int.from_bytes(data[12:14], "little")
@@ -578,7 +582,11 @@ def lighting_receipt(stage):
                         page.update(width=width, height=height, tgaSha256=digest.hexdigest(),
                                     rgba8Sha256=hashlib.sha256(pixels).hexdigest())
                         continue
-        result["error"] = "Incomplete page capture. Check bitmap references, UVs and the 128-texture / 32 MiB capture limit."
+            page["error"] = "invalid or incomplete BGRA8 image"
+    failures = [f"{item['bitmap']} ({item['error']})" for item in result["pages"] if "error" in item]
+    if failures:
+        result["error"] = ("Incomplete page capture for " + ", ".join(failures)
+                           + ". Check bitmap references and the 128-texture / 32 MiB capture limit.")
     if missing_uv:
         result["missingUvPages"] = sorted(missing_uv)
     if not pages:

@@ -11,8 +11,9 @@ runtimeMode. Compile conditions, events and actions into native HaloScript.
 Conquest ownership, ticket and per-team progress outputs are available.
 A two-peer authored Conquest session remains open.
 
-The [private Windows handoff](SPARK_INTEGRATION_CONTRACT.md#private-runtime-handoff-for-windows-x64)
-pins engine 061c08b43e for the default trial and new exports. Verified
+Use [current PC playtest selection](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
+for new exports. The [private Windows handoff](SPARK_INTEGRATION_CONTRACT.md#private-runtime-handoff-for-windows-x64)
+records historical tests on 061c08b43e. Those tests verified
 MCC13 desktop loads on three renderers, CE609 hub admission, two-client
 dedicated Slayer and CE cooperative entry on one machine. Keep checkpoint
 recovery, authenticated restart, regional pacing, linked editor operations,

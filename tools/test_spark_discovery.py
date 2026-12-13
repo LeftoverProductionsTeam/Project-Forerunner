@@ -501,6 +501,29 @@ def test_ce_load_requires_selected_tag_table(tmp_path):
     assert json.loads((tmp_path / "result.json").read_text())["selectedCeTagsLoaded"]
 
 
+def test_multipage_capture_identifies_failed_page(tmp_path):
+    from forerunner_playtest import lighting_receipt
+
+    scene = "# Forerunner BSP 0 map prisoner@ce\n# camera 1 2 3\n"
+    for page in (0, 1, 1):
+        scene += f"# material permutation 0 lightmap abcd1234 {page} diffuse ffffffff -1 alpha_test 0\n"
+    (tmp_path / "lighting.obj").write_text(scene)
+    image = bytes.fromhex("000002000000000000000000010001002028") + bytes(4)
+    (tmp_path / "lighting.obj-abcd1234-0.tga").write_bytes(image)
+    second = tmp_path / "lighting.obj-abcd1234-1.tga"
+    missing = lighting_receipt(tmp_path)
+    assert "abcd1234-1 (missing file)" in missing["error"]
+    assert "abcd1234-0" not in missing["error"]
+    second.write_bytes(image[:-1])
+    assert "abcd1234-1 (invalid or incomplete" in lighting_receipt(tmp_path)["error"]
+    second.write_bytes(image[:-1] + b"\xff")
+    result = lighting_receipt(tmp_path)
+    assert "error" not in result
+    first, last = result["pages"]
+    assert first == missing["pages"][0]
+    assert last["materialReferences"] == 2 and last["rgba8Sha256"] != first["rgba8Sha256"]
+
+
 def test_private_renderer_fallback_and_page_evidence(tmp_path):
     import hashlib
     from forerunner_playtest import record_playtest_result
