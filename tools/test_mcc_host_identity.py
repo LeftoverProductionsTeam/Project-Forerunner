@@ -1,4 +1,3 @@
-import pytest
 """A host's MCC content identity outlives its own client and follows its map (#1129).
 
 The host's settings for an MCC map carry its content digest; a record with an
@@ -19,8 +18,8 @@ IDENTITY = ROOT / "port/linux/game/mcc_identity.c"
 
 def build(tmp_path):
     source = IDENTITY.read_text()
-    host = source[source.index("static struct {\n    char name[64];"):source.index("static int mcc_identity_error")]
-    names = ["mcc_identity_disconnect", "mcc_identity_host_clear", "mcc_identity_host_current",
+    host = source[source.index("static struct {\n    char name[64];"):source.index("static unsigned long mcc_host_revision;") + len("static unsigned long mcc_host_revision;")]
+    names = ["mcc_identity_host_revision", "mcc_identity_disconnect", "mcc_identity_host_clear", "mcc_identity_host_current",
              "mcc_identity_host_set", "mcc_identity_prepare_host", "mcc_identity_host_ready",
              "mcc_identity_host_overlay"]
     (tmp_path / "test.c").write_text(r'''
@@ -54,6 +53,15 @@ static int mcc_validation_request(char const *name, unsigned *checksum, unsigned
     requests++;return mcc_validation_lookup(name,checksum,digest) ? 1 : 0;
 }
 static void mcc_validation_cancel(void) {cancels++;}
+static void mcc_identity_job_clear(void) {}
+static void mcc_admission_disconnect(void) {}
+static void mcc_share_game_disconnect(void) {}
+static unsigned char metadata_byte=0x33;
+static int mcc_identity_metadata(char const *name,unsigned char digest[32]) {
+    (void)name;
+    memset(digest,metadata_byte,32);
+    return metadata_byte!=0;
+}
 static void mcc_cache_validation_clear(void) {}
 static void mcc_cache_precache_clear(void) {}
 int mcc_workshop_local_item(char const *name, struct mcc_workshop_item *item) {
@@ -67,18 +75,29 @@ static void sent_digest(char const *map, unsigned char out[32]) {
     memset(record,0,sizeof(record));
     mcc_identity_host_overlay(map,13200,0,0,13200,record);
     memcpy(out,record+13200-64,32);
+    if (out[0]) {
+        int i;
+        for(i=0;i<32;++i)assert(record[13200-32+i]==metadata_byte);
+    }
 }
 static int zero(unsigned char const d[32]) {static unsigned char z[32];return !memcmp(d,z,32);}
 
 int main(void) {
     char const *a="mcc_maps\\pkg\\a", *b="mcc_maps\\pkg\\b";
     unsigned char got[32];
+    unsigned long revision;
     memset(checked[0],0xA1,32);memset(checked[1],0xB2,32);
 
     /* the host prepares map A and hosts it */
     checked_ok[0]=1;servers=1;
     assert(mcc_identity_prepare_host(a));
     assert(mcc_identity_host_ready(a));
+    sent_digest(a,got);assert(!memcmp(got,checked[0],32));
+
+    revision=mcc_identity_host_revision();
+    assert(revision);
+    metadata_byte=0x44;
+    assert(mcc_identity_prepare_host(a) && revision!=mcc_identity_host_revision());
     sent_digest(a,got);assert(!memcmp(got,checked[0],32));
 
     /* its own client goes (the menus make a new one, the dedicated server's
@@ -95,10 +114,14 @@ int main(void) {
        with zeros for it */
     requests=0;
     assert(!mcc_identity_host_ready(b));
-    assert(requests==0);
+    assert(requests==0 && logs==1);
     sent_digest(b,got);assert(zero(got));   /* (the overlay writes nothing: the record is held) */
     /* the lobby's check finishes: B's identity, taken from it */
     checked_ok[1]=1;
+    metadata_byte=0;
+    assert(!mcc_identity_host_ready(b) && !mcc_identity_host_revision());
+    sent_digest(b,got);assert(zero(got));
+    metadata_byte=0x55;
     assert(mcc_identity_host_ready(b));
     sent_digest(b,got);assert(!memcmp(got,checked[1],32));
     /* and back to A for the game after it */
@@ -125,7 +148,6 @@ int main(void) {
     return compile_tool(tmp_path, [tmp_path / "test.c"])
 
 
-@pytest.mark.skip(reason="this fork: the test cuts mcc_identity.c, whose merged host identity also holds OpenCE's metadata digest and revision; its stand-ins lack MCC_IDENTITY_MAX_CANDIDATES, mcc_validation_proof and mcc_validation_check_end")
 def test_host_identity_outlives_client_and_follows_map(tmp_path):
     result = subprocess.run([str(build(tmp_path))], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
