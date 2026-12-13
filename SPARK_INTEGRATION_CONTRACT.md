@@ -115,6 +115,32 @@ remains unverified.
 
 ## Island Warfare Conquest
 
+Win64 f2e024009 adds optional native scenario outputs. Discover
+`mode.conquest_outputs.v1` under native_features and the binding details
+under custom_mode.conquest_outputs in --spark-authoring 1. Use mode
+multiplayer or a custom identity with runtimeMode multiplayer. The
+requirement validates family compatibility. It does not select Team King
+for the host or validate polygon geometry.
+
+Declare unique, output-only device groups for the signals you use.
+Use the netgame flag hill ID in decimal, independent of polygon order.
+For hill 17, `gs_hill_17_red` and `gs_hill_17_blue` report ownership
+(0 or 1), and `gs_hill_17_contested` reports simultaneous occupation.
+Initialize all three to zero. During a contest ownership is retained.
+Both ownership groups are zero after neutralization until recapture.
+`gs_tickets_red` and `gs_tickets_blue` report the fraction remaining
+from 1 to 0. Initialize both to 1. Omitted outputs are skipped.
+Duplicate group names give a diagnostic and that binding is ignored.
+
+Use native HaloScript conditions, e.g.
+`(sleep_until (> (device_group_get gs_hill_17_red) 0.5))` before
+an authored action. Use the existing authority rules for spawning.
+The host owns scoring. Clients derive the same signals on update from
+the accepted King snapshot. The groups cannot write back to scoring.
+Native transition tests cover capture, contest, neutralization, ticket
+direction and fresh state projection. No playable Conquest cache was
+found in the private map handoff. Live two-peer acceptance remains open.
+
 The Forerunner prototype uses the native team King of the Hill match. To
 opt in, the compiled scenario needs a `gs_conquest` HaloScript declaration
 and two to five native hill polygons with distinct hill IDs. Use matching
@@ -542,8 +568,8 @@ for these optional fields and end-to-end custom multiplayer are open.
 
 #### Private runtime handoff for Windows x64
 
-Win64 64ddd60bbe17a78de333b2777dc26c91e1bd28b2
-SHA-256 095f807f4dcf80f4ec7309d5b79ebaf3443eb3096d8bcc2a4377fb2433e7ddd7.
+Win64 c34cd3e03855f6e2af5662a974dc8d8959b8caa8
+SHA-256 11567e9e2508c6d2d5ed21356e8a2dabc5b31b414e468cda63aff80f75f817f9.
 Launch `Latest/forerunner.exe`. The Windows updater also keeps an identical
 hidden `Latest/halo.exe` for existing shortcuts and Spark discovery.
 The private launcher starts `forerunner.exe` from its isolated stage.
@@ -552,8 +578,8 @@ SDL, OpenXR loader, development OpenRemix, notices, UI and default trial.
 Latest has the same executable and its existing different OpenRemix DLL.
 The trial is the two-terminal c0837526 / 3ebc17a6 export. Latest retains
 its installed maps. No Spark executable was replaced.
-The local folder build/private-runtime-64ddd60bb contains capabilities.json
-and authoring.json with 34 features, 23 map requirements, 373 map functions
+The local folder build/private-runtime-c34cd3e03 contains capabilities.json
+and authoring.json with 35 features, 24 map requirements, 373 map functions
 and 562 settings. Both binaries returned identical catalogs.
 
 **Start here.** From `D:\Project Forerunner`, double-click
