@@ -95,7 +95,8 @@ enum
  * Detailed reports live for this session; persistent outcome/stash remain in gear. */
 struct extraction_report
 {
-	boolean staged, ready, statistics, announced;
+	boolean staged, ready, statistics, announced, mission, presented;
+	unsigned long balance_before, paid;
 	byte run[GEAR_ID_BYTES];
 	short outcome, weapon_count, grenades[2], kills, deaths;
 	struct game_modes_inventory_weapon weapons[GAME_MODES_INVENTORY_WEAPONS];
@@ -1136,6 +1137,8 @@ static void extraction_report_stage(struct extraction_run *run, short outcome)
 	if ((outcome == _gear_escaped && record->phase != _gear_escrow) ||
 		(outcome == _gear_lost && record->phase != _gear_deployed)) return;
 	report->staged = TRUE; report->outcome = outcome;
+	report->mission = outcome == _gear_escaped && record->escrow_reward == _gear_reward_objectives;
+	report->balance_before = record->credits;
 	memcpy(report->run, run->gear.run, GEAR_ID_BYTES);
 	report->weapon_count = outcome == _gear_escaped ? record->escrow_count : record->reserved_count;
 	memcpy(report->grenades, outcome == _gear_escaped ? record->escrow_grenades : record->reserved_grenades, sizeof(report->grenades));
@@ -2254,6 +2257,14 @@ static boolean extraction_has_regional_gear_report(short faction)
 		   extraction.faction_names[faction] != NONE))));
 }
 
+static boolean extraction_take_mission_report(struct extraction_run *run)
+{
+	if (run->phase != _extraction_returned || !run->report.ready || !run->report.mission ||
+		run->report.presented || run->gear.pending) return FALSE;
+	run->report.presented = TRUE;
+	return TRUE;
+}
+
 static short extraction_report_pages(struct extraction_run const *run)
 {
 	return run->report.ready ? run->report.weapon_count + 2 : 1;
@@ -2278,13 +2289,17 @@ static void extraction_report_lines(struct extraction_run const *run, short page
 	}
 	else
 	{
-		snprintf(lines[0], sizeof(lines[0]), "DEBRIEF | LAST RUN %s",
-			report->outcome == _gear_escaped ? "RECOVERED" : "PERSONAL GEAR LOST");
+		if (report->mission)
+			snprintf(lines[0], sizeof(lines[0]), "MISSION COMPLETE | %s | +%lu cr",
+				run->gear.session_only ? "SESSION GEAR BANKED" : "GEAR BANKED", report->paid);
+		else
+			snprintf(lines[0], sizeof(lines[0]), "DEBRIEF | LAST RUN %s",
+				report->outcome == _gear_escaped ? "RECOVERED" : "PERSONAL GEAR LOST");
 		if (!page)
 		{
-			snprintf(lines[1], sizeof(lines[1]), "%s: %d weapons | %d frag | %d plasma",
+			snprintf(lines[1], sizeof(lines[1]), "%s: %d weapon%s | %d frag | %d plasma",
 				report->outcome == _gear_escaped ? "Secured" : "Owned loadout lost",
-				(int)report->weapon_count, (int)report->grenades[0], (int)report->grenades[1]);
+				(int)report->weapon_count, report->weapon_count == 1 ? "" : "s", (int)report->grenades[0], (int)report->grenades[1]);
 			snprintf(lines[2], sizeof(lines[2]), "Extractions %lu | Objectives %lu | %lu cr",
 				run->gear.record.extractions, run->gear.record.completed_operations, run->gear.record.credits);
 		}
@@ -2814,6 +2829,11 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		run->hud_bank.unit = unit;
 		run->hud_bank.control = control;
 		run->hud_bank.row = store && supplies ? first_supply : 0;
+		if (!store && extraction_take_mission_report(run))
+		{
+			run->hud_bank.page = _extraction_bank_report;
+			run->hud_bank.report_page = 0;
+		}
 	}
 	else if (back)
 	{
@@ -4009,7 +4029,7 @@ static char const *extraction_field_objective(struct extraction_run const *run)
 
 	if (run->phase == _extraction_ready)
 	{
-		if (run->ground_evacuation) return "Return to headquarters on foot or by vehicle to bank your gear.";
+		if (run->ground_evacuation) return "Reach HQ on foot or dismount there. Gear banks automatically.";
 		struct unit_datum const *unit = player ? unit_try_and_get(player->unit_index) : NULL;
 		if (run->dropship != NONE && unit && unit->object.parent_object_index == run->dropship)
 			return "Stay aboard. Gear and rewards are settled at headquarters.";
@@ -4069,6 +4089,12 @@ static struct extraction_run *extraction_terminal_run(long player_index, long un
 		extraction_resolve_owner(player, player_index, owner) || memcmp(run->owner, owner, GEAR_ID_BYTES))
 		return NULL;
 	return run;
+}
+
+boolean extraction_terminal_take_report(long player, long unit, long control)
+{
+	struct extraction_run *run = control != NONE ? extraction_terminal_run(player, unit, control) : NULL;
+	return run && extraction_take_mission_report(run);
 }
 
 boolean extraction_terminal_active(long player, long unit, long control)
@@ -5184,7 +5210,7 @@ static boolean extraction_return_ready(struct extraction_run *run, struct unit_d
 		extraction.dropship_evacuating[faction] = dropship;
 		extraction.dropship_return_stop[faction] = FALSE;
 		extraction.dropship_banked[faction] = extraction.dropship_completed[faction] = NONE;
-		extraction_tell(run, "BOARDED | Stay aboard through departure. Recovery follows arrival and the authored cinematic.");
+		extraction_tell(run, "BOARDED | Stay aboard until GEAR BANKED appears at HQ. No deposit needed.");
 		return FALSE;
 	}
 	/* The authored native pilot/flight and camera scripts own departure. Do
@@ -5208,7 +5234,12 @@ static void extraction_finish_return(struct extraction_run *run)
 		extraction_block(run, "RECOVERY PENDING | Escaped gear secured in escrow; banking will retry."); return;
 	}
 	if (run->report.staged && run->report.outcome == _gear_escaped &&
-		!memcmp(run->report.run, run->gear.run, GEAR_ID_BYTES)) run->report.ready = TRUE;
+		!memcmp(run->report.run, run->gear.run, GEAR_ID_BYTES))
+	{
+		/* Snapshot the actual award after durable settlement, including credit caps and save retries. */
+		run->report.paid = run->gear.record.credits - run->report.balance_before;
+		run->report.ready = TRUE;
+	}
 	extraction_remember_bank(run);
 	run->phase = _extraction_returned; run->blocked = FALSE;
 	unit = object_try_and_get_and_verify_type(run->unit, _object_mask_biped);
@@ -5216,7 +5247,9 @@ static void extraction_finish_return(struct extraction_run *run)
 	if (run->dropship != NONE && unit && extraction_player_dropship(unit) == run->dropship &&
 		extraction_transport_can_disembark(unit))
 		exit_hint = " Use your seat exit to disembark at the hub.";
-	if (extraction_has_debrief(faction))
+	if (run->report.ready && run->report.mission)
+		snprintf(text, sizeof(text), "MISSION COMPLETE | %s | +%lu cr.%s", banked, run->report.paid, exit_hint);
+	else if (extraction_has_debrief(faction))
 		snprintf(text, sizeof(text), "%s | Debrief available at the hub.%s", banked, exit_hint);
 	else
 		snprintf(text, sizeof(text), "%s | Stash %d/%d | Frag %d Plasma %d.%s", banked,
@@ -5267,7 +5300,9 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			else if (extraction_has_regional_gear_report(faction))
 			{
 				run->report.announced = TRUE;
-				extraction_tell(run, "REPORT READY | Open your run report at the gear bank.");
+				extraction_tell(run, run->report.mission ?
+					"MISSION COMPLETE | Gear banked. Use the HQ terminal for your report. Deploy starts a new run." :
+					"REPORT READY | Open your run report at the gear bank.");
 			}
 		}
 	}
@@ -5372,7 +5407,7 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		{
 			run->phase = _extraction_ready;
 			extraction_tell(run, run->ground_evacuation ?
-				"GROUND EVACUATION READY | Return to your faction base and dismount to bank your gear." :
+				"GROUND EVACUATION READY | Reach HQ on foot or dismount there. Gear banks automatically." :
 				extraction.dropship_names[0] != NONE || extraction.dropship_names[1] != NONE ?
 				"EVAC SIGNAL READY | Wait for your dropship to land. Stay aboard until your gear is banked." :
 				"EXTRACTION SIGNAL READY | Reach the return point alive.");
@@ -5709,7 +5744,9 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 					break;
 				}
 			}
-			flag = route[_extraction_guidance_deploy];
+			flag = run->phase == _extraction_returned && run->report.ready && run->report.mission &&
+				!run->report.presented && route[_extraction_guidance_bank] != NONE ?
+				route[_extraction_guidance_bank] : route[_extraction_guidance_deploy];
 			break;
 		case _extraction_deployed:
 		{
@@ -5936,7 +5973,15 @@ void extraction_update(void)
 				extraction_wake_mission_script(script, TRUE) ? "woken" : "absent or unsupported");
 			snprintf(text, sizeof(text), "SQUAD %02d READY | %s Redeploy at the hub.", index + 1,
 				banked ? "Survivors banked." : "Operation lost.");
-			extraction_squad_notice(index, text);
+			/* Never bury a survivor's personal receipt under a same-tick redeploy prompt. */
+			for (short slot = 0; slot < NUMBEROF(extraction_runs); slot++)
+			{
+				struct extraction_run *member = &extraction_runs[slot];
+				if (member->squad == index && !(member->phase == _extraction_returned &&
+					member->squad_operation == extraction.squads[index].operation &&
+					member->report.ready && member->report.mission))
+					extraction_tell(member, text);
+			}
 		}
 	/* The optional authored continuation runs once per fresh map, after actual
 	 * native consumption and durable banking for every living survivor. It

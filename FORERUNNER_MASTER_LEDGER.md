@@ -714,7 +714,11 @@ Both interfaces can launch a run with the selected loadout or keep the stash
 banked. Regional multiplayer maps lacking dedicated loadout controls use the
 faction terminal in each base. The Report tab also shows the last outcome and
 current-session recovered or lost gear and combat totals. The HUD workflow
-opens the same report from the gear-bank summary. Authored Deploy controls and field calls remain
+opens the same report from the gear-bank summary. After an authored objective
+reward settles, the first ordinary bank visit opens Report on both interfaces.
+The receipt shows the actual credits gained, distinguishes session gear and
+survives the squad readiness reset. Deploy starts another run. The receipt
+does not issue rewards. Authored Deploy controls and field calls remain
 available at their existing locations.
 
 The faction debrief now presents the same private report on foot at the

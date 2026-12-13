@@ -10896,7 +10896,9 @@ void process_ui_widgets(
 			!main_menu_is_active() && extraction_panel_refresh())
 		{
 			extraction_panel_tab(extraction_panel_in_field() ? _extraction_tab_inventory :
-				extraction_panel.start_at_store ? _extraction_tab_store : _extraction_tab_stash);
+				extraction_panel.start_at_store ? _extraction_tab_store :
+				extraction_terminal_take_report(extraction_panel.player, extraction_panel.unit, extraction_panel.control) ?
+					_extraction_tab_report : _extraction_tab_stash);
 			extraction_panel.open = TRUE;
 			extraction_panel.held = 0;
 			extraction_panel.opened_at = system_milliseconds();

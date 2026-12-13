@@ -537,18 +537,17 @@ static void hud_unit_deactivate_nav_point_with_flag(long unit,short flag)
  CHECK(unit==unit_handles[0]&&flag==hud_ground_flag,"cleared the wrong ground guide");
  hud_ground_flag=NONE;
 }
-static long hud_terminal_object=NONE, hud_terminal_viewer=NONE;
+static long hud_terminal_object[2]={NONE,NONE};
 static void hud_unit_activate_nav_point_with_object(short style,long unit,long object,real offset)
 {
- CHECK(style==0&&(unit==unit_handles[0]||unit==unit_handles[1])&&hud_terminal_object==NONE,
+ CHECK(style==0&&(unit==unit_handles[0]||unit==unit_handles[1])&&hud_terminal_object[unit==unit_handles[1]]==NONE,
        "wrong object guide viewer, style or uncleared marker");
- hud_terminal_viewer=unit;
- hud_terminal_object=object;
+ hud_terminal_object[unit==unit_handles[1]]=object;
 }
 static void hud_unit_deactivate_nav_point_with_object(long unit,long object)
 {
- CHECK(unit==hud_terminal_viewer&&object==hud_terminal_object,"cleared the wrong object guide");
- hud_terminal_object=NONE;
+ CHECK((unit==unit_handles[0]||unit==unit_handles[1])&&object==hud_terminal_object[unit==unit_handles[1]],"cleared the wrong object guide");
+ hud_terminal_object[unit==unit_handles[1]]=NONE;
 }
 static boolean game_engine_extraction_pools_valid(void) {return TRUE;}
 static boolean extraction_pools_enabled;
@@ -1234,10 +1233,10 @@ int main(int argc,char **argv)
   memset(extraction.guidance_flags,NONE,sizeof(extraction.guidance_flags));
   controls[1].object.position.x=0.f;
   extraction_update_guidance(host,&players[0]);
-  CHECK(hud_terminal_object==NONE,"badly placed aircraft anchor received a pickup marker");
+  CHECK(hud_terminal_object[0]==NONE,"badly placed aircraft anchor received a pickup marker");
   controls[1].object.position.x=20.f;
   extraction_update_guidance(host,&players[0]);
-  CHECK(hud_terminal_object==control_handles[1]&&hud_terminal_viewer==unit_handles[0],
+  CHECK(hud_terminal_object[0]==control_handles[1],
         "completed objectives did not mark the native aircraft zone for its player");
   CHECK(extraction_field_calls_apply(host,&players[0],use)&&
    host->phase==_extraction_activating&&!host->ground_evacuation&&control_updates[1]==1&&!control_updates[2],
@@ -1377,12 +1376,12 @@ int main(int argc,char **argv)
   units[1].object.position.x=20.f;
   extraction_brief_regional_player(guest,&players[1]);
   extraction_update_guidance(guest,&players[1]);
-  CHECK(!guest->hub_briefed&&hud_terminal_object==NONE,"airlift staging exposed the terminal at spawn");
+  CHECK(!guest->hub_briefed&&hud_terminal_object[1]==NONE,"airlift staging exposed the terminal at spawn");
   units[1].object.position.x=0.f;
   units[1].object.parent_object_index=dropship_handles[1];
   extraction_brief_regional_player(guest,&players[1]);
   extraction_update_guidance(guest,&players[1]);
-  CHECK(!guest->hub_briefed&&hud_terminal_object==NONE,"seated airlift exposed the terminal early");
+  CHECK(!guest->hub_briefed&&hud_terminal_object[1]==NONE,"seated airlift exposed the terminal early");
   units[1].object.parent_object_index=NONE;
   units[1].object.flags&=~FLAG(_object_on_ground_bit);
   extraction_brief_regional_player(guest,&players[1]);
@@ -1391,16 +1390,16 @@ int main(int argc,char **argv)
   fixture_unit_bsp=0;
   extraction_brief_regional_player(guest,&players[1]);
   extraction_update_guidance(guest,&players[1]);
-  CHECK(!guest->hub_briefed&&hud_terminal_object==NONE,"landing in another BSP exposed the terminal");
+  CHECK(!guest->hub_briefed&&hud_terminal_object[1]==NONE,"landing in another BSP exposed the terminal");
   fixture_unit_bsp=11;
   extraction_brief_regional_player(guest,&players[1]);
   CHECK(guest->hub_briefed&&strstr(last_remote_notice,"wall terminal"),"faction HQ did not introduce its mounted terminal");
   extraction_update_guidance(guest,&players[1]);
-  CHECK(hud_terminal_object==control_handles[4],"hub marker missed the live faction terminal");
+  CHECK(hud_terminal_object[1]==control_handles[4],"hub marker missed the live faction terminal");
   players[1].action_result=_player_action_result_touch_device;
   players[1].action_object_index=control_handles[4];
   extraction_update_guidance(guest,&players[1]);
-  CHECK(hud_terminal_object==NONE,"terminal marker obscured the native Action prompt");
+  CHECK(hud_terminal_object[1]==NONE,"terminal marker obscured the native Action prompt");
   CHECK(!guest->gear.opened && !file_count,"briefing reserved gear");
   return 0;
  }
@@ -2197,13 +2196,32 @@ int main(int argc,char **argv)
    device_groups[8].actual_value=1;touch(1,0);advance(300);
    if(!strcmp(case_name,"squad-objective-escrow")) {
     units[0].object.position.x=0;publish_failure=TRUE;advance(1);CHECK(run(0)->phase==_extraction_settling,"escrow not pending");
-    device_groups[8].actual_value=0;publish_failure=FALSE;advance(30);CHECK(run(0)->phase==_extraction_returned&&run(0)->gear.record.count==1,"revocation rewound committed native consumption");return 0;
+    CHECK(!run(0)->report.ready&&!extraction_take_mission_report(run(0)),"pending save showed mission success");
+    device_groups[8].actual_value=0;publish_failure=FALSE;advance(30);
+    CHECK(run(0)->report.ready&&run(0)->report.mission&&run(0)->report.paid==GEAR_EXTRACTION_CREDITS+GEAR_OBJECTIVE_CREDITS,
+     "retry lost the committed objective reward");
+    CHECK(run(0)->phase==_extraction_returned&&run(0)->gear.record.count==1,"revocation rewound committed native consumption");return 0;
    }
    device_groups[8].actual_value=0;units[0].object.position.x=0;advance(1);CHECK(run(0)->phase==_extraction_deployed&&!run(0)->gear.record.count&&weapon_try_and_get(a),"revoked objective banked gear");
    device_groups[8].actual_value=1;escape(0);CHECK(run(0)->gear.record.count==1&&run(1)->phase==_extraction_deployed,"scoped objective escape changed other squad");
    CHECK(run(0)->gear.record.extractions==1&&run(0)->gear.record.completed_operations==1&&
     run(0)->gear.record.credits==GEAR_EXTRACTION_CREDITS+GEAR_OBJECTIVE_CREDITS&&
     !run(1)->gear.record.credits,"authored objective reward did not settle for the exact returning owner");
+   {
+    struct extraction_terminal_view view={0};
+    struct gear_record settled=run(0)->gear.record;
+    CHECK(strstr(local_notice_history[(local_notices-1)%4],"MISSION COMPLETE")&&!run(1)->report.ready,
+     "personal objective receipt buried by redeploy or leaked to another player");
+    players[0].action_result=_player_action_result_touch_device;players[0].action_object_index=control_handles[2];
+    CHECK(!extraction_terminal_take_report(player_handles[0],unit_handles[0],NONE)&&
+     !extraction_terminal_take_report(player_handles[1],unit_handles[0],control_handles[2]),"wrong viewer consumed the receipt");
+    CHECK(extraction_terminal_read(player_handles[0],unit_handles[0],control_handles[2],&view)&&
+     strstr(view.report_title,"MISSION COMPLETE")&&strstr(view.report_title,"+50 cr")&&strstr(view.report[0][0],"1 weapon |"),
+     "bank did not show the completed mission and actual reward");
+    CHECK(extraction_terminal_take_report(player_handles[0],unit_handles[0],control_handles[2])&&
+     !extraction_terminal_take_report(player_handles[0],unit_handles[0],control_handles[2]),"automatic debrief did not open exactly once");
+    CHECK(!memcmp(&settled,&run(0)->gear.record,sizeof(settled)),"report modified bank or replayed payout");
+   }
    touch(0,0);CHECK(run(0)->phase==_extraction_deployed&&device_groups[8].actual_value==0,"new operation inherited old mission success");return 0;
   }
   if(!strcmp(case_name,"squad-wipe-independent")) {
