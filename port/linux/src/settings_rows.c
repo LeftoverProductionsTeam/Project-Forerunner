@@ -389,27 +389,56 @@ void settings_rows_set_workshop_offered(int offered)
 	workshop_offered = offered;
 }
 
-const struct settings_row *settings_row_at(int group, int index)
+/* Adapted from ChupathingyCE 64242cf701 (Milenko). In this port
+   config_setting_kind only depends on the compiled platform. The two
+   offers below are the only variable inputs to membership. Values and
+   labels are still read live. */
+static struct
 {
-	int row;
+	int ready, steam, workshop;
+	short counts[NUMBER_OF_SETTINGS_GROUPS];
+	short indices[NUMBER_OF_SETTINGS_GROUPS][NUMBER_OF_SETTINGS_ROWS];
+} shown_rows;
 
+static void shown_rows_check(void)
+{
+	int steam = steam_link_action && steam_link_available();
+	int group, row;
+
+	if (shown_rows.ready && shown_rows.steam == steam && shown_rows.workshop == workshop_offered)
+		return;
+	memset(shown_rows.counts, 0, sizeof(shown_rows.counts));
 	for (row = 0; row < NUMBER_OF_SETTINGS_ROWS; row++)
 	{
-		if (!(settings_rows[row].groups & (1u << group)) || config_setting_kind(settings_rows[row].key) < 0)
+		const struct settings_row *item = &settings_rows[row];
+		if (config_setting_kind(item->key) < 0)
 			continue;
-		/* (Steam's link: where the built-in Steam download is, and something opens it) */
-		if ((settings_rows[row].kind == _kind_steam_link || settings_rows[row].kind == _kind_folder) &&
-			(!steam_link_available() || !steam_link_action))
-		{
+		if (!steam && (item->kind == _kind_steam_link || item->kind == _kind_folder))
 			continue;
-		}
-		/* (Workshop maps: where the Guide has WORKSHOP, MCC on this computer) */
-		if (!workshop_offered && !strcmp(settings_rows[row].key, "game.workshop_maps"))
+		if (!workshop_offered && !strcmp(item->key, "game.workshop_maps"))
 			continue;
-		if (!index--)
-			return &settings_rows[row];
+		for (group = 0; group < NUMBER_OF_SETTINGS_GROUPS; group++)
+			if (item->groups & (1u << group))
+				shown_rows.indices[group][shown_rows.counts[group]++] = (short)row;
 	}
-	return NULL;
+	shown_rows.steam = steam;
+	shown_rows.workshop = workshop_offered;
+	shown_rows.ready = 1;
+}
+
+int settings_row_count(int group)
+{
+	if (group < 0 || group >= NUMBER_OF_SETTINGS_GROUPS)
+		return 0;
+	shown_rows_check();
+	return shown_rows.counts[group];
+}
+
+const struct settings_row *settings_row_at(int group, int index)
+{
+	if (index < 0 || index >= settings_row_count(group))
+		return NULL;
+	return &settings_rows[shown_rows.indices[group][index]];
 }
 
 const char *settings_row_label(const struct settings_row *row)

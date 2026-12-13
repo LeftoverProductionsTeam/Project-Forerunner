@@ -288,3 +288,29 @@ int main(void)
     return 0;
 }
 """)
+
+
+def test_standard_texture_key_hashes_only_paletted_pixels(tmp_path):
+    code = function(read(BGFX), "bg_texture_get")
+    key = code[code.index("BOOL palettized ="):code.index("unsigned long bucket =")]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#define BOOL int
+#define D3DFORMAT_FORMAT_MASK 0xff00
+#define D3DFORMAT_FORMAT_SHIFT 8
+static int calls;
+static unsigned long bg_palette_hash(const unsigned *palette){
+    calls++;
+    return palette ? *palette : 0;
+}
+static unsigned long bind_key(unsigned format_word, const unsigned *palette){
+""" + key + r"""
+    return hash;
+}
+int main(void){
+    unsigned a=3,b=7;
+    assert(bind_key(0x0600,&a)==bind_key(0x0600,&b) && !calls);
+    assert(bind_key(0x0b00,&a)==3 && bind_key(0x0b00,&b)==7 && calls==2);
+    return 0;
+}
+""")

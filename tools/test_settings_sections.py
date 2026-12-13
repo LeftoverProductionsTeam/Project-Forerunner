@@ -66,3 +66,53 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
             settings.add(spinner.get("setting"))
     source = (ROOT / "port/linux/src/port_config.c").read_text()
     assert settings == set(re.findall(r'\{ "(vr\.\w+)", _config_', source))
+
+
+def test_guide_row_cache_tracks_offers_without_repeating_config_searches(tmp_path):
+    from test_hud_button_style import run_c
+
+    src = ROOT / 'port/linux/src'
+    rows = (src / 'settings_rows.c').read_text()
+    groups = (src / 'settings_rows.h').read_text()
+    groups = groups[groups.index("enum"):groups.index("};")+2]
+    table = rows[rows.index("enum\n{"):rows.index("/* the Potato preset")]
+    lookup = rows[rows.index("static void (*steam_link_action)"):rows.index("const char *settings_row_label")]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#define HALO_BGFX 1
+#define HALO_LAUNCHER 1
+static int probes, available;
+static int steam_link_available(void){ return available; }
+static void action(void){}
+static int config_setting_kind(const char *name){
+    probes++;
+    return !strcmp(name,"display.theme") ? -1 : 0;
+}
+""" + groups + table + lookup + r"""
+int main(void){
+    int mask, group, i, count, before;
+    assert(!settings_row_at(-1,0) && !settings_row_at(NUMBER_OF_SETTINGS_GROUPS,0));
+    assert(!settings_row_at(0,-1));
+    for(mask=0; mask<16; mask++){
+        available=mask&1;
+        settings_rows_set_steam_link_action(mask&2 ? action : NULL);
+        settings_rows_set_workshop_offered((mask&4)!=0);
+        for(group=0; group<NUMBER_OF_SETTINGS_GROUPS; group++){
+            count=0;
+            for(i=0;i<NUMBER_OF_SETTINGS_ROWS;i++){
+                const struct settings_row *r=&settings_rows[i];
+                if(!(r->groups & (1u<<group)) || !strcmp(r->key,"display.theme"))continue;
+                if((mask&3)!=3 && (r->kind==_kind_folder || r->kind==_kind_steam_link))continue;
+                if(!(mask&4) && !strcmp(r->key,"game.workshop_maps"))continue;
+                assert(settings_row_at(group,count++)==r);
+            }
+            assert(!settings_row_at(group,count) && settings_row_count(group)==count);
+            before=probes;
+            for(i=0;i<count;i++)assert(settings_row_at(group,i));
+            assert(probes==before);
+        }
+    }
+    return 0;
+}
+""")

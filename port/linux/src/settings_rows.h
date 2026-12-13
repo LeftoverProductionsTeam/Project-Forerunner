@@ -27,8 +27,9 @@ enum
 
 struct settings_row;
 
-/* a group's row at index (in this build: rows whose key it has not are
-left out); NULL past the last */
+/* Both queries use the same visible rows for the current platform and offers.
+   Invalid groups have no rows. Out-of-range row indices return NULL. */
+int settings_row_count(int group);
 const struct settings_row *settings_row_at(int group, int index);
 const char *settings_row_label(const struct settings_row *row);
 const char *settings_row_key(const struct settings_row *row);

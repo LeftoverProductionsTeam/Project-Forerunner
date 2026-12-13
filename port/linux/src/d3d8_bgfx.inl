@@ -3339,7 +3339,9 @@ static BOOL bg_texture_get(const DWORD *resource, const D3DCOLOR *palette, struc
 {
 	DWORD data = resource[1], format_word = resource[3], size_word = resource[4];
 	BOOL palettized = ((format_word & D3DFORMAT_FORMAT_MASK) >> D3DFORMAT_FORMAT_SHIFT) == 0x0b;
-	unsigned long hash = bg_palette_hash(palette);
+	/* ChupathingyCE 9405047b47 (Milenko). The last palette stays bound
+	   on the stage, but only P8 pixels depend on it. Match the MCC cache. */
+	unsigned long hash = palettized ? bg_palette_hash(palette) : 0;
 	unsigned long bucket = (unsigned long)(bg_hash(&data, sizeof(data), bg_hash(&format_word, sizeof(format_word),
 		bg_hash(&size_word, sizeof(size_word), 14695981039346656037ULL))) % BG_TEXTURE_BUCKETS);
 	struct bg_texture *entry;
