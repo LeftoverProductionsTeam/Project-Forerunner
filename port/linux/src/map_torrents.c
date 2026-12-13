@@ -892,8 +892,8 @@ void map_torrents_unapproved_text(char *text, int size, const char *file_name, c
 		snprintf(digits, sizeof(digits), "%08x (its first digits)", version);
 	}
 	/* Keep the failure within the native dialog's fixed-height text area. */
-	snprintf(text, (size_t)size, "Map blocked by malware check.\n"
-		"Ask " MAP_APPROVAL_CONTACT " to approve:\n%.24s\nMap ID: %.8s", file, digits);
+	snprintf(text, (size_t)size, "No approved match\n%.18s\n"
+		"Map ID: %.8s\nAsk " MAP_APPROVAL_CONTACT, file, digits);
 	platform_log("map approval: %s (%s) is not in the maps' torrent index, the approved map list: not downloaded",
 		file, digits);
 	index_fetch_ask();

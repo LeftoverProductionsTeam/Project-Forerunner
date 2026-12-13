@@ -29,6 +29,14 @@ static void platform_log(const char *format, ...)
 	va_end(arguments);
 }
 
+enum { _offer_none = 0 };
+static struct { char status[96]; int connecting, offer, rejoin_pending; } browser_screen;
+static void set_status(char const *text)
+{
+	snprintf(browser_screen.status, sizeof(browser_screen.status), "%s", text);
+}
+
+/* No deferred dialog service. A refusal belongs to the active browser. */
 #include "under_test.inc"
 
 static void index_load(void)
@@ -107,6 +115,19 @@ int main(int argc, char **argv)
 		CHECK(!map_torrents_approved("old", 0xAF352483), "a map without hash columns is approved by another's prefix");
 		return 0;
 	}
+	if (!strcmp(case_name, "browser"))
+	{
+		add("Bigass.v3.map", 0x54C6BCA9, "halonet:Bigass.v3.zip");
+		browser_screen.offer = browser_screen.connecting = browser_screen.rejoin_pending = 1;
+		CHECK(!map_unapproved_told("bigass.v3", 0x54C6BCA9), "approved version refused");
+		CHECK(browser_screen.connecting && !browser_screen.status[0], "approved join interrupted");
+		CHECK(map_unapproved_told("bigass.v3", 0x54C6BCA8), "different version offered");
+		CHECK(!browser_screen.connecting && !browser_screen.offer && !browser_screen.rejoin_pending,
+			"failed offer left an active join");
+		CHECK(strstr(browser_screen.status, "bigass.v3") && strstr(browser_screen.status, "54c6bca8"),
+			"browser did not show the requested version");
+		return 0;
+	}
 	if (!strcmp(case_name, "text"))
 	{
 		map_torrents_unapproved_text(text, (int)sizeof(text), "custom_maps\\secret", other, 0);
@@ -116,7 +137,8 @@ int main(int argc, char **argv)
 			"the log has not the whole hash: %s", logged);
 		CHECK(strlen(text) <= 170, "the text is longer than the error dialog's five lines: %s", text);
 		CHECK(strstr(text, MAP_APPROVAL_CONTACT) != NULL, "the text says whom to ask nowhere: %s", text);
-		CHECK(strstr(text, "malware") != NULL, "the text says not why: %s", text);
+		CHECK(strstr(text, "No approved match") && !strstr(text, "malware"),
+			"an approval miss is not a malware verdict: %s", text);
 		CHECK(strstr(logged, "secret.map") != NULL, "the log has not the file: %s", logged);
 		map_torrents_unapproved_text(text, (int)sizeof(text), "secret.map", NULL, 0xAF352483);
 		CHECK(strstr(text, "af352483") != NULL && strstr(text, "secret.map.map") == NULL,

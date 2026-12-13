@@ -1091,28 +1091,24 @@ int map_torrents_approved(char const *file_name, unsigned int version);
 void map_torrents_unapproved_text(char *text, int size, char const *file_name, unsigned char const *hash,
 	unsigned int version);
 
-/* port (this fork): a map not on the approved map list is not offered: the
-player is told its name and the host's hash of it (its first 32 bits, all a
-game's advertisement has) and whom to ask. TRUE if so */
+/* Both join and rejoin have an open browser. Keep the refusal here:
+   a deferred menu dialog would surface only after the player backs out. */
 static boolean map_unapproved_told(
 	char const *file,
 	unsigned long version)
 {
-	static wchar_t message[512];
-	char text[512];
-	long index;
-
+	char text[256], status[sizeof(browser_screen.status)];
 	if (map_torrents_approved(file, (unsigned int)version))
 		return FALSE;
+
+	/* Preserve the diagnostic and signed index refresh. No download or
+	   fallback to a different revision on an approval miss. */
 	map_torrents_unapproved_text(text, (int)sizeof(text), file, NULL, (unsigned int)version);
-	for (index = 0; text[index] && index < NUMBEROF(message) - 1; index++)
-		message[index] = (wchar_t)(unsigned char)text[index];
-	message[index] = 0;
 	browser_screen.offer = _offer_none;
 	browser_screen.connecting = FALSE;
 	browser_screen.rejoin_pending = FALSE;
-	set_status("Map download blocked: this version is not approved for peer sharing.");
-	display_error_text_deferred(message, NONE);
+	snprintf(status, sizeof(status), "No approved download for %.31s (%08x). Ask the host.", file, (unsigned int)version);
+	set_status(status);
 	return TRUE;
 }
 

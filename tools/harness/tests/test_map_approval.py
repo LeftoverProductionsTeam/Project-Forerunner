@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, function, mutated, read, run  # noqa: E402
 
-CASES = ["offer-hash", "version", "text"]
+CASES = ["offer-hash", "version", "text", "browser"]
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -42,6 +42,7 @@ def generated(fault=None):
         if fault and fault[0] == name:
             code = mutated(code, fault[1], fault[2])
         parts.append(code)
+    parts.append(function(read("port/linux/game/browser_screen.c"), "map_unapproved_told"))
     return (("under_test.inc", "\n".join(parts) + "\n"),)
 
 
