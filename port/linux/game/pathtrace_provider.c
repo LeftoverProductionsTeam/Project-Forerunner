@@ -68,10 +68,17 @@ enum
 };
 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
+enum preview_bitmap_role
+{
+	_preview_baked_chart,
+	_preview_color_detail,
+	_preview_normal
+};
+
 struct preview_detail_bitmap
 {
 	struct bitmap_data *bitmap;
-	int normal_map;
+	enum preview_bitmap_role role;
 	remixapi_TextureHandle handle;
 	uint64_t hash;
 };
@@ -856,9 +863,23 @@ static void strengthen_environment_bump(pixel32 *pixels, unsigned int count)
 	}
 }
 
-static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, int normal_map,
+/* The same native page can serve multiple purposes. Irradiance is
+ * scaled by the fixture mix, detail uses generated mips and normals
+ * get slope adjustment. Only identical transformations may share. */
+static unsigned int find_data_bitmap(const struct bitmap_data *bitmap, enum preview_bitmap_role role)
+{
+	unsigned int i;
+	for (i = 0; i < preview.detail_bitmap_count; ++i)
+		if (preview.detail_bitmaps[i].bitmap == bitmap && preview.detail_bitmaps[i].role == role)
+			break;
+	return i;
+}
+
+static short upload_data_bitmap(struct bitmap_data *bitmap, enum preview_bitmap_role role,
 	unsigned int budget)
 {
+	int generate_mips = role != _preview_baked_chart;
+	int normal_map = role == _preview_normal;
 	struct preview_texture source = {0};
 	remixapi_TextureInfo info = {0};
 	remixapi_TextureInfoGenerateMipsEXT mips = {0};
@@ -867,9 +888,9 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, i
 	pixel32 *pixels;
 	int uploaded;
 
-	for (i = 0; i < preview.detail_bitmap_count; ++i)
-		if (preview.detail_bitmaps[i].bitmap == bitmap && preview.detail_bitmaps[i].normal_map == normal_map)
-			return (short)i;
+	i = find_data_bitmap(bitmap, role);
+	if (i < preview.detail_bitmap_count)
+		return (short)i;
 	if (i == NUMBEROF(preview.detail_bitmaps) || preview.texture_bytes > budget)
 		return NONE;
 	source.bitmap = bitmap;
@@ -925,7 +946,7 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, int generate_mips, i
 	if (!uploaded)
 		return NONE;
 	detail_bitmap->bitmap = bitmap;
-	detail_bitmap->normal_map = normal_map;
+	detail_bitmap->role = role;
 	preview.texture_bytes += bytes;
 	++preview.detail_bitmap_count;
 	return (short)i;
@@ -960,7 +981,7 @@ static int plan_baked_chart(void *context, const struct pathtrace_material *mate
 	struct bitmap_data *bitmap;
 	(void)context;
 	if (material->opaque && material->diffuse_group != NONE && (bitmap = baked_chart(material)) != NULL)
-		upload_data_bitmap(bitmap, FALSE, FALSE, maximum_preview_texture_bytes);
+		upload_data_bitmap(bitmap, _preview_baked_chart, maximum_preview_texture_bytes);
 	return TRUE;
 }
 #endif
@@ -991,7 +1012,7 @@ static void upload_texture_details(struct preview_texture *texture)
 			continue;
 		texture->detail_repeat[i][0] = u;
 		texture->detail_repeat[i][1] = v;
-		texture->detail_bitmap[i] = upload_data_bitmap(bitmap, TRUE, FALSE, maximum_preview_texture_bytes);
+		texture->detail_bitmap[i] = upload_data_bitmap(bitmap, _preview_color_detail, maximum_preview_texture_bytes);
 		layered |= texture->detail_bitmap[i] != NONE;
 	}
 	preview.layered_textures += layered;
@@ -1010,7 +1031,7 @@ static void upload_texture_bump(struct preview_texture *texture, unsigned int bu
 		return;
 	if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
 		return;
-	texture->bump_bitmap = upload_data_bitmap(bitmap, TRUE, TRUE, budget);
+	texture->bump_bitmap = upload_data_bitmap(bitmap, _preview_normal, budget);
 	preview.bump_textures += texture->bump_bitmap != NONE;
 }
 
@@ -1229,9 +1250,7 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 
 	if (!bitmap || !texture->handle)
 		return NULL;
-	for (chart = 0; chart < preview.detail_bitmap_count; ++chart)
-		if (preview.detail_bitmaps[chart].bitmap == bitmap)
-			break;
+	chart = find_data_bitmap(bitmap, _preview_baked_chart);
 	if (chart == preview.detail_bitmap_count)
 		return NULL;
 	for (i = 0; i < preview.baked_material_count; ++i)

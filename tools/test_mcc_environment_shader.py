@@ -9,6 +9,72 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_traced_environment_roles(tmp_path):
+    from harness import function, structure
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    shaders = (ROOT / "source/shaders/shaders.c").read_text()
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    roles = provider[provider.index("enum preview_bitmap_role"):provider.index("#endif", provider.index("enum preview_bitmap_role"))]
+    detail = structure((ROOT / "source/shaders/shaders.h").read_text(), "shader_environment_detail")
+    code = r'''
+#include <assert.h>
+#include <stdint.h>
+#define NONE -1
+#define FALSE 0
+#define TEST_FLAG(v,b) ((v)&(1u<<(b)))
+#define SHADER_GET_ENVIRONMENT(s) (&(s)->environment)
+enum { _shader_type_environment=1, _shader_environment_bump_map_is_specular_mask_bit=1 };
+typedef int boolean;
+typedef float real;
+typedef struct {float i,j;} real_vector2d;
+struct bitmap_data {int unused;};
+typedef void *remixapi_TextureHandle;
+struct shader_environment_diffuse_properties {
+    struct {long index;} primary,secondary,micro,bump_map;
+    float primary_scale,secondary_scale,micro_scale,bump_scale;
+    real_vector2d runtime_bump_scale;
+    int flags,detail_function,micro_function;
+};
+struct shader_environment_definition { int flags,type; struct shader_environment_diffuse_properties diffuse; };
+struct shader { struct {int type;} base; struct shader_environment_definition environment; };
+''' + roles + r'''
+static struct { unsigned detail_bitmap_count; struct preview_detail_bitmap detail_bitmaps[3]; } preview;
+''' + detail + "\n" + function(shaders, "shader_environment_get_detail") + function(provider, "find_data_bitmap") + r'''
+int main(void) {
+    struct shader s={0};
+    struct shader_environment_detail d={0};
+    struct bitmap_data page={0},other={0};
+    s.base.type=_shader_type_environment;
+    s.environment.diffuse.primary.index=s.environment.diffuse.secondary.index=s.environment.diffuse.micro.index=NONE;
+    s.environment.diffuse.bump_map.index=7;
+    s.environment.diffuse.bump_scale=2;
+    s.environment.flags=2;
+    assert(!shader_environment_get_detail(&s,&d) && d.bump_group==NONE);
+    s.environment.diffuse.primary.index=3;
+    assert(shader_environment_get_detail(&s,&d) && d.groups[0]==3 && d.bump_group==NONE);
+    s.environment.flags=8;
+    assert(shader_environment_get_detail(&s,&d) && d.bump_group==7 && d.bump_repeat.i==2);
+    preview.detail_bitmaps[0]=(struct preview_detail_bitmap){&page,_preview_color_detail};
+    preview.detail_bitmaps[1]=(struct preview_detail_bitmap){&page,_preview_normal};
+    preview.detail_bitmap_count=2;
+    assert(find_data_bitmap(&page,_preview_baked_chart)==2);
+    preview.detail_bitmaps[2]=(struct preview_detail_bitmap){&page,_preview_baked_chart};
+    preview.detail_bitmap_count=3;
+    assert(find_data_bitmap(&page,_preview_color_detail)==0);
+    assert(find_data_bitmap(&page,_preview_normal)==1);
+    assert(find_data_bitmap(&page,_preview_baked_chart)==2);
+    assert(find_data_bitmap(&other,_preview_baked_chart)==3);
+}
+'''
+    source = tmp_path / "roles.c"
+    binary = tmp_path / ("roles.exe" if os.name == "nt" else "roles")
+    source.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+
+
 def test_mcc_bump_combiner(tmp_path):
     from harness import function
     compiler = shutil.which("clang")

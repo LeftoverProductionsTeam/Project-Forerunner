@@ -106,6 +106,7 @@ enum
 	_shader_transparent_ignore_effect_bit = 5,
 	_shader_meter_decal_bit = 0,
 	_shader_environment_alpha_tested_bit = 0,
+	_shader_environment_bump_map_is_specular_mask_bit = 1,
 	_shader_environment_dynamic_mirror_bit = 0,
 	_shader_glass_reflection_type_mirror = 2
 };
@@ -325,7 +326,10 @@ boolean shader_environment_get_detail(const struct shader *shader, struct shader
 	detail->micro_function = diffuse->micro_function;
 	detail->blended = environment->type != 0;
 	detail->rescale = TEST_FLAG(diffuse->flags, 0);
-	detail->bump_group = diffuse->bump_map.index;
+	/* Match rasterizer_xbox_environment's lightmap pass. A specular
+	 * mask carries no tangent-space normal for the traced material. */
+	detail->bump_group = TEST_FLAG(environment->flags, _shader_environment_bump_map_is_specular_mask_bit)
+		? NONE : diffuse->bump_map.index;
 	detail->bump_repeat = diffuse->runtime_bump_scale;
 	if (!(detail->bump_repeat.i > 0.f && detail->bump_repeat.j > 0.f))
 		detail->bump_repeat = (real_vector2d){diffuse->bump_scale, diffuse->bump_scale};
