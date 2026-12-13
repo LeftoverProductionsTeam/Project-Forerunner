@@ -35,8 +35,10 @@ static unsigned long SDL_GetTicks(void) { return 100; }
 static void pthread_mutex_lock(int *lock) {}
 static void pthread_mutex_unlock(int *lock) {}
 static int vr_openxr_input_read(struct vr_openxr_frame *frame) { *frame = input; return connected; }
+static char const *height_mode="standing";
 static char const *config_string(char const *name)
 {
+ if(!strcmp(name,"vr.height"))return height_mode;
  if(!strcmp(name,"vr.push_to_talk"))return talk;
  if(!strcmp(name,"audio.voice_chat"))return voice;
  if(!strcmp(name,"vr.aim"))return aim_mode;
@@ -115,7 +117,7 @@ static struct biped_datum *biped_try_and_get(long handle){return handle==42?&cro
 static struct biped_definition *biped_definition_get(long handle){return &crouch_definition;}
 static real_vector3d world_up={0,0,1};
 static real_vector3d const *global_up3d=&world_up;
-static struct {BOOL active,origin_valid,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
+static struct {BOOL active,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
@@ -270,6 +272,17 @@ static int check_support_pose(int hand)
  CHECK(stereo.support_pose.forward.i>.99f,"free hand orientation comes from aim, not the grip-space axes");
  CHECK(fabsf(stereo.support_curl[0]-.35f)<.0001f&&fabsf(stereo.support_curl[1]-.85f)<.0001f&&
        fabsf(stereo.support_curl[2]-.55f)<.0001f,"valid tracked curl and per-finger controller fallback");
+ /* A physical half turn swaps world sides, never anatomical sides. */
+ input.eye[0].orientation[1]=input.eye[1].orientation[1]=1.f;
+ input.eye[0].orientation[3]=input.eye[1].orientation[3]=0.f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(stereo.hand_body_forward.i<-.99f && stereo.hand_body_left.j<-.99f,
+       "shoulder frame stayed behind on a physical turn");
+ CHECK(stereo.weapon_mirrored==(hand==0),"physical turn changed weapon handedness");
+ input.eye[0].orientation[1]=input.eye[1].orientation[1]=0.f;
+ input.eye[0].orientation[3]=input.eye[1].orientation[3]=1.f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(stereo.hand_body_left.j>.99f,"shoulders did not follow return turn");
  before=stereo.support_pose.position;
  input.hand[hand].aim.orientation[1]=.70710678f;
  input.hand[hand].aim.orientation[3]=.70710678f;
@@ -1027,6 +1040,19 @@ int main(int argc, char **argv)
   crouch_enabled=TRUE;
   stereo.reference_serial=1;
   stereo.origin[1]=1.6f;
+  CHECK(tracked_eye_lift(42)==0.f,"local reference has no floor");
+  stereo.floor_space=TRUE;
+  CHECK(fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT)<.0001f,"stage standing eye height");
+  stereo.origin[1]=.85f;
+  CHECK(fabsf(.62f+tracked_eye_lift(42)-.85f/METRES_PER_WORLD_UNIT)<.0001f,"recenter must not raise floor");
+  CHECK(fabsf(.62f+tracked_eye_lift(42)+(0.f-.85f)/METRES_PER_WORLD_UNIT)<.0001f,"tracked floor at feet");
+  height_mode="seated";
+  CHECK(tracked_eye_lift(42)==0.f,"seated recenter");
+  height_mode="standing";
+  crouch_biped.object.parent_object_index=8;
+  CHECK(tracked_eye_lift(42)==0.f,"seat height is native");
+  crouch_biped.object.parent_object_index=NONE;
+  stereo.origin[1]=1.6f;
   input.eye[0].valid=input.eye[1].valid=TRUE;
   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
   vr_render_player_crouch(0,42,TRUE,&flags);
@@ -1036,6 +1062,9 @@ int main(int argc, char **argv)
   CHECK(flags==crouch_flag,"physical crouch should use the native flag");
   crouch_biped.biped.crouch=0.5f;
   CHECK(fabsf(physical_crouch_lift(42)-0.13f)<0.001f,"compensate for the native drop");
+  CHECK(fabsf(.49f+tracked_eye_lift(42)-.4f/METRES_PER_WORLD_UNIT-1.2f/METRES_PER_WORLD_UNIT)<.0001f,
+        "stage crouch lowered view twice");
+  stereo.floor_space=FALSE;
   flags=0;
   if(!strcmp(test,"thresholds")) {
    input.eye[0].position[1]=input.eye[1].position[1]=1.28f;

@@ -1031,6 +1031,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Optional on-foot OpenXR controller aim: move the tracked weapon hand\n"
 		"while squeezing its grip to use the native melee action. The normal\n"
 		"melee button and grip push-to-talk retain priority." },
+	{ "vr.height", _config_string, "\"standing\"", "HALO_VR_HEIGHT", _environment_value, _platform_desktop,
+		"Standing uses the calibrated OpenXR room floor on foot. Seated or a runtime\n"
+		"without STAGE uses Halo's eye height at recenter. Vehicles retain their seat height." },
 	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Lower your headset 35 cm below the recentered\n"
 		"height to crouch, then rise within 28 cm to release. Recenter at your normal\n"

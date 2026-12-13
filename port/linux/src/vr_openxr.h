@@ -35,7 +35,9 @@ struct vr_openxr_hand
 struct vr_openxr_frame
 {
 	int should_render, focused;
-	/* Camera anchoring resets when a new session/local reference is ready. */
+	/* STAGE positions are in metres above the calibrated room floor. */
+	int floor_space;
+	/* Camera anchoring resets when a new session or reference is ready. */
 	unsigned int reference_serial;
 	int64_t sample_time;
 	float display_period;

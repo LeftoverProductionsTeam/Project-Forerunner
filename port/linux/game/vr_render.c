@@ -55,7 +55,7 @@ static struct
 	real_rectangle2d bounds[2];
 	float hud_transform[2][4];
 	boolean hud_fit_valid;
-	boolean active, origin_valid;
+	boolean active, origin_valid, floor_space;
 	boolean listener_valid;
 	unsigned long listener_time;
 	boolean listener_path_valid, listener_path_clear;
@@ -257,6 +257,7 @@ static void recenter(struct vr_openxr_frame const *frame)
 	stereo.yaw_sin = sine(-yaw);
 	for (axis = 0; axis < 3; axis++)
 		stereo.origin[axis] = (frame->eye[0].position[axis] + frame->eye[1].position[axis]) * 0.5f;
+	stereo.floor_space = frame->floor_space;
 	stereo.reference_serial = frame->reference_serial;
 	stereo.origin_valid = TRUE;
 }
@@ -328,6 +329,24 @@ static real physical_crouch_lift(long unit_index)
 	definition = biped_definition_get(biped->definition_index);
 	return biped->biped.crouch *
 		(definition->biped.standing_camera_height - definition->biped.crouching_camera_height);
+}
+
+/* Adapt GoatH1's standing/seated reference (6a9a51f56e) to the actual
+ * biped instead of requiring a second height calibration. biped_get_sight_position
+ * supplies native eye height, and world_axes adds tracking relative to recenter.
+ * Replace that standing height once, retaining native button crouch and motion. */
+static real tracked_eye_lift(long unit_index)
+{
+	real lift = physical_crouch_lift(unit_index);
+	struct biped_datum const *biped;
+	if (!stereo.floor_space || !strcmp(config_string("vr.height"), "seated"))
+		return lift;
+	biped = biped_try_and_get(unit_index);
+	if (!biped || biped->object.parent_object_index != NONE ||
+		TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
+		return 0.f;
+	return lift + stereo.origin[1] / METRES_PER_WORLD_UNIT -
+		biped_definition_get(biped->definition_index)->biped.standing_camera_height;
 }
 
 /* Fit the native flat readouts into the central binocular FOV. Work in
@@ -635,8 +654,13 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		right.k * offset->i * across - hand_up.k * offset->j - forward.k * offset->k) / METRES_PER_WORLD_UNIT;
 	stereo.weapon_camera_valid = valid_real_point3d(&stereo.weapon_camera.position);
 	stereo.weapon_mirrored = stereo.weapon_camera_valid && hand == 0;
-	stereo.hand_body_forward = body;
-	stereo.hand_body_left = left;
+	/* As in GoatH1 shoulders_place, include physical heading in addition
+	 * to virtual turning. The tracking basis itself must stay unchanged. */
+	headset_horizontal(frame, rotated);
+	world_axes(rotated, &body, &left, &up, &stereo.hand_body_forward);
+	if (normalize3d(&stereo.hand_body_forward) <= _real_epsilon)
+		stereo.hand_body_forward = body;
+	cross_product3d(&up, &stereo.hand_body_forward, &stereo.hand_body_left);
 	stereo.hand_view_origin = base->position;
 	for (axis = 0; axis < 3; axis++)
 		relative[axis] = (frame->eye[0].position[axis] + frame->eye[1].position[axis]) * .5f -
@@ -1243,8 +1267,13 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		base.viewport_bounds.y1 - base.viewport_bounds.y0, (float)config_real("vr.hud_size"), stereo.hud_transform);
 	if (windows[0].local_player_index == 0)
 	{
-		if (frame.focused && stereo.aim_synced)
-			base.position.z += physical_crouch_lift(stereo.aim_unit);
+		if (!cinematic && director_get_perspective(0) == _director_perspective_first_person)
+		{
+			long index = local_player_get_player_index(0);
+			struct player_datum *local = index != NONE ? player_try_and_get(index) : NULL;
+			if (local && local->unit_index != NONE)
+				base.position.z += tracked_eye_lift(local->unit_index);
+		}
 		prepare_weapon_camera(&base, &frame);
 	}
 	for (eye = 0; eye < 2; eye++)
@@ -1432,7 +1461,7 @@ static void controller_grip_world_position(long unit_index, struct vr_openxr_pos
 	world_axes(translation, &forward, &left, &up, &offset);
 	position->x += offset.i / METRES_PER_WORLD_UNIT;
 	position->y += offset.j / METRES_PER_WORLD_UNIT;
-	position->z += physical_crouch_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
+	position->z += tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 }
 
 /* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
@@ -1985,7 +2014,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	world_axes(translation, &forward, &left, &up, &offset);
 	origin.x = eye.x + offset.i / METRES_PER_WORLD_UNIT;
 	origin.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
-	origin.z = eye.z + physical_crouch_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
+	origin.z = eye.z + tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 	controller_weapon_forward(&frame, rotated);
 	world_axes(rotated, &forward, &left, &up, &direction);
 	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.0f ||

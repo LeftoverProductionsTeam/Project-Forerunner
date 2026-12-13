@@ -60,6 +60,7 @@ static struct
 	XrSession session;
 	XrSessionState state;
 	XrSpace space, view_space, aim[2], grip[2];
+	XrReferenceSpaceType tracking_space;
 	int hand_tracking;
 	XrHandTrackerEXT hand_tracker[2];
 	float finger_curl[2][5];
@@ -519,9 +520,18 @@ void vr_openxr_vulkan_bind(VkInstance instance, VkPhysicalDevice physical, VkDev
 	create.next = &binding;
 	create.systemId = vr.system;
 	if (!check(xrCreateSession(vr.instance, &create, &vr.session), "create shared Vulkan session")) goto failed;
-	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+	/* One tracking space for views, controllers, joints and submission.
+	 * LOCAL has no floor guarantee. Keep recentered height on that path. */
+	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE;
 	space.poseInReferenceSpace.orientation.w = 1.0f;
-	if (!check(xrCreateReferenceSpace(vr.session, &space, &vr.space), "create local space")) goto failed;
+	if (XR_FAILED(xrCreateReferenceSpace(vr.session, &space, &vr.space)))
+	{
+		space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+		if (!check(xrCreateReferenceSpace(vr.session, &space, &vr.space), "create local space")) goto failed;
+	}
+	vr.tracking_space = space.referenceSpaceType;
+	platform_log("OpenXR: tracking reference %s", vr.tracking_space == XR_REFERENCE_SPACE_TYPE_STAGE ?
+		"STAGE (calibrated floor)" : "LOCAL (recentered height, stage unavailable)");
 	space.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
 	if (!check(xrCreateReferenceSpace(vr.session, &space, &vr.view_space), "create view space") ||
 		!actions_create() || !swapchains_create()) goto failed;
@@ -802,7 +812,7 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 		if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
 		{
 			const XrEventDataReferenceSpaceChangePending *changed = (const XrEventDataReferenceSpaceChangePending *)&event;
-			if (changed->session == vr.session && changed->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL)
+			if (changed->session == vr.session && changed->referenceSpaceType == vr.tracking_space)
 			{
 				vr.space_change_time = changed->changeTime;
 				vr.space_change_pending = 1;
@@ -853,6 +863,7 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 		vr.space_change_pending = 0;
 	}
 	frame->reference_serial = vr.reference_serial;
+	frame->floor_space = vr.tracking_space == XR_REFERENCE_SPACE_TYPE_STAGE;
 	frame->sample_time = vr.frame.predictedDisplayTime;
 	vr.views_valid = 0;
 	vr.released[0] = vr.released[1] = 0;
