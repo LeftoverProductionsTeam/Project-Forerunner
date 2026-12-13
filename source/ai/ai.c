@@ -222,6 +222,7 @@ symbols in this file:
 #include "ai/path.h"
 #include "ai/props.h"
 #include "units/bipeds.h"
+#include "units/biped_definitions.h"
 #include "units/unit_definitions.h"
 #include "units/units.h"
 #include "game/game.h"
@@ -3265,7 +3266,7 @@ static boolean ai_legacy_zombie_emitter(struct unit_definition const *definition
 	return TRUE;
 }
 
-static boolean ai_zombie_spawn_position(long emitter, long variant_index, short slot,
+static boolean ai_zombie_spawn_position(long emitter, long variant_index, short slot, boolean drop,
 	struct actor_starting_location *location)
 {
 	struct actor_variant_definition *variant = actor_variant_definition_get(variant_index);
@@ -3274,14 +3275,33 @@ static boolean ai_zombie_spawn_position(long emitter, long variant_index, short 
 	struct collision_result hit;
 	if (variant->unit_reference.index == NONE || variant->actor_reference.index == NONE)
 		return FALSE;
-	/* The emitter can be in the canopy. Start the existing co-op ground
-	 * search at terrain height, leaving the creation effect above it. */
+	/* Keep the spread search for safe landing columns. Only the Standard
+	 * emitter drops actors. Mixed carrier releases retain their ground start. */
 	object_get_origin(emitter, &origin);
 	origin.z += 1.f;
 	if (!collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
 			&origin, &down, emitter, &hit) ||
 		!coop_enemies_spread_position(&hit.point, 1 + 2 * slot, NULL, &location->position))
 		return FALSE;
+	if (drop && variant->unit_reference.group_tag == BIPED_DEFINITION_TAG)
+	{
+		struct biped_definition const *body = biped_definition_get(variant->unit_reference.index);
+		real radius = body->biped.collision_radius;
+		real height = body->biped.collision_height_standing;
+		real_point3d start = location->position;
+		real_vector3d column = {0.f, 0.f, 0.f};
+		origin.z -= 1.f;
+		start.z += radius + 0.05f;
+		column.k = origin.z + height - radius - start.z;
+		/* Use the real biped capsule for the BSP and the native object
+		 * query for scenery and occupants. Never lift a ground emitter. */
+		if (radius > 0.f && height >= 2.f * radius && origin.z > start.z &&
+			!collision_test_pill(FLAG(_collision_test_structure_bit), &start, &column, radius, emitter, &hit) &&
+			!collision_test_vector(FLAG(_collision_test_objects_bit) | _collision_test_objects_sight_blocking_flags |
+				FLAG(_collision_test_front_facing_surfaces_bit) | FLAG(_collision_test_back_facing_surfaces_bit),
+				&start, &column, emitter, &hit))
+			location->position.z = origin.z;
+	}
 	location->noncombat_sequence_id = NONE;
 	location->actor_variant_index = NONE;
 	location->cluster_index = NONE;
@@ -3317,7 +3337,7 @@ static void ai_place_mounted_weapons_for_unit(
 			starting_location.command_list_index = NONE;
 			if (on_foot)
 			{
-				if (!ai_zombie_spawn_position(unit_index, seat->built_in_actor_reference.index, seat_index, &starting_location))
+				if (!ai_zombie_spawn_position(unit_index, seat->built_in_actor_reference.index, seat_index, emitter, &starting_location))
 					continue;
 			}
 			else
