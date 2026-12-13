@@ -98,6 +98,24 @@ MegaWorld and Zombie Apocalypse.
 
 ## Creator runtime pass, 12 December
 
+Adapted Milenko's GPL-3.0-or-later
+[rigid node reuse](https://github.com/ChupathingyCE/chupathingyce/commit/98af585389ab330961803a2b98d7fa9f5a957577).
+Win64 client builds can define HALO_ENABLE_NODE_MATRIX_MEMO for comparison.
+Leave it off by default. It costs about 2 MiB and the stationary comparison
+did not establish a pacing benefit. The compiled test checks pose keys, map
+reset and exclusion of animated, parented and interpolated objects.
+
+Private MegaWorld c0837526 / 3ebc17a6, OpenGL 640×480, first person at
+two nearby UNSC HQ starts. Each row uses 1,000 map frames after skipping
+the first 120 in frames.csv. Times in milliseconds.
+
+| Runtime / private session | Median | p95 | p99 | Worst |
+|---|---:|---:|---:|---:|
+| 98063d5bb563 / zq9kgu1k baseline | 10.000 | 10.266 | 10.539 | 173.140 |
+| 1eb6728a8b26 / kq3eqszr reuse enabled | 10.000 | 10.047 | 12.859 | 175.437 |
+
+These samples cover neither BSP crossings nor sustained combat or VR.
+
 At ChupathingyCE 993be47c85, adapted Milenko's GPL-3.0-or-later
 [split spawn](https://github.com/ChupathingyCE/chupathingyce/commit/ac82f68eeae0c96cfc04d0030e7f8613910688f1)
 and [timeout context](https://github.com/ChupathingyCE/chupathingyce/commit/e70940a760c4330a086883679091fc222cc3c969).

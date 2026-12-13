@@ -52,6 +52,62 @@ def under_test(fault=None):
     return (("enums.inc", enums), ("under_test.inc", text))
 
 
+def test_still_node_cache_respects_pose_and_map_lifetime(tmp_path):
+    from test_hud_button_style import run_c
+
+    source = read("source/objects/objects.c")
+    start = source.index("enum\n{\n\tNODE_MATRIX_MEMO_NODES")
+    memo = source[start:source.index("#endif", start)]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#define MAXIMUM_OBJECTS_PER_MAP 2
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(x) ((x)&65535)
+#define TEST_FLAG(x,b) ((x)&(1u<<(b)))
+enum { FALSE,TRUE,NONE=-1,_object_mask_cannot_interpolate=1,_object_mirrored_bit=2 };
+typedef int boolean;
+typedef float real;
+typedef struct {real x,y,z;} real_point3d, real_vector3d;
+typedef struct {real values[13];} real_matrix4x3;
+struct object_datum {long definition_index; struct {
+    int type,flags,parent_object_index;
+    struct {int animation_graph_index,interpolation_frame_count;} animation;
+    real_point3d position; real_vector3d forward,up; real scale;
+} object;};
+struct object_definition {struct {struct {int index;} model,animation_graph;} object;};
+static struct {struct {int count;} nodes;} model;
+#define model_definition_get(x) (&model)
+""" + memo + r"""
+int main(void){
+    struct object_datum o={0};
+    struct object_definition d={0};
+    struct node_matrix_memo *m;
+    unsigned long key[NODE_MATRIX_MEMO_KEY_WORDS];
+    o.object.parent_object_index=o.object.animation.animation_graph_index=d.object.animation_graph.index=NONE;
+    model.nodes.count=1;
+    m=node_matrix_memo_slot(0,&o,&d,key);
+    assert(m && !node_matrix_memo_matches(m,key,1));
+    m->node_count=1; memcpy(m->key,key,sizeof(key));
+    assert(node_matrix_memo_matches(m,key,1) && !node_matrix_memo_matches(m,key,2));
+#define CHANGED(field) field=1; assert(node_matrix_memo_slot(0,&o,&d,key)==m && !node_matrix_memo_matches(m,key,1)); field=0
+    CHANGED(o.object.position.z); CHANGED(o.object.forward.x);
+    CHANGED(o.object.up.y); CHANGED(o.object.scale); CHANGED(o.definition_index);
+    o.object.flags=4;
+    assert(node_matrix_memo_slot(0,&o,&d,key)==m && !node_matrix_memo_matches(m,key,1));
+    o.object.flags=0;
+    assert(!node_matrix_memo_slot(2,&o,&d,key));
+#define SKIP(field,value) {int saved=field;field=value;assert(!node_matrix_memo_slot(0,&o,&d,key));field=saved;}
+    SKIP(o.object.type,1); SKIP(o.object.parent_object_index,1);
+    SKIP(o.object.animation.animation_graph_index,1); SKIP(d.object.animation_graph.index,1);
+    SKIP(o.object.animation.interpolation_frame_count,1); SKIP(d.object.model.index,NONE);
+    SKIP(model.nodes.count,5); SKIP(model.nodes.count,0);
+    node_matrix_memos_forget();
+    assert(!m->node_count);
+    return 0;
+}
+""")
+
+
 @pytest.mark.parametrize("case", CASES)
 def test_case(case):
     status, output = run(build("object_bounds_cache", under_test()), case)
