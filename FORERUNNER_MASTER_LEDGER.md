@@ -31,6 +31,18 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+**PC release decision, 2026-12-13.** Retain 998a0448f7. The
+[installed identity and regression record](TEST_EVIDENCE.md#pc-baseline-verification-2026-12-13)
+and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
+supersede prior launcher and selection notes. The ten capability rows below
+remain scoped to their recorded builds. Historical checkpoints do not
+certify the integrated runtime. New browser messages need a native build.
+Guarded update and private export launch still need ordinary gameplay.
+The PC release gate includes frame stability, distant peer reunion,
+settlement, campaign completion, creator-authored rules and editor round
+trips. Keep the [external checks](KNOWN_LIMITATIONS.md#owner-verification)
+separate from unfinished implementation.
+
 PC integrated pacing and stability (TEST_EVIDENCE.md, 2026-12-13) measured
 11 live regional transfers per run. Cold Vulkan crossing remains open at
 92.43 ms installed vs 109.39 ms with 64 MiB preparation. Keep preparation

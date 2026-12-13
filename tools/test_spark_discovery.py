@@ -280,7 +280,7 @@ def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     stage.mkdir(parents=True)
     for name in ("halo.exe", "SDL3.dll", "config.toml"):
         (current / name).write_bytes(b"original")
-    monkeypatch.setattr(p, "close_playtest", lambda *args: None)
+    monkeypatch.setattr(p, "require_idle_playtest", lambda *args: None)
 
     def install(data):
         binary = stage / "halo.exe"
@@ -306,6 +306,143 @@ def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     if os.name == "nt":
         assert legacy.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN
         assert not game.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN
+
+
+def test_installed_export_uses_primary_and_paired_libraries(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+    import spark_runtime
+
+    current = tmp_path / "Latest"
+    for name in (p.GAME_EXE, "SDL3.dll", "maps/ui.map", *p.OPENXR_FILES, *p.OPENREMIX_FILES):
+        target = current / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(name.encode())
+    cache = tmp_path / "test.map"
+    cache.write_bytes(b"data")
+    mode = cache.with_suffix(".spark-mode.json")
+    mode.write_text(json.dumps({"fileName": cache.name, "cacheSha256": p.file_checksum(cache),
+                                "requiredNativeFeatures": ["mode.identity.v1"]}))
+
+    def discover(exe, required_features):
+        assert exe == current / p.GAME_EXE
+        assert required_features == ["mode.identity.v1"]
+        return {"process_entrypoints": ["--spark-check-map"], "build": {"commit": "11223344"}}
+
+    monkeypatch.setattr(spark_runtime, "discover", discover)
+    runs = []
+    monkeypatch.setattr(p, "run_private_pair", lambda *args, **kw: runs.append(args))
+    p.launch_spark_map(tmp_path, mode, installed=True)
+    _, inputs, sources, pins, report, *_ = runs[0]
+    assert inputs["runtime"] == p.GAME_EXE
+    assert report["runtimeRevision"] == "11223344"
+    assert sources["map"] == cache and pins["mode"] == p.file_checksum(mode)
+    for name in (*p.OPENXR_FILES, *p.OPENREMIX_FILES):
+        assert sources[name] == current / name and inputs[name] == name
+    (current / "OpenRemix-LICENSE.txt").unlink()
+    with pytest.raises(ValueError, match="OpenRemix-LICENSE"):
+        p.launch_spark_map(tmp_path, cache, installed=True)
+    assert len(runs) == 1
+
+
+def test_installed_identity_refuses_split_versions(tmp_path):
+    import forerunner_playtest as p
+
+    current = tmp_path / "Latest"
+    current.mkdir()
+    for name in (p.GAME_EXE, "halo.exe", "SDL3.dll"):
+        (current / name).write_bytes(name.encode())
+    with pytest.raises(ValueError, match="versions differ"):
+        p.check_installed(tmp_path)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows playtest")
+def test_update_refuses_running_game_without_closing_it(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+
+    def running(command, **options):
+        assert "Previous" not in command[-1]
+        assert "CloseMainWindow" not in command[-1] and "Stop-Process" not in command[-1]
+        assert options["env"]["FORERUNNER_CURRENT_EXE"] == str(tmp_path / "halo.exe")
+        return p.subprocess.CompletedProcess(command, 2)
+
+    monkeypatch.setattr(p.subprocess, "run", running)
+    with pytest.raises(RuntimeError, match="Save and exit"):
+        p.require_idle_playtest(tmp_path)
+
+
+def test_native_pair_admission_refuses_partial_or_wrong_family(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+
+    folder = tmp_path / "mcc_maps"
+    folder.mkdir()
+    name = "megaworld_19_extraction_supply"
+    cache = folder / (name + ".map")
+    cache.write_bytes(b"cache")
+    exe = tmp_path / p.GAME_EXE
+    with pytest.raises(ValueError, match="matching Spark pair"):
+        p.validate_installed_pairs(exe, tmp_path, [name])
+    sidecar = cache.with_suffix(".spark-mode.json")
+    sidecar.write_bytes(b"mode")
+
+    def admission(command, **kwargs):
+        assert command == [str(exe), "--spark-check-map", str(cache)]
+        return p.subprocess.CompletedProcess(command, 0, b'{"mode":"firefight"}')
+
+    monkeypatch.setattr(p.subprocess, "run", admission)
+    with pytest.raises(ValueError, match="expected extraction"):
+        p.validate_installed_pairs(exe, tmp_path, [name])
+
+
+@pytest.mark.parametrize("change", ["mode", "map", "selection", "none"])
+def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
+    from contextlib import nullcontext
+    import forerunner_playtest as p
+    import mcc_native_smoke
+    import net_compare
+
+    current = tmp_path / "Latest"
+    build = tmp_path / "build/windows64"
+    build.mkdir(parents=True)
+    (build / "halo.exe").write_bytes(b"candidate")
+    for name in ("maps/ui.map", "SDL3.dll", p.MAP_INDEX):
+        target = current / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"existing")
+    folder = current / "mcc_maps"
+    folder.mkdir()
+    names = p.installed_acceptance_maps(current)
+    for name in names:
+        for suffix in (".map", ".spark-mode.json"):
+            (folder / (name + suffix)).write_bytes(name.encode())
+
+    def smoke(args):
+        assert args.maps == names
+        if change in ("map", "mode"):
+            suffix = ".map" if change == "map" else ".spark-mode.json"
+            (folder / (names[0] + suffix)).write_bytes(b"new export")
+        if change == "selection":
+            (folder / "megaworld_19_extraction_supply.map").write_bytes(b"new candidate")
+        return 0
+
+    def admit(command, **options):
+        family = "zombieSurvival" if "restored" in command[-1] else "extraction"
+        return p.subprocess.CompletedProcess(command, 0, json.dumps({"mode": family}).encode())
+
+    promotions = []
+    monkeypatch.setattr(net_compare, "qa_batch", lambda *args: nullcontext())
+    monkeypatch.setattr(p, "scratch_admission", lambda *args: nullcontext())
+    monkeypatch.setattr(p, "require_idle_playtest", lambda *args: None)
+    monkeypatch.setattr(p.subprocess, "run", admit)
+    monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
+    monkeypatch.setattr(p, "promote", lambda *args: promotions.append(args))
+    if change == "none":
+        p.verify_and_install_windows64(tmp_path)
+        assert len(promotions) == 1
+    else:
+        with pytest.raises(ValueError, match="content changed"):
+            p.verify_and_install_windows64(tmp_path)
+        assert not promotions
+    assert not list(build.parent.glob("update-latest-*"))
 
 
 def test_owner_export_pins_runtime_without_requiring_default_map(tmp_path, monkeypatch):

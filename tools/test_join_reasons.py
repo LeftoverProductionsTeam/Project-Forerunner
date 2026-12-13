@@ -1,7 +1,7 @@
 """Why a game can't be joined (port/linux/include/halo_join_reasons.h): one
 set of sentences for the Online Games list, the PC Server Browser and a
-failed join, the same as the site's game list says them (puma web/site.js
-JOIN_REASONS). The header builds alone as plain C89, and the lists use it
+failed join. Upstream service labels remain separate from local product
+and update text. The header builds alone as plain C89, and the lists use it
 rather than wording of their own."""
 import re
 import shutil
@@ -20,17 +20,17 @@ USERS = [
     ROOT / "source" / "networking" / "network_client_manager.c",
 ]
 
-# the sentences, as the site has them too (keep both in step)
+# Shared by the in-game lists and failed joins.
 REASONS = {
-    "NEEDS_UPDATE": "Needs a newer Chupathingy.",
+    "NEEDS_UPDATE": "This server uses a newer network version.",
     "HOST_OLDER": "The host is on an older version.",
     "OTHER_VERSION": "The host is on another version.",
     "MAP_MISSING": "Map not installed: %s.",
     "MAP_DOWNLOAD": "Map not installed: %s. Join to check for a download.",
     "MAP_FROM_HALO_PC": "Map not installed: %s. Copy it from Halo PC into maps_pc or maps_ce.",
     "MAPS_UNSUPPORTED": "%s maps don't work on this build.",
-    "OPENCE_GAME_TYPE": "Uses an OpenCE game type Chupathingy doesn't have yet: %s.",
-    "NEEDS_BOMB": "Needs a Chupathingy build with Bomb.",
+    "OPENCE_GAME_TYPE": "Forerunner does not support this OpenCE game type: %s.",
+    "NEEDS_BOMB": "This server requires Bomb mode support.",
     # (a Custom Edition or HaloMD map's, when Custom Edition's resource maps are missing:
     # ChupathingyCE 681c12bd8, map_families.c)
     "CE_RESOURCES": "Needs Custom Edition's bitmaps.map, sounds.map and loc.map in maps_ce.",
@@ -70,6 +70,8 @@ def test_header_sentences():
     text = HEADER.read_text()
     found = dict(re.findall(r'#define JOIN_REASON_([A-Z_]+) "([^"]*)"', text))
     assert found == REASONS
+    assert '#define JOIN_HINT_UPDATE "Check for a compatible Forerunner update."' in text
+    assert '#define JOIN_FAILED_TITLE "Forerunner - Unable to join"' in text
 
 
 # the neutral label of an OpenCE dedicated server, as the site says it too

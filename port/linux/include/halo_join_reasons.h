@@ -5,8 +5,8 @@ Why a game can't be joined, in the player's words: one short sentence for
 each reason, the same in every place that says it (docs/delta-compatibility.md
 section 6). The Xbox-style Online Games list (port/linux/game/browser_screen.c),
 the PC Server Browser (port/linux/game/menu_functions.c, server_browser.c), a
-failed join (source/networking/network_client_manager.c) and the site's game
-list (puma, web/site.js JOIN_REASONS) all use these strings.
+failed join (source/networking/network_client_manager.c) all use these
+strings. The upstream site's product and update names differ.
 
 Only macros: every build includes it, the consoles too (no source file to
 add to their builds). A reason with %s takes the detail named beside it.
@@ -53,7 +53,7 @@ enum join_reason
 };
 
 /* the reasons, each a sentence */
-#define JOIN_REASON_NEEDS_UPDATE "Needs a newer Chupathingy."
+#define JOIN_REASON_NEEDS_UPDATE "This server uses a newer network version."
 #define JOIN_REASON_HOST_OLDER "The host is on an older version."
 #define JOIN_REASON_OTHER_VERSION "The host is on another version."
 /* %s: the map's file, as the player finds it ("maps_ce/bloodgulch.map") */
@@ -64,8 +64,8 @@ enum join_reason
 /* %s: the family, "Halo PC" or "HaloMD" */
 #define JOIN_REASON_MAPS_UNSUPPORTED "%s maps don't work on this build."
 /* %s: the game type's name */
-#define JOIN_REASON_OPENCE_GAME_TYPE "Uses an OpenCE game type Chupathingy doesn't have yet: %s."
-#define JOIN_REASON_NEEDS_BOMB "Needs a Chupathingy build with Bomb."
+#define JOIN_REASON_OPENCE_GAME_TYPE "Forerunner does not support this OpenCE game type: %s."
+#define JOIN_REASON_NEEDS_BOMB "This server requires Bomb mode support."
 #define JOIN_REASON_NOT_OPEN "Not taking players right now."
 #define JOIN_REASON_FULL "Game is full."
 #define JOIN_REASON_PASSWORD "Password needed."
@@ -113,14 +113,14 @@ state: -1 older, 1 newer) */
 #define JOIN_REASON_OF_VERSION_STATE(state) ((state) < 0 ? _join_reason_host_older : _join_reason_needs_update)
 
 /* what the player can do about it, after the reason in a message */
-#define JOIN_HINT_UPDATE "Update Chupathingy to join this game."
+#define JOIN_HINT_UPDATE "Check for a compatible Forerunner update."
 #define JOIN_HINT_HOST_UPDATE "Ask the host to update."
 #define JOIN_HINT_NO_CONNECTION "The host can forward its UDP port or turn on UPnP."
 /* a failed connection's reason and hint, as one line */
 #define JOIN_REASON_NO_CONNECTION_LINE JOIN_REASON_NO_CONNECTION " " JOIN_HINT_NO_CONNECTION
 
 /* the title of a failed join's message */
-#define JOIN_FAILED_TITLE "Halo: can't join this game"
+#define JOIN_FAILED_TITLE "Forerunner - Unable to join"
 
 /* a host's neutral label, beside the OpenCE (legacy) marking: an OpenCE
 dedicated server, as its advertisement or public listing says it

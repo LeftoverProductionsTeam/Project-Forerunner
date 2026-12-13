@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## PC baseline verification, 2026-12-13
+
+Installed Win64 0.9.1-dev from 998a0448f7. Both Latest executables SHA-256
+8d3a6805295d5412be8a7668d725fdf19d6e6c3644953f835bf11561dc844ae9.
+SDL3.dll 1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0.
+The installed native validator returned these MCC13 pairs. Each row
+lists the full map and sidecar SHA-256 in that order.
+
+| Installed basename | Map | Mode |
+|---|---|---|
+| megaworld_19_extraction_supply | c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400 | 3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707 |
+| zombie_apocalypse_restored | 941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff | 10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043 |
+| zombie_apocalypse_enhanced_kit | 4f916e2bb1b63189ac8d063f3cb31a6a6ea9426159de66dc36bca730a26f56bf | 710d7ada82655b1e1c418c2d7bce9d347167b6e2c8887459b0b2ad323d561398 |
+
+`python tools/forerunner_playtest.py --check-installed` returned the installed
+revision, 37 feature declarations and the three native receipts. Authoring
+discovery reported 373 map functions, 562 settings and 25 requirements.
+The launcher resolved all three pairs with Latest/forerunner.exe and both
+optional library sets. The dry run intercepted run_private_pair before staging.
+The installed legacy MegaWorld preview is still preserved. These checks
+establish admission and selection by the tools, not the ordinary menu result.
+
+31 distinct Spark discovery and playtest tests passed across focused runs.
+They cover custom mode validation without a rebuild, rejection of changed
+and incomplete inputs, config preservation, no unsolicited server, rollback,
+busy installation refusal and update selection drift. Four shared join-message
+checks passed including standalone C89 compilation. The client text changes
+remain source-only. A 70% busy GPU with 3033 MiB VRAM free failed admission.
+No build, graphical session, release update or playtest promotion followed.
+
 ## PC QA interruption and coordination, 2026-12-13
 
 Resume from 2b4bcd6621 and retain installed 998a0448f7. Windows logged

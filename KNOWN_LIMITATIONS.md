@@ -7,8 +7,9 @@ performance and verification. The public version stays at 0.9.1 while these
 acceptance gates are open.
 
 - **MegaWorld Extraction:** Verify both factions through occupied deployment,
-  recall, return and banking on one complete Spark handoff. The installed
-  ground preview and private passenger candidates have separate acceptance.
+  recall, return and banking on one complete Spark handoff. Latest contains
+  c0837526 / 3ebc17a6 alongside the earlier preview. Both terminals passed
+  on the integrated pair. Airborne HQ transfer and full loops remain open.
 - **Zombie Apocalypse:** Preserve the pinned full cooperative baseline.
   Exact Demo parity and broader enhanced rules remain open. The separate
   Enhanced 4f916e2b / 710d7ada handoff passed two-peer waves, scoring,
@@ -16,7 +17,10 @@ acceptance gates are open.
 - **Distribution:** Verify release packages and retained settings on supported
   platforms. Local harness results are separate from native package acceptance.
 
-The earlier engineering checkpoint follows.
+The [current PC release decision](FORERUNNER_MASTER_LEDGER.md#current-integration-evidence)
+and [installed identities](TEST_EVIDENCE.md#pc-baseline-verification-2026-12-13)
+supersede historical version and platform notes. Windows desktop, PC multiplayer
+and PC VR are the release scope. The earlier engineering checkpoint follows.
 
 Checkpoint date: 2026-11-14. This is an active engineering project, not a completed
 unified-engine release. Refer to [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for current
@@ -96,12 +100,11 @@ and [creator contract](SPARK_INTEGRATION_CONTRACT.md) for exact build, map and a
   and verify correct ownership and one reward each after disconnect,
   process restart, rejoin and reissue. Check Spark package invitation and
   matching-cache admission, LAN and internet reconnect and recovery, and
-  a supported community server from independent Windows and Linux computers.
-- [ ] **Physical platform and distribution.** Use native GPU rendering on
-  independent Windows and bare-metal Linux systems. Check representative
-  Classic, Hybrid and traced gameplay where supported. Verify clean install,
-  settings-preserving upgrade, rollback and accessibility. Confirm signing
-  inputs for the owner-approved release candidate.
+  a supported community server from independent Windows PCs.
+- [ ] **Independent Windows installation and visual review.** On a second PC,
+  check clean install, settings-preserving upgrade, rollback and accessibility.
+  Compare HUD, lighting, movement and crossings against the approved Spark
+  bake and reference camera in Classic and supported enhanced modes.
 
 The outstanding authored-map and engine checks stay in the [acceptance
 table above](#unfinished-acceptance-requirements) and the

@@ -249,15 +249,12 @@ Planned, built on section 3's advertisement.
   prompt offers the update, the way a title update works: what the new version
   is, how big, and a path to install it (the updater where one exists, the
   download page where it does not). It never updates on its own.
-- **The same words everywhere.** The game list on the site, the in-game list
-  and a failed join use the same reason strings, so a player is not told
-  something different in each place.
-  Done for 0.8.1: the sentences are in `port/linux/include/halo_join_reasons.h`
-  ("Needs a newer Chupathingy.", "The host is on an older version.", "Map not
-  installed: ...", "Game is full.", "Password needed." and the rest), used by
-  Online Games, the PC Server Browser and the failed-join message. The site's
-  list has the same ones (puma `web/site.js`, `JOIN_REASONS`), and
-  `tools/test_join_reasons.py` holds the list both follow.
+- **Consistent join messages.** Online Games, the PC Server Browser and
+  failed joins use `port/linux/include/halo_join_reasons.h`. A newer network
+  version prompts the player to check for a compatible Forerunner update.
+  Upstream sites may name their own client. The host and download service
+  labels still identify the actual provider. `tools/test_join_reasons.py`
+  checks the shared in-game messages.
 - **Failures stay clean.** A join that fails after the list said it would work
   (a stale map, a host that changed since) ends the join with the reason and
   does not start a game that might drift.

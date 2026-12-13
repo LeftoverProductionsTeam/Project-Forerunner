@@ -93,23 +93,25 @@ def check_rollback(rollback):
         raise ValueError("The rollback contains modified payloads")
 
 
-def close_playtest(root, current):
+def require_idle_playtest(current):
+    """Refuse installation while either installed executable is in use."""
     if os.name != "nt":
         return
     environment = dict(os.environ, FORERUNNER_LATEST_EXE=str(current / GAME_EXE),
-                       FORERUNNER_CURRENT_EXE=str(current / "halo.exe"),
-                       FORERUNNER_PREVIOUS_EXE=str(root / "Previous" / "halo.exe"))
+                       FORERUNNER_CURRENT_EXE=str(current / "halo.exe"))
     command = (
         "$ErrorActionPreference='Stop'; "
-        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_PREVIOUS_EXE); "
-        "Get-Process -Name halo,forerunner -ErrorAction SilentlyContinue | Where-Object {$_.Path -in $paths} | "
-        "ForEach-Object { if (!$_.CloseMainWindow() -or !$_.WaitForExit(15000)) "
-        "{ throw 'The playtest could not close normally.' } }; exit 0"
+        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE); "
+        "$active=Get-Process -Name halo,forerunner -ErrorAction SilentlyContinue | "
+        "Where-Object {$_.Path -in $paths}; if ($active) { exit 2 }; exit 0"
     )
-    result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], env=environment,
-                            creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, text=True)
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+                            env=environment, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW,
+                            capture_output=True, text=True)
+    if result.returncode == 2:
+        raise RuntimeError("Latest is running. Save and exit the game before updating.")
     if result.returncode:
-        raise RuntimeError("Close the running Forerunner playtest before promoting.")
+        raise RuntimeError("Cannot check whether Latest is running. Update cancelled.")
 
 
 def check_pooled_megaworld_receipt(receipt, name):
@@ -265,7 +267,7 @@ def install_payload(root, build, current, stage, pins):
                     str(legacy), legacy.stat().st_file_attributes | stat.FILE_ATTRIBUTE_HIDDEN):
                 raise ctypes.WinError()
 
-        close_playtest(root, current)
+        require_idle_playtest(current)
         files = payload(current)
         for name, file in files.items():
             backup = rollback / name
@@ -316,15 +318,65 @@ def installed_acceptance_maps(current):
     return maps
 
 
+def validate_installed_pairs(executable, data, maps):
+    """Use the same native admission for installed and staged revisions."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+    env.update(HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_CRASH_REPORTS="no")
+    records = {}
+    for name in maps:
+        cache = data / "mcc_maps" / (name + ".map")
+        mode = cache.with_suffix(".spark-mode.json")
+        for source in (cache, mode):
+            if linked_path(source) or not source.is_file():
+                raise ValueError(f"Missing or linked {source}. Install the matching Spark pair together.")
+        check = subprocess.run([str(executable), "--spark-check-map", str(cache)],
+                               cwd=executable.parent, env=env, capture_output=True, timeout=45,
+                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        if check.returncode:
+            detail = (check.stderr or check.stdout).decode(errors="replace").strip()
+            raise ValueError(f"{name}: native admission failed. {detail}")
+        receipt = json.loads(check.stdout)
+        family = receipt.get("runtimeMode", receipt.get("mode"))
+        expected = {"zombie_apocalypse_restored": "zombieSurvival",
+                    "zombie_apocalypse_enhanced_kit": "firefight"}.get(name, "extraction")
+        if family != expected:
+            raise ValueError(f"{name}: expected {expected}, received {family}")
+        records[name] = dict(receipt=receipt, map=file_checksum(cache), mode=file_checksum(mode))
+    return records
+
+
+def check_installed(root):
+    from spark_runtime import discover
+
+    current = playtest_directory(root)
+    primary, legacy = current / GAME_EXE, current / "halo.exe"
+    for source in (primary, legacy, current / "SDL3.dll"):
+        if linked_path(source) or not source.is_file():
+            raise ValueError(f"Missing or linked installation file: {source}")
+    digest = file_checksum(primary)
+    if file_checksum(legacy) != digest:
+        raise ValueError("Latest executable versions differ. Run Update Latest.bat before testing.")
+    capabilities = discover(primary)
+    if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
+        raise ValueError("Installed runtime does not support Spark map validation")
+    maps = installed_acceptance_maps(current)
+    records = validate_installed_pairs(primary, current, maps)
+    return dict(runtime=str(primary), build=capabilities["build"], executableSha256=digest,
+                compatibilitySha256=digest, sdlSha256=file_checksum(current / "SDL3.dll"),
+                nativeFeatures=capabilities["native_features"], pairs=records)
+
+
 def verify_and_install_windows64(root):
     """Smoke the exact executable against the installed maps before promotion."""
     from mcc_native_smoke import run_smoke
+    from net_compare import qa_batch
 
     build = root / "build"
     current = playtest_directory(root)
     maps = installed_acceptance_maps(current)
+    require_idle_playtest(current)
     with ExitStack() as cleanup:
-        with scratch_admission(root, 2 * GIB):
+        with qa_batch(root, "update smoke"), scratch_admission(root, 2 * GIB):
             stage = Path(cleanup.enter_context(TemporaryDirectory(prefix="update-latest-", dir=build)))
             data = stage / "data"
             (data / "maps").mkdir(parents=True)
@@ -349,23 +401,9 @@ def verify_and_install_windows64(root):
                 shutil.copyfile(source, target)
 
             pins = {"halo.exe": file_checksum(stage / "halo.exe")}
-            env = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
-            env.update(HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_LOG_ROOT=str(stage))
-            for name in maps:
-                cache = data / "mcc_maps" / (name + ".map")
-                check = subprocess.run([str(stage / "halo.exe"), "--spark-check-map", str(cache)],
-                                       cwd=stage, env=env, capture_output=True, timeout=45,
-                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-                if check.returncode:
-                    raise ValueError(f"{name}: native admission failed. {check.stderr.decode(errors='replace').strip()}")
-                receipt = json.loads(check.stdout)
-                family = receipt.get("runtimeMode", receipt["mode"])
-                expected = {"zombie_apocalypse_restored": "zombieSurvival",
-                            "zombie_apocalypse_enhanced_kit": "firefight"}.get(name, "extraction")
-                if family != expected:
-                    raise ValueError(f"{name}: expected {expected}, received {family}")
-                print(f"{name} {family} map={file_checksum(cache)} "
-                      f"mode={file_checksum(cache.with_suffix('.spark-mode.json'))}", flush=True)
+            tested = validate_installed_pairs(stage / "halo.exe", data, maps)
+            for name, pair in tested.items():
+                print(f"{name} map={pair['map']} mode={pair['mode']}", flush=True)
 
             if add_index:
                 pins[MAP_INDEX] = file_checksum(stage / MAP_INDEX)
@@ -379,6 +417,9 @@ def verify_and_install_windows64(root):
                                    seconds=30, port=23251, writer=None)
             if run_smoke(args):
                 raise RuntimeError("Native startup checks failed. See diagnostics above.")
+            if installed_acceptance_maps(current) != maps or validate_installed_pairs(
+                    stage / "halo.exe", current, maps) != tested:
+                raise ValueError("Installed Spark content changed during testing. Update cancelled.")
         promote(root, stage, pins)
 
 
@@ -402,7 +443,7 @@ def launch_private_extraction(root, manifest, export=None, renderer="gl", lighti
     launch_spark_map(root, path, renderer, lighting, receipt, fixed)
 
 
-def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None):
+def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
@@ -412,9 +453,10 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         raise ValueError("Select a Spark .map or its matching .spark-mode.json")
     path = path.absolute()
     sidecar = path.with_suffix(".spark-mode.json")
-    runtime = root / "build/windows64"
-    sources = {"runtime": runtime / "halo.exe", "sdl": runtime / "SDL3.dll",
-               "ui": root / "Latest/maps/ui.map", "map": path, "mode": sidecar}
+    latest = playtest_directory(root) if installed else root / "Latest"
+    runtime = latest if installed else root / "build/windows64"
+    sources = {"runtime": runtime / (GAME_EXE if installed else "halo.exe"), "sdl": runtime / "SDL3.dll",
+               "ui": latest / "maps/ui.map", "map": path, "mode": sidecar}
     inputs = {"runtime": GAME_EXE, "sdl": "SDL3.dll", "ui": "maps/ui.map"}
     if candidate:
         for key, target in fixed.items():
@@ -442,7 +484,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         raise ValueError("Expected a Spark receipt with requiredNativeFeatures as an array of names")
     capabilities = discover(sources["runtime"], required_features=mode["requiredNativeFeatures"])
     if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
-        raise ValueError("The development runtime lacks native Spark pair validation")
+        raise ValueError("The selected runtime lacks native Spark pair validation")
     folder = "maps_ce" if mode.get("cacheVersion") == 609 else "mcc_maps"
     inputs.update(map=f"{folder}/{path.name}", mode=f"{folder}/{sidecar.name}")
     if folder == "maps_ce":
@@ -450,15 +492,21 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         # the selected cooperative scenario replaces it.
         if mode.get("scenarioType") == 0:
             inputs["lobby"] = "maps/carousel.map"
-            sources["lobby"] = root / "Latest" / inputs["lobby"]
+            sources["lobby"] = latest / inputs["lobby"]
         for bank in ("bitmaps.map", "loc.map", "sounds.map"):
             inputs[bank] = f"maps_ce/{bank}"
-            sources[bank] = root / "Latest" / inputs[bank]
+            sources[bank] = latest / inputs[bank]
     description = path.with_suffix(".txt")
     if description.exists():
         inputs["description"] = f"{folder}/{description.name}"
         sources["description"] = description
-    if not candidate and (runtime / "openxr_loader.dll").is_file():
+    if installed:
+        for group in (OPENXR_FILES, OPENREMIX_FILES):
+            if (runtime / group[0]).is_file():
+                for name in group:
+                    inputs[name] = name
+                    sources[name] = runtime / name
+    elif not candidate and (runtime / "openxr_loader.dll").is_file():
         inputs["xr"] = "openxr_loader.dll"
         sources["xr"] = runtime / inputs["xr"]
     for source in sources.values():
@@ -683,6 +731,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path, nargs="?")
     parser.add_argument("sha256", nargs="?")
+    parser.add_argument("--check-installed", action="store_true",
+                        help="report Latest runtime, executable parity and native acceptance-map identities")
+    parser.add_argument("--installed", action="store_true", help="use Latest for a private --spark-map export")
     parser.add_argument("--verify-windows64", action="store_true",
                         help="smoke the incremental Windows64 build on the installed maps and install it")
     parser.add_argument("--renderer", choices=("gl", "vulkan", "d3d11"), help="private Spark renderer")
@@ -694,14 +745,21 @@ def main():
     parser.add_argument("--production-megaworld", action="store_true",
                         help="require a staged Extraction receipt covering the whole MegaWorld")
     args = parser.parse_args()
+    if args.installed and (not args.spark_map or args.private_extraction):
+        parser.error("--installed requires --spark-map without a pinned trial")
+    if args.check_installed and any(value for key, value in vars(args).items() if key != "check_installed"):
+        parser.error("--check-installed takes no other options")
     if (args.renderer or args.check_lighting) and not (args.spark_map or args.private_extraction):
         parser.error("--renderer and --check-lighting require --spark-map or --private-extraction")
     try:
+        if args.check_installed:
+            print(json.dumps(check_installed(ROOT), indent=2))
+            return
         if args.spark_map and not args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file
                     or args.production_megaworld or args.verify_windows64):
                 parser.error("--spark-map takes only the Windows Spark export path")
-            launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting)
+            launch_spark_map(ROOT, args.spark_map, args.renderer or "gl", args.check_lighting, installed=args.installed)
             return
         if args.private_extraction:
             if (os.name != "nt" or args.stage or args.sha256 or args.file
@@ -721,7 +779,9 @@ def main():
             raise ValueError("Supply each staged file pin once")
         promote(ROOT, args.stage, {"halo.exe": args.sha256, **pins},
                 production_megaworld=args.production_megaworld)
-    except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+    except subprocess.TimeoutExpired as error:
+        parser.exit(2, f"Playtest check timed out after {error.timeout} seconds. Check the selected runtime and map.\n")
+    except (ValueError, OSError, RuntimeError) as error:
         parser.exit(2, f"forerunner_playtest: {error}\n")
 
 

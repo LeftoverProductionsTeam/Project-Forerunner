@@ -1,15 +1,40 @@
 # Spark–Forerunner integration contract status
 
 Spark owns authoring and Forerunner owns execution. Version 1 read-only discovery
-is verified on Windows x86 and x64. The managed Latest playtest ships the ground
-preview. A private x64 build advertises regional transfer log context through
-existing discovery. Verify each operation on its exact runtime. Full editor
+is verified on Windows x86 and x64. Latest contains the integrated supply
+pair and the older ground preview. The installed Windows x64 runtime
+advertises regional transfer log context through existing discovery. Verify each operation on its exact runtime. Full editor
 launch, loaded-map readback and live editing coverage remain unfinished.
 
 Authoritative source: `D:\Project Forerunner`, local `master`. Spark is
 `D:\Project Guilty Spark`, inspected read-only. This existing document is the
 handoff; each team updates only its own source/checkpoint at meaningful milestones.
 No separate coordination service or repeated cross-project polling/builds.
+
+## Current PC playtest selection
+
+From `D:\Project Forerunner`, run
+`python tools\forerunner_playtest.py --check-installed` to compare both
+executable hashes and read the installed native map and mode identities.
+[Installed verification](TEST_EVIDENCE.md#pc-baseline-verification-2026-12-13)
+covers the integrated supply map and both Zombie exports.
+
+Drag a new paired map or its sidecar onto
+[Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).
+This selects **Latest/forerunner.exe**. Keep the two files together.
+The equivalent command is
+`python tools\forerunner_playtest.py --installed --spark-map "D:\path\example.map"`.
+The private profile and launch receipt are under `playtest-data/private-spark`.
+Use the printed menu, then check the loaded-map log against launch.json.
+A changed hash creates a separate test profile. If validation fails, inspect
+the named input, restore the matching export or re-export both files in Spark.
+A missing library notice requires restoring its matching distribution files.
+
+Double-clicking the batch without an export still selects the historical
+pinned trial. Explicit `--private-extraction` keeps that manifest binding.
+Bare `--spark-map` without either selector uses the development build.
+The installed selector passed discovery and input resolution. A complete
+editor-to-gameplay and Live Link round trip remains open.
 
 ## Native death animations and ragdolls
 
@@ -852,14 +877,7 @@ map picker. For SparkLink and Live Link follow the steps below with this
 private executable selected. End-to-end editor control and tracked VR
 remain unverified on this binary.
 
-**Owner checks**
-
-- [ ] Compare HUD, lighting, movement and transitions on the intended
-  Spark bake with the reference camera and matching bake receipt.
-- [ ] On two independent systems, test join, disconnect, reconnect,
-  checkpoint recovery and authenticated settlement after restart.
-- [ ] Check tracking, hand interaction, HUD comfort and frame delivery
-  on Vive, Index controllers and Quest 2 with the intended OpenXR runtime.
+See the [consolidated PC owner checks](KNOWN_LIMITATIONS.md#owner-verification).
 
 #### Private Spark export checks on Windows64
 
