@@ -614,6 +614,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
             HALO_CONFIG_FILE=str(settings), HALO_CACHE_ROOT=str(stage / "cache"),
             HALO_RENDERER=renderer, HALO_BOTS="0",
             HALO_NET_ONLINE="false", HALO_NET_PUBLIC_LOBBY="false", HALO_NET_ALLOW_UPNP="false",
+            HALO_NET_LIST_GAMES="0", HALO_NET_REPORT_HOSTED="0", HALO_NET_REPORT_GAMES="0",
             HALO_WORKSHOP_MAPS="false", HALO_MAP_TORRENTS="false", HALO_NET_FIREFIGHT_ENCOUNTER="false",
             HALO_NET_REPORT_EVENTS="false", HALO_UPDATE_AUTO="false", HALO_UPDATE_ANSWER="never",
             HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no", HALO_CONSOLE_LOG="all")
