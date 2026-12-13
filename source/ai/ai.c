@@ -211,6 +211,8 @@ symbols in this file:
 #include "ai/ai_scenario_definitions.h"
 #include "ai/ai_script.h"
 #include "ai/actor_placement.h"
+#include "ai/actor_definitions.h"
+#include "coop_enemies.h"
 #include "ai/actor_types.h"
 #include "ai/actions.h"
 
@@ -1947,6 +1949,27 @@ boolean ai_try_reconnect_disconnected_actor(long actor_index)
 	return TRUE;
 }
 
+static boolean ai_standard_zombie(long variant)
+{
+	return variant != NONE && !csstrcasecmp(tag_get_name(variant),
+		"mgm\\fonzie\\sparky\\tags\\zombies\\zombie");
+}
+
+/* The opening wave may precede the first living player. Reacquire
+ * targets without respawning units or changing encounter orders. */
+static void ai_update_zombie_pursuit(void)
+{
+	long index = ai_globals->first_encounterless_actor_index;
+	while (index != NONE)
+	{
+		struct actor_datum *actor = actor_get(index);
+		long next = actor->meta.next_actor_index;
+		if (actor->meta.force_active && ai_standard_zombie(actor->meta.variant_definition_index))
+			coop_enemies_direct_pursuer(index, FALSE);
+		index = next;
+	}
+}
+
 static void ai_reconnect_disconnected_actors(void)
 {
 	long actor_index = ai_globals->first_encounterless_actor_index;
@@ -2088,6 +2111,8 @@ void ai_update(
 				ai_reconnect_disconnected_actors();
 			ai_conversation_update();
 			encounters_update();
+			if (ai_globals->first_encounterless_actor_index != NONE && game_time_get() % TICKS_PER_SECOND == 0)
+				ai_update_zombie_pursuit();
 			actors_update();
 			ai_globals->ai_has_control_data = TRUE;
 		}
@@ -3219,12 +3244,60 @@ void ai_handle_spatial_effect(
 
 /* ---------- private code */
 
+/* The restored Demo uses three Standard zombie seat references as a
+ * spawn list. Its Evolved carrier has one Standard passenger alongside
+ * two different variants. Leave the latter and their vehicle intact.
+ * MCC renames the scenario on load, so identify the recovered tags. */
+static boolean ai_legacy_zombie_emitter(struct unit_definition const *definition)
+{
+	long collision = definition->object.collision_model.index;
+	short i;
+	if (definition->unit.seats.count != 5 || collision == NONE ||
+		csstrcasecmp(tag_get_name(collision), "spark_recovery\\carrier_hull\\standard\\standard"))
+		return FALSE;
+	for (i = 0; i < 5; ++i)
+	{
+		struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(&definition->unit.seats, i, struct unit_seat);
+		long variant = seat->built_in_actor_reference.index;
+		if (i < 3 ? !ai_standard_zombie(variant) : variant != NONE)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static boolean ai_zombie_spawn_position(long emitter, long variant_index, short slot,
+	struct actor_starting_location *location)
+{
+	struct actor_variant_definition *variant = actor_variant_definition_get(variant_index);
+	real_point3d origin;
+	real_vector3d down = {0.f, 0.f, -32.f};
+	struct collision_result hit;
+	if (variant->unit_reference.index == NONE || variant->actor_reference.index == NONE)
+		return FALSE;
+	/* The emitter can be in the canopy. Start the existing co-op ground
+	 * search at terrain height, leaving the creation effect above it. */
+	object_get_origin(emitter, &origin);
+	origin.z += 1.f;
+	if (!collision_test_vector(FLAG(_collision_test_structure_bit) | FLAG(_collision_test_front_facing_surfaces_bit),
+			&origin, &down, emitter, &hit) ||
+		!coop_enemies_spread_position(&hit.point, 1 + 2 * slot, NULL, &location->position))
+		return FALSE;
+	location->noncombat_sequence_id = NONE;
+	location->actor_variant_index = NONE;
+	location->cluster_index = NONE;
+	return TRUE;
+}
+
 static void ai_place_mounted_weapons_for_unit(
 	long unit_index)
 {
 	struct unit_datum *unit = unit_get(unit_index);
 	struct unit_definition *definition = unit_definition_get(unit->definition_index);
 	short seat_index;
+	boolean emitter = ai_legacy_zombie_emitter(definition);
+	long collision = definition->object.collision_model.index;
+	boolean mixed = definition->unit.seats.count == 3 && collision != NONE &&
+		!csstrcasecmp(tag_get_name(collision), "spark_recovery\\carrier_hull\\evolved\\evolved");
 
 	for (seat_index = 0; seat_index < definition->unit.seats.count; seat_index++)
 	{
@@ -3238,9 +3311,17 @@ static void ai_place_mounted_weapons_for_unit(
 			struct actor_starting_location starting_location;
 			long actor_index;
 
+			boolean on_foot = emitter || (mixed && seat_index == 1 &&
+				ai_standard_zombie(seat->built_in_actor_reference.index));
 			csmemset(&starting_location, 0, sizeof(starting_location));
 			starting_location.command_list_index = NONE;
-			object_get_origin(unit_index, &starting_location.position);
+			if (on_foot)
+			{
+				if (!ai_zombie_spawn_position(unit_index, seat->built_in_actor_reference.index, seat_index, &starting_location))
+					continue;
+			}
+			else
+				object_get_origin(unit_index, &starting_location.position);
 
 			actor_index = actor_place(
 				seat->built_in_actor_reference.index,
@@ -3250,7 +3331,9 @@ static void ai_place_mounted_weapons_for_unit(
 				FALSE,
 				FALSE);
 
-			if (actor_index != NONE)
+			if (on_foot && actor_index != NONE)
+				coop_enemies_direct_pursuer(actor_index, TRUE);
+			else if (actor_index != NONE)
 			{
 				struct actor_datum *actor = actor_get(actor_index);
 
@@ -3261,6 +3344,8 @@ static void ai_place_mounted_weapons_for_unit(
 			}
 		}
 	}
+	if (emitter)
+		object_delete(unit_index);
 }
 
 static void ai_place_pending_mounted_weapons(

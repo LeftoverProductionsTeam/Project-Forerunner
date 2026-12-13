@@ -16,6 +16,8 @@ void coop_enemies_new_game(
 void coop_enemies_reset(
 	void);
 
+void coop_enemies_direct_pursuer(long actor_index, boolean wake);
+
 /* encounters.c: how many enemies more a squad placed with `count` gets
 (none but on a co-op host, for an encounter of the players' enemies) */
 short coop_enemies_extra_count(

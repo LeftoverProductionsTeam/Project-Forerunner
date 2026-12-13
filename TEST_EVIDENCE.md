@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Restored Zombie Apocalypse | standard actors on foot
+
+Private Windows two-client LAN with automated players, restored map SHA-256
+`941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff`,
+mode `10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043`,
+development executable `e91f4131ea9baca69880089bc5be43c45c93a6bb3a3d3367878edaf12ac42918`.
+The prior 180s host trace had 27 long-lived seated Standard zombies.
+With recovered Standard seats interpreted as ground spawns and Faber
+pursuit refreshed after player spawn, through tick 2280 both peers observed
+56 unique 03f4 actors, all moving over 0.5 horizontal units while alive,
+zero seated, eight shared deaths and zero seat disagreements across 3,095
+matched samples. Player 0 recorded four deaths. This does not establish
+direct hit response for every actor, visual canopy FX or a full survival run.
+Original creation effects remain on their emitters. No map or mode edits.
+
 ## Silent Cartographer geometry pressure
 
 Private Win64, stock B30 opening through beach combat, 1280x540, highest

@@ -980,6 +980,20 @@ static void firefight_pursue(long unit_index)
 	}
 }
 
+/* Recovered encounterless spawners keep their authored allegiance and
+ * population. Reuse Faber's pursuit without enrolling a wave. */
+void coop_enemies_direct_pursuer(long actor_index, boolean wake)
+{
+	struct actor_datum *actor = actor_get(actor_index);
+	long unit_index = actor->meta.unit_index;
+	if (actor->meta.swarm || unit_index == NONE)
+		return;
+	if (wake)
+		firefight_wake_unit(unit_index, actor_index, actor->meta.team_index);
+	if (player_data)
+		firefight_pursue(unit_index);
+}
+
 /* Faber's reserve refill, applied once between waves instead of infinite-ammo
 traits. Use the carried weapons' native capacities; normal inventory snapshots
 already carry reserve ammunition and battery age to their owners. */
