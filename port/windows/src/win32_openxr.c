@@ -96,6 +96,7 @@ static struct
 	XrAction action;
 	XrPath hands[2];
 	int active[2];
+	unsigned long long pulse_until[2];
 	float strength;
 } haptics;
 
@@ -1039,7 +1040,7 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 	vr.frame_begun = 0;
 }
 
-void vr_openxr_haptic(int hand, float amplitude, float seconds)
+static void submit_haptic(int hand, float amplitude, float seconds, int motor)
 {
 	XrHapticActionInfo info = { XR_TYPE_HAPTIC_ACTION_INFO };
 	XrHapticVibration vibration = { XR_TYPE_HAPTIC_VIBRATION };
@@ -1047,7 +1048,7 @@ void vr_openxr_haptic(int hand, float amplitude, float seconds)
 	if (hand < 0 || hand > 1) return;
 
 	AcquireSRWLockExclusive(&haptics_lock);
-	if (haptics.session)
+	if (haptics.session && (!motor || GetTickCount64() >= haptics.pulse_until[hand]))
 	{
 		info.action = haptics.action;
 		info.subactionPath = haptics.hands[hand];
@@ -1058,12 +1059,26 @@ void vr_openxr_haptic(int hand, float amplitude, float seconds)
 			vibration.frequency = XR_FREQUENCY_UNSPECIFIED;
 			haptics.active[hand] = xrApplyHapticFeedback(haptics.session, &info,
 				(const XrHapticBaseHeader *)&vibration) == XR_SUCCESS;
+			if (!motor && haptics.active[hand])
+				haptics.pulse_until[hand] = GetTickCount64() + (unsigned long long)(vibration.duration / 1000000);
 		}
 		else if (haptics.active[hand])
 		{
 			xrStopHapticFeedback(haptics.session, &info);
 			haptics.active[hand] = 0;
+			haptics.pulse_until[hand] = 0;
 		}
 	}
 	ReleaseSRWLockExclusive(&haptics_lock);
+}
+
+void vr_openxr_haptic(int hand, float amplitude, float seconds)
+{
+	submit_haptic(hand, amplitude, seconds, 0);
+}
+
+/* An idle gamepad motor refresh must not cancel a tracked action cue. */
+void vr_openxr_motor(int hand, float amplitude, float seconds)
+{
+	submit_haptic(hand, amplitude, seconds, 1);
 }

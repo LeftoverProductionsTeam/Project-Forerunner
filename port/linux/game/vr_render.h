@@ -46,6 +46,11 @@ boolean vr_render_listener(short local_player_index, struct observer_result cons
    permitted is the native camera/menu/input ownership decision. */
 boolean vr_render_player_aim(short local_player_index, long unit_index, boolean permitted,
 	real previous_yaw, real turn_delta, real_euler_angles2d *facing, real_vector2d *throttle);
+void vr_render_shot(long player, long weapon);
+void vr_render_hit(short local, real amount);
+boolean vr_render_pair_input(short local, long unit_index, short selected, boolean permitted, boolean swap, unsigned long *flags);
+long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
+long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);
 void vr_render_reset_aim(void);
 void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsigned long *flags);
 void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *nodes);

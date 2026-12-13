@@ -31,7 +31,7 @@ def generated(fault=None):
     begin = windows.index('static SRWLOCK haptics_lock')
     end = windows.index('} haptics;', begin) + len('} haptics;')
     haptics = windows[begin:end] + '\n' + '\n'.join(function(windows, name) for name in (
-        'haptics_set_session', 'openxr_session_unavailable', 'vr_openxr_haptic'))
+        'haptics_set_session', 'openxr_session_unavailable', 'submit_haptic', 'vr_openxr_motor', 'vr_openxr_haptic'))
     return (('types.inc', types), ('state.inc', state), ('under_test.inc', code), ('haptics.inc', haptics))
 
 

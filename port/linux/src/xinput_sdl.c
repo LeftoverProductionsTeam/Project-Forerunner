@@ -3968,8 +3968,8 @@ DWORD WINAPI XInputSetState(HANDLE device, PXINPUT_FEEDBACK feedback)
 	/* OpenH1's motor-to-hand mapping, refreshed like SDL's existing rumble. */
 	if (port == 0)
 	{
-		vr_openxr_haptic(1 - vr_openxr_weapon_hand(), feedback->Rumble.wLeftMotorSpeed / 65535.0f, 0.1f);
-		vr_openxr_haptic(vr_openxr_weapon_hand(), feedback->Rumble.wRightMotorSpeed / 65535.0f, 0.1f);
+		vr_openxr_motor(1 - vr_openxr_weapon_hand(), feedback->Rumble.wLeftMotorSpeed / 65535.0f, 0.1f);
+		vr_openxr_motor(vr_openxr_weapon_hand(), feedback->Rumble.wRightMotorSpeed / 65535.0f, 0.1f);
 	}
 #endif
 #if defined(HALO_ANDROID) || defined(HALO_WEB)

@@ -34,7 +34,7 @@ def generated(fault=None):
     geometry = '\n'.join(function(render, name) for name in
         ['hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
-         'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
+         'pair_owned', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
          'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
@@ -139,6 +139,16 @@ def test_independent_support_pose(hand):
 
 def test_weapon_waits_for_tracked_pose_after_cinematic():
     status, output = run(build('openxr_input', generated()), 'weapon-visibility')
+    assert status == 0, output
+
+
+def test_local_sidearm():
+    status, output = run(build('openxr_input', generated()), 'pair')
+    assert status == 0, output
+
+
+def test_local_feedback():
+    status, output = run(build('openxr_input', generated()), 'feedback')
     assert status == 0, output
 
 

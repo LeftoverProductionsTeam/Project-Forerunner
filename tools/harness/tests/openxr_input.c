@@ -90,7 +90,9 @@ struct object_datum {long definition_index;struct {long parent_object_index;real
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
  struct {long flags;} item;struct {struct {short state,rounds_total,rounds_loaded;} magazines[1];} weapon;};
 struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum;};
-struct weapon_definition {struct {struct {short count;struct weapon_magazine_definition contents;} magazines;} weapon;};
+struct weapon_trigger_definition {real charging_time, overloading_time;struct {long index;} projectile;};
+struct weapon_definition {struct {struct {short count;struct weapon_magazine_definition contents;} magazines;
+ struct {short count; struct weapon_trigger_definition contents;} triggers;} weapon;struct {struct {long index;} model;} object;};
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->contents)
 static struct weapon_definition reload_definition;
 static struct weapon_datum reload_weapon;
@@ -125,6 +127,8 @@ static struct {BOOL active,origin_valid,floor_space,aim_synced,snap_armed,weapon
  BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
+ BOOL paired,pair_armed,pair_release;
+ long pair_unit,pair_weapon,pair_tick;short pair_slot;real pair_pressure;real_vector3d pair_aim;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
  BOOL support_grip_valid;long support_grip_weapon,support_grip_unit,support_grip_tick;
@@ -229,6 +233,9 @@ static void matrix4x3_inverse_transform_point(real_matrix4x3 *m,real_point3d *p,
 static void matrix4x3_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
  *out=(real_point3d){m->position.x+p->x*m->forward.i+p->y*m->left.i,m->position.y+p->x*m->forward.j+p->y*m->left.j,m->position.z+p->z};
 }
+enum {_game_connection_local=0};
+static int connection;
+static int game_connection(void){return connection;}
 #include "pose.inc"
 
 static void reset(void)
@@ -611,6 +618,43 @@ int main(int argc, char **argv)
   CHECK(vr_render_weapon_visible(),"desktop weapon was hidden");
   return 0;
  }
+ if(!strcmp(case_name,"pair")) {
+  unsigned long flags=0;real pressure;real_vector3d aim;
+  stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
+  input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
+  input.hand[0].aim.orientation[3]=1;
+  next_weapon=1;stowed_mount=_stowed_weapon_hip;
+  stowed_weapon.object.parent_object_index=NONE;stowed_weapon.object.owner_player_index=1;
+  stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
+  reload_definition.weapon.triggers.count=1;
+  CHECK(!vr_render_pair_input(0,42,0,TRUE,FALSE,&flags),"unexpected pairing at rest");
+  input.hand[0].squeeze=1;input.hand[0].buttons=_vr_button_secondary;
+  CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags),"owned local sidearm did not pair");
+  input.hand[0].trigger=.95f;input.hand[0].buttons=0;
+  flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
+  vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
+   flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
+  vr_render_shot(1,90);CHECK(last_haptic_hand==0,"sidearm pulsed wrong hand");
+  stowed_weapon.object.owner_player_index=2;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"ownership loss allowed offhand");
+  stowed_weapon.object.owner_player_index=1;connection=1;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"offhand leaked into network session");
+  connection=0;input.focused=FALSE;
+  vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"focus loss retained second trigger");return 0;
+ }
+ if(!strcmp(case_name,"feedback")) {
+  vr_render_shot(2,88);vr_render_hit(1,20);vr_render_hit(0,0);
+  CHECK(!haptic_calls,"nonlocal action or zero damage vibrated");
+  vr_render_shot(1,88);
+  CHECK(haptic_calls==1&&last_haptic_hand==1,"missing weapon-hand pulse");
+  stereo.support_held=TRUE;stereo.support_weapon=88;
+  vr_render_shot(1,88);
+  CHECK(haptic_calls==3&&last_haptic_hand==0,"missing brace pulse");
+  vr_render_hit(0,15);
+  CHECK(haptic_calls==5,"missing damage pulses");return 0;
+ }
  if(!strcmp(case_name,"visor")) {
   real_point3d head;
   struct vr_openxr_frame frame=input;
@@ -740,8 +784,11 @@ int main(int argc, char **argv)
    CHECK(!stereo.support_weight&&!stereo.support_held,"out-of-reach squeeze braced a weapon");
    input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
    now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
-   CHECK(!haptic_calls,"missed squeeze produced feedback");
-   CHECK(!stereo.support_weight,"held failed squeeze attached when moved into range");return 0;
+   CHECK(haptic_calls==1&&stereo.support_held&&stereo.support_weight>0,"squeeze before reaching did not brace");
+   input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
+   prepare_weapon_camera(&base,&input);
+   CHECK(!stereo.support_held&&!stereo.support_weight&&stereo.support_pose_valid,"release did not immediately free the tracked palm");
+   return 0;
   }
   prepare_weapon_camera(&base,&input);
   CHECK(haptic_calls==1&&last_haptic_hand==offhand,"brace feedback must reach only the support hand once");

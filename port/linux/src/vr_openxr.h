@@ -64,6 +64,7 @@ enum vr_openxr_layer
    desktop canvas width/height, independent of the swapchain's pixel shape. */
 void vr_openxr_frame_end(enum vr_openxr_layer layer, float menu_aspect);
 void vr_openxr_haptic(int hand, float amplitude, float seconds);
+void vr_openxr_motor(int hand, float amplitude, float seconds);
 int vr_openxr_running(void);
 /* Latest located poses only: no action sync, wait or second pose query. */
 int vr_openxr_tracking_read(struct vr_openxr_frame *frame);

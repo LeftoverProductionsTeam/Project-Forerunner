@@ -224,6 +224,9 @@ symbols in this file:
 #include "game/game_engine.h"
 #include "infection.h" /* port: port/linux/game/infection.c */
 #include "game/players.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "game/aim_assist.h" /* port: the reticle's read-only shot direction */
 #include "interface/first_person_weapons.h"
 #include "math/periodic_functions.h"
@@ -2039,6 +2042,10 @@ static long weapon_get_owner_object_index(
 	struct weapon_datum *weapon = weapon_get(weapon_index);
 	long result = NONE;
 
+#ifdef HALO_OPENXR
+	if (weapon->object.parent_object_index == NONE)
+		return vr_render_pair_owner(weapon_index, NULL, NULL);
+#endif
 	if (weapon->object.parent_object_index!=NONE && unit_try_and_get(weapon->object.parent_object_index))
 	{
 		result = weapon->object.parent_object_index;
@@ -2055,6 +2062,10 @@ static long weapon_get_projectile_owner_object_index(
 	struct unit_datum *unit = NULL;
 	long result = NONE;
 
+#ifdef HALO_OPENXR
+	if (parent_object_index == NONE)
+		return vr_render_pair_owner(weapon_index, NULL, NULL);
+#endif
 	if (parent_object_index != NONE)
 	{
 		unit = unit_try_and_get(parent_object_index);
@@ -2600,8 +2611,19 @@ static void trigger_create_projectiles(
 		long projectile_definition_index;
 		short projectile_count;
 		/* port: MCC owns camera-relative placement and the pre-creation cover check. */
-		boolean mcc_ray = mcc_projectile_ray(weapon_index, owner_object_index, trigger_index, TRUE,
-			&origin, &forward, &velocity, &target_object_index);
+		boolean mcc_ray;
+#ifdef HALO_OPENXR
+		if (unit && vr_render_pair_owner(weapon_index, &forward, NULL) == owner_object_index)
+		{
+			/* Fire from the native player's camera, never from an unbounded
+			 * tracked hand behind cover. Preserve the trigger's own spread. */
+			unit_get_camera_position(owner_object_index, &origin);
+			mcc_ray = TRUE;
+		}
+		else
+#endif
+			mcc_ray = mcc_projectile_ray(weapon_index, owner_object_index, trigger_index, TRUE,
+				&origin, &forward, &velocity, &target_object_index);
 
 		if (!mcc_ray && !TEST_FLAG(trigger_definition->flags, _weapon_trigger_projectiles_cannot_be_aimed_bit) &&
 			unit &&
@@ -2988,6 +3010,10 @@ static void weapon_trigger_fire(
 			}
 		}
 
+#ifdef HALO_OPENXR
+		if (!misfired && owner_object_index != NONE && vr_openxr_running())
+			vr_render_shot(player_index_from_unit_index(owner_object_index), weapon_index);
+#endif
 		weapon->weapon.game_time_last_fired= game_time_get();
 
 		first_person_weapon_message_from_weapon(weapon_index, misfired ?
@@ -3127,7 +3153,13 @@ static void weapon_trigger_begin_firing(
 		can_fire= FALSE;
 	}
 
+#ifdef HALO_OPENXR
+	long holder = vr_render_pair_owner(weapon_index, NULL, NULL);
+	struct object_datum *at = object_get(holder != NONE ? holder : weapon_index);
+	if (scenario_location_underwater(&at->object.location, &at->object.position, NULL))
+#else
 	if (scenario_location_underwater(&weapon->object.location, &weapon->object.position, NULL))
+#endif
 	{
 		can_fire= FALSE;
 	}
@@ -3253,6 +3285,20 @@ boolean weapon_update(
 	short magazine_index;
 	short trigger_index;
 
+#ifdef HALO_OPENXR
+	real pressure;
+	long paired_owner = vr_render_pair_owner(weapon_index, NULL, &pressure);
+	word saved_flags = weapon->weapon.control_flags;
+	real saved_trigger = weapon->weapon.primary_trigger;
+	if (paired_owner != NONE)
+	{
+		struct unit_datum *owner = unit_get(paired_owner);
+		boolean busy = unit_animation_busy(&owner->unit.animation) ||
+			owner->unit.current_weapon_index != owner->unit.desired_weapon_index;
+		weapon_owner_update(weapon_index, busy ? FLAG(_weapon_control_user_busy_bit) :
+			(pressure > .1f ? FLAG(_weapon_control_primary_trigger_bit) : 0), busy ? 0.f : pressure);
+	}
+#endif
 	profile_enter(data_00307140.update_profile);
 
 	if (weapon->weapon.tracked_object_index!=NONE && !object_try_and_get_and_verify_type(weapon->weapon.tracked_object_index, _object_mask_all))
@@ -3505,8 +3551,11 @@ boolean weapon_update(
 		{
 		case _trigger_idle:
 			if (!TEST_FLAG(weapon->weapon.control_flags, _weapon_control_user_busy_bit) &&
-				weapon->object.parent_object_index!=NONE &&
-				trigger_definition->magazine_index!=NONE &&
+				(weapon->object.parent_object_index!=NONE
+#ifdef HALO_OPENXR
+				 || paired_owner != NONE
+#endif
+				) && trigger_definition->magazine_index!=NONE &&
 				weapon_trigger_magazine_valid(weapon_definition, trigger_definition)) /* port: one it has */
 			{
 				struct weapon_magazine *magazine= weapon_magazine_get(weapon, trigger_definition->magazine_index);
@@ -3702,6 +3751,13 @@ boolean weapon_update(
 		}
 	}
 
+#ifdef HALO_OPENXR
+	if (paired_owner != NONE)
+	{
+		weapon->weapon.control_flags = saved_flags;
+		weapon->weapon.primary_trigger = saved_trigger;
+	}
+#endif
 	profile_exit(data_00307140.update_profile);
 
 	return TRUE;

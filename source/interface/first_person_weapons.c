@@ -785,6 +785,28 @@ void first_person_weapon_draw(
 							FLAG(_render_model_first_person_bit));
 					}
 
+#ifdef HALO_OPENXR
+					if (render.local_player_index == 0)
+					{
+						real_matrix4x3 grip;
+						long second = vr_render_pair_pose(unit_index, &grip);
+						if (second != NONE)
+						{
+							struct weapon_datum *sidearm = weapon_get(second);
+							long model_index = weapon_definition_get(sidearm->definition_index)->object.model.index;
+							struct model *model = model_definition_get(model_index);
+							if (model->nodes.count > 0 && model->nodes.count <= NUMBEROF(model_node_matrices))
+							{
+								/* Use the same stock grip root as the stowed weapon path. */
+								model_get_node_matrices(model, model_node_matrices, &grip.position, &grip.forward, &grip.up);
+								render_model(model_index, 0.f, model_node_matrices, NULL, object_get_change_colors(second),
+									sidearm->object.outgoing_function_values, lighting, &render.camera.position,
+									0.f, &model_effect, second, 0, FLAG(_render_model_first_person_bit));
+							}
+						}
+					}
+#endif
+
 					/* port: the shield's flare on the arms as on the body, the
 					unit's own modifier shader (display.viewmodel_shield,
 					view_fov.c), in the color chosen for it as on the body

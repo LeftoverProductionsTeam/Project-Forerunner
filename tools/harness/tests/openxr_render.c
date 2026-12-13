@@ -143,6 +143,7 @@ static XrResult xrStopHapticFeedback(XrSession session, const XrHapticActionInfo
  haptic_stops++;
  return XR_SUCCESS;
 }
+static unsigned long long GetTickCount64(void){return 100;}
 #include "haptics.inc"
 
 static void verify_haptic_lifetime(void)
@@ -157,6 +158,9 @@ static void verify_haptic_lifetime(void)
  strength_setting=.5;
  haptics_set_session(1);
  vr_openxr_haptic(1,2.f,2.f);
+ vr_openxr_motor(1,0.f,.1f);
+ vr_openxr_motor(1,.2f,.1f);
+ CHECK(!haptic_stops && haptic_pulses==1,"motor refresh interrupted event pulse");
  vr_openxr_haptic(1,0.f,1.f);
  CHECK(haptic_pulses==1 && haptic_stops==1,"explicit release lost the stop");
  vr_openxr_haptic(1,2.f,2.f);

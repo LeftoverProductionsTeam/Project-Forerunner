@@ -94,6 +94,9 @@ symbols in this file:
 #include "game/game_globals.h"
 #include "game/player_rumble.h"
 #include "game/players.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "math/periodic_functions.h"
 #include "math/real_math.h"
 #include "main/console.h"
@@ -1479,6 +1482,9 @@ void player_effect_start(
 		if (definition->sound.index != NONE)
 			unspatialized_impulse_sound_new(definition->sound.index, 1.0f);
 
+#ifdef HALO_OPENXR
+		vr_render_hit(local_player_index, total_damage);
+#endif
 		if (total_damage > 0.0f && damage->owner_object_index != NONE)
 		{
 			if (TEST_FLAG(definition->damage.flags, _damage_draw_indicators_down_bit))

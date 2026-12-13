@@ -1046,13 +1046,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Right secondary ejects. Pull out and release the spent magazine. Right primary still uses native reload.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
-	{ "vr.two_handed", _config_boolean, "false", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
+	{ "vr.two_handed", _config_boolean, "true", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"
 		"Release or bring both grips together to detach. Release and squeeze\n"
 		"again to reattach. Pistols, needler, flag and ball stay one-handed.\n"
 		"Reserves the support grip's native WHITE-button action during gameplay;\n"
-		"assigned grip push-to-talk retains priority. Disabled by default.\n"
+		"assigned grip push-to-talk retains priority. Enabled by default.\n"
 		"Reuses OpenH1's reach, smoothing and blend; no damage/recoil or packet\n"
 		"changes. Hand calibration and headset/gameplay acceptance unverified." },
 	{ "vr.dominant_hand", _config_string, "\"right\"", "HALO_VR_DOMINANT_HAND", _environment_value, _platform_desktop,

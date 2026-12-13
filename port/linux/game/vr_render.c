@@ -120,6 +120,11 @@ static struct
 	long melee_unit, melee_weapon, melee_press_tick;
 	unsigned int melee_reference;
 	int melee_hand, melee_fast_samples;
+	boolean paired, pair_armed, pair_release;
+	long pair_unit, pair_weapon, pair_tick;
+	short pair_slot;
+	real pair_pressure;
+	real_vector3d pair_aim;
 	boolean melee_latched;
 	float melee_world[3], melee_relative[3];
 } stereo;
@@ -161,8 +166,34 @@ static void controller_melee_reset(void)
 	stereo.melee_latched = FALSE;
 }
 
+/* Adapted from OpenH1/goath1 6a9a51f56e vr_feel.c. Use native fire
+ * and damage events so dry triggers and remote players stay silent. */
+void vr_render_shot(long player, long weapon)
+{
+	int hand;
+	if (player == NONE || !vr_openxr_running() || player != local_player_get_player_index(0))
+		return;
+	hand = vr_openxr_weapon_hand();
+	if (stereo.paired && stereo.pair_weapon == weapon)
+		hand = 1 - hand;
+	vr_openxr_haptic(hand, .65f, .05f);
+	if (stereo.support_held && stereo.support_weapon == weapon)
+		vr_openxr_haptic(1 - hand, .32f, .04f);
+}
+
+void vr_render_hit(short local, real amount)
+{
+	if (local == 0 && amount > 0.f && vr_openxr_running())
+	{
+		real strength = PIN(amount / 40.f, .2f, 1.f);
+		vr_openxr_haptic(0, strength, .105f);
+		vr_openxr_haptic(1, strength, .105f);
+	}
+}
+
 void vr_render_reset_aim(void)
 {
+	stereo.paired = stereo.pair_armed = stereo.pair_release = FALSE;
 	controller_melee_reset();
 	stereo.aim_synced = FALSE;
 	stereo.snap_armed = FALSE;
@@ -493,7 +524,7 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	int hand = vr_openxr_weapon_hand(), offhand = 1 - hand;
 	boolean fresh;
 
-	if (stereo.reload_held || stereo.reload_ejected || !config_boolean("vr.two_handed") ||
+	if (stereo.paired || stereo.reload_held || stereo.reload_ejected || !config_boolean("vr.two_handed") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
 		!frame->hand[hand].grip.valid || !frame->hand[offhand].grip.valid ||
@@ -535,7 +566,6 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	}
 	else if (stereo.support_armed && !stereo.support_held && frame->hand[offhand].squeeze > 0.6f)
 	{
-		stereo.support_armed = FALSE;
 		if (stereo.support_grip_valid && stereo.support_grip_weapon == weapon_index &&
 			stereo.support_grip_unit == unit_index && stereo.support_grip_hand == hand &&
 			stereo.support_grip_reference == frame->reference_serial)
@@ -553,7 +583,10 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 			stereo.support_held = TRUE;
 		/* Confirm only a newly accepted grip, once across both eyes. */
 		if (stereo.support_held)
+		{
+			stereo.support_armed = FALSE;
 			vr_openxr_haptic(offhand, 0.3f, 0.025f);
+		}
 	}
 	seconds = (real)elapsed / TICKS_PER_SECOND;
 	if (stereo.support_held)
@@ -568,7 +601,7 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 		if (normalize3d(&stereo.support_line) <= 0.f) goto unavailable;
 		stereo.support_weight = MIN(1.f, stereo.support_weight + seconds / 0.15f);
 	}
-	else stereo.support_weight = MAX(0.f, stereo.support_weight - seconds / 0.15f);
+	else stereo.support_weight = 0.f;
 	return;
 unavailable:
 	controller_support_reset();
@@ -1579,6 +1612,121 @@ static void controller_grip_world_position(long unit_index, struct vr_openxr_pos
 /* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
  * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
  * limit and draw cue. Forerunner selects through its normal weapon cycle. */
+/* The network command has only one aim vector. A local second hand
+ * drives an existing, owned inventory item, never a duplicate projectile. */
+static boolean pair_owned(long index, short slot, long weapon)
+{
+	struct unit_datum *unit = object_try_and_get_and_verify_type(index, _object_mask_biped);
+	struct weapon_datum *item;
+	if (!unit || unit->unit.player_index == NONE || unit->unit.player_index != local_player_get_player_index(0) ||
+		unit->object.parent_object_index != NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+		!VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) || slot == unit->unit.current_weapon_index ||
+		weapon == NONE || unit_inventory_get_weapon(index, slot) != weapon)
+		return FALSE;
+	item = weapon_try_and_get(weapon);
+	return item && item->object.parent_object_index == NONE &&
+		!TEST_FLAG(item->object.flags, _object_connected_to_map_bit) &&
+		TEST_FLAG(item->item.flags, _item_attached_to_unit_bit) &&
+		item->object.owner_player_index == unit->unit.player_index;
+}
+
+long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
+{
+	if (!stereo.paired || weapon != stereo.pair_weapon || game_connection() != _game_connection_local ||
+		(unsigned long)game_time_get() - (unsigned long)stereo.pair_tick > 1 ||
+		!pair_owned(stereo.pair_unit, stereo.pair_slot, weapon))
+		return NONE;
+	if (aim) *aim = stereo.pair_aim;
+	if (pressure) *pressure = stereo.pair_pressure;
+	return stereo.pair_unit;
+}
+
+long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose)
+{
+	if (!vr_render_hands_tracked() || !stereo.support_pose_valid ||
+		vr_render_pair_owner(stereo.pair_weapon, NULL, NULL) != unit_index)
+		return NONE;
+	*pose = stereo.support_pose;
+	return stereo.pair_weapon;
+}
+
+boolean vr_render_pair_input(short local, long index, short selected, boolean permitted, boolean swap, unsigned long *flags)
+{
+	static float const straight[3] = {0.f, 0.f, -1.f};
+	struct vr_openxr_frame frame;
+	struct unit_datum *unit;
+	struct vr_openxr_hand *support;
+	real_vector3d forward, left, up = *global_up3d;
+	float rotated[3];
+	boolean consumed = FALSE;
+	if (local != 0) return FALSE;
+	if (!permitted || !stereo.aim_synced || stereo.aim_unit != index ||
+		game_connection() != _game_connection_local || vr_openxr_weapon_hand() != 1 ||
+		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+		!frame.hand[0].grip.valid || !frame.hand[0].aim.valid || !frame.hand[1].aim.valid ||
+		frame.reference_serial != stereo.reference_serial ||
+		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+		 !strcmp(config_string("vr.push_to_talk"), "left_grip")))
+		goto reset;
+	unit = object_try_and_get_and_verify_type(index, _object_mask_biped);
+	if (!unit || !VALID_INDEX(selected, MAXIMUM_WEAPONS_PER_UNIT) || selected != unit->unit.current_weapon_index)
+		goto reset;
+	support = &frame.hand[0];
+	if (!(support->trigger >= 0.f && support->trigger <= 1.f)) goto reset;
+	if (support->trigger < .1f) stereo.pair_release = FALSE;
+	if (stereo.pair_release)
+		*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
+	if (!(support->buttons & _vr_button_secondary))
+		stereo.pair_armed = TRUE;
+	if (swap && stereo.pair_armed && (support->buttons & _vr_button_secondary) &&
+		support->squeeze > .6f && !stereo.reload_held && !stereo.reload_ejected && !stereo.support_held)
+	{
+		short slot = unit_inventory_next_weapon(index, selected, 1);
+		long candidate = VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) ? unit_inventory_get_weapon(index, slot) : NONE;
+		stereo.pair_armed = FALSE;
+		if (stereo.paired)
+		{
+			stereo.paired = FALSE;
+			stereo.pair_release = support->trigger >= .1f;
+			if (stereo.pair_release) *flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
+			return TRUE;
+		}
+		if (support->trigger < .1f && pair_owned(index, slot, candidate))
+		{
+			struct weapon_definition *definition = weapon_definition_get(weapon_try_and_get(candidate)->definition_index);
+			/* Stock hip sidearms with immediate, non-charged primary fire. */
+			if (weapon_stowed_mount(definition) == _stowed_weapon_hip && definition->object.model.index != NONE &&
+				definition->weapon.triggers.count > 0)
+			{
+				struct weapon_trigger_definition *trigger = TAG_BLOCK_GET_ELEMENT(&definition->weapon.triggers, 0, struct weapon_trigger_definition);
+				if (trigger->charging_time <= 0.f && trigger->overloading_time <= 0.f && trigger->projectile.index != NONE)
+				{
+					stereo.paired = consumed = TRUE;
+					stereo.pair_unit = index;
+					stereo.pair_slot = slot;
+					stereo.pair_weapon = candidate;
+					vr_openxr_haptic(0, .35f, .04f);
+				}
+			}
+		}
+	}
+	if (!stereo.paired) return FALSE;
+	if ((!consumed && swap) || stereo.pair_unit != index || !pair_owned(index, stereo.pair_slot, stereo.pair_weapon))
+		goto reset;
+	forward = (real_vector3d){cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f};
+	cross_product3d(&up, &forward, &left);
+	quaternion_rotate(support->aim.orientation, straight, rotated);
+	world_axes(rotated, &forward, &left, &up, &stereo.pair_aim);
+	if (!valid_real_vector3d(&stereo.pair_aim) || normalize3d(&stereo.pair_aim) <= 0.f) goto reset;
+	stereo.pair_tick = game_time_get();
+	stereo.pair_pressure = TEST_FLAG(*flags, _unit_control_weapon_secondary_trigger_bit) ? support->trigger : 0.f;
+	*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
+	return consumed;
+reset:
+	stereo.pair_armed = stereo.paired = FALSE;
+	return FALSE;
+}
+
 boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot)
 {
 	static real const socket[3][3] = {
@@ -1722,7 +1870,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	}
 	button_press = stereo.reload_button_armed && (frame.hand[1].buttons & _vr_button_secondary);
 	stereo.reload_button_armed = !(frame.hand[1].buttons & _vr_button_secondary);
-	if (!config_boolean("vr.manual_reload") ||
+	if (stereo.paired || !config_boolean("vr.manual_reload") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
 		!frame.eye[0].valid || !frame.eye[1].valid ||
