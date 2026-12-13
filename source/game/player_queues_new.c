@@ -484,19 +484,15 @@ void update_server_next_update(
 			action->throttle.i = 0.f;
 			action->throttle.j = 0.f;
 			action->primary_trigger = 0.f;
-<<<<<<< HEAD
-			action->control_flags = 0;
+			/* With no resident BSP, even one-shot input is inadmissible. */
+			if (other_bsp) action->control_flags = 0;
+			else action->control_flags &= LATCHED_CONTROL_FLAGS;
 			if (other_bsp)
 			{
 				action->desired_weapon_index = NONE;
 				action->desired_grenade_index = NONE;
 				action->desired_zoom_level = NONE;
 			}
-=======
-			/* With no resident BSP, even one-shot input is inadmissible. */
-			if (other_bsp) action->control_flags = 0;
-			else action->control_flags &= LATCHED_CONTROL_FLAGS;
->>>>>>> 13461ca05d (Netcode: an input stall keeps the one-shot buttons held)
 		}
 		update->update.action_count += 1;
 	}
