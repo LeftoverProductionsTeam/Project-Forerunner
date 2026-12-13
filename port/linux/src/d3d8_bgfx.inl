@@ -3302,6 +3302,28 @@ static void bg_mcc_texture_forget(const DWORD *resource)
 		free(entry);
 	}
 }
+
+/* The loading budget is charged only for a new, usable entry. Reuse
+ * draw-time conversion, mip selection and map-owned destruction. */
+int xgpu_mcc_texture_prepare_bgfx(DWORD const *resource)
+{
+	struct bg_mcc_texture *entry;
+	struct xgpu_texture_description description;
+	bgfx_texture_handle_t handle;
+	BOOL mipmapped;
+	long override;
+
+	if (!bg_active())
+		return FALSE;
+	for (entry = bg_mcc_textures[bg_mcc_bucket(resource)]; entry; entry = entry->next)
+		if (entry->resource == resource)
+			return FALSE;
+	if (bg_mcc_texture_get(resource, NULL, &description, &handle, &mipmapped, &override) == TRUE && override < 0)
+		return TRUE;
+	/* Preparation is optional. A failed allocation must be retryable at draw. */
+	bg_mcc_texture_forget(resource);
+	return FALSE;
+}
 #else
 #define bg_mcc_texture_get(a0, a1, a2, a3, a4, a5) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (void)sizeof(a4), (void)sizeof(a5), -1)
 static void bg_mcc_texture_forget(const DWORD *resource)

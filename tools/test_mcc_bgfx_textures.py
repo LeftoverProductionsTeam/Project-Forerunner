@@ -125,6 +125,19 @@ int main(void)
     assert(bg_mcc_texture_get(mcc_headers[0], NULL, &d, &handle, &mipmapped, &override) == FALSE);
     assert(bg_mcc_texture_get(mcc_headers[0], NULL, &d, &handle, &mipmapped, &override) == FALSE);
     assert(uploads == 6 && failures == 1);
+    bg_mcc_texture_forget(mcc_headers[0]);
+    /* A failed speculative load cannot suppress a later real draw. */
+    assert(!xgpu_mcc_texture_prepare_bgfx(mcc_headers[0]));
+    refuse_upload = FALSE;
+    assert(bg_mcc_texture_get(mcc_headers[0], NULL, &d, &handle, &mipmapped, &override) == TRUE);
+    assert(uploads == 8);
+    bg_mcc_texture_forget(mcc_headers[0]);
+    assert(xgpu_mcc_texture_prepare_bgfx(mcc_headers[0]));
+    assert(!xgpu_mcc_texture_prepare_bgfx(mcc_headers[0]));
+    assert(bg_mcc_texture_get(mcc_headers[0], NULL, &d, &handle, &mipmapped, &override) == TRUE);
+    assert(uploads == 9);
+    bg_mcc_texture_forget(mcc_headers[0]);
+    assert(destroyed == 6);
     printf("ok\n");
     return 0;
 }
@@ -141,7 +154,9 @@ def program(tmp_path, source=None):
              "static struct bg_mcc_texture *bg_mcc_textures[BG_MCC_TEXTURE_BUCKETS];",
              "static void bg_texture_upload(struct bg_texture *entry, const unsigned char *base, const D3DCOLOR *palette);",
              function(source, "bg_mcc_bucket"), function(source, "bg_mcc_texture_get"),
-             function(source, "bg_mcc_texture_forget")]
+             function(source, "bg_mcc_texture_forget"),
+             "static BOOL bg_active(void) { return TRUE; }",
+             function(source, "xgpu_mcc_texture_prepare_bgfx")]
     text = STUBS + "\n".join(parts) + MAIN
     # (bg_texture's members the test leaves alone)
     text = text.replace("#ifdef HALO_SHADER_PREP", "#if 0")
@@ -175,7 +190,11 @@ def test_bridge_logs_textures_not_drawn_and_skips_gl_warmup_under_bgfx():
     bridge = read(BRIDGE)
     assert "mcc textures: %lu textures of this map were not drawn" in function(bridge, "mcc_texture_bridge_dispose")
     assert "xgpu_mcc_texture_failed(" in function(bridge, "xgpu_mcc_texture_get")
-    assert "if (xgpu_bgfx) return 0;" in function(bridge, "mcc_texture_bridge_prepare")
+    prepare = function(bridge, "mcc_texture_bridge_prepare")
+    call = prepare.index("xgpu_mcc_texture_prepare_bgfx(entry->header)")
+    assert prepare.index("estimate>budget) return 0;") < call < prepare.index("glGenTextures")
+    assert prepare.index("description->format==0x0b") < call
+    assert prepare.index("entry->hud_asset>=0") < call
     assert '"display.mcc_texture_prepare_mb"' in read("port/linux/src/port_config.c")
 
 

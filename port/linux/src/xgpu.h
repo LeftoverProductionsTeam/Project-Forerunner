@@ -325,6 +325,9 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target,
 	struct xgpu_texture_description const *description, void const *pixels,
 	unsigned long bytes, D3DCOLOR const *palette);
 void xgpu_mcc_texture_unbind(DWORD const *resource);
+#ifdef HALO_BGFX
+int xgpu_mcc_texture_prepare_bgfx(DWORD const *resource);
+#endif
 /* an MCC header's description and immutable pixels, for a renderer that
 uploads its own copies (the bgfx renderer); FALSE if resource is not one */
 BOOL xgpu_mcc_texture_source(DWORD const *resource, struct xgpu_texture_description *description,

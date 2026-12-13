@@ -296,10 +296,6 @@ unsigned long mcc_texture_bridge_prepare(void const *bitmap, unsigned long budge
         unsigned long width,height,depth,level;
         GLuint created=0;
         if (entry->bitmap!=bitmap) continue;
-#ifdef HALO_BGFX
-        /* (bgfx uploads its own copies as it draws: d3d8_bgfx.inl) */
-        if (xgpu_bgfx) return 0;
-#endif
 #ifdef HALO_VULKAN
         /* (the Vulkan backend too: d3d8_vk.inl) */
         if (xgpu_vulkan) return 0;
@@ -310,7 +306,7 @@ unsigned long mcc_texture_bridge_prepare(void const *bitmap, unsigned long budge
             (entry->hud_asset>=0 && config_boolean("display.high_res_hud"))) return 0;
         width=description->width;height=description->height;depth=description->depth;
         if (!width || !height || !depth || !description->levels || description->levels>14) return 0;
-        if (description->compressed) estimate=(unsigned long long)xgpu_texture_face_size(description)*(description->cube_map?6:1);
+        if (description->compressed && !description->pc_multipurpose) estimate=(unsigned long long)xgpu_texture_face_size(description)*(description->cube_map?6:1);
         else {
             for (level=0;level<description->levels;level++) {
                 estimate+=(unsigned long long)width*height*depth*4*(description->cube_map?6:1);
@@ -321,6 +317,10 @@ unsigned long mcc_texture_bridge_prepare(void const *bitmap, unsigned long budge
             }
         }
         if (estimate<256*1024 || estimate>budget) return 0;
+#ifdef HALO_BGFX
+        if (xgpu_bgfx)
+            return xgpu_mcc_texture_prepare_bgfx(entry->header) ? (unsigned long)estimate : 0;
+#endif
         glGenTextures(1,&created); /* port: (GulchCE's xgpu_texture_name_new) */
         if (created && xgpu_mcc_texture_upload(created,entry->target,description,entry->pixels,entry->bytes,NULL)) {
             entry->texture=created;entry->palette_present=FALSE;

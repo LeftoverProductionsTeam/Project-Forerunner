@@ -19,8 +19,8 @@ microseconds); frames from --warmup ticks on are counted.
         --renderer gl --inputs bench/inputs.bin          # two builds, the same game
 
 It prints, for each build and renderer, the median over the runs of the
-frame times (mean, p50, p95, p99), the average frame rate, the 1% low (the
-frame rate of the slowest 1% of frames) and the game thread's CPU a frame;
+frame times (mean, p50, p95, p99, worst), the average frame rate, the 1% low (the
+frame rate of the slowest 1% of frames) and game thread CPU per frame where available;
 --json writes them. The copies are off the network, muted, with their own
 data, save and home folders (--work). bgfx is in the 64-bit desktop builds
 (Metal on the Mac, Vulkan elsewhere); a build without it falls back to
@@ -46,6 +46,8 @@ DEFAULT_SIZE = "1280x960"
 
 
 def default_binary():
+    if os.name == "nt":
+        return os.path.join(ROOT, "Latest", "forerunner.exe")
     for path in ("build/macos/chupathingy", "build/linux64/chupathingy", "build/linux/chupathingy"):
         if os.path.exists(os.path.join(ROOT, path)):
             return os.path.join(ROOT, path)
@@ -89,6 +91,7 @@ def summarize(frames):
         "p50_ms": percentile(times, 0.50),
         "p95_ms": percentile(times, 0.95),
         "p99_ms": percentile(times, 0.99),
+        "worst_ms": max(times),
         "fps": 1000.0 / statistics.fmean(times),
         "low_1pct_fps": 1000.0 / statistics.fmean(slowest),
         "cpu_ms": statistics.fmean(cpus) if cpus else -1.0,
@@ -143,10 +146,19 @@ def run(binary, maps, work, name, inputs, renderer, ticks, seed, size):
         determinism.copy_environment = original
     fell_back = False
     log_path = os.path.join(folder, "out.log")
-    if renderer != "gl" and os.path.exists(log_path):
-        # (bgfx says which backend drew: "bgfx: Metal on ...", "bgfx: Vulkan on ...")
-        with open(log_path, errors="replace") as file:
-            fell_back = not re.search(r"bgfx: [\w ]+ on ", file.read())
+    if not os.path.exists(log_path):
+        raise RuntimeError(f"{name}: missing renderer log")
+    with open(log_path, errors="replace") as file:
+        log = file.read()
+        # A second bgfx backend is also a mismatch for an explicit PC request.
+        actual = re.findall(r"\brenderer=([\w-]+)", log)
+        if renderer in ("vulkan", "d3d11") and (not actual or actual[-1] != "bgfx-" + renderer):
+            raise RuntimeError(f"{name}: expected {renderer}, got {actual[-1] if actual else 'unknown'}")
+        if renderer == "gl" and (not actual or actual[-1] != "gl"):
+            raise RuntimeError(f"{name}: expected gl, got {actual[-1] if actual else 'unknown'}")
+        fell_back = renderer == "bgfx" and not re.search(r"bgfx: [\w ]+ on ", log)
+    if not os.path.isfile(frame_log):
+        raise RuntimeError(f"{name}: missing frame log")
     return frame_log, fell_back
 
 
@@ -154,7 +166,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", action="append", help="a build to measure (more than once: each)")
     parser.add_argument("--maps", required=True, help="a folder of the stock Xbox maps (NTSC)")
-    parser.add_argument("--renderer", action="append", choices=["gl", "bgfx", "d3d11"],
+    parser.add_argument("--renderer", action="append", choices=["gl", "bgfx", "d3d11", "vulkan"],
         help="the renderer(s) to measure (default: gl and bgfx)")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--ticks", type=int, default=DEFAULT_TICKS)
@@ -170,6 +182,8 @@ def main():
     if not os.path.exists(os.path.join(args.maps, f"{determinism.DEFAULT_MAP}.map")):
         determinism.log(f"bench: no {determinism.DEFAULT_MAP}.map in {args.maps}")
         return 1
+    if args.runs < 1 or args.warmup < 0:
+        parser.error("Use at least one run and nonnegative warm-up ticks")
     if args.warmup >= args.ticks:
         determinism.log("bench: --warmup must be under --ticks")
         return 1
@@ -177,6 +191,8 @@ def main():
     try:
         inputs = args.inputs or record(binaries[0], args.maps, args.work, args.ticks, args.seed)
         results = []
+        reference = None if args.inputs else ("record", determinism.read_hashes(
+            os.path.join(args.work, "record", "hashes.txt")))
         for build_index, binary in enumerate(binaries):
             for renderer in renderers:
                 summaries, fell_back = [], False
@@ -189,18 +205,30 @@ def main():
                         try:
                             frame_log, fell = run(binary, args.maps, args.work, name, inputs, renderer,
                                 args.ticks, args.seed, args.size)
-                        except RuntimeError as error:
+                        except determinism.ReplayTimeout as error:
                             determinism.log(f"bench: {error}{': again' if not attempt else ': left out'}")
                             continue
+                        hashes = determinism.read_hashes(os.path.join(args.work, name, "hashes.txt"))
+                        if len(hashes[0]) != args.ticks or hashes[1]:
+                            raise RuntimeError(f"{name}: incomplete replay or simulation warnings, inspect hashes.txt")
+                        if reference is None:
+                            reference = (name, hashes)
+                        else:
+                            differences = determinism.compare(*reference, name, hashes)
+                            if differences:
+                                raise RuntimeError(differences[0])
                         fell_back = fell_back or fell
-                        summaries.append(summarize(read_frame_log(frame_log, args.warmup)))
+                        sample = summarize(read_frame_log(frame_log, args.warmup))
+                        if not sample:
+                            raise RuntimeError(f"{name}: no gameplay frames after warm-up")
+                        summaries.append(sample)
                         break
                 results.append({"binary": binary, "renderer": renderer, "fell_back_to_gl": fell_back,
                     "runs": len(summaries), **(median_of(summaries) or {})})
     except RuntimeError as error:
         determinism.log(f"bench: {error}")
         return 1
-    print(f"{'build':<6} {'renderer':<9} {'frames':>7} {'mean':>7} {'p50':>7} {'p95':>7} {'p99':>7} "
+    print(f"{'build':<6} {'renderer':<9} {'frames':>7} {'mean':>7} {'p50':>7} {'p95':>7} {'p99':>7} {'worst':>7} "
         f"{'fps':>7} {'1% low':>7} {'cpu':>7}")
     for index, result in enumerate(results):
         build = binaries.index(result["binary"])
@@ -208,16 +236,17 @@ def main():
             print(f"{build:<6} {result['renderer']:<9} no frames logged")
             continue
         mark = " (fell back to OpenGL)" if result["fell_back_to_gl"] else ""
+        cpu = f"{result['cpu_ms']:>5.2f}ms" if result["cpu_ms"] >= 0 else "    n/a"
         print(f"{build:<6} {result['renderer']:<9} {result['frames']:>7.0f} {result['mean_ms']:>6.2f}ms "
-            f"{result['p50_ms']:>5.2f}ms {result['p95_ms']:>5.2f}ms {result['p99_ms']:>5.2f}ms "
-            f"{result['fps']:>7.1f} {result['low_1pct_fps']:>7.1f} {result['cpu_ms']:>5.2f}ms{mark}")
+            f"{result['p50_ms']:>5.2f}ms {result['p95_ms']:>5.2f}ms {result['p99_ms']:>5.2f}ms {result['worst_ms']:>5.2f}ms "
+            f"{result['fps']:>7.1f} {result['low_1pct_fps']:>7.1f} {cpu}{mark}")
     for index, binary in enumerate(binaries):
         print(f"build {index}: {binary}")
     if args.json:
         with open(args.json, "w") as file:
             json.dump({"inputs": inputs, "ticks": args.ticks, "warmup": args.warmup, "size": args.size,
                 "results": results}, file, indent=2)
-    return 0
+    return int(any(result["runs"] != args.runs for result in results))
 
 
 if __name__ == "__main__":

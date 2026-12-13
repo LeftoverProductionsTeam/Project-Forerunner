@@ -57,7 +57,8 @@ def copy_environment(folder, maps, address):
     shutil.rmtree(folder, ignore_errors=True)
     for sub in ("home", "data", "saves"):
         os.makedirs(os.path.join(folder, sub))
-    os.symlink(os.path.abspath(maps), os.path.join(folder, "data", "maps"))
+    if os.name != "nt":
+        os.symlink(os.path.abspath(maps), os.path.join(folder, "data", "maps"))
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": os.path.join(folder, "home"),
@@ -81,6 +82,22 @@ def copy_environment(folder, maps, address):
         "SDL_VIDEO_DRIVER": "dummy",
         "SDL_AUDIO_DRIVER": "dummy",
     }
+    if os.name == "nt":
+        # PC data discovery accepts the parent of maps. Keep writes in the
+        # run folder and avoid Windows directory symlink privileges.
+        maps = os.path.abspath(maps)
+        if os.path.basename(maps).lower() != "maps":
+            raise RuntimeError("Use the PC installation's maps directory")
+        root = os.path.abspath(folder)
+        env.update(HALO_DATA_ROOT=os.path.dirname(maps), HALO_SAVE_ROOT=os.path.join(root, "saves"),
+                   HALO_CACHE_ROOT=os.path.join(root, "cache"), HALO_LOG_ROOT=root,
+                   HALO_CONFIG_FILE=os.path.join(root, "config.toml"), HALO_HIDDEN_WINDOW="1",
+                   HALO_SKIP_INTRO="1", HALO_NO_AUDIO="1", HALO_USAGE_STATS="0",
+                   HALO_NET_REPORT_HOSTED="0", HALO_NET_REPORT_EVENTS="0", HALO_MAP_TORRENTS="0",
+                   HALO_WORKSHOP_MAPS="0", HALO_CONSOLE_LOG="all")
+        for key in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA"):
+            if key in os.environ:
+                env[key] = os.environ[key]
     if "LD_LIBRARY_PATH" in os.environ:
         env["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH"]
     return env
@@ -103,12 +120,18 @@ def loopback_address():
     return address
 
 
+class ReplayTimeout(RuntimeError):
+    """The local game did not finish before the harness deadline."""
+
+
 def play(binary, maps, work, name, mode, inputs, game_map, ticks, seed, local_players=1, bot=True, extra_env=None):
     """Runs one copy to the end of its ticks. Returns the path of its hashes.
     A recording's player is the scripted bot unless bot is False (no input
     at all: tools/test_tricks.py writes its own actions over the recording's);
     extra_env adds settings (debug.determinism_positions)."""
-    folder = os.path.join(work, name)
+    # These filenames are consumed after changing to the run's data folder.
+    folder = os.path.abspath(os.path.join(work, name))
+    inputs = os.path.abspath(inputs)
     address = loopback_address()
     env = copy_environment(folder, maps, address)
     hashes = os.path.join(folder, "hashes.txt")
@@ -135,9 +158,12 @@ def play(binary, maps, work, name, mode, inputs, game_map, ticks, seed, local_pl
         try:
             process.wait(timeout=TIME_LIMIT)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            if os.name == "nt":
+                process.kill()
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
             process.wait()
-            raise RuntimeError(f"{name}: still running after {TIME_LIMIT} s (see {folder}/out.log)")
+            raise ReplayTimeout(f"{name}: still running after {TIME_LIMIT} s (see {folder}/out.log)")
     if process.returncode != 0:
         raise RuntimeError(f"{name}: stopped with status {process.returncode} (see {folder}/out.log)")
     if not os.path.exists(hashes):
