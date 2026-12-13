@@ -25,7 +25,17 @@ fell to 18.5 and 17.9 ms. Present took 36.6 ms in the first optimized
 regional creation at spawn. Combat, crossings, network, VR and Vulkan
 driver allocations require separate acceptance.
 
-Final development SHA-256
+The private owner build at fd395d7288d9be98d0c5a663e0d5a9550ee91d6b
+uses build/private-fd395d728/Play Extraction.bat and adjacent play.json.
+SHA-256 0b30145da6bd5b909bbfcdcbe6c23a7e2f6e77814532da91eb5e2755986d2073.
+The same private manifest launcher with automated menu input reached
+megaworld_19_extraction_supply (11,825 tags) in bgfx-vulkan. Receipt
+playtest-data/private-extraction/c0837526cf79-3ebc17a64c9e-0b30145da6bd/private-extraction-u4ryqdc2.
+Across 1,732 post-startup frames p50/p95/p99/max were
+10.000/10.438/15.917/29.844 ms, with a 17.1 ms simulation tick.
+Maximum including startup was 1046.586 ms. Desktop trial only.
+
+Pre-commit development SHA-256
 1a2d94b1c11c6a8a11979888bc34c671dfa8be581a3e47a5d52a3fc94b5fcdc8
 was built on 7ed29009 with the allocator change pending. The legacy
 map has supply flights only. Custom stores have focused native checks,
