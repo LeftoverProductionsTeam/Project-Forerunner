@@ -336,8 +336,9 @@ def strings_xml(lists: dict) -> str:
         lines += [f"\t\t<string{attributes([('text', text), ('map', original)])}/>"
                   for text, original in zip(strings, originals)]
         if our_name(tag) == f"{port_settings.PE}/profile_edit_descriptions":
-            help_text = r"Choose how players and AI\nfall when they die.\n\nProfile:"
-            lines.append(f"\t\t<string{attributes([('text', help_text), ('platform', 'desktop')])}/>")
+            for help_text in (r"Choose how players and AI\nfall when they die.\n\nProfile:",
+                              r"Adjust headset, movement,\nhands and interaction.\n\nProfile:"):
+                lines.append(f"\t\t<string{attributes([('text', help_text), ('platform', 'desktop')])}/>")
         lines.append("\t</strings>")
     lines.append("</menus>")
     return "\n".join(lines) + "\n"
@@ -452,7 +453,7 @@ class Art:
             lines[1:] = [lines[1 + frame] for frame in order]
         # The desktop Gameplay row needs a preview frame before the controller layouts.
         if our_name(tag) == f"{port_settings.PE}/profile_options":
-            lines.append('\t\t<frame png="ce/port/blank__0.png" width="4" height="4" platform="desktop"/>')
+            lines.extend(['\t\t<frame png="ce/port/blank__0.png" width="4" height="4" platform="desktop"/>'] * 2)
         # (the port's frames after them: the Xbox map's, scaled)
         for source, index, width, height, x, y in port_settings.BITMAP_FRAMES.get(our_name(tag), []):
             self.added_frames.append((our_name(tag), source, index))

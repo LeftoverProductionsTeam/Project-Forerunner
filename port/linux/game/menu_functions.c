@@ -3644,7 +3644,7 @@ BITMAP_FRAMES): CONTROLS' row's, as the list numbers its rows
 the settings rows the Xbox's five controller layouts */
 #define PROFILE_GAMEPAD_FRAME 2
 #ifdef HALO_PRESENTATION_RAGDOLLS
-#define PROFILE_FIRST_LAYOUT_FRAME 8
+#define PROFILE_FIRST_LAYOUT_FRAME 9
 #else
 #define PROFILE_FIRST_LAYOUT_FRAME 7
 #endif

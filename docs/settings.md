@@ -4,6 +4,27 @@ Most settings are in the game's menus. Everything else is in one file,
 `config.toml`. The game writes it the first time it starts. Every setting is
 in it, commented out at its default, with a line or two about what it does.
 
+## PC OpenXR
+
+In the Forerunner menu, choose **Virtual Reality**. Save each page before
+leaving it. Restart after changing Headset or Eye Resolution. With an active
+OpenXR headset the game selects Vulkan for VR. The desktop renderer stays
+in Display. Use `--vr` to request VR for one launch.
+
+- **Virtual Reality** controls eye resolution, HUD width, aim, dominant hand,
+  stick assignment, turning, snap angle and physical crouch.
+- **Hands and Interaction** contains pickup and support grips, holsters,
+  world interaction, manual reload, motion melee, grip reach, shoulder fit,
+  vibration and the voice button. Select Controller aim for tracking.
+- **Keep Saved** preserves the exact value in the file. For custom fit,
+  `vr.shoulders` uses outward, up and forward distances from the headset
+  in metres. The default is `"0.19, -0.20, -0.07"`. Vibration uses
+  `vr.haptics` from 0 to 1 and leaves desktop controller rumble alone.
+- The voice button requires push-to-talk in Audio. Assigning a grip to
+  voice reserves it for talking. Choose a stick click to free both grips.
+
+## Editing the file
+
 To change a setting:
 
 1. Close the game.
@@ -22,7 +43,7 @@ skipped and why. On Windows, check that the file isn't really called
 
 | Platform | config.toml is |
 | --- | --- |
-| Windows | next to `halo.exe` |
+| Windows | next to `forerunner.exe` and its compatibility copy `halo.exe` |
 | Mac | `~/Library/Application Support/ChupathingyCE/config.toml` |
 | Linux | next to the `halo` executable |
 | Android | in the game's data folder, `/sdcard/Android/data/dev.horrible.chupathingyce/files` |

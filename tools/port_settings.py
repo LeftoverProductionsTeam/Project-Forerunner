@@ -1841,7 +1841,8 @@ WIDGET_PATCHES = {
                  f"{PE}/network_settings_profile_item": f"{PE}/about_item"},
         "leave_out": [f"{PE}/color_profile_item", f"{PE}/about_item"],
         "insert_before": {f"{PE}/profile_edit_button_bar": [
-            f'<child widget="{PE}/gameplay_profile_item" platform="desktop"/>']},
+            f'<child widget="{PE}/gameplay_profile_item" platform="desktop"/>',
+            '<child widget="chupathingy/settings/vr_item" y="68" platform="desktop"/>']},
         "offsets": {f"{PE}/controller_setup_profile_item": (0, -166), f"{PE}/gamepads_profile_item": (0, 33),
                     f"{PE}/network_settings_profile_item": (0, -34)},
     },

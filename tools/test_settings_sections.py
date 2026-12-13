@@ -41,6 +41,8 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     widgets = {node.get("name"): node for file in ("settings.xml", "forerunner.xml")
                for node in ET.parse(menus / file).findall("widget")}
     assert widgets["chupathingy/settings/list"].find("child[@widget='chupathingy/settings/vr_item']") is not None
+    profile = ET.parse(menus.parent / "ce/main_menu.settings_select.player_setup.player_profile_edit.xml")
+    assert profile.find(".//child[@widget='chupathingy/settings/vr_item']") is not None
     for entry in ("chupathingy/settings/vr_item", "forerunner/vr"):
         assert widgets[entry].find("on[@event='a']").get("open") == "forerunner/vr/screen"
     assert widgets["forerunner/vr/more"].find("on[@event='a']").get("open") == "forerunner/vr/hands/screen"
