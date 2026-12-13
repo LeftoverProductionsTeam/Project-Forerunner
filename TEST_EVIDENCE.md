@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Silent Cartographer geometry pressure
+
+Private Win64, stock B30 opening through beach combat, 1280x540, highest
+detail, far clip 10000, tracing off, seed 381. Logs and captures under
+`build/geometry-contact`. Counts sum reported 60-frame windows. With
+`HALO_BGFX_TRANSIENT_MB=2`, the D3D11 opening control lost the island
+and water at frame 270 (181537 dropped draws in 24 seconds). Dynamic
+pages restored both but the longer 83-second replay still dropped 67760
+draws. The first failed allocation was 52 vertices / 78 indices with
+only 13468 bytes in the fallback. Reserving half the linked bgfx handles
+for non-cache use brought that replay to zero drops (3149653 recovered).
+Vulkan at 67 seconds recovered 1990952 with zero drops. Both used SHA256
+`11b8ecbe8a7504c10b1c2901a36a7bc29eb2377763740560514a51dbb575ebfe`.
+Normal-budget D3D11 at 67 seconds needed no overflow and dropped zero
+on `203b29c9daa8dec488a99d0b53fdb619de63581c4d9c88bac778883787086b5b`
+after a concurrent AI rebuild. HUD and terrain visible during combat.
+26 bgfx tests passed. The specific community match, full effect-table
+saturation and multiplayer HUD loss remain unverified.
+
 ## Extraction mission cues and HQ arrival
 
 Readback of c0837526 / 3ebc17a6 found the aircraft call controls and ground

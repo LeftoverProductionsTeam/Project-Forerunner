@@ -441,7 +441,7 @@ static struct
 
 	/* vertices converted once and kept on the GPU (bg_vertex_cache_get) */
 	struct bg_vertex_entry *vertex_buckets[BG_VERTEX_BUCKETS];
-	unsigned long vertex_cache_bytes;
+	unsigned long vertex_cache_bytes, vertex_kept;
 	unsigned long stat_cached_vertices, stat_streamed_vertices;
 #ifdef HALO_SHADER_PREP
 	unsigned long enumerate_submitted, enumerate_repeated, enumerate_no_room;
@@ -4015,6 +4015,7 @@ static void bg_vertex_entry_free(struct bg_vertex_entry *entry)
 	{
 		bgfx_destroy_vertex_buffer(entry->buffer);
 		bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
+		bg.vertex_kept--;
 	}
 	free(entry);
 }
@@ -4141,6 +4142,7 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 		/* (earlier draws keep the old one until the frame is done) */
 		bgfx_destroy_vertex_buffer(entry->buffer);
 		bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
+		bg.vertex_kept--;
 		entry->buffer = none;
 		if (entry->rewrites >= BG_VERTEX_VOLATILE_REWRITES)
 		{
@@ -4149,7 +4151,11 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 			return none;
 		}
 	}
-	if (bg.vertex_cache_bytes + vertex_count * BG_VERTEX_BYTES > BG_VERTEX_CACHE_BUDGET)
+	/* ChupathingyCE 83a8c5e5f3 reserves half the handles for other
+	   draws and deferred destruction. Use the linked bgfx limit since
+	   our backend has fewer handles than upstream. */
+	if (bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2 ||
+		bg.vertex_cache_bytes + vertex_count * BG_VERTEX_BYTES > BG_VERTEX_CACHE_BUDGET)
 		return none;
 	/* protect first, so a write racing with the conversion is noticed */
 	generation = 0;
@@ -4176,7 +4182,10 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 	entry->buffer = bgfx_create_vertex_buffer(memory, &bg.layout, BGFX_BUFFER_NONE);
 	entry->generation = generation;
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
+	{
+		bg.vertex_kept++;
 		bg.vertex_cache_bytes += vertex_count * BG_VERTEX_BYTES;
+	}
 	return entry->buffer;
 }
 
@@ -4383,6 +4392,88 @@ static BOOL bg_enumerate_room(unsigned long uniform_bytes, unsigned long vertice
 }
 #endif
 
+/* ChupathingyCE 9924845f87 grows transient storage on demand. Our pinned
+ * bgfx has fixed transient buffers. Batch overflow into reusable dynamic
+ * pages so hundreds of small draws don't each need a resource handle.
+ * Only allocate on pressure, up to 128 MiB of vertices and 8 MiB of indices. */
+struct bg_geometry_page
+{
+	unsigned char *data;
+	uint32_t used, idle;
+	union
+	{
+		bgfx_dynamic_vertex_buffer_handle_t vertices;
+		bgfx_dynamic_index_buffer_handle_t indices;
+	} buffer;
+};
+
+#define BG_VERTEX_PAGES 32
+#define BG_INDEX_PAGES 16
+static struct bg_geometry_page bg_pages[BG_VERTEX_PAGES + BG_INDEX_PAGES];
+
+static struct bg_geometry_page *bg_geometry_reserve(BOOL indices, uint32_t count)
+{
+#if defined(HALO_64BIT) && !defined(HALO_ANDROID) && !defined(HALO_IOS) && !defined(__EMSCRIPTEN__)
+	uint32_t capacity = indices ? 262144 : 16384;
+	int i, end = indices ? BG_VERTEX_PAGES + BG_INDEX_PAGES : BG_VERTEX_PAGES;
+
+	for (i = indices ? BG_VERTEX_PAGES : 0; i < end; i++)
+	{
+		struct bg_geometry_page *page = &bg_pages[i];
+		if (count > capacity - page->used)
+			continue;
+		if (!page->data)
+		{
+			page->data = malloc(capacity * (indices ? sizeof(WORD) : BG_VERTEX_BYTES));
+			if (!page->data)
+				return NULL;
+			if (indices)
+				page->buffer.indices = bgfx_create_dynamic_index_buffer(capacity, BGFX_BUFFER_NONE);
+			else
+				page->buffer.vertices = bgfx_create_dynamic_vertex_buffer(capacity, &bg.layout, BGFX_BUFFER_NONE);
+			if (!(indices ? BGFX_HANDLE_IS_VALID(page->buffer.indices) : BGFX_HANDLE_IS_VALID(page->buffer.vertices)))
+			{
+				free(page->data);
+				page->data = NULL;
+				return NULL;
+			}
+		}
+		return page;
+	}
+#endif
+	return NULL;
+}
+
+/* bgfx processes updates before the frame's draws. Copy just the used
+ * range once per page, leaving the next frame free to reuse CPU storage. */
+static void bg_geometry_flush(void)
+{
+	int i;
+	for (i = 0; i < BG_VERTEX_PAGES + BG_INDEX_PAGES; i++)
+	{
+		struct bg_geometry_page *page = &bg_pages[i];
+		if (!page->data)
+			continue;
+		if (page->used)
+		{
+			if (i < BG_VERTEX_PAGES)
+				bgfx_update_dynamic_vertex_buffer(page->buffer.vertices, 0, bgfx_copy(page->data, page->used * BG_VERTEX_BYTES));
+			else
+				bgfx_update_dynamic_index_buffer(page->buffer.indices, 0, bgfx_copy(page->data, page->used * sizeof(WORD)));
+			page->used = page->idle = 0;
+		}
+		else if (++page->idle >= 120)
+		{
+			if (i < BG_VERTEX_PAGES)
+				bgfx_destroy_dynamic_vertex_buffer(page->buffer.vertices);
+			else
+				bgfx_destroy_dynamic_index_buffer(page->buffer.indices);
+			free(page->data);
+			memset(page, 0, sizeof(*page));
+		}
+	}
+}
+
 static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, unsigned long vertex_count,
 	const WORD *indices, unsigned long index_count, unsigned long rebase)
 {
@@ -4394,6 +4485,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	bgfx_transient_vertex_buffer_t vertices;
 	bgfx_transient_index_buffer_t generated_indices;
 	bgfx_vertex_buffer_handle_t cached = BGFX_INVALID_HANDLE;
+	struct bg_geometry_page *vertex_page = NULL, *index_page = NULL;
 	bgfx_vertex_buffer_handle_t spill_vertices = BGFX_INVALID_HANDLE;
 	bgfx_index_buffer_handle_t spill_indices = BGFX_INVALID_HANDLE;
 	float texture_scale[4][4];
@@ -4540,6 +4632,23 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	index_short = generated && bgfx_get_avail_transient_index_buffer((uint32_t)indices_needed, false) < indices_needed;
 	if (vertex_short || index_short)
 	{
+		if (vertex_short)
+			vertex_page = bg_geometry_reserve(FALSE, vertex_count);
+		if (index_short)
+			index_page = bg_geometry_reserve(TRUE, generated);
+		if ((!vertex_short || vertex_page) && (!index_short || index_page))
+		{
+			bg.stat_spilled++;
+			vertex_short = index_short = FALSE;
+		}
+		else
+		{
+			/* Fall back as a pair. No page offsets have been consumed. */
+			vertex_page = index_page = NULL;
+		}
+	}
+	if (vertex_short || index_short)
+	{
 		static BOOL spill_logged, spill_drop_logged;
 		unsigned long vertex_bytes = vertex_short ? vertex_count * BG_VERTEX_BYTES : 0;
 		uint64_t index_bytes = index_short ? (uint64_t)generated * sizeof(WORD) : 0;
@@ -4576,7 +4685,10 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		if (starved)
 		{
 			if (!spill_drop_logged)
-				platform_log("bgfx: geometry overflow budget or buffer limit reached; remaining draws may be skipped");
+				platform_log("bgfx: geometry overflow budget or buffer limit reached; remaining draws may be skipped "
+					"(vertices %lu indices %lu short %d/%d, static %lu bytes in %lu draws, cached %lu of %u handles)",
+					vertex_count, generated, (int)vertex_short, (int)index_short, bg.geometry_spill_bytes,
+					bg.geometry_spill_draws, bg.vertex_kept, bgfx_get_caps()->limits.maxVertexBuffers);
 			spill_drop_logged = TRUE;
 			if (BGFX_HANDLE_IS_VALID(spill_vertices))
 				bgfx_destroy_vertex_buffer(spill_vertices);
@@ -4602,6 +4714,17 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		bgfx_set_vertex_buffer(0, cached, 0, (uint32_t)vertex_count);
 		bg.stat_cached_vertices += vertex_count;
 	}
+	else if (vertex_page)
+	{
+		unsigned char *data = vertex_page->data + vertex_page->used * BG_VERTEX_BYTES;
+		if (immediate)
+			memcpy(data, device.immediate_vertices, vertex_count * BG_VERTEX_BYTES);
+		else
+			bg_vertices_convert(data, declaration, first, vertex_count);
+		bgfx_set_dynamic_vertex_buffer(0, vertex_page->buffer.vertices, vertex_page->used, vertex_count);
+		vertex_page->used += vertex_count;
+		bg.stat_streamed_vertices += vertex_count;
+	}
 	else if (BGFX_HANDLE_IS_VALID(spill_vertices))
 	{
 		bgfx_set_vertex_buffer(0, spill_vertices, 0, (uint32_t)vertex_count);
@@ -4617,7 +4740,13 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		bgfx_set_transient_vertex_buffer(0, &vertices, 0, (uint32_t)vertex_count);
 		bg.stat_streamed_vertices += vertex_count;
 	}
-	if (BGFX_HANDLE_IS_VALID(spill_indices))
+	if (index_page)
+	{
+		bg_indices(type, indices, indices ? index_count : vertex_count, rebase, (WORD *)index_page->data + index_page->used);
+		bgfx_set_dynamic_index_buffer(index_page->buffer.indices, index_page->used, generated);
+		index_page->used += generated;
+	}
+	else if (BGFX_HANDLE_IS_VALID(spill_indices))
 		bgfx_set_index_buffer(spill_indices, 0, (uint32_t)generated);
 	else if (generated)
 	{
@@ -6396,6 +6525,7 @@ static void bg_present(void)
 		struct bgfx_mtl_stats_t before = bgfx_mtl_stats;
 #endif
 
+		bg_geometry_flush();
 		frame_number = bgfx_frame(BGFX_FRAME_NONE);
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 		bg_pathtrace.texture_pending = FALSE;

@@ -67,6 +67,30 @@ def test_overlay_room_left_by_the_scene():
 	assert "bg.stat_interface_starved++;" in draw
 
 
+def test_vertex_cache_leaves_handles_for_streaming():
+	source = read()
+	cache = function_body(source, "static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(")
+	assert cache.index("bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2") < cache.index("bgfx_create_vertex_buffer(")
+	assert cache.index("bg.vertex_kept++;") > cache.index("bgfx_create_vertex_buffer(")
+	for release in (cache, function_body(source, "static void bg_vertex_entry_free(")):
+		assert release.index("bgfx_destroy_vertex_buffer(") < release.index("bg.vertex_kept--;")
+
+
+def test_geometry_pages_batch_before_frame_and_retire_when_idle():
+	source = read()
+	draw = function_body(source, "static void bg_draw(")
+	assert draw.index("bg_geometry_reserve(FALSE, vertex_count)") < draw.index("bgfx_create_vertex_buffer(")
+	assert draw.index("bg_geometry_reserve(TRUE, generated)") < draw.index("bgfx_create_index_buffer(")
+	assert draw.index("bgfx_set_dynamic_vertex_buffer(") < draw.index("vertex_page->used += vertex_count;")
+	assert draw.index("bgfx_set_dynamic_index_buffer(") < draw.index("index_page->used += generated;")
+	flush = function_body(source, "static void bg_geometry_flush(")
+	for stream in ("vertex", "index"):
+		assert flush.index(f"bgfx_update_dynamic_{stream}_buffer(") < flush.index("page->used = page->idle = 0;")
+		assert flush.index("++page->idle") < flush.index(f"bgfx_destroy_dynamic_{stream}_buffer(")
+	present = function_body(source, "static void bg_present(")
+	assert present.index("bg_geometry_flush();") < present.index("frame_number = bgfx_frame(")
+
+
 def test_geometry_overflow_is_bounded_and_retired_after_submission():
 	draw = function_body(read(), "static void bg_draw(")
 	short = draw.index("if (vertex_short || index_short)")
