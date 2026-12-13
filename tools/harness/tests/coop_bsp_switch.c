@@ -909,8 +909,11 @@ static long distributed_player_machine(short player_index)
     return player_index==0?7:8;
 }
 static boolean bsp_acknowledged[2]={TRUE,TRUE};
-static void distributed_host_send_inventories_to_machine(long machine)
+static void distributed_host_send_inventories_to_machine(long machine, long const *subset, long subset_count)
 {
+    if(subset)
+        CHECK(machine==7&&subset_count==1&&subset[0]==objects_host_told[1]&&checked_change_count[0]==7,
+              "reunion must send only the arrival after the stowed weapon");
     CHECK(checked_change_count[machine-7]>0,"inventory preceded object creation");
     checked_inventories[machine-7]++;
 }
@@ -3346,6 +3349,17 @@ int main(int argc,char **argv)
         CHECK(checked_change_count[0]==5&&checked_change_count[1]==3&&
               checked_changes[1][2].object_index==0x70002&&checked_changes[1][2].change==_object_change_delete,
               "a recycled inventory slot kept an unrelated weapon replica");
+        /* A remote carrier walks into the stationary viewer's region.
+         * No change to either viewer's acknowledged BSP or the loadout. */
+        objects_host_told[2]=0x80002;
+        regional_test_other_root_bsp=old;
+        distributed_host_send_regional_objects();
+        CHECK(checked_change_count[0]==7&&checked_changes[0][5].object_index==units[3]&&
+              checked_changes[0][6].object_index==0x80002&&checked_inventories[0]==4,
+              "a stationary peer missed the returning carrier's unchanged inventory");
+        distributed_host_send_regional_objects();
+        CHECK(checked_inventories[0]==4&&checked_inventories[1]==1,
+              "unchanged replicas repeated the inventory snapshot");
         return 0;
     }
     if(!strcmp(name,"independent-bsp-delivery"))

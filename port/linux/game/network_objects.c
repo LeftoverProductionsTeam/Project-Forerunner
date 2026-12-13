@@ -1487,7 +1487,7 @@ enum
 	NUMBER_OF_SEND_RANKS
 };
 
-static void distributed_host_send_inventories_to_machine(long machine_index);
+static void distributed_host_send_inventories_to_machine(long machine_index, long const *subset, long subset_count);
 
 static void distributed_flush_regional_changes(long machine, struct distributed_object_change_message *message,
 	short *count)
@@ -1501,6 +1501,7 @@ static void distributed_flush_regional_changes(long machine, struct distributed_
 static void distributed_host_send_regional_objects(void)
 {
 	static short regions[MAXIMUM_TRACKED_OBJECTS];
+	static long arrivals[MAXIMUM_TRACKED_OBJECTS];
 	long machines[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 	short machine_count = distributed_client_machines(machines, NUMBEROF(machines));
 	short limit = MIN(MAXIMUM_ENTRIES_PER_MESSAGE, RELIABLE_ENTRIES(struct distributed_object_change));
@@ -1536,6 +1537,7 @@ static void distributed_host_send_regional_objects(void)
 		struct regional_object_replica *replicas = objects_host_regional[machine].objects;
 		long previous_count = objects_host_regional[machine].count;
 		boolean refresh = objects_host_regional[machine].refresh;
+		long arrival_count = 0;
 		short structure_bsp_index = distributed_machine_replication_bsp(machine);
 		short count = 0;
 
@@ -1569,6 +1571,12 @@ static void distributed_host_send_regional_objects(void)
 			if (!distributed_machine_replication_bsp_matches(machine, regions[slot]) ||
 				(!refresh && replicas[slot].index == index && replicas[slot].team == team))
 				continue;
+			/* A stationary viewer gets no BSP refresh when another unit
+			 * enters. The global inventory checksum may be unchanged, or
+			 * the unit may carry nothing. Send authoritative slots after
+			 * all reliable creates, including the stowed items. */
+			if (replicas[slot].index != index && unit_try_and_get(index))
+				arrivals[arrival_count++] = index;
 			distributed_change_from_object(index, &message.changes[count++]);
 			replicas[slot].index = index;
 			replicas[slot].team = team;
@@ -1579,7 +1587,9 @@ static void distributed_host_send_regional_objects(void)
 		distributed_flush_regional_changes(machine, &message, &count);
 		objects_host_regional[machine].count = objects_host_told_count;
 		if (refresh || objects_host_regional[machine].structure_bsp_index != structure_bsp_index)
-			distributed_host_send_inventories_to_machine(machine);
+			distributed_host_send_inventories_to_machine(machine, NULL, 0);
+		else if (arrival_count)
+			distributed_host_send_inventories_to_machine(machine, arrivals, arrival_count);
 		objects_host_regional[machine].structure_bsp_index = structure_bsp_index;
 		if (refresh)
 		{
@@ -1687,7 +1697,7 @@ void network_objects_client_asked(
 		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_object_changes, count,
 			(word)(sizeof(message.header) + count * sizeof(struct distributed_object_change)));
 	}
-	distributed_host_send_inventories_to_machine(machine_index);
+	distributed_host_send_inventories_to_machine(machine_index, NULL, 0);
 	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
 		(word)sizeof(message.header));
 }
@@ -2125,16 +2135,16 @@ static void distributed_inventory_from_unit(
 /* Complete the ordered snapshot, including empty inventories. The periodic
 sender stops repeating empty units; a retained checkpoint replica can still
 carry equipment from the discarded world after that window has elapsed. */
-static void distributed_host_send_inventories_to_machine(long machine_index)
+static void distributed_host_send_inventories_to_machine(long machine_index, long const *subset, long subset_count)
 {
 	struct distributed_inventory_message message;
 	short count = 0;
 	short limit = MIN(MAXIMUM_ENTRIES_PER_MESSAGE, RELIABLE_ENTRIES(struct distributed_inventory));
 	long absolute_index;
 
-	for (absolute_index = 0; absolute_index < objects_host_told_count; absolute_index++)
+	for (absolute_index = 0; absolute_index < (subset ? subset_count : objects_host_told_count); absolute_index++)
 	{
-		long object_index = objects_host_told[absolute_index];
+		long object_index = subset ? subset[absolute_index] : objects_host_told[absolute_index];
 		struct unit_datum *unit = object_index != NONE ?
 			(struct unit_datum *)object_try_and_get_and_verify_type(object_index, _object_mask_unit) : NULL;
 

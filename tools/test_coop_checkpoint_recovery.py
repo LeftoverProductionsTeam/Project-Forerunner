@@ -306,7 +306,7 @@ def test_feigned_state_negative_control(before, after, case):
     ("!distributed_damage_numbers_valid(&event->damage)", "FALSE", "kill-invalid-number"),
     ("header->checkpoint_epoch != distributed_checkpoint_epoch", "FALSE", "late-kill"),
     ("checkpoint_pending && network_coop_active()", "network_coop_active()", "same-epoch-create"),
-    ("distributed_host_send_inventories_to_machine(machine_index);", "(void)machine_index;", "snapshot-empty"),
+    ("distributed_host_send_inventories_to_machine(machine_index, NULL, 0);", "(void)machine_index;", "snapshot-empty"),
     ("if (!distributed_checkpoint_ready())\n\t\treturn;", "(void)0;", "snapshot-empty"),
     ("network_objects_discard_client_effects();", "(void)0;", "partial-producers"),
     ("network_damage_new_game();", "(void)0;", "partial-producers"),
