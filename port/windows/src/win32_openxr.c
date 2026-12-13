@@ -1013,8 +1013,10 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		menu.subImage.imageRect.extent.width = (int32_t)vr.width[0];
 		menu.subImage.imageRect.extent.height = (int32_t)vr.height[0];
 		menu.pose.orientation.w = 1.0f;
-		menu.pose.position.z = -1.5f;
-		menu.size.width = 1.5f;
+		float distance = (float)config_real("vr.menu_distance");
+		menu.pose.position.z = distance >= 1.f && distance <= 3.f ? -distance : -1.5f;
+		float width = (float)config_real("vr.menu_width");
+		menu.size.width = width >= 1.f && width <= 2.f ? width : 1.5f;
 		menu.size.height = menu.size.width / menu_aspect;
 		layer = (const XrCompositionLayerBaseHeader *)&menu;
 		end.layerCount = 1;

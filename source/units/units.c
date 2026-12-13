@@ -651,6 +651,9 @@ symbols in this file:
 #include "infection.h" /* port: port/linux/game/infection.c */
 #include "extraction.h" /* port: incapacitated bodies cannot pick up weapons */
 #include "units.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 
 #include "bipeds.h"
 #include "biped_definitions.h"
@@ -12373,6 +12376,7 @@ static void unit_throw_grenade_release(
 		if (unit->unit.grenade_object_index!=NONE)
 		{
 			long grenade_index = unit->unit.grenade_object_index;
+			real_vector3d throw_direction = unit->unit.aiming_vector;
 			
 			object_detach(grenade_index);
 			
@@ -12409,19 +12413,23 @@ static void unit_throw_grenade_release(
 					normalize3d(cross_product3d(&forward, &up, &left));
 					
 					unit_get_camera_position(unit_index, &camera_position);
-					origin_scale = player_information->grenade_origin.i;
-					point_from_line3d(&camera_position, &forward, (real)origin_scale, &camera_position);
-					origin_scale = player_information->grenade_origin.j;
-					point_from_line3d(&camera_position, &up, (real)origin_scale, &camera_position);
-					origin_scale = player_information->grenade_origin.k;
-					point_from_line3d(&camera_position, &left, (real)origin_scale, &camera_position);
-					
+#ifdef HALO_OPENXR
+					if (premature || !vr_render_throw(unit_index, &camera_position, &throw_direction))
+#endif
+					{
+						origin_scale = player_information->grenade_origin.i;
+						point_from_line3d(&camera_position, &forward, (real)origin_scale, &camera_position);
+						origin_scale = player_information->grenade_origin.j;
+						point_from_line3d(&camera_position, &up, (real)origin_scale, &camera_position);
+						origin_scale = player_information->grenade_origin.k;
+						point_from_line3d(&camera_position, &left, (real)origin_scale, &camera_position);
+					}
 					object_translate(grenade_index, &camera_position, NULL);
 				}
 
 				{
 					real scale = unit_definition->unit.grenade_velocity/TICKS_PER_SECOND;
-					scale_vector3d(&unit->unit.aiming_vector, scale, &initial_velocity);
+					scale_vector3d(&throw_direction, scale, &initial_velocity);
 				}
 			}
 
@@ -12435,7 +12443,7 @@ static void unit_throw_grenade_release(
 
 					real range = real_random_range(0.020000001f, 0.046666667f);
 
-					scale_vector3d(&unit->unit.aiming_vector, range, &aiming_vector);
+					scale_vector3d(&throw_direction, range, &aiming_vector);
 					scale_vector3d(&initial_velocity, power, &initial_velocity);
 					point_from_line3d((real_point3d *)&initial_velocity, &aiming_vector, 1.f-power, (real_point3d *)&initial_velocity);
 				}

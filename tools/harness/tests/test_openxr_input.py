@@ -15,13 +15,13 @@ def generated(fault=None):
     buttons = read('port/include/xdk/xdk_xbox.h')
     source = read('port/linux/src/xinput_sdl.c')
     types = '\n'.join([
-        enum_with(header, '_vr_button_primary ='),
+        enum_with(header, '_vr_button_primary ='), enum_with(header, '_vr_face_jump ='),
         *(structure(header, name) for name in ['vr_openxr_pose', 'vr_openxr_hand', 'vr_openxr_frame']),
         structure(pad, '_XINPUT_GAMEPAD'), 'typedef struct _XINPUT_GAMEPAD XINPUT_GAMEPAD;',
         *(macro(buttons, name) for name in re.findall(r'^#define (XINPUT_GAMEPAD_\w+) ', buttons, re.M)),
     ])
     code = '\n'.join(function(source, name) for name in
-        ['merge_button', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
+        ['merge_button', 'vr_openxr_face_actions', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'wand_pad_input')
     if fault:
         code = mutated(code, *fault)
@@ -32,12 +32,12 @@ def generated(fault=None):
     types += '\n' + enum_with(read('source/items/weapons.h'), '_magazine_idle =')
     render = read('port/linux/game/vr_render.c')
     geometry = '\n'.join(function(render, name) for name in
-        ['hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'controller_support_reset',
+        ['scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
          'pair_owned', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
-         'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_support_grip',
+         'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_support_grip',
          'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
@@ -46,7 +46,7 @@ def generated(fault=None):
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
 
 
-@pytest.mark.parametrize('case', ['right', 'left', 'desktop', 'head-motion', 'tracking', 'stale', 'seat',
+@pytest.mark.parametrize('case', ['right', 'left', 'desktop', 'head-motion', 'tracking', 'stale', 'seat', 'free', 'free-default', 'free-paired',
                                  'swap', 'ptt', 'support', 'reload', 'crouch', 'ungripped', 'recenter', 'jump'])
 def test_tracked_melee(case):
     status, output = run(build('openxr_input', generated()), 'melee-' + case)
@@ -142,6 +142,12 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
+@pytest.mark.parametrize('case', ['rebind','handover','light','throw','vehicle-look','support-toggle','support-relative'])
+def test_interactions(case):
+    status, output = run(build('openxr_input', generated()), case)
+    assert status == 0, output
+
+
 def test_local_sidearm():
     status, output = run(build('openxr_input', generated()), 'pair')
     assert status == 0, output
@@ -169,7 +175,7 @@ def test_focus_negative_control():
 
 
 @pytest.mark.parametrize('component,before,after,case', [
-    ('under_test.inc', '!strcmp(config_string("vr.dominant_hand"), "left")', 'FALSE', 'left-handed'),
+    ('under_test.inc', 'strcmp(config_string("vr.dominant_hand"), "left") != 0', 'TRUE', 'left-handed'),
     ('pose.inc', 'quaternion_rotate(frame->hand[vr_openxr_weapon_hand()].aim.orientation, xr_forward, rotated);',
      'quaternion_rotate(frame->hand[1].aim.orientation, xr_forward, rotated);', 'left-pose'),
     ('pose.inc', 'xgpu_openxr_mirrored_draws(FALSE);', '(void)0;', 'reflection'),

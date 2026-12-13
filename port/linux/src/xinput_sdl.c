@@ -2758,10 +2758,77 @@ static void merge_button(XINPUT_GAMEPAD *pad, int analog_index, BOOL down)
 /* Adapted from OpenH1/goath1 vr.c's halo_vr_gamepad/halo_vr_rumble,
    baed77571d53abe32b27434b4ba869f11db00fe9 (AGPL-3.0-or-later).
    The existing Xbox input path remains the gameplay owner. UNVERIFIED. */
+/* Session-only handover. The input thread writes, aim and rumble read.
+ * Leave the configured dominant hand intact across restarts. */
+static SDL_AtomicInt openxr_exchanged;
+static BOOL openxr_swap_armed;
+
+/* One action per physical button. Keep the raw OpenXR snapshot intact for
+ * menu navigation and the neutral check after a settings change. */
+unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
+{
+	static char const *const keys[] = {
+		"vr.left_primary", "vr.left_secondary", "vr.right_primary", "vr.right_secondary"
+	};
+	static char const *const actions[] = { "jump", "switch", "use", "reload", "melee", "off" };
+	unsigned int result = 0;
+	for (int i = 0; i < 4; ++i)
+	{
+		if (!(frame->hand[i / 2].buttons & (i % 2 ? _vr_button_secondary : _vr_button_primary))) continue;
+		char const *value = config_string(keys[i]);
+		int action = 0;
+		while (action < 6 && strcmp(value, actions[action])) ++action;
+		if (action != 5) result |= 1u << (action == 6 ? i : action);
+	}
+	return result;
+}
+
 int vr_openxr_weapon_hand(void)
 {
-	return !strcmp(config_string("vr.aim"), "controller") &&
-		!strcmp(config_string("vr.dominant_hand"), "left") ? 0 : 1;
+	if (strcmp(config_string("vr.aim"), "controller")) return 1;
+	return (strcmp(config_string("vr.dominant_hand"), "left") != 0) ^
+		(config_boolean("vr.hand_swap") && SDL_GetAtomicInt(&openxr_exchanged));
+}
+
+static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus)
+{
+	int support = 1 - vr_openxr_weapon_hand();
+	float squared = 0.f;
+	if (!config_boolean("vr.hand_swap") || strcmp(config_string("vr.aim"), "controller"))
+	{
+		SDL_SetAtomicInt(&openxr_exchanged, 0);
+		openxr_swap_armed = FALSE;
+		return;
+	}
+	if (menus || !frame->hand[0].grip.valid || !frame->hand[1].grip.valid ||
+		!frame->hand[0].aim.valid || !frame->hand[1].aim.valid ||
+		!(frame->hand[0].trigger < .1f && frame->hand[1].trigger < .1f))
+	{
+		openxr_swap_armed = FALSE;
+		return;
+	}
+	if (!((frame->hand[0].buttons | frame->hand[1].buttons) & _vr_button_stick))
+	{
+		openxr_swap_armed = TRUE;
+		return;
+	}
+	if (!openxr_swap_armed) return;
+	openxr_swap_armed = FALSE;
+	if (frame->hand[1 - support].buttons || frame->hand[support].buttons != _vr_button_stick ||
+		!(frame->hand[support].squeeze > .6f)) return;
+	if (!strcmp(config_string("audio.voice_chat"), "push_to_talk"))
+	{
+		char const *talk = config_string("vr.push_to_talk");
+		if (!strcmp(talk, support ? "right_grip" : "left_grip") ||
+			!strcmp(talk, support ? "right_stick" : "left_stick")) return;
+	}
+	for (int axis = 0; axis < 3; axis++)
+	{
+		float d = frame->hand[0].grip.position[axis] - frame->hand[1].grip.position[axis];
+		squared += d * d;
+	}
+	if (squared < .20f * .20f)
+		SDL_SetAtomicInt(&openxr_exchanged, !SDL_GetAtomicInt(&openxr_exchanged));
 }
 
 int vr_openxr_turn_hand(void)
@@ -2822,6 +2889,10 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	memset(&xr, 0, sizeof(xr));
 	left = frame.hand[0].buttons;
 	right = frame.hand[1].buttons;
+	if (!openxr_layout_known || openxr_layout_wait || openxr_layout_reference != frame.reference_serial)
+		openxr_swap_armed = FALSE;
+	else
+		openxr_handover(&frame, menus);
 	weapon_hand = menus ? 1 : vr_openxr_weapon_hand();
 	turn_hand = menus ? 1 : vr_openxr_turn_hand();
 	grab = !menus && !strcmp(config_string("vr.aim"), "controller") &&
@@ -2914,18 +2985,19 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	{
 		if (!menus && !strcmp(config_string("vr.aim"), "controller"))
 		{
-			/* Physical sides stay fixed when the dominant hand changes.
-			 * Right secondary is consumed by the tracked reload path. */
-			merge_button(&xr, XINPUT_GAMEPAD_A, left & _vr_button_primary);
-			merge_button(&xr, XINPUT_GAMEPAD_X, right & _vr_button_primary);
+			unsigned int actions = vr_openxr_face_actions(&frame);
+			merge_button(&xr, XINPUT_GAMEPAD_A, actions & _vr_face_jump);
+			merge_button(&xr, XINPUT_GAMEPAD_X, actions & _vr_face_use);
+			merge_button(&xr, XINPUT_GAMEPAD_Y, actions & _vr_face_switch);
+			merge_button(&xr, XINPUT_GAMEPAD_B, actions & _vr_face_melee);
 		}
 		else
 		{
 			merge_button(&xr, XINPUT_GAMEPAD_A, right & _vr_button_primary);
 			merge_button(&xr, XINPUT_GAMEPAD_B, right & _vr_button_secondary);
 			merge_button(&xr, XINPUT_GAMEPAD_X, left & _vr_button_primary);
+			merge_button(&xr, XINPUT_GAMEPAD_Y, left & _vr_button_secondary);
 		}
-		merge_button(&xr, XINPUT_GAMEPAD_Y, left & _vr_button_secondary);
 		merge_button(&xr, XINPUT_GAMEPAD_WHITE, weapon_hand ? left_grip : right_grip);
 		merge_button(&xr, XINPUT_GAMEPAD_BLACK, weapon_hand ? right_grip : left_grip);
 		xr.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = openxr_trigger(frame.hand[1 - weapon_hand].trigger);

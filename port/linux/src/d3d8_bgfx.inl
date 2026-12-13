@@ -311,6 +311,7 @@ static struct
 	int begun, rendering_eye, rendered[2], failed;
 	int menu_requested, menu_rendered, cinematic;
 	const float *hud_transform;
+	bgfx_texture_handle_t scope_texture;
 	float menu_aspect;
 } bg_openxr;
 #endif
@@ -2562,6 +2563,7 @@ int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame, int cinematic)
 	bg_openxr.cinematic = cinematic;
 	bg_openxr.menu_rendered = FALSE;
 	bg_openxr.hud_transform = NULL;
+	bg_openxr.scope_texture = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
 	bg_openxr.menu_aspect = 0.0f;
 	if ((input.menus && !cinematic) || (!hdr.active && anti_aliasing() != _anti_aliasing_msaa))
 	{
@@ -2651,6 +2653,32 @@ failed:
 	bg_openxr.failed = TRUE;
 	bg_openxr.draw_target = NULL;
 	return 0;
+}
+
+/* Reuse the flat color target and the normal resolve shader. No readback,
+ * extra swapchain, per-frame texture creation or cross-queue wait. */
+void xgpu_openxr_scope_capture(void)
+{
+	struct bg_target *source;
+	if (!bg_openxr.begun || bg_openxr.current || bg_openxr.menu_requested) return;
+	source = bg_target_get(&device.back_buffer);
+	if (source) bg_openxr.scope_texture = source->texture;
+}
+
+void xgpu_openxr_scope_draw(const float rect[4])
+{
+	struct bg_target *eye = bg_openxr.draw_target;
+	bgfx_frame_buffer_handle_t framebuffer;
+	if (!eye || !BGFX_HANDLE_IS_VALID(bg_openxr.scope_texture) ||
+		eye->texture.idx == bg_openxr.scope_texture.idx) return;
+	framebuffer = bg_framebuffer_get(eye, NULL);
+	if (bg_composite_copy(framebuffer, eye->pixel_width, eye->pixel_height, bg_openxr.scope_texture, NULL))
+	{
+		/* The copy owns this view. Limit only its viewport to the inset. */
+		bgfx_set_view_rect(bg.view, (uint16_t)(eye->pixel_width * rect[0]),
+			(uint16_t)(eye->pixel_height * rect[1]), (uint16_t)(eye->pixel_width * rect[2]),
+			(uint16_t)(eye->pixel_height * rect[3]), 0.f, 1.f);
+	}
 }
 
 void xgpu_openxr_eye_end(void)
@@ -5647,8 +5675,12 @@ static void bg_blit(unsigned short view, int letterbox[4])
 	struct bg_target *back_buffer = bg_target_get(&device.back_buffer);
 
 #ifdef HALO_OPENXR
-	if (bg_openxr.begun && bg_openxr.rendered[1] && bg_openxr.eye[1])
-		back_buffer = &bg_openxr.eye[1]->target;
+	if (bg_openxr.begun)
+	{
+		int eye = !strcmp(config_string("vr.mirror_eye"), "left") ? 0 : 1;
+		if (bg_openxr.rendered[eye] && bg_openxr.eye[eye])
+			back_buffer = &bg_openxr.eye[eye]->target;
+	}
 #endif
 	bg_blit_to(view, letterbox, back_buffer, (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE,
 		(unsigned long)bg.window_width, (unsigned long)bg.window_height);

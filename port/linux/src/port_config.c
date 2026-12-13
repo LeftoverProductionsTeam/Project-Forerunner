@@ -993,10 +993,48 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.enabled", _config_boolean, "false", "HALO_VR", _environment_value, _platform_desktop,
 		"Windows64 OpenXR/Vulkan mode. Start with --vr to enable it for one session.\n"
 		"Off by default. Requires a build configured with --with-openxr." },
+	{ "vr.left_primary", _config_string, "\"jump\"", "HALO_VR_LEFT_PRIMARY", _environment_value, _platform_desktop,
+		"Left Primary in VR. Choose from jump, switch, use, reload, melee, off." },
+	{ "vr.left_secondary", _config_string, "\"switch\"", "HALO_VR_LEFT_SECONDARY", _environment_value, _platform_desktop,
+		"Left Secondary in VR. Choose from jump, switch, use, reload, melee, off." },
+	{ "vr.right_primary", _config_string, "\"use\"", "HALO_VR_RIGHT_PRIMARY", _environment_value, _platform_desktop,
+		"Right Primary in VR. Choose from jump, switch, use, reload, melee, off." },
+	{ "vr.right_secondary", _config_string, "\"reload\"", "HALO_VR_RIGHT_SECONDARY", _environment_value, _platform_desktop,
+		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, off." },
+	{ "vr.mirror_eye", _config_string, "\"right\"", "HALO_VR_MIRROR_EYE", _environment_value, _platform_desktop,
+		"Desktop Mirror in VR. Choose from left, right." },
+	{ "vr.scope_size", _config_real, "1.0", "HALO_VR_SCOPE_SIZE", _environment_value, _platform_desktop,
+		"Zoom window size multiplier from 0.75 to 1.5." },
+	{ "vr.menu_width", _config_real, "1.5", "HALO_VR_MENU_WIDTH", _environment_value, _platform_desktop,
+		"Width of the flat menu and cinematic panel in metres, 1 to 2." },
+	{ "vr.melee_hand", _config_string, "\"dominant\"", "HALO_VR_MELEE_HAND", _environment_value, _platform_desktop,
+		"Motion melee uses the dominant grip by default. Either permits the free grip when unoccupied." },
+	{ "vr.scope_window", _config_boolean, "false", "HALO_VR_SCOPE_WINDOW", _environment_value, _platform_desktop,
+		"Experimental: draw native zoom in an inset over both eyes. Adds one scene pass while zoomed." },
+	{ "vr.movement", _config_string, "\"head\"", "HALO_VR_MOVEMENT", _environment_value, _platform_desktop,
+		"Walking follows the selected tracked heading. Lost hand tracking restores headset heading." },
+	{ "vr.grip_toggle", _config_boolean, "false", "HALO_VR_GRIP_TOGGLE", _environment_value, _platform_desktop,
+		"Toggle bracing with a squeeze near the grip. Squeeze again to release." },
+	{ "vr.hand_swap", _config_boolean, "false", "HALO_VR_HAND_SWAP", _environment_value, _platform_desktop,
+		"Hold controllers near each other and click the support stick with its grip squeezed. Release controls after switching." },
+	{ "vr.head_light", _config_boolean, "false", "HALO_VR_HEAD_LIGHT", _environment_value, _platform_desktop,
+		"Bring the free controller beside the headset to toggle the native light. Move it away to rearm." },
+	{ "vr.grenade_hand", _config_boolean, "false", "HALO_VR_GRENADE_HAND", _environment_value, _platform_desktop,
+		"Local play uses the free controller at release. Network play keeps native aim." },
+	{ "vr.vehicle_yaw", _config_real, "1.0", "HALO_VR_VEHICLE_YAW", _environment_value, _platform_desktop,
+		"Horizontal seated look multiplier for tracked play." },
+	{ "vr.vehicle_pitch", _config_real, "1.0", "HALO_VR_VEHICLE_PITCH", _environment_value, _platform_desktop,
+		"Vertical seated look multiplier for tracked play." },
+	{ "vr.reticle_distance", _config_real, "0.0", "HALO_VR_RETICLE_DISTANCE", _environment_value, _platform_desktop,
+		"Unzoomed crosshair depth in metres. Zero tracks the hit point. Negative hides it." },
+	{ "vr.hud_distance", _config_real, "0.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
+		"Convergence distance of the health and ammunition readouts in metres. Zero uses parallel rays." },
+	{ "vr.menu_distance", _config_real, "1.5", "HALO_VR_MENU_DISTANCE", _environment_value, _platform_desktop,
+		"Distance to the head-locked menu in metres." },
 	{ "vr.aim", _config_string, "\"controller\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"Optional OpenXR aim: \"gamepad\" retains native stick aiming;\n"
 		"\"controller\" uses the dominant-hand aim pose on foot in first person.\n"
-		"With controller aim, walking follows the headset even when looking down.\n"
+		"Walking follows the headset unless a movement hand is selected.\n"
 		"Turn the dominant hand to aim independently. Gamepad weapons retain\n"
 		"native body aim. Unzoomed on-foot reticles project the native\n"
 		"firing ray per eye. Grip calibration, physical scopes and interactions\n"
@@ -1008,7 +1046,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Lower values reduce headset rendering cost. Read at start-up." },
 	{ "vr.hud_size", _config_real, "0.0", "HALO_VR_HUD_SIZE", _environment_value, _platform_desktop,
 		"OpenXR gameplay HUD width in degrees (20 to 120), limited by the shared\n"
-		"view of both eyes. 0 uses the automatic fit. Menus and cutscenes\n"
+		"view of both eyes. 0 fits automatically. -1 hides readouts. Menus and cutscenes\n"
 		"keep their own sizing." },
 	{ "vr.weapon_grab", _config_boolean, "false", "HALO_VR_WEAPON_GRAB", _environment_value, _platform_desktop,
 		"Optional controller aim: reach within 20 cm of the offered weapon and\n"
@@ -1043,7 +1081,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
 		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"
-		"Right secondary ejects. Pull out and release the spent magazine. Right primary still uses native reload.\n"
+		"Reload ejects. Pull out and release the spent magazine. Use still supports native reload.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
 	{ "vr.two_handed", _config_boolean, "true", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,

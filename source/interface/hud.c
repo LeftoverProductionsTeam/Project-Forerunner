@@ -1719,11 +1719,19 @@ void hud_draw_screen(
 				/* port: Stubbs's weapon HUDs are laid out his own way (the dam's
 				track halted drawing one): his HUD is stubbs_player_hud_draw's
 				(Stubbs mode only: port/linux/game/stubbs_player.c) */
-				if (!camera_setup && !stubbs_mode_active())
+				if (!camera_setup && !stubbs_mode_active()
+#ifdef HALO_OPENXR
+					&& vr_render_readouts(TRUE)
+#endif
+					)
 					hud_render_weapon_interface(player);
 				hud_show_action_response(player_index);
 				hud_play_unit_sounds(player, hud_scripted_globals->show_hud);
-				if (!camera_setup)
+				if (!camera_setup
+#ifdef HALO_OPENXR
+					&& vr_render_readouts(FALSE)
+#endif
+					)
 				{
 #ifdef HALO_OPENXR
 					vr_render_hud_begin();

@@ -834,6 +834,8 @@ static void handle_one_player_input(
 #ifdef HALO_OPENXR
 		/* port: retain the body's heading before native look modifies it. */
 		previous_yaw = player->desired_angles.yaw;
+		if (local_player_index == 0 && allow_controller_aim && unit->object.parent_object_index != NONE && vr_openxr_running())
+			vr_render_vehicle_look(&input.facing_delta);
 #endif
 		if (!director_inhibited_facing(local_player_index))
 		{
@@ -855,6 +857,7 @@ static void handle_one_player_input(
 			player->desired_angles.pitch = PIN(player->desired_angles.pitch,
 				player->pitch_minimum, player->pitch_maximum);
 		/* port: OpenH1-style reach/grip submits the normal authoritative pickup. */
+		vr_render_light(local_player_index, tracked_aim, &input.unit_control_flags);
 		vr_render_player_crouch(local_player_index, player->unit_index, tracked_aim, &input.unit_control_flags);
 		vr_render_player_reload(local_player_index, player->unit_index, tracked_aim, player->desired_weapon_index,
 			&input.unit_control_flags);

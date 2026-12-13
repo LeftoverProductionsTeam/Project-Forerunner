@@ -23,7 +23,7 @@ def generated(fault=None):
     code = '\n'.join(function(source, name) for name in [
         'bg_view_set', 'bg_screen_samples', 'bg_samples_flags', 'bg_target_bucket', 'bg_target_get', 'bg_target_find',
         'bg_framebuffer_get', 'bg_target_framebuffers_release', 'bg_openxr_msaa_release', 'bg_openxr_msaa_target', 'bg_composite_copy',
-        'xgpu_openxr_frame_begin', 'xgpu_openxr_eye_begin', 'xgpu_openxr_eye_end', 'bg_openxr_frame_submitted'])
+        'xgpu_openxr_frame_begin', 'xgpu_openxr_eye_begin', 'xgpu_openxr_scope_capture', 'xgpu_openxr_scope_draw', 'xgpu_openxr_eye_end', 'bg_openxr_frame_submitted'])
     code += '\n' + function(read('port/linux/src/d3d8_shader_prep.inl'), 'prep_screen_samples')
     if fault:
         code = mutated(code, *fault)
@@ -36,7 +36,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', ['pipeline', 'formats', 'reuse-resize', 'off-menu', 'allocation-failure',
-                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic', 'haptics'])
+                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic', 'haptics', 'scope', 'scope-direct'])
 def test_eye_lifecycle(case):
     status, output = run(build('openxr_render', generated()), case)
     assert status == 0, output

@@ -1098,6 +1098,17 @@ void render_frame(
 #endif
 	rasterizer_frame_begin(&parameters);
 	rasterizer_windows_begin();
+#ifdef HALO_OPENXR
+	{
+		struct render_window *scope = vr_render_scope_window(windoze);
+		if (scope)
+		{
+			render.window_index = 0;
+			render_player_frame(scope, NULL);
+			xgpu_openxr_scope_capture();
+		}
+	}
+#endif
 
 	for (window_index = 0; window_index < window_count; window_index++)
 	{

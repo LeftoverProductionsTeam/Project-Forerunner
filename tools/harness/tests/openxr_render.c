@@ -89,7 +89,12 @@ static void bgfx_touch(unsigned short view){(void)view;}
 static void bgfx_submit(unsigned short view,bgfx_program_handle_t program,int depth,int discard)
 {
  unsigned short to=framebuffers[destination_framebuffer].color;(void)view;(void)depth;(void)discard;
- CHECK(program.idx==bg.copy.idx,"wrong resolve program");CHECK(textures[to].external,"resolve did not reach runtime image");
+ CHECK(program.idx==bg.copy.idx,"wrong resolve program");
+ if (BGFX_HANDLE_IS_VALID(bg_openxr.scope_texture) && source_texture==bg_openxr.scope_texture.idx) {
+  CHECK(to==bg_openxr.draw_target->texture.idx && to!=source_texture,"scope copy missed eye target");
+  copies++;return;
+ }
+ CHECK(textures[to].external,"resolve did not reach runtime image");
  CHECK(!textures[source_texture].external&&textures[source_texture].samples>=2,"runtime image was rendered multisampled/read back");
  CHECK(to!=source_texture,"resolve feedback");copies++;copy_event=++events;
 }
@@ -179,7 +184,20 @@ int main(int argc,char **argv)
  bg.ready=TRUE;bg.depth_format=2;bg.copy.idx=3;bg.full_quad.idx=1;bg.framebuffer=(bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
  bg.view_framebuffer=(bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE;
  device.back_buffer=(D3DSurface){1,640,480,FALSE};caps.formats[0]=caps.formats[1]=caps.formats[2]=2|4;
- CASE("pipeline") {
+ if(!strcmp(case_name,"scope")||!strcmp(case_name,"scope-direct")) {
+  if(!strcmp(case_name,"scope-direct"))mode=_anti_aliasing_off;
+  float rect[4]={.3f,.3f,.4f,.4f};
+  start();xgpu_openxr_scope_capture();
+  CHECK(BGFX_HANDLE_IS_VALID(bg_openxr.scope_texture),"missing zoom target");
+  for (int eye=0;eye<2;eye++){
+   CHECK(xgpu_openxr_eye_begin(eye),"scope eye failed");
+   xgpu_openxr_scope_draw(rect);xgpu_openxr_eye_end();
+  }
+  CHECK(copies==(mode==_anti_aliasing_msaa?4:2),"scope copy or MSAA resolve skipped");
+  bg_openxr_frame_submitted();start();
+  CHECK(!BGFX_HANDLE_IS_VALID(bg_openxr.scope_texture),"stale scope image");
+  eyes();bg_openxr_frame_submitted();
+ } else CASE("pipeline") {
   D3DSurface depth={2,640,480,TRUE},secondary={3,320,240,FALSE};start();
   for(int eye=0;eye<2;eye++){
    CHECK(xgpu_openxr_eye_begin(eye),"eye failed");CHECK(bg_openxr.draw_target==&bg_openxr.msaa[eye]&&bg_openxr.draw_target->samples==4,"requested samples ignored");

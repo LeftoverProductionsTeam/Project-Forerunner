@@ -16,10 +16,17 @@ static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
 static BOOL grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
-static BOOL melee_enabled;
+static BOOL melee_enabled,exchange,toggle,gestures,openxr_swap_armed,blocked;
+static char const *movement="head",*melee_hand="dominant";
+static int openxr_exchanged;
+static int SDL_GetAtomicInt(int *v){return *v;}
+static void SDL_SetAtomicInt(int *v,int x){*v=x;}
 static int config_boolean(char const *name)
 {
  if(!strcmp(name,"vr.melee_gesture"))return melee_enabled;
+ if(!strcmp(name,"vr.hand_swap"))return exchange;
+ if(!strcmp(name,"vr.grip_toggle"))return toggle;
+ if(!strcmp(name,"vr.grenade_hand")||!strcmp(name,"vr.head_light"))return gestures;
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
  if(!strcmp(name,"vr.world_grip"))return world_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
@@ -36,8 +43,15 @@ static void pthread_mutex_lock(int *lock) {}
 static void pthread_mutex_unlock(int *lock) {}
 static int vr_openxr_input_read(struct vr_openxr_frame *frame) { *frame = input; return connected; }
 static char const *height_mode="standing";
+static char const *face_maps[]={"jump","switch","use","reload"};
 static char const *config_string(char const *name)
 {
+ if(!strcmp(name,"vr.left_primary"))return face_maps[0];
+ if(!strcmp(name,"vr.left_secondary"))return face_maps[1];
+ if(!strcmp(name,"vr.right_primary"))return face_maps[2];
+ if(!strcmp(name,"vr.right_secondary"))return face_maps[3];
+ if(!strcmp(name,"vr.melee_hand"))return melee_hand;
+ if(!strcmp(name,"vr.movement"))return movement;
  if(!strcmp(name,"vr.height"))return height_mode;
  if(!strcmp(name,"vr.push_to_talk"))return talk;
  if(!strcmp(name,"audio.voice_chat"))return voice;
@@ -156,7 +170,13 @@ static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_call
 static int global_current_collision_user_depth,global_current_collision_users[8];
 static BOOL openxr_mirrored_draws;
 static unsigned long config_changes(void){return 0;}
-static double config_real(char const *name){return 30.0;}
+static double panel_depth,scope_size=1.;
+static double config_real(char const *name){
+ if(!strcmp(name,"vr.scope_size"))return scope_size;
+ if(!strcmp(name,"vr.hud_distance"))return panel_depth;
+ if(!strcmp(name,"vr.vehicle_yaw"))return .75;
+ if(!strcmp(name,"vr.vehicle_pitch"))return 1.5;
+ return 30.0;}
 static long local_player_get_player_index(short local){return 1;}
 static struct player_datum *player_try_and_get(long handle){return &player;}
 static void *object_try_and_get_and_verify_type(long handle,long mask){if(mask==_object_mask_weapon)return handle==77?&offered:(handle==88||handle==89?&held_weapon:NULL);if(mask==_object_mask_vehicle)return handle==100?&offered_vehicle:NULL;if(mask==(_object_mask_machine|_object_mask_control))return handle==101?&offered_device:NULL;return handle==42?&unit:NULL;}
@@ -193,7 +213,7 @@ static unsigned int vr_openxr_finger_curls(int hand,float out[5]){
 static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;return connected;}
 static long object_get_ultimate_parent(long object){return object;}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
-static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){return FALSE;}
+static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){return blocked;}
 struct object_marker { real_matrix4x3 matrix; };
 static short authored_marker_count;
 static real_point3d authored_marker_position;
@@ -533,6 +553,10 @@ static int check_tracked_melee(char const *test)
  int hand, sample;
  dominant = !strcmp(test,"left") ? "left" : "right";
  hand = vr_openxr_weapon_hand();
+ if(!strcmp(test,"free")||!strcmp(test,"free-default")||!strcmp(test,"free-paired")){
+  hand=1-hand;should_attack=!strcmp(test,"free");stereo.paired=!strcmp(test,"free-paired");
+  if(strcmp(test,"free-default"))melee_hand="either";
+ }
  melee_enabled = strcmp(test,"desktop") != 0;
  input.eye[0].valid = input.eye[1].valid = TRUE;
  input.eye[0].orientation[3] = input.eye[1].orientation[3] = 1.f;
@@ -618,6 +642,60 @@ int main(int argc, char **argv)
   CHECK(vr_render_weapon_visible(),"desktop weapon was hidden");
   return 0;
  }
+ if(!strcmp(case_name,"rebind")){
+  face_maps[0]="reload";face_maps[1]="off";face_maps[2]="melee";face_maps[3]="jump";
+  pad=neutral;
+  input.hand[0].buttons=3;
+  CHECK(vr_openxr_face_actions(&input)==_vr_face_reload,"reload mapping");
+  input.hand[0].buttons=0;input.hand[1].buttons=3;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A]&&pad.bAnalogButtons[XINPUT_GAMEPAD_B]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_X],"mapped input");
+  input.hand[1].buttons=1;pad=neutral;openxr_gamepad_read(&pad,TRUE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_B],"menu remapped");
+  return 0;
+ }
+ if(!strcmp(case_name,"handover")){
+  exchange=TRUE;input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
+  openxr_gamepad_read(&pad,FALSE);openxr_gamepad_read(&pad,FALSE);
+  input.hand[0].grip.position[0]=.12f;input.hand[0].buttons=_vr_button_stick;input.hand[0].squeeze=1;
+  input.hand[1].buttons=_vr_button_stick;openxr_gamepad_read(&pad,FALSE);
+  CHECK(vr_openxr_weapon_hand()==1&&(pad.wButtons&XINPUT_GAMEPAD_START),"pause stole handover");
+  input.hand[0].buttons=input.hand[1].buttons=0;openxr_gamepad_read(&pad,FALSE);
+  talk="left_stick";input.hand[0].buttons=_vr_button_stick;openxr_gamepad_read(&pad,FALSE);
+  CHECK(vr_openxr_weapon_hand()==1,"voice binding triggered handover");
+  talk="off";input.hand[0].buttons=0;openxr_gamepad_read(&pad,FALSE);
+  input.hand[0].grip.position[0]=.45f;input.hand[0].buttons=_vr_button_stick;input.hand[0].squeeze=1;
+  openxr_gamepad_read(&pad,FALSE);CHECK(vr_openxr_weapon_hand()==1,"swapped too far away");
+  input.hand[0].buttons=0;input.hand[0].grip.position[0]=.14f;
+  openxr_gamepad_read(&pad,FALSE);input.hand[0].buttons=_vr_button_stick;openxr_gamepad_read(&pad,FALSE);
+  CHECK(vr_openxr_weapon_hand()==0&&openxr_layout_wait&&!pad.wButtons,"handover click leaked");
+  input.hand[0].buttons=0;input.hand[0].squeeze=0;openxr_gamepad_read(&pad,FALSE);
+  input.hand[0].trigger=1;openxr_gamepad_read(&pad,FALSE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER]==255,"new weapon hand failed");return 0;
+ }
+ if(!strcmp(case_name,"vehicle-look")){
+  real_euler_angles2d delta={1,-1};vr_render_vehicle_look(&delta);
+  CHECK(delta.yaw==.75f&&delta.pitch==-1.5f,"vehicle axes not independent");return 0;
+ }
+ if(!strcmp(case_name,"light")){
+  unsigned long flags=0;gestures=TRUE;stereo.reference_serial=1;input.eye[0].valid=input.eye[1].valid=TRUE;
+  vr_render_light(0,TRUE,&flags);CHECK(!flags,"head light started active");
+  input.hand[0].grip.position[0]=.5f;vr_render_light(0,TRUE,&flags);
+  input.hand[0].grip.position[0]=.19f;vr_render_light(0,TRUE,&flags);
+  CHECK(flags==FLAG(_unit_control_integrated_light_bit),"missing light action");
+  flags=0;vr_render_light(0,TRUE,&flags);CHECK(!flags&&haptic_calls==1,"light repeated");
+  vr_render_light(0,FALSE,&flags);vr_render_light(0,TRUE,&flags);CHECK(!flags,"light on resume");return 0;
+ }
+ if(!strcmp(case_name,"throw")){
+  real_point3d point={0};real_vector3d aim={0};gestures=TRUE;
+  stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
+  input.hand[0].aim.valid=TRUE;input.hand[0].aim.orientation[3]=1;
+  input.hand[0].grip.position[0]=-.3f;connection=1;
+  CHECK(!vr_render_throw(42,&point,&aim),"network override");connection=0;blocked=TRUE;
+  CHECK(!vr_render_throw(42,&point,&aim)&&!point.y&&!aim.i,"obstructed release");blocked=FALSE;
+  CHECK(vr_render_throw(42,&point,&aim)&&point.y>0&&aim.i==1&&last_haptic_hand==0,"wrong release hand");
+  input.hand[0].grip.position[0]=3;CHECK(!vr_render_throw(42,&point,&aim),"unbounded pose");return 0;
+ }
  if(!strcmp(case_name,"pair")) {
   unsigned long flags=0;real pressure;real_vector3d aim;
   stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
@@ -681,6 +759,13 @@ int main(int argc, char **argv)
   return 0;
  }
  if(!strcmp(case_name,"hud-fit")) {
+  real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
+  float symmetric[4]={.0f-.8f,.8f,.8f,-.8f},box[4];
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
+   fabsf(box[2]/box[3]-1.6f)<.0001f,"scope projection or aspect");
+  float original=box[2];scope_size=1.5;
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
+  CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,box),"offscreen scope clamped into view");
   float transform[2][4], ray[2][2];
   struct vr_openxr_frame frame={0};
   float fov[2][4]={{-.9f,.65f,.8f,-.72f},{-.65f,.9f,.76f,-.84f}};
@@ -699,6 +784,13 @@ int main(int argc, char **argv)
   CHECK(fabsf(ray[0][0]-ray[1][0])<.0001f&&fabsf(ray[0][1]-ray[1][1])<.0001f,"readout does not fuse across asymmetric eyes");
   {
    float auto_scale=transform[0][0];
+   float old_l=transform[0][2],old_r=transform[1][2];
+   frame.eye[0].valid=frame.eye[1].valid=TRUE;
+   frame.eye[0].position[0]=-.032f;frame.eye[1].position[0]=.032f;
+   panel_depth=2;
+   CHECK(hud_view_fit(&frame,854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
+     fabsf(transform[0][2]-old_l+transform[1][2]-old_r)<.001f,"HUD convergence invalid");
+   panel_depth=0;
    float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
    float half_width;
    CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(22.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
@@ -727,6 +819,17 @@ int main(int argc, char **argv)
   input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
   unit.unit.current_weapon_index=0;unit.unit.weapon_object_indices[0]=88;
   held_weapon.definition_index=1;held_weapon.object.parent_object_index=42;
+  if(!strcmp(scenario,"relative")){
+   movement="left";input.eye[0].valid=input.eye[1].valid=TRUE;input.hand[0].aim.orientation[1]=input.hand[0].aim.orientation[3]=.70710678f;
+   throttle.i=1;throttle.j=0;
+   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&throttle.j>.98f,"offhand heading ignored");return 0;
+  }
+  if(!strcmp(scenario,"toggle")){
+   toggle=TRUE;for(i=0;i<4;i++){
+    input.hand[0].squeeze=i%2;now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+    CHECK(stereo.support_held==(i==1||i==2),"toggle state wrong at %d",i);
+   }return 0;
+  }
   if(!strcmp(case_name+8,"mapping")) {
    openxr_gamepad_read(&pad,FALSE);input.hand[offhand].squeeze=1;openxr_gamepad_read(&pad,FALSE);
    CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE],"support grip also emitted its native action");

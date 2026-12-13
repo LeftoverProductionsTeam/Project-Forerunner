@@ -51,7 +51,9 @@
 
 static struct
 {
-	struct render_window windows[4];
+	struct render_window windows[4], scope;
+	boolean inset, readouts;
+	float scope_rect[2][4];
 	real_rectangle2d bounds[2];
 	float hud_transform[2][4];
 	boolean hud_fit_valid;
@@ -294,6 +296,50 @@ static void recenter(struct vr_openxr_frame const *frame)
 	stereo.origin_valid = TRUE;
 }
 
+void vr_render_vehicle_look(real_euler_angles2d *delta)
+{
+	real yaw = (real)config_real("vr.vehicle_yaw"), pitch = (real)config_real("vr.vehicle_pitch");
+	if (yaw >= .5f && yaw <= 2.f) delta->yaw *= yaw;
+	if (pitch >= .5f && pitch <= 2.f) delta->pitch *= pitch;
+}
+
+/* A proximity edge beside the visor, with a wider release radius.
+ * Submit the same action as the flashlight button once per approach. */
+void vr_render_light(short local, boolean tracked, unsigned long *flags)
+{
+	static boolean armed;
+	static unsigned int reference;
+	static int last_hand;
+	struct vr_openxr_frame frame;
+	int hand = 1 - vr_openxr_weapon_hand();
+	float squared = 0.f;
+	if (local != 0) return;
+	if (!tracked || !config_boolean("vr.head_light") || stereo.support_held || stereo.paired ||
+		stereo.reload_held || stereo.reload_ejected || !vr_openxr_tracking_read(&frame) ||
+		!frame.focused || !frame.should_render || frame.reference_serial != stereo.reference_serial ||
+		!frame.eye[0].valid || !frame.eye[1].valid || !frame.hand[hand].grip.valid)
+	{
+		armed = FALSE;
+		return;
+	}
+	if (reference != frame.reference_serial || last_hand != hand) armed = FALSE;
+	reference = frame.reference_serial;
+	last_hand = hand;
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		float d = frame.hand[hand].grip.position[axis] -
+			.5f * (frame.eye[0].position[axis] + frame.eye[1].position[axis]);
+		squared += d*d;
+	}
+	if (squared > .36f*.36f) armed = TRUE;
+	if (armed && squared < .22f*.22f)
+	{
+		armed = FALSE;
+		*flags |= FLAG(_unit_control_integrated_light_bit);
+		vr_openxr_haptic(hand, .2f, .03f);
+	}
+}
+
 /* GoatH1 vr.c::crouch_update and vr_render.c::crouch_lift at 28f7932d
  * (AGPL-3.0-or-later). Reuse the standing threshold and hysteresis around
  * the existing OpenXR recenter pose. Halo still owns the collision capsule,
@@ -410,6 +456,20 @@ static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, sh
 		transform[eye][1] = (fov[eye][3] - fov[eye][2]) / (2.f * units_per_pixel);
 		transform[eye][2] = (fov[eye][1] + fov[eye][0]) / (2.f * units_per_pixel);
 		transform[eye][3] = -(fov[eye][2] + fov[eye][3]) / (2.f * units_per_pixel);
+		/* Use the tracked eye separation, not a fixed IPD. Horizontal
+		 * disparity only, so the same panel remains level in both eyes. */
+		real depth = (real)config_real("vr.hud_distance");
+		if (depth >= 1.f && depth <= 5.f && frame->eye[0].valid && frame->eye[1].valid)
+		{
+			real squared = 0.f;
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				real delta = frame->eye[1].position[axis] - frame->eye[0].position[axis];
+				squared += delta * delta;
+			}
+			if (squared > 0.f && squared < .01f)
+				transform[eye][2] += (eye ? .5f : -.5f) * sqrtf(squared) / (depth * units_per_pixel);
+		}
 		for (edge = 0; edge < 4; ++edge)
 			if (!isfinite(transform[eye][edge]))
 				return FALSE;
@@ -562,7 +622,13 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	/* A held grip cannot reattach after tracking/body/weapon/layout changes. */
 	if (frame->hand[offhand].squeeze <= 0.3f)
 	{
-		stereo.support_armed = TRUE; stereo.support_held = FALSE;
+		stereo.support_armed = TRUE;
+		if (!config_boolean("vr.grip_toggle"))
+			stereo.support_held = FALSE;
+	}
+	else if (stereo.support_armed && stereo.support_held && frame->hand[offhand].squeeze > .6f)
+	{
+		stereo.support_armed = stereo.support_held = FALSE;
 	}
 	else if (stereo.support_armed && !stereo.support_held && frame->hand[offhand].squeeze > 0.6f)
 	{
@@ -1227,7 +1293,10 @@ static boolean reticle_target(long unit_index, long weapon_index)
 		director_camera_deterministic(unit_index, &origin, &direction);
 	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.f)
 		return FALSE;
-	scale_vector3d(&direction, 100.f, &ray);
+	/* A fixed depth is an upper bound. Keep nearer world hits in front. */
+	real depth = (real)config_real("vr.reticle_distance");
+	real range = depth >= 1.f && depth <= 100.f ? depth / METRES_PER_WORLD_UNIT : 100.f;
+	scale_vector3d(&direction, range, &ray);
 	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
 	hit = collision_test_vector(_collision_test_for_projectiles_flags, &origin, &ray,
 		object_get_ultimate_parent(unit_index), &collision);
@@ -1235,7 +1304,7 @@ static boolean reticle_target(long unit_index, long weapon_index)
 	if (hit)
 		stereo.reticle_target = collision.point;
 	else
-		point_from_line3d(&origin, &direction, 100.f, &stereo.reticle_target);
+		point_from_line3d(&origin, &direction, range, &stereo.reticle_target);
 	return valid_real_point3d(&stereo.reticle_target);
 }
 
@@ -1259,6 +1328,7 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 		TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		return;
 	stereo.reticle_scoped = TRUE;
+	if (config_real("vr.reticle_distance") < 0.) return;
 	if (!stereo.reticle_checked || stereo.reticle_unit != player->unit_index || stereo.reticle_weapon != weapon_index)
 	{
 		stereo.reticle_unit = player->unit_index;
@@ -1356,6 +1426,36 @@ static void seat_camera(long index, real_point3d *head, struct vr_openxr_frame *
 			frame->eye[eye].position[axis] += stereo.origin[axis] - neutral[axis];
 }
 
+/* OpenH1 6a9a51f56e vr_scope.c smart-link concept. Render the native
+ * camera once before both eyes; leave their OpenXR projections intact.
+ * Position the inset on the native aim ray in each asymmetric eye. */
+static boolean scope_rect(real_vector3d const *aim, real_vector3d const *forward, real_vector3d const *up,
+	float const fov[4], real aspect, float rect[4])
+{
+	real_vector3d right;
+	real z = dot_product3d(aim, forward);
+	real l = tanf(fov[0]), r = tanf(fov[1]), t = tanf(fov[2]), b = tanf(fov[3]);
+	if (!(z > .1f && r > l && t > b && aspect > 0.f)) return FALSE;
+	cross_product3d(forward, up, &right);
+	real scale = (real)config_real("vr.scope_size");
+	real size = .60f * (scale >= .75f && scale <= 1.5f ? scale : 1.f);
+	rect[2] = size / (r-l);
+	rect[3] = size / (aspect*(t-b));
+	rect[0] = (dot_product3d(aim, &right)/z-l)/(r-l) - .5f*rect[2];
+	rect[1] = (t-dot_product3d(aim, up)/z)/(t-b) - .5f*rect[3];
+	return rect[0] >= 0.f && rect[1] >= 0.f && rect[0]+rect[2] <= 1.f && rect[1]+rect[3] <= 1.f;
+}
+
+struct render_window *vr_render_scope_window(struct render_window *windows)
+{
+	return stereo.active && stereo.inset && windows == stereo.windows ? &stereo.scope : NULL;
+}
+
+boolean vr_render_readouts(boolean weapon)
+{
+	return !vr_render_eye_pass() || (stereo.readouts && !(weapon && stereo.inset));
+}
+
 short vr_render_prepare(struct render_window *windows, short count, struct render_window **prepared)
 {
 	struct vr_openxr_frame frame;
@@ -1420,6 +1520,12 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		}
 		prepare_weapon_camera(&base, &frame);
 	}
+	stereo.readouts = config_real("vr.hud_size") >= 0.;
+	stereo.inset = rider == NONE && windows[0].local_player_index == 0 && !cinematic &&
+		director_get_perspective(0) == _director_perspective_first_person &&
+		config_boolean("vr.scope_window") && player_control_get_zoom_level(0) != NONE &&
+		base.viewport_bounds.y1 > base.viewport_bounds.y0;
+	if (stereo.inset) stereo.scope = windows[0];
 	seat_camera(rider, &base.position, &frame);
 	for (eye = 0; eye < 2; eye++)
 	{
@@ -1428,6 +1534,13 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		eye_camera(&base, &frame, eye, windows[0].local_player_index == NONE,
 			&stereo.windows[eye * 2].render_camera);
 		stereo.windows[eye * 2].rasterizer_camera = stereo.windows[eye * 2].render_camera;
+		if (stereo.inset)
+		{
+			struct render_camera const *view = &stereo.windows[eye * 2].render_camera;
+			real aspect = (real)(base.viewport_bounds.x1-base.viewport_bounds.x0) /
+				(base.viewport_bounds.y1-base.viewport_bounds.y0);
+			stereo.inset = scope_rect(&base.forward, &view->forward, &view->up, frame.fov[eye], aspect, stereo.scope_rect[eye]);
+		}
 	}
 	stereo.active = TRUE;
 	stereo.listener_valid = windows[0].local_player_index != NONE;
@@ -1467,6 +1580,8 @@ void vr_render_window_end(struct render_window *window)
 
 	if (index != NONE && (index & 1))
 	{
+		if (stereo.inset && stereo.eye != NONE)
+			xgpu_openxr_scope_draw(stereo.scope_rect[stereo.eye]);
 		xgpu_openxr_eye_end();
 		stereo.eye = NONE;
 	}
@@ -1609,9 +1724,46 @@ static void controller_grip_world_position(long unit_index, struct vr_openxr_pos
 	position->z += tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 }
 
-/* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
- * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
- * limit and draw cue. Forerunner selects through its normal weapon cycle. */
+/* Local-only release. Never move the player, bypass cover or replace
+ * Halo's throw timing, power calculation, inventory or projectile. */
+boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *aim)
+{
+	static float const pointing[3] = {0.f, 0.f, -1.f};
+	struct vr_openxr_frame frame;
+	struct collision_result collision;
+	real_vector3d forward, left, up = *global_up3d, offset, direction;
+	real_point3d target;
+	float rotated[3];
+	int hand;
+	boolean blocked;
+	if (!stereo.aim_synced || stereo.aim_unit != unit_index || stereo.paired || stereo.support_held ||
+		stereo.reload_held || stereo.reload_ejected || game_connection() != _game_connection_local ||
+		!config_boolean("vr.grenade_hand") || !vr_openxr_tracking_read(&frame) ||
+		!frame.focused || !frame.should_render || frame.reference_serial != stereo.reference_serial ||
+		global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
+		return FALSE;
+	hand = 1 - vr_openxr_weapon_hand();
+	if (!frame.hand[hand].aim.valid || !frame.hand[hand].grip.valid) return FALSE;
+	controller_grip_world_position(unit_index, &frame.hand[hand].grip, &target);
+	if (!valid_real_point3d(&target) || distance3d(position, &target) > 1.25f / METRES_PER_WORLD_UNIT)
+		return FALSE;
+	forward = (real_vector3d){cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f};
+	cross_product3d(&up, &forward, &left);
+	quaternion_rotate(frame.hand[hand].aim.orientation, pointing, rotated);
+	world_axes(rotated, &forward, &left, &up, &direction);
+	if (!valid_real_vector3d(&direction) || normalize3d(&direction) <= .0001f) return FALSE;
+	vector_from_points3d(position, &target, &offset);
+	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
+	blocked = collision_test_vector(_collision_test_for_line_of_sight_flags, position, &offset,
+		object_get_ultimate_parent(unit_index), &collision);
+	--global_current_collision_user_depth;
+	if (blocked) return FALSE;
+	*position = target;
+	*aim = direction;
+	vr_openxr_haptic(hand, .4f, .045f);
+	return TRUE;
+}
+
 /* The network command has only one aim vector. A local second hand
  * drives an existing, owned inventory item, never a duplicate projectile. */
 static boolean pair_owned(long index, short slot, long weapon)
@@ -1658,7 +1810,7 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	struct vr_openxr_hand *support;
 	real_vector3d forward, left, up = *global_up3d;
 	float rotated[3];
-	boolean consumed = FALSE;
+	boolean consumed = FALSE, switch_down;
 	if (local != 0) return FALSE;
 	if (!permitted || !stereo.aim_synced || stereo.aim_unit != index ||
 		game_connection() != _game_connection_local || vr_openxr_weapon_hand() != 1 ||
@@ -1676,9 +1828,10 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	if (support->trigger < .1f) stereo.pair_release = FALSE;
 	if (stereo.pair_release)
 		*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
-	if (!(support->buttons & _vr_button_secondary))
+	switch_down = (vr_openxr_face_actions(&frame) & _vr_face_switch) != 0;
+	if (!switch_down)
 		stereo.pair_armed = TRUE;
-	if (swap && stereo.pair_armed && (support->buttons & _vr_button_secondary) &&
+	if (swap && stereo.pair_armed && switch_down &&
 		support->squeeze > .6f && !stereo.reload_held && !stereo.reload_ejected && !stereo.support_held)
 	{
 		short slot = unit_inventory_next_weapon(index, selected, 1);
@@ -1727,6 +1880,9 @@ reset:
 	return FALSE;
 }
 
+/* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
+ * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
+ * limit and draw cue. Forerunner selects through its normal weapon cycle. */
 boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot)
 {
 	static real const socket[3][3] = {
@@ -1868,8 +2024,9 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		stereo.reload_button_armed = FALSE;
 		goto unavailable;
 	}
-	button_press = stereo.reload_button_armed && (frame.hand[1].buttons & _vr_button_secondary);
-	stereo.reload_button_armed = !(frame.hand[1].buttons & _vr_button_secondary);
+	boolean reload_down = (vr_openxr_face_actions(&frame) & _vr_face_reload) != 0;
+	button_press = stereo.reload_button_armed && reload_down;
+	stereo.reload_button_armed = !reload_down;
 	if (stereo.paired || !config_boolean("vr.manual_reload") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
@@ -2163,6 +2320,11 @@ void vr_render_player_melee(short local, long unit_index, long weapon_index, boo
 		goto unavailable;
 
 	hand = vr_openxr_weapon_hand();
+	/* Change the sampled hand only from a released main grip. The existing
+	 * hand-change reset prevents measuring a swing between two controllers. */
+	if (frame.hand[hand].squeeze >= 0.f && frame.hand[hand].squeeze < .3f &&
+		!stereo.paired && !stereo.reload_ejected && !strcmp(config_string("vr.melee_hand"), "either"))
+		hand = 1 - hand;
 	weapon_hand = &frame.hand[hand];
 	if (!weapon_hand->grip.valid || !(weapon_hand->squeeze >= 0.6f && weapon_hand->squeeze <= 1.f) ||
 		!(weapon_hand->trigger >= 0.f && weapon_hand->trigger <= 0.05f) ||
@@ -2320,7 +2482,17 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	move_yaw = stereo.body_yaw;
 	if (frame.eye[0].valid && frame.eye[1].valid)
 	{
+		char const *mode = config_string("vr.movement");
+		int source = !strcmp(mode, "left") ? 0 : !strcmp(mode, "right") ? 1 : NONE;
+		static float const pointing[3] = {0.f, 0.f, -1.f};
 		headset_horizontal(&frame, rotated);
+		if (source != NONE && frame.hand[source].aim.valid)
+		{
+			float tracked[3];
+			quaternion_rotate(frame.hand[source].aim.orientation, pointing, tracked);
+			if (tracked[0]*tracked[0] + tracked[2]*tracked[2] > .04f)
+				memcpy(rotated, tracked, sizeof(tracked));
+		}
 		world_axes(rotated, &forward, &left, &up, &offset);
 		if (valid_real_vector3d(&offset) && offset.i * offset.i + offset.j * offset.j > 0.04f)
 			move_yaw = arctangent(offset.j, offset.i);
