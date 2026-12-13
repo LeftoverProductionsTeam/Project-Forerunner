@@ -449,7 +449,8 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
-    if path.name.endswith(".spark-mode.json"):
+    selected_mode = path.name.endswith(".spark-mode.json")
+    if selected_mode:
         path = path.with_name(path.name.removesuffix(".spark-mode.json") + ".map")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]*\.map", path.name):
         raise ValueError("Select a Spark .map or its matching .spark-mode.json")
@@ -470,25 +471,42 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             sources[key] = source
             if target:
                 inputs[key] = target
-    if not sidecar.is_file():
-        raise ValueError(f"Export the map and matching mode together from Spark. Missing {sidecar}")
+    standalone = lighting and not selected_mode and not candidate and not os.path.lexists(sidecar)
+    if standalone:
+        # Spark's native CE lightmap rebuilds have no mode receipt. Restrict this
+        # path to local multiplayer captures and check native load and scene IDs.
+        del sources["mode"]
+        if linked_path(path) or not path.is_file() or path.name.lower() in ("bitmaps.map", "loc.map", "sounds.map"):
+            raise ValueError("Select an ordinary CE multiplayer cache for a standalone lighting check")
+        with path.open("rb") as stream:
+            header = stream.read(2048)
+        if (len(header) != 2048 or header[:4] != b"daeh" or header[-4:] != b"toof"
+                or struct.unpack_from("<I", header, 4)[0] != 609 or struct.unpack_from("<H", header, 96)[0] != 1):
+            raise ValueError(f"Standalone lighting needs a CE609 multiplayer cache. Otherwise export {sidecar}")
+        mode = dict(cacheVersion=609, scenarioType=1, requiredNativeFeatures=[])
+    else:
+        if not sidecar.is_file():
+            raise ValueError(f"Export the map and matching mode together from Spark. Missing {sidecar}")
     for source in sources.values():
         if not source.is_file() or linked_path(source):
             raise ValueError(f"Missing or linked playtest input: {source}")
-    if sidecar.stat().st_size >= 32768:
-        raise ValueError("Spark mode receipt must be smaller than 32768 bytes")
-    try:
-        mode = json.loads(sidecar.read_text(encoding="utf-8-sig"))
-    except ValueError as error:
-        raise ValueError(f"Invalid Spark mode file {sidecar}. Re-export the matching mode. {error}") from error
-    if not isinstance(mode, dict) or not isinstance(mode.get("requiredNativeFeatures"), list) or not all(
-            isinstance(name, str) for name in mode["requiredNativeFeatures"]):
-        raise ValueError("Expected a Spark receipt with requiredNativeFeatures as an array of names")
+    if not standalone:
+        if sidecar.stat().st_size >= 32768:
+            raise ValueError("Spark mode receipt must be smaller than 32768 bytes")
+        try:
+            mode = json.loads(sidecar.read_text(encoding="utf-8-sig"))
+        except ValueError as error:
+            raise ValueError(f"Invalid Spark mode file {sidecar}. Re-export the matching mode. {error}") from error
+        if not isinstance(mode, dict) or not isinstance(mode.get("requiredNativeFeatures"), list) or not all(
+                isinstance(name, str) for name in mode["requiredNativeFeatures"]):
+            raise ValueError("Expected a Spark receipt with requiredNativeFeatures as an array of names")
     capabilities = discover(sources["runtime"], required_features=mode["requiredNativeFeatures"])
     if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
         raise ValueError("The selected runtime lacks native Spark pair validation")
     folder = "maps_ce" if mode.get("cacheVersion") == 609 else "mcc_maps"
-    inputs.update(map=f"{folder}/{path.name}", mode=f"{folder}/{sidecar.name}")
+    inputs["map"] = f"{folder}/{path.name}"
+    if not standalone:
+        inputs["mode"] = f"{folder}/{sidecar.name}"
     if folder == "maps_ce":
         # The system-link lobby requests the stock placeholder before
         # the selected cooperative scenario replaces it.
@@ -518,7 +536,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         raise ValueError("The selected playtest exceeds the private staging allowance")
     pins = {key: candidate[key]["sha256"] if candidate and key in fixed else file_checksum(source)
             for key, source in sources.items()}
-    if mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]:
+    if not standalone and (mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]):
         raise ValueError(f"Re-export the matching mode for {path.name}. Actual map SHA-256 {pins['map']}")
     receipt = {key: {"path": str(source), "sha256": pins[key]} for key, source in sources.items()}
     receipt.update(runtimeRevision=capabilities["build"]["commit"], build=capabilities["build"])
@@ -609,8 +627,34 @@ def complete_native_frame(path):
                 and size == offset + pixels == os.fstat(stream.fileno()).st_size)
 
 
-def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None):
+def lighting_frame_stats(path, expected_ce):
+    """Match the native frame log to the selected CE level, excluding five warmup seconds."""
+    from bench import summarize
+
+    frames = []
+    start = None
+    if not path.is_file() or linked_path(path):
+        return None
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            fields = line.rstrip("\r\n").split("\t")
+            if len(fields) != 4 or fields[0] != "frame" or fields[3].casefold() != expected_ce.casefold() + "@ce":
+                continue
+            timestamp = float(fields[1])
+            if start is None:
+                start = timestamp
+            if timestamp - start >= 5 and float(fields[2]) > 0:
+                frames.append((round(float(fields[2]) * 1000), -1))
+    stats = summarize(frames)
+    if stats:
+        stats.pop("cpu_ms")
+    return stats
+
+
+def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None,
+                           *, standalone=False):
     actual = None
+    last_tick = 0
     loaded = []
     incomplete = False
     with (logs / "runtime.log").open(encoding="utf-8", errors="replace") as stream:
@@ -620,11 +664,18 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                 actual = match[1]
             if "Path tracing scene capture:" in line and "(incomplete capture)" in line:
                 incomplete = True
+            if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
+                last_tick = max(last_tick, int(tick[1]))
             if "mcc: loaded " in line:
                 loaded.append(line.split("mcc: loaded ", 1)[1].strip())
     result = {"exitCode": exit_code, "rendererRequested": renderer, "rendererActual": actual,
               "mccLoads": loaded}
     problems = []
+    if standalone:
+        result["lastPlayerTick"] = last_tick
+        result["framesAfterWarmup"] = lighting_frame_stats(logs / "frames.csv", expected_ce)
+        if last_tick < 150 or not result["framesAfterWarmup"]:
+            problems.append("No sustained local gameplay recorded. Check player spawn and frames.csv")
     if expected_mcc:
         names = [PurePosixPath(item.split(" (", 1)[0].replace("\\", "/")).stem.casefold() for item in loaded]
         result["selectedMccLoaded"] = expected_mcc.casefold() in names
@@ -683,7 +734,11 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
 
 
 def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighting=False, *, pinned_trial=False):
-    map_name, mode_name = sources["map"].name, sources["mode"].name
+    map_name = sources["map"].name
+    mode_name = sources["mode"].name if "mode" in sources else None
+    standalone = mode_name is None
+    if standalone and (not lighting or pinned_trial):
+        raise ValueError("A matching mode is required outside standalone lighting checks")
     revision = receipt["runtimeRevision"]
     private = "private-extraction" if pinned_trial else "private-spark"
     # Keep this candidate's profiles and per-run receipts out of both release folders.
@@ -699,7 +754,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
             if file_checksum(destination) != pins[key]:
                 raise ValueError(f"Candidate {key} changed during staging")
         candidate = root
-        identity = "-".join(pins[key][:12] for key in ("map", "mode", "runtime"))
+        identity = "-".join(pins.get(key, "standalone")[:12] for key in ("map", "mode", "runtime"))
         for part in ("playtest-data", private, identity):
             candidate /= part
             if linked_path(candidate):
@@ -720,21 +775,25 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                   "configFile": str(settings)}
         environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
         environment.update(HALO_NET_ONLINE="false", HALO_UPDATE_AUTO="false", HALO_LOG_ROOT=str(logs))
-        check = subprocess.run([str(stage / GAME_EXE), "--spark-check-map", inputs["map"]],
-                               cwd=stage, env=environment, capture_output=True, timeout=45,
-                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-        (logs / "validation.log").write_bytes(check.stderr + check.stdout)
-        if check.returncode:
-            reason = (check.stderr or check.stdout).decode(errors="replace").strip().splitlines()
-            raise ValueError(f"{reason[-1] if reason else 'Spark validation failed'}. See {logs}")
-        validation = json.loads(check.stdout)
+        if standalone:
+            validation = dict(mode="multiplayer", cacheVersion=609, scenarioType=1, standaloneLighting=True)
+        else:
+            check = subprocess.run([str(stage / GAME_EXE), "--spark-check-map", inputs["map"]],
+                                   cwd=stage, env=environment, capture_output=True, timeout=45,
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            (logs / "validation.log").write_bytes(check.stderr + check.stdout)
+            if check.returncode:
+                reason = (check.stderr or check.stdout).decode(errors="replace").strip().splitlines()
+                raise ValueError(f"{reason[-1] if reason else 'Spark validation failed'}. See {logs}")
+            validation = json.loads(check.stdout)
         report["validation"] = validation
         family = validation.get("runtimeMode", validation["mode"])
         menu = ("Extraction" if family == "extraction" else
                 "Campaign / custom missions" if validation["scenarioType"] == 0 else
                 "Survival" if family == "zombieSurvival" else "Multiplayer")
-        print(f"Native receipt accepted: {validation['mode']} (cache {validation['cacheVersion']})", flush=True)
-        if watch and watch.compact:
+        if not standalone:
+            print(f"Native receipt accepted: {validation['mode']} (cache {validation['cacheVersion']})", flush=True)
+        if standalone or (watch and watch.compact):
             report.update(qaWindowSize="640x480", qaFpsCap=30)
             print("Compact lighting check at 640x480, 30 FPS cap. Private settings retained.", flush=True)
         report.update(rendererRequested=renderer, lightingCheck=lighting)
@@ -743,8 +802,12 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         if receipt.get("sparkRevision"):
             print(f"Spark source {receipt['sparkRevision']}", flush=True)
         for key in ("runtime", "map", "mode"):
-            print(f"{key.capitalize()} SHA-256 {pins[key]}", flush=True)
-        print(f"Choose {menu} in the main menu. Log and launch receipt: {logs}", flush=True)
+            if key in pins:
+                print(f"{key.capitalize()} SHA-256 {pins[key]}", flush=True)
+        if standalone:
+            print(f"Standalone CE lighting capture without a mode receipt. Logs: {logs}", flush=True)
+        else:
+            print(f"Choose {menu} in the main menu. Log and launch receipt: {logs}", flush=True)
         if menu == "Extraction":
             print("Choose the map and difficulty if offered. In Server Setup, wait for START GAME.", flush=True)
         print(f"Private settings: {settings}", flush=True)
@@ -761,7 +824,13 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         if lighting:
             environment.update(HALO_PATHTRACE_SCENE="lighting.obj", HALO_PATHTRACE_TEXTURES="1",
                                HALO_SCREENSHOT_DIR=str(logs))
-            if watch and watch.compact:
+            if standalone:
+                environment.update(HALO_NETWORK_TEST=f"local:{sources['map'].stem}@ce:slayer",
+                                   HALO_NETWORK_TEST_START="4", HALO_TEST_INPUT="bot:7",
+                                   HALO_FRAME_TIMES=str(logs / "frames.csv"), HALO_EXIT_AFTER="65",
+                                   HALO_SCREENSHOT_EVERY="300", HALO_SCREENSHOT_LIMIT="7",
+                                   HALO_NO_AUDIO="1", HALO_HIDDEN_WINDOW="1", HALO_NO_VSYNC="1")
+            if standalone or (watch and watch.compact):
                 environment.update(HALO_WINDOW_SIZE="640x480", HALO_DISPLAY_MODE="windowed",
                                    HALO_FULLSCREEN="0", HALO_MAX_FPS="30")
         try:
@@ -780,7 +849,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                     cache.unlink()
         expected_mcc = sources["map"].stem if validation["cacheVersion"] == 13 else None
         expected_ce = sources["map"].stem if validation["cacheVersion"] == 609 else None
-        record_playtest_result(logs, stage, renderer, lighting, result.returncode, expected_mcc, expected_ce)
+        record_playtest_result(logs, stage, renderer, lighting, result.returncode, expected_mcc, expected_ce,
+                               standalone=standalone)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

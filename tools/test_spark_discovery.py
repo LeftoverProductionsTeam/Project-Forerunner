@@ -168,11 +168,14 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     check(3, "Conquest outputs require multiplayer")
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.conquest_progress.v1"])))
     check(3, "Conquest outputs require multiplayer")
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.conquest_locks.v1"])))
+    check(3, "Conquest outputs require multiplayer")
     header[0x60] = 1
     cache.write_bytes(header)
     mode.update(mode="multiplayer", scenarioType=1, cacheSha256=hashlib.sha256(header).hexdigest())
     sidecar.write_text(json.dumps(dict(mode, mode="pat.territories", runtimeMode="multiplayer",
-                                      requiredNativeFeatures=["mode.identity.v1", "mode.conquest_outputs.v1", "mode.conquest_progress.v1"],
+                                      requiredNativeFeatures=["mode.identity.v1", "mode.conquest_outputs.v1", "mode.conquest_progress.v1",
+                                                              "mode.conquest_locks.v1"],
                                       requiredMapFunctions=["device_group_get", "sleep_until", "ai_place"])))
     check(0, custom="pat.territories")
     route = dict(faction="unsc", bsp=0, route=0, zone=3, approach=1, release=2, departure=3,
@@ -244,6 +247,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
     outputs = catalog["custom_mode"]["conquest_outputs"]
     assert outputs["progress_requires"] == "mode.conquest_progress.v1"
+    assert requirements[outputs["lock_requires"]]["scope"] == "multiplayer"
+    assert "gs_hill_<id>_locked" in outputs["lock_input"]
     assert "gs_hill_<id>_blue_progress" in outputs["progress_groups"]
     assert requirements[outputs["requires"]]["scope"] == "multiplayer"
     assert "gs_hill_<id>_red" in outputs["groups"]
@@ -306,6 +311,54 @@ def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     if os.name == "nt":
         assert legacy.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN
         assert not game.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN
+
+
+def test_ce_frame_window(tmp_path):
+    from forerunner_playtest import lighting_frame_stats
+
+    path = tmp_path / "frames.csv"
+    path.write_text("frame\t0\t700\tui\nframe\t10\t120\tLongest@ce\nframe\t14\t500\tlongest@ce\n"
+                    "frame\t15\t30\tlongest@ce\nframe\t16\t40\tlongest@ce\nframe\t17\t800\tui\n")
+    stats = lighting_frame_stats(path, "longest")
+    assert stats["frames"] == 2 and stats["worst_ms"] == 40 and stats["mean_ms"] == 35
+    assert lighting_frame_stats(path, "prisoner") is None
+
+
+def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+    import spark_runtime
+
+    for name in (p.GAME_EXE, "SDL3.dll", "maps/ui.map", "maps_ce/bitmaps.map",
+                 "maps_ce/loc.map", "maps_ce/sounds.map"):
+        target = tmp_path / "Latest" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(name.encode())
+    cache = tmp_path / "longest.map"
+    header = bytearray(2048)
+    header[:8] = b"daeh" + (609).to_bytes(4, "little")
+    header[-4:] = b"toof"
+    cache.write_bytes(header)
+    mode = cache.with_suffix(".spark-mode.json")
+    runs = []
+    monkeypatch.setattr(p, "run_private_pair", lambda *args, **kwargs: runs.append(args))
+    monkeypatch.setattr(spark_runtime, "discover", lambda *args, **kwargs: {
+        "process_entrypoints": ["--spark-check-map"], "build": {"commit": "12345678"}})
+    with pytest.raises(ValueError, match="CE609 multiplayer"):
+        p.launch_spark_map(tmp_path, cache, lighting=True, installed=True)
+    header[96] = 1
+    cache.write_bytes(header)
+    with pytest.raises(ValueError, match="matching mode"):
+        p.launch_spark_map(tmp_path, cache, installed=True)
+    with pytest.raises(ValueError, match="matching mode"):
+        p.launch_spark_map(tmp_path, mode, lighting=True, installed=True)
+    p.launch_spark_map(tmp_path, cache, lighting=True, installed=True)
+    _, inputs, sources, pins, report, *_ = runs[0]
+    assert inputs["map"] == "maps_ce/longest.map" and pins["map"] == p.file_checksum(cache)
+    assert all("mode" not in value for value in (inputs, sources, pins, report))
+    mode.write_text("broken")
+    with pytest.raises(ValueError, match="Invalid Spark mode"):
+        p.launch_spark_map(tmp_path, cache, lighting=True, installed=True)
+    assert len(runs) == 1
 
 
 def test_installed_export_uses_primary_and_paired_libraries(tmp_path, monkeypatch):

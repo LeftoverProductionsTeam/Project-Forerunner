@@ -42,22 +42,23 @@ static struct king_hill {long hill_id, hill_previous_controller, hill_state;} ki
 static struct king_globals {long score[2], score_tick[2], hill_id, hill_timer;} king_globals;
 static void king_hills_to_globals(void){king_globals.hill_id=king_hills[0].hill_id;}
 static boolean conquest_active=TRUE;
-static float values[7];
+static float values[8];
+static short conquest_locks[5];
 #define error(...) errors++
 static boolean device_group_find_named(const char *name,short *group) {
-    const char *names[]={"gs_hill_17_red","gs_hill_17_blue","gs_hill_17_contested","gs_tickets_red","gs_tickets_blue","gs_hill_17_red_progress","gs_hill_17_blue_progress"};
+    const char *names[]={"gs_hill_17_red","gs_hill_17_blue","gs_hill_17_contested","gs_tickets_red","gs_tickets_blue","gs_hill_17_red_progress","gs_hill_17_blue_progress","gs_hill_17_locked"};
     lookups++;
     *group=NONE;
-    for(int i=0;i<7;i++) if(!strcmp(name,names[i])) *group=i;
+    for(int i=0;i<8;i++) if(!strcmp(name,names[i])) *group=i;
     return strcmp(name,"gs_hill_9_blue") != 0;
 }
-static float device_group_get_value(short i){assert(i>=0 && i<7);return values[i];}
+static float device_group_get_value(short i){assert(i>=0 && i<8);return values[i];}
 static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;}
 ''' + src[src.index("struct king_extra_hills_network_state\n"):src.index("\n};",src.index("struct conquest_network_state\n"))+3] + r'''
 static struct conquest_network_state conquest;
 ''' + src[src.index("static struct\n{\n\tshort owner["):src.index("static short conquest_group")] + "\n".join(
         function(src, name) for name in ("conquest_group", "conquest_write", "conquest_publish",
-                                        "conquest_update_zone", "game_engine_king_write_network_state",
+                                        "conquest_update_zone", "conquest_lock_group", "conquest_score_zone", "game_engine_king_write_network_state",
                                         "game_engine_king_read_network_state")) + r'''
 enum {game_engine_ctf, game_engine_slayer, game_engine_oddball, game_engine_king, game_engine_race};
 static struct {long postgame_state;} game_engine_globals;
@@ -132,6 +133,20 @@ int main(void) {
     assert(writes==4 && values[1]==1 && values[2]==1 && values[4]==.75f && values[5]==.5f);
     assert(game_engine_king_read_network_state(wire,sizeof(wire),FALSE));
     assert(writes==4);
+    long controlled[2]={0};
+    conquest_locks[0]=conquest_lock_group(17);
+    conquest_locks[1]=conquest_lock_group(9);
+    assert(conquest_locks[0]==7 && conquest_locks[1]==NONE);
+    values[7]=.5f;
+    conquest_score_zone(0,1,controlled);
+    assert(!controlled[1] && conquest.zones[0].progress==75 && !conquest.zones[0].contested);
+    conquest_score_zone(0,3,controlled);
+    assert(conquest.zones[0].contested && !controlled[1]);
+    conquest_score_zone(1,2,controlled);
+    assert(conquest.zones[1].progress==1);
+    values[7]=0;
+    conquest_score_zone(0,1,controlled);
+    assert(controlled[1]==1 && conquest.zones[0].progress==76);
     conquest_active=FALSE;
     assert(game_engine_king_write_network_state(wire,sizeof(king_globals))==sizeof(king_globals));
 }

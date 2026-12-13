@@ -4,6 +4,7 @@
 #ifndef HALO_SPARK_MAP_FEATURES_H
 #define HALO_SPARK_MAP_FEATURES_H
 
+#define SPARK_CONQUEST_LOCKS "mode.conquest_locks.v1"
 #define SPARK_CONQUEST_PROGRESS "mode.conquest_progress.v1"
 #define SPARK_CONQUEST_OUTPUTS "mode.conquest_outputs.v1"
 
@@ -16,6 +17,7 @@ static struct
 	{ "mode.identity.v1", 0, 0 },
 	{ SPARK_CONQUEST_OUTPUTS, 0, 0 },
 	{ SPARK_CONQUEST_PROGRESS, 0, 0 },
+	{ SPARK_CONQUEST_LOCKS, 0, 0 },
 #endif
 	{ "extraction.squad_objectives.v1", 1, 0 },
 	{ "extraction.squad_begin.v1", 1, 0 },

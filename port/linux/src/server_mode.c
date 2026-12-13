@@ -346,7 +346,8 @@ static void print_spark_authoring(void)
 	for (feature = 0; feature < sizeof(spark_map_features) / sizeof(spark_map_features[0]); feature++)
 	{
 		spark_requirement(&json, spark_map_features[feature].name,
-			(!strcmp(spark_map_features[feature].name, SPARK_CONQUEST_OUTPUTS) ||
+			(!strcmp(spark_map_features[feature].name, SPARK_CONQUEST_LOCKS) ||
+			 !strcmp(spark_map_features[feature].name, SPARK_CONQUEST_OUTPUTS) ||
 			 !strcmp(spark_map_features[feature].name, SPARK_CONQUEST_PROGRESS)) ? "multiplayer" :
 			spark_map_features[feature].extraction_only ? "extraction" :
 			spark_map_features[feature].campaign_only ? "campaign" : "all");
@@ -372,6 +373,8 @@ static void print_spark_authoring(void)
 	server_json_object_begin(&json, "conquest_outputs");
 	server_json_string(&json, "requires", SPARK_CONQUEST_OUTPUTS);
 	server_json_string(&json, "progress_requires", SPARK_CONQUEST_PROGRESS);
+	server_json_string(&json, "lock_requires", SPARK_CONQUEST_LOCKS);
+	server_json_string(&json, "lock_input", "Optional unique gs_hill_<id>_locked device group, default 0. Host reads >=0.5 to freeze capture and exclude this hill from ticket bleed. Ownership and contest signals remain live.");
 	server_json_string(&json, "progress_groups", "gs_hill_<id>_red_progress, gs_hill_<id>_blue_progress (current phase fraction, frozen on contest, reset on neutralization or capture)");
 	server_json_string(&json, "activation", "Team King, gs_conquest, 2-5 polygon hills");
 	server_json_string(&json, "groups", "gs_hill_<id>_red, gs_hill_<id>_blue, gs_hill_<id>_contested (0/1), gs_tickets_red, gs_tickets_blue (remaining fraction)");

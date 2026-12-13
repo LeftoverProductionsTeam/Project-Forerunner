@@ -262,8 +262,10 @@ static boolean conquest_active;
 static long conquest_next_bleed;
 static struct conquest_network_state conquest;
 
-/* Optional scenario outputs only. No group values feed back into scoring.
-   Derive them on peers from the same validated objective state as the HUD. */
+/* Only the host reads optional lock groups. All peers derive outputs from
+   the same validated objective state as the HUD. */
+static short conquest_locks[MAXIMUM_HILLS_AT_ONCE];
+static boolean conquest_locks_bound;
 static struct
 {
 	short owner[MAXIMUM_HILLS_AT_ONCE][2], progress[MAXIMUM_HILLS_AT_ONCE][2], contested[MAXIMUM_HILLS_AT_ONCE], tickets[2];
@@ -279,6 +281,13 @@ static short conquest_group(char const *name)
 		return NONE;
 	}
 	return group;
+}
+
+static short conquest_lock_group(long id)
+{
+	char name[32];
+	snprintf(name, sizeof(name), "gs_hill_%d_locked", (int)id);
+	return conquest_group(name);
 }
 
 static void conquest_write(short group, real value)
@@ -636,6 +645,7 @@ static boolean king_engine_initialize_for_new_map(
 			conquest_active = TRUE;
 			king_hill_count = zone;
 			csmemcpy(king_hills, authored_hills, sizeof(king_hills));
+			conquest_locks_bound = FALSE;
 		}
 	}
 	king_hills_to_globals();
@@ -1037,6 +1047,22 @@ static void conquest_update_zone(
 	}
 }
 
+/* A locked objective preserves its phase while being excluded from the
+   ticket calculation. Physical contests still drive the existing HUD. */
+static void conquest_score_zone(short zone, unsigned int occupants, long *controlled)
+{
+	struct conquest_zone *capture = &conquest.zones[zone];
+	short lock = conquest_locks[zone];
+	if (lock != NONE && device_group_get_value(lock) >= .5f)
+	{
+		capture->contested = occupants == 3;
+		return;
+	}
+	conquest_update_zone(capture, occupants);
+	if (VALID_INDEX(capture->owner, 2))
+		controlled[capture->owner]++;
+}
+
 static void conquest_update(void)
 {
 	short zone;
@@ -1044,6 +1070,12 @@ static void conquest_update(void)
 	long now = game_time_get();
 	boolean host_scoring = game_connection() != _game_connection_network_client && game_engine_can_score();
 
+	if (host_scoring && !conquest_locks_bound)
+	{
+		for (zone = 0; zone < king_hill_count; zone++)
+			conquest_locks[zone] = conquest_lock_group(king_hills[zone].hill_id);
+		conquest_locks_bound = TRUE;
+	}
 	for (zone = 0; zone < king_hill_count; zone++)
 	{
 		struct king_hill *hill = &king_hills[zone];
@@ -1067,9 +1099,7 @@ static void conquest_update(void)
 				if (!TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 					occupants |= 1u << player->team_index;
 			}
-			conquest_update_zone(capture, occupants);
-			if (VALID_INDEX(capture->owner, 2))
-				controlled[capture->owner]++;
+			conquest_score_zone(zone, occupants, controlled);
 		}
 		hill->hill_state = capture->contested ? king_hill_contested :
 			capture->owner == 0 ? king_hill_controlled_red :
