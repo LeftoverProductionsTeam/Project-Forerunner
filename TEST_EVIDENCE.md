@@ -3015,6 +3015,89 @@ run isolates which bgfx command type accounts for that cost. See the
 paired logs and pins under build/region-pipeline-preparation-lan/cold and
 build/region-pipeline-preparation-lan/prepared-route.
 
+### Vulkan cached geometry at the Death Island seam
+
+Private Win64 two-peer system link, protocol 44, 960×720 window, 100 fps
+cap, RTX 4070 Ti. Both clients ran on the same machine. Another instance
+of Latest was open. Test folders below are under build/pass2. Each
+pins.txt records the runtime and map SHA-256. These are diagnostic sessions
+with scripted inputs. They do not certify internet play or final gameplay.
+
+Rechecked ChupathingyCE 993be47c85. Its retained geometry still uses
+individual static buffers. Reused the linked bgfx 4608478e1196
+dynamic vertex allocator (bgfx_p.h) for Vulkan retained geometry.
+It suballocates device-local ranges and defers destruction. Cache misses
+upload once, rewrites release the old handle and allocate a fresh range.
+Other backends keep their original bindings. No capacity or quality changes.
+
+Death Island 504a21e4, host from (-207.783,496.712) through switch 4 at
+(-205.799,490.274,-23.882), guest resident in BSP 0. Both runs held
+0x9 with the players apart. The guest had no local unit for the distant
+host, then observed the host again on return. Both peers stayed connected.
+The runs created 271 textures and issued 2,468 texture updates apiece.
+
+| Cold transfer | heavy a157e878 | paired f7e8a417 |
+| --- | ---: | ---: |
+| Geometry | 267 creates, 24.73 MiB | 6 backing buffers, 265 updates, 24.71 MiB |
+| Geometry commands | 29.0 ms | 3.5 ms |
+| vkAllocateMemory | 498 calls, 114.12 MiB, 47.8 ms | 280 calls, 111.49 MiB, 25.2 ms |
+| Pre-submit command batch | 64.2 ms | 40.2 ms |
+| CPU render / present / simulation | 50.1 / 77.7 / 0.6 ms | 48.2 / 52.4 / 0.6 ms |
+| Cold frame | 128.57 ms | 101.30 ms |
+| Return worst | 22.62 ms | 16.63 ms |
+| Warm repeat worst | 20.48 ms | 35.92 ms |
+
+Transfer windows cover 0.35 s before to 0.75 s after the observed log
+entry (100 ms polling). Timings overlap. Texture creation took 25.7 ms
+after pooling. The warm repeat spent 21.6 and 24.5 ms in CPU rendering
+on consecutive frames. A single comparison cannot establish a warm gain.
+Do not conflate this view with the older 107.4 ms crossing.
+
+Host frame times in ms for 1,500 frames after the first 120 map frames.
+Start is elapsed seconds from the first process sample to the first map
+frame, including lobby wait. Peak is Windows process peak working set
+in MiB, not GPU memory. Blood Gulch 50fe5240 spawns and cache warmth
+varied. These runs show the range of results, not a controlled speedup.
+
+| Folder | Median | p95 | p99 | Worst | Start s | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| heavy | 10.00 | 10.47 | 19.66 | 128.57 | 10.57 | 861 |
+| paired | 10.00 | 10.44 | 16.05 | 101.30 | 10.51 | 859 |
+| stockStatic | 10.00 | 10.04 | 10.31 | 10.77 | 8.82 | 541 |
+| stockPooled | 10.00 | 10.33 | 11.31 | 14.72 | 10.96 | 552 |
+| rayLan | 10.00 | 10.06 | 10.39 | 118.91 | 8.65 | 3627 |
+| pathLan | 14.80 | 37.75 | 52.65 | 83.43 | 8.93 | 1120 |
+| zombies | 10.00 | 10.24 | 10.49 | 20.37 | 12.35 | 781 |
+
+The first stockPooled map frame took 1,426 ms versus 355 ms on stockStatic.
+The guest on stockPooled reached 29.04 ms worst versus 10.50 ms on
+stockStatic. The different spawns and concurrent GPU use leave stock
+regression acceptance open. Excluded launch attempts without a joined guest.
+
+The rebuild 5cfbfb25 ran rayLan, pathLan and zombies with the same
+source. OpenRemix on the host and classic raster on the guest. Both
+traced sessions showed the world and HUD in captured frames. Pipeline
+preparation took 345 ms for ray and 403 ms for path while the raster view
+remained available. The 118.9 ms ray hitch included 97.9 ms of Vulkan
+command recording. A reported 8.6 ms pipeline lookup alone cannot explain
+it. This does not establish LT2 parity or exclude intermittent black frames.
+
+Restored Zombie Apocalypse 941c55ae / 10ff8461 reached 69 actors on
+both peers at tick 2040 and matching 4/3 player deaths at tick 2070.
+Across all 6,087 frames after warmup, host median / p95 / p99 / worst
+was 10.00 / 17.56 / 35.05 / 109.91 ms. The worst loop logged 7.5 ms
+of simulation and 90.3 ms outside the named stages at the tick 1440
+actor dump. Do not attribute the whole stall to AI.
+
+The sparse repeat logged actors every 60 seconds instead of every two.
+Host and guest counted 64 at tick 1800. Across 6,302 frames after warmup
+the host measured 10.00 / 16.12 / 31.43 / 110.84 ms. The worst loop
+included 2.0 ms simulation, 24.1 ms rendering and 84.6 ms presentation.
+Vulkan command recording took 82.6 ms including a new 35.6 ms pipeline
+(35.9 ms lookup and creation). A thinner log alone cannot fix pacing.
+These sessions did not measure dedicated throughput, headset timing,
+per-frame GPU execution time or network bandwidth.
+
 ### Vulkan staging allocations at the Death Island seam
 
 Same-PC private Vulkan LAN on 504a21e4 reproduced the host's cold transfer

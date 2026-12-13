@@ -4009,11 +4009,29 @@ static void bg_vertices_convert(unsigned char *data, const struct vertex_shader_
 	}
 }
 
+/* Vulkan static buffers each require a device allocation. bgfx already
+ * suballocates dynamic buffers from shared device-local blocks, with
+ * deferred release. Upload each kept range once and never overwrite it.
+ * The cache lasts for one renderer and stores the selected handle's index. */
+static bgfx_dynamic_vertex_buffer_handle_t bg_pooled_vertices(bgfx_vertex_buffer_handle_t buffer)
+{
+	bgfx_dynamic_vertex_buffer_handle_t handle = { buffer.idx };
+	return handle;
+}
+
+static void bg_vertex_buffer_release(bgfx_vertex_buffer_handle_t buffer)
+{
+	if (bg_vulkan)
+		bgfx_destroy_dynamic_vertex_buffer(bg_pooled_vertices(buffer));
+	else
+		bgfx_destroy_vertex_buffer(buffer);
+}
+
 static void bg_vertex_entry_free(struct bg_vertex_entry *entry)
 {
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
 	{
-		bgfx_destroy_vertex_buffer(entry->buffer);
+		bg_vertex_buffer_release(entry->buffer);
 		bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
 		bg.vertex_kept--;
 	}
@@ -4140,7 +4158,7 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 			entry->rewrites = 1;
 		entry->rewritten_frame = bg.frame;
 		/* (earlier draws keep the old one until the frame is done) */
-		bgfx_destroy_vertex_buffer(entry->buffer);
+		bg_vertex_buffer_release(entry->buffer);
 		bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
 		bg.vertex_kept--;
 		entry->buffer = none;
@@ -4155,6 +4173,7 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 	   draws and deferred destruction. Use the linked bgfx limit since
 	   our backend has fewer handles than upstream. */
 	if (bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2 ||
+		(bg_vulkan && bg.vertex_kept >= bgfx_get_caps()->limits.maxDynamicVertexBuffers / 2) ||
 		bg.vertex_cache_bytes + vertex_count * BG_VERTEX_BYTES > BG_VERTEX_CACHE_BUDGET)
 		return none;
 	/* protect first, so a write racing with the conversion is noticed */
@@ -4179,7 +4198,10 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 		bg_vertices_convert(memory->data, declaration, first, vertex_count);
 		bg.account.vertex_seconds += stats_seconds() - start;
 	}
-	entry->buffer = bgfx_create_vertex_buffer(memory, &bg.layout, BGFX_BUFFER_NONE);
+	if (bg_vulkan)
+		entry->buffer.idx = bgfx_create_dynamic_vertex_buffer_mem(memory, &bg.layout, BGFX_BUFFER_NONE).idx;
+	else
+		entry->buffer = bgfx_create_vertex_buffer(memory, &bg.layout, BGFX_BUFFER_NONE);
 	entry->generation = generation;
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
 	{
@@ -4711,7 +4733,10 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	all sixteen registers already) */
 	if (BGFX_HANDLE_IS_VALID(cached))
 	{
-		bgfx_set_vertex_buffer(0, cached, 0, (uint32_t)vertex_count);
+		if (bg_vulkan)
+			bgfx_set_dynamic_vertex_buffer(0, bg_pooled_vertices(cached), 0, (uint32_t)vertex_count);
+		else
+			bgfx_set_vertex_buffer(0, cached, 0, (uint32_t)vertex_count);
 		bg.stat_cached_vertices += vertex_count;
 	}
 	else if (vertex_page)

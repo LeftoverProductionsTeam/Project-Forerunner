@@ -73,7 +73,12 @@ def test_vertex_cache_leaves_handles_for_streaming():
 	assert cache.index("bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2") < cache.index("bgfx_create_vertex_buffer(")
 	assert cache.index("bg.vertex_kept++;") > cache.index("bgfx_create_vertex_buffer(")
 	for release in (cache, function_body(source, "static void bg_vertex_entry_free(")):
-		assert release.index("bgfx_destroy_vertex_buffer(") < release.index("bg.vertex_kept--;")
+		assert release.index("bg_vertex_buffer_release(") < release.index("bg.vertex_kept--;")
+	assert cache.index("limits.maxDynamicVertexBuffers / 2") < cache.index("bgfx_create_dynamic_vertex_buffer_mem(")
+	release = function_body(source, "static void bg_vertex_buffer_release(")
+	assert "bgfx_destroy_dynamic_vertex_buffer(bg_pooled_vertices(buffer))" in release
+	assert "bgfx_destroy_vertex_buffer(buffer)" in release
+	assert "bgfx_set_dynamic_vertex_buffer(0, bg_pooled_vertices(cached)" in source
 
 
 def test_geometry_pages_batch_before_frame_and_retire_when_idle():
