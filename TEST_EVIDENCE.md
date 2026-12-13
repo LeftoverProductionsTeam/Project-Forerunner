@@ -1311,6 +1311,41 @@ grenade disagreement. Pins and both logs are under build/vr-melee-a30-lan.
 Physical gesture tuning and live OpenXR melee observed by another peer
 remain open.
 
+## OpenXR controller and display options
+
+Windows x64 runtime `761c7394c`, installed locally with the guarded
+`Latest\Build Latest.bat --no-pause` workflow on 2026-12-13. Both
+`Latest\forerunner.exe` and `Latest\halo.exe` matched the build output
+SHA-256 `37d5691802abdd969566bf920c903143c774f7ab17f23708fd6eecc7c478952f`.
+The updater check preserved the hashes of `Latest\config.toml` and
+`Previous\halo.exe`. No release was published.
+
+- `tools/harness/tests/test_openxr_input.py` and
+  `tools/harness/tests/test_openxr_render.py` passed 203 combined checks.
+  These compile extracted functions with simulated poses, controls, tracking
+  transitions and graphics calls. Coverage includes rebinding, handover and
+  pause/voice conflicts, repeated grip, optional free-hand motion, flashlight,
+  offhand release, movement reference, vehicle sensitivity, HUD fitting and
+  convergence, inset projection, direct and multisampled copy and frame reset.
+- `tools/test_settings_sections.py` passed four checks including reachability,
+  layout and every registered `vr.*` setting. The built executable contains
+  the bindings menu and new configuration keys.
+- Each of the installed paired maps loaded and advanced desktop simulation
+  for a bounded rendered smoke check with zero reported failures.
+  MegaWorld supply `c0837526 / 3ebc17a6` took 30.80 s, restored Zombie
+  Apocalypse `941c55ae / 10ff8461` took 30.80 s and enhanced kit
+  `4f916e2b / 710d7ada` took 30.81 s. These durations include the guard
+  and its simulation window. They do not measure headset frame pacing.
+
+**Physical acceptance remains open.** In a local game check the calibrated
+standing floor, both physical hands, free reach, repeated brace/release,
+hand transfer and return, haptics and manual reload. Verify visor readouts,
+depth and zoom alignment in both eyes and check mirror selection. Confirm
+button availability on each controller profile, seated vehicle view and
+multiplayer fallback with another player. See the
+[feature comparison](UPSTREAM_FEATURE_MATRIX.md#livingfray-halocevr-interaction-comparison)
+for the exact controls and limitations.
+
 ## OpenXR heading and independent grip
 
 Win64 `2c8d74793d377be21ee7c309468c5b20bdcbac9d07b039a1b4626657cd6b3656`

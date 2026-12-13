@@ -990,17 +990,42 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| Path in HaloCEVR | Forerunner coverage and compatible opportunities |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior at `761c7394c` |
 | --- | --- |
-| `Extras/Bindings`, `InputHandler.cpp` | Knuckles and Touch action sets separate movement, looking and handed controls. Forerunner already binds Index, Touch and Vive via OpenXR and separates turn and dominant hands. Optional hand-relative walking and close-hand dominance swaps are absent. Keep headset movement independent of aim. |
-| `Game.cpp`, `InputHandler.cpp` | Both support turning and crouching. Forerunner uses tracked eye offsets and the native collision capsule. Room-scale body translation remains open. Use one stable horizontal heading for recenter and walking, including near vertical. |
-| `WeaponHandler.cpp`, `InputHandler.cpp` | Free wrist posing, distance-gated bracing and shoulder switching overlap our existing pose, finger, grip and shoulder/hip paths. Forerunner already supports tracked magazine interactions. Keep grip-only rendering separate from input eligibility. Toggle bracing, zoom-dependent smoothing and first-person stowed models remain separate options. |
-| Grenades and melee | HaloCEVR temporarily changes the local player pose for throws and detects vertical swings. Keep native player position, facing, buttons and host validation. No separate offhand throw vector or swing trigger here. A gesture could request the native action with debouncing. |
-| Scope, HUD and camera | HaloCEVR has a dedicated scope pass and adjustable curved UI overlay. Forerunner fits the HUD to both eyes, projects the unzoomed reticle per eye and presents cinematics on a quad. Native zoom remains. Eye-aligned optics and user-adjustable HUD distance are open. |
-| Vehicle and feedback | HaloCEVR uses separate yaw/pitch rates in vehicles and JSON feedback by item and grip. Forerunner retains native seated controls, optional offered-seat interaction, motor routing and gesture cues. Forerunner now confirms a fresh support grip through the existing OpenXR output. No HaloCEVR code or profiles imported. Independent vehicle sensitivity remains open. Neither path here proves a tracked wheel. |
+| 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
+| Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
+| 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
+| 6DoF grenade aiming | Enable Local Grenade Aim to use the free hand's position and direction at native release. Obstructed or stale poses, occupied hands and network play keep Halo's normal throw. The current network command has one aim vector. |
+| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. This is an aiming inset. Eye-to-lens alignment and per-model optics remain open. |
+| Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
+| Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons to Jump, Switch, Use, Reload, Melee or Off. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
+| Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
+| Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
+| Motion crouching | Enable Physical Crouch to use height change and hysteresis with the native crouch action. |
+| Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. |
+| Swapping weapons between hands | Enable Switch Hands. Bring grips within 20 cm, release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
+| Detached UI | Menus and cinematics use an OpenXR quad with adjustable width and distance. The in-game HUD uses per-eye sizing and convergence. A separate curved HUD layer is still absent. |
+| Floating crosshair | Per-eye unzoomed world hit projection, with optional depth cap or hide. |
+| Joystick vehicle steering | Native sticks, separate turn and look multipliers, seated head marker and native seat offers. |
+| Desktop mirror | Select the left or right rendered eye under Buttons. |
 
-Forerunner entry points are `win32_openxr.c`, `xinput_sdl.c`, `vr_render.c`
-and `player_control.c`. [Verification](TEST_EVIDENCE.md#openxr-heading-and-independent-grip).
+Use **Settings → Virtual Reality**. **Hands** controls tracked interactions,
+**Tracking** controls gestures, movement, vehicle rates, crosshair and depth,
+and **Buttons** controls bindings, mirror, panel width, zoom inset and melee hand.
+Save changes on each page. The default controller layout keeps Jump on left
+primary, Switch on left secondary, Use on right primary and Reload on right
+secondary. On Vive wands, click the upper or lower pad for primary or
+secondary. Click the centre for a stick press. Enable Manual Reload to use
+Reload for ejection. Restart after
+changing headset activation or resolution.
+
+[OpenH1 scope reference](https://github.com/OpenH1/goath1/blob/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c/port/linux/game/vr_scope.c)
+informed the shared zoom view. Forerunner uses its own native render window and
+bgfx copy path. See `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c`,
+`d3d8_bgfx.inl` and the [focused evidence](TEST_EVIDENCE.md#openxr-controller-and-display-options).
+These are feature-level counterparts. The original mod's complete configuration
+surface, including 3DoF emulation, zoom-specific smoothing and custom OpenVR
+action files, is outside this test result.
 
 ### Standalone co-op and VR comparison, 12 December
 
