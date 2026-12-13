@@ -41,7 +41,8 @@ include a successful native build with the browser changes, installed
 pair preflight and 15 eventual pedestrian reunions on earlier binaries.
 One early sample lacked the remote body. Immediate visibility, combat
 and current candidate gameplay remain open.
-The guarded update passed. Private export launch still needs ordinary gameplay.
+The guarded update and [installed scripted LAN session](TEST_EVIDENCE.md#pc-installed-peer-comparison-1ce51ec9c)
+passed. Private export launch still needs ordinary gameplay.
 The PC release gate includes frame stability, distant peer reunion,
 settlement, campaign completion, creator-authored rules and editor round
 trips. Keep the [external checks](KNOWN_LIMITATIONS.md#owner-verification)

@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## PC installed peer comparison 1ce51ec9c
+
+Installed catalog, custom receipt admission, settings preservation and
+no unsolicited server passed four compiled checks. Windows peer staging
+previously reused an old executable or map directory. Both negative
+cases reproduced before the fix. Fifteen targeted staging and workload
+checks passed after the change. Plain dummy-video, null-renderer
+comparisons retain the shared lock, CPU and memory guard, deadline and
+child cleanup. The --window switch, wrappers and custom environment overrides retain
+graphical admission.
+
+Same-PC Blood Gulch 50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f,
+both peers from Latest/forerunner.exe below. Private logs retained under
+playtest-data/pc-lan-1ce51ec9/runs/bloodgulch.AB.1. Scripted events, 62
+matched seconds, zero tick offset, 110 position pairs, mean 0.045 and max
+0.09647 world units, maximum aim difference one degree, six corrections.
+Grenade counts differed by one at ticks 600, 1230 and 1650 and matched
+at 630, 1260 and 1680. Final kills/deaths were 3/2 and 2/3.
+
+Prediction drift compares displacement per tick, separately from position
+samples. The unmodified verdict passed with 318 of 1549 ticks apart, mean
+0.132047, peak 102.644890. Both large intervals ending at 960 and 1200
+(102.644890 and 101.653984) contain the explicit network_test_gather
+host move of player 1. Other intervals peaked at 0.021376. Six targeted
+comparator checks passed. Reanalysis keeps all intervals and thresholds.
+This establishes timing overlap, not exact sub-tick attribution, nor the
+cause of any earlier run without its logs. No change to network gameplay.
+No graphics, distant residency, dedicated scale or Internet claims.
+
 ## PC Latest 1ce51ec9c
 
 Win64 0.9.1-dev, 2026-12-13. The installed executable and its compatibility

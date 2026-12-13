@@ -111,6 +111,22 @@ def test_drift_now_and_then_passes(tmp_path):
     assert not result["divergences"]
 
 
+def test_host_gather_context_preserves_drift_verdict(tmp_path):
+    host, client = write_logs(tmp_path, drift=lambda second: (30, 30, 3.5, 102.0)
+                              if second == 10 else (30, 28, 0.003, 0.04))
+    before = judge(host, client)
+    token = "halo-linux: network test: tick 300 "
+    host.write_text(host.read_text().replace(token,
+        "halo-linux: network test: the host brings player 1 near the first\n" + token))
+    after = judge(host, client)
+    assert after["divergences"] == before["divergences"] and after["divergences"]
+    drift = after["drift"]
+    assert drift["gather_intervals"] == [{"end_tick": 300, "players": [1], "largest": 102.0}]
+    assert drift["largest_without_gather"] == 0.04
+    for key in ("samples", "apart", "mean", "largest"):
+        assert drift[key] == before["drift"][key]
+
+
 def test_drift_every_second_fails(tmp_path):
     result = judge(*write_logs(tmp_path, drift=lambda second: (30, 28, 0.0015, 0.003) if second > 8 else (30, 0, 0.0, 0.0)))
     first = result["divergences"][0]
@@ -206,6 +222,22 @@ def test_copy_of_a_flat_folder(tmp_path, monkeypatch, relative_work):
     else:
         assert (tmp_path / "work/A/bin/libSDL3.so.0").resolve() == build / "libSDL3.so.0"
         assert (copy["data"] / "maps").is_symlink()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows copies native payloads")
+@pytest.mark.parametrize("old", ["bin/halo", "data/maps/test.map"])
+def test_retained_payload_cannot_silently_replace_current_input(tmp_path, old):
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "halo").write_text("new build")
+    data = make_data(tmp_path)
+    work = tmp_path / "work"
+    previous = work / "A" / old
+    previous.parent.mkdir(parents=True)
+    previous.write_text("old payload")
+    with pytest.raises(SystemExit, match="fresh work folder"):
+        net_compare.prepare_copy(work, "A", build / "halo", data)
+    assert previous.read_text() == "old payload"
 
 
 def test_new_copy_payloads_are_removed_without_losing_logs(tmp_path):
@@ -518,11 +550,11 @@ def test_admission_limits(field, value):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
-@pytest.mark.parametrize("operation", ["build", "update smoke", "benchmark"])
+@pytest.mark.parametrize("operation", ["build", "headless multiplayer", "update smoke", "benchmark"])
 def test_background_gpu_and_transient_peak(idle_pc, monkeypatch, operation):
     samples = iter([dict(SAFE, cpu=97, gpu=100), dict(SAFE, gpu=78)])
     def sample(paths, *, graphics):
-        assert graphics == (operation != "build")
+        assert graphics == (operation not in ("build", "headless multiplayer"))
         return next(samples)
     monkeypatch.setattr(net_compare, "resource_sample", sample)
     with net_compare.qa_batch(idle_pc.parent, operation):

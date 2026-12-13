@@ -180,10 +180,14 @@ def parse_log(path):
     samples = {}
     names = {}
     errors = []
+    gathered = set()
     with open(path, errors="replace") as log:
         for line in log:
             position = line.find(LOG_PREFIX)
             if position < 0:
+                moved = re.search(r"network test: the host brings player (\d+) near the first$", line)
+                if moved:
+                    gathered.add(int(moved[1]))
                 named = re.search(r"network test: player (\d+) is named (.*)$", line)
                 if named:
                     names[int(named.group(1))] = named.group(2).strip()
@@ -213,6 +217,11 @@ def parse_log(path):
             if tick in samples or (samples and tick < max(samples)):
                 # a new game (the next variant's): only the last is compared
                 samples = {}
+            # Gather occurs between reports, without an exact event tick.
+            # Retain the interval annotation without changing any samples.
+            if gathered and samples:
+                sample["gathered"] = sorted(gathered)
+            gathered.clear()
             samples[tick] = sample
     return samples, names, errors
 
@@ -350,6 +359,8 @@ def drift_summary(samples, skip_seconds):
     total_apart = 0
     total = 0.0
     largest = 0.0
+    gather_intervals = []
+    largest_without_gather = None
     seconds = []
     for tick in sorted(samples):
         sample = samples[tick]
@@ -365,12 +376,18 @@ def drift_summary(samples, skip_seconds):
         total_apart += apart
         total += mean * count
         largest = max(largest, top)
+        if sample.get("gathered"):
+            gather_intervals.append(dict(end_tick=tick, players=sample["gathered"], largest=top))
+        else:
+            largest_without_gather = max(largest_without_gather or 0.0, top)
         seconds.append((tick, count, apart))
     return {
         "samples": total_samples,
         "apart": total_apart,
         "mean": total / total_samples if total_samples else 0.0,
         "largest": largest,
+        "gather_intervals": gather_intervals,
+        "largest_without_gather": largest_without_gather,
         "seconds": seconds,
     }
 
@@ -449,6 +466,10 @@ def prepare_copy(work, name, executable, data_root, wrapper=""):
     bin_folder = folder / "bin"
     data = folder / "data"
     saves = folder / "saves"
+    # Retained data and binaries can be from a different build. Never mix
+    # their contents with new inputs or remove a previous run to make room.
+    if os.name == "nt" and any(os.path.lexists(path) for path in (bin_folder, data)):
+        raise SystemExit(f"net_compare: use a fresh work folder; {folder} contains prior runtime or map data")
     for path in (folder, bin_folder, data, saves):
         if os.name == "nt" and (path.is_symlink() or getattr(path, "is_junction", lambda: False)()):
             raise SystemExit(f"net_compare: use a fresh work folder; {path} is a link")
@@ -784,7 +805,7 @@ _jobs = threading.RLock()
 class ResourceWatch:
     def __init__(self, cwd, operation):
         self.lease = intensive_lease(operation)
-        self.graphics = operation != "build"
+        self.graphics = operation not in ("build", "headless multiplayer")
         self.update_smoke = operation == "update smoke"
         self.min_vram = None
         destination = Path(cwd or ".").resolve()
@@ -1119,6 +1140,12 @@ def describe(result):
         share = summary["apart"] / summary["samples"] if summary["samples"] else 0.0
         lines.append(f"  drift: {summary['apart']} of {summary['samples']} ticks apart ({share:.1%}), mean "
                      f"{summary['mean']:.6f}, largest {summary['largest']:.6f} world units")
+        if summary.get("gather_intervals"):
+            count = len(summary["gather_intervals"])
+            other = summary["largest_without_gather"]
+            peak = "unavailable" if other is None else f"{other:.6f}"
+            lines.append(f"  host gathered players in {count} intervals included above, "
+                         f"largest drift in remaining intervals {peak}")
     if "client_corrections" in result:
         lines.append(f"  client corrections: {result['client_corrections']}")
     for problem in result["problems"]:
@@ -1285,7 +1312,10 @@ def play_all(args, tolerances):
     # too many for a /tmp in memory)
     work = Path(args.work or ROOT / "build" / "net_compare" / time.strftime("%Y%m%d-%H%M%S"))
     temporary = args.work is None and not work.exists()
-    with qa_batch(work, "multiplayer"):
+    # Plain local comparisons force both SDL dummy video and the null
+    # renderer. Wrappers and custom environments can override those defaults.
+    graphical = args.window or args.a_wrapper or args.b_wrapper or args.a_env or args.b_env
+    with qa_batch(work, "multiplayer" if graphical else "headless multiplayer"):
         work.mkdir(parents=True, exist_ok=True)
         with prepared_copies(work, args) as copies:
             return play_copies(work, temporary, copies, args, tolerances)
