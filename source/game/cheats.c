@@ -139,6 +139,7 @@ void cheats_dispose(
 }
 
 static long forge_selection = NONE;
+static long forge_pending_definition = NONE;
 static long forge_last_copy = NONE;
 static long forge_copies[MAXIMUM_OBJECTS_PER_MAP];
 
@@ -199,6 +200,7 @@ void cheats_forge_reset(void)
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 	cheats_forge_grab_cancel();
 #endif
+	forge_pending_definition = NONE;
 	forge_selection = NONE;
 	forge_last_copy = NONE;
 	forge_last_move.object_index = NONE;
@@ -825,6 +827,31 @@ short cheats_forge_catalog(long group, long *definitions, short capacity)
 		if (forge_catalog_definition_allowed(definition_index, group))
 			definitions[count++] = definition_index;
 	return count;
+}
+
+void cheats_forge_catalog_select(long definition_index)
+{
+	forge_pending_definition = definition_index;
+}
+
+boolean cheats_forge_catalog_pending(boolean click)
+{
+	boolean previous;
+	if (forge_pending_definition == NONE)
+		return FALSE;
+	if (!click)
+		return TRUE;
+	previous = terminal_command_running;
+	terminal_command_running = TRUE;
+	if (cheats_forge_catalog_place(forge_pending_definition))
+	{
+		forge_pending_definition = NONE;
+		hud_print_notice(0, "Placed at your crosshair");
+	}
+	else
+		hud_print_notice(0, "Aim at clear, level ground and click again");
+	terminal_command_running = previous;
+	return TRUE;
 }
 
 boolean cheats_forge_catalog_place(long definition_index)

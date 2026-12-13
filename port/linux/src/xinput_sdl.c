@@ -3613,13 +3613,13 @@ static void debug_camera_update(const struct platform_input_state *input, BOOL b
 	debug_cam_up = !blocked && input->keys[SDL_SCANCODE_R] != 0;
 	debug_cam_down = !blocked && input->keys[SDL_SCANCODE_F] != 0;
 	forge_tools_key = !blocked && input->keys[SDL_SCANCODE_F5];
-	forge_browser_key = !blocked && input->keys[SDL_SCANCODE_E];
+	forge_browser_key = !blocked && (input->keys[SDL_SCANCODE_E] ||
+		(!input->mouse_released && input->mouse_buttons[SDL_BUTTON_RIGHT]));
 	forge_flight_key = !blocked && ((input->keys[SDL_SCANCODE_M] &&
 		!input->keys[SDL_SCANCODE_LALT] && !input->keys[SDL_SCANCODE_RALT]) || input->keys[SDL_SCANCODE_F7] ||
 		input->keys[SDL_SCANCODE_F4] || input->keys[SDL_SCANCODE_F8]);
 	forge_grab_key = !blocked && !input->mouse_released && input->mouse_buttons[SDL_BUTTON_LEFT];
-	forge_rotate_key = !blocked && (input->keys[SDL_SCANCODE_R] ||
-		(!input->mouse_released && input->mouse_buttons[SDL_BUTTON_RIGHT]));
+	forge_rotate_key = !blocked && input->keys[SDL_SCANCODE_R];
 	forge_thrust = !blocked && (input->keys[SDL_SCANCODE_LSHIFT] || input->keys[SDL_SCANCODE_RSHIFT]);
 	forge_vertical_input = blocked ? 0 : !!input->keys[SDL_SCANCODE_SPACE] -
 		!!(input->keys[SDL_SCANCODE_LCTRL] || input->keys[SDL_SCANCODE_RCTRL] || input->keys[SDL_SCANCODE_C]);

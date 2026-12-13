@@ -949,8 +949,8 @@ void director_toggle_forge_flight(void)
 		if (forge_monitor_biped != NONE && biped_definition_get(forge_monitor_biped)->object.model.index == NONE)
 			forge_monitor_biped = NONE;
 		hud_print_notice(0, forge_monitor_biped != NONE ?
-			"Monitor  |  E / X: browser  |  Click / A: grab or drop" :
-			"Forge flight  |  E / X: browser  |  Click / A: grab or drop");
+			"Monitor | RMB / E / X: objects | Click / A: grab | R: rotate" :
+			"Forge flight | RMB / E / X: objects | Click / A: grab | R: rotate");
 	}
 }
 

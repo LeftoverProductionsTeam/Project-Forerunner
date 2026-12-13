@@ -83,6 +83,8 @@ boolean cheat_forge_pick(void);
 long cheat_forge_place(void);
 short cheats_forge_catalog(long group, long *definitions, short capacity);
 boolean cheats_forge_catalog_place(long definition_index);
+void cheats_forge_catalog_select(long definition_index);
+boolean cheats_forge_catalog_pending(boolean click);
 long cheats_forge_selection(void);
 boolean cheat_forge_undo(void);
 boolean cheat_forge_remove_selected(void);

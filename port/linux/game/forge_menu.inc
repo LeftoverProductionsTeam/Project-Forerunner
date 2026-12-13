@@ -86,10 +86,12 @@ static struct
 	char const *message;
 	unsigned int held, repeat_held;
 	unsigned long repeat_time;
+	float prompt_starts[2], prompt_ends[2];
 	float tab_starts[NUMBER_OF_FORGE_SIDE_TABS], tab_ends[NUMBER_OF_FORGE_SIDE_TABS];
 } forge_side;
 
 static boolean forge_side_requested;
+static boolean forge_wait_for_release;
 static boolean forge_side_f5_held;
 static boolean forge_side_f5_consumed;
 
@@ -135,6 +137,7 @@ static void forge_side_open(void)
 
 	if (!ui_overlay_available() || guide_active())
 		return;
+	cheats_forge_catalog_select(NONE);
 	forge_side_tab_go(pc_menu_forge_guest_offered() ? _forge_side_properties : _forge_side_objects);
 	for (category = 0; category < NUMBEROF(forge_side_categories); category++)
 		forge_side.counts[category] = cheats_forge_catalog(forge_side_categories[category].group,
@@ -181,7 +184,7 @@ static void forge_side_back(void)
 		forge_side_close();
 }
 
-static void forge_side_choose(void)
+static void forge_side_choose(boolean pointer)
 {
 	short row = forge_side.row;
 	char const *action;
@@ -203,6 +206,21 @@ static void forge_side_choose(void)
 		{
 			boolean old_terminal_state = terminal_command_running;
 			boolean placed;
+			if (pointer)
+			{
+				if (!director_forge_flight_active(0))
+					director_toggle_forge_flight();
+				if (!director_forge_flight_active(0))
+				{
+					forge_side.message = "Enter Monitor mode to place with the mouse.";
+					return;
+				}
+				cheats_forge_catalog_select(forge_side.catalog[row]);
+				forge_wait_for_release = TRUE;
+				forge_side_close();
+				hud_print_notice(0, "Aim and left-click to place | Right-click for objects");
+				return;
+			}
 			terminal_command_running = TRUE;
 			placed = cheats_forge_catalog_place(forge_side.catalog[row]);
 			terminal_command_running = old_terminal_state;
@@ -305,7 +323,7 @@ static void forge_side_process(void)
 		forge_side_step((pressed & (GUIDE_INPUT_UP | GUIDE_INPUT_LEFT_TRIGGER) ? -1 : 1) *
 			(pressed & (GUIDE_INPUT_LEFT_TRIGGER | GUIDE_INPUT_RIGHT_TRIGGER) ? FORGE_SIDE_ROWS : 1));
 	else if (pressed & GUIDE_INPUT_A)
-		forge_side_choose();
+		forge_side_choose(FALSE);
 }
 
 static char const *forge_side_tag_name(long definition, char *text, short capacity)
@@ -408,7 +426,7 @@ static void forge_side_render(void)
 		if (forge_side.tab == _forge_side_objects)
 			detail = pc_menu_forge_guest_offered() ? "Object catalog is available to the host." :
 				forge_side.category == NONE ? "Select a category." :
-				count ? "Place on clear ground at the crosshair." : "No compatible objects in this map.";
+				count ? "Select, then click on clear ground." : "No compatible objects in this map.";
 		else if (forge_side.tab == _forge_side_properties)
 			detail = "Select an object at the crosshair.";
 		else if (forge_side.tab == _forge_side_layouts)
@@ -424,7 +442,8 @@ static void forge_side_render(void)
 	}
 	else if (forge_side.confirming)
 		prompts[0].word = "CONFIRM";
-	ui_style_prompts(FORGE_SIDE_RIGHT, FORGE_SIDE_PROMPTS_Y, 13.f, prompts, NUMBEROF(prompts), NULL, NULL);
+	ui_style_prompts(FORGE_SIDE_RIGHT, FORGE_SIDE_PROMPTS_Y, 13.f, prompts, NUMBEROF(prompts),
+		forge_side.prompt_starts, forge_side.prompt_ends);
 	ui_style_theme(previous_theme);
 	ui_overlay_layer(0);
 }
@@ -440,6 +459,14 @@ static void forge_side_pointer(struct halo_ui_pointer const *pointer)
 		forge_side_step((short)-pointer->wheel_steps);
 	else if (pointer->left_clicks)
 	{
+		if (y >= FORGE_SIDE_PROMPTS_Y - 2 && y < FORGE_SIDE_PROMPTS_Y + 16)
+		{
+			if (pointer->click_x >= forge_side.prompt_starts[0] && pointer->click_x < forge_side.prompt_ends[0])
+				forge_side_choose(TRUE);
+			else if (pointer->click_x >= forge_side.prompt_starts[1] && pointer->click_x < forge_side.prompt_ends[1])
+				forge_side_back();
+			return;
+		}
 		if (y >= FORGE_SIDE_TABS_Y && y < FORGE_SIDE_TABS_Y + FORGE_SIDE_TABS_HEIGHT)
 		{
 			for (tab = 0; tab < NUMBER_OF_FORGE_SIDE_TABS; tab++)
@@ -458,7 +485,7 @@ static void forge_side_pointer(struct halo_ui_pointer const *pointer)
 			if (forge_side.row != forge_side.first + clicked_row)
 				forge_side.confirming = FALSE;
 			forge_side.row = forge_side.first + clicked_row;
-			forge_side_choose();
+			forge_side_choose(TRUE);
 		}
 	}
 }

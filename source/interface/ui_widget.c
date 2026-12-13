@@ -11087,8 +11087,17 @@ void process_ui_widgets(
 			tools_key_down = 0;
 #endif
 		halo_linux_forge_edit_keys(&grab_key_down, &rotate_key_down, &browse_key_down);
+#ifdef HALO_GUIDE
+		if (forge_wait_for_release)
+		{
+			forge_wait_for_release = grab_key_down != 0;
+			grab_key_down = 0;
+		}
+#endif
 		if (director_forge_flight_active(0))
 			tools_key_down |= browse_key_down;
+		else
+			cheats_forge_catalog_select(NONE);
 		if (input_has_gamepad(0) && network_game_forge_hosting())
 		{
 			struct gamepad_state const *pad = input_get_gamepad_state(0);
@@ -11122,7 +11131,8 @@ void process_ui_widgets(
 				ui_widget_load_by_name_or_tag(forge_tools_screen, NONE, NULL, 0, NONE, NONE, 0);
 #endif
 			}
-			else if (director_forge_flight_active(0))
+			else if (director_forge_flight_active(0) &&
+				!cheats_forge_catalog_pending(grab_key_down && !grab_key_was_down))
 				cheats_forge_grab_input(grab_key_down && !grab_key_was_down, rotate_key_down && !rotate_key_was_down);
 		}
 		else
