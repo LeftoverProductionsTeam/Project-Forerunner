@@ -542,14 +542,17 @@ for these optional fields and end-to-end custom multiplayer are open.
 
 #### Private runtime handoff for Windows x64
 
-Win64 5298634eefe6885dafd593fde9877c33a56c68bc
-SHA-256 efe96b4fe86bfb1c779130e5253d42af9dd115f0b07df4544695d9b3ed44d6e8.
+Win64 64ddd60bbe17a78de333b2777dc26c91e1bd28b2
+SHA-256 095f807f4dcf80f4ec7309d5b79ebaf3443eb3096d8bcc2a4377fb2433e7ddd7.
+Launch `Latest/forerunner.exe`. The Windows updater also keeps an identical
+hidden `Latest/halo.exe` for existing shortcuts and Spark discovery.
+The private launcher starts `forerunner.exe` from its isolated stage.
 The [manifest](docs/forerunner/private-extraction.json) pins the engine,
 SDL, OpenXR loader, development OpenRemix, notices, UI and default trial.
 Latest has the same executable and its existing different OpenRemix DLL.
 The trial is the two-terminal c0837526 / 3ebc17a6 export. Latest retains
 its installed maps. No Spark executable was replaced.
-The local folder build/private-runtime-5298634ee contains capabilities.json
+The local folder build/private-runtime-64ddd60bb contains capabilities.json
 and authoring.json with 34 features, 23 map requirements, 373 map functions
 and 562 settings. Both binaries returned identical catalogs.
 

@@ -207,6 +207,44 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert any(item.get("choices") for item in settings.values())
 
 
+def test_windows_playtest_executable_names(tmp_path, monkeypatch):
+    import stat
+    import forerunner_playtest as p
+
+    current, build = tmp_path / "Latest", tmp_path / "build"
+    stage = build / "stage"
+    current.mkdir()
+    stage.mkdir(parents=True)
+    for name in ("halo.exe", "SDL3.dll", "config.toml"):
+        (current / name).write_bytes(b"original")
+    monkeypatch.setattr(p, "close_playtest", lambda *args: None)
+
+    def install(data):
+        binary = stage / "halo.exe"
+        binary.write_bytes(data)
+        p.install_payload(tmp_path, build, current, stage, {"halo.exe": p.file_checksum(binary)})
+
+    install(b"first")
+    install(b"second")
+    replace = os.replace
+
+    def locked(src, dest):
+        if dest.name == "forerunner.exe":
+            raise PermissionError("locked")
+        replace(src, dest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", locked)
+        with pytest.raises(PermissionError, match="locked"):
+            install(b"failed")
+    game, legacy = current / "forerunner.exe", current / "halo.exe"
+    assert game.read_bytes() == legacy.read_bytes() == b"second"
+    assert (current / "config.toml").read_bytes() == b"original"
+    if os.name == "nt":
+        assert legacy.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN
+        assert not game.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN
+
+
 def test_owner_export_pins_runtime_without_requiring_default_map(tmp_path, monkeypatch):
     import forerunner_playtest as p
     import spark_runtime
@@ -235,6 +273,7 @@ def test_owner_export_pins_runtime_without_requiring_default_map(tmp_path, monke
     p.launch_private_extraction(tmp_path, manifest, mode)
     args, options = run[0]
     assert args[2]["runtime"] == tmp_path / "runtime"
+    assert args[1]["runtime"] == "forerunner.exe"
     assert args[2]["map"] == cache and args[2]["mode"] == mode
     assert args[4]["runtimeRevision"] == pins["runtimeRevision"]
     assert not options["pinned_trial"] and "sparkRevision" not in args[4]
