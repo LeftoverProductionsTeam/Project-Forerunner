@@ -488,12 +488,35 @@ static boolean spark_map_matches(char const *path, short version, boolean campai
 		buffer[0x60] == (campaign ? 0 : 1) && !buffer[0x61];
 	if (valid)
 	{
-		mcc_sha256_begin(&hash);
-		mcc_sha256_add(&hash, buffer, (int)read);
-		while ((read = fread(buffer, 1, sizeof(buffer), file)) > 0)
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+		extern void *posix_mcc_hash_begin(void **provider);
+		extern int posix_mcc_hash_add(void *hash, unsigned char *bytes, int length);
+		extern int posix_mcc_hash_end(void *provider, void *hash, unsigned char *digest);
+		void *provider = NULL;
+		void *native = posix_mcc_hash_begin(&provider);
+		if (native)
+		{
+			do
+			{
+				valid = posix_mcc_hash_add(native, buffer, (int)read);
+			} while (valid && (read = fread(buffer, 1, sizeof(buffer), file)) > 0);
+			valid = posix_mcc_hash_end(provider, native, digest) && valid && !ferror(file);
+			if (!valid)
+			{
+				fclose(file);
+				return FALSE;
+			}
+		}
+		else
+#endif
+		{
+			mcc_sha256_begin(&hash);
 			mcc_sha256_add(&hash, buffer, (int)read);
-		valid = !ferror(file);
-		mcc_sha256_end(&hash, digest);
+			while ((read = fread(buffer, 1, sizeof(buffer), file)) > 0)
+				mcc_sha256_add(&hash, buffer, (int)read);
+			valid = !ferror(file);
+			mcc_sha256_end(&hash, digest);
+		}
 		for (index = 0; index < sizeof(digest); index++)
 		{
 			actual[index * 2] = hex[digest[index] >> 4];

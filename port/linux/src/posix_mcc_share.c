@@ -23,6 +23,37 @@ build's pointers, which this build's Xbox addresses are not) */
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+#include <bcrypt.h>
+
+/* Keep file I/O in the caller: catalog paths may use the emulated drive.
+ * Use Windows' CPU dispatch for large, synchronous Spark receipt checks. */
+void *posix_mcc_hash_begin(void **provider)
+{
+    BCRYPT_HASH_HANDLE hash = NULL;
+    if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(provider, BCRYPT_SHA256_ALGORITHM, NULL, 0)))
+        return NULL;
+    if (!BCRYPT_SUCCESS(BCryptCreateHash(*provider, &hash, NULL, 0, NULL, 0, 0)))
+    {
+        BCryptCloseAlgorithmProvider(*provider, 0);
+        return NULL;
+    }
+    return hash;
+}
+
+int posix_mcc_hash_add(void *hash, unsigned char *bytes, int length)
+{
+    return BCRYPT_SUCCESS(BCryptHashData(hash, bytes, length, 0));
+}
+
+int posix_mcc_hash_end(void *provider, void *hash, unsigned char *digest)
+{
+    int ok = BCRYPT_SUCCESS(BCryptFinishHash(hash, digest, 32, 0));
+    BCryptDestroyHash(hash);
+    BCryptCloseAlgorithmProvider(provider, 0);
+    return ok;
+}
+#endif
 #include <io.h>
 #include <fcntl.h>
 #include <stdint.h>

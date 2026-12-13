@@ -122,6 +122,17 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     for field in ("rules", "events", "actions", "conditions"):
         sidecar.write_text(json.dumps(dict(mode, **{field: []})))
         check(3, "Compile events")
+    # Include the header, two complete stream chunks and a final short read.
+    large = header + bytes(2 * 32768 + 13)
+    cache.write_bytes(large)
+    sidecar.write_text(json.dumps(dict(mode, cacheSha256=hashlib.sha256(large).hexdigest())))
+    check(0)
+    for offset in (42, 32768, len(large) - 1):
+        changed = large.copy()
+        changed[offset] ^= 1
+        cache.write_bytes(changed)
+        check(3, "map mismatch")
+    cache.write_bytes(header)
     custom = dict(mode, mode="pat.Relay-01", runtimeMode="firefight",
                   requiredNativeFeatures=["mode.identity.v1"],
                   requiredMapFunctions=["sleep_until", "volume_test_objects", "vehicle_hover"])
