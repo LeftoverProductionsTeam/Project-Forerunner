@@ -458,7 +458,7 @@ hash changes. A local build may differ from its reported base commit.
 | Objects, equipment, vehicles and VR | Supply native object definitions, seats, animation graphs, biped hands, reload, support, holster and world grip markers. | Omitted overrides keep runtime defaults. Hardware tracking and replication require separate checks. |
 | Encounters and factions | Author teams, squads, starts, patrols and commands. Use `ai_allegiance`, `ai_place` and native encounter conditions. | Extraction vacant rosters have multiplayer ownership rules. Do not remap unrelated campaign encounters. |
 | Rules, objectives and campaigns | Combine scenario globals, scripts, `sleep_until`, `volume_test_objects`, nav points, cinematics and `game_save`. | Use an existing mode envelope. A new label cannot register a network game type or guarantee checkpoint replication. |
-| Terminals, HUD and economy | Bind native controls, groups, squad scripts and HUD messages. Use `forerunner_squad_01_begin`, `extraction_squad_01_ready`, completion and abort bindings described below. | The unified terminal, Field Kit, reserve limits, banking and rewards are Extraction logic. Host and peers share fixed supply products and prices. Private preflight rejects `extractionSupplySchemaVersion`, `extractionSupply` and `extractionSupplyOffers` until supported together. |
+| Terminals, HUD and economy | Bind native controls, groups, squad scripts and HUD messages. Use `forerunner_squad_01_begin`, `extraction_squad_01_ready`, completion and abort bindings described below. | The unified terminal, Field Kit, reserve limits, banking and rewards are Extraction logic. For MCC13 regional stores see [Faction supply](#faction-supply). Older builds only support the fixed catalog. |
 | Aircraft | Bind command lists or recordings, `vehicle_hover`, `vehicle_test_seat` and `vehicle_unload`. Author transfer zones and seat access. | Hover capability does not certify clearance. Cargo routes do not provide paid passenger booking or refunds. |
 | Forge, Machinima, Firefight and Zombie Survival | Use supported HMV operations, camera scripts and authored encounters in their existing contexts. | Local edits and camera playback do not create replicated rules. Keep native wave controllers separate from scripted spawning. |
 | Servers and persistence | Configure the host independently. Use existing session, membership and settlement checks. | Maps cannot grant authentication, change protocol support or bypass reconnect and reward ownership checks. |
@@ -468,6 +468,41 @@ The entire receipt `runtimeSettings` object for campaign and multiplayer is
 For extraction also include `"game.extraction":true`. Extra settings fail
 validation. Recompile changed tags or scripts in Spark and relaunch the
 matching pair using the same executable.
+
+#### Faction supply
+
+Windows64 development discovery advertises `extraction.supply.v1` under
+`regional_extraction`. Require this on new exports. The runtime also accepts
+Spark's existing schema v1 tables without the feature string. Use matching
+host and peer builds and identical cache and mode files. The older private
+061c08b43e launcher predates this feature. Keep using the normal private
+Spark export path with the updated development executable.
+
+Use Spark's native faction supply editor and compiled MCC13 regional
+Extraction export. The runtime reads `extractionSupplySchemaVersion` 1,
+`extractionSupply` and `extractionSupplyOffers`. Omit all three and the
+requirement to retain the original three products. With tables, only
+configured factions have stores. Each unsc or cov route has 1–32 distinct
+offers in export order. Each offer binds faction, class (weap, eqip, vehi),
+canonical lower-case tagPath, compiled tagId and integer price 1–1,000,000.
+The host resolves the same list for the HQ terminal and Field Kit, including
+the guest HUD. Weapon rows can use the existing HUD icon atlas.
+
+Bind the faction's supply_*_delivery list, BSP, drop_zone, in, release,
+out and cargo flags, delivered and aborted groups, dispatch and cancel scripts
+and busy boolean using the existing native supply names. Spark supplies the
+indices and position. The requested release point must stay within 0.75 per
+axis of cargo, inside the drop zone and 0.05–1.6 above native ground.
+Actual placement must stay in the zone. This is cargo only. The release
+signal starts one placement and debit attempt. Failed placement or debit
+does not leave a free item. Aborting before release incurs no charge.
+
+Pair validation checks receipt shape, prices, factions and cache identity.
+Map binding checks the native names, indices, BSP and tags. A mismatch
+disables the affected store and logs the faction, plus the row and path
+on a tag mismatch. Re-export the paired cache and mode rather than reusing
+a sidecar after recompiling. Automated receipt and native order tests passed.
+A full editor export through two-player purchase and collection is open.
 
 #### Private runtime handoff for Windows x64
 

@@ -611,6 +611,100 @@ static boolean spark_regional_extraction_pools(struct server_json_document const
 	return TRUE;
 }
 
+static short spark_supply_faction(struct server_json_document const *json, int row)
+{
+	char name[8];
+	if (!server_json_get_string(json, server_json_member(json, row, "faction"), name, sizeof(name))) return -1;
+	return !strcmp(name, "unsc") ? 0 : !strcmp(name, "cov") ? 1 : -1;
+}
+
+/* Spark native_factions.rs exports flat, ordered offers keyed by faction.
+ * Keep receipt data separate from the loaded native tags until map bind. */
+static wchar_t const *spark_supply_stores(struct server_json_document const *json, struct extraction_pool_map *map)
+{
+	struct extraction_store stores[2] = {0};
+	int routes = server_json_member(json, 0, "extractionSupply");
+	int offers = server_json_member(json, 0, "extractionSupplyOffers");
+	int version = server_json_member(json, 0, "extractionSupplySchemaVersion");
+	int i, row, side, j;
+	double value;
+	if (version < 0 && routes < 0 && offers < 0) return NULL;
+	if (!server_json_get_number(json, version, &value) || value != 1 ||
+		routes < 0 || offers < 0 || json->tokens[routes].type != _server_json_array ||
+		json->tokens[offers].type != _server_json_array || json->tokens[routes].size < 1 ||
+		json->tokens[routes].size > 2 || json->tokens[offers].size > 2 * EXTRACTION_STORE_LIMIT)
+		return L"Expected Spark supply v1 routes and offers";
+	for (i = 0; (row = server_json_element(json, routes, i)) >= 0; i++)
+	{
+		struct extraction_store *store;
+		int position = server_json_member(json, row, "position");
+		side = spark_supply_faction(json, row);
+		if (side < 0 || stores[side].count) return L"Expected unique unsc or cov supply route";
+		store = &stores[side];
+		store->count = -1;
+		if (json->tokens[row].size != 11 || position < 0 || json->tokens[position].type != _server_json_array ||
+			json->tokens[position].size != 3 ||
+			!spark_pool_row(json, server_json_member(json, row, "bsp"), 32, &store->bsp) ||
+			!spark_pool_row(json, server_json_member(json, row, "route"), 32767, &store->route) ||
+			!spark_pool_row(json, server_json_member(json, row, "zone"), 32767, &store->zone) ||
+			!spark_pool_row(json, server_json_member(json, row, "approach"), 32767, &store->approach) ||
+			!spark_pool_row(json, server_json_member(json, row, "release"), 32767, &store->release) ||
+			!spark_pool_row(json, server_json_member(json, row, "departure"), 32767, &store->departure) ||
+			!spark_pool_row(json, server_json_member(json, row, "cargo"), 32767, &store->cargo) ||
+			!spark_pool_row(json, server_json_member(json, row, "successGroup"), 32767, &store->delivered) ||
+			!spark_pool_row(json, server_json_member(json, row, "abortGroup"), 32767, &store->aborted) ||
+			store->delivered == store->aborted) return L"Invalid supply route indices or delivery groups";
+		for (j = 0; j < 3; j++)
+		{
+			if (!server_json_get_number(json, server_json_element(json, position, j), &value) ||
+				!(value >= -8192 && value <= 8192)) return L"Invalid supply delivery position";
+			store->position[j] = (float)value;
+		}
+	}
+	for (i = 0; (row = server_json_element(json, offers, i)) >= 0; i++)
+	{
+		struct extraction_store *store;
+		char *path, *kind;
+		int n;
+		side = spark_supply_faction(json, row);
+		if (side < 0 || !stores[side].count) return L"Supply offer needs a matching route";
+		store = &stores[side];
+		n = store->count < 0 ? 0 : store->count;
+		if (n >= EXTRACTION_STORE_LIMIT) return L"Maximum 32 offers per faction";
+		path = store->offers[n].path;
+		kind = store->offers[n].kind;
+		if (json->tokens[row].size != 5 ||
+			!server_json_get_string(json, server_json_member(json, row, "class"), kind, 5) ||
+			(strcmp(kind,"weap") && strcmp(kind,"eqip") && strcmp(kind,"vehi")) ||
+			!server_json_get_string(json, server_json_member(json, row, "tagPath"), path, 256) ||
+			!path[0] || path[0]=='/' || path[strlen(path)-1]=='/' || strstr(path,"//") || strstr(path,"..") ||
+			strpbrk(path,"\\:ABCDEFGHIJKLMNOPQRSTUVWXYZ") ||
+			!server_json_get_number(json, server_json_member(json, row, "tagId"), &value) ||
+			!(value >= 0 && value < 4294967295.0) || value != (unsigned long)value)
+			return L"Invalid supply class, native tag ID or path";
+		store->offers[n].id = (unsigned long)value;
+		for (j = 0; path[j]; j++)
+			if (path[j] == '/') path[j] = '\\';
+			else if ((unsigned char)path[j] < 32) return L"Invalid supply tag path";
+		for (j = 0; j < n; j++)
+			if (store->offers[j].id == store->offers[n].id ||
+				(!strcmp(store->offers[j].kind, kind) && !strcmp(store->offers[j].path, path)))
+				return L"Duplicate supply offer";
+		if (!server_json_get_number(json, server_json_member(json, row, "price"), &value) ||
+			!(value >= 1 && value <= 1000000) || value != (unsigned long)value)
+			return L"Supply price must be 1 to 1000000 whole credits";
+		store->offers[n].price = (unsigned long)value;
+		store->count = n + 1;
+	}
+	if (stores[0].count < 0 || stores[1].count < 0) return L"Supply route needs at least one offer";
+	if (map)
+	{
+		memcpy(map->stores, stores, sizeof(stores));
+		map->custom_stores = TRUE;
+	}
+	return NULL;
+}
+
 static wchar_t const *spark_mode_description(struct server_json_document const *json,
 	char const *path, char const *base, short version, boolean campaign, short *play_mode,
 	struct extraction_pool_map *pools, char *validated_mode)
@@ -623,6 +717,7 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	int index, token, enabled;
 	int pool_token = server_json_member(json, 0, "extractionPools");
 	boolean extraction, scripted, regional = FALSE, regional_feature = FALSE, pools_feature = FALSE;
+	boolean store_feature = FALSE;
 	wchar_t const *label;
 
 	if (!server_json_get_number(json, server_json_member(json, 0, "schemaVersion"), &schema) || schema != 1 ||
@@ -641,13 +736,6 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		settings < 0 || json->tokens[settings].type != _server_json_object)
 		return L"Invalid Spark\r\nmap metadata";
 
-	/* The current host and peers share fixed product indices. Never certify
-	 * a private export that would silently substitute products or prices. */
-	if (validated_mode && (server_json_member(json, 0, "extractionSupplySchemaVersion") >= 0 ||
-		server_json_member(json, 0, "extractionSupply") >= 0 ||
-		server_json_member(json, 0, "extractionSupplyOffers") >= 0))
-		return L"Fixed supply catalog. Remove custom supply overrides or use a compatible host and client.";
-
 	extraction = !strcmp(mode, "extraction");
 #if HALO_MCC && defined(HALO_64BIT)
 #ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
@@ -657,6 +745,10 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		config_boolean("debug.independent_regional_bsp") && !config_boolean("network.online");
 #endif
 #endif
+	if (!regional && (server_json_member(json, 0, "extractionSupplySchemaVersion") >= 0 ||
+		server_json_member(json, 0, "extractionSupply") >= 0 ||
+		server_json_member(json, 0, "extractionSupplyOffers") >= 0))
+		return L"Fixed supply catalog. Custom offers require regional Extraction.";
 	scripted = extraction || !strcmp(mode, "firefight") || !strcmp(mode, "zombieSurvival");
 	if (json->tokens[settings].size != (extraction ? 2 : scripted ? 1 : 0))
 		return L"Unsupported Spark\r\nmode settings";
@@ -692,6 +784,12 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			!strcmp(value, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE)))
 			continue;
 #endif
+		if (regional && !strcmp(value, "extraction.supply.v1"))
+		{
+			if (store_feature) return L"Duplicate Spark supply requirement";
+			store_feature = TRUE;
+			continue;
+		}
 		if (regional && !strcmp(value, "extraction.megaworld.v1"))
 		{
 			regional_feature = TRUE;
@@ -723,6 +821,13 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	if ((pools_feature != 0) != (pool_token >= 0) ||
 		(pools_feature && !spark_regional_extraction_pools(json, pool_token, pools, pools_feature == 2)))
 		return L"Invalid Spark\r\nExtraction pools";
+	if (regional)
+	{
+		if (store_feature && server_json_member(json, 0, "extractionSupplySchemaVersion") < 0)
+			return L"Missing required Spark supply v1 tables";
+		wchar_t const *error = spark_supply_stores(json, pools);
+		if (error) return error;
+	}
 	if (!spark_map_matches(path, version, campaign, expected, validated_mode != NULL))
 		return L"Spark metadata\r\nmap mismatch";
 	/* Offline receipt validation precedes catalog and bank initialization. */
@@ -848,11 +953,10 @@ short ui_map_list_spark_read_pools(char const *path, struct extraction_pool_map 
 	wchar_t description[1] = {0};
 	short mode;
 
-	if (pools)
-		pools->region_count = 0;
+	if (pools) memset(pools, 0, sizeof(*pools));
 	mode = ui_map_list_spark_read(path, MCC_CACHE_VERSION, FALSE, description, NUMBEROF(description), pools, NULL);
 	if (pools && mode != _ui_map_mode_regional_extraction)
-		pools->region_count = 0;
+		memset(pools, 0, sizeof(*pools));
 	return mode;
 #else
 	(void)path;

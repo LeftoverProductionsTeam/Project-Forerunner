@@ -27,8 +27,21 @@ struct extraction_pool_region
 };
 
 /* Zero-based compiled scenario rows, with logical regions independent of BSPs. */
+enum { EXTRACTION_STORE_LIMIT = 32 };
+struct extraction_store
+{
+	short count, bsp, zone, cargo, delivered, aborted, approach, release, departure, route;
+	float position[3];
+	struct {
+		char path[256], kind[5];
+		unsigned long price, id;
+	} offers[EXTRACTION_STORE_LIMIT];
+};
+
 struct extraction_pool_map
 {
+	boolean custom_stores;
+	struct extraction_store stores[2];
 	short region_count;
 	short weapon_rows[EXTRACTION_POOL_ROWS_MAXIMUM];
 	short vehicle_rows[EXTRACTION_POOL_ROWS_MAXIMUM];
@@ -145,7 +158,9 @@ struct extraction_terminal_view
 	char const *field_objective;
 	boolean supply_available, supply_pending, supply_owned;
 	char const *supply_status;
-	long supply_rocket_definition;
+	short supply_count;
+	struct extraction_supply_product const *products;
+	long supply_icons[EXTRACTION_STORE_LIMIT];
 	char primary[48], secondary[48];
 	short report_pages, squad_count, selected_squad;
 	short squads[EXTRACTION_TERMINAL_SQUADS];

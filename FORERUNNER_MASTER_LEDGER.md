@@ -48,8 +48,10 @@ multiplayer progression remain open. Preserve the earlier evidence below.
 exposes 373 HaloScript entries, 21 scoped requirements and 562 settings
 (53 with choices) on development executable
 `a58f915f8d21dade568355d2b83fb201c4f046155fc40b18518bdb6c95196110`.
-18 discovery and preflight tests passed. Fixed supply indices still prevent
-custom catalogs. On c0837526 / 3ebc17a6, menu Extraction in
+18 discovery and preflight tests passed. That build predates custom stores.
+[The development store implementation](SPARK_INTEGRATION_CONTRACT.md#faction-supply)
+passed native order and validation tests. Live Spark-authored store delivery
+to a guest remains open. On c0837526 / 3ebc17a6, menu Extraction in
 `playtest-data/private-spark/c0837526cf79-3ebc17a64c9e-a58f915f8d21/private-spark-9rz_he48`
 gave both local players faction HQ guidance, held mask 0x801 at tick 150
 and retained full vitals at tick 330. Separate loopback host and guest

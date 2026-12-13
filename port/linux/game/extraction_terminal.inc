@@ -117,7 +117,7 @@ static void extraction_icons_build(void)
 	if (extraction_icons.serial < 0x50000000) extraction_icons.serial = 0x50000000;
 	extraction_icons.count = 0;
 	memset(extraction_icons.pixels, 0, sizeof(extraction_icons.pixels));
-	for (slot = -2; slot <= view->count + view->report_pages + view->carried.count; slot++)
+	for (slot = -2; slot < view->count + view->report_pages + view->carried.count + view->supply_count; slot++)
 	{
 		int report_row = slot - view->count;
 		long definition = slot == -2 ? EXTRACTION_ICON_FRAG :
@@ -125,7 +125,8 @@ static void extraction_icons_build(void)
 			report_row < 0 ? view->items[slot].definition :
 			report_row < view->report_pages ? view->report_definitions[report_row] :
 			report_row < view->report_pages + view->carried.count ?
-			view->carried.items[report_row - view->report_pages].definition : view->supply_rocket_definition;
+			view->carried.items[report_row - view->report_pages].definition :
+			view->supply_icons[report_row - view->report_pages - view->carried.count];
 		struct bitmap_data const *bitmap = NULL;
 		real_rectangle2d const *clip = NULL;
 		int index, left, top, right, bottom, drawn_width, drawn_height, x, y, dest_x, dest_y;
@@ -253,7 +254,7 @@ static void extraction_panel_move_to_tab(short index)
 static short extraction_panel_supply_rows(void)
 {
 	/* Keep row positions stable when a delivery settles with the panel open. */
-	return extraction_panel.view.supply_available ? EXTRACTION_SUPPLY_PRODUCTS + 1 : 0;
+	return extraction_panel.view.supply_available ? extraction_panel.view.supply_count + 1 : 0;
 }
 
 static boolean extraction_panel_shows_carried(void)
@@ -403,7 +404,7 @@ static void extraction_panel_choose(void)
 	{
 		if (row < extraction_panel_supply_rows())
 		{
-			if (row == EXTRACTION_SUPPLY_PRODUCTS)
+			if (row == extraction_panel.view.supply_count)
 				extraction_panel_apply(_extraction_terminal_supply_cancel, NONE, NONE);
 			else
 			{
@@ -542,8 +543,8 @@ static void extraction_panel_render(void)
 		snprintf(info, sizeof(info), "%s", extraction_deploy_choices[extraction_panel.deploy_choice].prompt);
 	else if (extraction_panel.page == _extraction_page_purchase)
 	{
-		struct extraction_supply_product const *item = &extraction_supply_catalog[extraction_panel.product];
-		snprintf(info, sizeof(info), "Order %s for %lu credits?", item->label, item->price);
+		struct extraction_supply_product const *item = &view->products[extraction_panel.product];
+		snprintf(info, sizeof(info), "Order %.32s for %lu credits?", item->label, item->price);
 	}
 	else if (extraction_panel.page == _extraction_page_sale)
 		snprintf(info, sizeof(info), "Sell %.34s for %d credits?",
@@ -615,16 +616,16 @@ static void extraction_panel_render(void)
 				definition = item->definition;
 				snprintf(details, sizeof(details), "Sell +%d credits", GEAR_WEAPON_SALE_CREDITS);
 			}
-			else if (row == EXTRACTION_SUPPLY_PRODUCTS)
+			else if (row == extraction_panel.view.supply_count)
 			{
 				label = "Cancel supply order";
 				available = view->supply_owned;
 			}
 			else
 			{
-				struct extraction_supply_product const *item = &extraction_supply_catalog[row];
+				struct extraction_supply_product const *item = &view->products[row];
 				label = item->label;
-				definition = row == 1 ? view->supply_rocket_definition : NONE;
+				definition = view->supply_icons[row];
 				available = view->credits >= item->price && !view->supply_pending;
 				snprintf(details, sizeof(details), "%lu credits", item->price);
 			}

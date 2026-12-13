@@ -85,7 +85,8 @@ struct scenario_trigger_volume { char name[32]; short type; };
 #include "mission_types.inc"
 #include "profile_types.inc"
 struct player_starting_location { real_point3d position; real facing; short team_index, structure_bsp_reference_index; };
-struct scenario { short type; struct tag_block object_names, trigger_volumes, players, hs_scripts, starting_profiles, device_groups,bipeds,biped_palette; struct tag_reference hud_messages; struct tag_block controls, control_palette, structure_bsp_references, vehicles, vehicle_palette, cutscene_flags, ai_encounters; };
+struct ai_command_list_definition { char name[32]; short runtime_structure_bsp_reference_index; struct tag_block commands,points; };
+struct scenario { short type; struct tag_block object_names, trigger_volumes, players, hs_scripts, starting_profiles, device_groups,bipeds,biped_palette; struct tag_reference hud_messages; struct tag_block controls, control_palette, structure_bsp_references, vehicles, vehicle_palette, cutscene_flags, ai_encounters, ai_command_lists; };
 struct object_placement_data { long definition_index,owner_player_index; short owner_team_index,variant_number; real_point3d position; real_vector3d forward,up,translational_velocity,angular_velocity; };
 struct delta_peer_identity { byte account[16]; int bound; };
 struct data_iterator { short next; long datum_index; };
@@ -494,7 +495,8 @@ static boolean collision_bsp_test_vector(unsigned long flags,struct collision_bs
 {
  (void)flags;(void)breakable_count;(void)breakable_flags;(void)point;(void)direction;(void)limit;
  if(bsp!=&supply_floor)return FALSE;
- result->t=0.125f;return TRUE;
+ /* The original 0.125 cast from z=5.1 along -24 hits the pad at 2.1. */
+ result->t=(2.1f-point->z)/direction->k;return TRUE;
 }
 static boolean body_region_loaded;
 static unsigned long players_occupied_regional_bsps(void) {return body_region_loaded?FLAG(10):0;}
@@ -843,7 +845,10 @@ int main(int argc,char **argv)
   struct gear_record funded;
   unsigned long generation;
   short before;
-  boolean expect_delivery=!strcmp(case_name,"supply-release-deployed");
+  boolean custom=!strcmp(case_name,"supply-release-store");
+  boolean expect_delivery=custom||!strcmp(case_name,"supply-release-deployed");
+  struct scenario_cutscene_flag flags[4]={0};
+  struct ai_command_list_definition delivery={0};
   char const *message;
 
   supply_fixture=TRUE;
@@ -851,10 +856,36 @@ int main(int argc,char **argv)
   scenario.cutscene_flags=(struct tag_block){1,&cargo};
   *order=(struct extraction_supply_order){.enabled=TRUE,.cargo=0,.delivered=10,.aborted=11};
   CHECK(extraction_open_gear(buyer,&players[0]),"buyer wallet did not open");
+  if(custom) {
+   struct extraction_store *store=&extraction.pools.stores[0];
+   struct extraction_terminal_view view={0};
+   extraction.pools.custom_stores=TRUE;
+   cargo.position.z=3.f;flags[0]=cargo;strcpy(flags[0].name,"supply_unsc_cargo");strcpy(flags[1].name,"supply_unsc_in");
+   strcpy(flags[2].name,"supply_unsc_release");strcpy(flags[3].name,"supply_unsc_out");
+   scenario.cutscene_flags=(struct tag_block){4,flags};
+   scenario.structure_bsp_references.count=1;
+   scenario.trigger_volumes.count=5;strcpy(volumes[4].name,"supply_unsc_drop_zone");
+   strcpy(delivery.name,"supply_unsc_delivery");delivery.commands.count=1;delivery.points.count=3;
+   scenario.ai_command_lists=(struct tag_block){1,&delivery};
+   store->count=1;store->zone=4;store->approach=1;store->release=2;store->departure=3;
+   store->delivered=10;store->aborted=11;store->position[0]=7.5f;store->position[1]=8;store->position[2]=3;
+   strcpy(store->offers[0].kind,"vehi");strcpy(store->offers[0].path,"vehicles\\warthog\\mp_warthog");
+   store->offers[0].price=37;store->offers[0].id=91;
+   CHECK(!extraction_bind_store(0,order),"stale tag ID accepted");
+   store->offers[0].id=92;store->position[0]=8;
+   CHECK(!extraction_bind_store(0,order),"off-marker delivery accepted");
+   store->position[0]=7.5f;
+   CHECK(extraction_bind_store(0,order)&&!extraction_product_count(1),"authored faction catalog not isolated");
+   extraction_terminal_wallet_view(buyer,&view);extraction_terminal_products(buyer,&view);
+   CHECK(view.supply_count==1&&view.products[0].price==37&&!strcmp(view.products[0].label,"mp_warthog"),
+    "display did not use authored price and product");
+   CHECK(!strcmp(extraction_supply_action(buyer,0,FALSE,2),"Select a supply item.")&&!supply_inbound,
+    "unlisted stock item dispatched");
+  }
   funded=buyer->gear.record;funded.credits=150;
   CHECK(gear_commit(&buyer->gear,&funded),"could not fund fixture");
   message=extraction_apply_gear_action(buyer,players[0].unit_index,buyer->gear.record.generation,
-   _extraction_terminal_supply_buy,2,NONE);
+   _extraction_terminal_supply_buy,custom?0:2,NONE);
   CHECK(supply_inbound&&order->active&&buyer->gear.record.credits==150,"Warthog order did not start without charging: %s",message);
   touch(0,0);
   CHECK(buyer->phase==_extraction_deployed&&buyer->gear.record.phase==_gear_deployed,
@@ -873,7 +904,8 @@ int main(int argc,char **argv)
   } else CHECK(weapons[before].handle==NONE,"failed debit left a free Warthog");
   fail_write=FALSE;
   extraction_update_supply();
-  CHECK(weapon_count==before+1&&buyer->gear.record.credits==(expect_delivery?50:150)&&
+  if(custom)CHECK(fabsf(weapons[before].datum.object.position.x-7.5f)<.001f,"authored destination ignored");
+  CHECK(weapon_count==before+1&&buyer->gear.record.credits==(custom?113:expect_delivery?50:150)&&
    buyer->gear.record.generation==generation+expect_delivery,"release did not settle exactly once");
   return 0;
  }

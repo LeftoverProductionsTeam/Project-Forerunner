@@ -240,6 +240,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "extraction.megaworld.v1");
 	server_json_string(&json, NULL, "extraction.regional_pools.v1");
 	server_json_string(&json, NULL, "extraction.regional_pools.v2");
+	server_json_string(&json, NULL, "extraction.supply.v1");
 	server_json_string(&json, NULL, "playtest.regional_transition_log.v1");
 #endif
 #if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
@@ -350,6 +351,7 @@ static void print_spark_authoring(void)
 	spark_requirement(&json, "extraction.megaworld.v1", "regional_extraction");
 	spark_requirement(&json, "extraction.regional_pools.v1", "regional_extraction");
 	spark_requirement(&json, "extraction.regional_pools.v2", "regional_extraction");
+	spark_requirement(&json, "extraction.supply.v1", "regional_extraction");
 	server_json_array_end(&json);
 	hs_spark_map_functions(&json);
 	server_json_array_begin(&json, "runtime_settings");

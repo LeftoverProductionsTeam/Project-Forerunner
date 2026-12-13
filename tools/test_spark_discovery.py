@@ -106,7 +106,7 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
         if expected:
             assert not result.stdout and reason in result.stderr
         else:
-            assert json.loads(result.stdout) == {"mode": mode["mode"], "cacheVersion": 13, "scenarioType": 0}
+            assert json.loads(result.stdout) == {"mode": mode["mode"], "cacheVersion": 13, "scenarioType": mode["scenarioType"]}
 
     check(3, "Missing matching")
     sidecar.write_text(json.dumps(mode))
@@ -124,6 +124,31 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     sidecar.write_text(json.dumps(mode))
     cache.write_bytes(header + b"changed")
     check(3, "map mismatch")
+
+    header[0x60] = 1
+    cache.write_bytes(header)
+    route = dict(faction="unsc", bsp=0, route=0, zone=3, approach=1, release=2, departure=3,
+                 cargo=4, successGroup=10, abortGroup=11, position=[7.5, 8, 5])
+    offer = {"faction": "unsc", "class": "vehi", "tagPath": "vehicles/warthog/mp_warthog",
+             "price": 37, "tagId": 0xe1234567}
+    mode.update(mode="extraction", scenarioType=1, cacheSha256=hashlib.sha256(header).hexdigest(),
+                requiredNativeFeatures=["extraction.megaworld.v1"],
+                runtimeSettings={"game.extraction": True, "network.firefight_encounter": False},
+                extractionSupplySchemaVersion=1, extractionSupply=[route], extractionSupplyOffers=[offer])
+    sidecar.write_text(json.dumps(mode))
+    check(0)
+    mode["requiredNativeFeatures"].append("extraction.supply.v1")
+    sidecar.write_text(json.dumps({k: v for k, v in mode.items() if not k.startswith("extractionSupply")}))
+    check(3, "Missing required Spark supply")
+    for change, reason in [({"price": 1.5}, "price"), ({"price": 0}, "price"),
+                           ({"faction": "cov"}, "matching route"), ({"tagPath": "../item"}, "path")]:
+        sidecar.write_text(json.dumps(dict(mode, extractionSupplyOffers=[dict(offer, **change)])))
+        check(3, reason)
+    sidecar.write_text(json.dumps(dict(mode, extractionSupplyOffers=[offer, offer])))
+    check(3, "Duplicate supply offer")
+    sidecar.write_text(json.dumps(dict(mode, extractionSupply=[route, dict(route, faction="cov")],
+                                       extractionSupplyOffers=[offer, dict(offer, faction="cov", price=50)])))
+    check(0)
 
 
 def test_authoring_catalog_matches_native_contract(runtime):
@@ -155,6 +180,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
     requirements = indexed("map_requirements")
     assert requirements.keys() <= set(features["native_features"])
     assert requirements["extraction.regional_pools.v2"]["scope"] == "regional_extraction"
+    assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
     settings = indexed("runtime_settings")
     assert settings["display.max_fps"]["default_text"] != "73"
     assert any(item.get("choices") for item in settings.values())
