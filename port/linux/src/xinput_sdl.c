@@ -82,6 +82,7 @@ extern unsigned char console_is_active(void);
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 /* camera/director.c: free flight owns the wheel, parked camera does not. */
 extern unsigned char director_machinima_flying(void);
+extern unsigned char director_third_person_adjustable(void);
 #endif
 /* the host's policy on the mouse's aiming assist (network_distributed.c) */
 extern unsigned char network_aim_assist_blocked(void);
@@ -1819,6 +1820,14 @@ static void test_input_menu_pointer(struct platform_input_state *input)
 		}
 		return;
 	}
+	if (sscanf(text, "altwheel:%d", &wheel) == 1)
+	{
+		input->keys[SDL_SCANCODE_LALT] = 1;
+		if (step_done != step)
+			input->mouse_wheel += (float)wheel;
+		step_done = step;
+		return;
+	}
 	if (sscanf(text, "wheel:%d", &wheel) == 1)
 	{
 		if (step_done != step)
@@ -2261,6 +2270,98 @@ static void test_input_gamepad(XINPUT_GAMEPAD *pad)
 	if (fmod(t, 7.0) < 0.2)
 		pad->bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = 255;
 }
+
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+/* Match the existing camera spinners. Keep held-key repeats independent
+ * of frame rate, and only persist changed settings when Alt is released. */
+static BOOL third_person_framing(struct platform_input_state *input, BOOL available)
+{
+	static const char *const settings[] = {
+		"display.third_person_distance", "display.third_person_horizontal", "display.third_person_vertical"
+	};
+	static unsigned int changed;
+	static float notches;
+	static int previous[2];
+	static Uint64 repeat[2];
+	int steps[3], axis;
+	Uint64 now = SDL_GetTicks();
+	char text[32];
+
+	if (!available || !keyboard_alt_down(input) || !director_third_person_adjustable())
+	{
+		for (axis = 0; axis < 3; axis++)
+			if (changed & (1u << axis))
+			{
+				snprintf(text, sizeof(text), "%.3f", config_real(settings[axis]));
+				config_write(settings[axis], text);
+			}
+		changed = 0;
+		previous[0] = previous[1] = 0;
+		notches = 0;
+		return FALSE;
+	}
+
+	notches += input->mouse_wheel;
+	steps[0] = -(int)notches;
+	notches += steps[0];
+	input->mouse_wheel = 0;
+	steps[1] = !!input->keys[SDL_SCANCODE_RIGHT] - !!input->keys[SDL_SCANCODE_LEFT];
+	steps[2] = !!input->keys[SDL_SCANCODE_UP] - !!input->keys[SDL_SCANCODE_DOWN];
+	input->keys[SDL_SCANCODE_RIGHT] = input->keys[SDL_SCANCODE_LEFT] = 0;
+	input->keys[SDL_SCANCODE_UP] = input->keys[SDL_SCANCODE_DOWN] = 0;
+
+	for (axis = 0; axis < 3; axis++)
+	{
+		int direction = steps[axis] > 0 ? 1 : -1;
+		int value, before;
+		if (axis)
+		{
+			int i = axis - 1;
+			if (previous[i] != steps[axis])
+			{
+				previous[i] = steps[axis];
+				repeat[i] = now + 250;
+			}
+			else if (now < repeat[i])
+				continue;
+			else
+				repeat[i] = now + 75;
+		}
+		if (!steps[axis])
+			continue;
+		before = value = (int)round(config_real(settings[axis]) * 1000.0);
+		if (!axis)
+		{
+			/* Distance ticks widen past 1.5 and 2.5, with a final 4.2 stop. */
+			while (steps[0])
+			{
+				int upper = value + (direction > 0);
+				int step = upper <= 1500 ? 50 : upper <= 2500 ? 100 : 250;
+				if ((direction < 0 && value <= 450) || (direction > 0 && value >= 4200))
+					break;
+				value = direction > 0 ? (value / step + 1) * step : (value - 1) / step * step;
+				if (value > 4200) value = 4200;
+				if (value < 450) value = 450;
+				steps[0] -= direction;
+			}
+		}
+		else
+		{
+			int low = axis == 1 ? -900 : -500, high = axis == 1 ? 900 : 1000;
+			value += direction * (axis == 1 ? 75 : 50);
+			if (value < low) value = low;
+			if (value > high) value = high;
+		}
+		if (value != before)
+		{
+			snprintf(text, sizeof(text), "%.3f", value / 1000.0);
+			if (config_set(settings[axis], text))
+				changed |= 1u << axis;
+		}
+	}
+	return TRUE;
+}
+#endif
 
 static void wheel_update(BOOL camera_owns_wheel)
 {
@@ -3669,7 +3770,18 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 		camera_owns_wheel = camera_owns_wheel && !guide_capture;
 #endif
 #endif
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+		/* SDL clears held keys at focus loss. Process release even when
+		 * free flight takes the wheel, so the last adjustments are saved. */
+		wheel_update(third_person_framing(&input,
+			!console_active && !text_typing && !input.menus && !input.mouse_released && !captured
+#ifdef HALO_GUIDE
+			&& !guide_capture
+#endif
+			) || camera_owns_wheel);
+#else
 		wheel_update(camera_owns_wheel);
+#endif
 		debug_camera_update(&input, console_active, camera_owns_wheel);
 		held = keyboard_bound_actions(&input);
 		{

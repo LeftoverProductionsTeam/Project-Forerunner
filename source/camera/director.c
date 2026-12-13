@@ -1032,6 +1032,14 @@ static boolean director_machinima_allowed(void)
 	return TRUE;
 }
 
+/* Only the keyboard player's live, unscoped on-foot follow view. */
+boolean director_third_person_adjustable(void)
+{
+	return !machinima_active && !director_machinima_reviewing(0) && director_machinima_allowed() &&
+		director_get(0)->camera_proc == (director_camera_update_proc)following_camera_update &&
+		sightjack_watched_unit(0) == NONE && on_foot_camera_enabled(0);
+}
+
 /* Adapted from thelinkin3000's SlipstreamCE playback_free_camera_speed
  * (75dd78a44c53, AGPL-3.0-or-later). Square the stick radius and ease
  * toward the requested velocity, with faster braking than acceleration. */
@@ -1222,7 +1230,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 				if (config_set(setting, enabled ? "true" : "false"))
 				{
 					director_choose_game_perspective(local_player_index, FALSE);
-					hud_print_notice(local_player_index, enabled ? "Third-person camera on" : "Third-person camera off");
+					hud_print_notice(local_player_index, enabled ? "Third person: Alt + wheel to zoom, Alt + arrows to pan" : "Third-person camera off");
 				}
 			}
 			return FALSE;
