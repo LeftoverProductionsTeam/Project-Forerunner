@@ -32,7 +32,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import statistics
 import sys
 
@@ -187,6 +186,18 @@ def main():
     if args.warmup >= args.ticks:
         determinism.log("bench: --warmup must be under --ticks")
         return 1
+    if os.name == "nt" and args.json and os.path.lexists(args.json):
+        parser.error("Retaining existing result. Use a fresh --json path.")
+    from net_compare import qa_batch
+    try:
+        with qa_batch(args.work, "benchmark"):
+            return measure(args, binaries, renderers)
+    except OSError as error:
+        determinism.log(f"bench: {error}")
+        return 1
+
+
+def measure(args, binaries, renderers):
     os.makedirs(args.work, exist_ok=True)
     try:
         inputs = args.inputs or record(binaries[0], args.maps, args.work, args.ticks, args.seed)
@@ -198,34 +209,25 @@ def main():
                 summaries, fell_back = [], False
                 for number in range(args.runs):
                     name = f"build{build_index}-{renderer}-{number}"
-                    # (a run that stalls, as when another copy on the machine
-                    # holds the system link port, is played once more)
-                    for attempt in range(2):
-                        shutil.rmtree(os.path.join(args.work, name), ignore_errors=True)
-                        try:
-                            frame_log, fell = run(binary, args.maps, args.work, name, inputs, renderer,
-                                args.ticks, args.seed, args.size)
-                        except determinism.ReplayTimeout as error:
-                            determinism.log(f"bench: {error}{': again' if not attempt else ': left out'}")
-                            continue
-                        hashes = determinism.read_hashes(os.path.join(args.work, name, "hashes.txt"))
-                        if len(hashes[0]) != args.ticks or hashes[1]:
-                            raise RuntimeError(f"{name}: incomplete replay or simulation warnings, inspect hashes.txt")
-                        if reference is None:
-                            reference = (name, hashes)
-                        else:
-                            differences = determinism.compare(*reference, name, hashes)
-                            if differences:
-                                raise RuntimeError(differences[0])
-                        fell_back = fell_back or fell
-                        sample = summarize(read_frame_log(frame_log, args.warmup))
-                        if not sample:
-                            raise RuntimeError(f"{name}: no gameplay frames after warm-up")
-                        summaries.append(sample)
-                        break
+                    frame_log, fell = run(binary, args.maps, args.work, name, inputs, renderer,
+                                          args.ticks, args.seed, args.size)
+                    hashes = determinism.read_hashes(os.path.join(args.work, name, "hashes.txt"))
+                    if len(hashes[0]) != args.ticks or hashes[1]:
+                        raise RuntimeError(f"{name}: incomplete replay or simulation warnings, inspect hashes.txt")
+                    if reference is None:
+                        reference = (name, hashes)
+                    else:
+                        differences = determinism.compare(*reference, name, hashes)
+                        if differences:
+                            raise RuntimeError(differences[0])
+                    fell_back = fell_back or fell
+                    sample = summarize(read_frame_log(frame_log, args.warmup))
+                    if not sample:
+                        raise RuntimeError(f"{name}: no gameplay frames after warm-up")
+                    summaries.append(sample)
                 results.append({"binary": binary, "renderer": renderer, "fell_back_to_gl": fell_back,
                     "runs": len(summaries), **(median_of(summaries) or {})})
-    except RuntimeError as error:
+    except (RuntimeError, OSError) as error:
         determinism.log(f"bench: {error}")
         return 1
     print(f"{'build':<6} {'renderer':<9} {'frames':>7} {'mean':>7} {'p50':>7} {'p95':>7} {'p99':>7} {'worst':>7} "

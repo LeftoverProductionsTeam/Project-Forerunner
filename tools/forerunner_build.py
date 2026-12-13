@@ -13,6 +13,8 @@ Use --export-only to inspect the exact source snapshot without compiling.
 """
 
 import argparse
+import ctypes
+import time
 import hashlib
 import json
 import os
@@ -122,9 +124,78 @@ def scratch_admission(root, reserve):
                     pass
 
 
+@contextmanager
+def intensive_lease(operation):
+    """One Windows user, both projects. Never recover a foreign/stale lock."""
+    folder = Path(os.environ["LOCALAPPDATA"])
+    if not folder.is_absolute() or linked_path(folder):
+        raise OSError("Unsafe QA lock directory")
+    path = folder / "Spark-Forerunner-intensive-v1.lock"
+    try:
+        # The handle is non-inheritable. Windows removes this file on last
+        # close even if the QA supervisor dies. No path-based deletion.
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY | os.O_BINARY)
+    except OSError as error:
+        raise OSError(f"QA paused. Cannot exclusively reserve {path}. Check active Spark/Forerunner jobs.") from error
+    with os.fdopen(fd, "w", encoding="ascii") as stream:
+        json.dump(dict(project="Forerunner", operation=operation, ownerPid=os.getpid(),
+                       nonce=os.urandom(16).hex(), started=time.time()), stream)
+        stream.flush()
+        yield
+
+
+def resource_sample(paths):
+    """Return available physical and commit headroom, busiest GPU and least free volume."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    def cpu():
+        counters = (ctypes.c_uint64 * 3)()
+        if not kernel.GetSystemTimes(*(ctypes.byref(counters, i * 8) for i in range(3))):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return tuple(counters)
+
+    start = cpu()
+    time.sleep(0.4)
+    idle, system, user = (a - b for a, b in zip(cpu(), start))
+    total = system + user
+    if not 0 <= idle <= total or not total:
+        raise OSError("Invalid CPU sample")
+    # MEMORYSTATUSEX starts with two DWORDs followed by seven DWORDLONGs.
+    memory = (ctypes.c_uint64 * 8)()
+    memory[0] = ctypes.sizeof(memory)
+    if not kernel.GlobalMemoryStatusEx(ctypes.byref(memory)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    smi = Path(os.environ["SystemRoot"]) / "System32" / "nvidia-smi.exe"
+    if not smi.is_file():
+        raise OSError("QA paused. No supported GPU telemetry available")
+    result = subprocess.run([str(smi), "--query-gpu=utilization.gpu,memory.free",
+                             "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                            timeout=3, creationflags=subprocess.CREATE_NO_WINDOW)
+    rows = [tuple(map(int, line.split(","))) for line in result.stdout.splitlines()]
+    if result.returncode or not rows or any(len(row) != 2 or not 0 <= row[0] <= 100 or row[1] < 0 for row in rows):
+        raise OSError("QA paused. Invalid GPU telemetry")
+    free = min(shutil.disk_usage(path).free for path in paths)
+    return dict(cpu=round(100 * (total - idle) / total), ram=memory[2] >> 20, commit=memory[4] >> 20,
+                gpu=max(row[0] for row in rows), vram=min(row[1] for row in rows), disk=free >> 20)
+
+
+def resource_pressure(sample, admission=False):
+    # MiB free, apart from percent busy. Leave room for the desktop and
+    # unrelated work. Hard floors abort immediately, busy samples get grace.
+    floors = dict(ram=8192, commit=8192, vram=4096, disk=12288) if admission else dict(
+        ram=5120, commit=5120, vram=2048, disk=8192)
+    for name, floor in floors.items():
+        if sample[name] < floor:
+            return f"{name} below {floor} MiB"
+    if sample["cpu"] >= (65 if admission else 90) or sample["gpu"] >= (35 if admission else 95):
+        return "busy"
+    return None
+
+
 def incremental_build(target, ninja, jobs):
-    with scratch_admission(ROOT, INCREMENTAL_RESERVE):
-        return subprocess.run([str(ninja), "-j", str(jobs), target], cwd=ROOT).returncode
+    from net_compare import qa_batch, run_owned
+    with qa_batch(ROOT, "build"), scratch_admission(ROOT, INCREMENTAL_RESERVE):
+        return run_owned([str(ninja), "-j", str(min(jobs, 4)), target], cwd=ROOT, timeout=900).returncode
 
 
 def git(source, *arguments):
@@ -322,6 +393,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=ROOT)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check-resources", action="store_true", help="check PC QA headroom without starting a job")
     mode.add_argument("--work", type=Path, help="explicit baseline source export")
     mode.add_argument("--incremental", choices=("windows", "windows64", "linux", "linux64",
                                                  "macos", "android", "android64", "browser", "web",
@@ -334,9 +406,20 @@ def main(argv=None):
     parser.add_argument("--sdk", type=Path, help="Windows SDK root containing Include/ and Lib/")
     parser.add_argument("--sdk-version")
     parser.add_argument("--vswhere", type=Path)
-    parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 8))
+    parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 4), help="maximum four concurrent compiler workers")
     parser.add_argument("--export-only", action="store_true")
     args = parser.parse_args(argv)
+    if args.check_resources:
+        if os.name != "nt":
+            parser.error("PC headroom checks require Windows")
+        try:
+            from net_compare import qa_batch
+            with qa_batch(ROOT, "preflight"):
+                print("PC headroom available. Managed writers still require storage admission.")
+            return 0
+        except OSError as error:
+            print(f"forerunner_build: {error}", file=sys.stderr)
+            return 2
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.incremental:
@@ -344,7 +427,7 @@ def main(argv=None):
             parser.error("--export-only requires --work")
         try:
             return incremental_build(args.incremental, executable_path(args.ninja, "ninja"), args.jobs)
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
             print(f"forerunner_build: {error}", file=sys.stderr)
             return 2
     if os.name != "nt" and not args.export_only:
@@ -353,7 +436,10 @@ def main(argv=None):
     if source != ROOT or work != ROOT / "build/baseline-export" or linked_path(args.work.absolute()):
         parser.error("use the single physical build/baseline-export folder or --incremental")
     try:
-        with scratch_admission(ROOT, INCREMENTAL_RESERVE):
+        from contextlib import nullcontext
+        from net_compare import qa_batch
+        batch = nullcontext() if args.export_only else qa_batch(ROOT, "build")
+        with batch, scratch_admission(ROOT, INCREMENTAL_RESERVE):
             return build_snapshot(args, work)
     except (ValueError, OSError) as error:
         print(f"forerunner_build: {error}", file=sys.stderr)
@@ -370,7 +456,7 @@ def build_snapshot(args, work):
             return 0
         environment, tools, toolchain = build_environment(args, manifest)
         commands = [[str(tools["python"]), "configure.py", *CONFIGURE_ARGUMENTS],
-                    [str(tools["ninja"]), "-j", str(args.jobs), "windows"]]
+                    [str(tools["ninja"]), "-j", str(min(args.jobs, 4)), "windows"]]
         manifest.update({"state": "building", "toolchain": toolchain, "commands": commands,
                          "configure_arguments": list(CONFIGURE_ARGUMENTS)})
         write_manifest(work, manifest)
@@ -378,7 +464,9 @@ def build_snapshot(args, work):
             log = work / ("configure.log" if number == 0 else "compile.log")
             print(f"Running {subprocess.list2cmdline(command)}; log: {log}", flush=True)
             with open(log, "w", encoding="utf-8") as output:
-                subprocess.run(command, cwd=exported, env=environment, stdout=output, stderr=subprocess.STDOUT, check=True)
+                from net_compare import run_owned
+                run_owned(command, cwd=exported, env=environment, stdout=output, stderr=subprocess.STDOUT,
+                          timeout=900, check=True)
         binary = exported / "build/windows/halo.exe"
         if not binary.is_file():
             raise ValueError("build reported success but produced no build/windows/halo.exe")

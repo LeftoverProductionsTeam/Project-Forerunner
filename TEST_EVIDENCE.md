@@ -1,5 +1,55 @@
 # Forerunner test evidence
 
+## PC QA interruption and coordination, 2026-12-13
+
+Resume from 2b4bcd6621 and retain installed 998a0448f7. Windows logged
+Kernel-Power 41 at 00:08:47 local, bugcheck code 0. The event confirms
+an unclean shutdown. It does not identify the cause of the freeze.
+All four private pc-wave clients logged debug.exit_after by 23:57:13
+on Dec 12. The monitors timed out, so their resource data is incomplete.
+The later pc-candidate-bench summary has zero completed runs. Keep the
+validated control and candidate replay identities below. No abandoned
+Forerunner clients, QA Python workers or managed scratch lock were found.
+The active Spark compiler tree had a live parent and Spark stopped its
+own batch. Remaining Node processes belonged to the desktop tools.
+
+Run `python tools/forerunner_build.py --check-resources` before intensive
+work. Exit 2 means defer and inspect the reason. Never force entry or
+remove a foreign lock. The managed build, benchmark, native smoke,
+render check and LAN comparison now reserve one Windows per-user slot
+at %LOCALAPPDATA%\Spark-Forerunner-intensive-v1.lock. Spark's
+withIntensiveLease and Forerunner's intensive_lease excluded one another
+in both directions using an isolated directory. Existing scratch byte,
+reservation and link checks still apply. For custom PC QA use
+net_compare.qa_batch before staging and net_compare.start/stop for every
+client, or run_owned with a timeout. Raw commands outside these wrappers
+do not participate. Interactive user sessions are never cleanup targets.
+
+| Metric | Admit | Stop managed QA |
+|---|---:|---:|
+| Physical RAM and commit available, each | ≥8 GiB | <5 GiB |
+| VRAM free | ≥4 GiB | <2 GiB |
+| Free space on project, destination and temporary volumes | ≥12 GiB | <8 GiB |
+| CPU busy | <65% | ≥90% for three readings |
+| GPU busy | <35% | ≥95% for three readings |
+
+The watchdog waits four seconds between samples. Missing GPU telemetry
+fails closed. This PC uses NVIDIA SMI. Managed runs use below-normal
+Windows job priority, up to four compiler workers and 15 minutes for
+builds or 10 minutes for gameplay batches, with shorter client limits.
+Pressure ends owned jobs and prevents new launches. Retain incomplete
+results separately and resume manually in a fresh work folder after
+admission. No automatic retry, system tuning or owner process closure.
+
+Lightweight tests only. Network and build suite 66 passed, five skipped.
+Follow-up focused suite 22 passed including expired batch refusal, early
+wrapper exit, forced supervisor exit, failure, timeout and simulated
+low-memory termination of both clients and descendants. These are
+overlapping suites. Actual preflight returned 2 at CPU 43%, GPU 77%,
+10195 MiB RAM, 8551 MiB commit, 3034 MiB VRAM and minimum 511313 MiB disk
+free. No intensive workload was admitted. Loaded game and build behavior
+under the new guard remains unmeasured.
+
 ## PC integrated pacing and stability, 2026-12-13
 
 Latest 998a0448f7, both executable names SHA-256

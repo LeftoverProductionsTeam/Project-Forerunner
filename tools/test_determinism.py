@@ -54,7 +54,11 @@ def log(text):
 def copy_environment(folder, maps, address):
     """Makes a copy's folders (data with the maps, saves, home) and returns
     its environment: offline, headless, its own save root."""
-    shutil.rmtree(folder, ignore_errors=True)
+    if os.name == "nt":
+        if os.path.lexists(folder):
+            raise RuntimeError(f"Retaining existing replay output, use a fresh --work directory: {folder}")
+    else:
+        shutil.rmtree(folder, ignore_errors=True)
     for sub in ("home", "data", "saves"):
         os.makedirs(os.path.join(folder, sub))
     if os.name != "nt":
@@ -133,6 +137,8 @@ def play(binary, maps, work, name, mode, inputs, game_map, ticks, seed, local_pl
     folder = os.path.abspath(os.path.join(work, name))
     inputs = os.path.abspath(inputs)
     address = loopback_address()
+    if os.name == "nt" and mode == "record" and os.path.lexists(inputs):
+        raise RuntimeError(f"Retaining existing input recording, use a fresh --work directory: {inputs}")
     env = copy_environment(folder, maps, address)
     hashes = os.path.join(folder, "hashes.txt")
     env.update({
@@ -153,16 +159,21 @@ def play(binary, maps, work, name, mode, inputs, game_map, ticks, seed, local_pl
         env.update(extra_env)
     log(f"{name}: playing {ticks} ticks on {game_map}")
     with open(os.path.join(folder, "out.log"), "wb") as output:
-        process = subprocess.Popen([os.path.abspath(binary)], cwd=os.path.join(folder, "data"), env=env,
-            stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+        command = [os.path.abspath(binary)]
+        options = dict(cwd=os.path.join(folder, "data"), env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
-            process.wait(timeout=TIME_LIMIT)
-        except subprocess.TimeoutExpired:
             if os.name == "nt":
-                process.kill()
+                from net_compare import run_owned
+                process = run_owned(command, timeout=TIME_LIMIT, operation="replay", **options)
             else:
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+                process = subprocess.Popen(command, start_new_session=True, **options)
+                try:
+                    process.wait(timeout=TIME_LIMIT)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                    raise
+        except subprocess.TimeoutExpired:
             raise ReplayTimeout(f"{name}: still running after {TIME_LIMIT} s (see {folder}/out.log)")
     if process.returncode != 0:
         raise RuntimeError(f"{name}: stopped with status {process.returncode} (see {folder}/out.log)")
@@ -262,7 +273,7 @@ def main():
     try:
         problems, count = run_check(args.binary, args.maps, args.work, args.map, args.ticks, args.seed,
             args.local_players)
-    except RuntimeError as error:
+    except (RuntimeError, OSError) as error:
         log(str(error))
         return 1
     for problem in problems:

@@ -435,6 +435,16 @@ def test_a_copy_dies_with_a_killed_tool(tmp_path):
                 pass
 
 
+SAFE = dict(cpu=15, gpu=5, ram=16384, commit=16384, vram=8192, disk=65536)
+
+
+@pytest.fixture
+def idle_pc(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths: SAFE)
+    return tmp_path / "Spark-Forerunner-intensive-v1.lock"
+
+
 def windows_fake_game(tmp_path):
     pids = tmp_path / "pids"
     game = tmp_path / "game" / "halo.py"
@@ -452,7 +462,7 @@ def windows_fake_game(tmp_path):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows job ownership")
 @pytest.mark.parametrize("exit_wrapper", [False, True])
-def test_windows_stop_ends_the_whole_tree(tmp_path, exit_wrapper):
+def test_windows_stop_ends_the_whole_tree(idle_pc, tmp_path, exit_wrapper):
     game, pids = windows_fake_game(tmp_path)
     command = [sys.executable, str(game)] + (["--exit-wrapper"] if exit_wrapper else [])
     process = net_compare.start(command)
@@ -468,7 +478,7 @@ def test_windows_stop_ends_the_whole_tree(tmp_path, exit_wrapper):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows suspended process assignment")
-def test_windows_assignment_failure_never_runs_the_copy(tmp_path, monkeypatch):
+def test_windows_assignment_failure_never_runs_the_copy(idle_pc, tmp_path, monkeypatch):
     game, pids = windows_fake_game(tmp_path)
 
     def refuse(job, process):
@@ -483,23 +493,97 @@ def test_windows_assignment_failure_never_runs_the_copy(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows suspended process cleanup")
-def test_windows_missing_executable_leaves_no_running_copy(tmp_path):
+def test_windows_missing_executable_leaves_no_running_copy(idle_pc, tmp_path):
     before = list(net_compare.RUNNING)
     with pytest.raises(OSError):
         net_compare.start([str(tmp_path / "missing.exe")])
     assert net_compare.RUNNING == before
 
 
+@pytest.mark.parametrize("field,value", [("cpu", 65), ("gpu", 35), ("ram", 8191),
+                                         ("commit", 8191), ("vram", 4095), ("disk", 12287)])
+def test_admission_limits(field, value):
+    assert not net_compare.resource_pressure(SAFE, admission=True)
+    assert net_compare.resource_pressure({**SAFE, field: value}, admission=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
+def test_no_takeover_or_unsafe_spawn(idle_pc, tmp_path, monkeypatch):
+    game, pids = windows_fake_game(tmp_path)
+    idle_pc.write_text("Spark")
+    with pytest.raises(OSError, match="exclusively"):
+        net_compare.start([sys.executable, str(game)])
+    assert idle_pc.read_text() == "Spark"
+    idle_pc.unlink()
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths: dict(SAFE, vram=512))
+    with pytest.raises(OSError, match="vram"):
+        net_compare.start([sys.executable, str(game)])
+    assert not pids.exists() and not idle_pc.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows batch lifetime")
+def test_one_build_slot_until_cleanup(idle_pc):
+    with pytest.raises(ValueError, match="test failure"):
+        with net_compare.qa_batch(idle_pc.parent, "build"):
+            for _ in range(2):
+                net_compare.run_owned([sys.executable, "-c", "pass"], timeout=5, check=True)
+                assert idle_pc.exists()
+            raise ValueError("test failure")
+    assert not idle_pc.exists() and not net_compare.RUNNING
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows session deadline")
+def test_expired_batch_does_not_launch(idle_pc, tmp_path):
+    game, pids = windows_fake_game(tmp_path)
+    with net_compare.qa_batch(tmp_path, "multiplayer"):
+        net_compare._session.deadline = time.monotonic() - 1
+        with pytest.raises(OSError, match="deadline"):
+            net_compare.start([sys.executable, str(game)])
+    assert not pids.exists() and not idle_pc.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows monitored clients")
+def test_pressure_stops_peers_and_children(idle_pc, tmp_path, monkeypatch):
+    game, pids = windows_fake_game(tmp_path)
+    samples = iter([SAFE, dict(SAFE, ram=1024)])
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths: next(samples))
+    peers = []
+    try:
+        for _ in range(2):
+            peers.append(net_compare.start([sys.executable, str(game)]))
+        assert wait_for(lambda: len(read_pids(pids)) == 4)
+        assert idle_pc.exists()
+        assert all(p.wait(timeout=12) != 0 for p in peers)
+    finally:
+        with pytest.raises(OSError, match="ram below"):
+            net_compare.stop_all()
+    assert not idle_pc.exists() and not net_compare.RUNNING
+    assert not any(alive(pid) for pid in read_pids(pids))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows managed timeout")
+def test_build_timeout_drains_tree(idle_pc, tmp_path):
+    game, pids = windows_fake_game(tmp_path)
+    with pytest.raises(subprocess.TimeoutExpired):
+        net_compare.run_owned([sys.executable, str(game)], timeout=2)
+    assert len(read_pids(pids)) == 2
+    assert not any(alive(pid) for pid in read_pids(pids))
+    assert not idle_pc.exists() and not net_compare.RUNNING
+
+
 def windows_tool_command(tmp_path, game):
     wrapper = subprocess.list2cmdline([sys.executable])
-    return [sys.executable, str(Path(net_compare.__file__)), "--a", str(game),
+    # A sleeping test double must never reserve the owner's live QA slot.
+    program = (f"import sys; sys.path.insert(0, {str(Path(net_compare.__file__).parent)!r}); "
+               f"import net_compare as n; n.resource_sample=lambda paths: {SAFE!r}; sys.exit(n.main())")
+    return [sys.executable, "-c", program, "--a", str(game),
             "--a-wrapper", wrapper, "--b-wrapper", wrapper, "--data", str(make_data(tmp_path)),
             "--work", str(tmp_path / "work"), "--maps", "bloodgulch", "--start", "0", "--seconds", "1",
             "--skip", "0", "--timeout", "0"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows jobs on ordinary tool exit")
-def test_windows_tool_error_leaves_no_descendants(tmp_path):
+def test_windows_tool_error_leaves_no_descendants(idle_pc, tmp_path):
     game, pids = windows_fake_game(tmp_path)
     tool = subprocess.run(windows_tool_command(tmp_path, game), capture_output=True, text=True, timeout=25)
     assert tool.returncode == 2, tool.stdout + tool.stderr
@@ -509,7 +593,7 @@ def test_windows_tool_error_leaves_no_descendants(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows kill-on-close jobs")
-def test_windows_killed_tool_leaves_no_descendants(tmp_path):
+def test_windows_killed_tool_leaves_no_descendants(idle_pc, tmp_path):
     game, pids = windows_fake_game(tmp_path)
     command = windows_tool_command(tmp_path, game)
     command[command.index("--timeout") + 1] = "60"

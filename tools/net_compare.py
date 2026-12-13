@@ -34,6 +34,9 @@ ends on exit. Windows also closes the job when the tool is forcibly killed.
 import argparse
 import atexit
 import ctypes
+import tempfile
+import threading
+from forerunner_build import intensive_lease, resource_pressure, resource_sample
 from contextlib import contextmanager
 import json
 import math
@@ -678,6 +681,9 @@ class WindowsJob:
             "CreateJobObjectW": ((ctypes.c_void_p, wintypes.LPCWSTR), wintypes.HANDLE),
             "SetInformationJobObject": ((wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
                                          wintypes.DWORD), wintypes.BOOL),
+            "TerminateJobObject": ((wintypes.HANDLE, wintypes.UINT), wintypes.BOOL),
+            "QueryInformationJobObject": ((wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                            wintypes.DWORD, ctypes.c_void_p), wintypes.BOOL),
             "AssignProcessToJobObject": ((wintypes.HANDLE, wintypes.HANDLE), wintypes.BOOL),
             "CloseHandle": ((wintypes.HANDLE,), wintypes.BOOL),
             "CreateToolhelp32Snapshot": ((wintypes.DWORD, wintypes.DWORD), wintypes.HANDLE),
@@ -694,7 +700,8 @@ class WindowsJob:
         if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
         limits = ExtendedLimits()
-        limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        limits.basic.flags = 0x2000 | 0x20  # KILL_ON_JOB_CLOSE | PRIORITY_CLASS
+        limits.basic.priority = subprocess.BELOW_NORMAL_PRIORITY_CLASS
         if not self.kernel.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
             error = ctypes.WinError(ctypes.get_last_error())
             self.close()
@@ -730,13 +737,176 @@ class WindowsJob:
         finally:
             self.kernel.CloseHandle(snapshot)
 
+    def drain(self):
+        """Hold the lease through descendant exit, even after an early wrapper exit."""
+        if not self.handle:
+            return
+        try:
+            # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, ActiveProcesses at byte 40.
+            counters = (ctypes.c_uint32 * 12)()
+            deadline = time.monotonic() + 5
+            requested = False
+            while True:
+                if not self.kernel.QueryInformationJobObject(self.handle, 1, ctypes.byref(counters),
+                                                              ctypes.sizeof(counters), None):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if not counters[10]:
+                    return
+                if not requested:
+                    if not self.kernel.TerminateJobObject(self.handle, 1):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    requested = True
+                if time.monotonic() >= deadline:
+                    raise OSError("QA job did not drain in five seconds")
+                time.sleep(.02)
+        finally:
+            self.close()
+
     def close(self):
         if self.handle:
             self.kernel.CloseHandle(self.handle)
             self.handle = None
 
 
-def start(command, **options):
+# The host and its peers share one reservation. The watchdog owns only
+# private job handles, never a process found by image name or PID scan.
+_session = None
+_jobs = threading.RLock()
+
+
+class ResourceWatch:
+    def __init__(self, cwd, operation):
+        self.lease = intensive_lease(operation)
+        destination = Path(cwd or ".").resolve()
+        while not destination.exists() and destination.parent != destination:
+            destination = destination.parent
+        self.paths = {ROOT, destination, Path(tempfile.gettempdir())}
+        self.grouped = False
+        self.done = threading.Event()
+        self.reason = None
+        self.deadline = time.monotonic() + (900 if operation == "build" else 600)
+        self.thread = threading.Thread(target=self.monitor, daemon=True, name="QA headroom")
+
+    def begin(self):
+        self.lease.__enter__()
+        try:
+            try:
+                sample = resource_sample(self.paths)
+            except (ValueError, subprocess.SubprocessError) as error:
+                raise OSError(f"QA paused. Cannot verify headroom: {error}") from error
+            print(f"QA admission ({self.deadline - time.monotonic():.0f}s max, MiB free / % busy) {sample}",
+                  file=sys.stderr, flush=True)
+            pressure = resource_pressure(sample, admission=True)
+            if pressure:
+                raise OSError(f"QA paused before launch: {pressure}")
+            self.thread.start()
+        except BaseException:
+            self.lease.__exit__(*sys.exc_info())
+            raise
+
+    def monitor(self):
+        busy = 0
+        try:
+            while not self.done.wait(4):
+                if time.monotonic() >= self.deadline:
+                    raise OSError("session deadline reached")
+                sample = resource_sample(self.paths)
+                pressure = resource_pressure(sample)
+                busy = busy + 1 if pressure == "busy" else 0
+                if pressure and (pressure != "busy" or busy >= 3):
+                    raise OSError(f"{pressure} {sample}")
+        except Exception as error:
+            with _jobs:
+                if self.done.is_set():
+                    return
+                self.reason = f"QA stopped: {error}"
+                for child in RUNNING:
+                    try:
+                        child.net_compare_job.drain()
+                    except OSError as failure:
+                        self.reason += f" (cleanup: {failure})"
+            print(self.reason, file=sys.stderr, flush=True)
+
+    def finish(self):
+        self.done.set()
+        try:
+            self.thread.join()
+        finally:
+            self.lease.__exit__(None, None, None)
+        if self.reason:
+            raise OSError(self.reason)
+
+
+def finish_idle_session():
+    global _session
+    if not RUNNING and _session is not None and not _session.grouped:
+        current, _session = _session, None
+        current.finish()
+
+
+@contextmanager
+def qa_batch(destination, operation):
+    """Reserve before staging. Multiple sequential runs share a single deadline."""
+    global _session
+    if os.name != "nt":
+        yield
+        return
+    if _session is not None:
+        raise OSError("Another QA batch owns this process")
+    session = ResourceWatch(destination, operation)
+    session.grouped = True
+    session.begin()
+    _session = session
+    try:
+        yield
+    finally:
+        try:
+            stop_all()
+        finally:
+            _session = None
+            session.finish()
+
+
+def start(command, *, operation="gameplay", **options):
+    global _session
+    if os.name != "nt":
+        return _start(command, **options)
+    process = None
+    try:
+        with hold_stop_signals():
+            if _session is None:
+                session = ResourceWatch(options.get("cwd"), operation)
+                session.begin()
+                _session = session
+            with _jobs:
+                if _session.reason:
+                    raise OSError(_session.reason)
+                if time.monotonic() >= _session.deadline:
+                    raise OSError("QA session deadline reached")
+                process = _start(command, **options)
+        return process
+    except BaseException:
+        if process is not None:
+            stop(process)
+        finish_idle_session()
+        raise
+
+
+def run_owned(command, *, timeout, check=False, operation="build", **options):
+    """Bounded noninteractive managed build or replay, with inherited logs."""
+    if os.name != "nt":
+        return subprocess.run(command, timeout=timeout, check=check, **options)
+    process = start(command, operation=operation, **options)
+    try:
+        result = subprocess.CompletedProcess(command, process.wait(timeout=timeout))
+    finally:
+        stop(process)
+    if check:
+        result.check_returncode()
+    return result
+
+
+def _start(command, **options):
     """Start a copy under process-tree ownership before handling a stop."""
     with hold_stop_signals():
         if os.name == "nt":
@@ -744,7 +914,7 @@ def start(command, **options):
             process = None
             try:
                 flags = (options.pop("creationflags", 0) | 0x4 | subprocess.CREATE_NEW_PROCESS_GROUP |
-                         subprocess.CREATE_NO_WINDOW)
+                         subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
                 process = subprocess.Popen(command, creationflags=flags, **options)  # CREATE_SUSPENDED
                 job.assign(process)
                 process.net_compare_job = job
@@ -781,7 +951,8 @@ def stop(process):
     if os.name == "nt":
         # Closing the last job handle ends the entire tree even when the
         # wrapper has already exited. Never search for or kill unrelated PIDs.
-        process.net_compare_job.close()
+        with _jobs:
+            process.net_compare_job.drain()
         process.wait(timeout=10)
     elif process.poll() is None:
         signal_group(process, signal.SIGTERM)
@@ -792,14 +963,22 @@ def stop(process):
         # (the group: the copy, and what it started that is left)
         signal_group(process, signal.SIGKILL)
         process.wait()
-    if process in RUNNING:
-        RUNNING.remove(process)
+    with _jobs:
+        if process in RUNNING:
+            RUNNING.remove(process)
+    finish_idle_session()
 
 
 def stop_all():
     with hold_stop_signals():
+        failure = None
         for process in list(RUNNING):
-            stop(process)
+            try:
+                stop(process)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                failure = error
+        if failure:
+            raise failure
 
 
 def play(run_folder, host_copy, client_copy, map_name, args, host_extra, client_extra, seeds):
@@ -1036,6 +1215,9 @@ def main():
     stop_on_signals()
     try:
         return play_all(args, tolerances)
+    except OSError as error:
+        print(f"net_compare: {error}", file=sys.stderr)
+        return 2
     except (Stopped, KeyboardInterrupt) as stopped:
         number = stopped.number if isinstance(stopped, Stopped) else signal.SIGINT
         stop_all()
@@ -1074,9 +1256,10 @@ def play_all(args, tolerances):
     # too many for a /tmp in memory)
     work = Path(args.work or ROOT / "build" / "net_compare" / time.strftime("%Y%m%d-%H%M%S"))
     temporary = args.work is None and not work.exists()
-    work.mkdir(parents=True, exist_ok=True)
-    with prepared_copies(work, args) as copies:
-        return play_copies(work, temporary, copies, args, tolerances)
+    with qa_batch(work, "multiplayer"):
+        work.mkdir(parents=True, exist_ok=True)
+        with prepared_copies(work, args) as copies:
+            return play_copies(work, temporary, copies, args, tolerances)
 
 
 def play_copies(work, temporary, copies, args, tolerances):

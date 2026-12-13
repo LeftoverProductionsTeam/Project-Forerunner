@@ -17,6 +17,7 @@ import subprocess
 import time
 import uuid
 
+import net_compare
 from forerunner_build import GIB, ROOT, linked_path, scratch_admission, scratch_usage
 
 
@@ -76,7 +77,7 @@ def run_case(args, name, binary):
     try:
         init.write_text(f"map_name mcc_maps\\{name}\n", encoding="ascii")
         with (output / "stdout.log").open("wb") as stdout, (output / "stderr.log").open("wb") as stderr:
-            process = subprocess.Popen([str(binary)], cwd=data, env=env, stdout=stdout, stderr=stderr,
+            process = net_compare.start([str(binary)], cwd=data, env=env, stdout=stdout, stderr=stderr,
                                        creationflags=subprocess.CREATE_NO_WINDOW)
             args.writer = process
             deadline = time.monotonic() + args.seconds + 60
@@ -113,13 +114,14 @@ def run_case(args, name, binary):
     finally:
         if connection is not None:
             connection.close()
-        if process is not None and process.poll() is None:
-            process.kill()
-            process.wait(timeout=10)
-        if original is None:
-            init.unlink(missing_ok=True)
-        else:
-            init.write_bytes(original)
+        try:
+            if process is not None:
+                net_compare.stop(process)
+        finally:
+            if original is None:
+                init.unlink(missing_ok=True)
+            else:
+                init.write_bytes(original)
         (output / "debug.log").write_text(trace(), encoding="utf-8")
         (output / "console.log").write_text(transcript, encoding="utf-8")
     diagnostics = trace() + (output / "stderr.log").read_text(errors="replace")
@@ -154,7 +156,7 @@ def main():
     if args.output.exists() or args.data_root in args.output.parents or args.output in args.data_root.parents:
         parser.error("use a new output folder separate from disposable game data")
     try:
-        with scratch_admission(ROOT, GIB):
+        with net_compare.qa_batch(ROOT, "smoke"), scratch_admission(ROOT, GIB):
             args.output.mkdir(parents=True)
             args.scratch = args.output / "scratch"
             args.scratch.mkdir()

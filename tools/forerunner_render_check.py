@@ -36,6 +36,14 @@ def main():
         parser.error("work directory already exists; preserve it and choose a fresh directory")
     if not engine.is_file() or not (data / "maps/ui.map").is_file():
         parser.error("provide a compiled engine and an authorized Xbox map fixture with ui.map")
+    try:
+        with net_compare.qa_batch(work, "render"):
+            return capture(args, work, engine, data)
+    except OSError as error:
+        parser.exit(2, f"forerunner_render_check: {error}\n")
+
+
+def capture(args, work, engine, data):
     work.mkdir(parents=True)
     copy = net_compare.prepare_copy(work, "game", engine, data)
     frames = work / "frames"
