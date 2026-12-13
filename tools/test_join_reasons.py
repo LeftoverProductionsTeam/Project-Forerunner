@@ -26,7 +26,7 @@ REASONS = {
     "HOST_OLDER": "The host is on an older version.",
     "OTHER_VERSION": "The host is on another version.",
     "MAP_MISSING": "Map not installed: %s.",
-    "MAP_DOWNLOAD": "Map not installed: %s. Join to download it.",
+    "MAP_DOWNLOAD": "Map not installed: %s. Join to check for a download.",
     "MAP_FROM_HALO_PC": "Map not installed: %s. Copy it from Halo PC into maps_pc or maps_ce.",
     "MAPS_UNSUPPORTED": "%s maps don't work on this build.",
     "OPENCE_GAME_TYPE": "Uses an OpenCE game type Chupathingy doesn't have yet: %s.",

@@ -803,11 +803,11 @@ def test_host_changes_map(tmp_path, scenario, setting):
         assert f"Delta Peer: map identity: {ce_map}@ce is the host's" in log
     elif scenario == "no_resources":
         assert "Custom Edition resource maps: bitmaps.map is missing: looked in" in log
-        assert "map missing: This map needs Halo Custom Edition's bitmaps.map, sounds.map and loc.map in maps_ce." in log
+        assert "map missing: This map needs Custom Edition's bitmaps.map, sounds.map and loc.map." in log
         assert "map download: GET" not in log
         assert f"precaching map '{ce_map}@ce'" not in log
     elif scenario == "never":
-        assert f"map missing: You don't have the HALO PC map {ce_map}." in log
+        assert f"map missing: You don't have the Custom Edition map {ce_map}." in log
         assert "map download: GET" not in log
     elif scenario == "other_version":
         if "map download: GET" in log and "unpacked" not in log:

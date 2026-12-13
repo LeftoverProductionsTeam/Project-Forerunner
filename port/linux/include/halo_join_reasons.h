@@ -90,9 +90,9 @@ when the map is picked, hosted or joined (map_family_resources_ready), then
 what to do on a desktop build (its setup screen imports the installer) or on
 another */
 #define JOIN_REASON_CE_RESOURCES "Needs Custom Edition's bitmaps.map, sounds.map and loc.map in maps_ce."
-#define MAP_REASON_CE_RESOURCES "This map needs Halo Custom Edition's bitmaps.map, sounds.map and loc.map in maps_ce."
-#define MAP_REASON_CE_RESOURCES_SETUP "Use the setup screen to import the Custom Edition installer."
-#define MAP_REASON_CE_RESOURCES_COPY "Copy them from a Custom Edition install."
+#define MAP_REASON_CE_RESOURCES "This map needs Custom Edition's bitmaps.map, sounds.map and loc.map."
+#define MAP_REASON_CE_RESOURCES_SETUP "Import them on the setup screen."
+#define MAP_REASON_CE_RESOURCES_COPY "Copy them from a Custom Edition install into maps_ce."
 
 /* a reason without a detail as its sentence ("" for none, or one with a
 detail) */

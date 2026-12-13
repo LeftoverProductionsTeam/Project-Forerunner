@@ -148,8 +148,8 @@ int main(int argc, char **argv)
 }
 """
 
-MESSAGE = ("This map needs Halo Custom Edition's bitmaps.map, sounds.map and loc.map in maps_ce. "
-           "Use the setup screen to import the Custom Edition installer.")
+MESSAGE = ("This map needs Custom Edition's bitmaps.map, sounds.map and loc.map. "
+           "Import them on the setup screen.")
 
 
 def rewrite(source, destination):
