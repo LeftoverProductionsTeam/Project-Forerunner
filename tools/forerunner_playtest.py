@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path, PurePosixPath
@@ -585,14 +586,32 @@ def lighting_receipt(stage):
     return result
 
 
+def complete_native_frame(path):
+    """Validate the 32-bit BMP emitted by write_screenshot_from, without loading the image."""
+    if linked_path(path) or not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        header = stream.read(54)
+        if len(header) != 54:
+            return False
+        magic, size, offset, dib, width, height, planes, bits, compression, pixels = struct.unpack_from(
+            "<2sI4xIIiiHHII", header)
+        return ((magic, offset, dib, planes, bits, compression) == (b"BM", 54, 40, 1, 32, 0)
+                and width > 0 and height != 0 and pixels == width * abs(height) * 4
+                and size == offset + pixels == os.fstat(stream.fileno()).st_size)
+
+
 def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None):
     actual = None
     loaded = []
+    incomplete = False
     with (logs / "runtime.log").open(encoding="utf-8", errors="replace") as stream:
         for line in stream:
             match = re.search(r"(?:^|: )renderer=([\w-]+)", line)
             if match:
                 actual = match[1]
+            if "Path tracing scene capture:" in line and "(incomplete capture)" in line:
+                incomplete = True
             if "mcc: loaded " in line:
                 loaded.append(line.split("mcc: loaded ", 1)[1].strip())
     result = {"exitCode": exit_code, "rendererRequested": renderer, "rendererActual": actual,
@@ -621,16 +640,30 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
         problems.append(f"Requested {expected}, observed {actual or 'no renderer'}. Check startup and fallback in runtime.log")
     if lighting:
         audit = lighting_receipt(stage)
+        expected_map = f"{expected_ce}@ce" if expected_ce else expected_mcc
+        if expected_map and "scene" in audit:
+            header = re.fullmatch(r"# Forerunner BSP (-?\d+) map (.+)", audit["scene"])
+            if not header:
+                problems.append("Invalid lighting capture header. Check lighting.obj and the selected runtime")
+            elif header[2].casefold() != expected_map.casefold():
+                problems.append(f"Captured BSP belongs to {header[2]}, expected {expected_map}. "
+                                "Restart and load the selected map first")
         debug = logs / "debug.txt"
         if debug.is_file():
             with debug.open(encoding="utf-8", errors="replace") as stream:
                 for line in stream:
                     if "Path tracing scene capture:" in line and "(incomplete capture)" in line:
-                        problems.append("Incomplete BSP capture. Inspect material vertex and surface ranges")
+                        incomplete = True
+                        break
+        if incomplete:
+            problems.append("Incomplete BSP capture. Inspect material vertex and surface ranges")
         if "missingUvPages" in audit:
             problems.append("Check materials without lightmap UVs on pages: " + ", ".join(audit["missingUvPages"]))
-        if not any(logs.glob("*.bmp")):
-            problems.append("No frame saved. Check screenshot output before comparing lighting")
+        audit["completeFrames"] = sorted(path.name for path in logs.glob("*.bmp")
+                                         if re.fullmatch(r"(?:frame|window)\d{5,}\.bmp", path.name)
+                                         and complete_native_frame(path))
+        if not audit["completeFrames"]:
+            problems.append("No complete native frame saved. Check screenshot output before comparing lighting")
         result["lighting"] = audit
         if "error" in audit:
             problems.append(audit["error"])

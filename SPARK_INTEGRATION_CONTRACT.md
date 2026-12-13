@@ -16,11 +16,24 @@ No separate coordination service or repeated cross-project polling/builds.
 From `D:\Project Forerunner`, run
 `python tools\forerunner_playtest.py --check-installed` to compare both
 executable hashes and read the installed native map and mode identities.
-[Installed verification](TEST_EVIDENCE.md#pc-latest-dd0104adc)
-covers the integrated supply map and both Zombie exports on dd0104adc.
+[Installed verification](TEST_EVIDENCE.md#pc-latest-1ce51ec9c)
+covers the integrated supply map and both Zombie exports on 1ce51ec9c.
 The updater reports null_renderer for headless native simulation.
 Keep GPU approval separate. The shared lease is unchanged. CPU builds
 skip GPU admission and graphics tests retain the VRAM reserve.
+
+Keep the named aircraft call anchor inside its own faction's field volume
+and BSP. The existing in-zone binding supplies the pickup marker until
+boarding and after an interrupted boarding. The Field Kit checks current
+objective readiness, call phase, volume and live control again on use.
+The hover instruction follows the existing field transfer binding. No
+new marker or mode key is needed. Paid transport remains separate.
+
+For a lighting check, load the selected map first. The capture is one-shot.
+The launcher checks the captured BSP map name, including the CE @ce suffix,
+and both native logs. Inspect lighting.completeFrames in result.json for
+complete native screenshots. Compare the actual images and page hashes
+before accepting the scene.
 
 Drag a new paired map or its sidecar onto
 [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).

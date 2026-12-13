@@ -18,7 +18,7 @@ acceptance gates are open.
   platforms. Local harness results are separate from native package acceptance.
 
 The [current PC release decision](FORERUNNER_MASTER_LEDGER.md#current-integration-evidence)
-and [installed identities](TEST_EVIDENCE.md#pc-baseline-verification-2026-12-13)
+and [installed identities](TEST_EVIDENCE.md#pc-latest-1ce51ec9c)
 supersede historical version and platform notes. Windows desktop, PC multiplayer
 and PC VR are the release scope. The earlier engineering checkpoint follows.
 

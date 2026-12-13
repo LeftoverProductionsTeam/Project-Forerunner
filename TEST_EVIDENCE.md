@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## PC Latest 1ce51ec9c
+
+Win64 0.9.1-dev, 2026-12-13. The installed executable and its compatibility
+copy both match the tested SHA-256
+44347b21937f7716597a8a04f6f9b8545169c7e671a74a119746505c71411170.
+The guarded two-worker build and installed native discovery passed with
+37 features. Installed map and mode hashes match the three PC baseline
+pairs below. The updater ran headless with 2378 MiB VRAM free. MegaWorld
+supply, restored Zombie and enhanced kit loaded, completed their 150-tick
+markers and exited cleanly in 30.55, 30.52 and 30.55 seconds respectively.
+Configuration and Previous executable hashes matched before and after.
+This leaves graphics, sustained frame pacing and ordinary mission play open.
+
+The previous code reproduced the missing marker at the activation-to-ready
+transition in regional-air-action. After fixing guidance, 95 native transport
+cases passed. After adding Field Kit route diagnostics, 13 targeted cases
+passed including stale selection, guest use, squad objective negative
+control and debrief. Counts overlap. These use native logic in fixture worlds.
+
+The private launcher test reproduced acceptance of a lighting page from
+the wrong scene. Two focused tests passed after binding the scene to the
+selected cache, checking both logs and requiring a complete native BMP.
+Read-only review found 5/5 structurally complete Vulkan and 4/4 D3D11
+frames on the older 8b21e2c9 Longest receipts and 1/1 on private-spark-lxzb2yi9.
+File structure alone does not prove image fidelity.
+
 ## PC Latest dd0104adc
 
 2026-12-13. Two-worker Windows64 incremental build under the shared

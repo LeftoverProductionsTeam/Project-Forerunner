@@ -31,8 +31,8 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
-**PC release decision, 2026-12-13.** Installed dd0104adc after three native headless checks. The
-[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-dd0104adc)
+**PC release decision, 2026-12-13.** Installed 1ce51ec9c after three native headless checks. The
+[installed identity and regression record](TEST_EVIDENCE.md#pc-latest-1ce51ec9c)
 and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
 supersede prior launcher and selection notes. The ten capability rows below
 remain scoped to their recorded builds. Historical checkpoints do not
@@ -54,7 +54,7 @@ opt-in. Spark 8b21e2c9 single-page Longest matched on D3D11 and Vulkan.
 Multi-page lighting, sustained visual continuity and release acceptance remain open.
 
 [Win64 998a0448f7](SPARK_INTEGRATION_CONTRACT.md#win64-creator-handoff-998a0448f7)
-is the installed executable. See measured receipt verification, native
+is a historical reference. See measured receipt verification, native
 script checks, Live Link diagnostics, camera discovery and two-peer
 D3D11 residency. Distant entity readback and reunion remain open.
 

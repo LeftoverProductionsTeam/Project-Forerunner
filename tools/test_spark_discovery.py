@@ -522,7 +522,10 @@ def test_private_renderer_fallback_and_page_evidence(tmp_path):
         "# Forerunner BSP 3 map test\n# camera 1 2 3\n"
         "# material permutation 0 lightmap abcd1234 1 diffuse ffffffff -1 alpha_test 0\n"
         "# material permutation 1 lightmap abcd1234 1 diffuse ffffffff -1 alpha_test 0\n")
-    (tmp_path / "window00001.bmp").touch()
+    import struct
+    frame = tmp_path / "window00001.bmp"
+    bmp = struct.pack("<2sI4xIIiiHHII16x", b"BM", 62, 54, 40, 2, -1, 1, 32, 0, 8)
+    frame.write_bytes(bmp + bytes(7))
     page = tmp_path / "lighting.obj-abcd1234-1.tga"
     header = bytearray(18)
     header[2], header[12], header[14], header[16] = 2, 2, 1, 32
@@ -535,11 +538,28 @@ def test_private_renderer_fallback_and_page_evidence(tmp_path):
         record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
     header[17] = 0x28
     page.write_bytes(header + bytes(range(8)))
+    with pytest.raises(RuntimeError, match="No complete native frame"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    frame.write_bytes(bmp + bytes(8))
     record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
     entry, = json.loads((tmp_path / "result.json").read_text())["lighting"]["pages"]
     assert entry["rgba8Sha256"] == hashlib.sha256(bytes([2, 1, 0, 3, 6, 5, 4, 7])).hexdigest()
     assert entry["tgaSha256"] == hashlib.sha256(page.read_bytes()).hexdigest()
     assert entry["materialReferences"] == 2 and entry["width"] == 2 and len(entry["tgaSha256"]) == 64
+    # A launcher can visit another map before loading the selected one.
+    with pytest.raises(RuntimeError, match="Captured BSP belongs to"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0, expected_mcc="trial")
+    scene = tmp_path / "lighting.obj"
+    scene.write_text(scene.read_text().replace("map test", "map Trial"))
+    record_playtest_result(tmp_path, tmp_path, "gl", True, 0, expected_mcc="trial")
+    scene.write_text(scene.read_text().replace("map Trial", "map Trial@ce"))
+    debug = tmp_path / "debug.txt"
+    debug.write_text("Custom Edition map trial@ce: 421 tags, 23 model parts (123 bytes)\n")
+    record_playtest_result(tmp_path, tmp_path, "gl", True, 0, expected_ce="trial")
+    with log.open("a") as output:
+        output.write("Path tracing scene capture: trial@ce BSP 3, 3 vertices, 1 triangles (incomplete capture)\n")
+    with pytest.raises(RuntimeError, match="Incomplete BSP capture"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0, expected_ce="trial")
 
 
 def test_discovery_preserves_existing_configuration(runtime):
