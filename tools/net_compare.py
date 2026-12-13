@@ -784,6 +784,7 @@ _jobs = threading.RLock()
 class ResourceWatch:
     def __init__(self, cwd, operation):
         self.lease = intensive_lease(operation)
+        self.graphics = operation != "build"
         destination = Path(cwd or ".").resolve()
         while not destination.exists() and destination.parent != destination:
             destination = destination.parent
@@ -798,12 +799,18 @@ class ResourceWatch:
         self.lease.__enter__()
         try:
             try:
-                sample = resource_sample(self.paths)
+                # A single utilization spike is not sustained contention.
+                for attempt in range(3):
+                    if attempt:
+                        time.sleep(1)
+                    sample = resource_sample(self.paths, graphics=self.graphics)
+                    pressure = resource_pressure(sample, admission=True, graphics=self.graphics)
+                    if pressure != "busy":
+                        break
             except (ValueError, subprocess.SubprocessError) as error:
                 raise OSError(f"QA paused. Cannot verify headroom: {error}") from error
             print(f"QA admission ({self.deadline - time.monotonic():.0f}s max, MiB free / % busy) {sample}",
                   file=sys.stderr, flush=True)
-            pressure = resource_pressure(sample, admission=True)
             if pressure:
                 raise OSError(f"QA paused before launch: {pressure}")
             self.thread.start()
@@ -817,8 +824,8 @@ class ResourceWatch:
             while not self.done.wait(4):
                 if time.monotonic() >= self.deadline:
                     raise OSError("session deadline reached")
-                sample = resource_sample(self.paths)
-                pressure = resource_pressure(sample)
+                sample = resource_sample(self.paths, graphics=self.graphics)
+                pressure = resource_pressure(sample, graphics=self.graphics)
                 busy = busy + 1 if pressure == "busy" else 0
                 if pressure and (pressure != "busy" or busy >= 3):
                     raise OSError(f"{pressure} {sample}")

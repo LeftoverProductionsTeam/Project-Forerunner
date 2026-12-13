@@ -451,7 +451,7 @@ SAFE = dict(cpu=15, gpu=5, ram=16384, commit=16384, vram=8192, disk=65536)
 @pytest.fixture
 def idle_pc(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setattr(net_compare, "resource_sample", lambda paths: SAFE)
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: SAFE)
     return tmp_path / "Spark-Forerunner-intensive-v1.lock"
 
 
@@ -510,11 +510,33 @@ def test_windows_missing_executable_leaves_no_running_copy(idle_pc, tmp_path):
     assert net_compare.RUNNING == before
 
 
-@pytest.mark.parametrize("field,value", [("cpu", 65), ("gpu", 35), ("ram", 8191),
+@pytest.mark.parametrize("field,value", [("cpu", 90), ("gpu", 95), ("wake_lag_ms", 500), ("ram", 8191),
                                          ("commit", 8191), ("vram", 4095), ("disk", 12287)])
 def test_admission_limits(field, value):
     assert not net_compare.resource_pressure(SAFE, admission=True)
     assert net_compare.resource_pressure({**SAFE, field: value}, admission=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
+@pytest.mark.parametrize("operation", ["build", "update smoke", "benchmark"])
+def test_background_gpu_and_transient_peak(idle_pc, monkeypatch, operation):
+    samples = iter([dict(SAFE, cpu=97, gpu=100), dict(SAFE, gpu=78)])
+    def sample(paths, *, graphics):
+        assert graphics == (operation != "build")
+        return next(samples)
+    monkeypatch.setattr(net_compare, "resource_sample", sample)
+    with net_compare.qa_batch(idle_pc.parent, operation):
+        assert idle_pc.exists()
+    assert not idle_pc.exists()
+
+
+def test_cpu_build_headroom():
+    cpu_only = dict(cpu=40, ram=8192, commit=8192, disk=12288)
+    check = net_compare.resource_pressure
+    assert not check(cpu_only, admission=True, graphics=False)
+    assert not check(dict(cpu_only, gpu=100, vram=1), graphics=False)
+    assert check(dict(cpu_only, commit=2000), graphics=False)
+    assert check(dict(cpu_only, wake_lag_ms=600), graphics=False)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
@@ -525,7 +547,7 @@ def test_no_takeover_or_unsafe_spawn(idle_pc, tmp_path, monkeypatch):
         net_compare.start([sys.executable, str(game)])
     assert idle_pc.read_text() == "Spark"
     idle_pc.unlink()
-    monkeypatch.setattr(net_compare, "resource_sample", lambda paths: dict(SAFE, vram=512))
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: dict(SAFE, vram=512))
     with pytest.raises(OSError, match="vram"):
         net_compare.start([sys.executable, str(game)])
     assert not pids.exists() and not idle_pc.exists()
@@ -556,7 +578,7 @@ def test_expired_batch_does_not_launch(idle_pc, tmp_path):
 def test_pressure_stops_peers_and_children(idle_pc, tmp_path, monkeypatch):
     game, pids = windows_fake_game(tmp_path)
     samples = iter([SAFE, dict(SAFE, ram=1024)])
-    monkeypatch.setattr(net_compare, "resource_sample", lambda paths: next(samples))
+    monkeypatch.setattr(net_compare, "resource_sample", lambda paths, **kwargs: next(samples))
     peers = []
     try:
         for _ in range(2):
@@ -585,7 +607,7 @@ def windows_tool_command(tmp_path, game):
     wrapper = subprocess.list2cmdline([sys.executable])
     # A sleeping test double must never reserve the owner's live QA slot.
     program = (f"import sys; sys.path.insert(0, {str(Path(net_compare.__file__).parent)!r}); "
-               f"import net_compare as n; n.resource_sample=lambda paths: {SAFE!r}; sys.exit(n.main())")
+               f"import net_compare as n; n.resource_sample=lambda paths, **kwargs: {SAFE!r}; sys.exit(n.main())")
     return [sys.executable, "-c", program, "--a", str(game),
             "--a-wrapper", wrapper, "--b-wrapper", wrapper, "--data", str(make_data(tmp_path)),
             "--work", str(tmp_path / "work"), "--maps", "bloodgulch", "--start", "0", "--seconds", "1",

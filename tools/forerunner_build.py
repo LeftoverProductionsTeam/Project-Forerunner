@@ -144,7 +144,7 @@ def intensive_lease(operation):
         yield
 
 
-def resource_sample(paths):
+def resource_sample(paths, *, graphics=True):
     """Return available physical and commit headroom, busiest GPU and least free volume."""
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 
@@ -155,7 +155,9 @@ def resource_sample(paths):
         return tuple(counters)
 
     start = cpu()
+    before = time.monotonic()
     time.sleep(0.4)
+    wake_lag_ms = max(0, round((time.monotonic() - before - 0.4) * 1000))
     idle, system, user = (a - b for a, b in zip(cpu(), start))
     total = system + user
     if not 0 <= idle <= total or not total:
@@ -165,6 +167,11 @@ def resource_sample(paths):
     memory[0] = ctypes.sizeof(memory)
     if not kernel.GlobalMemoryStatusEx(ctypes.byref(memory)):
         raise ctypes.WinError(ctypes.get_last_error())
+    free = min(shutil.disk_usage(path).free for path in paths)
+    sample = dict(cpu=round(100 * (total - idle) / total), ram=memory[2] >> 20,
+                  commit=memory[4] >> 20, disk=free >> 20, wake_lag_ms=wake_lag_ms)
+    if not graphics:
+        return sample
     smi = Path(os.environ["SystemRoot"]) / "System32" / "nvidia-smi.exe"
     if not smi.is_file():
         raise OSError("QA paused. No supported GPU telemetry available")
@@ -174,20 +181,21 @@ def resource_sample(paths):
     rows = [tuple(map(int, line.split(","))) for line in result.stdout.splitlines()]
     if result.returncode or not rows or any(len(row) != 2 or not 0 <= row[0] <= 100 or row[1] < 0 for row in rows):
         raise OSError("QA paused. Invalid GPU telemetry")
-    free = min(shutil.disk_usage(path).free for path in paths)
-    return dict(cpu=round(100 * (total - idle) / total), ram=memory[2] >> 20, commit=memory[4] >> 20,
-                gpu=max(row[0] for row in rows), vram=min(row[1] for row in rows), disk=free >> 20)
+    return dict(sample, gpu=max(row[0] for row in rows), vram=min(row[1] for row in rows))
 
 
-def resource_pressure(sample, admission=False):
+def resource_pressure(sample, admission=False, *, graphics=True):
     # MiB free, apart from percent busy. Leave room for the desktop and
     # unrelated work. Hard floors abort immediately, busy samples get grace.
     floors = dict(ram=8192, commit=8192, vram=4096, disk=12288) if admission else dict(
         ram=5120, commit=5120, vram=2048, disk=8192)
+    if not graphics:
+        del floors["vram"]
     for name, floor in floors.items():
         if sample[name] < floor:
             return f"{name} below {floor} MiB"
-    if sample["cpu"] >= (65 if admission else 90) or sample["gpu"] >= (35 if admission else 95):
+    # Scheduling delay is a proxy for desktop starvation, independent of load.
+    if sample["cpu"] >= 90 or (graphics and sample["gpu"] >= 95) or sample.get("wake_lag_ms", 0) >= 500:
         return "busy"
     return None
 
