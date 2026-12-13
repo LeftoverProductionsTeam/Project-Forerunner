@@ -31,6 +31,12 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+PC integrated pacing and stability (TEST_EVIDENCE.md, 2026-12-13) measured
+11 live regional transfers per run. Cold Vulkan crossing remains open at
+92.43 ms installed vs 109.39 ms with 64 MiB preparation. Keep preparation
+opt-in. Spark 8b21e2c9 single-page Longest matched on D3D11 and Vulkan.
+Multi-page lighting, sustained visual continuity and release acceptance remain open.
+
 [Win64 998a0448f7](SPARK_INTEGRATION_CONTRACT.md#win64-creator-handoff-998a0448f7)
 is the installed executable. See measured receipt verification, native
 script checks, Live Link diagnostics, camera discovery and two-peer

@@ -220,6 +220,29 @@ See playtest-data/regional-inventory-23e755. The guest lacks a body for
 the out-of-region host and logs dead despite full host vitals. No claim
 of live reunion, combat, crossing performance or mission settlement.
 
+### Indoor Longest mix on installed Win64 998a0448f7
+
+Spark 8b21e2c9 private CE609 longest.map
+9772a16daf3c426b6c3946e30aeec9de27520a10ac5017972ec7b34359e4bda5,
+no mode sidecar. Runtime SHA-256
+8d3a6805295d5412be8a7668d725fdf19d6e6c3644953f835bf11561dc844ae9.
+Used local:longest@ce:slayer with isolated CE banks as below. Native
+D3D11 and Vulkan both loaded CE tags and captured BSP 0, nine references
+to e4c50351-0. Both 256 by 256 pages decoded to RGBA8 SHA-256
+320b7e9688e9fbc50d241f2c9a311577155c5954db1562b4d1698f99e7313290.
+Repacked RGB565 matched all 131072 bytes at cache offset 20055622
+and Spark's digest 760a88e78ed8796b842131838333f11dd6143e1f57d60ff7061ee4b153258fe3.
+Spark separately verified GL. No runtime brightness change.
+
+Private frames, logs, pins and result.json in playtest-data/gpu-verified-8b21e2c9-d3d11
+and gpu-verified-8b21e2c9-vulkan. New D3D11 frame00600.bmp shares the
+exact camera with gpu-verified-0401894a-vulkan/frame00600.bmp. The new
+mix reveals the wall panels, walkway and doorway. Median mean RGB
+in the same central crop [65,578) x [130,296) rose from 5.33 to 35.33
+on a 0–255 scale. Different renderers and builds mean this is a legibility
+comparison only. New Vulkan shows a different spawn. Multiple pages and
+cross-region seams remain open.
+
 ### GPU Longest single-page receipt
 
 Spark 0401894a, CE609 local:longest@ce:slayer without a mode sidecar.

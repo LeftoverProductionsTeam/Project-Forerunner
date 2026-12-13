@@ -1,5 +1,84 @@
 # Forerunner test evidence
 
+## PC integrated pacing and stability, 2026-12-13
+
+Latest 998a0448f7, both executable names SHA-256
+8d3a6805295d5412be8a7668d725fdf19d6e6c3644953f835bf11561dc844ae9.
+Private Win64 test built from 21758f2c9a plus the renderer changes in 4ffbdad2c,
+SHA-256 35f752820118d58d978720d621ae78def4308498b9e35f4dda342dab80b8b8bc.
+No promotion. All folders below are private under playtest-data.
+
+### Matched stock replay
+
+RTX 4070 Ti driver 621.40, 16 logical CPUs. pc-sustained-998a, seed 1,
+Blood Gulch Slayer, moving and firing solo, hidden window, audio off,
+1280×720 native MSAA 2x uncapped. All five replays matched 1,800 ticks.
+Compare ticks 900 through 1799 to exclude scene preparation. The 1% low
+uses the mean time of the slowest 1% of frames. CPU is sampled process
+share of machine capacity over the last 30 samples at 1 Hz. Memory is peak
+sampled working set and private bytes in MiB including launch.
+
+| Renderer | Avg FPS | 1% low | P95 ms | P99 ms | Worst ms | CPU % | WS/private |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Vulkan Classic |625.06|329.64|2.15|2.63|7.18|6.5|448/2496|
+| D3D11 Classic |865.38|369.01|1.62|2.35|5.05|9.3|999/2692|
+| OpenGL Classic |624.36|392.04|2.00|2.35|3.67|5.6|552/2284|
+| Vulkan OpenRemix ray |140.57|60.89|10.75|12.10|50.92|23.5|4120/6997|
+| Vulkan OpenRemix path |69.65|13.73|19.16|46.39|123.71|2.7|2588/5564|
+
+Classic first map frames arrived at 6.87/7.04/6.89 s respectively.
+Whole desktop GPU usage averaged about 31/26/42% over 52/55/55 samples.
+OpenRemix traced BSP before HUD at two samples per pixel with zero or two
+indirect bounces. Scene preparation took 26.04 s on the ray run and 0.66 s
+on the later path run. Different cache conditions preclude a speed comparison.
+At path tick 1765, present took 121.1 ms including 50.2 ms bgfx and 70.1 ms
+swap and pacing. Simulation reported 0.0 ms. LT2 parity remains open.
+
+The updated PC benchmark rejected a GL log labeled Vulkan and accepted
+all three matching Classic logs. The later pc-candidate-verified and
+pc-control-verified Vulkan runs both produced hashes.txt SHA-256
+dfc2886b3a348c7be8aa56b76aa6de0414f77dc64907688ca6f9aa99d426581b.
+Exclude their timings due to concurrent application load.
+
+### Populated and regional LAN runs
+
+Same machine two clients at 60 FPS cap, seconds [5,77) from first map
+frame. Vulkan megaworld_death_island_driver without mode, SHA-256
+504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181.
+Both hosts walked five 0–3–0 round trips and one more outbound crossing
+with the guest resident in BSP 0. Held masks included 9 then 1. Exclude
+pc-seam-998a-prep64 because the guest walked instead. D3D11 restored
+Zombie Apocalypse 941c55ae / 10ff8461 had 98 vs 92 peak actors with
+matching input schedules, so these are workload observations only.
+
+| Folder and player | Avg FPS | 1% low | P95 ms | P99 ms | Worst ms |
+|---|---:|---:|---:|---:|---:|
+| pc-seam-998a host |59.61|31.85|16.68|19.04|92.43|
+| guest |59.99|55.32|16.74|17.08|33.91|
+| pc-seam-bgfx-prep64 host |59.58|32.57|16.81|18.27|109.39|
+| guest |60.00|58.10|16.73|17.07|17.62|
+| pc-wave-998a-prep64 host |60.00|50.83|16.72|16.98|26.59|
+| guest |60.00|57.33|16.74|17.11|18.64|
+| pc-wave-bgfx-prep64 host |59.97|46.21|16.73|17.17|38.58|
+| guest |59.99|55.58|16.69|17.07|33.63|
+
+First regional frame including lobby took 16.93 vs 18.41 s. Peak host
+WS/private reached 1259/3367 vs 1256/3333 MiB. At ticks 245 vs 247
+Vulkan device allocation went from 304 calls, 128.27 MiB, 20.4 ms to
+294 calls, 98.59 MiB, 28.5 ms. Texture creation went from 292 calls,
+21.0 ms to 284 calls, 29.6 ms. Timings overlap. Both private clients
+prepared 49 textures totaling 65530 KiB via the existing bgfx draw cache.
+The worst warm host frame in seconds [15,77) fell from 43.73 to 29.09 ms
+but cold latency increased. Keep display.mcc_texture_prepare_mb at zero
+by default. Five focused texture tests passed including reuse, retry
+and cleanup. Zombie clients logged timed exit at tick 2610 despite outer
+monitor timeouts. Resource records for those runs are incomplete.
+
+These windows cannot certify prolonged leak or crash freedom, visual
+continuity, full MegaWorld combat, occupied vehicles, projectile and
+physics reunion, dedicated scale and recovery, co-op, Firefight, Forge
+or headset pacing. See the Spark contract for the 8b21e2c9 lighting check.
+
 ## Win64 custom mode identity and managed install
 
 522de775b39ee2326cb474cd5d15c5cf6d346163, SHA-256
