@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+## Optional OpenXR curved menus efc32e7edc
+
+Windows64 build and both installed executable names match SHA-256
+`c24e8249cfc2777694f52f8c2d3a438b736db03417a64b5061f250da6cc6ecde`.
+Latest/config.toml and Previous/halo.exe hashes preserved. 26 affected
+rendering and settings tests passed, including panel aspect, image, radius
+and angular width at 1, 2 and 3 metres. Vulkan desktop startup and simulation
+passed on c0837526, 941c55ae and 4f916e2b, peak observed VRAM delta 438 MiB.
+Check visual comfort, curved menu selection, quad fallback and frame pacing
+on hardware. No physical runtime submission or FPS claim.
+
 ## Shared eye projection and mirror a98ada28d9
 
 Latest forerunner.exe, halo.exe and Windows64 build matched SHA-256
