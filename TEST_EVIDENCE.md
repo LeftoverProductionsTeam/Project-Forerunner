@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Local host fallback and OpenXR gesture settings 5843ed63fe
+
+Latest forerunner.exe, halo.exe and Windows64 build SHA-256
+ccfa5e7612ce4c4c8e4d244e4070290740ff1b19dc209fc88ec0c12016e88629.
+Previous/halo.exe and Latest/config.toml unchanged. Guarded Vulkan
+desktop simulation passed c0837526, 941c55ae and 4f916e2b (~31 s each).
+Peak observed system VRAM delta 427 MiB. All ten Gesture Tuning settings
+and matching configuration keys found in the installed primary binary.
+
+201 input and layout checks plus three focused cases after separating the
+adjusted and unadjusted authored marker tests passed (203 distinct).
+No physical headset or FPS claim. A temporary Windows x64 test compiled
+the actual server port selector and used a Windows loopback UDP socket
+callback in place of network_connection_new. Default 5150, collision
+on 5150 and 5170, delivery on 5171, refusal to move a public host,
+exhaustion after 16 fallback attempts and return to 5150 passed.
+The client call site was inspected. Full split-screen gameplay with a
+separate dedicated server occupying the port remains unverified.
+
 ## Windows64 Aim and Sights 36ac6edffc
 
 Latest forerunner.exe, halo.exe and the development build matched SHA-256

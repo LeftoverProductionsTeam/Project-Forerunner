@@ -5,6 +5,26 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Local PC hosting and VR gesture calibration 5843ed63fe
+
+Chupathingy main fab1d08163 adds Milenko's [local port fallback](https://github.com/ChupathingyCE/chupathingyce/commit/bdcaa31c38438e602c95f6cfb3f19ab21ba39a28)
+and client test stub 837e796c0a (GPLv3). Adapted to the existing client
+and server managers. Local-only host retries ports 5170–5185 after 5150.
+The local client reads the actual choice. Public hosts do not retry.
+9033cfb24a changes a Shadowrun store absent from this PC runtime.
+OpenCE f723d52350 and GoatH1 6a9a51f56e have no new mainline changes.
+
+Settings → Virtual Reality → Hands → Gesture Tuning adds per-controller
+motion melee speed (1–5 m/s, default 2.3), holster reach (10–35 cm,
+default 20) and forward, outward and vertical adjustment (±20 cm).
+Off disables that physical hand for the gesture. Enable the gesture in
+Hands first. The active weapon hand draws the next carried weapon
+from its authored marker or fallback location. Tuning moves only the
+activation area. Existing ownership, grip and release checks apply.
+Unlike [HaloCEVR](https://github.com/LivingFray/HaloCEVR/blob/18603218f96e9c31f887c069c1a112fe1edb943a/HaloCEVR/Game.cpp),
+Forerunner checks both room and head-relative movement and retains
+Halo hip/back mount selection. No external implementation imported for VR.
+
 ### Controller sight calibration and PC settings reads 36ac6edffc
 
 Chupathingy main f67fea0edd added only efb6db5f61, a musl download
@@ -1202,7 +1222,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `36ac6edffc` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `5843ed63fe` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
@@ -1211,10 +1231,10 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Aim placement uses HUD Depth. Weapon placement projects a tracked sight from each eye independently. Aim and Sights exposes pistol, sniper and rocket placement. Physical alignment remains open. |
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
-| Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
+| Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Set each controller’s minimum speed in Gesture Tuning. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
 | Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
 | Motion crouching | Enable Physical Crouch and choose Crouch Drop in Tracking. Rise above the 80% release threshold to stop crouching. |
-| Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. |
+| Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. Gesture Tuning adjusts each hand’s range and draw location. |
 | Swapping weapons between hands | Enable Switch Hands. Bring grips within Hand Swap Range (default 20 cm), release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
 | Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Native mouse targets support optional controller pointing. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |
 | Floating crosshair | Per-eye unzoomed world hit projection, with optional depth cap or hide. |
