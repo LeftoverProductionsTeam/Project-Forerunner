@@ -5,6 +5,23 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Windows PC rows and menu pointing cd091433cd
+
+Chupathingy ec957fba15 adds 2e00aed714 to supply map_kind_flags for its
+map fuzz test. Neither this fork's bitmap reader nor the harness references
+that global. OpenCE f723d52350, GoatH1 6a9a51f56e and LivingFray 18603218f
+remain unchanged. The PC row specialization in 850e8979c7 now covers six
+more linear formats using the existing conversion formulas. The OpenCE
+shader compiler thread setting already runs once during GL device setup.
+
+Settings → Virtual Reality → Point & Click (vr.menu_pointer, default off)
+uses the weapon controller to aim at the native menu and its trigger to
+select. The other trigger stays available. Release before clicking after
+entering a panel. A cyan mark identifies the hit. The projection uses
+the actual fitted panel and preserves window letterboxing. This is an
+independent implementation of menu pointing in OpenXR. No hooks or code
+from LivingFray are imported. Physical alignment still needs verification.
+
 ### PC linear textures and tracked scope 765482367b
 
 Verified unchanged default tips at Chupathingy 6806129f07, OpenCE
@@ -1116,7 +1133,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `765482367b` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `cd091433cd` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
@@ -1130,7 +1147,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Motion crouching | Enable Physical Crouch to use height change and hysteresis with the native crouch action. |
 | Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. |
 | Swapping weapons between hands | Enable Switch Hands. Bring grips within 20 cm, release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
-| Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |
+| Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Native mouse targets support optional controller pointing. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |
 | Floating crosshair | Per-eye unzoomed world hit projection, with optional depth cap or hide. |
 | Joystick vehicle steering | Native sticks, separate turn and look multipliers, seated head marker and native seat offers. |
 | Desktop mirror | Select the left or right rendered eye under Buttons. |

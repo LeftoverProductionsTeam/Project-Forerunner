@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## Windows64 menu pointer and linear texture rows cd091433cd
+
+Latest forerunner.exe, halo.exe and the Windows64 build matched SHA-256
+cdbb6b639ca07fcbb45f0db861ae952e54025605ccf3b07abee7628e5ba4b311.
+Previous/halo.exe and Latest/config.toml hashes unchanged. Guarded Vulkan
+desktop startup and simulation advanced with no reported failures on
+c0837526, 941c55ae and 4f916e2b. Peak VRAM delta 437 MiB.
+
+224 checks passed in the combined OpenXR input/render, settings and
+texture run. One settings check found a three-pixel overlap. Moved the row
+and buttons, then all four settings tests passed. Synthetic tests exercise
+offset controller rays at three depths, cylinder and quad hit coordinates,
+off-panel rejection, held-trigger suppression and left-handed trigger
+ownership. No live headset, visual fit or sustained FPS claim.
+
+Same Windows x64 clang -O2 paired scalar/reference method as below, median
+milliseconds per 1024² base-level conversion. Bytes matched after each pair.
+
+| Format | Scalar reference | Specialized |
+| --- | ---: | ---: |
+| A1R5G5B5 | 2.158 | 0.361 |
+| X1R5G5B5 | 2.135 | 0.318 |
+| A4R4G4B4 | 2.500 | 0.534 |
+| L8 | 1.387 | 0.143 |
+| AL8 | 2.309 | 0.134 |
+| A8 (second batch) | 1.976 | 0.108 |
+
 ## PC linear rows and tracked scope 765482367b
 
 Windows64 build and both installed Latest executable names matched SHA-256
