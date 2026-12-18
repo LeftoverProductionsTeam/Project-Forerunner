@@ -103,7 +103,9 @@ static double config_real(char const *name);
 typedef struct {real scale;real_vector3d forward,left,up;real_point3d position;} real_matrix4x3;
 typedef struct {real yaw,pitch;} real_euler_angles2d;
 typedef struct {real i,j;} real_vector2d;
-struct render_camera {real_point3d position;real_vector3d forward,up;};
+typedef struct {real x,y;} real_point2d;
+struct render_frustum {real shift;};
+struct render_camera {real_point3d position;real_vector3d forward,up;struct {short x0,y0,x1,y1;} window_bounds;};
 struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
@@ -144,6 +146,7 @@ typedef struct {short x,y;} point2d;
 #define SHORT_MAX 32767
 static real hand_move_angle;
 static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;
+ BOOL reticle_checked,reticle_valid;long reticle_unit,reticle_weapon;real_point3d reticle_target;
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
@@ -194,6 +197,8 @@ static unsigned long config_changes(void){return 0;}
 static int zoom_level=NONE;
 static int player_control_get_zoom_level(int slot){return zoom_level;}
 static double zoom_ms;
+static int ray_calls,projection_calls,settings_reads;
+static double sight_depth;
 static double brace_reach,panel_depth,scope_size=1.;
 static double crouch_drop=.35;
 static double hip_ms,second_ms=-1,swap_distance=.20,offset_test;
@@ -206,6 +211,8 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.right_holster_up"))return draw_up;
  if(!strcmp(name,"vr.right_holster_out"))return draw_out;
  if(strstr(name,"_holster_"))return 0;
+ if(!strcmp(name,"vr.reticle_distance")){settings_reads++;return sight_depth;}
+ if(!strcmp(name,"vr.reticle_scale")){settings_reads++;return 1.5;}
  if(!strcmp(name,"vr.brace_reach"))return brace_reach;
  if(!strcmp(name,"vr.swap_distance"))return swap_distance;
  if(!strcmp(name,"vr.hip_smoothing"))return hip_ms;
@@ -301,6 +308,13 @@ enum {_game_connection_local=0,_game_connection_network_client,_game_connection_
 enum {_unit_grenade_throw_idle,_unit_grenade_throw_wind_up,_unit_grenade_throw_in_hand,_unit_grenade_throw_ending};
 static int connection;
 static int game_connection(void){return connection;}
+static boolean reticle_target(long owner,long weapon,real depth){
+ ray_calls++;return owner==42&&depth==0;
+}
+static boolean render_camera_world_to_screen(struct render_camera const *c,struct render_frustum const *f,
+ real_point3d const *target,real_point2d *point){
+ projection_calls++;point->x=320+f->shift;point->y=240;return TRUE;
+}
 #include "pose.inc"
 
 static void reset(void)
@@ -853,6 +867,21 @@ int main(int argc, char **argv)
   CHECK(!vr_render_scope_pass()&&vr_render_readouts(TRUE),"zoom fallback suppressed HUD");return 0;
  }
  if(!strcmp(case_name,"hud-fit")) {
+  {
+   struct render_camera view={0};struct render_frustum lens={-12};
+   view.window_bounds.x1=640;view.window_bounds.y1=480;
+   stereo.active=TRUE;stereo.eye=0;unit.unit.player_index=1;unit.object.parent_object_index=NONE;
+   vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==-12,"left eye projection");
+   stereo.eye=1;lens.shift=12;
+   vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==12,"right eye projection");
+   CHECK(ray_calls==1&&projection_calls==2&&settings_reads==2,"duplicate stereo work");
+   stereo.reticle_checked=FALSE;sight_depth=-1;
+   vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(!stereo.reticle_visible&&ray_calls==1&&projection_calls==2,"hidden reticle did work");
+   stereo.active=FALSE;
+  }
   {
    point2d point={320,240};real x=320,y=240,scale=1;
    stereo.reticle_scoped=TRUE;

@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## OpenXR brace reach and stereo projection 56e6d31267
+
+Latest forerunner.exe, halo.exe and Windows64 SHA-256
+1f085e7dd6cc7b0a483a98224df263716f541e2baab58e6c9ee3678359fde7dd.
+Previous/halo.exe and Latest/config.toml unchanged. Installed primary
+contains BRACE REACH and vr.brace_reach. 204 OpenXR and layout checks
+passed. Extended binocular fit test then passed with actual reticle
+begin, simulated hit and eye projection callbacks. One ray and two
+settings reads total for offsets -12/+12, no ray or projection when
+hidden. No actual headset or measured throughput claim.
+
+Vulkan startup and advancing simulation passed on c0837526 (31.11 s),
+941c55ae (31.02 s) and 4f916e2b (31.03 s). Peak system VRAM delta
+432 MiB during these checks.
+
 ## PC team assignment and OpenXR calibration 5d90ea241a
 
 Latest forerunner.exe, halo.exe and Windows64 build SHA-256

@@ -5,6 +5,23 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Two-hand reach and stereo work 56e6d31267
+
+GoatH1 6a9a51f56e, ChupathingyCE b6175e247b, OpenCE main f723d52350
+and testing 3147d9336e unchanged. OpenCE cache-stopped-copy 5b8eaec9a2
+already belongs to main. Here write_at loops until complete or error,
+the completion callback propagates failure and a closed slot is skipped.
+No replacement of the desktop file layer.
+
+Settings → Virtual Reality → Hands → Gesture Tuning → Brace Reach.
+Default retains the stock forward reach test. Choose 30–100 cm for a
+grip-to-grip limit on generic long guns (vr.brace_reach in metres).
+Keep the forward and lateral checks to avoid pulling a free hand into
+the weapon. A valid vr_support marker still takes priority. Compared
+with LivingFray TwoHandDistance at 18603218f, no unrestricted grip and
+no legacy hooks. Depth and size are sampled once per visible stereo
+reticle pair. Projection and HUD placement remain independent per eye.
+
 ### PC team countdown and VR aim 5d90ea241a
 
 Chupathingy main b6175e247b. Adapted Milenko’s GPLv3 changes
@@ -1242,14 +1259,14 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `5d90ea241a` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `56e6d31267` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
 | 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
 | 6DoF grenade aiming | Set Tracking → Grenade Aim to Free Hand. Local play uses the free hand’s position and direction at release. Network play sends direction through native facing during wind-up and in-hand states. The host retains the native origin. Invalid poses, blocked reach and occupied hands keep normal aim. Network timing needs live validation. |
 | Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Aim placement uses HUD Depth. Weapon placement projects a tracked sight from each eye independently. Aim and Sights exposes pistol, sniper and rocket placement. Physical alignment remains open. |
-| Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
+| Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. Gesture Tuning sets generic Brace Reach. |
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Set each controller’s minimum speed in Gesture Tuning. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
 | Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
