@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## PC imports, VR scope and network throw direction 5e2dd95239
+
+Latest Windows64 forerunner.exe and halo.exe matched build SHA-256
+`582a3ef736f5f833a3567694747ad0d7b8b996f50c54ccd6d582ca96896831e3`.
+Previous executable and Latest configuration hashes were preserved.
+The guarded Vulkan desktop checks loaded MegaWorld supply, restored Zombie
+Apocalypse and enhanced kit and advanced simulation. 212 tests across
+test_openxr_input, test_openxr_render and test_settings_sections passed.
+Host and client role fixtures checked wind-up, in-hand, release and blocked
+or busy hand fallback. Verify actual remote trajectories against a second
+player and inspect the zoom window, HUD and free hand in a headset.
+
+A temporary native Windows harness compared the cabinet match copy to a
+bytewise reference across 286,720 combinations of ring position, offset and
+length. All outputs and positions matched. For the old and new disc readers
+a simulated 16,385-byte file, 1,024-byte chunks, 211-byte reads, 113-byte writes
+and partition above 4 GiB gave identical output. Both rejected a one-byte
+truncation. The importer made one seek instead of 17 in both cases.
+This does not measure frame time or end-to-end install speed.
+
 ## PC custom weapons, packed text and VR controls 59a0bbe6e9
 
 Windows64 Latest `forerunner.exe` and `halo.exe` matched the development build

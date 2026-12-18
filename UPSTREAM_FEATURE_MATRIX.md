@@ -5,6 +5,15 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Windows imports and VR 5e2dd95239
+
+All four default branch revisions remained unchanged. Adapted the PC cabinet
+and XISO reader changes from [Paul Hontz, GoatH1 e4c22bac88](https://github.com/OpenH1/goath1/commit/e4c22bac886ee7b1d7b9fb0f4c4a4ac4961678f5)
+under AGPL-3.0. The disc importer seeks relative to the selected partition
+and reads each file sequentially. Cabinet decompression uses memmove for
+contiguous non-repeating matches as a ring can physically alias. Overlapping
+repeats and wraps keep the original bytewise decoder.
+
 ### Windows VR and custom maps 59a0bbe6e9
 
 Rechecked the default branches of ChupathingyCE, OpenCE, GoatH1 and
@@ -1023,13 +1032,13 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `59a0bbe6e9` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `5e2dd95239` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
 | 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
-| 6DoF grenade aiming | Enable Local Grenade Aim to use the free hand's position and direction at native release. Obstructed or stale poses, occupied hands and network play keep Halo's normal throw. The current network command has one aim vector. |
-| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. Tracking → HUD Depth sets both panel and inset convergence using tracked eye separation. Infinity preserves parallel projection. Eye-to-lens alignment and per-model optics remain open. |
+| 6DoF grenade aiming | Set Tracking → Grenade Aim to Free Hand. Local play uses the free hand’s position and direction at release. Network play sends direction through native facing during wind-up and in-hand states. The host retains the native origin. Invalid poses, blocked reach and occupied hands keep normal aim. Network timing needs live validation. |
+| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Tracking → HUD Depth sets both panel and inset convergence using tracked eye separation. Infinity preserves parallel projection. Eye-to-lens alignment and per-model optics remain open. |
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
