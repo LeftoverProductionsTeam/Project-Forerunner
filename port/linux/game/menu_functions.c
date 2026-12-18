@@ -11336,7 +11336,7 @@ struct gametype_option
 	long values[16];
 	/* (_option_setting: the setting, and its values' text) */
 	char const *setting;
-	char const *setting_values[16];
+	char const *setting_values[37];
 };
 
 #define VARIANT_FIELD(field) (short)offsetof(struct game_variant, field)
@@ -11488,16 +11488,28 @@ static struct gametype_option const gametype_options[] =
 	{ "coop_firefight_spinner", _option_setting, 0, 0, 3, { 0 }, "network.firefight_encounter",
 		{ "false", "true", "false" } },
 	/* The final NULL choice keeps configured values outside these presets. */
-	{ "ff_waves_spinner", _option_setting, 0, 0, 8, { 0 }, "network.firefight_wave_limit",
-		{ "3", "0", "1", "2", "5", "10", "20", NULL } },
-	{ "ff_rounds_spinner", _option_setting, 0, 0, 7, { 0 }, "network.firefight_waves_per_round",
+	{ "ff_mix_spinner", _option_setting, 0, 0, 8, { 0 }, "network.firefight_mix",
+		{ "0", "1", "2", "3", "4", "5", "6", "7" } },
+	{ "ff_origin_spinner", _option_setting, 0, 0, 3, { 0 }, "network.firefight_origin",
+		{ "0", "1", "2" } },
+	{ "ff_boss_spinner", _option_setting, 0, 0, 6, { 0 }, "network.firefight_leader_every",
+		{ "0", "1", "2", "3", "5", "10" } },
+	{ "ff_waves_spinner", _option_setting, 0, 0, 37, { 0 }, "network.firefight_wave_limit",
+		{ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "50", "100", "999", NULL } },
+	{ "ff_rounds_spinner", _option_setting, 0, 0, 34, { 0 }, "network.firefight_waves_per_round",
+		{ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", NULL } },
+	{ "ff_sets_spinner", _option_setting, 0, 0, 34, { 0 }, "network.firefight_rounds_per_set",
+		{ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", NULL } },
+	{ "ff_enemies_spinner", _option_setting, 0, 0, 33, { 0 }, "network.firefight_initial_enemies",
+		{ "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", NULL } },
+	{ "ff_growth_spinner", _option_setting, 0, 0, 34, { 0 }, "network.firefight_wave_growth",
+		{ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", NULL } },
+	{ "ff_active_spinner", _option_setting, 0, 0, 33, { 0 }, "network.firefight_active_limit",
+		{ "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", NULL } },
+	{ "ff_delay_spinner", _option_setting, 0, 0, 7, { 0 }, "network.firefight_spawn_interval",
 		{ "0", "1", "2", "3", "5", "10", NULL } },
-	{ "ff_sets_spinner", _option_setting, 0, 0, 7, { 0 }, "network.firefight_rounds_per_set",
-		{ "0", "1", "2", "3", "5", "10", NULL } },
-	{ "ff_enemies_spinner", _option_setting, 0, 0, 7, { 0 }, "network.firefight_initial_enemies",
-		{ "2", "1", "4", "8", "16", "32", NULL } },
-	{ "ff_growth_spinner", _option_setting, 0, 0, 8, { 0 }, "network.firefight_wave_growth",
-		{ "0", "1", "2", "4", "8", "16", "32", NULL } },
+	{ "ff_points_spinner", _option_setting, 0, 0, 7, { 0 }, "network.firefight_points_per_kill",
+		{ "0", "25", "50", "100", "200", "500", NULL } },
 	{ "ff_lives_spinner", _option_setting, 0, 0, 9, { 0 }, "network.firefight_lives",
 		{ "7", "0", "1", "3", "5", "10", "20", "99", NULL } },
 	{ "ff_resupply_spinner", _option_setting, 0, 0, 2, { 0 }, "network.firefight_resupply", { "false", "true" } },

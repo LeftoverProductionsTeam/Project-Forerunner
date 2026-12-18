@@ -139,10 +139,12 @@
 		<child widget="forerunner/firefight/choices" x="0" y="0" />
 	</widget>
 	<widget name="forerunner/firefight/title" type="text" width="520" height="35" text="FIREFIGHT" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/firefight/description" type="text" width="520" height="108" text="Choose a map-authored encounter or runtime waves. Authored\nencounters keep their own HaloScript wave control." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/firefight/description" type="text" width="520" height="108" text="Choose Wave Settings, then start Runtime Waves.\nAuthored Encounter uses the map creator&apos;s own rules." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/firefight/choices" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_items">
-		<child widget="forerunner/firefight/native_create_inter" x="60" y="316" />
-		<child widget="forerunner/firefight/firefight_create_inter" x="60" y="350" />
+		<child widget="forerunner/firefight/native_create_inter" x="60" y="282" />
+		<child widget="forerunner/firefight/firefight_create_inter" x="60" y="316" />
+		<child widget="forerunner/firefight/rules" x="60" y="350" />
+		<child widget="forerunner/firefight/enemies" x="336" y="350" />
 		<child widget="forerunner/firefight/join" x="60" y="384" />
 		<child widget="forerunner/firefight/back" x="336" y="414" />
 	</widget>
@@ -154,6 +156,16 @@
 	<widget name="forerunner/firefight/firefight_create_inter" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="RUNTIME WAVES" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
 		<on event="a" open="main_menu/multiplayer_type_select/connected/connected_map_select_wrapper" run="port forerunner host firefight" />
 		<on event="start" open="main_menu/multiplayer_type_select/connected/connected_map_select_wrapper" run="port forerunner host firefight" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/firefight/rules" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="WAVE SETTINGS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_screen" />
+		<on event="start" open="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/firefight/enemies" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="ENEMY SETTINGS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_screen" />
+		<on event="start" open="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_screen" />
 		<on event="left_mouse" run="mouse emit accept event" />
 	</widget>
 	<widget name="forerunner/firefight/join" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="MULTIPLAYER" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">

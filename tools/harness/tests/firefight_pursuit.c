@@ -70,7 +70,8 @@ static void actor_move_to_point(long ai,real_point3d const *point,long a,long b)
 #include "under_test.inc"
 
 static struct {
- boolean enabled;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline;
+ boolean enabled;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
+ short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  long units[FIREFIGHT_MAX_TRACKED_ENEMIES],last_damage_player[FIREFIGHT_MAX_TRACKED_ENEMIES];
  boolean killed[FIREFIGHT_MAX_TRACKED_ENEMIES];
 } firefight;
@@ -90,6 +91,7 @@ static struct player_datum *player_try_and_get(long player) {
  for(int i=0;i<2;i++)if(player==owners[i])return &players[i];return NULL;
 }
 static void object_set_garbage(long unit,boolean value) {garbage_unit=unit;garbage_value=value;if(value)garbage_releases++;}
+static long firefight_spawn(short n) {return n==4?NONE:100+n;}
 #include "children.inc"
 
 static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
@@ -233,6 +235,31 @@ static void test_progression(void)
 }
 
 int main(int argc,char **argv) {
+ firefight.points_per_kill=100;
+ if(argc==2&&!strcmp(argv[1],"selection")){
+  CHECK(firefight_matches(1,_game_team_flood,_actor_infection_form),"mixed excludes flood");
+  CHECK(firefight_matches(2,_game_team_covenant,_actor_grunt),"Covenant excludes grunt");
+  CHECK(!firefight_matches(3,_game_team_covenant,_actor_grunt),"Flood includes Covenant");
+  CHECK(firefight_matches(3,_game_team_flood,_actor_combat_form),"Flood excludes combat forms");
+  CHECK(!firefight_matches(4,_game_team_covenant,_actor_elite),"grunt selection includes elites");
+  CHECK(firefight_matches(5,_game_team_covenant,_actor_elite),"elite filter");
+  CHECK(firefight_matches(6,_game_team_covenant,_actor_jackal),"jackal filter");
+  CHECK(firefight_matches(7,_game_team_covenant,_actor_hunter),"hunter filter");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"dispatch")){
+  firefight.queued=4; firefight.active_limit=2; firefight.spawn_interval=2;
+  CHECK(firefight_dispatch(0,0)&&firefight.unit_count==1&&firefight.queued==3,"first actor");
+  CHECK(firefight_dispatch(59,1)&&firefight.unit_count==1,"early reinforcement");
+  CHECK(firefight_dispatch(60,1)&&firefight.unit_count==2,"second actor");
+  CHECK(firefight_dispatch(120,2)&&firefight.queued==2,"active limit ignored");
+  firefight.spawn_interval=0;
+  CHECK(firefight_dispatch(121,0)&&firefight.unit_count==4&&!firefight.queued,"empty field did not refill");
+  CHECK(firefight.units[3]==103&&firefight.dispatched==4,"spawn sequence");
+  firefight.queued=1;
+  CHECK(!firefight_dispatch(122,0)&&firefight.phase==4&&firefight.queued==1,"spawn failure counted");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"authored-finish")){
   fixture_coop=fixture_authored=TRUE;
   hs_sv_end_game();

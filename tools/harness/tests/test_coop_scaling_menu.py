@@ -105,8 +105,17 @@ def test_firefight_setup_generated_screen():
     root = ET.fromstring(text)
     widgets = {widget.get('name'): widget for widget in root.findall('widget')}
     base = 'main_menu/multiplayer_type_select/server_settings/firefight_options/'
-    rows = ['ff_waves', 'ff_rounds', 'ff_sets', 'ff_enemies', 'ff_growth', 'ff_lives', 'ff_resupply', 'ff_gear']
+    rows = ['ff_waves', 'ff_rounds', 'ff_sets', 'ff_enemies', 'ff_growth', 'ff_active', 'ff_delay', 'ff_points', 'ff_lives', 'ff_resupply', 'ff_gear']
     menu = widgets[base + 'firefight_options_menu']
+    front = ET.fromstring(read('port/assets/menus/chupathingy/forerunner.xml'))
+    assert front.find(".//child[@widget='forerunner/firefight/rules']") is not None
+    rules = front.find("widget[@name='forerunner/firefight/rules']")
+    for event in ('a', 'start'):
+        assert rules.find(f"on[@event='{event}']").get('open') == base + 'firefight_options_screen'
+    for key in ('ff_waves', 'ff_rounds', 'ff_sets', 'ff_enemies', 'ff_active'):
+        strings = root.find(f"strings[@name='{base}var_{key}']")
+        assert set(map(str, range(1, 33))) <= {item.get('text') for item in strings}
+
     assert [child.get('widget') for child in menu.findall('child')][:-1] == [base + 'op_' + row for row in rows]
     for row in rows:
         spinner = widgets[base + row + '_spinner']
@@ -115,6 +124,14 @@ def test_firefight_setup_generated_screen():
                       if f'"{row}_spinner", _option_setting' in line)
         assert len(strings) == int(re.search(r'_option_setting, 0, 0, (\d+)', option).group(1))
     assert widgets[base + 'op_ff_gear'].get('platform') == 'desktop'
+    enemies = front.find("widget[@name='forerunner/firefight/enemies']")
+    enemy_screen = enemies.find("on[@event='a']").get('open')
+    assert enemy_screen in widgets
+    for key in ('ff_mix', 'ff_origin', 'ff_boss'):
+        spinner = widgets[enemy_screen.rsplit('/', 1)[0] + '/' + key + '_spinner']
+        values = root.find(f"strings[@name='{spinner.get('string_list')}']")
+        assert f'"{key}_spinner", _option_setting, 0, 0, {len(values)},' in read('port/linux/game/menu_functions.c')
+
     help_top = int(widgets[base + 'firefight_options_help'].get('top'))
     for child in menu.findall('child')[:-1]:
         assert int(child.get('y')) + int(widgets[child.get('widget')].get('height')) < help_top

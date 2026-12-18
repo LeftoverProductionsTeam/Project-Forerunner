@@ -393,6 +393,16 @@ static void print_spark_authoring(void)
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	/* Desktop workflows are discovery metadata, never map requirements.
 	 * Advertise the file formats without reporting live profile values. */
+	server_json_object_begin(&json, "firefight_host");
+	server_json_string(&json, "menu", "Firefight > Wave Settings / Enemy Settings > Runtime Waves");
+	server_json_string(&json, "scope", "Co-op host configuration at map start. Authored controllers retain wave ownership. These are not runtimeSettings overrides.");
+	server_json_string(&json, "prefix", "network.firefight_");
+	server_json_string(&json, "waves", "wave_limit 0 endless or 1-999 (3), waves_per_round and rounds_per_set 0-32 (0 off)");
+	server_json_string(&json, "population", "initial_enemies 1-32 (2), wave_growth 0-32 (0), active_limit 1-32 (32), spawn_interval 0-60 seconds (0). Carrier children share 32 slots and may exceed active_limit.");
+	server_json_string(&json, "selection", "mix 0 default, 1 mixed, 2 Covenant, 3 Flood, 4 Grunts, 5 Elites, 6 Jackals, 7 Hunters. Hostile actors within 20 units only. leader_every 0-999 (0 off) uses available Hunters or Elites.");
+	server_json_string(&json, "placement", "origin 0 default, 1 per variant, 2 farthest. Explicit actor and optional spawn_encounter override local selection.");
+	server_json_string(&json, "team", "points_per_kill 0-10000 (100), lives 0-99 (7), resupply and gear false by default");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "live_link");
 	server_json_string(&json, "format", "HMV");
 	server_json_string(&json, "session_variable", "HALO_SPARK_FORGE_LIVE");

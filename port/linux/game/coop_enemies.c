@@ -186,6 +186,14 @@ and actors.c's Outbreak encounterless-child branch. The zero-limit survival
 policy follows that pin's firefight_update/set_limit without importing its
 separate sets/rounds engine.
 (AGPL-3.0-or-later). No Faber ranks, menus or private network packet are needed. */
+struct firefight_source
+{
+	long variant;
+	short team;
+	real facing;
+	real_point3d origin;
+};
+
 static struct
 {
 	boolean enabled;
@@ -198,6 +206,11 @@ static struct
 	short waves_per_round, rounds_per_set;
 	short initial_enemies;
 	short wave_growth;
+	short active_limit, spawn_interval, points_per_kill;
+	short mix, origin_mode, leader_every, source_count, leader;
+	struct firefight_source sources[FIREFIGHT_MAX_TRACKED_ENEMIES];
+	short queued, dispatched;
+	long next_spawn;
 	long score;
 	long deadline;
 	short lives;
@@ -500,7 +513,8 @@ void coop_enemies_firefight_enemy_died(long unit_index)
 			if (firefight_spawn_pending(unit))
 				object_set_garbage(unit_index, FALSE);
 			/* Endless encounters must not overflow the host's score. */
-			firefight.score = firefight.score <= LONG_MAX - 100 ? firefight.score + 100 : LONG_MAX;
+			firefight.score = firefight.score <= LONG_MAX - firefight.points_per_kill ?
+				firefight.score + firefight.points_per_kill : LONG_MAX;
 			/* Faber credits a player's tracked AI kills. Reuse the native
 			replicated counter here; normal game_statistics counts player
 			victims only. No new statistics structure or packet is needed. */
@@ -589,7 +603,7 @@ static void firefight_format_status(char *text, long size)
 		firefight.phase == 3 ? "cleared" : "finished";
 	firefight_wave_label(wave, sizeof(wave));
 	snprintf(text, size, "Firefight: %s %s; enemies %d; carriers pending %d; score %ld; lives %d",
-		wave, phase, (int)remaining, (int)pending, firefight.score, (int)firefight.lives);
+		wave, phase, (int)(remaining + firefight.queued), (int)pending, firefight.score, (int)firefight.lives);
 }
 
 /* The existing reliable client-ready path calls once for a newly loaded peer.
@@ -737,6 +751,20 @@ static boolean firefight_opening_ready(real_point3d *player_position)
 /* Default: prefer a nearby native Grunt, or use another nearby hostile
 actor when the level has none. Explicit selection still requires the loaded
 variant and optional authored spawn encounter. */
+static boolean firefight_matches(short mix, short team, short type)
+{
+	switch (mix)
+	{
+	case 2: return team == _game_team_covenant;
+	case 3: return team == _game_team_flood;
+	case 4: return type == _actor_grunt;
+	case 5: return type == _actor_elite;
+	case 6: return type == _actor_jackal;
+	case 7: return type == _actor_hunter;
+	default: return TRUE;
+	}
+}
+
 static boolean firefight_prepare(void)
 {
 	struct actor_datum *actor;
@@ -745,7 +773,10 @@ static boolean firefight_prepare(void)
 	real nearest = 20.0f * 20.0f;
 	boolean explicit_actor = firefight.actor_path[0] != 0;
 	boolean found_origin = FALSE;
-	boolean found_grunt = FALSE;
+	boolean found_grunt = FALSE, nearby = FALSE;
+	real farthest = -1;
+	real_point3d far_origin = { 0 };
+	real far_facing = 0;
 
 	if (cinematic_in_progress() || !firefight_opening_ready(&player_position))
 		return FALSE;
@@ -757,6 +788,8 @@ static boolean firefight_prepare(void)
 		return FALSE;
 	}
 	firefight.variant = NONE;
+	firefight.source_count = 0;
+	firefight.leader = NONE;
 	if (explicit_actor)
 	{
 		struct actor_variant_definition *variant;
@@ -812,6 +845,35 @@ static boolean firefight_prepare(void)
 			distance >= 20.0f * 20.0f ||
 			(explicit_actor && actor->meta.variant_definition_index != firefight.variant))
 			continue;
+		nearby = TRUE;
+		if (!explicit_actor && (firefight.mix || firefight.leader_every || firefight.origin_mode))
+		{
+			short type = actor_definition_get(variant->actor_reference.index)->type;
+			short team = unit->object.owner_team_index;
+			short i;
+
+			if (!firefight_matches(firefight.mix, team, type)) continue;
+			for (i = 0; i < firefight.source_count; i++)
+				if (firefight.sources[i].variant == actor->meta.variant_definition_index &&
+					firefight.sources[i].team == team) break;
+			if (i == firefight.source_count && i < NUMBEROF(firefight.sources))
+			{
+				struct firefight_source *source = &firefight.sources[i];
+				source->variant = actor->meta.variant_definition_index;
+				source->team = team;
+				source->origin = unit->object.position;
+				source->facing = (real)atan2(unit->object.forward.j, unit->object.forward.i);
+				if (type == _actor_hunter || (type == _actor_elite && firefight.leader == NONE))
+					firefight.leader = i;
+				firefight.source_count++;
+			}
+			if (distance > farthest)
+			{
+				farthest = distance;
+				far_origin = unit->object.position;
+				far_facing = (real)atan2(unit->object.forward.j, unit->object.forward.i);
+			}
+		}
 		grunt = !explicit_actor && actor_definition_get(variant->actor_reference.index)->type == _actor_grunt;
 		if ((grunt && !found_grunt) || (grunt == found_grunt && distance < nearest))
 		{
@@ -823,6 +885,18 @@ static boolean firefight_prepare(void)
 			firefight.facing = (real)atan2(unit->object.forward.j, unit->object.forward.i);
 			firefight.origin = unit->object.position;
 		}
+	}
+	if (!explicit_actor && nearby && !found_origin)
+	{
+		firefight.phase = 4;
+		firefight.deadline = game_time_get() + 5 * TICKS_PER_SECOND;
+		firefight_notice("Firefight: no matching enemies nearby. Choose Default in Enemy Settings.");
+		return FALSE;
+	}
+	if (firefight.origin_mode == 2 && farthest >= 0)
+	{
+		firefight.origin = far_origin;
+		firefight.facing = far_facing;
 	}
 	if (firefight.spawn_encounter[0])
 	{
@@ -863,18 +937,39 @@ static boolean firefight_prepare(void)
 
 static long firefight_spawn(short number)
 {
-	struct actor_variant_definition *variant = actor_variant_definition_get(firefight.variant);
+	struct actor_variant_definition *variant;
+	long tag = firefight.variant;
+	short team = firefight.team;
+	real facing = firefight.facing;
+	real_point3d origin = firefight.origin;
+	short pick = NONE;
 	struct object_placement_data placement;
 	real_point3d position;
 	long unit_index, actor_index;
 	boolean swarm;
 
-	if (!coop_enemies_spread_position(&firefight.origin, number + 1, NULL, &position))
+	if (!number && firefight.leader_every && firefight.wave % firefight.leader_every == 0 && firefight.leader != NONE)
+		pick = firefight.leader;
+	else if (firefight.mix && firefight.source_count)
+		pick = number % firefight.source_count;
+	if (pick != NONE)
+	{
+		struct firefight_source const *source = &firefight.sources[pick];
+		tag = source->variant;
+		team = source->team;
+		if (firefight.origin_mode == 1)
+		{
+			origin = source->origin;
+			facing = source->facing;
+		}
+	}
+	variant = actor_variant_definition_get(tag);
+	if (!coop_enemies_spread_position(&origin, number + 1, NULL, &position))
 		return NONE;
 	object_placement_data_new(&placement, variant->unit_reference.index, NONE);
 	placement.position = position;
-	vector3d_from_angle(&placement.forward, firefight.facing);
-	placement.owner_team_index = firefight.team;
+	vector3d_from_angle(&placement.forward, facing);
+	placement.owner_team_index = team;
 	unit_index = object_new(&placement);
 	if (unit_index == NONE)
 		return NONE;
@@ -888,18 +983,18 @@ static long firefight_spawn(short number)
 		object_delete(unit_index);
 		return NONE;
 	}
-	actor_customize_unit(firefight.variant, unit_index);
+	actor_customize_unit(tag, unit_index);
 	/* Keep the native type/flag contract: Flood infection forms use real swarm
 	attachment, while combat forms remain individual actors. Never rewrite tags. */
 	swarm = TEST_FLAG(actor_definition_get(variant->actor_reference.index)->flags, _actor_definition_swarm_actor_bit);
-	actor_index = actor_create_for_unit(swarm, unit_index, firefight.variant, NONE, NONE,
+	actor_index = actor_create_for_unit(swarm, unit_index, tag, NONE, NONE,
 		FALSE, NONE, FALSE, 2, 0, NONE, 0);
 	if (actor_index == NONE)
 	{
 		object_delete(unit_index);
 		return NONE;
 	}
-	firefight_wake_unit(unit_index, actor_index, firefight.team);
+	firefight_wake_unit(unit_index, actor_index, team);
 	return unit_index;
 }
 
@@ -1083,6 +1178,43 @@ char const *coop_enemies_authored_round(void)
 	return NULL;
 }
 
+/* Reuse only retired slots. Live carrier children count against the dispatch
+budget, but never consume the remaining director quota. */
+static boolean firefight_dispatch(long now, short active)
+{
+	while (firefight.queued && active < firefight.active_limit && now >= firefight.next_spawn)
+	{
+		short slot = firefight.unit_count;
+		long unit;
+
+		if (slot == NUMBEROF(firefight.units))
+		{
+			for (slot = 0; slot < firefight.unit_count; slot++)
+				if (firefight.killed[slot] && !firefight_spawn_pending((struct unit_datum *)
+					object_try_and_get_and_verify_type(firefight.units[slot], _object_mask_biped))) break;
+			if (slot == firefight.unit_count) break;
+		}
+		unit = firefight_spawn(firefight.dispatched);
+		if (unit == NONE)
+		{
+			firefight.phase = 4;
+			firefight.deadline = now + 5 * TICKS_PER_SECOND;
+			firefight_notice("Firefight: spawn failed; encounter aborted");
+			return FALSE;
+		}
+		firefight.units[slot] = unit;
+		firefight.killed[slot] = FALSE;
+		firefight.last_damage_player[slot] = NONE;
+		if (slot == firefight.unit_count) firefight.unit_count++;
+		firefight.queued--;
+		firefight.dispatched++;
+		active++;
+		firefight.next_spawn = now + firefight.spawn_interval * TICKS_PER_SECOND;
+		platform_log("firefight: spawned %08lx", (unsigned long)unit);
+	}
+	return TRUE;
+}
+
 static void firefight_update(void)
 {
 	long now = game_time_get();
@@ -1138,20 +1270,10 @@ static void firefight_update(void)
 			firefight.initial_enemies + growth_waves * firefight.wave_growth);
 
 		firefight.unit_count = 0;
-		for (index = 0; index < count; index++)
-		{
-			firefight.units[index] = firefight_spawn(index);
-			if (firefight.units[index] == NONE)
-			{
-				firefight.phase = 4;
-				firefight.deadline = now + 5 * TICKS_PER_SECOND;
-				firefight_notice("Firefight: spawn failed; encounter aborted");
-				return;
-			}
-			firefight.last_damage_player[index] = NONE;
-			firefight.unit_count++;
-			platform_log("firefight: spawned %08lx", (unsigned long)firefight.units[index]);
-		}
+		firefight.queued = count;
+		firefight.dispatched = 0;
+		firefight.next_spawn = now;
+		if (!firefight_dispatch(now, 0)) return;
 		firefight.phase = 2;
 		firefight.last_status[0] = 0;
 		firefight.status_deadline = now + TICKS_PER_SECOND;
@@ -1196,7 +1318,11 @@ static void firefight_update(void)
 				dead++;
 			}
 		}
-		if (dead == firefight.unit_count)
+		if (firefight.queued)
+		{
+			if (!firefight_dispatch(now, (short)(firefight.unit_count - dead))) return;
+		}
+		else if (dead == firefight.unit_count)
 		{
 			long clear_seconds = firefight_wave_clear_seconds();
 			char text[128];
@@ -1544,6 +1670,12 @@ void coop_enemies_new_game(
 		(short)initial_enemies : FIREFIGHT_INITIAL_ENEMIES;
 	firefight.wave_growth = wave_growth >= 0 && wave_growth <= FIREFIGHT_MAX_TRACKED_ENEMIES ?
 		(short)wave_growth : 0;
+	firefight.mix = (short)PIN(config_integer("network.firefight_mix"), 0, 7);
+	firefight.origin_mode = (short)PIN(config_integer("network.firefight_origin"), 0, 2);
+	firefight.leader_every = (short)PIN(config_integer("network.firefight_leader_every"), 0, 999);
+	firefight.active_limit = (short)PIN(config_integer("network.firefight_active_limit"), 1, FIREFIGHT_MAX_TRACKED_ENEMIES);
+	firefight.spawn_interval = (short)PIN(config_integer("network.firefight_spawn_interval"), 0, 60);
+	firefight.points_per_kill = (short)PIN(config_integer("network.firefight_points_per_kill"), 0, 10000);
 	firefight.initial_lives = (short)PIN(config_integer("network.firefight_lives"), 0, 99);
 	firefight.lives = firefight.initial_lives;
 	firefight.selection_valid = strlen(actor) < sizeof(firefight.actor_path) && strlen(spawn) < sizeof(firefight.spawn_encounter);
@@ -1580,6 +1712,7 @@ void coop_enemies_reset(
 	firefight.variant = NONE;
 	csmemset(firefight.respawn_players, NONE, sizeof(firefight.respawn_players));
 	firefight.unit_count = 0;
+	firefight.queued = 0;
 	firefight.wipe_deadline = 0;
 	firefight.outcome[0] = 0;
 	firefight.last_status[0] = 0;

@@ -2231,6 +2231,21 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Host: exact native scenario encounter name supplying a squad start in\n"
 		"the loaded BSP. Requires firefight_actor. Empty uses an existing nearby\n"
 		"actor's origin. Selects placement only, not wave/group rules or JSON." },
+	{ "network.firefight_mix", _config_integer, "0", "HALO_NET_FIREFIGHT_MIX", _environment_value,
+		_platform_all, "Nearby hostiles: 0 default, 1 mixed, 2 Covenant, 3 Flood, 4 Grunts, 5 Elites, 6 Jackals, 7 Hunters." },
+	{ "network.firefight_origin", _config_integer, "0", "HALO_NET_FIREFIGHT_ORIGIN", _environment_value,
+		_platform_all, "Spawn around the usual anchor (0), each variant (1), or the farthest matching actor (2)." },
+	{ "network.firefight_leader_every", _config_integer, "0", "HALO_NET_FIREFIGHT_LEADER_EVERY", _environment_value,
+		_platform_all, "Lead every Nth wave with an available Hunter or Elite. Zero disables leaders." },
+	{ "network.firefight_active_limit", _config_integer, "32", "HALO_NET_FIREFIGHT_ACTIVE_LIMIT", _environment_value,
+		_platform_all,
+		"Concurrent director enemies (1-32). Native carrier children can exceed this limit." },
+	{ "network.firefight_spawn_interval", _config_integer, "0", "HALO_NET_FIREFIGHT_SPAWN_INTERVAL", _environment_value,
+		_platform_all,
+		"Seconds between director spawns in a wave (0-60). Zero fills available slots immediately." },
+	{ "network.firefight_points_per_kill", _config_integer, "100", "HALO_NET_FIREFIGHT_POINTS_PER_KILL", _environment_value,
+		_platform_all,
+		"Team points per Firefight enemy death (0-10000). Does not scale individual kill counts." },
 	{ "network.firefight_lives", _config_integer, "7", "HALO_NET_FIREFIGHT_LIVES", _environment_value,
 		_platform_all,
 		"Host: shared lives for the built-in Firefight encounter, 0 to 99. Each\n"

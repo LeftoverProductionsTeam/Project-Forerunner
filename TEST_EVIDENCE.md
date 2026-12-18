@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Firefight host rules and reinforcement dispatch
+
+Win64 Vulkan private menu capture ff-menu-1a147a04-1797615568 used normal
+Firefight > Wave Settings and OK. Saved two waves of three in an isolated
+config. ff-pair-1a147a04-1797615850 used it on B40 with two clients, two
+active slots, a two-second spawn interval and no spare lives. Defeat after
+both deaths. In ff-pair-468c618c-1797616463 the same saved count and wave
+limit plus Grunt selection, growth 1, resupply, 3 lives and 50 points per
+kill produced 3 then 4 host spawns. Test aim drove ordinary weapon shots.
+Both peers reported 3 and 4 kills at tick 2640. Host victory at 350 and a
+new level start. Counted the first match up to the second tick zero.
+forerunner_actor_check with damage required passed 117 snapshots / 1153
+comparisons, seven common deaths, peak position difference 0.419 units.
+
+640x480, capped 60, 2520 B40 frames per peer after the first 2400 B40
+frames. Host / guest mean 60.0 / 60.0 FPS, slowest 1% reciprocal mean
+56.94 / 58.72 FPS, P95 16.88 / 16.67, P99 17.27 / 16.87, worst 18.05 /
+18.60 ms. Wider trace including restart reached 87.01 / 87.37 ms and
+system VRAM delta peaked at 806 MiB. No before/after improvement claim.
+82 focused checks. This is local LAN, not independent PC or Internet
+acceptance. No gameplay claim for every faction, carrier or leader combination.
+
 ## PC Create Game picker fc9a9cebc8
 
 Isolated Win64 Vulkan, 640x480 capped at 60, normal keyboard input to

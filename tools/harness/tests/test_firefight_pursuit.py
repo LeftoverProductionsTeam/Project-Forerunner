@@ -13,6 +13,7 @@ def generated(fault=None):
         enum_with(read('source/units/units.h'), '_unit_spawned_actors_bit'),
         enum_with(read('source/units/unit_definitions.h'), '_unit_is_destroyed_after_dying_bit'),
         enum_with(read('source/game/game.h'), 'NUMBER_OF_SOLO_CAMPAIGN_TEAMS'),
+        enum_with(read('source/ai/actor_types.h'), '_actor_hunter'),
     ))
     source = read('port/linux/game/coop_enemies.c')
     code = function(source, 'firefight_pursue')
@@ -20,7 +21,7 @@ def generated(fault=None):
         'firefight_spawn_pending', 'coop_enemies_firefight_tracks_unit',
         'coop_enemies_firefight_track_spawned_unit', 'coop_enemies_firefight_enemy_damaged',
         'coop_enemies_firefight_enemy_died', 'coop_enemies_firefight_spawn_finished',
-        'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status'))
+        'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_dispatch'))
     if fault:
         if fault[0] in code:
             code = mutated(code, *fault)
@@ -32,7 +33,7 @@ def generated(fault=None):
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
 
 
-@pytest.mark.parametrize('case', ['hostile', 'ally-nearest', 'allied', 'quit',
+@pytest.mark.parametrize('case', ['selection', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
                                  'stale', 'dead', 'missing', 'switch', 'swarm', 'inactive'])
 def test_pursuit(case):
     status, output = run(build('firefight_pursuit', generated()), case)

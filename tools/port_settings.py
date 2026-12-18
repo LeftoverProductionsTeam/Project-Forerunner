@@ -2422,6 +2422,22 @@ def _server_settings() -> list:
     for key, title, _, screen_rows in [*COOP_SETUP_SCREENS, MAP_SHARE_SETUP]:
         lines += _setup_option_screen(f"{base}/{key}", key, screen_rows, fit=True,
                                       text_title=title if key == "firefight_options" else None)
+    lines += _setup_option_screen(f"{base}/firefight_enemies", "firefight_enemies", [
+        ("ff_mix", "ENEMY MIX:", ["DEFAULT", "MIXED", "COVENANT", "FLOOD", "GRUNTS", "ELITES", "JACKALS", "HUNTERS"], [
+            "Use the nearest hostile Grunt or another nearby\\nenemy. An explicit host actor takes priority.",
+            "Cycle nearby hostile variants. Host-specified actors\\ntake priority over enemy settings.",
+            *["Use only matching nearby hostiles. If unavailable,\\nthe match ends before wave one. Explicit host\\nactors take priority."] * 6,
+        ]),
+        ("ff_origin", "SPAWN LOCATION:", ["DEFAULT", "PER VARIANT", "FARTHEST"], [
+            "Use the encounter anchor for all spawns.",
+            "Spread enemies around each variant's original\\nposition. Explicit host encounters take priority.",
+            "Use the farthest matching start in the nearby\\nencounter. Explicit host encounters take priority.",
+        ]),
+        ("ff_boss", "LEADER EVERY:", ["OFF", "WAVE", "2 WAVES", "3 WAVES", "5 WAVES", "10 WAVES"], [
+            "Use the normal enemy mix throughout.",
+            *["Replace the first enemy with a matching nearby\\nHunter or Elite, if available. Counts toward the\\nwave total."] * 5,
+        ]),
+    ], fit=True, text_title="FIREFIGHT ENEMIES")
     # (no Defaults: the bar is START and CANCEL; B cancels the name's edit
     # first)
     lines = [line.replace(f'<child widget="{base}/button_defaults" y="1"/>', "") for line in lines]
@@ -2521,30 +2537,40 @@ COOP_SETUP_SCREENS = [
     ("voice_options", "VOICE AND VOTING", "Voice chat, text chat and votes to kick a player,\\nfor this game.",
      TEAMPLAY_ROWS),
     ("firefight_options", "FIREFIGHT OPTIONS", "Built-in encounter rules, fixed when the map starts.\\nSelect FIREFIGHT in Co-op Options; authored waves\\nkeep their own rules.", [
-        ("ff_waves", "WAVES:", ["3", "ENDLESS", "1", "2", "5", "10", "20", "KEEP CURRENT"], [
-            "Clear three waves to win. Gear recovery follows\\nthe Persistent Gear setting.",
-            "Waves continue until defeat or evacuation.\\nGear recovery requires compatible native hub markers.",
-            *[f"Clear {n} waves to win. Gear recovery follows\\nthe Persistent Gear setting." for n in (1, 2, 5, 10, 20)],
-            "Keep the current configured wave limit, including\\ncustom values. No raid timer is added.",
+        ("ff_waves", "TOTAL WAVES:", ["ENDLESS", *map(str, range(1, 33)), "50", "100", "999", "KEEP CURRENT"], [
+            "Survive until defeat or evacuation. Persistent gear\\nrequires a compatible evacuation hub.",
+            *["Clear this many waves to win, across all rounds\\nand sets. Default: 3."] * 35,
+            "Keep the current configured wave limit.",
         ]),
-        ("ff_rounds", "WAVES PER ROUND:", ["OFF", "1", "2", "3", "5", "10", "KEEP CURRENT"], [
+        ("ff_rounds", "WAVES PER ROUND:", ["OFF", *map(str, range(1, 33)), "KEEP CURRENT"], [
             "Play continuous waves without round breaks.",
-            *["Pause longer between rounds. The overall\\nwave limit still determines victory."] * 5,
+            *["Pause longer between rounds. Total waves still\\ndetermines victory."] * 32,
             "Keep the current waves per round.",
         ]),
-        ("ff_sets", "ROUNDS PER SET:", ["OFF", "1", "2", "3", "5", "10", "KEEP CURRENT"], [
+        ("ff_sets", "ROUNDS PER SET:", ["OFF", *map(str, range(1, 33)), "KEEP CURRENT"], [
             "Play rounds without set breaks.",
-            *["Pause longer at the end of a set. Requires\\nWaves Per Round to be enabled."] * 5,
+            *["Pause longer at the end of a set. Requires\\nWaves Per Round to be enabled."] * 32,
             "Keep the current rounds per set.",
         ]),
-        ("ff_enemies", "INITIAL ENEMIES:", ["2", "1", "4", "8", "16", "32", "KEEP CURRENT"], [
-            "Initial actors in each wave before growth.\\nNative carrier children share the 32-body budget."
-        ] * 6 + ["Keep the current configured initial population."]),
-        ("ff_growth", "GROWTH PER WAVE:", ["OFF", "+1", "+2", "+4", "+8", "+16", "+32", "KEEP CURRENT"], [
-            "Keep the same initial population each wave.",
-            *[f"Add {n} initial enemies after each cleared wave.\\nTotal initial actors stop at 32; carrier children\\nneed room in the same budget." for n in (1, 2, 4, 8, 16, 32)],
+        ("ff_enemies", "ENEMIES PER WAVE:", [*map(str, range(1, 33)), "KEEP CURRENT"], [
+            "Starting count before growth. Default: 2. Native\\ncarrier children share the 32-body budget."
+        ] * 32 + ["Keep the current configured initial population."]),
+        ("ff_growth", "GROWTH PER WAVE:", ["OFF", *[f"+{n}" for n in range(1, 33)], "KEEP CURRENT"], [
+            "Keep the same starting count each wave.",
+            *["Add enemies after each wave up to 32. Leave\\nspace for carrier children."] * 32,
             "Keep the current configured growth per wave.",
         ]),
+        ("ff_active", "ACTIVE LIMIT:", [*map(str, range(1, 33)), "KEEP CURRENT"], [
+            "Reinforce as enemies die. Default: 32. Native\\ncarrier children can exceed this limit."
+        ] * 32 + ["Keep the current active limit."]),
+        ("ff_delay", "SPAWN INTERVAL:", ["INSTANT", "1 SEC", "2 SEC", "3 SEC", "5 SEC", "10 SEC", "KEEP CURRENT"], [
+            "Spawn available enemies together.",
+            *["Space out individual spawns within each wave."] * 5,
+            "Keep the current spawn interval.",
+        ]),
+        ("ff_points", "POINTS PER KILL:", ["0", "25", "50", "100", "200", "500", "KEEP CURRENT"], [
+            "Team points for each enemy death. Default: 100.\\nPlayer kills are counted separately."
+        ] * 6 + ["Keep the current kill reward."]),
         ("ff_lives", "SHARED LIVES:", ["7", "0", "1", "3", "5", "10", "20", "99", "KEEP CURRENT"], [
             "Each player death spends one team life for a respawn.\\nNo lives left: a team wipe ends in defeat."
         ] * 8 + ["Keep the current configured shared-life allowance."]),

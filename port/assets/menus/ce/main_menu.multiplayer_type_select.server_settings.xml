@@ -647,13 +647,16 @@
 		<data input="game settings lists text update"/>
 		<on event="created" run="port setup options init"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_waves" x="54" y="73"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_rounds" x="54" y="103"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_sets" x="54" y="133"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_enemies" x="54" y="163"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_growth" x="54" y="193"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_lives" x="54" y="223"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_resupply" x="54" y="253"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_gear" x="54" y="283"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_rounds" x="54" y="96"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_sets" x="54" y="119"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_enemies" x="54" y="142"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_growth" x="54" y="165"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_active" x="54" y="188"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_delay" x="54" y="211"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_points" x="54" y="234"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_lives" x="54" y="257"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_resupply" x="54" y="280"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_gear" x="54" y="303"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_button_bar" y="414"/>
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
@@ -666,32 +669,61 @@
 		<on event="start" run="port setup options save" back="true"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_waves" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_waves" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_waves_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_waves_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_waves_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_waves_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_waves_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_waves" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_waves_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_waves" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_waves">
-		<string text="3"/>
 		<string text="ENDLESS"/>
 		<string text="1"/>
 		<string text="2"/>
+		<string text="3"/>
+		<string text="4"/>
 		<string text="5"/>
+		<string text="6"/>
+		<string text="7"/>
+		<string text="8"/>
+		<string text="9"/>
 		<string text="10"/>
+		<string text="11"/>
+		<string text="12"/>
+		<string text="13"/>
+		<string text="14"/>
+		<string text="15"/>
+		<string text="16"/>
+		<string text="17"/>
+		<string text="18"/>
+		<string text="19"/>
 		<string text="20"/>
+		<string text="21"/>
+		<string text="22"/>
+		<string text="23"/>
+		<string text="24"/>
+		<string text="25"/>
+		<string text="26"/>
+		<string text="27"/>
+		<string text="28"/>
+		<string text="29"/>
+		<string text="30"/>
+		<string text="31"/>
+		<string text="32"/>
+		<string text="50"/>
+		<string text="100"/>
+		<string text="999"/>
 		<string text="KEEP CURRENT"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_rounds" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_rounds" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_rounds_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_rounds_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_rounds_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_rounds_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_rounds_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_rounds" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_rounds_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_rounds" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_rounds">
@@ -699,17 +731,44 @@
 		<string text="1"/>
 		<string text="2"/>
 		<string text="3"/>
+		<string text="4"/>
 		<string text="5"/>
+		<string text="6"/>
+		<string text="7"/>
+		<string text="8"/>
+		<string text="9"/>
 		<string text="10"/>
+		<string text="11"/>
+		<string text="12"/>
+		<string text="13"/>
+		<string text="14"/>
+		<string text="15"/>
+		<string text="16"/>
+		<string text="17"/>
+		<string text="18"/>
+		<string text="19"/>
+		<string text="20"/>
+		<string text="21"/>
+		<string text="22"/>
+		<string text="23"/>
+		<string text="24"/>
+		<string text="25"/>
+		<string text="26"/>
+		<string text="27"/>
+		<string text="28"/>
+		<string text="29"/>
+		<string text="30"/>
+		<string text="31"/>
+		<string text="32"/>
 		<string text="KEEP CURRENT"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_sets" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_sets" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_sets_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_sets_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_sets_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_sets_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_sets_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_sets" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_sets_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_sets" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_sets">
@@ -717,54 +776,213 @@
 		<string text="1"/>
 		<string text="2"/>
 		<string text="3"/>
-		<string text="5"/>
-		<string text="10"/>
-		<string text="KEEP CURRENT"/>
-	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_enemies" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_label"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_spinner" x="286" y="1"/>
-	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="3" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
-	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_enemies" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
-		<on event="left_mouse" run="mouse spinner 1wide click"/>
-	</widget>
-	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_enemies">
-		<string text="2"/>
-		<string text="1"/>
 		<string text="4"/>
+		<string text="5"/>
+		<string text="6"/>
+		<string text="7"/>
 		<string text="8"/>
+		<string text="9"/>
+		<string text="10"/>
+		<string text="11"/>
+		<string text="12"/>
+		<string text="13"/>
+		<string text="14"/>
+		<string text="15"/>
 		<string text="16"/>
+		<string text="17"/>
+		<string text="18"/>
+		<string text="19"/>
+		<string text="20"/>
+		<string text="21"/>
+		<string text="22"/>
+		<string text="23"/>
+		<string text="24"/>
+		<string text="25"/>
+		<string text="26"/>
+		<string text="27"/>
+		<string text="28"/>
+		<string text="29"/>
+		<string text="30"/>
+		<string text="31"/>
 		<string text="32"/>
 		<string text="KEEP CURRENT"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_growth" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_enemies" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="3" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_enemies_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_enemies" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_enemies">
+		<string text="1"/>
+		<string text="2"/>
+		<string text="3"/>
+		<string text="4"/>
+		<string text="5"/>
+		<string text="6"/>
+		<string text="7"/>
+		<string text="8"/>
+		<string text="9"/>
+		<string text="10"/>
+		<string text="11"/>
+		<string text="12"/>
+		<string text="13"/>
+		<string text="14"/>
+		<string text="15"/>
+		<string text="16"/>
+		<string text="17"/>
+		<string text="18"/>
+		<string text="19"/>
+		<string text="20"/>
+		<string text="21"/>
+		<string text="22"/>
+		<string text="23"/>
+		<string text="24"/>
+		<string text="25"/>
+		<string text="26"/>
+		<string text="27"/>
+		<string text="28"/>
+		<string text="29"/>
+		<string text="30"/>
+		<string text="31"/>
+		<string text="32"/>
+		<string text="KEEP CURRENT"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_growth" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_growth_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_growth_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_growth_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_growth_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_growth_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_growth" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_growth_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_growth" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_growth">
 		<string text="OFF"/>
 		<string text="+1"/>
 		<string text="+2"/>
+		<string text="+3"/>
 		<string text="+4"/>
+		<string text="+5"/>
+		<string text="+6"/>
+		<string text="+7"/>
 		<string text="+8"/>
+		<string text="+9"/>
+		<string text="+10"/>
+		<string text="+11"/>
+		<string text="+12"/>
+		<string text="+13"/>
+		<string text="+14"/>
+		<string text="+15"/>
 		<string text="+16"/>
+		<string text="+17"/>
+		<string text="+18"/>
+		<string text="+19"/>
+		<string text="+20"/>
+		<string text="+21"/>
+		<string text="+22"/>
+		<string text="+23"/>
+		<string text="+24"/>
+		<string text="+25"/>
+		<string text="+26"/>
+		<string text="+27"/>
+		<string text="+28"/>
+		<string text="+29"/>
+		<string text="+30"/>
+		<string text="+31"/>
 		<string text="+32"/>
 		<string text="KEEP CURRENT"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_lives" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_active" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_active_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_active_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_active_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_active_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_active" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_active">
+		<string text="1"/>
+		<string text="2"/>
+		<string text="3"/>
+		<string text="4"/>
+		<string text="5"/>
+		<string text="6"/>
+		<string text="7"/>
+		<string text="8"/>
+		<string text="9"/>
+		<string text="10"/>
+		<string text="11"/>
+		<string text="12"/>
+		<string text="13"/>
+		<string text="14"/>
+		<string text="15"/>
+		<string text="16"/>
+		<string text="17"/>
+		<string text="18"/>
+		<string text="19"/>
+		<string text="20"/>
+		<string text="21"/>
+		<string text="22"/>
+		<string text="23"/>
+		<string text="24"/>
+		<string text="25"/>
+		<string text="26"/>
+		<string text="27"/>
+		<string text="28"/>
+		<string text="29"/>
+		<string text="30"/>
+		<string text="31"/>
+		<string text="32"/>
+		<string text="KEEP CURRENT"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_delay" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_delay_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_delay_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_delay_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_delay_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_delay" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_delay">
+		<string text="INSTANT"/>
+		<string text="1 SEC"/>
+		<string text="2 SEC"/>
+		<string text="3 SEC"/>
+		<string text="5 SEC"/>
+		<string text="10 SEC"/>
+		<string text="KEEP CURRENT"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_points" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_points_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_points_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_points_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_points_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_points" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_points">
+		<string text="0"/>
+		<string text="25"/>
+		<string text="50"/>
+		<string text="100"/>
+		<string text="200"/>
+		<string text="500"/>
+		<string text="KEEP CURRENT"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_lives" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_lives_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_lives_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_lives_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_lives_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_lives_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_lives" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_lives_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_lives" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_lives">
@@ -778,26 +996,26 @@
 		<string text="99"/>
 		<string text="KEEP CURRENT"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_resupply" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_resupply" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_resupply_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_resupply_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_resupply_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_resupply_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_resupply_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_resupply" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_resupply_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_resupply" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_resupply">
 		<string text="OFF"/>
 		<string text="ON"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_gear" width="512" height="28" flags="pass_unhandled_to_focused_child" platform="desktop" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/op_ff_gear" width="512" height="23" flags="pass_unhandled_to_focused_child" platform="desktop" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_gear_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_gear_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_gear_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_gear_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels" string_index="10" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="1">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_gear_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_gear" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_options/ff_gear_spinner" type="spinner" top="0" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_gear" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/var_ff_gear">
@@ -805,30 +1023,89 @@
 		<string text="ON"/>
 	</strings>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/firefight_options_labels">
-		<string text="WAVES:"/>
+		<string text="TOTAL WAVES:"/>
 		<string text="WAVES PER ROUND:"/>
 		<string text="ROUNDS PER SET:"/>
-		<string text="INITIAL ENEMIES:"/>
+		<string text="ENEMIES PER WAVE:"/>
 		<string text="GROWTH PER WAVE:"/>
+		<string text="ACTIVE LIMIT:"/>
+		<string text="SPAWN INTERVAL:"/>
+		<string text="POINTS PER KILL:"/>
 		<string text="SHARED LIVES:"/>
 		<string text="WAVE RESUPPLY:"/>
 		<string text="PERSISTENT GEAR:"/>
 	</strings>
 	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_options/cap_firefight_options">
-		<string text="Clear three waves to win. Gear recovery follows\nthe Persistent Gear setting."/>
-		<string text="Waves continue until defeat or evacuation.\nGear recovery requires compatible native hub markers."/>
-		<string text="Clear 1 waves to win. Gear recovery follows\nthe Persistent Gear setting."/>
-		<string text="Clear 2 waves to win. Gear recovery follows\nthe Persistent Gear setting."/>
-		<string text="Clear 5 waves to win. Gear recovery follows\nthe Persistent Gear setting."/>
-		<string text="Clear 10 waves to win. Gear recovery follows\nthe Persistent Gear setting."/>
-		<string text="Clear 20 waves to win. Gear recovery follows\nthe Persistent Gear setting."/>
-		<string text="Keep the current configured wave limit, including\ncustom values. No raid timer is added."/>
+		<string text="Survive until defeat or evacuation. Persistent gear\nrequires a compatible evacuation hub."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Clear this many waves to win, across all rounds\nand sets. Default: 3."/>
+		<string text="Keep the current configured wave limit."/>
 		<string text="Play continuous waves without round breaks."/>
-		<string text="Pause longer between rounds. The overall\nwave limit still determines victory."/>
-		<string text="Pause longer between rounds. The overall\nwave limit still determines victory."/>
-		<string text="Pause longer between rounds. The overall\nwave limit still determines victory."/>
-		<string text="Pause longer between rounds. The overall\nwave limit still determines victory."/>
-		<string text="Pause longer between rounds. The overall\nwave limit still determines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
+		<string text="Pause longer between rounds. Total waves still\ndetermines victory."/>
 		<string text="Keep the current waves per round."/>
 		<string text="Play rounds without set breaks."/>
 		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
@@ -836,22 +1113,148 @@
 		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
 		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
 		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
+		<string text="Pause longer at the end of a set. Requires\nWaves Per Round to be enabled."/>
 		<string text="Keep the current rounds per set."/>
-		<string text="Initial actors in each wave before growth.\nNative carrier children share the 32-body budget."/>
-		<string text="Initial actors in each wave before growth.\nNative carrier children share the 32-body budget."/>
-		<string text="Initial actors in each wave before growth.\nNative carrier children share the 32-body budget."/>
-		<string text="Initial actors in each wave before growth.\nNative carrier children share the 32-body budget."/>
-		<string text="Initial actors in each wave before growth.\nNative carrier children share the 32-body budget."/>
-		<string text="Initial actors in each wave before growth.\nNative carrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
+		<string text="Starting count before growth. Default: 2. Native\ncarrier children share the 32-body budget."/>
 		<string text="Keep the current configured initial population."/>
-		<string text="Keep the same initial population each wave."/>
-		<string text="Add 1 initial enemies after each cleared wave.\nTotal initial actors stop at 32; carrier children\nneed room in the same budget."/>
-		<string text="Add 2 initial enemies after each cleared wave.\nTotal initial actors stop at 32; carrier children\nneed room in the same budget."/>
-		<string text="Add 4 initial enemies after each cleared wave.\nTotal initial actors stop at 32; carrier children\nneed room in the same budget."/>
-		<string text="Add 8 initial enemies after each cleared wave.\nTotal initial actors stop at 32; carrier children\nneed room in the same budget."/>
-		<string text="Add 16 initial enemies after each cleared wave.\nTotal initial actors stop at 32; carrier children\nneed room in the same budget."/>
-		<string text="Add 32 initial enemies after each cleared wave.\nTotal initial actors stop at 32; carrier children\nneed room in the same budget."/>
+		<string text="Keep the same starting count each wave."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
+		<string text="Add enemies after each wave up to 32. Leave\nspace for carrier children."/>
 		<string text="Keep the current configured growth per wave."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Reinforce as enemies die. Default: 32. Native\ncarrier children can exceed this limit."/>
+		<string text="Keep the current active limit."/>
+		<string text="Spawn available enemies together."/>
+		<string text="Space out individual spawns within each wave."/>
+		<string text="Space out individual spawns within each wave."/>
+		<string text="Space out individual spawns within each wave."/>
+		<string text="Space out individual spawns within each wave."/>
+		<string text="Space out individual spawns within each wave."/>
+		<string text="Keep the current spawn interval."/>
+		<string text="Team points for each enemy death. Default: 100.\nPlayer kills are counted separately."/>
+		<string text="Team points for each enemy death. Default: 100.\nPlayer kills are counted separately."/>
+		<string text="Team points for each enemy death. Default: 100.\nPlayer kills are counted separately."/>
+		<string text="Team points for each enemy death. Default: 100.\nPlayer kills are counted separately."/>
+		<string text="Team points for each enemy death. Default: 100.\nPlayer kills are counted separately."/>
+		<string text="Team points for each enemy death. Default: 100.\nPlayer kills are counted separately."/>
+		<string text="Keep the current kill reward."/>
 		<string text="Each player death spends one team life for a respawn.\nNo lives left: a team wipe ends in defeat."/>
 		<string text="Each player death spends one team life for a respawn.\nNo lives left: a team wipe ends in defeat."/>
 		<string text="Each player death spends one team life for a respawn.\nNo lives left: a team wipe ends in defeat."/>
@@ -944,6 +1347,106 @@
 		<string text="The most you send of maps, so that the game\nkeeps the rest of your upload."/>
 		<string text="The most you send of maps, so that the game\nkeeps the rest of your upload."/>
 		<string text="The most you send of maps, so that the game\nkeeps the rest of your upload."/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/header_firefight_enemies"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_menu"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/header_firefight_enemies" type="text" controller="1" left="35" top="11" width="500" height="59" text="FIREFIGHT ENEMIES" font="ui\large_ui" color="#FFFFFFFF" text_y="18" text_flags="no_focus_test">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_help" type="text" controller="1" left="68" top="341" width="482" height="79" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/cap_firefight_enemies" font="ui\large_ui" color="#FFFFFFFF">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_help">
+		<data input="game settings lists text update"/>
+		<on event="created" run="port setup options init"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/op_ff_mix" x="54" y="73"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/op_ff_origin" x="54" y="103"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/op_ff_boss" x="54" y="133"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_button_bar" y="414"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<data input="common button bar update"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_button_ok" x="380" y="1"/>
+		<child widget="common_button_cancel" x="510" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_button_ok" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="1" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port setup options save" back="true"/>
+		<on event="start" run="port setup options save" back="true"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/op_ff_mix" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_mix_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_mix_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_mix_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_mix_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/var_ff_mix" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/var_ff_mix">
+		<string text="DEFAULT"/>
+		<string text="MIXED"/>
+		<string text="COVENANT"/>
+		<string text="FLOOD"/>
+		<string text="GRUNTS"/>
+		<string text="ELITES"/>
+		<string text="JACKALS"/>
+		<string text="HUNTERS"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/op_ff_origin" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_origin_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_origin_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_origin_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_origin_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/var_ff_origin" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/var_ff_origin">
+		<string text="DEFAULT"/>
+		<string text="PER VARIANT"/>
+		<string text="FARTHEST"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/op_ff_boss" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_boss_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_boss_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_boss_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_labels" string_index="2" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/ff_boss_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/multiplayer_type_select/server_settings/firefight_enemies/var_ff_boss" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/var_ff_boss">
+		<string text="OFF"/>
+		<string text="WAVE"/>
+		<string text="2 WAVES"/>
+		<string text="3 WAVES"/>
+		<string text="5 WAVES"/>
+		<string text="10 WAVES"/>
+	</strings>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/firefight_enemies_labels">
+		<string text="ENEMY MIX:"/>
+		<string text="SPAWN LOCATION:"/>
+		<string text="LEADER EVERY:"/>
+	</strings>
+	<strings name="main_menu/multiplayer_type_select/server_settings/firefight_enemies/cap_firefight_enemies">
+		<string text="Use the nearest hostile Grunt or another nearby\nenemy. An explicit host actor takes priority."/>
+		<string text="Cycle nearby hostile variants. Host-specified actors\ntake priority over enemy settings."/>
+		<string text="Use only matching nearby hostiles. If unavailable,\nthe match ends before wave one. Explicit host\nactors take priority."/>
+		<string text="Use only matching nearby hostiles. If unavailable,\nthe match ends before wave one. Explicit host\nactors take priority."/>
+		<string text="Use only matching nearby hostiles. If unavailable,\nthe match ends before wave one. Explicit host\nactors take priority."/>
+		<string text="Use only matching nearby hostiles. If unavailable,\nthe match ends before wave one. Explicit host\nactors take priority."/>
+		<string text="Use only matching nearby hostiles. If unavailable,\nthe match ends before wave one. Explicit host\nactors take priority."/>
+		<string text="Use only matching nearby hostiles. If unavailable,\nthe match ends before wave one. Explicit host\nactors take priority."/>
+		<string text="Use the encounter anchor for all spawns."/>
+		<string text="Spread enemies around each variant's original\nposition. Explicit host encounters take priority."/>
+		<string text="Use the farthest matching start in the nearby\nencounter. Explicit host encounters take priority."/>
+		<string text="Use the normal enemy mix throughout."/>
+		<string text="Replace the first enemy with a matching nearby\nHunter or Elite, if available. Counts toward the\nwave total."/>
+		<string text="Replace the first enemy with a matching nearby\nHunter or Elite, if available. Counts toward the\nwave total."/>
+		<string text="Replace the first enemy with a matching nearby\nHunter or Elite, if available. Counts toward the\nwave total."/>
+		<string text="Replace the first enemy with a matching nearby\nHunter or Elite, if available. Counts toward the\nwave total."/>
+		<string text="Replace the first enemy with a matching nearby\nHunter or Elite, if available. Counts toward the\nwave total."/>
 	</strings>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/host_options_screen" width="640" height="480" flags="pass_unhandled_to_focused_child pause_game" bitmap="bitmaps/gradient">
 		<on event="b" back="true"/>
