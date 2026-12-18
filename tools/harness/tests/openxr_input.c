@@ -194,7 +194,7 @@ static unsigned long config_changes(void){return 0;}
 static int zoom_level=NONE;
 static int player_control_get_zoom_level(int slot){return zoom_level;}
 static double zoom_ms;
-static double panel_depth,scope_size=1.;
+static double brace_reach,panel_depth,scope_size=1.;
 static double crouch_drop=.35;
 static double hip_ms,second_ms=-1,swap_distance=.20,offset_test;
 static double melee_speed[2]={2.3,2.3},draw_radius[2]={.20,.20},draw_up,draw_out;
@@ -206,6 +206,7 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.right_holster_up"))return draw_up;
  if(!strcmp(name,"vr.right_holster_out"))return draw_out;
  if(strstr(name,"_holster_"))return 0;
+ if(!strcmp(name,"vr.brace_reach"))return brace_reach;
  if(!strcmp(name,"vr.swap_distance"))return swap_distance;
  if(!strcmp(name,"vr.hip_smoothing"))return hip_ms;
  if(!strcmp(name,"vr.second_zoom_smoothing"))return second_ms;
@@ -1074,11 +1075,27 @@ int main(int argc, char **argv)
    CHECK(!stereo.support_weight&&!stereo.support_held,"held grip attached on activation");
    input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
   }
+  if(!strcmp(scenario,"reach")){
+   brace_reach=.4;input.hand[offhand].squeeze=1;now++;
+   vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(!stereo.support_held&&!haptic_calls,"axial distance ignored lateral grip separation");
+   input.hand[offhand].grip.position[2]=-.35f;now++;
+   vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(stereo.support_held&&haptic_calls==1,"short reach did not engage");
+   input.hand[offhand].squeeze=0;now++;
+   vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(!stereo.support_held,"could not release short brace");
+   input.hand[offhand].grip.position[2]=-.77f;brace_reach=.8;input.hand[offhand].squeeze=1;now++;
+   vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(stereo.support_held&&haptic_calls==2,"extended reach did not engage");return 0;
+  }
   if(!strncmp(scenario,"authored",8)) {
    real_point3d point;
    real lateral=hand?.4f:-.4f;
    BOOL expected=strcmp(scenario,"authored-miss")&&strcmp(scenario,"authored-stale");
    BOOL found;
+   if(!strcmp(scenario,"authored")||!strcmp(scenario,"authored-left"))
+    brace_reach=.2; /* valid authored grips still own their reach */
    stereo.active=stereo.weapon_camera_valid=TRUE;stereo.eye=0;
    authored_marker_count=!strcmp(scenario,"authored-duplicate")?2:strcmp(scenario,"authored-absent")!=0;
    authored_marker_position=(real_point3d){.4f/METRES_PER_WORLD_UNIT,-lateral/METRES_PER_WORLD_UNIT,0};

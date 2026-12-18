@@ -673,8 +673,14 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 					distance3d(&hand_position, &stereo.support_grip) <= 0.18f / METRES_PER_WORLD_UNIT;
 			}
 		}
-		else if (along > 0.08f && along < 0.70f && across < 0.18f)
-			stereo.support_held = TRUE;
+		else if (along > 0.08f && across < 0.18f)
+		{
+			/* Only calibrate the generic foregrip. Zero retains the original
+			   axial reach. Explicit distances measure grip to grip in metres. */
+			real reach = (real)config_real("vr.brace_reach");
+			stereo.support_held = reach >= .2f && reach <= 1.2f ?
+				length <= reach : along < .70f;
+		}
 		/* Confirm only a newly accepted grip, once across both eyes. */
 		if (stereo.support_held)
 		{
@@ -1391,7 +1397,7 @@ boolean vr_render_weapon_camera(struct render_camera *camera)
 	return TRUE;
 }
 
-static boolean reticle_target(long unit_index, long weapon_index)
+static boolean reticle_target(long unit_index, long weapon_index, real depth)
 {
 	real_point3d origin;
 	real_vector3d direction, ray;
@@ -1414,7 +1420,6 @@ static boolean reticle_target(long unit_index, long weapon_index)
 	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.f)
 		return FALSE;
 	/* A fixed depth is an upper bound. Keep nearer world hits in front. */
-	real depth = (real)config_real("vr.reticle_distance");
 	real range = depth >= 1.f && depth <= 100.f ? depth / METRES_PER_WORLD_UNIT : 100.f;
 	scale_vector3d(&direction, range, &ray);
 	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
@@ -1448,22 +1453,26 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 		TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		return;
 	stereo.reticle_scoped = TRUE;
-	if (config_real("vr.reticle_distance") < 0.) return;
 	if (!stereo.reticle_checked || stereo.reticle_unit != player->unit_index || stereo.reticle_weapon != weapon_index)
 	{
+		/* Share settings and hit test across the stereo pair. Projection
+		   below remains per eye, including asymmetric view frusta. */
+		real depth = (real)config_real("vr.reticle_distance");
 		stereo.reticle_unit = player->unit_index;
 		stereo.reticle_weapon = weapon_index;
-		stereo.reticle_valid = reticle_target(player->unit_index, weapon_index);
+		stereo.reticle_valid = depth >= 0.f && reticle_target(player->unit_index, weapon_index, depth);
+		if (stereo.reticle_valid)
+		{
+			stereo.reticle_scale = (real)config_real("vr.reticle_scale");
+			if (!(stereo.reticle_scale >= .5f && stereo.reticle_scale <= 2.f))
+				stereo.reticle_scale = 1.f;
+		}
 		stereo.reticle_checked = TRUE;
 	}
 	if (!stereo.reticle_valid || !render_camera_world_to_screen(camera, frustum, &stereo.reticle_target, &screen))
 		return;
 	stereo.reticle_offset.x = screen.x - (real)((camera->window_bounds.x0 + camera->window_bounds.x1) / 2);
 	stereo.reticle_offset.y = screen.y - (real)((camera->window_bounds.y0 + camera->window_bounds.y1) / 2);
-	/* Sample once per eye, shared by all pieces of this weapon's reticle. */
-	stereo.reticle_scale = (real)config_real("vr.reticle_scale");
-	if (!(stereo.reticle_scale >= .5f && stereo.reticle_scale <= 2.f))
-		stereo.reticle_scale = 1.f;
 	stereo.reticle_visible = TRUE;
 }
 

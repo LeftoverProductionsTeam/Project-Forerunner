@@ -1071,6 +1071,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Experimental: draw native zoom in an inset over both eyes. Adds one scene pass while zoomed." },
 	{ "vr.movement", _config_string, "\"head\"", "HALO_VR_MOVEMENT", _environment_value, _platform_desktop,
 		"Walking follows the selected tracked heading. Lost hand tracking restores headset heading." },
+	{ "vr.brace_reach", _config_real, "0.0", "HALO_VR_BRACE_REACH", _environment_value, _platform_desktop,
+		"Maximum grip separation in metres for long guns without a support marker (0.2 to 1.2). Zero uses stock reach." },
 	{ "vr.grip_toggle", _config_boolean, "false", "HALO_VR_GRIP_TOGGLE", _environment_value, _platform_desktop,
 		"Toggle bracing with a squeeze near the grip. Squeeze again to release." },
 	{ "vr.hand_swap", _config_boolean, "false", "HALO_VR_HAND_SWAP", _environment_value, _platform_desktop,

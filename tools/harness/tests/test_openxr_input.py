@@ -83,7 +83,7 @@ def test_physical_weapon_grip(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['loop', 'left', 'near', 'far', 'side', 'held', 'duplicate', 'mapping',
+@pytest.mark.parametrize('case', ['loop', 'left', 'reach', 'near', 'far', 'side', 'held', 'duplicate', 'mapping',
                                  'tracking', 'reference', 'ownership', 'one-handed', 'ptt', 'nonfinite',
                                  'weapon', 'seat', 'release', 'disabled', 'gap', 'overlap', 'overlap-left',
                                  'authored', 'authored-left', 'authored-miss', 'authored-stale',
@@ -196,7 +196,7 @@ def test_grab_reach_negative_control():
 
 
 @pytest.mark.parametrize('before,after,case', [
-    ('if (along > 0.08f && along < 0.70f && across < 0.18f)',
+    ('if (along > 0.08f && across < 0.18f)',
      'if (along > -1.f && across < 1000.f)', 'support-side'),
     ('controller_weapon_forward(frame, rotated);',
      'quaternion_rotate(frame->hand[vr_openxr_weapon_hand()].aim.orientation, (float[3]){0,0,-1}, rotated);',
