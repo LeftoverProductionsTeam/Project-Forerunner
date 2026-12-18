@@ -41,7 +41,7 @@ def generated(fault=None):
     return (('types.inc', types), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['pipeline-cursor', 'pixel', 'vertex', 'pending-vertex', 'pending-pixel', 'failed-link',
+@pytest.mark.parametrize('case', ['pipeline-cursor', 'pipeline-budget', 'pixel', 'vertex', 'pending-vertex', 'pending-pixel', 'failed-link',
                                  'native-fallback', 'capabilities', 'startup-failure', 'missing-fields',
                                  'one-slot', 'invalid-volume', 'shader-vulkan', 'shader-metal', 'shader-d3d11',
                                  'preparation', 'modifier-logging'])
@@ -72,3 +72,24 @@ def test_draw_and_preparation_connections():
     prep = read('port/linux/src/d3d8_shader_prep.inl')
     assert 'pending.plasma = plasma;' in function(prep, 'prep_start')
     assert 'pending->key.per_pixel_lighting != 0, pending->plasma' in function(prep, 'prep_collect')
+
+
+@pytest.mark.parametrize('dirty', [False, True])
+def test_meter_to_model_state(dirty):
+    from harness import macro
+    xdk = read("port/include/xdk/xdk_pdb.h")
+    d3d = read("port/include/xdk/xdk_d3d8.h")
+    types = xdk[xdk.index("enum PS_CHANNEL {"):xdk.index("enum _D3DBLEND {")]
+    types += enum_with(xdk, "D3DRS_PSALPHAINPUTS0")
+    types += '\n' + '\n'.join(macro(d3d, name) for name in (
+        "PS_COMBINERINPUTS", "PS_COMBINEROUTPUTS", "PS_COMBINERCOUNT", "PS_TEXTUREMODES"))
+    types += '\n' + structure(read("source/rasterizer/xbox/rasterizer_xbox_pixel_shader.h"),
+                              "pixel_shader_definition")
+    types += '\n' + structure(read("port/linux/src/nv2a_pixel_key.h"), "nv2a_pixel_shader_key")
+    models = read("source/rasterizer/xbox/rasterizer_xbox_models.c")
+    code = function(models, "set_environment_shader_pixel_shader")
+    if dirty:
+        code = mutated(code, "csmemset(&pixel_shader, 0, sizeof(pixel_shader));", "(void)0;")
+    code += '\n' + function(read("port/linux/src/d3d8_gl.c"), "pixel_key_clear_unused_stages")
+    status, output = run(build("model_combiner_state", (("types.inc", types), ("under_test.inc", code))), "")
+    assert status == (CHECK_FAILED if dirty else 0), output

@@ -106,7 +106,7 @@ int main(int argc, char **argv)
 		if (!(text = read_file(argv[3], &size)) || !xgpu_shader_keys_parse(text, size, argv[4], &list))
 			return 1;
 		free(text);
-		if (!(writer = xgpu_shader_key_writer_open(argv[2])))
+		if (!(writer = xgpu_shader_key_writer_open(argv[2], NULL)))
 			return 1;
 		for (index = 0; index < list.count; index++)
 			xgpu_shader_key_writer_add(writer, &list.keys[index]);
@@ -131,7 +131,7 @@ int main(int argc, char **argv)
 	for (index = 0; index < list.count; index++)
 		print_key(&list.keys[index]);
 	remove(argv[3]);
-	if (!(writer = xgpu_shader_key_writer_open(argv[3])))
+	if (!(writer = xgpu_shader_key_writer_open(argv[3], NULL)))
 	{
 		fprintf(stderr, "%s: cannot be written\n", argv[3]);
 		return 1;
@@ -145,7 +145,7 @@ int main(int argc, char **argv)
 		xgpu_shader_key_writer_add(writer, &list.keys[0]);
 	xgpu_shader_key_writer_close(writer);
 	/* (reopened, it keeps what it has, and adds nothing it had) */
-	if (!(writer = xgpu_shader_key_writer_open(argv[3])))
+	if (!(writer = xgpu_shader_key_writer_open(argv[3], NULL)))
 		return 1;
 	for (index = 0; index < list.count; index++)
 		xgpu_shader_key_writer_add(writer, &list.keys[index]);

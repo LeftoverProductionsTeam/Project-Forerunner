@@ -9407,3 +9407,70 @@ followed by the player view, 91 loading presents during 1.52 s before view.
 Loading presents count separately in map start diagnostics. No shortened
 network wait, simulated ticks or altered replication. No remote WAN, VR or
 other backend acceptance inferred. Some conversion and first-draw stalls remain.
+
+## PC Vulkan model shader state and loading batches
+
+A guest on 7b7d7ed1 logged a 77.6 ms pipeline creation in an 80.8 ms
+gameplay frame despite warming 108 pipelines (forest-installed-vulkan-
+restored-7b7d7ed1-1797633118). Its saved list included a model key with
+the HUD meter's fourth alpha operation. The driver trace lacks a key hash,
+so the exact slow pipeline remains unidentified. The model bind now starts
+clean. Inactive stages no longer change shader identity in live draws, list
+preparation or the writer's duplicate check. No on-disk migration.
+
+Vulkan uses existing present timing to size pipeline preparation against
+the 25 ms budget after a small initial sample, retaining the 12-submit cap
+and the loading deadline. The last multiplayer scenario pulse can present
+at the same 16 ms interval as the subsequent join wait.
+
+Paired 45 s Win64 loopback runs, 640x480 Vulkan, 60 FPS cap, no vsync or
+audio, high effects, per-pixel lighting, first-person legs, automated combat
+on restored forest 941c55ae / 10ff8461. Both start with copies of the same
+110 host and 108 guest pipeline lists from dd479333-1797622693. Driver
+cache left intact. Evidence in playtest-data/forest-combiner-vulkan-restored-
+with suffixes 7b7d7ed1-1797633776 and d7bcfd09-1797634404. Both submitted
+all listed pipelines. Post-entry sample of 960 frames starting two seconds
+after player view. Low is 1000 divided by the mean of the ten slowest ms.
+
+| Build / player | Peak prep present ms | Prep presents >30 ms | New duplicate keys | First view ms | FPS | 1% low | P95 ms | P99 ms | Worst sampled ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prior host | 52.4 | 9 | 9 | 37.270 | 59.86 | 47.28 | 16.754 | 17.020 | 53.020 |
+| Fixed host | 29.4 | 0 | 0 | 31.581 | 60.00 | 57.59 | 16.723 | 17.176 | 17.666 |
+| Prior guest | 43.6 | 9 | 13 | 30.103 | 59.92 | 50.46 | 16.734 | 17.112 | 38.725 |
+| Fixed guest | 28.8 | 0 | 0 | 33.752 | 60.00 | 57.41 | 16.730 | 17.086 | 17.763 |
+
+The paired control did not reproduce the original 80.8 ms spike. No sustained
+FPS or load speed gain inferred. Time from first traced frame through view
+including lobby was 16.27/15.37 s before and 16.48/15.58 s after. Guest
+loading interval across the map change was 105.245 then 54.037 ms. Guest
+first view still had 125 device allocations taking 9.3 ms. Both runs passed
+actor comparisons with damage (2341 and 2338). The guard stopped an earlier
+intermediate build during GPU contention, excluded here.
+
+Old-cache check forest-cache-reuse-vulkan-restored-d7bcfd09-1797634464
+reused the original hitch run's lists. 130/131 records became 113 unique
+submissions per peer, original bytes preserved, one new host recipe and
+zero new guest recipes. Peak prep presents 29.7/45.6 ms, 1026 actor
+comparisons with damage passed. No guarantee against individual slow
+driver calls. 37 focused checks passed, four other-target checks skipped.
+
+## PC OpenGL multiplayer handoff
+
+Same host/guest, copied shader lists and renderer settings except GL and
+29 s process lifetime. In forest-combiner-opengl-restored-d7bcfd09-1797634635
+the guest had no presentations during 755.7 ms waiting for host. The next
+frame interval was 957.502 ms, with shader preparation still running in play.
+The Win64 GL path now starts the existing program queue before conversion
+and retains the original front-buffer effect through the join wait. No new
+wait, timer adjustment, frame interpolation or simulation changes.
+
+In forest-combiner-opengl-restored-deecf076-1797635084 both shader queues
+completed during loading in 0.2 s with zero failures. The guest had 59 loading
+presents during a 914.6 ms host wait. Peak handoff interval through first
+view was 18.9 ms, then a 38.743 ms early frame. Control and candidate
+both had repeated ~67 ms host frames near entry. An intermediate GL run
+was stopped before gameplay by the GPU guard. Audio enabled at volume zero
+in forest-combiner-gl-restored-deecf076-1797635142 had 30 guest loading
+presents during 430.4 ms of host wait and a 68.168 ms first view. All
+three completed GL runs passed 1026 actor comparisons with damage each.
+Driver caches were not reset. Local PC automation only, no WAN or VR claim.

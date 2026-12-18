@@ -5094,6 +5094,23 @@ static GLuint vertex_shader_make(struct vertex_shader_object *program, BOOL imme
 
 typedef char pixel_shader_key_size_assert[sizeof(struct nv2a_pixel_shader_key) % 4 == 0 ? 1 : -1];
 
+/* Inline Xbox shaders only overwrite their active stages. Both NV2A
+ * translators ignore the rest. Do the same for live and saved keys so the
+ * previous draw cannot split an identical shader into many cache entries. */
+static void pixel_key_clear_unused_stages(struct nv2a_pixel_shader_key *key)
+{
+	DWORD *state = key->combiner_state;
+	unsigned int count = state[D3DRS_PSCOMBINERCOUNT] & 0xff;
+	if (count < 8)
+	{
+		size_t bytes = (8 - count) * sizeof(*state);
+		memset(state + D3DRS_PSALPHAINPUTS0 + count, 0, bytes);
+		memset(state + D3DRS_PSALPHAOUTPUTS0 + count, 0, bytes);
+		memset(state + D3DRS_PSRGBINPUTS0 + count, 0, bytes);
+		memset(state + D3DRS_PSRGBOUTPUTS0 + count, 0, bytes);
+	}
+}
+
 static GLuint fragment_shader_make(const struct nv2a_pixel_shader_key *key, BOOL prepare);
 
 static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
@@ -6384,6 +6401,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	memset(&key.combiner_state[D3DRS_PSCONSTANT0_0], 0, 16 * sizeof(DWORD));
 	key.combiner_state[D3DRS_PSFINALCOMBINERCONSTANT0] = 0;
 	key.combiner_state[D3DRS_PSFINALCOMBINERCONSTANT1] = 0;
+	pixel_key_clear_unused_stages(&key);
 	key.texture_modes = D3D__RenderState[D3DRS_PSTEXTUREMODES];
 	key.mcc_bump_attenuation = mcc_environment_shader_active();
 	/* the textures before the targets: a render target the draw samples

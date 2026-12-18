@@ -1916,9 +1916,14 @@ boolean progress_bar_wait_for_players(void)
 {
 #ifdef HALO_DESKTOP_LOADING_FALLBACK
 	if (!progress_bar_mode.active && progress_bar_rendering_enabled &&
-		progress_bar_mode.texture0 && progress_bar_mode.texture1 && loading_screen_bgfx_active())
+		progress_bar_mode.texture0 && progress_bar_mode.texture1)
 	{
+		/* GL continues the front-buffer effect with its original framing.
+		 * Restore normal framing before the first world view. */
+		boolean feedback= !loading_screen_bgfx_active();
+		if (feedback) loading_widescreen_begin();
 		progress_bar_render(.9f);
+		if (feedback) loading_widescreen_end();
 		return TRUE;
 	}
 #endif

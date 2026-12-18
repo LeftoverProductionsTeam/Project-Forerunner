@@ -801,6 +801,13 @@ static void set_environment_shader_pixel_shader(
 		107,
 		detail_mask>=0 && detail_mask<NUMBER_OF_SHADER_MODEL_DETAIL_MASKS);
 
+	/* This shared definition can still contain a HUD meter's fourth
+	 * alpha operation. Models run eight RGB stages but only define alpha
+	 * for the first three. Start the full bind from discard outputs,
+	 * leaving the subsequent material-only updates intact. */
+	if (local_pixel_shader_dirty_flag)
+		csmemset(&pixel_shader, 0, sizeof(pixel_shader));
+
 	{
 		unsigned long detail_mask_alpha_inputs[
 			NUMBER_OF_SHADER_MODEL_DETAIL_MASKS] =

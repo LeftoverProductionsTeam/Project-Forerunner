@@ -28,11 +28,12 @@ struct xgpu_program_key {unsigned long long vertex_code;unsigned long flags,pack
 static struct {struct prep_pending pending[2];unsigned long pending_count,made,failed;
  struct {unsigned long count;int keys[1200];} pipelines;
  unsigned long pipeline_cursor, pipelines_done, pipelines_submitted;
+ double started;
  unsigned char pipeline_done[1200];} prep;
 static struct vertex_shader_object *preparing;
 static struct bg_shader prepared;
 #define PREP_THREAD_SECONDS 60
-static struct {bgfx_uniform_handle_t plasma_uniforms[4],plasma_samplers[2];bgfx_texture_handle_t plasma_white;} bg;
+static struct {bgfx_uniform_handle_t plasma_uniforms[4],plasma_samplers[2];bgfx_texture_handle_t plasma_white;double pipeline_warm_cost;} bg;
 static bgfx_caps_t caps={ {3},{8} };
 static BOOL bg_vulkan,bg_d3d11,enabled=1;
 static int made,pending_vertex,pending_pixel,pending_all,failed_link;
@@ -105,7 +106,8 @@ static void bgfx_set_uniform(bgfx_uniform_handle_t uniform,const void *data,uint
 static int bg_active(void){return 1;}
 static struct vertex_shader_object *prep_vertex_program(unsigned long long hash){(void)hash;return preparing;}
 static unsigned char prep_screen_samples(void){return 0;}
-#define PREP_LOADING_BUDGET .05
+#define PREP_LOADING_BUDGET .025
+#define PREP_WAIT_SECONDS 5.0
 static int clock_reads,blocked;
 static double prep_seconds(void){clock_reads++;return 1.0;}
 static int prep_pipeline(int *key){return blocked && *key==1 ? 0 : 1;}
@@ -182,9 +184,30 @@ int main(int argc,char **argv)
   CHECK(modifier_reports==66,"the previous map suppressed a reused tag slot");
   return 0;
  }
+ if(!strcmp(case_name,"pipeline-budget")){
+  prep.pipelines.count=108;
+  prep_pipelines_frame();
+  CHECK(prep.pipelines_submitted==6,"first submit skipped calibration");
+  bg.pipeline_warm_cost=.004;
+  prep_pipelines_frame();
+  CHECK(prep.pipelines_submitted==12,"driver time excluded from batch budget");
+  bg.pipeline_warm_cost=.001;
+  prep_pipelines_frame();
+  CHECK(prep.pipelines_submitted==24,"warm driver did not recover normal throughput");
+  bg.pipeline_warm_cost=.004;prep.started=-3.99;
+  prep_pipelines_frame();
+  CHECK(prep.pipelines_submitted==36,"short remaining deadline starved pending recipes");
+  return 0;
+ }
  if(!strcmp(case_name,"pipeline-cursor")){
-  prep.pipelines.count=1200;prep.pipelines.keys[0]=1;blocked=1;
-  for(int i=0;i<100;i++)prep_pipelines_frame();
+  /* The fake clock reads 1s. With 2s left the 1200-key list needs
+   * the full batch, even before the first timing sample. */
+  prep.started=-2;prep.pipelines.count=1200;prep.pipelines.keys[0]=1;blocked=1;
+  prep_pipelines_frame();
+  CHECK(prep.pipelines_submitted==12,"calibration delayed a deadline-bound list");
+  /* Simulate the first present reporting a fast driver. */
+  bg.pipeline_warm_cost=.001;
+  for(int i=1;i<100;i++)prep_pipelines_frame();
   CHECK(!prep.pipeline_done[0]&&prep.pipelines_done==1199&&prep.pipeline_done[1199],"pending key starved tail");
   blocked=0;prep_pipelines_frame();
   CHECK(prep.pipelines_submitted==1200&&clock_reads<=1303,"completed pipelines consumed timing budget");

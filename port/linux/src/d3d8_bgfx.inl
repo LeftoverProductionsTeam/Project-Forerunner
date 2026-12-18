@@ -445,7 +445,8 @@ static struct
 	unsigned long stat_cached_vertices, stat_streamed_vertices;
 #ifdef HALO_SHADER_PREP
 	unsigned long enumerate_submitted, enumerate_repeated, enumerate_no_room;
-	unsigned long pipeline_warm_frame;
+	unsigned long pipeline_warm_frame, pipeline_warm_count;
+	double pipeline_warm_cost;
 	uint16_t pipeline_warm_views;
 #endif
 	/* this frame's shader and vertex work (bg_frame_account) */
@@ -4458,6 +4459,7 @@ static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment
 	bgfx_set_stencil((uint32_t)pipeline->stencil, (uint32_t)(pipeline->stencil >> 32));
 	bgfx_submit(view, program, 0, BGFX_DISCARD_ALL);
 	bg.pipeline_warm_frame = bg.frame;
+	bg.pipeline_warm_count++;
 	bg.pipeline_warm_views |= (uint16_t)(1u << (view - BG_PIPELINE_VIEW));
 	return 1;
 }
@@ -4687,6 +4689,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	memset(&key.combiner_state[D3DRS_PSCONSTANT0_0], 0, 16 * sizeof(DWORD));
 	key.combiner_state[D3DRS_PSFINALCOMBINERCONSTANT0] = 0;
 	key.combiner_state[D3DRS_PSFINALCOMBINERCONSTANT1] = 0;
+	pixel_key_clear_unused_stages(&key);
 	key.texture_modes = D3D__RenderState[D3DRS_PSTEXTUREMODES];
 	key.mcc_bump_attenuation = mcc_environment_shader_active();
 	bg_bind_textures(&key, texture_scale);
@@ -6728,6 +6731,16 @@ static void bg_present(void)
 #endif
 	}
 	frame_end = stats_seconds();
+#ifdef HALO_SHADER_PREP
+	/* Vulkan builds these pipelines at submit, after prep_pipelines_frame
+	 * has returned. Reuse the frame timer rather than timing each draw. */
+	if (bg.pipeline_warm_count)
+	{
+		double cost = (frame_end - frame_start) / bg.pipeline_warm_count;
+		bg.pipeline_warm_cost = bg.pipeline_warm_cost > 0.0 ? (bg.pipeline_warm_cost + cost) * 0.5 : cost;
+		bg.pipeline_warm_count = 0;
+	}
+#endif
 	bg.stat_frame_wait += frame_end - frame_start;
 	if (window)
 		bg_window_presented(frame_start, frame_end);

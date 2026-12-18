@@ -578,7 +578,8 @@ static void pipeline_remember(struct xgpu_shader_key_writer *writer, const struc
 	pipeline_remember_added(writer, key, &added);
 }
 
-struct xgpu_shader_key_writer *xgpu_shader_key_writer_open(const char *path)
+struct xgpu_shader_key_writer *xgpu_shader_key_writer_open(const char *path,
+	void (*normalize_saved)(struct nv2a_pixel_shader_key *))
 {
 	struct xgpu_shader_key_writer *writer = calloc(1, sizeof(*writer));
 	struct xgpu_shader_key_list list = { NULL, 0, 0 };
@@ -637,6 +638,7 @@ struct xgpu_shader_key_writer *xgpu_shader_key_writer_open(const char *path)
 		struct xgpu_program_key key;
 		unsigned long long hash;
 
+		if (normalize_saved) normalize_saved(&list.keys[index].pixel);
 		key_copy(&key, &list.keys[index]);
 		hash = bytes_hash(&key, sizeof(key));
 		if (!key_find(writer, &key, hash))
@@ -644,7 +646,10 @@ struct xgpu_shader_key_writer *xgpu_shader_key_writer_open(const char *path)
 	}
 	xgpu_shader_key_list_free(&list);
 	for (index = 0; index < pipelines.count; index++)
+	{
+		if (normalize_saved) normalize_saved(&pipelines.keys[index].program.pixel);
 		pipeline_remember(writer, &pipelines.keys[index]);
+	}
 	xgpu_pipeline_key_list_free(&pipelines);
 	return writer;
 }

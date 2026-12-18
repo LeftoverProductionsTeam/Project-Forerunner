@@ -70,8 +70,10 @@ void xgpu_shader_key_list_free(struct xgpu_shader_key_list *list);
 /* a map's own list, written as its draws are made (one line a key it has
 not had; a pixel shader key once, by number, for the keys using it) */
 struct xgpu_shader_key_writer;
-/* NULL if path can't be written; the keys already in it are not added again */
-struct xgpu_shader_key_writer *xgpu_shader_key_writer_open(const char *path);
+/* Return NULL if path cannot be written. Compare legacy entries using the
+ * same normalization as live draws, or pass NULL for a lossless list tool. */
+struct xgpu_shader_key_writer *xgpu_shader_key_writer_open(const char *path,
+	void (*normalize_saved)(struct nv2a_pixel_shader_key *));
 void xgpu_shader_key_writer_add(struct xgpu_shader_key_writer *writer, const struct xgpu_program_key *key);
 void xgpu_shader_key_writer_flush(struct xgpu_shader_key_writer *writer);
 void xgpu_shader_key_writer_close(struct xgpu_shader_key_writer *writer);

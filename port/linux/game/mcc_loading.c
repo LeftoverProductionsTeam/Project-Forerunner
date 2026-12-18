@@ -104,7 +104,10 @@ void mcc_loading_pulse(void)
 {
     if (mcc_loading.drawing) return;
     mcc_load_network_pulse();
-    if (mcc_loading.active) mcc_loading_draw(50);
+    /* Give the last texture upload pass the same cadence as the network
+     * wait. A full conversion interval plus that pass can span 100 ms. */
+    if (mcc_loading.active)
+        mcc_loading_draw(mcc_loading.joining && mcc_loading.stage == MCC_LOADING_SCENARIO ? 16 : 50);
 }
 
 static int mcc_loading_start_screen(char const *name)
@@ -116,7 +119,10 @@ static int mcc_loading_start_screen(char const *name)
     mcc_loading.active = 1;
     mcc_loading.stage = -1;
 #if defined(_WIN32) && defined(HALO_DESKTOP_LOADING_FALLBACK)
-    mcc_loading.joining = loading_screen_bgfx_active() &&
+    mcc_loading.joining =
+#ifdef HALO_OPENXR
+        (loading_screen_bgfx_active() || !vr_openxr_running()) &&
+#endif
         (game_connection() == _game_connection_network_client || game_connection() == _game_connection_network_server);
 #endif
     mcc_loading.progress = mcc_loading_limits[0];
@@ -133,7 +139,7 @@ static int mcc_loading_start_screen(char const *name)
  * screen. No conversion work or network lease until game_load begins. */
 void mcc_loading_network_fade_begin(char const *name)
 {
-    if (mcc_loading.active || !loading_screen_bgfx_active() || !config_boolean("audio.enabled") ||
+    if (mcc_loading.active || !config_boolean("audio.enabled") ||
         (game_connection() != _game_connection_network_client && game_connection() != _game_connection_network_server)
 #ifdef HALO_OPENXR
         || vr_openxr_running()
@@ -161,6 +167,15 @@ int mcc_loading_begin(char const *name, unsigned long hold_milliseconds)
     mcc_load_network_begin(name);
     if (!mcc_loading.active && !mcc_loading_start_screen(name)) return 0;
     mcc_loading.hold = (DWORD)hold_milliseconds;
+#if defined(_WIN32) && defined(HALO_DESKTOP_LOADING_FALLBACK) && defined(HALO_SHADER_PREP)
+    /* GL has no bgfx pipeline recipes. Start its normal shader queue
+     * before conversion so the loading presents can service it, instead
+     * of starting compilation at the first playable frame. */
+    if (mcc_loading.joining && !loading_screen_bgfx_active()) {
+        extern void d3d8_gl_map_loading(const char *name);
+        d3d8_gl_map_loading(name);
+    }
+#endif
     mcc_loading_stage(MCC_LOADING_RESOURCES);
 #ifdef HALO_SHADER_PREP
     /* Submit cached Vulkan pipelines on the same screen, before changing tags. */

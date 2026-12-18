@@ -340,7 +340,7 @@ static void prep_noting_start(const char *map)
 	snprintf(path, sizeof(path), "%s/shader_keys", platform_folder(_port_folder_cache));
 	posix_make_directory(path);
 	prep_list_path(path, sizeof(path), map);
-	prep.writer = xgpu_shader_key_writer_open(path);
+	prep.writer = xgpu_shader_key_writer_open(path, pixel_key_clear_unused_stages);
 }
 
 /* ---------- making a key's shaders */
@@ -582,6 +582,7 @@ static void prep_pipelines_finish(void)
 	free(prep.pipeline_done);
 	prep.pipeline_done = NULL;
 	prep.pipeline_cursor = prep.pipelines_done = prep.pipelines_submitted = 0;
+	bg.pipeline_warm_cost = 0.0;
 }
 
 static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
@@ -613,10 +614,20 @@ static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
 static void prep_pipelines_frame(void)
 {
 	unsigned long remaining = prep.pipelines.count, submitted = 0;
-	double deadline = prep_seconds() + PREP_LOADING_BUDGET;
+	double now = prep_seconds(), deadline = now + PREP_LOADING_BUDGET;
+	unsigned long limit = 12;
+	double left = PREP_WAIT_SECONDS - (now - prep.started);
+	unsigned long pending = remaining - prep.pipelines_done;
+	/* A full first batch took up to two loading frames on Vulkan.
+	 * Sample half before we know the driver cost. Keep the original
+	 * ceiling when a smaller batch would risk missing the deadline. */
+	while (limit > 1 && (bg.pipeline_warm_cost > 0.0 ?
+		limit * bg.pipeline_warm_cost > PREP_LOADING_BUDGET : limit > 6) &&
+		(limit - 1) * left >= pending * PREP_LOADING_BUDGET)
+		limit--;
 	/* Resume after the last attempted pipeline. Pending shaders get
 	 * another turn without starving the tail or timing completed keys. */
-	while (remaining-- && submitted < 12 && prep.pipelines_done < prep.pipelines.count)
+	while (remaining-- && submitted < limit && prep.pipelines_done < prep.pipelines.count)
 	{
 		int result;
 		unsigned long i = prep.pipeline_cursor;
@@ -756,11 +767,16 @@ static void prep_begin(const char *map, BOOL loading)
 		free(text);
 		fclose(file);
 	}
+	/* Older lists retained unused combiner words from preceding draws. */
+	for (unsigned long i = 0; i < prep.keys.count; i++)
+		pixel_key_clear_unused_stages(&prep.keys.keys[i].pixel);
 	prep.total = prep.keys.count;
 #ifdef HALO_BGFX
 	if (prep.pipelines.count)
 	{
 		unsigned long i, kept = 0;
+		for (i = 0; i < prep.pipelines.count; i++)
+			pixel_key_clear_unused_stages(&prep.pipelines.keys[i].program.pixel);
 		/* Stock and locally learned recipes can refer to the same pipeline. */
 		qsort(prep.pipelines.keys, prep.pipelines.count, sizeof(*prep.pipelines.keys), prep_pipeline_order);
 		for (i = 0; i < prep.pipelines.count; i++)
