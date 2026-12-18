@@ -163,7 +163,7 @@ static XrResult xrStopHapticFeedback(XrSession session, const XrHapticActionInfo
 static unsigned long long GetTickCount64(void){return 100;}
 #include <math.h>
 typedef struct {float angleLeft,angleRight,angleUp,angleDown;} XrFovf;
-typedef struct {XrFovf fov;} XrView;
+typedef struct {XrFovf fov;struct {struct {float x,y,z;} position;} pose;} XrView;
 typedef struct {struct {float x,y,z,w;} orientation;struct {float x,y,z;} position;} PanelPose;
 typedef struct {int space,eyeVisibility,subImage;PanelPose pose;struct {float width,height;} size;} XrCompositionLayerQuad;
 typedef struct {int space,eyeVisibility,subImage;PanelPose pose;float radius,centralAngle,aspectRatio;} XrCompositionLayerCylinderKHR;
@@ -237,6 +237,16 @@ int main(int argc,char **argv)
   CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views,1)==1.5f,"ordinary curved panel shrank");
   CHECK(fabsf(openxr_panel_width(2.f,1.f,1.78f,views,0)-1.6f*tanf(.7f))<.0001f,"near panel clipped in narrower eye");
   CHECK(fabsf(openxr_panel_width(2.f,1.f,.6f,views,0)-.96f*tanf(.75f))<.0001f,"tall menu clipped vertically");
+  for(int axis=0;axis<2;axis++){
+   views[0].pose.position.x=axis?0:-.036f;views[1].pose.position.x=axis?0:.036f;
+   views[0].pose.position.y=axis?-.036f:0;views[1].pose.position.y=axis?.036f:0;
+   for(int bend=0;bend<2;bend++){
+    float width=openxr_panel_width(2.f,1.f,1.78f,views,bend);
+    float depth=bend?cosf(atanf(.5f*width)):1.f;
+    CHECK(width>1.2f&&width*.5f+.036f/depth<=.8f*tanf(.7f)+.00001f,"near panel violated binocular margin");
+    CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views,bend)==1.5f,"ordinary panel shrank with IPD");
+   }
+  }
   return 0;
  }
  if (argc>1 && !strcmp(argv[1],"haptics")) {verify_haptic_lifetime();return 0;}

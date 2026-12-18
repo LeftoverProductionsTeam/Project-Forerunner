@@ -990,20 +990,33 @@ void vr_openxr_vulkan_release(int eye)
 static float openxr_panel_width(float requested, float distance, float aspect,
 	const XrView views[2], int curved)
 {
-	float width = requested, vertical_limit = requested * 2.f;
+	float horizontal = 0.f, vertical = 0.f, width, vertical_limit;
+	float dx = views[1].pose.position.x - views[0].pose.position.x;
+	float dy = views[1].pose.position.y - views[0].pose.position.y;
+	float dz = views[1].pose.position.z - views[0].pose.position.z;
+	float squared = dx*dx + dy*dy + dz*dz;
+	float separation = squared > 0.f && squared < .01f ? sqrtf(squared) : 0.f;
 	int eye;
+	/* Reduce the angles before projecting. This saves two tangents per
+	   menu frame and keeps the same limiting edges on asymmetric views. */
 	for (eye = 0; eye < 2; ++eye)
 	{
 		const XrFovf *f = &views[eye].fov;
-		float horizontal = fminf(-f->angleLeft, f->angleRight);
-		float vertical = fminf(f->angleUp, -f->angleDown);
-		float available;
-		if (!(horizontal > 0.f && vertical > 0.f)) continue;
-		float height_bound = 1.6f * distance * aspect * tanf(vertical);
-		vertical_limit = fminf(vertical_limit, height_bound);
-		available = fminf(1.6f * distance * tanf(horizontal), height_bound);
-		if (available > 0.f && available < width) width = available;
+		float h = fminf(-f->angleLeft, f->angleRight);
+		float v = fminf(f->angleUp, -f->angleDown);
+		if (!(h > 0.f && v > 0.f)) continue;
+		if (!horizontal || h < horizontal) horizontal = h;
+		if (!vertical || v < vertical) vertical = v;
 	}
+	if (!horizontal || !(distance > 0.f && aspect > 0.f)) return requested;
+	vertical_limit = 1.6f * distance * aspect * tanf(vertical);
+	width = fminf(requested, vertical_limit);
+	/* Each eye is half an IPD from the VIEW origin. On a cylinder
+	   the edge depth is distance*cos(half angle), increasing disparity. */
+	float limit = 1.6f * distance * tanf(horizontal);
+	float slope = .5f * width / distance;
+	float margin = curved ? separation * sqrtf(1.f + slope*slope) : separation;
+	if (limit > margin) width = fminf(width, limit - margin);
 	/* A cylinder's top corners are closer than its centre. Their
 	 * projected height grows by angle/sin(angle) relative to a quad
 	 * of equal angular width. Preserve aspect and pointer alignment. */

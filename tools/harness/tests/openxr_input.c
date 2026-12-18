@@ -199,6 +199,7 @@ static int player_control_get_zoom_level(int slot){return zoom_level;}
 static double zoom_ms;
 static int ray_calls,projection_calls,settings_reads;
 static double sight_depth;
+static double light_radius[2]={-1,-1};
 static double brace_reach,panel_depth,scope_size=1.;
 static double crouch_drop=.35;
 static double hip_ms,second_ms=-1,swap_distance=.20,offset_test;
@@ -213,6 +214,8 @@ static double config_real(char const *name){
  if(strstr(name,"_holster_"))return 0;
  if(!strcmp(name,"vr.reticle_distance")){settings_reads++;return sight_depth;}
  if(!strcmp(name,"vr.reticle_scale")){settings_reads++;return 1.5;}
+ if(!strcmp(name,"vr.left_light_radius"))return light_radius[0];
+ if(!strcmp(name,"vr.right_light_radius"))return light_radius[1];
  if(!strcmp(name,"vr.brace_reach"))return brace_reach;
  if(!strcmp(name,"vr.swap_distance"))return swap_distance;
  if(!strcmp(name,"vr.hip_smoothing"))return hip_ms;
@@ -779,7 +782,22 @@ int main(int argc, char **argv)
   input.hand[0].grip.position[0]=.19f;vr_render_light(0,TRUE,&flags);
   CHECK(flags==FLAG(_unit_control_integrated_light_bit),"missing light action");
   flags=0;vr_render_light(0,TRUE,&flags);CHECK(!flags&&haptic_calls==1,"light repeated");
-  vr_render_light(0,FALSE,&flags);vr_render_light(0,TRUE,&flags);CHECK(!flags,"light on resume");return 0;
+  vr_render_light(0,FALSE,&flags);vr_render_light(0,TRUE,&flags);CHECK(!flags,"light on resume");
+  light_radius[0]=0;light_radius[1]=.15;
+  input.hand[0].grip.position[0]=input.hand[1].grip.position[0]=.5f;vr_render_light(0,TRUE,&flags);
+  input.hand[0].grip.position[0]=.10f;input.hand[1].grip.position[0]=.19f;vr_render_light(0,TRUE,&flags);
+  CHECK(!flags,"disabled left or distant right triggered");
+  input.hand[1].grip.position[0]=.12f;vr_render_light(0,TRUE,&flags);
+  CHECK(flags&&haptic_calls==2&&last_haptic_hand==1,"right reach or feedback incorrect");
+  flags=0;light_radius[0]=.25;
+  input.hand[0].grip.position[0]=input.hand[1].grip.position[0]=.5f;vr_render_light(0,TRUE,&flags);
+  input.hand[0].grip.position[0]=input.hand[1].grip.position[0]=.12f;vr_render_light(0,TRUE,&flags);
+  CHECK(flags&&haptic_calls==3,"simultaneous gesture did not coalesce");
+  flags=0;vr_render_light(0,TRUE,&flags);CHECK(!flags,"second hand retriggered");
+  input.hand[0].grip.position[0]=.5f;vr_render_light(0,TRUE,&flags);
+  input.hand[0].grip.valid=FALSE;vr_render_light(0,TRUE,&flags);
+  input.hand[0].grip.valid=TRUE;input.hand[0].grip.position[0]=.12f;vr_render_light(0,TRUE,&flags);
+  CHECK(!flags,"tracking recovery toggled the light");return 0;
  }
  if(!strcmp(case_name,"throw")){
   real_point3d point={0};real_vector3d aim={0};gestures=TRUE;

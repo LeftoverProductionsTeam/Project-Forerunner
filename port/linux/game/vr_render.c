@@ -317,36 +317,53 @@ void vr_render_vehicle_look(real_euler_angles2d *delta)
  * Submit the same action as the flashlight button once per approach. */
 void vr_render_light(short local, boolean tracked, unsigned long *flags)
 {
-	static boolean armed;
+	static boolean armed[2];
 	static unsigned int reference;
-	static int last_hand;
+	static int last_weapon;
 	struct vr_openxr_frame frame;
-	int hand = 1 - vr_openxr_weapon_hand();
-	float squared = 0.f;
+	int weapon, pulse = NONE;
 	if (local != 0) return;
 	if (!tracked || !config_boolean("vr.head_light") || stereo.support_held || stereo.paired ||
 		stereo.reload_held || stereo.reload_ejected || !vr_openxr_tracking_read(&frame) ||
 		!frame.focused || !frame.should_render || frame.reference_serial != stereo.reference_serial ||
-		!frame.eye[0].valid || !frame.eye[1].valid || !frame.hand[hand].grip.valid)
+		!frame.eye[0].valid || !frame.eye[1].valid)
 	{
-		armed = FALSE;
+		armed[0] = armed[1] = FALSE;
 		return;
 	}
-	if (reference != frame.reference_serial || last_hand != hand) armed = FALSE;
+	weapon = vr_openxr_weapon_hand();
+	if (reference != frame.reference_serial || last_weapon != weapon)
+		armed[0] = armed[1] = FALSE;
 	reference = frame.reference_serial;
-	last_hand = hand;
-	for (int axis = 0; axis < 3; ++axis)
+	last_weapon = weapon;
+	for (int hand = 0; hand < 2; ++hand)
 	{
-		float d = frame.hand[hand].grip.position[axis] -
-			.5f * (frame.eye[0].position[axis] + frame.eye[1].position[axis]);
-		squared += d*d;
+		float radius = (float)config_real(hand ? "vr.right_light_radius" : "vr.left_light_radius");
+		float squared = 0.f;
+		if (radius == -1.f && hand != weapon) radius = .22f;
+		if (!(radius >= .1f && radius <= .35f) || !frame.hand[hand].grip.valid)
+		{
+			armed[hand] = FALSE;
+			continue;
+		}
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			float d = frame.hand[hand].grip.position[axis] -
+				.5f * (frame.eye[0].position[axis] + frame.eye[1].position[axis]);
+			squared += d*d;
+		}
+		if (!isfinite(squared)) armed[hand] = FALSE;
+		else if (squared > (radius+.14f)*(radius+.14f)) armed[hand] = TRUE;
+		else if (armed[hand] && squared < radius*radius)
+		{
+			armed[hand] = FALSE;
+			if (pulse == NONE) pulse = hand;
+		}
 	}
-	if (squared > .36f*.36f) armed = TRUE;
-	if (armed && squared < .22f*.22f)
+	if (pulse != NONE)
 	{
-		armed = FALSE;
 		*flags |= FLAG(_unit_control_integrated_light_bit);
-		vr_openxr_haptic(hand, .2f, .03f);
+		vr_openxr_haptic(pulse, .2f, .03f);
 	}
 }
 
