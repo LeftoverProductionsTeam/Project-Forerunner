@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Discrete Vulkan transfer staging 6ae2ede8e0
+
+Private Death Island driver, same two Windows Vulkan clients, 1280x720
+60 FPS, independent regions and [5,30) gameplay window as below.
+RTX 4070 Ti. Host walked from the west spawn at heading 294. Five
+transfers per run. Private receipts under playtest-data/pc-chain-.
+
+| Suffix | Host | FPS | 1% low | P95 ms | P99 ms | worst ms | peak desktop VRAM delta MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 55aeae71-1797584173 | before | 60 | 53.829 | 16.916 | 16.994 | 25.690 | 1037 |
+| 04408521-1797584407 | patched | 60 | 56.799 | 16.669 | 16.919 | 24.427 | 837 |
+| 08dd713d-1797584903 | installed | 60 | 55.481 | 16.843 | 17.139 | 27.572 | 809 |
+
+Same 736 staging copies (23.20 MiB) at load: 8.5 / 2.0 / 1.6 ms.
+The new path prefers coherent cached host RAM for shared transfer
+scratch. Device-local and visible-memory fallbacks retained. System RAM
+can take more of the load. No claim of reduced total memory or resolved
+cold hitch. At tick 246 the installed trace shows command processing
+0.4 ms, Vulkan recording 18.8 ms, kick 0.1 ms and flip 4.1 ms.
+Stationary guest worst 17.749 ms. No other GPU or VR timing claim.
+
+The first incremental build missed patch 0018 and served as the
+unpatched control. configure.py now tracks the patch directory and files.
+Verified applied patch SHA256 70f2b8d43072690a597d897ee18eed53830671d30972b283be42e631cd3c55a8.
+10 patch and Vulkan startup tests plus 32 isolated allocation selection
+cases passed. Latest/Build Latest.bat passed three package checks.
+Installed forerunner.exe host and halo.exe guest SHA256
+08dd713d10177ebc56b0ac2c08e6e8db329786eca4411be7040dbfe47c08b585.
+Previous/halo.exe and Latest/config.toml hashes unchanged.
+
 ## PC vertex conversion 53d4281236
 
 Resolved vertex streams once per range and specialized float copy sizes.
