@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## PC vertex conversion 53d4281236
+
+Resolved vertex streams once per range and specialized float copy sizes.
+Compared extracted d10ded991d and candidate C functions with Win64 clang
+-O2, same vertex element field widths, 11 declaration variants including
+duplicates, absent and zero-stride streams. Byte-identical results at
+44,680 vertices. Median of five alternating samples per function with
+float3, packed normal, two float2 inputs and D3DCOLOR, nanoseconds/vertex
+at 4 / 698 / 44,680 vertices respectively: 29.351 / 19.974 / 19.167
+before, 19.788 / 12.717 / 13.195 after. Synthetic CPU measurement only.
+10 test_bgfx_present checks passed, including constant and stream defaults.
+
+Same 60 FPS Vulkan loopback and [5,30) Death Island route below, moving
+guest in all three comparisons. Private playtest-data/pc-chain- receipts.
+
+| Run | FPS | 1% low | median ms | P95 | P99 | worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| d84f565d-1797582663 prior instrumented guest | 60 | 57.740 | 16.667 | 16.803 | 16.956 | 19.133 |
+| 466ea592-1797583444 private guest | 60 | 56.501 | 16.667 | 16.690 | 17.182 | 19.878 |
+| 1ba32dbc-1797583735 installed guest | 60 | 57.122 | 16.667 | 16.671 | 16.969 | 20.155 |
+
+No demonstrated gameplay frame-time improvement. Prior installed walker
+was host, so its cold 26.114 ms frame remains open. Five transfers in
+each new session. Installed stationary host P99 16.992 ms, worst 17.457 ms.
+Peak system VRAM delta 1071 MiB. Latest/Build Latest.bat package checks
+passed. Previous/halo.exe and Latest/config.toml unchanged. Installed
+forerunner.exe and halo.exe SHA256
+1ba32dbc43a18bd5049a91ed7b44bd06793f40da0d1c50f33ca63d85ad189dad.
+
 ## Vertex input cache d10ded991d
 
 Same two-client Vulkan traversal, map and [5,30) gameplay window as
