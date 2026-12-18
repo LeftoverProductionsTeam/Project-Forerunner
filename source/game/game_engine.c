@@ -653,6 +653,8 @@ boolean cache_file_tags_are_ce(void);
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
 /* port/linux/game/network_distributed.c's */
+void distributed_announce_multiple_kills(long player_index, short multiple_kills);
+void distributed_announce_kills_in_a_row(long player_index, short kills_in_a_row);
 void network_distributed_player_killed(long *killing_player_index, long *killing_object_index,
 	long dead_player_index, boolean *friendly_fire);
 /* port/linux/game/network_damage.c's */
@@ -6926,6 +6928,21 @@ void game_engine_player_killed(
 				: _game_engine_message_ten_kills_in_a_row;
 		}
 
+		/* port: the host tells everyone's chat a multi-kill or kills in a
+		row, as the announcer names them (network_distributed.c) */
+		if (message == _game_engine_message_double_kill || message == _game_engine_message_triple_kill ||
+			message == _game_engine_message_multi_kill)
+		{
+			distributed_announce_multiple_kills(killing_player_index,
+				killing_player->statistics.multiple_kills);
+		}
+		else if (message == _game_engine_message_five_kills_in_row ||
+			message == _game_engine_message_ten_kills_in_a_row)
+		{
+			distributed_announce_kills_in_a_row(killing_player_index,
+				killing_player->statistics.kills_in_a_row);
+		}
+
 		game_show_score_extended(
 			killing_player_index,
 			message,
@@ -11349,6 +11366,24 @@ static long random_item(
 }
 
 
+/* PC host option from ChupathingyCE b1495c409e (Milenko). The normal
+ * pickup update already runs only on the authority. */
+static long game_engine_item_respawn_seconds(void)
+{
+	extern long config_integer(char const *name);
+	static unsigned long revision = (unsigned long)-1;
+	static long seconds;
+	unsigned long current = config_changes();
+
+	if (revision != current)
+	{
+		long value = config_integer("network.item_respawn");
+		seconds = value < 0 ? 0 : value > 600 ? 600 : value;
+		revision = current;
+	}
+	return seconds;
+}
+
 static void game_engine_update_item_spawn_in_bsp(
 	struct scenario *scenario, short active_bsp, struct structure_bsp const *structure)
 {
@@ -11356,6 +11391,7 @@ static void game_engine_update_item_spawn_in_bsp(
 	long now = game_time_get();
 	long equipment_count = scenario->netgame_equipment.count;
 	long equipment_index;
+	long override_seconds = structure && extraction_match_pools.enabled ? 0 : game_engine_item_respawn_seconds();
 
 	if (structure)
 	{
@@ -11415,7 +11451,7 @@ static void game_engine_update_item_spawn_in_bsp(
 			equipment->game_type))
 		{
 			long respawn_period = 30 * TICKS_PER_SECOND;
-			short respawn_time = equipment->spawn_time;
+			short respawn_time = override_seconds ? (short)override_seconds : equipment->spawn_time;
 
 			if (respawn_time == 0)
 			{

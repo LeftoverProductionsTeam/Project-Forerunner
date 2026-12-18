@@ -1683,8 +1683,17 @@ The corrected Carousel candidate is megaworld_carousel_outward
 `0f9b339ab8acc64e5754bde93e7d0d7de9e5c9d0e4bf37089e478078b13751f6` /
 `83d8a58cf3aaa7c2af29a95dce276938e525e8731ffeaa7fef11dd976ad1e7fa`.
 Spark native readback verifies the outward-facing solid with the original
-14 BSPs, lightmaps and 26 switches. The occupied lower-deck descent,
-toe ascent and return remain the gameplay gate.
+14 BSPs, lightmaps and 26 switches. A same-PC Windows64 OpenGL LAN run on
+581cb8cc admitted this exact pair. The UNSC guest used Deploy and held
+BSP 0. Pool 17 instantiated row 164 in BSP 11, and the Spartan host
+boarded the Warthog driver seat by native Use. At tick 11940 the host
+was seated at (1321.540, 571.371, -15.571). The replay stayed in Ice
+Fields until the time limit. Occupied descent, toe ascent and return
+remain open. For a focused lower-deck control, stage the same driver
+and Warthog on the stock upper Carousel route while retaining the lower
+deck, switches and a second player in a different BSP. The long
+11-to-3 route remains a separate same-cache acceptance gate. Paired
+receipts and pins are in build/carousel-outward-0f9b339a.
 
 The grounded-terminal pair is megaworld_19_grounded_controls.map
 `29de5d4157d5fa7be2d2c4d1a0c360f517bd362b1a32670039993a46b56915ca`
@@ -8211,6 +8220,18 @@ retain native biped crouch collision and animation. Biped tags supply
 the standing and crouching camera heights. Existing Spark content needs
 no new field. Physical clearance, controller comfort and mixed-peer
 posture playback still need hardware verification.
+
+Windows64 OpenXR local profile settings under [vr] (Virtual Reality →
+Hands → Controller Fit). Keep these player preferences out of authored
+map data and replication. left_gun_pitch, left_gun_yaw, left_gun_roll and
+right_gun_pitch, right_gun_yaw, right_gun_roll use degrees from -45 to 45
+(default and invalid fallback 0) in each physical aim space. Positive values
+raise the muzzle, turn right and tilt right respectively. smooth_turn_speed
+scales native smooth turns in tracked weapon aim, 0.25 to 2.0, default 1.0.
+For controller_3dof, direction_smoothing selects 0 to 100 ms for unzoomed
+aim (-1 inherits hip_smoothing) and direction_scope_size selects 0.75 to 1.5
+(0 inherits scope_size). Invalid overrides inherit. No new map requirement,
+network message or LiveLink write permission.
 
 Optional controller snap turning now reuses the same pin's `vr.c` latch and
 0.7/0.3 thresholds in `vr_render.c::controller_turn_delta`. `vr.turn` defaults

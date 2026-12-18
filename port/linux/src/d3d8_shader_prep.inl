@@ -227,9 +227,15 @@ static void prep_map_name(char *name, size_t size, const char *path)
 		if (*at == '\\' || *at == '/')
 			start = at + 1;
 	}
-	for (at = start; *at && *at != '.' && length + 1 < size; at++)
+	/* Only the file extension is disposable. Versions such as bigass.v3
+	 * must not replay another map's pipelines from bigass.keys. */
+	if (!size)
+		return;
+	for (at = start; *at && length + 1 < size; at++)
 		name[length++] = (char)tolower((unsigned char)*at);
 	name[length] = 0;
+	if (length >= 4 && !strcmp(name + length - 4, ".map"))
+		name[length - 4] = 0;
 }
 
 static void prep_list_path(char *path, size_t size, const char *map)
@@ -303,13 +309,13 @@ static void prep_note(unsigned long *noted, struct vertex_shader_object *object,
 }
 
 #ifdef HALO_BGFX
-static void prep_note_pipeline(struct vertex_shader_object *object, BOOL immediate, BOOL lit,
+static void prep_note_pipeline(struct vertex_shader_object *object, BOOL immediate, BOOL lit, BOOL plasma,
 	BOOL depth_bias, unsigned long packed_mask, const struct nv2a_pixel_shader_key *pixel,
 	uint64_t state, uint64_t stencil, unsigned long target)
 {
 	struct xgpu_pipeline_key key = {0};
 	if (!prep.writer || !object) return;
-	prep_program_key(&key.program, object, immediate, lit, FALSE, depth_bias, packed_mask, pixel);
+	prep_program_key(&key.program, object, immediate, lit, plasma, depth_bias, packed_mask, pixel);
 	key.state = state;
 	key.stencil = stencil;
 	key.target = target;
@@ -585,16 +591,19 @@ static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
 	struct nv2a_pixel_shader_key key = program->pixel;
 	struct bg_shader *vertex, *fragment;
 	BOOL lit = (program->flags & _xgpu_key_lit_bit) != 0;
+	BOOL plasma = (program->flags & _xgpu_key_plasma_bit) != 0;
 
-	if (!object || !object->instructions || (program->flags & _xgpu_key_plasma_bit))
+	if (!object || !object->instructions ||
+		(plasma && (!object->plasma_model || object->plasma_lighting_failed || !bg_model_effects_supported())))
 		return -1;
 	if (key.alpha_test_samples)
 		key.alpha_test_samples = prep_screen_samples();
 	key.count_samples = 0;
 	key.per_pixel_lighting = lit && object->lighting.lights && !object->lighting_failed && per_pixel_lighting() ?
 		(unsigned char)object->lighting.lights : 0;
+	key.plasma_model = (unsigned char)(plasma && key.per_pixel_lighting);
 	vertex = bg_vertex_shader(object, (program->flags & _xgpu_key_immediate_bit) != 0,
-		key.per_pixel_lighting != 0, FALSE);
+		key.per_pixel_lighting != 0, plasma);
 	fragment = bg_fragment_shader(&key, program->flags & _xgpu_key_depth_bias_bit ? _bg_shader_depth_bias : 0);
 	if (!vertex || !fragment)
 		return 0;

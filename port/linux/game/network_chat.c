@@ -1876,6 +1876,13 @@ static short chat_notice_controller(char const *text)
 	return NONE;
 }
 
+void network_chat_host_say(
+	char const *text)
+{
+	if (game_connection() == _game_connection_network_server)
+		chat_host_notice(NONE, text);
+}
+
 void network_chat_host_notice(
 	char const *text)
 {

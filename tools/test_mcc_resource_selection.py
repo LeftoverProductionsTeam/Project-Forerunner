@@ -88,3 +88,12 @@ def test_local_resources(resource_tool, tmp_path, case):
         (tmp_path / 'mcc_maps/_shared/multiplayer/sounds.map').unlink()
     result = subprocess.run([str(resource_tool), case], cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_indexed_resource_names(resource_tool, tmp_path):
+    names = b'z\0duplicate\0a\0'
+    entries = [(2, 4, 28), (0, 4, 16), (12, 4, 20), (2, 4, 24)]
+    (tmp_path / 'bank.map').write_bytes(
+        struct.pack('<4I', 1, 32, 32 + len(names), len(entries)) +
+        b'zzzzaaaa11112222' + names + b''.join(struct.pack('<3I', *e) for e in entries))
+    subprocess.run([str(resource_tool), 'indexed'], cwd=tmp_path, check=True)

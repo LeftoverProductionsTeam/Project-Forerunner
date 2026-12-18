@@ -140,6 +140,14 @@ static void modifier_error(int level,const char *format,...)
  modifier_reports++;
 }
 #define error modifier_error
+struct xgpu_pipeline_key {struct xgpu_program_key program;};
+static int bg_pipeline_warm(struct bg_shader *v,struct bg_shader *f,
+ const struct nv2a_pixel_shader_key *key,const struct xgpu_pipeline_key *recipe)
+{
+ CHECK(v->plasma&&v->lit==!!(recipe->program.flags&_xgpu_key_lit_bit),"wrong cached model vertex variant");
+ CHECK(f->plasma==v->lit&&key->plasma_model==v->lit,"wrong cached model pixel variant");
+ return 1;
+}
 #include "under_test.inc"
 #undef error
 static void shader_case(const char *name)
@@ -203,12 +211,20 @@ int main(int argc,char **argv)
   record.flags=_xgpu_key_plasma_bit;pending_vertex=1;
   CHECK(prep_start(&record)&&prep.pending_count==1&&prep.pending[0].plasma&&!prep.pending[0].key.plasma_model,"vertex-only preparation lost effect flag");
   pending_vertex=0;prep_collect(2.0,FALSE);CHECK(!prep.pending_count&&prep.made==2&&prepared.plasma&&!prepared.lit,"pending vertex pair changed variant");
-  caps.formats[0]=0;record.flags=_xgpu_key_lit_bit|_xgpu_key_plasma_bit;
+  struct xgpu_pipeline_key recipe={record};
+  CHECK(real_prep_pipeline(&recipe)==1,"vertex-only lighting pipeline skipped");
+  recipe.program.flags|=_xgpu_key_lit_bit;
+  CHECK(real_prep_pipeline(&recipe)==1,"per-pixel lighting pipeline skipped");
+  caps.formats[0]=0;
+  CHECK(real_prep_pipeline(&recipe)==-1,"unsupported volume pipeline submitted");
+  record.flags=_xgpu_key_lit_bit|_xgpu_key_plasma_bit;
   CHECK(prep_start(&record)&&prep.made==3&&!prepared.plasma&&prepared.lit,"unsupported effects prepared anyway");return 0;
  }
  if(!strcmp(case_name,"missing-fields")){fail_upload=1;bg_model_effects_bind(3);CHECK(!uniforms[1][0]&&!uniforms[1][1]&&bound[0]==50&&bound[1]==50,"upload failure used stale/black field");missing=1;bg_model_effects_bind(3);CHECK(texture_calls==2,"missing field was uploaded");return 0;}
  if(!strcmp(case_name,"invalid-volume")){flat=1;bg_model_effects_bind(3);CHECK(!uniforms[1][0]&&bound[0]==50,"2D field admitted");flat=0;cube=1;bg_model_effects_bind(3);CHECK(!uniforms[1][1]&&bound[1]==50,"cube field admitted");return 0;}
  if(!strcmp(case_name,"one-slot")){
+  bg_model_effects_bind(0);
+  CHECK(!field_calls[0]&&!field_calls[1]&&bound[0]==50&&bound[1]==50,"warmup must bind both white volumes without a live field");
   bg_model_effects_bind(1);CHECK(field_calls[0]==1&&!field_calls[1]&&uniforms[1][0]&&!uniforms[1][1],"queried unselected field");
   view=10;bg_model_effects_bind(2);CHECK(field_calls[0]==1&&field_calls[1]==1&&!uniforms[1][0]&&uniforms[1][1]&&bound[0]==50&&bound[1]==111&&uniforms[3][0]==11,"view/slot retained stale field");return 0;
  }

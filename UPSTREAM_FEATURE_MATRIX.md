@@ -1430,6 +1430,8 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Swapping weapons between hands | Enable Switch Hands. Bring grips within Hand Swap Range (default 20 cm), release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
 | Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Native mouse targets support optional controller pointing. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |
 | Floating crosshair | Per-eye unzoomed world hit projection with optional depth cap, hide and size control. |
+| Controller rotation and smooth turning | Controller Fit in Hands adjusts pitch, yaw and roll for either physical weapon hand. Smooth Turn Speed scales tracked stick turning. No raw tracking translation or pointer remap. |
+| Rotation-only aiming preferences | Hand 3DOF has separate unzoomed smoothing and zoom window size. Both inherit the existing values by default. |
 | Joystick vehicle steering | Native sticks, separate turn and look multipliers, seated head marker and native seat offers. |
 | Desktop mirror | Select Left Eye, Right Eye or Menus Only under Buttons. |
 

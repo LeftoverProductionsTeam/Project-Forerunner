@@ -16,7 +16,9 @@ typedef struct { real_vector3d n; real d; } real_plane3d;
 #define VALID_INDEX(i, n) ((i) >= 0 && (i) < (n))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+#ifndef __cdecl
 #define __cdecl
+#endif
 #include "types.inc"
 
 #define MAXIMUM_GROUPS 512

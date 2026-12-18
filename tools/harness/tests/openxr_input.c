@@ -203,7 +203,10 @@ static enum stowed_weapon_mount weapon_stowed_mount(struct weapon_definition *de
 static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_calls++;last_haptic_hand=hand;}
 static int global_current_collision_user_depth,global_current_collision_users[8];
 static BOOL openxr_mirrored_draws;
-static unsigned long config_changes(void){return 0;}
+static unsigned long revision;
+static double gun_angles[2][3],turn_speed=1.,direction_ms=-1.,direction_size;
+static int angle_reads;
+static unsigned long config_changes(void){return revision;}
 static int zoom_level=NONE;
 static int player_control_get_zoom_level(int slot){return zoom_level;}
 static double zoom_ms;
@@ -215,6 +218,13 @@ static double crouch_drop=.35;
 static double hip_ms,second_ms=-1,swap_distance=.20,offset_test;
 static double melee_speed[2]={2.3,2.3},draw_radius[2]={.20,.20},draw_up,draw_out;
 static double config_real(char const *name){
+ if(!strcmp(name,"vr.smooth_turn_speed"))return turn_speed;
+ if(!strcmp(name,"vr.direction_smoothing"))return direction_ms;
+ if(!strcmp(name,"vr.direction_scope_size"))return direction_size;
+ if(strstr(name,"_gun_")){
+  angle_reads++;
+  return gun_angles[strstr(name,"right")!=NULL][strstr(name,"pitch")?0:strstr(name,"yaw")?1:2];
+ }
  if(!strcmp(name,"vr.left_melee_speed"))return melee_speed[0];
  if(!strcmp(name,"vr.right_melee_speed"))return melee_speed[1];
  if(!strcmp(name,"vr.left_holster_radius"))return draw_radius[0];
@@ -915,6 +925,9 @@ int main(int argc, char **argv)
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
    flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
   vr_render_shot(1,90);CHECK(last_haptic_hand==offhand,"sidearm pulsed wrong hand");
+  gun_angles[offhand][0]=30.;revision++;
+  vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&fabsf(aim.k-.5f)<.0001f,"paired shot ignored physical hand pitch");
   dominant=offhand?"right":"left";
   CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"paired shot followed a hand swap");
   dominant=offhand?"left":"right";
@@ -1018,6 +1031,11 @@ int main(int argc, char **argv)
   for(int i=0;i<2;i++)
    CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,i?-.02f:.02f,.60f*pair_scale,box),"missing eye");
   CHECK(scale_reads==1,"duplicate stereo scale read");
+  direction_size=.75;
+  CHECK(scope_layout(0,&lens_requested)==.75f&&!lens_requested,"HAND 3DOF scope size ignored");
+  direction_size=NAN;
+  CHECK(scope_layout(0,&lens_requested)==1.5f&&!lens_requested,"bad 3DOF size did not inherit");
+  direction_size=.75;
   aim_mode="controller";scope_size=NAN;
   CHECK(scope_layout(1,&lens_requested)==1.f&&lens_requested,"tracked lens fallback");
   scope_size=1.5;
@@ -1153,7 +1171,7 @@ int main(int argc, char **argv)
   real_euler_angles2d facing={0,0};real_vector2d throttle={0,0};
   struct render_camera base={{0,0,0},{1,0,0},{0,0,1}};
   char const *scenario=case_name+8;
-  int i,hand=strcmp(scenario,"left")&&strcmp(scenario,"authored-left")&&strcmp(scenario,"overlap-left"),offhand=1-hand;real before;
+  int i,hand=strcmp(scenario,"left")&&strcmp(scenario,"authored-left")&&strcmp(scenario,"overlap-left")&&strcmp(scenario,"fit-left"),offhand=1-hand;real before;
   if(!hand)dominant="left";
   support_enabled=TRUE;stereo.origin_valid=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
   input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
@@ -1161,6 +1179,47 @@ int main(int argc, char **argv)
   input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
   unit.unit.current_weapon_index=0;unit.unit.weapon_object_indices[0]=88;
   held_weapon.definition_index=1;held_weapon.object.parent_object_index=42;
+  if(!strcmp(scenario,"fit")||!strcmp(scenario,"fit-left")){
+   float ray[3]={0,0,-1},up[3],side[3];
+   int stick=vr_openxr_turn_hand();
+   aim_mode="controller_3dof";turn_mode="smooth";turn_speed=.5;
+   CHECK(controller_turn_delta(&input,.2f)==.2f,"centered stick scaled native turn");
+   input.hand[stick].stick[0]=.9f;
+   CHECK(controller_turn_delta(&input,.2f)==.1f,"smooth turn multiplier ignored");
+   turn_speed=NAN;
+   CHECK(controller_turn_delta(&input,.2f)==.2f,"invalid smooth rate used");
+   input.hand[stick].stick[0]=0;
+   gun_angles[hand][0]=30;gun_angles[hand][1]=15;gun_angles[hand][2]=20;
+   gun_angles[offhand][0]=-30;
+   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle),"no calibrated aim");
+   CHECK(fabsf(facing.pitch-_pi/6.f)<.0001f&&fabsf(sinf(facing.yaw)+sinf(_pi/12.f))<.0001f,
+         "native pitch/yaw disagreed with aim %f %f",facing.pitch,facing.yaw);
+   for(i=0;i<2;i++){
+    prepare_weapon_camera(&base,&input);
+    CHECK(stereo.weapon_camera_valid&&fabsf(stereo.weapon_camera.forward.k-.5f)<.0001f&&
+      fabsf(stereo.weapon_camera.up.k-.8660254f*cosf(_pi/9.f))<.0001f,"gun pitch or roll");
+    CHECK(stereo.support_pose_valid&&stereo.support_pose.forward.i>.999f,"fit twisted empty hand");
+   }
+   CHECK(angle_reads==3,"settings re-read during stereo render");
+   weapon_axis(offhand,input.hand[offhand].aim.orientation,FALSE,side);
+   CHECK(fabsf(side[1]+.5f)<.0001f,"calibration leaked between hands");
+   stereo.paired=TRUE;stereo.pair_hand=offhand;
+   prepare_weapon_camera(&base,&input);
+   CHECK(fabsf(stereo.support_pose.forward.k+.5f)<.0001f,"sidearm sight disagreed with shot");
+   stereo.paired=FALSE;
+   gun_angles[hand][0]=NAN;gun_angles[hand][1]=46;gun_angles[hand][2]=-46;revision++;
+   weapon_axis(hand,input.hand[hand].aim.orientation,FALSE,ray);
+   weapon_axis(hand,input.hand[hand].aim.orientation,TRUE,up);
+   CHECK(ray[2]==-1.f&&up[1]==1.f,"invalid angles or stale calibration");
+   hip_ms=40;input.sample_time=1000000000;
+   controller_zoom_direction(&input,&unit,ray,TRUE);
+   CHECK(stereo.filter_ms==40,"3DOF did not inherit normal smoothing");
+   direction_ms=20;controller_zoom_direction(&input,&unit,ray,TRUE);
+   CHECK(stereo.filter_ms==20,"3DOF smoothing ignored");
+   direction_ms=0;controller_zoom_direction(&input,&unit,ray,TRUE);
+   CHECK(!stereo.zoom_time,"3DOF explicit off ignored");
+   return 0;
+  }
   if(!strcmp(scenario,"direction")){
    aim_mode="controller_3dof";vector_queries=0;
    for(connection=0;connection<=2;connection++){

@@ -47,9 +47,28 @@ def test_auto_scoreboard_in_profile_and_pause_menus():
         spinner, = ET.fromstring(xml).findall(".//widget[@setting='display.auto_scoreboard']")
         assert spinner.get("values") == "off|dead|always"
         assert spinner.get("strings") == "OFF|ON DEATH|ALWAYS"
+        for key, values in (("death_camera", "xbox|body"), ("simple_colors", "true|false"),
+                            ("follow_camera", "off|long_waits|always")):
+            row, = ET.fromstring(xml).findall(f".//widget[@setting='display.{key}']")
+            assert row.get("values") == values
     pages = (menus / "chupathingy/settings_pages.xml").read_text()
     assert pages == "\n".join(port_settings.chupathingy_settings_pages())
     assert pages.count("/op_auto_scoreboard\"") >= 2
+
+
+def test_host_item_respawn_matches_server_options():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    filename = "main_menu.multiplayer_type_select.server_settings.xml"
+    xml = (ROOT / "port/assets/menus/ce" / filename).read_text(encoding="utf-8")
+    assert xml == "\n".join(port_settings.multiplayer_files()[filename])
+    spinner, = ET.fromstring(xml).findall(".//widget[@setting='network.item_respawn']")
+    choices = list(map(int, spinner.get("values").split("|")))
+    assert choices[0] == 0 and choices[-1] == 600 and choices == sorted(set(choices))
+    code = (ROOT / "port/linux/game/menu_functions.c").read_text(encoding="utf-8")
+    values = code.split("case _host_row_item_respawn:")[-1].split("periods[] = {", 1)[1].split("}", 1)[0]
+    assert choices == list(map(int, values.split(",")))
 
 
 def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
@@ -69,7 +88,8 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     assert widgets["forerunner/vr/bind"].find("on[@event='a']").get("open") == "forerunner/vr/bindings/screen"
     assert widgets["forerunner/vr/calibrate"].find("on[@event='a']").get("open") == "forerunner/vr/calibration/screen"
     assert widgets["forerunner/vr/gestures"].find("on[@event='a']").get("open") == "forerunner/vr/gesture_options/screen"
-    for base in ("forerunner/vr/", "forerunner/vr/gesture_options/", "forerunner/vr/calibration/", "forerunner/vr/hands/", "forerunner/vr/controls/", "forerunner/vr/bindings/"):
+    assert widgets["forerunner/vr/fit"].find("on[@event='a']").get("open") == "forerunner/vr/controller_fit/screen"
+    for base in ("forerunner/vr/", "forerunner/vr/controller_fit/", "forerunner/vr/gesture_options/", "forerunner/vr/calibration/", "forerunner/vr/hands/", "forerunner/vr/controls/", "forerunner/vr/bindings/"):
         assert widgets[base+"screen"].find(f"child[@widget='{base}settings']") is not None
         rows = widgets[base+"settings"].findall("child")
         for row in rows:
@@ -83,7 +103,7 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
                 assert int(row.get("x")) + int(item.get("width")) <= int(following.get("x"))
             else:
                 assert int(row.get("y")) + int(item.get("height")) <= int(following.get("y"))
-            if item.get("name") in ("forerunner/vr/more", "forerunner/vr/comfort", "forerunner/vr/bind", "forerunner/vr/calibrate", "forerunner/vr/gestures"):
+            if item.get("name") in ("forerunner/vr/more", "forerunner/vr/comfort", "forerunner/vr/bind", "forerunner/vr/calibrate", "forerunner/vr/gestures", "forerunner/vr/fit"):
                 continue
             position = item.findall("child")[1]
             spinner = widgets[position.get("widget")]

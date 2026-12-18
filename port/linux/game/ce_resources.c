@@ -136,6 +136,7 @@ struct ce_resource_map
 	struct ce_resource *resources;
 	char *paths;
 	unsigned long paths_size;
+	unsigned long *path_index;
 };
 
 typedef char verify_ce_bitmap_data_size[sizeof(struct bitmap_data) == CE_BITMAP_DATA_SIZE ? 1 : -1];
@@ -188,6 +189,46 @@ static boolean ce_read(
 	return ReadFile(file, buffer, size, &bytes_read, NULL) && bytes_read == size;
 }
 
+static unsigned long ce_path_hash(char const *path);
+
+/* Preserve the bank's physical order (tags contain row numbers). One
+ * allocation for bucket heads and links, both holding row number + 1.
+ * Reverse insertion keeps the first duplicate as in the linear reader.
+ * Use the original CRT comparison for banks with non-ASCII or unusually
+ * long paths rather than assuming their case folding matches ce_path_hash. */
+static void ce_index_paths(struct ce_resource_map *map)
+{
+	unsigned long i;
+	unsigned long *heads;
+
+	if (!map->paths || !map->count)
+		return;
+	heads = system_malloc(2 * map->count * sizeof(*heads));
+	if (!heads)
+		return;
+	memset(heads, 0, map->count * sizeof(*heads));
+	for (i = map->count; i > 0; i--)
+	{
+		unsigned long offset = map->resources[i - 1].path_offset;
+		unsigned long length, bucket;
+		char const *path;
+
+		if (offset >= map->paths_size)
+			continue;
+		path = map->paths + offset;
+		for (length = 0; path[length]; length++)
+			if (length >= 255 || (unsigned char)path[length] >= 128)
+			{
+				system_free(heads);
+				return;
+			}
+		bucket = ce_path_hash(path) % map->count;
+		heads[map->count + i - 1] = heads[bucket];
+		heads[bucket] = i;
+	}
+	map->path_index = heads;
+}
+
 static boolean ce_resource_map_open(
 	short type)
 {
@@ -237,29 +278,37 @@ static boolean ce_resource_map_open(
 		map->paths = NULL;
 	}
 	map->count = header[3];
+	ce_index_paths(map);
 	map->file_size = file_size;
 	map->file = file;
 	return TRUE;
 }
 
-/* the resource whose path is name, or NONE */
+/* A retail pixel offset names a path only by hash. Named CE resources
+ * still require an exact case-insensitive path match even on collisions. */
+static long ce_resource_hashed(struct ce_resource_map const *map, unsigned long hash, char const *name)
+{
+	unsigned long row;
+	unsigned long const *heads = map->path_index;
+
+	if (!map->paths)
+		return NONE;
+	for (row = heads ? heads[hash % map->count] : 1; row && row <= map->count;
+		row = heads ? heads[map->count + row - 1] : row + 1)
+	{
+		unsigned long offset = map->resources[row - 1].path_offset;
+		if (offset < map->paths_size && (name ? !_stricmp(map->paths + offset, name) :
+			ce_path_hash(map->paths + offset) == hash))
+			return (long)row - 1;
+	}
+	return NONE;
+}
+
 static long ce_resource_by_path(
 	struct ce_resource_map const *map,
 	char const *name)
 {
-	unsigned long index;
-
-	if (!map->paths)
-		return NONE;
-	for (index = 0; index < map->count; index++)
-	{
-		unsigned long offset = map->resources[index].path_offset;
-
-		/* (the paths end with the terminator ce_resource_map_open adds) */
-		if (offset < map->paths_size && !_stricmp(map->paths + offset, name))
-			return (long)index;
-	}
-	return NONE;
+	return ce_resource_hashed(map, map->path_index ? ce_path_hash(name) : 0, name);
 }
 
 static short ce_resource_type(
@@ -739,8 +788,6 @@ static long ce_retail_resource_at(
 	long *bitmap_index)
 {
 	long low = 0, high = (long)NUMBEROF(halopc_bitmap_offsets) - 1;
-	unsigned long index;
-
 	while (low <= high)
 	{
 		long middle = low + (high - low) / 2;
@@ -748,21 +795,10 @@ static long ce_retail_resource_at(
 
 		if (here == offset)
 		{
-			unsigned long hash = halopc_bitmap_offsets[middle].path_hash;
-
-			if (!map->paths)
-				return NONE;
-			for (index = 0; index < map->count; index++)
-			{
-				unsigned long path_offset = map->resources[index].path_offset;
-
-				if (path_offset < map->paths_size && ce_path_hash(map->paths + path_offset) == hash)
-				{
-					*bitmap_index = halopc_bitmap_offsets[middle].index;
-					return (long)index;
-				}
-			}
-			return NONE;
+			long found = ce_resource_hashed(map, halopc_bitmap_offsets[middle].path_hash, NULL);
+			if (found != NONE)
+				*bitmap_index = halopc_bitmap_offsets[middle].index;
+			return found;
 		}
 		if (here < offset)
 			low = middle + 1;

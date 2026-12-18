@@ -13,6 +13,16 @@ in Display. Use `--vr` to request VR for one launch.
 
 - **Virtual Reality** controls eye resolution, HUD width, aim, dominant hand,
   stick assignment, turning, snap angle and physical crouch.
+- **Hands → Controller Fit** adjusts each physical controller's gun pitch,
+  yaw and roll from −45° to +45°. Start at zero, hold the gun naturally
+  and adjust one axis at a time. Positive pitch raises the muzzle, positive
+  yaw turns it right and positive roll tilts the sights right. The changes
+  follow the physical hand when you switch hands. They leave your bare
+  hand, pointer, grenade throw and movement direction alone.
+- **Smooth Turn Speed** scales smooth stick turns in tracked weapon aim
+  from 25% to 200% (default 100%). **3DOF Smoothing** and **3DOF Scope Size**
+  apply to Hand 3DOF aim. Inherit uses the usual unzoomed smoothing and
+  scope size. Turn on Zoom Window in Buttons to see the scope inset.
 - **Hands and Interaction** contains pickup and support grips, holsters,
   world interaction, manual reload, motion melee, grip reach, shoulder fit,
   vibration and the voice button. Select Controller aim for tracking.
@@ -74,6 +84,8 @@ A few people look for most:
 | `display.match_timer` | A multiplayer game's clock: `"off"` (the default), `"remaining"` (the time left, or the time played when there is no time limit) or `"elapsed"` (the time played). An older `true` still works as `"remaining"`. |
 | `display.match_timer_position` | Where the clock goes: `"top"` (the default) or `"bottom_right"`, like later Halo games. |
 | `display.player_names` | Names over players' heads: `"all"`, `"allies"`, `"enemies"` or `"none"` (the default, as on the Xbox). Only where the host allows them (`network.allow_player_names`). |
+| `display.simple_colors` | **FFA Opponents Red** draws other players in red in free-for-all matches. Off by default. Team and co-op colors stay unchanged. |
+| `display.death_camera` | **Death Camera** uses the original 15-second switch with "xbox" (Default). Choose "body" to prevent automatic cycling. Set Follow Camera to Off to stay on your body. |
 | `display.follow_camera` | After you die, watch a living player's view: `"off"` (the default, as on the Xbox), `"long_waits"` (only during a long respawn wait) or `"always"`. LB and RB, or Q and E, switch players. Only where the host allows it (`network.allow_follow_camera`). |
 | `display.xbox_loading_picture` | `true` (the default) shows the Xbox's own loading picture, `xbox_loading.tga` in your maps folder, and Chupathingy's when that file isn't there. `false` always shows Chupathingy's. Not on consoles. |
 | `game.unlock_all_levels` | `true` gives new profiles every campaign level. By default a new profile starts at The Pillar of Autumn, as on the Xbox. Profiles made by earlier versions had every level open; `profile_reset_campaign` in the console starts one over. |
@@ -101,6 +113,7 @@ A few people look for most:
 | `network.host_public` | Whether games you host are listed for everyone (true) or only joinable by invite (false). |
 | `network.keep_parties_together` | In team games you host, put a party's players on one team when the teams stay even. On by default. |
 | `delta.follow_leader` | When your party's leader goes to a game: `"ask"` (the default) gives you a few seconds to stay and then follows, but in a game you stay unless you press join; `"always"` follows when the seconds run out, in a game too; `"never"` doesn't offer it. Also FOLLOW LEADER in the Delta Guide's PARTY. |
+| `network.item_respawn` | **Game Setup → Host Rules → Item Respawn** or **Server Setup → Host Options**. Map Default (0) keeps each pad's timing. Choose a preset from 5 to 600 seconds, or set 1–600 in config.toml. This sets the host's check interval on the match clock. Occupied pads, disabled weapons and Extraction pools retain their existing rules. |
 | `network.allow_player_names`, `network.allow_follow_camera` | In games you host, let players turn on names above heads and the follow camera. Both off by default, as on the Xbox. |
 | `network.late_join_hold` | In games you host, players who join a game in progress watch through the follow camera until the next game starts. Off by default: they spawn at once, as Halo does. |
 | `network.voice`, `network.voice_team`, `_proximity`, `_everyone`, `_party`, `_lobby`, `network.voice_range`, `network.voice_kbps` | Voice chat in games you host: relayed at all (on), the channels players may talk on (team, proximity and party on, everyone off), everyone heard in the lobby (on), how near is near (15 world units) and the quality (24 kbps). Higher quality uses more of your upload. |

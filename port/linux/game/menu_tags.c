@@ -560,6 +560,7 @@ static struct
 	/* each widget's, bitmap's and string list's tag index, and each
 	widget's own text's and strings' (NONE: none) */
 	long *widget_tags;
+	long *widget_order;
 	long *bitmap_tags;
 	long *strings_tags;
 	long *text_tags;
@@ -591,8 +592,13 @@ static void *allocate(long size)
 		return NULL;
 	}
 	memset(block, 0, size > 0 ? size : 1);
+	/* Grow the parallel ownership tables together. The tag allocations
+	 * themselves never move and only initialized entries are searched. */
+	if (menu_tags.block_count % 256 == 0)
 	{
-		void **blocks = realloc(menu_tags.blocks, (menu_tags.block_count + 1) * sizeof(*menu_tags.blocks));
+		size_t capacity = (size_t)menu_tags.block_count + 256;
+		struct menu_block_range *ranges;
+		void **blocks = realloc(menu_tags.blocks, capacity * sizeof(*menu_tags.blocks));
 
 		if (!blocks)
 		{
@@ -601,10 +607,7 @@ static void *allocate(long size)
 			return NULL;
 		}
 		menu_tags.blocks = blocks;
-	}
-	{
-		struct menu_block_range *ranges = realloc(menu_tags.ranges,
-			(menu_tags.block_count + 1) * sizeof(*menu_tags.ranges));
+		ranges = realloc(menu_tags.ranges, capacity * sizeof(*menu_tags.ranges));
 
 		if (!ranges)
 		{
@@ -613,9 +616,10 @@ static void *allocate(long size)
 			return NULL;
 		}
 		menu_tags.ranges = ranges;
-		ranges[menu_tags.block_count].start = (unsigned long)XBOX_ADDRESS(block);
-		ranges[menu_tags.block_count].end = ranges[menu_tags.block_count].start + (unsigned long)(size > 0 ? size : 1);
 	}
+	menu_tags.ranges[menu_tags.block_count].start = (unsigned long)XBOX_ADDRESS(block);
+	menu_tags.ranges[menu_tags.block_count].end =
+		menu_tags.ranges[menu_tags.block_count].start + (unsigned long)(size > 0 ? size : 1);
 	menu_tags.blocks[menu_tags.block_count++] = block;
 	return block;
 }
@@ -710,9 +714,33 @@ static char const *widget_name(long index) { return build.menus->widgets[index].
 static char const *bitmap_name(long index) { return build.menus->bitmaps[index].name; }
 static char const *strings_name(long index) { return build.menus->string_lists[index].name; }
 
+/* Sort only the temporary indices. Native tag order and the first definition
+ * of a duplicate must be independent of the C library's sort stability. */
+static int widget_order_compare(void const *a, void const *b)
+{
+	long left = *(long const *)a, right = *(long const *)b;
+	int order = strcmp(widget_name(left), widget_name(right));
+	return order ? order : (left > right) - (left < right);
+}
+
 static long widget_named(char const *name)
 {
-	return find(name, build.menus->widget_count, widget_name);
+	long lo = 0, hi = build.menus->widget_count;
+	if (!name)
+		return NONE;
+	if (!build.widget_order)
+		return find(name, hi, widget_name);
+	while (lo < hi)
+	{
+		long mid = lo + (hi - lo) / 2;
+		if (strcmp(widget_name(build.widget_order[mid]), name) < 0)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	if (lo < build.menus->widget_count && !strcmp(widget_name(build.widget_order[lo]), name))
+		return build.widget_order[lo];
+	return NONE;
 }
 
 static long map_tag(long group_tag, char const *name, char const *file, long line)
@@ -2862,6 +2890,8 @@ void menu_tags_loaded(
 	struct halo_menus const *menus;
 	struct cache_file_tag_instance *instances;
 	long widget_count, own_lists = 0, total, index;
+	extern unsigned long system_milliseconds(void);
+	unsigned long start, parsed, checked, resolved;
 	boolean locale;
 
 	boolean game_map = strcmp(map_name, "ui") != 0;
@@ -2905,7 +2935,9 @@ void menu_tags_loaded(
 		return;
 	}
 mcc_settings:
+	start = system_milliseconds();
 	menus = halo_menus_load();
+	parsed = system_milliseconds();
 	if (!menus)
 		return;
 	memset(&build, 0, sizeof(build));
@@ -2925,6 +2957,13 @@ mcc_settings:
 	build.strings_tags = malloc((menus->string_list_count + 1) * sizeof(long));
 	if (!build.widget_tags || !build.text_tags || !build.spinner_tags || !build.bitmap_tags || !build.strings_tags)
 		goto failed;
+	build.widget_order = malloc((size_t)widget_count * sizeof(long));
+	if (build.widget_order)
+	{
+		for (index = 0; index < widget_count; index++)
+			build.widget_order[index] = index;
+		qsort(build.widget_order, (size_t)widget_count, sizeof(long), widget_order_compare);
+	}
 	for (index = 0; index < widget_count; index++)
 	{
 		own_lists += (menus->widgets[index].text != NULL) + (menus->widgets[index].strings != NULL);
@@ -2933,6 +2972,7 @@ mcc_settings:
 			problem(menus->widgets[index].file, menus->widgets[index].line, "two widgets are named",
 				menus->widgets[index].name);
 	}
+	checked = system_milliseconds();
 	total = widget_count + own_lists + menus->string_list_count + menus->bitmap_count +
 		(game_map ? PAUSE_PATCH_TAGS : 0);
 	instances = build.failed ? NULL : instances_grow(total, &build.first_index, &build.first_salt);
@@ -3014,6 +3054,7 @@ mcc_settings:
 		instances[DATUM_INDEX_TO_ABSOLUTE_INDEX(build.widget_tags[index])].base_address = XBOX_ADDRESS(widget_build(index));
 	if (build.failed)
 		goto failed;
+	resolved = system_milliseconds();
 	if (game_map)
 	{
 		pause_patch(instances, TRUE);
@@ -3048,6 +3089,9 @@ mcc_settings:
 	}
 	else if (menus_chosen() == _menus_chupathingy && !game_map)
 		main_menu_delta_patch();
+	if (getenv("HALO_FRAME_HITCHES"))
+		platform_log("menus: %s load %lu ms, widget checks %lu ms, tag construction %lu ms, patches %lu ms",
+			map_name, parsed - start, checked - parsed, resolved - checked, system_milliseconds() - resolved);
 	platform_log("menus: %ld widgets, %ld string lists and %ld bitmaps added to the map's %ld tags",
 		widget_count, own_lists + menus->string_list_count, menus->bitmap_count, build.first_index);
 	if (!game_map)
@@ -3059,6 +3103,7 @@ failed:
 	menu_tags_release();
 
 done:
+	free(build.widget_order);
 	free(build.widget_tags);
 	free(build.text_tags);
 	free(build.spinner_tags);

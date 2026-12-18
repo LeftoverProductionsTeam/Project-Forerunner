@@ -37,6 +37,7 @@ the MOTD, the votes', a kick's) shown to this machine's players: among the
 chat's lines, in its notice colour (in more than one when it is longer than
 one holds), or with the chat not shown, as a red line of the console's,
 whatever game.console_log says */
+void network_chat_host_say(char const *text);
 void network_chat_host_notice(char const *text);
 /* Whether host notices use the on-screen chat instead of the console. */
 boolean network_chat_notice_visible(void);

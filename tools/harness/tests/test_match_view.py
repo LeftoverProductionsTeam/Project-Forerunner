@@ -1,0 +1,13 @@
+"""Exercise the PC view preferences without changing player or team data."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import build, function, read, run
+
+
+def test_match_view():
+    code = "\n".join((function(read("source/render/render_objects.c"), "player_view_colors"),
+                      function(read("source/camera/dead_camera.c"), "dead_camera_cycle_time")))
+    status, output = run(build("match_view", (("under_test.inc", code),)), "")
+    assert status == 0, output

@@ -684,6 +684,42 @@ static real_vector3d const *weapon_offset(void)
 	return tracked_offset(FALSE);
 }
 
+/* Calibrate in the physical controller's local OpenXR aim space. Keep
+ * tracking, pointer rays, bare hands and grenade directions unmodified.
+ * Cache the orthogonal forward/up pair across input ticks and both eyes. */
+static void weapon_axis(int hand, float const orientation[4], boolean vertical, float out[3])
+{
+	static boolean initialized[2];
+	static unsigned long revision[2];
+	static float axes[2][2][3];
+	unsigned long current = config_changes();
+
+	if (!initialized[hand] || revision[hand] != current)
+	{
+		double pitch = config_real(hand ? "vr.right_gun_pitch" : "vr.left_gun_pitch");
+		double yaw = config_real(hand ? "vr.right_gun_yaw" : "vr.left_gun_yaw");
+		double roll = config_real(hand ? "vr.right_gun_roll" : "vr.left_gun_roll");
+		real cp, sp, cy, sy, cr, sr;
+		float *forward = axes[hand][0], *up = axes[hand][1];
+		pitch = pitch >= -45. && pitch <= 45. ? pitch * (_pi / 180.) : 0.;
+		yaw = yaw >= -45. && yaw <= 45. ? yaw * (_pi / 180.) : 0.;
+		roll = roll >= -45. && roll <= 45. ? roll * (_pi / 180.) : 0.;
+		cp = (real)cos(pitch); sp = (real)sin(pitch);
+		cy = (real)cos(yaw); sy = (real)sin(yaw);
+		cr = (real)cos(roll); sr = (real)sin(roll);
+		/* +X right, +Y up, -Z forward. Positive roll tips the sight right. */
+		forward[0] = sy * cp;
+		forward[1] = sp;
+		forward[2] = -cy * cp;
+		up[0] = cy * sr - sy * sp * cr;
+		up[1] = cp * cr;
+		up[2] = sy * sr + cy * sp * cr;
+		revision[hand] = current;
+		initialized[hand] = TRUE;
+	}
+	quaternion_rotate(orientation, axes[hand][vertical ? 1 : 0], out);
+}
+
 static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip,
 	real_point3d *position);
 
@@ -692,7 +728,6 @@ static void controller_grip_world_position(long unit_index, struct vr_openxr_pos
 static void controller_support_update(struct vr_openxr_frame const *frame, long unit_index, struct unit_datum const *unit)
 {
 	static char const *const one_handed[] = { "pistol", "needler", "flag", "ball" };
-	static float const xr_forward[3] = { 0.f, 0.f, -1.f };
 	struct object_datum *weapon;
 	char const *name;
 	real_vector3d line, pointing;
@@ -717,7 +752,7 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	if (!name) goto unavailable;
 	for (index = 0; index < NUMBEROF(one_handed); index++)
 		if (strstr(name, one_handed[index])) goto unavailable;
-	quaternion_rotate(frame->hand[hand].aim.orientation, xr_forward, rotated);
+	weapon_axis(hand, frame->hand[hand].aim.orientation, FALSE, rotated);
 	pointing.i = rotated[0]; pointing.j = rotated[1]; pointing.k = rotated[2];
 	line.i = frame->hand[offhand].grip.position[0] - frame->hand[hand].grip.position[0];
 	line.j = frame->hand[offhand].grip.position[1] - frame->hand[hand].grip.position[1];
@@ -805,9 +840,9 @@ unavailable:
 
 static void controller_weapon_forward(struct vr_openxr_frame const *frame, float rotated[3])
 {
-	static float const xr_forward[3] = { 0.f, 0.f, -1.f };
+	int hand = vr_openxr_weapon_hand();
 	real weight = stereo.support_weight;
-	quaternion_rotate(frame->hand[vr_openxr_weapon_hand()].aim.orientation, xr_forward, rotated);
+	weapon_axis(hand, frame->hand[hand].aim.orientation, FALSE, rotated);
 	if (weight > 0.f && stereo.support_hand == vr_openxr_weapon_hand() &&
 		stereo.support_reference == frame->reference_serial && frame->focused &&
 		frame->hand[1 - vr_openxr_weapon_hand()].grip.valid)
@@ -831,7 +866,10 @@ static void controller_zoom_direction(struct vr_openxr_frame const *frame,
 	if (frame->sample_time <= 0 || !VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT))
 		goto reset;
 	if (zoom == NONE)
-		ms = (real)config_real("vr.hip_smoothing");
+	{
+		ms = vr_openxr_controller_mode() == _vr_direction_aim ? (real)config_real("vr.direction_smoothing") : -1.f;
+		if (!(ms >= 0.f && ms <= 100.f)) ms = (real)config_real("vr.hip_smoothing");
+	}
 	else
 	{
 		ms = zoom > 0 ? (real)config_real("vr.second_zoom_smoothing") : -1.f;
@@ -915,7 +953,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	controller_weapon_forward(frame, rotated);
 	controller_zoom_direction(frame, unit, rotated, FALSE);
 	world_axes(rotated, &body, &left, &up, &forward);
-	quaternion_rotate(frame->hand[hand].aim.orientation, xr_up, rotated);
+	weapon_axis(hand, frame->hand[hand].aim.orientation, TRUE, rotated);
 	world_axes(rotated, &body, &left, &up, &hand_up);
 	if (!valid_real_vector3d(&translation) || !valid_real_vector3d(&forward) ||
 		!valid_real_vector3d(&hand_up) || normalize3d(&forward) <= 0.f)
@@ -966,9 +1004,12 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 			relative[axis] = support->grip.position[axis] - stereo.origin[axis];
 		world_axes(relative, &body, &left, &up, &translation);
 		point_from_line3d(&origin, &translation, 1.f / METRES_PER_WORLD_UNIT, &origin);
-		quaternion_rotate(orientation, xr_forward, rotated);
+		boolean holding_gun = stereo.paired && stereo.pair_hand == 1 - hand && support->aim.valid;
+		if (holding_gun) weapon_axis(1 - hand, orientation, FALSE, rotated);
+		else quaternion_rotate(orientation, xr_forward, rotated);
 		world_axes(rotated, &body, &left, &up, &forward);
-		quaternion_rotate(orientation, xr_up, rotated);
+		if (holding_gun) weapon_axis(1 - hand, orientation, TRUE, rotated);
+		else quaternion_rotate(orientation, xr_up, rotated);
 		world_axes(rotated, &body, &left, &up, &hand_up);
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
 		{
@@ -1668,8 +1709,10 @@ static real scope_layout(short zoom, boolean *use_lens)
 {
 	*use_lens = FALSE;
 	if (zoom == NONE || !config_boolean("vr.scope_window")) return 0.f;
-	*use_lens = vr_openxr_controller_mode() == _vr_hand_aim && config_boolean("vr.tracked_scope");
-	real scale = (real)config_real("vr.scope_size");
+	int mode = vr_openxr_controller_mode();
+	*use_lens = mode == _vr_hand_aim && config_boolean("vr.tracked_scope");
+	real scale = mode == _vr_direction_aim ? (real)config_real("vr.direction_scope_size") : 0.f;
+	if (!(scale >= .75f && scale <= 1.5f)) scale = (real)config_real("vr.scope_size");
 	return scale >= .75f && scale <= 1.5f ? scale : 1.f;
 }
 
@@ -2016,6 +2059,13 @@ static real controller_turn_delta(struct vr_openxr_frame const *frame, real nati
 	if (strcmp(config_string("vr.turn"), "snap"))
 	{
 		stereo.snap_armed = FALSE;
+		/* Preserve native acceleration and elapsed time. Centered XR input
+		 * must leave mouse or gamepad turning alone. */
+		if (x >= -1.f && x <= 1.f && ABS(x) > .001f && native_delta != 0.f)
+		{
+			double speed = config_real("vr.smooth_turn_speed");
+			if (speed >= .25 && speed <= 2.) return native_delta * (real)speed;
+		}
 		return native_delta;
 	}
 	if (!(x >= -1.f && x <= 1.f))
@@ -2147,7 +2197,6 @@ long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose)
 
 boolean vr_render_pair_input(short local, long index, short selected, boolean permitted, boolean swap, unsigned long *flags)
 {
-	static float const straight[3] = {0.f, 0.f, -1.f};
 	struct vr_openxr_frame frame;
 	struct unit_datum *unit;
 	struct vr_openxr_hand *support;
@@ -2213,7 +2262,7 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 		goto reset;
 	forward = (real_vector3d){cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f};
 	cross_product3d(&up, &forward, &left);
-	quaternion_rotate(support->aim.orientation, straight, rotated);
+	weapon_axis(offhand, support->aim.orientation, FALSE, rotated);
 	world_axes(rotated, &forward, &left, &up, &stereo.pair_aim);
 	if (!valid_real_vector3d(&stereo.pair_aim) || normalize3d(&stereo.pair_aim) <= 0.f) goto reset;
 	stereo.pair_tick = game_time_get();
@@ -2368,7 +2417,6 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		{ 0.06f, 0.22f, -0.66f, 0.18f },
 		{ -0.12f, 0.14f, -0.08f, 0.20f },
 	};
-	static float const xr_up[3] = { 0.f, 1.f, 0.f };
 	static float const held_offset[3] = { 0.f, 0.f, -0.08f };
 	struct vr_openxr_frame frame;
 	struct unit_datum const *unit;
@@ -2484,7 +2532,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	if (!(stereo.reload_armed && squeeze > .6f) && !stereo.reload_held)
 		return;
 	controller_weapon_forward(&frame, pointing);
-	quaternion_rotate(frame.hand[hand].aim.orientation, xr_up, vertical);
+	weapon_axis(hand, frame.hand[hand].aim.orientation, TRUE, vertical);
 	forward = (real_vector3d){ pointing[0], pointing[1], pointing[2] };
 	up = (real_vector3d){ vertical[0], vertical[1], vertical[2] };
 	if (normalize3d(&forward) <= 0.f) goto unavailable;

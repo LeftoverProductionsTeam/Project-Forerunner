@@ -34,7 +34,7 @@ def generated(fault=None):
     render = read('port/linux/game/vr_render.c')
     geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
     geometry += '\n'.join(function(render, name) for name in
-        ['vr_render_reticle_place', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'controller_support_reset',
+        ['vr_render_reticle_place', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction', 'prepare_weapon_camera',
          'pair_owned', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
@@ -144,7 +144,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','scope-hud'])
+@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','support-fit','support-fit-left','scope-hud'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output
@@ -179,8 +179,8 @@ def test_focus_negative_control():
 
 @pytest.mark.parametrize('component,before,after,case', [
     ('under_test.inc', 'strcmp(config_string("vr.dominant_hand"), "left") != 0', 'TRUE', 'left-handed'),
-    ('pose.inc', 'quaternion_rotate(frame->hand[vr_openxr_weapon_hand()].aim.orientation, xr_forward, rotated);',
-     'quaternion_rotate(frame->hand[1].aim.orientation, xr_forward, rotated);', 'left-pose'),
+    ('pose.inc', 'real weight = stereo.support_weight;\n\tweapon_axis(hand, frame->hand[hand].aim.orientation, FALSE, rotated);',
+     'real weight = stereo.support_weight;\n\tweapon_axis(1, frame->hand[1].aim.orientation, FALSE, rotated);', 'left-pose'),
     ('pose.inc', 'xgpu_openxr_mirrored_draws(FALSE);', '(void)0;', 'reflection'),
 ])
 def test_handedness_negative_control(component, before, after, case):

@@ -406,6 +406,9 @@ real distributed_vitality_unpack(word value);
 (machine_index; NONE: the host's own) */
 void distributed_send_notice(char const *text);
 void distributed_send_notice_to_machine(long machine_index, char const *text);
+void distributed_announce_multiple_kills(long player_index, short multiple_kills);
+void distributed_announce_kills_in_a_row(long player_index, short kills_in_a_row);
+
 boolean network_distributed_request_forge_edit(short action);
 /* (the host: a dedicated server's ban command) the next ban's reason and end
 (seconds since 1970; 0: for ever), written in its bans.txt line */

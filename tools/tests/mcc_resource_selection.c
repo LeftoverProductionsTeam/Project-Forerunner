@@ -39,9 +39,11 @@ enum mcc_cache_status mcc_cache_identify(void const *p,size_t n,uint64_t size,st
 enum mcc_cache_status mcc_cache_load(struct mcc_cache_source const *s,void *p,size_t n,struct mcc_cache_report *out) {
     (void)s;(void)p;(void)n;memset(out,0,sizeof(*out));out->external_sound_count=!unused;out->external_bitmap_count=both;return MCC_CACHE_OK;
 }
+static int visits;
 int mcc_cache_visit_resources(void *raw,struct mcc_cache_report const *r,
     int (*visit)(void *,struct mcc_resource_reference const *),void *p) {
     struct mcc_resource_reference ref;
+    visits++;
     (void)raw;(void)r;memset(&ref,0,sizeof(ref));ref.type=2;ref.tag_name="sound\\test";ref.offset=16;ref.bytes=4;
     if(!visit(p,&ref))return 0;
     ref.type=1;return !both || visit(p,&ref);
@@ -71,6 +73,27 @@ int main(int argc,char **argv) {
     struct mcc_runtime runtime;FILE *f;int status,i,before,mismatch,owned,all;
     struct mcc_resource_candidates candidates;
     assert(argc==2);
+    if (!strcmp(argv[1],"indexed")) {
+        struct mcc_resource_file file={0};
+        unsigned char data[4];
+        assert(mcc_resource_open(&file,1,name,"bank.map",NULL,0)==1);
+        assert(file.by_name);
+        file.package_owned=1;
+        for (i=0;i<2;i++) {
+            assert(mcc_resource_read_from(&file,"z",24,4,data,NULL,0) && !memcmp(data,"zzzz",4));
+            assert(mcc_resource_read_from(&file,"a",16,4,data,NULL,0) && !memcmp(data,"aaaa",4));
+            assert(mcc_resource_read_from(&file,"missing",21,2,data,"a",0) && !memcmp(data,"aa",2));
+            assert(!mcc_resource_read_from(&file,"duplicate",24,4,data,"z",0));
+            assert(!mcc_resource_read_from(&file,"missing",28,4,data,"duplicate",0));
+            assert(!mcc_resource_read_from(&file,"missing",23,2,data,"a",0));
+            assert(mcc_resource_read_from(&file,"missing",28,4,data,NULL,0) && !memcmp(data,"2222",4));
+            assert(!mcc_resource_read_from(&file,"missing",28,4,data,NULL,1));
+            free(file.by_name);
+            file.by_name=NULL;
+        }
+        mcc_resource_close(&file);
+        return 0;
+    }
     if(!strcmp(argv[1],"position") || !strcmp(argv[1],"partial_position") ||
         !strcmp(argv[1],"shared_position")) {
         unsigned char data[4];
@@ -161,7 +184,9 @@ int main(int argc,char **argv) {
             memset(&runtime,0,sizeof(runtime));strcpy(runtime.level_name,name);
             f=mcc_open_explain(name,&runtime.source,&identity,reason,sizeof(reason));assert(f);
             runtime.report.external_sound_count=!unused;runtime.report.external_bitmap_count=both;
+            visits=0;
             assert(mcc_resources_select_paths(&runtime,NULL,paths));
+            assert(visits==(!unused)+both);
             assert(mcc_resources_fingerprint(&runtime,actual) && !memcmp(actual,digest,32));
             mcc_resources_dispose(&runtime);fclose(f);
             for(before=0;before<MCC_PRECACHE_FILES;before++) {

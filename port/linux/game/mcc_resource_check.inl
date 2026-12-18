@@ -68,7 +68,7 @@ static int mcc_resources_candidates(struct mcc_runtime *runtime,void *raw,
             runtime->failure[0]=0;
             valid=mcc_resource_open(&file,type,runtime->level_name,path,runtime->failure,sizeof(runtime->failure));
             if (valid==1) {
-                probe.type=type;probe.file=&file;
+                probe.type=type;probe.file=&file;probe.shared=NULL;
                 valid=mcc_cache_visit_resources(raw,&runtime->report,mcc_resource_check,&probe);
                 if (!valid) snprintf(runtime->failure,sizeof(runtime->failure),
                     "%s does not satisfy this MCC map's external references. Install the matching resource.",path);

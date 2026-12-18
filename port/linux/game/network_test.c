@@ -174,6 +174,7 @@ network_test_update, which does nothing there */
 #include "halo_keyboard.h"
 #include "mcc_cache.h"
 #include "mcc_network_messages.h"
+#include "mcc_ui_network.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -2981,6 +2982,18 @@ void network_test_update(
 		break;
 	}
 	case _network_test_host:
+		/* Deferred MCC validation can restore the lobby's stock map. Do
+		 * not benchmark that fallback as the requested game. A separate
+		 * lobby-map test intentionally exercises rejection and recovery. */
+		if (network_test.map_set && !network_test.played && !network_test.lobby_map[0])
+		{
+			char refused[64], reason[320];
+			if (mcc_ui_network_map_refused(refused, sizeof(refused), reason, sizeof(reason)))
+			{
+				platform_log("network test: not hosted: %s: %s", refused, reason);
+				exit(2);
+			}
+		}
 		if (network_test.set_up && !network_test.local && !network_test.invite_logged)
 		{
 			char invite[256];

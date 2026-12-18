@@ -551,8 +551,108 @@
 		<child widget="forerunner/vr/hand_model" x="60" y="364" />
 		<child widget="forerunner/vr/melee_hand" x="60" y="391" />
 		<child widget="forerunner/vr/gestures" x="60" y="418" />
+		<child widget="forerunner/vr/fit" x="336" y="418" />
 		<child widget="forerunner/vr/save" x="60" y="446" />
 		<child widget="forerunner/vr/cancel" x="336" y="446" />
+	</widget>
+	<widget name="forerunner/vr/fit" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="CONTROLLER FIT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="forerunner/vr/controller_fit/screen" />
+		<on event="start" open="forerunner/vr/controller_fit/screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/vr/controller_fit/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<on event="b" back="true" />
+		<on event="back" back="true" />
+		<child widget="forerunner/vr/controller_fit/title" x="60" y="5" />
+		<child widget="forerunner/vr/controller_fit/description" x="60" y="41" />
+		<child widget="forerunner/vr/controller_fit/settings" />
+	</widget>
+	<widget name="forerunner/vr/controller_fit/title" type="text" width="520" height="35" text="CONTROLLER FIT" font="ui\large_ui" color="#FFE3F4F6" />
+	<widget name="forerunner/vr/controller_fit/description" type="text" width="520" height="24" text="Gun angles in degrees. Positive raises aim, turns right or tilts right." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/controller_fit/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="forerunner/vr/right_gun_pitch" x="60" y="94" />
+		<child widget="forerunner/vr/right_gun_yaw" x="60" y="127" />
+		<child widget="forerunner/vr/right_gun_roll" x="60" y="160" />
+		<child widget="forerunner/vr/left_gun_pitch" x="60" y="193" />
+		<child widget="forerunner/vr/left_gun_yaw" x="60" y="226" />
+		<child widget="forerunner/vr/left_gun_roll" x="60" y="259" />
+		<child widget="forerunner/vr/smooth_turn_speed" x="60" y="292" />
+		<child widget="forerunner/vr/direction_smoothing" x="60" y="325" />
+		<child widget="forerunner/vr/direction_scope_size" x="60" y="358" />
+		<child widget="forerunner/vr/save" x="60" y="446" />
+		<child widget="forerunner/vr/cancel" x="336" y="446" />
+	</widget>
+	<widget name="forerunner/vr/right_gun_pitch" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/right_gun_pitch/label" />
+		<child widget="forerunner/vr/right_gun_pitch/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/right_gun_pitch/label" type="text" controller="1" width="290" height="24" text="RIGHT GUN PITCH" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/right_gun_pitch/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-45|-35|-30|-25|-20|-15|-12|-10|-8|-6|-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5|+6|+8|+10|+12|+15|+20|+25|+30|+35|+45|KEEP SAVED" setting="vr.right_gun_pitch" values="-45.0|-35.0|-30.0|-25.0|-20.0|-15.0|-12.0|-10.0|-8.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|8.0|10.0|12.0|15.0|20.0|25.0|30.0|35.0|45.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/right_gun_yaw" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/right_gun_yaw/label" />
+		<child widget="forerunner/vr/right_gun_yaw/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/right_gun_yaw/label" type="text" controller="1" width="290" height="24" text="RIGHT GUN YAW" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/right_gun_yaw/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-45|-35|-30|-25|-20|-15|-12|-10|-8|-6|-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5|+6|+8|+10|+12|+15|+20|+25|+30|+35|+45|KEEP SAVED" setting="vr.right_gun_yaw" values="-45.0|-35.0|-30.0|-25.0|-20.0|-15.0|-12.0|-10.0|-8.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|8.0|10.0|12.0|15.0|20.0|25.0|30.0|35.0|45.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/right_gun_roll" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/right_gun_roll/label" />
+		<child widget="forerunner/vr/right_gun_roll/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/right_gun_roll/label" type="text" controller="1" width="290" height="24" text="RIGHT GUN ROLL" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/right_gun_roll/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-45|-35|-30|-25|-20|-15|-12|-10|-8|-6|-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5|+6|+8|+10|+12|+15|+20|+25|+30|+35|+45|KEEP SAVED" setting="vr.right_gun_roll" values="-45.0|-35.0|-30.0|-25.0|-20.0|-15.0|-12.0|-10.0|-8.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|8.0|10.0|12.0|15.0|20.0|25.0|30.0|35.0|45.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/left_gun_pitch" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/left_gun_pitch/label" />
+		<child widget="forerunner/vr/left_gun_pitch/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/left_gun_pitch/label" type="text" controller="1" width="290" height="24" text="LEFT GUN PITCH" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/left_gun_pitch/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-45|-35|-30|-25|-20|-15|-12|-10|-8|-6|-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5|+6|+8|+10|+12|+15|+20|+25|+30|+35|+45|KEEP SAVED" setting="vr.left_gun_pitch" values="-45.0|-35.0|-30.0|-25.0|-20.0|-15.0|-12.0|-10.0|-8.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|8.0|10.0|12.0|15.0|20.0|25.0|30.0|35.0|45.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/left_gun_yaw" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/left_gun_yaw/label" />
+		<child widget="forerunner/vr/left_gun_yaw/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/left_gun_yaw/label" type="text" controller="1" width="290" height="24" text="LEFT GUN YAW" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/left_gun_yaw/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-45|-35|-30|-25|-20|-15|-12|-10|-8|-6|-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5|+6|+8|+10|+12|+15|+20|+25|+30|+35|+45|KEEP SAVED" setting="vr.left_gun_yaw" values="-45.0|-35.0|-30.0|-25.0|-20.0|-15.0|-12.0|-10.0|-8.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|8.0|10.0|12.0|15.0|20.0|25.0|30.0|35.0|45.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/left_gun_roll" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/left_gun_roll/label" />
+		<child widget="forerunner/vr/left_gun_roll/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/left_gun_roll/label" type="text" controller="1" width="290" height="24" text="LEFT GUN ROLL" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/left_gun_roll/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-45|-35|-30|-25|-20|-15|-12|-10|-8|-6|-5|-4|-3|-2|-1|0|+1|+2|+3|+4|+5|+6|+8|+10|+12|+15|+20|+25|+30|+35|+45|KEEP SAVED" setting="vr.left_gun_roll" values="-45.0|-35.0|-30.0|-25.0|-20.0|-15.0|-12.0|-10.0|-8.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|8.0|10.0|12.0|15.0|20.0|25.0|30.0|35.0|45.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/smooth_turn_speed" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/smooth_turn_speed/label" />
+		<child widget="forerunner/vr/smooth_turn_speed/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/smooth_turn_speed/label" type="text" controller="1" width="290" height="24" text="SMOOTH TURN SPEED" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/smooth_turn_speed/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="25%|50%|75%|90%|100%|110%|125%|150%|175%|200%|KEEP SAVED" setting="vr.smooth_turn_speed" values="0.25|0.5|0.75|0.9|1.0|1.1|1.25|1.5|1.75|2.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/direction_smoothing" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/direction_smoothing/label" />
+		<child widget="forerunner/vr/direction_smoothing/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/direction_smoothing/label" type="text" controller="1" width="290" height="24" text="3DOF SMOOTHING" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/direction_smoothing/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="INHERIT|OFF|20 MS|40 MS|70 MS|100 MS|KEEP SAVED" setting="vr.direction_smoothing" values="-1.0|0.0|20.0|40.0|70.0|100.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/direction_scope_size" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/direction_scope_size/label" />
+		<child widget="forerunner/vr/direction_scope_size/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/direction_scope_size/label" type="text" controller="1" width="290" height="24" text="3DOF SCOPE SIZE" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/direction_scope_size/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="INHERIT|75%|100%|125%|150%|KEEP SAVED" setting="vr.direction_scope_size" values="0.0|0.75|1.0|1.25|1.5|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/gestures" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="GESTURE TUNING" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
 		<on event="a" open="forerunner/vr/gesture_options/screen" />

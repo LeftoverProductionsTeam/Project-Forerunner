@@ -1134,6 +1134,13 @@ static struct {boolean no_map_weapons;} test_equipment_options;
 static struct item_datum placed_pickups[8];
 static int placed_pickup_count;
 static boolean test_equipment_client;
+static long test_item_seconds;
+static unsigned long test_item_revision;
+static unsigned long config_changes(void) {return test_item_revision;}
+long config_integer(const char *key) {
+    CHECK(!strcmp(key,"network.item_respawn"),"unexpected pickup setting");
+    return test_item_seconds;
+}
 static unsigned long game_engine_equipment_regions_seen;
 static short game_engine_equipment_home_bsp[MCC_SCENARIO_NETGAME_EQUIPMENT_MAXIMUM];
 static boolean network_game_distributed_client(void) {return test_equipment_client;}
@@ -1966,12 +1973,20 @@ int main(int argc,char **argv)
         game_engine_update_item_spawn();
         CHECK(placed_pickup_count==2&&placed_pickups[0].item.last_owned_time==ticks,
               "duplicated an unclaimed pickup or left it eligible for cleanup");
+        test_item_seconds=601;test_item_revision++;
+        CHECK(game_engine_item_respawn_seconds()==600,"respawn override exceeded its upper bound");
+        test_item_seconds=-1;test_item_revision++;
+        CHECK(!game_engine_item_respawn_seconds(),"negative override bypassed map timing");
+        test_item_seconds=2;test_item_revision++;
         placed_pickups[0].object.parent_object_index=units[0];
+        game_engine_update_item_spawn();
+        CHECK(placed_pickup_count==2,"host override ignored on the map's one-second tick");
         ticks+=TICKS_PER_SECOND;
         game_engine_update_item_spawn();
         CHECK(placed_pickup_count==3&&equipment[0].run_time_spawned_item_index==pickup_handle+2&&
               placed_pickups[0].object.parent_object_index==units[0],"did not restock while preserving the carried item");
 
+        test_item_seconds=0;test_item_revision++;
         ticks++;
         test_region_lookup_bsp=1;
         object_header_data->actual_count=object_header_data->maximum_count-GARBAGE_LIMIT_FREE_OBJECTS_TRIGGER;

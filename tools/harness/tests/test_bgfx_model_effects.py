@@ -32,6 +32,8 @@ def generated(fault=None):
     reported = next(line for line in objects.splitlines() if line.startswith('static unsigned char invalid_modifier_reported['))
     code += '\n'.join(['\n' + reported, function(objects, 'render_objects_initialize_for_new_map'),
                        function(objects, 'render_object_report_invalid_modifier')])
+    # The cursor test uses a separately stalled compiler stub.
+    code += '\n' + function(prep, 'prep_pipeline').replace('prep_pipeline(', 'real_prep_pipeline(')
     for name in ['prep_start', 'prep_collect', 'prep_pipelines_frame']:
         code += '\n' + function(prep, name)
     if fault:

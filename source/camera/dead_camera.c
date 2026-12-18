@@ -94,6 +94,17 @@ static struct dead_camera_constants const dead_camera_constants =
 
 /* ---------- public code */
 
+/* ChupathingyCE 4defe37b3c, Milenko. Only hold the stock automatic
+ * cycle. The director owns follow, regional and co-op views. */
+static real dead_camera_cycle_time(void)
+{
+	extern char const *config_string(char const *name);
+	if (!game_engine_running())
+		return dead_camera_constants.singleplayer_switch_timer;
+	return !csstrcmp(config_string("display.death_camera"), "body")
+		? FLT_MAX : dead_camera_constants.multiplayer_switch_timer;
+}
+
 void dead_camera_new(
 	struct dead_camera *camera,
 	short local_player_index,
@@ -117,9 +128,7 @@ void dead_camera_new(
 	}
 	else
 	{
-		switch_timer = game_engine_running()
-			? dead_camera_constants.multiplayer_switch_timer
-			: dead_camera_constants.singleplayer_switch_timer;
+		switch_timer = dead_camera_cycle_time();
 	}
 	camera->switch_timer = switch_timer;
 	camera->player_index = local_player_get_player_index(local_player_index);
@@ -205,9 +214,7 @@ void dead_camera_update(
 			camera->unit_index = next_unit_index;
 		}
 
-		camera->switch_timer = game_engine_running()
-			? dead_camera_constants.multiplayer_switch_timer
-			: dead_camera_constants.singleplayer_switch_timer;
+		camera->switch_timer = dead_camera_cycle_time();
 	}
 
 	match_vassert(

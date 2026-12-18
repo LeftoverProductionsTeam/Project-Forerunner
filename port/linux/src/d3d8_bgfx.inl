@@ -4417,8 +4417,14 @@ static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment
 	int samples, stage;
 
 	if (color > 3 || depth > 2 || (!color && !depth) || target > 0xff ||
-		(pipeline->state & ~allowed) || key->plasma_model)
+		(pipeline->state & ~allowed) ||
+		((pipeline->program.flags & _xgpu_key_plasma_bit) && !bg_model_effects_supported()))
 		return -1;
+	/* A failed volume or cube allocation must never substitute a 2D view. */
+	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+		if ((key->sampler_type[stage] == _xgpu_sampler_cube && !BGFX_HANDLE_IS_VALID(bg.blank_cube)) ||
+			(key->sampler_type[stage] == _xgpu_sampler_3d && !BGFX_HANDLE_IS_VALID(bg.blank_volume)))
+			return -1;
 	samples = color >= 2 || depth == 2 ? bg_screen_samples(BGFX_TEXTURE_FORMAT_BGRA8) : 0;
 	if (color && depth && (color >= 2) != (depth == 2) && samples > 1)
 		return -1;
@@ -4442,8 +4448,12 @@ static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment
 		bgfx_texture_handle_t blank = key->sampler_type[stage] == _xgpu_sampler_cube ? bg.blank_cube :
 			key->sampler_type[stage] == _xgpu_sampler_3d ? bg.blank_volume : bg.blank;
 		bgfx_set_texture((uint8_t)stage, bg.samplers[stage],
-			BGFX_HANDLE_IS_VALID(blank) ? blank : bg.blank, UINT32_MAX);
+			blank, UINT32_MAX);
 	}
+	/* ChupathingyCE b33fd7970b (Milenko): warm with real volume views.
+	 * A zero mask uses our white volumes without querying the previous map. */
+	if (pipeline->program.flags & _xgpu_key_plasma_bit)
+		bg_model_effects_bind(0);
 	bgfx_set_state((pipeline->state & ~BGFX_STATE_MSAA) | (samples > 1 ? BGFX_STATE_MSAA : 0), 0);
 	bgfx_set_stencil((uint32_t)pipeline->stencil, (uint32_t)(pipeline->stencil >> 32));
 	bgfx_submit(view, program, 0, BGFX_DISCARD_ALL);
@@ -4452,7 +4462,7 @@ static int bg_pipeline_warm(struct bg_shader *vertex, struct bg_shader *fragment
 	return 1;
 }
 
-static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_object *program, BOOL immediate,
+static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_object *program, BOOL immediate, BOOL plasma,
 	BOOL depth_bias, unsigned long packed_mask, const struct nv2a_pixel_shader_key *key,
 	uint64_t state, uint32_t stencil, uint32_t back_stencil)
 {
@@ -4462,7 +4472,7 @@ static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_obje
 	uint64_t seen;
 	unsigned int i;
 
-	if (key->plasma_model || (state & BGFX_STATE_BLEND_INDEPENDENT)) return;
+	if (state & BGFX_STATE_BLEND_INDEPENDENT) return;
 	state &= ~BGFX_STATE_MSAA;
 	seen = ((state * 1099511628211ULL ^ both) * 1099511628211ULL) ^ target;
 	if (entry->pipeline_map != shader_prep_serial)
@@ -4475,7 +4485,7 @@ static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_obje
 	entry->recent_pipelines[entry->recent_pipeline_next] = seen;
 	entry->recent_pipeline_next = (entry->recent_pipeline_next + 1) % 8;
 	if (entry->recent_pipeline_count < 8) entry->recent_pipeline_count++;
-	prep_note_pipeline(program, immediate, key->per_pixel_lighting != 0, depth_bias, packed_mask, key,
+	prep_note_pipeline(program, immediate, key->per_pixel_lighting != 0, plasma, depth_bias, packed_mask, key,
 		state, both, target);
 }
 
@@ -4943,8 +4953,8 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	if (BGFX_HANDLE_IS_VALID(spill_indices))
 		bgfx_destroy_index_buffer(spill_indices);
 #ifdef HALO_SHADER_PREP
-	if (drawn_program && bg_pipeline_prep_allowed() && !bg.test_active && !plasma_mask)
-		bg_pipeline_note(drawn_program, program, immediate,
+	if (drawn_program && bg_pipeline_prep_allowed() && !bg.test_active)
+		bg_pipeline_note(drawn_program, program, immediate, plasma_mask != 0,
 			has_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE], declaration->packed_mask,
 			&key, state, stencil, back_stencil);
 	if (enumerate_pipeline)

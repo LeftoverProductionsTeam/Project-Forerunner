@@ -129,6 +129,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_console_vars.h"
 #include "rasterizer/rasterizer_model_types.h"
 #include "game/game_engine.h"
+#include "network_coop.h"
 #include "halo_perf_log.h" /* port: console.perf_log */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_looks.h" /* port: port/linux/game/stubbs_looks.c */
@@ -193,6 +194,8 @@ of 30) */
 
 /* (the port's, port/linux/src/port_config.c) */
 long config_integer(const char *name);
+int config_boolean(const char *name);
+unsigned long config_changes(void);
 
 static struct
 {
@@ -975,6 +978,40 @@ static void render_object_report_invalid_modifier(long shader_index, long object
 		tag_get_name(shader_index), type, tag_get_name(object_definition_index));
 }
 
+/* Match ChupathingyCE's optional FFA colors (Milenko, 4defe37b3c).
+ * Keep the copy with the frame for deferred transparent parts and split views.
+ * Never change the biped, team identity or the network's player profile. */
+static real_rgb_color const *player_view_colors(long object_index, struct object_datum const *object)
+{
+	real_rgb_color const *colors = object_get_change_colors(object_index);
+	static unsigned long revision = (unsigned long)-1;
+	static boolean enabled;
+	unsigned long current;
+	long player_index;
+	real_rgb_color shown[NUMBER_OF_OBJECT_CHANGE_COLORS];
+	real_rgb_color *kept;
+
+	if (!colors || object->object.type != _object_type_biped || render.local_player_index == NONE)
+		return colors;
+	player_index = ((struct unit_datum const *)object)->unit.player_index;
+	if (player_index == NONE)
+		return colors;
+	current = config_changes();
+	if (revision != current)
+	{
+		enabled = config_boolean("display.simple_colors") != 0;
+		revision = current;
+	}
+	if (!enabled || !game_engine_running() || game_engine_has_teams() || network_coop_active() ||
+		player_index == local_player_get_player_index(render.local_player_index))
+		return colors;
+	csmemcpy(shown, colors, sizeof(shown));
+	shown[0].red = 1.f;
+	shown[0].green = shown[0].blue = 0.f;
+	kept = rasterizer_memory_alloc(shown, sizeof(shown));
+	return kept ? kept : colors;
+}
+
 static void render_object_list(
 	struct object_render_data *data,
 	struct render_model_effect const *parent_model_effect,
@@ -1188,7 +1225,7 @@ static void render_object_list(
 						level_of_detail_pixels,
 						node_matrices,
 						object->object.region_permutations,
-						object_get_change_colors(object_index),
+						player_view_colors(object_index, object),
 						shown_functions,
 						data->lighting,
 						&object->object.bounding_sphere_center,
@@ -1196,7 +1233,9 @@ static void render_object_list(
 						&model_effect,
 						object_index,
 						object->object.forced_shader_permutation_index,
-						data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0);
+						/* port: record the legs only if the model submits a solid part */
+						(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0) |
+						(legs ? FLAG(_render_model_first_person_legs_bit) : 0));
 
 					if (debug_objects)
 					{

@@ -9170,3 +9170,202 @@ p99 17.02/16.88, max 17.61/17.14 ms. Peak desktop VRAM delta 226 MiB.
 Both peers finished 15–14 at tick 1590. All 54 deaths matched. Position
 check failed for four airborne dead units at ticks 930, 1545, 1605, 1725.
 Full synchronization remains open. No sustained performance gain claimed.
+
+## Vulkan model-light pipeline replay (PC development dd479333)
+
+ChupathingyCE b33fd7970b (Milenko) identified an invalid 2D image bound
+to volume samplers during pipeline warm-up. Forerunner previously excluded
+the variants entirely. Use our model bindings with a zero field mask and
+preserve the vertex flag separately from per-pixel lighting. Skip missing
+volume and cube placeholders. No wire, lighting preset or map changes.
+
+Private restored forest local LAN, two 640x480 clients capped at 60, muted,
+RTX 4070 Ti, Light Effects High, per-pixel lighting on. First run recorded
+110/108 pipeline recipes, no naturally sampled plasma model draws. Seeded
+the same two QA-only variants of real two-light b203a797c8a77c42 in each
+temporary profile for both subsequent runs. Fresh application caches except
+the keys, no driver reset. Results under playtest-data/model-light-vulkan-restored-*
+
+| Run | Submitted host/guest | FPS | 1% low | p95 ms | p99 ms | worst ms |
+|---|---|---|---|---|---|---|
+| dd479333-1797622693 learning | no map list | 59.61/59.64 | 35.70/37.62 | 16.77/16.67 | 17.13/17.00 | 59.79/69.50 |
+| eaaa0205-1797623192 previous with list | 110/112, 108/110 | 60/60 | 58.35/58.20 | 16.80/16.70 | 17.09/17.11 | 17.19/17.30 |
+| dd479333-1797622793 new with list | 112/112, 110/110 | 60/60 | 54.72/57.54 | 16.67/16.82 | 16.91/17.13 | 27.57/17.85 |
+
+Same 960-frame window as previous evidence. Outcomes and CPU contention varied.
+Improved preparation coverage only. No sustained speedup or visual acceptance
+claim. New run entry 160.5/127.7 ms. Both development runs passed the paired
+actor check (2795 and 3039 comparisons). First run finished 7–15. Second
+stopped in progress with 28 common deaths and a last-sample score discrepancy
+(host 14 each, guest 13 each). Previous build recorded a position difference
+at tick 825. No WAN or independent-machine claim.
+
+## PC menu construction during Vulkan multiplayer loads
+
+Timed the menu build with HALO_FRAME_HITCHES. Replaced the per-widget linear
+name scan with a temporary sorted index, preserving original definition order,
+first duplicate diagnostics and the old lookup if the index cannot be allocated.
+Grow the existing ownership and address range tables in batches. Discarded a
+separate font cache experiment because it did not materially improve map setup.
+
+Two Win64 clients on one RTX 4070 Ti, restored forest 941c55ae / 10ff8461,
+high light effects, per-pixel lighting, cap 60 at 640x480, audio muted. Same
+shader recipes (110/108), scripted inputs and isolated profiles. Both clients'
+menu dumps were byte-identical across the change (2904 host and 5806 guest
+records, including guest return). Baseline and candidate are diagnostic builds.
+See playtest-data/menu-cost-vulkan-restored-dc14e60e-1797623968 and
+playtest-data/menu-cost-vulkan-restored-58f63c11-1797624064.
+
+| Phase, ms (host/guest) | Baseline | Indexed and batched |
+|---|---|---|
+| UI menu creation | 177/178 | 142/141 |
+| Forest menu creation | 63/64 | 26/26 |
+| First interval labelled forest (spans load) | 126.20/119.97 | 48.06/55.60 |
+| Following interval | 128.03/163.07 | 130.27/129.36 |
+
+The remaining entry hitch is not fixed. 960 frames per client starting at
+121, same reporting window as above, 60 FPS both. Host/guest p99 went from
+17.01/17.07 to 16.87/17.15 ms. 1% lows 56.42/58.18 to 58.43/57.97 FPS.
+No sustained FPS claim. Actor check passed both runs, 2992/3038 comparisons
+respectively and 27/24 matched deaths. Different combat outcomes. At tick
+1110 candidate guest showed 8 points for 9 kills on player zero while host
+showed 9 points. Run stopped in progress, no final score or WAN claim.
+39 menu checks passed and six expected MCC downloads navigation failures.
+
+Installed 97c64cd0fcef60f9a1286558321b9cabb5a3056352e47744d2b05d984c357fc2
+playtest-data/menu-cost-vulkan-restored-97c64cd0-1797624404. Same workload,
+menu dumps identical to baseline. UI construction 144/138 ms, forest 26/26.
+First intervals 57.02/58.14 ms, then 126.92/298.03 ms. Guest gameplay loop
+29.5 ms including a present of 14.8 ms. The interval outside this loop is
+not explained by the recorded 7.7 ms in vkAllocateMemory. In combat 60/60
+FPS, 1% lows 57.64/58.55, p95 16.89/16.67 ms and p99 17.16/16.80 ms,
+max 17.50/17.45 ms in the same 960 frames. 3035 paired actor checks passed,
+28 common deaths. Scores matched 13 each at tick 1110, still in progress.
+
+### PC listen-host pacing and OpenCE gameplay features
+
+OpenCE (AGPL-3.0) chestahh f79a0320cd140c48cccf317c7a89a8985f7dd06a
+adapted to Forerunner particle sorting, projection and depth ranges. Detached
+casings can use scene depth when this view actually submitted solid legs.
+Attached weapon particles retain weapon depth. Guven ce78401a28, f79cf64518,
+4a07c98d2c4c3600fefd8b799c076ae4081a8aef adapted to existing host notices
+for multi-kills and streaks, with filtered player names and existing chat
+visibility. No new network packet. 24 particle checks and 18 chat checks
+passed. The AI workload does not establish PvP announcement delivery or visual
+acceptance of each weapon.
+
+Local two-process Vulkan, RTX 4070 Ti, 640x480, 60 cap, forest restored
+941c55ae / 10ff8461, legs on, 105/72 FOV. Same scripted workload with
+varying combat. Frames 121-1080, host/guest. Baseline 37cf582b:
+1064/3362 passes in 101.6/102.2 ms waiting for tick 3, 157.3/162.1 ms
+first logged hitch. 60/60 FPS, slowest 1% mean converted to FPS 57.30/58.68,
+p95 16.87/16.67 ms, p99 17.34/16.82, worst 17.88/17.83. Baseline
+failed the position comparison at tick 915 despite 29 shared deaths.
+Rejected sleeping both peers (397e413e and 133eb7d8) after 135.0 and
+167.6 ms guest waits. Retained the three-tick rule. Only the interpolated
+desktop listen host yields on idle startup passes. No dedicated or XR change.
+
+Host yielding during handshake (848dc624) also had variable entry times
+101.7/168.0 ms and failed dead actor positions. Kept handshake polling.
+Excluded maintenance-interrupted 9623c893-1797626578. Final 9623c893-1797626701:
+788/2836 passes in 102.2/101.1 ms, 133.8/130.9 ms first logged hitch,
+60/60 FPS, 1% lows 58.50/57.75, p95 16.76/16.72, p99 17.07/17.14,
+worst 17.14/17.53 ms. Peak free VRAM delta 744 MiB vs 746 baseline.
+PASS 3079 comparisons, 29 shared deaths, both finished 15-13 tick 1110.
+Reduced idle work, no sustained FPS gain claimed. Not independent machines,
+online acceptance or proof that intermittent corpse drift or cold hitches
+are resolved. See playtest-data/leg-depth-vulkan-restored-* host/guest logs.
+
+### PC resource lookup and match display, local 717b9589
+
+Compared ChupathingyCE main 09bd8f7377, in particular Milenko's 4defe37b3c
+and 2f3ecc82c1. Implemented the remaining local display behavior using
+Forerunner's frame memory, camera policy and generated menus. Auto Scoreboard
+was already present. Video Setup > HUD & Scoreboard and pause Settings >
+Multiplayer HUD expose FFA Opponents Red (off) and Death Camera (Default or
+Body). Follow Camera has priority. No player state or wire changes. OpenCE
+f723d52350 and GoatH1 6a9a51f56e unchanged. No foreign renderer or game port.
+
+Retained the offset search and strict package rules. Added an optional
+per-bank sorted name index, removed the second successful reference walk
+and initialized the candidate probe's shared pointer. Win64 clang -O2,
+installed MCC bitmaps.map, 1818 entries, one direct and one grouped lookup
+per entry, all 3636 resolved before and after. Median of 10 warm iterations
+after one warm-up. Opening 0.1403 to 0.4548 ms, reference checks 18.8586 to
+0.4180 ms, 29088 bytes for this bank's extra index, freed on close. No
+whole-map load speedup inferred. 17 resource, 6 display/settings and 27
+network readiness/rotation checks passed.
+
+MCC Blood Gulch 1b712ba7 still needs matching sounds.map. Excluded Carousel
+fallback and missing staging runs. Fixed automated host reporting and checked
+pc-bg-vulkan-bloodgulch-717b9589-1797628452 exited 2 with the resource reason
+before starting the wrong map. Ordinary lobby recovery unchanged.
+
+pc-colors-vulkan-restored-717b9589-1797628484, Vulkan LAN RTX 4070 Ti,
+640x480, 60 cap, same workload as 9623c893 above but new display options on
+host only. Both logged loaded mcc_maps/zombie_apocalypse_restored. 3076 actor
+comparisons PASS, 22 shared deaths, 7-13 on both at tick 1110 (in progress).
+960 combat frames each: 60/60 FPS, 1% lows 58.21/57.29, p95 16.67/16.75 ms,
+p99 16.94/17.14, max 18.26/18.00. First logged hitch 131.4/163.4 ms.
+744 MiB desktop VRAM delta. No sustained FPS or online acceptance claim.
+Display tests cover the actual C branches and generated controls, not visual
+confirmation of the 15-second cycle or color under every shader.
+
+## Windows PC custom maps and host pickup timing (2026-12-18)
+
+Local master 2c28dda399 plus working changes. Win64 SHA-256
+576c961d904595e78dca7e9e3617efd469f251909b572fb6795afaa6e4828760.
+ChupathingyCE b1495c409e (Milenko) informed the item timing feature.
+Independent integration in Forerunner's host setup and regional spawn path.
+Game Setup → Host Rules → Item Respawn, also Server Setup → Host Options.
+Map Default = 0. Config network.item_respawn takes 1–600 seconds.
+Preserves Extraction equipment pool rules. No protocol change. Focused checks
+passed for generated settings, regional equipment timing and limits, CE path
+lookup and versioned shader cache names. Menu check was structural, no manual
+controller or mouse acceptance claimed.
+
+Native lookup workload (optimized C, medians, same ordered path queries and
+index checksums against installed CE banks). Sounds 752 rows 3.363 → 0.069 ms,
+bitmaps 1706 rows 6.473 → 0.167 ms, loc 176 rows 0.184 → 0.025 ms.
+0.187 ms one-time index creation, 21,072 bytes. This measures lookups only.
+
+Private playtest-data/ce-{path,replay,boundary}-vulkan-[H2]_Ivory_Tower-*
+with map SHA-256 3c1780871e57b388883cbc5289b79456480aba3a76ca75263d8ee97f4d9c68ff.
+Two Win64 clients, same PC, Vulkan 640x480 60 FPS cap, no audio, bot Slayer.
+Per-client 2160 gameplay frames after 120 initial frames. Host/guest columns.
+1% low is 1000 divided by the mean of the slowest 1% of frame durations.
+
+| Receipt suffix | FPS | 1% low | p95 ms | p99 ms | max ms | first gameplay hitch ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1797628764 prior 717b9589 first | 59.96/59.95 | 50.60/52.98 | 16.68/16.68 | 16.98/17.10 | 38.34/43.97 | 316.0/333.0 |
+| 1797628893 prior repeat, empty keys | 60/60 | 58.07/58.15 | 16.68/16.68 | 17.05/17.04 | 17.61/17.53 | 127.2/101.3 |
+| 1797629765 current empty keys | 60/60 | 59.43/57.65 | 16.68/16.82 | 16.69/17.10 | 17.12/18.05 | 293.4/163.2 |
+| 1797629869 current saved keys, 5 s | 60/60 | 58.01/56.81 | 16.68/17.01 | 17.00/17.42 | 20.64/17.93 | 74.8/30.3 |
+| 1797629996 current saved keys, default | 60/60 | 58.97/58.96 | 16.68/16.68 | 16.78/16.81 | 17.45/17.19 | 90.3/101.5 |
+
+Default new run had 759 MiB desktop VRAM delta. Guest at local tick 900
+had already received host 901, momentarily 44 vs 35 items, matched by 930.
+At 1200 guest had host 1201, +2 at last sample. Extended replay (832 MiB)
+submitted 70/70 and 57/57 saved pipelines, same counts across both boundaries
+and at 1560 (+48 -11, 33 ground), no create failures. Five-second host override
+with guest default (795 MiB) submitted 98/98 and 105/105, both +284 -245
+and 35 ground items by tick 1200. No failed creates. Cache state, spawn and
+combat varied. No overall frame speedup or internet acceptance inferred.
+Cold pipeline creation still stalls at entry (276.3 ms present on the new host).
+
+## OpenXR controller fit (Windows PC)
+
+Built on local master 2c28dda399 plus working changes. Latest forerunner.exe
+and halo.exe SHA-256 d524a9882a1eaad0cd39378f76fff8fabbed0a2ed432fd2ec419ec4a1e0c9459.
+Behavior comparison only with LivingFray/HaloCEVR 18603218f96e9c31f887c069c1a112fe1edb943a,
+Game.cpp settings. Independent implementation in the existing OpenXR pose path.
+234 focused input, render and settings tests passed including physical hand
+selection, two-eye pose consistency, unarmed palm isolation, local paired aim,
+3DOF profile overrides, invalid values and handedness negative controls.
+Native Vulkan 800x600 menu session playtest-data/vr-fit-menu-d524a988-1797630886
+entered Virtual Reality / Hands / Controller Fit, selected right pitch +1,
+saved just that change in isolated config and returned to Hands. Menu screenshots
+window00380.bmp and window00470.bmp reviewed. Desktop VRAM delta 290 MiB.
+Latest update verified three Vulkan load/simulation checks (MegaWorld supply,
+restored and enhanced Zombie), previous/config and four save hashes.
+Physical controller alignment, comfort and headset display remain unverified.

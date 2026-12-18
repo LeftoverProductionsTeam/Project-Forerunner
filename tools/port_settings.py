@@ -360,6 +360,10 @@ SCREENS = {
                 ("PLAYER NAME SIZE:", "display.player_name_scale",
                  [(f"{value:g}x", f"{value:g}") for value in (0.5, 0.75, 1, 1.25, 1.5, 2)],
                  "Adjust the size of player names.", NOT_CONSOLE),
+                ("FFA OPPONENTS RED:", "display.simple_colors", ON_OFF,
+                 "Show other players in red in free-for-all matches.\nTeam colors stay unchanged.", None),
+                ("DEATH CAMERA:", "display.death_camera", [("DEFAULT", "xbox"), ("BODY", "body")],
+                 "Stay on your body instead of switching after 15 seconds.\nTurn Follow Camera off to keep this view.", None),
                 ("AUTO SCOREBOARD:", "display.auto_scoreboard",
                  [("OFF", "off"), ("ON DEATH", "dead"), ("ALWAYS", "always")],
                  "Show scores while waiting to respawn or throughout\nthe match. Off keeps manual control.", None),
@@ -710,13 +714,14 @@ SCREENS["network_setup"]["views"] = [view if view[3] != "STREAMER_ROWS" else (*v
 # of Video Setup's INTERFACE
 _network_views = {view[0]: view for view in SCREENS["network_setup"]["views"]}
 _hud_settings = ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
-                 "display.scoreboard_background", "display.auto_scoreboard")
+                 "display.scoreboard_background", "display.auto_scoreboard", "display.simple_colors",
+                 "display.death_camera", "display.follow_camera")
 SCREENS["network_setup/in_game"] = {
     "screen": "in_game_network_settings_screen", "header": SCREENS["network_setup"]["header"], "spacing": 30,
     "rows": [],
     "views": [
         _network_views["chat"],
-        ("multiplayer_hud", "MULTIPLAYER HUD", "Players' names above their heads, and the\nscoreboard.",
+        ("multiplayer_hud", "MULTIPLAYER HUD", "Player names, colors, scoreboard and death camera.",
          [row for view in SCREENS["video_settings"]["views"] for row in view[3] if row[1] in _hud_settings]),
         _network_views["map_sharing"],
         _network_views["streamer"],
@@ -2456,6 +2461,9 @@ HOST_OPTIONS = {
          "Let players show names above heads. Off: as on the Xbox.", None),
         ("FOLLOW CAMERA:", "network.allow_follow_camera", [("OFF", "false"), ("ALLOWED", "true")],
          "Let players watch others while they wait to respawn.", None),
+        ("ITEM RESPAWN:", "network.item_respawn",
+         [("MAP DEFAULT", "0")] + [(f"{s} SEC", str(s)) for s in (5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600)],
+         "Time between weapon and powerup spawns.\nMap Default uses each pad's timing.", None),
         ("PORT:", "network.tunnel_port", [("RANDOM", "0")] + [(str(port), str(port)) for port in range(2302, 2311)],
          "The UDP port for hosting. Forward it on your router if friends can't join.",
          None),
