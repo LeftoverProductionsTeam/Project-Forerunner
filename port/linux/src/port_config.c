@@ -1013,6 +1013,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Zoom window size multiplier from 0.75 to 1.5." },
 	{ "vr.curved_hud", _config_boolean, "false", "HALO_VR_CURVED_HUD", _environment_value, _platform_desktop,
 		"Curve tracked HUD readouts independently of menus and the world reticle." },
+	{ "vr.menu_pointer", _config_boolean, "false", "HALO_VR_MENU_POINTER", _environment_value, _platform_desktop,
+		"Point at menus with the weapon controller and press its trigger to select." },
 	{ "vr.curved_menu", _config_boolean, "false", "HALO_VR_CURVED_MENU", _environment_value, _platform_desktop,
 		"Curve menu panels on OpenXR runtimes with cylinder support. Cinematics stay flat." },
 	{ "vr.menu_width", _config_real, "1.5", "HALO_VR_MENU_WIDTH", _environment_value, _platform_desktop,

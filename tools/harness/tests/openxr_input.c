@@ -21,8 +21,10 @@ static char const *movement="head",*melee_hand="dominant";
 static int openxr_exchanged;
 static int SDL_GetAtomicInt(int *v){return *v;}
 static void SDL_SetAtomicInt(int *v,int x){*v=x;}
+static int menu_pointer;
 static int config_boolean(char const *name)
 {
+ if(!strcmp(name,"vr.menu_pointer"))return menu_pointer;
  if(!strcmp(name,"vr.melee_gesture"))return melee_enabled;
  if(!strcmp(name,"vr.hand_swap"))return exchange;
  if(!strcmp(name,"vr.grip_toggle"))return toggle;
@@ -1290,6 +1292,11 @@ int main(int argc, char **argv)
   CHECK(pad.sThumbLY==32767&&pad.sThumbRX==16383&&vr_openxr_weapon_hand()==0,"independent stick choice ignored");
   openxr_gamepad_read(&pad,TRUE);
   CHECK(pad.sThumbLY==32767&&pad.sThumbRX==16383,"menu sticks were swapped");
+  input.hand[0].trigger=input.hand[1].trigger=1.f;menu_pointer=1;
+  openxr_gamepad_read(&pad,TRUE);
+  CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]&&pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER]==255,"pointer trigger leaked");
+  menu_pointer=0;openxr_gamepad_read(&pad,TRUE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]==255,"ordinary trigger suppressed");
   reset();dominant="left";swap_sticks="yes";aim_mode="gamepad";
   input.hand[0].trigger=1.f;input.hand[1].stick[0]=1.f;openxr_gamepad_read(&pad,FALSE);
   CHECK(vr_openxr_weapon_hand()==1&&vr_openxr_turn_hand()==1&&

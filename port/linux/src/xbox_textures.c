@@ -427,6 +427,24 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 				case _texel_r5g6b5:
 					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_r5g6b5, row + 2 * x, palette, x, row);
 					continue;
+				case _texel_l8:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_l8, row + x, palette, x, row);
+					continue;
+				case _texel_al8:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_al8, row + x, palette, x, row);
+					continue;
+				case _texel_a8:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a8, row + x, palette, x, row);
+					continue;
+				case _texel_a1r5g5b5:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a1r5g5b5, row + 2 * x, palette, x, row);
+					continue;
+				case _texel_x1r5g5b5:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_x1r5g5b5, row + 2 * x, palette, x, row);
+					continue;
+				case _texel_a4r4g4b4:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a4r4g4b4, row + 2 * x, palette, x, row);
+					continue;
 				case _texel_p8:
 					if (!palette) break;
 					for (x = 0; x < width; ++x) out[x] = palette[row[x]];

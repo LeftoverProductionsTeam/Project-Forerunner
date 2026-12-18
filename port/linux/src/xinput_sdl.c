@@ -3040,6 +3040,8 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		merge_button(&xr, XINPUT_GAMEPAD_BLACK, weapon_hand ? right_grip : left_grip);
 		xr.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = openxr_trigger(frame.hand[1 - weapon_hand].trigger);
 		xr.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = openxr_trigger(frame.hand[weapon_hand].trigger);
+		if (menus && config_boolean("vr.menu_pointer"))
+			xr.bAnalogButtons[vr_openxr_weapon_hand() ? XINPUT_GAMEPAD_RIGHT_TRIGGER : XINPUT_GAMEPAD_LEFT_TRIGGER] = 0;
 
 		xr.sThumbLX = openxr_stick(frame.hand[1 - turn_hand].stick[0]);
 		xr.sThumbLY = openxr_stick(frame.hand[1 - turn_hand].stick[1]);

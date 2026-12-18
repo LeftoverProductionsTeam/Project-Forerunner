@@ -7310,7 +7310,7 @@ struct ui_debug_mark
 	unsigned long time;
 };
 
-static struct ui_debug_mark ui_debug_down_mark, ui_debug_tap_mark;
+static struct ui_debug_mark ui_debug_down_mark, ui_debug_tap_mark, ui_tracked_pointer;
 /* the frames ui_widgets_process_mouse has run, and the one the latest tap arrived in */
 static long ui_debug_frame, ui_debug_click_frame;
 
@@ -8626,6 +8626,9 @@ static void ui_widgets_process_mouse(
 	pointer_active = halo_ui_pointer_update(ui_mouse_menus_active(), &pointer) != 0;
 	if (pointer_active)
 		ui_mouse_pointer_is_touch = pointer.touch != 0;
+	ui_tracked_pointer.shown = FALSE;
+	if (pointer_active && pointer.tracked)
+		ui_debug_set_mark(&ui_tracked_pointer, pointer.x, pointer.y);
 	if (pointer_active && ui_debug_targets_enabled())
 	{
 		if (pointer.downs)
@@ -9545,6 +9548,8 @@ void render_ui_widgets(
 		download_screen_render();
 #ifndef HALO_XBOX_CONSOLE
 	ui_debug_draw_targets(first_players_render);
+	if (first_players_render && ui_tracked_pointer.shown)
+		ui_debug_draw_mark(&ui_tracked_pointer, 0xff70ffff);
 #endif
 
 	return;

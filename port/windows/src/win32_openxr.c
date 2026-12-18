@@ -81,6 +81,11 @@ static struct
 	int space_change_pending;
 	struct vr_openxr_frame input;
 	ULONGLONG input_ticks;
+	struct {
+		ULONGLONG ticks;
+		float u, v;
+		int hand, armed, click;
+	} pointer;
 	int vive_wand[2], pad_armed[2];
 	unsigned int pad_button[2];
 	unsigned int submitted_layers;
@@ -1012,6 +1017,79 @@ static void openxr_curve_menu(const XrCompositionLayerQuad *panel, XrComposition
 	curve->aspectRatio = panel->size.width / panel->size.height;
 }
 
+/* Intersect the controller's -Z ray with the submitted VIEW-space panel.
+   For a cylinder the image height follows arc length, not chord length. */
+static int openxr_menu_hit(float x, float y, float z, float dx, float dy, float dz,
+	float width, float height, float distance, float angle, float *u, float *v)
+{
+	float t;
+	if (!(dz < -0.00001f && distance > 0 && width > 0 && height > 0)) return 0;
+	if (angle > 0)
+	{
+		float a = dx * dx + dz * dz, b = x * dx + z * dz;
+		float c = x * x + z * z - distance * distance;
+		if (!(c < 0)) return 0;
+		t = (sqrtf(b * b - a * c) - b) / a;
+		*u = .5f + atan2f(x + dx * t, -(z + dz * t)) / angle;
+		height *= distance * angle / width;
+	}
+	else
+	{
+		t = (-distance - z) / dz;
+		*u = .5f + (x + dx * t) / width;
+	}
+	*v = .5f - (y + dy * t) / height;
+	return t > 0 && *u >= 0 && *u < 1 && *v >= 0 && *v < 1;
+}
+
+static int openxr_menu_press(float trigger, int *armed)
+{
+	if (trigger <= .25f) *armed = 1;
+	if (!*armed || !(trigger >= .75f)) return 0;
+	*armed = 0;
+	return 1;
+}
+
+static void openxr_menu_sample(const XrCompositionLayerQuad *panel, float angle)
+{
+	int hand = vr_openxr_weapon_hand();
+	XrSpaceLocation loc = { XR_TYPE_SPACE_LOCATION };
+	XrSpaceLocationFlags valid = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+	XrQuaternionf q;
+	float u, v;
+	if (!vr.input.focused || !vr.input.hand[hand].aim.valid ||
+		XR_FAILED(xrLocateSpace(vr.aim[hand], vr.view_space, vr.frame.predictedDisplayTime, &loc)) ||
+		(loc.locationFlags & valid) != valid) goto miss;
+	q = loc.pose.orientation;
+	if (!openxr_menu_hit(loc.pose.position.x, loc.pose.position.y, loc.pose.position.z,
+		-2*(q.x*q.z + q.w*q.y), 2*(q.w*q.x - q.y*q.z), 2*(q.x*q.x + q.y*q.y) - 1,
+		panel->size.width, panel->size.height, -panel->pose.position.z, angle, &u, &v)) goto miss;
+	if (!vr.pointer.ticks || vr.input_ticks - vr.pointer.ticks > 250 || hand != vr.pointer.hand)
+		memset(&vr.pointer, 0, sizeof(vr.pointer));
+	vr.pointer.ticks = vr.input_ticks;
+	vr.pointer.hand = hand;
+	if (!vr.pointer.click)
+	{
+		vr.pointer.u = u;
+		vr.pointer.v = v;
+		vr.pointer.click = openxr_menu_press(vr.input.hand[hand].trigger, &vr.pointer.armed);
+	}
+	return;
+miss:
+	memset(&vr.pointer, 0, sizeof(vr.pointer));
+}
+
+int vr_openxr_menu_pointer(float *u, float *v, int *click)
+{
+	if (!vr.pointer.ticks || !vr_openxr_running() || vr.state != XR_SESSION_STATE_FOCUSED ||
+		GetTickCount64() - vr.pointer.ticks > 250) return 0;
+	*u = vr.pointer.u;
+	*v = vr.pointer.v;
+	*click = vr.pointer.click;
+	vr.pointer.click = 0;
+	return 1;
+}
+
 void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 {
 	XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };
@@ -1070,6 +1148,10 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		end.layerCount = 1;
 		end.layers = &layer;
 	}
+	if (mode == _vr_layer_menu && end.layerCount && config_boolean("vr.menu_pointer"))
+		openxr_menu_sample(&menu, curve.centralAngle);
+	else
+		memset(&vr.pointer, 0, sizeof(vr.pointer));
 	if (!check(xrEndFrame(vr.session, &end), "end frame")) openxr_session_unavailable();
 	else if (end.layerCount)
 	{

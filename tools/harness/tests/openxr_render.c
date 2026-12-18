@@ -208,6 +208,22 @@ int main(int argc,char **argv)
    flat.space=5;flat.eyeVisibility=3;flat.subImage=27;flat.pose.position.z=-(float)i;
    flat.size.width=openxr_panel_width(2.f,(float)i,1.78f,views);flat.size.height=flat.size.width/1.78f;
    openxr_curve_menu(&flat,&curve);
+   float u,v;
+   int armed=0;
+   CHECK(!openxr_menu_press(1,&armed)&&!openxr_menu_press(0,&armed)&&openxr_menu_press(.9f,&armed)&&
+    !openxr_menu_press(.6f,&armed)&&!openxr_menu_press(1,&armed),"held trigger clicked a menu");
+   for(int curved=0;curved<=1;curved++){
+    float angle=curved?curve.centralAngle:0;
+    float x=curved?i*sinf(angle*.25f):flat.size.width*.25f;
+    float y=curved?i*angle/curve.aspectRatio*.25f:flat.size.height*.25f;
+    float z=curved?-i*cosf(angle*.25f):-i;
+    CHECK(openxr_menu_hit(.1f,-.1f,-.2f,x-.1f,y+.1f,z+.2f,flat.size.width,flat.size.height,i,angle,&u,&v)&&
+     fabsf(u-.75f)<.0001f&&fabsf(v-.25f)<.0001f,"offset controller missed menu target");
+    CHECK(!openxr_menu_hit(0,0,0,0,0,1,2,1,i,angle,&u,&v)&&
+     !openxr_menu_hit(0,0,0,2,0,-1,2,1,i,angle,&u,&v)&&
+     !openxr_menu_hit(0,0,0,0,2,-1,2,1,i,angle,&u,&v)&&
+     !openxr_menu_hit(0,0,-4,0,0,-1,2,1,i,angle,&u,&v),"off-panel click");
+   }
    CHECK(curve.space==5&&curve.eyeVisibility==3&&curve.subImage==27,"curved panel lost the menu image");
    CHECK(curve.radius==i&&curve.pose.orientation.w==1.f&&curve.pose.position.z==0.f,"wrong cylinder centre");
    CHECK(fabsf(curve.aspectRatio-1.78f)<.0001f&&
