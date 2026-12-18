@@ -1,5 +1,39 @@
 # Forerunner test evidence
 
+## Overlapping BSP visibility 87e946f242
+
+Private Death Island driver 504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181,
+no sidecar. Two loopback Windows clients, independent regional BSP debug flag
+enabled, hidden Vulkan 1280x720 at 60 FPS, no audio or vsync. From tick 90
+aim 294:0, wait, alternate five seconds W/S three times. First 0 to 3 at
+tick 245 in all three runs. Measure [5,30) seconds from first gameplay frame
+with tools/bench.py summarize. Private logs, frame CSVs and hashes under
+playtest-data/pc-chain-<suffix>. Each sample includes five transfers.
+
+| Suffix | Walker | FPS | 1% low | median ms | P95 | P99 | worst | stationary peer worst |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1f08c7f1-1797581007 | prior host | 58.637 | 18.791 | 16.667 | 16.937 | 24.636 | 92.710 | 18.282 |
+| 07dd83ea-1797581601 | candidate host | 59.805 | 40.724 | 16.667 | 16.919 | 18.136 | 33.913 | 17.423 |
+| f920a0ba-1797582035 | installed guest | 59.803 | 40.148 | 16.667 | 16.888 | 18.316 | 31.533 | 18.465 |
+
+Matched host first outbound command batch dropped from 46.7 to 13.2 ms.
+Texture creations fell from 292 to 28, vkAllocateMemory from 303 calls
+(125.27 MiB) to 31 (12.46 MiB). The outgoing BSP previously lost its
+visibility set at transfer even when the eye was still inside it. Native
+leaf lookup now drives both surfaces and objects. Outside the neighbor
+the original frustum fallback remains. tools/test_regional_visibility.py
+passed. Longer 10 s legs with capture (07dd83ea-1797581793) peaked at
+38.535 ms in the same window. Frame 1210 shows road, weapon and HUD.
+Partial mip upload batching was discarded after a 102.79 ms cold frame.
+
+Latest/Build Latest.bat passed three Vulkan package checks. Installed
+forerunner.exe host and halo.exe guest both SHA256
+f920a0bafbddc221a7cc5b80ea0ef0dd7471fba2e75652ff32da923e8016ce1f.
+Host shows both alive at tick 300, guest reports remote player 0 dead
+while separated, both agree alive at tick 450 after reunion. Remote status
+during separation needs separate verification. No claim of sustained
+60 FPS, hardware LAN, VR or other backend acceptance.
+
 ## Vulkan fragment lookup c1243ee2eb
 
 RTX 4070 Ti, Blood Gulch Slayer, seed 1, 1280×720 native MSAA 2x,
