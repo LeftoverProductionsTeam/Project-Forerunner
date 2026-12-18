@@ -5,6 +5,28 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### OpenXR panel fit and flashlight calibration 5300fddf4f
+
+GoatH1 6a9a51f56e, OpenCE f723d52350 and testing 3147d9336e,
+ChupathingyCE b6175e247b and LivingFray 18603218f remain unchanged.
+[GoatH1 #1928](https://github.com/OpenH1/goath1/pull/1928) changes
+DLSS camera identifiers in a Vulkan module absent here.
+[Chupathingy #2461](https://github.com/ChupathingyCE/chupathingyce/pull/2461)
+targets desktop stereo. Its #1783 overlaps existing first_person_legs.c.
+OpenCE #813 and #788 retain the distinctions below. No new fork merge.
+
+The menu fits the more restrictive eye angles before taking tangents.
+It reserves measured eye separation at the depth of the outer edge,
+including the reduced depth of a cylinder. This changes the panel used
+by both the compositor and the pointer. No frame-rate claim.
+
+Tracking and Comfort → Head Flashlight enables the gesture. Left Light Reach
+and Right Light Reach each accept Auto (free hand at 22 cm), Off or an
+explicit physical hand radius from 10–35 cm. An explicit weapon-hand
+radius can activate while aiming. Leave Auto selected to avoid that.
+Compared against LivingFray’s LeftHandFlashlight and RightHandFlashlight
+options. Implemented with existing OpenXR sampling and Halo light input.
+
 ### Two-hand reach and stereo work 56e6d31267
 
 GoatH1 6a9a51f56e, ChupathingyCE b6175e247b, OpenCE main f723d52350
@@ -1259,7 +1281,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `56e6d31267` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `5300fddf4f` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
@@ -1269,7 +1291,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. Gesture Tuning sets generic Brace Reach. |
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Set each controller’s minimum speed in Gesture Tuning. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
-| Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
+| Flashlight gesture | With Head Flashlight on, bring the selected grip near the visor without touching it, then move it away to rearm. Auto follows the free hand. |
 | Motion crouching | Enable Physical Crouch and choose Crouch Drop in Tracking. Rise above the 80% release threshold to stop crouching. |
 | Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. Gesture Tuning adjusts each hand’s range and draw location. |
 | Swapping weapons between hands | Enable Switch Hands. Bring grips within Hand Swap Range (default 20 cm), release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
@@ -1281,7 +1303,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 Use **Settings → Virtual Reality**. **Hands** controls tracked interactions,
 **Tracking** controls gestures, movement, vehicle rates, crosshair and depth,
 and **Buttons** controls bindings, mirror, panel width, curvature and zoom inset.
-Find Melee Hand in **Hands** and Zoom Smoothing in **Tracking**.
+Find Melee Hand in **Hands** and Zoom Smoothing in **Aim and Sights**.
 Save changes on each page. The default controller layout keeps Jump on left
 primary, Switch on left secondary, Use on right primary and Reload on right
 secondary. On Vive wands, click the upper or lower pad for primary or

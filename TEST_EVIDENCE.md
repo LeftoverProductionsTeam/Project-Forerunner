@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## OpenXR panel and visor calibration 5300fddf4f
+
+Latest forerunner.exe, halo.exe and Windows64 SHA-256
+5a628fd0d9f5f8323017e0e8fb549896acf43032ae7b4c6cc7615884b116283a.
+Previous/halo.exe and Latest/config.toml hashes unchanged. Both new
+labels and keys present. 226 OpenXR render, input and settings checks
+passed including synthetic 72 mm separation on two axes, near and
+ordinary flat and curved panels, two-hand simultaneous light activation,
+right hand feedback and grip reacquisition. Headset fit remains open.
+
+Vulkan startup and advancing simulation passed on c0837526 (31.05 s),
+941c55ae (31.03 s) and 4f916e2b (31.02 s). Peak observed system VRAM
+delta 429 MiB. These are startup checks only.
+
 ## OpenXR brace reach and stereo projection 56e6d31267
 
 Latest forerunner.exe, halo.exe and Windows64 SHA-256
