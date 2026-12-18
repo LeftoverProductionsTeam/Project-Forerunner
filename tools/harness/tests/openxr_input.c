@@ -187,7 +187,9 @@ static int zoom_level=NONE;
 static int player_control_get_zoom_level(int slot){return zoom_level;}
 static double zoom_ms;
 static double panel_depth,scope_size=1.;
+static double crouch_drop=.35;
 static double config_real(char const *name){
+ if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
  if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
  if(!strcmp(name,"vr.scope_size"))return scope_size;
  if(!strcmp(name,"vr.hud_distance"))return panel_depth;
@@ -887,6 +889,14 @@ int main(int argc, char **argv)
   CHECK(fabsf(ray[0][0]-ray[1][0])<.0001f&&fabsf(ray[0][1]-ray[1][1])<.0001f,"readout does not fuse across asymmetric eyes");
   {
    float auto_scale=transform[0][0];
+   {
+    float tight[2][4]={{-1,1,.8f,-.9f},{-1,1,.6f,-.85f}},fit[2][4];
+    CHECK(hud_view_fit(tight,0,TRUE,640,640,120.f,fit),"narrow vertical HUD fit failed");
+    float units=1.f/fit[0][0],x=640.f,y=0;
+    hud_bend_setup(640,640,units,0);
+    vr_render_hud_vertex(&x,&y);
+    CHECK((320.f-y)*units<=.8f*.6f+.00001f&&y<0,"curved readout outside narrower eye");
+   }
    float old_l=transform[0][2],old_r=transform[1][2];
    frame.eye[0].valid=frame.eye[1].valid=TRUE;
    frame.eye[0].position[0]=-.032f;frame.eye[1].position[0]=.032f;
@@ -1418,6 +1428,18 @@ int main(int argc, char **argv)
   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
   vr_render_player_crouch(0,42,TRUE,&flags);
   CHECK(flags==0,"standing armed the gesture without crouching");
+  input.eye[0].position[1]=input.eye[1].position[1]=1.43f;
+  crouch_drop=NAN;vr_render_player_crouch(0,42,TRUE,&flags);
+  CHECK(!flags,"invalid threshold did not retain default");
+  crouch_drop=.15;vr_render_player_crouch(0,42,TRUE,&flags);
+  CHECK(flags==crouch_flag,"15 cm crouch ignored");
+  flags=0;input.eye[0].position[1]=input.eye[1].position[1]=1.47f;
+  vr_render_player_crouch(0,42,TRUE,&flags);
+  CHECK(flags==crouch_flag,"crouch released before hysteresis");
+  flags=0;input.eye[0].position[1]=input.eye[1].position[1]=1.5f;
+  vr_render_player_crouch(0,42,TRUE,&flags);
+  CHECK(!flags,"crouch stayed held");
+  crouch_drop=.35;
   input.eye[0].position[1]=input.eye[1].position[1]=1.2f;
   vr_render_player_crouch(0,42,TRUE,&flags);
   CHECK(flags==crouch_flag,"physical crouch should use the native flag");

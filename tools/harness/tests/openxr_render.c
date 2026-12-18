@@ -206,7 +206,7 @@ int main(int argc,char **argv)
   for(int i=1;i<=3;i++){
    XrCompositionLayerQuad flat={0};XrCompositionLayerCylinderKHR curve={0};
    flat.space=5;flat.eyeVisibility=3;flat.subImage=27;flat.pose.position.z=-(float)i;
-   flat.size.width=openxr_panel_width(2.f,(float)i,1.78f,views);flat.size.height=flat.size.width/1.78f;
+   flat.size.width=openxr_panel_width(2.f,(float)i,1.78f,views,0);flat.size.height=flat.size.width/1.78f;
    openxr_curve_menu(&flat,&curve);
    float u,v;
    int armed=0;
@@ -231,9 +231,12 @@ int main(int argc,char **argv)
    CHECK(fabsf(curve.aspectRatio-1.78f)<.0001f&&
     fabsf(2.f*curve.radius*tanf(curve.centralAngle*.5f)-flat.size.width)<.0001f,"menu shape changed visible width or aspect");
   }
-  CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views)==1.5f,"ordinary menu size changed");
-  CHECK(fabsf(openxr_panel_width(2.f,1.f,1.78f,views)-1.6f*tanf(.7f))<.0001f,"near panel clipped in narrower eye");
-  CHECK(fabsf(openxr_panel_width(2.f,1.f,.6f,views)-.96f*tanf(.75f))<.0001f,"tall menu clipped vertically");
+  CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views,0)==1.5f,"ordinary menu size changed");
+  float w=openxr_panel_width(2.f,1.f,.6f,views,1),theta=atanf(w*.5f);
+  CHECK(w>0.f&&theta/(.6f*cosf(theta))<=.8f*tanf(.75f)+.00001f,"curved menu corner outside vertical margin");
+  CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views,1)==1.5f,"ordinary curved panel shrank");
+  CHECK(fabsf(openxr_panel_width(2.f,1.f,1.78f,views,0)-1.6f*tanf(.7f))<.0001f,"near panel clipped in narrower eye");
+  CHECK(fabsf(openxr_panel_width(2.f,1.f,.6f,views,0)-.96f*tanf(.75f))<.0001f,"tall menu clipped vertically");
   return 0;
  }
  if (argc>1 && !strcmp(argv[1],"haptics")) {verify_haptic_lifetime();return 0;}

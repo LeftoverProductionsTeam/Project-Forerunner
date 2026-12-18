@@ -376,12 +376,14 @@ void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsi
 		stereo.crouch_reference = frame.reference_serial;
 	}
 
-	if (drop < 0.28f)
+	real threshold = (real)config_real("vr.crouch_drop");
+	if (!(threshold >= .15f && threshold <= .50f)) threshold = .35f;
+	if (drop < .8f * threshold)
 	{
 		stereo.crouch_armed = TRUE;
 		stereo.crouch_held = FALSE;
 	}
-	else if (stereo.crouch_armed && drop > 0.35f)
+	else if (stereo.crouch_armed && drop > threshold)
 		stereo.crouch_held = TRUE;
 
 	if (stereo.crouch_held)
@@ -479,6 +481,15 @@ static boolean hud_view_fit(const float fov[2][4], float convergence, boolean cu
 	units_per_pixel = degrees >= 20.f && degrees <= 120.f ?
 		MIN(2.f * tanf(degrees * ((float)_pi / 360.f)) / width, 1.6f * binocular_fit) :
 		MIN(2.f * tanf(22.f * (float)_pi / 180.f) / width, binocular_fit);
+	/* At the left and right edges vr_render_hud_vertex multiplies the
+	 * vertical offset by 1+k^2. Limit both axes together. A smaller
+	 * radius can only reduce the bend, so one bound suffices. */
+	if (curve)
+	{
+		float radius = MIN(.5f * width * units_per_pixel, 1.f);
+		float k = radius / (1.f + sqrtf(1.f + radius * radius));
+		units_per_pixel = MIN(units_per_pixel, 1.6f * half_height / (height * (1.f + k * k)));
+	}
 	for (eye = 0; eye < 2; ++eye)
 	{
 		transform[eye][0] = (fov[eye][1] - fov[eye][0]) / (2.f * units_per_pixel);

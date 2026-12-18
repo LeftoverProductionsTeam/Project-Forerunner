@@ -438,6 +438,11 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 				LINEAR_ROW(_texel_g8b8, 2);
 				LINEAR_ROW(_texel_r8b8, 2);
 				LINEAR_ROW(_texel_l16, 2);
+				LINEAR_ROW(_texel_r6g5b5, 2);
+				LINEAR_ROW(_texel_r5g5b5a1, 2);
+				LINEAR_ROW(_texel_r4g4b4a4, 2);
+				LINEAR_ROW(_texel_d24s8, 4);
+				LINEAR_ROW(_texel_d16, 2);
 				LINEAR_ROW(_texel_v16u16, 4);
 				LINEAR_ROW(_texel_a8b8g8r8, 4);
 				LINEAR_ROW(_texel_b8g8r8a8, 4);

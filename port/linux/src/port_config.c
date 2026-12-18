@@ -1088,9 +1088,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"without STAGE uses Halo's eye height at recenter. Vehicles retain their seat height." },
 	{ "vr.hands", _config_string, "\"floating\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"Controller aim: floating shows tracked hands only. arms adds the animated arm rig." },
+	{ "vr.crouch_drop", _config_real, "0.35", "HALO_VR_CROUCH_DROP", _environment_value, _platform_desktop,
+		"Physical crouch threshold below recentered eye height in metres (0.15 to 0.50)." },
 	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
-		"Optional OpenXR controller aim. Lower your headset 35 cm below the recentered\n"
-		"height to crouch, then rise within 28 cm to release. Recenter at your normal\n"
+		"Optional OpenXR controller aim. Lower your headset below the recentered\n"
+		"height by Crouch Drop. Rise 20% of that distance to release. Recenter at your normal\n"
 		"play height. Uses native on-foot crouch and retains the crouch button." },
 	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"

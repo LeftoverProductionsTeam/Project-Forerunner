@@ -988,9 +988,9 @@ void vr_openxr_vulkan_release(int eye)
 /* Keep all four edges inside both eyes, including at the closest menu
  * distance. Preserve aspect and leave breathing room for eye separation. */
 static float openxr_panel_width(float requested, float distance, float aspect,
-	const XrView views[2])
+	const XrView views[2], int curved)
 {
-	float width = requested;
+	float width = requested, vertical_limit = requested * 2.f;
 	int eye;
 	for (eye = 0; eye < 2; ++eye)
 	{
@@ -999,8 +999,18 @@ static float openxr_panel_width(float requested, float distance, float aspect,
 		float vertical = fminf(f->angleUp, -f->angleDown);
 		float available;
 		if (!(horizontal > 0.f && vertical > 0.f)) continue;
-		available = 1.6f * distance * fminf(tanf(horizontal), aspect * tanf(vertical));
+		float height_bound = 1.6f * distance * aspect * tanf(vertical);
+		vertical_limit = fminf(vertical_limit, height_bound);
+		available = fminf(1.6f * distance * tanf(horizontal), height_bound);
 		if (available > 0.f && available < width) width = available;
+	}
+	/* A cylinder's top corners are closer than its centre. Their
+	 * projected height grows by angle/sin(angle) relative to a quad
+	 * of equal angular width. Preserve aspect and pointer alignment. */
+	if (curved && width > 0.f)
+	{
+		float angle = atanf(.5f * width / distance);
+		width = fminf(width, vertical_limit * sinf(angle) / angle);
 	}
 	return width;
 }
@@ -1158,11 +1168,12 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		menu.pose.position.z = distance >= 1.f && distance <= 3.f ? -distance : -1.5f;
 		float width = (float)config_real("vr.menu_width");
 		menu.size.width = width >= 1.f && width <= 2.f ? width : 1.5f;
+		int curved = mode == _vr_layer_menu && vr.cylinder && config_boolean("vr.curved_menu");
 		if (vr.views_valid && mode == _vr_layer_menu)
-			menu.size.width = openxr_panel_width(menu.size.width, -menu.pose.position.z, menu_aspect, vr.views);
+			menu.size.width = openxr_panel_width(menu.size.width, -menu.pose.position.z, menu_aspect, vr.views, curved);
 		menu.size.height = menu.size.width / menu_aspect;
 		layer = (const XrCompositionLayerBaseHeader *)&menu;
-		if (mode == _vr_layer_menu && vr.cylinder && config_boolean("vr.curved_menu"))
+		if (curved)
 		{
 			openxr_curve_menu(&menu, &curve);
 			layer = (const XrCompositionLayerBaseHeader *)&curve;
