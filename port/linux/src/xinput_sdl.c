@@ -2758,6 +2758,17 @@ static void merge_button(XINPUT_GAMEPAD *pad, int analog_index, BOOL down)
 /* Adapted from OpenH1/goath1 vr.c's halo_vr_gamepad/halo_vr_rumble,
    baed77571d53abe32b27434b4ba869f11db00fe9 (AGPL-3.0-or-later).
    The existing Xbox input path remains the gameplay owner. UNVERIFIED. */
+/* Guide capture also owns the Forge browser and Extraction panels.
+ * These overlays need a flat XR canvas even with no native widget. */
+int vr_openxr_menu_active(int native_menu)
+{
+#ifdef HALO_GUIDE
+	return native_menu || guide_capture;
+#else
+	return native_menu;
+#endif
+}
+
 /* Session-only handover. The input thread writes, aim and rumble read.
  * Leave the configured dominant hand intact across restarts. */
 static SDL_AtomicInt openxr_exchanged;
@@ -3786,16 +3797,11 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 	memset(&xr, 0, sizeof(xr));
 	if (port == 0 && vr_openxr_running())
 	{
-		struct platform_input_state context;
 		BOOL xr_menus;
 
 		/* Peek without consuming mouse/key deltas. Keep XR focus separate
 		   from SDL's remapper, with one combined raw controller hint sample. */
-		platform_input_read(&context, FALSE);
-		xr_menus = context.menus;
-#ifdef HALO_GUIDE
-		xr_menus = xr_menus || guide_capture;
-#endif
+		xr_menus = vr_openxr_menu_active(platform_menus_active());
 		xr_connected = openxr_gamepad_read(&xr, xr_menus);
 		if (xr_connected)
 		{

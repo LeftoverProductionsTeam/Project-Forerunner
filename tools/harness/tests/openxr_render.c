@@ -41,6 +41,8 @@ static struct {int samples;} anti_aliasing_values[]={{8}};
 static bgfx_caps_t caps;
 static struct vr_openxr_image images[2]={{1001,1280,1440,1},{1002,1280,1440,1}};
 static int acquired[2],release_count,owned_created,owned_freed,framebuffers_freed,imported_count;
+#define HALO_GUIDE 1
+static int guide_capture;
 static int menu,fail_allocation,fail_framebuffer,fail_submission;
 static int copies,layer=-1,queue_finished,events,copy_event,queue_event,end_event;
 static unsigned short next_texture=10,next_framebuffer=200,source_texture,destination_framebuffer;
@@ -99,7 +101,7 @@ static void bgfx_submit(unsigned short view,bgfx_program_handle_t program,int de
  CHECK(to!=source_texture,"resolve feedback");copies++;copy_event=++events;
 }
 static int vr_openxr_frame_begin(struct vr_openxr_frame *frame){frame->should_render=1;return 1;}
-static void platform_input_read(struct platform_input_state *input,BOOL consume){(void)consume;input->menus=menu;}
+static BOOL platform_menus_active(void){return menu;}
 static int vr_openxr_eye_acquire(int eye,struct vr_openxr_image *image){CHECK(!acquired[eye],"eye acquired twice");acquired[eye]=1;*image=images[eye];return 1;}
 static int bgfx_vk_openxr_finish_frame(void){queue_finished=1;queue_event=++events;return !fail_submission;}
 static void vr_openxr_eye_release(int eye){CHECK(queue_finished,"image released before queue submission");if(acquired[eye]){acquired[eye]=0;release_count++;}++events;}
@@ -247,6 +249,20 @@ int main(int argc,char **argv)
   CHECK(owned_freed==2&&!bg_openxr.msaa[0].samples&&!bg_openxr.msaa[1].samples,"off retained eye targets");eyes();bg_openxr_frame_submitted();CHECK(copies==2,"off introduced resolve");
   mode=_anti_aliasing_msaa;menu=1;start();CHECK(xgpu_openxr_eye_begin(0)&&!bg_openxr.draw_target->samples,"menu used MSAA");xgpu_openxr_eye_end();
   bg_openxr.menu_rendered=TRUE;bg_openxr_frame_submitted();CHECK(layer==_vr_layer_menu&&owned_created==2,"menu did not keep native single canvas");
+ } else CASE("overlay") {
+  struct vr_openxr_frame frame;
+  start();eyes();bg_openxr_frame_submitted();
+  for(int i=0;i<12;i++){
+   guide_capture=1;
+   CHECK(!menu&&xgpu_openxr_frame_begin(&frame,0)&&!frame.should_render&&bg_openxr.menu_requested,"overlay stayed desktop-only");
+   CHECK(xgpu_openxr_eye_begin(0)&&!bg_openxr.draw_target->samples,"overlay used eye MSAA");
+   xgpu_openxr_eye_end();bg_openxr.menu_rendered=TRUE;bg_openxr_frame_submitted();
+   CHECK(layer==_vr_layer_menu,"overlay missed headset layer");
+   guide_capture=0;
+   CHECK(xgpu_openxr_frame_begin(&frame,0)&&frame.should_render&&!bg_openxr.menu_requested,"overlay captured after close");
+   eyes();bg_openxr_frame_submitted();
+   CHECK(layer==_vr_layer_stereo&&owned_created==2&&!owned_freed,"overlay churned eye textures");
+  }
  } else CASE("cinematic") {
   struct vr_openxr_frame frame;
   start();eyes();bg_openxr_frame_submitted();

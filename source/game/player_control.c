@@ -763,7 +763,7 @@ static void handle_one_player_input(
 #ifdef HALO_OPENXR
 		allow_controller_aim = !director_inhibited_facing(local_player_index) &&
 			!director_inhibited_input(local_player_index) &&
-			!player_control_port_menu_has_controller(local_player_index) &&
+			!vr_openxr_menu_active(player_control_port_menu_has_controller(local_player_index)) &&
 			!cinematic_in_progress() && player_control_camera_control_is_active();
 		if (vr_render_pair_input(local_player_index, player->unit_index, player->desired_weapon_index,
 			allow_controller_aim, TEST_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit), &input.unit_control_flags))

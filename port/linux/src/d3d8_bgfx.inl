@@ -2546,7 +2546,7 @@ static struct bg_target *bg_openxr_msaa_target(struct bg_openxr_image *image, in
 
 int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame, int cinematic)
 {
-	struct platform_input_state input;
+	BOOL native_menu;
 
 	if (!frame || !bg.ready || !bg_vulkan || bg_openxr.begun)
 		return 0;
@@ -2558,14 +2558,16 @@ int xgpu_openxr_frame_begin(struct vr_openxr_frame *frame, int cinematic)
 	bg_openxr.eye[0] = bg_openxr.eye[1] = NULL;
 	bg_openxr.draw_target = NULL;
 	bg_openxr.failed = FALSE;
-	platform_input_read(&input, FALSE);
-	bg_openxr.menu_requested = input.menus || cinematic;
+	native_menu = platform_menus_active();
+	bg_openxr.menu_requested = vr_openxr_menu_active(native_menu) || cinematic;
 	bg_openxr.cinematic = cinematic;
 	bg_openxr.menu_rendered = FALSE;
 	bg_openxr.hud_transform = NULL;
 	bg_openxr.scope_texture = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
 	bg_openxr.menu_aspect = 0.0f;
-	if ((input.menus && !cinematic) || (!hdr.active && anti_aliasing() != _anti_aliasing_msaa))
+	/* Transient Guide overlays reuse both eye targets on dismissal.
+	 * A real menu or disabling MSAA still retires unnecessary storage. */
+	if ((native_menu && !cinematic) || (!hdr.active && anti_aliasing() != _anti_aliasing_msaa))
 	{
 		bg_openxr_msaa_release(0);
 		bg_openxr_msaa_release(1);

@@ -5372,6 +5372,16 @@ void platform_pump_events(void)
 	#endif
 }
 
+/* Read only the menu bit without advancing input rebinding or focus state. */
+BOOL platform_menus_active(void)
+{
+	BOOL active;
+	pthread_mutex_lock(&input_lock);
+	active = input_state.menus;
+	pthread_mutex_unlock(&input_lock);
+	return active;
+}
+
 void platform_menus_set_active(BOOL active)
 {
 	pthread_mutex_lock(&input_lock);

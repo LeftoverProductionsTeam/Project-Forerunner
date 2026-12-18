@@ -73,6 +73,7 @@ int vr_openxr_tracking_read(struct vr_openxr_frame *frame);
 int vr_openxr_input_read(struct vr_openxr_frame *frame);
 /* Physical controllers for logical weapon/turn roles. Named face buttons and
    PTT stay physical. OpenH1 vr.c hands_assign_input/hand_controller, pin above. */
+int vr_openxr_menu_active(int native_menu);
 int vr_openxr_weapon_hand(void);
 int vr_openxr_turn_hand(void);
 enum vr_face_action
