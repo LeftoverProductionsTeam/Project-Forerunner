@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## PC pipeline preparation and OpenXR UI d46372d241
+
+Both Latest executables matched the Windows64 build SHA-256
+`65a53c153a598b2020ac303901f17cb3c434c528be1de45ae4fd57cca85a6fca`.
+Previous executable and Latest config hashes stayed unchanged. All 230 checks passed
+across test_bgfx_model_effects, test_openxr_render, test_openxr_input and
+test_settings_sections. Guarded Vulkan desktop sessions loaded and advanced
+MegaWorld supply, restored Zombie Apocalypse and enhanced kit. No physical headset
+was tested. Check the outer edges of the menu, objective text, ammo, shields,
+chat and world markers with both eyes and confirm a comfortable convergence.
+
+Extracted prep_pipelines_frame from 75188af2b4 and d46372d241 into one Win64
+clang -O2 comparison. Fixed clock, 101 batches, 1,200 keys, first key pending
+through batch 100. Both submitted all 1,200. Timer calls fell from 62,000 to
+1,303 and pipeline attempts from 1,300 to 1,202. This measures scheduling work
+only. Actual driver time and sustained VR frame pacing remain unmeasured.
+
 ## OpenXR aim and feedback, 62ec197b46
 
 Windows64 Latest SHA-256 `37f78cd2d8e495073245778b091b7bc98ceb338ce62274f8defcd90966d51337`

@@ -5,6 +5,17 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC and OpenXR follow-up d46372d241
+
+Default branches remained at the three revisions below and HaloCEVR 18603218f.
+Adapted Paul Hontz's [GoatH1 Windows event pump](https://github.com/OpenH1/goath1/commit/544b49c1818ede2abf079a847fb469d2af1c9535)
+under AGPL-3.0 during shader preparation and fog enumeration.
+Forerunner resumes pipeline preparation at the next key. The OpenXR menu
+now limits its size using both eyes. Fitted HUD groups include notifications,
+spectator messages, chat, powerup timers and votes. Navigation markers, player
+names and targeting remain in their existing projections. See the
+[comparison](#livingfray-halocevr-interaction-comparison) for remaining differences.
+
 ### PC integration on 2026-12-17
 
 Forerunner `d993ad426b` follows the PC changes below. Upstream authors
