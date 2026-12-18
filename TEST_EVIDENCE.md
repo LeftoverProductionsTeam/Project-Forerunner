@@ -1,5 +1,37 @@
 # Forerunner test evidence
 
+## Vertex input cache d10ded991d
+
+Same two-client Vulkan traversal, map and [5,30) gameplay window as
+87e946f242 below. The earlier moving host is the comparison for this
+installed moving host. The earlier installed guest walk is a separate role.
+Private receipts in playtest-data/pc-chain-<suffix>.
+
+| Suffix | Walker | FPS | 1% low | median ms | P95 | P99 | worst | stationary peer worst |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 07dd83ea-1797581601 | prior host | 59.805 | 40.724 | 16.667 | 16.919 | 18.136 | 33.913 | 17.423 |
+| e8785e33-1797582518 | counters only host | 59.892 | 44.277 | 16.667 | 16.833 | 18.041 | 30.927 | 17.705 |
+| d84f565d-1797582663 | trial guest | 60.000 | 57.740 | 16.667 | 16.803 | 16.956 | 19.133 | 17.393 |
+| 56aac6af-1797583132 | installed host | 60.000 | 53.094 | 16.667 | 16.720 | 17.116 | 26.114 | 18.200 |
+
+On frame 1436, 84,299 vertices in 112 buffers were reuploaded solely
+for attribute changes, repeated on 1438 and 1440. The inherited Chupathingy
+83a8c5e5f3 comparison checked even registers the NV2A program cannot access.
+Retain actual uploaded values for subsequent shader switches. Remove
+trial counters before packaging. No such 112-buffer burst logged on
+installed replay. Cold staging still took 6.1 ms. Five transfers, peak desktop
+VRAM delta 1078 MiB. Limited loopback sample, no physical LAN or VR timing claim.
+
+Prior apparent death at tick 300 explained by network_distributed.c
+skipping other-region poses and network_test.c printing dead for any
+absent unit. Host deaths remained zero. No replication changes.
+
+28 checks passed in test_bgfx_present.py and test_fixed_function_shader.py.
+Latest/Build Latest.bat passed three Vulkan simulation checks. Latest
+forerunner.exe host and halo.exe guest SHA256
+56aac6af0ac4a1a16531ba6fbd43277ac0d4a30fe2869ed6591fc1067ceb1caf.
+Previous/halo.exe and Latest/config.toml hashes unchanged.
+
 ## Overlapping BSP visibility 87e946f242
 
 Private Death Island driver 504a21e49adbc95d222a0f607b6fd6b0fb2643ec5c42e38e2abcea5cbf05d181,
