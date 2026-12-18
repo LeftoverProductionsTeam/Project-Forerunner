@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## PC linear rows and tracked scope 765482367b
+
+Windows64 build and both installed Latest executable names matched SHA-256
+`ec0ade28b702a1be7a49eee7d904e8815af24adf1dc6f98a82c9037139540d09`.
+Previous/halo.exe and Latest/config.toml hashes preserved. Zoom Position
+and its configuration key were present in the installed binary.
+Guarded Vulkan desktop simulation advanced on c0837526, 941c55ae and
+4f916e2b. Peak observed VRAM delta 432 MiB.
+
+216 OpenXR input, render and settings checks and 8 texture checks passed.
+Synthetic lens checks cover depth scaling, horizontal disparity, matched
+vertical position, launcher mirroring and near rejection. Hardware fit,
+occlusion and perceived sharpness remain unverified.
+
+Windows x64 clang -O2, 1024×1024 PC linear base level, volatile function
+pointer dispatch, four conversions per timed sample, alternating order,
+one warmup and nine measured pairs, byte comparison after each pair.
+Median milliseconds per conversion, excluding IO and GPU work.
+
+| Format | Reference | Row dispatch |
+| --- | ---: | ---: |
+| A8R8G8B8 | 1.388 | 0.066 |
+| X8R8G8B8 | 1.948 | 0.065 |
+| P8 with palette | 1.383 | 0.227 |
+| A8L8 | 1.773 | 0.539 |
+| RGB565 | 2.508 | 0.310 |
+
+No sustained frame rate comparison in this check.
+
 ## Windows OpenGL upload reuse and stick clicks 8e483e6581
 
 Windows64 build, Latest/forerunner.exe and Latest/halo.exe matched SHA-256

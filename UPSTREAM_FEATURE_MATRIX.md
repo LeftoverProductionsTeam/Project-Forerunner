@@ -5,6 +5,26 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC linear textures and tracked scope 765482367b
+
+Verified unchanged default tips at Chupathingy 6806129f07, OpenCE
+f723d52350, GoatH1 6a9a51f56e and LivingFray 18603218f. Chupathingy
+f04a5af970 accepts a multi-hill trailer and retains one hill. Forerunner
+already reads the extra hills and carries its own Conquest extension.
+850e8979c7 extends the OpenCE row-dispatch approach documented below
+to PC linear pixels. Short pitches keep scalar bounds checks.
+
+[HaloCEVR's weapon-relative zoom concept](https://github.com/LivingFray/HaloCEVR/blob/18603218f96e9c31f887c069c1a112fe1edb943a/HaloCEVR/Game.cpp)
+uses a different renderer. The independent OpenXR implementation keeps
+the native magnified camera and existing single inset render. In Settings →
+Virtual Reality → Buttons enable Zoom Window and set Zoom Position to
+Weapon (`vr.tracked_scope`, default false). Use controller aim on foot.
+The rectangle follows the controller and changes angular size with distance.
+Pistol, sniper and launcher names use estimated offsets, with a generic
+offset for other weapons. These are not calibrated to individual models.
+Check eye alignment, close occluders and hand dominance on hardware.
+The panel is view-facing and does not simulate a physical optical tube.
+
 ### PC upload memory and OpenXR input 8e483e6581
 
 The four default tips remain unchanged. Adapted chestahh's
@@ -1096,13 +1116,13 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `8e483e6581` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `765482367b` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
 | 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
 | 6DoF grenade aiming | Set Tracking → Grenade Aim to Free Hand. Local play uses the free hand’s position and direction at release. Network play sends direction through native facing during wind-up and in-hand states. The host retains the native origin. Invalid poses, blocked reach and occupied hands keep normal aim. Network timing needs live validation. |
-| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Tracking → HUD Depth sets both panel and inset convergence using tracked eye separation. Infinity preserves parallel projection. Eye-to-lens alignment and per-model optics remain open. |
+| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Aim placement uses HUD Depth. Weapon placement projects a tracked sight from each eye independently. Per-model alignment and hardware validation remain open. |
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
