@@ -220,6 +220,7 @@ symbols in this file:
 
 #include "cseries.h"
 #include "mcc_campaign.h" /* port: port/linux/game/mcc_campaign.c */
+#include "mcc_loading.h"
 #include "errors.h"
 #include "data.h"
 #include "cseries/profile.h"
@@ -3376,7 +3377,15 @@ static void process_looping_sounds(
 void sound_dispose_from_old_map(
 	void)
 {
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+	/* A silent mixer can own sounds even when no output is enabled.
+	 * Keep all channel/cache cleanup below, skip only the audible fade. */
+	extern int config_boolean(char const *name);
+#endif
 	if (!sound_manager_globals.paused &&
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+		config_boolean("audio.enabled") &&
+#endif
 		sound_manager_globals.initialized &&
 		sound_manager_globals.enabled)
 	{
@@ -3385,9 +3394,6 @@ void sound_dispose_from_old_map(
 
 		if (sound_index != NONE)
 		{
-			real stop_time;
-			boolean done = FALSE;
-
 			do
 			{
 				sound_start_fade(
@@ -3399,17 +3405,13 @@ void sound_dispose_from_old_map(
 			}
 			while (sound_index != NONE);
 
-			stop_time = (real)start_time + 300.f;
-			while (!done)
+			while ((unsigned long)system_milliseconds() - (unsigned long)start_time < 300UL)
 			{
-				if ((real)system_milliseconds() < stop_time)
-				{
-					sound_idle();
-				}
-				else
-				{
-					done = TRUE;
-				}
+				sound_idle();
+				mcc_loading_network_fade_pulse();
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+				Sleep(1);
+#endif
 			}
 		}
 	}

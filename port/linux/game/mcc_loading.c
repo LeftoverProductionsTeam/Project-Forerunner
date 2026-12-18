@@ -16,10 +16,12 @@ build's pointers, which this build's Xbox addresses are not) */
 #if !defined(HALO_MCC) || HALO_MCC /* Halo MCC maps (halo_port_features.h, above): a console builds this to nothing */
 #include "cseries.h"
 #include "errors.h"
+#include "game/game.h"
 #include "mcc_cache.h"
 #include "mcc_loading.h"
 #include "mcc_load_network.h"
 #include "loading_screen.h"
+#include "vr_render.h"
 #include "interface/progress_bar.h"
 #include <xtl.h>
 #include "rasterizer/xbox/rasterizer_xbox.h"
@@ -28,7 +30,7 @@ build's pointers, which this build's Xbox addresses are not) */
 int config_boolean(char const *name);
 
 static struct {
-    int active, drawing, stage;
+    int active, drawing, stage, joining;
     DWORD last_frame, hold_start, hold;
     real progress;
 } mcc_loading;
@@ -37,16 +39,16 @@ static struct {
 static real const mcc_loading_limits[] = {0.001f, 0.12f, 0.16f, 0.22f,
     0.30f, 0.55f, 0.88f, 0.96f, 0.99f};
 
-static void mcc_loading_draw(void)
+static int mcc_loading_draw(DWORD interval)
 {
     DWORD now;
     D3DVIEWPORT8 viewport;
     IDirect3DSurface8 *surface;
     D3DSURFACE_DESC description;
     real shown;
-    if (!mcc_loading.active || mcc_loading.drawing) return;
+    if ((!mcc_loading.active && !mcc_loading.joining) || mcc_loading.drawing) return 0;
     now = GetTickCount();
-    if ((DWORD)(now - mcc_loading.last_frame) < 50) return;
+    if ((DWORD)(now - mcc_loading.last_frame) < interval) return 0;
     mcc_loading.last_frame = now;
     mcc_loading.drawing = 1;
     /* No frame/window setup, widgets, console commands or network dispatch.
@@ -55,12 +57,12 @@ static void mcc_loading_draw(void)
     surface = NULL;
     if (IDirect3DDevice8_GetBackBuffer(global_d3d_device, 0, 0, &surface) < 0 || !surface) {
         mcc_loading.drawing = 0;
-        return;
+        return 0;
     }
     if (IDirect3DSurface8_GetDesc(surface, &description) < 0) {
         IDirect3DSurface8_Release(surface);
         mcc_loading.drawing = 0;
-        return;
+        return 0;
     }
     /* A standalone draw can inherit a prior scene's offscreen/depth targets.
      * The effect needs only the backbuffer; its capture must not pair that
@@ -79,37 +81,86 @@ static void mcc_loading_draw(void)
         real held = (real)(now - mcc_loading.hold_start) / (real)mcc_loading.hold;
         shown = MIN(shown, MAX(held, 0.001f));
     }
-    progress_bar_display(shown);
+    if (!mcc_loading.active) {
+        if (!progress_bar_wait_for_players()) {
+            IDirect3DDevice8_EndScene(global_d3d_device);
+            mcc_loading.joining = 0;
+            mcc_loading.drawing = 0;
+            return 0;
+        }
+    }
+    else
+        progress_bar_display(mcc_loading.joining ? MIN(shown, .90f) : shown);
     IDirect3DDevice8_EndScene(global_d3d_device);
     IDirect3DDevice8_Present(global_d3d_device, NULL, NULL, NULL, NULL);
     /* The next game window installs its own viewport. The loading renderer
      * already invalidates the rasterizer's cached device states. */
-    mcc_loading.last_frame = GetTickCount();
+    if (mcc_loading.active && mcc_loading.stage >= 0) mcc_loading.last_frame = GetTickCount();
     mcc_loading.drawing = 0;
+    return 1;
 }
 
 void mcc_loading_pulse(void)
 {
     if (mcc_loading.drawing) return;
     mcc_load_network_pulse();
-    mcc_loading_draw();
+    if (mcc_loading.active) mcc_loading_draw(50);
 }
 
-int mcc_loading_begin(char const *name, unsigned long hold_milliseconds)
+static int mcc_loading_start_screen(char const *name)
 {
-    if (mcc_loading.active) return 0;
-    mcc_load_network_begin(name);
+    mcc_loading.joining = 0;
     if (!mcc_level_name(name) || !global_d3d_device ||
         config_boolean("debug.null_renderer") || progress_bar_is_active()) return 0;
     memset(&mcc_loading, 0, sizeof(mcc_loading));
     mcc_loading.active = 1;
     mcc_loading.stage = -1;
+#if defined(_WIN32) && defined(HALO_DESKTOP_LOADING_FALLBACK)
+    mcc_loading.joining = loading_screen_bgfx_active() &&
+        (game_connection() == _game_connection_network_client || game_connection() == _game_connection_network_server);
+#endif
     mcc_loading.progress = mcc_loading_limits[0];
-    mcc_loading.hold = (DWORD)hold_milliseconds;
     mcc_loading.hold_start = GetTickCount();
     mcc_loading.last_frame = mcc_loading.hold_start - 50;
     progress_bar_eachframe();
     progress_bar_begin(FALSE);
+    return 1;
+}
+
+#if defined(_WIN32) && defined(HALO_DESKTOP_LOADING_FALLBACK)
+/* After network admission the next game_load is unconditional. Use the
+ * existing 300 ms menu sound fade to submit cached pipelines on the same
+ * screen. No conversion work or network lease until game_load begins. */
+void mcc_loading_network_fade_begin(char const *name)
+{
+    if (mcc_loading.active || !loading_screen_bgfx_active() || !config_boolean("audio.enabled") ||
+        (game_connection() != _game_connection_network_client && game_connection() != _game_connection_network_server)
+#ifdef HALO_OPENXR
+        || vr_openxr_running()
+#endif
+        ) return;
+    if (!mcc_loading_start_screen(name)) return;
+#ifdef HALO_SHADER_PREP
+    {
+        extern int d3d8_gl_cached_map_pipelines(char const *name);
+        d3d8_gl_cached_map_pipelines(name);
+    }
+#endif
+}
+
+void mcc_loading_network_fade_pulse(void)
+{
+    if (mcc_loading.active && mcc_loading.stage == -1)
+        mcc_loading_draw(16);
+}
+#endif
+
+int mcc_loading_begin(char const *name, unsigned long hold_milliseconds)
+{
+    if (mcc_loading.active && mcc_loading.stage != -1) return 0;
+    mcc_load_network_begin(name);
+    if (!mcc_loading.active && !mcc_loading_start_screen(name)) return 0;
+    mcc_loading.hold = (DWORD)hold_milliseconds;
     mcc_loading_stage(MCC_LOADING_RESOURCES);
 #ifdef HALO_SHADER_PREP
     /* Submit cached Vulkan pipelines on the same screen, before changing tags. */
@@ -122,8 +173,16 @@ int mcc_loading_begin(char const *name, unsigned long hold_milliseconds)
                     mcc_loading.hold = 0;
                     break;
                 }
-                mcc_loading_draw();
-                Sleep(10);
+                /* Each present submits the previous Vulkan batch and prepares
+                 * the next. The conversion screen's 50 ms progress throttle
+                 * otherwise serializes all batches on a cosmetic timer.
+                 * Pace from the start of each pass, including driver work. */
+                DWORD started = GetTickCount();
+                mcc_loading_draw(0);
+                if (d3d8_gl_map_waiting()) {
+                    DWORD elapsed = GetTickCount() - started;
+                    if (elapsed < 16) Sleep(16 - elapsed);
+                }
             }
         }
     }
@@ -170,14 +229,27 @@ void mcc_loading_end(int success)
                 mcc_loading.hold = 0;
                 break;
             }
-            mcc_loading_draw();
+            mcc_loading_draw(50);
             Sleep(10);
         }
-        mcc_loading.last_frame = GetTickCount() - 50;
-        mcc_loading_draw();
+        mcc_loading_draw(0);
     }
     progress_bar_end();
+    mcc_loading.active = 0;
+    /* The first normal render calls progress_bar_eachframe and releases
+     * these textures. On failed or non-network loads release as before. */
+    if (success && mcc_loading.joining) return;
     progress_bar_eachframe();
     memset(&mcc_loading, 0, sizeof(mcc_loading));
+}
+
+int mcc_loading_network_wait(void)
+{
+    /* No sleep or polling loop here. Keep processing input and the network
+     * every pass while the other machines finish joining. */
+    if (mcc_loading.joining && !mcc_loading.active && global_d3d_device &&
+        progress_bar_is_stuff_ready() && !progress_bar_is_active())
+        return mcc_loading_draw(16);
+    return 0;
 }
 #endif /* HALO_MCC */

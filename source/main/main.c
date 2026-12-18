@@ -429,6 +429,7 @@ void platform_log(const char *format, ...);
 #include "interface/marketing_and_strategic_business_development.h"
 #endif
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
+#include "mcc_loading.h"
 #include "mcc_main.h" /* port: port/linux/game/mcc_main.h */
 #ifdef HALO_CUSTOM_EDITION
 #include "halo_map_families.h" /* port: this fork's CE campaign lookup and native aliases */
@@ -4214,6 +4215,44 @@ static double main_frame_diagnostic_time(void)
 }
 #endif
 
+/* The Xbox startup guard covers frames without a player camera. A PC
+ * network game can already have a complete first-person view after its
+ * first update. Never advance its clock or draw a partially joined world. */
+static boolean main_waiting_for_player_view(long connection)
+{
+	if (!game_engine_running() || game_time_get() >= 3) return FALSE;
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE) && defined(HALO_PORT_FRAMES_BETWEEN_TICKS)
+	{
+		extern boolean network_objects_client_synchronized(void);
+		struct observer_result const *view;
+		short local;
+
+		if (game_time_get() <= 0 || main_server_mode() ||
+			(connection != _game_connection_network_server && connection != _game_connection_network_client) ||
+			!halo_interpolation_enabled() || game_is_cooperative() || local_player_count() != 1 ||
+			cinematic_in_progress() || game_engine_force_single_screen()
+#ifdef HALO_OPENXR
+			|| vr_openxr_running()
+#endif
+			)
+			return TRUE;
+		if (connection == _game_connection_network_client &&
+			(game_time_held() || !network_objects_client_synchronized()))
+			return TRUE;
+		local = local_player_get_next(NONE);
+		if (local == NONE || player_control_get_unit_index(local) == NONE ||
+			director_get_perspective(local) != _director_perspective_first_person)
+			return TRUE;
+		view = observer_get_camera(local);
+		return !view || view->location.cluster_index < 0 || !(view->field_of_view > 0.f) ||
+			!valid_real_point3d(&view->position) || !valid_real_vector3d_axes2(&view->forward, &view->up);
+	}
+#else
+	(void)connection;
+	return TRUE;
+#endif
+}
+
 static boolean main_loop_iteration(
 	void)
 {
@@ -4661,8 +4700,6 @@ static boolean main_loop_iteration(
 					if (vr_openxr_running())
 						render_frame = TRUE;
 #endif
-					render_frame &= !game_engine_running() || game_time_get()>=3;
-
 					profile_scope_enter(main_non_deterministic_update_section)
 					MAIN_STAGE("collision_log_continue_period");
 					collision_log_continue_period(1);
@@ -4675,6 +4712,63 @@ static boolean main_loop_iteration(
 					MAIN_STAGE("game_engine_update_non_deterministic");
 					game_engine_update_non_deterministic((real)main_globals.halt_time_scale*main_globals.seconds_elapsed);
 					profile_scope_exit(main_non_deterministic_update_section)
+
+					boolean waiting_for_view = main_waiting_for_player_view(connection);
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
+					static long loading_frames;
+					if (frame_diagnostics)
+					{
+						static long startup_passes;
+						static double started, released;
+						static boolean held;
+						if (waiting_for_view)
+						{
+							if (!startup_passes)
+							{
+								started = released = main_frame_diagnostic_time();
+								held = game_time_held();
+							}
+							if (held && !game_time_held())
+							{
+								released = main_frame_diagnostic_time();
+								held = FALSE;
+							}
+							startup_passes++;
+						}
+						else if (startup_passes)
+						{
+							platform_log("map start: %ld passes in %.1f ms before view at tick %ld (host wait %.1f ms, %ld loading frames)",
+								startup_passes, main_frame_diagnostic_time() - started, game_time_get(),
+								(held ? main_frame_diagnostic_time() : released) - started, loading_frames);
+							loading_frames = 0;
+							startup_passes = 0;
+						}
+					}
+#endif
+					if (waiting_for_view)
+					{
+						render_frame = FALSE;
+#if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE) && defined(HALO_PORT_FRAMES_BETWEEN_TICKS)
+						if ((connection == _game_connection_network_client || connection == _game_connection_network_server) &&
+							!main_server_mode() && !debug_no_drawing && mcc_cache_tags_loaded()
+#ifdef HALO_OPENXR
+							&& !vr_openxr_running()
+#endif
+							)
+							loading_frames += mcc_loading_network_wait();
+						/* Until a view is ready there is no game frame to pace interpolated
+						   desktops. Keep the initial handshake and joining clients
+						   polling. Yield only between established listen-host ticks. */
+						if (connection == _game_connection_network_server && !main_server_mode() &&
+							halo_interpolation_enabled() && main_globals.halt_time_scale &&
+							game_time_get() > 0 && !game_time_get_elapsed()
+#ifdef HALO_OPENXR
+							&& !vr_openxr_running()
+#endif
+							)
+							Sleep(1);
+#endif
+					}
 				}
 
 				if (main_globals.saving_map)

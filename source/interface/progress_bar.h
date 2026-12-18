@@ -37,6 +37,7 @@ void progress_bar_eachframe(
 	void);
 void progress_bar_display(
 	real progress);
+boolean progress_bar_wait_for_players(void);
 boolean progress_bar_is_stuff_ready(
 	void);
 /* port: the screen of a map's download over the menus

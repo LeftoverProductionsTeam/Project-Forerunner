@@ -1910,6 +1910,21 @@ void progress_bar_download_end(
 	return;
 }
 
+/* Continue the same desktop effect during network handoff. No new
+ * capture, audio playback, loading priority or allocation after load. */
+boolean progress_bar_wait_for_players(void)
+{
+#ifdef HALO_DESKTOP_LOADING_FALLBACK
+	if (!progress_bar_mode.active && progress_bar_rendering_enabled &&
+		progress_bar_mode.texture0 && progress_bar_mode.texture1 && loading_screen_bgfx_active())
+	{
+		progress_bar_render(.9f);
+		return TRUE;
+	}
+#endif
+	return FALSE;
+}
+
 void progress_bar_display(
 	real progress)
 {

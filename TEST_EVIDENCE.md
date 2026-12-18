@@ -9369,3 +9369,41 @@ window00380.bmp and window00470.bmp reviewed. Desktop VRAM delta 290 MiB.
 Latest update verified three Vulkan load/simulation checks (MegaWorld supply,
 restored and enhanced Zombie), previous/config and four save hashes.
 Physical controller alignment, comfort and headset display remain unverified.
+
+## Windows PC guest entry and the separate menu audio fade
+
+Local Vulkan, restored forest 941c55ae / 10ff8461, two Win64 clients on one
+machine, bot Slayer, high effects, per-pixel lighting, 640x480, 60 Hz cap.
+Same prior saved keys (110 host, 108 guest), audio disabled for matched pair.
+QA builds d524a988 and 062b47c1, private playtest-data/forest-entry-vulkan-restored-*
+suffixes 1797631213 and 1797632878. Host / guest in each cell.
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| Worst UI interval in 5 s before loaded (ms) | 314.0 / 313.0 | 69.2 / 72.0 |
+| Final loading draw interval (ms) | 64.2 / 55.7 | 89.9 / 55.1 |
+| Longest interval from final loading draw to first world frame (ms) | 164.4 / 131.0 | 33.2 / 34.1 |
+| Loaded event to first world frame (ms) | 171 / 138 | 244 / 109 |
+| First trace event to first world frame incl. lobby (s) | 16.726 / 15.866 | 15.945 / 15.053 |
+| Gameplay FPS and 1% low | 60, 57.66 / 60, 58.45 | 60, 58.34 / 60, 58.34 |
+| Gameplay p95, p99, worst (ms) | 16.67, 16.93, 19.35 / 16.75, 17.07, 17.16 | 16.69, 17.09, 17.21 / 16.67, 17.03, 17.32 |
+
+960 frames per peer after excluding loading draws and initial 119 world frames.
+1% low uses mean duration of slowest 10. Native actor check with damage passed
+3,035 and 3,075 comparisons. Final run desktop VRAM delta 833 MiB. Single
+paired observation, no sustained speedup inferred. The host finished loading
+earlier and waited longer for the guest. Loading and waiting still cost time.
+
+Historical 298.026 ms guest gap reproduced at 299.366 ms on d524a988
+(forest-skew suffix 1797631510, host finished ~150 ms later, guest spent
+267.8 ms without a present before tick 3). Peer order varies. Forced slower host
+(forest-delayed suffix 1797632811, host minimum 3.45 s) on 062b47c1 gave
+181.9 ms actual guest clock hold, 14 loading presents, 26.2 ms maximum gap
+through first world frame, 266 ms loaded to world. Audio enabled at zero
+volume (forest-audio suffix 1797632765) gave 65.8 ms guest UI peak and
+34.6 ms guest entry interval. Both passed 1,067 unit comparisons with damage.
+Earlier cold guest visual check 847faea9 suffix 1797632346 showed loading
+followed by the player view, 91 loading presents during 1.52 s before view.
+Loading presents count separately in map start diagnostics. No shortened
+network wait, simulated ticks or altered replication. No remote WAN, VR or
+other backend acceptance inferred. Some conversion and first-draw stalls remain.

@@ -96,6 +96,7 @@ symbols in this file:
 #include "late_join.h" /* port: port/linux/game/late_join.c */
 #include "mcc_main.h" /* port: mcc_main_network_load_failed */
 #include "mcc_cache.h" /* port: mcc_level_name */
+#include "mcc_loading.h"
 #include "cache/cache_files.h" /* port: cache_files_map_loadable */
 #include "interface/ui_widget.h" /* port: display_error_text_when_main_menu_loaded */
 
@@ -893,6 +894,7 @@ boolean network_game_create_game_objects(
 	lruv_block_new) */
 	if (game_in_progress() || game_map_loaded())
 	{
+		if (mcc_level_name(options.map_name)) mcc_loading_network_fade_begin(options.map_name);
 		game_dispose_from_old_map();
 		game_unload();
 	}
