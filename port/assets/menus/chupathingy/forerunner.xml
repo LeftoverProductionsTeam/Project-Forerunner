@@ -554,15 +554,16 @@
 	<widget name="forerunner/vr/bindings/description" type="text" width="520" height="24" text="Controller aim only. Menu buttons stay unchanged." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/bindings/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
 		<child widget="forerunner/vr/left_primary" x="60" y="98" />
-		<child widget="forerunner/vr/left_secondary" x="60" y="127" />
-		<child widget="forerunner/vr/right_primary" x="60" y="156" />
-		<child widget="forerunner/vr/right_secondary" x="60" y="185" />
-		<child widget="forerunner/vr/mirror_eye" x="60" y="214" />
-		<child widget="forerunner/vr/scope_window" x="60" y="243" />
-		<child widget="forerunner/vr/menu_width" x="60" y="272" />
-		<child widget="forerunner/vr/scope_size" x="60" y="301" />
-		<child widget="forerunner/vr/zoom_smoothing" x="60" y="330" />
-		<child widget="forerunner/vr/melee_hand" x="60" y="359" />
+		<child widget="forerunner/vr/left_secondary" x="60" y="125" />
+		<child widget="forerunner/vr/right_primary" x="60" y="152" />
+		<child widget="forerunner/vr/right_secondary" x="60" y="179" />
+		<child widget="forerunner/vr/mirror_eye" x="60" y="206" />
+		<child widget="forerunner/vr/scope_window" x="60" y="233" />
+		<child widget="forerunner/vr/menu_width" x="60" y="260" />
+		<child widget="forerunner/vr/curved_menu" x="60" y="287" />
+		<child widget="forerunner/vr/scope_size" x="60" y="314" />
+		<child widget="forerunner/vr/zoom_smoothing" x="60" y="341" />
+		<child widget="forerunner/vr/melee_hand" x="60" y="368" />
 		<child widget="forerunner/vr/save" x="60" y="403" />
 		<child widget="forerunner/vr/cancel" x="336" y="403" />
 	</widget>
@@ -833,6 +834,14 @@
 	</widget>
 	<widget name="forerunner/vr/scope_window/label" type="text" controller="1" width="290" height="24" text="ZOOM WINDOW" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
 	<widget name="forerunner/vr/scope_window/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.scope_window" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/curved_menu" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/curved_menu/label" />
+		<child widget="forerunner/vr/curved_menu/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/curved_menu/label" type="text" controller="1" width="290" height="24" text="CURVED MENU" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/curved_menu/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.curved_menu" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/hand_model" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">

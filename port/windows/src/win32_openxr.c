@@ -61,7 +61,7 @@ static struct
 	XrSessionState state;
 	XrSpace space, view_space, aim[2], grip[2];
 	XrReferenceSpaceType tracking_space;
-	int hand_tracking;
+	int hand_tracking, cylinder;
 	XrHandTrackerEXT hand_tracker[2];
 	float finger_curl[2][5];
 	unsigned int finger_valid[2];
@@ -193,7 +193,7 @@ static int prepare(void)
 	XrInstanceCreateInfo create = { XR_TYPE_INSTANCE_CREATE_INFO };
 	XrSystemGetInfo system = { XR_TYPE_SYSTEM_GET_INFO };
 	XrExtensionProperties *extensions = NULL;
-	const char *enabled[] = { XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME, XR_EXT_HAND_TRACKING_EXTENSION_NAME };
+	const char *enabled[3] = { XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME };
 	uint32_t count = 0, index;
 	int found = 0;
 
@@ -221,7 +221,8 @@ static int prepare(void)
 	for (index = 0; index < count; index++)
 	{
 		if (!strcmp(extensions[index].extensionName, enabled[0])) found = 1;
-		if (!strcmp(extensions[index].extensionName, enabled[1])) vr.hand_tracking = 1;
+		if (!strcmp(extensions[index].extensionName, XR_EXT_HAND_TRACKING_EXTENSION_NAME)) vr.hand_tracking = 1;
+		if (!strcmp(extensions[index].extensionName, XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME)) vr.cylinder = 1;
 	}
 	free(extensions);
 	extensions = NULL;
@@ -233,7 +234,11 @@ static int prepare(void)
 	strcpy(create.applicationInfo.applicationName, "Forerunner");
 	strcpy(create.applicationInfo.engineName, "Forerunner OpenCE");
 	create.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
-	create.enabledExtensionCount = vr.hand_tracking ? 2 : 1;
+	create.enabledExtensionCount = 1;
+	if (vr.hand_tracking) enabled[create.enabledExtensionCount++] = XR_EXT_HAND_TRACKING_EXTENSION_NAME;
+	if (vr.cylinder) enabled[create.enabledExtensionCount++] = XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME;
+	else if (config_boolean("vr.curved_menu"))
+		platform_log("OpenXR: curved menus unavailable on this runtime, using flat panels");
 	create.enabledExtensionNames = enabled;
 	if (!check(xrCreateInstance(&create, &vr.instance), "create instance")) goto failed;
 #define LOAD_XR(name) if (XR_FAILED(get_xr_proc(vr.instance, #name, (PFN_xrVoidFunction *)&name)) || !name) goto failed;
@@ -994,11 +999,25 @@ static float openxr_panel_width(float requested, float distance, float aspect,
 	return width;
 }
 
+/* Keep the same angular width as the fitted quad. The cylinder pose is
+   its axis at the viewer, not the centre of the visible surface. */
+static void openxr_curve_menu(const XrCompositionLayerQuad *panel, XrCompositionLayerCylinderKHR *curve)
+{
+	curve->space = panel->space;
+	curve->eyeVisibility = panel->eyeVisibility;
+	curve->subImage = panel->subImage;
+	curve->pose.orientation.w = 1.f;
+	curve->radius = -panel->pose.position.z;
+	curve->centralAngle = 2.f * atanf(.5f * panel->size.width / curve->radius);
+	curve->aspectRatio = panel->size.width / panel->size.height;
+}
+
 void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 {
 	XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };
 	XrCompositionLayerProjection projection = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
 	XrCompositionLayerQuad menu = { XR_TYPE_COMPOSITION_LAYER_QUAD };
+	XrCompositionLayerCylinderKHR curve = { XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR };
 	XrCompositionLayerProjectionView views[2] = {{ XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW },
 		{ XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW }};
 	const XrCompositionLayerBaseHeader *layer = (const XrCompositionLayerBaseHeader *)&projection;
@@ -1043,6 +1062,11 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 			menu.size.width = openxr_panel_width(menu.size.width, -menu.pose.position.z, menu_aspect, vr.views);
 		menu.size.height = menu.size.width / menu_aspect;
 		layer = (const XrCompositionLayerBaseHeader *)&menu;
+		if (mode == _vr_layer_menu && vr.cylinder && config_boolean("vr.curved_menu"))
+		{
+			openxr_curve_menu(&menu, &curve);
+			layer = (const XrCompositionLayerBaseHeader *)&curve;
+		}
 		end.layerCount = 1;
 		end.layers = &layer;
 	}

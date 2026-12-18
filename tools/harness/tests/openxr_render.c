@@ -164,6 +164,9 @@ static unsigned long long GetTickCount64(void){return 100;}
 #include <math.h>
 typedef struct {float angleLeft,angleRight,angleUp,angleDown;} XrFovf;
 typedef struct {XrFovf fov;} XrView;
+typedef struct {struct {float x,y,z,w;} orientation;struct {float x,y,z;} position;} PanelPose;
+typedef struct {int space,eyeVisibility,subImage;PanelPose pose;struct {float width,height;} size;} XrCompositionLayerQuad;
+typedef struct {int space,eyeVisibility,subImage;PanelPose pose;float radius,centralAngle,aspectRatio;} XrCompositionLayerCylinderKHR;
 #include "haptics.inc"
 
 static void verify_haptic_lifetime(void)
@@ -200,6 +203,16 @@ int main(int argc,char **argv)
 {
  if (argc>1 && !strcmp(argv[1],"menu-fit")) {
   XrView views[2]={{{-.95f,.85f,.8f,-.9f}},{{-.7f,.96f,.91f,-.75f}}};
+  for(int i=1;i<=3;i++){
+   XrCompositionLayerQuad flat={0};XrCompositionLayerCylinderKHR curve={0};
+   flat.space=5;flat.eyeVisibility=3;flat.subImage=27;flat.pose.position.z=-(float)i;
+   flat.size.width=openxr_panel_width(2.f,(float)i,1.78f,views);flat.size.height=flat.size.width/1.78f;
+   openxr_curve_menu(&flat,&curve);
+   CHECK(curve.space==5&&curve.eyeVisibility==3&&curve.subImage==27,"curved panel lost the menu image");
+   CHECK(curve.radius==i&&curve.pose.orientation.w==1.f&&curve.pose.position.z==0.f,"wrong cylinder centre");
+   CHECK(fabsf(curve.aspectRatio-1.78f)<.0001f&&
+    fabsf(2.f*curve.radius*tanf(curve.centralAngle*.5f)-flat.size.width)<.0001f,"menu shape changed visible width or aspect");
+  }
   CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views)==1.5f,"ordinary menu size changed");
   CHECK(fabsf(openxr_panel_width(2.f,1.f,1.78f,views)-1.6f*tanf(.7f))<.0001f,"near panel clipped in narrower eye");
   CHECK(fabsf(openxr_panel_width(2.f,1.f,.6f,views)-.96f*tanf(.75f))<.0001f,"tall menu clipped vertically");
