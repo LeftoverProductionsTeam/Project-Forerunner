@@ -159,7 +159,7 @@ static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_of
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL paired,pair_armed,pair_release;
- long pair_unit,pair_weapon,pair_tick;short pair_slot;real pair_pressure;real_vector3d pair_aim;
+ long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
  BOOL support_grip_valid;long support_grip_weapon,support_grip_unit,support_grip_tick;
@@ -840,24 +840,29 @@ int main(int argc, char **argv)
   CHECK(vr_render_throw(42,&point,&aim)&&point.y>0&&aim.i==1&&last_haptic_hand==0,"wrong release hand");
   input.hand[0].grip.position[0]=3;CHECK(!vr_render_throw(42,&point,&aim),"unbounded pose");return 0;
  }
- if(!strcmp(case_name,"pair")) {
+ if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left")) {
+  int offhand=!strcmp(case_name,"pair-left");
   unsigned long flags=0;real pressure;real_vector3d aim;
+  if(offhand)dominant="left";
   stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
   input.hand[0].aim.valid=input.hand[1].aim.valid=TRUE;
-  input.hand[0].aim.orientation[3]=1;
+  input.hand[offhand].aim.orientation[3]=1;
   next_weapon=1;stowed_mount=_stowed_weapon_hip;
   stowed_weapon.object.parent_object_index=NONE;stowed_weapon.object.owner_player_index=1;
   stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
   reload_definition.weapon.triggers.count=1;
   CHECK(!vr_render_pair_input(0,42,0,TRUE,FALSE,&flags),"unexpected pairing at rest");
-  input.hand[0].squeeze=1;input.hand[0].buttons=_vr_button_secondary;
+  input.hand[offhand].squeeze=1;input.hand[0].buttons=_vr_button_secondary;
   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags),"owned local sidearm did not pair");
-  input.hand[0].trigger=.95f;input.hand[0].buttons=0;
+  input.hand[offhand].trigger=.95f;input.hand[0].buttons=0;
   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
    flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
-  vr_render_shot(1,90);CHECK(last_haptic_hand==0,"sidearm pulsed wrong hand");
+  vr_render_shot(1,90);CHECK(last_haptic_hand==offhand,"sidearm pulsed wrong hand");
+  dominant=offhand?"right":"left";
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"paired shot followed a hand swap");
+  dominant=offhand?"left":"right";
   stowed_weapon.object.owner_player_index=2;
   CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"ownership loss allowed offhand");
   stowed_weapon.object.owner_player_index=1;connection=1;
@@ -1505,6 +1510,12 @@ int main(int argc, char **argv)
   input.hand[0].trigger=input.hand[1].trigger=1.f;menu_pointer=1;
   openxr_gamepad_read(&pad,TRUE);
   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]&&pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER]==255,"pointer trigger leaked");
+  input.hand[0].aim.valid=FALSE;input.hand[1].aim.valid=TRUE;
+  openxr_gamepad_read(&pad,TRUE);
+  CHECK(vr_openxr_pointer_hand(&input)==1&&pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]==255&&
+   !pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER],"fallback ray and trigger differ");
+  input.hand[0].aim.valid=TRUE;
+  CHECK(vr_openxr_pointer_hand(&input)==0,"tracked dominant ray lost priority");
   menu_pointer=0;openxr_gamepad_read(&pad,TRUE);
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]==255,"ordinary trigger suppressed");
   reset();dominant="left";swap_sticks="yes";aim_mode="gamepad";

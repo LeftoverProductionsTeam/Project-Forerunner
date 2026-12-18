@@ -1040,7 +1040,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.curved_hud", _config_boolean, "false", "HALO_VR_CURVED_HUD", _environment_value, _platform_desktop,
 		"Curve tracked HUD readouts independently of menus and the world reticle." },
 	{ "vr.menu_pointer", _config_boolean, "false", "HALO_VR_MENU_POINTER", _environment_value, _platform_desktop,
-		"Point at menus with the weapon controller and press its trigger to select." },
+		"Point and press the trigger to select. If the weapon hand loses tracking,\n"
+		"the other tracked controller can point. Release before clicking." },
 	{ "vr.curved_menu", _config_boolean, "false", "HALO_VR_CURVED_MENU", _environment_value, _platform_desktop,
 		"Curve menu panels on OpenXR runtimes with cylinder support. Cinematics stay flat." },
 	{ "vr.menu_width", _config_real, "1.5", "HALO_VR_MENU_WIDTH", _environment_value, _platform_desktop,
@@ -1170,9 +1171,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.dominant_hand", _config_string, "\"right\"", "HALO_VR_DOMINANT_HAND", _environment_value, _platform_desktop,
 		"With controller aim, \"left\" uses the left hand for weapon aim, fire,\n"
 		"weapon posing and rumble. Default/right/unknown values keep the right.\n"
-		"Named face buttons, menus and PTT bindings stay physical. Reuses\n"
-		"OpenH1's dominant-hand policy. Live layout changes require neutral\n"
-		"controllers. Optional OpenXR source; hardware acceptance unverified." },
+		"In local play, squeeze the free grip and press Switch Weapon to pair a\n"
+		"carried hip sidearm. Repeat to stow it. Face buttons and PTT stay physical.\n"
+		"Reuses OpenH1's dominant-hand policy. Release controls before switching." },
 	{ "vr.swap_sticks", _config_string, "\"auto\"", "HALO_VR_SWAP_STICKS", _environment_value, _platform_desktop,
 		"Controller aim: \"yes\" swaps move/turn sticks and their clicks;\n"
 		"\"no\" keeps left movement/right turning. Auto/unknown values follow\n"

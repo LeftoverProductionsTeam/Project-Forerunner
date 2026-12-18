@@ -21,7 +21,7 @@ def generated(fault=None):
         *(macro(buttons, name) for name in re.findall(r'^#define (XINPUT_GAMEPAD_\w+) ', buttons, re.M)),
     ])
     code = '\n'.join(function(source, name) for name in
-        ['merge_button', 'vr_openxr_controller_mode', 'openxr_weapon_hand', 'openxr_turn_hand', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
+        ['merge_button', 'vr_openxr_controller_mode', 'openxr_weapon_hand', 'openxr_turn_hand', 'vr_openxr_weapon_hand', 'vr_openxr_pointer_hand', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'wand_pad_input')
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'openxr_rotation_only')
     if fault:
@@ -149,8 +149,9 @@ def test_interactions(case):
     assert status == 0, output
 
 
-def test_local_sidearm():
-    status, output = run(build('openxr_input', generated()), 'pair')
+@pytest.mark.parametrize('case', ['pair','pair-left'])
+def test_local_sidearm(case):
+    status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output
 
 

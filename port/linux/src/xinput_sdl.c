@@ -2842,6 +2842,14 @@ int vr_openxr_weapon_hand(void)
 	return openxr_weapon_hand(vr_openxr_controller_mode() != _vr_stick_aim);
 }
 
+/* Keep ray selection and trigger consumption on the same physical hand.
+ * Missing the panel is not tracking loss and must not steal focus. */
+int vr_openxr_pointer_hand(const struct vr_openxr_frame *frame)
+{
+	int hand = vr_openxr_weapon_hand();
+	return !frame->hand[hand].aim.valid && frame->hand[1 - hand].aim.valid ? 1 - hand : hand;
+}
+
 static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus, BOOL controller)
 {
 	float squared = 0.f;
@@ -3070,7 +3078,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		xr.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = openxr_trigger(frame.hand[1 - weapon_hand].trigger);
 		xr.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = openxr_trigger(frame.hand[weapon_hand].trigger);
 		if (menus && config_boolean("vr.menu_pointer"))
-			xr.bAnalogButtons[vr_openxr_weapon_hand() ? XINPUT_GAMEPAD_RIGHT_TRIGGER : XINPUT_GAMEPAD_LEFT_TRIGGER] = 0;
+			xr.bAnalogButtons[vr_openxr_pointer_hand(&frame) ? XINPUT_GAMEPAD_RIGHT_TRIGGER : XINPUT_GAMEPAD_LEFT_TRIGGER] = 0;
 
 		xr.sThumbLX = openxr_stick(frame.hand[1 - turn_hand].stick[0]);
 		xr.sThumbLY = openxr_stick(frame.hand[1 - turn_hand].stick[1]);

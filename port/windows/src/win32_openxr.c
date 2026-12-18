@@ -1110,7 +1110,7 @@ static int openxr_menu_motion(float du, float dv, float aspect)
 
 static void openxr_menu_sample(const XrCompositionLayerQuad *panel, float angle)
 {
-	int hand = vr_openxr_weapon_hand();
+	int hand = vr_openxr_pointer_hand(&vr.input);
 	XrSpaceLocation loc = { XR_TYPE_SPACE_LOCATION };
 	XrSpaceLocationFlags valid = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
 	XrQuaternionf q;

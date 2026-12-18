@@ -134,7 +134,7 @@ static struct
 	int melee_hand, melee_fast_samples;
 	boolean paired, pair_armed, pair_release;
 	long pair_unit, pair_weapon, pair_tick;
-	short pair_slot;
+	short pair_slot, pair_hand;
 	real pair_pressure;
 	real_vector3d pair_aim;
 	boolean melee_latched;
@@ -2052,6 +2052,7 @@ static boolean pair_owned(long index, short slot, long weapon)
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 {
 	if (!stereo.paired || weapon != stereo.pair_weapon || game_connection() != _game_connection_local ||
+		stereo.pair_hand != 1 - vr_openxr_weapon_hand() ||
 		(unsigned long)game_time_get() - (unsigned long)stereo.pair_tick > 1 ||
 		!pair_owned(stereo.pair_unit, stereo.pair_slot, weapon))
 		return NONE;
@@ -2078,19 +2079,20 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	real_vector3d forward, left, up = *global_up3d;
 	float rotated[3];
 	boolean consumed = FALSE, switch_down;
+	int offhand = 1 - vr_openxr_weapon_hand();
 	if (local != 0) return FALSE;
 	if (!permitted || !stereo.aim_synced || stereo.aim_unit != index ||
-		game_connection() != _game_connection_local || vr_openxr_weapon_hand() != 1 ||
+		game_connection() != _game_connection_local || (stereo.paired && stereo.pair_hand != offhand) ||
 		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
-		!frame.hand[0].grip.valid || !frame.hand[0].aim.valid || !frame.hand[1].aim.valid ||
+		!frame.hand[offhand].grip.valid || !frame.hand[0].aim.valid || !frame.hand[1].aim.valid ||
 		frame.reference_serial != stereo.reference_serial ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
-		 !strcmp(config_string("vr.push_to_talk"), "left_grip")))
+		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")))
 		goto reset;
 	unit = object_try_and_get_and_verify_type(index, _object_mask_biped);
 	if (!unit || !VALID_INDEX(selected, MAXIMUM_WEAPONS_PER_UNIT) || selected != unit->unit.current_weapon_index)
 		goto reset;
-	support = &frame.hand[0];
+	support = &frame.hand[offhand];
 	if (!(support->trigger >= 0.f && support->trigger <= 1.f)) goto reset;
 	if (support->trigger < .1f) stereo.pair_release = FALSE;
 	if (stereo.pair_release)
@@ -2124,8 +2126,9 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 					stereo.paired = consumed = TRUE;
 					stereo.pair_unit = index;
 					stereo.pair_slot = slot;
+					stereo.pair_hand = (short)offhand;
 					stereo.pair_weapon = candidate;
-					vr_openxr_haptic(0, .35f, .04f);
+					vr_openxr_haptic(offhand, .35f, .04f);
 				}
 			}
 		}
