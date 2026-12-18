@@ -5,6 +5,16 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Windows OpenXR projection and mirror a98ada28d9
+
+Rechecked the four default tips below. Chupathingy's weapon-brightness
+change 78f7b6655f and OpenCE's HUD digit change ca774cbfca only updated
+documentation. No new runtime code imported. The two cameras, flat HUD
+and zoom inset now use the same eight FOV tangents per frame. The fit
+reserves horizontal space for convergence at close HUD distances. The
+desktop mirror requests the desktop target only when a rendered eye
+is unavailable. No physical headset measurement is implied.
+
 ### Windows OpenXR modal panels 52c4c31ff3
 
 Default tips checked again at GoatH1 6a9a51f56e, OpenCE f723d52350,
@@ -1042,7 +1052,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `52c4c31ff3` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `a98ada28d9` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |

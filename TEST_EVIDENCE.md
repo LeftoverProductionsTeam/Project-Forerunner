@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## Shared eye projection and mirror a98ada28d9
+
+Latest forerunner.exe, halo.exe and Windows64 build matched SHA-256
+`37f3519b39e34f17a18895aed33529739a9a06b7b400db197b731a886da95de6`.
+Previous/halo.exe and Latest/config.toml were unchanged. Vulkan desktop
+load and simulation checks passed on c0837526, 941c55ae and 4f916e2b
+with 441 MiB peak observed desktop VRAM delta across the checks.
+
+215 checks passed across test_openxr_input, test_openxr_render and
+test_settings_sections. Synthetic asymmetric views used 64 mm separation
+at 1 m and maximum requested HUD width. Left and right mirror cases
+made zero desktop surface dimension queries and fallback made one.
+No physical headset, sustained gameplay or FPS comparison in this run.
+
 ## OpenXR modal UI 52c4c31ff3
 
 Windows64 Latest forerunner.exe and halo.exe matched build SHA-256
