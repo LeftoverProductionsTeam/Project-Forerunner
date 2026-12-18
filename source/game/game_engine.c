@@ -4673,6 +4673,28 @@ static void game_engine_rasterize_time_left(
 	return;
 }
 
+/* Match the PC preference introduced by Milenko in ChupathingyCE
+   4defe37b3c. Keep hidden HUD captures and pre-spawn views clean. */
+static boolean scoreboard_requested_by_profile(struct player_datum const *player)
+{
+	static unsigned long revision = (unsigned long)-1;
+	static boolean continuous, on_death;
+	unsigned long current;
+
+	if (!player || !game_engine || game_engine_globals.postgame_state != game_engine_mode_active)
+		return FALSE;
+	current = config_changes();
+	if (revision != current)
+	{
+		char const *option = config_string("display.auto_scoreboard");
+		continuous = option && !csstrcmp(option, "always");
+		on_death = option && !csstrcmp(option, "dead");
+		revision = current;
+	}
+	return (continuous || (on_death && player->statistics.deaths && player->unit_index == NONE))
+		&& !hud_combat_readouts_hidden();
+}
+
 static void game_engine_post_rasterize_in_game(
 	void)
 {
@@ -4711,6 +4733,7 @@ static void game_engine_post_rasterize_in_game(
 	fade = game_engine_globals.hud_message_timers[local_player_index];
 	if ((!gamepad ||
 		!gamepad->buttons[_gamepad_binary_button_back]) &&
+		!scoreboard_requested_by_profile(player) &&
 		(!game_engine || game_engine_globals.postgame_state != game_engine_mode_postgame_delay))
 	{
 		/* a frame is no longer a tick (render_interpolation.c): fade in half

@@ -9,7 +9,7 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
 ACTORS = 'port/linux/game/network_actors.c'
 TEST = 'port/linux/game/network_test.c'
-CASES = ['host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
+CASES = ['motion-period', 'host-control', 'host-world', 'client-world', 'remember-death', 'deleted-reused',
          'players-duplicates', 'capacity-priority', 'local-reset', 'disabled',
          'cadence-rewind', 'cadence-delayed', 'interval-bounds', 'plane-waypoint-position', 'plane-waypoint-turn',
          'plane-landing-arrival', 'plane-landing-heading', 'plane-grounded-command-facing', 'plane-grounded-command-halt',
@@ -49,7 +49,7 @@ CONTROLS = {
 def generated(control=None):
     actors, test = read(ACTORS), read(TEST)
     code = '\n'.join(function(actors, name) for name in
-                     ('network_actors_new_game', 'actor_log_remember', 'network_actors_log_units'))
+                     ('actor_motion_period', 'network_actors_new_game', 'actor_log_remember', 'network_actors_log_units'))
     code += '\n' + function(test, 'network_test_log_actors')
     code += '\n' + function(read('source/ai/actors.c'), 'actor_set_team')
     moving = read('source/ai/actor_moving.c')

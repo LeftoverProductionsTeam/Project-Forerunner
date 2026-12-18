@@ -360,6 +360,9 @@ SCREENS = {
                 ("PLAYER NAME SIZE:", "display.player_name_scale",
                  [(f"{value:g}x", f"{value:g}") for value in (0.5, 0.75, 1, 1.25, 1.5, 2)],
                  "Adjust the size of player names.", NOT_CONSOLE),
+                ("AUTO SCOREBOARD:", "display.auto_scoreboard",
+                 [("OFF", "off"), ("ON DEATH", "dead"), ("ALWAYS", "always")],
+                 "Show scores while waiting to respawn or throughout\nthe match. Off keeps manual control.", None),
                 ("SCOREBOARD LAYOUT:", "display.scoreboard_team_layout", [("TEAMS", "teams"), ("BY SCORE", "score")],
                  "Show team games by team, or all players by score.", None),
                 ("SCOREBOARD PANEL:", "display.scoreboard_background", ON_OFF,
@@ -707,7 +710,7 @@ SCREENS["network_setup"]["views"] = [view if view[3] != "STREAMER_ROWS" else (*v
 # of Video Setup's INTERFACE
 _network_views = {view[0]: view for view in SCREENS["network_setup"]["views"]}
 _hud_settings = ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
-                 "display.scoreboard_background")
+                 "display.scoreboard_background", "display.auto_scoreboard")
 SCREENS["network_setup/in_game"] = {
     "screen": "in_game_network_settings_screen", "header": SCREENS["network_setup"]["header"], "spacing": 30,
     "rows": [],

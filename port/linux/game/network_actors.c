@@ -884,6 +884,21 @@ static void host_send_damage(
 	}
 }
 
+/* Distant actors can cross the client's entire correction range between
+samples during a fall or an impulse. Use the existing full-rate path for
+that motion. Compare squared distances in packed velocity units. */
+static short actor_motion_period(short period, struct distributed_vector const *velocity)
+{
+	if (period > 1)
+	{
+		real x = velocity->i, y = velocity->j, z = velocity->k;
+		real range = REMOTE_BLEND_DISTANCE * DISTRIBUTED_VELOCITY_SCALE;
+		if ((x*x + y*y + z*z) * period * period > range * range)
+			return 1;
+	}
+	return period;
+}
+
 /* Host, after each tick: sends each client the AI units driven this tick.
 Units near the client's players go every tick, others less often. A unit
 with a fresh impulse, action, speech or animation goes to everyone in each
@@ -953,6 +968,8 @@ void network_actors_host_tick(
 			if (independent && !distributed_machine_replication_bsp_matches(machine_index, regions[index]))
 				continue;
 			period = network_objects_send_period(machine_index, &state->position);
+			if (!urgent[index] && !TEST_FLAG(state->flags, _distributed_actor_rides_bit))
+				period = actor_motion_period(period, &state->velocity);
 			if (!urgent[index] && (now + DATUM_INDEX_TO_ABSOLUTE_INDEX(state->unit_index)) % period != 0)
 				continue;
 			message.states[count++] = *state;

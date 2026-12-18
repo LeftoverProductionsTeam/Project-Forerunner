@@ -217,6 +217,7 @@ symbols in this file:
 #include "ai/ai_scenario_definitions.h"
 #include "ai/path_structure_bsp.h"
 #include "ai/props.h"
+#include "ai/ai.h"
 #include "game/game.h"
 #include "main/console.h"
 #include "physics/collision_bsp.h"
@@ -2155,10 +2156,19 @@ boolean actor_path_refresh(
 						actor->control.path.destination.surface_index,
 						actor->control.path.destination.target_radius);
 					success = FALSE;
-					if (path_state_find(&path_state) &&
-						path_state_build_path(&path_state, &actor->control.path.path))
+					if (path_state_find(&path_state))
+						success = path_state_build_path(&path_state, &actor->control.path.path);
+					else if (destination_type == _destination_prop && actor->meta.encounterless &&
+						actor->meta.force_active && path_state.destination_valid &&
+						path_state.closest_node_index != NONE &&
+						path_state.closest_distance + actor->control.path.destination.target_radius < distance &&
+						ai_standard_zombie(actor->meta.variant_definition_index))
 					{
-						success = TRUE;
+						/* A long pursuit can exhaust the native search before reaching
+						 * the player. Reuse its reachable frontier for one leg. Keep the
+						 * actual target and attack radius unchanged for the next refresh. */
+						path_state.destination.target_radius = path_state.closest_distance + 0.01f;
+						success = path_state_build_path(&path_state, &actor->control.path.path);
 					}
 				}
 

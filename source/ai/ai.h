@@ -115,6 +115,7 @@ void ai_disconnect_from_structure_bsp(
 	void);
 void ai_disconnect_from_structure_bsp_for_rebind(void);
 boolean ai_try_reconnect_disconnected_actor(long actor_index);
+boolean ai_standard_zombie(long variant);
 void ai_reconnect_to_structure_bsp(
 	void);
 void ai_globals_dialogue_triggers_enabled(

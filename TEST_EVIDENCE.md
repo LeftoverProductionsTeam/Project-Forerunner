@@ -9066,3 +9066,47 @@ Managed Win64 verification passed installed MegaWorld and restored Zombie Apocal
 - Silent Cartographer b30 opening, local co-op host, seed 7, RTX 4070 Ti, 1280x720, uncapped hidden window, ticks 120–599 for frame stats. All 600 ticks matched hash stream 4de72d9ac50e26bc8158097be981c4aac895c0e4c04dd68d926ad29d3b7f1fd1. Median/p95/p99/max ms from build/upstream-performance-522de/water-* were Vulkan baseline 11.723/37.977/69.701/93.976, Vulkan revised 2.129/5.547/13.730/48.028, GL revised 3.572/19.217/31.073/80.146 and D3D11 revised 1.741/3.173/4.760/8.743. The baseline recording itself varied from replay (191 versus 63 FPS). No reliable performance delta or sustained multiplayer result.
 - 32 tests passed across discovery, map approval, native Conquest outputs and render-target mips. Conquest group publication used simulated device storage and fresh state, not a live network join.
 - MegaWorld and restored Zombie Apocalypse startup passed. Both Latest executable names match 11567e9e2508c6d2d5ed21356e8a2dabc5b31b414e468cda63aff80f75f817f9. Private and installed Spark catalogs matched. Settings hash preserved.
+
+## Restored forest and enhanced kit, PC local multiplayer
+
+Two guarded Win64 Vulkan processes on one PC, 640×480, capped at 60,
+audio disabled. Private QA used copies of the installed map and hash-bound
+mode with isolated settings and saves. No independent-machine or WAN claim.
+
+Restored forest 941c55ae / 10ff8461, network Slayer bots 1 and 2, half-second
+actor snapshots. Same setup, different combat outcomes. The original Latest
+6fd93e55 had three persistent position divergences by tick 5820. With faster
+updates for unseated actors crossing the blend distance, 87c627c5 passed
+34,754 comparisons. Ten Standard actors stayed within 0.1 horizontal units of
+spawn. AI control showed active charge, no path and zero throttle. Added
+native reachable-frontier pursuit only for forced encounterless Standard
+zombies when a full path fails. No packet layout, actor cap or attack range change.
+
+Vulkan map frames 601–3600. 1% low uses the mean duration of the slowest
+30 frames. These are capped gameplay samples, with no overall speedup claim.
+
+| Binary and role | FPS | 1% low | median ms | p95 | p99 | max |
+|---|---:|---:|---:|---:|---:|---:|
+| 6fd93e55 host | 60.00 | 51.12 | 16.67 | 16.75 | 18.26 | 23.94 |
+| 6fd93e55 guest | 60.00 | 57.31 | 16.67 | 16.67 | 16.89 | 29.54 |
+| 13e452fc host | 60.00 | 48.48 | 16.67 | 16.70 | 19.68 | 25.39 |
+| 13e452fc guest | 60.00 | 58.81 | 16.67 | 16.67 | 16.86 | 17.20 |
+
+Enhanced kit 4f916e2b / 710d7ada, c55e69d2 before the forest-only path
+change. Co-op with scripted inputs and aim assistance. One then two enemies,
+Victory HUD captured. Both peers recorded three moving actors, three damaged
+and three dead across 92 snapshots. The two experiences use different rules.
+
+Forest 13e452fc at tick 5820 passed the unchanged actor checker with damage
+required. 390 snapshots, 32,311 pairs, 43 damaged and 38 dead on both sides.
+Peak transient position difference 1.690 world units. All 137 Standard actors
+moved horizontally over 0.1 units on both peers, 86 descended over 1 unit.
+Desktop VRAM peak delta 763 MiB. Host sent counter rose from 46,484 to 50,332.
+The load and outcome varied. Higher host tail time and send count need further
+profiling. This covers neither round completion nor attribution of player kills.
+
+Stock Carousel Slayer on 13e452fc showed the automatic scoreboard for Always
+and manual HUD for Off in the same match using separate profile files.
+The on-death transition and interactive profile save still need live checks.
+The setting follows Milenko's ChupathingyCE PR 2886, commit 4defe37b3c.
+Private receipts are under playtest-data/za-{restored,enhanced_kit,scoreboard}-*.

@@ -34,6 +34,24 @@ def test_audio_and_video_rows_fit_before_help():
                 assert 73 + position * spec["spacing"] + 28 <= spec["help_top"], entry
 
 
+def test_auto_scoreboard_in_profile_and_pause_menus():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    menus = ROOT / "port/assets/menus"
+    generated = port_settings.settings_files()
+    for screen in ("video_settings", "network_setup.in_game"):
+        filename = f"main_menu.settings_select.player_setup.player_profile_edit.{screen}.xml"
+        xml = (menus / "ce" / filename).read_text()
+        assert xml == "\n".join(generated[filename])
+        spinner, = ET.fromstring(xml).findall(".//widget[@setting='display.auto_scoreboard']")
+        assert spinner.get("values") == "off|dead|always"
+        assert spinner.get("strings") == "OFF|ON DEATH|ALWAYS"
+    pages = (menus / "chupathingy/settings_pages.xml").read_text()
+    assert pages == "\n".join(port_settings.chupathingy_settings_pages())
+    assert pages.count("/op_auto_scoreboard\"") >= 2
+
+
 def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     import xml.etree.ElementTree as ET
 

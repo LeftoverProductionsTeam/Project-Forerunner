@@ -50,7 +50,7 @@ static struct scenario *global_scenario_get(void) {return &pilot_scenario;}
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) ((type *)(block)->data + (index))
 static int actor_data=1;
 static struct actor_datum {
- struct {long unit_index,swarm_cache_index,swarm_unit_index;short active,dormant,squad_index,team_index;boolean frozen,swarm;} meta;
+ struct {long unit_index,swarm_cache_index,swarm_unit_index,encounter_index;short active,dormant,squad_index,team_index;boolean frozen,swarm;} meta;
  struct {short action,default_state; boolean flying;
   struct {struct obey_state_data obey;} action_data;
  } state;
@@ -187,6 +187,10 @@ static struct swarm_datum team_swarm;
 static struct swarm_datum *swarm_get(long index) {CHECK(index==0,"unexpected swarm");return &team_swarm;}
 static long reconciled_unit=NONE;
 static void network_player_reconcile_coop_team(long unit_index) {reconciled_unit=unit_index;}
+#define REMOTE_BLEND_DISTANCE 1.0f
+#define DISTRIBUTED_VELOCITY_SCALE 1024.0f
+struct distributed_vector { short i, j, k; };
+static void network_test_log_device_offers(long now, long player_index, struct player_datum const *player) {}
 #include "under_test.inc"
 static long add(int slot)
 {
@@ -204,7 +208,20 @@ int main(int argc,char **argv)
 	const char *case_name;int i;
 	CHECK(argc==2,"case required");case_name=argv[1];
 	for(i=0;i<8;i++)world_ids[i]=NONE;
-	CASE("plane-waypoint-turn")
+	CASE("motion-period")
+	{
+		struct distributed_vector velocity = {0, 0, -256};
+		CHECK(actor_motion_period(4, &velocity) == 4, "at threshold");
+		velocity.k--;
+		CHECK(actor_motion_period(4, &velocity) == 1, "fall");
+		CHECK(actor_motion_period(3, &velocity) == 3, "slower relative motion");
+		velocity.i = 300;
+		CHECK(actor_motion_period(3, &velocity) == 1, "combined motion");
+		velocity.i = velocity.j = velocity.k = -32768;
+		CHECK(actor_motion_period(4, &velocity) == 1, "packed overflow");
+		CHECK(actor_motion_period(1, &velocity) == 1, "near changed");
+	}
+	else CASE("plane-waypoint-turn")
 	{
 		CHECK(actor_move_plane_approach_scale(0.9f, -0.2f, TRUE) == 0.15f,
 			"continuing waypoint kept cruise thrust while turning back");

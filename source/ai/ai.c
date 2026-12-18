@@ -1950,7 +1950,7 @@ boolean ai_try_reconnect_disconnected_actor(long actor_index)
 	return TRUE;
 }
 
-static boolean ai_standard_zombie(long variant)
+boolean ai_standard_zombie(long variant)
 {
 	return variant != NONE && !csstrcasecmp(tag_get_name(variant),
 		"mgm\\fonzie\\sparky\\tags\\zombies\\zombie");
