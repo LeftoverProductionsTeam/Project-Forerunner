@@ -1677,10 +1677,10 @@ boolean vr_render_scope_pass(void)
 	return stereo.active && stereo.inset && stereo.eye == NONE;
 }
 
-boolean vr_render_readouts(boolean weapon)
+boolean vr_render_readouts(boolean sight)
 {
-	if (vr_render_scope_pass()) return weapon && stereo.readouts;
-	return !vr_render_eye_pass() || (stereo.readouts && !(weapon && stereo.inset));
+	if (vr_render_scope_pass()) return sight && stereo.readouts;
+	return !vr_render_eye_pass() || (stereo.readouts && !(sight && stereo.inset));
 }
 
 short vr_render_prepare(struct render_window *windows, short count, struct render_window **prepared)

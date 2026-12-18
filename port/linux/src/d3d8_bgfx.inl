@@ -5676,14 +5676,20 @@ static BOOL bg_blit_to(unsigned short view, int letterbox[4], struct bg_target *
 	return TRUE;
 }
 
-static void bg_blit(unsigned short view, int letterbox[4])
+/* Return FALSE only when the owner opted out of duplicating a complete
+   headset frame. Leave menus, desktop fallback and eye submission alone. */
+static BOOL bg_blit(unsigned short view, int letterbox[4])
 {
 	struct bg_target *back_buffer = NULL;
 
 #ifdef HALO_OPENXR
 	if (bg_openxr.begun)
 	{
-		int eye = !strcmp(config_string("vr.mirror_eye"), "left") ? 0 : 1;
+		const char *mirror = config_string("vr.mirror_eye");
+		int eye = !strcmp(mirror, "left") ? 0 : 1;
+		if (!bg_openxr.failed && bg_openxr.rendered[0] && bg_openxr.rendered[1] &&
+			bg_openxr.eye[0] && bg_openxr.eye[1] && !strcmp(mirror, "off"))
+			return FALSE;
 		if (bg_openxr.rendered[eye] && bg_openxr.eye[eye])
 			back_buffer = &bg_openxr.eye[eye]->target;
 	}
@@ -5692,6 +5698,7 @@ static void bg_blit(unsigned short view, int letterbox[4])
 		back_buffer = bg_target_get(&device.back_buffer);
 	bg_blit_to(view, letterbox, back_buffer, (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE,
 		(unsigned long)bg.window_width, (unsigned long)bg.window_height);
+	return TRUE;
 }
 
 #ifdef HALO_OPENXR
@@ -6537,22 +6544,25 @@ static void bg_present(void)
 	window = bg_window_due();
 #ifdef HALO_OPENXR
 	menu = bg_openxr_menu_begin(letterbox);
-	if (window || menu)
+	if (window && !menu)
+		window = bg_blit(bg.present_view, letterbox);
 #else
 	if (window)
-#endif
-	{
-#ifdef HALO_OPENXR
-		if (!menu)
-#endif
 		bg_blit(bg.present_view, letterbox);
+#endif
 #ifdef HALO_GAME_BROWSER
+	if (window
+#ifdef HALO_OPENXR
+		|| menu
+#endif
+		)
+	{
 		/* the overlay's screens, over the picture at the window's resolution
 		(ui_overlay.c; its y from the window's bottom, as OpenGL's) */
 		ui_overlay_present(letterbox[0], bg.window_height - (letterbox[1] + letterbox[3]), letterbox[2], letterbox[3],
 			bg.window_width, bg.window_height);
-#endif
 	}
+#endif
 #ifdef HALO_OPENXR
 	if (menu && window)
 		bg_openxr_menu_mirror();
@@ -6642,11 +6652,11 @@ static void bg_present(void)
 	/* (a covered or minimized window: bgfx shows nothing then, so nothing
 	waits for the display, and the game would run as fast as it can; the
 	frames are paced to the display's rate here instead) */
-	if (bg_window_hidden() && !bg_measuring()
+	if (
 #ifdef HALO_OPENXR
-		&& !vr_openxr_running()
+		!vr_openxr_running() &&
 #endif
-		)
+		bg_window_hidden() && !bg_measuring())
 	{
 		static double hidden_next;
 		double interval = bg_display_interval(), now = stats_seconds();

@@ -21,7 +21,8 @@ boolean vr_render_vehicle_head(long unit_index, real_point3d *head);
 boolean vr_render_weapon_camera(struct render_camera *camera);
 boolean vr_render_weapon_visible(void);
 struct render_window *vr_render_scope_window(struct render_window *windows);
-boolean vr_render_readouts(boolean weapon);
+/* TRUE selects sight artwork. FALSE selects visor data, including ammunition. */
+boolean vr_render_readouts(boolean sight);
 boolean vr_render_scope_pass(void);
 boolean vr_render_hud_curved(void);
 void vr_render_hud_vertex(float *x, float *y);

@@ -310,7 +310,14 @@ int main(int argc,char **argv)
   CHECK(mirror_source==&bg_openxr.eye[1]->target&&!dimension_reads,"right mirror touched desktop storage");
   mirror_eye="left";bg_blit(0,box);
   CHECK(mirror_source==&bg_openxr.eye[0]->target&&!dimension_reads,"left mirror touched desktop storage");
-  bg_openxr_frame_submitted();bg_blit(0,box);
+  mirror_eye="off";mirror_source=NULL;
+  CHECK(!bg_blit(0,box)&&!mirror_source&&!dimension_reads,"disabled mirror still copied a stereo frame");
+  bg_openxr.failed=TRUE;
+  CHECK(bg_blit(0,box)&&mirror_source,"failed stereo frame suppressed desktop fallback");
+  bg_openxr.failed=FALSE;
+  bg_openxr_frame_submitted();
+  CHECK(layer==_vr_layer_stereo&&!acquired[0]&&!acquired[1],"mirror suppressed eye release");
+  bg_blit(0,box);
   CHECK(dimension_reads==1&&mirror_source&&mirror_source==bg_target_get(&device.back_buffer),"desktop fallback failed");
  } else CASE("overlay") {
   struct vr_openxr_frame frame;

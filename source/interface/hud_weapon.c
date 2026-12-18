@@ -1026,6 +1026,11 @@ static void crosshairs_draw(
 	long stack_buffer[STACK_BUFFER_LENGTH];
 	boolean firing_active = FALSE;
 
+#ifdef HALO_OPENXR
+	/* The inset already owns the native sight, including its zoom ticks. */
+	if (!vr_render_readouts(TRUE))
+		return;
+#endif
 	/* port: project the passenger's shot once for all pieces of its reticle */
 	if (!passenger_camera_reticle_begin(player->local_player_index, weapon_index))
 		return;
@@ -1475,6 +1480,12 @@ static void render_weapon_hud(
 	short state_flags[NUMBER_OF_WEAPON_HUD_FLASH_REFERENCES] = { 0 };
 	short overlay_flags[NUMBER_OF_WEAPON_HUD_FLASH_REFERENCES] = { 0 };
 	short number_values[NUMBER_OF_WEAPON_HUD_FLASH_REFERENCES] = { 0 };
+#ifdef HALO_OPENXR
+	/* The PiP source owns only zoom artwork. Keep the ordinary weapon
+	   meters, numbers and overlays on the binocular HUD. */
+	boolean visor = vr_render_readouts(FALSE);
+	boolean sight = vr_render_readouts(TRUE);
+#endif
 	real numbers_real[NUMBER_OF_WEAPON_HUD_FLASH_REFERENCES] = { 0.0f };
 	short state_index;
 	short map_type_flags;
@@ -1854,6 +1865,10 @@ static void render_weapon_hud(
 			/* (the zoomed view's, at the middle: hud_zoomed_layout_begin) */
 			rectangle2d window_bounds;
 			boolean zoomed_layout = hud_multitexture_overlays_follow_zoom(&element->static_element.multitexture_overlays);
+#ifdef HALO_OPENXR
+			if (!(zoomed_layout ? sight : visor))
+				continue;
+#endif
 
 			if (zoomed_layout)
 				hud_zoomed_layout_begin(&window_bounds);
@@ -1873,6 +1888,9 @@ static void render_weapon_hud(
 	}
 
 	for (element_index = 0;
+#ifdef HALO_OPENXR
+		visor &&
+#endif
 		element_index < definition->meters.count;
 		element_index++)
 	{
@@ -1928,6 +1946,10 @@ static void render_weapon_hud(
 #ifdef HALO_PORT_WIDE_INTERFACE
 			rectangle2d window_bounds;
 			boolean zoomed_layout = hud_number_shows_only_when_zoomed(&element->number_element);
+#ifdef HALO_OPENXR
+			if (!(zoomed_layout ? sight : visor))
+				continue;
+#endif
 #endif
 
 			if (TEST_FLAG(
@@ -1994,6 +2016,9 @@ static void render_weapon_hud(
 	}
 
 	for (element_index = 0;
+#ifdef HALO_OPENXR
+		visor &&
+#endif
 		element_index < definition->overlays.count;
 		element_index++)
 	{
@@ -2229,10 +2254,16 @@ void hud_render_weapon_interface(
 				vr_render_hud_end();
 #endif
 			}
-			play_weapon_hud_sounds(
-				player->local_player_index,
-				hud_index,
-				&weapon_state);
+#ifdef HALO_OPENXR
+			/* Inset zoom already evaluated weapon sounds in its source pass. */
+			if (vr_render_readouts(TRUE))
+#endif
+			{
+				play_weapon_hud_sounds(
+					player->local_player_index,
+					hud_index,
+					&weapon_state);
+			}
 		}
 	}
 	else if (!hud_combat_readouts_hidden() && !seat_disallows_hud && !unit_get_weapon_count(player->unit_index))
@@ -2246,7 +2277,11 @@ void hud_render_weapon_interface(
 			&weapon_state);
 	}
 
-	if (!hud_combat_readouts_hidden())
+	if (!hud_combat_readouts_hidden()
+#ifdef HALO_OPENXR
+		&& vr_render_readouts(FALSE)
+#endif
+		)
 	{
 #ifdef HALO_OPENXR
 		vr_render_hud_begin();

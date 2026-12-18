@@ -26,7 +26,7 @@ def function_body(source, signature):
 
 def test_present_needs_no_transient_vertices():
 	source = read()
-	present = function_body(source, "static void bg_blit(")
+	present = function_body(source, "static BOOL bg_blit(")
 	assert "bg_blit_to(" in present
 	assert "transient" not in present
 	blit = function_body(source, "static BOOL bg_blit_to(")

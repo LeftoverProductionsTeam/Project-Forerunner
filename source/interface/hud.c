@@ -1750,7 +1750,7 @@ void hud_draw_screen(
 				(Stubbs mode only: port/linux/game/stubbs_player.c) */
 				if (!camera_setup && !stubbs_mode_active()
 #ifdef HALO_OPENXR
-					&& vr_render_readouts(TRUE)
+					&& vr_render_readouts(FALSE)
 #endif
 					)
 					hud_render_weapon_interface(player);

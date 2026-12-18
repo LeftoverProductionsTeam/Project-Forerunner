@@ -1006,7 +1006,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.right_secondary", _config_string, "\"reload\"", "HALO_VR_RIGHT_SECONDARY", _environment_value, _platform_desktop,
 		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
 	{ "vr.mirror_eye", _config_string, "\"right\"", "HALO_VR_MIRROR_EYE", _environment_value, _platform_desktop,
-		"Desktop Mirror in VR. Choose from left, right." },
+		"Desktop Mirror in VR. Choose left, right or off. Off skips gameplay copies and keeps menus visible." },
 	{ "vr.hip_smoothing", _config_real, "0.0", "HALO_VR_HIP_SMOOTHING", _environment_value, _platform_desktop,
 		"Unzoomed controller smoothing in milliseconds (0 to 100). Zero disables it." },
 	{ "vr.second_zoom_smoothing", _config_real, "-1.0", "HALO_VR_SECOND_ZOOM_SMOOTHING", _environment_value, _platform_desktop,
