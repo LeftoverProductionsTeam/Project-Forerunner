@@ -10599,6 +10599,9 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 #endif
 		xgpu_gl_state_invalidate();
 		memory_watch_begin_frame();
+#if defined(_WIN32) && !defined(HALO_GLES)
+		xgpu_mcc_decode_dispose();
+#endif
 		xgpu_texture_cache_begin_frame();
 #if defined(HALO_GLES) && !defined(HALO_BROWSER)
 		if (xgpu_capabilities.atomic_counters)

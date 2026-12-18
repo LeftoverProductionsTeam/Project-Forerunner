@@ -28,13 +28,16 @@ FAILURES = tuple(error.decode() for error in net_compare.GPU_ERRORS) + ("recompi
             "this is not a valid object name", "i expected a value of type")
 
 
-RENDERERS = {"d3d11": "Direct3D 11", "vulkan": "Vulkan"}
+RENDERERS = {"gl": "OpenGL", "d3d11": "Direct3D 11", "vulkan": "Vulkan"}
 
 
 def check_result(trace, console, marker, map_name, exit_code, renderer=None):
     combined = (trace + "\n" + console).lower()
     failures = [message for message in FAILURES if message in combined]
-    if renderer and f"bgfx: {RENDERERS[renderer]} on " not in trace:
+    if renderer == "gl":
+        if not re.search(r"\bOpenGL \d+\.\d+[^\r\n]* on \S", trace) or re.search(r"bgfx: (Vulkan|Direct3D 11) on ", trace):
+            failures.append("Missing exclusive OpenGL device confirmation")
+    elif renderer and f"bgfx: {RENDERERS[renderer]} on " not in trace:
         failures.append(f"Missing {RENDERERS[renderer]} device confirmation")
     map_name = map_name.replace("/", "\\")
     loaded = f"mcc: loaded mcc_maps\\{map_name.lower()} (" in trace.lower()
@@ -72,7 +75,7 @@ def run_case(args, name, binary):
     renderer = os.environ.get("FORERUNNER_SMOKE_RENDERER")
     if renderer:
         if renderer not in RENDERERS or getattr(args, "headless", False):
-            raise ValueError("A requested d3d11 or vulkan check requires graphics admission")
+            raise ValueError("Explicit renderer checks require gl, d3d11 or vulkan and graphics admission")
         env["HALO_RENDERER"] = renderer
     if getattr(args, "headless", False):
         env.update(HALO_NULL_RENDERER="1", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")

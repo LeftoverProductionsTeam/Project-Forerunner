@@ -321,6 +321,9 @@ the shared code calls do nothing, their arguments unevaluated */
 #define xgpu_mcc_texture_get(a0, a1, a2, a3, a4) ((void)sizeof(a0), (void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (void)sizeof(a4), (BOOL)0)
 #endif
 BOOL xgpu_mcc_texture_describe(DWORD const *resource, struct xgpu_texture_description *description);
+#if defined(_WIN32) && !defined(HALO_GLES)
+void xgpu_mcc_decode_dispose(void);
+#endif
 BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target,
 	struct xgpu_texture_description const *description, void const *pixels,
 	unsigned long bytes, D3DCOLOR const *palette);

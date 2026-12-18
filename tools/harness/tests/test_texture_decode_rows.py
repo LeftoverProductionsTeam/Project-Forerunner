@@ -36,6 +36,15 @@ def generated(fault=None):
             ('under_test.inc', helpers + decoder + '\n\n' + reference + '\n'))
 
 
+def test_decode_storage():
+    source = read('port/linux/src/xbox_textures.c')
+    types, (_, code) = generated()
+    code += '#define TEST_STORAGE\n#ifndef _WIN32\n#define _WIN32 1\n#endif\n'
+    code += source[source.index('#if defined(_WIN32) && !defined(HALO_GLES)\n/* The renderer uploads'):source.index('/* MCC bounded immutable upload.')]
+    status, output = run(build('texture_decode_rows', (types, ('under_test.inc', code))), 'storage')
+    assert status == 0, output
+
+
 def test_identical():
     status, output = run(build('texture_decode_rows', generated()), 'identical')
     assert status == 0, output

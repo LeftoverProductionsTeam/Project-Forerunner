@@ -22,6 +22,13 @@ def test_requires_actual_delayed_output(console):
     assert not check_result(LOADED, console, MARKER, "b40", 0)["passed"]
 
 
+def test_gl_requires_real_device_and_no_other_backend():
+    gl = LOADED + "\nOpenGL 4.6.0 NVIDIA on NVIDIA GeForce"
+    assert check_result(gl, MARKER, MARKER, "b40", 0, "gl")["passed"]
+    assert not check_result(gl + "\nbgfx: Vulkan on NVIDIA", MARKER, MARKER, "b40", 0, "gl")["passed"]
+    assert not check_result(LOADED, gl + "\n" + MARKER, MARKER, "b40", 0, "gl")["passed"]
+
+
 def test_completed_simulation_and_normal_exit():
     assert check_result(LOADED, "\r\nmcc_smoke_test\r\n", MARKER, "b40", 0)["passed"]
     assert not check_result(LOADED, MARKER, MARKER, "b40", 1)["passed"]

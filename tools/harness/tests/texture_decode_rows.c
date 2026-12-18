@@ -100,6 +100,24 @@ int main(int argc, char **argv)
 {
 	const char *case_name = argc > 1 ? argv[1] : "";
 
+#ifdef TEST_STORAGE
+	CASE("storage") {
+		unsigned long *temporary = NULL;
+		unsigned long *first = mcc_decode_pixels(1024, &temporary);
+		CHECK(first && !temporary, "small conversion retained");
+		for (int i = 0; i < 256; i++)
+			CHECK(mcc_decode_pixels(1024 - i, &temporary) == first && !temporary, "lost shared allocation");
+		CHECK(mcc_decode_pixels(4096, &temporary) && mcc_decode_capacity >= 4096, "grow");
+		CHECK(mcc_decode_pixels(2048UL * 2048 + 1, &temporary) && temporary && !mcc_decode_buffer, "oversize not temporary");
+		free(temporary);
+		temporary = NULL;
+		CHECK(mcc_decode_pixels(64, &temporary) && !temporary, "reuse after oversize");
+		xgpu_mcc_decode_dispose();
+		xgpu_mcc_decode_dispose();
+		CHECK(!mcc_decode_buffer && !mcc_decode_capacity, "frame or map cleanup");
+		return 0;
+	}
+#endif
 	CASE("identical") case_identical();
 	else
 	{

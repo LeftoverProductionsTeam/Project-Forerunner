@@ -1406,6 +1406,42 @@ static void upload(GLuint texture, GLenum target, const struct xgpu_texture_desc
 	texture_dump(target, description);
 }
 
+/* Adapted from chestahh, OpenCE d16b99f1c7 (AGPL-3.0). */
+#if defined(_WIN32) && !defined(HALO_GLES)
+/* The renderer uploads many textures in the same frame. GL has consumed
+the client pixels when it returns, so the next upload can reuse their pages. */
+static unsigned long *mcc_decode_buffer;
+static unsigned long mcc_decode_capacity;
+
+void xgpu_mcc_decode_dispose(void)
+{
+	if (!mcc_decode_buffer) return;
+	free(mcc_decode_buffer);
+	mcc_decode_buffer = NULL;
+	mcc_decode_capacity = 0;
+}
+#endif
+
+static unsigned long *mcc_decode_pixels(unsigned long count, unsigned long **temporary)
+{
+#if defined(_WIN32) && !defined(HALO_GLES)
+	/* (free before growing in the 32-bit address space, and keep at
+	most one 2048-square level until the next frame) */
+	if (count > mcc_decode_capacity) xgpu_mcc_decode_dispose();
+	if (count <= 2048UL * 2048)
+	{
+		if (!mcc_decode_buffer)
+		{
+			mcc_decode_buffer = malloc(count * sizeof(unsigned long));
+			if (mcc_decode_buffer) mcc_decode_capacity = count;
+		}
+		return mcc_decode_buffer;
+	}
+#endif
+	*temporary = malloc(count * sizeof(unsigned long));
+	return *temporary;
+}
+
 /* MCC bounded immutable upload. The original guest-memory uploader above
  * remains unchanged; native format decoding is shared, ownership is separate. */
 BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, const struct xgpu_texture_description *description,
@@ -1417,7 +1453,7 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, const struct xgpu_te
 	unsigned long face_size = xgpu_texture_face_size(description);
 	unsigned long largest = description->width * description->height * description->depth;
 	BOOL decode_compressed = FALSE;
-	unsigned long *converted;
+	unsigned long *converted, *temporary = NULL;
 	unsigned long face, level;
 	GLenum gl_error;
 	GLint maximum;
@@ -1450,7 +1486,7 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, const struct xgpu_te
 	decode_compressed |= description->compressed &&
 		(target == GL_TEXTURE_3D || (description->width & 3) || (description->height & 3));
 #endif
-	converted = description->compressed && !decode_compressed ? NULL : malloc(largest * sizeof(unsigned long));
+	converted = description->compressed && !decode_compressed ? NULL : mcc_decode_pixels(largest, &temporary);
 	if (!converted && !(description->compressed && !decode_compressed))
 	{
 		platform_log("mcc textures: no memory to convert a %lux%lux%lu texture; it is not drawn",
@@ -1515,7 +1551,7 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, const struct xgpu_te
 				{
 					platform_log("mcc textures: no memory to convert a %lux%lux%lu texture; it is not drawn",
 						description->width, description->height, description->depth);
-					free(converted);
+					free(temporary);
 					return FALSE;
 				}
 #ifdef HALO_WEB
@@ -1538,7 +1574,7 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target, const struct xgpu_te
 			}
 		}
 	}
-	free(converted);
+	free(temporary);
 	gl_error = glGetError();
 	if (gl_error != GL_NO_ERROR) {
 		platform_log("mcc textures: upload failed, GL error %lx", (unsigned long)gl_error);

@@ -269,6 +269,9 @@ void xgpu_mcc_texture_failed(struct xgpu_texture_description const *description,
 void mcc_texture_bridge_dispose(void)
 {
     unsigned long bucket;
+#if defined(_WIN32) && !defined(HALO_GLES)
+    xgpu_mcc_decode_dispose();
+#endif
     if (mcc_texture_failures)
         platform_log("mcc textures: %lu textures of this map were not drawn (the first are named above)",
             mcc_texture_failures);
