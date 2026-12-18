@@ -1,5 +1,45 @@
 # Forerunner test evidence
 
+## Vulkan fragment lookup c1243ee2eb
+
+RTX 4070 Ti, Blood Gulch Slayer, seed 1, 1280×720 native MSAA 2x,
+hidden uncapped Vulkan, audio and vsync off. tools/bench.py replay
+with pc-sustained-998a/inputs.bin ea652f10 and map 50fe5240.
+Pooled ticks 900–1799 of two independent 1,800-tick sessions per
+variant. 1% low is reciprocal mean time of the slowest 1%.
+
+| Win64 SHA prefix | Frames | FPS | 1% low | P50 ms | P95 ms | P99 ms | Worst ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 049d737b baseline | 53654 | 894.63 | 518.12 | 1.078 | 1.509 | 1.725 | 7.182 |
+| d70e590e recent entries plus word hash, discarded | 54114 | 902.29 | 507.07 | 1.064 | 1.512 | 1.749 | 7.247 |
+| 02ebc27e word hash only | 54506 | 908.85 | 521.43 | 1.057 | 1.515 | 1.727 | 6.371 |
+
+The smaller variant reuses d3d8_gl.c hash_words for the in-memory
+bgfx lookup. No change to persisted hashes, shader source or flags.
+Average throughput improved 1.6%. No established tail latency gain.
+Desktop peak VRAM deltas in execution order 416/430/471/387/462/428
+MiB, not per-process figures. CPU timing unavailable. No VR or
+regional crossing claim.
+
+Private playtest-data/pc-frame- receipts in run order
+049d737b-1797578998, d70e590e-1797579169, d70e590e-1797579305,
+049d737b-1797579373, 02ebc27e-1797579529 and 02ebc27e-1797579598.
+All six had identical simulation SHA-256
+dfc2886b3a348c7be8aa56b76aa6de0414f77dc64907688ca6f9aa99d426581b.
+All 114 Blood Gulch k/s records matched after resolving each file's
+local pixel IDs. Four focused bgfx checks passed including forced
+bucket collisions, late readiness and flags. Fixed a fault injection
+that previously tripped the unused function warning before execution.
+
+Installed c1243ee2eb Win64, Latest/forerunner.exe and Latest/halo.exe
+1f08c7f12163d73c4c060e49f51da2779e394488d5b7ae89cf961a51607d141a.
+Same replay pc-frame-1f08c7f1-1797580275 confirmed simulation hash,
+27197 measured frames, 906.97 FPS, 526.75 low, median 1.061 ms,
+P95 1.506 ms, P99 1.707 ms, worst 6.392 ms. Desktop VRAM delta 460 MiB.
+Vulkan startup and simulation passed c0837526 (31.11 s), 941c55ae
+(30.99 s), 4f916e2b (31.09 s). Previous/halo.exe and Latest/config.toml
+hashes unchanged.
+
 ## Direction scope and stereo layout a1ed8659fa
 
 Latest forerunner.exe, halo.exe and Win64 SHA-256
