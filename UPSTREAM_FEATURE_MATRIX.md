@@ -5,6 +5,21 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### OpenXR gamepad view and binocular cinema fit b4d270d17f
+
+Fetched ChupathingyCE main b6175e247b and OpenCE main f723d52350
+and testing 3147d9336e. GoatH1 HEAD 6a9a51f56e and LivingFray
+18603218f also unchanged. No new upstream patch imported.
+
+Settings → Virtual Reality → Aim → PAD 3DOF removes translation
+from the game view while retaining rotation, stereo separation and
+relative hand positions. This native counterpart to HaloCEVR's
+rotation-only option still requires valid OpenXR stereo poses.
+The compositor continues receiving the original runtime poses.
+Controller remains the default. Use Gamepad for full head tracking
+with stick aim. Flat cinematic panels now use the existing binocular
+menu width limit so narrow projections can fit subtitle edges.
+
 ### OpenXR visor readouts and optional desktop copy 1069caa074
 
 Fetched ChupathingyCE main b6175e247b and OpenCE main f723d52350,
@@ -1319,8 +1334,9 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `1069caa074` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `b4d270d17f` |
 | --- | --- |
+| Rotation-only view | Aim → PAD 3DOF fixes the head midpoint at native eye height while keeping stereo. |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
 | 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
@@ -1354,7 +1370,7 @@ informed the shared zoom view. Forerunner uses its own native render window and
 bgfx copy path. See `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c`,
 `d3d8_bgfx.inl` and the [focused evidence](TEST_EVIDENCE.md#openxr-controller-and-display-options).
 These are feature-level counterparts. The original mod's complete configuration
-surface, including 3DoF emulation and custom OpenVR
+surface, including individual 3DoF scope scaling and custom OpenVR
 action files, is outside this test result.
 
 ### Standalone co-op and VR comparison, 12 December

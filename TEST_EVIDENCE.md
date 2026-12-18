@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## OpenXR rotation-only view and cinema fit b4d270d17f
+
+Latest forerunner.exe, halo.exe and Win64 SHA-256
+bb3c91a1ba96598a4f5cef7cf59d721d76a5d041b525f97165e4da6cfd7c2396.
+Installed PAD 3DOF label confirmed. Previous/halo.exe and
+Latest/config.toml hashes unchanged. Vulkan startup and advancing
+simulation passed c0837526 (31.11 s), 941c55ae (31.03 s) and
+4f916e2b (31.02 s). Peak observed system VRAM delta 463 MiB.
+
+227 checks passed across test_openxr_input, test_openxr_render
+and test_settings_sections. The new case checks paired eye separation
+on three axes, hand offsets, missing-eye handling, reference changes
+and one aim setting read per ordinary idle input poll in controller
+and rotation-only modes. No measured frame-rate claim. Physical
+comfort, cinema subtitle framing and headset readability remain open.
+
 ## Visor readouts and desktop mirror 1069caa074
 
 Latest forerunner.exe, halo.exe and Win64 SHA-256
