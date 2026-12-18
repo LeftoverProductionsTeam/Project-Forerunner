@@ -52,11 +52,11 @@ static void case_identical(void)
 			continue;
 		for (size = 0; size < sizeof(sizes) / sizeof(sizes[0]); size++)
 		{
-			for (linear = 0; linear < 2; linear++)
+			for (linear = 0; linear < 4; linear++)
 			{
 				struct xgpu_texture_description description;
 
-				if (linear && sizes[size][2] > 1)
+				if (linear && linear != 2 && sizes[size][2] > 1)
 					continue;
 				memset(&description, 0, sizeof(description));
 				description.format = format;
@@ -64,9 +64,11 @@ static void case_identical(void)
 				description.height = sizes[size][1];
 				description.depth = sizes[size][2];
 				description.levels = floor_log2(sizes[size][0] > sizes[size][1] ? sizes[size][0] : sizes[size][1]) + 1;
-				description.linear = linear;
+				description.linear = linear == 1 || linear == 3;
+				description.pc_layout = linear == 2;
 				description.pitch = linear ? (sizes[size][0] * information.bytes + 3) & ~3UL : 0;
-				for (level = 0; level < (linear ? 1 : description.levels); level++)
+				if (linear == 3) description.pitch = (sizes[size][0] / 2) * information.bytes;
+				for (level = 0; level < (description.linear ? 1 : description.levels); level++)
 				{
 					unsigned long count = level_dimension(description.width, level) *
 						level_dimension(description.height, level) * level_dimension(description.depth, level);
@@ -84,7 +86,7 @@ static void case_identical(void)
 							CHECK(rows[index] == texels[index],
 								"format %02lx %lux%lux%lu %s level %lu %s palette: texel %lu %08lx, expected %08lx",
 								format, description.width, description.height, description.depth,
-								linear ? "linear" : "swizzled", level, with_palette ? "with" : "no", index,
+								linear == 2 ? "PC" : linear ? "linear" : "swizzled", level, with_palette ? "with" : "no", index,
 								rows[index], texels[index]);
 						}
 						cases++;

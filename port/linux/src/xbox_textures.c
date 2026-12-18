@@ -407,6 +407,32 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 		{
 			const unsigned char *row = source + (z * height + y) * pitch;
 
+			/* As in the swizzled decoder below, dispatch once per row.
+			 * Keep short pitches on the bounded scalar path. */
+			if (row_texels >= width)
+			{
+				unsigned long *out = destination + (z * height + y) * width;
+				switch (information.kind)
+				{
+				case _texel_a8r8g8b8:
+				case _texel_x8r8g8b8:
+				{
+					unsigned long alpha = information.kind == _texel_x8r8g8b8 ? 0xff000000UL : 0;
+					for (x = 0; x < width; ++x) out[x] = TEXEL32(row + 4 * x) | alpha;
+					continue;
+				}
+				case _texel_a8l8:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a8l8, row + 2 * x, palette, x, row);
+					continue;
+				case _texel_r5g6b5:
+					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_r5g6b5, row + 2 * x, palette, x, row);
+					continue;
+				case _texel_p8:
+					if (!palette) break;
+					for (x = 0; x < width; ++x) out[x] = palette[row[x]];
+					continue;
+				}
+			}
 			for (x = 0; x < width; x++)
 				destination[(z * height + y) * width + x] = x < row_texels ?
 					convert_texel(information.kind, row + x * information.bytes, palette, x, row) : 0;

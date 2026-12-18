@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
 # decode_level's row and tile paths, which the reference has off
-FAST_PATHS = [('if (depth == 1 && !(width & 3)', 'if (0 && !(width & 3)'),
+FAST_PATHS = [('if (row_texels >= width)', 'if (0)'),
+              ('if (depth == 1 && !(width & 3)', 'if (0 && !(width & 3)'),
               ('if (information.kind == _texel_p8 && palette)', 'if (0)'),
               ('else if (information.kind == _texel_a8r8g8b8 || information.kind == _texel_x8r8g8b8)', 'else if (0)')]
 
@@ -51,6 +52,8 @@ def test_identical():
 
 
 @pytest.mark.parametrize('fault', [
+    ('out[x] = palette[row[x]];', 'out[x] = palette[row[0]];'),
+    ('if (row_texels >= width)', 'if (1)'),
     # the last texel of each tile row duplicates the third
     ('row[3] = TEXEL32(pair + 20)', 'row[3] = TEXEL32(pair + 16)'),
     # take luminance as the alpha of an A8L8 texel
