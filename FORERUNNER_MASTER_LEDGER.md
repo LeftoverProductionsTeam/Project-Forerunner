@@ -32,6 +32,11 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+[Windows b501bfd647](TEST_EVIDENCE.md#pc-grip-steering-b501bfd647) adds
+optional two-grip steering and confirms the installed regional guest walk.
+Physical steering and binocular vehicle acceptance remain open.
+
+
 **Windows PC 92986d2dce.** [Regional gameplay evidence](TEST_EVIDENCE.md#regional-positions-92986d2dce)
 covers opt-in Delta distant coordinates, old-client fallback and same-region
 reunion on the private Death Island route. Position reporting does not give

@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## PC grip steering b501bfd647
+
+Latest/Build Latest.bat produced matching forerunner.exe and halo.exe
+SHA256 a590f4db5e2dea3a51ef213ea7a3ca18cd351d5c979e836ffd9a264ca4e3951b.
+Both report b501bfd6 via --spark-capabilities 1 and expose regional positions
+via --spark-authoring 1. Both embed the steering setting and label. The
+updater verified config, Previous executable and four save files unchanged.
+Extraction and both Zombie Apocalypse packages passed Vulkan simulation checks.
+
+Settings → Virtual Reality → Tracking → Grip Steering. Off by default.
+Use a native driver seat with human jeep or alien scout physics. No map
+flag or custom marker needed. Keep both grips clear of push-to-talk.
+Release and squeeze both at a comfortable center. Tilt as a wheel or rotate
+as handlebars. Stick yaw overrides, Vehicle Turn controls sensitivity.
+Regrip after tracking interruptions. No aircraft or passenger steering.
+
+230 OpenXR and settings checks passed. The subsequent steering fixture passed
+with production seat selection, including non-driver and aircraft rejection.
+Physical headset and vehicle fit remain unverified.
+
+Installed Death Island 504a21e4 pc-chain-a590f4db-1797601710, same two
+Vulkan clients and [5,30) window as below. Guest walked. Five transfers,
+17 remote samples, local bodies again at ticks 450 and 750. No guest dead or
+no-unit samples. Host/guest 60 FPS, 1% lows 58.171/58.334, median 16.667 ms,
+P95 16.787/16.672, P99 17.121/17.027 and worst 17.384/17.442 ms. Desktop
+VRAM delta 820 MiB. Earlier guest walk 47611462-1797599719 P99 17.373
+and worst 17.623 ms. No sustained speedup claim.
+
+
 ## Regional positions 92986d2dce
 
 Windows x64, private Death Island 504a21e4, two loopback Vulkan clients.

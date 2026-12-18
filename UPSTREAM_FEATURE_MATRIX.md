@@ -5,6 +5,14 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC grip steering b501bfd647
+
+GoatH1 6a9a51f56e vr_vehicle.c distinguishes handlebars from wheels using
+cabin markers. Forerunner independently uses two OpenXR grip poses and
+the native vehicle type and driver flag. No foreign source or assets
+imported. This covers relative steering without cockpit hand placement.
+[Setup and limits](TEST_EVIDENCE.md#pc-grip-steering-b501bfd647).
+
 ### PC pipeline cache and OpenXR controller handoff
 
 Pinned source comparison, no new branch poll or third-party source import.
