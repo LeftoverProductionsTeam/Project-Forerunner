@@ -1,5 +1,45 @@
 # Forerunner test evidence
 
+## PC Vulkan pipeline cache and OpenXR 4c3d708db5
+
+Latest/Build Latest.bat passed on Windows64. Latest/forerunner.exe,
+Latest/halo.exe and build/windows64/halo.exe all SHA256
+15855bb2543e24291c25318d7aadadd837427e3c211072afcc4892a844208c0c.
+Previous/halo.exe and Latest/config.toml retained their hashes. Vulkan
+load and simulation advanced for c0837526/3ebc17a6 Extraction and both
+Zombie Apocalypse packages (941c55ae and 4f916e2b). No new mission claims.
+
+Two loopback clients, Death Island driver 504a21e4, Vulkan 1280x720,
+60 cap, no sound, same 294 degree walk alternating W/S. Gameplay seconds
+[5,30), median 16.667 ms and 60 FPS rounded throughout. The table samples
+the walking client. Transfers are full run host counts. Private receipts
+under playtest-data/pc-chain-. Cold means empty application cache only.
+
+| Run | Walker | Transfers | 1% low | P95 ms | P99 ms | worst ms | desktop VRAM delta MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 08dd713d-1797584903 prior | host | 5 | 55.481 | 16.843 | 17.139 | 27.572 | 809 |
+| 6c6c55f8-1797586796 private | host | 6 | 56.970 | 16.669 | 16.903 | 24.916 | 806 |
+| 15855bb2-1797587008 installed | host | 5 | 57.176 | 17.114 | 17.154 | 20.203 | 825 |
+| 08dd713d-1797586299 prior | guest | 6 | 57.034 | 17.088 | 17.368 | 17.987 | 775 |
+| 6c6c55f8-1797586634 private | guest | 5 | 58.757 | 16.669 | 16.912 | 17.116 | 816 |
+
+Installed host forerunner.exe crossed 0 to 3 at ticks 246, 527, 809 and
+returned at 383 and 702. Guest halo.exe stayed in 0 and again saw player
+0 at ticks 450 and 720. Its absent unit reads as dead while separated,
+as described below. No continuous distant pose or combat claim. Installed
+guest P99 17.054 ms, worst 17.664 ms. A separate 137.2 ms UI loop outside
+the window is excluded. The cold spike persists and percentile improvements
+are inconsistent. This short run cannot establish long-session stability.
+
+Same seed cache copied separately to 08dd713d-1797586684 and
+6c6c55f8-1797586734. Both had five transfers with zero remaining temporary
+cache files. Different walkers preclude a paired warm timing claim.
+Isolated clang -O2 comparison of equal 2 MiB blobs, median of 50 trials
+after warmup, 3.171 ms two FNV passes vs 0.099 ms snapshot and memcmp.
+Both detected final-byte divergence. 23 renderer checks and 225 OpenXR
+checks passed. No headset, cross-machine or credential acceptance inferred.
+
+
 ## Discrete Vulkan transfer staging 6ae2ede8e0
 
 Private Death Island driver, same two Windows Vulkan clients, 1280x720
