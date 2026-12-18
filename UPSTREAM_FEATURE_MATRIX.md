@@ -5,6 +5,27 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### OpenXR visor readouts and optional desktop copy 1069caa074
+
+Fetched ChupathingyCE main b6175e247b and OpenCE main f723d52350,
+testing 3147d9336e. GoatH1 HEAD 6a9a51f56e and LivingFray 18603218f
+are unchanged. No new fork code imported.
+
+Settings → Virtual Reality → Buttons → Desktop Mirror → Menus Only
+(vr.mirror_eye = "off") skips the desktop copy of complete stereo
+gameplay frames. The window may retain its previous picture. Select
+Left Eye or Right Eye for desktop capture. Flat menus and cinematic
+panels retain their existing desktop presentation. The headset still
+submits both images. Compared with LivingFray’s DrawMirror and
+MirrorEye options. Default remains Right Eye.
+
+For an active Zoom Window, crosshairs and zoom-dependent artwork stay
+in the inset. Native magazine meters, ordinary ammo numbers, overlays
+and grenade readouts use the eye HUD. The sight pass handles weapon
+sounds. Normal zoom fallback and disabled readouts keep their gates.
+Physical headset acceptance, independent compositor HUD, finer
+rebinding and 3DoF emulation remain separate from these changes.
+
 ### PC loading effect and adjustable HUD bend 621ac45827
 
 No mainline delta from GoatH1 6a9a51f56e, OpenCE f723d52350 and testing
@@ -1298,13 +1319,13 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `621ac45827` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `1069caa074` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
 | 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
 | 6DoF grenade aiming | Set Tracking → Grenade Aim to Free Hand. Local play uses the free hand’s position and direction at release. Network play sends direction through native facing during wind-up and in-hand states. The host retains the native origin. Invalid poses, blocked reach and occupied hands keep normal aim. Network timing needs live validation. |
-| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Aim placement uses HUD Depth. Weapon placement projects a tracked sight from each eye independently. Aim and Sights exposes pistol, sniper and rocket placement. Physical alignment remains open. |
+| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps the sight artwork and leaves ammunition, grenades and general HUD to the eyes. Aim placement uses HUD Depth. Weapon placement projects a tracked sight from each eye independently. Aim and Sights exposes pistol, sniper and rocket placement. Physical alignment remains open. |
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. Gesture Tuning sets generic Brace Reach. |
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Set each controller’s minimum speed in Gesture Tuning. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
@@ -1315,7 +1336,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Native mouse targets support optional controller pointing. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |
 | Floating crosshair | Per-eye unzoomed world hit projection with optional depth cap, hide and size control. |
 | Joystick vehicle steering | Native sticks, separate turn and look multipliers, seated head marker and native seat offers. |
-| Desktop mirror | Select the left or right rendered eye under Buttons. |
+| Desktop mirror | Select Left Eye, Right Eye or Menus Only under Buttons. |
 
 Use **Settings → Virtual Reality**. **Hands** controls tracked interactions,
 **Tracking** controls gestures, movement, vehicle rates, crosshair and depth,

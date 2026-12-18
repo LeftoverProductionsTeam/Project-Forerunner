@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Visor readouts and desktop mirror 1069caa074
+
+Latest forerunner.exe, halo.exe and Win64 SHA-256
+757c46655cbd3407d2ee1c4510d9d04e1d52024935e480b183c99e69520b0774.
+Previous/halo.exe and Latest/config.toml hashes unchanged. Menus Only
+label and mirror key present. Vulkan startup and advancing simulation
+passed c0837526 (31.09 s), 941c55ae (31.03 s), 4f916e2b (31.01 s).
+Peak observed system VRAM delta 433 MiB.
+
+32 focused checks passed across OpenXR, MCC anchors, presentation and
+settings. The mirror harness confirms no stereo desktop blit or target
+lookup when disabled and both eyes released after submission. Separate
+temporary Clang test compiled production weapon HUD loops and readout
+gates with simulated tags and draw callbacks. Ordinary statics, meters,
+numbers and overlays reached both eyes. Zoom statics and zoom numbers
+reached the inset. Full fallback and hidden states passed. No measured
+FPS claim or physical headset verification.
+
 ## PC loading fallback and OpenXR curvature 621ac45827
 
 Latest forerunner.exe, halo.exe and Win64 binary SHA-256
