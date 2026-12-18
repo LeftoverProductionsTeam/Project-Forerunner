@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## OpenXR modal UI 52c4c31ff3
+
+Windows64 Latest forerunner.exe and halo.exe matched build SHA-256
+`545eb08ae1e721300dfed96434a991ae89ad05c7d31e423f7df0de7cd716e200`.
+Previous/halo.exe and Latest/config.toml hashes were unchanged. Guarded
+Vulkan desktop load and simulation checks passed on MegaWorld supply
+(c0837526), restored Zombie Apocalypse (941c55ae) and enhanced kit
+(4f916e2b). Peak observed desktop VRAM delta was 438 MiB.
+
+214 tests passed across test_openxr_input, test_openxr_render and
+test_settings_sections. The simulated overlay case exercised 12 transitions
+to the menu layer and back to stereo with two retained MSAA textures.
+Removing the Guide condition fails this regression. This checks routing.
+Verify actual panel contents, pointer focus, HUD visibility and comfort in
+the headset. No headset timing or FPS gain measured.
+
 ## PC imports, VR scope and network throw direction 5e2dd95239
 
 Latest Windows64 forerunner.exe and halo.exe matched build SHA-256
