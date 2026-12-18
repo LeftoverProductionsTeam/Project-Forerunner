@@ -54,7 +54,7 @@ enum xr_action
 static struct
 {
 	HMODULE loader;
-	int attempted, prepared, running, unavailable, frame_begun, views_valid;
+	int attempted, prepared, running, unavailable, frame_begun, views_valid, rotation_only;
 	XrInstance instance;
 	XrSystemId system;
 	XrSession session;
@@ -786,6 +786,32 @@ int vr_openxr_input_read(struct vr_openxr_frame *frame)
 	return 1;
 }
 
+/* Remove common motion only in the game snapshot. The compositor still
+ * receives the runtime's original poses. Keep rolled IPD and hand offsets. */
+static void openxr_rotation_only(struct vr_openxr_frame *frame, int *previous, unsigned int *serial, int enabled)
+{
+	if (*previous != enabled)
+	{
+		*previous = enabled;
+		++*serial;
+	}
+	frame->reference_serial = *serial;
+	if (!enabled || !frame->eye[0].valid || !frame->eye[1].valid) return;
+	frame->floor_space = 0;
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		float center = .5f * (frame->eye[0].position[axis] + frame->eye[1].position[axis]);
+		float half = .5f * (frame->eye[1].position[axis] - frame->eye[0].position[axis]);
+		frame->eye[0].position[axis] = -half;
+		frame->eye[1].position[axis] = half;
+		for (int hand = 0; hand < 2; ++hand)
+		{
+			if (frame->hand[hand].grip.valid) frame->hand[hand].grip.position[axis] -= center;
+			if (frame->hand[hand].aim.valid) frame->hand[hand].aim.position[axis] -= center;
+		}
+	}
+}
+
 int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 {
 	XrEventDataBuffer event = { XR_TYPE_EVENT_DATA_BUFFER };
@@ -876,7 +902,6 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 		vr.reference_serial++;
 		vr.space_change_pending = 0;
 	}
-	frame->reference_serial = vr.reference_serial;
 	frame->floor_space = vr.tracking_space == XR_REFERENCE_SPACE_TYPE_STAGE;
 	frame->sample_time = vr.frame.predictedDisplayTime;
 	vr.views_valid = 0;
@@ -913,6 +938,7 @@ int vr_openxr_frame_begin(struct vr_openxr_frame *frame)
 	}
 	frame->should_render = vr.frame.shouldRender && vr.views_valid;
 	input_read(frame, 1);
+	openxr_rotation_only(frame, &vr.rotation_only, &vr.reference_serial, !strcmp(config_string("vr.aim"), "gamepad_3dof"));
 	vr.input = *frame;
 	vr.input_ticks = GetTickCount64();
 	return 1;
@@ -1182,7 +1208,8 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		float width = (float)config_real("vr.menu_width");
 		menu.size.width = width >= 1.f && width <= 2.f ? width : 1.5f;
 		int curved = mode == _vr_layer_menu && vr.cylinder && config_boolean("vr.curved_menu");
-		if (vr.views_valid && mode == _vr_layer_menu)
+		/* Fit cinematic subtitles inside both eyes too. */
+		if (vr.views_valid)
 			menu.size.width = openxr_panel_width(menu.size.width, -menu.pose.position.z, menu_aspect, vr.views, curved);
 		menu.size.height = menu.size.width / menu_aspect;
 		layer = (const XrCompositionLayerBaseHeader *)&menu;

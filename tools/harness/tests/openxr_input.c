@@ -11,6 +11,7 @@ typedef unsigned long DWORD;
 static struct vr_openxr_frame input;
 static BOOL connected = TRUE;
 static char const *talk = "off", *voice = "push_to_talk";
+static int aim_reads;
 static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*turn_mode="snap";
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
@@ -60,7 +61,7 @@ static char const *config_string(char const *name)
  if(!strcmp(name,"vr.height"))return height_mode;
  if(!strcmp(name,"vr.push_to_talk"))return talk;
  if(!strcmp(name,"audio.voice_chat"))return voice;
- if(!strcmp(name,"vr.aim"))return aim_mode;
+ if(!strcmp(name,"vr.aim")){aim_reads++;return aim_mode;}
  if(!strcmp(name,"vr.dominant_hand"))return dominant;
  if(!strcmp(name,"vr.swap_sticks"))return swap_sticks;
  if(!strcmp(name,"vr.turn"))return turn_mode;
@@ -770,6 +771,33 @@ int main(int argc, char **argv)
   input.hand[0].buttons=0;input.hand[0].squeeze=0;openxr_gamepad_read(&pad,FALSE);
   input.hand[0].trigger=1;openxr_gamepad_read(&pad,FALSE);
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER]==255,"new weapon hand failed");return 0;
+ }
+ if(!strcmp(case_name,"rotation-only")){
+  int previous=0;unsigned int serial=7;
+  input.floor_space=input.eye[0].valid=input.eye[1].valid=1;
+  input.hand[0].grip.valid=input.hand[1].aim.valid=1;
+  input.fov[0][1]=.8f;
+  for(int i=0;i<3;i++){
+   input.eye[0].position[i]=i+.98f;input.eye[1].position[i]=i+1.02f;
+   input.hand[0].grip.position[i]=i+.75f;input.hand[1].aim.position[i]=i+1.25f;
+  }
+  struct vr_openxr_frame original=input;
+  openxr_rotation_only(&input,&previous,&serial,1);
+  CHECK(serial==8&&input.reference_serial==8&&!input.floor_space&&input.fov[0][1]==.8f,"3DOF transition");
+  for(int i=0;i<3;i++){
+   CHECK(fabsf(input.eye[0].position[i]+.02f)<1e-5f&&fabsf(input.eye[1].position[i]-.02f)<1e-5f,"rolled eye separation");
+   CHECK(fabsf(input.hand[0].grip.position[i]+.25f)<1e-5f&&fabsf(input.hand[1].aim.position[i]-.25f)<1e-5f,"hand offsets");
+  }
+  input=original;input.eye[1].valid=0;openxr_rotation_only(&input,&previous,&serial,1);
+  CHECK(serial==8&&!input.eye[1].valid&&input.eye[0].position[0]==.98f,"lost eye");
+  input=original;openxr_rotation_only(&input,&previous,&serial,0);
+  CHECK(serial==9&&input.floor_space&&input.eye[0].position[0]==.98f,"room tracking restored");
+  for(int i=0;i<2;i++){
+   aim_mode=i?"gamepad_3dof":"controller";aim_reads=0;
+   openxr_gamepad_read(&pad,FALSE);openxr_gamepad_read(&pad,FALSE);
+   CHECK(aim_reads==2,"repeated aim lookup");
+  }
+  return 0;
  }
  if(!strcmp(case_name,"vehicle-look")){
   real_euler_angles2d delta={1,-1};vr_render_vehicle_look(&delta);

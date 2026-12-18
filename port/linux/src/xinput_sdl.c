@@ -2822,18 +2822,22 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 	return result;
 }
 
-int vr_openxr_weapon_hand(void)
+static int openxr_weapon_hand(BOOL controller)
 {
-	if (strcmp(config_string("vr.aim"), "controller")) return 1;
+	if (!controller) return 1;
 	return (strcmp(config_string("vr.dominant_hand"), "left") != 0) ^
 		(config_boolean("vr.hand_swap") && SDL_GetAtomicInt(&openxr_exchanged));
 }
 
-static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus)
+int vr_openxr_weapon_hand(void)
 {
-	int support = 1 - vr_openxr_weapon_hand();
+	return openxr_weapon_hand(!strcmp(config_string("vr.aim"), "controller"));
+}
+
+static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus, BOOL controller)
+{
 	float squared = 0.f;
-	if (!config_boolean("vr.hand_swap") || strcmp(config_string("vr.aim"), "controller"))
+	if (!controller || !config_boolean("vr.hand_swap"))
 	{
 		SDL_SetAtomicInt(&openxr_exchanged, 0);
 		openxr_swap_armed = FALSE;
@@ -2853,6 +2857,7 @@ static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus)
 	}
 	if (!openxr_swap_armed) return;
 	openxr_swap_armed = FALSE;
+	int support = 1 - openxr_weapon_hand(controller);
 	if (frame->hand[1 - support].buttons || frame->hand[support].buttons != _vr_button_stick ||
 		!(frame->hand[support].squeeze > .6f)) return;
 	if (!strcmp(config_string("audio.voice_chat"), "push_to_talk"))
@@ -2872,11 +2877,17 @@ static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus)
 		SDL_SetAtomicInt(&openxr_exchanged, !SDL_GetAtomicInt(&openxr_exchanged));
 }
 
+static int openxr_turn_hand(BOOL controller, int weapon_hand)
+{
+	if (!controller) return 1;
+	char const *swap = config_string("vr.swap_sticks");
+	return !strcmp(swap, "yes") || (weapon_hand == 0 && strcmp(swap, "no")) ? 0 : 1;
+}
+
 int vr_openxr_turn_hand(void)
 {
-	char const *swap = config_string("vr.swap_sticks");
-	return !strcmp(config_string("vr.aim"), "controller") &&
-		(!strcmp(swap, "yes") || (vr_openxr_weapon_hand() == 0 && strcmp(swap, "no"))) ? 0 : 1;
+	BOOL controller = !strcmp(config_string("vr.aim"), "controller");
+	return openxr_turn_hand(controller, openxr_weapon_hand(controller));
 }
 
 static SHORT openxr_stick(float value)
@@ -2927,18 +2938,19 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		openxr_layout_wait = TRUE;
 		return TRUE;
 	}
+	BOOL controller = !strcmp(config_string("vr.aim"), "controller");
 	memset(&xr, 0, sizeof(xr));
 	left = frame.hand[0].buttons;
 	right = frame.hand[1].buttons;
 	if (!openxr_layout_known || openxr_layout_wait || openxr_layout_reference != frame.reference_serial)
 		openxr_swap_armed = FALSE;
 	else
-		openxr_handover(&frame, menus);
-	weapon_hand = menus ? 1 : vr_openxr_weapon_hand();
-	turn_hand = menus ? 1 : vr_openxr_turn_hand();
-	grab = !menus && !strcmp(config_string("vr.aim"), "controller") &&
+		openxr_handover(&frame, menus, controller);
+	weapon_hand = menus ? 1 : openxr_weapon_hand(controller);
+	turn_hand = menus ? 1 : openxr_turn_hand(controller, weapon_hand);
+	grab = !menus && controller &&
 		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters") || config_boolean("vr.world_grip"));
-	support = !menus && !strcmp(config_string("vr.aim"), "controller") &&
+	support = !menus && controller &&
 		(config_boolean("vr.two_handed") || config_boolean("vr.manual_reload"));
 	if (!menus)
 	{
@@ -3024,7 +3036,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	}
 	if (!pause_combo && (menus || frame.should_render))
 	{
-		if (!menus && !strcmp(config_string("vr.aim"), "controller"))
+		if (!menus && controller)
 		{
 			unsigned int actions = vr_openxr_face_actions(&frame);
 			merge_button(&xr, XINPUT_GAMEPAD_A, actions & _vr_face_jump);
