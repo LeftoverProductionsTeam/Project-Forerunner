@@ -5,6 +5,18 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC integration on 2026-12-17
+
+Forerunner `d993ad426b` follows the PC changes below. Upstream authors
+retain their original licenses. The runtime uses its existing GPLv3 and
+AGPLv3 notices. [Focused checks](TEST_EVIDENCE.md#pc-upstream-integration-d993ad426b).
+
+| Source inspected | Integrated behavior | Compatibility boundary |
+| --- | --- | --- |
+| [ChupathingyCE main](https://github.com/ChupathingyCE/chupathingyce/tree/6806129f0700d2e3f0e14abd8498e4b004015f99), GPL-3.0-or-later | Carlos Pérez `e0e5d6f424` spaces out repeated server map lookups. Forerunner rotates through long lists. Milenko `9b1b3c7a90` makes D3D11 partial DDS chains writable, `76d3a14030` invalidates a reusable cache slot before the first write and covers interrupted copies, `d4a8d51591` guards vertical teleport facing, `53300493de` releases dropped weapon triggers, `5b047b7f5c` releases stale relayed fire. | The local renderer has a dedicated D3D11 flag. Native distributed clients opt into the existing ten-tick silence interval. No packet layout change. Forerunner already reads multiple King hills and has additional Conquest state checks. |
+| [OpenCE main](https://github.com/OpenCommunityEdition/OpenCE/tree/f723d523507448e7d44018ddec6c44e8d8a060fd), AGPL-3.0 | biu788 `efe2ee683b` uses world depth for free, structure-colliding particles emitted by a first-person weapon when legs are visible. This keeps casings from drawing through legs. | The co-op body target fix in `997c42b190` already exists in Forerunner's regional camera. The Modern shadow warmup in `d16b99f1c7` depends on OpenCE's material and program preparation passes. The existing Forerunner shader queue remains in use. |
+| [OpenH1/GoatH1 master](https://github.com/OpenH1/goath1/tree/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c), AGPL-3.0 | Tip unchanged. Adapted Paul Hontz `e4c22bac88` to read matching 2D DXT resources directly into owned storage. Forerunner also handles 128-byte padding and retains CPU lighting mip tails. | Native swizzling remains for nonmatching layouts. The separate `a50-fps-dip` change `237e4bdd31` relies on the LT2 stream backend and checkpoint screenshot worker. No transplant of that renderer or untested claim about PT stalls. |
+
 ### PC source comparison at 5298634eef
 
 Current scope is PC desktop, PC OpenXR and PC hosts. Compared public

@@ -1,5 +1,48 @@
 # Forerunner test evidence
 
+## PC upstream integration d993ad426b
+
+Windows x64 built and installed via `Latest/Build Latest.bat --no-pause`
+with `FORERUNNER_SMOKE_RENDERER=d3d11`. Both `Latest/forerunner.exe`
+and `Latest/halo.exe` matched `build/windows64/halo.exe` at SHA-256
+`047af4dcb8c64b9022b1724d13cc6aacd890fbac76bfa1e0efe91ebc623bab80`.
+The hashes of `Latest/config.toml` and `Previous/halo.exe` were unchanged.
+
+The guarded map checks confirmed Direct3D 11 on a GeForce RTX 4070 Ti,
+640 × 480, hidden, 30 FPS cap. All three reached the simulation check and
+exited normally. Times include the requested observation interval.
+
+| Installed map | Map / mode SHA-256 prefixes | Elapsed |
+| --- | --- | ---: |
+| megaworld_19_extraction_supply | c0837526 / 3ebc17a6 | 31.01 s |
+| zombie_apocalypse_restored | 941c55ae / 10ff8461 | 30.91 s |
+| zombie_apocalypse_enhanced_kit | 4f916e2b / 710d7ada | 30.86 s |
+
+66 focused checks passed across `test_cache_copy_header`, `test_online_games_list`,
+`test_input_stall_latched`, `test_mcc_bgfx_textures`, `test_queue_reset`,
+`test_water_mips`, `test_mcc_native_smoke`, `test_map_approval` and
+`test_join_reasons`. Coverage includes interrupted copy recovery, a 64-name
+browser rotation and trigger release after relay silence with one-shot controls
+preserved. These checks cover local behavior. Live network loss, in-headset
+rendering, sustained frame pacing and visual comparisons remain separate.
+
+Compared the allocation and packing blocks of `mcc_texture_prepare` in
+`fd4c10f2d8` and `d993ad426b` with the real `mcc_bitmap_pack` in a temporary
+Win64 clang -O2 harness. For each format, a 1024 × 1024 2D in-memory chain
+with 11 levels matched byte for byte through the final 128-byte alignment.
+Measured source copy, materialization and free with QueryPerformanceCounter.
+After two warmup batches per path, the harness alternated order for 19 batches
+per path, four chains per batch. Times below are microseconds per chain.
+
+| Format | Old median | New median | Old slowest batch per chain | New slowest batch per chain |
+| --- | ---: | ---: | ---: | ---: |
+| DXT1 | 25.60 | 10.50 | 58.10 | 14.60 |
+| DXT3 | 335.35 | 163.85 | 398.65 | 177.60 |
+| DXT5 | 340.80 | 170.20 | 387.77 | 221.72 |
+
+Eligible textures now need one allocation instead of two. This isolated CPU
+measurement excludes disk reads, GPU uploads and gameplay frame time.
+
 ## PC texture binding and Guide performance, cfa90ebdc
 
 Windows x64. Compared the previously installed SHA-256
