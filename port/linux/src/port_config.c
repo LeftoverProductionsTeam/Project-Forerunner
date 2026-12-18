@@ -1019,6 +1019,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Width of the menu and cinematic panel in metres, 1 to 2." },
 	{ "vr.melee_hand", _config_string, "\"dominant\"", "HALO_VR_MELEE_HAND", _environment_value, _platform_desktop,
 		"Motion melee uses the dominant grip by default. Either permits the free grip when unoccupied." },
+	{ "vr.tracked_scope", _config_boolean, "false", "HALO_VR_TRACKED_SCOPE", _environment_value, _platform_desktop,
+		"With Zoom Window enabled, place the image at the tracked weapon sight instead of on the aim ray." },
 	{ "vr.scope_window", _config_boolean, "false", "HALO_VR_SCOPE_WINDOW", _environment_value, _platform_desktop,
 		"Experimental: draw native zoom in an inset over both eyes. Adds one scene pass while zoomed." },
 	{ "vr.movement", _config_string, "\"head\"", "HALO_VR_MOVEMENT", _environment_value, _platform_desktop,

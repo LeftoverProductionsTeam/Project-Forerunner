@@ -166,6 +166,7 @@ static struct {BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,sn
  float melee_world[3],melee_relative[3];
  boolean hud_drawing,hud_curved;
  float hud_centre[2],hud_inverse_width,hud_bend,hud_disparity;
+ real_point3d scope_hand;
 } stereo;
 static long now;
 static long game_time_get(void){return now;}
@@ -818,11 +819,32 @@ int main(int argc, char **argv)
  if(!strcmp(case_name,"hud-fit")) {
   real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
   float symmetric[4]={-tanf(.8f),tanf(.8f),tanf(.8f),-tanf(.8f)},box[4],projection[2][4];
-  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,.60f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
    fabsf(box[2]/box[3]-1.6f)<.0001f,"scope projection or aspect");
   float original=box[2];scope_size=1.5;
-  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
-  CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,0.f,box),"offscreen scope clamped into view");
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,.60f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
+  CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,0.f,.60f,box),"offscreen scope clamped into view");
+  {
+   real_point3d hand={.4f/METRES_PER_WORLD_UNIT,0,0},lens,mirror;
+   struct render_camera view={0};view.forward=gaze;view.up=up;
+   float l[4],r[4];scope_size=1.f;
+   scope_lens_position("sniper rifle",&hand,&gaze,&up,FALSE,&lens);
+   CHECK(fabsf(lens.x*METRES_PER_WORLD_UNIT-.50f)<.001f,"sniper lens offset");
+   view.position.y=.032f/METRES_PER_WORLD_UNIT;
+   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,l),"left lens");
+   view.position.y=-view.position.y;
+   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,r),"right lens");
+   CHECK(l[0]>r[0]&&fabsf((l[0]-r[0])*2*symmetric[1]-.128f)<.0001f&&l[1]==r[1],"lens disparity");
+   lens.x*=2.f;
+   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,r)&&fabsf(2*r[2]-l[2])<.0001f,"lens size at distance");
+   lens.x=0;
+   CHECK(!tracked_scope_rect(&lens,&view,symmetric,1.6f,r),"lens behind near limit");
+   scope_lens_position("rocket launcher",&hand,&gaze,&up,FALSE,&lens);
+   scope_lens_position("rocket launcher",&hand,&gaze,&up,TRUE,&mirror);
+   CHECK(lens.y!=0&&lens.y==-mirror.y,"left-hand launcher");
+   scope_lens_position("pistol",&hand,&gaze,&up,FALSE,&lens);
+   CHECK(fabsf(lens.z*METRES_PER_WORLD_UNIT-.065f)<.0001f,"pistol height");
+  }
   float transform[2][4], ray[2][2];
   stereo.hud_curved=TRUE;
   CHECK(!vr_render_hud_curved(),"world reticle curved outside HUD");
@@ -868,8 +890,8 @@ int main(int argc, char **argv)
    frame.eye[0].position[0]=-.032f;frame.eye[1].position[0]=.032f;
    panel_depth=2;
    float shift=hud_convergence(&frame), lbox[4],rbox[4];
-   CHECK(shift>0 && scope_rect(&gaze,&gaze,&up,symmetric,1.6f,shift,lbox) &&
-    scope_rect(&gaze,&gaze,&up,symmetric,1.6f,-shift,rbox) &&
+   CHECK(shift>0 && scope_rect(&gaze,&gaze,&up,symmetric,1.6f,shift,.60f,lbox) &&
+    scope_rect(&gaze,&gaze,&up,symmetric,1.6f,-shift,.60f,rbox) &&
     fabsf((lbox[0]-rbox[0])*tanf(.8f)-shift)<.00001f && lbox[1]==rbox[1],
     "scope convergence or vertical alignment mismatch");
    CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
