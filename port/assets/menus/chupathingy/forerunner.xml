@@ -518,6 +518,7 @@
 		<child widget="forerunner/vr/snap_turn_angle" x="60" y="287" />
 		<child widget="forerunner/vr/height" x="60" y="314" />
 		<child widget="forerunner/vr/bind" x="60" y="341" />
+		<child widget="forerunner/vr/calibrate" x="336" y="341" />
 		<child widget="forerunner/vr/more" x="60" y="368" />
 		<child widget="forerunner/vr/comfort" x="336" y="368" />
 		<child widget="forerunner/vr/menu_pointer" x="60" y="400" />
@@ -539,6 +540,132 @@
 		<child widget="forerunner/vr/melee_hand" x="60" y="395" />
 		<child widget="forerunner/vr/save" x="60" y="426" />
 		<child widget="forerunner/vr/cancel" x="336" y="426" />
+	</widget>
+	<widget name="forerunner/vr/calibrate" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="AIM AND SIGHTS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="forerunner/vr/calibration/screen" />
+		<on event="start" open="forerunner/vr/calibration/screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/vr/calibration/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<on event="b" back="true" />
+		<on event="back" back="true" />
+		<child widget="forerunner/vr/calibration/title" x="60" y="5" />
+		<child widget="forerunner/vr/calibration/description" x="60" y="41" />
+		<child widget="forerunner/vr/calibration/settings" />
+	</widget>
+	<widget name="forerunner/vr/calibration/title" type="text" width="520" height="35" text="AIM AND SIGHTS" font="ui\large_ui" color="#FFE3F4F6" />
+	<widget name="forerunner/vr/calibration/description" type="text" width="520" height="24" text="Weapon zoom offsets in cm. Right mirrors for left-handed aim." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/calibration/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="forerunner/vr/hip_smoothing" x="60" y="98" />
+		<child widget="forerunner/vr/second_zoom_smoothing" x="60" y="125" />
+		<child widget="forerunner/vr/swap_distance" x="60" y="152" />
+		<child widget="forerunner/vr/pistol_forward" x="60" y="179" />
+		<child widget="forerunner/vr/pistol_up" x="60" y="206" />
+		<child widget="forerunner/vr/pistol_right" x="60" y="233" />
+		<child widget="forerunner/vr/sniper_forward" x="60" y="260" />
+		<child widget="forerunner/vr/sniper_up" x="60" y="287" />
+		<child widget="forerunner/vr/sniper_right" x="60" y="314" />
+		<child widget="forerunner/vr/rocket_forward" x="60" y="341" />
+		<child widget="forerunner/vr/rocket_up" x="60" y="368" />
+		<child widget="forerunner/vr/rocket_right" x="60" y="395" />
+		<child widget="forerunner/vr/save" x="60" y="426" />
+		<child widget="forerunner/vr/cancel" x="336" y="426" />
+	</widget>
+	<widget name="forerunner/vr/hip_smoothing" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/hip_smoothing/label" />
+		<child widget="forerunner/vr/hip_smoothing/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/hip_smoothing/label" type="text" controller="1" width="290" height="24" text="UNZOOMED SMOOTHING" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/hip_smoothing/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|LIGHT|MEDIUM|HIGH|KEEP SAVED" setting="vr.hip_smoothing" values="0.0|20.0|40.0|70.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/second_zoom_smoothing" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/second_zoom_smoothing/label" />
+		<child widget="forerunner/vr/second_zoom_smoothing/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/second_zoom_smoothing/label" type="text" controller="1" width="290" height="24" text="SECOND ZOOM" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/second_zoom_smoothing/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="MATCH FIRST|OFF|LIGHT|MEDIUM|HIGH|KEEP SAVED" setting="vr.second_zoom_smoothing" values="-1.0|0.0|20.0|40.0|70.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/swap_distance" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/swap_distance/label" />
+		<child widget="forerunner/vr/swap_distance/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/swap_distance/label" type="text" controller="1" width="290" height="24" text="HAND SWAP RANGE" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/swap_distance/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="10 CM|15 CM|20 CM|25 CM|30 CM|35 CM|40 CM|KEEP SAVED" setting="vr.swap_distance" values="0.10|0.15|0.20|0.25|0.30|0.35|0.40|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/pistol_forward" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/pistol_forward/label" />
+		<child widget="forerunner/vr/pistol_forward/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/pistol_forward/label" type="text" controller="1" width="290" height="24" text="PISTOL FORWARD" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/pistol_forward/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.pistol_forward" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/pistol_up" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/pistol_up/label" />
+		<child widget="forerunner/vr/pistol_up/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/pistol_up/label" type="text" controller="1" width="290" height="24" text="PISTOL UP" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/pistol_up/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.pistol_up" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/pistol_right" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/pistol_right/label" />
+		<child widget="forerunner/vr/pistol_right/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/pistol_right/label" type="text" controller="1" width="290" height="24" text="PISTOL RIGHT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/pistol_right/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.pistol_right" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/sniper_forward" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/sniper_forward/label" />
+		<child widget="forerunner/vr/sniper_forward/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/sniper_forward/label" type="text" controller="1" width="290" height="24" text="SNIPER FORWARD" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/sniper_forward/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.sniper_forward" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/sniper_up" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/sniper_up/label" />
+		<child widget="forerunner/vr/sniper_up/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/sniper_up/label" type="text" controller="1" width="290" height="24" text="SNIPER UP" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/sniper_up/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.sniper_up" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/sniper_right" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/sniper_right/label" />
+		<child widget="forerunner/vr/sniper_right/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/sniper_right/label" type="text" controller="1" width="290" height="24" text="SNIPER RIGHT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/sniper_right/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.sniper_right" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/rocket_forward" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/rocket_forward/label" />
+		<child widget="forerunner/vr/rocket_forward/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/rocket_forward/label" type="text" controller="1" width="290" height="24" text="ROCKET FORWARD" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/rocket_forward/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.rocket_forward" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/rocket_up" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/rocket_up/label" />
+		<child widget="forerunner/vr/rocket_up/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/rocket_up/label" type="text" controller="1" width="290" height="24" text="ROCKET UP" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/rocket_up/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.rocket_up" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/rocket_right" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/rocket_right/label" />
+		<child widget="forerunner/vr/rocket_right/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/rocket_right/label" type="text" controller="1" width="290" height="24" text="ROCKET RIGHT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/rocket_right/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|DEFAULT|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.rocket_right" values="-10.0|-9.0|-8.0|-7.0|-6.0|-5.0|-4.0|-3.0|-2.0|-1.0|0.0|1.0|2.0|3.0|4.0|5.0|6.0|7.0|8.0|9.0|10.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/bind" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="BUTTONS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
 		<on event="a" open="forerunner/vr/bindings/screen" />

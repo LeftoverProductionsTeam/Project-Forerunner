@@ -49,7 +49,8 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     settings = set()
     assert widgets["forerunner/vr/comfort"].find("on[@event='a']").get("open") == "forerunner/vr/controls/screen"
     assert widgets["forerunner/vr/bind"].find("on[@event='a']").get("open") == "forerunner/vr/bindings/screen"
-    for base in ("forerunner/vr/", "forerunner/vr/hands/", "forerunner/vr/controls/", "forerunner/vr/bindings/"):
+    assert widgets["forerunner/vr/calibrate"].find("on[@event='a']").get("open") == "forerunner/vr/calibration/screen"
+    for base in ("forerunner/vr/", "forerunner/vr/calibration/", "forerunner/vr/hands/", "forerunner/vr/controls/", "forerunner/vr/bindings/"):
         assert widgets[base+"screen"].find(f"child[@widget='{base}settings']") is not None
         rows = widgets[base+"settings"].findall("child")
         assert [row.get("widget") for row in rows[-2:]] == ["forerunner/vr/save", "forerunner/vr/cancel"]
@@ -59,7 +60,7 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
                 assert int(row.get("x")) + int(item.get("width")) <= int(following.get("x"))
             else:
                 assert int(row.get("y")) + int(item.get("height")) <= int(following.get("y"))
-            if item.get("name") in ("forerunner/vr/more", "forerunner/vr/comfort", "forerunner/vr/bind"):
+            if item.get("name") in ("forerunner/vr/more", "forerunner/vr/comfort", "forerunner/vr/bind", "forerunner/vr/calibrate"):
                 continue
             position = item.findall("child")[1]
             spinner = widgets[position.get("widget")]

@@ -2859,7 +2859,9 @@ static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus)
 		float d = frame->hand[0].grip.position[axis] - frame->hand[1].grip.position[axis];
 		squared += d * d;
 	}
-	if (squared < .20f * .20f)
+	float distance = (float)config_real("vr.swap_distance");
+	if (!(distance >= .10f && distance <= .40f)) distance = .20f;
+	if (squared < distance * distance)
 		SDL_SetAtomicInt(&openxr_exchanged, !SDL_GetAtomicInt(&openxr_exchanged));
 }
 

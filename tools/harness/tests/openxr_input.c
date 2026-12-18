@@ -68,6 +68,7 @@ static char const *config_string(char const *name)
  if(!strcmp(name,"vr.weapon_offset"))return "0.15,-0.22,0.30";
  CHECK(FALSE,"unknown setting %s",name);return "";
 }
+static double config_real(char const *name);
 #include "under_test.inc"
 
 /* Bounded native world/math adapters; actual role selection, convergence,
@@ -163,6 +164,8 @@ static struct {BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,sn
 	unsigned int zoom_reference;
 	real_vector3d zoom_direction;
 	boolean zoom_braced;
+ short filter_zoom_level;
+ float filter_ms;
 	int64_t melee_sample_time;long melee_unit,melee_weapon,melee_press_tick;
  unsigned int melee_reference;int melee_hand,melee_fast_samples;BOOL melee_latched;
  float melee_world[3],melee_relative[3];
@@ -188,7 +191,14 @@ static int player_control_get_zoom_level(int slot){return zoom_level;}
 static double zoom_ms;
 static double panel_depth,scope_size=1.;
 static double crouch_drop=.35;
+static double hip_ms,second_ms=-1,swap_distance=.20,offset_test;
 static double config_real(char const *name){
+ if(!strcmp(name,"vr.swap_distance"))return swap_distance;
+ if(!strcmp(name,"vr.hip_smoothing"))return hip_ms;
+ if(!strcmp(name,"vr.second_zoom_smoothing"))return second_ms;
+ if(!strcmp(name,"vr.pistol_forward"))return offset_test;
+ if(!strcmp(name,"vr.pistol_up"))return -offset_test;
+ if(!strcmp(name,"vr.pistol_right"))return 2*offset_test;
  if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
  if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
  if(!strcmp(name,"vr.scope_size"))return scope_size;
@@ -715,7 +725,10 @@ int main(int argc, char **argv)
   talk="off";input.hand[0].buttons=0;openxr_gamepad_read(&pad,FALSE);
   input.hand[0].grip.position[0]=.45f;input.hand[0].buttons=_vr_button_stick;input.hand[0].squeeze=1;
   openxr_gamepad_read(&pad,FALSE);CHECK(vr_openxr_weapon_hand()==1,"swapped too far away");
-  input.hand[0].buttons=0;input.hand[0].grip.position[0]=.14f;
+  input.hand[0].buttons=0;input.hand[0].grip.position[0]=.14f;swap_distance=.10;
+  openxr_gamepad_read(&pad,FALSE);input.hand[0].buttons=_vr_button_stick;openxr_gamepad_read(&pad,FALSE);
+  CHECK(vr_openxr_weapon_hand()==1,"short hand swap range ignored");
+  swap_distance=.20;input.hand[0].buttons=0;
   openxr_gamepad_read(&pad,FALSE);input.hand[0].buttons=_vr_button_stick;openxr_gamepad_read(&pad,FALSE);
   CHECK(vr_openxr_weapon_hand()==0&&openxr_layout_wait&&!pad.wButtons,"handover click leaked");
   input.hand[0].buttons=0;input.hand[0].squeeze=0;openxr_gamepad_read(&pad,FALSE);
@@ -848,6 +861,15 @@ int main(int argc, char **argv)
    CHECK(lens.y!=0&&lens.y==-mirror.y,"left-hand launcher");
    scope_lens_position("pistol",&hand,&gaze,&up,FALSE,&lens);
    CHECK(fabsf(lens.z*METRES_PER_WORLD_UNIT-.065f)<.0001f,"pistol height");
+   offset_test=3;
+   scope_lens_position("pistol",&hand,&gaze,&up,FALSE,&lens);
+   scope_lens_position("pistol",&hand,&gaze,&up,TRUE,&mirror);
+   CHECK(fabsf(lens.x*METRES_PER_WORLD_UNIT-.47f)<.0001f&&fabsf(lens.z*METRES_PER_WORLD_UNIT-.035f)<.0001f&&
+    fabsf(lens.y*METRES_PER_WORLD_UNIT+.06f)<.0001f&&lens.y==-mirror.y,"sight offset or mirroring");
+   scope_lens_position("sniper rifle",&hand,&gaze,&up,TRUE,&lens);
+   CHECK(fabsf(lens.x*METRES_PER_WORLD_UNIT-.50f)<.0001f&&!lens.y,"offset leaked to sniper");
+   offset_test=NAN;scope_lens_position("pistol",&hand,&gaze,&up,FALSE,&lens);
+   CHECK(fabsf(lens.z*METRES_PER_WORLD_UNIT-.065f)<.0001f,"invalid adjustment accepted");
   }
   float transform[2][4], ray[2][2];
   stereo.hud_curved=TRUE;
@@ -978,7 +1000,18 @@ int main(int argc, char **argv)
    zoom_level=NONE;controller_zoom_direction(&input,&unit,v,TRUE);
    CHECK(!stereo.zoom_time,"zoom release kept history");
    zoom_level=0;zoom_ms=0;controller_zoom_direction(&input,&unit,v,TRUE);
-   CHECK(!stereo.zoom_time,"disabled filter retained history");return 0;
+   CHECK(!stereo.zoom_time,"disabled filter retained history");
+   hip_ms=40;zoom_level=NONE;v[0]=0;v[2]=-1;
+   controller_zoom_direction(&input,&unit,v,TRUE);
+   input.sample_time+=20000000;v[0]=.1f;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(v[0]>.038f&&v[0]<.041f,"unzoomed aim ignored");
+   input.sample_time+=20000000;zoom_level=1;zoom_ms=40;v[0]=.1f;
+   controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(v[0]==.1f&&stereo.filter_ms==40,"zoom transition inherited stale aim");
+   second_ms=70;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(stereo.filter_ms==70,"second zoom override ignored");
+   second_ms=0;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(!stereo.zoom_time,"second zoom off ignored");return 0;
   }
   if(!strcmp(scenario,"relative")){
    movement="left";input.eye[0].valid=input.eye[1].valid=TRUE;input.hand[0].aim.orientation[1]=input.hand[0].aim.orientation[3]=.70710678f;

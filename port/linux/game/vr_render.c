@@ -73,6 +73,8 @@ static struct
 	unsigned int zoom_reference;
 	real_vector3d zoom_direction;
 	boolean zoom_braced;
+	short filter_zoom_level;
+	real filter_ms;
 	boolean aim_synced;
 	boolean snap_armed;
 	long aim_unit;
@@ -726,10 +728,16 @@ static void controller_zoom_direction(struct vr_openxr_frame const *frame,
 	real_vector3d direction;
 	real ms, seconds, mix;
 	long weapon;
-	if (player_control_get_zoom_level(0) == NONE || frame->sample_time <= 0 ||
-		!VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT))
+	short zoom = player_control_get_zoom_level(0);
+	if (frame->sample_time <= 0 || !VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT))
 		goto reset;
-	ms = (real)config_real("vr.zoom_smoothing");
+	if (zoom == NONE)
+		ms = (real)config_real("vr.hip_smoothing");
+	else
+	{
+		ms = zoom > 0 ? (real)config_real("vr.second_zoom_smoothing") : -1.f;
+		if (ms == -1.f) ms = (real)config_real("vr.zoom_smoothing");
+	}
 	weapon = unit->unit.weapon_object_indices[unit->unit.current_weapon_index];
 	if (!(ms > 0.f && ms <= 100.f) || weapon == NONE) goto reset;
 	direction.i = rotated[0]; direction.j = rotated[1]; direction.k = rotated[2];
@@ -737,6 +745,7 @@ static void controller_zoom_direction(struct vr_openxr_frame const *frame,
 	seconds = (real)((frame->sample_time - stereo.zoom_time) / 1.e9);
 	if (stereo.zoom_time && seconds >= 0.f && seconds <= .1f &&
 		stereo.zoom_reference == frame->reference_serial && stereo.zoom_weapon == weapon &&
+		stereo.filter_zoom_level == zoom && stereo.filter_ms == ms &&
 		stereo.zoom_braced == stereo.support_held &&
 		dot_product3d(&direction, &stereo.zoom_direction) > .98f)
 	{
@@ -754,6 +763,8 @@ static void controller_zoom_direction(struct vr_openxr_frame const *frame,
 		stereo.zoom_weapon = weapon;
 		stereo.zoom_reference = frame->reference_serial;
 		stereo.zoom_braced = stereo.support_held;
+		stereo.filter_zoom_level = zoom;
+		stereo.filter_ms = ms;
 	}
 	return;
 reset:
@@ -1561,9 +1572,25 @@ static void scope_lens_position(char const *name, real_point3d const *hand, real
 {
 	real advance = .08f, height = .085f, lateral = 0.f;
 	real_vector3d right;
-	if (strstr(name, "pistol")) { advance = .04f; height = .065f; }
-	else if (strstr(name, "sniper")) { advance = .10f; height = .115f; }
-	else if (strstr(name, "rocket")) { advance = .12f; lateral = mirrored ? .08f : -.08f; }
+	static const char *const keys[3][3] = {
+		{ "vr.pistol_forward", "vr.pistol_up", "vr.pistol_right" },
+		{ "vr.sniper_forward", "vr.sniper_up", "vr.sniper_right" },
+		{ "vr.rocket_forward", "vr.rocket_up", "vr.rocket_right" }
+	};
+	int gun = NONE;
+	if (strstr(name, "pistol")) { gun = 0; advance = .04f; height = .065f; }
+	else if (strstr(name, "sniper")) { gun = 1; advance = .10f; height = .115f; }
+	else if (strstr(name, "rocket")) { gun = 2; advance = .12f; lateral = -.08f; }
+	if (gun != NONE)
+	{
+		real *axes[] = { &advance, &height, &lateral };
+		for (int i = 0; i < 3; ++i)
+		{
+			real cm = (real)config_real(keys[gun][i]);
+			if (cm >= -10.f && cm <= 10.f) *axes[i] += .01f * cm;
+		}
+	}
+	if (mirrored) lateral = -lateral;
 	cross_product3d(forward, up, &right);
 	point_from_line3d(hand, forward, advance / METRES_PER_WORLD_UNIT, lens);
 	point_from_line3d(lens, up, height / METRES_PER_WORLD_UNIT, lens);

@@ -157,6 +157,20 @@ int main(int argc, char **argv)
 			!strncmp(file_line("vsync"), "vsync = false\n", 14), "a boolean was not written");
 		return 0;
 	}
+	CASE("lookup")
+	{
+		char name[40];
+		for (index = 0; index < 128; index++)
+		{
+			strcpy(name, "display.vsync");
+			CHECK(config_setting_index(name) == 0, "same buffer, first key");
+			strcpy(name, "server.rotation");
+			CHECK(config_setting_index(name) == 1, "same buffer, second key");
+			strcpy(name, "unknown.setting");
+			CHECK(config_setting_index(name) == -1, "unknown key matched stale entry");
+		}
+		return 0;
+	}
 	/* a run that only answers its command line (a probe's) writes nothing:
 	the value is its own */
 	CASE("answer-only")

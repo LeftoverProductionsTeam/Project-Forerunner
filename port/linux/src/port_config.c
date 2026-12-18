@@ -1007,6 +1007,30 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
 	{ "vr.mirror_eye", _config_string, "\"right\"", "HALO_VR_MIRROR_EYE", _environment_value, _platform_desktop,
 		"Desktop Mirror in VR. Choose from left, right." },
+	{ "vr.hip_smoothing", _config_real, "0.0", "HALO_VR_HIP_SMOOTHING", _environment_value, _platform_desktop,
+		"Unzoomed controller smoothing in milliseconds (0 to 100). Zero disables it." },
+	{ "vr.second_zoom_smoothing", _config_real, "-1.0", "HALO_VR_SECOND_ZOOM_SMOOTHING", _environment_value, _platform_desktop,
+		"Higher zoom smoothing in milliseconds. -1 uses Zoom Smoothing, 0 disables it." },
+	{ "vr.swap_distance", _config_real, "0.20", "HALO_VR_SWAP_DISTANCE", _environment_value, _platform_desktop,
+		"Maximum controller separation in metres for Switch Hands (0.10 to 0.40)." },
+	{ "vr.pistol_forward", _config_real, "0.0", "HALO_VR_PISTOL_FORWARD", _environment_value, _platform_desktop,
+		"Tracked pistol sight adjustment in cm, forward (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.pistol_up", _config_real, "0.0", "HALO_VR_PISTOL_UP", _environment_value, _platform_desktop,
+		"Tracked pistol sight adjustment in cm, up (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.pistol_right", _config_real, "0.0", "HALO_VR_PISTOL_RIGHT", _environment_value, _platform_desktop,
+		"Tracked pistol sight adjustment in cm, right (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.sniper_forward", _config_real, "0.0", "HALO_VR_SNIPER_FORWARD", _environment_value, _platform_desktop,
+		"Tracked sniper sight adjustment in cm, forward (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.sniper_up", _config_real, "0.0", "HALO_VR_SNIPER_UP", _environment_value, _platform_desktop,
+		"Tracked sniper sight adjustment in cm, up (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.sniper_right", _config_real, "0.0", "HALO_VR_SNIPER_RIGHT", _environment_value, _platform_desktop,
+		"Tracked sniper sight adjustment in cm, right (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.rocket_forward", _config_real, "0.0", "HALO_VR_ROCKET_FORWARD", _environment_value, _platform_desktop,
+		"Tracked rocket sight adjustment in cm, forward (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.rocket_up", _config_real, "0.0", "HALO_VR_ROCKET_UP", _environment_value, _platform_desktop,
+		"Tracked rocket sight adjustment in cm, up (-10 to 10). Right mirrors for the left hand." },
+	{ "vr.rocket_right", _config_real, "0.0", "HALO_VR_ROCKET_RIGHT", _environment_value, _platform_desktop,
+		"Tracked rocket sight adjustment in cm, right (-10 to 10). Right mirrors for the left hand." },
 	{ "vr.zoom_smoothing", _config_real, "0.0", "HALO_VR_ZOOM_SMOOTHING", _environment_value, _platform_desktop,
 		"Controller aim smoothing while zoomed in milliseconds (0 to 100). Zero disables it." },
 	{ "vr.scope_size", _config_real, "1.0", "HALO_VR_SCOPE_SIZE", _environment_value, _platform_desktop,
@@ -4756,18 +4780,6 @@ static void config_set_from_file(struct config_value *value, const struct config
 keep a setting watch this, to read it again */
 static volatile unsigned long config_change_count;
 
-/* the settings the game asked for last, by where their names are: most reads
-pass the same string literal each time (the scoreboard and the HUD ask each
-frame), and a search of the table compares the name with the 200 others
-first. A slot is only a guess, taken when the name at the index it gives is
-the one asked for, so two threads that fill a slot at once, or a name in a
-buffer that later holds another, only cost a search. */
-enum
-{
-	CONFIG_INDEX_GUESSES = 64
-};
-static long config_index_guesses[CONFIG_INDEX_GUESSES];
-
 /* the first setting named twice in this build's table, or its environment
 variable twice (a second entry is never read: config_setting_index finds
 the first), into name: 1, else 0. tools/test_port_config.py checks every
@@ -4795,20 +4807,42 @@ int config_duplicate_setting(char *name, size_t size)
 	return 0;
 }
 
+/* Cache only successful lookups into the immutable settings table. A
+ * reused input buffer may hold a new key, so always compare its contents.
+ * Separate threads never race to update an entry. At most one slot per
+ * definition can be filled, leaving an empty terminator for every probe. */
 static long config_setting_index(const char *name)
 {
-	size_t index;
-	long *guess = &config_index_guesses[((size_t)name >> 2) % CONFIG_INDEX_GUESSES];
-	long guessed = *guess;
+	enum { slots = 2 * NUMBER_OF_CONFIG_SETTINGS + 1, recent = 64 };
+#ifdef _MSC_VER
+	static __declspec(thread) unsigned short cached[slots + recent];
+#else
+	static __thread unsigned short cached[slots + recent];
+#endif
+	unsigned int hash = 2166136261u;
+	const unsigned char *key = (const unsigned char *)name;
+	size_t slot, index;
 
-	/* (the slot holds the index plus one: 0 is no guess) */
-	if (guessed > 0 && guessed <= (long)NUMBER_OF_CONFIG_SETTINGS && !strcmp(config_settings[guessed - 1].name, name))
-		return guessed - 1;
+	/* Preserve the single-compare fast path for repeated literals. */
+	unsigned short *guess = &cached[slots + (((size_t)name >> 2) % recent)];
+	if (*guess && !strcmp(config_settings[*guess - 1].name, name)) return *guess - 1;
+	while (*key) hash = (hash ^ *key++) * 16777619u;
+	slot = hash % slots;
+	while (cached[slot])
+	{
+		index = cached[slot] - 1;
+		if (!strcmp(config_settings[index].name, name))
+		{
+			*guess = cached[slot];
+			return (long)index;
+		}
+		if (++slot == slots) slot = 0;
+	}
 	for (index = 0; index < NUMBER_OF_CONFIG_SETTINGS; index++)
 	{
 		if (!strcmp(config_settings[index].name, name))
 		{
-			*guess = (long)index + 1;
+			*guess = cached[slot] = (unsigned short)(index + 1);
 			return (long)index;
 		}
 	}
