@@ -889,9 +889,11 @@ pipelines are made at a draw, so that they are made before it is shown */
 int halo_gpu_warm_draws(void)
 {
 #ifdef HALO_BGFX
-	/* Vulkan keeps shader-key preparation and caches pipelines as they are used.
-	 * The hidden sweep would create pipelines for unseen draws on one live frame. */
-	return prep_enabled() && bg_active() && !bg_vulkan;
+	/* Keep the loading-screen shader queue on every backend. D3D11 binds
+	 * separate shaders and state, so enumerating every material in every
+	 * fog on the first live frame just submits unrelated draws. Vulkan
+	 * already caches pipelines on demand. Keep Metal's original warmup. */
+	return prep_enabled() && bg_active() && !bg_vulkan && !bg_d3d11;
 #else
 	return FALSE;
 #endif

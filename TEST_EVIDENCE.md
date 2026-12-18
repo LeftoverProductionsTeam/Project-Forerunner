@@ -9110,3 +9110,63 @@ and manual HUD for Off in the same match using separate profile files.
 The on-death transition and interactive profile save still need live checks.
 The setting follows Milenko's ChupathingyCE PR 2886, commit 4defe37b3c.
 Private receipts are under playtest-data/za-{restored,enhanced_kit,scoreboard}-*.
+
+## PC co-op setup and restored Survival scoring, Win64 7343d7ba
+
+Both Firefight pages opened from Multiplayer > Create Game > LAN > Singleplayer
+> Assault on the Control Room > Normal > Server Setup. In Co-op Options choose
+Gameplay = Firefight for host waves. Classic runs authored controllers.
+Firefight Enemies > Scripted Extras defaults to Off. The UI showed all 11 wave
+and 4 enemy rows. See playtest-data/create-ff-7343d7ba-1797620638/window08289.bmp,
+window08962.bmp and window09202.bmp. 99 focused checks passed including native
+kill eligibility, menu wiring, wave progression, actor replication and late join.
+
+Private 941c55ae / 10ff8461 forest sessions. Automated aim at visible enemies
+and repeated trigger presses, native ammo and damage. Separate clients on one
+PC, RTX 4070 Ti, 640x480, muted, cap 60. Both peers reached the same game over
+and individual kills matched individual scores. No change to the spawn effects.
+Listed frames 121–1080 after map load. Same controls and setup, different AI
+outcomes. 1% low is 1000 divided by mean of slowest ten frame durations.
+
+| API | host/guest final scores (player 0, player 1) | FPS | 1% low | p95 ms | p99 ms | max ms | desktop VRAM delta MiB |
+|---|---|---|---|---|---|---|---|
+| Vulkan | 6,15 | 60/60 | 56.99/55.77 | 16.85/16.67 | 17.23/16.75 | 18.53/26.12 | 689 |
+| D3D11 | 15,8 | 60/60 | 58.63/58.79 | 16.67/16.67 | 16.86/16.84 | 17.54/17.21 | 269 |
+| OpenGL | 12,15 | 60/60 | 58.31/55.53 | 16.68/17.04 | 16.97/17.45 | 17.58/21.95 | 342 |
+
+The unchanged actor checker passed Vulkan and GL. D3D11 matched 37 deaths
+but failed position for dead e3780105 at 750–780 during an aerial impulse.
+Height agreed within 0.05 by tick 795. No evidence this is backend-specific.
+No performance gain claimed. See playtest-data/score-*-restored-7343d7ba-*.
+
+Three-client local Vulkan recovery trial, 45 FPS cap. The resident, late and
+returning connections passed 13,034, 1,006 and 4,980 paired actor comparisons
+during their respective windows. The returning profile started with zero
+instead of four points. Native Slayer resets recycled player slots. No
+authenticated identity proof in this private LAN run. No claim of Internet
+acceptance, kill restoration, exact animation parity or cross-machine testing.
+See playtest-data/recover-vulkan-restored-7343d7ba-1797620740/.
+
+The 960-frame samples exclude initial load. First host frame intervals were
+155.4 ms Vulkan, 267.5 ms D3D11 and 358.2 ms OpenGL. The corresponding loops
+were 53.3, 165.6 and 156.1 ms. D3D11 enumerated six fog permutations in 72 ms
+and spent 90.6 ms in present. Vulkan recorded 53 ms on the next frame.
+No shader warming was disabled. These are cold entry observations, separate
+from regional crossings. OpenCE main f723d52350 lobby chat uses IDs 108-110
+that overlap this fork's Forge and regional messages, so no wire IDs were
+reassigned. Existing gameplay compatibility does not prove lobby parity.
+
+Native Create Game profile playtest-data/create-ff-7343d7ba-1797621098/qa.toml
+saved wave limit 2, initial enemies 3 and mix 1, leaving scripted extras false.
+The previous wave completion evidence is separate from this UI save check.
+
+D3D11 follow-up playtest-data/score-d3d11-restored-85ea7676-1797621771
+kept loading shader preparation and skipped the hidden first-frame fog sweep.
+Same setup. Host/guest entry 267.5/303.3 -> 135.8/147.3 ms. Render portion
+73.5/73.5 -> 15.0/17.6 ms. One comparison, no cache flush. No second >30 ms
+forest frame logged. UI return still recorded 371.5 ms on guest.
+960 frames as above, 60/60 FPS, lows 57.91/58.98, p95 16.68/16.80,
+p99 17.02/16.88, max 17.61/17.14 ms. Peak desktop VRAM delta 226 MiB.
+Both peers finished 15–14 at tick 1590. All 54 deaths matched. Position
+check failed for four airborne dead units at ticks 930, 1545, 1605, 1725.
+Full synchronization remains open. No sustained performance gain claimed.

@@ -287,6 +287,7 @@ static struct
 	/* (this fork) debug.network_test_aim, and debug.network_test_watch: signed
 	in, and watching */
 	boolean aim;
+	boolean aim_ai;
 	/* (this fork) debug.network_test_cheat: "teleport" or "fly" */
 	char cheat[16];
 	real cheat_height;
@@ -530,7 +531,8 @@ static void network_test_read_settings(
 	network_test.start_delay = (real)config_real("debug.network_test_start");
 	network_test.kill_interval = (real)config_real("debug.network_test_kill");
 	network_test.shoot_interval = (real)config_real("debug.network_test_shoot");
-	network_test.aim = config_boolean("debug.network_test_aim") != 0;
+	network_test.aim_ai = config_boolean("debug.network_test_aim_ai") != 0;
+	network_test.aim = network_test.aim_ai || config_boolean("debug.network_test_aim") != 0;
 	network_test.watch = config_boolean("debug.network_test_watch") != 0;
 	snprintf(network_test.cheat, sizeof(network_test.cheat), "%s", config_string("debug.network_test_cheat"));
 	network_test.shoot_walls = config_boolean("debug.network_test_shoot_walls") != 0;
@@ -1027,7 +1029,7 @@ static void network_test_aim(
 	struct data_iterator iterator;
 	struct player_datum *player;
 	boolean firing = FALSE;
-	boolean encounter = network_coop_active() || (game_connection() == _game_connection_local &&
+	boolean encounter = network_test.aim_ai || network_coop_active() || (game_connection() == _game_connection_local &&
 		global_scenario && global_scenario->type == _scenario_type_solo);
 
 	data_iterator_new(&iterator, player_data);
@@ -1066,7 +1068,7 @@ static void network_test_aim(
 				real distance;
 
 				if (unit->unit.player_index != NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
-					!game_team_is_enemy(_game_team_player, unit->object.owner_team_index))
+					!game_team_is_enemy(network_test.aim_ai ? player->team_index : _game_team_player, unit->object.owner_team_index))
 					continue;
 				if (global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
 					continue;
@@ -1104,7 +1106,9 @@ static void network_test_aim(
 		}
 		firing = TRUE;
 	}
-	test_input_hold_fire(firing);
+	/* Exercise semi-automatic starting weapons through ordinary trigger
+	 * edges. This AI-only test never refills ammo or synthesizes damage. */
+	test_input_hold_fire(firing && (!network_test.aim_ai || game_time_get() % 6 < 4));
 }
 
 /* (this fork) debug.network_test_watch: this machine's player signs in to

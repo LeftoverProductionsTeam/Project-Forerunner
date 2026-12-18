@@ -676,6 +676,7 @@ symbols in this file:
 #include "game/game_allegiance.h"
 #include "game/game_globals.h"
 #include "game/game_engine.h"
+#include "game/game_engine_slayer.h"
 #include "game/players.h"
 #include "hs/object_lists.h"
 #include "interface/first_person_weapons.h"
@@ -7331,6 +7332,30 @@ apply_alignment:
 	return;
 }
 
+/* Survival runs native Slayer. Credit a real lethal hit while the actor
+ * still owns its biped. Do not fabricate a player victim or a PvP medal. */
+static void unit_credit_survival_kill(struct unit_datum const *unit, long player_index)
+{
+	struct actor_datum const *actor;
+	struct player_datum *player;
+
+	if (player_index == NONE || unit->unit.actor_index == NONE || unit->unit.player_index != NONE ||
+		game_connection() == _game_connection_network_client || !game_engine_running() ||
+		game_engine_get_variant()->game_engine_index != game_engine_slayer || !game_engine_can_score() ||
+		game_engine_get_variant()->game_engine_variant.slayer.kill_in_order)
+		return;
+	actor = actor_get(unit->unit.actor_index);
+	if (!actor->meta.encounterless || !actor->meta.force_active ||
+		!ai_standard_zombie(actor->meta.variant_definition_index))
+		return;
+	player = player_try_and_get(player_index);
+	if (!player || player->quit_out_of_game || !game_team_is_enemy(actor->meta.team_index, player->team_index))
+		return;
+	if (player->statistics.kills[0] < SHORT_MAX)
+		player->statistics.kills[0]++;
+	game_engine_slayer_adjust_score(player_index, 1);
+}
+
 void unit_damage_aftermath(
 	long unit_index,
 	struct damage_data *damage_data,
@@ -7699,7 +7724,11 @@ void unit_damage_aftermath(
 			stubbs_horde_unit_damaged_to_death(unit_index, damage_data); /* port: Stubbs mode only */
 #endif
 		if (lethal && !TEST_FLAG(damage_data->flags, _damage_no_statistics_bit))
+		{
+			if (!feigned)
+				unit_credit_survival_kill(unit, damage_data->owner_player_index);
 			extraction_npc_eliminated(unit_index, damage_data->owner_player_index);
+		}
 		unit_died(unit_index, feigned);
 	}
 

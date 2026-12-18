@@ -2964,6 +2964,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"A test host changes its lobby to this map once another machine has joined." },
 	{ "debug.network_test_score", _config_integer, "0", "HALO_NETWORK_TEST_SCORE", _environment_value, _platform_all,
 		"The score a test game plays to. 0 uses the game type's own." },
+	{ "debug.network_test_aim_ai", _config_boolean, "false", "HALO_NETWORK_TEST_AIM_AI", _environment_set_is_true,
+		_platform_desktop, "Aim and fire at visible hostile AI instead of players in automated multiplayer tests." },
 	{ "debug.network_test_aim", _config_boolean, "false", "HALO_NETWORK_TEST_AIM", _environment_set_is_true,
 		_platform_all,
 		"Each automated test player aims at the next player (where\n"

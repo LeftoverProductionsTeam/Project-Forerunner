@@ -127,6 +127,15 @@ def test_firefight_setup_generated_screen():
     enemies = front.find("widget[@name='forerunner/firefight/enemies']")
     enemy_screen = enemies.find("on[@event='a']").get('open')
     assert enemy_screen in widgets
+    setup = 'main_menu/multiplayer_type_select/server_settings/'
+    for key, target in [('firefight_options', base + 'firefight_options_screen'),
+                        ('firefight_enemies', enemy_screen)]:
+        row = widgets[setup + 'op_' + key]
+        assert root.find(f".//child[@widget='{setup}op_{key}']") is not None
+        for event in ('a', 'start'):
+            assert row.find(f"on[@event='{event}']").get('open') == target
+        assert row.find("on[@event='left_mouse']").get('run') == 'mouse emit accept event'
+        assert f'visible_set(named(list, "op_{key}", 0), cooperative && !extraction)' in read('port/linux/game/menu_functions.c')
     for key in ('ff_mix', 'ff_origin', 'ff_boss', 'ff_scripted'):
         spinner = widgets[enemy_screen.rsplit('/', 1)[0] + '/' + key + '_spinner']
         values = root.find(f"strings[@name='{spinner.get('string_list')}']")
@@ -144,7 +153,8 @@ def test_server_setup_help_indices_follow_generated_options():
     source = read('port/linux/game/menu_functions.c')
     for macro, key in [('COOPERATIVE_OPTIONS_HELP', 'coop_options'),
                        ('COOPERATIVE_VOICE_OPTIONS_HELP', 'voice_options'),
-                       ('COOPERATIVE_FIREFIGHT_OPTIONS_HELP', 'firefight_options')]:
+                       ('COOPERATIVE_FIREFIGHT_OPTIONS_HELP', 'firefight_options'),
+                       ('COOPERATIVE_FIREFIGHT_ENEMIES_HELP', 'firefight_enemies')]:
         index = int(re.search(r'#define ' + macro + r' (\d+)', source).group(1))
         expected = next(help_text for name, _, help_text, _ in port_settings.COOP_SETUP_SCREENS if name == key)
         assert strings[index].get('text') == expected

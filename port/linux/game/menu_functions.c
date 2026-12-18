@@ -6720,12 +6720,13 @@ tools/port_settings.py) */
 #define COOPERATIVE_OPTIONS_HELP 12
 #define COOPERATIVE_VOICE_OPTIONS_HELP 13
 #define COOPERATIVE_FIREFIGHT_OPTIONS_HELP 14
-#define SERVER_PASSWORD_HELP 15
-#define MAP_SHARE_OPTIONS_HELP 16
-#define SERVER_HOST_OPTIONS_HELP 17
+#define COOPERATIVE_FIREFIGHT_ENEMIES_HELP 15
+#define SERVER_PASSWORD_HELP 16
+#define MAP_SHARE_OPTIONS_HELP 17
+#define SERVER_HOST_OPTIONS_HELP 18
 /* (LISTING's PUBLIC on a machine with a publisher key: server_master.c; the
 last, after HOST OPTIONS') */
-#define SERVER_LISTING_PUBLISHER_HELP 18
+#define SERVER_LISTING_PUBLISHER_HELP 19
 
 /* whether this machine has a publisher key (read as Server Setup opens) */
 static boolean server_settings_publisher;
@@ -6903,12 +6904,15 @@ static void server_settings_update(struct widget_instance *list)
 			visible_set(named(list, "op_coop_options", 0), cooperative);
 			visible_set(named(list, "op_voice_options", 0), cooperative);
 			visible_set(named(list, "op_firefight_options", 0), cooperative && !extraction);
+			visible_set(named(list, "op_firefight_enemies", 0), cooperative && !extraction);
 			if (help && list->focused_child == named(list, "op_coop_options", 0))
 				help->parameters.text_box.string_list_index = COOPERATIVE_OPTIONS_HELP;
 			else if (help && list->focused_child == named(list, "op_voice_options", 0))
 				help->parameters.text_box.string_list_index = COOPERATIVE_VOICE_OPTIONS_HELP;
 			else if (help && list->focused_child == named(list, "op_firefight_options", 0))
 				help->parameters.text_box.string_list_index = COOPERATIVE_FIREFIGHT_OPTIONS_HELP;
+			else if (help && list->focused_child == named(list, "op_firefight_enemies", 0))
+				help->parameters.text_box.string_list_index = COOPERATIVE_FIREFIGHT_ENEMIES_HELP;
 			/* (MAP SHARING's, any game's: map_share.c) */
 			else if (help && list->focused_child == named(list, "op_map_share_options", 0))
 				help->parameters.text_box.string_list_index = MAP_SHARE_OPTIONS_HELP;

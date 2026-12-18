@@ -2424,27 +2424,7 @@ def _server_settings() -> list:
     # (co-op's options' screens, and map sharing's)
     for key, title, _, screen_rows in [*COOP_SETUP_SCREENS, MAP_SHARE_SETUP]:
         lines += _setup_option_screen(f"{base}/{key}", key, screen_rows, fit=True,
-                                      text_title=title if key == "firefight_options" else None)
-    lines += _setup_option_screen(f"{base}/firefight_enemies", "firefight_enemies", [
-        ("ff_mix", "ENEMY MIX:", ["DEFAULT", "MIXED", "COVENANT", "FLOOD", "GRUNTS", "ELITES", "JACKALS", "HUNTERS"], [
-            "Use the nearest hostile Grunt or another nearby\\nenemy. An explicit host actor takes priority.",
-            "Cycle nearby hostile variants. Host-specified actors\\ntake priority over enemy settings.",
-            *["Use only matching nearby hostiles. If unavailable,\\nthe match ends before wave one. Explicit host\\nactors take priority."] * 6,
-        ]),
-        ("ff_origin", "SPAWN LOCATION:", ["DEFAULT", "PER VARIANT", "FARTHEST"], [
-            "Use the encounter anchor for all spawns.",
-            "Spread enemies around each variant's original\\nposition. Explicit host encounters take priority.",
-            "Use the farthest matching start in the nearby\\nencounter. Explicit host encounters take priority.",
-        ]),
-        ("ff_boss", "LEADER EVERY:", ["OFF", "WAVE", "2 WAVES", "3 WAVES", "5 WAVES", "10 WAVES"], [
-            "Use the normal enemy mix throughout.",
-            *["Replace the first enemy with a matching nearby\\nHunter or Elite, if available. Counts toward the\\nwave total."] * 5,
-        ]),
-        ("ff_scripted", "SCRIPTED EXTRAS:", ["OFF", "ON"], [
-            "Keep map-scripted Firefight waves at their\\nauthored sizes, even in co-op.",
-            "Apply Co-op Options > Extra Enemies to scripted\\nFirefight too. This can alter authored waves.",
-        ]),
-    ], fit=True, text_title="FIREFIGHT ENEMIES")
+                                      text_title=title if key.startswith("firefight_") else None)
     # (no Defaults: the bar is START and CANCEL; B cancels the name's edit
     # first)
     lines = [line.replace(f'<child widget="{base}/button_defaults" y="1"/>', "") for line in lines]
@@ -2590,6 +2570,26 @@ COOP_SETUP_SCREENS = [
             "Use the shared stash. Death or disconnect loses gear;\\nvictory or valid evacuation recovers it. Requires\\na saved profile or verified account.",
         ]),
     ]),
+    ("firefight_enemies", "FIREFIGHT ENEMIES", "Choose enemy mix, spawn locations, leaders and\\noptional scaling for map-scripted encounters.", [
+        ("ff_mix", "ENEMY MIX:", ["DEFAULT", "MIXED", "COVENANT", "FLOOD", "GRUNTS", "ELITES", "JACKALS", "HUNTERS"], [
+            "Use the nearest hostile Grunt or another nearby\\nenemy. An explicit host actor takes priority.",
+            "Cycle nearby hostile variants. Host-specified actors\\ntake priority over enemy settings.",
+            *["Use only matching nearby hostiles. If unavailable,\\nthe match ends before wave one. Explicit host\\nactors take priority."] * 6,
+        ]),
+        ("ff_origin", "SPAWN LOCATION:", ["DEFAULT", "PER VARIANT", "FARTHEST"], [
+            "Use the encounter anchor for all spawns.",
+            "Spread enemies around each variant's original\\nposition. Explicit host encounters take priority.",
+            "Use the farthest matching start in the nearby\\nencounter. Explicit host encounters take priority.",
+        ]),
+        ("ff_boss", "LEADER EVERY:", ["OFF", "WAVE", "2 WAVES", "3 WAVES", "5 WAVES", "10 WAVES"], [
+            "Use the normal enemy mix throughout.",
+            *["Replace the first enemy with a matching nearby\\nHunter or Elite, if available. Counts toward the\\nwave total."] * 5,
+        ]),
+        ("ff_scripted", "SCRIPTED EXTRAS:", ["OFF", "ON"], [
+            "Keep map-scripted Firefight waves at their\\nauthored sizes, even in co-op.",
+            "Apply Co-op Options > Extra Enemies to scripted\\nFirefight too. This can alter authored waves.",
+        ]),
+    ]),
 ]
 # Server Setup's map sharing (port/linux/game/map_share.c), for any game,
 # laid out as co-op's options are (its key, its title, its row's help and
@@ -2610,7 +2610,7 @@ MAP_SHARE_SETUP = ("map_share_options", "MAP SHARING",
 SETUP_OPTIONS_PLACE = 6
 # (their screens' titles)
 TITLES.update({f"{MT}/server_settings/{key}/header_{key}": title
-               for key, title, _, _ in [*COOP_SETUP_SCREENS, MAP_SHARE_SETUP] if key != "firefight_options"})
+               for key, title, _, _ in [*COOP_SETUP_SCREENS, MAP_SHARE_SETUP] if not key.startswith("firefight_")})
 # (the rows of a co-op options screen in one place, the one shown: PER
 # PLAYER's and MULTIPLIER's, by EXTRA ENEMIES')
 SETUP_OPTION_SAME_PLACE = set()

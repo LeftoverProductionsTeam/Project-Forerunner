@@ -15,7 +15,7 @@ struct unit_datum {
  struct { long actor_index,swarm_actor_index,player_index;unsigned long flags;short feign_death_timer; } unit;
 };
 struct actor_datum {
- struct { boolean active,swarm;short team_index; } meta;
+ struct { boolean active,swarm,encounterless,force_active;long variant_definition_index;short team_index; } meta;
  struct { boolean defending; } external_orders;
  struct { boolean currently_defending,forced_to_charge; } emotions;
  struct { short artificial_combat_status; } state;
@@ -23,7 +23,7 @@ struct actor_datum {
  struct { struct { struct { boolean valid; } path; } path; } control;
 };
 struct prop_datum { short state;long parent_prop_index;boolean enemy,ally,preferred_target;short ineffability; };
-struct player_datum { long unit_index;boolean quit_out_of_game;struct {short kills[1];} statistics; };
+struct player_datum { short team_index;long unit_index;boolean quit_out_of_game;struct {short kills[1];} statistics; };
 struct data_iterator { short next;long datum_index; };
 static struct unit_datum self,units[2];
 static struct actor_datum actor;
@@ -96,10 +96,23 @@ static long firefight_spawn(short n) {return n==4?NONE:100+n;}
 
 static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
 static int multiplayer_ends, coop_ends;
-enum { _game_connection_network_server = 1 };
+enum { _game_connection_network_server = 1, _game_connection_network_client = 2, game_engine_slayer = 3 };
+static boolean fixture_client;
 static void *global_network_game_server_get(void) { return fixture_server ? &fixture_server : NULL; }
-static short game_connection(void) { return fixture_server ? _game_connection_network_server : 0; }
+static short game_connection(void) { return fixture_client ? _game_connection_network_client : (fixture_server ? _game_connection_network_server : 0); }
 static boolean game_engine_running(void) { return fixture_multiplayer; }
+static struct game_variant {
+ long game_engine_index;
+ struct {struct {boolean kill_in_order;} slayer;} game_engine_variant;
+} variant;
+static long score;
+static boolean game_engine_can_score(void) { return !multiplayer_ends; }
+static struct game_variant *game_engine_get_variant(void) { return &variant; }
+static boolean ai_standard_zombie(long id) {return id==11;}
+static void game_engine_slayer_adjust_score(long player,long change) {
+ CHECK(player==owners[1],"wrong owner");score+=change;
+}
+#include "survival.inc"
 static boolean network_coop_active(void) { return fixture_coop; }
 static char const *coop_enemies_authored_round(void) { return fixture_authored ? "gs_firefight" : NULL; }
 static void game_engine_end_game(void) { multiplayer_ends++; }
@@ -251,6 +264,27 @@ int main(int argc,char **argv) {
   CHECK(!coop_enemies_on(),"guest gained authority");
   fixture_server=TRUE;coop_enemies.mode=_coop_enemies_none;
   CHECK(!coop_enemies_on(),"disabled scaling became enabled");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"survival")){
+  fixture_multiplayer=fixture_server=TRUE;
+  variant.game_engine_index=game_engine_slayer;
+  self.unit.actor_index=0x30000;self.unit.player_index=NONE;
+  actor.meta.encounterless=actor.meta.force_active=TRUE;
+  actor.meta.variant_definition_index=11;actor.meta.team_index=2;
+  players[1].team_index=0;
+  unit_credit_survival_kill(&self,owners[1]);
+  CHECK(score==1&&players[1].statistics.kills[0]==1,"host credit missing");
+  unit_credit_survival_kill(&self,NONE);
+  unit_credit_survival_kill(&self,0x7abc0034);
+  fixture_client=TRUE;unit_credit_survival_kill(&self,owners[1]);fixture_client=FALSE;
+  players[1].quit_out_of_game=TRUE;unit_credit_survival_kill(&self,owners[1]);players[1].quit_out_of_game=FALSE;
+  players[1].team_index=2;unit_credit_survival_kill(&self,owners[1]);players[1].team_index=0;
+  actor.meta.variant_definition_index=10;unit_credit_survival_kill(&self,owners[1]);actor.meta.variant_definition_index=11;
+  self.unit.actor_index=NONE;unit_credit_survival_kill(&self,owners[1]);self.unit.actor_index=0x30000;
+  multiplayer_ends=1;unit_credit_survival_kill(&self,owners[1]);multiplayer_ends=0;
+  variant.game_engine_index=0;unit_credit_survival_kill(&self,owners[1]);
+  CHECK(score==1&&players[1].statistics.kills[0]==1,"ineligible kill changed score");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"selection")){

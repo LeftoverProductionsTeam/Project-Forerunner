@@ -4,6 +4,11 @@ import pytest
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run
 
 
+def test_native_survival_credit():
+    status, output = run(build('firefight_pursuit', generated()), 'survival')
+    assert status == 0, output
+
+
 def generated(fault=None):
     types = '\n'.join((
         enum_with(read('source/objects/objects.h'), '_object_dead_bit'),
@@ -29,6 +34,7 @@ def generated(fault=None):
             children = mutated(children, *fault)
     return (('types.inc', types + '\n#define FIREFIGHT_MAX_TRACKED_ENEMIES ' +
              str(constant(source, 'FIREFIGHT_MAX_TRACKED_ENEMIES'))),
+            ('survival.inc', function(read('source/units/units.c'), 'unit_credit_survival_kill')),
             ('under_test.inc', code), ('children.inc', children),
             ('extra_policy.inc', function(source, 'coop_enemies_on')),
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
