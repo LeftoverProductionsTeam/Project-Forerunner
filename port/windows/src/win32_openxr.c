@@ -974,6 +974,26 @@ void vr_openxr_vulkan_release(int eye)
 	vr.released[eye] = 1;
 }
 
+/* Keep all four edges inside both eyes, including at the closest menu
+ * distance. Preserve aspect and leave breathing room for eye separation. */
+static float openxr_panel_width(float requested, float distance, float aspect,
+	const XrView views[2])
+{
+	float width = requested;
+	int eye;
+	for (eye = 0; eye < 2; ++eye)
+	{
+		const XrFovf *f = &views[eye].fov;
+		float horizontal = fminf(-f->angleLeft, f->angleRight);
+		float vertical = fminf(f->angleUp, -f->angleDown);
+		float available;
+		if (!(horizontal > 0.f && vertical > 0.f)) continue;
+		available = 1.6f * distance * fminf(tanf(horizontal), aspect * tanf(vertical));
+		if (available > 0.f && available < width) width = available;
+	}
+	return width;
+}
+
 void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 {
 	XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };
@@ -1019,6 +1039,8 @@ void vr_openxr_frame_end(enum vr_openxr_layer mode, float menu_aspect)
 		menu.pose.position.z = distance >= 1.f && distance <= 3.f ? -distance : -1.5f;
 		float width = (float)config_real("vr.menu_width");
 		menu.size.width = width >= 1.f && width <= 2.f ? width : 1.5f;
+		if (vr.views_valid && mode == _vr_layer_menu)
+			menu.size.width = openxr_panel_width(menu.size.width, -menu.pose.position.z, menu_aspect, vr.views);
 		menu.size.height = menu.size.width / menu_aspect;
 		layer = (const XrCompositionLayerBaseHeader *)&menu;
 		end.layerCount = 1;

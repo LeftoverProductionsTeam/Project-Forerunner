@@ -149,6 +149,9 @@ static XrResult xrStopHapticFeedback(XrSession session, const XrHapticActionInfo
  return XR_SUCCESS;
 }
 static unsigned long long GetTickCount64(void){return 100;}
+#include <math.h>
+typedef struct {float angleLeft,angleRight,angleUp,angleDown;} XrFovf;
+typedef struct {XrFovf fov;} XrView;
 #include "haptics.inc"
 
 static void verify_haptic_lifetime(void)
@@ -183,6 +186,13 @@ static void verify_haptic_lifetime(void)
 
 int main(int argc,char **argv)
 {
+ if (argc>1 && !strcmp(argv[1],"menu-fit")) {
+  XrView views[2]={{{-.95f,.85f,.8f,-.9f}},{{-.7f,.96f,.91f,-.75f}}};
+  CHECK(openxr_panel_width(1.5f,1.5f,1.78f,views)==1.5f,"ordinary menu size changed");
+  CHECK(fabsf(openxr_panel_width(2.f,1.f,1.78f,views)-1.6f*tanf(.7f))<.0001f,"near panel clipped in narrower eye");
+  CHECK(fabsf(openxr_panel_width(2.f,1.f,.6f,views)-.96f*tanf(.75f))<.0001f,"tall menu clipped vertically");
+  return 0;
+ }
  if (argc>1 && !strcmp(argv[1],"haptics")) {verify_haptic_lifetime();return 0;}
 
  const char *case_name=argc>1?argv[1]:"";

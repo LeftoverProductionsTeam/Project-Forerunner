@@ -32,14 +32,14 @@ def generated(fault=None):
     reported = next(line for line in objects.splitlines() if line.startswith('static unsigned char invalid_modifier_reported['))
     code += '\n'.join(['\n' + reported, function(objects, 'render_objects_initialize_for_new_map'),
                        function(objects, 'render_object_report_invalid_modifier')])
-    for name in ['prep_start', 'prep_collect']:
+    for name in ['prep_start', 'prep_collect', 'prep_pipelines_frame']:
         code += '\n' + function(prep, name)
     if fault:
         code = mutated(code, *fault)
     return (('types.inc', types), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['pixel', 'vertex', 'pending-vertex', 'pending-pixel', 'failed-link',
+@pytest.mark.parametrize('case', ['pipeline-cursor', 'pixel', 'vertex', 'pending-vertex', 'pending-pixel', 'failed-link',
                                  'native-fallback', 'capabilities', 'startup-failure', 'missing-fields',
                                  'one-slot', 'invalid-volume', 'shader-vulkan', 'shader-metal', 'shader-d3d11',
                                  'preparation', 'modifier-logging'])

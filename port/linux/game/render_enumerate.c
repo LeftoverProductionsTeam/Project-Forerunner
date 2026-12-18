@@ -160,6 +160,10 @@ boolean render_enumerate_begin(void)
 
 boolean render_enumerate_next(void)
 {
+#ifdef _WIN32
+	extern void halo_loading_pump_events(void);
+	halo_loading_pump_events();
+#endif
 	if (++enumerate.fog < NUMBER_OF_FOGS)
 	{
 		fog_set(enumerate.fog);

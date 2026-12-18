@@ -30,13 +30,13 @@ def generated(fault=None):
     windows = read('port/windows/src/win32_openxr.c')
     begin = windows.index('static SRWLOCK haptics_lock')
     end = windows.index('} haptics;', begin) + len('} haptics;')
-    haptics = windows[begin:end] + '\n' + '\n'.join(function(windows, name) for name in (
+    haptics = function(windows, 'openxr_panel_width') + '\n' + windows[begin:end] + '\n' + '\n'.join(function(windows, name) for name in (
         'haptics_set_session', 'openxr_session_unavailable', 'submit_haptic', 'vr_openxr_motor', 'vr_openxr_haptic'))
     return (('types.inc', types), ('state.inc', state), ('under_test.inc', code), ('haptics.inc', haptics))
 
 
 @pytest.mark.parametrize('case', ['pipeline', 'formats', 'reuse-resize', 'off-menu', 'allocation-failure',
-                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic', 'haptics', 'scope', 'scope-direct'])
+                                 'framebuffer-failure', 'resolve-failure', 'invalid-image', 'logical-view', 'cinematic', 'menu-fit', 'haptics', 'scope', 'scope-direct'])
 def test_eye_lifecycle(case):
     status, output = run(build('openxr_render', generated()), case)
     assert status == 0, output

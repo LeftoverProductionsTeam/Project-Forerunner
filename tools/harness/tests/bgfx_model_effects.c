@@ -25,7 +25,10 @@ struct bg_program {bgfx_program_handle_t program;};
 struct xgpu_texture_description {int depth,cube_map;};
 #include "types.inc"
 struct xgpu_program_key {unsigned long long vertex_code;unsigned long flags,packed_mask;struct nv2a_pixel_shader_key pixel;};
-static struct {struct prep_pending pending[2];unsigned long pending_count,made,failed;} prep;
+static struct {struct prep_pending pending[2];unsigned long pending_count,made,failed;
+ struct {unsigned long count;int keys[1200];} pipelines;
+ unsigned long pipeline_cursor, pipelines_done, pipelines_submitted;
+ unsigned char pipeline_done[1200];} prep;
 static struct vertex_shader_object *preparing;
 static struct bg_shader prepared;
 #define PREP_THREAD_SECONDS 60
@@ -102,7 +105,10 @@ static void bgfx_set_uniform(bgfx_uniform_handle_t uniform,const void *data,uint
 static int bg_active(void){return 1;}
 static struct vertex_shader_object *prep_vertex_program(unsigned long long hash){(void)hash;return preparing;}
 static unsigned char prep_screen_samples(void){return 0;}
-static double prep_seconds(void){return 1.0;}
+#define PREP_LOADING_BUDGET .05
+static int clock_reads,blocked;
+static double prep_seconds(void){clock_reads++;return 1.0;}
+static int prep_pipeline(int *key){return blocked && *key==1 ? 0 : 1;}
 static void prep_pending_add(const struct prep_pending *p){CHECK(prep.pending_count<2,"fixture queue full");prep.pending[prep.pending_count++]=*p;}
 static void prep_pending_remove(unsigned long i){prep.pending[i]=prep.pending[--prep.pending_count];}
 static bgfx_program_handle_t bg_program_get(struct bg_shader *vertex,struct bg_shader *pixel){prepared=*vertex;return bg_program_entry(vertex,pixel)->program;}
@@ -166,6 +172,14 @@ int main(int argc,char **argv)
   render_objects_initialize_for_new_map();
   render_object_report_invalid_modifier(1,9,3);
   CHECK(modifier_reports==66,"the previous map suppressed a reused tag slot");
+  return 0;
+ }
+ if(!strcmp(case_name,"pipeline-cursor")){
+  prep.pipelines.count=1200;prep.pipelines.keys[0]=1;blocked=1;
+  for(int i=0;i<100;i++)prep_pipelines_frame();
+  CHECK(!prep.pipeline_done[0]&&prep.pipelines_done==1199&&prep.pipeline_done[1199],"pending key starved tail");
+  blocked=0;prep_pipelines_frame();
+  CHECK(prep.pipelines_submitted==1200&&clock_reads<=1303,"completed pipelines consumed timing budget");
   return 0;
  }
  if(!strncmp(case_name,"shader-",7)){shader_case(case_name);return 0;}

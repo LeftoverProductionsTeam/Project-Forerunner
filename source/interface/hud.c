@@ -1689,6 +1689,9 @@ void hud_draw_screen(
 		if ((game_engine_running() || network_coop_active()) && !cinematic_in_progress())
 			hud_draw_player_names();
 #endif
+#ifdef HALO_OPENXR
+		vr_render_hud_begin();
+#endif
 		/* port: who a dead network co-op player is watching */
 		if (player->unit_index == NONE && coop_spectating() && !cinematic_in_progress())
 			coop_spectate_draw(render.local_player_index);
@@ -1709,6 +1712,9 @@ void hud_draw_screen(
 			chat_draw(render.local_player_index);
 #endif
 
+#ifdef HALO_OPENXR
+		vr_render_hud_end();
+#endif
 		/* port: MCC's Blind skull, "HUD and weapon do not display onscreen" (mcc_skulls.c) */
 		if (hud_scripted_globals->show_hud && !mcc_skull_active(MCC_SKULL_BLIND))
 		{
@@ -1765,11 +1771,17 @@ void hud_draw_screen(
 		if (director_forge_flight_active(render.local_player_index))
 			hud_draw_forge_aim();
 #endif
+#ifdef HALO_OPENXR
+		vr_render_hud_begin();
+#endif
 		hud_messaging_update(render.local_player_index);
 		/* port: network games' text chat, the lines this view's player hears */
 		network_chat_draw(render.local_player_index);
 		/* port: the players' vote running, its box (F1 yes, F2 no) */
 		network_votekick_draw(render.local_player_index);
+#ifdef HALO_OPENXR
+		vr_render_hud_end();
+#endif
 		mcc_hud_view_end(); /* port: no frame choice leaks to another view */
 	}
 

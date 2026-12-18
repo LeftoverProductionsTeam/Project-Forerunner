@@ -75,6 +75,21 @@ void win32_window_borderless_apply(SDL_Window *window);
 static SDL_Window *platform_window;
 static SDL_GLContext platform_gl_context;
 static SDL_ThreadID platform_event_thread;
+
+#ifdef _WIN32
+/* Paul Hontz, OpenH1/goath1 544b49c181, AGPL-3.0. Keep Windows
+ * responsive during shader preparation without dispatching gameplay. */
+void halo_loading_pump_events(void)
+{
+	static unsigned long long pumped;
+	unsigned long long now;
+	if (!platform_window || SDL_GetCurrentThreadID() != platform_event_thread) return;
+	now = SDL_GetTicksNS();
+	if (now - pumped < 50000000ULL) return;
+	pumped = now;
+	SDL_PumpEvents();
+}
+#endif
 static BOOL platform_sdl_started = FALSE;
 /* the game's window was asked for (platform_video_initialize): without one
 after that, the game runs without a window (platform_pump_events) */

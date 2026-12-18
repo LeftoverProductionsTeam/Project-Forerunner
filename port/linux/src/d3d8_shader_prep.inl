@@ -110,7 +110,7 @@ static struct
 #ifdef HALO_BGFX
 	struct xgpu_pipeline_key_list pipelines;
 	unsigned char *pipeline_done;
-	unsigned long pipelines_done, pipelines_submitted;
+	unsigned long pipelines_done, pipelines_submitted, pipeline_cursor;
 #endif
 } prep;
 
@@ -575,7 +575,7 @@ static void prep_pipelines_finish(void)
 	xgpu_pipeline_key_list_free(&prep.pipelines);
 	free(prep.pipeline_done);
 	prep.pipeline_done = NULL;
-	prep.pipelines_done = prep.pipelines_submitted = 0;
+	prep.pipeline_cursor = prep.pipelines_done = prep.pipelines_submitted = 0;
 }
 
 static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
@@ -603,11 +603,16 @@ static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
 
 static void prep_pipelines_frame(void)
 {
-	unsigned long i, submitted = 0;
+	unsigned long remaining = prep.pipelines.count, submitted = 0;
 	double deadline = prep_seconds() + PREP_LOADING_BUDGET;
-	for (i = 0; i < prep.pipelines.count && submitted < 12 && prep_seconds() < deadline; i++)
+	/* Resume after the last attempted pipeline. Pending shaders get
+	 * another turn without starving the tail or timing completed keys. */
+	while (remaining-- && submitted < 12 && prep.pipelines_done < prep.pipelines.count)
 	{
 		int result;
+		unsigned long i = prep.pipeline_cursor;
+		if (!prep.pipeline_done[i] && prep_seconds() >= deadline) break;
+		if (++prep.pipeline_cursor == prep.pipelines.count) prep.pipeline_cursor = 0;
 		if (prep.pipeline_done[i]) continue;
 		result = prep_pipeline(&prep.pipelines.keys[i]);
 		if (!result) continue;
@@ -863,7 +868,13 @@ void d3d8_gl_map_loaded(const char *name)
 			prep.loading = TRUE;
 			prep.where = "during the load";
 			while (prep.loading && !prep.reported && prep_seconds() - start < PREP_LOAD_SECONDS)
+			{
+#ifdef _WIN32
+				extern void halo_loading_pump_events(void);
+				halo_loading_pump_events();
+#endif
 				prep_frame();
+			}
 			prep.loading = FALSE;
 		}
 	}
