@@ -5,6 +5,24 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### OpenXR aim-ray scope correction a1ed8659fa
+
+HAND 3DOF previously suppressed the native magnified inset even with
+Zoom Window enabled. Eye cameras use the headset projection, so
+ordinary scope artwork alone does not establish magnification.
+Enable Settings → Virtual Reality → Buttons → Zoom Window. In
+HAND 3DOF the image follows the native aim ray with HUD Depth disparity.
+Weapon placement remains available in Controller. The original zoom
+camera renders once for both eyes when the window fits. Scale and
+aspect are shared across the pair. With Zoom Window off the extra
+scene pass remains disabled. Physical alignment remains unverified.
+
+Fetched ChupathingyCE main b6175e247b, OpenCE main f723d52350 and
+testing 3147d9336e. GoatH1 6a9a51f56e and LivingFray 18603218f unchanged.
+GoatH1 7f02026b59 changes the standalone LT2 bake cache and 36914adc6b
+aligns its input trace in report.c. Neither path exists in this bgfx
+build. No fork code imported.
+
 ### OpenXR controller direction aiming d9ddbd9483
 
 Rechecked ChupathingyCE b6175e247b, OpenCE f723d52350 and testing
@@ -16,8 +34,8 @@ description conflated this with head translation.
 Settings → Virtual Reality → Aim → HAND 3DOF keeps positional
 head and weapon tracking and uses the controller direction from
 Halo's native eye. It keeps support grip, smoothing and the
-existing throw path. It bypasses the hand convergence query
-and uses native zoom even when Zoom Window is enabled.
+existing throw path. It bypasses the hand convergence query.
+See the subsequent Zoom Window correction above.
 CONTROLLER remains the default for hand-ray convergence.
 No OpenVR code or external bindings imported.
 
@@ -1349,7 +1367,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `d9ddbd9483` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `a1ed8659fa` |
 | --- | --- |
 | Controller rotation aim | HAND 3DOF keeps gun position visual and uses the native eye for shots. |
 | Rotation-only view | Aim → PAD 3DOF fixes the head midpoint at native eye height while keeping stereo. |

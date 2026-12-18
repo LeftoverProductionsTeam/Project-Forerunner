@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Direction scope and stereo layout a1ed8659fa
+
+Latest forerunner.exe, halo.exe and Win64 SHA-256
+049d737b15659a8637400a942d545a08b494a678abe69c888791d033dfbb9a35.
+Previous/halo.exe and Latest/config.toml hashes unchanged. Vulkan
+startup and advancing simulation passed c0837526 (31.11 s),
+941c55ae (31.05 s) and 4f916e2b (31.02 s). Observed system VRAM
+delta peaked at 428 MiB during desktop checks.
+
+16 selected input and render tests passed. Direction mode with
+Zoom Window on keeps the aim projection even when weapon placement
+is requested. Two eye rectangles shared one size read. Normal hand
+mode retained lens placement. Disabled and unzoomed layout checks
+passed. No physical headset alignment or FPS claim.
+
 ## Hand direction aiming d9ddbd9483
 
 Latest forerunner.exe, halo.exe and Win64 SHA-256
