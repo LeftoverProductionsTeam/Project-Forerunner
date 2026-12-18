@@ -1506,8 +1506,15 @@ struct render_window *vr_render_scope_window(struct render_window *windows)
 	return stereo.active && stereo.inset && windows == stereo.windows ? &stereo.scope : NULL;
 }
 
+/* The optional native zoom pass precedes the two tracked eye passes. */
+boolean vr_render_scope_pass(void)
+{
+	return stereo.active && stereo.inset && stereo.eye == NONE;
+}
+
 boolean vr_render_readouts(boolean weapon)
 {
+	if (vr_render_scope_pass()) return weapon && stereo.readouts;
 	return !vr_render_eye_pass() || (stereo.readouts && !(weapon && stereo.inset));
 }
 
@@ -1785,12 +1792,10 @@ static void controller_grip_world_position(long unit_index, struct vr_openxr_pos
 	position->z += tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 }
 
-/* Local-only release. Never move the player, bypass cover or replace
- * Halo's throw timing, power calculation, inventory or projectile. */
-boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *aim)
+static boolean controller_grenade_pose(long unit_index, struct vr_openxr_frame const *frame,
+	real_point3d *position, real_vector3d *aim)
 {
 	static float const pointing[3] = {0.f, 0.f, -1.f};
-	struct vr_openxr_frame frame;
 	struct collision_result collision;
 	real_vector3d forward, left, up = *global_up3d, offset, direction;
 	real_point3d target;
@@ -1798,19 +1803,19 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 	int hand;
 	boolean blocked;
 	if (!stereo.aim_synced || stereo.aim_unit != unit_index || stereo.paired || stereo.support_held ||
-		stereo.reload_held || stereo.reload_ejected || game_connection() != _game_connection_local ||
-		!config_boolean("vr.grenade_hand") || !vr_openxr_tracking_read(&frame) ||
-		!frame.focused || !frame.should_render || frame.reference_serial != stereo.reference_serial ||
+		stereo.reload_held || stereo.reload_ejected ||
+		!config_boolean("vr.grenade_hand") ||
+		!frame->focused || !frame->should_render || frame->reference_serial != stereo.reference_serial ||
 		global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
 		return FALSE;
 	hand = 1 - vr_openxr_weapon_hand();
-	if (!frame.hand[hand].aim.valid || !frame.hand[hand].grip.valid) return FALSE;
-	controller_grip_world_position(unit_index, &frame.hand[hand].grip, &target);
+	if (!frame->hand[hand].aim.valid || !frame->hand[hand].grip.valid) return FALSE;
+	controller_grip_world_position(unit_index, &frame->hand[hand].grip, &target);
 	if (!valid_real_point3d(&target) || distance3d(position, &target) > 1.25f / METRES_PER_WORLD_UNIT)
 		return FALSE;
 	forward = (real_vector3d){cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f};
 	cross_product3d(&up, &forward, &left);
-	quaternion_rotate(frame.hand[hand].aim.orientation, pointing, rotated);
+	quaternion_rotate(frame->hand[hand].aim.orientation, pointing, rotated);
 	world_axes(rotated, &forward, &left, &up, &direction);
 	if (!valid_real_vector3d(&direction) || normalize3d(&direction) <= .0001f) return FALSE;
 	vector_from_points3d(position, &target, &offset);
@@ -1821,7 +1826,19 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 	if (blocked) return FALSE;
 	*position = target;
 	*aim = direction;
-	vr_openxr_haptic(hand, .4f, .045f);
+	return TRUE;
+}
+
+/* Only a local game may move the release point. Remote games
+ * always use Halo's native authoritative projectile and origin. */
+boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *aim)
+{
+	struct vr_openxr_frame frame;
+	if (game_connection() != _game_connection_local || !stereo.aim_synced ||
+		stereo.aim_unit != unit_index || !config_boolean("vr.grenade_hand") ||
+		!vr_openxr_tracking_read(&frame) || !controller_grenade_pose(unit_index, &frame, position, aim))
+		return FALSE;
+	vr_openxr_haptic(1 - vr_openxr_weapon_hand(), .4f, .045f);
 	return TRUE;
 }
 
@@ -2506,6 +2523,17 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	forward.k = 0.0f;
 	cross_product3d(&up, &forward, &left);
 	director_camera_deterministic(unit_index, &eye, &eye_forward);
+	/* While the native throw owns the unit, send only its direction
+	 * through the normal facing command. Never send a tracked origin. */
+	if (unit->unit.grenade_throw_state == _unit_grenade_throw_wind_up ||
+		unit->unit.grenade_throw_state == _unit_grenade_throw_in_hand)
+	{
+		int connection = game_connection();
+		real_point3d grip = eye;
+		if ((connection == _game_connection_network_client || connection == _game_connection_network_server) &&
+			controller_grenade_pose(unit_index, &frame, &grip, &aim))
+			goto apply_facing;
+	}
 	for (axis = 0; axis < 3; axis++)
 		translation[axis] = frame.hand[hand].aim.position[axis] - stereo.origin[axis];
 	world_axes(translation, &forward, &left, &up, &offset);
@@ -2536,6 +2564,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	vector_from_points3d(&eye, &point, &aim);
 	if (normalize3d(&aim) <= 0.0f)
 		goto release;
+apply_facing:
 	facing->yaw = arctangent(aim.j, aim.i);
 	facing->pitch = arctangent(aim.k, (real)sqrt(aim.i * aim.i + aim.j * aim.j));
 	facing->yaw = wrapped_yaw(facing->yaw);

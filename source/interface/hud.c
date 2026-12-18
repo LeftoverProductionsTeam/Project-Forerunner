@@ -1647,6 +1647,29 @@ void hud_draw_screen(
 	camera_setup = pc_menu_camera_preview_visible(render.local_player_index);
 #endif
 
+#ifdef HALO_OPENXR
+	/* Keep only the native weapon reticle and its zoom artwork in the
+	 * inset. The two eye passes own radar, messages and unit readouts. */
+	if (vr_render_scope_pass())
+	{
+		if (player_index != NONE && vr_render_readouts(TRUE) && !camera_setup &&
+			!hud_combat_readouts_hidden() && hud_scripted_globals->show_hud &&
+			!mcc_skull_active(MCC_SKULL_BLIND) && !stubbs_mode_active() &&
+			perspective != _director_perspective_neutral && perspective != _director_perspective_scripted)
+		{
+			struct player_datum *player = player_get(player_index);
+			if (player->unit_index != NONE)
+			{
+				rasterizer_hud_begin();
+				mcc_hud_view_begin(player->unit_index);
+				hud_render_weapon_interface(player);
+				mcc_hud_view_end();
+				rasterizer_hud_end();
+			}
+		}
+		return;
+	}
+#endif
 	if (player_index != NONE && !game_time_get_paused() &&
 		render.local_player_index == local_player_get_next(NONE))
 	{

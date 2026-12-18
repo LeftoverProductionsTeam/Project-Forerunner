@@ -154,19 +154,20 @@ static int fail(struct xiso_image *image, const char *format, const char *detail
 	return 0;
 }
 
-/* reads size bytes at offset in the game partition; 0 if they are not all
-there */
-static int image_read(struct xiso_image *image, unsigned long long offset, void *buffer, unsigned int size)
+/* OpenH1/goath1 e4c22bac88 (Paul Hontz). Seek once per sequential
+ * extraction, retaining this reader's partition-relative addressing. */
+static int image_seek(struct xiso_image *image, unsigned long long offset)
 {
 	unsigned long long position = image->partition + offset;
 	posix_ulong low, high;
-	unsigned char *at = buffer;
 
-	if (posix_seek(image->descriptor, (posix_long)(position & 0xffffffffull), (posix_long)(position >> 32),
-		SEEK_SET, &low, &high) != 0)
-	{
-		return 0;
-	}
+	return posix_seek(image->descriptor, (posix_long)(position & 0xffffffffull), (posix_long)(position >> 32),
+		SEEK_SET, &low, &high) == 0;
+}
+
+static int image_read_next(struct xiso_image *image, void *buffer, unsigned int size)
+{
+	unsigned char *at = buffer;
 	while (size > 0)
 	{
 		ssize_t count = read(image->descriptor, at, size);
@@ -177,6 +178,11 @@ static int image_read(struct xiso_image *image, unsigned long long offset, void 
 		size -= (unsigned int)count;
 	}
 	return 1;
+}
+
+static int image_read(struct xiso_image *image, unsigned long long offset, void *buffer, unsigned int size)
+{
+	return image_seek(image, offset) && image_read_next(image, buffer, size);
 }
 
 /* finds the game partition and its root directory */
@@ -435,7 +441,7 @@ static int copy_file(struct xiso_image *image, const struct xiso_entry *file, co
 		unsigned int count = remaining < COPY_BUFFER_SIZE ? remaining : COPY_BUFFER_SIZE;
 		unsigned int written = 0;
 
-		if (!image_read(image, offset, buffer, count))
+		if ((remaining == file->size && !image_seek(image, offset)) || !image_read_next(image, buffer, count))
 		{
 			close(output);
 			return fail(image, "Could not read %s from the disc image (is it complete?).", file->path);
@@ -451,7 +457,6 @@ static int copy_file(struct xiso_image *image, const struct xiso_entry *file, co
 			}
 			written += (unsigned int)result;
 		}
-		offset += count;
 		remaining -= count;
 		*done += count;
 		if (progress)

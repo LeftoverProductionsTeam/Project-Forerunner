@@ -857,6 +857,27 @@ static int lzx_block_header(struct lzx *lzx)
 	}
 }
 
+/* OpenH1/goath1 e4c22bac88 (Paul Hontz). Contiguous non-repeating
+ * matches can move in bulk. A long lookback may physically alias the
+ * destination across the ring boundary, so use memmove. */
+static void lzx_copy_match(struct lzx *lzx, unsigned int from, unsigned int offset, unsigned int length)
+{
+	unsigned int mask = lzx->window_size - 1;
+	unsigned int dst = (unsigned int)(lzx->made & mask);
+
+	if (offset >= length && dst + length <= lzx->window_size && from + length <= lzx->window_size)
+	{
+		memmove(lzx->window + dst, lzx->window + from, length);
+		lzx->made += length;
+		return;
+	}
+	while (length--)
+	{
+		lzx->window[lzx->made++ & mask] = lzx->window[from];
+		from = (from + 1) & mask;
+	}
+}
+
 /* makes the stream's next frame of size bytes (32768 but the last), into
 frame; 0 if the stream is damaged */
 static int lzx_frame(struct lzx *lzx, unsigned char *frame, unsigned int size, unsigned long long frame_index)
@@ -952,11 +973,7 @@ static int lzx_frame(struct lzx *lzx, unsigned char *frame, unsigned int size, u
 				return 0;
 			from = (unsigned int)((lzx->made - offset) & mask);
 			run -= length;
-			while (length--)
-			{
-				lzx->window[lzx->made++ & mask] = lzx->window[from];
-				from = (from + 1) & mask;
-			}
+			lzx_copy_match(lzx, from, offset, length);
 		}
 	}
 	if (lzx->damaged || block_stream_short(lzx->input, LZX_READ_AHEAD))

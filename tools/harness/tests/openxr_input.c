@@ -98,7 +98,7 @@ typedef struct {real scale;real_vector3d forward,left,up;real_point3d position;}
 typedef struct {real yaw,pitch;} real_euler_angles2d;
 typedef struct {real i,j;} real_vector2d;
 struct render_camera {real_point3d position;real_vector3d forward,up;};
-struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
+struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
@@ -133,7 +133,7 @@ static struct biped_datum *biped_try_and_get(long handle){return handle==42?&cro
 static struct biped_definition *biped_definition_get(long handle){return &crouch_definition;}
 static real_vector3d world_up={0,0,1};
 static real_vector3d const *global_up3d=&world_up;
-static struct {BOOL active,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
+static struct {BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
@@ -262,7 +262,8 @@ static void matrix4x3_inverse_transform_point(real_matrix4x3 *m,real_point3d *p,
 static void matrix4x3_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
  *out=(real_point3d){m->position.x+p->x*m->forward.i+p->y*m->left.i,m->position.y+p->x*m->forward.j+p->y*m->left.j,m->position.z+p->z};
 }
-enum {_game_connection_local=0};
+enum {_game_connection_local=0,_game_connection_network_client,_game_connection_network_server};
+enum {_unit_grenade_throw_idle,_unit_grenade_throw_wind_up,_unit_grenade_throw_in_hand,_unit_grenade_throw_ending};
 static int connection;
 static int game_connection(void){return connection;}
 #include "pose.inc"
@@ -778,6 +779,19 @@ int main(int argc, char **argv)
   CHECK(!vr_render_vehicle_head(42,&head),"seat leaked on foot");
   return 0;
  }
+ if(!strcmp(case_name,"scope-hud")){
+  stereo.eye=NONE;stereo.inset=TRUE;
+  CHECK(!vr_render_scope_pass()&&vr_render_readouts(FALSE),"desktop HUD suppressed");
+  stereo.active=TRUE;
+  CHECK(vr_render_scope_pass()&&!vr_render_readouts(TRUE),"disabled visor leaked into scope");
+  stereo.readouts=TRUE;
+  CHECK(vr_render_readouts(TRUE)&&!vr_render_readouts(FALSE),"scope included unit HUD");
+  for(stereo.eye=0;stereo.eye<2;stereo.eye++){
+   CHECK(!vr_render_scope_pass()&&vr_render_readouts(FALSE)&&!vr_render_readouts(TRUE),"eye HUD ownership");
+  }
+  stereo.eye=NONE;stereo.inset=FALSE;
+  CHECK(!vr_render_scope_pass()&&vr_render_readouts(TRUE),"zoom fallback suppressed HUD");return 0;
+ }
  if(!strcmp(case_name,"hud-fit")) {
   real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
   float symmetric[4]={.0f-.8f,.8f,.8f,-.8f},box[4];
@@ -844,6 +858,22 @@ int main(int argc, char **argv)
   input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
   unit.unit.current_weapon_index=0;unit.unit.weapon_object_indices[0]=88;
   held_weapon.definition_index=1;held_weapon.object.parent_object_index=42;
+  if(!strcmp(scenario,"net-grenade")){
+   gestures=TRUE;input.hand[0].aim.orientation[1]=input.hand[0].aim.orientation[3]=.70710678f;
+   for(connection=0;connection<=2;connection++){
+    for(int state=0;state<4;state++){
+     unit.unit.grenade_throw_state=state;now++;
+     CHECK(vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle),"lost aim");
+     CHECK((sinf(facing.yaw)>.98f)==(connection!=0&&(state==1||state==2)),"unexpected hand for connection %d state %d",connection,state);
+    }
+   }
+   connection=1;unit.unit.grenade_throw_state=2;
+   for(int gap=0;gap<4;gap++){
+    blocked=gap==0;stereo.paired=gap==1;input.hand[0].grip.valid=gap!=2;gestures=gap!=3;now++;
+    CHECK(vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle)&&fabsf(facing.yaw)<.01f,"fallback %d failed",gap);
+   }
+   CHECK(!haptic_calls,"aim alone generated a release pulse");return 0;
+  }
   if(!strcmp(scenario,"zoom")){
    float v[3]={0,0,-1};
    input.sample_time=1000000000;zoom_level=0;zoom_ms=40;

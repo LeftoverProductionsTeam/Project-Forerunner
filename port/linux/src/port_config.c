@@ -1022,7 +1022,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.head_light", _config_boolean, "false", "HALO_VR_HEAD_LIGHT", _environment_value, _platform_desktop,
 		"Bring the free controller beside the headset to toggle the native light. Move it away to rearm." },
 	{ "vr.grenade_hand", _config_boolean, "false", "HALO_VR_GRENADE_HAND", _environment_value, _platform_desktop,
-		"Local play uses the free controller at release. Network play keeps native aim." },
+		"Free hand aims grenades. Network games use native facing during the throw and keep the host release point." },
 	{ "vr.vehicle_yaw", _config_real, "1.0", "HALO_VR_VEHICLE_YAW", _environment_value, _platform_desktop,
 		"Horizontal seated look multiplier for tracked play." },
 	{ "vr.vehicle_pitch", _config_real, "1.0", "HALO_VR_VEHICLE_PITCH", _environment_value, _platform_desktop,
