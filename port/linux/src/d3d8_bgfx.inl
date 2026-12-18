@@ -4131,10 +4131,26 @@ static void bg_vertex_cache_trim(unsigned long first, unsigned long count)
 	}
 }
 
+/* All three NV2A operands share one input selector (nv2a_vsh.c, operand).
+ * Include every selector even when the instruction only uses temporaries.
+ * The program can differ from the stream declaration. */
+static unsigned short bg_program_inputs(struct vertex_shader_object *program)
+{
+	unsigned long index;
+	if (!program || !program->instructions || !program->instruction_count)
+		return 0xffff;
+	if (!program->bg_input_mask)
+	{
+		for (index = 0; index < program->instruction_count; index++)
+			program->bg_input_mask |= (unsigned short)(1U << ((program->instructions[index * 4 + 1] >> 9) & 15));
+	}
+	return program->bg_input_mask;
+}
+
 /* the draw's vertices kept on the GPU, converted again if the game wrote
 them; invalid when they are to stream (outside the contiguous window,
 rewritten often, or no room) */
-static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shader_object *declaration,
+static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shader_object *declaration, unsigned short inputs,
 	unsigned long first, unsigned long vertex_count)
 {
 	bgfx_vertex_buffer_handle_t none = BGFX_INVALID_HANDLE;
@@ -4206,10 +4222,10 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 	/* (the registers the streams leave out are part of the vertices) */
 	for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 	{
-		if (!(provided & (1U << index)) && memcmp(entry->attributes[index], device.attributes[index], 4 * sizeof(float)))
+		if ((inputs & ~provided & (1U << index)) && memcmp(entry->attributes[index], device.attributes[index], 4 * sizeof(float)))
 		{
-			memcpy(entry->attributes[index], device.attributes[index], 4 * sizeof(float));
 			generation = ~0UL;
+			break;
 		}
 	}
 	if (BGFX_HANDLE_IS_VALID(entry->buffer) && generation <= entry->generation)
@@ -4267,6 +4283,8 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 		entry->buffer.idx = bgfx_create_dynamic_vertex_buffer_mem(memory, &bg.layout, BGFX_BUFFER_NONE).idx;
 	else
 		entry->buffer = bgfx_create_vertex_buffer(memory, &bg.layout, BGFX_BUFFER_NONE);
+	/* A later program may read a different subset of this same buffer. */
+	memcpy(entry->attributes, device.attributes, sizeof(entry->attributes));
 	entry->generation = generation;
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
 	{
@@ -4685,7 +4703,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	}
 #endif
 	if (!immediate && BGFX_HANDLE_IS_VALID(handle))
-		cached = bg_vertex_cache_get(declaration, first, vertex_count);
+		cached = bg_vertex_cache_get(declaration, bg_program_inputs(program), first, vertex_count);
 #ifdef HALO_SHADER_PREP
 	/* (a map's first frame drawn first through every shader, unseen, leaves
 	half of the frame's uniform space and transient buffers to the frame that

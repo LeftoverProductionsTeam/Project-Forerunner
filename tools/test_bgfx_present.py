@@ -67,6 +67,48 @@ def test_overlay_room_left_by_the_scene():
 	assert "bg.stat_interface_starved++;" in draw
 
 
+def test_vertex_cache_checks_only_selected_constant_inputs(tmp_path):
+	from harness import function
+	from test_hud_button_style import run_c
+
+	source = read()
+	cache = function(source, 'bg_vertex_cache_get')
+	check = cache[cache.index('/* (the registers'):cache.index('if (BGFX_HANDLE_IS_VALID(entry->buffer) && generation')]
+	run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+#define XGPU_VERTEX_ATTRIBUTE_COUNT 16
+struct vertex_shader_object {
+	unsigned long *instructions, instruction_count;
+	unsigned short bg_input_mask;
+};
+struct state { float attributes[16][4]; };
+static struct state device, snapshot;
+''' + function(source, 'bg_program_inputs') + r'''
+static int changed(unsigned short inputs, unsigned short provided)
+{
+	struct state *entry = &snapshot;
+	unsigned long index, generation = 0;
+''' + check + r'''
+	return generation != 0;
+}
+int main(void)
+{
+	unsigned long code[8] = {0, 1 << 9, 0, 0, 0, 15 << 9, 0, 0};
+	struct vertex_shader_object first = {code, 1, 0}, both = {code, 2, 0};
+	assert(bg_program_inputs(NULL) == 0xffff);
+	assert(bg_program_inputs(&both) == 0x8002);
+	device.attributes[15][3] = 1;
+	assert(!changed(bg_program_inputs(&first), 0));
+	assert(changed(bg_program_inputs(&both), 0));
+	assert(!changed(bg_program_inputs(&both), 0x8000));
+	device.attributes[1][0] = 1;
+	assert(changed(bg_program_inputs(&first), 0));
+	return 0;
+}
+''')
+
+
 def test_vertex_cache_leaves_handles_for_streaming():
 	source = read()
 	cache = function_body(source, "static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(")

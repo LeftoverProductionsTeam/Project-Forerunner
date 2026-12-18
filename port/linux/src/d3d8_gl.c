@@ -959,6 +959,7 @@ struct vertex_shader_object
 	unsigned char plasma_tried;
 #ifdef HALO_BGFX
 	/* as shader[], the bgfx backend's (d3d8_bgfx.inl) */
+	unsigned short bg_input_mask;
 	void *bg_shader[8]; /* immediate/streamed, per-pixel and Light effects forms */
 #endif
 #ifdef HALO_VULKAN
