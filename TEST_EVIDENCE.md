@@ -1,5 +1,41 @@
 # Forerunner test evidence
 
+## Win64 traced BSP preparation c64d150b8f
+
+Latest/Build Latest.bat installed forerunner.exe and halo.exe with SHA256
+a5ccf6649dcd910e890174fc9ac4e8d8a0049628e28f0e14b45a84b7804c1fe7.
+Both returned identical --spark-capabilities 1 and --spark-authoring 1 JSON.
+The updater checked two existing Previous/config files and four saves.
+Vulkan load and simulation passed for c0837526/3ebc17a6 Extraction,
+941c55ae/10ff8461 restored and 4f916e2b/710d7ada enhanced Zombies.
+Focused material and shader tests had 9 passes and 4 skips.
+
+Private playtest-data/pc-trace-* runs, 640x480 Vulkan path tracing,
+60 cap, isolated caches, bot 0, same map hashes and installed provider
+08ae81ce. Frame log interval [5,17) seconds from the first map row.
+Each launch ran for 32 seconds including menus. Spawns, camera paths and
+driver caches can vary. No claim of repeatable speedup or prolonged play.
+
+| Map and receipt | FPS | 1% low | median ms | P95 | P99 | worst |
+|---|---:|---:|---:|---:|---:|---:|
+| Battle Creek a590f4db-1797602163 |59.679|38.606|16.667|16.669|16.674|80.919|
+| Battle Creek a5ccf664-1797603402 |60.000|58.740|16.666|16.673|16.682|18.413|
+| MegaWorld a590f4db-1797602472 |59.759|42.157|16.667|16.670|16.675|64.948|
+| MegaWorld a5ccf664-1797603438 |60.000|59.438|16.667|16.669|16.674|17.337|
+
+Installed forerunner.exe submitted 67/67 Battle Creek recipes while loading,
+39/39 textured sections. Installed halo.exe retained baked irradiance on
+152/152 MegaWorld BSP 0 sections with 33,554,428 texture bytes. Both
+composited traced frames before HUD and exited normally. Peak desktop VRAM
+deltas were 901 and 967 MiB respectively. The first two seconds still
+included 214.7 and 157.8 ms frames respectively. First traced record
+times were 37.4 and 56.5 ms. No cold-start or crossing clearance.
+Development fbc4e1ee failed at debug_memory_remove_pointer. Restoring
+matched engine allocation and free fixed it before installation.
+No untextured section in these scenes. The no-albedo branch has fixture
+coverage only. MegaWorld was local Slayer on the integrated cache,
+not a mission or settlement test.
+
 ## PC grip steering b501bfd647
 
 Latest/Build Latest.bat produced matching forerunner.exe and halo.exe

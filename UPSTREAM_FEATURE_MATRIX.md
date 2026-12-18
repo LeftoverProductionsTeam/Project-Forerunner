@@ -5,6 +5,19 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC traced geometry and Vulkan preparation c64d150b8f
+
+Forerunner reuses its native BSP validator and the inherited Chupathingy
+shader key writer. Capture f50d6dce-1797602869 supplied Battle Creek's
+67 pipeline recipes and 42 additional shader keys. Regenerating stock.keys
+renumbered the shared pixel table. All other parsed map sets are identical.
+No driver blobs, external source or tag artwork added. The traced provider
+keeps one temporary plan through synchronous mesh submission. It preserves
+native chart coordinates on opaque sections with no albedo group. A failed
+albedo upload or a missing cutout mask does not satisfy this new path.
+No change to Classic material interpretation, protocol or Spark schema.
+This does not establish GoatH1 dynamic geometry, foam or material parity.
+
 ### PC grip steering b501bfd647
 
 GoatH1 6a9a51f56e vr_vehicle.c distinguishes handlebars from wheels using
