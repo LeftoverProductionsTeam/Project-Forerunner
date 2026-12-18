@@ -419,8 +419,51 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 
 		if (!x_offsets)
 			return FALSE;
+		/* Swizzled row and tile paths adapted from chestahh, OpenCE d16b99f1c7 (AGPL-3.0). */
 		for (x = 0; x < width; x++)
 			x_offsets[x] = spread(masks.x, x);
+		/* The low four address bits describe a 4 by 4 tile of a 2D texture. Read all
+		   four rows together while its sixteen texels are in cache. */
+		if (depth == 1 && !(width & 3) && !(height & 3) &&
+			(information.kind == _texel_a8r8g8b8 || information.kind == _texel_x8r8g8b8 ||
+			 information.kind == _texel_a8l8))
+		{
+			for (y = 0; y < height; y += 4)
+			{
+				unsigned long y_offset = spread(masks.y, y);
+				for (x = 0; x < width; x += 4)
+				{
+					const unsigned char *tile = source + (x_offsets[x] | y_offset) * information.bytes;
+					unsigned long *top = destination + y * width + x;
+					unsigned long i;
+
+					for (i = 0; i < 4; i++)
+					{
+						const unsigned char *pair = tile + ((i & 1) * 2 + (i >> 1) * 8) * information.bytes;
+						unsigned long *row = top + i * width;
+						if (information.kind == _texel_a8l8)
+						{
+							unsigned long j;
+							for (j = 0; j < 4; j++)
+							{
+								const unsigned char *texel = pair + (j & 1) * 2 + (j >> 1) * 8;
+								row[j] = argb(texel[1], texel[0], texel[0], texel[0]);
+							}
+						}
+						else
+						{
+							unsigned long alpha = information.kind == _texel_x8r8g8b8 ? 0xff000000UL : 0;
+							row[0] = TEXEL32(pair) | alpha;
+							row[1] = TEXEL32(pair + 4) | alpha;
+							row[2] = TEXEL32(pair + 16) | alpha;
+							row[3] = TEXEL32(pair + 20) | alpha;
+						}
+					}
+				}
+			}
+			free(x_offsets);
+			return TRUE;
+		}
 		for (z = 0; z < depth; z++)
 		{
 			unsigned long z_offset = spread(masks.z, z);
@@ -428,12 +471,32 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 			for (y = 0; y < height; y++)
 			{
 				unsigned long y_offset = spread(masks.y, y) | z_offset;
+				unsigned long *row = destination + (z * height + y) * width;
 
-				for (x = 0; x < width; x++)
+				/* port: the commonest kinds a row at a time, without
+				convert_texel's switch for each texel (the same texels: a
+				level start's palettized and 32-bit textures were 3 ms
+				each to convert) */
+				if (information.kind == _texel_p8 && palette)
 				{
-					const unsigned char *texel = source + (x_offsets[x] | y_offset) * information.bytes;
+					for (x = 0; x < width; x++)
+						row[x] = palette[source[x_offsets[x] | y_offset]];
+				}
+				else if (information.kind == _texel_a8r8g8b8 || information.kind == _texel_x8r8g8b8)
+				{
+					unsigned long or_mask = information.kind == _texel_x8r8g8b8 ? 0xff000000UL : 0;
 
-					destination[(z * height + y) * width + x] = convert_texel(information.kind, texel, palette, x, texel);
+					for (x = 0; x < width; x++)
+						row[x] = TEXEL32(source + (x_offsets[x] | y_offset) * 4) | or_mask;
+				}
+				else
+				{
+					for (x = 0; x < width; x++)
+					{
+						const unsigned char *texel = source + (x_offsets[x] | y_offset) * information.bytes;
+
+						row[x] = convert_texel(information.kind, texel, palette, x, texel);
+					}
 				}
 			}
 		}
