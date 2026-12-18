@@ -3835,14 +3835,14 @@ int halo_ui_pointer_update(int menus_active, struct halo_ui_pointer *pointer)
 #ifdef HALO_OPENXR
 	/* The XR menu blit includes the window letterbox. Reuse desktop hit testing. */
 	float u, v;
-	int click;
-	if (vr_openxr_menu_pointer(&u, &v, &click) && !state.left_clicks && !state.right_clicks && !state.wheel_steps)
+	int click, moved;
+	if (vr_openxr_menu_pointer(&u, &v, &click, &moved) && !state.left_clicks && !state.right_clicks && !state.wheel_steps)
 	{
 		int width, height;
 		platform_video_window_size(&width, &height);
 		state.x = state.click_x = u * width;
 		state.y = state.click_y = v * height;
-		state.moved = TRUE;
+		state.moved = moved;
 		state.left_clicks = click;
 		pointer->tracked = 1;
 	}

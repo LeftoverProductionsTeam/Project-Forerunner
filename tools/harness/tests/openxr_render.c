@@ -210,6 +210,8 @@ int main(int argc,char **argv)
    openxr_curve_menu(&flat,&curve);
    float u,v;
    int armed=0;
+   CHECK(!openxr_menu_motion(.001f,-.002f,1.78f)&&openxr_menu_motion(-.003f,0,1.78f)&&
+    openxr_menu_motion(0,.005f,1.78f),"menu jitter or intentional motion misclassified");
    CHECK(!openxr_menu_press(1,&armed)&&!openxr_menu_press(0,&armed)&&openxr_menu_press(.9f,&armed)&&
     !openxr_menu_press(.6f,&armed)&&!openxr_menu_press(1,&armed),"held trigger clicked a menu");
    for(int curved=0;curved<=1;curved++){

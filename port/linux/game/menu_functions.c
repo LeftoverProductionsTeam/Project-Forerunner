@@ -10247,27 +10247,28 @@ static void text_color_clear(struct widget_instance const *widget)
 	}
 }
 
-/* a value too long for its spinner scrolls (a marquee) while its row has
-the focus (the pointer over it gives it): Audio Setup's OUTPUT DEVICE and
-INPUT DEVICE, whose names the system gives. ui_widget.c asks for each spinner it draws whether
-to scroll its value: how long it has had the focus, in milliseconds, else
-NONE */
-long pc_menu_text_marquee(struct widget_instance const *widget, boolean focus)
+/* Adapt ChupathingyCE 1ecfcdf494 (Milenko, GPLv3) to native widgets.
+ * Leave long device and headset values at their start off focus. Use
+ * the UI frame clock so both eyes see the same offset. */
+long pc_menu_text_marquee(struct widget_instance const *widget, boolean focus, unsigned long now)
 {
 	static struct widget_instance const *shown;
 	static unsigned long since, seen;
+	static short selected;
 	struct pc_menu_setting *setting;
-	unsigned long now = system_milliseconds();
-
-	if (!focus || spinner_item(widget) || !(setting = pc_menu_setting_get(widget->definition_tag_index)) ||
-		(strcmp(setting->setting, "audio.output_device") && strcmp(setting->setting, "audio.input_device")))
-	{
+	if (spinner_item(widget) || !(setting = pc_menu_setting_get(widget->definition_tag_index)) ||
+		(strncmp(setting->setting, "vr.", 3) &&
+		 strcmp(setting->setting, "audio.output_device") && strcmp(setting->setting, "audio.input_device")))
 		return NONE;
+	if (!focus)
+	{
+		if (shown == widget) shown = NULL;
+		return 0;
 	}
-	/* (from the start each time it gets the focus) */
-	if (widget != shown || now - seen > 200)
+	if (widget != shown || selected != widget->parameters.list.selected_index || now - seen > 200)
 	{
 		shown = widget;
+		selected = widget->parameters.list.selected_index;
 		since = now;
 	}
 	seen = now;

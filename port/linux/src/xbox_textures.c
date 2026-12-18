@@ -421,30 +421,28 @@ static BOOL decode_level(const struct xgpu_texture_description *description, uns
 					for (x = 0; x < width; ++x) out[x] = TEXEL32(row + 4 * x) | alpha;
 					continue;
 				}
-				case _texel_a8l8:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a8l8, row + 2 * x, palette, x, row);
-					continue;
-				case _texel_r5g6b5:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_r5g6b5, row + 2 * x, palette, x, row);
-					continue;
-				case _texel_l8:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_l8, row + x, palette, x, row);
-					continue;
-				case _texel_al8:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_al8, row + x, palette, x, row);
-					continue;
-				case _texel_a8:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a8, row + x, palette, x, row);
-					continue;
-				case _texel_a1r5g5b5:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a1r5g5b5, row + 2 * x, palette, x, row);
-					continue;
-				case _texel_x1r5g5b5:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_x1r5g5b5, row + 2 * x, palette, x, row);
-					continue;
-				case _texel_a4r4g4b4:
-					for (x = 0; x < width; ++x) out[x] = convert_texel(_texel_a4r4g4b4, row + 2 * x, palette, x, row);
-					continue;
+/* Constant kind and stride let the compiler vectorize these rows.
+ * Share convert_texel with the scalar fallback to preserve channel order. */
+#define LINEAR_ROW(kind, stride) \
+				case kind: \
+					for (x = 0; x < width; ++x) out[x] = convert_texel(kind, row + (stride) * x, palette, x, row); \
+					continue
+				LINEAR_ROW(_texel_l8, 1);
+				LINEAR_ROW(_texel_al8, 1);
+				LINEAR_ROW(_texel_a8, 1);
+				LINEAR_ROW(_texel_a8l8, 2);
+				LINEAR_ROW(_texel_r5g6b5, 2);
+				LINEAR_ROW(_texel_a1r5g5b5, 2);
+				LINEAR_ROW(_texel_x1r5g5b5, 2);
+				LINEAR_ROW(_texel_a4r4g4b4, 2);
+				LINEAR_ROW(_texel_g8b8, 2);
+				LINEAR_ROW(_texel_r8b8, 2);
+				LINEAR_ROW(_texel_l16, 2);
+				LINEAR_ROW(_texel_v16u16, 4);
+				LINEAR_ROW(_texel_a8b8g8r8, 4);
+				LINEAR_ROW(_texel_b8g8r8a8, 4);
+				LINEAR_ROW(_texel_r8g8b8a8, 4);
+#undef LINEAR_ROW
 				case _texel_p8:
 					if (!palette) break;
 					for (x = 0; x < width; ++x) out[x] = palette[row[x]];

@@ -7146,8 +7146,8 @@ static void widget_instance_render_spinner_list(
 				(port/linux/game/menu_functions.c's pc_menu_text_marquee):
 				still for a second at each end, 30 units a second between */
 				{
-					extern long pc_menu_text_marquee(struct widget_instance const *widget, boolean focus);
-					long elapsed = pc_menu_text_marquee(widget, focus);
+					extern long pc_menu_text_marquee(struct widget_instance const *widget, boolean focus, unsigned long now);
+					long elapsed = pc_menu_text_marquee(widget, focus, widget_globals.current_system_milliseconds);
 
 					if (elapsed != NONE)
 					{

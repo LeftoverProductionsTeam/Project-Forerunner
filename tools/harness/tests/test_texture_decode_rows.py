@@ -53,7 +53,8 @@ def test_identical():
 
 @pytest.mark.parametrize('fault', [
     ('out[x] = palette[row[x]];', 'out[x] = palette[row[0]];'),
-    ('convert_texel(_texel_a4r4g4b4, row + 2 * x', 'convert_texel(_texel_a1r5g5b5, row + 2 * x'),
+    ('LINEAR_ROW(_texel_a4r4g4b4, 2)', 'LINEAR_ROW(_texel_a4r4g4b4, 1)'),
+    ('LINEAR_ROW(_texel_v16u16, 4)', 'LINEAR_ROW(_texel_v16u16, 2)'),
     ('if (row_texels >= width)', 'if (1)'),
     # the last texel of each tile row duplicates the third
     ('row[3] = TEXEL32(pair + 20)', 'row[3] = TEXEL32(pair + 16)'),

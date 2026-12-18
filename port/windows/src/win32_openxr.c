@@ -84,7 +84,8 @@ static struct
 	struct {
 		ULONGLONG ticks;
 		float u, v;
-		int hand, armed, click;
+		int hand, armed, click, moved;
+		unsigned int reference_serial;
 	} pointer;
 	int vive_wand[2], pad_armed[2];
 	unsigned int pad_button[2];
@@ -1050,6 +1051,14 @@ static int openxr_menu_press(float trigger, int *armed)
 	return 1;
 }
 
+/* Compare against the last delivered hover, not the previous sample.
+ * Slow intentional motion accumulates, but idle tracking noise cannot
+ * continuously take focus back from stick or button navigation. */
+static int openxr_menu_motion(float du, float dv, float aspect)
+{
+	return fabsf(du) * aspect >= 1.f / 240.f || fabsf(dv) >= 1.f / 240.f;
+}
+
 static void openxr_menu_sample(const XrCompositionLayerQuad *panel, float angle)
 {
 	int hand = vr_openxr_weapon_hand();
@@ -1064,29 +1073,42 @@ static void openxr_menu_sample(const XrCompositionLayerQuad *panel, float angle)
 	if (!openxr_menu_hit(loc.pose.position.x, loc.pose.position.y, loc.pose.position.z,
 		-2*(q.x*q.z + q.w*q.y), 2*(q.w*q.x - q.y*q.z), 2*(q.x*q.x + q.y*q.y) - 1,
 		panel->size.width, panel->size.height, -panel->pose.position.z, angle, &u, &v)) goto miss;
-	if (!vr.pointer.ticks || vr.input_ticks - vr.pointer.ticks > 250 || hand != vr.pointer.hand)
+	if (!vr.pointer.ticks || vr.input_ticks - vr.pointer.ticks > 250 || hand != vr.pointer.hand ||
+		vr.pointer.reference_serial != vr.reference_serial)
+	{
 		memset(&vr.pointer, 0, sizeof(vr.pointer));
+		vr.pointer.reference_serial = vr.reference_serial;
+		vr.pointer.moved = 1;
+		vr.pointer.u = u;
+		vr.pointer.v = v;
+	}
 	vr.pointer.ticks = vr.input_ticks;
 	vr.pointer.hand = hand;
 	if (!vr.pointer.click)
 	{
-		vr.pointer.u = u;
-		vr.pointer.v = v;
 		vr.pointer.click = openxr_menu_press(vr.input.hand[hand].trigger, &vr.pointer.armed);
+		if (vr.pointer.click || openxr_menu_motion(u - vr.pointer.u, v - vr.pointer.v,
+			panel->size.width / panel->size.height))
+		{
+			vr.pointer.u = u;
+			vr.pointer.v = v;
+			vr.pointer.moved = 1;
+		}
 	}
 	return;
 miss:
 	memset(&vr.pointer, 0, sizeof(vr.pointer));
 }
 
-int vr_openxr_menu_pointer(float *u, float *v, int *click)
+int vr_openxr_menu_pointer(float *u, float *v, int *click, int *moved)
 {
 	if (!vr.pointer.ticks || !vr_openxr_running() || vr.state != XR_SESSION_STATE_FOCUSED ||
 		GetTickCount64() - vr.pointer.ticks > 250) return 0;
 	*u = vr.pointer.u;
 	*v = vr.pointer.v;
 	*click = vr.pointer.click;
-	vr.pointer.click = 0;
+	*moved = vr.pointer.moved;
+	vr.pointer.moved = vr.pointer.click = 0;
 	return 1;
 }
 
