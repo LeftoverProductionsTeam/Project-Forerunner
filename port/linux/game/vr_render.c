@@ -56,7 +56,8 @@ static struct
 	float scope_rect[2][4];
 	real_rectangle2d bounds[2];
 	float hud_transform[2][4];
-	boolean hud_fit_valid;
+	boolean hud_fit_valid, hud_curved, hud_drawing;
+	float hud_centre[2], hud_inverse_width, hud_bend, hud_disparity;
 	boolean active, origin_valid, floor_space;
 	boolean listener_valid;
 	unsigned long listener_time;
@@ -458,7 +459,7 @@ static void eye_tangents(const struct vr_openxr_frame *frame, float fov[2][4])
 
 /* Fit the native flat readouts into the central binocular FOV. Work in
    tangent space so their size, aspect and direction agree in both eyes. */
-static boolean hud_view_fit(const float fov[2][4], float convergence, short width, short height,
+static boolean hud_view_fit(const float fov[2][4], float convergence, boolean curve, short width, short height,
 	float degrees, float transform[2][4])
 {
 	float half_width, half_height, binocular_fit, units_per_pixel;
@@ -467,7 +468,7 @@ static boolean hud_view_fit(const float fov[2][4], float convergence, short widt
 	if (width <= 0 || height <= 0)
 		return FALSE;
 	/* Reserve the horizontal disparity inside the 80% edge margin. */
-	half_width = MIN(MIN(-fov[0][0], fov[0][1]), MIN(-fov[1][0], fov[1][1])) - convergence / .8f;
+	half_width = MIN(MIN(-fov[0][0], fov[0][1]), MIN(-fov[1][0], fov[1][1])) - convergence * (curve ? 1.414214f : 1.f) / .8f;
 	half_height = MIN(MIN(-fov[0][3], fov[0][2]), MIN(-fov[1][3], fov[1][2]));
 	binocular_fit = MIN(half_width / width, half_height / height);
 	if (!(binocular_fit > 0.f) || !isfinite(binocular_fit))
@@ -1302,14 +1303,49 @@ boolean vr_render_eye_pass(void)
 	return stereo.active && stereo.eye != NONE;
 }
 
+/* Bend the existing text and artwork together. Parameterize the cylinder
+   by tan(angle/2), avoiding per-glyph trigonometry. Keep its outer edges
+   within the fitted panel and leave overscan on the edge tangent. */
+static void hud_bend_setup(float width, float height, float units, float convergence)
+{
+	float radius = .5f * width * units;
+	float half = MIN(radius, 1.f);
+	float k = half / (1.f + sqrtf(1.f + half * half));
+	stereo.hud_centre[0] = .5f * width;
+	stereo.hud_centre[1] = .5f * height;
+	stereo.hud_inverse_width = 2.f / width;
+	stereo.hud_bend = k * k;
+	stereo.hud_disparity = convergence / units;
+}
+
+boolean vr_render_hud_curved(void)
+{
+	return stereo.hud_drawing && stereo.hud_curved;
+}
+
+void vr_render_hud_vertex(float *x, float *y)
+{
+	float dx = *x - stereo.hud_centre[0];
+	float dy = *y - stereo.hud_centre[1];
+	float u = dx * stereo.hud_inverse_width;
+	float q = stereo.hud_bend * MIN(u * u, 1.f);
+	float inverse = 1.f / (1.f - q);
+	float scale = (1.f - stereo.hud_bend) * inverse;
+	float shift = stereo.eye ? -stereo.hud_disparity : stereo.hud_disparity;
+	*x = stereo.hud_centre[0] + dx * scale + shift * (2.f * q * inverse);
+	*y = stereo.hud_centre[1] + dy * scale * (1.f + q);
+}
+
 void vr_render_hud_begin(void)
 {
-	if (vr_render_eye_pass() && stereo.hud_fit_valid)
+	stereo.hud_drawing = vr_render_eye_pass() && stereo.hud_fit_valid;
+	if (stereo.hud_drawing)
 		xgpu_openxr_hud_transform(stereo.hud_transform[stereo.eye]);
 }
 
 void vr_render_hud_end(void)
 {
+	stereo.hud_drawing = FALSE;
 	if (vr_render_eye_pass() && stereo.hud_fit_valid)
 		xgpu_openxr_hud_transform(NULL);
 }
@@ -1574,8 +1610,15 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	float fov[2][4], convergence = hud_convergence(&frame);
 	float hud_size = (float)config_real("vr.hud_size");
 	eye_tangents(&frame, fov);
-	stereo.hud_fit_valid = hud_view_fit(fov, convergence, base.viewport_bounds.x1 - base.viewport_bounds.x0,
+	/* At the maximum bend the outermost disparity is sqrt(2) times the centre. */
+	boolean curve = config_boolean("vr.curved_hud");
+	stereo.hud_fit_valid = hud_view_fit(fov, convergence, curve, base.viewport_bounds.x1 - base.viewport_bounds.x0,
 		base.viewport_bounds.y1 - base.viewport_bounds.y0, hud_size, stereo.hud_transform);
+	stereo.hud_curved = stereo.hud_fit_valid && curve;
+	if (stereo.hud_curved)
+		hud_bend_setup(base.viewport_bounds.x1 - base.viewport_bounds.x0,
+			base.viewport_bounds.y1 - base.viewport_bounds.y0,
+			(fov[0][1] - fov[0][0]) / (2.f * stereo.hud_transform[0][0]), convergence);
 	if (windows[0].local_player_index == 0)
 	{
 		if (!cinematic && director_get_perspective(0) == _director_perspective_first_person)
@@ -1660,6 +1703,7 @@ void vr_render_window_end(struct render_window *window)
 
 void vr_render_finish(void)
 {
+	stereo.hud_drawing = FALSE;
 	xgpu_openxr_eye_end();
 	stereo.active = FALSE;
 	stereo.eye = NONE;

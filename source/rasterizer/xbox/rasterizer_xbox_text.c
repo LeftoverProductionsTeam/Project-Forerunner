@@ -68,6 +68,10 @@ symbols in this file:
 #include <xtl.h>
 #include "rasterizer/xbox/rasterizer_xbox_pixel_shader.h"
 
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
+
 /* ---------- constants */
 
 /* ---------- macros */
@@ -468,6 +472,18 @@ void rasterizer_text_draw_character(
 	if (rasterizer_debug_options.draw_dynamic_screen_geometry &&
 		global_window_parameters.rasterizer_target == 0)
 	{
+#ifdef HALO_OPENXR
+		struct rasterizer_text_vertex curved[4];
+		if (vr_render_hud_curved())
+		{
+			for (int i = 0; i < 4; ++i)
+			{
+				curved[i] = vertices[i];
+				vr_render_hud_vertex(&curved[i].x, &curved[i].y);
+			}
+			vertices = curved;
+		}
+#endif
 		/* port: in a string, batched (text_batch_vertices) */
 		if (text_batch_open)
 		{

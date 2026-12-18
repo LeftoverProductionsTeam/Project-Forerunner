@@ -90,6 +90,10 @@ symbols in this file:
 #include "rasterizer_xbox_dynavobgeom.h"
 #include "rasterizer_xbox_pixel_shader.h"
 
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
+
 /* ---------- constants */
 
 enum
@@ -734,6 +738,18 @@ void _rasterizer_psuedo_dynamic_screen_quad_draw(
 		SCREEN_GEOMETRY_VERTEX_TYPE,
 		SCREEN_GEOMETRY_VERTEX_SHADER_PERMUTATION);
 
+#ifdef HALO_OPENXR
+	struct dynamic_screen_vertex curved[4];
+	if (vr_render_hud_curved())
+	{
+		for (int i = 0; i < 4; ++i)
+		{
+			curved[i] = vertices[i];
+			vr_render_hud_vertex(&curved[i].position.x, &curved[i].position.y);
+		}
+		vertices = curved;
+	}
+#endif
 	IDirect3DDevice8_Begin(global_d3d_device, D3DPT_TRIANGLEFAN);
 	for (vertex_index = 0; vertex_index < NUMBER_OF_VERTICES_PER_QUADRILATERAL; vertex_index++)
 	{

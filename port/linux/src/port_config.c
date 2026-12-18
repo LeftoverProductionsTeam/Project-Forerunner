@@ -1007,6 +1007,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Controller aim smoothing while zoomed in milliseconds (0 to 100). Zero disables it." },
 	{ "vr.scope_size", _config_real, "1.0", "HALO_VR_SCOPE_SIZE", _environment_value, _platform_desktop,
 		"Zoom window size multiplier from 0.75 to 1.5." },
+	{ "vr.curved_hud", _config_boolean, "false", "HALO_VR_CURVED_HUD", _environment_value, _platform_desktop,
+		"Curve tracked HUD readouts independently of menus and the world reticle." },
 	{ "vr.curved_menu", _config_boolean, "false", "HALO_VR_CURVED_MENU", _environment_value, _platform_desktop,
 		"Curve menu panels on OpenXR runtimes with cylinder support. Cinematics stay flat." },
 	{ "vr.menu_width", _config_real, "1.5", "HALO_VR_MENU_WIDTH", _environment_value, _platform_desktop,

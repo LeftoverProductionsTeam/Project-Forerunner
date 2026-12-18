@@ -161,6 +161,8 @@ static struct {BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,sn
 	int64_t melee_sample_time;long melee_unit,melee_weapon,melee_press_tick;
  unsigned int melee_reference;int melee_hand,melee_fast_samples;BOOL melee_latched;
  float melee_world[3],melee_relative[3];
+ boolean hud_drawing,hud_curved;
+ float hud_centre[2],hud_inverse_width,hud_bend,hud_disparity;
 } stereo;
 static long now;
 static long game_time_get(void){return now;}
@@ -801,11 +803,32 @@ int main(int argc, char **argv)
   CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
   CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,0.f,box),"offscreen scope clamped into view");
   float transform[2][4], ray[2][2];
+  stereo.hud_curved=TRUE;
+  CHECK(!vr_render_hud_curved(),"world reticle curved outside HUD");
+  stereo.hud_drawing=TRUE;
+  CHECK(vr_render_hud_curved(),"curved readouts disabled");
+  for(int width=640;width<=2560;width*=2){
+   float units=2.f/width;
+   hud_bend_setup(width,480,units,.032f);
+   float previous=-100.f;
+   for(int i=0;i<=32;i++){
+    float x=width*i/32.f,y=0.f,l=x,r=x,ly=y,ry=y;
+    stereo.eye=0;vr_render_hud_vertex(&l,&ly);
+    stereo.eye=1;vr_render_hud_vertex(&r,&ry);
+    CHECK(l>previous&&l>=r&&ly==ry&&ly>=-48.f&&ly<=48.f,"folded HUD or vertical disparity");
+    CHECK(fabsf(l+r-width)<.001f||i!=16,"centre changed");
+    if(i==0||i==32)CHECK(fabsf(l+r-2.f*x)<.001f&&l>r,"edge or depth changed");
+    if(i==8)CHECK(l>x&&r>x,"flat HUD instead of arc");
+    previous=l;
+   }
+  }
+  stereo.hud_curved=FALSE;
+  CHECK(!vr_render_hud_curved(),"disabled curvature active");
   struct vr_openxr_frame frame={0};
   float fov[2][4]={{-.9f,.65f,.8f,-.72f},{-.65f,.9f,.76f,-.84f}};
   memcpy(frame.fov,fov,sizeof(fov));
   eye_tangents(&frame,projection);
-  CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,0.f,transform),"valid asymmetric eye FOV rejected");
+  CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,0.f,transform),"valid asymmetric eye FOV rejected");
   for(int eye=0;eye<2;eye++){
    float x=(100.f-transform[eye][2])/transform[eye][0];
    float y=(100.f-transform[eye][3])/transform[eye][1];
@@ -828,28 +851,31 @@ int main(int argc, char **argv)
     scope_rect(&gaze,&gaze,&up,symmetric,1.6f,-shift,rbox) &&
     fabsf((lbox[0]-rbox[0])*tanf(.8f)-shift)<.00001f && lbox[1]==rbox[1],
     "scope convergence or vertical alignment mismatch");
-   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
      fabsf(transform[0][2]-old_l+transform[1][2]-old_r)<.001f,"HUD convergence invalid");
    panel_depth=1;
-   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,120.f,transform)&&
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),TRUE,854,480,120.f,transform)&&
+    (tanf(.65f)-tanf(-.9f))*854.f/(4.f*transform[0][0])+1.414214f*hud_convergence(&frame)<=.8f*tanf(.65f)+.0001f,
+    "curved HUD overflow at closest viewing distance");
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,120.f,transform)&&
     (tanf(.65f)-tanf(-.9f))*854.f/(4.f*transform[0][0])+hud_convergence(&frame)<=.8f*tanf(.65f)+.0001f,
     "close HUD disparity pushed ammo or health beyond binocular margin");
    panel_depth=0;
    float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
    float half_width;
    CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(22.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
-   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,35.f,transform),"explicit HUD size refused");
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,35.f,transform),"explicit HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-tanf(35.f*(float)_pi/360.f))<.0001f,"HUD did not use the requested angle");
-   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,120.f,transform),"maximum HUD size refused");
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,120.f,transform),"maximum HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-.8f*right)<.0001f,"wide HUD crossed the shared eye margin");
-   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,NAN,transform) && transform[0][0]==auto_scale,
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,NAN,transform) && transform[0][0]==auto_scale,
      "invalid HUD size did not restore automatic fit");
   }
   frame.fov[0][0]=NAN;
   eye_tangents(&frame,projection);
-  CHECK(!hud_view_fit(projection,hud_convergence(&frame),854,480,0.f,transform),"invalid FOV accepted");
+  CHECK(!hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,0.f,transform),"invalid FOV accepted");
   return 0;
  }
  if(!strncmp(case_name,"support-",8)) {

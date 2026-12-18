@@ -23,6 +23,8 @@ boolean vr_render_weapon_visible(void);
 struct render_window *vr_render_scope_window(struct render_window *windows);
 boolean vr_render_readouts(boolean weapon);
 boolean vr_render_scope_pass(void);
+boolean vr_render_hud_curved(void);
+void vr_render_hud_vertex(float *x, float *y);
 void vr_render_hud_begin(void);
 void vr_render_hud_end(void);
 /* OpenH1's dominant-hand reflection, after native render interpolation.
