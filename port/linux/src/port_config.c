@@ -1083,6 +1083,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Horizontal seated look multiplier for tracked play." },
 	{ "vr.vehicle_pitch", _config_real, "1.0", "HALO_VR_VEHICLE_PITCH", _environment_value, _platform_desktop,
 		"Vertical seated look multiplier for tracked play." },
+	{ "vr.hand_move_angle", _config_real, "0.0", "HALO_VR_HAND_MOVE_ANGLE", _environment_value, _platform_desktop,
+		"Hand-relative walking offset in degrees, positive left (-180 to 180). Does not rotate aim." },
+	{ "vr.reticle_scale", _config_real, "1.0", "HALO_VR_RETICLE_SCALE", _environment_value, _platform_desktop,
+		"Unzoomed VR crosshair size about the projected aim point (0.5 to 2)." },
 	{ "vr.reticle_distance", _config_real, "0.0", "HALO_VR_RETICLE_DISTANCE", _environment_value, _platform_desktop,
 		"Unzoomed crosshair depth in metres. Zero tracks the hit point. Negative hides it." },
 	{ "vr.hud_distance", _config_real, "0.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
@@ -1635,7 +1639,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "game.start_with_one_player", _config_boolean, DEFAULT_START_ALONE, "HALO_START_WITH_ONE_PLAYER", _environment_value,
 		_platform_all | _platform_xbox,
 		"Let a game you host start with only you. Others can join while it\n"
-		"is on. false waits for a second player, as on the Xbox." },
+		"is on. false waits for a second player, as on the Xbox.\n"
+		"Competitive network matches still need both teams once a second player joins." },
 	{ "game.unlock_all_levels", _config_boolean, "false", "HALO_UNLOCK_ALL_LEVELS", _environment_value, _platform_all | _platform_xbox,
 		"New profiles start with every campaign level unlocked." },
 	{ "game.language", _config_string, "\"\"", "HALO_LANGUAGE", _environment_value, _platform_all,

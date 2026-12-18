@@ -555,18 +555,20 @@
 		<child widget="forerunner/vr/gesture_options/settings" />
 	</widget>
 	<widget name="forerunner/vr/gesture_options/title" type="text" width="520" height="35" text="GESTURE TUNING" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/gesture_options/description" type="text" width="520" height="24" text="Enable Holsters or Motion Melee under Hands. Adjust by controller." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/gesture_options/description" type="text" width="520" height="24" text="Melee, holsters, hand-relative walking and crosshair size." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/gesture_options/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/left_melee_speed" x="60" y="91" />
-		<child widget="forerunner/vr/right_melee_speed" x="60" y="122" />
-		<child widget="forerunner/vr/left_holster_radius" x="60" y="153" />
-		<child widget="forerunner/vr/left_holster_forward" x="60" y="184" />
-		<child widget="forerunner/vr/left_holster_out" x="60" y="215" />
-		<child widget="forerunner/vr/left_holster_up" x="60" y="246" />
-		<child widget="forerunner/vr/right_holster_radius" x="60" y="277" />
-		<child widget="forerunner/vr/right_holster_forward" x="60" y="308" />
-		<child widget="forerunner/vr/right_holster_out" x="60" y="339" />
-		<child widget="forerunner/vr/right_holster_up" x="60" y="370" />
+		<child widget="forerunner/vr/left_melee_speed" x="60" y="94" />
+		<child widget="forerunner/vr/right_melee_speed" x="60" y="121" />
+		<child widget="forerunner/vr/left_holster_radius" x="60" y="148" />
+		<child widget="forerunner/vr/left_holster_forward" x="60" y="175" />
+		<child widget="forerunner/vr/left_holster_out" x="60" y="202" />
+		<child widget="forerunner/vr/left_holster_up" x="60" y="229" />
+		<child widget="forerunner/vr/right_holster_radius" x="60" y="256" />
+		<child widget="forerunner/vr/right_holster_forward" x="60" y="283" />
+		<child widget="forerunner/vr/right_holster_out" x="60" y="310" />
+		<child widget="forerunner/vr/right_holster_up" x="60" y="337" />
+		<child widget="forerunner/vr/hand_move_angle" x="60" y="364" />
+		<child widget="forerunner/vr/reticle_scale" x="60" y="391" />
 		<child widget="forerunner/vr/save" x="60" y="426" />
 		<child widget="forerunner/vr/cancel" x="336" y="426" />
 	</widget>
@@ -837,6 +839,22 @@
 	</widget>
 	<widget name="forerunner/vr/zoom_smoothing/label" type="text" controller="1" width="290" height="24" text="ZOOM SMOOTHING" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
 	<widget name="forerunner/vr/zoom_smoothing/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|LIGHT|MEDIUM|HIGH" setting="vr.zoom_smoothing" values="0.0|20.0|40.0|70.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/hand_move_angle" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/hand_move_angle/label" />
+		<child widget="forerunner/vr/hand_move_angle/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/hand_move_angle/label" type="text" controller="1" width="290" height="24" text="HAND MOVE ANGLE" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/hand_move_angle/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-90|-45|-30|-15|0|+15|+30|+45|+90|KEEP SAVED" setting="vr.hand_move_angle" values="-90.0|-45.0|-30.0|-15.0|0.0|15.0|30.0|45.0|90.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/reticle_scale" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/reticle_scale/label" />
+		<child widget="forerunner/vr/reticle_scale/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/reticle_scale/label" type="text" controller="1" width="290" height="24" text="CROSSHAIR SIZE" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/reticle_scale/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="50%|75%|100%|125%|150%|200%|KEEP SAVED" setting="vr.reticle_scale" values="0.5|0.75|1.0|1.25|1.5|2.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/melee_hand" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">

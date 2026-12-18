@@ -2253,6 +2253,13 @@ static void test_input_gamepad(XINPUT_GAMEPAD *pad)
 			pad->bAnalogButtons[XINPUT_GAMEPAD_X] = 255;
 		return;
 	}
+	/* ChupathingyCE: random test movement must not activate menu rows
+	   while waiting to join. Explicit scripted input above still works. */
+	{
+		extern unsigned char main_menu_is_active(void);
+		if (main_menu_is_active())
+			return;
+	}
 	t = test_input_seconds() + seed * 1.7;
 	if (looking)
 	{

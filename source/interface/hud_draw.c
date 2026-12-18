@@ -1752,6 +1752,10 @@ static void hud_draw_bitmap_internal(
 		real center_y = (render.camera.window_bounds.y1 + render.camera.window_bounds.y0) / 2 -
 			render.camera.viewport_bounds.y0;
 
+#ifdef HALO_OPENXR
+		/* In stereo, scale the complete sight about the projected hit in this eye. */
+		vr_render_reticle_pivot(&center_x, &center_y);
+#endif
 		/* port: the reticle scaled about the view's centre, where it aims,
 		with display.fov (view_fov.c): its offsets and separate pieces
 		shrink with its picture */

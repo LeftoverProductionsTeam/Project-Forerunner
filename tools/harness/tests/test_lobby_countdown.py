@@ -16,7 +16,7 @@ from harness import CHECK_FAILED, build, constant, enum_with, function, mutated,
 
 CASES = [
     "split-screen-start-now", "split-screen-game-start-now", "alone-start-now", "alone-waits", "empty-lobby-waits",
-    "two-machines-start-now", "two-machines-team-game-needs-both-teams", "playerless-machine-keeps-countdown",
+    "start-alone-second-player", "two-machines-start-now", "two-machines-team-game-needs-both-teams", "playerless-machine-keeps-countdown",
     "playerless-machine-starts-countdown", "split-screen-team-game-one-team",
     "dedicated-one-team-starts", "dedicated-both-teams-waits", "dedicated-below-minimum-waits",
     "dedicated-minimum-clamped", "dedicated-director-refuses",

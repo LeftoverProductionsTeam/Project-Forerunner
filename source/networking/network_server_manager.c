@@ -4654,7 +4654,7 @@ void network_game_server_begin_game_start_countdown(
 
 /**
  * @brief Whether a team game lacks a player on one of its teams, which
- * holds back the start. Never with game.start_with_one_player.
+ * holds back the start. Starting alone only waives competitive balance while alone.
  * @param server the server whose game is asked about
  * @return TRUE if the start has to wait for more players
  */
@@ -4664,7 +4664,15 @@ boolean server_needs_more_teams(
 	boolean needs_more_teams = FALSE;
 
 	if (server->game.variant.universal_variant.teams
-		&& !network_game_solo_game())
+		&& (!network_game_solo_game() ||
+			/* Milenko, ChupathingyCE c54adaf9ee. A second client can
+			   initially arrive on the host's team before its settings land. */
+			(server->game.player_count > 1 && server->game.variant.game_engine_index &&
+			 !network_game_forge_hosting() &&
+#ifdef HALO_REGIONAL_EXTRACTION_PREVIEW
+			 !ui_map_list_hosting_regional_extraction() &&
+#endif
+			 game_modes_variant_mode(&server->game.variant, &server->game.variant_options) != _game_mode_infection)))
 	{
 		short player_count_by_team[NUMBER_OF_MULTIPLAYER_TEAMS] = { 0, 0 };
 		long player_index;

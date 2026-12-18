@@ -92,6 +92,7 @@ static struct
 	long reticle_unit, reticle_weapon;
 	real_point3d reticle_target;
 	real_point2d reticle_offset;
+	real reticle_scale;
 	boolean grab_armed;
 	long grab_unit, grab_object, grab_until;
 	unsigned int grab_reference;
@@ -1459,6 +1460,10 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 		return;
 	stereo.reticle_offset.x = screen.x - (real)((camera->window_bounds.x0 + camera->window_bounds.x1) / 2);
 	stereo.reticle_offset.y = screen.y - (real)((camera->window_bounds.y0 + camera->window_bounds.y1) / 2);
+	/* Sample once per eye, shared by all pieces of this weapon's reticle. */
+	stereo.reticle_scale = (real)config_real("vr.reticle_scale");
+	if (!(stereo.reticle_scale >= .5f && stereo.reticle_scale <= 2.f))
+		stereo.reticle_scale = 1.f;
 	stereo.reticle_visible = TRUE;
 }
 
@@ -1472,8 +1477,17 @@ boolean vr_render_reticle_place(point2d *point, real *reticle_scale)
 	point->y = (short)PIN((real)point->y + stereo.reticle_offset.y, SHORT_MIN, SHORT_MAX);
 	/* Headset projection already places the world; flat FOV scaling would
 	   move the projected reticle a second time about the HUD's centre. */
-	*reticle_scale = 1.f;
+	*reticle_scale = stereo.reticle_scale;
 	return TRUE;
+}
+
+void vr_render_reticle_pivot(real *x, real *y)
+{
+	if (stereo.reticle_scoped && stereo.reticle_visible)
+	{
+		*x += stereo.reticle_offset.x;
+		*y += stereo.reticle_offset.y;
+	}
 }
 
 void vr_render_reticle_end(void)
@@ -2734,6 +2748,7 @@ apply_facing:
 	if (frame.eye[0].valid && frame.eye[1].valid)
 	{
 		char const *mode = config_string("vr.movement");
+		real heading_offset = 0.f;
 		int source = !strcmp(mode, "left") ? 0 : !strcmp(mode, "right") ? 1 : NONE;
 		static float const pointing[3] = {0.f, 0.f, -1.f};
 		headset_horizontal(&frame, rotated);
@@ -2742,11 +2757,16 @@ apply_facing:
 			float tracked[3];
 			quaternion_rotate(frame.hand[source].aim.orientation, pointing, tracked);
 			if (tracked[0]*tracked[0] + tracked[2]*tracked[2] > .04f)
+			{
+				real degrees = (real)config_real("vr.hand_move_angle");
+				if (degrees >= -180.f && degrees <= 180.f)
+					heading_offset = degrees * ((real)_pi / 180.f);
 				memcpy(rotated, tracked, sizeof(tracked));
+			}
 		}
 		world_axes(rotated, &forward, &left, &up, &offset);
 		if (valid_real_vector3d(&offset) && offset.i * offset.i + offset.j * offset.j > 0.04f)
-			move_yaw = arctangent(offset.j, offset.i);
+			move_yaw = arctangent(offset.j, offset.i) + heading_offset;
 	}
 	turn = move_yaw - facing->yaw;
 	turn_cos = cosine(turn);

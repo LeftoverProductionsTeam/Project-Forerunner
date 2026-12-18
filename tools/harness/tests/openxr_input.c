@@ -139,7 +139,12 @@ static struct biped_datum *biped_try_and_get(long handle){return handle==42?&cro
 static struct biped_definition *biped_definition_get(long handle){return &crouch_definition;}
 static real_vector3d world_up={0,0,1};
 static real_vector3d const *global_up3d=&world_up;
-static struct {BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
+typedef struct {short x,y;} point2d;
+#define SHORT_MIN (-32768)
+#define SHORT_MAX 32767
+static real hand_move_angle;
+static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;
+ BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
@@ -208,6 +213,7 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.pistol_up"))return -offset_test;
  if(!strcmp(name,"vr.pistol_right"))return 2*offset_test;
  if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
+ if(!strcmp(name,"vr.hand_move_angle"))return hand_move_angle;
  if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
  if(!strcmp(name,"vr.scope_size"))return scope_size;
  if(!strcmp(name,"vr.hud_distance"))return panel_depth;
@@ -846,6 +852,18 @@ int main(int argc, char **argv)
   CHECK(!vr_render_scope_pass()&&vr_render_readouts(TRUE),"zoom fallback suppressed HUD");return 0;
  }
  if(!strcmp(case_name,"hud-fit")) {
+  {
+   point2d point={320,240};real x=320,y=240,scale=1;
+   stereo.reticle_scoped=TRUE;
+   CHECK(!vr_render_reticle_place(&point,&scale),"hidden reticle drawn");
+   stereo.reticle_visible=TRUE;stereo.reticle_offset.x=-80;stereo.reticle_offset.y=32;stereo.reticle_scale=1.5f;
+   CHECK(vr_render_reticle_place(&point,&scale)&&scale==1.5f,"reticle size lost");
+   vr_render_reticle_pivot(&x,&y);
+   CHECK(x==240&&y==272&&point.x==x&&point.y==y,"aim and scale pivot diverged");
+   stereo.reticle_scoped=FALSE;
+   vr_render_reticle_pivot(&x,&y);
+   CHECK(x==240&&y==272,"offset leaked to flat HUD");
+  }
   real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
   float symmetric[4]={-tanf(.8f),tanf(.8f),tanf(.8f),-tanf(.8f)},box[4],projection[2][4];
   CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,.60f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
@@ -1028,7 +1046,9 @@ int main(int argc, char **argv)
   if(!strcmp(scenario,"relative")){
    movement="left";input.eye[0].valid=input.eye[1].valid=TRUE;input.hand[0].aim.orientation[1]=input.hand[0].aim.orientation[3]=.70710678f;
    throttle.i=1;throttle.j=0;
-   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&throttle.j>.98f,"offhand heading ignored");return 0;
+   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&throttle.j>.98f,"offhand heading ignored");
+   hand_move_angle=-90;throttle.i=1;throttle.j=0;
+   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&throttle.i>.98f&&fabsf(throttle.j)<.02f,"walking calibration wrong");return 0;
   }
   if(!strcmp(scenario,"toggle")){
    toggle=TRUE;for(i=0;i<4;i++){

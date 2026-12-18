@@ -53,7 +53,9 @@ struct network_game_server
 			{
 				boolean teams;
 			} universal_variant;
+			short game_engine_index;
 		} variant;
+		short variant_options;
 		struct network_player players[MAXIMUM_NETWORK_PLAYER_COUNT];
 	} game;
 	struct network_game_server_client_machine client_machines[MAXIMUM_NETWORK_MACHINE_COUNT];
@@ -69,6 +71,10 @@ without it a system link or internet game needs two machines; a split
 screen game (one that takes no remote connections) needs one */
 static boolean start_with_one_player;
 static boolean splitscreen_local;
+static boolean forge;
+static boolean network_game_forge_hosting(void) { return forge; }
+enum { _game_mode_infection = 2 };
+static short game_modes_variant_mode(void const *variant, short const *options) { (void)variant; return *options; }
 
 static unsigned long system_milliseconds(void) { return 1000; }
 static boolean network_game_should_accept_remote_connections(void) { return !splitscreen_local; }
@@ -236,6 +242,27 @@ int main(int argc, char **argv)
 		add_player(1, 1);
 		start_now();
 		CHECK(server.countdown_state.active, "two machines no longer start the countdown");
+		return 0;
+	}
+	CASE("start-alone-second-player")
+	{
+		start_with_one_player = TRUE;
+		lobby(1);
+		server.game.variant.game_engine_index = 2;
+		server.game.variant.universal_variant.teams = TRUE;
+		add_player(0, 0);
+		CHECK(server_ok_to_countdown(&server), "solo host blocked");
+		join_machine(1);
+		add_player(1, 0);
+		CHECK(!server_ok_to_countdown(&server), "both players on red started");
+		server.game.variant_options = _game_mode_infection;
+		CHECK(server_ok_to_countdown(&server), "infection blocked");
+		server.game.variant_options = 0;
+		forge = TRUE;
+		CHECK(server_ok_to_countdown(&server), "Forge blocked");
+		forge = FALSE;
+		server.game.players[1].team_index = 1;
+		CHECK(server_ok_to_countdown(&server), "opposing teams blocked");
 		return 0;
 	}
 	CASE("two-machines-team-game-needs-both-teams")
