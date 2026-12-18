@@ -5,6 +5,30 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC pipeline cache and OpenXR controller handoff
+
+Pinned source comparison, no new branch poll or third-party source import.
+
+- ChupathingyCE b6175e247b writes pipeline blobs synchronously. Retain
+  ac4efa420f's unchanged-data skip. Forerunner compares the driver's exact
+  bytes and schedules changed Vulkan blobs on the existing compiler workers.
+  OpenCE f723d52350's Modern GL shadow program and loader timing changes
+  (d16b99f1c7) do not implement Vulkan pipeline caching.
+- GoatH1 6a9a51f56e supports left-handed input. Forerunner 16fd1ed14f
+  also pairs a locally owned hip sidearm on either free hand. Under
+  Settings → Virtual Reality choose controller aim and the dominant hand.
+  Squeeze the free grip and press Switch Weapon to draw or stow. Keep that
+  grip free of push-to-talk. The second gun requires an eligible model
+  and immediate primary fire. Network pairing remains unsupported.
+- HaloCEVR 18603218f remains a behavior reference only. With Menu Pointer
+  enabled the tracked free controller can take over a flat or curved panel
+  if the aiming controller loses tracking. Release then press to select.
+  Binocular comfort, aiming and haptics require headset checks.
+- GoatH1 xgpu_spirv.c uses mapped roughness and metalness. Forerunner's
+  pathtrace_provider.c uses material constants derived from reflection and
+  physical surface type. Detail and bump support do not establish LT2
+  parity for varying surface response, posed models or water and foam.
+
 ### OpenXR aim-ray scope correction a1ed8659fa
 
 HAND 3DOF previously suppressed the native magnified inset even with

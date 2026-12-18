@@ -131,3 +131,18 @@ def test_sdl_log_in_debug_txt():
 	assert "SDL_SetLogOutputFunction(platform_sdl_log, NULL);" in initialize
 	assert "SDL_SetLogPriority(SDL_LOG_CATEGORY_VIDEO, SDL_LOG_PRIORITY_INFO);" in initialize
 	assert 'platform_log("video: SDL %d.%d.%d, %s driver, %s window"' in platform
+
+def test_pipeline_cache_retains_driver_bytes_and_serializes_publication():
+	source = read(SOURCE)
+	reader = function_body(source, "static bool bg_callback_cache_read(")
+	writer = function_body(source, "static void bg_callback_cache_write(")
+	worker = function_body(source, "static void *bg_compiler_thread(")
+	assert "memcpy(bg_pipeline_read.bytes, data, size)" in reader
+	assert "bg_pipeline_read.size == size && bg_pipeline_read.id == id" in writer
+	assert "!memcmp(bg_pipeline_read.bytes, data, size)" in writer
+	assert "bg_jobs.save_bytes <= BG_SHADER_CACHE_MAXIMUM - sizeof(*save) - size" in writer
+	assert writer.index("memcpy(save->data, data, size)") < writer.index("bg_jobs.last_save = save")
+	assert writer.index("while (bg_jobs.save_bytes)") < writer.index("bg_pipeline_store(")
+	assert "while (!bg_jobs.first && (!bg_jobs.saves || bg_jobs.saving))" in worker
+	assert worker.index("pthread_mutex_unlock(") < worker.index("bg_pipeline_store(") < worker.index("free(save)")
+	assert "atexit(bg_pipeline_drain)" in source

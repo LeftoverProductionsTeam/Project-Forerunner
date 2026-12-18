@@ -1334,6 +1334,18 @@ struct bg_shader_job
 	char what[32];
 };
 
+/* bgfx owns the callback bytes only until it returns. One writer at a
+ * time preserves publication order for repeated pipeline ids. */
+struct bg_pipeline_save
+{
+	struct bg_pipeline_save *next;
+	uint64_t id;
+	uint32_t size;
+	unsigned char data[];
+};
+
+static void bg_pipeline_store(uint64_t id, const void *data, uint32_t size);
+
 struct bg_pair
 {
 	struct bg_pair *next;
@@ -1345,6 +1357,9 @@ static struct
 	pthread_mutex_t lock;
 	pthread_cond_t wake, finished;
 	struct bg_shader_job *first, *last;
+	struct bg_pipeline_save *saves, *last_save;
+	size_t save_bytes;
+	BOOL saving, save_enabled;
 	BOOL started;
 	/* the cache's folder and the versions its entries are made with */
 	char folder[1024];
@@ -1504,8 +1519,25 @@ static void *bg_compiler_thread(void *unused)
 		char *msl, *error = NULL;
 		unsigned long size = 0;
 
-		while (!bg_jobs.first)
+		/* Always give shader compilation priority over disk writes. */
+		while (!bg_jobs.first && (!bg_jobs.saves || bg_jobs.saving))
 			pthread_cond_wait(&bg_jobs.wake, &bg_jobs.lock);
+		if (!bg_jobs.first)
+		{
+			struct bg_pipeline_save *save = bg_jobs.saves;
+			bg_jobs.saves = save->next;
+			if (!bg_jobs.saves)
+				bg_jobs.last_save = NULL;
+			bg_jobs.saving = TRUE;
+			pthread_mutex_unlock(&bg_jobs.lock);
+			bg_pipeline_store(save->id, save->data, save->size);
+			pthread_mutex_lock(&bg_jobs.lock);
+			bg_jobs.save_bytes -= sizeof(*save) + save->size;
+			free(save);
+			bg_jobs.saving = FALSE;
+			pthread_cond_broadcast(&bg_jobs.finished);
+			continue;
+		}
 		job = bg_jobs.first;
 		bg_jobs.first = job->next;
 		if (!bg_jobs.first)
@@ -1530,6 +1562,15 @@ static void *bg_compiler_thread(void *unused)
 static const char *bg_backend_folder(void)
 {
 	return bg_vulkan ? "vulkan" : bg_d3d11 ? "d3d11" : "metal";
+}
+
+static void bg_pipeline_drain(void)
+{
+	pthread_mutex_lock(&bg_jobs.lock);
+	bg_jobs.save_enabled = FALSE;
+	while (bg_jobs.save_bytes)
+		pthread_cond_wait(&bg_jobs.finished, &bg_jobs.lock);
+	pthread_mutex_unlock(&bg_jobs.lock);
 }
 
 /* the cache's folder, emptied of its oldest entries past its size */
@@ -1625,6 +1666,8 @@ static void bg_cache_start(void)
 			bg_jobs.started = TRUE;
 		}
 	}
+	if (bg_vulkan && bg_jobs.started && atexit(bg_pipeline_drain) == 0)
+		bg_jobs.save_enabled = TRUE;
 }
 
 static struct bg_shader *bg_shader_failed(struct bg_shader *shader, const char *what, const char *why)
@@ -6841,7 +6884,8 @@ static struct
 {
 	uint64_t id;
 	uint32_t size;
-	Uint64 hash;
+	uint32_t capacity;
+	unsigned char *bytes;
 } bg_pipeline_read;
 
 static void bg_pipeline_path(char *path, size_t size, uint64_t id)
@@ -6877,26 +6921,71 @@ static bool bg_callback_cache_read(bgfx_callback_interface_t *self, uint64_t id,
 		return false;
 	read = fread(data, 1, size, file) == size;
 	fclose(file);
-	if (read)
+	/* Compare exact driver bytes without hashing a multi-MiB blob twice.
+	 * Retain one reusable render-thread snapshot. Allocation failure only
+	 * disables the redundant-write optimization for this pipeline. */
+	bg_pipeline_read.size = 0;
+	if (read && size && size < BG_SHADER_CACHE_MAXIMUM)
 	{
+		if (size > bg_pipeline_read.capacity)
+		{
+			unsigned char *bytes = realloc(bg_pipeline_read.bytes, size);
+			if (!bytes)
+				return read;
+			bg_pipeline_read.bytes = bytes;
+			bg_pipeline_read.capacity = size;
+		}
+		memcpy(bg_pipeline_read.bytes, data, size);
 		bg_pipeline_read.id = id;
 		bg_pipeline_read.size = size;
-		bg_pipeline_read.hash = bg_hash(data, size, 14695981039346656037ULL);
 	}
 	return read;
 }
 
 static void bg_callback_cache_write(bgfx_callback_interface_t *self, uint64_t id, const void *data, uint32_t size)
 {
-	char path[1100], temporary[1120];
-	FILE *file;
+	struct bg_pipeline_save *save;
 	BOOL unchanged = size && bg_pipeline_read.size == size && bg_pipeline_read.id == id &&
-		bg_pipeline_read.hash == bg_hash(data, size, 14695981039346656037ULL);
+		!memcmp(bg_pipeline_read.bytes, data, size);
 
 	(void)self;
 	bg_pipeline_read.size = 0;
 	if (!*bg_jobs.folder || !size || unchanged)
 		return;
+	/* Bound pending copies by the existing on-disk cache budget. On
+	 * pressure drain before a synchronous write, never reorder ids. */
+	if (bg_vulkan && bg_jobs.started)
+	{
+		pthread_mutex_lock(&bg_jobs.lock);
+		if (bg_jobs.save_enabled && size < BG_SHADER_CACHE_MAXIMUM - sizeof(*save) &&
+			bg_jobs.save_bytes <= BG_SHADER_CACHE_MAXIMUM - sizeof(*save) - size &&
+			(save = malloc(sizeof(*save) + size)) != NULL)
+		{
+			save->id = id;
+			save->size = size;
+			save->next = NULL;
+			memcpy(save->data, data, size);
+			if (bg_jobs.last_save)
+				bg_jobs.last_save->next = save;
+			else
+				bg_jobs.saves = save;
+			bg_jobs.last_save = save;
+			bg_jobs.save_bytes += sizeof(*save) + size;
+			pthread_cond_signal(&bg_jobs.wake);
+			pthread_mutex_unlock(&bg_jobs.lock);
+			return;
+		}
+		while (bg_jobs.save_bytes)
+			pthread_cond_wait(&bg_jobs.finished, &bg_jobs.lock);
+		pthread_mutex_unlock(&bg_jobs.lock);
+	}
+	bg_pipeline_store(id, data, size);
+}
+
+static void bg_pipeline_store(uint64_t id, const void *data, uint32_t size)
+{
+	char path[1100], temporary[1120];
+	FILE *file;
 	bg_pipeline_path(path, sizeof(path), id);
 	snprintf(temporary, sizeof(temporary), "%s.tmp", path);
 	if (!(file = fopen(temporary, "wb")))
