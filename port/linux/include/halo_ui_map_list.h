@@ -58,6 +58,8 @@ enum
 
 struct extraction_pool_map;
 short ui_map_list_spark_read_pools(char const *path, struct extraction_pool_map *pools);
+void ui_map_list_spark_preview(char const *path, short cache_version, boolean campaign,
+	wchar_t *description, long size);
 short ui_map_list_spark_description(char const *path, short cache_version, boolean campaign,
 	wchar_t *description, long size);
 short ui_map_list_play_mode_row(short mode, short row);

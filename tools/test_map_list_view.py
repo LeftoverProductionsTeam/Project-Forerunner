@@ -14,6 +14,57 @@ from harness import function
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "port/linux/game/ui_map_list.c").read_text()
 
+def test_mcc_preview_does_not_admit_or_verify_until_mode_filter(tmp_path):
+    compiler = shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        pytest.skip("C compiler required")
+    catalog = (ROOT / "port/linux/game/mcc_maps.c").read_text()
+    code = r"""
+#include <assert.h>
+#include <wchar.h>
+#define HALO_SPARK_MODE_RECEIPTS 1
+#define TRUE 1
+#define VALID_INDEX(i,n) ((unsigned)(i)<(unsigned)(n))
+#define NUMBEROF(x) (sizeof(x)/sizeof((x)[0]))
+#define _ui_map_mode_unspecified 0
+struct mcc_menu_map {
+    char level_name[64];
+    wchar_t description[128];
+    int campaign, spark_description_checked;
+    short play_mode;
+};
+static struct { short count; struct mcc_menu_map maps[1]; } mcc_menu_catalog;
+static int previews, hashes;
+static void mcc_maps_scan(void) {}
+static int mcc_package_map_path(const char *name, char *out) {out[0]=0;return 1;}
+static void ui_map_list_spark_preview(char *p,short v,int c,wchar_t *d,long n) {
+    previews++; d[0]='P';
+}
+static short ui_map_list_spark_description(char *p,short v,int c,wchar_t *d,long n) {
+    hashes++; d[0]='V'; return 3;
+}
+""" + "".join(function(catalog, name) for name in (
+        "mcc_maps_preview", "mcc_maps_description", "mcc_maps_play_mode")) + r"""
+int main(void) {
+    wchar_t card[128]={0};
+    mcc_menu_catalog.count=1;
+    mcc_menu_catalog.maps[0].description[0]='D';
+    mcc_maps_preview(0,card,128);
+    assert(previews==1 && hashes==0 && card[0]=='P');
+    assert(mcc_menu_catalog.maps[0].description[0]=='D' && !mcc_menu_catalog.maps[0].play_mode);
+    assert(mcc_maps_play_mode(0)==3 && hashes==1);
+    mcc_maps_preview(0,card,128);
+    assert(card[0]=='V' && hashes==1 && previews==1);
+    assert(mcc_maps_play_mode(0)==3 && hashes==1);
+}
+"""
+    source = tmp_path / "preview.c"
+    target = tmp_path / "preview.exe"
+    source.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(target)], check=True)
+    subprocess.run([str(target)], check=True)
+
+
 PRELUDE = r"""
 #include <stdio.h>
 #include <stdlib.h>

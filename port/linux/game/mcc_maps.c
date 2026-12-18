@@ -709,6 +709,30 @@ wchar_t const *mcc_maps_name(short index)
 	return index >= 0 && index < mcc_menu_catalog.count ? mcc_menu_catalog.maps[index].name : L"";
 }
 
+void mcc_maps_preview(short index, wchar_t *description, long size)
+{
+	struct mcc_menu_map *map;
+	mcc_maps_scan();
+	if (!VALID_INDEX(index, mcc_menu_catalog.count) || size <= 0)
+		return;
+	map = &mcc_menu_catalog.maps[index];
+	if (map->description[0])
+	{
+		long i;
+		for (i = 0; i < size - 1 && map->description[i]; ++i)
+			description[i] = map->description[i];
+		description[i] = 0;
+	}
+#ifdef HALO_SPARK_MODE_RECEIPTS
+	if (!map->spark_description_checked)
+	{
+		char path[128];
+		if (mcc_package_map_path(map->level_name, path))
+			ui_map_list_spark_preview(path, 13, map->campaign, description, size);
+	}
+#endif
+}
+
 wchar_t const *mcc_maps_description(short index)
 {
 	struct mcc_menu_map *map;

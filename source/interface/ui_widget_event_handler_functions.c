@@ -6457,11 +6457,19 @@ boolean ui_online_games_start_server(
 /* port: the PC version's multiplayer menus (port/linux/game/menu_functions.c),
 on our lists rather than the Xbox's spinners: */
 
+/* Discover sources once before applying the chooser's filter. Reading
+ * the last selection must use those same rows, not rebuild them. */
+void ui_widget_port_refresh_multiplayer_maps(void)
+{
+#ifdef HALO_MAP_LIST
+	ui_map_list_refresh(event_handler_functions.multiplayer_levels);
+#endif
+}
+
 /* the multiplayer maps (the Xbox's 13, then the Custom Edition maps of the
 menus' map list), and the one used last (else 0), unless last_used is NULL:
 it is read from a file of the save root, which the menus that name maps each
-frame need not do. Asked with last_used, as a list opens, the maps are looked
-for anew */
+frame need not do. */
 short ui_widget_port_multiplayer_maps(
 	char const *const **names,
 	short *last_used)
@@ -6471,7 +6479,7 @@ short ui_widget_port_multiplayer_maps(
 #ifdef HALO_MAP_LIST
 	short level_count;
 
-	if (last_used || !ui_map_list_count())
+	if (!ui_map_list_count())
 		ui_map_list_refresh(event_handler_functions.multiplayer_levels);
 	level_count = (short)ui_map_list_count();
 	*names = (char const *const *)ui_map_list_names();
@@ -6483,9 +6491,6 @@ short ui_widget_port_multiplayer_maps(
 	if (!last_used)
 		return level_count;
 	*last_used = 0;
-#ifdef HALO_CUSTOM_EDITION
-	ui_map_list_refresh(event_handler_functions.multiplayer_levels);
-#endif
 	if (saved_game_file_retrieve_last_used_multiplayer_map(map_name))
 	{
 		for (level_index = 0; level_index < level_count; level_index++)

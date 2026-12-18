@@ -734,6 +734,7 @@ struct spark_mode_selection
 {
 	char identity[64];
 	char runtime[24];
+	boolean preview_label;
 	boolean accepted;
 };
 
@@ -913,6 +914,13 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 		wchar_t const *error = spark_supply_stores(json, pools);
 		if (error) return error;
 	}
+	/* The browser only displays the sidecar label. It cannot select a
+	 * mode or supply a validated receipt without checking the actual bytes. */
+	if (!play_mode)
+	{
+		selection->preview_label = TRUE;
+		return label;
+	}
 	if (!spark_map_matches(path, version, campaign, expected, offline))
 		return L"Spark metadata\r\nmap mismatch";
 	/* Offline receipt validation precedes catalog and bank initialization. */
@@ -930,7 +938,7 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 #endif
 
 static short ui_map_list_spark_read(char const *path, short cache_version, boolean campaign,
-	wchar_t *description, long size, struct extraction_pool_map *pools, struct spark_mode_selection *validated_mode)
+	wchar_t *description, long size, struct extraction_pool_map *pools, struct spark_mode_selection *validated_mode, boolean preview_only)
 {
 #ifdef HALO_SPARK_MODE_RECEIPTS
 	static char const suffix[] = ".spark-mode.json";
@@ -962,7 +970,8 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	{
 		if (slash && (!base || slash > base))
 			base = slash;
-		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign, &play_mode, pools, &selection, validated_mode != NULL);
+		label = spark_mode_description(&json, path, base ? base + 1 : path, cache_version, campaign,
+			preview_only ? NULL : &play_mode, pools, &selection, validated_mode != NULL);
 		if (validated_mode && selection.accepted) *validated_mode = selection;
 		server_json_document_free(&json);
 	}
@@ -970,7 +979,7 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 
 	wide_copy(previous, NUMBEROF(previous), description);
 	wide_copy(description, size, label);
-	if (selection.accepted && strcmp(selection.identity, selection.runtime))
+	if ((selection.accepted || selection.preview_label) && strcmp(selection.identity, selection.runtime))
 	{
 		wchar_t title[64];
 		int i;
@@ -994,6 +1003,7 @@ static short ui_map_list_spark_read(char const *path, short cache_version, boole
 	(void)size;
 	(void)pools;
 	(void)validated_mode;
+	(void)preview_only;
 	return _ui_map_mode_unspecified;
 #endif
 }
@@ -1022,7 +1032,7 @@ int ui_map_list_validate_spark_pair(char const *path)
 		fprintf(stderr, "Unsupported Spark cache version %d. Expected 609 or %d.\n", version, MCC_CACHE_VERSION);
 		return 0;
 	}
-	ui_map_list_spark_read(path, (short)version, !header[0x60], label, NUMBEROF(label), NULL, &selected);
+	ui_map_list_spark_read(path, (short)version, !header[0x60], label, NUMBEROF(label), NULL, &selected, FALSE);
 	if (!selected.accepted)
 	{
 		for (i = 0; label[i]; i++)
@@ -1040,10 +1050,16 @@ int ui_map_list_validate_spark_pair(char const *path)
 }
 #endif
 
+void ui_map_list_spark_preview(char const *path, short cache_version, boolean campaign,
+	wchar_t *description, long size)
+{
+	ui_map_list_spark_read(path, cache_version, campaign, description, size, NULL, NULL, TRUE);
+}
+
 short ui_map_list_spark_description(char const *path, short cache_version, boolean campaign,
 	wchar_t *description, long size)
 {
-	return ui_map_list_spark_read(path, cache_version, campaign, description, size, NULL, NULL);
+	return ui_map_list_spark_read(path, cache_version, campaign, description, size, NULL, NULL, FALSE);
 }
 
 short ui_map_list_spark_read_pools(char const *path, struct extraction_pool_map *pools)
@@ -1053,7 +1069,7 @@ short ui_map_list_spark_read_pools(char const *path, struct extraction_pool_map 
 	short mode;
 
 	if (pools) memset(pools, 0, sizeof(*pools));
-	mode = ui_map_list_spark_read(path, MCC_CACHE_VERSION, FALSE, description, NUMBEROF(description), pools, NULL);
+	mode = ui_map_list_spark_read(path, MCC_CACHE_VERSION, FALSE, description, NUMBEROF(description), pools, NULL, FALSE);
 	if (pools && mode != _ui_map_mode_regional_extraction)
 		memset(pools, 0, sizeof(*pools));
 	return mode;
@@ -1680,28 +1696,25 @@ static unsigned long little_long(unsigned char const *bytes)
 #endif
 
 static boolean map_file_details(
-	short family,
-	char const *file,
+	char const *path,
 	long *spawns,
 	long *vehicles)
 {
 #ifdef HALO_BROWSER
 	/* (none in the browser: its maps are the site's, and reading each one's
 	file, a request apiece, held the game up while the list was filled) */
-	(void)family;
-	(void)file;
+	(void)path;
 	(void)spawns;
 	(void)vehicles;
 	return FALSE;
 #else
-	char path[512];
 	unsigned char header[MAP_FILE_HEADER_SIZE], index[16], tag[MAP_FILE_TAG_SIZE];
 	unsigned char scenario[SCENARIO_READ_SIZE];
 	unsigned long tag_data, tag_array, scenario_index, scenario_address;
 	boolean read = FALSE;
 	FILE *stream;
 
-	if (!map_family_find(family, file, path, sizeof(path)) || (stream = fopen(path, "rb")) == NULL)
+	if (!path || (stream = fopen(path, "rb")) == NULL)
 		return FALSE;
 	if (fread(header, sizeof(header), 1, stream) == 1 && !memcmp(header, "daeh", 4))
 	{
@@ -1753,6 +1766,13 @@ static void add_pc_entry(
 	long ce_index = CE_UNKNOWN_LEVEL;
 	short picture_index = campaign ? XBOX_UNKNOWN_LEVEL_PICTURE : 9;
 	short known;
+#ifdef HALO_BROWSER
+	char const *path = NULL;
+#else
+	/* Resolve each file once for scenario details, sidecar and picture. */
+	char resolved[512];
+	char const *path = map_family_find(family, file, resolved, sizeof(resolved)) ? resolved : NULL;
+#endif
 
 	name[0] = 0;
 	if (family == _map_family_halomd)
@@ -1803,7 +1823,7 @@ static void add_pc_entry(
 		long spawns, vehicles;
 
 		wide_copy(details, DESCRIPTION_LENGTH, description);
-		if (map_file_details(family, file, &spawns, &vehicles))
+		if (map_file_details(path, &spawns, &vehicles))
 		{
 			char line[48];
 			wchar_t wide[48];
@@ -1845,8 +1865,9 @@ static void add_pc_entry(
 	entry = entry_add(campaign, map_name, display_name, lobby_name, description, NONE, picture_index);
 #ifndef HALO_BROWSER
 	/* (its own description and picture, beside it) */
-	if (!entry || !map_family_find(family, file, entry->path, sizeof(entry->path)))
+	if (!entry || !path || strlen(path) >= sizeof(entry->path))
 		return;
+	strcpy(entry->path, path);
 	if (beside_description_read(entry->path, own_description, DESCRIPTION_LENGTH))
 		wide_copy(entry->description, DESCRIPTION_LENGTH, own_description);
 	entry->spark_receipt_pending = family == _map_family_custom_edition;
@@ -1956,7 +1977,6 @@ static void add_mcc_catalog_entry(
 	wchar_t display_name[DISPLAY_NAME_LENGTH];
 	wchar_t lobby_name[DISPLAY_NAME_LENGTH];
 	wchar_t description[DESCRIPTION_LENGTH];
-	wchar_t const *own = mcc_maps_description(index);
 	char const *level = mcc_maps_level_name(index);
 
 	if (!level || strlen(level) >= MAP_NAME_LENGTH)
@@ -1982,7 +2002,10 @@ static void add_mcc_catalog_entry(
 		else if ((long)(at - last) + 6 <= CARD_NAME_LINE)
 			wide_append(display_name, DISPLAY_NAME_LENGTH, L" [MCC]");
 	}
-	wide_copy(description, DESCRIPTION_LENGTH, own && own[0] ? own : L"A Halo MCC map");
+	description[0] = 0;
+	mcc_maps_preview(index, description, DESCRIPTION_LENGTH);
+	if (!description[0])
+		wide_copy(description, DESCRIPTION_LENGTH, L"A Halo MCC map");
 	/* (its own picture, its package's or Steam's picture of its Workshop
 	item, by its catalog index: ui_widget.c draws it, or Halo PC's picture
 	for an unknown level when there is none, ui_map_list_unknown_picture) */
@@ -1990,7 +2013,8 @@ static void add_mcc_catalog_entry(
 	if (ui_map_list_count_value && !strcmp(ui_map_list[ui_map_list_count_value - 1].map_name, level))
 	{
 		struct ui_map_entry *entry = &ui_map_list[ui_map_list_count_value - 1];
-		entry->play_mode = mcc_maps_play_mode(index);
+		/* Only filtered mode admission requires the complete cache digest. */
+		entry->spark_receipt_pending = TRUE;
 		pane_name_wrap(entry->pane_name, name, PANE_NAME_LINE, PANE_NAME_LINES);
 	}
 }
@@ -2853,6 +2877,16 @@ static void entry_check_spark_mode(struct ui_map_entry *entry, boolean campaign)
 	if (entry->spark_receipt_pending)
 	{
 		entry->spark_receipt_pending = FALSE;
+		if (entry->source == _ui_map_list_source_mcc)
+		{
+			short index = entry->picture_index - MCC_MAPS_FIRST_DISPLAY_INDEX;
+			wchar_t const *own;
+			entry->play_mode = mcc_maps_play_mode(index);
+			own = mcc_maps_description(index);
+			if (own && own[0])
+				wide_copy(entry->description, DESCRIPTION_LENGTH, own);
+			return;
+		}
 		entry->play_mode = ui_map_list_spark_description(entry->path, 609, campaign,
 			entry->description, DESCRIPTION_LENGTH);
 	}
@@ -2922,7 +2956,8 @@ wchar_t const *ui_map_list_text(
 	switch (kind)
 	{
 	case _ui_map_list_string_description:
-		entry_check_spark_mode(entry, string_list_index >= UI_MAP_LIST_CAMPAIGN_STRING_BASE);
+		if (entry->source != _ui_map_list_source_mcc)
+			entry_check_spark_mode(entry, string_list_index >= UI_MAP_LIST_CAMPAIGN_STRING_BASE);
 		return entry->description;
 	case _ui_map_list_string_lobby_name:
 		return entry->lobby_name;

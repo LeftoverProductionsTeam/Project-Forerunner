@@ -1297,6 +1297,8 @@ enum
 static void visible_set(struct widget_instance *widget, boolean visible);
 short ui_widget_port_multiplayer_maps(char const *const **names, short *last_used);
 
+void ui_widget_port_refresh_multiplayer_maps(void);
+
 static boolean map_kind_singleplayer(short kind)
 {
 	if (kind == MAP_KIND_MCC_SINGLEPLAYER)
@@ -2199,7 +2201,7 @@ static boolean level_list_initialize(struct widget_instance *list, short control
 		level = NUMBER_OF_SINGLE_PLAYER_LEVELS;
 	campaign.shown_level = level;
 	/* (the list found first, so that the view knows the sources it has) */
-	ui_widget_port_multiplayer_maps(&level_list.map_names, NULL);
+	ui_widget_port_refresh_multiplayer_maps();
 	map_view_open(&new_game_view);
 	level_list.map_count = ui_widget_port_multiplayer_maps(&level_list.map_names, &last_used);
 	level_list.kind = MAP_KIND_SINGLEPLAYER;
@@ -6147,7 +6149,7 @@ static boolean map_list_initialize(struct widget_instance *list)
 	map_list.hosting = global_network_game_server_get() != NULL &&
 		(!network_game_is_splitscreen_local() || network_game_forge_hosting());
 	/* (the list found first, so that the view knows the sources it has) */
-	ui_widget_port_multiplayer_maps(&names, NULL);
+	ui_widget_port_refresh_multiplayer_maps();
 	map_view_open(&create_game_view);
 	if (map_list.play_mode == _ui_map_mode_survival || map_list.play_mode == _ui_map_mode_regional_extraction ||
 		(map_list.play_mode == _ui_map_mode_extraction && regional_extraction_private_host()))
