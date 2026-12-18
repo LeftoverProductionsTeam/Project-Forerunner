@@ -818,7 +818,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	if (!unit || unit->unit.player_index != player_index ||
 		unit->object.parent_object_index != NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		return;
-	if (strcmp(config_string("vr.aim"), "controller"))
+	if (vr_openxr_controller_mode() == _vr_stick_aim)
 	{
 		/* OpenH1's gamepad path poses the weapon from the native body camera,
 		   before headset turning/leaning, so looking aside does not aim it. */
@@ -1761,7 +1761,8 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	stereo.readouts = hud_size >= 0.f;
 	stereo.inset = rider == NONE && windows[0].local_player_index == 0 && !cinematic &&
 		director_get_perspective(0) == _director_perspective_first_person &&
-		config_boolean("vr.scope_window") && player_control_get_zoom_level(0) != NONE &&
+		player_control_get_zoom_level(0) != NONE && config_boolean("vr.scope_window") &&
+		vr_openxr_controller_mode() != _vr_direction_aim &&
 		base.viewport_bounds.y1 > base.viewport_bounds.y0;
 	if (stereo.inset)
 		stereo.scope = windows[0];
@@ -2158,7 +2159,7 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 	enum stowed_weapon_mount mount;
 
 	if (local != 0) return FALSE;
-	if (!permitted || !config_boolean("vr.holsters") || strcmp(config_string("vr.aim"), "controller") ||
+	if (!permitted || !config_boolean("vr.holsters") || vr_openxr_controller_mode() == _vr_stick_aim ||
 		!stereo.aim_synced || stereo.aim_unit != unit_index || !stereo.origin_valid ||
 		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
 		frame.reference_serial != stereo.reference_serial || !frame.eye[0].valid || !frame.eye[1].valid)
@@ -2695,7 +2696,8 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 		stereo.aim_synced = FALSE;
 		stereo.snap_armed = FALSE;
 	}
-	allowed = permitted && !strcmp(config_string("vr.aim"), "controller") && unit &&
+	int mode = permitted ? vr_openxr_controller_mode() : _vr_stick_aim;
+	allowed = mode != _vr_stick_aim && unit &&
 		unit->object.parent_object_index == NONE && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit) &&
 		unit->unit.player_index == local_player_get_player_index(local_player_index) &&
 		director_get_perspective(local_player_index) == _director_perspective_first_person &&
@@ -2736,16 +2738,25 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 			controller_grenade_pose(unit_index, &frame, &grip, &aim))
 			goto apply_facing;
 	}
+	controller_weapon_forward(&frame, rotated);
+	controller_zoom_direction(&frame, unit, rotated, TRUE);
+	world_axes(rotated, &forward, &left, &up, &direction);
+	/* Direction-only aiming keeps Halo's eye ray. Skip the extra hand
+	 * convergence query without changing weapon rendering or networking. */
+	if (!valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.0f)
+		goto release;
+	if (mode == _vr_direction_aim)
+	{
+		aim = direction;
+		goto apply_facing;
+	}
 	for (axis = 0; axis < 3; axis++)
 		translation[axis] = frame.hand[hand].aim.position[axis] - stereo.origin[axis];
 	world_axes(translation, &forward, &left, &up, &offset);
 	origin.x = eye.x + offset.i / METRES_PER_WORLD_UNIT;
 	origin.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
 	origin.z = eye.z + tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
-	controller_weapon_forward(&frame, rotated);
-	controller_zoom_direction(&frame, unit, rotated, TRUE);
-	world_axes(rotated, &forward, &left, &up, &direction);
-	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.0f ||
+	if (!valid_real_point3d(&origin) ||
 		global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
 		goto release;
 	scale_vector3d(&direction, distance, &ray);

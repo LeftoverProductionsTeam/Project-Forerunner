@@ -2822,6 +2822,14 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 	return result;
 }
 
+int vr_openxr_controller_mode(void)
+{
+	char const *mode = config_string("vr.aim");
+	if (!strcmp(mode, "controller")) return _vr_hand_aim;
+	if (!strcmp(mode, "controller_3dof")) return _vr_direction_aim;
+	return _vr_stick_aim;
+}
+
 static int openxr_weapon_hand(BOOL controller)
 {
 	if (!controller) return 1;
@@ -2831,7 +2839,7 @@ static int openxr_weapon_hand(BOOL controller)
 
 int vr_openxr_weapon_hand(void)
 {
-	return openxr_weapon_hand(!strcmp(config_string("vr.aim"), "controller"));
+	return openxr_weapon_hand(vr_openxr_controller_mode() != _vr_stick_aim);
 }
 
 static void openxr_handover(struct vr_openxr_frame const *frame, BOOL menus, BOOL controller)
@@ -2886,7 +2894,7 @@ static int openxr_turn_hand(BOOL controller, int weapon_hand)
 
 int vr_openxr_turn_hand(void)
 {
-	BOOL controller = !strcmp(config_string("vr.aim"), "controller");
+	BOOL controller = vr_openxr_controller_mode() != _vr_stick_aim;
 	return openxr_turn_hand(controller, openxr_weapon_hand(controller));
 }
 
@@ -2938,7 +2946,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		openxr_layout_wait = TRUE;
 		return TRUE;
 	}
-	BOOL controller = !strcmp(config_string("vr.aim"), "controller");
+	BOOL controller = vr_openxr_controller_mode() != _vr_stick_aim;
 	memset(&xr, 0, sizeof(xr));
 	left = frame.hand[0].buttons;
 	right = frame.hand[1].buttons;

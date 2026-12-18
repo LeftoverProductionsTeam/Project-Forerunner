@@ -268,7 +268,8 @@ static unsigned int vr_openxr_finger_curls(int hand,float out[5]){
 static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;return connected;}
 static long object_get_ultimate_parent(long object){return object;}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
-static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){return blocked;}
+static int vector_queries;
+static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;return blocked;}
 struct object_marker { real_matrix4x3 matrix; };
 static short authored_marker_count;
 static real_point3d authored_marker_position;
@@ -1085,6 +1086,21 @@ int main(int argc, char **argv)
   input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
   unit.unit.current_weapon_index=0;unit.unit.weapon_object_indices[0]=88;
   held_weapon.definition_index=1;held_weapon.object.parent_object_index=42;
+  if(!strcmp(scenario,"direction")){
+   aim_mode="controller_3dof";vector_queries=0;
+   for(connection=0;connection<=2;connection++){
+    input.hand[hand].aim.position[0]=connection?.35f:-.35f;now++;
+    CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&fabsf(facing.yaw)<.001f,"translation steered direction aim");
+   }
+   input.hand[hand].aim.orientation[1]=input.hand[hand].aim.orientation[3]=.70710678f;
+   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&fabsf(sinf(facing.yaw))>.99f,"rotation ignored");
+   CHECK(!vector_queries,"redundant hand convergence");
+   aim_mode="controller";
+   CHECK(vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle)&&vector_queries==1,"normal convergence lost");
+   aim_mode="controller_3dof";input.hand[hand].aim.valid=FALSE;
+   CHECK(!vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle),"lost tracking accepted");
+   return 0;
+  }
   if(!strcmp(scenario,"net-grenade")){
    gestures=TRUE;input.hand[0].aim.orientation[1]=input.hand[0].aim.orientation[3]=.70710678f;
    for(connection=0;connection<=2;connection++){

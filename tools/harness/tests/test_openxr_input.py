@@ -15,13 +15,13 @@ def generated(fault=None):
     buttons = read('port/include/xdk/xdk_xbox.h')
     source = read('port/linux/src/xinput_sdl.c')
     types = '\n'.join([
-        enum_with(header, '_vr_button_primary ='), enum_with(header, '_vr_face_jump ='),
+        enum_with(header, '_vr_button_primary ='), enum_with(header, '_vr_face_jump ='), enum_with(header, '_vr_stick_aim ='),
         *(structure(header, name) for name in ['vr_openxr_pose', 'vr_openxr_hand', 'vr_openxr_frame']),
         structure(pad, '_XINPUT_GAMEPAD'), 'typedef struct _XINPUT_GAMEPAD XINPUT_GAMEPAD;',
         *(macro(buttons, name) for name in re.findall(r'^#define (XINPUT_GAMEPAD_\w+) ', buttons, re.M)),
     ])
     code = '\n'.join(function(source, name) for name in
-        ['merge_button', 'openxr_weapon_hand', 'openxr_turn_hand', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
+        ['merge_button', 'vr_openxr_controller_mode', 'openxr_weapon_hand', 'openxr_turn_hand', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'wand_pad_input')
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'openxr_rotation_only')
     if fault:
@@ -143,7 +143,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','scope-hud'])
+@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','scope-hud'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output
