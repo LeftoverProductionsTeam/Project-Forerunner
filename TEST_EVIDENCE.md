@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Hand direction aiming d9ddbd9483
+
+Latest forerunner.exe, halo.exe and Win64 SHA-256
+80d43f942dea7cce8cbada108a9cf824887165277d5dd8e3481311c4239019db.
+HAND 3DOF and controller_3dof present. Previous/halo.exe and
+Latest/config.toml hashes unchanged. Vulkan startup and advancing
+simulation passed c0837526 (31.12 s), 941c55ae (31.06 s) and
+4f916e2b (31.02 s). Peak observed system VRAM delta 433 MiB.
+
+206 input and settings tests passed. Simulated connection modes
+0–2 kept hand translation out of direction aim. Controller rotation
+changed facing, tracking loss released aim, and the convergence
+query counter stayed at zero until switching to ordinary controller
+aim (one query). No live network, FPS or headset result inferred.
+Verify native zoom and sight alignment in a physical headset.
+
 ## OpenXR rotation-only view and cinema fit b4d270d17f
 
 Latest forerunner.exe, halo.exe and Win64 SHA-256

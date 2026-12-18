@@ -5,6 +5,22 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### OpenXR controller direction aiming d9ddbd9483
+
+Rechecked ChupathingyCE b6175e247b, OpenCE f723d52350 and testing
+3147d9336e, GoatH1 6a9a51f56e and LivingFray 18603218f. No new
+upstream revisions imported. The [HaloCEVR setting](https://github.com/LivingFray/HaloCEVR/blob/18603218f96e9c31f887c069c1a112fe1edb943a/HaloCEVR/Game.cpp)
+Use3DOFAiming concerns controller direction. The earlier PAD 3DOF
+description conflated this with head translation.
+
+Settings → Virtual Reality → Aim → HAND 3DOF keeps positional
+head and weapon tracking and uses the controller direction from
+Halo's native eye. It keeps support grip, smoothing and the
+existing throw path. It bypasses the hand convergence query
+and uses native zoom even when Zoom Window is enabled.
+CONTROLLER remains the default for hand-ray convergence.
+No OpenVR code or external bindings imported.
+
 ### OpenXR gamepad view and binocular cinema fit b4d270d17f
 
 Fetched ChupathingyCE main b6175e247b and OpenCE main f723d52350
@@ -13,8 +29,7 @@ and testing 3147d9336e. GoatH1 HEAD 6a9a51f56e and LivingFray
 
 Settings → Virtual Reality → Aim → PAD 3DOF removes translation
 from the game view while retaining rotation, stereo separation and
-relative hand positions. This native counterpart to HaloCEVR's
-rotation-only option still requires valid OpenXR stereo poses.
+relative hand positions. This gamepad view still requires valid OpenXR stereo poses.
 The compositor continues receiving the original runtime poses.
 Controller remains the default. Use Gamepad for full head tracking
 with stick aim. Flat cinematic panels now use the existing binocular
@@ -1334,8 +1349,9 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `b4d270d17f` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `d9ddbd9483` |
 | --- | --- |
+| Controller rotation aim | HAND 3DOF keeps gun position visual and uses the native eye for shots. |
 | Rotation-only view | Aim → PAD 3DOF fixes the head midpoint at native eye height while keeping stereo. |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
