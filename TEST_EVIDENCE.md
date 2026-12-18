@@ -1,5 +1,33 @@
 # Forerunner test evidence
 
+## Windows64 menu focus and PC channel conversion 4f653e5411
+
+Latest forerunner.exe and halo.exe matched build/windows64/halo.exe SHA-256
+8cd18d17a8eb9aa0bbc22c6767a6b30e0e525c504c075b014267a5e332626502.
+Previous/halo.exe and Latest/config.toml unchanged. Guarded Vulkan desktop
+launch and simulation passed c0837526, 941c55ae and 4f916e2b for 31 seconds
+each, peak observed VRAM delta 432 MiB. No headset fit or sustained FPS claim.
+
+75 passes across the OpenXR render, settings, texture and platform checks.
+One Xbox-only check failed on existing pc_menu_pause_row_restarts and
+pc_menu_solo_extraction_confirm calls present at 527a91391c. Separate x64
+harness checked ten marquee timings, focus and selection changes. Cursor
+tests cover small jitter versus accumulated horizontal and vertical travel.
+In-headset comfort, visibility and tracking remain unverified.
+
+Same alternating x64 clang -O2 procedure as below. Median ms per 1024²
+base level over nine measured pairs, equivalent pixels after every pair.
+
+| Format | Scalar reference | Specialized |
+| --- | ---: | ---: |
+| G8B8 | 3.391 | 0.716 |
+| R8B8 | 3.363 | 0.632 |
+| V16U16 | 3.706 | 0.730 |
+| A8B8G8R8 | 2.672 | 0.297 |
+| B8G8R8A8 | 2.742 | 0.449 |
+| R8G8B8A8 | 3.120 | 0.517 |
+| L16 | 3.119 | 0.527 |
+
 ## Windows64 menu pointer and linear texture rows cd091433cd
 
 Latest forerunner.exe, halo.exe and the Windows64 build matched SHA-256

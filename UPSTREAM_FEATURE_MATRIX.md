@@ -5,6 +5,22 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Windows texture channels and VR menu focus 4f653e5411
+
+Chupathingy 9441398246 includes [Milenko's spinner fix](https://github.com/ChupathingyCE/chupathingyce/commit/1ecfcdf4949cd9020dac1bc07da201242eb3827b)
+(GPLv3). Forerunner uses native widgets instead of that overlay. Audio
+devices and VR settings now show the start of long values off focus and
+restart scrolling on selection changes. Both eyes use the UI frame clock.
+Point & Click compares motion with the last hover so a stationary controller
+does not continuously override button navigation. A reference-space change
+resets trigger arming. LivingFray 18603218f remains the feature reference.
+Physical headset alignment and the distinct HUD composition path remain open.
+
+OpenCE main f723d52350 and GoatH1 HEAD 6a9a51f56e were unchanged.
+Extended the existing OpenCE-derived linear conversion path to two-channel
+maps, luminance and alternate color channel orders. Raw shader and material
+values still use the scalar decoder's conversion rules.
+
 ### Windows PC rows and menu pointing cd091433cd
 
 Chupathingy ec957fba15 adds 2e00aed714 to supply map_kind_flags for its
@@ -1133,7 +1149,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `cd091433cd` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `4f653e5411` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
