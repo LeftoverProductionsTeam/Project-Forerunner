@@ -67,6 +67,56 @@ def test_overlay_room_left_by_the_scene():
 	assert "bg.stat_interface_starved++;" in draw
 
 
+def test_vertex_conversion_preserves_stream_and_constant_values(tmp_path):
+	import re
+	from harness import function
+	from test_hud_button_style import run_c
+
+	source = read()
+	element = function(source, 'bg_vertex_element')
+	types = sorted(set(re.findall(r'D3DVSDT_\w+', element)))
+	run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+#define XGPU_VERTEX_ATTRIBUTE_COUNT 16
+#define BG_VERTEX_BYTES 256
+#define PLATFORM_PHYSICAL_TO_VIRTUAL(x) (x)
+typedef int BOOL;
+struct vertex_element { unsigned char reg, stream, type, bytes; unsigned short offset; };
+struct vertex_shader_object { struct vertex_element elements[16]; unsigned long element_count; };
+static struct { struct { void *data; unsigned long stride; } streams[16]; float attributes[16][4]; } device;
+enum { D3DVSDT_NONE, ''' + ', '.join(types) + ' };\n' + element + '\n' + function(source, 'bg_vertices_convert') + r'''
+int main(void)
+{
+	float vertices[3][5] = {{0}, {1,2,3,4,5}, {6,7,8,9,10}};
+	float output[2][16][4], expected[2][16][4];
+	struct vertex_shader_object d = {{
+		{0,0,D3DVSDT_FLOAT3,12,0}, {9,0,D3DVSDT_FLOAT2,8,12},
+		{0,0,D3DVSDT_FLOAT1,4,4}, {5,1,D3DVSDT_FLOAT4,16,0},
+		{7,2,D3DVSDT_FLOAT1,4,0}, {8,0,D3DVSDT_NONE,0,0}
+	}, 6};
+	int i;
+	device.streams[0].data = vertices;
+	device.streams[0].stride = sizeof(vertices[0]);
+	device.streams[1].data = vertices[1];
+	memset(device.attributes, 0x3f, sizeof(device.attributes));
+	for (i = 0; i < 2; ++i)
+	{
+		memcpy(expected[i], device.attributes, BG_VERTEX_BYTES);
+		memcpy(expected[i][0], vertices[i+1], 12);
+		expected[i][0][3] = 1;
+		memcpy(expected[i][9], vertices[i+1]+3, 8);
+		expected[i][9][2] = 0;
+		expected[i][9][3] = 1;
+		memcpy(expected[i][5], vertices[1], 16);
+	}
+	bg_vertices_convert((unsigned char *)output, &d, 1, 2);
+	assert(!memcmp(expected, output, sizeof(output)));
+	return 0;
+}
+''')
+
+
 def test_vertex_cache_checks_only_selected_constant_inputs(tmp_path):
 	from harness import function
 	from test_hud_button_style import run_c

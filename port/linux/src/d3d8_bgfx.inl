@@ -3879,16 +3879,16 @@ static void bg_uniforms_update(float texture_scale[4][4], BOOL lit)
 (0, 0, 0, 1) as OpenGL's */
 static void bg_vertex_element(const struct vertex_element *element, const unsigned char *source, float *out)
 {
-	unsigned long count = 0, index;
+	unsigned long index;
 
 	out[0] = out[1] = out[2] = 0.0f;
 	out[3] = 1.0f;
 	switch (element->type)
 	{
-	case D3DVSDT_FLOAT1: count = 1; break;
-	case D3DVSDT_FLOAT2: count = 2; break;
-	case D3DVSDT_FLOAT3: case D3DVSDT_FLOAT2H: count = 3; break;
-	case D3DVSDT_FLOAT4: count = 4; break;
+	case D3DVSDT_FLOAT1: memcpy(out, source, sizeof(float)); return;
+	case D3DVSDT_FLOAT2: memcpy(out, source, 2 * sizeof(float)); return;
+	case D3DVSDT_FLOAT3: case D3DVSDT_FLOAT2H: memcpy(out, source, 3 * sizeof(float)); return;
+	case D3DVSDT_FLOAT4: memcpy(out, source, 4 * sizeof(float)); return;
 	case D3DVSDT_NORMPACKED3:
 	{
 		/* (nv2a_vsh.c's unpack_normpacked3) */
@@ -3916,7 +3916,7 @@ static void bg_vertex_element(const struct vertex_element *element, const unsign
 		BOOL normalized = element->type == D3DVSDT_NORMSHORT1 || element->type == D3DVSDT_NORMSHORT2 ||
 			element->type == D3DVSDT_NORMSHORT3 || element->type == D3DVSDT_NORMSHORT4;
 
-		count = element->bytes / 2;
+		unsigned long count = element->bytes / 2;
 		for (index = 0; index < count; index++)
 		{
 			short value;
@@ -3933,7 +3933,6 @@ static void bg_vertex_element(const struct vertex_element *element, const unsign
 	default:
 		return;
 	}
-	memcpy(out, source, count * sizeof(float));
 }
 
 static uint64_t bg_topology(D3DPRIMITIVETYPE type)
@@ -4046,30 +4045,40 @@ static unsigned short bg_vertex_provided(const struct vertex_shader_object *decl
 static void bg_vertices_convert(unsigned char *data, const struct vertex_shader_object *declaration,
 	unsigned long first, unsigned long vertex_count)
 {
-	unsigned long vertex, index;
+	/* Resolve the declaration once per range. The first valid stream for
+	 * each register wins, and missing registers retain their draw values. */
+	struct bg_vertex_input
+	{
+		const struct vertex_element *element;
+		const unsigned char *base;
+		unsigned long stride;
+	} inputs[XGPU_VERTEX_ATTRIBUTE_COUNT];
+	unsigned long vertex, index, count = 0;
+	unsigned short provided = 0;
+
+	for (index = 0; index < declaration->element_count; index++)
+	{
+		const struct vertex_element *element = &declaration->elements[index];
+		struct bg_vertex_input *input;
+		if (!device.streams[element->stream].data || element->type == D3DVSDT_NONE ||
+			element->reg >= XGPU_VERTEX_ATTRIBUTE_COUNT || (provided & (1U << element->reg)))
+			continue;
+		provided |= (unsigned short)(1U << element->reg);
+		input = &inputs[count++];
+		input->element = element;
+		input->stride = device.streams[element->stream].stride;
+		input->base = (const unsigned char *)PLATFORM_PHYSICAL_TO_VIRTUAL(device.streams[element->stream].data) +
+			first * input->stride + element->offset;
+	}
 
 	for (vertex = 0; vertex < vertex_count; vertex++)
 	{
 		float *out = (float *)(data + vertex * BG_VERTEX_BYTES);
-		unsigned short provided = 0;
-
-		for (index = 0; index < declaration->element_count; index++)
+		memcpy(out, device.attributes, BG_VERTEX_BYTES);
+		for (index = 0; index < count; index++)
 		{
-			const struct vertex_element *element = &declaration->elements[index];
-			const unsigned char *source;
-
-			if (!device.streams[element->stream].data || element->type == D3DVSDT_NONE ||
-				element->reg >= XGPU_VERTEX_ATTRIBUTE_COUNT || (provided & (1U << element->reg)))
-				continue;
-			provided |= (unsigned short)(1U << element->reg);
-			source = (const unsigned char *)PLATFORM_PHYSICAL_TO_VIRTUAL(device.streams[element->stream].data) +
-				(first + vertex) * device.streams[element->stream].stride + element->offset;
-			bg_vertex_element(element, source, out + element->reg * 4);
-		}
-		for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
-		{
-			if (!(provided & (1U << index)))
-				memcpy(out + index * 4, device.attributes[index], 4 * sizeof(float));
+			const struct bg_vertex_input *input = &inputs[index];
+			bg_vertex_element(input->element, input->base + vertex * input->stride, out + input->element->reg * 4);
 		}
 	}
 }
