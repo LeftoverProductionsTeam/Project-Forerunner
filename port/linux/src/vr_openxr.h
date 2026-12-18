@@ -81,7 +81,11 @@ enum vr_face_action
 	_vr_face_switch = 2,
 	_vr_face_use = 4,
 	_vr_face_reload = 8,
-	_vr_face_melee = 16
+	_vr_face_melee = 16,
+	_vr_face_zoom = 32,
+	_vr_face_crouch = 64,
+	_vr_face_flashlight = 128,
+	_vr_face_grenade_type = 256
 };
 unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame);
 /* Index, middle, ring, little and thumb curls. One validity bit per finger. */

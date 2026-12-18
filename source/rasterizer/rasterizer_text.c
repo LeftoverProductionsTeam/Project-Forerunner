@@ -840,6 +840,10 @@ static long hires_text_font_get(
 	if (font_index == NONE || !text_hires_enabled())
 		return NONE;
 	font = font_definition_get(font_index);
+	/* The outline atlas expects Unicode. Packed glyph indices must
+	 * stay in their authored bitmap atlas, including mixed ASCII. */
+	if (font_uses_packed_character_codes(font))
+		return NONE;
 	for (font_slot = 0; font_slot < MAXIMUM_HIRES_TEXT_FONTS; font_slot++)
 	{
 		if (hires_text_fonts[font_slot].font == font && hires_text_fonts[font_slot].oversample == oversample)

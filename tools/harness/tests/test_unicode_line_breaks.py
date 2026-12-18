@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["bar-n-ends-a-line", "bar-is-a-character", "bar-at-the-end"]
+CASES = ["packed-glyphs", "bar-n-ends-a-line", "bar-is-a-character", "bar-at-the-end"]
 
 # a fault in parse_unicode_string and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -23,7 +23,11 @@ NEGATIVE_CONTROLS = {
 def generated(fault=None):
     source = read("source/text/draw_string.c")
     config = enum_with(source, "_parsed_end_of_string") + "\n" + structure(source, "parse_string_state") + "\n"
-    code = function(source, "parse_unicode_string")
+    fonts = read("source/text/font_group.c")
+    code = "\n".join([function(source, "parse_unicode_string"),
+                      enum_with(fonts, "PACKED_FONT_ASCII_FIRST ="),
+                      function(fonts, "font_uses_packed_character_codes"),
+                      function(fonts, "font_get_character_by_ascii_code")])
     if fault:
         code = mutated(code, *fault)
     return (("config.inc", config), ("under_test.inc", code + "\n"))

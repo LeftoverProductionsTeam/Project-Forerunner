@@ -603,7 +603,7 @@
 		<child widget="forerunner/vr/left_primary/spinner" x="305" y="1" />
 	</widget>
 	<widget name="forerunner/vr/left_primary/label" type="text" controller="1" width="290" height="24" text="LEFT PRIMARY" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
-	<widget name="forerunner/vr/left_primary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|OFF" setting="vr.left_primary" values="jump|switch|use|reload|melee|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+	<widget name="forerunner/vr/left_primary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.left_primary" values="jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/left_secondary" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -611,7 +611,7 @@
 		<child widget="forerunner/vr/left_secondary/spinner" x="305" y="1" />
 	</widget>
 	<widget name="forerunner/vr/left_secondary/label" type="text" controller="1" width="290" height="24" text="LEFT SECONDARY" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
-	<widget name="forerunner/vr/left_secondary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|OFF" setting="vr.left_secondary" values="jump|switch|use|reload|melee|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+	<widget name="forerunner/vr/left_secondary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.left_secondary" values="jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/right_primary" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -619,7 +619,7 @@
 		<child widget="forerunner/vr/right_primary/spinner" x="305" y="1" />
 	</widget>
 	<widget name="forerunner/vr/right_primary/label" type="text" controller="1" width="290" height="24" text="RIGHT PRIMARY" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
-	<widget name="forerunner/vr/right_primary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|OFF" setting="vr.right_primary" values="jump|switch|use|reload|melee|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+	<widget name="forerunner/vr/right_primary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.right_primary" values="jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/right_secondary" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -627,7 +627,7 @@
 		<child widget="forerunner/vr/right_secondary/spinner" x="305" y="1" />
 	</widget>
 	<widget name="forerunner/vr/right_secondary/label" type="text" controller="1" width="290" height="24" text="RIGHT SECONDARY" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
-	<widget name="forerunner/vr/right_secondary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|OFF" setting="vr.right_secondary" values="jump|switch|use|reload|melee|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+	<widget name="forerunner/vr/right_secondary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.right_secondary" values="jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/mirror_eye" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">

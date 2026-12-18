@@ -651,6 +651,17 @@ int main(int argc, char **argv)
   CHECK(vr_render_weapon_visible(),"desktop weapon was hidden");
   return 0;
  }
+ if(!strcmp(case_name,"extra-bindings")){
+  face_maps[0]="zoom";face_maps[1]="crouch";face_maps[2]="flashlight";face_maps[3]="grenade_type";
+  for(int i=0;i<4;i++){
+   input.hand[0].buttons=input.hand[1].buttons=0;input.hand[i/2].buttons=1<<(i%2);
+   pad=neutral;openxr_gamepad_read(&pad,FALSE);
+   CHECK(pad.wButtons==(i==0?XINPUT_GAMEPAD_RIGHT_THUMB:i==1?XINPUT_GAMEPAD_LEFT_THUMB:0),"wrong stick action");
+   CHECK(!!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]==(i==2)&&!!pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]==(i==3),"wrong grip action");
+   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER],"face binding fired");
+  }
+  return 0;
+ }
  if(!strcmp(case_name,"rebind")){
   face_maps[0]="reload";face_maps[1]="off";face_maps[2]="melee";face_maps[3]="jump";
   pad=neutral;
@@ -770,11 +781,11 @@ int main(int argc, char **argv)
  if(!strcmp(case_name,"hud-fit")) {
   real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
   float symmetric[4]={.0f-.8f,.8f,.8f,-.8f},box[4];
-  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
    fabsf(box[2]/box[3]-1.6f)<.0001f,"scope projection or aspect");
   float original=box[2];scope_size=1.5;
-  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
-  CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,box),"offscreen scope clamped into view");
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
+  CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,0.f,box),"offscreen scope clamped into view");
   float transform[2][4], ray[2][2];
   struct vr_openxr_frame frame={0};
   float fov[2][4]={{-.9f,.65f,.8f,-.72f},{-.65f,.9f,.76f,-.84f}};
@@ -797,6 +808,11 @@ int main(int argc, char **argv)
    frame.eye[0].valid=frame.eye[1].valid=TRUE;
    frame.eye[0].position[0]=-.032f;frame.eye[1].position[0]=.032f;
    panel_depth=2;
+   float shift=hud_convergence(&frame), lbox[4],rbox[4];
+   CHECK(shift>0 && scope_rect(&gaze,&gaze,&up,symmetric,1.6f,shift,lbox) &&
+    scope_rect(&gaze,&gaze,&up,symmetric,1.6f,-shift,rbox) &&
+    fabsf((lbox[0]-rbox[0])*tanf(.8f)-shift)<.00001f && lbox[1]==rbox[1],
+    "scope convergence or vertical alignment mismatch");
    CHECK(hud_view_fit(&frame,854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
      fabsf(transform[0][2]-old_l+transform[1][2]-old_r)<.001f,"HUD convergence invalid");
    panel_depth=0;

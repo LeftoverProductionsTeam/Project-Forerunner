@@ -2770,15 +2770,18 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 	static char const *const keys[] = {
 		"vr.left_primary", "vr.left_secondary", "vr.right_primary", "vr.right_secondary"
 	};
-	static char const *const actions[] = { "jump", "switch", "use", "reload", "melee", "off" };
+	static char const *const actions[] = {
+		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type"
+	};
 	unsigned int result = 0;
 	for (int i = 0; i < 4; ++i)
 	{
 		if (!(frame->hand[i / 2].buttons & (i % 2 ? _vr_button_secondary : _vr_button_primary))) continue;
 		char const *value = config_string(keys[i]);
-		int action = 0;
-		while (action < 6 && strcmp(value, actions[action])) ++action;
-		if (action != 5) result |= 1u << (action == 6 ? i : action);
+		unsigned int action = 0;
+		if (!strcmp(value, "off")) continue;
+		while (action < sizeof(actions) / sizeof(actions[0]) && strcmp(value, actions[action])) ++action;
+		result |= 1u << (action == sizeof(actions) / sizeof(actions[0]) ? i : action);
 	}
 	return result;
 }
@@ -2990,6 +2993,10 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 			merge_button(&xr, XINPUT_GAMEPAD_X, actions & _vr_face_use);
 			merge_button(&xr, XINPUT_GAMEPAD_Y, actions & _vr_face_switch);
 			merge_button(&xr, XINPUT_GAMEPAD_B, actions & _vr_face_melee);
+			if (actions & _vr_face_zoom) xr.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
+			if (actions & _vr_face_crouch) xr.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
+			merge_button(&xr, XINPUT_GAMEPAD_WHITE, actions & _vr_face_flashlight);
+			merge_button(&xr, XINPUT_GAMEPAD_BLACK, actions & _vr_face_grenade_type);
 		}
 		else
 		{

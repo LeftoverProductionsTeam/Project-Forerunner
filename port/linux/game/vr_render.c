@@ -432,12 +432,28 @@ static real tracked_eye_lift(long unit_index)
 		biped_definition_get(biped->definition_index)->biped.standing_camera_height;
 }
 
+/* Signed tangent offset for the left eye. The right uses its opposite.
+ * Measure IPD once per panel, independent of head roll and yaw. */
+static float hud_convergence(struct vr_openxr_frame const *frame)
+{
+	real depth = (real)config_real("vr.hud_distance"), squared = 0.f;
+	if (!(depth >= 1.f && depth <= 5.f) || !frame->eye[0].valid || !frame->eye[1].valid)
+		return 0.f;
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		real delta = frame->eye[1].position[axis] - frame->eye[0].position[axis];
+		squared += delta * delta;
+	}
+	return squared > 0.f && squared < .01f ? .5f * sqrtf(squared) / depth : 0.f;
+}
+
 /* Fit the native flat readouts into the central binocular FOV. Work in
    tangent space so their size, aspect and direction agree in both eyes. */
 static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, short height,
 	float degrees, float transform[2][4])
 {
 	float fov[2][4], half_width, half_height, binocular_fit, units_per_pixel;
+	float convergence = hud_convergence(frame);
 	int eye, edge;
 
 	if (width <= 0 || height <= 0)
@@ -461,20 +477,7 @@ static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, sh
 		transform[eye][1] = (fov[eye][3] - fov[eye][2]) / (2.f * units_per_pixel);
 		transform[eye][2] = (fov[eye][1] + fov[eye][0]) / (2.f * units_per_pixel);
 		transform[eye][3] = -(fov[eye][2] + fov[eye][3]) / (2.f * units_per_pixel);
-		/* Use the tracked eye separation, not a fixed IPD. Horizontal
-		 * disparity only, so the same panel remains level in both eyes. */
-		real depth = (real)config_real("vr.hud_distance");
-		if (depth >= 1.f && depth <= 5.f && frame->eye[0].valid && frame->eye[1].valid)
-		{
-			real squared = 0.f;
-			for (int axis = 0; axis < 3; ++axis)
-			{
-				real delta = frame->eye[1].position[axis] - frame->eye[0].position[axis];
-				squared += delta * delta;
-			}
-			if (squared > 0.f && squared < .01f)
-				transform[eye][2] += (eye ? .5f : -.5f) * sqrtf(squared) / (depth * units_per_pixel);
-		}
+		transform[eye][2] += (eye ? convergence : -convergence) / units_per_pixel;
 		for (edge = 0; edge < 4; ++edge)
 			if (!isfinite(transform[eye][edge]))
 				return FALSE;
@@ -1482,7 +1485,7 @@ static void seat_camera(long index, real_point3d *head, struct vr_openxr_frame *
  * camera once before both eyes; leave their OpenXR projections intact.
  * Position the inset on the native aim ray in each asymmetric eye. */
 static boolean scope_rect(real_vector3d const *aim, real_vector3d const *forward, real_vector3d const *up,
-	float const fov[4], real aspect, float rect[4])
+	float const fov[4], real aspect, real convergence, float rect[4])
 {
 	real_vector3d right;
 	real z = dot_product3d(aim, forward);
@@ -1493,7 +1496,7 @@ static boolean scope_rect(real_vector3d const *aim, real_vector3d const *forward
 	real size = .60f * (scale >= .75f && scale <= 1.5f ? scale : 1.f);
 	rect[2] = size / (r-l);
 	rect[3] = size / (aspect*(t-b));
-	rect[0] = (dot_product3d(aim, &right)/z-l)/(r-l) - .5f*rect[2];
+	rect[0] = (dot_product3d(aim, &right)/z+convergence-l)/(r-l) - .5f*rect[2];
 	rect[1] = (t-dot_product3d(aim, up)/z)/(t-b) - .5f*rect[3];
 	return rect[0] >= 0.f && rect[1] >= 0.f && rect[0]+rect[2] <= 1.f && rect[1]+rect[3] <= 1.f;
 }
@@ -1577,7 +1580,12 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		director_get_perspective(0) == _director_perspective_first_person &&
 		config_boolean("vr.scope_window") && player_control_get_zoom_level(0) != NONE &&
 		base.viewport_bounds.y1 > base.viewport_bounds.y0;
-	if (stereo.inset) stereo.scope = windows[0];
+	real convergence = 0.f;
+	if (stereo.inset)
+	{
+		stereo.scope = windows[0];
+		convergence = hud_convergence(&frame);
+	}
 	seat_camera(rider, &base.position, &frame);
 	for (eye = 0; eye < 2; eye++)
 	{
@@ -1591,7 +1599,8 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 			struct render_camera const *view = &stereo.windows[eye * 2].render_camera;
 			real aspect = (real)(base.viewport_bounds.x1-base.viewport_bounds.x0) /
 				(base.viewport_bounds.y1-base.viewport_bounds.y0);
-			stereo.inset = scope_rect(&base.forward, &view->forward, &view->up, frame.fov[eye], aspect, stereo.scope_rect[eye]);
+			stereo.inset = scope_rect(&base.forward, &view->forward, &view->up, frame.fov[eye], aspect,
+				eye ? -convergence : convergence, stereo.scope_rect[eye]);
 		}
 	}
 	stereo.active = TRUE;
