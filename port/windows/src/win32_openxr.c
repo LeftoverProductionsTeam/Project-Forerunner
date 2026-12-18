@@ -97,17 +97,19 @@ static struct
 	XrPath hands[2];
 	int active[2];
 	unsigned long long pulse_until[2];
+	float pulse_strength[2];
 	float strength;
 } haptics;
 
 static void haptics_set_session(int enabled)
 {
 	int hand;
+	double strength = 0.;
 
 	AcquireSRWLockExclusive(&haptics_lock);
-	if (enabled)
+	if (enabled) strength = config_real("vr.haptics");
+	if (enabled && strength != 0.)
 	{
-		double strength = config_real("vr.haptics");
 		haptics.strength = strength >= 0 && strength <= 1 ? (float)strength : 1.0f;
 		haptics.session = vr.session;
 		haptics.action = vr.actions[_action_haptic];
@@ -1059,10 +1061,23 @@ static void submit_haptic(int hand, float amplitude, float seconds, int motor)
 			vibration.amplitude = haptics.strength * (amplitude > 1.0f ? 1.0f : amplitude);
 			vibration.duration = (XrDuration)((seconds > 1.0f ? 1.0f : seconds) * 1e9);
 			vibration.frequency = XR_FREQUENCY_UNSPECIFIED;
-			haptics.active[hand] = xrApplyHapticFeedback(haptics.session, &info,
-				(const XrHapticBaseHeader *)&vibration) == XR_SUCCESS;
-			if (!motor && haptics.active[hand])
-				haptics.pulse_until[hand] = GetTickCount64() + (unsigned long long)(vibration.duration / 1000000);
+			/* OpenXR replaces the current pulse on this hand. Keep stronger
+			 * recoil or damage when a grip cue fits entirely inside it. */
+			{
+				unsigned long long until = GetTickCount64() + (unsigned long long)(vibration.duration / 1000000);
+				if ((motor || until > haptics.pulse_until[hand] ||
+					vibration.amplitude > haptics.pulse_strength[hand]) &&
+					xrApplyHapticFeedback(haptics.session, &info,
+						(const XrHapticBaseHeader *)&vibration) == XR_SUCCESS)
+				{
+					haptics.active[hand] = 1;
+					if (!motor)
+					{
+						haptics.pulse_until[hand] = until;
+						haptics.pulse_strength[hand] = vibration.amplitude;
+					}
+				}
+			}
 		}
 		else if (haptics.active[hand])
 		{

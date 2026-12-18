@@ -33,7 +33,7 @@ def generated(fault=None):
     render = read('port/linux/game/vr_render.c')
     geometry = '\n'.join(function(render, name) for name in
         ['scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'controller_support_reset',
-         'controller_support_update', 'controller_weapon_forward', 'prepare_weapon_camera',
+         'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction', 'prepare_weapon_camera',
          'pair_owned', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
@@ -142,7 +142,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['rebind','handover','light','throw','vehicle-look','support-toggle','support-relative'])
+@pytest.mark.parametrize('case', ['rebind','handover','light','throw','vehicle-look','support-toggle','support-relative','support-zoom'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

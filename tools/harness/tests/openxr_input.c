@@ -153,7 +153,12 @@ static struct {BOOL active,origin_valid,floor_space,aim_synced,snap_armed,weapon
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
- int64_t melee_sample_time;long melee_unit,melee_weapon,melee_press_tick;
+ int64_t zoom_time;
+	long zoom_weapon;
+	unsigned int zoom_reference;
+	real_vector3d zoom_direction;
+	boolean zoom_braced;
+	int64_t melee_sample_time;long melee_unit,melee_weapon,melee_press_tick;
  unsigned int melee_reference;int melee_hand,melee_fast_samples;BOOL melee_latched;
  float melee_world[3],melee_relative[3];
 } stereo;
@@ -170,8 +175,12 @@ static void vr_openxr_haptic(int hand,float magnitude,float seconds){haptic_call
 static int global_current_collision_user_depth,global_current_collision_users[8];
 static BOOL openxr_mirrored_draws;
 static unsigned long config_changes(void){return 0;}
+static int zoom_level=NONE;
+static int player_control_get_zoom_level(int slot){return zoom_level;}
+static double zoom_ms;
 static double panel_depth,scope_size=1.;
 static double config_real(char const *name){
+ if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
  if(!strcmp(name,"vr.scope_size"))return scope_size;
  if(!strcmp(name,"vr.hud_distance"))return panel_depth;
  if(!strcmp(name,"vr.vehicle_yaw"))return .75;
@@ -819,6 +828,25 @@ int main(int argc, char **argv)
   input.hand[offhand].grip.position[0]=.1f;input.hand[offhand].grip.position[2]=-.4f;
   unit.unit.current_weapon_index=0;unit.unit.weapon_object_indices[0]=88;
   held_weapon.definition_index=1;held_weapon.object.parent_object_index=42;
+  if(!strcmp(scenario,"zoom")){
+   float v[3]={0,0,-1};
+   input.sample_time=1000000000;zoom_level=0;zoom_ms=40;
+   controller_zoom_direction(&input,&unit,v,TRUE);
+   input.sample_time+=20000000;v[0]=.1f;
+   controller_zoom_direction(&input,&unit,v,FALSE);
+   CHECK(v[0]>.038f&&v[0]<.041f&&stereo.zoom_time==1000000000,"render altered history or missed filter");
+   v[0]=.1f;v[2]=-1;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(v[0]>.038f&&v[0]<.041f,"simulation filter disagreed");
+   input.sample_time+=20000000;v[0]=.16f;
+   stereo.support_held=TRUE;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(v[0]==.16f,"brace changed with stale aim");
+   input.sample_time+=20000000;v[0]=-.7f;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(v[0]==-.7f,"fast turn delayed");
+   zoom_level=NONE;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(!stereo.zoom_time,"zoom release kept history");
+   zoom_level=0;zoom_ms=0;controller_zoom_direction(&input,&unit,v,TRUE);
+   CHECK(!stereo.zoom_time,"disabled filter retained history");return 0;
+  }
   if(!strcmp(scenario,"relative")){
    movement="left";input.eye[0].valid=input.eye[1].valid=TRUE;input.hand[0].aim.orientation[1]=input.hand[0].aim.orientation[3]=.70710678f;
    throttle.i=1;throttle.j=0;
@@ -890,6 +918,7 @@ int main(int argc, char **argv)
    CHECK(haptic_calls==1&&stereo.support_held&&stereo.support_weight>0,"squeeze before reaching did not brace");
    input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
    prepare_weapon_camera(&base,&input);
+   CHECK(fabsf(stereo.support_line.i)<.0001f,"released brace kept stale direction");
    CHECK(!stereo.support_held&&!stereo.support_weight&&stereo.support_pose_valid,"release did not immediately free the tracked palm");
    return 0;
   }

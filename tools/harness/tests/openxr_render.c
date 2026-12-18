@@ -163,17 +163,22 @@ static void verify_haptic_lifetime(void)
  strength_setting=.5;
  haptics_set_session(1);
  vr_openxr_haptic(1,2.f,2.f);
+ vr_openxr_haptic(1,.3f,.025f);
+ CHECK(haptic_pulses==1,"short grip cue interrupted a stronger event");
  vr_openxr_motor(1,0.f,.1f);
  vr_openxr_motor(1,.2f,.1f);
  CHECK(!haptic_stops && haptic_pulses==1,"motor refresh interrupted event pulse");
  vr_openxr_haptic(1,0.f,1.f);
  CHECK(haptic_pulses==1 && haptic_stops==1,"explicit release lost the stop");
  vr_openxr_haptic(1,2.f,2.f);
+ strength_setting=0;haptics_set_session(1);
+ CHECK(haptic_stops==2,"disabling vibration left a pulse active");
+ strength_setting=.5;haptics_set_session(1);vr_openxr_haptic(1,2.f,2.f);
  openxr_session_unavailable();
- CHECK(vr.unavailable && haptic_stops==2,"runtime loss left a pulse active");
+ CHECK(vr.unavailable && haptic_stops==3,"runtime loss left a pulse active");
  vr_openxr_haptic(1,2.f,2.f);
  haptics_set_session(0);
- CHECK(haptic_pulses==2 && haptic_stops==2,"inactive session allowed a pulse or repeated its stop");
+ CHECK(haptic_pulses==3 && haptic_stops==3,"inactive session allowed a pulse or repeated its stop");
 }
 
 int main(int argc,char **argv)

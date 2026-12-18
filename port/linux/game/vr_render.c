@@ -67,6 +67,11 @@ static struct
 	short eye;
 	unsigned int reference_serial;
 	real origin[3], yaw_cos, yaw_sin, origin_yaw;
+	int64_t zoom_time;
+	long zoom_weapon;
+	unsigned int zoom_reference;
+	real_vector3d zoom_direction;
+	boolean zoom_braced;
 	boolean aim_synced;
 	boolean snap_armed;
 	long aim_unit;
@@ -667,7 +672,11 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 		if (normalize3d(&stereo.support_line) <= 0.f) goto unavailable;
 		stereo.support_weight = MIN(1.f, stereo.support_weight + seconds / 0.15f);
 	}
-	else stereo.support_weight = 0.f;
+	else
+	{
+		stereo.support_weight = 0.f;
+		stereo.support_line = pointing;
+	}
 	return;
 unavailable:
 	controller_support_reset();
@@ -687,6 +696,48 @@ static void controller_weapon_forward(struct vr_openxr_frame const *frame, float
 		rotated[1] += (stereo.support_line.j - rotated[1]) * weight;
 		rotated[2] += (stereo.support_line.k - rotated[2]) * weight;
 	}
+}
+
+/* Only input advances history. Both eyes may evaluate a newer pose
+ * without feeding it back into the next tick. Never filter head motion. */
+static void controller_zoom_direction(struct vr_openxr_frame const *frame,
+	struct unit_datum const *unit, float rotated[3], boolean update)
+{
+	real_vector3d direction;
+	real ms, seconds, mix;
+	long weapon;
+	if (player_control_get_zoom_level(0) == NONE || frame->sample_time <= 0 ||
+		!VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT))
+		goto reset;
+	ms = (real)config_real("vr.zoom_smoothing");
+	weapon = unit->unit.weapon_object_indices[unit->unit.current_weapon_index];
+	if (!(ms > 0.f && ms <= 100.f) || weapon == NONE) goto reset;
+	direction.i = rotated[0]; direction.j = rotated[1]; direction.k = rotated[2];
+	if (!valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.f) goto reset;
+	seconds = (real)((frame->sample_time - stereo.zoom_time) / 1.e9);
+	if (stereo.zoom_time && seconds >= 0.f && seconds <= .1f &&
+		stereo.zoom_reference == frame->reference_serial && stereo.zoom_weapon == weapon &&
+		stereo.zoom_braced == stereo.support_held &&
+		dot_product3d(&direction, &stereo.zoom_direction) > .98f)
+	{
+		mix = (real)exp(-1000.f * seconds / ms);
+		direction.i += (stereo.zoom_direction.i - direction.i) * mix;
+		direction.j += (stereo.zoom_direction.j - direction.j) * mix;
+		direction.k += (stereo.zoom_direction.k - direction.k) * mix;
+		normalize3d(&direction);
+		rotated[0] = direction.i; rotated[1] = direction.j; rotated[2] = direction.k;
+	}
+	if (update)
+	{
+		stereo.zoom_direction = direction;
+		stereo.zoom_time = frame->sample_time;
+		stereo.zoom_weapon = weapon;
+		stereo.zoom_reference = frame->reference_serial;
+		stereo.zoom_braced = stereo.support_held;
+	}
+	return;
+reset:
+	if (update) stereo.zoom_time = 0;
 }
 
 static void prepare_weapon_camera(struct render_camera const *base, struct vr_openxr_frame const *frame)
@@ -732,6 +783,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		relative[axis] = frame->hand[hand].aim.position[axis] - stereo.origin[axis];
 	world_axes(relative, &body, &left, &up, &translation);
 	controller_weapon_forward(frame, rotated);
+	controller_zoom_direction(frame, unit, rotated, FALSE);
 	world_axes(rotated, &body, &left, &up, &forward);
 	quaternion_rotate(frame->hand[hand].aim.orientation, xr_up, rotated);
 	world_axes(rotated, &body, &left, &up, &hand_up);
@@ -2435,6 +2487,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 		goto release;
 	if (!stereo.aim_synced || stereo.aim_unit != unit_index)
 		stereo.body_yaw = wrapped_yaw(previous_yaw + turn_delta);
+	if (!stereo.aim_synced || stereo.aim_unit != unit_index) stereo.zoom_time = 0;
 	stereo.aim_unit = unit_index;
 	stereo.aim_hand = hand;
 	stereo.aim_synced = TRUE;
@@ -2451,6 +2504,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	origin.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
 	origin.z = eye.z + tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
 	controller_weapon_forward(&frame, rotated);
+	controller_zoom_direction(&frame, unit, rotated, TRUE);
 	world_axes(rotated, &forward, &left, &up, &direction);
 	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.0f ||
 		global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)

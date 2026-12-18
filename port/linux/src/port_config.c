@@ -1003,6 +1003,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, off." },
 	{ "vr.mirror_eye", _config_string, "\"right\"", "HALO_VR_MIRROR_EYE", _environment_value, _platform_desktop,
 		"Desktop Mirror in VR. Choose from left, right." },
+	{ "vr.zoom_smoothing", _config_real, "0.0", "HALO_VR_ZOOM_SMOOTHING", _environment_value, _platform_desktop,
+		"Controller aim smoothing while zoomed in milliseconds (0 to 100). Zero disables it." },
 	{ "vr.scope_size", _config_real, "1.0", "HALO_VR_SCOPE_SIZE", _environment_value, _platform_desktop,
 		"Zoom window size multiplier from 0.75 to 1.5." },
 	{ "vr.menu_width", _config_real, "1.5", "HALO_VR_MENU_WIDTH", _environment_value, _platform_desktop,
