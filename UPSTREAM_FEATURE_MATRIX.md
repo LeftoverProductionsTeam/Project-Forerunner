@@ -1024,6 +1024,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 Use **Settings → Virtual Reality**. **Hands** controls tracked interactions,
 **Tracking** controls gestures, movement, vehicle rates, crosshair and depth,
 and **Buttons** controls bindings, mirror, panel width, zoom inset and melee hand.
+As of `62ec197b46`, Buttons also offers optional zoom smoothing.
 Save changes on each page. The default controller layout keeps Jump on left
 primary, Switch on left secondary, Use on right primary and Reload on right
 secondary. On Vive wands, click the upper or lower pad for primary or
@@ -1036,7 +1037,7 @@ informed the shared zoom view. Forerunner uses its own native render window and
 bgfx copy path. See `vr_render.c`, `xinput_sdl.c`, `win32_openxr.c`,
 `d3d8_bgfx.inl` and the [focused evidence](TEST_EVIDENCE.md#openxr-controller-and-display-options).
 These are feature-level counterparts. The original mod's complete configuration
-surface, including 3DoF emulation, zoom-specific smoothing and custom OpenVR
+surface, including 3DoF emulation and custom OpenVR
 action files, is outside this test result.
 
 ### Standalone co-op and VR comparison, 12 December

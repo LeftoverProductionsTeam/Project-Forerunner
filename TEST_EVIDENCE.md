@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+## OpenXR aim and feedback, 62ec197b46
+
+Windows64 Latest SHA-256 `37f78cd2d8e495073245778b091b7bc98ceb338ce62274f8defcd90966d51337`
+matched both executable names. Previous executable and Latest config hashes stayed unchanged.
+208 checks passed across test_openxr_input, test_openxr_render and test_settings_sections.
+Simulated controls covered zoom filtering in both input and rendering, fast turn bypass,
+brace release, vibration overlap and disabling feedback during an active pulse.
+Vulkan desktop launch and simulation passed on MegaWorld supply and restored and
+enhanced kit Zombie Apocalypse. Physical headset checks below remain open, including
+scope steadiness and vibration during live combat.
+
 ## PC upstream integration d993ad426b
 
 Windows x64 built and installed via `Latest/Build Latest.bat --no-pause`
