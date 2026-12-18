@@ -259,6 +259,22 @@ The host observed two living players at tick 2100. Guest reported the remote
 slot as dead while outside its resident region. This stationary session
 does not establish reunion, traversal, combat, settlement or account recovery.
 
+## PC regional positions 92986d2dce
+
+Latest Windows x64 forerunner.exe and halo.exe both report
+playtest.regional_positions.v1 in --spark-capabilities 1 and
+regional_positions in --spark-authoring 1. [Exact installed identity and
+two-client evidence](TEST_EVIDENCE.md#regional-positions-92986d2dce).
+No additional authored placement, map requirement or protocol 44 change.
+Keep independent region admission and BSP acknowledgement. Delta clients
+advertise FRP1 after FRBS v1. The host sends lightweight slot, BSP and
+position snapshots on changes and every six ticks while separated. Clients
+expire samples after 18 ticks and clear them on unit update or world reset.
+The teammate arrow uses only an already rendered neighboring region.
+Logs distinguish remote bspN from no-unit when a sample is unavailable.
+No foreign collider, seat, character rendering, hit authority or Live Link
+mutation is implied. Older peers retain existing per-region filtering.
+
 ## PC regional inventory and GPU lighting checks
 
 Latest Win64 23e755228, including a0bbd0951, has SHA-256

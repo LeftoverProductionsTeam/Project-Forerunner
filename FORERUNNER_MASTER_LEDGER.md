@@ -32,6 +32,14 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+**Windows PC 92986d2dce.** [Regional gameplay evidence](TEST_EVIDENCE.md#regional-positions-92986d2dce)
+covers opt-in Delta distant coordinates, old-client fallback and same-region
+reunion on the private Death Island route. Position reporting does not give
+clients a foreign unit or authority over it. Animated distant players, shots
+across regions, the 128-player workload and cold-frame consistency remain open.
+All other scope remains as recorded below.
+
+
 **PC release decision, 2026-12-13.** Installed 2fececc3 after three rendered native checks. The
 [installed identity and regression record](TEST_EVIDENCE.md#pc-latest-2fececc3)
 and [export launcher](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)

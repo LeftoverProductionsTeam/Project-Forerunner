@@ -1,5 +1,46 @@
 # Forerunner test evidence
 
+## Regional positions 92986d2dce
+
+Windows x64, private Death Island 504a21e4, two loopback Vulkan clients.
+Same W/S walk at heading 294, 1280x720, cap 60, audio off. Each session
+ran the native game for about 48 seconds. Frame stats use seconds [5,30)
+after map start. No same-machine run establishes physical LAN conditions.
+Receipts in playtest-data/pc-chain- with pins.json, logs and frame data.
+
+- 47611462-1797599719, moving guest. Five transfers, 17 sampled remote
+  positions for the BSP 0 host. Guest saw the host locally at ticks 450
+  and 750 after returning at 382 and 701.
+- 47611462-1797599835, new host with 4c3d708db5 client. Five transfers,
+  old behavior while split, no unknown message complaint. Host worst 29.897 ms.
+- 6ba7286f-1797600437, moving host. Guest observed the moving BSP 3
+  coordinates and both reunions. A gap after tick 807 motivated immediate
+  send on region change. Sampled absence alone can no longer claim death.
+- f187b12f-1797600728, revised host. Five transfers, 17 distant guest-log
+  samples, no missing unit or dead labels. Host P99 17.451, max 17.954 ms.
+- 98ca1c1e-1797600947, installed forerunner.exe host, halo.exe guest.
+  Host entered BSP 3 at ticks 248, 529 and 811, returned at 385 and 704.
+  Guest logged 17 distant samples, no dead or missing player sample.
+  Both 60 FPS, 16.667 ms median. Host / guest 1% lows 58.206 / 57.497,
+  P95 16.669 / 16.680, P99 16.823 / 17.210 and worst 19.069 / 17.554 ms.
+  Desktop VRAM delta 850 MiB. Prior 4c3d708db5 moving host in
+  15855bb2-1797587008 had P99 17.154 and worst 20.203 ms. One run per
+  binary cannot establish a frame pacing win.
+
+Installed Latest forerunner.exe and halo.exe SHA256 98ca1c1e3d0f15cff86697290c3d2e4c4f3848dbbf97413659c5b822e74a9946.
+Build Latest.bat verified map and mode pairs for Extraction and both
+Zombie Apocalypse packages, with Vulkan simulation checks. Previous
+executable, configuration and four files in the user save tree unchanged.
+
+Focused checks passed for 33 Delta, checkpoint, network and vote cases
+(500 deterministic parser iterations, libFuzzer excluded), 117 cooperative
+recovery cases, one isolated ownership case, seven HUD cases and 34 Spark
+discovery cases. The HUD fixture uses a synthetic adjacent viewport. This
+is no claim of team HUD visual acceptance on a physical display. No new
+upstream code imported. Existing protocol 44, Delta room revision 1 and
+host hit validation retained.
+
+
 ## PC Vulkan pipeline cache and OpenXR 4c3d708db5
 
 Latest/Build Latest.bat passed on Windows64. Latest/forerunner.exe,
