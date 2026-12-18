@@ -26,3 +26,11 @@ def test_completed_simulation_and_normal_exit():
     assert check_result(LOADED, "\r\nmcc_smoke_test\r\n", MARKER, "b40", 0)["passed"]
     assert not check_result(LOADED, MARKER, MARKER, "b40", 1)["passed"]
     assert not check_result(LOADED, MARKER, MARKER, "a10", 0)["passed"]
+
+
+def test_explicit_renderer_requires_a_device_not_a_fallback_or_echo():
+    active = "bgfx: Direct3D 11 on NVIDIA (vendor 10de, device 2782)"
+    assert check_result(LOADED + "\n" + active, MARKER, MARKER, "b40", 0, "d3d11")["passed"]
+    assert not check_result(LOADED + "\n" + active, MARKER, MARKER, "b40", 0, "vulkan")["passed"]
+    assert not check_result(LOADED + "\nbgfx: Direct3D 11 does not start", active + "\n" + MARKER,
+                            MARKER, "b40", 0, "d3d11")["passed"]

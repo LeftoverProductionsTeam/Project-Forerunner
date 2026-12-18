@@ -168,6 +168,9 @@ enum
 	/* whether the selected game's Halo PC map is in its family's folders,
 	asked again this often */
 	CE_MAP_CHECK_INTERVAL = 1000,
+	/* and a list's names (opence_names) asked again one at a time, at
+	least this long after the last one's asking ended */
+	CE_MAP_REFRESH_SPACING = 50,
 	/* a failed download of the map a game was left for, shown this long
 	before the join is given up (A or B sooner) */
 	OFFER_FAILED_REJOIN_MILLISECONDS = 8000,
@@ -557,7 +560,15 @@ do a Custom Edition map (tools/tests/opence_mcc: "portent" for
 mcc_maps\<item id>\portent). What this machine makes of each such name,
 asked of its folders at most every CE_MAP_CHECK_INTERVAL: its MCC level of
 that file (map_family_listed_mcc), else whether it has a Custom Edition
-map by it. One for each game a list holds, so a list's every name is kept */
+map by it. One for each game a list holds, so a list's every name is kept.
+A name not asked about before is asked at once; one whose answer is old is
+asked again only CE_MAP_REFRESH_SPACING after the last asking ended, and
+keeps its old answer till then. Asked together, a list's names all came due
+in the same frame, which then asked about each of them again, every second:
+a map's six places and the three resource maps' three each, some fifteen
+files a name. A stutter each second on a desktop's disk; on the Switch's
+card, where a list of twenty took longer than a second to ask about, every
+frame */
 static struct
 {
 	char listed[BROWSER_MAP_LENGTH];
@@ -584,9 +595,12 @@ static boolean opence_bare_name(
 never asked or old; past the last slot, the oldest name's slot taken */
 static long opence_name_entry(
 	char const *map,
-	long version)
+	long version,
+	boolean *refreshed)
 {
 	static long next;
+	/* (when the last asking ended) */
+	static unsigned long asked;
 	long entry, found = NONE;
 
 	for (entry = 0; entry < (long)NUMBEROF(opence_names); entry++)
@@ -597,8 +611,15 @@ static long opence_name_entry(
 			break;
 		}
 	}
-	if (found != NONE && system_milliseconds() - opence_names[found].time <= CE_MAP_CHECK_INTERVAL)
-		return found;
+	if (found != NONE)
+	{
+		unsigned long now;
+		if (refreshed && *refreshed) return found;
+		now = system_milliseconds();
+		if (now - opence_names[found].time <= CE_MAP_CHECK_INTERVAL ||
+			now - asked < CE_MAP_REFRESH_SPACING) return found;
+		if (refreshed) *refreshed = TRUE;
+	}
 	if (found == NONE)
 	{
 		found = next;
@@ -618,7 +639,7 @@ static long opence_name_entry(
 	{
 		opence_names[found].level[0] = 0;
 	}
-	opence_names[found].time = system_milliseconds();
+	opence_names[found].time = asked = system_milliseconds();
 	return found;
 }
 
@@ -631,13 +652,19 @@ static void name_opence_mcc_maps(
 	struct browser_game *games,
 	long count)
 {
-	long index, entry;
-
-	for (index = 0; index < count; index++)
+	/* Resume after the last refresh. Otherwise a stable list longer than
+	 * one refresh interval can keep the last rows stale indefinitely. */
+	static long first;
+	long offset, start = first < count ? first : 0;
+	boolean refreshed = FALSE;
+	for (offset = 0; offset < count; offset++)
 	{
+		long index = (start + offset) % count, entry;
+		boolean previous = refreshed;
 		if (!opence_bare_name(&games[index]))
 			continue;
-		entry = opence_name_entry(games[index].map, games[index].version);
+		entry = opence_name_entry(games[index].map, games[index].version, &refreshed);
+		if (!previous && refreshed) first = index + 1;
 		if (opence_names[entry].level[0])
 			snprintf(games[index].map, sizeof(games[index].map), "%s", opence_names[entry].level);
 	}
@@ -654,7 +681,7 @@ static boolean opence_map_unknown(
 
 	if (!opence_bare_name(game))
 		return FALSE;
-	entry = opence_name_entry(game->map, game->version);
+	entry = opence_name_entry(game->map, game->version, NULL);
 	return map_family_opence_unknown(game->map, game->version, game->has_platform != 0,
 		opence_names[entry].ce_present, opence_names[entry].level[0] != 0);
 }
@@ -757,7 +784,7 @@ static boolean ce_map_ask_host(
 	CE_MAP_CHECK_INTERVAL: opence_names) */
 	if (!opence_map_unknown(game))
 		return FALSE;
-	entry = opence_name_entry(game->map, game->version);
+	entry = opence_name_entry(game->map, game->version, NULL);
 	return map_family_missing_kind(opence_names[entry].stock, opence_names[entry].downloadable, TRUE) ==
 		_map_family_missing_ask_host;
 }

@@ -119,3 +119,46 @@ def test_selection_stays_on_its_game():
     assert fetch.index("if (index < browser_screen.count)") < fetch.index("else if (same_host != NONE)")
     same = function(SCREEN, "same_key_hash")
     assert "BROWSER_INVITE_LENGTH / 2" in same
+
+def test_map_refresh_rotates_and_bounds_repeat_probes(tmp_path):
+    from harness import function as definition
+    from test_hud_button_style import run_c
+    rows = SCREEN[SCREEN.rindex("static struct", 0, SCREEN.index("} opence_names[")):SCREEN.index("} opence_names[")]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+typedef int boolean;
+enum {FALSE=0,TRUE=1,NONE=-1,BROWSER_MAP_LENGTH=64};
+#define NUMBEROF(x) (sizeof(x)/sizeof(*(x)))
+#define csstrcasecmp strcmp
+#define csstrncpy strncpy
+#define map_archive_stock_name(m) 0
+#define map_family_listed_mcc(m,...) (++probes[atoi(m)],0)
+#define opence_bare_name(g) 1
+static unsigned long now;
+static int probes[64];
+static unsigned long system_milliseconds(void) {return now;}
+struct browser_game {char map[64];long version;};
+""" + rows + "} opence_names[64];\n" + "\n".join(
+        "#define " + key + " " + re.search(key + r" = (\d+)", SCREEN)[1]
+        for key in ("CE_MAP_CHECK_INTERVAL","CE_MAP_REFRESH_SPACING")) + "\n" +
+        definition(SCREEN, "opence_name_entry") + definition(SCREEN, "name_opence_mcc_maps") + r"""
+int main(void) {
+    struct browser_game games[64]={0};
+    int i,frame;
+    for (i=0;i<64;i++) sprintf(games[i].map,"%d",i);
+    name_opence_mcc_maps(games,64);
+    for (i=0;i<64;i++) assert(probes[i]==1);
+    now=CE_MAP_CHECK_INTERVAL+1;
+    for (frame=0;frame<64;frame++) {
+        name_opence_mcc_maps(games,64);
+        name_opence_mcc_maps(games,64);
+        for (i=0;i<64;i++) assert(probes[i]==1+(i<=frame));
+        now+=CE_MAP_REFRESH_SPACING;
+    }
+    name_opence_mcc_maps(games,0);
+    return 0;
+}
+""")

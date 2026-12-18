@@ -18,7 +18,7 @@ struct data_iterator { struct data_array *data; long slot, datum_index; };
 static struct data_array *player_data;
 static struct { boolean initialized; long next_update_number_to_build; struct data_array *queues; struct update updates[16]; } update_server_globals;
 static struct { boolean initialized; long next_update_number_to_dequeue, latest_update_number_received;
- struct player_action saved_action_collection[4]; struct data_array *queues; struct update updates[8]; } update_client_globals;
+ struct {struct player_action actions[4];} saved_action_collection; struct data_array *queues; struct update updates[8]; } update_client_globals;
 static long now;
 static int distributed_resets;
 
@@ -62,11 +62,11 @@ static short host_player_structure_bsps[MAXIMUM_TRACKED_PLAYERS];
 static struct {boolean valid;long tick,received_time,structure_bsp_tick;} update_server_distributed_inputs[MAXIMUM_NUMBER_OF_PLAYERS];
 static unsigned long update_server_pending_control_flags[MAXIMUM_NUMBER_OF_PLAYERS];
 static struct {boolean valid; long update_number; struct player_action action;
- unsigned long pending_control_flags;} update_client_relayed_actions[MAXIMUM_NUMBER_OF_PLAYERS];
+ unsigned long pending_control_flags;long received_time;boolean let_go_when_silent;} update_client_relayed_actions[MAXIMUM_NUMBER_OF_PLAYERS];
 static struct {boolean valid;long tick;short structure_bsp_index;struct player_action action;
  unsigned short control_flags[4];} update_client_local_inputs[MAXIMUM_LOCAL_PLAYERS];
 static short bsp;
-static struct player_datum {short local_player_index; long unit_index;} remote[2]={{NONE,NONE},{NONE,NONE}};
+static struct player_datum {short local_player_index; long unit_index,dead_unit_index;} remote[2]={{NONE,NONE,NONE},{NONE,NONE,NONE}};
 static short host_owned_bsp[2]={NONE,NONE};
 static boolean regional;
 static struct player_datum *player_try_and_get(long player_index)
@@ -74,6 +74,7 @@ static struct player_datum *player_try_and_get(long player_index)
  return &remote[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)==1];
 }
 static boolean network_regional_bsp_active(void) {return regional;}
+static boolean network_regional_independent_bsp_ready(void) {return regional;}
 static struct object_datum {int unused;} host_unit;
 static struct object_datum *object_try_and_get(long unit) {return VALID_INDEX(unit,2) ? &host_unit : NULL;}
 static short object_get_regional_bsp(long unit) {return host_owned_bsp[unit];}
@@ -87,7 +88,39 @@ static struct update *update_server_get_update(long number) {return &update_serv
 static void update_client_handle_server_update(void *update,long number) {(void)update;(void)number;}
 static boolean distributed_action_valid(struct player_action const *action) {(void)action;return TRUE;}
 static void *datum_try_and_get(struct data_array *data,long index) {return datum_get(data,index);}
+#define LATCHED_CONTROL_FLAGS 1
+#define DISTRIBUTED_INPUT_HISTORY 4
+#ifndef csmemmove
+#define csmemmove memmove
+#endif
+#ifndef xbox_pointer
+#define xbox_pointer(p) (p)
+#endif
+struct update_client_queue_datum {short identifier,pad;unsigned long latched_control_flags;};
+static short update_client_local_player_index(short index) {(void)index;return NONE;}
 #include "inputs.inc"
+
+static void check_silent_relay(void)
+{
+ struct player_action held={.control_flags=5,.throttle={1,0},.primary_trigger=1},out;
+ unsigned short history[]={5};
+ struct data_array *queues=game_state_data_new("client",1,sizeof(struct update_client_queue_datum));
+ update_client_globals.queues=queues;
+ datum_new_at_index(queues,DATUM_INDEX_NEW(0,1));
+ now=100;
+ update_client_handle_relayed_action(0,1,&held,history,1,TRUE);
+ update_client_dequeue_distributed(&out);
+ CHECK(out.primary_trigger==1 && out.control_flags==5,"fresh input missing");
+ now+=DISTRIBUTED_INPUT_SILENCE_TICKS;
+ update_client_dequeue_distributed(&out);
+ CHECK(out.primary_trigger==1 && out.control_flags==4,"released too early");
+ ++now;
+ update_client_dequeue_distributed(&out);
+ CHECK(!out.primary_trigger && !out.control_flags && out.throttle.i==1,"stale trigger or lost movement");
+ update_client_handle_relayed_action(0,2,&held,history,1,TRUE);
+ update_client_dequeue_distributed(&out);
+ CHECK(out.primary_trigger==1 && out.control_flags==4,"return lost fire or replayed one-shot");
+}
 
 static void check_bsp_inputs(void)
 {
@@ -280,6 +313,7 @@ int main(int argc,char **argv)
  else CASE("bsp-input")check_bsp_inputs();
  else CASE("independent-bsp-input")check_independent_bsp_inputs();
  else CASE("bsp-slot-reuse")check_reused_queue(TRUE);
+ else CASE("relay-silence")check_silent_relay();
  else CASE("relay-slot-reuse")check_reused_queue(FALSE);
  else return 2;
  return 0;

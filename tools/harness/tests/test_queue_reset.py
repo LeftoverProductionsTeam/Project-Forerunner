@@ -17,10 +17,11 @@ def generated(fault=None):
     inputs+='\n'+'\n'.join(function(source,n) for n in (
         'update_queue_make_room','update_server_add_player','update_client_add_player',
         'distributed_add_new_ticks','update_server_prediction_matches_structure_bsp',
-        'update_server_handle_distributed_input','update_server_next_update','update_client_distributed_input'))
+        'update_server_handle_distributed_input','update_server_next_update','update_client_distributed_input',
+        'update_client_handle_relayed_action','update_client_dequeue_distributed'))
     return (('under_test.inc',code),('inputs.inc',inputs))
 
-@pytest.mark.parametrize('case',['empty','sparse','slot-zero','eight','full','dedicated','client-only','uninitialized','early','bsp-input','independent-bsp-input','bsp-slot-reuse','relay-slot-reuse'])
+@pytest.mark.parametrize('case',['empty','sparse','slot-zero','eight','full','dedicated','client-only','uninitialized','early','bsp-input','independent-bsp-input','bsp-slot-reuse','relay-slot-reuse','relay-silence'])
 def test_reset(case):
     status,output=run(build('queue_reset',generated()),case)
     assert status==0,output

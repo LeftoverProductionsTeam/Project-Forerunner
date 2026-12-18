@@ -455,6 +455,7 @@ static int mcc_texture_prepare(struct mcc_runtime *runtime,struct mcc_textures *
     int bytes_per_pixel=mcc_bitmap_bytes(bitmap->format);
     int non_power_two=bitmap->type==0 && ((bitmap->width&(bitmap->width-1)) || (bitmap->height&(bitmap->height-1)));
     uint32_t input_offset=0,output_offset=0,hardware_size,allocation;
+    int direct_dxt;
     if (bitmap->width<=0 || bitmap->height<=0 || bitmap->depth<=0 || bitmap->type<0 || bitmap->type>2 ||
         bitmap->width>16384 || bitmap->height>16384 || bitmap->depth>512 || bitmap->mipmap_count<0 || bitmap->mipmap_count>13 ||
         bitmap->pixels_size<=0 || (!bytes_per_pixel && (bitmap->format<14 || bitmap->format>18))) return 0;
@@ -521,7 +522,12 @@ static int mcc_texture_prepare(struct mcc_runtime *runtime,struct mcc_textures *
         error(_error_silent,"mcc bitmap: storage limit (used %lu, requested %lu)",textures->end,allocation);
         return 0;
     }
-    raw=malloc((size_t)raw_size);
+    /* OpenH1/goath1 e4c22bac88 (Paul Hontz). A 2D DXT chain already has
+     * native mip order, including the tiny CPU lighting mips. Read directly
+     * into the final allocation even when the chain needs tail padding. */
+    direct_dxt=!convert && normalized.type==0 && (normalized.flags&2) && !(normalized.flags&16) &&
+        ((raw_size+127u)&~(uint64_t)127u)==allocation;
+    raw=malloc(direct_dxt ? allocation : (size_t)raw_size);
     if (!raw) goto out_of_memory;
     if (bitmap->flags&0x100) {
         uint32_t *entry=(uint32_t *)(runtime->tag_index+(texture->resource_handle&0xFFFF)*32);
@@ -550,12 +556,16 @@ static int mcc_texture_prepare(struct mcc_runtime *runtime,struct mcc_textures *
     } else {pixels=raw;raw=NULL;}
     if (raw) free(raw);
     raw=NULL;
-    hardware=malloc(allocation);
-    if (!hardware) goto out_of_memory;
-    memset(hardware,0,allocation);
-    if (!mcc_bitmap_pack(&normalized,pixels,(uint32_t)(convert ? decoded_size : raw_size),hardware,
-        normalized.type==0 && (normalized.flags&2) ? allocation : hardware_size)) goto failed;
-    free(pixels);pixels=hardware;hardware=NULL;
+    if (direct_dxt) {
+        if (raw_size<allocation) memset(pixels+(size_t)raw_size,0,allocation-(size_t)raw_size);
+    } else {
+        hardware=malloc(allocation);
+        if (!hardware) goto out_of_memory;
+        memset(hardware,0,allocation);
+        if (!mcc_bitmap_pack(&normalized,pixels,(uint32_t)(convert ? decoded_size : raw_size),hardware,
+            normalized.type==0 && (normalized.flags&2) ? allocation : hardware_size)) goto failed;
+        free(pixels);pixels=hardware;hardware=NULL;
+    }
     if (bitmap->mipmap_count!=normalized.mipmap_count)
         error(_error_silent,non_power_two ? "mcc bitmap: tag %08lx retained linear base level (omitted levels %d through %d)" :
             "mcc bitmap: tag %08lx omitted incomplete DXT1 mip tail (levels %d through %d)",

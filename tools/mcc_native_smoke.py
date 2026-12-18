@@ -28,9 +28,14 @@ FAILURES = tuple(error.decode() for error in net_compare.GPU_ERRORS) + ("recompi
             "this is not a valid object name", "i expected a value of type")
 
 
-def check_result(trace, console, marker, map_name, exit_code):
+RENDERERS = {"d3d11": "Direct3D 11", "vulkan": "Vulkan"}
+
+
+def check_result(trace, console, marker, map_name, exit_code, renderer=None):
     combined = (trace + "\n" + console).lower()
     failures = [message for message in FAILURES if message in combined]
+    if renderer and f"bgfx: {RENDERERS[renderer]} on " not in trace:
+        failures.append(f"Missing {RENDERERS[renderer]} device confirmation")
     map_name = map_name.replace("/", "\\")
     loaded = f"mcc: loaded mcc_maps\\{map_name.lower()} (" in trace.lower()
     # The console echoes commands; an echoed print expression is not evidence
@@ -64,6 +69,11 @@ def run_case(args, name, binary):
                HALO_NET_JOIN_FROM_CLIPBOARD="0", HALO_UPDATE_AUTO="0", HALO_UPDATE_ANSWER="never",
                HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no",
                HALO_CONSOLE_LOG="all", HALO_TELNET_CONSOLE="1", HALO_TELNET_CONSOLE_PORT=str(args.port))
+    renderer = os.environ.get("FORERUNNER_SMOKE_RENDERER")
+    if renderer:
+        if renderer not in RENDERERS or getattr(args, "headless", False):
+            raise ValueError("A requested d3d11 or vulkan check requires graphics admission")
+        env["HALO_RENDERER"] = renderer
     if getattr(args, "headless", False):
         env.update(HALO_NULL_RENDERER="1", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     transcript = ""
@@ -127,7 +137,11 @@ def run_case(args, name, binary):
         (output / "debug.log").write_text(trace(), encoding="utf-8")
         (output / "console.log").write_text(transcript, encoding="utf-8")
     diagnostics = trace() + (output / "stderr.log").read_text(errors="replace")
-    result = check_result(diagnostics, transcript, marker, name, process.returncode)
+    if renderer:
+        diagnostics += "\n" + (output / "stdout.log").read_text(errors="replace")
+    result = check_result(diagnostics, transcript, marker, name, process.returncode, renderer)
+    if renderer:
+        result["requested_renderer"] = renderer
     result["null_renderer"] = env["HALO_NULL_RENDERER"] == "1"
     result["elapsed_seconds"] = round(time.monotonic() - started, 2)
     result["executable_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()

@@ -314,3 +314,75 @@ int main(void){
     return 0;
 }
 """)
+
+def test_d3d11_partial_mip_chains_accept_later_uploads(tmp_path):
+    code = STUBS[:STUBS.index("static struct { BOOL ready;")] + r"""
+#define BGFX_TEXTURE_NONE 0
+#define BGFX_TEXTURE_BLIT_DST 64
+#define BGFX_SAMPLER_NONE 0
+typedef struct {uint8_t *data;} bgfx_memory_t;
+static uint32_t header[32];
+static BOOL bg_d3d11;
+static unsigned flags;
+static bgfx_memory_t *bgfx_alloc(unsigned bytes) {
+    static bgfx_memory_t data = {(uint8_t *)header};
+    assert(bytes == sizeof(header));
+    return &data;
+}
+static bgfx_texture_handle_t bgfx_create_texture(const bgfx_memory_t *mem, unsigned f, int skip, void *info) {
+    bgfx_texture_handle_t h = {1};
+    assert(mem->data == (uint8_t *)header && header[7] == 3);
+    flags=f;
+    return h;
+}
+""" + function(read(BGFX), "bg_texture_levels_create") + r"""
+int main(void) {
+    struct xgpu_texture_description d={0};
+    int shape,backend;
+    d.width=d.height=64;
+    for (shape=0;shape<3;shape++) {
+        d.cube_map=shape==1;
+        d.depth=shape==2 ? 8 : 1;
+        for (backend=0;backend<2;backend++) {
+            bg_d3d11=backend;
+            bg_texture_levels_create(&d,1,3);
+            assert(flags==(backend ? BGFX_TEXTURE_BLIT_DST : 0));
+            assert(header[21]==0x31545844);
+        }
+    }
+    return 0;
+}
+"""
+    run_c(tmp_path, code)
+
+
+def test_mcc_dxt_reuse_only_for_matching_native_chains(tmp_path):
+    prepare = function(read("port/linux/game/mcc_bitmaps.c"), "mcc_texture_prepare")
+    decision = prepare[prepare.index("direct_dxt="):prepare.index("raw=malloc(")]
+    pad = prepare[prepare.index("if (direct_dxt)"):prepare.index("} else {", prepare.index("if (direct_dxt)"))+1]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+static void check(int convert,int type,int flags,int raw_size,int allocation,int expected) {
+    struct {int type,flags;} normalized={type,flags};
+    unsigned char pixels[257];
+    int direct_dxt,i;
+    memset(pixels,0xaa,sizeof(pixels));
+""" + decision + pad + r"""
+    assert(direct_dxt==expected);
+    for(i=0;i<=256;i++) assert(pixels[i]==(expected && i>=raw_size && i<allocation ? 0 : 0xaa));
+}
+int main(void) {
+    check(0,0,2,128,128,1);
+    check(0,0,2,184,256,1);
+    check(0,0,2,8,128,1);
+    check(0,0,2,8,256,0);
+    check(1,0,2,128,128,0);
+    check(0,1,2,128,128,0);
+    check(0,2,2,128,128,0);
+    check(0,0,18,128,128,0);
+    check(0,0,0,128,128,0);
+    return 0;
+}
+""")
