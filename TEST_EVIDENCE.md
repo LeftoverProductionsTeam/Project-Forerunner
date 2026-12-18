@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## PC team assignment and OpenXR calibration 5d90ea241a
+
+Latest forerunner.exe, halo.exe and Windows64 build SHA-256
+db36e48575590a24065aa211706c0a49b9225da83ba152edd9745e616d868be7.
+Previous/halo.exe and Latest/config.toml hashes unchanged.
+241 checks passed across test_lobby_countdown, test_openxr_input and
+test_settings_sections. Includes second player on red then blue, Forge
+and Infection exceptions, hand walking offset and projected reticle
+pivot. Both new labels and configuration keys present in the binary.
+
+Guarded desktop Vulkan load and simulation checks passed on c0837526
+(31.25 s), 941c55ae (31.05 s) and 4f916e2b (30.98 s). Peak observed
+system VRAM delta 424 MiB. These measurements cover bounded startup
+and simulation only. Real cross-client lobby timing, sustained frame
+pacing and physical headset fit remain unverified.
+
 ## Local host fallback and OpenXR gesture settings 5843ed63fe
 
 Latest forerunner.exe, halo.exe and Windows64 build SHA-256
