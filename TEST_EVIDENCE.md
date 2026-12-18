@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## PC custom weapons, packed text and VR controls 59a0bbe6e9
+
+Windows64 Latest `forerunner.exe` and `halo.exe` matched the development build
+`0669a000390e852c06eb13017799494087598c5bac3d6d3b94e05bd1a971e8cf`.
+Previous executable and Latest configuration hashes stayed unchanged.
+213 distinct checks across test_ce_weapon_list_slots, test_unicode_line_breaks,
+test_keyboard_glyphs, test_openxr_input and test_settings_sections passed.
+The compiled fixtures cover authored and restricted weapon slots, packed glyph
+boundaries, four extra face actions, and horizontal scope disparity with no
+vertical offset. On Vulkan, MegaWorld supply, restored Zombie Apocalypse and
+enhanced kit loaded and advanced simulation in bounded desktop checks.
+No headset comfort, live network, Japanese screenshot or FPS result is implied.
+
 ## PC pipeline preparation and OpenXR UI d46372d241
 
 Both Latest executables matched the Windows64 build SHA-256

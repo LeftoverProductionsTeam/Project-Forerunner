@@ -5,6 +5,16 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Windows VR and custom maps 59a0bbe6e9
+
+Rechecked the default branches of ChupathingyCE, OpenCE, GoatH1 and
+LivingFray/HaloCEVR. Their revisions remain those listed below. Adapted
+[AndrewGDX's packed text fix](https://github.com/ChupathingyCE/chupathingyce/commit/332bf5132f402cd3c9aec86f71c25f79b918c517)
+under GPL-3.0-or-later and [chestahh's weapon remapping and tests](https://github.com/OpenCommunityEdition/OpenCE/commit/c6acaa00cf065d33707807ad58bfd9c7ad51e7ab)
+under AGPL-3.0. Packed Japanese strings retain their bitmap glyphs. Custom Edition
+and MCC weapons in the two repurposed slots survive normal, no-grenade and
+custom loadouts while restricted weapon sets retain their substitutions.
+
 ### PC and OpenXR follow-up d46372d241
 
 Default branches remained at the three revisions below and HaloCEVR 18603218f.
@@ -1013,15 +1023,15 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior at `761c7394c` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `59a0bbe6e9` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
 | 6DoF weapon aiming | Controller aim uses the dominant pose and native line tests. Floating hands are the default. Optional animated arms and hand-relative walking are separate. |
 | 6DoF grenade aiming | Enable Local Grenade Aim to use the free hand's position and direction at native release. Obstructed or stale poses, occupied hands and network play keep Halo's normal throw. The current network command has one aim vector. |
-| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. This is an aiming inset. Eye-to-lens alignment and per-model optics remain open. |
+| Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. Tracking → HUD Depth sets both panel and inset convergence using tracked eye separation. Infinity preserves parallel projection. Eye-to-lens alignment and per-model optics remain open. |
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
-| Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons to Jump, Switch, Use, Reload, Melee or Off. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
+| Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
 | Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
 | Motion crouching | Enable Physical Crouch to use height change and hysteresis with the native crouch action. |
