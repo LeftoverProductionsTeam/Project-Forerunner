@@ -397,6 +397,7 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "menu", "Firefight > Wave Settings / Enemy Settings > Runtime Waves");
 	server_json_string(&json, "scope", "Co-op host configuration at map start. Authored controllers retain wave ownership. These are not runtimeSettings overrides.");
 	server_json_string(&json, "prefix", "network.firefight_");
+	server_json_string(&json, "scripted_extras", "Default false preserves authored wave counts. True applies co-op Extra Enemies. Neither enables director spawning on scripted rounds.");
 	server_json_string(&json, "waves", "wave_limit 0 endless or 1-999 (3), waves_per_round and rounds_per_set 0-32 (0 off)");
 	server_json_string(&json, "population", "initial_enemies 1-32 (2), wave_growth 0-32 (0), active_limit 1-32 (32), spawn_interval 0-60 seconds (0). Carrier children share 32 slots and may exceed active_limit.");
 	server_json_string(&json, "selection", "mix 0 default, 1 mixed, 2 Covenant, 3 Flood, 4 Grunts, 5 Elites, 6 Jackals, 7 Hunters. Hostile actors within 20 units only. leader_every 0-999 (0 off) uses available Hunters or Elites.");

@@ -2231,6 +2231,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Host: exact native scenario encounter name supplying a squad start in\n"
 		"the loaded BSP. Requires firefight_actor. Empty uses an existing nearby\n"
 		"actor's origin. Selects placement only, not wave/group rules or JSON." },
+	{ "network.firefight_scripted_extras", _config_boolean, "false", "HALO_NET_FIREFIGHT_SCRIPTED_EXTRAS", _environment_value,
+		_platform_all, "Apply co-op Extra Enemies to gs_firefight, gs_ff_reset or gs_ff_bootstrap rounds. Off preserves scripted counts." },
 	{ "network.firefight_mix", _config_integer, "0", "HALO_NET_FIREFIGHT_MIX", _environment_value,
 		_platform_all, "Nearby hostiles: 0 default, 1 mixed, 2 Covenant, 3 Flood, 4 Grunts, 5 Elites, 6 Jackals, 7 Hunters." },
 	{ "network.firefight_origin", _config_integer, "0", "HALO_NET_FIREFIGHT_ORIGIN", _environment_value,

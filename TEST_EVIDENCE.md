@@ -1,5 +1,33 @@
 # Forerunner test evidence
 
+## Scripted wave ownership and Zombie Apocalypse LAN
+
+On Enhanced Kit 4f916e2b / 710d7ada, default co-op scaling created a
+second Standard actor at tick 75 in za-enhanced_kit-040d976f-1797617097
+despite the authored director correctly owning the level. Scripted Extras
+now defaults off for the three existing Firefight controller signatures.
+It can explicitly opt into the host's normal co-op multiplier.
+
+Vulkan 640x480 LAN with default co-op settings on the same pair.
+za-enhanced_kit-75578f2b-1797617812 reached wave two then defeat.
+za-enhanced_kit-75578f2b-1797617963 used walking, test aim, pistol and
+melee inputs. The two HUDs showed Victory. One then two enemies, all
+three moved, took damage and died on both peers. Damage-required actor
+comparison passed 92 snapshots / 62 paired units, max offset 0.184.
+After the first 600 map frames, host/guest P99 were 16.95/16.75 ms
+and worst frames 17.36/17.16 ms. Peak desktop VRAM delta 609 MiB.
+
+Separate restored forest 941c55ae / 10ff8461, two installed clients,
+za-restored-040d976f-1797617045, 3150 ticks. 212 snapshots, 12273
+comparisons, 33 common deaths, no persistent divergence. Of 83 tracked
+Standard actors, 81 moved horizontally over 0.1 unit, 46 sampled drops
+over one unit on each peer. Both players died four times. The native
+Slayer score remained zero. No full round, AI kill-credit, canopy effect,
+late join, remote network or visual animation acceptance from this run.
+Frames 601–3600 at 640x480 Vulkan, capped 60. Mean 60.00/59.97 FPS,
+slowest 1% reciprocal mean 45.65/54.63 FPS, P95 16.86/16.68, P99
+19.48/17.06 and worst 29.66/38.12 ms. Desktop VRAM delta 770 MiB.
+
 ## Firefight host rules and reinforcement dispatch
 
 Win64 Vulkan private menu capture ff-menu-1a147a04-1797615568 used normal

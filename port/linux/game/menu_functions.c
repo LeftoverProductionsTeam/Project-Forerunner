@@ -11488,6 +11488,8 @@ static struct gametype_option const gametype_options[] =
 	{ "coop_firefight_spinner", _option_setting, 0, 0, 3, { 0 }, "network.firefight_encounter",
 		{ "false", "true", "false" } },
 	/* The final NULL choice keeps configured values outside these presets. */
+	{ "ff_scripted_spinner", _option_setting, 0, 0, 2, { 0 }, "network.firefight_scripted_extras",
+		{ "false", "true" } },
 	{ "ff_mix_spinner", _option_setting, 0, 0, 8, { 0 }, "network.firefight_mix",
 		{ "0", "1", "2", "3", "4", "5", "6", "7" } },
 	{ "ff_origin_spinner", _option_setting, 0, 0, 3, { 0 }, "network.firefight_origin",

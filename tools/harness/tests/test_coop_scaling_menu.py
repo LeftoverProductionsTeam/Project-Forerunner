@@ -127,7 +127,7 @@ def test_firefight_setup_generated_screen():
     enemies = front.find("widget[@name='forerunner/firefight/enemies']")
     enemy_screen = enemies.find("on[@event='a']").get('open')
     assert enemy_screen in widgets
-    for key in ('ff_mix', 'ff_origin', 'ff_boss'):
+    for key in ('ff_mix', 'ff_origin', 'ff_boss', 'ff_scripted'):
         spinner = widgets[enemy_screen.rsplit('/', 1)[0] + '/' + key + '_spinner']
         values = root.find(f"strings[@name='{spinner.get('string_list')}']")
         assert f'"{key}_spinner", _option_setting, 0, 0, {len(values)},' in read('port/linux/game/menu_functions.c')

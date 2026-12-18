@@ -70,7 +70,7 @@ static void actor_move_to_point(long ai,real_point3d const *point,long a,long b)
 #include "under_test.inc"
 
 static struct {
- boolean enabled;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
+ boolean enabled,script_owner_checked,scripted_extras;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  long units[FIREFIGHT_MAX_TRACKED_ENEMIES],last_damage_player[FIREFIGHT_MAX_TRACKED_ENEMIES];
  boolean killed[FIREFIGHT_MAX_TRACKED_ENEMIES];
@@ -105,6 +105,10 @@ static char const *coop_enemies_authored_round(void) { return fixture_authored ?
 static void game_engine_end_game(void) { multiplayer_ends++; }
 static void main_won_map(void) { coop_ends++; }
 #include "authored_finish.inc"
+enum { _coop_enemies_none = 0 };
+static struct {short mode;} coop_enemies;
+static boolean coop_enemies_host(void) {return fixture_server;}
+#include "extra_policy.inc"
 
 static void child_setup(void) {
  firefight.enabled=TRUE;firefight.phase=2;firefight.wave=1;firefight.lives=1;
@@ -236,6 +240,19 @@ static void test_progression(void)
 
 int main(int argc,char **argv) {
  firefight.points_per_kill=100;
+ if(argc==2&&!strcmp(argv[1],"scripted-scaling")){
+  coop_enemies.mode=1;fixture_server=TRUE;
+  CHECK(coop_enemies_on(),"ordinary co-op lost scaling");
+  fixture_authored=TRUE;
+  CHECK(!coop_enemies_on(),"scripted startup scaled before first tick");
+  firefight.scripted_extras=TRUE;
+  CHECK(coop_enemies_on(),"host could not opt into extra enemies");
+  fixture_server=FALSE;
+  CHECK(!coop_enemies_on(),"guest gained authority");
+  fixture_server=TRUE;coop_enemies.mode=_coop_enemies_none;
+  CHECK(!coop_enemies_on(),"disabled scaling became enabled");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"selection")){
   CHECK(firefight_matches(1,_game_team_flood,_actor_infection_form),"mixed excludes flood");
   CHECK(firefight_matches(2,_game_team_covenant,_actor_grunt),"Covenant excludes grunt");

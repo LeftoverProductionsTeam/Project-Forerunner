@@ -2437,6 +2437,10 @@ def _server_settings() -> list:
             "Use the normal enemy mix throughout.",
             *["Replace the first enemy with a matching nearby\\nHunter or Elite, if available. Counts toward the\\nwave total."] * 5,
         ]),
+        ("ff_scripted", "SCRIPTED EXTRAS:", ["OFF", "ON"], [
+            "Keep map-scripted Firefight waves at their\\nauthored sizes, even in co-op.",
+            "Apply Co-op Options > Extra Enemies to scripted\\nFirefight too. This can alter authored waves.",
+        ]),
     ], fit=True, text_title="FIREFIGHT ENEMIES")
     # (no Defaults: the bar is START and CANCEL; B cancels the name's edit
     # first)

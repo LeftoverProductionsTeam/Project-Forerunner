@@ -197,7 +197,7 @@ struct firefight_source
 static struct
 {
 	boolean enabled;
-	boolean script_owner_checked;
+	boolean script_owner_checked, scripted_extras;
 	boolean resupply;
 	boolean gear, victory;
 	short phase;
@@ -1227,6 +1227,8 @@ static void firefight_update(void)
 		if (authored)
 		{
 			firefight.enabled = FALSE;
+			if (!firefight.scripted_extras)
+				coop_enemies.mode = _coop_enemies_none;
 			platform_log("firefight: authored script %s found; built-in director disabled", authored);
 		}
 	}
@@ -1394,7 +1396,9 @@ chosen) */
 static boolean coop_enemies_on(
 	void)
 {
-	return coop_enemies.mode != _coop_enemies_none && coop_enemies_host();
+	/* A startup script can place a squad before the first director tick. */
+	return coop_enemies.mode != _coop_enemies_none && coop_enemies_host() &&
+		(firefight.script_owner_checked || firefight.scripted_extras || !coop_enemies_authored_round());
 }
 
 /* the players in the game, every machine's: the network game's (a level
@@ -1659,6 +1663,7 @@ void coop_enemies_new_game(
 	csmemset(firefight.respawn_players, NONE, sizeof(firefight.respawn_players));
 	firefight.enabled = config_boolean("network.firefight_encounter") != 0;
 	firefight.resupply = config_boolean("network.firefight_resupply") != 0;
+	firefight.scripted_extras = config_boolean("network.firefight_scripted_extras") != 0;
 	/* Map-start host rules only. Invalid values retain the default encounter;
 	   zero waves follows Faber's endless policy, not an empty free victory. */
 	firefight.wave_limit = wave_limit >= 0 && wave_limit <= 999 ? wave_limit : 3;
