@@ -1794,7 +1794,9 @@ static struct bg_shader *bg_vertex_shader(struct vertex_shader_object *program, 
 
 static struct bg_shader *bg_fragment_shader(const struct nv2a_pixel_shader_key *key, int flags)
 {
-	unsigned long hash = (unsigned long)bg_hash(key, sizeof(*key), 14695981039346656037ULL) ^ (unsigned long)flags;
+	/* This bucket is process-local. Use the GL word hash for the same
+	 * padded key and keep the persistent shader hash unchanged. */
+	unsigned long hash = hash_words(key, sizeof(*key)) ^ (unsigned long)flags;
 	struct bg_fragment **bucket = &bg.fragments[hash % BG_SHADER_BUCKETS], *entry;
 	char *glsl;
 

@@ -222,7 +222,7 @@ def bgfx_lighting_source(fault=None):
     backend = (SRC / "d3d8_bgfx.inl").read_text()
     if fault:
         before, after = {
-            "lighting-disabled": ("&& per_pixel_lighting() ?", "&& FALSE ?"),
+            "lighting-disabled": ("&& per_pixel_lighting() ?", "&& per_pixel_lighting() && FALSE ?"),
             "no-fallback": ("if ((!entry || !BGFX_HANDLE_IS_VALID(entry->program)) && key->per_pixel_lighting)",
                             "if (FALSE)"),
         }[fault]
@@ -420,3 +420,58 @@ def test_bgfx_model_lighting(tmp_path, fault, case):
                                       "failed-link", "immediate", "metal", "d3d11")):
         result = subprocess.run([str(binary), case], capture_output=True, text=True)
         assert result.returncode == (1 if fault else 0), (case, result.stderr)
+
+
+def test_bgfx_fragment_lookup(tmp_path):
+    """Exercise the renderer lookup with forced bucket collisions and delayed readiness."""
+    compiler = os.environ.get("CC") or shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        pytest.skip("a C compiler is required")
+    gl = (SRC / "d3d8_gl.c").read_text()
+    bgfx = (SRC / "d3d8_bgfx.inl").read_text()
+    code = r"""
+#include <stdlib.h>
+#include <assert.h>
+#include <string.h>
+typedef int BOOL;
+typedef unsigned int DWORD;
+#define TRUE 1
+#define FALSE 0
+#define BG_SHADER_BUCKETS 1
+#define D3DRS_PS_MAX 57
+#include "nv2a_pixel_key.h"
+struct bg_shader { int ready; };
+static struct bg_shader shaders[16];
+static int builds;
+static int bg_shader_ready(struct bg_shader *s) { return s->ready; }
+#define nv2a_pixel_shader_to_glsl(key) ((char *)0)
+#define bg_shader_get(...) (&shaders[builds++])
+"""
+    code += structure(bgfx, 'bg_fragment') + '\n'
+    code += 'struct { struct bg_fragment *fragments[1]; } bg;\n'
+    code += function(gl, 'hash_words') + function(bgfx, 'bg_fragment_shader')
+    code += r"""
+int main(void) {
+    struct nv2a_pixel_shader_key key = {0};
+    assert(!bg_fragment_shader(&key, 0));
+    shaders[0].ready = 1;
+    assert(bg_fragment_shader(&key, 0) == &shaders[0]);
+    assert(!bg_fragment_shader(&key, 1));
+    shaders[1].ready = 1;
+    assert(bg_fragment_shader(&key, 1) == &shaders[1]);
+    for (int i = 1; i <= 4; ++i) {
+        key.mcc_bump_attenuation = i;
+        assert(!bg_fragment_shader(&key, 0));
+    }
+    key.mcc_bump_attenuation = 0;
+    assert(bg_fragment_shader(&key, 0) == &shaders[0]);
+    assert(builds == 4 + 2);
+    return 0;
+}
+"""
+    source = tmp_path / "fragment.c"
+    source.write_text(code)
+    binary = tmp_path / ("fragment.exe" if os.name == "nt" else "fragment")
+    target = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld"] if os.name == "nt" else []
+    subprocess.run([compiler, *target, "-I", str(SRC), str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True, timeout=10)
