@@ -5678,7 +5678,7 @@ static BOOL bg_blit_to(unsigned short view, int letterbox[4], struct bg_target *
 
 static void bg_blit(unsigned short view, int letterbox[4])
 {
-	struct bg_target *back_buffer = bg_target_get(&device.back_buffer);
+	struct bg_target *back_buffer = NULL;
 
 #ifdef HALO_OPENXR
 	if (bg_openxr.begun)
@@ -5688,6 +5688,8 @@ static void bg_blit(unsigned short view, int letterbox[4])
 			back_buffer = &bg_openxr.eye[eye]->target;
 	}
 #endif
+	if (!back_buffer)
+		back_buffer = bg_target_get(&device.back_buffer);
 	bg_blit_to(view, letterbox, back_buffer, (bgfx_frame_buffer_handle_t)BGFX_INVALID_HANDLE,
 		(unsigned long)bg.window_width, (unsigned long)bg.window_height);
 }

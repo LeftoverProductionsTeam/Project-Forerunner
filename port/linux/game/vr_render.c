@@ -447,21 +447,27 @@ static float hud_convergence(struct vr_openxr_frame const *frame)
 	return squared > 0.f && squared < .01f ? .5f * sqrtf(squared) / depth : 0.f;
 }
 
+/* Keep the runtime's angles intact. Share this frame's projection between
+   the eye cameras, HUD and zoom window, including runtime FOV changes. */
+static void eye_tangents(const struct vr_openxr_frame *frame, float fov[2][4])
+{
+	for (int eye = 0; eye < 2; ++eye)
+		for (int edge = 0; edge < 4; ++edge)
+			fov[eye][edge] = tanf(frame->fov[eye][edge]);
+}
+
 /* Fit the native flat readouts into the central binocular FOV. Work in
    tangent space so their size, aspect and direction agree in both eyes. */
-static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, short height,
+static boolean hud_view_fit(const float fov[2][4], float convergence, short width, short height,
 	float degrees, float transform[2][4])
 {
-	float fov[2][4], half_width, half_height, binocular_fit, units_per_pixel;
-	float convergence = hud_convergence(frame);
+	float half_width, half_height, binocular_fit, units_per_pixel;
 	int eye, edge;
 
 	if (width <= 0 || height <= 0)
 		return FALSE;
-	for (eye = 0; eye < 2; ++eye)
-		for (edge = 0; edge < 4; ++edge)
-			fov[eye][edge] = tanf(frame->fov[eye][edge]);
-	half_width = MIN(MIN(-fov[0][0], fov[0][1]), MIN(-fov[1][0], fov[1][1]));
+	/* Reserve the horizontal disparity inside the 80% edge margin. */
+	half_width = MIN(MIN(-fov[0][0], fov[0][1]), MIN(-fov[1][0], fov[1][1])) - convergence / .8f;
 	half_height = MIN(MIN(-fov[0][3], fov[0][2]), MIN(-fov[1][3], fov[1][2]));
 	binocular_fit = MIN(half_width / width, half_height / height);
 	if (!(binocular_fit > 0.f) || !isfinite(binocular_fit))
@@ -486,13 +492,13 @@ static boolean hud_view_fit(const struct vr_openxr_frame *frame, short width, sh
 }
 
 static void eye_camera(struct render_camera const *base, struct vr_openxr_frame const *frame,
-	short eye, boolean preserve_base_orientation, struct render_camera *camera)
+	short eye, const float tangents[4], boolean preserve_base_orientation, struct render_camera *camera)
 {
 	static const float xr_forward[3] = { 0.0f, 0.0f, -1.0f };
 	static const float xr_up[3] = { 0.0f, 1.0f, 0.0f };
 	real_vector3d forward = base->forward, up = *global_up3d, left, offset;
 	float rotated[3], translation[3];
-	real tangents[4], half_fov_tangent, aspect;
+	real half_fov_tangent, aspect;
 	short axis;
 
 	/* Keep body turning separate from the native weapon's tracked facing. */
@@ -527,8 +533,6 @@ static void eye_camera(struct render_camera const *base, struct vr_openxr_frame 
 	world_axes(rotated, &forward, &left, &up, &camera->up);
 	normalize3d(&camera->forward);
 	normalize3d(&camera->up);
-	for (axis = 0; axis < 4; axis++)
-		tangents[axis] = tangent(frame->fov[eye][axis]);
 	half_fov_tangent = MAX(tangents[2], -tangents[3]);
 	camera->vertical_field_of_view = 2.0f * arctangent(half_fov_tangent, 1.0f);
 	aspect = (real)(camera->viewport_bounds.x1 - camera->viewport_bounds.x0) /
@@ -1489,7 +1493,7 @@ static boolean scope_rect(real_vector3d const *aim, real_vector3d const *forward
 {
 	real_vector3d right;
 	real z = dot_product3d(aim, forward);
-	real l = tanf(fov[0]), r = tanf(fov[1]), t = tanf(fov[2]), b = tanf(fov[3]);
+	real l = fov[0], r = fov[1], t = fov[2], b = fov[3];
 	if (!(z > .1f && r > l && t > b && aspect > 0.f)) return FALSE;
 	cross_product3d(forward, up, &right);
 	real scale = (real)config_real("vr.scope_size");
@@ -1567,8 +1571,11 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	if (!stereo.origin_valid || stereo.reference_serial != frame.reference_serial)
 		recenter(&frame);
 	base = windows[0].render_camera;
-	stereo.hud_fit_valid = hud_view_fit(&frame, base.viewport_bounds.x1 - base.viewport_bounds.x0,
-		base.viewport_bounds.y1 - base.viewport_bounds.y0, (float)config_real("vr.hud_size"), stereo.hud_transform);
+	float fov[2][4], convergence = hud_convergence(&frame);
+	float hud_size = (float)config_real("vr.hud_size");
+	eye_tangents(&frame, fov);
+	stereo.hud_fit_valid = hud_view_fit(fov, convergence, base.viewport_bounds.x1 - base.viewport_bounds.x0,
+		base.viewport_bounds.y1 - base.viewport_bounds.y0, hud_size, stereo.hud_transform);
 	if (windows[0].local_player_index == 0)
 	{
 		if (!cinematic && director_get_perspective(0) == _director_perspective_first_person)
@@ -1582,23 +1589,19 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		}
 		prepare_weapon_camera(&base, &frame);
 	}
-	stereo.readouts = config_real("vr.hud_size") >= 0.;
+	stereo.readouts = hud_size >= 0.f;
 	stereo.inset = rider == NONE && windows[0].local_player_index == 0 && !cinematic &&
 		director_get_perspective(0) == _director_perspective_first_person &&
 		config_boolean("vr.scope_window") && player_control_get_zoom_level(0) != NONE &&
 		base.viewport_bounds.y1 > base.viewport_bounds.y0;
-	real convergence = 0.f;
 	if (stereo.inset)
-	{
 		stereo.scope = windows[0];
-		convergence = hud_convergence(&frame);
-	}
 	seat_camera(rider, &base.position, &frame);
 	for (eye = 0; eye < 2; eye++)
 	{
 		stereo.windows[eye * 2] = windows[0];
 		stereo.windows[eye * 2 + 1] = windows[1];
-		eye_camera(&base, &frame, eye, windows[0].local_player_index == NONE,
+		eye_camera(&base, &frame, eye, fov[eye], windows[0].local_player_index == NONE,
 			&stereo.windows[eye * 2].render_camera);
 		stereo.windows[eye * 2].rasterizer_camera = stereo.windows[eye * 2].render_camera;
 		if (stereo.inset)
@@ -1606,7 +1609,7 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 			struct render_camera const *view = &stereo.windows[eye * 2].render_camera;
 			real aspect = (real)(base.viewport_bounds.x1-base.viewport_bounds.x0) /
 				(base.viewport_bounds.y1-base.viewport_bounds.y0);
-			stereo.inset = scope_rect(&base.forward, &view->forward, &view->up, frame.fov[eye], aspect,
+			stereo.inset = scope_rect(&base.forward, &view->forward, &view->up, fov[eye], aspect,
 				eye ? -convergence : convergence, stereo.scope_rect[eye]);
 		}
 	}

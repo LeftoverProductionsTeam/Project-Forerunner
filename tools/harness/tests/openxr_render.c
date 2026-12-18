@@ -28,6 +28,7 @@ struct platform_input_state {int menus;};
 #include "types.inc"
 #include "state.inc"
 static struct {
+ int window_width,window_height;
  BOOL ready,view_used,hdr_failed;int depth_format;unsigned short view,view_rect[4];
  bgfx_texture_handle_t full_quad,samplers[4];bgfx_program_handle_t copy;
  bgfx_frame_buffer_handle_t framebuffer,view_framebuffer;
@@ -54,7 +55,8 @@ static const bgfx_caps_t *bgfx_get_caps(void){return &caps;}
 static void platform_log(const char *text,...){(void)text;}
 static void bg_log_once(const char *text){(void)text;}
 static int halo_screen_width(void){return 640;}
-static void surface_dimensions(const D3DSurface *s,unsigned long *w,unsigned long *h,BOOL *depth){*w=s->width;*h=s->height;*depth=s->depth;}
+static int dimension_reads;
+static void surface_dimensions(const D3DSurface *s,unsigned long *w,unsigned long *h,BOOL *depth){dimension_reads++;*w=s->width;*h=s->height;*depth=s->depth;}
 static BOOL surface_is_shadow_map(const D3DSurface *s){(void)s;return FALSE;}
 static void render_target_scale(int target,float scale[2]){(void)target;scale[0]=scale[1]=2;}
 static int halo_shadow_map_scale(void){return 1;}
@@ -106,6 +108,14 @@ static int vr_openxr_eye_acquire(int eye,struct vr_openxr_image *image){CHECK(!a
 static int bgfx_vk_openxr_finish_frame(void){queue_finished=1;queue_event=++events;return !fail_submission;}
 static void vr_openxr_eye_release(int eye){CHECK(queue_finished,"image released before queue submission");if(acquired[eye]){acquired[eye]=0;release_count++;}++events;}
 static void vr_openxr_frame_end(enum vr_openxr_layer value,float aspect){(void)aspect;CHECK(!acquired[0]&&!acquired[1],"frame ended holding image");layer=value;end_event=++events;}
+static struct bg_target *mirror_source;
+static const char *mirror_eye="right";
+static const char *config_string(const char *key){(void)key;return mirror_eye;}
+static BOOL bg_blit_to(unsigned short view,int box[4],struct bg_target *target,
+ bgfx_frame_buffer_handle_t buffer,unsigned long width,unsigned long height){
+ (void)view;(void)box;(void)buffer;(void)width;(void)height;
+ mirror_source=target;return TRUE;
+}
 #include "under_test.inc"
 static void start(void){struct vr_openxr_frame frame;queue_finished=0;CHECK(xgpu_openxr_frame_begin(&frame,0),"frame did not start");}
 static void eyes(void){for(int eye=0;eye<2;eye++){CHECK(xgpu_openxr_eye_begin(eye),"eye begin failed");xgpu_openxr_eye_end();}}
@@ -249,6 +259,15 @@ int main(int argc,char **argv)
   CHECK(owned_freed==2&&!bg_openxr.msaa[0].samples&&!bg_openxr.msaa[1].samples,"off retained eye targets");eyes();bg_openxr_frame_submitted();CHECK(copies==2,"off introduced resolve");
   mode=_anti_aliasing_msaa;menu=1;start();CHECK(xgpu_openxr_eye_begin(0)&&!bg_openxr.draw_target->samples,"menu used MSAA");xgpu_openxr_eye_end();
   bg_openxr.menu_rendered=TRUE;bg_openxr_frame_submitted();CHECK(layer==_vr_layer_menu&&owned_created==2,"menu did not keep native single canvas");
+ } else CASE("mirror") {
+  int box[4]={0};
+  start();eyes();dimension_reads=0;
+  bg_blit(0,box);
+  CHECK(mirror_source==&bg_openxr.eye[1]->target&&!dimension_reads,"right mirror touched desktop storage");
+  mirror_eye="left";bg_blit(0,box);
+  CHECK(mirror_source==&bg_openxr.eye[0]->target&&!dimension_reads,"left mirror touched desktop storage");
+  bg_openxr_frame_submitted();bg_blit(0,box);
+  CHECK(dimension_reads==1&&mirror_source&&mirror_source==bg_target_get(&device.back_buffer),"desktop fallback failed");
  } else CASE("overlay") {
   struct vr_openxr_frame frame;
   start();eyes();bg_openxr_frame_submitted();

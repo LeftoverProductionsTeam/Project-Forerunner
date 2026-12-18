@@ -794,7 +794,7 @@ int main(int argc, char **argv)
  }
  if(!strcmp(case_name,"hud-fit")) {
   real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
-  float symmetric[4]={.0f-.8f,.8f,.8f,-.8f},box[4];
+  float symmetric[4]={-tanf(.8f),tanf(.8f),tanf(.8f),-tanf(.8f)},box[4],projection[2][4];
   CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
    fabsf(box[2]/box[3]-1.6f)<.0001f,"scope projection or aspect");
   float original=box[2];scope_size=1.5;
@@ -804,7 +804,8 @@ int main(int argc, char **argv)
   struct vr_openxr_frame frame={0};
   float fov[2][4]={{-.9f,.65f,.8f,-.72f},{-.65f,.9f,.76f,-.84f}};
   memcpy(frame.fov,fov,sizeof(fov));
-  CHECK(hud_view_fit(&frame,854,480,0.f,transform),"valid asymmetric eye FOV rejected");
+  eye_tangents(&frame,projection);
+  CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,0.f,transform),"valid asymmetric eye FOV rejected");
   for(int eye=0;eye<2;eye++){
    float x=(100.f-transform[eye][2])/transform[eye][0];
    float y=(100.f-transform[eye][3])/transform[eye][1];
@@ -827,23 +828,28 @@ int main(int argc, char **argv)
     scope_rect(&gaze,&gaze,&up,symmetric,1.6f,-shift,rbox) &&
     fabsf((lbox[0]-rbox[0])*tanf(.8f)-shift)<.00001f && lbox[1]==rbox[1],
     "scope convergence or vertical alignment mismatch");
-   CHECK(hud_view_fit(&frame,854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,0,transform)&&transform[0][2]<old_l&&transform[1][2]>old_r&&
      fabsf(transform[0][2]-old_l+transform[1][2]-old_r)<.001f,"HUD convergence invalid");
+   panel_depth=1;
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,120.f,transform)&&
+    (tanf(.65f)-tanf(-.9f))*854.f/(4.f*transform[0][0])+hud_convergence(&frame)<=.8f*tanf(.65f)+.0001f,
+    "close HUD disparity pushed ammo or health beyond binocular margin");
    panel_depth=0;
    float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
    float half_width;
    CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(22.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
-   CHECK(hud_view_fit(&frame,854,480,35.f,transform),"explicit HUD size refused");
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,35.f,transform),"explicit HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-tanf(35.f*(float)_pi/360.f))<.0001f,"HUD did not use the requested angle");
-   CHECK(hud_view_fit(&frame,854,480,120.f,transform),"maximum HUD size refused");
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,120.f,transform),"maximum HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-.8f*right)<.0001f,"wide HUD crossed the shared eye margin");
-   CHECK(hud_view_fit(&frame,854,480,NAN,transform) && transform[0][0]==auto_scale,
+   CHECK(hud_view_fit(projection,hud_convergence(&frame),854,480,NAN,transform) && transform[0][0]==auto_scale,
      "invalid HUD size did not restore automatic fit");
   }
   frame.fov[0][0]=NAN;
-  CHECK(!hud_view_fit(&frame,854,480,0.f,transform),"invalid FOV accepted");
+  eye_tangents(&frame,projection);
+  CHECK(!hud_view_fit(projection,hud_convergence(&frame),854,480,0.f,transform),"invalid FOV accepted");
   return 0;
  }
  if(!strncmp(case_name,"support-",8)) {
