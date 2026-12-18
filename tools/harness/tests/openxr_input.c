@@ -43,9 +43,12 @@ static void pthread_mutex_lock(int *lock) {}
 static void pthread_mutex_unlock(int *lock) {}
 static int vr_openxr_input_read(struct vr_openxr_frame *frame) { *frame = input; return connected; }
 static char const *height_mode="standing";
+static char const *click_maps[]={"auto","auto"};
 static char const *face_maps[]={"jump","switch","use","reload"};
 static char const *config_string(char const *name)
 {
+ if(!strcmp(name,"vr.left_click"))return click_maps[0];
+ if(!strcmp(name,"vr.right_click"))return click_maps[1];
  if(!strcmp(name,"vr.left_primary"))return face_maps[0];
  if(!strcmp(name,"vr.left_secondary"))return face_maps[1];
  if(!strcmp(name,"vr.right_primary"))return face_maps[2];
@@ -652,6 +655,24 @@ int main(int argc, char **argv)
   CHECK(vr_render_weapon_visible(),"gamepad weapon was hidden");
   stereo.active=FALSE;stereo.weapon_tracking_required=TRUE;
   CHECK(vr_render_weapon_visible(),"desktop weapon was hidden");
+  return 0;
+ }
+ if(!strcmp(case_name,"stick-bindings")){
+  input.hand[0].buttons=_vr_button_stick;
+  CHECK(vr_openxr_face_actions(&input)==_vr_face_crouch,"auto movement click");
+  swap_sticks="yes";
+  CHECK(vr_openxr_face_actions(&input)==_vr_face_zoom,"auto swapped click");
+  swap_sticks="auto";click_maps[0]="jump";click_maps[1]="reload";
+  pad=neutral;openxr_gamepad_read(&pad,FALSE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A]&&!pad.wButtons,"left click leaked crouch");
+  input.hand[1].buttons=_vr_button_stick;
+  CHECK(!vr_openxr_face_actions(&input),"pause chord leaked click");
+  input.hand[0].buttons=0;
+  CHECK(vr_openxr_face_actions(&input)==_vr_face_reload,"right reload lost");
+  voice="push_to_talk";talk="right_stick";
+  CHECK(!vr_openxr_face_actions(&input),"voice click reloaded");
+  talk="off";click_maps[1]="off";
+  CHECK(!vr_openxr_face_actions(&input),"off click leaked");
   return 0;
  }
  if(!strcmp(case_name,"extra-bindings")){

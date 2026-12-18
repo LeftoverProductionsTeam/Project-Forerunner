@@ -21,7 +21,7 @@ def generated(fault=None):
         *(macro(buttons, name) for name in re.findall(r'^#define (XINPUT_GAMEPAD_\w+) ', buttons, re.M)),
     ])
     code = '\n'.join(function(source, name) for name in
-        ['merge_button', 'vr_openxr_face_actions', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
+        ['merge_button', 'vr_openxr_weapon_hand', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'wand_pad_input')
     if fault:
         code = mutated(code, *fault)
@@ -142,7 +142,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['extra-bindings','rebind','handover','light','throw','vehicle-look','support-toggle','support-relative','support-zoom','support-net-grenade','scope-hud'])
+@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','support-toggle','support-relative','support-zoom','support-net-grenade','scope-hud'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

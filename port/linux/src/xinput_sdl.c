@@ -2779,20 +2779,38 @@ static BOOL openxr_swap_armed;
 unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 {
 	static char const *const keys[] = {
-		"vr.left_primary", "vr.left_secondary", "vr.right_primary", "vr.right_secondary"
+		"vr.left_primary", "vr.left_secondary", "vr.right_primary", "vr.right_secondary",
+		"vr.left_click", "vr.right_click"
 	};
 	static char const *const actions[] = {
 		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type"
 	};
 	unsigned int result = 0;
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < 6; ++i)
 	{
-		if (!(frame->hand[i / 2].buttons & (i % 2 ? _vr_button_secondary : _vr_button_primary))) continue;
+		if (i < 4)
+		{
+			if (!(frame->hand[i / 2].buttons & (i % 2 ? _vr_button_secondary : _vr_button_primary))) continue;
+		}
+		else
+		{
+			int hand = i - 4;
+			if (!(frame->hand[hand].buttons & _vr_button_stick)) continue;
+			/* The same raw sample also feeds native switch and physical reload.
+			   Reserve pause and voice here, before either can claim the click. */
+			if ((frame->hand[1-hand].buttons & _vr_button_stick) ||
+				((frame->hand[0].buttons | frame->hand[1].buttons) & _vr_button_menu) ||
+				(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+				 !strcmp(config_string("vr.push_to_talk"), hand ? "right_stick" : "left_stick"))) continue;
+		}
 		char const *value = config_string(keys[i]);
 		unsigned int action = 0;
 		if (!strcmp(value, "off")) continue;
 		while (action < sizeof(actions) / sizeof(actions[0]) && strcmp(value, actions[action])) ++action;
-		result |= 1u << (action == sizeof(actions) / sizeof(actions[0]) ? i : action);
+		if (action == sizeof(actions) / sizeof(actions[0]) && i >= 4)
+			result |= i - 4 == vr_openxr_turn_hand() ? _vr_face_zoom : _vr_face_crouch;
+		else
+			result |= 1u << (action == sizeof(actions) / sizeof(actions[0]) ? i : action);
 	}
 	return result;
 }
@@ -3012,6 +3030,8 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		else
 		{
 			merge_button(&xr, XINPUT_GAMEPAD_A, right & _vr_button_primary);
+			if ((turn_hand ? left : right) & _vr_button_stick) xr.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
+			if ((turn_hand ? right : left) & _vr_button_stick) xr.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
 			merge_button(&xr, XINPUT_GAMEPAD_B, right & _vr_button_secondary);
 			merge_button(&xr, XINPUT_GAMEPAD_X, left & _vr_button_primary);
 			merge_button(&xr, XINPUT_GAMEPAD_Y, left & _vr_button_secondary);
@@ -3020,8 +3040,7 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		merge_button(&xr, XINPUT_GAMEPAD_BLACK, weapon_hand ? right_grip : left_grip);
 		xr.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = openxr_trigger(frame.hand[1 - weapon_hand].trigger);
 		xr.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = openxr_trigger(frame.hand[weapon_hand].trigger);
-		if ((turn_hand ? left : right) & _vr_button_stick) xr.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
-		if ((turn_hand ? right : left) & _vr_button_stick) xr.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
+
 		xr.sThumbLX = openxr_stick(frame.hand[1 - turn_hand].stick[0]);
 		xr.sThumbLY = openxr_stick(frame.hand[1 - turn_hand].stick[1]);
 		xr.sThumbRX = openxr_stick(frame.hand[turn_hand].stick[0]);

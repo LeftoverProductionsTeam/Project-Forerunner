@@ -993,6 +993,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.enabled", _config_boolean, "false", "HALO_VR", _environment_value, _platform_desktop,
 		"Windows64 OpenXR/Vulkan mode. Start with --vr to enable it for one session.\n"
 		"Off by default. Requires a build configured with --with-openxr." },
+	{ "vr.left_click", _config_string, "\"auto\"", "HALO_VR_LEFT_CLICK", _environment_value, _platform_desktop,
+		"Left stick click in controller aim. Auto follows the stick role. Voice and pause take priority." },
+	{ "vr.right_click", _config_string, "\"auto\"", "HALO_VR_RIGHT_CLICK", _environment_value, _platform_desktop,
+		"Right stick click in controller aim. Auto follows the stick role. Voice and pause take priority." },
 	{ "vr.left_primary", _config_string, "\"jump\"", "HALO_VR_LEFT_PRIMARY", _environment_value, _platform_desktop,
 		"Left Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
 	{ "vr.left_secondary", _config_string, "\"switch\"", "HALO_VR_LEFT_SECONDARY", _environment_value, _platform_desktop,

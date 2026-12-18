@@ -535,8 +535,9 @@
 		<child widget="forerunner/vr/haptics" x="60" y="314" />
 		<child widget="forerunner/vr/push_to_talk" x="60" y="341" />
 		<child widget="forerunner/vr/hand_model" x="60" y="368" />
-		<child widget="forerunner/vr/save" x="60" y="403" />
-		<child widget="forerunner/vr/cancel" x="336" y="403" />
+		<child widget="forerunner/vr/melee_hand" x="60" y="395" />
+		<child widget="forerunner/vr/save" x="60" y="426" />
+		<child widget="forerunner/vr/cancel" x="336" y="426" />
 	</widget>
 	<widget name="forerunner/vr/bind" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="BUTTONS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
 		<on event="a" open="forerunner/vr/bindings/screen" />
@@ -557,14 +558,14 @@
 		<child widget="forerunner/vr/left_secondary" x="60" y="125" />
 		<child widget="forerunner/vr/right_primary" x="60" y="152" />
 		<child widget="forerunner/vr/right_secondary" x="60" y="179" />
-		<child widget="forerunner/vr/mirror_eye" x="60" y="206" />
-		<child widget="forerunner/vr/scope_window" x="60" y="233" />
-		<child widget="forerunner/vr/menu_width" x="60" y="260" />
-		<child widget="forerunner/vr/curved_menu" x="60" y="287" />
-		<child widget="forerunner/vr/curved_hud" x="60" y="314" />
-		<child widget="forerunner/vr/scope_size" x="60" y="341" />
-		<child widget="forerunner/vr/zoom_smoothing" x="60" y="368" />
-		<child widget="forerunner/vr/melee_hand" x="60" y="395" />
+		<child widget="forerunner/vr/left_click" x="60" y="206" />
+		<child widget="forerunner/vr/right_click" x="60" y="233" />
+		<child widget="forerunner/vr/mirror_eye" x="60" y="260" />
+		<child widget="forerunner/vr/scope_window" x="60" y="287" />
+		<child widget="forerunner/vr/menu_width" x="60" y="314" />
+		<child widget="forerunner/vr/curved_menu" x="60" y="341" />
+		<child widget="forerunner/vr/curved_hud" x="60" y="368" />
+		<child widget="forerunner/vr/scope_size" x="60" y="395" />
 		<child widget="forerunner/vr/save" x="60" y="426" />
 		<child widget="forerunner/vr/cancel" x="336" y="426" />
 	</widget>
@@ -606,6 +607,22 @@
 	</widget>
 	<widget name="forerunner/vr/left_primary/label" type="text" controller="1" width="290" height="24" text="LEFT PRIMARY" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
 	<widget name="forerunner/vr/left_primary/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.left_primary" values="jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/left_click" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/left_click/label" />
+		<child widget="forerunner/vr/left_click/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/left_click/label" type="text" controller="1" width="290" height="24" text="LEFT STICK CLICK" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/left_click/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AUTO|JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.left_click" values="auto|jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/right_click" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/right_click/label" />
+		<child widget="forerunner/vr/right_click/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/right_click/label" type="text" controller="1" width="290" height="24" text="RIGHT STICK CLICK" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/right_click/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AUTO|JUMP|SWITCH|USE|RELOAD|MELEE|ZOOM|CROUCH|LIGHT|GRENADE TYPE|OFF" setting="vr.right_click" values="auto|jump|switch|use|reload|melee|zoom|crouch|flashlight|grenade_type|off" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/left_secondary" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -666,8 +683,9 @@
 		<child widget="forerunner/vr/hud_distance" x="60" y="314" />
 		<child widget="forerunner/vr/menu_distance" x="60" y="341" />
 		<child widget="forerunner/vr/physical_crouch" x="60" y="368" />
-		<child widget="forerunner/vr/save" x="60" y="403" />
-		<child widget="forerunner/vr/cancel" x="336" y="403" />
+		<child widget="forerunner/vr/zoom_smoothing" x="60" y="395" />
+		<child widget="forerunner/vr/save" x="60" y="426" />
+		<child widget="forerunner/vr/cancel" x="336" y="426" />
 	</widget>
 	<widget name="forerunner/vr/movement" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/movement/label" />
