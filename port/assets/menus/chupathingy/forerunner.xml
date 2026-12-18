@@ -795,22 +795,22 @@
 	<widget name="forerunner/vr/bindings/title" type="text" width="520" height="35" text="BUTTONS AND MIRROR" font="ui\large_ui" color="#FFE3F4F6" />
 	<widget name="forerunner/vr/bindings/description" type="text" width="520" height="24" text="Controller aim only. Menu buttons stay unchanged." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/bindings/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/left_primary" x="60" y="71" />
-		<child widget="forerunner/vr/left_secondary" x="60" y="98" />
-		<child widget="forerunner/vr/right_primary" x="60" y="125" />
-		<child widget="forerunner/vr/right_secondary" x="60" y="152" />
-		<child widget="forerunner/vr/left_click" x="60" y="179" />
-		<child widget="forerunner/vr/right_click" x="60" y="206" />
-		<child widget="forerunner/vr/mirror_eye" x="60" y="233" />
-		<child widget="forerunner/vr/scope_window" x="60" y="260" />
-		<child widget="forerunner/vr/tracked_scope" x="60" y="287" />
-		<child widget="forerunner/vr/menu_width" x="60" y="314" />
-		<child widget="forerunner/vr/curved_menu" x="60" y="341" />
-		<child widget="forerunner/vr/curved_hud" x="60" y="368" />
-		<child widget="forerunner/vr/hud_curvature" x="60" y="395" />
-		<child widget="forerunner/vr/scope_size" x="60" y="422" />
-		<child widget="forerunner/vr/save" x="60" y="449" />
-		<child widget="forerunner/vr/cancel" x="336" y="449" />
+		<child widget="forerunner/vr/left_primary" x="60" y="67" />
+		<child widget="forerunner/vr/left_secondary" x="60" y="94" />
+		<child widget="forerunner/vr/right_primary" x="60" y="121" />
+		<child widget="forerunner/vr/right_secondary" x="60" y="148" />
+		<child widget="forerunner/vr/left_click" x="60" y="175" />
+		<child widget="forerunner/vr/right_click" x="60" y="202" />
+		<child widget="forerunner/vr/mirror_eye" x="60" y="229" />
+		<child widget="forerunner/vr/scope_window" x="60" y="256" />
+		<child widget="forerunner/vr/tracked_scope" x="60" y="283" />
+		<child widget="forerunner/vr/menu_width" x="60" y="310" />
+		<child widget="forerunner/vr/curved_menu" x="60" y="337" />
+		<child widget="forerunner/vr/curved_hud" x="60" y="364" />
+		<child widget="forerunner/vr/hud_curvature" x="60" y="391" />
+		<child widget="forerunner/vr/scope_size" x="60" y="418" />
+		<child widget="forerunner/vr/save" x="60" y="445" />
+		<child widget="forerunner/vr/cancel" x="336" y="445" />
 	</widget>
 	<widget name="forerunner/vr/menu_width" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/menu_width/label" />

@@ -54,6 +54,10 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     for base in ("forerunner/vr/", "forerunner/vr/gesture_options/", "forerunner/vr/calibration/", "forerunner/vr/hands/", "forerunner/vr/controls/", "forerunner/vr/bindings/"):
         assert widgets[base+"screen"].find(f"child[@widget='{base}settings']") is not None
         rows = widgets[base+"settings"].findall("child")
+        for row in rows:
+            child = widgets[row.get("widget")]
+            for axis, dimension in (("x", "width"), ("y", "height")):
+                assert 0 <= int(row.get(axis)) <= int(widgets[base+"settings"].get(dimension)) - int(child.get(dimension)), row.attrib
         assert [row.get("widget") for row in rows[-2:]] == ["forerunner/vr/save", "forerunner/vr/cancel"]
         for row, following in zip(rows[:-2], rows[1:]):
             item = widgets[row.get("widget")]
