@@ -21,7 +21,7 @@ def generated(fault=None):
         *(macro(buttons, name) for name in re.findall(r'^#define (XINPUT_GAMEPAD_\w+) ', buttons, re.M)),
     ])
     code = '\n'.join(function(source, name) for name in
-        ['merge_button', 'vr_openxr_controller_mode', 'openxr_weapon_hand', 'openxr_turn_hand', 'vr_openxr_weapon_hand', 'vr_openxr_pointer_hand', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
+        ['merge_button', 'vr_openxr_controller_mode', 'openxr_weapon_hand', 'openxr_turn_hand', 'vr_openxr_weapon_hand', 'vr_openxr_pointer_hand', 'vr_openxr_reserve_driver_grips', 'vr_openxr_turn_hand', 'vr_openxr_face_actions', 'openxr_handover', 'openxr_stick', 'openxr_trigger', 'openxr_gamepad_read'])
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'wand_pad_input')
     code += '\n' + function(read('port/windows/src/win32_openxr.c'), 'openxr_rotation_only')
     if fault:
@@ -32,13 +32,14 @@ def generated(fault=None):
     types += '\n' + enum_with(read('source/items/weapons.h'), '_stowed_weapon_none,')
     types += '\n' + enum_with(read('source/items/weapons.h'), '_magazine_idle =')
     render = read('port/linux/game/vr_render.c')
-    geometry = '\n'.join(function(render, name) for name in
+    geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
+    geometry += '\n'.join(function(render, name) for name in
         ['vr_render_reticle_place', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction', 'prepare_weapon_camera',
          'pair_owned', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
-         'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_support_grip',
+         'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
          'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
@@ -143,7 +144,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','scope-hud'])
+@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','scope-hud'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

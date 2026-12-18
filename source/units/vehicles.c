@@ -403,6 +403,27 @@ boolean vehicle_is_flipped(
 }
 
 /* port: keep the native vehicle definition/type ownership in this file. */
+short vehicle_grip_steering_type(long vehicle_index, short seat_index)
+{
+	struct vehicle_datum const *vehicle = object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle);
+	struct unit_definition const *definition;
+	struct unit_seat const *seat;
+	if (!vehicle || vehicle->object.parent_object_index != NONE)
+		return _grip_steering_none;
+	definition = unit_definition_get(vehicle->definition_index);
+	if (!definition || !VALID_INDEX(seat_index, definition->unit.seats.count))
+		return _grip_steering_none;
+	seat = TAG_BLOCK_GET_ELEMENT(&definition->unit.seats, seat_index, struct unit_seat);
+	if (!TEST_FLAG(seat->flags, _unit_seat_driver_bit))
+		return _grip_steering_none;
+	switch (vehicle_specific_definition_get(vehicle->definition_index)->vehicle_type)
+	{
+	case _vehicle_type_human_jeep: return _grip_steering_wheel;
+	case _vehicle_type_alien_scout: return _grip_steering_bars;
+	default: return _grip_steering_none;
+	}
+}
+
 boolean vehicle_is_human_plane(long vehicle_index)
 {
 	struct vehicle_datum *vehicle = vehicle_datum_get(vehicle_index);

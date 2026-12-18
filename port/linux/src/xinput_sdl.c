@@ -2779,6 +2779,12 @@ int vr_openxr_menu_active(int native_menu)
 /* Session-only handover. The input thread writes, aim and rumble read.
  * Leave the configured dominant hand intact across restarts. */
 static SDL_AtomicInt openxr_exchanged;
+static SDL_AtomicInt openxr_driver_tick;
+
+void vr_openxr_reserve_driver_grips(int driving)
+{
+	SDL_SetAtomicInt(&openxr_driver_tick, driving ? (int)SDL_GetTicks() : 0);
+}
 static BOOL openxr_swap_armed;
 
 /* One action per physical button. Keep the raw OpenXR snapshot intact for
@@ -2955,10 +2961,12 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		return TRUE;
 	}
 	BOOL controller = vr_openxr_controller_mode() != _vr_stick_aim;
+	unsigned int driver = SDL_GetAtomicInt(&openxr_driver_tick);
+	BOOL driving = !menus && driver && (unsigned int)SDL_GetTicks() - driver <= 100;
 	memset(&xr, 0, sizeof(xr));
 	left = frame.hand[0].buttons;
 	right = frame.hand[1].buttons;
-	if (!openxr_layout_known || openxr_layout_wait || openxr_layout_reference != frame.reference_serial)
+	if (driving || !openxr_layout_known || openxr_layout_wait || openxr_layout_reference != frame.reference_serial)
 		openxr_swap_armed = FALSE;
 	else
 		openxr_handover(&frame, menus, controller);
@@ -2968,6 +2976,9 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters") || config_boolean("vr.world_grip"));
 	support = !menus && controller &&
 		(config_boolean("vr.two_handed") || config_boolean("vr.manual_reload"));
+	/* A two-grip driver must not press the grenade-cycle or light button.
+	 * The layout transition below waits for neutral on either boundary. */
+	if (driving) grab = support = TRUE;
 	if (!menus)
 	{
 		if (openxr_layout_known && (weapon_hand != openxr_layout_weapon || turn_hand != openxr_layout_turn ||

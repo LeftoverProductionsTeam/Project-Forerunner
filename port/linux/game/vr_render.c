@@ -38,6 +38,7 @@
 #include "scenario/scenario.h"
 #include "tag_files/tag_files.h"
 #include "units/units.h"
+#include "units/vehicles.h"
 #include "units/unit_definitions.h"
 #include "units/bipeds.h"
 #include "units/biped_definitions.h"
@@ -304,6 +305,80 @@ static void recenter(struct vr_openxr_frame const *frame)
 	stereo.floor_space = frame->floor_space;
 	stereo.reference_serial = frame->reference_serial;
 	stereo.origin_valid = TRUE;
+}
+
+/* GoatH1 6a9a51f56e vr_vehicle.c inspired the wheel/bar split.
+ * Use the player's grip baseline in tracking space. Native yaw remains
+ * the sole steering input, including the normal seat and network limits. */
+void vr_render_vehicle_steer(long rider, real seconds, real_euler_angles2d *delta)
+{
+	static long last_rider = NONE, last_parent;
+	static unsigned int reference;
+	static unsigned long previous;
+	static boolean armed, held;
+	static real neutral;
+	struct vr_openxr_frame frame;
+	struct unit_datum const *unit;
+	unsigned long now;
+	short type;
+	real x, y, z, width, angle, turn;
+	if (rider == NONE || !config_boolean("vr.grip_steering") ||
+		!(seconds > 0.f && seconds <= .1f) || !vr_openxr_tracking_read(&frame) ||
+		!frame.focused || !frame.should_render || !frame.hand[0].grip.valid || !frame.hand[1].grip.valid ||
+		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+		 (!strcmp(config_string("vr.push_to_talk"), "left_grip") ||
+		  !strcmp(config_string("vr.push_to_talk"), "right_grip"))))
+		goto reset;
+	unit = object_try_and_get_and_verify_type(rider, _object_mask_biped);
+	if (!unit || unit->object.parent_object_index == NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+		unit->unit.animation.state == _unit_state_entering_seat || unit->unit.animation.state == _unit_state_exiting_seat)
+		goto reset;
+	type = vehicle_grip_steering_type(unit->object.parent_object_index, unit->unit.parent_seat_index);
+	if (type == _grip_steering_none)
+		goto reset;
+	vr_openxr_reserve_driver_grips(TRUE);
+	now = system_milliseconds();
+	if (last_rider != rider || last_parent != unit->object.parent_object_index ||
+		reference != frame.reference_serial || now - previous > 100)
+		armed = held = FALSE;
+	last_rider = rider;
+	last_parent = unit->object.parent_object_index;
+	reference = frame.reference_serial;
+	previous = now;
+	if (frame.hand[0].squeeze < .35f || frame.hand[1].squeeze < .35f)
+	{
+		held = FALSE;
+		armed = TRUE;
+		return;
+	}
+	if (!armed || !(frame.hand[0].squeeze >= (held ? .35f : .65f) &&
+		frame.hand[1].squeeze >= (held ? .35f : .65f)))
+		return;
+	x = frame.hand[1].grip.position[0] - frame.hand[0].grip.position[0];
+	y = frame.hand[1].grip.position[1] - frame.hand[0].grip.position[1];
+	z = frame.hand[1].grip.position[2] - frame.hand[0].grip.position[2];
+	width = sqrtf(x*x + z*z);
+	if (!(width >= .10f && width*width + y*y <= 1.44f))
+		goto reset;
+	angle = type == _grip_steering_wheel ? atan2f(y, width) : atan2f(-z, x);
+	if (!held)
+	{
+		held = TRUE;
+		neutral = angle;
+		return;
+	}
+	turn = angle - neutral;
+	if (turn > 3.14159265f) turn -= 6.28318531f;
+	if (turn < -3.14159265f) turn += 6.28318531f;
+	if (fabsf(turn) > 1.57f) goto reset;
+	/* Four-degree dead zone. Stick turning always takes priority. */
+	if (fabsf(turn) > .07f && delta->yaw == 0.f)
+		delta->yaw = (turn > 0.f ? 1.f : -1.f) * MIN(1.f, (fabsf(turn) - .07f) / .54f) * 1.57f * seconds;
+	return;
+reset:
+	if (last_rider != NONE) vr_openxr_reserve_driver_grips(FALSE);
+	last_rider = NONE;
+	armed = held = FALSE;
 }
 
 void vr_render_vehicle_look(real_euler_angles2d *delta)

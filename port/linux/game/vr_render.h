@@ -54,6 +54,7 @@ boolean vr_render_listener(short local_player_index, struct observer_result cons
 boolean vr_render_player_aim(short local_player_index, long unit_index, boolean permitted,
 	real previous_yaw, real turn_delta, real_euler_angles2d *facing, real_vector2d *throttle);
 void vr_render_vehicle_look(real_euler_angles2d *delta);
+void vr_render_vehicle_steer(long rider, real seconds, real_euler_angles2d *delta);
 void vr_render_light(short local, boolean tracked, unsigned long *flags);
 boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *aim);
 void vr_render_shot(long player, long weapon);

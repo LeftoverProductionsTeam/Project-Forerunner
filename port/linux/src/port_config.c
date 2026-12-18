@@ -1088,6 +1088,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Bring a controller beside the visor to toggle the light. Auto follows the free hand. Move away to rearm." },
 	{ "vr.grenade_hand", _config_boolean, "false", "HALO_VR_GRENADE_HAND", _environment_value, _platform_desktop,
 		"Free hand aims grenades. Network games use native facing during the throw and keep the host release point." },
+	{ "vr.grip_steering", _config_boolean, "false", "HALO_VR_GRIP_STEERING", _environment_value, _platform_desktop,
+		"Hold both grips to center. Tilt like a steering wheel in a jeep or turn\n"
+		"the handlebars on a scout. Release either to reset. Stick turn overrides.\n"
+		"Keep both grips free of push-to-talk." },
 	{ "vr.vehicle_yaw", _config_real, "1.0", "HALO_VR_VEHICLE_YAW", _environment_value, _platform_desktop,
 		"Horizontal seated look multiplier for tracked play." },
 	{ "vr.vehicle_pitch", _config_real, "1.0", "HALO_VR_VEHICLE_PITCH", _environment_value, _platform_desktop,

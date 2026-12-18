@@ -19,10 +19,16 @@ static unsigned int openxr_layout_reference;
 static BOOL grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static BOOL melee_enabled,exchange,toggle,gestures,openxr_swap_armed,blocked;
 static char const *movement="head",*melee_hand="dominant";
-static int openxr_exchanged;
+static int openxr_exchanged,openxr_driver_tick;
 static int SDL_GetAtomicInt(int *v){return *v;}
 static void SDL_SetAtomicInt(int *v,int x){*v=x;}
 static int menu_pointer,window_enabled,lens_enabled,scale_reads;
+enum { _grip_steering_none, _grip_steering_wheel, _grip_steering_bars };
+static int grip_steering;
+enum { _unit_seat_driver_bit = 1, _vehicle_type_human_jeep = 1, _vehicle_type_alien_scout = 4 };
+static struct { short vehicle_type; } steering_definition;
+#define vehicle_specific_definition_get(index) (&steering_definition)
+#define vehicle_datum object_datum
 static int config_boolean(char const *name)
 {
  if(!strcmp(name,"vr.scope_window"))return window_enabled;
@@ -32,6 +38,7 @@ static int config_boolean(char const *name)
  if(!strcmp(name,"vr.hand_swap"))return exchange;
  if(!strcmp(name,"vr.grip_toggle"))return toggle;
  if(!strcmp(name,"vr.grenade_hand")||!strcmp(name,"vr.head_light"))return gestures;
+ if(!strcmp(name,"vr.grip_steering"))return grip_steering;
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
  if(!strcmp(name,"vr.world_grip"))return world_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
@@ -126,7 +133,7 @@ static enum stowed_weapon_mount stowed_mount;
 static short next_weapon;
 static int haptic_calls, last_haptic_hand = -1;
 static struct object_datum offered,held_weapon,offered_vehicle,offered_device;
-struct unit_seat {char marker_name[32];};
+struct unit_seat {char marker_name[32];long flags;};
 struct unit_definition {struct {struct {short count;struct unit_seat contents;} seats;} unit;};
 static struct unit_definition vehicle_definition={{{1,{"driver"}}}};
 static struct unit_definition *unit_definition_get(long handle){return &vehicle_definition;}
@@ -801,6 +808,54 @@ int main(int argc, char **argv)
    CHECK(aim_reads==2,"repeated aim lookup");
   }
   return 0;
+ }
+ if(!strcmp(case_name,"grip-steering")){
+  real_euler_angles2d d={0,.25f};
+  unit.object.parent_object_index=100;unit.unit.parent_seat_index=0;
+  input.hand[1].grip.position[0]=.4f;
+  offered_vehicle.object.parent_object_index=NONE;
+  steering_definition.vehicle_type=_vehicle_type_human_jeep;
+  CHECK(!vehicle_grip_steering_type(100,0),"passenger claimed wheel");
+  vehicle_definition.unit.seats.contents.flags=FLAG(_unit_seat_driver_bit);
+  CHECK(vehicle_grip_steering_type(100,0)==_grip_steering_wheel,"driver missing wheel");
+  steering_definition.vehicle_type=3;
+  CHECK(!vehicle_grip_steering_type(100,0),"aircraft claimed wheel");
+  steering_definition.vehicle_type=_vehicle_type_human_jeep;
+  grip_steering=1;
+  vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[0].squeeze=input.hand[1].squeeze=.8f;
+  vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(!d.yaw&&openxr_driver_tick,"neutral turn");
+  {
+   XINPUT_GAMEPAD driving_pad={0};
+   input.hand[0].squeeze=input.hand[1].squeeze=0;
+   openxr_gamepad_read(&driving_pad,FALSE);
+   input.hand[0].squeeze=input.hand[1].squeeze=.9f;
+   openxr_gamepad_read(&driving_pad,FALSE);
+   CHECK(!driving_pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&!driving_pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK],
+    "wheel activated grip buttons");
+  }
+  input.hand[1].grip.position[1]=.2f;
+  vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(d.yaw>0 && d.yaw<=.032f && d.pitch==.25f,"wheel tilt");
+  d.yaw=-.1f;vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(d.yaw==-.1f,"stick override");
+  d.yaw=0;input.reference_serial++;
+  vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[1].grip.position[1]=0;vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(!d.yaw,"recenter rearmed held grips");
+  steering_definition.vehicle_type=_vehicle_type_alien_scout;
+  input.hand[0].squeeze=0;vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[0].squeeze=.8f;vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[1].grip.position[2]=.2f;vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(d.yaw<0,"handlebar turn");
+  d.yaw=0;unit.unit.parent_seat_index=1;vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(!d.yaw&&!openxr_driver_tick,"passenger steered");
+  unit.unit.parent_seat_index=0;talk="left_grip";
+  input.hand[0].squeeze=0;vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[0].squeeze=.8f;vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[1].grip.position[2]=0;vr_render_vehicle_steer(42,.02f,&d);
+  CHECK(!d.yaw,"PTT grip steered");return 0;
  }
  if(!strcmp(case_name,"vehicle-look")){
   real_euler_angles2d delta={1,-1};vr_render_vehicle_look(&delta);

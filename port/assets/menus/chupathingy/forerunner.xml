@@ -820,7 +820,7 @@
 	<widget name="forerunner/vr/menu_width/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="1 M|1.25 M|1.5 M|1.75 M|2 M" setting="vr.menu_width" values="1.0|1.25|1.5|1.75|2.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/crouch_drop" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/crouch_drop" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/crouch_drop/label" />
 		<child widget="forerunner/vr/crouch_drop/spinner" x="305" y="1" />
 	</widget>
@@ -868,7 +868,7 @@
 	<widget name="forerunner/vr/hud_curvature/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="FLAT|10%|25%|50%|75%|100%|KEEP SAVED" setting="vr.hud_curvature" values="0.0|0.1|0.25|0.5|0.75|1.0|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/left_light_radius" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/left_light_radius" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/left_light_radius/label" />
 		<child widget="forerunner/vr/left_light_radius/spinner" x="305" y="1" />
 	</widget>
@@ -876,7 +876,7 @@
 	<widget name="forerunner/vr/left_light_radius/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AUTO|OFF|10 CM|15 CM|20 CM|22 CM|25 CM|30 CM|35 CM|KEEP SAVED" setting="vr.left_light_radius" values="-1.0|0.0|0.1|0.15|0.2|0.22|0.25|0.3|0.35|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/right_light_radius" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/right_light_radius" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/right_light_radius/label" />
 		<child widget="forerunner/vr/right_light_radius/spinner" x="305" y="1" />
 	</widget>
@@ -972,23 +972,32 @@
 	<widget name="forerunner/vr/controls/description" type="text" width="520" height="24" text="Switch hands: bring grips close, squeeze and click the free stick." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/controls/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
 		<child widget="forerunner/vr/movement" x="60" y="67" />
-		<child widget="forerunner/vr/grip_toggle" x="60" y="94" />
-		<child widget="forerunner/vr/hand_swap" x="60" y="121" />
-		<child widget="forerunner/vr/head_light" x="60" y="148" />
-		<child widget="forerunner/vr/left_light_radius" x="60" y="175" />
-		<child widget="forerunner/vr/right_light_radius" x="60" y="202" />
-		<child widget="forerunner/vr/grenade_hand" x="60" y="229" />
-		<child widget="forerunner/vr/vehicle_yaw" x="60" y="256" />
-		<child widget="forerunner/vr/vehicle_pitch" x="60" y="283" />
-		<child widget="forerunner/vr/reticle_distance" x="60" y="310" />
-		<child widget="forerunner/vr/hud_distance" x="60" y="337" />
-		<child widget="forerunner/vr/menu_distance" x="60" y="364" />
-		<child widget="forerunner/vr/physical_crouch" x="60" y="391" />
-		<child widget="forerunner/vr/crouch_drop" x="60" y="418" />
+		<child widget="forerunner/vr/grip_toggle" x="60" y="92" />
+		<child widget="forerunner/vr/hand_swap" x="60" y="117" />
+		<child widget="forerunner/vr/head_light" x="60" y="142" />
+		<child widget="forerunner/vr/left_light_radius" x="60" y="167" />
+		<child widget="forerunner/vr/right_light_radius" x="60" y="192" />
+		<child widget="forerunner/vr/grenade_hand" x="60" y="217" />
+		<child widget="forerunner/vr/grip_steering" x="60" y="242" />
+		<child widget="forerunner/vr/vehicle_yaw" x="60" y="267" />
+		<child widget="forerunner/vr/vehicle_pitch" x="60" y="292" />
+		<child widget="forerunner/vr/reticle_distance" x="60" y="317" />
+		<child widget="forerunner/vr/hud_distance" x="60" y="342" />
+		<child widget="forerunner/vr/menu_distance" x="60" y="367" />
+		<child widget="forerunner/vr/physical_crouch" x="60" y="392" />
+		<child widget="forerunner/vr/crouch_drop" x="60" y="417" />
 		<child widget="forerunner/vr/save" x="60" y="446" />
 		<child widget="forerunner/vr/cancel" x="336" y="446" />
 	</widget>
-	<widget name="forerunner/vr/movement" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/grip_steering" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/grip_steering/label" />
+		<child widget="forerunner/vr/grip_steering/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/grip_steering/label" type="text" controller="1" width="290" height="24" text="GRIP STEERING" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/grip_steering/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.grip_steering" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/movement" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/movement/label" />
 		<child widget="forerunner/vr/movement/spinner" x="305" y="1" />
 	</widget>
@@ -996,7 +1005,7 @@
 	<widget name="forerunner/vr/movement/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="HEAD|LEFT HAND|RIGHT HAND" setting="vr.movement" values="head|left|right" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/grip_toggle" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/grip_toggle" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/grip_toggle/label" />
 		<child widget="forerunner/vr/grip_toggle/spinner" x="305" y="1" />
 	</widget>
@@ -1004,7 +1013,7 @@
 	<widget name="forerunner/vr/grip_toggle/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="HOLD|TOGGLE" setting="vr.grip_toggle" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/hand_swap" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/hand_swap" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/hand_swap/label" />
 		<child widget="forerunner/vr/hand_swap/spinner" x="305" y="1" />
 	</widget>
@@ -1012,7 +1021,7 @@
 	<widget name="forerunner/vr/hand_swap/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.hand_swap" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/head_light" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/head_light" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/head_light/label" />
 		<child widget="forerunner/vr/head_light/spinner" x="305" y="1" />
 	</widget>
@@ -1020,7 +1029,7 @@
 	<widget name="forerunner/vr/head_light/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.head_light" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/grenade_hand" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/grenade_hand" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/grenade_hand/label" />
 		<child widget="forerunner/vr/grenade_hand/spinner" x="305" y="1" />
 	</widget>
@@ -1028,7 +1037,7 @@
 	<widget name="forerunner/vr/grenade_hand/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="NATIVE|FREE HAND" setting="vr.grenade_hand" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/vehicle_yaw" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/vehicle_yaw" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/vehicle_yaw/label" />
 		<child widget="forerunner/vr/vehicle_yaw/spinner" x="305" y="1" />
 	</widget>
@@ -1036,7 +1045,7 @@
 	<widget name="forerunner/vr/vehicle_yaw/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="50%|75%|100%|125%|150%|200%" setting="vr.vehicle_yaw" values="0.5|0.75|1.0|1.25|1.5|2.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/vehicle_pitch" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/vehicle_pitch" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/vehicle_pitch/label" />
 		<child widget="forerunner/vr/vehicle_pitch/spinner" x="305" y="1" />
 	</widget>
@@ -1044,7 +1053,7 @@
 	<widget name="forerunner/vr/vehicle_pitch/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="50%|75%|100%|125%|150%|200%" setting="vr.vehicle_pitch" values="0.5|0.75|1.0|1.25|1.5|2.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/reticle_distance" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/reticle_distance" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/reticle_distance/label" />
 		<child widget="forerunner/vr/reticle_distance/spinner" x="305" y="1" />
 	</widget>
@@ -1052,7 +1061,7 @@
 	<widget name="forerunner/vr/reticle_distance/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|HIT POINT|2 M|5 M|10 M" setting="vr.reticle_distance" values="-1.0|0.0|2.0|5.0|10.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/hud_distance" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/hud_distance" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/hud_distance/label" />
 		<child widget="forerunner/vr/hud_distance/spinner" x="305" y="1" />
 	</widget>
@@ -1060,7 +1069,7 @@
 	<widget name="forerunner/vr/hud_distance/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="INFINITY|1 M|1.5 M|2 M|3 M|4 M|5 M" setting="vr.hud_distance" values="0.0|1.0|1.5|2.0|3.0|4.0|5.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/menu_distance" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/menu_distance" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/menu_distance/label" />
 		<child widget="forerunner/vr/menu_distance/spinner" x="305" y="1" />
 	</widget>
@@ -1140,7 +1149,7 @@
 	<widget name="forerunner/vr/height/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="STANDING|SEATED" setting="vr.height" values="standing|seated" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
-	<widget name="forerunner/vr/physical_crouch" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+	<widget name="forerunner/vr/physical_crouch" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/physical_crouch/label" />
 		<child widget="forerunner/vr/physical_crouch/spinner" x="305" y="1" />
 	</widget>

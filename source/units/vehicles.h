@@ -68,6 +68,8 @@ boolean vehicle_is_flipped(
 	long vehicle_index);
 /* port: distinguish native human-plane AI from legacy fighter control. */
 boolean vehicle_is_human_plane(long vehicle_index);
+enum { _grip_steering_none, _grip_steering_wheel, _grip_steering_bars };
+short vehicle_grip_steering_type(long vehicle_index, short seat_index);
 boolean vehicle_is_hovering(long vehicle_index);
 boolean vehicle_is_landed(long vehicle_index);
 boolean vehicle_is_settled_on_return(long vehicle_index);

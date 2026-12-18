@@ -834,8 +834,13 @@ static void handle_one_player_input(
 #ifdef HALO_OPENXR
 		/* port: retain the body's heading before native look modifies it. */
 		previous_yaw = player->desired_angles.yaw;
-		if (local_player_index == 0 && allow_controller_aim && unit->object.parent_object_index != NONE && vr_openxr_running())
-			vr_render_vehicle_look(&input.facing_delta);
+		if (local_player_index == 0 && vr_openxr_running())
+		{
+			boolean seated = allow_controller_aim && unit->object.parent_object_index != NONE;
+			vr_render_vehicle_steer(seated ? player->unit_index : NONE, time_delta_sec, &input.facing_delta);
+			if (seated)
+				vr_render_vehicle_look(&input.facing_delta);
+		}
 #endif
 		if (!director_inhibited_facing(local_player_index))
 		{
