@@ -496,9 +496,15 @@ static long structure_visibility_collect_view_surfaces(struct structure_bsp cons
 }
 
 long structure_visibility_neighbor_surfaces(struct structure_bsp const *structure,
-	struct render_frustum const *frustum, unsigned long *surface_flags, long surface_limit)
+	struct render_frustum const *frustum, unsigned long *surface_flags, long surface_limit, short *origin_cluster)
 {
-	return structure_visibility_collect_view_surfaces(structure, frustum, surface_flags, surface_limit, NONE);
+	/* In a shared landing the eye may still be in a valid leaf of the
+	 * previous BSP. Keep its own PVS until the eye leaves that volume.
+	 * NONE keeps frustum-only visibility outside the neighbor. */
+	struct location location;
+	scenario_location_from_point_in_structure(&location, structure, &render.camera.position);
+	*origin_cluster = location.cluster_index;
+	return structure_visibility_collect_view_surfaces(structure, frustum, surface_flags, surface_limit, *origin_cluster);
 }
 
 static void structure_visibility_traverse_subclusters(

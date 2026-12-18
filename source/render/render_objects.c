@@ -726,7 +726,7 @@ static void find_rendered_objects(void)
 		short count = render_object_globals.rendered_object_count;
 		if (neighbor_bsp != NONE && count < MAXIMUM_RENDERED_OBJECTS)
 			render_object_globals.rendered_object_count += find_rendered_regional_objects(
-				scenario_structure_bsp_try_and_get(neighbor_bsp), neighbor_bsp, NONE,
+				scenario_structure_bsp_try_and_get(neighbor_bsp), neighbor_bsp, structure_render_neighbor_cluster(slot),
 				MAXIMUM_RENDERED_OBJECTS - count, &render_object_globals.rendered_object_indices[count]);
 	}
 

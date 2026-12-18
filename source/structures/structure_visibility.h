@@ -62,7 +62,7 @@ short structure_visibility_build_surfaces(
 	short const *cluster_indices);
 struct structure_bsp;
 long structure_visibility_neighbor_surfaces(struct structure_bsp const *structure,
-	struct render_frustum const *frustum, unsigned long *surface_flags, long surface_limit);
+	struct render_frustum const *frustum, unsigned long *surface_flags, long surface_limit, short *origin_cluster);
 void structure_visibility_compute(
 	void);
 

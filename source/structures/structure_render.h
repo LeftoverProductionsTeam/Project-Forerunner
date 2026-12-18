@@ -25,6 +25,7 @@ enum { MAXIMUM_RENDERED_NEIGHBORS = 2 };
 void structure_render_preprocess(
 	void);
 short structure_render_neighbor_bsp(short slot);
+short structure_render_neighbor_cluster(short slot);
 void structure_render_lightmaps(
 	void);
 void structure_render_diffuse_texture(

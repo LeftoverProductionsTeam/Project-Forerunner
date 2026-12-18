@@ -213,6 +213,7 @@ struct structure_render_neighbor
 	long surface_count;
 	long triangles_index;
 	short bsp_index;
+	short origin_cluster;
 };
 
 static struct structure_render_neighbor render_neighbors[MAXIMUM_RENDERED_NEIGHBORS];
@@ -686,7 +687,7 @@ static void structure_render_prepare_neighbor(struct structure_render_neighbor *
 	if (!structure)
 		return;
 	memset(neighbor_surface_flags, 0, sizeof(neighbor_surface_flags));
-	if (!structure_visibility_neighbor_surfaces(structure, &render.frustum, neighbor_surface_flags, surface_limit))
+	if (!structure_visibility_neighbor_surfaces(structure, &render.frustum, neighbor_surface_flags, surface_limit, &neighbor->origin_cluster))
 		return;
 	for (surface = 0; surface < structure->surfaces.count && surface_count < surface_limit; surface++)
 	{
@@ -734,6 +735,11 @@ static void structure_render_prepare_neighbors(void)
 }
 
 /* ---------- public code */
+
+short structure_render_neighbor_cluster(short slot)
+{
+	return render_neighbors[slot].structure ? render_neighbors[slot].origin_cluster : NONE;
+}
 
 short structure_render_neighbor_bsp(short slot)
 {
