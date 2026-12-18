@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## PC Create Game picker fc9a9cebc8
+
+Isolated Win64 Vulkan, 640x480 capped at 60, normal keyboard input to
+Multiplayer → Create Game → LAN. Copied the installed stock multiplayer
+set including carousel, CE files and MCC pairs into each temporary root.
+Opening frame 448.6 ms on pc-picker-a5ccf664-1797614364 and 115.3 ms
+on pc-picker-89ad176a-1797614952. In the latter, switching through Show
+to MCC, focusing MegaWorld and restored Zombies and backing out produced
+no additional frames above 30 ms. Screenshots and frame logs remain under
+playtest-data. A reduced install without carousel followed another lobby
+fallback path (955.6 ms before, 667 ms intermediate), not qualified.
+Filtered modes still verify full cache hashes. 19 focused checks passed,
+one legacy test skipped. Latest Vulkan smoke passed the three installed
+Spark pairs. Both executable names matched SHA256
+b0ad167e1aae02e10b9793210a06883ba0b378dfb03ae67049dec6643251db2d.
+
 ## Win64 traced BSP preparation c64d150b8f
 
 Latest/Build Latest.bat installed forerunner.exe and halo.exe with SHA256
