@@ -324,6 +324,9 @@ n.build(
         configure_script,
         relative(GAME_ROOT / "tools" / "ninja_syntax.py"),
         *([] if console_only else [
+            # Discover newly added renderer patches before compiling cached sources.
+            relative(GAME_ROOT / "tools" / "bgfx-patches"),
+            *[relative(path) for path in sorted((GAME_ROOT / "tools" / "bgfx-patches").glob("*.patch"))],
             *linux_configure_inputs(),
             *linux64_configure_inputs(),
             *unix64_configure_inputs(),

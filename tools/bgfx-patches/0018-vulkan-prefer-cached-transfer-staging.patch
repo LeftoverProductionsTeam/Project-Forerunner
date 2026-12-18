@@ -1,0 +1,30 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -6805,7 +6805,25 @@
+ 			);
+ 
+ 		VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+-		VkResult result = s_renderVK->allocateMemory(&mr, flags, &m_deviceMem, true);
++		VkResult result = VK_ERROR_FEATURE_NOT_PRESENT;
++#if BX_PLATFORM_WINDOWS
++		// Let the transfer engine read cached host memory instead of pushing
++		// CPU writes over the discrete GPU's BAR. Uniforms stay device-local.
++		if (usage == (VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT)
++		&&  s_renderVK->m_deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
++		{
++			const VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
++				| VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++			if (s_renderVK->selectMemoryType(mr.memoryTypeBits, cached) >= 0)
++			{
++				result = s_renderVK->allocateMemory(&mr, cached, &m_deviceMem, true);
++			}
++		}
++#endif
++		if (VK_SUCCESS != result)
++		{
++			result = s_renderVK->allocateMemory(&mr, flags, &m_deviceMem, true);
++		}
+ 
+ 		if (VK_SUCCESS != result)
+ 		{
