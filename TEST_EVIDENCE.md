@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## OpenCE texture conversion and curved HUD a49fe4070a
+
+Windows64 build, Latest/forerunner.exe and Latest/halo.exe SHA-256
+`d3a3f60821ea9cdc4cfb1eef024bd4cdde5252b2826daa7c4ff670eef317954a`.
+Previous executable and Latest config hashes unchanged. Both setting and
+label found in installed executable. Vulkan desktop simulation advanced
+on c0837526, 941c55ae and 4f916e2b. Observed peak VRAM delta 426 MiB.
+
+198 affected tests passed across texture_decode_rows, openxr_input and
+settings_sections. Synthetic HUD widths 640, 1280 and 2560, closest depth
+edge fit, stereo vertical agreement and drawing-state isolation checked.
+Physical readability, aiming and comfort remain open.
+
+Windows x64 clang -O2 CPU microbenchmark, 1024×1024 swizzled input,
+four conversions per sample, alternating order, one warmup pair, nine
+measured pairs. Median ms per conversion, original scalar vs integrated
+decoder, identical output checked after each pair.
+
+| Format | Scalar | Integrated |
+| --- | ---: | ---: |
+| A8R8G8B8 | 2.641 | 0.225 |
+| X8R8G8B8 | 2.508 | 0.222 |
+| P8 with palette | 2.460 | 0.556 |
+| A8L8 | 2.873 | 0.564 |
+
+Excludes IO and GPU upload. No frame rate or end-to-end load time claim.
+
 ## Optional OpenXR curved menus efc32e7edc
 
 Windows64 build and both installed executable names match SHA-256

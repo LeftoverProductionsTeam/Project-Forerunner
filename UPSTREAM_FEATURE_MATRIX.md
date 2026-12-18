@@ -5,6 +5,22 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Windows texture decoding and HUD a49fe4070a
+
+Checked the same four default tips below. Adapted chestahh's OpenCE
+[swizzled rows](https://github.com/OpenCommunityEdition/OpenCE/commit/07a00a1c4f77a302af81a82afd5a74fd871bbfe5)
+and [4×4 tiles and reference tests](https://github.com/OpenCommunityEdition/OpenCE/commit/d16b99f1c7c2d28ef2cfb5bd44f47dc3ff1aa623)
+under AGPL-3.0 at a74acc46c7. Forerunner's linear and PC pitch paths,
+BC7 and native lightmaps retain their existing handling.
+
+Settings → Virtual Reality → Buttons → Curved HUD (`vr.curved_hud`,
+default off) bends native text and screen quads during tracked readout
+draws. The setting is independent of Curved Menu. The effect is a vertex
+approximation using the existing HUD batches. Large unsplit sprites have
+straight edges. No extra compositor surface or scene pass is allocated.
+Check in-headset readability, meter alignment, reticle and zoom transition
+on supported controllers and headset optics.
+
 ### Optional curved menu efc32e7edc
 
 The [HaloCEVR overlay](https://github.com/LivingFray/HaloCEVR/blob/18603218f96e9c31f887c069c1a112fe1edb943a/HaloCEVR/VR/OpenVR.cpp)
@@ -1066,7 +1082,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `efc32e7edc` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `a49fe4070a` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
@@ -1080,7 +1096,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Motion crouching | Enable Physical Crouch to use height change and hysteresis with the native crouch action. |
 | Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. |
 | Swapping weapons between hands | Enable Switch Hands. Bring grips within 20 cm, release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
-| Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Cinematics use the quad. The in-game HUD uses per-eye sizing and convergence. A separate curved HUD layer is still absent. |
+| Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |
 | Floating crosshair | Per-eye unzoomed world hit projection, with optional depth cap or hide. |
 | Joystick vehicle steering | Native sticks, separate turn and look multipliers, seated head marker and native seat offers. |
 | Desktop mirror | Select the left or right rendered eye under Buttons. |
