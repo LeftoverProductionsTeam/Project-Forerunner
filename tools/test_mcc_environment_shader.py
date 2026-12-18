@@ -75,6 +75,79 @@ int main(void) {
     subprocess.run([str(binary)], check=True)
 
 
+def test_trace_upload_plan(tmp_path):
+    from harness import function, structure
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    scene = (ROOT / "port/linux/game/pathtrace_scene.h").read_text()
+    code = r"""
+#include <assert.h>
+#include <string.h>
+#define TRUE 1
+#define FALSE 0
+#define NONE -1
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT 1
+enum { maximum_preview_material_sections=4, maximum_preview_texture_side=1024 };
+typedef int remixapi_MeshInfoSurfaceTriangles;
+struct bitmap_data { int width,height; } image={64,64};
+struct preview_texture_layers { int id; };
+struct preview_texture {
+    struct bitmap_data *bitmap;
+    int width,height,detail_shader,detail,alpha_tested,mip,maximum_mip,group,page;
+    struct preview_texture_layers layers;
+    float roughness,metallic;
+    unsigned long long hash;
+    struct preview_texture *shared_base;
+};
+static struct {
+    struct preview_texture textures[2];
+    unsigned texture_count,fixture_sections,fixture_triangles,mesh_generation;
+    int baked_scene;
+} preview;
+#define emissive_radiosity(m) ((m)->shader==1)
+#define bitmap_group_try_and_get_bitmap(g,i) (&image)
+#define detail_shader(m,d) 0
+#define native_material_finish(m,r,t) ((void)0)
+""" + structure(scene, "pathtrace_material") + structure(provider, "preview_section") + structure(provider, "preview_mesh") + r"""
+static unsigned find_texture(const struct pathtrace_material *m, struct preview_texture_layers *layers) {
+    layers->id=1;
+    return m->diffuse_bitmap;
+}
+""" + function(provider, "plan_texture") + function(provider, "can_bind_chart") + r"""
+int main(void) {
+    struct preview_mesh mesh={0};
+    struct pathtrace_material m={0};
+    preview.baked_scene=1;
+    assert(plan_texture(&mesh,&m) && !mesh.planned);
+    m.opaque=1; m.shader=1; m.surface_count=7;
+    assert(plan_texture(&mesh,&m));
+    m.diffuse_bitmap=1;
+    assert(plan_texture(&mesh,&m));
+    assert(preview.textures[1].shared_base==preview.textures);
+    m.diffuse_bitmap=0;
+    assert(plan_texture(&mesh,&m) && mesh.sections[2].diffuse==0);
+    assert(mesh.sections[1].material.diffuse_bitmap==1);
+    m.diffuse_group=NONE; m.shader=2;
+    assert(plan_texture(&mesh,&m) && can_bind_chart(&mesh.sections[3]));
+    mesh.sections[3].material.alpha_tested=1;
+    assert(!can_bind_chart(&mesh.sections[3]));
+    mesh.sections[3].material.alpha_tested=0;
+    mesh.sections[3].material.diffuse_group=7;
+    assert(!can_bind_chart(&mesh.sections[3]));
+    assert(!plan_texture(&mesh,&m) && mesh.planned==4);
+    assert(mesh.scene_emits && preview.fixture_sections==3 && preview.fixture_triangles==21);
+}
+"""
+    source = tmp_path / "plan.c"
+    binary = tmp_path / ("plan.exe" if os.name == "nt" else "plan")
+    source.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+
+
 def test_mcc_bump_combiner(tmp_path):
     from harness import function
     compiler = shutil.which("clang")

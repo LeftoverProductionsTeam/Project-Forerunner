@@ -323,6 +323,9 @@ static void retire_bsp(void)
 	preview.fixture_sections = 0;
 	preview.generated_base_mips = 0;
 	preview.fixture_triangles = 0;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
+	preview.bump_textures = 0;
+#endif
 	preview.fixture_weight = 0.0f;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	for (i = 0; i < preview.detail_bitmap_count; ++i)
@@ -535,8 +538,19 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		frame.memory_handle && frame.ready_handle && frame.released_handle;
 }
 
+/* Borrow native BSP pointers only for this synchronous upload. Keep the
+ * validated section and texture selection together until geometry submission. */
+struct preview_section
+{
+	struct pathtrace_material material;
+	unsigned int diffuse;
+};
+
 struct preview_mesh
 {
+	struct preview_section sections[maximum_preview_material_sections];
+	unsigned int planned;
+	int scene_emits;
 	remixapi_MeshInfoSurfaceTriangles surfaces[maximum_preview_material_sections];
 	unsigned int count, textured;
 	int bsp_double_sided;
@@ -662,17 +676,36 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	struct preview_texture *texture;
 	unsigned int i, base;
 
-	int *scene_emits = context;
+	struct preview_mesh *mesh = context;
+	struct preview_section *section;
 
 	if (!material->opaque)
 		return TRUE;
-	if (!*scene_emits && emissive_radiosity(material))
-		*scene_emits = TRUE;
-	if (material->diffuse_group == NONE || material->diffuse_bitmap == NONE ||
-		preview.texture_count == NUMBEROF(preview.textures))
+	if (mesh->planned == NUMBEROF(mesh->sections))
+		return FALSE;
+	section = &mesh->sections[mesh->planned++];
+	section->material = *material;
+	section->diffuse = NUMBEROF(preview.textures);
+	if ((!mesh->scene_emits || preview.baked_scene) && emissive_radiosity(material))
+	{
+		mesh->scene_emits = TRUE;
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
+		if (preview.baked_scene)
+		{
+			++preview.fixture_sections;
+			preview.fixture_triangles += material->surface_count;
+		}
+#endif
+	}
+	if (material->diffuse_group == NONE || material->diffuse_bitmap == NONE)
 		return TRUE;
 	i = find_texture(material, &layers);
 	if (i != preview.texture_count)
+	{
+		section->diffuse = i;
+		return TRUE;
+	}
+	if (i == NUMBEROF(preview.textures))
 		return TRUE;
 	bitmap = bitmap_group_try_and_get_bitmap(material->diffuse_group, material->diffuse_bitmap);
 	if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0)
@@ -715,6 +748,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 			break;
 		}
 	}
+	section->diffuse = i;
 	++preview.texture_count;
 	return TRUE;
 }
@@ -965,24 +999,19 @@ static struct bitmap_data *baked_chart(const struct pathtrace_material *material
 	return bitmap;
 }
 
-static int plan_baked_fixtures(void *context, const struct pathtrace_material *material)
+/* A missing upload is not a white base. Only genuinely untextured
+ * opaque surfaces can use a chart without an albedo image. */
+static int can_bind_chart(const struct preview_section *section)
 {
-	(void)context;
-	if (material->opaque && emissive_radiosity(material))
-	{
-		++preview.fixture_sections;
-		preview.fixture_triangles += material->surface_count;
-	}
-	return TRUE;
+	return section->diffuse < preview.texture_count ||
+		(section->material.diffuse_group == NONE && !section->material.alpha_tested);
 }
 
-static int plan_baked_chart(void *context, const struct pathtrace_material *material)
+static void plan_baked_chart(const struct preview_section *section)
 {
 	struct bitmap_data *bitmap;
-	(void)context;
-	if (material->opaque && material->diffuse_group != NONE && (bitmap = baked_chart(material)) != NULL)
+	if (can_bind_chart(section) && (bitmap = baked_chart(&section->material)) != NULL)
 		upload_data_bitmap(bitmap, _preview_baked_chart, maximum_preview_texture_bytes);
-	return TRUE;
 }
 #endif
 
@@ -1236,7 +1265,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_material *material, unsigned int diffuse)
 {
 	struct bitmap_data *bitmap = baked_chart(material);
-	struct preview_texture *texture = &preview.textures[diffuse];
+	struct preview_texture *texture = diffuse < preview.texture_count ? &preview.textures[diffuse] : NULL;
 	remixapi_MaterialInfo info = {0};
 	remixapi_MaterialInfoOpaqueEXT opaque = {0};
 	remixapi_MaterialDetailEXT detail = {0};
@@ -1248,7 +1277,7 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 #endif
 	unsigned int chart, i;
 
-	if (!bitmap || !texture->handle)
+	if (!bitmap || (texture && !texture->handle))
 		return NULL;
 	chart = find_data_bitmap(bitmap, _preview_baked_chart);
 	if (chart == preview.detail_bitmap_count)
@@ -1259,20 +1288,26 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 			return preview.baked_materials[i].handle;
 	if (i == NUMBEROF(preview.baked_materials))
 		return NULL;
-	_snwprintf(uri, NUMBEROF(uri), L"0x%016llx", (unsigned long long)texture->hash);
 	_snwprintf(baked_uri, NUMBEROF(baked_uri), L"0x%016llx",
 		(unsigned long long)preview.detail_bitmaps[chart].hash);
 	opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 	opaque.albedoConstant = (remixapi_Float3D){1.0f, 1.0f, 1.0f};
 	opaque.opacityConstant = 1.0f;
-	opaque.roughnessConstant = texture->roughness;
-	opaque.metallicConstant = texture->metallic;
 	opaque.alphaTestType = material->alpha_tested ? 4 : 7;
 	opaque.alphaReferenceValue = 0x7f;
-	bind_texture_details(texture, &opaque, &detail, paths);
+	if (!texture)
+		native_material_finish(material, &opaque.roughnessConstant, &opaque.metallicConstant);
+	else
+	{
+		opaque.roughnessConstant = texture->roughness;
+		opaque.metallicConstant = texture->metallic;
+		_snwprintf(uri, NUMBEROF(uri), L"0x%016llx", (unsigned long long)texture->hash);
+		info.albedoTexture = uri;
+		bind_texture_details(texture, &opaque, &detail, paths);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
-	bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
+		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
 #endif
+	}
 	baked.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT;
 	baked.texture = baked_uri;
 	baked.pNext = opaque.pNext;
@@ -1280,7 +1315,6 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
 	info.pNext = &opaque;
 	info.hash = 0x600000000ULL + (preview.mesh_generation << 16) + i;
-	info.albedoTexture = uri;
 	if (preview.fixture_weight > 0.0f)
 	{
 		const struct shader_radiosity_properties *radiosity = emissive_radiosity(material);
@@ -1309,13 +1343,12 @@ static uint32_t pack_baked_texcoord(const float uv[2])
 }
 #endif
 
-static remixapi_MaterialHandle surface_material(const struct pathtrace_material *material, int *textured)
+static remixapi_MaterialHandle surface_material(const struct pathtrace_material *material, unsigned int i, int *textured)
 {
 	remixapi_MaterialInfo info = {0};
 	remixapi_MaterialInfoOpaqueEXT opaque = {0};
 	struct preview_texture *texture;
 	remixapi_MaterialHandle emitter;
-	unsigned int i;
 	int alpha = material->alpha_tested != 0;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	remixapi_MaterialDetailEXT detail = {0};
@@ -1327,13 +1360,7 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 #endif
 	wchar_t uri[24];
 
-	if (material->diffuse_group == NONE || material->diffuse_bitmap == NONE)
-	{
-		emitter = emissive_material(material, NULL);
-		return emitter ? emitter : preview.material;
-	}
-	i = find_texture(material, NULL);
-	if (i == preview.texture_count)
+	if (i >= preview.texture_count)
 	{
 		emitter = emissive_material(material, NULL);
 		return emitter ? emitter : preview.material;
@@ -1374,9 +1401,9 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 	return texture->material[alpha] ? texture->material[alpha] : preview.material;
 }
 
-static int upload_surface(void *context, const struct pathtrace_material *material)
+static int upload_surface(struct preview_mesh *mesh, const struct preview_section *section)
 {
-	struct preview_mesh *mesh = context;
+	const struct pathtrace_material *material = &section->material;
 	remixapi_MeshInfoSurfaceTriangles *surface;
 	remixapi_HardcodedVertex *vertices;
 	uint32_t *indices;
@@ -1385,12 +1412,6 @@ static int upload_surface(void *context, const struct pathtrace_material *materi
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
 	int has_baked = FALSE;
 #endif
-
-	/* Native transparency is drawn over the traced opaque frame. */
-	if (!material->opaque)
-		return TRUE;
-	if (mesh->count >= maximum_preview_material_sections)
-		return FALSE;
 
 	/* GOAT H1's traced materials honor authored sidedness (8176e6a05).
 	 * Opaque shader_environment BSP draws use native back-face culling.
@@ -1413,19 +1434,17 @@ static int upload_surface(void *context, const struct pathtrace_material *materi
 	surface->indices_values = indices;
 	surface->indices_count = material->surface_count * 3;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
-	{
-		unsigned int diffuse = find_texture(material, NULL);
-		if (preview.baked_scene && diffuse < preview.texture_count)
-			surface->material = baked_surface_material(material, diffuse);
-	}
+	if (preview.baked_scene && can_bind_chart(section))
+		surface->material = baked_surface_material(material, section->diffuse);
 	if (surface->material)
 	{
 		++preview.baked_sections;
-		has_baked = textured = TRUE;
+		has_baked = TRUE;
+		textured = section->diffuse < preview.texture_count && preview.textures[section->diffuse].handle;
 	}
 	else
 #endif
-		surface->material = surface_material(material, &textured);
+		surface->material = surface_material(material, section->diffuse, &textured);
 	mesh->textured += textured;
 	for (i = 0; i < material->vertex_count; i++)
 	{
@@ -1484,12 +1503,13 @@ static int upload_bsp(const struct structure_bsp *structure)
 	remixapi_MeshInfo geometry = {0};
 	remixapi_MeshHandle mesh = NULL;
 	unsigned int i;
-	int scene_emits = FALSE;
 
 	if (!upload)
 		return FALSE;
+	/* cseries wraps malloc/free as a pair, but does not wrap calloc. */
+	memset(upload, 0, sizeof(*upload));
 	++preview.mesh_generation;
-	if (!pathtrace_scene_visit(structure, plan_texture, &scene_emits))
+	if (!pathtrace_scene_visit(structure, plan_texture, upload))
 	{
 		free(upload);
 		return FALSE;
@@ -1497,11 +1517,9 @@ static int upload_bsp(const struct structure_bsp *structure)
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
 	if (preview.baked_scene)
 	{
-		if (!pathtrace_scene_visit(structure, plan_baked_fixtures, NULL))
-		{
-			free(upload);
-			return FALSE;
-		}
+		/* Defer GPU work until the entire native index stream is validated. */
+		for (i = 0; i < upload->planned; ++i)
+			plan_baked_chart(&upload->sections[i]);
 		/* Keep most of the authored bake: the map does not store separate
 		 * irradiance for each fixture. Bound the live triangle-light set. */
 		if (preview.fixture_triangles && preview.fixture_triangles <= maximum_preview_fixture_triangles)
@@ -1509,13 +1527,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 		platform_log("OpenRemix preview: map %s BSP %d, authored fixture sections %u, triangles %u, live weight %.2f",
 			preview.map, preview.bsp, preview.fixture_sections, preview.fixture_triangles, preview.fixture_weight);
 	}
-	if (preview.baked_scene && !pathtrace_scene_visit(structure, plan_baked_chart, NULL))
-	{
-		free(upload);
-		return FALSE;
-	}
 #endif
-	preview.scene_unlit = !preview.sky_available && !scene_emits && !preview.local_light_count && !preview.baked_scene;
+	preview.scene_unlit = !preview.sky_available && !upload->scene_emits && !preview.local_light_count && !preview.baked_scene;
 	if (preview.scene_unlit)
 	{
 		preview.texture_count = 0;
@@ -1529,8 +1542,10 @@ static int upload_bsp(const struct structure_bsp *structure)
 		return TRUE;
 	}
 	upload_planned_textures();
-	memset(upload, 0, sizeof(*upload));
-	if (pathtrace_scene_visit(structure, upload_surface, upload) && upload->count)
+	for (i = 0; i < upload->planned; ++i)
+		if (!upload_surface(upload, &upload->sections[i]))
+			break;
+	if (i == upload->planned && upload->count)
 	{
 		geometry.sType = REMIXAPI_STRUCT_TYPE_MESH_INFO;
 		geometry.hash = 0x10000 + preview.mesh_generation;
