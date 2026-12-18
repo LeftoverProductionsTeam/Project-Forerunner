@@ -192,7 +192,15 @@ static double zoom_ms;
 static double panel_depth,scope_size=1.;
 static double crouch_drop=.35;
 static double hip_ms,second_ms=-1,swap_distance=.20,offset_test;
+static double melee_speed[2]={2.3,2.3},draw_radius[2]={.20,.20},draw_up,draw_out;
 static double config_real(char const *name){
+ if(!strcmp(name,"vr.left_melee_speed"))return melee_speed[0];
+ if(!strcmp(name,"vr.right_melee_speed"))return melee_speed[1];
+ if(!strcmp(name,"vr.left_holster_radius"))return draw_radius[0];
+ if(!strcmp(name,"vr.right_holster_radius"))return draw_radius[1];
+ if(!strcmp(name,"vr.right_holster_up"))return draw_up;
+ if(!strcmp(name,"vr.right_holster_out"))return draw_out;
+ if(strstr(name,"_holster_"))return 0;
  if(!strcmp(name,"vr.swap_distance"))return swap_distance;
  if(!strcmp(name,"vr.hip_smoothing"))return hip_ms;
  if(!strcmp(name,"vr.second_zoom_smoothing"))return second_ms;
@@ -587,6 +595,10 @@ static int check_tracked_melee(char const *test)
   hand=1-hand;should_attack=!strcmp(test,"free");stereo.paired=!strcmp(test,"free-paired");
   if(strcmp(test,"free-default"))melee_hand="either";
  }
+ if(!strcmp(test,"disabled-hand"))melee_speed[hand]=-1;
+ if(!strcmp(test,"slow"))melee_speed[hand]=4;
+ if(!strcmp(test,"other-off")){melee_speed[1-hand]=-1;should_attack=TRUE;}
+ if(!strcmp(test,"light")){melee_speed[hand]=1.5;should_attack=TRUE;}
  melee_enabled = strcmp(test,"desktop") != 0;
  input.eye[0].valid = input.eye[1].valid = TRUE;
  input.eye[0].orientation[3] = input.eye[1].orientation[3] = 1.f;
@@ -603,7 +615,7 @@ static int check_tracked_melee(char const *test)
  vr_render_player_melee(0, 42, weapon, tracked, &flags);
  CHECK(!flags,"motion emitted before a fresh sample");
  for(sample=0; sample<2; ++sample) {
-  float movement = !strcmp(test,"jump") ? 0.36f : 0.09f;
+  float movement = !strcmp(test,"jump") ? 0.36f : !strcmp(test,"light") ? .06f : 0.09f;
   input.hand[hand].grip.position[0] += movement;
   if(!strcmp(test,"head-motion")) {
    input.eye[0].position[0] += movement;
@@ -1546,7 +1558,7 @@ int main(int argc, char **argv)
    holster_marker_count = !strcmp(scenario,"authored-duplicate") ? 2 : 1;
    holster_marker_position = (real_point3d){.30f/3.048f,.50f/3.048f,-.40f/3.048f};
    if (!strcmp(scenario,"authored-invalid")) holster_marker_position.x = NAN;
-   if (!strcmp(scenario,"authored-back") || !strcmp(scenario,"authored-left-hip") ||
+   if (!strcmp(scenario,"authored-back") || !strcmp(scenario,"authored-shift") || !strcmp(scenario,"authored-left-hip") ||
        !strcmp(scenario,"authored-moved")) {
     stereo.body_yaw = _pi/2.f;
     stereo.origin[0] = 1.f;
@@ -1559,6 +1571,11 @@ int main(int argc, char **argv)
    if (!strcmp(scenario,"authored-moved")) holster_marker_position.z += .2f;
   }
   if (!strcmp(scenario,"outside") || !strcmp(scenario,"button")) grip[2] = -.5f;
+  if (!strcmp(scenario,"range-off")) draw_radius[hand]=-1;
+  if (!strcmp(scenario,"other-range-off")) {draw_radius[1-hand]=-1;draw=TRUE;}
+  if (!strcmp(scenario,"range-long")) {grip[1]+=.26f;draw_radius[hand]=.30;draw=TRUE;}
+  if (!strcmp(scenario,"raise")) {grip[1]+=.26f;draw_up=16;draw=TRUE;}
+  if (!strcmp(scenario,"authored-shift")) {grip[0]+=.26f;draw_out=16;}
   if (!strcmp(scenario,"held")) input.hand[hand].squeeze = 1.f;
   CHECK(!vr_render_player_holster(0,42,TRUE,0),"draw without a fresh squeeze");
   now += 33;

@@ -2175,21 +2175,42 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 		return FALSE;
 	mount = weapon_stowed_mount(weapon_definition_get(weapon->definition_index));
 	if (mount == _stowed_weapon_none) return FALSE;
+	/* Only the draw gesture moves. Keep the native stowed model and
+	 * weapon inventory unmodified. Offset axes are forward, outward, up. */
+	static const char *const adjustment[2][3] = {
+		{ "vr.left_holster_forward", "vr.left_holster_out", "vr.left_holster_up" },
+		{ "vr.right_holster_forward", "vr.right_holster_out", "vr.right_holster_up" }
+	};
+	float radius = (float)config_real(hand ? "vr.right_holster_radius" : "vr.left_holster_radius");
+	if (radius == -1.f) return FALSE;
+	if (!(radius >= .10f && radius <= .35f)) radius = .20f;
+	float delta[3];
+	for (axis = 0; axis < 3; ++axis)
+	{
+		float cm = (float)config_real(adjustment[hand][axis]);
+		delta[axis] = cm >= -20.f && cm <= 20.f ? .01f * cm : 0.f;
+	}
 	/* Match the body socket used by the stowed model. The controller hand
 	 * selects the grip we track, while the marker stays on its authored side. */
 	if (object_get_marker_by_name(unit_index, mount == _stowed_weapon_hip ? "weapon_hip" : "weapon_back",
 		markers, NUMBEROF(markers)) == 1 && valid_real_point3d(&markers[0].matrix.position))
 	{
 		controller_grip_world_position(unit_index, &frame.hand[hand].grip, &hand_position);
+		real_point3d target = markers[0].matrix.position;
+		float c = cosine(stereo.body_yaw), s = sine(stereo.body_yaw);
+		float left = hand ? -delta[1] : delta[1];
+		target.x += (c * delta[0] - s * left) / METRES_PER_WORLD_UNIT;
+		target.y += (s * delta[0] + c * left) / METRES_PER_WORLD_UNIT;
+		target.z += delta[2] / METRES_PER_WORLD_UNIT;
 		if (!valid_real_point3d(&hand_position) ||
-			!(distance3d(&hand_position, &markers[0].matrix.position) <= 0.20f / METRES_PER_WORLD_UNIT)) return FALSE;
+			!(distance3d(&hand_position, &target) <= radius / METRES_PER_WORLD_UNIT)) return FALSE;
 	}
 	else
 	{
-		change.i = position.i - socket[mount][0];
-		change.j = position.j - socket[mount][1];
-		change.k = position.k - socket[mount][2];
-		if (magnitude_squared3d(&change) > 0.20f * 0.20f) return FALSE;
+		change.i = position.i - socket[mount][0] - delta[0];
+		change.j = position.j - socket[mount][1] - delta[1];
+		change.k = position.k - socket[mount][2] - delta[2];
+		if (magnitude_squared3d(&change) > radius * radius) return FALSE;
 	}
 
 	/* One squeeze owns this draw or the offered-world-weapon pickup. */
@@ -2543,6 +2564,11 @@ void vr_render_player_melee(short local, long unit_index, long weapon_index, boo
 		 !strcmp(config_string("vr.push_to_talk"), hand ? "right_grip" : "left_grip")))
 		goto unavailable;
 
+	/* Tune the physical controller, even after a weapon handover. */
+	float speed = (float)config_real(hand ? "vr.right_melee_speed" : "vr.left_melee_speed");
+	if (speed == -1.f) goto unavailable;
+	if (!(speed >= 1.f && speed <= 5.f)) speed = 2.3f;
+	float relative_speed = speed * (2.1f / 2.3f);
 	if (stereo.melee_unit != unit_index || stereo.melee_weapon != weapon_index ||
 		stereo.melee_hand != hand || stereo.melee_reference != frame.reference_serial)
 		controller_melee_reset();
@@ -2577,8 +2603,8 @@ void vr_render_player_melee(short local, long unit_index, long weapon_index, boo
 		stereo.melee_latched = FALSE;
 		stereo.melee_fast_samples = 0;
 	}
-	else if (!stereo.melee_latched && world_squared >= seconds * seconds * 2.3f * 2.3f &&
-		relative_squared >= seconds * seconds * 2.1f * 2.1f)
+	else if (!stereo.melee_latched && world_squared >= seconds * seconds * speed * speed &&
+		relative_squared >= seconds * seconds * relative_speed * relative_speed)
 	{
 		if (++stereo.melee_fast_samples == 2)
 		{

@@ -46,7 +46,7 @@ def generated(fault=None):
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
 
 
-@pytest.mark.parametrize('case', ['right', 'left', 'desktop', 'head-motion', 'tracking', 'stale', 'seat', 'free', 'free-default', 'free-paired',
+@pytest.mark.parametrize('case', ['slow', 'light', 'other-off', 'disabled-hand', 'right', 'left', 'desktop', 'head-motion', 'tracking', 'stale', 'seat', 'free', 'free-default', 'free-paired',
                                  'swap', 'ptt', 'support', 'reload', 'crouch', 'ungripped', 'recenter', 'jump'])
 def test_tracked_melee(case):
     status, output = run(build('openxr_input', generated()), 'melee-' + case)
@@ -93,7 +93,7 @@ def test_two_handed_weapon(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
+@pytest.mark.parametrize('case', ['other-range-off', 'authored-shift', 'range-off', 'range-long', 'raise', 'shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
                                  'reference', 'ptt', 'brace', 'seat', 'ownership', 'no-slot',
                                  'disabled', 'button', 'authored-back', 'authored-left-hip',
                                  'authored-miss', 'authored-moved', 'authored-duplicate', 'authored-invalid'])
