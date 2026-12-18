@@ -4797,6 +4797,7 @@ static void distributed_host_plan_players(
 	static real_point3d origins[MAXIMUM_TRACKED_PLAYERS];
 	static short clusters[MAXIMUM_TRACKED_PLAYERS];
 	static short regions[MAXIMUM_TRACKED_PLAYERS];
+	boolean region_changed[MAXIMUM_TRACKED_PLAYERS];
 	static boolean placed[MAXIMUM_TRACKED_PLAYERS];
 	long machine_indices[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 	short machine_count = distributed_client_machines(machine_indices, HALO_PORT_MAXIMUM_NETWORK_MACHINES);
@@ -4840,6 +4841,8 @@ static void distributed_host_plan_players(
 		struct distributed_unit_state *state = &distributed_host_states[player_index];
 		long unit_index;
 
+		short previous_region = regions[player_index];
+
 		present[player_index] = player != NULL;
 		placed[player_index] = FALSE;
 		regions[player_index] = NONE;
@@ -4858,6 +4861,7 @@ static void distributed_host_plan_players(
 					DATUM_INDEX_NEW(player_index, player->identifier));
 			placed[player_index] = TRUE;
 		}
+		region_changed[player_index] = regions[player_index] != previous_region;
 		changed[player_index] =
 			/* (the predicted bit is its own client's alone) */
 			distributed_sent_units[player_index].flags != (byte)(state->flags & ~FLAG(_distributed_unit_predicted_bit)) ||
@@ -4943,10 +4947,11 @@ static void distributed_host_plan_players(
 			if (independent && placed[player_index] &&
 				!distributed_machine_replication_bsp_matches(machine_index, regions[player_index]))
 			{
-				/* Same stagger as hidden units. Existing unreliable batching
+				/* Send on departure, then stagger like hidden units. Batching
 				 * coalesces entries and preserves checkpoint boundaries. */
 				if (send_locations && !own && !quit[player_index] && regions[player_index] != NONE &&
-					(now + player_index) % HIDDEN_PLAYER_PERIOD_TICKS == 0)
+					(region_changed[player_index] || changed[player_index] ||
+					 (now + player_index) % HIDDEN_PLAYER_PERIOD_TICKS == 0))
 				{
 					struct
 					{

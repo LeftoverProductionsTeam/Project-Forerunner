@@ -812,6 +812,10 @@ static void network_test_log_players(
 			if (network_distributed_remote_position(iterator.datum_index, &bsp, &remote))
 				network_test_append(line, (int)sizeof(line), &length, " player %ld: remote bsp%d (%.3f %.3f %.3f)",
 					(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index), bsp, remote.x, remote.y, remote.z);
+			else if (player->local_player_index == NONE && game_connection() == _game_connection_network_client &&
+				network_regional_independent_bsp_ready())
+				network_test_append(line, (int)sizeof(line), &length, " player %ld: no-unit",
+					(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index));
 			else
 				network_test_append(line, (int)sizeof(line), &length, " player %ld: dead",
 					(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index));
