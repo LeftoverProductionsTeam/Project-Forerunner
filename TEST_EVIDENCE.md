@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Windows OpenGL upload reuse and stick clicks 8e483e6581
+
+Windows64 build, Latest/forerunner.exe and Latest/halo.exe matched SHA-256
+`68e8bf14cff6ca5f477466c3ec712554309653e50dcbb2919cdf1106ac07b4c4`.
+Both click labels and keys were present. Previous/halo.exe and Latest/config.toml
+hashes unchanged. Guarded OpenGL load and simulation checks advanced on
+c0837526, 941c55ae and 4f916e2b with explicit device evidence. Observed
+desktop VRAM delta peaked at 136 MiB. No equivalent FPS comparison.
+
+194 input and settings tests, 14 texture tests and 14 renderer admission
+tests passed. Synthetic checks exercised click assignment, automatic stick
+roles, voice and pause priority, 256 smaller scratch requests reusing one
+buffer, growth, oversize allocation and repeated cleanup. This does not
+establish physical headset comfort, tracking or remote gameplay acceptance.
+
 ## OpenCE texture conversion and curved HUD a49fe4070a
 
 Windows64 build, Latest/forerunner.exe and Latest/halo.exe SHA-256

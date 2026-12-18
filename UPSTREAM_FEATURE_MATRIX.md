@@ -5,6 +5,20 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC upload memory and OpenXR input 8e483e6581
+
+The four default tips remain unchanged. Adapted chestahh's
+[OpenCE upload scratch reuse](https://github.com/OpenCommunityEdition/OpenCE/commit/d16b99f1c7c2d28ef2cfb5bd44f47dc3ff1aa623)
+under AGPL-3.0 in 30687e5b96. The Windows OpenGL MCC path shares a
+conversion buffer within a frame, up to 2048² four-byte pixels. Larger
+uploads use temporary storage. The next frame and map teardown release
+the retained memory. Asynchronous bgfx upload ownership stays unchanged.
+
+Controller aim now reads vr.left_click and vr.right_click alongside the
+face buttons. Auto retains the old behavior based on movement and turn
+roles. Both clicks together pause. A click assigned to voice remains
+reserved while push-to-talk is enabled. Menu navigation is unchanged.
+
 ### Windows texture decoding and HUD a49fe4070a
 
 Checked the same four default tips below. Adapted chestahh's OpenCE
@@ -1082,7 +1096,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `a49fe4070a` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `8e483e6581` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
@@ -1090,7 +1104,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | 6DoF grenade aiming | Set Tracking → Grenade Aim to Free Hand. Local play uses the free hand’s position and direction at release. Network play sends direction through native facing during wind-up and in-hand states. The host retains the native origin. Invalid poses, blocked reach and occupied hands keep normal aim. Network timing needs live validation. |
 | Picture-in-picture scope | Experimental Zoom Window draws one additional native zoomed view into both eyes while in view. It shares the existing desktop target, supports direct and MSAA paths and falls back to native zoom outside the binocular area. The zoom pass keeps weapon artwork and leaves the general HUD to the eyes. Tracking → HUD Depth sets both panel and inset convergence using tracked eye separation. Infinity preserves parallel projection. Eye-to-lens alignment and per-model optics remain open. |
 | Two-handed aiming | Reach the authored grip or support region on eligible long guns. Squeeze the free hand, release and regrip. Tracking also offers toggle grip. |
-| Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
+| Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
 | Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
 | Motion crouching | Enable Physical Crouch to use height change and hysteresis with the native crouch action. |
@@ -1103,8 +1117,8 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
 Use **Settings → Virtual Reality**. **Hands** controls tracked interactions,
 **Tracking** controls gestures, movement, vehicle rates, crosshair and depth,
-and **Buttons** controls bindings, mirror, panel width, zoom inset and melee hand.
-As of `62ec197b46`, Buttons also offers optional zoom smoothing.
+and **Buttons** controls bindings, mirror, panel width, curvature and zoom inset.
+Find Melee Hand in **Hands** and Zoom Smoothing in **Tracking**.
 Save changes on each page. The default controller layout keeps Jump on left
 primary, Switch on left secondary, Use on right primary and Reload on right
 secondary. On Vive wands, click the upper or lower pad for primary or
