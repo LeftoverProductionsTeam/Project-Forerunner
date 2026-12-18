@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Windows64 Aim and Sights 36ac6edffc
+
+Latest forerunner.exe, halo.exe and the development build matched SHA-256
+660c33715345e5879a5b4998a1f71e4f81d182dd98bc12176f068abf07998c3c.
+Verified the new page title, 12 XML bindings and environment keys in the
+installed primary binary. Previous/halo.exe and Latest/config.toml hashes
+unchanged. Guarded desktop Vulkan checks on c0837526, 941c55ae and
+4f916e2b loaded and advanced simulation for about 31 s each. Peak system
+VRAM delta 432 MiB. These checks did not use a headset.
+
+194 OpenXR input and settings tests and 8 configuration tests passed.
+Tests cover mirrored lens offsets, weapon isolation, invalid settings,
+hand-swap distance, independent zoom smoothing and reused key buffers.
+No live headset alignment, multiplayer or sustained frame-time claim.
+
+Windows x64 clang -O2, below normal priority, 750 distinct configuration
+names extracted from the source table. Paired replay of 137 literal lookups
+(94 distinct) from vr_render, xinput_sdl, win32_openxr and d3d8_gl in source
+order. Alternating order, one warmup, median of nine 1000-batch samples.
+6678972687 lookup vs new lookup in the same executable, microseconds per
+batch. Mixed 47.342 to 1.831. One name repeated 137 times 1.079 to 1.368.
+All 750 returned their expected index and an unknown key returned −1.
+The new thread-local cache uses about 3 KiB per thread for this table.
+This synthetic replay measures string lookup only.
+
 ## Windows64 curved panels and crouch threshold 6678972687
 
 Latest forerunner.exe, halo.exe and Windows64 development binary match SHA-256
