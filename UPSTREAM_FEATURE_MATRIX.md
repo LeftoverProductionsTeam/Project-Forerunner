@@ -5,6 +5,29 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### OpenXR panel corners and PC conversion 6678972687
+
+Chupathingy main 9441398246, OpenCE main f723d52350, GoatH1 HEAD
+6a9a51f56e and LivingFray 18603218f have no new changes since 4f653e5411.
+OpenCE testing 3147d9336e had no commits beyond main. Extended the
+existing OpenCE-derived row specialization to three packed color formats
+and two depth conversions. Rejected both YUV experiments after measuring
+higher CPU time. Scalar fallback and pitch bounds remain intact.
+
+Settings → Virtual Reality → Tracking exposes Crouch Drop from 15 to 50 cm
+with Physical Crouch enabled. The existing default stays 35 cm, releasing
+below 28 cm. Menu distance now reaches 3 m and HUD depth reaches 5 m.
+The OpenXR cylinder and per-eye curved readouts account for vertical
+expansion at their corners. Flat panels retain the previous fit.
+
+[LivingFray configuration reference](https://github.com/LivingFray/HaloCEVR/blob/18603218f96e9c31f887c069c1a112fe1edb943a/HaloCEVR/Game.cpp)
+informs behavior only. The feature table below does not establish identical
+options. Remaining differences include physical room movement versus
+capsule movement, per-weapon sight calibration, separate smoothing by zoom
+level, holster and hand-swap distance tuning, per-hand melee thresholds,
+3DoF emulation and a separate in-game UI compositor layer. No OpenVR
+bindings, D3D9 hooks or reference source imported. Physical fit remains open.
+
 ### Windows texture channels and VR menu focus 4f653e5411
 
 Chupathingy 9441398246 includes [Milenko's spinner fix](https://github.com/ChupathingyCE/chupathingyce/commit/1ecfcdf4949cd9020dac1bc07da201242eb3827b)
@@ -1149,7 +1172,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `4f653e5411` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `6678972687` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
@@ -1160,7 +1183,7 @@ code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 | Rebinding and left-handed preset | Choose dominant hand and stick side independently. Buttons assigns each of four physical face buttons and two stick clicks to Jump, Switch, Use, Reload, Melee, Zoom, Crouch, Light, Grenade Type or Off. Grenade Type cycles the selected type without throwing. Menu navigation stays fixed. Triggers and every runtime-specific chord are not independently remappable in game. |
 | Motion melee | Opt in under Hands. Either-hand mode also accepts the free grip. Tracking loss, push-to-talk, bracing and reload suppress competing gestures. Halo resolves the native action from player aim. |
 | Flashlight gesture | With Head Flashlight on, bring the free grip near the visor without touching it, then move it away to rearm. |
-| Motion crouching | Enable Physical Crouch to use height change and hysteresis with the native crouch action. |
+| Motion crouching | Enable Physical Crouch and choose Crouch Drop in Tracking. Rise above the 80% release threshold to stop crouching. |
 | Shoulder holsters | A steady grip near the next carried item's authored back or hip socket requests Halo's normal switch. No extra inventory slots. |
 | Swapping weapons between hands | Enable Switch Hands. Bring grips within 20 cm, release triggers, squeeze the free grip and click its stick. Release all controls to resume. The active hand changes for this session. Pause and voice retain priority. |
 | Detached UI | Menus and Guide-captured panels use an adjustable OpenXR quad or optional cylinder. Native mouse targets support optional controller pointing. Cinematics use the quad. In-game readouts use per-eye sizing, convergence and optional vertex curvature in the eye pass. They do not use an independent compositor layer. |

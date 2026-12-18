@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Windows64 curved panels and crouch threshold 6678972687
+
+Latest forerunner.exe, halo.exe and Windows64 development binary match SHA-256
+37e76c2b8e5fbc8a21ac9c2982c001c7998b4872d4ffe65b4f21940a2dcb6b9d.
+Previous/halo.exe and Latest/config.toml hashes unchanged. Guarded Vulkan
+launch and simulation checks passed c0837526, 941c55ae and 4f916e2b
+(~31 seconds each, observed system VRAM delta up to 613 MiB).
+
+226 focused input, render, settings and texture tests passed after restoring
+four existing row specializations caught by a negative control during edits.
+Synthetic narrow-eye corner checks include the HUD bend and cylinder edge
+projection. Input checks cover 15 cm, invalid setting fallback and release
+hysteresis. No headset visibility, physical crouch or sustained FPS claim.
+
+Same 1024² x64 clang paired method below. Median milliseconds per conversion
+with matching output bytes. Two slower YUV trials excluded from the build.
+
+| Format | Scalar reference | Specialized |
+| --- | ---: | ---: |
+| R6G5B5 | 2.030 | 0.320 |
+| R5G5B5A1 | 3.872 | 0.822 |
+| R4G4B4A4 | 3.756 | 0.869 |
+| D24S8 | 3.817 | 0.494 |
+| D16 | 3.410 | 0.351 |
+
 ## Windows64 menu focus and PC channel conversion 4f653e5411
 
 Latest forerunner.exe and halo.exe matched build/windows64/halo.exe SHA-256
