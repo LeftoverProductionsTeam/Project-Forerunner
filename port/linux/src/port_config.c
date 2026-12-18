@@ -1104,7 +1104,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.aim", _config_string, "\"controller\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"Optional OpenXR aim: \"gamepad\" retains native stick aiming;\n"
 		"\"controller\" uses the dominant-hand aim pose on foot in first person.\n"
-		"\"controller_3dof\" tracks the gun but aims from the native eye using hand rotation and original zoom.\n"
+		"\"controller_3dof\" tracks the gun but aims from the native eye using hand rotation. Zoom Window follows the aim ray.\n"
 		"\"gamepad_3dof\" uses stick aim and rotation-only viewing at native eye height.\n"
 		"Walking follows the headset unless a movement hand is selected.\n"
 		"Turn the dominant hand to aim independently. Gamepad weapons retain\n"

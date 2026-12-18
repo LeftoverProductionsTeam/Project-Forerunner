@@ -1587,6 +1587,17 @@ static void seat_camera(long index, real_point3d *head, struct vr_openxr_frame *
 			frame->eye[eye].position[axis] += stereo.origin[axis] - neutral[axis];
 }
 
+/* Snapshot once for the stereo pair. Direction-only aiming has a
+ * cosmetic hand position, so project the native scope on the shot ray. */
+static real scope_layout(short zoom, boolean *use_lens)
+{
+	*use_lens = FALSE;
+	if (zoom == NONE || !config_boolean("vr.scope_window")) return 0.f;
+	*use_lens = vr_openxr_controller_mode() == _vr_hand_aim && config_boolean("vr.tracked_scope");
+	real scale = (real)config_real("vr.scope_size");
+	return scale >= .75f && scale <= 1.5f ? scale : 1.f;
+}
+
 /* OpenH1 6a9a51f56e vr_scope.c smart-link concept. Render the native
  * camera once before both eyes; leave their OpenXR projections intact.
  * Position the inset on the native aim ray in each asymmetric eye. */
@@ -1598,10 +1609,8 @@ static boolean scope_rect(real_vector3d const *aim, real_vector3d const *forward
 	real l = fov[0], r = fov[1], t = fov[2], b = fov[3];
 	if (!(z > .1f && r > l && t > b && aspect > 0.f)) return FALSE;
 	cross_product3d(forward, up, &right);
-	real scale = (real)config_real("vr.scope_size");
-	real size = width * (scale >= .75f && scale <= 1.5f ? scale : 1.f);
-	rect[2] = size / (r-l);
-	rect[3] = size / (aspect*(t-b));
+	rect[2] = width / (r-l);
+	rect[3] = width / (aspect*(t-b));
 	rect[0] = (dot_product3d(aim, &right)/z+convergence-l)/(r-l) - .5f*rect[2];
 	rect[1] = (t-dot_product3d(aim, up)/z)/(t-b) - .5f*rect[3];
 	return rect[0] >= 0.f && rect[1] >= 0.f && rect[0]+rect[2] <= 1.f && rect[1]+rect[3] <= 1.f;
@@ -1640,20 +1649,19 @@ static void scope_lens_position(char const *name, real_point3d const *hand, real
 }
 
 static boolean tracked_scope_rect(real_point3d const *lens, struct render_camera const *view,
-	float const fov[4], real aspect, float rect[4])
+	float const fov[4], real aspect, real scale, float rect[4])
 {
 	real_vector3d ray;
 	vector_from_points3d(&view->position, lens, &ray);
 	real depth = dot_product3d(&ray, &view->forward) * METRES_PER_WORLD_UNIT;
 	if (!(depth >= .20f && depth <= 1.5f) || !(normalize3d(&ray) > 0.f)) return FALSE;
 	/* The physical eyes already supply disparity. */
-	return scope_rect(&ray, &view->forward, &view->up, fov, aspect, 0.f, .16f / depth, rect);
+	return scope_rect(&ray, &view->forward, &view->up, fov, aspect, 0.f, .16f * scale / depth, rect);
 }
 
 static boolean tracked_scope_lens(real_point3d *lens)
 {
-	if (!stereo.weapon_camera_valid || !stereo.weapon_tracking_required || !stereo.aim_synced ||
-		!config_boolean("vr.tracked_scope")) return FALSE;
+	if (!stereo.weapon_camera_valid || !stereo.weapon_tracking_required || !stereo.aim_synced) return FALSE;
 	struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(stereo.aim_unit, _object_mask_biped);
 	if (!unit || !VALID_INDEX(unit->unit.current_weapon_index, MAXIMUM_WEAPONS_PER_UNIT)) return FALSE;
 	struct object_datum *weapon = object_try_and_get_and_verify_type(
@@ -1759,15 +1767,21 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		prepare_weapon_camera(&base, &frame);
 	}
 	stereo.readouts = hud_size >= 0.f;
-	stereo.inset = rider == NONE && windows[0].local_player_index == 0 && !cinematic &&
+	boolean use_lens = FALSE;
+	real scale = 0.f, aspect = 0.f;
+	if (rider == NONE && windows[0].local_player_index == 0 && !cinematic &&
 		director_get_perspective(0) == _director_perspective_first_person &&
-		player_control_get_zoom_level(0) != NONE && config_boolean("vr.scope_window") &&
-		vr_openxr_controller_mode() != _vr_direction_aim &&
-		base.viewport_bounds.y1 > base.viewport_bounds.y0;
+		base.viewport_bounds.y1 > base.viewport_bounds.y0 && base.viewport_bounds.x1 > base.viewport_bounds.x0)
+		scale = scope_layout(player_control_get_zoom_level(0), &use_lens);
+	stereo.inset = scale > 0.f;
 	if (stereo.inset)
+	{
 		stereo.scope = windows[0];
+		aspect = (real)(base.viewport_bounds.x1-base.viewport_bounds.x0) /
+			(base.viewport_bounds.y1-base.viewport_bounds.y0);
+	}
 	real_point3d lens;
-	boolean tracked = stereo.inset && tracked_scope_lens(&lens);
+	boolean tracked = use_lens && tracked_scope_lens(&lens);
 	seat_camera(rider, &base.position, &frame);
 	for (eye = 0; eye < 2; eye++)
 	{
@@ -1779,11 +1793,9 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		if (stereo.inset)
 		{
 			struct render_camera const *view = &stereo.windows[eye * 2].render_camera;
-			real aspect = (real)(base.viewport_bounds.x1-base.viewport_bounds.x0) /
-				(base.viewport_bounds.y1-base.viewport_bounds.y0);
-			stereo.inset = tracked ? tracked_scope_rect(&lens, view, fov[eye], aspect, stereo.scope_rect[eye]) :
+			stereo.inset = tracked ? tracked_scope_rect(&lens, view, fov[eye], aspect, scale, stereo.scope_rect[eye]) :
 				scope_rect(&base.forward, &view->forward, &view->up, fov[eye], aspect,
-					eye ? -convergence : convergence, .60f, stereo.scope_rect[eye]);
+					eye ? -convergence : convergence, .60f * scale, stereo.scope_rect[eye]);
 		}
 	}
 	stereo.active = TRUE;

@@ -22,9 +22,11 @@ static char const *movement="head",*melee_hand="dominant";
 static int openxr_exchanged;
 static int SDL_GetAtomicInt(int *v){return *v;}
 static void SDL_SetAtomicInt(int *v,int x){*v=x;}
-static int menu_pointer;
+static int menu_pointer,window_enabled,lens_enabled,scale_reads;
 static int config_boolean(char const *name)
 {
+ if(!strcmp(name,"vr.scope_window"))return window_enabled;
+ if(!strcmp(name,"vr.tracked_scope"))return lens_enabled;
  if(!strcmp(name,"vr.menu_pointer"))return menu_pointer;
  if(!strcmp(name,"vr.melee_gesture"))return melee_enabled;
  if(!strcmp(name,"vr.hand_swap"))return exchange;
@@ -227,7 +229,7 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
  if(!strcmp(name,"vr.hand_move_angle"))return hand_move_angle;
  if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
- if(!strcmp(name,"vr.scope_size"))return scope_size;
+ if(!strcmp(name,"vr.scope_size")){scale_reads++;return scope_size;}
  if(!strcmp(name,"vr.hud_distance"))return panel_depth;
  if(!strcmp(name,"vr.vehicle_yaw"))return .75;
  if(!strcmp(name,"vr.vehicle_pitch"))return 1.5;
@@ -946,7 +948,20 @@ int main(int argc, char **argv)
   CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,.60f,box)&&fabsf(box[0]+box[2]*.5f-.5f)<.0001f&&
    fabsf(box[2]/box[3]-1.6f)<.0001f,"scope projection or aspect");
   float original=box[2];scope_size=1.5;
-  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,.60f,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
+  boolean lens_requested=TRUE;
+  CHECK(!scope_layout(0,&lens_requested)&&!lens_requested,"disabled inset");
+  window_enabled=lens_enabled=1;
+  CHECK(!scope_layout(NONE,&lens_requested)&&!scale_reads,"unzoomed layout work");
+  aim_mode="controller_3dof";
+  float pair_scale=scope_layout(0,&lens_requested);
+  CHECK(!lens_requested&&pair_scale==1.5f,"direction scope followed cosmetic hand");
+  for(int i=0;i<2;i++)
+   CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,i?-.02f:.02f,.60f*pair_scale,box),"missing eye");
+  CHECK(scale_reads==1,"duplicate stereo scale read");
+  aim_mode="controller";scope_size=NAN;
+  CHECK(scope_layout(1,&lens_requested)==1.f&&lens_requested,"tracked lens fallback");
+  scope_size=1.5;
+  CHECK(scope_rect(&gaze,&gaze,&up,symmetric,1.6f,0.f,.60f*pair_scale,box)&&fabsf(box[2]-1.5f*original)<.0001f,"scope size ignored");
   CHECK(!scope_rect(&side,&gaze,&up,symmetric,1.6f,0.f,.60f,box),"offscreen scope clamped into view");
   {
    real_point3d hand={.4f/METRES_PER_WORLD_UNIT,0,0},lens,mirror;
@@ -955,14 +970,14 @@ int main(int argc, char **argv)
    scope_lens_position("sniper rifle",&hand,&gaze,&up,FALSE,&lens);
    CHECK(fabsf(lens.x*METRES_PER_WORLD_UNIT-.50f)<.001f,"sniper lens offset");
    view.position.y=.032f/METRES_PER_WORLD_UNIT;
-   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,l),"left lens");
+   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,1.f,l),"left lens");
    view.position.y=-view.position.y;
-   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,r),"right lens");
+   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,1.f,r),"right lens");
    CHECK(l[0]>r[0]&&fabsf((l[0]-r[0])*2*symmetric[1]-.128f)<.0001f&&l[1]==r[1],"lens disparity");
    lens.x*=2.f;
-   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,r)&&fabsf(2*r[2]-l[2])<.0001f,"lens size at distance");
+   CHECK(tracked_scope_rect(&lens,&view,symmetric,1.6f,1.f,r)&&fabsf(2*r[2]-l[2])<.0001f,"lens size at distance");
    lens.x=0;
-   CHECK(!tracked_scope_rect(&lens,&view,symmetric,1.6f,r),"lens behind near limit");
+   CHECK(!tracked_scope_rect(&lens,&view,symmetric,1.6f,1.f,r),"lens behind near limit");
    scope_lens_position("rocket launcher",&hand,&gaze,&up,FALSE,&lens);
    scope_lens_position("rocket launcher",&hand,&gaze,&up,TRUE,&mirror);
    CHECK(lens.y!=0&&lens.y==-mirror.y,"left-hand launcher");
