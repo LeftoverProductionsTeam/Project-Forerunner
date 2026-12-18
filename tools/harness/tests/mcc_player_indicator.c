@@ -60,6 +60,17 @@ static void interface_draw_bitmap(struct bitmap_data const *b, point2d const *po
 
 /* (port, this fork: what the fork's code calls that OpenCE's does not) */
 #define hud_player_name_in_sight_this_tick(player_index, unit_index, head) TRUE
+#define NONE (-1)
+#define MAXIMUM_RENDERED_NEIGHBORS 2
+static int advertised = 0;
+static int network_distributed_remote_position(long player, short *bsp, real_point3d *point)
+{
+    *point = (real_point3d){0};
+    *bsp = 3;
+    return advertised;
+}
+static short visible = NONE;
+static short structure_render_neighbor_bsp(short slot) { return slot ? visible : NONE; }
 #include "under_test.inc"
 
 static void check_family(int is_mcc, unsigned short flags, real expected)
@@ -78,7 +89,20 @@ static void check_family(int is_mcc, unsigned short flags, real expected)
 int main(int argc, char **argv)
 {
     render.frustum.z_far=1000;
-    if (!strcmp(argv[1], "plain")) check_family(TRUE, 0, 0.5f);
+    if (!strcmp(argv[1], "region")) {
+        test_player.unit_index = NONE;
+        visible = 3;
+        hud_draw_friendly_indicator(0);
+        CHECK(!drawn_width, "absent remote state drew a marker");
+        advertised = 1;
+        visible = 1;
+        hud_draw_friendly_indicator(0);
+        CHECK(!drawn_width, "unrendered region drew a marker");
+        visible = 3;
+        hud_draw_friendly_indicator(0);
+        CHECK(drawn_width, "visible neighboring teammate lost marker");
+    }
+    else if (!strcmp(argv[1], "plain")) check_family(TRUE, 0, 0.5f);
     else if (!strcmp(argv[1], "half")) check_family(TRUE, 0x10, 0.25f);
     else if (!strcmp(argv[1], "highres")) check_family(TRUE, 0x80, 0.25f);
     else {

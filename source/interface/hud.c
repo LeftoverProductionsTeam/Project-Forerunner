@@ -112,6 +112,7 @@ symbols in this file:
 #include "render/render_camera_projection.h"
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
+#include "structures/structure_render.h"
 #include "scenario/scenario_definitions.h"
 #include "sound/game_sound.h"
 #include "tag_files/tag_files.h"
@@ -1029,6 +1030,8 @@ void hud_autosave(
 	return;
 }
 
+boolean network_distributed_remote_position(long player_index, short *bsp, real_point3d *position);
+
 static void hud_draw_friendly_indicator(
 	long player_index)
 {
@@ -1042,9 +1045,21 @@ static void hud_draw_friendly_indicator(
 	real depth_factor;
 	real fade;
 
-	unit_get_head_position(
-		player->unit_index,
-		&head_position);
+	if (player->unit_index != NONE)
+		unit_get_head_position(player->unit_index, &head_position);
+	else
+	{
+		short bsp, slot;
+		/* Only draw teammates in an adjacent region already in this
+		 * viewport. Never stream a map or attach a unit for a marker. */
+		if (!network_distributed_remote_position(player_index, &bsp, &head_position))
+			return;
+		for (slot = 0; slot < MAXIMUM_RENDERED_NEIGHBORS; ++slot)
+			if (structure_render_neighbor_bsp(slot) == bsp)
+				break;
+		if (slot == MAXIMUM_RENDERED_NEIGHBORS)
+			return;
+	}
 	head_position.z += 0.30000001f;
 	matrix4x3_transform_point(
 		&render.frustum.world_to_view,
@@ -1114,8 +1129,7 @@ static void hud_draw_players(
 		while ((player = data_iterator_next(&iterator)) != NULL)
 		{
 			if (player_index != iterator.datum_index &&
-				team_index == player->team_index &&
-				player->unit_index != NONE)
+				team_index == player->team_index && !player->quit_out_of_game)
 			{
 				/* port: never write past the buffer, whatever the player
 				data holds (the original had no bound, safe at 16 players) */

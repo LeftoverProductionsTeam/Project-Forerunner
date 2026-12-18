@@ -63,6 +63,7 @@ def test_native_discovery_without_game_data(runtime):
         }
         feature = "maps.mcc13_tag_space_64m.v1"
         assert {feature, "maps.mcc13_sky_slots_16.v1"} <= set(reply["native_features"])
+        assert "playtest.regional_positions.v1" in reply["native_features"]
         assert targets[13] == {
             "cache_version": 13, "tag_space_bytes": 64 * 1024 * 1024, "max_netgame_flags": 4096,
             "max_player_starts": 1536, "max_netgame_equipment": 1024, "max_sky_references": 16,
@@ -245,6 +246,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements.keys() <= set(features["native_features"])
     assert requirements["extraction.regional_pools.v2"]["scope"] == "regional_extraction"
     assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
+    assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
     outputs = catalog["custom_mode"]["conquest_outputs"]
     assert outputs["progress_requires"] == "mode.conquest_progress.v1"
     assert requirements[outputs["lock_requires"]]["scope"] == "multiplayer"

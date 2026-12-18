@@ -2739,6 +2739,14 @@ static void test_wire(void)
 	CHECK(delta_wire_read_hello(data + 12, size - 13, &hello_back) && hello_back.regional_protocol == 0);
 	data[size - 8] = 'X';
 	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.regional_protocol == 0);
+	CHECK(!hello_back.regional_positions);
+	hello.regional_positions = 1;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.regional_positions);
+	CHECK(delta_wire_read_hello(data + 12, size - 13, &hello_back) && !hello_back.regional_positions &&
+		hello_back.regional_protocol == 1);
+	data[size - 1] ^= 1;
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && !hello_back.regional_positions);
 	welcome.regional_protocol = 1;
 	size = delta_wire_write_welcome(data, 5, &welcome);
 	CHECK(delta_wire_read_welcome(data + 12, size - 12, &welcome_back) && welcome_back.regional_protocol == 1);

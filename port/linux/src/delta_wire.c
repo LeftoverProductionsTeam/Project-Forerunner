@@ -191,6 +191,10 @@ int delta_platform_policy_coop(int platform)
 enum { DELTA_REGIONAL_TRAILER_BYTES = 8 };
 #define DELTA_REGIONAL_TRAILER_TAG 0x53425246u /* FRBS, little-endian */
 
+/* Optional client receive capability after FRBS. Older hosts stop at
+ * the unchanged eight-byte regional trailer. */
+#define DELTA_POSITION_TAG 0x31505246u /* FRP1 */
+
 static delta_u32 read_regional_protocol(const unsigned char *data, int size)
 {
 	if (size >= DELTA_REGIONAL_TRAILER_BYTES && read_u32(data) == DELTA_REGIONAL_TRAILER_TAG)
@@ -225,6 +229,9 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 	read_text(payload + DELTA_WIRE_HELLO_SIZE, length, hello->build);
 	length += DELTA_WIRE_HELLO_SIZE;
 	hello->regional_protocol = read_regional_protocol(payload + length, size - length);
+	hello->regional_positions = hello->regional_protocol == 1 &&
+		size - length >= DELTA_REGIONAL_TRAILER_BYTES + 4 &&
+		read_u32(payload + length + DELTA_REGIONAL_TRAILER_BYTES) == DELTA_POSITION_TAG;
 	return 1;
 }
 
@@ -242,6 +249,11 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	write_text(payload + DELTA_WIRE_HELLO_SIZE, hello->build, length);
 	length += DELTA_WIRE_HELLO_SIZE;
 	length += write_regional_protocol(payload + length, hello->regional_protocol);
+	if (hello->regional_protocol == 1 && hello->regional_positions)
+	{
+		write_u32(payload + length, DELTA_POSITION_TAG);
+		length += 4;
+	}
 	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_hello, length, session);
 	return DELTA_WIRE_HEADER_SIZE + length;
 }

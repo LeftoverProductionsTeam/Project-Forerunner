@@ -117,6 +117,7 @@ def generated(fault=None):
     # (port, this fork: the players whose unit state was heard, and network_rules.c's
     # rule for a machine's full snapshot)
     code = re.search(r"^static boolean distributed_unit_heard\[.*$", distributed, re.M).group(0) + "\n"
+    code += "static struct {long player, host_tick;} distributed_locations[MAXIMUM_TRACKED_PLAYERS];\n"
     code += "#include <stdint.h>\n" + function(read("port/linux/game/network_rules.c"), "network_rules_snapshot_due") + "\n"
     code += "\n".join(function(distributed, name) for name in (
         "distributed_object_index_valid", "distributed_real_valid", "distributed_point_valid",

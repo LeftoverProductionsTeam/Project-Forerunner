@@ -195,6 +195,7 @@ void platform_log(char const *format, ...);
 void damage_kill_object_for_player(long object_index, long player_index);
 /* network_distributed.c's */
 void network_distributed_statistics(long *sent, long *received, long *corrections);
+boolean network_distributed_remote_position(long player_index, short *bsp, real_point3d *position);
 void network_distributed_divergence(long *samples, long *apart, real *mean, real *largest);
 long distributed_latest_host_time(void);
 void network_distributed_item_statistics(long *creates, long *deletes, long *failures, long *removed);
@@ -806,8 +807,14 @@ static void network_test_log_players(
 		}
 		else
 		{
-			network_test_append(line, (int)sizeof(line), &length, " player %ld: dead",
-				(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index));
+			short bsp;
+			real_point3d remote;
+			if (network_distributed_remote_position(iterator.datum_index, &bsp, &remote))
+				network_test_append(line, (int)sizeof(line), &length, " player %ld: remote bsp%d (%.3f %.3f %.3f)",
+					(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index), bsp, remote.x, remote.y, remote.z);
+			else
+				network_test_append(line, (int)sizeof(line), &length, " player %ld: dead",
+					(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index));
 		}
 		if (network_test.actors_interval > 0.0f && player->unit_index == NONE &&
 			player->local_player_index >= 0 && player->local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS)

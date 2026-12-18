@@ -16,7 +16,7 @@ def execute(source, case):
     return run(build("mcc_player_indicator", (("under_test.inc", source),)), case)
 
 
-@pytest.mark.parametrize("case", ["plain", "half", "highres", "transitions"])
+@pytest.mark.parametrize("case", ["plain", "half", "highres", "transitions", "region"])
 def test_indicator_and_name_units(case):
     status, output = execute(code(), case)
     assert status == 0, output

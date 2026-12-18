@@ -552,6 +552,19 @@ struct distributed_player_statistics
 typedef char distributed_player_statistics_size_assert[
 	sizeof(struct distributed_player_statistics) == 4 + sizeof(struct game_statistics) ? 1 : -1];
 
+/* Position only. Never allocate a foreign-BSP unit, seat or collider. */
+struct distributed_regional_position
+{
+	short slot, bsp;
+	real_point3d position;
+};
+static struct
+{
+	long player, host_tick, received;
+	short bsp;
+	real_point3d position;
+} distributed_locations[MAXIMUM_TRACKED_PLAYERS];
+
 struct distributed_statistics_message
 {
 	struct distributed_message_header header;
@@ -4135,6 +4148,24 @@ static void distributed_unit_release_others(
 	}
 }
 
+boolean network_distributed_remote_position(long player_index, short *bsp, real_point3d *position)
+{
+	short slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	struct player_datum *player = distributed_player(slot);
+
+	if (!VALID_INDEX(slot, MAXIMUM_TRACKED_PLAYERS) || !player ||
+		player->local_player_index != NONE || player->quit_out_of_game ||
+		player->unit_index != NONE || !network_regional_independent_bsp_ready() ||
+		distributed_locations[slot].player != player_index ||
+		distributed_locations[slot].bsp == global_structure_bsp_index_get() ||
+		(unsigned long)game_time_get() - (unsigned long)distributed_locations[slot].received >
+			3 * HIDDEN_PLAYER_PERIOD_TICKS)
+		return FALSE;
+	*bsp = distributed_locations[slot].bsp;
+	*position = distributed_locations[slot].position;
+	return TRUE;
+}
+
 static void distributed_handle_unit_state(
 	long host_time,
 	struct distributed_unit_state const *state)
@@ -4148,6 +4179,12 @@ static void distributed_handle_unit_state(
 	if (!player)
 		return;
 	player_index = DATUM_INDEX_NEW(state->player_index, player->identifier);
+	if ((unsigned)state->player_index < MAXIMUM_TRACKED_PLAYERS &&
+		host_time >= distributed_locations[state->player_index].host_tick)
+	{
+		distributed_locations[state->player_index].player = NONE;
+		distributed_locations[state->player_index].host_tick = host_time;
+	}
 	local = player->local_player_index != NONE;
 	if (state->player_index < MAXIMUM_TRACKED_PLAYERS && TEST_FLAG(state->flags, _distributed_unit_placed_bit))
 		distributed_unit_heard[state->player_index] = TRUE;
@@ -4843,6 +4880,9 @@ static void distributed_host_plan_players(
 		long machine_index = machine_indices[machine_number];
 		long *player_list = machine_get_player_list(machine_index);
 		short recipient_bsp = independent ? distributed_machine_replication_bsp(machine_index) : foreground_bsp;
+		extern int delta_peer_game_accepts_regional_positions(int machine);
+		boolean send_locations = independent && delta_peer_game_accepts_regional_positions(machine_index) &&
+			distributed_machine_replication_bsp_acknowledged(machine_index);
 		struct structure_bsp const *structure_bsp = recipient_bsp == foreground_bsp ? foreground :
 			scenario_structure_bsp_preview(recipient_bsp, FALSE);
 		short cluster_count = structure_bsp ? (short)structure_bsp->clusters.count : 0;
@@ -4903,6 +4943,22 @@ static void distributed_host_plan_players(
 			if (independent && placed[player_index] &&
 				!distributed_machine_replication_bsp_matches(machine_index, regions[player_index]))
 			{
+				/* Same stagger as hidden units. Existing unreliable batching
+				 * coalesces entries and preserves checkpoint boundaries. */
+				if (send_locations && !own && !quit[player_index] && regions[player_index] != NONE &&
+					(now + player_index) % HIDDEN_PLAYER_PERIOD_TICKS == 0)
+				{
+					struct
+					{
+						struct distributed_message_header header;
+						struct distributed_regional_position entry;
+					} message;
+					message.entry.slot = player_index;
+					message.entry.bsp = regions[player_index];
+					message.entry.position = origins[player_index];
+					distributed_send_to_machine(machine_index, &message, _distributed_message_regional_positions,
+						1, (word)sizeof(message));
+				}
 				distributed_seen[machine_index][player_index] = FALSE;
 				continue;
 			}
@@ -5425,7 +5481,8 @@ typedef char distributed_kinds_known_assert[_distributed_message_votekick == _di
 	_distributed_message_mcc_game_speed + 3 == _distributed_message_mcc_share_request &&
 	_distributed_message_vehicle_riding_map + 1 == _distributed_message_forge_rotate &&
 	_distributed_message_forge_rotate + 1 == _distributed_message_forge_edit &&
-	_distributed_message_forge_edit + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
+	_distributed_message_forge_edit + 1 == _distributed_message_regional_positions &&
+	_distributed_message_regional_positions + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
 
 /* a message of a kind this build does not know, from the host (machine_index
 NONE) or a client: dropped, as ever. A kind the layout of the sender's
@@ -5867,6 +5924,7 @@ static void distributed_reset_checkpoint_state(boolean reset_received_times)
 	distributed_last_sent_time = NONE;
 	csmemset(distributed_forge_guests, 0, sizeof(distributed_forge_guests));
 	csmemset(distributed_deaths, 0, sizeof(distributed_deaths));
+	csmemset(distributed_locations, NONE, sizeof(distributed_locations));
 	csmemset(distributed_seat_disagreements, 0, sizeof(distributed_seat_disagreements));
 	csmemset(distributed_predictions, 0, sizeof(distributed_predictions));
 	csmemset(distributed_accepted, 0, sizeof(distributed_accepted));
@@ -6254,6 +6312,7 @@ static boolean distributed_message_stale(
 	{
 	case _distributed_message_player_prediction:
 	case _distributed_message_unit_states:
+	case _distributed_message_regional_positions:
 	case _distributed_message_player_statistics:
 	case _distributed_message_inventories:
 	case _distributed_message_object_states:
@@ -7870,6 +7929,7 @@ static word distributed_kind_entry_size(
 	case _distributed_message_player_prediction:
 	case _distributed_message_unit_states: size = DISTRIBUTED_UNIT_STATE_MINIMUM_SIZE; break;
 	case _distributed_message_player_statistics: size = sizeof(struct distributed_player_statistics); break;
+	case _distributed_message_regional_positions: size = sizeof(struct distributed_regional_position); break;
 	case _distributed_message_pings: size = sizeof(struct distributed_player_ping); break;
 	case _distributed_message_mcc_grenades: size = mcc_network_inventory_entry_size(); break;
 	case _distributed_message_mcc_campaign: size = mcc_network_campaign_entry_size(); break;
@@ -8040,6 +8100,7 @@ static void distributed_handle_message(
 	case _distributed_message_player_prediction:
 	case _distributed_message_unit_states: entry_size = DISTRIBUTED_UNIT_STATE_MINIMUM_SIZE; break;
 	case _distributed_message_player_statistics: entry_size = sizeof(struct distributed_player_statistics); break;
+	case _distributed_message_regional_positions: entry_size = sizeof(struct distributed_regional_position); break;
 	case _distributed_message_pings: entry_size = sizeof(struct distributed_player_ping); break;
 	case _distributed_message_mcc_grenades: entry_size = mcc_network_inventory_entry_size(); break;
 	case _distributed_message_mcc_campaign: entry_size = mcc_network_campaign_entry_size(); break;
@@ -8321,6 +8382,33 @@ static void distributed_handle_message(
 		network_chat_handle_config(entries, !network_connection_last_read_was_unreliable());
 		break;
 #endif
+	case _distributed_message_regional_positions:
+		if (machine_index != NONE || !network_regional_independent_bsp_ready() ||
+			!distributed_can_apply_bsp_snapshot(header.game_time))
+			break;
+		for (index = 0; index < header.count; index++)
+		{
+			struct distributed_regional_position entry;
+			struct player_datum *remote;
+			short slot;
+			csmemcpy(&entry, (byte const *)entries + index * sizeof(entry), sizeof(entry));
+			slot = entry.slot;
+			if (!VALID_INDEX(slot, MAXIMUM_TRACKED_PLAYERS) ||
+				!VALID_INDEX(entry.bsp, global_scenario_get()->structure_bsp_references.count) ||
+				entry.bsp == global_structure_bsp_index_get() ||
+				!distributed_point_valid(&entry.position, UNIT_WORLD_BOUND) ||
+				header.game_time <= distributed_locations[slot].host_tick)
+				continue;
+			remote = distributed_player(slot);
+			if (!remote || remote->local_player_index != NONE || remote->quit_out_of_game)
+				continue;
+			distributed_locations[slot].player = DATUM_INDEX_NEW(slot, remote->identifier);
+			distributed_locations[slot].host_tick = header.game_time;
+			distributed_locations[slot].received = game_time_get();
+			distributed_locations[slot].bsp = entry.bsp;
+			distributed_locations[slot].position = entry.position;
+		}
+		break;
 	case _distributed_message_player_statistics:
 	{
 		/* the host's count of kills, deaths, ... */
@@ -8640,6 +8728,7 @@ static void distributed_checkpoint_reset(
 		distributed_sender_times[sender] = NONE;
 	}
 	csmemset(distributed_deaths, 0, sizeof(distributed_deaths));
+	csmemset(distributed_locations, NONE, sizeof(distributed_locations));
 	csmemset(distributed_seat_disagreements, 0, sizeof(distributed_seat_disagreements));
 	csmemset(distributed_predictions, 0, sizeof(distributed_predictions));
 	csmemset(distributed_accepted, 0, sizeof(distributed_accepted));
@@ -8880,6 +8969,17 @@ static boolean distributed_wire_entries(
 
 	switch (type)
 	{
+	case _distributed_message_regional_positions:
+		for (index = 0; index < count && (index + 1) * (long)sizeof(struct distributed_regional_position) <= size; index++)
+		{
+			struct distributed_regional_position *entry = (struct distributed_regional_position *)entries + index;
+			WIRE_SWAP_FIELD(entry, struct distributed_regional_position, slot, sizeof(short));
+			WIRE_SWAP_FIELD(entry, struct distributed_regional_position, bsp, sizeof(short));
+			WIRE_SWAP_FIELD(entry, struct distributed_regional_position, position.x, sizeof(real));
+			WIRE_SWAP_FIELD(entry, struct distributed_regional_position, position.y, sizeof(real));
+			WIRE_SWAP_FIELD(entry, struct distributed_regional_position, position.z, sizeof(real));
+		}
+		break;
 	case _distributed_message_player_statistics:
 	{
 		struct distributed_player_statistics *players = (struct distributed_player_statistics *)entries;

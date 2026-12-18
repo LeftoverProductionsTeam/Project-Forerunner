@@ -44,6 +44,7 @@ typedef float real;
 #define _game_connection_network_server 2
 #define _error_silent 0
 struct distributed_player_statistics {byte data;};
+struct distributed_regional_position {byte data[16];};
 struct distributed_player_ping {byte data;};
 struct distributed_structure_bsp {byte data;};
 struct distributed_pickup {byte data;};
@@ -343,6 +344,7 @@ def test_snapshot_completion_retires_predictions_but_keeps_receive_history(tmp_p
 #define MAXIMUM_LOCAL_PLAYERS 2
 #define OWN_POSITION_TICKS 4
 static long distributed_last_sent_time;
+static long distributed_locations[MAXIMUM_TRACKED_PLAYERS];
 static struct {boolean valid;long dead_since;} distributed_deaths[2];
 static int distributed_seat_disagreements[2];
 static int distributed_forge_guests[HALO_PORT_MAXIMUM_NETWORK_MACHINES];

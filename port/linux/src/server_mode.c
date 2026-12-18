@@ -242,6 +242,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "extraction.regional_pools.v2");
 	server_json_string(&json, NULL, "extraction.supply.v1");
 	server_json_string(&json, NULL, "playtest.regional_transition_log.v1");
+	server_json_string(&json, NULL, "playtest.regional_positions.v1");
 #endif
 #if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
 	server_json_string(&json, NULL, "forge.hmv_local_devices.v1");
@@ -359,6 +360,13 @@ static void print_spark_authoring(void)
 	spark_requirement(&json, "extraction.regional_pools.v2", "regional_extraction");
 	spark_requirement(&json, "extraction.supply.v1", "regional_extraction");
 	server_json_array_end(&json);
+	#if HALO_MCC && defined(HALO_64BIT)
+	server_json_object_begin(&json, "regional_positions");
+	server_json_string(&json, "requires", "playtest.regional_positions.v1");
+	server_json_string(&json, "activation", "Independent regional room v1, acknowledged BSP and receiver FRP1. Automatic, no map flag.");
+	server_json_string(&json, "limits", "Host position every six ticks, expires after 18 ticks. Friendly indicators only for rendered neighbors. No foreign physics or hit authority.");
+	server_json_object_end(&json);
+#endif
 	server_json_object_begin(&json, "custom_mode");
 	server_json_string(&json, "requires", "mode.identity.v1");
 	server_json_string(&json, "mode", "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$");

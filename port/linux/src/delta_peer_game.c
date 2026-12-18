@@ -1573,6 +1573,14 @@ int delta_peer_game_offers_independent_bsp(void)
 	return delta_game.ready && delta_game.peer.local.regional_protocol == 1;
 }
 
+int delta_peer_game_accepts_regional_positions(int machine)
+{
+	return delta_game.ready && delta_game.role == _role_host &&
+		machine >= 0 && machine < DELTA_PEER_MAXIMUM_MACHINES &&
+		delta_game.peer.peers[machine].used &&
+		delta_game.peer.peers[machine].hello.regional_positions;
+}
+
 int delta_peer_game_room_independent_bsp(void)
 {
 	/* A room selects revision 1 only when every machine offers it. */

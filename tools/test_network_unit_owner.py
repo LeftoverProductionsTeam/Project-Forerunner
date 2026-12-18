@@ -50,6 +50,9 @@ struct data_iterator { int next; long datum_index; };
 static struct player_datum players[3];
 static struct unit_datum units[4];
 static void *player_data = players;
+/* Team and infection rules run after attachment in the full game. */
+static void network_player_reconcile_coop_team(long index) { (void)index; }
+static void infection_reconcile_player(long index) { (void)index; }
 static struct player_datum *player_get(long index) { return &players[index]; }
 static struct unit_datum *unit_get(long index)
 {

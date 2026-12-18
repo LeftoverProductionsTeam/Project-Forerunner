@@ -685,6 +685,7 @@ struct delta_wire_hello
 	struct delta_platform_key key;
 	char build[DELTA_WIRE_BUILD_SIZE + 1];
 	delta_u32 regional_protocol;
+	int regional_positions;
 };
 
 struct delta_wire_welcome

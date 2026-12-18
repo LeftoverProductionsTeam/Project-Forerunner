@@ -31,7 +31,7 @@ def test_votes_played_never_noted():
     assert "_distributed_message_map_vote_choice + 1 == _distributed_message_checkpoint" in text
     assert "_distributed_message_vehicle_riding_map + 1 == _distributed_message_forge_rotate" in text
     assert "_distributed_message_forge_rotate + 1 == _distributed_message_forge_edit" in text
-    assert "_distributed_message_forge_edit + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES" in text
+    assert "_distributed_message_regional_positions + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES" in text
     assert "_distributed_message_votekick == _distributed_message_coop_device_states + 1" in text
     # (ChupathingyCE's static distributed_handle_message, which the public one
     # calls, since the merge of its 38aae92ee)
