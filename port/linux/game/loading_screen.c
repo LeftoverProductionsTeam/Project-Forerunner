@@ -46,8 +46,8 @@ texture coordinates 3 to 637 across and 0 to 480 down (draw_fade_layer) */
 
 static struct
 {
-	unsigned char frame[LOADING_SCREEN_HEIGHT][LOADING_SCREEN_WIDTH][4];
-	unsigned char last[LOADING_SCREEN_HEIGHT][LOADING_SCREEN_WIDTH][4];
+	unsigned char frame[2][LOADING_SCREEN_HEIGHT][LOADING_SCREEN_WIDTH][4];
+	int current;
 	unsigned long stepped_at;
 	boolean stepped;
 } loading_screen;
@@ -109,32 +109,21 @@ static float loading_screen_sample(
 	return top + (bottom - top) * fy;
 }
 
-/* a channel of the last frame, filtered */
-static float loading_screen_last(
-	float u,
-	float v,
-	int channel)
+/* The fade and picture each use one bilinear footprint for all RGB
+   channels. Keep the original floating-point interpolation order. */
+struct loading_screen_column
 {
-	long x, y;
-	float fx, fy;
-	float top, bottom;
-
-	loading_screen_texel(u, LOADING_SCREEN_WIDTH, &x, &fx);
-	loading_screen_texel(v, LOADING_SCREEN_HEIGHT, &y, &fy);
-	top = loading_screen.last[y][x][channel] +
-		((float)loading_screen.last[y][x + 1][channel] - loading_screen.last[y][x][channel]) * fx;
-	bottom = loading_screen.last[y + 1][x][channel] +
-		((float)loading_screen.last[y + 1][x + 1][channel] - loading_screen.last[y + 1][x][channel]) * fx;
-
-	return top + (bottom - top) * fy;
-}
+	long fade, picture;
+	float fade_fraction, picture_fraction;
+};
 
 /* ---------- public code */
 
 void loading_screen_reset(
 	void)
 {
-	csmemset(loading_screen.frame, 0, sizeof(loading_screen.frame));
+	loading_screen.current = 0;
+	csmemset(loading_screen.frame[0], 0, sizeof(loading_screen.frame[0]));
 	loading_screen.stepped = FALSE;
 }
 
@@ -146,7 +135,7 @@ boolean loading_screen_step_due(
 	if (loading_screen.stepped && now - loading_screen.stepped_at < LOADING_SCREEN_STEP_MILLISECONDS)
 	{
 		/* (the same picture again) */
-		halo_draw_picture(&loading_screen.frame[0][0][0], LOADING_SCREEN_WIDTH, LOADING_SCREEN_HEIGHT);
+		halo_draw_picture(&loading_screen.frame[loading_screen.current][0][0][0], LOADING_SCREEN_WIDTH, LOADING_SCREEN_HEIGHT);
 		return FALSE;
 	}
 	loading_screen.stepped_at = now;
@@ -171,7 +160,25 @@ void loading_screen_draw(
 	float mask_position = progress * 768.0f - 64.0f - 64.0f;
 	long x, y;
 
-	csmemcpy(loading_screen.last, loading_screen.frame, sizeof(loading_screen.last));
+	struct loading_screen_column columns[LOADING_SCREEN_WIDTH];
+	unsigned char const (*last)[LOADING_SCREEN_WIDTH][4] = loading_screen.frame[loading_screen.current];
+	unsigned char (*frame)[LOADING_SCREEN_WIDTH][4];
+	boolean lit = picture && brightness > 0.0f;
+
+	/* Every output pixel is overwritten. Exchange the two existing
+	   surfaces instead of copying 640 x 480 x 4 bytes each step. */
+	loading_screen.current ^= 1;
+	frame = loading_screen.frame[loading_screen.current];
+	for (x = 0; x < LOADING_SCREEN_WIDTH; x++)
+	{
+		float screen_x = ((float)x + 0.5f) * (2.0f / LOADING_SCREEN_WIDTH) - 1.0f;
+		float fade_u = LOADING_SCREEN_FADE_U0 + (screen_x + LOADING_SCREEN_FADE_EDGE) /
+			(2.0f * LOADING_SCREEN_FADE_EDGE) * (LOADING_SCREEN_FADE_U1 - LOADING_SCREEN_FADE_U0);
+		loading_screen_texel(fade_u, LOADING_SCREEN_WIDTH, &columns[x].fade, &columns[x].fade_fraction);
+		if (lit)
+			loading_screen_texel(((float)x + 0.5f) * (float)picture_width / LOADING_SCREEN_WIDTH,
+				picture_width, &columns[x].picture, &columns[x].picture_fraction);
+	}
 	if (fade_alpha < 0.0f)
 		fade_alpha = 0.0f;
 	for (y = 0; y < LOADING_SCREEN_HEIGHT; y++)
@@ -183,33 +190,44 @@ void loading_screen_draw(
 		/* (the band's texture is 16 texels high, 0 at the bottom) */
 		float mask_v = (1.0f - ((float)y + 0.5f) / LOADING_SCREEN_HEIGHT) * (float)mask_height;
 
+		long row, picture_row = 0;
+		float fy, py = 0.f;
+		loading_screen_texel(fade_v, LOADING_SCREEN_HEIGHT, &row, &fy);
+		if (lit)
+			loading_screen_texel(picture_v, picture_height, &picture_row, &py);
 		for (x = 0; x < LOADING_SCREEN_WIDTH; x++)
 		{
-			float screen_x = ((float)x + 0.5f) * (2.0f / LOADING_SCREEN_WIDTH) - 1.0f;
-			float fade_u = LOADING_SCREEN_FADE_U0 + (screen_x + LOADING_SCREEN_FADE_EDGE) /
-				(2.0f * LOADING_SCREEN_FADE_EDGE) * (LOADING_SCREEN_FADE_U1 - LOADING_SCREEN_FADE_U0);
-			float picture_u = ((float)x + 0.5f) * (float)picture_width / LOADING_SCREEN_WIDTH;
+			long col = columns[x].fade;
+			float fx = columns[x].fade_fraction;
 			float mask_u = ((float)x + 0.5f) - mask_position;
 			float glow = 5.0f / 255.0f;
 			int channel;
 
-			/* (outside the band, its texture's border: 5 of 255) */
-			if (mask && mask_u >= 0.0f && mask_u < (float)mask_width)
+			if (lit && mask && mask_u >= 0.0f && mask_u < (float)mask_width)
 				glow = loading_screen_sample(mask, mask_width, mask_height, mask_u, mask_v, 24) / 255.0f;
 			for (channel = 0; channel < 3; channel++)
 			{
-				/* the last frame, dimmed; then the picture, added */
-				float value = loading_screen_last(fade_u, fade_v, channel) * fade_alpha;
-
-				if (picture && brightness > 0.0f)
-					value += loading_screen_sample(picture, picture_width, picture_height, picture_u, picture_v,
-						channel * 8) * brightness * glow;
-				loading_screen.frame[y][x][channel] = (unsigned char)(value >= 255.0f ? 255 : value <= 0.0f ? 0 : (int)value);
+				float top = last[row][col][channel] +
+					((float)last[row][col + 1][channel] - last[row][col][channel]) * fx;
+				float bottom = last[row + 1][col][channel] +
+					((float)last[row + 1][col + 1][channel] - last[row + 1][col][channel]) * fx;
+				float value = (top + (bottom - top) * fy) * fade_alpha;
+				if (lit)
+				{
+					unsigned char const *a = (unsigned char const *)(picture + picture_row * picture_width + columns[x].picture) + channel;
+					unsigned char const *b = picture_height > 1 ? a + picture_width * 4 : a;
+					int step = picture_width > 1 ? 4 : 0;
+					float px = columns[x].picture_fraction;
+					top = *a + ((float)a[step] - *a) * px;
+					bottom = *b + ((float)b[step] - *b) * px;
+					value += (top + (bottom - top) * py) * brightness * glow;
+				}
+				frame[y][x][channel] = (unsigned char)(value >= 255.0f ? 255 : value <= 0.0f ? 0 : (int)value);
 			}
-			loading_screen.frame[y][x][3] = 255;
+			frame[y][x][3] = 255;
 		}
 	}
-	halo_draw_picture(&loading_screen.frame[0][0][0], LOADING_SCREEN_WIDTH, LOADING_SCREEN_HEIGHT);
+	halo_draw_picture(&frame[0][0][0], LOADING_SCREEN_WIDTH, LOADING_SCREEN_HEIGHT);
 }
 
 #endif /* HALO_CPU_LOADING_SCREEN || HALO_DESKTOP_LOADING_FALLBACK */

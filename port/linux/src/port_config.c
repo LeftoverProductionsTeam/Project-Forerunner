@@ -1035,6 +1035,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Controller aim smoothing while zoomed in milliseconds (0 to 100). Zero disables it." },
 	{ "vr.scope_size", _config_real, "1.0", "HALO_VR_SCOPE_SIZE", _environment_value, _platform_desktop,
 		"Zoom window size multiplier from 0.75 to 1.5." },
+	{ "vr.hud_curvature", _config_real, "1.0", "HALO_VR_HUD_CURVATURE", _environment_value, _platform_desktop,
+		"HUD arc strength from 0 (flat) to 1 (full) when Curved HUD is enabled." },
 	{ "vr.curved_hud", _config_boolean, "false", "HALO_VR_CURVED_HUD", _environment_value, _platform_desktop,
 		"Curve tracked HUD readouts independently of menus and the world reticle." },
 	{ "vr.menu_pointer", _config_boolean, "false", "HALO_VR_MENU_POINTER", _environment_value, _platform_desktop,

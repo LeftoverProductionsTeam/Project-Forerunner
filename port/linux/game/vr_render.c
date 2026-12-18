@@ -1354,7 +1354,7 @@ boolean vr_render_eye_pass(void)
 /* Bend the existing text and artwork together. Parameterize the cylinder
    by tan(angle/2), avoiding per-glyph trigonometry. Keep its outer edges
    within the fitted panel and leave overscan on the edge tangent. */
-static void hud_bend_setup(float width, float height, float units, float convergence)
+static void hud_bend_setup(float width, float height, float units, float convergence, float strength)
 {
 	float radius = .5f * width * units;
 	float half = MIN(radius, 1.f);
@@ -1362,7 +1362,9 @@ static void hud_bend_setup(float width, float height, float units, float converg
 	stereo.hud_centre[0] = .5f * width;
 	stereo.hud_centre[1] = .5f * height;
 	stereo.hud_inverse_width = 2.f / width;
-	stereo.hud_bend = k * k;
+	/* Full bend is the upper bound already reserved by hud_view_fit.
+	   A shallower arc leaves the centre and both horizontal edges fixed. */
+	stereo.hud_bend = k * k * (strength >= 0.f && strength <= 1.f ? strength : 1.f);
 	stereo.hud_disparity = convergence / units;
 }
 
@@ -1734,14 +1736,15 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	float hud_size = (float)config_real("vr.hud_size");
 	eye_tangents(&frame, fov);
 	/* At the maximum bend the outermost disparity is sqrt(2) times the centre. */
-	boolean curve = config_boolean("vr.curved_hud");
+	float bend = config_boolean("vr.curved_hud") ? (float)config_real("vr.hud_curvature") : 0.f;
+	boolean curve = bend != 0.f;
 	stereo.hud_fit_valid = hud_view_fit(fov, convergence, curve, base.viewport_bounds.x1 - base.viewport_bounds.x0,
 		base.viewport_bounds.y1 - base.viewport_bounds.y0, hud_size, stereo.hud_transform);
 	stereo.hud_curved = stereo.hud_fit_valid && curve;
 	if (stereo.hud_curved)
 		hud_bend_setup(base.viewport_bounds.x1 - base.viewport_bounds.x0,
 			base.viewport_bounds.y1 - base.viewport_bounds.y0,
-			(fov[0][1] - fov[0][0]) / (2.f * stereo.hud_transform[0][0]), convergence);
+			(fov[0][1] - fov[0][0]) / (2.f * stereo.hud_transform[0][0]), convergence, bend);
 	if (windows[0].local_player_index == 0)
 	{
 		if (!cinematic && director_get_perspective(0) == _director_perspective_first_person)

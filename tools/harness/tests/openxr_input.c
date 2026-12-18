@@ -956,7 +956,19 @@ int main(int argc, char **argv)
   CHECK(vr_render_hud_curved(),"curved readouts disabled");
   for(int width=640;width<=2560;width*=2){
    float units=2.f/width;
-   hud_bend_setup(width,480,units,.032f);
+   hud_bend_setup(width,480,units,.032f,1.f);
+   float full=stereo.hud_bend;
+   for(int i=0;i<=4;i++){
+    float x=width*.25f,y=0;
+    stereo.eye=0;
+    hud_bend_setup(width,480,units,.032f,i*.25f);
+    CHECK(fabsf(stereo.hud_bend-full*i*.25f)<.00001f,"wrong arc strength");
+    vr_render_hud_vertex(&x,&y);
+    CHECK(x>=width*.25f&&x<width*.5f&&y>=0.f&&y<240.f,"invalid quarter point");
+    if(!i)CHECK(x==width*.25f&&y==0,"zero arc changed flat UI");
+   }
+   hud_bend_setup(width,480,units,.032f,NAN);
+   CHECK(stereo.hud_bend==full,"invalid curve lost default");
    float previous=-100.f;
    for(int i=0;i<=32;i++){
     float x=width*i/32.f,y=0.f,l=x,r=x,ly=y,ry=y;
@@ -993,7 +1005,7 @@ int main(int argc, char **argv)
     float tight[2][4]={{-1,1,.8f,-.9f},{-1,1,.6f,-.85f}},fit[2][4];
     CHECK(hud_view_fit(tight,0,TRUE,640,640,120.f,fit),"narrow vertical HUD fit failed");
     float units=1.f/fit[0][0],x=640.f,y=0;
-    hud_bend_setup(640,640,units,0);
+    hud_bend_setup(640,640,units,0,1.f);
     vr_render_hud_vertex(&x,&y);
     CHECK((320.f-y)*units<=.8f*.6f+.00001f&&y<0,"curved readout outside narrower eye");
    }
