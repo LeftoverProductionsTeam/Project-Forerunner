@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## PC loading fallback and OpenXR curvature 621ac45827
+
+Latest forerunner.exe, halo.exe and Win64 binary SHA-256
+54aa1538db0b0ddde13c8bff1d432e416a543abfc7db294c9a601f9b16a4af37.
+Previous/halo.exe and Latest/config.toml hashes unchanged. Installed
+curve label and key confirmed. Vulkan startup and simulation passed
+c0837526 (31.06 s), 941c55ae (31.03 s) and 4f916e2b (30.97 s).
+Peak observed system VRAM delta 454 MiB.
+
+Clang -O2 -ffp-contract=off on Windows. Alternating direct calls to
+5300fddf4f and the new CPU draw routine, same deterministic textures
+and output copy, three runs of 40 frames. Mean ms per run 7.364/5.781,
+7.385/5.805, 7.437/5.909. All RGBA outputs and same-step repeats
+matched. No GPU upload, map I/O or sustained gameplay benchmark.
+Six focused tests passed including the saved-byte regression, binocular
+readouts and settings. All four settings tests passed again with the
+new full canvas check after correcting the one-pixel footer overflow.
+Physical headset verification remains open.
+
 ## OpenXR panel and visor calibration 5300fddf4f
 
 Latest forerunner.exe, halo.exe and Windows64 SHA-256

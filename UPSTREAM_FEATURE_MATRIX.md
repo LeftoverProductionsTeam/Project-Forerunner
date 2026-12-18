@@ -5,6 +5,23 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC loading effect and adjustable HUD bend 621ac45827
+
+No mainline delta from GoatH1 6a9a51f56e, OpenCE f723d52350 and testing
+3147d9336e or ChupathingyCE b6175e247b. Reviewed the split described by
+[Chupathingy #1409](https://github.com/ChupathingyCE/chupathingyce/pull/1409).
+Forerunner already uses native OpenGL drawing and the CPU fallback on
+bgfx. Reuse both existing CPU buffers and compute filter coordinates
+once per column and row for that path. Original art, feedback, mask,
+refresh timing and OpenGL path unchanged. No new external code imported.
+
+Settings → Virtual Reality → Buttons → Curved HUD enables HUD Curve Amount.
+Use Flat, 10%, 25%, 50%, 75% or 100%. The previous enabled setting is
+100%. The setting vr.hud_curvature scales the native bend coefficient.
+The existing binocular safety margin remains at every strength. This
+addresses LivingFray UIOverlayCurvature at 18603218f through the existing
+OpenXR eye pass. Independent compositor HUD rendering remains different.
+
 ### OpenXR panel fit and flashlight calibration 5300fddf4f
 
 GoatH1 6a9a51f56e, OpenCE f723d52350 and testing 3147d9336e,
@@ -1281,7 +1298,7 @@ GoatH1 direct source comparison at `28f7932d41f377c666356ee811639ffb9936d114`:
 reviewed for behavior only. No project license found at that revision. No
 code, bindings, assets, DLL hooks, OpenVR or D3D9 dependencies imported.
 
-| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `5300fddf4f` |
+| HaloCEVR advertised feature | Forerunner Windows OpenXR behavior through `621ac45827` |
 | --- | --- |
 | 6DoF synchronized stereo | Vulkan eye targets use each eye's tracked pose and asymmetric projection. Standing mode uses STAGE when available. Seated and LOCAL fallback recenter to the native eye height. Physical room walking does not translate the collision capsule. |
 | Tracked controllers | Vive, Index and Touch bindings, tracked grip and aim poses, finger curls when supplied. Independent support hand with grip, shot and hit feedback. |
