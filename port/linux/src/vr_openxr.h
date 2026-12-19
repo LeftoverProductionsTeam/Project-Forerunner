@@ -100,6 +100,7 @@ enum vr_face_action
 	_vr_face_grenade_type = 256,
 	_vr_face_toggle_hud = 512
 };
+unsigned int vr_openxr_face_bindings(struct vr_openxr_frame const *frame, unsigned int *assigned, unsigned int *pressed);
 unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame);
 /* Index, middle, ring, little and thumb curls. One validity bit per finger. */
 unsigned int vr_openxr_finger_curls(int hand, float curls[5]);

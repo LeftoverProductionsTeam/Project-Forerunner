@@ -1201,7 +1201,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
 	{ "vr.dual_wield", _config_boolean, "true", "HALO_VR_DUAL_WIELD", _environment_value, _platform_desktop,
-		"Local play. Free grip + Switch draws or stows a sidearm.\nReload requests both magazines while paired." },
+		"Local play. Free grip + Switch draws or stows a sidearm.\nBind Reload on both hands for separate reloads, or on one to reload both." },
 	{ "vr.two_handed", _config_boolean, "true", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"

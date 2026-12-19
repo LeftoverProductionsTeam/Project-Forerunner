@@ -8411,8 +8411,10 @@ Windows OpenXR `vr.dual_wield` defaults on for local play. The next owned
 hip sidearm must have a model and an immediate primary projectile trigger
 without charge or overload. Hold the free grip away from the foregrip and
 press Switch with the trigger released to draw. Repeat to stow. The free
-trigger fires the sidearm. Reload requests both magazines once per press
-while paired. Stow the sidearm for free-hand magazine insertion. Native
+trigger fires the sidearm. In Virtual Reality → Buttons, a single Reload
+binding requests both magazines. Bind Reload on both controllers for
+independent presses, including when the other button is held. Ownership
+follows the physical hand. Stow the sidearm for free-hand insertion. Native
 multiplayer retains single-weapon control.
 
 Optional `vr.holsters` uses the existing native weapon animation label and
@@ -8438,10 +8440,14 @@ cases use the existing native-input harness, with physical fit still open.
 Optional `vr.manual_reload` (`HALO_VR_MANUAL_RELOAD=true`) uses a support-hand
 pouch gesture and the posed first-person animation node whose name contains
 `magazine`, `tubes` or `clip`. On a gun with a magazine model node,
-pressing the turn stick down ejects the old magazine. Grip and release it,
-then grip at the support-side hip and bring the fresh magazine to the well.
-A tracked insertion submits the existing native reload action, with the
-native timing, animation and ammunition rules. The setting is per player.
+tap Reload for native animation or hold for seven ticks to eject. Turn
+stick down also ejects. Grip and release the spent magazine, then grip
+at the support-side hip and bring the fresh magazine to the well.
+With `vr.rack_slide` enabled, release and grip the slide or charging
+handle (`ophandle` on stock rifles) and pull back 6.5 cm. In local play,
+a tracked magazine commits through native reserve accounting once,
+without another reload animation. Network play keeps native timing
+and authority. These settings are per player.
 Shell-fed guns and guns with neither a usable posed node nor an authored
 reload marker retain the standard reload input. A grip assigned to
 push-to-talk retains priority.

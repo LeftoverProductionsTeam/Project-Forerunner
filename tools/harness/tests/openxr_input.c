@@ -184,7 +184,8 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  struct {struct render_camera render_camera;} windows[4];
 	real_vector3d rack_start;
 	real rack_travel;
- short reload_eject_hand;long reload_button_tick;BOOL reload_button_wait,reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
+ short reload_eject_hand;long reload_button_tick;
+	unsigned int reload_hands_armed;BOOL reload_button_wait,reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
@@ -1090,6 +1091,15 @@ int main(int argc, char **argv)
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(!flags&&!vr_render_pair_take_reload(90),"held reload repeated on sidearm");
   input.hand[1].buttons=0;
+  face_maps[0]="reload";
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[offhand].buttons=offhand?_vr_button_secondary:_vr_button_primary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&vr_render_pair_take_reload(90),"offhand reload leaked to primary");
+  input.hand[1-offhand].buttons=offhand?_vr_button_primary:_vr_button_secondary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(flags==FLAG(_unit_control_weapon_reload_bit)&&!vr_render_pair_take_reload(90),"overlapping reload lost");
+  flags=0;input.hand[0].buttons=input.hand[1].buttons=0;face_maps[0]="use";
   input.hand[offhand].trigger=.95f;
   gun_angles[offhand][0]=30.;revision++;
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);

@@ -2796,7 +2796,7 @@ static BOOL openxr_swap_armed;
 
 /* One action per physical button. Keep the raw OpenXR snapshot intact for
  * menu navigation and the neutral check after a settings change. */
-unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
+unsigned int vr_openxr_face_bindings(struct vr_openxr_frame const *frame, unsigned int *assigned, unsigned int *pressed)
 {
 	static char const *const keys[] = {
 		"vr.left_primary", "vr.left_secondary", "vr.right_primary", "vr.right_secondary",
@@ -2806,8 +2806,13 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type", "toggle_hud"
 	};
 	unsigned int result = 0;
+	if (assigned) *assigned = 0;
+	if (pressed) *pressed = 0;
 	for (int i = 0; i < 6; ++i)
 	{
+		int side = i < 4 ? i / 2 : i - 4;
+		char const *binding = assigned ? config_string(keys[i]) : NULL;
+		if (assigned && !strcmp(binding, "reload")) *assigned |= 1u << side;
 		if (i < 4)
 		{
 			if (!(frame->hand[i / 2].buttons & (i % 2 ? _vr_button_secondary : _vr_button_primary))) continue;
@@ -2823,7 +2828,8 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 				(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 				 !strcmp(config_string("vr.push_to_talk"), hand ? "right_stick" : "left_stick"))) continue;
 		}
-		char const *value = config_string(keys[i]);
+		char const *value = binding ? binding : config_string(keys[i]);
+		if (pressed && !strcmp(value, "reload")) *pressed |= 1u << side;
 		unsigned int action = 0;
 		if (!strcmp(value, "off")) continue;
 		while (action < sizeof(actions) / sizeof(actions[0]) && strcmp(value, actions[action])) ++action;
@@ -2833,6 +2839,11 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 			result |= 1u << (action == sizeof(actions) / sizeof(actions[0]) ? i : action);
 	}
 	return result;
+}
+
+unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
+{
+	return vr_openxr_face_bindings(frame, NULL, NULL);
 }
 
 int vr_openxr_controller_mode(void)

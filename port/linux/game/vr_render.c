@@ -126,6 +126,7 @@ static struct
 	short reload_eject_hand;
 	boolean reload_button_armed, reload_button_wait;
 	long reload_button_tick;
+	unsigned int reload_hands_armed;
 	boolean reload_ejected, reload_spent_held, reload_spent_removed;
 	long reload_magazine_weapon, reload_magazine_model;
 	short reload_magazine_node, rack_node;
@@ -2727,15 +2728,27 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		frame.reference_serial != stereo.reference_serial || !frame.hand[hand].aim.valid)
 	{
 		stereo.reload_button_armed = FALSE;
+		stereo.reload_hands_armed = 0;
 		goto unavailable;
 	}
-	boolean reload_down = (vr_openxr_face_actions(&frame) & _vr_face_reload) != 0;
+	unsigned int assigned = 0, pressed = 0;
+	boolean reload_down = (vr_openxr_face_bindings(&frame, stereo.paired ? &assigned : NULL,
+		stereo.paired ? &pressed : NULL) & _vr_face_reload) != 0;
+	unsigned int edges = pressed & stereo.reload_hands_armed;
+	stereo.reload_hands_armed = stereo.paired ? assigned & ~pressed : 0;
 	button_press = stereo.reload_button_armed && reload_down;
 	stereo.reload_button_armed = !reload_down;
-	/* Both hands are occupied. One native reload request per magazine,
-	 * even when the free-hand insertion gesture is enabled. */
-	if (stereo.paired && button_press && stereo.pair_unit == unit_index)
-		stereo.pair_reload = TRUE;
+	/* Two explicit reload bindings address the weapon in each hand.
+	 * A single binding retains simultaneous reload, including left-handed play. */
+	if (stereo.paired && stereo.pair_unit == unit_index)
+	{
+		if (assigned == 3u)
+		{
+			button_press = (edges & (1u << hand)) != 0;
+			if (edges & (1u << offhand)) stereo.pair_reload = TRUE;
+		}
+		else if (button_press) stereo.pair_reload = TRUE;
+	}
 	if (stereo.paired || !config_boolean("vr.manual_reload") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||

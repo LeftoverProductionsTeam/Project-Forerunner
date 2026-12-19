@@ -994,7 +994,7 @@
 		<child widget="forerunner/vr/bindings/settings" />
 	</widget>
 	<widget name="forerunner/vr/bindings/title" type="text" width="520" height="35" text="BUTTONS AND MIRROR" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/bindings/description" type="text" width="520" height="24" text="Assign gameplay buttons. Menu controls stay the same." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/bindings/description" type="text" width="520" height="24" text="Bind Reload on both hands to reload each gun separately." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/bindings/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
 		<child widget="forerunner/vr/left_primary" x="60" y="96" />
 		<child widget="forerunner/vr/left_secondary" x="60" y="123" />
