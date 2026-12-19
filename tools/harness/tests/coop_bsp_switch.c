@@ -654,9 +654,11 @@ static void unit_set_actively_controlled(long object_index, boolean controlled)
     CHECK(object_index==units[0]&&!controlled,"region switch released the wrong actor");
     actor_controls_released++;
 }
+static long actor_snapshot_tick;
 static void network_actors_handle_states(long host_time, void const *entries, short count)
 {
     CHECK(entries&&count==1,"invalid actor snapshot");
+    actor_snapshot_tick=host_time;
     actor_snapshots_applied++;
 }
 #include "bsp_actor_controls.inc"
@@ -3191,11 +3193,11 @@ int main(int argc,char **argv)
         distributed_handle_unit_states(89,&entry,&entry+1,1);
         CHECK(actor_snapshots_applied==1&&!unit_snapshots_applied,"source snapshots crossed the BSP boundary");
         distributed_handle_actor_states(90,&entry,1);
-        CHECK(actor_snapshots_applied==2,"destination actors did not resume on the transition tick");
+        CHECK(actor_snapshots_applied==2&&actor_snapshot_tick==90,"destination actor timestamp lost at the transition");
         distributed_handle_structure_bsp(110,&message);
         distributed_handle_actor_states(109,&entry,1);
         distributed_handle_unit_states(109,&entry,&entry+1,1);
-        CHECK(actor_snapshots_applied==3&&unit_snapshots_applied==1&&
+        CHECK(actor_snapshots_applied==3&&actor_snapshot_tick==109&&unit_snapshots_applied==1&&
             actor_controls_released==1,"periodic BSP confirmation moved the boundary");
         return 0;
     }
