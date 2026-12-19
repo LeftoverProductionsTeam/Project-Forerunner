@@ -384,7 +384,7 @@
 		<on event="start" run="port forge move" close="all" />
 		<on event="left_mouse" run="mouse emit accept event" />
 	</widget>
-	<widget name="forerunner/forge/tools/rotate" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="ROTATE COPY 90°" font="ui\small_ui" color="#FFA6E6F2" text_x="12" text_y="8">
+	<widget name="forerunner/forge/tools/rotate" type="text" width="256" height="32" bitmap="forerunner/main_focus" text="ROTATE COPY 90Â°" font="ui\small_ui" color="#FFA6E6F2" text_x="12" text_y="8">
 		<on event="a" run="port forge rotate" close="all" />
 		<on event="start" run="port forge rotate" close="all" />
 		<on event="left_mouse" run="mouse emit accept event" />
@@ -459,7 +459,7 @@
 		<child widget="forerunner/vr/settings" />
 	</widget>
 	<widget name="forerunner/vr/title" type="text" width="520" height="35" text="VIRTUAL REALITY" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/description" type="text" width="520" height="24" text="Restart after headset or resolution changes. OpenXR uses Vulkan." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/description" type="text" width="520" height="24" text="Restart after headset or resolution changes. Vulkan required." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/hands/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true" />
 		<on event="back" back="true" />
@@ -468,7 +468,7 @@
 		<child widget="forerunner/vr/hands/settings" />
 	</widget>
 	<widget name="forerunner/vr/hands/title" type="text" width="520" height="35" text="HANDS AND INTERACTION" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/hands/description" type="text" width="520" height="24" text="Grip near the barrel to brace. Grip away and press Switch for a sidearm." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/hands/description" type="text" width="520" height="24" text="Grip near the barrel to brace. Grip away + Switch for a sidearm." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/extraction/creating" width="640" height="480" flags="pass_unhandled_to_focused_child no_history" auto_close="1">
 		<on event="deleted" run="new campaign decision" open="forerunner/extraction/saving" />
 	</widget>
@@ -520,41 +520,136 @@
 		<on event="left_mouse" run="mouse emit accept event" />
 	</widget>
 	<widget name="forerunner/vr/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/headset" x="60" y="98" />
-		<child widget="forerunner/vr/resolution_scale" x="60" y="125" />
-		<child widget="forerunner/vr/hud_size" x="60" y="152" />
-		<child widget="forerunner/vr/aim" x="60" y="179" />
-		<child widget="forerunner/vr/hand" x="60" y="206" />
-		<child widget="forerunner/vr/swap_sticks" x="60" y="233" />
-		<child widget="forerunner/vr/turn" x="60" y="260" />
-		<child widget="forerunner/vr/snap_turn_angle" x="60" y="287" />
-		<child widget="forerunner/vr/height" x="60" y="314" />
-		<child widget="forerunner/vr/bind" x="60" y="341" />
-		<child widget="forerunner/vr/calibrate" x="336" y="341" />
-		<child widget="forerunner/vr/more" x="60" y="368" />
-		<child widget="forerunner/vr/comfort" x="336" y="368" />
-		<child widget="forerunner/vr/menu_pointer" x="60" y="400" />
-		<child widget="forerunner/vr/save" x="60" y="429" />
-		<child widget="forerunner/vr/cancel" x="336" y="429" />
+		<child widget="forerunner/vr/headset" x="60" y="96" />
+		<child widget="forerunner/vr/resolution_scale" x="60" y="123" />
+		<child widget="forerunner/vr/hud_size" x="60" y="150" />
+		<child widget="forerunner/vr/menu_pointer" x="60" y="177" />
+		<child widget="forerunner/vr/aim" x="60" y="204" />
+		<child widget="forerunner/vr/hand" x="60" y="231" />
+		<child widget="forerunner/vr/height" x="60" y="258" />
+		<child widget="forerunner/vr/bind" x="60" y="285" />
+		<child widget="forerunner/vr/calibrate" x="336" y="285" />
+		<child widget="forerunner/vr/more" x="60" y="312" />
+		<child widget="forerunner/vr/comfort" x="336" y="312" />
+		<child widget="forerunner/vr/visuals" x="60" y="339" />
+		<child widget="forerunner/vr/ride" x="336" y="339" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/hands/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/dual_wield" x="60" y="67" />
-		<child widget="forerunner/vr/grab" x="60" y="94" />
-		<child widget="forerunner/vr/support" x="60" y="121" />
-		<child widget="forerunner/vr/holsters" x="60" y="148" />
-		<child widget="forerunner/vr/world_grip" x="60" y="175" />
-		<child widget="forerunner/vr/manual_reload" x="60" y="202" />
-		<child widget="forerunner/vr/melee_gesture" x="60" y="229" />
-		<child widget="forerunner/vr/weapon_offset" x="60" y="256" />
-		<child widget="forerunner/vr/shoulders" x="60" y="283" />
-		<child widget="forerunner/vr/haptics" x="60" y="310" />
-		<child widget="forerunner/vr/push_to_talk" x="60" y="337" />
-		<child widget="forerunner/vr/hand_model" x="60" y="364" />
-		<child widget="forerunner/vr/melee_hand" x="60" y="391" />
-		<child widget="forerunner/vr/gestures" x="60" y="418" />
-		<child widget="forerunner/vr/fit" x="336" y="418" />
-		<child widget="forerunner/vr/save" x="60" y="446" />
-		<child widget="forerunner/vr/cancel" x="336" y="446" />
+		<child widget="forerunner/vr/dual_wield" x="60" y="96" />
+		<child widget="forerunner/vr/grab" x="60" y="123" />
+		<child widget="forerunner/vr/support" x="60" y="150" />
+		<child widget="forerunner/vr/holsters" x="60" y="177" />
+		<child widget="forerunner/vr/world_grip" x="60" y="204" />
+		<child widget="forerunner/vr/manual_reload" x="60" y="231" />
+		<child widget="forerunner/vr/rack_slide" x="60" y="258" />
+		<child widget="forerunner/vr/melee_gesture" x="60" y="285" />
+		<child widget="forerunner/vr/hand_model" x="60" y="312" />
+		<child widget="forerunner/vr/gestures" x="60" y="339" />
+		<child widget="forerunner/vr/fit" x="336" y="339" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
+	</widget>
+	<widget name="forerunner/vr/visuals" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="HUD AND MENUS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="forerunner/vr/visuals/screen" />
+		<on event="start" open="forerunner/vr/visuals/screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/vr/visuals/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<on event="b" back="true" />
+		<on event="back" back="true" />
+		<child widget="forerunner/vr/visuals/title" x="60" y="32" />
+		<child widget="forerunner/vr/visuals/description" x="60" y="68" />
+		<child widget="forerunner/vr/visuals/settings" />
+	</widget>
+	<widget name="forerunner/vr/visuals/title" type="text" width="520" height="35" text="HUD AND MENUS" font="ui\large_ui" color="#FFE3F4F6" />
+	<widget name="forerunner/vr/visuals/description" type="text" width="520" height="24" text="Adjust menu shape, depth and reticle placement." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/visuals/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="forerunner/vr/mirror_eye" x="60" y="96" />
+		<child widget="forerunner/vr/menu_width" x="60" y="123" />
+		<child widget="forerunner/vr/curved_menu" x="60" y="150" />
+		<child widget="forerunner/vr/curved_hud" x="60" y="177" />
+		<child widget="forerunner/vr/hud_curvature" x="60" y="204" />
+		<child widget="forerunner/vr/reticle_scale" x="60" y="231" />
+		<child widget="forerunner/vr/reticle_distance" x="60" y="258" />
+		<child widget="forerunner/vr/hud_distance" x="60" y="285" />
+		<child widget="forerunner/vr/menu_distance" x="60" y="312" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
+	</widget>
+	<widget name="forerunner/vr/ride" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="VEHICLES" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="forerunner/vr/ride/screen" />
+		<on event="start" open="forerunner/vr/ride/screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/vr/ride/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<on event="b" back="true" />
+		<on event="back" back="true" />
+		<child widget="forerunner/vr/ride/title" x="60" y="32" />
+		<child widget="forerunner/vr/ride/description" x="60" y="68" />
+		<child widget="forerunner/vr/ride/settings" />
+	</widget>
+	<widget name="forerunner/vr/ride/title" type="text" width="520" height="35" text="VEHICLES" font="ui\large_ui" color="#FFE3F4F6" />
+	<widget name="forerunner/vr/ride/description" type="text" width="520" height="24" text="Grip with both hands to center steering and throttle." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/ride/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="forerunner/vr/grip_steering" x="60" y="96" />
+		<child widget="forerunner/vr/grip_throttle" x="60" y="123" />
+		<child widget="forerunner/vr/vehicle_yaw" x="60" y="150" />
+		<child widget="forerunner/vr/vehicle_pitch" x="60" y="177" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
+	</widget>
+	<widget name="forerunner/vr/offsets" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="SIGHT OFFSETS" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="forerunner/vr/offsets/screen" />
+		<on event="start" open="forerunner/vr/offsets/screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/vr/offsets/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<on event="b" back="true" />
+		<on event="back" back="true" />
+		<child widget="forerunner/vr/offsets/title" x="60" y="32" />
+		<child widget="forerunner/vr/offsets/description" x="60" y="68" />
+		<child widget="forerunner/vr/offsets/settings" />
+	</widget>
+	<widget name="forerunner/vr/offsets/title" type="text" width="520" height="35" text="SIGHT OFFSETS" font="ui\large_ui" color="#FFE3F4F6" />
+	<widget name="forerunner/vr/offsets/description" type="text" width="520" height="24" text="Offsets in cm. Right mirrors for left-handed aim." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/offsets/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="forerunner/vr/pistol_forward" x="60" y="96" />
+		<child widget="forerunner/vr/pistol_up" x="60" y="123" />
+		<child widget="forerunner/vr/pistol_right" x="60" y="150" />
+		<child widget="forerunner/vr/sniper_forward" x="60" y="177" />
+		<child widget="forerunner/vr/sniper_up" x="60" y="204" />
+		<child widget="forerunner/vr/sniper_right" x="60" y="231" />
+		<child widget="forerunner/vr/rocket_forward" x="60" y="258" />
+		<child widget="forerunner/vr/rocket_up" x="60" y="285" />
+		<child widget="forerunner/vr/rocket_right" x="60" y="312" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
+	</widget>
+	<widget name="forerunner/vr/physical" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="MELEE AND LIGHT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
+		<on event="a" open="forerunner/vr/physical/screen" />
+		<on event="start" open="forerunner/vr/physical/screen" />
+		<on event="left_mouse" run="mouse emit accept event" />
+	</widget>
+	<widget name="forerunner/vr/physical/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<on event="b" back="true" />
+		<on event="back" back="true" />
+		<child widget="forerunner/vr/physical/title" x="60" y="32" />
+		<child widget="forerunner/vr/physical/description" x="60" y="68" />
+		<child widget="forerunner/vr/physical/settings" />
+	</widget>
+	<widget name="forerunner/vr/physical/title" type="text" width="520" height="35" text="MELEE AND LIGHT" font="ui\large_ui" color="#FFE3F4F6" />
+	<widget name="forerunner/vr/physical/description" type="text" width="520" height="24" text="Tune swing speed and flashlight reach." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/physical/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="forerunner/vr/melee_hand" x="60" y="96" />
+		<child widget="forerunner/vr/left_melee_speed" x="60" y="123" />
+		<child widget="forerunner/vr/right_melee_speed" x="60" y="150" />
+		<child widget="forerunner/vr/head_light" x="60" y="177" />
+		<child widget="forerunner/vr/left_light_radius" x="60" y="204" />
+		<child widget="forerunner/vr/right_light_radius" x="60" y="231" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/fit" type="text" width="256" height="27" bitmap="forerunner/main_focus" text="CONTROLLER FIT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="4">
 		<on event="a" open="forerunner/vr/controller_fit/screen" />
@@ -564,26 +659,24 @@
 	<widget name="forerunner/vr/controller_fit/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true" />
 		<on event="back" back="true" />
-		<child widget="forerunner/vr/controller_fit/title" x="60" y="5" />
-		<child widget="forerunner/vr/controller_fit/description" x="60" y="41" />
+		<child widget="forerunner/vr/controller_fit/title" x="60" y="32" />
+		<child widget="forerunner/vr/controller_fit/description" x="60" y="68" />
 		<child widget="forerunner/vr/controller_fit/settings" />
 	</widget>
 	<widget name="forerunner/vr/controller_fit/title" type="text" width="520" height="35" text="CONTROLLER FIT" font="ui\large_ui" color="#FFE3F4F6" />
 	<widget name="forerunner/vr/controller_fit/description" type="text" width="520" height="24" text="Gun angles in degrees. Positive raises aim, turns right or tilts right." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/controller_fit/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/right_gun_pitch" x="60" y="94" />
-		<child widget="forerunner/vr/right_gun_yaw" x="60" y="127" />
-		<child widget="forerunner/vr/right_gun_roll" x="60" y="160" />
-		<child widget="forerunner/vr/left_gun_pitch" x="60" y="193" />
-		<child widget="forerunner/vr/left_gun_yaw" x="60" y="226" />
-		<child widget="forerunner/vr/left_gun_roll" x="60" y="259" />
-		<child widget="forerunner/vr/smooth_turn_speed" x="60" y="292" />
-		<child widget="forerunner/vr/direction_smoothing" x="60" y="325" />
-		<child widget="forerunner/vr/direction_scope_size" x="60" y="358" />
-		<child widget="forerunner/vr/vehicle_yaw" x="60" y="391" />
-		<child widget="forerunner/vr/vehicle_pitch" x="60" y="418" />
-		<child widget="forerunner/vr/save" x="60" y="446" />
-		<child widget="forerunner/vr/cancel" x="336" y="446" />
+		<child widget="forerunner/vr/right_gun_pitch" x="60" y="96" />
+		<child widget="forerunner/vr/right_gun_yaw" x="60" y="123" />
+		<child widget="forerunner/vr/right_gun_roll" x="60" y="150" />
+		<child widget="forerunner/vr/left_gun_pitch" x="60" y="177" />
+		<child widget="forerunner/vr/left_gun_yaw" x="60" y="204" />
+		<child widget="forerunner/vr/left_gun_roll" x="60" y="231" />
+		<child widget="forerunner/vr/weapon_offset" x="60" y="258" />
+		<child widget="forerunner/vr/shoulders" x="60" y="285" />
+		<child widget="forerunner/vr/swap_distance" x="60" y="312" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/right_gun_pitch" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/right_gun_pitch/label" />
@@ -665,28 +758,24 @@
 	<widget name="forerunner/vr/gesture_options/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true" />
 		<on event="back" back="true" />
-		<child widget="forerunner/vr/gesture_options/title" x="60" y="5" />
-		<child widget="forerunner/vr/gesture_options/description" x="60" y="41" />
+		<child widget="forerunner/vr/gesture_options/title" x="60" y="32" />
+		<child widget="forerunner/vr/gesture_options/description" x="60" y="68" />
 		<child widget="forerunner/vr/gesture_options/settings" />
 	</widget>
 	<widget name="forerunner/vr/gesture_options/title" type="text" width="520" height="35" text="GESTURE TUNING" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/gesture_options/description" type="text" width="520" height="24" text="Melee, holsters, walking, crosshair and two-hand reach." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/gesture_options/description" type="text" width="520" height="24" text="Set each holster's reach and position." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/gesture_options/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/left_melee_speed" x="60" y="94" />
-		<child widget="forerunner/vr/right_melee_speed" x="60" y="121" />
-		<child widget="forerunner/vr/left_holster_radius" x="60" y="148" />
-		<child widget="forerunner/vr/left_holster_forward" x="60" y="175" />
-		<child widget="forerunner/vr/left_holster_out" x="60" y="202" />
-		<child widget="forerunner/vr/left_holster_up" x="60" y="229" />
-		<child widget="forerunner/vr/right_holster_radius" x="60" y="256" />
-		<child widget="forerunner/vr/right_holster_forward" x="60" y="283" />
-		<child widget="forerunner/vr/right_holster_out" x="60" y="310" />
-		<child widget="forerunner/vr/right_holster_up" x="60" y="337" />
-		<child widget="forerunner/vr/hand_move_angle" x="60" y="364" />
-		<child widget="forerunner/vr/reticle_scale" x="60" y="391" />
-		<child widget="forerunner/vr/brace_reach" x="60" y="418" />
-		<child widget="forerunner/vr/save" x="60" y="446" />
-		<child widget="forerunner/vr/cancel" x="336" y="446" />
+		<child widget="forerunner/vr/left_holster_radius" x="60" y="96" />
+		<child widget="forerunner/vr/left_holster_forward" x="60" y="123" />
+		<child widget="forerunner/vr/left_holster_out" x="60" y="150" />
+		<child widget="forerunner/vr/left_holster_up" x="60" y="177" />
+		<child widget="forerunner/vr/right_holster_radius" x="60" y="204" />
+		<child widget="forerunner/vr/right_holster_forward" x="60" y="231" />
+		<child widget="forerunner/vr/right_holster_out" x="60" y="258" />
+		<child widget="forerunner/vr/right_holster_up" x="60" y="285" />
+		<child widget="forerunner/vr/physical" x="60" y="312" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/left_melee_speed" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/left_melee_speed/label" />
@@ -776,28 +865,25 @@
 	<widget name="forerunner/vr/calibration/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true" />
 		<on event="back" back="true" />
-		<child widget="forerunner/vr/calibration/title" x="60" y="5" />
-		<child widget="forerunner/vr/calibration/description" x="60" y="41" />
+		<child widget="forerunner/vr/calibration/title" x="60" y="32" />
+		<child widget="forerunner/vr/calibration/description" x="60" y="68" />
 		<child widget="forerunner/vr/calibration/settings" />
 	</widget>
 	<widget name="forerunner/vr/calibration/title" type="text" width="520" height="35" text="AIM AND SIGHTS" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/calibration/description" type="text" width="520" height="24" text="Weapon zoom offsets in cm. Right mirrors for left-handed aim." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/calibration/description" type="text" width="520" height="24" text="Adjust aim smoothing, scope size and support grip reach." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/calibration/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/hip_smoothing" x="60" y="94" />
-		<child widget="forerunner/vr/zoom_smoothing" x="60" y="121" />
-		<child widget="forerunner/vr/second_zoom_smoothing" x="60" y="148" />
-		<child widget="forerunner/vr/swap_distance" x="60" y="175" />
-		<child widget="forerunner/vr/pistol_forward" x="60" y="202" />
-		<child widget="forerunner/vr/pistol_up" x="60" y="229" />
-		<child widget="forerunner/vr/pistol_right" x="60" y="256" />
-		<child widget="forerunner/vr/sniper_forward" x="60" y="283" />
-		<child widget="forerunner/vr/sniper_up" x="60" y="310" />
-		<child widget="forerunner/vr/sniper_right" x="60" y="337" />
-		<child widget="forerunner/vr/rocket_forward" x="60" y="364" />
-		<child widget="forerunner/vr/rocket_up" x="60" y="391" />
-		<child widget="forerunner/vr/rocket_right" x="60" y="418" />
-		<child widget="forerunner/vr/save" x="60" y="446" />
-		<child widget="forerunner/vr/cancel" x="336" y="446" />
+		<child widget="forerunner/vr/hip_smoothing" x="60" y="96" />
+		<child widget="forerunner/vr/zoom_smoothing" x="60" y="123" />
+		<child widget="forerunner/vr/second_zoom_smoothing" x="60" y="150" />
+		<child widget="forerunner/vr/direction_smoothing" x="60" y="177" />
+		<child widget="forerunner/vr/direction_scope_size" x="60" y="204" />
+		<child widget="forerunner/vr/scope_window" x="60" y="231" />
+		<child widget="forerunner/vr/tracked_scope" x="60" y="258" />
+		<child widget="forerunner/vr/scope_size" x="60" y="285" />
+		<child widget="forerunner/vr/brace_reach" x="60" y="312" />
+		<child widget="forerunner/vr/offsets" x="60" y="339" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/hip_smoothing" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/hip_smoothing/label" />
@@ -903,29 +989,25 @@
 	<widget name="forerunner/vr/bindings/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true" />
 		<on event="back" back="true" />
-		<child widget="forerunner/vr/bindings/title" x="60" y="5" />
-		<child widget="forerunner/vr/bindings/description" x="60" y="41" />
+		<child widget="forerunner/vr/bindings/title" x="60" y="32" />
+		<child widget="forerunner/vr/bindings/description" x="60" y="68" />
 		<child widget="forerunner/vr/bindings/settings" />
 	</widget>
 	<widget name="forerunner/vr/bindings/title" type="text" width="520" height="35" text="BUTTONS AND MIRROR" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/bindings/description" type="text" width="520" height="24" text="Controller aim only. Menu buttons stay unchanged." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/bindings/description" type="text" width="520" height="24" text="Assign gameplay buttons. Menu controls stay the same." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/bindings/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/left_primary" x="60" y="67" />
-		<child widget="forerunner/vr/left_secondary" x="60" y="94" />
-		<child widget="forerunner/vr/right_primary" x="60" y="121" />
-		<child widget="forerunner/vr/right_secondary" x="60" y="148" />
-		<child widget="forerunner/vr/left_click" x="60" y="175" />
-		<child widget="forerunner/vr/right_click" x="60" y="202" />
-		<child widget="forerunner/vr/mirror_eye" x="60" y="229" />
-		<child widget="forerunner/vr/scope_window" x="60" y="256" />
-		<child widget="forerunner/vr/tracked_scope" x="60" y="283" />
-		<child widget="forerunner/vr/menu_width" x="60" y="310" />
-		<child widget="forerunner/vr/curved_menu" x="60" y="337" />
-		<child widget="forerunner/vr/curved_hud" x="60" y="364" />
-		<child widget="forerunner/vr/hud_curvature" x="60" y="391" />
-		<child widget="forerunner/vr/scope_size" x="60" y="418" />
-		<child widget="forerunner/vr/save" x="60" y="445" />
-		<child widget="forerunner/vr/cancel" x="336" y="445" />
+		<child widget="forerunner/vr/left_primary" x="60" y="96" />
+		<child widget="forerunner/vr/left_secondary" x="60" y="123" />
+		<child widget="forerunner/vr/right_primary" x="60" y="150" />
+		<child widget="forerunner/vr/right_secondary" x="60" y="177" />
+		<child widget="forerunner/vr/left_click" x="60" y="204" />
+		<child widget="forerunner/vr/right_click" x="60" y="231" />
+		<child widget="forerunner/vr/push_to_talk" x="60" y="258" />
+		<child widget="forerunner/vr/swap_sticks" x="60" y="285" />
+		<child widget="forerunner/vr/grenade_hand" x="60" y="312" />
+		<child widget="forerunner/vr/haptics" x="60" y="339" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/menu_width" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/menu_width/label" />
@@ -933,6 +1015,14 @@
 	</widget>
 	<widget name="forerunner/vr/menu_width/label" type="text" controller="1" width="290" height="24" text="MENU WIDTH" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
 	<widget name="forerunner/vr/menu_width/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="1 M|1.25 M|1.5 M|1.75 M|2 M" setting="vr.menu_width" values="1.0|1.25|1.5|1.75|2.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/standing_trim" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/standing_trim/label" />
+		<child widget="forerunner/vr/standing_trim/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/standing_trim/label" type="text" controller="1" width="290" height="24" text="STANDING TRIM" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/standing_trim/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-8 CM|-6 CM|-4 CM|-2 CM|0 CM|+2 CM|+4 CM|+6 CM|+8 CM|+10 CM|KEEP SAVED" setting="vr.standing_trim" values="-0.10|-0.08|-0.06|-0.04|-0.02|0.0|0.02|0.04|0.06|0.08|0.10|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/crouch_drop" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -1079,29 +1169,25 @@
 	<widget name="forerunner/vr/controls/screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true" />
 		<on event="back" back="true" />
-		<child widget="forerunner/vr/controls/title" x="60" y="5" />
-		<child widget="forerunner/vr/controls/description" x="60" y="41" />
+		<child widget="forerunner/vr/controls/title" x="60" y="32" />
+		<child widget="forerunner/vr/controls/description" x="60" y="68" />
 		<child widget="forerunner/vr/controls/settings" />
 	</widget>
 	<widget name="forerunner/vr/controls/title" type="text" width="520" height="35" text="TRACKING AND COMFORT" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/controls/description" type="text" width="520" height="24" text="Switch hands: bring grips close, squeeze and click the free stick." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/controls/description" type="text" width="520" height="24" text="To swap hands, bring grips close, squeeze and click the free stick." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/controls/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
-		<child widget="forerunner/vr/movement" x="60" y="67" />
-		<child widget="forerunner/vr/grip_toggle" x="60" y="92" />
-		<child widget="forerunner/vr/hand_swap" x="60" y="117" />
-		<child widget="forerunner/vr/head_light" x="60" y="142" />
-		<child widget="forerunner/vr/left_light_radius" x="60" y="167" />
-		<child widget="forerunner/vr/right_light_radius" x="60" y="192" />
-		<child widget="forerunner/vr/grenade_hand" x="60" y="217" />
-		<child widget="forerunner/vr/grip_steering" x="60" y="242" />
-		<child widget="forerunner/vr/grip_throttle" x="60" y="267" />
-		<child widget="forerunner/vr/reticle_distance" x="60" y="292" />
-		<child widget="forerunner/vr/hud_distance" x="60" y="317" />
-		<child widget="forerunner/vr/menu_distance" x="60" y="342" />
-		<child widget="forerunner/vr/physical_crouch" x="60" y="367" />
-		<child widget="forerunner/vr/crouch_drop" x="60" y="392" />
-		<child widget="forerunner/vr/save" x="60" y="446" />
-		<child widget="forerunner/vr/cancel" x="336" y="446" />
+		<child widget="forerunner/vr/movement" x="60" y="96" />
+		<child widget="forerunner/vr/turn" x="60" y="123" />
+		<child widget="forerunner/vr/snap_turn_angle" x="60" y="150" />
+		<child widget="forerunner/vr/smooth_turn_speed" x="60" y="177" />
+		<child widget="forerunner/vr/hand_move_angle" x="60" y="204" />
+		<child widget="forerunner/vr/physical_crouch" x="60" y="231" />
+		<child widget="forerunner/vr/crouch_drop" x="60" y="258" />
+		<child widget="forerunner/vr/grip_toggle" x="60" y="285" />
+		<child widget="forerunner/vr/hand_swap" x="60" y="312" />
+		<child widget="forerunner/vr/standing_trim" x="60" y="339" />
+		<child widget="forerunner/vr/save" x="60" y="374" />
+		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>
 	<widget name="forerunner/vr/grip_steering" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/grip_steering/label" />
@@ -1373,6 +1459,14 @@
 	</widget>
 	<widget name="forerunner/vr/manual_reload/label" type="text" controller="1" width="290" height="24" text="MANUAL RELOAD" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
 	<widget name="forerunner/vr/manual_reload/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.manual_reload" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
+	<widget name="forerunner/vr/rack_slide" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/rack_slide/label" />
+		<child widget="forerunner/vr/rack_slide/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/rack_slide/label" type="text" controller="1" width="290" height="24" text="RACK AFTER INSERT" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/rack_slide/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ON" setting="vr.rack_slide" values="false|true" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
 	<widget name="forerunner/vr/melee_gesture" width="520" height="27" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">

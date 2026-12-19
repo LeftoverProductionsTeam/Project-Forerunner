@@ -1009,11 +1009,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Left stick click in controller aim. Auto follows the stick role. Voice and pause take priority." },
 	{ "vr.right_click", _config_string, "\"auto\"", "HALO_VR_RIGHT_CLICK", _environment_value, _platform_desktop,
 		"Right stick click in controller aim. Auto follows the stick role. Voice and pause take priority." },
-	{ "vr.left_primary", _config_string, "\"jump\"", "HALO_VR_LEFT_PRIMARY", _environment_value, _platform_desktop,
+	{ "vr.left_primary", _config_string, "\"use\"", "HALO_VR_LEFT_PRIMARY", _environment_value, _platform_desktop,
 		"Left Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
 	{ "vr.left_secondary", _config_string, "\"switch\"", "HALO_VR_LEFT_SECONDARY", _environment_value, _platform_desktop,
 		"Left Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
-	{ "vr.right_primary", _config_string, "\"use\"", "HALO_VR_RIGHT_PRIMARY", _environment_value, _platform_desktop,
+	{ "vr.right_primary", _config_string, "\"jump\"", "HALO_VR_RIGHT_PRIMARY", _environment_value, _platform_desktop,
 		"Right Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
 	{ "vr.right_secondary", _config_string, "\"reload\"", "HALO_VR_RIGHT_SECONDARY", _environment_value, _platform_desktop,
 		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
@@ -1183,12 +1183,17 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"without STAGE uses Halo's eye height at recenter. Vehicles retain their seat height." },
 	{ "vr.hands", _config_string, "\"floating\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"Controller aim: floating shows tracked hands only. arms adds the animated arm rig." },
+	{ "vr.standing_trim", _config_real, "0.0", "HALO_VR_STANDING_TRIM", _environment_value, _platform_desktop,
+		"Standing view adjustment in metres (-0.10 to 0.10), fading out near the tracked floor." },
 	{ "vr.crouch_drop", _config_real, "0.35", "HALO_VR_CROUCH_DROP", _environment_value, _platform_desktop,
 		"Physical crouch threshold below recentered eye height in metres (0.15 to 0.50)." },
 	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Lower your headset below the recentered\n"
 		"height by Crouch Drop. Rise 20% of that distance to release. Recenter at your normal\n"
 		"play height. Uses native on-foot crouch and retains the crouch button." },
+	{ "vr.rack_slide", _config_boolean, "false", "HALO_VR_RACK_SLIDE", _environment_value, _platform_desktop,
+		"Manual Reload: after inserting a magazine, release the grip, grab the slide\n"
+		"or charging handle above the magazine and pull back. Rockets and shells excluded." },
 	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
 		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"

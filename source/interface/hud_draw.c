@@ -1745,7 +1745,11 @@ static void hud_draw_bitmap_internal(
 	for (vertex_index = 0; vertex_index < 4; vertex_index++)
 		hud_draw_last_left = (short)MIN(hud_draw_last_left, vertices[vertex_index].position.x);
 
-	if (reticle_scale != 1.0f)
+	real reticle_width = reticle_scale;
+#ifdef HALO_OPENXR
+	reticle_width *= vr_render_reticle_aspect();
+#endif
+	if (reticle_scale != 1.0f || reticle_width != 1.0f)
 	{
 		real center_x = (render.camera.window_bounds.x1 + render.camera.window_bounds.x0) / 2 -
 			render.camera.viewport_bounds.x0;
@@ -1762,7 +1766,7 @@ static void hud_draw_bitmap_internal(
 		for (vertex_index = 0; vertex_index < 4; vertex_index++)
 		{
 			vertices[vertex_index].position.x = center_x +
-				(vertices[vertex_index].position.x - center_x) * reticle_scale;
+				(vertices[vertex_index].position.x - center_x) * reticle_width;
 			vertices[vertex_index].position.y = center_y +
 				(vertices[vertex_index].position.y - center_y) * reticle_scale;
 		}

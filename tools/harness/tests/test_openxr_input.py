@@ -62,10 +62,10 @@ def generated(fault=None):
     geometry += '\n'.join(function(render, name) for name in
         ['vr_render_reticle_place', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction', 'prepare_weapon_camera',
-         'pair_owned', 'pair_candidate', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_pair_take_reload', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
+         'pair_owned', 'pair_candidate', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_pair_take_reload', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_aspect', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
-         'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
+         'vr_render_player_reload', 'vr_render_physical_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
@@ -146,7 +146,7 @@ def test_physical_crouch(case):
 
 @pytest.mark.parametrize('case', ['right', 'left', 'tube', 'untracked', 'reference', 'rebind',
                                  'switched', 'seat', 'voice', 'native', 'released', 'ammo',
-                                 'shell', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-button', 'eject-swap', 'eject-left',
+                                 'shell', 'rack', 'rack-sniper', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-button', 'eject-swap', 'eject-left',
                                  'eject-invalid', 'eject-hidden', 'authored', 'authored-miss',
                                  'authored-duplicate', 'authored-invalid'])
 def test_tracked_reload(case):

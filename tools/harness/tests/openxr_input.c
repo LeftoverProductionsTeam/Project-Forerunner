@@ -16,7 +16,7 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
-static BOOL grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
+static BOOL rack_enabled,grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static BOOL melee_enabled,exchange,toggle,gestures,openxr_swap_armed,blocked;
 static char const *movement="head",*melee_hand="dominant";
 static int openxr_exchanged,openxr_driver_tick,openxr_sidearm_grip;
@@ -46,6 +46,7 @@ static int config_boolean(char const *name)
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
  if(!strcmp(name,"vr.physical_crouch"))return crouch_enabled;
  if(!strcmp(name,"vr.manual_reload"))return reload_enabled;
+ if(!strcmp(name,"vr.rack_slide"))return rack_enabled;
  CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;
 }
 static BOOL openxr_talk_armed, openxr_talk_held;
@@ -59,7 +60,7 @@ static void pthread_mutex_unlock(int *lock) {}
 static int vr_openxr_input_read(struct vr_openxr_frame *frame) { *frame = input; return connected; }
 static char const *height_mode="standing";
 static char const *click_maps[]={"auto","auto"};
-static char const *face_maps[]={"jump","switch","use","reload"};
+static char const *face_maps[]={"use","switch","jump","reload"};
 static char const *config_string(char const *name)
 {
  if(!strcmp(name,"vr.left_click"))return click_maps[0];
@@ -158,7 +159,7 @@ typedef struct {short x,y;} point2d;
 #define SHORT_MIN (-32768)
 #define SHORT_MAX 32767
 static real hand_move_angle;
-static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;
+static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;
  BOOL reticle_checked,reticle_valid;long reticle_unit,reticle_weapon;real_point3d reticle_target;
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
@@ -176,6 +177,8 @@ static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_of
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
+	BOOL rack_wait, rack_gripped;
+	real_vector3d rack_start;
  short reload_eject_hand;BOOL reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
@@ -246,6 +249,7 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.pistol_forward"))return offset_test;
  if(!strcmp(name,"vr.pistol_up"))return -offset_test;
  if(!strcmp(name,"vr.pistol_right"))return 2*offset_test;
+ if(!strcmp(name,"vr.standing_trim"))return 0;
  if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
  if(!strcmp(name,"vr.hand_move_angle"))return hand_move_angle;
  if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
@@ -529,7 +533,7 @@ static int check_tracked_reload(char const *test)
  input.hand[offhand].buttons=_vr_button_primary;
  openxr_gamepad_read(&pad,FALSE);
  CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE] &&
-     pad.bAnalogButtons[offhand?XINPUT_GAMEPAD_X:XINPUT_GAMEPAD_A],
+     pad.bAnalogButtons[offhand?XINPUT_GAMEPAD_A:XINPUT_GAMEPAD_X],
      "reload reserves the offhand squeeze but leaves its face button");
  vr_render_player_reload(0,42,TRUE,0,&flags);
  CHECK(stereo.reload_held && !flags && haptic_calls==(eject?3:1),"pouch pickup must cue once without reloading");
@@ -549,8 +553,27 @@ static int check_tracked_reload(char const *test)
  else if(!strcmp(test,"stale")) stereo.reload_well_tick-=5;
  else if(!strcmp(test,"off")) reload_enabled=FALSE;
  else if(!strcmp(test,"outside")) input.hand[offhand].grip.position[0]+=0.10f;
+ rack_enabled=!strncmp(test,"rack",4);
+ if(rack_enabled)held_name=!strcmp(test,"rack-sniper")?"weapons\\sniper rifle":"weapons\\pistol";
  now++;
  vr_render_player_reload(0,42,TRUE,!strcmp(test,"switched")?1:0,&flags);
+ if(rack_enabled){
+  CHECK(!flags&&stereo.rack_wait&&vr_render_reload_blocks_fire()&&!vr_render_physical_reload(88),"rack skipped");
+  input.hand[offhand].squeeze=0;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[offhand].grip.position[1]+=.10f;
+  input.hand[offhand].squeeze=1;
+  if(!strcmp(test,"rack-sniper"))input.hand[offhand].grip.position[0]-=.07f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&stereo.rack_gripped,"missed slide");
+  input.hand[offhand].grip.position[2]+=.04f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&stereo.rack_wait,"short pull chambered");
+  input.hand[offhand].grip.position[2]+=.04f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
+  return 0;
+ }
  if(!strcmp(test,"right")||!strcmp(test,"left")||tube||eject||!strcmp(test,"expiry")||
     !strcmp(test,"authored")||!strcmp(test,"authored-duplicate")||!strcmp(test,"authored-invalid"))
  {
@@ -1085,7 +1108,10 @@ int main(int argc, char **argv)
    stereo.active=TRUE;stereo.eye=0;unit.unit.player_index=1;unit.object.parent_object_index=NONE;
    vr_render_reticle_begin(0,88,&view,&lens);
    CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==-12,"left eye projection");
+   stereo.bounds[0].x1=2;stereo.bounds[0].y1=1;
+   CHECK(vr_render_reticle_aspect()==.5f,"left eye bitmap aspect");
    stereo.eye=1;lens.shift=12;
+   CHECK(vr_render_reticle_aspect()==1.f,"degenerate frustum");
    vr_render_reticle_begin(0,88,&view,&lens);
    CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==12,"right eye projection");
    CHECK(ray_calls==1&&projection_calls==2&&settings_reads==2,"duplicate stereo work");
@@ -1486,9 +1512,10 @@ int main(int argc, char **argv)
   for(i=0;i<8;i++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
   CHECK(!stereo.support_held&&!stereo.support_weight,"unavailable state retained two-handed aim");
   if(!strcmp(case_name+8,"one-handed")) {
-   static char const *names[]={"weapons\\needler\\needler","weapons\\flag\\flag","weapons\\ball\\ball"};
-   for(i=0;i<3;i++){held_name=names[i];input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
-    input.hand[offhand].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);CHECK(!stereo.support_weight,"one-handed native weapon braced");}
+   static char const *names[]={"weapons\\pistol\\pistol","weapons\\needler\\needler","weapons\\flag\\flag","weapons\\ball\\ball"};
+   input.hand[offhand].grip.position[0]=.08f;input.hand[offhand].grip.position[2]=-.11f;
+   for(i=0;i<4;i++){held_name=names[i];input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
+    input.hand[offhand].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);CHECK((stereo.support_weight>0)==(i<2),"sidearm brace or objective exclusion");}
   }
   input.hand[offhand].grip.valid=TRUE;input.hand[offhand].grip.position[0]=.1f;
   input.hand[offhand].grip.position[2]=-.4f;
@@ -1544,7 +1571,7 @@ int main(int argc, char **argv)
   if(!strcmp(case_name+5,"mapping")) {
    openxr_gamepad_read(&pad,FALSE);input.hand[hand].squeeze=1;input.hand[0].buttons=_vr_button_primary;
    openxr_gamepad_read(&pad,FALSE);
-   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]&&pad.bAnalogButtons[XINPUT_GAMEPAD_A],"physical grab toggled its native grip action or removed manual Action");
+   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]&&pad.bAnalogButtons[XINPUT_GAMEPAD_X],"physical grab toggled its native grip action or removed manual Action");
    grab_enabled=FALSE;openxr_gamepad_read(&pad,FALSE);
    CHECK(!memcmp(&pad,&neutral,sizeof(pad)),"live grab change did not require neutral input");
    input.hand[0].buttons=0;input.hand[hand].squeeze=0;openxr_gamepad_read(&pad,FALSE);
@@ -1588,7 +1615,10 @@ int main(int argc, char **argv)
  CASE("mapping") {
   input.hand[0].buttons=_vr_button_primary;
   openxr_gamepad_read(&pad,FALSE);
-  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_X],"left primary must jump");
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_X]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_A],"left primary must use");
+  input.hand[0].buttons=0;input.hand[1].buttons=_vr_button_primary;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_A]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_X],"right primary must jump");
   unsigned long flags=0;stereo.reference_serial=input.reference_serial;input.hand[1].aim.valid=TRUE;
   input.hand[0].buttons=0;input.hand[1].buttons=_vr_button_secondary;
   vr_render_player_reload(0,42,TRUE,0,&flags);
@@ -1703,7 +1733,7 @@ int main(int argc, char **argv)
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER]==255&&pad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER]==63,
    "left weapon/secondary triggers not assigned");
   CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK]==255&&!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&
-   pad.bAnalogButtons[XINPUT_GAMEPAD_X]==255,"grip role or physical face label changed");
+   pad.bAnalogButtons[XINPUT_GAMEPAD_A]==255,"grip role or physical face label changed");
   CHECK(pad.sThumbLY==32767&&(pad.wButtons&XINPUT_GAMEPAD_RIGHT_THUMB),"left-handed sticks/clicks not assigned");
  } else CASE("stick-choice") {
   dominant="left";swap_sticks="no";input.hand[0].stick[1]=1.f;input.hand[1].stick[0]=.5f;

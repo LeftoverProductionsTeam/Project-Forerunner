@@ -224,6 +224,10 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	real_vector3d back;
 	real_matrix4x3 skin;
 	real set_back;
+#ifdef HALO_OPENXR
+	real_matrix4x3 vr_body;
+	boolean tracked;
+#endif
 
 	if (!object || !nodes)
 		return NULL;
@@ -257,6 +261,9 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 		matrix4x3_transform_point(&skin, &middle, &fold);
 	}
 
+#ifdef HALO_OPENXR
+	tracked = vr_render_leg_frame(&fold, &object->object.forward, &vr_body);
+#endif
 	/* (set back away from the way the eye looks, level) */
 	back.i = -global_window_parameters.camera.forward.i;
 	back.j = -global_window_parameters.camera.forward.j;
@@ -308,6 +315,14 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 			matrix->position = fold;
 			matrix->scale = 0.001f;
 		}
+#ifdef HALO_OPENXR
+		if (tracked)
+		{
+			real_matrix4x3 pose = *matrix;
+			matrix4x3_multiply(&vr_body, &pose, matrix);
+			continue;
+		}
+#endif
 		matrix->position.x += back.i * set_back;
 		matrix->position.y += back.j * set_back;
 		matrix->position.z += back.k * set_back;

@@ -58,6 +58,9 @@ Only the host runs the AI, so all of this is the host's.
 #include "scenario/scenario_definitions.h"
 #include "tag_files/tag_groups.h"
 #include "units/units.h"
+#include "units/vehicles.h"
+#include "cutscene/recorded_animations.h"
+#include "cutscene/recorded_animation_definitions.h"
 #include "units/bipeds.h"
 #include "units/unit_definitions.h"
 
@@ -187,6 +190,12 @@ and actors.c's Outbreak encounterless-child branch. The zero-limit survival
 policy follows that pin's firefight_update/set_limit without importing its
 separate sets/rounds engine.
 (AGPL-3.0-or-later). No Faber ranks, menus or private network packet are needed. */
+struct firefight_drop
+{
+	long ship, deadline, next_exit;
+	short phase, inbound, outbound;
+};
+
 struct firefight_source
 {
 	long variant;
@@ -211,6 +220,8 @@ static struct
 	short mix, origin_mode, leader_every, source_count, leader;
 	struct firefight_source sources[FIREFIGHT_MAX_TRACKED_ENEMIES];
 	short queued, dispatched;
+	boolean spawn_blocked;
+	struct firefight_drop drop[2];
 	long next_spawn;
 	long score;
 	long deadline;
@@ -942,6 +953,177 @@ static boolean firefight_prepare(void)
 	return TRUE;
 }
 
+/* Refresh the exclusion zone at each dispatch, including players who
+ * have changed vehicles or moved into the original encounter. */
+static short firefight_player_positions(real_point3d *positions)
+{
+	struct data_iterator iterator;
+	struct player_datum *player;
+	short count = 0;
+	data_iterator_new(&iterator, player_data);
+	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+	{
+		struct unit_datum *unit;
+		if (player->quit_out_of_game) continue;
+		unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
+		if (unit && unit->unit.player_index == iterator.datum_index &&
+			!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && count < HALO_PORT_MAXIMUM_NETWORK_PLAYERS)
+			positions[count++] = unit->object.position;
+	}
+	return count;
+}
+
+static boolean firefight_flood_clear(real_point3d const *spot, real_point3d const *players, short count)
+{
+	short i;
+	/* Four world units (about twelve metres), including on slopes. */
+	for (i = 0; i < count; i++)
+		if (distance_squared3d(spot, &players[i]) < 4.f * 4.f) return FALSE;
+	return TRUE;
+}
+
+static boolean coop_enemies_spread_clear(real_point3d const *origin, short number, long *taken,
+	real_point3d *position, real_point3d const *players, short count);
+
+/* Only the built-in director owns these optional, not-initially-placed
+ * transports. Never borrow a campaign or Extraction aircraft. */
+enum { ff_loading = 1, ff_inbound, ff_unloading, ff_outbound };
+
+static short firefight_recording(char const *name)
+{
+	struct tag_block *block = &global_scenario_get()->recorded_animations;
+	short found = NONE;
+	long i;
+	for (i = 0; i < block->count; i++)
+	{
+		struct recorded_animation_definition *r = TAG_BLOCK_GET_ELEMENT(block, i, struct recorded_animation_definition);
+		if (strncmp(r->name, name, sizeof(r->name))) continue;
+		if (found != NONE || r->length_in_ticks <= 0 || i > SHORT_MAX) return NONE;
+		found = (short)i;
+	}
+	return found;
+}
+
+static boolean firefight_drop_has_riders(long ship)
+{
+	long child;
+	for (child = object_get(ship)->object.first_child_object_index; child != NONE;
+		child = object_get(child)->object.next_object_index)
+		if (object_try_and_get_and_verify_type(child, _object_mask_biped)) return TRUE;
+	return FALSE;
+}
+
+/* Negative means no binding, zero means retry, positive means board.
+ * Fill all available passenger seats during this dispatch tick. */
+static short firefight_drop_seats(struct firefight_drop *drop, short faction, short *seats)
+{
+	static char const *const names[][3] = {
+		{ "ff_pelican", "ff_pelican_in", "ff_pelican_out" },
+		{ "ff_spirit", "ff_spirit_in", "ff_spirit_out" }
+	};
+	if (!drop->phase)
+	{
+		short name = scenario_object_name_index_from_string(global_scenario_get(), names[faction][0]);
+		if (name == NONE) return NONE;
+		drop->inbound = firefight_recording(names[faction][1]);
+		drop->outbound = firefight_recording(names[faction][2]);
+		if (drop->inbound == NONE || drop->outbound == NONE || object_index_from_name_index(name) != NONE)
+			return -2;
+		drop->ship = object_new_by_name(name);
+		if (drop->ship == NONE) return -2;
+		if (!object_try_and_get_and_verify_type(drop->ship, _object_mask_vehicle) ||
+			!vehicle_is_human_plane(drop->ship))
+		{
+			object_delete(drop->ship);
+			return -2;
+		}
+		vehicle_hover(drop->ship, TRUE);
+		drop->phase = ff_loading;
+	}
+	if (drop->phase != ff_loading) return 0;
+	struct unit_definition *ship = unit_definition_get(unit_get(drop->ship)->definition_index);
+	short available = vehicle_scripting_find_available_seats(drop->ship, "", NONE, seats, 16);
+	short i, passengers = 0;
+	for (i = 0; i < available; ++i)
+	{
+		struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(&ship->unit.seats, seats[i], struct unit_seat);
+		if (!TEST_FLAG(seat->flags, _unit_seat_driver_bit) && !TEST_FLAG(seat->flags, _unit_seat_gunner_bit))
+			seats[passengers++] = seats[i];
+	}
+	if (!passengers && !firefight_drop_has_riders(drop->ship))
+	{
+		object_delete(drop->ship);
+		drop->phase = 0;
+		return -2;
+	}
+	return passengers;
+}
+
+static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
+{
+	long ship = drop->ship;
+	short i;
+	struct unit_datum *vehicle;
+	if (!drop->phase) return TRUE;
+	vehicle = object_try_and_get_and_verify_type(ship, _object_mask_vehicle);
+	if (!vehicle || TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit)) return FALSE;
+	switch (drop->phase)
+	{
+	case ff_loading:
+		if (!firefight_drop_has_riders(ship)) return FALSE;
+		vehicle_hover(ship, FALSE);
+		if (!recorded_animation_play_and_hover(ship, drop->inbound)) return FALSE;
+		drop->phase = ff_inbound;
+		break;
+	case ff_inbound:
+		if (recorded_animation_has_thread(ship)) break;
+		if (!vehicle_is_hovering(ship) || TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) ||
+			vehicle->object.up.k < .95f) return FALSE;
+		drop->phase = ff_unloading;
+		drop->deadline = now + 10 * TICKS_PER_SECOND;
+		drop->next_exit = now;
+		/* fall through */
+	case ff_unloading:
+		if (!vehicle_is_hovering(ship) || TEST_FLAG(vehicle->object.flags, _object_on_ground_bit)) return FALSE;
+		if (firefight_drop_has_riders(ship))
+		{
+			if (now >= drop->deadline) return FALSE;
+			if (now < drop->next_exit) break;
+			for (i = 0; i < firefight.unit_count; i++)
+			{
+				struct unit_datum *rider = object_try_and_get_and_verify_type(firefight.units[i], _object_mask_biped);
+				if (rider && rider->object.parent_object_index == ship && !firefight.killed[i])
+					unit_scripting_exit_vehicle(firefight.units[i]);
+			}
+			drop->next_exit = now + TICKS_PER_SECOND;
+			break;
+		}
+		vehicle_hover(ship, FALSE);
+		if (!recorded_animation_play(ship, drop->outbound)) return FALSE;
+		drop->phase = ff_outbound;
+		break;
+	case ff_outbound:
+		if (recorded_animation_has_thread(ship)) break;
+		if (firefight_drop_has_riders(ship)) return FALSE;
+		object_delete(ship);
+		drop->phase = 0;
+		break;
+	}
+	return TRUE;
+}
+
+static boolean firefight_drop_update(long now)
+{
+	short i;
+	for (i = 0; i < 2; i++)
+		if (!firefight_drop_tick(&firefight.drop[i], now))
+		{
+			platform_log("firefight: %s transfer failed in phase %d", i ? "Spirit" : "Pelican", firefight.drop[i].phase);
+			return FALSE;
+		}
+	return TRUE;
+}
+
 static long firefight_spawn(short number)
 {
 	struct actor_variant_definition *variant;
@@ -971,8 +1153,26 @@ static long firefight_spawn(short number)
 		}
 	}
 	variant = actor_variant_definition_get(tag);
-	if (!coop_enemies_spread_position(&origin, number + 1, NULL, &position))
+	real_point3d players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+	short count = team == _game_team_flood ? firefight_player_positions(players) : 0;
+	short faction = team == _game_team_human ? 0 : team == _game_team_covenant ? 1 : NONE;
+	struct firefight_drop *drop = faction != NONE ? &firefight.drop[faction] : NULL;
+	short seats[16], seat_count = drop ? firefight_drop_seats(drop, faction, seats) : NONE;
+	if (seat_count < NONE)
+	{
+		firefight_notice("Firefight: check transport placement and flight recordings");
 		return NONE;
+	}
+	if (seat_count == 0)
+	{
+		firefight.spawn_blocked = TRUE;
+		return NONE;
+	}
+	if (!coop_enemies_spread_clear(&origin, number + 1, NULL, &position, players, count))
+	{
+		if (count) firefight.spawn_blocked = TRUE;
+		return NONE;
+	}
 	object_placement_data_new(&placement, variant->unit_reference.index, NONE);
 	placement.position = position;
 	vector3d_from_angle(&placement.forward, facing);
@@ -990,6 +1190,12 @@ static long firefight_spawn(short number)
 		object_delete(unit_index);
 		return NONE;
 	}
+	if (count && !firefight_flood_clear(&object_get(unit_index)->object.position, players, count))
+	{
+		object_delete(unit_index);
+		firefight.spawn_blocked = TRUE;
+		return NONE;
+	}
 	actor_customize_unit(tag, unit_index);
 	/* Keep the native type/flag contract: Flood infection forms use real swarm
 	attachment, while combat forms remain individual actors. Never rewrite tags. */
@@ -1000,6 +1206,23 @@ static long firefight_spawn(short number)
 	{
 		object_delete(unit_index);
 		return NONE;
+	}
+	if (seat_count > 0)
+	{
+		short i;
+		for (i = 0; i < seat_count; i++)
+			if (unit_enter_seat(unit_index, drop->ship, seats[i])) break;
+		if (i == seat_count)
+		{
+			object_delete(unit_index);
+			firefight.spawn_blocked = firefight_drop_has_riders(drop->ship);
+			if (!firefight.spawn_blocked)
+			{
+				object_delete(drop->ship);
+				drop->phase = 0;
+			}
+			return NONE;
+		}
 	}
 	firefight_wake_unit(unit_index, actor_index, team);
 	return unit_index;
@@ -1203,7 +1426,14 @@ static boolean firefight_dispatch(long now, short active)
 					object_try_and_get_and_verify_type(firefight.units[slot], _object_mask_biped))) break;
 			if (slot == firefight.unit_count) break;
 		}
+		firefight.spawn_blocked = FALSE;
 		unit = firefight_spawn(firefight.dispatched);
+		if (firefight.spawn_blocked)
+		{
+			/* An occupied drop zone is temporary. Keep the wave quota. */
+			firefight.next_spawn = now + TICKS_PER_SECOND;
+			return TRUE;
+		}
 		if (unit == NONE)
 		{
 			firefight.phase = 4;
@@ -1389,7 +1619,7 @@ static void firefight_update(void)
 				firefight_notice("Firefight: enemy lost; encounter aborted");
 				return;
 			}
-			if (!firefight.killed[index] && now % 15 == 0)
+			if (!firefight.killed[index] && unit->object.parent_object_index == NONE && now % 15 == 0)
 				firefight_pursue(firefight.units[index]);
 			if (firefight.killed[index])
 			{
@@ -1404,7 +1634,14 @@ static void firefight_update(void)
 		{
 			if (!firefight_dispatch(now, (short)(firefight.unit_count - dead))) return;
 		}
-		if (!firefight.queued && dead == firefight.unit_count)
+		if (!firefight_drop_update(now))
+		{
+			firefight.phase = 4;
+			firefight.deadline = now + 5 * TICKS_PER_SECOND;
+			firefight_notice("Firefight: check flight path, hover and passenger seats");
+			return;
+		}
+		if (!firefight.queued && dead == firefight.unit_count && !firefight.drop[0].phase && !firefight.drop[1].phase)
 		{
 			long clear_seconds = firefight_wave_clear_seconds();
 			char text[128];
@@ -1788,6 +2025,7 @@ void coop_enemies_reset(
 	/* A full world revert invalidates the wave handles. Restart the built-in
 	encounter with its original allowance and score, preserving the map's
 	frozen actor/spawn/wave/count settings. Respawn-only wipes do not call here. */
+	csmemset(firefight.drop, 0, sizeof(firefight.drop));
 	firefight.phase = 0;
 	firefight.victory = FALSE;
 	firefight_groups_bound = FALSE;
@@ -1840,13 +2078,20 @@ boolean coop_enemies_spread_position(
 	long *taken,
 	real_point3d *position)
 {
+	return coop_enemies_spread_clear(origin, number, taken, position, NULL, 0);
+}
+
+static boolean coop_enemies_spread_clear(real_point3d const *origin, short number, long *taken,
+	real_point3d *position, real_point3d const *players, short count)
+{
 	real_point3d from = *origin;
 	real_point3d floor;
 	real floor_height = coop_enemies_floor(origin, &floor) ? floor.z : origin->z;
 	short ring, first_spot = 0;
 
 	from.z = floor_height + SPREAD_STEP_HEIGHT;
-	for (ring = 0; ring < SPREAD_RINGS; ring++)
+	/* Only the Flood director (no taken bitmap) searches past the stock rings. */
+	for (ring = 0; ring < (count && !taken ? SPREAD_RINGS * 2 : SPREAD_RINGS); ring++)
 	{
 		short place_count = (short)(SPREAD_PLACES_PER_RING * (ring + 1));
 		real radius = SPREAD_SPACING * (real)(ring + 1);
@@ -1866,7 +2111,9 @@ boolean coop_enemies_spread_position(
 			spot.x += (real)cos(angle) * radius;
 			spot.y += (real)sin(angle) * radius;
 			spot.z = floor_height;
-			if (coop_enemies_spot_free(&from, &spot, floor_height, position))
+			if ((!count || firefight_flood_clear(&spot, players, count)) &&
+				coop_enemies_spot_free(&from, &spot, floor_height, position) &&
+				(!count || firefight_flood_clear(position, players, count)))
 				return TRUE;
 			if (taken)
 				BIT_VECTOR_SET_FLAG(taken, spot_index, TRUE);

@@ -11,7 +11,7 @@
 
 struct unit_datum {
  long definition_index;
- struct { real_point3d position; unsigned long damage_flags; short owner_team_index, type; } object;
+ struct { real_point3d position; long parent_object_index; unsigned long damage_flags; short owner_team_index, type;long flags;struct {float k;} up; } object;
  struct { long actor_index,swarm_actor_index,player_index;unsigned long flags;short feign_death_timer; } unit;
 };
 struct actor_datum {
@@ -74,6 +74,8 @@ static struct {
  boolean enabled,script_owner_checked,scripted_extras;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  short initial_enemies,wave_growth;
+ boolean spawn_blocked;
+ struct firefight_drop drop[2];
  boolean victory;
  long wipe_deadline,status_deadline;
  char last_status[128];
@@ -97,7 +99,18 @@ static struct player_datum *player_try_and_get(long player) {
  for(int i=0;i<2;i++)if(player==owners[i])return &players[i];return NULL;
 }
 static void object_set_garbage(long unit,boolean value) {garbage_unit=unit;garbage_value=value;if(value)garbage_releases++;}
-static long firefight_spawn(short n) {return n==4?NONE:100+n;}
+static boolean firefight_drop_update(long now){return TRUE;}
+static boolean block_spawn;
+static long firefight_spawn(short n) {if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
+static int riders,hover,playing,departed,unloaded,deleted;
+static boolean firefight_drop_has_riders(long ship){return riders;}
+static void vehicle_hover(long ship,boolean value){hover=value;}
+static boolean vehicle_is_hovering(long ship){return hover;}
+static boolean recorded_animation_play_and_hover(long ship,short path){return playing=(path==3);}
+static boolean recorded_animation_play(long ship,short path){return playing=departed=(path==4);}
+static boolean recorded_animation_has_thread(long ship){return playing;}
+static void unit_scripting_exit_vehicle(long rider){if(rider==handles[0])unloaded++;}
+static void object_delete(long ship){deleted++;}
 #include "children.inc"
 
 static boolean fixture_server, fixture_multiplayer, fixture_coop, fixture_authored;
@@ -308,6 +321,26 @@ static void test_progression(void)
 }
 
 int main(int argc,char **argv) {
+ if(argc==2&&!strcmp(argv[1],"flight")){
+  struct firefight_drop d={.phase=ff_loading,.ship=0x20000,.inbound=3,.outbound=4};
+  self.object.up.k=1;units[0].object.parent_object_index=d.ship;riders=1;
+  firefight.unit_count=1;firefight.units[0]=handles[0];
+  CHECK(firefight_drop_tick(&d,0)&&playing&&d.phase==ff_inbound,"no arrival");
+  CHECK(firefight_drop_tick(&d,1)&&!unloaded,"unloaded before arrival");
+  playing=0;hover=1;self.object.flags=FLAG(_object_on_ground_bit);
+  CHECK(!firefight_drop_tick(&d,2)&&!unloaded,"grounded drop");
+  self.object.flags=0;
+  CHECK(firefight_drop_tick(&d,3)&&unloaded==1&&!departed,"hover unload");
+  CHECK(firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"occupied departure");
+  riders=0;
+  CHECK(firefight_drop_tick(&d,5)&&departed&&!hover,"missing departure");
+  CHECK(firefight_drop_tick(&d,6)&&!deleted,"early deletion");
+  playing=0;riders=1;
+  CHECK(!firefight_drop_tick(&d,7)&&!deleted,"occupied deletion");
+  riders=0;
+  CHECK(firefight_drop_tick(&d,8)&&!d.phase&&deleted==1,"missing cleanup");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"drop")){
   int i;
   for(i=0;i<64;i++){
@@ -418,7 +451,14 @@ int main(int argc,char **argv) {
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"dispatch")){
+  real_point3d players[2]={{0,0,0},{10,0,0}},spot={7,0,0};
+  CHECK(!firefight_flood_clear(&spot,players,2),"guest exclusion lost");
+  spot.x=3;CHECK(!firefight_flood_clear(&spot,players,2),"host exclusion lost");
+  spot.x=4;CHECK(firefight_flood_clear(&spot,players,2),"safe ring rejected");
   firefight.queued=4; firefight.active_limit=2; firefight.spawn_interval=2;
+  block_spawn=TRUE;
+  CHECK(firefight_dispatch(0,0)&&firefight.queued==4&&!firefight.unit_count&&firefight.next_spawn==30,"blocked wave lost a slot");
+  block_spawn=FALSE;firefight.next_spawn=0;
   CHECK(firefight_dispatch(0,0)&&firefight.unit_count==1&&firefight.queued==3,"first actor");
   CHECK(firefight_dispatch(59,1)&&firefight.unit_count==1,"early reinforcement");
   CHECK(firefight_dispatch(60,1)&&firefight.unit_count==2,"second actor");

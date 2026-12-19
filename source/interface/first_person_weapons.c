@@ -1070,6 +1070,15 @@ void first_person_weapon_message_from_weapon(
 {
 	short local_player_index= first_person_weapon_index_from_weapon_index(weapon_index);
 
+#ifdef HALO_OPENXR
+	/* Physical insertion already moved the magazine. Halo still owns
+	 * the reload duration, ammunition transfer and third-person state. */
+	if (local_player_index == 0 && vr_render_physical_reload(weapon_index) &&
+		(message_type == _first_person_weapon_message_reload_while_empty ||
+		 message_type == _first_person_weapon_message_reload_while_full))
+		return;
+#endif
+
 	first_person_weapon_message(local_player_index, message_type);
 	if (local_player_index==NONE)
 	{
