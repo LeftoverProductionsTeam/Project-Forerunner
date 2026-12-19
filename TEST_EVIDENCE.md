@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Forest end-of-match and MCC audio loading — ec17de968e
+
+Latest Win64 forerunner.exe and halo.exe both match the tested binary
+73f40fed3aee851e8f5d664efa4b73940d66a374b4b086481b61c015afb6f8af.
+Two local bots (7,9), restored 941c55ae / 10ff8461, Slayer to 15,
+null host, AMD Radeon integrated Vulkan guest 1280x720 capped 60, dummy
+audio, private fresh profiles, both recording, no driver cache purge.
+Runs in playtest-data/motion-check-zombie_apocalypse_restored-*
+ending 1797700566 (4e6a51af58) and 1797701046 (ec17de968e).
+
+| Build | First map frame from initial log (s) | First 40 s FPS | Slowest 1% FPS | P95/P99 ms | Worst ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before audio change | 10.557 | 59.96 | 54.63 | 16.671/16.701 | 30.102 |
+| Installed | 10.624 | 59.92 | 51.58 | 16.672/16.709 | 40.301 |
+
+Slowest 1% uses reciprocal mean frame time. These windows include
+post-match frames. Both active 1–30 s slices averaged 60 FPS. No measured
+speedup. The installed guest converted 852 permutations (39,912,660 ADPCM
+bytes). No count of external passthrough hits or audible playback claim.
+OpenCE chestahh d16b99f1c7 supplied the byte-weighted progress algorithm.
+
+Both peers reached the limit at tick 1050 and reported 15–12 at tick
+1200. 81 paired snapshots, 3281 unit comparisons, 32 common movers, 29
+common damaged and dead, maximum distance 0.278 world units. No attachment
+mismatches. Corpse health compared by death status. Native motion and
+BSP boundary tests cover the timestamp rule independently of random
+blasts. No WAN, live region crossing or all-variant completion claim.
+Updater verified the three pinned packages through rendered load and
+simulation. Previous binary and current config hashes were unchanged.
+
 ## Guest HREC through Solo Camera Review and Spark — 5dd9e94c90
 
 Win64 SHA-256 29009b2d371dfa6a8a1012b5f336880acc1083c4158458467be6a3a44b8d9ac8.
