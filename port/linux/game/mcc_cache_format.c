@@ -204,6 +204,7 @@ static enum mcc_cache_status mcc_check_assets(void *data, struct mcc_cache_repor
                 }
                 else if (!mcc_range(mcc_u32(p+0x48),mcc_u32(p+0x40),r->identity.file_length))
                     return MCC_CACHE_BAD_SOUND;
+                r->sound_bytes+=mcc_u32(p+0x40);
                 r->sound_permutation_count++;
             }
         }
@@ -220,6 +221,7 @@ int mcc_cache_visit_resources(void *data,struct mcc_cache_report const *report,
     checked=*report;
     /* (counted again from none: the limits are on one walk's totals) */
     checked.bitmap_count=checked.bc7_bitmap_count=checked.external_bitmap_count=0;
+    checked.sound_bytes=0;
     checked.sound_permutation_count=checked.external_sound_count=0;
     for (i=0;i<report->tag_count;i++) {
         uint8_t *entry=mcc_cache_pointer(data,report,report->tag_base+40+i*32,32);

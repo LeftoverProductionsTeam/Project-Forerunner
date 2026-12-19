@@ -182,8 +182,20 @@ static int mcc_audio_reserve(struct mcc_audio_storage *storage,uint32_t size)
     return 1;
 }
 
+/* Byte-weighted loading adapted from chestahh, OpenCE d16b99f1c7. */
+/* references can share payloads, so the work across all tags can
+exceed a 32-bit file size even before conversion */
+static void mcc_audio_progress(uint64_t done, uint64_t total)
+{
+    while (total>UINT32_MAX) {
+        done>>=1;
+        total>>=1;
+    }
+    mcc_loading_update(MCC_LOADING_AUDIO,(unsigned long)done,(unsigned long)total);
+}
+
 static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm const *pcm,
-    int channels, uint32_t rate, struct sound_permutation *permutation)
+    int channels, uint32_t rate, struct sound_permutation *permutation, uint64_t done, uint64_t total)
 {
     uint64_t frames64=((uint64_t)pcm->frames*rate+pcm->rate-1)/pcm->rate;
     uint32_t frames,blocks,size,block;
@@ -194,7 +206,8 @@ static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm con
     for (block=0;block<blocks;block++) {
         unsigned char *out=storage->bytes+storage->used+block*36*channels;
         int channel;
-        if (!(block & 255u)) mcc_loading_pulse();
+        if (!(block & 255u))
+            mcc_audio_progress(done+(uint64_t)permutation->samples.size*block/blocks,total);
         for (channel=0;channel<channels;channel++) {
             uint32_t pair;
             out[channel*4]=(unsigned char)states[channel].value;
@@ -217,24 +230,12 @@ static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm con
     return 1;
 }
 
-/* Keep validated external ADPCM byte-for-byte, avoiding a lossy round trip. */
-static int mcc_audio_store_raw(struct mcc_audio_storage *storage,
-    unsigned char const *bytes,struct sound_permutation *permutation)
-{
-    uint32_t size=(uint32_t)permutation->samples.size;
-    if (!mcc_audio_reserve(storage,size)) return 0;
-    memcpy(storage->bytes+storage->used,bytes,size);
-    permutation->samples.file_offset=MCC_AUDIO_BASE+storage->used;
-    permutation->samples.pad&=~1;
-    storage->used+=size;
-    return 1;
-}
-
 int mcc_audio_prepare(struct mcc_runtime *runtime)
 {
     struct mcc_audio_tags *audio;
     struct mcc_audio_storage *storage;
     uint32_t index,converted=0;
+    uint64_t done=0;
     long failed_range=NONE,failed_permutation=NONE,failed_codec=NONE;
     char const *stage="sound header", *tag_name="(unavailable)";
     if (runtime->source.size>=MCC_AUDIO_BASE || !runtime->report.tag_count || runtime->report.tag_count>65535) return 0;
@@ -251,7 +252,6 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
         struct sound_definition *sound;
         uint32_t range_index,rate,output_rate;
         int channels;
-        mcc_loading_update(MCC_LOADING_AUDIO, index, runtime->report.tag_count);
         if (entry[0]!=(uint32_t)SOUND_DEFINITION_TAG) continue;
         storage=&audio->items[index];storage->handle=entry[3];
         storage->limit=MIN(MCC_AUDIO_LIMIT-1u,MCC_AUDIO_STORAGE_LIMIT-audio->capacity);
@@ -276,7 +276,8 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                     (uint32_t)range->permutations.address+permutation_index*sizeof(*permutation),sizeof(*permutation));
                 unsigned char *data;
                 struct mcc_pcm pcm;
-                int ok,external;
+                uint32_t source_size;
+                int ok,external,direct;
                 char resource_name[288],group_name[288];
                 mcc_loading_pulse();
                 failed_permutation=permutation_index;stage="permutation header";
@@ -292,9 +293,19 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                 if (!permutation->samples.size) continue;
                 stage="nonempty sound has unspecified sample rate";
                 if (sound->sample_rate==NONE) goto failed;
-                data=malloc(permutation->samples.size);
-                stage="input allocation";
-                if (!data) goto failed;
+                source_size=(uint32_t)permutation->samples.size;
+                direct=external && permutation->compression==1 && rate==output_rate;
+                /* Validate native ADPCM in the unused tail. Publish it only after
+                 * both the resource read and every block header have passed. */
+                if (direct) {
+                    stage="external ADPCM allocation or 256 MiB per-sound or 1 GiB total audio limit";
+                    if (!mcc_audio_reserve(storage,source_size)) goto failed;
+                    data=storage->bytes+storage->used;
+                } else {
+                    stage="input allocation";
+                    data=malloc(source_size);
+                    if (!data) goto failed;
+                }
                 stage="sample read";
                 if (external) {
                     stage="external samples (selected MCC sounds.map data does not match)";
@@ -303,23 +314,26 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                     ok=mcc_resources_read(runtime,2,resource_name,permutation->samples.file_offset,permutation->samples.size,data,group_name);
                 } else ok=mcc_runtime_read(runtime,permutation->samples.file_offset,permutation->samples.size,data);
                 if (!ok) {
-                    free(data); goto failed;
+                    if (!direct) free(data);
+                    goto failed;
                 }
                 stage="codec decode or sample format";
                 ok=mcc_pcm_open(data,permutation->samples.size,permutation->compression,channels,rate,rate!=output_rate,&pcm);
                 if (ok && (permutation->compression!=1 || rate!=output_rate)) {
                     stage="ADPCM encoding, allocation, or 256 MiB per-sound or 1 GiB total audio limit";
-                    ok=mcc_audio_store(storage,&pcm,channels,output_rate,permutation);
+                    ok=mcc_audio_store(storage,&pcm,channels,output_rate,permutation,done,runtime->report.sound_bytes);
                     if (ok) converted++;
-                } else if (ok && external) {
-                    stage="external ADPCM allocation or 256 MiB per-sound or 1 GiB total audio limit";
-                    ok=mcc_audio_store_raw(storage,data,permutation);
-                    if (ok) converted++;
+                } else if (ok && direct) {
+                    permutation->samples.file_offset=MCC_AUDIO_BASE+storage->used;
+                    storage->used+=source_size;
+                    converted++;
                 }
-                free(data);
+                if (!direct) free(data);
                 if (ok) permutation->samples.pad&=~1;
                 mcc_pcm_close(&pcm);
                 if (!ok) goto failed;
+                done+=source_size;
+                mcc_audio_progress(done,runtime->report.sound_bytes);
             }
         }
         sound->compression=1;

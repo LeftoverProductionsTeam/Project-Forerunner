@@ -6,6 +6,7 @@ from mcc_test_support import ROOT, compile_tool
 def test_audio_passthrough_and_predictor(tmp_path):
     source = (ROOT / 'port/linux/game/mcc_audio.c').read_text()
     codec = source[source.index('#define MCC_AUDIO_FRAME_LIMIT'):source.index('/* The engine\'s tracked allocator')]
+    reserve = source[source.index('static int mcc_audio_reserve'):source.index('static int mcc_audio_store(')]
     fixture = tmp_path / 'audio.c'
     fixture.write_text(r'''
 #include <stdint.h>
@@ -16,11 +17,33 @@ def test_audio_passthrough_and_predictor(tmp_path):
 #define mcc_vorbis_decode(...) 0
 #define mcc_vorbis_free free
 #define mcc_loading_pulse() ((void)0)
-''' + codec + r'''
+#define MCC_AUDIO_LIMIT 0x10000000u
+#define MIN(a,b) ((a)<(b)?(a):(b))
+static unsigned long completed,expected;
+#define mcc_loading_update(stage,a,b) (completed=(a),expected=(b))
+''' + codec + reserve + r'''
 int main(void) {
     unsigned char data[144]={0};
     struct mcc_pcm pcm;
     int c,step,value,sample;
+    struct mcc_audio_storage storage={0};
+    storage.limit=8192;
+    assert(mcc_audio_reserve(&storage,4096));
+    memset(storage.bytes,42,4096);
+    storage.used=4096;
+    assert(mcc_audio_reserve(&storage,sizeof(data)));
+    memcpy(storage.bytes+storage.used,data,sizeof(data));
+    assert(mcc_pcm_open(storage.bytes+storage.used,sizeof(data),1,2,44100,0,&pcm));
+    assert(!pcm.samples && storage.bytes[4095]==42);
+    storage.bytes[storage.used+sizeof(data)-72+7]=1; /* second stereo block, channel 1 reserved byte */
+    assert(!mcc_pcm_open(storage.bytes+storage.used,sizeof(data),1,2,44100,0,&pcm));
+    assert(storage.used==4096 && !mcc_audio_reserve(&storage,4097));
+    free(storage.bytes);
+    mcc_audio_progress(1ULL<<32,1ULL<<33);
+    assert(completed && completed*2==expected);
+    mcc_audio_progress(1ULL<<33,1ULL<<33);
+    assert(completed==expected && expected);
+
     for (c=1;c<=2;c++) {
         assert(mcc_pcm_open(data,sizeof(data),1,c,44100,0,&pcm));
         assert(!pcm.samples);
