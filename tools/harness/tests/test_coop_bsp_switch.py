@@ -179,7 +179,8 @@ def generated(fault=None):
          'static struct damage_bsp_visit damage_bsp_visits[MAXIMUM_TRACKED_PLAYERS];\n' +
          function(damage, 'distributed_player_damage_sample_matches_bsp') + '\n' +
          function(damage, 'distributed_sight_at')),
-        ('bsp_actor_controls.inc', function(read('port/linux/game/network_actors.c'), 'network_actors_client_bsp_changed')),
+        ('bsp_actor_controls.inc', '\n'.join(function(read('port/linux/game/network_actors.c'), name)
+            for name in ('client_actor_release', 'network_actors_client_bsp_changed'))),
         ('bsp_world_state.inc', '\n'.join(function(read('port/linux/game/network_objects.c'), name) for name in
             ('objects_client_reset_own_vehicle_history', 'network_objects_client_bsp_changed')) + '\n' +
          '\n'.join(function(read('port/linux/game/network_coop.c'), name) for name in

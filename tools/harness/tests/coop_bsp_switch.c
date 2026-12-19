@@ -640,7 +640,7 @@ struct client_actor {
 };
 static struct client_actor client_actors[1];
 static short client_actor_count;
-static int actor_controls_released, actor_snapshots_applied;
+static int actor_controls_released, actor_snapshots_applied, vehicle_possession_released, vehicle_activation_released;
 #define _object_mask_unit 1
 static void *object_try_and_get_and_verify_type(long object_index, unsigned long types)
 {
@@ -651,8 +651,18 @@ static void *object_try_and_get_and_verify_type(long object_index, unsigned long
 }
 static void unit_set_actively_controlled(long object_index, boolean controlled)
 {
-    CHECK(object_index==units[0]&&!controlled,"region switch released the wrong actor");
+    CHECK((object_index==units[0]||object_index==units[2])&&!controlled,"region switch released the wrong actor");
     actor_controls_released++;
+}
+static void unit_set_possessed(long index,boolean possessed)
+{
+    CHECK(index==units[2]&&!possessed,"incorrect possession release");
+    vehicle_possession_released++;
+}
+static void object_set_automatic_deactivation(long index,boolean enabled)
+{
+    CHECK(index==units[2]&&enabled,"incorrect vehicle deactivation");
+    vehicle_activation_released++;
 }
 static long actor_snapshot_tick;
 static void network_actors_handle_states(long host_time, void const *entries, short count)
@@ -3199,6 +3209,11 @@ int main(int argc,char **argv)
         distributed_handle_unit_states(109,&entry,&entry+1,1);
         CHECK(actor_snapshots_applied==3&&actor_snapshot_tick==109&&unit_snapshots_applied==1&&
             actor_controls_released==1,"periodic BSP confirmation moved the boundary");
+        *actor=(struct client_actor){.unit_index=units[2], .driven=TRUE};
+        network_actors_client_bsp_changed();
+        network_actors_client_bsp_changed();
+        CHECK(actor->control_invalidated&&!actor->driven&&actor_controls_released==2&&
+            vehicle_possession_released==1&&vehicle_activation_released==1,"stale recorded vehicle control after crossing");
         return 0;
     }
     if(!strcmp(name,"independent-damage-delivery"))
