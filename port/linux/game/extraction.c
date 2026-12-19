@@ -4609,6 +4609,26 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 			if (dropped) extraction_tell(run, "FACTION SELECTED | Incompatible carried weapons are beside you. Saved gear is unchanged.");
 			return TRUE; /* Per-player choice, not a shared device-position flag. */
 		}
+	/* The single HQ terminal also serves returning players. An active
+	 * deployment cannot reopen the stash or start another operation. */
+	if ((hub_service == _extraction_hub_loadout_control || control->object.name_index == extraction.loadout_name) &&
+		in_hub && !extraction.survival &&
+		(run->phase == _extraction_deployed || run->phase == _extraction_activating ||
+		 run->phase == _extraction_ready || run->phase == _extraction_settling))
+	{
+		if (run->phase == _extraction_settling)
+			extraction_tell(run, "BANKING IN PROGRESS | Your gear is secured. Wait for the bank confirmation.");
+		else if (extraction_call_owner_current(run, player))
+		{
+			if (run->phase == _extraction_deployed && extraction_ride_offered(run, player) && !run->booked_fare)
+				extraction_tell(run, "DEPLOYED | Hold Reload or Light and press Action. Choose Transport to book a ride, or go by ground.");
+			else if (run->phase == _extraction_deployed && run->field_reached && extraction_squad_objectives_ready(run))
+				extraction_tell(run, "EVACUATION REQUIRED | Return to the field marker and press Action. Wait for the signal before returning.");
+			else
+				extraction_tell(run, extraction_field_objective(run));
+		}
+		return TRUE;
+	}
 	if ((hub_service == _extraction_hub_loadout_control || control->object.name_index == extraction.loadout_name) && in_hub &&
 		(run->phase == _extraction_hub || run->phase == _extraction_lost || run->phase == _extraction_returned))
 	{
@@ -5634,7 +5654,15 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 				extraction_tell(run, "Passenger booking released. No charge.");
 			}
 		}
-		if (at_field) run->field_reached = TRUE;
+		/* A deployed player may travel overland instead of taking the
+		 * insertion flight. Only a faction-owned field volume in this BSP
+		 * proves arrival. Walking around HQ to board is not a departure.
+		 * This releases the insertion crew wait, never the evacuation gate. */
+		if (at_field || (!run->field_reached && extraction.separate_hubs &&
+			!run->booked_fare && unit->object.parent_object_index == NONE &&
+			VALID_INDEX(faction, 2) && extraction_faction((short)player->team_index) == faction &&
+			(extraction_at_ground_zone(faction, run->unit) || extraction_at_call_zone(faction, run->unit))))
+			run->field_reached = TRUE;
 		/* Pavement contact can briefly enter and leave the native exit gate.
 		 * Delay the durable notice, leaving native egress and its live prompt immediate. */
 		if (!exit_ready)
@@ -6043,6 +6071,10 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 				target = extraction_air_call_waypoint(faction, unit_index);
 				if (target != NONE) break;
 				flag = route[_extraction_guidance_call];
+				/* A completed authored operation takes priority over optional
+				 * resupply. Unscoped runs still follow their normal loot route. */
+				if (flag != NONE && VALID_INDEX(run->squad, NUMBEROF(extraction.squads)) &&
+					extraction.squads[run->squad].ready_group != NONE) break;
 			}
 			if (!run->resupply_visited && route[_extraction_guidance_resupply] != NONE &&
 				extraction_field_control_in_region(extraction.ground_calls[faction], unit_index))

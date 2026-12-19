@@ -1144,6 +1144,30 @@ int main(int argc,char **argv)
   CHECK(hud_ground_flag==8,"hub region did not resume its return route");
   return 0;
  }
+ if(!strcmp(case_name,"regional-completed-guidance")) {
+  struct scenario_cutscene_flag flags[]={
+   {.name="gs_unsc_deploy"}, {.name="gs_unsc_resupply",.position={9.f,0.f,0.f}},
+   {.name="gs_unsc_ground_call"}};
+  struct extraction_run *host=run(0);
+  extraction_reset();
+  scenario.cutscene_flags=(struct tag_block){NUMBEROF(flags),flags};
+  extraction_bind_guidance();
+  host->player=player_handles[0];host->phase=_extraction_deployed;
+  host->squad=0;host->squad_operation=extraction.squads[0].operation=2;
+  extraction.squads[0].ready_group=8;
+  players[0].team_index=units[0].object.owner_team_index=_game_team_player;
+  units[0].object.position.x=0.f;
+  device_groups[8].actual_value=0;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_ground_flag==1,"outbound guidance missing");
+  device_groups[8].actual_value=1;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_ground_flag==2&&!host->resupply_visited,"optional loot hid the evacuation call");
+  device_groups[8].actual_value=0;
+  extraction_update_guidance(host,&players[0]);
+  CHECK(hud_ground_flag==1,"withdrawn objective left a stale evacuation marker");
+  return 0;
+ }
  if(!strcmp(case_name,"regional-passenger-guidance")) {
   struct scenario_cutscene_flag flags[]={
    {.name="gs_unsc_deploy"}, {.name="gs_unsc_resupply",.position={9.f,0.f,0.f}},
@@ -1315,6 +1339,38 @@ int main(int argc,char **argv)
   CHECK(extraction_field_calls_apply(host,&players[0],use|FLAG(_unit_control_crouch_modifier_bit))&&
    host->phase==_extraction_activating&&host->ground_evacuation&&control_updates[1]==1&&control_updates[2]==1,
    "crouched Action did not select ground evacuation in the shared zone");
+  return 0;
+ }
+ if(!strcmp(case_name,"regional-overland-unsc")||!strcmp(case_name,"regional-overland-spirit")) {
+  short faction=!strcmp(case_name,"regional-overland-spirit");
+  short team=faction?_game_team_covenant:_game_team_human;
+  struct extraction_run *host=run(0);
+  touch(0,0);
+  players[0].team_index=units[0].object.owner_team_index=team;
+  scenario.structure_bsp_references.count=12;
+  extraction.separate_hubs=TRUE;
+  extraction.faction_hubs[faction]=1;extraction.faction_hub_bsps[faction]=0;
+  extraction.ground_calls[faction]=1;extraction.ground_zones[faction]=2;
+  extraction.activate_name=extraction.zone=NONE;
+  extraction.dropship_names[faction]=3;
+  extraction.dropship_boarding_groups[faction]=10;
+  fixture_unit_bsp=0;fixture_control_bsp=10;
+  units[0].object.position.x=20.f;
+  advance(1);
+  CHECK(!host->field_reached&&strstr(extraction_field_objective(host),"Board"),"wrong region released insertion");
+  fixture_unit_bsp=10;units[0].object.position.x=10.f;
+  advance(1);
+  CHECK(!host->field_reached,"leaving HQ alone counted as field arrival");
+  units[0].object.position.x=20.f;advance(1);
+  CHECK(host->field_reached&&host->phase==_extraction_deployed&&
+   !strstr(extraction_field_objective(host),"Board"),"overland arrival still requested boarding");
+  units[0].object.position.x=0.f;fixture_unit_bsp=0;advance(1);
+  CHECK(host->phase==_extraction_deployed&&!host->gear.record.extractions,"overland arrival bypassed evacuation");
+  fixture_control_bsp=0;
+  int before=local_notices;
+  touch(2,0);
+  CHECK(local_notices>before&&strstr(local_notice_history[(local_notices-1)%4],"EVACUATION REQUIRED")&&
+    host->phase==_extraction_deployed&&!host->gear.record.extractions,"HQ ignored a return without evacuation");
   return 0;
  }
  if(!strcmp(case_name,"regional-ground-evacuation")||!strcmp(case_name,"regional-ground-action")) {
@@ -3169,7 +3225,24 @@ int main(int argc,char **argv)
      memcpy(item_id,r->gear.record.items[0].id,sizeof(item_id));
      unit_exit_seat_end(unit_handles[faction]);units[faction].unit.animation.state=_unit_state_idle;
      units[faction].object.position.x=0.f;advance(3);
-     touch(0,faction);
+     generation=r->gear.record.generation;
+     if(!faction) {
+      struct extraction_terminal_view view={0};
+      players[0].action_result=_player_action_result_touch_device;
+      players[0].action_object_index=control_handles[2];
+      CHECK(extraction_terminal_read(player_handles[0],unit_handles[0],control_handles[2],&view)&&
+       strstr(view.report_title,"MISSION COMPLETE")&&strstr(view.report_title,"+50 cr")&&
+       extraction_terminal_take_report(player_handles[0],unit_handles[0],control_handles[2]),
+       "missing occupied return debrief");
+      CHECK(r->phase==_extraction_returned&&r->gear.record.generation==generation,"report changed the bank");
+      CHECK(strstr(extraction_terminal_apply(player_handles[0],unit_handles[0],control_handles[2],generation,
+       _extraction_terminal_deploy_one,NONE,NONE),"Deployment started"),"redeploy from the bank failed");
+     } else {
+      touch(2,faction);
+      CHECK(r->hud_bank.page==_extraction_bank_report&&r->report.presented&&
+       r->phase==_extraction_returned&&r->gear.record.generation==generation,"guest report restarted the run");
+      touch(0,faction);
+     }
      CHECK(r->phase==_extraction_deployed&&!r->booked_fare&&!r->ride_boarded&&
       !extraction_squad_objectives_ready(r),"redeploy did not reset objective and fare");
      weapon=units[faction].unit.weapon_object_indices[0];
