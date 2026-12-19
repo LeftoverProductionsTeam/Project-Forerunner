@@ -1,5 +1,33 @@
 # Forerunner test evidence
 
+## Survival carrier scoring and host target — 1397706601
+
+Windows x64 SHA-256
+9e0f50cbadf56d12afcab530a23894db09a74cf2c6fa1c2ba693fbb3a4fb0121.
+Restored forest 941c55ae / 10ff8461. Host setup reuses Slayer's Kills to Win
+row in Survival Player Options. The compiled option handler round-tripped
+all eleven choices and protected the hidden value outside Survival. Focused
+native credit and drop checks covered the original rules, Evolved and both
+Alpha variants, including overlapping script credit. No carrier or emitter
+behavior change.
+
+Guarded same-PC LAN, headless host and Vulkan AMD Radeon 1002:164e guest,
+1280x720, 60 FPS cap, automated aim/fire, audio off. The network harness set
+25 directly. Both continued past 15 and ended 22–25 with matching kills.
+185 paired snapshots, 8,686 actor comparisons, 97 common live actors, 91
+moving, 65 damaged and 64 deaths. Each peer observed 56 Standard, one
+Evolved, one Alpha Shot and six Alpha deaths. Deaths include non-player
+damage. The trace does not attribute each death to its attacker. No attachment
+mismatches. Transient position differences peaked at 1.549 units. No sustained
+divergence under the existing three-sample check.
+
+Guest 5,532 frames over 92.19 s. Worst 34.605 ms at 0.11 s. After five
+seconds 60.0 FPS, 59.34 FPS 1% low, P95 16.671 ms, P99 16.685 ms,
+worst 19.016 ms. Host and guest peak working sets 406.5 and 1,045.5 MiB.
+Evidence in playtest-data/za-variants-9e0f50cb-1797674387.
+No interactive menu, public network, reconnect, audio or full Enhanced
+gameplay claim from this run.
+
 ## Extraction overland arrival and debrief — 402d47fe9d
 
 Windows x64 Latest/forerunner.exe and Latest/halo.exe SHA-256
