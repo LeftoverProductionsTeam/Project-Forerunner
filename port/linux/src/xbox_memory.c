@@ -556,6 +556,15 @@ static void reprotect_host_pages(void *address, size_t size)
 	uintptr_t end = ((uintptr_t)address + size + mask) & ~mask;
 	uintptr_t host_page;
 
+#ifdef _WIN32
+	/* Called under arena_lock on one allocation, immediately after all
+	 * pages were marked free or assigned the same protection. With no
+	 * shared host pages the committed window needs one VirtualProtect,
+	 * not one per 4 KiB of a texture cache. Retain the per-page fallback. */
+	if (platform_host_page_size == PAGE_SIZE_BYTES && end > start &&
+		mprotect((void *)start, end - start, host_page_protection(start)) == 0)
+		return;
+#endif
 	for (host_page = start; host_page < end; host_page += platform_host_page_size)
 		mprotect((void *)host_page, platform_host_page_size, host_page_protection(host_page));
 }
@@ -572,6 +581,17 @@ static void clear_block(void *address, size_t size)
 	uintptr_t start = ((uintptr_t)address + mask) & ~mask;
 	uintptr_t end = ((uintptr_t)address + size) & ~mask;
 
+#ifdef _WIN32
+	/* The entire Win64 window is committed up front. A one-page texture
+	 * already has writable backing after reprotect_host_pages. Clear it
+	 * directly instead of querying, decommitting and recommitting its page.
+	 * Keep lazy backing for larger caches and the shared-page rules below. */
+	if (size == PAGE_SIZE_BYTES)
+	{
+		memset(address, 0, size);
+		return;
+	}
+#endif
 	if (end <= start || mmap((void *)start, end - start, PROT_READ | PROT_WRITE,
 		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != (void *)start)
 	{

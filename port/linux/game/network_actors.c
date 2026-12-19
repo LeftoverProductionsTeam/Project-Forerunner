@@ -887,7 +887,7 @@ static void host_send_damage(
 /* Distant actors can cross the client's entire correction range between
 samples during a fall or an impulse. Use the existing full-rate path for
 that motion. Compare squared distances in packed velocity units. */
-static short actor_motion_period(short period, struct distributed_vector const *velocity)
+short actor_motion_period(short period, struct distributed_vector const *velocity)
 {
 	if (period > 1)
 	{

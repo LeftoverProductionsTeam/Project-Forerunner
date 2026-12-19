@@ -20,6 +20,42 @@ def test_each_section_is_one_run():
     assert not repeated, f"sections split in the settings table: {repeated}"
 
 
+def test_reticle_size_tracks_live_setting_and_reset(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (ROOT / "port/linux/game/view_fov.c").read_text()
+    run_c(tmp_path, """
+#include <string.h>
+#include <assert.h>
+#define TRUE 1
+typedef float real;
+typedef int boolean;
+static int reads, enabled = 1;
+static unsigned long revision_id;
+unsigned long config_changes(void) { return revision_id; }
+int config_boolean(char const *key) {
+    assert(!strcmp(key, "display.reticle_scales_with_fov"));
+    ++reads;
+    return enabled;
+}
+real render_fov_reticle_scale(short player) { return player ? .5f : 1.5f; }
+""" + function(source, "render_fov_hud_reticle_scale") + """
+int main(void) {
+    assert(render_fov_hud_reticle_scale(0) == 1.5f);
+    assert(render_fov_hud_reticle_scale(1) == .5f && reads == 1);
+    enabled = 0;
+    ++revision_id;
+    assert(render_fov_hud_reticle_scale(1) == 1.f);
+    assert(render_fov_reticle_scale(1) == .5f);
+    enabled = 1;
+    ++revision_id;
+    assert(render_fov_hud_reticle_scale(1) == .5f && reads == 3);
+    return 0;
+}
+""")
+
+
 def test_audio_and_video_rows_fit_before_help():
     from port_settings import SCREENS, _layout
 
@@ -86,6 +122,11 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     settings = set()
     assert widgets["forerunner/vr/comfort"].find("on[@event='a']").get("open") == "forerunner/vr/controls/screen"
     assert widgets["forerunner/vr/bind"].find("on[@event='a']").get("open") == "forerunner/vr/bindings/screen"
+    for button in ("left_primary", "left_secondary", "right_primary", "right_secondary", "left_click", "right_click"):
+        spinner = widgets[f"forerunner/vr/{button}/spinner"]
+        values, labels = (spinner.get(attr).split("|") for attr in ("values", "strings"))
+        assert len(values) == len(labels) and labels[values.index("toggle_hud")] == "TOGGLE HUD"
+        assert values[-1] == "off"
     assert widgets["forerunner/vr/calibrate"].find("on[@event='a']").get("open") == "forerunner/vr/calibration/screen"
     assert widgets["forerunner/vr/gestures"].find("on[@event='a']").get("open") == "forerunner/vr/gesture_options/screen"
     assert widgets["forerunner/vr/fit"].find("on[@event='a']").get("open") == "forerunner/vr/controller_fit/screen"

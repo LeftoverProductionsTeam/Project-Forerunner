@@ -1313,15 +1313,6 @@ static void handler_build(struct ui_widget_event_handler_reference *handler, str
 static void setting_add(struct halo_menu_widget const *source, long definition_index)
 {
 	struct pc_menu_setting *setting;
-	struct pc_menu_setting *settings = realloc(menu_tags.settings,
-		(menu_tags.setting_count + 1) * sizeof(*menu_tags.settings));
-
-	if (!settings)
-	{
-		problem(source->file, source->line, "out of memory for the settings of", source->name);
-		return;
-	}
-	menu_tags.settings = settings;
 	setting = &menu_tags.settings[menu_tags.setting_count++];
 	memset(setting, 0, sizeof(*setting));
 	setting->definition_index = definition_index;
@@ -2924,9 +2915,9 @@ void menu_tags_loaded(
 {
 	struct halo_menus const *menus;
 	struct cache_file_tag_instance *instances;
-	long widget_count, own_lists = 0, total, index;
+	long widget_count, own_lists = 0, settings = 0, total, index;
 	extern unsigned long system_milliseconds(void);
-	unsigned long start, parsed, checked, resolved;
+	unsigned long start, parsed, checked, pictures, strings, resolved;
 	boolean locale;
 
 	boolean game_map = strcmp(map_name, "ui") != 0;
@@ -3001,6 +2992,7 @@ mcc_settings:
 	}
 	for (index = 0; index < widget_count; index++)
 	{
+		settings += menus->widgets[index].setting != NULL;
 		own_lists += (menus->widgets[index].text != NULL) + (menus->widgets[index].strings != NULL);
 		/* (names are unique) */
 		if (widget_named(menus->widgets[index].name) != index)
@@ -3008,6 +3000,13 @@ mcc_settings:
 				menus->widgets[index].name);
 	}
 	checked = system_milliseconds();
+	/* Each settings spinner reserves 64 entries. Grow once for this map,
+	 * rather than reallocating all previous rows per widget. */
+	if (settings)
+	{
+		menu_tags.settings = malloc(settings * sizeof(*menu_tags.settings));
+		if (!menu_tags.settings) goto failed;
+	}
 	total = widget_count + own_lists + menus->string_list_count + menus->bitmap_count +
 		(game_map ? PAUSE_PATCH_TAGS : 0);
 	instances = build.failed ? NULL : instances_grow(total, &build.first_index, &build.first_salt);
@@ -3031,6 +3030,7 @@ mcc_settings:
 		instance_set(instances, BITMAP_GROUP_TAG, build.bitmap_tags[index], menus->bitmaps[index].name, "",
 			bitmap_build(&menus->bitmaps[index], build.bitmap_tags[index]));
 	}
+	pictures = system_milliseconds();
 	/* (the PC version's strings in the language of the Custom Edition the
 	maps come from, its loc.map's, unless English is chosen) */
 	locale = menus_language_maps() && custom_edition_locale_open();
@@ -3088,6 +3088,7 @@ mcc_settings:
 	/* New local tags can now resolve names absent during bitmap construction. */
 	memset(build.paths, 0, sizeof(build.paths));
 	build.next_path = 0;
+	strings = system_milliseconds();
 	for (index = 0; index < widget_count && !build.failed; index++)
 		instances[DATUM_INDEX_TO_ABSOLUTE_INDEX(build.widget_tags[index])].base_address = XBOX_ADDRESS(widget_build(index));
 	if (build.failed)
@@ -3128,9 +3129,10 @@ mcc_settings:
 	else if (menus_chosen() == _menus_chupathingy && !game_map)
 		main_menu_delta_patch();
 	if (getenv("HALO_FRAME_HITCHES"))
-		platform_log("menus: %s load %lu ms, widget checks %lu ms, tag construction %lu ms, patches %lu ms, %ld repeated lookups avoided",
+		platform_log("menus: %s load %lu ms, widget checks %lu ms, tag construction %lu ms, patches %lu ms, %ld repeated lookups avoided, %lu ms bitmaps, %lu ms strings, %lu ms widgets, %ld blocks, %ld settings",
 			map_name, parsed - start, checked - parsed, resolved - checked, system_milliseconds() - resolved,
-			build.reused_paths);
+			build.reused_paths, pictures - checked, strings - pictures, resolved - strings,
+			menu_tags.block_count, menu_tags.setting_count);
 	platform_log("menus: %ld widgets, %ld string lists and %ld bitmaps added to the map's %ld tags",
 		widget_count, own_lists + menus->string_list_count, menus->bitmap_count, build.first_index);
 	if (!game_map)

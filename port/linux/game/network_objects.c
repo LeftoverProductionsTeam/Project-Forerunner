@@ -2055,6 +2055,16 @@ static void distributed_host_send_states(
 				short period = own_vehicle != NONE ? OWN_VEHICLE_PERIOD_TICKS :
 					distributed_host_object_period(machine_number, &states[index].position);
 
+				/* An AI body switches from actor to object snapshots on death.
+				 * A blast can still carry it beyond the blend range between
+				 * distant updates. Keep the same motion rule until it slows. */
+				if (period > 1 && own_vehicle == NONE &&
+					TEST_FLAG(states[index].flags, _distributed_object_dead_bit) &&
+					object_get(states[index].object_index)->object.type == _object_type_biped &&
+					unit_get(states[index].object_index)->unit.player_index == NONE)
+				{
+					period = actor_motion_period(period, &states[index].translational_velocity);
+				}
 				if ((game_time_get() + (own_vehicle != NONE ? 0 : DATUM_INDEX_TO_ABSOLUTE_INDEX(states[index].object_index))) %
 					period != 0)
 				{

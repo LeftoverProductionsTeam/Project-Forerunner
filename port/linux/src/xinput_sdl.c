@@ -2796,7 +2796,7 @@ unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame)
 		"vr.left_click", "vr.right_click"
 	};
 	static char const *const actions[] = {
-		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type"
+		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type", "toggle_hud"
 	};
 	unsigned int result = 0;
 	for (int i = 0; i < 6; ++i)
@@ -2929,6 +2929,7 @@ static BYTE openxr_trigger(float value)
 /* The existing PTT action owns transmission. Never synthesize D-pad right:
    it also owns vote responses. No microphone or voice transport lives here. */
 static BOOL openxr_talk_armed, openxr_talk_held;
+static BOOL openxr_hud_pressed;
 static int openxr_talk_binding;
 static unsigned int openxr_talk_reference;
 static BOOL openxr_layout_known, openxr_layout_wait;
@@ -2945,6 +2946,11 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	char const *talk = config_string("vr.push_to_talk");
 	int index, talk_binding = 0, weapon_hand, turn_hand, grab, support;
 
+	static BOOL hud_armed;
+	BOOL was_armed = hud_armed;
+	/* Only a fresh gameplay press may hide the readouts. All early exits
+	 * (including loss of focus) require a release before rearming. */
+	hud_armed = openxr_hud_pressed = FALSE;
 	memset(pad, 0, sizeof(*pad));
 	openxr_talk_held = FALSE;
 	if (!vr_openxr_input_read(&frame))
@@ -3066,6 +3072,11 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 		if (!menus && controller)
 		{
 			unsigned int actions = vr_openxr_face_actions(&frame);
+			if (!(xr.wButtons & XINPUT_GAMEPAD_START))
+			{
+				openxr_hud_pressed = was_armed && (actions & _vr_face_toggle_hud);
+				hud_armed = !(actions & _vr_face_toggle_hud);
+			}
 			merge_button(&xr, XINPUT_GAMEPAD_A, actions & _vr_face_jump);
 			merge_button(&xr, XINPUT_GAMEPAD_X, actions & _vr_face_use);
 			merge_button(&xr, XINPUT_GAMEPAD_Y, actions & _vr_face_switch);
@@ -3952,7 +3963,11 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 			static BOOL hud_toggle_held;
 			BOOL down = (held & (1UL << HALO_KEYBOARD_TOGGLE_HUD)) != 0;
 
-			if (down && !hud_toggle_held && !console_active && !text_typing && !input.menus && !captured
+			BOOL xr_toggle = FALSE;
+#ifdef HALO_OPENXR
+			xr_toggle = xr_connected && openxr_hud_pressed;
+#endif
+			if ((xr_toggle || (down && !hud_toggle_held)) && !console_active && !text_typing && !input.menus && !captured
 #ifdef HALO_GUIDE
 				&& !guide_capture
 #endif
@@ -3961,8 +3976,9 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 				int slot;
 				BOOL shift = input.keys[SDL_SCANCODE_LSHIFT] || input.keys[SDL_SCANCODE_RSHIFT];
 
+				if (xr_toggle) hud_toggle_combat_readouts();
 				/* Shift+Backquote belongs to the debug console. */
-				for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
+				for (slot = 0; !xr_toggle && slot < MAXIMUM_BINDINGS; slot++)
 				{
 					int code = bindings[HALO_KEYBOARD_TOGGLE_HUD][slot];
 					if ((!shift || code != SDL_SCANCODE_GRAVE) && input_held(&input, code))

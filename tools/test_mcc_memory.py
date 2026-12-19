@@ -10,6 +10,58 @@ from test_mcc_identity import compile_tool
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_win64_texture_page_reuse_and_protection(tmp_path):
+    from test_hud_button_style import run_c
+
+    memory = (ROOT / "port/linux/src/xbox_memory.c").read_text()
+    run_c(tmp_path, """
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#ifndef _WIN32
+#define _WIN32 1
+#endif
+#define PAGE_SIZE_BYTES 4096
+#define PROT_READ 1
+#define PROT_WRITE 2
+#define MAP_PRIVATE 1
+#define MAP_ANONYMOUS 2
+#define MAP_NORESERVE 4
+#define MAP_FIXED 8
+static size_t platform_host_page_size = 4096;
+static int calls, remaps, fail;
+static size_t spans[4];
+static int host_page_protection(uintptr_t page) { return PROT_READ | PROT_WRITE; }
+static int mprotect(void *addr, size_t n, int prot) {
+    spans[calls++] = n;
+    return fail && n > 4096 ? -1 : 0;
+}
+static void *mmap(void *ptr, size_t n, int p, int f, int fd, long off) {
+    ++remaps;
+    return memset(ptr, 0, n);
+}
+static unsigned char pages[5 * PAGE_SIZE_BYTES];
+""" + function(memory, "reprotect_host_pages") + function(memory, "clear_block") + """
+int main(void) {
+    unsigned char *a = (unsigned char *)(((uintptr_t)pages + 4095) & ~(uintptr_t)4095) + 4096;
+    int i;
+    memset(pages, 0xaa, sizeof(pages));
+    clear_block(a, 4096);
+    assert(!remaps && a[-1]==0xaa && a[4096]==0xaa);
+    for (i=0; i<4096; ++i) assert(a[i]==0);
+    clear_block(a, 8192);
+    assert(remaps==1 && a[8191]==0 && a[8192]==0xaa);
+    reprotect_host_pages(a,8192);
+    assert(calls==1 && spans[0]==8192);
+    calls=0;
+    fail=1;
+    reprotect_host_pages(a,8192);
+    assert(calls==3 && spans[1]==4096 && spans[2]==4096);
+    return 0;
+}
+""")
+
+
 def implementation():
     text = (ROOT / "port/linux/src/mcc_memory.c").read_text()
     return "\n".join(line for line in text.splitlines()

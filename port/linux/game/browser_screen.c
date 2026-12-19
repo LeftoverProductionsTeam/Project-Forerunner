@@ -171,6 +171,7 @@ enum
 	/* and a list's names (opence_names) asked again one at a time, at
 	least this long after the last one's asking ended */
 	CE_MAP_REFRESH_SPACING = 50,
+	CE_MAP_FIRST_ASK_BUDGET = 4,
 	/* a failed download of the map a game was left for, shown this long
 	before the join is given up (A or B sooner) */
 	OFFER_FAILED_REJOIN_MILLISECONDS = 8000,
@@ -561,7 +562,7 @@ mcc_maps\<item id>\portent). What this machine makes of each such name,
 asked of its folders at most every CE_MAP_CHECK_INTERVAL: its MCC level of
 that file (map_family_listed_mcc), else whether it has a Custom Edition
 map by it. One for each game a list holds, so a list's every name is kept.
-A name not asked about before is asked at once; one whose answer is old is
+New lookups share a frame budget. A name whose answer is old is
 asked again only CE_MAP_REFRESH_SPACING after the last asking ended, and
 keeps its old answer till then. Asked together, a list's names all came due
 in the same frame, which then asked about each of them again, every second:
@@ -596,8 +597,16 @@ never asked or old; past the last slot, the oldest name's slot taken */
 static long opence_name_entry(
 	char const *map,
 	long version,
-	boolean *refreshed)
+	boolean *refreshed,
+	boolean *probed,
+	boolean allow_new)
 {
+#ifdef HALO_CUSTOM_EDITION
+	/* ChupathingyCE 7bd654aa89 (Milenko). The banks are shared by
+	 * every CE listing. Direct joins still do their own content checks. */
+	static boolean banks_known, banks_ready;
+	static unsigned long banks_time;
+#endif
 	static long next;
 	/* (when the last asking ended) */
 	static unsigned long asked;
@@ -622,6 +631,8 @@ static long opence_name_entry(
 	}
 	if (found == NONE)
 	{
+		if (!allow_new) return NONE;
+		if (probed) *probed = TRUE;
 		found = next;
 		next = (next + 1) % (long)NUMBEROF(opence_names);
 	}
@@ -632,7 +643,13 @@ static long opence_name_entry(
 	opence_names[found].downloadable = FALSE;
 #ifdef HALO_CUSTOM_EDITION
 	opence_names[found].ce_present = ui_map_list_map_present(map);
-	opence_names[found].downloadable = map_family_resources_ready(NULL, 0) && map_download_possible(map);
+	if (!banks_known || system_milliseconds() - banks_time > CE_MAP_CHECK_INTERVAL)
+	{
+		banks_ready = map_family_resources_ready(NULL, 0);
+		banks_time = system_milliseconds();
+		banks_known = TRUE;
+	}
+	opence_names[found].downloadable = banks_ready && map_download_possible(map);
 #endif
 	if (!map_family_listed_mcc(map, version, opence_names[found].ce_present, mcc_level_at, mcc_maps_count(FALSE),
 		NULL, opence_names[found].level, sizeof(opence_names[found].level)))
@@ -648,26 +665,49 @@ the list marks them MCC, shows their Workshop item and lets them be
 joined; the join checks the host's content fingerprint as for any MCC game
 (mcc_identity.c). A name with no MCC level here, or a Custom Edition map
 here by it, stays as it was */
-static void name_opence_mcc_maps(
+static long name_opence_mcc_maps(
 	struct browser_game *games,
-	long count)
+	long count,
+	char const *priority,
+	long length)
 {
 	/* Resume after the last refresh. Otherwise a stable list longer than
 	 * one refresh interval can keep the last rows stale indefinitely. */
 	static long first;
 	long offset, start = first < count ? first : 0;
-	boolean refreshed = FALSE;
+	boolean refreshed = FALSE, checked = FALSE;
+	byte deferred[BROWSER_MAXIMUM_GAMES] = {0};
+	unsigned long began = system_milliseconds();
+	long kept = 0;
 	for (offset = 0; offset < count; offset++)
 	{
 		long index = (start + offset) % count, entry;
 		boolean previous = refreshed;
 		if (!opence_bare_name(&games[index]))
 			continue;
-		entry = opence_name_entry(games[index].map, games[index].version, &refreshed);
+		/* Defer only unknown names, never a link or pending rejoin.
+		 * Keep known rows even after the budget is used up. */
+		entry = opence_name_entry(games[index].map, games[index].version, &refreshed, &checked,
+			!checked || system_milliseconds() - began < CE_MAP_FIRST_ASK_BUDGET ||
+			(priority && !_strnicmp(games[index].invite, priority, length)));
+		if (entry == NONE)
+		{
+			deferred[index] = TRUE;
+			continue;
+		}
 		if (!previous && refreshed) first = index + 1;
 		if (opence_names[entry].level[0])
 			snprintf(games[index].map, sizeof(games[index].map), "%s", opence_names[entry].level);
 	}
+	/* Compact only after the rotating scan so it cannot overwrite a row
+	 * that has yet to be resolved. Keep the original tie order. */
+	for (offset = 0; offset < count; ++offset)
+	{
+		if (deferred[offset]) continue;
+		if (kept != offset) games[kept] = games[offset];
+		++kept;
+	}
+	return kept;
 }
 
 /* whether a listed game's map is a bare name of OpenCE's that this machine
@@ -681,7 +721,7 @@ static boolean opence_map_unknown(
 
 	if (!opence_bare_name(game))
 		return FALSE;
-	entry = opence_name_entry(game->map, game->version, NULL);
+	entry = opence_name_entry(game->map, game->version, NULL, NULL, TRUE);
 	return map_family_opence_unknown(game->map, game->version, game->has_platform != 0,
 		opence_names[entry].ce_present, opence_names[entry].level[0] != 0);
 }
@@ -784,7 +824,7 @@ static boolean ce_map_ask_host(
 	CE_MAP_CHECK_INTERVAL: opence_names) */
 	if (!opence_map_unknown(game))
 		return FALSE;
-	entry = opence_name_entry(game->map, game->version, NULL);
+	entry = opence_name_entry(game->map, game->version, NULL, NULL, TRUE);
 	return map_family_missing_kind(opence_names[entry].stock, opence_names[entry].downloadable, TRUE) ==
 		_map_family_missing_ask_host;
 }
@@ -1556,7 +1596,7 @@ static boolean fold_selected(void);
 static short find_game(char const *invite, long length);
 static void join_invite(char const *invite, unsigned short const *name, boolean open);
 static void password_open(struct browser_game const *game);
-static void fetch_games(void);
+static void fetch_games(char const *priority, long length);
 
 /* a game's playlist's map set checked, if it has one this run has not
 answered and network.playlist_downloads is not "never": TRUE while it is
@@ -1593,7 +1633,7 @@ static void playlist_offer_end(
 	browser_screen.ce_map_time = system_milliseconds() - CE_MAP_CHECK_INTERVAL - 1;
 	if (!join)
 		return;
-	fetch_games();
+	fetch_games(NULL, 0);
 	index = find_game(browser_screen.playlist_invite, BROWSER_INVITE_LENGTH + 1);
 	if (index != NONE)
 	{
@@ -2186,7 +2226,8 @@ game, the list's order changing under it as players come and go: by its
 invite, or by its host's key hash (an invite's first half) when the second
 half, its token, is new (a host that listed its game again) */
 static void fetch_games(
-	void)
+	char const *priority,
+	long length)
 {
 	char invite[BROWSER_INVITE_LENGTH + 1];
 	short index, other;
@@ -2198,7 +2239,7 @@ static void fetch_games(
 		csstrncpy(invite, browser_screen.games[browser_screen.selected].invite, sizeof(invite) - 1);
 	invite[sizeof(invite) - 1] = 0;
 	browser_screen.count = (short)browser_get_games(browser_screen.games, BROWSER_MAXIMUM_GAMES);
-	name_opence_mcc_maps(browser_screen.games, browser_screen.count);
+	browser_screen.count = (short)name_opence_mcc_maps(browser_screen.games, browser_screen.count, priority, length);
 	/* (co-op games are listed with the others, whatever list they came from;
 	the filter, Back, picks which kind, in either list) */
 	for (index = other = 0; index < browser_screen.count; index++)
@@ -2272,7 +2313,7 @@ static void show_view(
 	browser_screen.view = (short)((view + NUMBER_OF_VIEWS) % NUMBER_OF_VIEWS);
 	browser_screen.selected = 0;
 	browser_screen.empty_open = FALSE;
-	fetch_games();
+	fetch_games(NULL, 0);
 }
 
 /* A on the empty servers' row: opened, or closed */
@@ -2280,7 +2321,7 @@ static void toggle_fold(
 	void)
 {
 	browser_screen.empty_open = !browser_screen.empty_open;
-	fetch_games();
+	fetch_games(NULL, 0);
 	browser_screen.selected = browser_screen.fold_row == NONE ? 0 : browser_screen.fold_row;
 }
 
@@ -2299,7 +2340,7 @@ static short find_game(
 		{
 			browser_screen.view = _view_all;
 			browser_screen.empty_open = TRUE;
-			fetch_games();
+			fetch_games(invite, length);
 		}
 		for (index = 0; index < browser_screen.count; index++)
 		{
@@ -2567,7 +2608,7 @@ void browser_screen_open(
 	behind (a lobby backed out of) ended */
 	if (!ui_online_games_start_network())
 		set_status("Could not start the network.");
-	fetch_games();
+	fetch_games(NULL, 0);
 }
 
 static void browser_screen_map_rejoin_set(void);
@@ -2803,7 +2844,6 @@ boolean browser_screen_invite_game(
 	if (length < BROWSER_INVITE_LENGTH)
 		return FALSE;
 	count = (short)browser_get_games(games, BROWSER_MAXIMUM_GAMES);
-	name_opence_mcc_maps(games, count);
 	for (index = 0; index < count; index++)
 	{
 		if (strlen(games[index].invite) == BROWSER_INVITE_LENGTH &&
@@ -2811,6 +2851,7 @@ boolean browser_screen_invite_game(
 		{
 			char text[64];
 
+			name_opence_mcc_maps(&games[index], 1, NULL, 0);
 			utf8_name(games[index].name, name, name_size);
 			snprintf(map, (size_t)map_size, "%s", game_map_display_name(&games[index], text, sizeof(text)));
 			return TRUE;
@@ -2993,7 +3034,7 @@ offer's while it is) */
 		set_status("Opening your profile in the web browser");
 		break;
 	case _gamepad_analog_button_x:
-		fetch_games();
+		fetch_games(NULL, 0);
 		set_status("Refreshed");
 		break;
 	case _gamepad_analog_button_y:
@@ -3003,12 +3044,12 @@ offer's while it is) */
 	case _gamepad_binary_button_back:
 		/* (Back: the filter, All / Multiplayer / Co-op) */
 		browser_list_filter_cycle();
-		fetch_games();
+		fetch_games(NULL, 0);
 		browser_screen.selected = 0;
 		break;
 	case _gamepad_analog_button_left_trigger:
 		browser_screen.sort = (short)((browser_screen.sort + NUMBER_OF_SORTS - 1) % NUMBER_OF_SORTS);
-		fetch_games();
+		fetch_games(NULL, 0);
 		break;
 	/* (LB and RB: the views) */
 	case _gamepad_analog_button_white:
@@ -3016,7 +3057,7 @@ offer's while it is) */
 		break;
 	case _gamepad_analog_button_right_trigger:
 		browser_screen.sort = (short)((browser_screen.sort + 1) % NUMBER_OF_SORTS);
-		fetch_games();
+		fetch_games(NULL, 0);
 		break;
 	case _gamepad_analog_button_black:
 		show_view((short)(browser_screen.view + 1));
@@ -3099,7 +3140,7 @@ void browser_screen_process(
 
 	struct event_record event;
 
-	fetch_games();
+	fetch_games(NULL, 0);
 	if (browser_screen.offer == _offer_asking && browser_screen.offer_workshop)
 		follow_workshop_check();
 	if (browser_screen.offer == _offer_downloading)
@@ -5280,7 +5321,7 @@ void browser_screen_pointer(
 			else if (browser_screen.sort != browser_screen.targets[index].sort)
 			{
 				browser_screen.sort = browser_screen.targets[index].sort;
-				fetch_games();
+				fetch_games(NULL, 0);
 			}
 			return;
 		}

@@ -747,6 +747,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"The first-person view's field of view on foot, in degrees across at\n"
 		"16:9 (20 to 150); 0 keeps the stock view. Vehicles, cinematics and\n"
 		"scripted cameras keep their own." },
+	{ "display.reticle_scales_with_fov", _config_boolean, "true", "HALO_RETICLE_SCALES_WITH_FOV", _environment_value, _platform_all,
+		"Scale the crosshair with field of view. Off keeps its stock size. VR uses its own reticle size." },
 	{ "display.viewmodel_fov", _config_real, "0.0", "HALO_VIEWMODEL_FOV", _environment_value, _platform_all,
 		"The first-person weapon's and hands' field of view, in degrees across\n"
 		"at 16:9 (20 to 150); 0 keeps the weapon's stock view, also when\n"
@@ -1008,13 +1010,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.right_click", _config_string, "\"auto\"", "HALO_VR_RIGHT_CLICK", _environment_value, _platform_desktop,
 		"Right stick click in controller aim. Auto follows the stick role. Voice and pause take priority." },
 	{ "vr.left_primary", _config_string, "\"jump\"", "HALO_VR_LEFT_PRIMARY", _environment_value, _platform_desktop,
-		"Left Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
+		"Left Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
 	{ "vr.left_secondary", _config_string, "\"switch\"", "HALO_VR_LEFT_SECONDARY", _environment_value, _platform_desktop,
-		"Left Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
+		"Left Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
 	{ "vr.right_primary", _config_string, "\"use\"", "HALO_VR_RIGHT_PRIMARY", _environment_value, _platform_desktop,
-		"Right Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
+		"Right Primary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
 	{ "vr.right_secondary", _config_string, "\"reload\"", "HALO_VR_RIGHT_SECONDARY", _environment_value, _platform_desktop,
-		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, off." },
+		"Right Secondary in VR. Choose from jump, switch, use, reload, melee, zoom, crouch, flashlight, grenade_type, toggle_hud, off." },
 	{ "vr.mirror_eye", _config_string, "\"right\"", "HALO_VR_MIRROR_EYE", _environment_value, _platform_desktop,
 		"Desktop Mirror in VR. Choose left, right or off. Off skips gameplay copies and keeps menus visible." },
 	{ "vr.right_gun_pitch", _config_real, "0.0", "HALO_VR_RIGHT_GUN_PITCH", _environment_value, _platform_desktop,

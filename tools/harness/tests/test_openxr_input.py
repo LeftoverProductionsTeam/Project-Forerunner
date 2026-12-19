@@ -144,7 +144,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','support-fit','support-fit-left','scope-hud'])
+@pytest.mark.parametrize('case', ['toggle-hud','extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','support-fit','support-fit-left','scope-hud'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

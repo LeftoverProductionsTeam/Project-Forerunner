@@ -334,6 +334,8 @@ SCREENS = {
                  "Takes effect on restart.", NOT_CONSOLE),
                 ("HIGH-RES HUD:", "display.high_res_hud", ON_OFF,
                  "Draw the HUD in high resolution.", NOT_CONSOLE),
+                ("SCALE RETICLE WITH FOV:", "display.reticle_scales_with_fov", ON_OFF,
+                 "Match the crosshair to your field of view.\nOff keeps its stock size. VR has its own control.", "desktop"),
                 ("HIGH-RES TEXT:", "display.high_res_text", ON_OFF,
                  "Draw text and titles in high resolution.", NOT_CONSOLE),
                 # (the game's own counter, main.c's main_framerate_render,

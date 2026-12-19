@@ -1848,7 +1848,7 @@ static void hud_draw_bitmap_with_meter(
 		passenger_camera_reticle_offset(&point);
 	/* port: preserve ordinary/native scaling outside the XR reticle scope. */
 	reticle_scale = is_crosshair_bitmap && absolute_placement->corner == _hud_anchor_center ?
-		render_fov_reticle_scale(render.local_player_index) : 1.0f;
+		render_fov_hud_reticle_scale(render.local_player_index) : 1.0f;
 #ifdef HALO_OPENXR
 	if (is_crosshair_bitmap && !vr_render_reticle_place(&point, &reticle_scale))
 		return; /* port: behind/outside this eye; never invent a centered aim. */

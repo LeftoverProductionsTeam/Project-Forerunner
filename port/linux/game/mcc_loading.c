@@ -31,6 +31,7 @@ int config_boolean(char const *name);
 
 static struct {
     int active, drawing, stage, joining;
+    int preparing_pipelines;
     DWORD last_frame, hold_start, hold;
     real progress;
 } mcc_loading;
@@ -95,7 +96,8 @@ static int mcc_loading_draw(DWORD interval)
     IDirect3DDevice8_Present(global_d3d_device, NULL, NULL, NULL, NULL);
     /* The next game window installs its own viewport. The loading renderer
      * already invalidates the rasterizer's cached device states. */
-    if (mcc_loading.active && mcc_loading.stage >= 0) mcc_loading.last_frame = GetTickCount();
+    if (mcc_loading.active && mcc_loading.stage >= 0 && !mcc_loading.preparing_pipelines)
+        mcc_loading.last_frame = GetTickCount();
     mcc_loading.drawing = 0;
     return 1;
 }
@@ -106,8 +108,23 @@ void mcc_loading_pulse(void)
     mcc_load_network_pulse();
     /* Give the last texture upload pass the same cadence as the network
      * wait. A full conversion interval plus that pass can span 100 ms. */
-    if (mcc_loading.active)
+    if (mcc_loading.active) {
+#ifdef HALO_SHADER_PREP
+        if (mcc_loading.preparing_pipelines) {
+            extern int d3d8_gl_map_waiting(void);
+            if (loading_screen_skip_pressed()) {
+                mcc_loading.hold = 0;
+                mcc_loading.preparing_pipelines = 0;
+            } else if (d3d8_gl_map_waiting()) {
+                mcc_loading_draw(16);
+                return;
+            } else {
+                mcc_loading.preparing_pipelines = 0;
+            }
+        }
+#endif
         mcc_loading_draw(mcc_loading.joining && mcc_loading.stage == MCC_LOADING_SCENARIO ? 16 : 50);
+    }
 }
 
 static int mcc_loading_start_screen(char const *name)
@@ -178,32 +195,38 @@ int mcc_loading_begin(char const *name, unsigned long hold_milliseconds)
 #endif
     mcc_loading_stage(MCC_LOADING_RESOURCES);
 #ifdef HALO_SHADER_PREP
-    /* Submit cached Vulkan pipelines on the same screen, before changing tags. */
+    /* The existing presents during CPU conversion also submit cached
+     * draws into private targets. Drain any remainder before GPU upload,
+     * instead of serializing the entire queue ahead of conversion. */
     {
         extern int d3d8_gl_cached_map_pipelines(char const *name);
-        extern int d3d8_gl_map_waiting(void);
-        if (d3d8_gl_cached_map_pipelines(name)) {
-            while (d3d8_gl_map_waiting()) {
-                if (loading_screen_skip_pressed()) {
-                    mcc_loading.hold = 0;
-                    break;
-                }
-                /* Each present submits the previous Vulkan batch and prepares
-                 * the next. The conversion screen's 50 ms progress throttle
-                 * otherwise serializes all batches on a cosmetic timer.
-                 * Pace from the start of each pass, including driver work. */
-                DWORD started = GetTickCount();
-                mcc_loading_draw(0);
-                if (d3d8_gl_map_waiting()) {
-                    DWORD elapsed = GetTickCount() - started;
-                    if (elapsed < 16) Sleep(16 - elapsed);
-                }
-            }
-        }
+        mcc_loading.preparing_pipelines = d3d8_gl_cached_map_pipelines(name);
     }
 #endif
     return 1;
 }
+
+#ifdef HALO_SHADER_PREP
+static void mcc_loading_finish_pipelines(void)
+{
+    extern int d3d8_gl_map_waiting(void);
+    while (mcc_loading.preparing_pipelines && d3d8_gl_map_waiting()) {
+        DWORD started;
+        if (loading_screen_skip_pressed()) {
+            mcc_loading.hold = 0;
+            break;
+        }
+        mcc_load_network_pulse();
+        started = GetTickCount();
+        if (!mcc_loading_draw(0)) break;
+        if (d3d8_gl_map_waiting()) {
+            DWORD elapsed = GetTickCount() - started;
+            if (elapsed < 16) Sleep(16 - elapsed);
+        }
+    }
+    mcc_loading.preparing_pipelines = 0;
+}
+#endif
 
 void mcc_loading_stage(enum mcc_loading_stage stage)
 {
@@ -213,6 +236,9 @@ void mcc_loading_stage(enum mcc_loading_stage stage)
     mcc_load_network_work(stage,0,0);
     if (!mcc_loading.active || stage < 0 || stage >= MCC_LOADING_STAGES ||
         (int)stage <= mcc_loading.stage) return;
+#ifdef HALO_SHADER_PREP
+    if (stage == MCC_LOADING_VALIDATION) mcc_loading_finish_pipelines();
+#endif
     mcc_loading.stage = stage;
     mcc_loading.progress = mcc_loading_limits[stage];
     error(_error_silent, "mcc loading: %s", names[stage]);

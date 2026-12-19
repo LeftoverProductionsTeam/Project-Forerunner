@@ -136,6 +136,50 @@ def precache_source(game_c):
     return PRECACHE_PRELUDE + function(game_c, "game_precache_map") + body + PRECACHE_MAIN
 
 
+def test_pipeline_conversion_pumps_and_drains_without_losing_network(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    text = (Path(__file__).resolve().parents[1] / "port/linux/game/mcc_loading.c").read_text()
+    run_c(tmp_path, """
+#include <assert.h>
+#define HALO_SHADER_PREP 1
+typedef unsigned long DWORD;
+enum {MCC_LOADING_SCENARIO=7};
+static struct { int active, drawing, stage, joining, preparing_pipelines, hold; } mcc_loading;
+static int left, beats, skip, failed, slept, cadence;
+void mcc_load_network_pulse(void) { ++beats; }
+int loading_screen_skip_pressed(void) { return skip; }
+int d3d8_gl_map_waiting(void) { return left; }
+DWORD GetTickCount(void) { return 1; }
+void Sleep(int ms) { slept += ms; }
+int mcc_loading_draw(DWORD interval) {
+    cadence = interval;
+    if (failed) return 0;
+    if (left) --left;
+    return 1;
+}
+""" + function(text, "mcc_loading_pulse") + function(text, "mcc_loading_finish_pipelines") + """
+int main(void) {
+    left = 4;
+    mcc_loading.active = mcc_loading.preparing_pipelines = 1;
+    mcc_loading_pulse();
+    mcc_loading_pulse();
+    assert(left == 2 && beats == 2 && cadence == 16 && slept == 0);
+    mcc_loading_finish_pipelines();
+    assert(!left && beats == 4 && slept == 16 && !mcc_loading.preparing_pipelines);
+    mcc_loading_pulse();
+    assert(cadence == 50);
+    failed = mcc_loading.preparing_pipelines = left = 1;
+    mcc_loading_finish_pipelines();
+    assert(left && !mcc_loading.preparing_pipelines && slept == 16);
+    skip = mcc_loading.hold = mcc_loading.preparing_pipelines = 1;
+    mcc_loading_finish_pipelines();
+    assert(!mcc_loading.preparing_pipelines && !mcc_loading.hold);
+    return 0;
+}
+""")
+
+
 def test_missing_mcc_level_is_not_waited_for(cc, tmp_path):
     binary = build(cc, tmp_path, "precache", precache_source(read("source/game/game.c")))
     result = run(binary, "mcc_maps\\2886943774\\a30")

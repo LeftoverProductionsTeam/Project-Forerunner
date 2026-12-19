@@ -169,6 +169,23 @@ real render_fov_reticle_scale(short local_player_index)
 	return reticle_scales[local_player_index];
 }
 
+/* The HUD can keep the stock reticle size. The camera and fog passes
+ * still need the actual projection ratio regardless of this preference. */
+real render_fov_hud_reticle_scale(short local_player_index)
+{
+	static unsigned long revision;
+	static boolean initialized, scale;
+	unsigned long now = config_changes();
+
+	if (!initialized || now != revision)
+	{
+		scale = config_boolean("display.reticle_scales_with_fov");
+		initialized = TRUE;
+		revision = now;
+	}
+	return scale ? render_fov_reticle_scale(local_player_index) : 1.0f;
+}
+
 /* ---------- the first-person weapon's */
 
 /* how deep the weapon's passes nest, and whether the outermost changed the

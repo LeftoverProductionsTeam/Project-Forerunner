@@ -1,5 +1,75 @@
 # Forerunner test evidence
 
+## Win64 entry, menu and local network timing
+
+Compared installed aebf61be (f0c5a6271e) and development 13a23abc, same
+restored forest 941c55ae / 10ff8461, automated fire and AI aim. Fresh isolated
+profile then second process with the same profile. OS caches were not flushed.
+Headless timings in ms from process log creation to the first recorded frame
+after map start and loading frames, including the same scripted pre-game delay.
+These do not measure visible pixels, GPU cold caches or Internet latency.
+
+| Launch | Fresh before | Fresh after | Repeat before | Repeat after |
+| --- | ---: | ---: | ---: | ---: |
+| Solo | 11863 | 10845 | 10600 | 9654 |
+| Local LAN host | 17332 | 16090 | 16020 | 14977 |
+| Local LAN guest | 16260 | 15026 | 14962 | 13997 |
+
+Private logs under playtest-data/pc-dec-entry-headless-restored- with suffixes
+aebf61be-1797641212 and 13a23abc-1797641247 (solo), aebf61be-1797641291 and
+13a23abc-1797641392 (pairs). One observation per cell. Guest cold map tag
+construction went from 182 to 12 ms. Post-load time to the guest view itself
+went from 92 to 134 ms fresh and 99 to 140 ms repeat. Entry still needs work.
+In the matched isolated menu probes 36d4d118-1797640973 and 81a8087f-1797641093,
+bitmap setup dropped from 124/205 to 3/1 ms (UI/game). First 2,435 widget rows
+matched hash prefix 455559fcbeff. Win64 clears committed one-page allocations
+directly and groups contiguous page protection calls. Larger mappings retain
+their original lazy initialization.
+
+Position check with damage failed on the old fresh run (one unit) and the new
+repeat (two dead units). Old repeat passed 2,420 samples and new fresh passed
+2,379. The new repeat agreed on 31 damaged and 28 dead. No tolerance changes.
+A subsequent 105 s timed pair 7dd8cbd5-1797641711 passed 5,355 samples and
+37 deaths. This does not clear the intermittent fast body divergence.
+
+40 focused Windows checks passed, including configuration writes, both menu
+families, OpenXR mapping, contiguous memory, first browser queries and MCC
+loading pulses. The first-probe fixture models 2 ms per map. Only two ordinary
+probes plus a priority invite ran on the opening call. POSIX signal shutdown
+tests require a different target.
+
+Follow-up 0c899a1a, pc-dec-entry-headless-restored-0c899a1a-1797642134.
+The existing actor motion rule now also controls moving non-player dead
+bipeds in the object stream. Unchanged regional filters, resting schedule,
+packet format and comparison thresholds. 31 additional actor and body checks
+passed. Fresh/repeat LAN host reached first view in 16255/14975 ms and
+guest in 15119/13911 ms. Both passed 2379/2502 samples with 23/21 shared
+deaths, peak position differences 0.258/0.670. The earlier specific impulse
+is not deterministic. This does not prove Internet or high-latency recovery.
+
+Rendered Vulkan solo on 941c55ae / 10ff8461, same settings and scripted
+input. 640x480, 30 FPS cap, high effects, per-pixel lighting, no audio,
+isolated saves. Suffixes aebf61be-1797642402 and 0c899a1a-1797642348 under
+playtest-data/pc-dec-entry-vulkan-restored-. Fresh means an empty private
+shader directory. The repeat kept its predecessor's learned keys. Driver
+caches left intact. One sample per condition, candidate run first. GPU and
+simulation load vary. Earlier busy attempts stopped with the guard intact.
+
+| Revision / profile | Launch to first view ms | Worst first 60 ms/frame | FPS | 1% low FPS | P95 / P99 / worst ms |
+| --- | ---: | ---: | ---: | ---: | --- |
+| aebf61be fresh | 13648 | 154.113 | 29.76 | 14.91 | 34.008 / 34.930 / 115.005 |
+| 0c899a1a fresh | 12169 | 97.600 | 30.00 | 27.66 | 33.796 / 34.451 / 38.296 |
+| aebf61be repeat | 11955 | 35.290 | 30.00 | 27.94 | 33.799 / 34.916 / 36.574 |
+| 0c899a1a repeat | 11265 | 33.995 | 30.00 | 28.86 | 33.704 / 34.023 / 35.069 |
+
+FPS and percentiles cover gameplay frames 61–360. The low uses the mean
+duration of the slowest three. System-wide VRAM free-space deltas peaked at
+428 and 566 MiB respectively, including other processes. No memory reduction
+claim. The repeat submitted 71/71 learned recipes. Fresh still logged 63.8 ms
+recording and 10.7 ms pipeline lookup/creation. Launch-to-view is distinct
+from time after map-loaded, which was 191 vs 219 ms fresh, 109 vs 108 repeat.
+No D3D11, GL, LT2, physical VR, cold BSP crossing or WAN parity inference.
+
 ## Win64 Vulkan texture bursts and menu tag lookup reuse
 
 Restored forest 941c55ae / 10ff8461, 640x480, high effects, per-pixel lighting,

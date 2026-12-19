@@ -5,6 +5,12 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### Win64 menu, join and controller pass
+
+- Adapted Milenko's GPL-3.0 ChupathingyCE [initial browser queries](https://github.com/ChupathingyCE/chupathingyce/commit/7bd654aa8951224d8ea22b595e086873854b1d68) and [connection guidance](https://github.com/ChupathingyCE/chupathingyce/commit/686b2af57053c4f820cf63b72b7017e66977cba2) at main 27ba562244. Forerunner retains rotating stale refreshes, its CE bank checks, explicit invite priority and existing protocol. The c2e4ae1fa0 legacy model changes depend on repair and validation behavior that differs here. No model validation was relaxed.
+- The [GulchCE reticle proposal](https://github.com/chestahh/GulchCE/pull/96) informed a native HUD-only preference. Video Settings → Menus & Display → Scale Reticle With FOV defaults on. Off leaves the projection ratio intact for weapons and fog. [HaloCEVR HUD control](https://github.com/LivingFray/HaloCEVR/pull/151) informed an independently implemented OpenXR button choice under VR → Buttons → Toggle HUD. Existing bindings remain the defaults. This does not implement a visor gesture.
+- [GoatH1 / OpenH1 1916](https://github.com/OpenH1/goath1/pull/1916) uses a different Vulkan stream and shader path. Porting only the water shader would leave its host bindings missing. LT2 parity stays open. OpenCE 1d9600b963 and PR 926 were compared with the scoped profile cleanup in this tree. No global close of unrelated edits. SlipstreamCE 3421c76bab subtitle work and OpenCE-Faber 18d7a70c7b protocol 45 remain separate. FractumSeraph f8a0f31bce, the Redartknight and Ezio000 shared fork base, BirchWoodGod 69d7c1f37, Watanoge 79f509445 and AndrewGDX 0fc984852 were screened for PC differences. No additional platform port or wire change.
+
 ### PC controller and Vulkan entry follow-up
 
 - Adapted [OpenCE 66af4bbe8 by chestahh](https://github.com/OpenCommunityEdition/OpenCE/commit/66af4bbe823f3f2925561fabc6fe5614d1d438c8) (AGPL-3.0). Cache input preferences by configuration revision. Add Player uses the owning screen quadrant's controller or a connected fallback. Last-device and hot-plug state stay live.

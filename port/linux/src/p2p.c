@@ -3553,7 +3553,7 @@ static void update_joining(void)
 		p2p.join_gave_up = 1;
 		p2p_signal_stop_joining();
 		platform_log(p2p.join_host_answered ? "Internet play: could not connect to the invite's host (a strict NAT "
-			"on one side; the host can forward its UDP port or turn on UPnP)" :
+			"on either side; UPnP or a forwarded UDP port on either router can help)" :
 			"Internet play: no answer from the invite's host; it may have stopped hosting or quit");
 	}
 }

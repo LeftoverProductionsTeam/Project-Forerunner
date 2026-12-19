@@ -47,6 +47,7 @@ static int config_boolean(char const *name)
  CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;
 }
 static BOOL openxr_talk_armed, openxr_talk_held;
+static BOOL openxr_hud_pressed;
 static int openxr_talk_binding, mouse_lock;
 static unsigned int openxr_talk_reference;
 static unsigned long pad_used_ms;
@@ -745,6 +746,29 @@ int main(int argc, char **argv)
   CHECK(!vr_openxr_face_actions(&input),"voice click reloaded");
   talk="off";click_maps[1]="off";
   CHECK(!vr_openxr_face_actions(&input),"off click leaked");
+  return 0;
+ }
+ if(!strcmp(case_name,"toggle-hud")){
+  face_maps[1]="toggle_hud";
+  openxr_gamepad_read(&pad,FALSE);
+  input.hand[0].buttons=_vr_button_secondary;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(openxr_hud_pressed&&!memcmp(&pad,&neutral,sizeof(pad)),"HUD binding leaked gameplay input");
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(!openxr_hud_pressed,"held HUD button repeated");
+  input.hand[0].buttons=0;
+  openxr_gamepad_read(&pad,FALSE);
+  input.hand[0].buttons=_vr_button_secondary;
+  openxr_gamepad_read(&pad,TRUE);
+  CHECK(!openxr_hud_pressed,"menu changed HUD");
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(!openxr_hud_pressed,"held HUD leaked after menu");
+  input.hand[0].buttons=0;
+  openxr_gamepad_read(&pad,FALSE);
+  click_maps[1]="toggle_hud";
+  input.hand[1].buttons=_vr_button_stick;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(openxr_hud_pressed&&!pad.wButtons,"stick HUD action lost");
   return 0;
  }
  if(!strcmp(case_name,"extra-bindings")){

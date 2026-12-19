@@ -137,28 +137,49 @@ enum {FALSE=0,TRUE=1,NONE=-1,BROWSER_MAP_LENGTH=64};
 #define map_archive_stock_name(m) 0
 #define map_family_listed_mcc(m,...) (++probes[atoi(m)],0)
 #define opence_bare_name(g) 1
+typedef unsigned char byte;
+#define BROWSER_MAXIMUM_GAMES 64
+#define HALO_CUSTOM_EDITION 1
+#define _strnicmp strncmp
 static unsigned long now;
-static int probes[64];
+static int probes[64], bank_checks, cost;
+#define map_family_resources_ready(a,b) (++bank_checks,1)
+#define map_download_possible(map) 1
+#define ui_map_list_map_present(map) (now+=cost,0)
 static unsigned long system_milliseconds(void) {return now;}
-struct browser_game {char map[64];long version;};
+struct browser_game {char map[64], invite[16];long version;};
 """ + rows + "} opence_names[64];\n" + "\n".join(
         "#define " + key + " " + re.search(key + r" = (\d+)", SCREEN)[1]
-        for key in ("CE_MAP_CHECK_INTERVAL","CE_MAP_REFRESH_SPACING")) + "\n" +
+        for key in ("CE_MAP_CHECK_INTERVAL","CE_MAP_REFRESH_SPACING","CE_MAP_FIRST_ASK_BUDGET")) + "\n" +
         definition(SCREEN, "opence_name_entry") + definition(SCREEN, "name_opence_mcc_maps") + r"""
 int main(void) {
     struct browser_game games[64]={0};
     int i,frame;
     for (i=0;i<64;i++) sprintf(games[i].map,"%d",i);
-    name_opence_mcc_maps(games,64);
+    {
+        struct browser_game first[64];
+        strcpy(games[63].invite,"direct");
+        memcpy(first,games,sizeof(first));
+        cost=2;
+        assert(name_opence_mcc_maps(first,64,"direct",6)==3);
+        assert(atoi(first[0].map)==0 && atoi(first[1].map)==1 && atoi(first[2].map)==63);
+        assert(now==6 && bank_checks==1);
+        memcpy(first,games,sizeof(first));
+        assert(name_opence_mcc_maps(first,64,NULL,0)==5);
+        assert(atoi(first[4].map)==63 && now==10);
+        cost=0;
+    }
+    assert(name_opence_mcc_maps(games,64,NULL,0)==64);
     for (i=0;i<64;i++) assert(probes[i]==1);
-    now=CE_MAP_CHECK_INTERVAL+1;
+    assert(bank_checks==1);
+    now+=CE_MAP_CHECK_INTERVAL+1;
     for (frame=0;frame<64;frame++) {
-        name_opence_mcc_maps(games,64);
-        name_opence_mcc_maps(games,64);
+        name_opence_mcc_maps(games,64,NULL,0);
+        name_opence_mcc_maps(games,64,NULL,0);
         for (i=0;i<64;i++) assert(probes[i]==1+(i<=frame));
         now+=CE_MAP_REFRESH_SPACING;
     }
-    name_opence_mcc_maps(games,0);
+    assert(name_opence_mcc_maps(games,0,NULL,0)==0);
     return 0;
 }
 """)

@@ -115,7 +115,7 @@ state: -1 older, 1 newer) */
 /* what the player can do about it, after the reason in a message */
 #define JOIN_HINT_UPDATE "Check for a compatible Forerunner update."
 #define JOIN_HINT_HOST_UPDATE "Ask the host to update."
-#define JOIN_HINT_NO_CONNECTION "The host can forward its UDP port or turn on UPnP."
+#define JOIN_HINT_NO_CONNECTION "UPnP or a forwarded UDP port on either router can help."
 /* a failed connection's reason and hint, as one line */
 #define JOIN_REASON_NO_CONNECTION_LINE JOIN_REASON_NO_CONNECTION " " JOIN_HINT_NO_CONNECTION
 
