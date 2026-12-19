@@ -1,5 +1,36 @@
 # Forerunner test evidence
 
+## Standing calibration, Firefight passenger retention and HREC errors — d8839a80e3
+
+Windows x64 SHA-256 4110be759255c9ec015878325e8434ddcc77fdfa23c21ac1bd7fd2b4b4ed4a3e.
+Paired private loopback host, Blood Gulch Slayer, bot 7, OpenXR/Vulkan,
+audio off, recording local view, 5 s scheduled start, separate app caches.
+Driver caches were not purged. One sample each. Both sessions saw STAGE
+but neither logged first stereo submission. No headset performance claim.
+Raw data in playtest-data/hrec-visor-1797723478. Use CSV frame rows and
+4–20 s from the first Blood Gulch frame. The JSON summary uses the earlier
+loaded marker. Neither marker proves when input became playable.
+
+| Runtime | Launch to first map frame | Entry worst ms | FPS / low 1% | P95 / P99 / worst ms | Peak RSS MiB |
+| --- | --- | --- | --- | --- | --- |
+| 623cf181 | 10.384 s | 159.126 | 89.55 / 77.92 | 11.629 / 12.025 / 19.848 | 808.4 |
+| d8839a80 | 10.381 s | 183.344 | 89.50 / 80.12 | 11.721 / 12.138 / 13.434 | 819.8 |
+
+Desktop VRAM headroom fell by up to 1048 MiB across both runs. This is
+system-wide. The entry spike remains open.
+
+The bundled viewer's parse and sampleIndex functions read the candidate's
+815 frames, 45 object tracks and 815 poses. Seek indices were 0, 569, 162,
+814. Dropping the last three bytes in memory retained 601 frames without
+an end record. No visual or historical audio acceptance. Fault injection
+covered failed header and final block flush and idempotent public close.
+A full Firefight roster kept the dead passenger when a carrier produced
+a new child and allowed reuse after detachment. Removing this guard failed
+the test. A live authored aircraft route remains unverified.
+Set Height was exercised with synthetic paired eye poses, including held
+input and a rejected floor sample. Physical standing and crouch remain open.
+
+
 ## Firefight arrivals, recorded vehicle controls and Vulkan textures — cc8e716af3
 
 Latest Win64 primary and compatibility files both SHA-256
