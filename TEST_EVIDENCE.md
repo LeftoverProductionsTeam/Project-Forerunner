@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Installed Windows x64 e46704bfcf
+
+Latest/forerunner.exe and Latest/halo.exe both read back as
+faaf468384e6c9acc2094f8b562b4f8a62249873f741de71ffda7d791ebdf37e.
+The primary reported e46704bf. Native admission after installation matched
+the approved pairs below. The identical staged binary rendered in a hidden
+window, advanced simulation and exited zero on each. Elapsed seconds are
+whole check durations, including the 30-second test interval.
+
+| Installed package | Cache SHA-256 | Mode SHA-256 | Native family | Seconds |
+| --- | --- | --- | --- | ---: |
+| megaworld_19_extraction_supply | c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400 | 3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707 | extraction | 30.94 |
+| zombie_apocalypse_restored | 941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff | 10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043 | zombieSurvival | 30.92 |
+| zombie_apocalypse_enhanced_kit | 4f916e2bb1b63189ac8d063f3cb31a6a6ea9426159de66dc36bca730a26f56bf | 710d7ada82655b1e1c418c2d7bce9d347167b6e2c8887459b0b2ad323d561398 | firefight | 30.97 |
+
+Desktop free VRAM fell by at most 604 MiB during these checks. No frame
+profile or mission completion was inferred. Latest/config.toml and
+Previous/halo.exe hashes remained unchanged. No managed game process,
+promotion folder or shared lock remained. Five Windows process tests
+covered tree cleanup, failed assignment, timeout and pressure. Two
+replacement tests covered recovery and both executable names. Seven
+discovery and staged content checks passed. Executable-only rollback
+now avoids two hash passes over 3,068,161,166 bytes of unaffected maps.
+Hard interruption recovery still requires inspecting the saved rollback.
+
+Spark 5621f9a7 reported Blue breach cache 923df251 / mode e0d932fa on
+older runtime 792f7326. Both local peers reached tick 570 with 19 samples
+each. Individual hill times cannot establish objective awards. The new
+native Conquest harness verified one Blue award and red/blue tickets
+99/100 on a held signal. Use the host lock and award trace plus both
+peers' ticket counts on the next changed export. Live ownership change,
+unlock and ticket agreement remain open.
+
 ## Forge palette, editor layout interchange and regional camera review
 
 The test in tools/harness/tests/test_forge_editor.py imports the actual
