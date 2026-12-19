@@ -6,10 +6,16 @@ pair and the older ground preview. The installed Windows x64 runtime
 advertises regional transfer log context through existing discovery. Verify each operation on its exact runtime. Full editor
 launch, loaded-map readback and live editing coverage remain unfinished.
 
-Authoritative source: `D:\Project Forerunner`, local `master`. Spark is
+Authoritative source: `D:\Project Forerunner`, local `main`. Spark is
 `D:\Project Guilty Spark`, inspected read-only. This existing document is the
 handoff; each team updates only its own source/checkpoint at meaningful milestones.
 No separate coordination service or repeated cross-project polling/builds.
+
+## PC content and account boundaries
+
+Continue emitting valid CE model strips with each index below the part's vertex count. For legacy maps the runtime repeats the preceding converted index (zero at the start) and logs the repair count. Source bytes, map hashes and mode identities remain unchanged. Correct the source mesh before rebuilding if this diagnostic appears. Missing vertex data and unreadable strips still fail validation.
+
+Delta profile page visibility belongs to the linked player account. Keep it out of map settings and mode receipts. No schema or discovery version change is required.
 
 ## Current PC playtest selection
 

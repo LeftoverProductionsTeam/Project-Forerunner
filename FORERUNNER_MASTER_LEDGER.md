@@ -19,6 +19,12 @@ dedicated Slayer and CE cooperative entry on one machine. Keep checkpoint
 recovery, authenticated restart, regional pacing, linked editor operations,
 GPU bake provenance and physical VR open. No release promotion.
 
+## PC compatibility and profile checkpoint
+
+Delta Profile → Privacy → Friends → My Game on My Page controls profile-page game visibility. The service owns the value. Local tests cover parsing, partial replies, request encoding and rejection of invalid selections. Authenticated save and reread remain open.
+
+The CE model converter now repairs invalid strip references in memory. A native C fixture covers leading and consecutive invalid references across read windows, intact strips, missing vertices and truncated data. A visual comparison on a historically affected map remains open. Neither check qualifies gameplay, rendering performance or multiplayer acceptance.
+
 ## MegaWorld 1.0 scope
 
 The owner approved the 19 original Halo CE multiplayer maps as the complete

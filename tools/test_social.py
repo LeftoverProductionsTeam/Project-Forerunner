@@ -22,6 +22,54 @@ def compiler():
     return None
 
 
+def test_profile_page_visibility_controls(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    source = (ROOT / "port/linux/game/profile_screen.c").read_text()
+    run_c(tmp_path, r"""
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+enum { FALSE, TRUE };
+static int connected = 1, updates;
+static struct {
+    struct {
+        int has_privacy, locked, hide_stats, hide_heatmaps, show_presence, show_clan_tag, appear_offline;
+        char friend_requests[24], who_can_join[24], clan_presence[24], page_presence[24];
+    } profile;
+} profile_screen;
+static void refresh(int force) {}
+static int linked(void) { return connected; }
+static void browser_profile_privacy(const char *name, int value) { assert(0); }
+static void browser_profile_friends_privacy(const char *name, const char *value) {
+    assert(!strcmp(name, "page_presence") && !strcmp(value, "everyone"));
+    ++updates;
+}
+""" + "\n".join(function(source, name) for name in (
+        "page_presence_known", "profile_screen_site_setting", "profile_screen_site_setting_write")) + r"""
+int main(void) {
+    char text[24];
+    const char *key = "page_presence";
+    profile_screen.profile.has_privacy = 1;
+    assert(!profile_screen_site_setting_write(key, "everyone"));
+    strcpy(profile_screen.profile.page_presence, "unknown");
+    assert(!profile_screen_site_setting(key, text, sizeof(text)));
+    strcpy(profile_screen.profile.page_presence, "friends");
+    assert(profile_screen_site_setting(key, text, sizeof(text)) && !strcmp(text, "friends"));
+    assert(!profile_screen_site_setting_write(key, "invite"));
+    profile_screen.profile.locked = 1;
+    assert(!profile_screen_site_setting_write(key, "everyone"));
+    profile_screen.profile.locked = 0;
+    connected = 0;
+    assert(!profile_screen_site_setting_write(key, "everyone"));
+    connected = 1;
+    assert(profile_screen_site_setting_write(key, "everyone") && updates == 1);
+    return 0;
+}
+""")
+
+
 def test_social(tmp_path):
     """Builds the social unit (and the activity unit its status lines use, and
     the profile unit that reads the site's friends) with its tests, warnings as errors, and runs them."""

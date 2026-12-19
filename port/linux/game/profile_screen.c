@@ -216,6 +216,8 @@ static struct privacy_row const privacy_rows[] =
 		{ "FRIENDS", "ANYONE", "INVITE ONLY" }, "Who can join your game from Delta." },
 	{ "SHOW MY STATUS TO", _privacy_site, "clan_presence", { "friends", "friends_and_clan" },
 		{ "FRIENDS", "FRIENDS AND CLAN" }, "Who sees when you're on and what you play." },
+	{ "MY GAME ON MY PAGE", _privacy_site, "page_presence", { "friends", "everyone" },
+		{ "FRIENDS", "EVERYONE" }, "Who sees your game on your profile page." },
 #ifndef HALO_CONSOLE_NO_DISCORD
 	{ "DISCORD STATUS", _privacy_game, "discord.presence", { "full", "minimal", "off" }, { "FULL", "MINIMAL", "OFF" },
 		"What Discord shows while you play." },
@@ -1159,8 +1161,14 @@ boolean profile_screen_dialog_only(
 	return profile_screen.dialog != _dialog_none && !profile_screen.active;
 }
 
-/* a site setting's value ("true", "false"), for the Chupathingy menus'
-page (site.hide_stats, site.hide_heatmaps): FALSE while it is not known */
+static boolean page_presence_known(void)
+{
+	char const *rule = profile_screen.profile.page_presence;
+
+	return profile_screen.profile.has_privacy && (!strcmp(rule, "friends") || !strcmp(rule, "everyone"));
+}
+
+/* Site settings can be booleans or named choices. Hide unknown values. */
 boolean profile_screen_site_setting(
 	char const *field,
 	char *text,
@@ -1185,6 +1193,8 @@ boolean profile_screen_site_setting(
 		snprintf(text, (size_t)size, "%s", profile_screen.profile.who_can_join);
 	else if (!strcmp(field, "clan_presence") && profile_screen.profile.clan_presence[0])
 		snprintf(text, (size_t)size, "%s", profile_screen.profile.clan_presence);
+	else if (!strcmp(field, "page_presence") && page_presence_known())
+		snprintf(text, (size_t)size, "%s", profile_screen.profile.page_presence);
 	else
 		return FALSE;
 	return TRUE;
@@ -1196,8 +1206,12 @@ boolean profile_screen_site_setting_write(
 {
 	if (!linked() || profile_screen.profile.locked)
 		return FALSE;
+	if (!strcmp(field, "page_presence") && (!page_presence_known() ||
+		(strcmp(value, "friends") && strcmp(value, "everyone"))))
+		return FALSE;
 	/* (the friends' rules are words, sent with the friends' privacy) */
-	if (!strcmp(field, "friend_requests") || !strcmp(field, "who_can_join") || !strcmp(field, "clan_presence"))
+	if (!strcmp(field, "friend_requests") || !strcmp(field, "who_can_join") || !strcmp(field, "clan_presence") ||
+		!strcmp(field, "page_presence"))
 		browser_profile_friends_privacy(field, value);
 	else
 		browser_profile_privacy(field, !strcmp(value, "true"));
@@ -2335,6 +2349,8 @@ static void draw_privacy(
 	float width)
 {
 	short index;
+	/* Leave room for the three group labels, help and service reply. */
+	float pitch = (PANEL_HEIGHT - 110.0f) / NUMBEROF(privacy_rows);
 	char const *group = NULL;
 
 	for (index = 0; index < NUMBEROF(privacy_rows); index++)
@@ -2354,8 +2370,8 @@ static void draw_privacy(
 		}
 		if (picked)
 		{
-			ui_overlay_rect(x - 6, y - 3, width + 12, 20, 5, COLOR_SELECTION_FILL);
-			ui_overlay_outline(x - 6, y - 3, width + 12, 20, 5, 1.2f, COLOR_SELECTION_EDGE);
+			ui_overlay_rect(x - 6, y - 3, width + 12, pitch - 1, 5, COLOR_SELECTION_FILL);
+			ui_overlay_outline(x - 6, y - 3, width + 12, pitch - 1, 5, 1.2f, COLOR_SELECTION_EDGE);
 		}
 		ui_overlay_text(UI_FONT_MENU, 10.0f, x, y, UI_ALIGN_LEFT, off ? COLOR_ROW_DIM : picked ? COLOR_TEXT : COLOR_ROW, row->label);
 		ui_overlay_text(UI_FONT_MENU, 10.0f, x + width - 50, y, UI_ALIGN_CENTER, off ? COLOR_ROW_DIM : COLOR_TEXT,
@@ -2365,8 +2381,8 @@ static void draw_privacy(
 			draw_arrow(x + width - 92, y, TRUE, COLOR_PROMPT);
 			draw_arrow(x + width - 8, y, FALSE, COLOR_PROMPT);
 		}
-		add_target(x - 6, y - 3, x + width + 6, y + 17, NONE, _section_privacy, index);
-		y += 21;
+		add_target(x - 6, y - 3, x + width + 6, y + pitch - 4, NONE, _section_privacy, index);
+		y += pitch;
 	}
 	/* the picked row's help, or the section's */
 	y += 4;

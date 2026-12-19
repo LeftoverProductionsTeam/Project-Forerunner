@@ -309,12 +309,19 @@ static unsigned long ce_part_vertices(
 }
 
 /* a part's triangle strip (count + 2 indices) copied into the tag cache
-behind a new index buffer: the buffer's address, or 0 */
+behind a new index buffer: the buffer's address, or 0. An index past the
+part's vertex_count (an old Halo PC mod's, which Halo PC's engine drew with
+whatever it found past them: acrophobia's flamethrower has one of vertex 1416
+of 985) is made the index before it, or the first vertex at the strip's
+start, so that the triangles ending with it repeat a vertex and draw
+nothing; each counted in *repaired */
 static unsigned long ce_part_triangles(
 	struct ce_model_data *data,
 	unsigned long index_offset,
 	long count,
-	unsigned long *strip_address)
+	long vertex_count,
+	unsigned long *strip_address,
+	long *repaired)
 {
 	unsigned long size = (count + 2) * sizeof(word);
 	unsigned long indices = ce_resources_allocate(size);
@@ -322,7 +329,8 @@ static unsigned long ce_part_triangles(
 	unsigned long *buffer;
 	unsigned long copied;
 
-	if (!indices || !buffer_address || count < 0 || count > CE_MAXIMUM_PART_TRIANGLES)
+	if (!indices || !buffer_address || count < 0 || count > CE_MAXIMUM_PART_TRIANGLES ||
+		vertex_count <= 0 || vertex_count > CE_MAXIMUM_PART_VERTICES)
 		return 0;
 	/* (a window's worth at a time: ce_map_checks.h) */
 	for (copied = 0; copied < size; copied += CE_MODEL_DATA_WINDOW_SIZE)
@@ -333,6 +341,25 @@ static unsigned long ce_part_triangles(
 		if (!at)
 			return 0;
 		csmemcpy((byte *)xbox_pointer(indices) + copied, at, chunk);
+	}
+	{
+		byte *strip = (byte *)xbox_pointer(indices);
+		long index;
+
+		for (index = 0; index < count + 2; index++)
+		{
+			word vertex_index;
+
+			memcpy(&vertex_index, strip + index * sizeof(word), sizeof(vertex_index));
+			if (vertex_index < vertex_count)
+				continue;
+			if (index)
+				memcpy(&vertex_index, strip + (index - 1) * sizeof(word), sizeof(vertex_index));
+			else
+				vertex_index = 0;
+			memcpy(strip + index * sizeof(word), &vertex_index, sizeof(vertex_index));
+			(*repaired)++;
+		}
 	}
 	buffer = xbox_pointer(buffer_address);
 	buffer[0] = D3DCOMMON_TYPE_INDEXBUFFER | 1;
@@ -560,7 +587,7 @@ static boolean ce_models_convert(
 	long tag_count,
 	struct ce_model_data *data)
 {
-	long models = 0, parts_converted = 0;
+	long models = 0, parts_converted = 0, indices_repaired = 0;
 	long index;
 	/* (the parts made here are all at or above it: a geometry whose parts
 	are there was converted already, through another tag of the same model
@@ -637,7 +664,8 @@ static boolean ce_models_convert(
 				*(short *)(xbox_part + PART_TRIANGLE_BUFFER_OFFSET) = triangle_type;
 				*(long *)(xbox_part + PART_TRIANGLE_BUFFER_OFFSET + 4) = triangle_count;
 				*(unsigned long *)(xbox_part + PART_TRIANGLE_BUFFER_OFFSET + 12) =
-					ce_part_triangles(data, data->vertex_data_size + triangle_offset, triangle_count, &strip);
+					ce_part_triangles(data, data->vertex_data_size + triangle_offset, triangle_count,
+						vertex_count, &strip, &indices_repaired);
 				*(unsigned long *)(xbox_part + PART_TRIANGLE_BUFFER_OFFSET + 8) = strip;
 				/* the vertex buffer: type, count, its vertices */
 				*(short *)(xbox_part + PART_VERTEX_BUFFER_OFFSET) = XBOX_MODEL_VERTEX_TYPE;
@@ -651,6 +679,8 @@ static boolean ce_models_convert(
 		instance->group_tag = 'mode';
 		models++;
 	}
+	if (indices_repaired)
+		error(_error_silent, "Custom Edition maps: repaired %ld out-of-range triangle strip indices in memory", indices_repaired);
 	error(_error_silent, "Custom Edition maps: %ld gbxmodels made models (%ld parts)", models, parts_converted);
 	return TRUE;
 }
@@ -1126,7 +1156,7 @@ static boolean ce_part_check(
 		return ce_refuse("model %s: a part's triangles (%ld, of type %d) are not a strip", name, triangle_count,
 			triangle_type);
 	}
-	if (vertex_count < 0 || vertex_count > CE_MAXIMUM_PART_VERTICES)
+	if (vertex_count <= 0 || vertex_count > CE_MAXIMUM_PART_VERTICES)
 		return ce_refuse("model %s: a part has %ld vertices", name, vertex_count);
 	index_count = (unsigned long)triangle_count + 2;
 	if (!ce_range_within(vertex_offset, (unsigned long)vertex_count * CE_VERTEX_SIZE, vertex_data_size) ||
@@ -1144,25 +1174,14 @@ static boolean ce_part_check(
 			return ce_refuse("model %s: a part's local node %ld is node %d", name, index,
 				part[CE_PART_LOCAL_NODES_OFFSET + index]);
 	}
-	/* (the strip, used whole by the renderer: every index one of the
-	part's vertices) */
-	for (index = 0; index < (long)index_count; index++)
+	/* Check every window. ce_part_triangles bounds the indices in the converted strip. */
+	for (index = 0; index < (long)index_count; index += CE_WINDOW_INDICES)
 	{
-		word vertex_index;
+		long batch = (long)index_count - index < CE_WINDOW_INDICES ? (long)index_count - index : CE_WINDOW_INDICES;
 
-		/* (a window's worth of them at a time: ce_map_checks.h) */
-		if (index % CE_WINDOW_INDICES == 0)
-		{
-			long batch = (long)index_count - index < CE_WINDOW_INDICES ? (long)index_count - index : CE_WINDOW_INDICES;
-
-			span = ce_model_data_at(data, vertex_data_size + triangle_offset + index * sizeof(word),
-				(unsigned long)batch * sizeof(word));
-			if (!span)
-				return ce_refuse("model %s: its model data could not be read", name);
-		}
-		memcpy(&vertex_index, span + (index % CE_WINDOW_INDICES) * sizeof(word), sizeof(vertex_index));
-		if (vertex_index >= vertex_count)
-			return ce_refuse("model %s: a part's strip names vertex %u of %ld", name, vertex_index, vertex_count);
+		if (!ce_model_data_at(data, vertex_data_size + triangle_offset + index * sizeof(word),
+			(unsigned long)batch * sizeof(word)))
+			return ce_refuse("model %s: its model data could not be read", name);
 	}
 	/* (each vertex's nodes, as ce_part_vertices finds them) */
 	for (index = 0; index < vertex_count; index++)

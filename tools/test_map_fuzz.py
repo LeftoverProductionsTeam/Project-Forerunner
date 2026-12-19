@@ -683,6 +683,55 @@ def test_wide_format(tmp_path):
 
 
 
+def test_ce_strip_conversion_repairs_only_invalid_indices(tmp_path):
+    from harness import function, read
+    from test_hud_button_style import run_c
+    code = function(read("port/linux/game/ce_models.c"), "ce_part_triangles")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef unsigned short word;
+typedef unsigned char byte;
+#define CE_MODEL_DATA_WINDOW_SIZE 6
+#define CE_MAXIMUM_PART_TRIANGLES 10
+#define CE_MAXIMUM_PART_VERTICES 65535
+#define D3DCOMMON_TYPE_INDEXBUFFER 4
+#define csmemcpy memcpy
+struct ce_model_data { const word *words; unsigned long bytes; };
+static unsigned long pool[24], next;
+static unsigned long ce_resources_allocate(unsigned long size) {
+    unsigned long start = next;
+    next += (size + 3) / 4;
+    return start;
+}
+static void *xbox_pointer(unsigned long handle) { return pool + handle; }
+static byte const *ce_model_data_at(struct ce_model_data *data, unsigned long offset, unsigned long size) {
+    return offset + size <= data->bytes ? (byte const *)data->words + offset : NULL;
+}
+""" + code + r"""
+int main(void) {
+    const word input[] = {65535, 1, 3, 4, 65535, 2, 0};
+    const word output[] = {0, 1, 3, 3, 3, 2, 0};
+    struct ce_model_data data = {input, sizeof(input)};
+    unsigned long strip = 0;
+    long repairs = 0;
+    next = 1;
+    assert(ce_part_triangles(&data, 0, 5, 4, &strip, &repairs));
+    assert(repairs == 3 && !memcmp(xbox_pointer(strip), output, sizeof(output)));
+    data.words = output;
+    next = 1;
+    assert(ce_part_triangles(&data, 0, 5, 4, &strip, &repairs));
+    assert(repairs == 3 && !memcmp(xbox_pointer(strip), output, sizeof(output)));
+    assert(!ce_part_triangles(&data, 0, 5, 0, &strip, &repairs));
+    data.bytes--;
+    strip = 0;
+    assert(!ce_part_triangles(&data, 0, 5, 4, &strip, &repairs));
+    assert(strip == 0);
+    return 0;
+}
+""")
+
+
 def test_model_cleanup_accepts_empty_and_repeated_unload():
     """Use Halo's non-null free contract, including maps with no dual-use bitmaps."""
     from tools.harness import build, function, read, run

@@ -326,15 +326,28 @@ static void test_state(void)
 	CHECK(social_action_fields(text, sizeof(text), "dance", "tex") == -1);
 	/* (the friends' privacy, from MY PROFILE's PRIVACY) */
 	{
-		char privacy[160];
+		char privacy[192];
+		static struct delta_profile page;
 
-		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "", "invite", NULL) > 0);
+		CHECK(delta_profile_parse_privacy("{\"privacy\":{\"page_presence\":\"everyone\"}}", &page));
+		CHECK(!strcmp(page.page_presence, "everyone"));
+		CHECK(delta_profile_parse_privacy("{\"privacy\":{\"who_can_join\":\"friends\"}}", &page));
+		CHECK(!strcmp(page.page_presence, "everyone"));
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), NULL, NULL, NULL, "friends") > 0);
+		CHECK(!strcmp(privacy, "\"action\": \"privacy\", \"page_presence\": \"friends\""));
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), NULL, NULL, NULL, "anyone") == -1);
+		CHECK(social_friends_privacy_fields(privacy, 12, NULL, NULL, NULL, "everyone") == -1);
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "friends_of_friends", "invite",
+			"friends_and_clan", "everyone") > 0);
+		CHECK(strstr(privacy, "\"page_presence\": \"everyone\"") != NULL);
+
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "", "invite", NULL, NULL) > 0);
 		CHECK(!strcmp(privacy, "\"action\": \"privacy\", \"join\": \"invite\""));
-		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "friends_of_friends", "", "friends_and_clan") > 0);
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "friends_of_friends", "", "friends_and_clan", NULL) > 0);
 		CHECK(!strcmp(privacy, "\"action\": \"privacy\", \"requests\": \"friends_of_friends\", "
 			"\"clan_presence\": \"friends_and_clan\""));
-		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "", "everybody", "") == -1);
-		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "", "", "") == -1);
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "", "everybody", "", NULL) == -1);
+		CHECK(social_friends_privacy_fields(privacy, sizeof(privacy), "", "", "", NULL) == -1);
 	}
 	CHECK(state.invite_count == 1 && !strcmp(state.invites[0].id, "0a1b2c3d4e5f6a7b") && state.invites[0].game.coop);
 	CHECK(social_online_count(&state) == 2);
