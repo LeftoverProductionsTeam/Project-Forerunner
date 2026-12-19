@@ -192,7 +192,7 @@ static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_of
  float melee_world[3],melee_relative[3];
  boolean hud_drawing,hud_curved;
  float hud_centre[2],hud_inverse_width,hud_bend,hud_disparity;
- real_point3d scope_hand;
+ real_point3d scope_hand,holster_center;
 } stereo;
 static long now;
 static long game_time_get(void){return now;}
@@ -1908,6 +1908,20 @@ int main(int argc, char **argv)
   grip[0] = hand ? .14f : -.24f;
   grip[1] = hand ? -.08f : -.68f;
   grip[2] = hand ? .12f : -.02f;
+  CHECK(vr_render_holster_slot(42,0)==NONE,"desktop holster");
+  stereo.active=stereo.weapon_tracking_required=stereo.weapon_camera_valid=TRUE;
+  for(stereo.eye=0;stereo.eye<2;stereo.eye++){
+   real_point3d p={0};
+   CHECK(vr_render_holster_slot(42,0)==1 && vr_render_holster_slot(43,0)==NONE,"wrong visible slot");
+   CHECK(vr_render_holster_position(!hand,FALSE,&p) && fabsf(p.y+grip[0]/3.048f)<.0001f &&
+    fabsf(p.x+grip[2]/3.048f)<.0001f && fabsf(p.z-grip[1]/3.048f)<.0001f,"eye grip mismatch");
+   p.x=.45f;
+   CHECK(vr_render_holster_position(!hand,TRUE,&p) && p.x==.45f,"authored holster moved");
+   stereo.paired=TRUE;
+   CHECK(vr_render_holster_slot(42,0)==NONE,"duplicate paired gun");
+   stereo.paired=FALSE;
+  }
+  stereo.eye=NONE;stereo.active=FALSE;
   if (authored) {
    holster_marker_name = hand ? "weapon_back" : "weapon_hip";
    holster_marker_count = !strcmp(scenario,"authored-duplicate") ? 2 : 1;

@@ -8398,8 +8398,10 @@ body model’s animated weapon_hip or weapon_back socket for tracked reach.
 Either dominant hand reaches the same authored body position. Missing,
 ambiguous or invalid sockets retain the existing stock reach. Players can
 enable Holster Draw in Forerunner’s VR settings. The setting is off by default.
-The first-person stowed model, physical retrieval animation and tracked
-two-player acceptance remain open.
+In tracked first person the next eligible stowed model uses the calibrated
+reach location for both eyes. A unique body socket supports a weapon_holster
+contact marker. Paired guns suppress this extra model. Physical retrieval
+animation and tracked two-player acceptance remain open.
 
 Forerunner dcc4c61ec8 passed 123 OpenXR input cases and Windows64 discovery
 on b7628331946cf662040823319ab7ee89e5652eaed3413f3cfc3a9ab0fc2680c5.

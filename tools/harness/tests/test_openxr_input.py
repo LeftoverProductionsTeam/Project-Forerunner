@@ -66,7 +66,8 @@ def generated(fault=None):
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
          'physical_crouch_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'vr_render_reload_well',
          'vr_render_player_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
-         'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
+         'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_holster_slot',
+         'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in

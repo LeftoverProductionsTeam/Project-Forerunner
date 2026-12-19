@@ -601,6 +601,10 @@ void render_objects(
 	return;
 }
 
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
+
 /* port: port/linux/game/first_person_legs.c */
 boolean first_person_legs_wanted(long object_index);
 real_matrix4x3 const *first_person_legs_node_matrices(long object_index, real_matrix4x3 const *nodes);
@@ -802,10 +806,10 @@ static real object_get_level_of_detail_pixels(
 static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_index,
 	real_matrix4x3 const *body_nodes, enum stowed_weapon_mount mount,
 	struct weapon_definition const *weapon, real_matrix4x3 const *weapon_nodes,
-	byte const *weapon_permutations, real_matrix4x3 *pose)
+	byte const *weapon_permutations, boolean first_person, real_matrix4x3 *pose)
 {
 	boolean hip = mount == _stowed_weapon_hip;
-	struct object_marker marker;
+	struct object_marker marker[2];
 	struct model *model = model_definition_get(model_index);
 	char const *label = weapon->weapon.label;
 	boolean left_thigh = hip && !_stricmp(label, "hp");
@@ -820,16 +824,20 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	real_matrix4x3 anchor, mount_offset, socket_inverse;
 	short node;
 
-	if (model_get_marker_by_name(model_index, name, unit->object.region_permutations,
-		NULL, NONE, body_nodes, TEST_FLAG(unit->object.flags, _object_mirrored_bit), &marker, 1))
+	short count = model_get_marker_by_name(model_index, name, unit->object.region_permutations,
+		NULL, NONE, body_nodes, TEST_FLAG(unit->object.flags, _object_mirrored_bit), marker, first_person ? 2 : 1);
+	if (count && (!first_person || (count == 1 && valid_real_point3d(&marker[0].matrix.position))))
 	{
-		*pose = marker.matrix;
+		*pose = marker[0].matrix;
+#ifdef HALO_OPENXR
+		if (first_person && !vr_render_holster_position(hip, TRUE, &pose->position)) return FALSE;
+#endif
 		/* Pair an authored body socket with a contact marker on the weapon.
 		   Body markers authored for the weapon model origin still work. */
 		if (model_get_marker_by_name(weapon->object.model.index, "weapon_holster", weapon_permutations,
-			NULL, NONE, weapon_nodes, FALSE, &marker, 1))
+			NULL, NONE, weapon_nodes, FALSE, marker, 1))
 		{
-			matrix4x3_inverse(&marker.matrix, &socket_inverse);
+			matrix4x3_inverse(&marker[0].matrix, &socket_inverse);
 			matrix4x3_multiply(pose, &socket_inverse, pose);
 		}
 		return TRUE;
@@ -895,13 +903,16 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	anchor.position = body_nodes[node].position;
 	matrix4x3_from_point_and_vectors(&mount_offset, &offset, &forward, &up);
 	matrix4x3_multiply(&anchor, &mount_offset, pose);
+#ifdef HALO_OPENXR
+	if (first_person && !vr_render_holster_position(hip, FALSE, &pose->position)) return FALSE;
+#endif
 	matrix4x3_inverse(&weapon_nodes[0], &socket_inverse);
 	matrix4x3_multiply(pose, &socket_inverse, pose);
 	return TRUE;
 }
 
 static void render_stowed_weapons(struct object_render_data const *data, struct unit_datum const *unit,
-	long body_model, real_matrix4x3 const *body_nodes, struct render_model_effect const *effect)
+	long body_model, real_matrix4x3 const *body_nodes, short only_slot, struct render_model_effect const *effect)
 {
 	unsigned int drawn_mounts = 0;
 	short slot;
@@ -922,7 +933,7 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 		short node;
 		long model_index;
 
-		if (slot == unit->unit.current_weapon_index || weapon_index == NONE)
+		if ((only_slot != NONE && only_slot != slot) || slot == unit->unit.current_weapon_index || weapon_index == NONE)
 			continue;
 		weapon = weapon_try_and_get(weapon_index);
 		/* During a draw, drop or replicated update a slot can temporarily
@@ -943,7 +954,7 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 			continue;
 		model_get_node_matrices(model, nodes, NULL, NULL, NULL);
 		if (!stowed_weapon_pose(unit, body_model, body_nodes, mount, definition, nodes,
-			weapon->object.region_permutations, &pose))
+			weapon->object.region_permutations, only_slot != NONE, &pose))
 			continue;
 		radius = weapon->object.bounding_sphere_radius * pose.scale;
 		if (radius <= 0.0f)
@@ -1259,11 +1270,21 @@ static void render_object_list(
 						object->object.forced_shader_permutation_index,
 						FLAG(_render_model_shadow_bit));
 				}
-				if (!legs && object->object.type == _object_type_biped)
-					render_stowed_weapons(data, (struct unit_datum const *)object,
-						definition->object.model.index, node_matrices,
-						!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
-							&model_effect : NULL);
+				if (object->object.type == _object_type_biped)
+				{
+					struct unit_datum const *unit = (struct unit_datum const *)object;
+					short only_slot = NONE;
+#ifdef HALO_OPENXR
+					if (legs)
+						only_slot = vr_render_holster_slot(object_index, unit->unit.current_weapon_index);
+#endif
+					/* The leg pass flattens upper nodes. Use the intact skeleton for sockets only. */
+					if (!legs || only_slot != NONE)
+						render_stowed_weapons(data, unit, definition->object.model.index,
+							legs ? object_get_node_matrices(object_index) : node_matrices, only_slot,
+							!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
+								&model_effect : NULL);
+				}
 			}
 
 			if (!data->shadow && !legs && object->object.first_widget_index != NONE)

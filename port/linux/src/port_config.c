@@ -1170,7 +1170,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"or device currently offered by the game. Sends native Action only.\n"
 		"Grip push-to-talk retains priority. The Action button remains available." },
 	{ "vr.holsters", _config_boolean, "false", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
-		"Optional OpenXR controller aim: reach over the weapon-hand shoulder or\n"
+		"Shows the next stowed weapon in VR. Reach over the weapon-hand shoulder or\n"
 		"to the weapon-hand hip and squeeze to select the next stowed weapon.\n"
 		"The normal weapon-switch button and native ready animation still work.\n"
 		"Reserves the weapon hand's BLACK action. Grip push-to-talk has priority." },

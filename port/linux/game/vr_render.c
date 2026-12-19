@@ -81,6 +81,7 @@ static struct
 	long aim_unit;
 	int aim_hand, turn_hand;
 	real body_yaw;
+	real_point3d holster_center;
 	boolean weapon_camera_valid, weapon_mirrored, weapon_tracking_required, cinematic;
 	struct render_camera weapon_camera;
 	real_point3d scope_hand;
@@ -972,6 +973,15 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	for (axis = 0; axis < 3; axis++)
 		relative[axis] = frame->hand[hand].aim.position[axis] - stereo.origin[axis];
 	world_axes(relative, &body, &left, &up, &translation);
+	/* One tracked head centre for both eyes. Keep per-eye parallax in the view. */
+	if (config_boolean("vr.holsters"))
+	{
+		for (axis = 0; axis < 3; axis++)
+			relative[axis] = .5f * (frame->eye[0].position[axis] + frame->eye[1].position[axis]) - stereo.origin[axis];
+		real_vector3d head;
+		world_axes(relative, &body, &left, &up, &head);
+		point_from_line3d(&base->position, &head, 1.f / METRES_PER_WORLD_UNIT, &stereo.holster_center);
+	}
 	controller_weapon_forward(frame, rotated);
 	controller_zoom_direction(frame, unit, rotated, FALSE);
 	world_axes(rotated, &body, &left, &up, &forward);
@@ -2302,16 +2312,70 @@ reset:
 	return FALSE;
 }
 
-/* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
- * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
- * limit and draw cue. Forerunner selects through its normal weapon cycle. */
-boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot)
+static void holster_adjustment(int hand, float delta[3])
+{
+	int axis;
+	static const char *const adjustment[2][3] = {
+		{ "vr.left_holster_forward", "vr.left_holster_out", "vr.left_holster_up" },
+		{ "vr.right_holster_forward", "vr.right_holster_out", "vr.right_holster_up" }
+	};
+	for (axis = 0; axis < 3; ++axis)
+	{
+		float cm = (float)config_real(adjustment[hand][axis]);
+		delta[axis] = cm >= -20.f && cm <= 20.f ? .01f * cm : 0.f;
+	}
+}
+
+static real const *holster_socket(enum stowed_weapon_mount mount)
 {
 	static real const socket[3][3] = {
 		{ 0.f, 0.f, 0.f },
 		{ -0.12f, 0.14f, -0.08f }, /* forward, dominant side, up in metres */
 		{ 0.02f, 0.24f, -0.68f },
 	};
+	return socket[mount];
+}
+
+short vr_render_holster_slot(long unit_index, short current)
+{
+	if (!vr_render_hands_tracked() || stereo.cinematic || stereo.inset || stereo.paired ||
+		!stereo.aim_synced || stereo.aim_unit != unit_index || !config_boolean("vr.holsters") ||
+		!VALID_INDEX(current, MAXIMUM_WEAPONS_PER_UNIT))
+		return NONE;
+	int hand = vr_openxr_weapon_hand();
+	if (hand != stereo.aim_hand || config_real(hand ? "vr.right_holster_radius" : "vr.left_holster_radius") == -1.f ||
+		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+		 !strcmp(config_string("vr.push_to_talk"), hand ? "right_grip" : "left_grip")) ||
+		unit_inventory_get_must_be_readied_weapon(unit_index) != NONE)
+		return NONE;
+	short next = unit_inventory_next_weapon(unit_index, current, 1);
+	return next == current ? NONE : next;
+}
+
+boolean vr_render_holster_position(boolean hip, boolean authored, real_point3d *target)
+{
+	int hand = stereo.aim_hand;
+	float delta[3];
+	holster_adjustment(hand, delta);
+	if (!authored)
+	{
+		real const *socket = holster_socket(hip ? _stowed_weapon_hip : _stowed_weapon_back);
+		*target = stereo.holster_center;
+		for (int axis = 0; axis < 3; ++axis) delta[axis] += socket[axis];
+	}
+	float c = cosine(stereo.body_yaw), s = sine(stereo.body_yaw);
+	float left = hand ? -delta[1] : delta[1];
+	target->x += (c * delta[0] - s * left) / METRES_PER_WORLD_UNIT;
+	target->y += (s * delta[0] + c * left) / METRES_PER_WORLD_UNIT;
+	target->z += delta[2] / METRES_PER_WORLD_UNIT;
+	return valid_real_point3d(target);
+}
+
+/* GoatH1 vr.c::holsters_update at 28f7932d41f377c666356ee811639ffb9936d114
+ * (AGPL-3.0-or-later). Reuse its body-relative reach, grip edge, motion
+ * limit and draw cue. Forerunner selects through its normal weapon cycle. */
+boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot)
+{
 	struct vr_openxr_frame frame;
 	struct unit_datum const *unit;
 	struct weapon_datum const *weapon;
@@ -2387,21 +2451,11 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 		return FALSE;
 	mount = weapon_stowed_mount(weapon_definition_get(weapon->definition_index));
 	if (mount == _stowed_weapon_none) return FALSE;
-	/* Only the draw gesture moves. Keep the native stowed model and
-	 * weapon inventory unmodified. Offset axes are forward, outward, up. */
-	static const char *const adjustment[2][3] = {
-		{ "vr.left_holster_forward", "vr.left_holster_out", "vr.left_holster_up" },
-		{ "vr.right_holster_forward", "vr.right_holster_out", "vr.right_holster_up" }
-	};
 	float radius = (float)config_real(hand ? "vr.right_holster_radius" : "vr.left_holster_radius");
 	if (radius == -1.f) return FALSE;
 	if (!(radius >= .10f && radius <= .35f)) radius = .20f;
 	float delta[3];
-	for (axis = 0; axis < 3; ++axis)
-	{
-		float cm = (float)config_real(adjustment[hand][axis]);
-		delta[axis] = cm >= -20.f && cm <= 20.f ? .01f * cm : 0.f;
-	}
+	holster_adjustment(hand, delta);
 	/* Match the body socket used by the stowed model. The controller hand
 	 * selects the grip we track, while the marker stays on its authored side. */
 	if (object_get_marker_by_name(unit_index, mount == _stowed_weapon_hip ? "weapon_hip" : "weapon_back",
@@ -2419,9 +2473,9 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 	}
 	else
 	{
-		change.i = position.i - socket[mount][0] - delta[0];
-		change.j = position.j - socket[mount][1] - delta[1];
-		change.k = position.k - socket[mount][2] - delta[2];
+		change.i = position.i - holster_socket(mount)[0] - delta[0];
+		change.j = position.j - holster_socket(mount)[1] - delta[1];
+		change.k = position.k - holster_socket(mount)[2] - delta[2];
 		if (magnitude_squared3d(&change) > radius * radius) return FALSE;
 	}
 

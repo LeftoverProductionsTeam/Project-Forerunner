@@ -69,6 +69,8 @@ boolean vr_render_reload_blocks_fire(void);
 void vr_render_player_reload(short local, long unit_index, boolean tracked, short selected_slot,
 	unsigned long *flags);
 boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot);
+short vr_render_holster_slot(long unit_index, short current);
+boolean vr_render_holster_position(boolean hip, boolean authored, real_point3d *target);
 /* Optional dominant-grip pickup of the native offered weapon; native actions
    and host admission remain unchanged. No ammunition or inventory grant. */
 void vr_render_player_grab(short local, long unit_index, boolean permitted, unsigned long *flags);
