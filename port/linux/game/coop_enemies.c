@@ -207,7 +207,7 @@ struct firefight_source
 static struct
 {
 	boolean enabled;
-	boolean script_owner_checked, scripted_extras;
+	boolean script_owner_checked, scripted_extras, require_airlift;
 	boolean resupply;
 	boolean gear, victory;
 	short phase;
@@ -779,8 +779,32 @@ static boolean firefight_matches(short mix, short team, short type)
 	case 5: return type == _actor_elite;
 	case 6: return type == _actor_jackal;
 	case 7: return type == _actor_hunter;
+	case 8: return team == _game_team_human;
 	default: return TRUE;
 	}
+}
+
+static char const *const firefight_flights[][3] = {
+	{ "ff_pelican", "ff_pelican_in", "ff_pelican_out" },
+	{ "ff_spirit", "ff_spirit_in", "ff_spirit_out" }
+};
+
+static short firefight_flight_faction(short team)
+{
+	return team == _game_team_human ? 0 : team == _game_team_covenant ? 1 : NONE;
+}
+
+static short firefight_recording(char const *name);
+
+static boolean firefight_airlift_available(short team)
+{
+	short faction = firefight_flight_faction(team);
+	if (faction == NONE) return TRUE;
+	char const *const *route = firefight_flights[faction];
+	short name = scenario_object_name_index_from_string(global_scenario_get(), route[0]);
+	return name != NONE && object_index_from_name_index(name) == NONE &&
+		recorded_animation_can_play(firefight_recording(route[1])) &&
+		recorded_animation_can_play(firefight_recording(route[2]));
 }
 
 static boolean firefight_prepare(void)
@@ -931,6 +955,27 @@ static boolean firefight_prepare(void)
 		return FALSE;
 	if (!VALID_INDEX(firefight.team, NUMBER_OF_SOLO_CAMPAIGN_TEAMS))
 		return FALSE;
+	/* Validate selected routes before retiring any campaign actors. */
+	if (firefight.require_airlift)
+	{
+		short i;
+		boolean checked[2] = { FALSE, FALSE };
+		for (i = -1; i < firefight.source_count; ++i)
+		{
+			short team = i < 0 ? firefight.team : firefight.sources[i].team;
+			short faction = firefight_flight_faction(team);
+			if (faction == NONE || checked[faction]) continue;
+			if (!firefight_airlift_available(team))
+			{
+				firefight.phase = 4;
+				firefight.deadline = game_time_get() + 5 * TICKS_PER_SECOND;
+				firefight_notice(faction ? "Firefight: Spirit route unavailable. Set Airlift to Auto or change map."
+					: "Firefight: Pelican route unavailable. Set Airlift to Auto or change map.");
+				return FALSE;
+			}
+			checked[faction] = TRUE;
+		}
+	}
 	/* The campaign encounter gives way to the announced wave. These removals
 	are setup, never credited as wave deaths or score. Walk the bodies again:
 	a swarm may contain more bodies than the actor table has entries. Retire
@@ -1017,16 +1062,12 @@ static boolean firefight_drop_has_riders(long ship)
  * Fill all available passenger seats during this dispatch tick. */
 static short firefight_drop_seats(struct firefight_drop *drop, short faction, short *seats)
 {
-	static char const *const names[][3] = {
-		{ "ff_pelican", "ff_pelican_in", "ff_pelican_out" },
-		{ "ff_spirit", "ff_spirit_in", "ff_spirit_out" }
-	};
 	if (!drop->phase)
 	{
-		short name = scenario_object_name_index_from_string(global_scenario_get(), names[faction][0]);
-		if (name == NONE) return NONE;
-		drop->inbound = firefight_recording(names[faction][1]);
-		drop->outbound = firefight_recording(names[faction][2]);
+		short name = scenario_object_name_index_from_string(global_scenario_get(), firefight_flights[faction][0]);
+		if (name == NONE) return firefight.require_airlift ? -2 : NONE;
+		drop->inbound = firefight_recording(firefight_flights[faction][1]);
+		drop->outbound = firefight_recording(firefight_flights[faction][2]);
 		/* Refuse an unreadable return leg before creating the craft or any passengers. */
 		if (!recorded_animation_can_play(drop->inbound) || !recorded_animation_can_play(drop->outbound) ||
 			object_index_from_name_index(name) != NONE)
@@ -1169,7 +1210,7 @@ static long firefight_spawn(short number)
 	variant = actor_variant_definition_get(tag);
 	real_point3d players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 	short count = team == _game_team_flood ? firefight_player_positions(players) : 0;
-	short faction = team == _game_team_human ? 0 : team == _game_team_covenant ? 1 : NONE;
+	short faction = firefight_flight_faction(team);
 	struct firefight_drop *drop = faction != NONE ? &firefight.drop[faction] : NULL;
 	short seats[16], seat_count = drop ? firefight_drop_seats(drop, faction, seats) : NONE;
 	if (seat_count < NONE)
@@ -2024,7 +2065,8 @@ void coop_enemies_new_game(
 		(short)initial_enemies : FIREFIGHT_INITIAL_ENEMIES;
 	firefight.wave_growth = wave_growth >= 0 && wave_growth <= FIREFIGHT_MAX_TRACKED_ENEMIES ?
 		(short)wave_growth : 0;
-	firefight.mix = (short)PIN(config_integer("network.firefight_mix"), 0, 7);
+	firefight.mix = (short)PIN(config_integer("network.firefight_mix"), 0, 8);
+	firefight.require_airlift = config_boolean("network.firefight_require_airlift") != 0;
 	firefight.origin_mode = (short)PIN(config_integer("network.firefight_origin"), 0, 2);
 	firefight.leader_every = (short)PIN(config_integer("network.firefight_leader_every"), 0, 999);
 	firefight.active_limit = (short)PIN(config_integer("network.firefight_active_limit"), 1, FIREFIGHT_MAX_TRACKED_ENEMIES);

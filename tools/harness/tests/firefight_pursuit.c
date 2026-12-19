@@ -108,6 +108,17 @@ static boolean firefight_drop_update(long now){return TRUE;}
 static boolean block_spawn;
 static long firefight_spawn(short n) {if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
 static int riders,hover,playing,departed,unloaded,deleted;
+static short missing_leg;
+static void *global_scenario_get(void){return NULL;}
+static short scenario_object_name_index_from_string(void *scenario,char const *name){
+ return !strcmp(name,"ff_pelican")?1:!strcmp(name,"ff_spirit")?2:NONE;
+}
+static long object_index_from_name_index(short name){return name==2&&riders?0x20000:NONE;}
+static short firefight_recording(char const *name){
+ return !strcmp(name,"ff_pelican_in")?1:!strcmp(name,"ff_pelican_out")?2:
+  !strcmp(name,"ff_spirit_in")?3:!strcmp(name,"ff_spirit_out")?4:NONE;
+}
+static boolean recorded_animation_can_play(short index){return index!=NONE&&index!=missing_leg;}
 static boolean firefight_drop_has_riders(long ship){return riders;}
 static void vehicle_hover(long ship,boolean value){hover=value;}
 static boolean vehicle_is_hovering(long ship){return hover;}
@@ -331,7 +342,14 @@ static void test_progression(void)
 int main(int argc,char **argv) {
  if(argc==2&&!strcmp(argv[1],"flight")){
   struct firefight_drop d={.phase=ff_loading,.ship=0x20000,.inbound=3,.outbound=4};
+  CHECK(firefight_airlift_available(_game_team_human)&&firefight_airlift_available(_game_team_covenant),"valid flight denied");
+  missing_leg=2;
+  CHECK(!firefight_airlift_available(_game_team_human)&&firefight_airlift_available(_game_team_covenant),"missing departure");
+  missing_leg=3;
+  CHECK(!firefight_airlift_available(_game_team_covenant)&&firefight_airlift_available(_game_team_flood),"bad arrival");
+  missing_leg=0;
   self.object.up.k=1;units[0].object.parent_object_index=d.ship;riders=1;
+  CHECK(!firefight_airlift_available(_game_team_covenant),"commandeered Spirit");
   firefight.unit_count=2;firefight.units[0]=handles[0];firefight.units[1]=handles[1];
   units[0].unit.player_index=units[1].unit.player_index=NONE;
   units[1].object.parent_object_index=d.ship;units[1].object.damage_flags=FLAG(_object_dead_bit);
@@ -441,6 +459,7 @@ int main(int argc,char **argv) {
   CHECK(firefight_matches(5,_game_team_covenant,_actor_elite),"elite filter");
   CHECK(firefight_matches(6,_game_team_covenant,_actor_jackal),"jackal filter");
   CHECK(firefight_matches(7,_game_team_covenant,_actor_hunter),"hunter filter");
+  CHECK(firefight_matches(8,_game_team_human,_actor_marine)&&!firefight_matches(8,_game_team_covenant,_actor_elite),"UNSC filter");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"objective-round")){

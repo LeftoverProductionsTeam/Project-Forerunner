@@ -11496,8 +11496,10 @@ static struct gametype_option const gametype_options[] =
 	/* The final NULL choice keeps configured values outside these presets. */
 	{ "ff_scripted_spinner", _option_setting, 0, 0, 2, { 0 }, "network.firefight_scripted_extras",
 		{ "false", "true" } },
-	{ "ff_mix_spinner", _option_setting, 0, 0, 8, { 0 }, "network.firefight_mix",
-		{ "0", "1", "2", "3", "4", "5", "6", "7" } },
+	{ "ff_mix_spinner", _option_setting, 0, 0, 9, { 0 }, "network.firefight_mix",
+		{ "0", "1", "2", "3", "4", "5", "6", "7", "8" } },
+	{ "ff_airlift_spinner", _option_setting, 0, 0, 2, { 0 }, "network.firefight_require_airlift",
+		{ "false", "true" } },
 	{ "ff_origin_spinner", _option_setting, 0, 0, 3, { 0 }, "network.firefight_origin",
 		{ "0", "1", "2" } },
 	{ "ff_boss_spinner", _option_setting, 0, 0, 6, { 0 }, "network.firefight_leader_every",

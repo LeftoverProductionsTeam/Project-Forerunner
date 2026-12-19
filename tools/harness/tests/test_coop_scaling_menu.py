@@ -136,7 +136,7 @@ def test_firefight_setup_generated_screen():
             assert row.find(f"on[@event='{event}']").get('open') == target
         assert row.find("on[@event='left_mouse']").get('run') == 'mouse emit accept event'
         assert f'visible_set(named(list, "op_{key}", 0), cooperative && !extraction)' in read('port/linux/game/menu_functions.c')
-    for key in ('ff_mix', 'ff_origin', 'ff_boss', 'ff_scripted'):
+    for key in ('ff_mix', 'ff_airlift', 'ff_origin', 'ff_boss', 'ff_scripted'):
         spinner = widgets[enemy_screen.rsplit('/', 1)[0] + '/' + key + '_spinner']
         values = root.find(f"strings[@name='{spinner.get('string_list')}']")
         assert f'"{key}_spinner", _option_setting, 0, 0, {len(values)},' in read('port/linux/game/menu_functions.c')

@@ -2607,10 +2607,15 @@ COOP_SETUP_SCREENS = [
         ]),
     ]),
     ("firefight_enemies", "FIREFIGHT ENEMIES", "Choose enemy mix, spawn locations, leaders and\\noptional scaling for map-scripted encounters.", [
-        ("ff_mix", "ENEMY MIX:", ["DEFAULT", "MIXED", "COVENANT", "FLOOD", "GRUNTS", "ELITES", "JACKALS", "HUNTERS"], [
+        ("ff_mix", "ENEMY MIX:", ["DEFAULT", "MIXED", "COVENANT", "FLOOD", "GRUNTS", "ELITES", "JACKALS", "HUNTERS", "UNSC"], [
             "Use the nearest hostile Grunt or another nearby\\nenemy. An explicit host actor takes priority.",
             "Cycle nearby hostile variants. Host-specified actors\\ntake priority over enemy settings.",
             *["Use only matching nearby hostiles. If unavailable,\\nthe match ends before wave one. Explicit host\\nactors take priority."] * 6,
+            "Use nearby hostile UNSC only. Friendly Marines\\nstay friendly. Explicit host actors take priority.",
+        ]),
+        ("ff_airlift", "AIRLIFT:", ["AUTO", "REQUIRED"], [
+            "Use authored dropships for runtime waves.\\nWithout a ship, enemies arrive on foot.",
+            "Require a Pelican for UNSC or a Spirit for\\nCovenant waves. Flood always spawn on foot.\\nScripted waves use the map's own rules.",
         ]),
         ("ff_origin", "SPAWN LOCATION:", ["DEFAULT", "PER VARIANT", "FARTHEST"], [
             "Use the encounter anchor for all spawns.",

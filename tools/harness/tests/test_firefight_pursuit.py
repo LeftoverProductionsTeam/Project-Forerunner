@@ -24,12 +24,13 @@ def generated(fault=None):
     source = read('port/linux/game/coop_enemies.c')
     types += '\n' + source[source.index('struct firefight_drop'):source.index('struct firefight_source')]
     types += '\n' + enum_with(source, 'ff_loading')
+    types += '\n' + source[source.index('static char const *const firefight_flights'):source.index('static short firefight_flight_faction')]
     code = function(source, 'firefight_pursue')
     children = '\n'.join(function(source, name) for name in (
         'firefight_spawn_pending', 'coop_enemies_firefight_tracks_unit',
         'coop_enemies_firefight_track_spawned_unit', 'coop_enemies_firefight_enemy_damaged',
         'coop_enemies_firefight_enemy_died', 'coop_enemies_firefight_spawn_finished',
-        'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_player_positions', 'firefight_flood_clear', 'firefight_drop_tick', 'firefight_dispatch'))
+        'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_flight_faction', 'firefight_airlift_available', 'firefight_player_positions', 'firefight_flood_clear', 'firefight_drop_tick', 'firefight_dispatch'))
     if fault:
         if fault[0] in code:
             code = mutated(code, *fault)
