@@ -4853,7 +4853,8 @@ static boolean main_loop_iteration(
 			main_globals.halt_time_scale = TRUE;
 		}
 #if defined(_WIN32) && !defined(HALO_XBOX_CONSOLE)
-	if (frame_diagnostics && present_ms > 0.0)
+	/* Join and map initialization can stall before the first present. */
+	if (frame_diagnostics)
 	{
 		double total = main_frame_diagnostic_time() - frame_start;
 		if (total > 20.0)

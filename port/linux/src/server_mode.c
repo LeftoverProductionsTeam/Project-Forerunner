@@ -494,7 +494,8 @@ static void print_spark_authoring(void)
 	server_json_object_begin(&json, "camera_recording");
 	server_json_string(&json, "requires", "machinima.hrec_private_camera.v1");
 	server_json_string(&json, "setting", "network.record_my_games");
-	server_json_string(&json, "scope", "Local operator 0, private recording, not public copies or network clients");
+	server_json_string(&json, "player_view_setting", "network.record_player_view");
+	server_json_string(&json, "scope", "Personal HREC only, local operator 0. Host Machinima camera by default. Optional rendered player view on hosts and clients. Never public.");
 	server_json_string(&json, "format", "HREC v2 little-endian");
 	server_json_integer(&json, "pose_record", 20);
 	server_json_integer(&json, "pose_bytes", 44);

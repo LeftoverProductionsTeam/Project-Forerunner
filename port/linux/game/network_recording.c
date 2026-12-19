@@ -123,7 +123,7 @@ a type a reader does not know it skips:
               first), once each; a client's recording has the players far
               from its own less exactly than a host's
 
- 20 camera:   private detached camera: tick (4), position, forward and up
+ 20 camera:   private local camera: tick (4), position, forward and up
               (3 floats each), vertical field of view in radians (float).
               A tick alone ends the shot.
  21 camera BSP: private regional view: tick (4), structure BSP index (2).
@@ -1512,8 +1512,9 @@ static void recording_note_where(
 	chat_note("Recording this game (RECORD MY GAMES): watch it at halo.fractumseraph.net/watch/, or download it "
 		"from the page's Game settings.");
 #else
-	chat_note("Recording this game (RECORD MY GAMES) to the recordings folder beside your maps: watch it at "
-		"halo.fractumseraph.net/watch/ with Open a recording.");
+	chat_note(config_boolean("network.record_player_view") ?
+		"Recording your view. For Camera Review, open the same map in Solo and press Alt+P." :
+		"Saving this game in the recordings folder. Enable Player View in Network Setup for camera playback.");
 #endif
 #endif
 }
@@ -2323,11 +2324,14 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 	boolean active;
 	byte *at;
 
-	if (local_player_index != 0 || !recording.file || !recording.own || recording.client ||
-		recording.camera_tick == recording.last_tick || recording.last_tick != game_time_get() ||
+	if (local_player_index != 0 || !recording.file || !recording.own ||
+		recording.camera_tick >= recording.last_tick || recording.last_tick != game_time_get() ||
 		!config_boolean("network.record_my_games"))
 		return;
-	active = director_machinima_active(local_player_index) &&
+	/* A client's prediction may rewind. Keep a strictly increasing HREC
+	   track and record only the view this operator actually rendered. */
+	active = ((!recording.client && director_machinima_active(local_player_index)) ||
+		config_boolean("network.record_player_view")) &&
 		valid_real_point3d(&view->position) && valid_real_vector3d_axes2(&view->forward, &view->up) &&
 		valid_real(view->vertical_field_of_view) && view->vertical_field_of_view > 0.f &&
 		view->vertical_field_of_view < _pi;

@@ -1874,6 +1874,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"your game fills in between. Watch them again at\n"
 		"halo.fractumseraph.net/watch/ (Open a recording; the browser build's\n"
 		"are listed there)." },
+	{ "network.record_player_view", _config_boolean, "false", "HALO_NET_RECORD_PLAYER_VIEW", _environment_value, _platform_all,
+		"With Record My Games, save the first local player's camera in private host or joined recordings.\n"
+		"Review the camera path in Solo on the same map. Does not replay historical actors or sound." },
 	{ "network.recordings_megabytes", _config_integer, "2048", "HALO_NET_RECORDINGS_MEGABYTES", _environment_value,
 		_platform_all | _platform_server,
 		"How many megabytes of recordings (network.record_games,\n"

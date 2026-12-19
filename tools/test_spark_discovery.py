@@ -267,6 +267,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert (camera["pose_record"], camera["pose_bytes"], camera["cut_bytes"]) == (20, 44, 4)
         assert (camera["region_record"], camera["region_bytes"]) == (21, 6)
         assert camera["setting"] in indexed("runtime_settings")
+        assert camera["player_view_setting"] in indexed("runtime_settings")
         assert camera["requires"] not in indexed("map_requirements")
     assert catalog["custom_mode"]["requires"] == "mode.identity.v1"
     assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]

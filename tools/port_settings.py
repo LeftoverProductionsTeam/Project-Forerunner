@@ -495,6 +495,8 @@ SCREENS = {
             ("recordings", "RECORDINGS", "Save multiplayer replays and manage local storage.", [
                 ("RECORD MY GAMES:", "network.record_my_games", ON_OFF,
                  "Save multiplayer games, including names and chat,\nin the local recordings folder. Applies next game.", None),
+                ("PLAYER VIEW:", "network.record_player_view", ON_OFF,
+                 "With Record My Games, save your camera path.\nReview on the same Solo map with Alt+P.", "desktop"),
                 ("STORAGE LIMIT:", "network.recordings_megabytes",
                  [("512 MB", "512"), ("1 GB", "1024"), ("2 GB", "2048"),
                   ("4 GB", "4096"), ("8 GB", "8192"), ("UNLIMITED", "0")],
