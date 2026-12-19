@@ -545,6 +545,7 @@ void network_objects_reverted(void);
 void network_objects_discard_client_effects(void);
 /* after each tick */
 void network_objects_host_tick(void);
+void network_objects_machine_gone(long machine_index);
 word network_objects_damage_animation_entry_size(void);
 void network_objects_handle_damage_animations(void const *entries, short count);
 void network_objects_client_tick(boolean bsp_ready);

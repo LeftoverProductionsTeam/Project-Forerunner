@@ -426,6 +426,7 @@ static struct
 {
 	short count;
 	long indices[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+	short numbers[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 	short player_unit_count;
 	real_point3d player_unit_origins[MAXIMUM_TRACKED_PLAYERS];
 	struct
@@ -1783,6 +1784,8 @@ static void distributed_host_find_viewers(
 		long *player_list = machine_get_player_list(objects_host_viewers.indices[machine_number]);
 		short local_player_index;
 
+		/* distributed_client_machines returns bounded, nonlocal machine IDs. */
+		objects_host_viewers.numbers[objects_host_viewers.indices[machine_number]] = machine_number;
 		objects_host_viewers.machines[machine_number].unit_count = 0;
 		objects_host_viewers.machines[machine_number].vehicle_count = 0;
 		for (local_player_index = 0; local_player_index < MAXIMUM_LOCAL_PLAYERS; local_player_index++)
@@ -1867,12 +1870,15 @@ short network_objects_send_period(
 {
 	short machine_number;
 
-	for (machine_number = 0; machine_number < objects_host_viewers.count; machine_number++)
-	{
-		if (objects_host_viewers.indices[machine_number] == machine_index)
-			return distributed_host_object_period(machine_number, position);
-	}
-	return 1;
+	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+		return 1;
+	/* Slots can move on disconnect. Verify the reverse mapping against the
+	 * current roster before using any player's position. */
+	machine_number = objects_host_viewers.numbers[machine_index];
+	if (machine_number >= objects_host_viewers.count ||
+		objects_host_viewers.indices[machine_number] != machine_index)
+		return 1;
+	return distributed_host_object_period(machine_number, position);
 }
 
 /* the kinds of states sent this tick */
@@ -5565,6 +5571,16 @@ void network_objects_discard_client_effects(void)
 	effects_discard_gameplay();
 }
 
+void network_objects_machine_gone(long machine_index)
+{
+	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+		return;
+	objects_host_machines[machine_index].time = NONE;
+	objects_host_regional[machine_index].count = 0;
+	objects_host_regional[machine_index].refresh = FALSE;
+	objects_host_regional[machine_index].structure_bsp_index = NONE;
+}
+
 void network_objects_new_game(
 	void)
 {
@@ -5588,10 +5604,7 @@ void network_objects_new_game(
 	objects_host_told_count = 0;
 	for (machine_index = 0; machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES; machine_index++)
 	{
-		objects_host_machines[machine_index].time = NONE;
-		objects_host_regional[machine_index].count = 0;
-		objects_host_regional[machine_index].refresh = FALSE;
-		objects_host_regional[machine_index].structure_bsp_index = NONE;
+		network_objects_machine_gone(machine_index);
 	}
 	objects_client_local_allocation = FALSE;
 	objects_client_creating_index = NONE;

@@ -425,6 +425,64 @@ def test_epoch_glue_uses_the_rules():
     assert "network_rules_unit_state_length(layout, buffer" in _function(source, "static word distributed_unit_state_read")
 
 
+def test_headless_roster_uses_nonempty_unique_names(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    ui = (ROOT / "source/networking/network_game_ui.c").read_text()
+    manager = SERVER_MANAGER_C.read_text()
+    actual = "\n".join((function(ui, "network_game_get_random_player_name"),
+                        function(manager, "player_name_is_unique"),
+                        function(manager, "get_unique_random_name")))
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+#include <wchar.h>
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+#define NETWORK_PLAYER_NAME_LENGTH 12
+#define MAXIMUM_NETWORK_PLAYER_COUNT 128
+#define MAXIMUM_UNIQUE_NAME_ATTEMPTS 64
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define ustrncpy wcsncpy
+#define ustrcmp wcscmp
+#define ustrlen wcslen
+#define csmemcpy memcpy
+typedef int boolean;
+struct network_player {wchar_t name[12]; int valid;};
+struct network_game_server {struct {struct network_player players[128];} game;};
+#define network_player_is_valid(p) ((p)->valid)
+static int loaded=NONE;
+static struct string_list { struct {int count;} strings; } names;
+static const wchar_t *value;
+#define tag_loaded(a,b) loaded
+#define unicode_string_list_definition_get(i) (&names)
+#define seed_random_range(seed,lo,hi) (assert((hi)>=0),0)
+#define unicode_string_list_get_string(i,j) value
+''' + actual + r'''
+int main(void){
+ struct network_game_server host={0};int i;
+ for(i=0;i<128;i++){
+  struct network_player *p=&host.game.players[i];
+  get_unique_random_name(&host,p);
+  assert(p->name[0] && player_name_is_unique(&host,p->name));p->valid=1;
+ }
+ loaded=1;
+ assert(!wcscmp(network_game_get_random_player_name(),L"Player"));
+ names.strings.count=1;
+ assert(!wcscmp(network_game_get_random_player_name(),L"Player"));
+ value=L"";assert(!wcscmp(network_game_get_random_player_name(),L"Player"));
+ value=L"Marine";assert(!wcscmp(network_game_get_random_player_name(),value));
+ value=L"abcdefghijkl";
+ wcscpy(host.game.players[0].name,L"abcdefghijk");
+ host.game.players[1].valid=0;
+ get_unique_random_name(&host,&host.game.players[1]);
+ assert(player_name_is_unique(&host,host.game.players[1].name));
+ return 0;
+}
+''')
+
+
 def test_join_paths_know_the_hosts_number():
     """every join of another machine's game goes by an advertisement (the
     LAN, the list, an invite once its host's game is advertised through the

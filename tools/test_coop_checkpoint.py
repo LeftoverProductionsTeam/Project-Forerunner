@@ -446,7 +446,7 @@ def test_recovery_retires_history_without_losing_object_ownership(tmp_path):
         "HOST_OBJECTS_RESEND_TICKS", "CLIENT_READY_INTERVAL_TICKS", "CLIENT_RETRY_TICKS"))
     recovery = "\n".join(function(source, name) for name in (
         "objects_client_reset_own_vehicle_history", "network_objects_client_bsp_changed",
-        "network_objects_reverted", "network_objects_new_game"))
+        "network_objects_reverted", "network_objects_machine_gone", "network_objects_new_game"))
     run_c(tmp_path, r'''
 #include <assert.h>
 #include <string.h>
@@ -667,6 +667,76 @@ int main(void){
         assert failure.value.returncode == 1
     else:
         run_c(tmp_path, code)
+
+
+def test_reused_machine_requires_snapshot_and_discards_private_retries(tmp_path):
+    actual = "\n".join(function((ROOT / ("port/linux/game/network_" + part + ".c")).read_text(),
+                                "network_" + part + "_machine_gone")
+                       for part in ("objects", "coop", "distributed"))
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+#define HALO_PORT_MAXIMUM_NETWORK_MACHINES 4
+#define NONE -1
+#define FALSE 0
+#define csmemset memset
+static struct {int valid;} distributed_machines={1};
+typedef unsigned char byte;
+static byte distributed_vote_machines_told[1]={7}, distributed_sends[4][4]={{1},{1}};
+static int distributed_client_identities[4]={3,4},distributed_client_builds[4]={5,6},distributed_client_build_known[4]={1,1};
+static long distributed_machine_players[4][4]={{0},{4,5,6,7}};
+static int distributed_machine_ready[4]={1,1},distributed_machine_sent_bsp[4]={4,4},
+ distributed_machine_bsp_ack[4]={1,1},distributed_forge_guests[4]={2,2};
+static struct {long time;} objects_host_machines[4]={{22},{33}};
+static struct {long count;int refresh,structure_bsp_index;} objects_host_regional[4]={{8,1,3},{9,1,4}};
+static struct {int objective_waiting[4];short machine_count;long machines[4];} host_resend={{1,1},3,{0,1,3}};
+static struct {short count;long audience[4];} coop_events={4,{NONE,1,0,1}};
+''' + actual + r'''
+int main(void){
+ network_distributed_machine_gone(-1);network_distributed_machine_gone(4);
+ assert(distributed_machines.valid && host_resend.machine_count==3);
+ network_distributed_machine_gone(1);network_distributed_machine_gone(1);
+ assert(!distributed_machines.valid && !distributed_machine_ready[1] && !distributed_machine_bsp_ack[1]);
+ assert(!distributed_client_identities[1] && !distributed_client_builds[1] && !distributed_client_build_known[1]);
+ assert(distributed_vote_machines_told[0]==5 && !distributed_sends[1][0] && distributed_sends[0][0]);
+ assert(distributed_machine_sent_bsp[1]==NONE && !distributed_forge_guests[1]);
+ assert(distributed_machine_players[1][0]==NONE && distributed_machine_players[1][3]==NONE);
+ assert(objects_host_machines[1].time==NONE && !objects_host_regional[1].count);
+ assert(!objects_host_regional[1].refresh && objects_host_regional[1].structure_bsp_index==NONE);
+ assert(host_resend.machine_count==2 && host_resend.machines[1]==3 && !host_resend.objective_waiting[1]);
+ assert(coop_events.count==4 && coop_events.audience[0]==NONE && coop_events.audience[2]==0);
+ assert(coop_events.audience[1]>=4 && coop_events.audience[3]>=4);
+ assert(host_resend.objective_waiting[0] && objects_host_machines[0].time==22 && objects_host_regional[0].count==8);
+ return 0;
+}
+''')
+
+
+def test_actor_viewer_period_survives_roster_compaction(tmp_path):
+    source = (ROOT / "port/linux/game/network_objects.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#define HALO_PORT_MAXIMUM_NETWORK_MACHINES 128
+typedef int real_point3d;
+static struct {short count,numbers[128];long indices[128];} objects_host_viewers;
+static short distributed_host_object_period(short slot,const real_point3d *p){return slot+2;}
+''' + function(source, "network_objects_send_period") + r'''
+int main(void){
+ int i;
+ objects_host_viewers.count=128;
+ for(i=0;i<128;i++){
+  int id=(i*37+3)%128;
+  objects_host_viewers.indices[i]=id;
+  objects_host_viewers.numbers[id]=i;
+ }
+ for(i=0;i<128;i++)assert(network_objects_send_period((i*37+3)%128,0)==i+2);
+ objects_host_viewers.count=1;objects_host_viewers.indices[0]=127;objects_host_viewers.numbers[127]=0;
+ assert(network_objects_send_period(127,0)==2);
+ assert(network_objects_send_period(3,0)==1 && network_objects_send_period(40,0)==1);
+ assert(network_objects_send_period(-1,0)==1 && network_objects_send_period(128,0)==1);
+ return 0;
+}
+''')
 
 
 def test_current_objective_for_newly_loaded_coop_machine(tmp_path):

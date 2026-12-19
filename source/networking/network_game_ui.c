@@ -28,14 +28,14 @@ symbols in this file:
 wchar_t const *network_game_get_random_player_name(
 	void)
 {
-	wchar_t const *player_name = L"";
+	wchar_t const *player_name = NULL;
 	long string_list_index = tag_loaded('ustr', "ui\\random_player_names");
 
 	if (string_list_index != NONE)
 	{
 		struct string_list *string_list = unicode_string_list_definition_get(string_list_index);
 
-		if (string_list)
+		if (string_list && string_list->strings.count > 0)
 		{
 			short string_index = seed_random_range(
 				get_global_local_random_seed_address(),
@@ -45,7 +45,10 @@ wchar_t const *network_game_get_random_player_name(
 		}
 	}
 
-	return player_name;
+	/* Headless hosts and loaded maps may not include the menu name list.
+	 * An empty name hides a valid player from server events and moderation.
+	 * The existing server name allocator numbers duplicates. */
+	return player_name && player_name[0] ? player_name : L"Player";
 }
 
 /* ---------- private code */

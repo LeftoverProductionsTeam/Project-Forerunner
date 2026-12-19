@@ -1,5 +1,60 @@
 # Forerunner test evidence
 
+## Windows dedicated play, reconnect and AI scheduling
+
+Private Windows x64 client and built-in --server SHA-256
+`24db183e21aed8a04a6cf9cd3a90df1328d676f6079cc2fed146f426979ab599`.
+Blood Gulch Slayer, stock cache
+`50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f`.
+Headless loopback, public listing and internet play disabled. Two automated
+clients, four virtual controllers each, one computer. No visual viewport,
+physical audio or independent network acceptance.
+
+* Before the name fix, `playtest-data/dedicated-19ce80db-1797654729`
+  reported eight players but omitted slot 6 from join and leave events.
+* In `playtest-data/dedicated-24db183e-1797655188`, four players started
+  the game. Slots 4 through 7 joined during play, the second client was
+  stopped, then the same profile and address returned after the configured
+  timeout interval. The server logged all four leaves and all four rejoins
+  at the same slots on machine 2. One match, tick 1410 on the first
+  client, clean server quit. Same-tick samples with eight living players
+  had maximum positional differences 0.113 before disconnect (6 pairs)
+  and 0.159 after returning (9 pairs), in world units. Peak server
+  working set sampled at phase boundaries was 156.2 MiB.
+* Standalone server `7fccc2fcdaeaa175b4efc3092f54ab5ea88a97134b4ec2b3c458cba7134707b2`
+  used HALO_DEDICATED with a one-line playlist (`bloodgulch slayer`),
+  HALO_DEDICATED_PUBLIC=false and HALO_NET_ONLINE=false. The default
+  minimum of one with a 65-second start deadline reached gameplay. The
+  earlier four-player minimum run hit its 30-second deadline in the lobby.
+  `playtest-data/dedicated-7fccc2fc-1797655301/server-debug.txt` logs
+  machine 2 joining at ticks 245 and 1126 with a full object snapshot
+  both times, advertised version 45, client HELLO 44 and Delta capability
+  exchange. Both clients used this same Windows build. Six paired samples
+  before departure and nine on return contained eight living players with
+  maximum differences 0.0982 and 0.1069 units respectively. Server peak
+  working set 163.9 MiB. QA stopped this server after the return.
+* Production send-period calculation isolated in a 32-bit Windows native
+  test, Clang -O1, 128 actor positions by 600 ticks, one origin per
+  simulated machine, sparse shuffled IDs. For 8, 32, 128 machine entries,
+  elapsed ms went from 4/29/385 to 1/7/28. Period sums stayed
+  1912800/7075800/26470800. Single runs measure the lookup workload
+  only. The 128-entry name and lookup checks are synthetic. Live capacity
+  above eight slots is unverified here.
+* Focused tests covered stale private retries, remapped machines, roster
+  names, voice routing, text filters, kick voting, late joins, bans,
+  rotation-independent teardown, download trust and resume, squad
+  reconnect and gear recovery. Live voice, public matchmaking, online
+  voting and moderation, durable authenticated progression across separate
+  computers and regional combat during reconnect remain open.
+* Rechecked actor scheduling in `playtest-data/six-b30-24db183e-1797655726`
+  using the Silent Cartographer setup below with the AMD Vulkan guest.
+  141 pairs, 12,769 unit comparisons, 46 damaged units, 29 deaths on both
+  peers, zero observed attachment mismatches and no persistent divergence
+  under the existing comparator. Maximum position delta 1.3265 at host
+  tick 1350 versus guest 1351. Across the 140 identical-tick pairs the
+  largest raw position delta was 0.299. This does not rule out transient
+  seat disagreements on other runs.
+
 ## Six campaign players and in-session checkpoint recovery
 
 Stock Silent Cartographer, Xbox b30.map SHA-256

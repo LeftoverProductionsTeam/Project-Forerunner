@@ -3141,6 +3141,27 @@ void network_coop_note_title(
 	event->reals[0] = delay;
 }
 
+void network_coop_machine_gone(long machine)
+{
+	short index;
+	if (machine < 0 || machine >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
+		return;
+	host_resend.objective_waiting[machine] = FALSE;
+	for (index = 0; index < host_resend.machine_count; index++)
+	{
+		if (host_resend.machines[index] == machine)
+		{
+			host_resend.machines[index] = host_resend.machines[--host_resend.machine_count];
+			break;
+		}
+	}
+	/* Keep the event sequence intact. NONE means broadcast, so use an
+	 * unreachable recipient for the departing machine's private retries. */
+	for (index = 0; index < coop_events.count; index++)
+		if (coop_events.audience[index] == machine)
+			coop_events.audience[index] = HALO_PORT_MAXIMUM_NETWORK_MACHINES;
+}
+
 void network_coop_note_hud(
 	short kind,
 	short value)

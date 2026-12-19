@@ -563,6 +563,31 @@ void halo_virtual_gamepads_start(void)
 {
 }
 
+/* Shared director and widget code polls these even on a dedicated host.
+ * Remote Forge edits arrive through the network, never local controls. */
+void halo_linux_forge_keys(int *tools, int *flight, int *vertical)
+{
+	*tools = *flight = *vertical = 0;
+}
+
+void halo_linux_forge_edit_keys(int *grab, int *rotate, int *browse)
+{
+	*grab = *rotate = *browse = 0;
+}
+
+int halo_linux_forge_thrust(void)
+{
+	return 0;
+}
+
+unsigned int halo_linux_machinima_keys(int reviewing, int *roll, int *zoom, int *speed, float *wheel, int *boost)
+{
+	(void)reviewing;
+	*roll = *zoom = *speed = *boost = 0;
+	*wheel = 0.0f;
+	return 0;
+}
+
 int halo_linux_debug_camera_input(int *middle, int *up, int *down, float *wheel)
 {
 	*middle = *up = *down = 0;

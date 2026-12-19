@@ -967,11 +967,14 @@ void network_actors_host_tick(
 
 			if (independent && !distributed_machine_replication_bsp_matches(machine_index, regions[index]))
 				continue;
-			period = network_objects_send_period(machine_index, &state->position);
-			if (!urgent[index] && !TEST_FLAG(state->flags, _distributed_actor_rides_bit))
-				period = actor_motion_period(period, &state->velocity);
-			if (!urgent[index] && (now + DATUM_INDEX_TO_ABSOLUTE_INDEX(state->unit_index)) % period != 0)
-				continue;
+			if (!urgent[index])
+			{
+				period = network_objects_send_period(machine_index, &state->position);
+				if (!TEST_FLAG(state->flags, _distributed_actor_rides_bit))
+					period = actor_motion_period(period, &state->velocity);
+				if ((now + DATUM_INDEX_TO_ABSOLUTE_INDEX(state->unit_index)) % period != 0)
+					continue;
+			}
 			message.states[count++] = *state;
 			if (count == MAXIMUM_ENTRIES_PER_MESSAGE || count == DATAGRAM_ENTRIES(struct distributed_actor_state))
 			{

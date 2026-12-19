@@ -5839,7 +5839,7 @@ void get_unique_random_name(
 
 	/* every random name is taken: number this one ("Name2", "Name3", ...)
 	until it is unique */
-	if (duplicate_count != 0)
+	if (duplicate_count != 0 || !player_name_is_unique(server, player->name))
 	{
 		wchar_t base_name[NETWORK_PLAYER_NAME_LENGTH];
 		long number;

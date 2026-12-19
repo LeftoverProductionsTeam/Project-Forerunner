@@ -7247,9 +7247,21 @@ void network_distributed_machine_gone(
 {
 	if (machine_index >= 0 && machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES)
 	{
+		/* A replacement can reuse the same slot and player list before
+		 * another host tick. It still needs its own READY and full baseline. */
+		distributed_machines.valid = FALSE;
+		csmemset(distributed_machine_players[machine_index], 0xFF, sizeof(distributed_machine_players[machine_index]));
 		distributed_machine_ready[machine_index] = FALSE;
-	distributed_machine_sent_bsp[machine_index] = NONE;
-	distributed_machine_bsp_ack[machine_index] = FALSE;
+		distributed_machine_sent_bsp[machine_index] = NONE;
+		distributed_machine_bsp_ack[machine_index] = FALSE;
+		/* The browser, moderation panel and vote notices can run before READY. */
+		csmemset(&distributed_client_identities[machine_index], 0, sizeof(distributed_client_identities[machine_index]));
+		csmemset(&distributed_client_builds[machine_index], 0, sizeof(distributed_client_builds[machine_index]));
+		distributed_client_build_known[machine_index] = FALSE;
+		csmemset(distributed_sends[machine_index], 0, sizeof(distributed_sends[machine_index]));
+		distributed_vote_machines_told[machine_index >> 3] &= (byte)~(1 << (machine_index & 7));
+		network_objects_machine_gone(machine_index);
+		network_coop_machine_gone(machine_index);
 		csmemset(&distributed_forge_guests[machine_index], 0, sizeof(distributed_forge_guests[machine_index]));
 	}
 }
