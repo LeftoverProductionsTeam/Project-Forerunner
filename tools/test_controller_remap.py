@@ -209,7 +209,14 @@ static BOOL last_input_seen;
 static unsigned last_used_gamepad;
 static int scheme_of(SDL_Gamepad *p){(void)p;return 1;}
 static unsigned SDL_GetGamepadID(SDL_Gamepad *p){(void)p;return 7;}
-''' + '\n'.join(function(original, name) for name in ['stick', 'merge_button', 'sdl_gamepad_state']) +
+typedef unsigned int Uint32;
+typedef int SDL_GamepadAxis;
+#define PLATFORM_GAMEPAD_TRIGGER_PRESSED 8000
+static void platform_gamepad_presses_take(Uint32 id, Uint32 *buttons, unsigned int *triggers)
+{assert(id==7);*buttons=0;*triggers=0;}
+''' + original[original.index('struct gamepad_taps\n'):original.index('static void gamepad_taps_take(')] + r'''
+''' + '\n'.join(function(original, name) for name in ['stick', 'merge_button', 'gamepad_taps_take',
+                    'gamepad_button_down', 'gamepad_trigger', 'sdl_gamepad_state']) +
           source('port/linux/src/controller_remap_input.c') + r'''
 int main(void) {
  SDL_Gamepad device;XINPUT_GAMEPAD old,current,physical;int n,i;
@@ -602,3 +609,33 @@ int main(void) {
 '''
     code=code.replace('struct {int open;unsigned long opening_buttons;} chat_keyboard;', 'struct {int open,drawn;unsigned long opening_buttons;} chat_keyboard;')
     run_c(tmp_path,code)
+
+
+def test_dpad_actions_leave_the_stick_alone(tmp_path):
+    axes = function(source('source/input/input_abstraction.c'), 'apply_free_dpad_axes')
+    run_c(tmp_path, r'''
+#include <assert.h>
+typedef struct {float x,y;} real_point2d;
+typedef unsigned char byte;
+typedef int boolean;
+enum { FALSE=0, NUMBER_OF_GAME_CONTROLS=12, _gamepad_binary_button_dpad_up=8,
+       _gamepad_binary_button_dpad_down, _gamepad_binary_button_dpad_left,
+       _gamepad_binary_button_dpad_right };
+''' + axes + r'''
+int main(void) {
+    int pressed, bound, i;
+    for (pressed=0; pressed<16; ++pressed) for (bound=0; bound<16; ++bound) {
+        byte buttons[16]={0}, actions[12]={0};
+        int free_axes=pressed & ~bound;
+        real_point2d stick={0.25f,-0.5f};
+        for (i=0; i<4; ++i) {
+            if (pressed & (1<<i)) buttons[8+i]=5;
+            if (bound & (1<<i)) actions[11-i]=8+i;
+        }
+        apply_free_dpad_axes(&stick,buttons,actions);
+        assert(stick.x == (free_axes&4 ? -1.f : free_axes&8 ? 1.f : 0.25f));
+        assert(stick.y == (free_axes&1 ? 1.f : free_axes&2 ? -1.f : -0.5f));
+    }
+    return 0;
+}
+''')

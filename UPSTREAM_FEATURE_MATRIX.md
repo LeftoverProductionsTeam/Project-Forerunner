@@ -5,6 +5,13 @@ advertised feature has passed Forerunner acceptance. Source presence, compilatio
 automated checks, and gameplay evidence are separate gates. See
 [TEST_EVIDENCE.md](TEST_EVIDENCE.md) for run results.
 
+### PC controller and Vulkan entry follow-up
+
+- Adapted [OpenCE 66af4bbe8 by chestahh](https://github.com/OpenCommunityEdition/OpenCE/commit/66af4bbe823f3f2925561fabc6fe5614d1d438c8) (AGPL-3.0). Cache input preferences by configuration revision. Add Player uses the owning screen quadrant's controller or a connected fallback. Last-device and hot-plug state stay live.
+- Independently implemented the [ChupathingyCE f810c00d8](https://github.com/ChupathingyCE/chupathingyce/commit/f810c00d8f34ce28e964c7c33da46b808b5d9ec4) scripted melee guard (Milenko), also covering an empty first player slot. [SlipstreamCE 643b8ed9](https://github.com/thelinkin3000/SlipstreamCE/commit/643b8ed9a6ba30f88280d021268e226ed3d83887) suppresses digital stick overrides. Forerunner independently suppresses only directions assigned to actions, preserving unbound controls across all four layouts.
+- Reviewed [bgfx Vulkan allocation](https://github.com/bkaradzic/bgfx/blob/480b30456b65/src/renderer_vk.cpp) against the existing BSD-2-Clause dependency. Local patch 0019 packs small PC sampled textures created together and retires the full allocation through the existing command queue and memory cache. Dedicated preferences, attachments and mapped resources keep their original allocation paths.
+- GulchCE d3bfb70f70 ammo spacing would scale high-resolution digits twice here. OpenCE c443e1d2c depends on its Modern shadow caster pass. Neither was imported.
+
 ### PC traced geometry and Vulkan preparation c64d150b8f
 
 Forerunner reuses its native BSP validator and the inherited Chupathingy

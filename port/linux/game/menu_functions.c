@@ -10514,7 +10514,9 @@ boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d co
     panel.x0 = bounds->x0 - definition.x0 - text_offset -
         widget->horizontal_offset + parent.x0;
     panel.x1 = panel.x0 + parent.x1 - parent.x0;
-    return menu_button_glyph_join_draw(widget->parameters.text_box.text, controller_of(widget), &panel);
+    /* The quarter owns the slot. Its text child may have no local player. */
+    return menu_button_glyph_join_draw(widget->parameters.text_box.text,
+        keyboard_prompt_join_port(widget->parent->local_player_index), &panel);
 }
 
 void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d const *bounds)

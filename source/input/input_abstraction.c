@@ -760,6 +760,35 @@ void input_abstraction_update_device_changes(
 	return;
 }
 
+/* A D-pad action must not also move the player (SlipstreamCE 643b8ed9).
+ * Keep the original digital stick override for unassigned directions,
+ * including the PC keyboard's emulated D-pad. */
+static void apply_free_dpad_axes(real_point2d *stick, byte const *buttons, byte const *bindings)
+{
+	boolean left = buttons[_gamepad_binary_button_dpad_left] != 0;
+	boolean right = buttons[_gamepad_binary_button_dpad_right] != 0;
+	boolean up = buttons[_gamepad_binary_button_dpad_up] != 0;
+	boolean down = buttons[_gamepad_binary_button_dpad_down] != 0;
+	long i;
+
+	if (!(left || right || up || down))
+		return;
+	for (i = 0; i < NUMBER_OF_GAME_CONTROLS; ++i)
+	{
+		switch (bindings[i])
+		{
+			case _gamepad_binary_button_dpad_left: left = FALSE; break;
+			case _gamepad_binary_button_dpad_right: right = FALSE; break;
+			case _gamepad_binary_button_dpad_up: up = FALSE; break;
+			case _gamepad_binary_button_dpad_down: down = FALSE; break;
+		}
+	}
+	if (left || right)
+		stick->x = left ? -1.f : 1.f;
+	if (up || down)
+		stick->y = up ? 1.f : -1.f;
+}
+
 void input_abstraction_update(
 	void)
 {
@@ -782,9 +811,6 @@ void input_abstraction_update(
 			real_point2d right_stick;
 			long control_index;
 			boolean invert_look;
-			/* port: whether the pad's left direction moves (strafes or turns): not
-			when the button layout gives it an action (Fishsticks' grenade switch) */
-			boolean dpad_left_moves = TRUE;
 
 			player_look_yaw_rate[controller_index] = input_abstraction_globals.player_control_preferences[controller_index].yaw_rate;
 			player_look_pitch_rate[controller_index] = input_abstraction_globals.player_control_preferences[controller_index].pitch_rate;
@@ -885,14 +911,8 @@ void input_abstraction_update(
 				}
 			}
 
-			for (control_index = 0; control_index < NUMBER_OF_GAME_CONTROLS; control_index++)
-			{
-				if (input_abstraction_globals.player_control_preferences[controller_index].game_control_to_xbox_buttons[control_index] ==
-					_gamepad_binary_button_dpad_left)
-				{
-					dpad_left_moves = FALSE;
-				}
-			}
+			apply_free_dpad_axes(&left_stick, gamepad->buttons,
+				input_abstraction_globals.player_control_preferences[controller_index].game_control_to_xbox_buttons);
 			invert_look = input_abstraction_globals.player_control_preferences[controller_index].invert_look;
 			if (!invert_look && input_abstraction_globals.player_control_preferences[controller_index].invert_look_aircraft_control)
 			{
@@ -901,114 +921,26 @@ void input_abstraction_update(
 			switch (input_abstraction_globals.player_control_preferences[controller_index].joystick_controls)
 			{
 				case _joystick_controls_default:
-					if (dpad_left_moves && gamepad->buttons[_gamepad_binary_button_dpad_left])
-					{
-						state->strafe = 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_right])
-					{
-						state->strafe = -1.f;
-					}
-					else
-					{
-						state->strafe = -left_stick.x;
-					}
-					if (gamepad->buttons[_gamepad_binary_button_dpad_up])
-					{
-						state->forward_movement = 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_down])
-					{
-						state->forward_movement = -1.f;
-					}
-					else
-					{
-						state->forward_movement = left_stick.y;
-					}
+					state->strafe = -left_stick.x;
+					state->forward_movement = left_stick.y;
 					state->yaw = -right_stick.x;
 					state->pitch = (invert_look ? -1.f : 1.f) * right_stick.y;
 					break;
 				case _joystick_controls_southpaw:
-					if (dpad_left_moves && gamepad->buttons[_gamepad_binary_button_dpad_left])
-					{
-						state->yaw = 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_right])
-					{
-						state->yaw = -1.f;
-					}
-					else
-					{
-						state->yaw = -left_stick.x;
-					}
-					if (gamepad->buttons[_gamepad_binary_button_dpad_up])
-					{
-						state->pitch = invert_look ? -1.f : 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_down])
-					{
-						state->pitch = invert_look ? 1.f : -1.f;
-					}
-					else
-					{
-						state->pitch = (invert_look ? -1.f : 1.f) * left_stick.y;
-					}
+					state->yaw = -left_stick.x;
+					state->pitch = (invert_look ? -1.f : 1.f) * left_stick.y;
 					state->forward_movement = right_stick.y;
 					state->strafe = -right_stick.x;
 					break;
 				case _joystick_controls_legacy:
-					if (dpad_left_moves && gamepad->buttons[_gamepad_binary_button_dpad_left])
-					{
-						state->yaw = 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_right])
-					{
-						state->yaw = -1.f;
-					}
-					else
-					{
-						state->yaw = -left_stick.x;
-					}
-					if (gamepad->buttons[_gamepad_binary_button_dpad_up])
-					{
-						state->forward_movement = 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_down])
-					{
-						state->forward_movement = -1.f;
-					}
-					else
-					{
-						state->forward_movement = left_stick.y;
-					}
+					state->yaw = -left_stick.x;
+					state->forward_movement = left_stick.y;
 					state->strafe = -right_stick.x;
 					state->pitch = (invert_look ? -1.f : 1.f) * right_stick.y;
 					break;
 				case _joystick_controls_legacy_southpaw:
-					if (dpad_left_moves && gamepad->buttons[_gamepad_binary_button_dpad_left])
-					{
-						state->strafe = 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_right])
-					{
-						state->strafe = -1.f;
-					}
-					else
-					{
-						state->strafe = -left_stick.x;
-					}
-					if (gamepad->buttons[_gamepad_binary_button_dpad_up])
-					{
-						state->pitch = invert_look ? -1.f : 1.f;
-					}
-					else if (gamepad->buttons[_gamepad_binary_button_dpad_down])
-					{
-						state->pitch = invert_look ? 1.f : -1.f;
-					}
-					else
-					{
-						state->pitch = (invert_look ? -1.f : 1.f) * left_stick.y;
-					}
+					state->strafe = -left_stick.x;
+					state->pitch = (invert_look ? -1.f : 1.f) * left_stick.y;
 					state->forward_movement = right_stick.y;
 					state->yaw = -right_stick.x;
 					break;

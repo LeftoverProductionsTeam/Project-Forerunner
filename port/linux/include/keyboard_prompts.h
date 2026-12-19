@@ -8,5 +8,7 @@ void keyboard_prompt_touch(void);
 /* Physical selection, also used while a menu's automatic choice is pending. */
 int keyboard_prompt_active(short port);
 int keyboard_prompt_enabled(short port);
+/* Presentation only. Never assigns or joins a controller. */
+short keyboard_prompt_join_port(short player);
 
 #endif

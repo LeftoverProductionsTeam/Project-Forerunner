@@ -348,6 +348,16 @@ def test_menus_are_well_formed():
                         header = png.read(24)
                     width, height = int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
                     logical = int(frame.get("width")), int(frame.get("height"))
+                    if element.get("name") == "bitmaps/option_bkds_compact":
+                        # Dense settings rows intentionally draw the same 32-unit art at 24.
+                        assert logical == (512, 24), where
+                        original = list(bitmaps["bitmaps/option_bkds"].iter("frame"))
+                        assert frame.get("png") in {f.get("png") for f in original}, where
+                        logical = (512, 32)
+                    elif element.get("name") == "forerunner/wide_focus":
+                        # The 284-unit focus reuses 256-unit art for wide options.
+                        assert (width, height, logical) == (1024, 128, (284, 32)), where
+                        logical = (256, 32)
                     assert width % logical[0] == 0 and width // logical[0] == height // logical[1], where
             elif element.tag == "strings":
                 strings[element.get("name")] = element
@@ -388,6 +398,47 @@ def test_menus_are_well_formed():
             assert name in names, f"{where} {name}"
 
 
+def test_menu_map_lookups_are_scoped_to_the_current_table(tmp_path):
+    from test_hud_button_style import run_c
+    tags = (MENUS.parent.parent.parent / "port/linux/game/menu_tags.c").read_text()
+    cache = tags[tags.index("/* Map paths belong"):tags.index("} build;") + len("} build;")]
+    lookup = tags[tags.index("static long map_tag("):tags.index("/* a tag: the map's")]
+    publish = tags.index("cache_files_set_tag_instances(instances, build.first_index + total);")
+    assert publish < tags.index("memset(build.paths, 0", publish) < tags.index("widget_build(index)", publish)
+    run_c(tmp_path, """
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define NONE -1
+static struct { int game_map;
+""" + cache + """
+static long calls, errors, base;
+static long tag_loaded(long group, const char *name) {
+    ++calls;
+    return !strcmp(name, "missing") ? NONE : base + group;
+}
+static void problem(const char *file, long line, const char *reason, const char *name) { ++errors; }
+""" + lookup + """
+int main(void) {
+    char paths[50][16];
+    int i;
+    for (i = 0; i < 50; ++i) sprintf(paths[i], "tag%d", i);
+    for (i = 0; i < 5000; ++i) assert(map_tag(1, paths[0], "", 1) == 1);
+    assert(map_tag(2, paths[0], "", 2) == 2);
+    for (i = 0; i < 10; ++i) assert(map_tag(3, "missing", "", i) == NONE);
+    assert(errors == 10 && calls == 3);
+    for (i = 0; i < 50; ++i) assert(map_tag(5, paths[i], "", 0) == 5);
+    assert(calls == 53);
+    base = 90;
+    memset(&build, 0, sizeof(build));
+    build.game_map = 1;
+    assert(map_tag(5, paths[49], "", 0) == 95);
+    assert(map_tag(5, "missing", "", 0) == NONE && errors == 10);
+    return 0;
+}
+""")
+
+
 def test_menu_settings_exist():
     """Every setting a menu's spinner sets is one of config.toml's
     (port/linux/src/port_config.c), of the profile or an action of a row's
@@ -403,7 +454,12 @@ def test_menu_settings_exist():
     actions = set(re.findall(r'!strcmp\(name, "([a-z_]+\.action)"\)', functions))
     for path in (MENUS / "ce").glob("*.xml"):
         for setting in re.findall(r'setting="([^"]+)"', path.read_text()):
-            assert setting in known | profile | actions, f"{path.name}: {setting}"
+            if setting == "graphics.preset":
+                # Derived from individual rows, never written as a config key.
+                assert '!strcmp(name, "graphics.preset")' in functions and "graphics_preset_current()" in functions
+                assert "settings_each(screen, graphics_preset_row_show);" in functions
+            else:
+                assert setting in known | profile | actions, f"{path.name}: {setting}"
     # (DELTA's key and button: its own Settings set them, not the Controls screen; game/guide.c)
     guide = {"controls.delta", "controls.delta_button"}
     # (and the screenshot and clip keys, desktop-only and set in config.toml:
@@ -413,7 +469,11 @@ def test_menu_settings_exist():
     controls = set(re.findall(r'"(controls\.[a-z_]+)"', (root / "port/linux/src/xinput_sdl.c").read_text())) - guide
     # (controls.controller_layout is the controller's, not a key's: controller_layout.c)
     assert controls == {name for name in known if name.startswith("controls.")} - {"controls.controller_layout"} - guide
-    assert controls == set(re.findall(r'\{ "(controls\.[a-z_]+)", L"', functions))
+    # The PC controls overlay also offers Use Equipment.
+    overlay = (root / "port/linux/game/controls_screen.c").read_text()
+    settings = set(re.findall(r'\{ "(controls\.[a-z_]+)", L"', functions))
+    assert controls == settings | {"controls.use_equipment"}
+    assert '{ "controls.use_equipment", "USE EQUIPMENT",' in overlay
 
 
 def test_report_joined_games_stops_claims():

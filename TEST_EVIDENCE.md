@@ -1,5 +1,60 @@
 # Forerunner test evidence
 
+## Win64 Vulkan texture bursts and menu tag lookup reuse
+
+Restored forest 941c55ae / 10ff8461, 640x480, high effects, per-pixel lighting,
+automated player input, same per-role shader key seeds and isolated saves.
+Durations below are milliseconds. Counts vary with the active scene.
+
+- Single-client Vulkan, 30 FPS limit, forest-page-solo-vulkan-restored-
+  38bfd4bf-1797637535 and 7d1c885f-1797637839. The entry command batch fell
+  from 11.6 to 8.9. Texture creation took 7.9 then 3.9 for 109 then 112 textures.
+  vkAllocateMemory fell from 108 calls / 7.4 to 35 / 3.5 at a cost of 19.83
+  then 21.04 MiB in that batch. Frames 61–360 held 30 FPS. Slowest 1% mean
+  converted to FPS 28.25 to 29.46, P95/P99/worst 33.715/34.029/36.902 to
+  33.641/33.885/33.981. The interval spanning load increased 52.538 to
+  64.386. These runs predate the menu lookup fix below.
+- Local Vulkan LAN, 60 FPS limit, forest-combiner-vulkan-restored-
+  d7bcfd09-1797634404 and 7d1c885f-1797637912. Guest allocation 125 / 9.3 to
+  26 / 3.3, with 126 then 92 texture creates. Host 104 / 7.3 to 35 / 3.5.
+  Initial guest interval 54.037 to 71.030 including map load. First guest view
+  33.752 to 12.593. Across 960 frames starting two seconds into play both
+  peers averaged 60 FPS. Guest P99/worst 17.086/17.763 to 16.934/17.522,
+  host 17.176/17.666 to 18.691/25.883. The host's worst frame included
+  13.2 outside tick/render/throttle/present. No post-entry pipeline events.
+  Actor comparison with damage passed 2,256 unit samples on the revised pair.
+  These are different live fights and desktop loads. No overall speedup claimed.
+- Menu construction accounted for 41 ms during the 71.030 ms guest interval.
+  The new per-table lookup cache on 79fde394 avoided 1,471 game-map scans.
+  forest-combiner-headless-restored-79fde394-1797638909 ran a local host
+  against installed 38bfd4bf. Actor comparison with damage passed 2,256
+  unit samples. Both clients' first 2,435 menu widget dump rows matched
+  (SHA-256 prefix d060105a8232). Single-client
+  forest-page-solo-vulkan-restored-79fde394-1797638833 held 30 FPS, 29.04
+  slowest 1%, P95/P99/worst 33.714/34.089/34.604, load interval 54.498.
+- Rendered LAN follow-up with the lookup fix, then with synchronous per-thread
+  file reuse during diagnostic dumps. Same 45 s test, menu dumps and 0.5 s
+  actor sampling, forest-combiner-vulkan-restored-79fde394-1797639238 vs
+  bea605f0-1797639415. GPU utilization at admission 49% and 50%. Host
+  slow loops immediately following network test lines 18 to 1. For the
+  960-frame windows (FPS / slowest 1% FPS / P95 / P99 / worst in ms):
+
+  | Peer | Before batching | After batching |
+  | --- | --- | --- |
+  | Host | 59.92 / 41.10 / 16.896 / 21.142 / 38.605 | 60 / 57.69 / 16.780 / 17.209 / 17.629 |
+  | Guest | 60 / 55.00 / 16.805 / 17.454 / 19.815 | 60 / 58.00 / 16.701 / 17.057 / 17.538 |
+
+  Final actor comparison with damage passed 2,271 samples, same widget hash,
+  110 host and 108 guest shader recipes submitted, no post-entry pipeline
+  events. Desktop VRAM peak delta 715 MiB. File batching affects diagnostic
+  workloads only. Entry is still open. Host/guest load-spanning intervals
+  76.377/69.873 and first views 38.360/14.248. Guest menu construction
+  37 ms, despite 1,471 fewer scans. Test environment and live fights vary.
+  No independent PC, WAN or cold BSP claim.
+- Regression checks cover 128 mixed image allocations, alignment, out-of-order
+  returns, page failure fallback, missing paths, table changes, live glyph
+  selection and all 256 combinations of pressed and assigned D-pad directions.
+
 ## Scripted wave ownership and Zombie Apocalypse LAN
 
 On Enhanced Kit 4f916e2b / 710d7ada, default co-op scaling created a

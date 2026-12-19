@@ -65,6 +65,10 @@ FIRE too.
 
 /* the platform layer's (port/linux/src) */
 void platform_log(char const *format, ...);
+#if defined(_WIN32) && defined(HALO_64BIT)
+void platform_log_batch_begin(void);
+void platform_log_batch_end(void);
+#endif
 char const *config_string(char const *name);
 int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
@@ -577,6 +581,14 @@ static struct
 	/* a network co-op game's map's: its pause menu gets FRIENDLY FIRE too */
 	boolean coop;
 	boolean coop_joined;
+	/* Map paths belong to the menu definitions. Reuse their lookups only
+	 * while building widgets against one immutable tag table. */
+	struct
+	{
+		char const *name;
+		long group_tag, index;
+	} paths[16];
+	long next_path, reused_paths;
 } build;
 
 /* ---------- private code */
@@ -745,7 +757,30 @@ static long widget_named(char const *name)
 
 static long map_tag(long group_tag, char const *name, char const *file, long line)
 {
-	long index = tag_loaded(group_tag, name);
+	long slot, index;
+	long const count = sizeof(build.paths) / sizeof(build.paths[0]);
+
+	/* tag_loaded walks every tag on a miss. Game maps commonly omit
+	 * ui.map sounds and fonts, so remember misses too. Keep the normal
+	 * diagnostic at each reference on the main menu. */
+	for (slot = 0; slot < count && build.paths[slot].name; slot++)
+	{
+		if (group_tag == build.paths[slot].group_tag && !strcmp(name, build.paths[slot].name))
+		{
+			index = build.paths[slot].index;
+			build.reused_paths++;
+			break;
+		}
+	}
+	if (slot == count || !build.paths[slot].name)
+	{
+		index = tag_loaded(group_tag, name);
+		slot = build.next_path;
+		build.paths[slot].name = name;
+		build.paths[slot].group_tag = group_tag;
+		build.paths[slot].index = index;
+		build.next_path = (slot + 1) % count;
+	}
 
 	/* (a game map has few of ui.map's: those are none) */
 	if (index == NONE && !build.game_map)
@@ -3050,6 +3085,9 @@ mcc_settings:
 #endif
 	}
 	cache_files_set_tag_instances(instances, build.first_index + total);
+	/* New local tags can now resolve names absent during bitmap construction. */
+	memset(build.paths, 0, sizeof(build.paths));
+	build.next_path = 0;
 	for (index = 0; index < widget_count && !build.failed; index++)
 		instances[DATUM_INDEX_TO_ABSOLUTE_INDEX(build.widget_tags[index])].base_address = XBOX_ADDRESS(widget_build(index));
 	if (build.failed)
@@ -3090,8 +3128,9 @@ mcc_settings:
 	else if (menus_chosen() == _menus_chupathingy && !game_map)
 		main_menu_delta_patch();
 	if (getenv("HALO_FRAME_HITCHES"))
-		platform_log("menus: %s load %lu ms, widget checks %lu ms, tag construction %lu ms, patches %lu ms",
-			map_name, parsed - start, checked - parsed, resolved - checked, system_milliseconds() - resolved);
+		platform_log("menus: %s load %lu ms, widget checks %lu ms, tag construction %lu ms, patches %lu ms, %ld repeated lookups avoided",
+			map_name, parsed - start, checked - parsed, resolved - checked, system_milliseconds() - resolved,
+			build.reused_paths);
 	platform_log("menus: %ld widgets, %ld string lists and %ld bitmaps added to the map's %ld tags",
 		widget_count, own_lists + menus->string_list_count, menus->bitmap_count, build.first_index);
 	if (!game_map)
@@ -3133,6 +3172,9 @@ static void menu_dump(
 
 	if (!dump || !*dump || *dump == '0')
 		return;
+#if defined(_WIN32) && defined(HALO_64BIT)
+	platform_log_batch_begin();
+#endif
 	platform_log("menu-dump: root %s", menu_tags.root[0] ? menu_tags.root : "ui\\shell\\main_menu\\main_menu");
 	tag_iterator_new(&iterator, UI_WIDGET_DEFINITION_TAG);
 	while ((tag = tag_iterator_next(&iterator)) != NONE)
@@ -3196,6 +3238,9 @@ static void menu_dump(
 		platform_log("%s", line);
 	}
 	platform_log("menu-dump: end");
+#if defined(_WIN32) && defined(HALO_64BIT)
+	platform_log_batch_end();
+#endif
 }
 
 void menu_tags_unloaded(

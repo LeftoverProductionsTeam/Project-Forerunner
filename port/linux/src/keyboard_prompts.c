@@ -51,10 +51,31 @@ int keyboard_prompt_active(short port)
     return port == 0 && keyboard_active;
 }
 
+/* Adapted from OpenCE 66af4bbe8 (chestahh). Cache the preference,
+ * never the active input or hot-plug state. */
 int keyboard_prompt_enabled(short port)
 {
+    static unsigned long revision;
+    static enum { unknown, disabled, automatic, forced } mode;
+    unsigned long current;
     if (port < 0 || port >= 4) return 0;
-    if (!config_boolean("input.auto_button_detection"))
-        return !strcmp(config_string("display.hud_button_style"), "keyboard");
-    return config_boolean("display.keyboard_glyphs") && keyboard_prompt_active(port);
+    current = config_changes();
+    if (mode == unknown || current != revision)
+    {
+        if (config_boolean("input.auto_button_detection"))
+            mode = config_boolean("display.keyboard_glyphs") ? automatic : disabled;
+        else
+            mode = !strcmp(config_string("display.hud_button_style"), "keyboard") ? forced : disabled;
+        revision = current;
+    }
+    return mode == forced || (mode == automatic && keyboard_prompt_active(port));
+}
+
+short keyboard_prompt_join_port(short player)
+{
+    short port;
+    if (player >= 0 && player < 4 && connected_ports[player]) return player;
+    for (port = 0; port < 4; ++port)
+        if (connected_ports[port]) return port;
+    return 0;
 }

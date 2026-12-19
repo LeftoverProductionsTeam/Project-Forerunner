@@ -18,14 +18,27 @@ def test_manual_auto_activity_disconnect_and_split_screen(tmp_path, android):
     run_c(tmp_path, ("#define HALO_ANDROID 1\n" if android else "") + r'''
 #include <assert.h>
 #include <string.h>
-static int automatic=1, enabled;
+static int automatic=1, enabled, reads;
+static unsigned long changes;
+unsigned long config_changes(void){return changes;}
 static char const *manual="classic";
-int config_boolean(char const *n){if(!strcmp(n,"display.keyboard_glyphs"))return enabled;assert(!strcmp(n,"input.auto_button_detection"));return automatic;}
+int config_boolean(char const *n){reads++;if(!strcmp(n,"display.keyboard_glyphs"))return enabled;assert(!strcmp(n,"input.auto_button_detection"));return automatic;}
 char const *config_string(char const *n){(void)n;return manual;}
 ''' + code('port/linux/src/keyboard_prompts.c') + r'''
 int main(void){
  unsigned char keys[512]={0};
- assert(!keyboard_prompt_enabled(0));enabled=1;
+ assert(!keyboard_prompt_enabled(0));
+ assert(!keyboard_prompt_enabled(0)&&reads==2);
+ enabled=1;changes++;
+ assert(keyboard_prompt_join_port(-1)==0);
+ keyboard_prompt_pad(2,0,0,1);
+ assert(keyboard_prompt_join_port(0)==2&&keyboard_prompt_join_port(3)==2);
+ keyboard_prompt_pad(1,0,0,1);
+ assert(keyboard_prompt_join_port(2)==2&&keyboard_prompt_join_port(4)==1);
+ keyboard_prompt_pad(1,0,0,0);
+ assert(keyboard_prompt_join_port(-1)==2);
+ keyboard_prompt_pad(2,0,0,0);
+ assert(keyboard_prompt_join_port(2)==0);
 #ifdef HALO_ANDROID
  assert(!keyboard_prompt_enabled(0));
 #else
@@ -50,14 +63,14 @@ int main(void){
  keyboard_prompt_pad(0,0,0,0);assert(!keyboard_prompt_enabled(0));
  keyboard_prompt_pad(0,1,0,1);keyboard_prompt_pad(0,0,0,0);assert(!keyboard_prompt_enabled(0));
  keyboard_prompt_keys(keys,512,0x100);assert(keyboard_prompt_enabled(0));
- enabled=0;assert(!keyboard_prompt_enabled(0));
- automatic=0;assert(!keyboard_prompt_enabled(0));manual="keyboard";
+ enabled=0;changes++;assert(!keyboard_prompt_enabled(0));
+ automatic=0;changes++;assert(!keyboard_prompt_enabled(0));manual="keyboard";changes++;
  assert(keyboard_prompt_enabled(0)&&keyboard_prompt_enabled(3));
  keyboard_prompt_pad(0,1,1,1);assert(keyboard_prompt_enabled(0));
- automatic=1;assert(!keyboard_prompt_enabled(0));enabled=1;assert(!keyboard_prompt_enabled(0));
+ automatic=1;changes++;assert(!keyboard_prompt_enabled(0));enabled=1;changes++;assert(!keyboard_prompt_enabled(0));
  keys[5]=1;keyboard_prompt_keys(keys,512,0);assert(keyboard_prompt_enabled(0));automatic=0;
  assert(!keyboard_prompt_enabled(-1)&&!keyboard_prompt_enabled(4));
- manual="ps_modern";assert(!keyboard_prompt_enabled(0));return 0;
+ manual="ps_modern";changes++;assert(!keyboard_prompt_enabled(0));return 0;
 }
 ''')
 

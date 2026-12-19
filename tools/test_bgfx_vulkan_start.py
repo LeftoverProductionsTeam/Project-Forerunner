@@ -146,3 +146,100 @@ def test_pipeline_cache_retains_driver_bytes_and_serializes_publication():
 	assert "while (!bg_jobs.first && (!bg_jobs.saves || bg_jobs.saving))" in worker
 	assert worker.index("pthread_mutex_unlock(") < worker.index("bg_pipeline_store(") < worker.index("free(save)")
 	assert "atexit(bg_pipeline_drain)" in source
+
+
+def test_vulkan_small_texture_retirement(tmp_path):
+	"""Run the applied allocator with a fake driver and out-of-order retirements."""
+	import shutil
+	import subprocess
+	import pytest
+
+	tree = ROOT / "build/bgfx/bgfx"
+	compiler = shutil.which("clang++")
+	if not compiler or not (tree / "src/renderer_vk.cpp").exists():
+		pytest.skip("Requires clang++ and the patched bgfx checkout")
+	cpp = read(tree / "src/renderer_vk.cpp")
+	header = read(tree / "src/renderer_vk.h")
+	allocation = header[header.index("struct DeviceMemoryAllocationVK"):header.index("struct MemoryLruVK")]
+	start = cpp.index("DeviceMemoryAllocationVK m_imagePage;")
+	allocate = cpp[start:cpp.index("#endif", start)]
+	start = cpp.index("if (NULL != alloc.imageRefs)")
+	retire = cpp[start:cpp.index("#endif", start)]
+	code = r"""
+#define VK_NO_PROTOTYPES
+#define BX_PLATFORM_WINDOWS 1
+#include <vulkan_core.h>
+#include <stdlib.h>
+#include <assert.h>
+void *g_allocator;
+int pages, allocations, returns;
+bool refuse, prefer;
+bool recycled[129];
+VkMemoryRequirements request = {65536, 65536, 1};
+namespace bx {
+	uint32_t alignUp(uint32_t a, uint32_t n) { return (a+n-1)&~(n-1); }
+	void *alloc(void*, int bytes) { ++pages; return calloc(1, bytes); }
+	void free(void*, void *p) { --pages; ::free(p); }
+}
+static auto vkGetImageMemoryRequirements2 = +[](VkDevice, const VkImageMemoryRequirementsInfo2*, VkMemoryRequirements2 *r) {
+	r->memoryRequirements = request;
+	((VkMemoryDedicatedRequirements*)r->pNext)->prefersDedicatedAllocation = prefer;
+};
+static void vkGetImageMemoryRequirements(VkDevice, VkImage, VkMemoryRequirements *r) { *r = request; }
+""" + allocation + """
+struct Render {
+	VkDevice m_device = nullptr;
+	VkResult allocateMemory(VkMemoryRequirements *r, VkMemoryPropertyFlags, DeviceMemoryAllocationVK *out, bool) {
+		if (refuse && r->size >= 1048576) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+		out->mem = (VkDeviceMemory)(uintptr_t)++allocations;
+		out->size = (uint32_t)r->size;
+		out->memoryTypeIndex = r->memoryTypeBits == 1 ? 0 : 1;
+		return VK_SUCCESS;
+	}
+""" + allocate + """
+	void release(DeviceMemoryAllocationVK alloc) {
+		auto s_renderVK = this;
+		do {
+""" + retire + """
+			assert(!alloc.imageRefs && !alloc.offset);
+			assert(!recycled[(uintptr_t)alloc.mem]);
+			recycled[(uintptr_t)alloc.mem] = true;
+			++returns;
+		} while (false);
+	}
+};
+int main() {
+	Render r;
+	VkImageCreateInfo image = {};
+	VkMemoryRequirements info = {};
+	image.imageType = VK_IMAGE_TYPE_2D;
+	image.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	image.samples = VK_SAMPLE_COUNT_1_BIT;
+	image.arrayLayers = 1;
+	DeviceMemoryAllocationVK a[128];
+	for (int i = 0; i < 128; ++i) {
+		if (i == 66) request.memoryTypeBits = 2;
+		if (i == 82) request.alignment = 131072;
+		prefer = i == 91;
+		refuse = i >= 95;
+		if (i == 111) vkGetImageMemoryRequirements2 = nullptr;
+		assert(VK_SUCCESS == r.allocateSampledImage(nullptr, image, info, &a[i]));
+		assert(a[i].offset % request.alignment == 0 && a[i].offset + request.size <= a[i].size);
+		if (i < 4 || i == 91 || i >= 111) assert(!a[i].imageRefs);
+		if (i == 4) assert(a[i].imageRefs);
+		if (i == 66) assert(a[i].mem != a[i-1].mem);
+		for (int j = 0; j < i; ++j)
+			assert(a[i].mem != a[j].mem || a[i].offset >= a[j].offset + request.size);
+	}
+	for (int i = 127; i >= 0; i -= 2) r.release(a[i]);
+	assert(pages > 0);
+	for (int i = 0; i < 128; i += 2) r.release(a[i]);
+	assert(allocations == returns && pages == 0 && !r.m_imagePage.imageRefs);
+}
+"""
+	source = tmp_path / "retirement.cpp"
+	binary = tmp_path / "retirement.exe"
+	source.write_text(code)
+	subprocess.run([compiler, "-std=c++17", "-I" + str(tree / "3rdparty/khronos/vulkan-local"),
+		str(source), "-o", str(binary)], check=True, timeout=30)
+	subprocess.run([str(binary)], check=True, timeout=10)

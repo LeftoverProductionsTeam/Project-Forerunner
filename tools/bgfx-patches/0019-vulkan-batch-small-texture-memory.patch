@@ -1,0 +1,148 @@
+diff --git a/src/renderer_vk.h b/src/renderer_vk.h
+--- a/src/renderer_vk.h
++++ b/src/renderer_vk.h
+@@ -136,4 +136,5 @@
+ 			VK_IMPORT_DEVICE_FUNC(false, vkGetBufferMemoryRequirements);              \
+ 			VK_IMPORT_DEVICE_FUNC(false, vkGetImageMemoryRequirements);               \
++			VK_IMPORT_DEVICE_FUNC(true, vkGetImageMemoryRequirements2);               \
+ 			VK_IMPORT_DEVICE_FUNC(false, vkGetImageSubresourceLayout);                \
+ 			VK_IMPORT_DEVICE_FUNC(false, vkAllocateMemory);                           \
+@@ -394,4 +395,7 @@
+ 		uint32_t size;
+ 		int32_t memoryTypeIndex;
++#if BX_PLATFORM_WINDOWS
++		uint32_t* imageRefs = NULL;
++#endif
+ 	};
+ 
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -6080,9 +6080,6 @@
+ 			// can only be mapped once. So handing out multiple subregions of one bigger
+ 			// allocation can lead to problems, when they get mapped multiple times.
+-			// Right now, with the LRU system, we are still only handing out the full
+-			// memory allocation, and never subregions of it, so it's impossible right
+-			// now to map a single allocation multiple times.
+-			// The argument is there to indicate this, but it's ignored right now, for the above
+-			// reason: any cached memory is fine, as long as we don't partition it.
++			// The LRU returns whole allocations. Only allocateSampledImage
++			// subdivides them, and those subranges are never mapped.
+ 			BX_UNUSED(_forcePrivateDeviceAllocation);
+ 			{
+@@ -6132,4 +6129,75 @@
+ 			return result;
+ 		}
++
++#if BX_PLATFORM_WINDOWS
++		// Only pack a burst of ordinary, optimal-tiled sampled images.
++		// Never mix mapped buffers, attachments, external or MSAA images.
++		// Close the page at submit so unrelated frames can't pin old maps.
++		DeviceMemoryAllocationVK m_imagePage;
++		uint32_t m_imageBurst = 0;
++
++		VkResult allocateSampledImage(VkImage _image, const VkImageCreateInfo& _info,
++			VkMemoryRequirements& _req, DeviceMemoryAllocationVK* _out)
++		{
++			constexpr uint32_t pageSize = 1024 * 1024;
++			constexpr VkImageUsageFlags sampled = VK_IMAGE_USAGE_SAMPLED_BIT
++				| VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++			*_out = {};
++			if (NULL != vkGetImageMemoryRequirements2
++			&& _info.usage == sampled && _info.tiling == VK_IMAGE_TILING_OPTIMAL
++			&& _info.imageType == VK_IMAGE_TYPE_2D && _info.samples == VK_SAMPLE_COUNT_1_BIT
++			&& _info.flags == 0 && _info.arrayLayers == 1
++			&& ++m_imageBurst > 4)
++			{
++				VkImageMemoryRequirementsInfo2 info = {};
++				info.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2;
++				info.image = _image;
++				VkMemoryDedicatedRequirements dedicated = {};
++				dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS;
++				VkMemoryRequirements2 requirements = {};
++				requirements.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2;
++				requirements.pNext = &dedicated;
++				vkGetImageMemoryRequirements2(m_device, &info, &requirements);
++				_req = requirements.memoryRequirements;
++				if (!dedicated.requiresDedicatedAllocation && !dedicated.prefersDedicatedAllocation
++				&&  _req.size <= pageSize / 4 && _req.alignment <= pageSize / 4)
++				{
++					uint32_t offset = bx::alignUp(m_imagePage.offset, uint32_t(_req.alignment) );
++					if (NULL == m_imagePage.imageRefs
++					||  0 == (_req.memoryTypeBits & (1u << m_imagePage.memoryTypeIndex) )
++					||  offset + _req.size > m_imagePage.size)
++					{
++						VkMemoryRequirements page = _req;
++						page.size = pageSize;
++						m_imagePage = {};
++						if (VK_SUCCESS == allocateMemory(&page, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &m_imagePage, false) )
++						{
++							m_imagePage.imageRefs = (uint32_t*)bx::alloc(g_allocator, sizeof(uint32_t) );
++							if (NULL == m_imagePage.imageRefs)
++							{
++								*_out = m_imagePage;
++								return VK_SUCCESS;
++							}
++							*m_imagePage.imageRefs = 0;
++							offset = 0;
++						}
++					}
++					if (NULL != m_imagePage.imageRefs)
++					{
++						*_out = m_imagePage;
++						_out->offset = offset;
++						++*m_imagePage.imageRefs;
++						m_imagePage.offset = offset + uint32_t(_req.size);
++						return VK_SUCCESS;
++					}
++				}
++			}
++			else
++			{
++				vkGetImageMemoryRequirements(m_device, _image, &_req);
++			}
++			return allocateMemory(&_req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, _out, false);
++		}
++#endif
+ 
+ 		VkResult createHostBuffer(uint32_t _size, VkMemoryPropertyFlags _flags, ::VkBuffer* _buffer, DeviceMemoryAllocationVK* _memory, bool _forcePrivateDeviceAllocation, const void* _data = NULL)
+@@ -8358,7 +8426,10 @@
+ 
+ 			VkMemoryRequirements imageMemReq;
++#if BX_PLATFORM_WINDOWS
++			result = s_renderVK->allocateSampledImage(m_textureImage, ici, imageMemReq, &m_textureDeviceMem);
++#else
+ 			vkGetImageMemoryRequirements(device, m_textureImage, &imageMemReq);
+-
+ 			result = s_renderVK->allocateMemory(&imageMemReq, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &m_textureDeviceMem, false);
++#endif
+ 			if (VK_SUCCESS != result)
+ 			{
+@@ -11563,4 +11634,18 @@
+ 		for (DeviceMemoryAllocationVK& alloc : m_recycleAllocs[m_consumeIndex])
+ 		{
++#if BX_PLATFORM_WINDOWS
++			// Only the last GPU-retired image returns the whole page to
++			// the existing memory LRU. Never cache individual subranges.
++			if (NULL != alloc.imageRefs)
++			{
++				if (0 != --*alloc.imageRefs)
++					continue;
++				if (s_renderVK->m_imagePage.imageRefs == alloc.imageRefs)
++					s_renderVK->m_imagePage = {};
++				bx::free(g_allocator, alloc.imageRefs);
++				alloc.imageRefs = NULL;
++				alloc.offset = 0;
++			}
++#endif
+ 			s_renderVK->m_memoryLru.recycle(alloc);
+ 		}
+@@ -12111,4 +12196,8 @@
+ #if defined(HALO_OPENXR)
+ 		openxr_frame_submitted = false;
++#endif
++#if BX_PLATFORM_WINDOWS
++		m_imagePage = {};
++		m_imageBurst = 0;
+ #endif
+ 		m_indexBuffers.freeUnused();

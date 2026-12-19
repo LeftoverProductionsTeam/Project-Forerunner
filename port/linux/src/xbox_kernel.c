@@ -29,6 +29,31 @@ threads, asynchronous procedure calls, time, memory and debug output.
 
 /* ---------- logging */
 
+#if defined(_WIN32) && defined(HALO_64BIT)
+/* The opt-in actor and widget dumps produce hundreds of lines at once.
+ * Keep one file open only within the calling thread's synchronous dump.
+ * Each line still takes the usual privacy, stderr and server paths. */
+static __declspec(thread) struct
+{
+	unsigned depth;
+	FILE *handle;
+} log_batch;
+
+void platform_log_batch_begin(void)
+{
+	++log_batch.depth;
+}
+
+void platform_log_batch_end(void)
+{
+	if (--log_batch.depth == 0 && log_batch.handle)
+	{
+		fclose(log_batch.handle);
+		log_batch.handle = NULL;
+	}
+}
+#endif
+
 void platform_log(const char *format, ...)
 {
 	va_list arguments;
@@ -71,7 +96,13 @@ void platform_log(const char *format, ...)
 	}
 #endif
 #ifdef HALO_64BIT
-
+#if defined(_WIN32)
+	if (log_batch.handle)
+	{
+		fprintf(log_batch.handle, PLATFORM_LOG_PREFIX "%s\n", buffer);
+		return;
+	}
+#endif
 	{
 		/* the game's log, in the logs folder once it is known (xbox_files.c,
 		platform_folder): an application's working directory is / */
@@ -129,6 +160,13 @@ void platform_log(const char *format, ...)
 	if (handle)
 	{
 		fprintf(handle, PLATFORM_LOG_PREFIX "%s\n", buffer);
+#if defined(_WIN32)
+		if (log_batch.depth)
+		{
+			log_batch.handle = handle;
+			return;
+		}
+#endif
 		fclose(handle);
 	}
 #endif

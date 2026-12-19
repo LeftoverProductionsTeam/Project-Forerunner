@@ -192,6 +192,10 @@ double config_real(char const *name);
 long config_integer(char const *name);
 int config_write(char const *name, char const *value);
 void platform_log(char const *format, ...);
+#if defined(_WIN32) && defined(HALO_64BIT)
+void platform_log_batch_begin(void);
+void platform_log_batch_end(void);
+#endif
 /* damage.c's */
 void damage_kill_object_for_player(long object_index, long player_index);
 /* network_distributed.c's */
@@ -1705,6 +1709,9 @@ static void network_test_log_actors(
 		return;
 	}
 	network_test.actors_logged_time = now;
+#if defined(_WIN32) && defined(HALO_64BIT)
+	platform_log_batch_begin();
+#endif
 	network_actors_log_units();
 	/* Authored terminal failures need the same native-state evidence as AI.
 	 * This remains behind the existing actors diagnostic, with no new mode. */
@@ -1732,6 +1739,9 @@ static void network_test_log_actors(
 			network_test_log_device_offers(now, players.datum_index, player);
 		}
 	}
+#if defined(_WIN32) && defined(HALO_64BIT)
+	platform_log_batch_end();
+#endif
 }
 
 /* Native holstered weapons are in an inventory without a scene parent.

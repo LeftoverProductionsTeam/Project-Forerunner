@@ -4908,7 +4908,11 @@ boolean unit_throw_grenade_begin(
 void scripting_magic_melee_attack(
 	void)
 {
-	unit_melee_attack_begin(player_get(0)->unit_index, FALSE, 0);
+	/* ChupathingyCE f810c00d8 (Milenko): a script can run between
+	 * death and respawn. Slot zero can also be vacant on a server. */
+	struct player_datum *player = player_try_and_get(0);
+	if (player && player->unit_index != NONE)
+		unit_melee_attack_begin(player->unit_index, FALSE, 0);
 
 	return;
 }
