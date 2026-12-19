@@ -85,7 +85,6 @@ long hud_hires_override_find(unsigned long address, unsigned long width, unsigne
 /* how many times those settings have changed while the game runs: a
 texture whose stand-in was found before the last change is found again */
 unsigned long hud_hires_settings(void);
-int hud_hires_enabled(void);
 /* whether display.title_font draws the titles in Cyborg Interface Gothic
 ("cyborg"), not the classic Chupathingy Titles (any other value): the
 menus' title pictures here and in menu_files.c, the overlay's titles in

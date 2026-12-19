@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["lookup", "long-string", "all-escaped", "too-long", "answer-only"]
+CASES = ["desktop-video", "lookup", "long-string", "all-escaped", "too-long", "answer-only"]
 # (port, this fork: config_write finds a commented-out line too, config_line_commented_key and
 # config_text_has_key, and config_setting_index caches positive matches; its line goes in by ChupathingyCE's
 # config_text_with_line, the fork's line of a value of any length made first)
@@ -41,7 +41,11 @@ def generated(fault=None, faulty_function=None):
         if fault and name == faulty_function:
             code = mutated(code, *fault)
         text += code + "\n"
-    return (("types.inc", types), ("under_test.inc", text))
+    video = []
+    for key in ("frames_in_flight", "prepare_shaders", "shader_cache", "latency_meter", "skip_intro", "crt_filter"):
+        begin = source.index('{ "display.' + key + '",')
+        video.append(source[begin:source.index('},', begin) + 2])
+    return (("types.inc", types), ("under_test.inc", text), ("video.inc", "\n".join(video)))
 
 
 @pytest.mark.parametrize("case", CASES)

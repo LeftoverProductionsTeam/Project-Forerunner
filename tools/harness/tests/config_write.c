@@ -19,6 +19,7 @@ static const struct config_setting config_settings[] =
 {
 	{ "display.vsync", _config_boolean, "true", NULL, _environment_value, _platform_all, "" },
 	{ "server.rotation", _config_string, "\"\"", NULL, _environment_value, _platform_all, "" },
+#include "video.inc"
 };
 #define NUMBER_OF_CONFIG_SETTINGS (sizeof(config_settings) / sizeof(config_settings[0]))
 
@@ -155,6 +156,28 @@ int main(int argc, char **argv)
 		CHECK(!config_write("display.vsync", value), "a boolean's text of 300 characters was taken");
 		CHECK(config_write("display.vsync", "false") && file_line("vsync") &&
 			!strncmp(file_line("vsync"), "vsync = false\n", 14), "a boolean was not written");
+		return 0;
+	}
+	CASE("desktop-video")
+	{
+		for (index = 2; index < NUMBER_OF_CONFIG_SETTINGS; ++index)
+		{
+			const struct config_setting *setting = &config_settings[index];
+			const char *key = strchr(setting->name, '.') + 1;
+			const char *changed = setting->type == _config_integer ? "1" :
+				!strcmp(setting->default_value, "true") ? "false" : "true";
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				const char *word = pass ? setting->default_value : changed;
+				CHECK(config_write(setting->name, word), "write failed for %s", key);
+				sprintf(expected, "%s = %s\n", key, word);
+				line = file_line(key);
+				CHECK(line && !strncmp(line, expected, strlen(expected)), "incorrect persisted %s", key);
+				CHECK(setting->type == _config_integer ? config_values[index].integer == atol(word) :
+					config_values[index].boolean == !strcmp(word, "true"), "incorrect current %s", key);
+			}
+		}
+		CHECK(!strncmp(file_line("vsync"), "vsync = true", 12), "unrelated setting changed");
 		return 0;
 	}
 	CASE("lookup")
