@@ -232,3 +232,22 @@ int main(void){
     return 0;
 }
 """)
+
+
+def test_private_recording_settings():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    assets = ROOT / "port/assets/menus"
+    name = "main_menu.settings_select.player_setup.player_profile_edit.network_setup.xml"
+    assert (assets / "ce" / name).read_text() == "\n".join(port_settings.settings_files()[name])
+    menu = ET.parse(assets / "ce" / name)
+    pages = (assets / "chupathingy/settings_pages.xml").read_text()
+    assert pages == "\n".join(port_settings.chupathingy_settings_pages())
+    assert "/view_recordings" in pages
+    assert menu.find(".//widget[@setting='network.record_my_games']") is not None
+    limit, = menu.findall(".//widget[@setting='network.recordings_megabytes']")
+    assert limit.get("values").split("|") == ["512", "1024", "2048", "4096", "8192", "0"]
+    assert limit.get("strings").split("|")[-1] == "UNLIMITED"
+    for key in ("network.record_public", "network.record_games"):
+        assert menu.find(f".//widget[@setting='{key}']") is None

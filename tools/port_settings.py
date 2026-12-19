@@ -487,13 +487,19 @@ SCREENS = {
              "Copy your game's invite link when you host.", "desktop android switch"),
             ("START WITH ONE PLAYER:", "game.start_with_one_player", ON_OFF,
              "Let a game you host start with only you.", None),
-            # (port, this fork: a player's own recordings, network_recording.c)
-            ("RECORD MY GAMES:", "network.record_my_games", ON_OFF,
-             "Record the games you play, to watch again at\nhalo.fractumseraph.net/watch/.", None),
+
         ],
         "views": [
             # (update.channel's help is update.h's UPDATE_CHANNEL_HELP, as
             # the setup screen shows it)
+            ("recordings", "RECORDINGS", "Save multiplayer replays and manage local storage.", [
+                ("RECORD MY GAMES:", "network.record_my_games", ON_OFF,
+                 "Save multiplayer games, including names and chat,\nin the local recordings folder. Applies next game.", None),
+                ("STORAGE LIMIT:", "network.recordings_megabytes",
+                 [("512 MB", "512"), ("1 GB", "1024"), ("2 GB", "2048"),
+                  ("4 GB", "4096"), ("8 GB", "8192"), ("UNLIMITED", "0")],
+                 "When a recording starts, oldest files over this\nlimit are removed. Includes host recordings.", "desktop"),
+            ]),
             ("updates", "UPDATES", "Update checks, and which builds you get.", [
                 # (port, this fork: not the browser build's, which has no updater)
                 ("CHECK FOR UPDATES:", "update.auto", ON_OFF,
