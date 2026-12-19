@@ -4045,6 +4045,12 @@ void platform_exit_window_closed(void)
 	quit_watchdog_stand_down();
 #endif
 	platform_log("window closed");
+#if defined(_WIN32) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	/* A normal desktop quit bypasses network teardown. Finish the last
+	   block while the game thread still owns the recording. */
+	extern void network_recording_new_game(void);
+	network_recording_new_game();
+#endif
 #ifdef HALO_ANDROID
 	/* (port, this fork: the Android app's guest has no SDL_GL_DestroyContext
 	nor SDL_DestroyWindow, and its process goes as the activity does) */
@@ -4856,6 +4862,10 @@ static void exit_after_check(void)
 	if (exit_ticks && SDL_GetTicks() >= exit_ticks)
 	{
 		platform_log("exiting after debug.exit_after");
+#if defined(_WIN32) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+		extern void network_recording_new_game(void);
+		network_recording_new_game();
+#endif
 		exit(EXIT_SUCCESS);
 	}
 }
