@@ -25,7 +25,8 @@ static int role=1,sent;
 static struct scenario {struct tag_block cutscene_flags;} scenario_state;
 static struct {short objective,nav_point_count,nav_refresh_next,nav_refresh_remaining;struct {short kind,nav_index;long target,marker;real vertical_offset;} nav_points[MAXIMUM_NAV_POINTS];} host_hud_state,checkpoint_hud_state;
 static struct coop_checkpoint_players checkpoint_players;
-static struct {boolean refresh,joined;} host_resend;
+static struct {boolean refresh,joined;long machines[2];short machine_count;boolean objective_pending;
+	boolean objective_waiting[HALO_PORT_MAXIMUM_NETWORK_MACHINES];} host_resend;
 enum {_coop_event_hud,_coop_event_nav_point,_coop_event_reverted};
 enum {_coop_hud_objective};
 struct distributed_coop_event {byte type;short value;long target,object_index;real reals[1];short name_index;long definition_index;};
@@ -64,7 +65,7 @@ static void object_iterator_new(struct object_iterator *it,unsigned long mask,in
 static struct object_datum *object_iterator_next(struct object_iterator *it){return NULL;}
 static long player_index_from_unit_index(long unit)
 {int i;for(i=0;i<3;i++)if(unit==players[i].unit_index)return player_handles[i];return NONE;}
-static void error(int level,char const *text,...){(void)level;CHECK(!strncmp(text,"co-op: reverted",15),"unexpected native HUD error: %s",text);}
+static void error(int level,char const *text,...){(void)level;CHECK(!strncmp(text,"co-op: reverted",15)||!strncmp(text,"co-op: objective",16),"unexpected native HUD error: %s",text);}
 static long machine_players[HALO_PORT_MAXIMUM_NETWORK_MACHINES][MAXIMUM_LOCAL_PLAYERS];
 static long *machine_get_player_list(short machine){return machine_players[machine];}
 static int client_devices,client_names_differing[1],host_player_structure_bsps[1];
@@ -85,6 +86,12 @@ static void network_distributed_checkpoint_boundary(void){}
 static void coop_enemies_reset(void){}
 static void network_distributed_reverted(void){}
 static void network_coop_note_nav_point(short kind,short nav,long target,long marker,real offset);
+static boolean extraction_medical_checkpoint(long *units,long count){(void)units;(void)count;return FALSE;}
+static boolean checkpoint_players_match(void){return FALSE;}
+static boolean game_state_port_saved_game_valid(void){return TRUE;}
+static void extraction_medical_resume(const long *p,const long *u,long count){(void)p;(void)u;(void)count;}
+static int objective_clears;
+static void scripted_hud_clear_objective(void){objective_clears++;}
 #include "under_test.inc"
 typedef void (*object_deleted_proc)(long);
 static int object_deletes,ai_deletes,player_deletes;
@@ -104,7 +111,7 @@ int main(int argc,char **argv)
    hud_unit_activate_nav_point_with_flag(0,players[0].unit_index,1,1.f);
    hud_unit_activate_nav_point_with_object(0,players[1].unit_index,0x9001,1.f);
    if(!strcmp(name+11,"modern-client"))network_coop_reset_recovery();else network_coop_checkpoint_reset();
-   CHECK(!host_hud_state.nav_point_count&&!contains(0,1)&&!contains(1,0x9001),"checkpoint epoch retained discarded client guidance");
+   CHECK(objective_clears==1&&!host_hud_state.nav_point_count&&!contains(0,1)&&!contains(1,0x9001),"checkpoint epoch retained discarded client guidance");
    hud_unit_activate_nav_point_with_flag(0,players[1].unit_index,2,1.f);
    CHECK(host_hud_state.nav_point_count==1&&contains(1,2)&&!contains(1,0x9001),"restored host guidance did not replace discarded markers");
   }else if(!strcmp(name+11,"roster")){
@@ -126,6 +133,14 @@ int main(int argc,char **argv)
    CHECK(host_hud_state.objective==1&&host_hud_state.nav_point_count==1&&host_hud_state.nav_points[0].marker==1,
          "revert replayed the discarded timeline instead of checkpoint guidance");
    CHECK(!host_hud_state.nav_refresh_next&&!host_hud_state.nav_refresh_remaining,"revert retained a discarded replay cursor");
+   queue_used=queue_limit=0;host_send_hud_state();
+   CHECK(host_resend.objective_pending,"congestion lost restored objective");
+   queue_limit=MAXIMUM_QUEUED_EVENTS;host_send_hud_state();host_send_hud_state();
+   CHECK(queue_used==1&&events[0].type==_coop_hud_objective&&events[0].value==1,"missing or repeated recovered objective");
+   host_resend.machines[0]=1;host_resend.machine_count=1;
+   queue_used=queue_limit=0;network_coop_objective_ready(1);host_send_hud_state();
+   queue_limit=MAXIMUM_QUEUED_EVENTS;host_send_hud_state();host_send_hud_state();
+   CHECK(queue_used==1&&coop_events.audience[0]==1&&events[0].value==1,"READY retry lost its recipient");
    role=2;host_hud_state.objective=3;network_coop_checkpoint_saved();role=1;network_coop_reverted(clock_time);
    CHECK(host_hud_state.objective==1,"a client overwrote the host checkpoint guidance");
   }

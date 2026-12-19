@@ -76,6 +76,7 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
                   "persist": persist, "minimum_snapshots": minimum_snapshots, "tick_slop": tick_slop,
                   "corpse_body": "nonpositive body values equivalent only when both units are dead"},
               "stats": {"compared_snapshots": 0, "compared_units": 0, "position_max": 0.0,
+                        "same_parent_position_max": 0.0, "attachment_mismatch_samples": 0,
                         "normalized_corpse_body_samples": 0, "raw_corpse_body_difference_max": 0.0}}
     available = {tick: sample for tick, sample in client.items() if not sample.cinematic}
     runs, reported, previous = {}, set(), {"host": {}, "client": {}}
@@ -130,6 +131,13 @@ def compare(host, client, *, position=1.0, vitality=0.15, persist=3, minimum_sna
             distance = math.dist(left["position"], right["position"])
             result["stats"]["position_max"] = max(result["stats"]["position_max"], distance)
             differences = {name: left[name] != right[name] for name in ("definition", "dead", "parent", "seat")}
+            # A rider uses parent-local coordinates. Keep the raw maximum and
+            # every divergence check, but distinguish dismounts from spatial drift.
+            if differences["parent"] or differences["seat"]:
+                result["stats"]["attachment_mismatch_samples"] += 1
+            if not differences["parent"]:
+                result["stats"]["same_parent_position_max"] = max(
+                    result["stats"]["same_parent_position_max"], distance)
             differences["position"] = distance > position
             differences.update({name: abs(left[name] - right[name]) > vitality for name in ("body", "shield")})
             # Dead units leave network_actors' control table. The kill replay

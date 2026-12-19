@@ -129,6 +129,7 @@ index and tag, since the map placed them at the same index everywhere.
 #include "coop_sound_sync.h"
 #include "coop_scripts.h"
 #include "network_coop.h"
+#include "extraction.h"
 #include "vehicle_riding.h"
 #include "network_distributed.h"
 #include "../src/server_events.h" /* port: port/linux/src/server_events.c */
@@ -573,6 +574,8 @@ static struct
 	boolean joined;
 	boolean refresh;
 	boolean scene_refresh;
+	boolean objective_pending;
+	boolean objective_waiting[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 } host_resend;
 
 /* Checkpoints restore player_data, but not the live machines' player
@@ -580,6 +583,8 @@ table. A team wipe may rewind only while both still name the saved team. */
 struct coop_checkpoint_players
 {
 	long players[MAXIMUM_TRACKED_PLAYERS];
+	long spent_units[MAXIMUM_TRACKED_PLAYERS];
+	boolean medical_valid;
 	long machine_players[HALO_PORT_MAXIMUM_NETWORK_MACHINES][MAXIMUM_LOCAL_PLAYERS];
 	short count;
 	boolean valid;
@@ -2471,6 +2476,8 @@ void network_coop_checkpoint_saved(
 			checkpoint_players.machine_players[machine_index][local_player_index] = players[local_player_index];
 	}
 	checkpoint_players.valid = checkpoint_players.count > 0;
+	checkpoint_players.medical_valid = extraction_medical_checkpoint(checkpoint_players.spent_units,
+		MAXIMUM_TRACKED_PLAYERS);
 }
 
 static boolean checkpoint_players_match(
@@ -2548,6 +2555,7 @@ boolean network_coop_wipe_reverts(
 static void client_clear_nav_points(void)
 {
 	short local;
+	scripted_hud_clear_objective();
 	for (local = local_player_get_next(NONE); local != NONE; local = local_player_get_next(local))
 		hud_clear_player_nav_points(local_player_get_player_index(local));
 	host_hud_state.objective = NONE;
@@ -3142,7 +3150,11 @@ void network_coop_note_hud(
 	/* A full transient queue must not erase the objective from the next
 	 * checkpoint or a joining player's initial state. */
 	if (kind == _coop_hud_objective && coop_host())
+	{
 		host_hud_state.objective = value;
+		host_resend.objective_pending = !event && value != NONE;
+		csmemset(host_resend.objective_waiting, 0, sizeof(host_resend.objective_waiting));
+	}
 	if (!event)
 		return;
 	event->type = (byte)kind;
@@ -3159,9 +3171,10 @@ void network_coop_objective_ready(long machine)
 {
 	struct distributed_coop_event *event;
 
-	if (machine == NONE || host_hud_state.objective == NONE || !coop_host())
+	if (machine < 0 || machine >= HALO_PORT_MAXIMUM_NETWORK_MACHINES || host_hud_state.objective == NONE || !coop_host())
 		return;
 	event = event_new(_coop_event_hud);
+	host_resend.objective_waiting[machine] = !event;
 	if (!event)
 		return;
 	event->type = _coop_hud_objective;
@@ -3353,14 +3366,27 @@ static void host_send_hud_state(
 {
 	short index, sent;
 
-	if (host_resend.joined && host_hud_state.objective != NONE)
+	if ((host_resend.joined || host_resend.objective_pending) && host_hud_state.objective != NONE)
 	{
 		struct distributed_coop_event *event = event_new(_coop_event_hud);
 
+		/* A broadcast supersedes all pending READY replies. Keep only the
+		 * current objective across congested ticks, never a discarded timeline. */
+		host_resend.objective_pending = !event;
+		csmemset(host_resend.objective_waiting, 0, sizeof(host_resend.objective_waiting));
 		if (event)
 		{
 			event->type = _coop_hud_objective;
 			event->value = host_hud_state.objective;
+		}
+	}
+	else
+	{
+		for (index = 0; index < host_resend.machine_count; index++)
+		{
+			long machine = host_resend.machines[index];
+			if (host_resend.objective_waiting[machine])
+				network_coop_objective_ready(machine);
 		}
 	}
 	if (host_resend.refresh)
@@ -3805,7 +3831,11 @@ void network_coop_reverted(
 	network_distributed_reverted();
 	/* Restore only the last successfully saved guidance, not the discarded
 	 * timeline or its partially completed replay. New-game defaults are empty. */
+	if (checkpoint_players.valid && checkpoint_players.medical_valid &&
+		game_state_port_saved_game_valid() && checkpoint_players_match())
+		extraction_medical_resume(checkpoint_players.players, checkpoint_players.spent_units, MAXIMUM_TRACKED_PLAYERS);
 	host_hud_state = checkpoint_hud_state;
+	host_resend.objective_pending = host_hud_state.objective != NONE;
 	host_hud_state.nav_refresh_next = host_hud_state.nav_refresh_remaining = 0;
 	/* Current roster repair may already have deleted a saved viewer/body.
 	 * All restored host objects exist now; do not resurrect those bindings. */

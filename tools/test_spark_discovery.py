@@ -276,6 +276,15 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements["extraction.passenger_fares.v1"]["scope"] == "regional_extraction"
     assert catalog["extractionPassengerFares"]["requires"] == "extraction.passenger_fares.v1"
     assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
+    coop = catalog["campaign_coop"]
+    assert "not mode sidecar overrides" in coop["scope"]
+    assert "matching players and machines" in coop["network.coop_team_wipe"]
+    assert "per body" in coop["game.revive"]
+    assert "default 5" in coop["game.revive_seconds"]
+    assert "default 30" in coop["game.revive_bleed_seconds"]
+    for option in ("network.coop_allied_weapon_exchange", "display.on_foot_third_person",
+                   "display.passenger_third_person", "game.ragdolls"):
+        assert coop[option].startswith("Off by default")
     skulls = catalog["campaign_skulls"]
     assert skulls["prefix"] == "debug_ice_cream_flavor_status_"
     assert {"mythic", "catch", "black_eye", "thunderstorm"} <= set(skulls["names"])

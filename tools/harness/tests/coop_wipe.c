@@ -97,6 +97,7 @@ static void coop_scripts_new_game(void){}
 static void coop_vehicles_new_game(void){}
 static int sound_syncs;
 static void coop_sound_sync_reset(void){sound_syncs=0;}
+static boolean extraction_medical_checkpoint(long *units,long count){(void)units;(void)count;return FALSE;}
 #include "under_test.inc"
 static long add_player(void){long id=datum_new(player_data);int slot=DATUM_INDEX_TO_ABSOLUTE_INDEX(id);CHECK(id!=NONE,"player fixture full");((struct player_datum *)datum_get(player_data,id))->unit_index=100+slot;live_machine_players[slot<2?slot:2][slot<3?0:1]=id;return id;}
 static struct player_datum *player(int slot){return (void *)(player_data->data+slot*player_data->size);}

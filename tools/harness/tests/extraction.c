@@ -4745,6 +4745,24 @@ int main(int argc,char **argv)
  }
  if(!strncmp(case_name,"medical-",8)) {
   enabled=FALSE; medical_setting=TRUE; extraction_reset(); advance(1);
+  if(!strcmp(case_name,"medical-checkpoint")) {
+   long spent[NUMBEROF(medical_players)],roster[NUMBEROF(medical_players)];
+   memset(roster,NONE,sizeof(roster));roster[0]=player_handles[0];roster[1]=player_handles[1];
+   CHECK(extraction_medical_checkpoint(spent,NUMBEROF(spent)),"healthy checkpoint refused");
+   units[1].object.body_vitality=-.1f;
+   CHECK(extraction_medical_lethal(unit_handles[1]),"first down failed");
+   extraction_restored();units[1].object.body_vitality=1.f;
+   extraction_medical_resume(roster,spent,NUMBEROF(spent));advance(1);
+   units[1].object.body_vitality=-.1f;
+   CHECK(extraction_medical_lethal(unit_handles[1]),"discarded timeline spent checkpoint rescue");
+   advance(60);treat(150,FALSE);
+   CHECK(units[1].object.body_vitality==.25f,"cannot revive after checkpoint");
+   CHECK(extraction_medical_checkpoint(spent,NUMBEROF(spent)),"treated checkpoint refused");
+   extraction_restored();extraction_medical_resume(roster,spent,NUMBEROF(spent));advance(1);
+   units[1].object.body_vitality=-.1f;
+   CHECK(extraction_medical_host()&&!extraction_medical_lethal(unit_handles[1]),"spent rescue duplicated");
+   return 0;
+  }
   if(!strncmp(case_name,"medical-target-",15)) {
    struct player_action action;
    active_players=4;

@@ -328,7 +328,7 @@ static struct
 	unsigned int epoch;
 	boolean downed, used;
 } medical_players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
-static boolean medical_enabled, medical_received, medical_restored;
+static boolean medical_enabled, medical_received, medical_restored, medical_resume;
 static long medical_tick = NONE, medical_seconds = 5, medical_bleed_seconds = 30;
 static void extraction_bind(void);
 static void extraction_medical_reset(void);
@@ -6329,7 +6329,7 @@ static void extraction_medical_reset(void)
 {
 	short index;
 	medical_enabled = config_boolean("game.revive");
-	medical_received = medical_restored = FALSE;
+	medical_received = medical_restored = medical_resume = FALSE;
 	medical_tick = NONE;
 	medical_seconds = PIN(config_integer("game.revive_seconds"), 1, 30);
 	medical_bleed_seconds = PIN(config_integer("game.revive_bleed_seconds"), 5, 180);
@@ -6359,6 +6359,32 @@ static long extraction_medical_slot(long unit_index)
 		medical_players[slot].last_damage = game_time_get() - 2 * TICKS_PER_SECOND;
 	}
 	return slot;
+}
+
+/* The native checkpoint owns health. Only remember which bodies have spent
+ * their one rescue, alongside the matching in-session co-op roster. */
+boolean extraction_medical_checkpoint(long *spent_units, long count)
+{
+	long i;
+	if (!medical_enabled || medical_restored || extraction_requested() || count < NUMBEROF(medical_players))
+		return FALSE;
+	for (i = 0; i < NUMBEROF(medical_players); i++)
+		spent_units[i] = medical_players[i].used ? medical_players[i].unit : NONE;
+	return TRUE;
+}
+
+void extraction_medical_resume(const long *players, const long *spent_units, long count)
+{
+	long i;
+	if (!medical_restored || extraction_requested() || count < NUMBEROF(medical_players)) return;
+	for (i = 0; i < NUMBEROF(medical_players); i++)
+	{
+		if (players[i] != NONE && spent_units[i] != NONE &&
+			extraction_medical_slot(spent_units[i]) == i && medical_players[i].player == players[i])
+			medical_players[i].used = TRUE;
+	}
+	/* Resolve critically wounded bodies through native death first. */
+	medical_resume = TRUE;
 }
 
 boolean extraction_medical_incapacitated(long unit_index)
@@ -6666,5 +6692,6 @@ static void extraction_medical_update(void)
 			struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
 			if (unit && unit->object.body_vitality <= 0.f && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit)) unit_kill(player->unit_index);
 		}
+		if (medical_resume) medical_restored = medical_resume = FALSE;
 	}
 }

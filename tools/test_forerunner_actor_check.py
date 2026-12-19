@@ -32,6 +32,16 @@ def compare_paths(paths, **options):
     return check.compare(check.parse_log(paths[0], "host"), check.parse_log(paths[1], "client"), **options)
 
 
+def test_dismount_still_checks_parent_and_raw_position(tmp_path):
+    client = records("client").replace("0.0 2 3", "76.0 2 3").replace("ffffffff -1", "80030001 4", 1)
+    result = compare_paths(logs(tmp_path, client=client))
+    assert result["stats"]["position_max"] == 76
+    assert result["stats"]["same_parent_position_max"] == 0
+    assert result["stats"]["attachment_mismatch_samples"] == 1
+    client = client.replace("ffffffff -1", "80030001 4")
+    assert compare_paths(logs(tmp_path, client=client))["divergences"]
+
+
 def test_actual_evidence_levels_are_distinct(tmp_path):
     paths = logs(tmp_path)
     assert compare_paths(paths)["verdict"] == "PASS"

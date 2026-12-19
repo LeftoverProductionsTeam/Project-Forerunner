@@ -146,7 +146,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
                                  'medical-pending-lethal', 'medical-pending-final',
                                  'medical-guidance', 'medical-guidance-client', 'medical-guidance-budget',
                                  'medical-guidance-styles', 'medical-guidance-countdown',
-                                 'medical-bleed', 'medical-replica', 'medical-restore', 'medical-gear'])
+                                 'medical-bleed', 'medical-replica', 'medical-restore', 'medical-checkpoint', 'medical-gear'])
 def test_extraction_workflow(case):
     status, output = run(build('extraction', generated()), case)
     assert status == 0, output

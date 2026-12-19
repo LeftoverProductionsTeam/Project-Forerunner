@@ -683,6 +683,10 @@ enum { _coop_event_hud, _coop_hud_objective, _coop_hud_checkpoint };
 struct distributed_coop_event { byte type; short value, frame; };
 static struct distributed_coop_event events[2];
 static struct {short count; long audience[2];} coop_events;
+#include <string.h>
+#define csmemset memset
+#define HALO_PORT_MAXIMUM_NETWORK_MACHINES 4
+static struct {int objective_pending,objective_waiting[4];} host_resend;
 static struct {short objective;} host_hud_state = {NONE};
 static struct hud {int show_hud_help_text;} hud, *hud_scripted_globals = &hud;
 static int host=1, full;
@@ -700,6 +704,7 @@ int main(void){
  network_coop_note_hud(_coop_hud_objective,0);
  network_coop_objective_ready(1);
  assert(host_hud_state.objective==0 && !coop_events.count);
+ assert(host_resend.objective_pending && host_resend.objective_waiting[1]);
  full=0;
  network_coop_note_hud(_coop_hud_checkpoint,1);
  host=0;

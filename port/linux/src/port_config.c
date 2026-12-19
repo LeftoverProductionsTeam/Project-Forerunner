@@ -1643,8 +1643,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"combat, walls, range, release or death interrupt. Real deaths cannot\n"
 		"be medically revived. Default off; fixed at map start. Network play\n"
 		"requires negotiated Forerunner medical co-op support in the room.\n"
-		"Native physics and death/loot remain owners. Checkpoint/core recovery\n"
-		"requires a fresh operation; restored critical bodies die normally.\n"
+		"Native physics and death/loot remain owners. Matching co-op checkpoints keep\n"
+		"spent revivals. Restored critical bodies die. Restart saved operations.\n"
 		"Bounded native revival is checked; hardware and full operations\n"
 		"gameplay acceptance remain unverified." },
 	{ "game.revive_seconds", _config_integer, "5", "HALO_REVIVE_SECONDS", _environment_value, _platform_desktop,

@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Six campaign players and in-session checkpoint recovery
+
+Stock Silent Cartographer, Xbox b30.map SHA-256
+`a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f`.
+Two automated system-link processes on one PC, three local players each.
+Native opening holds four bodies until the insertion advances. Both logs
+show six living players at tick 3150 in the rendered run.
+
+* Headless baseline `playtest-data/six-b30-901ae657-1797652992` passed
+  142 snapshot pairs, 54 damaged units and 32 deaths in common.
+* Checkpoint patch `playtest-data/six-b30-16b18861-1797653536`, Win64
+  `16b18861ac8588356ae38d4818d8f9fe0c506942c81b8909e6bed7ed99f1af85`,
+  enabled revive and rendered the guest on AMD Radeon Graphics 1002:164e
+  Vulkan at 1280x720. Headless host, audio off. Actor comparison with
+  required damage passed 140 pairs and 12,936 unit observations.
+  Both recorded 54 damaged units and 36 deaths. At ticks 1155 and 1185
+  the guest still had a Marine in seat 4 after host dismount. Raw maximum
+  difference 75.9634 mixed vehicle and world coordinates. Same-parent
+  maximum 0.18984. Both transient disagreements remain in the comparison.
+  Peak guest working set 1330.3 MiB. These runs differ in rendering and
+  encounters and do not establish a performance delta.
+
+Final private Windows build after adding guest objective clearing and Spark
+catalog metadata `8bbce73ace6cedc7707371edeedcaceca8897a211cb1cb84e915d3ae83281037`.
+Focused tests cover queue pressure, private READY replies, clearing stale
+objectives, matching checkpoint rescue use, critical-body death and discovery.
+Outstanding live checks include forced checkpoint recovery during treatment,
+six independent peers, dialogue playback, full level handoff and Black Echo
+settlement. No release change.
+
 ## PC objective bindings and system-link gameplay
 
 Win64 development SHA-256 `901ae65705bf0cd2e82233c63fb48a3a16af9234e3103e69c5ba0fd19d07b9d4`.

@@ -970,6 +970,16 @@ void scripted_hud_restart_flashing(
 	return;
 }
 
+/* Network guests do not restore the host's saved HUD memory. */
+void scripted_hud_clear_objective(void)
+{
+	if (hud_messaging_globals)
+	{
+		hud_messaging_globals->objective.message = NULL;
+		hud_messaging_globals->objective.uptime = 0;
+	}
+}
+
 void scripted_hud_set_objective(
 	short message_index)
 {
