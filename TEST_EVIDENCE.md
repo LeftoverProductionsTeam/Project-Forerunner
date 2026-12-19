@@ -9669,3 +9669,34 @@ actor records on each peer. At tick 1200 both reported 40 actors, scores
 37 received hits and zero tick drift at that sample. Null renderer P99
 was 4.311 / 2.996 ms, worst steady 36.335 / 20.219 ms. Peak working sets
 were 305.2 / 303.9 MiB. No changes to spawning or combat logic.
+
+### Two-peer Death Island crossings
+
+Private driver cache 504a21e4. Vulkan 81a76b27 with a fresh game cache per
+client, 960x540, 45 FPS cap. The host walked across BSP 0 and 3 six times
+at ticks 245, 382, 526, 699, 808 and 1015. The guest recorded 16 remote
+samples. Both regions remained held during separation. At tick 750 the
+held mask returned to 0x1 and the 646292-byte neighbor remained available
+as a preview. At tick 900 the held mask was 0x9 again, using 7967292 bytes
+in a 54802992-byte window.
+
+| Peer | FPS / 1% low | P50 / P95 / P99 ms | Worst 5–30 s ms | Worst first second ms | Peak working set MiB |
+|---|---|---|---:|---:|---:|
+| Host | 45.0 / 41.1 | 22.22 / 22.68 / 23.19 | 30.26 | 152.81 | 793.7 |
+| Guest | 45.0 / 41.6 | 22.22 / 22.77 / 23.36 | 25.67 | 227.43 | 823.0 |
+
+Desktop VRAM free fell by up to 872 MiB. The guest entry spike included
+78.3 ms rendering and 147.5 ms presenting. The Vulkan pre-submit batch
+included 231 texture creates (45.4 ms) and 2332 updates (40.0 ms).
+The next batch created 18 dynamic vertex buffers (34.6 ms) and issued
+260 updates (20.6 ms). The immutable full-chain DXT experiment left
+the reported update count unchanged and was discarded. One later replay
+was stopped under sustained GPU pressure and is excluded from comparisons.
+These short local runs do not establish long-session stability, rendered
+pixel correctness, occupied vehicle transfer or independent-PC acceptance.
+
+Rebuilt host 63a820c52e27101ed8beec64513fd5f35523f9a9958ff1ae53e655d0f7f62280
+at eeb8a649b8 and installed guest 50ae8be858c93621a9c8d99df7db5e9bc78c5d41154bd5baa036393fa06a838c
+joined the same map using the null renderer. The guest walked five transfers
+including two returns before timeout. The host confirmed the same split and
+reunion masks at ticks 600, 750 and 900. P99 loop times were 1.246 / 1.439 ms.
