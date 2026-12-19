@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ["camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
+CASES = ["flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
 
 # a fault in public_records, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -32,6 +32,8 @@ NEGATIVE_CONTROLS = {
 def generated(fault=None):
     source = read("port/linux/game/network_recording.c").replace("\r\n", "\n")
     code = function(source, "public_records") + "\n" + function(source, "network_recording_review_cut")
+    code += "\n" + "\n".join(function(source, name) for name in (
+        "recording_open_file", "block_write", "public_finish", "public_write"))
     if fault:
         code = mutated(code, *fault)
     records = enum_with(source, "_record_player") + "\n" + enum_with(source, "RECORDING_EVENT_MODERATION") + "\n"

@@ -367,6 +367,18 @@ static struct
 
 /* ---------- private code */
 
+static FILE *recording_open_file(char const *path)
+{
+	byte header[8] = { 'H', 'R', 'E', 'C', RECORDING_VERSION, 0, 0, 0 };
+	FILE *file = fopen(path, "wb");
+	if (file && (fwrite(header, sizeof(header), 1, file) != 1 || fflush(file) || ferror(file)))
+	{
+		fclose(file);
+		return NULL;
+	}
+	return file;
+}
+
 /* records written as a block; the recording ended if they cannot be */
 /* records written to a file as a block: a gzip member ('G', event_gzip.c's
 deflate: the game's own zlib, 1.1.3, compresses nothing right in the
@@ -402,9 +414,8 @@ static boolean block_write(
 	written = fwrite(header, sizeof(header), 1, file) == 1 && fwrite(block, block_length, 1, file) == 1;
 	if (packed)
 		event_log_free((char *)packed);
-	if (written)
-		fflush(file);
-	return written;
+	/* Buffered writes can succeed and still fail on the flush. */
+	return written && fflush(file) == 0 && !ferror(file);
 }
 
 static void recording_write_block(
@@ -498,6 +509,18 @@ static unsigned long public_records(
 }
 
 /* a block of the public copy written; the copy ends if it cannot be */
+static void public_status_write(boolean live);
+
+/* A delayed write may already have closed the stream during final drain. */
+static void public_finish(void)
+{
+	if (!recording.public_file) return;
+	if (fclose(recording.public_file) != 0)
+		error(_error_log, "recording: could not finish the public copy");
+	recording.public_file = NULL;
+	public_status_write(FALSE);
+}
+
 static void public_write(
 	byte const *records,
 	unsigned long length)
@@ -507,8 +530,7 @@ static void public_write(
 	if (!block_write(recording.public_file, records, length))
 	{
 		error(_error_log, "recording: could not write to the public copy (a full disk?); it ends");
-		fclose(recording.public_file);
-		recording.public_file = NULL;
+		public_finish();
 	}
 }
 
@@ -1439,17 +1461,12 @@ static void recording_start(
 	strncat(file_name, ".hrec", sizeof(file_name) - strlen(file_name) - 1);
 	snprintf(recording.name, sizeof(recording.name), "%s", file_name);
 	recording.noted = FALSE;
-	recording.file = fopen(file_name, "wb");
+	recording.file = recording_open_file(file_name);
 	if (!recording.file)
 	{
 		error(_error_log, "recording: could not make %s", file_name);
 		recording.failed = TRUE;
 		return;
-	}
-	{
-		byte header[8] = { 'H', 'R', 'E', 'C', RECORDING_VERSION, 0, 0, 0 };
-
-		fwrite(header, sizeof(header), 1, recording.file);
 	}
 	error(_error_silent, "recording: %s", file_name);
 	/* (the public copy, network.record_public: the same name in the public
@@ -1464,12 +1481,9 @@ static void recording_start(
 		CreateDirectoryA(RECORDING_FOLDER "\\public", NULL);
 		recording_prune(RECORDING_FOLDER "\\public", "network.record_public_megabytes");
 		snprintf(public_path, sizeof(public_path), RECORDING_FOLDER "\\public\\%s", name);
-		recording.public_file = fopen(public_path, "wb");
+		recording.public_file = recording_open_file(public_path);
 		if (recording.public_file)
 		{
-			byte header[8] = { 'H', 'R', 'E', 'C', RECORDING_VERSION, 0, 0, 0 };
-
-			fwrite(header, sizeof(header), 1, recording.public_file);
 			snprintf(recording.public_name, sizeof(recording.public_name), "%s", name);
 			snprintf(recording.public_server, sizeof(recording.public_server), "%s", server_name);
 			snprintf(recording.public_map, sizeof(recording.public_map), "%s", base);
@@ -1546,9 +1560,7 @@ static void recording_end(
 	if (recording.public_file)
 	{
 		public_write_due(TRUE);
-		fclose(recording.public_file);
-		recording.public_file = NULL;
-		public_status_write(FALSE);
+		public_finish();
 	}
 	while (recording.pending_count)
 	{

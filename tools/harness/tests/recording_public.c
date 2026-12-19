@@ -23,7 +23,26 @@ static struct {
     boolean playing;
     double frame;
 } review;
+static struct { FILE *public_file; } recording;
+static int flush_failed, closes, stopped, errors;
+static FILE *fake_open(void) { return stdout; }
+static void public_status_write(boolean live) { if (!live) stopped++; }
+#define RECORDING_VERSION 2
+#define fopen(path,mode) fake_open()
+#define fwrite(data,bytes,count,file) ((void)(data), (void)(bytes), (count))
+#define fflush(file) (flush_failed ? EOF : 0)
+#define ferror(file) 0
+#define fclose(file) (++closes, 0)
+#define error(level,message) (++errors)
+#define event_gzip(data,length,out) NULL
+#define event_log_free(data) ((void)0)
 #include "under_test.inc"
+#undef fopen
+#undef fwrite
+#undef fflush
+#undef ferror
+#undef fclose
+#undef error
 
 static byte in[1024];
 static byte out[1024];
@@ -81,6 +100,20 @@ static boolean found(byte const *bytes, unsigned long size, unsigned long length
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "flush-failure"))
+	{
+		flush_failed = 1;
+		if (recording_open_file("header") || closes != 1) return 1;
+		flush_failed = 0;
+		recording.public_file = recording_open_file("delayed");
+		public_write(in, 1);
+		if (!recording.public_file || errors || stopped) return 1;
+		flush_failed = 1;
+		public_write(in, 1);
+		if (recording.public_file || errors != 1 || stopped != 1) return 1;
+		public_finish();
+		return closes == 2 && stopped == 1 ? 0 : 1;
+	}
 	boolean live = TRUE;
 	unsigned long length;
 
