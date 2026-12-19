@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## OpenXR sidearm and grip driving
+
+Windows x64 client SHA-256
+792f73264025c25b83bd8924b96c636188ce4b29f290dc55a4fb448d1becbe70.
+
+Settings > Virtual Reality > Hands > Dual Wield (Local) defaults on.
+With a supported second sidearm in inventory, hold the free grip away
+from the foregrip and press Switch with the trigger released. Repeat
+to stow. The support trigger fires the second weapon in local play.
+Multiplayer keeps native single-weapon input.
+
+Settings > Virtual Reality > Tracking > Grip Steering and Push / Pull
+Throttle both default off. Enable both, take the jeep or scout driver
+seat, release and squeeze both grips to center. Push forward or pull
+back together, starting beyond 3 cm and reaching full travel at 15 cm.
+Release either grip to reset. Stick movement takes priority. Seated
+look adjustments are under Hands > Controller Fit.
+
+The input and rendering harnesses passed 229 cases. The added menu
+check found all 88 registered VR settings reachable with load handlers
+and defaults. The extended steering case passed room rotation, tracking
+loss and option changes while holding both grips. These are software
+checks. Physical fit, controller feedback, headset legibility and
+independent machine interoperability still require live testing.
+
 ## Windows dedicated play, reconnect and AI scheduling
 
 Private Windows x64 client and built-in --server SHA-256

@@ -24,7 +24,7 @@ static int SDL_GetAtomicInt(int *v){return *v;}
 static void SDL_SetAtomicInt(int *v,int x){*v=x;}
 static int menu_pointer,window_enabled,lens_enabled,scale_reads;
 enum { _grip_steering_none, _grip_steering_wheel, _grip_steering_bars };
-static int grip_steering;
+static int grip_steering, grip_throttle, dual_wield=1;
 enum { _unit_seat_driver_bit = 1, _vehicle_type_human_jeep = 1, _vehicle_type_alien_scout = 4 };
 static struct { short vehicle_type; } steering_definition;
 #define vehicle_specific_definition_get(index) (&steering_definition)
@@ -38,6 +38,8 @@ static int config_boolean(char const *name)
  if(!strcmp(name,"vr.hand_swap"))return exchange;
  if(!strcmp(name,"vr.grip_toggle"))return toggle;
  if(!strcmp(name,"vr.grenade_hand")||!strcmp(name,"vr.head_light"))return gestures;
+ if(!strcmp(name,"vr.grip_throttle"))return grip_throttle;
+ if(!strcmp(name,"vr.dual_wield"))return dual_wield;
  if(!strcmp(name,"vr.grip_steering"))return grip_steering;
  if(!strcmp(name,"vr.two_handed"))return support_enabled;
  if(!strcmp(name,"vr.world_grip"))return world_enabled;
@@ -855,11 +857,26 @@ int main(int argc, char **argv)
   steering_definition.vehicle_type=3;
   CHECK(!vehicle_grip_steering_type(100,0),"aircraft claimed wheel");
   steering_definition.vehicle_type=_vehicle_type_human_jeep;
-  grip_steering=1;
-  vr_render_vehicle_steer(42,.02f,&d);
+  real_vector2d throttle={0};
+  grip_throttle=grip_steering=1;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
   input.hand[0].squeeze=input.hand[1].squeeze=.8f;
-  vr_render_vehicle_steer(42,.02f,&d);
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(!d.yaw&&openxr_driver_tick,"neutral turn");
+  input.hand[0].grip.position[2]=input.hand[1].grip.position[2]=-.02f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(!throttle.i,"neutral creep");
+  input.hand[0].grip.position[2]=input.hand[1].grip.position[2]=-.09f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(fabsf(throttle.i-.5f)<.001f,"forward throttle");
+  input.hand[0].grip.position[2]=input.hand[1].grip.position[2]=.2f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(fabsf(throttle.i-.5f)<.001f,"stick override");
+  throttle.i=0;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(throttle.i==-1.f,"reverse saturation");
+  throttle.i=0;
+  input.hand[0].grip.position[2]=input.hand[1].grip.position[2]=0;
   {
    XINPUT_GAMEPAD driving_pad={0};
    input.hand[0].squeeze=input.hand[1].squeeze=0;
@@ -870,25 +887,47 @@ int main(int argc, char **argv)
     "wheel activated grip buttons");
   }
   input.hand[1].grip.position[1]=.2f;
-  vr_render_vehicle_steer(42,.02f,&d);
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(d.yaw>0 && d.yaw<=.032f && d.pitch==.25f,"wheel tilt");
-  d.yaw=-.1f;vr_render_vehicle_steer(42,.02f,&d);
+  d.yaw=-.1f;vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(d.yaw==-.1f,"stick override");
   d.yaw=0;input.reference_serial++;
-  vr_render_vehicle_steer(42,.02f,&d);
-  input.hand[1].grip.position[1]=0;vr_render_vehicle_steer(42,.02f,&d);
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[1].grip.position[1]=0;vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(!d.yaw,"recenter rearmed held grips");
   steering_definition.vehicle_type=_vehicle_type_alien_scout;
-  input.hand[0].squeeze=0;vr_render_vehicle_steer(42,.02f,&d);
-  input.hand[0].squeeze=.8f;vr_render_vehicle_steer(42,.02f,&d);
-  input.hand[1].grip.position[2]=.2f;vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[0].squeeze=0;vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[0].squeeze=.8f;vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[1].grip.position[2]=.2f;vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(d.yaw<0,"handlebar turn");
-  d.yaw=0;unit.unit.parent_seat_index=1;vr_render_vehicle_steer(42,.02f,&d);
+  d.yaw=0;throttle.i=0;
+  input.hand[0].grip.valid=FALSE;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[0].grip.valid=TRUE;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(!d.yaw&&!throttle.i,"tracking recovery drove without release");
+  input.hand[0].squeeze=0;
+  input.hand[0].grip.position[0]=input.hand[1].grip.position[0]=0;
+  input.hand[0].grip.position[2]=-.2f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[0].squeeze=.8f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[0].grip.position[0]=input.hand[1].grip.position[0]=.09f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(!d.yaw&&fabsf(throttle.i-.5f)<.001f,"room rotation changed throttle");
+  throttle.i=0;grip_throttle=0;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  grip_throttle=1;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[0].grip.position[0]=input.hand[1].grip.position[0]=.22f;
+  vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  CHECK(!d.yaw&&!throttle.i,"changing settings drove without release");
+  d.yaw=0;unit.unit.parent_seat_index=1;vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(!d.yaw&&!openxr_driver_tick,"passenger steered");
   unit.unit.parent_seat_index=0;talk="left_grip";
-  input.hand[0].squeeze=0;vr_render_vehicle_steer(42,.02f,&d);
-  input.hand[0].squeeze=.8f;vr_render_vehicle_steer(42,.02f,&d);
-  input.hand[1].grip.position[2]=0;vr_render_vehicle_steer(42,.02f,&d);
+  input.hand[0].squeeze=0;vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[0].squeeze=.8f;vr_render_vehicle_steer(42,.02f,&d,&throttle);
+  input.hand[1].grip.position[2]=0;vr_render_vehicle_steer(42,.02f,&d,&throttle);
   CHECK(!d.yaw,"PTT grip steered");return 0;
  }
  if(!strcmp(case_name,"vehicle-look")){
@@ -959,7 +998,19 @@ int main(int argc, char **argv)
   CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"ownership loss allowed offhand");
   stowed_weapon.object.owner_player_index=1;connection=1;
   CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"offhand leaked into network session");
-  connection=0;input.focused=FALSE;
+  connection=0;dual_wield=0;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"disabled sidearm fired");
+  flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
+  vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(flags==FLAG(_unit_control_weapon_primary_trigger_bit),"disable threw grenade");
+  flags=FLAG(_unit_control_throw_grenade_bit);
+  vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(!flags,"held trigger leaked grenade");
+  input.hand[offhand].trigger=0;
+  flags=FLAG(_unit_control_throw_grenade_bit);
+  vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(flags,"neutral did not return grenade control");
+  dual_wield=1;input.focused=FALSE;
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
   CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"focus loss retained second trigger");return 0;
  }

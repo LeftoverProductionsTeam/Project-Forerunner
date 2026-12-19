@@ -837,7 +837,7 @@ static void handle_one_player_input(
 		if (local_player_index == 0 && vr_openxr_running())
 		{
 			boolean seated = allow_controller_aim && unit->object.parent_object_index != NONE;
-			vr_render_vehicle_steer(seated ? player->unit_index : NONE, time_delta_sec, &input.facing_delta);
+			vr_render_vehicle_steer(seated ? player->unit_index : NONE, time_delta_sec, &input.facing_delta, &input.throttle);
 			if (seated)
 				vr_render_vehicle_look(&input.facing_delta);
 		}

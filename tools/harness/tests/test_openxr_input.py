@@ -9,6 +9,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, macro, mutated, read, run, structure
 
 
+def test_vr_settings_reachable_with_registered_defaults():
+    import xml.etree.ElementTree as ET
+    xml = ET.fromstring(read('port/assets/menus/chupathingy/forerunner.xml'))
+    widgets = {w.get('name'): w for w in xml.iter('widget')}
+    pending = ['forerunner/vr']
+    seen = set()
+    controls = {}
+    while pending:
+        key = pending.pop()
+        if key in seen or key not in widgets:
+            continue
+        seen.add(key)
+        item = widgets[key]
+        for node in item:
+            pending.extend([node.get('widget'), node.get('open')])
+        setting = item.get('setting', '')
+        if setting.startswith('vr.'):
+            controls[setting] = item
+    defaults = re.findall(r'\{\s*"(vr\.\w+)", _config_\w+, "((?:\\.|[^"\\])*)"', read('port/linux/src/port_config.c'))
+    assert len(defaults) >= 88
+    for key, raw in defaults:
+        widget = controls[key]
+        assert any(n.get('run') == 'port setting load' for n in widget), key
+        assert raw.replace('\\"', '') in widget.get('values', '').split('|'), key
+
+
 def generated(fault=None):
     header = read('port/linux/src/vr_openxr.h')
     pad = read('port/include/xdk/xdk_pdb.h')

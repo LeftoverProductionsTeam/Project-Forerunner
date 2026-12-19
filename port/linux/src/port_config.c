@@ -1118,6 +1118,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Bring a controller beside the visor to toggle the light. Auto follows the free hand. Move away to rearm." },
 	{ "vr.grenade_hand", _config_boolean, "false", "HALO_VR_GRENADE_HAND", _environment_value, _platform_desktop,
 		"Free hand aims grenades. Network games use native facing during the throw and keep the host release point." },
+	{ "vr.grip_throttle", _config_boolean, "false", "HALO_VR_GRIP_THROTTLE", _environment_value, _platform_desktop,
+		"With grip steering enabled, push both grips forward to drive or pull back to reverse. Release to recenter." },
 	{ "vr.grip_steering", _config_boolean, "false", "HALO_VR_GRIP_STEERING", _environment_value, _platform_desktop,
 		"Hold both grips to center. Tilt like a steering wheel in a jeep or turn\n"
 		"the handlebars on a scout. Release either to reset. Stick turn overrides.\n"
@@ -1193,6 +1195,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Reload ejects. Pull out and release the spent magazine. Use still supports native reload.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
+	{ "vr.dual_wield", _config_boolean, "true", "HALO_VR_DUAL_WIELD", _environment_value, _platform_desktop,
+		"Local play only. Hold the free grip and press Switch to draw or stow an eligible sidearm." },
 	{ "vr.two_handed", _config_boolean, "true", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"

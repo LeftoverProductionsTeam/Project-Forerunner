@@ -310,18 +310,20 @@ static void recenter(struct vr_openxr_frame const *frame)
 /* GoatH1 6a9a51f56e vr_vehicle.c inspired the wheel/bar split.
  * Use the player's grip baseline in tracking space. Native yaw remains
  * the sole steering input, including the normal seat and network limits. */
-void vr_render_vehicle_steer(long rider, real seconds, real_euler_angles2d *delta)
+void vr_render_vehicle_steer(long rider, real seconds, real_euler_angles2d *delta, real_vector2d *throttle)
 {
 	static long last_rider = NONE, last_parent;
 	static unsigned int reference;
 	static unsigned long previous;
 	static boolean armed, held;
-	static real neutral;
+	static real neutral, center_x, center_z, forward_x, forward_z;
+	static boolean driving;
 	struct vr_openxr_frame frame;
 	struct unit_datum const *unit;
 	unsigned long now;
 	short type;
-	real x, y, z, width, angle, turn;
+	real x, y, z, width, angle, turn, mid_x, mid_z;
+	boolean drive;
 	if (rider == NONE || !config_boolean("vr.grip_steering") ||
 		!(seconds > 0.f && seconds <= .1f) || !vr_openxr_tracking_read(&frame) ||
 		!frame.focused || !frame.should_render || !frame.hand[0].grip.valid || !frame.hand[1].grip.valid ||
@@ -336,11 +338,16 @@ void vr_render_vehicle_steer(long rider, real seconds, real_euler_angles2d *delt
 	type = vehicle_grip_steering_type(unit->object.parent_object_index, unit->unit.parent_seat_index);
 	if (type == _grip_steering_none)
 		goto reset;
+	if (!(frame.hand[0].squeeze >= 0.f && frame.hand[0].squeeze <= 1.f &&
+		frame.hand[1].squeeze >= 0.f && frame.hand[1].squeeze <= 1.f))
+		goto reset;
+	drive = config_boolean("vr.grip_throttle");
 	vr_openxr_reserve_driver_grips(TRUE);
 	now = system_milliseconds();
-	if (last_rider != rider || last_parent != unit->object.parent_object_index ||
+	if (driving != drive || last_rider != rider || last_parent != unit->object.parent_object_index ||
 		reference != frame.reference_serial || now - previous > 100)
 		armed = held = FALSE;
+	driving = drive;
 	last_rider = rider;
 	last_parent = unit->object.parent_object_index;
 	reference = frame.reference_serial;
@@ -360,17 +367,32 @@ void vr_render_vehicle_steer(long rider, real seconds, real_euler_angles2d *delt
 	width = sqrtf(x*x + z*z);
 	if (!(width >= .10f && width*width + y*y <= 1.44f))
 		goto reset;
+	mid_x = frame.hand[0].grip.position[0] + x * .5f;
+	mid_z = frame.hand[0].grip.position[2] + z * .5f;
 	angle = type == _grip_steering_wheel ? atan2f(y, width) : atan2f(-z, x);
 	if (!held)
 	{
 		held = TRUE;
 		neutral = angle;
+		/* Capture forward perpendicular to the initial grip line in tracking space. */
+		center_x = mid_x;
+		center_z = mid_z;
+		forward_x = z / width;
+		forward_z = -x / width;
 		return;
 	}
 	turn = angle - neutral;
 	if (turn > 3.14159265f) turn -= 6.28318531f;
 	if (turn < -3.14159265f) turn += 6.28318531f;
 	if (fabsf(turn) > 1.57f) goto reset;
+	if (drive)
+	{
+		real travel = (mid_x - center_x) * forward_x + (mid_z - center_z) * forward_z;
+		if (!(fabsf(travel) <= .45f)) goto reset;
+		/* Leave active native movement alone. Neutral through 3 cm, full at 15 cm. */
+		if (throttle->i == 0.f && throttle->j == 0.f && fabsf(travel) > .03f)
+			throttle->i = (travel > 0.f ? 1.f : -1.f) * MIN(1.f, (fabsf(travel) - .03f) / .12f);
+	}
 	/* Four-degree dead zone. Stick turning always takes priority. */
 	if (fabsf(turn) > .07f && delta->yaw == 0.f)
 		delta->yaw = (turn > 0.f ? 1.f : -1.f) * MIN(1.f, (fabsf(turn) - .07f) / .54f) * 1.57f * seconds;
@@ -2176,7 +2198,7 @@ static boolean pair_owned(long index, short slot, long weapon)
 
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 {
-	if (!stereo.paired || weapon != stereo.pair_weapon || game_connection() != _game_connection_local ||
+	if (!stereo.paired || !config_boolean("vr.dual_wield") || weapon != stereo.pair_weapon || game_connection() != _game_connection_local ||
 		stereo.pair_hand != 1 - vr_openxr_weapon_hand() ||
 		(unsigned long)game_time_get() - (unsigned long)stereo.pair_tick > 1 ||
 		!pair_owned(stereo.pair_unit, stereo.pair_slot, weapon))
@@ -2217,8 +2239,10 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	if (!unit || !VALID_INDEX(selected, MAXIMUM_WEAPONS_PER_UNIT) || selected != unit->unit.current_weapon_index)
 		goto reset;
 	support = &frame.hand[offhand];
-	if (!(support->trigger >= 0.f && support->trigger <= 1.f)) goto reset;
+	if (!(support->trigger >= 0.f && support->trigger <= 1.f &&
+		support->squeeze >= 0.f && support->squeeze <= 1.f)) goto reset;
 	if (support->trigger < .1f) stereo.pair_release = FALSE;
+	if (!config_boolean("vr.dual_wield")) goto reset;
 	if (stereo.pair_release)
 		*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
 	switch_down = (vr_openxr_face_actions(&frame) & _vr_face_switch) != 0;
@@ -2270,6 +2294,10 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
 	return consumed;
 reset:
+	/* A held sidearm trigger must return to neutral before it becomes grenade again. */
+	if (stereo.paired) stereo.pair_release = TRUE;
+	if (stereo.pair_release)
+		*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
 	stereo.pair_armed = stereo.paired = FALSE;
 	return FALSE;
 }
@@ -2298,7 +2326,8 @@ boolean vr_render_player_holster(short local, long unit_index, boolean permitted
 	enum stowed_weapon_mount mount;
 
 	if (local != 0) return FALSE;
-	if (!permitted || !config_boolean("vr.holsters") || vr_openxr_controller_mode() == _vr_stick_aim ||
+	if (!permitted || stereo.paired || stereo.reload_held || stereo.reload_ejected ||
+		!config_boolean("vr.holsters") || vr_openxr_controller_mode() == _vr_stick_aim ||
 		!stereo.aim_synced || stereo.aim_unit != unit_index || !stereo.origin_valid ||
 		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
 		frame.reference_serial != stereo.reference_serial || !frame.eye[0].valid || !frame.eye[1].valid)
