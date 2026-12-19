@@ -439,15 +439,20 @@ static int mcc_content_add(struct mcc_content_hash *hash,unsigned char *data,int
     return 1;
 }
 
-static int mcc_content_begin(struct mcc_content_hash *hash)
+static void mcc_hash_begin_raw(struct mcc_content_hash *hash)
 {
-    unsigned char prefix[]="GulchCE MCC content v1";
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER)
     hash->provider=NULL;
     hash->native=posix_mcc_hash_begin(&hash->provider);
     if (!hash->native)
 #endif
         mcc_sha256_begin(&hash->portable);
+}
+
+static int mcc_content_begin(struct mcc_content_hash *hash)
+{
+    unsigned char prefix[]="GulchCE MCC content v1";
+    mcc_hash_begin_raw(hash);
     return mcc_content_add(hash,prefix,sizeof(prefix)-1);
 }
 
@@ -493,12 +498,22 @@ int mcc_resources_fingerprint(struct mcc_runtime *runtime,unsigned char digest[3
     struct mcc_resource_file *resource;
     long size;
     if (!runtime || !runtime->source.read || runtime->source.size>0x7fffffffu) return 0;
+    struct mcc_content_hash film;
+    int recording=runtime->want_recording_hash;
+    runtime->recording_hash_ready=0;
+    if (recording) mcc_hash_begin_raw(&film);
     if (!mcc_content_begin(&hash)) goto failed;
     if (!mcc_fingerprint_file_header(&hash,0,runtime->source.size)) goto failed;
     for (offset=0;offset<runtime->source.size;offset+=bytes) {
         bytes=(uint32_t)(runtime->source.size-offset);
         if (bytes>sizeof(buffer)) bytes=sizeof(buffer);
         if (!runtime->source.read(runtime->source.context,offset,bytes,buffer)) goto failed;
+        /* Reuse this read without changing network admission or including
+           external banks in the recording. On failure the writer rehashes. */
+        if (recording && !mcc_content_add(&film,buffer,(int)bytes)) {
+            mcc_content_cancel(&film);
+            recording=0;
+        }
         if (!mcc_content_add(&hash,buffer,(int)bytes)) goto failed;
         mcc_loading_pulse();
     }
@@ -516,8 +531,11 @@ int mcc_resources_fingerprint(struct mcc_runtime *runtime,unsigned char digest[3
             mcc_loading_pulse();
         }
     }
-    return mcc_content_finish(&hash,digest);
+    if (!mcc_content_finish(&hash,digest)) goto failed;
+    if (recording) runtime->recording_hash_ready=mcc_content_finish(&film,runtime->recording_hash);
+    return 1;
 failed:
+    if (recording) mcc_content_cancel(&film);
     mcc_content_cancel(&hash);
     return 0;
 }

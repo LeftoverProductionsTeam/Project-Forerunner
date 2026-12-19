@@ -944,7 +944,7 @@ static short recording_map_identity(char const *name, char file[MAX_PATH], byte 
 		if (!leaf || !mcc_package_map_path(local, path))
 			return NONE;
 		snprintf(file, MAX_PATH, "%s", leaf + 1);
-		if (!map_file_hash_both(path, archive_hash, hash))
+		if (!mcc_cache_recording_hash(hash) && !map_file_hash_both(path, archive_hash, hash))
 			csmemset(hash, 0, MAP_SHARE_HASH_BYTES);
 		return RECORDING_MAP_FAMILY_MCC;
 	}

@@ -13,6 +13,9 @@ pointer itself in a 32-bit one */
 #define MCC_POINTER(address) xbox_pointer(address)
 
 struct mcc_runtime {
+    /* Independent of the framed network identity. HREC uses the raw map only. */
+    unsigned char recording_hash[32];
+    int want_recording_hash, recording_hash_ready;
     char level_name[64]; /* Canonical MCC package/map, retained through conversion. */
     /* First terminal conversion/resource failure; probes own a separate runtime.
      * The UI copies its explanation before this runtime is disposed. */

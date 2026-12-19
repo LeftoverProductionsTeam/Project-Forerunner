@@ -20,6 +20,7 @@ void mcc_cache_precache_clear(void);
 unsigned long mcc_cache_checksum(char const *name);
 struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header);
 boolean mcc_cache_tags_loaded(void);
+boolean mcc_cache_recording_hash(unsigned char digest[32]);
 short mcc_cache_scenario_type(void);
 void mcc_cache_tags_unload(void);
 boolean mcc_cache_contains(void const *address, long bytes);
@@ -66,6 +67,7 @@ the shared code calls do nothing, their arguments unevaluated */
 #define mcc_cache_require(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (boolean)0)
 #define mcc_cache_tags_load(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), (struct cache_file_tag_header *)0)
 #define mcc_cache_tags_loaded() ((boolean)0)
+#define mcc_cache_recording_hash(digest) ((boolean)0)
 #define mcc_cache_tags_unload() ((void)0)
 #define mcc_level_name(a0) ((void)sizeof(a0), (boolean)0)
 #endif

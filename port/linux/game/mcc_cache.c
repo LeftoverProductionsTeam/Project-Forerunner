@@ -393,6 +393,13 @@ void *mcc_runtime_allocate(struct mcc_runtime *runtime, uint32_t bytes)
 
 boolean mcc_cache_tags_loaded(void) { return mcc_loaded; }
 
+boolean mcc_cache_recording_hash(unsigned char digest[32])
+{
+    if (!mcc_loaded || !mcc_loaded_cache.recording_hash_ready) return FALSE;
+    memcpy(digest, mcc_loaded_cache.recording_hash, 32);
+    return TRUE;
+}
+
 short mcc_cache_scenario_type(void)
 {
     return mcc_loaded ? (short)mcc_loaded_cache.report.identity.scenario_type : NONE;
@@ -487,6 +494,13 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
         &package_checksum)) goto failed;
     mcc_loading_update(MCC_LOADING_RESOURCES, 2, 3);
     problem = "Its map or resources changed after joining. Rejoin with the host's matching complete package.";
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+    {
+        int config_boolean(char const *name);
+        runtime->want_recording_hash = config_boolean("network.record_my_games") ||
+            config_boolean("network.record_games");
+    }
+#endif
     if (!mcc_identity_loaded(name,runtime)) goto failed;
     times[1] = system_milliseconds();
     runtime->capacity = MCC_CACHE_TAG_CAPACITY;

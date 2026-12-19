@@ -131,9 +131,13 @@ int main(void) {
     assert(mcc_content_finish(&h,sum));
     mcc_content_cancel(&h);
     for(i=0;i<32;i++) printf("%02x",sum[i]);
+    mcc_hash_begin_raw(&h);
+    assert(h.native && mcc_content_add(&h,bytes,3));
+    assert(mcc_content_finish(&h,sum));
+    for(i=0;i<32;i++) printf("%02x",sum[i]);
     return 0;
 }
 ''')
     exe = compile_tool(tmp_path, [source, GAME / 'mcc_sha256.c'], ['HALO_MCC=1'])
     framed = b'GulchCE MCC content v1' + struct.pack('<BQ', 0, 3) + b'abc'
-    assert subprocess.check_output([exe]).decode() == hashlib.sha256(framed).hexdigest()
+    assert subprocess.check_output([exe]).decode() == hashlib.sha256(framed).hexdigest() + hashlib.sha256(b'abc').hexdigest()
