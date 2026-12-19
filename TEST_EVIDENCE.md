@@ -1,5 +1,41 @@
 # Forerunner test evidence
 
+## Windows x64 d9b5387e1a — MegaWorld guest entry and local recovery checks
+
+SHA-256 83bbbee998fbf7f136b9d04f49397050caf82abed3b70364a92af89deffceba0.
+Integrated c0837526 / 3ebc17a6 available, automated Slayer on this cache,
+headless host and rendered AMD 1002:164e guest, both on one PC. Same Vulkan
+720p 60 FPS configuration as the forest runs. No Extraction, independent
+residency, crossing, or sustained regional combat claim. Fresh game caches,
+no driver cache manipulation. The candidate loaded 37 bundled programs and
+submitted all 42 pipelines in both runs. No slow new pipeline logs in either.
+
+The first frame interval began before the loaded marker in every run and
+ended 5–6 ms after it. Show it separately. Entry uses intervals fully
+within the first five seconds, >33 counts above 33.33 ms. Combat-window
+columns use [5,30) even when the view is quiet. All four averaged 60.00 FPS
+in that window. Folders in playtest-data. Times in ms, working set in MiB.
+
+| Folder | First interval | Entry P99 | Entry max | >33 | 1% low FPS | P95 | P99 | Max | Peak guest |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| mw-guest-01739f45-1797672078 | 81.01 | 47.70 | 196.26 | 4 | 58.54 | 16.67 | 16.96 | 17.48 | 1399.6 |
+| mw-capture-01739f45-1797672220 | 88.41 | 24.24 | 53.20 | 3 | 58.44 | 16.67 | 16.94 | 17.19 | 1399.1 |
+| mw-prepared-83bbbee9-1797672331 | 83.92 | 16.93 | 119.11 | 2 | 58.09 | 16.67 | 17.09 | 17.50 | 1425.0 |
+| mw-prepared-83bbbee9-1797672816 | 184.85 | 18.53 | 54.82 | 1 | 58.35 | 16.68 | 16.97 | 17.54 | 1444.7 |
+
+Baseline 196.26 ms included 174.6 ms bgfx submit. Candidate 119.11 and
+54.82 ms included 2.9 and 1.5 ms submit respectively. In both, 76 Vulkan
+allocations requested 90.25 MiB in 77.0 and 20.6 ms respectively. Two
+staging spill pages contributed 32 MiB. Entry and load latency remain
+variable. No claim of faster time to first playable frame.
+
+07dbcf681a extends the occupied aircraft fault case to Spirit. One failed
+publish followed by recovery produced one banked item, one extraction and
+one passenger completion. eb433447aa drives both Conquest zones through
+capture, unlock, one held award and initial plus repeated network reads.
+Both focused harness cases passed. The second uses simulated script writes.
+No live Blue Breach, aircraft flight or authenticated restart inference.
+
 ## Windows x64 8a3deb36b6 — first-use forest pipelines and tracked holsters
 
 Latest/forerunner.exe and Latest/halo.exe SHA-256
