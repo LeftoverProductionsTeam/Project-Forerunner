@@ -40,6 +40,9 @@ struct extraction_store
 
 struct extraction_pool_map
 {
+	/* One existing HQ-to-field passenger route per faction. Zero keeps legacy free boarding. */
+	unsigned long fares[2];
+	char destinations[2][32];
 	boolean custom_stores;
 	struct extraction_store stores[2];
 	short region_count;
@@ -125,7 +128,8 @@ enum extraction_terminal_action
 	_extraction_terminal_squad,
 	_extraction_terminal_field_weapon, _extraction_terminal_field_powerup, _extraction_terminal_field_evac,
 	_extraction_terminal_deploy_reserve_one, _extraction_terminal_deploy_reserve_two,
-	_extraction_terminal_reserve_first, _extraction_terminal_reserve_second
+	_extraction_terminal_reserve_first, _extraction_terminal_reserve_second,
+	_extraction_terminal_book_ride, _extraction_terminal_cancel_ride
 };
 enum { EXTRACTION_SUPPLY_PRODUCTS = 3, EXTRACTION_TERMINAL_SQUADS = 32 };
 struct extraction_supply_product
@@ -157,6 +161,8 @@ struct extraction_terminal_view
 	boolean overshields_enabled;
 	char const *field_air_reason, *field_ground_reason;
 	char const *field_objective;
+	char ride_label[80];
+	boolean ride_booked;
 	boolean supply_available, supply_pending, supply_owned;
 	char const *supply_status;
 	short supply_count;

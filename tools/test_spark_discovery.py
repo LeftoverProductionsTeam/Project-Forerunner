@@ -189,6 +189,21 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
                 extractionSupplySchemaVersion=1, extractionSupply=[route], extractionSupplyOffers=[offer])
     sidecar.write_text(json.dumps(mode))
     check(0)
+    ticket = dict(faction="unsc", destination="West Ridge", price=37)
+    priced = dict(mode, extractionPassengerFares=[ticket, dict(ticket, faction="cov", price=15)])
+    sidecar.write_text(json.dumps(priced))
+    check(3, "Passenger fares require")
+    priced["requiredNativeFeatures"] = mode["requiredNativeFeatures"] + ["extraction.passenger_fares.v1"]
+    sidecar.write_text(json.dumps(priced))
+    check(0)
+    for rows, reason in [([], "one or two"), ([ticket, ticket], "per faction"),
+                         ([dict(ticket, faction="other")], "per faction"),
+                         ([dict(ticket, price=0)], "Passenger price"),
+                         ([dict(ticket, price=12.5)], "Passenger price"),
+                         ([dict(ticket, destination="")], "destination"),
+                         ([dict(ticket, destination="A" * 32)], "destination")]:
+        sidecar.write_text(json.dumps(dict(priced, extractionPassengerFares=rows)))
+        check(3, reason)
     mode["requiredNativeFeatures"].append("extraction.supply.v1")
     sidecar.write_text(json.dumps({k: v for k, v in mode.items() if not k.startswith("extractionSupply")}))
     check(3, "Missing required Spark supply")
@@ -246,6 +261,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements.keys() <= set(features["native_features"])
     assert requirements["extraction.regional_pools.v2"]["scope"] == "regional_extraction"
     assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
+    assert requirements["extraction.passenger_fares.v1"]["scope"] == "regional_extraction"
+    assert catalog["extractionPassengerFares"]["requires"] == "extraction.passenger_fares.v1"
     assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
     outputs = catalog["custom_mode"]["conquest_outputs"]
     assert outputs["progress_requires"] == "mode.conquest_progress.v1"

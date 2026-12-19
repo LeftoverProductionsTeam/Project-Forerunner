@@ -2934,6 +2934,7 @@ int main(int argc,char **argv)
    dropships[a].object.flags|=FLAG(_object_on_ground_bit);dropships[a].vehicle.on_ground_ticks=5;
   }
   if(!strncmp(case_name,"transport-hover-",16)) {
+   boolean paid=strstr(case_name,"-fare-")!=NULL;
    boolean hover_home=!strncmp(case_name,"transport-hover-home-",21);
    short faction=strstr(case_name,"spirit")!=NULL;
    long craft=dropship_handles[faction];
@@ -2959,7 +2960,18 @@ int main(int argc,char **argv)
    ship->vehicle.on_ground_ticks=0;
    ship->vehicle.flags=FLAG(_vehicle_hovering_bit);
    ship->object.position.x=0;
-   advance(1); touch(0,faction);
+   if(paid) {
+    scenario.object_names.count=10;
+    for(a=5;a<9;a++) names[a].name[0]=0;
+    strcpy(names[9].name,"extraction_squad_01");
+    controls[5].object.name_index=9;
+    controls[5].device.position_group_index=6;
+    controls[5].device.power_group_index=3;
+    strcpy(authored_groups[8].name,"extraction_squad_01_ready");
+   }
+   advance(1);
+   if(paid) touch(5,faction);
+   touch(0,faction);
    CHECK(run(faction)->phase==_extraction_deployed,"fixture could not deploy from the hub");
    CHECK(!device_groups[group].actual_value &&
          !unit_can_enter_seat(unit_handles[faction],craft,0,NULL),"field opt-in bypassed hub landing");
@@ -2971,6 +2983,38 @@ int main(int argc,char **argv)
      "home hover accepted ground contact");
     ship->object.flags&=~FLAG(_object_on_ground_bit);
     advance(1);
+    if(paid) {
+     struct extraction_run *r=run(faction);
+     struct gear_record funded=r->gear.record;
+     struct player_datum *buyer=&players[faction];
+     unsigned long gen;
+     char const *message;
+     extraction.faction_hubs[faction]=extraction.return_zone;
+     extraction.pools.fares[faction]=37;
+     strcpy(extraction.pools.destinations[faction],"Ridge");
+     CHECK(!extraction_transport_can_board(unit_handles[faction],craft,0),"free boarding on paid insertion");
+     message=extraction_apply_field_action(r,buyer,funded.generation,_extraction_terminal_book_ride,2);
+     CHECK(!r->booked_fare&&strstr(message,"Insufficient"),"unfunded ride: %s",message);
+     funded.credits=50;
+     CHECK(gear_commit(&r->gear,&funded),"fund ride");
+     gen=r->gear.record.generation;
+     extraction_apply_field_action(r,buyer,gen-1,_extraction_terminal_book_ride,2);
+     CHECK(!r->booked_fare,"stale booking");
+     message=extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
+     CHECK(r->booked_fare==37&&r->gear.record.credits==50,"book at home: %s",message);
+     CHECK(!extraction_can_afford_supply(r,14)&&extraction_can_afford_supply(r,13),"supply spent held fare");
+     extraction_apply_field_action(r,buyer,gen,_extraction_terminal_cancel_ride,2);
+     CHECK(!r->booked_fare&&r->gear.record.credits==50,"cancellation changed credits");
+     ship->object.damage_flags|=FLAG(_object_dead_bit);
+     extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
+     CHECK(!r->booked_fare&&r->gear.record.credits==50,"destroyed ship accepted booking");
+     ship->object.damage_flags&=~FLAG(_object_dead_bit);
+     extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
+     CHECK(!extraction_ride_ticket(r,faction,craft+0x10000),"replacement hull inherited booking");
+     units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;
+     advance(1);
+     CHECK(r->ride_boarded&&r->gear.record.credits==50,"boarded charge before arrival");
+    }
     CHECK(extraction.dropship_hover_home[faction]&&device_groups[group].actual_value==1.f&&
      extraction_transport_can_board(unit_handles[faction],craft,0)&&!extraction_transport_brake_at_pad(craft),
      "airborne hub transfer did not publish native boarding");
@@ -2980,7 +3024,19 @@ int main(int argc,char **argv)
    recorded_aircraft=craft;advance(1);
    CHECK(!device_groups[group].actual_value&&!extraction_transport_can_disembark(&units[faction]),
          "active playback opened a hovering transfer");
-   recorded_aircraft=NONE;advance(1);
+   recorded_aircraft=NONE;
+   if(paid) {
+    units[faction].object.damage_flags|=FLAG(_object_dead_bit);
+    extraction_ride_arrived(run(faction),faction,craft);
+    CHECK(run(faction)->gear.record.credits==50,"charged dead passenger");
+    units[faction].object.damage_flags&=~FLAG(_object_dead_bit);
+   }
+   advance(1);
+   if(paid) {
+    CHECK(run(faction)->gear.record.credits==13&&!run(faction)->booked_fare,"arrival fare not settled");
+    extraction_ride_arrived(run(faction),faction,craft);
+    CHECK(run(faction)->gear.record.credits==13,"repeated receipt charged twice");
+   }
    CHECK(extraction.dropship_hover_transfer[faction], "compiled hover marker was not bound");
    scenario.structure_bsp_references.count=11;
    fixture_unit_bsp=9;fixture_control_bsp=10;
@@ -3050,6 +3106,13 @@ int main(int argc,char **argv)
    unit_exit_seat_end(unit_handles[faction]);
    units[faction].unit.animation.state=_unit_state_idle;
    units[faction].object.position.x=20;
+   if(paid) {
+    CHECK(run(faction)->squad==0&&!extraction_squad_objectives_ready(run(faction)),"wrong mission");
+    pickup(faction,1);
+    touch(1,faction); advance(1);
+    CHECK(run(faction)->phase==_extraction_deployed,"mission bypassed");
+    device_groups[8].actual_value=1.f;
+   }
    touch(1,faction);advance(300);
    CHECK(run(faction)->phase==_extraction_ready &&
          unit_can_enter_seat(unit_handles[faction],craft,0,NULL),"a ready crew could not board at a field hover");
@@ -3068,6 +3131,59 @@ int main(int argc,char **argv)
     CHECK(!unit_try_voluntary_seat_exit(unit_handles[faction]),"blocked home exit skipped native clearance");
     wall=FALSE;
     CHECK(unit_try_voluntary_seat_exit(unit_handles[faction]),"clear home hover exit failed");
+    if(paid) {
+     struct extraction_run *r=run(faction);
+     byte item_id[GEAR_ID_BYTES];
+     long weapon;
+     unsigned long generation;
+     CHECK(r->gear.record.credits==63&&r->gear.record.count==1&&r->gear.record.completed_operations==1&&
+      r->report.paid==50,"first mission bank");
+     memcpy(item_id,r->gear.record.items[0].id,sizeof(item_id));
+     unit_exit_seat_end(unit_handles[faction]);units[faction].unit.animation.state=_unit_state_idle;
+     units[faction].object.position.x=0.f;advance(3);
+     touch(0,faction);
+     CHECK(r->phase==_extraction_deployed&&!r->booked_fare&&!r->ride_boarded&&
+      !extraction_squad_objectives_ready(r),"redeploy did not reset objective and fare");
+     weapon=units[faction].unit.weapon_object_indices[0];
+     CHECK(weapon!=NONE&&weapon_get(weapon)->weapon.magazines[0].rounds_total==63,"reissued ammo");
+     extraction.faction_hubs[faction]=extraction.return_zone;
+     if(faction) {
+      unsigned long use=FLAG(_unit_control_action_bit);
+      int step;
+      players[1].action_result=_player_action_result_reload;players[1].action_object_index=NONE;
+      input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);
+      CHECK(extraction_field_input(player_handles[1],use)&&r->field_hud.open,"guest HQ kit locked");
+      input_queues[1].latched_control_flags=0;
+      for(step=0;step<16&&r->field_hud.action!=_extraction_terminal_book_ride;step++) {
+       extraction_field_input(player_handles[1],0);
+       extraction_field_input(player_handles[1],use);
+      }
+      CHECK(strstr(last_remote_notice,"Spirit")&&strstr(last_remote_notice,"Ridge")&&strstr(last_remote_notice,"37"),
+       "missing guest quote: %s",last_remote_notice);
+      extraction_field_input(player_handles[1],0);
+      input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);
+      extraction_field_input(player_handles[1],use);
+      input_queues[1].latched_control_flags=0;
+      extraction_field_input(player_handles[1],0);
+      CHECK(r->booked_fare==37,"guest booking failed: %s",last_remote_notice);
+     } else extraction_apply_field_action(r,&players[faction],r->gear.record.generation,_extraction_terminal_book_ride,2);
+     CHECK(extraction_transport_can_board(unit_handles[faction],craft,0),"second insertion refused");
+     units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;advance(1);
+     ship->object.position.x=20.f;advance(3);
+     CHECK(r->gear.record.credits==26&&r->field_reached,"second ride debit");
+     unit_exit_seat_end(unit_handles[faction]);units[faction].unit.animation.state=_unit_state_idle;
+     units[faction].object.position.x=20.f;advance(900);
+     CHECK(r->phase==_extraction_deployed,"timer expired deployment");
+     device_groups[8].actual_value=1.f;touch(1,faction);advance(300);
+     CHECK(r->phase==_extraction_ready&&extraction_transport_can_board(unit_handles[faction],craft,0),"free evacuation refused");
+     units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;advance(1);
+     ship->object.position.x=7.f;advance(3);
+     CHECK(r->phase==_extraction_returned&&r->gear.record.completed_operations==2&&r->gear.record.extractions==2&&
+      r->gear.record.count==1&&!memcmp(item_id,r->gear.record.items[0].id,sizeof(item_id))&&
+      r->gear.record.credits==76&&r->report.paid==50,"second mission bank");
+     generation=r->gear.record.generation;advance(60);
+     CHECK(r->gear.record.generation==generation&&r->gear.record.credits==76,"replayed bank");
+    }
     return 0;
    }
    CHECK(run(faction)->phase==_extraction_ready,"a hub hover settled a field-only route");

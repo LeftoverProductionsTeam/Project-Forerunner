@@ -760,7 +760,8 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	int index, token, enabled;
 	int pool_token = server_json_member(json, 0, "extractionPools");
 	boolean extraction, scripted, regional = FALSE, regional_feature = FALSE, pools_feature = FALSE;
-	boolean store_feature = FALSE;
+	boolean store_feature = FALSE, fare_feature = FALSE;
+	int fares = server_json_member(json, 0, "extractionPassengerFares");
 	wchar_t const *label;
 
 	if (!server_json_get_number(json, server_json_member(json, 0, "schemaVersion"), &schema) || schema != 1 ||
@@ -847,6 +848,12 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			!strcmp(value, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE)))
 			continue;
 #endif
+		if (regional && !strcmp(value, "extraction.passenger_fares.v1"))
+		{
+			if (fare_feature) return L"Duplicate passenger fare requirement";
+			fare_feature = TRUE;
+			continue;
+		}
 		if (regional && !strcmp(value, "extraction.supply.v1"))
 		{
 			if (store_feature) return L"Duplicate Spark supply requirement";
@@ -902,6 +909,8 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			(strcmp(value, "bitmaps.map") && strcmp(value, "sounds.map") && strcmp(value, "loc.map")))
 			return L"Unsupported Spark\r\nresource bank";
 	}
+	if ((fares >= 0) != fare_feature)
+		return L"Passenger fares require extraction.passenger_fares.v1 and extractionPassengerFares";
 	if (regional && !regional_feature)
 		return L"Regional Extraction\r\nrequires mode metadata";
 	if ((pools_feature != 0) != (pool_token >= 0) ||
@@ -911,6 +920,35 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 	{
 		if (store_feature && server_json_member(json, 0, "extractionSupplySchemaVersion") < 0)
 			return L"Missing required Spark supply v1 tables";
+		if (fare_feature)
+		{
+			boolean seen[2] = {FALSE, FALSE};
+			if (json->tokens[fares].type != _server_json_array || json->tokens[fares].size < 1 ||
+				json->tokens[fares].size > 2) return L"Expected one or two passenger fares";
+			for (index = 0; index < json->tokens[fares].size; index++)
+			{
+				char destination[32];
+				double price;
+				int row = server_json_element(json, fares, index);
+				short side;
+				if (row < 0 || json->tokens[row].type != _server_json_object || json->tokens[row].size != 3 ||
+					(side = spark_supply_faction(json, row)) < 0 || seen[side])
+					return L"Expected one passenger fare per faction (unsc or cov)";
+				seen[side] = TRUE;
+				if (!server_json_get_number(json, server_json_member(json, row, "price"), &price) ||
+					!(price >= 1 && price <= 1000000) || price != (unsigned long)price)
+					return L"Passenger price must be 1 to 1000000 whole credits";
+				if (!server_json_get_string(json, server_json_member(json, row, "destination"), destination, sizeof(destination)) ||
+					!destination[0] || destination[0] == ' ' ||
+					destination[strspn(destination, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ._'-")])
+					return L"Expected a short passenger destination name (1 to 31 characters)";
+				if (pools)
+				{
+					pools->fares[side] = (unsigned long)price;
+					strcpy(pools->destinations[side], destination);
+				}
+			}
+		}
 		wchar_t const *error = spark_supply_stores(json, pools);
 		if (error) return error;
 	}

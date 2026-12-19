@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Timerless Extraction passenger fares
+
+Win64 development executable SHA-256 `e64dd618ecdbc39039f9ac241a1629004d5110c202842bb3e10826463c36fb41`.
+Native `--spark-check-map` accepted a private copy of MCC13 MegaWorld
+`c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400`
+with the fare example from the contract added to mode 3ebc17a6
+(temporary mode SHA-256 `312520ac1b8c22bce101d4cd19f5c2da2efb6d65ea343e88d00a5d996d75b30f`).
+Two discovery checks passed for catalog and pair validation. Installed content unchanged.
+
+38 focused native logic cases passed covering transport, squad recovery,
+equipment and supply. Both fare cases passed again after changing the second
+Spirit booking to use guest Field Kit input and the host's private quote.
+Each faction ran twice with 50 initial credits, 37 per outbound flight and
+50 per completed objective. First bank 63, final bank 76. The same weapon ID
+and 63 rounds survived reissue. Checked stale generation, destroyed craft,
+dead passenger, cancellation, insufficient funds and repeated settlement.
+Eight separate file tests passed for process death, damaged escrow, bank
+transfer and progression restart.
+
+Harness positions, seat occupancy and objective signals are controlled inputs.
+Live combat, physical flight paths, independent clients and authenticated
+restart remain unverified. The installed mode has no fare table and its
+landing scripts do not establish airborne clearance.
+
+
 ## Win64 traced BSP and native lighting checks
 
 Development executable SHA-256

@@ -32,7 +32,7 @@ enum extraction_terminal_tab
 enum extraction_terminal_page { _extraction_page_list, _extraction_page_actions, _extraction_page_sale, _extraction_page_purchase, _extraction_page_deploy, _extraction_page_carried };
 
 static char const *const extraction_terminal_tabs[] = { "STASH", "LOADOUT", "DEPLOY", "REPORT", "SUPPLIES", "INVENTORY", "MISSIONS" };
-static char const *const extraction_field_tabs[] = { "INVENTORY", "OBJECTIVES", "SUPPLIES", "EVACUATION" };
+static char const *const extraction_field_tabs[] = { "INVENTORY", "OBJECTIVES", "SUPPLIES", "TRANSPORT" };
 static short const extraction_field_tab_ids[] = {
 	_extraction_tab_inventory, _extraction_tab_squad, _extraction_tab_store, _extraction_tab_evac
 };
@@ -273,7 +273,7 @@ static short extraction_panel_count(void)
 	if (extraction_panel.tab == _extraction_tab_stash)
 		return extraction_panel.view.count + 4 + 2 * extraction_panel.view.overshields_enabled;
 	if (extraction_panel.tab == _extraction_tab_loadout) return extraction_panel.view.count;
-	if (extraction_panel.tab == _extraction_tab_evac) return 2;
+	if (extraction_panel.tab == _extraction_tab_evac) return extraction_panel.view.ride_label[0] ? 3 : 2;
 	if (extraction_panel.tab == _extraction_tab_squad) return extraction_panel.view.squad_count;
 	if (extraction_panel.tab == _extraction_tab_store) return extraction_panel_supply_rows() + extraction_panel.sale_count;
 	return 0;
@@ -381,7 +381,8 @@ static void extraction_panel_choose(void)
 	else if (extraction_panel.tab == _extraction_tab_squad)
 		extraction_panel_apply(_extraction_terminal_squad, extraction_panel.view.squads[row], NONE);
 	else if (extraction_panel.tab == _extraction_tab_evac)
-		extraction_panel_apply(_extraction_terminal_field_evac, row, NONE);
+		extraction_panel_apply(row == 2 ? (extraction_panel.view.ride_booked ?
+			_extraction_terminal_cancel_ride : _extraction_terminal_book_ride) : _extraction_terminal_field_evac, row, NONE);
 	else if (extraction_panel_shows_carried())
 	{
 		struct extraction_carried_view const *carried = &extraction_panel.view.carried;
@@ -644,8 +645,8 @@ static void extraction_panel_render(void)
 		}
 		else if (extraction_panel.tab == _extraction_tab_evac)
 		{
-			char const *reason = row ? view->field_ground_reason : view->field_air_reason;
-			label = row ? "Request ground evacuation" : "Call emergency aircraft";
+			char const *reason = row == 2 ? NULL : row ? view->field_ground_reason : view->field_air_reason;
+			label = row == 2 ? view->ride_label : row ? "Request ground evacuation" : "Call emergency aircraft";
 			available = reason == NULL;
 			if (reason) snprintf(details, sizeof(details), "%s", reason);
 		}

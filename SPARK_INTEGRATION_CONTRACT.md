@@ -700,18 +700,42 @@ settlement remain separate transactions. Guests and split-screen
 players open the host-owned Field Kit through the same chord. Action
 moves to the next item, Reload/Light + Action selects, and Crouch +
 Action closes. Cargo orders show prices and require confirmation.
-Passenger travel needs authored route receipts and a runtime fare
-transaction.
+#### Optional paid insertion on a faction route
 
-For paid Pelican rides, export a reachable pickup, named destination
-and native landed, boarded, arrived and abort signals. Retain stock
-seat and control rules. Use the existing Extraction player credit and
-host order ownership for a quoted fare. A booking needs to reject
-insufficient funds, avoid double charges on repeated Use, and resolve
-a cancellation or failed pickup without a second fare. Supply drops
-and emergency evacuation keep their existing contract. Set the pilot
-route and fare on the private candidate before integrated playtesting.
-No existing supply dispatch represents a passenger ride.
+For regional Extraction add `extraction.passenger_fares.v1` to the existing
+`requiredNativeFeatures` array and add this field to the matching mode.
+
+```json
+{
+  "extractionPassengerFares": [
+    {"faction":"unsc","destination":"West Ridge","price":37},
+    {"faction":"cov","destination":"East Ridge","price":15}
+  ]
+}
+```
+
+Specify one or two unique factions with exactly these three fields.
+Use 1-1000000 whole credits and 1-31 ASCII letters, digits, spaces,
+dots, underscores, apostrophes or hyphens. No leading space.
+Omitted factions retain free insertion. Omit both feature and table for
+legacy free travel. Check with `forerunner.exe --spark-check-map <map>`
+then verify live bindings. Each label describes the faction's single
+existing field destination. Changing it cannot move a stop or create a route.
+
+Bind the named Pelican or Spirit, distinct HQ return and field volumes,
+and boarded and landed groups. Keep the walk to the seat inside the HQ
+or return volume. Use existing hover markers and native flight scripts
+for airborne transfers. Author sufficient hull and seat clearance.
+
+After Deploy, stand on foot at HQ with no interaction target. Hold Reload
+or Light and press Action. In Field Kit choose Transport and book the
+displayed destination or continue by ground. Guests cycle to the quote
+with Action and select with the same opening chord. Each passenger books
+individually. The host reserves spending power until cancellation, failed
+pickup or occupied arrival. Cancel in the same menu before boarding.
+The first valid arrival in the booked aircraft charges the gear account
+once. An interruption before arrival requires no refund. Emergency return,
+ground calls and cargo keep their own rules. No exploration timer is added.
 
 #### Integrated wall-terminal playtest
 

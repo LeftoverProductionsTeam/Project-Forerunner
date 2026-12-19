@@ -138,6 +138,11 @@ struct extraction_run
 	byte gear_sale_id[GEAR_ID_BYTES];
 	long dropship;
 	short dropship_team;
+	/* A quote reserves spending room only. Nothing is debited before arrival. */
+	long booked_ship;
+	unsigned long booked_fare;
+	short booked_faction;
+	boolean ride_boarded;
 	short report_page, gear_page, start_kills, start_deaths, npc_kills;
 	short overshields, camouflage;
 	long overshield_body;
@@ -1159,6 +1164,8 @@ static void extraction_lose_run(struct extraction_run *run)
 {
 	/* An aircraft still waits on a connected passenger's unresolved loss. */
 	run->phase = _extraction_losing;
+	run->booked_fare = 0;
+	run->ride_boarded = FALSE;
 	run->activation_ticks = 0;
 	run->retry_tick = game_time_get();
 	extraction_report_stage(run, _gear_lost);
@@ -1846,6 +1853,17 @@ static void extraction_bind(void)
 			has_landing_binding && extraction.dropship_return_zones[faction] != NONE &&
 			extraction.dropship_boarding_groups[faction] != NONE,
 			&extraction.dropship_hover_home[faction])) unique = FALSE;
+		if (extraction.pools.fares[faction] && (!has_landing_binding ||
+			extraction.dropship_boarding_groups[faction] == NONE || extraction.dropship_zones[faction] == NONE ||
+			extraction.dropship_return_zones[faction] == NONE ||
+			extraction.dropship_return_zones[faction] == extraction.dropship_zones[faction]))
+		{
+			platform_log("Extraction passenger fare %d needs a named ship, distinct home and field zones, boarding and landing groups.", faction);
+			unique = FALSE;
+		}
+		else if (extraction.pools.fares[faction])
+			platform_log("Extraction passenger route %s to %s costs %lu credits on occupied arrival.",
+				faction ? "Spirit" : "Pelican", extraction.pools.destinations[faction], extraction.pools.fares[faction]);
 	}
 	deploy = extraction.deploy_name != NONE ? control_try_and_get(object_index_from_name_index(extraction.deploy_name)) : NULL;
 	activate = extraction.activate_name != NONE ? control_try_and_get(object_index_from_name_index(extraction.activate_name)) : NULL;
@@ -2231,6 +2249,11 @@ static char const *extraction_supply_report(struct extraction_run *run, char con
 	return status;
 }
 
+static boolean extraction_can_afford_supply(struct extraction_run const *run, unsigned long price)
+{
+	return run->gear.record.credits >= price && run->gear.record.credits - price >= run->booked_fare;
+}
+
 static void extraction_update_supply(void)
 {
 	short faction;
@@ -2268,7 +2291,7 @@ static void extraction_update_supply(void)
 		price = extraction_products(faction)[order->product].price;
 		payload = NONE;
 		/* The buyer may have deployed while the supply aircraft was inbound. */
-		if (gear_can_spend_credits(&run->gear, price))
+		if (extraction_can_afford_supply(run, price) && gear_can_spend_credits(&run->gear, price))
 			payload = extraction_supply_spawn(faction, order);
 		if (payload == NONE || !gear_spend_credits(&run->gear, price))
 		{
@@ -2305,7 +2328,8 @@ static char const *extraction_supply_action(struct extraction_run *run, short fa
 
 	if (!VALID_INDEX(product, extraction_product_count(faction))) return "Select a supply item.";
 	if (order->active || hs_runtime_port_scenario_boolean(flight->busy) != FALSE) return "A faction supply flight is busy.";
-	if (run->gear.record.credits < extraction_products(faction)[product].price) return "Insufficient credits.";
+	if (!extraction_can_afford_supply(run, extraction_products(faction)[product].price))
+		return run->booked_fare ? "Insufficient credits after your ride reservation." : "Insufficient credits.";
 	if (extraction_supply_definition(faction, (short)product) == NONE) return "This supply item is unavailable here.";
 	if (!hs_evaluate_by_name(flight->dispatch) || hs_runtime_port_scenario_boolean(flight->busy) != TRUE ||
 		extraction_supply_released(order) || device_group_get_value(order->aborted) >= 0.5f)
@@ -3787,6 +3811,8 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 	run->objectives_announced = FALSE;
 	run->unit = player->unit_index; run->local_player = player->local_player_index;
 	run->dropship = NONE;
+	run->booked_fare = 0;
+	run->ride_boarded = FALSE;
 	run->field_reached = FALSE;
 	run->field_exit_ready = FALSE;
 	run->field_exit_stable_ticks = 0;
@@ -3810,7 +3836,9 @@ static boolean extraction_deploy(struct extraction_run *run, struct player_datum
 			platform_log("extraction: squad %d operation %lu began; authored setup woken",
 				starting_squad + 1, extraction.squads[starting_squad].operation);
 	}
-	if (VALID_INDEX(faction, 2) && extraction.ground_calls[faction] != NONE &&
+	if (managed_transport && !extraction.survival && extraction.pools.fares[faction])
+		extraction_tell(run, "DEPLOYED | At HQ, hold Reload or Light + Action with no target. Book a ride in Transport or leave by ground.");
+	else if (VALID_INDEX(faction, 2) && extraction.ground_calls[faction] != NONE &&
 		(!managed_transport || extraction.survival))
 		extraction_tell(run, "DEPLOYED | Proceed on foot or by vehicle. Use your field evacuation terminal, then return to base to bank.");
 	else if (!extraction.survival && VALID_INDEX(faction, 2) && extraction.dropship_names[faction] != NONE)
@@ -3914,6 +3942,8 @@ static boolean extraction_begin_activation(struct extraction_run *run, struct pl
 {
 	if (run->phase != _extraction_deployed || !extraction_call_owner_current(run, player)) return FALSE;
 
+	run->booked_fare = 0;
+	run->ride_boarded = FALSE;
 	run->field_reached = TRUE;
 	run->ground_evacuation = ground;
 	run->phase = _extraction_activating;
@@ -4086,11 +4116,43 @@ static char const *extraction_field_route(struct extraction_run const *run, stru
 	boolean ground, long *call);
 static boolean extraction_control_use(long control_index, long unit_index, boolean field_binding);
 
+static boolean extraction_transport_arrival_ready(short faction, long vehicle_index);
+
+static boolean extraction_ride_offered(struct extraction_run const *run, struct player_datum const *player)
+{
+	short faction = extraction_faction((short)player->team_index);
+	return VALID_INDEX(faction, 2) && extraction.pools.fares[faction] && !extraction.survival &&
+		run->phase == _extraction_deployed && !run->field_reached &&
+		(extraction_in_faction_hub(faction, player->unit_index) ||
+		 extraction_transport_at_return(faction, player->unit_index));
+}
+
+static void extraction_ride_label(struct extraction_run const *run, short faction, char *label, unsigned long size)
+{
+	snprintf(label, size, "%s %s to %s | %lu cr", run->booked_fare ? "Cancel" : "Book",
+		faction ? "Spirit" : "Pelican", extraction.pools.destinations[faction], extraction.pools.fares[faction]);
+}
+
+static boolean extraction_ride_hull_live(long ship)
+{
+	struct unit_datum const *hull = ship == NONE ? NULL : object_try_and_get_and_verify_type(ship, _object_mask_vehicle);
+	return hull && hull->object.body_vitality > 0.0f && !TEST_FLAG(hull->object.damage_flags, _object_dead_bit) &&
+		!extraction_unit_pending_death(hull);
+}
+
+static boolean extraction_ride_ticket(struct extraction_run const *run, short faction, long ship)
+{
+	return run->booked_fare && run->booked_ship == ship && run->booked_faction == faction &&
+		VALID_INDEX(faction, 2) && extraction_ride_hull_live(ship) &&
+		run->booked_fare == extraction.pools.fares[faction] && run->gear.record.credits >= run->booked_fare;
+}
+
 static boolean extraction_field_player_ready(struct extraction_run const *run, struct player_datum const *player)
 {
 	struct unit_datum const *unit;
 	if ((run->phase != _extraction_deployed && run->phase != _extraction_activating && run->phase != _extraction_ready) ||
-		!extraction_call_owner_current(run, player) || extraction_at_hub(player->unit_index)) return FALSE;
+		!extraction_call_owner_current(run, player) ||
+		(extraction_at_hub(player->unit_index) && !extraction_ride_offered(run, player))) return FALSE;
 	unit = object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
 	return unit && unit->unit.player_index == run->player && unit->object.parent_object_index == NONE &&
 		extraction_faction((short)player->team_index) != NONE &&
@@ -4125,7 +4187,11 @@ static char const *extraction_field_objective(struct extraction_run const *run)
 			"Go to pickup. Board when the dropship lands.";
 	}
 	if (run->phase == _extraction_activating) return "Stay in the call zone until evacuation is ready.";
-	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE)
+	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.pools.fares[faction] &&
+		!run->booked_fare && player && extraction_in_faction_hub(faction, player->unit_index))
+		return "Choose Transport to book a ride or leave by ground.";
+	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE &&
+		(!extraction.pools.fares[faction] || run->booked_fare))
 		return faction ? "Board a Spirit passenger seat to reach the mission area." :
 			"Board a Pelican passenger seat to reach the mission area.";
 	if (extraction_squad_objectives_ready(run))
@@ -4197,7 +4263,7 @@ static void extraction_terminal_wallet_view(struct extraction_run *run, struct e
 	short faction = player ? extraction_faction((short)player->team_index) : NONE;
 	struct extraction_supply_order const *order =
 		VALID_INDEX(faction, NUMBEROF(extraction_supply_orders)) ? &extraction_supply_orders[faction] : NULL;
-	view->credits = run->gear.record.credits;
+	view->credits = run->gear.record.credits - MIN(run->gear.record.credits, run->booked_fare);
 	view->supply_available = order && order->enabled;
 	view->supply_status = view->supply_available ? run->supply_status : NULL;
 	view->supply_pending = view->supply_available && order->active;
@@ -4220,6 +4286,10 @@ static void extraction_terminal_field_status(struct extraction_run const *run, s
 	view->field_ground_reason = extraction_field_route(run, player, TRUE, NULL);
 	view->field_air_reason = extraction_field_route(run, player, FALSE, NULL);
 	view->field_objective = extraction_field_objective(run);
+	view->ride_label[0] = 0;
+	view->ride_booked = run->booked_fare != 0;
+	if (extraction_ride_offered(run, player))
+		extraction_ride_label(run, extraction_faction((short)player->team_index), view->ride_label, sizeof(view->ride_label));
 }
 
 boolean extraction_terminal_read_wallet(long player, long unit, long control, struct extraction_terminal_view *view)
@@ -4311,6 +4381,32 @@ static char const *extraction_apply_field_action(struct extraction_run *run, str
 	if (action == _extraction_terminal_supply_buy || action == _extraction_terminal_supply_cancel)
 		return extraction_supply_action(run, extraction_faction((short)player->team_index),
 			action == _extraction_terminal_supply_cancel, index);
+	if (action == _extraction_terminal_book_ride || action == _extraction_terminal_cancel_ride)
+	{
+		short faction = extraction_faction((short)player->team_index);
+		long ship;
+		unsigned long fare;
+		if (!extraction_ride_offered(run, player)) return "Book at your faction HQ after Deploy.";
+		fare = extraction.pools.fares[faction];
+		if (action == _extraction_terminal_cancel_ride)
+		{
+			run->booked_fare = 0;
+			run->ride_boarded = FALSE;
+			return "Ride cancelled. No charge.";
+		}
+		if (run->booked_fare) return "Ride already booked.";
+		if (extraction.dropship_names[faction] == NONE) return "No passenger aircraft.";
+		ship = object_index_from_name_index(extraction.dropship_names[faction]);
+		if (!extraction_ride_hull_live(ship) ||
+			!extraction_transport_at_return(faction, ship) || extraction_transport_at_field(faction, ship) ||
+			!extraction_transport_arrival_ready(faction, ship)) return "Wait for your aircraft at HQ. No charge.";
+		if (!gear_can_spend_credits(&run->gear, fare)) return "Insufficient available credits.";
+		run->booked_fare = fare;
+		run->booked_ship = ship;
+		run->booked_faction = faction;
+		run->ride_boarded = FALSE;
+		return faction ? "Spirit booked. Board at HQ. Pay on arrival." : "Pelican booked. Board at HQ. Pay on arrival.";
+	}
 	if (action == _extraction_terminal_field_weapon)
 	{
 		struct unit_datum *body = unit_get(unit);
@@ -4630,6 +4726,7 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 	if (!extraction_squad_objectives_ready(run))
 	{
 		if (!ground && run->phase == _extraction_deployed && !run->field_reached && VALID_INDEX(faction, 2) &&
+			(!extraction.pools.fares[faction] || run->booked_fare) &&
 			extraction.dropship_names[faction] != NONE && extraction.dropship_boarding_groups[faction] != NONE)
 			extraction_tell(run, faction ? "INSERTION PENDING | Board the Spirit at your base and ride to the field." :
 				"INSERTION PENDING | Board the Pelican at your base and ride to the field.");
@@ -4790,7 +4887,7 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 		return;
 	}
 	extraction_carried_read(run, player->unit_index, &carried);
-	first_supply = carried.count + 7;
+	first_supply = carried.count + 7 + (extraction_ride_offered(run, player) ? 1 : 0);
 	last = first_supply + (supplies ? extraction_product_count(faction) + 1 : 0);
 	if (opening)
 	{
@@ -4832,6 +4929,11 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 			snprintf(label, sizeof(label), "Activate %s | %d carried", entry == 2 ? "overshield" : "camouflage",
 				entry == 2 ? carried.overshields : carried.camouflage);
 		}
+		else if (entry == 6)
+		{
+			action = run->booked_fare ? _extraction_terminal_cancel_ride : _extraction_terminal_book_ride;
+			extraction_ride_label(run, faction, label, sizeof(label));
+		}
 		else
 		{
 			char const *reason = extraction_field_route(run, player, entry != 4, NULL);
@@ -4846,7 +4948,8 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 		struct extraction_supply_product const *product = &extraction_products(faction)[row - first_supply];
 		action = _extraction_terminal_supply_buy;
 		item = row - first_supply;
-		snprintf(label, sizeof(label), "Order %.32s | %lu credits (%lu available)", product->label, product->price, run->gear.record.credits);
+		snprintf(label, sizeof(label), "Order %.32s | %lu credits (%lu available)", product->label, product->price,
+			run->gear.record.credits - MIN(run->gear.record.credits, run->booked_fare));
 	}
 	else
 	{
@@ -5073,7 +5176,9 @@ boolean extraction_transport_can_board(long unit_index, long vehicle_index, shor
 	if (run->player != unit->unit.player_index || run->unit != unit_index || !run->gear.opened ||
 		run->gear.pending || run->gear.record.phase != _gear_deployed) return FALSE;
 	if (extraction_transport_at_return(faction, vehicle_index))
-		return run->phase == _extraction_deployed;
+		return run->phase == _extraction_deployed && (!extraction.pools.fares[faction] ||
+			(!run->field_reached && extraction_ride_ticket(run, faction, vehicle_index) &&
+				extraction_call_owner_current(run, player)));
 	return run->phase == _extraction_ready && extraction_transport_at_field(faction, vehicle_index) &&
 		extraction_squad_objectives_ready(run);
 }
@@ -5158,6 +5263,34 @@ wchar_t const *extraction_transport_passenger_prompt(struct unit_datum const *pa
 	return L"Press %action to disembark";
 }
 
+/* Consume an occupied arrival once, including an exit started between
+ * simulation samples. A booking alone never changes the persistent wallet. */
+static void extraction_ride_arrived(struct extraction_run *run, short faction, long ship)
+{
+	struct player_datum const *player;
+	struct unit_datum const *passenger;
+	unsigned long fare = run->booked_fare;
+	char message[96];
+	if (!fare || !run->ride_boarded || !extraction_ride_ticket(run, faction, ship)) return;
+	player = player_try_and_get(run->player);
+	if (!player || extraction_faction((short)player->team_index) != faction ||
+		!extraction_call_owner_current(run, player) || extraction_medical_incapacitated(run->unit)) return;
+	passenger = unit_try_and_get(run->unit);
+	if (!passenger || passenger->unit.player_index != run->player || player->unit_index != run->unit ||
+		!(passenger->object.body_vitality > 0.0f) || TEST_FLAG(passenger->object.damage_flags, _object_dead_bit) ||
+		extraction_unit_pending_death(passenger) || extraction_player_dropship(passenger) != ship) return;
+	run->booked_fare = 0;
+	run->ride_boarded = FALSE;
+	if (!gear_spend_credits(&run->gear, fare))
+	{
+		extraction_tell(run, "Fare could not be saved. No charge.");
+		return;
+	}
+	snprintf(message, sizeof(message), "ARRIVED | %s | Paid %lu cr. Balance %lu cr.",
+		extraction.pools.destinations[faction], fare, run->gear.record.credits);
+	extraction_tell(run, message);
+}
+
 void extraction_transport_seat_transition_started(struct unit_datum const *passenger)
 {
 	long ship = passenger->object.parent_object_index;
@@ -5173,7 +5306,10 @@ void extraction_transport_seat_transition_started(struct unit_datum const *passe
 		if (run->player == passenger->unit.player_index && run->phase == _extraction_deployed &&
 			!run->field_exit_notice_sent && extraction_player_dropship(passenger) == ship &&
 			extraction_transport_at_field(faction, ship) && extraction_transport_arrival_ready(faction, ship))
+		{
+			extraction_ride_arrived(run, faction, ship);
 			run->field_exit_notice_pending = TRUE;
+		}
 	}
 	/* Invalidate the attached craft even if its rider or hull lost eligibility
 	 * before a forced exit. HaloScript can read the group again this tick. */
@@ -5478,6 +5614,26 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 		boolean exit_ready = at_field && unit->unit.parent_seat_index != NONE &&
 			!exiting && !unit_animation_busy(&unit->unit.animation);
 
+		if (run->booked_fare)
+		{
+			if (ship != NONE && extraction_ride_ticket(run, faction, ship))
+			{
+				if (!at_field && extraction_transport_at_return(faction, ship) &&
+					unit->unit.animation.state != _unit_state_entering_seat && !exiting)
+					run->ride_boarded = TRUE;
+				if (at_field) extraction_ride_arrived(run, faction, ship);
+			}
+			else if (run->ride_boarded || faction != run->booked_faction ||
+				!extraction_ride_offered(run, player) ||
+				!extraction_ride_hull_live(run->booked_ship) ||
+				object_index_from_name_index(extraction.dropship_names[faction]) != run->booked_ship ||
+				!extraction_transport_at_return(faction, run->booked_ship))
+			{
+				run->booked_fare = 0;
+				run->ride_boarded = FALSE;
+				extraction_tell(run, "Passenger booking released. No charge.");
+			}
+		}
 		if (at_field) run->field_reached = TRUE;
 		/* Pavement contact can briefly enter and leave the native exit gate.
 		 * Delay the durable notice, leaving native egress and its live prompt immediate. */
@@ -5604,6 +5760,8 @@ static boolean extraction_transport_crew_ready(short faction, long ship)
 		/* A previous or newly ineligible passenger must physically disembark
 		 * before this hull can carry a new crew out of the pad. */
 		if (run->phase != (at_lz ? _extraction_ready : _extraction_deployed)) return FALSE;
+		if (at_hub && extraction.pools.fares[faction] &&
+			(!run->ride_boarded || !extraction_ride_ticket(run, faction, ship))) return FALSE;
 		/* Preserve the native seat-admission requirements until departure.
 		 * A still-attached rider with stale ownership cannot release a crew. */
 		if (extraction_player_dropship(unit) != ship || extraction_faction((short)player->team_index) != faction ||
@@ -5633,6 +5791,8 @@ static boolean extraction_transport_crew_ready(short faction, long ship)
 		if (!legacy_crew && (!VALID_INDEX(run->squad, NUMBEROF(extraction.squads)) || !(crew_squads & FLAG(run->squad)) ||
 			run->squad_operation != extraction.squads[run->squad].operation)) continue;
 		if (at_lz && run->phase == _extraction_activating) return FALSE;
+		/* Only booked squad members participate in a paid departure. */
+		if (at_hub && extraction.pools.fares[faction] && !extraction_ride_ticket(run, faction, ship)) continue;
 		/* A deployed teammate may approach a seat outside the hub volume.
 		 * Only actual field arrival releases a run from the insertion crew. */
 		if (at_lz ? run->phase != _extraction_ready :
@@ -5874,6 +6034,7 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 			 * Field guidance starts after arrival and disembarkation. */
 			if (extraction.dropship_boarding_groups[faction] != NONE &&
 				extraction.dropship_names[faction] != NONE &&
+				(!extraction.pools.fares[faction] || run->booked_fare || unit->object.parent_object_index != NONE) &&
 				(!run->field_reached || (unit->object.parent_object_index != NONE &&
 				 unit->object.parent_object_index == object_index_from_name_index(extraction.dropship_names[faction]))))
 				break;
