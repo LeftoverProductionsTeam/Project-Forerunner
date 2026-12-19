@@ -146,6 +146,71 @@ int main(void) {
 ''')
 
 
+def test_survival_score_setup(tmp_path):
+    import xml.etree.ElementTree as ET
+    menus = ROOT / 'port/assets/menus/ce'
+    widgets = ET.parse(menus / 'main_menu.settings_select.multiplayer_setup.player_options_edit.xml')
+    rows = next(w for w in widgets.getroot().iter('widget') if w.get('name').endswith('/player_options_menu'))
+    assert rows.findall('child')[-2].get('widget').endswith('/slayer_edit/op_kills_to_win')
+    strings = {s.get('name').split('/')[-1]: [i.get('text') for i in s]
+               for s in ET.parse(menus / 'strings.xml').getroot().iter('strings')}
+    values = strings['var_kills_to_win']
+    assert len(values) == 11
+    assert strings['cap_player_options'][37:] == [f'Reach {v} kills to win Survival.' for v in values]
+    source = (ROOT / 'port/linux/game/menu_functions.c').read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+enum { game_engine_slayer=2, _ui_map_mode_survival=3, _option_setting=4 };
+struct widget_instance { char *name; int type,visible,vertical_offset;
+ struct widget_instance *child,*next; struct { struct { short selected_index; } list; } parameters; };
+struct game_variant { int game_engine_index,score; } v={2,15};
+struct game_variant_options { int unused; } opts;
+struct gametype_option { char *spinner; int kind,count,values[11]; } score={"kills_to_win_spinner",1,11,{''' +
+          ','.join(values) + r'''}};
+struct { int setup; } gametype_edit={1};
+int forerunner_map_mode=3;
+#define PIN(i,a,b) (i)
+#define edit_variant() (&v)
+#define edit_options() (&opts)
+#define visible_set(r,x) ((r)->visible=(x))
+#define gametype_option_named(n) (&score)
+#define text_chat_locked(o) 0
+#define TEXT_CHAT_OFF 0
+#define gametype_option_setting_index(o) 0
+#define gametype_option_setting_write(o,i) 1
+#define platform_log(...) ((void)0)
+#define gametype_option_value(o,v,x) ((v)->score)
+#define gametype_option_value_set(o,i,v,x) ((v)->score=(i))
+''' + function(source,'gametype_option_index') + function(source,'gametype_options_each') + r'''
+int main(void) {
+ struct widget_instance spinner={"kills_to_win_spinner",2},row={"op_kills_to_win",0,0,0,&spinner},
+ list={"player_options_menu",0,0,0,&row};
+ int i;
+ gametype_options_each(&list,0);
+ assert(row.visible && spinner.parameters.list.selected_index==2);
+ for(i=0;i<11;i++){
+  spinner.parameters.list.selected_index=i;
+  gametype_options_each(&list,1);
+  assert(v.score==score.values[i]);
+  spinner.parameters.list.selected_index=-1;
+  gametype_options_each(&list,0);
+  assert(spinner.parameters.list.selected_index==i);
+ }
+ forerunner_map_mode=0;
+ spinner.parameters.list.selected_index=0;
+ gametype_options_each(&list,0);
+ gametype_options_each(&list,1);
+ assert(!row.visible && v.score==500);
+ list.name="slayer_options_menu";
+ gametype_options_each(&list,1);
+ assert(v.score==5);
+ return 0;
+}
+''')
+
+
 def test_pending_visibility_spacing_and_focus(tmp_path):
     # (port, this fork: the row is in one of ChupathingyCE's nested lists, whose rows views_show shows each frame
     # before the row's own show; it moves the rows after it up to the next view's mark by its own spacing, and

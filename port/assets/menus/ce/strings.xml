@@ -587,6 +587,17 @@
 		<string text="For everyone, shields light their surroundings,\nand the overshield rises and stays lit."/>
 		<string text="For everyone, Light Show's shield glow, and the\novershield rising and staying lit."/>
 		<string text="Not synced: each player sees the shield effects\nof their own Video Setup settings."/>
+		<string text="Reach 5 kills to win Survival."/>
+		<string text="Reach 10 kills to win Survival."/>
+		<string text="Reach 15 kills to win Survival."/>
+		<string text="Reach 25 kills to win Survival."/>
+		<string text="Reach 50 kills to win Survival."/>
+		<string text="Reach 75 kills to win Survival."/>
+		<string text="Reach 100 kills to win Survival."/>
+		<string text="Reach 150 kills to win Survival."/>
+		<string text="Reach 200 kills to win Survival."/>
+		<string text="Reach 250 kills to win Survival."/>
+		<string text="Reach 500 kills to win Survival."/>
 	</strings>
 	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/player_options_labels" map="ui\shell\main_menu\settings_select\multiplayer_setup\player_options_edit\player_options_labels">
 		<string text="NUMBER OF LIVES:" map="0"/>

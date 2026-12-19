@@ -1956,6 +1956,19 @@ boolean ai_standard_zombie(long variant)
 		"mgm\\fonzie\\sparky\\tags\\zombies\\zombie");
 }
 
+/* Actor variant paths in the restored forest cache. They differ from
+ * the biped paths. Keep this classification separate from the Standard
+ * emitter and its pursuit orders so mounted variants retain their seats. */
+boolean ai_survival_carrier_variant(long variant)
+{
+	char const *name;
+	if (variant == NONE) return FALSE;
+	name = tag_get_name(variant);
+	return !csstrcasecmp(name, "mgm\\fonzie\\sparky\\tags\\zombies\\evolved zombie orig") ||
+		!csstrcasecmp(name, "mgm\\fonzie\\sparky\\tags\\alpha zombieorigshot") ||
+		!csstrcasecmp(name, "mgm\\fonzie\\sparky\\tags\\alpha zombieorig");
+}
+
 /* The opening wave may precede the first living player. Reacquire
  * targets without respawning units or changing encounter orders. */
 static void ai_update_zombie_pursuit(void)

@@ -7354,8 +7354,12 @@ static void unit_credit_survival_kill(struct unit_datum const *unit, long player
 	/* Keep the restored forest rule. Custom Survival/Slayer scripts may
 	 * also opt in their hostile encounter actors and carrier children.
 	 * A Standard kill matching both paths must still score only once. */
-	if (!(actor->meta.encounterless && actor->meta.force_active &&
-		ai_standard_zombie(actor->meta.variant_definition_index)) &&
+	/* Carrier passengers are placed by Halo without the Standard drop's
+	 * forced wake. A seat or a force-active flag is not a kill requirement. */
+	if (!(actor->meta.encounterless &&
+		((actor->meta.force_active && ai_standard_zombie(actor->meta.variant_definition_index)) ||
+		 (unit->object.type == _object_type_biped && game_modes_mode() == _game_mode_none &&
+		  ai_survival_carrier_variant(actor->meta.variant_definition_index)))) &&
 		(unit->object.type != _object_type_biped || game_modes_mode() != _game_mode_none ||
 		 hs_find_script_by_name("gs_survival_score") == NONE))
 		return;

@@ -132,6 +132,21 @@ static boolean custom_score;
 static short mode_override;
 static short game_modes_mode(void) {return mode_override;}
 static short hs_find_script_by_name(char const *name) {return custom_score&&!strcmp(name,"gs_survival_score")?0:NONE;}
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
+#define csstrcasecmp strcasecmp
+#endif
+static char const *tag_get_name(long id) {
+ switch(id) {
+ case 12:return "mgm\\fonzie\\sparky\\tags\\zombies\\evolved zombie orig";
+ case 13:return "mgm\\fonzie\\sparky\\tags\\alpha zombieorigshot";
+ case 14:return "mgm\\fonzie\\sparky\\tags\\alpha zombieorig";
+ case 15:return "mgm\\fonzie\\sparky\\tags\\zombies\\alpha zombieorig";
+ default:return "unrelated\\zombie";
+ }
+}
 #include "survival.inc"
 static boolean network_coop_active(void) { return fixture_coop; }
 static char const *coop_enemies_authored_round(void) { return fixture_authored ? "gs_firefight" : NULL; }
@@ -355,6 +370,18 @@ int main(int argc,char **argv) {
   mode_override=1;unit_credit_survival_kill(&self,owners[1]);mode_override=0;
   custom_score=FALSE;unit_credit_survival_kill(&self,owners[1]);
   CHECK(score==3&&players[1].statistics.kills[0]==3,"unapproved custom credit");
+  actor.meta.variant_definition_index=12;
+  unit_credit_survival_kill(&self,owners[1]);
+  actor.meta.encounterless=TRUE;
+  mode_override=1;unit_credit_survival_kill(&self,owners[1]);mode_override=0;
+  actor.meta.variant_definition_index=15;unit_credit_survival_kill(&self,owners[1]);
+  CHECK(score==3,"scripted encounter, other mode or similar biped received credit");
+  for(long id=12;id<=14;id++) {
+   actor.meta.variant_definition_index=id;
+   custom_score=id==14;
+   unit_credit_survival_kill(&self,owners[1]);
+   CHECK(score==id-8&&players[1].statistics.kills[0]==score,"carrier kill missing or doubled");
+  }
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"selection")){

@@ -11702,12 +11702,30 @@ static void gametype_options_each(struct widget_instance *list, boolean save)
 	struct game_variant_options *options = edit_options();
 	struct widget_instance *row;
 
+	boolean players = !strcmp(list->name, "player_options_menu");
+	short y = 73;
+	boolean survival = players && gametype_edit.setup && forerunner_map_mode == _ui_map_mode_survival &&
+		variant && variant->game_engine_index == game_engine_slayer;
+
 	if (!variant || !options)
 		return;
 	for (row = list->child; row; row = row->next)
 	{
 		struct widget_instance *spinner;
 
+		/* Survival locks the gametype picker. Reuse Slayer's score row
+		 * here without writing a hidden score into any other variant. */
+		if (players && !strcmp(row->name, "op_kills_to_win"))
+		{
+			visible_set(row, survival);
+			if (!survival)
+				continue;
+		}
+		if (!save && survival && !strncmp(row->name, "op_", 3))
+		{
+			row->vertical_offset = y;
+			y += 24;
+		}
 		for (spinner = row->child; spinner; spinner = spinner->next)
 		{
 			/* (a spinner: its label's name, cut to 31 characters, can be

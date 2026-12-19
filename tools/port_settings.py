@@ -1719,7 +1719,8 @@ STRING_INSERTS = {
     f"{PLAYLIST_EDIT}/playlist_edit_list_extended_dsc_text": [(8, [
         "Choose the rules of OpenCE's\\ngametypes: SWAT, Infection,\\nGun Game and Hardcore.\\nThis gametype:"])],
     f"{PLAYER_EDIT}/player_options_labels": [(8, ["AIM ASSIST:", "SHIELD EFFECTS:"])],
-    f"{PLAYER_EDIT}/cap_player_options": [(28, AIM_ASSIST_HELP + SHIELD_EFFECTS_HELP)],
+    f"{PLAYER_EDIT}/cap_player_options": [(28, AIM_ASSIST_HELP + SHIELD_EFFECTS_HELP + [
+        f"Reach {kills} kills to win Survival." for kills in (5, 10, 15, 25, 50, 75, 100, 150, 200, 250, 500)])],
     # (Teamplay Options' voice chat and vote kick rows, after its own:
     # TEAMPLAY_ROWS)
     f"{TEAMPLAY_EDIT}/teamplay_options_labels": [(3, [label for _, label, *_ in TEAMPLAY_EXTRA_ROWS])],
@@ -1868,7 +1869,8 @@ WIDGET_PATCHES = {
     f"{PLAYER_EDIT}/player_options_menu": {"insert_before": {
         f"{PLAYER_EDIT}/player_button_bar": [
             f'<child widget="{PLAYER_EDIT}/op_aim_assist" x="54" y="289"/>',
-            f'<child widget="{PLAYER_EDIT}/op_shield_effects" x="54" y="316"/>']}},
+            f'<child widget="{PLAYER_EDIT}/op_shield_effects" x="54" y="316"/>',
+            f'<child widget="{SLAYER_EDIT}/op_kills_to_win" x="54" y="316"/>']}},
     # (its rows 27 apart, not 30, so that ten fit above the help, which keeps
     # the three lines some have: ce_menus.py's CHILD_OFFSETS)
     f"{PLAYER_EDIT}/player_options_help": {"set": {"top": 345, "height": 60}},

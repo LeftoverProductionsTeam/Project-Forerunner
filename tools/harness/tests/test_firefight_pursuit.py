@@ -35,7 +35,8 @@ def generated(fault=None):
     return (('types.inc', types + '\n#define FIREFIGHT_MAX_TRACKED_ENEMIES ' +
              str(constant(source, 'FIREFIGHT_MAX_TRACKED_ENEMIES'))),
             ('drop.inc', function(read('source/ai/ai.c'), 'ai_update_zombie_pursuit')),
-            ('survival.inc', function(read('source/units/units.c'), 'unit_credit_survival_kill')),
+            ('survival.inc', function(read('source/ai/ai.c'), 'ai_survival_carrier_variant') + '\n' +
+             function(read('source/units/units.c'), 'unit_credit_survival_kill')),
             ('director.inc', source[source.index('enum\n{\n\tff_generator_lost'):source.index('/* whether this game has extra enemies')]),
             ('under_test.inc', code), ('children.inc', children),
             ('extra_policy.inc', function(source, 'coop_enemies_on')),
