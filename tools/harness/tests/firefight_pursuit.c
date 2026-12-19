@@ -238,11 +238,17 @@ static void child_kill(long unit,long owner) {
 static int native_children(char const *name) {
  long child=child_handles[31],retired;char status[128];short slot=5;
  if(!strcmp(name,"append"))firefight.unit_count=2;
- if(!strcmp(name,"reclaim")||!strcmp(name,"pending")||!strcmp(name,"invalid")||!strcmp(name,"repeated")||
+ if(!strcmp(name,"reclaim")||!strcmp(name,"seated")||!strcmp(name,"pending")||!strcmp(name,"invalid")||!strcmp(name,"repeated")||
     !strcmp(name,"partial")||!strcmp(name,"collected"))
   child_kill(firefight.units[slot],owners[0]);
  retired=firefight.units[slot];
  if(!strcmp(name,"collected"))child_handles[slot-1]+=0x10000; /* same slot, new salted body */
+ if(!strcmp(name,"seated")){
+  firefight.drop[1].phase=ff_inbound;
+  unit_get(retired)->object.parent_object_index=firefight.drop[1].ship=0x30001;
+  CHECK(!firefight_slot_available(slot),"airborne casualty released before disembarking");
+  slot=9;child_kill(firefight.units[slot],owners[0]);retired=firefight.units[slot];
+ }
  if(!strcmp(name,"pending")) {
   unit_get(retired)->definition_index=1;
   slot=9;child_kill(firefight.units[slot],owners[0]);retired=firefight.units[slot];
@@ -278,6 +284,12 @@ static int native_children(char const *name) {
   return 0;
  }
  if(strcmp(name,"append"))CHECK(!coop_enemies_firefight_tracks_unit(retired),"completed corpse remained tracked");
+ if(!strcmp(name,"seated")){
+  CHECK(firefight.units[5]!=child&&firefight.killed[5],"child displaced a passenger");
+  unit_get(firefight.units[5])->object.parent_object_index=NONE;
+  CHECK(firefight_slot_available(5),"disembarked casualty kept a slot");
+  return 0;
+ }
  if(!strcmp(name,"pending"))CHECK(firefight.units[5]!=child&&firefight.killed[5],"a carrier with an unfinished burst was displaced");
  if(!strcmp(name,"repeated")) {
   for(int i=32;i<96;i++) {

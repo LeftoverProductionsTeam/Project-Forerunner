@@ -27,7 +27,7 @@ def generated(fault=None):
     types += '\n' + source[source.index('static char const *const firefight_flights'):source.index('static short firefight_flight_faction')]
     code = function(source, 'firefight_pursue')
     children = '\n'.join(function(source, name) for name in (
-        'firefight_spawn_pending', 'coop_enemies_firefight_tracks_unit',
+        'firefight_spawn_pending', 'firefight_slot_available', 'coop_enemies_firefight_tracks_unit',
         'coop_enemies_firefight_track_spawned_unit', 'coop_enemies_firefight_enemy_damaged',
         'coop_enemies_firefight_enemy_died', 'coop_enemies_firefight_spawn_finished',
         'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_flight_faction', 'firefight_airlift_available', 'firefight_player_positions', 'firefight_flood_clear', 'firefight_drop_tick', 'firefight_dispatch'))
@@ -67,7 +67,7 @@ def test_ownership_negative_control():
     assert status == CHECK_FAILED, output
 
 
-@pytest.mark.parametrize('case', ['reclaim', 'pending', 'parent', 'full', 'invalid', 'append', 'repeated', 'partial', 'collected'])
+@pytest.mark.parametrize('case', ['reclaim', 'pending', 'seated', 'parent', 'full', 'invalid', 'append', 'repeated', 'partial', 'collected'])
 def test_native_children(case):
     status, output = run(build('firefight_pursuit', generated()), 'child-' + case)
     assert status == 0, output
@@ -76,8 +76,8 @@ def test_native_children(case):
 @pytest.mark.parametrize('before,after,case', [
     ('firefight.units[index] != parent_index && firefight.killed[index] &&',
      'firefight.killed[index] &&', 'parent'),
-    ('!firefight_spawn_pending((struct unit_datum *)object_try_and_get_and_verify_type(\n'
-     '\t\t\t\t\tfirefight.units[index], _object_mask_biped))', 'TRUE', 'pending'),
+    ('firefight_slot_available(index)', 'TRUE', 'pending'),
+    ('firefight_slot_available(index)', 'TRUE', 'seated'),
 ])
 def test_native_child_reuse_negative(before, after, case):
     status, output = run(build('firefight_pursuit', generated((before, after))), 'child-' + case)

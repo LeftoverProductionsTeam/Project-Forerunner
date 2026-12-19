@@ -363,6 +363,21 @@ static void firefight_wake_unit(long unit_index, long actor_index, short team)
 
 static boolean firefight_spawn_pending(struct unit_datum const *unit);
 
+/* A casualty still seated in our aircraft needs its roster entry until
+ * firefight_drop_tick releases it. The replacement may be a carrier child
+ * or an ordinary reinforcement, even during the same tick. */
+static boolean firefight_slot_available(short slot)
+{
+	struct unit_datum const *unit = object_try_and_get_and_verify_type(
+		firefight.units[slot], _object_mask_biped);
+	if (!unit) return TRUE;
+	if (unit->object.parent_object_index != NONE)
+		for (short i = 0; i < NUMBEROF(firefight.drop); ++i)
+			if (firefight.drop[i].phase && firefight.drop[i].ship == unit->object.parent_object_index)
+				return FALSE;
+	return !firefight_spawn_pending(unit);
+}
+
 boolean coop_enemies_firefight_tracks_unit(long unit_index)
 {
 	short index;
@@ -400,8 +415,7 @@ boolean coop_enemies_firefight_track_spawned_unit(long parent_index, long unit_i
 			including the partial-creation failure callback. Final-death credit
 			already belongs to a retired entry; its corpse stays with native GC. */
 			if (firefight.units[index] != parent_index && firefight.killed[index] &&
-				!firefight_spawn_pending((struct unit_datum *)object_try_and_get_and_verify_type(
-					firefight.units[index], _object_mask_biped))) break;
+				firefight_slot_available(index)) break;
 		}
 	}
 	if (!unit || index >= NUMBEROF(firefight.units) || unit->unit.player_index != NONE ||
@@ -1482,8 +1496,7 @@ static boolean firefight_dispatch(long now, short active)
 		if (slot == NUMBEROF(firefight.units))
 		{
 			for (slot = 0; slot < firefight.unit_count; slot++)
-				if (firefight.killed[slot] && !firefight_spawn_pending((struct unit_datum *)
-					object_try_and_get_and_verify_type(firefight.units[slot], _object_mask_biped))) break;
+				if (firefight.killed[slot] && firefight_slot_available(slot)) break;
 			if (slot == firefight.unit_count) break;
 		}
 		firefight.spawn_blocked = FALSE;
