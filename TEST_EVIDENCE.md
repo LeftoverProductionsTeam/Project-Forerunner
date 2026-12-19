@@ -1,5 +1,41 @@
 # Forerunner test evidence
 
+## Windows x64 8a3deb36b6 — first-use forest pipelines and tracked holsters
+
+Latest/forerunner.exe and Latest/halo.exe SHA-256
+01739f45e7605c997ba06f2a044979015ae3c8965fc3980cf50afcee5e6907d7.
+Updater checks loaded the three pinned packages and advanced simulation for
+each. Previous/halo.exe and Latest/config.toml hashes were unchanged.
+
+Same restored forest map, hardware, loopback topology, 60 FPS cap, inputs
+and timing windows as below. Both guests started with empty game caches.
+Match events varied and driver caches were left alone. Folders in playtest-data.
+
+| Folder | Map s | Entry ms | FPS | 1% low | P95 ms | P99 ms | Worst ms | Peak guest MiB | Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| za-recipes-839f3971-1797671196 | 55.51 | 35.97 | 60.00 | 56.77 | 16.68 | 17.12 | 20.78 | 1052.9 | 11–15 |
+| za-bundled-01739f45-1797671834 | 56.36 | 35.01 | 60.00 | 56.84 | 16.68 | 16.98 | 23.49 | 1030.0 | 14–15 |
+
+The first run supplied 55 programs and 83 graphics states. The canonical
+stock.keys writer renumbered the shared pixel table. All existing map sets
+compared equal after decoding. The new guest made all 55 programs in 0.2 s
+and submitted all 83 listed pipelines at load with zero local keys. Entry
+still included 25.2 ms present. From 5 s to end, P99 was 17.04 ms, max
+38.71 ms at 55.08 s (32.8 ms outside tick/render/throttle/present).
+No driver-cold speedup or general stall resolution established.
+
+Before, actor comparison failed on moving bodies e36000ed and e3760103
+after blast deaths, peak difference 3.225 units. The motion regression
+models a batch two ticks ahead and verifies normal resume and late arrival.
+The exact incoming packet timing was not captured. After, required-damage
+comparison passed 5,193 units across 115 snapshots, maximum 0.798 units,
+43 shared deaths. One match cannot establish rare drift is eliminated.
+
+25 OpenXR holster cases passed with checks for both eye passes, disabled
+desktop path, tracked side, authored sockets and paired suppression.
+Two Windows discovery checks passed. No physical fit or networked dual
+wielding claim.
+
 ## Rendered Radeon forest combat on 0eb0b5fae3
 
 The build copy matched Latest/forerunner.exe (839f3971, full SHA below).
