@@ -79,7 +79,7 @@ def generated(fault=None):
                     'forge_editable_children', 'forge_editable_copy_authorized', 'cheats_forge_keep_item', 'forge_editable_copy',
                     'forge_move_copy', 'forge_remember_transform', 'forge_commit_transform',
                     'forge_move_selected_copy', 'cheat_forge_move_selected', 'forge_settle_turned_vehicle',
-                    'forge_quarter_turn', 'forge_rotate_copy', 'cheat_forge_rotate_selected',
+                    'forge_yaw', 'forge_rotate_copy', 'cheat_forge_rotate_selected', 'cheat_forge_turn_selected',
                     'forge_restore_transform', 'cheat_forge_undo_move', 'cheat_forge_redo_move', 'forge_remove_copy',
                     'cheat_forge_undo', 'cheat_forge_remove_selected'))),
             ('rider_types.inc', enum_with(riders, 'MAXIMUM_KEPT_RIDERS =') + '\n' +

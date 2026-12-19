@@ -2159,6 +2159,25 @@ boolean network_recording_review_change(int direction)
 
 /* The SlipstreamCE Theater controls use discrete playback speeds and pause.
    Keep the camera's clock independent of the parked simulation. */
+void network_recording_review_cut(int direction)
+{
+	long index;
+	if (!review.count || !direction) return;
+	review.playing = FALSE;
+	index = (long)review.frame;
+	if (direction > 0)
+	{
+		while (index < review.count - 1 && !review.samples[++index].cut)
+			;
+	}
+	else
+	{
+		if (index && review.frame == index) index--;
+		while (index && !review.samples[index].cut) index--;
+	}
+	review.frame = index;
+}
+
 void network_recording_review_update(real seconds, boolean toggle, int step, int speed, int seek)
 {
 	if (!review.count)
@@ -2235,7 +2254,7 @@ void network_recording_review_draw(void)
 		ui_overlay_keyboard() ? "ALT + K: PLAY / PAUSE    ALT + ARROWS: STEP / SPEED" :
 		"A: PLAY / PAUSE    D-PAD: STEP / SPEED    LB/RB: CHANGE FILM");
 	ui_overlay_text(UI_FONT_MENU, 10, 320, 462, UI_ALIGN_CENTER, 0xB6D9F5FF,
-		ui_overlay_keyboard() ? "ALT + T: HIDE    ALT + P: CLOSE" : "X: HIDE    B: CLOSE");
+		ui_overlay_keyboard() ? "ALT + [ / ]: CUT    ALT + T: HIDE    ALT + P: CLOSE" : "X: HIDE    B: CLOSE");
 }
 
 boolean network_recording_review_click(short x, short y)

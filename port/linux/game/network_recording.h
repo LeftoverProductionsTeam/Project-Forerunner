@@ -44,6 +44,7 @@ void network_recording_review_close(void);
 boolean network_recording_review_change(int direction);
 void network_recording_review_draw(void);
 boolean network_recording_review_click(short x, short y);
+void network_recording_review_cut(int direction);
 void network_recording_review_update(real seconds, boolean toggle, int step, int speed, int seek);
 boolean network_recording_review_camera(struct render_camera *view);
 short network_recording_review_bsp(void);

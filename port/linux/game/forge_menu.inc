@@ -18,6 +18,7 @@ boolean pc_menu_forge_guest_placements_offered(void);
 boolean pc_menu_forge_physics_offered(void);
 boolean pc_menu_forge_action(char const *action);
 extern boolean terminal_command_running;
+void platform_text_field(int typing, int password);
 void halo_linux_forge_keys(int *tools, int *flight, int *vertical);
 
 enum
@@ -62,6 +63,9 @@ static struct forge_side_action
 	{ "ROTATE COPY 90 DEGREES", "port forge rotate" },
 	{ "CHANGE PHYSICS", "port forge cycle physics" },
 	{ "REMOVE SELECTED COPY", "port forge remove" },
+	{ "ROTATION STEP", NULL },
+	{ "TURN LEFT", NULL },
+	{ "TURN RIGHT", NULL },
 }, forge_side_layouts[] =
 {
 	{ "SAVE LAYOUT (.HMV)", "port forge save hmv" },
@@ -74,14 +78,16 @@ static struct forge_side_action
 	{ "UNDO EDIT", "port forge undo move" },
 	{ "REDO EDIT", "port forge redo move" },
 	{ "UNDO LAST COPY", "port forge undo" },
+	{ "PLACEMENT GRID", NULL },
 	{ "RETURN TO PLAYER", NULL },
 };
 
 static struct
 {
-	boolean open, confirming;
+	boolean open, confirming, searching;
+	char query[21];
 	short tab, row, first, category;
-	short counts[NUMBEROF(forge_side_categories)];
+	short counts[NUMBEROF(forge_side_categories)], matches;
 	long catalog[FORGE_CATALOG_LIMIT];
 	char const *message;
 	unsigned int held, repeat_held;
@@ -90,6 +96,8 @@ static struct
 	float tab_starts[NUMBER_OF_FORGE_SIDE_TABS], tab_ends[NUMBER_OF_FORGE_SIDE_TABS];
 } forge_side;
 
+static short const forge_side_angles[] = { 5, 15, 45, 90 };
+static short forge_side_angle;
 static boolean forge_side_requested;
 static boolean forge_wait_for_release;
 static boolean forge_side_f5_held;
@@ -103,10 +111,22 @@ boolean ui_widget_request_forge_browser(void)
 	return TRUE;
 }
 
+static void forge_side_end_search(void)
+{
+	if (forge_side.searching)
+	{
+		forge_side.searching = FALSE;
+		platform_text_field(FALSE, FALSE);
+		forge_side.held = ~(unsigned int)0;
+		forge_side.repeat_held = 0;
+	}
+}
+
 static void forge_side_close(void)
 {
 	if (forge_side.open)
 	{
+		forge_side_end_search();
 		forge_side.open = FALSE;
 		if (!guide_active())
 			platform_guide_capture(0);
@@ -116,6 +136,8 @@ static void forge_side_close(void)
 static void forge_side_reset_row(void)
 {
 	forge_side.row = forge_side.first = 0;
+	forge_side_end_search();
+	forge_side.query[0] = 0;
 	forge_side.category = NONE;
 	forge_side.confirming = FALSE;
 	forge_side.message = NULL;
@@ -153,9 +175,9 @@ static short forge_side_count(void)
 	switch (forge_side.tab)
 	{
 	case _forge_side_objects:
-		return forge_side.category == NONE ? NUMBEROF(forge_side_categories) : forge_side.counts[forge_side.category];
+		return forge_side.category == NONE ? NUMBEROF(forge_side_categories) : forge_side.matches;
 	case _forge_side_properties:
-		return NUMBEROF(forge_side_properties);
+		return pc_menu_forge_guest_offered() ? 6 : NUMBEROF(forge_side_properties);
 	case _forge_side_layouts:
 		return pc_menu_forge_guest_offered() ? 0 : NUMBEROF(forge_side_layouts);
 	default:
@@ -165,6 +187,8 @@ static short forge_side_count(void)
 
 static boolean forge_side_property_available(short row)
 {
+	if (row >= 6)
+		return !pc_menu_forge_guest_offered();
 	if (row == 4)
 		return pc_menu_forge_physics_offered();
 	if (row == 3 || !pc_menu_forge_guest_offered())
@@ -199,7 +223,7 @@ static void forge_side_choose(boolean pointer)
 		{
 			forge_side_reset_row();
 			forge_side.category = row;
-			forge_side.counts[row] = cheats_forge_catalog(forge_side_categories[row].group,
+			forge_side.matches = cheats_forge_catalog(forge_side_categories[row].group,
 				forge_side.catalog, NUMBEROF(forge_side.catalog));
 		}
 		else
@@ -239,6 +263,23 @@ static void forge_side_choose(boolean pointer)
 	{
 		if (!forge_side_property_available(row))
 			return;
+		if (row >= 6)
+		{
+			if (row == 6)
+			{
+				forge_side_angle = (forge_side_angle + 1) % NUMBEROF(forge_side_angles);
+				forge_side.message = "Choose Turn Left or Turn Right.";
+			}
+			else
+			{
+				boolean saved = terminal_command_running;
+				terminal_command_running = TRUE;
+				forge_side.message = cheat_forge_turn_selected((row == 7 ? 1 : -1) * forge_side_angles[forge_side_angle]) ?
+					"Rotated. Select again to repeat." : "Select a free copy with room to turn.";
+				terminal_command_running = saved;
+			}
+			return;
+		}
 		action = forge_side_properties[row].action;
 		if (pc_menu_forge_guest_offered())
 		{
@@ -260,6 +301,12 @@ static void forge_side_choose(boolean pointer)
 	}
 	else
 	{
+		if (row == 3)
+		{
+			cheats_forge_grid(TRUE);
+			forge_side.message = "Snaps new objects on the XY grid.";
+			return;
+		}
 		action = forge_side_options[row].action;
 		if (!action)
 		{
@@ -312,7 +359,47 @@ static void forge_side_process(void)
 {
 	unsigned int pressed = forge_side_presses();
 
-	if (pressed & GUIDE_INPUT_X)
+	if (forge_side.searching)
+	{
+		struct key_stroke key;
+		boolean changed = FALSE;
+		while (input_get_key(&key))
+		{
+			size_t length = strlen(forge_side.query);
+			if (key.key_code == _key_backspace && length)
+				forge_side.query[length - 1] = 0;
+			else if (key.ascii_code >= 32 && key.ascii_code < 127 && length + 1 < sizeof(forge_side.query))
+			{
+				forge_side.query[length] = key.ascii_code;
+				forge_side.query[length + 1] = 0;
+			}
+			else continue;
+			changed = TRUE;
+		}
+		if (pressed & GUIDE_INPUT_B)
+		{
+			forge_side.query[0] = 0;
+			changed = TRUE;
+		}
+		if (changed)
+		{
+			forge_side.row = forge_side.first = 0;
+			forge_side.matches = cheats_forge_catalog_search(forge_side_categories[forge_side.category].group,
+				forge_side.catalog, NUMBEROF(forge_side.catalog), forge_side.query);
+		}
+		if (pressed & (GUIDE_INPUT_Y | GUIDE_INPUT_A | GUIDE_INPUT_B)) forge_side_end_search();
+		return;
+	}
+	if (forge_side.category != NONE && (pressed & GUIDE_INPUT_Y))
+	{
+		struct key_stroke key;
+		while (input_get_key(&key))
+			;
+		forge_side.searching = TRUE;
+		forge_side.message = NULL;
+		platform_text_field(TRUE, FALSE);
+	}
+	else if (pressed & GUIDE_INPUT_X)
 		forge_side_close();
 	else if (pressed & GUIDE_INPUT_B)
 		forge_side_back();
@@ -358,6 +445,20 @@ static void forge_side_render(void)
 	char tag_text[64], count_text[16];
 	char const *detail = forge_side.message;
 
+	if (!forge_side.open && director_forge_flight_active(0) && !ui_widgets_take_input() && ui_overlay_available() && !guide_active())
+	{
+		char status[80];
+		long pending = cheats_forge_preview(status, sizeof(status));
+		if (pending != NONE)
+		{
+			ui_overlay_layer(4);
+			ui_overlay_rect(184, 278, 272, 36, 4, 0x081A12CF);
+			ui_overlay_text(UI_FONT_MENU, 11, 320, 282, UI_ALIGN_CENTER, 0xD9F5FFFF,
+				forge_side_tag_name(pending, tag_text, 24));
+			ui_overlay_text(UI_FONT_MENU, 10, 320, 298, UI_ALIGN_CENTER, 0xD9F5FFFF, status);
+		}
+		return;
+	}
 	if (!forge_side.open || !ui_overlay_available() || guide_active())
 		return;
 
@@ -396,11 +497,24 @@ static void forge_side_render(void)
 		{
 			title = forge_side_properties[i].title;
 			available = forge_side_property_available(i);
+			if (i == 6 && available)
+			{
+				snprintf(count_text, sizeof(count_text), "%d DEG", forge_side_angles[forge_side_angle]);
+				tag = count_text;
+			}
 		}
 		else if (forge_side.tab == _forge_side_layouts)
 			title = forge_side_layouts[i].title;
 		else
+		{
 			title = forge_side_options[i].title;
+			if (i == 3)
+			{
+				real grid = cheats_forge_grid(FALSE);
+				snprintf(count_text, sizeof(count_text), "%.2f", grid);
+				tag = grid ? count_text : "OFF";
+			}
+		}
 		ui_style_row(FORGE_SIDE_LEFT, y, FORGE_SIDE_RIGHT - FORGE_SIDE_LEFT, FORGE_SIDE_ROW_HEIGHT, i == forge_side.row);
 		while (text_size > 7.f && ui_overlay_text_width(UI_FONT_MENU, text_size, title) >
 			FORGE_SIDE_RIGHT - FORGE_SIDE_LEFT - (tag ? 44 : 20))
@@ -426,7 +540,8 @@ static void forge_side_render(void)
 		if (forge_side.tab == _forge_side_objects)
 			detail = pc_menu_forge_guest_offered() ? "Object catalog is available to the host." :
 				forge_side.category == NONE ? "Select a category." :
-				count ? "Select, then click on clear ground." : "No compatible objects in this map.";
+				forge_side.searching ? "Enter applies. Esc clears." :
+				count ? "Tab to search. Click to select." : "No matches. Tab to search.";
 		else if (forge_side.tab == _forge_side_properties)
 			detail = "Select an object at the crosshair.";
 		else if (forge_side.tab == _forge_side_layouts)
@@ -437,7 +552,10 @@ static void forge_side_render(void)
 	ui_style_text(UI_TEXT_LINE, FORGE_SIDE_LEFT + 10, FORGE_SIDE_BOX_Y + 30, UI_ALIGN_LEFT, detail);
 	if (forge_side.category != NONE)
 	{
-		prompts[0].word = "PLACE";
+		if (forge_side.searching || forge_side.query[0])
+			ui_style_text(UI_TEXT_LINE, FORGE_SIDE_LEFT + 10, FORGE_SIDE_BOX_Y + 9, UI_ALIGN_LEFT,
+				forge_side.query[0] ? forge_side.query : "Type an object name...");
+		prompts[0].word = forge_side.searching ? "APPLY" : "PLACE";
 		prompts[1].word = "BACK";
 	}
 	else if (forge_side.confirming)
@@ -462,7 +580,10 @@ static void forge_side_pointer(struct halo_ui_pointer const *pointer)
 		if (y >= FORGE_SIDE_PROMPTS_Y - 2 && y < FORGE_SIDE_PROMPTS_Y + 16)
 		{
 			if (pointer->click_x >= forge_side.prompt_starts[0] && pointer->click_x < forge_side.prompt_ends[0])
-				forge_side_choose(TRUE);
+			{
+				if (forge_side.searching) forge_side_end_search();
+				else forge_side_choose(TRUE);
+			}
 			else if (pointer->click_x >= forge_side.prompt_starts[1] && pointer->click_x < forge_side.prompt_ends[1])
 				forge_side_back();
 			return;

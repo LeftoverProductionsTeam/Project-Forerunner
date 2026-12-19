@@ -3734,6 +3734,8 @@ static unsigned int machinima_shortcuts(const struct platform_input_state *input
 		if (input->keys[SDL_SCANCODE_RIGHT]) buttons |= HALO_MACHINIMA_REVIEW_NEXT;
 		if (input->keys[SDL_SCANCODE_DOWN]) buttons |= HALO_MACHINIMA_REVIEW_SLOWER;
 		if (input->keys[SDL_SCANCODE_UP]) buttons |= HALO_MACHINIMA_REVIEW_FASTER;
+		if (reviewing && input->keys[SDL_SCANCODE_LEFTBRACKET]) buttons |= HALO_MACHINIMA_REVIEW_PREV_CUT;
+		if (reviewing && input->keys[SDL_SCANCODE_RIGHTBRACKET]) buttons |= HALO_MACHINIMA_REVIEW_NEXT_CUT;
 		if (input->keys[SDL_SCANCODE_HOME]) buttons |= HALO_MACHINIMA_REVIEW_FIRST;
 		if (input->keys[SDL_SCANCODE_END]) buttons |= HALO_MACHINIMA_REVIEW_LAST;
 	}

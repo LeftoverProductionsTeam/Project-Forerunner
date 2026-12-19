@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## Forge palette, editor layout interchange and regional camera review
+
+The test in tools/harness/tests/test_forge_editor.py imports the actual
+Spark src/forgeHmv.ts exporter and sourceZip.ts checksum code. The HMV
+module SHA-256 was 6e8a82ff702ba381226fbd9828377662b31bf7395e597e1e648afeffc74590ba.
+The stock Battle Creek header supplies the base identity. Spark created
+an overshield, duplicated it, rotated the copy and set Fixed and Phased.
+The production C layout codec decoded and rewrote the result. Spark
+reopened both records and compared their properties. The same test
+loaded the retained B30 Spark Live 13 readback, moved shaft_box_7 by
+-0.125 on X through the editor writer, checked the position-only delta
+and round-tripped the request. Both passed. This verifies editor code
+and file exchange, without exercising the viewport or a new live session.
+
+Native harness checks covered a 300-entry catalog with the only eligible
+match at index 299, guest denial, separator matching, signed grid snapping
+and fine yaw with undo and redo. Vehicle collision checks remain active.
+Mouse placement, preview alignment and cooperative editing in the new
+client still need interactive verification.
+
+The retained regional-camera-review-verified HREC had 2020 camera
+poses with corresponding region bindings across BSPs 0 and 12. The
+boundary at zero-based index 1430 supplied the forward and backward
+cut navigation regression. The 184 object blocks and 2750 player pose
+blocks matched the published record widths. Camera-only review still
+lacks historical scene reconstruction and synchronized recorded audio.
+
 ## OpenXR sidearm and grip driving
 
 Windows x64 client SHA-256

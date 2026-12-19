@@ -255,6 +255,9 @@ static short rider_offsets[4];
 #define object_try_and_get_and_verify_type(index,mask) get(index)
 #define _object_mask_unit 1
 static boolean coop_enemies_host(void) {return connection==2&&coop;}
+static struct { int enabled; } firefight;
+static int firefight_groups_bound;
+static void firefight_publish_groups(void) {}
 static void firefight_update(void) {}
 static void coop_enemies_rider_place(struct coop_riding_vehicle const *vehicle,short number,real_point3d *p,real *facing) {
  *p=get(vehicle->vehicle_index)->object.position;p->x+=number;*facing=0;
@@ -1154,6 +1157,12 @@ int main(int argc,char **argv) {
   CHECK(cheat_forge_redo_move()&&object->object.forward.i==0.f&&object->object.forward.j==1.f&&
    fabsf(object->object.position.z-position.z-(grounded?.26f:0.f))<.0001f,
    "redo did not restore the same turned hull and clearance");
+  if(!grounded) {
+   CHECK(!cheat_forge_turn_selected(17),"invalid angle applied");
+   CHECK(cheat_forge_turn_selected(-5)&&fabsf(object->object.forward.i-.08715574f)<.0001f,"fine clockwise turn failed");
+   CHECK(cheat_forge_undo_move()&&object->object.forward.i==0.f,"fine turn undo");
+   CHECK(cheat_forge_redo_move()&&cheat_forge_turn_selected(5)&&fabsf(object->object.forward.i)<.0001f,"reverse step");
+  }
   CHECK(new_count==1&&get(source)&&get(copy),"rotation changed object count");
   return 0;
  }

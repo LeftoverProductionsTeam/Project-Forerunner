@@ -1,0 +1,74 @@
+"""Cross-project test using the editor's actual exporter and a local stock map."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import ROOT, build, function, read
+
+
+@pytest.mark.parametrize('campaign', [False, True], ids=['palette', 'campaign-live'])
+def test_spark_hmv_round_trip(tmp_path, campaign):
+    spark = Path(os.environ.get('SPARK_ROOT', ROOT.parent / 'Project Guilty Spark'))
+    stock = ROOT / 'Latest/maps' / ('b30.map' if campaign else 'beavercreek.map')
+    if campaign:
+        snapshot = next((ROOT / 'build/latest-f3867a7c-smoke').glob('camp-spark-*-out.hmv'), None)
+        if not snapshot:
+            pytest.skip('Requires retained B30 Live Link revision 13')
+        shutil.copyfile(snapshot, tmp_path / 'snapshot.hmv')
+    if not stock.is_file() or not (spark / 'src/forgeHmv.ts').is_file() or not shutil.which('node'):
+        pytest.skip('Requires Spark source, Node with TypeScript support, and stock Battle Creek')
+    source = read('source/game/cheats.c')
+    exe = build('forge_editor', (
+        ('forge_files.h', read('port/linux/game/forge_files.h')),
+        ('forge_files.c', read('port/linux/game/forge_files.c')),
+        ('search.inc', '\n'.join(function(source, f) for f in ('forge_search_character', 'forge_search_matches',
+                                                  'cheats_forge_catalog_search', 'cheats_forge_grid', 'forge_catalog_snap'))),
+    ))
+    # Copy the editor modules into the test directory so Node resolves the extensionless import.
+    for name in ('sourceZip', 'forgeHmv'):
+        module = (spark / 'src' / (name + '.ts')).read_text(encoding='utf8')
+        (tmp_path / (name + '.mts')).write_text(module.replace("'./sourceZip'", "'./sourceZip.mts'"), encoding='utf8')
+    script = r"""
+import { readFileSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs'
+import { emptyHmv, readHmv } from './forgeHmv.mts'
+import assert from 'node:assert/strict'
+const fd = openSync(process.argv[1], 'r'), h = Buffer.alloc(104)
+readSync(fd, h, 0, h.length, 0)
+closeSync(fd)
+const map = {header:{version:h.readUInt32LE(4),scenarioType:h.readUInt16LE(96),
+  name:h.toString('ascii',32,64).split('\0')[0],crc32:h.readUInt32LE(100)}}
+const campaign = map.header.scenarioType === 0
+const load = bytes => readHmv(Array.from(bytes),map,campaign)
+if (campaign && process.argv[2] === 'write') {
+  const observed = readFileSync('snapshot.hmv')
+  const request = load(observed), copy = request.objectRecords[0]
+  const position = [...copy.position]
+  position[0] -= .125
+  request.write(copy.index,position,copy.rotation)
+  const moved = Buffer.from(request.finish())
+  const offset = 69 + observed[68] + 4
+  assert.deepEqual(moved.subarray(0,60),observed.subarray(0,60))
+  assert.deepEqual(moved.subarray(64,offset),observed.subarray(64,offset))
+  assert.deepEqual(moved.subarray(offset+12),observed.subarray(offset+12))
+  writeFileSync('editor.hmv',moved)
+} else if (process.argv[2] === 'write') {
+  const first = load(emptyHmv(map)).append('eqip','powerups\\over shield',[8,16,0],[0,0,0])
+  const both = load(first).duplicate(0,[9,16,0],[Math.PI/4,0,0])
+  const props = {team:-1,respawnSeconds:30,placeAtStart:true}
+  const fixed = load(both).writeProperties(0,{...props,physics:'fixed'})
+  writeFileSync('editor.hmv',load(fixed).writeProperties(1,{...props,physics:'phased'}))
+} else {
+  assert.deepEqual(load(readFileSync('returned.hmv')).objectRecords,load(readFileSync('editor.hmv')).objectRecords)
+}
+"""
+    def editor(action):
+        subprocess.run(['node', '--experimental-strip-types', '--input-type=module', '-e', script, str(stock), action],
+                       cwd=tmp_path, check=True, timeout=15)
+    editor('write')
+    subprocess.run([exe, 'editor.hmv'] + (['campaign'] if campaign else []), cwd=tmp_path, check=True, timeout=10)
+    editor('read')

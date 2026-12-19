@@ -241,6 +241,13 @@ checks. A live editor round trip remains open.
 
 `machinima.hrec_private_camera.v1` describes a desktop workflow.
 Read `camera_recording` for private HREC pose, cut and BSP records.
+Alt+[ and Alt+] pause at the preceding and following cut in Camera Review.
+The first and last samples bound the search. A BSP change is a cut.
+Object deltas (10), removals (11) and player poses (12) are recorded
+telemetry. Object entries are 32 bytes after the tick, mode and count.
+Player pose entries are 28 bytes after the tick and count. Camera Review
+does not reconstruct historical actors, effects or audio from these records.
+
 Do not require this in a map. Three focused camera privacy checks passed.
 The desktop discovery, Conquest and shader suite passed 26 tests, including
 rejection of modified header, middle and final bytes on a multi-chunk file.
@@ -250,6 +257,26 @@ portable verifier when initialization is unavailable. A read or hashing
 error rejects admission. Three warm process launches with `--spark-check-map`
 on the same 279898504-byte integrated cache took 830/772/778 ms before
 and 230/186/183 ms after the change. These are preflight checks only.
+
+### Forge editor and Live Link
+
+Read the Windows authoring catalog's `forge_editor` section for palette limits,
+placement grid, angle steps and feature IDs. These are host tools. They do
+not grant a guest placement permissions or expand the Live Link protocol.
+
+- In Objects, enter a category and press Tab. Type a name, press Enter
+  to use the filtered list, or Esc to clear. Spaces match dashes and
+  underscores. The first 256 matching definitions are shown.
+- Select a row with the mouse. Monitor shows the name and proposed pivot
+  or a clearance warning. Left click checks again and places one copy.
+  Options > Placement Grid cycles off, 0.05, 0.25 and 0.50 world units
+  on X and Y. This applies to new palette placements.
+- Select a copy under Properties. Choose Rotation Step and Turn Left
+  or Turn Right. The host can repeat 5, 15, 45 or 90 degree turns.
+  Undo Edit and Redo Edit apply to the last accepted transform. Network
+  guests still use the negotiated 90 degree request.
+- HMV import and export carry full placement data. Live Link remains
+  position-only. Re-read the current revision before moving again.
 
 ### Traced material scope
 

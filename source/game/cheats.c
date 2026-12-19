@@ -140,6 +140,9 @@ void cheats_dispose(
 
 static long forge_selection = NONE;
 static long forge_pending_definition = NONE;
+static real forge_catalog_grid;
+static real_point3d forge_preview_position;
+static boolean forge_preview_clear;
 static long forge_last_copy = NONE;
 static long forge_copies[MAXIMUM_OBJECTS_PER_MAP];
 
@@ -201,6 +204,7 @@ void cheats_forge_reset(void)
 	cheats_forge_grab_cancel();
 #endif
 	forge_pending_definition = NONE;
+	forge_catalog_grid = 0.f;
 	forge_selection = NONE;
 	forge_last_copy = NONE;
 	forge_last_move.object_index = NONE;
@@ -815,6 +819,34 @@ static boolean forge_catalog_definition_allowed(long definition_index, unsigned 
 
 short cheats_forge_catalog(long group, long *definitions, short capacity)
 {
+	return cheats_forge_catalog_search(group, definitions, capacity, "");
+}
+
+static char forge_search_character(char ch)
+{
+	if (ch == '-' || ch == '_') return ' ';
+	return ch >= 'a' && ch <= 'z' ? ch - 'a' + 'A' : ch;
+}
+
+static boolean forge_search_matches(char const *path, char const *query)
+{
+	char const *leaf;
+	if (!query || !*query) return TRUE;
+	if (!path) return FALSE;
+	leaf = strrchr(path, '\\');
+	path = leaf ? leaf + 1 : path;
+	for (; *path; path++)
+	{
+		int n = 0;
+		while (query[n] && path[n] && forge_search_character(query[n]) == forge_search_character(path[n]))
+			n++;
+		if (!query[n]) return TRUE;
+	}
+	return FALSE;
+}
+
+short cheats_forge_catalog_search(long group, long *definitions, short capacity, char const *query)
+{
 	struct tag_iterator iterator;
 	long definition_index;
 	short count = 0;
@@ -824,7 +856,8 @@ short cheats_forge_catalog(long group, long *definitions, short capacity)
 		return 0;
 	tag_iterator_new(&iterator, group);
 	while ((definition_index = tag_iterator_next(&iterator)) != NONE && count < capacity)
-		if (forge_catalog_definition_allowed(definition_index, group))
+		if (forge_catalog_definition_allowed(definition_index, group) &&
+			(!query || !*query || forge_search_matches(tag_get_name(definition_index), query)))
 			definitions[count++] = definition_index;
 	return count;
 }
@@ -832,7 +865,29 @@ short cheats_forge_catalog(long group, long *definitions, short capacity)
 void cheats_forge_catalog_select(long definition_index)
 {
 	forge_pending_definition = definition_index;
+	forge_preview_clear = FALSE;
 }
+
+real cheats_forge_grid(boolean cycle)
+{
+	if (cycle)
+		forge_catalog_grid = !forge_catalog_grid ? .05f : forge_catalog_grid == .05f ? .25f :
+			forge_catalog_grid == .25f ? .5f : 0.f;
+	return forge_catalog_grid;
+}
+
+long cheats_forge_preview(char *text, short size)
+{
+	if (forge_pending_definition == NONE) return NONE;
+	if (forge_preview_clear)
+		snprintf(text, size, "Clear   %.2f   %.2f   %.2f", forge_preview_position.x,
+			forge_preview_position.y, forge_preview_position.z);
+	else
+		snprintf(text, size, "Aim at clear, level ground");
+	return forge_pending_definition;
+}
+
+static boolean forge_catalog_position(long definition_index, real_point3d *position);
 
 boolean cheats_forge_catalog_pending(boolean click)
 {
@@ -840,7 +895,10 @@ boolean cheats_forge_catalog_pending(boolean click)
 	if (forge_pending_definition == NONE)
 		return FALSE;
 	if (!click)
+	{
+		forge_preview_clear = forge_catalog_position(forge_pending_definition, &forge_preview_position);
 		return TRUE;
+	}
 	previous = terminal_command_running;
 	terminal_command_running = TRUE;
 	if (cheats_forge_catalog_place(forge_pending_definition))
@@ -854,36 +912,66 @@ boolean cheats_forge_catalog_pending(boolean click)
 	return TRUE;
 }
 
-boolean cheats_forge_catalog_place(long definition_index)
+static real forge_catalog_snap(real center, real offset, real spacing)
+{
+	return (real)floor((center - offset) / spacing + .5f) * spacing + offset;
+}
+
+static boolean forge_catalog_position(long definition_index, real_point3d *position)
 {
 	struct object_definition const *definition;
-	struct object_placement_data placement;
 	struct collision_result hit;
 	struct location location;
 	real_point3d center;
 	real radius;
-	long clone;
 
-	if (definition_index == NONE || !network_game_forge_hosting() ||
-		!forge_aim_collision(&hit, FALSE) || hit.type != _collision_result_structure || hit.plane.n.k < 0.7f ||
+	if (definition_index == NONE || !game_in_progress() || !network_game_forge_hosting() ||
+		network_game_distributed_client() || network_game_host_cheats_refused() ||
+		!forge_unit_aim_collision(player_control_get_unit_index(0), &hit, FALSE) || hit.type != _collision_result_structure || hit.plane.n.k < 0.7f ||
 		!forge_catalog_definition_allowed(definition_index, tag_get_group_tag(definition_index)))
 		return FALSE;
 
 	definition = object_definition_get(definition_index);
 	radius = MAX(definition->object.bounding_radius, 0.05f);
 	point_from_line3d(&hit.point, &hit.plane.n, radius + 0.06f, &center);
+	if (forge_catalog_grid > 0.f)
+	{
+		/* Snap the pivot, then verify support beneath the new center. Don't
+		 * extend the original surface across a ledge or through a wall. */
+		real_point3d probe = hit.point;
+		real_vector3d down = { 0.f, 0.f, -1.f };
+		struct collision_result floor_hit;
+		probe.x = forge_catalog_snap(center.x, definition->object.bounding_offset.x, forge_catalog_grid);
+		probe.y = forge_catalog_snap(center.y, definition->object.bounding_offset.y, forge_catalog_grid);
+		probe.z = center.z - (radius + .06f) / hit.plane.n.k + .5f;
+		if (!collision_test_vector(_collision_test_environment_flags | FLAG(_collision_test_front_facing_surfaces_bit),
+			&probe, &down, NONE, &floor_hit) || floor_hit.type != _collision_result_structure ||
+			!(floor_hit.plane.n.k >= .7f))
+			return FALSE;
+		center = floor_hit.point;
+		center.z += (radius + .06f) / floor_hit.plane.n.k;
+	}
 	scenario_location_from_point(&location, &center);
 	if (location.cluster_index == NONE || collision_test_sphere(&center, radius, NONE) ||
 		forge_space_occupied(&location, &center, radius, NONE))
 		return FALSE;
 
-	object_placement_data_new(&placement, definition_index, NONE);
-	placement.position.x = center.x - definition->object.bounding_offset.x;
-	placement.position.y = center.y - definition->object.bounding_offset.y;
-	placement.position.z = center.z - definition->object.bounding_offset.z;
-	scenario_location_from_point(&location, &placement.position);
-	if (location.cluster_index == NONE)
+	position->x = center.x - definition->object.bounding_offset.x;
+	position->y = center.y - definition->object.bounding_offset.y;
+	position->z = center.z - definition->object.bounding_offset.z;
+	scenario_location_from_point(&location, position);
+	return location.cluster_index != NONE;
+}
+
+boolean cheats_forge_catalog_place(long definition_index)
+{
+	struct object_placement_data placement;
+	real_point3d position;
+	long clone;
+	if (!terminal_command_running || !forge_catalog_position(definition_index, &position))
 		return FALSE;
+	object_placement_data_new(&placement, definition_index, NONE);
+	placement.position = position;
 	clone = forge_create_copy(&placement, 1.f);
 	if (clone != NONE)
 		forge_selection = clone;
@@ -1334,13 +1422,13 @@ static boolean forge_settle_turned_vehicle(struct physics_instance *vehicle, lon
 	return physics_placement_clear(vehicle, object_index, TRUE, blocker_index);
 }
 
-static real_vector3d forge_quarter_turn(real_vector3d v)
+static real_vector3d forge_yaw(real_vector3d v, real c, real s)
 {
-	real_vector3d turned = { -v.j, v.i, v.k };
+	real_vector3d turned = { c*v.i - s*v.j, s*v.i + c*v.j, v.k };
 	return turned;
 }
 
-static boolean forge_rotate_copy(long object_index)
+static boolean forge_rotate_copy(long object_index, real c, real s)
 {
 	struct object_datum *object = forge_editable_copy(object_index);
 	real_point3d position, center;
@@ -1357,10 +1445,10 @@ static boolean forge_rotate_copy(long object_index)
 	radius = object->object.bounding_sphere_radius;
 	if (!valid_real_point3d(&position) || !valid_real(radius) || radius < 0.f)
 		return FALSE;
-	forward = forge_quarter_turn(object->object.forward);
-	up = forge_quarter_turn(object->object.up);
+	forward = forge_yaw(object->object.forward, c, s);
+	up = forge_yaw(object->object.up, c, s);
 	vector_from_points3d(&position, &object->object.bounding_sphere_center, &offset);
-	offset = forge_quarter_turn(offset);
+	offset = forge_yaw(offset, c, s);
 	point_from_line3d(&position, &offset, 1.f, &center);
 	if (!valid_real_point3d(&center))
 		return FALSE;
@@ -1371,7 +1459,7 @@ static boolean forge_rotate_copy(long object_index)
 		if (!physics_instance_new(&vehicle, object_index))
 			return FALSE;
 		vector_from_points3d(&position, &vehicle.world_matrix.position, &offset);
-		offset = forge_quarter_turn(offset);
+		offset = forge_yaw(offset, c, s);
 		point_from_line3d(&position, &offset, 1.f, &vehicle.world_matrix.position);
 		vehicle.world_matrix.forward = forward;
 		vehicle.world_matrix.up = up;
@@ -1404,7 +1492,23 @@ static boolean forge_rotate_copy(long object_index)
 
 boolean cheat_forge_rotate_selected(void)
 {
-	return forge_rotate_copy(forge_selection);
+	return forge_rotate_copy(forge_selection, 0.f, 1.f);
+}
+
+boolean cheat_forge_turn_selected(short degrees)
+{
+	/* Fixed snap pairs keep the original quarter turn exact. Both the hull
+	 * offset and the object's basis use the same rotation about world Z. */
+	real c, s;
+	switch (degrees)
+	{
+	case -5: case 5: c = .996194698f; s = .087155743f; break;
+	case -15: case 15: c = .965925826f; s = .258819045f; break;
+	case -45: case 45: c = s = .707106781f; break;
+	case -90: case 90: c = 0.f; s = 1.f; break;
+	default: return FALSE;
+	}
+	return forge_rotate_copy(forge_selection, c, degrees < 0 ? -s : s);
 }
 
 int cheats_forge_guest_edits_allowed(void)
@@ -1528,7 +1632,7 @@ boolean cheats_forge_guest_edit(enum forge_guest_action action, long unit_index,
 	terminal_command_running = TRUE;
 	switch (action)
 	{
-	case _forge_guest_rotate: edited = forge_rotate_copy(object_index); break;
+	case _forge_guest_rotate: edited = forge_rotate_copy(object_index, 0.f, 1.f); break;
 	case _forge_guest_place: edited = forge_place_copy(unit_index, object_index) != NONE; break;
 	case _forge_guest_move: edited = forge_move_selected_copy(unit_index, object_index); break;
 	case _forge_guest_remove: edited = forge_remove_copy(object_index); break;

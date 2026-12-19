@@ -17,6 +17,12 @@ types (records.inc) and the code (under_test.inc).
 #define csmemset(destination, value, size) memset((destination), (value), (size))
 
 #include "records.inc"
+static struct {
+    struct { boolean cut; } samples[2020];
+    long count;
+    boolean playing;
+    double frame;
+} review;
 #include "under_test.inc"
 
 static byte in[1024];
@@ -79,6 +85,23 @@ int main(int argc, char **argv)
 	unsigned long length;
 
 	/* a player's name kept, their hardware id and address gone */
+	/* Regional MegaWorld camera take, 2020 poses and a BSP change at sample 1430. */
+	if (!strcmp(case_name, "camera-cuts"))
+	{
+		review.count = 2020;
+		review.samples[1430].cut = TRUE;
+		review.playing = TRUE;
+		review.frame = 1429.75;
+		network_recording_review_cut(1);
+		CHECK(!review.playing && review.frame == 1430, "skipped regional cut");
+		network_recording_review_cut(1);
+		CHECK(review.frame == 2019, "past last frame");
+		network_recording_review_cut(-1);
+		CHECK(review.frame == 1430, "backward cut");
+		network_recording_review_cut(-1);
+		CHECK(review.frame == 0, "past first frame");
+		return 0;
+	}
 	if (!strcmp(case_name, "no-private-data"))
 	{
 		player("Chief", "0123456789abcdef0123456789abcdef", "203.0.113.7");

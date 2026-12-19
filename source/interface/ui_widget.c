@@ -11124,6 +11124,7 @@ void process_ui_widgets(
 		{
 			if (fly_key_down && !fly_key_was_down)
 			{
+				cheats_forge_catalog_select(NONE);
 				cheats_forge_grab_cancel();
 				director_toggle_forge_flight();
 			}

@@ -82,14 +82,18 @@ void cheats_forge_update(void);
 boolean cheat_forge_pick(void);
 long cheat_forge_place(void);
 short cheats_forge_catalog(long group, long *definitions, short capacity);
+short cheats_forge_catalog_search(long group, long *definitions, short capacity, char const *query);
 boolean cheats_forge_catalog_place(long definition_index);
 void cheats_forge_catalog_select(long definition_index);
 boolean cheats_forge_catalog_pending(boolean click);
+real cheats_forge_grid(boolean cycle);
+long cheats_forge_preview(char *text, short size);
 long cheats_forge_selection(void);
 boolean cheat_forge_undo(void);
 boolean cheat_forge_remove_selected(void);
 boolean cheat_forge_move_selected(void);
 boolean cheat_forge_rotate_selected(void);
+boolean cheat_forge_turn_selected(short degrees);
 boolean cheat_forge_undo_move(void);
 boolean cheat_forge_redo_move(void);
 enum forge_physics_mode

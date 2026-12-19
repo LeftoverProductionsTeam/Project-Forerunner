@@ -1143,6 +1143,12 @@ static boolean director_update_camera_review(unsigned int pressed, real seconds)
 		!!(pressed & HALO_MACHINIMA_REVIEW_OLDER));
 	director_inhibit_input(0);
 	director_inhibit_facing(0);
+	if (pressed & (HALO_MACHINIMA_REVIEW_PREV_CUT | HALO_MACHINIMA_REVIEW_NEXT_CUT))
+	{
+		network_recording_review_cut(!!(pressed & HALO_MACHINIMA_REVIEW_NEXT_CUT) -
+			!!(pressed & HALO_MACHINIMA_REVIEW_PREV_CUT));
+		return TRUE;
+	}
 	network_recording_review_update(seconds, (pressed & HALO_MACHINIMA_REVIEW_PLAY) != 0,
 		!!(pressed & HALO_MACHINIMA_REVIEW_NEXT) - !!(pressed & HALO_MACHINIMA_REVIEW_PREVIOUS),
 		!!(pressed & HALO_MACHINIMA_REVIEW_FASTER) - !!(pressed & HALO_MACHINIMA_REVIEW_SLOWER),

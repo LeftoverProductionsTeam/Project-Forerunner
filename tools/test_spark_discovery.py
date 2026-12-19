@@ -256,6 +256,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
         for key in ("local_forge", "private_lan_forge", "campaign"):
             assert link[key] in features["native_features"]
         assert link["operation"].startswith("Position only")
+        editor = catalog["forge_editor"]
+        for name in ("requires", "guest_rotation", "guest_placements", "physics"):
+            assert editor[name] in features["native_features"]
+        assert editor["host_yaw_steps_degrees"] == [5, 15, 45, 90]
+        assert editor["guest_yaw_step_degrees"] == 90
+        assert (camera["objects_record"], camera["object_bytes"], camera["removed_record"]) == (10, 32, 11)
+        assert (camera["player_pose_record"], camera["player_pose_bytes"]) == (12, 28)
         assert camera["requires"] in features["native_features"]
         assert (camera["pose_record"], camera["pose_bytes"], camera["cut_bytes"]) == (20, 44, 4)
         assert (camera["region_record"], camera["region_bytes"]) == (21, 6)

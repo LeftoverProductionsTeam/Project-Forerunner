@@ -145,7 +145,9 @@ enum
 	HALO_MACHINIMA_REVIEW_CONTROLS = 1 << 14,
 	HALO_MACHINIMA_REVIEW_OLDER = 1 << 15,
 	HALO_MACHINIMA_REVIEW_NEWER = 1 << 16,
-	HALO_CAMERA_TOGGLE_THIRD_PERSON = 1 << 17
+	HALO_CAMERA_TOGGLE_THIRD_PERSON = 1 << 17,
+	HALO_MACHINIMA_REVIEW_PREV_CUT = 1 << 18,
+	HALO_MACHINIMA_REVIEW_NEXT_CUT = 1 << 19
 };
 unsigned int halo_linux_machinima_keys(int reviewing, int *roll, int *zoom, int *speed, float *wheel, int *boost);
 
