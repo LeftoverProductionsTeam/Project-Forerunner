@@ -178,7 +178,9 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
-	BOOL rack_wait, rack_gripped;
+	BOOL rack_wait, rack_gripped, rack_anchor_valid;
+ real_vector3d rack_anchor;
+ struct {struct render_camera render_camera;} windows[4];
 	real_vector3d rack_start;
 	real rack_travel;
  short reload_eject_hand;BOOL reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
@@ -334,6 +336,12 @@ static void matrix4x3_inverse_transform_point(real_matrix4x3 *m,real_point3d *p,
  real_vector3d d={p->x-m->position.x,p->y-m->position.y,p->z-m->position.z};
  *out=(real_point3d){dot_product3d(&m->forward,&d),dot_product3d(&m->left,&d),dot_product3d(&m->up,&d)};
 }
+static void subtract_vectors3d(real_vector3d const *a,real_vector3d const *b,real_vector3d *out){
+ *out=(real_vector3d){a->i-b->i,a->j-b->j,a->k-b->k};
+}
+static void matrix4x3_rotation_from_axis_and_angle(real_matrix4x3 *m,real_vector3d const *axis,real s,real c){
+ *m=(real_matrix4x3){1,{c,s,0},{-s,c,0},*axis,{0,0,0}};
+}
 static void matrix4x3_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
  *out=(real_point3d){m->position.x+p->x*m->forward.i+p->y*m->left.i,m->position.y+p->x*m->forward.j+p->y*m->left.j,m->position.z+p->z};
 }
@@ -481,6 +489,15 @@ static int check_tracked_reload(char const *test)
      "pose capture should use the actual mirrored weapon and its camera offset");
  if(eject){stereo.reload_magazine_weapon=88;stereo.reload_magazine_node=5;}
  vr_render_player_reload(0,42,TRUE,0,&flags);
+ if(!strcmp(test,"eject")){
+  CHECK(vr_render_manual_reload_ready(88)&&!vr_render_manual_reload_ready(89),"local magazine ownership");
+  connection=_game_connection_network_server;
+  CHECK(!vr_render_manual_reload_ready(88),"network reload must stay authoritative");
+  connection=_game_connection_local;
+  now+=5;
+  CHECK(!vr_render_manual_reload_ready(88),"tracking loss must restore automatic reload");
+  now-=5;
+ }
  if(eject && strcmp(test,"eject") && strcmp(test,"eject-button")){
   int first=vr_openxr_turn_hand();
   if(!strcmp(test,"eject-hidden")){
@@ -566,6 +583,17 @@ static int check_tracked_reload(char const *test)
   input.hand[offhand].grip.position[1]+=.10f;
   input.hand[offhand].squeeze=1;
   if(!strcmp(test,"rack-sniper"))input.hand[offhand].grip.position[0]-=.07f;
+  if(!strcmp(test,"rack-rigged")){
+   real_point3d action=well;
+   action.z+=.10f/METRES_PER_WORLD_UNIT;
+   action.x+=.28f/METRES_PER_WORLD_UNIT;
+   reload_action_anchor(88,&action);
+   CHECK(!stereo.rack_anchor_valid,"stale well accepted");
+   vr_render_reload_well(0,88,&well);
+   reload_action_anchor(88,&action);
+   CHECK(stereo.rack_anchor_valid&&fabsf(stereo.rack_anchor.k-.28f)<.0001f,"rigged action not tracked");
+   input.hand[offhand].grip.position[2]-=.28f;
+  }
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(!flags&&stereo.rack_gripped,"missed slide");
   input.hand[offhand].grip.position[2]+=.04f;
@@ -574,6 +602,8 @@ static int check_tracked_reload(char const *test)
   input.hand[offhand].grip.position[2]+=.04f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
+  CHECK(!vr_render_take_physical_reload(89)&&vr_render_take_physical_reload(88)&&
+        !vr_render_take_physical_reload(88)&&!vr_render_reload_blocks_fire(),"commit once and restore firing");
   return 0;
  }
  if(!strcmp(test,"right")||!strcmp(test,"left")||tube||eject||!strcmp(test,"expiry")||
@@ -1103,6 +1133,27 @@ int main(int argc, char **argv)
   stereo.eye=NONE;stereo.inset=FALSE;
   CHECK(!vr_render_scope_pass()&&vr_render_readouts(TRUE),"zoom fallback suppressed HUD");return 0;
  }
+ if(!strcmp(case_name,"leg-fit")) {
+  real_point3d waist={1.4f,2.6f,.4f},a={1.97f,3.04f,.35f},b={2.03f,2.96f,.35f},centre={2,3,.35f},p,q;
+  real_vector3d body={1,0,0};
+  real_matrix4x3 pose;
+  stereo.active=TRUE;
+  for(int eye=0;eye<2;eye++){
+   struct render_camera *camera=&stereo.windows[2*eye].render_camera;
+   camera->forward=(real_vector3d){0,0,-1};
+   camera->up=(real_vector3d){0,1,0};
+   camera->position=(real_point3d){eye?5.01f:4.99f,7,.6f};
+  }
+  for(stereo.eye=0;stereo.eye<2;stereo.eye++){
+   CHECK(vr_render_leg_frame(&waist,&body,&a,&b,&pose),"no tracking");
+   matrix4x3_transform_point(&pose,&centre,&p);
+   CHECK(fabsf(p.x-5)<.0001f&&fabsf(p.y-6.96f)<.0001f&&p.z==centre.z,"hip centre or height changed");
+   matrix4x3_transform_point(&pose,&a,&p);matrix4x3_transform_point(&pose,&b,&q);
+   CHECK(p.x<q.x&&fabsf(p.y-q.y)<.0001f,"legs twisted");
+   CHECK(vr_render_leg_frame(&waist,&body,NULL,NULL,&pose),"custom rig fallback");
+  }
+  return 0;
+ }
  if(!strcmp(case_name,"hud-fit")) {
   {
    struct render_camera view={0};struct render_frustum lens={-12};
@@ -1123,16 +1174,16 @@ int main(int argc, char **argv)
    stereo.active=FALSE;
   }
   {
-   point2d point={320,240};real x=320,y=240,scale=1;
+   real_point2d point={320,240};real x=320,y=240,scale=1;
    stereo.reticle_scoped=TRUE;
    CHECK(!vr_render_reticle_place(&point,&scale),"hidden reticle drawn");
-   stereo.reticle_visible=TRUE;stereo.reticle_offset.x=-80;stereo.reticle_offset.y=32;stereo.reticle_scale=1.5f;
+   stereo.reticle_visible=TRUE;stereo.reticle_offset.x=-80.25f;stereo.reticle_offset.y=32.5f;stereo.reticle_scale=1.5f;
    CHECK(vr_render_reticle_place(&point,&scale)&&scale==1.5f,"reticle size lost");
    vr_render_reticle_pivot(&x,&y);
-   CHECK(x==240&&y==272&&point.x==x&&point.y==y,"aim and scale pivot diverged");
+   CHECK(x==239.75f&&y==272.5f&&point.x==x&&point.y==y,"aim and scale pivot diverged");
    stereo.reticle_scoped=FALSE;
    vr_render_reticle_pivot(&x,&y);
-   CHECK(x==240&&y==272,"offset leaked to flat HUD");
+   CHECK(x==239.75f&&y==272.5f,"offset leaked to flat HUD");
   }
   real_vector3d gaze={1,0,0},side={0,1,0},up={0,0,1};
   float symmetric[4]={-tanf(.8f),tanf(.8f),tanf(.8f),-tanf(.8f)},box[4],projection[2][4];

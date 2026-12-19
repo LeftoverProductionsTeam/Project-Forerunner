@@ -127,7 +127,9 @@ static struct
 	boolean reload_button_armed;
 	boolean reload_ejected, reload_spent_held, reload_spent_removed;
 	long reload_magazine_weapon, reload_magazine_model;
-	short reload_magazine_node;
+	short reload_magazine_node, rack_node;
+	boolean rack_anchor_valid;
+	real_vector3d rack_anchor;
 	long reload_unit, reload_weapon, reload_tick, reload_press_tick;
 	long reload_well_weapon, reload_well_tick;
 	int reload_hand, reload_well_hand;
@@ -1090,7 +1092,15 @@ static short hand_node_find(struct model const *model, char const *name)
 	for (index = 0; index < model->nodes.count; index++)
 	{
 		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
-		if (strstr(node->name, name))
+		char lower[sizeof(node->name) + 1];
+		size_t i;
+		for (i = 0; i < sizeof(node->name) && node->name[i]; ++i)
+		{
+			char c = node->name[i];
+			lower[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+		}
+		lower[i] = 0;
+		if (strstr(lower, name))
 			return index;
 	}
 	return NONE;
@@ -1422,28 +1432,42 @@ void vr_render_support_grip(short local, long weapon, real_point3d const *point)
 	stereo.support_grip_hand = stereo.aim_hand;
 }
 
-/* Capture the same posed node the player sees, including the handedness
- * reflection. Store it in metres relative to the dominant controller so the
- * input tick can use fresh tracking without advancing the gesture per eye. */
-void vr_render_reload_well(short local, long weapon, real_point3d const *point)
+/* Capture visible nodes before gesture animation, relative to the
+ * controller in metres. The mirrored transform already reflects left aim. */
+static boolean reload_local_point(real_point3d const *point, real_vector3d *local)
 {
 	real_vector3d right, position;
 	real_vector3d const *offset;
-	if (local != 0 || !stereo.active || stereo.eye != 0 || !stereo.weapon_camera_valid ||
-		!stereo.aim_synced || !config_boolean("vr.manual_reload")) return;
-	stereo.reload_well_valid = FALSE;
-	if (!point || !valid_real_point3d(point)) return;
+	if (!point || !valid_real_point3d(point)) return FALSE;
 	cross_product3d(&stereo.weapon_camera.forward, &stereo.weapon_camera.up, &right);
 	vector_from_points3d(&stereo.weapon_camera.position, point, &position);
 	offset = weapon_offset();
-	stereo.reload_well.i = dot_product3d(&position, &right) * METRES_PER_WORLD_UNIT -
+	local->i = dot_product3d(&position, &right) * METRES_PER_WORLD_UNIT -
 		offset->i * (stereo.weapon_mirrored ? -1.f : 1.f);
-	stereo.reload_well.j = dot_product3d(&position, &stereo.weapon_camera.up) * METRES_PER_WORLD_UNIT - offset->j;
-	stereo.reload_well.k = dot_product3d(&position, &stereo.weapon_camera.forward) * METRES_PER_WORLD_UNIT - offset->k;
+	local->j = dot_product3d(&position, &stereo.weapon_camera.up) * METRES_PER_WORLD_UNIT - offset->j;
+	local->k = dot_product3d(&position, &stereo.weapon_camera.forward) * METRES_PER_WORLD_UNIT - offset->k;
+	return valid_real_vector3d(local);
+}
+
+void vr_render_reload_well(short local, long weapon, real_point3d const *point)
+{
+	if (local != 0 || !stereo.active || stereo.eye != 0 || !stereo.weapon_camera_valid ||
+		!stereo.aim_synced || !config_boolean("vr.manual_reload")) return;
+	stereo.rack_anchor_valid = FALSE;
+	stereo.reload_well_valid = reload_local_point(point, &stereo.reload_well);
+	if (!stereo.reload_well_valid) return;
 	stereo.reload_well_weapon = weapon;
 	stereo.reload_well_tick = game_time_get();
 	stereo.reload_well_hand = stereo.aim_hand;
-	stereo.reload_well_valid = valid_real_vector3d(&stereo.reload_well);
+}
+
+static void reload_action_anchor(long weapon, real_point3d const *point)
+{
+	real_vector3d action;
+	if (stereo.eye != 0 || !stereo.reload_well_valid || stereo.reload_well_weapon != weapon ||
+		stereo.reload_well_tick != game_time_get() || !reload_local_point(point, &action)) return;
+	subtract_vectors3d(&action, &stereo.reload_well, &stereo.rack_anchor);
+	stereo.rack_anchor_valid = valid_real_vector3d(&stereo.rack_anchor);
 }
 
 /* GoatH1 vr_reload_weapon_nodes: move only the magazine's model subtree.
@@ -1471,26 +1495,31 @@ void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *no
 			if (index > 0)
 				stereo.reload_magazine_node = index;
 		}
-	}
-	/* Some first-person meshes bake the action into the receiver. Only
-	 * offset an independently rigged action, never the whole weapon. */
-	if (stereo.rack_wait && stereo.rack_gripped && stereo.reload_weapon == weapon && stereo.rack_travel > 0.f)
-	{
-		static char const *const parts[] = { "slide", "charging handle", "charging_handle", "bolt" };
+		static char const *const parts[] = { "charging handle", "charging_handle", "slide", "bolt" };
+		stereo.rack_node = NONE;
 		for (short part = 0; part < NUMBEROF(parts); ++part)
 		{
 			short action = hand_node_find(model, parts[part]);
-			if (action <= 0 || action == stereo.reload_magazine_node ||
-				(stereo.reload_magazine_node > 0 && hand_node_descends(model, stereo.reload_magazine_node, action)))
-				continue;
-			for (index = action; index < model->nodes.count; ++index)
-				if (hand_node_descends(model, index, action))
-					point_from_line3d(&nodes[index].position, &stereo.weapon_camera.forward,
-						-stereo.rack_travel / METRES_PER_WORLD_UNIT, &nodes[index].position);
+			if (action <= 0 || (stereo.reload_magazine_node > 0 &&
+				(hand_node_descends(model, stereo.reload_magazine_node, action) ||
+				 hand_node_descends(model, action, stereo.reload_magazine_node)))) continue;
+			stereo.rack_node = action;
 			break;
 		}
 	}
 	root = stereo.reload_magazine_node;
+	if (stereo.eye == 0 && root > 0 && (!stereo.reload_well_valid || stereo.reload_well_weapon != weapon))
+		vr_render_reload_well(0, weapon, &nodes[root].position);
+	if (stereo.rack_wait && stereo.reload_weapon == weapon && stereo.rack_node > 0)
+	{
+		short action = stereo.rack_node;
+		reload_action_anchor(weapon, &nodes[action].position);
+		if (stereo.rack_gripped && stereo.rack_travel > 0.f)
+			for (index = 1; index < model->nodes.count; ++index)
+				if (hand_node_descends(model, index, action))
+					point_from_line3d(&nodes[index].position, &stereo.weapon_camera.forward,
+						-stereo.rack_travel / METRES_PER_WORLD_UNIT, &nodes[index].position);
+	}
 	if (root == NONE || stereo.reload_weapon != weapon || !stereo.reload_ejected)
 		return;
 	if ((stereo.reload_spent_held || stereo.reload_held) && stereo.support_pose_valid)
@@ -1523,10 +1552,33 @@ void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *no
 	}
 }
 
+boolean vr_render_manual_reload_ready(long weapon)
+{
+	/* Only defer the local idle-trigger refill while a physical magazine
+	 * can be manipulated. Never change network simulation from headset state. */
+	if (weapon == NONE || stereo.reload_weapon != weapon || !stereo.active ||
+		!stereo.aim_synced || stereo.paired || !stereo.reload_well_valid ||
+		(!stereo.reload_pending && (stereo.reload_magazine_weapon != weapon || stereo.reload_magazine_node == NONE)) ||
+		stereo.reload_well_weapon != weapon || stereo.reload_well_hand != stereo.reload_hand ||
+		game_connection() != _game_connection_local || !config_boolean("vr.manual_reload"))
+		return FALSE;
+	unsigned long now = (unsigned long)game_time_get();
+	return now - (unsigned long)stereo.reload_tick <= 3 &&
+		now - (unsigned long)stereo.reload_well_tick <= 4;
+}
+
 boolean vr_render_physical_reload(long weapon)
 {
 	return stereo.reload_pending && !stereo.rack_wait && stereo.reload_weapon == weapon &&
 		(unsigned long)game_time_get() - (unsigned long)stereo.reload_press_tick <= 15;
+}
+
+boolean vr_render_take_physical_reload(long weapon)
+{
+	if (!vr_render_physical_reload(weapon) || !vr_render_manual_reload_ready(weapon))
+		return FALSE;
+	controller_reload_reset();
+	return TRUE;
 }
 
 boolean vr_render_reload_blocks_fire(void)
@@ -1653,14 +1705,27 @@ static boolean reticle_target(long unit_index, long weapon_index, real depth)
 
 /* A shared horizontal head frame stays defined even looking straight down.
  * Only transform the local render copy, retaining the animated floor height. */
-boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body, real_matrix4x3 *transform)
+boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body,
+	real_point3d const *left_hip, real_point3d const *right_hip, real_matrix4x3 *transform)
 {
 	struct render_camera const *a = &stereo.windows[0].render_camera;
 	struct render_camera const *b = &stereo.windows[2].render_camera;
 	real_vector3d left, right, facing, source = *body;
-	real_point3d pivot;
+	real_point3d pivot, centre = *waist;
 	if (!vr_render_eye_pass())
 		return FALSE;
+	/* The animated pelvis can yaw relative to the collision body. Derive its
+	 * horizontal axis from the posed thigh sockets, keeping gait and floor Z. */
+	if (left_hip && right_hip && valid_real_point3d(left_hip) && valid_real_point3d(right_hip))
+	{
+		real_vector3d hips = { left_hip->y - right_hip->y, right_hip->x - left_hip->x, 0.f };
+		if (normalize3d(&hips) > .001f && dot_product3d(&hips, body) > 0.f)
+		{
+			source = hips;
+			centre.x = .5f * (left_hip->x + right_hip->x);
+			centre.y = .5f * (left_hip->y + right_hip->y);
+		}
+	}
 	cross_product3d(&a->up, &a->forward, &left);
 	cross_product3d(&b->up, &b->forward, &right);
 	facing.i = left.j + right.j;
@@ -1670,7 +1735,7 @@ boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body
 		return FALSE;
 	matrix4x3_rotation_from_axis_and_angle(transform, global_up3d,
 		source.i * facing.j - source.j * facing.i, dot_product3d(&source, &facing));
-	matrix4x3_transform_point(transform, waist, &pivot);
+	matrix4x3_transform_point(transform, &centre, &pivot);
 	transform->position.x = (a->position.x + b->position.x) * .5f - .04f * facing.i - pivot.x;
 	transform->position.y = (a->position.y + b->position.y) * .5f - .04f * facing.j - pivot.y;
 	return TRUE;
@@ -1729,14 +1794,14 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 	stereo.reticle_visible = TRUE;
 }
 
-boolean vr_render_reticle_place(point2d *point, real *reticle_scale)
+boolean vr_render_reticle_place(real_point2d *point, real *reticle_scale)
 {
 	if (!stereo.reticle_scoped)
 		return TRUE;
 	if (!stereo.reticle_visible)
 		return FALSE;
-	point->x = (short)PIN((real)point->x + stereo.reticle_offset.x, SHORT_MIN, SHORT_MAX);
-	point->y = (short)PIN((real)point->y + stereo.reticle_offset.y, SHORT_MIN, SHORT_MAX);
+	point->x = PIN(point->x + stereo.reticle_offset.x, SHORT_MIN, SHORT_MAX);
+	point->y = PIN(point->y + stereo.reticle_offset.y, SHORT_MIN, SHORT_MAX);
 	/* Headset projection already places the world; flat FOV scaling would
 	   move the projected reticle a second time about the HUD's centre. */
 	*reticle_scale = stereo.reticle_scale;
@@ -2754,9 +2819,14 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		if (!valid_real_vector3d(&insertion)) goto unavailable;
 		if (!stereo.rack_gripped)
 		{
-			if (fabsf(insertion.i - side) > (sniper ? .065f : .09f) ||
+			/* Preserve the stock grab zone for baked receivers and slides
+			 * whose node pivot is not at the gripping surface. */
+			real_vector3d reach;
+			subtract_vectors3d(&insertion, &stereo.rack_anchor, &reach);
+			boolean on_action = stereo.rack_anchor_valid && magnitude_squared3d(&reach) <= .07f * .07f;
+			if (!on_action && (fabsf(insertion.i - side) > (sniper ? .065f : .09f) ||
 				insertion.j < .01f || insertion.j > .24f ||
-				insertion.k < -.16f || insertion.k > .20f) return;
+				insertion.k < -.16f || insertion.k > .20f)) return;
 			stereo.rack_start = insertion;
 			stereo.rack_travel = 0.f;
 			stereo.rack_gripped = TRUE;

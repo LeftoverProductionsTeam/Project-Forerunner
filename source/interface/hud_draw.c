@@ -402,7 +402,8 @@ static void hud_draw_bitmap_internal(
 	real_vector2d const *xy_scale,
 	real theta,
 	pixel32 color,
-	real reticle_scale);	/* port: (display.fov, view_fov.c) */
+	real reticle_scale,
+	real_point2d const *eye_offset);	/* port: (display.fov, view_fov.c) */
 static void hud_draw_bitmap_with_meter(
 	void *meter_parameters,
 	struct bitmap_data const *bitmap,
@@ -1709,7 +1710,8 @@ static void hud_draw_bitmap_internal(
 	real_vector2d const *xy_scale,
 	real theta,
 	pixel32 color,
-	real reticle_scale)
+	real reticle_scale,
+	real_point2d const *eye_offset)
 {
 	long return_eip = get_return_eip();
 	long stack_buffer[STACK_BUFFER_LENGTH];
@@ -1747,7 +1749,17 @@ static void hud_draw_bitmap_internal(
 
 	real reticle_width = reticle_scale;
 #ifdef HALO_OPENXR
-	reticle_width *= vr_render_reticle_aspect();
+	if (eye_offset)
+	{
+		/* Keep fractional eye disparity until rasterization. Native HUD anchors
+		 * remain integer pixels and non-sight widgets retain their aspect. */
+		for (vertex_index = 0; vertex_index < 4; vertex_index++)
+		{
+			vertices[vertex_index].position.x += eye_offset->x;
+			vertices[vertex_index].position.y += eye_offset->y;
+		}
+		reticle_width *= vr_render_reticle_aspect();
+	}
 #endif
 	if (reticle_scale != 1.0f || reticle_width != 1.0f)
 	{
@@ -1758,7 +1770,7 @@ static void hud_draw_bitmap_internal(
 
 #ifdef HALO_OPENXR
 		/* In stereo, scale the complete sight about the projected hit in this eye. */
-		vr_render_reticle_pivot(&center_x, &center_y);
+		if (eye_offset) vr_render_reticle_pivot(&center_x, &center_y);
 #endif
 		/* port: the reticle scaled about the view's centre, where it aims,
 		with display.fov (view_fov.c): its offsets and separate pieces
@@ -1815,6 +1827,7 @@ static void hud_draw_bitmap_with_meter(
 	point2d point;
 	real_rectangle2d bounds;
 	real reticle_scale; /* port: headset placement owns its aiming scale. */
+	real_point2d eye_offset = { 0 };
 
 	csmemset(stack_buffer, 0x62, sizeof(stack_buffer));
 
@@ -1854,7 +1867,7 @@ static void hud_draw_bitmap_with_meter(
 	reticle_scale = is_crosshair_bitmap && absolute_placement->corner == _hud_anchor_center ?
 		render_fov_hud_reticle_scale(render.local_player_index) : 1.0f;
 #ifdef HALO_OPENXR
-	if (is_crosshair_bitmap && !vr_render_reticle_place(&point, &reticle_scale))
+	if (is_crosshair_bitmap && !vr_render_reticle_place(&eye_offset, &reticle_scale))
 		return; /* port: behind/outside this eye; never invent a centered aim. */
 #endif
 	hud_calculate_bitmap_bounds(
@@ -1873,7 +1886,8 @@ static void hud_draw_bitmap_with_meter(
 		theta,
 		color,
 		/* port: a reticle at the centre keeps to its aim (view_fov.c) */
-		reticle_scale);
+		reticle_scale,
+		is_crosshair_bitmap ? &eye_offset : NULL);
 
 	match_assert_stack_frame("c:\\halo\\SOURCE\\interface\\hud_draw.c", 814);
 
@@ -2040,7 +2054,8 @@ void hud_draw_bitmap_direct(
 		&xy_scale,
 		theta,
 		color,
-		1.0f);
+		1.0f,
+		NULL);
 
 	match_assert_stack_frame("c:\\halo\\SOURCE\\interface\\hud_draw.c", 856);
 

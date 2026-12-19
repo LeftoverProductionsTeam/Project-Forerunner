@@ -226,6 +226,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	real set_back;
 #ifdef HALO_OPENXR
 	real_matrix4x3 vr_body;
+	real_point3d const *left_hip = NULL, *right_hip = NULL;
 	boolean tracked;
 #endif
 
@@ -246,7 +247,15 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 		if (pelvis == NONE && first_person_legs_name_has(node->name, "pelvis"))
 			pelvis = index;
 		if (first_person_legs_name_has(node->name, "thigh"))
+		{
 			thighs++;
+#ifdef HALO_OPENXR
+			if (first_person_legs_name_has(node->name, "l thigh") || first_person_legs_name_has(node->name, "left thigh"))
+				left_hip = &nodes[index].position;
+			if (first_person_legs_name_has(node->name, "r thigh") || first_person_legs_name_has(node->name, "right thigh"))
+				right_hip = &nodes[index].position;
+#endif
+		}
 	}
 	if (pelvis == NONE || thighs == 0)
 		return NULL;
@@ -262,45 +271,48 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	}
 
 #ifdef HALO_OPENXR
-	tracked = vr_render_leg_frame(&fold, &object->object.forward, &vr_body);
+	tracked = vr_render_leg_frame(&fold, &object->object.forward, left_hip, right_hip, &vr_body);
+	if (!tracked)
 #endif
-	/* (set back away from the way the eye looks, level) */
-	back.i = -global_window_parameters.camera.forward.i;
-	back.j = -global_window_parameters.camera.forward.j;
-	back.k = 0.f;
-	if (normalize3d(&back) <= 0.f)
-		back = *global_zero_vector3d;
-
-	/* (as far back as keeps the waist's rim out of the bottom of the view,
-	as Halo 2 keeps its first person body's open top out of it: looking
-	ahead, the least; looking down, the legs stand behind the eye, the
-	thighs, knees and feet seen as they swing forward) */
-	set_back = FIRST_PERSON_LEGS_SET_BACK;
 	{
-		real_plane3d const *bottom = &global_window_parameters.frustum.world_planes[2];
-		real toward = dot_product3d(&bottom->n, &back);
-		short corner;
+		/* (set back away from the way the eye looks, level) */
+		back.i = -global_window_parameters.camera.forward.i;
+		back.j = -global_window_parameters.camera.forward.j;
+		back.k = 0.f;
+		if (normalize3d(&back) <= 0.f)
+			back = *global_zero_vector3d;
 
-		if (toward > 0.05f)
+		/* (as far back as keeps the waist's rim out of the bottom of the view,
+		as Halo 2 keeps its first person body's open top out of it: looking
+		ahead, the least; looking down, the legs stand behind the eye, the
+		thighs, knees and feet seen as they swing forward) */
+		set_back = FIRST_PERSON_LEGS_SET_BACK;
 		{
-			for (corner = 0; corner < first_person_legs_rim_count; corner++)
+			real_plane3d const *bottom = &global_window_parameters.frustum.world_planes[2];
+			real toward = dot_product3d(&bottom->n, &back);
+			short corner;
+
+			if (toward > 0.05f)
 			{
-				real_point3d p;
-				real distance;
-
-				matrix4x3_transform_point(&skin, &first_person_legs_rim[corner], &p);
-				distance = plane3d_distance_to_point(bottom, &p) + toward * FIRST_PERSON_LEGS_SET_BACK;
-				if (distance < FIRST_PERSON_LEGS_OUT_OF_VIEW)
+				for (corner = 0; corner < first_person_legs_rim_count; corner++)
 				{
-					real needed = FIRST_PERSON_LEGS_SET_BACK + (FIRST_PERSON_LEGS_OUT_OF_VIEW - distance) / toward;
+					real_point3d p;
+					real distance;
 
-					if (needed > set_back)
-						set_back = needed;
+					matrix4x3_transform_point(&skin, &first_person_legs_rim[corner], &p);
+					distance = plane3d_distance_to_point(bottom, &p) + toward * FIRST_PERSON_LEGS_SET_BACK;
+					if (distance < FIRST_PERSON_LEGS_OUT_OF_VIEW)
+					{
+						real needed = FIRST_PERSON_LEGS_SET_BACK + (FIRST_PERSON_LEGS_OUT_OF_VIEW - distance) / toward;
+
+						if (needed > set_back)
+							set_back = needed;
+					}
 				}
 			}
+			if (set_back > FIRST_PERSON_LEGS_SET_BACK_MAXIMUM)
+				set_back = FIRST_PERSON_LEGS_SET_BACK_MAXIMUM;
 		}
-		if (set_back > FIRST_PERSON_LEGS_SET_BACK_MAXIMUM)
-			set_back = FIRST_PERSON_LEGS_SET_BACK_MAXIMUM;
 	}
 
 	for (index = 0; index < count; index++)

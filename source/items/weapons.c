@@ -3435,7 +3435,24 @@ boolean weapon_update(
 	}
 	if (TEST_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit))
 	{
-		weapon_magazine_start_reload(weapon_index, 0, TRUE);
+#ifdef HALO_OPENXR
+		/* Adapted from Paul Hontz, GoatH1 76567fb79c, AGPL-3.0.
+		 * The local hand has already inserted and, if configured, racked
+		 * the magazine. Commit once through native reserve accounting. */
+		struct weapon_magazine *insert = weapon_magazine_get(weapon, 0);
+		if (insert && (insert->state == _magazine_idle || insert->state == _magazine_unchambered) &&
+			insert->rounds_total > 0 && weapon_definition->weapon.magazines.count == 1 &&
+			insert->rounds_loaded < TAG_BLOCK_GET_ELEMENT(&weapon_definition->weapon.magazines,
+				0, struct weapon_magazine_definition)->rounds_loaded_maximum &&
+			weapon_magazine_state_change_ok(weapon_index) && vr_render_take_physical_reload(weapon_index))
+		{
+			weapon_magazine_finish_reload(weapon_index, 0);
+			weapon_magazine_idle(weapon_index, 0);
+			SET_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit, FALSE);
+		}
+		else
+#endif
+			weapon_magazine_start_reload(weapon_index, 0, TRUE);
 	}
 
 	for (magazine_index= 0; magazine_index<weapon_magazine_count(weapon_definition); magazine_index++)
@@ -3564,6 +3581,9 @@ boolean weapon_update(
 				struct weapon_magazine *magazine= weapon_magazine_get(weapon, trigger_definition->magazine_index);
 
 				if (magazine &&
+#ifdef HALO_OPENXR
+					!vr_render_manual_reload_ready(weapon_index) &&
+#endif
 					((magazine->rounds_loaded<trigger_definition->rounds_per_shot && !TEST_FLAG(trigger_definition->flags, _weapon_trigger_can_fire_with_partial_ammunition_bit)) ||
 					magazine->rounds_loaded<trigger_definition->minimum_rounds_loaded_per_shot ||
 					magazine->rounds_loaded==0))

@@ -37,13 +37,14 @@ void vr_render_reload_well(short local, long weapon, real_point3d const *point);
 void vr_render_support_grip(short local, long weapon, real_point3d const *point);
 void vr_render_weapon_draw_begin(void);
 void vr_render_weapon_draw_end(void);
-boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body, real_matrix4x3 *transform);
+boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body,
+	real_point3d const *left_hip, real_point3d const *right_hip, real_matrix4x3 *transform);
 real vr_render_reticle_aspect(void);
 /* Scoped to native crosshairs_draw. One world target per frame, projected
    per eye; FALSE from place hides only an aiming bitmap outside its view. */
 void vr_render_reticle_begin(short local_player_index, long weapon_index,
 	struct render_camera const *camera, struct render_frustum const *frustum);
-boolean vr_render_reticle_place(point2d *point, real *reticle_scale);
+boolean vr_render_reticle_place(real_point2d *point, real *reticle_scale);
 void vr_render_reticle_pivot(real *x, real *y);
 void vr_render_reticle_end(void);
 boolean vr_render_frustum_bounds(struct render_camera const *camera, real_rectangle2d *bounds);
@@ -68,7 +69,9 @@ long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);
 void vr_render_reset_aim(void);
 void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsigned long *flags);
 void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *nodes);
+boolean vr_render_manual_reload_ready(long weapon);
 boolean vr_render_physical_reload(long weapon);
+boolean vr_render_take_physical_reload(long weapon);
 boolean vr_render_reload_blocks_fire(void);
 void vr_render_player_reload(short local, long unit_index, boolean tracked, short selected_slot,
 	unsigned long *flags);
