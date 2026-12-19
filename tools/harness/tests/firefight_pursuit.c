@@ -12,7 +12,7 @@
 struct unit_datum {
  long definition_index;
  struct { real_point3d position; long parent_object_index; unsigned long damage_flags; short owner_team_index, type;long flags;struct {float k;} up; } object;
- struct { long actor_index,swarm_actor_index,player_index;unsigned long flags;short feign_death_timer; } unit;
+ struct { long actor_index,swarm_actor_index,player_index;unsigned long flags;short feign_death_timer,parent_seat_index; } unit;
 };
 struct actor_datum {
  struct { boolean active,swarm,encounterless,force_active;long variant_definition_index;short team_index;long next_actor_index; } meta;
@@ -52,7 +52,12 @@ static struct unit_datum *unit_get(long handle) {
  return NULL;
 }
 static void *object_try_and_get_and_verify_type(long handle,long mask) {return unit_get(handle);}
-static struct unit_datum *object_get(long handle) {return unit_get(handle);}
+#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 2
+static void object_get_origin(long handle,real_point3d *position) {
+ struct unit_datum *unit=unit_get(handle);
+ *position=unit->object.position;
+ if(unit->object.parent_object_index==0x30001)position->x+=100.f;
+}
 static struct actor_datum *actor_get(long handle) {if(VALID_INDEX(handle,64))return &drop[handle];CHECK(handle==0x30000,"invalid actor");return &actor;}
 /* Native hostility is directional; body ownership and the AI's team differ. */
 static boolean game_team_is_enemy(short ours,short theirs) {
@@ -110,6 +115,8 @@ static boolean recorded_animation_play_and_hover(long ship,short path){return pl
 static boolean recorded_animation_play(long ship,short path){return playing=departed=(path==4);}
 static long recorded_animation_get_time_left(long ship){return 120;}
 static boolean recorded_animation_has_thread(long ship){return playing;}
+static int released;
+static void unit_exit_seat_end(long rider){if(rider==handles[1])released++;}
 static void unit_scripting_exit_vehicle(long rider){if(rider==handles[0])unloaded++;}
 static void object_delete(long ship){deleted++;}
 #include "children.inc"
@@ -325,14 +332,17 @@ int main(int argc,char **argv) {
  if(argc==2&&!strcmp(argv[1],"flight")){
   struct firefight_drop d={.phase=ff_loading,.ship=0x20000,.inbound=3,.outbound=4};
   self.object.up.k=1;units[0].object.parent_object_index=d.ship;riders=1;
-  firefight.unit_count=1;firefight.units[0]=handles[0];
+  firefight.unit_count=2;firefight.units[0]=handles[0];firefight.units[1]=handles[1];
+  units[0].unit.player_index=units[1].unit.player_index=NONE;
+  units[1].object.parent_object_index=d.ship;units[1].object.damage_flags=FLAG(_object_dead_bit);
+  firefight.killed[1]=TRUE;
   CHECK(firefight_drop_tick(&d,0)&&playing&&d.phase==ff_inbound,"no arrival");
   CHECK(firefight_drop_tick(&d,1)&&!unloaded,"unloaded before arrival");
   CHECK(!firefight_drop_tick(&d,150)&&!unloaded&&!deleted,"stuck arrival");
   playing=0;hover=1;self.object.flags=FLAG(_object_on_ground_bit);
   CHECK(!firefight_drop_tick(&d,2)&&!unloaded,"grounded drop");
   self.object.flags=0;
-  CHECK(firefight_drop_tick(&d,3)&&unloaded==1&&!departed,"hover unload");
+  CHECK(firefight_drop_tick(&d,3)&&unloaded==1&&released==1&&!departed,"hover unload");
   CHECK(firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"occupied departure");
   self.object.up.k=.7f;
   CHECK(!firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"banked unload");
@@ -472,7 +482,9 @@ int main(int argc,char **argv) {
   CHECK(firefight_dispatch(121,0)&&firefight.unit_count==4&&!firefight.queued,"empty field did not refill");
   CHECK(firefight.units[3]==103&&firefight.dispatched==4,"spawn sequence");
   firefight.queued=1;
+  firefight.drop[0].phase=ff_loading;firefight.drop[1].phase=ff_inbound;
   CHECK(!firefight_dispatch(122,0)&&firefight.phase==4&&firefight.queued==1,"spawn failure counted");
+  CHECK(deleted==1&&!firefight.drop[0].phase&&firefight.drop[1].phase==ff_inbound,"empty drop cleanup");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"authored-finish")){
@@ -504,7 +516,13 @@ int main(int argc,char **argv) {
   units[i].object.position.x=i?8.f:1.f;units[i].object.owner_team_index=i;
   props[i].state=_prop_state_acknowledged;props[i].parent_prop_index=NONE;
  }
- if(!strcmp(name,"ally-nearest")) {units[0].object.owner_team_index=2;expected=handles[1];}
+ if(!strcmp(name,"mounted")){
+  real_point3d positions[2],spot={102.f,0,0};
+  units[0].object.parent_object_index=0x30001;
+  CHECK(firefight_player_positions(positions)==2&&!firefight_flood_clear(&spot,positions,2),"guest seat exclusion");
+  expected=handles[1];
+ }
+ else if(!strcmp(name,"ally-nearest")) {units[0].object.owner_team_index=2;expected=handles[1];}
  else if(!strcmp(name,"allied")) {units[0].object.owner_team_index=units[1].object.owner_team_index=2;expected=NONE;}
  else if(!strcmp(name,"quit")) {players[0].quit_out_of_game=TRUE;expected=handles[1];}
  else if(!strcmp(name,"stale")) {units[0].unit.player_index=owners[0]+0x10000;expected=handles[1];}

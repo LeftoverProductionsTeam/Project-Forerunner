@@ -29,7 +29,7 @@ def generated(fault=None):
         'firefight_spawn_pending', 'coop_enemies_firefight_tracks_unit',
         'coop_enemies_firefight_track_spawned_unit', 'coop_enemies_firefight_enemy_damaged',
         'coop_enemies_firefight_enemy_died', 'coop_enemies_firefight_spawn_finished',
-        'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_flood_clear', 'firefight_drop_tick', 'firefight_dispatch'))
+        'firefight_wave_label', 'firefight_wave_clear_seconds', 'firefight_format_status', 'firefight_matches', 'firefight_player_positions', 'firefight_flood_clear', 'firefight_drop_tick', 'firefight_dispatch'))
     if fault:
         if fault[0] in code:
             code = mutated(code, *fault)
@@ -46,7 +46,7 @@ def generated(fault=None):
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
 
 
-@pytest.mark.parametrize('case', ['drop', 'objective-round', 'scripted-scaling', 'selection', 'flight', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
+@pytest.mark.parametrize('case', ['drop', 'objective-round', 'scripted-scaling', 'selection', 'flight', 'mounted', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
                                  'stale', 'dead', 'missing', 'switch', 'swarm', 'inactive'])
 def test_pursuit(case):
     status, output = run(build('firefight_pursuit', generated()), case)

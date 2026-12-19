@@ -968,7 +968,7 @@ static short firefight_player_positions(real_point3d *positions)
 		unit = (struct unit_datum *)object_try_and_get_and_verify_type(player->unit_index, _object_mask_biped);
 		if (unit && unit->unit.player_index == iterator.datum_index &&
 			!TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && count < HALO_PORT_MAXIMUM_NETWORK_PLAYERS)
-			positions[count++] = unit->object.position;
+			object_get_origin(player->unit_index, &positions[count++]);
 	}
 	return count;
 }
@@ -1095,7 +1095,16 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 			for (i = 0; i < firefight.unit_count; i++)
 			{
 				struct unit_datum *rider = object_try_and_get_and_verify_type(firefight.units[i], _object_mask_biped);
-				if (rider && rider->object.parent_object_index == ship && !firefight.killed[i])
+				if (!rider || rider->object.parent_object_index != ship || rider->unit.player_index != NONE)
+					continue;
+				/* A casualty cannot play a voluntary exit. Release its seat
+				 * through native placement before permitting departure. */
+				if (TEST_FLAG(rider->object.damage_flags, _object_dead_bit))
+				{
+					if (rider->unit.parent_seat_index != NONE)
+						unit_exit_seat_end(firefight.units[i]);
+				}
+				else if (!firefight.killed[i])
 					unit_scripting_exit_vehicle(firefight.units[i]);
 			}
 			drop->next_exit = now + TICKS_PER_SECOND;
@@ -1242,6 +1251,7 @@ static void firefight_pursue(long unit_index)
 	struct data_iterator iterator;
 	struct player_datum *player;
 	long target = NONE, prop_index;
+	real_point3d target_position;
 	long actor_index;
 	real nearest = 0.0f;
 
@@ -1264,9 +1274,13 @@ static void firefight_pursue(long unit_index)
 			TEST_FLAG(candidate->object.damage_flags, _object_dead_bit) ||
 			!game_team_is_enemy(actor->meta.team_index, candidate->object.owner_team_index))
 			continue;
-		distance = distance_squared3d(&unit->object.position, &candidate->object.position);
+		/* Mounted players store seat-local coordinates. The pursuer is on foot. */
+		real_point3d origin;
+		object_get_origin(player->unit_index, &origin);
+		distance = distance_squared3d(&unit->object.position, &origin);
 		if (target == NONE || distance < nearest)
 		{
+			target_position = origin;
 			target = player->unit_index;
 			nearest = distance;
 		}
@@ -1308,7 +1322,7 @@ static void firefight_pursue(long unit_index)
 		if (prop_index != NONE)
 			actor_move_to_prop(actor_index, prop_index, 5.0f);
 		else
-			actor_move_to_point(actor_index, &object_get(target)->object.position, NONE, NONE);
+			actor_move_to_point(actor_index, &target_position, NONE, NONE);
 	}
 }
 
@@ -1441,6 +1455,18 @@ static boolean firefight_dispatch(long now, short active)
 		}
 		if (unit == NONE)
 		{
+			/* Seat discovery can create a craft before placement or actor
+			 * creation fails. Never delete an occupied or flying craft. */
+			short i;
+			for (i = 0; i < NUMBEROF(firefight.drop); ++i)
+			{
+				struct firefight_drop *drop = &firefight.drop[i];
+				if (drop->phase == ff_loading && !firefight_drop_has_riders(drop->ship))
+				{
+					object_delete(drop->ship);
+					drop->phase = 0;
+				}
+			}
 			firefight.phase = 4;
 			firefight.deadline = now + 5 * TICKS_PER_SECOND;
 			firefight_notice("Firefight: spawn failed; encounter aborted");
