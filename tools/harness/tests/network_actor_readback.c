@@ -191,6 +191,9 @@ static void network_player_reconcile_coop_team(long unit_index) {reconciled_unit
 #define DISTRIBUTED_VELOCITY_SCALE 1024.0f
 struct distributed_vector { short i, j, k; };
 static void network_test_log_device_offers(long now, long player_index, struct player_datum const *player) {}
+#define MAXIMUM_TRACKED_OBJECTS 8
+static long objects_client_has[8];
+static struct {long object_index,tick;} client_body_motion[8];
 #include "under_test.inc"
 static long add(int slot)
 {
@@ -211,6 +214,14 @@ int main(int argc,char **argv)
 	CASE("motion-period")
 	{
 		struct distributed_vector velocity = {0, 0, -256};
+		client_body_motion[1].object_index=objects_client_has[1]=0x10001;
+		client_body_motion[1].tick=now;
+		CHECK(network_objects_body_motion_applied(0x10001),"already integrated");
+		CHECK(!network_objects_body_motion_applied(0x20001),"slot reused");
+		objects_client_has[1]=NONE;
+		CHECK(!network_objects_body_motion_applied(0x10001),"retired body");
+		objects_client_has[1]=0x10001;now++;
+		CHECK(!network_objects_body_motion_applied(0x10001),"missing next snapshot must resume motion");
 		CHECK(actor_motion_period(4, &velocity) == 4, "at threshold");
 		velocity.k--;
 		CHECK(actor_motion_period(4, &velocity) == 1, "fall");

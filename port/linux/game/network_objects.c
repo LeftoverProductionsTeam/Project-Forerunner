@@ -499,6 +499,17 @@ static struct
 } objects_host_vehicle_predictions[MAXIMUM_TRACKED_PLAYERS];
 /* a client: the host's objects it has, by absolute index */
 static long objects_client_has[MAXIMUM_TRACKED_OBJECTS];
+/* Object snapshots are stamped AFTER the host integrates physics. A guest
+ * can receive that pose before simulating the same tick. */
+static struct { long object_index, tick; } client_body_motion[MAXIMUM_TRACKED_OBJECTS];
+
+boolean network_objects_body_motion_applied(long object_index)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+	return object_index != NONE && slot >= 0 && slot < MAXIMUM_TRACKED_OBJECTS &&
+		client_body_motion[slot].object_index == object_index &&
+		client_body_motion[slot].tick == game_time_get() && objects_client_has[slot] == object_index;
+}
 /* Only the first validated description in a checkpoint world may replace a
 same-handle corpse. A later snapshot can precede a death already received. */
 static boolean objects_client_checkpoint_pending[MAXIMUM_TRACKED_OBJECTS];
@@ -4305,6 +4316,21 @@ void network_objects_handle_states(
 		{
 			continue;
 		}
+		if (object->object.type == _object_type_biped && TEST_FLAG(state->flags, _distributed_object_dead_bit) &&
+			TEST_FLAG(object->object.damage_flags, _object_dead_bit) &&
+			unit_get(state->object_index)->unit.player_index == NONE)
+		{
+			long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(state->object_index);
+			long now = game_time_get();
+			client_body_motion[slot].object_index = NONE;
+			if (host_time > now && host_time - now == 1 && !TEST_FLAG(state->flags, _distributed_object_at_rest_bit))
+			{
+				client_body_motion[slot].object_index = state->object_index;
+				client_body_motion[slot].tick = now;
+				/* Take the complete end pose. Render interpolation still smooths it. */
+				blend_distance = 0.f;
+			}
+		}
 		/* (come to rest: all of the way, drawn gliding, not half of it and
 		left there) */
 		if (TEST_FLAG(state->flags, _distributed_object_at_rest_bit))
@@ -5280,6 +5306,7 @@ void network_objects_client_bsp_changed(void)
 	{
 		objects_client_unsteered_path[absolute_index].object_index = NONE;
 		objects_client_unsteered_path[absolute_index].time = NONE;
+		client_body_motion[absolute_index].object_index = NONE;
 		objects_client_unsteered_path[absolute_index].interval = 0;
 	}
 	objects_client_reset_own_vehicle_history();
@@ -5600,6 +5627,7 @@ void network_objects_new_game(
 		objects_host_told[absolute_index] = NONE;
 		objects_host_told_team[absolute_index] = NONE;
 		objects_client_has[absolute_index] = NONE;
+		client_body_motion[absolute_index].object_index = NONE;
 	}
 	objects_host_told_count = 0;
 	for (machine_index = 0; machine_index < HALO_PORT_MAXIMUM_NETWORK_MACHINES; machine_index++)

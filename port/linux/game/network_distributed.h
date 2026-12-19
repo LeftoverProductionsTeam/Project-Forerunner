@@ -571,6 +571,7 @@ void network_objects_apply_vehicle_predictions(void);
 word network_objects_entry_size(byte type);
 /* whether this client has the host's object at this index */
 boolean network_objects_client_has(long object_index);
+boolean network_objects_body_motion_applied(long object_index);
 /* Host says alive: recover a dead client copy after a co-op restore. */
 void network_objects_expect_live_unit(long object_index);
 /* moves the object where the host has it, drawn gliding from where it was */

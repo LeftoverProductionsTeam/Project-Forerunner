@@ -50,6 +50,7 @@ def generated(control=None):
     actors, test = read(ACTORS), read(TEST)
     code = '\n'.join(function(actors, name) for name in
                      ('actor_motion_period', 'network_actors_new_game', 'actor_log_remember', 'network_actors_log_units'))
+    code += '\n' + function(read('port/linux/game/network_objects.c'), 'network_objects_body_motion_applied')
     code += '\n' + function(test, 'network_test_log_actors')
     code += '\n' + function(read('source/ai/actors.c'), 'actor_set_team')
     moving = read('source/ai/actor_moving.c')

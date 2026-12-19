@@ -287,6 +287,7 @@ symbols in this file:
 objects on the host's word alone) */
 boolean network_objects_may_delete(long object_index);
 boolean network_objects_client_has(long object_index);
+boolean network_objects_body_motion_applied(long object_index);
 boolean network_game_distributed_client(void);
 /* port: port/linux/game/network_distributed.c's (riders leave a vehicle on
 the ground whose up is below it: 0 but in a network game whose version's
@@ -4534,7 +4535,12 @@ boolean biped_update(
 			biped_verify_object_vectors(biped_index, "post-turning");
 		}
 
-		biped_update_moving(biped_index, &animation);
+		/* A replicated corpse may already have this tick's final pose.
+		 * Keep animation, death updates and cleanup on the ordinary tick. */
+		if (!(TEST_FLAG(biped->object.damage_flags, _object_dead_bit) &&
+			biped->unit.player_index == NONE && network_game_distributed_client() &&
+			network_objects_body_motion_applied(biped_index)))
+			biped_update_moving(biped_index, &animation);
 		biped_verify_object_vectors(biped_index, "post-moving");
 
 		if (TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
