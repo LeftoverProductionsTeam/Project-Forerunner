@@ -227,6 +227,14 @@ int main(int argc,char **argv)
 		world[1].object.type=1;world[1].object.damage_flags=1;now=494;
 		trace_body_tick(world_ids[1],495,1,-157.3420f,-1.4453f);
 		CHECK(world[1].object.position.y==-157.3420f,"blast body advanced to tick 496");
+		/* Forest e36000ed. Model a batch received two ticks ahead. */
+		now=973;
+		trace_body_tick(world_ids[1],975,1,-129.791321f,-1.59f);
+		CHECK(world[1].object.position.y==-129.791321f,"batch integrated twice");
+		now++;
+		CHECK(!network_objects_body_motion_applied(world_ids[1]),"future stamp froze missing update");
+		trace_body_tick(world_ids[1],973,1,-129.791321f,-1.59f);
+		CHECK(world[1].object.position.y < -131.f,"late snapshot froze motion");
 		now=495;trace_body_tick(world_ids[1],495,1,-157.3420f,-1.4453f);
 		CHECK(world[1].object.position.y < -158.78f,"current sample froze the next tick");
 		world[1].unit.player_index=0;trace_body_tick(world_ids[1],496,1,-157.3420f,-1.4453f);

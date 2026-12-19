@@ -4323,7 +4323,10 @@ void network_objects_handle_states(
 			long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(state->object_index);
 			long now = game_time_get();
 			client_body_motion[slot].object_index = NONE;
-			if (host_time > now && host_time - now == 1 && !TEST_FLAG(state->flags, _distributed_object_at_rest_bit))
+			/* Multiple host ticks can be drained before the next guest step.
+			 * Every newer end pose already includes this step. Suppress only
+			 * this local step, never hold motion until a remote timestamp. */
+			if (host_time > now && !TEST_FLAG(state->flags, _distributed_object_at_rest_bit))
 			{
 				client_body_motion[slot].object_index = state->object_index;
 				client_body_motion[slot].tick = now;
