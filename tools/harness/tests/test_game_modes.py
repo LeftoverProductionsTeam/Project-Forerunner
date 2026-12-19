@@ -36,7 +36,7 @@ def generated(fault=None):
         *(f"#define {name} {constant(read('port/linux/game/game_modes.h'), name)}"
           for name in ('GAME_MODES_KIND_HARDCORE', 'GAME_MODES_KIND_EXTRACTION')),
         function(modes, 'game_modes_kind'), function(modes, 'game_modes_kind_name'),
-        function(infection, 'infection_round_result'),
+        function(infection, 'infection_round_result'), function(infection, 'infection_objective_result'),
         function(infection, 'infection_state_valid'), order,
         '#define GUN_GAME_MAXIMUM_LEVELS NUMBEROF(gun_game_strongest_first)',
         function(gun_game, 'gun_game_levels_build')])

@@ -66,6 +66,7 @@ def generated(fault=None, outcome_fault=False, medical_fault=False):
         'coop_enemies_firefight_player_died', 'coop_enemies_firefight_player_spawned',
         'firefight_unit_can_act', 'firefight_check_defeat', 'firefight_opening_ready'))))
     files.append(('survival_notices.inc', function(director, 'firefight_notice') + '\n' + function(director, 'firefight_equipment_reports')))
+    files.append(('firefight_objectives.inc', director[director.index('enum\n{\n\tff_generator_lost'):director.index('static void firefight_update(void)')]))
     files.append(('resupply.inc', function(director, 'firefight_resupply_players')))
     extraction = re.sub(r'^#include.*\n', '',
         read('port/linux/game/extraction.h') + '\n' + read('port/linux/game/extraction.c'), flags=re.M)
@@ -181,6 +182,11 @@ def test_survival_wipe_negative(before, after, case):
                   for name, text in generated())
     status, output = run(build('extraction', files), 'ff-wipe-' + case)
     assert status == CHECK_FAILED, output
+
+
+def test_firefight_objectives():
+    status, output = run(build('extraction', generated()), 'ff-objectives')
+    assert status == 0, output
 
 
 @pytest.mark.parametrize('case', ['chat', 'fallback', 'outcome'])

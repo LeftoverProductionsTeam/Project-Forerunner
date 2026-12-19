@@ -1,5 +1,71 @@
 # Forerunner test evidence
 
+## PC objective bindings and system-link gameplay
+
+Win64 development SHA-256 `901ae65705bf0cd2e82233c63fb48a3a16af9234e3103e69c5ba0fd19d07b9d4`.
+Two processes on one Windows machine, private copies, automated native aim
+and firing, no online service. No release or map content was replaced.
+
+* Restored forest 941c55ae / 10ff8461, `playtest-data/za-credit-901ae657-1797651753`.
+  Both headless peers at tick 1140 reported game over to 15 with scores
+  and kills 15 and 11, no player deaths. Damage-required actor check passed
+  84 snapshots and 3473 comparisons, 32 common damaged and 29 common dead.
+  All 56 e56803f4 units moved horizontally over 0.1 world unit on each peer.
+  29 common handles ended over one unit below their sampled peak.
+  At ticks 330 and 510 one guest score or kill count trailed by one.
+  Both matched by the next 30-tick sample. Player statistics and Slayer
+  state have separate send schedules and delivery guarantees. This test
+  did not isolate the cause or verify rendered canopy effects.
+* Stock B40 0a7b26d6, `playtest-data/ff-signals-901ae657-1797652072`.
+  Private staging required maps/carousel.map for the lobby. Two headless
+  co-op peers reached round two. Runtime Waves spawned 1 then 2 with an
+  active limit of 1. Host logged a resupply, kills split 1 and 2, score
+  75 then 225 and victory. Damage-required actor check passed 96 snapshots,
+  740 comparisons and 3 common deaths. No guest result-screen claim.
+* Both installed Zombie pairs passed native receipt checks. Retain earlier
+  Enhanced kit movement, defeat and victory evidence separately. Its
+  scripted Firefight wave ownership is unchanged.
+* Native C logic tests covered generator loss, wave gating and phase
+  outputs, script ownership, carrier handling, special AI credit,
+  Infection rescue and Conquest edge awards. Catalog and mode checks
+  covered custom identities and feature scopes. These runs did not load
+  a new compiled map with these groups or prove independent-PC online
+  play, reconnect, live skull behavior or a two-peer Conquest match.
+
+### Radeon iGPU forest profile
+
+Same 901ae657 runtime, restored forest map and mode as above. Windows
+AMD Radeon(TM) Graphics PCI 1002:164e, driver 32.0.21043.5001, Vulkan
+26.3.1, 1280x720 windowed, 60 FPS cap, vsync off. Headless host and
+one rendered guest with automated AI aim and firing. For comparable
+private runs select the guest with net_compare window mode, not SDL
+dummy. Read the installed AMD adapter's VulkanDriverName and set
+VK_DRIVER_FILES and VK_ICD_FILENAMES to that 64-bit JSON path in the
+guest environment only. Require the active bgfx Vulkan line to match
+both IDs. Discard renderer fallback. Leave the system driver settings
+unchanged. Desktop VRAM guard counters do not measure Radeon usage.
+
+The table uses the guest map frame stream, excluding UI, and bench.summarize
+for frames at 5 through under 30 seconds. Entry is the maximum in the
+first five seconds. Both processes used fresh private folders per run.
+System driver caches were untouched. These are repeat samples, not a
+controlled cold/warm comparison or a measured code speedup.
+
+| playtest-data folder | FPS | 1% low | P50 ms | P95 ms | P99 ms | Worst ms | Entry ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| za-radeon-901ae657-1797652397 | 59.83 | 42.33 | 16.67 | 16.68 | 17.16 | 86.45 | 349.70 |
+| za-radeon-901ae657-1797652712 | 60.00 | 52.48 | 16.67 | 16.70 | 17.18 | 31.91 | 124.06 |
+
+First run 6-15 on both peers. Vulkan recording took 339.0 ms at entry
+and 81.4 ms at 8.5 seconds. The unchanged actor checker failed position
+for e3750102 (definition e6ff058b) at tick 450. Maximum observed offset
+1.947. Guest host_tick was 451 at local 450. Do not relax tolerances.
+Repeat 10-15 on both peers. Actor check passed 103 snapshots and 4610
+comparisons with maximum offset 0.258. The 8.6-second hitch included
+20.1 ms pipeline cache lookup and creation. Guest process peak working
+sets were 1040.3 and 1038.6 MiB. Varying gameplay and differing scores
+preclude a causal comparison. No visual canopy acceptance from logs.
+
 ## Timerless Extraction passenger fares
 
 Win64 development executable SHA-256 `e64dd618ecdbc39039f9ac241a1629004d5110c202842bb3e10826463c36fb41`.

@@ -43,7 +43,8 @@ static struct king_globals {long score[2], score_tick[2], hill_id, hill_timer;} 
 static void king_hills_to_globals(void){king_globals.hill_id=king_hills[0].hill_id;}
 static boolean conquest_active=TRUE;
 static float values[8];
-static short conquest_locks[5];
+static short conquest_locks[5], conquest_awards[2];
+static boolean conquest_award_high[2];
 #define error(...) errors++
 static boolean device_group_find_named(const char *name,short *group) {
     const char *names[]={"gs_hill_17_red","gs_hill_17_blue","gs_hill_17_contested","gs_tickets_red","gs_tickets_blue","gs_hill_17_red_progress","gs_hill_17_blue_progress","gs_hill_17_locked"};
@@ -58,7 +59,7 @@ static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;
 static struct conquest_network_state conquest;
 ''' + src[src.index("static struct\n{\n\tshort owner["):src.index("static short conquest_group")] + "\n".join(
         function(src, name) for name in ("conquest_group", "conquest_write", "conquest_publish",
-                                        "conquest_update_zone", "conquest_lock_group", "conquest_score_zone", "game_engine_king_write_network_state",
+                                        "conquest_score_objectives", "conquest_update_zone", "conquest_lock_group", "conquest_score_zone", "game_engine_king_write_network_state",
                                         "game_engine_king_read_network_state")) + r'''
 enum {game_engine_ctf, game_engine_slayer, game_engine_oddball, game_engine_king, game_engine_race};
 static struct {long postgame_state;} game_engine_globals;
@@ -101,8 +102,22 @@ int main(void) {
     assert(!values[6] && !values[0] && !values[1] && !values[2]);
     hold(2);
     assert(values[1]==1 && lookups==12);
-    king_globals.score[0]=25;
+    conquest_awards[0]=7;
+    conquest_awards[1]=NONE;
+    values[7]=.5f;
+    king_globals.score[0]=23;
+    conquest_score_objectives();
+    conquest_score_objectives();
+    assert(king_globals.score[0]==24 && !king_globals.score[1]);
+    values[7]=0;conquest_score_objectives();
+    values[7]=1;conquest_score_objectives();
+    assert(king_globals.score[0]==25);
+    values[7]=0;
     king_globals.score[1]=100;
+    conquest_awards[1]=7;
+    values[7]=1;conquest_score_objectives();
+    assert(king_globals.score[1]==100 && king_globals.score[0]==25);
+    values[7]=0;
     conquest_publish();
     assert(values[3]==0 && values[4]==.75f);
     /* Pass a real King payload through the production writer and reader.

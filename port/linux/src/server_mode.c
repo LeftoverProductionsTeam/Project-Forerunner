@@ -36,6 +36,9 @@ without a display to wait for, and its exits.
 extern int ui_map_list_validate_spark_pair(char const *path);
 #endif
 #include "../game/mcc_cache_format.h"
+#if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+extern char const *mcc_skull_name(short skull);
+#endif
 #include "scenario/scenario_limits.h"
 
 #include <SDL3/SDL.h>
@@ -348,7 +351,10 @@ static void print_spark_authoring(void)
 	for (feature = 0; feature < sizeof(spark_map_features) / sizeof(spark_map_features[0]); feature++)
 	{
 		spark_requirement(&json, spark_map_features[feature].name,
-			(!strcmp(spark_map_features[feature].name, SPARK_CONQUEST_LOCKS) ||
+			!strcmp(spark_map_features[feature].name, SPARK_INFECTION_OBJECTIVES) ? "multiplayer_infection" :
+			!strcmp(spark_map_features[feature].name, SPARK_SURVIVAL_SCORE) ? "multiplayer_slayer" :
+			(!strcmp(spark_map_features[feature].name, SPARK_CONQUEST_AWARDS) ||
+			 !strcmp(spark_map_features[feature].name, SPARK_CONQUEST_LOCKS) ||
 			 !strcmp(spark_map_features[feature].name, SPARK_CONQUEST_OUTPUTS) ||
 			 !strcmp(spark_map_features[feature].name, SPARK_CONQUEST_PROGRESS)) ? "multiplayer" :
 			spark_map_features[feature].extraction_only ? "extraction" :
@@ -385,10 +391,20 @@ static void print_spark_authoring(void)
 	server_json_string(&json, NULL, "extraction");
 	server_json_array_end(&json);
 	server_json_string(&json, "rules", "Compile events, conditions and actions into scenario HaloScript");
+	server_json_object_begin(&json, "infection_objectives");
+	server_json_string(&json, "requires", SPARK_INFECTION_OBJECTIVES);
+	server_json_string(&json, "activation", "Host Infection. Unique optional device groups, initial 0. gs_inf_last_human is 1 while one human remains in play. Set gs_inf_survivors_safe >=0.5 for a human win. Elimination takes precedence.");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, "survival_score");
+	server_json_string(&json, "requires", SPARK_SURVIVAL_SCORE);
+	server_json_string(&json, "activation", "Multiplayer or zombieSurvival, Slayer without kill-in-order. Include gs_survival_score script to credit hostile AI biped kills to the lethal player. Do not award these kills again in script.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "conquest_outputs");
 	server_json_string(&json, "requires", SPARK_CONQUEST_OUTPUTS);
 	server_json_string(&json, "progress_requires", SPARK_CONQUEST_PROGRESS);
 	server_json_string(&json, "lock_requires", SPARK_CONQUEST_LOCKS);
+	server_json_string(&json, "award_requires", SPARK_CONQUEST_AWARDS);
+	server_json_string(&json, "award_input", "Optional gs_score_red and gs_score_blue groups, default 0. A host transition to >=0.5 costs the opponent one ticket. Reset below 0.5 for a scoring tick to rearm.");
 	server_json_string(&json, "lock_input", "Optional unique gs_hill_<id>_locked device group, default 0. Host reads >=0.5 to freeze capture and exclude this hill from ticket bleed. Ownership and contest signals remain live.");
 	server_json_string(&json, "progress_groups", "gs_hill_<id>_red_progress, gs_hill_<id>_blue_progress (current phase fraction, frozen on contest, reset on neutralization or capture)");
 	server_json_string(&json, "activation", "Team King, gs_conquest, 2-5 polygon hills");
@@ -400,7 +416,25 @@ static void print_spark_authoring(void)
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	/* Desktop workflows are discovery metadata, never map requirements.
 	 * Advertise the file formats without reporting live profile values. */
+#if HALO_MCC
+	server_json_object_begin(&json, "campaign_skulls");
+	server_json_string(&json, "scope", "MCC campaign only for script globals. Configure game.mcc_skulls at start or set the boolean globals on the host. game.solo_skulls is local solo only.");
+	server_json_string(&json, "prefix", "debug_ice_cream_flavor_status_");
+	server_json_array_begin(&json, "names");
+	for (short skull = 0; ; skull++)
+	{
+		char const *name = mcc_skull_name(skull);
+		if (!name[0]) break;
+		if (strcmp(name, "force_coop")) server_json_string(&json, NULL, name);
+	}
+	server_json_array_end(&json);
+	server_json_object_end(&json);
+#endif
 	server_json_object_begin(&json, "firefight_host");
+	server_json_string(&json, "objectives_require", SPARK_FIREFIGHT_OBJECTIVES);
+	server_json_string(&json, "objectives_scope", "Campaign cache on co-op host with Runtime Waves enabled. Script-owned waves retain control. Use unique optional device groups initialized to 0.");
+	server_json_string(&json, "inputs", "gs_ff_generator_lost >=0.5 ends the defense in defeat. gs_ff_hold >=0.5 delays the next wave start.");
+	server_json_string(&json, "outputs", "gs_ff_wave_live, gs_ff_wave_clear, gs_ff_round_clear, gs_ff_set_clear, gs_ff_victory, gs_ff_defeat (0/1 host levels)");
 	server_json_string(&json, "menu", "Firefight > Wave Settings / Enemy Settings > Runtime Waves");
 	server_json_string(&json, "scope", "Co-op host configuration at map start. Authored controllers retain wave ownership. These are not runtimeSettings overrides.");
 	server_json_string(&json, "prefix", "network.firefight_");

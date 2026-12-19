@@ -38,6 +38,12 @@ static boolean hardcore=TRUE;
 static boolean game_modes_hardcore(void){return hardcore;}
 static struct player_datum *player_try_and_get(long index){return index==1?&killer_player:NULL;}
 static struct unit_datum *unit_try_and_get(long index){return index==7?&killer_unit:NULL;}
+static struct { boolean objectives_bound; short last_human,survivors_safe; } infection;
+static float inputs[2];
+#define platform_log(...) ((void)0)
+static boolean device_group_find_named(char const *name,short *id) {*id=!strcmp(name,"gs_inf_last_human");return TRUE;}
+static float device_group_get_value(short id) {return inputs[id];}
+static void device_group_set_actual_value(short id,float v) {inputs[id]=v;}
 #include "under_test.inc"
 
 static void wounded_killer(real body,real shield)
@@ -153,6 +159,12 @@ int main(int argc,char **argv)
  } else CASE("round_result") {
   long limit=300*30;
   CHECK(infection_round_result(3,1,0,limit)==NONE,"humans and zombies left");
+  CHECK(infection_objective_result(NONE,1)==NONE&&inputs[1]==1,"last survivor");
+  inputs[0]=.49f;
+  CHECK(infection_objective_result(NONE,2)==NONE&&!inputs[1],"early rescue");
+  inputs[0]=.5f;
+  CHECK(infection_objective_result(NONE,1)==0&&!inputs[1],"rescue");
+  CHECK(infection_objective_result(1,0)==1&&infection_objective_result(2,0)==2,"rescued eliminated team");
   CHECK(infection_round_result(0,4,10,limit)==1,"no human left: the zombies");
   CHECK(infection_round_result(2,1,limit,limit)==0,"the time out: the humans");
   CHECK(infection_round_result(0,4,limit,limit)==1,"the last human turned as the time runs out: the zombies");

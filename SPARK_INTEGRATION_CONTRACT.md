@@ -390,6 +390,50 @@ Latest/halo.exe. Exact hashes and results in playtest-data/installed-menu-C/inst
 This supersedes older installed identity notes only. Private launch
 manifests keep their own runtime pins.
 
+## Composing native gameplay objectives on PC
+
+Use `--spark-authoring-catalog` to discover the requirements below. Add
+the matching feature to `requiredNativeFeatures` and compile named groups
+into the scenario. For custom IDs also declare `mode.identity.v1` and
+choose the indicated `runtimeMode`. A receipt validates compatibility.
+Select the corresponding native variant when hosting. The receipt does
+not change a lobby from Slayer to King or Infection.
+
+Give each group a unique name and initial value 0. Use HaloScript
+`device_group_set` on inputs and `device_group_get` on outputs. The
+threshold is 0.5. Keep host decisions authoritative. Do not copy scores
+or issue the same reward in script. These are optional native bindings.
+
+| Requirement | Host setup | Behavior |
+| --- | --- | --- |
+| `mode.conquest_awards.v1` | multiplayer, Team King with `gs_conquest` and 2-5 hills | Raise `gs_score_red` or `gs_score_blue` on objective success. One opposing ticket is spent per low-to-high transition, up to the existing cap. Lower it for a scoring tick before another award. Initial high awards once. Existing capture, locks, kill scoring and bleed continue. |
+| `mode.infection_objectives.v1` | multiplayer, Infection with an Oddball skull | Read `gs_inf_last_human` to unlock a route for the final human. Raise `gs_inf_survivors_safe` after validating rescue to award humans the round. Elimination and the normal time limit take precedence. |
+| `mode.survival_score.v1` | multiplayer or multiplayer zombieSurvival, standard Slayer without kill-in-order | Compile `(script static boolean gs_survival_score true)`. Presence enables one native kill and score increment for a player's lethal hit on a hostile AI biped, including encounter variants. Feigned deaths and no-statistics damage are excluded. The forest Standard rule remains independent and cannot double award. |
+| `campaign.firefight_objectives.v1` | campaign cache, co-op host with Runtime Waves on | Raise `gs_ff_generator_lost` on destruction to end defense in defeat. Hold `gs_ff_hold` high to delay a prepared wave until released. Combat and loss checks continue. |
+
+For generator defense the map supplies the damageable object and script.
+For example, test the generator's destruction in HaloScript, then set
+`gs_ff_generator_lost` and leave it high. For multiple generators combine
+the destruction conditions before setting this group. The runtime does
+not spawn a generator or assume which objects to protect.
+
+The host wave director publishes `gs_ff_wave_live` during combat, then
+`gs_ff_wave_clear` during recovery, with `gs_ff_round_clear` and
+`gs_ff_set_clear` high at configured boundaries. Use the rising edge
+for a single resupply, modifier or script action. `gs_ff_victory` and
+`gs_ff_defeat` reflect the terminal result, with aborts counted as defeat.
+Missing groups are optional. Duplicate Firefight bindings abort with a
+diagnostic. Keep the director off for authored wave controllers. The
+script-owned firefight and zombieSurvival receipts continue to require
+`network.firefight_encounter=false`. These groups add no second spawner.
+
+For MCC campaign scenarios read `campaign_skulls.names` and prepend
+`campaign_skulls.prefix` for the matching boolean HaloScript globals.
+The native MCC campaign snapshot carries skull state. For example, the
+host script can enable Catch when `gs_ff_round_clear` rises. The distinct
+force-coop flag is not a skull choice. The local solo setting does not
+enable co-op skulls on stock PC or CE maps.
+
 ## Island Warfare Conquest
 
 Win64 2fececc3 exposes optional input mode.conquest_locks.v1 through

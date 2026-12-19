@@ -32,6 +32,7 @@ request #420 by arisson2001rojas-design.
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h"
 #include "objects/objects.h"
+#include "devices/devices.h"
 #include "objects/object_definitions.h"
 #include "physics/collisions.h"
 #include "text/unicode.h"
@@ -67,6 +68,8 @@ static struct
 	boolean equipping;
 	/* the map has no skull, or one could not be given: the round ends */
 	boolean missing_skull;
+	boolean objectives_bound;
+	short survivors_safe, last_human;
 } infection;
 
 /* ---- the players' roles */
@@ -628,6 +631,36 @@ static long infection_time_limit_ticks(
 	return game_variant_options_get()->time_limit * 60L * TICKS_PER_SECOND;
 }
 
+/* Native elimination and timeout take precedence over a scripted rescue.
+ * Only the active host samples the groups. Replicate the ordinary result. */
+static long infection_objective_result(long result, long humans)
+{
+	if (!infection.objectives_bound)
+	{
+		if (!device_group_find_named("gs_inf_survivors_safe", &infection.survivors_safe))
+		{
+			infection.survivors_safe = NONE;
+			platform_log("infection: expected a unique gs_inf_survivors_safe");
+		}
+		if (!device_group_find_named("gs_inf_last_human", &infection.last_human))
+		{
+			infection.last_human = NONE;
+			platform_log("infection: expected a unique gs_inf_last_human");
+		}
+		infection.objectives_bound = TRUE;
+	}
+	if (result == NONE && humans > 0 && infection.survivors_safe != NONE &&
+		device_group_get_value(infection.survivors_safe) >= .5f)
+		result = 0;
+	if (infection.last_human != NONE)
+	{
+		real value = result == NONE && humans == 1 ? 1.f : 0.f;
+		if (device_group_get_value(infection.last_human) != value)
+			device_group_set_actual_value(infection.last_human, value);
+	}
+	return result;
+}
+
 static void infection_update(
 	void)
 {
@@ -691,6 +724,7 @@ static void infection_update(
 	{
 		long result = infection_round_result(humans, zombies, now - infection.state.phase_tick,
 			infection_time_limit_ticks());
+		result = infection_objective_result(result, humans);
 
 		if (result != NONE)
 		{
@@ -757,6 +791,7 @@ static boolean infection_initialize_for_new_map(
 	csmemset(infection.killed_unit, 0xFF, sizeof(infection.killed_unit));
 	csmemset(infection.skull, 0xFF, sizeof(infection.skull));
 	csmemset(infection.shield_unit, 0xFF, sizeof(infection.shield_unit));
+	infection.objectives_bound = FALSE;
 	infection.state.winner = NONE;
 	infection.state.game_number = network_game_get_game() ? network_game_get_number_of_games_played() : 0;
 	infection.missing_skull = get_ball_definition_index() == NONE;

@@ -11,7 +11,7 @@
 
 struct unit_datum {
  long definition_index;
- struct { real_point3d position; unsigned long damage_flags; short owner_team_index; } object;
+ struct { real_point3d position; unsigned long damage_flags; short owner_team_index, type; } object;
  struct { long actor_index,swarm_actor_index,player_index;unsigned long flags;short feign_death_timer; } unit;
 };
 struct actor_datum {
@@ -72,6 +72,10 @@ static void actor_move_to_point(long ai,real_point3d const *point,long a,long b)
 static struct {
  boolean enabled,script_owner_checked,scripted_extras;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
+ short initial_enemies,wave_growth;
+ boolean victory;
+ long wipe_deadline,status_deadline;
+ char last_status[128];
  long units[FIREFIGHT_MAX_TRACKED_ENEMIES],last_damage_player[FIREFIGHT_MAX_TRACKED_ENEMIES];
  boolean killed[FIREFIGHT_MAX_TRACKED_ENEMIES];
 } firefight;
@@ -82,7 +86,8 @@ static long garbage_unit;
 static boolean garbage_value;
 static boolean coop_enemies_firefight_active(void) {return firefight.enabled&&firefight.phase!=0;}
 static struct unit_definition *unit_definition_get(long definition) {return &definitions[definition];}
-static long game_time_get(void) {return 100;}
+static long clock_tick=100;
+static long game_time_get(void) {return clock_tick;}
 static void firefight_notice(char const *text) {notices++;}
 static void firefight_wake_unit(long unit,long ai,short team) {
  CHECK(unit_get(unit)&&ai==0x30000&&team==_game_team_covenant,"invalid native child activation");wakes++;
@@ -112,6 +117,12 @@ static boolean ai_standard_zombie(long id) {return id==11;}
 static void game_engine_slayer_adjust_score(long player,long change) {
  CHECK(player==owners[1],"wrong owner");score+=change;
 }
+#define _object_type_biped 1
+static boolean custom_score;
+#define _game_mode_none 0
+static short mode_override;
+static short game_modes_mode(void) {return mode_override;}
+static short hs_find_script_by_name(char const *name) {return custom_score&&!strcmp(name,"gs_survival_score")?0:NONE;}
 #include "survival.inc"
 static boolean network_coop_active(void) { return fixture_coop; }
 static char const *coop_enemies_authored_round(void) { return fixture_authored ? "gs_firefight" : NULL; }
@@ -122,6 +133,27 @@ enum { _coop_enemies_none = 0 };
 static struct {short mode;} coop_enemies;
 static boolean coop_enemies_host(void) {return fixture_server;}
 #include "extra_policy.inc"
+static float hold_wave;
+static int resupplies;
+static boolean device_group_find_named(char const *name,short *out) {*out=!strcmp(name,"gs_ff_hold")?1:NONE;return TRUE;}
+static float device_group_get_value(short group) {CHECK(group==1,"unexpected group");return hold_wave;}
+static void device_group_set_actual_value(short group,float value) {CHECK(FALSE,"wrote absent output");}
+static boolean firefight_prepare(void) {return TRUE;}
+static boolean firefight_check_defeat(long now) {return FALSE;}
+static void firefight_try_evacuation(long now) {}
+static void firefight_equipment_reports(void) {}
+static void firefight_resupply_players(void) {resupplies++;}
+static boolean extraction_survival_settlement_pending(void) {return FALSE;}
+#ifndef PIN
+#define PIN(n,a,b) MAX((a),MIN((b),(n)))
+#endif
+#ifndef MIN
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#endif
+#ifndef csmemset
+#define csmemset memset
+#endif
+#include "director.inc"
 
 static void child_setup(void) {
  firefight.enabled=TRUE;firefight.phase=2;firefight.wave=1;firefight.lives=1;
@@ -285,6 +317,21 @@ int main(int argc,char **argv) {
   multiplayer_ends=1;unit_credit_survival_kill(&self,owners[1]);multiplayer_ends=0;
   variant.game_engine_index=0;unit_credit_survival_kill(&self,owners[1]);
   CHECK(score==1&&players[1].statistics.kills[0]==1,"ineligible kill changed score");
+  variant.game_engine_index=game_engine_slayer;
+  self.object.type=_object_type_biped;custom_score=TRUE;
+  unit_credit_survival_kill(&self,owners[1]);
+  CHECK(score==2,"duplicate Standard credit");
+  actor.meta.encounterless=actor.meta.force_active=FALSE;actor.meta.variant_definition_index=10;
+  unit_credit_survival_kill(&self,owners[1]);
+  CHECK(score==3&&players[1].statistics.kills[0]==3,"authored special credit");
+  players[1].team_index=2;unit_credit_survival_kill(&self,owners[1]);players[1].team_index=0;
+  self.object.type=0;unit_credit_survival_kill(&self,owners[1]);self.object.type=_object_type_biped;
+  variant.game_engine_variant.slayer.kill_in_order=TRUE;unit_credit_survival_kill(&self,owners[1]);
+  variant.game_engine_variant.slayer.kill_in_order=FALSE;
+  fixture_client=TRUE;unit_credit_survival_kill(&self,owners[1]);fixture_client=FALSE;
+  mode_override=1;unit_credit_survival_kill(&self,owners[1]);mode_override=0;
+  custom_score=FALSE;unit_credit_survival_kill(&self,owners[1]);
+  CHECK(score==3&&players[1].statistics.kills[0]==3,"unapproved custom credit");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"selection")){
@@ -296,6 +343,25 @@ int main(int argc,char **argv) {
   CHECK(firefight_matches(5,_game_team_covenant,_actor_elite),"elite filter");
   CHECK(firefight_matches(6,_game_team_covenant,_actor_jackal),"jackal filter");
   CHECK(firefight_matches(7,_game_team_covenant,_actor_hunter),"hunter filter");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"objective-round")){
+  fixture_authored=TRUE;firefight.enabled=TRUE;
+  firefight_update();CHECK(!firefight.enabled&&!firefight_groups_bound,"competing director");
+  fixture_authored=FALSE;firefight.script_owner_checked=FALSE;firefight.enabled=TRUE;
+  child_count=2;child_handles[0]=100;child_handles[1]=101;
+  firefight.wave_limit=2;firefight.initial_enemies=1;firefight.wave_growth=1;
+  firefight.waves_per_round=1;firefight.rounds_per_set=2;firefight.active_limit=1;
+  firefight_update();clock_tick=firefight.deadline+1;hold_wave=1;
+  firefight_update();CHECK(firefight.phase==1&&!firefight.unit_count,"gate ignored");
+  hold_wave=0;firefight_update();CHECK(firefight.phase==2&&firefight.unit_count==1,"opening");
+  firefight.killed[0]=TRUE;firefight_update();CHECK(firefight.phase==3,"wave clear");
+  clock_tick=firefight.deadline;firefight_update();CHECK(firefight.wave==2&&resupplies==1,"intermission");
+  clock_tick=firefight.deadline;firefight_update();CHECK(firefight.queued==1&&firefight.unit_count==1,"limit");
+  firefight.killed[0]=TRUE;firefight_update();CHECK(!firefight.queued&&firefight.unit_count==2,"growth");
+  firefight.killed[1]=TRUE;firefight_update();CHECK(firefight.phase==3,"final clear");
+  clock_tick=firefight.deadline;firefight_update();CHECK(firefight.victory&&firefight.phase==4,"victory");
+  clock_tick=firefight.deadline;firefight_update();firefight_update();CHECK(coop_ends==1,"repeat finish");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"dispatch")){

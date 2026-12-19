@@ -266,6 +266,8 @@ static struct conquest_network_state conquest;
    the same validated objective state as the HUD. */
 static short conquest_locks[MAXIMUM_HILLS_AT_ONCE];
 static boolean conquest_locks_bound;
+static short conquest_awards[2];
+static boolean conquest_award_high[2];
 static struct
 {
 	short owner[MAXIMUM_HILLS_AT_ONCE][2], progress[MAXIMUM_HILLS_AT_ONCE][2], contested[MAXIMUM_HILLS_AT_ONCE], tickets[2];
@@ -1063,6 +1065,21 @@ static void conquest_score_zone(short zone, unsigned int occupants, long *contro
 		controlled[capture->owner]++;
 }
 
+/* Host-only objective edges share the ordinary ticket scores and King packet.
+ * A sustained signal (including during a late join) is one award. */
+static void conquest_score_objectives(void)
+{
+	short team;
+	for (team = 0; team < 2; team++)
+	{
+		short group = conquest_awards[team];
+		boolean high = group != NONE && device_group_get_value(group) >= .5f;
+		if (high && !conquest_award_high[team] && king_globals.score[team] < CONQUEST_STARTING_TICKETS)
+			king_globals.score[team]++;
+		conquest_award_high[team] = high;
+	}
+}
+
 static void conquest_update(void)
 {
 	short zone;
@@ -1074,6 +1091,9 @@ static void conquest_update(void)
 	{
 		for (zone = 0; zone < king_hill_count; zone++)
 			conquest_locks[zone] = conquest_lock_group(king_hills[zone].hill_id);
+		conquest_awards[0] = conquest_group("gs_score_red");
+		conquest_awards[1] = conquest_group("gs_score_blue");
+		conquest_award_high[0] = conquest_award_high[1] = FALSE;
 		conquest_locks_bound = TRUE;
 	}
 	for (zone = 0; zone < king_hill_count; zone++)
@@ -1111,6 +1131,7 @@ static void conquest_update(void)
 		conquest_publish();
 		return;
 	}
+	conquest_score_objectives();
 	if (!conquest_next_bleed)
 		conquest_next_bleed = now + CONQUEST_BLEED_INTERVAL;
 	if (now >= conquest_next_bleed)

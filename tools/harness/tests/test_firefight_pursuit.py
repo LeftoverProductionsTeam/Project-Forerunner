@@ -35,12 +35,13 @@ def generated(fault=None):
     return (('types.inc', types + '\n#define FIREFIGHT_MAX_TRACKED_ENEMIES ' +
              str(constant(source, 'FIREFIGHT_MAX_TRACKED_ENEMIES'))),
             ('survival.inc', function(read('source/units/units.c'), 'unit_credit_survival_kill')),
+            ('director.inc', source[source.index('enum\n{\n\tff_generator_lost'):source.index('/* whether this game has extra enemies')]),
             ('under_test.inc', code), ('children.inc', children),
             ('extra_policy.inc', function(source, 'coop_enemies_on')),
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
 
 
-@pytest.mark.parametrize('case', ['scripted-scaling', 'selection', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
+@pytest.mark.parametrize('case', ['objective-round', 'scripted-scaling', 'selection', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
                                  'stale', 'dead', 'missing', 'switch', 'swarm', 'inactive'])
 def test_pursuit(case):
     status, output = run(build('firefight_pursuit', generated()), case)

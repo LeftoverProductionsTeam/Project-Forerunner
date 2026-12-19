@@ -154,6 +154,12 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
         sidecar.write_text(json.dumps(dict(mode, **{key: 1})))
         check(3, "Fixed supply catalog")
     mode.update(mode="campaign", runtimeSettings={})
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.survival_score.v1"])))
+    check(3, "Survival scoring requires multiplayer Slayer")
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["campaign.firefight_objectives.v1"])))
+    check(0)
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.conquest_awards.v1"])))
+    check(3, "Conquest outputs require multiplayer")
     sidecar.write_text(json.dumps(mode))
     check(0)
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["extraction.hq_arrival.v1"])))
@@ -176,9 +182,15 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     mode.update(mode="multiplayer", scenarioType=1, cacheSha256=hashlib.sha256(header).hexdigest())
     sidecar.write_text(json.dumps(dict(mode, mode="pat.territories", runtimeMode="multiplayer",
                                       requiredNativeFeatures=["mode.identity.v1", "mode.conquest_outputs.v1", "mode.conquest_progress.v1",
-                                                              "mode.conquest_locks.v1"],
+                                                              "mode.conquest_locks.v1", "mode.conquest_awards.v1"],
                                       requiredMapFunctions=["device_group_get", "sleep_until", "ai_place"])))
     check(0, custom="pat.territories")
+    sidecar.write_text(json.dumps(dict(mode, mode="pat.horde", runtimeMode="multiplayer",
+                                      requiredNativeFeatures=["mode.identity.v1", "mode.survival_score.v1"])))
+    check(0, custom="pat.horde")
+    sidecar.write_text(json.dumps(dict(mode, mode="pat.rescue", runtimeMode="multiplayer",
+                                      requiredNativeFeatures=["mode.identity.v1", "mode.infection_objectives.v1"])))
+    check(0, custom="pat.rescue")
     route = dict(faction="unsc", bsp=0, route=0, zone=3, approach=1, release=2, departure=3,
                  cargo=4, successGroup=10, abortGroup=11, position=[7.5, 8, 5])
     offer = {"faction": "unsc", "class": "vehi", "tagPath": "vehicles/warthog/mp_warthog",
@@ -264,8 +276,16 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements["extraction.passenger_fares.v1"]["scope"] == "regional_extraction"
     assert catalog["extractionPassengerFares"]["requires"] == "extraction.passenger_fares.v1"
     assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
+    skulls = catalog["campaign_skulls"]
+    assert skulls["prefix"] == "debug_ice_cream_flavor_status_"
+    assert {"mythic", "catch", "black_eye", "thunderstorm"} <= set(skulls["names"])
+    assert "force_coop" not in skulls["names"]
     outputs = catalog["custom_mode"]["conquest_outputs"]
     assert outputs["progress_requires"] == "mode.conquest_progress.v1"
+    assert outputs["award_requires"] == "mode.conquest_awards.v1"
+    assert catalog["custom_mode"]["infection_objectives"]["requires"] == "mode.infection_objectives.v1"
+    assert catalog["custom_mode"]["survival_score"]["requires"] == "mode.survival_score.v1"
+    assert catalog["firefight_host"]["objectives_require"] == "campaign.firefight_objectives.v1"
     assert requirements[outputs["lock_requires"]]["scope"] == "multiplayer"
     assert "gs_hill_<id>_locked" in outputs["lock_input"]
     assert "gs_hill_<id>_blue_progress" in outputs["progress_groups"]

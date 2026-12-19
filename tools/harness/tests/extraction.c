@@ -233,7 +233,7 @@ static boolean config_boolean(char const *name)
 static long config_integer(char const *name) { return !strcmp(name,"game.revive_seconds") ? 5 : 30; }
 static char const *config_string(char const *name) { CHECK(!strcmp(name,"debug.network_test"),"unknown string setting"); return ""; }
 static boolean network_coop_active(void) { return TRUE; }
-static struct { boolean enabled, gear, victory, resupply; short phase,lives; long wave,wave_limit,deadline,wipe_deadline;char outcome[128];
+static struct { boolean enabled, gear, victory, resupply; short phase,lives,waves_per_round,rounds_per_set; long wave,wave_limit,deadline,wipe_deadline;char outcome[128];
  long respawn_players[HALO_PORT_MAXIMUM_NETWORK_PLAYERS]; } firefight;
 #include "survival.inc"
 static long game_time_get(void) { return tick; }
@@ -749,6 +749,7 @@ static void custom_render_nav_point(short local,real_point3d const *p,short styl
 static short medical_markers(short local) {medical_draws=medical_traces=0;hud_render_medical_nav_points(local);CHECK(medical_draws==medical_traces,"marker did not use native line-of-sight/draw path");return medical_draws;}
 
 #include "survival_notices.inc"
+#include "firefight_objectives.inc"
 #include "resupply.inc"
 #include "evacuation.inc"
 static void advance(short count) { while(count--) { tick++; extraction_update();firefight_try_evacuation(tick); } }
@@ -1766,6 +1767,32 @@ int main(int argc,char **argv)
   CHECK(w->weapon.magazines[0].rounds_total==(!strcmp(kind,"full")||(changed&&weapon_tag.weapon.magazines.count)?200:63),"resupply changed refused gear or failed valid native reserve refill");
   if(second!=NONE)CHECK(weapon_get(second)->weapon.magazines[0].rounds_total==(changed?200:63),"stowed secondary did not follow authoritative admission");
   CHECK((local_notices+remote_notices>notices)==changed,"resupply notice did not match actual equipment change");
+  return 0;
+ }
+ if(!strcmp(case_name,"ff-objectives")) {
+  char const *names[]={"gs_ff_generator_lost","gs_ff_hold","gs_ff_wave_live","gs_ff_wave_clear",
+   "gs_ff_round_clear","gs_ff_set_clear","gs_ff_victory","gs_ff_defeat"};
+  int changes;
+  scenario.device_groups.count=8;scenario.device_groups.address=authored_groups;
+  for(int n=0;n<8;n++) {strcpy(authored_groups[n].name,names[n]);device_groups[n].actual_value=0;}
+  CHECK(firefight_bind_groups(),"objective setup");
+  firefight.phase=2;firefight.wave=1;
+  device_groups[1].actual_value=.5f;
+  firefight_publish_groups();changes=boarding_changes;firefight_publish_groups();
+  CHECK(firefight_input(ff_hold)&&device_group_get_value(2)==1&&changes==boarding_changes,"live or repeated writes");
+  firefight.phase=3;firefight_publish_groups();
+  CHECK(!device_group_get_value(2)&&device_group_get_value(3)&&!device_group_get_value(4),"ungrouped clear");
+  firefight.waves_per_round=2;firefight.rounds_per_set=2;firefight.wave=2;firefight_publish_groups();
+  CHECK(device_group_get_value(4)&&!device_group_get_value(5),"round boundary");
+  firefight.wave=4;firefight_publish_groups();
+  CHECK(device_group_get_value(5),"set boundary");
+  device_groups[0].actual_value=.5f;firefight_check_generator(10);firefight_check_generator(11);firefight_publish_groups();
+  CHECK(firefight.phase==4&&!firefight.victory&&firefight.deadline==10+5*TICKS_PER_SECOND&&
+   strstr(firefight.outcome,"generator")&&device_group_get_value(7)&&!device_group_get_value(6)&&
+   !device_group_get_value(3),"generator defeat at final clear");
+  firefight.victory=TRUE;firefight_check_generator(12);firefight_publish_groups();
+  CHECK(device_group_get_value(6)&&!device_group_get_value(7),"terminal score changed");
+  strcpy(authored_groups[1].name,names[0]);CHECK(!firefight_bind_groups(),"ambiguous generator");
   return 0;
  }
  if(!strncmp(case_name,"ff-notice-",10)) {

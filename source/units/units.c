@@ -649,6 +649,7 @@ symbols in this file:
 #include "ragdolls.h"
 #endif
 #include "infection.h" /* port: port/linux/game/infection.c */
+#include "game_modes.h"
 #include "extraction.h" /* port: incapacitated bodies cannot pick up weapons */
 #include "units.h"
 #ifdef HALO_OPENXR
@@ -678,6 +679,7 @@ symbols in this file:
 #include "game/game_engine.h"
 #include "game/game_engine_slayer.h"
 #include "game/players.h"
+#include "hs/hs.h"
 #include "hs/object_lists.h"
 #include "interface/first_person_weapons.h"
 #include "items/equipment.h"
@@ -7349,8 +7351,13 @@ static void unit_credit_survival_kill(struct unit_datum const *unit, long player
 		game_engine_get_variant()->game_engine_variant.slayer.kill_in_order)
 		return;
 	actor = actor_get(unit->unit.actor_index);
-	if (!actor->meta.encounterless || !actor->meta.force_active ||
-		!ai_standard_zombie(actor->meta.variant_definition_index))
+	/* Keep the restored forest rule. Custom Survival/Slayer scripts may
+	 * also opt in their hostile encounter actors and carrier children.
+	 * A Standard kill matching both paths must still score only once. */
+	if (!(actor->meta.encounterless && actor->meta.force_active &&
+		ai_standard_zombie(actor->meta.variant_definition_index)) &&
+		(unit->object.type != _object_type_biped || game_modes_mode() != _game_mode_none ||
+		 hs_find_script_by_name("gs_survival_score") == NONE))
 		return;
 	player = player_try_and_get(player_index);
 	if (!player || player->quit_out_of_game || !game_team_is_enemy(actor->meta.team_index, player->team_index))

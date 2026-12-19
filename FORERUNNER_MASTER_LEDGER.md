@@ -9,7 +9,12 @@ text and shared feature admission passed focused runtime tests. Editor export
 and live two-peer mission text remain open. Win64 accepts distinct custom IDs via mode.identity.v1 with a native
 runtimeMode. Compile conditions, events and actions into native HaloScript.
 Conquest ownership, ticket and per-team progress outputs are available.
-A two-peer authored Conquest session remains open.
+Optional host bindings add Conquest ticket awards, Infection rescue and
+last-human status, hostile AI biped credit in standard Slayer, and co-op
+Runtime Waves generator defense, hold and phase signals. See the
+[authoring contract](SPARK_INTEGRATION_CONTRACT.md#composing-native-gameplay-objectives-on-pc).
+Native logic tests cover the transitions. Two-peer play on maps with
+these new bindings, including authored Conquest, remains open.
 
 Use [current PC playtest selection](SPARK_INTEGRATION_CONTRACT.md#current-pc-playtest-selection)
 for new exports. The [private Windows handoff](SPARK_INTEGRATION_CONTRACT.md#private-runtime-handoff-for-windows-x64)

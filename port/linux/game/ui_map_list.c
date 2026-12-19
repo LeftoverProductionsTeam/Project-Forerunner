@@ -873,8 +873,13 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 			pools_feature = !strcmp(value, EXTRACTION_REGIONAL_POOLS_FEATURE) ? 1 : 2;
 			continue;
 		}
+		if (!strcmp(value, SPARK_INFECTION_OBJECTIVES) && (campaign || strcmp(mode, "multiplayer")))
+			return L"Infection objectives require multiplayer Infection";
+		if (!strcmp(value, SPARK_SURVIVAL_SCORE) &&
+			(campaign || (strcmp(mode, "multiplayer") && strcmp(mode, "zombieSurvival"))))
+			return L"Survival scoring requires multiplayer Slayer";
 		if ((!strcmp(value, SPARK_CONQUEST_OUTPUTS) || !strcmp(value, SPARK_CONQUEST_PROGRESS) ||
-			!strcmp(value, SPARK_CONQUEST_LOCKS)) && (campaign || strcmp(mode, "multiplayer")))
+			!strcmp(value, SPARK_CONQUEST_LOCKS) || !strcmp(value, SPARK_CONQUEST_AWARDS)) && (campaign || strcmp(mode, "multiplayer")))
 			return L"Conquest outputs require multiplayer and Team King";
 		if (!strcmp(value, "mode.identity.v1"))
 		{

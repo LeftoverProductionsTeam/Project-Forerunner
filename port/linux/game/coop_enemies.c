@@ -52,6 +52,7 @@ Only the host runs the AI, so all of this is the host's.
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h"
 #include "objects/objects.h"
+#include "devices/devices.h"
 #include "physics/collisions.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
@@ -1215,6 +1216,69 @@ static boolean firefight_dispatch(long now, short active)
 	return TRUE;
 }
 
+/* Optional native scenario groups. Only the co-op host director owns these.
+ * Scripted wave controllers never acquire these handles. */
+enum
+{
+	ff_generator_lost, ff_hold, ff_wave_live, ff_wave_clear, ff_round_clear,
+	ff_set_clear, ff_victory, ff_defeat, ff_group_count
+};
+static short firefight_groups[ff_group_count];
+static boolean firefight_groups_bound;
+
+static boolean firefight_bind_groups(void)
+{
+	static char const *const names[ff_group_count] = {
+		"gs_ff_generator_lost", "gs_ff_hold", "gs_ff_wave_live", "gs_ff_wave_clear",
+		"gs_ff_round_clear", "gs_ff_set_clear", "gs_ff_victory", "gs_ff_defeat"
+	};
+	short i;
+	for (i = 0; i < ff_group_count; i++)
+	{
+		if (!device_group_find_named(names[i], &firefight_groups[i]))
+		{
+			platform_log("Firefight: cannot bind unique device group %s", names[i]);
+			return FALSE;
+		}
+	}
+	firefight_groups_bound = TRUE;
+	return TRUE;
+}
+
+static boolean firefight_input(short input)
+{
+	short group = firefight_groups[input];
+	return group != NONE && device_group_get_value(group) >= .5f;
+}
+
+static void firefight_publish_groups(void)
+{
+	short i;
+	boolean cleared = firefight.phase == 3;
+	boolean round = cleared && firefight.waves_per_round && firefight.wave % firefight.waves_per_round == 0;
+	boolean values[] = { firefight.phase == 2, cleared, round,
+		round && firefight.rounds_per_set && (firefight.wave / firefight.waves_per_round) % firefight.rounds_per_set == 0,
+		firefight.phase >= 4 && firefight.victory, firefight.phase >= 4 && !firefight.victory };
+	for (i = ff_wave_live; i < ff_group_count; i++)
+	{
+		short group = firefight_groups[i];
+		real value = values[i - ff_wave_live] ? 1.f : 0.f;
+		if (group != NONE && device_group_get_value(group) != value)
+			device_group_set_actual_value(group, value);
+	}
+}
+
+static void firefight_check_generator(long now)
+{
+	if (firefight.phase >= 1 && firefight.phase < 4 && firefight_input(ff_generator_lost))
+	{
+		firefight.phase = 4;
+		firefight.victory = FALSE;
+		firefight.deadline = now + 5 * TICKS_PER_SECOND;
+		firefight_notice("Firefight: defeat - generator destroyed");
+	}
+}
+
 static void firefight_update(void)
 {
 	long now = game_time_get();
@@ -1236,6 +1300,13 @@ static void firefight_update(void)
 		return;
 	if (!firefight.phase)
 	{
+		if (!firefight_groups_bound && !firefight_bind_groups())
+		{
+			firefight.phase = 4;
+			firefight.deadline = now + 5 * TICKS_PER_SECOND;
+			firefight_notice("Firefight: invalid objective groups - check map");
+			return;
+		}
 		if (firefight_prepare())
 		{
 			firefight.phase = 1;
@@ -1251,6 +1322,7 @@ static void firefight_update(void)
 		}
 		return;
 	}
+	firefight_check_generator(now);
 	firefight_try_evacuation(now);
 	if (firefight.phase < 4 && firefight_check_defeat(now))
 	{
@@ -1263,7 +1335,7 @@ static void firefight_update(void)
 	actual elimination retains its separate defeat grace. */
 	if (firefight.phase < 4 && firefight.wipe_deadline)
 		return;
-	if (firefight.phase == 1 && now >= firefight.deadline)
+	if (firefight.phase == 1 && now >= firefight.deadline && !firefight_input(ff_hold))
 	{
 		/* Bound before multiplying: even an endless run at LONG_MAX retains
 		   the native tracker limit without overflowing a wave-derived count. */
@@ -1659,6 +1731,7 @@ void coop_enemies_new_game(
 	long rounds_per_set = config_integer("network.firefight_rounds_per_set");
 
 	csmemset(&coop_enemies, 0, sizeof(coop_enemies));
+	firefight_groups_bound = FALSE;
 	csmemset(&firefight, 0, sizeof(firefight));
 	csmemset(firefight.respawn_players, NONE, sizeof(firefight.respawn_players));
 	firefight.enabled = config_boolean("network.firefight_encounter") != 0;
@@ -1709,6 +1782,7 @@ void coop_enemies_reset(
 	frozen actor/spawn/wave/count settings. Respawn-only wipes do not call here. */
 	firefight.phase = 0;
 	firefight.victory = FALSE;
+	firefight_groups_bound = FALSE;
 	firefight.script_owner_checked = FALSE;
 	firefight.wave = 0;
 	firefight.score = 0;
@@ -1916,6 +1990,7 @@ void coop_enemies_update(
 	if (!coop_enemies_host())
 		return;
 	firefight_update();
+	if (firefight.enabled && firefight_groups_bound) firefight_publish_groups();
 	for (vehicle_number = coop_enemies.vehicle_count - 1; vehicle_number >= 0; vehicle_number--)
 	{
 		struct coop_riding_vehicle *vehicle = &coop_enemies.vehicles[vehicle_number];
