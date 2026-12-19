@@ -237,6 +237,18 @@ int main(int argc,char **argv)
 		CHECK(world[1].object.position.y < -131.f,"late snapshot froze motion");
 		now=495;trace_body_tick(world_ids[1],495,1,-157.3420f,-1.4453f);
 		CHECK(world[1].object.position.y < -158.78f,"current sample froze the next tick");
+		/* Living forest e3750102 at ~0.636 units per tick. */
+		world[1].object.damage_flags=0;
+		now=449;
+		trace_body_tick(world_ids[1],450,0,-66.636528f,.636f);
+		CHECK(world[1].object.position.y==-66.636528f,"living actor advanced twice");
+		now++;
+		CHECK(!network_objects_body_motion_applied(world_ids[1]),"missing living update froze motion");
+		trace_body_tick(world_ids[1],450,0,-66.636528f,.636f);
+		CHECK(world[1].object.position.y > -66.1f,"current living update froze motion");
+		trace_body_tick(world_ids[1],451,0,-66.636528f,.1f);
+		CHECK(world[1].object.position.y > -66.6f,"ordinary movement frozen");
+		world[1].object.damage_flags=1;now=495;
 		world[1].unit.player_index=0;trace_body_tick(world_ids[1],496,1,-157.3420f,-1.4453f);
 		CHECK(world[1].object.position.y < -158.78f,"player motion suppressed");
 		CHECK(actor_motion_period(4, &velocity) == 4, "at threshold");

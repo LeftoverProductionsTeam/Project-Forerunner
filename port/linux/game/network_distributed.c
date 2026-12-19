@@ -4335,7 +4335,7 @@ static boolean distributed_can_apply_bsp_snapshot(long host_time)
 static void distributed_handle_actor_states(long host_time, void const *entries, short count)
 {
 	if (distributed_can_apply_bsp_snapshot(host_time))
-		network_actors_handle_states(entries, count);
+		network_actors_handle_states(host_time, entries, count);
 }
 
 /* These periodic snapshots change collision-linked objects. Reliable object

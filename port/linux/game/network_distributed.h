@@ -495,7 +495,8 @@ each client */
 void network_actors_host_tick(void);
 short actor_motion_period(short period, struct distributed_vector const *velocity);
 /* (a client) the host's word on its actors' units */
-void network_actors_handle_states(void const *entries, short count);
+void network_actors_handle_states(long host_time, void const *entries, short count);
+void network_objects_note_actor_motion(long object_index, boolean integrated);
 void network_actors_client_bsp_changed(void);
 word network_actors_entry_size(void);
 /* (a client, in its tick where the host runs its actors) each actor's unit

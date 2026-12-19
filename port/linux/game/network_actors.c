@@ -431,7 +431,7 @@ static void actor_state_from_unit(
 Returns FALSE for an entry with invalid values. */
 static boolean actor_state_apply(
 	struct distributed_actor_state const *state,
-	long now)
+	long now, long host_time)
 {
 	struct client_actor *actor;
 	struct unit_datum *unit;
@@ -566,11 +566,17 @@ static boolean actor_state_apply(
 			network_objects_correct(state->unit_index, &state->position, &forward, &up, &velocity, NULL,
 				_network_vehicle_write_state);
 		}
-		else if (dx * dx + dy * dy + dz * dz > REMOTE_CORRECTION_TOLERANCE * REMOTE_CORRECTION_TOLERANCE &&
-			network_objects_reconcile(state->unit_index, &state->position, &forward, &up, &velocity, NULL,
-				REMOTE_BLEND_DISTANCE, _network_vehicle_write_state))
+		else
 		{
-			distributed_count_correction();
+			boolean integrated = unit->object.type == _object_type_biped && host_time > now &&
+				actor_motion_period(2, &state->velocity) == 1;
+			if ((integrated || dx * dx + dy * dy + dz * dz > REMOTE_CORRECTION_TOLERANCE * REMOTE_CORRECTION_TOLERANCE) &&
+				network_objects_reconcile(state->unit_index, &state->position, &forward, &up, &velocity, NULL,
+					integrated ? 0.f : REMOTE_BLEND_DISTANCE, _network_vehicle_write_state))
+			{
+				network_objects_note_actor_motion(state->unit_index, integrated);
+				distributed_count_correction();
+			}
 		}
 	}
 	return TRUE;
@@ -1031,7 +1037,7 @@ word network_actors_entry_size(
 
 /* client: entries from the host */
 void network_actors_handle_states(
-	void const *entries,
+	long host_time, void const *entries,
 	short count)
 {
 	struct distributed_actor_state const *states = entries;
@@ -1039,7 +1045,7 @@ void network_actors_handle_states(
 	short index;
 
 	for (index = 0; index < count; index++)
-		actor_state_apply(&states[index], now);
+		actor_state_apply(&states[index], now, host_time);
 }
 
 /* Drop held controls without changing object identity or replaying an

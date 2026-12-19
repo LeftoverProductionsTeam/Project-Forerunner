@@ -654,7 +654,7 @@ static void unit_set_actively_controlled(long object_index, boolean controlled)
     CHECK(object_index==units[0]&&!controlled,"region switch released the wrong actor");
     actor_controls_released++;
 }
-static void network_actors_handle_states(void const *entries, short count)
+static void network_actors_handle_states(long host_time, void const *entries, short count)
 {
     CHECK(entries&&count==1,"invalid actor snapshot");
     actor_snapshots_applied++;
@@ -662,6 +662,7 @@ static void network_actors_handle_states(void const *entries, short count)
 #include "bsp_actor_controls.inc"
 
 #define MAXIMUM_TRACKED_OBJECTS 4
+static struct {long object_index,tick;} client_body_motion[MAXIMUM_TRACKED_OBJECTS];
 #define MAXIMUM_LOCAL_PLAYERS 2
 #define OWN_VEHICLE_POSITION_TICKS 3
 static struct {long object_index,time,interval;} objects_client_unsteered_path[MAXIMUM_TRACKED_OBJECTS];

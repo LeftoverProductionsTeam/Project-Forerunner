@@ -503,6 +503,18 @@ static long objects_client_has[MAXIMUM_TRACKED_OBJECTS];
  * can receive that pose before simulating the same tick. */
 static struct { long object_index, tick; } client_body_motion[MAXIMUM_TRACKED_OBJECTS];
 
+/* Living AI snapshots use the same end-of-tick convention as dead bodies.
+ * Only claim the current local step after a successful fast pose write. */
+void network_objects_note_actor_motion(long object_index, boolean integrated)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+
+	if (object_index == NONE || slot < 0 || slot >= MAXIMUM_TRACKED_OBJECTS || objects_client_has[slot] != object_index)
+		return;
+	client_body_motion[slot].object_index = integrated ? object_index : NONE;
+	if (integrated) client_body_motion[slot].tick = game_time_get();
+}
+
 boolean network_objects_body_motion_applied(long object_index)
 {
 	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);

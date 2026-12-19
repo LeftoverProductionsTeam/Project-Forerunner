@@ -51,6 +51,9 @@ def generated(control=None):
     code = '\n'.join(function(actors, name) for name in
                      ('actor_motion_period', 'network_actors_new_game', 'actor_log_remember', 'network_actors_log_units'))
     code += '\n' + function(read('port/linux/game/network_objects.c'), 'network_objects_body_motion_applied')
+    code += '\n' + function(read('port/linux/game/network_objects.c'), 'network_objects_note_actor_motion')
+    live = function(actors, 'actor_state_apply')
+    gate = live[live.index('boolean integrated ='):].split(';', 1)[0]
     # Replay the actual state admission and biped movement guard together.
     states = function(read('port/linux/game/network_objects.c'), 'network_objects_handle_states')
     start = states.rindex('if (object->object.type == _object_type_biped', 0, states.index('client_body_motion[slot]'))
@@ -62,10 +65,15 @@ def generated(control=None):
 static void trace_body_tick(long biped_index, long host_time, long flags, real y, real speed) {
     enum { _distributed_object_dead_bit=0, _distributed_object_at_rest_bit=1, _object_type_biped=1 };
     struct { long object_index, flags; } sample = {biped_index,flags}, *state=&sample;
-    struct unit_datum *biped=unit_get(biped_index), *object=biped;
+    struct unit_datum *biped=unit_get(biped_index), *object=biped, *unit=biped;
     real blend_distance=1.f;
     int animation=0;
     (void)animation;
+    if (!flags) {
+        struct { struct distributed_vector velocity; } actor={{0,(short)(speed*1024),0}}, *state=&actor;
+        ''' + gate + ''';
+        network_objects_note_actor_motion(biped_index,integrated);
+    }
     ''' + admission + '''
     (void)blend_distance;
     biped->object.position.y=y;
