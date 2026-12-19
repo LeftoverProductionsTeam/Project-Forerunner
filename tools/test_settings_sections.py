@@ -251,3 +251,33 @@ def test_private_recording_settings():
     assert limit.get("strings").split("|")[-1] == "UNLIMITED"
     for key in ("network.record_public", "network.record_games"):
         assert menu.find(f".//widget[@setting='{key}']") is None
+
+
+def test_coop_recording_team_score(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (ROOT / "source/game/game_engine.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#define TRUE 1
+struct data_iterator { long datum_index; };
+struct player_datum { long team_index; };
+static struct engine { long (*get_player_score)(long, int); } test_engine, *game_engine;
+static struct player_datum player = {1};
+static int player_data;
+static void data_iterator_new(struct data_iterator *i, int unused) { i->datum_index = 0; }
+static void *data_iterator_next(struct data_iterator *i) { return i->datum_index++ ? 0 : &player; }
+static long score(long index, int team) { assert(index == 1 && team); return 19; }
+""" + function(source, "game_engine_get_team_score") + r"""
+int main(void)
+{
+    assert(game_engine_get_team_score(1) == 0);
+    game_engine = &test_engine;
+    assert(game_engine_get_team_score(1) == 0);
+    test_engine.get_player_score = score;
+    assert(game_engine_get_team_score(1) == 19);
+    assert(game_engine_get_team_score(0) == 0);
+    return 0;
+}
+""")

@@ -1,5 +1,42 @@
 # Forerunner test evidence
 
+## PC local recording and Delta refresh — ebb3572cde
+
+Latest Windows x64 forerunner.exe and halo.exe SHA-256
+4319d15caf6be30ee85e23b2606010dae44f98d4bc7e17b37df5aa145738b993.
+Latest/Update Latest.bat succeeded from that folder. Rendered startup and
+simulation advanced on MegaWorld c0837526/3ebc17a6 and both Zombie pairs.
+Post-install discovery confirmed all three. Previous/halo.exe and
+Latest/config.toml hashes unchanged. No authenticated or public session.
+
+- Four native Delta cases cover duplicate refresh, critical repeats,
+  rotation and full packets. Eight flight checks cover native playback
+  admission and simulated transfer phases. No live aircraft claim.
+- Network Setup > Recordings exposes personal HREC and retention (2048 MB
+  default). Menu generation and update wiring passed. Capture used config
+  overrides, not interactive menu save or testing deletion of old files.
+- 920bc6412a restored forest 941c55ae/10ff8461, local bot pair, match
+  ended 15–9 on both at tick 1350. Actor comparator passed 104 snapshots,
+  4690 comparisons, 63 common movers, 41 damaged, 37 deaths. Host stopped
+  advancing at postgame and the harness used its bounded timeout.
+- Same revision, AMD Radeon integrated Vulkan 1280x720 guest, 60 cap,
+  headless host. Forest seconds 5–40 from first map-labelled interval,
+  2098 frames, 59.94 FPS, slowest 1% mean converted to 53.78 FPS,
+  P95/P99/P99.9/max 16.67/16.68/16.77/49.31 ms. Entry 337.02 ms.
+  Paired entry diagnostics on same seeds, first 10 map-labelled seconds,
+  fresh then reused app cache (no driver purge), 57.93/58.04 FPS,
+  12.81/13.14 slowest 1%, P95 16.67 both, P99 16.73/19.74 ms,
+  P99.9 and max 351.73/334.54 ms. View ready tick 3 at 394.1/377.4 ms,
+  host wait 28.5/23.8 ms. Unresolved. No optimization claim.
+- Enhanced kit 4f916e2b/710d7ada requires a multiplayer lobby map in
+  isolated staging. Included stock Carousel and verified actual kit load.
+  920bc6412a crashed in recording_score at the team score callback.
+  ebb3572cde same co-op pair reached tick 1080 on both, 74 common
+  snapshots, 3 common damaged and dead, host 1 mover vs guest 2,
+  max position delta 0.12445. HREC files 50321 and 49679 bytes.
+  Regression test covers absent engine, absent callback and competitive
+  scores. Complete playback, longer movement and online acceptance open.
+
 ## PC video controls and AMD Vulkan replay — 6089b3bedd
 
 Windows x64 SHA-256 81743f3c813e6bed808897d56a17b2b9880c1c043185f5f2b8fbfddd809f66a4.
