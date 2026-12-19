@@ -531,8 +531,8 @@
 		<child widget="forerunner/vr/calibrate" x="336" y="285" />
 		<child widget="forerunner/vr/more" x="60" y="312" />
 		<child widget="forerunner/vr/comfort" x="336" y="312" />
-		<child widget="forerunner/vr/visuals" x="60" y="339" />
-		<child widget="forerunner/vr/ride" x="336" y="339" />
+		<child widget="forerunner/vr/visuals" x="60" y="345" />
+		<child widget="forerunner/vr/ride" x="336" y="345" />
 		<child widget="forerunner/vr/save" x="60" y="374" />
 		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>

@@ -93,6 +93,11 @@ BOOL xgpu_bgfx;
 /* the backend bgfx draws with: Vulkan (Windows, Linux) takes SPIR-V and
 its uniforms' table, Metal (macOS) its own language, which it reflects */
 static BOOL bg_vulkan;
+#ifdef HALO_OPENXR
+/* Device selection is fixed for a renderer lifetime. Avoid taking the
+ * settings mutex on every draw that records a Vulkan pipeline recipe. */
+static BOOL bg_headset_device;
+#endif
 /* Direct3D 11 (Windows, with display.renderer = "d3d11"): the shaders as Metal's GLSL, through SPIRV-Cross to HLSL and
 d3dcompiler_47 to DXBC (bg_hlsl, bg_dxbc), in the container Vulkan's go in */
 static BOOL bg_d3d11;
@@ -3318,7 +3323,7 @@ static int bg_mcc_texture_get(const DWORD *resource, const D3DCOLOR *palette,
 		return -1;
 	*description = source;
 	*override = -1;
-	if (hud_asset >= 0 && config_boolean("display.high_res_hud"))
+	if (hud_asset >= 0 && hud_hires_enabled())
 	{
 		unsigned long levels;
 
@@ -4359,7 +4364,7 @@ static BOOL bg_pipeline_prep_allowed(void)
 {
 	return bg_active() && bg_vulkan && !hdr.active
 #ifdef HALO_OPENXR
-		&& !vr_openxr_renderer_requested()
+		&& !bg_headset_device
 #endif
 		;
 }
@@ -7359,7 +7364,8 @@ static BOOL bg_initialize(void)
 #ifdef HALO_OPENXR
 		/* Both headset families use one Vulkan/OpenXR device. Flat-screen
 		   renderer selection is unchanged when VR is off. */
-		type = vr_openxr_renderer_requested() ? BGFX_RENDERER_TYPE_VULKAN :
+		bg_headset_device = vr_openxr_renderer_requested();
+		type = bg_headset_device ? BGFX_RENDERER_TYPE_VULKAN :
 			strcmp(config_string("display.renderer"), "d3d11") == 0 ? BGFX_RENDERER_TYPE_DIRECT3D11 :
 			BGFX_RENDERER_TYPE_VULKAN;
 #else

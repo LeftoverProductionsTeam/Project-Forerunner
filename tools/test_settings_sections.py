@@ -70,6 +70,26 @@ def test_audio_and_video_rows_fit_before_help():
                 assert 73 + position * spec["spacing"] + 28 <= spec["help_top"], entry
 
 
+def test_desktop_frame_and_display_settings():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    assets = ROOT / "port/assets/menus"
+    video = ET.parse(assets / "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.xml")
+    pages = (assets / "chupathingy/settings_pages.xml").read_text()
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert pages == "\n".join(port_settings.chupathingy_settings_pages())
+    for key, default in {"frames_in_flight": "3", "prepare_shaders": "true",
+                         "shader_cache": "true", "latency_meter": "false",
+                         "skip_intro": "false", "crt_filter": "false"}.items():
+        row, = video.findall(f".//widget[@setting='display.{key}']")
+        choices = row.get("values").split("|")
+        assert set(choices) == ({str(n) for n in range(9)} if key == "frames_in_flight" else {"true", "false"})
+        assert len(row.get("strings").split("|")) == len(choices)
+        assert f'/op_{key}"' in pages
+        assert re.search(rf'"display\.{key}", _config_\w+, "{default}"', config)
+
+
 def test_auto_scoreboard_in_profile_and_pause_menus():
     import xml.etree.ElementTree as ET
     import port_settings
@@ -130,11 +150,15 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
     assert widgets["forerunner/vr/calibrate"].find("on[@event='a']").get("open") == "forerunner/vr/calibration/screen"
     assert widgets["forerunner/vr/gestures"].find("on[@event='a']").get("open") == "forerunner/vr/gesture_options/screen"
     assert widgets["forerunner/vr/fit"].find("on[@event='a']").get("open") == "forerunner/vr/controller_fit/screen"
-    for base in ("forerunner/vr/", "forerunner/vr/controller_fit/", "forerunner/vr/gesture_options/", "forerunner/vr/calibration/", "forerunner/vr/hands/", "forerunner/vr/controls/", "forerunner/vr/bindings/"):
+    pages = {key[:-len("settings")] for key in widgets
+             if key.startswith("forerunner/vr/") and key.endswith("/settings")}
+    assert len(pages) >= 11
+    for base in pages:
         assert widgets[base+"screen"].find(f"child[@widget='{base}settings']") is not None
         rows = widgets[base+"settings"].findall("child")
         for row in rows:
             child = widgets[row.get("widget")]
+            assert int(row.get("y")) + int(child.get("height")) <= 410
             for axis, dimension in (("x", "width"), ("y", "height")):
                 assert 0 <= int(row.get(axis)) <= int(widgets[base+"settings"].get(dimension)) - int(child.get(dimension)), row.attrib
         assert [row.get("widget") for row in rows[-2:]] == ["forerunner/vr/save", "forerunner/vr/cancel"]
@@ -144,7 +168,9 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
                 assert int(row.get("x")) + int(item.get("width")) <= int(following.get("x"))
             else:
                 assert int(row.get("y")) + int(item.get("height")) <= int(following.get("y"))
-            if item.get("name") in ("forerunner/vr/more", "forerunner/vr/comfort", "forerunner/vr/bind", "forerunner/vr/calibrate", "forerunner/vr/gestures", "forerunner/vr/fit"):
+            link = item.find("on[@event='a']")
+            if link is not None and link.get("open"):
+                assert link.get("open") in {page + "screen" for page in pages}
                 continue
             position = item.findall("child")[1]
             spinner = widgets[position.get("widget")]

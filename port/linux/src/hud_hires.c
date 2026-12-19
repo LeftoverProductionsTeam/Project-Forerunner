@@ -220,6 +220,13 @@ static void settings_read(void)
 	}
 }
 
+/* MCC overrides use the same revision as native HUD replacements. */
+int hud_hires_enabled(void)
+{
+	settings_read();
+	return hud_enabled;
+}
+
 unsigned long hud_hires_settings(void)
 {
 	settings_read();

@@ -197,7 +197,7 @@ SCREENS = {
                  [("OPENGL", "gl"), ("VULKAN", "bgfx"), ("DIRECT3D 11", "d3d11")],
                  "Applies on restart. If the chosen backend cannot start, use OpenGL.", "desktop"),
             ]),
-            ("timing", "FRAME RATE", "Frame rate and display synchronization.", [
+            ("timing", "FRAME RATE", "Frame pacing, display sync and shader preparation.", [
                 ("V-SYNC:", "display.vsync", ON_OFF,
                  "Sync frames to the display.", NOT_CONSOLE),
                 # (display.vrr: sdl_platform.c's platform_vrr, port/linux/src/vrr.h)
@@ -217,6 +217,13 @@ SCREENS = {
                  [("30 (XBOX)", "30"), ("AUTO", "0"), ("60", "60"), ("120", "120"), ("NONE", "-1")],
                  "The frame rate limit; 30 is the Xbox's. Auto is twice\nthe display's refresh rate.",
                  "android", "max_fps_android"),
+                ("FRAMES IN FLIGHT:", "display.frames_in_flight",
+                 [("DRIVER", "0")] + [(str(n), str(n)) for n in range(1, 9)],
+                 "Fewer queued frames can reduce input lag. Higher values can smooth pacing.\nRestart to apply. The renderer may cap the queue.", "desktop"),
+                ("PREPARE SHADERS:", "display.prepare_shaders", ON_OFF,
+                 "Prepare known shaders while maps load to reduce hitches during play.\nRestart to apply.", "desktop"),
+                ("OPENGL CACHE:", "display.shader_cache", ON_OFF,
+                 "Reuse saved OpenGL programs on supported drivers.\nRestart to apply.", "desktop"),
             ]),
             ("lighting", "LIGHTING", "Dynamic lighting, light limits and world effects.", [
                 ("PER-PIXEL LIGHTING:", "display.per_pixel_lighting", ON_OFF,
@@ -344,6 +351,12 @@ SCREENS = {
                 # BUTTON APPEARANCE, the controller_appearance screen)
                 ("SHOW FRAMES:", "display.show_fps", ON_OFF,
                  "Draw the frame rate at the bottom right of a game,\ncounted over half a second.", None),
+                ("NETWORK LATENCY:", "display.latency_meter", ON_OFF,
+                 "Show round-trip time in multiplayer. Hosts see the slowest player.", "desktop"),
+                ("SKIP INTRO:", "display.skip_intro", ON_OFF,
+                 "Go straight to the main menu on the next launch.", "desktop"),
+                ("CRT FILTER:", "display.crt_filter", ON_OFF,
+                 "Add scanlines, curvature and a phosphor mask. Vulkan and Direct3D 11 only.", "desktop"),
                 ("WIDESCREEN LOADING:", "display.widescreen_loading", ON_OFF,
                  "Widen the original loading screen, keeping its\nstock sweep and glow trails.", None),
                 ("VERSION WATERMARK:", "display.version_watermark", ON_OFF,
