@@ -10,10 +10,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, inline, mutated, read, run  # noqa: E402
 
-CASES = ["shared-corners-a", "shared-corners-b", "ordinary-clip"]
+CASES = ["shared-corners-a", "shared-corners-b", "ordinary-clip", "backward-edge"]
 
 # a fault and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "backward-edge": (("plane2d_distance_to_point(&plane, &middle) >= 0.0f", "1"), "backward-edge"),
     "nan-crossing": (("if (scale != scale) scale = 0.f;\n", ""), "shared-corners-a"),
     "nan-crossing-b": (("if (scale != scale) scale = 0.f;\n", ""), "shared-corners-b"),
     "no-clip": (("result_count = convex_polygon2d_clip_to_plane(", "result_count = 0 * convex_polygon2d_clip_to_plane("),

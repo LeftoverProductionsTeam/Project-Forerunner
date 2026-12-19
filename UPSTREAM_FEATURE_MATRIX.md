@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### PC portal visibility and Online Games
+
+Integrated Milenko’s ChupathingyCE [portal edge correction](https://github.com/ChupathingyCE/chupathingyce/commit/e20e75a8fc)
+and [mouse wheel paging](https://github.com/ChupathingyCE/chupathingyce/commit/3a164e3ee1)
+under GPL-3.0-or-later. A synthetic reversed edge now retains the four
+visible corners. Removing the check reproduces the failure. The on-map
+intermittent report still requires confirmation. FractumSeraph 718808fbdc
+already matches the restricted CE/MCC weapon-set decision here.
+ChupathingyCE 921ae22db4 requires its Lua and HaloScript OpenSauce
+unit readers, absent here. No SPV3 compatibility claim.
+
 ### PC settings and upstream delta at 6089b3bedd
 
 - ChupathingyCE c6cd19ea09 through 9b37d1e325 adds host shot accounting,

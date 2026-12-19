@@ -73,8 +73,8 @@ the profile it was typed for, to confirm with A or refuse with B
 
 The menus' pointer (the mouse, or the touchscreen's taps and drags:
 halo_ui_pointer.h) works it as the PC menus' lists: a click on a game picks
-it and a click on the picked game joins it, the wheel or a drag steps
-through the games, a click on a button's prompt presses that button, and
+it and a click on the picked game joins it, the wheel steps through pages
+and a drag through games, a click on a button's prompt presses that button, and
 the right button is B.
 */
 
@@ -5283,7 +5283,7 @@ void browser_screen_pointer(
 	/* (positive: away from the player, or a finger moving down: back) */
 	if (pointer->wheel_steps && !browser_screen.connect_open && browser_screen.offer == _offer_none &&
 		browser_screen.playlist_offer == _playlist_none)
-		step((short)-pointer->wheel_steps);
+		step((short)(-pointer->wheel_steps * (pointer->touch ? 1 : ROWS_PER_PAGE)));
 	if (!pointer->left_clicks || !browser_screen.active)
 		return;
 	/* (debug.touch_targets: each tap, as the menus' are logged) */

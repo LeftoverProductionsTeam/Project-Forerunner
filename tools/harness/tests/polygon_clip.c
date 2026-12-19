@@ -102,6 +102,16 @@ int main(int argc, char **argv)
 	const char *case_name = argc > 1 ? argv[1] : "";
 
 	/* outlines sharing corners with the region: no NaN corner */
+	CASE("backward-edge")
+	{
+		/* A clipped bottom edge doubles back by a fraction of a pixel. */
+		real_point2d region[] = {{.x=0,.y=0}, {.x=1,.y=0}, {.x=.9998f,.y=0}, {.x=2,.y=0}, {.x=2,.y=2}, {.x=0,.y=2}};
+		real_point2d portal[] = {{.x=.5f,.y=.5f}, {.x=1.5f,.y=.5f}, {.x=1.5f,.y=1.5f}, {.x=.5f,.y=1.5f}};
+		real_point2d result[CLIP_BUFFER_SIZE];
+		short count = convex_hull2d_intersect(6, region, 4, portal, 256, result, .0001f);
+		CHECK(count == 4, "visible portal reduced to %d corners", count);
+		return 0;
+	}
 	CASE("shared-corners-a")
 	{
 		check_intersection(region_a, 10, outline_a, 11);
