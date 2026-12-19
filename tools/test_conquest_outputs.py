@@ -42,7 +42,7 @@ static struct king_hill {long hill_id, hill_previous_controller, hill_state;} ki
 static struct king_globals {long score[2], score_tick[2], hill_id, hill_timer;} king_globals;
 static void king_hills_to_globals(void){king_globals.hill_id=king_hills[0].hill_id;}
 static boolean conquest_active=TRUE;
-static float values[8];
+static float values[9];
 static short conquest_locks[5], conquest_awards[2];
 static boolean conquest_award_high[2], conquest_locks_bound;
 static long conquest_award_count[2], conquest_award_tick[2] = {-1,-1};
@@ -60,7 +60,7 @@ static boolean device_group_find_named(const char *name,short *group) {
     for(int i=0;i<8;i++) if(!strcmp(name,names[i])) *group=i;
     return strcmp(name,"gs_hill_9_blue") != 0;
 }
-static float device_group_get_value(short i){assert(i>=0 && i<8);return values[i];}
+static float device_group_get_value(short i){assert(i>=0 && i<9);return values[i];}
 static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;}
 ''' + src[src.index("struct king_extra_hills_network_state\n"):src.index("\n};",src.index("struct conquest_network_state\n"))+3] + r'''
 static struct conquest_network_state conquest;
@@ -187,6 +187,45 @@ int main(void) {
     test_client=1;
     assert(game_engine_king_test_sample(0,sample,sizeof(sample)));
     assert(strstr(sample,"tickets=99,100") && !strstr(sample,"locked=") && !strstr(sample,"awards="));
+    /* Two-stage Blue breach contract. Stand in only for Spark's script
+       writing separate lock and score groups after the first capture. */
+    test_client=0;
+    memset(&conquest,0,sizeof(conquest));
+    for(int i=0;i<2;i++) conquest.zones[i].owner=conquest.zones[i].contender=NONE;
+    conquest_locks[0]=NONE; conquest_locks[1]=7;
+    conquest_awards[1]=8;
+    values[7]=1; values[8]=0;
+    conquest_score_objectives();
+    king_globals.score[1]=6;
+    conquest_publish();
+    assert(!values[1]);
+    for(test_tick=200;test_tick<200+CONQUEST_CAPTURE_TIME;test_tick++) {
+        conquest_score_zone(0,2,controlled);
+        conquest_score_zone(1,2,controlled);
+        conquest_publish();
+        assert(!conquest.zones[1].progress && conquest.zones[1].owner==NONE);
+    }
+    assert(values[1]==1);
+    values[7]=0; values[8]=1;
+    conquest_score_zone(1,2,controlled);
+    conquest_score_objectives();
+    assert(conquest_unlock_tick[1]==test_tick && conquest.zones[1].progress==1);
+    assert(conquest_award_tick[1]==test_tick && king_globals.score[1]==7);
+    for(int i=1;i<CONQUEST_CAPTURE_TIME;i++) {
+        test_tick++;
+        conquest_score_zone(1,2,controlled);
+        conquest_score_objectives();
+    }
+    assert(conquest.zones[1].owner==1 && king_globals.score[1]==7);
+    assert(game_engine_write_network_state(packet,sizeof(packet))==sizeof(packet));
+    memcpy(wire,packet+sizeof(long),sizeof(wire));
+    test_client=1;
+    memset(&conquest,0,sizeof(conquest));
+    memset(&king_globals,0,sizeof(king_globals));
+    assert(game_engine_king_read_network_state(wire,sizeof(wire),TRUE));
+    assert(game_engine_king_read_network_state(wire,sizeof(wire),FALSE));
+    assert(conquest.zones[0].owner==1 && conquest.zones[1].owner==1);
+    assert(king_globals.score[1]==7);
     conquest_active=FALSE;
     assert(game_engine_king_write_network_state(wire,sizeof(king_globals))==sizeof(king_globals));
 }
