@@ -191,6 +191,7 @@ int config_boolean(char const *name);
 double config_real(char const *name);
 long config_integer(char const *name);
 int config_write(char const *name, char const *value);
+boolean game_engine_king_test_sample(short zone, char *text, long capacity);
 void platform_log(char const *format, ...);
 #if defined(_WIN32) && defined(HALO_64BIT)
 void platform_log_batch_begin(void);
@@ -872,6 +873,13 @@ static void network_test_log_players(
 		network_damage_statistics(&sent_reports, &dealt_reports, &rejected_reports, &replayed_events);
 		network_distributed_divergence(&divergence_samples, &divergence_apart, &divergence_mean, &divergence_largest);
 
+		if (game_engine && game_engine->type == game_engine_king)
+		{
+			short zone;
+			char sample[256];
+			for (zone = 0; game_engine_king_test_sample(zone, sample, sizeof(sample)); zone++)
+				platform_log("network test: conquest tick=%ld %s", game_time_get(), sample);
+		}
 		platform_log("network test: tick %ld%s | items %ld (+%ld -%ld !%ld x%ld) | %s to %ld | sent %ld received %ld corrected %ld"
 			" | hits %ld dealt %ld rejected %ld replayed %ld | local %ld camera (%.1f %.1f %.1f) respawn %ld | sight %ld"
 			" | drift %ld %ld %.6f %.6f | host_tick %ld",

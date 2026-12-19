@@ -330,6 +330,53 @@ def test_installed_acceptance_maps(tmp_path):
             path.unlink()
 
 
+def test_playtest_replacement_scope_and_recovery(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+
+    current, build = tmp_path / "Latest", tmp_path / "build"
+    stage = build / "stage"
+    for folder in (stage, current):
+        (folder / "mcc_maps").mkdir(parents=True)
+    untouched = current / "mcc_maps/owner.map"
+    untouched.write_bytes(b"original map")
+    (current / "mcc_maps/owner.notes").write_bytes(b"owner notes")
+    names = ["halo.exe", "forerunner.exe", "SDL3.dll", "config.toml", "mcc_maps/edited.map"]
+    for name in names:
+        (current / name).write_bytes(b"original")
+    pins = {}
+    for name in ("halo.exe", "mcc_maps/edited.map", "mcc_maps/new.map"):
+        (stage / name).write_bytes(b"replacement")
+        pins[name] = p.file_checksum(stage / name)
+    checksum = p.file_checksum
+    calls = []
+    monkeypatch.setattr(p, "require_idle_playtest", lambda path: calls.append(path))
+
+    def checksum_after_replace(path):
+        assert path.name != untouched.name
+        if path == current / p.GAME_EXE and path.read_bytes() == b"replacement":
+            return "0" * 64
+        return checksum(path)
+
+    monkeypatch.setattr(p, "file_checksum", checksum_after_replace)
+    with pytest.raises(ValueError, match="Post-install verification"):
+        p.install_payload(tmp_path, build, current, stage, pins)
+    assert calls == [current, current]
+    assert all((current / name).read_bytes() == b"original" for name in names)
+    assert not (current / "mcc_maps/new.map").exists()
+    assert untouched.read_bytes() == b"original map"
+    assert not (build / "playtest-promotion").exists()
+
+    def start_during_backup(path):
+        if (build / "playtest-promotion/rollback" / p.RECEIPT).is_file():
+            raise RuntimeError("Latest is running")
+
+    monkeypatch.setattr(p, "require_idle_playtest", start_during_backup)
+    with pytest.raises(RuntimeError, match="Latest is running"):
+        p.install_payload(tmp_path, build, current, stage, pins)
+    assert all((current / name).read_bytes() == b"original" for name in names)
+    assert not (build / "playtest-promotion").exists()
+
+
 def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     import stat
     import forerunner_playtest as p

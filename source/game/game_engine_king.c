@@ -268,6 +268,10 @@ static short conquest_locks[MAXIMUM_HILLS_AT_ONCE];
 static boolean conquest_locks_bound;
 static short conquest_awards[2];
 static boolean conquest_award_high[2];
+/* Local diagnostics only. Never extend the King packet or award on clients. */
+static long conquest_award_count[2], conquest_award_tick[2];
+static short conquest_lock_state[MAXIMUM_HILLS_AT_ONCE];
+static long conquest_unlock_tick[MAXIMUM_HILLS_AT_ONCE];
 static struct
 {
 	short owner[MAXIMUM_HILLS_AT_ONCE][2], progress[MAXIMUM_HILLS_AT_ONCE][2], contested[MAXIMUM_HILLS_AT_ONCE], tickets[2];
@@ -621,7 +625,12 @@ static boolean king_engine_initialize_for_new_map(
 	/* Spark maps opt in with the gs_conquest script and ordinary netgame
 	 * hill polygons. Leave existing King maps and variants on their rules. */
 	conquest_active = FALSE;
+	conquest_locks_bound = FALSE;
 	conquest_next_bleed = 0;
+	csmemset(conquest_award_count, 0, sizeof(conquest_award_count));
+	csmemset(conquest_award_tick, 0xff, sizeof(conquest_award_tick));
+	csmemset(conquest_lock_state, 0xff, sizeof(conquest_lock_state));
+	csmemset(conquest_unlock_tick, 0xff, sizeof(conquest_unlock_tick));
 	conquest_outputs.bound = FALSE;
 	csmemset(&conquest, 0, sizeof(conquest));
 	if (game_engine_has_teams() && king_engine_num_hills >= 2 &&
@@ -647,7 +656,6 @@ static boolean king_engine_initialize_for_new_map(
 			conquest_active = TRUE;
 			king_hill_count = zone;
 			csmemcpy(king_hills, authored_hills, sizeof(king_hills));
-			conquest_locks_bound = FALSE;
 		}
 	}
 	king_hills_to_globals();
@@ -1055,7 +1063,11 @@ static void conquest_score_zone(short zone, unsigned int occupants, long *contro
 {
 	struct conquest_zone *capture = &conquest.zones[zone];
 	short lock = conquest_locks[zone];
-	if (lock != NONE && device_group_get_value(lock) >= .5f)
+	short locked = lock == NONE ? NONE : device_group_get_value(lock) >= .5f;
+	if (conquest_lock_state[zone] == 1 && locked == 0)
+		conquest_unlock_tick[zone] = game_time_get();
+	conquest_lock_state[zone] = locked;
+	if (locked == 1)
 	{
 		capture->contested = occupants == 3;
 		return;
@@ -1075,9 +1087,38 @@ static void conquest_score_objectives(void)
 		short group = conquest_awards[team];
 		boolean high = group != NONE && device_group_get_value(group) >= .5f;
 		if (high && !conquest_award_high[team] && king_globals.score[team] < CONQUEST_STARTING_TICKETS)
+		{
 			king_globals.score[team]++;
+			conquest_award_count[team]++;
+			conquest_award_tick[team] = game_time_get();
+		}
 		conquest_award_high[team] = high;
 	}
+}
+
+/* Network tests sample this at their normal cadence. Keep short objective
+ * pulses observable between samples. The ticket values use the HUD convention. */
+boolean game_engine_king_test_sample(short zone, char *text, long capacity)
+{
+	struct conquest_zone const *capture;
+	int used;
+	if (!conquest_active || !VALID_INDEX(zone, king_hill_count) || !text || capacity <= 0)
+		return FALSE;
+	capture = &conquest.zones[zone];
+	used = snprintf(text, capacity, "hill=%ld owner=%ld contender=%ld progress=%ld contested=%ld tickets=%ld,%ld",
+		(long)king_hills[zone].hill_id, capture->owner, capture->contender, capture->progress, capture->contested,
+		(long)(CONQUEST_STARTING_TICKETS - king_globals.score[1]),
+		(long)(CONQUEST_STARTING_TICKETS - king_globals.score[0]));
+	if (used < 0 || used >= capacity) return FALSE;
+	if (conquest_locks_bound && game_connection() != _game_connection_network_client)
+	{
+		int appended = snprintf(text + used, capacity - used,
+			" locked=%d unlock_tick=%ld awards=%ld,%ld award_ticks=%ld,%ld",
+			(int)conquest_lock_state[zone], conquest_unlock_tick[zone], conquest_award_count[0],
+			conquest_award_count[1], conquest_award_tick[0], conquest_award_tick[1]);
+		if (appended < 0 || appended >= capacity - used) return FALSE;
+	}
+	return TRUE;
 }
 
 static void conquest_update(void)

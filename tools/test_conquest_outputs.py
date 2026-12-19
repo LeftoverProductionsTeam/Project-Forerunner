@@ -44,7 +44,14 @@ static void king_hills_to_globals(void){king_globals.hill_id=king_hills[0].hill_
 static boolean conquest_active=TRUE;
 static float values[8];
 static short conquest_locks[5], conquest_awards[2];
-static boolean conquest_award_high[2];
+static boolean conquest_award_high[2], conquest_locks_bound;
+static long conquest_award_count[2], conquest_award_tick[2] = {-1,-1};
+static short conquest_lock_state[5];
+static long conquest_unlock_tick[5] = {-1,-1,-1,-1,-1};
+static int test_tick, test_client;
+#define game_time_get() test_tick
+#define game_connection() test_client
+#define _game_connection_network_client 1
 #define error(...) errors++
 static boolean device_group_find_named(const char *name,short *group) {
     const char *names[]={"gs_hill_17_red","gs_hill_17_blue","gs_hill_17_contested","gs_tickets_red","gs_tickets_blue","gs_hill_17_red_progress","gs_hill_17_blue_progress","gs_hill_17_locked"};
@@ -59,7 +66,7 @@ static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;
 static struct conquest_network_state conquest;
 ''' + src[src.index("static struct\n{\n\tshort owner["):src.index("static short conquest_group")] + "\n".join(
         function(src, name) for name in ("conquest_group", "conquest_write", "conquest_publish",
-                                        "conquest_score_objectives", "conquest_update_zone", "conquest_lock_group", "conquest_score_zone", "game_engine_king_write_network_state",
+                                        "game_engine_king_test_sample", "conquest_score_objectives", "conquest_update_zone", "conquest_lock_group", "conquest_score_zone", "game_engine_king_write_network_state",
                                         "game_engine_king_read_network_state")) + r'''
 enum {game_engine_ctf, game_engine_slayer, game_engine_oddball, game_engine_king, game_engine_race};
 static struct {long postgame_state;} game_engine_globals;
@@ -106,9 +113,11 @@ int main(void) {
     conquest_awards[1]=NONE;
     values[7]=.5f;
     king_globals.score[0]=23;
+    test_tick=41;
     conquest_score_objectives();
     conquest_score_objectives();
     assert(king_globals.score[0]==24 && !king_globals.score[1]);
+    assert(conquest_award_count[0]==1 && conquest_award_tick[0]==41);
     values[7]=0;conquest_score_objectives();
     values[7]=1;conquest_score_objectives();
     assert(king_globals.score[0]==25);
@@ -162,6 +171,22 @@ int main(void) {
     values[7]=0;
     conquest_score_zone(0,1,controlled);
     assert(controlled[1]==1 && conquest.zones[0].progress==76);
+    char sample[256];
+    conquest_locks_bound=TRUE;
+    assert(game_engine_king_test_sample(0,sample,sizeof(sample)));
+    assert(strstr(sample,"locked=0 unlock_tick=41") && strstr(sample,"awards=2,0"));
+    assert(!game_engine_king_test_sample(-1,sample,sizeof(sample)));
+    assert(!game_engine_king_test_sample(2,sample,sizeof(sample)));
+    assert(!game_engine_king_test_sample(0,sample,12));
+    test_tick=151; values[7]=0; conquest_score_objectives();
+    king_globals.score[0]=0; king_globals.score[1]=0;
+    conquest_awards[0]=NONE; values[7]=1;
+    conquest_score_objectives(); conquest_score_objectives();
+    assert(game_engine_king_test_sample(0,sample,sizeof(sample)));
+    assert(strstr(sample,"tickets=99,100") && strstr(sample,"awards=2,1 award_ticks=41,151"));
+    test_client=1;
+    assert(game_engine_king_test_sample(0,sample,sizeof(sample)));
+    assert(strstr(sample,"tickets=99,100") && !strstr(sample,"locked=") && !strstr(sample,"awards="));
     conquest_active=FALSE;
     assert(game_engine_king_write_network_state(wire,sizeof(king_globals))==sizeof(king_globals));
 }

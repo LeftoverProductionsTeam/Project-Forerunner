@@ -242,7 +242,11 @@ def promote(root, stage, pins, *, production_megaworld=False):
 
 def install_payload(root, build, current, stage, pins):
     temporary = build / "playtest-promotion"
-    temporary.mkdir()
+    try:
+        temporary.mkdir()
+    except FileExistsError as exc:
+        raise ValueError(f"Another installation is active or interrupted. Preserve {temporary} "
+                         "and check its rollback before retrying.") from exc
     replacement = temporary / "replacement"
     rollback = temporary / "rollback"
     installed = []
@@ -268,8 +272,20 @@ def install_payload(root, build, current, stage, pins):
                     str(legacy), legacy.stat().st_file_attributes | stat.FILE_ATTRIBUTE_HIDDEN):
                 raise ctypes.WinError()
 
+        # Only back up potential replacements. The native checks have already
+        # validated the installed map pairs. The loader and old compatibility
+        # executable remain mandatory for the existing rollback verifier.
+        destinations = {**pins, GAME_EXE: pins["halo.exe"]}
+        files = {}
+        for name in dict.fromkeys(("halo.exe", "SDL3.dll", *destinations)):
+            file = current / payload_name(name)
+            if linked_path(file):
+                raise ValueError(f"Linked installation target: {file}")
+            if os.path.lexists(file) or name in ("halo.exe", "SDL3.dll"):
+                if not file.is_file():
+                    raise ValueError(f"Missing or invalid installation file: {file}")
+                files[name] = file
         require_idle_playtest(current)
-        files = payload(current)
         for name, file in files.items():
             backup = rollback / name
             backup.parent.mkdir(parents=True, exist_ok=True)
@@ -280,11 +296,18 @@ def install_payload(root, build, current, stage, pins):
         shutil.copyfile(config, rollback / "config.toml")
         seal_rollback(rollback)
         check_rollback(rollback)
-        for name in (*pins, GAME_EXE):
+        # Check again after preparing the rollback. A client may have
+        # started while a large map was being copied or verified.
+        require_idle_playtest(current)
+        for name in destinations:
             target = current / name
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(replacement / name, target)
             installed.append(name)
+        for name, expected in destinations.items():
+            target = current / name
+            if linked_path(target) or file_checksum(target) != expected.lower():
+                raise ValueError(f"Post-install verification failed for {name}. Restoring previous files.")
     except BaseException:
         try:
             for name in reversed(installed):
