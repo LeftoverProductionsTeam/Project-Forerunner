@@ -1027,7 +1027,9 @@ static short firefight_drop_seats(struct firefight_drop *drop, short faction, sh
 		if (name == NONE) return NONE;
 		drop->inbound = firefight_recording(names[faction][1]);
 		drop->outbound = firefight_recording(names[faction][2]);
-		if (drop->inbound == NONE || drop->outbound == NONE || object_index_from_name_index(name) != NONE)
+		/* Refuse an unreadable return leg before creating the craft or any passengers. */
+		if (!recorded_animation_can_play(drop->inbound) || !recorded_animation_can_play(drop->outbound) ||
+			object_index_from_name_index(name) != NONE)
 			return -2;
 		drop->ship = object_new_by_name(name);
 		if (drop->ship == NONE) return -2;
@@ -1073,18 +1075,19 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 		if (!firefight_drop_has_riders(ship)) return FALSE;
 		vehicle_hover(ship, FALSE);
 		if (!recorded_animation_play_and_hover(ship, drop->inbound)) return FALSE;
+		/* A stopped stream must not hold the entire wave indefinitely. */
+		drop->deadline = now + recorded_animation_get_time_left(ship) + TICKS_PER_SECOND;
 		drop->phase = ff_inbound;
 		break;
 	case ff_inbound:
-		if (recorded_animation_has_thread(ship)) break;
-		if (!vehicle_is_hovering(ship) || TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) ||
-			vehicle->object.up.k < .95f) return FALSE;
+		if (recorded_animation_has_thread(ship)) return now < drop->deadline;
 		drop->phase = ff_unloading;
 		drop->deadline = now + 10 * TICKS_PER_SECOND;
 		drop->next_exit = now;
 		/* fall through */
 	case ff_unloading:
-		if (!vehicle_is_hovering(ship) || TEST_FLAG(vehicle->object.flags, _object_on_ground_bit)) return FALSE;
+		if (!vehicle_is_hovering(ship) || TEST_FLAG(vehicle->object.flags, _object_on_ground_bit) ||
+			!(vehicle->object.up.k >= .95f)) return FALSE;
 		if (firefight_drop_has_riders(ship))
 		{
 			if (now >= drop->deadline) return FALSE;
@@ -1100,10 +1103,12 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 		}
 		vehicle_hover(ship, FALSE);
 		if (!recorded_animation_play(ship, drop->outbound)) return FALSE;
+		/* A stopped stream must not hold the entire wave indefinitely. */
+		drop->deadline = now + recorded_animation_get_time_left(ship) + TICKS_PER_SECOND;
 		drop->phase = ff_outbound;
 		break;
 	case ff_outbound:
-		if (recorded_animation_has_thread(ship)) break;
+		if (recorded_animation_has_thread(ship)) return now < drop->deadline;
 		if (firefight_drop_has_riders(ship)) return FALSE;
 		object_delete(ship);
 		drop->phase = 0;

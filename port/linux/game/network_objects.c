@@ -2864,9 +2864,14 @@ static void delta_host_send_vitals(
 	static long due[DELTA_VITALS_DATAGRAMS * DELTA_WIRE_MAXIMUM_UNIT_VITALS];
 	struct object_iterator iterator;
 	long now = game_time_get();
+	/* Build the refresh rotation from this tick's eligible units. Store
+	 * indices only for this pass, never salted handles across ticks. */
+	static word rotation[MAXIMUM_TRACKED_OBJECTS];
+	long rotation_count = 0;
 	short due_count = 0;
 	boolean urgent = FALSE;
-	boolean refresh;
+	boolean refresh = delta_host_vitals_refresh_time == NONE ||
+		now - delta_host_vitals_refresh_time >= DELTA_VITALS_REFRESH_TICKS;
 	short index;
 
 	object_iterator_new(&iterator, _object_mask_unit, 0);
@@ -2898,8 +2903,9 @@ static void delta_host_send_vitals(
 		sent->medical = vital.medical;
 		if (sent->repeats && due_count < (short)NUMBEROF(due))
 			due[due_count++] = iterator.index;
+		else if (refresh)
+			rotation[rotation_count++] = (word)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.index);
 	}
-	refresh = delta_host_vitals_refresh_time == NONE || now - delta_host_vitals_refresh_time >= DELTA_VITALS_REFRESH_TICKS;
 	if (!refresh && (!due_count ||
 		(!urgent && delta_host_vitals_time != NONE && now - delta_host_vitals_time < DELTA_VITALS_TICKS)))
 	{
@@ -2930,18 +2936,12 @@ static void delta_host_send_vitals(
 		long looked;
 
 		delta_host_vitals_refresh_time = now;
-		for (looked = 0; looked < MAXIMUM_TRACKED_OBJECTS && added < DELTA_VITALS_REFRESH_COUNT &&
+		for (looked = 0; looked < rotation_count && added < DELTA_VITALS_REFRESH_COUNT &&
 			message.count < DELTA_WIRE_MAXIMUM_UNIT_VITALS; looked++)
 		{
-			struct delta_host_vital *sent = &delta_host_vitals[delta_host_vitals_cursor];
-
-			delta_host_vitals_cursor = (delta_host_vitals_cursor + 1) % MAXIMUM_TRACKED_OBJECTS;
-			if (sent->object_index == NONE || !distributed_object_networked(sent->object_index) ||
-				!TEST_FLAG(_object_mask_unit, object_get(sent->object_index)->object.type) ||
-				delta_unit_carried(sent->object_index))
-			{
-				continue;
-			}
+			struct delta_host_vital *sent;
+			if (delta_host_vitals_cursor >= rotation_count) delta_host_vitals_cursor = 0;
+			sent = &delta_host_vitals[rotation[delta_host_vitals_cursor++]];
 			message.entries[message.count].object = (delta_u32)sent->object_index;
 			message.entries[message.count].flags = sent->flags;
 			message.entries[message.count].body = sent->body;

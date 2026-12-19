@@ -11,7 +11,7 @@ def generated(fault=None):
         types += structure(source, name)
     code = '\n'.join(function(source, name) for name in (
         'get_controlling_thread', 'recorded_animation_controlling_unit', 'recorded_animation_has_thread',
-        'recorded_animation_kill', 'recorded_animation_play_internal',
+        'recorded_animation_kill', 'recorded_animation_can_play', 'recorded_animation_play_internal',
         'recorded_animations_update'))
     if fault:
         code = mutated(code, *fault)

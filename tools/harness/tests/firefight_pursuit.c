@@ -108,6 +108,7 @@ static void vehicle_hover(long ship,boolean value){hover=value;}
 static boolean vehicle_is_hovering(long ship){return hover;}
 static boolean recorded_animation_play_and_hover(long ship,short path){return playing=(path==3);}
 static boolean recorded_animation_play(long ship,short path){return playing=departed=(path==4);}
+static long recorded_animation_get_time_left(long ship){return 120;}
 static boolean recorded_animation_has_thread(long ship){return playing;}
 static void unit_scripting_exit_vehicle(long rider){if(rider==handles[0])unloaded++;}
 static void object_delete(long ship){deleted++;}
@@ -327,14 +328,18 @@ int main(int argc,char **argv) {
   firefight.unit_count=1;firefight.units[0]=handles[0];
   CHECK(firefight_drop_tick(&d,0)&&playing&&d.phase==ff_inbound,"no arrival");
   CHECK(firefight_drop_tick(&d,1)&&!unloaded,"unloaded before arrival");
+  CHECK(!firefight_drop_tick(&d,150)&&!unloaded&&!deleted,"stuck arrival");
   playing=0;hover=1;self.object.flags=FLAG(_object_on_ground_bit);
   CHECK(!firefight_drop_tick(&d,2)&&!unloaded,"grounded drop");
   self.object.flags=0;
   CHECK(firefight_drop_tick(&d,3)&&unloaded==1&&!departed,"hover unload");
   CHECK(firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"occupied departure");
-  riders=0;
+  self.object.up.k=.7f;
+  CHECK(!firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"banked unload");
+  self.object.up.k=1;riders=0;
   CHECK(firefight_drop_tick(&d,5)&&departed&&!hover,"missing departure");
   CHECK(firefight_drop_tick(&d,6)&&!deleted,"early deletion");
+  CHECK(!firefight_drop_tick(&d,155)&&!deleted,"stuck departure");
   playing=0;riders=1;
   CHECK(!firefight_drop_tick(&d,7)&&!deleted,"occupied deletion");
   riders=0;

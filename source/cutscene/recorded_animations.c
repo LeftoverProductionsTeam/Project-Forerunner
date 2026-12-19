@@ -598,6 +598,16 @@ static struct animation_thread *get_controlling_thread(
 	return thread;
 }
 
+boolean recorded_animation_can_play(short animation_index)
+{
+	struct tag_block const *block = &global_scenario_get()->recorded_animations;
+	if (!VALID_INDEX(animation_index, block->count))
+		return FALSE;
+	struct recorded_animation_definition const *recording = TAG_BLOCK_GET_ELEMENT(
+		block, animation_index, struct recorded_animation_definition);
+	return recording->length_in_ticks > 0 && recorded_animation_playable(recording);
+}
+
 boolean recorded_animation_has_thread(long unit_index)
 {
 	return animation_threads && animation_threads->valid &&

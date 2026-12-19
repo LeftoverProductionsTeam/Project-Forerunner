@@ -32,6 +32,8 @@ void recorded_animations_clear_debug_storage(
 boolean recorded_animation_controlling_unit(
 	long unit_index);
 /* Includes a finished thread until its native hover/delete cleanup has run. */
+/* Check the authored stream without creating a thread or taking control. */
+boolean recorded_animation_can_play(short animation_index);
 boolean recorded_animation_has_thread(
 	long unit_index);
 void recorded_animation_kill(

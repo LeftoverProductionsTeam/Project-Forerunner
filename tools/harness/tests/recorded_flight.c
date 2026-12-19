@@ -57,7 +57,7 @@ static void extraction_transport_recording_started(long index)
  started++;
 }
 static byte *tag_data_get_pointer(struct tag_data const *data,long offset,long size) {(void)size;return data->address+offset;}
-static boolean recorded_animation_playable(struct recorded_animation_definition const *r) {(void)r;return TRUE;}
+static boolean recorded_animation_playable(struct recorded_animation_definition const *r) {return r->version==1 && r->event_stream.size>0;}
 static struct recorded_animation_definition const *animation_thread_get_animation(struct animation_thread *t) {(void)t;return &recording;}
 static void mcc_recording_control_begin(long index,struct recorded_animation_definition const *r,struct unit_control_data *c) {(void)index;(void)r;(void)c;}
 static boolean initialize(void *state,void *controller,byte **event,byte version,byte const *end)
@@ -75,6 +75,13 @@ int main(int argc,char **argv)
  controllable=strcmp(argv[1],"uncontrolled")!=0;
  scenario.recorded_animations.count=1;scenario.recorded_animations.address=&recording;
  recording.version=1;recording.length_in_ticks=1;recording.event_stream.size=sizeof(stream);recording.event_stream.address=stream;
+ CHECK(!recorded_animation_can_play(NONE)&&!recorded_animation_can_play(1),"bad flight index");
+ recording.length_in_ticks=0;
+ CHECK(!recorded_animation_can_play(0),"zero-length flight");
+ recording.length_in_ticks=1;recording.version=0;
+ CHECK(!recorded_animation_can_play(0),"invalid outbound stream");
+ recording.version=1;
+ CHECK(recorded_animation_can_play(0)&&!allocated,"flight preflight acquired a thread");
  old_flags=(!strcmp(argv[1],"hover")||!strcmp(argv[1],"hover-handoff"))?FLAG(_recording_thread_hover_vehicle_on_complete_bit):FLAG(_recording_thread_delete_unit_on_complete_bit);
  CHECK(recorded_animation_play_internal(1,0,old_flags),"first flight refused");
  CHECK(!controllable&&possessed&&active&&!deactivation,"native recording did not take control");
