@@ -148,7 +148,7 @@ def test_physical_crouch(case):
 
 @pytest.mark.parametrize('case', ['right', 'left', 'tube', 'untracked', 'reference', 'rebind',
                                  'switched', 'seat', 'voice', 'native', 'released', 'ammo',
-                                 'shell', 'rack', 'rack-sniper', 'rack-rigged', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-button', 'eject-swap', 'eject-left',
+                                 'shell', 'rack', 'rack-sniper', 'rack-rigged', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-button', 'eject-tap', 'eject-swap', 'eject-left',
                                  'eject-invalid', 'eject-hidden', 'authored', 'authored-miss',
                                  'authored-duplicate', 'authored-invalid'])
 def test_tracked_reload(case):

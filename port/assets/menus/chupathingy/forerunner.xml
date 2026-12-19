@@ -468,7 +468,7 @@
 		<child widget="forerunner/vr/hands/settings" />
 	</widget>
 	<widget name="forerunner/vr/hands/title" type="text" width="520" height="35" text="HANDS AND INTERACTION" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/hands/description" type="text" width="520" height="24" text="Grip to brace. To rack, release, grip the slide and pull back." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/hands/description" type="text" width="520" height="24" text="Tap Reload for auto. Hold to eject. Grip and pull to rack." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/extraction/creating" width="640" height="480" flags="pass_unhandled_to_focused_child no_history" auto_close="1">
 		<on event="deleted" run="new campaign decision" open="forerunner/extraction/saving" />
 	</widget>

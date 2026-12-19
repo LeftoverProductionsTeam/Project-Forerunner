@@ -184,7 +184,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  struct {struct render_camera render_camera;} windows[4];
 	real_vector3d rack_start;
 	real rack_travel;
- short reload_eject_hand;BOOL reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
+ short reload_eject_hand;long reload_button_tick;BOOL reload_button_wait,reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
@@ -507,7 +507,7 @@ static int check_tracked_reload(char const *test)
   CHECK(!vr_render_manual_reload_ready(88),"tracking loss must restore automatic reload");
   now-=5;
  }
- if(eject && strcmp(test,"eject") && strcmp(test,"eject-button")){
+ if(eject && strcmp(test,"eject") && strcmp(test,"eject-button") && strcmp(test,"eject-tap")){
   int first=vr_openxr_turn_hand();
   if(!strcmp(test,"eject-hidden")){
    stereo.reload_magazine_node=NONE;
@@ -531,8 +531,21 @@ static int check_tracked_reload(char const *test)
   return 0;
  }
  if(eject){
-  if(!strcmp(test,"eject-button")){
+  if(!strcmp(test,"eject-button")||!strcmp(test,"eject-tap")){
    input.hand[1].buttons=_vr_button_secondary;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+   CHECK(!flags&&!stereo.reload_ejected,"press must wait for tap or hold");
+   if(!strcmp(test,"eject-tap")){
+    input.hand[1].buttons=0;
+    vr_render_player_reload(0,42,TRUE,0,&flags);
+    CHECK(flags==reload_flag&&!stereo.reload_ejected&&!stereo.reload_pending,"tap requests native reload");
+    return 0;
+   }
+   for(int tick=0;tick<TICKS_PER_SECOND/4;tick++){
+    now++;
+    vr_render_reload_well(0,88,&well);
+    vr_render_player_reload(0,42,TRUE,0,&flags);
+   }
    openxr_gamepad_read(&pad,FALSE);
    CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_B]&&!pad.bAnalogButtons[XINPUT_GAMEPAD_X],"eject also sent melee or action");
   }else input.hand[vr_openxr_turn_hand()].stick[1]=-.95f;

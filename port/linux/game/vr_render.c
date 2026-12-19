@@ -124,7 +124,8 @@ static struct
 	real_vector3d rack_start;
 	real rack_travel;
 	short reload_eject_hand;
-	boolean reload_button_armed;
+	boolean reload_button_armed, reload_button_wait;
+	long reload_button_tick;
 	boolean reload_ejected, reload_spent_held, reload_spent_removed;
 	long reload_magazine_weapon, reload_magazine_model;
 	short reload_magazine_node, rack_node;
@@ -171,6 +172,7 @@ static void physical_crouch_reset(void)
 static void controller_reload_reset(void)
 {
 	stereo.reload_armed = stereo.reload_held = stereo.reload_pending = FALSE;
+	stereo.reload_button_wait = FALSE;
 	stereo.reload_eject_hand = NONE;
 	stereo.rack_wait = stereo.rack_gripped = FALSE;
 	stereo.reload_ejected = FALSE;
@@ -557,8 +559,11 @@ static real tracked_eye_lift(long unit_index)
 	if (!biped || biped->object.parent_object_index != NONE ||
 		TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
 		return 0.f;
+	/* STAGE already measures metres above the calibrated floor. */
+	real standing = biped_definition_get(biped->definition_index)->biped.standing_camera_height;
 	real trim = (real)config_real("vr.standing_trim");
-	if (isfinite(trim) && trim != 0.f)
+	if (!isfinite(trim)) trim = 0.f;
+	if (trim != 0.f)
 	{
 		struct vr_openxr_frame frame;
 		if (vr_openxr_tracking_read(&frame) && frame.reference_serial == stereo.reference_serial &&
@@ -566,11 +571,11 @@ static real tracked_eye_lift(long unit_index)
 		{
 			real height = .5f * (frame.eye[0].position[1] + frame.eye[1].position[1]);
 			if (isfinite(height))
-				lift += MAX(-.10f, MIN(.10f, trim)) * MAX(0.f, MIN(1.f, height)) / METRES_PER_WORLD_UNIT;
+				lift += MAX(-.10f, MIN(.10f, trim)) *
+					MAX(0.f, MIN(1.f, height)) / METRES_PER_WORLD_UNIT;
 		}
 	}
-	return lift + stereo.origin[1] / METRES_PER_WORLD_UNIT -
-		biped_definition_get(biped->definition_index)->biped.standing_camera_height;
+	return lift + stereo.origin[1] / METRES_PER_WORLD_UNIT - standing;
 }
 
 /* Signed tangent offset for the left eye. The right uses its opposite.
@@ -1369,6 +1374,17 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 				children++;
 			}
 		}
+		/* Remove only the free left hand's inward yaw from the gun pose.
+		 * Keep the original wrist pitch, roll and controller centre. */
+		if (!stereo.weapon_mirrored && !stereo.paired && !stereo.reload_held &&
+			!stereo.reload_spent_held && !stereo.rack_wait && !stereo.support_held &&
+			centre.i > _real_epsilon && centre.j < 0.f)
+		{
+			real_matrix4x3 yaw, grip = basis;
+			real angle = arctangent(-centre.j, centre.i);
+			matrix4x3_rotation_from_axis_and_angle(&yaw, global_up3d, sine(angle), cosine(angle));
+			matrix4x3_multiply(&grip, &yaw, &basis);
+		}
 		matrix4x3_transform_vector(&basis, &centre, &centre);
 		matrix4x3_multiply(&basis, &idle[wrist], &wrist_pose);
 		point_from_line3d(&basis.position, &centre, -1.f / children, &wrist_pose.position);
@@ -1495,7 +1511,7 @@ void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *no
 			if (index > 0)
 				stereo.reload_magazine_node = index;
 		}
-		static char const *const parts[] = { "charging handle", "charging_handle", "slide", "bolt" };
+		static char const *const parts[] = { "ophandle", "charging handle", "charging_handle", "slide", "bolt" };
 		stereo.rack_node = NONE;
 		for (short part = 0; part < NUMBEROF(parts); ++part)
 		{
@@ -2065,7 +2081,22 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 			if (local && vr_render_vehicle_head(local->unit_index, &base.position))
 				rider = local->unit_index;
 			else if (local && local->unit_index != NONE)
+			{
+				/* Do not subtract a tick's crouch from an interpolated camera.
+				 * Reconstruct its native reference from the same biped sample
+				 * as physical_crouch_lift. Both eyes and hands share it. */
+				struct biped_datum const *biped = biped_try_and_get(local->unit_index);
+				if (biped && stereo.floor_space && stereo.crouch_from_head &&
+					stereo.crouch_unit == local->unit_index && biped->object.parent_object_index == NONE &&
+					!TEST_FLAG(biped->object.damage_flags, _object_dead_bit) &&
+					strcmp(config_string("vr.height"), "seated"))
+				{
+					struct biped_definition const *def = biped_definition_get(biped->definition_index);
+					base.position.z = biped->object.position.z + def->biped.standing_camera_height -
+						physical_crouch_lift(local->unit_index);
+				}
 				base.position.z += tracked_eye_lift(local->unit_index);
+			}
 		}
 		prepare_weapon_camera(&base, &frame);
 	}
@@ -2683,7 +2714,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	struct weapon_datum const *weapon;
 	struct weapon_definition const *definition;
 	struct weapon_magazine_definition const *magazine;
-	real_vector3d relative, forward, up, right, insertion;
+	real_vector3d relative, forward, up, right, insertion, palm;
 	float hand_point[3], pointing[3], vertical[3];
 	long weapon_index, now;
 	int hand = vr_openxr_weapon_hand(), offhand = 1 - hand, axis;
@@ -2755,6 +2786,27 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	magazine_visible = stereo.reload_magazine_weapon == weapon_index && stereo.reload_magazine_node != NONE;
 	if (magazine_visible)
 	{
+		/* A tap belongs to Halo. Only a sustained press takes ownership
+		 * of a physical magazine. Reset on weapon or tracking changes. */
+		if (button_press)
+		{
+			stereo.reload_button_tick = now;
+			stereo.reload_button_wait = TRUE;
+			button_press = FALSE;
+		}
+		if (stereo.reload_button_wait)
+		{
+			if ((unsigned long)now - (unsigned long)stereo.reload_button_tick >= TICKS_PER_SECOND / 4)
+			{
+				stereo.reload_button_wait = FALSE;
+				button_press = TRUE;
+			}
+			else if (!reload_down)
+			{
+				button_press = TRUE;
+				goto unavailable;
+			}
+		}
 		/* Retain OpenH1's stick-down gesture alongside right secondary. */
 		int turn_hand = vr_openxr_turn_hand();
 
@@ -2774,7 +2826,9 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		}
 		if (button_press && !stereo.reload_ejected && !stereo.rack_wait)
 		{
+			stereo.reload_button_wait = FALSE;
 			stereo.reload_ejected = TRUE;
+			stereo.reload_armed = TRUE;
 			vr_openxr_haptic(hand, .3f, .025f);
 		}
 	}
@@ -2804,6 +2858,12 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	cross_product3d(&forward, &up, &right);
 	if (normalize3d(&right) <= 0.f) goto unavailable;
 	cross_product3d(&right, &forward, &up);
+	for (axis = 0; axis < 3; axis++)
+		hand_point[axis] = frame.hand[offhand].grip.position[axis] - frame.hand[hand].aim.position[axis];
+	relative = (real_vector3d){ hand_point[0], hand_point[1], hand_point[2] };
+	palm.i = dot_product3d(&relative, &right) - stereo.reload_well.i;
+	palm.j = dot_product3d(&relative, &up) - stereo.reload_well.j;
+	palm.k = dot_product3d(&relative, &forward) - stereo.reload_well.k;
 	quaternion_rotate(frame.hand[offhand].aim.orientation, held_offset, hand_point);
 	for (axis = 0; axis < 3; axis++)
 		hand_point[axis] += frame.hand[offhand].grip.position[axis] - frame.hand[hand].aim.position[axis];
@@ -2818,7 +2878,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		name = tag_get_name(weapon->definition_index);
 		boolean sniper = name && strstr(name, "sniper");
 		real side = sniper ? (hand ? -.07f : .07f) : 0.f;
-		if (!valid_real_vector3d(&insertion)) goto unavailable;
+		if (!valid_real_vector3d(&insertion) || !valid_real_vector3d(&palm)) goto unavailable;
 		if (!stereo.rack_gripped)
 		{
 			/* Preserve the stock grab zone for baked receivers and slides
@@ -2826,23 +2886,26 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 			real_vector3d reach;
 			subtract_vectors3d(&insertion, &stereo.rack_anchor, &reach);
 			boolean on_action = stereo.rack_anchor_valid && magnitude_squared3d(&reach) <= .07f * .07f;
+			subtract_vectors3d(&palm, &stereo.rack_anchor, &reach);
+			if (stereo.rack_anchor_valid && magnitude_squared3d(&reach) <= .07f * .07f)
+				on_action = TRUE;
 			if (!on_action && (fabsf(insertion.i - side) > (sniper ? .065f : .09f) ||
 				insertion.j < .01f || insertion.j > .24f ||
 				insertion.k < -.16f || insertion.k > .20f)) return;
-			stereo.rack_start = insertion;
+			stereo.rack_start = palm;
 			stereo.rack_travel = 0.f;
 			stereo.rack_gripped = TRUE;
 			stereo.reload_armed = FALSE;
 			vr_openxr_haptic(offhand, .25f, .025f);
 			return;
 		}
-		if (fabsf(insertion.i - stereo.rack_start.i) > .10f ||
-			fabsf(insertion.j - stereo.rack_start.j) > .10f)
+		if (fabsf(palm.i - stereo.rack_start.i) > .10f ||
+			fabsf(palm.j - stereo.rack_start.j) > .10f)
 		{
 			stereo.rack_gripped = FALSE;
 			return;
 		}
-		stereo.rack_travel = MAX(0.f, stereo.rack_start.k - insertion.k);
+		stereo.rack_travel = MAX(0.f, stereo.rack_start.k - palm.k);
 		if (stereo.rack_travel < .065f) return;
 		stereo.rack_wait = stereo.rack_gripped = FALSE;
 		stereo.reload_press_tick = now;
@@ -2854,12 +2917,16 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	{
 		real_vector3d spent = insertion;
 
-		stereo.reload_armed = FALSE;
 		if (stereo.support_held) return;
 		spent.j += .04f;
-		if (stereo.reload_ejected && !stereo.reload_spent_removed &&
-			magnitude_squared3d(&spent) < .07f * .07f)
+		if (stereo.reload_ejected && !stereo.reload_spent_removed)
 		{
+			/* A short pistol grip can put the palm on the exposed base
+			 * while the held-magazine point is already beyond it. */
+			palm.j += .04f;
+			if (!(magnitude_squared3d(&spent) < .07f * .07f || magnitude_squared3d(&palm) < .07f * .07f))
+				return;
+			stereo.reload_armed = FALSE;
 			stereo.reload_spent_held = TRUE;
 			vr_openxr_haptic(offhand, .35f, .03f);
 			return;
@@ -2874,6 +2941,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 			(offhand ? 1.f : -1.f) - pouch[tube][1];
 		relative.k = hand_point[1] - pouch[tube][2];
 		if (!(magnitude_squared3d(&relative) <= pouch[tube][3] * pouch[tube][3])) return;
+		stereo.reload_armed = FALSE;
 		stereo.reload_held = TRUE;
 		if (magazine_visible)
 			stereo.reload_ejected = stereo.reload_spent_removed = TRUE;

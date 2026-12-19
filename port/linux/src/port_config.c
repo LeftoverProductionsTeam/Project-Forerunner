@@ -1191,13 +1191,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Optional OpenXR controller aim. Lower your headset below the recentered\n"
 		"height by Crouch Drop. Rise 20% of that distance to release. Recenter at your normal\n"
 		"play height. Uses native on-foot crouch and retains the crouch button." },
-	{ "vr.rack_slide", _config_boolean, "false", "HALO_VR_RACK_SLIDE", _environment_value, _platform_desktop,
+	{ "vr.rack_slide", _config_boolean, "true", "HALO_VR_RACK_SLIDE", _environment_value, _platform_desktop,
 		"Manual Reload: after inserting a magazine, release the grip, grab the slide\n"
 		"or charging handle above the magazine and pull back. Rockets and shells excluded." },
 	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
 		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"
-		"Reload ejects. Pull out and release the spent magazine. Use still supports native reload.\n"
+		"Tap Reload for normal reload. Hold Reload to eject, then pull out and release the magazine.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
 	{ "vr.dual_wield", _config_boolean, "true", "HALO_VR_DUAL_WIELD", _environment_value, _platform_desktop,
