@@ -1,0 +1,22 @@
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -6160,13 +6160,18 @@
+ 				vkGetImageMemoryRequirements2(m_device, &info, &requirements);
+ 				_req = requirements.memoryRequirements;
+ 				if (!dedicated.requiresDedicatedAllocation && !dedicated.prefersDedicatedAllocation
+-				&&  _req.size <= pageSize / 4 && _req.alignment <= pageSize / 4)
++				&&  _req.size <= pageSize && _req.alignment <= pageSize / 4)
+ 				{
+ 					uint32_t offset = bx::alignUp(m_imagePage.offset, uint32_t(_req.alignment) );
+ 					if (NULL == m_imagePage.imageRefs
+ 					||  0 == (_req.memoryTypeBits & (1u << m_imagePage.memoryTypeIndex) )
+ 					||  offset + _req.size > m_imagePage.size)
+ 					{
++						// Larger textures may fill a compatible tail, but never
++						// open a new page or evict a partial one on their own.
++						if (_req.size > pageSize / 4)
++							return allocateMemory(&_req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, _out, false);
++
+ 						VkMemoryRequirements page = _req;
+ 						page.size = pageSize;
+ 						m_imagePage = {};

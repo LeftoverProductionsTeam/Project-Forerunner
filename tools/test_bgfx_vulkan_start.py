@@ -174,7 +174,7 @@ def test_vulkan_small_texture_retirement(tmp_path):
 void *g_allocator;
 int pages, allocations, returns;
 bool refuse, prefer;
-bool recycled[129];
+bool recycled[133];
 VkMemoryRequirements request = {65536, 65536, 1};
 namespace bx {
 	uint32_t alignUp(uint32_t a, uint32_t n) { return (a+n-1)&~(n-1); }
@@ -216,6 +216,24 @@ int main() {
 	image.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 	image.samples = VK_SAMPLE_COUNT_1_BIT;
 	image.arrayLayers = 1;
+	// A medium texture can consume existing room, without opening a
+	// page itself. An oversized miss must leave that tail available.
+	DeviceMemoryAllocationVK tail[4];
+	r.m_imageBurst = 4;
+	assert(VK_SUCCESS == r.allocateSampledImage(nullptr, image, info, &tail[0]));
+	request.size = 524288;
+	assert(VK_SUCCESS == r.allocateSampledImage(nullptr, image, info, &tail[1]));
+	assert(tail[1].mem == tail[0].mem && tail[1].offset == 65536);
+	assert(VK_SUCCESS == r.allocateSampledImage(nullptr, image, info, &tail[2]));
+	assert(!tail[2].imageRefs && tail[2].mem != tail[1].mem);
+	request.size = 458752;
+	assert(VK_SUCCESS == r.allocateSampledImage(nullptr, image, info, &tail[3]));
+	assert(tail[3].mem == tail[0].mem && tail[3].offset == 589824);
+	assert(allocations == 2);
+	for (int i = 0; i < 4; ++i) r.release(tail[i]);
+	assert(returns == 2 && !pages && !r.m_imagePage.imageRefs);
+	r.m_imageBurst = 0;
+	request.size = 65536;
 	DeviceMemoryAllocationVK a[128];
 	for (int i = 0; i < 128; ++i) {
 		if (i == 66) request.memoryTypeBits = 2;
