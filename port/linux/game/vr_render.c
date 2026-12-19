@@ -134,7 +134,7 @@ static struct
 	long melee_unit, melee_weapon, melee_press_tick;
 	unsigned int melee_reference;
 	int melee_hand, melee_fast_samples;
-	boolean paired, pair_armed, pair_release;
+	boolean paired, pair_armed, pair_release, pair_reload;
 	long pair_unit, pair_weapon, pair_tick;
 	short pair_slot, pair_hand;
 	real pair_pressure;
@@ -207,7 +207,8 @@ void vr_render_hit(short local, real amount)
 
 void vr_render_reset_aim(void)
 {
-	stereo.paired = stereo.pair_armed = stereo.pair_release = FALSE;
+	vr_openxr_reserve_sidearm_grip(FALSE);
+	stereo.paired = stereo.pair_armed = stereo.pair_release = stereo.pair_reload = FALSE;
 	controller_melee_reset();
 	stereo.aim_synced = FALSE;
 	stereo.snap_armed = FALSE;
@@ -2206,6 +2207,20 @@ static boolean pair_owned(long index, short slot, long weapon)
 		item->object.owner_player_index == unit->unit.player_index;
 }
 
+/* Share the actual draw predicate with the controller binding decision.
+ * Keep the native grip binding when no usable sidearm is carried. */
+static long pair_candidate(long index, short slot)
+{
+	long weapon = VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) ? unit_inventory_get_weapon(index, slot) : NONE;
+	if (!pair_owned(index, slot, weapon)) return NONE;
+	struct weapon_definition *definition = weapon_definition_get(weapon_try_and_get(weapon)->definition_index);
+	if (weapon_stowed_mount(definition) != _stowed_weapon_hip || definition->object.model.index == NONE ||
+		definition->weapon.triggers.count <= 0)
+		return NONE;
+	struct weapon_trigger_definition *trigger = TAG_BLOCK_GET_ELEMENT(&definition->weapon.triggers, 0, struct weapon_trigger_definition);
+	return trigger->charging_time <= 0.f && trigger->overloading_time <= 0.f && trigger->projectile.index != NONE ? weapon : NONE;
+}
+
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 {
 	if (!stereo.paired || !config_boolean("vr.dual_wield") || weapon != stereo.pair_weapon || game_connection() != _game_connection_local ||
@@ -2216,6 +2231,17 @@ long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 	if (aim) *aim = stereo.pair_aim;
 	if (pressure) *pressure = stereo.pair_pressure;
 	return stereo.pair_unit;
+}
+
+/* Only the paired weapon's simulation update consumes this edge. Rendering
+ * and ownership queries may run multiple times per game tick. */
+boolean vr_render_pair_take_reload(long weapon)
+{
+	if (!stereo.pair_reload || weapon != stereo.pair_weapon ||
+		stereo.pair_tick != game_time_get() || vr_render_pair_owner(weapon, NULL, NULL) == NONE)
+		return FALSE;
+	stereo.pair_reload = FALSE;
+	return TRUE;
 }
 
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose)
@@ -2237,6 +2263,7 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	boolean consumed = FALSE, switch_down;
 	int offhand = 1 - vr_openxr_weapon_hand();
 	if (local != 0) return FALSE;
+	stereo.pair_reload = FALSE;
 	if (!permitted || !stereo.aim_synced || stereo.aim_unit != index ||
 		game_connection() != _game_connection_local || (stereo.paired && stereo.pair_hand != offhand) ||
 		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
@@ -2253,6 +2280,15 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 		support->squeeze >= 0.f && support->squeeze <= 1.f)) goto reset;
 	if (support->trigger < .1f) stereo.pair_release = FALSE;
 	if (!config_boolean("vr.dual_wield")) goto reset;
+	boolean reserve = !config_boolean("vr.two_handed") && !config_boolean("vr.manual_reload");
+	short slot = NONE;
+	long candidate = NONE;
+	if (!stereo.paired && (reserve || swap))
+	{
+		slot = unit_inventory_next_weapon(index, selected, 1);
+		candidate = pair_candidate(index, slot);
+	}
+	vr_openxr_reserve_sidearm_grip(reserve && (stereo.paired || candidate != NONE));
 	if (stereo.pair_release)
 		*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
 	switch_down = (vr_openxr_face_actions(&frame) & _vr_face_switch) != 0;
@@ -2261,8 +2297,6 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	if (swap && stereo.pair_armed && switch_down &&
 		support->squeeze > .6f && !stereo.reload_held && !stereo.reload_ejected && !stereo.support_held)
 	{
-		short slot = unit_inventory_next_weapon(index, selected, 1);
-		long candidate = VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) ? unit_inventory_get_weapon(index, slot) : NONE;
 		stereo.pair_armed = FALSE;
 		if (stereo.paired)
 		{
@@ -2271,24 +2305,14 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 			if (stereo.pair_release) *flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
 			return TRUE;
 		}
-		if (support->trigger < .1f && pair_owned(index, slot, candidate))
+		if (support->trigger < .1f && candidate != NONE)
 		{
-			struct weapon_definition *definition = weapon_definition_get(weapon_try_and_get(candidate)->definition_index);
-			/* Stock hip sidearms with immediate, non-charged primary fire. */
-			if (weapon_stowed_mount(definition) == _stowed_weapon_hip && definition->object.model.index != NONE &&
-				definition->weapon.triggers.count > 0)
-			{
-				struct weapon_trigger_definition *trigger = TAG_BLOCK_GET_ELEMENT(&definition->weapon.triggers, 0, struct weapon_trigger_definition);
-				if (trigger->charging_time <= 0.f && trigger->overloading_time <= 0.f && trigger->projectile.index != NONE)
-				{
-					stereo.paired = consumed = TRUE;
-					stereo.pair_unit = index;
-					stereo.pair_slot = slot;
-					stereo.pair_hand = (short)offhand;
-					stereo.pair_weapon = candidate;
-					vr_openxr_haptic(offhand, .35f, .04f);
-				}
-			}
+			stereo.paired = consumed = TRUE;
+			stereo.pair_unit = index;
+			stereo.pair_slot = slot;
+			stereo.pair_hand = (short)offhand;
+			stereo.pair_weapon = candidate;
+			vr_openxr_haptic(offhand, .35f, .04f);
 		}
 	}
 	if (!stereo.paired) return FALSE;
@@ -2304,6 +2328,7 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
 	return consumed;
 reset:
+	vr_openxr_reserve_sidearm_grip(FALSE);
 	/* A held sidearm trigger must return to neutral before it becomes grenade again. */
 	if (stereo.paired) stereo.pair_release = TRUE;
 	if (stereo.pair_release)
@@ -2524,6 +2549,10 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	boolean reload_down = (vr_openxr_face_actions(&frame) & _vr_face_reload) != 0;
 	button_press = stereo.reload_button_armed && reload_down;
 	stereo.reload_button_armed = !reload_down;
+	/* Both hands are occupied. One native reload request per magazine,
+	 * even when the free-hand insertion gesture is enabled. */
+	if (stereo.paired && button_press && stereo.pair_unit == unit_index)
+		stereo.pair_reload = TRUE;
 	if (stereo.paired || !config_boolean("vr.manual_reload") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||

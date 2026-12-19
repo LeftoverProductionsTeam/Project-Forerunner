@@ -8399,6 +8399,14 @@ unverified or unfinished; Spark must not advertise full VR support from these
 source interfaces. Existing native weapon HUD/model tags remain sufficient;
 there is no new map-side VR schema or projectile-flight prediction.
 
+Windows OpenXR `vr.dual_wield` defaults on for local play. The next owned
+hip sidearm must have a model and an immediate primary projectile trigger
+without charge or overload. Hold the free grip away from the foregrip and
+press Switch with the trigger released to draw. Repeat to stow. The free
+trigger fires the sidearm. Reload requests both magazines once per press
+while paired. Stow the sidearm for free-hand magazine insertion. Native
+multiplayer retains single-weapon control.
+
 Optional `vr.holsters` uses the existing native weapon animation label and
 weapon type to select shoulder or hip. A successful reach submits native
 weapon rotation and uses the existing ready animation and replication.

@@ -2780,6 +2780,13 @@ int vr_openxr_menu_active(int native_menu)
  * Leave the configured dominant hand intact across restarts. */
 static SDL_AtomicInt openxr_exchanged;
 static SDL_AtomicInt openxr_driver_tick;
+static SDL_AtomicInt openxr_sidearm_grip;
+
+void vr_openxr_reserve_sidearm_grip(int available)
+{
+	SDL_SetAtomicInt(&openxr_sidearm_grip, available);
+}
+
 
 void vr_openxr_reserve_driver_grips(int driving)
 {
@@ -2981,7 +2988,8 @@ static BOOL openxr_gamepad_read(XINPUT_GAMEPAD *pad, BOOL menus)
 	grab = !menus && controller &&
 		(config_boolean("vr.weapon_grab") || config_boolean("vr.holsters") || config_boolean("vr.world_grip"));
 	support = !menus && controller &&
-		(config_boolean("vr.two_handed") || config_boolean("vr.manual_reload"));
+		(config_boolean("vr.two_handed") || config_boolean("vr.manual_reload") ||
+		 SDL_GetAtomicInt(&openxr_sidearm_grip));
 	/* A two-grip driver must not press the grenade-cycle or light button.
 	 * The layout transition below waits for neutral on either boundary. */
 	if (driving) grab = support = TRUE;

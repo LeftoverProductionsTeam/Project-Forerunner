@@ -84,6 +84,7 @@ int vr_openxr_controller_mode(void);
 int vr_openxr_weapon_hand(void);
 int vr_openxr_pointer_hand(const struct vr_openxr_frame *frame);
 void vr_openxr_reserve_driver_grips(int driving);
+void vr_openxr_reserve_sidearm_grip(int available);
 int vr_openxr_menu_pointer(float *u, float *v, int *click, int *moved);
 int vr_openxr_turn_hand(void);
 enum vr_face_action

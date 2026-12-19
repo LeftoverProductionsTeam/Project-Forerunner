@@ -3295,8 +3295,11 @@ boolean weapon_update(
 		struct unit_datum *owner = unit_get(paired_owner);
 		boolean busy = unit_animation_busy(&owner->unit.animation) ||
 			owner->unit.current_weapon_index != owner->unit.desired_weapon_index;
-		weapon_owner_update(weapon_index, busy ? FLAG(_weapon_control_user_busy_bit) :
-			(pressure > .1f ? FLAG(_weapon_control_primary_trigger_bit) : 0), busy ? 0.f : pressure);
+		boolean reload = vr_render_pair_take_reload(weapon_index);
+		word controls = pressure > .1f ? FLAG(_weapon_control_primary_trigger_bit) : 0;
+		if (reload) controls |= FLAG(_weapon_control_reload_bit);
+		weapon_owner_update(weapon_index, busy ? FLAG(_weapon_control_user_busy_bit) : controls,
+			busy ? 0.f : pressure);
 	}
 #endif
 	profile_enter(data_00307140.update_profile);

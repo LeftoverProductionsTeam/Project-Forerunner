@@ -19,7 +19,7 @@ static unsigned int openxr_layout_reference;
 static BOOL grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static BOOL melee_enabled,exchange,toggle,gestures,openxr_swap_armed,blocked;
 static char const *movement="head",*melee_hand="dominant";
-static int openxr_exchanged,openxr_driver_tick;
+static int openxr_exchanged,openxr_driver_tick,openxr_sidearm_grip;
 static int SDL_GetAtomicInt(int *v){return *v;}
 static void SDL_SetAtomicInt(int *v,int x){*v=x;}
 static int menu_pointer,window_enabled,lens_enabled,scale_reads;
@@ -168,7 +168,7 @@ static struct {BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_of
  BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
- BOOL paired,pair_armed,pair_release;
+ BOOL paired,pair_armed,pair_release, pair_reload;
  long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
@@ -980,7 +980,11 @@ int main(int argc, char **argv)
   stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
   reload_definition.weapon.triggers.count=1;
   CHECK(!vr_render_pair_input(0,42,0,TRUE,FALSE,&flags),"unexpected pairing at rest");
+  CHECK(openxr_sidearm_grip,"available sidearm did not reserve support grip");
+  openxr_gamepad_read(&pad,FALSE);
   input.hand[offhand].squeeze=1;input.hand[0].buttons=_vr_button_secondary;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&pad.bAnalogButtons[XINPUT_GAMEPAD_Y],"grip leaked or Switch blocked");
   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags),"owned local sidearm did not pair");
   input.hand[offhand].trigger=.95f;input.hand[0].buttons=0;
   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
@@ -988,6 +992,17 @@ int main(int argc, char **argv)
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
    flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
   vr_render_shot(1,90);CHECK(last_haptic_hand==offhand,"sidearm pulsed wrong hand");
+  flags=0;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[1].buttons=_vr_button_secondary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(flags==FLAG(_unit_control_weapon_reload_bit)&&!vr_render_pair_take_reload(88)&&
+    vr_render_pair_take_reload(90)&&!vr_render_pair_take_reload(90),"dual reload lost or duplicated");
+  flags=0;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&!vr_render_pair_take_reload(90),"held reload repeated on sidearm");
+  input.hand[1].buttons=0;
+  input.hand[offhand].trigger=.95f;
   gun_angles[offhand][0]=30.;revision++;
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&fabsf(aim.k-.5f)<.0001f,"paired shot ignored physical hand pitch");
@@ -1005,7 +1020,7 @@ int main(int argc, char **argv)
   CHECK(flags==FLAG(_unit_control_weapon_primary_trigger_bit),"disable threw grenade");
   flags=FLAG(_unit_control_throw_grenade_bit);
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
-  CHECK(!flags,"held trigger leaked grenade");
+  CHECK(!flags&&!openxr_sidearm_grip,"held trigger leaked grenade or disabled sidearm retained grip");
   input.hand[offhand].trigger=0;
   flags=FLAG(_unit_control_throw_grenade_bit);
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
