@@ -4,6 +4,10 @@
 #define MAXIMUM_NUMBER_OF_LOCAL_PLAYERS 4
 #define VALID_INDEX(i,n) ((i)>=0&&(i)<(n))
 #define _object_mask_all 1
+#define _object_dead_bit 0
+#ifndef TEST_FLAG
+#define TEST_FLAG(x,b) ((x)&(1u<<(b)))
+#endif
 #define _object_mask_unit 2
 #define _object_mask_item 4
 #define csmemset memset
@@ -19,7 +23,7 @@ static struct player_datum players[3]={{0,1,0x10010,FALSE},{1,3,0x10011,FALSE},{
 static long player_handles[3]={0x10000,0x10001,0x10002};
 static struct hud_nav_point_player_datum views[MAXIMUM_LOCAL_PLAYERS];
 static struct {struct {struct tag_block arrows;} waypoint;} hud_definition;
-static struct object_datum {long definition_index;struct {short name_index;} object;} object={0x4001,{NONE}};
+static struct object_datum {long definition_index;struct {short name_index; unsigned damage_flags;} object;} object={0x4001,{NONE}};
 static boolean stale,deleted,item_replica;
 static int role=1,sent;
 static struct scenario {struct tag_block cutscene_flags;} scenario_state;
@@ -58,6 +62,7 @@ static struct distributed_coop_event *event_new(byte kind)
 #define hud_globals (&hud_definition)
 static void *object_try_and_get_and_verify_type(long index,int mask)
 {int i;for(i=0;i<3;i++)if(index==players[i].unit_index)return &object;
+ if(mask==_object_mask_all&&index>=0x9100&&index<0x9100+MAXIMUM_NAV_POINTS)return &object;
  return mask!=_object_mask_unit&&(mask!=_object_mask_item||item_replica)&&!deleted&&index==0x9001?&object:NULL;}
 struct object_iterator {long index;};
 static long object_index_from_name_index(short name){return name==7&&!deleted&&!item_replica?0x9001:NONE;}
@@ -189,6 +194,19 @@ int main(int argc,char **argv)
  }
  if(!strncmp(name,"lifetime-",9)){
   char const *mode=name+9;long old=0x10010,fresh=0x20010;
+  if(!strcmp(mode,"dead-revert")){
+   role=2;network_coop_note_nav_point(_coop_nav_point_team_object,0,2,0x9001,0);
+   network_coop_note_nav_point(_coop_nav_point_team_flag,0,2,1,0);
+   object.object.damage_flags=1;role=1;host_resend.refresh=TRUE;queue_used=0;host_send_hud_state();
+   CHECK(queue_used==1&&events[0].object_index==1&&host_hud_state.nav_point_count==2,"dead marker consumed a network event");
+   object.object.damage_flags=0;queue_used=0;host_send_hud_state();
+   CHECK(queue_used==2,"restored object lost its retained guidance");
+   role=2;for(i=2;i<MAXIMUM_NAV_POINTS;i++)network_coop_note_nav_point(_coop_nav_point_team_flag,0,2,i,0);
+   role=1;object.object.damage_flags=1;
+   network_coop_note_nav_point(_coop_nav_point_team_flag,0,2,0,0);
+   CHECK(host_hud_state.nav_point_count==MAXIMUM_NAV_POINTS&&host_hud_state.nav_points[0].kind==_coop_nav_point_team_flag,"full cache did not recycle dead marker");
+   return 0;
+  }
   if(!strcmp(mode,"progress")){
    boolean seen[24]={0};int unique=0,tick,j;
    role=2;for(i=0;i<24;i++)network_coop_note_nav_point(_coop_nav_point_team_object,0,2,0x9100+i,0);

@@ -3296,6 +3296,20 @@ void network_coop_nav_point_object_deleted(long object_index)
 	}
 }
 
+/* Adapted from Guven, ChupathingyCE 657f04cfa3 (GPL-3.0-or-later).
+ * Retain dead markers for checkpoint recovery, but skip them on replay.
+ * A client may still be waiting for its replica, so only the host evicts. */
+static boolean host_nav_point_retired(short index)
+{
+	short kind = host_hud_state.nav_points[index].kind;
+	struct object_datum const *object;
+
+	if (kind != _coop_nav_point_team_object && kind != _coop_nav_point_unit_object)
+		return FALSE;
+	object = object_try_and_get_and_verify_type(host_hud_state.nav_points[index].marker, _object_mask_all);
+	return !object || TEST_FLAG(object->object.damage_flags, _object_dead_bit);
+}
+
 void network_coop_note_nav_point(
 	short kind,
 	short nav_index,
@@ -3327,8 +3341,14 @@ void network_coop_note_nav_point(
 	if (index == host_hud_state.nav_point_count)
 	{
 		if (index == MAXIMUM_NAV_POINTS)
-			return;
-		host_hud_state.nav_point_count++;
+		{
+			if (!coop_host()) return;
+			for (index = 0; index < MAXIMUM_NAV_POINTS; index++)
+				if (host_nav_point_retired(index)) break;
+			if (index == MAXIMUM_NAV_POINTS) return;
+		}
+		else
+			host_hud_state.nav_point_count++;
 	}
 	host_hud_state.nav_points[index].kind = kind;
 	host_hud_state.nav_points[index].nav_index = nav_index;
@@ -3421,7 +3441,8 @@ static void host_send_hud_state(
 		if (host_hud_state.nav_refresh_next >= host_hud_state.nav_point_count)
 			host_hud_state.nav_refresh_next = 0;
 		index = host_hud_state.nav_refresh_next;
-		if (!send_nav_point(host_hud_state.nav_points[index].kind, host_hud_state.nav_points[index].nav_index,
+		if (!host_nav_point_retired(index) &&
+			!send_nav_point(host_hud_state.nav_points[index].kind, host_hud_state.nav_points[index].nav_index,
 			host_hud_state.nav_points[index].target, host_hud_state.nav_points[index].marker,
 			host_hud_state.nav_points[index].vertical_offset))
 			break;

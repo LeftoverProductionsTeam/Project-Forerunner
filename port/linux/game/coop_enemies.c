@@ -603,6 +603,12 @@ static void firefight_format_status(char *text, long size)
 	phase = firefight.phase == 1 ? "preparing" : firefight.phase == 2 ? "in progress" :
 		firefight.phase == 3 ? "cleared" : "finished";
 	firefight_wave_label(wave, sizeof(wave));
+	if (firefight.queued)
+	{
+		snprintf(text, size, "Firefight: %s - %d active, %d incoming, %d carriers pending, score %ld, lives %d",
+			wave, (int)remaining, (int)firefight.queued, (int)pending, firefight.score, (int)firefight.lives);
+		return;
+	}
 	snprintf(text, size, "Firefight: %s %s; enemies %d; carriers pending %d; score %ld; lives %d",
 		wave, phase, (int)(remaining + firefight.queued), (int)pending, firefight.score, (int)firefight.lives);
 }
@@ -1015,6 +1021,8 @@ static void firefight_pursue(long unit_index)
 	if (actor_index == NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		return;
 	actor = actor_get(actor_index);
+	if (!actor->meta.active)
+		return;
 	data_iterator_new(&iterator, player_data);
 	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
 	{
@@ -1035,7 +1043,7 @@ static void firefight_pursue(long unit_index)
 			nearest = distance;
 		}
 	}
-	if (target == NONE || !actor->meta.active)
+	if (target == NONE)
 		return;
 	actor->external_orders.defending = FALSE;
 	actor->emotions.currently_defending = FALSE;
@@ -1396,7 +1404,7 @@ static void firefight_update(void)
 		{
 			if (!firefight_dispatch(now, (short)(firefight.unit_count - dead))) return;
 		}
-		else if (dead == firefight.unit_count)
+		if (!firefight.queued && dead == firefight.unit_count)
 		{
 			long clear_seconds = firefight_wave_clear_seconds();
 			char text[128];

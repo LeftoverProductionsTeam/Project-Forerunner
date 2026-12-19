@@ -1960,13 +1960,25 @@ boolean ai_standard_zombie(long variant)
  * targets without respawning units or changing encounter orders. */
 static void ai_update_zombie_pursuit(void)
 {
+	/* Adjacent members of a drop share a variant. Never cache a tag handle
+	 * across ticks, map changes or restores. */
+	long last_variant = NONE;
+	boolean standard = FALSE;
 	long index = ai_globals->first_encounterless_actor_index;
 	while (index != NONE)
 	{
 		struct actor_datum *actor = actor_get(index);
 		long next = actor->meta.next_actor_index;
-		if (actor->meta.force_active && ai_standard_zombie(actor->meta.variant_definition_index))
-			coop_enemies_direct_pursuer(index, FALSE);
+		if (actor->meta.force_active && actor->meta.active)
+		{
+			if (last_variant != actor->meta.variant_definition_index)
+			{
+				last_variant = actor->meta.variant_definition_index;
+				standard = ai_standard_zombie(last_variant);
+			}
+			if (standard)
+				coop_enemies_direct_pursuer(index, FALSE);
+		}
 		index = next;
 	}
 }

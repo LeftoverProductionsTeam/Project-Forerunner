@@ -11,7 +11,8 @@ static real forge_catalog_grid;
 /* 300 loaded definitions. Matching eligible item is beyond the first page. */
 #define NONE (-1)
 struct tag_iterator { long index; };
-static int guest;
+static int guest, remote, roster_checks;
+static int forge_has_remote_players(void) { roster_checks++; return remote; }
 static int game_in_progress(void) { return TRUE; }
 static int network_game_forge_hosting(void) { return TRUE; }
 static int network_game_host_cheats_refused(void) { return FALSE; }
@@ -34,6 +35,9 @@ int main(int argc, char **argv)
     if (argc != 2 && argc != 3) return 1;
     if (cheats_forge_catalog_search(1, catalog, 256, "") != 256 ||
         cheats_forge_catalog_search(1, catalog, 256, "assault rifle") != 1 || catalog[0] != 299) return 10;
+    if (cheats_forge_catalog_search('scen', catalog, 256, "rifle") != 1 || roster_checks != 1) return 12;
+    remote = 1;
+    if (cheats_forge_catalog_search('scen', catalog, 256, "") || roster_checks != 2) return 13;
     guest = 1;
     if (cheats_forge_catalog_search(1, catalog, 256, "rifle")) return 11;
     if (cheats_forge_grid(FALSE) || cheats_forge_grid(TRUE) != .05f ||

@@ -1,5 +1,21 @@
 # Forerunner upstream feature matrix
 
+### PC wave, editor and co-op pass
+
+Adapted [Guven's ChupathingyCE dead marker fix](https://github.com/ChupathingyCE/chupathingyce/commit/657f04cfa3)
+(GPL-3.0-or-later) to the bounded refresh cursor. Only the host recycles
+dead object entries at capacity. Keep flag markers and checkpoint recovery.
+Compared c6cd19ea09 against 27ba562244. The client looping sound tracker
+and MCC weapon slot handling already exist here. Milenko's 382f132c3f
+shadow exclusion needs a different scene builder. Headhunter is a separate
+mode. OpenCE 1d9600b963 PR 894 builds a separate local Forge editor.
+Keep native host placement, HMV and the shared object browser. GulchCE
+1aed93d94a PR 101 introduces mutators with separate authoring and
+crossplay rules. GoatH1 6a9a51f56e has PT toggle and secondary-display HDR
+work requiring backend-specific comparison. SlipstreamCE 3421c76bab is
+unchanged. No protocol or graphics parity claim.
+
+
 Reviewed 2026-11-14. These are pinned source snapshots, not a claim that every
 advertised feature has passed Forerunner acceptance. Source presence, compilation,
 automated checks, and gameplay evidence are separate gates. See

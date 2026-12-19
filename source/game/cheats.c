@@ -807,7 +807,7 @@ static boolean forge_catalog_definition_allowed(long definition_index, unsigned 
 	struct object_definition const *definition;
 
 	if (group != 'vehi' && group != WEAPON_DEFINITION_TAG &&
-		group != 'eqip' && (group != 'scen' || forge_has_remote_players()))
+		group != 'eqip' && group != 'scen')
 		return FALSE;
 	if (group == WEAPON_DEFINITION_TAG &&
 		TEST_FLAG(weapon_definition_get(definition_index)->weapon.flags, _weapon_must_be_readied_bit))
@@ -853,6 +853,9 @@ short cheats_forge_catalog_search(long group, long *definitions, short capacity,
 
 	if (!game_in_progress() || !network_game_forge_hosting() || network_game_host_cheats_refused() ||
 		network_game_distributed_client())
+		return 0;
+	/* Scenery is host-local. Check the roster once per query, then again at placement. */
+	if (group == 'scen' && forge_has_remote_players())
 		return 0;
 	tag_iterator_new(&iterator, group);
 	while ((definition_index = tag_iterator_next(&iterator)) != NONE && count < capacity)
@@ -928,6 +931,7 @@ static boolean forge_catalog_position(long definition_index, real_point3d *posit
 	if (definition_index == NONE || !game_in_progress() || !network_game_forge_hosting() ||
 		network_game_distributed_client() || network_game_host_cheats_refused() ||
 		!forge_unit_aim_collision(player_control_get_unit_index(0), &hit, FALSE) || hit.type != _collision_result_structure || hit.plane.n.k < 0.7f ||
+		(tag_get_group_tag(definition_index) == 'scen' && forge_has_remote_players()) ||
 		!forge_catalog_definition_allowed(definition_index, tag_get_group_tag(definition_index)))
 		return FALSE;
 

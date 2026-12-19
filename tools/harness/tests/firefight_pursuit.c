@@ -15,7 +15,7 @@ struct unit_datum {
  struct { long actor_index,swarm_actor_index,player_index;unsigned long flags;short feign_death_timer; } unit;
 };
 struct actor_datum {
- struct { boolean active,swarm,encounterless,force_active;long variant_definition_index;short team_index; } meta;
+ struct { boolean active,swarm,encounterless,force_active;long variant_definition_index;short team_index;long next_actor_index; } meta;
  struct { boolean defending; } external_orders;
  struct { boolean currently_defending,forced_to_charge; } emotions;
  struct { short artificial_combat_status; } state;
@@ -26,7 +26,7 @@ struct prop_datum { short state;long parent_prop_index;boolean enemy,ally,prefer
 struct player_datum { short team_index;long unit_index;boolean quit_out_of_game;struct {short kills[1];} statistics; };
 struct data_iterator { short next;long datum_index; };
 static struct unit_datum self,units[2];
-static struct actor_datum actor;
+static struct actor_datum actor, drop[64];
 static struct prop_datum props[2];
 static struct player_datum players[2];
 static long const handles[2]={0x20010,0x20011},owners[2]={0x10000,0x10001};
@@ -37,7 +37,8 @@ static struct unit_datum children[96];
 static long child_handles[96];
 static int child_count;
 
-static void data_iterator_new(struct data_iterator *it,void *data) {it->next=0;}
+static int roster_scans;
+static void data_iterator_new(struct data_iterator *it,void *data) {roster_scans++;it->next=0;}
 static void *data_iterator_next(struct data_iterator *it) {
  short index=it->next++;
  if(index>=2)return NULL;
@@ -52,7 +53,7 @@ static struct unit_datum *unit_get(long handle) {
 }
 static void *object_try_and_get_and_verify_type(long handle,long mask) {return unit_get(handle);}
 static struct unit_datum *object_get(long handle) {return unit_get(handle);}
-static struct actor_datum *actor_get(long handle) {CHECK(handle==0x30000,"invalid actor");return &actor;}
+static struct actor_datum *actor_get(long handle) {if(VALID_INDEX(handle,64))return &drop[handle];CHECK(handle==0x30000,"invalid actor");return &actor;}
 /* Native hostility is directional; body ownership and the AI's team differ. */
 static boolean game_team_is_enemy(short ours,short theirs) {
  return (ours==2&&theirs!=2&&theirs!=3)||(ours==_game_team_player&&theirs==_game_team_covenant);
@@ -113,7 +114,15 @@ static struct game_variant {
 static long score;
 static boolean game_engine_can_score(void) { return !multiplayer_ends; }
 static struct game_variant *game_engine_get_variant(void) { return &variant; }
-static boolean ai_standard_zombie(long id) {return id==11;}
+static int reads, directed;
+static boolean ai_standard_zombie(long id) {reads++;return id==11;}
+static struct {long first_encounterless_actor_index;} ai_state;
+#define ai_globals (&ai_state)
+static void coop_enemies_direct_pursuer(long index,boolean wake) {
+ CHECK(!wake&&drop[index].meta.active&&drop[index].meta.variant_definition_index==11,"wrong actor");
+ directed++;
+}
+#include "drop.inc"
 static void game_engine_slayer_adjust_score(long player,long change) {
  CHECK(player==owners[1],"wrong owner");score+=change;
 }
@@ -284,6 +293,20 @@ static void test_progression(void)
 }
 
 int main(int argc,char **argv) {
+ if(argc==2&&!strcmp(argv[1],"drop")){
+  int i;
+  for(i=0;i<64;i++){
+   drop[i].meta.force_active=drop[i].meta.active=TRUE;
+   drop[i].meta.next_actor_index=i==63?NONE:i+1;
+   drop[i].meta.variant_definition_index=11;
+  }
+  ai_update_zombie_pursuit();
+  CHECK(reads==1&&directed==64,"identical variants rescanned or missed");
+  drop[1].meta.active=FALSE;drop[3].meta.variant_definition_index=12;drop[9].meta.force_active=FALSE;
+  directed=reads=0;ai_update_zombie_pursuit();
+  CHECK(reads==3&&directed==61,"mixed actors or stale cache");
+  return 0;
+ }
  firefight.points_per_kill=100;
  if(argc==2&&!strcmp(argv[1],"scripted-scaling")){
   coop_enemies.mode=1;fixture_server=TRUE;
@@ -358,6 +381,9 @@ int main(int argc,char **argv) {
   firefight.killed[0]=TRUE;firefight_update();CHECK(firefight.phase==3,"wave clear");
   clock_tick=firefight.deadline;firefight_update();CHECK(firefight.wave==2&&resupplies==1,"intermission");
   clock_tick=firefight.deadline;firefight_update();CHECK(firefight.queued==1&&firefight.unit_count==1,"limit");
+  clock_tick=firefight.status_deadline;firefight_update();
+  CHECK(strstr(firefight.last_status,"1 active, 1 incoming")&&firefight.phase==2,"missing queued wave status");
+  {int before=notices;clock_tick=firefight.status_deadline;firefight_update();CHECK(notices==before,"repeated unchanged notice");}
   firefight.killed[0]=TRUE;firefight_update();CHECK(!firefight.queued&&firefight.unit_count==2,"growth");
   firefight.killed[1]=TRUE;firefight_update();CHECK(firefight.phase==3,"final clear");
   clock_tick=firefight.deadline;firefight_update();CHECK(firefight.victory&&firefight.phase==4,"victory");
@@ -423,6 +449,7 @@ int main(int argc,char **argv) {
   requested=NONE;requests=moves=effects=0;expected=handles[1];
  } else if(strcmp(name,"hostile"))return 2;
  firefight_pursue(0x20000);
+ if(!strcmp(name,"inactive"))CHECK(!roster_scans,"inactive actor scanned the player roster");
  CHECK(requested==expected,"pursuit chose an allied, departed or unowned body");
  if(expected==NONE) {
   CHECK(!requests&&!moves&&!effects&&!actor.emotions.forced_to_charge,"no-target path forced combat");
