@@ -16,6 +16,7 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
+static float standing_trim;
 static BOOL rack_enabled,grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static BOOL melee_enabled,exchange,toggle,gestures,openxr_swap_armed,blocked;
 static char const *movement="head",*melee_hand="dominant";
@@ -179,6 +180,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
 	BOOL rack_wait, rack_gripped;
 	real_vector3d rack_start;
+	real rack_travel;
  short reload_eject_hand;BOOL reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
@@ -249,7 +251,7 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.pistol_forward"))return offset_test;
  if(!strcmp(name,"vr.pistol_up"))return -offset_test;
  if(!strcmp(name,"vr.pistol_right"))return 2*offset_test;
- if(!strcmp(name,"vr.standing_trim"))return 0;
+ if(!strcmp(name,"vr.standing_trim"))return standing_trim;
  if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
  if(!strcmp(name,"vr.hand_move_angle"))return hand_move_angle;
  if(!strcmp(name,"vr.zoom_smoothing"))return zoom_ms;
@@ -568,7 +570,7 @@ static int check_tracked_reload(char const *test)
   CHECK(!flags&&stereo.rack_gripped,"missed slide");
   input.hand[offhand].grip.position[2]+=.04f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
-  CHECK(!flags&&stereo.rack_wait,"short pull chambered");
+  CHECK(!flags&&stereo.rack_wait&&fabsf(stereo.rack_travel-.04f)<.001f,"short pull lost slide motion or chambered");
   input.hand[offhand].grip.position[2]+=.04f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
@@ -1859,6 +1861,14 @@ int main(int argc, char **argv)
   CHECK(tracked_eye_lift(42)==0.f,"local reference has no floor");
   stereo.floor_space=TRUE;
   CHECK(fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT)<.0001f,"stage standing eye height");
+  input.eye[0].valid=input.eye[1].valid=TRUE;
+  standing_trim=.04f;
+  input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
+  CHECK(fabsf(.62f+tracked_eye_lift(42)-1.64f/METRES_PER_WORLD_UNIT)<.0001f,"standing trim ignored");
+  input.eye[0].position[1]=input.eye[1].position[1]=0;
+  CHECK(fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT)<.0001f,"trim moved tracked floor");
+  standing_trim=0;
+  input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
   stereo.origin[1]=.85f;
   CHECK(fabsf(.62f+tracked_eye_lift(42)-.85f/METRES_PER_WORLD_UNIT)<.0001f,"recenter must not raise floor");
   CHECK(fabsf(.62f+tracked_eye_lift(42)+(0.f-.85f)/METRES_PER_WORLD_UNIT)<.0001f,"tracked floor at feet");

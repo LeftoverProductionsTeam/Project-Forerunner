@@ -468,7 +468,7 @@
 		<child widget="forerunner/vr/hands/settings" />
 	</widget>
 	<widget name="forerunner/vr/hands/title" type="text" width="520" height="35" text="HANDS AND INTERACTION" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/hands/description" type="text" width="520" height="24" text="Grip near the barrel to brace. Grip away + Switch for a sidearm." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/hands/description" type="text" width="520" height="24" text="Grip to brace. To rack, release, grip the slide and pull back." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/extraction/creating" width="640" height="480" flags="pass_unhandled_to_focused_child no_history" auto_close="1">
 		<on event="deleted" run="new campaign decision" open="forerunner/extraction/saving" />
 	</widget>
@@ -1174,7 +1174,7 @@
 		<child widget="forerunner/vr/controls/settings" />
 	</widget>
 	<widget name="forerunner/vr/controls/title" type="text" width="520" height="35" text="TRACKING AND COMFORT" font="ui\large_ui" color="#FFE3F4F6" />
-	<widget name="forerunner/vr/controls/description" type="text" width="520" height="24" text="To swap hands, bring grips close, squeeze and click the free stick." font="ui\small_ui" color="#FFC0D7DD" />
+	<widget name="forerunner/vr/controls/description" type="text" width="520" height="24" text="Standing Trim adjusts eye height above your tracked floor." font="ui\small_ui" color="#FFC0D7DD" />
 	<widget name="forerunner/vr/controls/settings" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
 		<child widget="forerunner/vr/movement" x="60" y="96" />
 		<child widget="forerunner/vr/turn" x="60" y="123" />

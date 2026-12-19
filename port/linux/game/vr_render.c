@@ -122,6 +122,7 @@ static struct
 	boolean reload_armed, reload_held, reload_pending, reload_well_valid;
 	boolean rack_wait, rack_gripped;
 	real_vector3d rack_start;
+	real rack_travel;
 	short reload_eject_hand;
 	boolean reload_button_armed;
 	boolean reload_ejected, reload_spent_held, reload_spent_removed;
@@ -1471,6 +1472,24 @@ void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *no
 				stereo.reload_magazine_node = index;
 		}
 	}
+	/* Some first-person meshes bake the action into the receiver. Only
+	 * offset an independently rigged action, never the whole weapon. */
+	if (stereo.rack_wait && stereo.rack_gripped && stereo.reload_weapon == weapon && stereo.rack_travel > 0.f)
+	{
+		static char const *const parts[] = { "slide", "charging handle", "charging_handle", "bolt" };
+		for (short part = 0; part < NUMBEROF(parts); ++part)
+		{
+			short action = hand_node_find(model, parts[part]);
+			if (action <= 0 || action == stereo.reload_magazine_node ||
+				(stereo.reload_magazine_node > 0 && hand_node_descends(model, stereo.reload_magazine_node, action)))
+				continue;
+			for (index = action; index < model->nodes.count; ++index)
+				if (hand_node_descends(model, index, action))
+					point_from_line3d(&nodes[index].position, &stereo.weapon_camera.forward,
+						-stereo.rack_travel / METRES_PER_WORLD_UNIT, &nodes[index].position);
+			break;
+		}
+	}
 	root = stereo.reload_magazine_node;
 	if (root == NONE || stereo.reload_weapon != weapon || !stereo.reload_ejected)
 		return;
@@ -2739,6 +2758,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 				insertion.j < .01f || insertion.j > .24f ||
 				insertion.k < -.16f || insertion.k > .20f) return;
 			stereo.rack_start = insertion;
+			stereo.rack_travel = 0.f;
 			stereo.rack_gripped = TRUE;
 			stereo.reload_armed = FALSE;
 			vr_openxr_haptic(offhand, .25f, .025f);
@@ -2750,7 +2770,8 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 			stereo.rack_gripped = FALSE;
 			return;
 		}
-		if (stereo.rack_start.k - insertion.k < .065f) return;
+		stereo.rack_travel = MAX(0.f, stereo.rack_start.k - insertion.k);
+		if (stereo.rack_travel < .065f) return;
 		stereo.rack_wait = stereo.rack_gripped = FALSE;
 		stereo.reload_press_tick = now;
 		*flags |= FLAG(_unit_control_weapon_reload_bit);
