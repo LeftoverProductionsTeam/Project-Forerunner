@@ -70,6 +70,8 @@ def generated(fault=None):
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
+    for name in ('weapon_magazine_finish_reload', 'weapon_magazine_idle'):
+        geometry += '\n' + function(read('source/items/weapons.c'), name)
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))

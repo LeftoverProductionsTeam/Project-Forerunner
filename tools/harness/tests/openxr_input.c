@@ -124,9 +124,10 @@ struct render_camera {real_point3d position;real_vector3d forward,up;struct {sho
 struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
+struct weapon_magazine {short state,rounds_total,rounds_loaded,state_timer;};
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
- struct {long flags;} item;struct {struct {short state,rounds_total,rounds_loaded;} magazines[1];} weapon;};
-struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum;};
+ struct {long flags;} item;struct {struct weapon_magazine magazines[1];long control_flags;} weapon;};
+struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum,flags;};
 struct weapon_trigger_definition {real charging_time, overloading_time;struct {long index;} projectile;};
 struct weapon_definition {struct {struct {short count;struct weapon_magazine_definition contents;} magazines;
  struct {short count; struct weapon_trigger_definition contents;} triggers;} weapon;struct {struct {long index;} model;} object;};
@@ -356,6 +357,14 @@ static boolean render_camera_world_to_screen(struct render_camera const *c,struc
  real_point3d const *target,real_point2d *point){
  projection_calls++;point->x=320+f->shift;point->y=240;return TRUE;
 }
+static struct {boolean infinite_ammo;} cheat;
+static boolean mcc_campaign_unlimited_ammo(void){return FALSE;}
+static struct weapon_datum *weapon_get(long handle){return weapon_try_and_get(handle);}
+static struct weapon_magazine *weapon_magazine_get(struct weapon_datum *weapon,short index){
+ return index==0?&weapon->weapon.magazines[0]:NULL;
+}
+static int auto_refills;
+static void weapon_magazine_start_reload(long weapon,short index,boolean forced){auto_refills++;}
 #include "pose.inc"
 
 static void reset(void)
@@ -602,8 +611,18 @@ static int check_tracked_reload(char const *test)
   input.hand[offhand].grip.position[2]+=.04f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
-  CHECK(!vr_render_take_physical_reload(89)&&vr_render_take_physical_reload(88)&&
-        !vr_render_take_physical_reload(88)&&!vr_render_reload_blocks_fire(),"commit once and restore firing");
+  CHECK(!vr_render_take_physical_reload(89),"wrong gun consumed insertion");
+  reload_weapon.item.flags=FLAG(1);
+  for(int attempt=0;attempt<2;attempt++){
+   if(vr_render_take_physical_reload(88)){
+    weapon_magazine_finish_reload(88,0);
+    weapon_magazine_idle(88,0);
+   }
+  }
+  CHECK(reload_weapon.weapon.magazines[0].rounds_loaded==36&&
+        reload_weapon.weapon.magazines[0].rounds_total==66&&
+        reload_weapon.weapon.magazines[0].state==_magazine_idle&&
+        !auto_refills&&!vr_render_reload_blocks_fire(),"charge must load 24 rounds once and restore firing");
   return 0;
  }
  if(!strcmp(test,"right")||!strcmp(test,"left")||tube||eject||!strcmp(test,"expiry")||
