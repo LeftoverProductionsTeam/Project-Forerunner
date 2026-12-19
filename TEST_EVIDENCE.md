@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## SteamVR Blood Gulch and paired reload — ccc6634c0a
+
+Windows x64 Latest/forerunner.exe and halo.exe SHA-256
+b48363c2ea66245da64f0560a177812b2f96c0e65a3fe0f3c46cfab18bb6659b.
+230 OpenXR input/render checks including both dominant hands, one reload
+edge per local weapon, grip reservation and settings reachability. Two
+Windows discovery checks passed. Installed MegaWorld, restored forest and
+Enhanced each advanced simulation in the guarded updater.
+
+Private timed local Blood Gulch Slayer, SteamVR, RTX 4070 Ti Vulkan,
+1852×2056 per eye, STAGE, Valve Index profiles on both hands. Menu and
+stereo layers submitted. No bot input. 178 samples through tick 5340,
+50 distinct positions. Weapon 1dc ammunition 60 to 41 and 494 from 12
+to 7. Grenade count fell from four to zero. Clean exit. Logs in
+playtest-data/vive-ccc6634c-1797675754. The log cannot identify individual
+gestures, confirm simultaneous fire, or establish visual comfort.
+
+15,964 application frames over 179.01 s at 89.17 FPS including entry
+(242.75 ms worst). From second five, 89.34 FPS, P95 11.742 ms, P99
+12.224 ms, worst 55.351 ms at 129.66 s. Two frames exceeded 33 ms
+in this window. No compositor timing or cause attribution. Networked dual
+fire remains unsupported. No Quest or mixed peer claim.
+
 ## Survival carrier scoring and host target — 1397706601
 
 Windows x64 SHA-256
