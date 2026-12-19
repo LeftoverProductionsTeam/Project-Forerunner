@@ -1,5 +1,44 @@
 # Forerunner test evidence
 
+## Survival, Firefight and Forge on Windows x64 0eb0b5fae3
+
+Executable SHA-256 839f39718158257d325a435b538ce2a51709653eb00ab97f455769539b2fa823.
+All combat runs here used a headless host and guest on one PC with automated
+aim and fire. No WAN, visual frame pacing or headset result is implied.
+
+* Original forest 941c55ae / 10ff8461. Before the timing fix,
+  playtest-data/za-credit-4fc168c1-1797659753 ended 15–11. One dead AI
+  exceeded the unchanged position tolerance for three samples.
+  za-credit-d1fb7729-1797660475 traced host tick 495 arriving at guest
+  tick 494 for e36300f0. The guest advanced the end pose again from
+  Y -157.3420 to -158.7924. The focused C regression applies the native
+  admission and motion guard to this sample and checks late packets,
+  handle reuse, removal and player exclusion.
+* After the fix, za-credit-839f3971-1797660726 finished 15–9, passing
+  75 snapshots and 3,038 unit comparisons, with no high-speed case.
+  za-fast-839f3971-1797661138 sampled every three ticks and finished
+  15–9 on both peers. The unchanged checker with required damage passed
+  522 snapshots and 23,719 unit comparisons. Of 67 shared live actors,
+  61 moved, 38 took damage and 34 died. Worst position delta 0.803.
+  All 16 dead-body samples moving over one unit per tick averaged over
+  three ticks matched exactly at logged precision. Peak working sets
+  310.7 MiB host and 307.6 MiB guest. AI deaths include nonplayer causes.
+* B40 0a7b26d6, ff-queued-839f3971-1797660975, including stock Carousel
+  for the lobby. Two waves with one then two enemies, one active at a
+  time and five seconds between spawns. The host logged one active and
+  one incoming, ammunition resupply, three kills at 75 points, and
+  victory at 225. Both peers shared three deaths. The actor checker
+  passed 690 comparisons over 88 snapshots. Peak working sets 190.0
+  and 178.6 MiB. The guest's displayed message was not visually checked.
+* The Forge editor harness ran the Spark palette round trip and checked
+  one roster query per scenery search, including a newly joined guest.
+  A 64-actor Survival fixture verified one variant lookup per identical
+  run and all 64 pursuit calls. These are operation counts. Rendered
+  performance and interactive multiplayer Forge still need measurement.
+
+Latest smoke used native simulation without rendering at 100% GPU load.
+All three installed pairs below passed on this executable as well.
+
 ## Installed Windows x64 e46704bfcf
 
 Latest/forerunner.exe and Latest/halo.exe both read back as

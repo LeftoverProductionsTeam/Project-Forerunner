@@ -51,6 +51,31 @@ def generated(control=None):
     code = '\n'.join(function(actors, name) for name in
                      ('actor_motion_period', 'network_actors_new_game', 'actor_log_remember', 'network_actors_log_units'))
     code += '\n' + function(read('port/linux/game/network_objects.c'), 'network_objects_body_motion_applied')
+    # Replay the actual state admission and biped movement guard together.
+    states = function(read('port/linux/game/network_objects.c'), 'network_objects_handle_states')
+    start = states.rindex('if (object->object.type == _object_type_biped', 0, states.index('client_body_motion[slot]'))
+    admission = states[start:states.index('/* (come to rest:', start)]
+    biped = function(read('source/units/bipeds.c'), 'biped_update')
+    start = biped.index('/* A replicated corpse')
+    movement = biped[start:biped.index('biped_verify_object_vectors', start)]
+    code += '''
+static void trace_body_tick(long biped_index, long host_time, long flags, real y, real speed) {
+    enum { _distributed_object_dead_bit=0, _distributed_object_at_rest_bit=1, _object_type_biped=1 };
+    struct { long object_index, flags; } sample = {biped_index,flags}, *state=&sample;
+    struct unit_datum *biped=unit_get(biped_index), *object=biped;
+    real blend_distance=1.f;
+    int animation=0;
+    (void)animation;
+    ''' + admission + '''
+    (void)blend_distance;
+    biped->object.position.y=y;
+#define network_game_distributed_client() TRUE
+#define biped_update_moving(id, anim) (biped->object.position.y += speed)
+    ''' + movement + '''
+#undef biped_update_moving
+#undef network_game_distributed_client
+}
+'''
     code += '\n' + function(test, 'network_test_log_actors')
     code += '\n' + function(read('source/ai/actors.c'), 'actor_set_team')
     moving = read('source/ai/actor_moving.c')

@@ -23,7 +23,7 @@
 struct unit_datum
 {
 	long definition_index;
-	struct {real_point3d position;real body_vitality,shield_vitality;unsigned long damage_flags,flags;long parent_object_index;real_vector3d forward,translational_velocity;short owner_team_index;} object;
+	struct {real_point3d position;real body_vitality,shield_vitality;unsigned long damage_flags,flags;long parent_object_index;real_vector3d forward,translational_velocity;short owner_team_index,type;} object;
 	struct {long player_index,actor_index,driver_object_index,swarm_next_unit_index;short parent_seat_index,current_weapon_index;long weapon_object_indices[4];
 		unsigned long flags,control_flags;real_vector3d throttle;real seat_power[2];} unit;
 	struct {real speed,slide,turn;} vehicle;
@@ -222,6 +222,15 @@ int main(int argc,char **argv)
 		CHECK(!network_objects_body_motion_applied(0x10001),"retired body");
 		objects_client_has[1]=0x10001;now++;
 		CHECK(!network_objects_body_motion_applied(0x10001),"missing next snapshot must resume motion");
+		/* Restored forest e36300f0, host tick 495 received at local 494. */
+		objects_client_has[1]=add(1);
+		world[1].object.type=1;world[1].object.damage_flags=1;now=494;
+		trace_body_tick(world_ids[1],495,1,-157.3420f,-1.4453f);
+		CHECK(world[1].object.position.y==-157.3420f,"blast body advanced to tick 496");
+		now=495;trace_body_tick(world_ids[1],495,1,-157.3420f,-1.4453f);
+		CHECK(world[1].object.position.y < -158.78f,"current sample froze the next tick");
+		world[1].unit.player_index=0;trace_body_tick(world_ids[1],496,1,-157.3420f,-1.4453f);
+		CHECK(world[1].object.position.y < -158.78f,"player motion suppressed");
 		CHECK(actor_motion_period(4, &velocity) == 4, "at threshold");
 		velocity.k--;
 		CHECK(actor_motion_period(4, &velocity) == 1, "fall");
