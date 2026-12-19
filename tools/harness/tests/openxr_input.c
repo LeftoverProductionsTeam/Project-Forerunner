@@ -161,7 +161,7 @@ typedef struct {short x,y;} point2d;
 #define SHORT_MIN (-32768)
 #define SHORT_MAX 32767
 static real hand_move_angle;
-static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;
+static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;unsigned long reticle_tint;
  BOOL reticle_checked,reticle_valid;long reticle_unit,reticle_weapon;real_point3d reticle_target;
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
@@ -1204,6 +1204,12 @@ int main(int argc, char **argv)
    stereo.active=TRUE;stereo.eye=0;unit.unit.player_index=1;unit.object.parent_object_index=NONE;
    vr_render_reticle_begin(0,88,&view,&lens);
    CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==-12,"left eye projection");
+   stereo.reticle_tint=0xff4646;
+   CHECK(vr_render_reticle_color(0x81123567)==0x81ff4646,"enemy tint lost alpha");
+   stereo.reticle_tint=0x62ff85;
+   CHECK(vr_render_reticle_color(0x81123567)==0x8162ff85,"friendly tint lost alpha");
+   stereo.reticle_tint=0;
+   CHECK(vr_render_reticle_color(0x81123567)==0x81123567,"neutral tint changed");
    stereo.bounds[0].x1=2;stereo.bounds[0].y1=1;
    CHECK(vr_render_reticle_aspect()==.5f,"left eye bitmap aspect");
    stereo.eye=1;lens.shift=12;
@@ -1364,7 +1370,7 @@ int main(int argc, char **argv)
    panel_depth=0;
    float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
    float half_width;
-   CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(22.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
+   CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(30.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
    CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,35.f,transform),"explicit HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-tanf(35.f*(float)_pi/360.f))<.0001f,"HUD did not use the requested angle");
@@ -1958,7 +1964,10 @@ int main(int argc, char **argv)
   input.eye[0].valid=input.eye[1].valid=TRUE;
   standing_trim=.04f;
   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
-  CHECK(fabsf(.62f+tracked_eye_lift(42)-1.64f/METRES_PER_WORLD_UNIT)<.0001f,"standing trim ignored");
+  CHECK(fabsf(tracked_eye_lift(42)-.04f/METRES_PER_WORLD_UNIT)<.0001f,"standing trim ignored");
+  standing_trim=0;
+  CHECK(fabsf(tracked_eye_lift(42))<.0001f,"standing eyes must reach the native visor");
+  standing_trim=.04f;
   input.eye[0].position[1]=input.eye[1].position[1]=0;
   CHECK(fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT)<.0001f,"trim moved tracked floor");
   standing_trim=0;
@@ -1994,7 +2003,7 @@ int main(int argc, char **argv)
   CHECK(flags==crouch_flag,"physical crouch should use the native flag");
   crouch_biped.biped.crouch=0.5f;
   CHECK(fabsf(physical_crouch_lift(42)-0.13f)<0.001f,"compensate for the native drop");
-  CHECK(fabsf(.49f+tracked_eye_lift(42)-.4f/METRES_PER_WORLD_UNIT-1.2f/METRES_PER_WORLD_UNIT)<.0001f,
+  CHECK(fabsf(.49f+tracked_eye_lift(42)-.4f/METRES_PER_WORLD_UNIT-.62f*.75f)<.0001f,
         "stage crouch lowered view twice");
   stereo.floor_space=FALSE;
   flags=0;

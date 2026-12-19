@@ -1268,6 +1268,10 @@ static void crosshairs_draw(
 								}
 
 							draw_crosshair:
+#ifdef HALO_OPENXR
+								if (state_index == _crosshair_state_aim)
+									color = vr_render_reticle_color(color);
+#endif
 #ifndef HALO_XBOX_CONSOLE
 								/* port: a frame that is not one of the item's sprites draws
 								nothing, rather than a sprite outside its sequence: a state not

@@ -25,6 +25,7 @@
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
 #include "game/players.h"
+#include "game/game_allegiance.h"
 #include "game/game.h"
 #include "items/weapons.h"
 #include "items/weapon_definitions.h"
@@ -93,6 +94,7 @@ static struct
 	boolean reticle_checked, reticle_valid, reticle_scoped, reticle_visible;
 	long reticle_unit, reticle_weapon;
 	real_point3d reticle_target;
+	unsigned long reticle_tint;
 	real_point2d reticle_offset;
 	real reticle_scale;
 	boolean grab_armed;
@@ -546,37 +548,45 @@ static real physical_crouch_lift(long unit_index)
 		(definition->biped.standing_camera_height - definition->biped.crouching_camera_height);
 }
 
-/* Adapt GoatH1's standing/seated reference (6a9a51f56e) to the actual
- * biped instead of requiring a second height calibration. biped_get_sight_position
- * supplies native eye height, and world_axes adds tracking relative to recenter.
- * Replace that standing height once, retaining native button crouch and motion. */
-static real tracked_eye_lift(long unit_index)
+/* Map the two STAGE landmarks together. At zero the view is on the
+ * biped floor. At the standing reference it is at the native visor.
+ * Use one shared adjustment for both eyes and the tracked weapon so
+ * IPD, hand reach and the full-size biped are unchanged. */
+static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *frame)
 {
 	real lift = physical_crouch_lift(unit_index);
-	struct biped_datum const *biped;
 	if (!stereo.floor_space || !strcmp(config_string("vr.height"), "seated"))
 		return lift;
-	biped = biped_try_and_get(unit_index);
+	struct biped_datum const *biped = biped_try_and_get(unit_index);
 	if (!biped || biped->object.parent_object_index != NONE ||
 		TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
 		return 0.f;
-	/* STAGE already measures metres above the calibrated floor. */
-	real standing = biped_definition_get(biped->definition_index)->biped.standing_camera_height;
-	real trim = (real)config_real("vr.standing_trim");
-	if (!isfinite(trim)) trim = 0.f;
-	if (trim != 0.f)
+	struct biped_definition const *def = biped_definition_get(biped->definition_index);
+	real standing = def->biped.standing_camera_height;
+	real reference = stereo.origin[1] / METRES_PER_WORLD_UNIT;
+	real correction = reference - standing;
+	/* A reference captured with the headset down is not a standing pose. */
+	if (frame && frame->reference_serial == stereo.reference_serial &&
+		frame->eye[0].valid && frame->eye[1].valid &&
+		reference > MAX(_real_epsilon, def->biped.crouching_camera_height))
 	{
-		struct vr_openxr_frame frame;
-		if (vr_openxr_tracking_read(&frame) && frame.reference_serial == stereo.reference_serial &&
-			frame.eye[0].valid && frame.eye[1].valid)
+		real height = .5f * (frame->eye[0].position[1] + frame->eye[1].position[1]);
+		real trim = (real)config_real("vr.standing_trim");
+		if (!isfinite(trim)) trim = 0.f;
+		trim = MAX(-.10f, MIN(.10f, trim)) / METRES_PER_WORLD_UNIT;
+		if (isfinite(height))
 		{
-			real height = .5f * (frame.eye[0].position[1] + frame.eye[1].position[1]);
-			if (isfinite(height))
-				lift += MAX(-.10f, MIN(.10f, trim)) *
-					MAX(0.f, MIN(1.f, height)) / METRES_PER_WORLD_UNIT;
+			real fraction = PIN(height / stereo.origin[1], 0.f, 1.f);
+			correction += fraction * (trim - correction);
 		}
 	}
-	return lift + stereo.origin[1] / METRES_PER_WORLD_UNIT - standing;
+	return lift + correction;
+}
+
+static real tracked_eye_lift(long unit_index)
+{
+	struct vr_openxr_frame frame;
+	return tracked_frame_lift(unit_index, stereo.floor_space && vr_openxr_tracking_read(&frame) ? &frame : NULL);
 }
 
 /* Signed tangent offset for the left eye. The right uses its opposite.
@@ -619,11 +629,11 @@ static boolean hud_view_fit(const float fov[2][4], float convergence, boolean cu
 	binocular_fit = MIN(half_width / width, half_height / height);
 	if (!(binocular_fit > 0.f) || !isfinite(binocular_fit))
 		return FALSE;
-	/* Keep corner readouts inside a central 44-degree panel even on wide
+	/* Keep corner readouts inside a central 60-degree panel even on wide
 	 * headsets. Explicit sizes retain the shared binocular safety margin. */
 	units_per_pixel = degrees >= 20.f && degrees <= 120.f ?
 		MIN(2.f * tanf(degrees * ((float)_pi / 360.f)) / width, 1.6f * binocular_fit) :
-		MIN(2.f * tanf(22.f * (float)_pi / 180.f) / width, binocular_fit);
+		MIN(2.f * tanf(30.f * (float)_pi / 180.f) / width, 1.6f * binocular_fit);
 	/* At the left and right edges vr_render_hud_vertex multiplies the
 	 * vertical offset by 1+k^2. Limit both axes together. A smaller
 	 * radius can only reduce the bend, so one bound suffices. */
@@ -1715,6 +1725,22 @@ static boolean reticle_target(long unit_index, long weapon_index, real depth)
 	hit = collision_test_vector(_collision_test_for_projectiles_flags, &origin, &ray,
 		object_get_ultimate_parent(unit_index), &collision);
 	--global_current_collision_user_depth;
+	stereo.reticle_tint = 0;
+	if (hit && collision.type == _collision_result_object && collision.object_index != NONE)
+	{
+		struct unit_datum const *target = object_try_and_get_and_verify_type(collision.object_index, _object_mask_unit);
+		if (target && !TEST_FLAG(target->object.damage_flags, _object_dead_bit) &&
+			!TEST_FLAG(target->object.flags, _object_invisible_bit) && target->unit.active_camouflage < 1.f)
+		{
+			short own = unit_get(unit_index)->object.owner_team_index;
+			short other = target->object.owner_team_index;
+			if (own != NONE && other != NONE)
+			{
+				if (game_team_is_enemy(own, other)) stereo.reticle_tint = 0xff4646;
+				else if (game_team_is_ally(own, other)) stereo.reticle_tint = 0x62ff85;
+			}
+		}
+	}
 	if (hit)
 		stereo.reticle_target = collision.point;
 	else
@@ -1801,8 +1827,8 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 		if (stereo.reticle_valid)
 		{
 			stereo.reticle_scale = (real)config_real("vr.reticle_scale");
-			if (!(stereo.reticle_scale >= .5f && stereo.reticle_scale <= 2.f))
-				stereo.reticle_scale = 1.f;
+			if (!(stereo.reticle_scale >= .25f && stereo.reticle_scale <= 2.f))
+				stereo.reticle_scale = .5f;
 		}
 		stereo.reticle_checked = TRUE;
 	}
@@ -1834,6 +1860,13 @@ void vr_render_reticle_pivot(real *x, real *y)
 		*x += stereo.reticle_offset.x;
 		*y += stereo.reticle_offset.y;
 	}
+}
+
+unsigned long vr_render_reticle_color(unsigned long color)
+{
+	if (!stereo.reticle_scoped || !stereo.reticle_visible || !stereo.reticle_tint)
+		return color;
+	return (color & 0xff000000UL) | stereo.reticle_tint;
 }
 
 void vr_render_reticle_end(void)
@@ -2096,7 +2129,7 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 					base.position.z = biped->object.position.z + def->biped.standing_camera_height -
 						physical_crouch_lift(local->unit_index);
 				}
-				base.position.z += tracked_eye_lift(local->unit_index);
+				base.position.z += tracked_frame_lift(local->unit_index, &frame);
 			}
 		}
 		prepare_weapon_camera(&base, &frame);
@@ -3282,7 +3315,7 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	world_axes(translation, &forward, &left, &up, &offset);
 	origin.x = eye.x + offset.i / METRES_PER_WORLD_UNIT;
 	origin.y = eye.y + offset.j / METRES_PER_WORLD_UNIT;
-	origin.z = eye.z + tracked_eye_lift(unit_index) + offset.k / METRES_PER_WORLD_UNIT;
+	origin.z = eye.z + tracked_frame_lift(unit_index, &frame) + offset.k / METRES_PER_WORLD_UNIT;
 	if (!valid_real_point3d(&origin) ||
 		global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
 		goto release;

@@ -46,6 +46,7 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 	struct render_camera const *camera, struct render_frustum const *frustum);
 boolean vr_render_reticle_place(real_point2d *point, real *reticle_scale);
 void vr_render_reticle_pivot(real *x, real *y);
+unsigned long vr_render_reticle_color(unsigned long color);
 void vr_render_reticle_end(void);
 boolean vr_render_frustum_bounds(struct render_camera const *camera, real_rectangle2d *bounds);
 /* Center of the actual eye cameras, for the existing sound listener only.
