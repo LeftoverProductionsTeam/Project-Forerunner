@@ -2858,8 +2858,9 @@ int main(int argc,char **argv)
   long craft=dropship_handles[faction],loot;
   boolean split_routes=!strncmp(case_name,"transport-called-split",22);
   boolean managed_call=!strcmp(case_name,"transport-called-managed-detour");
-  boolean spirit_return=!strcmp(case_name,"transport-spirit-return");
-  boolean retry_return=!strcmp(case_name,"transport-pelican-return-retry");
+  boolean spirit_retry=!strcmp(case_name,"transport-spirit-return-retry");
+  boolean spirit_return=spirit_retry||!strcmp(case_name,"transport-spirit-return");
+  boolean retry_return=spirit_retry||!strcmp(case_name,"transport-pelican-return-retry");
   boolean managed_return=spirit_return||retry_return||!strcmp(case_name,"transport-pelican-return");
   boolean stash_space=!strcmp(case_name,"transport-stash-space");
   if(stash_space) {
