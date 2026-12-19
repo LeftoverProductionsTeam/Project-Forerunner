@@ -11,6 +11,7 @@
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmap_group_lookup.h"
 #include "bitmaps/bitmaps_sampling.h"
+#include "bitmaps/bitmaps.h"
 #include "cache/cache_files.h"
 #include "cache/texture_cache.h"
 #include "game/game.h"
@@ -107,6 +108,7 @@ struct preview_texture
 	const struct preview_texture *shared_base;
 	const void *mcc_resource;
 	unsigned int mip, maximum_mip;
+	short native_level;
 	remixapi_TextureHandle handle;
 	remixapi_MaterialHandle material[2];
 	float roughness, metallic;
@@ -184,7 +186,7 @@ static struct
 	long last_tick;
 	unsigned long long mesh_generation, history_generation;
 	unsigned long camera_epoch;
-	int started, submitted, warming_reported, sky_available, scene_unlit;
+	int started, submitted, warming_reported, sky_available, scene_unlit, native_only;
 } preview;
 
 typedef int (REMIXAPI_CALL *win32_configure_frame)(remixapi_EditorSharedFrameWin32 *);
@@ -669,6 +671,26 @@ static float fixture_emission_intensity(const struct shader_radiosity_properties
 	return intensity;
 }
 
+/* Native base maps can carry their own smaller images too. Keep a view
+ * of the largest level that fits, without modifying the shared bitmap.
+ * Baked charts never go through this selection. */
+static int select_native_level(struct preview_texture *texture)
+{
+	struct bitmap_data *bitmap = texture->bitmap;
+	short level = 0, available = rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap);
+
+	while (texture->width > maximum_preview_texture_side || texture->height > maximum_preview_texture_side)
+	{
+		if (level >= available)
+			return FALSE;
+		++level;
+		texture->width = bitmap_mipmap_get_width(bitmap, level);
+		texture->height = bitmap_mipmap_get_height(bitmap, level);
+	}
+	texture->native_level = level;
+	return TRUE;
+}
+
 static int plan_texture(void *context, const struct pathtrace_material *material)
 {
 	struct bitmap_data *bitmap;
@@ -725,12 +747,18 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	if (texture->mcc_resource)
 		texture->maximum_mip = rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap);
 #endif
+	if (!texture->mcc_resource && (texture->width > maximum_preview_texture_side ||
+		texture->height > maximum_preview_texture_side))
+	{
+		if (!select_native_level(texture))
+			return TRUE;
+	}
 	while (texture->mip < texture->maximum_mip &&
 		(bitmap->width >> texture->mip > maximum_preview_texture_side ||
 		bitmap->height >> texture->mip > maximum_preview_texture_side))
 		++texture->mip;
-	if (bitmap->width >> texture->mip > maximum_preview_texture_side ||
-		bitmap->height >> texture->mip > maximum_preview_texture_side)
+	if (texture->width >> texture->mip > maximum_preview_texture_side ||
+		texture->height >> texture->mip > maximum_preview_texture_side)
 		return TRUE;
 
 	texture->group = material->diffuse_group;
@@ -756,6 +784,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 static int read_texture_pixels(const struct preview_texture *texture, pixel32 *pixels)
 {
 	struct bitmap_data *bitmap = texture->bitmap;
+	struct bitmap_data view;
 	short y;
 
 #ifdef HALO_BGFX
@@ -778,6 +807,29 @@ static int read_texture_pixels(const struct preview_texture *texture, pixel32 *p
 
 	if (!texture_cache_bitmap_load(bitmap))
 		return FALSE;
+	if (texture->native_level)
+	{
+		short level;
+		long offset = 0;
+
+		if (!bitmap->base_address || texture->native_level > bitmap->mipmap_count)
+			return FALSE;
+		for (level = 0; level <= texture->native_level; ++level)
+		{
+			long size = bitmap_mipmap_get_pixel_data_size(bitmap, level);
+			if (size <= 0 || bitmap->pixels_size < offset || size > bitmap->pixels_size - offset)
+				return FALSE;
+			if (level < texture->native_level)
+				offset += size;
+		}
+		view = *bitmap;
+		view.base_address = xbox_address((byte *)xbox_pointer(bitmap->base_address) + offset);
+		view.width = (short)texture->width;
+		view.height = (short)texture->height;
+		view.mipmap_count = 0;
+		view.pixels_size -= offset;
+		bitmap = &view;
+	}
 	for (y = 0; y < bitmap->height; y++)
 		if (!bitmap_2d_read_color_row(bitmap, y, pixels + y * bitmap->width))
 			return FALSE;
@@ -849,28 +901,6 @@ static void upload_texture(struct preview_texture *texture)
 }
 
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
-static void scale_baked_texels(pixel32 *pixels, unsigned int count, float weight)
-{
-	unsigned int lut[256], i;
-
-	for (i = 0; i < NUMBEROF(lut); ++i)
-	{
-		float encoded = i / 255.0f;
-		float linear = encoded <= 0.04045f ? encoded / 12.92f :
-			powf((encoded + 0.055f) / 1.055f, 2.4f);
-		linear *= weight;
-		encoded = linear <= 0.0031308f ? 12.92f * linear :
-			1.055f * powf(linear, 1.0f / 2.4f) - 0.055f;
-		lut[i] = (unsigned int)(encoded * 255.0f + 0.5f);
-	}
-	for (i = 0; i < count; ++i)
-	{
-		pixel32 p = pixels[i];
-		pixels[i] = (p & 0xff000000u) | (lut[(p >> 16) & 255] << 16) |
-			(lut[(p >> 8) & 255] << 8) | lut[p & 255];
-	}
-}
-
 /* Halo stores a tangent-space normal in linear RGB. Increase moderate
  * slopes before mip generation while avoiding grazing/backfacing normals
  * that the tracer would discard. Never apply this to detail or lightmaps. */
@@ -972,8 +1002,6 @@ static short upload_data_bitmap(struct bitmap_data *bitmap, enum preview_bitmap_
 	{
 		if (normal_map)
 			strengthen_environment_bump(pixels, info.dataSize / sizeof(*pixels));
-		else if (!generate_mips && preview.fixture_weight > 0.0f)
-			scale_baked_texels(pixels, info.dataSize / sizeof(*pixels), 1.0f - preview.fixture_weight);
 		uploaded = status(preview.api.CreateTexture(&info, &detail_bitmap->handle), "upload native material bitmap");
 	}
 	free(pixels);
@@ -1007,12 +1035,25 @@ static int can_bind_chart(const struct preview_section *section)
 		(section->material.diffuse_group == NONE && !section->material.alpha_tested);
 }
 
-static void plan_baked_chart(const struct preview_section *section)
+/* A BSP can mix charted materials and deliberate no-lightmap sections.
+ * Never substitute the sky for one missing page of an authored set. */
+static int needs_chart(const struct pathtrace_material *material)
+{
+	return material->lightmap_group != NONE && material->lightmap_bitmap != NONE;
+}
+
+static int plan_baked_chart(const struct preview_section *section)
 {
 	struct bitmap_data *bitmap;
-	if (can_bind_chart(section) && (bitmap = baked_chart(&section->material)) != NULL)
-		upload_data_bitmap(bitmap, _preview_baked_chart, maximum_preview_texture_bytes);
+
+	if (!needs_chart(&section->material))
+		return TRUE;
+	if (!can_bind_chart(section))
+		return FALSE;
+	bitmap = baked_chart(&section->material);
+	return bitmap && upload_data_bitmap(bitmap, _preview_baked_chart, maximum_preview_texture_bytes) != NONE;
 }
+
 #endif
 
 static void upload_texture_details(struct preview_texture *texture)
@@ -1434,8 +1475,12 @@ static int upload_surface(struct preview_mesh *mesh, const struct preview_sectio
 	surface->indices_values = indices;
 	surface->indices_count = material->surface_count * 3;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
-	if (preview.baked_scene && can_bind_chart(section))
+	if (preview.baked_scene && needs_chart(material))
+	{
 		surface->material = baked_surface_material(material, section->diffuse);
+		if (!surface->material)
+			return FALSE;
+	}
 	if (surface->material)
 	{
 		++preview.baked_sections;
@@ -1445,6 +1490,9 @@ static int upload_surface(struct preview_mesh *mesh, const struct preview_sectio
 	else
 #endif
 		surface->material = surface_material(material, section->diffuse, &textured);
+	/* A missing base or cutout mask must not become a white opaque surface. */
+	if (!textured && (material->diffuse_group != NONE || material->alpha_tested))
+		return FALSE;
 	mesh->textured += textured;
 	for (i = 0; i < material->vertex_count; i++)
 	{
@@ -1519,9 +1567,18 @@ static int upload_bsp(const struct structure_bsp *structure)
 	{
 		/* Defer GPU work until the entire native index stream is validated. */
 		for (i = 0; i < upload->planned; ++i)
-			plan_baked_chart(&upload->sections[i]);
-		/* Keep most of the authored bake: the map does not store separate
-		 * irradiance for each fixture. Bound the live triangle-light set. */
+		{
+			if (!plan_baked_chart(&upload->sections[i]))
+			{
+				platform_log("OpenRemix preview: %s BSP %d section %u lightmap page %d unavailable; keeping native rendering",
+					preview.map, preview.bsp, i, upload->sections[i].material.lightmap_bitmap);
+				free(upload);
+				retire_bsp();
+				preview.native_only = TRUE;
+				return TRUE;
+			}
+		}
+		/* Leave authored texels intact. Bound the live triangle-light set. */
 		if (preview.fixture_triangles && preview.fixture_triangles <= maximum_preview_fixture_triangles)
 			preview.fixture_weight = 0.16f;
 		platform_log("OpenRemix preview: map %s BSP %d, authored fixture sections %u, triangles %u, live weight %.2f",
@@ -1545,7 +1602,13 @@ static int upload_bsp(const struct structure_bsp *structure)
 	for (i = 0; i < upload->planned; ++i)
 		if (!upload_surface(upload, &upload->sections[i]))
 			break;
-	if (i == upload->planned && upload->count)
+	if (i != upload->planned)
+	{
+		platform_log("OpenRemix preview: %s BSP %d section %u could not be uploaded; keeping native rendering",
+			preview.map, preview.bsp, i);
+		preview.native_only = TRUE;
+	}
+	else if (upload->count)
 	{
 		geometry.sType = REMIXAPI_STRUCT_TYPE_MESH_INFO;
 		geometry.hash = 0x10000 + preview.mesh_generation;
@@ -1557,6 +1620,12 @@ static int upload_bsp(const struct structure_bsp *structure)
 	{
 		free((void *)upload->surfaces[i].vertices_values);
 		free((void *)upload->surfaces[i].indices_values);
+	}
+	if (preview.native_only)
+	{
+		free(upload);
+		retire_bsp();
+		return TRUE;
 	}
 	if (mesh)
 		platform_log("OpenRemix preview: uploaded the resident BSP (%u/%u textured sections, %u texture bytes, %u coarser textures, %u uploaded mip levels, %u generated base mip chains, %u layered textures, %u radiosity materials)",
@@ -1625,7 +1694,7 @@ static int upload_sky(short sky)
 	preview.sunlight = preview.ambient = NULL;
 	preview.sky = sky;
 	preview.sky_available = render_sky_get_outdoor_lighting(sky, &native);
-	if (preview.zombie_outdoors && preview.baked_scene)
+	if (preview.sky_available && preview.baked_scene)
 	{
 		/* The original lightmap already contains the full sky contribution.
 		 * Keep a smaller traced sky for directional response and reflections. */
@@ -1705,7 +1774,7 @@ static void traced_flashlight_pose(long unit_index, real influence,
 
 /* The native renderer has already selected and interpolated these lights for
  * this window. Submit just their world emitters, excluding biped-only copies. */
-static int submit_local_lights(void)
+static void prepare_local_lights(void)
 {
 	struct preview_local_light active[maximum_preview_local_lights];
 	unsigned int count = 0, slot;
@@ -1769,7 +1838,9 @@ static int submit_local_lights(void)
 			if (!status(preview.api.CreateLight(&light, &entry->handle), "upload native local light"))
 				continue;
 		}
-		if (slot < preview.local_light_count)
+		/* Transfer ownership only when the same handle survives this update.
+		 * A new handle for a moving light leaves its predecessor to retire below. */
+		if (slot < preview.local_light_count && preview.local_lights[slot].handle == entry->handle)
 			preview.local_lights[slot].handle = NULL;
 		++count;
 	}
@@ -1781,10 +1852,22 @@ static int submit_local_lights(void)
 			active[0].sphere.position.y, active[0].sphere.shaping_value.coneAngleDegrees);
 	memcpy(preview.local_lights, active, count * sizeof(*active));
 	preview.local_light_count = count;
-	for (slot = 0; slot < count; ++slot)
-		if (!status(preview.api.DrawLightInstance(active[slot].handle), "submit native local light"))
+}
+
+/* No instances may be queued for a frame that falls back before Present. */
+static int submit_local_lights(void)
+{
+	unsigned int slot;
+
+	for (slot = 0; slot < preview.local_light_count; ++slot)
+		if (!status(preview.api.DrawLightInstance(preview.local_lights[slot].handle), "submit native local light"))
 			return FALSE;
 	return TRUE;
+}
+
+static int bsp_has_baked_lighting(const struct structure_bsp *structure)
+{
+	return structure->lightmap_group.index != NONE && structure->lightmaps.count > 0;
 }
 
 int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, short sky, const struct render_frustum *frustum)
@@ -1796,7 +1879,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	remixapi_CameraTemporalEXT temporal = {0};
 	remixapi_BackendCapabilitiesEXT capabilities = {0};
 	struct render_sky_outdoor_lighting outdoor;
-	int new_scene, new_sky, rewound, column, row, wants_baked, use_baked, outdoor_lighting, zombie_outdoors, denoise;
+	int new_scene, new_sky, rewound, column, row, use_baked, outdoor_lighting, zombie_outdoors, denoise;
 	const char *scene_samples;
 	unsigned long camera_epoch = director_render_camera_epoch();
 
@@ -1809,15 +1892,11 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		((scenario_name && !csstrcasecmp(tag_name_strip_path(scenario_name), "fonzie's zombie apocalypse")) ||
 		 !csstrcasecmp(map, "fonzie's zombie apocalypse") ||
 		 !csstrcasecmp(map, "zombie_apocalypse_restored"));
-	/* The Demo's terrain has authored shadows and fill in its lightmaps.
-	 * A second sky solution lifts those shadows and adds stochastic noise.
-	 * Both modes start with the same authored static light. Path tracing adds indirect bounces. */
-	wants_baked = structure->lightmap_group.index != NONE &&
-		(!outdoor_lighting || scenario_uses_regional_gameplay(global_scenario_get()) ||
-		 (zombie_outdoors && preview.baked_supported));
-	if (wants_baked && !preview.baked_supported)
+	/* A sky does not imply an unbaked world. Use native BSP bindings for
+	 * both trace modes, regardless of cache name, mode or bake tool. */
+	use_baked = bsp_has_baked_lighting(structure);
+	if (use_baked && !preview.baked_supported)
 		return pathtrace_provider_no_sky;
-	use_baked = wants_baked;
 	denoise = zombie_outdoors && preview.denoiser_supported;
 	scene_samples = preview.samples_setting;
 	if (preview.default_samples && (use_baked || denoise))
@@ -1846,6 +1925,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 	if (new_scene)
 	{
 		retire_bsp();
+		preview.native_only = FALSE;
 		preview.scene_unlit = FALSE;
 		preview.baked_scene = use_baked;
 		preview.fsr_reported = 0;
@@ -1855,15 +1935,16 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		platform_log("OpenRemix preview: %s BSP %d uses %d indirect bounces at %s samples per pixel",
 			map, bsp, preview.indirect_light ? (use_baked ? 1 : 2) : 0, scene_samples);
 	}
+	if (preview.native_only)
+		return pathtrace_provider_no_sky;
 	preview.last_tick = tick;
 	new_sky = new_scene || sky != preview.sky;
 	if (new_sky && !upload_sky(sky))
 		return pathtrace_provider_error;
-	if (!submit_local_lights())
-		return pathtrace_provider_error;
+	prepare_local_lights();
 	if (!preview.mesh && (!preview.scene_unlit || preview.sky_available || preview.local_light_count) && !upload_bsp(structure))
 		return pathtrace_provider_error;
-	if ((!preview.sky_available && !preview.emitter_count && !preview.local_light_count && !preview.baked_sections) ||
+	if (preview.native_only || (!preview.sky_available && !preview.emitter_count && !preview.local_light_count && !preview.baked_sections) ||
 		(preview.baked_scene && !preview.baked_sections))
 		return pathtrace_provider_no_sky;
 
@@ -1894,6 +1975,7 @@ int pathtrace_provider_draw(const struct structure_bsp *structure, short bsp, sh
 		}
 	}
 	if (!status(preview.api.SetupCamera(&camera_info), "update live camera") ||
+		!submit_local_lights() ||
 		!draw_bsp() ||
 		!status(preview.api.DrawLightInstance(preview.sunlight), "submit native sky sun") ||
 		!status(preview.api.DrawLightInstance(preview.ambient), "submit native ambient sky") ||

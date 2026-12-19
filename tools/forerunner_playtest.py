@@ -529,6 +529,12 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     elif not candidate and (runtime / "openxr_loader.dll").is_file():
         inputs["xr"] = "openxr_loader.dll"
         sources["xr"] = runtime / inputs["xr"]
+    # Match the installed provider on private Vulkan runs. A pinned trial
+    # must still use only the files in its own manifest.
+    if not installed and not candidate and renderer == "vulkan" and (runtime / OPENREMIX_FILES[0]).is_file():
+        for name in OPENREMIX_FILES:
+            inputs[name] = name
+            sources[name] = runtime / name
     for source in sources.values():
         if not source.is_file() or linked_path(source):
             raise ValueError(f"Missing or linked playtest input: {source}")
@@ -612,8 +618,8 @@ def lighting_receipt(stage):
     return result
 
 
-def complete_native_frame(path):
-    """Validate the 32-bit BMP emitted by write_screenshot_from, without loading the image."""
+def complete_native_frame(path, black_frames=None):
+    """Check a native BGRA screenshot in bounded chunks. Alpha alone is not visible."""
     if linked_path(path) or not path.is_file():
         return False
     with path.open("rb") as stream:
@@ -622,9 +628,17 @@ def complete_native_frame(path):
             return False
         magic, size, offset, dib, width, height, planes, bits, compression, pixels = struct.unpack_from(
             "<2sI4xIIiiHHII", header)
-        return ((magic, offset, dib, planes, bits, compression) == (b"BM", 54, 40, 1, 32, 0)
+        valid = ((magic, offset, dib, planes, bits, compression) == (b"BM", 54, 40, 1, 32, 0)
                 and width > 0 and height != 0 and pixels == width * abs(height) * 4
                 and size == offset + pixels == os.fstat(stream.fileno()).st_size)
+        if not valid:
+            return False
+        while block := stream.read(65536):
+            if any(any(block[c::4]) for c in range(3)):
+                return True
+        if black_frames is not None:
+            black_frames.append(path.name)
+        return False
 
 
 def lighting_frame_stats(path, expected_ce):
@@ -655,6 +669,7 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                            *, standalone=False):
     actual = None
     last_tick = 0
+    trace_events = []
     loaded = []
     incomplete = False
     with (logs / "runtime.log").open(encoding="utf-8", errors="replace") as stream:
@@ -664,12 +679,19 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                 actual = match[1]
             if "Path tracing scene capture:" in line and "(incomplete capture)" in line:
                 incomplete = True
+            if "OpenRemix preview:" in line and len(trace_events) < 32:
+                message = line.split("OpenRemix preview:", 1)[1].strip()
+                if any(term in message for term in ("native irradiance", "composited before the HUD",
+                                                    "keeping native", "continuing with the native raster")):
+                    trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
                 last_tick = max(last_tick, int(tick[1]))
             if "mcc: loaded " in line:
                 loaded.append(line.split("mcc: loaded ", 1)[1].strip())
     result = {"exitCode": exit_code, "rendererRequested": renderer, "rendererActual": actual,
               "mccLoads": loaded}
+    if trace_events:
+        result["traceEvents"] = trace_events
     problems = []
     if standalone:
         result["lastPlayerTick"] = last_tick
@@ -718,11 +740,14 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
             problems.append("Incomplete BSP capture. Inspect material vertex and surface ranges")
         if "missingUvPages" in audit:
             problems.append("Check materials without lightmap UVs on pages: " + ", ".join(audit["missingUvPages"]))
+        black_frames = []
         audit["completeFrames"] = sorted(path.name for path in logs.glob("*.bmp")
                                          if re.fullmatch(r"(?:frame|window)\d{5,}\.bmp", path.name)
-                                         and complete_native_frame(path))
+                                         and complete_native_frame(path, black_frames))
+        if black_frames:
+            audit["blackFrames"] = sorted(black_frames)
         if not audit["completeFrames"]:
-            problems.append("No complete native frame saved. Check screenshot output before comparing lighting")
+            problems.append("No complete native frame with visible RGB saved. Check blackFrames and screenshot output before comparing lighting")
         result["lighting"] = audit
         if "error" in audit:
             problems.append(audit["error"])

@@ -362,6 +362,32 @@ def test_standalone_ce_lighting_only(tmp_path, monkeypatch):
         p.launch_spark_map(tmp_path, cache, lighting=True, installed=True)
     assert len(runs) == 1
 
+    mode.unlink()
+    dev = tmp_path / "build/windows64"
+    dev.mkdir(parents=True)
+    for name in ("halo.exe", "SDL3.dll", *p.OPENREMIX_FILES):
+        (dev / name).write_bytes(name.encode())
+    p.launch_spark_map(tmp_path, cache, renderer="vulkan", lighting=True)
+    for name in p.OPENREMIX_FILES:
+        assert runs[-1][1][name] == name
+        assert runs[-1][3][name] == p.file_checksum(dev / name)
+    (dev / p.OPENREMIX_FILES[-1]).unlink()
+    with pytest.raises(ValueError, match="Missing or linked"):
+        p.launch_spark_map(tmp_path, cache, renderer="vulkan", lighting=True)
+    p.launch_spark_map(tmp_path, cache, renderer="gl", lighting=True)
+    assert p.OPENREMIX_FILES[0] not in runs[-1][1]
+
+
+def test_vulkan_receipt_distinguishes_trace_from_native_fallback(tmp_path):
+    import forerunner_playtest as p
+    events = ["native irradiance in 9 of 9 opaque BSP sections",
+              "live BSP composited before the HUD at 640x480",
+              "trial BSP 1 section 0 lightmap page 1 unavailable; keeping native rendering"]
+    (tmp_path / "runtime.log").write_text("renderer=bgfx-vulkan\n" + "".join(
+        f"OpenRemix preview: {event}\n" for event in events))
+    p.record_playtest_result(tmp_path, tmp_path, "vulkan", False, 0)
+    assert json.loads((tmp_path / "result.json").read_text())["traceEvents"] == events
+
 
 def test_installed_export_uses_primary_and_paired_libraries(tmp_path, monkeypatch):
     import forerunner_playtest as p
@@ -618,7 +644,11 @@ def test_private_renderer_fallback_and_page_evidence(tmp_path):
     page.write_bytes(header + bytes(range(8)))
     with pytest.raises(RuntimeError, match="No complete native frame"):
         record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
-    frame.write_bytes(bmp + bytes(8))
+    frame.write_bytes(bmp + bytes([0, 0, 0, 255]) * 2)
+    with pytest.raises(RuntimeError, match="visible RGB"):
+        record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
+    assert json.loads((tmp_path / "result.json").read_text())["lighting"]["blackFrames"] == [frame.name]
+    frame.write_bytes(bmp + bytes(6) + bytes([1, 255]))
     record_playtest_result(tmp_path, tmp_path, "gl", True, 0)
     entry, = json.loads((tmp_path / "result.json").read_text())["lighting"]["pages"]
     assert entry["rgba8Sha256"] == hashlib.sha256(bytes([2, 1, 0, 3, 6, 5, 4, 7])).hexdigest()

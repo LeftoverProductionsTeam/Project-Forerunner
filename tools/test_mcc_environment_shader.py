@@ -92,11 +92,29 @@ def test_trace_upload_plan(tmp_path):
 #define REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT 1
 enum { maximum_preview_material_sections=4, maximum_preview_texture_side=1024 };
 typedef int remixapi_MeshInfoSurfaceTriangles;
-struct bitmap_data { int width,height; } image={64,64};
+struct bitmap_data { int width,height,mipmap_count; long pixels_size; unsigned char *base_address; };
+static unsigned char data[4096 + 2048 + 1024];
+static struct bitmap_data image={64,64,0,sizeof(data),data};
+typedef unsigned int pixel32;
+typedef unsigned char byte;
+#define xbox_address(p) (p)
+#define xbox_pointer(p) (p)
+#define texture_cache_bitmap_load(b) 1
+#define rasterizer_xbox_bitmap_get_max_mipmap_count(b) ((b)->mipmap_count)
+#define bitmap_mipmap_get_width(b,n) ((b)->width >> (n))
+#define bitmap_mipmap_get_height(b,n) 1
+#define bitmap_mipmap_get_pixel_data_size(b,n) bitmap_mipmap_get_width(b,n)
+static int bitmap_2d_read_color_row(struct bitmap_data *b,short y,pixel32 *pixels) {
+    assert(b->width==1024 && b->height==1 && b->mipmap_count==0 && y==0);
+    assert(b->base_address==data+6144 && b->pixels_size==1024);
+    pixels[0]=b->base_address[0];
+    return TRUE;
+}
 struct preview_texture_layers { int id; };
 struct preview_texture {
     struct bitmap_data *bitmap;
-    int width,height,detail_shader,detail,alpha_tested,mip,maximum_mip,group,page;
+    int width,height,detail_shader,detail,alpha_tested,mip,maximum_mip,group,page,native_level;
+    void *mcc_resource;
     struct preview_texture_layers layers;
     float roughness,metallic;
     unsigned long long hash;
@@ -116,10 +134,23 @@ static unsigned find_texture(const struct pathtrace_material *m, struct preview_
     layers->id=1;
     return m->diffuse_bitmap;
 }
-""" + function(provider, "plan_texture") + function(provider, "can_bind_chart") + r"""
+""" + function(provider, "select_native_level") + function(provider, "read_texture_pixels") + function(
+        provider, "plan_texture") + function(provider, "can_bind_chart") + r"""
 int main(void) {
     struct preview_mesh mesh={0};
     struct pathtrace_material m={0};
+    struct bitmap_data large={4096,1,2,sizeof(data),data};
+    struct preview_texture reduced={0};
+    pixel32 pixels[1024]={0};
+    data[6144]=123;
+    reduced.width=4096; reduced.height=1; reduced.bitmap=&large;
+    assert(select_native_level(&reduced) && reduced.native_level==2);
+    assert(read_texture_pixels(&reduced,pixels) && pixels[0]==123);
+    assert(large.width==4096 && large.mipmap_count==2 && large.base_address==data);
+    --large.pixels_size;
+    assert(!read_texture_pixels(&reduced,pixels));
+    reduced.width=4096; large.mipmap_count=1;
+    assert(!select_native_level(&reduced));
     preview.baked_scene=1;
     assert(plan_texture(&mesh,&m) && !mesh.planned);
     m.opaque=1; m.shader=1; m.surface_count=7;
@@ -146,6 +177,155 @@ int main(void) {
     source.write_text(code)
     subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
+
+
+def test_native_chart_bindings(tmp_path):
+    from harness import function, structure
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    scene = (ROOT / "port/linux/game/pathtrace_scene.h").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stddef.h>
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+struct structure_bsp { struct { long index; } lightmap_group; struct { long count; } lightmaps; };
+struct bitmap_data { int width, height; };
+static struct bitmap_data pages[] = {{256,256},{256,256}};
+static struct { unsigned texture_count; } preview;
+enum { maximum_preview_texture_side=1024, _preview_baked_chart=3, maximum_preview_texture_bytes=33554432 };
+static struct bitmap_data *bitmap_group_try_and_get_bitmap(long group, short page) {
+    return group == 1 && page >= 0 && page < 2 ? &pages[page] : NULL;
+}
+static int calls, failed;
+static int upload_data_bitmap(struct bitmap_data *bitmap, int role, unsigned budget) {
+    assert(role == _preview_baked_chart && budget == maximum_preview_texture_bytes);
+    calls++;
+    return failed ? NONE : (int)(bitmap-pages);
+}
+""" + structure(scene, "pathtrace_material") + structure(provider, "preview_section") +
+          "\n".join(function(provider, name) for name in (
+              "bsp_has_baked_lighting", "baked_chart", "can_bind_chart", "needs_chart", "plan_baked_chart")) + r"""
+int main(void) {
+    struct structure_bsp bsp = {{1},{2}};
+    struct preview_section section = {0};
+    struct pathtrace_material *m = &section.material;
+    assert(bsp_has_baked_lighting(&bsp));
+    bsp.lightmaps.count = 0;
+    assert(!bsp_has_baked_lighting(&bsp));
+    bsp.lightmaps.count = 2;
+    bsp.lightmap_group.index = NONE;
+    assert(!bsp_has_baked_lighting(&bsp));
+    preview.texture_count = 1;
+    m->lightmap_group = 1;
+    m->lightmap_vertices = (const unsigned char *)"uv";
+    assert(plan_baked_chart(&section));
+    m->lightmap_bitmap = 1;
+    assert(plan_baked_chart(&section) && calls == 2);
+    failed = 1;
+    assert(!plan_baked_chart(&section) && calls == 3);
+    failed = 0;
+    m->lightmap_bitmap = 2;
+    assert(!plan_baked_chart(&section));
+    m->lightmap_bitmap = 0;
+    pages[0].height = 2048;
+    assert(!plan_baked_chart(&section));
+    pages[0].height = 256;
+    section.diffuse = 1;
+    assert(!plan_baked_chart(&section));
+    m->diffuse_group = NONE;
+    m->alpha_tested = 1;
+    assert(!plan_baked_chart(&section));
+    m->alpha_tested = 0;
+    m->lightmap_vertices = NULL;
+    assert(!plan_baked_chart(&section));
+    m->lightmap_bitmap = NONE;
+    assert(plan_baked_chart(&section) && calls == 3);
+    return 0;
+}
+""")
+
+
+def test_traced_lights_do_not_leak_or_submit_on_fallback(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    run_c(tmp_path, r"""
+#include <stdint.h>
+#include <string.h>
+#include <assert.h>
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+#define NUMBEROF(a) (sizeof(a) / sizeof(*a))
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+#define PIN(x,a,b) MAX(a,MIN(x,b))
+#define platform_log(...) ((void)0)
+#define director_get_perspective(i) 0
+#define player_control_get_unit_index(i) NONE
+#define point_light_get_cone(...) 0
+#define point_light_is_unit_flashlight(...) 0
+#define traced_flashlight_pose(...) ((void)0)
+#define status(v,msg) (v)
+enum {maximum_preview_local_lights=2, _director_perspective_first_person=1,
+      REMIXAPI_STRUCT_TYPE_LIGHT_INFO_SPHERE_EXT, REMIXAPI_STRUCT_TYPE_LIGHT_INFO};
+typedef struct {float x,y,z;} remixapi_Float3D, real_point3d;
+typedef struct {float i,j,k;} real_vector3d;
+struct preview_local_light {
+    void *handle;
+    struct {
+        int sType,shaping_hasvalue;
+        float radius;
+        remixapi_Float3D position;
+        struct {remixapi_Float3D direction; float coneAngleDegrees,coneSoftness;} shaping_value;
+    } sphere;
+    remixapi_Float3D radiance;
+    long source;
+};
+typedef struct {int sType; void *pNext; uint64_t hash; remixapi_Float3D radiance;} remixapi_LightInfo;
+struct rasterizer_light_submit_parameters {
+    real_point3d position;
+    real_vector3d forward;
+    int source_index;
+    float radius;
+    struct { float red,green,blue; } color;
+};
+static struct { int light_count; struct rasterizer_light_submit_parameters lights[1]; } rasterizer_lights;
+static struct { int local_player_index; struct {int mirrored;} camera;} render;
+static int handles[2],destroyed[2],next,draws;
+static int create(remixapi_LightInfo *info, void **h) { *h=&handles[next]; return 1; }
+static void destroy(void *h) { assert(h); destroyed[h==&handles[1]]++; }
+static int draw(void *h) {assert(h==&handles[next]); ++draws; return 1;}
+static struct {
+    struct {int (*CreateLight)(remixapi_LightInfo*,void**); void (*DestroyLight)(void*); int (*DrawLightInstance)(void*);} api;
+    struct preview_local_light local_lights[2];
+    unsigned local_light_count;
+} preview = {{create,destroy,draw}};
+""" + function(provider, "prepare_local_lights") + function(provider, "submit_local_lights") + r"""
+int main(void) {
+    struct rasterizer_light_submit_parameters *light = rasterizer_lights.lights;
+    rasterizer_lights.light_count = 1;
+    light->radius = light->color.red = 1;
+    prepare_local_lights();
+    assert(!draws);
+    assert(submit_local_lights() && draws == 1);
+    prepare_local_lights();
+    light->position.x = 1;
+    prepare_local_lights();
+    assert(!destroyed[0] && draws == 1);
+    next = 1;
+    light->position.x = 2;
+    prepare_local_lights();
+    assert(destroyed[0] == 1 && !destroyed[1]);
+    assert(submit_local_lights() && draws == 2);
+    rasterizer_lights.light_count = 0;
+    prepare_local_lights();
+    assert(destroyed[0] == 1 && destroyed[1] == 1);
+    return 0;
+}
+""")
 
 
 def test_mcc_bump_combiner(tmp_path):

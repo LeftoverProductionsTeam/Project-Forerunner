@@ -1,5 +1,37 @@
 # Forerunner test evidence
 
+## Win64 traced BSP and native lighting checks
+
+Development executable SHA-256
+09ee928e9112f05945b79c92f77dd2d4be7c3b523e9c8d11d57680cb4c9d376e.
+The Vulkan provider selects baked lighting from BSP data in both trace modes.
+Native irradiance uploads retain their texels. The existing reduced sky
+contribution for baked outdoor lighting now also applies outside the forest.
+A missing required chart, base or cutout mask keeps this BSP on raster until
+scene invalidation. A new BSP can still trace. Live local lights are queued
+only after geometry is ready. Tests cover replaced and retained light handles,
+two chart pages, missing UVs, failed uploads and bounded native mip selection.
+No new texture budget or Classic shader change.
+
+Focused checks passed for native chart binding, material planning, MCC combiner
+and bitmap roles, moving lights, private provider staging, receipt parsing,
+black screenshots, BGFX texture handling, presentation and HUD corrections.
+One Xbox label test skipped. The tests model provider calls and do not compare
+presented traced frames.
+
+The guard stopped a private 640x480 Vulkan launch of Spark Longest
+9772a16daf3c on an earlier development binary 5c71ff4d9363 before a gameplay
+tick. GPU utilization reached 99 percent. Its only screenshot was black at
+frame zero. No performance or visual acceptance for the new executable.
+
+Rechecked retained D3D11 and Vulkan captures on 0b44639617d7 with the same
+cache. Each reached player tick 1680 with nine material references to
+e4c50351-0, decoded RGBA8 SHA-256
+320b7e9688e9fbc50d241f2c9a311577155c5954db1562b4d1698f99e7313290.
+Both had a black frame zero and seven nonblack screenshots. Frame 900 shows
+the weapon, radar, reticle, ammo, shields and wall decals in each backend.
+The cameras differ. Do not use those images as a pixel comparison.
+
 ## Win64 entry, menu and local network timing
 
 Compared installed aebf61be (f0c5a6271e) and development 13a23abc, same

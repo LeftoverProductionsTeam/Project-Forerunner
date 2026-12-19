@@ -17,6 +17,22 @@ Continue emitting valid CE model strips with each index below the part's vertex 
 
 Delta profile page visibility belongs to the linked player account. Keep it out of map settings and mode receipts. No schema or discovery version change is required.
 
+## Native lightmap verification on PC
+
+Use the existing private launcher from the checkout with a standalone CE609
+multiplayer map, the installed CE resource banks and a guarded graphics slot.
+
+    python tools/forerunner_playtest.py --spark-map "playtest-data/spark-gpu-8b21e2c9/longest.map" --renderer vulkan --check-lighting
+
+Select d3d11 or gl for other backends. The default target is the development
+build. Use --installed to verify Latest separately. Vulkan staging includes
+the matching optional OpenRemix files and licenses when present. Do not
+infer tracing from a Vulkan launch. Check result.json traceEvents for
+actual composition or native fallback. The private profile controls World
+Tracing. A page hash verifies decoded data, not final displayed lighting.
+The lighting report excludes all-black BMPs from completeFrames and records
+their names in blackFrames. Inspect gameplay frames after startup separately.
+
 ## Current PC playtest selection
 
 From `D:\Project Forerunner`, run
