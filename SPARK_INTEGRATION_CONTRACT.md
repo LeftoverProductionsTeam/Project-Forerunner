@@ -771,6 +771,16 @@ settlement remain separate transactions. Guests and split-screen
 players open the host-owned Field Kit through the same chord. Action
 moves to the next item, Reload/Light + Action selects, and Crouch +
 Action closes. Cargo orders show prices and require confirmation.
+On maps with separate faction bases, entering the faction's ground or
+air call volume on foot in its owning BSP marks an unbooked deployment
+as having reached the field. This releases the insertion wait for other
+passengers. It does not start evacuation or pay rewards. A completed
+squad objective directs players to the validated air call or ground call
+before optional resupply. A revoked objective restores outbound guidance.
+At HQ, using the loadout console during a run gives directions without
+opening a new deployment. Banking still requires the native evacuation
+and return gates.
+
 #### Optional paid insertion on a faction route
 
 For regional Extraction add `extraction.passenger_fares.v1` to the existing

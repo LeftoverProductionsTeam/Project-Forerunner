@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## Extraction overland arrival and debrief — 402d47fe9d
+
+Windows x64 Latest/forerunner.exe and Latest/halo.exe SHA-256
+576a1939595f7a829d59ed895f07aa2d3ac561afb9e01d12ae0a3f16eed3df31.
+Native admission and simulation passed for c0837526 / 3ebc17a6 and both
+installed Zombie Apocalypse pairs. No map or mode replacement.
+
+Focused C cases covered both factions reaching field volumes without a
+flight, overlapping BSP rejection, returning without activation, scoped
+mission cues, resupply priority, objective revocation, guest Field Kit,
+and report presentation. The two paid hover cases each ran two operations.
+The UNSC host read the first report and selected one weapon through the
+terminal. The Covenant guest opened the HUD report before redeployment.
+First and second balances were 63 and 76, with one recovered weapon ID,
+63 rounds at reissue and no repeated settlement after 60 ticks.
+
+Seat, movement and objective inputs were controlled. These are native
+logic results. The installed sidecar omits passenger fares and the cache
+lacks gs_pelican_hover_home and gs_spirit_hover_home. No ordinary two-faction
+flight completion or authenticated service restart was established here.
+
 ## Windows x64 d9b5387e1a — MegaWorld guest entry and local recovery checks
 
 SHA-256 83bbbee998fbf7f136b9d04f49397050caf82abed3b70364a92af89deffceba0.
