@@ -1,5 +1,41 @@
 # Forerunner test evidence
 
+## Firefight arrivals, recorded vehicle controls and Vulkan textures — cc8e716af3
+
+Latest Win64 primary and compatibility files both SHA-256
+8a9b57eb944e12f750c4a37a01a422b4c399026c854d2f6fa5860c15a8bec059.
+Updater passed rendered load and advancing simulation on pinned MegaWorld
+Extraction and both Zombie packages. Config and Previous executable hashes
+unchanged. Local bot sessions used a headless host and AMD integrated
+Vulkan guest at 1280x720 capped 60, seeds 7/9, audio disabled.
+
+* B40 0a7b26d6, playtest-data/airlift-b40-strict-1797702275 on 821a911643.
+  Required with Grunts reported Spirit route unavailable and suggested
+  Auto or another map before spawning. No authored aircraft flight tested.
+* airlift-b40-auto-1797702541 on cc8e716af3. Auto, Grunts, initial 2,
+  growth 1, active limit 2, 1 second interval, 50 points per kill.
+  Host won at 250 after two waves and restarted. Both peers had 2 and 3
+  kills at tick 2460. The checker rejected duplicate ticks across restart.
+  Comparing the first match up to the second actors tick zero passed
+  105 snapshots / 1004 comparisons, 5 shared deaths, maximum 0.352 world
+  units. Guest map seconds 45–77, 1920 frames, 60 FPS, 59.74 slowest 1%
+  reciprocal mean, P95/P99/worst 16.671/16.679/17.503 ms. Host options set
+  through config overrides. Generated controls and help tested separately.
+* OpenCE bnunu b05758da89 recorded vehicle controls and release tests
+  passed including a repeated BSP reset. No visual rotor or WAN claim.
+  Native simulated tests covered occupied craft, missing recordings, dead
+  passengers, empty drop cleanup and mounted player avoidance. Hostile UNSC
+  selection requires hostile human actors on the map.
+* Restored forest tail-match-zombie_apocalypse_restored-1797701613
+  (f0b8afb7c3) vs prior ec17de968e motion-check run ending 1797701046.
+  Same QA settings, fresh game folders, no driver cache purge. Entry batch
+  106 textures / 33 allocations / 16.9 ms to 107 / 32 / 9.3 ms.
+  First map frame from logged start 10.624 to 10.477 s. First 40 seconds
+  including postmatch 59.92 to 59.96 FPS, 1% low 51.58 to 55.91,
+  P99 16.709 to 16.681 ms, worst 40.301 to 30.888 ms. Both peers ended
+  15–6 at tick 780, 2648 actor comparisons passed. Different match length
+  and driver variability preclude a general speedup claim.
+
 ## Forest end-of-match and MCC audio loading — ec17de968e
 
 Latest Win64 forerunner.exe and halo.exe both match the tested binary
