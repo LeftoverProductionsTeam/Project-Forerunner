@@ -7709,6 +7709,12 @@ bookmark. On supported desktop sessions the operator can fly the camera,
 park it while controlling the character, and recall the saved pose. The
 director releases the view when a second machine connects. Spark can
 continue using the existing native cutscene point and HREC import workflows.
+In Network Setup > Recordings, enable Record My Games and Player View
+before joining or hosting. The desktop player view is off by default.
+Spark can discover the option as camera_recording.player_view_setting
+(network.record_player_view). It records the first local player's actual
+camera during ordinary play, including on a joined client. With Player View
+off, the original detached Machinima host capture remains available.
 The engine writes the native operator view into the player's opt-in private
 HREC v2 recording as optional record type 20. A 44-byte little-endian
 payload contains a u32 game tick followed by ten f32 values in this order:
@@ -7755,7 +7761,8 @@ speed, `Alt+Home` and `Alt+End` for the endpoints, `Alt+Page Up` and
 `Alt+P` returns to gameplay. Regional review requires a completed take
 with BSP metadata for every pose. The camera uses the recorded BSP
 while the player stays in the current simulation region. Historical
-actor and effect playback, and operator capability discovery, remain open.
+actor and effect playback remain open. The camera_recording catalog in
+--spark-authoring describes the supported operator track and its limits.
 
 Windows64/GL `build/native-delta-transport-complete-crew/result.json` passes two
 distinct authenticated players' normal boarding, seated insertion, native pilot

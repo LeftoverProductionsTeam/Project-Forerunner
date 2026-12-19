@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Guest HREC through Solo Camera Review and Spark — 5dd9e94c90
+
+Win64 SHA-256 29009b2d371dfa6a8a1012b5f336880acc1083c4158458467be6a3a44b8d9ac8.
+Host and client bots on one Windows PC, seeds 7/9, original forest 941c55ae /
+10ff8461. Headless host and AMD integrated Radeon Vulkan guest 1280x720,
+60 FPS cap, dummy audio. Fresh QA folders, no driver cache purge.
+Both had Record My Games and Player View enabled via config environment.
+Menu generation, update control, private camera filter, cut navigation,
+native authoring discovery and raw versus framed identity checks passed.
+No manual settings save/reset or Internet session claim.
+
+Baseline bd00b5b09c (run suffix 1797699270) and updated 5dd9e94c90
+(1797699748), measured from the first forest-labelled frame for 10 s.
+Guest average 57.79 to 59.69 FPS, slowest 1% converted to 12.55 to
+38.07 FPS. P95 16.67 both, P99 16.90 to 17.17, P99.9/max 340.17 to
+44.92 ms. The 340.3 ms loop spent 334.9 ms in simulation. The loaded
+map now reuses the existing MCC fingerprint pass to prepare the raw HREC
+identity. Guest map start to first view 388.6 to 72.6 ms. First logged
+frame to first forest interval 10.396 to 10.872 s. Resource/identity
+154 to 1197 ms, geometry 846 to 81 ms and audio 1736 to 1808 ms.
+These are individual observations, not a total launch speedup.
+
+Before, actor e3750102 exceeded the position threshold at ticks 420–450.
+After, 31 paired snapshots, 1233 comparisons, max difference 0.326,
+34 common movers, ten damaged and six dead. No sustained drift in the
+second run. This does not close intermittent motion drift.
+The first timed exit omitted HREC end. The corrected client exited 0
+and emitted 452 increasing poses with matching SHA-256 and end record.
+Across launches Solo loaded all 452 frames at 30 Hz via Alt+P, Alt+K
+played then paused at frame 60, Alt+P returned to play through tick 240
+(review run 1797699792). Spark src/hrecTake.ts read 452 poses and
+produced 58 shots from this exact file. No historical actor/audio replay.
+
 ## PC local recording and Delta refresh — ebb3572cde
 
 Latest Windows x64 forerunner.exe and halo.exe SHA-256
