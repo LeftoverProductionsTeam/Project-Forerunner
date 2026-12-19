@@ -1791,3 +1791,10 @@ weapons/transparents as upstream does, share scene preparation across eyes and
 reset/cancel safely at BSP/map/device transitions. Actual World/Ray Traced fallback,
 hardware execution, screenshots, GPU costs and individual target acceptance stay
 open. No graphics change in this checkpoint changes network data or simulation.
+
+### PC host replication, insertion and local recording checks
+
+- Chupathingy 9b37d1e325 and FractumSeraph 872f338caa have the Delta vitals retry and join pass in network_objects.c. Forerunner 13cef7a0f9 changes refresh scheduling locally. It preserves the wire format and three critical sends. Mixed-build play remains unverified.
+- Faber 2b1f63ff5d firefight_spawner.c uses hover, passenger exit and departure. Forerunner keeps authored native recordings and verifies both legs before boarding. Watanoge 79f509445 network_rules.c has a Firefight label. That entry alone supplies no wave director. No source transplant.
+- OpenCE-Forge 2467e708 forge_network.c uses FTST offers and chunks for missing tags. This requires separate protocol support. No unnegotiated tag stream in ordinary games.
+- Existing Fractum personal HREC capture and retention now share one Network Setup page. Admin recording stores identifiers and stays out of the player menu. Actor history, sound and complete seek fidelity remain partial.
