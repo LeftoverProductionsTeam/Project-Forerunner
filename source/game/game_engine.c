@@ -1030,6 +1030,11 @@ long game_engine_get_team_score(
 	struct data_iterator iterator;
 	struct player_datum *player;
 
+	/* Co-op HREC snapshots include team fields even without a competitive
+	   score callback. Preserve individual player statistics in that case. */
+	if (!game_engine || !game_engine->get_player_score)
+		return 0;
+
 	data_iterator_new(&iterator, player_data);
 	player = (struct player_datum *)data_iterator_next(&iterator);
 	while (player)
