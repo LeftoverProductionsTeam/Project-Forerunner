@@ -414,51 +414,112 @@ int mcc_resources_checksum(struct mcc_runtime *runtime,unsigned resources,uint32
     return 1;
 }
 
+/* Reuse the Win64 catalog reader's streaming provider for both incremental
+ * and synchronous identity checks. The portable implementation remains the
+ * fallback at initialization only. Never resume a partial digest on error. */
+struct mcc_content_hash {
+    struct mcc_sha256 portable;
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+    void *provider, *native;
+#endif
+};
+
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+extern void *posix_mcc_hash_begin(void **provider);
+extern int posix_mcc_hash_add(void *hash, unsigned char *bytes, int length);
+extern int posix_mcc_hash_end(void *provider, void *hash, unsigned char *digest);
+#endif
+
+static int mcc_content_add(struct mcc_content_hash *hash,unsigned char *data,int bytes)
+{
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+    if (hash->native) return posix_mcc_hash_add(hash->native,data,bytes);
+#endif
+    mcc_sha256_add(&hash->portable,data,bytes);
+    return 1;
+}
+
+static int mcc_content_begin(struct mcc_content_hash *hash)
+{
+    unsigned char prefix[]="GulchCE MCC content v1";
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+    hash->provider=NULL;
+    hash->native=posix_mcc_hash_begin(&hash->provider);
+    if (!hash->native)
+#endif
+        mcc_sha256_begin(&hash->portable);
+    return mcc_content_add(hash,prefix,sizeof(prefix)-1);
+}
+
+static int mcc_content_finish(struct mcc_content_hash *hash,unsigned char digest[32])
+{
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+    if (hash->native) {
+        void *native=hash->native;
+        hash->native=NULL;
+        return posix_mcc_hash_end(hash->provider,native,digest);
+    }
+#endif
+    mcc_sha256_end(&hash->portable,digest);
+    return 1;
+}
+
+static void mcc_content_cancel(struct mcc_content_hash *hash)
+{
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+    unsigned char discard[32];
+    if (hash->native) mcc_content_finish(hash,discard);
+#else
+    (void)hash;
+#endif
+}
+
 /* Length/type framing keeps file boundaries distinct without including paths. */
-static void mcc_fingerprint_file_header(struct mcc_sha256 *hash, unsigned type, uint64_t size)
+static int mcc_fingerprint_file_header(struct mcc_content_hash *hash, unsigned type, uint64_t size)
 {
     unsigned char header[9];
     unsigned i;
     header[0]=(unsigned char)type;
     for (i=0;i<8;i++) header[i+1]=(unsigned char)(size>>(i*8));
-    mcc_sha256_add(hash,header,sizeof(header));
+    return mcc_content_add(hash,header,sizeof(header));
 }
 
 int mcc_resources_fingerprint(struct mcc_runtime *runtime,unsigned char digest[32])
 {
-    struct mcc_sha256 hash;
+    struct mcc_content_hash hash;
     unsigned char buffer[32768];
     uint32_t offset,bytes;
     unsigned type;
     struct mcc_resource_file *resource;
     long size;
     if (!runtime || !runtime->source.read || runtime->source.size>0x7fffffffu) return 0;
-    mcc_sha256_begin(&hash);
-    mcc_sha256_add(&hash,"GulchCE MCC content v1",sizeof("GulchCE MCC content v1")-1);
-    mcc_fingerprint_file_header(&hash,0,runtime->source.size);
+    if (!mcc_content_begin(&hash)) goto failed;
+    if (!mcc_fingerprint_file_header(&hash,0,runtime->source.size)) goto failed;
     for (offset=0;offset<runtime->source.size;offset+=bytes) {
         bytes=(uint32_t)(runtime->source.size-offset);
         if (bytes>sizeof(buffer)) bytes=sizeof(buffer);
-        if (!runtime->source.read(runtime->source.context,offset,bytes,buffer)) return 0;
-        mcc_sha256_add(&hash,buffer,(int)bytes);
+        if (!runtime->source.read(runtime->source.context,offset,bytes,buffer)) goto failed;
+        if (!mcc_content_add(&hash,buffer,(int)bytes)) goto failed;
         mcc_loading_pulse();
     }
     for (type=1;type<=2;type++) {
         if (!(type==1 ? runtime->report.external_bitmap_count : runtime->report.external_sound_count)) continue;
         resource=mcc_resource_get(runtime,type);
         if (!resource || fseek(resource->stream,0,SEEK_END) ||
-            (size=ftell(resource->stream))<0 || fseek(resource->stream,0,SEEK_SET)) return 0;
-        mcc_fingerprint_file_header(&hash,type,(uint32_t)size);
+            (size=ftell(resource->stream))<0 || fseek(resource->stream,0,SEEK_SET)) goto failed;
+        if (!mcc_fingerprint_file_header(&hash,type,(uint32_t)size)) goto failed;
         for (offset=0;offset<(uint32_t)size;offset+=bytes) {
             bytes=(uint32_t)size-offset;
             if (bytes>sizeof(buffer)) bytes=sizeof(buffer);
-            if (fread(buffer,1,bytes,resource->stream)!=bytes) return 0;
-            mcc_sha256_add(&hash,buffer,(int)bytes);
+            if (fread(buffer,1,bytes,resource->stream)!=bytes) goto failed;
+            if (!mcc_content_add(&hash,buffer,(int)bytes)) goto failed;
             mcc_loading_pulse();
         }
     }
-    mcc_sha256_end(&hash,digest);
-    return 1;
+    return mcc_content_finish(&hash,digest);
+failed:
+    mcc_content_cancel(&hash);
+    return 0;
 }
 
 static int mcc_resources_inspect(char const *name,struct mcc_cache_source const *source,

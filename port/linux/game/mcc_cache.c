@@ -445,6 +445,8 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     enum mcc_cache_status status;
     uint32_t package_checksum, tag_index_address, scenario_address;
     struct scenario const *scenario;
+    unsigned long system_milliseconds(void);
+    unsigned long started = system_milliseconds(), times[9];
     char memory_problem[192],resource_paths[2][128];
     char const *problem = "the map could not be opened";
     mcc_cache_tags_unload();
@@ -474,6 +476,7 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     if (status != MCC_CACHE_OK) goto failed;
     problem = "Its playable structure BSPs failed native preflight. See debug.txt for the failing slot.";
     if (!mcc_cache_runtime_bsps_checked(runtime)) goto failed;
+    times[0] = system_milliseconds();
     problem = "Its MCC resources could not be selected. See debug.txt for the failing check.";
     if (!mcc_resources_select_paths(runtime,raw,
         mcc_validation_resources(runtime->level_name,resource_paths) ? resource_paths : NULL)) goto failed;
@@ -485,6 +488,7 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     mcc_loading_update(MCC_LOADING_RESOURCES, 2, 3);
     problem = "Its map or resources changed after joining. Rejoin with the host's matching complete package.";
     if (!mcc_identity_loaded(name,runtime)) goto failed;
+    times[1] = system_milliseconds();
     runtime->capacity = MCC_CACHE_TAG_CAPACITY;
     runtime->tags = mcc_memory_reserve(runtime->report.tag_base, runtime->capacity);
     if (!runtime->tags) {
@@ -509,15 +513,19 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     if (!mcc_hud_bitmaps_prepare(runtime)) goto failed;
     problem = "Its tags could not be converted. See debug.txt for the failing check.";
     if (!mcc_tags_prepare(runtime)) goto failed;
+    times[2] = system_milliseconds();
     mcc_loading_stage(MCC_LOADING_SCRIPTS);
     problem = "Its scripts could not be prepared. Check for an updated map; debug.txt names the failing script check.";
     if (!mcc_scripts_prepare(runtime)) goto failed;
+    times[3] = system_milliseconds();
     mcc_loading_stage(MCC_LOADING_GEOMETRY);
     problem = "Its level geometry could not be prepared. See debug.txt for the failing geometry check.";
     if (!mcc_geometry_prepare(runtime)) goto failed;
+    times[4] = system_milliseconds();
     mcc_loading_stage(MCC_LOADING_AUDIO);
     problem = "Its sounds could not be converted. See debug.txt for the failing sound check.";
     if (!mcc_audio_prepare(runtime)) goto failed;
+    times[5] = system_milliseconds();
     mcc_loading_stage(MCC_LOADING_BITMAPS);
     problem = "Its textures could not be converted. See debug.txt for the failing texture check.";
     if (!mcc_bitmaps_prepare(runtime)) goto failed;
@@ -529,6 +537,7 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     memcpy(runtime->tags + 12, &runtime->report.tag_count, 4);
     memcpy(runtime->tags + 32, "sgat", 4);
     problem = "Its converted map data failed validation. Check for an updated map; debug.txt has the failing check.";
+    times[6] = system_milliseconds();
     mcc_loading_stage(MCC_LOADING_VALIDATION);
     if (!mcc_tags_validate(runtime)) goto failed;
     if (!mcc_runtime_read(runtime, 0, MCC_CACHE_HEADER_BYTES, header)) {
@@ -544,6 +553,7 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     problem = "Its HaloScript threads could not be prepared. See debug.txt for the reason.";
     if (!mcc_script_threads_prepare(!scenario->hs_scripts.count && !scenario->hs_globals.count)) goto failed;
     mcc_loaded = TRUE;
+    times[7] = system_milliseconds();
     mcc_loading_stage(MCC_LOADING_SCENARIO);
     mcc_bitmaps_prepare_gpu(runtime);
     mcc_campaign_begin();
@@ -554,6 +564,11 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
         unsigned long bytes = (unsigned long)runtime->used;
         error(_error_silent, loaded, name, tags, bytes);
         platform_log(loaded, name, tags, bytes);
+        times[8] = system_milliseconds();
+        platform_log("mcc load ms: open/check %lu, resources/identity %lu, tags %lu, scripts %lu, "
+            "geometry %lu, audio %lu, bitmaps %lu, validation %lu, GPU preparation %lu",
+            times[0]-started,times[1]-times[0],times[2]-times[1],times[3]-times[2],
+            times[4]-times[3],times[5]-times[4],times[6]-times[5],times[7]-times[6],times[8]-times[7]);
     }
     return (struct cache_file_tag_header *)runtime->tags;
 failed:

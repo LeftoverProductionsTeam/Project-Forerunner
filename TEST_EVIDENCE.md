@@ -9631,3 +9631,41 @@ in forest-combiner-gl-restored-deecf076-1797635142 had 30 guest loading
 presents during 430.4 ms of host wait and a 68.168 ms first view. All
 three completed GL runs passed 1026 actor comparisons with damage each.
 Driver caches were not reset. Local PC automation only, no WAN or VR claim.
+
+## Win64 entry, combat and regional traversal on 9a24a32125 plus local changes
+
+Two isolated local processes, fresh per-client cache directories, separate save roots,
+loopback and the shared QA guard. Existing desktop load varied between runs.
+Driver caches were left intact. No installed package or owner profile changes.
+
+### MegaWorld entry and simulation
+
+Installed Extraction c0837526 / 3ebc17a6. The null renderer isolates CPU work.
+These are load-spanning loop intervals and steady loop times in milliseconds,
+not rendered FPS or timings of the entire join flow. Steady samples cover seconds
+5 through 30 from the first map sample. Each run used the same bot settings.
+Native spawn assignments varied.
+
+| SHA-256 prefix | Peer | Entry | Median | P95 | P99 | Worst steady | Peak working set MiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 09ee928e baseline | Host | 7836.9 | 0.925 | 1.773 | 2.850 | 50.403 | 670.4 |
+| 09ee928e baseline | Guest | 7950.2 | 0.973 | 1.706 | 2.441 | 37.343 | 662.0 |
+| 81a76b27 identity and audio | Host | 5133.8 | 0.821 | 1.408 | 2.274 | 7.437 | 670.3 |
+| 81a76b27 identity and audio | Guest | 5227.9 | 0.658 | 1.080 | 1.702 | 4.727 | 661.6 |
+
+The identity-only build 835e05f6 took 7217.9 / 7329.6 ms. Guest P99
+was 7.44 ms on that run, so steady-state gains need more paired samples.
+Timed build ad581a43 spent 5612 / 5643 ms in audio. The revised conversion
+took 3558 / 3544 ms. Peak private bytes stayed near 2034 MiB per process.
+The repeatable host spike near three seconds remains, including a 40.2 ms
+simulation tick on 81a76b27 near the first BSP 11 aircraft. This is a timing
+correlation. The session saw only two host AI and does not qualify dense combat.
+
+### Separate populated combat control
+
+On 81a76b27 the restored forest pair 941c55ae / 10ff8461 peaked at 67
+actor records on each peer. At tick 1200 both reported 40 actors, scores
+10 and 13 and deaths 1 and 0. The host recorded 37 dealt hits, the guest
+37 received hits and zero tick drift at that sample. Null renderer P99
+was 4.311 / 2.996 ms, worst steady 36.335 / 20.219 ms. Peak working sets
+were 305.2 / 303.9 MiB. No changes to spawning or combat logic.

@@ -12,7 +12,7 @@
  * state. The source stream belongs to mcc_validation and outlives this check. */
 struct mcc_resource_check {
     struct mcc_runtime runtime;
-    struct mcc_sha256 hash;
+    struct mcc_content_hash hash;
     uint32_t crc, offset, size;
     unsigned type, mask;
     int framed;
@@ -35,6 +35,7 @@ int mcc_resources_check_paths(struct mcc_resource_check const *check, char paths
 void mcc_resources_check_end(struct mcc_resource_check *check)
 {
     if (!check) return;
+    mcc_content_cancel(&check->hash);
     mcc_resources_dispose(&check->runtime);
     free(check);
 }
@@ -124,8 +125,7 @@ struct mcc_resource_check *mcc_resources_check_begin_candidate(char const *name,
     check->mask=(check->runtime.report.external_bitmap_count ? 1u : 0u) |
         (check->runtime.report.external_sound_count ? 2u : 0u);
     check->crc=check->runtime.report.identity.checksum;
-    mcc_sha256_begin(&check->hash);
-    mcc_sha256_add(&check->hash,"GulchCE MCC content v1",sizeof("GulchCE MCC content v1")-1);
+    if (!mcc_content_begin(&check->hash)) goto failed;
     return check;
 failed:
     if (reason && size) snprintf(reason,size,"%s",check->runtime.failure[0] ?
@@ -160,7 +160,7 @@ int mcc_resources_check_step(struct mcc_resource_check *check, uint32_t *checksu
                 marker=(unsigned char)check->type;
                 check->crc=(uint32_t)crc32(check->crc,&marker,1);
             } else check->size=(uint32_t)check->runtime.source.size;
-            mcc_fingerprint_file_header(&check->hash,check->type,check->size);
+            if (!mcc_fingerprint_file_header(&check->hash,check->type,check->size)) return -1;
             check->framed=1;
         }
         bytes=check->size-check->offset;
@@ -171,7 +171,7 @@ int mcc_resources_check_step(struct mcc_resource_check *check, uint32_t *checksu
                 check->crc=(uint32_t)crc32(check->crc,buffer,(uInt)bytes);
             } else if (!check->runtime.source.read(check->runtime.source.context,
                 check->offset,bytes,buffer)) return -1;
-            mcc_sha256_add(&check->hash,buffer,(int)bytes);
+            if (!mcc_content_add(&check->hash,buffer,(int)bytes)) return -1;
             check->offset+=bytes;
             spent+=bytes;
         }
@@ -184,8 +184,7 @@ int mcc_resources_check_step(struct mcc_resource_check *check, uint32_t *checksu
             if (check->type>2) {
                 *checksum=check->crc;
                 if (!*checksum) *checksum=1;
-                mcc_sha256_end(&check->hash,digest);
-                return 1;
+                return mcc_content_finish(&check->hash,digest) ? 1 : -1;
             }
             check->offset=0;
             check->framed=0;

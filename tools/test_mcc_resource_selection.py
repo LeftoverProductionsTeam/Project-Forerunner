@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import pytest
 from harness import function
 from mcc_test_support import compile_tool
@@ -97,3 +98,42 @@ def test_indexed_resource_names(resource_tool, tmp_path):
         struct.pack('<4I', 1, 32, 32 + len(names), len(entries)) +
         b'zzzzaaaa11112222' + names + b''.join(struct.pack('<3I', *e) for e in entries))
     subprocess.run([str(resource_tool), 'indexed'], cwd=tmp_path, check=True)
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows catalog provider')
+def test_native_content_identity(tmp_path):
+    import hashlib
+    provider = (GAME.parent / 'src/posix_mcc_share.c').read_text()
+    provider = provider[provider.index('void *posix_mcc_hash_begin'):].split('#endif')[0]
+    code = (GAME / 'mcc_resources.c').read_text()
+    code = code[code.index('struct mcc_content_hash {'):code.index('int mcc_resources_fingerprint(')]
+    # The test compiler targets Win32. Exercise the exact Win64 provider path.
+    code = code.replace('#if defined(_WIN64) && defined(HALO_GAME_BROWSER)', '#if 1')
+    source = tmp_path / 'native.c'
+    source.write_text('''
+#include <windows.h>
+#include <bcrypt.h>
+#include <stdio.h>
+#include <assert.h>
+#include "mcc_sha256.h"
+#pragma comment(lib,"bcrypt.lib")
+''' + provider + code + '''
+int main(void) {
+    struct mcc_content_hash h;
+    unsigned char bytes[]="abc", sum[32];
+    int i;
+    assert(mcc_content_begin(&h) && h.native);
+    mcc_content_cancel(&h);
+    assert(!h.native);
+    assert(mcc_content_begin(&h) && h.native);
+    assert(mcc_fingerprint_file_header(&h,0,3));
+    assert(mcc_content_add(&h,bytes,1) && mcc_content_add(&h,bytes+1,2));
+    assert(mcc_content_finish(&h,sum));
+    mcc_content_cancel(&h);
+    for(i=0;i<32;i++) printf("%02x",sum[i]);
+    return 0;
+}
+''')
+    exe = compile_tool(tmp_path, [source, GAME / 'mcc_sha256.c'], ['HALO_MCC=1'])
+    framed = b'GulchCE MCC content v1' + struct.pack('<BQ', 0, 3) + b'abc'
+    assert subprocess.check_output([exe]).decode() == hashlib.sha256(framed).hexdigest()

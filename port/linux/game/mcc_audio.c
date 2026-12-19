@@ -73,12 +73,16 @@ static unsigned mcc_ima_quantize(struct mcc_ima *state, int sample)
     for (bit=4; bit; bit>>=1,divisor>>=1) {
         if (error>=divisor) {code|=bit; error-=divisor;}
     }
-    mcc_ima_advance(state,code);
+    /* The loop has already subtracted every selected step from error.
+     * The only remaining predictor term is the IMA eighth-step bias. */
+    int predicted=sample+((code&8) ? error-divisor : divisor-error);
+    state->value=PIN(predicted,-32768,32767);
+    state->step=PIN(state->step+mcc_ima_changes[code&7],0,88);
     return code;
 }
 
 static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compression,
-    int channels, uint32_t rate, struct mcc_pcm *pcm)
+    int channels, uint32_t rate, int decode_adpcm, struct mcc_pcm *pcm)
 {
     uint32_t i;
     memset(pcm,0,sizeof(*pcm));
@@ -96,8 +100,12 @@ static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compressi
         pcm->frames=size/(36*channels)*64;
     } else return 0;
     if (!pcm->frames || pcm->frames>MCC_AUDIO_FRAME_LIMIT) return 0;
-    pcm->samples=malloc(pcm->frames*channels*sizeof(short));
-    if (!pcm->samples) return 0;
+    /* Same-rate ADPCM stays in the original cache or is copied verbatim.
+     * Validate every channel header even when no PCM buffer is needed. */
+    if (compression!=1 || decode_adpcm) {
+        pcm->samples=malloc(pcm->frames*channels*sizeof(short));
+        if (!pcm->samples) return 0;
+    }
     if (!compression) {
         for (i=0;i<pcm->frames*(uint32_t)channels;i++)
             pcm->samples[i]=(short)(bytes[i*2]|bytes[i*2+1]<<8);
@@ -111,6 +119,7 @@ static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compressi
                 state.value=(short)(block[channel*4]|block[channel*4+1]<<8);
                 state.step=block[channel*4+2];
                 if (state.step>88 || block[channel*4+3]) return 0;
+                if (!decode_adpcm) continue;
                 for (frame=0;frame<64;frame++) {
                     unsigned char packed=block[channels*4+(frame/8*channels+channel)*4+frame%8/2];
                     unsigned nibble=(packed>>(frame%2*4))&15;
@@ -143,6 +152,8 @@ static int mcc_pcm_sample(struct mcc_pcm const *pcm, uint32_t frame, int channel
 
 static int mcc_resampled(struct mcc_pcm const *pcm, uint32_t frame, int channel, int channels, uint32_t rate)
 {
+    if (rate==pcm->rate) return mcc_pcm_sample(pcm,frame,channel,channels);
+    if (pcm->rate==2u*rate) return mcc_pcm_sample(pcm,frame*2u,channel,channels);
     uint64_t position=(uint64_t)frame*pcm->rate;
     uint32_t first=(uint32_t)(position/rate), fraction=(uint32_t)(position%rate), next;
     int a,b;
@@ -295,7 +306,7 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                     free(data); goto failed;
                 }
                 stage="codec decode or sample format";
-                ok=mcc_pcm_open(data,permutation->samples.size,permutation->compression,channels,rate,&pcm);
+                ok=mcc_pcm_open(data,permutation->samples.size,permutation->compression,channels,rate,rate!=output_rate,&pcm);
                 if (ok && (permutation->compression!=1 || rate!=output_rate)) {
                     stage="ADPCM encoding, allocation, or 256 MiB per-sound or 1 GiB total audio limit";
                     ok=mcc_audio_store(storage,&pcm,channels,output_rate,permutation);
