@@ -78,7 +78,7 @@ static struct
 	short filter_zoom_level;
 	real filter_ms;
 	boolean aim_synced;
-	boolean snap_armed;
+	boolean snap_armed, height_armed;
 	long aim_unit;
 	int aim_hand, turn_hand;
 	real body_yaw;
@@ -546,6 +546,33 @@ static real physical_crouch_lift(long unit_index)
 	definition = biped_definition_get(biped->definition_index);
 	return biped->biped.crouch *
 		(definition->biped.standing_camera_height - definition->biped.crouching_camera_height);
+}
+
+/* Correct a headset-on-desk reference without rotating the world, resetting
+ * a held weapon or moving the calibrated STAGE floor. */
+static void sample_standing_height(long unit_index, struct vr_openxr_frame const *frame)
+{
+	boolean armed = stereo.height_armed;
+	stereo.height_armed = FALSE;
+	if (!frame->focused || !frame->should_render || !stereo.floor_space ||
+		!frame->floor_space || frame->reference_serial != stereo.reference_serial ||
+		!frame->eye[0].valid || !frame->eye[1].valid ||
+		!strcmp(config_string("vr.height"), "seated"))
+		return;
+	if (!(vr_openxr_face_actions(frame) & _vr_face_set_height))
+	{
+		stereo.height_armed = TRUE;
+		return;
+	}
+	if (!armed) return;
+	struct biped_datum const *biped = biped_try_and_get(unit_index);
+	if (!biped || biped->object.parent_object_index != NONE ||
+		TEST_FLAG(biped->object.damage_flags, _object_dead_bit)) return;
+	real height = .5f * (frame->eye[0].position[1] + frame->eye[1].position[1]);
+	if (!isfinite(height) || height <= METRES_PER_WORLD_UNIT *
+		biped_definition_get(biped->definition_index)->biped.crouching_camera_height) return;
+	stereo.origin[1] = height;
+	physical_crouch_reset();
 }
 
 /* Map the two STAGE landmarks together. At zero the view is on the
@@ -2058,6 +2085,8 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	stereo.weapon_camera_valid = FALSE;
 	stereo.reticle_checked = stereo.reticle_scoped = FALSE;
 	stereo.eye = NONE;
+	boolean height_armed = stereo.height_armed;
+	stereo.height_armed = FALSE;
 	*prepared = windows;
 	if (!xgpu_openxr_frame_begin(&frame, cinematic))
 	{
@@ -2091,7 +2120,10 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 		}
 	}
 	if (!stereo.origin_valid || stereo.reference_serial != frame.reference_serial)
+	{
+		height_armed = FALSE;
 		recenter(&frame);
+	}
 	base = windows[0].render_camera;
 	float fov[2][4], convergence = hud_convergence(&frame);
 	float hud_size = (float)config_real("vr.hud_size");
@@ -2116,6 +2148,8 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 				rider = local->unit_index;
 			else if (local && local->unit_index != NONE)
 			{
+				stereo.height_armed = height_armed;
+				sample_standing_height(local->unit_index, &frame);
 				/* Do not subtract a tick's crouch from an interpolated camera.
 				 * Reconstruct its native reference from the same biped sample
 				 * as physical_crouch_lift. Both eyes and hands share it. */

@@ -163,7 +163,7 @@ typedef struct {short x,y;} point2d;
 static real hand_move_angle;
 static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;unsigned long reticle_tint;
  BOOL reticle_checked,reticle_valid;long reticle_unit,reticle_weapon;real_point3d reticle_target;
- BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
+ BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,height_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
@@ -837,6 +837,29 @@ int main(int argc, char **argv)
   CHECK(!vr_openxr_face_actions(&input),"voice click reloaded");
   talk="off";click_maps[1]="off";
   CHECK(!vr_openxr_face_actions(&input),"off click leaked");
+  return 0;
+ }
+ if(!strcmp(case_name,"set-height")){
+  face_maps[1]="set_height";
+  stereo.floor_space=input.floor_space=TRUE;
+  stereo.reference_serial=input.reference_serial;
+  input.focused=input.should_render=input.eye[0].valid=input.eye[1].valid=TRUE;
+  stereo.origin[1]=.75f;
+  input.eye[0].position[1]=1.58f;input.eye[1].position[1]=1.62f;
+  sample_standing_height(42,&input);
+  input.hand[0].buttons=_vr_button_secondary;
+  openxr_gamepad_read(&pad,FALSE);
+  CHECK(!memcmp(&pad,&neutral,sizeof(pad)),"height binding leaked a native button");
+  sample_standing_height(42,&input);
+  CHECK(fabsf(stereo.origin[1]-1.6f)<.0001f && fabsf(tracked_eye_lift(42))<.0001f,"visor calibration");
+  input.eye[0].position[1]=input.eye[1].position[1]=1.71f;
+  sample_standing_height(42,&input);
+  CHECK(fabsf(stereo.origin[1]-1.6f)<.0001f,"held calibration followed head");
+  input.hand[0].buttons=0;sample_standing_height(42,&input);
+  input.hand[0].buttons=_vr_button_secondary;
+  input.eye[0].position[1]=input.eye[1].position[1]=0;
+  sample_standing_height(42,&input);
+  CHECK(fabsf(stereo.origin[1]-1.6f)<.0001f && fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT)<.0001f,"floor moved");
   return 0;
  }
  if(!strcmp(case_name,"toggle-hud")){

@@ -98,7 +98,8 @@ enum vr_face_action
 	_vr_face_crouch = 64,
 	_vr_face_flashlight = 128,
 	_vr_face_grenade_type = 256,
-	_vr_face_toggle_hud = 512
+	_vr_face_toggle_hud = 512,
+	_vr_face_set_height = 1024
 };
 unsigned int vr_openxr_face_bindings(struct vr_openxr_frame const *frame, unsigned int *assigned, unsigned int *pressed);
 unsigned int vr_openxr_face_actions(struct vr_openxr_frame const *frame);

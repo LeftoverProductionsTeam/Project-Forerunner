@@ -8356,6 +8356,11 @@ graphs for this path. Mixed-peer VR, grip and support-hand handling,
 physical reload and holstering remain separate acceptance gates.
 [Hardware evidence](TEST_EVIDENCE.md#steamvr-vive-and-index-native-play).
 
+Set Height (set_height) is an optional local controller binding in Virtual Reality >
+Buttons. With standing STAGE tracking, press it while upright in first person
+on foot to replace a low startup eye reference. Only the binding persists.
+The tracked floor, heading, seat camera and network player state stay unchanged.
+
 Optional `vr.physical_crouch` works through the existing biped crouch input.
 Recenter at a normal play height, then lower the headset 35 cm. The
 controller crouch button is still available. Missions and multiplayer

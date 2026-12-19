@@ -2803,7 +2803,7 @@ unsigned int vr_openxr_face_bindings(struct vr_openxr_frame const *frame, unsign
 		"vr.left_click", "vr.right_click"
 	};
 	static char const *const actions[] = {
-		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type", "toggle_hud"
+		"jump", "switch", "use", "reload", "melee", "zoom", "crouch", "flashlight", "grenade_type", "toggle_hud", "set_height"
 	};
 	unsigned int result = 0;
 	if (assigned) *assigned = 0;

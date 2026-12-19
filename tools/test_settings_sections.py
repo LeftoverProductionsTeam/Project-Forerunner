@@ -146,6 +146,7 @@ def test_openxr_menu_covers_config_and_preserves_desktop_renderer():
         spinner = widgets[f"forerunner/vr/{button}/spinner"]
         values, labels = (spinner.get(attr).split("|") for attr in ("values", "strings"))
         assert len(values) == len(labels) and labels[values.index("toggle_hud")] == "TOGGLE HUD"
+        assert labels[values.index("set_height")] == "SET HEIGHT"
         assert values[-1] == "off"
     assert widgets["forerunner/vr/calibrate"].find("on[@event='a']").get("open") == "forerunner/vr/calibration/screen"
     assert widgets["forerunner/vr/gestures"].find("on[@event='a']").get("open") == "forerunner/vr/gesture_options/screen"
