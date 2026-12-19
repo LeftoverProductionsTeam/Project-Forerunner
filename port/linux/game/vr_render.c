@@ -1556,7 +1556,9 @@ boolean vr_render_manual_reload_ready(long weapon)
 {
 	/* Only defer the local idle-trigger refill while a physical magazine
 	 * can be manipulated. Never change network simulation from headset state. */
-	if (weapon == NONE || stereo.reload_weapon != weapon || !stereo.active ||
+	/* Simulation runs between eye passes, when stereo.active is false.
+	 * Use the input and rendered-well tick stamps for freshness. */
+	if (weapon == NONE || stereo.reload_weapon != weapon ||
 		!stereo.aim_synced || stereo.paired || !stereo.reload_well_valid ||
 		(!stereo.reload_pending && (stereo.reload_magazine_weapon != weapon || stereo.reload_magazine_node == NONE)) ||
 		stereo.reload_well_weapon != weapon || stereo.reload_well_hand != stereo.reload_hand ||

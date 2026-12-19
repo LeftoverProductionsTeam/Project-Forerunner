@@ -611,6 +611,7 @@ static int check_tracked_reload(char const *test)
   input.hand[offhand].grip.position[2]+=.04f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
+  stereo.active=FALSE;stereo.eye=NONE; /* vr_render_finish precedes weapon simulation */
   CHECK(!vr_render_take_physical_reload(89),"wrong gun consumed insertion");
   reload_weapon.item.flags=FLAG(1);
   for(int attempt=0;attempt<2;attempt++){
