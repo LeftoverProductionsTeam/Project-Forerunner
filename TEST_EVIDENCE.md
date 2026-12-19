@@ -1,5 +1,33 @@
 # Forerunner test evidence
 
+## PC video controls and AMD Vulkan replay — 6089b3bedd
+
+Windows x64 SHA-256 81743f3c813e6bed808897d56a17b2b9880c1c043185f5f2b8fbfddd809f66a4.
+Video Settings → Frame Rate exposes Frames in Flight, Prepare Shaders and
+OpenGL Cache. Restart after changing those controls. Menus & Display exposes
+Network Latency, Skip Intro and CRT Filter. Both menu layouts use the same
+setting keys. The configuration harness exercises edits and restoration of
+all six defaults using the native writer in memory. Menu generation, page
+bounds, independent VR row spacing and latency-meter tests passed. No
+interactive click-through or physical headset claim.
+
+Guarded tools/bench.py replay on AMD Radeon Graphics 1002:164e (26.3.1),
+1280x720 Vulkan, MSAA 2x, native scale, uncapped, hidden, audio off.
+Blood Gulch, same 1800 ticks, 150 excluded for timing. Each used fresh
+game caches with the system driver cache untouched. All tick hashes matched.
+Private frame logs retained under playtest-data/pc-frame-c1a1/.
+
+| Run | FPS | 1% low | P95 ms | P99 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c1a1cd1f37 base1 | 300.69 | 160.70 | 4.32 | 5.61 | 13.48 |
+| eeb35cc46d candidate1 | 298.25 | 154.58 | 4.33 | 5.71 | 16.96 |
+| eeb35cc46d candidate2 | 299.44 | 163.43 | 4.33 | 5.57 | 8.25 |
+| c1a1cd1f37 base2 | 301.07 | 162.74 | 4.31 | 5.61 | 8.21 |
+| 6089b3bedd final | 301.02 | 163.82 | 4.29 | 5.59 | 7.77 |
+
+Removed the renderer cache experiment after the reversed pair. No demonstrated
+speedup. This workload does not establish cold BSP, network, VR or LT2 performance.
+
 ## SteamVR Blood Gulch and paired reload — ccc6634c0a
 
 Windows x64 Latest/forerunner.exe and halo.exe SHA-256

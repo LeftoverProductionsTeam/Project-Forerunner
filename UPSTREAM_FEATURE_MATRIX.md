@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+### PC settings and upstream delta at 6089b3bedd
+
+- ChupathingyCE c6cd19ea09 through 9b37d1e325 adds host shot accounting,
+  rider hit validation and combat logging. Forerunner checks repeated area
+  damage by object already. Its regional damage path lacks the upstream shot
+  history and impact accounting prerequisites for 87aad2e109. Direct-hit
+  parity remains open. No packet or gameplay change in this build.
+- OpenCE 1d9600b963 and GoatH1 6a9a51f56e remained at reviewed revisions.
+  Compared OpenCE efe2ee683b against the existing local drawn-legs particle
+  gate and 406738bcea against device-time GL compiler setup. GoatH1's tall
+  settings hit-test and Vulkan LT2 preparation changes target different
+  menu/render implementations. No upstream source copied in this pass.
+
 ### PC wave, editor and co-op pass
 
 Adapted [Guven's ChupathingyCE dead marker fix](https://github.com/ChupathingyCE/chupathingyce/commit/657f04cfa3)
