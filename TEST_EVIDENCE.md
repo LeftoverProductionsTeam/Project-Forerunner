@@ -1,5 +1,47 @@
 # Forerunner test evidence
 
+## Rendered Radeon forest combat on 0eb0b5fae3
+
+The build copy matched Latest/forerunner.exe (839f3971, full SHA below).
+Restored 941c55ae / 10ff8461, one headless host and one rendered guest
+on loopback. Automated aim and fire, audio output disabled, hidden
+1280x720 window, 60 FPS limit, vsync off. Each guest log confirmed
+Vulkan on AMD Radeon(TM) Graphics 1002:164e, driver 26.3.1. No system
+or driver cache changes. Driver caches may warm across launches.
+
+Guest map frames only. Entry maximum covers [0,5) seconds. FPS, slowest
+1% mean frame duration inverted, percentiles and worst cover [5,30)
+seconds as in the older Radeon forest profile. All medians were 16.67 ms.
+Including later frames through match end did not raise any combat maximum.
+Peak guest working set is in MiB. Output folders are under playtest-data.
+
+| Folder | Map s | Entry ms | FPS | 1% low | P95 ms | P99 ms | Worst ms | Peak MiB | Score | Actor comparisons |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| za-radeon-839f3971-1797670753 | 57.76 | 35.47 | 59.65 | 35.55 | 16.70 | 17.10 | 119.98 | 1073.2 | 14–15 | 5345 |
+| za-radeon-839f3971-1797670845 | 55.44 | 38.38 | 60.00 | 57.24 | 16.69 | 17.11 | 21.03 | 1028.0 | 13–15 | 5102 |
+| za-cache-1797670948-empty | 64.45 | 46.93 | 60.00 | 58.07 | 16.68 | 17.10 | 17.58 | 1002.7 | 15–12 | 5990 |
+| za-cache-1797670948-reuse | 51.21 | 27.96 | 60.00 | 57.56 | 16.72 | 17.12 | 18.82 | 1036.1 | 14–15 | 4634 |
+
+The first three guest game caches started empty. The last inherited 178
+files (2,417,757 bytes) from the third and submitted 70/70 listed forest
+pipelines, with 58/58 learned shader programs prepared. No controlled
+driver-cold or code speedup claim. Combat and visible effects varied.
+
+The first match had two combat frames over 33.33 ms. At 15.4 s the
+119.98 ms frame included 116.5 ms Vulkan command recording, with
+new graphics pipeline times of 69.9, 22.6 and 19.9 ms. At 25.9 s
+the 60.4 ms hitch included 55.3 ms recording. No other match had a
+combat frame over 33.33 ms. The separate MCC loading stage around
+mcc_audio_prepare took 1679, 1691, 1700 and 1700 ms respectively.
+Desktop NVIDIA headroom is not a Radeon allocation measurement.
+
+Host and guest agreed on final scores in every match. Actor checker
+with required damage passed all four runs at existing tolerances.
+Maximum position differences were 1.504, 1.449, 0.713 and 0.685 units.
+The first two had transient deviations above one unit, without meeting
+the three-sample persistence criterion. No public or WAN test.
+
+
 ## Survival, Firefight and Forge on Windows x64 0eb0b5fae3
 
 Executable SHA-256 839f39718158257d325a435b538ce2a51709653eb00ab97f455769539b2fa823.
