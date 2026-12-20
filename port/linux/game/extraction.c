@@ -4166,7 +4166,7 @@ static boolean extraction_ride_offered(struct extraction_run const *run, struct 
 
 static void extraction_ride_label(struct extraction_run const *run, short faction, char *label, unsigned long size)
 {
-	snprintf(label, size, "%s %s to %s | %lu cr", run->booked_fare ? "Cancel" : "Book",
+	snprintf(label, size, run->booked_fare ? "Cancel %s to %s | %lu cr held" : "Book %s to %s | %lu cr",
 		faction ? "Spirit" : "Pelican", extraction.pools.destinations[faction], extraction.pools.fares[faction]);
 }
 
@@ -4226,7 +4226,9 @@ static char const *extraction_field_objective(struct extraction_run const *run)
 	if (run->phase == _extraction_activating) return "Stay in the call zone until evacuation is ready.";
 	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.pools.fares[faction] &&
 		!run->booked_fare && player && extraction_in_faction_hub(faction, player->unit_index))
-		return "Choose Transport to book a ride or leave by ground.";
+		return run->gear.record.credits < extraction.pools.fares[faction] ?
+			"Not enough credits for a flight. Travel on foot or by vehicle." :
+			"Choose Transport to book a ride or leave by ground.";
 	if (!run->field_reached && VALID_INDEX(faction, 2) && extraction.dropship_boarding_groups[faction] != NONE &&
 		(!extraction.pools.fares[faction] || run->booked_fare))
 		return faction ? "Board a Spirit passenger seat to reach the mission area." :
@@ -4324,7 +4326,7 @@ static void extraction_terminal_field_status(struct extraction_run const *run, s
 	view->field_air_reason = extraction_field_route(run, player, FALSE, NULL);
 	view->field_objective = extraction_field_objective(run);
 	view->ride_label[0] = 0;
-	view->ride_booked = run->booked_fare != 0;
+	view->held_fare = run->booked_fare;
 	if (extraction_ride_offered(run, player))
 		extraction_ride_label(run, extraction_faction((short)player->team_index), view->ride_label, sizeof(view->ride_label));
 }
@@ -4450,7 +4452,7 @@ static char const *extraction_apply_field_action(struct extraction_run *run, str
 		if (!extraction_ride_hull_live(ship) ||
 			!extraction_transport_at_return(faction, ship) || extraction_transport_at_field(faction, ship) ||
 			!extraction_transport_arrival_ready(faction, ship)) return "Wait for your aircraft at HQ. No charge.";
-		if (!gear_can_spend_credits(&run->gear, fare)) return "Insufficient available credits.";
+		if (!gear_can_spend_credits(&run->gear, fare)) return "Insufficient available credits. Travel on foot or by vehicle.";
 		run->booked_fare = fare;
 		run->booked_ship = ship;
 		run->booked_faction = faction;
@@ -5002,7 +5004,6 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 		else if (entry == 6)
 		{
 			action = run->booked_fare ? _extraction_terminal_cancel_ride : _extraction_terminal_book_ride;
-			extraction_ride_label(run, faction, label, sizeof(label));
 		}
 		else
 		{
@@ -5049,6 +5050,13 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 			run->field_hud.confirm_until = 0;
 			feedback = extraction_apply_field_action(run, player, run->field_hud.generation, action, item);
 		}
+	}
+	/* A booking changes the next choice without changing the gear generation.
+	 * Publish the resulting choice so guest and local panels agree. */
+	if (action == _extraction_terminal_book_ride || action == _extraction_terminal_cancel_ride)
+	{
+		action = run->booked_fare ? _extraction_terminal_cancel_ride : _extraction_terminal_book_ride;
+		extraction_ride_label(run, faction, label, sizeof(label));
 	}
 	run->field_hud.action = action;
 	run->field_hud.item = item;

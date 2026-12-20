@@ -164,7 +164,7 @@ struct extraction_terminal_view
 	char const *field_air_reason, *field_ground_reason;
 	char const *field_objective;
 	char ride_label[80];
-	boolean ride_booked;
+	unsigned long held_fare;
 	boolean supply_available, supply_pending, supply_owned;
 	char const *supply_status;
 	short supply_count;

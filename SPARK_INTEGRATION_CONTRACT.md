@@ -896,7 +896,9 @@ or Light and press Action. In Field Kit choose Transport and book the
 displayed destination or continue by ground. Guests cycle to the quote
 with Action and select with the same opening chord. Each passenger books
 individually. The host reserves spending power until cancellation, failed
-pickup or occupied arrival. Cancel in the same menu before boarding.
+pickup or occupied arrival. The Field Kit shows spendable credits and the
+held fare separately. Cancel in the same menu before boarding to restore
+the available balance without a wallet transaction.
 The first valid arrival in the booked aircraft charges the gear account
 once. An interruption before arrival requires no refund. Emergency return,
 ground calls and cargo keep their own rules. No exploration timer is added.

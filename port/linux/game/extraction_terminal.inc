@@ -387,7 +387,7 @@ static void extraction_panel_choose(void)
 	else if (extraction_panel.tab == _extraction_tab_squad)
 		extraction_panel_apply(_extraction_terminal_squad, extraction_panel.view.squads[row], NONE);
 	else if (extraction_panel.tab == _extraction_tab_evac)
-		extraction_panel_apply(row == 2 ? (extraction_panel.view.ride_booked ?
+		extraction_panel_apply(row == 2 ? (extraction_panel.view.held_fare ?
 			_extraction_terminal_cancel_ride : _extraction_terminal_book_ride) : _extraction_terminal_field_evac, row, NONE);
 	else if (extraction_panel_shows_carried())
 	{
@@ -539,7 +539,10 @@ static void extraction_panel_render(void)
 	ui_style_panel(EXTRACTION_PANEL_X, EXTRACTION_PANEL_Y, EXTRACTION_PANEL_WIDTH, EXTRACTION_PANEL_HEIGHT, 1.f);
 	ui_style_text(UI_TEXT_TITLE, EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_Y + 9, UI_ALIGN_LEFT,
 		extraction_panel_in_field() ? "FIELD KIT" : "EXTRACTION TERMINAL");
-	snprintf(info, sizeof(info), "%lu CREDITS", view->credits);
+	if (extraction_panel_in_field() && view->held_fare)
+		snprintf(info, sizeof(info), "%lu CR AVAILABLE | %lu HELD", view->credits, view->held_fare);
+	else
+		snprintf(info, sizeof(info), "%lu CREDITS", view->credits);
 	ui_style_text(UI_TEXT_HEADING, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_Y + 15, UI_ALIGN_RIGHT, info);
 	ui_style_tabs(EXTRACTION_PANEL_LEFT, EXTRACTION_PANEL_RIGHT, EXTRACTION_PANEL_TABS, 19,
 		extraction_panel_in_field() ? extraction_field_tabs : extraction_terminal_tabs,

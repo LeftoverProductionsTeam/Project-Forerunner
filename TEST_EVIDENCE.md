@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## MegaWorld paid route, native profile and Field Kit
+
+Installed Win64 f0dd27142a, cache c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400.
+An isolated copy of 3ebc17a6 with the two contract fare examples and
+required feature only produced 312520ac1b8c22bce101d4cd19f5c2da2efb6d65ea343e88d00a5d996d75b30f.
+The approved installed mode stays free. A map_name launch alone ran
+simulation without proving Extraction. Main menu > Extraction > Play Solo >
+Server Setup > Start Game > Start Now loaded 11825 tags and the native
+hub. The runtime logged Pelican to West Ridge (37) and Spirit to East
+Ridge (15). These are example labels for the existing authored stops.
+
+A copy of the existing 50-credit test profile walked from (-17.366,63.139)
+to (-15.372,63.337), used the terminal, selected Squad 01, banked the
+starter equipment and deployed. R+E facing away from the panel then Q
+opened Transport. Clicking the Pelican quote changed the available
+balance to 13 and offered Cancel. The isolated deployed FRNG v5 still
+held 50. No passenger boarding, charge, return or online claim. The
+unlabelled difference led to the separate held fare readout. Six
+targeted harness cases passed including Spirit guest cancel and rebook.
+
+
 ## Extraction aircraft ownership at release
 
 Both faction cases previously let a seated passenger with a changed

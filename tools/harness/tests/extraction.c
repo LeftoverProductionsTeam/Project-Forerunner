@@ -3101,9 +3101,16 @@ int main(int argc,char **argv)
      CHECK(!r->booked_fare,"stale booking");
      message=extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
      CHECK(r->booked_fare==37&&r->gear.record.credits==50,"book at home: %s",message);
+     struct extraction_terminal_view quote={0};
+     extraction_terminal_wallet_view(r,&quote);
+     extraction_terminal_field_status(r,buyer,&quote);
+     CHECK(quote.credits==13&&quote.held_fare==37&&strstr(quote.ride_label,"37 cr held"),"fare hold shown as payment");
      CHECK(!extraction_can_afford_supply(r,14)&&extraction_can_afford_supply(r,13),"supply spent held fare");
      extraction_apply_field_action(r,buyer,gen,_extraction_terminal_cancel_ride,2);
      CHECK(!r->booked_fare&&r->gear.record.credits==50,"cancellation changed credits");
+     extraction_terminal_wallet_view(r,&quote);
+     extraction_terminal_field_status(r,buyer,&quote);
+     CHECK(quote.credits==50&&!quote.held_fare&&strstr(quote.ride_label,"Book"),"stale fare after cancellation");
      ship->object.damage_flags|=FLAG(_object_dead_bit);
      extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
      CHECK(!r->booked_fare&&r->gear.record.credits==50,"destroyed ship accepted booking");
@@ -3297,7 +3304,16 @@ int main(int argc,char **argv)
       extraction_field_input(player_handles[1],use);
       input_queues[1].latched_control_flags=0;
       extraction_field_input(player_handles[1],0);
-      CHECK(r->booked_fare==37,"guest booking failed: %s",last_remote_notice);
+      CHECK(r->booked_fare==37&&r->field_hud.action==_extraction_terminal_cancel_ride,"guest booking failed: %s",last_remote_notice);
+      for(int attempt=0;attempt<2;attempt++) {
+       input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);
+       extraction_field_input(player_handles[1],use);
+       input_queues[1].latched_control_flags=0;
+       extraction_field_input(player_handles[1],0);
+       CHECK(r->booked_fare==(attempt?37:0)&&r->gear.record.credits==63&&
+        r->field_hud.action==(attempt?_extraction_terminal_cancel_ride:_extraction_terminal_book_ride),
+        "guest cancellation or rebooking needed another press or spent credits");
+      }
      } else extraction_apply_field_action(r,&players[faction],r->gear.record.generation,_extraction_terminal_book_ride,2);
      CHECK(extraction_transport_can_board(unit_handles[faction],craft,0),"second insertion refused");
      units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;advance(1);
