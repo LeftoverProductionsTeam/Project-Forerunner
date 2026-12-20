@@ -174,6 +174,9 @@ symbols in this file:
 #include "scenario/scenario_limits.h"
 #include "sound/game_sound.h"
 #include "sound/sound_definitions.h"
+#ifdef HALO_OPENXR
+#include "cache/cache_files.h"
+#endif
 #include "tag_files/tag_files.h"
 #include "tag_files/tag_groups.h"
 #include "units/bipeds.h"
@@ -197,6 +200,7 @@ enum effect_flags
 	_effect_port_fixed_bsp_bit,
 	_effect_port_regional_classified_bit,
 	_effect_port_regional_gameplay_bit,
+	_effect_port_paired_weapon_bit,
 	NUMBER_OF_EFFECT_FLAGS
 };
 
@@ -780,6 +784,16 @@ static boolean effect_definition_has_gameplay(struct effect_definition const *de
 	return FALSE;
 }
 
+#ifdef HALO_OPENXR
+boolean effect_can_replay_weapon_flash(long index)
+{
+	if (index == NONE || tag_get_group_tag(index) != EFFECT_DEFINITION_TAG) return FALSE;
+	struct effect_definition const *definition = effect_definition_get(index);
+	return !TEST_FLAG(definition->flags, _effect_definition_must_be_deterministic_bit) &&
+		!effect_definition_has_gameplay(definition);
+}
+#endif
+
 /* Definition parts stay fixed for the lifetime of an effect. */
 static boolean effect_has_regional_gameplay(struct effect_datum *effect, struct effect_definition const *definition)
 {
@@ -1045,6 +1059,15 @@ long effect_new_from_object(
 		impulse_effect_initialize(effect, scale_a, scale_b, color, impulse_field);
 
 		effect->object_index = object_index;
+#ifdef HALO_OPENXR
+		/* A second pistol is carried, never connected as a world item.
+		 * Borrow its carrier's visibility only for presentation effects. */
+		if (owner_object_index != NONE && object_index != owner_object_index &&
+			object_try_and_get_and_verify_type(object_index, _object_mask_weapon) &&
+			vr_render_pair_visual_owner(object_index) == owner_object_index &&
+			effect_can_replay_weapon_flash(definition_index))
+			SET_FLAG(effect->header.flags, _effect_port_paired_weapon_bit, TRUE);
+#endif
 		effect->local_player_index =
 			first_person_weapon_get_local_index(object_index);
 
@@ -1773,7 +1796,7 @@ static void effect_generate_part(
 		}
 
 		case SOUND_DEFINITION_TAG:
-			if (effect->object_index != NONE)
+			if (effect->object_index != NONE && !TEST_FLAG(effect->header.flags, _effect_port_paired_weapon_bit))
 			{
 				short node_index = instance->node_designator;
 
@@ -1915,6 +1938,11 @@ static void effect_generate_part(
 		case LIGHT_DEFINITION_TAG:
 		{
 			short node_index = instance->node_designator;
+			if (TEST_FLAG(effect->header.flags, _effect_port_paired_weapon_bit))
+			{
+				light_new_unattached(part_definition->reference.index, NONE, NONE, world_point, world_forward, scale);
+				break;
+			}
 
 			if (node_index != NONE)
 				node_index &= (short)(FLAG(_effect_location_first_person_bit) - 1);
@@ -1998,9 +2026,18 @@ static void effect_generate_parts(struct effect_datum *effect, short bsp,
 
 			if (instance->node_designator != NONE)
 			{
-				real_matrix4x3 *node_matrix = effect_get_node_matrix(
-					effect,
-					instance->node_designator);
+				real_matrix4x3 *node_matrix;
+#ifdef HALO_OPENXR
+				real_matrix4x3 grip_node;
+				if (TEST_FLAG(effect->header.flags, _effect_port_paired_weapon_bit))
+				{
+					if (!vr_render_weapon_effect_node(effect->object_index, instance->node_designator, &grip_node))
+						continue;
+					node_matrix = &grip_node;
+				}
+				else
+#endif
+					node_matrix = effect_get_node_matrix(effect, instance->node_designator);
 
 				matrix4x3_transform_point(
 					node_matrix,
@@ -2387,8 +2424,10 @@ static boolean effect_location_potentially_visible_local(
 static short effect_simulation_bsp(struct effect_datum const *effect)
 {
 	short bsp = effect_fixed_bsp(effect);
-	if (bsp == NONE && network_regional_independent_bsp_ready() && object_try_and_get(effect->object_index))
-		bsp = object_get_regional_bsp(effect->object_index);
+	long object = TEST_FLAG(effect->header.flags, _effect_port_paired_weapon_bit) ?
+		effect->owner_object_index : effect->object_index;
+	if (bsp == NONE && network_regional_independent_bsp_ready() && object_try_and_get(object))
+		bsp = object_get_regional_bsp(object);
 	return bsp;
 }
 
@@ -2441,7 +2480,19 @@ static void effect_update(
 			return;
 		}
 
-		parent_object_index = object_get_ultimate_parent(effect->object_index);
+#ifdef HALO_OPENXR
+		if (TEST_FLAG(effect->header.flags, _effect_port_paired_weapon_bit))
+		{
+			if (vr_render_pair_visual_owner(effect->object_index) != effect->owner_object_index)
+			{
+				effect_delete(effect_index);
+				return;
+			}
+			parent_object_index = effect->owner_object_index;
+		}
+		else
+#endif
+			parent_object_index = object_get_ultimate_parent(effect->object_index);
 		parent = object_get(parent_object_index);
 		if (TEST_FLAG(parent->object.flags, _object_connected_to_map_bit))
 		{

@@ -60,6 +60,9 @@ long effect_new_looping(
 	short scale_a_function_index,
 	short scale_b_function_index,
 	short change_color_index);
+#ifdef HALO_OPENXR
+boolean effect_can_replay_weapon_flash(long index);
+#endif
 long effect_new_from_object(
 	long definition_index,
 	long owner_object_index,

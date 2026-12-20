@@ -76,6 +76,7 @@ boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_ve
 /* Only weapon_update requests (and consumes) remote trigger pressure. */
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
 boolean vr_render_pair_take_reload(long weapon);
+long vr_render_pair_visual_owner(long weapon);
 /* Render-only transforms. Never authorize firing or consume a trigger. */
 boolean vr_render_weapon_effect_node(long weapon, short node, real_matrix4x3 *out);
 boolean vr_render_flash_position(long weapon, long unit, real_point3d *out);

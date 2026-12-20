@@ -268,7 +268,8 @@ static int test_patrol_command(char const *case_name)
  return 0;
 }
 typedef unsigned long tag;
-enum {OBJECT_DEFINITION_TAG=1,DAMAGE_EFFECT_DEFINITION_TAG,SOUND_DEFINITION_TAG};
+enum {OBJECT_DEFINITION_TAG=1,DAMAGE_EFFECT_DEFINITION_TAG,SOUND_DEFINITION_TAG,EFFECT_DEFINITION_TAG};
+static tag tag_get_group_tag(long id){return id==3?SOUND_DEFINITION_TAG:EFFECT_DEFINITION_TAG;}
 enum {_effect_environment_anywhere,_effect_environment_air,_effect_environment_water,_effect_environment_vacuum};
 struct location {short cluster_index;};
 struct effect_datum {struct {short identifier;unsigned long flags;} header;short fixed_bsp,local_player_index;long object_index,owner_object_index,definition_index;
@@ -426,6 +427,11 @@ int main(int argc,char **argv)
   effect_definitions[0]=(struct effect_definition){.events={1,&gameplay_event},.locations={1,NULL}};
   effect_definitions[1]=(struct effect_definition){.events={1,&cosmetic_event},.locations={1,NULL}};
   effect_definitions[2]=effect_definitions[0];
+  CHECK(effect_can_replay_weapon_flash(1)&&!effect_can_replay_weapon_flash(0)&&
+   !effect_can_replay_weapon_flash(NONE)&&!effect_can_replay_weapon_flash(3),"unsafe shot feedback tag");
+  effect_definitions[1].flags=FLAG(_effect_definition_must_be_deterministic_bit);
+  CHECK(!effect_can_replay_weapon_flash(1),"deterministic effect replayed on guest");
+  effect_definitions[1].flags=0;
 
   regional_ready=FALSE;
   CHECK(effect_allocate(2,NONE,TRUE)==NONE&&effect_location_data->count==2,

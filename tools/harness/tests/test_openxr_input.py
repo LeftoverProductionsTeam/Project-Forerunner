@@ -90,6 +90,8 @@ def generated(fault=None):
     geometry += "\n" + function(render, "vr_render_readout_size")
     hud = read("source/interface/hud.c")
     geometry += "\n" + function(render, "vr_render_pair_pose")
+    geometry += "\n" + function(render, "vr_render_pair_visual_owner")
+    geometry += "\n" + function(read("source/items/weapons.c"), "weapon_vr_pair_flash")
     for name in ("weapon_effect_grip", "vr_render_weapon_effect_node", "vr_render_flash_position"):
         geometry += "\n" + function(render, name)
     geometry += "\n" + function(read("port/linux/game/muzzle_lighting.c"), "muzzle_marker")

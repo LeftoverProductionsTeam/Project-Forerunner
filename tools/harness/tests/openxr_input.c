@@ -127,9 +127,19 @@ struct player_datum {long unit_index;short action_result;long action_object_inde
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;struct {int size;} node_matrices;} object;};
 struct weapon_magazine {short state,rounds_total,rounds_loaded,state_timer;};
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;struct {int size;} node_matrices;} object;
- struct {long flags;} item;struct {struct weapon_magazine magazines[1];long control_flags;} weapon;};
+ struct {long flags;} item;struct {struct weapon_magazine magazines[1];long control_flags;struct {short firing_effect_index;} triggers[2];} weapon;};
 struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum,flags;};
-struct weapon_trigger_definition {real charging_time, overloading_time;struct {long index;} projectile;};
+enum { _trigger_firing_effect=0 };
+struct trigger_firing_effect {struct {long index;} effects[3];};
+struct weapon_trigger_definition {real charging_time, overloading_time;struct {long index;} projectile;
+ struct {short count;struct trigger_firing_effect contents;} firing_effects;};
+static int replayed,lit;
+static boolean effect_can_replay_weapon_flash(long id){return id==17;}
+static void muzzle_lighting_shot(long w,short t){if(w==90&&!t)lit++;}
+static void effect_new_from_object(long id,long unit,long weapon,short l,real a,real b,void *c,void *d){
+ if(id==17&&unit==42&&weapon==90)replayed++;
+}
+void weapon_vr_pair_flash(long unit,long weapon_index);
 struct weapon_definition {struct {struct {short count;struct weapon_magazine_definition contents;} magazines;
  struct {short count; struct weapon_trigger_definition contents;} triggers;} weapon;struct {struct {long index;} model;} object;};
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->contents)
@@ -1982,10 +1992,13 @@ int main(int argc, char **argv)
    struct weapon_magazine *mag=&stowed_weapon.weapon.magazines[0];
    reload_definition.weapon.magazines.count=1;
    mag->rounds_loaded=10;mag->rounds_total=64;
+   reload_definition.weapon.triggers.contents.firing_effects.count=1;
+   reload_definition.weapon.triggers.contents.firing_effects.contents.effects[0].index=17;
    vr_render_pair_feedback(42,90,offhand,NONE);
    CHECK(mag->rounds_loaded==10,"legacy feedback spent ammo");
    vr_render_pair_feedback(42,90,offhand,9);
-   CHECK(mag->rounds_loaded==9,"guest did not see confirmed shot");
+   CHECK(mag->rounds_loaded==9&&replayed==2&&lit==2,"guest did not see confirmed shot");
+   reload_definition.weapon.triggers.contents.firing_effects.contents.effects[0].index=18;
    vr_render_pair_feedback(42,90,offhand,12);
    CHECK(mag->rounds_loaded==9,"ack refilled magazine");
    reload_definition.weapon.magazines.count=0;
@@ -1998,6 +2011,7 @@ int main(int argc, char **argv)
    stowed_weapon.object.owner_player_index=2;vr_render_pair_feedback(42,90,offhand,0);
    stowed_weapon.object.owner_player_index=1;coop_active=FALSE;vr_render_pair_feedback(42,90,offhand,0);
    host_pair=FALSE;connection=_game_connection_local;vr_render_pair_feedback(42,90,offhand,0);
+   CHECK(replayed==2&&lit==4,"unsafe, unrelated or repeated feedback effects");
    CHECK(haptic_calls==before+4 && mag->rounds_loaded==9 && mag->rounds_total==64,
     "stale or unrelated feedback");
   }

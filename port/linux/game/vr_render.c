@@ -3262,6 +3262,7 @@ void vr_render_pair_feedback(long unit, long weapon, int hand, long loaded)
 			loaded < item->weapon.magazines[0].rounds_loaded)
 			item->weapon.magazines[0].rounds_loaded = (short)loaded;
 	}
+	weapon_vr_pair_flash(unit, weapon);
 	vr_render_shot(local_player_get_player_index(0), weapon);
 }
 
@@ -3305,6 +3306,17 @@ long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 	if (aim) *aim = stereo.pair_aim;
 	if (pressure) *pressure = vr_render_reload_blocks_fire() ? 0.f : stereo.pair_pressure;
 	return stereo.pair_unit;
+}
+
+/* Inventory sidearms have no object parent. The client can present
+ * an acknowledged shot but cannot use this path to fire its weapon. */
+long vr_render_pair_visual_owner(long weapon)
+{
+	if (game_connection() != _game_connection_network_client)
+		return vr_render_pair_owner(weapon, NULL, NULL);
+	if (stereo.paired && weapon == stereo.pair_weapon && pair_enabled() &&
+		pair_owned(stereo.pair_unit, stereo.pair_slot, weapon)) return stereo.pair_unit;
+	return NONE;
 }
 
 /* Cache the socket once per stereo pair. A simulation tick can run

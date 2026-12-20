@@ -91,7 +91,7 @@ void muzzle_lighting_shot(long weapon_index, short trigger_index)
 	long owner = weapon->object.parent_object_index;
 #ifdef HALO_OPENXR
 	if (owner == NONE && trigger_index == 0)
-		owner = vr_render_pair_owner(weapon_index, NULL, NULL);
+		owner = vr_render_pair_visual_owner(weapon_index);
 #endif
 	if (owner == NONE || !unit_try_and_get(owner)) return;
 	name = tag_get_name(weapon->definition_index);
@@ -150,7 +150,7 @@ static int muzzle_marker(struct muzzle_pulse *pulse, real_point3d *position)
 	if (!weapon || !unit) return FALSE;
 #ifdef HALO_OPENXR
 	if (weapon->object.parent_object_index == NONE)
-		return pulse->trigger == 0 && vr_render_pair_owner(pulse->weapon, NULL, NULL) == pulse->owner &&
+		return pulse->trigger == 0 && vr_render_pair_visual_owner(pulse->weapon) == pulse->owner &&
 			vr_render_flash_position(pulse->weapon, pulse->owner, position);
 #endif
 	if (weapon->object.parent_object_index != pulse->owner ||

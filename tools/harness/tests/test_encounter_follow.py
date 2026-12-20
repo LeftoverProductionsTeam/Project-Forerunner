@@ -47,7 +47,7 @@ def generated(fault=None):
          '\n'.join(function(effects, name) for name in (
              'effect_fixed_bsp', 'effect_simulation_bsp', 'effect_remote_simulation_structure',
              'effect_part_is_regional_gameplay', 'effect_definition_has_gameplay',
-             'effect_has_regional_gameplay', 'effect_allowed_by_environment', 'effect_delete', 'effect_allocate')) +
+             'effect_has_regional_gameplay', 'effect_can_replay_weapon_flash', 'effect_allowed_by_environment', 'effect_delete', 'effect_allocate')) +
          '\nstatic void dispatch_damage_effect(struct effect_datum const *effect,\n'
          ' struct effect_part_definition const *part_definition, real_point3d const *world_point,\n'
          ' real_vector3d const *world_forward, real scale, short bsp,\n'

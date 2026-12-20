@@ -313,6 +313,9 @@ boolean weapon_aim(
 	real *result_ticks,
 	real *result_distance,
 	boolean *result_linear);
+#ifdef HALO_OPENXR
+void weapon_vr_pair_flash(long unit, long weapon_index);
+#endif
 /* port: a player's centre shot ray, without firing, spread or aim-assist
 bookkeeping (the local passenger reticle). */
 boolean weapon_get_projectile_ray(long weapon_index, short trigger_index, real_point3d *origin, real_vector3d *forward);

@@ -2319,6 +2319,30 @@ static long weapon_effect_new(
 	return result;
 }
 
+#ifdef HALO_OPENXR
+/* The host has already confirmed this shot. Replay only the
+ * native cosmetic emission, never trigger logic, ammo or damage. */
+void weapon_vr_pair_flash(long unit, long weapon_index)
+{
+	if (unit == NONE || vr_render_pair_visual_owner(weapon_index) != unit) return;
+	struct weapon_datum *item = weapon_try_and_get(weapon_index);
+	if (!item) return;
+	struct weapon_definition *definition = weapon_definition_get(item->definition_index);
+	if (definition->weapon.triggers.count <= 0) return;
+	muzzle_lighting_shot(weapon_index, 0);
+	struct weapon_trigger_definition *trigger = TAG_BLOCK_GET_ELEMENT(
+		&definition->weapon.triggers, 0, struct weapon_trigger_definition);
+	if (trigger->firing_effects.count <= 0) return;
+	short variant = item->weapon.triggers[0].firing_effect_index;
+	if (!VALID_INDEX(variant, trigger->firing_effects.count)) variant = 0;
+	struct trigger_firing_effect *flash = TAG_BLOCK_GET_ELEMENT(
+		&trigger->firing_effects, variant, struct trigger_firing_effect);
+	long effect = flash->effects[_trigger_firing_effect].index;
+	if (effect_can_replay_weapon_flash(effect))
+		effect_new_from_object(effect, unit, weapon_index, NONE, 1.f, 0.f, NULL, NULL);
+}
+#endif
+
 // TODO: finish
 static void weapon_reset(
 	long weapon_index)
