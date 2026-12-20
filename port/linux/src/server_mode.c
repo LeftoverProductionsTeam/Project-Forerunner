@@ -185,7 +185,7 @@ static void print_help(void)
 		"  --version        prints the build and its network version\n"
 #ifdef SPARK_PAIR_CHECK
 #ifdef _WIN64
-		"  --halo2-check-map <map>  read Halo 2 scenario and BSPs without launching\n"
+		"  --halo2-check-map <file> check Halo 2 map or Xbox ISO levels and BSPs\n"
 #endif
 		"  --spark-check-map <map>  validate the matching Spark mode receipt without launching\n"
 		"  --spark-authoring 1  print native map functions and build settings as JSON\n"
@@ -618,7 +618,7 @@ static void answer_command_line(void)
 			char path[1024];
 			if (!posix_command_line_argument(index + 1, path, sizeof(path)))
 			{
-				fprintf(stderr, "--halo2-check-map requires an MCC or Xbox Halo 2 .map path.\n");
+				fprintf(stderr, "--halo2-check-map requires a Halo 2 .map, .iso or .xiso path.\n");
 				exit(SERVER_EXIT_CONFIGURATION);
 			}
 			exit(halo2_check_map(path, NULL, 0) ? EXIT_SUCCESS : SERVER_EXIT_CONFIGURATION);

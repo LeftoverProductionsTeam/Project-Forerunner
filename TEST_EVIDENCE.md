@@ -2,6 +2,12 @@
 
 ### Win64 game selection and runtime boundaries
 
+Original Xbox Halo 2 build 02.09.27.09809, 4,659,544,064-byte XISO.
+Select Game reported 15 campaign and 12 multiplayer headers. Full CLI
+inspection read all 27 scenarios and 77 BSPs, rejected a truncated image
+with exit 3, and retained independent MCC Zanzibar inspection. No disc
+program was executed.
+
 Guarded GL setup selected Halo 2 and supplied MCC Zanzibar through the
 picker callback. Read 23,131 tags and one BSP. Back and Quit completed.
 Offline reader checked Zanzibar 1/1 and Cairo Station 6/6 BSPs (10,132

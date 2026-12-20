@@ -609,6 +609,43 @@ int xiso_is_image(const char *image_path)
 	return result;
 }
 
+int xiso_visit_maps(const char *path, xiso_map_proc visit, void *context)
+{
+	struct xiso_image image;
+	struct xiso_list root = { 0 }, files = { 0 };
+	const struct xiso_entry *maps;
+	unsigned int sector, size;
+	int i, result = 0;
+	unsigned char header[SECTOR_SIZE];
+	char error[128];
+	image.error = error;
+	image.error_size = sizeof(error);
+	image.descriptor = open(path, O_RDONLY | O_LARGEFILE | O_CLOEXEC);
+	if (image.descriptor < 0)
+		return 0;
+	if (!find_volume(&image, &sector, &size) ||
+		!list_directory(&image, sector, size, "", 0, 0, &root) ||
+		!(maps = find_maps_folder(&root)) ||
+		!list_directory(&image, maps->sector, maps->size, "", 0, 0, &files))
+		goto done;
+	for (i = 0; i < files.count; i++)
+	{
+		const struct xiso_entry *entry = &files.entries[i];
+		unsigned long long offset = (unsigned long long)entry->sector * SECTOR_SIZE;
+		if (entry->directory || !name_has_ending(entry->path, ".map"))
+			continue;
+		if (entry->size < sizeof(header) || !image_read(&image, offset, header, sizeof(header)) ||
+			!visit(context, entry->path, image.partition + offset, entry->size, header))
+			goto done;
+	}
+	result = 1;
+done:
+	close(image.descriptor);
+	free(root.entries);
+	free(files.entries);
+	return result;
+}
+
 int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
 	char *error, int error_size)
 {

@@ -23,4 +23,9 @@ thread */
 int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
 	char *error, int error_size);
 
+/* Read-only map enumeration. Offsets include the disc partition. */
+typedef int (*xiso_map_proc)(void *context, const char *name, unsigned long long offset,
+	unsigned int size, const unsigned char header[2048]);
+int xiso_visit_maps(const char *path, xiso_map_proc visit, void *context);
+
 #endif

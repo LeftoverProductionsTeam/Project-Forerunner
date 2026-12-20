@@ -29,6 +29,7 @@ the shared maps open and play.)
 /* ---------- headers */
 
 #include "h2_cache.h"
+#include "../../src/xiso.h"
 
 #include "../../../third_party/zlib/zlib_prefixed.h"
 /* (the inflates whose sizes are known: libdeflate's decompressor, inflate_whole) */
@@ -104,6 +105,7 @@ struct h2_cache
 	char name[32];
 	char scenario[H2_CACHE_NAME_SIZE];
 	FILE *files[H2_RESOURCE_FILES];
+	unsigned long long disc_base;
 	unsigned long file_sizes[H2_RESOURCE_FILES];
 	boolean file_tried[H2_RESOURCE_FILES];
 
@@ -1344,7 +1346,19 @@ H2_ALIGN static struct h2_cache *mcc_open(char const *maps_directory, char const
 	return cache;
 }
 
+/* All offsets in an Xbox cache are relative to the map, even when
+   the file is a slice of a disc larger than 4 GiB. */
+static boolean level_read(struct h2_cache const *cache, unsigned long offset, void *out, unsigned long size)
+{
+	if (!cache->disc_base)
+		return file_read_at(cache->files[0], offset, out, size);
+	return offset <= cache->file_sizes[0] && size <= cache->file_sizes[0] - offset &&
+		_fseeki64(cache->files[0], cache->disc_base + offset, SEEK_SET) == 0 &&
+		fread(out, 1, size, cache->files[0]) == size;
+}
+
 H2_ALIGN static struct h2_cache *cache_open_fresh(
+	char const *disc, unsigned long long base, unsigned int bytes,
 	char const *maps_directory,
 	char const *name,
 	char *why,
@@ -1365,16 +1379,18 @@ H2_ALIGN static struct h2_cache *cache_open_fresh(
 	snprintf(cache->directory, sizeof(cache->directory), "%s", maps_directory);
 	snprintf(path, sizeof(path), "%s%s.map", maps_directory, name);
 	snprintf(cache->path, sizeof(cache->path), "%s", path);
-	cache->files[0] = fopen(path, "rb");
+	cache->files[0] = fopen(disc ? disc : path, "rb");
+	cache->disc_base = base;
 	h2_file_unbuffered(cache->files[0]);
 	cache->file_tried[0] = TRUE;
-	if (!cache->files[0] || fseek(cache->files[0], 0, SEEK_END) != 0)
+	if (!cache->files[0] || _fseeki64(cache->files[0], 0, SEEK_END) != 0 ||
+		(disc && _ftelli64(cache->files[0]) < (__int64)(base + bytes)))
 	{
 		why_set(why, why_size, "the map file cannot be opened");
 		goto failed;
 	}
-	cache->file_sizes[0] = (unsigned long)ftell(cache->files[0]);
-	if (file_read_at(cache->files[0], 0, header, 8) && read_le32(header) == H2_HEADER_SIGNATURE &&
+	cache->file_sizes[0] = disc ? bytes : (unsigned long)ftell(cache->files[0]);
+	if (!disc && level_read(cache, 0, header, 8) && read_le32(header) == H2_HEADER_SIGNATURE &&
 		read_le32(header + 4) == H2_MCC_CACHE_VERSION)
 	{
 		if (!mcc_load(cache, TRUE, why, why_size))
@@ -1394,7 +1410,7 @@ H2_ALIGN static struct h2_cache *cache_open_fresh(
 			snprintf(cache->name, sizeof(cache->name), "%s", name);
 		return cache;
 	}
-	if (!file_read_at(cache->files[0], 0, header, sizeof(header)) ||
+	if (!level_read(cache, 0, header, sizeof(header)) ||
 		read_le32(header) != H2_HEADER_SIGNATURE || read_le32(header + 4) != H2_CACHE_VERSION ||
 		read_le32(header + 0x7FC) != H2_FOOTER_SIGNATURE)
 	{
@@ -1440,9 +1456,9 @@ H2_ALIGN static struct h2_cache *cache_open_fresh(
 		why_set(why, why_size, "out of memory");
 		goto failed;
 	}
-	if (!file_read_at(cache->files[0], index_offset, cache->index, cache->index_size) ||
-		!file_read_at(cache->files[0], index_offset + cache->index_size, cache->tag_data, tag_data_size) ||
-		!file_read_at(cache->files[0], name_data, cache->names, name_bytes))
+	if (!level_read(cache, index_offset, cache->index, cache->index_size) ||
+		!level_read(cache, index_offset + cache->index_size, cache->tag_data, tag_data_size) ||
+		!level_read(cache, name_data, cache->names, name_bytes))
 	{
 		why_set(why, why_size, "the map file could not be read");
 		goto failed;
@@ -1452,7 +1468,7 @@ H2_ALIGN static struct h2_cache *cache_open_fresh(
 	{
 		unsigned char word[4];
 
-		if (!file_read_at(cache->files[0], name_offsets + 4 * i, word, 4))
+		if (!level_read(cache, name_offsets + 4 * i, word, 4))
 		{
 			why_set(why, why_size, "the map file could not be read");
 			goto failed;
@@ -1771,7 +1787,7 @@ H2_ALIGN struct h2_cache *h2_cache_open(
 		return kept.cache;
 	}
 	started = system_milliseconds();
-	cache = cache_open_fresh(maps_directory, name, why, why_size);
+	cache = cache_open_fresh(NULL, 0, 0, maps_directory, name, why, why_size);
 	/* (test builds: HALO_H2_TAG_DUMP, the tag fields this port reads
 	written for h2ekref's verify.py; nothing in release builds) */
 
@@ -1803,7 +1819,7 @@ H2_ALIGN struct h2_cache *h2_cache_open_own(
 	char *why,
 	long why_size)
 {
-	return cache_open_fresh(maps_directory, name, why, why_size);
+	return cache_open_fresh(NULL, 0, 0, maps_directory, name, why, why_size);
 }
 
 H2_ALIGN void h2_cache_close(
@@ -2156,7 +2172,7 @@ H2_ALIGN boolean h2_cache_structure_load(
 		why_set(why, why_size, "out of memory");
 		return FALSE;
 	}
-	if (!file_read_at(cache->files[0], offset, cache->bsp, size) ||
+	if (!level_read(cache, offset, cache->bsp, size) ||
 		read_le32(cache->bsp + 12) != H2_SBSP_SIGNATURE)
 	{
 		free(cache->bsp);
@@ -2381,7 +2397,7 @@ H2_ALIGN boolean h2_cache_resource_read(
 	if (!file || offset > cache->file_sizes[selector] || size > cache->file_sizes[selector] - offset)
 		return FALSE;
 
-	return file_read_at(file, offset, out, size);
+	return selector == 0 ? level_read(cache, offset, out, size) : file_read_at(file, offset, out, size);
 }
 
 H2_ALIGN void const *h2_cache_file_bytes(
@@ -2406,7 +2422,7 @@ H2_ALIGN void const *h2_cache_file_bytes(
 		cache->file_bytes = grown;
 		cache->file_bytes_size = size;
 	}
-	return file_read_at(cache->files[0], offset, cache->file_bytes, size) ? cache->file_bytes : NULL;
+	return level_read(cache, offset, cache->file_bytes, size) ? cache->file_bytes : NULL;
 }
 
 H2_ALIGN boolean h2_cache_is_mcc(
@@ -2987,7 +3003,7 @@ H2_ALIGN boolean h2_cache_string(
 
 		if (index >= cache->xbox_string_count || !cache->files[0] ||
 			cache->xbox_string_offsets > cache->file_sizes[0] - 4 * index - 4 ||
-			!file_read_at(cache->files[0], cache->xbox_string_offsets + 4 * index, word, 4))
+			!level_read(cache, cache->xbox_string_offsets + 4 * index, word, 4))
 		{
 			return FALSE;
 		}
@@ -2997,7 +3013,7 @@ H2_ALIGN boolean h2_cache_string(
 		n = cache->xbox_string_size - at < (unsigned long)out_size - 1 ? cache->xbox_string_size - at : (unsigned long)out_size - 1;
 		if (n > cache->file_sizes[0] - cache->xbox_string_data - at)
 			n = cache->file_sizes[0] - cache->xbox_string_data - at;
-		if (!file_read_at(cache->files[0], cache->xbox_string_data + at, (unsigned char *)out, n))
+		if (!level_read(cache, cache->xbox_string_data + at, (unsigned char *)out, n))
 			return FALSE;
 		out[n] = 0;
 		return out[0] != 0;
@@ -3066,7 +3082,7 @@ H2_ALIGN boolean h2_cache_localized_string(
 		data = read_le32(pack + 12);
 		if ((unsigned long)index >= count || !cache->files[0] || offsets > cache->file_sizes[0] ||
 			8 * (unsigned long)index + 8 > cache->file_sizes[0] - offsets ||
-			!file_read_at(cache->files[0], offsets + 8 * (unsigned long)index, entry, 8))
+			!level_read(cache, offsets + 8 * (unsigned long)index, entry, 8))
 		{
 			return FALSE;
 		}
@@ -3078,7 +3094,7 @@ H2_ALIGN boolean h2_cache_localized_string(
 		n = size - at < (unsigned long)out_size - 1 ? size - at : (unsigned long)out_size - 1;
 		if (n > cache->file_sizes[0] - data - at)
 			n = cache->file_sizes[0] - data - at;
-		if (!file_read_at(cache->files[0], data + at, (unsigned char *)out, n))
+		if (!level_read(cache, data + at, (unsigned char *)out, n))
 			return FALSE;
 		out[n] = 0;
 		return out[0] != 0;
@@ -3470,36 +3486,11 @@ H2_ALIGN boolean h2_cache_tag_replace(
 
 /* Read-only PC check before a map is handed to the level builder. Do not
    admit these to Halo CE's cache loader, even for another version 13 file. */
-int halo2_check_map(char const *path, char *summary, size_t capacity)
+static int inspect_level(struct h2_cache *cache, char const *path, char *summary, size_t capacity)
 {
-	char directory[H2_CACHE_NAME_SIZE], name[H2_CACHE_NAME_SIZE], why[H2_CACHE_WHY_SIZE] = "";
-	struct h2_cache *cache;
 	struct h2_cache_tag scenario;
 	long i, count;
-	size_t cut = strlen(path), length = cut;
-
-	while (cut && path[cut-1] != '/' && path[cut-1] != '\\')
-		--cut;
-	if (length >= sizeof(directory) || length <= cut + 4 || _stricmp(path + length - 4, ".map"))
-	{
-		fprintf(stderr, "Specify a Halo 2 .map file with a path under %d characters.\n", H2_CACHE_NAME_SIZE);
-		return 0;
-	}
-	if (!h2_cache_file_is_halo2(path))
-	{
-		fprintf(stderr, "Cannot read a Halo 2 Xbox or MCC header from %s.\n", path);
-		return 0;
-	}
-	memcpy(directory, path, cut);
-	directory[cut] = 0;
-	memcpy(name, path + cut, length - cut - 4);
-	name[length - cut - 4] = 0;
-	cache = h2_cache_open_own(directory, name, why, sizeof(why));
-	if (!cache)
-	{
-		fprintf(stderr, "Halo 2 cache could not open %s. %s\n", path, why);
-		return 0;
-	}
+	char why[H2_CACHE_WHY_SIZE] = "";
 	count = h2_cache_structure_count(cache);
 	if (!h2_cache_tag_get(cache, h2_cache_scenario_tag(cache), &scenario) ||
 		scenario.group_tag != 'scnr' || count <= 0 || count > 32)
@@ -3530,4 +3521,84 @@ int halo2_check_map(char const *path, char *summary, size_t capacity)
 	}
 	h2_cache_close(cache);
 	return i == count;
+}
+
+struct disc_check
+{
+	char const *path;
+	int full, solo, multi;
+};
+
+static int disc_map(void *context, char const *name, unsigned long long offset,
+	unsigned int bytes, unsigned char const header[2048])
+{
+	struct disc_check *check = context;
+	struct h2_cache *cache;
+	char why[H2_CACHE_WHY_SIZE] = "";
+	char const *scenario = (char const *)header + 0x1bc;
+	if (read_le32(header) != H2_HEADER_SIGNATURE || read_le32(header + 4) != H2_CACHE_VERSION ||
+		read_le32(header + 0x7fc) != H2_FOOTER_SIGNATURE || !offset)
+		return 0;
+	if (!_strnicmp(scenario, "scenarios\\solo\\", 15))
+		check->solo++;
+	else if (!_strnicmp(scenario, "scenarios\\multi\\", 16))
+		check->multi++;
+	else
+		return 1;
+	if (!check->full)
+		return 1;
+	cache = cache_open_fresh(check->path, offset, bytes, "", name, why, sizeof(why));
+	if (!cache)
+	{
+		fprintf(stderr, "Halo 2 disc map %s failed. %s\n", name, why);
+		return 0;
+	}
+	return inspect_level(cache, name, NULL, 0);
+}
+
+int halo2_check_map(char const *path, char *summary, size_t capacity)
+{
+	char directory[H2_CACHE_NAME_SIZE], name[H2_CACHE_NAME_SIZE], why[H2_CACHE_WHY_SIZE] = "";
+	struct h2_cache *cache;
+	size_t cut = strlen(path), length = cut;
+
+	if (length >= 4 && (!_stricmp(path + length - 4, ".iso") ||
+		(length >= 5 && !_stricmp(path + length - 5, ".xiso"))))
+	{
+		struct disc_check check = { path, summary == NULL, 0, 0 };
+		if (!xiso_visit_maps(path, disc_map, &check) || !(check.solo + check.multi))
+		{
+			fprintf(stderr, "Cannot read a Halo 2 Xbox disc with campaign or multiplayer levels.\n");
+			return 0;
+		}
+		if (summary)
+			snprintf(summary, capacity, "Original Xbox disc\n%d campaign and %d multiplayer map headers.\nInspection only. Halo 2 gameplay is unavailable.",
+				check.solo, check.multi);
+		else
+			printf("Halo 2 Xbox disc | %d campaign | %d multiplayer\n", check.solo, check.multi);
+		return 1;
+	}
+	while (cut && path[cut-1] != '/' && path[cut-1] != '\\')
+		--cut;
+	if (length >= sizeof(directory) || length <= cut + 4 || _stricmp(path + length - 4, ".map"))
+	{
+		fprintf(stderr, "Specify a Halo 2 .map file with a path under %d characters.\n", H2_CACHE_NAME_SIZE);
+		return 0;
+	}
+	if (!h2_cache_file_is_halo2(path))
+	{
+		fprintf(stderr, "Cannot read a Halo 2 Xbox or MCC header from %s.\n", path);
+		return 0;
+	}
+	memcpy(directory, path, cut);
+	directory[cut] = 0;
+	memcpy(name, path + cut, length - cut - 4);
+	name[length - cut - 4] = 0;
+	cache = h2_cache_open_own(directory, name, why, sizeof(why));
+	if (!cache)
+	{
+		fprintf(stderr, "Halo 2 cache could not open %s. %s\n", path, why);
+		return 0;
+	}
+	return inspect_level(cache, path, summary, capacity);
 }

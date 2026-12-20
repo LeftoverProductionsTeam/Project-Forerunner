@@ -2548,9 +2548,9 @@ static void choose(int purpose)
 #ifdef _WIN64
 	if (purpose == _action_inspect_halo2)
 	{
-		static const SDL_DialogFileFilter filters[] = { { "Halo 2 maps", "map" } };
+		static const SDL_DialogFileFilter filters[] = { { "Halo 2 maps or Xbox disc images", "map;iso;xiso" } };
 		snprintf(launcher.dialog_title, sizeof(launcher.dialog_title), "HALO 2");
-		snprintf(launcher.dialog_text, sizeof(launcher.dialog_text), "Select an Xbox or MCC Halo 2 map to inspect.");
+		snprintf(launcher.dialog_text, sizeof(launcher.dialog_text), "Choose a Halo 2 Xbox disc image or an Xbox or MCC map.");
 		if (!launcher.script[0])
 			SDL_ShowOpenFileDialog(chosen, current_chooser(), platform_sdl_window(), filters, 1, NULL, false);
 		return;
@@ -3654,7 +3654,7 @@ static void poll_work(void)
 				message("HALO 2", COLOR_WHITE, summary);
 			}
 			else
-				message("HALO 2", COLOR_AMBER, "Choose a Halo 2 Xbox or MCC level with its matching shared files.");
+				message("HALO 2", COLOR_AMBER, "Choose a Halo 2 Xbox disc image or a level with its matching shared files.");
 			return;
 		}
 #endif

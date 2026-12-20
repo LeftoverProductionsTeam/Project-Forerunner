@@ -12,6 +12,10 @@ enhancements and Delta contracts. Never choose a compiler by version 13 alone.
 
 Use `forerunner.exe --halo2-check-map "<full map path>"` for an offline
 Xbox or MCC Halo 2 scenario and BSP check with adjacent shared files.
+The same argument accepts an original Xbox .iso or .xiso image. In that
+case the CLI checks campaign and multiplayer scenarios and BSPs directly
+in the image. The menu picker counts level headers only. Neither path
+extracts assets, mounts a volume or executes the disc's program.
 Exit 0 means the structures were read. Exit 3 indicates missing or incompatible
 data. Neither outcome authorizes compilation, playtest, editing or networking.
 Selecting Halo 2 in the Win64 picker inspects metadata only, without importing
