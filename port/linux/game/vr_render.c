@@ -3251,7 +3251,7 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 		stereo.grip_neutral = FALSE;
 		stereo.grip_switch = cycle;
 	}
-	boolean press = cycle && !stereo.grip_switch && swap && stereo.grip_down;
+	boolean press = cycle && !stereo.grip_switch && swap && stereo.grip_held;
 	stereo.grip_switch = cycle;
 	if (squeeze <= .30f)
 	{
@@ -3265,8 +3265,8 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 		stereo.grip_held = !toggle || !stereo.grip_held;
 	}
 	/* Off-hand + Switch belongs to pairing. A drop requires a separate
-	 * Switch edge with the weapon grip already down and trigger released. */
-	if (press && stereo.grip_held && stereo.grip_down && frame.hand[1-hand].squeeze <= .3f &&
+	 * Switch edge with the weapon already held and trigger released. */
+	if (press && stereo.grip_held && frame.hand[1-hand].squeeze <= .3f &&
 		!stereo.paired && !stereo.support_held && !stereo.reload_held && !stereo.reload_ejected &&
 		!stereo.reload_pending && !stereo.reload_button_wait && !stereo.rack_wait &&
 		frame.hand[hand].trigger >= 0.f && frame.hand[hand].trigger <= .05f && frame.hand[hand].aim.valid)

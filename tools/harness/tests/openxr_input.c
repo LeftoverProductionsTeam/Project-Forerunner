@@ -2001,6 +2001,11 @@ int main(int argc, char **argv)
   }
   input.hand[1].squeeze=.95f;
   vr_render_equipment(0,42,TRUE,FALSE);
+  if(toggle){
+   input.hand[1].squeeze=0;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(!stereo.grip_down&&!vr_render_stowed(42),"toggle requires a continued squeeze");
+  }
   input.hand[0].buttons=_vr_button_secondary;
   input.hand[1].aim.valid=TRUE;
   input.hand[1].aim.orientation[3]=1.f;
