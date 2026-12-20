@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Installed guest plasma rifle regression
+
+Windows x64 Latest 6fc19f9f20, both executable names SHA-256
+42a567423692f988083f1d73c6888484f68c1d7633ca66110e26e104d2a16702.
+MegaWorld and restored forest rendered update checks advanced. Previous
+halo.exe, config.toml and remix.dll unchanged. Two isolated local peers
+on Battle Creek. Guest selected a stock plasma rifle and placed a copy
+at the red base. Both logged item 38 (20.18,18.28,-0.20) tick 2640.
+Host saved HMV, guest removed copy, stock weapon remained visible.
+Host loaded saved layout and guest saw the copy restored. Both logged
+38 (20.16,18.28,-0.20) tick 3480. These are settled item coordinates,
+not bit-identical save/load transforms. Peak desktop VRAM delta 423 MiB.
+Private HMV 185 bytes 704bb6b84ef8306eef304cb0c991b813fe120ed4ec9e56d255c6466bc78cf878.
+Stage cleaned. This covers the item type refused before the fix on
+the opposite side of the map. Independent-machine acceptance remains open.
+
 ## Battle Creek cooperative Forge guest editing
 
 Windows x64 private build 33df68854e761578bae06a6f890eff3599cd89c432a37df5ee90ec1f22621a7b.
