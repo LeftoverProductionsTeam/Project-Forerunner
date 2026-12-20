@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## VR barrel effects in co-op
+
+Installed Windows x64 c89bedea21. Both executable names match SHA-256
+c11ff019880efcd577c5840c436f0fc74206e2ec187093d7b1438c2eb2afc33f.
+The rendered updater checks advanced simulation and exited cleanly on
+c0837526 / 3ebc17a6 (30.89 s) and 941c55ae / 10ff8461 (30.78 s).
+Peak desktop VRAM change was 200 MiB. Config, Previous executable and
+remix.dll hashes matched. The updater checks are separate from the LAN run.
+
+A temporary instrumented build from the same source used native A30 co-op
+on loopback, OpenGL 640x480, 30 fps cap, seeds 7 and 13. Scripted guest
+poses and held grip replaced physical input. Both peers reached tick 750.
+Host fired eight paired pistol shots. The guest received eight confirmations
+and generated 32 flash emitters, with sprite placement and muzzle lights
+on all eight shots. The first host flash was culled by native visibility.
+The other seven emitted at the projectile origin to logged precision.
+All eight host lights followed the gun. The measured intervals include
+player movement between emission and rendering. Peak VRAM change was
+300 MiB. The diagnostic executable and simulated input are not installed.
+
+Focused input and regional effects checks covered both hands, ownership,
+stowing and filtering out damage, object creation and deterministic
+effects from client replay. The prior reticle distance checks below still
+apply. Physical stereo alignment and two-headset play remain unverified.
+
 ## Tracked primary muzzle and binocular distance checks
 
 Win64 b73809af63 installed. Both executable names have SHA-256
