@@ -444,6 +444,19 @@ static void print_spark_authoring(void)
 	server_json_object_end(&json);
 #endif
 	server_json_object_begin(&json, "firefight_host");
+#if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	server_json_object_begin(&json, "airlift");
+	server_json_string(&json, "requires", SPARK_FIREFIGHT_AIRLIFT);
+	server_json_string(&json, "menu", "Firefight > Enemy Settings > Airlift");
+	server_json_string(&json, "setting", "network.firefight_require_airlift");
+	server_json_string(&json, "policy", "Co-op host, Runtime Waves only. Auto (false, default) allows ground arrival if no craft is named. Required (true) needs a route for each faction that can spawn, including leaders. Scripted waves retain control.");
+	server_json_string(&json, "unsc", "ff_pelican");
+	server_json_string(&json, "covenant", "ff_spirit");
+	server_json_string(&json, "placement", "Dedicated not-initially-placed hover-capable vehicle with compatible passenger seats. Crew seats do not count.");
+	server_json_string(&json, "recordings", "Unique native <vehicle>_in and <vehicle>_out recordings. End inbound airborne with up.k >= 0.95 and safe exit clearance. End outbound out of sight.");
+	server_json_string(&json, "flood", "Ground spawn at least four world units from each living player. Blocked placements retry without consuming quota.");
+	server_json_object_end(&json);
+#endif
 	server_json_string(&json, "objectives_require", SPARK_FIREFIGHT_OBJECTIVES);
 	server_json_string(&json, "objectives_scope", "Campaign cache on co-op host with Runtime Waves enabled. Script-owned waves retain control. Use unique optional device groups initialized to 0.");
 	server_json_string(&json, "inputs", "gs_ff_generator_lost >=0.5 ends the defense in defeat. gs_ff_hold >=0.5 delays the next wave start.");
@@ -454,7 +467,7 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "scripted_extras", "Default false preserves authored wave counts. True applies co-op Extra Enemies. Neither enables director spawning on scripted rounds.");
 	server_json_string(&json, "waves", "wave_limit 0 endless or 1-999 (3), waves_per_round and rounds_per_set 0-32 (0 off)");
 	server_json_string(&json, "population", "initial_enemies 1-32 (2), wave_growth 0-32 (0), active_limit 1-32 (32), spawn_interval 0-60 seconds (0). Carrier children share 32 slots and may exceed active_limit.");
-	server_json_string(&json, "selection", "mix 0 default, 1 mixed, 2 Covenant, 3 Flood, 4 Grunts, 5 Elites, 6 Jackals, 7 Hunters. Hostile actors within 20 units only. leader_every 0-999 (0 off) uses available Hunters or Elites.");
+	server_json_string(&json, "selection", "mix 0 default, 1 mixed, 2 Covenant, 3 Flood, 4 Grunts, 5 Elites, 6 Jackals, 7 Hunters, 8 hostile UNSC. Hostile actors within 20 units only. leader_every 0-999 (0 off) uses available Hunters or Elites.");
 	server_json_string(&json, "placement", "origin 0 default, 1 per variant, 2 farthest. Explicit actor and optional spawn_encounter override local selection.");
 	server_json_string(&json, "team", "points_per_kill 0-10000 (100), lives 0-99 (7), resupply and gear false by default");
 	server_json_object_end(&json);

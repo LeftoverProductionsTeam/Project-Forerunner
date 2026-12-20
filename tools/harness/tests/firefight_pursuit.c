@@ -108,7 +108,6 @@ static struct player_datum *player_try_and_get(long player) {
  for(int i=0;i<2;i++)if(player==owners[i])return &players[i];return NULL;
 }
 static void object_set_garbage(long unit,boolean value) {garbage_unit=unit;garbage_value=value;if(value)garbage_releases++;}
-static boolean firefight_drop_update(long now){return TRUE;}
 static boolean block_spawn;
 static long firefight_spawn(short n) {if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
 static int riders,hover,playing,departed,unloaded,deleted;
@@ -389,6 +388,28 @@ static void test_progression(void)
 
 int main(int argc,char **argv) {
  definitions[1].unit.seats=(struct tag_block){3,seats};
+ if(argc==2&&!strcmp(argv[1],"flight-recovery")){
+  struct firefight_drop *d=&firefight.drop[1];
+  CHECK(firefight_bind_groups(),"fixture group bindings");
+  firefight.enabled=TRUE;firefight.phase=2;firefight.wave=1;
+  firefight.unit_count=1;firefight.units[0]=handles[0];firefight.active_limit=2;
+  firefight.queued=1;firefight.wipe_deadline=NONE;
+  *d=(struct firefight_drop){.phase=ff_inbound,.ship=0x20000,.outbound=4,.deadline=130};
+  self.object.up.k=1;units[0].object.parent_object_index=d->ship;
+  units[0].unit.player_index=NONE;riders=1;hover=1;clock_tick=100;
+  firefight_update();
+  CHECK(unloaded==1&&d->phase==ff_unloading&&firefight.queued==1,"respawn wait stalled arrival or dispatched more actors");
+  riders=0;units[0].object.parent_object_index=NONE;clock_tick++;
+  firefight_update();
+  CHECK(departed&&d->phase==ff_outbound&&!hover,"respawn wait stalled departure");
+  clock_tick+=120;playing=0;
+  firefight_update();
+  CHECK(deleted==1&&!d->phase&&firefight.phase==2&&firefight.queued==1,"respawn wait lost aircraft cleanup or advanced wave");
+  firefight.wipe_deadline=0;clock_tick++;
+  firefight_update();
+  CHECK(!firefight.queued&&firefight.unit_count==2&&deleted==1,"recovery did not resume queued dispatch once");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"flight-selection")){
   firefight.team=_game_team_flood;firefight.require_airlift=TRUE;
   firefight.source_count=2;firefight.initial_enemies=1;firefight.wave_limit=2;

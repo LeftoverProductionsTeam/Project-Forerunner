@@ -1253,12 +1253,25 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 static boolean firefight_drop_update(long now)
 {
 	short i;
-	for (i = 0; i < 2; i++)
-		if (!firefight_drop_tick(&firefight.drop[i], now))
+	for (i = 0; i < NUMBEROF(firefight.drop); i++)
+	{
+		struct firefight_drop *drop = &firefight.drop[i];
+		short before = drop->phase;
+		if (!before) continue;
+		if (!firefight_drop_tick(drop, now))
 		{
-			platform_log("firefight: %s transfer failed in phase %d", i ? "Spirit" : "Pelican", firefight.drop[i].phase);
+			platform_log("firefight: %s transfer failed in phase %d", i ? "Spirit" : "Pelican", drop->phase);
+			firefight.phase = 4;
+			firefight.deadline = now + 5 * TICKS_PER_SECOND;
+			firefight_notice("Firefight: check flight path, hover and passenger seats");
 			return FALSE;
 		}
+		if (drop->phase != before)
+			platform_log("firefight: %s %08lx %s tick=%ld wave=%ld", i ? "Spirit" : "Pelican",
+				(unsigned long)drop->ship, drop->phase == ff_inbound ? "inbound" :
+				drop->phase == ff_unloading ? "unloading" : drop->phase == ff_outbound ? "outbound" : "removed",
+				now, firefight.wave);
+	}
 	return TRUE;
 }
 
@@ -1722,7 +1735,12 @@ static void firefight_update(void)
 	while nobody can act. Recovery or a paid respawn clears this wait;
 	actual elimination retains its separate defeat grace. */
 	if (firefight.phase < 4 && firefight.wipe_deadline)
+	{
+		/* Native recordings and seat animations keep running while the
+		 * team recovers. Service existing flights without dispatching more. */
+		if (firefight.phase == 2) firefight_drop_update(now);
 		return;
+	}
 	if (firefight.phase == 1 && now >= firefight.deadline && !firefight_input(ff_hold))
 	{
 		short count = firefight_population(firefight.wave);
@@ -1780,13 +1798,7 @@ static void firefight_update(void)
 		{
 			if (!firefight_dispatch(now, (short)(firefight.unit_count - dead))) return;
 		}
-		if (!firefight_drop_update(now))
-		{
-			firefight.phase = 4;
-			firefight.deadline = now + 5 * TICKS_PER_SECOND;
-			firefight_notice("Firefight: check flight path, hover and passenger seats");
-			return;
-		}
+		if (!firefight_drop_update(now)) return;
 		if (!firefight.queued && dead == firefight.unit_count && !firefight.drop[0].phase && !firefight.drop[1].phase)
 		{
 			long clear_seconds = firefight_wave_clear_seconds();

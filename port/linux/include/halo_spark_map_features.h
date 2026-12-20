@@ -7,6 +7,7 @@
 #define SPARK_INFECTION_OBJECTIVES "mode.infection_objectives.v1"
 #define SPARK_SURVIVAL_SCORE "mode.survival_score.v1"
 #define SPARK_CONQUEST_AWARDS "mode.conquest_awards.v1"
+#define SPARK_FIREFIGHT_AIRLIFT "campaign.firefight_airlift.v1"
 #define SPARK_FIREFIGHT_OBJECTIVES "campaign.firefight_objectives.v1"
 #define SPARK_CONQUEST_LOCKS "mode.conquest_locks.v1"
 #define SPARK_CONQUEST_PROGRESS "mode.conquest_progress.v1"
@@ -26,6 +27,7 @@ static struct
 	{ SPARK_SURVIVAL_SCORE, 0, 0 },
 	{ SPARK_INFECTION_OBJECTIVES, 0, 0 },
 	{ SPARK_FIREFIGHT_OBJECTIVES, 0, 1 },
+	{ SPARK_FIREFIGHT_AIRLIFT, 0, 1 },
 #endif
 	{ "extraction.squad_objectives.v1", 1, 0 },
 	{ "extraction.squad_begin.v1", 1, 0 },

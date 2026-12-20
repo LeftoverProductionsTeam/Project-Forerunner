@@ -153,7 +153,12 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
     for key in ("extractionSupplySchemaVersion", "extractionSupply", "extractionSupplyOffers"):
         sidecar.write_text(json.dumps(dict(mode, **{key: 1})))
         check(3, "Fixed supply catalog")
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["campaign.firefight_airlift.v1"])))
+    check(3, "native requirement")
     mode.update(mode="campaign", runtimeSettings={})
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["campaign.firefight_airlift.v1",
+                                                                  "campaign.firefight_objectives.v1"])))
+    check(0)
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["mode.survival_score.v1"])))
     check(3, "Survival scoring requires multiplayer Slayer")
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["campaign.firefight_objectives.v1"])))
@@ -303,6 +308,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert catalog["custom_mode"]["infection_objectives"]["requires"] == "mode.infection_objectives.v1"
     assert catalog["custom_mode"]["survival_score"]["requires"] == "mode.survival_score.v1"
     assert catalog["firefight_host"]["objectives_require"] == "campaign.firefight_objectives.v1"
+    host = catalog["firefight_host"]
+    assert "8 hostile UNSC" in host["selection"]
+    airlift = host["airlift"]
+    assert airlift["requires"] == "campaign.firefight_airlift.v1"
+    assert requirements[airlift["requires"]]["scope"] == "campaign"
+    assert airlift["setting"] == "network.firefight_require_airlift"
+    assert (airlift["unsc"], airlift["covenant"]) == ("ff_pelican", "ff_spirit")
     assert requirements[outputs["lock_requires"]]["scope"] == "multiplayer"
     assert "gs_hill_<id>_locked" in outputs["lock_input"]
     assert "gs_hill_<id>_blue_progress" in outputs["progress_groups"]
