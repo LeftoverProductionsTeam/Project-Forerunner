@@ -16,7 +16,7 @@ static char const *aim_mode="controller",*dominant="right",*swap_sticks="auto",*
 static BOOL openxr_layout_known,openxr_layout_wait;
 static int openxr_layout_weapon,openxr_layout_turn,openxr_layout_grab,openxr_layout_support;
 static unsigned int openxr_layout_reference;
-static float standing_trim;
+static float standing_trim,floor_trim;
 static BOOL rack_enabled,grab_enabled,world_enabled,support_enabled,holsters_enabled,crouch_enabled,reload_enabled;
 static BOOL melee_enabled,exchange,toggle,gestures,openxr_swap_armed,blocked;
 static char const *movement="head",*melee_hand="dominant";
@@ -181,7 +181,13 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL paired,pair_armed,pair_release, pair_reload,pair_grip_neutral;
  long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim,pair_grip_offset;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
- int support_hand;real support_weight;real_vector3d support_line;
+ int support_hand;boolean muzzle_valid;
+	long muzzle_unit, muzzle_weapon, muzzle_tick;
+	unsigned int muzzle_reference;
+	int muzzle_hand;
+	real_vector3d muzzle_offset, muzzle_aim;
+	boolean support_sidearm;
+	real support_weight;real_vector3d support_line;
  BOOL support_grip_valid;long support_grip_weapon,support_grip_unit,support_grip_tick;
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
@@ -263,6 +269,7 @@ static double config_real(char const *name){
  if(!strcmp(name,"vr.pistol_forward"))return offset_test;
  if(!strcmp(name,"vr.pistol_up"))return -offset_test;
  if(!strcmp(name,"vr.pistol_right"))return 2*offset_test;
+ if(!strcmp(name,"vr.floor_trim"))return floor_trim;
  if(!strcmp(name,"vr.standing_trim"))return standing_trim;
  if(!strcmp(name,"vr.crouch_drop"))return crouch_drop;
  if(!strcmp(name,"vr.hand_move_angle"))return hand_move_angle;
@@ -1031,6 +1038,37 @@ int main(int argc, char **argv)
  if(!strncmp(case_name,"walk-",5)) return check_walking_direction(case_name+5);
  if(!strcmp(case_name,"pose-support-right")) return check_support_pose(1);
  if(!strcmp(case_name,"pose-support-left")) return check_support_pose(0);
+ if(!strcmp(case_name,"tracked-muzzle")) {
+  real_point3d tip={.24f,.04f,.1f},start={0};
+  real_vector3d aim={0};
+  unit.object.parent_object_index=NONE;unit.unit.current_weapon_index=0;
+  unit.unit.weapon_object_indices[0]=88;
+  stereo.aim_unit=42;stereo.eye=0;stereo.aim_synced=TRUE;
+  stereo.weapon_camera_valid=stereo.weapon_tracking_required=TRUE;
+  stereo.weapon_camera.forward=(real_vector3d){0,1,0};
+  vr_render_muzzle(88,&tip);
+  CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.0001f&&aim.j==1.f,"shot missed barrel");
+  stereo.eye=1;vr_render_muzzle(88,NULL);
+  unit.object.position.x=.03f;now++;
+  CHECK(vr_render_primary_ray(88,42,&start,&aim)&&fabsf(start.x-.27f)<.0001f,"moving carrier or second eye drift");
+  blocked=TRUE;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim)&&!global_current_collision_user_depth,"shot through cover or unbalanced collision stack");
+  blocked=FALSE;
+  CHECK(!vr_render_primary_ray(89,42,&start,&aim)&&!vr_render_primary_ray(88,43,&start,&aim),"muzzle crossed owners");
+  unit.unit.weapon_object_indices[0]=89;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"swapped weapon kept muzzle");
+  unit.unit.weapon_object_indices[0]=88;
+  connection=_game_connection_network_client;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"client bypassed host");
+  connection=_game_connection_local;
+  stereo.reference_serial++;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"old tracking reference");
+  stereo.reference_serial--;now+=2;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"stale muzzle after missing frames");
+  stereo.eye=0;tip.x=5;vr_render_muzzle(88,&tip);
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"impossible reach");
+  return 0;
+ }
  if(!strcmp(case_name,"weapon-visibility")) {
   stereo.cinematic=TRUE;
   CHECK(!vr_render_weapon_visible(),"cinematic draws a native viewmodel");
@@ -1843,6 +1881,7 @@ int main(int argc, char **argv)
  if(!strcmp(case_name,"leg-fit")) {
   real_point3d waist={1.4f,2.6f,.4f},a={1.97f,3.04f,.35f},b={2.03f,2.96f,.35f},centre={2,3,.35f},p,q;
   real_vector3d body={1,0,0};
+  real_point3d neck={2.04f,3.03f,.52f};
   real_matrix4x3 pose;
   stereo.active=TRUE;
   for(int eye=0;eye<2;eye++){
@@ -1852,16 +1891,16 @@ int main(int argc, char **argv)
    camera->position=(real_point3d){eye?5.01f:4.99f,7,.6f};
   }
   for(stereo.eye=0;stereo.eye<2;stereo.eye++){
-   CHECK(vr_render_leg_frame(42,&waist,&body,&a,&b,&pose),"no tracking");
+   CHECK(vr_render_leg_frame(42,&waist,&body,&a,&b,&neck,&pose),"no tracking");
    matrix4x3_transform_point(&pose,&centre,&p);
-   CHECK(fabsf(p.x-5)<.0001f&&fabsf(p.y-6.96f)<.0001f&&p.z==centre.z,"hip centre or height changed");
+   CHECK(fabsf(p.x-5)<.0001f&&fabsf(p.y-6.91f+.1f/METRES_PER_WORLD_UNIT)<.0001f&&p.z==centre.z,"hip centre or height changed");
    matrix4x3_transform_point(&pose,&a,&p);matrix4x3_transform_point(&pose,&b,&q);
    CHECK(p.x<q.x&&fabsf(p.y-q.y)<.0001f,"legs twisted");
-   CHECK(vr_render_leg_frame(42,&waist,&body,NULL,NULL,&pose),"custom rig fallback");
+   CHECK(vr_render_leg_frame(42,&waist,&body,NULL,NULL,NULL,&pose),"custom rig fallback");
    height_mode="real_size";stereo.height_locked=stereo.floor_space=TRUE;stereo.origin[1]=1.04f;
-   CHECK(vr_render_leg_frame(42,&waist,&body,&a,&b,&pose),"scaled leg frame");
+   CHECK(vr_render_leg_frame(42,&waist,&body,&a,&b,NULL,&pose),"scaled leg frame");
    matrix4x3_transform_point(&pose,&centre,&p);
-   CHECK(fabsf(p.y-7+.04f*1.04f/(.62f*METRES_PER_WORLD_UNIT))<.0001f&&p.z==centre.z,"short hip placement");
+   CHECK(fabsf(p.y-7+(.04f+.1f/METRES_PER_WORLD_UNIT)*1.04f/(.62f*METRES_PER_WORLD_UNIT))<.0001f&&p.z==centre.z,"short hip placement");
    height_mode="standing";
   }
   return 0;
@@ -1901,6 +1940,11 @@ int main(int argc, char **argv)
    struct render_camera view={0};struct render_frustum lens={-12};
    view.window_bounds.x1=640;view.window_bounds.y1=480;
    stereo.active=TRUE;stereo.eye=0;unit.unit.player_index=1;unit.object.parent_object_index=NONE;
+   CHECK(reticle_distance_scale(.25f)>reticle_distance_scale(1.f)&&
+    reticle_distance_scale(1.f)>reticle_distance_scale(2.f)&&
+    reticle_distance_scale(2.f)>reticle_distance_scale(20.f)&&
+    reticle_distance_scale(20.f)>reticle_distance_scale(100.f)&&
+    reticle_distance_scale(100.f)>.30f,"reticle distance curve flat or unreadable");
    stereo.reticle_range=20.f;
    vr_render_reticle_begin(0,88,&view,&lens);
    CHECK(stereo.reticle_scale<1.0f&&stereo.reticle_scale>.5f,"distant reticle did not shrink");
@@ -2340,9 +2384,15 @@ int main(int argc, char **argv)
   CHECK(!stereo.support_held&&!stereo.support_weight,"unavailable state retained two-handed aim");
   if(!strcmp(case_name+8,"one-handed")) {
    static char const *names[]={"weapons\\pistol\\pistol","weapons\\needler\\needler","weapons\\flag\\flag","weapons\\ball\\ball"};
-   input.hand[offhand].grip.position[0]=.08f;input.hand[offhand].grip.position[2]=-.11f;
+   input.hand[offhand].grip.position[0]=.16f;input.hand[offhand].grip.position[2]=.13f;
    for(i=0;i<4;i++){held_name=names[i];input.hand[offhand].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);
-    input.hand[offhand].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);CHECK((stereo.support_weight>0)==(i<2),"sidearm brace or objective exclusion");}
+    input.hand[offhand].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);CHECK((stereo.support_weight>0)==(i<2),"sidearm brace or objective exclusion");
+    if (i==0) {
+     for(int k=0;k<6;k++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
+     prepare_weapon_camera(&base,&input);
+     real gap=distance3d(&stereo.scope_hand,&stereo.support_pose.position)*METRES_PER_WORLD_UNIT;
+     CHECK(stereo.support_pose_valid&&gap>.07f&&gap<.09f,"pistol palm did not cup the gun hand");
+    }}
   }
   input.hand[offhand].grip.valid=TRUE;input.hand[offhand].grip.position[0]=.1f;
   input.hand[offhand].grip.position[2]=-.4f;
@@ -2898,6 +2948,13 @@ int main(int argc, char **argv)
   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
   CHECK(fabsf(tracked_eye_lift(42)-.04f/METRES_PER_WORLD_UNIT)<.0001f,"standing trim ignored");
   input.floor_space=TRUE;
+  for(int cm=-10;cm<=10;cm++){
+   floor_trim=cm*.01f;
+   float eye=tracked_eye_lift(42);
+   CHECK(fabsf(eye*METRES_PER_WORLD_UNIT-standing_trim)<.0001f,"floor moved visor");
+   CHECK(fabsf((.62f+eye+controller_floor_delta(42,&input,floor_trim))*METRES_PER_WORLD_UNIT-1.6f+floor_trim)<.0001f,"controller missed adjusted floor");
+  }
+  floor_trim=0;
   for(int cm=-20;cm<=60;cm+=5){
    standing_trim=cm*.01f;
    float eye=tracked_eye_lift(42);

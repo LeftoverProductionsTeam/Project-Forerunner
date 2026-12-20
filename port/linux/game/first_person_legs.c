@@ -211,7 +211,7 @@ but the legs folded into the hips, the whole set back behind the eye; NULL:
 none (a body without named legs) */
 real_matrix4x3 const *first_person_legs_node_matrices(
 	long object_index,
-	real_matrix4x3 const *nodes)
+	real_matrix4x3 const *nodes, real_matrix4x3 const **sockets)
 {
 	struct object_datum *object = object_try_and_get(object_index);
 	struct object_definition *definition;
@@ -226,7 +226,8 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	real set_back;
 #ifdef HALO_OPENXR
 	real_matrix4x3 vr_body;
-	real_point3d const *left_hip = NULL, *right_hip = NULL;
+	static real_matrix4x3 aligned[FIRST_PERSON_LEGS_MAXIMUM_NODES];
+	real_point3d const *left_hip = NULL, *right_hip = NULL, *neck = NULL;
 	boolean tracked;
 	boolean trunk[FIRST_PERSON_LEGS_MAXIMUM_NODES] = { FALSE };
 #endif
@@ -245,6 +246,11 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	{
 		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
 
+#ifdef HALO_OPENXR
+		if (first_person_legs_name_has(node->name, "neck") ||
+			(!neck && first_person_legs_name_has(node->name, "head")))
+			neck = &nodes[index].position;
+#endif
 		if (pelvis == NONE && first_person_legs_name_has(node->name, "pelvis"))
 			pelvis = index;
 		if (first_person_legs_name_has(node->name, "thigh"))
@@ -272,9 +278,14 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	}
 
 #ifdef HALO_OPENXR
-	tracked = vr_render_leg_frame(object_index, &fold, &object->object.forward, left_hip, right_hip, &vr_body);
+	tracked = vr_render_leg_frame(object_index, &fold, &object->object.forward, left_hip, right_hip, neck, &vr_body);
 	if (tracked)
 	{
+		/* Body sockets need the same head-relative pose, before the
+		 * first-person mesh folds its upper nodes out of view. */
+		for (index = 0; index < count; ++index)
+			matrix4x3_multiply(&vr_body, &nodes[index], &aligned[index]);
+		*sockets = aligned;
 		/* Desktop folds everything above the belt into the pelvis. Keep
 		 * the posed spine below both eyes so looking down reveals the
 		 * breastplate, with neither head nor shoulder geometry at the lens.
@@ -288,6 +299,9 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 			trunk[index] = TRUE;
 			if (nodes[index].position.z > fold.z) fold = nodes[index].position;
 		}
+		real_point3d pivot = fold;
+		matrix4x3_transform_point(&vr_body, &pivot, &fold);
+		nodes = aligned;
 	}
 	if (!tracked)
 #endif
@@ -349,12 +363,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 			matrix->scale = 0.001f;
 		}
 #ifdef HALO_OPENXR
-		if (tracked)
-		{
-			real_matrix4x3 pose = *matrix;
-			matrix4x3_multiply(&vr_body, &pose, matrix);
-			continue;
-		}
+		if (tracked) continue;
 #endif
 		matrix->position.x += back.i * set_back;
 		matrix->position.y += back.j * set_back;

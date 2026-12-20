@@ -1154,7 +1154,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.aim", _config_string, "\"controller\"", "HALO_VR_AIM", _environment_value, _platform_desktop,
 		"Optional OpenXR aim: \"gamepad\" retains native stick aiming;\n"
 		"\"controller\" uses the dominant-hand aim pose on foot in first person.\n"
-		"\"controller_3dof\" tracks the gun but aims from the native eye using hand rotation. Zoom Window follows the aim ray.\n"
+		"\"controller_3dof\" uses hand rotation for facing. Local tracked shots start at the muzzle. Zoom Window follows the aim ray.\n"
 		"\"gamepad_3dof\" uses stick aim and rotation-only viewing at native eye height.\n"
 		"Walking follows the headset unless a movement hand is selected.\n"
 		"Turn the dominant hand to aim independently. Gamepad weapons retain\n"
@@ -1191,8 +1191,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Standing fits the native visor to the room floor. Real Size fits the on-foot avatar to\n"
 		"standing eye height and shares approximate size in co-op. Seated uses recenter height.\n"
 		"Headset and eye resolution changes require restarting OpenXR on Vulkan." },
-	{ "vr.hands", _config_string, "\"floating\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
+	{ "vr.hands", _config_string, "\"arms\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"Controller aim: floating shows tracked hands only. arms adds the animated arm rig." },
+	{ "vr.floor_trim", _config_real, "0.0", "HALO_VR_FLOOR_TRIM", _environment_value, _platform_desktop,
+		"Tracked floor adjustment on foot in metres (-0.10 to +0.10). Positive raises the game floor. Standing visor height stays fixed." },
 	{ "vr.standing_trim", _config_real, "0.0", "HALO_VR_STANDING_TRIM", _environment_value, _platform_desktop,
 		"Head camera height on foot, relative to the visor (-0.20 to +0.60 metres). Zero restores the native height. The tracked floor stays fixed." },
 	{ "vr.crouch_drop", _config_real, "0.35", "HALO_VR_CROUCH_DROP", _environment_value, _platform_desktop,

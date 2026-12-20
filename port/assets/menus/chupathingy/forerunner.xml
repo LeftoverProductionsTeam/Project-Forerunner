@@ -1067,6 +1067,14 @@
 	<widget name="forerunner/vr/menu_width/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="1 M|1.25 M|1.5 M|1.75 M|2 M" setting="vr.menu_width" values="1.0|1.25|1.5|1.75|2.0" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
 		<on event="created" run="port setting load" />
 	</widget>
+	<widget name="forerunner/vr/floor_trim" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="forerunner/vr/floor_trim/label" />
+		<child widget="forerunner/vr/floor_trim/spinner" x="305" y="1" />
+	</widget>
+	<widget name="forerunner/vr/floor_trim/label" type="text" controller="1" width="290" height="24" text="FLOOR ADJUST" font="ui\large_ui" color="#FFA6E6F2" text_x="12" text_y="3" />
+	<widget name="forerunner/vr/floor_trim/spinner" type="spinner" width="190" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="-10 CM|-9 CM|-8 CM|-7 CM|-6 CM|-5 CM|-4 CM|-3 CM|-2 CM|-1 CM|STEAMVR|+1 CM|+2 CM|+3 CM|+4 CM|+5 CM|+6 CM|+7 CM|+8 CM|+9 CM|+10 CM|KEEP SAVED" setting="vr.floor_trim" values="-0.10|-0.09|-0.08|-0.07|-0.06|-0.05|-0.04|-0.03|-0.02|-0.01|0.0|0.01|0.02|0.03|0.04|0.05|0.06|0.07|0.08|0.09|0.10|@keep" font="ui\large_ui" color="#FFA6E6F2" align="center" text_y="3" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 190 19 196">
+		<on event="created" run="port setting load" />
+	</widget>
 	<widget name="forerunner/vr/standing_trim" width="520" height="25" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="forerunner/vr/standing_trim/label" />
 		<child widget="forerunner/vr/standing_trim/spinner" x="305" y="1" />
@@ -1235,6 +1243,7 @@
 		<child widget="forerunner/vr/crouch_drop" x="60" y="258" />
 		<child widget="forerunner/vr/hand_swap" x="60" y="285" />
 		<child widget="forerunner/vr/world_grip" x="60" y="312" />
+		<child widget="forerunner/vr/floor_trim" x="60" y="339" />
 		<child widget="forerunner/vr/save" x="60" y="374" />
 		<child widget="forerunner/vr/cancel" x="336" y="374" />
 	</widget>

@@ -125,6 +125,12 @@ static struct
 	long support_unit, support_weapon, support_tick;
 	unsigned int support_reference;
 	int support_hand;
+	boolean muzzle_valid;
+	long muzzle_unit, muzzle_weapon, muzzle_tick;
+	unsigned int muzzle_reference;
+	int muzzle_hand;
+	real_vector3d muzzle_offset, muzzle_aim;
+	boolean support_sidearm;
 	real support_weight;
 	real_vector3d support_line;
 	boolean support_grip_valid;
@@ -188,7 +194,7 @@ static real wrapped_yaw(real yaw)
 
 static void controller_support_reset(void)
 {
-	stereo.support_armed = stereo.support_held = FALSE;
+	stereo.support_armed = stereo.support_held = stereo.support_sidearm = FALSE;
 	stereo.support_weight = 0.f;
 	stereo.support_unit = stereo.support_weapon = NONE;
 }
@@ -256,6 +262,7 @@ void vr_render_reset_aim(void)
 	stereo.snap_armed = FALSE;
 	stereo.aim_unit = NONE;
 	stereo.weapon_camera_valid = FALSE;
+	stereo.muzzle_valid = FALSE;
 	stereo.weapon_mirrored = FALSE;
 	stereo.reticle_checked = stereo.reticle_scoped = FALSE;
 	stereo.listener_valid = stereo.listener_path_valid = FALSE;
@@ -739,7 +746,11 @@ static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *fr
 	struct biped_definition const *def = biped_definition_get(biped->definition_index);
 	real standing = def->biped.standing_camera_height;
 	real reference = stereo.origin[1] / METRES_PER_WORLD_UNIT;
-	real correction = reference - standing;
+	/* Fit the calibrated physical floor and the visor as two separate
+	 * landmarks. A positive trim raises the virtual floor under the hand. */
+	real floor_trim = (real)config_real("vr.floor_trim");
+	floor_trim = isfinite(floor_trim) ? PIN(floor_trim, -.10f, .10f) : 0.f;
+	real correction = reference - standing - floor_trim / METRES_PER_WORLD_UNIT;
 	/* While measuring stature, use the tracked floor directly. Until the
 	 * sample settles, mapping the eyes to a stock visor would snap the
 	 * view vertically when the new body size becomes available. */
@@ -753,7 +764,7 @@ static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *fr
 		real height = .5f * (frame->eye[0].position[1] + frame->eye[1].position[1]);
 		if (isfinite(height))
 		{
-			real fraction = PIN(height / stereo.origin[1], 0.f, 1.f);
+			real fraction = PIN((height - floor_trim) / (stereo.origin[1] - floor_trim), 0.f, 1.f);
 			real visor = standing * (vr_render_avatar_scale(unit_index) - 1.f);
 			correction += fraction * (visor + trim - correction) * (1.f - stereo.height_blend);
 		}
@@ -768,7 +779,9 @@ static real controller_floor_delta(long unit_index, struct vr_openxr_frame const
 {
 	if (!stereo.floor_space || !frame->floor_space || frame->reference_serial != stereo.reference_serial ||
 		y >= .40f || !isfinite(y) || !strcmp(config_string("vr.height"), "seated")) return 0.f;
-	real weight = PIN(1.f - y / .40f, 0.f, 1.f);
+	real floor_trim = (real)config_real("vr.floor_trim");
+	floor_trim = isfinite(floor_trim) ? PIN(floor_trim, -.10f, .10f) : 0.f;
+	real weight = PIN((.40f - y) / (.40f - floor_trim), 0.f, 1.f);
 	return weight * (tracked_frame_lift(unit_index, NULL) - tracked_frame_lift(unit_index, frame));
 }
 
@@ -1015,6 +1028,7 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 		elapsed = 1;
 	}
 	stereo.support_tick = now;
+	stereo.support_sidearm = strstr(name, "pistol") || strstr(name, "needler");
 	/* A held grip cannot reattach after tracking/body/weapon/layout changes. */
 	if (frame->hand[offhand].squeeze <= 0.3f)
 	{
@@ -1032,8 +1046,8 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 		if (config_boolean("vr.grip_toggle")) stereo.support_armed = FALSE;
 		/* Cup a sidearm with the palm near the firing hand. The small
 		 * separation between controllers is not a rifle sight line. */
-		if (strstr(name, "pistol") || strstr(name, "needler"))
-			stereo.support_held = length > .04f && length <= .26f && along > -.10f;
+		if (stereo.support_sidearm)
+			stereo.support_held = length > .04f && length <= .32f && along > -.18f;
 		else if (stereo.support_grip_valid && stereo.support_grip_weapon == weapon_index &&
 			stereo.support_grip_unit == unit_index && stereo.support_grip_hand == hand &&
 			stereo.support_grip_reference == frame->reference_serial)
@@ -1068,9 +1082,9 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 		/* Collapsed grips no longer define a direction. Require a new
 		 * squeeze before the hands can cross and steer the brace again. */
 		if (length <= 0.04f) goto unavailable;
-		if (strstr(name, "pistol") || strstr(name, "needler"))
+		if (stereo.support_sidearm)
 		{
-			if (length > .36f) goto unavailable;
+			if (length > .39f) goto unavailable;
 			/* Stabilize the wrist, without aiming along a lateral palm. */
 			line = pointing;
 		}
@@ -1299,6 +1313,20 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		world_axes(relative, &body, &left, &up, &translation);
 		point_from_line3d(&origin, &translation, 1.f / METRES_PER_WORLD_UNIT, &origin);
 		origin.z += controller_floor_delta(player->unit_index, frame, support->grip.position[1]);
+		/* Sidearms lack a two-hand animation. Bring the tracked palm to
+		 * the outside of the gun hand, with the same blend as stabilization.
+		 * The controller remains responsible for wrist and finger rotation. */
+		if (stereo.support_sidearm && stereo.support_held)
+		{
+			real_point3d cup = stereo.scope_hand;
+			real_vector3d delta, palm_side;
+			cross_product3d(&stereo.weapon_camera.up, &stereo.weapon_camera.forward, &palm_side);
+			point_from_line3d(&cup, &palm_side, across * .065f / METRES_PER_WORLD_UNIT, &cup);
+			point_from_line3d(&cup, &stereo.weapon_camera.forward, .045f / METRES_PER_WORLD_UNIT, &cup);
+			point_from_line3d(&cup, &stereo.weapon_camera.up, -.025f / METRES_PER_WORLD_UNIT, &cup);
+			vector_from_points3d(&origin, &cup, &delta);
+			point_from_line3d(&origin, &delta, stereo.support_weight, &origin);
+		}
 		controller_hand_axes(support, 1 - hand, stereo.paired && stereo.pair_hand == 1 - hand,
 			&body, &left, &forward, &hand_up);
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
@@ -1504,8 +1532,14 @@ static void avatar_reach(real_matrix4x3 *nodes, short shoulder_node, short forea
 	bend.i -= along.i * projection;
 	bend.j -= along.j * projection;
 	bend.k -= along.k * projection;
+	/* When the wrist points straight along the preferred bend, keep
+	 * the elbow on its own side instead of reverting to the gun pose. */
 	if (normalize3d(&bend) <= 0.0001f)
-		return;
+	{
+		cross_product3d(forward, &along, &bend);
+		if (normalize3d(&bend) <= .0001f) return;
+		if (dot_product3d(&bend, left) * side < 0.f) negate_vector3d(&bend, &bend);
+	}
 	projection = (upper * upper + reach * reach - lower * lower) / (2.f * reach);
 	height = square_root(MAX(0.f, upper * upper - projection * projection));
 	point_from_line3d(&shoulder, &along, projection, &elbow);
@@ -1567,7 +1601,7 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 	real_matrix4x3 rest_inverse, wrist_pose, move, basis;
 	real_point3d animated_wrist;
 	real_vector3d centre = { 0.f, 0.f, 0.f };
-	real weight = 1.f - stereo.support_weight;
+	real weight = stereo.support_sidearm ? 1.f : 1.f - stereo.support_weight;
 	real side = stereo.weapon_mirrored ? -1.f : 1.f;
 	short wrist, right_wrist, index, children = 1;
 
@@ -2210,7 +2244,7 @@ real vr_render_body_ceiling(void)
 /* A shared horizontal head frame stays defined even looking straight down.
  * Only transform the local render copy, retaining the animated floor height. */
 boolean vr_render_leg_frame(long unit_index, real_point3d const *waist, real_vector3d const *body,
-	real_point3d const *left_hip, real_point3d const *right_hip, real_matrix4x3 *transform)
+	real_point3d const *left_hip, real_point3d const *right_hip, real_point3d const *neck, real_matrix4x3 *transform)
 {
 	struct render_camera const *a = &stereo.windows[0].render_camera;
 	struct render_camera const *b = &stereo.windows[2].render_camera;
@@ -2240,7 +2274,19 @@ boolean vr_render_leg_frame(long unit_index, real_point3d const *waist, real_vec
 	matrix4x3_rotation_from_axis_and_angle(transform, global_up3d,
 		source.i * facing.j - source.j * facing.i, dot_product3d(&source, &facing));
 	matrix4x3_transform_point(transform, &centre, &pivot);
-	real set_back = .04f * vr_render_avatar_scale(unit_index);
+	/* Place the visor in front of the animated neck, rather than
+	 * directly over the hips of a forward-leaning combat stance. Retain
+	 * gait, scale and floor height. Looking down rotates the eyes forward
+	 * about the same neck pivot used for physical crouch recognition. */
+	real scale = vr_render_avatar_scale(unit_index);
+	real set_back = .04f * scale;
+	if (neck && valid_real_point3d(neck))
+	{
+		real lean = (neck->x - centre.x) * source.i + (neck->y - centre.y) * source.j;
+		set_back += PIN(lean, 0.f, .12f * scale);
+	}
+	real down = PIN(-.5f * (a->forward.k + b->forward.k), 0.f, 1.f);
+	set_back += down * .10f * scale / METRES_PER_WORLD_UNIT;
 	transform->position.x = (a->position.x + b->position.x) * .5f - set_back * facing.i - pivot.x;
 	transform->position.y = (a->position.y + b->position.y) * .5f - set_back * facing.j - pivot.y;
 	return TRUE;
@@ -2254,6 +2300,11 @@ real vr_render_reticle_aspect(void)
 	width = stereo.bounds[stereo.eye].x1 - stereo.bounds[stereo.eye].x0;
 	height = stereo.bounds[stereo.eye].y1 - stereo.bounds[stereo.eye].y0;
 	return isfinite(width) && isfinite(height) && width > .001f && height > .001f ? height / width : 1.f;
+}
+
+static real reticle_distance_scale(real metres)
+{
+	return .30f + .70f / sqrtf(1.f + .25f * metres);
 }
 
 void vr_render_reticle_begin(short local_player_index, long weapon_index,
@@ -2291,8 +2342,7 @@ void vr_render_reticle_begin(short local_player_index, long weapon_index,
 				stereo.reticle_scale = .5f;
 			/* The same ray and angular scale for both eyes. Preserve the
 			 * chosen close-range size and a readable long-range minimum. */
-			if (stereo.reticle_range > 2.f)
-				stereo.reticle_scale *= .35f + .65f / sqrtf(stereo.reticle_range * .5f);
+			stereo.reticle_scale *= reticle_distance_scale(stereo.reticle_range);
 		}
 		stereo.reticle_checked = TRUE;
 	}
@@ -3151,6 +3201,62 @@ long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 
 /* Use the same biped-relative grip that positions the visible pistol.
  * The native eye is the fallback and the host always checks cover. */
+/* Cache the socket once per stereo pair. A simulation tick can run
+ * between frames, so follow the carrier without replaying an old pose. */
+void vr_render_muzzle(long weapon, real_point3d const *point)
+{
+	if (stereo.eye != 0) return;
+	stereo.muzzle_valid = FALSE;
+	if (!point || !valid_real_point3d(point) || !stereo.aim_synced ||
+		!stereo.weapon_tracking_required || !stereo.weapon_camera_valid ||
+		stereo.aim_unit == NONE || vr_render_stowed(stereo.aim_unit)) return;
+	vector_from_points3d(&unit_get(stereo.aim_unit)->object.position, point, &stereo.muzzle_offset);
+	stereo.muzzle_aim = stereo.weapon_camera.forward;
+	stereo.muzzle_unit = stereo.aim_unit;
+	stereo.muzzle_weapon = weapon;
+	stereo.muzzle_reference = stereo.reference_serial;
+	stereo.muzzle_hand = stereo.aim_hand;
+	stereo.muzzle_tick = game_time_get();
+	stereo.muzzle_valid = valid_real_vector3d(&stereo.muzzle_aim) && normalize3d(&stereo.muzzle_aim) > 0.f;
+}
+
+static boolean tracked_origin_clear(long unit, real_point3d const *eye, real_point3d const *point, real reach)
+{
+	real_vector3d offset;
+	struct collision_result hit;
+	if (!valid_real_point3d(point) || distance3d(eye, point) > reach / METRES_PER_WORLD_UNIT ||
+		global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH) return FALSE;
+	vector_from_points3d(eye, point, &offset);
+	if (magnitude_squared3d(&offset) <= .000001f) return FALSE;
+	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
+	boolean blocked = collision_test_vector(_collision_test_for_projectiles_flags, eye, &offset,
+		object_get_ultimate_parent(unit), &hit);
+	--global_current_collision_user_depth;
+	return !blocked;
+}
+
+boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
+{
+	if (!stereo.muzzle_valid || unit == NONE || unit != stereo.muzzle_unit || weapon != stereo.muzzle_weapon ||
+		!stereo.aim_synced || stereo.aim_unit != unit || stereo.aim_hand != stereo.muzzle_hand ||
+		stereo.reference_serial != stereo.muzzle_reference || !stereo.weapon_camera_valid ||
+		!stereo.weapon_tracking_required || stereo.cinematic || vr_render_stowed(unit) ||
+		game_connection() == _game_connection_network_client ||
+		(unsigned long)game_time_get() - (unsigned long)stereo.muzzle_tick > 2) return FALSE;
+	struct unit_datum const *owner = unit_get(unit);
+	short slot = owner->unit.current_weapon_index;
+	if (owner->object.parent_object_index != NONE || TEST_FLAG(owner->object.damage_flags, _object_dead_bit) ||
+		!VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) || owner->unit.weapon_object_indices[slot] != weapon) return FALSE;
+	real_point3d muzzle, eye;
+	point_from_line3d(&owner->object.position, &stereo.muzzle_offset, 1.f, &muzzle);
+	unit_get_camera_position(unit, &eye);
+	/* Allow arm plus barrel length, but never spawn beyond cover. */
+	if (!tracked_origin_clear(unit, &eye, &muzzle, 2.f)) return FALSE;
+	*origin = muzzle;
+	*aim = stereo.muzzle_aim;
+	return TRUE;
+}
+
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
 {
 	if (unit == NONE || vr_render_pair_owner(weapon, aim, NULL) != unit) return FALSE;
@@ -3167,16 +3273,7 @@ boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_ve
 	}
 	/* Same reach limit as a tracked grenade release. Never spawn a
 	 * projectile through a wall or outside the tracked player's reach. */
-	if (!valid_real_point3d(&grip) || distance3d(origin, &grip) > 1.25f / METRES_PER_WORLD_UNIT) return TRUE;
-	real_vector3d offset;
-	vector_from_points3d(origin, &grip, &offset);
-	if (magnitude_squared3d(&offset) <= .000001f) return TRUE;
-	struct collision_result hit;
-	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
-	boolean blocked = collision_test_vector(_collision_test_for_projectiles_flags, origin, &offset,
-		object_get_ultimate_parent(unit), &hit);
-	--global_current_collision_user_depth;
-	if (!blocked) *origin = grip;
+	if (tracked_origin_clear(unit, origin, &grip, 1.25f)) *origin = grip;
 	return TRUE;
 }
 
@@ -4469,8 +4566,8 @@ boolean vr_render_player_aim(short local_player_index, long unit_index, boolean 
 	controller_weapon_forward(&frame, rotated);
 	controller_zoom_direction(&frame, unit, rotated, TRUE);
 	world_axes(rotated, &forward, &left, &up, &direction);
-	/* Direction-only aiming keeps Halo's eye ray. Skip the extra hand
-	 * convergence query without changing weapon rendering or networking. */
+	/* Direction-only facing skips convergence. Local firing can still
+	 * use the tracked muzzle, with the same unmodified network controls. */
 	if (!valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.0f)
 		goto release;
 	if (mode == _vr_direction_aim)

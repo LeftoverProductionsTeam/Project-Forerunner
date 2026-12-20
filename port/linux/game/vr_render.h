@@ -42,7 +42,7 @@ void vr_render_weapon_draw_begin(void);
 void vr_render_weapon_draw_end(void);
 real vr_render_body_ceiling(void);
 boolean vr_render_leg_frame(long unit_index, real_point3d const *waist, real_vector3d const *body,
-	real_point3d const *left_hip, real_point3d const *right_hip, real_matrix4x3 *transform);
+	real_point3d const *left_hip, real_point3d const *right_hip, real_point3d const *neck, real_matrix4x3 *transform);
 real vr_render_reticle_aspect(void);
 /* Scoped to native crosshairs_draw. One world target per frame, projected
    per eye; FALSE from place hides only an aiming bitmap outside its view. */
@@ -69,6 +69,8 @@ void vr_render_shot(long player, long weapon);
 void vr_render_hit(short local, real amount);
 boolean vr_render_pair_input(short local, long unit_index, short selected, boolean permitted, boolean swap, unsigned long *flags);
 /* Only weapon_update requests (and consumes) remote trigger pressure. */
+void vr_render_muzzle(long weapon, real_point3d const *point);
+boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
 boolean vr_render_pair_take_reload(long weapon);

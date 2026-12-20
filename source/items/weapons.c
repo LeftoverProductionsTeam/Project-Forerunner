@@ -2542,6 +2542,13 @@ boolean weapon_get_projectile_ray(long weapon_index, short trigger_index, real_p
 #ifdef HALO_OPENXR
 	if (weapon->object.parent_object_index == NONE &&
 		vr_render_pair_ray(weapon_index, owner_index, origin, forward)) return TRUE;
+	if (trigger_index == 0 && weapon->object.parent_object_index == owner_index &&
+		!TEST_FLAG(trigger->flags, _weapon_trigger_projectiles_cannot_be_aimed_bit) &&
+		vr_render_primary_ray(weapon_index, owner_index, origin, forward))
+	{
+		player_aim_projectile_preview(unit->unit.player_index, origin, forward);
+		return TRUE;
+	}
 #endif
 	/* port: use the same pre-spread MCC ray as firing. */
 	if (mcc_projectile_ray(weapon_index, owner_index, trigger_index, FALSE, origin, forward, &velocity, &target_index))
@@ -2620,7 +2627,16 @@ static void trigger_create_projectiles(
 #ifdef HALO_OPENXR
 		boolean paired_ray = unit && weapon->object.parent_object_index == NONE &&
 			vr_render_pair_ray(weapon_index, owner_object_index, &origin, &forward);
-		if (paired_ray)
+		boolean primary_ray = unit && trigger_index == 0 && unit->unit.player_index != NONE &&
+			weapon->object.parent_object_index == owner_object_index &&
+			!TEST_FLAG(trigger_definition->flags, _weapon_trigger_projectiles_cannot_be_aimed_bit) &&
+			vr_render_primary_ray(weapon_index, owner_object_index, &origin, &forward);
+		if (primary_ray)
+		{
+			unit_adjust_projectile_ray(owner_object_index, &origin, &forward, &velocity, FALSE, FALSE);
+			target_object_index = player_aim_projectile(unit->unit.player_index, &origin, &forward);
+		}
+		if (paired_ray || primary_ray)
 			mcc_ray = TRUE;
 		else
 #endif
@@ -2697,7 +2713,7 @@ static void trigger_create_projectiles(
 
 		if (TEST_FLAG(trigger_definition->flags, _weapon_trigger_uses_weapon_origin_bit)
 #ifdef HALO_OPENXR
-			&& !paired_ray
+			&& !paired_ray && !primary_ray
 #endif
 			)
 		{

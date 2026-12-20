@@ -1873,6 +1873,15 @@ static void first_person_weapon_build_node_matrices(
 #ifdef HALO_OPENXR
 		vr_render_weapon_nodes(local_player_index, first_person_weapon->node_matrices,
 			(short)MIN(animation_graph->nodes.count, MAXIMUM_NODES_PER_ANIMATION));
+		if (local_player_index == 0 && vr_render_hands_tracked())
+		{
+			/* Use the same world-space socket as the first-person flash,
+			 * after mirroring and animation, never the HUD centre. */
+			real_point3d muzzle;
+			long weapon = first_person_weapon->weapon_index;
+			vr_render_muzzle(weapon, first_person_weapon_authored_point(weapon,
+				"primary trigger", &muzzle) ? &muzzle : NULL);
+		}
 		if (local_player_index == 0 && vr_render_eye_pass() && config_boolean("vr.two_handed"))
 		{
 			real_point3d support;

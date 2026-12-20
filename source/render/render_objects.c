@@ -679,7 +679,7 @@ static real_matrix4x3 const *avatar_nodes(long index, struct object_datum const 
 
 /* port: port/linux/game/first_person_legs.c */
 boolean first_person_legs_wanted(long object_index);
-real_matrix4x3 const *first_person_legs_node_matrices(long object_index, real_matrix4x3 const *nodes);
+real_matrix4x3 const *first_person_legs_node_matrices(long object_index, real_matrix4x3 const *nodes, real_matrix4x3 const **sockets);
 /* port: port/linux/game/shield_color.c */
 real_rgb_color const *shield_color_colors(long unit_index, real_rgb_color const *colors);
 /* port: port/linux/game/overshield_effect.c */
@@ -978,7 +978,7 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 #ifdef HALO_OPENXR
 	/* A shoulder reach is a draw gesture, not the rifle's model origin.
 	   Retain the posed spine mount for long guns in both eyes. */
-	if (first_person && !vr_render_holster_position(hip, FALSE, &pose->position)) return FALSE;
+	if (first_person && !vr_render_holster_position(hip, TRUE, &pose->position)) return FALSE;
 #endif
 	matrix4x3_inverse(&weapon_nodes[0], &socket_inverse);
 	matrix4x3_multiply(pose, &socket_inverse, pose);
@@ -1236,8 +1236,9 @@ static void render_object_list(
 		boolean legs = !data->shadow && !render.camera.mirrored &&
 			object_is_first_person_camera(object_index) && first_person_legs_wanted(object_index);
 		real_matrix4x3 const *full_pose = avatar_nodes(object_index, object, object_get_node_matrices(object_index));
+		real_matrix4x3 const *sockets = full_pose;
 		real_matrix4x3 const *node_matrices = legs ?
-			first_person_legs_node_matrices(object_index, full_pose) : full_pose;
+			first_person_legs_node_matrices(object_index, full_pose, &sockets) : full_pose;
 		/* port: the function values the picture shows
 		(object_function_values_for_render), kept in the rasterizer's memory
 		for the frame: a modifier's group, a queued transparent part and a
@@ -1463,7 +1464,7 @@ static void render_object_list(
 					/* The leg pass flattens upper nodes. Use the intact skeleton for sockets only. */
 					if (!legs || only_slot != NONE)
 						render_stowed_weapons(object_index, data, unit, definition->object.model.index,
-							legs ? full_pose : node_matrices, only_slot,
+							legs ? sockets : node_matrices, only_slot,
 							!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
 								&model_effect : NULL);
 				}
