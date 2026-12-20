@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## Battle Creek Forge, two local Windows peers
+
+Installed 0a7c2e0cc7, LAN host and loopback guest. Both saw health pack
+45 placed at (3.55,18.74,-0.83) at tick 960. Host moved it to A, B and C,
+then used Undo twice and Redo twice. Both logs agreed at ticks 2850,
+3270, 3390, 3750, 3840, 4320 and 4410 on A B C B A B C respectively.
+A (3.58,16.12,1.80), B (3.29,15.45,1.80), C (3.26,16.67,1.80).
+A transient difference at 4290 settled by 4320. Host confirmed Fixed,
+Phased and history counts, but guest physics flags were not sampled.
+Save Layout, Undo Last Copy, Load Saved: neither saw the pack at 6330.
+Both saw replacement 46 at C from 6720 through 8760. History reset.
+HMV 172 bytes f087bbe59b513eac1837b34d8a110fce7b81b629e54e39f956e7b50e318cdc6c.
+Peak desktop VRAM delta 329 MiB. Private stage removed. No WAN claim.
+
 ## Forge multi-step host history on Battle Creek
 
 Windows x64 0a7c2e0cc7. Installed forerunner.exe and halo.exe SHA-256
