@@ -48,6 +48,29 @@ peak desktop VRAM delta 263 MiB. Private session ended by the QA
 driver after readback. No occupied home flight, authenticated remote
 settlement or UNSC mission claim from this run.
 
+Occupied return on the same installed build and private priced mode,
+starting from a separate copy of the same single test profile. Squad
+02 deployed with 50 credits, flew in Spirit e8160002 seat 2 and paid
+15 at East Ridge (generation 64, tick 2790). Two pistol kills cleared
+the mission. After the empty craft returned home, Action called it
+back to pickup. Native boarding offered action 8 at distance 0.957.
+Occupied seat 1 at tick 5310. Still deployed at tick 6570 with the
+full reserve and 35 credits. At tick 7740 the Spirit was landed at
+(1323.573,576.267,-13.034) with the player still in seat 1 and the
+record had already committed one banked weapon, 85 credits and 2/2
+totals at generation 66. The player exited using Action and walked
+to (1321.17,578.64). The terminal opened on Report, showing +50,
+2 eliminations, 0 deaths, 90 percent pistol and 1 plasma grenade.
+Report frame SHA-256 before cleanup
+9461574c254f9f29cbf221541629ae4ff5742507e14dfa6219c6fed78311f3d5.
+Deploy with selected gear restored both with the same charge at 85
+credits, generation 68, without another award. Session ended after
+tick 9180. Guard peak desktop VRAM delta 88 MiB. The boarding frame
+showed obstructing cabin geometry. The craft spent about 40 seconds
+near its climb point before clearing it. These remain quality issues.
+Neither local run establishes authenticated remote recovery or Pelican
+acceptance on this map.
+
 ## Empty trigger hand and tracked arms
 
 Windows x64 c402e1c487 installed. Both executable names match SHA-256
