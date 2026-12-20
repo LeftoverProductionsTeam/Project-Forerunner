@@ -31,6 +31,14 @@ struct gear_item
 	struct game_modes_inventory_weapon equipment;
 };
 
+/* The two native magazine channels never share rounds. The key binds
+ * a stack to the source map, checksum and exact weapon tag. */
+struct gear_ammo
+{
+	byte key[32];
+	short rounds[2];
+};
+
 struct gear_record
 {
 	unsigned long generation, credits, extractions, completed_operations;
@@ -39,6 +47,8 @@ struct gear_record
 	short phase, outcome, count, reserved_count, escrow_count;
 	short overshields, escrow_overshields, camouflage, escrow_camouflage;
 	short grenades[2], reserved_grenades[2], escrow_grenades[2];
+	short ammo_count;
+	struct gear_ammo ammo[GEAR_CAPACITY];
 	struct gear_item items[GEAR_CAPACITY];
 	struct gear_item reserved[GAME_MODES_INVENTORY_WEAPONS];
 	struct gear_item escrow[GAME_MODES_INVENTORY_WEAPONS];
@@ -80,6 +90,10 @@ boolean gear_item_available(struct gear_session const *session, struct gear_item
  * Transfer functions accept a committed or published write so the paired
  * native inventory change happens exactly once; later actions flush first. */
 boolean gear_ready_at_hub(struct gear_session *session);
+struct gear_ammo const *gear_ammo_find(struct gear_record const *record, short index);
+long gear_ammo_balance(struct gear_record const *record, short index);
+boolean gear_transfer_ammo(struct gear_session *session, short index, unsigned long generation,
+	short const limits[2], boolean deposit);
 boolean gear_can_spend_credits(struct gear_session *session, unsigned long amount);
 boolean gear_spend_credits(struct gear_session *session, unsigned long amount);
 boolean gear_transfer_powerup(struct gear_session *session, boolean camouflage, short bank_delta);

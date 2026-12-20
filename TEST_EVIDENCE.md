@@ -1,5 +1,17 @@
 # Forerunner test evidence
 
+## Extraction HQ loose ammunition
+
+30 focused PC harness cases passed (test_gear.py and test_extraction.py,
+filter 'test_transactions or gear-bank or gear-hud or gear-deposit-one or gear-faction-terminal').
+HQ recovery, failed save, bank, stale refill rejection, refill and native
+reissue kept 7 loaded and 63 spare. Guest and split-screen Use navigation
+banked and retrieved 63 without touching host generation or guest credits.
+Two-channel storage survived codec and fixture reopen, weapon sale and
+partial refill. This covers host code in a bounded world with fixture
+storage, not live account, rendered UI or network transport acceptance.
+
+
 ## Toggle grip loss during guest slide release
 
 Win64 A30 loopback, two rendered clients, simulated controller poses with

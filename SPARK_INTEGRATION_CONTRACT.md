@@ -804,7 +804,13 @@ from compatible banked gear. Assign reserves through Loadout. The Field
 Kit selects them through native weapon slots, and the existing banking
 transaction covers all four. The prior zero-, one- and two-weapon choices
 remain available. These options use the existing native weapon inventory
-and require no cache conversion. Loose ammo storage remains open. Existing banked grenades, overshield and camouflage
+and require no cache conversion. At HQ, select a recovered weapon in Stash and choose Bank spare ammo or
+Refill reserve. The host keeps loose rounds by map name, cache checksum,
+weapon tag path and native magazine channel. Selling the weapon leaves its
+loose rounds for a matching recovered weapon. Loaded rounds, starter weapons
+and battery charge cannot be transferred. Up to 32 distinct stacks with
+32,767 rounds per channel use FRNG v6 while nonempty. Older runtimes cannot
+read v6 saves. Empty the stacks before switching to a previous runtime. Existing banked grenades, overshield and camouflage
 can be withdrawn at base. Native equipment use activates carried
 overshield first, then camouflage when eligible.
 

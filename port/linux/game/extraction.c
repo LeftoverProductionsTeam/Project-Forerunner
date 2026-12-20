@@ -2813,6 +2813,24 @@ static boolean extraction_hub_squad_available(short faction, short squad)
 		scenario_trigger_volume_test_point(zone, &control->object.position) && extraction_hub_binding_ready(faction, object);
 }
 
+/* Bank only real native reserves. Battery placeholders, loaded rounds,
+ * issued equipment and incompatible definitions never create loose ammo. */
+static boolean extraction_ammo_limits(struct gear_item const *item, short limits[2])
+{
+	if (!item->recovered || !game_modes_inventory_weapon_compatible(&item->equipment)) return FALSE;
+	long tag = tag_loaded(WEAPON_DEFINITION_TAG, item->equipment.tag_path);
+	if (tag == NONE) return FALSE;
+	struct weapon_definition const *definition = weapon_definition_get(tag);
+	limits[0] = limits[1] = 0;
+	for (short i = 0; i < definition->weapon.magazines.count; ++i)
+	{
+		struct weapon_magazine_definition const *m = TAG_BLOCK_GET_ELEMENT(
+			&definition->weapon.magazines, i, struct weapon_magazine_definition);
+		limits[i] = MAX(m->rounds_total_initial, m->rounds_total_maximum);
+	}
+	return limits[0] > 0 || limits[1] > 0;
+}
+
 static char const *extraction_apply_gear_action(struct extraction_run *run, long unit, unsigned long generation,
 	enum extraction_terminal_action action, long index, short grenade_type)
 {
@@ -2872,6 +2890,16 @@ static char const *extraction_apply_gear_action(struct extraction_run *run, long
 		return message;
 	}
 	if (!VALID_INDEX(index, run->gear.record.count)) return "Select a banked weapon.";
+	if (action == _extraction_terminal_bank_ammo || action == _extraction_terminal_refill_ammo)
+	{
+		short limits[2];
+		boolean deposit = action == _extraction_terminal_bank_ammo;
+		if (!extraction_ammo_limits(&run->gear.record.items[index], limits))
+			return "Choose a recovered weapon with reserve ammo capacity.";
+		if (!gear_transfer_ammo(&run->gear, (short)index, generation, limits, deposit))
+			return deposit ? "No spare rounds moved. Check bank space." : "No rounds moved. Check ammo and reserve space.";
+		return deposit ? "Spare rounds banked. Loaded rounds kept." : "Reserve refilled from banked rounds.";
+	}
 	if (action == _extraction_terminal_sell)
 		return gear_sell_weapon(&run->gear, run->gear.record.items[index].id, generation) ?
 			"Sold for 25 credits." : "Sale unavailable. Weapon kept.";
@@ -2899,7 +2927,9 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		{ _extraction_terminal_secondary, "Set secondary" },
 		{ _extraction_terminal_sell, "Sell" },
 		{ _extraction_terminal_reserve_first, "Set first reserve" },
-		{ _extraction_terminal_reserve_second, "Set second reserve" }
+		{ _extraction_terminal_reserve_second, "Set second reserve" },
+		{ _extraction_terminal_bank_ammo, "Bank spare ammo" },
+		{ _extraction_terminal_refill_ammo, "Refill reserve" }
 	};
 	struct gear_record const *record = &run->gear.record;
 	char const *feedback = NULL;
@@ -3159,8 +3189,8 @@ static void extraction_hud_bank(struct extraction_run *run, long unit, long cont
 		else if (VALID_INDEX(index, record->count))
 		{
 			struct gear_item const *item = &record->items[index];
-			snprintf(title, sizeof(title), "%.24s | %d/%d ammo", extraction_item_name(item->equipment.tag_path),
-				(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0]);
+			snprintf(title, sizeof(title), "%.24s | %d/%d ammo | %ld banked", extraction_item_name(item->equipment.tag_path),
+				(int)item->equipment.rounds_loaded[0], (int)item->equipment.rounds_reserve[0], gear_ammo_balance(record, index));
 		}
 		else if (type >= 2 && type < consumables)
 			snprintf(title, sizeof(title), "Withdraw %s | %d banked", type == 2 ? "overshield" : "camo",
@@ -4347,6 +4377,19 @@ boolean extraction_terminal_read(long player, long unit, long control, struct ex
 		entry->spare = item->equipment.rounds_reserve[0];
 		entry->available = gear_item_available(&run->gear, item);
 		entry->recovered = item->recovered;
+		short limits[2];
+		struct gear_ammo const *stack = gear_ammo_find(&run->gear.record, index);
+		entry->loose_rounds = stack ? (long)stack->rounds[0] + stack->rounds[1] : 0;
+		entry->can_bank_ammo = entry->can_refill_ammo = FALSE;
+		if (entry->available && extraction_ammo_limits(item, limits))
+			for (short i = 0; i < 2; ++i)
+			{
+				short reserve = item->equipment.rounds_reserve[i];
+				if (limits[i] <= 0 || reserve > limits[i]) continue;
+				if (reserve && (stack ? stack->rounds[i] < 32767 : run->gear.record.ammo_count < GEAR_CAPACITY))
+					entry->can_bank_ammo = TRUE;
+				if (stack && stack->rounds[i] && reserve < limits[i]) entry->can_refill_ammo = TRUE;
+			}
 	}
 	view->report_pages = MIN(extraction_report_pages(run), EXTRACTION_REPORT_MAX_PAGES);
 	for (index = 0; index < view->report_pages; index++)

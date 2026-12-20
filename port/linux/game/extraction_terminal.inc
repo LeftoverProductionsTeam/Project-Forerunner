@@ -37,7 +37,8 @@ static short const extraction_field_tab_ids[] = {
 	_extraction_tab_inventory, _extraction_tab_squad, _extraction_tab_store, _extraction_tab_evac
 };
 static char const *const extraction_terminal_actions[] = {
-	"Withdraw", "Set primary", "Set secondary", "Sell", "Set first reserve", "Set second reserve"
+	"Withdraw", "Set primary", "Set secondary", "Sell", "Set first reserve", "Set second reserve",
+	"Bank spare ammo", "Refill reserve"
 };
 static struct
 {
@@ -331,6 +332,8 @@ static boolean extraction_panel_action_allowed(short row)
 {
 	struct extraction_terminal_item const *item = &extraction_panel.view.items[extraction_panel.selected];
 	if (row == 3) return item->recovered;
+	if (row == 6) return item->can_bank_ammo;
+	if (row == 7) return item->can_refill_ammo;
 	return item->available;
 }
 
@@ -357,10 +360,13 @@ static void extraction_panel_choose(void)
 	{
 		enum extraction_terminal_action const actions[] =
 			{ _extraction_terminal_withdraw, _extraction_terminal_primary, _extraction_terminal_secondary,
-			  _extraction_terminal_sell, _extraction_terminal_reserve_first, _extraction_terminal_reserve_second };
+			  _extraction_terminal_sell, _extraction_terminal_reserve_first, _extraction_terminal_reserve_second,
+			  _extraction_terminal_bank_ammo, _extraction_terminal_refill_ammo };
 		if (!extraction_panel_action_allowed(row))
 		{
-			extraction_panel.message = row == 3 ? "Only recovered weapons can be sold." : "This weapon is unavailable here.";
+			extraction_panel.message = row == 3 ? "Only recovered weapons can be sold." :
+				row == 6 ? "Choose a recovered weapon with spare ammo." :
+				row == 7 ? "Check matching banked ammo and reserve space." : "This weapon is unavailable here.";
 			return;
 		}
 		if (row == 3)
@@ -551,7 +557,8 @@ static void extraction_panel_render(void)
 		snprintf(info, sizeof(info), "Sell %.34s for %d credits?",
 			view->items[extraction_panel.selected].name, GEAR_WEAPON_SALE_CREDITS);
 	else if (extraction_panel.page == _extraction_page_actions)
-		snprintf(info, sizeof(info), "%s", view->items[extraction_panel.selected].name);
+		snprintf(info, sizeof(info), "%.28s | %d spare | %ld banked", view->items[extraction_panel.selected].name,
+			view->items[extraction_panel.selected].spare, view->items[extraction_panel.selected].loose_rounds);
 	else if (extraction_panel.tab == _extraction_tab_loadout || extraction_panel.tab == _extraction_tab_deploy)
 		snprintf(info, sizeof(info), "%.27s / %.27s", view->primary[0] ? view->primary : "Carried gear",
 			view->secondary[0] ? view->secondary : "Empty");

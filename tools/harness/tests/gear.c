@@ -129,6 +129,39 @@ int main(int argc, char **argv)
  }
  CHECK(gear_open(&session, owner), "owner record did not open");
  CHECK(!gear_open(&reopened, owner), "same owner admitted twice");
+ if (!strcmp(case_name,"ammo-bank")) {
+  short limits[2]={60,8};
+  earn(2);
+  struct gear_record r=session.record;
+  r.items[0].equipment.rounds_reserve[1]=6;
+  CHECK(gear_commit(&session,&r),"fixture");
+  unsigned long before=session.record.generation;
+  CHECK(gear_transfer_ammo(&session,0,before,limits,TRUE),"strip ammo");
+  CHECK(!gear_transfer_ammo(&session,0,before,limits,FALSE),"stale request refilled");
+  CHECK(gear_ammo_balance(&session.record,0)==56&&!gear_ammo_balance(&session.record,1),"mixed weapon stacks");
+  CHECK(session.record.items[0].equipment.rounds_loaded[0]==5&&!session.record.items[0].equipment.rounds_reserve[0],"loaded rounds moved");
+  size=gear_encode(&session.record,data);
+  CHECK(data[4]==6&&gear_decode(data,size,owner,&decoded)&&gear_ammo_balance(&decoded,0)==56,"ammo codec");
+  CHECK(!gear_decode(data,size-1,owner,&decoded),"truncated ammo accepted");
+  data[size-33]^=1;
+  CHECK(!gear_decode(data,size,owner,&decoded),"corrupt ammo accepted");
+  gear_close(&session);
+  CHECK(gear_open(&session,owner)&&gear_ammo_balance(&session.record,0)==56,"reopen lost ammo");
+  CHECK(gear_sell_weapon(&session,session.record.items[0].id,session.record.generation),"sale");
+  CHECK(session.record.ammo_count==1&&!gear_ammo_balance(&session.record,0),"sale destroyed ammo or crossed tags");
+  r=session.record;
+  strcpy(r.items[0].equipment.tag_path,inventory.weapons[0].tag_path);
+  CHECK(gear_commit(&session,&r),"matching replacement");
+  CHECK(gear_transfer_ammo(&session,0,session.record.generation,limits,FALSE),"refill");
+  CHECK(session.record.items[0].equipment.rounds_reserve[0]==60&&session.record.items[0].equipment.rounds_reserve[1]==6&&
+   gear_ammo_balance(&session.record,0)==41,"partial transfer crossed channels or lost excess");
+  CHECK(!gear_transfer_ammo(&session,0,session.record.generation,limits,FALSE),"empty secondary channel refilled");
+  r=session.record;r.items[0].map_checksum++;
+  CHECK(!gear_ammo_balance(&r,0),"different source cache shared ammo");
+  r=session.record;r.items[0].recovered=FALSE;
+  CHECK(gear_commit(&session,&r)&&!gear_transfer_ammo(&session,0,session.record.generation,limits,TRUE),"starter ammo exploit");
+  return 0;
+ }
  if (!strcmp(case_name,"native-sale")) {
   byte sold[GEAR_ID_BYTES];unsigned long generation;
   earn(2);

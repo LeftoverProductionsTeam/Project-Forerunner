@@ -129,7 +129,8 @@ enum extraction_terminal_action
 	_extraction_terminal_field_weapon, _extraction_terminal_field_powerup, _extraction_terminal_field_evac,
 	_extraction_terminal_deploy_reserve_one, _extraction_terminal_deploy_reserve_two,
 	_extraction_terminal_reserve_first, _extraction_terminal_reserve_second,
-	_extraction_terminal_book_ride, _extraction_terminal_cancel_ride
+	_extraction_terminal_book_ride, _extraction_terminal_cancel_ride,
+	_extraction_terminal_bank_ammo, _extraction_terminal_refill_ammo
 };
 enum { EXTRACTION_SUPPLY_PRODUCTS = 3, EXTRACTION_TERMINAL_SQUADS = 32 };
 struct extraction_supply_product
@@ -146,7 +147,8 @@ struct extraction_terminal_item
 	char name[48];
 	long definition, object;
 	short loaded, spare;
-	boolean available, recovered;
+	long loose_rounds;
+	boolean available, recovered, can_bank_ammo, can_refill_ammo;
 };
 struct extraction_carried_view
 {

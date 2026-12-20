@@ -5495,6 +5495,21 @@ int main(int argc,char **argv)
     run(1)->gear.record.generation==guest_generation&&run(0)->gear.record.generation==generation,
     "reading a report wrote a stash or could not return to the gear bank");
   }
+  for(short choice=6;choice<=7;choice++) {
+   input_queues[1].latched_control_flags=0;
+   for(i=0;i<_extraction_bank_first_weapon;i++)touch(2,1);
+   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+   input_queues[1].latched_control_flags=0;
+   for(i=0;i<choice;i++)touch(2,1);
+   CHECK(strstr(split?local_notice_history[(local_notices-1)%4]:last_remote_notice,
+    choice==6?"Bank spare ammo":"Refill reserve"),"guest ammo choice not visible");
+   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
+   CHECK(gear_ammo_balance(&run(1)->gear.record,0)==(choice==6?63:0)&&
+    run(1)->gear.record.items[0].equipment.rounds_reserve[0]==(choice==6?0:63)&&
+    run(1)->gear.record.credits==guest_credits&&run(0)->gear.record.generation==generation,
+    "guest ammo transfer affected another account or lost rounds");
+  }
+  input_queues[1].latched_control_flags=0;
   a=pickup(1,1);touch(2,1);
   input_queues[1].latched_control_flags=FLAG(_unit_control_integrated_light_bit);touch(2,1);
   CHECK(!weapon_try_and_get(a)&&run(1)->gear.record.count==3,"HUD deposit did not move carried gear");
@@ -5665,6 +5680,33 @@ int main(int argc,char **argv)
    units[0].unit.weapon_object_indices[0]!=NONE&&units[0].unit.weapon_object_indices[1]==NONE&&
    weapon_get(units[0].unit.weapon_object_indices[0])->weapon.magazines[0].rounds_loaded==3,
    "one-weapon deploy did not preserve the second weapon and the issued magazine");
+ } else if(!strcmp(case_name,"gear-bank-ammo")) {
+  touch(0,0);pickup(0,1);escape(0);
+  struct extraction_run *r=run(0);
+  struct extraction_terminal_view view={0};
+  players[0].action_result=_player_action_result_touch_device;
+  players[0].action_object_index=control_handles[2];
+  unsigned long generation=r->gear.record.generation,credits=r->gear.record.credits;
+#define AMMO_ACTION(action) extraction_terminal_apply(player_handles[0],unit_handles[0],control_handles[2],generation,action,0,NONE)
+  CHECK(extraction_terminal_read(player_handles[0],unit_handles[0],control_handles[2],&view)&&
+   view.items[0].can_bank_ammo&&!view.items[0].can_refill_ammo,"bank not offered at HQ");
+  fail_write=TRUE;
+  CHECK(strstr(AMMO_ACTION(_extraction_terminal_bank_ammo),"No spare")&&r->gear.record.generation==generation&&
+   !r->gear.record.ammo_count&&r->gear.record.items[0].equipment.rounds_reserve[0]==63,"save failure lost rounds");
+  fail_write=FALSE;
+  CHECK(strstr(AMMO_ACTION(_extraction_terminal_bank_ammo),"banked"),"bank failed");
+  CHECK(strstr(AMMO_ACTION(_extraction_terminal_refill_ammo),"changed"),"stale refill");
+  CHECK(extraction_terminal_read(player_handles[0],unit_handles[0],control_handles[2],&view)&&
+   view.items[0].loose_rounds==63&&view.items[0].loaded==7&&!view.items[0].spare&&
+   !view.items[0].can_bank_ammo&&view.items[0].can_refill_ammo,"ammo readback");
+  generation=r->gear.record.generation;
+  CHECK(strstr(AMMO_ACTION(_extraction_terminal_refill_ammo),"refilled")&&!r->gear.record.ammo_count&&
+   r->gear.record.credits==credits,"reserve refill");
+  generation=r->gear.record.generation;
+  AMMO_ACTION(_extraction_terminal_withdraw);
+  a=units[0].unit.weapon_object_indices[0];
+  CHECK(a!=NONE&&weapon_get(a)->weapon.magazines[0].rounds_loaded==7&&weapon_get(a)->weapon.magazines[0].rounds_total==63,"native reissue lost ammo");
+#undef AMMO_ACTION
  } else if(!strcmp(case_name,"gear-bank-sale")) {
   touch(0,0);pickup(0,1);escape(0);
   CHECK(run(0)->gear.record.count==1&&run(0)->gear.record.items[0].recovered,"escape did not supply a sellable weapon");
