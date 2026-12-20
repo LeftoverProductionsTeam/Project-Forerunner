@@ -3002,6 +3002,9 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 	if (hello.capabilities & CAPABILITY(_delta_capability_regional_bsp))
 		hello.regional_protocol = peer->local.regional_protocol;
 	hello.regional_positions = hello.regional_protocol == 1;
+#ifdef HALO_OPENXR
+	hello.vr_pose = (hello.capabilities & CAPABILITY(_delta_capability_host_rules)) != 0;
+#endif
 	hello.legacy_version = peer->local.legacy_version;
 	hello.machine_index = peer->machine_index;
 	hello.legacy_table_serial = handshake_serial(peer);

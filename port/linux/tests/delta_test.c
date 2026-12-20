@@ -2747,6 +2747,17 @@ static void test_wire(void)
 		hello_back.regional_protocol == 1);
 	data[size - 1] ^= 1;
 	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && !hello_back.regional_positions);
+	hello.vr_pose = 1;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.vr_pose &&
+		hello_back.regional_protocol == 1 && hello_back.regional_positions);
+	CHECK(delta_wire_read_hello(data + 12, size - 13, &hello_back) && !hello_back.vr_pose && hello_back.regional_positions);
+	hello.regional_protocol = hello.regional_positions = 0;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.vr_pose && !hello_back.regional_protocol);
+	hello.vr_pose = 0;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && !hello_back.vr_pose);
 	welcome.regional_protocol = 1;
 	size = delta_wire_write_welcome(data, 5, &welcome);
 	CHECK(delta_wire_read_welcome(data + 12, size - 12, &welcome_back) && welcome_back.regional_protocol == 1);

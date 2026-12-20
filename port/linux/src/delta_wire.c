@@ -228,6 +228,9 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 	delta_wire_read_key(payload + 12, &hello->key);
 	read_text(payload + DELTA_WIRE_HELLO_SIZE, length, hello->build);
 	length += DELTA_WIRE_HELLO_SIZE;
+	/* Optional, versioned trailer after the regional extensions. */
+	hello->vr_pose = size - length >= 4 && read_u32(payload + size - 4) == 0x31505256u;
+	if (hello->vr_pose) size -= 4;
 	hello->regional_protocol = read_regional_protocol(payload + length, size - length);
 	hello->regional_positions = hello->regional_protocol == 1 &&
 		size - length >= DELTA_REGIONAL_TRAILER_BYTES + 4 &&
@@ -252,6 +255,11 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	if (hello->regional_protocol == 1 && hello->regional_positions)
 	{
 		write_u32(payload + length, DELTA_POSITION_TAG);
+		length += 4;
+	}
+	if (hello->vr_pose)
+	{
+		write_u32(payload + length, 0x31505256u); /* VRP1 */
 		length += 4;
 	}
 	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_hello, length, session);

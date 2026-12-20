@@ -628,7 +628,9 @@ enum
 	DELTA_WIRE_HOST_LATE_JOIN_HOLD = 0x04,
 	/* the host takes no new machines now (sv_lock) */
 	DELTA_WIRE_HOST_JOINS_LOCKED = 0x08,
-	DELTA_WIRE_HOST_KNOWN_FLAGS = 0x0F
+	DELTA_WIRE_HOST_VR_POSE = 0x10,
+	DELTA_WIRE_HOST_VR_PAIR = 0x20,
+	DELTA_WIRE_HOST_KNOWN_FLAGS = 0x3F
 };
 
 /* TRAITS's game kinds: what the traits are for */
@@ -686,6 +688,7 @@ struct delta_wire_hello
 	char build[DELTA_WIRE_BUILD_SIZE + 1];
 	delta_u32 regional_protocol;
 	int regional_positions;
+	int vr_pose;
 };
 
 struct delta_wire_welcome

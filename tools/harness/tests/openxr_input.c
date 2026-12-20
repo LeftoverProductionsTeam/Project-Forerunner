@@ -175,7 +175,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
  real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
- BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
+ BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL paired,pair_armed,pair_release, pair_reload;
@@ -366,6 +366,18 @@ enum {_game_connection_local=0,_game_connection_network_client,_game_connection_
 enum {_unit_grenade_throw_idle,_unit_grenade_throw_wind_up,_unit_grenade_throw_in_hand,_unit_grenade_throw_ending};
 static int connection;
 static int game_connection(void){return connection;}
+/* Pose payload and flag values come from vr_render.h. */
+static int vr_drops,host_pair;
+static long activated_weapon=NONE;
+static void object_activate(long item){activated_weapon=item;}
+boolean vr_render_stowed(long unit);
+static struct vr_player_pose sample_pose;
+static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
+static int network_vr_pair_reload(long unit){return FALSE;}
+static int host_rules_vr_pose(void){return 0;}
+static int host_rules_vr_pair(void){return host_pair;}
+static int vr_render_drop(long unit,long item){vr_drops++;return TRUE;}
+static void network_vr_drop(long unit,long item){vr_drops++;}
 static int coop_active;
 static int network_coop_active(void){return coop_active;}
 static boolean reticle_target(long owner,long weapon,real depth){
@@ -628,6 +640,12 @@ static int check_tracked_reload(char const *test)
  vr_render_player_reload(0,42,TRUE,0,&flags);
  CHECK(stereo.reload_held && !flags && haptic_calls==(eject?3:1),"pouch pickup must cue once without reloading");
 
+ if(!strcmp(test,"rack-toggle")){
+  toggle=TRUE;
+  input.hand[offhand].squeeze=0;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(stereo.reload_held,"toggle dropped live magazine");
+ }
  input.hand[offhand].grip.position[0]=0.06f;
  input.hand[offhand].grip.position[1]=!strcmp(test,"authored")?0.f:-0.10f;
  input.hand[offhand].grip.position[2]=-0.04f;
@@ -681,6 +699,11 @@ static int check_tracked_reload(char const *test)
   CHECK(!flags && stereo.rack_travel>=.065f,"held bolt sprang forward");
   input.hand[offhand].squeeze=0.f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
+  if(toggle){
+   CHECK(stereo.rack_gripped&&!flags,"toggle released handle early");
+   input.hand[offhand].squeeze=1.f;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+  }
   CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
   stereo.active=FALSE;stereo.eye=NONE; /* vr_render_finish precedes weapon simulation */
   CHECK(!vr_render_take_physical_reload(89),"wrong gun consumed insertion");
@@ -1223,6 +1246,50 @@ int main(int argc, char **argv)
   CHECK(vr_render_throw(42,&point,&aim)&&point.y>0&&aim.i==1&&last_haptic_hand==0,"wrong release hand");
   input.hand[0].grip.position[0]=3;CHECK(!vr_render_throw(42,&point,&aim),"unbounded pose");return 0;
  }
+ if(!strcmp(case_name,"pose-sync")){
+  struct vr_player_pose pose={0};
+  stereo.origin_valid=stereo.aim_synced=TRUE;stereo.aim_unit=42;stereo.reference_serial=1;stereo.yaw_cos=1;
+  input.eye[0].valid=input.eye[1].valid=TRUE;
+  input.eye[0].orientation[3]=input.eye[1].orientation[3]=1;
+  input.hand[0].grip.orientation[3]=input.hand[1].grip.orientation[3]=1;
+  input.hand[0].grip.position[0]=-.24f;input.hand[1].grip.position[0]=.24f;
+  input.hand[1].grip.position[1]=-.42f;
+  CHECK(vr_render_sample(42,&pose)&&pose.unit==42&&pose.sidearm==NONE,"pose missing");
+  real_matrix4x3 left=avatar_joint(&pose,1,(real_point3d){10,10,10});
+  real_matrix4x3 right=avatar_joint(&pose,2,(real_point3d){10,10,10});
+  CHECK(left.position.y>10&&right.position.y<10&&right.position.z<10,"hands reversed or failed to follow feet");
+  CHECK(fabsf(right.position.z-10+.42f/METRES_PER_WORLD_UNIT)<.001f,"wrong hand height");
+  CHECK(fabsf(left.forward.i-1)<.001f&&fabsf(right.up.k-1)<.001f,"orientation mismatch");
+  input.hand[0].grip.position[1]=-.48f;
+  input.eye[0].orientation[1]=input.eye[0].orientation[3]=.70710678f;
+  CHECK(vr_render_sample(42,&pose)&&pose.forward[0][1]>120,"head did not turn");
+  CHECK(avatar_joint(&pose,1,(real_point3d){10,10,10}).position.z<right.position.z&&
+   avatar_joint(&pose,2,(real_point3d){10,10,10}).position.z==right.position.z,"independent movement lost");
+  input.hand[0].grip.valid=FALSE; CHECK(!vr_render_sample(42,&pose),"lost tracking sent");
+  input.hand[0].grip.valid=TRUE; input.reference_serial++;
+  CHECK(!vr_render_sample(42,&pose),"old stage origin sent");
+  return 0;
+ }
+ if(!strcmp(case_name,"pair-remote")){
+  connection=_game_connection_network_server;coop_active=host_pair=reload_enabled=TRUE;
+  unit.unit.player_index=2;player.unit_index=42;
+  next_weapon=1;stowed_mount=_stowed_weapon_hip;
+  stowed_weapon.object.parent_object_index=NONE;stowed_weapon.object.owner_player_index=2;
+  stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
+  reload_definition.weapon.triggers.count=1;
+  sample_pose.weapon=88;sample_pose.sidearm=90;sample_pose.trigger=191;sample_pose.forward[1][1]=127;
+  real_vector3d aim;real pressure;
+  CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&aim.j==1.f&&pressure>.74f,"co-op sidearm denied");
+  host_pair=FALSE;CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"disabled host accepted sidearm");
+  host_pair=TRUE;coop_active=FALSE;CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"competitive pairing enabled");
+  coop_active=TRUE;connection=_game_connection_network_client;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"client spawned sidearm fire");
+  connection=_game_connection_network_server;sample_pose.weapon=99;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"stale primary accepted");
+  sample_pose.weapon=88;stowed_weapon.object.owner_player_index=3;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"foreign sidearm accepted");
+  return 0;
+ }
  if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left")) {
   int offhand=!strcmp(case_name,"pair-left");
   unsigned long flags=0;real pressure;real_vector3d aim;
@@ -1240,7 +1307,7 @@ int main(int argc, char **argv)
   input.hand[offhand].squeeze=1;input.hand[0].buttons=_vr_button_secondary;
   openxr_gamepad_read(&pad,FALSE);
   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&pad.bAnalogButtons[XINPUT_GAMEPAD_Y],"grip leaked or Switch blocked");
-  CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags),"owned local sidearm did not pair");
+  CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&activated_weapon==90,"owned local sidearm did not activate");
   input.hand[offhand].trigger=.95f;input.hand[0].buttons=0;
   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
@@ -1910,6 +1977,44 @@ int main(int argc, char **argv)
   vr_render_player_grab(0,42,TRUE,&flags);
   CHECK(flags==(expected?(FLAG(_unit_control_action_bit)|FLAG(UNIT_CONTROL_PORT_ACTION_ONLY_BIT)):0),"world grip did not use native Action only");
   flags=0;now++;vr_render_player_grab(0,42,TRUE,&flags);CHECK(!flags,"held world grip repeated the action");
+  return 0;
+ }
+ if(!strncmp(case_name,"grab-grip-",10)) {
+  grab_enabled=reload_enabled=TRUE;toggle=!strcmp(case_name,"grab-grip-toggle");
+  stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;
+  input.hand[1].squeeze=0;input.hand[0].squeeze=0;
+  vr_render_equipment(0,42,TRUE,FALSE);
+  CHECK(vr_render_stowed(42)&&!vr_render_stowed(41),"idle should holster only our gun");
+  input.hand[1].squeeze=.9f;
+  vr_render_equipment(0,42,TRUE,FALSE);
+  vr_render_equipment(0,42,TRUE,FALSE);
+  CHECK(!vr_render_stowed(42),"grip should draw weapon once");
+  input.hand[1].squeeze=.1f;
+  vr_render_equipment(0,42,TRUE,FALSE);
+  CHECK(vr_render_stowed(42)==!toggle,"release ignored mode");
+  if(toggle){
+   input.hand[1].squeeze=.95f;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(vr_render_stowed(42),"second squeeze did not holster");
+   input.hand[1].squeeze=0;
+   vr_render_equipment(0,42,TRUE,FALSE);
+  }
+  input.hand[1].squeeze=.95f;
+  vr_render_equipment(0,42,TRUE,FALSE);
+  input.hand[0].buttons=_vr_button_secondary;
+  input.hand[1].aim.valid=TRUE;
+  input.hand[1].aim.orientation[3]=1.f;
+  CHECK(!vr_render_equipment(0,42,TRUE,TRUE)&&vr_drops==0,"level gun dropped on ordinary switch");
+  input.hand[0].buttons=0;
+  vr_render_equipment(0,42,TRUE,FALSE);
+  input.hand[0].buttons=_vr_button_secondary;
+  input.hand[1].aim.orientation[0]=-.70710678f;
+  input.hand[1].aim.orientation[3]=.70710678f;
+  CHECK(vr_render_equipment(0,42,TRUE,TRUE)&&vr_drops==1&&vr_render_stowed(42),"drop missed");
+  vr_render_equipment(0,42,TRUE,TRUE);
+  CHECK(vr_drops==1&&vr_render_stowed(42),"drop repeated or redrew weapon");
+  vr_render_equipment(0,42,FALSE,FALSE);
+  CHECK(!vr_render_stowed(42),"left a hidden gun on desktop");
   return 0;
  }
  if(!strncmp(case_name,"grab-",5)) {

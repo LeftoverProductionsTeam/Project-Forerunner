@@ -201,6 +201,27 @@ boolean host_rules_player_names(void)
 	return FALSE;
 }
 
+boolean host_rules_vr_pose(void)
+{
+#ifdef HOST_RULES_DELTA
+	struct delta_wire_host_rules rules;
+	return host_rules_joined() && host_rules_heard(&rules) && (rules.flags & DELTA_WIRE_HOST_VR_POSE);
+#else
+	return FALSE;
+#endif
+}
+
+boolean host_rules_vr_pair(void)
+{
+#ifdef HOST_RULES_DELTA
+	struct delta_wire_host_rules rules;
+	if (!host_rules_joined()) return config_boolean("vr.host_dual_wield");
+	return host_rules_heard(&rules) && (rules.flags & DELTA_WIRE_HOST_VR_PAIR);
+#else
+	return FALSE;
+#endif
+}
+
 boolean host_rules_follow_camera(void)
 {
 #ifdef HOST_RULES_DELTA
@@ -268,6 +289,10 @@ void host_rules_update(void)
 	int margin = team_change_host_margin();
 
 	csmemset(&rules, 0, sizeof(rules));
+#ifdef HALO_OPENXR
+	rules.flags |= DELTA_WIRE_HOST_VR_POSE;
+	if (config_boolean("vr.host_dual_wield")) rules.flags |= DELTA_WIRE_HOST_VR_PAIR;
+#endif
 	if (host_rules_host_player_names())
 		rules.flags |= DELTA_WIRE_HOST_PLAYER_NAMES;
 	if (host_rules_host_follow_camera())

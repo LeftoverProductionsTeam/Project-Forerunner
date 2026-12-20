@@ -756,6 +756,9 @@ void first_person_weapon_draw(
 #ifdef HALO_GAME_BROWSER
 						&& !game_engine_bomb_hides_weapon(weapon->definition_index)
 #endif
+#ifdef HALO_OPENXR
+						&& !(vr_render_eye_pass() && vr_render_stowed(unit_index))
+#endif
 						)
 					{
 						model_remap_node_matrices_to_match_animation_graph(

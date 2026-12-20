@@ -765,7 +765,9 @@ static void handle_one_player_input(
 			!director_inhibited_input(local_player_index) &&
 			!vr_openxr_menu_active(player_control_port_menu_has_controller(local_player_index)) &&
 			!cinematic_in_progress() && player_control_camera_control_is_active();
-		if (vr_render_pair_input(local_player_index, player->unit_index, player->desired_weapon_index,
+		if (vr_render_equipment(local_player_index, player->unit_index, allow_controller_aim,
+			TEST_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit)) ||
+			vr_render_pair_input(local_player_index, player->unit_index, player->desired_weapon_index,
 			allow_controller_aim, TEST_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit), &input.unit_control_flags))
 			SET_FLAG(input.player_control_flags, _player_control_rotate_weapons_bit, FALSE);
 		else if (vr_render_player_holster(local_player_index, player->unit_index,
@@ -866,7 +868,7 @@ static void handle_one_player_input(
 		vr_render_player_crouch(local_player_index, player->unit_index, tracked_aim, &input.unit_control_flags);
 		vr_render_player_reload(local_player_index, player->unit_index, tracked_aim, player->desired_weapon_index,
 			&input.unit_control_flags);
-		if (tracked_aim && vr_render_reload_blocks_fire())
+		if (tracked_aim && (vr_render_reload_blocks_fire() || vr_render_stowed(player->unit_index)))
 		{
 			input.unit_control_flags &= ~(FLAG(_unit_control_weapon_primary_trigger_bit) |
 				FLAG(_unit_control_weapon_secondary_trigger_bit));

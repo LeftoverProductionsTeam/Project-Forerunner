@@ -1115,7 +1115,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.brace_reach", _config_real, "0.0", "HALO_VR_BRACE_REACH", _environment_value, _platform_desktop,
 		"Maximum grip separation in metres for long guns without a support marker (0.2 to 1.2). Zero uses stock reach." },
 	{ "vr.grip_toggle", _config_boolean, "false", "HALO_VR_GRIP_TOGGLE", _environment_value, _platform_desktop,
-		"Toggle bracing with a squeeze near the grip. Squeeze again to release." },
+		"Hold or toggle equipped weapons, bracing, magazines and charging handles.\n"
+		"With Toggle, squeeze once to grip and again to release." },
 	{ "vr.hand_swap", _config_boolean, "false", "HALO_VR_HAND_SWAP", _environment_value, _platform_desktop,
 		"Hold controllers near each other and click the support stick with its grip squeezed. Release controls after switching." },
 	{ "vr.left_light_radius", _config_real, "-1.0", "HALO_VR_LEFT_LIGHT_RADIUS", _environment_value, _platform_desktop,
@@ -1170,13 +1171,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"view of both eyes. 0 fits up to 76 degrees. -1 hides readouts. Menus and cutscenes\n"
 		"keep their own sizing." },
 	{ "vr.weapon_grab", _config_boolean, "false", "HALO_VR_WEAPON_GRAB", _environment_value, _platform_desktop,
-		"Optional controller aim: reach within 20 cm of the offered weapon and\n"
-		"squeeze the weapon-hand grip to submit Halo's normal pickup/swap.\n"
-		"Reserves that grip's native BLACK-button action; use existing bindings\n"
-		"for that action if needed. Face-button pickup remains available.\n"
-		"A grip assigned to push-to-talk stays reserved for voice, not pickup.\n"
-		"No extra pickup range, inventory grant or network format. Source only;\n"
-		"hand calibration and headset/gameplay acceptance are unverified." },
+		"Grip to draw or pick up an offered weapon within 24 cm. Release to holster.\n"
+		"Toggle mode uses a second squeeze instead. Aim down and press Switch while gripping to drop.\n"
+		"Push-to-talk has priority. Native inventory and pickup rules still apply." },
 	{ "vr.world_grip", _config_boolean, "false", "HALO_VR_WORLD_GRIP", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the weapon-hand grip near a vehicle seat\n"
 		"or device. In local games, push loose items with either free hand.\n"
@@ -1219,13 +1216,15 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Tap Reload for normal reload. Hold Reload to eject, then pull out and release the magazine.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
+	{ "vr.host_dual_wield", _config_boolean, "false", "HALO_VR_HOST_DUAL_WIELD", _environment_value, _platform_desktop,
+		"Host: permit tracked second weapons in cooperative campaign on compatible peers." },
 	{ "vr.dual_wield", _config_boolean, "true", "HALO_VR_DUAL_WIELD", _environment_value, _platform_desktop,
-		"Local play. Free grip + Switch draws or stows a sidearm.\nBind Reload on both hands for separate reloads, or on one to reload both." },
+		"Solo or host-enabled co-op. Free grip + Switch draws or stows a sidearm.\nBind Reload on both hands for separate reloads, or on one to reload both." },
 	{ "vr.two_handed", _config_boolean, "true", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"
 		"Release or bring both grips together to detach. Release and squeeze\n"
-		"again to reattach. Pistols, needler, flag and ball stay one-handed.\n"
+		"again to reattach. Cup a pistol with the support hand to brace it.\n"
 		"Reserves the support grip's native WHITE-button action during gameplay;\n"
 		"assigned grip push-to-talk retains priority. Enabled by default.\n"
 		"Reuses OpenH1's reach, smoothing and blend; no damage/recoil or packet\n"

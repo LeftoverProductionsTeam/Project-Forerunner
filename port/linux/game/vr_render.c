@@ -22,6 +22,8 @@
 #include "../../include/halo_math.h"
 #include "vr_render.h"
 #include "network_coop.h"
+#include "infection.h"
+#include "host_rules.h"
 #include "camera/observer.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -105,6 +107,10 @@ static struct
 	unsigned long reticle_tint;
 	real_point2d reticle_offset;
 	real reticle_range, reticle_scale;
+	boolean grip_active, grip_down, grip_held, grip_switch, grip_toggle, grip_neutral;
+	long grip_unit;
+	int grip_hand;
+	unsigned int grip_reference;
 	boolean grab_armed;
 	long grab_unit, grab_object, grab_until;
 	unsigned int grab_reference;
@@ -137,7 +143,7 @@ static struct
 	boolean reload_button_armed, reload_button_wait;
 	long reload_button_tick;
 	unsigned int reload_hands_armed;
-	boolean reload_ejected, reload_spent_held, reload_spent_removed;
+	boolean reload_ejected, reload_spent_held, reload_spent_removed, reload_release_armed;
 	boolean discard_magazine;
 	int64_t render_time;
 	long reload_magazine_weapon, reload_magazine_model;
@@ -197,6 +203,7 @@ static void physical_crouch_reset(void)
 
 static void controller_reload_reset(void)
 {
+	stereo.reload_release_armed = FALSE;
 	stereo.reload_armed = stereo.reload_held = stereo.reload_pending = FALSE;
 	stereo.reload_button_wait = FALSE;
 	stereo.reload_eject_hand = NONE;
@@ -253,6 +260,7 @@ void vr_render_reset_aim(void)
 	stereo.reticle_checked = stereo.reticle_scoped = FALSE;
 	stereo.listener_valid = stereo.listener_path_valid = FALSE;
 	physical_crouch_reset();
+	stereo.grip_active = stereo.grip_down = stereo.grip_held = FALSE;
 	stereo.grab_armed = FALSE;
 	stereo.grab_unit = stereo.grab_object = NONE;
 	stereo.holster_armed = stereo.holster_sample = FALSE;
@@ -972,7 +980,7 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	int hand = vr_openxr_weapon_hand(), offhand = 1 - hand;
 	boolean fresh;
 
-	if (stereo.paired || stereo.reload_held || stereo.reload_ejected || stereo.reload_pending || !config_boolean("vr.two_handed") ||
+	if (vr_render_stowed(unit_index) || stereo.paired || stereo.reload_held || stereo.reload_ejected || stereo.reload_pending || !config_boolean("vr.two_handed") ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
 		!frame->hand[hand].grip.valid || !frame->hand[offhand].grip.valid ||
@@ -1436,44 +1444,13 @@ static real_point3d hand_shoulder(real side, real scale)
 	return shoulder;
 }
 
-/* OpenH1 vr_hands.c::arm_reach: anchor at the torso and bend down and
- * outward in body axes, independent of the current weapon animation. */
-static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
-	real_matrix4x3 const *idle, short wrist, short other, real side,
-	real_point3d const *animated_wrist)
+static void avatar_reach(real_matrix4x3 *nodes, short shoulder_node, short forearm,
+	real_point3d const *animated_wrist, real_point3d const *hand, real_point3d shoulder,
+	real upper, real lower, real side, real_vector3d const *forward, real_vector3d const *left)
 {
-	short forearm = TAG_BLOCK_GET_ELEMENT(&model->nodes, wrist, struct model_node)->parent_node_index;
-	short shoulder_node;
-	real_point3d shoulder, elbow, old_elbow;
+	real_point3d old_elbow = nodes[forearm].position, elbow;
 	real_vector3d along, bend;
-	real upper, lower, reach, projection, height;
-	real_point3d const *hand = &nodes[wrist].position;
-	real_vector3d const *left = &stereo.hand_body_left, *forward = &stereo.hand_body_forward;
-
-	if (!VALID_INDEX(forearm, model->nodes.count))
-		return;
-	shoulder_node = TAG_BLOCK_GET_ELEMENT(&model->nodes, forearm, struct model_node)->parent_node_index;
-	if (!VALID_INDEX(shoulder_node, model->nodes.count) || shoulder_node == 0 ||
-		shoulder_node == forearm || forearm == wrist || shoulder_node == wrist ||
-		hand_node_descends(model, other, shoulder_node))
-		return;
-	/* GoatH1 vr_hands.c: collapse each arm at its own wrist, keeping
-	 * a nonsingular normal transform and all tracked fingers intact. */
-	if (strcmp(config_string("vr.hands"), "arms"))
-	{
-		for (short i = 0; i < model->nodes.count; ++i)
-			if (hand_node_descends(model, i, shoulder_node) && !hand_node_descends(model, i, wrist))
-			{
-				nodes[i] = nodes[wrist];
-				nodes[i].scale = .0001f;
-			}
-		return;
-	}
-	old_elbow = nodes[forearm].position;
-	real scale = vr_render_avatar_scale(stereo.aim_unit);
-	upper = scale * distance3d(&idle[shoulder_node].position, &idle[forearm].position);
-	lower = scale * distance3d(&idle[forearm].position, &idle[wrist].position);
-	shoulder = hand_shoulder(side, scale);
+	real reach, projection, height;
 	vector_from_points3d(&shoulder, hand, &along);
 	reach = normalize3d(&along);
 	if (upper <= 0.0001f || lower <= 0.0001f || reach <= 0.0001f)
@@ -1511,6 +1488,45 @@ static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
 	point_from_line3d(&elbow, &bend, height, &elbow);
 	hand_align_bone(&nodes[shoulder_node], &old_elbow, &shoulder, &elbow);
 	hand_align_bone(&nodes[forearm], animated_wrist, &elbow, hand);
+}
+
+/* OpenH1 vr_hands.c::arm_reach: anchor at the torso and bend down and
+ * outward in body axes, independent of the current weapon animation. */
+static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
+	real_matrix4x3 const *idle, short wrist, short other, real side,
+	real_point3d const *animated_wrist)
+{
+	short forearm = TAG_BLOCK_GET_ELEMENT(&model->nodes, wrist, struct model_node)->parent_node_index;
+	short shoulder_node;
+	real_point3d shoulder;
+	real upper, lower;
+	real_point3d const *hand = &nodes[wrist].position;
+	real_vector3d const *left = &stereo.hand_body_left, *forward = &stereo.hand_body_forward;
+
+	if (!VALID_INDEX(forearm, model->nodes.count))
+		return;
+	shoulder_node = TAG_BLOCK_GET_ELEMENT(&model->nodes, forearm, struct model_node)->parent_node_index;
+	if (!VALID_INDEX(shoulder_node, model->nodes.count) || shoulder_node == 0 ||
+		shoulder_node == forearm || forearm == wrist || shoulder_node == wrist ||
+		hand_node_descends(model, other, shoulder_node))
+		return;
+	/* GoatH1 vr_hands.c: collapse each arm at its own wrist, keeping
+	 * a nonsingular normal transform and all tracked fingers intact. */
+	if (strcmp(config_string("vr.hands"), "arms"))
+	{
+		for (short i = 0; i < model->nodes.count; ++i)
+			if (hand_node_descends(model, i, shoulder_node) && !hand_node_descends(model, i, wrist))
+			{
+				nodes[i] = nodes[wrist];
+				nodes[i].scale = .0001f;
+			}
+		return;
+	}
+	real scale = vr_render_avatar_scale(stereo.aim_unit);
+	upper = scale * distance3d(&idle[shoulder_node].position, &idle[forearm].position);
+	lower = scale * distance3d(&idle[forearm].position, &idle[wrist].position);
+	shoulder = hand_shoulder(side, scale);
+	avatar_reach(nodes, shoulder_node, forearm, animated_wrist, hand, shoulder, upper, lower, side, forward, left);
 	nodes[shoulder_node].scale *= scale;
 	nodes[forearm].scale *= scale;
 }
@@ -2814,13 +2830,163 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 	return TRUE;
 }
 
-/* The network command has only one aim vector. A local second hand
- * drives an existing, owned inventory item, never a duplicate projectile. */
+/* Same axes and metre conversion as the native local rig. Only the three
+ * biped-relative transforms leave the machine, never the playspace origin. */
+boolean vr_render_sample(long index, struct vr_player_pose *pose)
+{
+	struct vr_openxr_frame frame;
+	if (index == NONE || !stereo.aim_synced || stereo.aim_unit != index || !stereo.origin_valid ||
+		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+		frame.reference_serial != stereo.reference_serial || !frame.eye[0].valid || !frame.eye[1].valid ||
+		!frame.hand[0].grip.valid || !frame.hand[1].grip.valid) return FALSE;
+	struct unit_datum *unit = object_try_and_get_and_verify_type(index, _object_mask_biped);
+	if (!unit || unit->object.parent_object_index != NONE) return FALSE;
+	int main = vr_openxr_weapon_hand();
+	pose->unit = index;
+	pose->weapon = unit_inventory_get_weapon(index, unit->unit.current_weapon_index);
+	pose->sidearm = NONE;
+	pose->flags = (main ? 0 : VR_LEFT) | (vr_render_stowed(index) ? VR_STOWED : 0);
+	if (stereo.paired && stereo.pair_unit == index && network_coop_active() && host_rules_vr_pair())
+	{
+		pose->sidearm = stereo.pair_weapon;
+		pose->trigger = (byte)(PIN(stereo.pair_pressure, 0.f, 1.f) * 255.f);
+		if (stereo.pair_reload) pose->flags |= VR_RELOAD;
+	}
+	real_vector3d body = {cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f}, left, up = *global_up3d;
+	cross_product3d(&up, &body, &left);
+	for (int j = 0; j < 3; ++j)
+	{
+		int hand = j - 1;
+		real_point3d p;
+		real_vector3d f, u, side, d;
+		float axis[3], y[3];
+		if (!j)
+		{
+			static float const front[3] = {0,0,-1}, top[3] = {0,1,0};
+			float mid[3];
+			director_camera_deterministic(index, &p, &f);
+			for (int k=0; k<3; ++k)
+				mid[k] = (frame.eye[0].position[k] + frame.eye[1].position[k])*.5f - stereo.origin[k];
+			world_axes(mid, &body, &left, &up, &d);
+			point_from_line3d(&p, &d, 1.f / METRES_PER_WORLD_UNIT, &p);
+			p.z += tracked_frame_lift(index, &frame);
+			quaternion_rotate(frame.eye[0].orientation, front, axis);
+			quaternion_rotate(frame.eye[0].orientation, top, y);
+		}
+		else
+		{
+			controller_grip_world_position(index, &frame, hand, &p);
+			if (frame.hand[hand].aim.valid && (hand == main || pose->sidearm != NONE))
+			{
+				weapon_axis(hand, frame.hand[hand].aim.orientation, FALSE, axis);
+				weapon_axis(hand, frame.hand[hand].aim.orientation, TRUE, y);
+			}
+			else
+			{
+				static float const front[3] = {0,0,-1}, top[3] = {0,1,0};
+				quaternion_rotate(frame.hand[hand].grip.orientation, front, axis);
+				quaternion_rotate(frame.hand[hand].grip.orientation, top, y);
+			}
+		}
+		world_axes(axis, &body, &left, &up, &f);
+		world_axes(y, &body, &left, &up, &u);
+		vector_from_points3d(&unit->object.position, &p, &d);
+		if (!valid_real_vector3d(&d) || magnitude_squared3d(&d) > 2.25f ||
+			!valid_real_vector3d(&f) || !valid_real_vector3d(&u) || normalize3d(&f) <= .001f) return FALSE;
+		cross_product3d(&u, &f, &side);
+		if (normalize3d(&side) <= .001f) return FALSE;
+		cross_product3d(&f, &side, &u);
+		real offsets[] = {d.i,d.j,d.k}, forward[] = {f.i,f.j,f.k}, vertical[] = {u.i,u.j,u.k};
+		for (int k=0; k<3; ++k)
+		{
+			pose->offset[j][k] = (short)(offsets[k]*1024.f);
+			pose->forward[j][k] = (signed char)(forward[k]*127.f);
+			pose->up[j][k] = (signed char)(vertical[k]*127.f);
+		}
+	}
+	return TRUE;
+}
+
+static real_matrix4x3 avatar_joint(struct vr_player_pose const *pose, int j, real_point3d feet)
+{
+	real_matrix4x3 joint;
+	joint.scale = 1.f;
+	joint.position = (real_point3d){feet.x + pose->offset[j][0]/1024.f,
+		feet.y + pose->offset[j][1]/1024.f, feet.z + pose->offset[j][2]/1024.f};
+	joint.forward = (real_vector3d){pose->forward[j][0],pose->forward[j][1],pose->forward[j][2]};
+	joint.up = (real_vector3d){pose->up[j][0],pose->up[j][1],pose->up[j][2]};
+	normalize3d(&joint.forward);
+	cross_product3d(&joint.up, &joint.forward, &joint.left);
+	normalize3d(&joint.left);
+	cross_product3d(&joint.forward, &joint.left, &joint.up);
+	return joint;
+}
+
+void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
+	real_matrix4x3 *nodes, long count, real_point3d feet, boolean weapon)
+{
+	if (model_index == NONE) return;
+	struct model const *model = model_definition_get(model_index);
+	if (!model || model->nodes.count != count) return;
+	real_matrix4x3 rest[MAXIMUM_NODES_PER_MODEL];
+	model_get_node_matrices(model, rest, NULL, NULL, NULL);
+	real_matrix4x3 view = avatar_joint(pose, 0, feet);
+	int main = pose->flags & VR_LEFT ? 1 : 2;
+	for (int j = 0; j < 3; ++j)
+	{
+		if (weapon && j != main) continue;
+		short node = weapon ? 0 : hand_node_find(model,
+			j == 0 ? "bip01 head" : j == 1 ? "bip01 l hand" : "bip01 r hand");
+		if (!VALID_INDEX(node, count)) continue;
+		real_matrix4x3 grip = avatar_joint(pose, j, feet), target, inverse, move;
+		real_point3d old = nodes[node].position;
+		matrix4x3_multiply(&grip, &rest[node], &target);
+		target.position = grip.position;
+		target.scale = nodes[node].scale;
+		if (!weapon && !j)
+		{
+			/* The node is at the neck. Limit the lean to keep the helmet
+			 * connected, leaving physical crouching to native animation. */
+			real_vector3d delta;
+			point_from_line3d(&target.position, &view.forward, -.09f / METRES_PER_WORLD_UNIT, &target.position);
+			target.position.z -= .1f / METRES_PER_WORLD_UNIT;
+			vector_from_points3d(&old, &target.position, &delta);
+			if (normalize3d(&delta) > .08f) point_from_line3d(&old, &delta, .08f, &target.position);
+		}
+		else if (!weapon)
+		{
+			short elbow = TAG_BLOCK_GET_ELEMENT(&model->nodes, node, struct model_node)->parent_node_index;
+			if (!VALID_INDEX(elbow, count)) continue;
+			short shoulder = TAG_BLOCK_GET_ELEMENT(&model->nodes, elbow, struct model_node)->parent_node_index;
+			if (!VALID_INDEX(shoulder, count) || shoulder == 0) continue;
+			real_point3d start = nodes[shoulder].position;
+			avatar_reach(nodes, shoulder, elbow, &old, &target.position, start,
+				distance3d(&start, &nodes[elbow].position), distance3d(&nodes[elbow].position, &old),
+				j == 1 ? 1.f : -1.f, &view.forward, &view.left);
+		}
+		matrix4x3_inverse(&nodes[node], &inverse);
+		matrix4x3_multiply(&target, &inverse, &move);
+		for (short k=0; k<count; ++k)
+			if (weapon || hand_node_descends(model, k, node))
+				matrix4x3_multiply(&move, &nodes[k], &nodes[k]);
+	}
+}
+
+boolean vr_render_other_hand(long unit, long weapon, real_point3d feet, real_matrix4x3 *out)
+{
+	struct vr_player_pose const *p = network_vr_pose(unit);
+	if (!p || p->sidearm != weapon || weapon == NONE) return FALSE;
+	*out = avatar_joint(p, p->flags & VR_LEFT ? 2 : 1, feet);
+	return TRUE;
+}
+
+/* Local input and the co-op host share one inventory predicate. */
 static boolean pair_owned(long index, short slot, long weapon)
 {
 	struct unit_datum *unit = object_try_and_get_and_verify_type(index, _object_mask_biped);
 	struct weapon_datum *item;
-	if (!unit || unit->unit.player_index == NONE || unit->unit.player_index != local_player_get_player_index(0) ||
+	if (!unit || unit->unit.player_index == NONE || (unit->unit.player_index != local_player_get_player_index(0) &&
+		 !(game_connection() == _game_connection_network_server && network_coop_active() && host_rules_vr_pair())) ||
 		unit->object.parent_object_index != NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
 		!VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) || slot == unit->unit.current_weapon_index ||
 		weapon == NONE || unit_inventory_get_weapon(index, slot) != weapon)
@@ -2846,9 +3012,44 @@ static long pair_candidate(long index, short slot)
 	return trigger->charging_time <= 0.f && trigger->overloading_time <= 0.f && trigger->projectile.index != NONE ? weapon : NONE;
 }
 
+static boolean pair_enabled(void)
+{
+	return game_connection() == _game_connection_local || (network_coop_active() && host_rules_vr_pair());
+}
+
+static long remote_pair_owner(long weapon, real_vector3d *aim, real *pressure)
+{
+	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
+		!host_rules_vr_pair() || weapon == NONE) return NONE;
+	struct weapon_datum *item = weapon_try_and_get(weapon);
+	if (!item || item->object.owner_player_index == NONE ||
+		item->object.owner_player_index == local_player_get_player_index(0)) return NONE;
+	struct player_datum *player = player_try_and_get(item->object.owner_player_index);
+	if (!player || player->unit_index == NONE) return NONE;
+	long index = player->unit_index;
+	struct vr_player_pose const *p = network_vr_pose(index);
+	if (!p || p->sidearm != weapon || p->weapon == NONE || p->weapon == weapon ||
+		unit_inventory_get_must_be_readied_weapon(index) != NONE) return NONE;
+	struct unit_datum *unit = unit_get(index);
+	short active = unit->unit.current_weapon_index;
+	if (!VALID_INDEX(active, MAXIMUM_WEAPONS_PER_UNIT) || unit_inventory_get_weapon(index, active) != p->weapon ||
+		pair_candidate(index, unit_inventory_next_weapon(index, active, 1)) != weapon) return NONE;
+	if (aim)
+	{
+		int j = p->flags & VR_LEFT ? 2 : 1;
+		*aim = (real_vector3d){p->forward[j][0],p->forward[j][1],p->forward[j][2]};
+		if (normalize3d(aim) <= 0.f) return NONE;
+	}
+	if (pressure) *pressure = p->trigger / 255.f;
+	return index;
+}
+
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 {
-	if (!stereo.paired || !config_boolean("vr.dual_wield") || weapon != stereo.pair_weapon || game_connection() != _game_connection_local ||
+	if (game_connection() == _game_connection_network_client) return NONE;
+	if (!stereo.paired || weapon != stereo.pair_weapon)
+		return remote_pair_owner(weapon, aim, pressure);
+	if (!config_boolean("vr.dual_wield") || !pair_enabled() ||
 		stereo.pair_hand != 1 - vr_openxr_weapon_hand() ||
 		(unsigned long)game_time_get() - (unsigned long)stereo.pair_tick > 1 ||
 		!pair_owned(stereo.pair_unit, stereo.pair_slot, weapon))
@@ -2862,6 +3063,11 @@ long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
  * and ownership queries may run multiple times per game tick. */
 boolean vr_render_pair_take_reload(long weapon)
 {
+	if (game_connection() == _game_connection_network_server && (!stereo.paired || weapon != stereo.pair_weapon))
+	{
+		long unit = remote_pair_owner(weapon, NULL, NULL);
+		return unit != NONE && network_vr_pair_reload(unit);
+	}
 	if (!stereo.pair_reload || weapon != stereo.pair_weapon ||
 		stereo.pair_tick != game_time_get() || vr_render_pair_owner(weapon, NULL, NULL) == NONE)
 		return FALSE;
@@ -2872,7 +3078,8 @@ boolean vr_render_pair_take_reload(long weapon)
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose)
 {
 	if (!vr_render_hands_tracked() || !stereo.support_pose_valid ||
-		vr_render_pair_owner(stereo.pair_weapon, NULL, NULL) != unit_index)
+		!stereo.paired || stereo.pair_unit != unit_index || !pair_enabled() ||
+		!pair_owned(unit_index, stereo.pair_slot, stereo.pair_weapon))
 		return NONE;
 	*pose = stereo.support_pose;
 	return stereo.pair_weapon;
@@ -2890,7 +3097,7 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	if (local != 0) return FALSE;
 	stereo.pair_reload = FALSE;
 	if (!permitted || !stereo.aim_synced || stereo.aim_unit != index ||
-		game_connection() != _game_connection_local || (stereo.paired && stereo.pair_hand != offhand) ||
+		!pair_enabled() || (stereo.paired && stereo.pair_hand != offhand) ||
 		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
 		!frame.hand[offhand].grip.valid || !frame.hand[0].aim.valid || !frame.hand[1].aim.valid ||
 		frame.reference_serial != stereo.reference_serial ||
@@ -2948,6 +3155,10 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	weapon_axis(offhand, support->aim.orientation, FALSE, rotated);
 	world_axes(rotated, &forward, &left, &up, &stereo.pair_aim);
 	if (!valid_real_vector3d(&stereo.pair_aim) || normalize3d(&stereo.pair_aim) <= 0.f) goto reset;
+	/* Match unit_ready_desired_weapon's put-away path. A starting backup
+	 * can be inactive until its first switch. Only wake the owned item. */
+	if (consumed && game_connection() != _game_connection_network_client)
+		object_activate(stereo.pair_weapon);
 	stereo.pair_tick = game_time_get();
 	stereo.pair_pressure = TEST_FLAG(*flags, _unit_control_weapon_secondary_trigger_bit) ? support->trigger : 0.f;
 	*flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
@@ -2986,8 +3197,104 @@ static real const *holster_socket(enum stowed_weapon_mount mount)
 	return socket[mount];
 }
 
+/* Keep the actual item in its slot until an explicit drop. The grip
+ * controls presentation and input, not inventory ownership or ammo. */
+boolean vr_render_stowed(long unit)
+{
+	return stereo.grip_active && stereo.grip_unit == unit && !stereo.grip_held;
+}
+
+boolean vr_render_drop(long index, long weapon)
+{
+	struct unit_datum *unit = object_try_and_get_and_verify_type(index, _object_mask_biped);
+	struct weapon_datum *item = weapon != NONE ? weapon_try_and_get(weapon) : NULL;
+	if (game_connection() == _game_connection_network_client || !unit || !item ||
+		unit->unit.player_index == NONE || unit->object.parent_object_index != NONE ||
+		TEST_FLAG(unit->object.damage_flags, _object_dead_bit) ||
+		unit->unit.current_weapon_index != unit->unit.desired_weapon_index ||
+		unit_inventory_get_weapon(index, unit->unit.current_weapon_index) != weapon || item->object.parent_object_index != index ||
+		unit_inventory_get_must_be_readied_weapon(index) != NONE ||
+		TEST_FLAG(item->object.flags, _object_invisible_bit) ||
+		TEST_FLAG(weapon_definition_get(item->definition_index)->weapon.flags, _weapon_doesnt_count_toward_maximum_bit) ||
+		!infection_allow_weapon_drop(index, weapon)) return FALSE;
+	return weapon_put_away(weapon, TRUE) && unit_drop_weapon(index, weapon);
+}
+
+boolean vr_render_equipment(short local, long unit, boolean permitted, boolean swap)
+{
+	struct vr_openxr_frame frame;
+	if (local != 0) return FALSE;
+	int hand = vr_openxr_weapon_hand();
+	if (!permitted || !stereo.aim_synced || stereo.aim_unit != unit || !config_boolean("vr.weapon_grab") ||
+		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
+		 !strcmp(config_string("vr.push_to_talk"), hand ? "right_grip" : "left_grip")) ||
+		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+		frame.reference_serial != stereo.reference_serial || !frame.hand[hand].grip.valid ||
+		!(frame.hand[hand].squeeze >= 0.f && frame.hand[hand].squeeze <= 1.f) ||
+		unit_inventory_get_must_be_readied_weapon(unit) != NONE)
+	{
+		stereo.grip_active = FALSE;
+		return FALSE;
+	}
+	boolean toggle = config_boolean("vr.grip_toggle");
+	boolean cycle = (vr_openxr_face_actions(&frame) & _vr_face_switch) != 0;
+	real squeeze = frame.hand[hand].squeeze;
+	if (!stereo.grip_active || stereo.grip_unit != unit || stereo.grip_hand != hand ||
+		stereo.grip_reference != frame.reference_serial || stereo.grip_toggle != toggle)
+	{
+		stereo.grip_active = TRUE;
+		stereo.grip_unit = unit;
+		stereo.grip_hand = hand;
+		stereo.grip_reference = frame.reference_serial;
+		stereo.grip_toggle = toggle;
+		stereo.grip_down = stereo.grip_held = FALSE;
+		stereo.grip_neutral = FALSE;
+		stereo.grip_switch = cycle;
+	}
+	boolean press = cycle && !stereo.grip_switch && swap && stereo.grip_down;
+	stereo.grip_switch = cycle;
+	if (squeeze <= .30f)
+	{
+		stereo.grip_down = FALSE;
+		stereo.grip_neutral = TRUE;
+		if (!toggle) stereo.grip_held = FALSE;
+	}
+	else if (squeeze > .6f && stereo.grip_neutral && !stereo.grip_down)
+	{
+		stereo.grip_down = TRUE;
+		stereo.grip_held = !toggle || !stereo.grip_held;
+	}
+	/* Off-hand + Switch belongs to pairing. A drop requires a separate
+	 * Switch edge with the weapon grip already down and trigger released. */
+	if (press && stereo.grip_held && stereo.grip_down && frame.hand[1-hand].squeeze <= .3f &&
+		!stereo.paired && !stereo.support_held && !stereo.reload_held && !stereo.reload_ejected &&
+		!stereo.reload_pending && !stereo.reload_button_wait && !stereo.rack_wait &&
+		frame.hand[hand].trigger >= 0.f && frame.hand[hand].trigger <= .05f && frame.hand[hand].aim.valid)
+	{
+		/* Keep ordinary Switch while holding the weapon. Only an intentional
+		 * muzzle-down gesture can turn the same button into a drop. */
+		float direction[3];
+		weapon_axis(hand, frame.hand[hand].aim.orientation, FALSE, direction);
+		if (!(direction[1] < -.7f)) return FALSE;
+		long weapon = unit_inventory_get_weapon(unit, unit_get(unit)->unit.current_weapon_index);
+		if (weapon == NONE) return FALSE;
+		if (game_connection() == _game_connection_network_client)
+		{
+			if (!host_rules_vr_pose()) return FALSE;
+			network_vr_drop(unit, weapon);
+		}
+		else if (!vr_render_drop(unit, weapon)) return TRUE;
+		stereo.grip_held = stereo.grip_neutral = FALSE;
+		stereo.grab_armed = FALSE;
+		stereo.grab_object = NONE;
+		return TRUE;
+	}
+	return FALSE;
+}
+
 short vr_render_holster_slot(long unit_index, short current)
 {
+	if (vr_render_hands_tracked() && vr_render_stowed(unit_index)) return current;
 	if (!vr_render_hands_tracked() || stereo.cinematic || stereo.inset || stereo.paired ||
 		!stereo.aim_synced || stereo.aim_unit != unit_index || !config_boolean("vr.holsters") ||
 		!VALID_INDEX(current, MAXIMUM_WEAPONS_PER_UNIT))
@@ -3174,7 +3481,8 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	char const *name;
 
 	if (local != 0) return;
-	if (!tracked || !flags || !vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
+	if (!tracked || !flags || (vr_render_stowed(unit_index) && !stereo.paired) ||
+		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
 		frame.reference_serial != stereo.reference_serial || !frame.hand[hand].aim.valid)
 	{
 		stereo.reload_button_armed = FALSE;
@@ -3301,7 +3609,19 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		if (button_press && !stereo.rack_wait) goto unavailable;
 	}
 	button_press = FALSE;
-	if (squeeze <= 0.3f)
+	/* Only latch a successful grasp. A squeeze in empty space must not
+	 * pick up a magazine later as the hand passes the pouch. */
+	boolean latched = config_boolean("vr.grip_toggle") &&
+		(stereo.rack_gripped || stereo.reload_held || stereo.reload_spent_held);
+	boolean release = squeeze <= .3f;
+	if (latched)
+	{
+		if (release) stereo.reload_release_armed = TRUE;
+		release = stereo.reload_release_armed && squeeze > .6f;
+		if (stereo.reload_spent_held && !release) return;
+	}
+	else stereo.reload_release_armed = FALSE;
+	if (release)
 	{
 		if (stereo.rack_wait && stereo.rack_gripped && stereo.rack_complete)
 		{
@@ -3314,7 +3634,8 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		if (stereo.reload_spent_held)
 			stereo.discard_magazine = stereo.reload_spent_removed = TRUE;
 		stereo.reload_spent_held = FALSE;
-		stereo.reload_armed = TRUE;
+		stereo.reload_armed = !latched;
+		stereo.reload_release_armed = FALSE;
 		stereo.reload_held = FALSE;
 		return;
 	}
@@ -3675,6 +3996,7 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 	if (stereo.grab_armed && frame.hand[hand].squeeze > .85f)
 	{
 		stereo.grab_armed = FALSE; stereo.grab_object = player->action_object_index; stereo.grab_until = now + 3;
+		if (stereo.grip_active) stereo.grip_held = TRUE;
 	}
 	if (stereo.grab_object == player->action_object_index && now >= stereo.grab_until - 3 && now < stereo.grab_until)
 		*flags |= FLAG(_unit_control_action_bit) | FLAG(_unit_control_swap_weapons_bit);

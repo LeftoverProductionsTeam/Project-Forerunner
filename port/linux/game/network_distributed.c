@@ -80,6 +80,7 @@ machine (their datum identifiers need not be).
 #include "network_coop.h"
 #ifdef HALO_OPENXR
 #include "vr_render.h"
+#include "host_rules.h"
 #endif
 #include "coop_enemies.h"
 #include "extraction.h"
@@ -2303,6 +2304,135 @@ static struct
 	byte size;
 } distributed_avatar[MAXIMUM_TRACKED_PLAYERS];
 
+#ifdef HALO_OPENXR
+/* Full datum plus sender tick identifies one lifetime of a biped. The
+ * simulation never reads remote hand positions or transforms hitboxes. */
+boolean distributed_machine_clock_fast(long machine_index);
+extern int delta_peer_game_accepts_vr_pose(int machine);
+static struct
+{
+	struct vr_player_pose pose;
+	long received;
+} distributed_vr[MAXIMUM_TRACKED_PLAYERS];
+
+struct distributed_vr_message
+{
+	struct distributed_message_header header;
+	struct vr_player_pose pose;
+};
+
+struct vr_player_pose const *network_vr_pose(long unit)
+{
+	struct biped_datum const *b = unit != NONE ? biped_try_and_get(unit) : NULL;
+	if (!b || b->unit.player_index == NONE || b->object.parent_object_index != NONE ||
+		TEST_FLAG(b->object.damage_flags, _object_dead_bit)) return NULL;
+	int slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(b->unit.player_index);
+	if ((unsigned)slot >= MAXIMUM_TRACKED_PLAYERS || distributed_vr[slot].pose.unit != unit ||
+		(unsigned long)game_time_get() - (unsigned long)distributed_vr[slot].received > 6) return NULL;
+	return &distributed_vr[slot].pose;
+}
+
+boolean network_vr_pair_reload(long unit)
+{
+	struct vr_player_pose const *p = network_vr_pose(unit);
+	if (!p || !(p->flags & VR_RELOAD)) return FALSE;
+	distributed_vr[p->slot].pose.flags &= ~VR_RELOAD;
+	return TRUE;
+}
+
+static void distributed_vr_receive(long machine, long tick, struct vr_player_pose const *pose)
+{
+	int slot = pose->slot;
+	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE || pose->reserved ||
+		(pose->flags & ~(VR_LEFT | VR_STOWED | VR_DROP | VR_RELOAD))) return;
+	struct player_datum *player = distributed_player(slot);
+	if (!player || player->quit_out_of_game || distributed_living_unit(player) != pose->unit ||
+		unit_get(pose->unit)->object.parent_object_index != NONE) return;
+	if (machine != NONE)
+	{
+		if (!delta_peer_game_accepts_vr_pose(machine) || !distributed_machine_has_player(machine, slot) ||
+			delta_peer_game_machine_pending((int)machine) || distributed_machine_clock_fast(machine) ||
+			(unsigned long)game_time_get() - (unsigned long)pose->sample > 20) return;
+		if (pose->flags & VR_DROP)
+		{
+			if (pose->flags == VR_DROP) vr_render_drop(pose->unit, pose->weapon);
+			return;
+		}
+	}
+	else if (!host_rules_vr_pose() || (pose->flags & VR_DROP) ||
+		player->local_player_index != NONE) return;
+	if (distributed_vr[slot].pose.unit == pose->unit && distributed_vr[slot].pose.sample >= tick) return;
+	for (int joint = 0; joint < 3; ++joint)
+	{
+		int f = 0, u = 0, dot = 0, distance = 0;
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			int x = pose->forward[joint][axis], y = pose->up[joint][axis], d = pose->offset[joint][axis];
+			if (d < -1536 || d > 1536) return;
+			distance += d*d;
+			f += x*x; u += y*y; dot += x*y;
+		}
+		if (distance > 1536*1536 || f < 15000 || f > 17000 || u < 15000 || u > 17000 || ABS(dot) > 600)
+			return;
+	}
+	boolean pending = machine != NONE && pose->sidearm != NONE &&
+		distributed_vr[slot].pose.sidearm == pose->sidearm && network_vr_pose(pose->unit) &&
+		(distributed_vr[slot].pose.flags & VR_RELOAD);
+	distributed_vr[slot].pose = *pose;
+	if (!network_coop_active() || !host_rules_vr_pair())
+		distributed_vr[slot].pose.sidearm = NONE;
+	else if (pending) distributed_vr[slot].pose.flags |= VR_RELOAD;
+	distributed_vr[slot].pose.sample = tick;
+	distributed_vr[slot].received = game_time_get();
+	if (machine != NONE && distributed_vr[slot].pose.sidearm != NONE)
+	{
+		/* Starting inventory has not necessarily been switched through.
+		 * Resolve the host slot first, never activate a client-supplied ID. */
+		short active = unit_get(pose->unit)->unit.current_weapon_index;
+		long other = unit_inventory_get_weapon(pose->unit, unit_inventory_next_weapon(pose->unit, active, 1));
+		if (other != NONE && other == pose->sidearm && vr_render_pair_owner(other, NULL, NULL) == pose->unit)
+			object_activate(other);
+		else
+			distributed_vr[slot].pose.sidearm = NONE;
+	}
+}
+
+void network_vr_drop(long unit, long weapon)
+{
+	if (game_connection() != _game_connection_network_client || !host_rules_vr_pose() ||
+		!network_objects_client_synchronized() || distributed_host_time == NONE) return;
+	struct distributed_vr_message m = {0};
+	m.pose.slot = distributed_player_to_byte(local_player_get_player_index(0));
+	m.pose.unit = unit;
+	m.pose.weapon = weapon;
+	m.pose.sample = distributed_host_time;
+	m.pose.flags = VR_DROP;
+	distributed_send(&m, _distributed_message_vr_pose, 1, (word)sizeof(m), _distributed_to_host_reliably);
+}
+
+static void distributed_vr_publish(boolean client)
+{
+	long index = local_player_get_player_index(0);
+	if (index == NONE || (client && (!host_rules_vr_pose() || distributed_host_time == NONE ||
+		!network_objects_client_synchronized()))) return;
+	struct distributed_vr_message m = {0};
+	m.pose.slot = distributed_player_to_byte(index);
+	if (m.pose.slot >= MAXIMUM_TRACKED_PLAYERS ||
+		!vr_render_sample(distributed_living_unit(distributed_player(m.pose.slot)), &m.pose)) return;
+	if (client)
+	{
+		m.pose.sample = distributed_host_time;
+		distributed_send(&m, _distributed_message_vr_pose, 1, (word)sizeof(m), _distributed_to_host_reliably);
+	}
+	else
+	{
+		m.pose.sample = game_time_get();
+		distributed_vr[m.pose.slot].pose = m.pose;
+		distributed_vr[m.pose.slot].received = m.pose.sample;
+	}
+}
+#endif
+
 static byte distributed_avatar_pack(real scale)
 {
 	if (!(scale >= .50f && scale <= 1.25f)) return 0;
@@ -4498,6 +4628,9 @@ static void distributed_client_send_inputs(
 	{
 		distributed_send(&message, _distributed_message_player_inputs, count,
 			(word)(sizeof(message.header) + count * sizeof(struct distributed_player_input)), _distributed_to_host);
+#ifdef HALO_OPENXR
+		distributed_vr_publish(TRUE);
+#endif
 	}
 }
 
@@ -4951,6 +5084,9 @@ static void distributed_host_plan_players(
 				&distributed_host_actions[player_index]);
 		}
 	}
+#ifdef HALO_OPENXR
+	distributed_vr_publish(FALSE);
+#endif
 	for (machine_number = 0; machine_number < machine_count; machine_number++)
 	{
 		long machine_index = machine_indices[machine_number];
@@ -5111,6 +5247,19 @@ static void distributed_host_plan_players(
 				distributed_seen[machine_index][player_index] = TRUE;
 			}
 			send |= changed[player_index] || (now + player_index) % period == 0;
+#ifdef HALO_OPENXR
+			if (send && seen && !own && placed[player_index] &&
+				(unsigned long)now - (unsigned long)distributed_vr[player_index].received <= 2 &&
+				delta_peer_game_accepts_vr_pose(machine_index) &&
+				distributed_vr[player_index].pose.unit == distributed_living_unit(distributed_player(player_index)))
+			{
+				struct distributed_vr_message m;
+				m.pose = distributed_vr[player_index].pose;
+				m.pose.trigger = 0;
+				m.pose.flags &= VR_STOWED | VR_LEFT;
+				distributed_send_to_machine(machine_index, &m, _distributed_message_vr_pose, 1, (word)sizeof(m));
+			}
+#endif
 			if (seen || own)
 				SET_FLAG(*sends, _distributed_send_sees_bit, TRUE);
 			if (send || own)
@@ -5559,7 +5708,8 @@ typedef char distributed_kinds_known_assert[_distributed_message_votekick == _di
 	_distributed_message_vehicle_riding_map + 1 == _distributed_message_forge_rotate &&
 	_distributed_message_forge_rotate + 1 == _distributed_message_forge_edit &&
 	_distributed_message_forge_edit + 1 == _distributed_message_regional_positions &&
-	_distributed_message_regional_positions + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
+	_distributed_message_regional_positions + 1 == _distributed_message_vr_pose &&
+	_distributed_message_vr_pose + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
 
 /* a message of a kind this build does not know, from the host (machine_index
 NONE) or a client: dropped, as ever. A kind the layout of the sender's
@@ -6013,6 +6163,9 @@ static void distributed_reset_checkpoint_state(boolean reset_received_times)
 	csmemset(distributed_host_speeds, 0, sizeof(distributed_host_speeds));
 	csmemset(distributed_input_facings, 0, sizeof(distributed_input_facings));
 	csmemset(distributed_avatar, 0, sizeof(distributed_avatar));
+#ifdef HALO_OPENXR
+	csmemset(distributed_vr, 0, sizeof(distributed_vr));
+#endif
 	csmemset(distributed_seen, 0, sizeof(distributed_seen));
 	csmemset(distributed_viewers, 0, sizeof(distributed_viewers));
 	csmemset(distributed_sends, 0, sizeof(distributed_sends));
@@ -8096,6 +8249,9 @@ static word distributed_kind_entry_size(
 	case _distributed_message_player_prediction:
 	case _distributed_message_unit_states: size = DISTRIBUTED_UNIT_STATE_MINIMUM_SIZE; break;
 	case _distributed_message_player_statistics: size = sizeof(struct distributed_player_statistics); break;
+#ifdef HALO_OPENXR
+	case _distributed_message_vr_pose: size = sizeof(struct vr_player_pose); break;
+#endif
 	case _distributed_message_regional_positions: size = sizeof(struct distributed_regional_position); break;
 	case _distributed_message_pings: size = sizeof(struct distributed_player_ping); break;
 	case _distributed_message_mcc_grenades: size = mcc_network_inventory_entry_size(); break;
@@ -8267,6 +8423,12 @@ static void distributed_handle_message(
 	case _distributed_message_player_prediction:
 	case _distributed_message_unit_states: entry_size = DISTRIBUTED_UNIT_STATE_MINIMUM_SIZE; break;
 	case _distributed_message_player_statistics: entry_size = sizeof(struct distributed_player_statistics); break;
+#ifdef HALO_OPENXR
+	case _distributed_message_vr_pose:
+		if (size != sizeof(struct distributed_vr_message) || header.count != 1) return;
+		entry_size = sizeof(struct vr_player_pose);
+		break;
+#endif
 	case _distributed_message_regional_positions: entry_size = sizeof(struct distributed_regional_position); break;
 	case _distributed_message_pings: entry_size = sizeof(struct distributed_player_ping); break;
 	case _distributed_message_mcc_grenades: entry_size = mcc_network_inventory_entry_size(); break;
@@ -8380,6 +8542,13 @@ static void distributed_handle_message(
 	/* (each kind from the host, or from a client) */
 	switch (header.type)
 	{
+#ifdef HALO_OPENXR
+	case _distributed_message_vr_pose:
+		if (machine_index == NONE ? game_connection() != _game_connection_network_client :
+			game_connection() != _game_connection_network_server || distributed_handling_batch ||
+			!distributed_handling_stream_message || network_connection_last_read_was_unreliable()) return;
+		break;
+#endif
 	case _distributed_message_structure_bsp:
 		if (machine_index == NONE ? game_connection() != _game_connection_network_client :
 			game_connection() != _game_connection_network_server || !distributed_handling_stream_message ||
@@ -8459,6 +8628,15 @@ static void distributed_handle_message(
 
 	switch (header.type)
 	{
+#ifdef HALO_OPENXR
+	case _distributed_message_vr_pose:
+	{
+		struct vr_player_pose pose;
+		csmemcpy(&pose, entries, sizeof(pose));
+		distributed_vr_receive(machine_index, header.game_time, &pose);
+		break;
+	}
+#endif
 	case _distributed_message_player_prediction:
 		distributed_handle_predictions(machine_index, header.game_time, (byte const *)entries,
 			(byte const *)message + size, header.count);

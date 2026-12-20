@@ -83,6 +83,25 @@ boolean vr_render_reload_blocks_fire(void);
 void vr_render_player_reload(short local, long unit_index, boolean tracked, short selected_slot,
 	unsigned long *flags);
 boolean vr_render_player_holster(short local, long unit_index, boolean permitted, short selected_slot);
+/* Relative world-space samples only. No room origin or raw tracking data. */
+struct vr_player_pose
+{
+	long unit, weapon, sidearm, sample;
+	short offset[3][3]; /* head, left, right in 1/1024 world units */
+	signed char forward[3][3], up[3][3];
+	byte slot, flags, trigger, reserved;
+};
+enum { VR_LEFT = 1, VR_STOWED = 2, VR_DROP = 4, VR_RELOAD = 8 };
+boolean vr_render_sample(long unit, struct vr_player_pose *pose);
+boolean network_vr_pair_reload(long unit);
+boolean vr_render_other_hand(long unit, long weapon, real_point3d feet, real_matrix4x3 *out);
+struct vr_player_pose const *network_vr_pose(long unit);
+void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
+	real_matrix4x3 *nodes, long count, real_point3d feet, boolean weapon);
+boolean vr_render_equipment(short local, long unit, boolean permitted, boolean swap);
+boolean vr_render_stowed(long unit);
+boolean vr_render_drop(long unit, long weapon);
+void network_vr_drop(long unit, long weapon);
 short vr_render_holster_slot(long unit_index, short current);
 boolean vr_render_holster_position(boolean hip, boolean authored, real_point3d *target);
 /* Optional dominant-grip pickup of the native offered weapon; native actions

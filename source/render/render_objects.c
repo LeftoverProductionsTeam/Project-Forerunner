@@ -658,11 +658,22 @@ static real_matrix4x3 const *avatar_nodes(long index, struct object_datum const 
 		TEST_FLAG(biped->object.damage_flags, _object_dead_bit)) return nodes;
 	real scale = network_coop_avatar_scale(biped->unit.player_index);
 	long count = object->object.node_matrices.size / (long)sizeof(*nodes);
-	if (scale == 1.f || count <= 0 || count > MAXIMUM_NODES_PER_MODEL) return nodes;
+	if (count <= 0 || count > MAXIMUM_NODES_PER_MODEL) return nodes;
+#ifdef HALO_OPENXR
+	struct vr_player_pose const *pose = network_vr_pose(body);
+	if (pose && index != body && pose->weapon != index) pose = NULL;
+	if (!pose && scale == 1.f) return nodes;
+#else
+	if (scale == 1.f) return nodes;
+#endif
 	real_matrix4x3 *copy = rasterizer_memory_alloc(nodes, count * sizeof(*nodes));
 	if (!copy) return nodes;
 	real_point3d feet = biped->object.position;
-	avatar_scale_pose(copy, count, feet, scale);
+	if (scale != 1.f) avatar_scale_pose(copy, count, feet, scale);
+#ifdef HALO_OPENXR
+	if (pose) vr_render_avatar(pose, object_definition_get(object->definition_index)->object.model.index,
+		copy, count, feet, index != body);
+#endif
 	return copy;
 }
 
@@ -974,7 +985,7 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	return TRUE;
 }
 
-static void render_stowed_weapons(struct object_render_data const *data, struct unit_datum const *unit,
+static void render_stowed_weapons(long unit_index, struct object_render_data const *data, struct unit_datum const *unit,
 	long body_model, real_matrix4x3 const *body_nodes, short only_slot, struct render_model_effect const *effect)
 {
 	unsigned int drawn_mounts = 0;
@@ -996,14 +1007,20 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 		short node;
 		long model_index;
 
-		if ((only_slot != NONE && only_slot != slot) || slot == unit->unit.current_weapon_index || weapon_index == NONE)
+		boolean holstered = only_slot != NONE && only_slot == slot && slot == unit->unit.current_weapon_index;
+#ifdef HALO_OPENXR
+		struct vr_player_pose const *vr = network_vr_pose(unit_index);
+		if (vr && (vr->flags & VR_STOWED) && weapon_index == vr->weapon && slot == unit->unit.current_weapon_index)
+			holstered = TRUE;
+#endif
+		if ((only_slot != NONE && only_slot != slot) || (!holstered && slot == unit->unit.current_weapon_index) || weapon_index == NONE)
 			continue;
 		weapon = weapon_try_and_get(weapon_index);
 		/* During a draw, drop or replicated update a slot can temporarily
 		   retain an item already drawn by the normal held/world path. */
-		if (!weapon || weapon->object.parent_object_index != NONE ||
+		if (!weapon || (!holstered && (weapon->object.parent_object_index != NONE ||
 			TEST_FLAG(weapon->object.flags, _object_connected_to_map_bit) ||
-			!TEST_FLAG(weapon->item.flags, _item_attached_to_unit_bit) ||
+			!TEST_FLAG(weapon->item.flags, _item_attached_to_unit_bit))) ||
 			weapon->object.owner_player_index != unit->unit.player_index)
 			continue;
 
@@ -1016,6 +1033,15 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 		if (model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes))
 			continue;
 		model_get_node_matrices(model, nodes, NULL, NULL, NULL);
+#ifdef HALO_OPENXR
+		if (only_slot == NONE && vr_render_other_hand(unit_index, weapon_index, unit->object.position, &pose))
+		{
+			real_matrix4x3 inverse;
+			matrix4x3_inverse(&nodes[0], &inverse);
+			matrix4x3_multiply(&pose, &inverse, &pose);
+		}
+		else
+#endif
 		if (!stowed_weapon_pose(unit, body_model, body_nodes, mount, definition, nodes,
 			weapon->object.region_permutations, only_slot != NONE, &pose))
 			continue;
@@ -1181,6 +1207,17 @@ static void render_object_list(
 		{
 			real radius = object->object.bounding_sphere_radius;
 			if (distance_squared3d(&render.camera.position, &object->object.bounding_sphere_center) <= radius * radius)
+			{
+				object_index = object->object.next_object_index;
+				continue;
+			}
+		}
+#endif
+#ifdef HALO_OPENXR
+		if (object->object.type == _object_type_weapon && object->object.parent_object_index != NONE)
+		{
+			struct vr_player_pose const *vr = network_vr_pose(object->object.parent_object_index);
+			if (vr && (vr->flags & VR_STOWED) && vr->weapon == object_index)
 			{
 				object_index = object->object.next_object_index;
 				continue;
@@ -1419,7 +1456,7 @@ static void render_object_list(
 #endif
 					/* The leg pass flattens upper nodes. Use the intact skeleton for sockets only. */
 					if (!legs || only_slot != NONE)
-						render_stowed_weapons(data, unit, definition->object.model.index,
+						render_stowed_weapons(object_index, data, unit, definition->object.model.index,
 							legs ? full_pose : node_matrices, only_slot,
 							!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
 								&model_effect : NULL);

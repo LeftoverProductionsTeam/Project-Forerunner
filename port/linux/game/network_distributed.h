@@ -186,6 +186,7 @@ enum
 	_distributed_message_forge_edit = 109,
 	/* Opt-in host snapshots for players outside the recipient's BSP. */
 	_distributed_message_regional_positions = 110,
+	_distributed_message_vr_pose = 111,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

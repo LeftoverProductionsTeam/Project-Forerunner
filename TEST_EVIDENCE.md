@@ -1,5 +1,42 @@
 # Forerunner test evidence
 
+## VR grip and co-op tracking
+
+The Windows OpenXR harness exercised hold and toggle, including a magazine
+carried from pouch to well, latching the slide through a complete stroke,
+the second squeeze to release, and keeping level Switch separate from
+muzzle-down Drop. Grip to Equip, Grip Mode, Full Arms and Host Co-op Dual
+saved, reopened and reset in an isolated native configuration. Menu bounds,
+registered controls, compiled Spark catalog and Delta hello tests passed.
+
+Two isolated Win64 clients ran stock levels\a30\a30 on one PC, AMD Radeon
+integrated Vulkan at 640x480, cap 30, bots 7 and 13. QA substituted moving
+controller and headset samples in a temporary link. The actual Delta hello,
+player streams, host checks and render matrices ran on both peers. Both
+reported two players in 30 of 30 samples through tick 900. The host drew
+the guest in 44 sampled body passes and the guest drew the host in 20.
+Native nodes 12, 17 and 18 were head, left hand and right hand. At host
+sample tick 16 the guest hands reached 0.5869 and 0.5576 world units above
+the feet. On the guest at tick 398 the host hands reached 0.5781 and
+0.5303. All four matched the transmitted targets. One scripted guest drop
+at tick 325 returned host success for e4ba024b, connected to the world.
+The guest had e4bb024c selected by tick 360.
+
+After five seconds of gameplay, host 726 frames averaged 29.90 FPS,
+P95/P99 33.36/33.76 ms, worst 76.72 ms. Guest 752 frames averaged
+30.00 FPS, P95/P99 33.35/33.60 ms, worst 34.50 ms. These are bounded
+LAN checks with synthetic poses. Two physical headsets, grip comfort,
+view alignment and Internet play remain unverified.
+
+A later graphical check stopped automatically on Windows commit pressure.
+Both clients exited. For the starting-weapon fix, a subsequent isolated
+two-player headless a30 session kept primary slot 0 selected and supplied
+the guest offhand trigger and reload via the negotiated pose message.
+Host item e4cd0011 (hp) received 13 pressure samples at ticks 400-412.
+The magazine held 10 at ticks 420 and 480, then 12 at tick 540 following
+the reload request. Both peers reported two players 25/25 through tick
+750. This checks host weapon simulation, not physical hand calibration.
+
 ## Mixed-height co-op, wearable equipment and touch
 
 Two stock levels\a30\a30 LAN clients rendered with Vulkan on AMD Radeon

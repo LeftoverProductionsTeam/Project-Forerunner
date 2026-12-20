@@ -7,8 +7,8 @@ Height (vr.height) offers standing (native default), real_size and seated.
 Real Size scales the player's visual on-foot pose from a settled STAGE eye
 height in local play and campaign co-op. Matching peers see a rounded size
 in 5% steps from 50% to 125%. The existing player input padding and high
-unit flag bits carry presentation only. No raw poses, new message, save
-change, scale command, hitbox or map requirement. Native vehicle seats and
+unit flag bits carry size only. The separate, negotiated VRP1 pose
+extension below is optional. No save, hitbox or map changes are needed. Native vehicle seats and
 competitive network modes keep their original size.
 
 Real Size fits the optional arm rig, hip and shoulder reach, and reload
@@ -8555,7 +8555,33 @@ trigger fires the sidearm. In Virtual Reality → Buttons, a single Reload
 binding requests both magazines. Bind Reload on both controllers for
 independent presses, including when the other button is held. Ownership
 follows the physical hand. Stow the sidearm for free-hand insertion. Native
-multiplayer retains single-weapon control.
+competitive multiplayer retains single-weapon control.
+
+Windows OpenXR → Hands exposes Grip to Equip (`vr.weapon_grab`) and
+Grip Mode (`vr.grip_toggle`). Both default off, which keeps ordinary
+equipping and hold-to-brace. Grip to Equip uses the weapon hand to draw
+or to pick up the currently offered item within 24 cm of its capsule.
+Hold releases to the holster. Toggle releases on the next squeeze.
+Grip Mode also governs bracing, magazine handling and charging. The
+weapon hand must already be gripping with a released trigger before
+pointing down over 45 degrees and pressing Switch to drop. Support
+grip + Switch still pairs. Tap Reload for native reload and hold it
+for manual ejection. Voice grip, vehicle controls and device use are
+independent of the latch.
+
+Compatible Windows builds advertise VRP1 in the optional Delta hello
+trailer and host rules bit 0x10. Message 111 carries head and both
+hand transforms relative to the biped, with no room origin. Clients
+submit over the ordered stream. Host snapshots follow existing regional
+visibility and skip the sender. A missing or expired sample returns to
+native animation. World collisions, damage volumes and primary aim
+remain native. A drop names the currently owned item and must pass
+host inventory, seat, forced-item, Infection and checkpoint checks.
+
+In co-op only, the host can enable Host Co-op Dual
+(`vr.host_dual_wield`, default false, rules bit 0x20). Each VR player
+also enables Dual Wield. The host rechecks the actual sidearm and
+uses native weapon simulation. There is no new tag or script requirement.
 
 Optional `vr.holsters` uses the existing native weapon animation label and
 weapon type to select shoulder or hip. A successful reach submits native
