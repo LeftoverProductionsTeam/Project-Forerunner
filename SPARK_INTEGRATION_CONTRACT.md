@@ -887,8 +887,10 @@ then verify live bindings. Each label describes the faction's single
 existing field destination. Changing it cannot move a stop or create a route.
 
 Bind the named Pelican or Spirit, distinct HQ return and field volumes,
-and boarded and landed groups. Keep the walk to the seat inside the HQ
-or return volume. Use existing hover markers and native flight scripts
+and boarded and landed groups. New bookings require the faction HQ or
+its return pad. A ticket remains cancellable while walking between those
+volumes in the aircraft's region. Leaving the region before boarding
+releases the hold. Use existing hover markers and native flight scripts
 for airborne transfers. Author sufficient hull and seat clearance.
 
 After Deploy, stand on foot at HQ with no interaction target. Hold Reload

@@ -721,9 +721,10 @@ static struct biped_definition *biped_definition_get(long tag)
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #endif
 
-static short fixture_unit_bsp = NONE, fixture_control_bsp = NONE;
+static short fixture_unit_bsp = NONE, fixture_control_bsp = NONE, fixture_aircraft_bsp = NONE;
 static short object_get_regional_bsp(long object)
 {
+ if(fixture_aircraft_bsp!=NONE&&(object==dropship_handles[0]||object==dropship_handles[1]))return fixture_aircraft_bsp;
  for(short i=0;i<NUMBEROF(control_handles);i++)
   if(control_handles[i]!=NONE&&control_handles[i]==object)return fixture_control_bsp;
  return fixture_unit_bsp;
@@ -3102,6 +3103,11 @@ int main(int argc,char **argv)
      message=extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
      CHECK(r->booked_fare==37&&r->gear.record.credits==50,"book at home: %s",message);
      extraction.guidance_arrow=0;
+     /* Home ends at x=5 and the return pad starts at x=6. */
+     real home_x=units[faction].object.position.x;
+     units[faction].object.position.x=5.5f;
+     advance(1);
+     CHECK(r->booked_fare==37&&r->gear.record.credits==50,"lost ticket walking from terminal to pad");
      extraction_update_guidance(r,buyer);
      CHECK(hud_terminal_object[faction]==craft,"booking did not mark the buyer's aircraft");
      buyer->action_result=_player_action_result_enter_vehicle;
@@ -3123,6 +3129,9 @@ int main(int argc,char **argv)
      CHECK(!r->booked_fare&&r->gear.record.credits==50,"cancellation changed credits");
      extraction_update_guidance(r,buyer);
      CHECK(hud_terminal_object[faction]==NONE,"cancelled booking still marked the hull");
+     extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
+     CHECK(!r->booked_fare,"walking between volumes allowed a new purchase");
+     units[faction].object.position.x=home_x;
      extraction_terminal_wallet_view(r,&quote);
      extraction_terminal_field_status(r,buyer,&quote);
      CHECK(quote.credits==50&&!quote.held_fare&&strstr(quote.ride_label,"Book"),"stale fare after cancellation");
@@ -3134,6 +3143,13 @@ int main(int argc,char **argv)
      CHECK(!extraction_ride_ticket(r,faction,craft+0x10000),"replacement hull inherited booking");
      extraction_update_guidance(r,buyer);
      CHECK(hud_terminal_object[faction]==craft,"rebooking did not restore the marker");
+     fixture_aircraft_bsp=10;
+     fixture_unit_bsp=9;
+     advance(1);
+     CHECK(!r->booked_fare&&r->gear.record.credits==50&&hud_terminal_object[faction]==NONE,
+           "cross-region ticket or marker survived before boarding");
+     fixture_unit_bsp=fixture_aircraft_bsp=NONE;
+     extraction_apply_field_action(r,buyer,gen,_extraction_terminal_book_ride,2);
      units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;
      advance(1);
      CHECK(r->ride_boarded&&r->gear.record.credits==50,"boarded charge before arrival");

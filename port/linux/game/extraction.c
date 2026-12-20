@@ -4155,15 +4155,6 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 
 static boolean extraction_transport_arrival_ready(short faction, long vehicle_index);
 
-static boolean extraction_ride_offered(struct extraction_run const *run, struct player_datum const *player)
-{
-	short faction = extraction_faction((short)player->team_index);
-	return VALID_INDEX(faction, 2) && extraction.pools.fares[faction] && !extraction.survival &&
-		run->phase == _extraction_deployed && !run->field_reached &&
-		(extraction_in_faction_hub(faction, player->unit_index) ||
-		 extraction_transport_at_return(faction, player->unit_index));
-}
-
 static void extraction_ride_label(struct extraction_run const *run, short faction, char *label, unsigned long size)
 {
 	snprintf(label, size, run->booked_fare ? "Cancel %s to %s | %lu cr held" : "Book %s to %s | %lu cr",
@@ -4182,6 +4173,21 @@ static boolean extraction_ride_ticket(struct extraction_run const *run, short fa
 	return run->booked_fare && run->booked_ship == ship && run->booked_faction == faction &&
 		VALID_INDEX(faction, 2) && extraction_ride_hull_live(ship) &&
 		run->booked_fare == extraction.pools.fares[faction] && run->gear.record.credits >= run->booked_fare;
+}
+
+static boolean extraction_ride_offered(struct extraction_run const *run, struct player_datum const *player)
+{
+	short faction = extraction_faction((short)player->team_index);
+	if (!VALID_INDEX(faction, 2) || !extraction.pools.fares[faction] || extraction.survival ||
+		run->phase != _extraction_deployed || run->field_reached) return FALSE;
+
+	/* The walk from HQ to the aircraft may cross a gap between volumes.
+	 * Keep cancellation available in the same region, never a new sale. */
+	if (run->booked_fare)
+		return extraction_ride_ticket(run, faction, run->booked_ship) &&
+			object_get_regional_bsp(player->unit_index) == object_get_regional_bsp(run->booked_ship);
+	return extraction_in_faction_hub(faction, player->unit_index) ||
+		extraction_transport_at_return(faction, player->unit_index);
 }
 
 static boolean extraction_field_player_ready(struct extraction_run const *run, struct player_datum const *player)
@@ -5701,7 +5707,6 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 			}
 			else if (run->ride_boarded || faction != run->booked_faction ||
 				!extraction_ride_offered(run, player) ||
-				!extraction_ride_hull_live(run->booked_ship) ||
 				object_index_from_name_index(extraction.dropship_names[faction]) != run->booked_ship ||
 				!extraction_transport_at_return(faction, run->booked_ship))
 			{
