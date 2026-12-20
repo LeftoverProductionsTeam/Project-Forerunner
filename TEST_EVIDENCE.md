@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## Tracked primary muzzle and binocular distance checks
+
+Win64 b73809af63 installed. Both executable names have SHA-256
+da434a6cc8a524be29a43fea9bde414346e90d8f7f55363e3a49c03c95b47166.
+Rendered updater sessions advanced simulation on c0837526 / 3ebc17a6
+(30.84 s) and 941c55ae / 10ff8461 (30.83 s). Peak desktop VRAM change
+was 121 MiB. Config, Previous executable and remix.dll hashes matched.
+
+The co-op primary path now negotiates VRM1 through HOST_RULES. Delta
+wire and session checks and the focused OpenXR input checks passed.
+The harness passed both hands through the actual pose receiver and
+reconstructed a moving, scaled guest's muzzle within 0.002 world units.
+A stale, repeated, malformed, wrong-owner or cross-region sample could
+not redirect a native shot. Cover, equipment, stow and legacy cases
+retained the fallback. Desktop and competitive guests keep native aim.
+
+With a 4 m presentation cap, synthetic impacts at 20 m and 1 m, then
+a miss, exercised the actual targeting and stereo projection logic.
+The near hit enlarged the reticle, the miss shrank it and the two eyes
+shared the hit and scale. Friendly, enemy and cloaked target colors
+passed. These are software checks using supplied collision results.
+Live headset flash alignment and two-headset co-op remain unverified.
+
 ## Tracked pistol and rifle alignment on Windows
 
 Installed Win64 fa09197d3a. Both executable names share SHA-256
