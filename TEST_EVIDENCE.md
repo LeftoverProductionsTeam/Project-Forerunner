@@ -1,5 +1,33 @@
 # Forerunner test evidence
 
+## Forge multi-step host history on Battle Creek
+
+Windows x64 0a7c2e0cc7. Installed forerunner.exe and halo.exe SHA-256
+88e0fee4278425634677afc5ce4257bd920d7fadbe1d07546d730005a516cad0.
+Update Latest advanced rendered simulation on c0837526 / 3ebc17a6 and
+941c55ae / 10ff8461. Config, Previous/halo.exe and remix.dll unchanged.
+
+Private 640x480 session on the installed binary copy, one player.
+Forge menu, Battle Creek, Start Game, Start Now, F7, F5, Equipment,
+Health Pack, pointer placement on roof. Selected the pickup and moved
+it three times. Options Undo Edit / Redo Edit showed 3/0 then 1/2 after
+two undos. Two redos returned the pickup to the crosshair. Save Layout,
+Undo Last Copy, Load Saved with confirmation restored that position.
+Counts reset to 0/0. HMV 172 bytes before cleanup, SHA-256
+25786b16a66c3d972bac193deaff12f217f0e01cd690400b1a24fb58572bd79a.
+
+On the restored pickup, changed physics to Fixed, moved and changed
+to Phased. Three undos restored the earlier position and displayed
+0/3. Three redos restored the moved position and displayed 3/0.
+Next change reported Normal. Peak desktop VRAM delta 264 MiB.
+QA stopped its own client after readback (process code 1). Temporary
+layout and frames removed. The 47 focused Forge cases include 32-step
+rollover, branching, removed copies and host permission checks.
+
+This verifies host editing. No claim of multiplayer delivery of the
+new sequence, restoration of deleted objects by Undo Edit, or saved
+history across sessions. Turning the health pack was refused.
+
 ## Extraction air and ground evacuation in one operation
 
 Win64 638277216f. Latest/forerunner.exe and Latest/halo.exe both
