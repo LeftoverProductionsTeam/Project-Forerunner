@@ -1,5 +1,17 @@
 # Forerunner test evidence
 
+## Paired pistol visor readout
+
+Two Win64 A30 co-op peers on one PC, seeds 7/13, windowed 640x480
+with a 30 FPS cap. A temporary QA link supplied synthetic controller and
+eye state and logged the native HUD draw calls. Guest LEFT progressed
+12/64, 11/64, 10/64, 9/64 and 12/61 after reload. Confirmations changed
+loaded counts at ticks 414, 433 and 447. Both peers had 25 two-player
+play samples through tick 750 or later, no reported errors. Two focused
+native harness cases checked both hands and eyes, inactive and hidden
+paths, empty, reload, heat and battery text. Nine related checks passed.
+This verifies HUD submission, not headset readability or WAN behavior.
+
 ## Owner-side VR pistol count on confirmation
 
 Two Win64 headless A30 peers on one PC, seeds 7/13. Before the change,

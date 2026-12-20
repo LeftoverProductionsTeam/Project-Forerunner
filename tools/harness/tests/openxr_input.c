@@ -420,7 +420,28 @@ static struct item_datum *item_try_and_get(long id){return id==55?&loose:NULL;}
 static struct touch_definition *object_definition_get(long id){return &loose_definition;}
 static void item_accelerate(long id,real_vector3d *v,boolean explode){pushes+=id==55&&!explode?1:100;pushed=*v;}
 enum { _hud_anchor_top_left, _hud_anchor_top_right, _hud_anchor_center };
-static struct { struct { struct { short x0,y0,x1,y1; } window_bounds,viewport_bounds; } camera; } render;
+typedef struct { short x0,y0,x1,y1; } rectangle2d;
+static struct { struct { rectangle2d window_bounds,viewport_bounds; } camera; } render;
+typedef struct {real alpha;} real_argb_color;
+static struct font_header {short ascending_height,descending_height;} hud_font={14,6};
+static struct weapon_interface_state sidearm_state;
+static int hidden,sidearm_draws;
+static char sidearm_text[48];
+static boolean hud_combat_readouts_hidden(void){return hidden;}
+static long hud_get_font_index(void){return 123;}
+static struct font_header *font_definition_get(long i){return &hud_font;}
+static void weapon_build_weapon_interface_state(long weapon,struct weapon_interface_state *s){
+ CHECK(weapon==90,"offhand read primary");*s=sidearm_state;
+}
+static void hud_get_text_color(real_argb_color *c){c->alpha=.3f;}
+static void draw_string_set_draw_mode(long font,int a,int align,int b,real_argb_color *c){
+ CHECK(font==123 && align==2 && c->alpha==1.f,"sidearm font, alignment or opacity");
+}
+static void rasterizer_draw_string(rectangle2d *r,void *a,void *b,short h,char const *s){
+ CHECK(r->x0==10 && r->x1==650 && r->y0==370 && r->y1==390,"viewport-relative placement");
+ CHECK(strlen(s)<sizeof(sidearm_text),"offhand text overflow");
+ strcpy(sidearm_text,s);sidearm_draws++;
+}
 #define fast_ftol(x) ((int)roundf(x))
 static struct {struct {int count;} nodes;} draw_model={{2}},*model=&draw_model;
 static real_matrix4x3 model_node_matrices[2];
@@ -1405,6 +1426,41 @@ int main(int argc, char **argv)
   sample_pose.weapon=88;stowed_weapon.object.owner_player_index=3;
   CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"foreign sidearm accepted");
   return 0;
+ }
+ if(!strncmp(case_name,"pair-hud",8)){
+  BOOL left=!strcmp(case_name,"pair-hud-left");
+  if(left)dominant="left";
+  stereo.active=stereo.readouts=stereo.weapon_tracking_required=stereo.weapon_camera_valid=TRUE;
+  stereo.paired=stereo.support_pose_valid=TRUE;
+  stereo.pair_unit=42;stereo.pair_slot=1;stereo.pair_weapon=90;stereo.pair_hand=left;
+  next_weapon=1;stowed_weapon.object.parent_object_index=NONE;stowed_weapon.object.owner_player_index=1;
+  stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
+  render.camera.window_bounds=(rectangle2d){10,20,650,500};
+  sidearm_state.magazine_count=1;
+  sidearm_state.magazines[0].rounds_loaded=9;
+  sidearm_state.magazines[0].rounds_remaining=64;
+  for(int eye=0;eye<2;eye++){
+   stereo.eye=eye;hud_draw_vr_sidearm(42);
+   CHECK(sidearm_draws==eye+1 && !strcmp(sidearm_text,left?"RIGHT  9 / 64":"LEFT  9 / 64"),"eye or handedness");
+  }
+  sidearm_state.magazines[0].reloading=TRUE;hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"RELOADING"),"reload state");
+  sidearm_state.magazines[0].reloading=FALSE;sidearm_state.magazines[0].rounds_loaded=0;
+  hud_draw_vr_sidearm(42);CHECK(strstr(sidearm_text,"RELOAD"),"reload hint");
+  sidearm_state.magazines[0].rounds_remaining=0;hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"EMPTY"),"empty hint");
+  sidearm_state.magazine_count=0;sidearm_state.age=.25f;hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"75%"),"battery");
+  sidearm_state.overheated=TRUE;hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"OVERHEATED"),"overheat");
+  hidden=TRUE;hud_draw_vr_sidearm(42);hidden=FALSE;
+  stereo.readouts=FALSE;hud_draw_vr_sidearm(42);stereo.readouts=TRUE;
+  stereo.inset=TRUE;stereo.eye=NONE;hud_draw_vr_sidearm(42);stereo.inset=FALSE;stereo.eye=0;
+  stereo.active=FALSE;hud_draw_vr_sidearm(42);stereo.active=TRUE;
+  stereo.support_pose_valid=FALSE;hud_draw_vr_sidearm(42);stereo.support_pose_valid=TRUE;
+  stowed_weapon.object.owner_player_index=2;hud_draw_vr_sidearm(42);stowed_weapon.object.owner_player_index=1;
+  stereo.paired=FALSE;hud_draw_vr_sidearm(42);
+  CHECK(sidearm_draws==7,"offhand overlay leaked outside the paired eye pass");return 0;
  }
  if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left")) {
   int offhand=!strcmp(case_name,"pair-left");

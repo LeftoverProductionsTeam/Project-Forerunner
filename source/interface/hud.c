@@ -1685,6 +1685,53 @@ boolean hud_combat_readouts_hidden(void)
 }
 
 #ifdef HALO_OPENXR
+/* The map's normal weapon HUD describes only the selected slot.
+ * Keep the paired pistol on the same binocular plane as the unit HUD. */
+static void hud_draw_vr_sidearm(long unit_index)
+{
+	real_matrix4x3 grip;
+	if (!vr_render_eye_pass() || vr_render_scope_pass() || !vr_render_readouts(FALSE) ||
+		hud_combat_readouts_hidden() || cinematic_in_progress())
+		return;
+	long weapon = vr_render_pair_pose(unit_index, &grip);
+	if (weapon == NONE) return;
+	long font_index = hud_get_font_index();
+	if (font_index == NONE) return;
+
+	struct weapon_interface_state state;
+	weapon_build_weapon_interface_state(weapon, &state);
+	char const *hand = vr_openxr_weapon_hand() ? "LEFT" : "RIGHT";
+	char text[48];
+	if (state.overheated)
+		snprintf(text, sizeof(text), "%s  OVERHEATED", hand);
+	else if (state.magazine_count > 0)
+	{
+		struct weapon_interface_magazine_state const *mag = &state.magazines[0];
+		if (mag->reloading)
+			snprintf(text, sizeof(text), "%s  RELOADING", hand);
+		else if (mag->rounds_loaded <= 0)
+			snprintf(text, sizeof(text), "%s  %s", hand, mag->rounds_remaining > 0 ? "RELOAD" : "EMPTY");
+		else
+			snprintf(text, sizeof(text), "%s  %d / %d", hand, mag->rounds_loaded, mag->rounds_remaining);
+	}
+	else
+	{
+		if (!(state.age >= 0.f && state.age <= 1.f)) return;
+		snprintf(text, sizeof(text), "%s  %d%%", hand, (int)((1.f - state.age) * 100.f));
+	}
+
+	struct font_header *font = font_definition_get(font_index);
+	rectangle2d bounds = render.camera.window_bounds;
+	short height = (short)(font->ascending_height + font->descending_height);
+	bounds.y0 += (short)((bounds.y1 - bounds.y0) * 3 / 4 - height / 2);
+	bounds.y1 = bounds.y0 + height;
+	real_argb_color color;
+	hud_get_text_color(&color);
+	color.alpha = 1.f;
+	draw_string_set_draw_mode(font_index, NONE, 2, 0, &color);
+	rasterizer_draw_string(&bounds, NULL, NULL, 0, text);
+}
+
 /* Helmet shell in eye viewport space before HUD convergence. The bevels
  * run along the periphery only. No scale or crop of the scene/HUD. */
 static void hud_draw_visor_rim(void)
@@ -1852,6 +1899,7 @@ void hud_draw_screen(
 #endif
 					hud_render_unit_interface(player);
 #ifdef HALO_OPENXR
+					hud_draw_vr_sidearm(player->unit_index);
 					vr_render_hud_end();
 #endif
 				}

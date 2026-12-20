@@ -84,6 +84,10 @@ def generated(fault=None):
     geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_other_hand") + "\n" + function(render, "vr_render_remote_touch")
     geometry += "\n" + function(read("source/render/render_objects.c"), "avatar_scale_pose")
     geometry += "\n" + function(render, "vr_render_readout_size")
+    hud = read("source/interface/hud.c")
+    geometry += "\n" + function(render, "vr_render_pair_pose")
+    geometry += "\n" + function(hud, "hud_draw_vr_sidearm")
+    types += "\n" + structure(hud, "weapon_interface_magazine_state") + "\n" + structure(hud, "weapon_interface_state") + "\n"
     geometry += "\n" + function(read("source/interface/hud_draw.c"), "vr_corner_readout") + "\n"
     magazine = render.index("static struct\n{", render.index("Spent magazines are cosmetic"))
     geometry += "\n" + render[magazine:render.index("} spent_mag;", magazine)+len("} spent_mag;")]
@@ -212,7 +216,7 @@ def test_interactions(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['pair','pair-left','pair-remote','pose-sync'])
+@pytest.mark.parametrize('case', ['pair','pair-left','pair-remote','pose-sync','pair-hud','pair-hud-left'])
 def test_vr_pair_and_pose(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output
