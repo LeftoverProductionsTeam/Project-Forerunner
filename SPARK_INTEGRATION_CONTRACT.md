@@ -7730,7 +7730,9 @@ model snapshots to Player View or detached Machinima takes. Discover
 camera_recording.actor_setting (network.record_actor_poses) and actor_record
 (22). The writer samples every three ticks when a camera is available and
 on cuts, including missed renders, camera restarts and region changes.
-Playback respects tick spacing across missed renders. An explicit camera
+Playback and timeline seeking respect tick spacing across missed renders.
+Cut navigation skips these gaps unless the pose or BSP also changes abruptly.
+An explicit camera
 stop excludes the inactive interval. Extra poses increase size and reduce the
 duration that fits within the existing file and decode limits.
 

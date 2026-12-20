@@ -1,5 +1,29 @@
 # Forerunner test evidence
 
+## Regional HREC timeline and free-camera recall
+
+Win64 Vulkan, 640x480, physical renderer, hidden local Slayer on installed
+MegaWorld c0837526 / 3ebc17a6. This used a private camera bookmark and
+ordinary Alt+M, Alt+N and forward input, leaving the live player in BSP 0.
+At 30 FPS on 98eadfb9, the recording reopened with 608 camera samples,
+204 actor snapshots and rendered BSP 12 on End, BSP 0 on Home.
+
+At a 20 FPS capture limit the first timeline build recorded four apparent
+position cuts during a single recall. After forcing zero observer transition
+time on recall only, development executable
+00fb00ce9fba94fb4d4201749b7e49caad8c273b5e45de614a9c5bca2c6e30f9
+recorded the destination (45, 36.53, -20.13) immediately at tick 178.
+The 502 camera samples contained 250 tick gaps but only two cuts, the
+bookmark at frame 119 and entry to BSP 12 at frame 191. The fresh session
+opened 251 snapshots. Forward and backward cut jumps followed by single
+steps logged frames 192 and 120. A midpoint click selected the expected
+frame 252, Home reached 1 and closing review returned to the live session.
+Both processes exited normally. The HREC hash was unchanged. Desktop
+VRAM peak delta was 389 MiB. Three native timing, cut and pose checks
+passed. The tunnel had 156 empty snapshots, so this establishes camera
+continuity and region filtering, not occupied vehicle or NPC transfer.
+
+
 ## Camera Review timing below simulation rate
 
 Windows x64 790e00b61354828431d848f6392bf5cf291f75519559671578e8eb0d38e9ddda

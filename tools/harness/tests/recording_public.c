@@ -19,7 +19,7 @@ types (records.inc) and the code (under_test.inc).
 #include "records.inc"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut, resumed; unsigned long tick; byte *actors; };
+struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; };
 static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames;
@@ -252,11 +252,22 @@ int main(int argc, char **argv)
 		review.samples[0].tick = 10;
 		review.samples[1].tick = 11;
 		review.samples[2].tick = 15;
-		review.samples[2].cut = TRUE;
+		review.samples[2].gap = TRUE;
 		review.samples[3].tick = 3015;
-		review.samples[3].resumed = review.samples[3].cut = TRUE;
+		review.samples[3].cut = TRUE;
 		review.samples[4].tick = 3016;
+		review.samples[1].elapsed = 1;
+		review.samples[2].elapsed = 5;
+		review.samples[3].elapsed = 6;
+		review.samples[4].elapsed = 7;
+		CHECK(review_seek_time(0) == 0 && review_seek_time(7) == 4, "timeline endpoints");
+		CHECK(review_seek_time(2) == 1 && review_seek_time(3) == 2, "nearest recorded tick");
+		network_recording_review_cut(1);
+		CHECK(review.frame == 3, "gap treated as an edit");
+		network_recording_review_cut(-1);
+		CHECK(review.frame == 0, "backward gap treated as an edit");
 		review_advance(2.0);
+		CHECK(review_elapsed() == 2.0, "elapsed ticks lost");
 		CHECK(review.frame == 1.25, "missed renders shortened time");
 		review_advance(2.0);
 		CHECK(review.frame == 1.75, "lost fractional time");

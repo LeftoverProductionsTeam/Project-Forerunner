@@ -42,7 +42,7 @@ def generated(fault=None):
             ("review.inc", enum_with(source, "ACTOR_HEADER_BYTES") + "\n" +
              "\n".join(function(source, name) for name in (
                  "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
-                 "review_advance", "review_actor_record", "review_actor_sample", "network_recording_review_has_actors", "review_read"))))
+                 "review_advance", "review_seek_time", "review_elapsed", "review_actor_record", "review_actor_sample", "network_recording_review_has_actors", "review_read"))))
 
 
 @pytest.mark.parametrize("case", CASES)

@@ -242,6 +242,7 @@ static real machinima_speed;
 static real machinima_boost;
 static real machinima_smoothing;
 static boolean machinima_collision;
+static boolean machinima_bookmark_cut;
 static real_vector2d machinima_throttle;
 static void director_forge_flight_update(struct flying_camera *camera,
 	struct flying_camera_action const *controls, struct camera_command *command);
@@ -589,6 +590,14 @@ void director_load_camera(
 			return;
 
 		director_apply_flying_pose(camera, &position, &forward, &stored_up, field_of_view);
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+		if (machinima_active && local_player_index == 0)
+		{
+			machinima_bookmark_cut = TRUE;
+			director->camera_change_pause = 0.f;
+			csmemset(&machinima_throttle, 0, sizeof(machinima_throttle));
+		}
+#endif
 		director_set_camera(
 			local_player_index,
 			#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
@@ -925,6 +934,13 @@ static void director_forge_flight_update(struct flying_camera *camera,
 			}
 		}
 		command->timer = machinima_character_input ? 0.f : machinima_smoothing;
+		/* Recall is a cut. Don't record a flight through intervening geometry. */
+		if (machinima_bookmark_cut)
+		{
+			command->timer = 0.f;
+			SET_FLAG(command->flags, _observer_command_force_time_bit, TRUE);
+			machinima_bookmark_cut = FALSE;
+		}
 	}
 	if (forge_monitor_biped != NONE)
 	{
@@ -1272,6 +1288,7 @@ static boolean director_update_machinima(short local_player_index, struct camera
 		director_set_camera(0, (director_camera_update_proc)director_forge_flight_update, FALSE);
 		machinima_bsp = observer_get_camera_bsp(0, &camera->position, TRUE);
 		machinima_active = TRUE;
+		machinima_bookmark_cut = FALSE;
 		machinima_character_input = FALSE;
 		machinima_speed = 5.f;
 		machinima_boost = 1.f;

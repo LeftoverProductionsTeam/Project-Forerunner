@@ -1968,14 +1968,14 @@ struct recording_camera_sample
 	real_vector3d up;
 	real fov;
 	short bsp;
-	boolean cut, resumed;
+	unsigned long elapsed;
+	boolean cut, gap;
 };
 
 static boolean camera_cut(struct recording_camera_sample const *last,
 	struct recording_camera_sample const *sample)
 {
-	return sample->tick - last->tick > 1 ||
-		distance_squared3d(&last->position, &sample->position) > 4.f ||
+	return distance_squared3d(&last->position, &sample->position) > 4.f ||
 		dot_product3d(&last->forward, &sample->forward) < 0.f ||
 		dot_product3d(&last->up, &sample->up) < 0.f;
 }
@@ -2036,13 +2036,18 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 		!valid_real_vector3d_axes2(&sample.forward, &sample.up) ||
 		!valid_real(sample.fov) || sample.fov <= 0.f || sample.fov >= _pi)
 		return FALSE;
-	sample.cut = sample.resumed = review.cut;
+	sample.cut = review.cut;
+	sample.gap = FALSE;
+	sample.elapsed = 0;
 	if (review.count)
 	{
 		struct recording_camera_sample const *last = &review.samples[review.count - 1];
 
 		if (sample.tick <= last->tick)
 			return FALSE;
+		/* Missed renders inhibit interpolation, but are not editorial cuts. */
+		sample.elapsed = last->elapsed + (review.cut ? 1 : sample.tick - last->tick);
+		sample.gap = sample.tick - last->tick > 1;
 		sample.cut |= camera_cut(last, &sample);
 	}
 	if (review.count == review.capacity)
@@ -2426,7 +2431,7 @@ static void review_advance(double ticks)
 	{
 		long i = (long)review.frame;
 		struct recording_camera_sample const *next = &review.samples[i + 1];
-		double duration = next->resumed ? 1.0 : (double)(next->tick - review.samples[i].tick);
+		double duration = next->elapsed - review.samples[i].elapsed;
 		double remaining = (i + 1 - review.frame) * duration;
 
 		if (ticks < remaining)
@@ -2473,6 +2478,29 @@ enum { REVIEW_BUTTON_OLDER, REVIEW_BUTTON_PLAY, REVIEW_BUTTON_NEWER, REVIEW_BUTT
 
 static char const *const review_button_names[] = { "Older film", "Play", "Newer film", "Close" };
 
+/* Seek to the nearest recorded sample in playback time. The cumulative
+ * ticks are strictly increasing and no larger than the source tick span. */
+static long review_seek_time(double tick)
+{
+	long lo = 0, hi = review.count - 1;
+	while (hi - lo > 1)
+	{
+		long mid = lo + (hi - lo) / 2;
+		if (review.samples[mid].elapsed <= tick) lo = mid;
+		else hi = mid;
+	}
+	return tick - review.samples[lo].elapsed < review.samples[hi].elapsed - tick ? lo : hi;
+}
+
+static double review_elapsed(void)
+{
+	long i = (long)review.frame;
+	double ticks = review.samples[i].elapsed;
+	if (i + 1 < review.count)
+		ticks += (review.frame - i) * (review.samples[i + 1].elapsed - ticks);
+	return ticks;
+}
+
 void network_recording_review_draw(void)
 {
 	char stamp[48], status[48];
@@ -2481,7 +2509,7 @@ void network_recording_review_draw(void)
 
 	if (!review.count)
 		return;
-	progress = review.count == 1 ? 0.f : (real)(review.frame / (review.count - 1));
+	progress = review.count == 1 ? 0.f : (real)(review_elapsed() / review.samples[review.count - 1].elapsed);
 	snprintf(stamp, sizeof(stamp), "%s   %.19s", review.recovered ? "RECOVERED" : "CAMERA REVIEW", review.filename);
 	snprintf(status, sizeof(status), "%.2fx   %ld / %ld", review_speeds[review.speed],
 		(long)review.frame + 1, review.count);
@@ -2526,7 +2554,7 @@ boolean network_recording_review_click(short x, short y)
 		return FALSE;
 	if (y >= REVIEW_SEEK_Y - 8 && y <= REVIEW_SEEK_Y + 10)
 	{
-		review.frame = floor((double)(x - REVIEW_SEEK_X) * (review.count - 1) / REVIEW_SEEK_WIDTH + 0.5);
+		review.frame = review_seek_time((double)(x - REVIEW_SEEK_X) * review.samples[review.count - 1].elapsed / REVIEW_SEEK_WIDTH);
 		review.playing = FALSE;
 		error(_error_silent, "camera review: scrubbed to frame %ld/%ld", (long)review.frame + 1, review.count);
 		return FALSE;
@@ -2553,7 +2581,7 @@ boolean network_recording_review_camera(struct render_camera *view)
 		return FALSE;
 	index = (long)review.frame;
 	a = &review.samples[index];
-	b = index + 1 < review.count && !review.samples[index + 1].cut ? a + 1 : a;
+	b = index + 1 < review.count && !a[1].cut && !a[1].gap ? a + 1 : a;
 	fraction = (real)(review.frame - index);
 	view->position.x = a->position.x + (b->position.x - a->position.x) * fraction;
 	view->position.y = a->position.y + (b->position.y - a->position.y) * fraction;
@@ -2587,7 +2615,7 @@ static long review_actor_sample(void)
 	for (i = index; i >= 0 && review.samples[index].tick - review.samples[i].tick < ACTOR_INTERVAL; --i)
 	{
 		if (review.samples[i].actors) return i;
-		if (review.samples[i].cut) break;
+		if (review.samples[i].cut || review.samples[i].gap) break;
 	}
 	return NONE;
 }
@@ -2619,7 +2647,7 @@ void network_recording_review_actors(recording_actor_draw draw)
 	real t = 0.f;
 	if (index == NONE) return;
 	csmemset(next, 0, sizeof(next));
-	for (i = index + 1; i < review.count && !review.samples[i].cut &&
+	for (i = index + 1; i < review.count && !review.samples[i].cut && !review.samples[i].gap &&
 		review.samples[i].tick - review.samples[index].tick <= ACTOR_INTERVAL; ++i)
 	{
 		long n;
@@ -2706,7 +2734,7 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		sample.forward = view->forward;
 		sample.up = view->up;
 		/* Playback cannot borrow a pose from before a camera cut. */
-		if (!recording.camera_open || camera_cut(&last, &sample))
+		if (!recording.camera_open || sample.tick - last.tick > 1 || camera_cut(&last, &sample))
 			recording.actor_tick = NONE;
 		last = sample;
 	}
