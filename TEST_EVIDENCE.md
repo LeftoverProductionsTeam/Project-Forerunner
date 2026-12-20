@@ -1,5 +1,44 @@
 # Forerunner test evidence
 
+## Tracked pistol and rifle alignment on Windows
+
+Installed Win64 fa09197d3a. Both executable names share SHA-256
+4a7895e47ca5d116d1c2e01dbbc032720c1cbf4d37db5a05a57e76d127d13fb6.
+Updater checks on c0837526 / 3ebc17a6 and 941c55ae / 10ff8461 loaded
+and advanced simulation, rendered 30.84 s each, exit 0. Guard peak
+desktop VRAM delta 209 MiB. Config, Previous executable and remix.dll
+hashes unchanged. These checks do not measure VR frame times.
+
+Read back the installed Xbox Blood Gulch map in
+memory. All nine firearm first-person models had a single primary trigger.
+The world pistol marker was on node zero, at (0.056321, 0, 0.024508)
+world units. The primary uses the reflected viewmodel socket in local
+controller play. The paired sidearm uses the world model in the grip frame,
+including the host path for a negotiated co-op guest. No network fields
+added. This does not change a guest's primary weapon firing protocol.
+
+The native OpenXR input harness exercised both dominant hands, wrist
+roll, a nonidentity bind root, marker ambiguity, reach, barrel-only
+obstruction, grip release, manual reload and losing tracking. Remote
+pistol cup and stabilized rifle directions were checked through the pose
+encoder. The mount and muzzle negative controls both failed as expected
+when deliberately replaced. These are software checks. Updated headset
+appearance, comfort and end-to-end two-headset shooting remain open.
+
+## Paid Spirit outbound trip through the native terminal
+
+Private Win64 trial on 88ba673a40, MegaWorld c0837526 / paid 312520ac,
+using the isolated QA profile. Team Blue selected Squad 02, deployed and
+booked East Ridge via Field Kit. After walking from HQ to the pad the
+player rode e8160002 in seat 2 from the airborne sample at tick 1890
+through landing at tick 2610 (1331.511, 557.747, -13.579). One arrival
+notice charged 15 credits from 50. Action disembarked to field guidance.
+The v5 gear record retained 35 in deployed phase 1. Exit 0. Guard peak
+desktop VRAM delta 485 MiB. A separate Red trip retained the West Ridge
+hold while walking from HQ but did not board. Neither run proves an
+occupied return, banking the mission reward, or authenticated recovery.
+The installed mode remains 3ebc17a6.
+
 ## Rendered Pelican and Spirit booking, cancellation and rebooking
 
 Windows x64 2acb32e5f3, both executable names
