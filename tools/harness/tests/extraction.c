@@ -846,6 +846,8 @@ int main(int argc,char **argv)
   struct gear_record funded;
   unsigned long generation;
   short before;
+  boolean switched=!strcmp(case_name,"supply-release-switch-account");
+  boolean unverified=!strcmp(case_name,"supply-release-proof-lost");
   boolean custom=!strcmp(case_name,"supply-release-store");
   boolean expect_delivery=custom||!strcmp(case_name,"supply-release-deployed");
   struct scenario_cutscene_flag flags[4]={0};
@@ -853,6 +855,7 @@ int main(int argc,char **argv)
   char const *message;
 
   supply_fixture=TRUE;
+  delta_session=switched||unverified;
   players[0].team_index=units[0].object.owner_team_index=_game_team_player;
   scenario.cutscene_flags=(struct tag_block){1,&cargo};
   *order=(struct extraction_supply_order){.enabled=TRUE,.cargo=0,.delivered=10,.aborted=11};
@@ -895,6 +898,18 @@ int main(int argc,char **argv)
   extraction_update_supply();
   CHECK(order->active&&before==weapon_count,"inbound aircraft released its cargo too early");
   device_groups[order->delivered].actual_value=1.f;
+  if(switched||unverified) {
+   if(switched) host_account[0]++;
+   else verified=FALSE;
+   extraction_update_supply();
+   CHECK(!order->active&&weapon_count==before&&buyer->gear.record.credits==150&&
+    buyer->gear.record.generation==generation,"stale buyer charged or cargo spawned after proof changed");
+   if(switched) host_account[0]--;
+   verified=TRUE;
+   extraction_update_supply();
+   CHECK(weapon_count==before&&buyer->gear.record.generation==generation,"expired cargo release replayed");
+   return 0;
+  }
   fail_write=!expect_delivery;
   extraction_update_supply();
   CHECK(weapon_count==before+1,"cargo release did not attempt Warthog placement");
@@ -3098,6 +3113,11 @@ int main(int argc,char **argv)
      units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;
      advance(1);
      CHECK(r->ride_boarded&&r->gear.record.credits==50,"boarded charge before arrival");
+     CHECK(extraction_transport_crew_ready(faction,craft),"booked insertion did not become ready");
+     if(faction) remote_account[0]++; else profile=FALSE;
+     CHECK(!extraction_transport_crew_ready(faction,craft),"changed owner released paid departure");
+     if(faction) remote_account[0]--; else profile=TRUE;
+     CHECK(extraction_transport_crew_ready(faction,craft)&&r->gear.record.credits==50,"restoring identity charged or lost booking");
     }
     CHECK(extraction.dropship_hover_home[faction]&&device_groups[group].actual_value==1.f&&
      extraction_transport_can_board(unit_handles[faction],craft,0)&&!extraction_transport_brake_at_pad(craft),
@@ -3203,6 +3223,17 @@ int main(int argc,char **argv)
    units[faction].object.parent_object_index=craft;
    units[faction].unit.parent_seat_index=0;advance(1);
    CHECK(run(faction)->dropship==craft,"hover pickup failed to register physical boarding");
+   if(paid) {
+    CHECK(extraction_transport_crew_ready(faction,craft),"eligible pickup crew not ready");
+    if(faction) remote_account[0]++; else profile=FALSE;
+    CHECK(!extraction_transport_can_board(unit_handles[faction],craft,0)&&
+     !extraction_transport_crew_ready(faction,craft),"changed account accepted for evacuation");
+    if(faction) remote_account[0]--; else profile=TRUE;
+    device_groups[8].actual_value=0.f;
+    CHECK(!extraction_transport_crew_ready(faction,craft),"revoked objective permitted pickup");
+    device_groups[8].actual_value=1.f;
+    CHECK(extraction_transport_crew_ready(faction,craft),"restored pickup remained locked");
+   }
    recorded_aircraft=craft;ship->object.position.x=hover_home?7.f:0.f;advance(1);
    CHECK(run(faction)->phase==_extraction_ready,"active return recording settled the run");
    recorded_aircraft=NONE;advance(1);

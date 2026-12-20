@@ -2231,6 +2231,15 @@ static long extraction_supply_spawn(short faction, struct extraction_supply_orde
 	return object_new_in_bsp(&placement, bsp, structure);
 }
 
+/* Aircraft callbacks may run before the next per-player update. The player
+ * datum can survive an account change, so check the live binding too. */
+static boolean extraction_gear_owner_current(struct extraction_run const *run, struct player_datum const *player)
+{
+	byte owner[GEAR_ID_BYTES];
+	return run->gear.opened && !memcmp(run->gear.record.owner, run->owner, GEAR_ID_BYTES) &&
+		!extraction_resolve_owner(player, run->player, owner) && !memcmp(owner, run->owner, GEAR_ID_BYTES);
+}
+
 static struct extraction_run *extraction_supply_buyer(struct extraction_supply_order const *order, short faction)
 {
 	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(order->buyer);
@@ -2239,7 +2248,8 @@ static struct extraction_run *extraction_supply_buyer(struct extraction_supply_o
 	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs)) || !player || player->quit_out_of_game ||
 		extraction_faction((short)player->team_index) != faction) return NULL;
 	run = &extraction_runs[slot];
-	return run->player == order->buyer && !memcmp(order->owner, run->owner, sizeof(order->owner)) ? run : NULL;
+	return run->player == order->buyer && !memcmp(order->owner, run->owner, sizeof(order->owner)) &&
+		extraction_gear_owner_current(run, player) ? run : NULL;
 }
 
 static char const *extraction_supply_report(struct extraction_run *run, char const *status)
@@ -3960,12 +3970,9 @@ static void extraction_discard_choice(struct extraction_run *run, long unit_inde
 
 static boolean extraction_call_owner_current(struct extraction_run const *run, struct player_datum const *player)
 {
-	byte owner[GEAR_ID_BYTES];
-
 	return !player->quit_out_of_game && player->unit_index == run->unit &&
-		player->local_player_index == run->local_player && run->gear.opened && !run->gear.pending &&
-		run->gear.record.phase == _gear_deployed && !extraction_resolve_owner(player, run->player, owner) &&
-		!memcmp(owner, run->owner, GEAR_ID_BYTES);
+		player->local_player_index == run->local_player && !run->gear.pending &&
+		run->gear.record.phase == _gear_deployed && extraction_gear_owner_current(run, player);
 }
 
 static boolean extraction_begin_activation(struct extraction_run *run, struct player_datum const *player, boolean ground)
@@ -5236,12 +5243,10 @@ boolean extraction_transport_can_board(long unit_index, long vehicle_index, shor
 	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
 	if (extraction.suspended || cinematic_in_progress() || !VALID_INDEX(slot, NUMBEROF(extraction_runs))) return FALSE;
 	run = &extraction_runs[slot];
-	if (run->player != unit->unit.player_index || run->unit != unit_index || !run->gear.opened ||
-		run->gear.pending || run->gear.record.phase != _gear_deployed) return FALSE;
+	if (run->player != unit->unit.player_index || !extraction_call_owner_current(run, player)) return FALSE;
 	if (extraction_transport_at_return(faction, vehicle_index))
 		return run->phase == _extraction_deployed && (!extraction.pools.fares[faction] ||
-			(!run->field_reached && extraction_ride_ticket(run, faction, vehicle_index) &&
-				extraction_call_owner_current(run, player)));
+			(!run->field_reached && extraction_ride_ticket(run, faction, vehicle_index)));
 	return run->phase == _extraction_ready && extraction_transport_at_field(faction, vehicle_index) &&
 		extraction_squad_objectives_ready(run);
 }
@@ -5836,8 +5841,8 @@ static boolean extraction_transport_crew_ready(short faction, long ship)
 		/* Preserve the native seat-admission requirements until departure.
 		 * A still-attached rider with stale ownership cannot release a crew. */
 		if (extraction_player_dropship(unit) != ship || extraction_faction((short)player->team_index) != faction ||
-			run->unit != player->unit_index || unit->unit.player_index != run->player ||
-			!run->gear.opened || run->gear.pending || run->gear.record.phase != _gear_deployed ||
+			unit->unit.player_index != run->player || !extraction_call_owner_current(run, player) ||
+			(at_lz && !extraction_squad_objectives_ready(run)) ||
 			TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || extraction_unit_pending_death(unit) ||
 			unit->unit.animation.state == _unit_state_entering_seat ||
 			unit->unit.animation.state == _unit_state_exiting_seat ||

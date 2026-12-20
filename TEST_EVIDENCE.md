@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Extraction aircraft ownership at release
+
+Both faction cases previously let a seated passenger with a changed
+owner release the departure. The Windows host harness now rejects that
+departure, rejects pickup after loss of identity or objective clearance,
+and accepts the restored crew. Each paid case runs two missions with
+37-credit insertions, free occupied returns, two 50-credit settlements,
+one reissued weapon and final balance 76 from 50. Supply release used to
+place cargo and charge the old owner on an account change or proof loss.
+Both cases now consume the release without placement, debit or replay.
+
+110 focused cases passed in test_extraction.py (supply-release or
+supply_release or native_transport_settlement or gear-faction-terminal or
+account-host-role or gear-hud-guest). These use fixture accounts, scripted
+positions and device group signals. MegaWorld c0837526 / 3ebc17a6 has
+no fare table. This is not live paid-flight or online account evidence.
+
+
 ## Extraction interrupted redeployment
 
 The new native Windows restart case failed before the fix on the first
