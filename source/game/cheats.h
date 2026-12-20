@@ -87,6 +87,7 @@ boolean cheats_forge_catalog_place(long definition_index);
 void cheats_forge_catalog_select(long definition_index);
 boolean cheats_forge_catalog_pending(boolean click);
 real cheats_forge_grid(boolean cycle);
+char const *cheats_forge_budget(char *text, short size);
 long cheats_forge_preview(char *text, short size);
 long cheats_forge_selection(void);
 boolean cheat_forge_undo(void);
@@ -118,14 +119,14 @@ long cheats_forge_grab_preview(struct real_matrix4x3 *pose, float *radius);
 void cheats_forge_receive_physics(long object_index, enum forge_physics_mode mode,
 	union real_point3d const *position, union real_vector3d const *forward, union real_vector3d const *up);
 enum forge_physics_mode cheat_forge_cycle_physics(void);
-boolean cheat_forge_sidecar(boolean saving);
+boolean cheat_forge_sidecar(boolean saving, short *missing);
 enum forge_hmv_action
 {
 	_forge_hmv_load,
 	_forge_hmv_load_saved,
 	_forge_hmv_save
 };
-boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char const **author);
+boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char const **author, short *missing);
 long cheat_forge_clone_at(long object_index, union real_point3d const *position);
 long cheat_forge_clone(
 	long object_index);

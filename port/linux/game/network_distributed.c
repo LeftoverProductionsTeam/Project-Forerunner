@@ -7045,6 +7045,11 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 		distributed_forge_guests[machine_index].selected = TRUE;
 		notice = success[action];
 	}
+	else if (action == _forge_guest_place && (notice = cheats_forge_budget(NULL, 0)) != NULL)
+	{
+		distributed_send_notice_to_machine(machine_index, notice);
+		return;
+	}
 	else if (cheats_forge_guest_edit(action, pose->unit_index, pose->object_index))
 	{
 		if (refresh_selection)

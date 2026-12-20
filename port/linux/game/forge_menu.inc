@@ -85,7 +85,8 @@ static struct forge_side_action
 static struct
 {
 	boolean open, confirming, searching;
-	char query[21];
+	char query[21], budget[48];
+	unsigned long budget_time;
 	short tab, row, first, category;
 	short counts[NUMBEROF(forge_side_categories)], matches;
 	long catalog[FORGE_CATALOG_LIMIT];
@@ -166,6 +167,7 @@ static void forge_side_open(void)
 			forge_side.catalog, NUMBEROF(forge_side.catalog));
 	forge_side.held = ~(unsigned int)0;
 	forge_side.repeat_held = 0;
+	forge_side.budget[0] = 0;
 	forge_side.open = TRUE;
 	platform_guide_capture(1);
 }
@@ -230,6 +232,9 @@ static void forge_side_choose(boolean pointer)
 		{
 			boolean old_terminal_state = terminal_command_running;
 			boolean placed;
+			forge_side.message = cheats_forge_budget(NULL, 0);
+			if (forge_side.message)
+				return;
 			if (pointer)
 			{
 				if (!director_forge_flight_active(0))
@@ -475,6 +480,17 @@ static void forge_side_render(void)
 	ui_style_text(UI_TEXT_HEADING, FORGE_SIDE_LEFT, FORGE_SIDE_Y + 68, UI_ALIGN_LEFT,
 		forge_side.category == NONE ? forge_side_tabs[forge_side.tab] : forge_side_categories[forge_side.category].title);
 
+	if (!pc_menu_forge_guest_offered())
+	{
+		unsigned long now = system_milliseconds();
+		if (!forge_side.budget[0] || now - forge_side.budget_time >= 250)
+		{
+			cheats_forge_budget(forge_side.budget, sizeof(forge_side.budget));
+			forge_side.budget_time = now;
+		}
+		ui_overlay_text(UI_FONT_MENU, 9.5f, FORGE_SIDE_RIGHT, FORGE_SIDE_Y + 68, UI_ALIGN_RIGHT,
+			ui_style_color(UI_COLOR_STATUS), forge_side.budget);
+	}
 	forge_side.first = (short)PIN(forge_side.first, MAX(forge_side.row - FORGE_SIDE_ROWS + 1, 0), forge_side.row);
 	for (i = forge_side.first; i < count && i < forge_side.first + FORGE_SIDE_ROWS; i++)
 	{

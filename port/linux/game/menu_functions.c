@@ -14325,6 +14325,7 @@ boolean pc_menu_forge_action(char const *action)
 {
 	boolean was_terminal_command = terminal_command_running;
 	char const *notice, *title = NULL, *author = NULL;
+	short missing = 0;
 
 	if (!pc_menu_forge_offered() || !game_in_progress())
 		return FALSE;
@@ -14344,7 +14345,11 @@ boolean pc_menu_forge_action(char const *action)
 	if (!strcmp(action, "port forge pick"))
 		notice = cheat_forge_pick() ? "Object selected" : "Aim at a visible object before selecting.";
 	else if (!strcmp(action, "port forge place"))
-		notice = cheat_forge_place() != NONE ? "Copy placed" : "Select an object and aim at clear ground.";
+	{
+		notice = cheats_forge_budget(NULL, 0);
+		if (!notice)
+			notice = cheat_forge_place() != NONE ? "Copy placed" : "Select an object and aim at clear ground.";
+	}
 	else if (!strcmp(action, "port forge undo"))
 		notice = cheat_forge_undo() ? "Copy removed" : "There is no unused copy to remove.";
 	else if (!strcmp(action, "port forge remove"))
@@ -14370,20 +14375,26 @@ boolean pc_menu_forge_action(char const *action)
 	else if (!strcmp(action, "port forge redo move"))
 		notice = cheat_forge_redo_move() ? "Edit reapplied." : "Redo requires the same unused copy and space to restore it.";
 	else if (!strcmp(action, "port forge save"))
-		notice = cheat_forge_sidecar(TRUE) ? "Forge placements saved." :
+		notice = cheat_forge_sidecar(TRUE, &missing) ? "Forge placements saved." :
 			"Save failed. Use base-map copies and a writable Forerunner save slot.";
 	else if (!strcmp(action, "port forge load"))
-		notice = cheat_forge_sidecar(FALSE) ? "Forge placements loaded." :
+		notice = cheat_forge_sidecar(FALSE, &missing) ? "Forge placements loaded." :
 			"Load failed. Open the matching base map and start with an empty Forge layout.";
 	else if (!strcmp(action, "port forge save hmv"))
-		notice = cheat_forge_hmv(_forge_hmv_save, &title, &author) ? "Saved forerunner.hmv." :
+		notice = cheat_forge_hmv(_forge_hmv_save, &title, &author, &missing) ? "Saved forerunner.hmv." :
 			"HMV save failed. Use unscaled base-map copies. Load an existing credited save before editing it.";
 	else
 		notice = cheat_forge_hmv(!strcmp(action, "port forge load saved hmv") ? _forge_hmv_load_saved : _forge_hmv_load,
-			&title, &author) ? "HMV placements loaded." :
+			&title, &author, &missing) ? "HMV placements loaded." :
 			"HMV load failed. Use the exact base map, an empty layout and plain base-map placements.";
 	terminal_command_running = was_terminal_command;
-	if (title)
+	if (missing)
+	{
+		char reason[80];
+		snprintf(reason, sizeof(reason), "Layout exceeds match budget by %d object%s.", missing, missing == 1 ? "" : "s");
+		hud_print_notice(0, reason);
+	}
+	else if (title)
 	{
 		wchar_t line[63];
 		if (*author)

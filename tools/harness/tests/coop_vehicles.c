@@ -239,6 +239,8 @@ static struct { struct { real scale; } item; } pickup_definition;
 static boolean scenery_contact=TRUE;
 static boolean collision_object_blocks_pill(long index,real_point3d const *center,real height,real radius)
 { (void)index;(void)center;(void)height;(void)radius;return scenery_contact; }
+enum { CONSOLE_OBJECTS_DEFAULT = 32, CONSOLE_OBJECTS_WITH_XBOX = 8 };
+static long cheats_console_objects_made;
 #include "clone.inc"
 #undef object_new
 
@@ -947,6 +949,25 @@ int main(int argc,char **argv) {
    refused=!strcmp(name,"custom-item");
    if(!refused)v->object.scale=1.5f;
    CHECK(forge_layout_scale(v)==(refused?.5f:1.f),"wrong layout scale");
+  }
+  if(!strcmp(name,"budget")){
+   char text[64];int i;
+   cheats_forge_reset();forge_host=TRUE;multiplier=-1;
+   CHECK(!cheats_forge_budget(text,sizeof(text))&&!strcmp(text,"0/128   |   32 left"),"default budget");
+   clone_xbox=TRUE;cheats_console_objects_made=8;
+   CHECK(cheats_forge_budget(NULL,0)&&cheat_forge_clone(source)==NONE&&!new_count,"peer cap bypassed");
+   clone_xbox=FALSE;multiplier=0;
+   for(i=100;i<228;i++)forge_copies[i]=make(i,1);
+   CHECK(cheats_forge_budget(text,sizeof(text))&&!strcmp(text,"128/128"),"save cap missing");
+   CHECK(cheat_forge_clone(source)==NONE&&!new_count,"unsavable copy created");
+   object_delete(forge_copies[101]);
+   CHECK(!cheats_forge_budget(text,sizeof(text))&&!strcmp(text,"127/128"),"deleted slot still counted");
+   CHECK(cheat_forge_clone(source)!=NONE&&cheats_forge_budget(NULL,0),"free slot cannot be reused");
+   get(forge_copies[102])->object.damage_flags|=FLAG(_object_dead_bit);
+   CHECK(!cheats_forge_budget(NULL,0),"dead copy still counted");
+   multiplier=8;
+   CHECK(cheats_forge_budget(NULL,0),"deletion refunded a match creation");
+   return 0;
   }
   if(!strcmp(name,"scenery-contact")){
    struct location loc={0};

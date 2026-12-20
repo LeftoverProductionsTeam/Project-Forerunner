@@ -333,6 +333,16 @@ static void cheats_console_objects_refused(
 	console_warning("no more objects from the console this game (%s)", why);
 }
 
+static long cheats_console_objects_limit(void)
+{
+	long limit = config_integer("network.host_console_objects");
+	if (limit < 0)
+		limit = CONSOLE_OBJECTS_DEFAULT;
+	if (limit > 0 && cheats_console_objects_xbox() && limit > CONSOLE_OBJECTS_WITH_XBOX)
+		limit = CONSOLE_OBJECTS_WITH_XBOX;
+	return limit;
+}
+
 boolean cheats_console_object_allowed(
 	void)
 {
@@ -340,11 +350,7 @@ boolean cheats_console_object_allowed(
 
 	if (!cheats_console_objects_counted())
 		return TRUE;
-	limit = config_integer("network.host_console_objects");
-	if (limit < 0)
-		limit = CONSOLE_OBJECTS_DEFAULT;
-	if (limit > 0 && cheats_console_objects_xbox() && limit > CONSOLE_OBJECTS_WITH_XBOX)
-		limit = CONSOLE_OBJECTS_WITH_XBOX;
+	limit = cheats_console_objects_limit();
 	if (limit > 0 && cheats_console_objects_made >= limit)
 	{
 		cheats_console_objects_refused("network.host_console_objects");
@@ -645,11 +651,47 @@ static boolean forge_copy_scale_supported(real scale)
 		(network_coop_active() && !cheats_console_objects_xbox() && scale > 0.f && scale < 100.f);
 }
 
+static struct object_datum *forge_layout_copy(long handle)
+{
+	struct object_header_datum *header = handle != NONE ? object_header_try_and_get(handle) : NULL;
+	struct object_datum *object;
+
+	if (!header || TEST_FLAG(header->flags, _object_header_being_deleted_bit))
+		return NULL;
+	object = object_try_and_get(handle);
+	return object && !TEST_FLAG(object->object.damage_flags, _object_dead_bit) ? object : NULL;
+}
+
+/* Layout slots describe live copies. The existing network allowance
+ * counts creations for the entire match, including copies later deleted. */
+char const *cheats_forge_budget(char *text, short size)
+{
+	long slot, used = 0;
+	long limit = global_network_game_server_get() ? cheats_console_objects_limit() : 0;
+	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
+		if (forge_copies[slot] != NONE && forge_layout_copy(forge_copies[slot]))
+			used++;
+	if (text && size > 0)
+	{
+		if (limit > 0)
+			snprintf(text, size, "%ld/%d   |   %ld left", used, FORGE_SIDECAR_OBJECTS,
+				MAX(0L, limit - cheats_console_objects_made));
+		else
+			snprintf(text, size, "%ld/%d", used, FORGE_SIDECAR_OBJECTS);
+	}
+	if (used >= FORGE_SIDECAR_OBJECTS)
+		return "Layout full. Remove a copy.";
+	if (limit > 0 && cheats_console_objects_made >= limit)
+		return "Match creation limit reached.";
+	return NULL;
+}
+
 static long forge_create_copy(struct object_placement_data *placement, real scale)
 {
 	long clone_index;
 
-	if (!cheats_console_object_allowed())
+	if (!cheats_console_object_allowed() ||
+		(network_game_forge_hosting() && cheats_forge_budget(NULL, 0)))
 		return NONE;
 	SET_FLAG(placement->flags, _new_object_never_automatically_delete_bit, TRUE);
 	clone_index = object_new(placement);
@@ -968,7 +1010,10 @@ boolean cheats_forge_catalog_pending(boolean click)
 		hud_print_notice(0, "Placed at your crosshair");
 	}
 	else
-		hud_print_notice(0, "Aim at clear, level ground and click again");
+	{
+		char const *reason = cheats_forge_budget(NULL, 0);
+		hud_print_notice(0, reason ? reason : "Aim at clear, level ground and click again");
+	}
 	terminal_command_running = previous;
 	return TRUE;
 }
@@ -1916,17 +1961,6 @@ static boolean forge_sidecar_parse(char *text, char const *reference, struct for
 	return state && base_found && (!own || author_found);
 }
 
-static struct object_datum *forge_layout_copy(long handle)
-{
-	struct object_header_datum *header = handle != NONE ? object_header_try_and_get(handle) : NULL;
-	struct object_datum *object;
-
-	if (!header || TEST_FLAG(header->flags, _object_header_being_deleted_bit))
-		return NULL;
-	object = object_try_and_get(handle);
-	return object && !TEST_FLAG(object->object.damage_flags, _object_dead_bit) ? object : NULL;
-}
-
 static boolean forge_layout_pose(long handle, struct object_datum const *object, boolean campaign,
 	unsigned long *tag_group, char const **tag_path, real_euler_angles3d *angles)
 {
@@ -2020,11 +2054,20 @@ static boolean forge_sidecar_capture(char *text, char const *base, char const *r
 	return had_copies;
 }
 
-static boolean forge_sidecar_restore(struct forge_sidecar_placement const *placements, short count)
+static boolean forge_sidecar_restore(struct forge_sidecar_placement const *placements, short count, short *missing)
 {
 	long created[FORGE_SIDECAR_OBJECTS], slot, previous_count = cheats_console_objects_made;
 	short index;
 
+	if (cheats_console_objects_counted())
+	{
+		long limit = cheats_console_objects_limit();
+		if (limit > 0 && count > MAX(0L, limit - previous_count))
+		{
+			*missing = (short)(count - MAX(0L, limit - previous_count));
+			return FALSE;
+		}
+	}
 	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
 		if (forge_copies[slot] != NONE && object_try_and_get(forge_copies[slot]))
 			return FALSE; /* Load onto a fresh layout, never duplicate existing copies. */
@@ -2058,7 +2101,7 @@ static boolean forge_sidecar_restore(struct forge_sidecar_placement const *place
 }
 #endif
 
-boolean cheat_forge_sidecar(boolean saving)
+boolean cheat_forge_sidecar(boolean saving, short *missing)
 {
 #ifdef NATIVE_FORGE_SIDECARS
 	char const *base;
@@ -2070,6 +2113,7 @@ boolean cheat_forge_sidecar(boolean saving)
 	short count;
 	boolean success = FALSE;
 
+	*missing = 0;
 	if (!forge_sidecar_slot(&base, reference, path, saving))
 		return FALSE;
 	text = malloc(FORGE_SIDECAR_BYTES + 1);
@@ -2093,7 +2137,7 @@ boolean cheat_forge_sidecar(boolean saving)
 		success = forge_sidecar_capture(text, base, reference, &size) && posix_gear_replace(path, text, size);
 	else if (read)
 	{
-		success = forge_sidecar_restore(placements, count);
+		success = forge_sidecar_restore(placements, count, missing);
 		if (success)
 			memset(&forge_hmv_metadata, 0, sizeof(forge_hmv_metadata));
 	}
@@ -2522,7 +2566,7 @@ static void forge_live_update(void)
 }
 #endif
 
-boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char const **author)
+boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char const **author, short *missing)
 {
 #ifdef NATIVE_FORGE_SIDECARS
 	char map[FORGE_FILE_MAP_NAME_SIZE], folder[1060], path[1100], lock_path[1105];
@@ -2536,6 +2580,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 	boolean saving = action == _forge_hmv_save;
 	boolean saved_file = action != _forge_hmv_load;
 
+	*missing = 0;
 	*title = *author = NULL;
 	if (!forge_hmv_folder(map, folder, saving, FALSE))
 		return FALSE;
@@ -2598,7 +2643,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 			}
 		}
 	}
-	else if (read && forge_sidecar_restore(placements, layout->record_count))
+	else if (read && forge_sidecar_restore(placements, layout->record_count, missing))
 	{
 		strcpy(forge_hmv_metadata.title, layout->title);
 		strcpy(forge_hmv_metadata.author, layout->author);
