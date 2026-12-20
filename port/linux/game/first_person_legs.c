@@ -272,7 +272,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	}
 
 #ifdef HALO_OPENXR
-	tracked = vr_render_leg_frame(&fold, &object->object.forward, left_hip, right_hip, &vr_body);
+	tracked = vr_render_leg_frame(object_index, &fold, &object->object.forward, left_hip, right_hip, &vr_body);
 	if (tracked)
 	{
 		/* Desktop folds everything above the belt into the pelvis. Keep

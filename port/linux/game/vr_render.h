@@ -41,7 +41,7 @@ void vr_render_support_grip(short local, long weapon, real_point3d const *point)
 void vr_render_weapon_draw_begin(void);
 void vr_render_weapon_draw_end(void);
 real vr_render_body_ceiling(void);
-boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body,
+boolean vr_render_leg_frame(long unit_index, real_point3d const *waist, real_vector3d const *body,
 	real_point3d const *left_hip, real_point3d const *right_hip, real_matrix4x3 *transform);
 real vr_render_reticle_aspect(void);
 /* Scoped to native crosshairs_draw. One world target per frame, projected

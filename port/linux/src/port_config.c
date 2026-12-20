@@ -1179,7 +1179,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"hand calibration and headset/gameplay acceptance are unverified." },
 	{ "vr.world_grip", _config_boolean, "false", "HALO_VR_WORLD_GRIP", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the weapon-hand grip near a vehicle seat\n"
-		"or device. In local games, push loose items with your open off hand.\n"
+		"or device. In local games, push loose items with either free hand.\n"
 		"Grip push-to-talk retains priority. The Action button remains available." },
 	{ "vr.holsters", _config_boolean, "false", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
 		"Shows the next stowed weapon in VR. Reach over the weapon-hand shoulder or\n"

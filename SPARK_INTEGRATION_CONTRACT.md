@@ -11,6 +11,13 @@ unit flag bits carry presentation only. No raw poses, new message, save
 change, scale command, hitbox or map requirement. Native vehicle seats and
 competitive network modes keep their original size.
 
+Real Size fits the optional arm rig, hip and shoulder reach, and reload
+pouches to the standing reference. The draw check for authored weapon_hip
+and weapon_back markers uses the same foot pivot as the visual attachment.
+Grip radii, offsets in centimetres and weapon action travel remain physical.
+World Grip can push loose items with either open hand when unarmed in a
+local game. No remote physics authority or new map fields are required.
+
 Head Camera Height keeps the existing vr.standing_trim profile key in
 metres, -0.20 through +0.60, default 0. It does not set the avatar size.
 Settings > VR > HUD contains vr.readout_size (1 to 1.5, default 1.25),

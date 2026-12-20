@@ -122,7 +122,7 @@ typedef struct {real i,j;} real_vector2d;
 typedef struct {real x,y;} real_point2d;
 struct render_frustum {real shift;};
 struct render_camera {real_point3d position;real_vector3d forward,up;struct {short x0,y0,x1,y1;} window_bounds;};
-struct unit_datum {struct {long parent_object_index,damage_flags;} object;struct {long player_index;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
+struct unit_datum {struct {long parent_object_index,damage_flags; real_point3d position;} object;struct {long player_index;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
 struct weapon_magazine {short state,rounds_total,rounds_loaded,state_timer;};
@@ -152,7 +152,7 @@ static real_vector3d bounce_plane;
 static struct unit_datum unit={{NONE,0},{1}};
 static struct player_datum player={42};
 struct biped_datum { long definition_index; struct {long parent_object_index,damage_flags;} object;
- struct {real crouch;} biped; };
+ struct {real crouch;} biped; struct {short current_weapon_index;} unit; };
 struct biped_definition {struct {real standing_camera_height,crouching_camera_height;} biped;};
 static struct biped_datum crouch_biped={0,{NONE,0},{0}};
 static struct biped_definition crouch_definition={{0.62f,0.36f}};
@@ -209,7 +209,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  boolean hud_drawing,hud_curved;
  float readout_size;
  float hud_centre[2],hud_inverse_width,hud_bend,hud_disparity;
- real_point3d scope_hand,holster_center;
+ real_point3d scope_hand;
 } stereo;
 static long now;
 static long game_time_get(void){return now;}
@@ -337,7 +337,14 @@ static short first_person_weapon_get_marker_by_name(long weapon, char const *nam
  return authored_marker_count < capacity ? authored_marker_count : capacity;
 }
 #include "cull.inc"
-static void controller_grip_world_position(long unit_index, struct vr_openxr_pose const *grip, real_point3d *position);
+static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *frame);
+static real tracked_eye_lift(long unit_index)
+{
+	struct vr_openxr_frame frame;
+	return tracked_frame_lift(unit_index, stereo.floor_space && vr_openxr_tracking_read(&frame) ? &frame : NULL);
+}
+
+static void controller_grip_world_position(long unit_index, struct vr_openxr_frame const *frame, int side, real_point3d *position);
 enum { _unit_state_entering_seat=21, _unit_state_exiting_seat };
 static int vr_openxr_running(void){return connected;}
 static struct unit_datum *unit_get(long i){return i==42?&unit:NULL;}
@@ -516,6 +523,13 @@ static int check_tracked_reload(char const *test)
  input.hand[offhand].grip.position[0]=side*(tube?0.14f:0.22f);
  input.hand[offhand].grip.position[1]=tube?-0.08f:-0.66f;
  input.hand[offhand].grip.position[2]=tube?0.12f:-0.06f;
+ if(!strcmp(test,"short")){
+  height_mode="real_size";stereo.height_locked=input.floor_space=stereo.floor_space=TRUE;
+  input.eye[0].position[1]=input.eye[1].position[1]=stereo.origin[1]=1.04f;
+  float scale=1.04f/(.62f*METRES_PER_WORLD_UNIT);
+  for(int i=0;i<3;i++)input.hand[offhand].grip.position[i]*=scale;
+  input.hand[offhand].grip.position[1]+=1.04f;
+ }
  {
   real_point3d authored;
   BOOL materialized=!strcmp(test,"authored")||!strcmp(test,"authored-miss");
@@ -617,6 +631,10 @@ static int check_tracked_reload(char const *test)
  input.hand[offhand].grip.position[0]=0.06f;
  input.hand[offhand].grip.position[1]=!strcmp(test,"authored")?0.f:-0.10f;
  input.hand[offhand].grip.position[2]=-0.04f;
+ if(!strcmp(test,"short")){
+  input.hand[hand].aim.position[1]=.85f;
+  input.hand[offhand].grip.position[1]+=.85f;
+ }
  if(!strcmp(test,"untracked")) input.hand[offhand].aim.valid=FALSE;
  else if(!strcmp(test,"reference")) input.reference_serial=stereo.reference_serial=2;
  else if(!strcmp(test,"rebind")) dominant="left";
@@ -679,7 +697,7 @@ static int check_tracked_reload(char const *test)
         !auto_refills&&!vr_render_reload_blocks_fire(),"charge must load 24 rounds once and restore firing");
   return 0;
  }
- if(!strcmp(test,"right")||!strcmp(test,"left")||tube||eject||!strcmp(test,"expiry")||
+ if(!strcmp(test,"right")||!strcmp(test,"left")||!strcmp(test,"short")||tube||eject||!strcmp(test,"expiry")||
     !strcmp(test,"authored")||!strcmp(test,"authored-duplicate")||!strcmp(test,"authored-invalid"))
  {
   int tick;
@@ -888,7 +906,14 @@ int main(int argc, char **argv)
    float height=pass ? 1.68f : 1.04f;
    input.eye[0].position[1]=input.eye[1].position[1]=height;
    recenter(&input);
-   for(int frame=0;frame<65;++frame){input.sample_time+=10000000;sample_standing_height(42,&input);}
+   stereo.origin[1]=pass?2.3f:1.60f;
+   for(int frame=0;frame<65;++frame){
+    input.sample_time+=10000000;
+    sample_standing_height(42,&input);
+    real eye_z=(.62f+tracked_eye_lift(42))*METRES_PER_WORLD_UNIT+height-stereo.origin[1];
+    CHECK(fabsf(eye_z-height)<.0001f,"camera jumped during calibration");
+    if(frame<50)CHECK(vr_render_avatar_scale(42)==1.f,"published unsettled size");
+   }
    CHECK(stereo.height_locked,"no stable measurement");
    real scale=vr_render_avatar_scale(42);
    real_matrix4x3 nodes[3]={0};
@@ -896,6 +921,12 @@ int main(int argc, char **argv)
    nodes[1].position.z+=.62f;
    nodes[2].position.x+=.30f;
    avatar_scale_pose(nodes,3,feet,scale);
+   stereo.hand_view_origin=nodes[1].position;
+   stereo.hand_body_forward=(real_vector3d){1,0,0};
+   stereo.hand_body_left=(real_vector3d){0,1,0};
+   real_point3d l=hand_shoulder(1,scale),r=hand_shoulder(-1,scale);
+   CHECK(fabsf((l.y-r.y)*METRES_PER_WORLD_UNIT-.38f*scale)<.00001f,"shoulder width");
+   CHECK(fabsf((l.z-feet.z)*METRES_PER_WORLD_UNIT-height+.20f*scale)<.00001f,"shoulder height");
    CHECK(distance3d(&nodes[0].position,&feet)==0,"feet moved");
    CHECK(fabsf((nodes[1].position.z-feet.z)*METRES_PER_WORLD_UNIT-height)<.00001f,"visor mismatch");
    CHECK(fabsf(nodes[1].position.z-feet.z-.62f-tracked_eye_lift(42))<.00001f,"head disagrees with pose");
@@ -1323,12 +1354,17 @@ int main(int argc, char **argv)
    camera->position=(real_point3d){eye?5.01f:4.99f,7,.6f};
   }
   for(stereo.eye=0;stereo.eye<2;stereo.eye++){
-   CHECK(vr_render_leg_frame(&waist,&body,&a,&b,&pose),"no tracking");
+   CHECK(vr_render_leg_frame(42,&waist,&body,&a,&b,&pose),"no tracking");
    matrix4x3_transform_point(&pose,&centre,&p);
    CHECK(fabsf(p.x-5)<.0001f&&fabsf(p.y-6.96f)<.0001f&&p.z==centre.z,"hip centre or height changed");
    matrix4x3_transform_point(&pose,&a,&p);matrix4x3_transform_point(&pose,&b,&q);
    CHECK(p.x<q.x&&fabsf(p.y-q.y)<.0001f,"legs twisted");
-   CHECK(vr_render_leg_frame(&waist,&body,NULL,NULL,&pose),"custom rig fallback");
+   CHECK(vr_render_leg_frame(42,&waist,&body,NULL,NULL,&pose),"custom rig fallback");
+   height_mode="real_size";stereo.height_locked=stereo.floor_space=TRUE;stereo.origin[1]=1.04f;
+   CHECK(vr_render_leg_frame(42,&waist,&body,&a,&b,&pose),"scaled leg frame");
+   matrix4x3_transform_point(&pose,&centre,&p);
+   CHECK(fabsf(p.y-7+.04f*1.04f/(.62f*METRES_PER_WORLD_UNIT))<.0001f&&p.z==centre.z,"short hip placement");
+   height_mode="standing";
   }
   return 0;
  }
@@ -1817,7 +1853,19 @@ int main(int argc, char **argv)
   loose.object.parent_object_index=NONE;loose.object.flags=FLAG(_object_connected_to_map_bit);
   loose.object.bounding_sphere_center.x=.05f;loose.object.bounding_sphere_radius=.01f;
   loose_definition.object.acceleration_scale=.25f;
-  input.hand[0].grip.valid=TRUE;input.hand[0].squeeze=0;input.hand[0].grip.position[2]=0;
+  int side=!strcmp(test,"dominant")||!strcmp(test,"armed")||!strcmp(test,"released");
+  input.hand[side].grip.valid=TRUE;input.hand[side].squeeze=0;input.hand[side].grip.position[2]=0;
+  if(!strcmp(test,"armed"))reload_enabled=TRUE;
+  if(!strcmp(test,"released"))input.hand[side].squeeze=1;
+  if(!strcmp(test,"rack"))stereo.rack_wait=TRUE;
+  if(!strcmp(test,"short")){
+   height_mode="real_size";
+   stereo.floor_space=input.floor_space=stereo.height_locked=TRUE;
+   input.eye[0].valid=input.eye[1].valid=TRUE;
+   input.eye[0].position[1]=input.eye[1].position[1]=stereo.origin[1]=1.04f;
+   input.hand[side].grip.position[1]=.30f;
+   loose.object.bounding_sphere_center.z=.30f/METRES_PER_WORLD_UNIT-.62f;
+  }
   if(!strcmp(test,"client"))connection=_game_connection_network_client;
   if(!strcmp(test,"held"))loose.object.parent_object_index=42;
   if(!strcmp(test,"away"))loose.object.bounding_sphere_center.x=-.02f;
@@ -1827,9 +1875,9 @@ int main(int argc, char **argv)
   if(!strcmp(test,"reload"))stereo.reload_held=TRUE;
   if(!strcmp(test,"miss"))loose.object.bounding_sphere_center.y=.045f;
   vr_render_player_touch(0,42,TRUE);CHECK(!pushes,"pushed on first sample");
-  now+=!strcmp(test,"gap")?2:1;input.hand[0].grip.position[2]=-.3048f;
+  now+=!strcmp(test,"gap")?2:1;input.hand[side].grip.position[2]=-.3048f;input.hand[side].squeeze=0;
   vr_render_player_touch(0,42,TRUE);vr_render_player_touch(0,42,TRUE);
-  if(!strcmp(test,"sweep")||!strcmp(test,"heavy")){
+  if(!strcmp(test,"sweep")||!strcmp(test,"heavy")||!strcmp(test,"dominant")||!strcmp(test,"short")){
    CHECK(pushes==1&&fabsf(pushed.i-.1f*loose_definition.object.acceleration_scale)<.00001f,"sweep or mass");
   }else CHECK(!pushes,"unexpected push");
   CHECK(global_current_collision_user_depth==0,"collision stack leaked");return 0;
@@ -2312,8 +2360,9 @@ int main(int argc, char **argv)
  } else if (!strncmp(case_name,"holster-",8)) {
   char const *scenario = case_name + 8;
   BOOL authored = !strncmp(scenario,"authored-",9);
-  int hand = strcmp(scenario,"left-hip") && strcmp(scenario,"authored-left-hip");
-  BOOL draw = !strcmp(scenario,"shoulder") || !strcmp(scenario,"left-hip") ||
+  BOOL small = !strcmp(scenario,"short-hip") || !strcmp(scenario,"authored-short");
+  int hand = !small && strcmp(scenario,"left-hip") && strcmp(scenario,"authored-left-hip");
+  BOOL draw = small || !strcmp(scenario,"shoulder") || !strcmp(scenario,"left-hip") ||
    (authored && strcmp(scenario,"authored-miss"));
   float *grip = input.hand[hand].grip.position;
 
@@ -2335,6 +2384,14 @@ int main(int argc, char **argv)
   grip[0] = hand ? .14f : -.24f;
   grip[1] = hand ? -.08f : -.68f;
   grip[2] = hand ? .12f : -.02f;
+  if(small){
+   height_mode="real_size";coop_active=TRUE;connection=_game_connection_network_client;
+   stereo.floor_space=input.floor_space=stereo.height_locked=TRUE;
+   input.eye[0].position[1]=input.eye[1].position[1]=stereo.origin[1]=1.04f;
+   float scale=1.04f/(.62f*METRES_PER_WORLD_UNIT);
+   for(int i=0;i<3;i++)grip[i]*=scale;
+   draw_radius[hand]=.10;
+  }
   CHECK(vr_render_holster_slot(42,0)==NONE,"desktop holster");
   stereo.active=stereo.weapon_tracking_required=stereo.weapon_camera_valid=TRUE;
   for(stereo.eye=0;stereo.eye<2;stereo.eye++){
@@ -2370,6 +2427,13 @@ int main(int argc, char **argv)
     grip[2] = -1.5f;
    }
    if (!strcmp(scenario,"authored-moved")) holster_marker_position.z += .2f;
+  }
+  if(small){
+   if(authored){
+    unit.object.position.z=-.62f;
+    holster_marker_position=(real_point3d){.02f/3.048f,.24f/3.048f,-.68f/3.048f};
+   }
+   grip[1]+=1.04f;
   }
   if (!strcmp(scenario,"outside") || !strcmp(scenario,"button")) grip[2] = -.5f;
   if (!strcmp(scenario,"range-off")) draw_radius[hand]=-1;

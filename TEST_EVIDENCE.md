@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Mixed-height co-op, wearable equipment and touch
+
+Two stock levels\a30\a30 LAN clients rendered with Vulkan on AMD Radeon
+integrated graphics, 640x480 capped at 30, bot seeds 7 and 13. An isolated
+instrumented Win64 link substituted settled floor references (host 1.68 m,
+guest 1.04 m) for hardware and sampled the renderer's biped matrices.
+The ordinary input, server ownership, state and pose paths ran unmodified.
+Both peers reported two players in all 30 samples through tick 900.
+Host local scale 0.8890 and guest local 0.5503 reached the other machine
+as 0.90 and 0.55 respectively. Both remote matrix ratios matched. Samples
+retained each native foot pivot. The instrumented files were disposable.
+
+After the first five seconds on a30, host 724 frames averaged 29.94 FPS,
+slowest 1% 22.63 FPS, P95/P99 33.459/33.762 ms, worst 68.543 ms.
+Guest 756 frames averaged 30.00 FPS, slowest 1% 29.51 FPS,
+P95/P99 33.384/33.809 ms, worst 34.116 ms. These are capped functional
+measurements on a single PC, not a VR latency or internet play result.
+
+Native harness checks exercised visor continuity during calibration, both
+hips and shoulder spacing, authored and stock holster reach, short-player
+reload through native magazine state, and independent loose-item sweeps.
+A held weapon, rack gesture, lost grip or network client cannot push an
+item with that hand. The compiled runtime and Spark settings checks passed.
+The remaining hardware check is simultaneous headset fit and physical reach.
+
 ## PC VR head camera, co-op stature and readouts
 
 Win64 incremental build on main. Native harness coverage includes 1.04 m
