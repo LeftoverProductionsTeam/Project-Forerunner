@@ -474,6 +474,24 @@ static int check_support_pose(int hand)
  CHECK(stereo.support_pose.forward.i>.99f,"free hand orientation comes from aim, not the grip-space axes");
  CHECK(fabsf(stereo.support_curl[0]-.35f)<.0001f&&fabsf(stereo.support_curl[1]-.85f)<.0001f&&
        fabsf(stereo.support_curl[2]-.55f)<.0001f,"valid tracked curl and per-finger controller fallback");
+ /* Aim and grip can disagree by a handle pitch or a half turn.
+    A remote teammate should see the same free palm as the wearer. */
+ struct vr_player_pose pose={0};
+ stereo.origin_valid=TRUE;stereo.reference_serial=input.reference_serial;
+ input.eye[0].valid=input.eye[1].valid=TRUE;
+ input.eye[0].orientation[3]=input.eye[1].orientation[3]=1;
+ CHECK(vr_render_sample(42,&pose),"missing tracked pose");
+ int joint=2-hand;
+ CHECK(pose.forward[joint][0]>125,"remote palm followed the controller handle");
+ support->grip.orientation[1]=0;
+ support->grip.orientation[2]=.258819f;support->grip.orientation[3]=.965926f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(vr_render_sample(42,&pose)&&
+       fabsf(pose.up[joint][1]/127.f-stereo.support_pose.up.j)<.01f&&
+       fabsf(pose.up[joint][2]/127.f-stereo.support_pose.up.k)<.01f,
+       "remote wrist roll differs from tracked palm");
+ support->grip.orientation[2]=support->grip.orientation[3]=0;
+ support->grip.orientation[1]=1.f;
  /* A physical half turn swaps world sides, never anatomical sides. */
  input.eye[0].orientation[1]=input.eye[1].orientation[1]=1.f;
  input.eye[0].orientation[3]=input.eye[1].orientation[3]=0.f;
@@ -496,6 +514,17 @@ static int check_support_pose(int hand)
  CHECK(stereo.support_pose_valid && stereo.support_pose.forward.i<-.99f &&
        fabsf(stereo.support_pose.position.y-before.y+.1f/METRES_PER_WORLD_UNIT)<.0001f,
        "free hand stopped following a valid grip when only its aim was unavailable");
+ CHECK(vr_render_sample(42,&pose)&&pose.forward[joint][0]<-125,"remote grip fallback lost");
+ coop_active=host_pair=stereo.paired=TRUE;
+ stereo.pair_unit=42;stereo.pair_weapon=90;stereo.pair_hand=1-hand;
+ stereo.pair_pressure=1.f;stereo.pair_reload=TRUE;
+ support->aim.valid=TRUE;
+ CHECK(vr_render_sample(42,&pose)&&pose.sidearm==90&&pose.trigger==255&&
+       (pose.flags&VR_RELOAD),"tracked sidearm input missing");
+ support->aim.valid=FALSE;
+ CHECK(vr_render_sample(42,&pose)&&pose.sidearm==NONE&&!pose.trigger&&
+       !(pose.flags&VR_RELOAD)&&pose.forward[joint][0]<-125,"grip fallback fired sidearm");
+ stereo.paired=FALSE;
  support->grip.valid=FALSE;
  prepare_weapon_camera(&view,&input);
  CHECK(!stereo.support_pose_valid && stereo.weapon_camera_valid,"lose the free pose without losing weapon aim");

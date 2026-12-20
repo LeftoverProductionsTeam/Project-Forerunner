@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Co-op controller orientation and tracking loss
+
+The independent support-hand cases failed for both dominant hands when
+the aim and grip directions disagreed. On the shared axes path, both
+matched the local controller pose including a 30-degree twist, fell back
+to grip when aim was missing, and stopped sending sidearm trigger and
+reload on lost aim. The original packet fields and hand positions remain.
+
+Two Win64 A30 LAN clients (seeds 7/13, AMD Radeon integrated Vulkan,
+640x480, cap 30) ran with synthetic tracked input in a temporary link.
+Both had 24/24 two-player samples through tick 720. With grip direction
+opposite aim and twist reversing every 60 ticks, 129 sampled left-hand
+draws on the host and 50 on the guest had packed forward X 127 and up Y
++63 or -63. Removing the model rest rotation from the final hand matrix
+gave forward and up dot products of 1.00000 with the decoded axes in all
+samples. Includes local passes. The host saw slot 0 at tick 12 and the
+guest saw slot 1 at tick 398. This verifies render matrices on one PC,
+not physical controller fit, finger replication or WAN behavior.
+
 ## VR Toggle Grip and cooperative palm contact
 
 Hold and Toggle controller cases passed on Windows. Toggle released the

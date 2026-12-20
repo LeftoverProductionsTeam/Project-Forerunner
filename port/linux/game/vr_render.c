@@ -1159,10 +1159,38 @@ reset:
 	if (update) stereo.zoom_time = 0;
 }
 
-static void prepare_weapon_camera(struct render_camera const *base, struct vr_openxr_frame const *frame)
+/* Use the same controller frame for the local view and the co-op avatar.
+ * A missing aim space can still pose a hand, never authorize a shot. */
+static void controller_hand_axes(struct vr_openxr_hand const *support, int side, boolean armed,
+	real_vector3d const *body, real_vector3d const *left, real_vector3d *forward, real_vector3d *hand_up)
 {
 	static const float xr_up[3] = { 0.f, 1.f, 0.f };
 	static const float xr_forward[3] = { 0.f, 0.f, -1.f };
+	float const *orientation = support->aim.valid ? support->aim.orientation : support->grip.orientation;
+	boolean holding_gun = armed && support->aim.valid;
+	float rotated[3];
+	if (holding_gun) weapon_axis(side, orientation, FALSE, rotated);
+	else quaternion_rotate(orientation, xr_forward, rotated);
+	world_axes(rotated, body, left, global_up3d, forward);
+	if (holding_gun) weapon_axis(side, orientation, TRUE, rotated);
+	else quaternion_rotate(orientation, xr_up, rotated);
+	world_axes(rotated, body, left, global_up3d, hand_up);
+	/* Preserve the pointing axis. Resolve free-palm twist from the
+	 * tracked grip, without importing the grip's handle pitch. */
+	if (side == 0 && !armed && !stereo.support_held && !stereo.reload_held &&
+		!stereo.reload_spent_held && !stereo.rack_gripped && support->aim.valid)
+	{
+		real_vector3d palm_up, palm_right;
+		quaternion_rotate(support->grip.orientation, xr_up, rotated);
+		world_axes(rotated, body, left, global_up3d, &palm_up);
+		cross_product3d(forward, &palm_up, &palm_right);
+		if (normalize3d(&palm_right) > .25f)
+			cross_product3d(&palm_right, forward, hand_up);
+	}
+}
+
+static void prepare_weapon_camera(struct render_camera const *base, struct vr_openxr_frame const *frame)
+{
 	struct unit_datum *unit;
 	long player_index = local_player_get_player_index(0);
 	struct player_datum *player = player_index != NONE ? player_try_and_get(player_index) : NULL;
@@ -1245,9 +1273,6 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	if (stereo.weapon_camera_valid && frame->hand[1 - hand].grip.valid)
 	{
 		struct vr_openxr_hand const *support = &frame->hand[1 - hand];
-		/* Pose only. A missing aim space must not pin a tracked palm to
-		 * the animation or grant a new gameplay action. */
-		float const *orientation = support->aim.valid ? support->aim.orientation : support->grip.orientation;
 		real_point3d origin = base->position;
 		short finger;
 		float curls[5];
@@ -1258,25 +1283,8 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		world_axes(relative, &body, &left, &up, &translation);
 		point_from_line3d(&origin, &translation, 1.f / METRES_PER_WORLD_UNIT, &origin);
 		origin.z += controller_floor_delta(player->unit_index, frame, support->grip.position[1]);
-		boolean holding_gun = stereo.paired && stereo.pair_hand == 1 - hand && support->aim.valid;
-		if (holding_gun) weapon_axis(1 - hand, orientation, FALSE, rotated);
-		else quaternion_rotate(orientation, xr_forward, rotated);
-		world_axes(rotated, &body, &left, &up, &forward);
-		if (holding_gun) weapon_axis(1 - hand, orientation, TRUE, rotated);
-		else quaternion_rotate(orientation, xr_up, rotated);
-		world_axes(rotated, &body, &left, &up, &hand_up);
-		/* Preserve the pointing axis. Resolve free-palm twist from the
-		 * tracked grip, without importing the grip's handle pitch. */
-		if (hand == 1 && !holding_gun && !stereo.support_held && !stereo.reload_held &&
-			!stereo.reload_spent_held && !stereo.rack_gripped && support->aim.valid)
-		{
-			real_vector3d palm_up, palm_right;
-			quaternion_rotate(support->grip.orientation, xr_up, rotated);
-			world_axes(rotated, &body, &left, &up, &palm_up);
-			cross_product3d(&forward, &palm_up, &palm_right);
-			if (normalize3d(&palm_right) > .25f)
-				cross_product3d(&palm_right, &forward, &hand_up);
-		}
+		controller_hand_axes(support, 1 - hand, stereo.paired && stereo.pair_hand == 1 - hand,
+			&body, &left, &forward, &hand_up);
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
 		{
 			matrix4x3_from_point_and_vectors(&stereo.support_pose, &origin, &forward, &hand_up);
@@ -2845,6 +2853,7 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 	pose->unit = index;
 	pose->weapon = unit_inventory_get_weapon(index, unit->unit.current_weapon_index);
 	pose->sidearm = NONE;
+	pose->trigger = 0;
 	pose->flags = (main ? 0 : VR_LEFT) | (vr_render_stowed(index) ? VR_STOWED : 0);
 	if (game_connection() == _game_connection_network_client && network_coop_active() &&
 		config_boolean("vr.world_grip") && host_rules_vr_touch() && !stereo.paired && !stereo.support_held &&
@@ -2855,7 +2864,10 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 				frame.hand[side].squeeze >= 0.f && frame.hand[side].squeeze <= .3f)
 				pose->flags |= side ? VR_OPEN_RIGHT : VR_OPEN_LEFT;
 	}
-	if (stereo.paired && stereo.pair_unit == index && network_coop_active() && host_rules_vr_pair())
+	/* Tracking may change between the input tick and pose publication.
+	 * Grip fallback is visual only, never a substitute for a firing axis. */
+	if (stereo.paired && stereo.pair_unit == index && stereo.pair_hand == 1 - main &&
+		frame.hand[0].aim.valid && frame.hand[1].aim.valid && network_coop_active() && host_rules_vr_pair())
 	{
 		pose->sidearm = stereo.pair_weapon;
 		pose->trigger = (byte)(PIN(stereo.pair_pressure, 0.f, 1.f) * 255.f);
@@ -2881,24 +2893,15 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 			p.z += tracked_frame_lift(index, &frame);
 			quaternion_rotate(frame.eye[0].orientation, front, axis);
 			quaternion_rotate(frame.eye[0].orientation, top, y);
+			world_axes(axis, &body, &left, &up, &f);
+			world_axes(y, &body, &left, &up, &u);
 		}
 		else
 		{
 			controller_grip_world_position(index, &frame, hand, &p);
-			if (frame.hand[hand].aim.valid && (hand == main || pose->sidearm != NONE))
-			{
-				weapon_axis(hand, frame.hand[hand].aim.orientation, FALSE, axis);
-				weapon_axis(hand, frame.hand[hand].aim.orientation, TRUE, y);
-			}
-			else
-			{
-				static float const front[3] = {0,0,-1}, top[3] = {0,1,0};
-				quaternion_rotate(frame.hand[hand].grip.orientation, front, axis);
-				quaternion_rotate(frame.hand[hand].grip.orientation, top, y);
-			}
+			controller_hand_axes(&frame.hand[hand], hand, hand == main || pose->sidearm != NONE,
+				&body, &left, &f, &u);
 		}
-		world_axes(axis, &body, &left, &up, &f);
-		world_axes(y, &body, &left, &up, &u);
 		vector_from_points3d(&unit->object.position, &p, &d);
 		if (!valid_real_vector3d(&d) || magnitude_squared3d(&d) > 2.25f ||
 			!valid_real_vector3d(&f) || !valid_real_vector3d(&u) || normalize3d(&f) <= .001f) return FALSE;
