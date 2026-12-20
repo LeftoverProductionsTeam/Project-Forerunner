@@ -3581,12 +3581,13 @@ boolean weapon_update(
 				struct weapon_magazine *magazine= weapon_magazine_get(weapon, trigger_definition->magazine_index);
 
 				if (magazine &&
-#ifdef HALO_OPENXR
-					!vr_render_manual_reload_ready(weapon_index) &&
-#endif
 					((magazine->rounds_loaded<trigger_definition->rounds_per_shot && !TEST_FLAG(trigger_definition->flags, _weapon_trigger_can_fire_with_partial_ammunition_bit)) ||
 					magazine->rounds_loaded<trigger_definition->minimum_rounds_loaded_per_shot ||
-					magazine->rounds_loaded==0))
+					magazine->rounds_loaded==0)
+#ifdef HALO_OPENXR
+					&& !vr_render_defer_auto_reload(weapon_index)
+#endif
+					)
 				{
 					weapon_magazine_start_reload(weapon_index, trigger_definition->magazine_index, TRUE);
 				}

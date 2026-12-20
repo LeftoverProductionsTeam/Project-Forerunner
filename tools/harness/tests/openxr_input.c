@@ -375,6 +375,8 @@ static struct { struct vr_player_pose pose; long received; } distributed_vr[1];
 #define sample_pose distributed_vr[0].pose
 static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
 static int host_rules_vr_pose(void){return 0;}
+static int manual_host;
+static int host_rules_vr_manual(void){return manual_host;}
 static int host_rules_vr_touch(void){return world_enabled;}
 static int host_rules_vr_pair(void){return host_pair;}
 static int vr_render_drop(long unit,long item){vr_drops++;return TRUE;}
@@ -593,6 +595,27 @@ static int check_tracked_reload(char const *test)
   CHECK(vr_render_manual_reload_ready(88)&&!vr_render_manual_reload_ready(89),"local magazine ownership");
   connection=_game_connection_network_server;
   CHECK(!vr_render_manual_reload_ready(88),"network reload must stay authoritative");
+  CHECK(!vr_render_defer_auto_reload(88),"competitive automatic refill");
+  coop_active=TRUE;
+  CHECK(vr_render_defer_auto_reload(88),"host manual reload");
+  connection=_game_connection_network_client;
+  CHECK(!vr_render_defer_auto_reload(88),"legacy host needs automatic refill");
+  manual_host=TRUE;
+  CHECK(vr_render_sample(42,&sample_pose)&&(sample_pose.flags&VR_MANUAL),"guest magazine missing");
+  CHECK(!vr_render_manual_reload_ready(88),"guest instant refill");
+  connection=_game_connection_network_server;
+  stereo.aim_synced=FALSE;
+  distributed_vr[0].received=now;
+  CHECK(vr_render_defer_auto_reload(88),"host ignored guest well");
+  sample_pose.weapon=90;
+  CHECK(!vr_render_defer_auto_reload(88),"guest weapon mismatch");
+  sample_pose.weapon=88;sample_pose.flags|=VR_STOWED;
+  CHECK(!vr_render_defer_auto_reload(88),"stowed guest weapon");
+  sample_pose.flags=VR_MANUAL;sample_pose.sidearm=90;
+  CHECK(!vr_render_defer_auto_reload(88),"paired guest weapon");
+  sample_pose.sidearm=NONE;distributed_vr[0].received=now-2;
+  CHECK(!vr_render_defer_auto_reload(88),"stale guest tracking");
+  stereo.aim_synced=TRUE;manual_host=coop_active=FALSE;
   connection=_game_connection_local;
   now+=5;
   CHECK(!vr_render_manual_reload_ready(88),"tracking loss must restore automatic reload");

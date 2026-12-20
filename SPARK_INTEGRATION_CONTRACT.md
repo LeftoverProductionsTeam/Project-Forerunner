@@ -8619,7 +8619,11 @@ With `vr.rack_slide` enabled, release and grip the slide or charging
 handle (`ophandle` on stock rifles) and pull back 6.5 cm. In local play,
 a tracked magazine commits through native reserve accounting once,
 without another reload animation. Network play keeps native timing
-and authority. These settings are per player.
+and authority. In co-op, host rule 0x80 with VRP1 permits a guest to
+flag a tracked primary magazine with pose bit 0x40. Only a fresh sample
+for the selected weapon can defer its automatic empty refill. The normal
+reload action still starts the host timer. No ammo count is sent by the
+gesture. Older hosts retain automatic refill. These settings are per player.
 Shell-fed guns and guns with neither a usable posed node nor an authored
 reload marker retain the standard reload input. A grip assigned to
 push-to-talk retains priority.

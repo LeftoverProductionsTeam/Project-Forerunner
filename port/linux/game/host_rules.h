@@ -46,6 +46,7 @@ to respawn (display.follow_camera), by the same rule: FALSE where the host
 said nothing (the Xbox's death camera alone) */
 boolean host_rules_vr_pose(void);
 boolean host_rules_vr_pair(void);
+boolean host_rules_vr_manual(void);
 boolean host_rules_vr_touch(void);
 boolean host_rules_follow_camera(void);
 

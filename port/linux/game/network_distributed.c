@@ -2351,6 +2351,14 @@ real network_vr_pair_take_trigger(long unit)
 	return trigger / 255.f;
 }
 
+boolean network_vr_manual_reload(long unit, long weapon)
+{
+	struct vr_player_pose const *p = distributed_vr_input(unit);
+	return p && p->unit == unit && p->weapon == weapon && p->sidearm == NONE &&
+		(p->flags & VR_MANUAL) && !(p->flags & (VR_STOWED | VR_DROP | VR_RELOAD)) &&
+		unit_inventory_get_weapon(unit, unit_get(unit)->unit.current_weapon_index) == weapon;
+}
+
 boolean network_vr_pair_reload(long unit)
 {
 	struct vr_player_pose *p = distributed_vr_input(unit);
@@ -2363,7 +2371,7 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 {
 	int slot = pose->slot;
 	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE || pose->reserved ||
-		(pose->flags & ~(VR_LEFT | VR_STOWED | VR_DROP | VR_RELOAD | VR_OPEN_LEFT | VR_OPEN_RIGHT))) return;
+		(pose->flags & ~(VR_LEFT | VR_STOWED | VR_DROP | VR_RELOAD | VR_OPEN_LEFT | VR_OPEN_RIGHT | VR_MANUAL))) return;
 	struct player_datum *player = distributed_player(slot);
 	if (!player || player->quit_out_of_game || distributed_living_unit(player) != pose->unit ||
 		unit_get(pose->unit)->object.parent_object_index != NONE) return;

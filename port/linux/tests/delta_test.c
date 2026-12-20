@@ -1458,11 +1458,11 @@ static void test_wire_host_rules(void)
 	CHECK(data[DELTA_WIRE_HEADER_SIZE] == DELTA_WIRE_HOST_RULES_VERSION);
 	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) &&
 		!memcmp(&read, &rules, sizeof(read)));
-	/* (a later version's: longer, unknown flags ignored) */
+	/* A later version can be longer. The last flags bit now advertises manual reload. */
 	data[DELTA_WIRE_HEADER_SIZE] = 7;
 	data[DELTA_WIRE_HEADER_SIZE + 1] |= 0x80;
 	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length + 8, &read) &&
-		read.flags == DELTA_WIRE_HOST_PLAYER_NAMES && read.team_change_margin == 2);
+		read.flags == (DELTA_WIRE_HOST_PLAYER_NAMES | DELTA_WIRE_HOST_VR_MANUAL) && read.team_change_margin == 2);
 	/* too short, version 0, a team change or margin past its range: refused */
 	CHECK(!delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, DELTA_WIRE_HOST_RULES_SIZE - 1, &read));
 	data[DELTA_WIRE_HEADER_SIZE] = 0;
@@ -1476,8 +1476,8 @@ static void test_wire_host_rules(void)
 	rules.team_change = 3;
 	CHECK(!delta_wire_write_host_rules(data, 1, &rules));
 	rules.team_change = 0;
-	rules.flags = 0x80;
-	CHECK(!delta_wire_write_host_rules(data, 1, &rules));
+	rules.flags = DELTA_WIRE_HOST_VR_MANUAL;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules));
 }
 
 /* the host's number (HOST_NUMBER): written and read, little-endian; 0 and

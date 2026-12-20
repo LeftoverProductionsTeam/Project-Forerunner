@@ -1938,21 +1938,38 @@ boolean vr_render_loose_magazine(long weapon, long model_index, real_matrix4x3 *
 	return TRUE;
 }
 
-boolean vr_render_manual_reload_ready(long weapon)
+static boolean tracked_magazine_ready(long weapon)
 {
-	/* Only defer the local idle-trigger refill while a physical magazine
-	 * can be manipulated. Never change network simulation from headset state. */
 	/* Simulation runs between eye passes, when stereo.active is false.
 	 * Use the input and rendered-well tick stamps for freshness. */
 	if (weapon == NONE || stereo.reload_weapon != weapon ||
 		!stereo.aim_synced || stereo.paired || !stereo.reload_well_valid ||
 		(!stereo.reload_pending && (stereo.reload_magazine_weapon != weapon || stereo.reload_magazine_node == NONE)) ||
 		stereo.reload_well_weapon != weapon || stereo.reload_well_hand != stereo.reload_hand ||
-		game_connection() != _game_connection_local || !config_boolean("vr.manual_reload"))
+		!config_boolean("vr.manual_reload"))
 		return FALSE;
 	unsigned long now = (unsigned long)game_time_get();
 	return now - (unsigned long)stereo.reload_tick <= 3 &&
 		now - (unsigned long)stereo.reload_well_tick <= 4;
+}
+
+boolean vr_render_manual_reload_ready(long weapon)
+{
+	/* Instant physical transfers remain strictly offline. */
+	return game_connection() == _game_connection_local && tracked_magazine_ready(weapon);
+}
+
+boolean vr_render_defer_auto_reload(long weapon)
+{
+	if (game_connection() == _game_connection_local) return tracked_magazine_ready(weapon);
+	if (!network_coop_active()) return FALSE;
+	if (game_connection() == _game_connection_network_client)
+		return host_rules_vr_manual() && tracked_magazine_ready(weapon);
+	if (game_connection() != _game_connection_network_server) return FALSE;
+	if (tracked_magazine_ready(weapon)) return TRUE;
+	struct weapon_datum const *w = weapon_try_and_get(weapon);
+	return w && w->object.parent_object_index != NONE &&
+		network_vr_manual_reload(w->object.parent_object_index, weapon);
 }
 
 boolean vr_render_physical_reload(long weapon)
@@ -2857,6 +2874,9 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 	pose->sidearm = NONE;
 	pose->trigger = 0;
 	pose->flags = (main ? 0 : VR_LEFT) | (vr_render_stowed(index) ? VR_STOWED : 0);
+	if (game_connection() == _game_connection_network_client && !(pose->flags & VR_STOWED) &&
+		vr_render_defer_auto_reload(pose->weapon))
+		pose->flags |= VR_MANUAL;
 	if (game_connection() == _game_connection_network_client && network_coop_active() &&
 		config_boolean("vr.world_grip") && host_rules_vr_touch() && !stereo.paired && !stereo.support_held &&
 		!stereo.reload_held && !stereo.reload_ejected && !stereo.reload_spent_held && !stereo.rack_wait && !stereo.reload_pending)

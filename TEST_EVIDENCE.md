@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Co-op manual magazine timing
+
+Two Win64 A30 LAN clients on one PC, seeds 7/13, 21 two-player
+samples per peer through tick 630. Temporary QA link provided tracked
+well state at player input, emptied the guest rifle on the host at
+tick 280 and requested the normal reload at 400-403. With Manual Reload
+off, both had 60 loaded and 60 spare by 390. With it on, both had
+0/120 idle at 390 and 0/120 reloading at 450. Active fire showed 59
+vs 58 loaded at 510, both with 60 spare. A separate isolated test
+inhibited firing for this weapon in the temporary link. Both reached
+60/60 by 510 and 120 total at 600. A pose-only fixture without local
+input tracking allowed client prediction to reload early.
+
+34 tracked reload cases and Delta session/random-input and C89 wire
+checks passed. No physical headset, WAN or rendered animation claim.
+
 ## Remote trigger loss and Toggle Grip reach
 
 Two headless Win64 A30 clients on one PC, seeds 7/13, primary slot 0.
