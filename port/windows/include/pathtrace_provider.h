@@ -6,8 +6,9 @@
 struct render_frustum;
 struct structure_bsp;
 
+/* Join startup before importing the frame, drawing or closing the provider. */
 int pathtrace_provider_open(const char *path, unsigned int width, unsigned int height,
-	int indirect_light, const char *fsr,
+	int indirect_light, const char *fsr, long samples, long hitch_threshold, int temporal,
 	struct win32_shared_frame_description *description);
 enum pathtrace_provider_result
 {

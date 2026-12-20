@@ -125,6 +125,68 @@ int main(void) {
     subprocess.run([str(binary)], check=True)
 
 
+def test_trace_startup_lifetime(tmp_path):
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    bg = (ROOT / "port/linux/src/d3d8_bgfx.inl").read_text()
+    startup = bg[bg.index("static struct", bg.index("Keep expensive provider")):
+                 bg.index("static void bg_pathtrace_release")]
+    code = r'''
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+#define SDLCALL
+#define SDL_strlcpy(dst,src,n) snprintf(dst,n,"%s",src)
+#define SDL_SetAtomicInt(p,n) (*(p)=(n))
+#define SDL_GetAtomicInt(p) (*(p))
+typedef int BOOL, SDL_AtomicInt, SDL_Thread;
+static int launches, calls, joins, closes, status, fail_thread, success=1;
+static int (*fn)(void *);
+static void (*drain)(void);
+static int atexit(void (*callback)(void)) { assert(!drain); drain=callback; return 0; }
+static int bg_trace_open(const char *s) {
+    assert(!strcmp(s,"remix.dll")); calls++; return success;
+}
+static void bg_trace_close(void) { assert(joins==launches); closes++; }
+static SDL_Thread *SDL_CreateThread(int (*entry)(void *),const char *name,void *arg) {
+    if(fail_thread) return NULL;
+    assert(!fn); launches++; fn=entry; return &status;
+}
+static void complete(void) { status=fn(NULL); fn=NULL; }
+static void SDL_WaitThread(SDL_Thread *thread,int *result) {
+    if(fn) complete();
+    joins++; *result=*thread;
+}
+''' + startup + r'''
+int main(void) {
+    char path[]="remix.dll";
+    assert(bg_trace_startup(path,0)==bg_trace_pending);
+    path[0]='X';
+    assert(bg_trace_startup(path,0)==bg_trace_pending && !calls && !joins);
+    complete();
+    assert(bg_trace_startup(path,0)==bg_trace_ready && launches==1 && joins==1);
+    path[0]='r'; success=0;
+    assert(bg_trace_startup(path,0)==bg_trace_pending);
+    complete();
+    assert(bg_trace_startup(path,0)==bg_trace_failed && joins==2);
+    success=1;
+    assert(bg_trace_startup(path,1)==bg_trace_ready && calls==3);
+    fail_thread=1;
+    assert(bg_trace_startup(path,0)==bg_trace_ready && calls==4);
+    fail_thread=0;
+    assert(bg_trace_startup(path,0)==bg_trace_pending);
+    drain(); drain();
+    assert(calls==5 && joins==3 && closes==1 && !bg_trace_start.thread);
+}
+'''
+    source = tmp_path / "startup.c"
+    binary = tmp_path / ("startup.exe" if os.name == "nt" else "startup")
+    source.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+
+
 def test_trace_upload_plan(tmp_path):
     from harness import function, structure
     compiler = shutil.which("clang")

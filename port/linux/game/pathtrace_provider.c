@@ -359,7 +359,7 @@ void pathtrace_provider_close(void)
 }
 
 int pathtrace_provider_open(const char *path, unsigned int width, unsigned int height,
-	int indirect_light, const char *fsr,
+	int indirect_light, const char *fsr, long samples, long hitch_threshold, int temporal,
 	struct win32_shared_frame_description *description)
 {
 	remixapi_InitializeLibraryInfo library = {0};
@@ -373,7 +373,6 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 	PFN_remixapi_GetDenoisingCapabilitiesEXT get_denoising_capabilities;
 	win32_configure_frame configure;
 	char full_path[1024];
-	long samples = config_integer("debug.pathtrace_samples");
 	int want_fsr = !strcmp(fsr, "quality") || !strcmp(fsr, "balanced") || !strcmp(fsr, "performance");
 	unsigned long length = GetFullPathNameA(path, sizeof(full_path), full_path, NULL);
 
@@ -412,7 +411,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		return FALSE;
 	preview.started = TRUE;
 #ifdef REMIXAPI_EDITOR_SHARED_FRAME_WIN32_QUEUED
-	preview.hitch_threshold_ms = config_integer("debug.frame_hitches");
+	preview.hitch_threshold_ms = hitch_threshold;
 	if (preview.hitch_threshold_ms > 0)
 		preview.frame_performance = (PFN_remixapi_GetFramePerformanceEXT)GetProcAddress(preview.module,
 			"remixapi_GetFramePerformanceEXT");
@@ -484,7 +483,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.upscaler", want_fsr ? "fsr31" : "off"),
 			"select reconstruction mode") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.taa",
-			config_boolean("debug.pathtrace_temporal") ? "1" : "0"), "set native temporal filtering") ||
+			temporal ? "1" : "0"), "set native temporal filtering") ||
 		!status(preview.api.SetConfigVariable("rtx.native.pathtrace.denoiser", "off"), "disable high-cost denoising"))
 		return FALSE;
 
@@ -525,7 +524,7 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 #endif
 	get_denoising_capabilities = (PFN_remixapi_GetDenoisingCapabilitiesEXT)GetProcAddress(preview.module,
 		"remixapi_GetDenoisingCapabilitiesEXT");
-	if (get_denoising_capabilities && config_boolean("debug.pathtrace_temporal"))
+	if (get_denoising_capabilities && temporal)
 	{
 		remixapi_DenoisingCapabilitiesEXT denoising = {0};
 		denoising.structSize = sizeof(denoising);
@@ -2066,10 +2065,11 @@ struct structure_bsp;
 struct win32_shared_frame_description;
 
 int pathtrace_provider_open(const char *path, unsigned int width, unsigned int height,
-	int indirect_light, const char *fsr,
+	int indirect_light, const char *fsr, long samples, long hitch_threshold, int temporal,
 	struct win32_shared_frame_description *description)
 {
 	(void)path; (void)width; (void)height; (void)indirect_light; (void)fsr; (void)description;
+	(void)samples; (void)hitch_threshold; (void)temporal;
 	return 0;
 }
 

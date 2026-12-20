@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## Packaged OpenRemix startup on a worker
+
+Windows x64 candidate ebee5e50f9d83f2907833c991f9c12b77884d0f2816e1dc128967885217e8456
+from 14c69462 plus this change. OpenRemix d3cfd526. Matched the 56-second
+Blood Gulch runs below with separate disposable copies of the original
+provider cache. The driver cache was left intact. Timing covers 1,800
+frames between 10 and 40 seconds after first map frame, with entry and
+first traced handoff reported separately.
+
+| Mode | First map frame s | Entry ms | Handoff ms | FPS / 1% low | P95 / P99 / max ms | Peak RSS MiB | CPU s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Path | 10.17 | 143.7 | 70.2 | 60 / 58.2 | 16.68 / 17.10 / 17.28 | 1525 | 28.4 |
+| Direct rays | 10.05 | 147.4 | 73.2 | 60 / 58.0 | 16.74 / 17.16 / 17.51 | 1483 | 26.9 |
+
+Both submitted the traced world before HUD with all 35 native lightmapped
+sections and 15 masked materials. Desktop VRAM headroom dropped at most
+936 MiB across both runs. Worst entry was previously 202.9 / 207.4 ms.
+The largest frame is now the first map frame. Further hitches of 111.9 /
+98.7 ms accompanied first scene submission. First traced command recording
+took 54.6 / 59.5 ms. No claim of hitch-free entry or cold driver speedup.
+The simulated startup lifetime check covers pending, success, failure,
+thread allocation fallback, direct diagnostic startup and shutdown.
+
 ## Installed 55d7ce04 and direct ray tracing
 
 Windows x64 Latest. Both program names matched SHA-256

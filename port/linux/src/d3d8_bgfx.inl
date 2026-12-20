@@ -5410,14 +5410,103 @@ static struct
 	unsigned int width, height;
 } bg_pathtrace = { .texture = BGFX_INVALID_HANDLE };
 
+static struct
+{
+	unsigned int width, height;
+	int indirect, temporal;
+	long samples, hitch_threshold;
+	const char *upscaling; /* One of the fixed literals selected below. */
+	struct win32_shared_frame_description description;
+} bg_trace_options;
+
+static int bg_trace_open(const char *path)
+{
+	return pathtrace_provider_open(path, bg_trace_options.width, bg_trace_options.height,
+		bg_trace_options.indirect, bg_trace_options.upscaling, bg_trace_options.samples,
+		bg_trace_options.hitch_threshold, bg_trace_options.temporal, &bg_trace_options.description);
+}
+
+static void bg_trace_close(void)
+{
+	pathtrace_provider_close_handles(&bg_trace_options.description);
+	pathtrace_provider_close();
+}
+
+/* Keep expensive provider device creation off the first playable frames.
+ * No BSP pointers, renderer resources or config strings escape to the worker. */
+static struct
+{
+	SDL_Thread *thread;
+	SDL_AtomicInt finished;
+	char path[1024];
+} bg_trace_start;
+
+static int SDLCALL bg_trace_worker(void *unused)
+{
+	int result;
+	(void)unused;
+	result = bg_trace_open(bg_trace_start.path);
+	SDL_SetAtomicInt(&bg_trace_start.finished, 1);
+	return result;
+}
+
+static int bg_trace_join(void)
+{
+	int result = 0;
+	if (bg_trace_start.thread)
+	{
+		SDL_WaitThread(bg_trace_start.thread, &result);
+		bg_trace_start.thread = NULL;
+	}
+	return result;
+}
+
+static void bg_trace_drain(void)
+{
+	if (bg_trace_start.thread)
+	{
+		bg_trace_join();
+		bg_trace_close();
+	}
+}
+
+/* Return pending until the worker has relinquished the provider. */
+enum bg_trace_state { bg_trace_pending, bg_trace_ready, bg_trace_failed };
+static enum bg_trace_state bg_trace_startup(const char *path, BOOL debug_provider)
+{
+	static BOOL registered;
+	if (bg_trace_start.thread)
+	{
+		if (!SDL_GetAtomicInt(&bg_trace_start.finished))
+			return bg_trace_pending;
+		return bg_trace_join() ? bg_trace_ready : bg_trace_failed;
+	}
+	/* Leave external diagnostic providers on their original thread. */
+	if (!debug_provider)
+	{
+		if (!registered)
+			registered = atexit(bg_trace_drain) == 0;
+		if (registered)
+		{
+			SDL_strlcpy(bg_trace_start.path, path, sizeof(bg_trace_start.path));
+			SDL_SetAtomicInt(&bg_trace_start.finished, 0);
+			bg_trace_start.thread = SDL_CreateThread(bg_trace_worker, "OpenRemix startup", NULL);
+			if (bg_trace_start.thread)
+				return bg_trace_pending;
+		}
+	}
+	return bg_trace_open(path) ? bg_trace_ready : bg_trace_failed;
+}
+
 static void bg_pathtrace_release(void)
 {
+	bg_trace_join();
 	if (bg_pathtrace.imported.device)
 	{
 		bgfx_vk_shared_frame_finish();
 		win32_shared_frame_destroy(&bg_pathtrace.imported);
 	}
-	pathtrace_provider_close();
+	bg_trace_close();
 	if (BGFX_HANDLE_IS_VALID(bg_pathtrace.texture))
 		bgfx_destroy_texture(bg_pathtrace.texture);
 	bg_pathtrace.texture = (bgfx_texture_handle_t)BGFX_INVALID_HANDLE;
@@ -5508,12 +5597,25 @@ static int bg_pathtrace_prepare(const struct structure_bsp *structure, short bsp
 		return FALSE;
 	if (bg_pathtrace.creating)
 	{
-		struct win32_shared_frame_description description = {0};
-		BOOL opened = pathtrace_provider_open(path, bg_pathtrace.width, bg_pathtrace.height,
-			mode == bg_trace_path, upscaling, &description);
-		VkResult imported = opened ? bgfx_vk_shared_frame_import(&bg_pathtrace.imported, &description) :
-			VK_ERROR_INITIALIZATION_FAILED;
-		pathtrace_provider_close_handles(&description);
+		VkResult imported;
+		enum bg_trace_state startup;
+		if (!bg_trace_start.thread)
+		{
+			bg_trace_options.width = bg_pathtrace.width;
+			bg_trace_options.height = bg_pathtrace.height;
+			bg_trace_options.indirect = mode == bg_trace_path;
+			bg_trace_options.upscaling = upscaling;
+			bg_trace_options.samples = config_integer("debug.pathtrace_samples");
+			bg_trace_options.hitch_threshold = config_integer("debug.frame_hitches");
+			bg_trace_options.temporal = config_boolean("debug.pathtrace_temporal");
+		}
+		startup = bg_trace_startup(path, debug_provider);
+		if (startup == bg_trace_pending)
+			return FALSE;
+		if (startup == bg_trace_failed)
+			goto failed;
+		imported = bgfx_vk_shared_frame_import(&bg_pathtrace.imported, &bg_trace_options.description);
+		pathtrace_provider_close_handles(&bg_trace_options.description);
 		if (imported != VK_SUCCESS)
 		{
 			platform_log("OpenRemix preview: provider or shared-frame import unavailable (%d)", (int)imported);
