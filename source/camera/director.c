@@ -1122,7 +1122,7 @@ static boolean director_update_camera_review(unsigned int pressed, real seconds)
 	{
 		if (!network_recording_review_open())
 		{
-			hud_print_notice(0, "Camera review needs a finished private recording from this exact map.");
+			hud_print_notice(0, "Camera Review needs a private camera track from this exact map.");
 			return FALSE;
 		}
 		machinima_active = FALSE;

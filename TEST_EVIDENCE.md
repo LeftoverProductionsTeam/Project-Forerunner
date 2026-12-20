@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## Interrupted personal camera recording on stock Longest
+
+Windows x64 candidate 528e6fa53af1bef73ca166e89d025ef2ba6fdb42954ce60b1aa94fb885de0b76
+from a1581da3 plus this change. Stock Longest SHA-256
+12977a4042ecb960cbe48ef936046a35c6754c18829ad2d17206b66ddd03864e.
+Two sequential local Slayer launches, hidden OpenGL 640x480 capped at
+30 FPS, dummy audio, guarded temporary stage. The prior custom-map lookup
+failed to identify this stock cache. Using the stock cache resolver,
+Record My Games plus Player View produced a 48,473-byte five-block HREC
+from bot 7 through tick 660. Removed the last byte from this disposable
+take. On the second launch, recording off, Alt+P recovered 598 poses
+at 30 Hz. Alt+K played and paused at frame 61. Alt+End reached 598,
+Alt+Home returned to 1 and Alt+K resumed. Alt+P exited review and
+gameplay reached tick 420. Both processes exited 0. The interrupted
+file had identical SHA-256 before and after review. Peak desktop VRAM
+delta 161 MiB. Temporary files disposed.
+
+The framing harness checks every truncation of the final raw end block,
+clean completion, incomplete first block, trailing bytes, invalid end tick,
+bad compression, unknown codec, read error, missing regional metadata and
+wrong map hash. No claim of historical actors, audio, live regional replay
+or recovery of missing data from the interrupted block.
+
 ## Packaged OpenRemix startup on a worker
 
 Windows x64 candidate ebee5e50f9d83f2907833c991f9c12b77884d0f2816e1dc128967885217e8456

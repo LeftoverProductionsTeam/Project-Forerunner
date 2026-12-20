@@ -18,7 +18,9 @@ types (records.inc) and the code (under_test.inc).
 
 #include "records.inc"
 static struct {
-    struct { boolean cut; } samples[2020];
+    struct { boolean cut; unsigned long tick; } samples[2020];
+    short rate;
+    boolean recovered;
     long count;
     boolean playing;
     double frame;
@@ -97,9 +99,104 @@ static boolean found(byte const *bytes, unsigned long size, unsigned long length
 	return FALSE;
 }
 
+/* Exercise the native block reader with deterministic short reads. Keep
+ * decoding, map identity, end markers and regional accounting separate. */
+#define MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO 16
+#define MAP_SHARE_HASH_BYTES 32
+#define REVIEW_MAX_BLOCK_BYTES 1024
+#define REVIEW_MAX_FILE_BYTES 4096
+#define MIN(a,b) ((a)<(b)?(a):(b))
+struct scenario { struct { int count; } structure_bsp_references; };
+static struct scenario scene;
+static struct scenario *global_scenario_try_and_get(void) { return &scene; }
+static boolean scenario_uses_regional_gameplay(struct scenario const *s) { return s->structure_bsp_references.count != 0; }
+static boolean review_camera_record(byte const *data, unsigned long size)
+{
+	if (size != 44) return FALSE;
+	review.samples[review.count++].tick = data[0];
+	return TRUE;
+}
+static boolean review_camera_bsp_record(byte const *data, unsigned long size, short count)
+{
+	return count && size == 6;
+}
+#define review_inflate(...) FALSE
+static size_t limit, cursor;
+static int io_error;
+static size_t film_read(byte *dst, size_t bytes)
+{
+	size_t amount = MIN(bytes, limit - cursor);
+	memcpy(dst, out + cursor, amount);
+	cursor += amount;
+	return amount;
+}
+#define fread(dst,width,count,file) film_read(dst, count)
+#define feof(file) (cursor == limit)
+#define ferror(file) io_error
+#define error(level,fmt,problem,count) ((void)(problem))
+#include "review.inc"
+#undef fread
+#undef feof
+#undef ferror
+#undef error
+
+static boolean open_take(size_t bytes, boolean recovered)
+{
+	unsigned long budget = sizeof(out);
+	byte hash[MAP_SHARE_HASH_BYTES] = {0};
+	memset(&review, 0, sizeof(review));
+	cursor = 0;
+	limit = bytes;
+	if (!review_read(NULL, 1, "a", hash, &budget)) return FALSE;
+	CHECK(review.count == 1 && review.recovered == recovered, "wrong camera recovery state");
+	return TRUE;
+}
+
+static void camera_recovery(void)
+{
+	byte *map, *tail;
+	size_t prefix, n;
+	memcpy(out, "HREC\2\0\0\0", 8);
+	record(_record_game, 6)[4] = 30;
+	map = record(_record_map, 3 + MAP_SHARE_HASH_BYTES);
+	map[0] = map[1] = 1;
+	map[2] = 'a';
+	record(_record_camera, 44)[0] = 7;
+	out[8] = 'R';
+	out[9] = out[13] = (byte)in_length;
+	memcpy(out + 17, in, in_length);
+	prefix = 17 + in_length;
+	tail = out + prefix;
+	tail[0] = 'R';
+	tail[1] = tail[5] = 9;
+	tail[9] = _record_end;
+	tail[10] = 4;
+	tail[14] = 7;
+	CHECK(!open_take(prefix - 1, TRUE), "partial first block");
+	for (n = 0; n < 18; ++n)
+		CHECK(open_take(prefix + n, TRUE), "interrupted end at %u", (unsigned)n);
+	CHECK(open_take(prefix + 18, FALSE), "complete film");
+	CHECK(!open_take(prefix + 19, FALSE), "bytes after end");
+	tail[14] = 6;
+	CHECK(!open_take(prefix + 18, TRUE), "bad end tick");
+	tail[0] = 'G';
+	CHECK(!open_take(prefix + 18, TRUE), "bad compression");
+	tail[0] = 'X';
+	CHECK(!open_take(prefix + 1, TRUE), "unknown block");
+	io_error = 1;
+	CHECK(!open_take(prefix, TRUE), "I/O failure");
+	io_error = 0;
+	scene.structure_bsp_references.count = 2;
+	CHECK(!open_take(prefix, TRUE), "missing regional identity");
+	scene.structure_bsp_references.count = 0;
+	out[17 + (map - in) + 3] = 1;
+	CHECK(!open_take(prefix, TRUE), "wrong map hash");
+}
+
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "camera-recovery")) { camera_recovery(); return 0; }
 	if (!strcmp(case_name, "flush-failure"))
 	{
 		flush_failed = 1;

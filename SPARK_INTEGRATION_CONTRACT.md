@@ -7749,7 +7749,7 @@ boundary poses and the existing fallback for older takes without BSPs.
 This is importer evidence. The ordinary editor round trip remains open.
 
 On supported Solo maps, Pause > Camera Review or `Alt+P` opens native
-camera review. The director selects a recent completed private HREC whose
+camera review. The director selects a recent private HREC whose
 map identity matches the loaded cache. The active shot renders in the
 native scene with the simulation paused. The panel selects older or newer
 compatible films and scrubs by clicking the timeline. The controller
@@ -7758,8 +7758,11 @@ to change film, X to toggle the panel and B to return to the game.
 Keyboard controls are `Alt+K` for play or pause, `Alt+Arrow` for step or
 speed, `Alt+Home` and `Alt+End` for the endpoints, `Alt+Page Up` and
 `Alt+Page Down` for film selection, and `Alt+T` for the panel.
-`Alt+P` returns to gameplay. Regional review requires a completed take
-with BSP metadata for every pose. The camera uses the recorded BSP
+`Alt+P` returns to gameplay. An interrupted write can be reviewed
+through the last fully validated block. The panel marks that take
+`RECOVERED`. Playback leaves the original file untouched and does not
+finalize it for Spark import. Bad compression, invalid records and map
+mismatches still fail. Regional review requires BSP metadata for every pose. The camera uses the recorded BSP
 while the player stays in the current simulation region. Historical
 actor and effect playback remain open. The camera_recording catalog in
 --spark-authoring describes the supported operator track and its limits.

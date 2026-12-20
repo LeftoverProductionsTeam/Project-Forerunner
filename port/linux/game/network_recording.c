@@ -973,7 +973,17 @@ static short recording_map_identity(char const *name, char file[MAX_PATH], byte 
 	else
 	{
 		family = name && *name ? map_family_parse(name, file, MAX_PATH) : NONE;
-		if (family == NONE || !file[0] || !map_family_find(family, file, path, sizeof(path)))
+		if (family == NONE || !file[0])
+			return family;
+		/* The stock cache loader resolves Xbox-format maps and pack
+		 * aliases separately from the PC/CE custom-map catalog. */
+		if (map_family_is_xbox_format(family))
+		{
+			char const *leaf = tag_name_strip_path(name);
+			if (strpbrk(leaf, "/\\:") || !map_family_xbox_path(leaf, path, sizeof(path)))
+				return family;
+		}
+		else if (!map_family_find(family, file, path, sizeof(path)))
 			return family;
 	}
 	if (!map_share_map_hash(path, hash))
@@ -1845,7 +1855,7 @@ struct recording_camera_review
 	struct recording_camera_sample *samples;
 	long count, capacity;
 	short rate, speed;
-	boolean playing, cut;
+	boolean playing, cut, recovered;
 	double frame;
 	char filename[MAX_PATH];
 };
@@ -1981,27 +1991,28 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 		byte *records;
 
 		problem = "film block header";
-		if (read != sizeof(header) || ended)
+		if (ended || (header[0] != 'R' && header[0] != 'G' && header[0] != 'B'))
 			goto finish;
+		/* The writer flushes independent blocks. An interrupted final write
+		 * may leave just the start of a header or a partial payload. Never
+		 * decode that block or salvage a complete but invalid block. */
+		if (read != sizeof(header))
+			break;
 		size = recording_read_u32(header + 1);
 		bytes = recording_read_u32(header + 5);
 		if (!size || !bytes || size > REVIEW_MAX_BLOCK_BYTES || bytes > REVIEW_MAX_BLOCK_BYTES ||
 			bytes > REVIEW_MAX_FILE_BYTES - packed_total || size > *budget ||
-			fread(packed, 1, bytes, file) != bytes)
+			(header[0] == 'R' && size != bytes))
 			goto finish;
+		if (fread(packed, 1, bytes, file) != bytes)
+			break;
 		packed_total += bytes;
 		*budget -= size;
 		records = packed;
-		if (header[0] == 'R')
-		{
-			if (size != bytes)
-				goto finish;
-		}
-		else
+		if (header[0] != 'R')
 		{
 			problem = "film compression";
-			if ((header[0] != 'G' && header[0] != 'B') ||
-				!review_inflate(packed, bytes, unpacked, size, header[0]))
+			if (!review_inflate(packed, bytes, unpacked, size, header[0]))
 				goto finish;
 			records = unpacked;
 		}
@@ -2064,8 +2075,9 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 		}
 	}
 	problem = "incomplete film";
-	ok = !ferror(file) && map_matches && ended && review.rate && review.count &&
+	ok = feof(file) && !ferror(file) && map_matches && review.rate && review.count &&
 		(!bsp_count || regional_samples == review.count);
+	review.recovered = ok && !ended;
 finish:
 	if (!ok)
 		error(_error_silent, "camera review: %s rejected after %ld samples", problem, review.count);
@@ -2151,7 +2163,8 @@ static boolean review_open_relative(int direction)
 			snprintf(review.filename, sizeof(review.filename), "%s", recent[index]);
 			if (previous.samples)
 				free(previous.samples);
-			error(_error_silent, "camera review: opened %ld frames at %hd Hz: %s", review.count, review.rate, review.filename);
+			error(_error_silent, "camera review: %s %ld frames at %hd Hz: %s",
+				review.recovered ? "recovered" : "opened", review.count, review.rate, review.filename);
 			return TRUE;
 		}
 		network_recording_review_close();
@@ -2234,7 +2247,7 @@ void network_recording_review_draw(void)
 	if (!review.count)
 		return;
 	progress = review.count == 1 ? 0.f : (real)(review.frame / (review.count - 1));
-	snprintf(stamp, sizeof(stamp), "CAMERA REVIEW   %.19s", review.filename);
+	snprintf(stamp, sizeof(stamp), "%s   %.19s", review.recovered ? "RECOVERED" : "CAMERA REVIEW", review.filename);
 	snprintf(status, sizeof(status), "%.2fx   %ld / %ld", review_speeds[review.speed],
 		(long)review.frame + 1, review.count);
 	ui_overlay_panel(REVIEW_PANEL_X, REVIEW_PANEL_Y, REVIEW_PANEL_WIDTH, 101, FALSE);

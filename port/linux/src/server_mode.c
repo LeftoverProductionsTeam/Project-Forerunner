@@ -510,6 +510,7 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "player_view_setting", "network.record_player_view");
 	server_json_string(&json, "scope", "Personal HREC only, local operator 0. Host Machinima camera by default. Optional rendered player view on hosts and clients. Never public.");
 	server_json_string(&json, "format", "HREC v2 little-endian");
+	server_json_string(&json, "recovery", "Solo Camera Review can read complete blocks of interrupted private takes. Recovered playback is read-only and does not finalize an HREC for import.");
 	server_json_integer(&json, "pose_record", 20);
 	server_json_integer(&json, "pose_bytes", 44);
 	server_json_integer(&json, "cut_bytes", 4);
