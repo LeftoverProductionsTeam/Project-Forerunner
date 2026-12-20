@@ -122,8 +122,8 @@ typedef struct {real i,j;} real_vector2d;
 typedef struct {real x,y;} real_point2d;
 struct render_frustum {real shift;};
 struct render_camera {real_point3d position;real_vector3d forward,up;struct {short x0,y0,x1,y1;} window_bounds;};
-struct unit_datum {struct {long parent_object_index,damage_flags; real_point3d position;} object;struct {long player_index;real_vector3d aiming_vector;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
-struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
+struct unit_datum {struct {long parent_object_index,damage_flags; real_point3d position;long flags,owner_team_index;} object;struct {long player_index;real_vector3d aiming_vector;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;real active_camouflage;} unit;};
+struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;int quit_out_of_game,local_player_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
 struct weapon_magazine {short state,rounds_total,rounds_loaded,state_timer;};
 struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
@@ -146,7 +146,12 @@ static struct unit_definition vehicle_definition={{{1,{"driver"}}}};
 static struct unit_definition *unit_definition_get(long handle){return &vehicle_definition;}
 static char const *held_name="weapons\\assault rifle\\assault rifle";
 static char const *tag_get_name(long handle){return handle==1?held_name:NULL;}
-struct collision_result {real_point3d point;struct {real_vector3d n;} plane;};
+struct collision_result {real_point3d point;struct {real_vector3d n;} plane;int type;long object_index;};
+enum {_object_mask_unit=64,_object_invisible_bit=1,_collision_result_object=1};
+static struct unit_datum target_unit;
+static int game_team_is_enemy(short a,short b){return a!=b;}
+static int game_team_is_ally(short a,short b){return a==b;}
+static real hit_metres;
 static real_vector3d bounce_plane;
 #define _collision_test_for_projectiles_flags 0x1000E9
 static struct unit_datum unit={{NONE,0},{1}};
@@ -281,7 +286,7 @@ static double config_real(char const *name){
  return 30.0;}
 static long local_player_get_player_index(short local){return 1;}
 static struct player_datum *player_try_and_get(long handle){return &player;}
-static void *object_try_and_get_and_verify_type(long handle,long mask){if(mask==_object_mask_weapon)return handle==77?&offered:(handle==88||handle==89?&held_weapon:NULL);if(mask==_object_mask_vehicle)return handle==100?&offered_vehicle:NULL;if(mask==(_object_mask_machine|_object_mask_control))return handle==101?&offered_device:NULL;return handle==42?&unit:NULL;}
+static void *object_try_and_get_and_verify_type(long handle,long mask){if(mask==_object_mask_unit&&handle==45)return &target_unit;if(mask==_object_mask_weapon)return handle==77?&offered:(handle==88||handle==89?&held_weapon:NULL);if(mask==_object_mask_vehicle)return handle==100?&offered_vehicle:NULL;if(mask==(_object_mask_machine|_object_mask_control))return handle==101?&offered_device:NULL;return handle==42?&unit:NULL;}
 static int director_get_perspective(short local){return 0;}
 static int cinematic_in_progress(void){return FALSE;}
 static real cosine(real x){return cosf(x);}
@@ -320,7 +325,12 @@ static real network_coop_avatar_scale(long player){return player==2?test_avatar_
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,test_eye_z};*forward=(real_vector3d){1,0,0};}
 static int vector_queries;
 static int block_segment;
-static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;int stop=blocked||(block_segment&&vector_queries==block_segment);if(stop){hit->plane.n=bounce_plane;hit->point=*p;}return stop;}
+static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;
+ if(hit_metres>0&&v->i>90.f){
+  hit->point=*p;hit->point.x+=hit_metres/METRES_PER_WORLD_UNIT;
+  hit->type=_collision_result_object;hit->object_index=45;return TRUE;
+ }
+ int stop=blocked||(block_segment&&vector_queries==block_segment);if(stop){hit->plane.n=bounce_plane;hit->point=*p;}return stop;}
 struct object_marker { real_matrix4x3 matrix; };
 static short authored_marker_count;
 static real_point3d authored_marker_position;
@@ -385,9 +395,11 @@ boolean vr_render_stowed(long unit);
 boolean vr_render_reload_blocks_fire(void);
 #define MAXIMUM_TRACKED_PLAYERS 1
 enum { HOST_SENDER=0, _distributed_message_inventories=0 };
+static struct player_datum *distributed_player(int slot){return slot==0?&player:NULL;}
+static long distributed_living_unit(struct player_datum *p){return p?p->unit_index:NONE;}
 static long distributed_host_time,distributed_received_times[1][1];
 static int distributed_player_to_byte(long player){return player==NONE?255:0;}
-static struct { struct vr_player_pose pose; long received,reload_unit,reload_weapon,reload_until,reload_tick; } distributed_vr[1];
+static struct { struct vr_player_pose pose; long received,feedback_tick,reload_unit,reload_weapon,reload_until,reload_tick; } distributed_vr[1];
 #define sample_pose distributed_vr[0].pose
 static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
 static int host_rules_vr_pose(void){return 0;}
@@ -410,8 +422,9 @@ static int vr_render_drop(long unit,long item){vr_drops++;return TRUE;}
 static void network_vr_drop(long unit,long item){vr_drops++;}
 static int coop_active;
 static int network_coop_active(void){return coop_active;}
-static boolean reticle_target(long owner,long weapon,real depth){
- ray_calls++;return owner==42&&depth==0;
+static boolean weapon_get_projectile_ray(long weapon,short trigger,real_point3d *p,real_vector3d *f){
+ ray_calls++;*p=(real_point3d){.2f,-.08f,.3f};*f=(real_vector3d){1,0,0};
+ return weapon==88&&trigger==0;
 }
 static boolean render_camera_world_to_screen(struct render_camera const *c,struct render_frustum const *f,
  real_point3d const *target,real_point2d *point){
@@ -1077,7 +1090,7 @@ int main(int argc, char **argv)
  if(!strcmp(case_name,"pose-support-left")) return check_support_pose(0);
  if(!strncmp(case_name,"coop-muzzle-",12)){
   int hand=!strcmp(case_name+12,"right");
-  dominant=hand?"right":"left";
+  dominant=hand?"right":"left";now=50;
   real_point3d tip={.22f,hand?-.08f:.08f,.12f},start={0};
   real_vector3d aim={0};
   connection=_game_connection_network_client;coop_active=reload_enabled=TRUE;
@@ -1102,7 +1115,26 @@ int main(int argc, char **argv)
   CHECK(vr_render_sample(42,&sample_pose)&&sample_pose.reserved==VR_MUZZLE_SAMPLE,"guest did not publish grip");
   CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.0001f,"guest sight missed tip");
   connection=_game_connection_network_server;stereo.muzzle_valid=FALSE;
-  distributed_vr[0].received=now;
+  struct vr_player_pose wire=sample_pose;
+  memset(distributed_vr,0,sizeof(distributed_vr));
+  wire.sample=now;
+  distributed_vr_receive(2,11,&wire);
+  CHECK(sample_pose.unit!=42,"unowned pose accepted");
+  struct vr_player_pose bad=wire;
+  bad.offset[hand+1][1]=1800;
+  distributed_vr_receive(1,11,&bad);
+  CHECK(sample_pose.unit!=42,"out of bounds pose accepted");
+  bad=wire;bad.reserved=2;
+  distributed_vr_receive(1,11,&bad);
+  CHECK(sample_pose.unit!=42,"unknown pose extension accepted");
+  wire.sample=now-VR_AIM_TRACKING_TICKS-1;
+  distributed_vr_receive(1,11,&wire);
+  CHECK(sample_pose.unit==42&&!sample_pose.reserved&&!vr_render_primary_ray(88,42,&start,&aim),"late pose affected shot");
+  wire.sample=now;
+  distributed_vr_receive(1,11,&wire);
+  CHECK(!sample_pose.reserved,"replayed sample affected shot");
+  distributed_vr_receive(1,12,&wire);
+  CHECK(sample_pose.reserved==VR_MUZZLE_SAMPLE&&sample_pose.sample==12,"valid pose rejected");
   unit.object.position.x=.015f;tip.x+=.015f;
   CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.002f&&aim.i>.99f,"host reconstructed wrong barrel");
   blocked=TRUE;
@@ -2052,16 +2084,17 @@ int main(int argc, char **argv)
     reticle_distance_scale(2.f)>reticle_distance_scale(20.f)&&
     reticle_distance_scale(20.f)>reticle_distance_scale(100.f)&&
     reticle_distance_scale(100.f)>.30f,"reticle distance curve flat or unreadable");
-   stereo.reticle_range=20.f;
+   global_current_collision_user_depth=1;reload_weapon.object.parent_object_index=42;
+   unit.object.owner_team_index=1;target_unit.object.owner_team_index=2;
+   hit_metres=20.f;sight_depth=4.f;
    vr_render_reticle_begin(0,88,&view,&lens);
    CHECK(stereo.reticle_scale<1.0f&&stereo.reticle_scale>.5f,"distant reticle did not shrink");
    CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==-12,"left eye projection");
-   stereo.reticle_tint=0xff4646;
+   real far_scale=stereo.reticle_scale;
+   CHECK(fabsf(stereo.reticle_range-20.f)<.001f&&fabsf(stereo.reticle_target.x-.2f-4.f/METRES_PER_WORLD_UNIT)<.001f&&
+    stereo.reticle_target.y==-.08f,"fixed presentation depth replaced impact range or muzzle");
    CHECK(vr_render_reticle_color(0x81123567)==0x81ff4646,"enemy tint lost alpha");
-   stereo.reticle_tint=0x62ff85;
-   CHECK(vr_render_reticle_color(0x81123567)==0x8162ff85,"friendly tint lost alpha");
-   stereo.reticle_tint=0;
-   CHECK(vr_render_reticle_color(0x81123567)==0x81123567,"neutral tint changed");
+   target_unit.object.owner_team_index=1;hit_metres=1.f;
    stereo.bounds[0].x1=2;stereo.bounds[0].y1=1;
    CHECK(vr_render_reticle_aspect()==.5f,"left eye bitmap aspect");
    stereo.eye=1;lens.shift=12;
@@ -2069,9 +2102,21 @@ int main(int argc, char **argv)
    vr_render_reticle_begin(0,88,&view,&lens);
    CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==12,"right eye projection");
    CHECK(ray_calls==1&&projection_calls==2&&settings_reads==2,"duplicate stereo work");
+   CHECK(stereo.reticle_scale==far_scale&&stereo.reticle_tint==0xff4646,"eyes disagree");
+   stereo.reticle_checked=FALSE;stereo.eye=0;
+   vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(stereo.reticle_scale>far_scale&&fabsf(stereo.reticle_target.x-.2f-1.f/METRES_PER_WORLD_UNIT)<.001f,"near hit size or parallax wrong");
+   CHECK(vr_render_reticle_color(0x81123567)==0x8162ff85,"friendly tint lost alpha");
+   stereo.reticle_checked=FALSE;target_unit.unit.active_camouflage=1.f;
+   vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(vr_render_reticle_color(0x81123567)==0x81123567,"invisible unit revealed");
+   stereo.reticle_checked=FALSE;hit_metres=0.f;
+   vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(stereo.reticle_scale<far_scale&&stereo.reticle_visible&&global_current_collision_user_depth==1,"sky ray size or collision stack");
+   global_current_collision_user_depth=0;
    stereo.reticle_checked=FALSE;sight_depth=-1;
    vr_render_reticle_begin(0,88,&view,&lens);
-   CHECK(!stereo.reticle_visible&&ray_calls==1&&projection_calls==2,"hidden reticle did work");
+   CHECK(!stereo.reticle_visible&&ray_calls==4&&projection_calls==5,"hidden reticle did work");
    stereo.active=FALSE;
   }
   {
