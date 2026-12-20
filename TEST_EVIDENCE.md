@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## Co-op tracked sidearm model size
+
+Two Win64 A30 clients on one PC with synthetic pose and avatar sizes,
+seeds 7/13, 640x480, 30 FPS cap. On 25ceda81d4 the host trace sampled
+34 guest pistol transforms at the stowed weapon draw path and showed a
+0.700 body with a 1.000 weapon. After the change all 35 sampled transforms
+had 0.700 for both. Reversing roles with a larger host produced 17/17
+guest samples with body and weapon at 1.200. Both peers had 19 two-player
+samples through at least tick 570 per run. The pose harness failed on
+the smaller avatar before the change. 33 pairing and holster cases passed
+afterward. These are model transforms, not through-lens or pixel checks.
+Two simultaneously carried pistols still need visual acceptance.
+
 ## Co-op reload recovery with missing poses
 
 Win64 A30, seeds 7/13, two headless clients on one PC. The temporary

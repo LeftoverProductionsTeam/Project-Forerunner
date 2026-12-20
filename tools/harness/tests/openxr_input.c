@@ -1340,6 +1340,15 @@ int main(int argc, char **argv)
   CHECK(left.position.y>10&&right.position.y<10&&right.position.z<10,"hands reversed or failed to follow feet");
   CHECK(fabsf(right.position.z-10+.42f/METRES_PER_WORLD_UNIT)<.001f,"wrong hand height");
   CHECK(fabsf(left.forward.i-1)<.001f&&fabsf(right.up.k-1)<.001f,"orientation mismatch");
+  sample_pose=pose;sample_pose.sidearm=90;
+  real_matrix4x3 drawn;
+  real_point3d feet={10,10,10};
+  CHECK(vr_render_other_hand(&sample_pose,90,feet,.70f,&drawn)&&fabsf(drawn.scale-.70f)<.001f&&
+   fabsf(drawn.position.y-left.position.y)<.001f,"secondary weapon did not match smaller avatar");
+  sample_pose.flags|=VR_LEFT;
+  CHECK(vr_render_other_hand(&sample_pose,90,feet,1.2f,&drawn)&&fabsf(drawn.scale-1.2f)<.001f&&
+   fabsf(drawn.position.y-right.position.y)<.001f,"left-handed secondary weapon scaled its tracked position");
+  CHECK(!vr_render_other_hand(&sample_pose,88,feet,1.f,&drawn),"primary used secondary mount");
   input.hand[0].grip.position[1]=-.48f;
   input.eye[0].orientation[1]=input.eye[0].orientation[3]=.70710678f;
   CHECK(vr_render_sample(42,&pose)&&pose.forward[0][1]>120,"head did not turn");

@@ -995,6 +995,9 @@ static void render_stowed_weapons(long unit_index, struct object_render_data con
 		TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		return;
 
+#ifdef HALO_OPENXR
+	struct vr_player_pose const *vr = network_vr_pose(unit_index);
+#endif
 	for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
 	{
 		long weapon_index = unit->unit.weapon_object_indices[slot];
@@ -1007,9 +1010,9 @@ static void render_stowed_weapons(long unit_index, struct object_render_data con
 		short node;
 		long model_index;
 
+		boolean in_hand = FALSE;
 		boolean holstered = only_slot != NONE && only_slot == slot && slot == unit->unit.current_weapon_index;
 #ifdef HALO_OPENXR
-		struct vr_player_pose const *vr = network_vr_pose(unit_index);
 		if (vr && (vr->flags & VR_STOWED) && weapon_index == vr->weapon && slot == unit->unit.current_weapon_index)
 			holstered = TRUE;
 #endif
@@ -1027,22 +1030,25 @@ static void render_stowed_weapons(long unit_index, struct object_render_data con
 		definition = weapon_definition_get(weapon->definition_index);
 		mount = weapon_stowed_mount(definition);
 		model_index = definition->object.model.index;
-		if (mount == _stowed_weapon_none || TEST_FLAG(drawn_mounts, mount) || model_index == NONE)
+		if (mount == _stowed_weapon_none || model_index == NONE)
 			continue;
+#ifdef HALO_OPENXR
+		if (only_slot == NONE && mount == _stowed_weapon_hip)
+			in_hand = vr_render_other_hand(vr, weapon_index, unit->object.position, body_nodes[0].scale, &pose);
+#endif
+		/* A drawn sidearm and a holstered pistol can share the same mount type. */
+		if (!in_hand && TEST_FLAG(drawn_mounts, mount)) continue;
 		model = model_definition_get(model_index);
 		if (model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes))
 			continue;
 		model_get_node_matrices(model, nodes, NULL, NULL, NULL);
-#ifdef HALO_OPENXR
-		if (only_slot == NONE && vr_render_other_hand(unit_index, weapon_index, unit->object.position, &pose))
+		if (in_hand)
 		{
 			real_matrix4x3 inverse;
 			matrix4x3_inverse(&nodes[0], &inverse);
 			matrix4x3_multiply(&pose, &inverse, &pose);
 		}
-		else
-#endif
-		if (!stowed_weapon_pose(unit, body_model, body_nodes, mount, definition, nodes,
+		else if (!stowed_weapon_pose(unit, body_model, body_nodes, mount, definition, nodes,
 			weapon->object.region_permutations, only_slot != NONE, &pose))
 			continue;
 		radius = weapon->object.bounding_sphere_radius * pose.scale;
@@ -1059,7 +1065,7 @@ static void render_stowed_weapons(long unit_index, struct object_render_data con
 			effect, weapon_index, weapon->object.forced_shader_permutation_index,
 			data->shadow ? FLAG(_render_model_shadow_bit) :
 			(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0));
-		SET_FLAG(drawn_mounts, mount, TRUE);
+		if (!in_hand) SET_FLAG(drawn_mounts, mount, TRUE);
 	}
 }
 

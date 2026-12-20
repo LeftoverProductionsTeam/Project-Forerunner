@@ -100,7 +100,8 @@ boolean vr_render_sample(long unit, struct vr_player_pose *pose);
 real network_vr_pair_take_trigger(long unit);
 boolean network_vr_manual_reload(long unit, long weapon);
 boolean network_vr_pair_reload(long unit);
-boolean vr_render_other_hand(long unit, long weapon, real_point3d feet, real_matrix4x3 *out);
+boolean vr_render_other_hand(struct vr_player_pose const *p, long weapon, real_point3d feet,
+	real body_scale, real_matrix4x3 *out);
 struct vr_player_pose const *network_vr_pose(long unit);
 void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
 	real_matrix4x3 *nodes, long count, real_point3d feet, boolean weapon);

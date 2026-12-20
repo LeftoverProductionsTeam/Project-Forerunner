@@ -3006,11 +3006,14 @@ void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
 	}
 }
 
-boolean vr_render_other_hand(long unit, long weapon, real_point3d feet, real_matrix4x3 *out)
+boolean vr_render_other_hand(struct vr_player_pose const *p, long weapon, real_point3d feet,
+	real body_scale, real_matrix4x3 *out)
 {
-	struct vr_player_pose const *p = network_vr_pose(unit);
-	if (!p || p->sidearm != weapon || weapon == NONE) return FALSE;
+	if (!p || p->sidearm != weapon || weapon == NONE || weapon == p->weapon) return FALSE;
 	*out = avatar_joint(p, p->flags & VR_LEFT ? 2 : 1, feet);
+	/* Joint offsets already include the tracked reach. Match only the
+	 * model scale to the body, just like the primary weapon. */
+	out->scale = body_scale;
 	return TRUE;
 }
 

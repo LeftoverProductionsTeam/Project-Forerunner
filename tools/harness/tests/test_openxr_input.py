@@ -81,7 +81,7 @@ def generated(fault=None):
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_stowed', 'vr_render_equipment', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'controller_touch_sweep', 'vr_render_player_touch', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
-    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_remote_touch")
+    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_other_hand") + "\n" + function(render, "vr_render_remote_touch")
     geometry += "\n" + function(read("source/render/render_objects.c"), "avatar_scale_pose")
     geometry += "\n" + function(render, "vr_render_readout_size")
     geometry += "\n" + function(read("source/interface/hud_draw.c"), "vr_corner_readout") + "\n"
