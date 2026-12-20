@@ -2203,12 +2203,21 @@ int main(int argc, char **argv)
   if(!strcmp(test,"blocked"))blocked=1;
   if(!strcmp(test,"reload"))stereo.reload_held=TRUE;
   if(!strcmp(test,"miss"))loose.object.bounding_sphere_center.y=.045f;
+  if(!strcmp(test,"weapon-change")||!strcmp(test,"stow-change"))reload_enabled=TRUE;
   vr_render_player_touch(0,42,TRUE);CHECK(!pushes,"pushed on first sample");
+  if(!strcmp(test,"weapon-change"))crouch_biped.unit.current_weapon_index=1;
+  if(!strcmp(test,"stow-change")){stereo.grip_active=TRUE;stereo.grip_unit=42;}
+  if(!strcmp(test,"hand-change"))dominant="left";
   now+=!strcmp(test,"gap")?2:1;input.hand[side].grip.position[2]=-.3048f;input.hand[side].squeeze=0;
   vr_render_player_touch(0,42,TRUE);vr_render_player_touch(0,42,TRUE);
   if(!strcmp(test,"stowed")||!strcmp(test,"host")||!strcmp(test,"sweep")||!strcmp(test,"heavy")||!strcmp(test,"dominant")||!strcmp(test,"short")){
    CHECK(pushes==1&&fabsf(pushed.i-.1f*loose_definition.object.acceleration_scale)<.00001f,"sweep or mass");
   }else CHECK(!pushes,"unexpected push");
+  if(strstr(test,"-change")){
+   now++;input.hand[side].grip.position[2]=0;
+   vr_render_player_touch(0,42,TRUE);
+   CHECK(pushes==1&&pushed.i<0,"fresh contact did not resume");
+  }
   CHECK(global_current_collision_user_depth==0,"collision stack leaked");return 0;
  }
  if(!strncmp(case_name,"world-",6)) {

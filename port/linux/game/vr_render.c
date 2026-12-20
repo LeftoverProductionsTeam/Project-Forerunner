@@ -4004,7 +4004,9 @@ void vr_render_remote_touch(struct vr_player_pose const *previous, struct vr_pla
  * cannot turn the gap between unrelated samples into a shove. */
 void vr_render_player_touch(short local, long unit_index, boolean permitted)
 {
-	static long previous_unit = NONE, previous_tick;
+	static long previous_unit = NONE, previous_tick, previous_weapon;
+	static int previous_dominant;
+	static boolean previous_stowed;
 	static unsigned int reference;
 	static real_point3d previous[2];
 	static boolean open[2];
@@ -4029,8 +4031,15 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 	if (same && previous_tick == now) return;
 	int dominant = vr_openxr_weapon_hand();
 	short slot = body->unit.current_weapon_index;
-	boolean armed = !vr_render_stowed(unit_index) && VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) &&
-		unit_inventory_get_weapon(unit_index, slot) != NONE;
+	long weapon = VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) ? unit_inventory_get_weapon(unit_index, slot) : NONE;
+	boolean stowed = vr_render_stowed(unit_index);
+	boolean armed = !stowed && weapon != NONE;
+	/* Match the host's remote contact gate. Start a new sweep after
+	 * an inventory or hand-role change, including a same-slot swap. */
+	same = same && previous_weapon == weapon && previous_dominant == dominant && previous_stowed == stowed;
+	previous_weapon = weapon;
+	previous_dominant = dominant;
+	previous_stowed = stowed;
 	for (int side = 0; side < 2; ++side)
 	{
 		boolean continuous = same && previous_tick == now - 1 && open[side];

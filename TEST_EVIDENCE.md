@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## World Grip contact continuity and co-op rifle movement
+
+Changing the selected weapon, stowing it or changing dominant hand
+reproduced three unwanted local impulses with adjacent synthetic palms.
+The local sweep now checks the same inventory and hand-role boundaries
+as remote contact. All three change cases rejected the stale segment
+and accepted the following reverse sweep. The 28 other contact cases
+passed, including mass response, blocked reach and non-authority.
+
+Two rendered Win64 A30 peers on one PC, seeds 7/13, 640x480 capped at
+30 FPS. The temporary link requested the native guest drop at 115
+and supplied synthetic palm positions. No loose object repositioning.
+Host accepted rifle e4ba024b at 113 and applied one impulse at 116
+(0.0330, -0.0217, 0.0065). Guest applied none. Both world X positions
+reversed direction at 120. Same-number simulation ticks 116 through 129
+differed by 0.072 to 0.203 m in 3D using logged positions to four
+decimals. Both peers had slot zero empty at 130 and the original rifle
+back in that slot at 150 and 180. Both reached tick 750 with 25 two-player
+samples, no logged errors, desktop VRAM peak delta 351 MiB. This measures
+simulation positions, not synchronized display time or headset tracking.
+
+At a different drop (guest tick 445), native weapon_handle_potential_inventory_item
+took 120 rounds and deleted the depleted rifle. The client followed via
+distributed_client_delete. A temporary diagnostic run before guarding
+the logger's unit lookup exited 0xc0000005. Guarded traces completed
+without that exit. No diagnosis of unrelated historical crashes.
+
 ## Independent VR reloads through the co-op input queue
 
 Runtime source 98482b7cd3. Two Win64 A30 peers on one PC, seeds 7/13,
