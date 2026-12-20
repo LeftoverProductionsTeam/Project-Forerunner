@@ -575,7 +575,7 @@ def test_native_pair_admission_refuses_partial_or_wrong_family(tmp_path, monkeyp
         p.validate_installed_pairs(exe, tmp_path, [name])
 
 
-@pytest.mark.parametrize("change", ["mode", "map", "selection", "none"])
+@pytest.mark.parametrize("change", ["mode", "map", "selection", "none", "provider", "wrong_provider"])
 def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     from contextlib import nullcontext
     import forerunner_playtest as p
@@ -592,6 +592,19 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
         target.write_bytes(b"existing")
     folder = current / "mcc_maps"
     folder.mkdir()
+    monkeypatch.delenv("FORERUNNER_OPENREMIX_SHA256", raising=False)
+    if change in ("provider", "wrong_provider"):
+        provider = build.parent / "openremix-win64"
+        checkout = provider / "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb"
+        dll = provider / "output/src/native/remix.dll"
+        dll.parent.mkdir(parents=True)
+        dll.write_bytes(b"provider")
+        checkout.mkdir()
+        (checkout / "LICENSE").write_bytes(b"license")
+        (checkout / "ThirdPartyLicenses.txt").write_bytes(b"notices")
+        monkeypatch.setenv("FORERUNNER_OPENREMIX_SHA256", p.file_checksum(dll))
+        if change == "wrong_provider":
+            dll.write_bytes(b"unexpected")
     names = p.installed_acceptance_maps(current)
     for name in names:
         for suffix in (".map", ".spark-mode.json"):
@@ -617,9 +630,14 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     monkeypatch.setattr(p.subprocess, "run", admit)
     monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
     monkeypatch.setattr(p, "promote", lambda *args: promotions.append(args))
-    if change == "none":
+    if change in ("none", "provider"):
         p.verify_and_install_windows64(tmp_path)
         assert len(promotions) == 1
+        assert set(promotions[0][2]) == ({"halo.exe", *p.OPENREMIX_FILES} if change == "provider" else {"halo.exe"})
+    elif change == "wrong_provider":
+        with pytest.raises(ValueError, match="Staged OpenRemix"):
+            p.verify_and_install_windows64(tmp_path)
+        assert not promotions
     else:
         with pytest.raises(ValueError, match="content changed"):
             p.verify_and_install_windows64(tmp_path)

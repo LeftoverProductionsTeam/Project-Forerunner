@@ -410,6 +410,14 @@ def verify_and_install_windows64(root):
                 (current / "SDL3.dll", stage / "SDL3.dll"),
                 (current / "maps" / "ui.map", data / "maps" / "ui.map"),
             ]
+            # Only an explicitly pinned provider release replaces the installed DLL.
+            provider_pin = os.environ.get("FORERUNNER_OPENREMIX_SHA256", "").lower()
+            if provider_pin:
+                provider = build / "openremix-win64"
+                checkout = provider / "OpenRemix-13c3a1001be4d5eb40a8037c136ca6efca8461eb"
+                sources.append((provider / "output/src/native/remix.dll", stage / OPENREMIX_FILES[0]))
+                sources.append((checkout / "LICENSE", stage / OPENREMIX_FILES[1]))
+                sources.append((checkout / "ThirdPartyLicenses.txt", stage / OPENREMIX_FILES[2]))
             # Fresh installs need the approved list even with torrents disabled.
             # Leave an owner-supplied index intact.
             add_index = not os.path.lexists(current / MAP_INDEX)
@@ -425,6 +433,10 @@ def verify_and_install_windows64(root):
                 shutil.copyfile(source, target)
 
             pins = {"halo.exe": file_checksum(stage / "halo.exe")}
+            if provider_pin:
+                pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
+                if pins["remix.dll"].lower() != provider_pin:
+                    raise ValueError("Staged OpenRemix DLL differs from the validated build")
             tested = validate_installed_pairs(stage / "halo.exe", data, maps)
             for name, pair in tested.items():
                 print(f"{name} map={pair['map']} mode={pair['mode']}", flush=True)

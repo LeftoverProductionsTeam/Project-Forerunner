@@ -1,0 +1,12 @@
+diff --git a/scripts/shaders/generate.py b/scripts/shaders/generate.py
+--- a/scripts/shaders/generate.py
++++ b/scripts/shaders/generate.py
+@@ -215,7 +215,7 @@
+ def process(backends):
+     """Compiles every stage of the backends concurrently, one task per stage."""
+     with tempfile.TemporaryDirectory() as temporary, \
+-            ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
++            ThreadPoolExecutor(max_workers=min(2, os.cpu_count() or 1)) as pool:
+         tasks = {(b, stage): pool.submit(compile_stage, b, stage, temporary)
+                  for b in backends for stage in BACKENDS[b][2]}
+         for backend in backends:
