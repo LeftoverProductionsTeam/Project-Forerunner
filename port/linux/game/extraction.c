@@ -3975,9 +3975,18 @@ static boolean extraction_call_owner_current(struct extraction_run const *run, s
 		run->gear.record.phase == _gear_deployed && extraction_gear_owner_current(run, player);
 }
 
+/* A waiting player can trade the air call for a fresh ground hold. Do
+ * not redirect a boarded passenger or alter another squad member's call. */
+static boolean extraction_can_activate(struct extraction_run const *run, boolean ground)
+{
+	return run->phase == _extraction_deployed ||
+		(ground && !extraction.survival && run->phase == _extraction_ready &&
+		 !run->ground_evacuation && run->dropship == NONE);
+}
+
 static boolean extraction_begin_activation(struct extraction_run *run, struct player_datum const *player, boolean ground)
 {
-	if (run->phase != _extraction_deployed || !extraction_call_owner_current(run, player)) return FALSE;
+	if (!extraction_can_activate(run, ground) || !extraction_call_owner_current(run, player)) return FALSE;
 
 	run->booked_fare = 0;
 	run->ride_boarded = FALSE;
@@ -4813,7 +4822,7 @@ static boolean extraction_control_use(long control_index, long unit_index, boole
 			extraction_tell(run, "OBJECTIVES INCOMPLETE | Follow your mission waypoint before calling evacuation.");
 		return TRUE;
 	}
-	if (run->phase == _extraction_deployed && run->unit == unit_index)
+	if (extraction_can_activate(run, ground) && run->unit == unit_index)
 	{
 		if (!extraction_begin_activation(run, player, ground)) return TRUE;
 		if (!ground) extraction_begin_squad_activation(run, faction);
@@ -4873,7 +4882,7 @@ static char const *extraction_field_route(struct extraction_run const *run, stru
 	if (!extraction_squad_objectives_ready(run)) return "Finish the objective.";
 	if (run->phase == _extraction_activating) return "Hold the call zone.";
 	if (run->phase == _extraction_ready && run->ground_evacuation) return "Return to HQ.";
-	if (run->phase != _extraction_deployed && (ground || run->phase != _extraction_ready))
+	if (!extraction_can_activate(run, ground) && (ground || run->phase != _extraction_ready))
 		return "Call already active.";
 	if (ground ? !extraction_at_ground_zone(faction, player->unit_index) :
 		!extraction_at_call_zone(faction, player->unit_index))
@@ -5772,6 +5781,8 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 				"GROUND EVACUATION READY | Reach HQ on foot or dismount there. Gear banks automatically." :
 				!VALID_INDEX(faction, 2) || extraction.dropship_names[faction] == NONE ?
 				"EXTRACTION SIGNAL READY | Reach the return point alive." :
+				!extraction_field_route(run, player, TRUE, NULL) ?
+				"EVAC SIGNAL READY | Board at pickup or use Field Kit to switch to ground evacuation." :
 				extraction.dropship_hover_transfer[faction] ?
 				"EVAC SIGNAL READY | Wait for your dropship to hover at pickup. Board when prompted." :
 				"EVAC SIGNAL READY | Wait for your dropship to land at pickup. Board when prompted.");

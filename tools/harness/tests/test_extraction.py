@@ -315,7 +315,7 @@ def test_native_squad_negative_control(before, after, case):
     'transport-hover-pelican', 'transport-hover-spirit', 'transport-hover-home-pelican', 'transport-hover-home-spirit', 'transport-landed-loop', 'transport-landed-egress', 'transport-landed-alias', 'transport-spirit-return',
     'transport-pelican-return', 'transport-pelican-return-retry', 'transport-spirit-return-retry', 'transport-authored-high-slot', 'regional-hub-briefing', 'regional-hub-default-squad',
     'regional-overland-unsc', 'regional-overland-spirit',
-    'regional-ground-evacuation', 'regional-ground-action', 'regional-air-action', 'field-kit', 'guest-field-kit', 'regional-ground-guidance', 'regional-completed-guidance', 'regional-passenger-guidance', 'regional-lan-ownership',
+    'regional-ground-evacuation', 'regional-ground-action', 'regional-air-action', 'regional-air-to-ground-kit', 'regional-air-to-ground-action', 'field-kit', 'guest-field-kit', 'regional-ground-guidance', 'regional-completed-guidance', 'regional-passenger-guidance', 'regional-lan-ownership',
     'transport-admission-factions', 'transport-admission-npc', 'transport-admission-authority',
     'transport-admission-owner', 'transport-admission-death', 'transport-admission-ordinary', 'transport-admission-occupied',
     'transport-admission-deployment', 'transport-admission-evacuation',

@@ -1280,7 +1280,8 @@ int main(int argc,char **argv)
   CHECK(!extraction_terminal_active(player_handles[0],unit_handles[0],NONE),"dead player retained field kit authority");
   return 0;
  }
- if(!strcmp(case_name,"regional-air-action")) {
+ if(!strcmp(case_name,"regional-air-action")||!strcmp(case_name,"regional-air-to-ground-kit")||
+    !strcmp(case_name,"regional-air-to-ground-action")) {
   unsigned long use=FLAG(_unit_control_action_bit);
   struct extraction_run *host=run(0);
   touch(0,0);
@@ -1329,6 +1330,41 @@ int main(int argc,char **argv)
   extraction_update_guidance(host,&players[0]);
   CHECK(hud_terminal_object[0]==control_handles[1],"activation lost the pickup marker");
   CHECK(strstr(extraction_field_route(host,&players[0],FALSE,NULL),"Hold"),"countdown gave no hold instruction");
+  if(strcmp(case_name,"regional-air-action")) {
+   long item=pickup(0,2);
+   unsigned long generation=host->gear.record.generation;
+   extraction.faction_hubs[0]=1; extraction.faction_hub_bsps[0]=0;
+   advance(300);
+   CHECK(host->phase==_extraction_ready&&!host->ground_evacuation,"air call never ready");
+   CHECK(!extraction_field_route(host,&players[0],TRUE,NULL),"waiting passenger locked out of ground route");
+   units[0].object.parent_object_index=dropship_handles[0];
+   extraction_apply_field_action(host,&players[0],generation,_extraction_terminal_field_evac,1);
+   CHECK(!control_updates[2]&&host->phase==_extraction_ready,"seated passenger switched to ground");
+   units[0].object.parent_object_index=NONE;
+   units[0].object.position.x=30.f;
+   extraction_apply_field_action(host,&players[0],generation,_extraction_terminal_field_evac,1);
+   CHECK(!control_updates[2]&&host->phase==_extraction_ready,"stale call bypassed ground zone");
+   units[0].object.position.x=20.f;
+   if(!strcmp(case_name,"regional-air-to-ground-kit"))
+    extraction_apply_field_action(host,&players[0],generation,_extraction_terminal_field_evac,1);
+   else {
+    extraction_field_calls_apply(host,&players[0],0);
+    extraction_field_calls_apply(host,&players[0],use|FLAG(_unit_control_crouch_modifier_bit));
+   }
+   CHECK(host->phase==_extraction_activating&&host->ground_evacuation&&control_updates[2]==1&&control_updates[1]==1,
+    "ground switch failed or repeated the aircraft call");
+   advance(299);
+   CHECK(host->phase==_extraction_activating&&host->gear.record.generation==generation&&weapon_try_and_get(item),
+    "ground switch skipped hold or settled gear in field");
+   advance(1);
+   CHECK(host->phase==_extraction_ready&&host->ground_evacuation,"ground hold never completed");
+   units[0].object.position.x=0.f; advance(1);
+   CHECK(host->phase==_extraction_ready&&weapon_try_and_get(item),"settled in wrong HQ region");
+   fixture_unit_bsp=0; advance(2);
+   CHECK(host->phase==_extraction_returned&&!weapon_try_and_get(item)&&host->gear.record.count==1,
+    "ground switch failed to bank real gear once at HQ");
+   return 0;
+  }
   host->phase=_extraction_ready;
   extraction_update_guidance(host,&players[0]);
   CHECK(hud_terminal_object[0]==control_handles[1],"pickup marker disappeared before boarding");
