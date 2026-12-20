@@ -320,6 +320,19 @@ int main(int argc,char **argv)
   CHECK(client_events==1&&last_client_event.kind==_coop_event_surface_broken&&
         last_client_event.frame==11&&last_client_event.value==2,
         "regional event filtering, BSP identity or duplicate suppression failed");
+  entries[0].kind=_coop_event_nav_point;
+  entries[0].type=_coop_nav_point_team_object;
+  network_coop_handle_events(entries,1);
+  CHECK(client_events==1,"regional client accepted a team-wide marker");
+  entries[0].type=_coop_nav_point_unit_object;
+  regional_negotiated=FALSE;
+  network_coop_handle_events(entries,1);
+  CHECK(client_events==1,"unnegotiated object waypoint");
+  regional_negotiated=TRUE;
+  network_coop_handle_events(entries,1);
+  network_coop_handle_events(entries,1);
+  CHECK(client_events==2&&last_client_event.type==_coop_nav_point_unit_object,
+        "regional client lost or duplicated private object guidance");
  }
  else if(!strcmp(name,"length"))
  {

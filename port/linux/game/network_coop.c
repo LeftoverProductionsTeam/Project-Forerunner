@@ -3220,6 +3220,14 @@ void network_coop_note_player_effect(
 	event->reals[2] = c;
 }
 
+/* Regional multiplayer uses only viewer-specific HUD events. The normal
+ * co-op resolver handles named devices and replicated aircraft locally. */
+static boolean regional_unit_nav_point(short kind)
+{
+	return (kind == _coop_nav_point_unit_flag || kind == _coop_nav_point_unit_object) &&
+		network_regional_independent_bsp_ready();
+}
+
 static boolean send_nav_point(
 	short kind,
 	short nav_index,
@@ -3235,7 +3243,7 @@ static boolean send_nav_point(
 		long player_index;
 		struct player_datum const *player;
 
-		if (kind != _coop_nav_point_unit_flag || !network_regional_independent_bsp_ready()) return FALSE;
+		if (!regional_unit_nav_point(kind)) return FALSE;
 		player_index = player_index_from_unit_index(target);
 		player = player_try_and_get(player_index);
 		if (!player || player->quit_out_of_game || player->local_player_index != NONE)
@@ -3319,8 +3327,7 @@ void network_coop_note_nav_point(
 {
 	short index;
 
-	if (!coop_host() && !coop_client() &&
-		(kind != _coop_nav_point_unit_flag || !network_regional_independent_bsp_ready()))
+	if (!coop_host() && !coop_client() && !regional_unit_nav_point(kind))
 		return;
 	if (game_connection() == _game_connection_network_server)
 		send_nav_point(kind, nav_index, target, marker, vertical_offset);
@@ -4346,8 +4353,7 @@ void network_coop_handle_events(
 	for (index = 0; index < count; index++)
 	{
 		if (!cooperative && events[index].kind != _coop_event_surface_broken &&
-			!(events[index].kind == _coop_event_nav_point && events[index].type == _coop_nav_point_unit_flag &&
-			  network_regional_independent_bsp_ready()))
+			!(events[index].kind == _coop_event_nav_point && regional_unit_nav_point(events[index].type)))
 			continue;
 		/* already applied (the comparison handles the number wrapping) */
 		if (coop_events.applied_any && (short)(events[index].number - coop_events.applied_number) <= 0)

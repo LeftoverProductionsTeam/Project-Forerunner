@@ -52,11 +52,11 @@ static struct hud_nav_point_player_datum *get_nav_point_datum(short local)
 static struct {int count;long audience[MAXIMUM_QUEUED_EVENTS];} coop_events;
 static boolean coop_host(void){return role==1;}
 static boolean coop_game(void){return role==1 || role==2;}
-static boolean network_regional_independent_bsp_ready(void){return FALSE;}
-static long distributed_player_machine(short index){(void)index;return NONE;}
+static boolean network_regional_independent_bsp_ready(void){return role==3||role==4;}
+static long distributed_player_machine(short index){return index==2?1:NONE;}
 static boolean coop_client(void){return role==2;}
 static struct distributed_coop_event *event_new(byte kind)
-{struct distributed_coop_event *e;if(role!=1||queue_used==queue_limit)return NULL;if(kind==_coop_event_nav_point)sent++;
+{struct distributed_coop_event *e;if((role!=1&&role!=3)||queue_used==queue_limit)return NULL;if(kind==_coop_event_nav_point)sent++;
  e=&events[queue_used++];coop_events.count=queue_used;memset(e,0,sizeof(*e));e->name_index=NONE;e->definition_index=NONE;return e;}
 #define global_scenario_get() (&scenario_state)
 #define hud_globals (&hud_definition)
@@ -80,7 +80,7 @@ static void client_stop_script_sounds(void){}
 static void client_cinematic_end(void){}
 static void client_host_camera_set(boolean enabled){CHECK(!enabled,"recovery enabled the discarded camera");}
 enum {_game_connection_network_client=1,_game_connection_network_server};
-static short game_connection(void){return role==2?_game_connection_network_client:_game_connection_network_server;}
+static short game_connection(void){return (role==2||role==4)?_game_connection_network_client:_game_connection_network_server;}
 static long clock_time=1000;
 static long game_time_get(void){return clock_time;}
 static void game_time_set_distributed(long now){clock_time=now;}
@@ -110,6 +110,24 @@ int main(int argc,char **argv)
 {
  char const *name=argc>1?argv[1]:"host";struct hud_nav_point_player_datum other;int i;
  memset(views,NONE,sizeof(views));scenario_state.cutscene_flags.count=3;hud_definition.waypoint.arrows.count=2;host_hud_state.objective=NONE;
+ if(!strcmp(name,"regional-object")){
+  long viewer=players[2].unit_index;
+  object.object.name_index=7;
+  role=3;
+  network_coop_note_nav_point(_coop_nav_point_team_object,0,1,0x9001,.35f);
+  CHECK(!queue_used&&!host_hud_state.nav_point_count,"regional match broadcast a team marker");
+  network_coop_note_nav_point(_coop_nav_point_unit_object,0,viewer,0x9001,.35f);
+  network_coop_note_nav_point(_coop_nav_point_unit_object,NONE,viewer,0x9001,.35f);
+  CHECK(queue_used==2&&coop_events.audience[0]==1&&coop_events.audience[1]==1&&
+        events[0].name_index==7&&events[0].target==viewer&&!host_hud_state.nav_point_count,
+        "regional marker or cancellation lost the viewer or native identity");
+  role=4;players[1].unit_index=viewer;players[2].unit_index=NONE;
+  client_apply_nav_point(&events[0]);
+  CHECK(contains(1,0x9001)&&!contains(0,0x9001),"regional marker reached the wrong local player");
+  client_apply_nav_point(&events[1]);
+  CHECK(!contains(1,0x9001)&&!host_hud_state.nav_point_count,"regional cancellation left a marker");
+  return 0;
+ }
  if(!strncmp(name,"checkpoint-",11)){
   if(!strcmp(name+11,"client")||!strcmp(name+11,"modern-client")){
    role=2;

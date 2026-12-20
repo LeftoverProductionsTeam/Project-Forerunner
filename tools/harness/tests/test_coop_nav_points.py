@@ -18,7 +18,7 @@ def generated(fault=None):
         'hud_unit_activate_nav_point_with_flag', 'hud_unit_activate_nav_point_with_object',
         'hud_unit_deactivate_nav_point_with_flag', 'hud_unit_deactivate_nav_point_with_object'))
     code += '\n' + '\n'.join(function(port, name) for name in (
-        'send_nav_point', 'host_nav_point_retired', 'coop_remove_nav_point', 'network_coop_nav_point_object_deleted',
+        'regional_unit_nav_point', 'send_nav_point', 'host_nav_point_retired', 'coop_remove_nav_point', 'network_coop_nav_point_object_deleted',
         'network_coop_note_nav_point', 'coop_refresh_nav_points', 'network_coop_objective_ready', 'host_send_hud_state', 'object_find', 'client_apply_nav_point',
         'network_coop_checkpoint_saved', 'client_clear_nav_points', 'network_coop_checkpoint_reset',
         'network_coop_reset_recovery', 'network_coop_reverted'))
@@ -70,7 +70,7 @@ def generated(fault=None):
     )
 
 
-@pytest.mark.parametrize('case', ['host', 'client', 'switch', 'respawn', 'unit',
+@pytest.mark.parametrize('case', ['host', 'client', 'switch', 'respawn', 'unit', 'regional-object',
                                  'deactivate', 'stale', 'deleted', 'unchanged', 'capacity', 'legacy', 'restore',
                                  'squads-host', 'squads-client', 'replay', 'congested', 'shrinking', 'removed'])
 def test_coop_nav_points(case):
