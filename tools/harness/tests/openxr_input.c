@@ -1439,6 +1439,19 @@ int main(int argc, char **argv)
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==0,"guest reach");
   sample_pose.flags=VR_LEFT;sample_pose.offset[2][1]=-128;sample_pose.forward[2][0]=127;sample_pose.up[2][2]=127;
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.y==-.125f&&aim.i==1.f,"left dominant guest ray");
+  sample_pose.unit=42;sample_pose.flags=VR_MANUAL|VR_STOWED;
+  CHECK(vr_render_defer_auto_reload(90)&&!vr_render_defer_auto_reload(88),"lone sidearm must own the manual well");
+  sample_pose.flags=VR_MANUAL;
+  CHECK(!vr_render_defer_auto_reload(90),"two occupied hands deferred automatic reload");
+  sample_pose.flags=VR_MANUAL|VR_STOWED|VR_RELOAD;
+  CHECK(!vr_render_defer_auto_reload(90),"sidearm reload command suppressed");
+  sample_pose.flags=VR_MANUAL|VR_STOWED;
+  distributed_vr[0].received=now-VR_MAGAZINE_TRACKING_TICKS-1;
+  CHECK(!vr_render_defer_auto_reload(90),"stale sidearm well");
+  distributed_vr[0].received=now;
+  host_pair=FALSE;
+  CHECK(!vr_render_defer_auto_reload(90),"sidearm well ignored host rule");
+  host_pair=TRUE;
   sample_pose.flags=0;
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&aim.j==1.f&&pressure>.74f,"co-op sidearm denied");
   ++now;
@@ -1569,6 +1582,18 @@ int main(int argc, char **argv)
    }
    for(int i=0;i<8;i++)SIDE_STEP(.3f,0,0,0);
    CHECK(stereo.reload_ejected&&!stereo.pair_reload,"sidearm ejection");
+   connection=_game_connection_network_client;
+   coop_active=host_pair=manual_host=TRUE;
+   input.eye[0].orientation[3]=input.eye[1].orientation[3]=1.f;
+   input.hand[0].grip.orientation[3]=input.hand[1].grip.orientation[3]=1.f;
+   stereo.pair_pressure=1.f;
+   CHECK(vr_render_sample(42,&sample_pose)&&sample_pose.sidearm==90&&sample_pose.weapon==88&&
+    (sample_pose.flags&(VR_STOWED|VR_MANUAL|VR_RELOAD))==(VR_STOWED|VR_MANUAL)&&!sample_pose.trigger,
+    "guest manual sidearm state or trigger suppression");
+   manual_host=FALSE;
+   CHECK(vr_render_sample(42,&sample_pose)&&!(sample_pose.flags&VR_MANUAL),"legacy host received manual well");
+   connection=_game_connection_local;coop_active=host_pair=FALSE;
+   stereo.pair_pressure=0.f;
    input.hand[1].buttons=0;
    SIDE_STEP(.3f,0,0,0);
    SIDE_STEP(0,-.1f,0,1);

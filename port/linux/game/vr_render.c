@@ -1995,8 +1995,12 @@ boolean vr_render_defer_auto_reload(long weapon)
 	if (game_connection() != _game_connection_network_server) return FALSE;
 	if (tracked_magazine_ready(weapon)) return TRUE;
 	struct weapon_datum const *w = weapon_try_and_get(weapon);
-	return w && w->object.parent_object_index != NONE &&
-		network_vr_manual_reload(w->object.parent_object_index, weapon);
+	if (!w) return FALSE;
+	/* A drawn second weapon remains attached to inventory. Verify the
+	 * owner, selected primary and slot without consuming trigger input. */
+	long owner = w->object.parent_object_index;
+	if (owner == NONE) owner = vr_render_pair_owner(weapon, NULL, NULL);
+	return owner != NONE && network_vr_manual_reload(owner, weapon);
 }
 
 boolean vr_render_physical_reload(long weapon)
@@ -2922,6 +2926,9 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 		if (!vr_render_reload_blocks_fire())
 			pose->trigger = (byte)(PIN(stereo.pair_pressure, 0.f, 1.f) * 255.f);
 		if (stereo.pair_reload) pose->flags |= VR_RELOAD;
+		else if ((pose->flags & VR_STOWED) && game_connection() == _game_connection_network_client &&
+			vr_render_defer_auto_reload(pose->sidearm))
+			pose->flags |= VR_MANUAL;
 	}
 	real_vector3d body = {cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f}, left, up = *global_up3d;
 	cross_product3d(&up, &body, &left);

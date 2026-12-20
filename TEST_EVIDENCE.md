@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Guest sidearm manual reload through empty and next shot
+
+Two local rendered Win64 A30 peers with synthetic OpenXR inputs and stock
+pistol model joints, Toggle grip, manual reload, charging and host dual
+wield enabled. Both recorded 25 playing samples through tick 750. With
+primary stowed the guest exhausted 12 shots. Host deferred automatic
+refill while the well was tracked. Guest ticks 467/472/478 ejected,
+grasped and released the spent magazine, 484/488 grabbed and inserted
+its replacement, 496/500/506 gripped, pulled and released the slide.
+One reload edge (host 505). Host 0/64 at 570, 12/52 at 580, 11/52 at
+600 after the next shot. Guest visor 12/52 at 575 and 11/52 at 594.
+13 acknowledged shots. No parser errors. Focused controls cover expired
+samples, legacy host, occupied hands and denied sidearms. No network
+format changes. This verifies simulated input over loopback only.
+
 ## OpenXR sidearm reload with Grip to Equip
 
 84 targeted input and pose cases passed. The paired pistol tests use the
