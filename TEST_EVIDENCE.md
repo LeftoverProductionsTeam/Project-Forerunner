@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## Native Machinima recording to Spark regional timeline
+
+Installed Windows x64 a39aee1b4f, both executable names SHA-256
+1dea7933253ad9b04c22a4f7bc087bc3bd4bf648f5e5da9fcfbd29680b4388de.
+Isolated Vulkan local Slayer, 640x480 capped at 30 FPS, installed MCC
+MegaWorld c0837526, ordinary Alt+M, Alt+N and W. A bare map name was
+rejected by the stock test path. Use local:mcc_maps\megaworld_19_extraction_supply:slayer.
+Recalling x=45 produced no seam. Starting at (25,36.53,-20.13) facing
++X recorded BSP 0 to 12 to 0. Session exited normally. Desktop VRAM
+peak delta 557 MiB. Private HREC 1,465,234 bytes, SHA-256
+f115c611214768e519c1eb4d61059a10fec796c432c9834aca46e9d7961c5746
+removed with its isolated stage after import.
+
+Spark read 639 operator samples (107-745), retained 62 keys and both
+cuts. Encode, reopen, seek to the cut, back 1 ms and forward matched
+both eye positions at ticks 236/237 and 249/250 (4333 and 4767 ms).
+Two-key trims preserved both cuts separately. Earlier e6de4709 regression
+recording now cuts at 47667 ms instead of 47786 ms after timestamp
+correction. These checks exercise editor source, not installed desktop UI.
+Camera regions do not prove player or vehicle transfer.
+
 ## Forge layout capacity and shared match allowance
 
 Latest Windows x64 a39aee1b4f, both executable names and private final

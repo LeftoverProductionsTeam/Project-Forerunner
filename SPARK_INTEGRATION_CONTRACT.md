@@ -7905,6 +7905,21 @@ before key reduction even on a continuous camera path. Preserve both
 boundary poses and the existing fallback for older takes without BSPs.
 This is importer evidence. The ordinary editor round trip remains open.
 
+**Regional camera import, 20 December.** Spark's HREC v2 importer now
+attaches optional record 21 to the corresponding record 20 pose by tick,
+including across blocks. Reject unmatched, duplicate and invalid region
+records. Preserve both endpoints of a regional cut before thinning the
+operator track. Set cut easing on the outgoing key. If the required keys
+exceed the budget, trim the source range. Legacy operator takes without
+regions retain position and orientation detection. The editor requires
+100 ms per key, so closely spaced cuts can still stretch short takes.
+
+Reopening the same e6de4709 take via Spark's camera serializer and parser
+preserved 63 keys and one cut at 47,667 ms (tick 1474). Seeking to the
+cut, back one millisecond and forward again matched recorded positions
+on both sides. This covers the import and timeline APIs. It does not
+establish desktop UI acceptance or regional actor playback.
+
 On supported Solo maps, Pause > Camera Review or `Alt+P` opens native
 camera review. The director selects a recent private HREC whose
 map identity matches the loaded cache. The active shot renders in the
