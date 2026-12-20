@@ -221,7 +221,7 @@ def test_interactions(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['pair','pair-left','pair-grip-hold','pair-grip-toggle','pair-insert','pair-insert-left','pair-insert-toggle','pair-insert-tap','pair-remote','pose-sync','pair-hud','pair-hud-left'])
+@pytest.mark.parametrize('case', ['pair','pair-left','pair-grip-hold','pair-grip-toggle','pair-insert','pair-insert-left','pair-insert-toggle','pair-insert-tap','pair-insert-loss','pair-insert-resume','pair-insert-nan','pair-insert-stow','pair-remote','pose-sync','pair-hud','pair-hud-left'])
 def test_vr_pair_and_pose(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

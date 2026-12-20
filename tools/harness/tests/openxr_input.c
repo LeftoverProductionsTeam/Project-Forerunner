@@ -175,7 +175,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose,reload_free_pose;real support_curl[5];
  real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
- BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until,grab_target;unsigned int grab_reference;int grab_hand;
+ BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed,reload_grip_lost;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until,grab_target;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL paired,pair_armed,pair_release, pair_reload,pair_grip_neutral;
@@ -1500,7 +1500,11 @@ int main(int argc, char **argv)
   distributed_vr[0].reload_tick=100;distributed_host_time=103;
   CHECK(network_vr_pair_reload_visible(42,90),"waiting for inventory");
   distributed_received_times[0][0]=103;hud_draw_vr_sidearm(42);
-  CHECK(strstr(sidearm_text,"9 / 64"),"reload cleared with inventory");
+  CHECK(strstr(sidearm_text,"RELOADING"),"same-tick pre-refill inventory flashed stale ammo");
+  distributed_host_time=106;distributed_received_times[0][0]=106;
+  sidearm_state.magazines[0].rounds_loaded=12;sidearm_state.magazines[0].rounds_remaining=61;
+  hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"12 / 61"),"first post-reload inventory hidden");
   distributed_received_times[0][0]=99;distributed_host_time=108;
   CHECK(!network_vr_pair_reload_visible(42,90),"lost snapshot expiry");
   connection=_game_connection_local;
@@ -1514,6 +1518,7 @@ int main(int argc, char **argv)
   CHECK(strstr(sidearm_text,"75%"),"battery");
   sidearm_state.overheated=TRUE;hud_draw_vr_sidearm(42);
   CHECK(strstr(sidearm_text,"OVERHEATED"),"overheat");
+  int visible_draws=sidearm_draws;
   hidden=TRUE;hud_draw_vr_sidearm(42);hidden=FALSE;
   stereo.readouts=FALSE;hud_draw_vr_sidearm(42);stereo.readouts=TRUE;
   stereo.inset=TRUE;stereo.eye=NONE;hud_draw_vr_sidearm(42);stereo.inset=FALSE;stereo.eye=0;
@@ -1521,7 +1526,7 @@ int main(int argc, char **argv)
   stereo.support_pose_valid=FALSE;hud_draw_vr_sidearm(42);stereo.support_pose_valid=TRUE;
   stowed_weapon.object.owner_player_index=2;hud_draw_vr_sidearm(42);stowed_weapon.object.owner_player_index=1;
   stereo.paired=FALSE;hud_draw_vr_sidearm(42);
-  CHECK(sidearm_draws==9,"offhand overlay leaked outside the paired eye pass");return 0;
+  CHECK(sidearm_draws==visible_draws,"offhand overlay leaked outside the paired eye pass");return 0;
  }
  if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left") ||
     !strcmp(case_name,"pair-grip-hold") || !strcmp(case_name,"pair-grip-toggle") || !strncmp(case_name,"pair-insert",11)) {
@@ -1546,7 +1551,8 @@ int main(int argc, char **argv)
   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&activated_weapon==90,"owned local sidearm did not activate");
   if(!strncmp(case_name,"pair-insert",11)){
    int free_hand=1-offhand;
-   toggle=!strcmp(case_name,"pair-insert-toggle");
+   boolean resume=!strcmp(case_name,"pair-insert-resume");
+   toggle=resume||!strcmp(case_name,"pair-insert-toggle")||!strcmp(case_name,"pair-insert-loss");
    grab_enabled=reload_enabled=rack_enabled=TRUE;
    stereo.grip_active=TRUE;stereo.grip_unit=42;stereo.grip_hand=free_hand;
    stereo.grip_reference=1;stereo.grip_toggle=toggle;stereo.grip_held=FALSE;
@@ -1615,6 +1621,43 @@ int main(int argc, char **argv)
    SIDE_STEP(0,.087f,.0418f,1);
    SIDE_STEP(0,.087f,.14f,!toggle);
    CHECK(stereo.rack_gripped&&!stereo.pair_reload,"slide released early");
+   if(resume||!strcmp(case_name,"pair-insert-loss")){
+    input.hand[free_hand].grip.valid=FALSE;
+    for(int i=0;i<VR_MAGAZINE_TRACKING_TICKS;i++){
+     vr_render_equipment(0,42,TRUE,FALSE);
+     SIDE_STEP(0,.087f,.14f,1);
+     CHECK(vr_render_stowed(42)&&stereo.rack_gripped&&!stereo.pair_reload,"lost grasp during grace");
+    }
+    if(resume){
+     input.hand[free_hand].grip.valid=TRUE;
+     vr_render_equipment(0,42,TRUE,FALSE);
+     SIDE_STEP(0,.087f,.14f,1);
+     CHECK(vr_render_stowed(42)&&stereo.rack_gripped&&!stereo.pair_reload,"held grip released on recovery");
+     SIDE_STEP(0,.087f,.14f,0);
+    }else ++now;
+   }
+   if(!strcmp(case_name,"pair-insert-loss")||!strcmp(case_name,"pair-insert-nan")||!strcmp(case_name,"pair-insert-stow")){
+    boolean stow=!strcmp(case_name,"pair-insert-stow");
+    if(stow)input.hand[offhand].squeeze=0;
+    else if(toggle)input.hand[free_hand].grip.valid=FALSE;
+    else input.hand[free_hand].squeeze=NAN;
+    vr_render_equipment(0,42,TRUE,FALSE);
+    CHECK(vr_render_stowed(42),"invalid free grip redrew the holstered primary");
+    vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+    vr_render_player_reload(0,42,TRUE,0,&flags);
+    CHECK(stereo.paired==!stow&&!flags&&!stereo.pair_reload&&!stereo.rack_wait&&!stereo.reload_pending&&
+     !vr_render_defer_auto_reload(90),"interrupted slide requested ammo or left the host waiting");
+    input.hand[free_hand].grip.valid=TRUE;
+    input.hand[free_hand].squeeze=1;
+    vr_render_equipment(0,42,TRUE,FALSE);
+    CHECK(vr_render_stowed(42),"stale grip drew primary on reacquisition");
+    input.hand[free_hand].squeeze=0;
+    vr_render_equipment(0,42,TRUE,FALSE);
+    input.hand[free_hand].squeeze=1;
+    vr_render_equipment(0,42,TRUE,FALSE);
+    CHECK(!vr_render_stowed(42),"fresh squeeze failed after interrupted reload");
+    return 0;
+   }
    SIDE_STEP(0,.087f,.14f,toggle);
    CHECK(vr_render_pair_take_reload(90)&&!vr_render_pair_take_reload(90)&&vr_render_take_physical_reload(90)&&
     !vr_render_take_physical_reload(90),"sidearm reload was not consumed once");

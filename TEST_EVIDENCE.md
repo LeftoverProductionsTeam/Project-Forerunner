@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Toggle grip loss during guest slide release
+
+Win64 A30 loopback, two rendered clients, simulated controller poses with
+the guest free grip lost at ticks 444-446 after the slide reached full
+travel. Before the fix, a missing or nonfinite grip exposed the rifle.
+Holstering alone still allowed the next squeeze to draw it at 448.
+With bounded toggle recovery the primary stayed stowed through tick 452,
+one slide release requested the pistol reload and both peers agreed on
+12/58 then 11/58 after firing. Longer loss, stow and invalid squeeze
+cancelled in the focused harness. 46 input/reload checks passed.
+
+The guest visor also showed 7/64 again on the host completion stamp 513
+before snapshot 516 delivered 12/59. Both HUD hand cases now require a
+strictly newer snapshot or the original timeout. The subsequent rendered
+run had different packet timing (completion 512, inventory 513), both
+peers reached tick 750, one host reload at 447, guest RELOADING at 450,
+12/59 at 514 and 11/59 at 594 with no stale count. The exact equal-tick
+case is covered by the harness. No physical headset or WAN claim.
+
 ## Guest sidearm manual reload through empty and next shot
 
 Two local rendered Win64 A30 peers with synthetic OpenXR inputs and stock

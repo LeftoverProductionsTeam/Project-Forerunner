@@ -143,7 +143,7 @@ static struct
 	boolean reload_button_armed, reload_button_wait;
 	long reload_button_tick;
 	unsigned int reload_hands_armed;
-	boolean reload_ejected, reload_spent_held, reload_spent_removed, reload_release_armed;
+	boolean reload_ejected, reload_spent_held, reload_spent_removed, reload_release_armed, reload_grip_lost;
 	boolean discard_magazine;
 	int64_t render_time;
 	long reload_magazine_weapon, reload_magazine_model;
@@ -203,7 +203,7 @@ static void physical_crouch_reset(void)
 
 static void controller_reload_reset(void)
 {
-	stereo.reload_release_armed = FALSE;
+	stereo.reload_grip_lost = stereo.reload_release_armed = FALSE;
 	stereo.reload_armed = stereo.reload_held = stereo.reload_pending = FALSE;
 	stereo.reload_button_wait = FALSE;
 	stereo.reload_eject_hand = NONE;
@@ -3365,8 +3365,7 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), hand ? "right_grip" : "left_grip")) ||
 		!vr_openxr_tracking_read(&frame) || !frame.focused || !frame.should_render ||
-		frame.reference_serial != stereo.reference_serial || !frame.hand[hand].grip.valid ||
-		!(frame.hand[hand].squeeze >= 0.f && frame.hand[hand].squeeze <= 1.f) ||
+		frame.reference_serial != stereo.reference_serial ||
 		unit_inventory_get_must_be_readied_weapon(unit) != NONE)
 	{
 		stereo.grip_active = FALSE;
@@ -3386,6 +3385,15 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 		stereo.grip_down = stereo.grip_held = FALSE;
 		stereo.grip_neutral = FALSE;
 		stereo.grip_switch = cycle;
+	}
+	/* OpenXR can lose the grip pose while aim stays valid. Keep grip
+	 * ownership so a tracking gap cannot equip or fire a stowed weapon.
+	 * Require a fresh neutral sample before the next draw or drop. */
+	if (!frame.hand[hand].grip.valid || !(squeeze >= 0.f && squeeze <= 1.f))
+	{
+		stereo.grip_down = stereo.grip_held = stereo.grip_neutral = FALSE;
+		stereo.grip_switch = cycle;
+		return FALSE;
 	}
 	/* The empty primary hand is handling the second gun's magazine.
 	 * Require release before the grip can draw the primary again. */
@@ -3679,8 +3687,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 			!pair_owned(unit_index, stereo.pair_slot, stereo.pair_weapon))) ||
 		(!strcmp(config_string("audio.voice_chat"), "push_to_talk") &&
 		 !strcmp(config_string("vr.push_to_talk"), offhand ? "right_grip" : "left_grip")) ||
-		!frame.eye[0].valid || !frame.eye[1].valid ||
-		!frame.hand[offhand].grip.valid || !frame.hand[offhand].aim.valid)
+		!frame.eye[0].valid || !frame.eye[1].valid || !frame.hand[offhand].aim.valid)
 		goto unavailable;
 	squeeze = frame.hand[offhand].squeeze;
 	if (!(squeeze >= 0.f && squeeze <= 1.f)) goto unavailable;
@@ -3702,9 +3709,24 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		goto unavailable;
 
 	now = game_time_get();
-	if (stereo.reload_unit != unit_index || stereo.reload_weapon != weapon_index ||
-		stereo.reload_reference != frame.reference_serial || stereo.reload_hand != hand ||
-		(unsigned long)now - (unsigned long)stereo.reload_tick > VR_MAGAZINE_TRACKING_TICKS)
+	boolean toggle = config_boolean("vr.grip_toggle");
+	boolean same_weapon = stereo.reload_unit == unit_index && stereo.reload_weapon == weapon_index &&
+		stereo.reload_reference == frame.reference_serial && stereo.reload_hand == hand;
+	unsigned long age = (unsigned long)now - (unsigned long)stereo.reload_tick;
+	/* A short grip occlusion must not turn the next slide release into a
+	 * draw. Freeze a latched grasp without refreshing the last good tick.
+	 * Require neutral again before accepting a release. */
+	if (!frame.hand[offhand].grip.valid)
+	{
+		if (!toggle || !same_weapon || age > VR_MAGAZINE_TRACKING_TICKS ||
+			!(stereo.rack_gripped || stereo.reload_held || stereo.reload_spent_held))
+			goto unavailable;
+		stereo.reload_grip_lost = TRUE;
+		stereo.reload_release_armed = FALSE;
+		return;
+	}
+	if (!same_weapon || age > VR_MAGAZINE_TRACKING_TICKS + (stereo.reload_grip_lost ? 1u : 0u) ||
+		(stereo.reload_grip_lost && !toggle))
 	{
 		controller_reload_reset();
 		stereo.reload_unit = unit_index;
@@ -3712,6 +3734,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		stereo.reload_reference = frame.reference_serial;
 		stereo.reload_hand = hand;
 	}
+	stereo.reload_grip_lost = FALSE;
 	stereo.reload_tick = now;
 	if (stereo.reload_pending && !stereo.rack_wait)
 	{
@@ -3726,7 +3749,6 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	if (!stereo.reload_well_valid || stereo.reload_well_weapon != weapon_index || stereo.reload_well_hand != hand ||
 		(unsigned long)now - (unsigned long)stereo.reload_well_tick > 4) goto unavailable;
 	magazine_visible = stereo.reload_magazine_weapon == weapon_index && stereo.reload_magazine_node != NONE;
-	boolean toggle = config_boolean("vr.grip_toggle");
 	if (magazine_visible)
 	{
 		/* A tap belongs to Halo. Only a sustained press takes ownership

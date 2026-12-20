@@ -2418,12 +2418,12 @@ boolean network_vr_pair_reload_visible(long unit, long weapon)
 	int slot = distributed_player_to_byte(local_player_get_player_index(0));
 	if ((unsigned)slot >= MAXIMUM_TRACKED_PLAYERS || distributed_vr[slot].reload_unit != unit ||
 		distributed_vr[slot].reload_weapon != weapon || !distributed_vr[slot].reload_until) return FALSE;
-	/* The native completion tick can fall between inventory snapshots.
-	 * Hold until the first post-reload snapshot, within the same expiry. */
+	/* The snapshot stamped with the completion tick can still contain
+	 * pre-refill ammo. Wait for a strictly newer snapshot or expiry. */
 	long until = distributed_vr[slot].reload_until;
 	return distributed_host_time < until ||
 		(distributed_host_time - distributed_vr[slot].reload_tick < 8 &&
-		 distributed_received_times[HOST_SENDER][_distributed_message_inventories] < until);
+		 distributed_received_times[HOST_SENDER][_distributed_message_inventories] <= until);
 }
 
 static void distributed_vr_receive(long machine, long tick, struct vr_player_pose const *pose)
