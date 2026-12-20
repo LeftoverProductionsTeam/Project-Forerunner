@@ -1,0 +1,100 @@
+diff --git a/src/native/runtime/pipelines.cpp b/src/native/runtime/pipelines.cpp
+--- a/src/native/runtime/pipelines.cpp
++++ b/src/native/runtime/pipelines.cpp
+@@ -1,5 +1,6 @@
+ #include "runtime/pipelines.h"
+ #include "runtime/pipeline_cache.h"
++#include <mutex>
+ #include "platform/utf8_path.h"
+ #include <algorithm>
+ #include <atomic>
+@@ -179,6 +180,30 @@
+ struct Service::Impl {
+   VkDevice device;
+   VkPipelineCache cache{};
++  std::once_flag cacheOnce;
++
++  // Forerunner: cache verification and driver import can take hundreds of
++  // milliseconds. Share one import across compiler jobs, off the game thread.
++  void loadCache() {
++    auto data = readCache(path, identity);
++    VkPipelineCacheCreateInfo ci{
++        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
++        .initialDataSize = data.size(),
++        .pInitialData = data.empty() ? nullptr : data.data()};
++    VkPipelineCache imported{};
++    const bool loaded = vkCreatePipelineCache(device, &ci, nullptr, &imported) == VK_SUCCESS;
++    if (!loaded && !data.empty()) {
++      ci.initialDataSize = 0;
++      ci.pInitialData = nullptr;
++      if (vkCreatePipelineCache(device, &ci, nullptr, &imported) != VK_SUCCESS)
++        return; // A null cache still permits ordinary pipeline creation.
++    } else if (!loaded) {
++      return;
++    }
++    cache = imported;
++    std::lock_guard lock(mutex);
++    stats.cacheLoaded = loaded && !data.empty();
++  }
+   CacheIdentity identity;
+   std::filesystem::path path;
+   mutable std::mutex mutex;
+@@ -327,6 +352,7 @@
+             std::lock_guard lock(mutex);
+             records[record].started = since();
+           }
++          std::call_once(cacheOnce, &Impl::loadCache, this);
+           VkPipelineCreationFeedback feedback{};
+           VkPipelineCreationFeedbackCreateInfo info{
+               .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
+@@ -448,18 +474,6 @@
+   g.path = configDirectory / "cache" / "vulkan" /
+            (std::to_string(p.vendorID) + "-" + std::to_string(p.deviceID) +
+             "-" + std::to_string(p.driverVersion) + ".bin");
+-  auto data = readCache(g.path, g.identity);
+-  VkPipelineCacheCreateInfo ci{.sType =
+-                                   VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+-                               .initialDataSize = data.size(),
+-                               .pInitialData = data.data()};
+-  auto status = vkCreatePipelineCache(device, &ci, nullptr, &g.cache);
+-  g.stats.cacheLoaded = status == VK_SUCCESS && !data.empty();
+-  if (status != VK_SUCCESS) {
+-    ci.initialDataSize = 0;
+-    ci.pInitialData = nullptr;
+-    vkCreatePipelineCache(device, &ci, nullptr, &g.cache);
+-  }
+   std::lock_guard lock(registryMutex);
+   registry.emplace(device, &g);
+ }
+diff --git a/src/native/runtime/pipeline_cache.cpp b/src/native/runtime/pipeline_cache.cpp
+--- a/src/native/runtime/pipeline_cache.cpp
++++ b/src/native/runtime/pipeline_cache.cpp
+@@ -50,20 +50,23 @@
+     const auto size = stream.tellg();
+     if (size < 56 + 32 || uint64_t(size) > maxBytes + 56)
+       return {};
+-    std::vector<uint8_t> bytes(static_cast<size_t>(size));
++    // Read straight into the returned allocation. Keep both the envelope
++    // checksum and the native Vulkan header checks before driver import.
++    std::array<uint8_t, 56> prefix{};
++    std::vector<uint8_t> data(static_cast<size_t>(size) - prefix.size());
+     stream.seekg(0);
+-    if (!stream.read(reinterpret_cast<char *>(bytes.data()), size))
++    if (!stream.read(reinterpret_cast<char *>(prefix.data()), prefix.size()) ||
++        !stream.read(reinterpret_cast<char *>(data.data()), data.size()))
+       return {};
+-    std::span<const uint8_t> data(bytes.data() + 56, bytes.size() - 56);
+     const auto expected = header(id, data);
+-    if (!std::equal(expected.begin(), expected.end(), bytes.begin()))
++    if (!std::equal(expected.begin(), expected.end(), prefix.begin(), prefix.end()))
+       return {};
+     // Validate Vulkan's own version-one header before giving it to a driver.
+     if (get(data, 0, 4) != 32 || get(data, 4, 4) != 1 ||
+         get(data, 8, 4) != id.vendor || get(data, 12, 4) != id.device ||
+         !std::equal(id.uuid.begin(), id.uuid.end(), data.begin() + 16))
+       return {};
+-    return {data.begin(), data.end()};
++    return data;
+   } catch (...) {
+     return {};
+   }

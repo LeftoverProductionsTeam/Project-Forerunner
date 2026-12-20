@@ -1,0 +1,56 @@
+diff --git a/src/native/runtime/pipelines.cpp b/src/native/runtime/pipelines.cpp
+--- a/src/native/runtime/pipelines.cpp
++++ b/src/native/runtime/pipelines.cpp
+@@ -331,6 +331,7 @@
+           VkPipelineCreationFeedbackCreateInfo info{
+               .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
+               .pPipelineCreationFeedback = &feedback};
++          bool batchComplete = false;
+           const auto status =
+               compile(&result->handle, stats.feedback ? &info : nullptr);
+           {
+@@ -354,14 +355,21 @@
+                           VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
+               stats.cacheHits += entry.hit;
+             }
++            // Forerunner: only misses can add entries. Treat unavailable
++            // feedback as a miss. Drain the batch before serializing the
++            // shared cache so other compiler workers can finish first.
++            if (status == VK_SUCCESS && !entry.hit)
++              ++saveRequests;
++            batchComplete = stats.completed == stats.requested;
+           }
++          if (batchComplete)
++            save();
+           if (status != VK_SUCCESS) {
+             if (result->handle)
+               vkDestroyPipeline(device, result->handle, nullptr);
+             result->handle = {};
+             throw status;
+           }
+-          save();
+         }, kind);
+         pipelines.emplace(std::move(key), result);
+       }
+@@ -391,11 +399,10 @@
+   void save() noexcept {
+     if (!cache)
+       return;
+-    const uint64_t request = ++saveRequests;
+     std::lock_guard saving(saveMutex);
++    const uint64_t request = saveRequests.load();
+     if (savedRequest >= request)
+       return; // A later save already included this compile.
+-    savedRequest = saveRequests.load();
+     const double started = since();
+     try {
+       size_t size = 0;
+@@ -409,6 +416,8 @@
+       bytes.resize(size);
+       const bool ok = writeCache(path, identity, bytes);
+       std::lock_guard lock(mutex);
++      if (ok)
++        savedRequest = request; // Retry failed snapshots at shutdown.
+       stats.cacheWriteFailed = !ok;
+       char line[160];
+       std::snprintf(line, sizeof(line),

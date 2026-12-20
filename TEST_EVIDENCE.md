@@ -1,5 +1,34 @@
 # Forerunner test evidence
 
+## Vulkan pipeline cache and environment gloss
+
+Windows x64 5c2fc20d, Blood Gulch local Slayer bot 7, Vulkan path tracing at
+640x480 native, two samples per pixel, 60 FPS cap. Matched 56-second runs
+with temporary copies of Latest's 161,064,389-byte provider cache. The
+repeat reused the first candidate's updated cache. These are application
+cache observations only. OS and GPU driver caches were left intact.
+Metrics cover seconds 10–40 after the first map frame, 1,800 frames per row.
+Entry is the worst frame during the first four seconds. The separate
+handoff column captures the frame that first composited the traced BSP.
+
+| Provider | First map frame s | Entry ms | Handoff ms | FPS / 1% low | P95 / P99 / max ms | Peak RSS MiB | CPU s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Prior 08ae81ce | 10.25 | 511.2 | 42.3 | 60 / 57.9 | 16.68 / 17.13 / 17.65 | 1407 | 27.3 |
+| d3cfd526 first | 10.34 | 202.9 | 44.5 | 60 / 58.0 | 16.68 / 17.13 / 17.61 | 1540 | 29.1 |
+| d3cfd526 repeat | 10.26 | 200.3 | 36.5 | 60 / 56.4 | 16.67 / 16.94 / 28.89 | 1288 | 23.4 |
+
+OpenRemix 13c3a100 plus local patches through 0011, provider SHA-256
+d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959.
+The trace composited before HUD with 15 masked materials and native irradiance
+on 35/35 opaque sections. First preparation took 2921 ms with four cache
+hits, repeat 537 ms with 39 hits and no rewrite of the 195,032,798-byte
+cache. Combined desktop VRAM headroom dropped by at most 981 MiB.
+The earlier 29dde1ba layered provider took 4939 ms on repeat with 26 hits
+and a 588 ms entry frame. Provider preparation runs while Classic is visible.
+Entry, first traced recording and one 28.9 ms gameplay frame remain open.
+The OpenRemix tests/runtime/pipelines.cpp CPU Vulkan test passed against
+the rebuilt pipeline library including cache validation and shutdown.
+
 ## Standing calibration, Firefight passenger retention and HREC errors — d8839a80e3
 
 Windows x64 SHA-256 4110be759255c9ec015878325e8434ddcc77fdfa23c21ac1bd7fd2b4b4ed4a3e.
