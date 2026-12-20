@@ -249,6 +249,7 @@ def test_private_recording_settings():
     assert menu.find(".//widget[@setting='network.record_my_games']") is not None
     assert menu.find(".//widget[@setting='network.record_player_view']") is not None
     assert menu.find(".//widget[@setting='network.record_actor_poses']") is not None
+    assert menu.find(".//widget[@setting='network.record_game_audio']") is not None
     limit, = menu.findall(".//widget[@setting='network.recordings_megabytes']")
     assert limit.get("values").split("|") == ["512", "1024", "2048", "4096", "8192", "0"]
     assert limit.get("strings").split("|")[-1] == "UNLIMITED"

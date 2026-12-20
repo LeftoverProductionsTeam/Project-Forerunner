@@ -7752,6 +7752,21 @@ track is needed to read older camera takes. A consumer that only imports
 camera tracks can skip record 22 by its payload length. This describes
 runtime playback and the wire format, without claiming editor actor import.
 
+Private PC takes optionally include Game Audio under Network Setup >
+Recordings. Discover camera_recording.audio_setting (network.record_game_audio,
+default off) and audio_record (23). Enable Record My Games and Player View
+or use the active Machinima camera. The source is the native game mix
+before player voice chat, with no microphone or desktop capture. The public
+record filter omits this track. It can add 5.76 MB per minute before compression.
+
+Record 23 follows its camera sample at most once. Its payload is a matching
+little-endian u32 tick then 1 to 6000 signed PCM16LE stereo frames (left
+then right, 24000 Hz). Each packet ends at its camera tick. Right-align it
+within the preceding interval, leaving missing audio silent. Ignore unknown
+record types by length. Review follows camera playback speed with pitch
+changes, clears pending audio on seek and pauses the track with the camera.
+This is a recording of the original mix, not spatial re-rendering.
+
 Regional takes add optional record 21 after each pose. Its six-byte
 payload is the same u32 tick followed by a u16 compiled BSP index.
 Native Camera Review uses that index for the view and treats a BSP
@@ -7791,7 +7806,7 @@ through the last fully validated block. The panel marks that take
 finalize it for Spark import. Bad compression, invalid records and map
 mismatches still fail. Regional review requires BSP metadata for every pose. The camera uses the recorded BSP
 while the player stays in the current simulation region. Optional actor
-poses replay third-person models. Historical particles, audio and the
+poses replay third-person models. Historical particles and the
 first-person weapon view are not reconstructed. The camera_recording catalog in
 --spark-authoring describes the supported operator track and its limits.
 

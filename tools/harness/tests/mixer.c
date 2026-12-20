@@ -692,6 +692,49 @@ static void test_hrtf_restart(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+#ifdef _WIN32
+	if (!strcmp(case_name, "hrec-audio"))
+	{
+		float samples[8] = { 0.5f,-0.5f,0.5f,-0.5f,0.25f,0.f,0.25f,0.f };
+		short stereo[4];
+		output_channels = 2;
+		hrec_audio_capture(1);
+		hrec_audio_mix(samples, 1);
+		hrec_audio_mix(samples + 2, 3);
+		CHECK(hrec_audio_read(stereo, 2) == 2 && stereo[0] == 16383 && stereo[1] == -16383,
+			"stereo capture or split callback");
+		hrec_audio_review(1, 1.f);
+		hrec_audio_queue(stereo, 2);
+		hrec_audio_mix(samples, 4);
+		CHECK(samples[0] > 0.49f && samples[1] < -0.49f && samples[2] > 0.37f &&
+			samples[4] > 0.24f && samples[5] == 0.f, "review resampling");
+		CHECK(!hrec_audio_read(stereo, 2), "review recorded itself");
+		hrec_audio_review(1, 2.f);
+		hrec_audio_queue(stereo, 2);
+		hrec_audio_mix(samples, 4);
+		CHECK(samples[2] < 0.26f && samples[4] == 0.f, "double speed");
+		hrec_audio_queue(stereo, 2);
+		hrec_audio_review(1, 0.f);
+		hrec_audio_mix(samples, 4);
+		CHECK(samples[0] == 0.f && samples[1] == 0.f, "queued sound after pause");
+		hrec_audio_review(0, 0.f);
+		hrec_audio_capture(0);
+		samples[0] = 0.75f;
+		hrec_audio_mix(samples, 1);
+		CHECK(samples[0] == 0.75f, "game audio did not resume");
+		chat_marker = 0.25f;
+		hrec_audio_capture(1);
+		for (int i = 0; i < LIMITER_LOOKAHEAD; i += 4)
+		{
+			mix(samples, 4);
+			CHECK(hrec_audio_read(stereo, 2) == 2 && stereo[0] == 0 && stereo[1] == 0 &&
+				stereo[2] == 0 && stereo[3] == 0, "chat leaked into recorded audio");
+		}
+		CHECK(samples[2 * ((LIMITER_LOOKAHEAD - 1) % 4)] > 0.f, "chat missing from live output");
+		hrec_audio_capture(0);
+		return 0;
+	}
+#endif
 	static const unsigned long rates[][2] = {
 		{ 22050, 0 }, { 44100, 0 }, { 48000, 0 }, { 22050, 17000 }, { 22050, 30000 }, { 44100, 60000 },
 		{ 44100, 96000 }, { 32000, 0 },

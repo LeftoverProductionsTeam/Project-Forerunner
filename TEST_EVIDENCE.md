@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Private HREC game audio, native record and playout
+
+Development Win64 88c1d00753127efee57ad2fed0640499fab7084086eb9d54d3286e9110d14ba9,
+Wizard, local Slayer, eight bots, OpenGL 640x480 capped at 30, SDL dummy
+device with the real game mixer. Tick 840 reached. The 4,115,700-byte
+private film contained 862 camera samples, 289 actor snapshots and 861
+stereo packets (28.796 seconds of PCM). A fresh session with bots and
+recording off loaded those same counts, played at 1x, paused at 147,
+sought Home, resumed and closed review. Film SHA-256 stayed identical.
+The existing audio probe captured final 48 kHz float stereo output.
+Independent decoding and 2x interpolation of non-silent PCM windows in
+the first 100 ticks found 94 exact 62-frame matches on BOTH plays.
+Both clients exited normally. Peak desktop VRAM delta 168 MiB.
+
+The mixer fixture exercised split callbacks, speed, pause, resumption
+and a synthetic chat marker audible on the live bus but absent from the
+private tap. Reader tests checked malformed and duplicate packets, and
+the public filter mutation test caught leaked sound. Settings generation
+and compiled Spark capability discovery passed. This is software audio
+evidence, not physical listening, voice hardware or a Spark import claim.
+
+
 ## Regional HREC timeline and free-camera recall
 
 Win64 Vulkan, 640x480, physical renderer, hidden local Slayer on installed

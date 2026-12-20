@@ -84,6 +84,7 @@ audio.output_device names the output (port_config.c).
 #include "sdl_platform.h"
 #include "port_config.h"
 #include "voice_audio.h"
+#include "hrec_audio.h"
 #include "thread_stop.h"
 #include "capture.h"
 
@@ -2688,6 +2689,128 @@ void audio_capture_stop(void)
 }
 
 
+#if defined(_WIN32) && !defined(HALO_SERVER)
+/* The callback never touches the film or its file. Use a bounded FIFO for
+ * each direction and leave player communications outside both paths. */
+struct hrec_fifo
+{
+	short pcm[HREC_AUDIO_CAPACITY][2];
+	unsigned head, count;
+};
+static struct hrec_fifo hrec_in, hrec_out;
+static pthread_mutex_t hrec_lock = PTHREAD_MUTEX_INITIALIZER;
+static int hrec_recording, hrec_reviewing, hrec_half, hrec_active;
+static float hrec_left, hrec_right, hrec_phase, hrec_step;
+
+void hrec_audio_capture(int enabled)
+{
+	/* Only the game thread changes capture state. */
+	if (hrec_recording == enabled) return;
+	pthread_mutex_lock(&hrec_lock);
+	hrec_in.head = hrec_in.count = hrec_half = 0;
+	hrec_recording = enabled;
+	__atomic_store_n(&hrec_active, hrec_recording || hrec_reviewing, __ATOMIC_RELEASE);
+	pthread_mutex_unlock(&hrec_lock);
+}
+
+unsigned hrec_audio_read(short *stereo, unsigned frames)
+{
+	unsigned n;
+	pthread_mutex_lock(&hrec_lock);
+	if (frames > hrec_in.count) frames = hrec_in.count;
+	for (n = 0; n < frames; ++n)
+	{
+		memcpy(stereo + 2 * n, hrec_in.pcm[hrec_in.head], sizeof(hrec_in.pcm[0]));
+		hrec_in.head = (hrec_in.head + 1) % HREC_AUDIO_CAPACITY;
+	}
+	hrec_in.count -= frames;
+	pthread_mutex_unlock(&hrec_lock);
+	return frames;
+}
+
+void hrec_audio_review(int enabled, float speed)
+{
+	pthread_mutex_lock(&hrec_lock);
+	hrec_reviewing = enabled;
+	__atomic_store_n(&hrec_active, hrec_recording || hrec_reviewing, __ATOMIC_RELEASE);
+	hrec_out.head = hrec_out.count = 0;
+	hrec_step = speed * HREC_AUDIO_RATE / OUTPUT_RATE;
+	hrec_phase = 0.f;
+	pthread_mutex_unlock(&hrec_lock);
+}
+
+void hrec_audio_queue(const short *stereo, unsigned frames)
+{
+	unsigned n;
+	pthread_mutex_lock(&hrec_lock);
+	for (n = 0; n < frames && hrec_out.count < HREC_AUDIO_CAPACITY; ++n)
+	{
+		short *dst = hrec_out.pcm[(hrec_out.head + hrec_out.count++) % HREC_AUDIO_CAPACITY];
+		if (stereo) memcpy(dst, stereo + 2 * n, sizeof(hrec_out.pcm[0]));
+		else dst[0] = dst[1] = 0;
+	}
+	pthread_mutex_unlock(&hrec_lock);
+}
+
+static short hrec_pcm(float value)
+{
+	return value >= 1.f ? 32767 : value <= -1.f ? -32768 : (short)(value * 32767.f);
+}
+
+static void hrec_audio_mix(float *out, unsigned frames)
+{
+	unsigned i;
+	if (!__atomic_load_n(&hrec_active, __ATOMIC_ACQUIRE)) return;
+	pthread_mutex_lock(&hrec_lock);
+	if (hrec_reviewing)
+	{
+		memset(out, 0, frames * output_channels * sizeof(*out));
+		for (i = 0; i < frames && hrec_out.count; ++i)
+		{
+			unsigned c, drop;
+			const short *a = hrec_out.pcm[hrec_out.head];
+			const short *b = hrec_out.count > 1 ? hrec_out.pcm[(hrec_out.head + 1) % HREC_AUDIO_CAPACITY] : a;
+			for (c = 0; c < 2; c++)
+				out[i * output_channels + c] = (a[c] + hrec_phase * (b[c] - a[c])) / 32768.f;
+			hrec_phase += hrec_step;
+			drop = (unsigned)hrec_phase;
+			hrec_phase -= drop;
+			if (drop > hrec_out.count) drop = hrec_out.count;
+			hrec_out.head = (hrec_out.head + drop) % HREC_AUDIO_CAPACITY;
+			hrec_out.count -= drop;
+		}
+	}
+	else if (hrec_recording)
+	{
+		for (i = 0; i < frames; ++i, out += output_channels)
+		{
+			float left = out[0], right = out[1];
+			if (output_channels >= 6)
+			{
+				left += 0.7071f * (out[2] + out[4]);
+				right += 0.7071f * (out[2] + out[5]);
+				if (output_channels == 8) { left += 0.5f * out[6]; right += 0.5f * out[7]; }
+			}
+			hrec_half = !hrec_half;
+			if (hrec_half) { hrec_left = left; hrec_right = right; }
+			else
+			{
+				short *dst;
+				if (hrec_in.count == HREC_AUDIO_CAPACITY)
+				{
+					hrec_in.head = (hrec_in.head + 1) % HREC_AUDIO_CAPACITY;
+					--hrec_in.count;
+				}
+				dst = hrec_in.pcm[(hrec_in.head + hrec_in.count++) % HREC_AUDIO_CAPACITY];
+				dst[0] = hrec_pcm((left + hrec_left) * 0.5f);
+				dst[1] = hrec_pcm((right + hrec_right) * 0.5f);
+			}
+		}
+	}
+	pthread_mutex_unlock(&hrec_lock);
+}
+#endif
+
 /* hrtf_level moved towards audio.hrtf's binaural rendering (hrtf_update):
 port, ChupathingyCE's */
 static void hrtf_fade(unsigned long frames)
@@ -2766,6 +2889,9 @@ static void mix_chunk(float *output, unsigned long frames)
 			output[sample] *= 0.5f;
 	}
 	lfe_lowpass(output, frames);
+#if defined(_WIN32) && !defined(HALO_SERVER)
+	hrec_audio_mix(output, frames);
+#endif
 	/* the players' voices (voice_audio.c), dry, under the limiter; on
 	surround output from the front pair */
 	if (output_channels > 2)

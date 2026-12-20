@@ -523,7 +523,10 @@ static void print_spark_authoring(void)
 	server_json_integer(&json, "player_pose_bytes", 28);
 	server_json_integer(&json, "actor_record", 22);
 	server_json_string(&json, "actor_setting", "network.record_actor_poses");
-	server_json_string(&json, "actor_scope", "Optional private Camera Review snapshots of animated units and held weapons, every three ticks. No recorded audio.");
+	server_json_string(&json, "actor_scope", "Optional private Camera Review snapshots of animated units and held weapons, every three ticks and on cuts.");
+	server_json_integer(&json, "audio_record", 23);
+	server_json_string(&json, "audio_setting", "network.record_game_audio");
+	server_json_string(&json, "audio_scope", "Optional private PC game mix before chat. Tick u32 followed by 1-6000 stereo PCM16LE frames at 24000 Hz ending at the camera sample.");
 	server_json_integer(&json, "region_record", 21);
 	server_json_integer(&json, "region_bytes", 6);
 	server_json_string(&json, "region_binding", "Optional u32 tick, u16 BSP. Match the preceding pose tick once, validate the BSP against the map, cut on BSP change.");

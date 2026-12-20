@@ -71,11 +71,11 @@ static const char *config_string(const char *name)
 	return !strcmp(name, "audio.resampler") ? resampler_setting : NULL;
 }
 
-/* the players' voices (voice_audio.c): none */
+/* Synthetic voice marker for testing the private game-only tap. */
+static float chat_marker;
 static void voice_audio_mix(float *output, unsigned long frames)
 {
-	(void)output;
-	(void)frames;
+	if (frames && chat_marker) output[0] += chat_marker;
 }
 
 /* (port, ChupathingyCE's: the audio probe's recording, which no case starts:
@@ -107,6 +107,11 @@ typedef struct
 typedef const DSI3DL2BUFFER *LPCDSI3DL2BUFFER;
 #endif
 
+#ifdef _WIN32
+/* The Windows pthread shim also links startup logging, unused in this fixture. */
+int platform_logs_folder_early(char *path, unsigned long size) { return 0; }
+#endif
+#include "../../../port/linux/include/hrec_audio.h"
 #include "under_test.inc"
 
 #endif

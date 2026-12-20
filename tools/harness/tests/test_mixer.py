@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, function, mutated, run  # noqa: E402
 from harness.audio import mixer_source  # noqa: E402
 
-CASES = ['reference',
+CASES = ['hrec-audio', 'reference',
  'impulse',
  'sines',
  'aliases',
@@ -109,7 +109,7 @@ def build_mixer(generated_code, fixture="mixer"):
     if sys.platform == "win32":
         command += ["--target=i686-pc-windows-msvc", "-fuse-ld=lld", "-D_CRT_SECURE_NO_WARNINGS",
                     "-I", str(root / "port/windows/include/posix"),
-                    str(root / "port/windows/src/win32_posix.c"), "-lwinmm"]
+                    str(root / "port/windows/src/win32_posix.c"), "-lwinmm", "-lversion"]
     else:
         # (SSE2 floating point, as the harness's other tests and the Windows
         # build: x87's wider registers keep some sums at more precision)

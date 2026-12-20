@@ -17,12 +17,13 @@ types (records.inc) and the code (under_test.inc).
 #define csmemset(destination, value, size) memset((destination), (value), (size))
 
 #include "records.inc"
+#include "../../../port/linux/include/hrec_audio.h"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; };
+struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; short *audio; unsigned audio_frames; };
 static struct {
     struct recording_camera_sample samples[2020];
-    long models[2], actor_frames;
+    long models[2], actor_frames, audio_packets;
     boolean cut;
     short rate;
     boolean recovered;
@@ -246,6 +247,22 @@ static void camera_recovery(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "game-audio"))
+	{
+		byte packet[] = { 5,0,0,0, 0,64,0,192 };
+		CHECK(!review_audio_record(packet, 8), "no preceding camera");
+		review.count = 1;
+		CHECK(!review_audio_record(packet, 8), "wrong camera tick");
+		review.samples[0].tick = 5;
+		CHECK(!review_audio_record(packet, 7), "partial stereo pair");
+		CHECK(!review_audio_record(packet, 8 + 4 * HREC_AUDIO_CAPACITY), "oversized audio");
+		CHECK(review_audio_record(packet, 8), "valid audio");
+		CHECK(!review_audio_record(packet, 8), "duplicate audio");
+		CHECK(review.samples[0].audio_frames == 1 && review.samples[0].audio[0] == 16384 &&
+			review.samples[0].audio[1] == -16384, "wrong channels");
+		free(review.samples[0].audio);
+		return 0;
+	}
 	if (!strcmp(case_name, "camera-timing"))
 	{
 		review.count = 5;
@@ -365,6 +382,7 @@ int main(int argc, char **argv)
 		memset(record(_record_camera, 44), 0x31, 44);
 		memset(record(_record_camera_bsp, 6), 0x34, 6);
 		memset(record(_record_actors, 24), 0x36, 24);
+		memset(record(_record_game_audio, 8), 0x37, 8);
 		memset(record(_record_camera, 4), 0x32, 4);
 		length = public_records(in, in_length, out, &live);
 		CHECK(length == 0 && !live, "private camera data made this a public block");

@@ -273,6 +273,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert (camera["region_record"], camera["region_bytes"]) == (21, 6)
         assert camera["setting"] in indexed("runtime_settings")
         assert camera["player_view_setting"] in indexed("runtime_settings")
+        assert camera["audio_record"] == 23
+        assert camera["audio_setting"] in indexed("runtime_settings")
         assert camera["actor_record"] == 22
         assert camera["actor_setting"] in indexed("runtime_settings")
         assert camera["requires"] not in indexed("map_requirements")

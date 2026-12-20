@@ -183,6 +183,10 @@ game's carnage report, <name>.json beside the copy gives its address:
 #include "units/units.h"
 #include "network_distributed.h"
 #include "network_recording.h"
+#include "hrec_audio.h"
+#if defined(_WIN32) && defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+#define HREC_DESKTOP_SOUND
+#endif
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
 #include "halo_profile_screen.h" /* profile_names_local_game_name: port/linux/game/profile_names.c */
 #endif
@@ -244,6 +248,7 @@ enum
 	_record_camera,
 	_record_camera_bsp,
 	_record_actors,
+	_record_game_audio,
 };
 
 /* event_log.h's EVENT_LOG_* the public copy leaves out: a moderator's
@@ -437,6 +442,9 @@ static void recording_write_block(
 		fclose(recording.file);
 		recording.file = NULL;
 		recording.failed = TRUE;
+#ifdef HREC_DESKTOP_SOUND
+		hrec_audio_capture(FALSE);
+#endif
 	}
 }
 
@@ -469,7 +477,7 @@ static unsigned long public_records(
 		if (size > length - read - 5)
 			break;
 		read += 5 + size;
-		if (type == _record_camera || type == _record_camera_bsp || type == _record_actors)
+		if (type == _record_camera || type == _record_camera_bsp || type == _record_actors || type == _record_game_audio)
 			continue;
 		if (type != _record_game && type != _record_walls && type != _record_tag && type != _record_player &&
 			type != _record_map && type != _record_marks)
@@ -1555,6 +1563,9 @@ static void recording_end(
 	void)
 {
 	byte *at;
+#ifdef HREC_DESKTOP_SOUND
+	hrec_audio_capture(FALSE);
+#endif
 
 	if (recording.file)
 	{
@@ -1962,6 +1973,8 @@ static void recording_actor_frame(short bsp, real_point3d const *eye)
 struct recording_camera_sample
 {
 	byte *actors;
+	short *audio;
+	unsigned audio_frames;
 	unsigned long tick;
 	real_point3d position;
 	real_vector3d forward;
@@ -1983,7 +1996,7 @@ static boolean camera_cut(struct recording_camera_sample const *last,
 struct recording_camera_review
 {
 	struct recording_camera_sample *samples;
-	long count, capacity, actor_frames;
+	long count, capacity, actor_frames, audio_packets;
 	long models[RECORDING_MAXIMUM_TAGS];
 	short rate, speed;
 	boolean playing, cut, recovered;
@@ -2031,6 +2044,8 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 	sample.up.k = recording_read_real(record + 36);
 	sample.fov = recording_read_real(record + 40);
 	sample.actors = NULL;
+	sample.audio = NULL;
+	sample.audio_frames = 0;
 	sample.bsp = NONE;
 	if (!valid_real_point3d(&sample.position) ||
 		!valid_real_vector3d_axes2(&sample.forward, &sample.up) ||
@@ -2149,11 +2164,31 @@ static boolean review_actor_record(byte const *record, unsigned long size)
 	return TRUE;
 }
 
+/* Each packet ends at the preceding camera sample. Short packets are
+ * right-aligned, so a stopped device or long stall cannot stretch sound. */
+static boolean review_audio_record(byte const *record, unsigned long size)
+{
+	struct recording_camera_sample *sample;
+	if (!review.count || review.cut || size < 8 || size > 4 + 4 * HREC_AUDIO_CAPACITY || size % 4)
+		return FALSE;
+	sample = &review.samples[review.count - 1];
+	if (sample->audio || recording_read_u32(record) != sample->tick) return FALSE;
+	sample->audio = malloc(size - 4);
+	if (!sample->audio) return FALSE;
+	csmemcpy(sample->audio, record + 4, size - 4);
+	sample->audio_frames = (size - 4) / 4;
+	++review.audio_packets;
+	return TRUE;
+}
+
 static void review_free(struct recording_camera_review *film)
 {
 	long i;
 	for (i = 0; i < film->count; ++i)
+	{
 		if (film->samples[i].actors) free(film->samples[i].actors);
+		if (film->samples[i].audio) free(film->samples[i].audio);
+	}
 	if (film->samples) free(film->samples);
 }
 
@@ -2262,6 +2297,12 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 			}
 			else if (type == _record_tag)
 				review_model_tag(record, length);
+			else if (type == _record_game_audio)
+			{
+				problem = "film game audio";
+				if (!map_matches || !review_audio_record(record, length))
+					goto finish;
+			}
 			else if (type == _record_actors)
 			{
 				problem = "film actor poses";
@@ -2305,8 +2346,67 @@ finish:
 	return ok;
 }
 
+static double review_elapsed(void);
+
+#ifdef HREC_DESKTOP_SOUND
+static unsigned long long sound_next;
+static long sound_index;
+static boolean sound_playing;
+
+static void review_sound_reset(void)
+{
+	sound_playing = FALSE;
+	hrec_audio_review(review.audio_packets != 0, 0.f);
+}
+
+/* Keep only a short lead in the mixer. File reads, seeks and lifetime
+ * management stay on the game thread, including when changing films. */
+static void review_sound_update(boolean changed)
+{
+	unsigned long long now, until;
+	real speed;
+	if (!review.audio_packets) return;
+	if (!review.playing)
+	{
+		if (sound_playing) review_sound_reset();
+		return;
+	}
+	speed = review_speeds[review.speed];
+	now = (unsigned long long)(review_elapsed() * HREC_AUDIO_RATE / review.rate);
+	until = now + (unsigned)(speed * HREC_AUDIO_RATE / 20);
+	if (!sound_playing || changed || now > sound_next || sound_next > until)
+	{
+		hrec_audio_review(TRUE, speed);
+		sound_playing = TRUE;
+		sound_next = now;
+		sound_index = (long)review.frame + 1;
+	}
+	while (sound_next < until && sound_index < review.count)
+	{
+		struct recording_camera_sample const *s = &review.samples[sound_index];
+		unsigned long long end = (unsigned long long)s->elapsed * HREC_AUDIO_RATE / review.rate;
+		unsigned long long pending, frames;
+		if (end <= sound_next) { ++sound_index; continue; }
+		pending = end - sound_next;
+		frames = MIN(pending, until - sound_next);
+		if (pending > s->audio_frames)
+		{
+			frames = MIN(frames, pending - s->audio_frames);
+			hrec_audio_queue(NULL, (unsigned)frames);
+		}
+		else
+			hrec_audio_queue(s->audio + 2 * (s->audio_frames - (unsigned)pending), (unsigned)frames);
+		sound_next += frames;
+	}
+}
+#endif
+
 void network_recording_review_close(void)
 {
+#ifdef HREC_DESKTOP_SOUND
+	if (review.audio_packets) hrec_audio_review(FALSE, 0.f);
+	sound_playing = FALSE;
+#endif
 	review_free(&review);
 	csmemset(&review, 0, sizeof(review));
 }
@@ -2379,6 +2479,11 @@ static boolean review_open_relative(int direction)
 			review.speed = 2;
 			snprintf(review.filename, sizeof(review.filename), "%s", recent[index]);
 			review_free(&previous);
+#ifdef HREC_DESKTOP_SOUND
+			review_sound_reset();
+			if (review.audio_packets)
+				error(_error_silent, "camera review: loaded %ld game audio packets", review.audio_packets);
+#endif
 			if (review.actor_frames)
 				error(_error_silent, "camera review: loaded %ld actor snapshots", review.actor_frames);
 			error(_error_silent, "camera review: %s %ld frames at %hd Hz: %s",
@@ -2388,6 +2493,9 @@ static boolean review_open_relative(int direction)
 		network_recording_review_close();
 	}
 	review = previous;
+#ifdef HREC_DESKTOP_SOUND
+	review_sound_reset();
+#endif
 	return FALSE;
 }
 
@@ -2420,6 +2528,9 @@ void network_recording_review_cut(int direction)
 		while (index && !review.samples[index].cut) index--;
 	}
 	review.frame = index;
+#ifdef HREC_DESKTOP_SOUND
+	review_sound_update(TRUE);
+#endif
 }
 
 /* A camera record is a rendered view, not necessarily a simulation tick.
@@ -2466,6 +2577,9 @@ void network_recording_review_update(real seconds, boolean toggle, int step, int
 	review.frame = PIN(review.frame, 0.0, review.count - 1);
 	if (review.frame == review.count - 1)
 		review.playing = FALSE;
+#ifdef HREC_DESKTOP_SOUND
+	review_sound_update(toggle || speed || step || seek);
+#endif
 	if (toggle || step || speed || seek)
 		error(_error_silent, "camera review: frame %ld/%ld at %.2fx (%s)",
 			(long)review.frame + 1, review.count, review_speeds[review.speed], review.playing ? "playing" : "paused");
@@ -2556,6 +2670,9 @@ boolean network_recording_review_click(short x, short y)
 	{
 		review.frame = review_seek_time((double)(x - REVIEW_SEEK_X) * review.samples[review.count - 1].elapsed / REVIEW_SEEK_WIDTH);
 		review.playing = FALSE;
+#ifdef HREC_DESKTOP_SOUND
+		review_sound_update(TRUE);
+#endif
 		error(_error_silent, "camera review: scrubbed to frame %ld/%ld", (long)review.frame + 1, review.count);
 		return FALSE;
 	}
@@ -2707,6 +2824,9 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 {
 	boolean active;
 	byte *at;
+#ifdef HREC_DESKTOP_SOUND
+	unsigned audio_span = 0;
+#endif
 
 	if (local_player_index != 0 || !recording.file || !recording.own ||
 		recording.camera_tick >= recording.last_tick || recording.last_tick != game_time_get() ||
@@ -2719,6 +2839,10 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		valid_real_point3d(&view->position) && valid_real_vector3d_axes2(&view->forward, &view->up) &&
 		valid_real(view->vertical_field_of_view) && view->vertical_field_of_view > 0.f &&
 		view->vertical_field_of_view < _pi;
+#ifdef HREC_DESKTOP_SOUND
+	if (!active || !config_boolean("network.record_game_audio"))
+		hrec_audio_capture(FALSE);
+#endif
 	if (!active && !recording.camera_open)
 		return;
 
@@ -2738,6 +2862,14 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 			recording.actor_tick = NONE;
 		last = sample;
 	}
+#ifdef HREC_DESKTOP_SOUND
+	if (recording.camera_open)
+	{
+		unsigned long span = (unsigned long)(recording.last_tick - recording.camera_tick);
+		audio_span = MIN(span, TICKS_PER_SECOND) * HREC_AUDIO_RATE / TICKS_PER_SECOND;
+		if (audio_span > HREC_AUDIO_CAPACITY) audio_span = HREC_AUDIO_CAPACITY;
+	}
+#endif
 	recording.camera_tick = recording.last_tick;
 	recording.camera_open = active;
 	at = put_u32(at, (unsigned long)recording.camera_tick);
@@ -2762,6 +2894,17 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 				put_u16(put_u32(at, (unsigned long)recording.camera_tick), bsp);
 		}
 		recording_actor_frame(bsp, &view->position);
+#ifdef HREC_DESKTOP_SOUND
+		if (recording.file && config_boolean("network.record_game_audio"))
+		{
+			static short pcm[HREC_AUDIO_CAPACITY * 2];
+			unsigned count;
+			hrec_audio_capture(TRUE);
+			count = hrec_audio_read(pcm, audio_span);
+			if (count && (at = recording_begin(_record_game_audio, 4 + count * 4)) != NULL)
+				csmemcpy(put_u32(at, recording.camera_tick), pcm, count * 4);
+		}
+#endif
 	}
 }
 #endif

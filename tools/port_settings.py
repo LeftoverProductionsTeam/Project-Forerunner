@@ -499,6 +499,8 @@ SCREENS = {
                  "With Record My Games, save your camera path.\nReview on the same Solo map with Alt+P.", "desktop"),
                 ("ACTOR POSES:", "network.record_actor_poses", ON_OFF,
                  "Save animated units and weapons with Player View\nor Machinima. Larger private recordings.", "desktop"),
+                ("GAME AUDIO:", "network.record_game_audio", ON_OFF,
+                 "Save game sound with Player View or Machinima.\nExcludes voice chat. Up to 5.8 MB per minute.", "desktop"),
                 ("STORAGE LIMIT:", "network.recordings_megabytes",
                  [("512 MB", "512"), ("1 GB", "1024"), ("2 GB", "2048"),
                   ("4 GB", "4096"), ("8 GB", "8192"), ("UNLIMITED", "0")],
