@@ -5,6 +5,7 @@
 #ifdef HALO_OPENXR
 #include "math/real_math.h"
 #include "../src/vr_openxr.h"
+struct model;
 struct render_camera;
 struct render_frustum;
 struct render_window;
@@ -68,10 +69,11 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 void vr_render_shot(long player, long weapon);
 void vr_render_hit(short local, real amount);
 boolean vr_render_pair_input(short local, long unit_index, short selected, boolean permitted, boolean swap, unsigned long *flags);
-/* Only weapon_update requests (and consumes) remote trigger pressure. */
+void vr_render_mount_sidearm(struct model const *model, real_matrix4x3 const *grip, real_matrix4x3 *nodes);
 void vr_render_muzzle(long weapon, real_point3d const *point);
 boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
+/* Only weapon_update requests (and consumes) remote trigger pressure. */
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
 boolean vr_render_pair_take_reload(long weapon);
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);

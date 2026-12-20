@@ -74,14 +74,14 @@ def generated(fault=None):
     geometry += '\n'.join(function(render, name) for name in
         ['reticle_projection_range', 'reticle_distance_scale', 'vr_render_reticle_place', 'vr_render_reticle_color', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'waypoint_size', 'waypoint_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction',
-         'pair_enabled', 'pair_owned', 'pair_candidate', 'remote_pair_owner', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_pair_take_reload', 'vr_render_shot', 'vr_render_pair_feedback', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_aspect', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
+         'controller_hand_axes', 'pair_enabled', 'pair_owned', 'pair_candidate', 'remote_pair_owner', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_pair_take_reload', 'vr_render_shot', 'vr_render_pair_feedback', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_aspect', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'room_avatar_enabled', 'vr_render_player_crouch',
-         'physical_crouch_lift', 'vr_render_avatar_scale', 'hand_shoulder', 'sample_standing_height', 'tracked_frame_lift', 'controller_floor_delta', 'controller_hand_axes', 'prepare_weapon_camera', 'controller_reload_reset', 'recenter', 'reload_local_point', 'vr_render_reload_well', 'reload_action_anchor', 'vr_render_leg_frame',
+         'physical_crouch_lift', 'vr_render_avatar_scale', 'hand_shoulder', 'sample_standing_height', 'tracked_frame_lift', 'controller_floor_delta', 'controller_gun_axes', 'sidearm_support_point', 'prepare_weapon_camera', 'controller_reload_reset', 'recenter', 'reload_local_point', 'vr_render_reload_well', 'reload_action_anchor', 'vr_render_leg_frame',
          'vr_render_player_reload', 'tracked_magazine_ready', 'vr_render_manual_reload_ready', 'vr_render_defer_auto_reload', 'vr_render_physical_reload', 'vr_render_take_physical_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_stowed', 'vr_render_equipment', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'controller_touch_sweep', 'vr_render_player_touch', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
-    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_other_hand") + "\n" + function(render, "vr_render_muzzle") + "\n" + function(render, "tracked_origin_clear") + "\n" + function(render, "vr_render_primary_ray") + "\n" + function(render, "vr_render_pair_ray") + "\n" + function(render, "vr_render_remote_touch")
+    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_other_hand") + "\n" + function(render, "vr_render_muzzle") + "\n" + function(render, "tracked_origin_clear") + "\n" + function(render, "vr_render_primary_ray") + "\n" + function(render, "vr_render_mount_sidearm") + "\n" + function(render, "sidearm_tip") + "\n" + function(render, "vr_render_pair_ray") + "\n" + function(render, "vr_render_remote_touch")
     geometry += "\n" + function(read("source/render/render_objects.c"), "avatar_scale_pose")
     geometry += "\n" + function(render, "vr_render_readout_size")
     hud = read("source/interface/hud.c")
@@ -264,7 +264,8 @@ def test_focus_negative_control():
      'real weight = stereo.support_weight;\n\tweapon_axis(1, frame->hand[1].aim.orientation, FALSE, rotated);', 'left-pose'),
     ('pose.inc', 'xgpu_openxr_mirrored_draws(FALSE);', '(void)0;', 'reflection'),
     ('pose.inc', 'vr_render_weapon_draw_end();', '(void)0;', 'reflection'),
-    ('pose.inc', 'matrix4x3_multiply(&grip, &inverse, &mount);', 'mount = grip;', 'reflection'),
+    ('pose.inc', 'matrix4x3_multiply(grip, &inverse, &mount);', 'mount = *grip;', 'reflection'),
+    ('pose.inc', '*origin = tip;', '*origin = joint.position;', 'pair-remote'),
 ])
 def test_handedness_negative_control(component, before, after, case):
     files = tuple((name, mutated(text, before, after)) if name == component else (name, text)

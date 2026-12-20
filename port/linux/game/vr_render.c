@@ -169,7 +169,7 @@ static struct
 	long pair_unit, pair_weapon, pair_tick;
 	short pair_slot, pair_hand;
 	real pair_pressure;
-	real_vector3d pair_aim, pair_grip_offset;
+	real_vector3d pair_aim, pair_up, pair_grip_offset;
 	boolean melee_latched;
 	float melee_world[3], melee_relative[3];
 } stereo;
@@ -1205,6 +1205,41 @@ static void controller_hand_axes(struct vr_openxr_hand const *support, int side,
 	}
 }
 
+/* Render and pose publication read the same stabilized firing frame.
+ * Only controller input advances the zoom or support filters. */
+static boolean controller_gun_axes(struct vr_openxr_frame const *frame, struct unit_datum const *unit,
+	int hand, real_vector3d const *body, real_vector3d const *left,
+	real_vector3d *forward, real_vector3d *hand_up, real_vector3d *right)
+{
+	float rotated[3];
+	controller_weapon_forward(frame, rotated);
+	controller_zoom_direction(frame, unit, rotated, FALSE);
+	world_axes(rotated, body, left, global_up3d, forward);
+	weapon_axis(hand, frame->hand[hand].aim.orientation, TRUE, rotated);
+	world_axes(rotated, body, left, global_up3d, hand_up);
+	if (!valid_real_vector3d(forward) || !valid_real_vector3d(hand_up) || normalize3d(forward) <= 0.f)
+		return FALSE;
+	cross_product3d(forward, hand_up, right);
+	if (normalize3d(right) <= 0.f) return FALSE;
+	cross_product3d(right, forward, hand_up);
+	return TRUE;
+}
+
+/* Single-handed animations have no support socket. Cup the weapon hand
+ * without changing wrist rotation or finger tracking. Use the same fit
+ * for the visor and the outgoing avatar, independent of eye draw order. */
+static void sidearm_support_point(real_point3d gun, real_vector3d const *forward,
+	real_vector3d const *up, int hand, real_point3d *palm)
+{
+	real_vector3d delta, side;
+	cross_product3d(up, forward, &side);
+	point_from_line3d(&gun, &side, (hand ? .065f : -.065f) / METRES_PER_WORLD_UNIT, &gun);
+	point_from_line3d(&gun, forward, .045f / METRES_PER_WORLD_UNIT, &gun);
+	point_from_line3d(&gun, up, -.025f / METRES_PER_WORLD_UNIT, &gun);
+	vector_from_points3d(palm, &gun, &delta);
+	point_from_line3d(palm, &delta, stereo.support_weight, palm);
+}
+
 static void prepare_weapon_camera(struct render_camera const *base, struct vr_openxr_frame const *frame)
 {
 	struct unit_datum *unit;
@@ -1247,18 +1282,9 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	world_axes(relative, &body, &left, &up, &translation);
 	translation.k += METRES_PER_WORLD_UNIT * controller_floor_delta(player->unit_index, frame,
 		frame->hand[hand].aim.position[1]);
-	controller_weapon_forward(frame, rotated);
-	controller_zoom_direction(frame, unit, rotated, FALSE);
-	world_axes(rotated, &body, &left, &up, &forward);
-	weapon_axis(hand, frame->hand[hand].aim.orientation, TRUE, rotated);
-	world_axes(rotated, &body, &left, &up, &hand_up);
-	if (!valid_real_vector3d(&translation) || !valid_real_vector3d(&forward) ||
-		!valid_real_vector3d(&hand_up) || normalize3d(&forward) <= 0.f)
+	if (!valid_real_vector3d(&translation) ||
+		!controller_gun_axes(frame, unit, hand, &body, &left, &forward, &hand_up, &right))
 		return;
-	cross_product3d(&forward, &hand_up, &right);
-	if (normalize3d(&right) <= 0.f)
-		return;
-	cross_product3d(&right, &forward, &hand_up);
 	point_from_line3d(&base->position, &translation, 1.f / METRES_PER_WORLD_UNIT, &stereo.scope_hand);
 	offset = weapon_offset();
 	stereo.weapon_camera = *base;
@@ -1313,20 +1339,8 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		world_axes(relative, &body, &left, &up, &translation);
 		point_from_line3d(&origin, &translation, 1.f / METRES_PER_WORLD_UNIT, &origin);
 		origin.z += controller_floor_delta(player->unit_index, frame, support->grip.position[1]);
-		/* Sidearms lack a two-hand animation. Bring the tracked palm to
-		 * the outside of the gun hand, with the same blend as stabilization.
-		 * The controller remains responsible for wrist and finger rotation. */
 		if (stereo.support_sidearm && stereo.support_held)
-		{
-			real_point3d cup = stereo.scope_hand;
-			real_vector3d delta, palm_side;
-			cross_product3d(&stereo.weapon_camera.up, &stereo.weapon_camera.forward, &palm_side);
-			point_from_line3d(&cup, &palm_side, across * .065f / METRES_PER_WORLD_UNIT, &cup);
-			point_from_line3d(&cup, &stereo.weapon_camera.forward, .045f / METRES_PER_WORLD_UNIT, &cup);
-			point_from_line3d(&cup, &stereo.weapon_camera.up, -.025f / METRES_PER_WORLD_UNIT, &cup);
-			vector_from_points3d(&origin, &cup, &delta);
-			point_from_line3d(&origin, &delta, stereo.support_weight, &origin);
-		}
+			sidearm_support_point(stereo.scope_hand, &forward, &hand_up, hand, &origin);
 		controller_hand_axes(support, 1 - hand, stereo.paired && stereo.pair_hand == 1 - hand,
 			&body, &left, &forward, &hand_up);
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
@@ -2989,6 +3003,21 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 	}
 	real_vector3d body = {cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f}, left, up = *global_up3d;
 	cross_product3d(&up, &body, &left);
+	/* Publish the stabilized gun axis when braced. Read the filter without
+	 * advancing it: the existing input tick owns all support state. */
+	boolean braced = stereo.support_held && stereo.support_unit == index &&
+		stereo.support_weapon == pose->weapon && pose->weapon != NONE && !stereo.paired &&
+		stereo.support_hand == main && stereo.support_reference == frame.reference_serial &&
+		frame.hand[main].aim.valid && !(pose->flags & VR_STOWED);
+	real_vector3d gun_forward, gun_up;
+	real_point3d gun;
+	if (braced)
+	{
+		real_vector3d right;
+		if (!controller_gun_axes(&frame, unit, main, &body, &left, &gun_forward, &gun_up, &right))
+			return FALSE;
+		controller_grip_world_position(index, &frame, main, &gun);
+	}
 	for (int j = 0; j < 3; ++j)
 	{
 		int hand = j - 1;
@@ -3010,9 +3039,17 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 			world_axes(axis, &body, &left, &up, &f);
 			world_axes(y, &body, &left, &up, &u);
 		}
+		else if (braced && hand == main)
+		{
+			p = gun;
+			f = gun_forward;
+			u = gun_up;
+		}
 		else
 		{
 			controller_grip_world_position(index, &frame, hand, &p);
+			if (braced && stereo.support_sidearm)
+				sidearm_support_point(gun, &gun_forward, &gun_up, main, &p);
 			controller_hand_axes(&frame.hand[hand], hand, hand == main ? pose->weapon != NONE && !(pose->flags & VR_STOWED) : pose->sidearm != NONE,
 				&body, &left, &f, &u);
 		}
@@ -3262,6 +3299,33 @@ boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real
 	return TRUE;
 }
 
+/* The world model may have a rotated and translated bind root. Use
+ * the same transforms for the rendered sidearm and authoritative shot. */
+void vr_render_mount_sidearm(struct model const *model, real_matrix4x3 const *grip, real_matrix4x3 *nodes)
+{
+	real_matrix4x3 inverse, mount;
+	model_get_node_matrices(model, nodes, NULL, NULL, NULL);
+	matrix4x3_inverse(&nodes[0], &inverse);
+	matrix4x3_multiply(grip, &inverse, &mount);
+	for (short node = 0; node < model->nodes.count; ++node)
+		matrix4x3_multiply(&mount, &nodes[node], &nodes[node]);
+}
+
+static boolean sidearm_tip(long weapon, real_matrix4x3 const *grip, real_point3d *tip)
+{
+	long model_index = weapon_definition_get(weapon_get(weapon)->definition_index)->object.model.index;
+	if (model_index == NONE) return FALSE;
+	struct model const *model = model_definition_get(model_index);
+	real_matrix4x3 nodes[MAXIMUM_NODES_PER_MODEL];
+	struct object_marker markers[2];
+	if (!model || model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes)) return FALSE;
+	vr_render_mount_sidearm(model, grip, nodes);
+	if (model_get_marker_by_name(model_index, "primary trigger", NULL, NULL,
+		(short)model->nodes.count, nodes, FALSE, markers, NUMBEROF(markers)) != 1) return FALSE;
+	*tip = markers[0].matrix.position;
+	return TRUE;
+}
+
 /* Use the same biped-relative grip that positions the visible pistol.
  * The native eye is the fallback and the host always checks cover. */
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
@@ -3269,18 +3333,22 @@ boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_ve
 	if (unit == NONE || vr_render_pair_owner(weapon, aim, NULL) != unit) return FALSE;
 	unit_get_camera_position(unit, origin);
 	if (global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH) return TRUE;
-	real_point3d feet = unit_get(unit)->object.position, grip;
+	real_point3d feet = unit_get(unit)->object.position, tip;
+	real_matrix4x3 joint;
 	if (stereo.paired && stereo.pair_weapon == weapon && stereo.pair_unit == unit)
-		point_from_line3d(&feet, &stereo.pair_grip_offset, 1.f, &grip);
-	else
 	{
-		real_matrix4x3 joint;
-		if (!vr_render_other_hand(network_vr_pose(unit), weapon, feet, 1.f, &joint)) return TRUE;
-		grip = joint.position;
+		real_point3d grip;
+		point_from_line3d(&feet, &stereo.pair_grip_offset, 1.f, &grip);
+		matrix4x3_from_point_and_vectors(&joint, &grip, aim, &stereo.pair_up);
 	}
-	/* Same reach limit as a tracked grenade release. Never spawn a
-	 * projectile through a wall or outside the tracked player's reach. */
-	if (tracked_origin_clear(unit, origin, &grip, 1.25f)) *origin = grip;
+	else if (!vr_render_other_hand(network_vr_pose(unit), weapon, feet, 1.f, &joint)) return TRUE;
+	/* The host derives the barrel from its own tag. Check the reach to
+	 * the hand and the remaining barrel separately so a wall between
+	 * grip and tip cannot be skipped, even on a rolled pistol. */
+	if (!tracked_origin_clear(unit, origin, &joint.position, 1.25f)) return TRUE;
+	*origin = joint.position;
+	if (sidearm_tip(weapon, &joint, &tip) && tracked_origin_clear(unit, origin, &tip, .60f))
+		*origin = tip;
 	return TRUE;
 }
 
@@ -3316,7 +3384,6 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	struct unit_datum *unit;
 	struct vr_openxr_hand *support;
 	real_vector3d forward, left, up = *global_up3d;
-	float rotated[3];
 	boolean consumed = FALSE, switch_down;
 	int offhand = 1 - vr_openxr_weapon_hand();
 	if (local != 0) return FALSE;
@@ -3389,9 +3456,8 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 		goto reset;
 	forward = (real_vector3d){cosine(stereo.body_yaw), sine(stereo.body_yaw), 0.f};
 	cross_product3d(&up, &forward, &left);
-	weapon_axis(offhand, support->aim.orientation, FALSE, rotated);
-	world_axes(rotated, &forward, &left, &up, &stereo.pair_aim);
-	if (!valid_real_vector3d(&stereo.pair_aim) || normalize3d(&stereo.pair_aim) <= 0.f) goto reset;
+	controller_hand_axes(support, offhand, TRUE, &forward, &left, &stereo.pair_aim, &stereo.pair_up);
+	if (!valid_real_vector3d_axes2(&stereo.pair_aim, &stereo.pair_up)) goto reset;
 	real_point3d grip;
 	controller_grip_world_position(index, &frame, offhand, &grip);
 	vector_from_points3d(&unit->object.position, &grip, &stereo.pair_grip_offset);

@@ -179,7 +179,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL paired,pair_armed,pair_release, pair_reload,pair_grip_neutral;
- long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim,pair_grip_offset;
+ long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim,pair_up,pair_grip_offset;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;boolean muzzle_valid;
 	long muzzle_unit, muzzle_weapon, muzzle_tick;
@@ -319,7 +319,8 @@ static real test_eye_z, test_avatar_scale=1.f;
 static real network_coop_avatar_scale(long player){return player==2?test_avatar_scale:1.f;}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,test_eye_z};*forward=(real_vector3d){1,0,0};}
 static int vector_queries;
-static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;if(blocked){hit->plane.n=bounce_plane;hit->point=*p;}return blocked;}
+static int block_segment;
+static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;int stop=blocked||(block_segment&&vector_queries==block_segment);if(stop){hit->plane.n=bounce_plane;hit->point=*p;}return stop;}
 struct object_marker { real_matrix4x3 matrix; };
 static short authored_marker_count;
 static real_point3d authored_marker_position;
@@ -467,6 +468,16 @@ static void negate_vector3d(real_vector3d *v,real_vector3d *out){scale_vector3d(
 static real_matrix4x3 model_node_matrices[3];
 static int sidearm_mirrored;
 static void matrix4x3_multiply(real_matrix4x3 const *,real_matrix4x3 const *,real_matrix4x3 *);
+static void matrix4x3_inverse(real_matrix4x3 const *,real_matrix4x3 *);
+static int barrel_count;
+static short model_get_marker_by_name(long index,char const *name,byte const *permutations,short const *remap,
+ short count,real_matrix4x3 const *nodes,boolean mirror,struct object_marker *out,short capacity){
+ if(!barrel_count||count!=2||strcmp(name,"primary trigger")||capacity!=2)return 0;
+ out->matrix=nodes[0];
+ point_from_line3d(&nodes[0].position,&nodes[0].forward,.056f,&out->matrix.position);
+ point_from_line3d(&out->matrix.position,&nodes[0].up,.024f,&out->matrix.position);
+ return barrel_count;
+}
 static void test_sidearm_bind(real_matrix4x3 *nodes,real_point3d const *p,real_vector3d const *f,real_vector3d const *up){
  real_matrix4x3 origin={1,{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
  real_matrix4x3 root={1,{{{0,1,0},{-1,0,0},{0,0,1},{.25f,0,0}}}};
@@ -556,6 +567,21 @@ static int check_support_pose(int hand)
        "remote wrist roll differs from tracked palm");
  support->grip.orientation[2]=support->grip.orientation[3]=0;
  support->grip.orientation[1]=1.f;
+ /* Co-op uses the stabilized gun axis and cups the appropriate palm. */
+ reload_enabled=TRUE;unit.unit.current_weapon_index=0;unit.unit.weapon_object_indices[0]=88;
+ stereo.support_unit=42;stereo.support_weapon=88;stereo.support_reference=input.reference_serial;
+ stereo.support_held=stereo.support_sidearm=TRUE;stereo.support_hand=hand;stereo.support_weight=1.f;
+ stereo.support_line=(real_vector3d){0,0,-1};
+ CHECK(vr_render_sample(42,&pose),"no braced sidearm sample");
+ real_point3d feet={0};
+ real_point3d cup=avatar_joint(&pose,joint,feet).position,gun=avatar_joint(&pose,hand+1,feet).position;
+ CHECK(fabsf(distance3d(&gun,&cup)*METRES_PER_WORLD_UNIT-.083f)<.006f&&
+   (hand?cup.y>gun.y:cup.y<gun.y),"co-op pistol support palm floated or crossed");
+ stereo.support_sidearm=FALSE;stereo.support_line=(real_vector3d){.6f,0,-.8f};
+ prepare_weapon_camera(&view,&input);
+ CHECK(vr_render_sample(42,&pose)&&fabsf(pose.forward[hand+1][1]/127.f-stereo.weapon_camera.forward.j)<.01f&&
+    fabsf(stereo.weapon_camera.forward.j)>.50f,"peer sees unbraced rifle");
+ controller_support_reset();reload_enabled=FALSE;
  /* A physical half turn swaps world sides, never anatomical sides. */
  input.eye[0].orientation[1]=input.eye[1].orientation[1]=1.f;
  input.eye[0].orientation[3]=input.eye[1].orientation[3]=0.f;
@@ -1473,6 +1499,19 @@ int main(int argc, char **argv)
   real_point3d muzzle;
   sample_pose.offset[1][0]=128;sample_pose.up[1][2]=127;
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==.125f&&aim.j==1.f,"guest grip ray");
+  barrel_count=1;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.y-.056f)<.0001f&&fabsf(muzzle.z-.024f)<.0001f,
+    "host lost guest barrel or bind correction");
+  sample_pose.up[1][2]=0;sample_pose.up[1][0]=127;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.x-.149f)<.0001f&&fabsf(muzzle.z)<.0001f,
+    "rolled remote barrel stayed upright");
+  block_segment=vector_queries+2;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==.125f&&muzzle.y==0&&!global_current_collision_user_depth,
+    "barrel crossed wall beyond clear grip");
+  block_segment=0;
+  barrel_count=2;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==.125f,"ambiguous muzzle picked arbitrarily");
+  barrel_count=1;
   blocked=TRUE;
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==0&&!global_current_collision_user_depth,"guest fired through cover");
   blocked=FALSE;sample_pose.offset[1][0]=900;
@@ -1743,6 +1782,9 @@ int main(int argc, char **argv)
   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.x-.38f/METRES_PER_WORLD_UNIT)<.0001f,"local grip ray");
+  barrel_count=1;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.x-.38f/METRES_PER_WORLD_UNIT-.056f)<.0001f,
+    "local sidearm did not fire from muzzle");
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
    flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
   vr_render_shot(1,90);CHECK(last_haptic_hand==offhand,"sidearm pulsed wrong hand");
