@@ -2182,6 +2182,12 @@ boolean vr_render_weapon_camera(struct render_camera *camera)
 	return TRUE;
 }
 
+/* Comfort depth limits binocular convergence, not what the gun hits. */
+static real reticle_projection_range(real range, real depth)
+{
+	return depth >= 1.f && depth <= 100.f ? MIN(range, depth / METRES_PER_WORLD_UNIT) : range;
+}
+
 static boolean reticle_target(long unit_index, long weapon_index, real depth)
 {
 	real_point3d origin;
@@ -2204,8 +2210,7 @@ static boolean reticle_target(long unit_index, long weapon_index, real depth)
 		director_camera_deterministic(unit_index, &origin, &direction);
 	if (!valid_real_point3d(&origin) || !valid_real_vector3d(&direction) || normalize3d(&direction) <= 0.f)
 		return FALSE;
-	/* A fixed depth is an upper bound. Keep nearer world hits in front. */
-	real range = depth >= 1.f && depth <= 100.f ? depth / METRES_PER_WORLD_UNIT : 100.f;
+	real range = 100.f;
 	scale_vector3d(&direction, range, &ray);
 	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
 	hit = collision_test_vector(_collision_test_for_projectiles_flags, &origin, &ray,
@@ -2228,10 +2233,12 @@ static boolean reticle_target(long unit_index, long weapon_index, real depth)
 		}
 	}
 	if (hit)
-		stereo.reticle_target = collision.point;
-	else
-		point_from_line3d(&origin, &direction, range, &stereo.reticle_target);
-	stereo.reticle_range = distance3d(&origin, &stereo.reticle_target) * METRES_PER_WORLD_UNIT;
+	{
+		if (!valid_real_point3d(&collision.point)) return FALSE;
+		range = distance3d(&origin, &collision.point);
+	}
+	stereo.reticle_range = range * METRES_PER_WORLD_UNIT;
+	point_from_line3d(&origin, &direction, reticle_projection_range(range, depth), &stereo.reticle_target);
 	return valid_real_point3d(&stereo.reticle_target);
 }
 
@@ -3199,8 +3206,6 @@ long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 	return stereo.pair_unit;
 }
 
-/* Use the same biped-relative grip that positions the visible pistol.
- * The native eye is the fallback and the host always checks cover. */
 /* Cache the socket once per stereo pair. A simulation tick can run
  * between frames, so follow the carrier without replaying an old pose. */
 void vr_render_muzzle(long weapon, real_point3d const *point)
@@ -3257,6 +3262,8 @@ boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real
 	return TRUE;
 }
 
+/* Use the same biped-relative grip that positions the visible pistol.
+ * The native eye is the fallback and the host always checks cover. */
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
 {
 	if (unit == NONE || vr_render_pair_owner(weapon, aim, NULL) != unit) return FALSE;

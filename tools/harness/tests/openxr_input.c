@@ -1940,6 +1940,10 @@ int main(int argc, char **argv)
    struct render_camera view={0};struct render_frustum lens={-12};
    view.window_bounds.x1=640;view.window_bounds.y1=480;
    stereo.active=TRUE;stereo.eye=0;unit.unit.player_index=1;unit.object.parent_object_index=NONE;
+   CHECK(reticle_projection_range(10.f,0.f)==10.f&&
+    reticle_projection_range(.1f,4.f)==.1f&&
+    fabsf(reticle_projection_range(10.f,4.f)*METRES_PER_WORLD_UNIT-4.f)<.0001f,
+    "fixed depth must cap projection only and respect nearer cover");
    CHECK(reticle_distance_scale(.25f)>reticle_distance_scale(1.f)&&
     reticle_distance_scale(1.f)>reticle_distance_scale(2.f)&&
     reticle_distance_scale(2.f)>reticle_distance_scale(20.f)&&
