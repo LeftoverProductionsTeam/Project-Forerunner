@@ -41,6 +41,7 @@ struct map_report
 	/* halo_map_families.h's family: 0 the Xbox's, 1 Custom Edition, 2
 	HaloMD, 3 Halo PC retail */
 	int family;
+	int stubbs; /* loaded game identity, independent of the cache family */
 	char file[MAP_REPORT_FILE_SIZE];
 	unsigned int size_low;
 	unsigned int size_high;

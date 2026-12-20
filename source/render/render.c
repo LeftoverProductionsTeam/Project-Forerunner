@@ -60,6 +60,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "stubbs_looks.h"
 #include "cseries/errors.h"
 #include "render.h"
 #include "render_cameras_internal.h"
@@ -980,26 +981,65 @@ static void render_player_frame(
 			match_assert("c:\\halo\\SOURCE\\render\\render.c", 227, window->render_camera.viewport_bounds.x1==RASTERIZER_TARGET_RENDER_PRIMARY_WIDTH);
 			match_assert("c:\\halo\\SOURCE\\render\\render.c", 228, window->render_camera.viewport_bounds.y1==RASTERIZER_TARGET_RENDER_PRIMARY_HEIGHT);
 
-			render_camera_mirror(camera, &mirror, &mirror_camera);
-			render_camera_build_frustum(
-				&mirror_camera,
-				&frustum_bounds,
-				&mirror_frustum,
-				TRUE);
+			/* port: a Stubbs TV's screen (structure_visibility.c): the
+			video camera's view is drawn into the same target, from the
+			camera's own cluster, and the window is drawn as one with no
+			mirror; its shader shows the view (stubbs_looks.c) */
+			if (mirror.stubbs_video)
+			{
+				long saved_leaf_index = render.leaf_index;
+				boolean saved_visible_sky_model = render.visible_sky_model;
+				short saved_visible_sky_index = render.visible_sky_index;
 
-			rasterizer_profile_enable(FALSE);
-			render.cluster_index = mirror.cluster_index;
-			render_window(
-				NONE,
-				&mirror_camera,
-				&mirror_frustum,
-				&mirror_camera,
-				&mirror_frustum,
-				_render_target_secondary,
-				FALSE);
-			render.cluster_index = saved_cluster_index;
-			rasterizer_profile_enable(TRUE);
-			has_mirror = TRUE;
+				mirror_camera = *camera;
+				stubbs_looks_video_camera(&mirror_camera);
+				render_camera_build_frustum(
+					&mirror_camera,
+					&frustum_bounds,
+					&mirror_frustum,
+					TRUE);
+				structure_visibility_find_camera(render_structure_bsp(), &mirror_camera, NONE);
+				if (render.cluster_index != NONE)
+				{
+					rasterizer_profile_enable(FALSE);
+					render_window(
+						NONE,
+						&mirror_camera,
+						&mirror_frustum,
+						&mirror_camera,
+						&mirror_frustum,
+						_render_target_secondary,
+						FALSE);
+					rasterizer_profile_enable(TRUE);
+				}
+				render.leaf_index = saved_leaf_index;
+				render.cluster_index = saved_cluster_index;
+				render.visible_sky_model = saved_visible_sky_model;
+				render.visible_sky_index = saved_visible_sky_index;
+			}
+			else
+			{
+				render_camera_mirror(camera, &mirror, &mirror_camera);
+				render_camera_build_frustum(
+					&mirror_camera,
+					&frustum_bounds,
+					&mirror_frustum,
+					TRUE);
+
+				rasterizer_profile_enable(FALSE);
+				render.cluster_index = mirror.cluster_index;
+				render_window(
+					NONE,
+					&mirror_camera,
+					&mirror_frustum,
+					&mirror_camera,
+					&mirror_frustum,
+					_render_target_secondary,
+					FALSE);
+				render.cluster_index = saved_cluster_index;
+				rasterizer_profile_enable(TRUE);
+				has_mirror = TRUE;
+			}
 		}
 	}
 

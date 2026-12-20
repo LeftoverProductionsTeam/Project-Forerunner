@@ -27,9 +27,12 @@ packs never take these paths.
 #include "physics/collision_model_definitions.h"
 #include "scenario/scenario_definitions.h"
 #include "units/unit_definitions.h"
+#include "ai/actor_definitions.h"
+#include "models/model_animation_definitions.h"
 #include "stubbs_mode.h"
 #include "stubbs_engine.h" /* (its special attacks, before the rewrite) */
 #include "stubbs_possession.h" /* (its possession seat, before the rewrite) */
+#include "stubbs_player.h" /* (its HUD's shown special attacks) */
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -119,11 +122,65 @@ static struct
 	{ 0x2C0, 0x324, 0x08 },
 };
 
+/* an actor variant: Stubbs's is 0x4C bytes longer than Halo's. Up to its
+major upgrade it is Halo's; then it has 0x64 bytes of its own (two more
+actor variant references, at 0x34 and 0x70, and two reals at 0x44) where
+Halo has 0x18 unused, and from its movement switching on it is Halo's again,
+0x4C bytes on: its weapon at 0xB0 (Halo's 0x64), its equipment at 0x20C
+(Halo's 0x1C0). So found in all 148 actor variants of the twelve levels
+(Sigmmma's reclaimer, GPL-3.0, reads Stubbs's as Halo's) */
+enum
+{
+	HALO_ACTOR_VARIANT_SIZE = 0x238,
+	STUBBS_ACTOR_VARIANT_SIZE = 0x284,
+	ACTOR_VARIANT_STUBBS_OWN_OFFSET = 0x34,
+	HALO_ACTOR_VARIANT_MOVEMENT_OFFSET = 0x4C,
+	STUBBS_ACTOR_VARIANT_MOVEMENT_OFFSET = 0x98,
+};
+typedef char stubbs_actor_variant_size_assert[
+	sizeof(struct actor_variant_definition) == HALO_ACTOR_VARIANT_SIZE &&
+	offsetof(struct actor_variant_definition, movement_switching) == HALO_ACTOR_VARIANT_MOVEMENT_OFFSET &&
+	STUBBS_ACTOR_VARIANT_SIZE - STUBBS_ACTOR_VARIANT_MOVEMENT_OFFSET ==
+		HALO_ACTOR_VARIANT_SIZE - HALO_ACTOR_VARIANT_MOVEMENT_OFFSET ? 1 : -1];
+
+enum
+{
+	STUBBS_ACTOR_VARIANT_WEAPON_OFFSET = 0xB0,
+};
+
+/* FALSE (left as it is) unless Stubbs's weapon reference is where his
+layout has it: a weap reference, or none */
+static boolean stubbs_actor_variant_convert(unsigned char *definition)
+{
+	unsigned long group;
+	long index;
+
+	memcpy(&group, definition + STUBBS_ACTOR_VARIANT_WEAPON_OFFSET, 4);
+	memcpy(&index, definition + STUBBS_ACTOR_VARIANT_WEAPON_OFFSET + 0x0C, 4);
+	if (group != 'weap' && index != NONE)
+		return FALSE;
+	memmove(definition + HALO_ACTOR_VARIANT_MOVEMENT_OFFSET, definition + STUBBS_ACTOR_VARIANT_MOVEMENT_OFFSET,
+		HALO_ACTOR_VARIANT_SIZE - HALO_ACTOR_VARIANT_MOVEMENT_OFFSET);
+	memset(definition + ACTOR_VARIANT_STUBBS_OWN_OFFSET, 0,
+		HALO_ACTOR_VARIANT_MOVEMENT_OFFSET - ACTOR_VARIANT_STUBBS_OWN_OFFSET);
+	return TRUE;
+}
+
 /* the tags being converted (stubbs_mode_convert_tags) */
 static unsigned char *stubbs_tags_base;
 static unsigned long stubbs_tags_size;
 
-static unsigned char *stubbs_host(unsigned char *base, unsigned long size, unsigned long address,
+/* the tag header and the tag index (offsets into the tags, end past the
+last byte), which no tag's data may overlap: a map that has a tag there
+would have the conversion rewrite its index under it */
+enum
+{
+	STUBBS_TAG_HEADER_SIZE = 0x24,
+};
+static unsigned long stubbs_tags_index_start;
+static unsigned long stubbs_tags_index_end;
+
+static unsigned char *stubbs_tags_at(unsigned char *base, unsigned long size, unsigned long address,
 	unsigned long length)
 {
 	unsigned long offset = address - STUBBS_XBOX_TAG_CACHE_BASE;
@@ -131,6 +188,28 @@ static unsigned char *stubbs_host(unsigned char *base, unsigned long size, unsig
 	if (address < STUBBS_XBOX_TAG_CACHE_BASE || offset > size || length > size - offset)
 		return NULL;
 	return base + offset;
+}
+
+/* the tag index's count elements, at instances */
+static unsigned char *stubbs_index(unsigned char *base, unsigned long size, unsigned long instances,
+	unsigned long count)
+{
+	return stubbs_tags_at(base, size, instances, count * 0x20);
+}
+
+/* a tag's data: in the tags, and clear of their header and index */
+static unsigned char *stubbs_host(unsigned char *base, unsigned long size, unsigned long address,
+	unsigned long length)
+{
+	unsigned char *host = stubbs_tags_at(base, size, address, length);
+	unsigned long offset = address - STUBBS_XBOX_TAG_CACHE_BASE;
+
+	if (!host || offset < STUBBS_TAG_HEADER_SIZE ||
+		(offset < stubbs_tags_index_end && offset + length > stubbs_tags_index_start))
+	{
+		return NULL;
+	}
+	return host;
 }
 
 /* Stubbs's unit's melee: a block of his own at 0x330 (reclaimer reads it as
@@ -244,6 +323,12 @@ enum
 	HALO_ANIMATION_SIZE = 0xB4,
 	STUBBS_ANIMATION_SIZE = 0xBC,
 	STUBBS_ANIMATION_INSERT_OFFSET = 0x38,
+	/* Halo's loop frame (a short at 0x2E) is, in Stubbs's, the number of
+	the animation's permutation, the N of its name's "&N" (every one of
+	a10's 793 animations: it is 0 on all the others, airborne ones too).
+	As a loop frame it made those loop and never end, a punch striking
+	on every lap; Stubbs's animations loop as Halo's with none */
+	HALO_ANIMATION_LOOP_FRAME_OFFSET = 0x2E,
 	/* a unit seat's weapons (0xBC, as Halo's): Halo's animations block (of
 	animation indices) is, in Stubbs, a block of 0x1C-byte sets, each with
 	such a block at 0x10 (reclaimer: animations_extended). The first set's
@@ -251,6 +336,12 @@ enum
 	ANIMATION_UNIT_SEAT_WEAPONS_OFFSET = 0x58,
 	ANIMATION_UNIT_WEAPON_SIZE = 0xBC,
 	ANIMATION_UNIT_WEAPON_ANIMATIONS_OFFSET = 0x98,
+	/* and its aiming screen (0x18 bytes: yaw and pitch per frame, frame
+	counts): Halo's at 0x60 with 0x20 unused after it, Stubbs's after the
+	0x20 at 0x80 (reclaimer: the weapon's pad, then right_yaw_per_frame) */
+	HALO_ANIMATION_UNIT_WEAPON_AIMING_OFFSET = 0x60,
+	STUBBS_ANIMATION_UNIT_WEAPON_AIMING_OFFSET = 0x80,
+	ANIMATION_UNIT_WEAPON_AIMING_SIZE = 0x18,
 	STUBBS_ANIMATION_SET_SIZE = 0x1C,
 	STUBBS_ANIMATION_SET_ANIMATIONS_OFFSET = 0x10,
 	STUBBS_ANIMATION_INSERT_SIZE = 0x08,
@@ -266,11 +357,75 @@ enum
 	TAG_DATA_SIZE_OFFSET = 0x00,
 	TAG_DATA_FILE_OFFSET_OFFSET = 0x08,
 	TAG_DATA_ADDRESS_OFFSET = 0x0C,
+	/* (the most frame data read for one map: a map file holds far less. A
+	sum past it is no map's, and its frame data is not read; the cap keeps
+	the sum from wrapping 32 bits, as sizes near 2 GB each would) */
+	MAXIMUM_STUBBS_ANIMATION_DATA = 0x10000000,
 };
 
 static void *stubbs_animation_data;
 static unsigned long stubbs_animation_data_bytes;
 static boolean (*stubbs_file_read)(long offset, long size, void *buffer);
+
+/* An animation can share another one's frame data (the same frames under
+two names, or in another graph): Halo's unused translation words (Halo's
+layout, 0x64 and 0x68) hold the owning graph's tag handle and the owner's
+index in it, -1 when the animation has data of its own. A sharing
+animation's file offset is not one (a small number the game never reads),
+so its data is the owner's, and its own frame size, flags and compressed
+offset read it. Halo's maps hold 0 there, but this is only ever Stubbs's
+(stubbs_mode_convert_tags) */
+enum
+{
+	ANIMATION_SHARED_GRAPH_OFFSET = 0x64,
+	ANIMATION_SHARED_INDEX_OFFSET = 0x68,
+	MAXIMUM_SHARED_ANIMATION_DEPTH = 4,
+};
+
+static unsigned long stubbs_tags_instances;
+static unsigned long stubbs_tags_count;
+
+static boolean stubbs_animation_shares_data(unsigned char *animation)
+{
+	short index;
+
+	memcpy(&index, animation + ANIMATION_SHARED_INDEX_OFFSET, 2);
+	return index != -1;
+}
+
+/* the animation whose data a sharing one reads (NULL: none the tags have) */
+static unsigned char *stubbs_animation_data_owner(unsigned char *animation)
+{
+	int depth;
+
+	for (depth = 0; depth < MAXIMUM_SHARED_ANIMATION_DEPTH && stubbs_animation_shares_data(animation); depth++)
+	{
+		unsigned long handle, group, address, animation_count, animations_address;
+		short index;
+		unsigned char *instance, *graph, *animations;
+
+		memcpy(&handle, animation + ANIMATION_SHARED_GRAPH_OFFSET, 4);
+		memcpy(&index, animation + ANIMATION_SHARED_INDEX_OFFSET, 2);
+		instance = stubbs_index(stubbs_tags_base, stubbs_tags_size, stubbs_tags_instances, stubbs_tags_count);
+		if (!instance || index < 0 || (handle & 0xFFFF) >= stubbs_tags_count)
+			return NULL;
+		instance += (handle & 0xFFFF) * 0x20;
+		memcpy(&group, instance, 4);
+		memcpy(&address, instance + 0x14, 4);
+		if (group != 'antr' || !(graph = stubbs_host(stubbs_tags_base, stubbs_tags_size, address, 0x80)))
+			return NULL;
+		memcpy(&animation_count, graph + ANIMATION_GRAPH_ANIMATIONS_OFFSET, 4);
+		memcpy(&animations_address, graph + ANIMATION_GRAPH_ANIMATIONS_OFFSET + 4, 4);
+		if ((unsigned long)index >= animation_count || animation_count > 0x1000 ||
+			!(animations = stubbs_host(stubbs_tags_base, stubbs_tags_size, animations_address,
+				animation_count * HALO_ANIMATION_SIZE)))
+		{
+			return NULL;
+		}
+		animation = animations + index * HALO_ANIMATION_SIZE;
+	}
+	return stubbs_animation_shares_data(animation) ? NULL : animation;
+}
 
 static unsigned long stubbs_animation_data_size(unsigned char *animation)
 {
@@ -278,7 +433,54 @@ static unsigned long stubbs_animation_data_size(unsigned char *animation)
 
 	memcpy(&data_size, animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_SIZE_OFFSET, 4);
 	memcpy(&address, animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_ADDRESS_OFFSET, 4);
-	return data_size > 0 && !address ? (unsigned long)data_size : 0;
+	return data_size > 0 && !address && !stubbs_animation_shares_data(animation) ? (unsigned long)data_size : 0;
+}
+
+/* a sharing animation reads its owner's data (after the owners' are read);
+one whose owner the tags don't have, or whose owner's data wasn't read,
+plays no data, as the Xbox's game does (its size made 0: data with a size
+and no address would refuse the map, tag_validate.c) */
+static unsigned long stubbs_animation_data_share(unsigned char *animation, unsigned char *into)
+{
+	unsigned char *owner;
+	long data_size, owner_size = 0;
+	unsigned long address = 0;
+
+	(void)into;
+	memcpy(&data_size, animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_SIZE_OFFSET, 4);
+	if (data_size <= 0 || !stubbs_animation_shares_data(animation))
+		return 0;
+	if ((owner = stubbs_animation_data_owner(animation)) != NULL)
+	{
+		memcpy(&owner_size, owner + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_SIZE_OFFSET, 4);
+		memcpy(&address, owner + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_ADDRESS_OFFSET, 4);
+	}
+	if (!address || owner_size < data_size)
+	{
+		long none = 0;
+
+		memcpy(animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_SIZE_OFFSET, &none, 4);
+		memcpy(animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_ADDRESS_OFFSET, &none, 4);
+		return 0;
+	}
+	memcpy(animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_ADDRESS_OFFSET, &address, 4);
+	return 1;
+}
+
+/* a sharing animation still with a size and no data, its size made 0 as
+stubbs_animation_data_share does: 1 if it was. (Tags that overlap each
+other can have a later rewrite land on an animation already shared) */
+static unsigned long stubbs_animation_data_unshared_clear(unsigned char *animation, unsigned char *into)
+{
+	long data_size, address, none = 0;
+
+	(void)into;
+	memcpy(&data_size, animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_SIZE_OFFSET, 4);
+	memcpy(&address, animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_ADDRESS_OFFSET, 4);
+	if (data_size <= 0 || address || !stubbs_animation_shares_data(animation))
+		return 0;
+	memcpy(animation + HALO_ANIMATION_DATA_OFFSET + TAG_DATA_SIZE_OFFSET, &none, 4);
+	return 1;
 }
 
 static unsigned long stubbs_animation_data_read(unsigned char *animation, unsigned char *into)
@@ -300,7 +502,155 @@ static unsigned long stubbs_animation_data_read(unsigned char *animation, unsign
 static void stubbs_weapon_class_animations_order(unsigned char *base, unsigned long size, unsigned char *block,
 	unsigned char *sets, unsigned long set_count);
 
-static long stubbs_animation_convert(unsigned char *base, unsigned long size, unsigned long address)
+/* an animation graph's sounds: Stubbs's may name an effect instead of a
+sound (390 in the twelve levels: footsteps' dust, the zombies' gore), which
+Halo's graphs never do. Each one's effect is kept in the element's unused
+long and its reference made none, so the graph is Halo's; the unit plays the
+effect where Halo would play the sound (stubbs_engine_animation_effect). The
+others' unused long is made none */
+enum
+{
+	ANIMATION_GRAPH_SOUND_REFERENCES_OFFSET = 0x54,
+	ANIMATION_GRAPH_SOUND_REFERENCE_SIZE = 0x14,
+	ANIMATION_GRAPH_SOUND_REFERENCE_EFFECT_OFFSET = 0x10,
+};
+typedef char stubbs_animation_sound_references_offset_assert[
+	offsetof(struct animation_graph, sound_references) == ANIMATION_GRAPH_SOUND_REFERENCES_OFFSET ? 1 : -1];
+
+static boolean stubbs_tag_is(unsigned char *base, unsigned long size, long handle, unsigned long group)
+{
+	unsigned char *instance;
+	unsigned long instance_group;
+	long instance_handle;
+
+	if (handle == NONE || (unsigned long)(handle & 0xFFFF) >= stubbs_tags_count)
+		return FALSE;
+	instance = stubbs_tags_at(base, size, stubbs_tags_instances + (unsigned long)(handle & 0xFFFF) * 0x20, 0x20);
+	if (!instance)
+		return FALSE;
+	memcpy(&instance_group, instance, 4);
+	memcpy(&instance_handle, instance + 0x0C, 4);
+	return instance_group == group && instance_handle == handle;
+}
+
+static long stubbs_animation_effects_convert(unsigned char *base, unsigned long size, unsigned char *graph)
+{
+	unsigned long count, address, index;
+	unsigned char *references;
+	long effects = 0;
+
+	memcpy(&count, graph + ANIMATION_GRAPH_SOUND_REFERENCES_OFFSET, 4);
+	memcpy(&address, graph + ANIMATION_GRAPH_SOUND_REFERENCES_OFFSET + 4, 4);
+	references = count && count <= 0x1000 ?
+		stubbs_host(base, size, address, count * ANIMATION_GRAPH_SOUND_REFERENCE_SIZE) : NULL;
+	for (index = 0; references && index < count; index++)
+	{
+		unsigned char *reference = references + index * ANIMATION_GRAPH_SOUND_REFERENCE_SIZE;
+		unsigned long group;
+		long handle, effect = NONE;
+
+		memcpy(&group, reference, 4);
+		memcpy(&handle, reference + 0x0C, 4);
+		if (group == 'effe' && stubbs_tag_is(base, size, handle, 'effe'))
+		{
+			unsigned long sound_group = 'snd!';
+			long none = NONE;
+
+			effect = handle;
+			memcpy(reference, &sound_group, 4);
+			memcpy(reference + 0x0C, &none, 4);
+			effects++;
+		}
+		memcpy(reference + ANIMATION_GRAPH_SOUND_REFERENCE_EFFECT_OFFSET, &effect, 4);
+	}
+	return effects;
+}
+
+static long stubbs_animation_effects;
+
+/* an animation graph's unit damage animations: Halo's are 4 types (soft
+ping, hard ping, soft kill, hard kill) of 4 directions of 11 parts, 176;
+Stubbs's 6 types, 264: soft ping, hard ping, then two of his own (a melee
+ping, "m-ping", and one no graph fills), then the soft and hard kills. So
+read from the names of a10's. Halo's four are taken from Stubbs's places */
+enum
+{
+	HALO_UNIT_DAMAGE_ANIMATION_COUNT = 176,
+	STUBBS_UNIT_DAMAGE_ANIMATION_COUNT = 264,
+	UNIT_DAMAGE_ANIMATIONS_PER_TYPE = 44,
+	ANIMATION_GRAPH_UNIT_DAMAGE_ANIMATIONS_OFFSET = 0x3C,
+};
+typedef char stubbs_unit_damage_animations_assert[
+	offsetof(struct animation_graph, unit_damage_animations) == ANIMATION_GRAPH_UNIT_DAMAGE_ANIMATIONS_OFFSET &&
+	HALO_UNIT_DAMAGE_ANIMATION_COUNT == 4 * UNIT_DAMAGE_ANIMATIONS_PER_TYPE &&
+	STUBBS_UNIT_DAMAGE_ANIMATION_COUNT == 6 * UNIT_DAMAGE_ANIMATIONS_PER_TYPE ? 1 : -1];
+
+static long stubbs_unit_damage_animations_convert(unsigned char *base, unsigned long size, unsigned char *graph)
+{
+	static unsigned char const stubbs_types[4] = { 0, 1, 4, 5 };
+	unsigned long count, address, index;
+	unsigned char *list;
+
+	memcpy(&count, graph + ANIMATION_GRAPH_UNIT_DAMAGE_ANIMATIONS_OFFSET, 4);
+	memcpy(&address, graph + ANIMATION_GRAPH_UNIT_DAMAGE_ANIMATIONS_OFFSET + 4, 4);
+	if (count != STUBBS_UNIT_DAMAGE_ANIMATION_COUNT ||
+		(list = stubbs_host(base, size, address, count * 2)) == NULL)
+	{
+		return 0;
+	}
+	/* (each Halo entry from one at or past its own place: in place, in order) */
+	for (index = 0; index < HALO_UNIT_DAMAGE_ANIMATION_COUNT; index++)
+		memmove(list + index * 2, list + (stubbs_types[index / UNIT_DAMAGE_ANIMATIONS_PER_TYPE] *
+			UNIT_DAMAGE_ANIMATIONS_PER_TYPE + index % UNIT_DAMAGE_ANIMATIONS_PER_TYPE) * 2, 2);
+	count = HALO_UNIT_DAMAGE_ANIMATION_COUNT;
+	memcpy(graph + ANIMATION_GRAPH_UNIT_DAMAGE_ANIMATIONS_OFFSET, &count, 4);
+	return 1;
+}
+
+static long stubbs_unit_damage_animations;
+
+/* a unit seat's paired actions: Stubbs's animation unit seats (0x80 bytes)
+have a block at 0x64 that Halo's (0x64 bytes) lack, the moves two units
+play together (his finishing moves and stealth kills, the limb tears, the
+possession's), each element naming its pair and its part in it. Its block
+is kept here as the seats are rewritten (its elements stay where the tags
+have them), for each graph's seat that has one */
+enum
+{
+	STUBBS_ANIMATION_UNIT_SEAT_PAIRS_OFFSET = 0x64,
+	MAXIMUM_STUBBS_SEAT_PAIRS_KEPT = 1024,
+};
+
+static struct
+{
+	long graph_index;
+	short seat_index;
+	unsigned long count;
+	unsigned long address;
+} stubbs_seat_pairs[MAXIMUM_STUBBS_SEAT_PAIRS_KEPT];
+static long stubbs_seat_pair_count;
+
+boolean stubbs_mode_animation_seat_pairs(
+	long graph_index,
+	short seat_index,
+	unsigned long *count,
+	unsigned long *address)
+{
+	long index;
+
+	for (index = 0; index < stubbs_seat_pair_count; index++)
+	{
+		if (stubbs_seat_pairs[index].graph_index == graph_index && stubbs_seat_pairs[index].seat_index == seat_index)
+		{
+			*count = stubbs_seat_pairs[index].count;
+			*address = stubbs_seat_pairs[index].address;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static long stubbs_animation_convert(unsigned char *base, unsigned long size, unsigned long address, long graph_index)
 {
 	unsigned char *graph = stubbs_host(base, size, address, 0x80);
 	unsigned char *seats;
@@ -308,6 +658,8 @@ static long stubbs_animation_convert(unsigned char *base, unsigned long size, un
 
 	if (!graph)
 		return 0;
+	stubbs_animation_effects += stubbs_animation_effects_convert(base, size, graph);
+	stubbs_unit_damage_animations += stubbs_unit_damage_animations_convert(base, size, graph);
 	memcpy(&count, graph + ANIMATION_GRAPH_UNITS_OFFSET, 4);
 	memcpy(&seats_address, graph + ANIMATION_GRAPH_UNITS_OFFSET + 4, 4);
 	{
@@ -327,6 +679,7 @@ static long stubbs_animation_convert(unsigned char *base, unsigned long size, un
 			memmove(to + STUBBS_ANIMATION_INSERT_OFFSET,
 				from + STUBBS_ANIMATION_INSERT_OFFSET + STUBBS_ANIMATION_INSERT_SIZE,
 				HALO_ANIMATION_SIZE - STUBBS_ANIMATION_INSERT_OFFSET);
+			memset(to + HALO_ANIMATION_LOOP_FRAME_OFFSET, 0, 2);
 		}
 	}
 	if (!count || count > 0x1000)
@@ -334,6 +687,21 @@ static long stubbs_animation_convert(unsigned char *base, unsigned long size, un
 	seats = stubbs_host(base, size, seats_address, count * STUBBS_ANIMATION_UNIT_SEAT_SIZE);
 	if (!seats)
 		return 0;
+	/* (each seat's paired actions kept before the seat is rewritten) */
+	for (index = 0; index < count && stubbs_seat_pair_count < MAXIMUM_STUBBS_SEAT_PAIRS_KEPT; index++)
+	{
+		unsigned char const *seat = seats + index * STUBBS_ANIMATION_UNIT_SEAT_SIZE;
+		unsigned long pair_count, pairs_address;
+
+		memcpy(&pair_count, seat + STUBBS_ANIMATION_UNIT_SEAT_PAIRS_OFFSET, 4);
+		memcpy(&pairs_address, seat + STUBBS_ANIMATION_UNIT_SEAT_PAIRS_OFFSET + 4, 4);
+		if (!pair_count || index > 0x7FFF)
+			continue;
+		stubbs_seat_pairs[stubbs_seat_pair_count].graph_index = graph_index;
+		stubbs_seat_pairs[stubbs_seat_pair_count].seat_index = (short)index;
+		stubbs_seat_pairs[stubbs_seat_pair_count].count = pair_count;
+		stubbs_seat_pairs[stubbs_seat_pair_count++].address = pairs_address;
+	}
 	for (index = 0; index < count; index++)
 		memmove(seats + index * HALO_ANIMATION_UNIT_SEAT_SIZE, seats + index * STUBBS_ANIMATION_UNIT_SEAT_SIZE,
 			HALO_ANIMATION_UNIT_SEAT_SIZE);
@@ -349,17 +717,25 @@ static long stubbs_animation_convert(unsigned char *base, unsigned long size, un
 			stubbs_host(base, size, weapons_address, weapon_count * ANIMATION_UNIT_WEAPON_SIZE) : NULL;
 		for (weapon_index = 0; weapons && weapon_index < weapon_count; weapon_index++)
 		{
-			unsigned char *block = weapons + weapon_index * ANIMATION_UNIT_WEAPON_SIZE +
-				ANIMATION_UNIT_WEAPON_ANIMATIONS_OFFSET;
+			unsigned char *weapon = weapons + weapon_index * ANIMATION_UNIT_WEAPON_SIZE;
+			unsigned char *block = weapon + ANIMATION_UNIT_WEAPON_ANIMATIONS_OFFSET;
 			unsigned long set_count, sets_address;
 			unsigned char *first_set;
+
+			/* (its aiming screen where Halo reads it, Halo's unused bytes
+			after it cleared) */
+			memmove(weapon + HALO_ANIMATION_UNIT_WEAPON_AIMING_OFFSET, weapon + STUBBS_ANIMATION_UNIT_WEAPON_AIMING_OFFSET,
+				ANIMATION_UNIT_WEAPON_AIMING_SIZE);
+			memset(weapon + HALO_ANIMATION_UNIT_WEAPON_AIMING_OFFSET + ANIMATION_UNIT_WEAPON_AIMING_SIZE, 0,
+				ANIMATION_UNIT_WEAPON_ANIMATIONS_OFFSET - HALO_ANIMATION_UNIT_WEAPON_AIMING_OFFSET -
+				ANIMATION_UNIT_WEAPON_AIMING_SIZE);
 
 			memcpy(&set_count, block, 4);
 			memcpy(&sets_address, block + 4, 4);
 			first_set = set_count ? stubbs_host(base, size, sets_address, STUBBS_ANIMATION_SET_SIZE) : NULL;
 			if (first_set)
 			{
-				memcpy(block, first_set + STUBBS_ANIMATION_SET_ANIMATIONS_OFFSET, 12);
+				memmove(block, first_set + STUBBS_ANIMATION_SET_ANIMATIONS_OFFSET, 12);
 				stubbs_weapon_class_animations_order(base, size, block,
 					set_count < 0x100 ? stubbs_host(base, size, sets_address, set_count * STUBBS_ANIMATION_SET_SIZE) : NULL,
 					set_count);
@@ -371,9 +747,11 @@ static long stubbs_animation_convert(unsigned char *base, unsigned long size, un
 	return 1;
 }
 
-/* a weapon class's animations in Halo's order. Stubbs's classes have 69
-of their own order, one set of them for each way of moving (the sets, in
-order: standing, forward, back, left, right, then the four diagonals),
+/* a weapon class's animations in Halo's order. Stubbs's classes have up to 69
+of their own order (some fewer, the same order cut short: the vehicles'
+seats 67, the zombies' maimed seat 68, the head 61), one set of them for
+each way of moving (the sets, in order: standing, forward, back, left,
+right, then the four diagonals),
 where Halo has one list of 55 with a slot for each direction. Their order is
 read from the names of a10's classes ("stand unarmed idle", "... move b",
 "... melee s-l"); slots Halo has and Stubbs doesn't are left empty, which
@@ -383,6 +761,7 @@ attack-n, whistle and more) have no slot in Halo's list yet. */
 enum
 {
 	STUBBS_WEAPON_CLASS_ANIMATION_COUNT = 69,
+	STUBBS_WEAPON_CLASS_ANIMATION_COUNT_FEWEST = 61,
 	HALO_WEAPON_CLASS_ANIMATION_COUNT = 55,
 	STUBBS_SET_STANDING = 0,
 	STUBBS_SET_FORWARD,
@@ -408,6 +787,7 @@ static struct
 	{ 7, STUBBS_SET_RIGHT, 20 },
 	{ 8, STUBBS_SET_FORWARD, 3 }, /* moving, by direction */
 	{ 12, STUBBS_SET_FORWARD, 13 }, /* sliding front: his sprint (Halo never slides on its own: stubbs_player.c) */
+	{ 19, STUBBS_SET_STANDING, 5 }, /* land mine (Halo never plays it): stunned, a human knocked out (stubbs_horde.c) */
 	/* (his special attacks and the rest of his own moves, in slots Halo's
 	bipeds have but never play on their own, where unit_animation_start_action
 	and the throw can play them: stubbs_engine.c) */
@@ -419,6 +799,9 @@ static struct
 	{ 33, STUBBS_SET_STANDING, 67 }, /* signal attack: whistle */
 	{ 34, STUBBS_SET_STANDING, 68 }, /* warn: wave */
 	{ 46, STUBBS_SET_STANDING, 46 }, /* melee continuous: attack-0, flatulence */
+	{ 52, STUBBS_SET_STANDING, 39 }, /* unused11: his combo's second blow (stubbs_player.c) */
+	{ 53, STUBBS_SET_STANDING, 40 }, /* unused12: his combo's third blow */
+	{ 54, STUBBS_SET_STANDING, 60 }, /* unused13: regrow-3, his head grown back (stubbs_engine.c) */
 	{ 9, STUBBS_SET_BACK, 3 },
 	{ 10, STUBBS_SET_LEFT, 3 },
 	{ 11, STUBBS_SET_RIGHT, 3 },
@@ -449,7 +832,7 @@ static void stubbs_weapon_class_animations_order(unsigned char *base, unsigned l
 	memcpy(&count, block, 4);
 	memcpy(&address, block + 4, 4);
 	/* (only Stubbs's own order: anything else is left as it is) */
-	if (!sets || count != STUBBS_WEAPON_CLASS_ANIMATION_COUNT)
+	if (!sets || count < STUBBS_WEAPON_CLASS_ANIMATION_COUNT_FEWEST || count > STUBBS_WEAPON_CLASS_ANIMATION_COUNT)
 		return;
 	list = stubbs_host(base, size, address, count * 2);
 	if (!list)
@@ -463,14 +846,19 @@ static void stubbs_weapon_class_animations_order(unsigned char *base, unsigned l
 		{
 			memcpy(&set_animation_count, sets + set_index * STUBBS_ANIMATION_SET_SIZE + STUBBS_ANIMATION_SET_ANIMATIONS_OFFSET, 4);
 			memcpy(&set_address, sets + set_index * STUBBS_ANIMATION_SET_SIZE + STUBBS_ANIMATION_SET_ANIMATIONS_OFFSET + 4, 4);
-			if (set_animation_count == STUBBS_WEAPON_CLASS_ANIMATION_COUNT)
+			if (set_animation_count == count)
 				set_list = stubbs_host(base, size, set_address, set_animation_count * 2);
 		}
-		/* (a direction it lacks: the standing set's) */
+		/* (a direction it lacks: the standing set's; the slots past a
+		shorter list's end: none) */
+		for (index = 0; index < STUBBS_WEAPON_CLASS_ANIMATION_COUNT; index++)
+			slots[set_index][index] = -1;
 		if (set_list)
-			memcpy(slots[set_index], set_list, sizeof(slots[set_index]));
+			memcpy(slots[set_index], set_list, count * 2);
+		else if (set_index)
+			memcpy(slots[set_index], slots[STUBBS_SET_STANDING], sizeof(slots[set_index]));
 		else
-			memcpy(slots[set_index], set_index ? slots[STUBBS_SET_STANDING] : (short const *)list, sizeof(slots[set_index]));
+			memcpy(slots[set_index], list, count * 2);
 	}
 	for (index = 0; index < HALO_WEAPON_CLASS_ANIMATION_COUNT; index++)
 		halo[index] = -1;
@@ -547,7 +935,7 @@ static unsigned long stubbs_animations_each(unsigned char *base, unsigned long s
 
 	for (index = 0; index < count; index++)
 	{
-		unsigned char *instance = stubbs_host(base, size, instances, count * 0x20) + index * 0x20;
+		unsigned char *instance = stubbs_index(base, size, instances, count) + index * 0x20;
 		unsigned long group, address, animation_count, animations_address, animation_index;
 		unsigned char *graph, *animations;
 
@@ -566,7 +954,16 @@ static unsigned long stubbs_animations_each(unsigned char *base, unsigned long s
 		{
 			unsigned long used = visit(animations + animation_index * HALO_ANIMATION_SIZE, into ? into + total : NULL);
 
-			total += visit == stubbs_animation_data_measure ? (used + 15) & ~15UL : used;
+			if (visit == stubbs_animation_data_measure)
+			{
+				/* (saturates just past the most, never wraps) */
+				used = used > MAXIMUM_STUBBS_ANIMATION_DATA ? MAXIMUM_STUBBS_ANIMATION_DATA + 1UL : (used + 15) & ~15UL;
+				total = total > MAXIMUM_STUBBS_ANIMATION_DATA ? total : total + used;
+			}
+			else
+			{
+				total += used;
+			}
 		}
 	}
 	return total;
@@ -662,6 +1059,7 @@ static struct stubbs_copy const stubbs_collision_region_copies[] =
 {
 	{ 0x00, 0x00, 0x24 }, /* name, flags */
 	{ 0x28, 0x38, 0x04 }, /* damage threshold */
+	{ 0x2C, 0x60, 0x08 }, /* stun time, lower and upper (in Halo's unused bytes: stubbs_horde.c) */
 	{ 0x38, 0x88, 0x10 }, /* destroyed effect (Stubbs adds garbage and a weapon) */
 	{ 0x48, 0xD4, 0x0C }, /* permutations */
 };
@@ -670,7 +1068,7 @@ static struct stubbs_copy const stubbs_collision_permutation_copies[] =
 	{ 0x00, 0x00, 0x20 }, /* name */
 };
 static struct stubbs_element_layout const stubbs_collision_material = { 0x48, 0x90, stubbs_collision_material_copies, 2 };
-static struct stubbs_element_layout const stubbs_collision_region = { 0x54, 0xE0, stubbs_collision_region_copies, 4 };
+static struct stubbs_element_layout const stubbs_collision_region = { 0x54, 0xE0, stubbs_collision_region_copies, 5 };
 static struct stubbs_element_layout const stubbs_collision_permutation = { 0x20, 0x80, stubbs_collision_permutation_copies, 1 };
 
 /* a scenario's cutscene titles: Stubbs's are 0x104 bytes, Halo's 0x60, the
@@ -690,20 +1088,97 @@ static void stubbs_scenario_convert(unsigned char *scenario)
 	stubbs_mode_log("%lu cutscene titles rewritten in Halo's layout", count);
 }
 
+/* a region's limb, for the limb tear (stubbs_horde.c): Stubbs's region has
+the limb it is (0 none, 1 the left arm, 2 the right, 3 the head) at 0x26,
+how likely a tear takes it at 0x44 and the weapon the torn limb becomes at
+0x78. They go in Halo's region's unused bytes: the limb at 0x24, the
+likelihood at 0x26 (in thousandths) and the weapon's tag index at 0x34 */
+enum
+{
+	STUBBS_COLLISION_REGION_LIMB_OFFSET = 0x26,
+	STUBBS_COLLISION_REGION_TEAR_WEIGHT_OFFSET = 0x44,
+	STUBBS_COLLISION_REGION_LIMB_WEAPON_INDEX_OFFSET = 0x84,
+	HALO_COLLISION_REGION_LIMB_OFFSET = 0x24,
+	HALO_COLLISION_REGION_TEAR_WEIGHT_OFFSET = 0x26,
+	HALO_COLLISION_REGION_LIMB_WEAPON_INDEX_OFFSET = 0x34,
+	MAXIMUM_STUBBS_COLLISION_REGIONS = 64,
+	STUBBS_COLLISION_PERMUTATION_LIMB_NAME_OFFSET = 0x20,
+	STUBBS_COLLISION_LIMB_PERMUTATION_NAME_SIZE = 0x20,
+	STUBBS_COLLISION_MAXIMUM_LIMB_PERMUTATIONS = 64,
+};
+
+/* a region's permutations, and the names of the limb's: Stubbs's
+permutation has at 0x20 the name of the permutation the torn limb's weapon
+takes (an arm in a jacket, in a T-shirt). Halo's permutation is the name
+alone, so the block is a quarter of the room Stubbs's had: the limb names go
+in the room after it, the permutation count's names of 0x20 bytes, where
+the limb tear finds them (stubbs_horde.c) */
+static void stubbs_collision_limb_permutations_keep(unsigned char *block)
+{
+	char names[STUBBS_COLLISION_MAXIMUM_LIMB_PERMUTATIONS][STUBBS_COLLISION_LIMB_PERMUTATION_NAME_SIZE];
+	unsigned char *elements;
+	unsigned long count, address, index;
+
+	memset(names, 0, sizeof(names));
+	memcpy(&count, block, 4);
+	memcpy(&address, block + 4, 4);
+	elements = count && count <= STUBBS_COLLISION_MAXIMUM_LIMB_PERMUTATIONS ?
+		stubbs_host(stubbs_tags_base, stubbs_tags_size, address, count * stubbs_collision_permutation.stubbs_size) :
+		NULL;
+	for (index = 0; elements && index < count; index++)
+	{
+		memcpy(names[index], elements + index * stubbs_collision_permutation.stubbs_size +
+			STUBBS_COLLISION_PERMUTATION_LIMB_NAME_OFFSET, sizeof(names[index]));
+		names[index][sizeof(names[index]) - 1] = 0;
+	}
+	elements = stubbs_block_repack(block, &stubbs_collision_permutation, &count);
+	if (elements && count <= STUBBS_COLLISION_MAXIMUM_LIMB_PERMUTATIONS)
+		memcpy(elements + count * stubbs_collision_permutation.halo_size, names, count * sizeof(names[0]));
+}
+
 static void stubbs_collision_convert(unsigned char *model)
 {
 	unsigned char *regions;
 	unsigned long count, index;
+	unsigned long stubbs_count, stubbs_address;
+	unsigned char const *stubbs_regions;
+	struct
+	{
+		short limb;
+		short tear_weight;
+		long weapon_index;
+	} limbs[MAXIMUM_STUBBS_COLLISION_REGIONS];
 
 	stubbs_block_repack(model + offsetof(struct collision_model, resistance.materials), &stubbs_collision_material, &count);
+	memset(limbs, 0, sizeof(limbs));
+	memcpy(&stubbs_count, model + offsetof(struct collision_model, resistance.regions), 4);
+	memcpy(&stubbs_address, model + offsetof(struct collision_model, resistance.regions) + 4, 4);
+	stubbs_regions = stubbs_count && stubbs_count <= MAXIMUM_STUBBS_COLLISION_REGIONS ?
+		stubbs_host(stubbs_tags_base, stubbs_tags_size, stubbs_address, stubbs_count * stubbs_collision_region.stubbs_size) :
+		NULL;
+	for (index = 0; stubbs_regions && index < stubbs_count; index++)
+	{
+		unsigned char const *region = stubbs_regions + index * stubbs_collision_region.stubbs_size;
+		real weight;
+
+		memcpy(&limbs[index].limb, region + STUBBS_COLLISION_REGION_LIMB_OFFSET, 2);
+		memcpy(&weight, region + STUBBS_COLLISION_REGION_TEAR_WEIGHT_OFFSET, 4);
+		memcpy(&limbs[index].weapon_index, region + STUBBS_COLLISION_REGION_LIMB_WEAPON_INDEX_OFFSET, 4);
+		limbs[index].tear_weight = weight > 0.f && weight <= 32.f ? (short)(weight * 1000.f + 0.5f) : 0;
+	}
 	regions = stubbs_block_repack(model + offsetof(struct collision_model, resistance.regions), &stubbs_collision_region,
 		&count);
 	for (index = 0; regions && index < count; index++)
 	{
-		unsigned long permutations;
+		unsigned char *region = regions + index * stubbs_collision_region.halo_size;
 
-		stubbs_block_repack(regions + index * stubbs_collision_region.halo_size + 0x48, &stubbs_collision_permutation,
-			&permutations);
+		if (stubbs_regions && index < stubbs_count)
+		{
+			memcpy(region + HALO_COLLISION_REGION_LIMB_OFFSET, &limbs[index].limb, 2);
+			memcpy(region + HALO_COLLISION_REGION_TEAR_WEIGHT_OFFSET, &limbs[index].tear_weight, 2);
+			memcpy(region + HALO_COLLISION_REGION_LIMB_WEAPON_INDEX_OFFSET, &limbs[index].weapon_index, 4);
+		}
+		stubbs_collision_limb_permutations_keep(region + 0x48);
 	}
 }
 
@@ -731,6 +1206,18 @@ static boolean stubbs_weapon_hud_convert(unsigned char *definition)
 	return TRUE;
 }
 
+/* (stubbs_mode_script_types_pending) */
+static boolean stubbs_script_types_pending;
+
+boolean stubbs_mode_script_types_pending(
+	void)
+{
+	boolean pending = stubbs_script_types_pending;
+
+	stubbs_script_types_pending = FALSE;
+	return pending;
+}
+
 void stubbs_mode_set_file_reader(
 	boolean (*read)(long offset, long size, void *buffer))
 {
@@ -748,23 +1235,46 @@ void stubbs_mode_convert_tags(
 	long converted_collision = 0;
 	long converted_sounds = 0;
 	long converted_weapon_huds = 0;
+	long converted_actor_variants = 0;
 
+	stubbs_animation_effects = 0;
+	stubbs_unit_damage_animations = 0;
+	stubbs_seat_pair_count = 0;
+
+	/* (none left over from a map whose scripts never ran) */
+	stubbs_script_types_pending = FALSE;
 	if (!stubbs_mode_active() || tag_data_size < 0x28)
 		return;
 	memcpy(&instances, base, 4);
 	memcpy(&count, base + 0x0C, 4);
 	stubbs_tags_base = base;
 	stubbs_tags_size = tag_data_size;
+	stubbs_tags_instances = instances;
+	stubbs_tags_count = count;
+	/* (nothing clear of an index past the tags: it is checked below) */
+	stubbs_tags_index_start = 0;
+	stubbs_tags_index_end = tag_data_size;
+	/* (this map's units noted afresh, not added to the last map's: their
+	pointers are into the tag cache this map replaced, so they go even when
+	this map's tags turn out not to be Stubbs's) */
+	stubbs_engine_tags_new_map();
+	stubbs_possession_tags_new_map();
+	stubbs_player_tags_new_map();
 	/* (no more tags than a tag index holds: a count past it would wrap the
 	32-bit size of the index checked below) */
-	if (count > 0xFFFF || !stubbs_host(base, tag_data_size, instances, count * 0x20))
+	if (count > 0xFFFF || !stubbs_index(base, tag_data_size, instances, count))
 	{
 		stubbs_mode_log("the tag header is not Stubbs's: nothing converted");
 		return;
 	}
+	/* (the map's script nodes are Stubbs's numbering until hs_compile.c
+	renumbers them, once; a Halo map read in Stubbs mode has Halo's) */
+	stubbs_script_types_pending = TRUE;
+	stubbs_tags_index_start = instances - STUBBS_XBOX_TAG_CACHE_BASE;
+	stubbs_tags_index_end = stubbs_tags_index_start + count * 0x20;
 	for (index = 0; index < count; index++)
 	{
-		unsigned char *instance = stubbs_host(base, tag_data_size, instances, count * 0x20) + index * 0x20;
+		unsigned char *instance = stubbs_index(base, tag_data_size, instances, count) + index * 0x20;
 		unsigned long group, address;
 		unsigned long halo_part = 0;
 		unsigned char *definition;
@@ -801,7 +1311,18 @@ void stubbs_mode_convert_tags(
 		}
 		if (group == 'antr')
 		{
-			converted_animations += stubbs_animation_convert(base, tag_data_size, address);
+			long graph_index;
+
+			memcpy(&graph_index, instance + 0x0C, 4);
+			converted_animations += stubbs_animation_convert(base, tag_data_size, address, graph_index);
+			continue;
+		}
+		if (group == 'actv')
+		{
+			unsigned char *variant = stubbs_host(base, tag_data_size, address, STUBBS_ACTOR_VARIANT_SIZE);
+
+			if (variant && stubbs_actor_variant_convert(variant))
+				converted_actor_variants++;
 			continue;
 		}
 		if (group == 'wphi')
@@ -823,14 +1344,19 @@ void stubbs_mode_convert_tags(
 			continue;
 		stubbs_engine_note_unit_definition(instance, definition, base, tag_data_size);
 		stubbs_possession_note_unit_definition(instance, definition, base, tag_data_size);
+		stubbs_player_note_unit_definition(instance, definition, base, tag_data_size);
 		stubbs_unit_convert(definition, halo_part);
 		converted[kind]++;
 	}
 	stubbs_mode_log("%ld bipeds and %ld vehicles rewritten in Halo's unit layout", converted[0], converted[1]);
 	stubbs_mode_log("%ld animation graphs rewritten in Halo's layout", converted_animations);
+	stubbs_mode_log("%ld unit seats' paired actions kept", stubbs_seat_pair_count);
+	stubbs_mode_log("%ld animation sounds that are effects played as effects", stubbs_animation_effects);
+	stubbs_mode_log("%ld graphs' damage animations rewritten in Halo's order", stubbs_unit_damage_animations);
 	stubbs_mode_log("%ld sounds of classes Halo lacks played as the nearest class before", converted_sounds);
 	stubbs_mode_log("%ld collision models' materials and regions rewritten in Halo's layout", converted_collision);
 	stubbs_mode_log("%ld weapon HUDs' image effects left out of their screen effects", converted_weapon_huds);
+	stubbs_mode_log("%ld actor variants rewritten in Halo's layout", converted_actor_variants);
 	{
 		unsigned long needed = stubbs_animations_each(base, tag_data_size, instances, count,
 			stubbs_animation_data_measure, NULL);
@@ -841,6 +1367,11 @@ void stubbs_mode_convert_tags(
 			system_free(stubbs_animation_data);
 			stubbs_animation_data = NULL;
 		}
+		if (needed > MAXIMUM_STUBBS_ANIMATION_DATA)
+		{
+			stubbs_mode_log("animation frame data: more than %lu bytes, not read", (unsigned long)MAXIMUM_STUBBS_ANIMATION_DATA);
+			needed = 0;
+		}
 		if (needed)
 			stubbs_animation_data = system_calloc(1, (long)needed + 16);
 		stubbs_animation_data_bytes = stubbs_animation_data ? needed : 0;
@@ -849,6 +1380,13 @@ void stubbs_mode_convert_tags(
 		stubbs_mode_log("animation frame data: %lu bytes in the map file, %lu read", needed, read);
 		stubbs_mode_log("%lu animations' default data packed as Halo's",
 			stubbs_animations_each(base, tag_data_size, instances, count, stubbs_animation_defaults_pack, NULL));
+		/* (last: nothing after it rewrites an animation) */
+		stubbs_mode_log("%lu animations read the frame data of another they share it with",
+			stubbs_animations_each(base, tag_data_size, instances, count, stubbs_animation_data_share, NULL));
+		/* (none left with a size and no data, which would refuse the map:
+		each pass only clears sizes, so it ends; a map's tags need none) */
+		while (stubbs_animations_each(base, tag_data_size, instances, count, stubbs_animation_data_unshared_clear, NULL))
+			;
 	}
 }
 

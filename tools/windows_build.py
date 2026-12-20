@@ -798,6 +798,10 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
                 add_object(source, f"{game_cflags} -DHALO_BGFX")
             else:
                 add_object(source, game_unit_flags(source))
+        if target is WINDOWS64:
+            for name in ("h2_cache.c", "h2_map_source.c", "h2_xbox_tags.c"):
+                add_object(Path(linux_config["game_sources"]) / "halo2" / name,
+                           f"{game_cflags} -I{posix_include}")
         # the dedicated server's director, with the game browser (server/)
         if getattr(sln, "game_browser", False):
             for source in sorted(Path("server/src").glob("*.c")):

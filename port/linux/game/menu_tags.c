@@ -33,6 +33,7 @@ FIRE too.
 */
 
 #include "cseries.h"
+#include "../src/launcher.h"
 #include "bitmaps/bitmap_group.h"
 #include "game/game.h"
 #include "camera/director.h"
@@ -121,7 +122,7 @@ adds to */
 #define CUSTOM_CHANGE_SETTINGS_BUTTON "ui\shell\multiplayer_game\pause_game\change_settings_button"
 /* The pause patch adds up to eight buttons and their text tags, plus
  * the middle and bottom pieces of the stock box (a widget and bitmap each). */
-#define PAUSE_MAXIMUM_ADDED_BUTTONS 9
+#define PAUSE_MAXIMUM_ADDED_BUTTONS 10
 #define PAUSE_PATCH_TAGS (2 * PAUSE_MAXIMUM_ADDED_BUTTONS + 4 * 6)
 /* what a frame of ui.map's is drawn as in a game map, which has not got it */
 #define BLANK_PNG "ce/port/blank__0.png"
@@ -2137,7 +2138,13 @@ static boolean pause_list_patch(struct cache_file_tag_instance *instances, struc
 #else
 	boolean camera_review = FALSE;
 #endif
-	long everyday = (change_teams != FALSE) + (settings != FALSE) + (friendly_fire != FALSE) +
+#if defined(HALO_LAUNCHER) && defined(_WIN32)
+	extern boolean pc_menu_setup_offered(void);
+	boolean switch_game = pc_menu_setup_offered();
+#else
+	boolean switch_game = FALSE;
+#endif
+	long everyday = (switch_game != FALSE) + (change_teams != FALSE) + (settings != FALSE) + (friendly_fire != FALSE) +
 		(controls != FALSE) + (guide_row != FALSE) + (camera_review != FALSE);
 	long forge_widget = build.menus && pc_menu_forge_offered() ? widget_named("forerunner/forge/tools") : NONE;
 	long added = everyday + (end_game != FALSE) + (moderation != FALSE) + (forge_widget != NONE);
@@ -2211,6 +2218,13 @@ static boolean pause_list_patch(struct cache_file_tag_instance *instances, struc
 		tags[added] = next_tag();
 		buttons[added++] = pause_button(instances, model, "pause/camera_review_button", "CAMERA REVIEW",
 			function_index("port pause camera review", "pause", 0), NONE, FALSE, NULL, NONE);
+	}
+	if (switch_game)
+	{
+		names[added] = "pause/switch_game_button";
+		tags[added] = next_tag();
+		buttons[added++] = pause_button(instances, model, "pause/switch_game_button", "SWITCH GAME",
+			function_index("port setup open", "pause", 0), NONE, FALSE, NULL, NONE);
 	}
 	if (forge_widget != NONE)
 	{

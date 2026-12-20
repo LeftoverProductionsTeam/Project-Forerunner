@@ -2094,8 +2094,13 @@ int main(int argc, char **argv)
   for(stereo.eye=0;stereo.eye<2;stereo.eye++){
    real_point3d p={0};
    CHECK(vr_render_holster_slot(42,0)==1 && vr_render_holster_slot(43,0)==NONE,"wrong visible slot");
-   CHECK(vr_render_holster_position(!hand,FALSE,&p) && fabsf(p.y+grip[0]/3.048f)<.0001f &&
+   if(hand){
+    p.x=-.1f;p.y=.05f;p.z=.44f;
+    CHECK(vr_render_holster_position(FALSE,FALSE,&p) && p.x==-.1f && p.y==.05f && p.z==.44f,"rifle left spine");
+   }else{
+    CHECK(vr_render_holster_position(!hand,FALSE,&p) && fabsf(p.y+grip[0]/3.048f)<.0001f &&
     fabsf(p.x+grip[2]/3.048f)<.0001f && fabsf(p.z-grip[1]/3.048f)<.0001f,"eye grip mismatch");
+   }
    p.x=.45f;
    CHECK(vr_render_holster_position(!hand,TRUE,&p) && p.x==.45f,"authored holster moved");
    stereo.paired=TRUE;

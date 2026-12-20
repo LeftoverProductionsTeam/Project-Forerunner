@@ -42,7 +42,7 @@ def test_json(tmp_path):
     assert lines[:3] == ["0", "1", "0"]
     whole = json.loads(lines[3])
     assert whole == {
-        "family": "ce", "file": "extinction", "size": 97888771, "blake2b": bytes(range(32)).hex(),
+        "family": "ce", "game_runtime": "halo1", "file": "extinction", "size": 97888771, "blake2b": bytes(range(32)).hex(),
         "cache_version": 609, "header_checksum": "c5372723", "build": "01.00.00.0609",
         "scenario": "levels\\extinction\\\"x\"\x01\xe9", "gametypes": ["slayer", "ctf", "race"], "spawns": 61,
         "bounds": {"x": [-10.5, 20.25], "y": [-3.0, 4.0], "z": [0.0, 0.0]}}

@@ -102,6 +102,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "stubbs_horde.h"
 #include "damage.h"
 #include "game_modes.h" /* port: port/linux/game/game_modes.c */
 #include "network_distributed.h" /* native vitality encoding */
@@ -151,6 +152,7 @@ symbols in this file:
 #include "server_team_switch.h" /* port: port/linux/game/server_team_switch.c */
 #include "mcc_skulls.h" /* port: MCC's skulls on MCC maps */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
+#include "stubbs_regions.h" /* port: port/linux/game/stubbs_regions.c */
 #include "stubbs_functions.h" /* port: port/linux/game/stubbs_functions.c */
 
 /* port/linux/game/network_damage.c's */
@@ -391,6 +393,10 @@ static void damage_effect_new_at_location(
 static void object_destroy_region(
 	long object_index,
 	short region_index);
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+/* port: whose damage destroys a region now (stubbs_horde.c's region stun) */
+static long stubbs_region_attacker_object_index = NONE;
+#endif
 static void damage_material_type_error(
 	short material_type);
 
@@ -1373,8 +1379,28 @@ static void object_damage_body(
 #endif
 			)
 		{
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+			/* port: the region's stun is from this damage's owner (Stubbs
+			mode only: port/linux/game/stubbs_horde.c) */
+			stubbs_region_attacker_object_index = damage->owner_object_index;
+#endif
 			object_destroy_region(object_index, region_index);
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+			stubbs_region_attacker_object_index = NONE;
+#endif
 			SET_FLAG(*being_damaged_flags, _object_being_damaged_region_destroyed_bit, TRUE);
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+			/* port: a region lost with under a second left of a region's
+			stun kills (Stubbs mode only: port/linux/game/stubbs_horde.c) */
+			if (stubbs_mode_active() && stubbs_horde_region_destroyed_kills(object_index))
+			{
+				object->object.body_vitality = 0.f;
+				object_deplete_body(object_index);
+				*being_damaged_flags |=
+					FLAG(_object_being_damaged_body_depleted_bit) |
+					FLAG(_object_being_damaged_killed_instantly_bit);
+			}
+#endif
 		}
 	}
 
@@ -1444,7 +1470,14 @@ static void object_damage_body(
 			 TEST_FLAG(*being_damaged_flags, _object_being_damaged_region_destroyed_bit) ||
 			 !extraction_medical_lethal(object_index)))
 		{
-			if (!TEST_FLAG(object->object.damage_flags, _object_dead_bit))
+			if (!TEST_FLAG(object->object.damage_flags, _object_dead_bit)
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+				/* port: Stubbs's blows knock out instead (Stubbs mode only:
+				port/linux/game/stubbs_horde.c) */
+				&& !(stubbs_mode_active() &&
+					stubbs_horde_knock_out(object_index, damage_definition, damage, *being_damaged_flags, damage_amount))
+#endif
+				)
 			{
 				short dying_region_index;
 
@@ -2524,11 +2557,30 @@ static void object_destroy_region(
 
 			SET_FLAG(object->object.regions_destroyed_flags, region_index, TRUE);
 			object_type_handle_region_destroyed(object_index, region_index, region->flags);
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+			/* port: its stun (Stubbs mode only: port/linux/game/stubbs_horde.c) */
+			if (stubbs_mode_active())
+				stubbs_horde_region_destroyed(object_index, region_index, stubbs_region_attacker_object_index);
+#endif
 		}
 	}
 
 	return;
 }
+
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+/* port: a region torn off by Stubbs's limb tear, as one destroyed by damage
+(Stubbs mode only: port/linux/game/stubbs_horde.c) */
+void stubbs_object_destroy_region(
+	long object_index,
+	short region_index,
+	long attacker_object_index)
+{
+	stubbs_region_attacker_object_index = attacker_object_index;
+	object_destroy_region(object_index, region_index);
+	stubbs_region_attacker_object_index = NONE;
+}
+#endif
 
 static void area_of_effect_cause_damage_to_object(
 	short bsp,
@@ -2821,12 +2873,14 @@ static void object_permutation_shield_regions(
 	struct collision_model *collision_model =
 		collision_model_definition_get(definition->object.collision_model.index);
 	short region_index;
+	short region_count;
+	byte *region_permutations = object_get_region_permutations(object_index, &region_count);
 
 	/* port: no more regions than the object's region_permutations holds (a
 	map's count; past them are the change colors and the node blocks; retail
 	has up to 5) */
 	for (region_index = 0;
-		region_index < MIN(collision_model->resistance.regions.count, MAXIMUM_REGIONS_PER_OBJECT);
+		region_index < MIN(collision_model->resistance.regions.count, region_count);
 		region_index++)
 	{
 		struct damage_region *region = TAG_BLOCK_GET_ELEMENT(
@@ -2837,9 +2891,10 @@ static void object_permutation_shield_regions(
 		if (TEST_FLAG(region->flags, _object_region_missing_when_shield_is_zero_bit) &&
 			region->permutations.count > 1)
 		{
-			object->object.region_permutations[region_index] = !active;
+			region_permutations[region_index] = !active;
 		}
 	}
+	stubbs_regions_changed(object_index); /* port: Stubbs mode only */
 
 	return;
 }

@@ -48,6 +48,10 @@ short stubbs_campaign_level_from_name(char const *name, short halo_level);
 every map but a pack's ui.map): a Stubbs level's may */
 boolean stubbs_campaign_map_name_allowed(void);
 
+/* the GAMEPLAY HELP screen of the level a scenario is (ui_widget.c's
+display_scenario_help): NULL for a map not in Stubbs's campaign */
+char const *stubbs_campaign_help_screen(char const *scenario_name);
+
 /* the script function (map_completed <difficulty>) (stubbs_functions.c):
 whether player 1's profile has finished this level on that difficulty or a
 harder one */

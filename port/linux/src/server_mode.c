@@ -184,6 +184,9 @@ static void print_help(void)
 		"  --sign <text>    prints the publisher key's signature of the text (an application's proof)\n"
 		"  --version        prints the build and its network version\n"
 #ifdef SPARK_PAIR_CHECK
+#ifdef _WIN64
+		"  --halo2-check-map <map>  read Halo 2 scenario and BSPs without launching\n"
+#endif
 		"  --spark-check-map <map>  validate the matching Spark mode receipt without launching\n"
 		"  --spark-authoring 1  print native map functions and build settings as JSON\n"
 #endif
@@ -216,6 +219,25 @@ static void print_spark_capabilities(void)
 	server_json_array_begin(&json, "operations");
 	server_json_string(&json, NULL, "runtime.discover");
 	server_json_array_end(&json);
+#if defined(_WIN64) && defined(SPARK_PAIR_CHECK)
+	/* A reader does not imply a compiler, simulation or network adapter. */
+	server_json_array_begin(&json, "game_runtimes");
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "id", "halo1");
+	server_json_string(&json, "support", "native");
+	server_json_string(&json, "check_map", "--spark-check-map");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "id", "halo2");
+	server_json_string(&json, "support", "inspection_only");
+	server_json_string(&json, "check_map", "--halo2-check-map");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "id", "stubbs");
+	server_json_string(&json, "support", "experimental_pack");
+	server_json_object_end(&json);
+	server_json_array_end(&json);
+#endif
 	server_json_array_begin(&json, "process_entrypoints");
 	server_json_string(&json, NULL, "--version");
 	server_json_string(&json, NULL, "--help");
@@ -223,6 +245,9 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "--server");
 	server_json_string(&json, NULL, "--probe");
 #ifdef SPARK_PAIR_CHECK
+#ifdef _WIN64
+	server_json_string(&json, NULL, "--halo2-check-map");
+#endif
 	server_json_string(&json, NULL, "--spark-check-map");
 	server_json_string(&json, NULL, "--spark-authoring");
 #endif
@@ -524,6 +549,9 @@ static void print_spark_authoring(void)
 	server_json_integer(&json, "actor_record", 22);
 	server_json_string(&json, "actor_setting", "network.record_actor_poses");
 	server_json_string(&json, "actor_scope", "Optional private Camera Review snapshots of animated units and held weapons, every three ticks and on cuts.");
+	server_json_string(&json, "take_export", "Camera Review > Export take");
+	server_json_string(&json, "take_folder", "recordings/exports");
+	server_json_string(&json, "take_scope", "HREC v2 camera and map identity, optional BSPs, actor poses and game audio. Excludes player, chat and match telemetry. Reopen on the matching map from recordings.");
 	server_json_integer(&json, "audio_record", 23);
 	server_json_string(&json, "audio_setting", "network.record_game_audio");
 	server_json_string(&json, "audio_scope", "Optional private PC game mix before chat. Tick u32 followed by 1-6000 stereo PCM16LE frames at 24000 Hz ending at the camera sample.");
@@ -572,6 +600,30 @@ static void answer_command_line(void)
 	for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
 	{
 #ifdef SPARK_PAIR_CHECK
+#ifdef _WIN64
+		if (!strcmp(argument, "--mode") || !strncmp(argument, "--mode=", 7))
+		{
+			char next[1024];
+			char const *id = argument[6] == '=' ? argument + 7 :
+				(posix_command_line_argument(index + 1, next, sizeof(next)) ? next : "");
+			if (!_stricmp(id, "halo2") || !_stricmp(id, "ark"))
+			{
+				fprintf(stderr, "Halo 2 gameplay is unavailable. Use --halo2-check-map <path> for inspection.\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
+		}
+		if (!strcmp(argument, "--halo2-check-map"))
+		{
+			extern int halo2_check_map(char const *path, char *summary, size_t capacity);
+			char path[1024];
+			if (!posix_command_line_argument(index + 1, path, sizeof(path)))
+			{
+				fprintf(stderr, "--halo2-check-map requires an MCC or Xbox Halo 2 .map path.\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
+			exit(halo2_check_map(path, NULL, 0) ? EXIT_SUCCESS : SERVER_EXIT_CONFIGURATION);
+		}
+#endif
 		if (!strcmp(argument, "--spark-authoring"))
 		{
 			char version[32];

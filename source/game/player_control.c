@@ -732,7 +732,7 @@ static void handle_one_player_input(
 		/* port: Stubbs's hand (Stubbs mode only: port/linux/game/stubbs_engine.c) */
 		if (stubbs_mode_active())
 			stubbs_engine_player_input(local_player_index, &input.player_control_flags,
-				FLAG(_player_control_rotate_grenades_bit), input.unit_control_flags);
+				FLAG(_player_control_rotate_grenades_bit), &input.unit_control_flags, &input.throttle);
 		/* port: and the hand on a human's head (port/linux/game/stubbs_possession.c) */
 		if (stubbs_mode_active())
 			stubbs_possession_player_input(local_player_index, input.unit_control_flags);
@@ -872,6 +872,7 @@ static void handle_one_player_input(
 				FLAG(_unit_control_weapon_secondary_trigger_bit));
 			input.primary_trigger = 0.f;
 		}
+		vr_render_player_touch(local_player_index, player->unit_index, tracked_aim);
 		vr_render_player_grab(local_player_index, player->unit_index, tracked_aim, &input.unit_control_flags);
 		vr_render_player_melee(local_player_index, player->unit_index, current_weapon_index, tracked_aim,
 			&input.unit_control_flags);

@@ -1082,4 +1082,9 @@ extern boolean debug_unit_all_animations;
 
 /* ---------- public code */
 
+
+void unit_set_animation_external(
+	long unit_index,
+	long animation_graph_index,
+	short animation_index);
 #endif // __UNITS_H

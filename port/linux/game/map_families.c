@@ -232,7 +232,7 @@ boolean map_family_is_xbox_format(
 
 /* the names no pack may have: the other families' suffixes, and the Xbox's
 language folders (maps_de, ...) */
-static char const *const reserved_pack_ids[] = { "ce", "md", "pc", "de", "fr", "es", "it" };
+static char const *const reserved_pack_ids[] = { "halo2", "ark", "ce", "md", "pc", "de", "fr", "es", "it" };
 
 boolean map_pack_id_valid(
 	char const *id,

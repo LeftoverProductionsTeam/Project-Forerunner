@@ -926,6 +926,8 @@ static boolean stowed_weapon_pose(struct unit_datum const *unit, long model_inde
 	matrix4x3_from_point_and_vectors(&mount_offset, &offset, &forward, &up);
 	matrix4x3_multiply(&anchor, &mount_offset, pose);
 #ifdef HALO_OPENXR
+	/* A shoulder reach is a draw gesture, not the rifle's model origin.
+	   Retain the posed spine mount for long guns in both eyes. */
 	if (first_person && !vr_render_holster_position(hip, FALSE, &pose->position)) return FALSE;
 #endif
 	matrix4x3_inverse(&weapon_nodes[0], &socket_inverse);
@@ -939,7 +941,7 @@ static void render_stowed_weapons(struct object_render_data const *data, struct 
 	unsigned int drawn_mounts = 0;
 	short slot;
 
-	if (!body_nodes || body_model == NONE || unit->unit.player_index == NONE ||
+	if (stubbs_mode_active() || !body_nodes || body_model == NONE || unit->unit.player_index == NONE ||
 		TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 		return;
 
@@ -1061,6 +1063,7 @@ static void render_object_list(
 #endif
 	while (object_index != NONE)
 	{
+		short region_count;
 		struct object_datum *object = object_get(object_index);
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 		/* A detached camera can start inside its own biped. Hide the body
@@ -1257,7 +1260,7 @@ static void render_object_list(
 						definition->object.model.index,
 						level_of_detail_pixels,
 						node_matrices,
-						object->object.region_permutations,
+						object_get_region_permutations(object_index, &region_count),
 						player_view_colors(object_index, object),
 						shown_functions,
 						data->lighting,
@@ -1281,7 +1284,7 @@ static void render_object_list(
 						definition->object.model.index,
 						level_of_detail_pixels * 0.3f,
 						node_matrices,
-						object->object.region_permutations,
+						object_get_region_permutations(object_index, &region_count),
 						object_get_change_colors(object_index),
 						object->object.outgoing_function_values,
 						data->lighting,

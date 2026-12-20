@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### Game selection on Win64
+
+* [ChupathingyCE, h2-server 90e0682cba](https://github.com/ChupathingyCE/chupathingyce/tree/90e0682cbacf34130d266e1aad16276fe0b7ab7a/port/linux/game/halo2)
+  supplies BirchWoodGod's Project Ark and Chupathingy contributor cache,
+  map-source and Xbox tag readers under GPL-3.0-or-later. Local adaptations
+  use read-only native Windows paths and keep the reader separate from CE.
+  The CE simulation bridge and unimplemented decomp entry points are excluded.
+* ChupathingyCE main 9f7c5b10d2, including the Stubbs contributors' region
+  handling, scripts, character actions, materials and tag validation, supplies
+  the experimental Stubbs pack updates. No game assets are included.
+
 ### PC material and HUD integration
 
 - GulchCE chestahh d3bfb70f70 (AGPL-3.0-or-later), paired CE ammunition

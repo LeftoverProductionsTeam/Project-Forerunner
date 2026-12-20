@@ -9858,11 +9858,20 @@ boolean pc_menu_setup_offered(void)
 #endif
 }
 
+#if defined(_WIN64) && defined(HALO_LAUNCHER) && defined(HALO_GUIDE) && HALO_MCC
+#define PC_GAME_SWITCH
+static boolean pc_switch_game(void);
+#endif
+
 /* "port setup open" (its A) */
 boolean pc_menu_setup_open(void)
 {
 #ifdef HALO_LAUNCHER
-	return launcher_restart_to_setup() != 0;
+#ifdef PC_GAME_SWITCH
+	return pc_switch_game();
+#else
+	return main_menu_is_active() && launcher_restart_to_setup() != 0;
+#endif
 #else
 	return FALSE;
 #endif
@@ -15319,6 +15328,7 @@ static struct
 {
 	short state;
 	boolean campaign;
+	boolean switch_game;
 	char item[32];
 	unsigned long time;
 	/* when the main menu was first seen back (0: not yet) */
@@ -15469,7 +15479,10 @@ static void workshop_play_answer(boolean yes)
 		workshop_play.state = _workshop_play_none;
 		return;
 	}
-	platform_log("Workshop: PLAY leaves the game for item %s", workshop_play.item);
+	if (workshop_play.switch_game)
+		platform_log("Select Game: leaving session");
+	else
+		platform_log("Workshop: PLAY leaves the game for item %s", workshop_play.item);
 	workshop_play.state = _workshop_play_waiting;
 	workshop_play.time = system_milliseconds();
 	workshop_play.settled = 0;
@@ -15482,6 +15495,22 @@ static void workshop_play_answer(boolean yes)
 	else
 		ui_widget_port_quit_to_main_menu();
 }
+
+#ifdef PC_GAME_SWITCH
+static boolean pc_switch_game(void)
+{
+	if (workshop_play.state != _workshop_play_none)
+		return TRUE;
+	if (!workshop_play_leaves_game())
+		return launcher_restart_to_setup() != 0;
+	workshop_play.switch_game = TRUE;
+	workshop_play.state = _workshop_play_asking;
+	invite_prompt_ask("SWITCH GAME", "Leave this session and return to Select Game?",
+		global_network_game_server_get() && !network_game_is_splitscreen_local() ?
+		"This will close the lobby for everyone." : "Unsaved match progress will be lost.", workshop_play_answer);
+	return TRUE;
+}
+#endif
 
 /* PLAY: the item's maps (mcc_maps.c's catalog: mcc_maps\<item>\<map>) */
 boolean pc_menu_workshop_play(char const *item, char const *title)
@@ -15504,6 +15533,9 @@ boolean pc_menu_workshop_play(char const *item, char const *title)
 	if (!campaign && !multiplayer)
 		return FALSE;
 	/* (a campaign item's own levels lead: its multiplayer maps are extras) */
+	if (workshop_play.switch_game && workshop_play.state != _workshop_play_none)
+		return FALSE;
+	workshop_play.switch_game = FALSE;
 	workshop_play.campaign = campaign > 0;
 	snprintf(workshop_play.item, sizeof(workshop_play.item), "%s", item);
 	platform_log("Workshop: PLAY item %s: %s (%d campaign, %d multiplayer maps)", item,
@@ -15572,6 +15604,15 @@ void pc_menu_workshop_play_update(void)
 		return;
 	event_manager_flush();
 	workshop_play.state = _workshop_play_none;
+#ifdef PC_GAME_SWITCH
+	if (workshop_play.switch_game)
+	{
+		workshop_play.switch_game = FALSE;
+		if (!launcher_restart_to_setup())
+			platform_log("Select Game: could not open selector, staying in main menu");
+		return;
+	}
+#endif
 	if (!workshop_play_hand_over())
 		platform_log("Workshop: PLAY could not open the item's screen");
 }

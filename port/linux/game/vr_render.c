@@ -28,6 +28,8 @@
 #include "game/game_allegiance.h"
 #include "game/game.h"
 #include "items/weapons.h"
+#include "items/items.h"
+#include "objects/object_definitions.h"
 #include "items/weapon_definitions.h"
 #include "models/models.h"
 #include "models/model_definitions.h"
@@ -2154,8 +2156,11 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 				 * Reconstruct its native reference from the same biped sample
 				 * as physical_crouch_lift. Both eyes and hands share it. */
 				struct biped_datum const *biped = biped_try_and_get(local->unit_index);
-				if (biped && stereo.floor_space && stereo.crouch_from_head &&
-					stereo.crouch_unit == local->unit_index && biped->object.parent_object_index == NONE &&
+				if (biped && stereo.floor_space && frame.floor_space &&
+					frame.reference_serial == stereo.reference_serial &&
+					(biped->biped.crouch <= 0.f || (stereo.crouch_from_head &&
+						stereo.crouch_unit == local->unit_index)) &&
+					biped->object.parent_object_index == NONE &&
 					!TEST_FLAG(biped->object.damage_flags, _object_dead_bit) &&
 					strcmp(config_string("vr.height"), "seated"))
 				{
@@ -2633,9 +2638,9 @@ boolean vr_render_holster_position(boolean hip, boolean authored, real_point3d *
 	int hand = stereo.aim_hand;
 	float delta[3];
 	holster_adjustment(hand, delta);
-	if (!authored)
+	if (!authored && hip)
 	{
-		real const *socket = holster_socket(hip ? _stowed_weapon_hip : _stowed_weapon_back);
+		real const *socket = holster_socket(_stowed_weapon_hip);
 		*target = stereo.holster_center;
 		for (int axis = 0; axis < 3; ++axis) delta[axis] += socket[axis];
 	}
@@ -3080,6 +3085,85 @@ static boolean controller_world_grip_point(struct player_datum const *player, re
 /* OpenH1's offered-weapon swap policy, through the existing native input.
  * Only the current offered world weapon qualifies, including on a client.
  * Reaching for another object never broadens host pickup admission. */
+/* One open-hand sample per simulation tick. Use the native item's
+ * acceleration scale (Halo's authored response to impulses), not the
+ * mass of the held gun. Never change client prediction or network play. */
+void vr_render_player_touch(short local, long unit_index, boolean permitted)
+{
+	static long previous_unit = NONE, previous_tick;
+	static unsigned int reference;
+	static real_point3d previous;
+	struct vr_openxr_frame frame;
+	struct biped_datum *body;
+	struct location location;
+	struct collision_result hit;
+	real_point3d hand, eye;
+	real_vector3d motion, ray;
+	long nearby[16], now;
+	short count, i;
+	int side;
+	if (local != 0) return;
+	if (!permitted || !stereo.aim_synced || stereo.aim_unit != unit_index ||
+		stereo.paired || stereo.support_held || stereo.reload_held || stereo.reload_ejected ||
+		!config_boolean("vr.world_grip") || game_connection() != _game_connection_local ||
+		!(body = biped_try_and_get(unit_index)) || body->object.parent_object_index != NONE ||
+		TEST_FLAG(body->object.damage_flags, _object_dead_bit) ||
+		!vr_openxr_tracking_read(&frame) || frame.reference_serial != stereo.reference_serial ||
+		!frame.focused || !frame.should_render)
+		goto reset;
+	side = 1 - vr_openxr_weapon_hand();
+	if (!frame.hand[side].grip.valid || frame.hand[side].squeeze > .3f) goto reset;
+	now = game_time_get();
+	controller_grip_world_position(unit_index, &frame.hand[side].grip, &hand);
+	if (!valid_real_point3d(&hand)) goto reset;
+	if (previous_unit == unit_index && reference == frame.reference_serial && previous_tick == now) return;
+	vector_from_points3d(&previous, &hand, &motion);
+	{
+		boolean continuous = previous_unit == unit_index && previous_tick == now - 1 &&
+			reference == frame.reference_serial;
+		previous = hand;
+		previous_unit = unit_index;
+		previous_tick = now;
+		reference = frame.reference_serial;
+		if (!continuous) return;
+	}
+	real travel = normalize3d(&motion);
+	if (!(travel > .003f && travel < .12f) || global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
+		return;
+	scenario_location_from_point(&location, &hand);
+	if (location.cluster_index == NONE || location.leaf_index == NONE) return;
+	count = objects_in_sphere(0, _object_mask_item, &location, &hand, .08f / METRES_PER_WORLD_UNIT, nearby, NUMBEROF(nearby));
+	if (!count) return;
+	director_camera_deterministic(unit_index, &eye, &ray);
+	vector_from_points3d(&eye, &hand, &ray);
+	if (magnitude_squared3d(&ray) > .45f * .45f) return;
+	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
+	boolean blocked = collision_test_vector(_collision_test_for_line_of_sight_flags, &eye, &ray, unit_index, &hit);
+	--global_current_collision_user_depth;
+	if (blocked) return;
+	for (i = 0; i < count; i++)
+	{
+		struct item_datum *item = item_try_and_get(nearby[i]);
+		real_vector3d normal, impulse;
+		if (!item || item->object.parent_object_index != NONE ||
+			TEST_FLAG(item->item.flags, _item_attached_to_unit_bit) ||
+			TEST_FLAG(item->item.flags, _item_does_not_accelerate_bit) ||
+			!TEST_FLAG(item->object.flags, _object_connected_to_map_bit)) continue;
+		vector_from_points3d(&hand, &item->object.bounding_sphere_center, &normal);
+		real distance = normalize3d(&normal);
+		real reach = MIN(item->object.bounding_sphere_radius, .12f) + .08f / METRES_PER_WORLD_UNIT;
+		if (!(distance > 0.f && distance <= reach)) continue;
+		real closing = travel * dot_product3d(&motion, &normal) - dot_product3d(&item->object.translational_velocity, &normal);
+		real response = object_definition_get(item->definition_index)->object.acceleration_scale;
+		if (!(closing > 0.f && response > 0.f)) continue;
+		scale_vector3d(&normal, MIN(closing * response, .04f), &impulse);
+		item_accelerate(nearby[i], &impulse, FALSE);
+	}
+	return;
+reset:
+	previous_unit = NONE;
+}
+
 void vr_render_player_grab(short local, long unit_index, boolean permitted, unsigned long *flags)
 {
 	struct vr_openxr_frame frame;

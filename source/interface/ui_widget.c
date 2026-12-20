@@ -705,6 +705,7 @@ void download_screen_process(void);
 void download_screen_render(void);
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_multiplayer.h" /* port: port/linux/game/stubbs_multiplayer.c */
+#include "stubbs_campaign.h" /* port: port/linux/game/stubbs_campaign.c */
 #ifndef HALO_CONSOLE_NO_CONTROLS
 /* port: Controller Buttons asking for a button (menu_functions.c) */
 boolean pc_menu_controller_capture(void);
@@ -6020,7 +6021,11 @@ void display_scenario_help(
 		csstrncpy(scenario_name, tag_get_name(global_scenario_index), sizeof(scenario_name) - 1);
 		scenario_name[sizeof(scenario_name) - 1] = 0;
 		strlwr(scenario_name);
-		if (strstr(scenario_name, "a10"))
+		/* port: Stubbs mode's twelve levels, a screen each
+		(port/linux/game/stubbs_campaign.c) */
+		if (stubbs_mode_active())
+			widget_name = stubbs_campaign_help_screen(scenario_name);
+		else if (strstr(scenario_name, "a10"))
 			widget_name = "ui\\shell\\solo_game\\player_help\\player_help_screen_a10";
 		else if (strstr(scenario_name, "a30"))
 			widget_name = "ui\\shell\\solo_game\\player_help\\player_help_screen_a30";
@@ -6041,6 +6046,8 @@ void display_scenario_help(
 		else if (strstr(scenario_name, "d40"))
 			widget_name = "ui\\shell\\solo_game\\player_help\\player_help_screen_d40";
 		else
+			widget_name = NULL;
+		if (!widget_name)
 		{
 			error(_error_silent, "can't display scenario help; unknown scenario is active '%s'", scenario_name);
 

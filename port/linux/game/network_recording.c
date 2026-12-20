@@ -1973,6 +1973,7 @@ static void recording_actor_frame(short bsp, real_point3d const *eye)
 struct recording_camera_sample
 {
 	byte *actors;
+	unsigned long actor_bytes;
 	short *audio;
 	unsigned audio_frames;
 	unsigned long tick;
@@ -2002,6 +2003,9 @@ struct recording_camera_review
 	boolean playing, cut, recovered;
 	double frame;
 	char filename[MAX_PATH];
+	char map[MAX_PATH];
+	short family;
+	byte hash[MAP_SHARE_HASH_BYTES];
 };
 
 static struct recording_camera_review review;
@@ -2044,6 +2048,7 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 	sample.up.k = recording_read_real(record + 36);
 	sample.fov = recording_read_real(record + 40);
 	sample.actors = NULL;
+	sample.actor_bytes = 0;
 	sample.audio = NULL;
 	sample.audio_frames = 0;
 	sample.bsp = NONE;
@@ -2160,6 +2165,7 @@ static boolean review_actor_record(byte const *record, unsigned long size)
 	sample->actors = malloc(size);
 	if (!sample->actors) return FALSE;
 	csmemcpy(sample->actors, record, size);
+	sample->actor_bytes = size;
 	review.actor_frames++;
 	return TRUE;
 }
@@ -2401,8 +2407,149 @@ static void review_sound_update(boolean changed)
 }
 #endif
 
+/* Build a portable take from decoded camera data. Never copy the match
+ * stream, which includes addresses, player metadata, chat and moderation. */
+#define TAKE_FOLDER RECORDING_FOLDER "\\exports"
+static struct
+{
+	FILE *file;
+	char pending[MAX_PATH], path[MAX_PATH], status[64];
+	long frame;
+	byte *block;
+	unsigned long used;
+} take;
+
+static void take_finish(char const *message)
+{
+	if (take.file)
+	{
+		fclose(take.file);
+		take.file = NULL;
+		DeleteFileA(take.pending);
+	}
+	/* Director reset also closes review before the first export. Halo's
+	 * tracked allocator requires an allocated pointer, even on shutdown. */
+	if (take.block) free(take.block);
+	take.block = NULL;
+	snprintf(take.status, sizeof(take.status), "%s", message);
+	if (*message) error(_error_silent, "camera review: %s", message);
+}
+
+static byte *take_record(byte type, unsigned long size)
+{
+	byte *at = take.block + take.used;
+	take.used += 5 + size;
+	return put_u32(put_u8(at, type), size);
+}
+
+static void take_start(void)
+{
+	unsigned long i;
+	byte *at;
+	time_t now = time(NULL);
+	struct tm *local = localtime(&now);
+	char name[40];
+	if (take.file || !review.count) return;
+	if (!local || !strftime(name, sizeof(name), "%Y-%m-%d_%H-%M-%S", local))
+	{
+		take_finish("Export failed. Check system time.");
+		return;
+	}
+	CreateDirectoryA(TAKE_FOLDER, NULL);
+	snprintf(take.path, sizeof(take.path), TAKE_FOLDER "\\%s.hrec", name);
+	snprintf(take.pending, sizeof(take.pending), TAKE_FOLDER "\\%s.partial", name);
+	if (GetFileAttributesA(take.path) != (DWORD)-1 || GetFileAttributesA(take.pending) != (DWORD)-1)
+	{
+		take_finish("Name in use. Retry in a second.");
+		return;
+	}
+	take.block = malloc(RECORDING_BUFFER_BYTES);
+	if (!take.block || !(take.file = recording_open_file(take.pending)))
+	{
+		if (take.block) DeleteFileA(take.pending);
+		take_finish("Export failed. Check free space.");
+		return;
+	}
+	take.frame = take.used = 0;
+	at = take_record(_record_game, 6 + 1 + text_size(review.map) + 1);
+	at = put_u16(put_u32(at, (unsigned long)now), review.rate);
+	put_text(put_text(put_text(at, ""), review.map), "");
+	at = take_record(_record_map, 1 + text_size(review.map) + sizeof(review.hash));
+	at = put_text(put_u8(at, review.family), review.map);
+	csmemcpy(at, review.hash, sizeof(review.hash));
+	/* At most 512 canonical tag names of at most 255 bytes. */
+	for (i = 0; i < RECORDING_MAXIMUM_TAGS; ++i)
+		if (review.models[i] != NONE)
+		{
+			char const *model = tag_get_name(review.models[i]);
+			at = take_record(_record_tag, 2 + text_size(model));
+			put_text(put_u16(at, i), model);
+		}
+	take.status[0] = 0;
+}
+
+/* At most one native block per update. Publish only a closed complete
+ * file. Closing the review while exporting discards the partial file. */
+static void take_update(void)
+{
+	long start = take.frame;
+	if (!take.file) return;
+	while (take.frame < review.count && take.frame - start < 512)
+	{
+		struct recording_camera_sample const *s = review.samples + take.frame;
+		unsigned long required = 96 + s->actor_bytes + 4 * s->audio_frames;
+		byte *at;
+		short j;
+		if (required > RECORDING_BUFFER_BYTES)
+		{
+			take_finish("Export failed. Frame too large.");
+			return;
+		}
+		if (take.used + required > RECORDING_BUFFER_BYTES) break;
+		if (take.frame && s->elapsed - s[-1].elapsed < s->tick - s[-1].tick)
+			put_u32(take_record(_record_camera, 4), s[-1].tick + 1);
+		at = put_u32(take_record(_record_camera, 44), s->tick);
+		for (j = 0; j < 3; ++j) at = put_real(at, s->position.n[j]);
+		for (j = 0; j < 3; ++j) at = put_real(at, s->forward.n[j]);
+		for (j = 0; j < 3; ++j) at = put_real(at, s->up.n[j]);
+		put_real(at, s->fov);
+		if (s->bsp != NONE)
+			put_u16(put_u32(take_record(_record_camera_bsp, 6), s->tick), s->bsp);
+		if (s->actors)
+			csmemcpy(take_record(_record_actors, s->actor_bytes), s->actors, s->actor_bytes);
+		if (s->audio)
+		{
+			at = put_u32(take_record(_record_game_audio, 4 + 4 * s->audio_frames), s->tick);
+			csmemcpy(at, s->audio, 4 * s->audio_frames);
+		}
+		++take.frame;
+	}
+	if (take.frame == review.count)
+		put_u32(take_record(_record_end, 4), review.samples[review.count - 1].tick);
+	if (!block_write(take.file, take.block, take.used))
+	{
+		take_finish("Export failed. Check free space.");
+		return;
+	}
+	take.used = 0;
+	if (take.frame == review.count)
+	{
+		int failed = fclose(take.file);
+		take.file = NULL;
+		if (failed || !MoveFileA(take.pending, take.path))
+		{
+			DeleteFileA(take.pending);
+			take_finish("Export failed. Check exports folder.");
+			return;
+		}
+		error(_error_silent, "camera review: exported %s", take.path);
+		take_finish("Saved in recordings / exports");
+	}
+}
+
 void network_recording_review_close(void)
 {
+	take_finish("");
 #ifdef HREC_DESKTOP_SOUND
 	if (review.audio_packets) hrec_audio_review(FALSE, 0.f);
 	sound_playing = FALSE;
@@ -2476,7 +2623,11 @@ static boolean review_open_relative(int direction)
 		fclose(file);
 		if (ok)
 		{
+			take.status[0] = 0;
 			review.speed = 2;
+			review.family = family;
+			snprintf(review.map, sizeof(review.map), "%s", map);
+			csmemcpy(review.hash, hash, sizeof(review.hash));
 			snprintf(review.filename, sizeof(review.filename), "%s", recent[index]);
 			review_free(&previous);
 #ifdef HREC_DESKTOP_SOUND
@@ -2506,7 +2657,7 @@ boolean network_recording_review_open(void)
 
 boolean network_recording_review_change(int direction)
 {
-	return review.count && direction && review_open_relative(direction);
+	return review.count && direction && !take.file && review_open_relative(direction);
 }
 
 /* The SlipstreamCE Theater controls use discrete playback speeds and pause.
@@ -2559,6 +2710,7 @@ void network_recording_review_update(real seconds, boolean toggle, int step, int
 {
 	if (!review.count)
 		return;
+	take_update();
 	if (toggle && review.count > 1)
 	{
 		if (review.frame == review.count - 1)
@@ -2588,9 +2740,9 @@ void network_recording_review_update(real seconds, boolean toggle, int step, int
 /* A private camera take uses the same playback panel regardless of input. */
 enum { REVIEW_PANEL_X = 82, REVIEW_PANEL_Y = 375, REVIEW_PANEL_WIDTH = 476,
 	REVIEW_SEEK_X = 98, REVIEW_SEEK_Y = 411, REVIEW_SEEK_WIDTH = 444 };
-enum { REVIEW_BUTTON_OLDER, REVIEW_BUTTON_PLAY, REVIEW_BUTTON_NEWER, REVIEW_BUTTON_CLOSE };
+enum { REVIEW_BUTTON_OLDER, REVIEW_BUTTON_PLAY, REVIEW_BUTTON_NEWER, REVIEW_BUTTON_EXPORT, REVIEW_BUTTON_CLOSE };
 
-static char const *const review_button_names[] = { "Older film", "Play", "Newer film", "Close" };
+static char const *const review_button_names[] = { "Older film", "Play", "Newer film", "Export take", "Close" };
 
 /* Seek to the nearest recorded sample in playback time. The cumulative
  * ticks are strictly increasing and no larger than the source tick span. */
@@ -2625,6 +2777,10 @@ void network_recording_review_draw(void)
 		return;
 	progress = review.count == 1 ? 0.f : (real)(review_elapsed() / review.samples[review.count - 1].elapsed);
 	snprintf(stamp, sizeof(stamp), "%s   %.19s", review.recovered ? "RECOVERED" : "CAMERA REVIEW", review.filename);
+	if (take.file)
+		snprintf(stamp, sizeof(stamp), "Exporting take  %ld%%", 100 * take.frame / review.count);
+	else if (take.status[0])
+		snprintf(stamp, sizeof(stamp), "%s", take.status);
 	snprintf(status, sizeof(status), "%.2fx   %ld / %ld", review_speeds[review.speed],
 		(long)review.frame + 1, review.count);
 	ui_overlay_panel(REVIEW_PANEL_X, REVIEW_PANEL_Y, REVIEW_PANEL_WIDTH, 101, FALSE);
@@ -2639,6 +2795,7 @@ void network_recording_review_draw(void)
 	for (button = 0; button < NUMBEROF(review_button_names); button++)
 	{
 		char const *label = review_button_names[button];
+		if (take.file && button == REVIEW_BUTTON_EXPORT) label = "Saving...";
 		if (button == REVIEW_BUTTON_PLAY)
 		{
 			if (review.count == 1)
@@ -2649,9 +2806,9 @@ void network_recording_review_draw(void)
 				label = "Replay";
 		}
 
-		x = REVIEW_SEEK_X + button * (REVIEW_SEEK_WIDTH / 4);
-		ui_overlay_rect(x + 2, 424, REVIEW_SEEK_WIDTH / 4 - 4, 20, 4, 0x294F74CF);
-		ui_overlay_text(UI_FONT_MENU, 11, x + REVIEW_SEEK_WIDTH / 8, 428, UI_ALIGN_CENTER, 0xD9F5FFFF, label);
+		x = REVIEW_SEEK_X + button * (REVIEW_SEEK_WIDTH / NUMBEROF(review_button_names));
+		ui_overlay_rect(x + 2, 424, REVIEW_SEEK_WIDTH / NUMBEROF(review_button_names) - 4, 20, 4, 0x294F74CF);
+		ui_overlay_text(UI_FONT_MENU, 11, x + REVIEW_SEEK_WIDTH / (2 * NUMBEROF(review_button_names)), 428, UI_ALIGN_CENTER, 0xD9F5FFFF, label);
 	}
 	ui_overlay_text(UI_FONT_MENU, 11, 320, 451, UI_ALIGN_CENTER, 0xB6D9F5FF,
 		ui_overlay_keyboard() ? "ALT + K: PLAY / PAUSE    ALT + ARROWS: STEP / SPEED" :
@@ -2678,7 +2835,12 @@ boolean network_recording_review_click(short x, short y)
 	}
 	if (y < 424 || y > 444)
 		return FALSE;
-	button = MIN((x - REVIEW_SEEK_X) / (REVIEW_SEEK_WIDTH / 4), REVIEW_BUTTON_CLOSE);
+	button = MIN((x - REVIEW_SEEK_X) / (REVIEW_SEEK_WIDTH / NUMBEROF(review_button_names)), REVIEW_BUTTON_CLOSE);
+	if (button == REVIEW_BUTTON_EXPORT)
+	{
+		take_start();
+		return FALSE;
+	}
 	if (button == REVIEW_BUTTON_CLOSE)
 		return TRUE;
 	if (button == REVIEW_BUTTON_PLAY)

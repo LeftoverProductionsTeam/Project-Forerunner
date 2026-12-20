@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+### Win64 game selection and runtime boundaries
+
+Guarded GL setup selected Halo 2 and supplied MCC Zanzibar through the
+picker callback. Read 23,131 tags and one BSP. Back and Quit completed.
+Offline reader checked Zanzibar 1/1 and Cairo Station 6/6 BSPs (10,132
+tags). CE Blood Gulch, --mode=halo2 and --mode ARK returned exit 3.
+Discovery catalog and both map report tests passed. No independent Halo 2
+simulation, Stubbs gameplay or live lobby switch acceptance.
+
+45 VR harness checks passed across crouch, legs, holster and grip.
+Physical headset and item contact acceptance remain open. Earlier Wizard
+take export stripped private events, retained 494 camera frames, 199 actor
+snapshots and 493 PCM blocks, and replayed 494/494 frames. Spark's existing
+reader parsed two tracks and 33 shots. No Spark audio import claim.
+
+
 ## Private HREC game audio, native record and playout
 
 Development Win64 88c1d00753127efee57ad2fed0640499fab7084086eb9d54d3286e9110d14ba9,

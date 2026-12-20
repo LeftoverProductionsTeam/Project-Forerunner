@@ -44,6 +44,8 @@ runs it alone on a map file.
 #include "cache/physical_memory_map.h"
 #include "tag_schema.h"
 #include "stubbs_mode.h"
+#include "game/game.h"
+#include "game/game_globals.h"
 #include "mcc_tag_validate.h" /* MCC callbacks have an independent context. */
 
 #include <stdarg.h>
@@ -893,6 +895,45 @@ static struct tag_block const *block_index_target(
 	return (struct tag_block const *)(base + field->target_offset);
 }
 
+/* ChupathingyCE tag_schema_groups.c (9f7c5b10), adapted for the native validator. */
+enum
+{
+	STUBBS_MAXIMUM_SHADERS_PER_MODEL = 64,
+};
+
+static long tag_schema_stubbs_field_maximum(
+	struct tag_schema_field const *field,
+	long maximum)
+{
+	struct tag_schema_definition const *element = field->definition;
+
+	if (!stubbs_mode_active())
+		return maximum;
+
+	if (field->type == _tag_schema_block && field->name && !strcmp(field->name, "shaders") &&
+		element && element->name && !strcmp(element->name, "model_shader_reference"))
+	{
+		return STUBBS_MAXIMUM_SHADERS_PER_MODEL;
+	}
+#ifdef HALO_STUBBS_LIMITS
+	if (maximum == NUMBER_OF_HALO_MATERIAL_TYPES && field->name &&
+		((field->type == _tag_schema_block &&
+			(!strcmp(field->name, "materials") || !strcmp(field->name, "material_responses"))) ||
+		(field->type == _tag_schema_enum &&
+			(!strcmp(field->name, "material_type") || !strcmp(field->name, "shield_material_type") ||
+			!strcmp(field->name, "runtime_physics_material_type") || !strcmp(field->name, "runtime_material_type")))))
+	{
+		return NUMBER_OF_MATERIAL_TYPES;
+	}
+	if (maximum == NUMBER_OF_SOLO_CAMPAIGN_TEAMS && field->type == _tag_schema_enum && field->name &&
+		(!strcmp(field->name, "default_team") || !strcmp(field->name, "team_index")))
+	{
+		return NUMBER_OF_STUBBS_CAMPAIGN_TEAMS;
+	}
+#endif
+	return maximum;
+}
+
 static void validate_block_extent(
 	struct tag_validation *validation,
 	struct tag_block *block,
@@ -909,11 +950,12 @@ static void validate_block_extent(
 	/* (a block of the tools' maximum, _tag_schema_tool_maximum_bit, is cut
 	too: this build's Halo PC maps, which go past them, are checked by their
 	own loader, ce_map_checks.c, not here) */
-	if (field->maximum > 0 && block->count > field->maximum)
+	long maximum = tag_schema_stubbs_field_maximum(field, field->maximum);
+	if (maximum > 0 && block->count > maximum)
 	{
 		tag_validate_correct(validation, "has %ld elements, more than the game's %ld: cut to %ld",
-			block->count, field->maximum, field->maximum);
-		block->count = field->maximum;
+			block->count, maximum, maximum);
+		block->count = maximum;
 	}
 	if (block->count &&
 		((unsigned long)block->count > validation->region_size / (unsigned long)definition->size ||
@@ -1079,10 +1121,11 @@ static void validate_value(
 		long value = integer_get(address, field->size, is_unsigned);
 		long none = integer_none(field->size, is_unsigned);
 
-		if ((value >= 0 && value < field->maximum && value != none) || (none_allowed && value == none))
+		long maximum = tag_schema_stubbs_field_maximum(field, field->maximum);
+		if ((value >= 0 && value < maximum && value != none) || (none_allowed && value == none))
 			break;
 		tag_validate_correct(validation, "is %ld, past its %ld values: %s",
-			value, field->maximum, none_allowed ? "none" : "0");
+			value, maximum, none_allowed ? "none" : "0");
 		integer_set(address, field->size, none_allowed ? NONE : 0);
 		break;
 	}

@@ -240,6 +240,12 @@ def test_authoring_catalog_matches_native_contract(runtime):
 
     folder, executable = runtime
     features = json.loads(query(runtime, "1").stdout)
+    if "--halo2-check-map" in features["process_entrypoints"]:
+        games = {entry["id"]: entry for entry in features["game_runtimes"]}
+        assert games["halo2"]["support"] == "inspection_only"
+        assert games["halo2"]["check_map"] == "--halo2-check-map"
+        assert games["halo1"]["check_map"] == "--spark-check-map"
+        assert games["stubbs"]["support"] == "experimental_pack"
     if "--spark-authoring" not in features["process_entrypoints"]:
         pytest.skip("authoring catalog unavailable on this build")
     config = folder / "config.toml"
@@ -273,6 +279,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert (camera["region_record"], camera["region_bytes"]) == (21, 6)
         assert camera["setting"] in indexed("runtime_settings")
         assert camera["player_view_setting"] in indexed("runtime_settings")
+        assert camera["take_folder"] == "recordings/exports"
+        assert camera["take_export"] == "Camera Review > Export take"
         assert camera["audio_record"] == 23
         assert camera["audio_setting"] in indexed("runtime_settings")
         assert camera["actor_record"] == 22

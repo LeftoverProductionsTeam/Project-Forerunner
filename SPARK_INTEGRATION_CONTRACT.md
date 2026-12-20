@@ -1,5 +1,24 @@
 # Spark–Forerunner integration contract status
 
+### Win64 game selection and read-only Halo 2 inspection
+
+The optional `game_runtimes` array in `--spark-capabilities 1` separates
+`halo1` (native), `halo2` (inspection_only) and `stubbs` (experimental_pack).
+These are build capabilities, not installed games or a live process list.
+A loaded multiplayer map report carries `game_runtime` separately from
+`family`. Older reports omit it. A reader never authorizes a launch.
+Only the Halo 1 entry owns the existing authoring, map_targets, simulation,
+enhancements and Delta contracts. Never choose a compiler by version 13 alone.
+
+Use `forerunner.exe --halo2-check-map "<full map path>"` for an offline
+Xbox or MCC Halo 2 scenario and BSP check with adjacent shared files.
+Exit 0 means the structures were read. Exit 3 indicates missing or incompatible
+data. Neither outcome authorizes compilation, playtest, editing or networking.
+Selecting Halo 2 in the Win64 picker inspects metadata only, without importing
+assets or changing the active pack. Stubbs requires the owner's compatible
+maps_stubbs pack. Its compatibility path is experimental. No native Halo 2
+runtime, Stubbs engine, or corresponding live editor adapter is advertised.
+
 Spark owns authoring and Forerunner owns execution. Version 1 read-only discovery
 is verified on Windows x86 and x64. Latest contains the integrated supply
 pair and the older ground preview. The installed Windows x64 runtime
@@ -7766,6 +7785,24 @@ within the preceding interval, leaving missing audio silent. Ignore unknown
 record types by length. Review follows camera playback speed with pitch
 changes, clears pending audio on seek and pauses the track with the camera.
 This is a recording of the original mix, not spatial re-rendering.
+
+**Exporting a private take.** On PC open the matching Solo map, press
+Alt+P and click Export take. Keep Camera Review open until it reports
+Saved in recordings / exports. Closing early cancels the export. The
+camera_recording discovery object exposes take_export, take_folder and
+take_scope. Keep exports private. They can contain identifiable performances
+and the game soundtrack. No publishing or transfer is automatic.
+
+The HREC v2 export is a separate file under recordings/exports. It contains
+the map identity, a new game header with empty server and game-type fields,
+model references, operator camera and optional BSP, actor and game-audio
+data, and a normal end marker. It excludes chat, player records, addresses,
+match telemetry and moderation. A recovered film exports its readable
+samples without rewriting the original. To reopen in Forerunner, place
+the exported .hrec in recordings with a unique name and enter Camera Review
+on the identical map. The recent-film selector considers eight files.
+Spark's camera importer can use the operator track and skip unknown records.
+Its 64 MiB input limit and camera key limits still apply.
 
 Regional takes add optional record 21 after each pose. Its six-byte
 payload is the same u32 tick followed by a u16 compiled BSP index.

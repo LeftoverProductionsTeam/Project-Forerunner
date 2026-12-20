@@ -124,6 +124,8 @@ int map_report_json(const struct map_report *report, char *out, int size)
 
 	put(&writer, "{\"family\":");
 	put_string(&writer, family_names[report->family]);
+	put(&writer, ",\"game_runtime\":");
+	put_string(&writer, report->stubbs ? "stubbs" : "halo1");
 	put(&writer, ",\"file\":");
 	put_string(&writer, report->file);
 	/* (the size as one number: below 2^53 it is exact in any JSON reader;

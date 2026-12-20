@@ -124,6 +124,8 @@ struct game_options;
 #include "extraction.h" /* port: port/linux/game/extraction.c */
 #include "mcc_skulls.h" /* port: port/linux/game/mcc_skulls.c */
 #include "stubbs_horde.h" /* port: port/linux/game/stubbs_horde.c */
+#include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
+#include "stubbs_functions.h" /* port: port/linux/game/stubbs_functions.c */
 #include "ai/ai.h"
 #include "bink/bink_playback.h"
 #include "bungie_net/network/transport.h"
@@ -359,6 +361,14 @@ void game_initialize(
 	player_ui_initialize();
 	bink_playback_initialize();
 	progress_bar_initialize();
+	/* port: the Stubbs scripts' activation list, in the game state, in
+	Stubbs mode only (port/linux/game/stubbs_functions.c) */
+	if (stubbs_mode_active())
+	{
+		stubbs_functions_activation_initialize();
+		/* (and the knocked out: port/linux/game/stubbs_horde.c) */
+		stubbs_horde_knockout_initialize();
+	}
 
 	return;
 }
@@ -747,6 +757,12 @@ void game_initialize_for_new_map(
 	players_initialize_for_new_map();
 	scenario_initialize_for_new_map();
 	objects_initialize_for_new_map();
+	/* port: (Stubbs mode only: port/linux/game/stubbs_functions.c) */
+	if (stubbs_mode_active())
+	{
+		stubbs_functions_activation_initialize_for_new_map();
+		stubbs_horde_knockout_initialize_for_new_map();
+	}
 	/* nothing of the distributed netcode's carried into the new game
 	(port/linux/game/network_distributed.c), before anything of the map
 	makes an object: a client makes the map's objects, and the game type's

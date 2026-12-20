@@ -95,6 +95,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "stubbs_regions.h"
 #include "biped_ragdoll.h"
 #ifdef HALO_PORT_RAGDOLLS
 #include "ragdolls.h"
@@ -254,6 +255,7 @@ static game_state_after_load_proc after_load_procs[] =
 	first_person_weapons_restore_hands,
 	director_initialize_for_saved_game,
 	scripted_hud_messages_clear,
+	stubbs_regions_forget,
 	/* port: restore matching homes or forget an unrelated disk/core load. */
 	coop_vehicles_after_load,
 	/* port: (vehicle_riding.c: also for a revert in the same structure) */

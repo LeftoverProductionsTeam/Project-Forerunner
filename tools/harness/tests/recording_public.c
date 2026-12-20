@@ -20,7 +20,7 @@ types (records.inc) and the code (under_test.inc).
 #include "../../../port/linux/include/hrec_audio.h"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; short *audio; unsigned audio_frames; };
+struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; short *audio; unsigned audio_frames; };
 static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames, audio_packets;

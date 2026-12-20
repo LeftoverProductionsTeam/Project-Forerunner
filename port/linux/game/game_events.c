@@ -66,6 +66,7 @@ Called each frame from game_stats_update (main.c).
 #include "../src/delta_maps.h"
 #include "delta.h"
 #include "../src/map_report.h"
+#include "stubbs_mode.h"
 #include "../src/posix.h"
 
 #include <stdio.h>
@@ -426,6 +427,7 @@ static void map_info_update(void)
 		return;
 	csmemset(&report, 0, sizeof(report));
 	report.family = identity.family;
+	report.stubbs = stubbs_mode_active();
 	snprintf(report.file, sizeof(report.file), "%s", identity.name);
 	report.size_low = (unsigned int)identity.size_low;
 	report.size_high = (unsigned int)identity.size_high;

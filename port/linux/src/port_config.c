@@ -1167,7 +1167,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"hand calibration and headset/gameplay acceptance are unverified." },
 	{ "vr.world_grip", _config_boolean, "false", "HALO_VR_WORLD_GRIP", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the weapon-hand grip near a vehicle seat\n"
-		"or device currently offered by the game. Sends native Action only.\n"
+		"or device. In local games, push loose items with your open off hand.\n"
 		"Grip push-to-talk retains priority. The Action button remains available." },
 	{ "vr.holsters", _config_boolean, "false", "HALO_VR_HOLSTERS", _environment_value, _platform_desktop,
 		"Shows the next stowed weapon in VR. Reach over the weapon-hand shoulder or\n"
@@ -6663,6 +6663,7 @@ static void config_load(void)
 	config_answer_only = config_argument("--help", NULL, 0) || config_argument("--version", NULL, 0) ||
 		config_argument("--keygen", NULL, 0) || config_argument("--sign", NULL, 0) ||
 		config_argument("--spark-capabilities", NULL, 0) || config_argument("--spark-check-map", NULL, 0) ||
+		config_argument("--halo2-check-map", NULL, 0) ||
 		config_argument("--spark-authoring", NULL, 0) || config_probe_mode;
 #endif
 #endif

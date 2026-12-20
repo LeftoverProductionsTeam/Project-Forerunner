@@ -712,6 +712,7 @@ symbols in this file:
 #if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_engine.h" /* port: port/linux/game/stubbs_engine.c */
+#include "stubbs_player.h" /* port: port/linux/game/stubbs_player.c */
 #include "stubbs_horde.h" /* port: port/linux/game/stubbs_horde.c */
 #include "stubbs_functions.h" /* port: port/linux/game/stubbs_functions.c */
 #endif
@@ -9534,6 +9535,11 @@ void unit_cause_player_melee_damage(
 #ifdef HALO_GAME_BROWSER
 	real melee_reach;
 #endif
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+	/* port: the region and node the best ray hit, for Stubbs mode (below) */
+	short best_region_index = NONE;
+	short best_node_index = NONE;
+#endif
 
 	unit = unit_get(unit_index);
 	unit_definition = unit_definition_get(unit->definition_index);
@@ -9646,6 +9652,12 @@ void unit_cause_player_melee_damage(
 							best_object_type = hit_object->object.type;
 							hit_material_type = collision.material_type;
 							best_object_fraction = collision.t;
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+							best_region_index = hit_object_index==collision.object_index ?
+								collision.region_index : NONE;
+							best_node_index = hit_object_index==collision.object_index ?
+								collision.node_index : NONE;
+#endif
 						}
 					}
 						break;
@@ -9707,6 +9719,10 @@ void unit_cause_player_melee_damage(
 		if (melee_damage_effect_index==NONE)
 		{
 			melee_damage_effect_index = unit_definition->unit.melee_damage.index;
+			/* port: Stubbs's combo, each blow's own damage (Stubbs mode
+			only: port/linux/game/stubbs_player.c) */
+			if (stubbs_mode_active())
+				melee_damage_effect_index = stubbs_player_melee_damage(unit_index);
 		}
 		/* port: a player with no weapon (a gametype's loadout of none), whose
 		biped has no blow of its own: unit_unarmed_melee_damage's, and its
@@ -9810,6 +9826,25 @@ void unit_cause_player_melee_damage(
 
 				if (object_get(best_object_index)->object.type==_object_type_biped)
 				{
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+					/* port: in Stubbs mode the blow lands on the region it
+					hit, so a region with a damage threshold (a zombie's
+					arms, head and legs) wears down under punches; Halo's
+					melee names no region (Stubbs mode only:
+					port/linux/game/stubbs_player.c). The maul boss's arm
+					(a60) comes off by the tear move, not by damage */
+					if (stubbs_mode_active())
+					{
+						object_cause_damage(
+							&damage_data,
+							best_object_index,
+							best_node_index,
+							best_region_index,
+							NONE,
+							NULL);
+					}
+					else
+#endif
 					object_cause_damage(
 						&damage_data,
 						best_object_index,
@@ -10691,7 +10726,11 @@ static short unit_animation_update(
 	struct animation_state *animation)
 {
 	long sound_index;
-	short result = animation_update_internal(
+	short result;
+
+	/* port: Stubbs's animations' effects (Stubbs mode only) */
+	stubbs_engine_animation_effect(unit_index, animation_graph_index, animation);
+	result = animation_update_internal(
 		1,
 		animation_graph_index,
 		animation,
@@ -11285,6 +11324,20 @@ static boolean unit_animation_set_state(
 				unit_seat->label,
 				seat_or_weapon_class_name,
 				weapon_animation_name);
+		}
+
+		/* port: Stubbs's graphs leave out states a seat never needs (a
+		fleeing civilian's seat has no turns), and a state with no animation
+		drew the bind pose: in Stubbs mode such a state plays the weapon
+		class's idle instead (Halo's graphs have them all) */
+		if (animation_index == NONE &&
+			weapon_class_animation_index != NONE &&
+			stubbs_mode_active() &&
+			unit_animation_state_can_be_entered_without_animation(new_state) &&
+			_unit_weapon_class_animation_idle < weapon_class->animations.count)
+		{
+			animation_index = animation_graph_animation_index_get(
+				&weapon_class->animations)[_unit_weapon_class_animation_idle].animation_index;
 		}
 
 		if (animation_index == NONE)
@@ -13219,4 +13272,12 @@ boolean unit_release_item(
 	}
 
 	return FALSE;
+}
+
+void unit_set_animation_external(
+	long unit_index,
+	long animation_graph_index,
+	short animation_index)
+{
+	unit_set_animation(unit_index, animation_graph_index, animation_index);
 }

@@ -163,6 +163,7 @@ enum
 	_action_none,
 	_action_play,
 	_action_play_mode,
+	_action_inspect_halo2,
 	_action_start_mode,
 	_action_family,
 	_action_move_old_folders,
@@ -1089,21 +1090,25 @@ static void modes_find(void)
 	size_t index;
 
 	launcher.mode_count = launcher.installed_modes = 0;
-	mode_add("vanilla", "Vanilla Halo", "XBX", "maps", 1);
+	mode_add("vanilla", "Halo: Combat Evolved", "CE", "maps", 1);
 	directory = posix_directory_open(launcher.root);
 	while (directory && posix_directory_next(directory, name, sizeof(name)))
 	{
 		char path[PATH_SIZE + 256], id[16];
-		const char *suffix = name + 5;
+		const char *suffix;
 		const struct xbox_mod_pack *pack;
-		size_t character, length = strlen(suffix);
-		int valid = length >= 1 && length <= 8;
+		size_t character, length;
+		int valid;
 
 		if (SDL_strncasecmp(name, "maps_", 5))
 			continue;
+		suffix = name + 5;
+		length = strlen(suffix);
+		valid = length >= 1 && length <= 8;
 		for (character = 0; valid && character < length; character++)
 			valid = isalnum((unsigned char)suffix[character]) || suffix[character] == '+';
-		if (!valid || !SDL_strcasecmp(suffix, "ce") || !SDL_strcasecmp(suffix, "pc") || !SDL_strcasecmp(suffix, "md"))
+		/* Halo 2 caches must never be treated as a CE map pack. */
+		if (!valid || !SDL_strcasecmp(suffix, "halo2") || !SDL_strcasecmp(suffix, "ark") || !SDL_strcasecmp(suffix, "ce") || !SDL_strcasecmp(suffix, "pc") || !SDL_strcasecmp(suffix, "md"))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", launcher.root, name);
 		if (!posix_find_entry_case_insensitive(path, "ui.map", on_disk, sizeof(on_disk)))
@@ -1534,7 +1539,18 @@ static void build_rows(void)
 				snprintf(row->value, sizeof(row->value), "Ready");
 				row->value_color = COLOR_GREEN;
 			}
+#ifdef _WIN64
+			if (!index)
+			{
+				row = row_add(_action_inspect_halo2, "HALO 2");
+				snprintf(row->tag, sizeof(row->tag), "EXP");
+				snprintf(row->value, sizeof(row->value), "Inspect map");
+				snprintf(row->help, sizeof(row->help), "Inspect an original Xbox or MCC map. Native Halo 2 gameplay is unavailable.");
+				row->value_color = COLOR_AMBER;
+			}
+#endif
 		}
+
 		if (launcher.installed_modes > 1)
 		{
 			row = row_add(_action_start_mode, "START WITH");
@@ -1991,7 +2007,7 @@ static void draw_panel(float x0, float y0, float x1, float y1)
 		heading = "ADD YOUR MAPS";
 		break;
 	case _screen_play:
-		heading = "CHOOSE HOW TO PLAY";
+		heading = "SELECT GAME";
 		break;
 	case _screen_maps:
 		heading = "YOUR MAPS";
@@ -2246,7 +2262,7 @@ static void draw_prompts(void)
 		prompt_add(UI_BUTTON_B, "BACK", 1, _button_b);
 		return;
 	}
-	prompt_add(UI_BUTTON_A, launcher.screen == _screen_play ? "PLAY" :
+	prompt_add(UI_BUTTON_A, row && row->action == _action_inspect_halo2 ? "INSPECT" : launcher.screen == _screen_play ? "PLAY" :
 		launcher.screen == _screen_logs && row && row->action == _action_send_logs ? "SEND" :
 		row && row->action == _action_open_path ? "OPEN" : row && row->cycles ? "CHANGE" : "SELECT",
 		row && row->action != _action_none, _button_a);
@@ -2529,6 +2545,17 @@ static void choose(int purpose)
 	launcher.chooser_purpose = purpose;
 	launcher.dialog = _dialog_picking;
 	launcher.status[0] = '\0';
+#ifdef _WIN64
+	if (purpose == _action_inspect_halo2)
+	{
+		static const SDL_DialogFileFilter filters[] = { { "Halo 2 maps", "map" } };
+		snprintf(launcher.dialog_title, sizeof(launcher.dialog_title), "HALO 2");
+		snprintf(launcher.dialog_text, sizeof(launcher.dialog_text), "Select an Xbox or MCC Halo 2 map to inspect.");
+		if (!launcher.script[0])
+			SDL_ShowOpenFileDialog(chosen, current_chooser(), platform_sdl_window(), filters, 1, NULL, false);
+		return;
+	}
+#endif
 	if (purpose == _action_pick_folder)
 	{
 		snprintf(launcher.dialog_title, sizeof(launcher.dialog_title), "PICK YOUR FOLDER");
@@ -2819,7 +2846,15 @@ int launcher_restart_to_setup(void)
 		return 0;
 	}
 	platform_log("launcher: SETUP: starting again on the setup screen");
+#ifdef _WIN32
+	/* Use the normal game shutdown so the current replay is finalized. */
+	{
+		extern void platform_request_quit(void);
+		platform_request_quit();
+	}
+#else
 	exit(EXIT_SUCCESS);
+#endif
 	return 1;
 }
 
@@ -2856,6 +2891,11 @@ static void act(const struct row *row)
 	case _action_play:
 		play();
 		break;
+#ifdef _WIN64
+	case _action_inspect_halo2:
+		choose(row->action);
+		break;
+#endif
 	case _action_play_mode:
 		if (!launcher.modes[row->argument].installed)
 		{
@@ -3603,6 +3643,21 @@ static void poll_work(void)
 		launcher.dialog = _dialog_none;
 		if (!chooser->path[0])
 			return;
+#ifdef _WIN64
+		if (launcher.chooser_purpose == _action_inspect_halo2)
+		{
+			extern int halo2_check_map(char const *path, char *summary, size_t capacity);
+			char summary[384];
+			if (halo2_check_map(chooser->path, summary, sizeof(summary)))
+			{
+				platform_log("Select Game: Halo 2 inspection: %s", summary);
+				message("HALO 2", COLOR_WHITE, summary);
+			}
+			else
+				message("HALO 2", COLOR_AMBER, "Choose a Halo 2 Xbox or MCC level with its matching shared files.");
+			return;
+		}
+#endif
 		if (launcher.chooser_purpose == _action_pick_folder)
 			folder_picked(chooser->path);
 		else
@@ -4033,7 +4088,8 @@ void launcher_at_start(void)
 	char mode[64];
 	const char *because = "";
 
-	if (launcher.shown || platform_run_is_unwatched() || !drawable(0))
+	if (launcher.shown || (platform_run_is_unwatched() &&
+		!config_string("debug.launcher_test")[0]) || !drawable(0))
 		return;
 	command_line(&setup, &play_now, mode, sizeof(mode), &joining);
 	set_root(platform_data_root());
@@ -4126,6 +4182,11 @@ void launcher_at_start(void)
 		launcher.section = _section_play;
 		enter_screen(_screen_play);
 		launcher.selected = launcher.mode;
+#ifdef _WIN64
+		/* The read-only Halo 2 row follows Combat Evolved. */
+		if (launcher.mode > 0)
+			++launcher.selected;
+#endif
 		if (question)
 			mode_question();
 	}
