@@ -120,6 +120,10 @@ int main(int argc, char **argv)
  native_folder=argv[2];
 #endif
  gear_profile_owner("u:\\saved\\profile-one", owner);
+ if(!strncmp(case_name,"native-redeploy-",16)) {
+  byte account[GEAR_ID_BYTES]={42};
+  gear_account_owner(account, owner);
+ }
  CHECK(gear_nonzero(owner), "profile owner missing");
  if (!strcmp(case_name, "authority")) {
   client = TRUE; CHECK(!gear_open(&session, owner) && !file_count && !folder_calls, "client opened gear storage");
@@ -222,6 +226,37 @@ int main(int argc, char **argv)
   publish_failure=FALSE;
   CHECK(!gear_sell_weapon(&session,sold,generation)&&session.record.credits==GEAR_WEAPON_SALE_CREDITS&&
    session.record.count==1,"retry applied sale more than once");
+ } else if (!strncmp(case_name,"native-redeploy-",16)) {
+  char const *step=case_name+16;
+  short limits[2]={60,0};
+  if(!strcmp(step,"escape")) {
+   CHECK(gear_reserve(&session,FALSE)&&gear_confirm_deployment(&session),"initial deployment");
+   capture(1);
+   CHECK(gear_prepare_escape_with_powerups(&session,&inventory,objects,1,1,_gear_reward_objectives),"objective escrow");
+  } else {
+   CHECK(session.record.phase==_gear_idle&&session.record.extractions==1&&session.record.completed_operations==1&&
+    session.record.credits==GEAR_EXTRACTION_CREDITS+GEAR_OBJECTIVE_CREDITS,"wrong reward after restart");
+   if(!strcmp(step,"lost")) {
+    CHECK(session.record.outcome==_gear_lost&&!session.record.count&&!session.record.ammo_count,"issued loadout was refunded");
+   } else {
+    CHECK(session.record.outcome==_gear_escaped&&session.record.count==1&&session.record.overshields==1&&
+     session.record.camouflage==1&&session.record.grenades[0]==2&&session.record.grenades[1]==1,
+     "unissued deployment replaced recovered mission");
+    if(!strcmp(step,"prepare")) {
+     CHECK(gear_transfer_ammo(&session,0,session.record.generation,limits,TRUE),"banking before deploy");
+     session.grenade_room[0]=session.grenade_room[1]=4;
+     CHECK(gear_reserve(&session,TRUE)&&session.record.phase==_gear_reserved,"reserve without issue");
+    } else {
+     CHECK(gear_ammo_balance(&session.record,0)==50&&!session.record.items[0].equipment.rounds_reserve[0],
+      "refund duplicated or lost loose ammo");
+     if(!strcmp(step,"issue")) {
+      CHECK(gear_transfer_ammo(&session,0,session.record.generation,limits,FALSE)&&
+       gear_loadout(&session,&loadout,TRUE)&&loadout.weapon_count==1&&loadout.weapons[0].rounds_reserve[0]==50&&
+       gear_reserve(&session,TRUE)&&gear_confirm_deployment(&session),"reissue failed");
+     } else CHECK(!strcmp(step,"read"),"unknown redeploy step");
+    }
+   }
+  }
  } else if (!strcmp(case_name,"native-progress-escrow")) {
   CHECK(gear_reserve(&session,FALSE)&&gear_confirm_deployment(&session),"progression deployment failed");
   capture(2);

@@ -4650,9 +4650,10 @@ int main(int argc,char **argv)
   extraction_reset();return 0;
  }
  if(!strncmp(case_name,"refund-",7)) {
-  byte ids[2][GEAR_ID_BYTES];
+  byte ids[2][GEAR_ID_BYTES], settled[GEAR_ID_BYTES];
   short index;
   touch(0,1);pickup(1,1);pickup(1,2);escape(1);
+  memcpy(settled,run(1)->gear.record.settled_run,sizeof(settled));
   for(index=0;index<2;index++) memcpy(ids[index],run(1)->gear.record.items[index].id,GEAR_ID_BYTES);
   before=weapon_count;fail_attach=2;fail_refund=TRUE;touch(0,1);
   CHECK(run(1)->phase==_extraction_cancelling&&run(1)->gear.record.reserved_count==2&&
@@ -4673,6 +4674,8 @@ int main(int argc,char **argv)
   fail_write=FALSE;touch(2,1);
   CHECK(run(1)->gear.record.count==2&&!run(1)->gear.record.reserved_count&&
    run(1)->gear.record.grenades[0]==1,"ungranted reservation became departure loss or lost grenades");
+  CHECK(run(1)->gear.record.outcome==_gear_escaped&&!memcmp(settled,run(1)->gear.record.settled_run,sizeof(settled)),
+   "cancelled deployment overwrote the prior escape receipt");
   for(index=0;index<2;index++) CHECK(gear_has(run(1)->gear.record.items,2,ids[index]),"refund changed owned item identity");
   touch(0,1);
   CHECK(run(1)->phase==_extraction_deployed&&run(1)->gear.record.reserved_count==2,

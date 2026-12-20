@@ -118,6 +118,23 @@ def test_damaged_escrow_preserved_until_restored(transactions, tmp_path, damage)
     assert target.read_bytes() == settled
 
 
+def test_redeploy_recovery_preserves_settlement(transactions, tmp_path):
+    # A new host process opens the same synthetic account at every boundary.
+    def restart(step):
+        result = call(transactions, 'native-redeploy-' + step, tmp_path)
+        assert result.returncode == 0, result.stderr + result.stdout
+        target, = (tmp_path / 'gear').glob('*.gear')
+        return target.read_bytes()
+
+    restart('escape')
+    reserved = restart('prepare')
+    assert int.from_bytes(reserved[4:6], 'little') == 6
+    assert restart('read') == restart('read')
+    issued = restart('issue')
+    assert int.from_bytes(issued[4:6], 'little') == 5
+    assert restart('lost') == restart('lost')
+
+
 def test_extraction_progression_survives_process_restart(transactions, tmp_path):
     for operation in ('escrow', 'read', 'read', 'loss', 'lost', 'lost'):
         result = call(transactions, 'native-progress-' + operation, tmp_path)

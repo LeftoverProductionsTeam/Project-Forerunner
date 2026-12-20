@@ -612,9 +612,15 @@ boolean gear_confirm_deployment(struct gear_session *session)
 
 static void gear_run_clear(struct gear_record *record, short outcome)
 {
-	memcpy(record->settled_run, record->run, GEAR_ID_BYTES);
+	/* A cancelled preparation never entered play. Keep the previous
+	 * settlement and its run ID together for debrief and reconnect. */
+	if (outcome != _gear_no_outcome)
+	{
+		memcpy(record->settled_run, record->run, GEAR_ID_BYTES);
+		record->outcome = outcome;
+	}
 	memset(record->run, 0, GEAR_ID_BYTES);
-	record->outcome = outcome; record->phase = _gear_idle;
+	record->phase = _gear_idle;
 	record->reserved_count = record->escrow_count = 0;
 	memset(record->reserved, 0, sizeof(record->reserved));
 	memset(record->escrow, 0, sizeof(record->escrow));
@@ -642,7 +648,7 @@ boolean gear_cancel_reservation(struct gear_session *session)
 		if (next.grenades[index] > SHORT_MAX - next.reserved_grenades[index]) return FALSE;
 		next.grenades[index] += next.reserved_grenades[index];
 	}
-	gear_run_clear(&next, _gear_lost);
+	gear_run_clear(&next, _gear_no_outcome);
 	return gear_commit(session, &next);
 }
 

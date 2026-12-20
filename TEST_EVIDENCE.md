@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Extraction interrupted redeployment
+
+The new native Windows restart case failed before the fix on the first
+read after refund. A cancelled preparation used to overwrite the prior
+successful settlement with a loss. The refund now preserves both outcome
+and settled run ID. An issued deployment still settles as lost on exit.
+Five Windows file cases passed (redeploy or actual_record_process_death).
+The redeployment case opens the same synthetic account in separate processes
+through objective escrow, settlement, ammo banking, reservation, recovery,
+refill, issue and loss. Repeated recovery produced byte-identical files.
+Thirty targeted gear and Extraction harness cases passed across refunds,
+failed grants, squad reconnects and reservation recovery. No live account
+authentication or network gameplay is inferred from these checks.
+
+
 ## Extraction HQ loose ammunition
 
 30 focused PC harness cases passed (test_gear.py and test_extraction.py,
