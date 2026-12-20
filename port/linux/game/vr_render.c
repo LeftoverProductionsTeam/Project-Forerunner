@@ -3272,6 +3272,13 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 	{
 		stereo.grip_down = TRUE;
 		stereo.grip_held = !toggle || !stereo.grip_held;
+		/* Holstering owns this squeeze, including its later pickup
+		 * threshold. Require neutral before another world interaction. */
+		if (!stereo.grip_held)
+		{
+			stereo.grab_armed = FALSE;
+			stereo.grab_object = NONE;
+		}
 	}
 	/* Off-hand + Switch belongs to pairing. A drop requires a separate
 	 * Switch edge with the weapon already held and trigger released. */

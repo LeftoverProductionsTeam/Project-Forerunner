@@ -2056,6 +2056,22 @@ int main(int argc, char **argv)
   offered.object.parent_object_index=NONE;offered.object.bounding_sphere_center=(real_point3d){.1f,0,0};
   offered.object.bounding_sphere_radius=.05f;offered.object.forward=(real_vector3d){1,0,0};
   input.hand[hand].grip.position[2]=-.3048f;
+  if(!strcmp(case_name+5,"toggle-near")) {
+   toggle=reload_enabled=TRUE;
+   /* Normal per-tick order. Draw before a nearby weapon is offered. */
+   for(int step=0;step<7;step++){
+    player.action_result=step<2?NONE:_player_action_result_pickup_weapon;
+    input.hand[hand].squeeze=step==3?.7f:(step==1||step==4||step==6?1.f:0.f);
+    now++;
+    vr_render_equipment(0,42,TRUE,FALSE);
+    vr_render_player_grab(0,42,TRUE,&flags);
+    if(step<6)CHECK(!flags,"holstering submitted a pickup at step %d",step);
+    if(step>=3&&step<6)CHECK(vr_render_stowed(42),"holstering re-equipped at step %d",step);
+   }
+   CHECK(!vr_render_stowed(42)&&flags==(FLAG(_unit_control_action_bit)|FLAG(_unit_control_swap_weapons_bit)),
+         "next deliberate grip failed to pick up the offered weapon");
+   return 0;
+  }
   if(!strcmp(case_name+5,"mapping")) {
    openxr_gamepad_read(&pad,FALSE);input.hand[hand].squeeze=1;input.hand[0].buttons=_vr_button_primary;
    openxr_gamepad_read(&pad,FALSE);
