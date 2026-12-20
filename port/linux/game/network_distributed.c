@@ -2305,8 +2305,8 @@ static struct
 } distributed_avatar[MAXIMUM_TRACKED_PLAYERS];
 
 #ifdef HALO_OPENXR
-/* Full datum plus sender tick identifies one lifetime of a biped. The
- * simulation never reads remote hand positions or transforms hitboxes. */
+/* Full datum plus sender tick identifies one lifetime of a biped.
+ * Only the optional co-op item sweep reads palm offsets in simulation. */
 boolean distributed_machine_clock_fast(long machine_index);
 extern int delta_peer_game_accepts_vr_pose(int machine);
 static struct
@@ -2344,7 +2344,7 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 {
 	int slot = pose->slot;
 	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE || pose->reserved ||
-		(pose->flags & ~(VR_LEFT | VR_STOWED | VR_DROP | VR_RELOAD))) return;
+		(pose->flags & ~(VR_LEFT | VR_STOWED | VR_DROP | VR_RELOAD | VR_OPEN_LEFT | VR_OPEN_RIGHT))) return;
 	struct player_datum *player = distributed_player(slot);
 	if (!player || player->quit_out_of_game || distributed_living_unit(player) != pose->unit ||
 		unit_get(pose->unit)->object.parent_object_index != NONE) return;
@@ -2375,6 +2375,14 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 		if (distance > 1536*1536 || f < 15000 || f > 17000 || u < 15000 || u > 17000 || ABS(dot) > 600)
 			return;
 	}
+	/* Skip packet bursts, tracking gaps and cross-region samples. */
+	if (machine != NONE && (pose->flags & (VR_OPEN_LEFT | VR_OPEN_RIGHT)) &&
+		(unsigned long)tick - (unsigned long)distributed_vr[slot].pose.sample == 1 &&
+		(unsigned long)game_time_get() - (unsigned long)distributed_vr[slot].received == 1 &&
+		(!network_regional_independent_bsp_ready() ||
+		 (distributed_machine_replication_bsp_acknowledged(machine) &&
+		  distributed_machine_replication_bsp_matches(machine, global_structure_bsp_index_get()))))
+		vr_render_remote_touch(network_vr_pose(pose->unit), pose);
 	boolean pending = machine != NONE && pose->sidearm != NONE &&
 		distributed_vr[slot].pose.sidearm == pose->sidearm && network_vr_pose(pose->unit) &&
 		(distributed_vr[slot].pose.flags & VR_RELOAD);

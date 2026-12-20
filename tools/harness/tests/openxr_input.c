@@ -151,7 +151,7 @@ static real_vector3d bounce_plane;
 #define _collision_test_for_projectiles_flags 0x1000E9
 static struct unit_datum unit={{NONE,0},{1}};
 static struct player_datum player={42};
-struct biped_datum { long definition_index; struct {long parent_object_index,damage_flags;} object;
+struct biped_datum { long definition_index; struct {long parent_object_index,damage_flags;real_point3d position;} object;
  struct {real crouch;} biped; struct {short current_weapon_index;} unit; };
 struct biped_definition {struct {real standing_camera_height,crouching_camera_height;} biped;};
 static struct biped_datum crouch_biped={0,{NONE,0},{0}};
@@ -375,6 +375,7 @@ static struct vr_player_pose sample_pose;
 static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
 static int network_vr_pair_reload(long unit){return FALSE;}
 static int host_rules_vr_pose(void){return 0;}
+static int host_rules_vr_touch(void){return world_enabled;}
 static int host_rules_vr_pair(void){return host_pair;}
 static int vr_render_drop(long unit,long item){vr_drops++;return TRUE;}
 static void network_vr_drop(long unit,long item){vr_drops++;}
@@ -1920,7 +1921,30 @@ int main(int argc, char **argv)
   loose.object.parent_object_index=NONE;loose.object.flags=FLAG(_object_connected_to_map_bit);
   loose.object.bounding_sphere_center.x=.05f;loose.object.bounding_sphere_radius=.01f;
   loose_definition.object.acceleration_scale=.25f;
-  int side=!strcmp(test,"dominant")||!strcmp(test,"armed")||!strcmp(test,"released");
+  if(!strncmp(test,"guest-",6)){
+   struct vr_player_pose a={0},b;
+   connection=_game_connection_network_server;coop_active=1;
+   a.unit=42;a.sidearm=a.weapon=NONE;a.flags=VR_OPEN_LEFT;
+   a.forward[1][0]=a.up[1][2]=127;
+   b=a;b.offset[1][0]=102;
+   if(!strcmp(test,"guest-disabled"))world_enabled=FALSE;
+   if(!strcmp(test,"guest-client"))connection=_game_connection_network_client;
+   if(!strcmp(test,"guest-competitive"))coop_active=0;
+   if(!strcmp(test,"guest-wall"))blocked=TRUE;
+   if(!strcmp(test,"guest-away"))b.offset[1][0]=-102;
+   if(!strcmp(test,"guest-closed"))b.flags=0;
+   if(!strcmp(test,"guest-held")){a.flags=b.flags=VR_OPEN_LEFT|VR_LEFT;a.weapon=b.weapon=88;reload_enabled=TRUE;}
+   if(!strcmp(test,"guest-switch"))b.flags|=VR_STOWED;
+   if(!strcmp(test,"guest-reach"))a.offset[1][1]=b.offset[1][1]=600;
+   if(!strcmp(test,"guest-held-item"))loose.object.parent_object_index=42;
+   vr_render_remote_touch(&a,&b);
+   if(!strcmp(test,"guest-push"))CHECK(pushes==1&&fabsf(pushed.i-102.f/4096.f)<.00001f,"missing host impulse");
+   else CHECK(!pushes,"unapproved client impulse");
+   return 0;
+  }
+  int side=!strcmp(test,"dominant")||!strcmp(test,"armed")||!strcmp(test,"released")||!strcmp(test,"stowed");
+  if(!strcmp(test,"stowed")){stereo.grip_active=reload_enabled=TRUE;stereo.grip_unit=42;}
+  if(!strcmp(test,"host")){connection=_game_connection_network_server;coop_active=1;}
   input.hand[side].grip.valid=TRUE;input.hand[side].squeeze=0;input.hand[side].grip.position[2]=0;
   if(!strcmp(test,"armed"))reload_enabled=TRUE;
   if(!strcmp(test,"released"))input.hand[side].squeeze=1;
@@ -1944,7 +1968,7 @@ int main(int argc, char **argv)
   vr_render_player_touch(0,42,TRUE);CHECK(!pushes,"pushed on first sample");
   now+=!strcmp(test,"gap")?2:1;input.hand[side].grip.position[2]=-.3048f;input.hand[side].squeeze=0;
   vr_render_player_touch(0,42,TRUE);vr_render_player_touch(0,42,TRUE);
-  if(!strcmp(test,"sweep")||!strcmp(test,"heavy")||!strcmp(test,"dominant")||!strcmp(test,"short")){
+  if(!strcmp(test,"stowed")||!strcmp(test,"host")||!strcmp(test,"sweep")||!strcmp(test,"heavy")||!strcmp(test,"dominant")||!strcmp(test,"short")){
    CHECK(pushes==1&&fabsf(pushed.i-.1f*loose_definition.object.acceleration_scale)<.00001f,"sweep or mass");
   }else CHECK(!pushes,"unexpected push");
   CHECK(global_current_collision_user_depth==0,"collision stack leaked");return 0;

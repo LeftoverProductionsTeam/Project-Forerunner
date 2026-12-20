@@ -15,8 +15,14 @@ Real Size fits the optional arm rig, hip and shoulder reach, and reload
 pouches to the standing reference. The draw check for authored weapon_hip
 and weapon_back markers uses the same foot pivot as the visual attachment.
 Grip radii, offsets in centimetres and weapon action travel remain physical.
-World Grip can push loose items with either open hand when unarmed in a
-local game. No remote physics authority or new map fields are required.
+World Grip (Settings > VR > Tracking, vr.world_grip) lets either open
+hand brush loose items when unarmed or holstered. A held weapon reserves
+that hand. In campaign co-op the host must also enable World Grip. A
+compatible host advertises rule bit 0x40 alongside VRP1. The client may
+then mark open left/right palms with pose flags 0x10/0x20. The host checks
+consecutive ticks, region, inventory, native reach and line of sight before
+applying the item's acceleration scale. Clients never specify the item or
+impulse. Competitive matches retain native physics. No new map fields.
 
 Head Camera Height keeps the existing vr.standing_trim profile key in
 metres, -0.20 through +0.60, default 0. It does not set the avatar size.

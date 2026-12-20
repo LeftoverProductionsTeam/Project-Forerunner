@@ -77,7 +77,7 @@ def generated(fault=None):
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_stowed', 'vr_render_equipment', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'controller_touch_sweep', 'vr_render_player_touch', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
-    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint")
+    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_remote_touch")
     geometry += "\n" + function(read("source/render/render_objects.c"), "avatar_scale_pose")
     geometry += "\n" + function(render, "vr_render_readout_size")
     geometry += "\n" + function(read("source/interface/hud_draw.c"), "vr_corner_readout") + "\n"
@@ -99,7 +99,9 @@ def test_tracked_melee(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['sweep','heavy','dominant','armed','released','short','rack','gap','blocked','held','miss','reload','client','away','moving'])
+@pytest.mark.parametrize('case', ['stowed','host','guest-push','guest-disabled','guest-client','guest-competitive',
+                                 'guest-wall','guest-away','guest-closed','guest-held','guest-switch','guest-reach',
+                                 'guest-held-item','sweep','heavy','dominant','armed','released','short','rack','gap','blocked','held','miss','reload','client','away','moving'])
 def test_touch(case):
     status, output = run(build('openxr_input', generated()), 'touch-' + case)
     assert status == 0, output

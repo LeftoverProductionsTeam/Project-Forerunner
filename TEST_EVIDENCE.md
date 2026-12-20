@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## VR Toggle Grip and cooperative palm contact
+
+Hold and Toggle controller cases passed on Windows. Toggle released the
+physical squeeze before Switch, kept a level weapon, dropped once when
+pointing down and did not redraw on the held button. The earlier 29
+focused pose/contact checks included blocked, disabled and competitive
+cases. They use controller input fixtures, not physical headsets.
+
+A headless two-client Win64 A30 LAN session with World Grip enabled,
+bots 7/13 and synthetic hand motion reported both players in all 26
+samples per peer through tick 780. The guest requested a drop at tick
+115. The host attached e4ba024b to the world. The temporary QA link
+positioned that loose gun in the palm path once at tick 119. Native
+item_accelerate changed X velocity by +0.039715 and +0.038043 at ticks
+121 and 123, matching both requested impulses. The guest applied none.
+Both peers showed one weapon at 120 and two by 240. This checks native
+inventory and host contact, not guest visual interpolation or WAN play.
+
+An earlier instrumented run forcing weapon slot zero exited with
+0xc0000005 on the host after sample 660. No causal attribution from
+that exit alone. One other attempt stopped at the commit safety limit.
+With normal weapon selection and no item repositioning, a guest drop
+at tick 445 succeeded. Both peers reported 31/31 two-player samples
+through tick 930, with matching inventory at 480, 600 and 720. Open
+palm checks continued to tick 930. No unexpected impulse occurred.
+
 ## VR grip and co-op tracking
 
 The Windows OpenXR harness exercised hold and toggle, including a magazine

@@ -2846,6 +2846,15 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 	pose->weapon = unit_inventory_get_weapon(index, unit->unit.current_weapon_index);
 	pose->sidearm = NONE;
 	pose->flags = (main ? 0 : VR_LEFT) | (vr_render_stowed(index) ? VR_STOWED : 0);
+	if (game_connection() == _game_connection_network_client && network_coop_active() &&
+		config_boolean("vr.world_grip") && host_rules_vr_touch() && !stereo.paired && !stereo.support_held &&
+		!stereo.reload_held && !stereo.reload_ejected && !stereo.reload_spent_held && !stereo.rack_wait && !stereo.reload_pending)
+	{
+		for (int side = 0; side < 2; ++side)
+			if ((side != main || pose->weapon == NONE || (pose->flags & VR_STOWED)) &&
+				frame.hand[side].squeeze >= 0.f && frame.hand[side].squeeze <= .3f)
+				pose->flags |= side ? VR_OPEN_RIGHT : VR_OPEN_LEFT;
+	}
 	if (stereo.paired && stereo.pair_unit == index && network_coop_active() && host_rules_vr_pair())
 	{
 		pose->sidearm = stereo.pair_weapon;
@@ -3818,8 +3827,8 @@ static void controller_touch_sweep(long unit_index, real_point3d const *start,
 	if (!count) return;
 	director_camera_deterministic(unit_index, &eye, &ray);
 	/* Measure reach from the calibrated visor, including a shorter rig. */
-	eye.z += tracked_frame_lift(unit_index, frame);
-	if (stereo.floor_space && frame->floor_space && frame->eye[0].valid && frame->eye[1].valid)
+	if (frame) eye.z += tracked_frame_lift(unit_index, frame);
+	if (frame && stereo.floor_space && frame->floor_space && frame->eye[0].valid && frame->eye[1].valid)
 		eye.z += (.5f * (frame->eye[0].position[1] + frame->eye[1].position[1]) - stereo.origin[1]) /
 			METRES_PER_WORLD_UNIT;
 	if (!valid_real_point3d(&eye)) return;
@@ -3871,6 +3880,32 @@ static void controller_touch_sweep(long unit_index, real_point3d const *start,
 	}
 }
 
+/* A guest supplies consecutive palm samples only. Use the host's feet,
+ * visor, native item search and collision geometry. Never accept a target
+ * object, velocity or force from the guest. */
+void vr_render_remote_touch(struct vr_player_pose const *previous, struct vr_player_pose const *current)
+{
+	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
+		!host_rules_vr_touch() || !previous || previous->unit != current->unit ||
+		previous->weapon != current->weapon || previous->sidearm != NONE || current->sidearm != NONE ||
+		((previous->flags ^ current->flags) & (VR_LEFT | VR_STOWED))) return;
+	struct biped_datum const *body = biped_try_and_get(current->unit);
+	if (!body || body->object.parent_object_index != NONE || TEST_FLAG(body->object.damage_flags, _object_dead_bit))
+		return;
+	short slot = body->unit.current_weapon_index;
+	long weapon = VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) ? unit_inventory_get_weapon(current->unit, slot) : NONE;
+	if (weapon != current->weapon || unit_inventory_get_must_be_readied_weapon(current->unit) != NONE) return;
+	for (int side = 0; side < 2; ++side)
+	{
+		int mask = side ? VR_OPEN_RIGHT : VR_OPEN_LEFT;
+		if (!(current->flags & previous->flags & mask)) continue;
+		if (side == ((current->flags & VR_LEFT) ? 0 : 1) && weapon != NONE && !(current->flags & VR_STOWED)) continue;
+		real_point3d a = avatar_joint(previous, side+1, body->object.position).position;
+		real_point3d b = avatar_joint(current, side+1, body->object.position).position;
+		controller_touch_sweep(current->unit, &a, &b, NULL);
+	}
+}
+
 /* Keep the hands independent. Losing a grip, switching weapons or pausing
  * cannot turn the gap between unrelated samples into a shove. */
 void vr_render_player_touch(short local, long unit_index, boolean permitted)
@@ -3885,7 +3920,8 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 	if (!permitted || !stereo.aim_synced || stereo.aim_unit != unit_index ||
 		stereo.paired || stereo.support_held || stereo.reload_held || stereo.reload_ejected ||
 		stereo.reload_spent_held || stereo.rack_wait || stereo.reload_pending ||
-		!config_boolean("vr.world_grip") || game_connection() != _game_connection_local ||
+		!config_boolean("vr.world_grip") || (game_connection() != _game_connection_local &&
+		 !(game_connection() == _game_connection_network_server && network_coop_active())) ||
 		!(body = biped_try_and_get(unit_index)) || body->object.parent_object_index != NONE ||
 		TEST_FLAG(body->object.damage_flags, _object_dead_bit) ||
 		!vr_openxr_tracking_read(&frame) || frame.reference_serial != stereo.reference_serial ||
@@ -3899,7 +3935,7 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 	if (same && previous_tick == now) return;
 	int dominant = vr_openxr_weapon_hand();
 	short slot = body->unit.current_weapon_index;
-	boolean armed = VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) &&
+	boolean armed = !vr_render_stowed(unit_index) && VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) &&
 		unit_inventory_get_weapon(unit_index, slot) != NONE;
 	for (int side = 0; side < 2; ++side)
 	{

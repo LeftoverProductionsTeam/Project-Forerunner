@@ -211,6 +211,17 @@ boolean host_rules_vr_pose(void)
 #endif
 }
 
+boolean host_rules_vr_touch(void)
+{
+#ifdef HOST_RULES_DELTA
+	struct delta_wire_host_rules rules;
+	if (!host_rules_joined()) return config_boolean("vr.world_grip");
+	return host_rules_heard(&rules) && (rules.flags & DELTA_WIRE_HOST_VR_TOUCH);
+#else
+	return FALSE;
+#endif
+}
+
 boolean host_rules_vr_pair(void)
 {
 #ifdef HOST_RULES_DELTA
@@ -291,6 +302,7 @@ void host_rules_update(void)
 	csmemset(&rules, 0, sizeof(rules));
 #ifdef HALO_OPENXR
 	rules.flags |= DELTA_WIRE_HOST_VR_POSE;
+	if (config_boolean("vr.world_grip")) rules.flags |= DELTA_WIRE_HOST_VR_TOUCH;
 	if (config_boolean("vr.host_dual_wield")) rules.flags |= DELTA_WIRE_HOST_VR_PAIR;
 #endif
 	if (host_rules_host_player_names())
