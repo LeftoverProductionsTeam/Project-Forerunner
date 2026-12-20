@@ -70,6 +70,8 @@ void item_delete(
 	long item_index);
 boolean item_new(
 	long item_index);
+boolean item_predict_clear_flight(long item_index, real_point3d *position, real_vector3d *velocity,
+	short ticks, real_point3d *impact, real *travel);
 boolean item_update(
 	long item_index);
 boolean dangerous_items_near_player(

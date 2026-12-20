@@ -627,6 +627,65 @@ static void item_recheck_support(
 	SET_FLAG(item->object.flags, _object_at_rest_bit, FALSE);
 }
 
+/* Native item separation after a bounce. A delayed comparison needs the
+ * same contact position as the simulation, including the surface gap. */
+static void item_separate_from_surface(real_point3d const *point, real_vector3d const *normal,
+	real_point3d *result)
+{
+	point_from_line3d(point, normal, 0.05f, result);
+}
+
+/* One tick of free flight, shared with delayed client snapshots. Leave
+ * impact effects and all mutations of the item to the normal update. */
+static boolean item_flight_hit(
+	short bsp, struct item_datum const *item, struct item_definition const *definition,
+	real_point3d const *position, real_vector3d *velocity, real_point3d *next,
+	struct collision_result *collision)
+{
+	real_vector3d movement;
+
+	if (!TEST_FLAG(definition->item.flags, _item_definition_antigravity_bit))
+		velocity->k -= global_gravity;
+	next->x = position->x + velocity->i;
+	next->y = position->y + velocity->j;
+	next->z = position->z + velocity->k;
+	vector_from_points3d(position, next, &movement);
+	return collision_test_bsp_vector(bsp, ITEM_UPDATE_COLLISION_TEST_FLAGS,
+		position, &movement, item->item.ignore_object_index, collision);
+}
+
+boolean item_predict_clear_flight(long item_index, real_point3d *position, real_vector3d *velocity,
+	short ticks, real_point3d *impact, real *travel)
+{
+	struct item_datum *item = item_get(item_index);
+	struct collision_result collision;
+	struct item_definition const *definition = item_definition_get(item->definition_index);
+	real_point3d start = *position;
+	real_vector3d speed = *velocity;
+	short bsp = object_get_regional_bsp(item_index);
+
+	if (bsp == NONE)
+		bsp = global_structure_bsp_index_get();
+	if (bsp == NONE || !collision_bsp_for_region(bsp))
+		return FALSE;
+	while (ticks-- > 0)
+	{
+		real_point3d next;
+		if (item_flight_hit(bsp, item, definition, &start, &speed, &next, &collision))
+		{
+			item_separate_from_surface(&collision.point, &collision.plane.n, impact);
+			/* The copy can already be moving away during the remaining
+			 * ticks. Bound that travel by the incoming speed. */
+			*travel = ticks * magnitude3d(&speed);
+			return FALSE;
+		}
+		start = next;
+	}
+	*position = start;
+	*velocity = speed;
+	return TRUE;
+}
+
 boolean item_update(
 	long item_index)
 {
@@ -677,37 +736,17 @@ boolean item_update(
 		if (!TEST_FLAG(item->object.flags, _object_at_rest_bit))
 		{
 			struct collision_result collision;
-			real_vector3d new_velocity, movement;
+			real_vector3d new_velocity;
 			real_point3d new_position;
 
 			new_velocity = item->object.translational_velocity;
-			if (!TEST_FLAG(
-					definition->item.flags,
-					_item_definition_antigravity_bit))
-			{
-				new_velocity.k -= global_gravity;
-			}
-
-			new_position.x = item->object.position.x + new_velocity.i;
-			new_position.y = item->object.position.y + new_velocity.j;
-			new_position.z = item->object.position.z + new_velocity.k;
-
-			vector_from_points3d(&item->object.position, &new_position, &movement);
-			if (collision_test_bsp_vector(
-					bsp, ITEM_UPDATE_COLLISION_TEST_FLAGS,
-					&item->object.position,
-					&movement,
-					item->item.ignore_object_index,
-					&collision))
+			if (item_flight_hit(bsp, item, definition, &item->object.position,
+					&new_velocity, &new_position, &collision))
 			{
 				long impulse_sound_index;
 				real impact_scale;
 
-				point_from_line3d(
-					&new_position,
-					&collision.plane.n,
-					0.05f,
-					&new_position);
+				item_separate_from_surface(&new_position, &collision.plane.n, &new_position);
 
 				impact_scale = magnitude3d(&new_velocity);
 				impact_scale /= item_maximum_impact_velocity;
@@ -834,11 +873,7 @@ boolean item_update(
 							&new_position,
 							item_index))
 					{
-						point_from_line3d(
-							&collision.point,
-							&collision.plane.n,
-							0.05f,
-							&new_position);
+						item_separate_from_surface(&collision.point, &collision.plane.n, &new_position);
 					}
 					collision_test_bsp_point(
 						bsp, ITEM_UPDATE_COLLISION_TEST_FLAGS,

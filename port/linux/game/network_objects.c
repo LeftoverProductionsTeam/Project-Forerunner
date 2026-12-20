@@ -4354,10 +4354,32 @@ void network_objects_handle_states(
 		/* Loose items have no owner prediction. At the host tick boundary
 		 * take the full contact correction before integrating the next
 		 * step. Keep rendering the correction through normal interpolation.
-		 * Delayed moving samples retain the normal catch-up path. */
-		boolean sync_item = TEST_FLAG(_object_mask_item, object->object.type) &&
-			!TEST_FLAG(item_get(state->object_index)->item.flags, _item_attached_to_unit_bit) &&
-			(host_time == game_time_get() || TEST_FLAG(state->flags, _distributed_object_at_rest_bit));
+		 * Bridge at most one replication interval on a clear path.
+		 * Older samples and impacts keep the existing catch-up behavior. */
+		real_point3d target = state->position;
+		boolean sync_item = FALSE;
+		if (TEST_FLAG(_object_mask_item, object->object.type) &&
+			!TEST_FLAG(item_get(state->object_index)->item.flags, _item_attached_to_unit_bit))
+		{
+			unsigned long age = (unsigned long)game_time_get() - (unsigned long)host_time;
+			sync_item = !age || TEST_FLAG(state->flags, _distributed_object_at_rest_bit);
+			if (!sync_item && age <= MAXIMUM_OBJECT_PERIOD_TICKS)
+			{
+				real_point3d impact = target;
+				real travel = 0.f;
+				sync_item = item_predict_clear_flight(state->object_index, &target, &velocity, (short)age, &impact, &travel);
+				/* A copy already beside the impact may have bounced. Don't
+				 * pull it back up the incoming path and replay the hit. */
+				if (!sync_item && !TEST_FLAG(object->object.flags, _object_at_rest_bit))
+				{
+					real reach = tolerance + travel;
+					if (reach > REMOTE_BLEND_DISTANCE)
+						reach = REMOTE_BLEND_DISTANCE;
+					if (distance_squared3d(&object->object.position, &impact) <= reach * reach)
+						continue;
+				}
+			}
+		}
 		if (sync_item)
 		{
 			tolerance = HOST_REST_MOVE_DISTANCE;
@@ -4406,9 +4428,9 @@ void network_objects_handle_states(
 				host_time, TEST_FLAG(state->flags, _distributed_object_at_rest_bit));
 			continue;
 		}
-		dx = state->position.x - object->object.position.x;
-		dy = state->position.y - object->object.position.y;
-		dz = state->position.z - object->object.position.z;
+		dx = target.x - object->object.position.x;
+		dy = target.y - object->object.position.y;
+		dz = target.z - object->object.position.z;
 		/* (close enough where it is, and turned as it is: one at rest too) */
 		if (dx * dx + dy * dy + dz * dz <= tolerance * tolerance &&
 			forward.i * object->object.forward.i + forward.j * object->object.forward.j +
@@ -4430,7 +4452,7 @@ void network_objects_handle_states(
 			}
 			continue;
 		}
-		if (network_objects_reconcile(state->object_index, &state->position, &forward, &up, &velocity,
+		if (network_objects_reconcile(state->object_index, &target, &forward, &up, &velocity,
 			&angular_velocity, blend_distance, _network_vehicle_write_state))
 		{
 			distributed_count_correction();

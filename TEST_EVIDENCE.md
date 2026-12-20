@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Delayed loose item motion in local co-op
+
+Reused the stock item gravity step and regional collision sweep for at
+most MAXIMUM_OBJECT_PERIOD_TICKS. A blocked extrapolation leaves the
+received position and speed unchanged. A nearby moving guest copy can
+continue past contact until a fresh host update. Rest remains authoritative.
+No wire change. Native motion harness passed 23 cases and controls.
+
+Recorded A30 guest inputs replayed with and without catch-up, one sample
+at a time, same starting pose and momentum, clear collision stub. Seven
+one-tick-late samples (119-125) peaked at 300.12 mm before and 3.86 mm
+after. Four two-tick-late samples (120, 129-131) peaked at 313.34 mm
+before and 5.51 mm after. These are isolated free-flight comparisons.
+
+Rendered Win64 A30 co-op, 640x480 capped at 30, two local players, both
+reached tick 750. Temporary QA held back two rifle samples during ticks
+118-137 and supplied synthetic guest hand input. Host pushed e4ba024b
+once at 118, no duplicate guest push, five stale approach updates skipped.
+Both had the rifle again by 150. Across all 31 shared end ticks 115-145
+mean distance was 33 mm, peak 153 mm at impact, 2 mm at 145. Dynamic
+collision divergence remains. This is neither WAN nor physical VR evidence.
+
 ## Loose weapon contact on the guest
 
 The A30 co-op guest received the host rifle's exact end position but

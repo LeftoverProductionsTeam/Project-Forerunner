@@ -9,8 +9,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ['item', 'pushed', 'landed', 'moved', 'blended', 'living', 'regional-pose', 'attached-pose']
+CASES = ['item-late', 'item', 'pushed', 'landed', 'moved', 'blended', 'living', 'regional-pose', 'attached-pose']
 CONTROLS = [
+    ('point_from_line3d(point, normal, 0.05f, result)', '*result = *point', 'item-late'),
+    ('*travel = ticks * magnitude3d(&speed)', '*travel = 0.f', 'item-late'),
+    ('if (!sync_item && !TEST_FLAG', 'if (0 && !TEST_FLAG', 'item-late'),
+    ('age <= MAXIMUM_OBJECT_PERIOD_TICKS', 'age == 1', 'item-late'),
+    ('*velocity = speed;', ';', 'item-late'),
     ('if (sync_item)', 'if (0)', 'item'),
     ('if (sync_item ||', 'if (0 ||', 'item'),
     ('network_objects_refresh_children(object_index);', ';', 'attached-pose'),
@@ -52,8 +57,9 @@ def generated(fault=None):
     for name in ('REMOTE_OBJECT_ANGLE_TOLERANCE', 'HOST_REST_MOVE_DISTANCE', 'HOST_REST_TURN_COSINE'):
         config += real_define(network, name)
     states = function(network, 'network_objects_handle_states')
+    config += re.search(r'MAXIMUM_OBJECT_PERIOD_TICKS = (\d+)', network).expand(r'#define MAXIMUM_OBJECT_PERIOD_TICKS \1') + '\n'
     policy = states[states.index('/* (come to rest:'):states.index('/* (a vehicle this machine')]
-    correction = states[states.index('dx = state->position.x - object->object.position.x;'):states.index('/* (one it drives, put where')]
+    correction = states[states.index('dx = target.x - object->object.position.x;'):states.index('/* (one it drives, put where')]
     code += '''
 #define game_time_get() 100
 #define item_get object_get
@@ -64,6 +70,46 @@ def generated(fault=None):
 #define _network_vehicle_write_state 0
 enum { _distributed_object_at_rest_bit, _distributed_object_dead_bit };
 enum { _item_attached_to_unit_bit };
+#define item_datum biped_datum
+#define item_definition_get(i) (&gear)
+#define object_get_regional_bsp(i) 3
+#define global_structure_bsp_index_get() 0
+#define collision_bsp_for_region(b) ((b) == 3)
+#define ITEM_UPDATE_COLLISION_TEST_FLAGS 0x1FF3E9
+#define global_gravity 0.00356f
+enum { _item_definition_antigravity_bit = 2 };
+struct item_definition { struct { long flags; } item; };
+static struct item_definition gear;
+struct collision_result { real_point3d point; struct { real_vector3d n; } plane; };
+static void point_from_line3d(real_point3d const *p, real_vector3d const *v, real d, real_point3d *out)
+{
+    out->x=p->x+v->i*d; out->y=p->y+v->j*d; out->z=p->z+v->k*d;
+}
+static real magnitude3d(real_vector3d const *v)
+{
+    return (real)sqrt(v->i*v->i + v->j*v->j + v->k*v->k);
+}
+static real distance_squared3d(real_point3d const *a, real_point3d const *b)
+{
+    real x=a->x-b->x, y=a->y-b->y, z=a->z-b->z;
+    return x*x+y*y+z*z;
+}
+static int block_sweep;
+static int sweeps;
+static void vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *v)
+{
+    v->i = b->x-a->x; v->j = b->y-a->y; v->k = b->z-a->z;
+}
+static boolean collision_test_bsp_vector(short bsp, unsigned long flags, real_point3d const *p,
+    real_vector3d const *v, long ignore, struct collision_result *c)
+{
+    CHECK(bsp == 3 && ignore == BODY && flags == ITEM_UPDATE_COLLISION_TEST_FLAGS, "item collision context");
+    c->point = *p;
+    c->plane.n.i = -1; c->plane.n.j = c->plane.n.k = 0;
+    sweeps++;
+    return sweeps == block_sweep;
+}
+''' + function(read('source/items/items.c'), 'item_separate_from_surface') + '\n' + function(read('source/items/items.c'), 'item_flight_hit') + '\n' + function(read('source/items/items.c'), 'item_predict_clear_flight') + '''
 static void receive_item(long host_time, real x, real speed, boolean rest)
 {
     struct { long object_index, flags; real_point3d position; } sample = {BODY, rest, {x,0,0}}, *state=&sample;

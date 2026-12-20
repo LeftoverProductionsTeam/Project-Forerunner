@@ -24,7 +24,7 @@ struct _object_datum
 };
 struct _unit_datum { long player_index; };
 struct _biped_datum { unsigned long flags; byte limp_body_current_relaxation_iterations, limp_body_max_relaxation_iterations; };
-struct biped_datum { long definition_index; struct _object_datum object; struct _unit_datum unit; struct _biped_datum biped; struct { long flags; } item; };
+struct biped_datum { long definition_index; struct _object_datum object; struct _unit_datum unit; struct _biped_datum biped; struct { long flags, ignore_object_index; } item; };
 #define object_datum biped_datum
 struct biped_definition { struct { unsigned long flags; } biped; };
 static struct biped_datum body, attachment, sibling;
@@ -204,6 +204,44 @@ int main(int argc, char **argv)
 	/* An explosion this machine does not hear of pushes the host's body: it
 	moves, each word of the host's close enough to this copy's own physics
 	not to be corrected, and comes to rest a few metres away. */
+	CASE("item-late")
+	{
+		lying(0, 0);
+		body.object.type = _object_type_weapon;
+		body.object.damage_flags = 0;
+		body.item.ignore_object_index = BODY;
+		receive_item(99, 31.63063f, .02539f, FALSE);
+		CHECK(sweeps == 1 && fabs(body.object.position.x - 31.65602f) < .00001f, "missing delayed flight");
+		CHECK(body.object.position.z == -global_gravity && body.object.translational_velocity.k == -global_gravity,
+			"gravity was not carried into the guest step");
+		gear.item.flags = FLAG(_item_definition_antigravity_bit);
+		receive_item(99, 31.70f, .05f, FALSE);
+		CHECK(sweeps == 2 && !body.object.position.z && !body.object.translational_velocity.k, "floating item fell");
+		gear.item.flags = 0;
+		receive_item(98, 31.75f, .125f, FALSE);
+		CHECK(sweeps == 4 && body.object.position.x == 32.f &&
+			fabs(body.object.position.z + 3*global_gravity) < .00001f, "missed second flight step");
+		block_sweep = 6;
+		receive_item(98, 32.f, .2f, FALSE);
+		CHECK(sweeps == 6 && body.object.position.x == 32.f, "partially applied blocked prediction");
+		block_sweep = 8;
+		SET_FLAG(body.object.flags, _object_at_rest_bit, FALSE);
+		body.object.translational_velocity.i = -.05f;
+		receive_item(98, 31.93f, .125f, FALSE);
+		CHECK(sweeps == 8 && body.object.position.x == 32.f &&
+			body.object.translational_velocity.i == -.05f, "replayed pre-impact velocity after bounce");
+		block_sweep = 9;
+		receive_item(97, 32.13f, .05f, FALSE);
+		CHECK(sweeps == 9 && body.object.position.x == 32.f &&
+			body.object.translational_velocity.i == -.05f, "ignored travel after impact");
+		block_sweep = 10;
+		receive_item(97, 32.55f, .05f, FALSE);
+		CHECK(sweeps == 10 && body.object.position.x > 32.f, "ignored divergent item");
+		receive_item(99, 31.74f, 0, TRUE);
+		CHECK(sweeps == 10 && body.object.position.x == 31.74f, "predicted resting item");
+		receive_item(101, 31.74f, .01f, FALSE);
+		CHECK(sweeps == 10, "predicted future packet");
+	}
 	CASE("item")
 	{
 		lying(0, 0);
@@ -219,7 +257,7 @@ int main(int argc, char **argv)
 		CHECK(body.object.position.x == 31.80788f, "drop only blended halfway");
 		body.object.position.x = .12f;
 		body.object.translational_velocity.i = 1;
-		receive_item(99, .11f, 0, FALSE);
+		receive_item(100 - MAXIMUM_OBJECT_PERIOD_TICKS - 1, .11f, 0, FALSE);
 		CHECK(body.object.position.x == .12f && body.object.translational_velocity.i == 1, "late sample rewound motion");
 		receive_item(99, .11f, 0, TRUE);
 		CHECK(body.object.position.x == .11f && !body.object.translational_velocity.i, "missed rest position");
