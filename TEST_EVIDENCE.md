@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## Forge pause menu on installed 0b4e4fe308
+
+Windows x64 Latest forerunner.exe and halo.exe SHA-256
+0c49e6666fbcf1e31e85c6bef7e5c16128d102c3df21df50363148376cacc2ee.
+Rendered update checks advanced MegaWorld and restored forest. Previous
+halo.exe, Latest config.toml and remix.dll hashes unchanged.
+
+Two isolated local clients on Battle Creek with guest editing enabled.
+Pause > Object Browser clicked independently in each window. Host opened
+Objects (3 vehicles, 10 weapons, 14 equipment, 0 scenery). Guest opened
+Properties (select, copy, move, rotate, physics, remove). Neither log
+reported the missing handler. Guest reached tick 1260. Peak desktop
+VRAM delta 370 MiB. This verifies access, not all six guest operations.
+
 ## Battle Creek Forge, two local Windows peers
 
 Installed 0a7c2e0cc7, LAN host and loopback guest. Both saw health pack
