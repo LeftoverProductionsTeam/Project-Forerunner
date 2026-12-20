@@ -116,7 +116,7 @@ static double config_real(char const *name);
 #define _collision_user_aim_assist 0
 #define _collision_test_for_line_of_sight_flags 0
 #define _collision_test_objects_bipeds_bit 0
-typedef struct {real scale;real_vector3d forward,left,up;real_point3d position;} real_matrix4x3;
+typedef struct {real scale;union {struct {real_vector3d forward,left,up;real_point3d position;};real n[4][3];};} real_matrix4x3;
 typedef struct {real yaw,pitch;} real_euler_angles2d;
 typedef struct {real i,j;} real_vector2d;
 typedef struct {real x,y;} real_point2d;
@@ -357,7 +357,7 @@ static void subtract_vectors3d(real_vector3d const *a,real_vector3d const *b,rea
  *out=(real_vector3d){a->i-b->i,a->j-b->j,a->k-b->k};
 }
 static void matrix4x3_rotation_from_axis_and_angle(real_matrix4x3 *m,real_vector3d const *axis,real s,real c){
- *m=(real_matrix4x3){1,{c,s,0},{-s,c,0},*axis,{0,0,0}};
+ *m=(real_matrix4x3){1,{{{c,s,0},{-s,c,0},*axis,{0,0,0}}}};
 }
 static void matrix4x3_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
  *out=(real_point3d){m->position.x+p->x*m->forward.i+p->y*m->left.i,m->position.y+p->x*m->forward.j+p->y*m->left.j,m->position.z+p->z};
@@ -422,7 +422,22 @@ static void item_accelerate(long id,real_vector3d *v,boolean explode){pushes+=id
 enum { _hud_anchor_top_left, _hud_anchor_top_right, _hud_anchor_center };
 static struct { struct { struct { short x0,y0,x1,y1; } window_bounds,viewport_bounds; } camera; } render;
 #define fast_ftol(x) ((int)roundf(x))
+static struct {struct {int count;} nodes;} draw_model={{2}},*model=&draw_model;
+static real_matrix4x3 model_node_matrices[2];
+static int sidearm_mirrored;
+static void matrix4x3_multiply(real_matrix4x3 const *,real_matrix4x3 const *,real_matrix4x3 *);
+static void test_sidearm_bind(real_matrix4x3 *nodes,real_point3d const *p,real_vector3d const *f,real_vector3d const *up){
+ real_matrix4x3 origin={1,{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
+ real_matrix4x3 root={1,{{{0,1,0},{-1,0,0},{0,0,1},{.25f,0,0}}}};
+ real_matrix4x3 child={1,{{{1,0,0},{0,1,0},{0,0,1},{.125f,0,0}}}};
+ if(p)matrix4x3_from_point_and_vectors(&origin,p,f,up);
+ matrix4x3_multiply(&origin,&root,&nodes[0]);matrix4x3_multiply(&nodes[0],&child,&nodes[1]);
+}
+#define model_get_node_matrices(m,n,p,f,u) test_sidearm_bind(n,p,f,u)
+#define render_model(...) (sidearm_mirrored=openxr_mirrored_draws)
 #include "pose.inc"
+#undef render_model
+#undef model_get_node_matrices
 
 static void reset(void)
 {
@@ -2404,7 +2419,7 @@ int main(int argc, char **argv)
   prepare_weapon_camera(&base,&input);
   CHECK(stereo.weapon_camera_valid&&!stereo.weapon_mirrored&&stereo.weapon_camera.forward.j>.99f,"right native model camera did not resume");
  } else CASE("reflection") {
-  real_matrix4x3 original={2,{1,0,0},{0,1,0},{0,0,1},{4,4,5}},nodes[2];
+  real_matrix4x3 original={2,{{{1,0,0},{0,1,0},{0,0,1},{4,4,5}}}},nodes[2];
   stereo.active=stereo.weapon_camera_valid=stereo.weapon_mirrored=TRUE;stereo.eye=0;
   stereo.weapon_camera=(struct render_camera){{1,2,3},{1,0,0},{0,0,1}};
   nodes[0]=nodes[1]=original;vr_render_weapon_nodes(0,&nodes[0],1);
@@ -2414,6 +2429,10 @@ int main(int argc, char **argv)
   vr_render_weapon_draw_begin();
   CHECK(draw_cull_mode(D3DCULL_CW)==D3DCULL_CCW&&draw_cull_mode(D3DCULL_CCW)==D3DCULL_CW&&
    draw_cull_mode(D3DCULL_NONE)==D3DCULL_NONE,"mirrored winding or two-sided draw incorrect");
+  draw_test_sidearm(original);
+  CHECK(!sidearm_mirrored&&openxr_mirrored_draws,"sidearm inherited primary winding or leaked into hands");
+  CHECK(!memcmp(&model_node_matrices[0],&original,sizeof(original))&&
+   model_node_matrices[1].position.x==4.25f,"sidearm bind pose shifted the grip or lost child scale");
   vr_render_weapon_draw_end();CHECK(draw_cull_mode(D3DCULL_CW)==D3DCULL_CW,"winding leaked to world/HUD");
   stereo.eye=NONE;nodes[0]=original;vr_render_weapon_nodes(0,&nodes[0],1);vr_render_weapon_draw_begin();
   CHECK(!memcmp(&nodes[0],&original,sizeof(original))&&!openxr_mirrored_draws,"flat rendering changed");

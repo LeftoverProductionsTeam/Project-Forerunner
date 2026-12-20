@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Dual pistol placement and left-handed draw
+
+A temporary Win64 A30 two-client link gave the guest the map's plasma
+pistol (07ba) and human pistol (0731) with zero conventional rounds on
+the plasma weapon. At 0.700 avatar size the guest posed the primary
+stowed and the second pistol drawn. On the host all 272 distinct pose
+samples at the draw point contained both mounts. Across 554 submissions
+the second root matched the offhand to six decimals, and the holstered
+root stayed 0.244267 to 0.394742 world units from that hand. Both peers
+had 19 two-player samples through tick 570, agreeing on pistol ammo at
+480. Synthetic tracking, local PC, no pixel or WAN claim.
+
+The first-person reflection harness failed on inherited primary culling
+before the change. It exercises the draw block with a turned, translated
+model root and child using native matrix math. Negative controls removed
+the culling reset and the inverse root separately. Both were detected.
+Physical through-lens visibility remains unverified.
+
 ## Co-op tracked sidearm model size
 
 Two Win64 A30 clients on one PC with synthetic pose and avatar sizes,

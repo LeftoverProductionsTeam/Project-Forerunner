@@ -91,6 +91,12 @@ def generated(fault=None):
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
     for name in ('weapon_magazine_finish_reload', 'weapon_magazine_idle'):
         geometry += '\n' + function(read('source/items/weapons.c'), name)
+    matrices = read("source/math/matrix_math.c")
+    geometry += "\n" + function(matrices, "matrix4x3_inverse") + "\n" + function(matrices, "matrix4x3_multiply")
+    fp = read("source/interface/first_person_weapons.c")
+    start = fp.index("if (model->nodes.count > 0", fp.index("long second = vr_render_pair_pose"))
+    end = fp.index("}", fp.index("vr_render_weapon_draw_begin();", start)) + 1
+    geometry += "\nstatic void draw_test_sidearm(real_matrix4x3 grip) {\n" + fp[start:end] + "\n}\n"
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
@@ -243,6 +249,8 @@ def test_focus_negative_control():
     ('pose.inc', 'real weight = stereo.support_weight;\n\tweapon_axis(hand, frame->hand[hand].aim.orientation, FALSE, rotated);',
      'real weight = stereo.support_weight;\n\tweapon_axis(1, frame->hand[1].aim.orientation, FALSE, rotated);', 'left-pose'),
     ('pose.inc', 'xgpu_openxr_mirrored_draws(FALSE);', '(void)0;', 'reflection'),
+    ('pose.inc', 'vr_render_weapon_draw_end();', '(void)0;', 'reflection'),
+    ('pose.inc', 'matrix4x3_multiply(&grip, &inverse, &mount);', 'mount = grip;', 'reflection'),
 ])
 def test_handedness_negative_control(component, before, after, case):
     files = tuple((name, mutated(text, before, after)) if name == component else (name, text)

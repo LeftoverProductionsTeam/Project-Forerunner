@@ -813,11 +813,20 @@ void first_person_weapon_draw(
 							struct model *model = model_definition_get(model_index);
 							if (model->nodes.count > 0 && model->nodes.count <= NUMBEROF(model_node_matrices))
 							{
-								/* Use the same stock grip root as the stowed weapon path. */
-								model_get_node_matrices(model, model_node_matrices, &grip.position, &grip.forward, &grip.up);
+								/* The stock world model has its own bind transform. Seat
+								 * its root at the tracked grip, as on the remote avatar. */
+								real_matrix4x3 inverse, mount;
+								model_get_node_matrices(model, model_node_matrices, NULL, NULL, NULL);
+								matrix4x3_inverse(&model_node_matrices[0], &inverse);
+								matrix4x3_multiply(&grip, &inverse, &mount);
+								for (short node = 0; node < model->nodes.count; ++node)
+									matrix4x3_multiply(&mount, &model_node_matrices[node], &model_node_matrices[node]);
+								/* Only the primary viewmodel and hands are reflected. */
+								vr_render_weapon_draw_end();
 								render_model(model_index, 0.f, model_node_matrices, NULL, object_get_change_colors(second),
 									sidearm->object.outgoing_function_values, lighting, &render.camera.position,
 									0.f, &model_effect, second, 0, FLAG(_render_model_first_person_bit));
+								vr_render_weapon_draw_begin();
 							}
 						}
 					}
