@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## Host-authoritative guest pistol reload
+
+Win64 f8b7a17e67 with temporary pose injection and direct magazine traces
+on both peers. A30 local headless co-op, seeds 7/13, 25 two-player samples
+on each peer to tick 750. The guest sent second-hand trigger pressure at
+394, 414 and 433, then VR_RELOAD at 465. The paired hp pistol e4bb024c
+matched on all 17 direct readings at 15-tick intervals from 390 through
+630. Loaded/reserve went 12/64, 11/64, 10/64, 9/64, then 12/61 at 540.
+The native host spent three rounds and moved three from reserve once.
+The pose injector supplied the inputs after controller mapping. This does
+not establish physical reload gestures, WAN or general inventory parity.
+The other player's rifle differed by one round at 480 and agreed at 510.
+
 ## OpenXR interaction priority
 
 With Grip to Equip and world interactions enabled together, the native
