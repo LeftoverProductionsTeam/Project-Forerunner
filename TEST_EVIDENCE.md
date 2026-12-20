@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Free primary palm and sidearm-only reload in co-op
+
+Seven failing checks on 51e448f0 covered stowed primary input, local
+and remote palm admission, hand-role changes and both handed layouts.
+All 48 focused OpenXR harness checks passed after the changes. Tests
+reject invalid sidearm ownership, occupied palms and stale sweeps.
+
+Guarded Win64 A30 rendered local co-op with two players at 640x480
+and synthetic controller frames. Toggle, Grip to Equip, World Grip and
+host dual permission enabled. Right secondary was the shared Reload.
+The guest reported 0x22 (stowed rifle, open right palm) while holding
+e4bb024c in the left hand. Five host acknowledgements at 320-357.
+At 402 the reload edge addressed the pistol alone. The instrumented
+visor callback changed from 7/64 to RELOADING at 404 and 12/59 at 469.
+Both players reached 750, 25 two-player samples each, no logged errors.
+Open-palm collision was checked in the harness. No physical headset,
+binocular visibility or internet play claim.
+
 ## Independent sidearm holstering with Grip to Equip
 
 38 targeted OpenXR checks passed including Hold, Toggle, left-handed

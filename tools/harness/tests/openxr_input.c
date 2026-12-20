@@ -564,6 +564,14 @@ static int check_support_pose(int hand)
  support->aim.valid=TRUE;
  CHECK(vr_render_sample(42,&pose)&&pose.sidearm==90&&pose.trigger==255&&
        (pose.flags&VR_RELOAD),"tracked sidearm input missing");
+ connection=_game_connection_network_client;
+ world_enabled=stereo.grip_active=TRUE;stereo.grip_unit=42;stereo.grip_held=FALSE;
+ support->squeeze=input.hand[hand].squeeze=0;
+ CHECK(vr_render_sample(42,&pose)&&pose.sidearm==90&&pose.trigger==255&&
+       (pose.flags&VR_STOWED)&&(pose.flags&VR_RELOAD)&&
+       (pose.flags&(VR_OPEN_LEFT|VR_OPEN_RIGHT))==(hand?VR_OPEN_RIGHT:VR_OPEN_LEFT),
+       "stowed primary did not free just its own palm");
+ stereo.grip_active=world_enabled=FALSE;connection=_game_connection_local;
  support->aim.valid=FALSE;
  CHECK(vr_render_sample(42,&pose)&&pose.sidearm==NONE&&!pose.trigger&&
        !(pose.flags&VR_RELOAD)&&pose.forward[joint][0]<-125,"grip fallback fired sidearm");
@@ -1571,6 +1579,18 @@ int main(int argc, char **argv)
   input.hand[1-offhand].buttons=offhand?_vr_button_primary:_vr_button_secondary;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==FLAG(_unit_control_weapon_reload_bit)&&!vr_render_pair_take_reload(90),"overlapping reload lost");
+  stereo.grip_active=TRUE;stereo.grip_unit=42;stereo.grip_held=FALSE;
+  input.hand[0].buttons=input.hand[1].buttons=0;flags=0;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[1-offhand].buttons=offhand?_vr_button_primary:_vr_button_secondary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&!vr_render_pair_take_reload(90),"bound button reloaded stowed gun");
+  input.hand[0].buttons=input.hand[1].buttons=0;face_maps[0]="jump";
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[1].buttons=_vr_button_secondary;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&vr_render_pair_take_reload(90),"shared reload failed to target drawn gun only");
+  stereo.grip_active=FALSE;
   {
    int before=haptic_calls;
    connection=_game_connection_network_client;coop_active=host_pair=TRUE;
@@ -2211,13 +2231,31 @@ int main(int argc, char **argv)
    if(!strcmp(test,"guest-switch"))b.flags|=VR_STOWED;
    if(!strcmp(test,"guest-reach"))a.offset[1][1]=b.offset[1][1]=600;
    if(!strcmp(test,"guest-held-item"))loose.object.parent_object_index=42;
+   if(!strncmp(test,"guest-paired-",13)){
+    host_pair=reload_enabled=TRUE;
+    next_weapon=1;stowed_mount=_stowed_weapon_hip;
+    stowed_weapon.object.parent_object_index=NONE;stowed_weapon.object.owner_player_index=1;
+    stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
+    reload_definition.weapon.triggers.count=1;
+    a.weapon=b.weapon=88;a.sidearm=b.sidearm=90;
+    a.flags=b.flags=VR_STOWED|VR_OPEN_LEFT|(!strcmp(test,"guest-paired-occupied")?0:VR_LEFT);
+    if(!strcmp(test,"guest-paired-invalid"))stowed_weapon.object.owner_player_index=2;
+    if(!strcmp(test,"guest-paired-change"))a.sidearm=NONE;
+   }
    vr_render_remote_touch(&a,&b);
-   if(!strcmp(test,"guest-push"))CHECK(pushes==1&&fabsf(pushed.i-102.f/4096.f)<.00001f,"missing host impulse");
+   if(!strcmp(test,"guest-push")||!strcmp(test,"guest-paired-free"))CHECK(pushes==1&&fabsf(pushed.i-102.f/4096.f)<.00001f,"missing host impulse");
    else CHECK(!pushes,"unapproved client impulse");
    return 0;
   }
   int side=!strcmp(test,"dominant")||!strcmp(test,"armed")||!strcmp(test,"released")||!strcmp(test,"stowed");
   if(!strcmp(test,"stowed")){stereo.grip_active=reload_enabled=TRUE;stereo.grip_unit=42;}
+  if(!strncmp(test,"paired-",7)||!strcmp(test,"pair-change")){
+   side=!strcmp(test,"paired-free");
+   stereo.paired=strcmp(test,"pair-change")!=0;
+   stereo.pair_hand=0;stereo.pair_unit=42;stereo.pair_weapon=90;
+   stereo.grip_active=reload_enabled=TRUE;stereo.grip_unit=42;
+   if(!strcmp(test,"pair-change"))side=1;
+  }
   if(!strcmp(test,"host")){connection=_game_connection_network_server;coop_active=1;}
   input.hand[side].grip.valid=TRUE;input.hand[side].squeeze=0;input.hand[side].grip.position[2]=0;
   if(!strcmp(test,"armed"))reload_enabled=TRUE;
@@ -2243,10 +2281,11 @@ int main(int argc, char **argv)
   vr_render_player_touch(0,42,TRUE);CHECK(!pushes,"pushed on first sample");
   if(!strcmp(test,"weapon-change"))crouch_biped.unit.current_weapon_index=1;
   if(!strcmp(test,"stow-change")){stereo.grip_active=TRUE;stereo.grip_unit=42;}
+  if(!strcmp(test,"pair-change"))stereo.paired=TRUE;
   if(!strcmp(test,"hand-change"))dominant="left";
   now+=!strcmp(test,"gap")?2:1;input.hand[side].grip.position[2]=-.3048f;input.hand[side].squeeze=0;
   vr_render_player_touch(0,42,TRUE);vr_render_player_touch(0,42,TRUE);
-  if(!strcmp(test,"stowed")||!strcmp(test,"host")||!strcmp(test,"sweep")||!strcmp(test,"heavy")||!strcmp(test,"dominant")||!strcmp(test,"short")){
+  if(!strcmp(test,"paired-free")||!strcmp(test,"stowed")||!strcmp(test,"host")||!strcmp(test,"sweep")||!strcmp(test,"heavy")||!strcmp(test,"dominant")||!strcmp(test,"short")){
    CHECK(pushes==1&&fabsf(pushed.i-.1f*loose_definition.object.acceleration_scale)<.00001f,"sweep or mass");
   }else CHECK(!pushes,"unexpected push");
   if(strstr(test,"-change")){

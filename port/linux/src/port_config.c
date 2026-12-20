@@ -1219,7 +1219,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "vr.host_dual_wield", _config_boolean, "false", "HALO_VR_HOST_DUAL_WIELD", _environment_value, _platform_desktop,
 		"Host: permit tracked second weapons in cooperative campaign on compatible peers." },
 	{ "vr.dual_wield", _config_boolean, "true", "HALO_VR_DUAL_WIELD", _environment_value, _platform_desktop,
-		"Solo or host-enabled co-op. Free grip + Switch draws or stows a sidearm.\nBind Reload on both hands for separate reloads, or on one to reload both." },
+		"Solo or host-enabled co-op. Free grip + Switch draws or stows a sidearm.\nBind Reload on each hand for separate reloads, or on one for all drawn guns." },
 	{ "vr.two_handed", _config_boolean, "true", "HALO_VR_TWO_HANDED", _environment_value, _platform_desktop,
 		"Optional controller aim: squeeze the support grip near a long gun's\n"
 		"foregrip to brace native aim and the existing weapon model together.\n"

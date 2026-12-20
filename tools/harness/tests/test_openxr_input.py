@@ -113,7 +113,8 @@ def test_tracked_melee(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['stowed','host','guest-push','guest-disabled','guest-client','guest-competitive',
+@pytest.mark.parametrize('case', ['stowed','host','paired-free','paired-occupied','pair-change',
+                                 'guest-paired-free','guest-paired-occupied','guest-paired-invalid','guest-paired-change','guest-push','guest-disabled','guest-client','guest-competitive',
                                  'guest-wall','guest-away','guest-closed','guest-held','guest-switch','guest-reach',
                                  'guest-held-item','weapon-change','stow-change','hand-change','sweep','heavy','dominant','armed','released','short','rack','gap','blocked','held','miss','reload','client','away','moving'])
 def test_touch(case):
