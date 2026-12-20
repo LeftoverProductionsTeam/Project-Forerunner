@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Independent VR reloads through the co-op input queue
+
+Runtime source 98482b7cd3. Two Win64 A30 peers on one PC, seeds 7/13,
+640x480 windowed, 30 FPS cap. A temporary QA link supplied tracked
+controller frames and primary fire before the guest stored its normal
+distributed input history. It used the native pairing, button mapping,
+reload, pose publication and authority paths. The test did not write
+reload bits into outbound messages or change magazine counts. Earlier
+injection after input history was captured failed to exercise the rifle
+reload and is excluded.
+
+Host Co-op Dual and guest Dual Wield enabled. Right hand dominant.
+Left Secondary mapped to Switch. Left Primary and Right Secondary
+mapped to Reload. Grip plus Switch drew the sidearm. Each reload was
+held for two ticks and produced just one edge for the intended hand.
+
+- Right at 408. Host rifle reloading at 51 rounds through samples
+  410 to 490, full at 60 by 500. Pistol dropped from 10 to 7 during
+  the reload, with trigger samples at 430, 454 and 476.
+- Left at 525. Host pistol reloading at 6 rounds through samples
+  530 to 590, full at 12 by 600. Rifle dropped from 60 to 51
+  during the reload. Guest HUD draws changed from 6/64 to RELOADING
+  at 527 and 12/58 at 592.
+- Both peers reached tick 750 with 25 two-player samples each and zero
+  logged errors. Guard desktop VRAM peak delta 343 MiB.
+
+This covers controller-button reloading in local network play with
+synthetic tracking. It does not verify physical controller feel,
+headset optics, manual magazine insertion or a WAN session.
+
 ## Paired pistol projectile origin
 
 Win64 A30 co-op on one PC, rendered at 640x480, 30 FPS cap, seeds

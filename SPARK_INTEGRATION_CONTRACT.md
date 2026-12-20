@@ -8609,6 +8609,11 @@ This drives only the paired visor label. It never plays shot haptics,
 starts a reload or grants ammunition. Older shot-only clients ignore
 the combined flags. There is no new tag or script requirement.
 
+With a Reload binding on both controllers, each button addresses the
+weapon in that hand. One binding requests both reloads. Input assignments
+are local player settings. The host runs the native magazine timers
+independently. [Two-peer co-op check](TEST_EVIDENCE.md#independent-vr-reloads-through-the-co-op-input-queue).
+
 Optional `vr.holsters` uses the existing native weapon animation label and
 weapon type to select shoulder or hip. A successful reach submits native
 weapon rotation and uses the existing ready animation and replication.
