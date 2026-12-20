@@ -173,7 +173,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,height_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
- BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
+ BOOL support_pose_valid;real_matrix4x3 support_pose,reload_free_pose;real support_curl[5];
  real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
  BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until,grab_target;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
@@ -193,7 +193,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
 	real rack_travel;
  short reload_eject_hand;long reload_button_tick;
 	unsigned int reload_hands_armed;BOOL reload_button_wait,reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed,discard_magazine;
- long reload_magazine_weapon;short reload_magazine_node;
+ long reload_magazine_weapon,reload_magazine_model;short reload_magazine_node,rack_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
  int64_t zoom_time;
@@ -372,6 +372,7 @@ static int vr_drops,host_pair;
 static long activated_weapon=NONE;
 static void object_activate(long item){activated_weapon=item;}
 boolean vr_render_stowed(long unit);
+boolean vr_render_reload_blocks_fire(void);
 #define MAXIMUM_TRACKED_PLAYERS 1
 enum { HOST_SENDER=0, _distributed_message_inventories=0 };
 static long distributed_host_time,distributed_received_times[1][1];
@@ -448,14 +449,25 @@ static void rasterizer_draw_string(rectangle2d *r,void *a,void *b,short h,char c
  strcpy(sidearm_text,s);sidearm_draws++;
 }
 #define fast_ftol(x) ((int)roundf(x))
-static struct {struct {int count;} nodes;} draw_model={{2}},*model=&draw_model;
-static real_matrix4x3 model_node_matrices[2];
+struct model_node {char name[32];short parent_node_index;};
+struct model {struct {int count;struct model_node contents[3];} nodes;};
+static struct model draw_model={{2,{{"frame gun",NONE},{"frame magazine",0},{"frame slide",0}}}},*model=&draw_model;
+#define model_definition_get(index) (&draw_model)
+#define MAXIMUM_NODES_PER_MODEL 64
+static void negate_vector3d(real_vector3d *v,real_vector3d *out){scale_vector3d(v,-1.f,out);}
+static real_matrix4x3 model_node_matrices[3];
 static int sidearm_mirrored;
 static void matrix4x3_multiply(real_matrix4x3 const *,real_matrix4x3 const *,real_matrix4x3 *);
 static void test_sidearm_bind(real_matrix4x3 *nodes,real_point3d const *p,real_vector3d const *f,real_vector3d const *up){
  real_matrix4x3 origin={1,{{{1,0,0},{0,1,0},{0,0,1},{0,0,0}}}};
  real_matrix4x3 root={1,{{{0,1,0},{-1,0,0},{0,0,1},{.25f,0,0}}}};
  real_matrix4x3 child={1,{{{1,0,0},{0,1,0},{0,0,1},{.125f,0,0}}}};
+ if(draw_model.nodes.count==3){
+  nodes[0]=nodes[1]=nodes[2]=origin;
+  nodes[0].position.z=nodes[1].position.z=.012f;
+  nodes[2].position.x=-.0137f;nodes[2].position.z=.0405f;
+  return;
+ }
  if(p)matrix4x3_from_point_and_vectors(&origin,p,f,up);
  matrix4x3_multiply(&origin,&root,&nodes[0]);matrix4x3_multiply(&nodes[0],&child,&nodes[1]);
 }
@@ -1499,10 +1511,10 @@ int main(int argc, char **argv)
   CHECK(sidearm_draws==9,"offhand overlay leaked outside the paired eye pass");return 0;
  }
  if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left") ||
-    !strcmp(case_name,"pair-grip-hold") || !strcmp(case_name,"pair-grip-toggle")) {
+    !strcmp(case_name,"pair-grip-hold") || !strcmp(case_name,"pair-grip-toggle") || !strncmp(case_name,"pair-insert",11)) {
   grab_enabled=!strncmp(case_name,"pair-grip-",10);
   toggle=!strcmp(case_name,"pair-grip-toggle");
-  int offhand=!strcmp(case_name,"pair-left")||toggle;
+  int offhand=!strcmp(case_name,"pair-left")||toggle||!strcmp(case_name,"pair-insert-left");
   unsigned long flags=0;real pressure;real_vector3d aim;
   if(offhand)dominant="left";
   stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
@@ -1519,6 +1531,71 @@ int main(int argc, char **argv)
   openxr_gamepad_read(&pad,FALSE);
   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&pad.bAnalogButtons[XINPUT_GAMEPAD_Y],"grip leaked or Switch blocked");
   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&activated_weapon==90,"owned local sidearm did not activate");
+  if(!strncmp(case_name,"pair-insert",11)){
+   int free_hand=1-offhand;
+   toggle=!strcmp(case_name,"pair-insert-toggle");
+   grab_enabled=reload_enabled=rack_enabled=TRUE;
+   stereo.grip_active=TRUE;stereo.grip_unit=42;stereo.grip_hand=free_hand;
+   stereo.grip_reference=1;stereo.grip_toggle=toggle;stereo.grip_held=FALSE;
+   stereo.active=stereo.origin_valid=stereo.weapon_camera_valid=stereo.weapon_tracking_required=stereo.support_pose_valid=TRUE;
+   stereo.eye=0;stereo.aim_hand=free_hand;input.eye[0].valid=input.eye[1].valid=TRUE;
+   input.hand[0].aim.orientation[3]=input.hand[1].aim.orientation[3]=1.f;
+   input.hand[0].grip.valid=input.hand[1].grip.valid=TRUE;
+   input.hand[0].buttons=input.hand[1].buttons=0;
+   input.hand[offhand].aim.position[0]=.25f;
+   stowed_weapon.definition_index=1;held_name="weapons\\pistol";
+   reload_definition.weapon.magazines.count=1;
+   reload_definition.weapon.magazines.contents=(struct weapon_magazine_definition){12,12};
+   stowed_weapon.weapon.magazines[0].rounds_total=64;stowed_weapon.weapon.magazines[0].rounds_loaded=7;
+   draw_model.nodes.count=3;
+   stereo.support_pose=(real_matrix4x3){1,{{{1,0,0},{0,1,0},{0,0,1},{1,2,3}}}};
+   stereo.reload_free_pose=stereo.support_pose;
+#define SIDE_STEP(x,y,z,g) do { \
+    input.hand[free_hand].grip.position[0]=(x);input.hand[free_hand].grip.position[1]=(y); \
+    input.hand[free_hand].grip.position[2]=(z);input.hand[free_hand].squeeze=(g); \
+    stereo.pair_tick=++now;draw_test_sidearm(stereo.support_pose); \
+    vr_render_player_reload(0,42,TRUE,0,&flags);CHECK(!flags,"primary reload leaked"); \
+   } while(0)
+   SIDE_STEP(.3f,0,0,0);
+   CHECK(stereo.reload_well_weapon==90&&stereo.reload_magazine_node==1,"missing sidearm well");
+   input.hand[1].buttons=_vr_button_secondary;
+   SIDE_STEP(.3f,0,0,0);
+   CHECK(!stereo.pair_reload,"sidearm fired reload on press");
+   if(!strcmp(case_name,"pair-insert-tap")){
+    input.hand[1].buttons=0;
+    SIDE_STEP(.3f,0,0,0);
+    CHECK(vr_render_pair_take_reload(90)&&!vr_render_take_physical_reload(90),"tap did not request ordinary reload");
+    return 0;
+   }
+   for(int i=0;i<8;i++)SIDE_STEP(.3f,0,0,0);
+   CHECK(stereo.reload_ejected&&!stereo.pair_reload,"sidearm ejection");
+   input.hand[1].buttons=0;
+   SIDE_STEP(.3f,0,0,0);
+   SIDE_STEP(0,-.1f,0,1);
+   CHECK(stereo.reload_spent_held,"spent magazine missed");
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(vr_render_stowed(42),"reload grip drew rifle");
+   SIDE_STEP(0,-.1f,0,0);
+   if(toggle){
+    CHECK(stereo.reload_spent_held,"toggle dropped magazine");
+    SIDE_STEP(0,-.1f,0,1);
+    SIDE_STEP(0,-.1f,0,0);
+   }
+   SIDE_STEP(free_hand?.22f:-.22f,-.66f,-.06f,1);
+   CHECK(stereo.reload_held,"fresh magazine missed");
+   SIDE_STEP(0,0,.08f,!toggle);
+   CHECK(stereo.rack_wait&&!stereo.pair_reload,"insertion skipped slide");
+   SIDE_STEP(0,0,0,0);
+   CHECK(stereo.rack_anchor_valid,"missing pistol slide");
+   SIDE_STEP(0,.087f,.0418f,1);
+   SIDE_STEP(0,.087f,.14f,!toggle);
+   CHECK(stereo.rack_gripped&&!stereo.pair_reload,"slide released early");
+   SIDE_STEP(0,.087f,.14f,toggle);
+   CHECK(vr_render_pair_take_reload(90)&&!vr_render_pair_take_reload(90)&&vr_render_take_physical_reload(90)&&
+    !vr_render_take_physical_reload(90),"sidearm reload was not consumed once");
+#undef SIDE_STEP
+   return 0;
+  }
   if(grab_enabled){
    input.hand[0].buttons=0;
    input.hand[offhand].trigger=.95f;

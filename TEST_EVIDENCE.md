@@ -1,5 +1,14 @@
 # Forerunner test evidence
 
+## OpenXR sidearm reload with Grip to Equip
+
+84 targeted input and pose cases passed. The paired pistol tests use the
+world-model draw path with synthetic grip and joint samples. They cover
+both dominant hands, a short button tap and a manual reload through spent
+magazine removal, insertion and slide release in Hold and Toggle. The
+primary stayed stowed and the reload was consumed once. Physical controller
+feel and a live two-headset reload are outside this evidence.
+
 ## Free primary palm and sidearm-only reload in co-op
 
 Seven failing checks on 51e448f0 covered stowed primary input, local

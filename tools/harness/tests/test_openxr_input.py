@@ -100,7 +100,11 @@ def generated(fault=None):
     fp = read("source/interface/first_person_weapons.c")
     start = fp.index("if (model->nodes.count > 0", fp.index("long second = vr_render_pair_pose"))
     end = fp.index("}", fp.index("vr_render_weapon_draw_begin();", start)) + 1
-    geometry += "\nstatic void draw_test_sidearm(real_matrix4x3 grip) {\n" + fp[start:end] + "\n}\n"
+    geometry += '\n#undef TAG_BLOCK_GET_ELEMENT\n#define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->contents[index])\n'
+    geometry += '\n'.join(function(render, name) for name in ('hand_node_find', 'hand_node_descends',
+                          'vr_render_reload_magazine', 'vr_render_loose_magazine_active', 'vr_render_loose_magazine'))
+    geometry += '\n#undef TAG_BLOCK_GET_ELEMENT\n#define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->contents)\n'
+    geometry += "\nstatic void draw_test_sidearm(real_matrix4x3 grip) {\nlong unit_index=42, second=90, model_index=9;\n" + fp[start:end] + "\n}\n"
     cull = '\n'.join(function(read('port/linux/src/d3d8_gl.c'), name) for name in
                      ['xgpu_openxr_mirrored_draws', 'draw_cull_mode'])
     return (('types.inc', types), ('under_test.inc', code), ('pose.inc', geometry), ('cull.inc', cull))
@@ -217,7 +221,7 @@ def test_interactions(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['pair','pair-left','pair-grip-hold','pair-grip-toggle','pair-remote','pose-sync','pair-hud','pair-hud-left'])
+@pytest.mark.parametrize('case', ['pair','pair-left','pair-grip-hold','pair-grip-toggle','pair-insert','pair-insert-left','pair-insert-toggle','pair-insert-tap','pair-remote','pose-sync','pair-hud','pair-hud-left'])
 def test_vr_pair_and_pose(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

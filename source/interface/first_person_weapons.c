@@ -823,9 +823,20 @@ void first_person_weapon_draw(
 									matrix4x3_multiply(&mount, &model_node_matrices[node], &model_node_matrices[node]);
 								/* Only the primary viewmodel and hands are reflected. */
 								vr_render_weapon_draw_end();
+								boolean lone_sidearm = vr_render_stowed(unit_index);
+								if (lone_sidearm)
+									vr_render_reload_magazine(second, model_index, model_node_matrices);
 								render_model(model_index, 0.f, model_node_matrices, NULL, object_get_change_colors(second),
 									sidearm->object.outgoing_function_values, lighting, &render.camera.position,
 									0.f, &model_effect, second, 0, FLAG(_render_model_first_person_bit));
+								if (lone_sidearm && vr_render_loose_magazine_active(second, model_index))
+								{
+									model_get_node_matrices(model, model_node_matrices, NULL, NULL, NULL);
+									if (vr_render_loose_magazine(second, model_index, model_node_matrices))
+										render_model(model_index, 0.f, model_node_matrices, NULL, object_get_change_colors(second),
+											sidearm->object.outgoing_function_values, lighting, &render.camera.position,
+											0.f, &model_effect, second, 0, 0);
+								}
 								vr_render_weapon_draw_begin();
 							}
 						}

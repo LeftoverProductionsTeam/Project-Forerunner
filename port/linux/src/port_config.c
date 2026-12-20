@@ -1214,6 +1214,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
 		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"
 		"Tap Reload for normal reload. Hold Reload to eject, then pull out and release the magazine.\n"
+		"Holster your primary to reload a drawn sidearm with the free hand.\n"
 		"Reserves the support grip's WHITE action. Grip push-to-talk has priority.\n"
 		"Shell-fed weapons and weapons without a magazine node use button reload." },
 	{ "vr.host_dual_wield", _config_boolean, "false", "HALO_VR_HOST_DUAL_WIELD", _environment_value, _platform_desktop,
