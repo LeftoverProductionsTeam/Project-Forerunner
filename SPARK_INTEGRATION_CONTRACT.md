@@ -897,8 +897,11 @@ displayed destination or continue by ground. Guests cycle to the quote
 with Action and select with the same opening chord. Each passenger books
 individually. The host reserves spending power until cancellation, failed
 pickup or occupied arrival. The Field Kit shows spendable credits and the
-held fare separately. Cancel in the same menu before boarding to restore
-the available balance without a wallet transaction.
+held fare separately. With native guidance enabled, the buyer's waypoint
+tracks the booked aircraft on the same HQ BSP. The seat prompt takes
+over when Action offers that aircraft. Stepping away restores the marker.
+Cancel in the same menu before boarding to remove the waypoint and
+restore the available balance without a wallet transaction.
 The first valid arrival in the booked aircraft charges the gear account
 once. An interruption before arrival requires no refund. Emergency return,
 ground calls and cargo keep their own rules. No exploration timer is added.

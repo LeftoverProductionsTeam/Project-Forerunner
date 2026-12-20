@@ -6121,7 +6121,19 @@ static void extraction_update_guidance(struct extraction_run *run, struct player
 				(!extraction.pools.fares[faction] || run->booked_fare || unit->object.parent_object_index != NONE) &&
 				(!run->field_reached || (unit->object.parent_object_index != NONE &&
 				 unit->object.parent_object_index == object_index_from_name_index(extraction.dropship_names[faction]))))
+			{
+				/* Guide the buyer to the reserved hull until Halo offers a seat. */
+				if (run->booked_fare && unit->object.parent_object_index == NONE)
+				{
+					long ship = object_index_from_name_index(extraction.dropship_names[faction]);
+					if (extraction_ride_ticket(run, faction, ship) &&
+						object_get_regional_bsp(ship) == object_get_regional_bsp(unit_index) &&
+						extraction_transport_at_return(faction, ship) &&
+						!(player->action_result == _player_action_result_enter_vehicle && player->action_object_index == ship))
+						target = ship;
+				}
 				break;
+			}
 			if (objectives_ready)
 			{
 				target = extraction_air_call_waypoint(faction, unit_index);
