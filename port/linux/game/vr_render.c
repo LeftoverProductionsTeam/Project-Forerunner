@@ -4027,6 +4027,26 @@ static void controller_touch_sweep(long unit_index, real_point3d const *start,
 	director_camera_deterministic(unit_index, &eye, &ray);
 	/* Measure reach from the calibrated visor, including a shorter rig. */
 	if (frame) eye.z += tracked_frame_lift(unit_index, frame);
+	else
+	{
+		/* Use the same co-op stature as the remote body. Never take a
+		 * collision origin from a guest's reported headset position. */
+		struct biped_datum const *body = biped_try_and_get(unit_index);
+		if (!body || !valid_real_point3d(&eye)) return;
+		real scale = network_coop_avatar_scale(body->unit.player_index);
+		if (scale != 1.f)
+		{
+			real height = eye.z - body->object.position.z;
+			if (!(scale >= .50f && scale <= 1.25f && height > 0.f)) return;
+			real_vector3d lift = {0.f, 0.f, height * (scale - 1.f)};
+			/* Keep the adjusted visor on the host's side of cover. */
+			global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
+			boolean obstructed = collision_test_vector(_collision_test_for_line_of_sight_flags, &eye, &lift, unit_index, &hit);
+			--global_current_collision_user_depth;
+			if (obstructed) return;
+			eye.z += lift.k;
+		}
+	}
 	if (frame && stereo.floor_space && frame->floor_space && frame->eye[0].valid && frame->eye[1].valid)
 		eye.z += (.5f * (frame->eye[0].position[1] + frame->eye[1].position[1]) - stereo.origin[1]) /
 			METRES_PER_WORLD_UNIT;

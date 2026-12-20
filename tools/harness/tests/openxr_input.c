@@ -152,7 +152,7 @@ static real_vector3d bounce_plane;
 static struct unit_datum unit={{NONE,0},{1}};
 static struct player_datum player={42};
 struct biped_datum { long definition_index; struct {long parent_object_index,damage_flags;real_point3d position;} object;
- struct {real crouch;} biped; struct {short current_weapon_index;} unit; };
+ struct {real crouch;} biped; struct {short current_weapon_index;long player_index;} unit; };
 struct biped_definition {struct {real standing_camera_height,crouching_camera_height;} biped;};
 static struct biped_datum crouch_biped={0,{NONE,0},{0}};
 static struct biped_definition crouch_definition={{0.62f,0.36f}};
@@ -308,7 +308,9 @@ static unsigned int vr_openxr_finger_curls(int hand,float out[5]){
 static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;return connected;}
 static long object_get_ultimate_parent(long object){return object;}
 static void unit_get_camera_position(long i,real_point3d *p){*p=(real_point3d){0,0,0};}
-static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
+static real test_eye_z, test_avatar_scale=1.f;
+static real network_coop_avatar_scale(long player){return player==2?test_avatar_scale:1.f;}
+static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,test_eye_z};*forward=(real_vector3d){1,0,0};}
 static int vector_queries;
 static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;if(blocked){hit->plane.n=bounce_plane;hit->point=*p;}return blocked;}
 struct object_marker { real_matrix4x3 matrix; };
@@ -2366,6 +2368,17 @@ int main(int argc, char **argv)
    a.unit=42;a.sidearm=a.weapon=NONE;a.flags=VR_OPEN_LEFT;
    a.forward[1][0]=a.up[1][2]=127;
    b=a;b.offset[1][0]=102;
+   if(!strncmp(test,"guest-short",11)||!strcmp(test,"guest-stock-floor")){
+    test_eye_z=.62f;
+    crouch_biped.unit.player_index=2;
+    if(strcmp(test,"guest-stock-floor"))test_avatar_scale=.55f;
+    a.offset[0][2]=b.offset[0][2]=349;
+    a.offset[1][2]=b.offset[1][2]=101;
+    if(!strcmp(test,"guest-short-far"))a.offset[1][1]=b.offset[1][1]=520;
+    loose.object.bounding_sphere_center.z=101.f/1024.f;
+    loose.object.bounding_sphere_center.y=b.offset[1][1]/1024.f;
+    blocked=!strcmp(test,"guest-short-wall");
+   }
    if(!strcmp(test,"guest-disabled"))world_enabled=FALSE;
    if(!strcmp(test,"guest-client"))connection=_game_connection_network_client;
    if(!strcmp(test,"guest-competitive"))coop_active=0;
@@ -2388,7 +2401,7 @@ int main(int argc, char **argv)
     if(!strcmp(test,"guest-paired-change"))a.sidearm=NONE;
    }
    vr_render_remote_touch(&a,&b);
-   if(!strcmp(test,"guest-push")||!strcmp(test,"guest-paired-free"))CHECK(pushes==1&&fabsf(pushed.i-102.f/4096.f)<.00001f,"missing host impulse");
+   if(!strcmp(test,"guest-push")||!strcmp(test,"guest-short")||!strcmp(test,"guest-paired-free"))CHECK(pushes==1&&fabsf(pushed.i-102.f/4096.f)<.00001f,"missing host impulse");
    else CHECK(!pushes,"unapproved client impulse");
    return 0;
   }
