@@ -188,7 +188,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,height_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
- BOOL support_pose_valid;real_matrix4x3 support_pose,reload_free_pose;real support_curl[5];
+ BOOL support_pose_valid,free_pose_valid;real_matrix4x3 support_pose,reload_free_pose;real support_curl[5],free_curl[5];
  real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
  BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed,reload_grip_lost;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until,grab_target;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
@@ -573,6 +573,45 @@ static void talk_button(int binding, BOOL down)
  input.hand[0].buttons = input.hand[1].buttons = 0;
  if (binding < 2) input.hand[binding].squeeze = down ? 1.f : 0.f;
  else input.hand[binding - 2].buttons = down ? _vr_button_stick : 0;
+}
+
+static int check_arm_tracking(int hand)
+{
+ const struct render_camera view={{1.f,2.f,3.f},{1.f,0.f,0.f},{0.f,0.f,1.f}};
+ dominant=hand?"right":"left";
+ stereo.aim_synced=TRUE;stereo.aim_unit=42;stereo.aim_hand=hand;
+ stereo.yaw_cos=1.f;stereo.grip_active=TRUE;stereo.grip_unit=42;
+ input.hand[hand].aim.valid=input.hand[hand].grip.valid=TRUE;
+ input.hand[hand].aim.orientation[3]=input.hand[hand].grip.orientation[3]=1;
+ input.hand[hand].aim.position[0]=.3f;input.hand[hand].grip.position[0]=-.15f;
+ input.hand[hand].trigger=.4f;input.hand[hand].squeeze=.2f;
+ prepare_weapon_camera(&view,&input);
+ CHECK(stereo.free_pose_valid&&fabsf(stereo.reload_free_pose.position.y-2.f-.15f/METRES_PER_WORLD_UNIT)<.0001f,
+  "empty dominant palm followed hidden weapon instead of grip");
+ CHECK(stereo.free_curl[0]==.4f&&stereo.free_curl[2]==.2f,"stowed palm curls");
+ stereo.grip_held=TRUE;prepare_weapon_camera(&view,&input);
+ CHECK(!stereo.free_pose_valid,"drawn weapon still overrides trigger hand");
+ stereo.grip_held=FALSE;input.hand[hand].grip.valid=FALSE;prepare_weapon_camera(&view,&input);
+ CHECK(!stereo.free_pose_valid,"lost grip still has a palm");
+ real_vector3d world_left={0,1,0};real sign=hand?1.f:-1.f;
+ real_matrix4x3 start={1,{{{1,0,0},{0,sign,0},{0,0,1},{0,0,0}}}};
+ real_matrix4x3 old=start, target=start, nodes[]={start,start};
+ old.position=target.position=(real_point3d){.2f,0,0};
+ target.left=(real_vector3d){0,0,sign};target.up=(real_vector3d){0,-1,0};
+ arm_reframe(&nodes[1],&old.position,&start.position,&target.position,&old,&target,TRUE);
+ CHECK(nodes[1].up.j<-.999f&&nodes[1].left.k*sign>.999f&&nodes[1].forward.i>.999f,"wrist twist did not follow palm");
+ for(int i=0;i<3;i++){
+  nodes[0]=nodes[1]=start;nodes[1].position=(real_point3d){.1f,sign*.025f,0};
+  target.position=(real_point3d){i==0?0.f:i==1?.15f:.31f,0,0};
+  avatar_reach(nodes,0,1,&old,&target,start.position,.1f,.1f,sign,&start.forward,&world_left);
+  CHECK(nodes[1].position.z<0.f&&nodes[1].position.y*sign>0.f,"elbow crossed torso or reverted to weapon");
+  CHECK(distance3d(&start.position,&nodes[0].position)<.017f,"shoulder entered visor");
+  for(int j=0;j<2;j++){
+   real_vector3d axis;cross_product3d(&nodes[j].forward,&nodes[j].left,&axis);
+   CHECK(dot_product3d(&axis,&nodes[j].up)*sign>.999f,"invalid or unmirrored bone frame");
+  }
+ }
+ return 0;
 }
 
 static int check_support_pose(int hand)
@@ -1111,6 +1150,8 @@ int main(int argc, char **argv)
  if(!strncmp(case_name,"melee-",6)) return check_tracked_melee(case_name+6);
  if(!strncmp(case_name,"reload-",7)) return check_tracked_reload(case_name+7);
  if(!strncmp(case_name,"walk-",5)) return check_walking_direction(case_name+5);
+ if(!strcmp(case_name,"arms-right"))return check_arm_tracking(1);
+ if(!strcmp(case_name,"arms-left"))return check_arm_tracking(0);
  if(!strcmp(case_name,"pose-support-right")) return check_support_pose(1);
  if(!strcmp(case_name,"pose-support-left")) return check_support_pose(0);
  if(!strncmp(case_name,"coop-muzzle-",12)){
@@ -1794,7 +1835,7 @@ int main(int argc, char **argv)
    stowed_weapon.weapon.magazines[0].rounds_total=64;stowed_weapon.weapon.magazines[0].rounds_loaded=7;
    draw_model.nodes.count=3;
    stereo.support_pose=(real_matrix4x3){1,{{{1,0,0},{0,1,0},{0,0,1},{1,2,3}}}};
-   stereo.reload_free_pose=stereo.support_pose;
+   stereo.reload_free_pose=stereo.support_pose;stereo.free_pose_valid=TRUE;
 #define SIDE_STEP(x,y,z,g) do { \
     input.hand[free_hand].grip.position[0]=(x);input.hand[free_hand].grip.position[1]=(y); \
     input.hand[free_hand].grip.position[2]=(z);input.hand[free_hand].squeeze=(g); \

@@ -76,13 +76,13 @@ def generated(fault=None):
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction',
          'controller_hand_axes', 'pair_enabled', 'pair_owned', 'pair_candidate', 'remote_pair_owner', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_pair_take_reload', 'vr_render_shot', 'vr_render_pair_feedback', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_aspect', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'room_avatar_enabled', 'vr_render_player_crouch',
-         'physical_crouch_lift', 'vr_render_avatar_scale', 'hand_shoulder', 'sample_standing_height', 'tracked_frame_lift', 'controller_floor_delta', 'controller_gun_axes', 'sidearm_support_point', 'prepare_weapon_camera', 'controller_reload_reset', 'recenter', 'reload_local_point', 'vr_render_reload_well', 'reload_action_anchor', 'vr_render_leg_frame',
+         'physical_crouch_lift', 'vr_render_avatar_scale', 'hand_shoulder', 'sample_standing_height', 'tracked_frame_lift', 'controller_floor_delta', 'controller_gun_axes', 'sidearm_support_point', 'controller_fingers', 'prepare_weapon_camera', 'controller_reload_reset', 'recenter', 'reload_local_point', 'vr_render_reload_well', 'reload_action_anchor', 'vr_render_leg_frame',
          'vr_render_player_reload', 'tracked_magazine_ready', 'vr_render_manual_reload_ready', 'vr_render_defer_auto_reload', 'vr_render_physical_reload', 'vr_render_take_physical_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_stowed', 'vr_render_equipment', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'controller_touch_sweep', 'vr_render_player_touch', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
     geometry += "\n" + "\n".join(function(render, name) for name in (
-        'vr_render_mount_weapon', 'mounted_weapon_tip', 'tracked_muzzle_current', 'primary_grip_sample',
+        'hand_align_bone', 'arm_across', 'arm_reframe', 'avatar_reach', 'vr_render_mount_weapon', 'mounted_weapon_tip', 'tracked_muzzle_current', 'primary_grip_sample',
         'vr_render_sample', 'avatar_joint', 'vr_render_other_hand', 'vr_render_muzzle', 'tracked_origin_clear',
         'vr_render_primary_ray', 'vr_render_pair_ray', 'vr_render_remote_touch'))
     geometry += "\n" + function(net, "distributed_vr_receive")
@@ -233,7 +233,7 @@ def test_interactions(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['pair','pair-left','pair-grip-hold','pair-grip-toggle','pair-insert','pair-insert-left','pair-insert-toggle','pair-insert-tap','pair-insert-loss','pair-insert-resume','pair-insert-nan','pair-insert-stow','pair-remote','pose-sync','pair-hud','pair-hud-left'])
+@pytest.mark.parametrize('case', ['arms-left','arms-right','pair','pair-left','pair-grip-hold','pair-grip-toggle','pair-insert','pair-insert-left','pair-insert-toggle','pair-insert-tap','pair-insert-loss','pair-insert-resume','pair-insert-nan','pair-insert-stow','pair-remote','pose-sync','pair-hud','pair-hud-left'])
 def test_vr_pair_and_pose(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

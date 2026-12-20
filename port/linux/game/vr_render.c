@@ -96,11 +96,11 @@ static struct
 	boolean weapon_camera_valid, weapon_mirrored, weapon_tracking_required, cinematic;
 	struct render_camera weapon_camera;
 	real_point3d scope_hand;
-	boolean support_pose_valid;
+	boolean support_pose_valid, free_pose_valid;
 	real_matrix4x3 support_pose, reload_free_pose;
 	real_point3d hand_view_origin;
 	real_vector3d hand_body_forward, hand_body_left;
-	real support_curl[5];
+	real support_curl[5], free_curl[5];
 	boolean reticle_checked, reticle_valid, reticle_scoped, reticle_visible;
 	long reticle_unit, reticle_weapon;
 	real_point3d reticle_target;
@@ -1240,6 +1240,15 @@ static void sidearm_support_point(real_point3d gun, real_vector3d const *forward
 	point_from_line3d(palm, &delta, stereo.support_weight, palm);
 }
 
+static void controller_fingers(struct vr_openxr_frame const *frame, int hand, real out[5])
+{
+	float curls[5];
+	unsigned int tracked = vr_openxr_finger_curls(hand, curls);
+	for (int finger = 0; finger < 5; ++finger)
+		out[finger] = PIN(tracked & (1u << finger) ? curls[finger] :
+			(finger == 0 ? frame->hand[hand].trigger : frame->hand[hand].squeeze), 0.f, 1.f);
+}
+
 static void prepare_weapon_camera(struct render_camera const *base, struct vr_openxr_frame const *frame)
 {
 	struct unit_datum *unit;
@@ -1253,7 +1262,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	real across = hand == 0 ? -1.f : 1.f;
 
 	stereo.weapon_mirrored = FALSE;
-	stereo.support_pose_valid = FALSE;
+	stereo.support_pose_valid = stereo.free_pose_valid = FALSE;
 	stereo.weapon_tracking_required = FALSE;
 	if (!player || cinematic_in_progress() || director_get_perspective(0) != _director_perspective_first_person)
 		return;
@@ -1298,7 +1307,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		right.k * offset->i * across - hand_up.k * offset->j - forward.k * offset->k) / METRES_PER_WORLD_UNIT;
 	stereo.weapon_camera_valid = valid_real_point3d(&stereo.weapon_camera.position);
 	stereo.weapon_mirrored = stereo.weapon_camera_valid && hand == 0;
-	if (stereo.paired && vr_render_stowed(player->unit_index) && frame->hand[hand].grip.valid)
+	if (vr_render_stowed(player->unit_index) && frame->hand[hand].grip.valid)
 	{
 		/* Use the free controller's grip origin and pointing axis, matching
 		 * the magazine insertion test rather than the hidden rifle. */
@@ -1310,7 +1319,11 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		origin.z += controller_floor_delta(player->unit_index, frame, frame->hand[hand].grip.position[1]);
 		controller_hand_axes(&frame->hand[hand], hand, FALSE, &body, &left, &forward, &hand_up);
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
+		{
 			matrix4x3_from_point_and_vectors(&stereo.reload_free_pose, &origin, &forward, &hand_up);
+			controller_fingers(frame, hand, stereo.free_curl);
+			stereo.free_pose_valid = TRUE;
+		}
 	}
 	/* As in GoatH1 shoulders_place, include physical heading in addition
 	 * to virtual turning. The tracking basis itself must stay unchanged. */
@@ -1330,9 +1343,6 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 	{
 		struct vr_openxr_hand const *support = &frame->hand[1 - hand];
 		real_point3d origin = base->position;
-		short finger;
-		float curls[5];
-		unsigned int tracked_fingers = vr_openxr_finger_curls(1 - hand, curls);
 
 		for (axis = 0; axis < 3; axis++)
 			relative[axis] = support->grip.position[axis] - stereo.origin[axis];
@@ -1346,9 +1356,7 @@ static void prepare_weapon_camera(struct render_camera const *base, struct vr_op
 		if (valid_real_point3d(&origin) && valid_real_vector3d_axes2(&forward, &hand_up))
 		{
 			matrix4x3_from_point_and_vectors(&stereo.support_pose, &origin, &forward, &hand_up);
-			for (finger = 0; finger < NUMBEROF(stereo.support_curl); finger++)
-				stereo.support_curl[finger] = PIN(tracked_fingers & (1u << finger) ?
-					curls[finger] : (finger == 0 ? support->trigger : support->squeeze), 0.f, 1.f);
+			controller_fingers(frame, 1 - hand, stereo.support_curl);
 			stereo.support_pose_valid = TRUE;
 		}
 	}
@@ -1425,7 +1433,7 @@ static void hand_pose_turn(real_matrix4x3 *pose, real_point3d const *pivot,
 	point_from_line3d(pivot, &offset, 1.f, &pose->position);
 }
 
-static void hand_pose_fingers(struct model const *model, short wrist, real_matrix4x3 *nodes)
+static void hand_pose_fingers(struct model const *model, short wrist, real_matrix4x3 *nodes, real const curls[5])
 {
 	static char const *const names[] = { "index", "middle", "ring", "pinky", "thumb" };
 	short roots[NUMBEROF(names)] = { NONE, NONE, NONE, NONE, NONE };
@@ -1457,7 +1465,7 @@ static void hand_pose_fingers(struct model const *model, short wrist, real_matri
 		for (depth = 0; depth < 3 && VALID_INDEX(joint, model->nodes.count); depth++)
 		{
 			real_point3d pivot = nodes[joint].position;
-			real curl = stereo.support_curl[finger] * (finger == 4 ? 0.35f : 0.85f) * sign;
+			real curl = curls[finger] * (finger == 4 ? 0.35f : 0.85f) * sign;
 			for (index = 0; index < model->nodes.count; index++)
 				if (hand_node_descends(model, index, joint))
 					hand_pose_turn(&nodes[index], &pivot, &across, curl);
@@ -1497,6 +1505,57 @@ static void hand_align_bone(real_matrix4x3 *node, real_point3d const *old_end,
 	node->position = *new_start;
 }
 
+
+/* Adapted from OpenH1 / GoatH1 6a9a51f56e vr_hands.c, vector_across,
+ * matrix_reframe and arm_reach (AGPL-3.0-or-later). Use the already
+ * animated, possibly mirrored source frame for both local and peer rigs.
+ * A direction alone leaves roll unconstrained when the palm turns. */
+static boolean arm_across(real_vector3d const *v, real_vector3d const *axis, real_vector3d *out)
+{
+	real d = dot_product3d(v, axis);
+	*out = (real_vector3d){v->i - d * axis->i, v->j - d * axis->j, v->k - d * axis->k};
+	return normalize3d(out) > .0001f;
+}
+
+static void arm_reframe(real_matrix4x3 *node, real_point3d const *old_end,
+	real_point3d const *start, real_point3d const *end,
+	real_matrix4x3 const *old_wrist, real_matrix4x3 const *wrist, boolean forearm)
+{
+	real_vector3d from, to, a, b, c, d;
+	vector_from_points3d(&node->position, old_end, &from);
+	vector_from_points3d(start, end, &to);
+	if (normalize3d(&from) <= .0001f || normalize3d(&to) <= .0001f) return;
+	if (forearm)
+	{
+		/* Forearm follows wrist twist. Use the same reference for both
+		 * ends when the palm normal is parallel to the forearm. */
+		if ((!arm_across(&old_wrist->up, &from, &a) || !arm_across(&wrist->up, &to, &b)) &&
+			(!arm_across(&old_wrist->forward, &from, &a) || !arm_across(&wrist->forward, &to, &b)))
+			goto straight;
+	}
+	else
+	{
+		/* The upper arm faces the elbow bend, independent of palm roll. */
+		real_vector3d before, after;
+		vector_from_points3d(&old_wrist->position, old_end, &before);
+		vector_from_points3d(&wrist->position, end, &after);
+		if (!arm_across(&before, &from, &a) || !arm_across(&after, &to, &b))
+			goto straight;
+	}
+	cross_product3d(&from, &a, &c);
+	cross_product3d(&to, &b, &d);
+	real_vector3d *axes[] = { &node->forward, &node->left, &node->up };
+	for (short i = 0; i < 3; ++i)
+	{
+		real x = dot_product3d(axes[i], &from), y = dot_product3d(axes[i], &a), z = dot_product3d(axes[i], &c);
+		*axes[i] = (real_vector3d){to.i*x + b.i*y + d.i*z, to.j*x + b.j*y + d.j*z, to.k*x + b.k*y + d.k*z};
+	}
+	node->position = *start;
+	return;
+straight:
+	hand_align_bone(node, old_end, start, end);
+}
+
 /* Fit the optional arm rig to the same stature as the biped. Controller
  * poses, weapon mounts and the distance between the eyes stay in metres. */
 static real_point3d hand_shoulder(real side, real scale)
@@ -1511,16 +1570,18 @@ static real_point3d hand_shoulder(real side, real scale)
 }
 
 static void avatar_reach(real_matrix4x3 *nodes, short shoulder_node, short forearm,
-	real_point3d const *animated_wrist, real_point3d const *hand, real_point3d shoulder,
+	real_matrix4x3 const *animated_wrist, real_matrix4x3 const *wrist, real_point3d shoulder,
 	real upper, real lower, real side, real_vector3d const *forward, real_vector3d const *left)
 {
+	real_point3d const *hand = &wrist->position;
 	real_point3d old_elbow = nodes[forearm].position, elbow;
 	real_vector3d along, bend;
 	real reach, projection, height;
 	vector_from_points3d(&shoulder, hand, &along);
 	reach = normalize3d(&along);
-	if (upper <= 0.0001f || lower <= 0.0001f || reach <= 0.0001f)
+	if (upper <= 0.0001f || lower <= 0.0001f)
 		return;
+	if (reach <= .0001f) along = *forward;
 	/* OpenH1/goath1 6a9a51f56e vr_hands.c, AGPL-3.0-or-later.
 	 * Limit shoulder travel to 5 cm. Distribute excess reach over both
 	 * segments rather than dragging the shoulder into the visor. */
@@ -1534,9 +1595,9 @@ static void avatar_reach(real_matrix4x3 *nodes, short shoulder_node, short forea
 		upper *= stretch;
 		lower *= stretch;
 	}
-	else if (reach < ABS(upper - lower) + .0001f)
+	else if (reach < ABS(upper - lower) + .05f * upper)
 	{
-		reach = ABS(upper - lower) + .0001f;
+		reach = ABS(upper - lower) + .05f * upper;
 		point_from_line3d(hand, &along, -reach, &shoulder);
 	}
 	bend.i = side * .6f * left->i - .3f * forward->i;
@@ -1558,21 +1619,21 @@ static void avatar_reach(real_matrix4x3 *nodes, short shoulder_node, short forea
 	height = square_root(MAX(0.f, upper * upper - projection * projection));
 	point_from_line3d(&shoulder, &along, projection, &elbow);
 	point_from_line3d(&elbow, &bend, height, &elbow);
-	hand_align_bone(&nodes[shoulder_node], &old_elbow, &shoulder, &elbow);
-	hand_align_bone(&nodes[forearm], animated_wrist, &elbow, hand);
+	arm_reframe(&nodes[shoulder_node], &old_elbow, &shoulder, &elbow, animated_wrist, wrist, FALSE);
+	arm_reframe(&nodes[forearm], &animated_wrist->position, &elbow, hand, animated_wrist, wrist, TRUE);
 }
 
 /* OpenH1 vr_hands.c::arm_reach: anchor at the torso and bend down and
  * outward in body axes, independent of the current weapon animation. */
 static void hand_pose_reach(struct model const *model, real_matrix4x3 *nodes,
 	real_matrix4x3 const *idle, short wrist, short other, real side,
-	real_point3d const *animated_wrist)
+	real_matrix4x3 const *animated_wrist)
 {
 	short forearm = TAG_BLOCK_GET_ELEMENT(&model->nodes, wrist, struct model_node)->parent_node_index;
 	short shoulder_node;
 	real_point3d shoulder;
 	real upper, lower;
-	real_point3d const *hand = &nodes[wrist].position;
+	real_matrix4x3 const *hand = &nodes[wrist];
 	real_vector3d const *left = &stereo.hand_body_left, *forward = &stereo.hand_body_forward;
 
 	if (!VALID_INDEX(forearm, model->nodes.count))
@@ -1608,33 +1669,22 @@ boolean vr_render_hands_tracked(void)
 	return vr_render_eye_pass() && stereo.weapon_tracking_required && stereo.weapon_camera_valid;
 }
 
-void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_matrix4x3 *nodes)
+/* Use the same tracked palm for the empty hand and its held magazine.
+ * A holstered gun still supplies an animation graph, not a wrist pose. */
+static void hand_pose_controller(struct model const *model, real_matrix4x3 const *idle,
+	real_matrix4x3 *nodes, short wrist, short other, real side, boolean support)
 {
-	struct model const *model = model_definition_get(hands_model);
-	real_matrix4x3 poised[MAXIMUM_NODES_PER_MODEL];
-	real_matrix4x3 rest_inverse, wrist_pose, move, basis;
-	real_point3d animated_wrist;
-	real_vector3d centre = { 0.f, 0.f, 0.f };
-	real weight = stereo.support_sidearm ? 1.f : 1.f - stereo.support_weight;
-	real side = stereo.weapon_mirrored ? -1.f : 1.f;
-	short wrist, right_wrist, index, children = 1;
-
-	if (!model || model->nodes.count <= 0 || model->nodes.count > MAXIMUM_NODES_PER_MODEL)
-		return;
-	wrist = hand_node_find(model, "l wrist");
-	right_wrist = hand_node_find(model, "r wrist");
-	if (wrist == NONE || right_wrist == NONE)
-		return;
-	animated_wrist = nodes[right_wrist].position;
-	hand_pose_reach(model, nodes, idle, right_wrist, wrist, -side, &animated_wrist);
-	if (!stereo.support_pose_valid)
+	short index, children = 1;
+	real_matrix4x3 animated_wrist = nodes[wrist];
+	boolean empty = !support && vr_render_stowed(stereo.aim_unit);
+	if (support ? !stereo.support_pose_valid : empty && !stereo.free_pose_valid)
 	{
-		/* Tracking loss must not leave an animated second arm across the sight. */
+		/* Tracking loss must not leave an animated arm across the sight. */
 		short root = wrist;
 		for (index = 0; index < model->nodes.count; ++index)
 		{
 			short parent = TAG_BLOCK_GET_ELEMENT(&model->nodes, root, struct model_node)->parent_node_index;
-			if (!VALID_INDEX(parent, model->nodes.count) || !parent || hand_node_descends(model, right_wrist, parent))
+			if (!VALID_INDEX(parent, model->nodes.count) || !parent || hand_node_descends(model, other, parent))
 				break;
 			root = parent;
 		}
@@ -1647,10 +1697,12 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 		return;
 	}
 
-	animated_wrist = nodes[wrist].position;
+	real weight = support ? (stereo.support_sidearm ? 1.f : 1.f - stereo.support_weight) : (empty ? 1.f : 0.f);
 	if (weight > .001f)
 	{
-		basis = stereo.support_pose;
+		real_matrix4x3 poised[MAXIMUM_NODES_PER_MODEL], rest_inverse, wrist_pose, move;
+		real_matrix4x3 basis = support ? stereo.support_pose : stereo.reload_free_pose;
+		real_vector3d centre = { 0.f, 0.f, 0.f };
 		if (stereo.weapon_mirrored)
 			negate_vector3d(&basis.left, &basis.left);
 		/* GoatH1 centres the stock idle hand on its grip using the wrist
@@ -1668,7 +1720,7 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 		}
 		/* Neutralize the free left hand's inward yaw from the gun pose.
 		 * Apply palm roll about its long axis without moving the grip centre. */
-		if (!stereo.weapon_mirrored && !stereo.paired && !stereo.reload_held &&
+		if (support && !stereo.weapon_mirrored && !stereo.paired && !stereo.reload_held &&
 			!stereo.reload_spent_held && !stereo.rack_wait && !stereo.support_held &&
 			centre.i > _real_epsilon && centre.j < 0.f)
 		{
@@ -1677,7 +1729,7 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 			matrix4x3_rotation_from_axis_and_angle(&yaw, global_up3d, sine(angle), cosine(angle));
 			matrix4x3_multiply(&grip, &yaw, &basis);
 		}
-		if (!stereo.weapon_mirrored && !stereo.paired && !stereo.support_held &&
+		if (support && !stereo.weapon_mirrored && !stereo.paired && !stereo.support_held &&
 			!stereo.reload_held && !stereo.reload_spent_held && !stereo.rack_gripped)
 		{
 			real roll = (real)config_real("vr.left_palm_roll");
@@ -1697,12 +1749,29 @@ void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_mat
 		for (index = 0; index < model->nodes.count; index++)
 			if (hand_node_descends(model, index, wrist))
 				matrix4x3_multiply(&move, &idle[index], &poised[index]);
-		hand_pose_fingers(model, wrist, poised);
+		hand_pose_fingers(model, wrist, poised, support ? stereo.support_curl : stereo.free_curl);
 		for (index = 0; index < model->nodes.count; index++)
 			if (hand_node_descends(model, index, wrist))
-				hand_pose_blend(&nodes[index], poised[index], weight, stereo.weapon_mirrored);
+			{
+				if (weight >= 1.f) nodes[index] = poised[index];
+				else hand_pose_blend(&nodes[index], poised[index], weight, stereo.weapon_mirrored);
+			}
 	}
-	hand_pose_reach(model, nodes, idle, wrist, right_wrist, side, &animated_wrist);
+	hand_pose_reach(model, nodes, idle, wrist, other, side, &animated_wrist);
+}
+
+void vr_render_hands_pose(long hands_model, real_matrix4x3 const *idle, real_matrix4x3 *nodes)
+{
+	struct model const *model = model_definition_get(hands_model);
+	if (!model || model->nodes.count <= 0 || model->nodes.count > MAXIMUM_NODES_PER_MODEL)
+		return;
+	short wrist = hand_node_find(model, "l wrist");
+	short right_wrist = hand_node_find(model, "r wrist");
+	if (wrist == NONE || right_wrist == NONE)
+		return;
+	real side = stereo.weapon_mirrored ? -1.f : 1.f;
+	hand_pose_controller(model, idle, nodes, right_wrist, wrist, -side, FALSE);
+	hand_pose_controller(model, idle, nodes, wrist, right_wrist, side, TRUE);
 }
 
 /* OpenH1 vr_hands.c::vr_hands_mirror at the retained pin: reflect each
@@ -1949,7 +2018,7 @@ void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *no
 		spent_mag_track(weapon, model_index, &nodes[root]);
 		return;
 	}
-	if ((stereo.reload_spent_held || stereo.reload_held) && stereo.support_pose_valid)
+	if ((stereo.reload_spent_held || stereo.reload_held) && (sidearm ? stereo.free_pose_valid : stereo.support_pose_valid))
 	{
 		real_matrix4x3 placement = sidearm ? stereo.reload_free_pose : stereo.support_pose, inverse, move;
 
@@ -3187,7 +3256,7 @@ void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
 			short shoulder = TAG_BLOCK_GET_ELEMENT(&model->nodes, elbow, struct model_node)->parent_node_index;
 			if (!VALID_INDEX(shoulder, count) || shoulder == 0) continue;
 			real_point3d start = nodes[shoulder].position;
-			avatar_reach(nodes, shoulder, elbow, &old, &target.position, start,
+			avatar_reach(nodes, shoulder, elbow, &nodes[node], &target, start,
 				distance3d(&start, &nodes[elbow].position), distance3d(&nodes[elbow].position, &old),
 				j == 1 ? 1.f : -1.f, &view.forward, &view.left);
 		}
