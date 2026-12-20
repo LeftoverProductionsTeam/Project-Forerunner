@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## Guest sidearm shot feedback
+
+Win64 A30 co-op, two headless clients on one PC, seeds 7/13. A temporary
+link supplied synthetic tracking, sent each host shot confirmation twice
+and recorded calls instead of driving a controller. The guest retained
+the pair for the first two confirmations and had released it before
+the third arrived. Three native shots, six received messages, three
+distinct ticks, two local pulse requests and no host pulses. Right
+dominant used hand 0 at ticks 402 and 452. Left dominant with 50 ms
+configured receive delay and 2 percent loss used hand 1 at 405 and 455.
+Both peers had 19 two-player samples through 570 in both runs. Six
+focused controller tests passed. No physical vibration or WAN claim.
+
 ## Dual pistol placement and left-handed draw
 
 A temporary Win64 A30 two-client link gave the guest the map's plasma

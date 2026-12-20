@@ -3054,6 +3054,15 @@ static boolean pair_enabled(void)
 	return game_connection() == _game_connection_local || (network_coop_active() && host_rules_vr_pair());
 }
 
+void vr_render_pair_feedback(long unit, long weapon, int hand)
+{
+	if (game_connection() != _game_connection_network_client || !pair_enabled() ||
+		!stereo.paired || stereo.pair_unit != unit || stereo.pair_weapon != weapon ||
+		hand != stereo.pair_hand || hand != 1 - vr_openxr_weapon_hand() ||
+		!pair_owned(unit, stereo.pair_slot, weapon)) return;
+	vr_render_shot(local_player_get_player_index(0), weapon);
+}
+
 static long remote_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 {
 	if (game_connection() != _game_connection_network_server || !network_coop_active() ||

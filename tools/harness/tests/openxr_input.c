@@ -1448,6 +1448,18 @@ int main(int argc, char **argv)
   input.hand[1-offhand].buttons=offhand?_vr_button_primary:_vr_button_secondary;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==FLAG(_unit_control_weapon_reload_bit)&&!vr_render_pair_take_reload(90),"overlapping reload lost");
+  {
+   int before=haptic_calls;
+   connection=_game_connection_network_client;coop_active=host_pair=TRUE;
+   vr_render_pair_feedback(42,90,offhand);
+   CHECK(haptic_calls==before+1&&last_haptic_hand==offhand,"guest sidearm feedback missing");
+   vr_render_pair_feedback(42,88,offhand);vr_render_pair_feedback(42,90,1-offhand);
+   vr_render_pair_feedback(43,90,offhand);
+   stowed_weapon.object.owner_player_index=2;vr_render_pair_feedback(42,90,offhand);
+   stowed_weapon.object.owner_player_index=1;coop_active=FALSE;vr_render_pair_feedback(42,90,offhand);
+   host_pair=FALSE;connection=_game_connection_local;vr_render_pair_feedback(42,90,offhand);
+   CHECK(haptic_calls==before+1,"stale or unrelated feedback");
+  }
   flags=0;input.hand[0].buttons=input.hand[1].buttons=0;face_maps[0]="use";
   input.hand[offhand].trigger=.95f;
   gun_angles[offhand][0]=30.;revision++;

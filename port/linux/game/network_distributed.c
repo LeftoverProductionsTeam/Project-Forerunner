@@ -2312,7 +2312,7 @@ extern int delta_peer_game_accepts_vr_pose(int machine);
 static struct
 {
 	struct vr_player_pose pose;
-	long received;
+	long received, feedback_tick;
 } distributed_vr[MAXIMUM_TRACKED_PLAYERS];
 
 struct distributed_vr_message
@@ -2370,11 +2370,43 @@ boolean network_vr_pair_reload(long unit)
 	return TRUE;
 }
 
+/* Only an actual shot on the authoritative simulation can pulse the
+ * guest's second controller. Never mirror raw trigger pressure. */
+void network_vr_pair_shot(long unit, long weapon)
+{
+	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
+		!host_rules_vr_pair() || weapon == NONE) return;
+	struct vr_player_pose const *p = network_vr_pose(unit);
+	if (!p || p->sidearm != weapon || p->weapon == weapon) return;
+	long machine = distributed_player_machine(p->slot);
+	if (machine == NONE || !distributed_machine_has_player(machine, p->slot) ||
+		!delta_peer_game_accepts_vr_pose(machine)) return;
+	struct distributed_vr_message m = {0};
+	m.pose.slot = p->slot;
+	m.pose.unit = unit;
+	m.pose.sidearm = weapon;
+	m.pose.flags = VR_SHOT | (p->flags & VR_LEFT);
+	distributed_send_to_machine(machine, &m, _distributed_message_vr_pose, 1, (word)sizeof(m));
+}
+
 static void distributed_vr_receive(long machine, long tick, struct vr_player_pose const *pose)
 {
 	int slot = pose->slot;
-	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE || pose->reserved ||
-		(pose->flags & ~(VR_LEFT | VR_STOWED | VR_DROP | VR_RELOAD | VR_OPEN_LEFT | VR_OPEN_RIGHT | VR_MANUAL))) return;
+	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE || pose->reserved) return;
+	if (pose->flags & VR_SHOT)
+	{
+		/* Host to owner only. This is neither a pose nor an input sample. */
+		if (machine == NONE && !(pose->flags & ~(VR_SHOT | VR_LEFT)) &&
+			host_rules_vr_pose() && tick > distributed_vr[slot].feedback_tick &&
+			(unsigned long)distributed_host_time - (unsigned long)tick <= 6 &&
+			distributed_player_to_byte(local_player_get_player_index(0)) == slot &&
+			distributed_living_unit(distributed_player(slot)) == pose->unit)
+		{
+			distributed_vr[slot].feedback_tick = tick;
+			vr_render_pair_feedback(pose->unit, pose->sidearm, (pose->flags & VR_LEFT) ? 1 : 0);
+		}
+		return;
+	}
 	struct player_datum *player = distributed_player(slot);
 	if (!player || player->quit_out_of_game || distributed_living_unit(player) != pose->unit ||
 		unit_get(pose->unit)->object.parent_object_index != NONE) return;

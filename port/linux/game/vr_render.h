@@ -94,12 +94,14 @@ struct vr_player_pose
 	byte slot, flags, trigger, reserved;
 };
 enum { VR_MAGAZINE_TRACKING_TICKS = 3 };
-enum { VR_LEFT = 1, VR_STOWED = 2, VR_DROP = 4, VR_RELOAD = 8, VR_OPEN_LEFT = 16, VR_OPEN_RIGHT = 32, VR_MANUAL = 64 };
+enum { VR_LEFT = 1, VR_STOWED = 2, VR_DROP = 4, VR_RELOAD = 8, VR_OPEN_LEFT = 16, VR_OPEN_RIGHT = 32, VR_MANUAL = 64, VR_SHOT = 128 };
 void vr_render_remote_touch(struct vr_player_pose const *previous, struct vr_player_pose const *current);
 boolean vr_render_sample(long unit, struct vr_player_pose *pose);
 real network_vr_pair_take_trigger(long unit);
 boolean network_vr_manual_reload(long unit, long weapon);
 boolean network_vr_pair_reload(long unit);
+void network_vr_pair_shot(long unit, long weapon);
+void vr_render_pair_feedback(long unit, long weapon, int hand);
 boolean vr_render_other_hand(struct vr_player_pose const *p, long weapon, real_point3d feet,
 	real body_scale, real_matrix4x3 *out);
 struct vr_player_pose const *network_vr_pose(long unit);

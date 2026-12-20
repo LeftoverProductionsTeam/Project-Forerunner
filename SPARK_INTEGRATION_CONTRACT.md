@@ -8587,7 +8587,13 @@ host inventory, seat, forced-item, Infection and checkpoint checks.
 In co-op only, the host can enable Host Co-op Dual
 (`vr.host_dual_wield`, default false, rules bit 0x20). Each VR player
 also enables Dual Wield. The host rechecks the actual sidearm and
-uses native weapon simulation. There is no new tag or script requirement.
+uses native weapon simulation. After a successful guest sidearm shot,
+the host may send the owner message 111 with pose flag 0x80 and the
+existing handedness bit. This best-effort haptic notification never
+updates a pose or fires a weapon. Clients ignore duplicate or expired
+notifications and check the current drawn hand, unit and inventory.
+Earlier VRP1 clients ignore the unknown flag. There is no new tag or
+script requirement.
 
 Optional `vr.holsters` uses the existing native weapon animation label and
 weapon type to select shoulder or hip. A successful reach submits native

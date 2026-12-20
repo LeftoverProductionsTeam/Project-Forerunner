@@ -3011,8 +3011,13 @@ static void weapon_trigger_fire(
 		}
 
 #ifdef HALO_OPENXR
-		if (!misfired && owner_object_index != NONE && vr_openxr_running())
-			vr_render_shot(player_index_from_unit_index(owner_object_index), weapon_index);
+		if (!misfired && owner_object_index != NONE)
+		{
+			if (weapon->object.parent_object_index == NONE)
+				network_vr_pair_shot(owner_object_index, weapon_index);
+			if (vr_openxr_running())
+				vr_render_shot(player_index_from_unit_index(owner_object_index), weapon_index);
+		}
 #endif
 		weapon->weapon.game_time_last_fired= game_time_get();
 
