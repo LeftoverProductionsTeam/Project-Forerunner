@@ -1161,7 +1161,22 @@ int main(int argc,char **argv) {
    CHECK(!cheat_forge_turn_selected(17),"invalid angle applied");
    CHECK(cheat_forge_turn_selected(-5)&&fabsf(object->object.forward.i-.08715574f)<.0001f,"fine clockwise turn failed");
    CHECK(cheat_forge_undo_move()&&object->object.forward.i==0.f,"fine turn undo");
+   CHECK(cheat_forge_undo_move()&&object->object.forward.i==1.f&&!cheat_forge_undo_move(),"older rotation unavailable");
+   CHECK(cheat_forge_redo_move()&&object->object.forward.j==1.f,"first redo skipped an edit");
    CHECK(cheat_forge_redo_move()&&cheat_forge_turn_selected(5)&&fabsf(object->object.forward.i)<.0001f,"reverse step");
+  }
+  if(!grounded) {
+   int n;
+   for(n=0;n<36;n++) CHECK(cheat_forge_turn_selected(5),"history rollover turn");
+   for(n=0;n<32;n++) CHECK(cheat_forge_undo_move(),"history rollover undo");
+   CHECK(!cheat_forge_undo_move(),"evicted edit still available");
+   for(n=0;n<32;n++) CHECK(cheat_forge_redo_move(),"history rollover redo");
+   CHECK(!cheat_forge_redo_move()&&fabsf(object->object.forward.j+1.f)<.001f,"redo lost orientation");
+   CHECK(cheats_forge_history_count(FALSE)==32&&!cheats_forge_history_count(TRUE),"full history count");
+   CHECK(cheat_forge_undo_move()&&cheat_forge_undo_move()&&cheats_forge_history_count(TRUE)==2,"redo count");
+   CHECK(cheat_forge_turn_selected(5)&&!cheat_forge_redo_move()&&cheats_forge_history_count(FALSE)==31,"fork discarded prior edits");
+   cheats_forge_reset();
+   CHECK(!cheat_forge_undo_move()&&!cheat_forge_redo_move(),"reset retained edit history");
   }
   CHECK(new_count==1&&get(source)&&get(copy),"rotation changed object count");
   return 0;
@@ -1184,8 +1199,17 @@ int main(int argc,char **argv) {
   if(!strcmp(name,"client")) connection=1;
   if(!strcmp(name,"permission")) clone_refused=TRUE;
   if(!strcmp(name,"previous")) {
+   get(first)->object.forward=get(last)->object.forward=(real_vector3d){1.f,0.f,0.f};
+   get(first)->object.up=get(last)->object.up=(real_vector3d){0.f,0.f,1.f};
+   CHECK(cheat_forge_rotate_selected(),"first turn");
+   forge_selection=last;
+   CHECK(cheat_forge_rotate_selected(),"second turn");
+   forge_selection=first;
+   CHECK(cheat_forge_rotate_selected()&&cheat_forge_undo_move(),"pending redo before removal");
    CHECK(cheat_forge_remove_selected()&&!get(first)&&!cheat_forge_remove_selected(),
     "selected removal did not delete exactly the earlier copy");
+   CHECK(!cheat_forge_redo_move()&&cheats_forge_history_count(FALSE)==1&&cheat_forge_undo_move()&&
+    get(last)->object.forward.i==1.f,"deletion lost another copy's history or retained stale redo");
    CHECK(get(last)&&cheat_forge_undo()&&!get(last),"selected removal erased the separate latest-copy undo");
   } else {
    CHECK(!cheat_forge_remove_selected()&&identifiers[selected&65535]&&get(last),"unsafe selected removal deleted an object");

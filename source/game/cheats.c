@@ -194,9 +194,47 @@ struct forge_move_snapshot
 	real_matrix4x3 vehicle_pose;
 };
 
-static struct forge_move_snapshot forge_last_move = { NONE };
-static struct forge_move_snapshot forge_last_destination = { NONE };
-static boolean forge_move_undone;
+/* One ordered host history for local, guest and LiveLink edits. The
+ * cursor points to the first redo, so refused restores consume no step. */
+static struct forge_move_snapshot forge_last_move;
+static struct forge_edit
+{
+	struct forge_move_snapshot before, after;
+} forge_history[32];
+static short forge_cursor, forge_count;
+
+static void forge_record_edit(struct forge_move_snapshot const *destination)
+{
+	if (forge_cursor == NUMBEROF(forge_history))
+	{
+		forge_cursor--;
+		memmove(forge_history, forge_history + 1, forge_cursor * sizeof(*forge_history));
+	}
+	forge_history[forge_cursor].before = forge_last_move;
+	forge_history[forge_cursor++].after = *destination;
+	forge_count = forge_cursor;
+}
+
+static void forge_forget_edits(long object_index)
+{
+	short read, write = 0, cursor = forge_cursor;
+	for (read = 0; read < forge_count; read++)
+	{
+		if (forge_history[read].before.object_index == object_index)
+		{
+			if (read < cursor) forge_cursor--;
+			continue;
+		}
+		if (write != read) forge_history[write] = forge_history[read];
+		write++;
+	}
+	forge_count = write;
+}
+
+short cheats_forge_history_count(boolean redo)
+{
+	return redo ? forge_count - forge_cursor : forge_cursor;
+}
 
 void cheats_forge_reset(void)
 {
@@ -207,9 +245,7 @@ void cheats_forge_reset(void)
 	forge_catalog_grid = 0.f;
 	forge_selection = NONE;
 	forge_last_copy = NONE;
-	forge_last_move.object_index = NONE;
-	forge_last_destination.object_index = NONE;
-	forge_move_undone = FALSE;
+	forge_cursor = forge_count = 0;
 	memset(forge_copies, 0xff, sizeof(forge_copies));
 #ifdef NATIVE_FORGE_SIDECARS
 	forge_fixed_count = 0;
@@ -1190,6 +1226,7 @@ static enum forge_physics_mode forge_cycle_copy_physics(long object_index)
 #ifdef NATIVE_FORGE_SIDECARS
 	struct object_datum *object = forge_editable_copy(object_index);
 	enum forge_physics_mode current, next;
+	struct forge_move_snapshot destination;
 
 	if (!object)
 		return _forge_physics_refused;
@@ -1202,9 +1239,9 @@ static enum forge_physics_mode forge_cycle_copy_physics(long object_index)
 		return _forge_physics_refused;
 
 	forge_set_copy_physics(object_index, object, next);
-	forge_last_destination = forge_last_move;
-	forge_last_destination.physics = next;
-	forge_move_undone = FALSE;
+	destination = forge_last_move;
+	destination.physics = next;
+	forge_record_edit(&destination);
 	return next;
 #else
 	(void)object_index;
@@ -1222,10 +1259,15 @@ enum forge_physics_mode cheat_forge_cycle_physics(void)
 static void forge_commit_transform(long object_index, struct object_datum *object,
 	real_point3d const *position, real_vector3d const *forward, real_vector3d const *up)
 {
+	struct forge_move_snapshot destination = { 0 };
 	forge_move_copy(object_index, object, position, forward, up);
-	forge_last_destination.object_index = NONE;
-	forge_remember_transform(object_index, object, &forge_last_destination);
-	forge_move_undone = FALSE;
+	if (forge_remember_transform(object_index, object, &destination))
+		forge_record_edit(&destination);
+	else
+	{
+		forge_count = forge_cursor;
+		forge_forget_edits(object_index);
+	}
 }
 
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
@@ -1530,17 +1572,34 @@ int cheats_forge_guest_edits_allowed(void)
 
 static boolean forge_restore_transform(boolean redo)
 {
-	struct forge_move_snapshot const *target = redo ? &forge_last_destination : &forge_last_move;
-	long object_index = target->object_index;
-	struct object_datum *object = forge_editable_copy(object_index);
+	struct forge_edit const *edit;
+	struct forge_move_snapshot const *target;
+	long object_index;
+	struct object_datum *object;
 	struct location location;
 	boolean restoring_phased = FALSE;
 #ifdef NATIVE_FORGE_SIDECARS
-	struct forge_move_snapshot const *source = redo ? &forge_last_move : &forge_last_destination;
-	boolean changing_physics = source->physics != target->physics;
+	struct forge_move_snapshot const *source;
+	boolean changing_physics;
 #endif
 
-	if (redo != forge_move_undone || !object || target->bsp_index != global_structure_bsp_index ||
+	/* Pickups can expire outside Forge. Never replay against a recycled slot. */
+	for (;;)
+	{
+		if (!cheats_forge_history_count(redo)) return FALSE;
+		edit = &forge_history[redo ? forge_cursor : forge_cursor - 1];
+		object_index = edit->before.object_index;
+		if (object_try_and_get(object_index)) break;
+		forge_forget_edits(object_index);
+	}
+	target = redo ? &edit->after : &edit->before;
+	object = forge_editable_copy(object_index);
+#ifdef NATIVE_FORGE_SIDECARS
+	source = redo ? &edit->before : &edit->after;
+	changing_physics = source->physics != target->physics;
+#endif
+
+	if (!object || target->bsp_index != global_structure_bsp_index ||
 		object->object.scale != target->scale || !valid_real_point3d(&target->center) ||
 		!valid_real_point3d(&target->position))
 	{
@@ -1596,7 +1655,7 @@ static boolean forge_restore_transform(boolean redo)
 	if (changing_physics)
 		forge_set_copy_physics(object_index, object, target->physics);
 #endif
-	forge_move_undone = !redo;
+	forge_cursor += redo ? 1 : -1;
 	return TRUE;
 }
 
@@ -1617,12 +1676,7 @@ static boolean forge_remove_copy(long object_index)
 	object_delete(object_index);
 	if (forge_last_copy == object_index) forge_last_copy = NONE;
 	if (forge_selection == object_index) forge_selection = NONE;
-	if (forge_last_move.object_index == object_index)
-	{
-		forge_last_move.object_index = NONE;
-		forge_last_destination.object_index = NONE;
-		forge_move_undone = FALSE;
-	}
+	forge_forget_edits(object_index);
 	return TRUE;
 }
 

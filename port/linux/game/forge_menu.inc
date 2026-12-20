@@ -508,7 +508,14 @@ static void forge_side_render(void)
 		else
 		{
 			title = forge_side_options[i].title;
-			if (i == 3)
+			if (i == 0 || i == 1)
+			{
+				short steps = cheats_forge_history_count(i == 1);
+				available = steps > 0;
+				snprintf(count_text, sizeof(count_text), "%d", steps);
+				tag = count_text;
+			}
+			else if (i == 3)
 			{
 				real grid = cheats_forge_grid(FALSE);
 				snprintf(count_text, sizeof(count_text), "%.2f", grid);

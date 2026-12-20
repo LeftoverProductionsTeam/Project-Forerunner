@@ -94,6 +94,7 @@ boolean cheat_forge_remove_selected(void);
 boolean cheat_forge_move_selected(void);
 boolean cheat_forge_rotate_selected(void);
 boolean cheat_forge_turn_selected(short degrees);
+short cheats_forge_history_count(boolean redo);
 boolean cheat_forge_undo_move(void);
 boolean cheat_forge_redo_move(void);
 enum forge_physics_mode
