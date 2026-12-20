@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## Paired pistol projectile origin
+
+Win64 A30 co-op on one PC, rendered at 640x480, 30 FPS cap, seeds
+7/13 with temporary synthetic VR input and host measurements. Four
+pre-spread rays aligned with the replicated hand (dot 1.0000). The
+native camera was 0.4482 to 0.5887 m away. A second run measured
+object positions after object_new. At ticks 392 and 412 normal shots
+were 0.0000 m from the grip. Extended test grips 1.5637 and 1.5217 m
+from the camera yielded shots 0.0000 m from the camera at 431 and
+445. Both clients reached tick 750 with 25 two-player samples, zero
+logged errors and guest reload 8/64 to 12/60. Seven paired harness
+cases passed, including simulated obstruction and both handednesses.
+Physical alignment and live wall contact remain headset checks.
+
 ## Host-confirmed guest visor reload
 
 Two Win64 A30 co-op peers on one PC, seeds 7/13, 640x480 windowed

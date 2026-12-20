@@ -163,7 +163,7 @@ static struct
 	long pair_unit, pair_weapon, pair_tick;
 	short pair_slot, pair_hand;
 	real pair_pressure;
-	real_vector3d pair_aim;
+	real_vector3d pair_aim, pair_grip_offset;
 	boolean melee_latched;
 	float melee_world[3], melee_relative[3];
 } stereo;
@@ -3114,6 +3114,37 @@ long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 	return stereo.pair_unit;
 }
 
+/* Use the same biped-relative grip that positions the visible pistol.
+ * The native eye is the fallback and the host always checks cover. */
+boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
+{
+	if (unit == NONE || vr_render_pair_owner(weapon, aim, NULL) != unit) return FALSE;
+	unit_get_camera_position(unit, origin);
+	if (global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH) return TRUE;
+	real_point3d feet = unit_get(unit)->object.position, grip;
+	if (stereo.paired && stereo.pair_weapon == weapon && stereo.pair_unit == unit)
+		point_from_line3d(&feet, &stereo.pair_grip_offset, 1.f, &grip);
+	else
+	{
+		real_matrix4x3 joint;
+		if (!vr_render_other_hand(network_vr_pose(unit), weapon, feet, 1.f, &joint)) return TRUE;
+		grip = joint.position;
+	}
+	/* Same reach limit as a tracked grenade release. Never spawn a
+	 * projectile through a wall or outside the tracked player's reach. */
+	if (!valid_real_point3d(&grip) || distance3d(origin, &grip) > 1.25f / METRES_PER_WORLD_UNIT) return TRUE;
+	real_vector3d offset;
+	vector_from_points3d(origin, &grip, &offset);
+	if (magnitude_squared3d(&offset) <= .000001f) return TRUE;
+	struct collision_result hit;
+	global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
+	boolean blocked = collision_test_vector(_collision_test_for_projectiles_flags, origin, &offset,
+		object_get_ultimate_parent(unit), &hit);
+	--global_current_collision_user_depth;
+	if (!blocked) *origin = grip;
+	return TRUE;
+}
+
 /* Only the paired weapon's simulation update consumes this edge. Rendering
  * and ownership queries may run multiple times per game tick. */
 boolean vr_render_pair_take_reload(long weapon)
@@ -3210,6 +3241,9 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	weapon_axis(offhand, support->aim.orientation, FALSE, rotated);
 	world_axes(rotated, &forward, &left, &up, &stereo.pair_aim);
 	if (!valid_real_vector3d(&stereo.pair_aim) || normalize3d(&stereo.pair_aim) <= 0.f) goto reset;
+	real_point3d grip;
+	controller_grip_world_position(index, &frame, offhand, &grip);
+	vector_from_points3d(&unit->object.position, &grip, &stereo.pair_grip_offset);
 	/* Match unit_ready_desired_weapon's put-away path. A starting backup
 	 * can be inactive until its first switch. Only wake the owned item. */
 	if (consumed && game_connection() != _game_connection_network_client)

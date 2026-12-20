@@ -8587,7 +8587,13 @@ host inventory, seat, forced-item, Infection and checkpoint checks.
 In co-op only, the host can enable Host Co-op Dual
 (`vr.host_dual_wield`, default false, rules bit 0x20). Each VR player
 also enables Dual Wield. The host rechecks the actual sidearm and
-uses native weapon simulation. After a successful guest sidearm shot,
+uses native weapon simulation. Local and host-simulated paired shots
+start at the tracked grip if the eye-to-grip path passes native projectile
+collision and stays within the grenade reach limit (1.25 m). Otherwise
+the native camera remains the origin. Weapon spread still applies.
+No new pose fields or map markers are required.
+
+After a successful guest sidearm shot,
 the host may send the owner message 111 with pose flag 0x80 and the
 existing handedness bit. For this host-to-owner confirmation only,
 the unused sample field can carry magazine zero's loaded count plus

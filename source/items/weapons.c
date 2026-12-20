@@ -2539,6 +2539,10 @@ boolean weapon_get_projectile_ray(long weapon_index, short trigger_index, real_p
 	trigger = TAG_BLOCK_GET_ELEMENT(&definition->weapon.triggers, trigger_index, struct weapon_trigger_definition);
 	if (trigger->projectile.index == NONE)
 		return FALSE;
+#ifdef HALO_OPENXR
+	if (weapon->object.parent_object_index == NONE &&
+		vr_render_pair_ray(weapon_index, owner_index, origin, forward)) return TRUE;
+#endif
 	/* port: use the same pre-spread MCC ray as firing. */
 	if (mcc_projectile_ray(weapon_index, owner_index, trigger_index, FALSE, origin, forward, &velocity, &target_index))
 		return TRUE;
@@ -2614,13 +2618,10 @@ static void trigger_create_projectiles(
 		/* port: MCC owns camera-relative placement and the pre-creation cover check. */
 		boolean mcc_ray;
 #ifdef HALO_OPENXR
-		if (unit && vr_render_pair_owner(weapon_index, &forward, NULL) == owner_object_index)
-		{
-			/* Fire from the native player's camera, never from an unbounded
-			 * tracked hand behind cover. Preserve the trigger's own spread. */
-			unit_get_camera_position(owner_object_index, &origin);
+		boolean paired_ray = unit && weapon->object.parent_object_index == NONE &&
+			vr_render_pair_ray(weapon_index, owner_object_index, &origin, &forward);
+		if (paired_ray)
 			mcc_ray = TRUE;
-		}
 		else
 #endif
 			mcc_ray = mcc_projectile_ray(weapon_index, owner_object_index, trigger_index, TRUE,
@@ -2694,7 +2695,11 @@ static void trigger_create_projectiles(
 			}
 		}
 
-		if (TEST_FLAG(trigger_definition->flags, _weapon_trigger_uses_weapon_origin_bit))
+		if (TEST_FLAG(trigger_definition->flags, _weapon_trigger_uses_weapon_origin_bit)
+#ifdef HALO_OPENXR
+			&& !paired_ray
+#endif
+			)
 		{
 			origin= markers[marker_index].matrix.position;
 		}

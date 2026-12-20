@@ -69,6 +69,7 @@ void vr_render_shot(long player, long weapon);
 void vr_render_hit(short local, real amount);
 boolean vr_render_pair_input(short local, long unit_index, short selected, boolean permitted, boolean swap, unsigned long *flags);
 /* Only weapon_update requests (and consumes) remote trigger pressure. */
+boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
 boolean vr_render_pair_take_reload(long weapon);
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);

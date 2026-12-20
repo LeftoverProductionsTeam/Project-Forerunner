@@ -179,7 +179,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL paired,pair_armed,pair_release, pair_reload;
- long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim;
+ long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim,pair_grip_offset;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
  BOOL support_grip_valid;long support_grip_weapon,support_grip_unit,support_grip_tick;
@@ -307,6 +307,7 @@ static unsigned int vr_openxr_finger_curls(int hand,float out[5]){
 }
 static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;return connected;}
 static long object_get_ultimate_parent(long object){return object;}
+static void unit_get_camera_position(long i,real_point3d *p){*p=(real_point3d){0,0,0};}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
 static int vector_queries;
 static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;if(blocked){hit->plane.n=bounce_plane;hit->point=*p;}return blocked;}
@@ -1409,6 +1410,16 @@ int main(int argc, char **argv)
   distributed_vr[0].received=now;
   sample_pose.weapon=88;sample_pose.sidearm=90;sample_pose.trigger=191;sample_pose.forward[1][1]=127;
   real_vector3d aim;real pressure;
+  real_point3d muzzle;
+  sample_pose.offset[1][0]=128;sample_pose.up[1][2]=127;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==.125f&&aim.j==1.f,"guest grip ray");
+  blocked=TRUE;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==0&&!global_current_collision_user_depth,"guest fired through cover");
+  blocked=FALSE;sample_pose.offset[1][0]=900;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==0,"guest reach");
+  sample_pose.flags=VR_LEFT;sample_pose.offset[2][1]=-128;sample_pose.forward[2][0]=127;sample_pose.up[2][2]=127;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.y==-.125f&&aim.i==1.f,"left dominant guest ray");
+  sample_pose.flags=0;
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&aim.j==1.f&&pressure>.74f,"co-op sidearm denied");
   ++now;
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==0.f&&aim.j==1.f,"visual sample repeated trigger during tracking gap");
@@ -1497,9 +1508,12 @@ int main(int argc, char **argv)
   openxr_gamepad_read(&pad,FALSE);
   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&pad.bAnalogButtons[XINPUT_GAMEPAD_Y],"grip leaked or Switch blocked");
   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&activated_weapon==90,"owned local sidearm did not activate");
+  input.hand[offhand].grip.position[2]=-.38f;
+  real_point3d muzzle;
   input.hand[offhand].trigger=.95f;input.hand[0].buttons=0;
   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.x-.38f/METRES_PER_WORLD_UNIT)<.0001f,"local grip ray");
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
    flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
   vr_render_shot(1,90);CHECK(last_haptic_hand==offhand,"sidearm pulsed wrong hand");
