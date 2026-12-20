@@ -3136,6 +3136,21 @@ void network_test_update(
 			}
 			if (!network_test.player_added && network_test.setup_seconds >= 2.0f && global_network_game_client_get())
 			{
+#ifdef _WIN64
+				/* An isolated local match skips join4_open. Keep its saved
+				 * player selected across the menu -> game transition, as
+				 * the lobby does. Never choose a profile for a named bot,
+				 * an online match or a test using the ordinary save root. */
+				if (network_test.local && config_boolean("debug.network_test_profile") &&
+					config_string("paths.saves")[0] &&
+					!config_string("debug.network_test_name")[0] && player_ui_get_active_player_profile_index(0) == NONE)
+				{
+					long last = player_ui_get_player1_last_used_profile_index();
+					struct player_profile profile;
+					if (last != NONE && player_profile_get(last, &profile))
+						player_ui_set_active_player_profile(0, last, &profile);
+				}
+#endif
 				network_test_set_name();
 				network_test.player_added = network_game_client_add_player(global_network_game_client_get(), 0);
 				if (network_test.player_added)

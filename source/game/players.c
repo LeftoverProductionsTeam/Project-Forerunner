@@ -228,6 +228,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "armor.h"
 #include "stubbs_functions.h"
 #include "mcc_player.h" /* port: port/linux/game/mcc_player.h */
 #include "infection.h" /* port: port/linux/game/infection.c */
@@ -639,6 +640,9 @@ void players_dispose_from_old_map(
 	void)
 {
 	/* port: the bots of local games (port/linux/game/bots.c) */
+#ifdef FORERUNNER_ARMOR
+	armor_leave();
+#endif
 	bots_dispose_from_old_map();
 	data_make_invalid(player_data);
 	data_make_invalid(team_data);
@@ -789,6 +793,9 @@ void local_player_set_player_index(
 		player_get(previous_player_index)->local_player_index = NONE;
 
 	players_globals->local_players[local_player_index] = player_index;
+#ifdef FORERUNNER_ARMOR
+	armor_bind(local_player_index, player_index);
+#endif
 
 	if (player_index != NONE)
 	{

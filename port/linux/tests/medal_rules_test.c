@@ -281,6 +281,11 @@ static void test_record_text(char const *path)
 	played.weapons = weapons;
 	played.weapon_count = 1;
 	service_record_add_game(&record, &played);
+	CHECK(service_record_armor_level(9, 2) == 0);
+	CHECK(service_record_armor_level(10, 0) == 1 && service_record_armor_level(0, 3) == 1);
+	CHECK(service_record_armor_level(40, 0) == 2 && service_record_armor_level(0, 10) == 2);
+	CHECK(service_record_armor_level(100, 0) == 3 && service_record_armor_level(0, 25) == 3);
+	record.covenant_kills = 41;
 	length = service_record_format(&record, text, sizeof(text));
 	CHECK(length > 0 && !strncmp(text, "service_record 1\n", 17));
 	CHECK(strstr(text, "\nweapon 5 plasma rifle\n") != NULL);

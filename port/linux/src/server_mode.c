@@ -496,6 +496,18 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "placement", "origin 0 default, 1 per variant, 2 farthest. Explicit actor and optional spawn_encounter override local selection.");
 	server_json_string(&json, "team", "points_per_kill 0-10000 (100), lives 0-99 (7), resupply and gear false by default");
 	server_json_object_end(&json);
+	server_json_object_begin(&json, "player_armor");
+	server_json_string(&json, "runtime", "halo1");
+	server_json_string(&json, "scope", "Local profile only. No host override or replication. Settings > Gameplay.");
+	server_json_string(&json, "finish", "display.armor_finish selects stock cyborg channel C or other model channel A outside team games and co-op.");
+	server_json_object_begin(&json, "regions");
+	server_json_string(&json, "display.armor_helmet", "fr_helmet");
+	server_json_string(&json, "display.armor_shoulders", "fr_shoulders");
+	server_json_string(&json, "display.armor_chest", "fr_chest");
+	server_json_object_end(&json);
+	server_json_string(&json, "permutations", "Use exact region names in slots 0-7. Base permutation at 0. Stock cyborg helmet kits apply only without fr_helmet. Name optional nonrandom variants scout, recon or commando. Active nonzero permutations take priority.");
+	server_json_string(&json, "unlock", "Scout, Recon and Commando require 10, 40 and 100 hostile Covenant kills or 3, 10 and 25 recorded multiplayer kills. Locked or absent parts keep their original presentation.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "forge_editor");
 	server_json_string(&json, "requires", "forge.hmv_base_placements.v1");
 	server_json_string(&json, "palette", "Host or local. Search a category with Tab. Filters the map catalog before limiting results.");

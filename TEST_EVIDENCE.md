@@ -1,5 +1,30 @@
 # Forerunner test evidence
 
+## Win64 local armor and OpenXR floor recovery
+
+The normal-camera D3D11 Blood Gulch run at 1280x720 loaded 18 multiplayer
+kills from a disposable copy of the test profile. Recon showed on the
+animated cyborg head (node 12). OpenGL fitting exposed the original stock
+armor channel C and the shield modifier. The temporary inspection angle
+was removed before the normal-camera check. Gameplay settings at 1280x720
+showed all four selectors, Defaults, OK and Cancel. The profile binding
+is opt-in for offline QA with HALO_NETWORK_TEST_PROFILE and a separate
+save root. No public play, account credit or remote cosmetics claimed.
+
+20 focused OpenXR cases passed, including recovery after low STAGE startup,
+interrupted tracking, floor alignment, manual recenter, crouch and swept
+item contact. Nine service-record tests, the C match-view harness and two
+Spark discovery checks passed. Custom geometry, live campaign credit,
+complete body IK and physical headset acceptance remain open.
+
+Before stock helmet geometry, Wizard local Slayer with eight bots on AMD
+Radeon 1002:164e Vulkan, 1280x720, 60 cap, fresh application caches,
+tick 1020 on both. Seconds 5-30, FPS / 1% low, p95 / p99 / worst ms.
+7c44848f 54.86 / 33.41, 22.09 / 24.39 / 71.58. Profile-enabled development
+58.48 / 32.96, 19.35 / 21.78 / 81.52. First frame intervals 586 / 681 ms,
+subsequent entry maxima 197 / 135 ms. Encounters differed. This is not a
+speedup claim, a deterministic comparison or final armor performance.
+
 ### Win64 game selection and runtime boundaries
 
 Original Xbox Halo 2 build 02.09.27.09809, 4,659,544,064-byte XISO.

@@ -11,7 +11,7 @@ header included in hcex build.
 /* ---------- constants */
 
 /* port: the local body posed from the waist down (render_objects.c) */
-enum { _render_model_first_person_legs_bit = 4 };
+enum { _render_model_first_person_legs_bit = 4, _render_model_helmet_shift = 5 };
 
 /* ---------- macros */
 

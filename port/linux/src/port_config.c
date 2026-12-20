@@ -772,6 +772,14 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"times as far, and at full strength from a third of the flare).\n"
 		"In a network game, the host's network.shield_effects decides, unless\n"
 		"it is \"players\" (each player's own) or the game is co-op." },
+	{ "display.armor_finish", _config_string, "\"classic\"", "HALO_ARMOR_FINISH", _environment_value, _platform_desktop,
+		"Local unlockable armor finish: classic, scout, recon or commando. Unavailable choices use classic." },
+	{ "display.armor_helmet", _config_string, "\"classic\"", "HALO_ARMOR_HELMET", _environment_value, _platform_desktop,
+		"Local unlockable armor helmet: classic, scout, recon or commando. Unavailable choices use classic." },
+	{ "display.armor_shoulders", _config_string, "\"classic\"", "HALO_ARMOR_SHOULDERS", _environment_value, _platform_desktop,
+		"Local unlockable armor shoulders: classic, scout, recon or commando. Unavailable choices use classic." },
+	{ "display.armor_chest", _config_string, "\"classic\"", "HALO_ARMOR_CHEST", _environment_value, _platform_desktop,
+		"Local unlockable armor chest: classic, scout, recon or commando. Unavailable choices use classic." },
 	{ "display.shield_color", _config_string, "\"default\"", "HALO_SHIELD_COLOR", _environment_value, _platform_all,
 		"Your energy shield's color, as this machine draws it: \"default\" (the\n"
 		"shield's own) or a multiplayer armor color: white, black, red, blue,\n"
@@ -3005,6 +3013,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Tests: medals shown on the first player's HUD every 4 seconds, by\n"
 		"their keys split by spaces (\"double_kill killing_spree\"), with\n"
 		"display.medals on. Leave it empty for none." },
+	{ "debug.network_test_profile", _config_boolean, "false", "HALO_NETWORK_TEST_PROFILE", _environment_value,
+		_platform_desktop, "Test only. Load player one's last profile for local matches with a disposable save root." },
 	{ "debug.network_test_local_players", _config_integer, "1", "HALO_NETWORK_TEST_LOCAL_PLAYERS", _environment_value,
 		_platform_all,
 		"A test machine's players, from 1 to 4." },
@@ -6204,6 +6214,10 @@ static const struct
 	{ "network.coop_team_wipe", { "auto", "revert", "respawn", NULL }, NULL },
 	{ "display.chat_style", { "colors", "white", NULL }, NULL },
 	{ "display.shield_glow_intensity", { "default", "light_show", NULL }, NULL },
+	{ "display.armor_finish", { "classic", "scout", "recon", "commando", NULL }, "classic" },
+	{ "display.armor_helmet", { "classic", "scout", "recon", "commando", NULL }, "classic" },
+	{ "display.armor_shoulders", { "classic", "scout", "recon", "commando", NULL }, "classic" },
+	{ "display.armor_chest", { "classic", "scout", "recon", "commando", NULL }, "classic" },
 	{ "display.shield_color", { "default", "white", "black", "red", "blue", "gray", "yellow", "green", "pink",
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },
 	{ "audio.resampler", { "xbox", "sinc", "linear", NULL }, NULL },

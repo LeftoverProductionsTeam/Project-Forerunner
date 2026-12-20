@@ -4049,6 +4049,10 @@ void platform_exit_window_closed(void)
 	/* A normal desktop quit bypasses network teardown. Finish the last
 	   block while the game thread still owns the recording. */
 	extern void network_recording_new_game(void);
+#ifdef _WIN64
+	extern void armor_leave(void);
+	armor_leave();
+#endif
 	network_recording_new_game();
 #endif
 #ifdef HALO_ANDROID

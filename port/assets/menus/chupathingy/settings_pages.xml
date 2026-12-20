@@ -261,6 +261,10 @@
 		<on event="start" run="port settings save" back="true"/>
 		<on event="y" run="port settings defaults"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/gameplay_settings/op_ragdolls" x="54" y="73" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/gameplay_settings/op_armor_finish" x="54" y="103" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/gameplay_settings/op_armor_helmet" x="54" y="133" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/gameplay_settings/op_armor_shoulders" x="54" y="163" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/gameplay_settings/op_armor_chest" x="54" y="193" platform="desktop"/>
 	</widget>
 	<widget name="chupathingy/settings/audio_settings_screen" width="640" height="480" flags="pass_unhandled_to_focused_child pause_game" bitmap="bitmaps/gradient">
 		<on event="b" run="port settings back"/>

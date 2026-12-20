@@ -84,6 +84,10 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "armor.h"
+#ifdef FORERUNNER_ARMOR
+void platform_log(char const *format, ...);
+#endif
 #include "cseries/errors.h"
 #include "cseries/profile.h"
 #include "memory/data.h"
@@ -1013,10 +1017,60 @@ static void render_object_report_invalid_modifier(long shader_index, long object
 		tag_get_name(shader_index), type, tag_get_name(object_definition_index));
 }
 
+/* Opt-in render permutations never replace gameplay, collision or the
+ * authored damaged regions. Only a local player's matching view uses them. */
+static byte const *player_view_regions(long index, struct object_datum const *object, long model_index)
+{
+	short count;
+	byte const *original = object_get_region_permutations(index, &count);
+#ifdef FORERUNNER_ARMOR
+	static char const *const regions[] = { "fr_helmet", "fr_shoulders", "fr_chest" };
+	static char const *const styles[] = { "", "scout", "recon", "commando" };
+	byte copy[MAXIMUM_REGIONS_PER_OBJECT];
+	short rank, i, slot;
+	struct model const *model;
+	boolean changed = FALSE;
+	if (!original || count != NUMBEROF(copy) || object->object.type != _object_type_biped ||
+		render.local_player_index == NONE || model_index == NONE) return original;
+	rank = armor_rank(render.local_player_index, ((struct unit_datum const *)object)->unit.player_index);
+	if (!rank || !(armor_choice(rank, 1) || armor_choice(rank, 2) || armor_choice(rank, 3))) return original;
+	model = model_definition_get(model_index);
+	csmemcpy(copy, original, sizeof(copy));
+	for (i = 0; i < MIN(count, model->regions.count); ++i)
+	{
+		struct model_region const *region = TAG_BLOCK_GET_ELEMENT(&model->regions, i, struct model_region);
+		if (original[i] != 0) continue;
+		for (slot = 0; slot < NUMBEROF(regions); ++slot)
+		{
+			short style, j;
+			if (strncmp(region->name, regions[slot], sizeof(region->name))) continue;
+			style = armor_choice(rank, slot + 1);
+			if (!style) break;
+			for (j = 1; j < MIN(128, region->permutations.count); ++j)
+			{
+				struct model_region_permutation const *variant = TAG_BLOCK_GET_ELEMENT(
+					&region->permutations, j, struct model_region_permutation);
+				if (strncmp(variant->name, styles[style], sizeof(variant->name))) continue;
+				copy[i] = (byte)j;
+				changed = TRUE;
+				break;
+			}
+			break;
+		}
+	}
+	if (changed)
+	{
+		byte *kept = rasterizer_memory_alloc(copy, sizeof(copy));
+		if (kept) return kept;
+	}
+#endif
+	return original;
+}
+
 /* Match ChupathingyCE's optional FFA colors (Milenko, 4defe37b3c).
  * Keep the copy with the frame for deferred transparent parts and split views.
  * Never change the biped, team identity or the network's player profile. */
-static real_rgb_color const *player_view_colors(long object_index, struct object_datum const *object)
+static real_rgb_color const *player_view_colors(long object_index, struct object_datum const *object, long model_index)
 {
 	real_rgb_color const *colors = object_get_change_colors(object_index);
 	static unsigned long revision = (unsigned long)-1;
@@ -1031,6 +1085,27 @@ static real_rgb_color const *player_view_colors(long object_index, struct object
 	player_index = ((struct unit_datum const *)object)->unit.player_index;
 	if (player_index == NONE)
 		return colors;
+#ifdef FORERUNNER_ARMOR
+	/* The stock cyborg armor shader uses change color C. Preserve team and faction colors. */
+	short finish = armor_choice(armor_rank(render.local_player_index, player_index), 0);
+	if (finish && (!game_engine_running() || !game_engine_has_teams()) && !network_coop_active())
+	{
+		static real_rgb_color const finishes[] = {
+			{0.f,0.f,0.f}, {.22f,.32f,.15f}, {.12f,.23f,.35f}, {.38f,.17f,.08f}
+		};
+		csmemcpy(shown, colors, sizeof(shown));
+		static boolean reported;
+		shown[armor_stock_model(model_index) ? 2 : 0] = finishes[finish];
+		kept = rasterizer_memory_alloc(shown, sizeof(shown));
+		if (kept && !reported)
+		{
+			reported = TRUE;
+			if (config_string("debug.network_test")[0])
+				platform_log("Armor: local %d rendering finish %d", render.local_player_index, finish);
+		}
+		return kept ? kept : colors;
+	}
+#endif
 	current = config_changes();
 	if (revision != current)
 	{
@@ -1063,7 +1138,6 @@ static void render_object_list(
 #endif
 	while (object_index != NONE)
 	{
-		short region_count;
 		struct object_datum *object = object_get(object_index);
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 		/* A detached camera can start inside its own biped. Hide the body
@@ -1260,8 +1334,8 @@ static void render_object_list(
 						definition->object.model.index,
 						level_of_detail_pixels,
 						node_matrices,
-						object_get_region_permutations(object_index, &region_count),
-						player_view_colors(object_index, object),
+						player_view_regions(object_index, object, definition->object.model.index),
+						player_view_colors(object_index, object, definition->object.model.index),
 						shown_functions,
 						data->lighting,
 						&object->object.bounding_sphere_center,
@@ -1271,6 +1345,11 @@ static void render_object_list(
 						object->object.forced_shader_permutation_index,
 						/* port: record the legs only if the model submits a solid part */
 						(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0) |
+#ifdef FORERUNNER_ARMOR
+						(!legs && object->object.type == _object_type_biped ?
+							armor_choice(armor_rank(render.local_player_index, ((struct unit_datum const *)object)->unit.player_index), 1)
+								<< _render_model_helmet_shift : 0) |
+#endif
 						(legs ? FLAG(_render_model_first_person_legs_bit) : 0));
 
 					if (debug_objects)
@@ -1284,7 +1363,7 @@ static void render_object_list(
 						definition->object.model.index,
 						level_of_detail_pixels * 0.3f,
 						node_matrices,
-						object_get_region_permutations(object_index, &region_count),
+						player_view_regions(object_index, object, definition->object.model.index),
 						object_get_change_colors(object_index),
 						object->object.outgoing_function_values,
 						data->lighting,

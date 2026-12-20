@@ -102,6 +102,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "armor.h"
 #include "stubbs_horde.h"
 #include "damage.h"
 #include "game_modes.h" /* port: port/linux/game/game_modes.c */
@@ -1170,6 +1171,17 @@ static void object_damage_aftermath(
 #endif
 			/* port: whether it is a melee's (Gun Game's demotion: game_modes.c) */
 			game_modes_kill_by_melee(damage_effect->damage.category == _damage_category_melee);
+#ifdef FORERUNNER_ARMOR
+			/* Campaign team IDs overlap multiplayer team indices. Never
+			 * infer an AI kill from the victim's model or player color. */
+			if (!game_engine_running() && object->object.type == _object_type_biped &&
+				object->object.owner_team_index == _game_team_covenant &&
+				((struct unit_datum *)object)->unit.player_index == NONE &&
+				((struct unit_datum *)object)->unit.actor_index != NONE &&
+				damage->owner_player_index != NONE &&
+				game_team_is_enemy(damage->owner_team_index, _game_team_covenant))
+				armor_covenant_kill(damage->owner_player_index);
+#endif
 			game_statistics_record_kill(
 				object_index,
 				damage->owner_player_index,

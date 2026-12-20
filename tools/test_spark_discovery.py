@@ -267,6 +267,14 @@ def test_authoring_catalog_matches_native_contract(runtime):
         for key in ("local_forge", "private_lan_forge", "campaign"):
             assert link[key] in features["native_features"]
         assert link["operation"].startswith("Position only")
+        armor = catalog["player_armor"]
+        assert armor["runtime"] == "halo1"
+        settings = indexed("runtime_settings")
+        assert armor["regions"] == {f"display.armor_{part}": f"fr_{part}"
+                                    for part in ("helmet", "shoulders", "chest")}
+        for key in ("display.armor_finish", *armor["regions"]):
+            assert settings[key]["default_text"].strip('"') == "classic"
+            assert settings[key]["choices"] == ["classic", "scout", "recon", "commando"]
         editor = catalog["forge_editor"]
         for name in ("requires", "guest_rotation", "guest_placements", "physics"):
             assert editor[name] in features["native_features"]

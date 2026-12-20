@@ -22,6 +22,14 @@ reads a newer file. Every count is clamped to SERVICE_RECORD_MAXIMUM_COUNT.
 
 #include "service_record.h"
 
+#include <errno.h>
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+#include "posix.h"
+#define SERVICE_RECORD_ATOMIC
+#elif defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +43,7 @@ enum
 
 /* the totals, by their keys in the file (total_of's order) */
 static char const *const totals[] = {
-	"games", "wins", "kills", "deaths", "assists", "betrayals", "suicides", "seconds", "best_spree",
+	"games", "wins", "kills", "deaths", "assists", "betrayals", "suicides", "seconds", "best_spree", "covenant_kills",
 };
 
 /* the multiplayer maps' names in the menus (as Online Games names them) */
@@ -54,7 +62,7 @@ static long *total_of(struct service_record *record, size_t index)
 {
 	long *const fields[] = {
 		&record->games, &record->wins, &record->kills, &record->deaths, &record->assists, &record->betrayals,
-		&record->suicides, &record->seconds, &record->best_spree,
+		&record->suicides, &record->seconds, &record->best_spree, &record->covenant_kills,
 	};
 
 	return fields[index];
@@ -168,6 +176,14 @@ static int append_line(char *text, int size, int used, char const *word, long va
 }
 
 /* ---------- public code */
+
+int service_record_armor_level(long covenant, long multiplayer)
+{
+	if (covenant >= 100 || multiplayer >= 25) return 3;
+	if (covenant >= 40 || multiplayer >= 10) return 2;
+	if (covenant >= 10 || multiplayer >= 3) return 1;
+	return 0;
+}
 
 void service_record_clear(struct service_record *record)
 {
@@ -293,14 +309,20 @@ int service_record_load(char const *path, struct service_record *record)
 	service_record_clear(record);
 	file = fopen(path, "rb");
 	if (!file)
-		return 1;
+		return errno == ENOENT;
 	text = (char *)malloc(SERVICE_RECORD_MAXIMUM_FILE + 1);
 	if (!text)
 	{
 		fclose(file);
 		return 0;
 	}
-	length = fread(text, 1, SERVICE_RECORD_MAXIMUM_FILE, file);
+	length = fread(text, 1, SERVICE_RECORD_MAXIMUM_FILE + 1, file);
+	if (ferror(file) || length > SERVICE_RECORD_MAXIMUM_FILE)
+	{
+		fclose(file);
+		free(text);
+		return 0;
+	}
 	fclose(file);
 	text[length] = 0;
 	read = service_record_parse(record, text);
@@ -310,17 +332,24 @@ int service_record_load(char const *path, struct service_record *record)
 
 int service_record_save(char const *path, struct service_record const *record)
 {
-	char temporary[1024];
 	char *text;
 	int length, written;
+#ifndef SERVICE_RECORD_ATOMIC
+	char temporary[1024];
 	FILE *file;
 
 	if (snprintf(temporary, sizeof(temporary), "%s.tmp", path) >= (int)sizeof(temporary))
 		return 0;
+#endif
 	text = (char *)malloc(SERVICE_RECORD_MAXIMUM_FILE);
 	if (!text)
 		return 0;
 	length = service_record_format(record, text, SERVICE_RECORD_MAXIMUM_FILE);
+#ifdef SERVICE_RECORD_ATOMIC
+	written = length >= 0 && posix_gear_replace(path, text, (posix_ulong)length);
+	free(text);
+	return written;
+#else
 	file = length >= 0 ? fopen(temporary, "wb") : NULL;
 	if (!file)
 	{
@@ -335,9 +364,14 @@ int service_record_save(char const *path, struct service_record const *record)
 		remove(temporary);
 		return 0;
 	}
-	/* (Windows' rename keeps a file that is there) */
-	remove(path);
+#ifdef _WIN32
+	if (MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 1;
+	remove(temporary);
+	return 0;
+#else
 	return rename(temporary, path) == 0;
+#endif
+#endif
 }
 
 long service_record_medal_total(struct service_record const *record)

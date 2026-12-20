@@ -61,6 +61,7 @@ struct service_record
 	long suicides;
 	long seconds;
 	long best_spree;
+	long covenant_kills;
 	long medals[NUMBER_OF_MEDALS];
 	int map_count;
 	struct service_record_count maps[SERVICE_RECORD_MAPS];
@@ -94,6 +95,7 @@ struct service_record_game
 	struct service_record_weapon const *weapons;
 };
 
+int service_record_armor_level(long covenant, long multiplayer);
 void service_record_clear(struct service_record *record);
 /* a game added to the record */
 void service_record_add_game(struct service_record *record, struct service_record_game const *game);

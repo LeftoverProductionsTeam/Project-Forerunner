@@ -163,6 +163,7 @@ typedef struct {short x,y;} point2d;
 static real hand_move_angle;
 static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;unsigned long reticle_tint;
  BOOL reticle_checked,reticle_valid;long reticle_unit,reticle_weapon;real_point3d reticle_target;
+ real height_candidate,height_blend;int64_t height_since,height_time;
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,height_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
@@ -366,6 +367,27 @@ static struct weapon_magazine *weapon_magazine_get(struct weapon_datum *weapon,s
 }
 static int auto_refills;
 static void weapon_magazine_start_reload(long weapon,short index,boolean forced){auto_refills++;}
+#define _object_mask_item 32
+#define _item_does_not_accelerate_bit 2
+#ifndef square_root
+#define square_root sqrtf
+#endif
+struct location {short cluster_index,leaf_index;};
+struct item_datum {long definition_index;struct {long parent_object_index,flags;real_point3d bounding_sphere_center;
+ real bounding_sphere_radius; real_vector3d translational_velocity;} object;struct {long flags;} item;};
+static struct item_datum loose;
+struct touch_definition {struct {real acceleration_scale;} object;};
+static struct touch_definition loose_definition;
+static int pushes;
+static real_vector3d pushed;
+static void scenario_location_from_point(struct location *location,real_point3d *point){*location=(struct location){0,0};}
+static short objects_in_sphere(long classes,long types,struct location *location,real_point3d *point,real radius,long *out,short cap){
+ if(!cap||types!=_object_mask_item||distance3d(point,&loose.object.bounding_sphere_center)>radius+loose.object.bounding_sphere_radius)return 0;
+ out[0]=55;return 1;
+}
+static struct item_datum *item_try_and_get(long id){return id==55?&loose:NULL;}
+static struct touch_definition *object_definition_get(long id){return &loose_definition;}
+static void item_accelerate(long id,real_vector3d *v,boolean explode){pushes+=id==55&&!explode?1:100;pushed=*v;}
 #include "pose.inc"
 
 static void reset(void)
@@ -837,6 +859,37 @@ int main(int argc, char **argv)
   CHECK(!vr_openxr_face_actions(&input),"voice click reloaded");
   talk="off";click_maps[1]="off";
   CHECK(!vr_openxr_face_actions(&input),"off click leaked");
+  return 0;
+ }
+ if(!strcmp(case_name,"desk-height")){
+  stereo.floor_space=input.floor_space=TRUE;
+  stereo.reference_serial=input.reference_serial;
+  input.focused=input.should_render=input.eye[0].valid=input.eye[1].valid=TRUE;
+  stereo.origin[1]=.75f;
+  for(int k=0;k<100;k++){
+   input.sample_time=10000000LL*(k+1);
+   input.eye[0].position[1]=input.eye[1].position[1]=k<50?1.15f+k*.008f:1.6f;
+   sample_standing_height(42,&input);
+   CHECK(stereo.origin[1]==.75f,"calibrated during rise");
+  }
+  input.eye[1].valid=FALSE;
+  sample_standing_height(42,&input);
+  input.eye[1].valid=TRUE;
+  for(int k=0;k<50;k++){
+   input.sample_time+=10000000;
+   sample_standing_height(42,&input);
+   CHECK(stereo.origin[1]==.75f,"invalid tracking counted as standing time");
+  }
+  for(int k=0;k<=51;k++){
+   input.sample_time+=10000000;
+   sample_standing_height(42,&input);
+   real z=.62f+tracked_eye_lift(42)+(1.6f-stereo.origin[1])/METRES_PER_WORLD_UNIT;
+   if(!k)CHECK(fabsf(z-1.6f/METRES_PER_WORLD_UNIT)<.005f,"visor snapped on calibration");
+  }
+  CHECK(fabsf(stereo.origin[1]-1.6f)<.026f && fabsf(tracked_eye_lift(42))<.0001f,"desk recenter failed");
+  input.eye[0].position[1]=input.eye[1].position[1]=0;
+  sample_standing_height(42,&input);
+  CHECK(fabsf(.62f+tracked_eye_lift(42)-stereo.origin[1]/METRES_PER_WORLD_UNIT)<.0001f,"floor moved");
   return 0;
  }
  if(!strcmp(case_name,"set-height")){
@@ -1652,6 +1705,30 @@ int main(int argc, char **argv)
   input.hand[offhand].squeeze=1;
   for(i=0;i<8;i++){now++;vr_render_player_aim(0,42,TRUE,facing.yaw,0,&facing,&throttle);}
   CHECK(stereo.support_held&&stereo.support_weight==1,"fresh squeeze did not restore support grip");return 0;
+ }
+ if(!strncmp(case_name,"touch-",6)){
+  char const *test=case_name+6;
+  world_enabled=stereo.origin_valid=stereo.aim_synced=TRUE;
+  stereo.aim_unit=42;stereo.reference_serial=input.reference_serial;stereo.yaw_cos=1;
+  loose.object.parent_object_index=NONE;loose.object.flags=FLAG(_object_connected_to_map_bit);
+  loose.object.bounding_sphere_center.x=.05f;loose.object.bounding_sphere_radius=.01f;
+  loose_definition.object.acceleration_scale=.25f;
+  input.hand[0].grip.valid=TRUE;input.hand[0].squeeze=0;input.hand[0].grip.position[2]=0;
+  if(!strcmp(test,"client"))connection=_game_connection_network_client;
+  if(!strcmp(test,"held"))loose.object.parent_object_index=42;
+  if(!strcmp(test,"away"))loose.object.bounding_sphere_center.x=-.02f;
+  if(!strcmp(test,"heavy"))loose_definition.object.acceleration_scale=.125f;
+  if(!strcmp(test,"moving"))loose.object.translational_velocity.i=.13f;
+  if(!strcmp(test,"blocked"))blocked=1;
+  if(!strcmp(test,"reload"))stereo.reload_held=TRUE;
+  if(!strcmp(test,"miss"))loose.object.bounding_sphere_center.y=.045f;
+  vr_render_player_touch(0,42,TRUE);CHECK(!pushes,"pushed on first sample");
+  now+=!strcmp(test,"gap")?2:1;input.hand[0].grip.position[2]=-.3048f;
+  vr_render_player_touch(0,42,TRUE);vr_render_player_touch(0,42,TRUE);
+  if(!strcmp(test,"sweep")||!strcmp(test,"heavy")){
+   CHECK(pushes==1&&fabsf(pushed.i-.1f*loose_definition.object.acceleration_scale)<.00001f,"sweep or mass");
+  }else CHECK(!pushes,"unexpected push");
+  CHECK(global_current_collision_user_depth==0,"collision stack leaked");return 0;
  }
  if(!strncmp(case_name,"world-",6)) {
   char const *scenario=case_name+6;

@@ -81,6 +81,8 @@ static struct
 	real filter_ms;
 	boolean aim_synced;
 	boolean snap_armed, height_armed;
+	real height_candidate, height_blend;
+	int64_t height_since, height_time;
 	long aim_unit;
 	int aim_hand, turn_hand;
 	real body_yaw;
@@ -302,6 +304,8 @@ static void recenter(struct vr_openxr_frame const *frame)
 	short axis;
 
 	stereo.snap_armed = FALSE;
+	stereo.height_since = stereo.height_time = 0;
+	stereo.height_blend = 0.f;
 	controller_support_reset();
 	physical_crouch_reset();
 	controller_reload_reset();
@@ -560,19 +564,52 @@ static void sample_standing_height(long unit_index, struct vr_openxr_frame const
 		!frame->floor_space || frame->reference_serial != stereo.reference_serial ||
 		!frame->eye[0].valid || !frame->eye[1].valid ||
 		!strcmp(config_string("vr.height"), "seated"))
-		return;
-	if (!(vr_openxr_face_actions(frame) & _vr_face_set_height))
 	{
-		stereo.height_armed = TRUE;
+		stereo.height_since = 0;
 		return;
 	}
-	if (!armed) return;
+	boolean pressed = (vr_openxr_face_actions(frame) & _vr_face_set_height) != 0;
+	stereo.height_armed = !pressed;
+	if (stereo.height_blend > 0.f && frame->sample_time > stereo.height_time)
+	{
+		real seconds = (real)((frame->sample_time - stereo.height_time) / 1.e9);
+		stereo.height_blend = MAX(0.f, stereo.height_blend - MIN(.05f, seconds) * 2.f);
+		stereo.height_time = frame->sample_time;
+	}
 	struct biped_datum const *biped = biped_try_and_get(unit_index);
 	if (!biped || biped->object.parent_object_index != NONE ||
-		TEST_FLAG(biped->object.damage_flags, _object_dead_bit)) return;
+		TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
+	{
+		stereo.height_since = 0;
+		return;
+	}
 	real height = .5f * (frame->eye[0].position[1] + frame->eye[1].position[1]);
-	if (!isfinite(height) || height <= METRES_PER_WORLD_UNIT *
-		biped_definition_get(biped->definition_index)->biped.crouching_camera_height) return;
+	real crouched = METRES_PER_WORLD_UNIT *
+		biped_definition_get(biped->definition_index)->biped.crouching_camera_height;
+	if (!isfinite(height) || height <= crouched)
+	{
+		stereo.height_since = 0;
+		return;
+	}
+	/* If STAGE was acquired below even the native crouch height, wait
+	 * for a steady standing sample. Never follow ordinary head movement
+	 * once calibrated. Use XR time so a duplicate eye cannot advance it. */
+	if (!(pressed && armed))
+	{
+		if (stereo.origin[1] > crouched || frame->sample_time <= 0) return;
+		if (!stereo.height_since || frame->sample_time < stereo.height_time ||
+			frame->sample_time - stereo.height_time > 100000000 ||
+			ABS(height - stereo.height_candidate) > .025f)
+		{
+			stereo.height_since = frame->sample_time;
+			stereo.height_candidate = height;
+		}
+		stereo.height_time = frame->sample_time;
+		if (frame->sample_time - stereo.height_since < 500000000) return;
+		stereo.height_blend = 1.f;
+	}
+	else stereo.height_blend = 0.f;
+	stereo.height_since = 0;
 	stereo.origin[1] = height;
 	physical_crouch_reset();
 }
@@ -606,7 +643,7 @@ static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *fr
 		if (isfinite(height))
 		{
 			real fraction = PIN(height / stereo.origin[1], 0.f, 1.f);
-			correction += fraction * (trim - correction);
+			correction += fraction * (trim - correction) * (1.f - stereo.height_blend);
 		}
 	}
 	return lift + correction;
@@ -3082,9 +3119,6 @@ static boolean controller_world_grip_point(struct player_datum const *player, re
 	return valid_real_point3d(point);
 }
 
-/* OpenH1's offered-weapon swap policy, through the existing native input.
- * Only the current offered world weapon qualifies, including on a client.
- * Reaching for another object never broadens host pickup admission. */
 /* One open-hand sample per simulation tick. Use the native item's
  * acceleration scale (Halo's authored response to impulses), not the
  * mass of the held gun. Never change client prediction or network play. */
@@ -3097,7 +3131,7 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 	struct biped_datum *body;
 	struct location location;
 	struct collision_result hit;
-	real_point3d hand, eye;
+	real_point3d hand, eye, start, middle;
 	real_vector3d motion, ray;
 	long nearby[16], now;
 	short count, i;
@@ -3117,7 +3151,8 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 	controller_grip_world_position(unit_index, &frame.hand[side].grip, &hand);
 	if (!valid_real_point3d(&hand)) goto reset;
 	if (previous_unit == unit_index && reference == frame.reference_serial && previous_tick == now) return;
-	vector_from_points3d(&previous, &hand, &motion);
+	start = previous;
+	vector_from_points3d(&start, &hand, &motion);
 	{
 		boolean continuous = previous_unit == unit_index && previous_tick == now - 1 &&
 			reference == frame.reference_serial;
@@ -3130,9 +3165,12 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 	real travel = normalize3d(&motion);
 	if (!(travel > .003f && travel < .12f) || global_current_collision_user_depth >= MAXIMUM_COLLISION_USER_STACK_DEPTH)
 		return;
-	scenario_location_from_point(&location, &hand);
+	/* Query the whole tick, including items passed between endpoints. */
+	point_from_line3d(&start, &motion, .5f * travel, &middle);
+	scenario_location_from_point(&location, &middle);
 	if (location.cluster_index == NONE || location.leaf_index == NONE) return;
-	count = objects_in_sphere(0, _object_mask_item, &location, &hand, .08f / METRES_PER_WORLD_UNIT, nearby, NUMBEROF(nearby));
+	count = objects_in_sphere(0, _object_mask_item, &location, &middle,
+		.5f * travel + .08f / METRES_PER_WORLD_UNIT, nearby, NUMBEROF(nearby));
 	if (!count) return;
 	director_camera_deterministic(unit_index, &eye, &ray);
 	vector_from_points3d(&eye, &hand, &ray);
@@ -3149,14 +3187,36 @@ void vr_render_player_touch(short local, long unit_index, boolean permitted)
 			TEST_FLAG(item->item.flags, _item_attached_to_unit_bit) ||
 			TEST_FLAG(item->item.flags, _item_does_not_accelerate_bit) ||
 			!TEST_FLAG(item->object.flags, _object_connected_to_map_bit)) continue;
-		vector_from_points3d(&hand, &item->object.bounding_sphere_center, &normal);
-		real distance = normalize3d(&normal);
+		/* First intersection of the moving palm with the item's sphere.
+		 * A retreating hand cannot push the item from the far side. */
+		vector_from_points3d(&start, &item->object.bounding_sphere_center, &normal);
+		real along = dot_product3d(&normal, &motion);
+		if (!(along > 0.f)) continue;
 		real reach = MIN(item->object.bounding_sphere_radius, .12f) + .08f / METRES_PER_WORLD_UNIT;
-		if (!(distance > 0.f && distance <= reach)) continue;
+		real discriminant = reach * reach - magnitude_squared3d(&normal) + along * along;
+		if (!(discriminant > 0.f)) continue;
+		real entry = along - square_root(discriminant);
+		if (entry > travel) continue;
+		if (entry > 0.f)
+		{
+			real_point3d contact;
+			point_from_line3d(&start, &motion, entry, &contact);
+			vector_from_points3d(&contact, &item->object.bounding_sphere_center, &normal);
+		}
+		if (!(normalize3d(&normal) > _real_epsilon)) continue;
 		real closing = travel * dot_product3d(&motion, &normal) - dot_product3d(&item->object.translational_velocity, &normal);
 		real response = object_definition_get(item->definition_index)->object.acceleration_scale;
 		if (!(closing > 0.f && response > 0.f)) continue;
 		scale_vector3d(&normal, MIN(closing * response, .04f), &impulse);
+		/* A thin wall can separate overlapping bounding spheres. */
+		vector_from_points3d(&hand, &item->object.bounding_sphere_center, &ray);
+		if (magnitude_squared3d(&ray) > _real_epsilon)
+		{
+			global_current_collision_users[global_current_collision_user_depth++] = _collision_user_aim_assist;
+			blocked = collision_test_vector(_collision_test_for_line_of_sight_flags, &hand, &ray, unit_index, &hit);
+			--global_current_collision_user_depth;
+			if (blocked) continue;
+		}
 		item_accelerate(nearby[i], &impulse, FALSE);
 	}
 	return;
@@ -3164,6 +3224,9 @@ reset:
 	previous_unit = NONE;
 }
 
+/* OpenH1's offered-weapon swap policy, through the existing native input.
+ * Only the current offered world weapon qualifies, including on a client.
+ * Reaching for another object never broadens host pickup admission. */
 void vr_render_player_grab(short local, long unit_index, boolean permitted, unsigned long *flags)
 {
 	struct vr_openxr_frame frame;

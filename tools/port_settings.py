@@ -408,6 +408,14 @@ SCREENS = {
         "rows": [
             ("RAGDOLLS", "game.ragdolls", ON_OFF,
              "Physics-driven falls for players and AI.\nOff uses the classic death animations.\nThis setting only changes your view.", "desktop"),
+            *[(label, "display.armor_" + key,
+               [("CLASSIC", "classic"), ("SCOUT", "scout"), ("RECON", "recon"), ("COMMANDO", "commando")],
+               help_text + "\nScout / Recon / Commando require 10 / 40 / 100\nCovenant kills or 3 / 10 / 25 multiplayer kills.", "desktop")
+              for label, key, help_text in [
+                  ("ARMOR FINISH", "finish", "Local colors outside team games. Locked uses Classic."),
+                  ("HELMET", "helmet", "Stock helmet kits or map variants. Local view only."),
+                  ("SHOULDERS", "shoulders", "Maps with shoulder variants. Otherwise Classic."),
+                  ("CHEST", "chest", "Maps with chest variants. Otherwise Classic.")]],
         ],
     },
     "audio_settings": {

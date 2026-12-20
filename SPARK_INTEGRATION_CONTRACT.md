@@ -1,5 +1,28 @@
 # Spark–Forerunner integration contract status
 
+### Halo 1 local armor on Windows x64
+
+The optional `player_armor` object in `--spark-authoring 1` describes local
+cosmetics. Read the selector choices and defaults from `runtime_settings`.
+These settings are player preferences. Maps cannot select a player's armor,
+change service records or require new multiplayer fields.
+
+Use exact region names `fr_helmet`, `fr_shoulders`, `fr_chest` within the first
+eight biped regions. Leave permutation zero as the normal appearance. Mark
+optional variants `scout`, `recon`, `commando` as nonrandom. Use indices 1–127
+and supply the needed LODs. Existing active permutations take priority.
+Variant selection changes the current player's local render only and leaves
+the biped, collision, team and saved map untouched. The independent finish
+uses the stock cyborg armor channel C, otherwise channel A, outside team
+modes and co-op. The stock cyborg gets an original head-mounted kit only
+when fr_helmet is absent. Custom shaders that omit
+that channel may not show a change. All selectors default to Classic.
+
+Profile unlocks use hostile Covenant AI kills in campaign and completed
+multiplayer service-record kills. Scout requires 10 or 3, Recon 40 or 10
+and Commando 100 or 25 respectively. These are local cosmetic thresholds,
+separate from authenticated multiplayer progression.
+
 ### Win64 game selection and read-only Halo 2 inspection
 
 The optional `game_runtimes` array in `--spark-capabilities 1` separates

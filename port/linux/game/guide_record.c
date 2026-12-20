@@ -261,10 +261,19 @@ static void render_local(float x, float y, float width)
 	map_text(service_record_favorite_map(record), value, sizeof(value));
 	at = line(x + 12, right, at, "FAVORITE MAP", value);
 	weapon_text(service_record_favorite_weapon(record), value, sizeof(value));
-	line(x + 12, right, at, "FAVORITE WEAPON", value);
+	at = line(x + 12, right, at, "FAVORITE WEAPON", value);
+#ifdef _WIN64
+	{
+		static const char *const armor[] = { "Classic", "Scout", "Recon", "Commando" };
+		snprintf(value, sizeof(value), "%ld / %s", record->covenant_kills,
+			armor[service_record_armor_level(record->covenant_kills, record->kills)]);
+		line(x + 12, right, at, "COVENANT / ARMOR", value);
+	}
+#else
 	if (!record->games)
 		ui_style_text(UI_TEXT_STATUS, x + 12, y + PANE_HEIGHT - 16, UI_ALIGN_LEFT,
 			"Finish a multiplayer game to start it.");
+#endif
 }
 
 static void render_site(float x, float y, float width)

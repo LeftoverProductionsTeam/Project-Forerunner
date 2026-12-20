@@ -67,6 +67,7 @@ symbols in this file:
 #include "cseries/errors.h"
 #include "cseries/profile.h"
 #include "models.h"
+#include "armor.h"
 
 #include "model_definitions.h"
 
@@ -1454,6 +1455,22 @@ void render_model(
 		}
 		else
 		{
+#ifdef FORERUNNER_ARMOR
+			short style = (short)((flags >> _render_model_helmet_shift) & 3);
+			if (style && !render_model_no_geometry)
+			{
+				for (short i = 0; i < model->shaders.count; ++i)
+				{
+					struct model_shader_reference const *ref = TAG_BLOCK_GET_ELEMENT(&model->shaders, i, struct model_shader_reference);
+					if (ref->shader.index == NONE) continue;
+					struct shader *shader = shader_definition_get(ref->shader.index);
+					if (shader->base.type != _shader_type_model) continue;
+					armor_helmet_draw(unique_identifier, model_index, model, model_parameters.skinning.node_matrix_count,
+						style, shader, ref->permutation_index);
+					break;
+				}
+			}
+#endif
 			rasterizer_model_end();
 		}
 	}
