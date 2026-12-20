@@ -424,10 +424,15 @@ short vehicle_grip_steering_type(long vehicle_index, short seat_index)
 	}
 }
 
+boolean vehicle_definition_supports_hover(long definition_index)
+{
+	return vehicle_specific_definition_get(definition_index)->vehicle_type == _vehicle_type_human_plane;
+}
+
 boolean vehicle_is_human_plane(long vehicle_index)
 {
 	struct vehicle_datum *vehicle = vehicle_datum_get(vehicle_index);
-	return vehicle_specific_definition_get(vehicle->definition_index)->vehicle_type == _vehicle_type_human_plane;
+	return vehicle_definition_supports_hover(vehicle->definition_index);
 }
 
 /* The native airframe that honors vehicle_hover, including authored Spirits

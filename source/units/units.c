@@ -756,16 +756,6 @@ enum
 
 enum
 {
-	_vehicle_seat_desire_not_driver,
-	_vehicle_seat_desire_gunner,
-	_vehicle_seat_desire_passenger,
-	_vehicle_seat_desire_driver,
-	_vehicle_seat_desire_any,
-	NUMBER_OF_VEHICLE_SEAT_DESIRE_TYPES,
-};
-
-enum
-{
 	_unit_record_damage_driver_seat_type = 9,
 };
 

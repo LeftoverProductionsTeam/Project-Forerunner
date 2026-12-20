@@ -79,6 +79,9 @@ static struct {
  boolean enabled,script_owner_checked,scripted_extras;short phase,unit_count,lives,waves_per_round,rounds_per_set;long wave,wave_limit,score,deadline,next_spawn;
  short active_limit,spawn_interval,queued,dispatched,points_per_kill;
  short initial_enemies,wave_growth;
+ short team,leader,leader_every,mix,source_count;
+ struct firefight_source sources[4];
+ boolean require_airlift;
  boolean spawn_blocked;
  struct firefight_drop drop[2];
  boolean victory;
@@ -87,7 +90,8 @@ static struct {
  long units[FIREFIGHT_MAX_TRACKED_ENEMIES],last_damage_player[FIREFIGHT_MAX_TRACKED_ENEMIES];
  boolean killed[FIREFIGHT_MAX_TRACKED_ENEMIES];
 } firefight;
-struct unit_definition {struct {unsigned long flags;struct {long index;} spawned_actor_variant;short spawn_actor_upper_bound;} unit;};
+struct tag_block {long count;void *data;};
+struct unit_definition {struct {struct tag_block seats;unsigned long flags;struct {long index;} spawned_actor_variant;short spawn_actor_upper_bound;} unit;};
 static struct unit_definition definitions[2];
 static int wakes,notices,garbage_releases;
 static long garbage_unit;
@@ -109,9 +113,41 @@ static boolean block_spawn;
 static long firefight_spawn(short n) {if(block_spawn){firefight.spawn_blocked=TRUE;return NONE;}return n==4?NONE:100+n;}
 static int riders,hover,playing,departed,unloaded,deleted;
 static short missing_leg;
-static void *global_scenario_get(void){return NULL;}
+enum {_unit_seat_driver_bit=2, _unit_seat_gunner_bit=3,
+      _scenario_object_placement_not_automatic_bit=0, VEHICLE_DEFINITION_TAG=1};
+struct unit_seat {unsigned flags;};
+struct scenario_object_name {short runtime_object_type, runtime_scenario_datum_index;};
+struct scenario_object_datum {short name_index, palette_entry_index, placement_flags;};
+struct scenario_object_palette_entry {struct {long index;} reference;};
+struct scenario {struct tag_block object_names;};
+static struct scenario_object_name names[3]={{0},{_object_type_vehicle,0},{_object_type_vehicle,1}};
+static struct scenario_object_datum placements[2]={{1,0,1},{2,0,1}};
+static struct scenario_object_palette_entry entry={{1}};
+static struct unit_seat seats[3]={{FLAG(_unit_seat_driver_bit)},{FLAG(_unit_seat_gunner_bit)},{0}};
+static struct scenario fixture={{3,names}};
+static struct tag_block placement_block={2,placements},palette_block={1,&entry};
+static boolean incompatible;
+static short absent;
+static struct scenario *global_scenario_get(void){return &fixture;}
+static struct tag_block *scenario_get_object_type_scenario_datums(struct scenario *s,short type,long *size){
+ *size=sizeof(*placements);return &placement_block;
+}
+static struct tag_block *scenario_get_object_type_scenario_palette(struct scenario *s,short type){return &palette_block;}
+#define TAG_BLOCK_GET_ELEMENT(block,i,type) (((type *)(block)->data)+(i))
+static void *tag_block_get_element_with_size(struct tag_block *b,long i,long n){return (char *)b->data+i*n;}
+static char const *tag_get_name(long id);
+static long tag_loaded(long type,char const *name){return 1;}
+static boolean vehicle_definition_supports_hover(long id){return !incompatible;}
+#define vehicle_definition_get unit_definition_get
+#ifndef MIN
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#endif
+#ifndef PIN
+#define PIN(n,a,b) MAX((a),MIN((b),(n)))
+#endif
 static short scenario_object_name_index_from_string(void *scenario,char const *name){
- return !strcmp(name,"ff_pelican")?1:!strcmp(name,"ff_spirit")?2:NONE;
+ short index=!strcmp(name,"ff_pelican")?1:!strcmp(name,"ff_spirit")?2:NONE;
+ return index==absent?NONE:index;
 }
 static long object_index_from_name_index(short name){return name==2&&riders?0x20000:NONE;}
 static short firefight_recording(char const *name){
@@ -352,6 +388,35 @@ static void test_progression(void)
 }
 
 int main(int argc,char **argv) {
+ definitions[1].unit.seats=(struct tag_block){3,seats};
+ if(argc==2&&!strcmp(argv[1],"flight-selection")){
+  firefight.team=_game_team_flood;firefight.require_airlift=TRUE;
+  firefight.source_count=2;firefight.initial_enemies=1;firefight.wave_limit=2;
+  firefight.sources[0].team=_game_team_flood;firefight.sources[1].team=_game_team_human;
+  absent=1;
+  CHECK(firefight_missing_flight()==NONE,"origin-only faction required");
+  firefight.mix=1;
+  CHECK(firefight_missing_flight()==NONE,"unused variant required");
+  firefight.wave_growth=1;
+  CHECK(firefight_missing_flight()==0,"later wave transport missed");
+  firefight.wave_limit=0;
+  CHECK(firefight_missing_flight()==0,"endless growth missed");
+  firefight.wave_growth=0;firefight.leader=1;firefight.leader_every=999;
+  CHECK(firefight_missing_flight()==0,"endless boss missed");
+  firefight.wave_limit=2;
+  CHECK(firefight_missing_flight()==NONE,"boss after victory required");
+  firefight.leader_every=1;firefight.require_airlift=FALSE;
+  CHECK(firefight_missing_flight()==NONE,"auto without craft denied");
+  absent=0;placements[0].placement_flags=0;
+  CHECK(firefight_missing_flight()==0,"automatic ship accepted");
+  placements[0].placement_flags=1;incompatible=TRUE;
+  CHECK(firefight_missing_flight()==0,"non-hover craft accepted");
+  incompatible=FALSE;definitions[1].unit.seats.count=2;
+  CHECK(firefight_missing_flight()==0,"crew-only ship accepted");
+  definitions[1].unit.seats.count=3;
+  CHECK(firefight_missing_flight()==NONE,"valid aircraft rejected");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"flight")){
   struct firefight_drop d={.phase=ff_loading,.ship=0x20000,.inbound=3,.outbound=4};
   CHECK(firefight_airlift_available(_game_team_human)&&firefight_airlift_available(_game_team_covenant),"valid flight denied");
@@ -369,21 +434,24 @@ int main(int argc,char **argv) {
   CHECK(firefight_drop_tick(&d,0)&&playing&&d.phase==ff_inbound,"no arrival");
   CHECK(firefight_drop_tick(&d,1)&&!unloaded,"unloaded before arrival");
   CHECK(!firefight_drop_tick(&d,150)&&!unloaded&&!deleted,"stuck arrival");
-  playing=0;hover=1;self.object.flags=FLAG(_object_on_ground_bit);
-  CHECK(!firefight_drop_tick(&d,2)&&!unloaded,"grounded drop");
+  playing=0;hover=1;
+  CHECK(!firefight_drop_tick(&d,119)&&!unloaded&&!released,"interrupted approach");
+  self.object.flags=FLAG(_object_on_ground_bit);
+  CHECK(!firefight_drop_tick(&d,120)&&!unloaded,"grounded drop");
   self.object.flags=0;
-  CHECK(firefight_drop_tick(&d,3)&&unloaded==1&&released==1&&!departed,"hover unload");
-  CHECK(firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"occupied departure");
+  CHECK(firefight_drop_tick(&d,121)&&unloaded==1&&released==1&&!departed,"hover unload");
+  CHECK(firefight_drop_tick(&d,122)&&unloaded==1&&!departed,"occupied departure");
   self.object.up.k=.7f;
-  CHECK(!firefight_drop_tick(&d,4)&&unloaded==1&&!departed,"banked unload");
+  CHECK(!firefight_drop_tick(&d,122)&&unloaded==1&&!departed,"banked unload");
   self.object.up.k=1;riders=0;
-  CHECK(firefight_drop_tick(&d,5)&&departed&&!hover,"missing departure");
-  CHECK(firefight_drop_tick(&d,6)&&!deleted,"early deletion");
-  CHECK(!firefight_drop_tick(&d,155)&&!deleted,"stuck departure");
+  CHECK(firefight_drop_tick(&d,123)&&departed&&!hover,"missing departure");
+  CHECK(firefight_drop_tick(&d,124)&&!deleted,"early deletion");
+  CHECK(!firefight_drop_tick(&d,273)&&!deleted,"stuck departure");
   playing=0;riders=1;
-  CHECK(!firefight_drop_tick(&d,7)&&!deleted,"occupied deletion");
+  CHECK(!firefight_drop_tick(&d,243)&&!deleted,"occupied deletion");
   riders=0;
-  CHECK(firefight_drop_tick(&d,8)&&!d.phase&&deleted==1,"missing cleanup");
+  CHECK(!firefight_drop_tick(&d,242)&&!deleted,"interrupted departure");
+  CHECK(firefight_drop_tick(&d,244)&&!d.phase&&deleted==1,"missing cleanup");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"drop")){

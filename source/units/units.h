@@ -888,6 +888,16 @@ short unit_find_nearby_seat(
 	long unit_index,
 	long target_unit_index,
 	short *seat_index);
+enum
+{
+	_vehicle_seat_desire_not_driver,
+	_vehicle_seat_desire_gunner,
+	_vehicle_seat_desire_passenger,
+	_vehicle_seat_desire_driver,
+	_vehicle_seat_desire_any,
+	NUMBER_OF_VEHICLE_SEAT_DESIRE_TYPES,
+};
+
 short vehicle_scripting_find_available_seats(
 	long vehicle_index,
 	char const *seat_substring_name,

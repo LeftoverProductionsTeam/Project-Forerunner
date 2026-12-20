@@ -52,6 +52,7 @@ Only the host runs the AI, so all of this is the host's.
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h"
 #include "objects/objects.h"
+#include "objects/object_types.h"
 #include "devices/devices.h"
 #include "physics/collisions.h"
 #include "scenario/scenario.h"
@@ -59,6 +60,7 @@ Only the host runs the AI, so all of this is the host's.
 #include "tag_files/tag_groups.h"
 #include "units/units.h"
 #include "units/vehicles.h"
+#include "units/vehicle_definitions.h"
 #include "cutscene/recorded_animations.h"
 #include "cutscene/recorded_animation_definitions.h"
 #include "units/bipeds.h"
@@ -810,15 +812,90 @@ static short firefight_flight_faction(short team)
 
 static short firefight_recording(char const *name);
 
+/* Check the dormant placement without spawning an object or retiring the
+ * current encounter. An automatic vehicle can still be absent in another BSP. */
+static boolean firefight_airframe(short index)
+{
+	struct scenario *scenario = global_scenario_get();
+	struct scenario_object_name const *name;
+	struct scenario_object_datum const *placement;
+	struct scenario_object_palette_entry const *entry;
+	struct tag_block *placements, *palette;
+	struct unit_definition const *definition;
+	char const *path;
+	long size, i;
+	if (!VALID_INDEX(index, scenario->object_names.count)) return FALSE;
+	name = TAG_BLOCK_GET_ELEMENT(&scenario->object_names, index, struct scenario_object_name);
+	if (name->runtime_object_type != _object_type_vehicle) return FALSE;
+	placements = scenario_get_object_type_scenario_datums(scenario, _object_type_vehicle, &size);
+	if (!VALID_INDEX(name->runtime_scenario_datum_index, placements->count)) return FALSE;
+	placement = tag_block_get_element_with_size(placements, name->runtime_scenario_datum_index, size);
+	palette = scenario_get_object_type_scenario_palette(scenario, _object_type_vehicle);
+	if (placement->name_index != index ||
+		!TEST_FLAG(placement->placement_flags, _scenario_object_placement_not_automatic_bit) ||
+		!VALID_INDEX(placement->palette_entry_index, palette->count)) return FALSE;
+	entry = TAG_BLOCK_GET_ELEMENT(palette, placement->palette_entry_index, struct scenario_object_palette_entry);
+	path = entry->reference.index == NONE ? NULL : tag_get_name(entry->reference.index);
+	if (!path || tag_loaded(VEHICLE_DEFINITION_TAG, path) != entry->reference.index ||
+		!vehicle_definition_supports_hover(entry->reference.index)) return FALSE;
+	definition = vehicle_definition_get(entry->reference.index);
+	for (i = 0; i < definition->unit.seats.count; i++)
+	{
+		struct unit_seat const *seat = TAG_BLOCK_GET_ELEMENT(&definition->unit.seats, i, struct unit_seat);
+		if (!TEST_FLAG(seat->flags, _unit_seat_driver_bit) && !TEST_FLAG(seat->flags, _unit_seat_gunner_bit))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 static boolean firefight_airlift_available(short team)
 {
 	short faction = firefight_flight_faction(team);
 	if (faction == NONE) return TRUE;
 	char const *const *route = firefight_flights[faction];
 	short name = scenario_object_name_index_from_string(global_scenario_get(), route[0]);
-	return name != NONE && object_index_from_name_index(name) == NONE &&
+	if (name == NONE) return !firefight.require_airlift;
+	return object_index_from_name_index(name) == NONE && firefight_airframe(name) &&
 		recorded_animation_can_play(firefight_recording(route[1])) &&
 		recorded_animation_can_play(firefight_recording(route[2]));
+}
+
+static short firefight_population(long wave)
+{
+	/* Cap before multiplying, including endless runs at LONG_MAX. */
+	long growth = PIN(wave - 1, 0, FIREFIGHT_MAX_TRACKED_ENEMIES);
+	return (short)MIN(FIREFIGHT_MAX_TRACKED_ENEMIES,
+		firefight.initial_enemies + growth * firefight.wave_growth);
+}
+
+static short firefight_spawn_pick(short number, long wave)
+{
+	if (!number && firefight.leader_every && wave % firefight.leader_every == 0 && firefight.leader != NONE)
+		return firefight.leader;
+	return firefight.mix && firefight.source_count ? number % firefight.source_count : NONE;
+}
+
+static short firefight_missing_flight(void)
+{
+	/* Population never shrinks. Check all reachable positions once, plus
+	 * the first slot on a leader wave. Origin-only sources never board. */
+	long last = firefight.wave_limit ? firefight.wave_limit : FIREFIGHT_MAX_TRACKED_ENEMIES + 1;
+	short count = firefight_population(last);
+	boolean checked[2] = { FALSE, FALSE };
+	short i;
+	for (i = 0; i <= count; ++i)
+	{
+		short pick, team, faction;
+		if (i == count && (!firefight.leader_every || firefight.leader == NONE ||
+			(firefight.wave_limit && firefight.leader_every > firefight.wave_limit))) break;
+		pick = i == count ? firefight_spawn_pick(0, firefight.leader_every) : firefight_spawn_pick(i, 1);
+		team = pick == NONE ? firefight.team : firefight.sources[pick].team;
+		faction = firefight_flight_faction(team);
+		if (faction == NONE || checked[faction]) continue;
+		if (!firefight_airlift_available(team)) return faction;
+		checked[faction] = TRUE;
+	}
+	return NONE;
 }
 
 static boolean firefight_prepare(void)
@@ -970,24 +1047,19 @@ static boolean firefight_prepare(void)
 	if (!VALID_INDEX(firefight.team, NUMBER_OF_SOLO_CAMPAIGN_TEAMS))
 		return FALSE;
 	/* Validate selected routes before retiring any campaign actors. */
-	if (firefight.require_airlift)
 	{
-		short i;
-		boolean checked[2] = { FALSE, FALSE };
-		for (i = -1; i < firefight.source_count; ++i)
+		short missing = firefight_missing_flight();
+		if (missing != NONE)
 		{
-			short team = i < 0 ? firefight.team : firefight.sources[i].team;
-			short faction = firefight_flight_faction(team);
-			if (faction == NONE || checked[faction]) continue;
-			if (!firefight_airlift_available(team))
-			{
-				firefight.phase = 4;
-				firefight.deadline = game_time_get() + 5 * TICKS_PER_SECOND;
-				firefight_notice(faction ? "Firefight: Spirit route unavailable. Set Airlift to Auto or change map."
+			firefight.phase = 4;
+			firefight.deadline = game_time_get() + 5 * TICKS_PER_SECOND;
+			if (scenario_object_name_index_from_string(global_scenario_get(), firefight_flights[missing][0]) == NONE)
+				firefight_notice(missing ? "Firefight: Spirit route unavailable. Set Airlift to Auto or change map."
 					: "Firefight: Pelican route unavailable. Set Airlift to Auto or change map.");
-				return FALSE;
-			}
-			checked[faction] = TRUE;
+			else
+				firefight_notice(missing ? "Firefight: check ff_spirit, passenger seats and flight recordings."
+					: "Firefight: check ff_pelican, passenger seats and flight recordings.");
+			return FALSE;
 		}
 	}
 	/* The campaign encounter gives way to the announced wave. These removals
@@ -1098,15 +1170,7 @@ static short firefight_drop_seats(struct firefight_drop *drop, short faction, sh
 		drop->phase = ff_loading;
 	}
 	if (drop->phase != ff_loading) return 0;
-	struct unit_definition *ship = unit_definition_get(unit_get(drop->ship)->definition_index);
-	short available = vehicle_scripting_find_available_seats(drop->ship, "", NONE, seats, 16);
-	short i, passengers = 0;
-	for (i = 0; i < available; ++i)
-	{
-		struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(&ship->unit.seats, seats[i], struct unit_seat);
-		if (!TEST_FLAG(seat->flags, _unit_seat_driver_bit) && !TEST_FLAG(seat->flags, _unit_seat_gunner_bit))
-			seats[passengers++] = seats[i];
-	}
+	short passengers = vehicle_scripting_find_available_seats(drop->ship, "", _vehicle_seat_desire_passenger, seats, 16);
 	if (!passengers && !firefight_drop_has_riders(drop->ship))
 	{
 		object_delete(drop->ship);
@@ -1124,6 +1188,13 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 	if (!drop->phase) return TRUE;
 	vehicle = object_try_and_get_and_verify_type(ship, _object_mask_vehicle);
 	if (!vehicle || TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit)) return FALSE;
+	/* Even a killed recording can leave the ship hovering. Do not
+	 * unload or retire the aircraft short of its authored duration. */
+	if (drop->phase == ff_inbound || drop->phase == ff_outbound)
+	{
+		if (recorded_animation_has_thread(ship)) return now < drop->deadline;
+		if (now < drop->deadline - TICKS_PER_SECOND) return FALSE;
+	}
 	switch (drop->phase)
 	{
 	case ff_loading:
@@ -1135,7 +1206,6 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 		drop->phase = ff_inbound;
 		break;
 	case ff_inbound:
-		if (recorded_animation_has_thread(ship)) return now < drop->deadline;
 		drop->phase = ff_unloading;
 		drop->deadline = now + 10 * TICKS_PER_SECOND;
 		drop->next_exit = now;
@@ -1172,7 +1242,6 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 		drop->phase = ff_outbound;
 		break;
 	case ff_outbound:
-		if (recorded_animation_has_thread(ship)) return now < drop->deadline;
 		if (firefight_drop_has_riders(ship)) return FALSE;
 		object_delete(ship);
 		drop->phase = 0;
@@ -1200,16 +1269,12 @@ static long firefight_spawn(short number)
 	short team = firefight.team;
 	real facing = firefight.facing;
 	real_point3d origin = firefight.origin;
-	short pick = NONE;
+	short pick = firefight_spawn_pick(number, firefight.wave);
 	struct object_placement_data placement;
 	real_point3d position;
 	long unit_index, actor_index;
 	boolean swarm;
 
-	if (!number && firefight.leader_every && firefight.wave % firefight.leader_every == 0 && firefight.leader != NONE)
-		pick = firefight.leader;
-	else if (firefight.mix && firefight.source_count)
-		pick = number % firefight.source_count;
 	if (pick != NONE)
 	{
 		struct firefight_source const *source = &firefight.sources[pick];
@@ -1660,11 +1725,7 @@ static void firefight_update(void)
 		return;
 	if (firefight.phase == 1 && now >= firefight.deadline && !firefight_input(ff_hold))
 	{
-		/* Bound before multiplying: even an endless run at LONG_MAX retains
-		   the native tracker limit without overflowing a wave-derived count. */
-		long growth_waves = PIN(firefight.wave - 1, 0, FIREFIGHT_MAX_TRACKED_ENEMIES);
-		short count = (short)MIN(FIREFIGHT_MAX_TRACKED_ENEMIES,
-			firefight.initial_enemies + growth_waves * firefight.wave_growth);
+		short count = firefight_population(firefight.wave);
 
 		firefight.unit_count = 0;
 		firefight.queued = count;
