@@ -78,6 +78,9 @@ machine (their datum identifiers need not be).
 #include "units/bipeds.h"
 #include "vehicle_riding.h"
 #include "network_coop.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "coop_enemies.h"
 #include "extraction.h"
 #include "host_evidence.h"
@@ -447,7 +450,7 @@ struct distributed_player_input
 	byte structure_bsp_index;
 	/* co-op: the player chose to play without friendly fire */
 	byte coop_no_friendly_fire;
-	byte pad;
+	byte avatar_size; /* former zero padding, co-op only */
 	/* the client's tick */
 	long tick;
 	/* the latest host tick the client has had a message of (the host
@@ -2290,6 +2293,56 @@ static boolean distributed_deck_take(
 	return TRUE;
 }
 
+/* Opt-in co-op stature. Input byte 3 was zero padding. The existing
+ * variable unit flags byte has three gameplay bits, followed here by a
+ * four-bit size and a present bit. Older peers ignore the upper bits.
+ * Never send tracking data or apply this value to the simulation. */
+static struct
+{
+	long player;
+	byte size;
+} distributed_avatar[MAXIMUM_TRACKED_PLAYERS];
+
+static byte distributed_avatar_pack(real scale)
+{
+	if (!(scale >= .50f && scale <= 1.25f)) return 0;
+	int step = (int)(scale * 20.f + .5f) - 10;
+	return step == 10 ? 0 : (byte)(0xD0 | step);
+}
+
+static real distributed_avatar_unpack(byte value)
+{
+	return (value & 0xF0) == 0xD0 ? (10 + (value & 15)) * .05f : 1.f;
+}
+
+static byte distributed_avatar_flags(real scale)
+{
+	byte size = distributed_avatar_pack(scale);
+	return size ? (byte)(0x80 | ((size & 15) << 3)) : 0;
+}
+
+static byte distributed_avatar_from_flags(byte flags)
+{
+	return (flags & 0x80) ? (byte)(0xD0 | ((flags >> 3) & 15)) : 0;
+}
+
+real network_coop_avatar_scale(long player_index)
+{
+	if (player_index == NONE) return 1.f;
+#ifdef HALO_OPENXR
+	if (player_index == local_player_get_player_index(0))
+	{
+		struct player_datum const *local = player_try_and_get(player_index);
+		return local && local->unit_index != NONE ? vr_render_avatar_scale(local->unit_index) : 1.f;
+	}
+#endif
+	int slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+	if (network_coop_active() && (unsigned)slot < MAXIMUM_TRACKED_PLAYERS &&
+		distributed_avatar[slot].player == player_index)
+		return distributed_avatar_unpack(distributed_avatar[slot].size);
+	return 1.f;
+}
+
 static void distributed_state_from_player(
 	short player_index,
 	struct distributed_unit_state *state)
@@ -2341,6 +2394,12 @@ static void distributed_state_from_player(
 		camouflage = camouflage > 1.0f ? 1.0f : camouflage < 0.0f ? 0.0f : camouflage;
 		state->active_camouflage = (byte)(long)floor(camouflage * 255.0f + 0.5f);
 		distributed_scripted_pose_from_unit(unit, state);
+		if (game_connection() == _game_connection_network_server && network_coop_active() &&
+			unit->object.parent_object_index == NONE)
+		{
+			state->unit_flags |= distributed_avatar_flags(
+				network_coop_avatar_scale(DATUM_INDEX_NEW(player_index, player->identifier)));
+		}
 		/* (the host) a client's player where the client had them: at which of
 		its ticks (with the ticks run since) */
 		if (game_connection() == _game_connection_network_server && player_index < MAXIMUM_TRACKED_PLAYERS &&
@@ -4184,6 +4243,11 @@ static void distributed_handle_unit_state(
 	{
 		distributed_locations[state->player_index].player = NONE;
 		distributed_locations[state->player_index].host_tick = host_time;
+		if (network_coop_active() && player->local_player_index == NONE)
+		{
+			distributed_avatar[state->player_index].player = player_index;
+			distributed_avatar[state->player_index].size = distributed_avatar_from_flags(state->unit_flags);
+		}
 	}
 	local = player->local_player_index != NONE;
 	if (state->player_index < MAXIMUM_TRACKED_PLAYERS && TEST_FLAG(state->flags, _distributed_unit_placed_bit))
@@ -4425,6 +4489,8 @@ static void distributed_client_send_inputs(
 		input->player_index = distributed_player_to_byte(player_index);
 		input->structure_bsp_index = (byte)global_structure_bsp_index_get();
 		input->coop_no_friendly_fire = network_coop_active() && !network_coop_own_friendly_fire();
+		if (local_player_index == 0 && network_coop_active())
+			input->avatar_size = distributed_avatar_pack(network_coop_avatar_scale(player_index));
 		input->host_time = distributed_host_time;
 		count++;
 	}
@@ -4552,6 +4618,12 @@ static void distributed_handle_inputs(
 		/* (a spectator's buttons pick whom it watches: not counted) */
 		if (network_coop_active() && player->unit_index != NONE)
 			distributed_note_input_actions(input->player_index, &action);
+		if (network_coop_active() && player->local_player_index == NONE)
+		{
+			/* Only after the machine-to-player ownership check above. */
+			distributed_avatar[input->player_index].player = DATUM_INDEX_NEW(input->player_index, player->identifier);
+			distributed_avatar[input->player_index].size = input->avatar_size;
+		}
 		/* (whether the player declined friendly fire: any value but 0; kept
 		for the player, and given to co-op's friendly fire rule) */
 		distributed_coop_declined[input->player_index] = input->coop_no_friendly_fire != 0;
@@ -5940,6 +6012,7 @@ static void distributed_reset_checkpoint_state(boolean reset_received_times)
 	}
 	csmemset(distributed_host_speeds, 0, sizeof(distributed_host_speeds));
 	csmemset(distributed_input_facings, 0, sizeof(distributed_input_facings));
+	csmemset(distributed_avatar, 0, sizeof(distributed_avatar));
 	csmemset(distributed_seen, 0, sizeof(distributed_seen));
 	csmemset(distributed_viewers, 0, sizeof(distributed_viewers));
 	csmemset(distributed_sends, 0, sizeof(distributed_sends));

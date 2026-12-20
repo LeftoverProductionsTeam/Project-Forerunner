@@ -88,6 +88,9 @@ to no one, and the host's notices say what came of it.
 #include "input/input.h"
 #include "interface/hud.h"
 #include "interface/hud_draw.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "interface/hud_messaging.h"
 #include "interface/ui_widget.h"
 #include "interface/terminal.h"
@@ -2835,6 +2838,10 @@ void network_chat_draw(
 	if (line_height <= 0 || window_width <= 0)
 		return;
 	scale = touch ? 1.0f : CHAT_TEXT_SCALE;
+#ifdef HALO_OPENXR
+	/* Measure and wrap at the same scale used when drawing. */
+	scale *= vr_render_readout_size();
+#endif
 	/* (above the motion sensor, a little in from its left, the newest
 	lowest: where it was last drawn in a view of this size, drawn now or not
 	(a dead player's is not); where it has not been, about where it would be) */

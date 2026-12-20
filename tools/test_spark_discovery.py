@@ -342,6 +342,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "gs_hill_<id>_red" in outputs["groups"]
     settings = indexed("runtime_settings")
     assert settings["display.max_fps"]["default_text"] != "73"
+    if "vr.height" in settings:
+        assert settings["vr.height"]["choices"] == ["standing", "real_size", "seated"]
+        assert settings["vr.standing_trim"]["default_text"] == "0.0"
+        assert settings["vr.readout_size"]["default_text"] == "1.25"
+        assert settings["vr.waypoint_size"]["default_text"] == "0.45"
     assert any(item.get("choices") for item in settings.values())
 
 

@@ -45,6 +45,8 @@ enum
 /* whether this is a network co-op game (not its lobby, whose menu scene also
 has no game engine) */
 boolean network_coop_active(void);
+/* Presentation only, never used to change physical geometry. */
+real network_coop_avatar_scale(long player_index);
 boolean network_regional_bsp_active(void);
 boolean network_regional_bsp_trial_admission_closed(void);
 boolean network_synchronizes_structure_bsp(void);

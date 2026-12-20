@@ -1142,7 +1142,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Unzoomed VR crosshair size about the projected aim point (0.25 to 2)." },
 	{ "vr.reticle_distance", _config_real, "0.0", "HALO_VR_RETICLE_DISTANCE", _environment_value, _platform_desktop,
 		"Unzoomed crosshair depth in metres. Zero tracks the hit point. Negative hides it." },
-	{ "vr.hud_distance", _config_real, "2.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
+	{ "vr.readout_size", _config_real, "1.25", "HALO_VR_READOUT_SIZE", _environment_value, _platform_desktop,
+		"Scale corner readouts and chat within the VR HUD (1.0 to 1.5)." },
+	{ "vr.waypoint_size", _config_real, "0.45", "HALO_VR_WAYPOINT_SIZE", _environment_value, _platform_desktop,
+		"VR waypoint size including distance labels (0.25 to 1.0)." },
+	{ "vr.hud_distance", _config_real, "1.5", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
 		"Convergence distance of the HUD and zoom window in metres. Zero uses parallel rays." },
 	{ "vr.menu_distance", _config_real, "1.5", "HALO_VR_MENU_DISTANCE", _environment_value, _platform_desktop,
 		"Distance to the head-locked menu in metres." },
@@ -1187,12 +1191,13 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"while squeezing its grip to use the native melee action. The normal\n"
 		"melee button and grip push-to-talk retain priority." },
 	{ "vr.height", _config_string, "\"standing\"", "HALO_VR_HEIGHT", _environment_value, _platform_desktop,
-		"Standing uses the calibrated OpenXR room floor on foot. Seated or a runtime\n"
-		"without STAGE uses Halo's eye height at recenter. Vehicles retain their seat height." },
+		"Standing fits the native visor to the room floor. Real Size fits the on-foot avatar to\n"
+		"standing eye height and shares approximate size in co-op. Seated uses recenter height.\n"
+		"Headset and eye resolution changes require restarting OpenXR on Vulkan." },
 	{ "vr.hands", _config_string, "\"floating\"", "HALO_VR_HANDS", _environment_value, _platform_desktop,
 		"Controller aim: floating shows tracked hands only. arms adds the animated arm rig." },
 	{ "vr.standing_trim", _config_real, "0.0", "HALO_VR_STANDING_TRIM", _environment_value, _platform_desktop,
-		"Standing view adjustment in metres (-0.10 to 0.10), fading out near the tracked floor." },
+		"Head camera height on foot, relative to the visor (-0.20 to +0.60 metres). Zero restores the native height. The tracked floor stays fixed." },
 	{ "vr.crouch_drop", _config_real, "0.35", "HALO_VR_CROUCH_DROP", _environment_value, _platform_desktop,
 		"Physical crouch threshold below recentered eye height in metres (0.15 to 0.50)." },
 	{ "vr.physical_crouch", _config_boolean, "false", "HALO_VR_PHYSICAL_CROUCH", _environment_value, _platform_desktop,
@@ -6163,6 +6168,7 @@ static const struct
 	const char *otherwise;
 } config_words[] =
 {
+	{ "vr.height", { "standing", "real_size", "seated", NULL }, "\"standing\"" },
 	{ "display.theme", { "blue", "red", "green", "orange", "live", NULL }, "\"blue\"" },
 	{ "delta.guide_background", { "auto", "plain", "cellwall", NULL }, "\"auto\"" },
 	{ "display.mode", { "", "fullscreen", "borderless", "windowed", NULL }, "display.fullscreen's" },

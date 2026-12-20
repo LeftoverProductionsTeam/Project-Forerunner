@@ -21,6 +21,7 @@
 #include "cseries/cseries_windows.h"
 #include "../../include/halo_math.h"
 #include "vr_render.h"
+#include "network_coop.h"
 #include "camera/observer.h"
 #include "camera/director.h"
 #include "cutscene/cinematics.h"
@@ -60,6 +61,7 @@ static struct
 	float scope_rect[2][4];
 	real_rectangle2d bounds[2];
 	float hud_transform[2][4], waypoint_transform[4];
+	float readout_size, waypoint_pixels[2][2];
 	boolean hud_fit_valid, hud_curved, hud_drawing;
 	float hud_centre[2], hud_inverse_width, hud_bend, hud_disparity;
 	boolean active, origin_valid, floor_space;
@@ -614,6 +616,27 @@ static real physical_crouch_lift(long unit_index)
 		(definition->biped.standing_camera_height - definition->biped.crouching_camera_height);
 }
 
+/* Real Size is opt-in. Only a settled, upright STAGE reference defines
+ * stature. Never derive it from the instantaneous eye or hand positions.
+ * A competitive match always presents the native player silhouette. */
+static boolean room_avatar_enabled(void)
+{
+	return stereo.floor_space && !strcmp(config_string("vr.height"), "real_size") &&
+		(game_connection() == _game_connection_local || network_coop_active());
+}
+
+real vr_render_avatar_scale(long unit_index)
+{
+	if (!stereo.height_locked || !vr_openxr_running() || !room_avatar_enabled()) return 1.f;
+	struct biped_datum const *biped = biped_try_and_get(unit_index);
+	if (!biped || biped->object.parent_object_index != NONE ||
+		TEST_FLAG(biped->object.damage_flags, _object_dead_bit)) return 1.f;
+	real native = METRES_PER_WORLD_UNIT *
+		biped_definition_get(biped->definition_index)->biped.standing_camera_height;
+	if (!(native > _real_epsilon) || !isfinite(stereo.origin[1])) return 1.f;
+	return PIN(stereo.origin[1] / native, .50f, 1.25f);
+}
+
 /* Correct a headset-on-desk reference without rotating the world, resetting
  * a held weapon or moving the calibrated STAGE floor. */
 static void sample_standing_height(long unit_index, struct vr_openxr_frame const *frame)
@@ -646,6 +669,8 @@ static void sample_standing_height(long unit_index, struct vr_openxr_frame const
 	real height = .5f * (frame->eye[0].position[1] + frame->eye[1].position[1]);
 	real crouched = METRES_PER_WORLD_UNIT *
 		biped_definition_get(biped->definition_index)->biped.crouching_camera_height;
+	/* A shorter player's upright eyes can be below a native crouched visor. */
+	if (room_avatar_enabled()) crouched = MIN(crouched, .85f);
 	if (!isfinite(height) || height <= crouched)
 	{
 		stereo.height_since = 0;
@@ -692,12 +717,17 @@ static void sample_standing_height(long unit_index, struct vr_openxr_frame const
 static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *frame)
 {
 	real lift = physical_crouch_lift(unit_index);
-	if (!stereo.floor_space || !strcmp(config_string("vr.height"), "seated"))
-		return lift;
 	struct biped_datum const *biped = biped_try_and_get(unit_index);
 	if (!biped || biped->object.parent_object_index != NONE ||
 		TEST_FLAG(biped->object.damage_flags, _object_dead_bit))
 		return 0.f;
+	/* Retain the original profile key. The offset belongs to the player
+	 * rig, never to the physical jump/crouch thresholds or vehicle camera. */
+	real trim = (real)config_real("vr.standing_trim");
+	if (!isfinite(trim)) trim = 0.f;
+	trim = PIN(trim, -.20f, .60f) / METRES_PER_WORLD_UNIT;
+	if (!stereo.floor_space || !strcmp(config_string("vr.height"), "seated"))
+		return lift + trim;
 	struct biped_definition const *def = biped_definition_get(biped->definition_index);
 	real standing = def->biped.standing_camera_height;
 	real reference = stereo.origin[1] / METRES_PER_WORLD_UNIT;
@@ -705,16 +735,15 @@ static real tracked_frame_lift(long unit_index, struct vr_openxr_frame const *fr
 	/* A reference captured with the headset down is not a standing pose. */
 	if (frame && frame->reference_serial == stereo.reference_serial &&
 		frame->eye[0].valid && frame->eye[1].valid &&
-		reference > MAX(_real_epsilon, def->biped.crouching_camera_height))
+		(reference > MAX(_real_epsilon, def->biped.crouching_camera_height) ||
+			(stereo.height_locked && room_avatar_enabled() && reference > _real_epsilon)))
 	{
 		real height = .5f * (frame->eye[0].position[1] + frame->eye[1].position[1]);
-		real trim = (real)config_real("vr.standing_trim");
-		if (!isfinite(trim)) trim = 0.f;
-		trim = MAX(-.10f, MIN(.10f, trim)) / METRES_PER_WORLD_UNIT;
 		if (isfinite(height))
 		{
 			real fraction = PIN(height / stereo.origin[1], 0.f, 1.f);
-			correction += fraction * (trim - correction) * (1.f - stereo.height_blend);
+			real visor = standing * (vr_render_avatar_scale(unit_index) - 1.f);
+			correction += fraction * (visor + trim - correction) * (1.f - stereo.height_blend);
 		}
 	}
 	return lift + correction;
@@ -1972,11 +2001,29 @@ void vr_render_hud_vertex(float *x, float *y)
 /* A world marker has already been projected for this eye. Scale around
  * its own anchor so the direction and true depth disparity survive. The
  * native arrow and distance digits share the same angular pixel size. */
-static boolean waypoint_fit(real x, real y, real w, real h, real aspect, float out[4])
+static void waypoint_size(const float fov[2][4], real w, real h, real scale, float pixels[2][2])
 {
-	if (!(w > 0.f && h > 0.f && aspect > 0.f && isfinite(aspect))) return FALSE;
-	real sy = .55f / MAX(1.f, aspect);
-	real sx = sy * aspect;
+	/* Use one angular pixel pitch for BOTH eyes, including asymmetric FOVs.
+	 * Each axis has a different number of native pixels per tangent unit. */
+	int eye;
+	real pitch = 0.f;
+	if (!(scale >= .25f && scale <= 1.f)) scale = .45f;
+	for (eye = 0; eye < 2; ++eye)
+	{
+		pixels[eye][0] = w > 0.f ? (fov[eye][1] - fov[eye][0]) / w : 0.f;
+		pixels[eye][1] = h > 0.f ? (fov[eye][2] - fov[eye][3]) / h : 0.f;
+		real limit = MIN(pixels[eye][0], pixels[eye][1]);
+		pitch = eye ? MIN(pitch, limit) : limit;
+	}
+	for (eye = 0; eye < 2; ++eye)
+		for (int axis = 0; axis < 2; ++axis)
+			pixels[eye][axis] = pixels[eye][axis] > 0.f ? scale * pitch / pixels[eye][axis] : 0.f;
+}
+
+static boolean waypoint_fit(real x, real y, real w, real h, float const pixels[2], float out[4])
+{
+	real sx = pixels[0], sy = pixels[1];
+	if (!(w > 0.f && h > 0.f && sx > 0.f && sy > 0.f && isfinite(sx) && isfinite(sy))) return FALSE;
 	out[0] = .5f * w / sx;
 	out[1] = -.5f * h / sy;
 	out[2] = (.5f * w - x) * (1.f / sx - 1.f);
@@ -1987,11 +2034,13 @@ static boolean waypoint_fit(real x, real y, real w, real h, real aspect, float o
 void vr_render_waypoint_begin(real x, real y, real w, real h)
 {
 	if (!vr_render_eye_pass() || !stereo.hud_fit_valid) return;
-	real width = stereo.bounds[stereo.eye].x1 - stereo.bounds[stereo.eye].x0;
-	real height = stereo.bounds[stereo.eye].y1 - stereo.bounds[stereo.eye].y0;
-	if (width > .001f && height > .001f &&
-		waypoint_fit(x, y, w, h, height / width, stereo.waypoint_transform))
+	if (waypoint_fit(x, y, w, h, stereo.waypoint_pixels[stereo.eye], stereo.waypoint_transform))
 		xgpu_openxr_hud_transform(stereo.waypoint_transform);
+}
+
+real vr_render_readout_size(void)
+{
+	return stereo.hud_drawing ? stereo.readout_size : 1.f;
 }
 
 void vr_render_hud_begin(void)
@@ -2446,6 +2495,10 @@ short vr_render_prepare(struct render_window *windows, short count, struct rende
 	boolean curve = bend != 0.f;
 	stereo.hud_fit_valid = hud_view_fit(fov, convergence, curve, base.viewport_bounds.x1 - base.viewport_bounds.x0,
 		base.viewport_bounds.y1 - base.viewport_bounds.y0, hud_size, stereo.hud_transform);
+	stereo.readout_size = (real)config_real("vr.readout_size");
+	if (!(stereo.readout_size >= 1.f && stereo.readout_size <= 1.5f)) stereo.readout_size = 1.25f;
+	waypoint_size(fov, base.viewport_bounds.x1 - base.viewport_bounds.x0,
+		base.viewport_bounds.y1 - base.viewport_bounds.y0, (real)config_real("vr.waypoint_size"), stereo.waypoint_pixels);
 	stereo.hud_curved = stereo.hud_fit_valid && curve;
 	if (stereo.hud_curved)
 		hud_bend_setup(base.viewport_bounds.x1 - base.viewport_bounds.x0,

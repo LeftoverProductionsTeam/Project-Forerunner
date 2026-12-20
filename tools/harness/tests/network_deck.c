@@ -95,6 +95,26 @@ int main(int argc, char **argv)
 	word size;
 
 	memset(&empty, 0, sizeof(empty));
+	CASE("avatar-size")
+	{
+		int step;
+		CHECK(!distributed_avatar_pack(1.f) && !distributed_avatar_pack(-1.f) &&
+			!distributed_avatar_pack(1.5f) && distributed_avatar_unpack(0xff) == 1.f, "bad or legacy size");
+		for (step = 0; step <= 15; ++step)
+		{
+			real stature = (10 + step) * .05f;
+			byte input = distributed_avatar_pack(stature);
+			state = living();
+			state.unit_flags = 7 | distributed_avatar_flags(distributed_avatar_unpack(input));
+			state.active_camouflage = 99;
+			size = distributed_unit_state_write(&state, TRUE, buffer);
+			CHECK(distributed_unit_state_read(buffer, buffer + size, &decoded) == size, "size payload");
+			CHECK((decoded.unit_flags & 7) == 7 && decoded.active_camouflage == 99 &&
+				decoded.deck_present && decoded.deck.vehicle_index == VEHICLE, "gameplay fields changed");
+			CHECK(distributed_avatar_from_flags(decoded.unit_flags) == input, "size lost in round trip");
+		}
+		return 0;
+	}
 	CASE("deck-standing-verdict")
 	{
 		struct vehicle_riding_state riding;

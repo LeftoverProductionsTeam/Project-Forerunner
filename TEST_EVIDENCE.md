@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## PC VR head camera, co-op stature and readouts
+
+Win64 incremental build on main. Native harness coverage includes 1.04 m
+and 1.68 m steady eye samples, planted foot and visor positions, socket scaling, fixed
+stature during a crouch, unchanged vehicle height, and controller and eye
+floor endpoints at offsets from -20 through +60 cm. Native packet writer
+and reader exercised all 16 size codes with the original three unit flag
+bits, camouflage and deck data. Asymmetric binocular projections preserve
+the marker anchor and match angular scale. The corner checks cover ammo,
+health, center and desktop fallbacks. VR settings, layout, native catalog
+and MCC marker regression checks passed.
+
+Guarded Windows co-op on stock levels\a30\a30 used local system link,
+bot inputs 7 and 13, and two null renderers after the graphical admission
+guard reported contention. Both peers recorded 30 playing samples with two
+players through tick 900, no parse errors. The earlier short name selected
+levels\test\a30\a30 and yielded no samples. These are desktop compatibility
+and simulated pose/packet checks. No headset, live mixed-size avatar pair,
+online session or rendered performance result is claimed by this check.
+
 ## Win64 OpenXR input, visor and HUD
 
 MSVC OpenXR harness on Windows, 229 cases plus two targeted holster

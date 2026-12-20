@@ -94,6 +94,9 @@ this fork: the browser build's too, which hosts) */
 #include "../src/delta_moderation.h"
 
 #include "chat.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
 #include "halo_profile_screen.h"
 #endif
@@ -2292,13 +2295,17 @@ void chat_draw(short local_player_index)
 	area.y0 = (short)(window.y0 - render.camera.viewport_bounds.y0);
 	area.y1 = (short)(window.y1 - render.camera.viewport_bounds.y0);
 	bottom = (short)(area.y1 - CHAT_ABOVE_BOTTOM);
-	/* (drawn CHAT_SCALE times the size about the lines' lower left: laid
+	real text_scale = CHAT_SCALE;
+#ifdef HALO_OPENXR
+	text_scale *= vr_render_readout_size();
+#endif
+	/* (drawn text_scale times the size about the lines' lower left: laid
 	out over the area as it is before the scale) */
 	anchor_x = (real)area.x0;
 	anchor_y = (real)bottom;
-	area.x1 = (short)(area.x0 + (area.x1 - area.x0) / CHAT_SCALE);
-	area.y0 = (short)(bottom - (bottom - area.y0) / CHAT_SCALE);
-	rasterizer_text_set_scale(CHAT_SCALE, anchor_x, anchor_y);
+	area.x1 = (short)(area.x0 + (area.x1 - area.x0) / text_scale);
+	area.y0 = (short)(bottom - (bottom - area.y0) / text_scale);
+	rasterizer_text_set_scale(text_scale, anchor_x, anchor_y);
 
 	/* the line typed (Halo PC's "Say:"), or the quick line picked */
 	if (chat.typing || chat.quick_shown)

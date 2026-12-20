@@ -1032,6 +1032,20 @@ void hud_autosave(
 
 boolean network_distributed_remote_position(long player_index, short *bsp, real_point3d *position);
 
+/* Project the name and arrow over the scaled pose, keeping native
+ * positions for gameplay visibility and range checks. */
+static void hud_avatar_head(long player_index, long unit_index, real_point3d *head)
+{
+	if (!network_coop_active()) return;
+	real size = network_coop_avatar_scale(player_index);
+	if (size == 1.f) return;
+	struct object_datum const *body = object_get(unit_index);
+	if (body->object.parent_object_index != NONE) return;
+	real_vector3d offset;
+	vector_from_points3d(&body->object.position, head, &offset);
+	point_from_line3d(&body->object.position, &offset, size, head);
+}
+
 static void hud_draw_friendly_indicator(
 	long player_index)
 {
@@ -1046,7 +1060,10 @@ static void hud_draw_friendly_indicator(
 	real fade;
 
 	if (player->unit_index != NONE)
+	{
 		unit_get_head_position(player->unit_index, &head_position);
+		hud_avatar_head(player_index, player->unit_index, &head_position);
+	}
 	else
 	{
 		short bsp, slot;
@@ -1369,6 +1386,7 @@ static void hud_draw_player_name(
 	{
 		real_point3d above = head_position;
 
+		hud_avatar_head(player_index, player->unit_index, &above);
 		above.z += 0.30000001f;
 		matrix4x3_transform_point(&render.frustum.world_to_view, &above, &view_position);
 	}
@@ -1378,6 +1396,11 @@ static void hud_draw_player_name(
 		return;
 	x = (short)fast_ftol(screen_position.x) - render.camera.viewport_bounds.x0;
 	y = (short)fast_ftol(screen_position.y) - render.camera.viewport_bounds.y0;
+#ifdef HALO_OPENXR
+	/* Give the label, voice icon and triangle one per-eye anchor. */
+	vr_render_waypoint_begin(x, y, render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0,
+		render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0);
+#endif
 	if (indicator)
 	{
 		struct bitmap_data *bitmap = bitmap_group_get_bitmap_from_sequence(
@@ -1441,6 +1464,9 @@ static void hud_draw_player_name(
 		icon.y1 = (short)(icon.y0 + size);
 		network_voice_draw_icon(&icon, FALSE, color.alpha);
 	}
+#ifdef HALO_OPENXR
+	vr_render_hud_end();
+#endif
 
 	return;
 }

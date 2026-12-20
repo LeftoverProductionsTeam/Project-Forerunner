@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+### OpenXR player height and readouts
+
+Use the existing --spark-authoring 1 runtime_settings catalog. Tracking
+Height (vr.height) offers standing (native default), real_size and seated.
+Real Size scales the player's visual on-foot pose from a settled STAGE eye
+height in local play and campaign co-op. Matching peers see a rounded size
+in 5% steps from 50% to 125%. The existing player input padding and high
+unit flag bits carry presentation only. No raw poses, new message, save
+change, scale command, hitbox or map requirement. Native vehicle seats and
+competitive network modes keep their original size.
+
+Head Camera Height keeps the existing vr.standing_trim profile key in
+metres, -0.20 through +0.60, default 0. It does not set the avatar size.
+Settings > VR > HUD contains vr.readout_size (1 to 1.5, default 1.25),
+vr.waypoint_size (0.25 to 1, default 0.45) and vr.hud_distance (default
+1.5 metres, existing explicit values preserved). These are user preferences.
+Mode files must leave them under player control.
+
 ### Halo 1 local armor on Windows x64
 
 The optional `player_armor` object in `--spark-authoring 1` describes local

@@ -1109,6 +1109,25 @@ pixel32 real_alpha_intensity_to_pixel32(
 	return real_argb_color_to_pixel32(&color);
 }
 
+#ifdef HALO_OPENXR
+/* Top-corner panels are composite widgets. Scale the origin and the
+ * artwork together about the same corner, including meter overlays and
+ * digit advances. Keep the motion sensor, central sights and world marks
+ * on their existing coordinate systems. */
+static real vr_corner_readout(short corner, point2d *origin)
+{
+	if (corner != _hud_anchor_top_left && corner != _hud_anchor_top_right) return 1.f;
+	real scale = vr_render_readout_size();
+	if (scale == 1.f) return scale;
+	short x = (corner == _hud_anchor_top_right ? render.camera.window_bounds.x1 :
+		render.camera.window_bounds.x0) - render.camera.viewport_bounds.x0;
+	short y = render.camera.window_bounds.y0 - render.camera.viewport_bounds.y0;
+	origin->x = (short)(x + fast_ftol((origin->x - x) * scale));
+	origin->y = (short)(y + fast_ftol((origin->y - y) * scale));
+	return scale;
+}
+#endif
+
 void hud_calculate_point(
 	short local_player_index,
 	struct hud_absolute_placement_definition const *absolute_placement,
@@ -1675,6 +1694,11 @@ void hud_draw_static_element(
 						_hud_dont_scale_offset_bit),
 				0.0f,
 				&point);
+#ifdef HALO_OPENXR
+			real readout = vr_corner_readout(absolute_placement->corner, &point);
+			xy_scale.i *= readout;
+			xy_scale.j *= readout;
+#endif
 			hud_calculate_bitmap_bounds(
 				bitmap,
 				absolute_placement->corner,
@@ -1867,6 +1891,12 @@ static void hud_draw_bitmap_with_meter(
 	reticle_scale = is_crosshair_bitmap && absolute_placement->corner == _hud_anchor_center ?
 		render_fov_hud_reticle_scale(render.local_player_index) : 1.0f;
 #ifdef HALO_OPENXR
+	if (!is_crosshair_bitmap)
+	{
+		real readout = vr_corner_readout(absolute_placement->corner, &point);
+		xy_scale.i *= readout;
+		xy_scale.j *= readout;
+	}
 	if (is_crosshair_bitmap && !vr_render_reticle_place(&eye_offset, &reticle_scale))
 		return; /* port: behind/outside this eye; never invent a centered aim. */
 #endif
@@ -2321,6 +2351,11 @@ void hud_draw_numbers(
 				0.0f,
 				&origin);
 
+#ifdef HALO_OPENXR
+			real readout = vr_corner_readout(absolute_placement->corner, &origin);
+			scale *= readout;
+			digit_scale *= readout;
+#endif
 			/* port: MCC edge-center number alignment; native anchors keep their cases. */
 			if (!mcc_hud_anchor_number(absolute_placement->corner,
 				((digit_count-1.0f)*hud_number->screen_width+decimal_point_width)*scale,

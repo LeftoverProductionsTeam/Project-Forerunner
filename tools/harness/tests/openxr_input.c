@@ -207,6 +207,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  unsigned int melee_reference;int melee_hand,melee_fast_samples;BOOL melee_latched;
  float melee_world[3],melee_relative[3];
  boolean hud_drawing,hud_curved;
+ float readout_size;
  float hud_centre[2],hud_inverse_width,hud_bend,hud_disparity;
  real_point3d scope_hand,holster_center;
 } stereo;
@@ -358,6 +359,8 @@ enum {_game_connection_local=0,_game_connection_network_client,_game_connection_
 enum {_unit_grenade_throw_idle,_unit_grenade_throw_wind_up,_unit_grenade_throw_in_hand,_unit_grenade_throw_ending};
 static int connection;
 static int game_connection(void){return connection;}
+static int coop_active;
+static int network_coop_active(void){return coop_active;}
 static boolean reticle_target(long owner,long weapon,real depth){
  ray_calls++;return owner==42&&depth==0;
 }
@@ -394,6 +397,9 @@ static short objects_in_sphere(long classes,long types,struct location *location
 static struct item_datum *item_try_and_get(long id){return id==55?&loose:NULL;}
 static struct touch_definition *object_definition_get(long id){return &loose_definition;}
 static void item_accelerate(long id,real_vector3d *v,boolean explode){pushes+=id==55&&!explode?1:100;pushed=*v;}
+enum { _hud_anchor_top_left, _hud_anchor_top_right, _hud_anchor_center };
+static struct { struct { struct { short x0,y0,x1,y1; } window_bounds,viewport_bounds; } camera; } render;
+#define fast_ftol(x) ((int)roundf(x))
 #include "pose.inc"
 
 static void reset(void)
@@ -870,6 +876,39 @@ int main(int argc, char **argv)
   CHECK(!vr_openxr_face_actions(&input),"voice click reloaded");
   talk="off";click_maps[1]="off";
   CHECK(!vr_openxr_face_actions(&input),"off click leaked");
+  return 0;
+ }
+ if(!strcmp(case_name,"real-size")){
+  stereo.floor_space=input.floor_space=TRUE;
+  stereo.reference_serial=input.reference_serial;
+  input.focused=input.should_render=input.eye[0].valid=input.eye[1].valid=TRUE;
+  height_mode="real_size";
+  real_point3d feet={30.f,-25.f,5.f};
+  for(int pass=0; pass<2; ++pass){
+   float height=pass ? 1.68f : 1.04f;
+   input.eye[0].position[1]=input.eye[1].position[1]=height;
+   recenter(&input);
+   for(int frame=0;frame<65;++frame){input.sample_time+=10000000;sample_standing_height(42,&input);}
+   CHECK(stereo.height_locked,"no stable measurement");
+   real scale=vr_render_avatar_scale(42);
+   real_matrix4x3 nodes[3]={0};
+   for(int i=0;i<3;i++){nodes[i].position=feet;nodes[i].scale=1.f;}
+   nodes[1].position.z+=.62f;
+   nodes[2].position.x+=.30f;
+   avatar_scale_pose(nodes,3,feet,scale);
+   CHECK(distance3d(&nodes[0].position,&feet)==0,"feet moved");
+   CHECK(fabsf((nodes[1].position.z-feet.z)*METRES_PER_WORLD_UNIT-height)<.00001f,"visor mismatch");
+   CHECK(fabsf(nodes[1].position.z-feet.z-.62f-tracked_eye_lift(42))<.00001f,"head disagrees with pose");
+   CHECK(fabsf(nodes[2].position.x-feet.x-.30f*scale)<.00001f&&nodes[2].scale==scale,"posed socket lost");
+  }
+  render.camera.window_bounds.x1=800;
+  point2d left={40,20},right={760,20},centre={400,240};
+  stereo.readout_size=1.25f;
+  CHECK(vr_corner_readout(_hud_anchor_top_left,&left)==1.f&&left.x==40,"changed desktop HUD");
+  stereo.hud_drawing=TRUE;
+  CHECK(vr_corner_readout(_hud_anchor_top_left,&left)==1.25f&&left.x==50&&left.y==25,"ammo origin");
+  CHECK(vr_corner_readout(_hud_anchor_top_right,&right)==1.25f&&right.x==750&&right.y==25,"health origin");
+  CHECK(vr_corner_readout(_hud_anchor_center,&centre)==1.f&&centre.x==400,"sight moved");
   return 0;
  }
  if(!strcmp(case_name,"desk-height")||!strcmp(case_name,"menu-height")){
@@ -1500,12 +1539,17 @@ int main(int argc, char **argv)
    float half_width;
    CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(38.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
    CHECK((right-left)*854.f/(4.f*auto_scale)>tanf(30.f*(float)_pi/180.f),"auto HUD still too small");
+   float pixels[2][2], pitch=0.f;
+   waypoint_size(projection,854,480,.45f,pixels);
    for(int e=0;e<2;e++){
-    float m[4], x=e?150.f:172.f, y=43.f, aspect=e?.65f:1.3f;
-    CHECK(waypoint_fit(x,y,854,480,aspect,m),"no marker fit");
+    float m[4], x=e?150.f:172.f, y=43.f;
+    CHECK(waypoint_fit(x,y,854,480,pixels[e],m),"no marker fit");
     CHECK(fabsf((x-427-m[2])/m[0]-(x-427)/427)<.0001f&&
           fabsf((y-240-m[3])/m[1]-(y-240)/-240)<.0001f,"marker drifts off target");
-    CHECK(fabsf((427/m[0])/(-240/m[1])-aspect)<.0001f&&427/m[0]<=.551f&&-240/m[1]<=.551f,"marker stretched or oversized");
+    float px=(projection[e][1]-projection[e][0])/(2*m[0]),py=(projection[e][3]-projection[e][2])/(2*m[1]);
+    CHECK(fabsf(px-py)<.000001f&&427/m[0]<=.451f&&-240/m[1]<=.451f,"marker stretched or oversized");
+    CHECK(!e||fabsf(px-pitch)<.000001f,"eyes disagree on waypoint size");
+    pitch=px;
    }
    CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,35.f,transform),"explicit HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
@@ -2125,6 +2169,37 @@ int main(int argc, char **argv)
   standing_trim=.04f;
   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
   CHECK(fabsf(tracked_eye_lift(42)-.04f/METRES_PER_WORLD_UNIT)<.0001f,"standing trim ignored");
+  input.floor_space=TRUE;
+  for(int cm=-20;cm<=60;cm+=5){
+   standing_trim=cm*.01f;
+   float eye=tracked_eye_lift(42);
+   CHECK(fabsf(eye*METRES_PER_WORLD_UNIT-standing_trim)<.0001f,"head height adjustment ignored");
+   CHECK(fabsf((.62f+eye+controller_floor_delta(42,&input,0.f))*METRES_PER_WORLD_UNIT-1.6f)<.0001f,"hand floor shifted");
+   input.eye[0].position[1]=input.eye[1].position[1]=0;
+   CHECK(fabsf((.62f+tracked_eye_lift(42))*METRES_PER_WORLD_UNIT-1.6f)<.0001f,"head floor shifted");
+   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
+  }
+  height_mode="real_size";
+  standing_trim=0;
+  stereo.height_locked=TRUE;
+  stereo.origin[1]=1.04f;
+  input.eye[0].position[1]=input.eye[1].position[1]=1.04f;
+  CHECK(fabsf(vr_render_avatar_scale(42)*.62f*METRES_PER_WORLD_UNIT-1.04f)<.0001f,"room scale lost shorter player");
+  CHECK(fabsf((.62f+tracked_eye_lift(42))*METRES_PER_WORLD_UNIT-1.04f)<.0001f,"short player visor missed STAGE");
+  input.eye[0].position[1]=input.eye[1].position[1]=.70f;
+  standing_trim=.1f;
+  CHECK(fabsf(vr_render_avatar_scale(42)*.62f*METRES_PER_WORLD_UNIT-1.04f)<.0001f,"crouch/trim changed stature");
+  connection=_game_connection_network_client;
+  CHECK(vr_render_avatar_scale(42)==1.f,"competitive player scaled");
+  coop_active=1;
+  CHECK(vr_render_avatar_scale(42)<.60f,"co-op player not scaled");
+  coop_active=0;
+  connection=_game_connection_local;
+  height_mode="standing";
+  stereo.height_locked=FALSE;
+  stereo.origin[1]=input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
+  standing_trim=NAN;
+  CHECK(fabsf(tracked_eye_lift(42))<.0001f,"invalid trim leaked into camera");
   standing_trim=0;
   CHECK(fabsf(tracked_eye_lift(42))<.0001f,"standing eyes must reach the native visor");
   input.floor_space=TRUE;
@@ -2141,9 +2216,12 @@ int main(int argc, char **argv)
   CHECK(fabsf(.62f+tracked_eye_lift(42)+(0.f-.85f)/METRES_PER_WORLD_UNIT)<.0001f,"tracked floor at feet");
   height_mode="seated";
   CHECK(tracked_eye_lift(42)==0.f,"seated recenter");
+  standing_trim=.30f;
+  CHECK(fabsf(tracked_eye_lift(42)*METRES_PER_WORLD_UNIT-.30f)<.0001f,"seated height adjustment ignored");
   height_mode="standing";
   crouch_biped.object.parent_object_index=8;
   CHECK(tracked_eye_lift(42)==0.f,"seat height is native");
+  standing_trim=0;
   crouch_biped.object.parent_object_index=NONE;
   stereo.origin[1]=1.6f;
   input.eye[0].valid=input.eye[1].valid=TRUE;

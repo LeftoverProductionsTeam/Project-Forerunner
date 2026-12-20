@@ -134,6 +134,7 @@ void platform_log(char const *format, ...);
 #include "rasterizer/rasterizer_model_types.h"
 #include "game/game_engine.h"
 #include "network_coop.h"
+#include "units/bipeds.h"
 #include "halo_perf_log.h" /* port: console.perf_log */
 #include "stubbs_mode.h" /* port: port/linux/game/stubbs_mode.c */
 #include "stubbs_looks.h" /* port: port/linux/game/stubbs_looks.c */
@@ -630,6 +631,40 @@ void render_objects(
 #ifdef HALO_OPENXR
 #include "vr_render.h"
 #endif
+
+/* Apply one uniform transform about the biped's feet to the posed body
+ * and the weapon attached to it. Frame storage keeps queued draws stable.
+ * Never alter object scale, simulation nodes, seat sockets or hitboxes. */
+static void avatar_scale_pose(real_matrix4x3 *copy, long count, real_point3d feet, real scale)
+{
+	for (long i = 0; i < count; i++)
+	{
+		real_vector3d offset;
+		vector_from_points3d(&feet, &copy[i].position, &offset);
+		point_from_line3d(&feet, &offset, scale, &copy[i].position);
+		copy[i].scale *= scale;
+	}
+}
+
+static real_matrix4x3 const *avatar_nodes(long index, struct object_datum const *object,
+	real_matrix4x3 const *nodes)
+{
+	if (!nodes) return nodes;
+	long body = index;
+	if (object->object.type == _object_type_weapon) body = object->object.parent_object_index;
+	else if (object->object.type != _object_type_biped) return nodes;
+	struct biped_datum const *biped = body != NONE ? biped_try_and_get(body) : NULL;
+	if (!biped || biped->unit.player_index == NONE || biped->object.parent_object_index != NONE ||
+		TEST_FLAG(biped->object.damage_flags, _object_dead_bit)) return nodes;
+	real scale = network_coop_avatar_scale(biped->unit.player_index);
+	long count = object->object.node_matrices.size / (long)sizeof(*nodes);
+	if (scale == 1.f || count <= 0 || count > MAXIMUM_NODES_PER_MODEL) return nodes;
+	real_matrix4x3 *copy = rasterizer_memory_alloc(nodes, count * sizeof(*nodes));
+	if (!copy) return nodes;
+	real_point3d feet = biped->object.position;
+	avatar_scale_pose(copy, count, feet, scale);
+	return copy;
+}
 
 /* port: port/linux/game/first_person_legs.c */
 boolean first_person_legs_wanted(long object_index);
@@ -1157,9 +1192,9 @@ static void render_object_list(
 		down, nothing it carries */
 		boolean legs = !data->shadow && !render.camera.mirrored &&
 			object_is_first_person_camera(object_index) && first_person_legs_wanted(object_index);
+		real_matrix4x3 const *full_pose = avatar_nodes(object_index, object, object_get_node_matrices(object_index));
 		real_matrix4x3 const *node_matrices = legs ?
-			first_person_legs_node_matrices(object_index, object_get_node_matrices(object_index)) :
-			object_get_node_matrices(object_index);
+			first_person_legs_node_matrices(object_index, full_pose) : full_pose;
 		/* port: the function values the picture shows
 		(object_function_values_for_render), kept in the rasterizer's memory
 		for the frame: a modifier's group, a queued transparent part and a
@@ -1385,7 +1420,7 @@ static void render_object_list(
 					/* The leg pass flattens upper nodes. Use the intact skeleton for sockets only. */
 					if (!legs || only_slot != NONE)
 						render_stowed_weapons(data, unit, definition->object.model.index,
-							legs ? object_get_node_matrices(object_index) : node_matrices, only_slot,
+							legs ? full_pose : node_matrices, only_slot,
 							!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
 								&model_effect : NULL);
 				}

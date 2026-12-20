@@ -21,10 +21,12 @@ from harness.riding import engine, without_includes  # noqa: E402
 
 NETWORK = "port/linux/game/network_distributed.c"
 RIDING = "port/linux/game/vehicle_riding.c"
-CASES = ["deck-roundtrip", "deck-truncate", "deck-invalid-whole", "deck-zero-salt", "deck-not-finite",
+CASES = ["avatar-size", "deck-roundtrip", "deck-truncate", "deck-invalid-whole", "deck-zero-salt", "deck-not-finite",
          "deck-grammar", "deck-standing-verdict",
          "deck-cabin-bit"]
-NETWORK_FUNCTIONS = ("distributed_put", "distributed_take", "distributed_vector_pack", "distributed_vector_unpack",
+NETWORK_FUNCTIONS = ("distributed_avatar_pack", "distributed_avatar_unpack",
+                     "distributed_avatar_flags", "distributed_avatar_from_flags",
+                     "distributed_put", "distributed_take", "distributed_vector_pack", "distributed_vector_unpack",
                      "distributed_deck_put", "distributed_deck_take", "distributed_unit_state_write",
                      "distributed_unit_state_read")
 RIDING_FUNCTIONS = ("vehicle_riding_deck_vehicle_named", "vehicle_riding_deck_values_valid", "vehicle_riding_deck_valid",

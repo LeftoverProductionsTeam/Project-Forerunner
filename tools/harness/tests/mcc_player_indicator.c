@@ -71,6 +71,7 @@ static int network_distributed_remote_position(long player, short *bsp, real_poi
 }
 static short visible = NONE;
 static short structure_render_neighbor_bsp(short slot) { return slot ? visible : NONE; }
+static void hud_avatar_head(long player, long unit, real_point3d *head) {}
 #include "under_test.inc"
 
 static void check_family(int is_mcc, unsigned short flags, real expected)
