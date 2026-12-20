@@ -7729,7 +7729,9 @@ Network Setup > Recordings > Actor Poses (off by default) adds private
 model snapshots to Player View or detached Machinima takes. Discover
 camera_recording.actor_setting (network.record_actor_poses) and actor_record
 (22). The writer samples every three ticks when a camera is available and
-on a recorded region change. This increases recording size and reduces the
+on cuts, including missed renders, camera restarts and region changes.
+Playback respects tick spacing across missed renders. An explicit camera
+stop excludes the inactive interval. Extra poses increase size and reduce the
 duration that fits within the existing file and decode limits.
 
 Record 22 follows the corresponding camera tick and its optional BSP.

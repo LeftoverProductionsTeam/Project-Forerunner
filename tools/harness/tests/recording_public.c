@@ -19,7 +19,7 @@ types (records.inc) and the code (under_test.inc).
 #include "records.inc"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut; unsigned long tick; byte *actors; };
+struct recording_camera_sample { boolean cut, resumed; unsigned long tick; byte *actors; };
 static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames;
@@ -246,6 +246,26 @@ static void camera_recovery(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "camera-timing"))
+	{
+		review.count = 5;
+		review.samples[0].tick = 10;
+		review.samples[1].tick = 11;
+		review.samples[2].tick = 15;
+		review.samples[2].cut = TRUE;
+		review.samples[3].tick = 3015;
+		review.samples[3].resumed = review.samples[3].cut = TRUE;
+		review.samples[4].tick = 3016;
+		review_advance(2.0);
+		CHECK(review.frame == 1.25, "missed renders shortened time");
+		review_advance(2.0);
+		CHECK(review.frame == 1.75, "lost fractional time");
+		review_advance(2.5);
+		CHECK(review.frame == 3.5, "camera stop retained dead time");
+		review_advance(8.0);
+		CHECK(review.frame == 4.0, "ran past end");
+		return 0;
+	}
 	if (!strcmp(case_name, "actor-poses")) { actor_poses(); return 0; }
 	if (!strcmp(case_name, "camera-recovery")) { camera_recovery(); return 0; }
 	if (!strcmp(case_name, "flush-failure"))

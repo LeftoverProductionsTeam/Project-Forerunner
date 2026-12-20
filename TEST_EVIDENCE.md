@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Camera Review timing below simulation rate
+
+Windows x64 790e00b61354828431d848f6392bf5cf291f75519559671578e8eb0d38e9ddda
+on stock Blood Gulch, Vulkan 640x480, eight bots, capture cap 20 FPS.
+The local match produced 494 camera samples spanning ticks 1–742 at 30 Hz.
+At one frame per tick the old playback would cover 16.43 s instead of 24.70 s.
+Independent HREC decoding found poses at all 247 gaps and 248 snapshots
+containing 2,769 biped, 496 vehicle and 1,821 weapon samples.
+At a 30 FPS cap with bots disabled, the same private file opened with 494
+frames and 248 snapshots. The camera advanced from frame 1 to 21 at 1x in
+one second and to 62 at 2x in the next. Playback at 4x paused at 299,
+jumped to 494 and 1, resumed and returned to live gameplay. Sampled frames
+showed moving players. Both processes exited normally and the file hash
+was unchanged. Peak desktop VRAM delta was 333 MiB. The focused timing
+harness covered fractional steps and explicit camera stops. This did not
+exercise travel between regions or establish occupied vehicle fidelity.
+
+
 ## Private actor poses in Camera Review
 
 Win64 development build 9aec40b57c4bfc7687c438b69d93201b7f55d42c242b712c646baab68216e9d8

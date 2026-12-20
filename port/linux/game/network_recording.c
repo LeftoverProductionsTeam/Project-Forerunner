@@ -1968,8 +1968,17 @@ struct recording_camera_sample
 	real_vector3d up;
 	real fov;
 	short bsp;
-	boolean cut;
+	boolean cut, resumed;
 };
+
+static boolean camera_cut(struct recording_camera_sample const *last,
+	struct recording_camera_sample const *sample)
+{
+	return sample->tick - last->tick > 1 ||
+		distance_squared3d(&last->position, &sample->position) > 4.f ||
+		dot_product3d(&last->forward, &sample->forward) < 0.f ||
+		dot_product3d(&last->up, &sample->up) < 0.f;
+}
 
 struct recording_camera_review
 {
@@ -2027,17 +2036,14 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 		!valid_real_vector3d_axes2(&sample.forward, &sample.up) ||
 		!valid_real(sample.fov) || sample.fov <= 0.f || sample.fov >= _pi)
 		return FALSE;
-	sample.cut = review.cut;
+	sample.cut = sample.resumed = review.cut;
 	if (review.count)
 	{
 		struct recording_camera_sample const *last = &review.samples[review.count - 1];
 
 		if (sample.tick <= last->tick)
 			return FALSE;
-		sample.cut |= sample.tick - last->tick > 1 ||
-			distance_squared3d(&last->position, &sample.position) > 4.f ||
-			dot_product3d(&last->forward, &sample.forward) < 0.f ||
-			dot_product3d(&last->up, &sample.up) < 0.f;
+		sample.cut |= camera_cut(last, &sample);
 	}
 	if (review.count == review.capacity)
 	{
@@ -2411,6 +2417,28 @@ void network_recording_review_cut(int direction)
 	review.frame = index;
 }
 
+/* A camera record is a rendered view, not necessarily a simulation tick.
+ * Preserve elapsed game time across missed renders. Only explicit camera
+ * stops splice out time. Keep frame indices for single stepping and seeks. */
+static void review_advance(double ticks)
+{
+	while (ticks > 0.0 && review.frame < review.count - 1)
+	{
+		long i = (long)review.frame;
+		struct recording_camera_sample const *next = &review.samples[i + 1];
+		double duration = next->resumed ? 1.0 : (double)(next->tick - review.samples[i].tick);
+		double remaining = (i + 1 - review.frame) * duration;
+
+		if (ticks < remaining)
+		{
+			review.frame += ticks / duration;
+			break;
+		}
+		ticks -= remaining;
+		review.frame = i + 1;
+	}
+}
+
 void network_recording_review_update(real seconds, boolean toggle, int step, int speed, int seek)
 {
 	if (!review.count)
@@ -2429,7 +2457,7 @@ void network_recording_review_update(real seconds, boolean toggle, int step, int
 		review.frame = seek ? (seek < 0 ? 0.0 : review.count - 1) : floor(review.frame) + step;
 	}
 	else if (review.playing)
-		review.frame += PIN(seconds, 0.f, 0.1f) * review.rate * review_speeds[review.speed];
+		review_advance(PIN(seconds, 0.f, 0.1f) * review.rate * review_speeds[review.speed]);
 	review.frame = PIN(review.frame, 0.0, review.count - 1);
 	if (review.frame == review.count - 1)
 		review.playing = FALSE;
@@ -2669,6 +2697,19 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 	at = recording_begin(_record_camera, 4 + (active ? 10 * 4 : 0));
 	if (!at)
 		return;
+	if (active)
+	{
+		static struct recording_camera_sample last;
+		struct recording_camera_sample sample = { 0 };
+		sample.tick = recording.last_tick;
+		sample.position = view->position;
+		sample.forward = view->forward;
+		sample.up = view->up;
+		/* Playback cannot borrow a pose from before a camera cut. */
+		if (!recording.camera_open || camera_cut(&last, &sample))
+			recording.actor_tick = NONE;
+		last = sample;
+	}
 	recording.camera_tick = recording.last_tick;
 	recording.camera_open = active;
 	at = put_u32(at, (unsigned long)recording.camera_tick);

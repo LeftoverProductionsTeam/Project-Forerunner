@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ["actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
+CASES = ["camera-timing", "actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
 
 # a fault in public_records, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -42,7 +42,7 @@ def generated(fault=None):
             ("review.inc", enum_with(source, "ACTOR_HEADER_BYTES") + "\n" +
              "\n".join(function(source, name) for name in (
                  "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
-                 "review_actor_record", "review_actor_sample", "network_recording_review_has_actors", "review_read"))))
+                 "review_advance", "review_actor_record", "review_actor_sample", "network_recording_review_has_actors", "review_read"))))
 
 
 @pytest.mark.parametrize("case", CASES)
