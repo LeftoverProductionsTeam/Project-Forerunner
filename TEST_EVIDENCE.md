@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## Battle Creek cooperative Forge guest editing
+
+Windows x64 private build 33df68854e761578bae06a6f890eff3599cd89c432a37df5ee90ec1f22621a7b.
+Base 0b4e4fe3 refused guest copies of a stock plasma rifle. Private diagnostics
+identified two paths: overlapping object bounds and the unsupported scale check.
+Multiplayer uses the native loose-item tag scale on each peer. Treat that exact
+size as implicit on copy/save. Confirm scenery contact via the native physics
+test before treating broad bounds as occupied. 31 clone/placement cases passed.
+
+Two loopback clients, 640x480, 30 FPS cap, host permitted guest edits. Guest
+selected a stock Needler, placed a copy, selected it and set it to Fixed.
+Both logs showed 38 at (0.90,20.37,-0.19) tick 5610 then moved to
+(2.34,19.60,0.10) tick 6270. Host saved. Guest rotated the raised copy
+and removed it (host acknowledgments and visible removal). Host loaded
+the saved layout and both saw 39 at (2.34,19.60,0.10) tick 7620.
+Guest cycled restored Fixed to Phased, accepted by the host's observed-mode
+check. Both logged (2.35,19.60,-0.19) at 8130. 275 samples per client
+through tick 8250. Peak desktop VRAM delta 327 MiB. HMV 175 bytes SHA-256
+070c6992250643617f3e07efd44190480da70f9388fee49e053294ec8e0795eb.
+No WAN claim or post-fix plasma rifle run. Isolated session cleaned up.
+
 ## Forge pause menu on installed 0b4e4fe308
 
 Windows x64 Latest forerunner.exe and halo.exe SHA-256

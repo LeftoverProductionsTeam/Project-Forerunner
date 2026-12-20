@@ -234,6 +234,11 @@ static void object_activate(long index) { forge_activated=index; }
 /* Keep the existing allocation adapter, recording what native creation receives. */
 static long clone_object_new(struct object_placement_data const *p){clone_placement=*p;return object_new(p);}
 #define object_new clone_object_new
+static struct { struct { real scale; } item; } pickup_definition;
+#define item_definition_get(index) (&pickup_definition)
+static boolean scenery_contact=TRUE;
+static boolean collision_object_blocks_pill(long index,real_point3d const *center,real height,real radius)
+{ (void)index;(void)center;(void)height;(void)radius;return scenery_contact; }
 #include "clone.inc"
 #undef object_new
 
@@ -937,6 +942,20 @@ int main(int argc,char **argv) {
   v->object.variant_number=3;v->object.base_change_colors[0]=.25f;v->object.name_index=7;
   if(!strcmp(name,"local")){connection=0;coop=0;}
   if(!strcmp(name,"default")){coop=0;v->object.scale=0;}
+  if(!strcmp(name,"stock-item")||!strcmp(name,"custom-item")){
+   coop=0;v->object.type=_object_type_weapon;pickup_definition.item.scale=1.5f;
+   refused=!strcmp(name,"custom-item");
+   if(!refused)v->object.scale=1.5f;
+   CHECK(forge_layout_scale(v)==(refused?.5f:1.f),"wrong layout scale");
+  }
+  if(!strcmp(name,"scenery-contact")){
+   struct location loc={0};
+   placement_overlap=make(10,1);get(placement_overlap)->object.type=_object_type_scenery;
+   CHECK(forge_space_occupied(&loc,&v->object.position,.2f,NONE),"solid scenery ignored");
+   scenery_contact=FALSE;
+   CHECK(!forge_space_occupied(&loc,&v->object.position,.2f,NONE),"empty space blocked by scenery bounds");
+   return 0;
+  }
   if(!strcmp(name,"identity")){coop=0;v->object.scale=1;}
   if(!strcmp(name,"ordinary")){coop=0;refused=TRUE;}
   if(!strcmp(name,"xbox")){clone_xbox=TRUE;refused=TRUE;}

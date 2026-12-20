@@ -73,7 +73,7 @@ def generated(fault=None):
                 function(cheats, name) for name in (
                     'cheats_forge_reset', 'forge_has_remote_players', 'forge_placeable_object_get',
                     'forge_unit_aim_collision', 'forge_aim_collision', 'forge_target_from_hit', 'cheat_forge_target',
-                    'forge_copy_scale_supported', 'forge_create_copy', 'forge_clone_at_position',
+                    'forge_layout_scale', 'forge_copy_scale_supported', 'forge_create_copy', 'forge_clone_at_position',
                     'cheat_forge_clone', 'cheat_forge_clone_at',
                     'cheat_forge_pick', 'forge_space_occupied', 'forge_aim_placement', 'forge_place_copy', 'cheat_forge_place',
                     'forge_editable_children', 'forge_editable_copy_authorized', 'cheats_forge_keep_item', 'forge_editable_copy',
@@ -128,7 +128,7 @@ def test_initial_scripted_appearance():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['copy', 'local', 'default', 'identity', 'ordinary', 'xbox', 'bounds', 'client',
+@pytest.mark.parametrize('case', ['copy', 'local', 'default', 'identity', 'stock-item', 'custom-item', 'scenery-contact', 'ordinary', 'xbox', 'bounds', 'client',
                                  'permission', 'quota', 'scenery', 'attached', 'objective', 'allocation',
                                  'position', 'position-outside', 'position-nan', 'position-client'])
 def test_native_scaled_clone(case):

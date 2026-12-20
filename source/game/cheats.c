@@ -63,6 +63,7 @@ symbols in this file:
 #include "interface/hud_messaging.h"
 #include "interface/terminal.h"
 #include "items/items.h"
+#include "items/item_definitions.h"
 #include "items/weapon_definitions.h"
 #include "items/weapons.h" /* port: objective weapons are not Forge clones */
 #include "main/console.h"
@@ -624,6 +625,20 @@ long cheat_forge_target(void)
 	return forge_aim_collision(&hit, TRUE) ? forge_target_from_hit(&hit) : NONE;
 }
 
+/* Multiplayer applies the tag's loose-item scale on every peer in
+ * game_engine_update_weapons. Only an override needs scale replication
+ * or an explicit scale property in a saved layout. */
+static real forge_layout_scale(struct object_datum const *object)
+{
+	real scale = object->object.scale;
+	if ((object->object.type == _object_type_weapon || object->object.type == _object_type_equipment) &&
+		scale > 0.f && scale < 100.f && scale != 1.f &&
+		global_network_game_server_get() && !network_coop_active() &&
+		scale == item_definition_get(object->definition_index)->item.scale)
+		return 1.f;
+	return scale;
+}
+
 static boolean forge_copy_scale_supported(real scale)
 {
 	return !global_network_game_server_get() || scale == 0.f || scale == 1.f ||
@@ -687,7 +702,7 @@ static long forge_clone_at_position(
 	missed creation. Native zero means the unscaled model, as does one.
 	Ordinary multiplayer/Xbox has no scaled equivalent. Keep exactly
 	the receiving scale bounds; never create a differently sized replica. */
-	if (!forge_copy_scale_supported(object->object.scale))
+	if (!forge_copy_scale_supported(forge_layout_scale(object)))
 	{
 		console_warning("forge_clone needs supported native co-op for scaled network objects (scale >0 and <100; no Xbox)");
 		return NONE;
@@ -759,9 +774,16 @@ static boolean forge_space_occupied(struct location const *location, real_point3
 	for (index = 0; index < count; index++)
 	{
 		long object_index = blockers[index];
-		if (object_index != ignore_object_index &&
-			!TEST_FLAG(object_get(object_index)->object.flags, _object_forge_phased_bit))
-			return TRUE;
+		struct object_datum const *blocker = object_get(object_index);
+		if (object_index == ignore_object_index || TEST_FLAG(blocker->object.flags, _object_forge_phased_bit))
+			continue;
+		/* The broad phase includes the entire canopy of a tree. Use the
+		 * same native contact test as physics for static map scenery. */
+		if (blocker->object.type == _object_type_scenery &&
+			forge_copies[DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index)] != object_index &&
+			!collision_object_blocks_pill(object_index, center, 0.f, radius))
+			continue;
+		return TRUE;
 	}
 	/* A layout beyond the saved-object limit can fill this list. */
 	return count == NUMBEROF(blockers);
@@ -1921,7 +1943,7 @@ static boolean forge_layout_pose(long handle, struct object_datum const *object,
 	path = tag_get_name(object->definition_index);
 	if (!path || !path[0] || strlen(path) > 255 ||
 		strpbrk(path, "|\r\n") || tag_loaded(group, path) != object->definition_index ||
-		object->object.variant_number != 0 || !forge_copy_scale_supported(object->object.scale) ||
+		object->object.variant_number != 0 || !forge_copy_scale_supported(forge_layout_scale(object)) ||
 		(object->object.scale != 0.f && !(object->object.scale > 0.f && object->object.scale < 100.f)) ||
 		(group == 'scen' && !campaign && forge_has_remote_players()) ||
 		(group == 'weap' && weapon_is_flag(handle)) ||
@@ -1983,7 +2005,7 @@ static boolean forge_sidecar_capture(char *text, char const *base, char const *r
 			return FALSE;
 		/* Keep the upstream OBJECT row readable. Older editors ignore the
 		 * optional property and place these objects at their default scale. */
-		if (object->object.scale != 0.f && object->object.scale != 1.f)
+		if (object->object.scale != 0.f && forge_layout_scale(object) != 1.f)
 			snprintf(scale_row, sizeof(scale_row), "%s%.9g\r\n", forge_object_scale, object->object.scale);
 		written = snprintf(text + *size, FORGE_SIDECAR_BYTES - *size,
 			"OBJECT|%lu|0|0|%.6f|%.6f|%.6f|%.6f|%.6f|%.6f|%d|%s\r\n%s", group,
@@ -2160,7 +2182,7 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 		if (!object)
 			continue;
 		if (layout->record_count >= FORGE_SIDECAR_OBJECTS ||
-			(object->object.scale != 0.f && object->object.scale != 1.f) ||
+			(object->object.scale != 0.f && forge_layout_scale(object) != 1.f) ||
 			!forge_layout_pose(handle, object, campaign, &group, &path, &angles) ||
 			!forge_file_path_valid(path, (int)strlen(path)))
 			return FALSE;
