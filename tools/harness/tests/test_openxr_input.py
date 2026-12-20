@@ -70,7 +70,7 @@ def generated(fault=None):
     geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
     net = read('port/linux/game/network_distributed.c')
     geometry += '\n'.join(function(net, name) for name in
-        ['distributed_vr_input', 'network_vr_manual_reload', 'network_vr_pair_take_trigger', 'network_vr_pair_reload', 'network_vr_pair_reload_visible']) + '\n'
+        ['distributed_vr_input', 'network_vr_primary_pose', 'network_vr_manual_reload', 'network_vr_pair_take_trigger', 'network_vr_pair_reload', 'network_vr_pair_reload_visible']) + '\n'
     geometry += '\n'.join(function(render, name) for name in
         ['reticle_projection_range', 'reticle_distance_scale', 'vr_render_reticle_place', 'vr_render_reticle_color', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'waypoint_size', 'waypoint_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction',
@@ -81,7 +81,10 @@ def generated(fault=None):
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_stowed', 'vr_render_equipment', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'controller_touch_sweep', 'vr_render_player_touch', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
-    geometry += "\n" + function(render, "vr_render_sample") + "\n" + function(render, "avatar_joint") + "\n" + function(render, "vr_render_other_hand") + "\n" + function(render, "vr_render_muzzle") + "\n" + function(render, "tracked_origin_clear") + "\n" + function(render, "vr_render_primary_ray") + "\n" + function(render, "vr_render_mount_sidearm") + "\n" + function(render, "sidearm_tip") + "\n" + function(render, "vr_render_pair_ray") + "\n" + function(render, "vr_render_remote_touch")
+    geometry += "\n" + "\n".join(function(render, name) for name in (
+        'vr_render_mount_weapon', 'mounted_weapon_tip', 'tracked_muzzle_current', 'primary_grip_sample',
+        'vr_render_sample', 'avatar_joint', 'vr_render_other_hand', 'vr_render_muzzle', 'tracked_origin_clear',
+        'vr_render_primary_ray', 'vr_render_pair_ray', 'vr_render_remote_touch'))
     geometry += "\n" + function(read("source/render/render_objects.c"), "avatar_scale_pose")
     geometry += "\n" + function(render, "vr_render_readout_size")
     hud = read("source/interface/hud.c")
@@ -239,6 +242,12 @@ def test_vehicle_visor():
 
 def test_tracked_leg_alignment():
     status, output = run(build('openxr_input', generated()), 'leg-fit')
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('hand', ['left', 'right'])
+def test_coop_primary_muzzle(hand):
+    status, output = run(build('openxr_input', generated()), 'coop-muzzle-' + hand)
     assert status == 0, output
 
 

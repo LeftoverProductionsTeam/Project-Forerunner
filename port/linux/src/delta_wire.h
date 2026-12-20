@@ -985,6 +985,8 @@ struct delta_wire_host_rules
 	/* DELTA_WIRE_HOST_TEAM_CHANGE_*, and its margin (balanced's) */
 	unsigned char team_change;
 	unsigned char team_change_margin;
+	/* Optional VRM1 tag in the four previously zero HOST_RULES bytes. */
+	unsigned char vr_muzzle;
 };
 
 /* voice (VOICE_UP, VOICE_DOWN, VOICE_CONFIG); the Opus packet itself is

@@ -1523,6 +1523,8 @@ int delta_wire_read_host_rules(const unsigned char *payload, int size, struct de
 	rules->flags = (unsigned char)(payload[1] & DELTA_WIRE_HOST_KNOWN_FLAGS);
 	rules->team_change = payload[2];
 	rules->team_change_margin = payload[3];
+	rules->vr_muzzle = (rules->flags & DELTA_WIRE_HOST_VR_POSE) &&
+		read_u32(payload + 4) == 0x314D5256u; /* VRM1 */
 	if (!host_rules_valid(rules))
 	{
 		clear(rules, (int)sizeof(*rules));
@@ -1542,6 +1544,8 @@ int delta_wire_write_host_rules(unsigned char *data, delta_u32 session, const st
 	payload[1] = rules->flags;
 	payload[2] = rules->team_change;
 	payload[3] = rules->team_change_margin;
+	if (rules->vr_muzzle && (rules->flags & DELTA_WIRE_HOST_VR_POSE))
+		write_u32(payload + 4, 0x314D5256u);
 	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_host_rules, DELTA_WIRE_HOST_RULES_SIZE, session);
 	return DELTA_WIRE_HEADER_SIZE + DELTA_WIRE_HOST_RULES_SIZE;
 }

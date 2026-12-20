@@ -69,7 +69,7 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 void vr_render_shot(long player, long weapon);
 void vr_render_hit(short local, real amount);
 boolean vr_render_pair_input(short local, long unit_index, short selected, boolean permitted, boolean swap, unsigned long *flags);
-void vr_render_mount_sidearm(struct model const *model, real_matrix4x3 const *grip, real_matrix4x3 *nodes);
+void vr_render_mount_weapon(struct model const *model, real_matrix4x3 const *grip, real_matrix4x3 *nodes);
 void vr_render_muzzle(long weapon, real_point3d const *point);
 boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim);
@@ -98,7 +98,7 @@ struct vr_player_pose
 	signed char forward[3][3], up[3][3];
 	byte slot, flags, trigger, reserved;
 };
-enum { VR_MAGAZINE_TRACKING_TICKS = 3 };
+enum { VR_MAGAZINE_TRACKING_TICKS = 3, VR_MUZZLE_SAMPLE = 1, VR_AIM_TRACKING_TICKS = 3 };
 enum { VR_LEFT = 1, VR_STOWED = 2, VR_DROP = 4, VR_RELOAD = 8, VR_OPEN_LEFT = 16, VR_OPEN_RIGHT = 32, VR_MANUAL = 64, VR_SHOT = 128 };
 void vr_render_remote_touch(struct vr_player_pose const *previous, struct vr_player_pose const *current);
 boolean vr_render_sample(long unit, struct vr_player_pose *pose);
@@ -112,6 +112,7 @@ void vr_render_pair_feedback(long unit, long weapon, int hand, long loaded);
 boolean vr_render_other_hand(struct vr_player_pose const *p, long weapon, real_point3d feet,
 	real body_scale, real_matrix4x3 *out);
 struct vr_player_pose const *network_vr_pose(long unit);
+struct vr_player_pose const *network_vr_primary_pose(long unit, long weapon);
 void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
 	real_matrix4x3 *nodes, long count, real_point3d feet, boolean weapon);
 boolean vr_render_equipment(short local, long unit, boolean permitted, boolean swap);

@@ -122,7 +122,7 @@ typedef struct {real i,j;} real_vector2d;
 typedef struct {real x,y;} real_point2d;
 struct render_frustum {real shift;};
 struct render_camera {real_point3d position;real_vector3d forward,up;struct {short x0,y0,x1,y1;} window_bounds;};
-struct unit_datum {struct {long parent_object_index,damage_flags; real_point3d position;} object;struct {long player_index;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
+struct unit_datum {struct {long parent_object_index,damage_flags; real_point3d position;} object;struct {long player_index;real_vector3d aiming_vector;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;};
 struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
 struct weapon_magazine {short state,rounds_total,rounds_loaded,state_timer;};
@@ -185,7 +185,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
 	long muzzle_unit, muzzle_weapon, muzzle_tick;
 	unsigned int muzzle_reference;
 	int muzzle_hand;
-	real_vector3d muzzle_offset, muzzle_aim;
+	real_vector3d muzzle_offset, muzzle_aim, muzzle_up;
 	boolean support_sidearm;
 	real support_weight;real_vector3d support_line;
  BOOL support_grip_valid;long support_grip_weapon,support_grip_unit,support_grip_tick;
@@ -391,6 +391,17 @@ static struct { struct vr_player_pose pose; long received,reload_unit,reload_wea
 #define sample_pose distributed_vr[0].pose
 static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
 static int host_rules_vr_pose(void){return 0;}
+static int muzzle_rules,guest_owner=1,guest_pending,guest_region=7,region_ready=1;
+static int host_rules_vr_muzzle(void){return muzzle_rules;}
+static long distributed_player_machine(int slot){return slot==0?1:NONE;}
+static int distributed_machine_has_player(long machine,int slot){return machine==1&&slot==0&&guest_owner;}
+static int delta_peer_game_accepts_vr_pose(int machine){return machine==1&&muzzle_rules;}
+static int delta_peer_game_machine_pending(int machine){return guest_pending;}
+static int distributed_machine_clock_fast(long machine){return 0;}
+static int network_regional_independent_bsp_ready(void){return 1;}
+static int distributed_machine_replication_bsp_acknowledged(long machine){return region_ready;}
+static int distributed_machine_replication_bsp_matches(long machine,short bsp){return guest_region==bsp;}
+static short global_structure_bsp_index_get(void){return 7;}
 static int manual_host;
 static int host_rules_vr_manual(void){return manual_host;}
 static int host_rules_vr_touch(void){return world_enabled;}
@@ -1064,6 +1075,56 @@ int main(int argc, char **argv)
  if(!strncmp(case_name,"walk-",5)) return check_walking_direction(case_name+5);
  if(!strcmp(case_name,"pose-support-right")) return check_support_pose(1);
  if(!strcmp(case_name,"pose-support-left")) return check_support_pose(0);
+ if(!strncmp(case_name,"coop-muzzle-",12)){
+  int hand=!strcmp(case_name+12,"right");
+  dominant=hand?"right":"left";
+  real_point3d tip={.22f,hand?-.08f:.08f,.12f},start={0};
+  real_vector3d aim={0};
+  connection=_game_connection_network_client;coop_active=reload_enabled=TRUE;
+  unit.object.parent_object_index=NONE;unit.unit.current_weapon_index=0;unit.unit.player_index=2;
+  unit.unit.weapon_object_indices[0]=88;unit.unit.aiming_vector=(real_vector3d){1,0,0};
+  stereo.reference_serial=input.reference_serial;
+  stereo.aim_unit=42;stereo.eye=0;stereo.aim_synced=stereo.origin_valid=TRUE;stereo.aim_hand=hand;
+  stereo.yaw_cos=1.f;
+  stereo.weapon_camera_valid=stereo.weapon_tracking_required=TRUE;
+  stereo.weapon_camera.forward=unit.unit.aiming_vector;stereo.weapon_camera.up=(real_vector3d){0,0,1};
+  input.eye[0].valid=input.eye[1].valid=TRUE;
+  input.eye[0].orientation[3]=input.eye[1].orientation[3]=1;
+  for(int j=0;j<2;j++){
+   input.hand[j].aim.valid=input.hand[j].grip.valid=TRUE;
+   input.hand[j].aim.orientation[3]=input.hand[j].grip.orientation[3]=1;
+  }
+  barrel_count=1;test_avatar_scale=.8f;
+  vr_render_muzzle(88,&tip);
+  CHECK(vr_render_sample(42,&sample_pose)&&!sample_pose.reserved,"legacy host got muzzle");
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"legacy prediction changed");
+  muzzle_rules=TRUE;
+  CHECK(vr_render_sample(42,&sample_pose)&&sample_pose.reserved==VR_MUZZLE_SAMPLE,"guest did not publish grip");
+  CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.0001f,"guest sight missed tip");
+  connection=_game_connection_network_server;stereo.muzzle_valid=FALSE;
+  distributed_vr[0].received=now;
+  unit.object.position.x=.015f;tip.x+=.015f;
+  CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.002f&&aim.i>.99f,"host reconstructed wrong barrel");
+  blocked=TRUE;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim)&&global_current_collision_user_depth==0,"host fired through cover");
+  blocked=FALSE;guest_region=3;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"cross-region grip");guest_region=7;region_ready=0;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"unacknowledged region");region_ready=1;guest_owner=0;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"lost owner");guest_owner=1;guest_pending=1;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"pending machine");guest_pending=0;
+  unit.unit.aiming_vector.i=-1;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"divergent aim");unit.unit.aiming_vector.i=1;
+  sample_pose.flags|=VR_STOWED;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"stowed gun");sample_pose.flags&=~VR_STOWED;
+  sample_pose.weapon=89;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"swapped gun");sample_pose.weapon=88;
+  sample_pose.reserved=0;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"visual pose authorized shot");sample_pose.reserved=VR_MUZZLE_SAMPLE;
+  coop_active=FALSE;
+  CHECK(!vr_render_primary_ray(88,42,&start,&aim),"competitive reach");coop_active=TRUE;
+  now+=2;CHECK(!vr_render_primary_ray(88,42,&start,&aim),"stale input");
+  return 0;
+ }
  if(!strcmp(case_name,"tracked-muzzle")) {
   real_point3d tip={.24f,.04f,.1f},start={0};
   real_vector3d aim={0};

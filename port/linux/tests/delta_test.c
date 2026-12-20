@@ -1478,6 +1478,19 @@ static void test_wire_host_rules(void)
 	rules.team_change = 0;
 	rules.flags = DELTA_WIRE_HOST_VR_MANUAL;
 	CHECK(delta_wire_write_host_rules(data, 1, &rules));
+	rules.vr_muzzle = 1;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size);
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) && !read.vr_muzzle);
+	rules.flags |= DELTA_WIRE_HOST_VR_POSE;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size);
+	CHECK(!memcmp(data + DELTA_WIRE_HEADER_SIZE + 4, "VRM1", 4));
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) && read.vr_muzzle);
+	data[DELTA_WIRE_HEADER_SIZE + 7]++;
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) &&
+		!read.vr_muzzle && read.flags == rules.flags);
+	rules.vr_muzzle = 0;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size);
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) && !read.vr_muzzle);
 }
 
 /* the host's number (HOST_NUMBER): written and read, little-endian; 0 and
@@ -1577,12 +1590,26 @@ static void test_host_rules(void)
 	frame(now, 3, joined, 1);
 	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) == generation + 1 && !heard.flags &&
 		heard.team_change == DELTA_WIRE_HOST_TEAM_CHANGE_ALLOW);
+	/* VRM1 requires host rules. Older clients receive no pose extension. */
+	now += 300;
+	rules.flags = DELTA_WIRE_HOST_VR_POSE;
+	rules.vr_muzzle = 1;
+	delta_peer_set_host_rules(&nodes[0].peer, &rules);
+	frame(now, 3, joined, 1);
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && heard.vr_muzzle);
+	CHECK(!delta_peer_host_rules(&nodes[2].peer, NULL));
 	/* a client that left forgets them */
 	node_start(1, 0x0300007F, 40001, HOST_RULES_BIT, _delta_platform_pc_linux, 0, 0);
 	CHECK(!delta_peer_host_rules(&nodes[1].peer, NULL));
 	for (step = 0; step < 4; step++, now += 300)
 		frame(now, 3, joined, 1);
-	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && heard.team_change == DELTA_WIRE_HOST_TEAM_CHANGE_ALLOW);
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && heard.team_change == DELTA_WIRE_HOST_TEAM_CHANGE_ALLOW &&
+		heard.vr_muzzle);
+	now += 300;
+	rules.vr_muzzle = 0;
+	delta_peer_set_host_rules(&nodes[0].peer, &rules);
+	frame(now, 3, joined, 1);
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && !heard.vr_muzzle && heard.flags == DELTA_WIRE_HOST_VR_POSE);
 	delta_peer_set_host_rules(&nodes[0].peer, NULL);
 }
 

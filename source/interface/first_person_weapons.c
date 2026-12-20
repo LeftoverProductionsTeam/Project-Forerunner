@@ -813,7 +813,7 @@ void first_person_weapon_draw(
 							struct model *model = model_definition_get(model_index);
 							if (model->nodes.count > 0 && model->nodes.count <= NUMBEROF(model_node_matrices))
 							{
-								vr_render_mount_sidearm(model, &grip, model_node_matrices);
+								vr_render_mount_weapon(model, &grip, model_node_matrices);
 								/* Only the primary viewmodel and hands are reflected. */
 								vr_render_weapon_draw_end();
 								boolean lone_sidearm = vr_render_stowed(unit_index);

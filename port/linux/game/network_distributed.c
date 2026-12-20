@@ -2306,7 +2306,7 @@ static struct
 
 #ifdef HALO_OPENXR
 /* Full datum plus sender tick identifies one lifetime of a biped.
- * Only the optional co-op item sweep reads palm offsets in simulation. */
+ * Simulation uses separately validated, fresh co-op input only. */
 boolean distributed_machine_clock_fast(long machine_index);
 extern int delta_peer_game_accepts_vr_pose(int machine);
 static struct
@@ -2340,6 +2340,25 @@ static struct vr_player_pose *distributed_vr_input(long unit)
 	if (!p || (unsigned long)game_time_get() - (unsigned long)distributed_vr[p->slot].received > 1)
 		return NULL;
 	return &distributed_vr[p->slot].pose;
+}
+
+/* A pose cannot create a trigger edge. Only the native firing path reads
+ * this hand transform, and only from the current owner in this region. */
+struct vr_player_pose const *network_vr_primary_pose(long unit, long weapon)
+{
+	if (game_connection() != _game_connection_network_server || !network_coop_active()) return NULL;
+	struct vr_player_pose const *p = distributed_vr_input(unit);
+	if (!p || p->reserved != VR_MUZZLE_SAMPLE || p->unit != unit || p->weapon != weapon ||
+		(p->flags & (VR_DROP | VR_SHOT | VR_STOWED | ((p->flags & VR_LEFT) ? VR_OPEN_LEFT : VR_OPEN_RIGHT))))
+		return NULL;
+	long machine = distributed_player_machine(p->slot);
+	if (machine == NONE || !distributed_machine_has_player(machine, p->slot) ||
+		!delta_peer_game_accepts_vr_pose(machine) || delta_peer_game_machine_pending((int)machine) ||
+		distributed_machine_clock_fast(machine)) return NULL;
+	if (network_regional_independent_bsp_ready() &&
+		(!distributed_machine_replication_bsp_acknowledged(machine) ||
+		 !distributed_machine_replication_bsp_matches(machine, global_structure_bsp_index_get()))) return NULL;
+	return p;
 }
 
 real network_vr_pair_take_trigger(long unit)
@@ -2429,7 +2448,9 @@ boolean network_vr_pair_reload_visible(long unit, long weapon)
 static void distributed_vr_receive(long machine, long tick, struct vr_player_pose const *pose)
 {
 	int slot = pose->slot;
-	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE || pose->reserved) return;
+	if (slot >= MAXIMUM_TRACKED_PLAYERS || pose->unit == NONE) return;
+	if (pose->reserved && (pose->reserved != VR_MUZZLE_SAMPLE || machine == NONE ||
+		!network_coop_active() || (pose->flags & (VR_SHOT | VR_DROP | VR_STOWED)))) return;
 	if (pose->flags & VR_SHOT)
 	{
 		/* Host to owner only. This is neither a pose nor an input sample. */
@@ -2502,6 +2523,10 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 		distributed_vr[slot].pose.sidearm == pose->sidearm && distributed_vr_input(pose->unit) &&
 		(distributed_vr[slot].pose.flags & VR_RELOAD);
 	distributed_vr[slot].pose = *pose;
+	/* A late packet may still animate the guest but cannot redirect a
+	 * newly arrived native shot after the regular control grace period. */
+	if (machine != NONE && (unsigned long)game_time_get() - (unsigned long)pose->sample > VR_AIM_TRACKING_TICKS)
+		distributed_vr[slot].pose.reserved = 0;
 	if (!network_coop_active() || !host_rules_vr_pair())
 		distributed_vr[slot].pose.sidearm = NONE;
 	else if (pending) distributed_vr[slot].pose.flags |= VR_RELOAD;
@@ -5380,6 +5405,7 @@ static void distributed_host_plan_players(
 				m.pose = distributed_vr[player_index].pose;
 				m.pose.trigger = 0;
 				m.pose.flags &= VR_STOWED | VR_LEFT;
+				m.pose.reserved = 0; /* Forward visual poses to legacy receivers. */
 				distributed_send_to_machine(machine_index, &m, _distributed_message_vr_pose, 1, (word)sizeof(m));
 			}
 #endif

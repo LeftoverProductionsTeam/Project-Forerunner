@@ -129,7 +129,7 @@ static struct
 	long muzzle_unit, muzzle_weapon, muzzle_tick;
 	unsigned int muzzle_reference;
 	int muzzle_hand;
-	real_vector3d muzzle_offset, muzzle_aim;
+	real_vector3d muzzle_offset, muzzle_aim, muzzle_up;
 	boolean support_sidearm;
 	real support_weight;
 	real_vector3d support_line;
@@ -2959,6 +2959,63 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 	return TRUE;
 }
 
+/* The world model may have a rotated and translated bind root. Use
+ * the same transforms for the rendered gun and authoritative shot. */
+void vr_render_mount_weapon(struct model const *model, real_matrix4x3 const *grip, real_matrix4x3 *nodes)
+{
+	real_matrix4x3 inverse, mount;
+	model_get_node_matrices(model, nodes, NULL, NULL, NULL);
+	matrix4x3_inverse(&nodes[0], &inverse);
+	matrix4x3_multiply(grip, &inverse, &mount);
+	for (short node = 0; node < model->nodes.count; ++node)
+		matrix4x3_multiply(&mount, &nodes[node], &nodes[node]);
+}
+
+static boolean mounted_weapon_tip(long weapon, real_matrix4x3 const *grip, real_point3d *tip)
+{
+	long model_index = weapon_definition_get(weapon_get(weapon)->definition_index)->object.model.index;
+	if (model_index == NONE) return FALSE;
+	struct model const *model = model_definition_get(model_index);
+	real_matrix4x3 nodes[MAXIMUM_NODES_PER_MODEL];
+	struct object_marker markers[2];
+	if (!model || model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes)) return FALSE;
+	vr_render_mount_weapon(model, grip, nodes);
+	if (model_get_marker_by_name(model_index, "primary trigger", NULL, NULL,
+		(short)model->nodes.count, nodes, FALSE, markers, NUMBEROF(markers)) != 1) return FALSE;
+	*tip = markers[0].matrix.position;
+	return TRUE;
+}
+
+static boolean tracked_muzzle_current(long weapon, long unit)
+{
+	return stereo.muzzle_valid && unit == stereo.muzzle_unit && weapon == stereo.muzzle_weapon &&
+		stereo.aim_synced && stereo.aim_unit == unit && stereo.aim_hand == stereo.muzzle_hand &&
+		stereo.reference_serial == stereo.muzzle_reference && stereo.weapon_camera_valid &&
+		stereo.weapon_tracking_required && !stereo.cinematic && !vr_render_stowed(unit) &&
+		(game_connection() != _game_connection_network_client || (network_coop_active() && host_rules_vr_muzzle())) &&
+		(unsigned long)game_time_get() - (unsigned long)stereo.muzzle_tick <= 2;
+}
+
+/* Fit the world-model grip to the actual animated viewmodel muzzle.
+ * Send a grip, never a proposed hit or projectile position. The host
+ * independently resolves the same marker on its own weapon. */
+static boolean primary_grip_sample(struct unit_datum const *unit, long weapon,
+	real_point3d *position, real_vector3d *forward, real_vector3d *up)
+{
+	real_matrix4x3 grip;
+	real_point3d tip, muzzle;
+	real_vector3d adjustment;
+	matrix4x3_from_point_and_vectors(&grip, position, &stereo.muzzle_aim, &stereo.muzzle_up);
+	grip.scale = network_coop_avatar_scale(unit->unit.player_index);
+	if (!mounted_weapon_tip(weapon, &grip, &tip)) return FALSE;
+	point_from_line3d(&unit->object.position, &stereo.muzzle_offset, 1.f, &muzzle);
+	vector_from_points3d(&tip, &muzzle, &adjustment);
+	point_from_line3d(position, &adjustment, 1.f, position);
+	*forward = grip.forward;
+	*up = grip.up;
+	return TRUE;
+}
+
 /* Same axes and metre conversion as the native local rig. Only the three
  * biped-relative transforms leave the machine, never the playspace origin. */
 boolean vr_render_sample(long index, struct vr_player_pose *pose)
@@ -2975,6 +3032,7 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 	pose->weapon = unit_inventory_get_weapon(index, unit->unit.current_weapon_index);
 	pose->sidearm = NONE;
 	pose->trigger = 0;
+	pose->reserved = 0;
 	pose->flags = (main ? 0 : VR_LEFT) | (vr_render_stowed(index) ? VR_STOWED : 0);
 	if (game_connection() == _game_connection_network_client && !(pose->flags & VR_STOWED) &&
 		vr_render_defer_auto_reload(pose->weapon))
@@ -3053,6 +3111,11 @@ boolean vr_render_sample(long index, struct vr_player_pose *pose)
 			controller_hand_axes(&frame.hand[hand], hand, hand == main ? pose->weapon != NONE && !(pose->flags & VR_STOWED) : pose->sidearm != NONE,
 				&body, &left, &f, &u);
 		}
+		if (hand == main && game_connection() == _game_connection_network_client &&
+			pose->weapon != NONE && frame.hand[hand].aim.valid &&
+			tracked_muzzle_current(pose->weapon, index) &&
+			primary_grip_sample(unit, pose->weapon, &p, &f, &u))
+			pose->reserved = VR_MUZZLE_SAMPLE;
 		vector_from_points3d(&unit->object.position, &p, &d);
 		if (!valid_real_vector3d(&d) || magnitude_squared3d(&d) > 2.25f ||
 			!valid_real_vector3d(&f) || !valid_real_vector3d(&u) || normalize3d(&f) <= .001f) return FALSE;
@@ -3092,7 +3155,7 @@ void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
 	struct model const *model = model_definition_get(model_index);
 	if (!model || model->nodes.count != count) return;
 	real_matrix4x3 rest[MAXIMUM_NODES_PER_MODEL];
-	model_get_node_matrices(model, rest, NULL, NULL, NULL);
+	if (!weapon) model_get_node_matrices(model, rest, NULL, NULL, NULL);
 	real_matrix4x3 view = avatar_joint(pose, 0, feet);
 	int main = pose->flags & VR_LEFT ? 1 : 2;
 	for (int j = 0; j < 3; ++j)
@@ -3103,7 +3166,8 @@ void vr_render_avatar(struct vr_player_pose const *pose, long model_index,
 		if (!VALID_INDEX(node, count)) continue;
 		real_matrix4x3 grip = avatar_joint(pose, j, feet), target, inverse, move;
 		real_point3d old = nodes[node].position;
-		matrix4x3_multiply(&grip, &rest[node], &target);
+		if (weapon) target = grip;
+		else matrix4x3_multiply(&grip, &rest[node], &target);
 		target.position = grip.position;
 		target.scale = nodes[node].scale;
 		if (!weapon && !j)
@@ -3254,6 +3318,7 @@ void vr_render_muzzle(long weapon, real_point3d const *point)
 		stereo.aim_unit == NONE || vr_render_stowed(stereo.aim_unit)) return;
 	vector_from_points3d(&unit_get(stereo.aim_unit)->object.position, point, &stereo.muzzle_offset);
 	stereo.muzzle_aim = stereo.weapon_camera.forward;
+	stereo.muzzle_up = stereo.weapon_camera.up;
 	stereo.muzzle_unit = stereo.aim_unit;
 	stereo.muzzle_weapon = weapon;
 	stereo.muzzle_reference = stereo.reference_serial;
@@ -3279,50 +3344,42 @@ static boolean tracked_origin_clear(long unit, real_point3d const *eye, real_poi
 
 boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
 {
-	if (!stereo.muzzle_valid || unit == NONE || unit != stereo.muzzle_unit || weapon != stereo.muzzle_weapon ||
-		!stereo.aim_synced || stereo.aim_unit != unit || stereo.aim_hand != stereo.muzzle_hand ||
-		stereo.reference_serial != stereo.muzzle_reference || !stereo.weapon_camera_valid ||
-		!stereo.weapon_tracking_required || stereo.cinematic || vr_render_stowed(unit) ||
-		game_connection() == _game_connection_network_client ||
-		(unsigned long)game_time_get() - (unsigned long)stereo.muzzle_tick > 2) return FALSE;
+	if (unit == NONE || weapon == NONE) return FALSE;
+	boolean coop_host = game_connection() == _game_connection_network_server && network_coop_active();
+	if (!coop_host && !tracked_muzzle_current(weapon, unit)) return FALSE;
 	struct unit_datum const *owner = unit_get(unit);
 	short slot = owner->unit.current_weapon_index;
 	if (owner->object.parent_object_index != NONE || TEST_FLAG(owner->object.damage_flags, _object_dead_bit) ||
 		!VALID_INDEX(slot, MAXIMUM_WEAPONS_PER_UNIT) || owner->unit.weapon_object_indices[slot] != weapon) return FALSE;
+
 	real_point3d muzzle, eye;
-	point_from_line3d(&owner->object.position, &stereo.muzzle_offset, 1.f, &muzzle);
-	unit_get_camera_position(unit, &eye);
-	/* Allow arm plus barrel length, but never spawn beyond cover. */
+	real_vector3d axis;
+	if (coop_host && owner->unit.player_index != local_player_get_player_index(0))
+	{
+		struct vr_player_pose const *pose = network_vr_primary_pose(unit, weapon);
+		if (!pose) return FALSE;
+		real_matrix4x3 grip = avatar_joint(pose, pose->flags & VR_LEFT ? 1 : 2, owner->object.position);
+		/* This sample positions a shot already authorized by native input.
+		 * Reject divergent axes (including pre-turn samples). Allow for
+		 * the eye/hand convergence cone used by vr_render_player_aim. */
+		if (!(dot_product3d(&grip.forward, &owner->unit.aiming_vector) >= .9f)) return FALSE;
+		grip.scale = network_coop_avatar_scale(owner->unit.player_index);
+		unit_get_camera_position(unit, &eye);
+		if (!tracked_origin_clear(unit, &eye, &grip.position, 1.25f) ||
+			!mounted_weapon_tip(weapon, &grip, &muzzle) ||
+			!tracked_origin_clear(unit, &grip.position, &muzzle, 1.5f)) return FALSE;
+		axis = grip.forward;
+	}
+	else
+	{
+		if (coop_host && !tracked_muzzle_current(weapon, unit)) return FALSE;
+		point_from_line3d(&owner->object.position, &stereo.muzzle_offset, 1.f, &muzzle);
+		unit_get_camera_position(unit, &eye);
+		axis = stereo.muzzle_aim;
+	}
 	if (!tracked_origin_clear(unit, &eye, &muzzle, 2.f)) return FALSE;
 	*origin = muzzle;
-	*aim = stereo.muzzle_aim;
-	return TRUE;
-}
-
-/* The world model may have a rotated and translated bind root. Use
- * the same transforms for the rendered sidearm and authoritative shot. */
-void vr_render_mount_sidearm(struct model const *model, real_matrix4x3 const *grip, real_matrix4x3 *nodes)
-{
-	real_matrix4x3 inverse, mount;
-	model_get_node_matrices(model, nodes, NULL, NULL, NULL);
-	matrix4x3_inverse(&nodes[0], &inverse);
-	matrix4x3_multiply(grip, &inverse, &mount);
-	for (short node = 0; node < model->nodes.count; ++node)
-		matrix4x3_multiply(&mount, &nodes[node], &nodes[node]);
-}
-
-static boolean sidearm_tip(long weapon, real_matrix4x3 const *grip, real_point3d *tip)
-{
-	long model_index = weapon_definition_get(weapon_get(weapon)->definition_index)->object.model.index;
-	if (model_index == NONE) return FALSE;
-	struct model const *model = model_definition_get(model_index);
-	real_matrix4x3 nodes[MAXIMUM_NODES_PER_MODEL];
-	struct object_marker markers[2];
-	if (!model || model->nodes.count <= 0 || model->nodes.count > NUMBEROF(nodes)) return FALSE;
-	vr_render_mount_sidearm(model, grip, nodes);
-	if (model_get_marker_by_name(model_index, "primary trigger", NULL, NULL,
-		(short)model->nodes.count, nodes, FALSE, markers, NUMBEROF(markers)) != 1) return FALSE;
-	*tip = markers[0].matrix.position;
+	*aim = axis;
 	return TRUE;
 }
 
@@ -3347,7 +3404,7 @@ boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_ve
 	 * grip and tip cannot be skipped, even on a rolled pistol. */
 	if (!tracked_origin_clear(unit, origin, &joint.position, 1.25f)) return TRUE;
 	*origin = joint.position;
-	if (sidearm_tip(weapon, &joint, &tip) && tracked_origin_clear(unit, origin, &tip, .60f))
+	if (mounted_weapon_tip(weapon, &joint, &tip) && tracked_origin_clear(unit, origin, &tip, .60f))
 		*origin = tip;
 	return TRUE;
 }
