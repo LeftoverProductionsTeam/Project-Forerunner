@@ -1,5 +1,28 @@
 # Forerunner test evidence
 
+## Forge layout capacity and shared match allowance
+
+Latest Windows x64 a39aee1b4f, both executable names and private final
+test binary SHA-256 1dea7933253ad9b04c22a4f7bc087bc3bd4bf648f5e5da9fcfbd29680b4388de.
+Rendered MegaWorld and restored forest simulations advanced. Previous
+halo.exe, settings and remix.dll unchanged. Native budget fixture passed
+default, legacy peer cap, unlimited creation setting, 128 active slots,
+deletion, dead copies and match accounting.
+
+Two isolated Battle Creek peers with one creation permitted. Initial
+candidate f98bd9bd: guest selected the same plasma rifle as in the failed
+placement from (11.282,8.581,-0.217) with the same input sequence.
+This time placement succeeded. Host panel went from 0/128 with 1 left
+to 1/128 with 0 left. Both roles got a limit notice, host saved and guest
+removed copy. Panel then 0/128 with 0 left. Reload gave a misleading
+map error. Corrected final build: placed a health pack, saved layout,
+removed copy and tried Load Saved. HUD reported the layout exceeded
+the match budget by 1 object. Both logs contained 12 samples of three
+health packs and 41 of two, with only stock packs remaining. Peak
+desktop VRAM delta 362 MiB. HMV 172 bytes before cleanup, SHA-256
+8e1bd8f87fc79857a2e979aa632a2e95e84dfe1758c9af339b686c31ba3adf58.
+The 128-object boundary was tested in the native fixture, not live.
+
 ## Installed guest plasma rifle regression
 
 Windows x64 Latest 6fc19f9f20, both executable names SHA-256
