@@ -1028,6 +1028,8 @@ static void controller_support_update(struct vr_openxr_frame const *frame, long 
 	}
 	else if (stereo.support_armed && !stereo.support_held && frame->hand[offhand].squeeze > 0.6f)
 	{
+		/* Toggle reaches only on the squeeze edge, even on a miss. */
+		if (config_boolean("vr.grip_toggle")) stereo.support_armed = FALSE;
 		/* Cup a sidearm with the palm near the firing hand. The small
 		 * separation between controllers is not a rifle sight line. */
 		if (strstr(name, "pistol") || strstr(name, "needler"))
@@ -3052,7 +3054,7 @@ static long remote_pair_owner(long weapon, real_vector3d *aim, real *pressure)
 		*aim = (real_vector3d){p->forward[j][0],p->forward[j][1],p->forward[j][2]};
 		if (normalize3d(aim) <= 0.f) return NONE;
 	}
-	if (pressure) *pressure = p->trigger / 255.f;
+	if (pressure) *pressure = network_vr_pair_take_trigger(index);
 	return index;
 }
 
@@ -3574,6 +3576,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	if (!stereo.reload_well_valid || stereo.reload_well_weapon != weapon_index || stereo.reload_well_hand != hand ||
 		(unsigned long)now - (unsigned long)stereo.reload_well_tick > 4) goto unavailable;
 	magazine_visible = stereo.reload_magazine_weapon == weapon_index && stereo.reload_magazine_node != NONE;
+	boolean toggle = config_boolean("vr.grip_toggle");
 	if (magazine_visible)
 	{
 		/* A tap belongs to Halo. Only a sustained press takes ownership
@@ -3618,7 +3621,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		{
 			stereo.reload_button_wait = FALSE;
 			stereo.reload_ejected = TRUE;
-			stereo.reload_armed = TRUE;
+			if (!toggle) stereo.reload_armed = TRUE;
 			vr_openxr_haptic(hand, .3f, .025f);
 		}
 	}
@@ -3630,7 +3633,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	button_press = FALSE;
 	/* Only latch a successful grasp. A squeeze in empty space must not
 	 * pick up a magazine later as the hand passes the pouch. */
-	boolean latched = config_boolean("vr.grip_toggle") &&
+	boolean latched = toggle &&
 		(stereo.rack_gripped || stereo.reload_held || stereo.reload_spent_held);
 	boolean release = squeeze <= .3f;
 	if (latched)
@@ -3658,8 +3661,12 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		stereo.reload_held = FALSE;
 		return;
 	}
-	if (!(stereo.reload_armed && squeeze > .6f) && !stereo.reload_held && !stereo.rack_gripped)
+	boolean grasp = stereo.reload_armed && squeeze > .6f;
+	if (!grasp && !stereo.reload_held && !stereo.rack_gripped)
 		return;
+	/* Toggle tests reach once, at the squeeze edge. Hold keeps its
+	 * continuous reach check when the hand moves onto the object. */
+	if (toggle && grasp) stereo.reload_armed = FALSE;
 	controller_weapon_forward(&frame, pointing);
 	weapon_axis(hand, frame.hand[hand].aim.orientation, TRUE, vertical);
 	forward = (real_vector3d){ pointing[0], pointing[1], pointing[2] };
@@ -3726,7 +3733,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 		}
 		return;
 	}
-	if (stereo.reload_armed && squeeze > 0.6f)
+	if (grasp)
 	{
 		real_vector3d spent = insertion;
 

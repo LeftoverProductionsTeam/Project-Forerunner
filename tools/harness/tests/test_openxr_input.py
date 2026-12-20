@@ -67,6 +67,9 @@ def generated(fault=None):
     types += '\n' + structure(vr_header, 'vr_player_pose')
     types += '\n' + enum_with(vr_header, 'VR_LEFT = 1')
     geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
+    net = read('port/linux/game/network_distributed.c')
+    geometry += '\n'.join(function(net, name) for name in
+        ['distributed_vr_input', 'network_vr_pair_take_trigger', 'network_vr_pair_reload']) + '\n'
     geometry += '\n'.join(function(render, name) for name in
         ['vr_render_reticle_place', 'vr_render_reticle_color', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'waypoint_size', 'waypoint_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction',
@@ -171,7 +174,7 @@ def test_physical_crouch(case):
 
 @pytest.mark.parametrize('case', ['short', 'right', 'left', 'tube', 'untracked', 'reference', 'rebind',
                                  'switched', 'seat', 'voice', 'native', 'released', 'ammo',
-                                 'shell', 'rack', 'rack-toggle', 'rack-sniper', 'rack-rigged', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-button', 'eject-tap', 'eject-swap', 'eject-left',
+                                 'shell', 'rack', 'rack-toggle', 'rack-toggle-miss', 'rack-sniper', 'rack-rigged', 'stale', 'off', 'expiry', 'outside', 'eject', 'eject-button', 'eject-tap', 'eject-swap', 'eject-left',
                                  'eject-invalid', 'eject-hidden', 'authored', 'authored-miss',
                                  'authored-duplicate', 'authored-invalid'])
 def test_tracked_reload(case):

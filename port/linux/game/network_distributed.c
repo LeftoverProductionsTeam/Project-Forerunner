@@ -2332,11 +2332,30 @@ struct vr_player_pose const *network_vr_pose(long unit)
 	return &distributed_vr[slot].pose;
 }
 
-boolean network_vr_pair_reload(long unit)
+/* Keep the visual pose across brief gaps, but never replay its controls.
+ * A packet received just after weapon_update belongs to the next tick. */
+static struct vr_player_pose *distributed_vr_input(long unit)
 {
 	struct vr_player_pose const *p = network_vr_pose(unit);
+	if (!p || (unsigned long)game_time_get() - (unsigned long)distributed_vr[p->slot].received > 1)
+		return NULL;
+	return &distributed_vr[p->slot].pose;
+}
+
+real network_vr_pair_take_trigger(long unit)
+{
+	struct vr_player_pose *p = distributed_vr_input(unit);
+	if (!p) return 0.f;
+	byte trigger = p->trigger;
+	p->trigger = 0;
+	return trigger / 255.f;
+}
+
+boolean network_vr_pair_reload(long unit)
+{
+	struct vr_player_pose *p = distributed_vr_input(unit);
 	if (!p || !(p->flags & VR_RELOAD)) return FALSE;
-	distributed_vr[p->slot].pose.flags &= ~VR_RELOAD;
+	p->flags &= ~VR_RELOAD;
 	return TRUE;
 }
 
@@ -2384,7 +2403,7 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 		  distributed_machine_replication_bsp_matches(machine, global_structure_bsp_index_get()))))
 		vr_render_remote_touch(network_vr_pose(pose->unit), pose);
 	boolean pending = machine != NONE && pose->sidearm != NONE &&
-		distributed_vr[slot].pose.sidearm == pose->sidearm && network_vr_pose(pose->unit) &&
+		distributed_vr[slot].pose.sidearm == pose->sidearm && distributed_vr_input(pose->unit) &&
 		(distributed_vr[slot].pose.flags & VR_RELOAD);
 	distributed_vr[slot].pose = *pose;
 	if (!network_coop_active() || !host_rules_vr_pair())

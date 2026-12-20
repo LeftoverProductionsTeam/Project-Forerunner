@@ -68,6 +68,7 @@ boolean vr_render_throw(long unit_index, real_point3d *position, real_vector3d *
 void vr_render_shot(long player, long weapon);
 void vr_render_hit(short local, real amount);
 boolean vr_render_pair_input(short local, long unit_index, short selected, boolean permitted, boolean swap, unsigned long *flags);
+/* Only weapon_update requests (and consumes) remote trigger pressure. */
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
 boolean vr_render_pair_take_reload(long weapon);
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);
@@ -94,6 +95,7 @@ struct vr_player_pose
 enum { VR_LEFT = 1, VR_STOWED = 2, VR_DROP = 4, VR_RELOAD = 8, VR_OPEN_LEFT = 16, VR_OPEN_RIGHT = 32 };
 void vr_render_remote_touch(struct vr_player_pose const *previous, struct vr_player_pose const *current);
 boolean vr_render_sample(long unit, struct vr_player_pose *pose);
+real network_vr_pair_take_trigger(long unit);
 boolean network_vr_pair_reload(long unit);
 boolean vr_render_other_hand(long unit, long weapon, real_point3d feet, real_matrix4x3 *out);
 struct vr_player_pose const *network_vr_pose(long unit);

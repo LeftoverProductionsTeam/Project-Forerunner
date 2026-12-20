@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Remote trigger loss and Toggle Grip reach
+
+Two headless Win64 A30 clients on one PC, seeds 7/13, primary slot 0.
+A temporary link supplied the guest pistol trigger at ticks 402, 452 and
+502 with no tracking samples for ticks 403-416 and 453-466. Both runs
+reported two players in all 23 samples through tick 690. Before the fix
+the host weapon update received positive pressure for 15 ticks (401-407,
+451-457 and 501). Afterward it received three (402, 452 and 502). This
+was repeated input, not 15 shots. Both peers reported the same pistol
+totals of 76 at tick 360, 74 at 480 and 73 at 600. Primary totals differed
+by one round at tick 600 in the second run, so this is not proof of
+frame-identical inventories. No headset or WAN was involved.
+
+New controller regressions first reproduced reaching past the pouch,
+the foregrip and empty grip behavior in Toggle mode. The final harness
+also exercised missing a slide then taking a full deliberate stroke,
+and distinguished a fresh remote trigger from a stale reload. Hold
+retains continuous reach. No change to the VRP1 packet layout.
+
 ## Co-op controller orientation and tracking loss
 
 The independent support-hand cases failed for both dominant hands when

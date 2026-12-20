@@ -371,9 +371,9 @@ static int vr_drops,host_pair;
 static long activated_weapon=NONE;
 static void object_activate(long item){activated_weapon=item;}
 boolean vr_render_stowed(long unit);
-static struct vr_player_pose sample_pose;
+static struct { struct vr_player_pose pose; long received; } distributed_vr[1];
+#define sample_pose distributed_vr[0].pose
 static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
-static int network_vr_pair_reload(long unit){return FALSE;}
 static int host_rules_vr_pose(void){return 0;}
 static int host_rules_vr_touch(void){return world_enabled;}
 static int host_rules_vr_pair(void){return host_pair;}
@@ -660,6 +660,17 @@ static int check_tracked_reload(char const *test)
   input.hand[offhand].grip.position[1]=-.66f;
   input.hand[offhand].grip.position[2]=-.06f;
  }
+ if(!strcmp(test,"rack-toggle-miss")){
+  toggle=TRUE;
+  input.hand[offhand].squeeze=.95f;
+  input.hand[offhand].grip.position[1]=.45f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  input.hand[offhand].grip.position[1]=-.66f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags&&!stereo.reload_held&&!haptic_calls,"empty squeeze picked up while passing the pouch");
+  input.hand[offhand].squeeze=0;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+ }
  openxr_gamepad_read(&pad,FALSE);
  input.hand[offhand].squeeze=0.95f;
  input.hand[offhand].buttons=_vr_button_primary;
@@ -670,7 +681,7 @@ static int check_tracked_reload(char const *test)
  vr_render_player_reload(0,42,TRUE,0,&flags);
  CHECK(stereo.reload_held && !flags && haptic_calls==(eject?3:1),"pouch pickup must cue once without reloading");
 
- if(!strcmp(test,"rack-toggle")){
+ if(!strcmp(test,"rack-toggle")||!strcmp(test,"rack-toggle-miss")){
   toggle=TRUE;
   input.hand[offhand].squeeze=0;
   vr_render_player_reload(0,42,TRUE,0,&flags);
@@ -716,6 +727,16 @@ static int check_tracked_reload(char const *test)
    reload_action_anchor(88,&action);
    CHECK(stereo.rack_anchor_valid&&fabsf(stereo.rack_anchor.k-.28f)<.0001f,"rigged action not tracked");
    input.hand[offhand].grip.position[2]-=.28f;
+  }
+  if(!strcmp(test,"rack-toggle-miss")){
+   input.hand[offhand].grip.position[0]+=.5f;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+   input.hand[offhand].grip.position[0]-=.5f;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+   CHECK(!flags&&!stereo.rack_gripped,"empty squeeze latched the slide");
+   input.hand[offhand].squeeze=0;
+   vr_render_player_reload(0,42,TRUE,0,&flags);
+   input.hand[offhand].squeeze=1;
   }
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(!flags&&stereo.rack_gripped,"missed slide");
@@ -1307,9 +1328,21 @@ int main(int argc, char **argv)
   stowed_weapon.object.parent_object_index=NONE;stowed_weapon.object.owner_player_index=2;
   stowed_weapon.item.flags=FLAG(_item_attached_to_unit_bit);
   reload_definition.weapon.triggers.count=1;
+  distributed_vr[0].received=now;
   sample_pose.weapon=88;sample_pose.sidearm=90;sample_pose.trigger=191;sample_pose.forward[1][1]=127;
   real_vector3d aim;real pressure;
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&aim.j==1.f&&pressure>.74f,"co-op sidearm denied");
+  ++now;
+  CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==0.f&&aim.j==1.f,"visual sample repeated trigger during tracking gap");
+  sample_pose.trigger=155;sample_pose.flags=VR_RELOAD;
+  CHECK(vr_render_pair_owner(90,NULL,NULL)==42&&vr_render_pair_owner(90,&aim,NULL)==42,"ownership or aim lost");
+  CHECK(vr_render_pair_owner(90,NULL,&pressure)==42&&pressure>.6f,"ownership query consumed fresh trigger");
+  CHECK(vr_render_pair_take_reload(90)&&!vr_render_pair_take_reload(90),"reload did not fire once");
+  sample_pose.trigger=191;sample_pose.flags=VR_RELOAD;
+  ++now;
+  CHECK(vr_render_pair_owner(90,NULL,&pressure)==42&&pressure==0.f&&!vr_render_pair_take_reload(90),"stale trigger or reload survived");
+  distributed_vr[0].received=now;sample_pose.trigger=120;sample_pose.flags=0;
+  CHECK(vr_render_pair_owner(90,NULL,&pressure)==42&&pressure>.46f,"tracking recovery lost fresh trigger");
   host_pair=FALSE;CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"disabled host accepted sidearm");
   host_pair=TRUE;coop_active=FALSE;CHECK(vr_render_pair_owner(90,NULL,NULL)==NONE,"competitive pairing enabled");
   coop_active=TRUE;connection=_game_connection_network_client;
@@ -1823,7 +1856,18 @@ int main(int argc, char **argv)
    toggle=TRUE;for(i=0;i<4;i++){
     input.hand[0].squeeze=i%2;now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
     CHECK(stereo.support_held==(i==1||i==2),"toggle state wrong at %d",i);
-   }return 0;
+   }
+   input.hand[0].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   float x=input.hand[0].grip.position[0];
+   input.hand[0].grip.position[0]=x+.4f;
+   input.hand[0].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(!stereo.support_held,"out of reach grip latched");
+   input.hand[0].grip.position[0]=x;
+   now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(!stereo.support_held,"empty squeeze later braced weapon");
+   input.hand[0].squeeze=0;now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   input.hand[0].squeeze=1;now++;vr_render_player_aim(0,42,TRUE,0,0,&facing,&throttle);
+   CHECK(stereo.support_held,"fresh squeeze failed to brace");return 0;
   }
   if(!strcmp(case_name+8,"mapping")) {
    openxr_gamepad_read(&pad,FALSE);input.hand[offhand].squeeze=1;openxr_gamepad_read(&pad,FALSE);
