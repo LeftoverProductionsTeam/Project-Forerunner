@@ -71,6 +71,19 @@ near its climb point before clearing it. These remain quality issues.
 Neither local run establishes authenticated remote recovery or Pelican
 acceptance on this map.
 
+UNSC West Ridge on 638277216f and the same private priced mode.
+Red Squad 01 deployed via the wall console. Walk out east via
+(-17,49), (-10,50), then south to (-10,43) and west to the ramp.
+The direct west approach inside HQ hits the wall around (-19,57).
+Action 8 from (-22.59,35.45,-15.41) boarded Pelican e7420001 seat 4.
+At tick 3690 the passenger was airborne. Generation 63 kept all 50
+credits through booking. The field arrival at tick 6150 charged 37
+once, leaving 13 in generation 64. After disembarking the player
+died in combat. Generation 65 at tick 7500 cleared the reservation
+and escrow, preserved 13 credits and kept both completion counts at
+one. The game offered redeployment. No successful UNSC evacuation
+or authenticated session claim. Guard peak desktop VRAM delta 286 MiB.
+
 ## Empty trigger hand and tracked arms
 
 Windows x64 c402e1c487 installed. Both executable names match SHA-256
