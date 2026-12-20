@@ -833,6 +833,13 @@ an Action prompt within the opted-in zone. Native pickups and offered
 interactions take priority. If both calls are available, Action calls
 the aircraft and Crouch + Action requests ground evacuation. The host
 enforces native mission, faction, volume, power and one-use checks.
+Before boarding, a player waiting for air evacuation can switch to
+ground evacuation inside a valid ground zone. Use Field Kit > Transport
+or the same ground input above. This starts a new ten-second hold for
+that player only. Leaving the zone cancels the hold. The return still
+requires reaching friendly HQ alive and dismounting to bank gear.
+Other players can continue to use their original aircraft call.
+
 Keep legacy UI control rows and their script identities until the
 corrected integrated candidate proves the replacement flow. This
 contract removes the need to target a model and retains the native

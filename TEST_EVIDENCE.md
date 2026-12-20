@@ -1,5 +1,70 @@
 # Forerunner test evidence
 
+## Extraction air and ground evacuation in one operation
+
+Win64 638277216f. Latest/forerunner.exe and Latest/halo.exe both
+6bd018698557b8b894615255781fe47ea6acec8f1deed03396eef7f733a18ec8.
+The updater advanced rendered simulation on MegaWorld c0837526 /
+3ebc17a6 and forest 941c55ae / 10ff8461. Config, Previous/halo.exe
+and remix.dll checksums unchanged. The gameplay runs below use a
+disposable copy of the same MegaWorld map with the private priced
+mode 312520ac1b8c22bce101d4cd19f5c2da2efb6d65ea343e88d00a5d996d75b30f.
+No installed fare change. One local player, 640x480, 30 FPS cap,
+normal UI, movement, seat and combat inputs on a copied test profile.
+
+Before the fix on c402e1c487, Blue Squad 02 cleared both Marines
+and activated air evacuation. The empty Spirit stayed near
+(1325.4,569.3,-13.5) while headed home to (1324.6,575.4,-12.8).
+The live Field Kit rejected the overlapping ground route with
+"Call already active." The pilot's underlying stall remains unresolved.
+
+Eight focused native cases passed, including two new ones switching
+from air via Field Kit or Crouch + Action. They exercise refusal
+while seated or out of zone, a new 300-tick hold, no settlement in
+the wrong BSP and a single equipped-item deposit at friendly HQ.
+On a rendered loss run, saved generations 63/64/65 showed 50 credits
+at deployment, 35 on arrival and 35 on death. Reserved weapon count
+went 1/1/0 and extraction and operation totals both stayed at one.
+
+Rendered successful run. Create Game, Blue, use Covenant wall console,
+accept Squad 02, stash starter, deploy, Field Kit > Transport, book
+Spirit to East Ridge, board seat 2, ride and disembark. At tick 1260
+the v5 record had 50 credits and a reserved pistol. At tick 2610
+arrival had charged 15. Pistol trigger taps cleared both authored
+Marines. The HUD announced objective completion. Action held the air
+zone, then Field Kit > Transport > Request ground evacuation began a
+second hold. Ground ready, walk back. The empty Spirit reached home
+this run. The HQ report opened directly on Action at (1321.27,578.65)
+and showed 2 eliminations, 0 deaths, 1 weapon, 94 percent battery,
+1 plasma grenade and +50 credits. Report frame SHA-256 before cleanup
+e38236010ac49e32846e53ee102da2bb7b368a7d029e3964dca06a2d9b958a9d.
+
+At tick 5190 generation 66 had bank/reserved/escrow 1/0/0, 85 credits
+and both counters advanced from 1 to 2. Deploy with selected gear
+reissued the plasma pistol and grenade. At ticks 6780 and 7620 the
+record stayed at generation 68, 0/1/0, 85 credits, 2 extractions and
+2 objectives. Field Kit offered another Spirit ride for 15. Guard
+peak desktop VRAM delta 263 MiB. Private session ended by the QA
+driver after readback. No occupied home flight, authenticated remote
+settlement or UNSC mission claim from this run.
+
+## Empty trigger hand and tracked arms
+
+Windows x64 c402e1c487 installed. Both executable names match SHA-256
+57906669e270399fd86d2d0a9e9a7ecae7e35cc7413d96cf86d7eddc346d8e59.
+The rendered checks advanced simulation on c0837526 / 3ebc17a6 in
+30.88 s and 941c55ae / 10ff8461 in 30.78 s, both exit 0. Peak
+desktop VRAM delta was 248 MiB. Configuration, Previous executable,
+remix.dll and approved map pairs matched.
+
+The OpenXR harness checked stow, draw and grip loss for each dominant
+hand. Rolling the wrist also turned the forearm. Folded, bent and
+extended arms preserved handedness and shoulder travel bounds.
+The independent support poses and paired insertion checks passed.
+These are input and transform checks. Actual sleeve fit and optical
+alignment still need a headset. The co-op rig uses the same arm solver
+but these cases did not measure another machine's rendered movements.
+
 ## VR barrel effects in co-op
 
 Installed Windows x64 c89bedea21. Both executable names match SHA-256
