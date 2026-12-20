@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Win64 Wizard Vulkan entry and local armor
+
+Installed e752e78d50, both executable names SHA-256
+c04d70ba0379a99c8cbc181731d92a9116022485cd0af36a7a10410292e0bdce.
+MegaWorld c0837526 / 3ebc17a6 and restored forest 941c55ae / 10ff8461
+advanced in rendered installation checks. Eight bots, local Slayer, Recon,
+AMD Radeon 1002:164e Vulkan 1280x720 capped at 60, tick 1080. Seconds
+5-30 averaged 59.95 FPS, 48.61 low 1%, p95/p99/worst 16.82/17.61/27.61 ms.
+
+Separate comparison on the same executable and match settings. Two fresh
+application caches. Second supplied only Wizard's learned text keys. The
+native loader submitted all 68 pipeline states before play. First interval
+overlapping load 645.37 / 167.54 ms, then worst interval within five seconds
+183.58 / 17.21 ms. Seconds 5-15 averaged 60.00 / 59.81 FPS, 47.07 / 42.49
+low 1%, p99 17.43 / 17.14 ms, worst 26.55 / 48.60 ms. Driver caches left
+intact. Different encounters, no sustained or total load-time gain claimed.
+The stock list adds those measured keys only, with no driver binaries.
+
 ## Win64 local armor and OpenXR floor recovery
 
 The normal-camera D3D11 Blood Gulch run at 1280x720 loaded 18 multiplayer
