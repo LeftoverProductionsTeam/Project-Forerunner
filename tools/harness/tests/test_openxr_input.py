@@ -65,6 +65,7 @@ def generated(fault=None):
     render = read('port/linux/game/vr_render.c')
     vr_header = read('port/linux/game/vr_render.h')
     types += '\n' + structure(vr_header, 'vr_player_pose')
+    types += '\n' + enum_with(vr_header, 'VR_MAGAZINE_TRACKING_TICKS = 3')
     types += '\n' + enum_with(vr_header, 'VR_LEFT = 1')
     geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
     net = read('port/linux/game/network_distributed.c')

@@ -2353,8 +2353,11 @@ real network_vr_pair_take_trigger(long unit)
 
 boolean network_vr_manual_reload(long unit, long weapon)
 {
-	struct vr_player_pose const *p = distributed_vr_input(unit);
+	/* Waiting for a magazine is continuous state. Match the local well's
+	 * tracking grace without extending trigger or reload button lifetime. */
+	struct vr_player_pose const *p = network_vr_pose(unit);
 	return p && p->unit == unit && p->weapon == weapon && p->sidearm == NONE &&
+		(unsigned long)game_time_get() - (unsigned long)distributed_vr[p->slot].received <= VR_MAGAZINE_TRACKING_TICKS &&
 		(p->flags & VR_MANUAL) && !(p->flags & (VR_STOWED | VR_DROP | VR_RELOAD)) &&
 		unit_inventory_get_weapon(unit, unit_get(unit)->unit.current_weapon_index) == weapon;
 }

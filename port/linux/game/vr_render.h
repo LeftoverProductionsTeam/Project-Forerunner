@@ -93,6 +93,7 @@ struct vr_player_pose
 	signed char forward[3][3], up[3][3];
 	byte slot, flags, trigger, reserved;
 };
+enum { VR_MAGAZINE_TRACKING_TICKS = 3 };
 enum { VR_LEFT = 1, VR_STOWED = 2, VR_DROP = 4, VR_RELOAD = 8, VR_OPEN_LEFT = 16, VR_OPEN_RIGHT = 32, VR_MANUAL = 64 };
 void vr_render_remote_touch(struct vr_player_pose const *previous, struct vr_player_pose const *current);
 boolean vr_render_sample(long unit, struct vr_player_pose *pose);

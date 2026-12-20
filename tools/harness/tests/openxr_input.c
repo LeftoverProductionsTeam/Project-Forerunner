@@ -614,6 +614,12 @@ static int check_tracked_reload(char const *test)
   sample_pose.flags=VR_MANUAL;sample_pose.sidearm=90;
   CHECK(!vr_render_defer_auto_reload(88),"paired guest weapon");
   sample_pose.sidearm=NONE;distributed_vr[0].received=now-2;
+  CHECK(vr_render_defer_auto_reload(88),"two missing poses started a guest reload");
+  distributed_vr[0].received=now-3;
+  CHECK(vr_render_defer_auto_reload(88),"guest lost manual reload before local tracking expired");
+  sample_pose.flags=0;
+  CHECK(!vr_render_defer_auto_reload(88),"guest disabled manual reload");
+  sample_pose.flags=VR_MANUAL;distributed_vr[0].received=now-4;
   CHECK(!vr_render_defer_auto_reload(88),"stale guest tracking");
   stereo.aim_synced=TRUE;manual_host=coop_active=FALSE;
   connection=_game_connection_local;

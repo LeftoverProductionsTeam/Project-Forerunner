@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## Co-op reload recovery with missing poses
+
+Win64 A30, seeds 7/13, two headless clients on one PC. The temporary
+link supplied magazine tracking at input, emptied the guest rifle at
+host sample 280 and requested reload at 400-403. Against f706f41b36,
+with 50 ms receive delay per peer and 2 percent configured datagram
+loss, skipping guest poses at host ticks 313 and 314 started a host
+reload by 315. The guest was still idle at 390. The new eject check
+also failed at age two before the fix.
+
+With local and remote magazine grace aligned, the same two missing
+receives left both idle through 390 and reloading at 450. The receive
+trace logged at least 26 host and one guest datagram drops. With firing
+inhibited from 550 on the QA rifle, the peers went from 59 vs 58 loaded
+at 510 to 55 each at 540, 570, 600, 660 and 720. Both reported reserve
+60 at 660 and 180 at 720. All 26 samples per peer through 780 had both
+players. The same transient one-round prediction difference and recovery
+also occurred on unimpaired LAN. 39 focused harness cases passed,
+including automatic fallback at age four. No physical headset or WAN.
+
 ## Co-op manual magazine timing
 
 Two Win64 A30 LAN clients on one PC, seeds 7/13, 21 two-player

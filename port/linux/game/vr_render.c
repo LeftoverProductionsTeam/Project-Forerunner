@@ -1949,7 +1949,7 @@ static boolean tracked_magazine_ready(long weapon)
 		!config_boolean("vr.manual_reload"))
 		return FALSE;
 	unsigned long now = (unsigned long)game_time_get();
-	return now - (unsigned long)stereo.reload_tick <= 3 &&
+	return now - (unsigned long)stereo.reload_tick <= VR_MAGAZINE_TRACKING_TICKS &&
 		now - (unsigned long)stereo.reload_well_tick <= 4;
 }
 
@@ -3576,7 +3576,7 @@ void vr_render_player_reload(short local, long unit_index, boolean tracked, shor
 	now = game_time_get();
 	if (stereo.reload_unit != unit_index || stereo.reload_weapon != weapon_index ||
 		stereo.reload_reference != frame.reference_serial || stereo.reload_hand != hand ||
-		(unsigned long)now - (unsigned long)stereo.reload_tick > 3)
+		(unsigned long)now - (unsigned long)stereo.reload_tick > VR_MAGAZINE_TRACKING_TICKS)
 	{
 		controller_reload_reset();
 		stereo.reload_unit = unit_index;
