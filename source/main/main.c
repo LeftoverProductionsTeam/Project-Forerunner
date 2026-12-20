@@ -4756,16 +4756,19 @@ static boolean main_loop_iteration(
 #endif
 							)
 							loading_frames += mcc_loading_network_wait();
+#ifdef HALO_SHADER_PREP
+						if (!main_server_mode() && !debug_no_drawing)
+						{
+							extern void d3d8_gl_prepare_before_view(void);
+							d3d8_gl_prepare_before_view();
+						}
+#endif
 						/* Until a view is ready there is no game frame to pace interpolated
 						   desktops. Keep the initial handshake and joining clients
 						   polling. Yield only between established listen-host ticks. */
 						if (connection == _game_connection_network_server && !main_server_mode() &&
 							halo_interpolation_enabled() && main_globals.halt_time_scale &&
-							game_time_get() > 0 && !game_time_get_elapsed()
-#ifdef HALO_OPENXR
-							&& !vr_openxr_running()
-#endif
-							)
+							game_time_get() > 0 && !game_time_get_elapsed())
 							Sleep(1);
 #endif
 					}

@@ -804,6 +804,16 @@ static void prep_begin(const char *map, BOOL loading)
 	}
 }
 
+/* Use otherwise drawless startup ticks to feed the existing bgfx workers.
+ * No pipeline draws, frame submission, synchronous GL work or new wait. */
+void d3d8_gl_prepare_before_view(void)
+{
+#ifdef HALO_BGFX
+	if (!prep.loading && !prep.reported && prep.next < prep.keys.count && bg_active())
+		prep_frame();
+#endif
+}
+
 void d3d8_gl_map_loading(const char *name)
 {
 	char map[64];
