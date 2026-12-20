@@ -8596,8 +8596,12 @@ the paired weapon's loaded count on receipt. Only native host inventory
 can restore rounds or change reserves. The confirmation never
 updates a pose or fires a weapon. Clients ignore duplicate or expired
 notifications and check the current drawn hand, unit and inventory.
-Earlier VRP1 clients ignore the unknown flag. There is no new tag or
-script requirement.
+During native sidearm reloads the host can send the same owner message
+with flags 0x88 plus handedness. The sample now carries the remaining
+display time in host ticks, capped at eight and refreshed every four.
+This drives only the paired visor label. It never plays shot haptics,
+starts a reload or grants ammunition. Older shot-only clients ignore
+the combined flags. There is no new tag or script requirement.
 
 Optional `vr.holsters` uses the existing native weapon animation label and
 weapon type to select shoulder or hip. A successful reach submits native

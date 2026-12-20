@@ -3502,6 +3502,13 @@ boolean weapon_update(
 		switch (magazine->state)
 		{
 		case _magazine_reloading:
+#ifdef HALO_OPENXR
+			/* Refresh while active so a lost start or a cancelled reload
+			 * cannot leave the owning guest's visor in the wrong state. */
+			if (paired_owner != NONE && magazine_index == 0 && magazine->state_timer > 1 &&
+				(magazine->state_timer == magazine->original_time - 1 || magazine->state_timer % 4 == 0))
+				network_vr_pair_reloading(paired_owner, weapon_index, magazine->state_timer - 1);
+#endif
 			if (magazine->state_timer-1<=0)
 			{
 				weapon_magazine_finish_reload(weapon_index, magazine_index);

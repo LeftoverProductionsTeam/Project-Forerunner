@@ -101,6 +101,8 @@ real network_vr_pair_take_trigger(long unit);
 boolean network_vr_manual_reload(long unit, long weapon);
 boolean network_vr_pair_reload(long unit);
 void network_vr_pair_shot(long unit, long weapon, short loaded);
+void network_vr_pair_reloading(long unit, long weapon, short ticks);
+boolean network_vr_pair_reload_visible(long unit, long weapon);
 void vr_render_pair_feedback(long unit, long weapon, int hand, long loaded);
 boolean vr_render_other_hand(struct vr_player_pose const *p, long weapon, real_point3d feet,
 	real body_scale, real_matrix4x3 *out);

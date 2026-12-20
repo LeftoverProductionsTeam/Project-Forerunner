@@ -371,7 +371,11 @@ static int vr_drops,host_pair;
 static long activated_weapon=NONE;
 static void object_activate(long item){activated_weapon=item;}
 boolean vr_render_stowed(long unit);
-static struct { struct vr_player_pose pose; long received; } distributed_vr[1];
+#define MAXIMUM_TRACKED_PLAYERS 1
+enum { HOST_SENDER=0, _distributed_message_inventories=0 };
+static long distributed_host_time,distributed_received_times[1][1];
+static int distributed_player_to_byte(long player){return player==NONE?255:0;}
+static struct { struct vr_player_pose pose; long received,reload_unit,reload_weapon,reload_until,reload_tick; } distributed_vr[1];
 #define sample_pose distributed_vr[0].pose
 static struct vr_player_pose *network_vr_pose(long unit){return &sample_pose;}
 static int host_rules_vr_pose(void){return 0;}
@@ -1443,6 +1447,19 @@ int main(int argc, char **argv)
    stereo.eye=eye;hud_draw_vr_sidearm(42);
    CHECK(sidearm_draws==eye+1 && !strcmp(sidearm_text,left?"RIGHT  9 / 64":"LEFT  9 / 64"),"eye or handedness");
   }
+  distributed_vr[0].reload_unit=42;distributed_vr[0].reload_weapon=90;
+  distributed_vr[0].reload_until=103;distributed_host_time=100;
+  connection=_game_connection_network_client;coop_active=host_pair=TRUE;
+  hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"RELOADING"),"confirmed guest reload");
+  CHECK(!network_vr_pair_reload_visible(43,90)&&!network_vr_pair_reload_visible(42,91),"wrong reload owner");
+  distributed_vr[0].reload_tick=100;distributed_host_time=103;
+  CHECK(network_vr_pair_reload_visible(42,90),"waiting for inventory");
+  distributed_received_times[0][0]=103;hud_draw_vr_sidearm(42);
+  CHECK(strstr(sidearm_text,"9 / 64"),"reload cleared with inventory");
+  distributed_received_times[0][0]=99;distributed_host_time=108;
+  CHECK(!network_vr_pair_reload_visible(42,90),"lost snapshot expiry");
+  connection=_game_connection_local;
   sidearm_state.magazines[0].reloading=TRUE;hud_draw_vr_sidearm(42);
   CHECK(strstr(sidearm_text,"RELOADING"),"reload state");
   sidearm_state.magazines[0].reloading=FALSE;sidearm_state.magazines[0].rounds_loaded=0;
@@ -1460,7 +1477,7 @@ int main(int argc, char **argv)
   stereo.support_pose_valid=FALSE;hud_draw_vr_sidearm(42);stereo.support_pose_valid=TRUE;
   stowed_weapon.object.owner_player_index=2;hud_draw_vr_sidearm(42);stowed_weapon.object.owner_player_index=1;
   stereo.paired=FALSE;hud_draw_vr_sidearm(42);
-  CHECK(sidearm_draws==7,"offhand overlay leaked outside the paired eye pass");return 0;
+  CHECK(sidearm_draws==9,"offhand overlay leaked outside the paired eye pass");return 0;
  }
  if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left")) {
   int offhand=!strcmp(case_name,"pair-left");

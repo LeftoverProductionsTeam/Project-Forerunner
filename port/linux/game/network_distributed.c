@@ -2312,7 +2312,7 @@ extern int delta_peer_game_accepts_vr_pose(int machine);
 static struct
 {
 	struct vr_player_pose pose;
-	long received, feedback_tick;
+	long received, feedback_tick, reload_unit, reload_weapon, reload_until, reload_tick;
 } distributed_vr[MAXIMUM_TRACKED_PLAYERS];
 
 struct distributed_vr_message
@@ -2372,7 +2372,7 @@ boolean network_vr_pair_reload(long unit)
 
 /* Only an actual shot on the authoritative simulation can pulse the
  * guest's second controller. Never mirror raw trigger pressure. */
-void network_vr_pair_shot(long unit, long weapon, short loaded)
+static void distributed_vr_pair_feedback(long unit, long weapon, short loaded, short reload_ticks)
 {
 	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
 		!host_rules_vr_pair() || weapon == NONE) return;
@@ -2389,7 +2389,37 @@ void network_vr_pair_shot(long unit, long weapon, short loaded)
 	/* A shot acknowledgement has no tracking sample. Zero retains the
 	 * original haptic-only message for batteries and older hosts. */
 	m.pose.sample = loaded >= 0 ? (long)loaded + 1 : 0;
+	/* Older peers reject this flag combination without playing a shot. */
+	if (reload_ticks > 0)
+	{
+		m.pose.flags |= VR_RELOAD;
+		m.pose.sample = MIN(reload_ticks, 8);
+	}
 	distributed_send_to_machine(machine, &m, _distributed_message_vr_pose, 1, (word)sizeof(m));
+}
+
+void network_vr_pair_shot(long unit, long weapon, short loaded)
+{
+	distributed_vr_pair_feedback(unit, weapon, loaded, 0);
+}
+
+void network_vr_pair_reloading(long unit, long weapon, short ticks)
+{
+	if (ticks > 0) distributed_vr_pair_feedback(unit, weapon, NONE, ticks);
+}
+
+boolean network_vr_pair_reload_visible(long unit, long weapon)
+{
+	if (game_connection() != _game_connection_network_client) return FALSE;
+	int slot = distributed_player_to_byte(local_player_get_player_index(0));
+	if ((unsigned)slot >= MAXIMUM_TRACKED_PLAYERS || distributed_vr[slot].reload_unit != unit ||
+		distributed_vr[slot].reload_weapon != weapon || !distributed_vr[slot].reload_until) return FALSE;
+	/* The native completion tick can fall between inventory snapshots.
+	 * Hold until the first post-reload snapshot, within the same expiry. */
+	long until = distributed_vr[slot].reload_until;
+	return distributed_host_time < until ||
+		(distributed_host_time - distributed_vr[slot].reload_tick < 8 &&
+		 distributed_received_times[HOST_SENDER][_distributed_message_inventories] < until);
 }
 
 static void distributed_vr_receive(long machine, long tick, struct vr_player_pose const *pose)
@@ -2399,12 +2429,24 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 	if (pose->flags & VR_SHOT)
 	{
 		/* Host to owner only. This is neither a pose nor an input sample. */
-		if (machine == NONE && !(pose->flags & ~(VR_SHOT | VR_LEFT)) &&
+		if (machine == NONE && !(pose->flags & ~(VR_SHOT | VR_LEFT | VR_RELOAD)) &&
 			host_rules_vr_pose() && tick > distributed_vr[slot].feedback_tick &&
 			(unsigned long)distributed_host_time - (unsigned long)tick <= 6 &&
 			distributed_player_to_byte(local_player_get_player_index(0)) == slot &&
 			distributed_living_unit(distributed_player(slot)) == pose->unit)
 		{
+			if (pose->flags & VR_RELOAD)
+			{
+				if (pose->sample <= 0 || pose->sample > 8 || pose->sidearm == NONE) return;
+				if (tick <= distributed_vr[slot].reload_tick) return;
+				distributed_vr[slot].reload_tick = tick;
+				distributed_vr[slot].reload_unit = pose->unit;
+				distributed_vr[slot].reload_weapon = pose->sidearm;
+				distributed_vr[slot].reload_until = tick + pose->sample;
+				return;
+			}
+			if (tick >= distributed_vr[slot].reload_tick)
+				distributed_vr[slot].reload_until = 0;
 			distributed_vr[slot].feedback_tick = tick;
 			/* A newer inventory already includes this shot or a later reload. */
 			long loaded = pose->sample > 0 && pose->sample <= 32768 &&

@@ -1707,7 +1707,7 @@ static void hud_draw_vr_sidearm(long unit_index)
 	else if (state.magazine_count > 0)
 	{
 		struct weapon_interface_magazine_state const *mag = &state.magazines[0];
-		if (mag->reloading)
+		if (mag->reloading || network_vr_pair_reload_visible(unit_index, weapon))
 			snprintf(text, sizeof(text), "%s  RELOADING", hand);
 		else if (mag->rounds_loaded <= 0)
 			snprintf(text, sizeof(text), "%s  %s", hand, mag->rounds_remaining > 0 ? "RELOAD" : "EMPTY");

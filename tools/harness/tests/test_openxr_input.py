@@ -70,7 +70,7 @@ def generated(fault=None):
     geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
     net = read('port/linux/game/network_distributed.c')
     geometry += '\n'.join(function(net, name) for name in
-        ['distributed_vr_input', 'network_vr_manual_reload', 'network_vr_pair_take_trigger', 'network_vr_pair_reload']) + '\n'
+        ['distributed_vr_input', 'network_vr_manual_reload', 'network_vr_pair_take_trigger', 'network_vr_pair_reload', 'network_vr_pair_reload_visible']) + '\n'
     geometry += '\n'.join(function(render, name) for name in
         ['vr_render_reticle_place', 'vr_render_reticle_color', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'waypoint_size', 'waypoint_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
          'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction',

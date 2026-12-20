@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## Host-confirmed guest visor reload
+
+Two Win64 A30 co-op peers on one PC, seeds 7/13, 640x480 windowed
+30 FPS cap. Temporary synthetic controller and eye inputs with native
+simulation, LAN relay and HUD draw logging. Timer-only expiry briefly
+showed 9/64 at tick 513 before 12/61 at 514. With inventory handoff,
+four confirmations lowered the guest from 12/64 to 8/64 by tick 448.
+The next two draw changes were RELOADING at 452 and 12/60 at 517.
+No extra shot acknowledgement. Each peer recorded 25 two-player samples
+through tick 750 with no logged errors. Four focused harness cases passed,
+including display expiry after a missing inventory and wrong-unit rejection.
+Headset optics, physical haptics and independent-computer WAN remain untested.
+
 ## Paired pistol visor readout
 
 Two Win64 A30 co-op peers on one PC, seeds 7/13, windowed 640x480
