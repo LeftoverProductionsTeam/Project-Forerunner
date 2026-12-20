@@ -112,7 +112,7 @@ static struct
 	int grip_hand;
 	unsigned int grip_reference;
 	boolean grab_armed;
-	long grab_unit, grab_object, grab_until;
+	long grab_unit, grab_object, grab_until, grab_target;
 	unsigned int grab_reference;
 	int grab_hand;
 	boolean holster_armed, holster_sample;
@@ -4049,9 +4049,18 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 		stereo.grab_armed = FALSE; stereo.grab_object = NONE;
 		stereo.grab_unit = unit_index; stereo.grab_reference = frame.reference_serial; stereo.grab_hand = hand;
 	}
-	if (frame.hand[hand].squeeze <= 0.3f) stereo.grab_armed = TRUE;
+	if (frame.hand[hand].squeeze <= 0.3f)
+	{
+		stereo.grab_armed = TRUE;
+		stereo.grab_target = NONE;
+	}
 	player = player_try_and_get(local_player_get_player_index(local));
 	if (!player || player->unit_index != unit_index) goto unavailable;
+	/* The native offer can change between the grip and pickup thresholds.
+	 * Never transfer an in-progress squeeze to another object. */
+	if (stereo.grab_armed && stereo.grab_target != NONE &&
+		stereo.grab_target != player->action_object_index)
+		stereo.grab_armed = FALSE;
 	if (player->action_result == _player_action_result_enter_vehicle || player->action_result == _player_action_result_touch_device)
 	{
 		stereo.grab_object = NONE;
@@ -4060,7 +4069,13 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 		if (TEST_FLAG(*flags, _unit_control_action_bit) || !controller_world_grip_point(player, &nearest)) return;
 		controller_grip_world_position(unit_index, &frame, hand, &hand_position);
 		if (valid_real_point3d(&hand_position) && distance3d(&nearest, &hand_position) <= 0.28f / METRES_PER_WORLD_UNIT)
+		{
+			/* Equipment sampled this same edge earlier in player_control.
+			 * The seat or control owns it until the hand opens again. */
+			if (stereo.grip_active && stereo.grip_unit == unit_index) stereo.grip_held = FALSE;
+			stereo.holster_armed = FALSE;
 			*flags |= FLAG(_unit_control_action_bit) | FLAG(UNIT_CONTROL_PORT_ACTION_ONLY_BIT);
+		}
 		return;
 	}
 	if (!weapon_grab || (player->action_result != _player_action_result_pickup_weapon &&
@@ -4080,6 +4095,11 @@ void vr_render_player_grab(short local, long unit_index, boolean permitted, unsi
 	nearest.y = weapon->object.bounding_sphere_center.y + along * line.j;
 	nearest.z = weapon->object.bounding_sphere_center.z + along * line.k;
 	if (!(distance3d(&nearest, &hand_position) <= 0.24f / METRES_PER_WORLD_UNIT)) goto unavailable;
+	if (stereo.grab_armed && frame.hand[hand].squeeze > .6f)
+	{
+		stereo.grab_target = player->action_object_index;
+		stereo.holster_armed = FALSE;
+	}
 	if (stereo.grab_armed && frame.hand[hand].squeeze > .85f)
 	{
 		stereo.grab_armed = FALSE; stereo.grab_object = player->action_object_index; stereo.grab_until = now + 3;

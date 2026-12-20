@@ -175,7 +175,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
  BOOL support_pose_valid;real_matrix4x3 support_pose;real support_curl[5];
  real_point3d hand_view_origin;real_vector3d hand_body_forward,hand_body_left;
- BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until;unsigned int grab_reference;int grab_hand;
+ BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until,grab_target;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
  BOOL paired,pair_armed,pair_release, pair_reload;
@@ -2115,7 +2115,8 @@ int main(int argc, char **argv)
   char const *scenario=case_name+6;
   int hand=strcmp(scenario,"device-left")!=0;
   BOOL boarding=!strncmp(scenario,"seat",4);
-  BOOL expected=!strcmp(scenario,"seat")||!strcmp(scenario,"device")||!strcmp(scenario,"device-left");
+  BOOL equip=!strcmp(scenario,"seat-hold")||!strcmp(scenario,"device-toggle");
+  BOOL expected=equip||!strcmp(scenario,"seat")||!strcmp(scenario,"device")||!strcmp(scenario,"device-left");
   unsigned long flags=0;
   if(!hand)dominant="left";
   world_enabled=TRUE;stereo.origin_valid=stereo.aim_synced=TRUE;
@@ -2132,13 +2133,36 @@ int main(int argc, char **argv)
   if(!strcmp(scenario,"device-absent"))player.action_object_index=100;
   if(!strcmp(scenario,"device-far"))input.hand[hand].grip.position[0]=1.f;
   if(!strcmp(scenario,"device-not-offered"))player.action_result=_player_action_result_reload;
+  if(equip){
+   grab_enabled=TRUE;toggle=!boarding;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(vr_render_stowed(42),"weapon already drawn");
+  }
   vr_render_player_grab(0,42,TRUE,&flags);CHECK(!flags,"world grip emitted before squeeze");
   input.hand[hand].squeeze=1.f;
+  if(equip){
+   input.hand[hand].squeeze=.72f;
+   stereo.holster_armed=TRUE;
+   vr_render_equipment(0,42,TRUE,FALSE);
+  }
   if(!strcmp(scenario,"device-ptt"))talk="right_grip";
   if(!strcmp(scenario,"device-disabled"))world_enabled=FALSE;
   vr_render_player_grab(0,42,TRUE,&flags);
   CHECK(flags==(expected?(FLAG(_unit_control_action_bit)|FLAG(UNIT_CONTROL_PORT_ACTION_ONLY_BIT)):0),"world grip did not use native Action only");
+  if(equip){
+   CHECK(vr_render_stowed(42),"using a device or seat drew the weapon");
+   CHECK(!stereo.holster_armed,"continuing to squeeze could draw a spare");
+   input.hand[hand].squeeze=1.f;
+   vr_render_equipment(0,42,TRUE,FALSE);
+  }
   flags=0;now++;vr_render_player_grab(0,42,TRUE,&flags);CHECK(!flags,"held world grip repeated the action");
+  if(equip){
+   CHECK(vr_render_stowed(42),"held world grip redrew the weapon");
+   player.action_result=_player_action_result_reload;
+   input.hand[hand].squeeze=0;vr_render_equipment(0,42,TRUE,FALSE);
+   input.hand[hand].squeeze=1;vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(!vr_render_stowed(42),"fresh squeeze no longer draws");
+  }
   return 0;
  }
  if(!strncmp(case_name,"grab-grip-",10)) {
@@ -2194,6 +2218,28 @@ int main(int argc, char **argv)
   offered.object.parent_object_index=NONE;offered.object.bounding_sphere_center=(real_point3d){.1f,0,0};
   offered.object.bounding_sphere_radius=.05f;offered.object.forward=(real_vector3d){1,0,0};
   input.hand[hand].grip.position[2]=-.3048f;
+  if(!strncmp(case_name+5,"changed-",8)){
+   world_enabled=TRUE;
+   vr_render_player_grab(0,42,TRUE,&flags);
+   input.hand[hand].squeeze=.72f;
+   vr_render_player_grab(0,42,TRUE,&flags);
+   CHECK(!flags,"partial squeeze took a weapon");
+   if(!strcmp(case_name+5,"changed-device")){
+    player.action_result=_player_action_result_touch_device;
+    player.action_object_index=101;
+    offered_device.object.bounding_sphere_center=offered.object.bounding_sphere_center;
+   }else{
+    held_weapon=offered;
+    player.action_object_index=88;
+   }
+   input.hand[hand].squeeze=1;
+   vr_render_player_grab(0,42,TRUE,&flags);
+   CHECK(!flags,"replacement target inherited partial squeeze");
+   input.hand[hand].squeeze=0;vr_render_player_grab(0,42,TRUE,&flags);
+   input.hand[hand].squeeze=1;vr_render_player_grab(0,42,TRUE,&flags);
+   CHECK(flags&FLAG(_unit_control_action_bit),"replacement unavailable after neutral");
+   return 0;
+  }
   if(!strcmp(case_name+5,"toggle-near")) {
    toggle=reload_enabled=TRUE;
    /* Normal per-tick order. Draw before a nearby weapon is offered. */

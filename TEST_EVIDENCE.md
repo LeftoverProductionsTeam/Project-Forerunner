@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## OpenXR interaction priority
+
+With Grip to Equip and world interactions enabled together, the native
+input harness reproduced a draw on the same squeeze as a vehicle seat
+(Hold) or device (Toggle). It also reproduced a 0.72 weapon reach becoming
+an action on a different weapon or device at full pressure. The four
+regressions now pass, including fresh grips after release. 91 focused
+input cases passed using synthetic poses. These exercise the emitted
+native action flags, not headset comfort or actual seat entry.
+
 ## OpenXR toggle grip near a holster
 
 The native input harness reproduced an unintended weapon cycle at both the

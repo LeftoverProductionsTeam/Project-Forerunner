@@ -117,7 +117,7 @@ def test_touch(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['seat', 'seat-missing', 'seat-ambiguous', 'seat-bad-id', 'seat-miss',
+@pytest.mark.parametrize('case', ['seat-hold', 'device-toggle', 'seat', 'seat-missing', 'seat-ambiguous', 'seat-bad-id', 'seat-miss',
                                  'device', 'device-left', 'device-absent', 'device-far',
                                  'device-not-offered', 'device-ptt', 'device-disabled'])
 def test_world_grip_native_action(case):
@@ -140,7 +140,7 @@ def test_gameplay_resume(boundary, hand):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['grip-toggle', 'grip-hold', 'toggle-near', 'pickup', 'left', 'reach', 'ownership', 'tracking', 'held', 'ptt', 'mapping',
+@pytest.mark.parametrize('case', ['grip-toggle', 'grip-hold', 'toggle-near', 'changed-weapon', 'changed-device', 'pickup', 'left', 'reach', 'ownership', 'tracking', 'held', 'ptt', 'mapping',
                                  'reference', 'nonfinite', 'trigger', 'disabled'])
 def test_physical_weapon_grip(case):
     status, output = run(build('openxr_input', generated()), 'grab-' + case)
