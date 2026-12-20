@@ -160,6 +160,7 @@ static struct
 	int denoiser_supported, default_samples;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	int bump_supported;
+	int layer_gloss_supported;
 	unsigned int bump_textures;
 #endif
 	char samples_setting[8];
@@ -179,7 +180,7 @@ static struct
 		int alpha_tested;
 		remixapi_MaterialHandle handle;
 	} emitters[maximum_preview_material_sections];
-	unsigned int texture_count, texture_bytes, mipmapped_textures, texture_levels, emitter_count, layered_textures;
+	unsigned int texture_count, texture_bytes, mipmapped_textures, texture_levels, emitter_count, layered_textures, masked_materials;
 	const struct structure_bsp *structure;
 	char map[128];
 	short bsp, sky;
@@ -420,6 +421,9 @@ int pathtrace_provider_open(const char *path, unsigned int width, unsigned int h
 		return FALSE;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_BAKED_IRRADIANCE_EXT
 	preview.baked_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_BAKED_IRRADIANCE_BIT_EXT) != 0;
+#ifdef REMIXAPI_BACKEND_LAYER_GLOSS_BIT_EXT
+	preview.layer_gloss_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_LAYER_GLOSS_BIT_EXT) != 0;
+#endif
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	preview.bump_supported = (capabilities.supportedBackends & REMIXAPI_BACKEND_REPEATED_NORMAL_BIT_EXT) != 0;
 #endif
@@ -612,7 +616,7 @@ static struct bitmap_data *layer_bitmap(long group_index, short permutation)
 static unsigned int find_texture(const struct pathtrace_material *material,
 	struct preview_texture_layers *resolved_layers)
 {
-	struct shader_environment_detail detail;
+	struct shader_environment_detail detail = {0};
 	struct preview_texture_layers layers = {0};
 	long shader = detail_shader(material, &detail);
 	float roughness, metallic;
@@ -634,7 +638,8 @@ static unsigned int find_texture(const struct pathtrace_material *material,
 		const struct preview_texture *texture = &preview.textures[i];
 
 		if (texture->group == material->diffuse_group && texture->page == material->diffuse_bitmap &&
-			texture->detail_shader == shader && texture->roughness == roughness && texture->metallic == metallic &&
+			texture->detail_shader == shader && texture->detail.gloss_mode == detail.gloss_mode &&
+			texture->roughness == roughness && texture->metallic == metallic &&
 			texture->layers.bump == layers.bump &&
 			!memcmp(texture->layers.detail, layers.detail, sizeof(layers.detail)))
 			break;
@@ -1122,6 +1127,32 @@ static void bind_texture_bump(const struct preview_texture *texture,
 }
 #endif
 
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+/* Use the already resident RGBA texture. The native renderer packs detail
+ * repeats and PBR maps into the same slots, so keep detail materials intact.
+ * Alpha-tested surfaces need their original coverage channel. */
+static void bind_base_specular(const struct preview_texture *texture,
+	remixapi_MaterialInfoOpaqueEXT *opaque, remixapi_MaterialPbrRemapEXT *remap, remixapi_Path base)
+{
+	if ((texture->detail.gloss_mode != 1 && texture->detail.gloss_mode != 3) || !base || opaque->alphaTestType != 7 ||
+		opaque->roughnessConstant >= .85f || opaque->pNext) return;
+	remap->sType = REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT;
+	remap->roughness.channel = 3;
+	remap->roughness.exponent = 1.f;
+	remap->roughness.bias = .85f;
+	remap->roughness.scale = opaque->roughnessConstant - .85f;
+	opaque->roughnessTexture = base;
+	if (opaque->metallicConstant > 0.f)
+	{
+		remap->metallic.channel = 3;
+		remap->metallic.exponent = 1.f;
+		remap->metallic.scale = opaque->metallicConstant;
+		opaque->metallicTexture = base;
+	}
+	opaque->pNext = remap;
+}
+#endif
+
 static void bind_texture_details(const struct preview_texture *texture,
 	remixapi_MaterialInfoOpaqueEXT *opaque, remixapi_MaterialDetailEXT *detail, wchar_t paths[3][24])
 {
@@ -1143,7 +1174,13 @@ static void bind_texture_details(const struct preview_texture *texture,
 		detail->repeat[i][1] = texture->detail_repeat[i][1];
 		opaque->pNext = detail;
 	}
+	if (preview.layer_gloss_supported && opaque->pNext == detail &&
+		opaque->alphaTestType == 7 && opaque->roughnessConstant < .85f)
+		detail->flags |= (unsigned int)texture->detail.gloss_mode << 5;
 }
+#define MASK_BOUND(opaque, detail) ((opaque).roughnessTexture != NULL || ((detail).flags & 96u) != 0)
+#else
+#define MASK_BOUND(opaque, detail) ((opaque).roughnessTexture != NULL)
 #endif
 
 /* Choose coarser mips for the largest images before the upload loop spends
@@ -1245,6 +1282,9 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	remixapi_MaterialInfoOpaqueEXT opaque = {0};
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	remixapi_MaterialDetailEXT detail = {0};
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+	remixapi_MaterialPbrRemapEXT remap = {0};
+#endif
 	wchar_t paths[3][24];
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	remixapi_MaterialNormalRepeatEXT normal = {0};
@@ -1287,6 +1327,9 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 		info.albedoTexture = uri;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		bind_texture_details(texture, &opaque, &detail, paths);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+		bind_base_specular(texture, &opaque, &remap, uri);
+#endif
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
 #endif
@@ -1295,6 +1338,7 @@ static remixapi_MaterialHandle emissive_material(const struct pathtrace_material
 	preview.emitters[i].handle = NULL;
 	if (!status(preview.api.CreateMaterial(&info, &preview.emitters[i].handle), "bind BSP radiosity material"))
 		return NULL;
+	preview.masked_materials += MASK_BOUND(opaque, detail);
 	preview.emitters[i].shader = material->shader;
 	preview.emitters[i].texture = texture;
 	preview.emitters[i].alpha_tested = material->alpha_tested;
@@ -1310,6 +1354,9 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	remixapi_MaterialInfo info = {0};
 	remixapi_MaterialInfoOpaqueEXT opaque = {0};
 	remixapi_MaterialDetailEXT detail = {0};
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+	remixapi_MaterialPbrRemapEXT remap = {0};
+#endif
 	remixapi_MaterialBakedIrradianceEXT baked = {0};
 	wchar_t uri[24], baked_uri[24], paths[3][24];
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
@@ -1345,6 +1392,9 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 		_snwprintf(uri, NUMBEROF(uri), L"0x%016llx", (unsigned long long)texture->hash);
 		info.albedoTexture = uri;
 		bind_texture_details(texture, &opaque, &detail, paths);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+		bind_base_specular(texture, &opaque, &remap, uri);
+#endif
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
 #endif
@@ -1368,7 +1418,8 @@ static remixapi_MaterialHandle baked_surface_material(const struct pathtrace_mat
 	}
 	set_environment_sampler(&info);
 	preview.baked_materials[i].handle = NULL;
-	status(preview.api.CreateMaterial(&info, &preview.baked_materials[i].handle), "bind native lightmap");
+	if (status(preview.api.CreateMaterial(&info, &preview.baked_materials[i].handle), "bind native lightmap"))
+		preview.masked_materials += MASK_BOUND(opaque, detail);
 	preview.baked_materials[i].shader = material->shader;
 	preview.baked_materials[i].chart = (short)chart;
 	preview.baked_materials[i].diffuse = (short)diffuse;
@@ -1393,6 +1444,9 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 	int alpha = material->alpha_tested != 0;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 	remixapi_MaterialDetailEXT detail = {0};
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+	remixapi_MaterialPbrRemapEXT remap = {0};
+#endif
 	wchar_t paths[3][24];
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 	remixapi_MaterialNormalRepeatEXT normal = {0};
@@ -1432,11 +1486,15 @@ static remixapi_MaterialHandle surface_material(const struct pathtrace_material 
 		info.albedoTexture = uri;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		bind_texture_details(texture, &opaque, &detail, paths);
+#ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT
+		bind_base_specular(texture, &opaque, &remap, uri);
+#endif
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 		bind_texture_bump(texture, &info, &opaque, &normal, bump_path);
 #endif
 #endif
-		status(preview.api.CreateMaterial(&info, &texture->material[alpha]), "bind base bitmap");
+		if (status(preview.api.CreateMaterial(&info, &texture->material[alpha]), "bind base bitmap"))
+			preview.masked_materials += MASK_BOUND(opaque, detail);
 	}
 	*textured = texture->material[alpha] != NULL;
 	return texture->material[alpha] ? texture->material[alpha] : preview.material;
@@ -1589,7 +1647,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (preview.scene_unlit)
 	{
 		preview.texture_count = 0;
-		preview.layered_textures = 0;
+		preview.layered_textures = preview.masked_materials = 0;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_NORMAL_REPEAT_EXT
 		preview.bump_textures = 0;
 #endif
@@ -1636,6 +1694,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 	if (mesh)
 	{
 		unsigned int polished = 0, metals = 0, shared_base = 0;
+		platform_log("OpenRemix preview: authored reflection masks on %u materials", preview.masked_materials);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		unsigned int cutout_layers = 0;
 #endif

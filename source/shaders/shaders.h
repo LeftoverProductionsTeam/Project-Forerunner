@@ -39,6 +39,7 @@ struct shader_environment_detail
 	real_vector2d bump_repeat;
 	short function, micro_function;
 	boolean blended, rescale;
+	short gloss_mode;
 };
 
 real shader_environment_reflection_strength(const struct shader *shader);

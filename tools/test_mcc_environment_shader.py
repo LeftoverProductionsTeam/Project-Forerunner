@@ -51,7 +51,15 @@ int main(void) {
     s.environment.diffuse.bump_map.index=7;
     s.environment.diffuse.bump_scale=2;
     s.environment.flags=2;
-    assert(!shader_environment_get_detail(&s,&d) && d.bump_group==NONE);
+    assert(!shader_environment_get_detail(&s,&d) && d.bump_group==NONE && !d.gloss_mode);
+    s.environment.flags=0;
+    s.environment.type=1;
+    assert(shader_environment_get_detail(&s,&d) && d.gloss_mode==2);
+    s.environment.type=2;
+    assert(shader_environment_get_detail(&s,&d) && d.gloss_mode==3);
+    s.environment.type=0;
+    assert(shader_environment_get_detail(&s,&d) && d.gloss_mode==1);
+    s.environment.flags=2;
     s.environment.diffuse.primary.index=3;
     assert(shader_environment_get_detail(&s,&d) && d.groups[0]==3 && d.bump_group==NONE);
     s.environment.flags=8;
@@ -70,6 +78,48 @@ int main(void) {
 '''
     source = tmp_path / "roles.c"
     binary = tmp_path / ("roles.exe" if os.name == "nt" else "roles")
+    source.write_text(code)
+    subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+
+
+def test_base_specular_response(tmp_path):
+    from harness import function
+    compiler = shutil.which("clang")
+    if not compiler:
+        pytest.skip("clang required")
+    provider = (ROOT / "port/linux/game/pathtrace_provider.c").read_text()
+    code = r'''
+#include <assert.h>
+#include <math.h>
+typedef const char *remixapi_Path;
+typedef struct { int channel; float exponent,bias,scale; } Channel;
+typedef struct { int sType; Channel roughness,metallic; } remixapi_MaterialPbrRemapEXT;
+typedef struct { int alphaTestType; float roughnessConstant,metallicConstant;
+    void *pNext; remixapi_Path roughnessTexture,metallicTexture; } remixapi_MaterialInfoOpaqueEXT;
+struct preview_texture { struct {int gloss_mode;} detail; };
+#define REMIXAPI_STRUCT_TYPE_MATERIAL_PBR_REMAP_EXT 17
+''' + function(provider, "bind_base_specular") + r'''
+int main(void) {
+    for(int i=0;i<6;++i){
+        struct preview_texture tex={{i==1?2:i==4?3:1}};
+        remixapi_MaterialInfoOpaqueEXT m={i==2?4:7,i==3?.85f:.28f,i==4?0:.55f};
+        remixapi_MaterialPbrRemapEXT r={0};
+        if(i==5)m.pNext=&tex;
+        bind_base_specular(&tex,&m,&r,"base");
+        if(i==0||i==4){
+            assert(m.pNext==&r && m.roughnessTexture && r.roughness.channel==3);
+            assert(r.roughness.bias==.85f && r.roughness.exponent==1);
+            assert(fabsf(r.roughness.bias+r.roughness.scale-.28f)<1e-5f);
+            if(!i)assert(m.metallicTexture==m.roughnessTexture && r.metallic.channel==3 &&
+                         r.metallic.scale==.55f && !r.metallic.bias);
+            else assert(!m.metallicTexture);
+        } else assert(!m.roughnessTexture && !m.metallicTexture && (i!=5 || m.pNext==&tex));
+    }
+}
+'''
+    source = tmp_path / "mask.c"
+    binary = tmp_path / ("mask.exe" if os.name == "nt" else "mask")
     source.write_text(code)
     subprocess.run([compiler, "-std=c11", str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

@@ -1,5 +1,22 @@
 # Forerunner upstream feature matrix
 
+### PC material and HUD integration
+
+- GulchCE chestahh d3bfb70f70 (AGPL-3.0-or-later), paired CE ammunition
+  digit advance. Adapted the load-time test to the guarded Forerunner CE
+  reader. Only paired integer fields in the same view can qualify. Retain
+  stock bitmap sizes, decimal layout, anchors and other cache formats.
+- Project Rustbelt 5e9066e2a302395053cf6e95446f15cda8c9bb7e, material.rs
+  and halo_environment.wesl, behavior reference only. No project license
+  found in the tree or Cargo manifest. No upstream code or assets copied.
+  Forerunner uses its own Halo environment combiner classification and
+  OpenRemix MaterialPbrRemapEXT. For eligible reflective opaque BSP materials
+  base alpha varies finish between matte and the native traced response.
+  Coverage, detail blending, bump masks and authored lightmaps remain separate.
+  Layered materials reuse sampled detail alpha when the provider advertises
+  layer gloss. Older providers retain the original layered finish.
+
+
 ### PC portal visibility and Online Games
 
 Integrated Milenko’s ChupathingyCE [portal edge correction](https://github.com/ChupathingyCE/chupathingyce/commit/e20e75a8fc)
