@@ -836,6 +836,8 @@ class ResourceWatch:
         self.lease = intensive_lease(operation)
         self.graphics = operation not in ("build", "headless multiplayer")
         self.update_smoke = operation == "update smoke"
+        self.sampling = threading.Lock()
+        self.busy = 0
         self.operation = operation
         self.min_vram = self.initial_vram = self.previous_free = None
         self.max_drop = 0
@@ -850,34 +852,50 @@ class ResourceWatch:
         self.reason = None
         self.thread = threading.Thread(target=self.monitor, daemon=True, name="QA headroom")
 
+    def admit(self):
+        try:
+            # A single utilization spike is not sustained contention.
+            for attempt in range(3):
+                if attempt:
+                    time.sleep(1)
+                sample = resource_sample(self.paths, graphics=self.graphics)
+                pressure = resource_pressure(sample, admission=True, graphics=self.graphics,
+                                             operation=self.operation)
+                # Retry transient load before choosing a renderer. Only
+                # updater simulation can use the null renderer.
+                if self.update_smoke and pressure and (pressure != "busy" or attempt == 2):
+                    if not resource_pressure(sample, admission=True, graphics=False):
+                        self.graphics = False
+                        print("Update using native headless simulation due to GPU load or VRAM. "
+                              "Graphics unverified.", file=sys.stderr, flush=True)
+                        pressure = None
+                if pressure != "busy":
+                    break
+        except (ValueError, subprocess.SubprocessError) as error:
+            raise OSError(f"QA paused. Cannot verify headroom: {error}") from error
+        print(f"QA admission ({self.deadline - time.monotonic():.0f}s max, MiB free / % busy) {sample}",
+              file=sys.stderr, flush=True)
+        if pressure:
+            raise OSError(f"QA paused before launch: {pressure}")
+        return sample
+
+    def next_update_map(self):
+        """Recheck after the old client exits, inside the same lease and deadline."""
+        with self.sampling:
+            if not self.update_smoke or self.reason or self.done.is_set() or RUNNING:
+                raise OSError(self.reason or "Update requires an idle smoke session")
+            self.check_logs()
+            sample = self.admit()
+            if self.graphics:
+                self.previous_free = sample["vram"]
+            self.busy = 0
+            return not self.graphics
+
     def begin(self):
         self.lease.__enter__()
         self.deadline = time.monotonic() + (900 if self.operation == "build" else 600)
         try:
-            try:
-                # A single utilization spike is not sustained contention.
-                for attempt in range(3):
-                    if attempt:
-                        time.sleep(1)
-                    sample = resource_sample(self.paths, graphics=self.graphics)
-                    pressure = resource_pressure(sample, admission=True, graphics=self.graphics,
-                                                 operation=self.operation)
-                    # Retry transient load before choosing a renderer. Only
-                    # updater simulation can use the null renderer.
-                    if self.update_smoke and pressure and (pressure != "busy" or attempt == 2):
-                        if not resource_pressure(sample, admission=True, graphics=False):
-                            self.graphics = False
-                            print("Update using native headless simulation due to GPU load or VRAM. "
-                                  "Graphics unverified.", file=sys.stderr, flush=True)
-                            pressure = None
-                    if pressure != "busy":
-                        break
-            except (ValueError, subprocess.SubprocessError) as error:
-                raise OSError(f"QA paused. Cannot verify headroom: {error}") from error
-            print(f"QA admission ({self.deadline - time.monotonic():.0f}s max, MiB free / % busy) {sample}",
-                  file=sys.stderr, flush=True)
-            if pressure:
-                raise OSError(f"QA paused before launch: {pressure}")
+            sample = self.admit()
             if self.graphics:
                 self.initial_vram = self.previous_free = self.min_vram = sample["vram"]
                 budget, _ = graphics_budget(self.operation)
@@ -895,24 +913,24 @@ class ResourceWatch:
                 self.logs[path] = check_gpu_log(path, offset)
 
     def monitor(self):
-        busy = 0
         try:
             while not self.done.wait(1 if self.graphics else 4):
                 if time.monotonic() >= self.deadline:
                     raise OSError("session deadline reached")
-                sample = resource_sample(self.paths, graphics=self.graphics)
-                self.check_logs()
-                pressure = resource_pressure(sample, graphics=self.graphics, operation=self.operation,
-                                             previous_free=self.previous_free)
-                if self.graphics:
-                    free = sample["vram"]
-                    self.min_vram = min(self.min_vram, free)
-                    self.max_drop = max(self.max_drop, self.previous_free - free)
-                    self.previous_free = free
-                transient = pressure in ("busy", "vram pressure")
-                busy = busy + 1 if transient else 0
-                if pressure and (not transient or busy >= 3):
-                    raise OSError(f"{pressure} {sample}")
+                with self.sampling:
+                    sample = resource_sample(self.paths, graphics=self.graphics)
+                    self.check_logs()
+                    pressure = resource_pressure(sample, graphics=self.graphics, operation=self.operation,
+                                                 previous_free=self.previous_free)
+                    if self.graphics:
+                        free = sample["vram"]
+                        self.min_vram = min(self.min_vram, free)
+                        self.max_drop = max(self.max_drop, self.previous_free - free)
+                        self.previous_free = free
+                    transient = pressure in ("busy", "vram pressure")
+                    self.busy = self.busy + 1 if transient else 0
+                    if pressure and (not transient or self.busy >= 3):
+                        raise OSError(f"{pressure} {sample}")
         except Exception as error:
             with _jobs:
                 if self.done.is_set():

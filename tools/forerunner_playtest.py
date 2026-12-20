@@ -451,7 +451,8 @@ def verify_and_install_windows64(root):
             args = SimpleNamespace(executable=stage / "halo.exe", data_root=data,
                                    output=output, scratch=scratch, maps=maps,
                                    seconds=30, port=23251, writer=None,
-                                   headless=watch is not None and not watch.graphics)
+                                   headless=watch is not None and not watch.graphics,
+                                   update_watch=watch)
             if run_smoke(args):
                 raise RuntimeError("Native startup checks failed. See diagnostics above.")
             if installed_acceptance_maps(current) != maps or validate_installed_pairs(

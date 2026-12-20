@@ -601,6 +601,42 @@ def test_update_switches_to_simulation_before_launch(idle_pc, monkeypatch):
             pytest.fail("low memory ignored")
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
+@pytest.mark.parametrize("pressure", ["gpu", "commit", "transient"])
+def test_update_rechecks_between_clients(idle_pc, monkeypatch, pressure):
+    import mcc_native_smoke as smoke
+    root = idle_pc.parent
+    for name in ("halo.exe", "SDL3.dll"):
+        (root / name).write_bytes(b"fixture")
+    modes = []
+    monkeypatch.setattr(net_compare.time, "sleep", lambda _: None)
+
+    def run(args, name, binary):
+        assert idle_pc.exists() and args.update_watch.deadline == deadline
+        modes.append((name, args.headless))
+        if name == "first":
+            peak = dict(SAFE, gpu=99)
+            readings = iter({"gpu": [peak] * 3, "transient": [peak, SAFE],
+                             "commit": [dict(SAFE, commit=6000)]}[pressure])
+            monkeypatch.setattr(net_compare, "resource_sample", lambda *a, **k: next(readings))
+        return {"passed": True}
+
+    monkeypatch.setattr(smoke, "run_case", run)
+    with net_compare.qa_batch(root, "update smoke") as watch:
+        deadline = watch.deadline
+        args = SimpleNamespace(executable=root / "halo.exe", scratch=root / "scratch",
+                               maps=["first", "second"], output=root,
+                               update_watch=watch, headless=not watch.graphics)
+        if pressure == "commit":
+            with pytest.raises(OSError, match="commit"):
+                smoke.run_smoke(args)
+            assert modes == [("first", False)]
+        else:
+            assert smoke.run_smoke(args) == 0
+            assert modes == [("first", False), ("second", pressure == "gpu")]
+    assert not idle_pc.exists()
+
+
 def test_measured_headroom_and_pressure():
     check = net_compare.resource_pressure
     assert check(dict(SAFE, vram=447), True, operation="update smoke")

@@ -203,6 +203,8 @@ def run_smoke(args):
     shutil.copy2(args.executable.parent / "SDL3.dll", binary.parent / "SDL3.dll")
     results = []
     for name in args.maps:
+        if results and getattr(args, "update_watch", None) is not None:
+            args.headless = args.update_watch.next_update_map()
         print(f"{name}: hidden startup and simulation check", flush=True)
         result = run_case(args, name, binary)
         # run_case has joined the native writer. Its saves belong to this run.
