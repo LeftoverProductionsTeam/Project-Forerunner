@@ -118,6 +118,9 @@ symbols in this file:
 #include "interface/hud_definitions.h"
 #include "bitmaps/bitmap_color_conversion.h"
 #include "interface/hud_draw.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "objects/object_types.h"
 #include "render/render.h"
 #include "render/render_cameras_internal.h"
@@ -811,6 +814,11 @@ void custom_render_nav_point(
 			rgb_temp.red *= PIN(1.f - arrow->fade, 0.f, 1.f);
 			rgb_temp.green *= PIN(1.f - arrow->fade, 0.f, 1.f);
 			rgb_temp.blue *= PIN(1.f - arrow->fade, 0.f, 1.f);
+#ifdef HALO_OPENXR
+			vr_render_waypoint_begin(corner.x, corner.y,
+				render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0,
+				render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0);
+#endif
 			hud_draw_bitmap_direct(bitmap, _hud_anchor_center, &corner, clip, scale, theta, ((pixel32)alpha << 24) | real_rgb_color_to_pixel32(&rgb_temp), FALSE);
 
 			if (waypoint_type != _waypoint_off_screen)
@@ -839,6 +847,9 @@ void custom_render_nav_point(
 					fast_ftol_C(distance), fast_ftol(fmod(fabs((real)(fractional_value * distance)), fractional_value)),
 					0, 0, 0.f);
 			}
+#ifdef HALO_OPENXR
+			vr_render_hud_end();
+#endif
 		}
 	}
 

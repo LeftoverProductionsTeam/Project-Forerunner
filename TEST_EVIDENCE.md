@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Win64 OpenXR input, visor and HUD
+
+MSVC OpenXR harness on Windows, 229 cases plus two targeted holster
+cases. Covers invalid samples and menu height, crouching while looking
+down, jump edge and repeat suppression, STAGE floor for eyes and hands,
+ejected magazine base, hold and release on charging handles, flick/throw,
+wall and floor response, grip gating, reticle distance, asymmetric eyes,
+waypoint anchor and scale, registered defaults and menu reachability.
+Collision normals and tracking are simulated. Physical Index controller fit,
+body and visor appearance, magazine mesh and in-headset legibility need
+headset confirmation. The loose magazine is one visual per current weapon,
+expires in five seconds and does not modify inventory or replication.
+
+Installed 0ee247c6 verification before VR changes: AMD 1002:164e Wizard,
+fresh application cache, same local eight-bot settings, 68/68 bundled
+states submitted at load. Interval overlapping load 174.85 ms, subsequent
+five-second maximum 18.26 ms. 590 intervals from second five to end of
+sample, 60.00 FPS, low 1% 58.20, p95/p99 16.70/17.10 ms. Not VR timing.
+
 ## Win64 Wizard Vulkan entry and local armor
 
 Installed e752e78d50, both executable names SHA-256

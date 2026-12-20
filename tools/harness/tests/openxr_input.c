@@ -46,6 +46,7 @@ static int config_boolean(char const *name)
  if(!strcmp(name,"vr.world_grip"))return world_enabled;
  if(!strcmp(name,"vr.holsters"))return holsters_enabled;
  if(!strcmp(name,"vr.physical_crouch"))return crouch_enabled;
+ if(!strcmp(name,"vr.physical_jump"))return TRUE;
  if(!strcmp(name,"vr.manual_reload"))return reload_enabled;
  if(!strcmp(name,"vr.rack_slide"))return rack_enabled;
  CHECK(!strcmp(name,"vr.weapon_grab"),"unknown boolean %s",name);return grab_enabled;
@@ -145,7 +146,9 @@ static struct unit_definition vehicle_definition={{{1,{"driver"}}}};
 static struct unit_definition *unit_definition_get(long handle){return &vehicle_definition;}
 static char const *held_name="weapons\\assault rifle\\assault rifle";
 static char const *tag_get_name(long handle){return handle==1?held_name:NULL;}
-struct collision_result {real_point3d point;};
+struct collision_result {real_point3d point;struct {real_vector3d n;} plane;};
+static real_vector3d bounce_plane;
+#define _collision_test_for_projectiles_flags 0x1000E9
 static struct unit_datum unit={{NONE,0},{1}};
 static struct player_datum player={42};
 struct biped_datum { long definition_index; struct {long parent_object_index,damage_flags;} object;
@@ -161,9 +164,12 @@ typedef struct {short x,y;} point2d;
 #define SHORT_MIN (-32768)
 #define SHORT_MAX 32767
 static real hand_move_angle;
-static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_scale;unsigned long reticle_tint;
+static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle_scoped;struct {real x,y;} reticle_offset;real reticle_range, reticle_scale;unsigned long reticle_tint;
  BOOL reticle_checked,reticle_valid;long reticle_unit,reticle_weapon;real_point3d reticle_target;
- real height_candidate,height_blend;int64_t height_since,height_time;
+ real jump_height;
+	int64_t jump_time;
+	int jump_armed, height_locked;
+	int64_t render_time;real height_candidate,height_blend;int64_t height_since,height_time;
  BOOL active,inset,readouts,origin_valid,floor_space,aim_synced,snap_armed,height_armed,weapon_camera_valid,weapon_mirrored,weapon_tracking_required,cinematic;
  short eye;long aim_unit;int aim_hand,turn_hand;unsigned int reference_serial;
  real body_yaw,origin[3],yaw_cos,yaw_sin,origin_yaw;struct render_camera weapon_camera;
@@ -180,13 +186,13 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  unsigned int support_grip_reference;int support_grip_hand;real_point3d support_grip;
  BOOL crouch_armed,crouch_held,crouch_from_head;long crouch_unit;unsigned int crouch_reference;
  BOOL reload_armed,reload_held,reload_pending,reload_well_valid;
-	BOOL rack_wait, rack_gripped, rack_anchor_valid;
- real_vector3d rack_anchor;
+	BOOL rack_wait, rack_gripped, rack_complete, rack_anchor_valid;
+ real_vector3d rack_anchor, magazine_offset;
  struct {struct render_camera render_camera;} windows[4];
 	real_vector3d rack_start;
 	real rack_travel;
  short reload_eject_hand;long reload_button_tick;
-	unsigned int reload_hands_armed;BOOL reload_button_wait,reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed;
+	unsigned int reload_hands_armed;BOOL reload_button_wait,reload_button_armed,reload_ejected,reload_spent_held,reload_spent_removed,discard_magazine;
  long reload_magazine_weapon;short reload_magazine_node;
  long reload_unit,reload_weapon,reload_tick,reload_press_tick,reload_well_weapon,reload_well_tick;
  int reload_hand,reload_well_hand;unsigned int reload_reference;real_vector3d reload_well;
@@ -302,7 +308,7 @@ static int vr_openxr_tracking_read(struct vr_openxr_frame *frame){*frame=input;r
 static long object_get_ultimate_parent(long object){return object;}
 static void director_camera_deterministic(long object,real_point3d *eye,real_vector3d *forward){*eye=(real_point3d){0,0,0};*forward=(real_vector3d){1,0,0};}
 static int vector_queries;
-static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;return blocked;}
+static int collision_test_vector(long flags,real_point3d const *p,real_vector3d const *v,long ignore,struct collision_result *hit){vector_queries++;if(blocked){hit->plane.n=bounce_plane;hit->point=*p;}return blocked;}
 struct object_marker { real_matrix4x3 matrix; };
 static short authored_marker_count;
 static real_point3d authored_marker_position;
@@ -579,7 +585,7 @@ static int check_tracked_reload(char const *test)
   CHECK(haptic_calls==1,"held eject repeats");
   input.hand[vr_openxr_turn_hand()].stick[1]=0;
   input.hand[offhand].grip.position[0]=.06f;
-  input.hand[offhand].grip.position[1]=-.14f;
+  input.hand[offhand].grip.position[1]=!strcmp(test,"eject")?-.285f:-.14f;
   input.hand[offhand].grip.position[2]=-.04f;
   input.hand[offhand].squeeze=.95f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
@@ -645,6 +651,11 @@ static int check_tracked_reload(char const *test)
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(!flags&&stereo.rack_wait&&fabsf(stereo.rack_travel-.04f)<.001f,"short pull lost slide motion or chambered");
   input.hand[offhand].grip.position[2]+=.04f;
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags && stereo.rack_gripped && stereo.rack_wait && stereo.rack_complete,"charging handle released itself");
+  vr_render_player_reload(0,42,TRUE,0,&flags);
+  CHECK(!flags && stereo.rack_travel>=.065f,"held bolt sprang forward");
+  input.hand[offhand].squeeze=0.f;
   vr_render_player_reload(0,42,TRUE,0,&flags);
   CHECK(flags==reload_flag&&vr_render_physical_reload(88)&&!vr_render_physical_reload(89),"full pull lost reload");
   stereo.active=FALSE;stereo.eye=NONE; /* vr_render_finish precedes weapon simulation */
@@ -861,11 +872,20 @@ int main(int argc, char **argv)
   CHECK(!vr_openxr_face_actions(&input),"off click leaked");
   return 0;
  }
- if(!strcmp(case_name,"desk-height")){
+ if(!strcmp(case_name,"desk-height")||!strcmp(case_name,"menu-height")){
   stereo.floor_space=input.floor_space=TRUE;
   stereo.reference_serial=input.reference_serial;
   input.focused=input.should_render=input.eye[0].valid=input.eye[1].valid=TRUE;
-  stereo.origin[1]=.75f;
+  stereo.origin[1]=!strcmp(case_name,"menu-height")?2.3f:.75f;
+  if(!strcmp(case_name,"menu-height")){
+   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
+   for(int k=0;k<60;k++){input.sample_time+=10000000;sample_standing_height(42,&input);}
+   CHECK(stereo.height_locked&&fabsf(stereo.origin[1]-1.6f)<.001f,"high menu pose put camera below visor");
+   input.eye[0].position[1]=input.eye[1].position[1]=1.25f;
+   for(int k=0;k<70;k++){input.sample_time+=10000000;sample_standing_height(42,&input);}
+   CHECK(fabsf(stereo.origin[1]-1.6f)<.001f,"crouch overwritten as standing");
+   return 0;
+  }
   for(int k=0;k<100;k++){
    input.sample_time=10000000LL*(k+1);
    input.eye[0].position[1]=input.eye[1].position[1]=k<50?1.15f+k*.008f:1.6f;
@@ -1273,12 +1293,44 @@ int main(int argc, char **argv)
   }
   return 0;
  }
+ if(!strcmp(case_name,"discard")){
+  real_matrix4x3 mag={0};mag.up.k=1.f;mag.scale=1.f;mag.position.z=.5f;
+  stereo.eye=0;stereo.render_time=1000000000;
+  stereo.reload_ejected=TRUE;stereo.reload_weapon=88;
+  stereo.weapon_camera.up.k=1;
+  spent_mag_track(88,77,&mag);
+  CHECK(!spent_mag.loose,"stationary magazine dropped");
+  mag.position.z-=.01f;stereo.render_time+=10000000;
+  spent_mag_track(88,77,&mag);
+  CHECK(spent_mag.loose&&stereo.reload_spent_removed&&spent_mag.velocity.k<0,"flick lost");
+  real z=spent_mag.pose.position.z;
+  stereo.eye=1;spent_mag_track(88,77,&mag);
+  CHECK(spent_mag.pose.position.z==z,"other eye moved magazine");
+  stereo.eye=0;blocked=TRUE;bounce_plane.k=1.f;
+  spent_mag.velocity.i=1.f;
+  spent_mag_step(.01f);
+  CHECK(spent_mag.velocity.k>0&&spent_mag.velocity.i>0&&spent_mag.velocity.i<1,"no floor bounce or slide");
+  bounce_plane.i=-1.f;bounce_plane.k=0.f;
+  spent_mag_step(.01f);
+  CHECK(spent_mag.velocity.i<0&&global_current_collision_user_depth==0,"wall bounce or collision stack");
+  blocked=FALSE;stereo.reload_spent_removed=FALSE;stereo.reload_spent_held=TRUE;
+  stereo.render_time+=10000000;spent_mag_track(88,77,&mag);
+  mag.position.x+=.02f;stereo.render_time+=10000000;spent_mag_track(88,77,&mag);
+  stereo.reload_spent_held=FALSE;stereo.reload_spent_removed=stereo.discard_magazine=TRUE;
+  stereo.render_time+=10000000;spent_mag_track(88,77,&mag);
+  CHECK(spent_mag.loose&&spent_mag.velocity.i>1.f,"release lost hand velocity");
+  stereo.render_time+=10000000;spent_mag_track(99,77,&mag);
+  CHECK(!spent_mag.loose,"magazine crossed weapons");
+  return 0;
+ }
  if(!strcmp(case_name,"hud-fit")) {
   {
    struct render_camera view={0};struct render_frustum lens={-12};
    view.window_bounds.x1=640;view.window_bounds.y1=480;
    stereo.active=TRUE;stereo.eye=0;unit.unit.player_index=1;unit.object.parent_object_index=NONE;
+   stereo.reticle_range=20.f;
    vr_render_reticle_begin(0,88,&view,&lens);
+   CHECK(stereo.reticle_scale<1.0f&&stereo.reticle_scale>.5f,"distant reticle did not shrink");
    CHECK(stereo.reticle_visible&&stereo.reticle_offset.x==-12,"left eye projection");
    stereo.reticle_tint=0xff4646;
    CHECK(vr_render_reticle_color(0x81123567)==0x81ff4646,"enemy tint lost alpha");
@@ -1446,7 +1498,15 @@ int main(int argc, char **argv)
    panel_depth=0;
    float left=tanf(fov[0][0]),right=tanf(fov[0][1]);
    float half_width;
-   CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(30.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
+   CHECK((right-left)*854.f/(4.f*auto_scale)<=tanf(38.f*(float)_pi/180.f)+.0001f,"HUD outside central view");
+   CHECK((right-left)*854.f/(4.f*auto_scale)>tanf(30.f*(float)_pi/180.f),"auto HUD still too small");
+   for(int e=0;e<2;e++){
+    float m[4], x=e?150.f:172.f, y=43.f, aspect=e?.65f:1.3f;
+    CHECK(waypoint_fit(x,y,854,480,aspect,m),"no marker fit");
+    CHECK(fabsf((x-427-m[2])/m[0]-(x-427)/427)<.0001f&&
+          fabsf((y-240-m[3])/m[1]-(y-240)/-240)<.0001f,"marker drifts off target");
+    CHECK(fabsf((427/m[0])/(-240/m[1])-aspect)<.0001f&&427/m[0]<=.551f&&-240/m[1]<=.551f,"marker stretched or oversized");
+   }
    CHECK(hud_view_fit(projection,hud_convergence(&frame),FALSE,854,480,35.f,transform),"explicit HUD size refused");
    half_width=(right-left)*854.f/(4.f*transform[0][0]);
    CHECK(fabsf(half_width-tanf(35.f*(float)_pi/360.f))<.0001f,"HUD did not use the requested angle");
@@ -2067,6 +2127,10 @@ int main(int argc, char **argv)
   CHECK(fabsf(tracked_eye_lift(42)-.04f/METRES_PER_WORLD_UNIT)<.0001f,"standing trim ignored");
   standing_trim=0;
   CHECK(fabsf(tracked_eye_lift(42))<.0001f,"standing eyes must reach the native visor");
+  input.floor_space=TRUE;
+  CHECK(fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT+
+              controller_floor_delta(42,&input,0.f))<.0001f,"controller did not touch STAGE floor");
+  CHECK(controller_floor_delta(42,&input,1.f)==0.f,"near hand moved away from headset");
   standing_trim=.04f;
   input.eye[0].position[1]=input.eye[1].position[1]=0;
   CHECK(fabsf(.62f+tracked_eye_lift(42)-1.6f/METRES_PER_WORLD_UNIT)<.0001f,"trim moved tracked floor");
@@ -2086,6 +2150,33 @@ int main(int argc, char **argv)
   input.eye[0].position[1]=input.eye[1].position[1]=1.6f;
   vr_render_player_crouch(0,42,TRUE,&flags);
   CHECK(flags==0,"standing armed the gesture without crouching");
+  if(!strcmp(test,"nod")||!strcmp(test,"jump")){
+   input.floor_space=TRUE;
+   input.sample_time=1000000000;
+   vr_render_player_crouch(0,42,TRUE,&flags);
+   input.sample_time+=33333333;
+   if(!strcmp(test,"nod")){
+    crouch_drop=.15;
+    for(int i=0;i<2;i++){
+     input.eye[i].orientation[0]=-.70710678f;input.eye[i].orientation[3]=.70710678f;
+     input.eye[i].position[1]=1.41f;
+    }
+    vr_render_player_crouch(0,42,TRUE,&flags);
+    CHECK(!flags,"a nod triggered a crouch");
+    input.eye[0].position[1]=input.eye[1].position[1]=1.2f;
+    vr_render_player_crouch(0,42,TRUE,&flags);
+    CHECK(flags==crouch_flag,"crouch while looking down ignored");
+   }else{
+    input.eye[0].position[1]=input.eye[1].position[1]=1.7f;
+    vr_render_player_crouch(0,42,TRUE,&flags);
+    CHECK(flags==FLAG(_unit_control_jump_bit),"no jump edge");
+    flags=0;
+    input.sample_time+=33333333;
+    vr_render_player_crouch(0,42,TRUE,&flags);
+    CHECK(!flags,"airborne jump repeated");
+   }
+   return 0;
+  }
   input.eye[0].position[1]=input.eye[1].position[1]=1.43f;
   crouch_drop=NAN;vr_render_player_crouch(0,42,TRUE,&flags);
   CHECK(!flags,"invalid threshold did not retain default");
@@ -2218,6 +2309,8 @@ int main(int argc, char **argv)
   if (!strcmp(scenario,"reference")) input.reference_serial = ++stereo.reference_serial;
   if (!strcmp(scenario,"ptt")) talk = "right_grip";
   if (!strcmp(scenario,"brace")) stereo.support_held = TRUE;
+  if (!strcmp(scenario,"light-grip")) input.hand[hand].squeeze=.72f;
+  if (!strcmp(scenario,"handle")) stereo.rack_wait=TRUE;
   if (!strcmp(scenario,"seat")) unit.object.parent_object_index = 17;
   if (!strcmp(scenario,"ownership")) stowed_weapon.object.owner_player_index = 2;
   if (!strcmp(scenario,"no-slot")) next_weapon = 0;

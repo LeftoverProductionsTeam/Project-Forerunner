@@ -765,6 +765,7 @@ void first_person_weapon_draw(
 							first_person_weapon->node_matrices,
 							first_person_weapon->weapon_node_remapping_table);
 #ifdef HALO_OPENXR
+						long fp_model = weapon_definition->weapon.interface_definition.first_person_model.index;
 						vr_render_reload_magazine(first_person_weapon->weapon_index,
 							weapon_definition->weapon.interface_definition.first_person_model.index,
 							model_node_matrices);
@@ -783,6 +784,18 @@ void first_person_weapon_draw(
 							first_person_weapon->weapon_index,
 							0,
 							FLAG(_render_model_first_person_bit));
+#ifdef HALO_OPENXR
+						if (render.local_player_index == 0 && vr_render_loose_magazine_active(first_person_weapon->weapon_index, fp_model))
+						{
+							model_remap_node_matrices_to_match_animation_graph(fp_model, model_node_matrices,
+								weapon_definition->weapon.interface_definition.first_person_animations.index,
+								first_person_weapon->node_matrices, first_person_weapon->weapon_node_remapping_table);
+							if (vr_render_loose_magazine(first_person_weapon->weapon_index, fp_model, model_node_matrices))
+								render_model(fp_model, 0.f, model_node_matrices, NULL,
+									object_get_change_colors(first_person_weapon->weapon_index), weapon_functions, lighting,
+									&render.camera.position, 0.f, &model_effect, first_person_weapon->weapon_index, 0, 0);
+						}
+#endif
 					}
 
 #ifdef HALO_OPENXR

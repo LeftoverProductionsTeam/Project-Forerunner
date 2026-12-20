@@ -228,6 +228,7 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 	real_matrix4x3 vr_body;
 	real_point3d const *left_hip = NULL, *right_hip = NULL;
 	boolean tracked;
+	boolean trunk[FIRST_PERSON_LEGS_MAXIMUM_NODES] = { FALSE };
 #endif
 
 	if (!object || !nodes)
@@ -272,6 +273,22 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 
 #ifdef HALO_OPENXR
 	tracked = vr_render_leg_frame(&fold, &object->object.forward, left_hip, right_hip, &vr_body);
+	if (tracked)
+	{
+		/* Desktop folds everything above the belt into the pelvis. Keep
+		 * the posed spine below both eyes so looking down reveals the
+		 * breastplate, with neither head nor shoulder geometry at the lens.
+		 * Keep the original hip pivot and foot positions through crouch. */
+		real ceiling = vr_render_body_ceiling();
+		for (index = 0; index < count; ++index)
+		{
+			struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, index, struct model_node);
+			if (!first_person_legs_name_has(node->name, "spine") ||
+				nodes[index].position.z >= ceiling) continue;
+			trunk[index] = TRUE;
+			if (nodes[index].position.z > fold.z) fold = nodes[index].position;
+		}
+	}
 	if (!tracked)
 #endif
 	{
@@ -322,7 +339,11 @@ real_matrix4x3 const *first_person_legs_node_matrices(
 
 		*matrix = nodes[index];
 		/* (the root kept: it is the body's frame, not a part of it) */
-		if (node->parent_node_index != NONE && !first_person_legs_node(node->name))
+		if (node->parent_node_index != NONE && !first_person_legs_node(node->name)
+#ifdef HALO_OPENXR
+			&& !trunk[index]
+#endif
+			)
 		{
 			matrix->position = fold;
 			matrix->scale = 0.001f;

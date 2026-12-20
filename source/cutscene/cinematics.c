@@ -598,15 +598,32 @@ void cinematic_set_title(
 
 /* ---------- private code */
 
+/* Shared by the rectangular cinematic bars and the OpenXR visor trim. */
+void draw_screen_quad(real_point2d const positions[4], pixel32 color);
+
 void draw_quad(
 	rectangle2d *rectangle,
 	pixel32 color)
 {
-	struct bitmap_data *map;
 	real_point2d positions[4];
+	positions[0].x = (real)rectangle->x0;
+	positions[0].y = (real)rectangle->y0;
+	positions[1].x = (real)rectangle->x1;
+	positions[1].y = (real)rectangle->y0;
+	positions[2].x = (real)rectangle->x1;
+	positions[2].y = (real)rectangle->y1;
+	positions[3].x = (real)rectangle->x0;
+	positions[3].y = (real)rectangle->y1;
+
+	draw_screen_quad(positions, color);
+}
+
+void draw_screen_quad(real_point2d const positions[4], pixel32 color)
+{
+	struct bitmap_data *map;
 	struct rasterizer_dynamic_screen_geometry_parameters parameters;
 	struct dynamic_screen_vertex vertices[4];
-	real_point2d *position;
+	real_point2d const *position;
 	struct dynamic_screen_vertex *vertex;
 	short vertex_index;
 	struct game_globals *game_globals;
@@ -626,15 +643,6 @@ void draw_quad(
 		struct bitmap_data);
 
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_cinematics;
-
-	positions[0].x = (real)rectangle->x0;
-	positions[0].y = (real)rectangle->y0;
-	positions[1].x = (real)rectangle->x1;
-	positions[1].y = (real)rectangle->y0;
-	positions[2].x = (real)rectangle->x1;
-	positions[2].y = (real)rectangle->y1;
-	positions[3].x = (real)rectangle->x0;
-	positions[3].y = (real)rectangle->y1;
 
 	position = positions;
 	vertex = vertices;

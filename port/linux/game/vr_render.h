@@ -26,6 +26,7 @@ boolean vr_render_readouts(boolean sight);
 boolean vr_render_scope_pass(void);
 boolean vr_render_hud_curved(void);
 void vr_render_hud_vertex(float *x, float *y);
+void vr_render_waypoint_begin(real x, real y, real w, real h);
 void vr_render_hud_begin(void);
 void vr_render_hud_end(void);
 /* OpenH1's dominant-hand reflection, after native render interpolation.
@@ -37,6 +38,7 @@ void vr_render_reload_well(short local, long weapon, real_point3d const *point);
 void vr_render_support_grip(short local, long weapon, real_point3d const *point);
 void vr_render_weapon_draw_begin(void);
 void vr_render_weapon_draw_end(void);
+real vr_render_body_ceiling(void);
 boolean vr_render_leg_frame(real_point3d const *waist, real_vector3d const *body,
 	real_point3d const *left_hip, real_point3d const *right_hip, real_matrix4x3 *transform);
 real vr_render_reticle_aspect(void);
@@ -69,6 +71,8 @@ boolean vr_render_pair_take_reload(long weapon);
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);
 void vr_render_reset_aim(void);
 void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsigned long *flags);
+boolean vr_render_loose_magazine_active(long weapon, long model_index);
+boolean vr_render_loose_magazine(long weapon, long model_index, real_matrix4x3 *nodes);
 void vr_render_reload_magazine(long weapon, long model_index, real_matrix4x3 *nodes);
 boolean vr_render_manual_reload_ready(long weapon);
 boolean vr_render_physical_reload(long weapon);

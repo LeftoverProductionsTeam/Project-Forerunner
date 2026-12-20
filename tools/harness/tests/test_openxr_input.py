@@ -60,15 +60,18 @@ def generated(fault=None):
     render = read('port/linux/game/vr_render.c')
     geometry = function(read('source/units/vehicles.c'), 'vehicle_grip_steering_type') + '\n'
     geometry += '\n'.join(function(render, name) for name in
-        ['vr_render_reticle_place', 'vr_render_reticle_color', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
-         'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction', 'prepare_weapon_camera',
+        ['vr_render_reticle_place', 'vr_render_reticle_color', 'vr_render_reticle_pivot', 'hud_convergence', 'eye_tangents', 'hud_bend_setup', 'vr_render_hud_vertex', 'vr_render_hud_curved', 'scope_layout', 'scope_rect', 'scope_lens_position', 'tracked_scope_rect', 'hud_view_fit', 'waypoint_fit', 'wrapped_yaw', 'quaternion_rotate', 'headset_horizontal', 'world_axes', 'tracked_offset', 'weapon_offset', 'weapon_axis', 'controller_support_reset',
+         'controller_support_update', 'controller_weapon_forward', 'controller_zoom_direction',
          'pair_owned', 'pair_candidate', 'vr_render_pair_input', 'vr_render_pair_owner', 'vr_render_pair_take_reload', 'vr_render_shot', 'vr_render_hit', 'vr_render_vehicle_head', 'seat_camera', 'vr_render_eye_pass', 'vr_render_reticle_aspect', 'vr_render_reticle_begin', 'vr_render_scope_pass', 'vr_render_readouts', 'vr_render_weapon_visible', 'vr_render_weapon_nodes', 'vr_render_weapon_draw_begin', 'vr_render_weapon_draw_end',
          'controller_turn_delta', 'physical_crouch_reset', 'vr_render_player_crouch',
-         'physical_crouch_lift', 'sample_standing_height', 'tracked_frame_lift', 'tracked_eye_lift', 'controller_reload_reset', 'recenter', 'reload_local_point', 'vr_render_reload_well', 'reload_action_anchor', 'vr_render_leg_frame',
+         'physical_crouch_lift', 'sample_standing_height', 'tracked_frame_lift', 'controller_floor_delta', 'tracked_eye_lift', 'prepare_weapon_camera', 'controller_reload_reset', 'recenter', 'reload_local_point', 'vr_render_reload_well', 'reload_action_anchor', 'vr_render_leg_frame',
          'vr_render_player_reload', 'vr_render_manual_reload_ready', 'vr_render_physical_reload', 'vr_render_take_physical_reload', 'vr_render_reload_blocks_fire', 'controller_grenade_pose', 'vr_render_player_aim', 'controller_grip_world_position', 'vr_render_throw', 'vr_render_light', 'vr_render_vehicle_look', 'vr_render_vehicle_steer', 'vr_render_support_grip',
          'vr_render_hands_tracked', 'holster_adjustment', 'holster_socket', 'vr_render_holster_slot',
          'vr_render_holster_position', 'vr_render_player_holster', 'controller_world_grip_point', 'vr_render_player_touch', 'vr_render_player_grab',
          'controller_melee_reset', 'vr_render_player_melee'])
+    magazine = render.index("static struct\n{", render.index("Spent magazines are cosmetic"))
+    geometry += "\n" + render[magazine:render.index("} spent_mag;", magazine)+len("} spent_mag;")]
+    geometry += "\n" + function(render, 'spent_mag_step') + "\n" + function(render, 'spent_mag_track')
     geometry += '\n' + function(read('source/interface/first_person_weapons.c'), 'first_person_weapon_authored_point')
     for name in ('weapon_magazine_finish_reload', 'weapon_magazine_idle'):
         geometry += '\n' + function(read('source/items/weapons.c'), name)
@@ -133,7 +136,7 @@ def test_two_handed_weapon(case):
 @pytest.mark.parametrize('case', ['other-range-off', 'authored-shift', 'range-off', 'range-long', 'raise', 'shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
                                  'reference', 'ptt', 'brace', 'seat', 'ownership', 'no-slot',
                                  'disabled', 'button', 'authored-back', 'authored-left-hip',
-                                 'authored-miss', 'authored-moved', 'authored-duplicate', 'authored-invalid'])
+                                 'light-grip', 'handle', 'authored-miss', 'authored-moved', 'authored-duplicate', 'authored-invalid'])
 def test_holster_draw(case):
     status, output = run(build('openxr_input', generated()), 'holster-' + case)
     assert status == 0, output
@@ -146,7 +149,7 @@ def test_vive_wand_pad(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize("case", ["thresholds", "button", "focus", "reference", "seat", "disabled", "invalid"])
+@pytest.mark.parametrize("case", ["nod", "jump", "thresholds", "button", "focus", "reference", "seat", "disabled", "invalid"])
 def test_physical_crouch(case):
     status, output = run(build("openxr_input", generated()), "crouch-" + case)
     assert status == 0, output
@@ -179,7 +182,7 @@ def test_weapon_waits_for_tracked_pose_after_cinematic():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['desk-height','set-height','toggle-hud','extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','support-fit','support-fit-left','scope-hud'])
+@pytest.mark.parametrize('case', ['discard', 'menu-height', 'desk-height','set-height','toggle-hud','extra-bindings','stick-bindings','rebind','handover','light','throw','vehicle-look','grip-steering','rotation-only','support-toggle','support-relative','support-zoom','support-net-grenade','support-direction','support-fit','support-fit-left','scope-hud'])
 def test_interactions(case):
     status, output = run(build('openxr_input', generated()), case)
     assert status == 0, output

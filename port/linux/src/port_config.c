@@ -1142,7 +1142,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Unzoomed VR crosshair size about the projected aim point (0.25 to 2)." },
 	{ "vr.reticle_distance", _config_real, "0.0", "HALO_VR_RETICLE_DISTANCE", _environment_value, _platform_desktop,
 		"Unzoomed crosshair depth in metres. Zero tracks the hit point. Negative hides it." },
-	{ "vr.hud_distance", _config_real, "0.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
+	{ "vr.hud_distance", _config_real, "2.0", "HALO_VR_HUD_DISTANCE", _environment_value, _platform_desktop,
 		"Convergence distance of the HUD and zoom window in metres. Zero uses parallel rays." },
 	{ "vr.menu_distance", _config_real, "1.5", "HALO_VR_MENU_DISTANCE", _environment_value, _platform_desktop,
 		"Distance to the head-locked menu in metres." },
@@ -1163,7 +1163,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Lower values reduce headset rendering cost. Read at start-up." },
 	{ "vr.hud_size", _config_real, "0.0", "HALO_VR_HUD_SIZE", _environment_value, _platform_desktop,
 		"OpenXR gameplay HUD width in degrees (20 to 120), limited by the shared\n"
-		"view of both eyes. 0 fits automatically. -1 hides readouts. Menus and cutscenes\n"
+		"view of both eyes. 0 fits up to 76 degrees. -1 hides readouts. Menus and cutscenes\n"
 		"keep their own sizing." },
 	{ "vr.weapon_grab", _config_boolean, "false", "HALO_VR_WEAPON_GRAB", _environment_value, _platform_desktop,
 		"Optional controller aim: reach within 20 cm of the offered weapon and\n"
@@ -1199,9 +1199,15 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Optional OpenXR controller aim. Lower your headset below the recentered\n"
 		"height by Crouch Drop. Rise 20% of that distance to release. Recenter at your normal\n"
 		"play height. Uses native on-foot crouch and retains the crouch button." },
+	{ "vr.physical_jump", _config_boolean, "true", "HALO_VR_PHYSICAL_JUMP", _environment_value, _platform_desktop,
+		"Standing room-scale play. A quick upward movement sends a single native jump. The jump button remains available." },
+	{ "vr.left_palm_roll", _config_real, "20.0", "HALO_VR_LEFT_PALM_ROLL", _environment_value, _platform_desktop,
+		"Free left palm roll in degrees (-45 to 45). Zero retains the uncorrected hand. Weapon aim is unchanged." },
+	{ "vr.helmet_rim", _config_boolean, "true", "HALO_VR_HELMET_RIM", _environment_value, _platform_desktop,
+		"Draw a peripheral armored visor rim in first person. Excludes menus and scope insets." },
 	{ "vr.rack_slide", _config_boolean, "true", "HALO_VR_RACK_SLIDE", _environment_value, _platform_desktop,
 		"Manual Reload: after inserting a magazine, release the grip, grab the slide\n"
-		"or charging handle above the magazine and pull back. Rockets and shells excluded." },
+		"or charging handle above the magazine, pull back and release. Rockets and shells excluded." },
 	{ "vr.manual_reload", _config_boolean, "false", "HALO_VR_MANUAL_RELOAD", _environment_value, _platform_desktop,
 		"Optional OpenXR controller aim. Squeeze the support grip at the hip\n"
 		"(shoulder for rocket tubes), then move it to the weapon's magazine node.\n"

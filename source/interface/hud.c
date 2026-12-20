@@ -1089,6 +1089,11 @@ static void hud_draw_friendly_indicator(
 			clip.x1 = 1.0f;
 			clip.y0 = (1.0f - fade) * 0.5f;
 			clip.y1 = 1.0f;
+#ifdef HALO_OPENXR
+			vr_render_waypoint_begin(position.x, position.y,
+				render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0,
+				render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0);
+#endif
 			interface_draw_bitmap(
 				bitmap,
 				&position,
@@ -1102,6 +1107,9 @@ static void hud_draw_friendly_indicator(
 #endif
 				0.0f,
 				1.0f);
+#ifdef HALO_OPENXR
+			vr_render_hud_end();
+#endif
 		}
 	}
 
@@ -1650,6 +1658,39 @@ boolean hud_combat_readouts_hidden(void)
 	return combat_readouts_hidden;
 }
 
+#ifdef HALO_OPENXR
+/* Helmet shell in eye viewport space before HUD convergence. The bevels
+ * run along the periphery only. No scale or crop of the scene/HUD. */
+static void hud_draw_visor_rim(void)
+{
+	extern void draw_screen_quad(real_point2d const positions[4], pixel32 color);
+	static real_point2d const aperture[] = {
+		{.00f,.18f},{.12f,.059f},{.31f,.025f},{.41f,.025f},{.44f,.043f},
+		{.56f,.043f},{.59f,.025f},{.69f,.025f},{.88f,.059f},{1.f,.18f},
+		{1.f,.80f},{.88f,.939f},{.64f,.969f},{.56f,.940f},
+		{.44f,.940f},{.36f,.969f},{.12f,.939f},{.00f,.80f}
+	};
+	real w = (real)(render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0);
+	real h = (real)(render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0);
+	for (short i = 0; i < NUMBEROF(aperture); ++i)
+	{
+		real_point2d a = aperture[i], b = aperture[(i+1) % NUMBEROF(aperture)];
+		if (a.x == b.x) continue;
+		real edge = a.y < .5f ? 0.f : h;
+		real lip = (edge ? -1.f : 1.f) * h * .006f;
+		real_point2d plate[4] = {
+			{a.x*w,edge}, {b.x*w,edge}, {b.x*w,b.y*h}, {a.x*w,a.y*h}
+		};
+		draw_screen_quad(plate, 0xe8081119);
+		plate[0].y = plate[3].y;
+		plate[1].y = plate[2].y;
+		plate[2].y += lip;
+		plate[3].y += lip;
+		draw_screen_quad(plate, 0xb8496671);
+	}
+}
+#endif
+
 void hud_draw_screen(
 	void)
 {
@@ -1683,6 +1724,10 @@ void hud_draw_screen(
 		}
 		return;
 	}
+	if (player_index != NONE && vr_render_eye_pass() && !camera_setup &&
+		perspective == _director_perspective_first_person && !cinematic_in_progress() &&
+		!game_time_get_paused() && !hud_combat_readouts_hidden() && config_boolean("vr.helmet_rim"))
+		hud_draw_visor_rim();
 #endif
 	if (player_index != NONE && !game_time_get_paused() &&
 		render.local_player_index == local_player_get_next(NONE))
