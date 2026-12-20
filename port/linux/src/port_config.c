@@ -1171,7 +1171,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"view of both eyes. 0 fits up to 76 degrees. -1 hides readouts. Menus and cutscenes\n"
 		"keep their own sizing." },
 	{ "vr.weapon_grab", _config_boolean, "false", "HALO_VR_WEAPON_GRAB", _environment_value, _platform_desktop,
-		"Grip to draw or pick up an offered weapon within 24 cm. Release to holster.\n"
+		"Grip to draw or pick up within 24 cm. Holster either gun by releasing (Hold) or squeezing again (Toggle).\n"
 		"Toggle mode uses a second squeeze instead. Aim down and press Switch while gripping to drop.\n"
 		"Push-to-talk has priority. Native inventory and pickup rules still apply." },
 	{ "vr.world_grip", _config_boolean, "false", "HALO_VR_WORLD_GRIP", _environment_value, _platform_desktop,

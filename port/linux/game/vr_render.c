@@ -159,7 +159,7 @@ static struct
 	long melee_unit, melee_weapon, melee_press_tick;
 	unsigned int melee_reference;
 	int melee_hand, melee_fast_samples;
-	boolean paired, pair_armed, pair_release, pair_reload;
+	boolean paired, pair_armed, pair_release, pair_reload, pair_grip_neutral;
 	long pair_unit, pair_weapon, pair_tick;
 	short pair_slot, pair_hand;
 	real pair_pressure;
@@ -3212,19 +3212,31 @@ boolean vr_render_pair_input(short local, long index, short selected, boolean pe
 	switch_down = (vr_openxr_face_actions(&frame) & _vr_face_switch) != 0;
 	if (!switch_down)
 		stereo.pair_armed = TRUE;
-	if (swap && stereo.pair_armed && switch_down &&
-		support->squeeze > .6f && !stereo.reload_held && !stereo.reload_ejected && !stereo.support_held)
+	boolean chord = swap && stereo.pair_armed && switch_down &&
+		support->squeeze > .6f && !stereo.reload_held && !stereo.reload_ejected && !stereo.support_held;
+	/* Switch still selects the sidearm. Once drawn, each grip can
+	 * independently holster its own weapon without cycling inventory. */
+	if (stereo.paired)
 	{
-		stereo.pair_armed = FALSE;
-		if (stereo.paired)
+		if (support->squeeze <= .3f) stereo.pair_grip_neutral = TRUE;
+		boolean stow = config_boolean("vr.weapon_grab") &&
+			(config_boolean("vr.grip_toggle") ? stereo.pair_grip_neutral && support->squeeze > .6f :
+			 support->squeeze <= .3f);
+		if (chord || stow)
 		{
+			stereo.pair_armed = !switch_down;
 			stereo.paired = FALSE;
 			stereo.pair_release = support->trigger >= .1f;
 			if (stereo.pair_release) *flags &= ~(FLAG(_unit_control_throw_grenade_bit) | FLAG(_unit_control_weapon_secondary_trigger_bit));
-			return TRUE;
+			return chord;
 		}
+	}
+	if (chord)
+	{
+		stereo.pair_armed = FALSE;
 		if (support->trigger < .1f && candidate != NONE)
 		{
+			stereo.pair_grip_neutral = FALSE;
 			stereo.paired = consumed = TRUE;
 			stereo.pair_unit = index;
 			stereo.pair_slot = slot;

@@ -178,7 +178,7 @@ static struct {struct {real x0,y0,x1,y1;} bounds[2];BOOL reticle_visible,reticle
  BOOL grip_active,grip_down,grip_held,grip_switch,grip_toggle,grip_neutral,reload_release_armed;long grip_unit;int grip_hand;unsigned int grip_reference;BOOL grab_armed;long grab_unit,grab_object,grab_until,grab_target;unsigned int grab_reference;int grab_hand;
  BOOL holster_armed,holster_sample;long holster_unit;unsigned int holster_reference;unsigned long holster_time;
  int holster_hand;real_vector3d holster_position;
- BOOL paired,pair_armed,pair_release, pair_reload;
+ BOOL paired,pair_armed,pair_release, pair_reload,pair_grip_neutral;
  long pair_unit,pair_weapon,pair_tick;short pair_slot,pair_hand;real pair_pressure;real_vector3d pair_aim,pair_grip_offset;
  BOOL support_armed,support_held;long support_unit,support_weapon,support_tick;unsigned int support_reference;
  int support_hand;real support_weight;real_vector3d support_line;
@@ -1490,8 +1490,11 @@ int main(int argc, char **argv)
   stereo.paired=FALSE;hud_draw_vr_sidearm(42);
   CHECK(sidearm_draws==9,"offhand overlay leaked outside the paired eye pass");return 0;
  }
- if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left")) {
-  int offhand=!strcmp(case_name,"pair-left");
+ if(!strcmp(case_name,"pair") || !strcmp(case_name,"pair-left") ||
+    !strcmp(case_name,"pair-grip-hold") || !strcmp(case_name,"pair-grip-toggle")) {
+  grab_enabled=!strncmp(case_name,"pair-grip-",10);
+  toggle=!strcmp(case_name,"pair-grip-toggle");
+  int offhand=!strcmp(case_name,"pair-left")||toggle;
   unsigned long flags=0;real pressure;real_vector3d aim;
   if(offhand)dominant="left";
   stereo.aim_unit=42;stereo.aim_synced=TRUE;stereo.reference_serial=1;stereo.yaw_cos=1;
@@ -1508,6 +1511,39 @@ int main(int argc, char **argv)
   openxr_gamepad_read(&pad,FALSE);
   CHECK(!pad.bAnalogButtons[XINPUT_GAMEPAD_WHITE]&&pad.bAnalogButtons[XINPUT_GAMEPAD_Y],"grip leaked or Switch blocked");
   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&activated_weapon==90,"owned local sidearm did not activate");
+  if(grab_enabled){
+   input.hand[0].buttons=0;
+   input.hand[offhand].trigger=.95f;
+   for(int i=0;i<3;i++){
+    input.hand[offhand].squeeze=i==2?.45f:1.f;
+    vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+    CHECK(stereo.paired,"sidearm lost before neutral");
+   }
+   input.hand[offhand].squeeze=.1f;
+   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_secondary_trigger_bit);
+   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+   CHECK(stereo.paired==toggle&&!flags,"sidearm grip release or trigger suppression");
+   if(toggle) {
+    input.hand[offhand].squeeze=.9f;
+    vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+   }
+   CHECK(!stereo.paired&&vr_render_pair_owner(90,NULL,NULL)==NONE,"sidearm still active");
+   flags=FLAG(_unit_control_throw_grenade_bit)|FLAG(_unit_control_weapon_primary_trigger_bit);
+   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+   CHECK(flags==FLAG(_unit_control_weapon_primary_trigger_bit),"sidearm stow leaked grenade or blocked primary");
+   input.hand[offhand].trigger=0;
+   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+   CHECK(!stereo.pair_release,"trigger not restored at neutral");
+   input.hand[offhand].squeeze=1;
+   input.hand[0].buttons=_vr_button_secondary;
+   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&stereo.paired,"immediate redraw failed");
+   input.hand[0].buttons=0;
+   vr_render_pair_input(0,42,0,TRUE,FALSE,&flags);
+   CHECK(stereo.paired,"redraw inherited a stale squeeze");
+   input.hand[0].buttons=_vr_button_secondary;
+   CHECK(vr_render_pair_input(0,42,0,TRUE,TRUE,&flags)&&!stereo.paired,"explicit holster chord failed");
+   return 0;
+  }
   input.hand[offhand].grip.position[2]=-.38f;
   real_point3d muzzle;
   input.hand[offhand].trigger=.95f;input.hand[0].buttons=0;

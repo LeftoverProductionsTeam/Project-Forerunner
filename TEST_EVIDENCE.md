@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## Independent sidearm holstering with Grip to Equip
+
+38 targeted OpenXR checks passed including Hold, Toggle, left-handed
+draw, immediate redraw, Switch to holster and grenade suppression.
+With Grip to Equip off the existing Switch chord stays in control.
+
+Two local rendered A30 Win64 clients, host dual permission enabled,
+synthetic guest controller samples with Grip to Equip and Toggle on.
+Injected grip, trigger and Switch input, no direct sidearm pose override.
+Guest draw/stow/redraw/stow at 106/211/256/356, host 104/209/254/354.
+The same e4bb024c sidearm left and returned while e4ba024b remained
+primary. Releasing at 170 and 335 did not stow. Squeezing again at
+210 and 355 did. Trigger held from 320 through 364. Four host shot
+acknowledgements, guest magazine 12 to 8, none after stow. Both peers
+reached 750 with 25 two-player samples each and no logged errors.
+Physical grip feel, binocular visibility and WAN still require acceptance.
+
 ## Delayed loose item motion in local co-op
 
 Reused the stock item gravity step and regional collision sweep for at
