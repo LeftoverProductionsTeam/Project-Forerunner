@@ -1,5 +1,25 @@
 # Forerunner test evidence
 
+## Co-op rifle convergence and VR melee
+
+A30 Win64 headless LAN, one PC, seeds 7/13. Temporary native traces on
+the f8b7a17e67 source showed the remote rifle getting the host's 55-round
+post-shot count before simulating its fifth shot. It fell to 54 until the
+next refresh at local tick 485. Comparing clocks alone failed when both
+were at 462 but replay was still one tick behind. Applying unchanged
+remote loadouts at the next local post-simulation step left 55 on both
+peers, and the later refresh applied 55 to 55. No change to wire data.
+
+Injected guest melee and VR trigger/reload inputs in the same sequence.
+Before, a shot with 19 melee ticks remaining spent a fourth pistol round.
+After, only the three pre-melee shots spent ammunition. Reload input with
+14 melee ticks remaining completed once, 9/64 to 12/61 on both peers.
+Also checked with guest receive latency set to 50 ms and loss to 2 percent.
+Both runs reached 750 with 25 two-player samples per peer. The unimpaired
+guest still showed 10 instead of 9 pistol rounds at 435, converging by
+450. No claim of identical intermediate frames, WAN or physical tracking.
+49 inventory, ownership, prediction and recovery harness cases passed.
+
 ## Host-authoritative guest pistol reload
 
 Win64 f8b7a17e67 with temporary pose injection and direct magazine traces

@@ -602,6 +602,7 @@ static struct distributed_retried_inventory
 {
 	struct distributed_inventory inventory;
 	long time;
+	boolean after_simulation;
 } objects_client_retried_inventories[MAXIMUM_CLIENT_RETRIED_INVENTORIES];
 static short objects_client_retried_inventory_count;
 /* ... whether it failed to make one of the host's objects since it last
@@ -4554,7 +4555,7 @@ static boolean distributed_client_inventory_whole(
 
 /* the inventory kept to apply once all it names is here, the newest of its
 unit's (in its entry, else a new one, else the oldest's) */
-static void distributed_client_retry_inventory(
+static struct distributed_retried_inventory *distributed_client_retry_inventory(
 	struct distributed_inventory const *inventory)
 {
 	struct distributed_retried_inventory *retried = NULL;
@@ -4580,6 +4581,8 @@ static void distributed_client_retry_inventory(
 	}
 	retried->inventory = *inventory;
 	retried->time = game_time_get();
+	retried->after_simulation = FALSE;
+	return retried;
 }
 
 /* the unit's kept inventory, if it has one, kept no more */
@@ -4886,6 +4889,28 @@ void network_objects_handle_inventories(
 		if (inventories[index].unit_index == NONE)
 			continue;
 		distributed_client_forget_retried_ownership(&inventories[index]);
+		/* Host counts already include shots from the controls arriving
+		 * with them. The replica plays those controls on its next local
+		 * tick, even when both clocks agree. Settle unchanged remote
+		 * loadouts after that simulation so it cannot spend a shot twice. */
+		if (objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES &&
+			distributed_client_inventory_whole(&inventories[index]))
+		{
+			struct unit_datum *unit = unit_get(inventories[index].unit_index);
+			if (unit->unit.player_index != NONE && !distributed_player_is_local(unit->unit.player_index) &&
+				unit->unit.current_weapon_index == inventories[index].current_weapon_index)
+			{
+				short slot;
+				for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
+					if (unit->unit.weapon_object_indices[slot] != inventories[index].weapon_indices[slot])
+						break;
+				if (slot == MAXIMUM_WEAPONS_PER_UNIT)
+				{
+					distributed_client_retry_inventory(&inventories[index])->after_simulation = TRUE;
+					continue;
+				}
+			}
+		}
 		distributed_client_apply_inventory(&inventories[index]);
 	}
 }
@@ -5211,7 +5236,8 @@ static void distributed_client_apply_retried_inventories(
 		{
 			*retried = objects_client_retried_inventories[--objects_client_retried_inventory_count];
 		}
-		else if (distributed_client_inventory_whole(&retried->inventory))
+		else if ((!retried->after_simulation || game_time_get() != retried->time) &&
+			distributed_client_inventory_whole(&retried->inventory))
 		{
 			struct distributed_inventory inventory = retried->inventory;
 

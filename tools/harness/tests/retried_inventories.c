@@ -60,7 +60,7 @@ static struct weapon_datum *weapon_try_and_get(long index) { return object_try_a
 static struct weapon_definition *weapon_definition_get(long index) { return &weapon_definition; }
 static long game_time_get(void) { return now; }
 static struct player_datum *player_get(long index) { return &player; }
-static boolean distributed_player_is_local(long player_index) { return FALSE; }
+static boolean distributed_player_is_local(long player_index) { return player_index == 7; }
 static boolean distributed_client_own_settled(long time) { return TRUE; }
 /* Native release transfers one real item out of its previous owner's slots.
  * This fixture models that contract; it does not simulate pickup physics. */
@@ -159,6 +159,41 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argv[1];
 	long unit = OBJECT(1), first = OBJECT(2), second = OBJECT(3);
+	if (!strncmp(case_name, "ammo-", 5))
+	{
+		struct distributed_inventory snapshot;
+		reset();
+		arrive(unit, _object_type_biped);
+		arrive(first, _object_type_weapon);
+		arrive(second, _object_type_weapon);
+		receive(carrying(unit, first, NONE, 2));
+		unit_get(unit)->unit.current_weapon_index = 0;
+		unit_get(unit)->unit.player_index = !strcmp(case_name, "ammo-own") ? 7 : 8;
+		snapshot = carrying(unit, first, NONE, 2);
+		snapshot.rounds_loaded[0][0] = 9;
+		network_objects_handle_inventories(&snapshot, 1);
+		struct weapon_magazine *mag = &weapon_try_and_get(first)->weapon.magazines[0];
+		if (!strcmp(case_name, "ammo-own"))
+		{
+			CHECK(!kept(unit) && mag->rounds_loaded == 9, "local prediction delayed");
+			return 0;
+		}
+		CHECK(kept(unit) && mag->rounds_loaded == 10, "post-shot snapshot applied before shot");
+		if (!strcmp(case_name, "ammo-swap"))
+		{
+			snapshot = carrying(unit, second, NONE, 2);
+			network_objects_handle_inventories(&snapshot, 1);
+			CHECK(!kept(unit) && held(unit, 0) == second, "weapon swap delayed or superseded");
+			return 0;
+		}
+		distributed_client_apply_retried_inventories();
+		CHECK(mag->rounds_loaded == 10, "early retry applied");
+		if (!strcmp(case_name, "ammo-shot")) --mag->rounds_loaded;
+		now++;
+		distributed_client_apply_retried_inventories();
+		CHECK(!kept(unit) && mag->rounds_loaded == 9, "host correction lost or twice spent");
+		return 0;
+	}
 	/* An old partial inventory must not reclaim an item after a newer host
 	   inventory gave it to another unit, even when the missing tag arrives. */
 	if (!strcmp(case_name, "ownership-transfer") || !strcmp(case_name, "ownership-recipient-late"))

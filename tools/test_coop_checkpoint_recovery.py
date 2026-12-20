@@ -81,7 +81,7 @@ def generated(fault=None):
         enum_with(read("source/game/players.h"), "NUMBER_OF_PLAYER_POWERUPS,"),
         enum_with(damage_h, "NUMBER_OF_DAMAGE_DATA_FLAGS,"),
         enum_with(damage_h, "_object_being_damaged_body_depleted_bit ="),
-        enum_with(read("source/game/game_globals.h"), "NUMBER_OF_MATERIAL_TYPES,"),
+        enum_with(read("source/game/game_globals.h"), "NUMBER_OF_MATERIAL_TYPES ="),
         # (port, this fork: ChupathingyCE's data arrays hold their elements by XPTR)
         "#define DATA_ARRAY_OWN_ELEMENTS(array) ((void *)((array) + 1))",
         structure(read("source/memory/data.h"), "data_array"),
@@ -117,6 +117,9 @@ def generated(fault=None):
     # (port, this fork: the players whose unit state was heard, and network_rules.c's
     # rule for a machine's full snapshot)
     code = re.search(r"^static boolean distributed_unit_heard\[.*$", distributed, re.M).group(0) + "\n"
+    code += "static struct {long player; byte size;} distributed_avatar[MAXIMUM_TRACKED_PLAYERS];\n"
+    code += function(distributed, "distributed_avatar_from_flags") + "\n"
+    code += function(damage, "network_damage_material_types") + "\n"
     code += "static struct {long player, host_tick;} distributed_locations[MAXIMUM_TRACKED_PLAYERS];\n"
     code += "#include <stdint.h>\n" + function(read("port/linux/game/network_rules.c"), "network_rules_snapshot_due") + "\n"
     code += "\n".join(function(distributed, name) for name in (

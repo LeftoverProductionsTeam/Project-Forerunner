@@ -8,8 +8,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import port_limits, CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
-CASES = ['unit-late', 'weapon-late', 'newest', 'full', 'forget', 'expiry', 'ownership-transfer', 'ownership-recipient-late']
+CASES = ['ammo-shot', 'ammo-correction', 'ammo-own', 'ammo-swap', 'unit-late', 'weapon-late', 'newest', 'full', 'forget', 'expiry', 'ownership-transfer', 'ownership-recipient-late']
 CONTROLS = [
+    ('->after_simulation = TRUE;', '->after_simulation = FALSE;', 'ammo-correction'),
+    ('game_time_get() != retried->time', 'TRUE', 'ammo-shot'),
     ('else\n\t\tdistributed_client_retry_inventory(inventory);', 'else\n\t\t(void)0;', 'unit-late'),
     ('distributed_client_apply_inventory(&inventory);', '(void)inventory;', 'unit-late'),
     ('if (!distributed_client_weapon_here(inventory->weapon_indices[weapon_slot]))', 'if (FALSE)', 'weapon-late'),
@@ -17,8 +19,8 @@ CONTROLS = [
      'newest'),
     ('.time < objects_client_retried_inventories[oldest].time', '.time > objects_client_retried_inventories[oldest].time',
      'full'),
-    ('objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES',
-     'objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES - 1', 'full'),
+    ('!retried && objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES',
+     '!retried && objects_client_retried_inventory_count < MAXIMUM_CLIENT_RETRIED_INVENTORIES - 1', 'full'),
     ('objects_client_retried_inventories[index] =\n\t\t\t\tobjects_client_retried_inventories[--objects_client_retried_inventory_count];',
      '--objects_client_retried_inventory_count;', 'forget'),
     ('distributed_client_forget_retried_inventory(inventory->unit_index);\n\telse', '(void)0;\n\telse', 'forget'),

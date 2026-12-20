@@ -226,6 +226,7 @@ symbols in this file:
 #include "game/players.h"
 #ifdef HALO_OPENXR
 #include "vr_render.h"
+#include "units/bipeds.h"
 #endif
 #include "game/aim_assist.h" /* port: the reticle's read-only shot direction */
 #include "interface/first_person_weapons.h"
@@ -3298,13 +3299,16 @@ boolean weapon_update(
 	if (paired_owner != NONE)
 	{
 		struct unit_datum *owner = unit_get(paired_owner);
-		boolean busy = unit_animation_busy(&owner->unit.animation) ||
-			owner->unit.current_weapon_index != owner->unit.desired_weapon_index;
+		/* Match the native unit controls. Melee also blocks the second
+		 * trigger, but a busy animation must not swallow a reload edge. */
+		boolean switching = owner->unit.current_weapon_index != owner->unit.desired_weapon_index;
+		boolean busy = switching || unit_animation_busy(&owner->unit.animation) ||
+			(owner->object.type == _object_type_biped && ((struct biped_datum *)owner)->biped.player_melee_ticks > 0);
 		boolean reload = vr_render_pair_take_reload(weapon_index);
-		word controls = pressure > .1f ? FLAG(_weapon_control_primary_trigger_bit) : 0;
-		if (reload) controls |= FLAG(_weapon_control_reload_bit);
-		weapon_owner_update(weapon_index, busy ? FLAG(_weapon_control_user_busy_bit) : controls,
-			busy ? 0.f : pressure);
+		word controls = busy ? FLAG(_weapon_control_user_busy_bit) :
+			(pressure > .1f ? FLAG(_weapon_control_primary_trigger_bit) : 0);
+		if (reload && !switching) controls |= FLAG(_weapon_control_reload_bit);
+		weapon_owner_update(weapon_index, controls, busy ? 0.f : pressure);
 	}
 #endif
 	profile_enter(data_00307140.update_profile);
