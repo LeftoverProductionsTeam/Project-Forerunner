@@ -550,10 +550,7 @@ static void ce_hud_bitmap_scale_flags_clear(
 	}
 }
 
-/* hud_number_scale: the HUD digits' metrics halved, rounding up, and their
-bitmap given Halo PC's half HUD scale, so that every number's digits are
-drawn at half size (hud_draw_numbers) and spaced for it */
-static void ce_hud_digits_halve(
+static byte *ce_hud_digits_get(
 	void)
 {
 	long index;
@@ -562,33 +559,42 @@ static void ce_hud_digits_halve(
 	{
 		struct ce_tag_instance *instance = (struct ce_tag_instance *)((byte *)ce_hud_tag_instances +
 			index * CE_TAG_INSTANCE_SIZE);
-		byte *globals, *interface_bitmaps, *digits, *bitmap_group;
-		long metric;
+		byte *globals, *interface_bitmaps, *digits;
 
 		if (instance->group_tag != 'matg')
 			continue;
 		globals = ce_hud_tag_cache_pointer(instance->base_address, GLOBALS_INTERFACE_BITMAPS_OFFSET + TAG_BLOCK_SIZE);
 		if (!globals || (long)ce_hud_read_long(globals + GLOBALS_INTERFACE_BITMAPS_OFFSET + TAG_BLOCK_COUNT_OFFSET) < 1)
-			return;
+			return NULL;
 		interface_bitmaps = ce_hud_tag_cache_pointer(
 			ce_hud_read_long(globals + GLOBALS_INTERFACE_BITMAPS_OFFSET + TAG_BLOCK_ADDRESS_OFFSET),
 			INTERFACE_BITMAPS_HUD_DIGITS_OFFSET + TAG_REFERENCE_SIZE);
 		digits = interface_bitmaps ?
 			ce_hud_reference_tag(interface_bitmaps + INTERFACE_BITMAPS_HUD_DIGITS_OFFSET, 'hud#', HUD_NUMBER_SIZE) :
 			NULL;
-		if (!digits)
-			return;
-		for (metric = 0; metric < HUD_NUMBER_METRIC_COUNT; metric++)
-		{
-			int value = (signed char)digits[HUD_NUMBER_METRICS_OFFSET + metric];
-
-			digits[HUD_NUMBER_METRICS_OFFSET + metric] = (byte)(value >= 0 ? (value + 1) / 2 : value / 2);
-		}
-		bitmap_group = ce_hud_reference_tag(digits, 'bitm', BITMAP_GROUP_SIZE);
-		if (bitmap_group)
-			*(unsigned short *)(bitmap_group + BITMAP_GROUP_FLAGS_OFFSET) |= BITMAP_GROUP_HALF_HUD_SCALE_FLAG;
-		return;
+		return digits;
 	}
+	return NULL;
+}
+
+/* hud_number_scale: the HUD digits' metrics halved, rounding up, and their
+bitmap given Halo PC's half HUD scale, so that every number's digits are
+drawn at half size (hud_draw_numbers) and spaced for it */
+static void ce_hud_digits_halve(byte *digits)
+{
+	byte *bitmap_group;
+	long metric;
+	if (!digits)
+		return;
+	for (metric = 0; metric < HUD_NUMBER_METRIC_COUNT; metric++)
+	{
+		int value = (signed char)digits[HUD_NUMBER_METRICS_OFFSET + metric];
+
+		digits[HUD_NUMBER_METRICS_OFFSET + metric] = (byte)(value >= 0 ? (value + 1) / 2 : value / 2);
+	}
+	bitmap_group = ce_hud_reference_tag(digits, 'bitm', BITMAP_GROUP_SIZE);
+	if (bitmap_group)
+		*(unsigned short *)(bitmap_group + BITMAP_GROUP_FLAGS_OFFSET) |= BITMAP_GROUP_HALF_HUD_SCALE_FLAG;
 }
 
 /* the bitmap a meter element draws: each of its bitmaps listed (once),
@@ -764,9 +770,58 @@ static void ce_hud_unit_interface(
 }
 
 /* (its numbers keep their flags, which hud_draw_numbers reads) */
-static void ce_hud_weapon_interface(
-	byte *hud)
+/* Adapted from chestahh, GulchCE d3bfb70f70 (AGPL-3.0-or-later).
+ * Only padded high-resolution magazine/reserve pairs in the same view
+ * qualify. Preserve authored offsets, bitmap size and unrelated numbers. */
+static boolean ce_hud_padded_ammo(byte const *number)
 {
+	short state = *(short const *)number;
+	return (state == 0 || state == 1 || state == 4 || state == 5) &&
+		!(number[2] & 1) && (number[0x30] & PLACEMENT_HIGH_RESOLUTION_SCALE_FLAG) &&
+		number[0x69] == 1 && !number[0x6a] && number[0x68] > 0 && number[0x68] <= 5;
+}
+
+static void ce_hud_ammo_spacing(byte *hud, byte const *digits)
+{
+	long i, j, count;
+	byte *numbers = ce_hud_block_elements(hud + WEAPON_HUD_NUMBERS_OFFSET, WEAPON_HUD_NUMBER_SIZE, &count);
+	if (!numbers) return;
+	for (i = 0; i < count; ++i)
+		numbers[i * WEAPON_HUD_NUMBER_SIZE + 2] &= ~2;
+	short corner = *(short *)(hud + 0x3c);
+	if (!digits || count < 2 || count > 16 || (corner != 1 && corner != 3)) return;
+	byte const *bitmap = ce_hud_bitmap_group(digits);
+	int advance = (signed char)digits[HUD_NUMBER_METRICS_OFFSET + 1];
+	int half_width = ((signed char)digits[HUD_NUMBER_METRICS_OFFSET] + 1) / 2;
+	if (!bitmap || (*(unsigned short const *)(bitmap + BITMAP_GROUP_FLAGS_OFFSET) &
+		BITMAP_GROUP_HALF_HUD_SCALE_FLAG) || advance < 2 || half_width <= 0) return;
+	for (i = 0; i < count; ++i)
+	{
+		byte *outer = numbers + i * WEAPON_HUD_NUMBER_SIZE;
+		if (!ce_hud_padded_ammo(outer)) continue;
+		for (j = 0; j < count; ++j)
+		{
+			byte *inner = numbers + j * WEAPON_HUD_NUMBER_SIZE;
+			if ((*(short *)outer ^ 1) != *(short *)inner || !ce_hud_padded_ammo(inner) ||
+				*(short *)(outer + 4) != *(short *)(inner + 4) ||
+				*(short *)(outer + 0x30) != *(short *)(inner + 0x30)) continue;
+			int dy = *(short *)(outer + 0x26) - *(short *)(inner + 0x26);
+			int gap = *(short *)(inner + 0x24) - *(short *)(outer + 0x24);
+			int intervals = outer[0x68] - 1;
+			if (dy >= -1 && dy <= 1 && gap <= intervals * advance &&
+				gap >= intervals * ((advance + 1) / 2) + half_width)
+			{
+				outer[2] |= 2;
+				inner[2] |= 2;
+			}
+		}
+	}
+}
+
+static void ce_hud_weapon_interface(
+	byte *hud, byte const *digits)
+{
+	ce_hud_ammo_spacing(hud, digits);
 	ce_hud_block_meter_bitmaps(hud + WEAPON_HUD_METERS_OFFSET, WEAPON_HUD_METER_SIZE, WEAPON_HUD_ELEMENT_OFFSET);
 	ce_hud_block_static_bitmaps(hud + WEAPON_HUD_STATICS_OFFSET, WEAPON_HUD_STATIC_SIZE, WEAPON_HUD_ELEMENT_OFFSET);
 	ce_hud_block_placements(hud + WEAPON_HUD_STATICS_OFFSET, WEAPON_HUD_STATIC_SIZE, WEAPON_HUD_ELEMENT_OFFSET,
@@ -1378,8 +1433,9 @@ void ce_hud_tags_loaded(
 	placements below) */
 	if (ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_disable_bitmap_hud_scale_flags))
 		ce_hud_bitmap_scale_flags_clear();
+	byte *digits = ce_hud_digits_get();
 	if (ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_hud_number_scale))
-		ce_hud_digits_halve();
+		ce_hud_digits_halve(digits);
 	ce_hud_image = &image;
 	for (index = 0; index < tag_count; index++)
 	{
@@ -1415,7 +1471,7 @@ void ce_hud_tags_loaded(
 			ce_hud_unit_interface(hud);
 			break;
 		case 'wphi':
-			ce_hud_weapon_interface(hud);
+			ce_hud_weapon_interface(hud, digits);
 			break;
 		case 'grhi':
 			ce_hud_grenade_interface(hud);

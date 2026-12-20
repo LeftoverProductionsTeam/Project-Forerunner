@@ -2271,6 +2271,8 @@ void hud_draw_numbers(
 #define digit_scale scale
 #endif
 			point2d origin;
+			short integer_advance = TEST_FLAG(draw_flags, _hud_draw_half_digit_advance_bit) ?
+				(hud_number->screen_width + 1) / 2 : hud_number->screen_width;
 			point2d cursor;
 			short digit_index;
 
@@ -2390,7 +2392,7 @@ void hud_draw_numbers(
 							color,
 							bitmap_group->type == _bitmap_group_type_interface_bitmaps);
 					}
-					cursor.x = (short)(cursor.x - hud_number->screen_width*scale);
+					cursor.x = (short)(cursor.x - integer_advance*scale);
 				}
 
 				if (numbers->fractional_digits && decimal_value >= 0)

@@ -19,11 +19,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["elements", "numbers-halved", "items", "digits-kept", "digits-halved", "bitmap-flags-cleared",
+CASES = ["paired", "elements", "numbers-halved", "items", "digits-kept", "digits-halved", "bitmap-flags-cleared",
          "detail-after-reflection", "behaviours", "mixed-meters", "xbox-ammo-meters"]
 FUNCTIONS = ("ce_range_within", "ce_hud_read_long", "ce_hud_tag_cache_pointer", "ce_hud_reference_tag",
              "ce_hud_bitmap_group", "ce_hud_block_elements", "ce_hud_placement", "ce_hud_element_placement", "ce_hud_block_placements",
-             "ce_hud_items_placements", "ce_hud_bitmap_scale_flags_clear", "ce_hud_digits_halve",
+             "ce_hud_items_placements", "ce_hud_bitmap_scale_flags_clear", "ce_hud_digits_get", "ce_hud_digits_halve",
+             "ce_hud_padded_ammo", "ce_hud_ammo_spacing",
              "ce_hud_meter_bitmap", "ce_hud_block_meter_bitmaps", "ce_hud_static_bitmap", "ce_hud_block_static_bitmaps",
              "ce_hud_mixed_meters_find", "ce_hud_unit_interface", "ce_hud_weapon_interface",
              "ce_hud_grenade_interface", "ce_hud_tags_loaded", "ce_hud_tags_unloaded", "ce_hud_map_identity",

@@ -24,6 +24,7 @@ enum hud_draw_flags
 	_hud_draw_flashing_bit = 0,
 	_hud_draw_disabled_bit,
 	_hud_draw_in_multiplayer_bit,
+	_hud_draw_half_digit_advance_bit, /* CE paired ammo fields, GulchCE d3bfb70f70 */
 
 	NUMBER_OF_HUD_DRAW_FLAGS
 };

@@ -86,6 +86,9 @@ symbols in this file:
 /* port: CE warning placement and reticle classification (OpenCE's,
 port/linux/game/ce_hud.c) */
 boolean ce_hud_warning(short state);
+#ifdef HALO_CUSTOM_EDITION
+boolean cache_file_tags_are_ce(void);
+#endif
 void ce_hud_warning_offset(short state, short width, short height, short *x, short *y);
 
 #include <math.h>
@@ -185,6 +188,7 @@ enum
 {
 	_hud_use_parent_flash_parameters_bit = 0,
 	_hud_element_runtime_invalid_bit = 0,
+	_hud_element_runtime_half_digit_advance_bit = 1, /* ce_hud_ammo_spacing */
 	_weapon_number_divide_by_clip_size_bit = 0,
 };
 
@@ -1945,6 +1949,7 @@ static void render_weapon_hud(
 			weapon_hud_state_index_valid(element->header.state_type, NUMBER_OF_WEAPON_HUD_FLASH_REFERENCES))
 		{
 			short magazine_size = 1;
+			short number_draw_flags;
 			short value;
 			short decimal_value;
 #ifdef HALO_PORT_WIDE_INTERFACE
@@ -2003,13 +2008,19 @@ static void render_weapon_hud(
 			if (zoomed_layout)
 				hud_zoomed_layout_begin(&window_bounds);
 #endif
+			number_draw_flags = state_flags[state_index];
+#ifdef HALO_CUSTOM_EDITION
+			if (TEST_FLAG(element->header.runtime_flags, _hud_element_runtime_half_digit_advance_bit) &&
+				cache_file_tags_are_ce())
+				number_draw_flags |= FLAG(_hud_draw_half_digit_advance_bit);
+#endif
 			hud_draw_numbers(
 				local_player_index,
 				placement, /* port: honor the resolved MCC child anchor */
 				&element->number_element,
 				value,
 				decimal_value,
-				state_flags[state_index],
+				number_draw_flags,
 				hud_state->last_weapon_flash_time[state_index],
 				0.0f);
 #ifdef HALO_PORT_WIDE_INTERFACE

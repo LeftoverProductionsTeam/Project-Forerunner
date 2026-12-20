@@ -337,6 +337,40 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	/* a map that is not listed: its digits as they are */
+	CASE("paired")
+	{
+		/* Adapted GulchCE d3bfb70f70 layout, plus invalid and separated fields. */
+		int i, scenario;
+		for (scenario = 0; scenario < 7; ++scenario)
+		{
+			unsigned long base = NUMBERS;
+			world();
+			at(WEAPON_HUD + 0x3c)[0] = scenario == 1 ? 0 : 1;
+			put_block(WEAPON_HUD + WEAPON_HUD_NUMBERS_OFFSET, 2, base);
+			at(DIGITS + HUD_NUMBER_METRICS_OFFSET)[0] = 16;
+			at(DIGITS + HUD_NUMBER_METRICS_OFFSET)[1] = 14;
+			for (i = 0; i < 2; ++i)
+			{
+				byte *number = at(base + i * WEAPON_HUD_NUMBER_SIZE);
+				memset(number, 0, WEAPON_HUD_NUMBER_SIZE);
+				number[0] = i && scenario == 2 ? 5 : i;
+				number[2] = scenario == 3 ? 3 : 0;
+				number[0x24] = 48 + i * (scenario == 4 ? 60 : 28);
+				number[0x26] = 37 + i;
+				number[0x30] = scenario == 5 ? 0 : 4;
+				number[0x68] = 3 - i;
+				number[0x69] = 1;
+				number[0x6a] = scenario == 6;
+			}
+			ce_hud_tags_unloaded();
+			ce_hud_map_identity("test", 4, 0);
+			ce_hud_tags_loaded(at(INSTANCES), NUMBER_OF_FAKE_TAGS);
+			for (i = 0; i < 2; ++i)
+				CHECK(at(base + i * WEAPON_HUD_NUMBER_SIZE)[2] == (scenario == 0 ? 2 : scenario == 3),
+					"incorrect paired spacing for layout %d field %d", scenario, i);
+		}
+		return 0;
+	}
 	CASE("digits-kept")
 	{
 		load("bigass_v3", 0x12345678);
