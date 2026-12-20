@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## Installed 55d7ce04 and direct ray tracing
+
+Windows x64 Latest. Both program names matched SHA-256
+b937a8f7079845efaabf1e4e23212e1c9f366d87084b46d02496e3fe705f8650.
+The installer verified the staged runtime against c0837526 / 3ebc17a6 and
+941c55ae / 10ff8461 through 30-second rendered load and simulation checks.
+The installed provider matched d3cfd526 below. Previous and config hashes
+were unchanged. Installed packages and their sidecars passed readback.
+
+Direct ray tracing used isolated copies of the exact build and provider
+above. Same Blood Gulch workload and sampling window as the path run below.
+Both runs composited the traced BSP before HUD, applied 15 reflection masks
+and kept native irradiance for 35/35 sections. The first run spent 19.78 s
+preparing pipelines with Classic visible, so the 30-second window includes
+both rendering paths. The second run had all 30 hits and no cache rewrite.
+Peak desktop VRAM headroom reduction over the pair was 933 MiB.
+
+| Cache | First map frame s | Entry ms | Handoff ms | FPS / 1% low | P95 / P99 / max ms | Peak RSS MiB | CPU s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Prior provider cache | 10.35 | 207.4 | 67.9 | 59.90 / 47.2 | 16.68 / 17.11 / 67.87 | 4936 | 211.5 |
+| Repeat | 10.10 | 206.5 | 38.8 | 59.95 / 52.9 | 16.67 / 17.00 / 41.46 | 1252 | 24.6 |
+
+Repeat preparation took 488 ms. The first-use CPU and RAM cost, initial
+provider startup, command recording at handoff and a later 41.5 ms frame
+remain unresolved. Temporary runs were retired after measurement.
+
 ## Vulkan pipeline cache and environment gloss
 
 Windows x64 5c2fc20d, Blood Gulch local Slayer bot 7, Vulkan path tracing at
