@@ -4351,6 +4351,19 @@ void network_objects_handle_states(
 		left there) */
 		if (TEST_FLAG(state->flags, _distributed_object_at_rest_bit))
 			blend_distance = 0.0f;
+		/* Loose items have no owner prediction. At the host tick boundary
+		 * take the full contact correction before integrating the next
+		 * step. Keep rendering the correction through normal interpolation.
+		 * Delayed moving samples retain the normal catch-up path. */
+		boolean sync_item = TEST_FLAG(_object_mask_item, object->object.type) &&
+			!TEST_FLAG(item_get(state->object_index)->item.flags, _item_attached_to_unit_bit) &&
+			(host_time == game_time_get() || TEST_FLAG(state->flags, _distributed_object_at_rest_bit));
+		if (sync_item)
+		{
+			tolerance = HOST_REST_MOVE_DISTANCE;
+			angle_tolerance = HOST_REST_TURN_COSINE;
+			blend_distance = 0.f;
+		}
 		/* (a vehicle this machine's own player drives is its own) */
 		if (object->object.type == _object_type_vehicle)
 		{
@@ -4405,7 +4418,7 @@ void network_objects_handle_states(
 			/* Keep the host's momentum between position corrections. A dead
 			 * AI biped no longer receives living actor updates, even if a
 			 * blast moves it while the two poses still agree. */
-			if ((vehicle_riding_enabled() && object->object.type == _object_type_vehicle && !own_vehicle &&
+			if (sync_item || (vehicle_riding_enabled() && object->object.type == _object_type_vehicle && !own_vehicle &&
 				!distributed_vehicle_unsteered(state->object_index)) ||
 				(object->object.type == _object_type_biped &&
 				 TEST_FLAG(state->flags, _distributed_object_dead_bit) &&

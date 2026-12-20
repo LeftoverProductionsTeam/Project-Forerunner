@@ -9,8 +9,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ['pushed', 'landed', 'moved', 'blended', 'living', 'regional-pose', 'attached-pose']
+CASES = ['item', 'pushed', 'landed', 'moved', 'blended', 'living', 'regional-pose', 'attached-pose']
 CONTROLS = [
+    ('if (sync_item)', 'if (0)', 'item'),
+    ('if (sync_item ||', 'if (0 ||', 'item'),
     ('network_objects_refresh_children(object_index);', ';', 'attached-pose'),
     ('if (!at_rest)\n\t\tdistributed_body_unfix_pose(object_index);', 'if (!at_rest)\n\t\t;', 'pushed'),
     ('SET_FLAG(biped->biped.flags, _biped_airborne_bit, FALSE);', ';', 'landed'),
@@ -47,6 +49,34 @@ def generated(fault=None):
         function(network, 'distributed_object_move'),
         function(network, 'network_objects_reconcile'),
     ])
+    for name in ('REMOTE_OBJECT_ANGLE_TOLERANCE', 'HOST_REST_MOVE_DISTANCE', 'HOST_REST_TURN_COSINE'):
+        config += real_define(network, name)
+    states = function(network, 'network_objects_handle_states')
+    policy = states[states.index('/* (come to rest:'):states.index('/* (a vehicle this machine')]
+    correction = states[states.index('dx = state->position.x - object->object.position.x;'):states.index('/* (one it drives, put where')]
+    code += '''
+#define game_time_get() 100
+#define item_get object_get
+#define vehicle_riding_enabled() FALSE
+#define distributed_vehicle_unsteered(i) FALSE
+#define unit_get object_get
+#define distributed_count_correction() ((void)0)
+#define _network_vehicle_write_state 0
+enum { _distributed_object_at_rest_bit, _distributed_object_dead_bit };
+enum { _item_attached_to_unit_bit };
+static void receive_item(long host_time, real x, real speed, boolean rest)
+{
+    struct { long object_index, flags; real_point3d position; } sample = {BODY, rest, {x,0,0}}, *state=&sample;
+    struct object_datum *object = object_get(BODY);
+    real tolerance = REMOTE_OBJECT_TOLERANCE, angle_tolerance = REMOTE_OBJECT_ANGLE_TOLERANCE;
+    real dx, dy, dz, blend_distance = REMOTE_BLEND_DISTANCE;
+    real_vector3d forward = {1,0,0}, up = {0,0,1}, velocity = {speed,0,0}, angular_velocity = {0,0,speed};
+    boolean own_vehicle = FALSE;
+    do {
+    ''' + policy + correction + '''
+    } while (0);
+}
+'''
     if fault:
         code = mutated(code, *fault)
     return (('config.inc', config), ('under_test.inc', code))

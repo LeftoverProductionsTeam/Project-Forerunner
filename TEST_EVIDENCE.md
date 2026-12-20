@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Loose weapon contact on the guest
+
+The A30 co-op guest received the host rifle's exact end position but
+blended it halfway. Replaying the tick 118 X sample (31.69530 to
+31.80788) now takes the whole correction. The native motion harness
+checks impulse without displacement, contact below the old tolerance,
+late packets, rest and attachment exclusions. 17 cases passed including
+negative controls. Presentation still uses render interpolation.
+
+Two instrumented local Win64 clients with synthetic hand input reached
+tick 750. Rifle e4ba024b was dropped at host 114 / guest 115 and back in
+the same inventory slot on both at 150. Eight on-time samples (132 and
+134 through 140) differed by at most 2 mm at tick
+end. Delayed moving snapshots retained the existing catch-up behavior
+and differed by up to 300 mm. No contact impulse in this drop sequence,
+so the previous palm push is not a matched performance comparison.
+Runs missing the drop input were excluded. No WAN or headset claim.
+
 ## World Grip contact continuity and co-op rifle movement
 
 Changing the selected weapon, stowing it or changing dominant hand

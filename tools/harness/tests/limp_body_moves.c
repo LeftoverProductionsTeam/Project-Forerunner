@@ -22,9 +22,9 @@ struct _object_datum
 	long parent_object_index, first_child_object_index, next_object_index;
 	short type;
 };
-struct _unit_datum { short unused; };
+struct _unit_datum { long player_index; };
 struct _biped_datum { unsigned long flags; byte limp_body_current_relaxation_iterations, limp_body_max_relaxation_iterations; };
-struct biped_datum { long definition_index; struct _object_datum object; struct _unit_datum unit; struct _biped_datum biped; };
+struct biped_datum { long definition_index; struct _object_datum object; struct _unit_datum unit; struct _biped_datum biped; struct { long flags; } item; };
 #define object_datum biped_datum
 struct biped_definition { struct { unsigned long flags; } biped; };
 static struct biped_datum body, attachment, sibling;
@@ -204,6 +204,29 @@ int main(int argc, char **argv)
 	/* An explosion this machine does not hear of pushes the host's body: it
 	moves, each word of the host's close enough to this copy's own physics
 	not to be corrected, and comes to rest a few metres away. */
+	CASE("item")
+	{
+		lying(0, 0);
+		body.object.type = _object_type_weapon;
+		body.object.damage_flags = 0;
+		receive_item(100, 0, 1, FALSE);
+		CHECK(body.object.translational_velocity.i == 1 && body.object.angular_velocity.k == 1, "lost initial impulse");
+		receive_item(100, .02f, 0, FALSE);
+		CHECK(body.object.position.x == .02f, "small contact missed");
+		/* A30 guest rifle, X immediately before the tick 118 correction. */
+		body.object.position.x = 31.69530f;
+		receive_item(100, 31.80788f, .03613f, FALSE);
+		CHECK(body.object.position.x == 31.80788f, "drop only blended halfway");
+		body.object.position.x = .12f;
+		body.object.translational_velocity.i = 1;
+		receive_item(99, .11f, 0, FALSE);
+		CHECK(body.object.position.x == .12f && body.object.translational_velocity.i == 1, "late sample rewound motion");
+		receive_item(99, .11f, 0, TRUE);
+		CHECK(body.object.position.x == .11f && !body.object.translational_velocity.i, "missed rest position");
+		body.item.flags = FLAG(_item_attached_to_unit_bit);
+		receive_item(100, .13f, 1, FALSE);
+		CHECK(body.object.position.x == .11f && !body.object.translational_velocity.i, "moved attached weapon");
+	}
 	CASE("regional-pose")
 	{
 		real_point3d position = {3.0f, 0.0f, 0.0f};
