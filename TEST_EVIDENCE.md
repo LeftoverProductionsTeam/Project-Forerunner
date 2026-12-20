@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Owner-side VR pistol count on confirmation
+
+Two Win64 headless A30 peers on one PC, seeds 7/13. Before the change,
+host shots 433 and 447 were confirmed at guest ticks 433 and 447. Guest
+samples kept the prior count until 435 and 450. A temporary link with
+synthetic pairing inputs and pose triggers then confirmed four actual
+shots from five trigger requests. The guest applied 11, 10, 9 and 8 on
+the confirmation ticks (394, 414, 433 and 447). Native inventory at 435
+and 447 agreed. The reload after the last shot finished at 12/60.
+
+With left dominance configured, 50 ms receive delay and 2 percent loss,
+the test sent each confirmation twice and zeroed the first sample to
+exercise the legacy format. Four unique confirmations reached the guest,
+the first haptic-only and three applying counts. Both peers reached 750
+with 25 two-player samples each and the same final 12/60 pistol. Five
+paired input/pose cases passed. No WAN, physical headset, pixel-level UI
+or separate older executable claim.
+
 ## Co-op rifle convergence and VR melee
 
 A30 Win64 headless LAN, one PC, seeds 7/13. Temporary native traces on

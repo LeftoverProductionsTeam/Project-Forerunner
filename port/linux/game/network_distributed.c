@@ -2372,7 +2372,7 @@ boolean network_vr_pair_reload(long unit)
 
 /* Only an actual shot on the authoritative simulation can pulse the
  * guest's second controller. Never mirror raw trigger pressure. */
-void network_vr_pair_shot(long unit, long weapon)
+void network_vr_pair_shot(long unit, long weapon, short loaded)
 {
 	if (game_connection() != _game_connection_network_server || !network_coop_active() ||
 		!host_rules_vr_pair() || weapon == NONE) return;
@@ -2386,6 +2386,9 @@ void network_vr_pair_shot(long unit, long weapon)
 	m.pose.unit = unit;
 	m.pose.sidearm = weapon;
 	m.pose.flags = VR_SHOT | (p->flags & VR_LEFT);
+	/* A shot acknowledgement has no tracking sample. Zero retains the
+	 * original haptic-only message for batteries and older hosts. */
+	m.pose.sample = loaded >= 0 ? (long)loaded + 1 : 0;
 	distributed_send_to_machine(machine, &m, _distributed_message_vr_pose, 1, (word)sizeof(m));
 }
 
@@ -2403,7 +2406,11 @@ static void distributed_vr_receive(long machine, long tick, struct vr_player_pos
 			distributed_living_unit(distributed_player(slot)) == pose->unit)
 		{
 			distributed_vr[slot].feedback_tick = tick;
-			vr_render_pair_feedback(pose->unit, pose->sidearm, (pose->flags & VR_LEFT) ? 1 : 0);
+			/* A newer inventory already includes this shot or a later reload. */
+			long loaded = pose->sample > 0 && pose->sample <= 32768 &&
+				distributed_received_times[HOST_SENDER][_distributed_message_inventories] <= tick ?
+				pose->sample - 1 : NONE;
+			vr_render_pair_feedback(pose->unit, pose->sidearm, (pose->flags & VR_LEFT) ? 1 : 0, loaded);
 		}
 		return;
 	}

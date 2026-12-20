@@ -3054,12 +3054,21 @@ static boolean pair_enabled(void)
 	return game_connection() == _game_connection_local || (network_coop_active() && host_rules_vr_pair());
 }
 
-void vr_render_pair_feedback(long unit, long weapon, int hand)
+void vr_render_pair_feedback(long unit, long weapon, int hand, long loaded)
 {
 	if (game_connection() != _game_connection_network_client || !pair_enabled() ||
 		!stereo.paired || stereo.pair_unit != unit || stereo.pair_weapon != weapon ||
 		hand != stereo.pair_hand || hand != 1 - vr_openxr_weapon_hand() ||
 		!pair_owned(unit, stereo.pair_slot, weapon)) return;
+	/* Only advance the guest's displayed magazine to the confirmed
+	 * count. Refills and reserve changes still require host inventory. */
+	if (loaded >= 0)
+	{
+		struct weapon_datum *item = weapon_try_and_get(weapon);
+		if (item && weapon_definition_get(item->definition_index)->weapon.magazines.count > 0 &&
+			loaded < item->weapon.magazines[0].rounds_loaded)
+			item->weapon.magazines[0].rounds_loaded = (short)loaded;
+	}
 	vr_render_shot(local_player_get_player_index(0), weapon);
 }
 

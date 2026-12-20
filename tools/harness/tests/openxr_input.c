@@ -1451,14 +1451,27 @@ int main(int argc, char **argv)
   {
    int before=haptic_calls;
    connection=_game_connection_network_client;coop_active=host_pair=TRUE;
-   vr_render_pair_feedback(42,90,offhand);
-   CHECK(haptic_calls==before+1&&last_haptic_hand==offhand,"guest sidearm feedback missing");
-   vr_render_pair_feedback(42,88,offhand);vr_render_pair_feedback(42,90,1-offhand);
-   vr_render_pair_feedback(43,90,offhand);
-   stowed_weapon.object.owner_player_index=2;vr_render_pair_feedback(42,90,offhand);
-   stowed_weapon.object.owner_player_index=1;coop_active=FALSE;vr_render_pair_feedback(42,90,offhand);
-   host_pair=FALSE;connection=_game_connection_local;vr_render_pair_feedback(42,90,offhand);
-   CHECK(haptic_calls==before+1,"stale or unrelated feedback");
+   struct weapon_magazine *mag=&stowed_weapon.weapon.magazines[0];
+   reload_definition.weapon.magazines.count=1;
+   mag->rounds_loaded=10;mag->rounds_total=64;
+   vr_render_pair_feedback(42,90,offhand,NONE);
+   CHECK(mag->rounds_loaded==10,"legacy feedback spent ammo");
+   vr_render_pair_feedback(42,90,offhand,9);
+   CHECK(mag->rounds_loaded==9,"guest did not see confirmed shot");
+   vr_render_pair_feedback(42,90,offhand,12);
+   CHECK(mag->rounds_loaded==9,"ack refilled magazine");
+   reload_definition.weapon.magazines.count=0;
+   vr_render_pair_feedback(42,90,offhand,0);
+   CHECK(mag->rounds_loaded==9,"battery used conventional count");
+   reload_definition.weapon.magazines.count=1;
+   CHECK(haptic_calls==before+4&&last_haptic_hand==offhand,"guest sidearm feedback missing");
+   vr_render_pair_feedback(42,88,offhand,0);vr_render_pair_feedback(42,90,1-offhand,0);
+   vr_render_pair_feedback(43,90,offhand,0);
+   stowed_weapon.object.owner_player_index=2;vr_render_pair_feedback(42,90,offhand,0);
+   stowed_weapon.object.owner_player_index=1;coop_active=FALSE;vr_render_pair_feedback(42,90,offhand,0);
+   host_pair=FALSE;connection=_game_connection_local;vr_render_pair_feedback(42,90,offhand,0);
+   CHECK(haptic_calls==before+4 && mag->rounds_loaded==9 && mag->rounds_total==64,
+    "stale or unrelated feedback");
   }
   flags=0;input.hand[0].buttons=input.hand[1].buttons=0;face_maps[0]="use";
   input.hand[offhand].trigger=.95f;

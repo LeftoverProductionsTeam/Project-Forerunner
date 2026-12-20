@@ -3015,7 +3015,9 @@ static void weapon_trigger_fire(
 		if (!misfired && owner_object_index != NONE)
 		{
 			if (weapon->object.parent_object_index == NONE)
-				network_vr_pair_shot(owner_object_index, weapon_index);
+				network_vr_pair_shot(owner_object_index, weapon_index,
+					trigger_definition->magazine_index == 0 && weapon_definition->weapon.magazines.count > 0 ?
+						weapon->weapon.magazines[0].rounds_loaded : NONE);
 			if (vr_openxr_running())
 				vr_render_shot(player_index_from_unit_index(owner_object_index), weapon_index);
 		}

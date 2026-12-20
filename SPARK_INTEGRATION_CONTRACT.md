@@ -8589,7 +8589,11 @@ In co-op only, the host can enable Host Co-op Dual
 also enables Dual Wield. The host rechecks the actual sidearm and
 uses native weapon simulation. After a successful guest sidearm shot,
 the host may send the owner message 111 with pose flag 0x80 and the
-existing handedness bit. This best-effort haptic notification never
+existing handedness bit. For this host-to-owner confirmation only,
+the unused sample field can carry magazine zero's loaded count plus
+one. Zero means haptics only, including older hosts. Clients may lower
+the paired weapon's loaded count on receipt. Only native host inventory
+can restore rounds or change reserves. The confirmation never
 updates a pose or fires a weapon. Clients ignore duplicate or expired
 notifications and check the current drawn hand, unit and inventory.
 Earlier VRP1 clients ignore the unknown flag. There is no new tag or
