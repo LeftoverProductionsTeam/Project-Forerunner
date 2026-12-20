@@ -124,9 +124,9 @@ struct render_frustum {real shift;};
 struct render_camera {real_point3d position;real_vector3d forward,up;struct {short x0,y0,x1,y1;} window_bounds;};
 struct unit_datum {struct {long parent_object_index,damage_flags; real_point3d position;long flags,owner_team_index;} object;struct {long player_index;real_vector3d aiming_vector;short current_weapon_index;char grenade_throw_state;long weapon_object_indices[4];short parent_seat_index;struct {short state;} animation;real active_camouflage;} unit;};
 struct player_datum {long unit_index;short action_result;long action_object_index;short action_seat_index;int quit_out_of_game,local_player_index;};
-struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;} object;};
+struct object_datum {long definition_index;struct {long parent_object_index;real_point3d bounding_sphere_center;real bounding_sphere_radius;real_vector3d forward,up;real_point3d position;struct {int size;} node_matrices;} object;};
 struct weapon_magazine {short state,rounds_total,rounds_loaded,state_timer;};
-struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;} object;
+struct weapon_datum {long definition_index;struct {long parent_object_index,flags,owner_player_index;struct {int size;} node_matrices;} object;
  struct {long flags;} item;struct {struct weapon_magazine magazines[1];long control_flags;} weapon;};
 struct weapon_magazine_definition {short rounds_reloaded,rounds_loaded_maximum,flags;};
 struct weapon_trigger_definition {real charging_time, overloading_time;struct {long index;} projectile;};
@@ -369,7 +369,7 @@ static void controller_grip_world_position(long unit_index, struct vr_openxr_fra
 enum { _unit_state_entering_seat=21, _unit_state_exiting_seat };
 static int vr_openxr_running(void){return connected;}
 static struct unit_datum *unit_get(long i){return i==42?&unit:NULL;}
-static struct object_datum *object_get(long i){return i==100?&offered_vehicle:NULL;}
+static struct object_datum *object_get(long i){static struct object_datum empty;return i==100?&offered_vehicle:i==88||i==90?&empty:NULL;}
 static void matrix4x3_inverse_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
  real_vector3d d={p->x-m->position.x,p->y-m->position.y,p->z-m->position.z};
  *out=(real_point3d){dot_product3d(&m->forward,&d),dot_product3d(&m->left,&d),dot_product3d(&m->up,&d)};
@@ -380,9 +380,7 @@ static void subtract_vectors3d(real_vector3d const *a,real_vector3d const *b,rea
 static void matrix4x3_rotation_from_axis_and_angle(real_matrix4x3 *m,real_vector3d const *axis,real s,real c){
  *m=(real_matrix4x3){1,{{{c,s,0},{-s,c,0},*axis,{0,0,0}}}};
 }
-static void matrix4x3_transform_point(real_matrix4x3 *m,real_point3d *p,real_point3d *out){
- *out=(real_point3d){m->position.x+p->x*m->forward.i+p->y*m->left.i,m->position.y+p->x*m->forward.j+p->y*m->left.j,m->position.z+p->z};
-}
+static real_point3d *matrix4x3_transform_point(real_matrix4x3 const *,real_point3d const *,real_point3d *);
 enum {_game_connection_local=0,_game_connection_network_client,_game_connection_network_server};
 enum {_unit_grenade_throw_idle,_unit_grenade_throw_wind_up,_unit_grenade_throw_in_hand,_unit_grenade_throw_ending};
 static int connection;
@@ -498,8 +496,7 @@ static short model_get_marker_by_name(long index,char const *name,byte const *pe
  short count,real_matrix4x3 const *nodes,boolean mirror,struct object_marker *out,short capacity){
  if(!barrel_count||count!=2||strcmp(name,"primary trigger")||capacity!=2)return 0;
  out->matrix=nodes[0];
- point_from_line3d(&nodes[0].position,&nodes[0].forward,.056f,&out->matrix.position);
- point_from_line3d(&out->matrix.position,&nodes[0].up,.024f,&out->matrix.position);
+ matrix4x3_transform_point(nodes,&(real_point3d){.056f,0,.024f},&out->matrix.position);
  return barrel_count;
 }
 static void test_sidearm_bind(real_matrix4x3 *nodes,real_point3d const *p,real_vector3d const *f,real_vector3d const *up){
@@ -517,7 +514,25 @@ static void test_sidearm_bind(real_matrix4x3 *nodes,real_point3d const *p,real_v
 }
 #define model_get_node_matrices(m,n,p,f,u) test_sidearm_bind(n,p,f,u)
 #define render_model(...) (sidearm_mirrored=openxr_mirrored_draws)
+struct rendered_particle_datum {long particle_index;};
+enum { _particle_datum_attached_to_local_player_bit=0 };
+static struct particle_datum {long object_index,flags;short node_index,local_player_index;
+ real_point3d position;real_vector3d direction;} test_particle={90,0,0,0,{.056f,0,.024f},{1,0,0}};
+static struct rendered_particle_datum test_sprite;
+static struct particle_datum *particle_get(long index){return &test_particle;}
+static real_matrix4x3 inventory_nodes[2];
+static real_matrix4x3 *object_get_node_matrix(long index,short node){return &inventory_nodes[node];}
+#define first_person_weapon_get_node_matrix(local,node) (&inventory_nodes[node])
+#define object_try_and_get object_get
+#define particle_delete(index) ((void)0)
+#define particle_render_position(index,p) ((void)0)
+struct muzzle_pulse {long weapon,owner;short trigger,profile;};
+static struct muzzle_profile {const char *marker;real forward_offset;} muzzle_profiles[1];
+#define unit_try_and_get unit_get
+#define first_person_weapon_adjust_light(...) FALSE
 #include "pose.inc"
+#undef first_person_weapon_adjust_light
+#undef unit_try_and_get
 #undef render_model
 #undef model_get_node_matrices
 
@@ -1137,6 +1152,16 @@ int main(int argc, char **argv)
   CHECK(sample_pose.reserved==VR_MUZZLE_SAMPLE&&sample_pose.sample==12,"valid pose rejected");
   unit.object.position.x=.015f;tip.x+=.015f;
   CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.002f&&aim.i>.99f,"host reconstructed wrong barrel");
+  reload_weapon.object.parent_object_index=42;
+  reload_weapon.object.node_matrices.size=sizeof(inventory_nodes);
+  test_sidearm_bind(inventory_nodes,NULL,NULL,NULL);
+  test_particle.object_index=88;
+  real_point3d sprite;real_vector3d axis;
+  CHECK(render_particle_place(&test_sprite,&sprite,&axis)&&distance3d(&sprite,&start)<.0001f&&axis.i>.999f,
+   "guest primary flash missed authoritative barrel");
+  real_matrix4x3 child;
+  CHECK(vr_render_weapon_effect_node(88,1,&child)&&fabsf(child.position.x-(start.x+(.125f-.056f)*test_avatar_scale))<.0001f,
+   "remote primary discarded animation or avatar scale");
   blocked=TRUE;
   CHECK(!vr_render_primary_ray(88,42,&start,&aim)&&global_current_collision_user_depth==0,"host fired through cover");
   blocked=FALSE;guest_region=3;
@@ -1167,6 +1192,10 @@ int main(int argc, char **argv)
   stereo.weapon_camera.forward=(real_vector3d){0,1,0};
   vr_render_muzzle(88,&tip);
   CHECK(vr_render_primary_ray(88,42,&start,&aim)&&distance3d(&start,&tip)<.0001f&&aim.j==1.f,"shot missed barrel");
+  struct muzzle_pulse light={88,42,0,0};
+  reload_enabled=TRUE;reload_weapon.object.parent_object_index=42;
+  real_point3d flash;
+  CHECK(muzzle_marker(&light,&flash)&&distance3d(&flash,&start)<.0001f,"first-person light missed barrel");
   stereo.eye=1;vr_render_muzzle(88,NULL);
   unit.object.position.x=.03f;now++;
   CHECK(vr_render_primary_ray(88,42,&start,&aim)&&fabsf(start.x-.27f)<.0001f,"moving carrier or second eye drift");
@@ -1598,6 +1627,21 @@ int main(int argc, char **argv)
   sample_pose.up[1][2]=0;sample_pose.up[1][0]=127;
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.x-.149f)<.0001f&&fabsf(muzzle.z)<.0001f,
     "rolled remote barrel stayed upright");
+  real_point3d flash;real_matrix4x3 node;
+  struct muzzle_pulse light={90,42,0,0};
+  CHECK(muzzle_marker(&light,&flash)&&distance3d(&muzzle,&flash)<.0001f,"remote light ignored roll");
+  CHECK(vr_render_weapon_effect_node(90,0,&node)&&node.up.i>.999f&&node.forward.j>.999f,"remote flash rotation");
+  test_avatar_scale=.75f;
+  CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle_marker(&light,&flash)&&
+   distance3d(&muzzle,&flash)<.0001f&&vr_render_weapon_effect_node(90,0,&node)&&
+   node.scale==.75f&&node.position.x==.125f&&fabsf(muzzle.x-.143f)<.0001f,"guest size moved the grip or separated flash from shot");
+  real_point3d sprite;real_vector3d axis;
+  CHECK(render_particle_place(&test_sprite,&sprite,&axis)&&distance3d(&muzzle,&sprite)<.0001f&&axis.j>.999f,
+   "remote offhand flash at inventory position");
+  test_avatar_scale=1.f;
+  sample_pose.sidearm=NONE;
+  CHECK(!vr_render_weapon_effect_node(90,0,&node)&&!muzzle_marker(&light,&flash),"retired pose lit old weapon");
+  sample_pose.sidearm=90;
   block_segment=vector_queries+2;
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&muzzle.x==.125f&&muzzle.y==0&&!global_current_collision_user_depth,
     "barrel crossed wall beyond clear grip");
@@ -1878,6 +1922,27 @@ int main(int argc, char **argv)
   barrel_count=1;
   CHECK(vr_render_pair_ray(90,42,&muzzle,&aim)&&fabsf(muzzle.x-.38f/METRES_PER_WORLD_UNIT-.056f)<.0001f,
     "local sidearm did not fire from muzzle");
+  struct muzzle_pulse light={90,42,0,0};
+  real_point3d flash;
+  real_matrix4x3 root,child,expected[3];
+  CHECK(muzzle_marker(&light,&flash)&&distance3d(&muzzle,&flash)<.0001f,"local light ignored offhand");
+  CHECK(vr_render_weapon_effect_node(90,0,&root)&&vr_render_weapon_effect_node(90,1,&child),"no offhand particle node");
+  vr_render_mount_weapon(&draw_model,&root,expected);
+  CHECK(distance3d(&child.position,&expected[1].position)<.0001f&&!vr_render_weapon_effect_node(90,2,&child)&&
+   !vr_render_weapon_effect_node(88,0,&child),"bad child or wrong gun");
+  stereo.active=stereo.weapon_tracking_required=stereo.weapon_camera_valid=stereo.support_pose_valid=TRUE;
+  stereo.eye=0;stereo.support_pose=root;stereo.support_pose.position.y+=.04f;
+  CHECK(vr_render_weapon_effect_node(90,0,&child)&&fabsf(child.position.y-root.position.y-.04f)<.0001f,
+   "particle missed late controller movement");
+  stereo.eye=1;
+  CHECK(muzzle_marker(&light,&flash)&&fabsf(flash.y-muzzle.y-.04f)<.0001f,"right eye flash detached");
+  real_point3d sprite;real_vector3d axis;
+  CHECK(render_particle_place(&test_sprite,&sprite,&axis)&&distance3d(&sprite,&flash)<.0001f&&axis.i>.999f,
+   "offhand sprite and muzzle light disagree");
+  stereo.active=stereo.weapon_tracking_required=stereo.weapon_camera_valid=stereo.support_pose_valid=FALSE;
+  stowed_weapon.object.flags|=FLAG(_object_connected_to_map_bit);
+  CHECK(!vr_render_weapon_effect_node(90,0,&child)&&!muzzle_marker(&light,&flash),"loose weapon attached to hand");
+  stowed_weapon.object.flags&=~FLAG(_object_connected_to_map_bit);
   CHECK(vr_render_pair_owner(90,&aim,&pressure)==42&&pressure==.95f&&aim.i==1.f &&
    flags==FLAG(_unit_control_weapon_primary_trigger_bit),"second trigger interfered with primary or threw grenade");
   vr_render_shot(1,90);CHECK(last_haptic_hand==offhand,"sidearm pulsed wrong hand");

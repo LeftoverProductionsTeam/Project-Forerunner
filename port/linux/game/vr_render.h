@@ -76,6 +76,9 @@ boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_ve
 /* Only weapon_update requests (and consumes) remote trigger pressure. */
 long vr_render_pair_owner(long weapon, real_vector3d *aim, real *pressure);
 boolean vr_render_pair_take_reload(long weapon);
+/* Render-only transforms. Never authorize firing or consume a trigger. */
+boolean vr_render_weapon_effect_node(long weapon, short node, real_matrix4x3 *out);
+boolean vr_render_flash_position(long weapon, long unit, real_point3d *out);
 long vr_render_pair_pose(long unit_index, real_matrix4x3 *pose);
 void vr_render_reset_aim(void);
 void vr_render_player_crouch(short local, long unit_index, boolean tracked, unsigned long *flags);

@@ -3383,6 +3383,94 @@ boolean vr_render_primary_ray(long weapon, long unit, real_point3d *origin, real
 	return TRUE;
 }
 
+/* A paired weapon stays in inventory, so its object nodes are not
+ * where Halo draws the gun. Use the live eye pose while rendering and
+ * the most recent input grip when emitting particles between frames. */
+static boolean weapon_effect_grip(long weapon, long index, real_matrix4x3 *grip)
+{
+	if (stereo.paired && stereo.pair_weapon == weapon && stereo.pair_unit == index)
+	{
+		if (!pair_enabled() || !pair_owned(index, stereo.pair_slot, weapon)) return FALSE;
+		if (vr_render_hands_tracked() && stereo.support_pose_valid)
+		{
+			*grip = stereo.support_pose;
+			return TRUE;
+		}
+		if ((unsigned long)game_time_get() - (unsigned long)stereo.pair_tick > 1 ||
+			!valid_real_vector3d_axes2(&stereo.pair_aim, &stereo.pair_up)) return FALSE;
+		real_point3d p;
+		point_from_line3d(&unit_get(index)->object.position, &stereo.pair_grip_offset, 1.f, &p);
+		matrix4x3_from_point_and_vectors(grip, &p, &stereo.pair_aim, &stereo.pair_up);
+		return TRUE;
+	}
+	if (!network_coop_active()) return FALSE;
+	struct unit_datum *body = object_try_and_get_and_verify_type(index, _object_mask_biped);
+	if (!body || body->unit.player_index == NONE || body->unit.player_index == local_player_get_player_index(0)) return FALSE;
+	struct vr_player_pose const *p = network_vr_pose(index);
+	if (!p) return FALSE;
+	real scale = network_coop_avatar_scale(body->unit.player_index);
+	if (p->weapon != weapon)
+		return vr_render_other_hand(p, weapon, body->object.position, scale, grip);
+	if (p->flags & VR_STOWED) return FALSE;
+	*grip = avatar_joint(p, p->flags & VR_LEFT ? 1 : 2, body->object.position);
+	grip->scale = scale;
+	return TRUE;
+}
+
+boolean vr_render_weapon_effect_node(long weapon, short node, real_matrix4x3 *out)
+{
+	if (node < 0 || weapon == NONE || (!stereo.paired && !network_coop_active())) return FALSE;
+	struct weapon_datum *item = weapon_try_and_get(weapon);
+	if (!item) return FALSE;
+	long owner = item->object.parent_object_index;
+	real_matrix4x3 grip;
+	if (owner == NONE)
+	{
+		if (item->object.owner_player_index == NONE || !TEST_FLAG(item->item.flags, _item_attached_to_unit_bit) ||
+			TEST_FLAG(item->object.flags, _object_connected_to_map_bit)) return FALSE;
+		struct player_datum *player = player_try_and_get(item->object.owner_player_index);
+		if (!player || player->unit_index == NONE || !weapon_effect_grip(weapon, player->unit_index, &grip))
+			return FALSE;
+	}
+	else
+	{
+		/* Other players' primary weapons are animated. Apply the same
+		 * change of root as vr_render_avatar without touching game nodes. */
+		if (!network_coop_active() || node >= item->object.node_matrices.size / (long)sizeof(*out) ||
+			!weapon_effect_grip(weapon, owner, &grip)) return FALSE;
+		real_matrix4x3 const *root = object_get_node_matrix(weapon, 0);
+		grip.scale *= root->scale;
+		if (!node) { *out = grip; return TRUE; }
+		real_matrix4x3 inverse, change;
+		matrix4x3_inverse(root, &inverse);
+		matrix4x3_multiply(&grip, &inverse, &change);
+		matrix4x3_multiply(&change, object_get_node_matrix(weapon, node), out);
+		return TRUE;
+	}
+	/* The mount places the root exactly at the grip, including models
+	 * with a translated bind root. Only child markers need the skeleton. */
+	if (!node) { *out = grip; return TRUE; }
+	long model_index = weapon_definition_get(item->definition_index)->object.model.index;
+	if (model_index == NONE) return FALSE;
+	struct model const *model = model_definition_get(model_index);
+	real_matrix4x3 nodes[MAXIMUM_NODES_PER_MODEL];
+	if (!model || node >= model->nodes.count || model->nodes.count > NUMBEROF(nodes)) return FALSE;
+	vr_render_mount_weapon(model, &grip, nodes);
+	*out = nodes[node];
+	return TRUE;
+}
+
+boolean vr_render_flash_position(long weapon, long unit, real_point3d *out)
+{
+	if (tracked_muzzle_current(weapon, unit))
+	{
+		point_from_line3d(&unit_get(unit)->object.position, &stereo.muzzle_offset, 1.f, out);
+		return TRUE;
+	}
+	real_matrix4x3 grip;
+	return weapon_effect_grip(weapon, unit, &grip) && mounted_weapon_tip(weapon, &grip, out);
+}
+
 /* Use the same biped-relative grip that positions the visible pistol.
  * The native eye is the fallback and the host always checks cover. */
 boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_vector3d *aim)
@@ -3398,7 +3486,8 @@ boolean vr_render_pair_ray(long weapon, long unit, real_point3d *origin, real_ve
 		point_from_line3d(&feet, &stereo.pair_grip_offset, 1.f, &grip);
 		matrix4x3_from_point_and_vectors(&joint, &grip, aim, &stereo.pair_up);
 	}
-	else if (!vr_render_other_hand(network_vr_pose(unit), weapon, feet, 1.f, &joint)) return TRUE;
+	else if (!vr_render_other_hand(network_vr_pose(unit), weapon, feet,
+		network_coop_avatar_scale(unit_get(unit)->unit.player_index), &joint)) return TRUE;
 	/* The host derives the barrel from its own tag. Check the reach to
 	 * the hand and the remaining barrel separately so a wall between
 	 * grip and tip cannot be skipped, even on a rolled pistol. */

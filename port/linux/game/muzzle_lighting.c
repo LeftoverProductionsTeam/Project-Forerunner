@@ -7,6 +7,9 @@
 #include "items/weapons.h"
 #include "units/units.h"
 #include "interface/first_person_weapons.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "camera/observer.h"
 #include "game/players.h"
 #include "tag_files/tag_files.h"
@@ -84,8 +87,13 @@ void muzzle_lighting_shot(long weapon_index, short trigger_index)
 	if (!lighting_config_boolean("display.muzzle_lighting") || trigger_index < 0 || trigger_index > 1)
 		return;
 	weapon = weapon_try_and_get(weapon_index);
-	if (!weapon || !unit_try_and_get(weapon->object.parent_object_index))
-		return;
+	if (!weapon) return;
+	long owner = weapon->object.parent_object_index;
+#ifdef HALO_OPENXR
+	if (owner == NONE && trigger_index == 0)
+		owner = vr_render_pair_owner(weapon_index, NULL, NULL);
+#endif
+	if (owner == NONE || !unit_try_and_get(owner)) return;
 	name = tag_get_name(weapon->definition_index);
 	if (!name)
 		return;
@@ -118,7 +126,7 @@ void muzzle_lighting_shot(long weapon_index, short trigger_index)
 	}
 	pulse->active = pulse->pending = TRUE;
 	pulse->weapon = weapon_index;
-	pulse->owner = weapon->object.parent_object_index;
+	pulse->owner = owner;
 	pulse->shot_tick = game_time_get();
 	pulse->trigger = trigger_index;
 	pulse->profile = profile;
@@ -131,19 +139,28 @@ void muzzle_lighting_shot(long weapon_index, short trigger_index)
 	}
 }
 
-static int muzzle_position(struct muzzle_pulse *pulse, real_point3d *position)
+static int muzzle_marker(struct muzzle_pulse *pulse, real_point3d *position)
 {
 	struct weapon_datum *weapon = weapon_try_and_get(pulse->weapon);
 	struct unit_datum *unit = unit_try_and_get(pulse->owner);
 	struct object_marker marker;
 	const char *name = pulse->trigger ? "secondary trigger" : "primary trigger";
-	short player;
 	real_vector3d forward, up;
 	const struct muzzle_profile *profile = &muzzle_profiles[pulse->profile];
-	if (!weapon || !unit || weapon->object.parent_object_index != pulse->owner ||
+	if (!weapon || !unit) return FALSE;
+#ifdef HALO_OPENXR
+	if (weapon->object.parent_object_index == NONE)
+		return pulse->trigger == 0 && vr_render_pair_owner(pulse->weapon, NULL, NULL) == pulse->owner &&
+			vr_render_flash_position(pulse->weapon, pulse->owner, position);
+#endif
+	if (weapon->object.parent_object_index != pulse->owner ||
 		unit->unit.current_weapon_index < 0 || unit->unit.current_weapon_index >= MAXIMUM_WEAPONS_PER_UNIT ||
 		unit_inventory_get_weapon(pulse->owner, unit->unit.current_weapon_index) != pulse->weapon)
 		return FALSE;
+#ifdef HALO_OPENXR
+	if (pulse->trigger == 0 && !profile->marker &&
+		vr_render_flash_position(pulse->weapon, pulse->owner, position)) return TRUE;
+#endif
 	if (profile->marker)
 		name = profile->marker;
 	if (!first_person_weapon_adjust_light(pulse->weapon, name, position, &forward, &up))
@@ -161,6 +178,13 @@ static int muzzle_position(struct muzzle_pulse *pulse, real_point3d *position)
 		position->y += forward.j * profile->forward_offset;
 		position->z += forward.k * profile->forward_offset;
 	}
+	return TRUE;
+}
+
+static int muzzle_position(struct muzzle_pulse *pulse, real_point3d *position)
+{
+	short player;
+	if (!muzzle_marker(pulse, position)) return FALSE;
 	for (player = local_player_get_next(NONE); player != NONE; player = local_player_get_next(player))
 	{
 		const struct observer_result *camera = observer_get_camera(player);

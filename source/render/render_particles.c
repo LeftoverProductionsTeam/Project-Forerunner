@@ -22,6 +22,9 @@ symbols in this file:
 #include "effects/particles.h"
 #include "game/players.h"
 #include "interface/first_person_weapons.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "physics/point_physics.h" /* port: identify particles that collide with the world */
 #include "render.h"
 #include "render_cameras_internal.h"
@@ -232,6 +235,9 @@ static boolean render_particle_place(
 	if (particle->object_index != NONE)
 	{
 		real_matrix4x3 const *node_matrix;
+#ifdef HALO_OPENXR
+		real_matrix4x3 grip_node;
+#endif
 
 		if (TEST_FLAG(
 			particle->flags,
@@ -242,6 +248,10 @@ static boolean render_particle_place(
 					particle->local_player_index,
 					particle->node_index);
 		}
+#ifdef HALO_OPENXR
+		else if (vr_render_weapon_effect_node(particle->object_index, particle->node_index, &grip_node))
+			node_matrix = &grip_node;
+#endif
 		else if (object_try_and_get(particle->object_index))
 		{
 			node_matrix = object_get_node_matrix(

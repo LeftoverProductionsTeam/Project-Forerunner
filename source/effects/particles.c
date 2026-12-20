@@ -86,6 +86,9 @@ symbols in this file:
 #include "game/game.h" /* port: game_players_are_double_speed (particle_drawn) */
 #include "game/players.h"
 #include "interface/first_person_weapons.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "memory/data.h"
 #include "objects/object_lights.h"
 #include "objects/objects.h"
@@ -953,7 +956,13 @@ void particle_new(
 		}
 		else
 		{
+#ifdef HALO_OPENXR
+			real_matrix4x3 grip_node;
+#endif
 			matrix4x3_transform_point(
+#ifdef HALO_OPENXR
+				vr_render_weapon_effect_node(data->object_index, data->node_index, &grip_node) ? &grip_node :
+#endif
 				object_get_node_matrix(data->object_index, data->node_index),
 				&data->position,
 				&position);

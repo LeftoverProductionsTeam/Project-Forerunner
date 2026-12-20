@@ -155,6 +155,9 @@ symbols in this file:
 #include "game/game.h"
 #include "game/players.h"
 #include "interface/first_person_weapons.h"
+#ifdef HALO_OPENXR
+#include "vr_render.h"
+#endif
 #include "memory/data.h"
 #include "math/real_math.h"
 #include "game/game_globals.h"
@@ -2124,6 +2127,13 @@ static void effect_generate_particles(
 		while (instance)
 		{
 			short instance_particle_index;
+#ifdef HALO_OPENXR
+			/* Resolve once per emitter, never once per spark. Keep native
+			 * effect parts (including damage) entirely simulation-owned. */
+			real_matrix4x3 grip_node;
+			boolean tracked_node = vr_render_weapon_effect_node(effect->object_index,
+				instance->node_designator, &grip_node);
+#endif
 
 			for (instance_particle_index = 0;
 				instance_particle_index < count_delta;
@@ -2180,9 +2190,11 @@ static void effect_generate_particles(
 
 				if (instance->node_designator != NONE)
 				{
-					real_matrix4x3 *node_matrix = effect_get_node_matrix(
-						effect,
-						instance->node_designator);
+					real_matrix4x3 *node_matrix =
+#ifdef HALO_OPENXR
+						tracked_node ? &grip_node :
+#endif
+						effect_get_node_matrix(effect, instance->node_designator);
 
 					matrix4x3_transform_point(
 						node_matrix,
@@ -2321,6 +2333,9 @@ static void effect_generate_particles(
 					of the tick's count that part of the way, where the node is
 					drawn then (port/linux/game/render_interpolation.c) */
 					if (TEST_FLAG(particles->flags, _effect_particle_attached_bit) ||
+#ifdef HALO_OPENXR
+						tracked_node ||
+#endif
 						instance->node_designator == NONE ||
 						TEST_FLAG(instance->node_designator, _effect_location_first_person_bit) ||
 						(!TEST_FLAG(effect->header.flags, _effect_loop_bit) &&

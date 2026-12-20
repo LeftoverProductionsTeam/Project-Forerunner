@@ -90,6 +90,9 @@ def generated(fault=None):
     geometry += "\n" + function(render, "vr_render_readout_size")
     hud = read("source/interface/hud.c")
     geometry += "\n" + function(render, "vr_render_pair_pose")
+    for name in ("weapon_effect_grip", "vr_render_weapon_effect_node", "vr_render_flash_position"):
+        geometry += "\n" + function(render, name)
+    geometry += "\n" + function(read("port/linux/game/muzzle_lighting.c"), "muzzle_marker")
     geometry += "\n" + function(hud, "hud_draw_vr_sidearm")
     types += "\n" + structure(hud, "weapon_interface_magazine_state") + "\n" + structure(hud, "weapon_interface_state") + "\n"
     geometry += "\n" + function(read("source/interface/hud_draw.c"), "vr_corner_readout") + "\n"
@@ -101,6 +104,9 @@ def generated(fault=None):
         geometry += '\n' + function(read('source/items/weapons.c'), name)
     matrices = read("source/math/matrix_math.c")
     geometry += "\n" + function(matrices, "matrix4x3_inverse") + "\n" + function(matrices, "matrix4x3_multiply")
+    for name in ("matrix4x3_transform_point", "matrix4x3_transform_normal"):
+        geometry += "\n" + function(matrices, name)
+    geometry += "\n" + function(read("source/render/render_particles.c"), "render_particle_place")
     fp = read("source/interface/first_person_weapons.c")
     start = fp.index("if (model->nodes.count > 0", fp.index("long second = vr_render_pair_pose"))
     end = fp.index("}", fp.index("vr_render_weapon_draw_begin();", start)) + 1
@@ -275,6 +281,7 @@ def test_focus_negative_control():
     ('pose.inc', 'xgpu_openxr_mirrored_draws(FALSE);', '(void)0;', 'reflection'),
     ('pose.inc', 'vr_render_weapon_draw_end();', '(void)0;', 'reflection'),
     ('pose.inc', 'matrix4x3_multiply(grip, &inverse, &mount);', 'mount = *grip;', 'reflection'),
+    ('pose.inc', 'node_matrix = &grip_node;', 'node_matrix = object_get_node_matrix(90, 0);', 'pair-remote'),
     ('pose.inc', '*origin = tip;', '*origin = joint.position;', 'pair-remote'),
 ])
 def test_handedness_negative_control(component, before, after, case):
