@@ -9,13 +9,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ["camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
+CASES = ["actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
 
 # a fault in public_records, and the case that must catch it
 NEGATIVE_CONTROLS = {
     "private-data-kept": (("if (type == _record_player && size >= 7", "if (0 && type == _record_player && size >= 7"),
                           "no-private-data"),
     "verdict-kept": (("csmemset(out + written + 5 + 18, 0, 9);", ";"), "hit-without-verdict"),
+    "actor-track-kept": ((" || type == _record_actors", ""), "no-camera-track"),
     "camera-kept": (("type == _record_camera || type == _record_camera_bsp", "type == _record_camera_bsp"),
                     "no-camera-track"),
     "camera-bsp-kept": (("type == _record_camera || type == _record_camera_bsp", "type == _record_camera"),
@@ -38,7 +39,10 @@ def generated(fault=None):
         code = mutated(code, *fault)
     records = enum_with(source, "_record_player") + "\n" + enum_with(source, "RECORDING_EVENT_MODERATION") + "\n"
     return (("records.inc", records), ("under_test.inc", code + "\n"),
-            ("review.inc", function(source, "recording_read_u32") + "\n" + function(source, "review_read")))
+            ("review.inc", enum_with(source, "ACTOR_HEADER_BYTES") + "\n" +
+             "\n".join(function(source, name) for name in (
+                 "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
+                 "review_actor_record", "review_actor_sample", "network_recording_review_has_actors", "review_read"))))
 
 
 @pytest.mark.parametrize("case", CASES)

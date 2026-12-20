@@ -17,8 +17,13 @@ types (records.inc) and the code (under_test.inc).
 #define csmemset(destination, value, size) memset((destination), (value), (size))
 
 #include "records.inc"
+#include <stdint.h>
+#include <math.h>
+struct recording_camera_sample { boolean cut; unsigned long tick; byte *actors; };
 static struct {
-    struct { boolean cut; unsigned long tick; } samples[2020];
+    struct recording_camera_sample samples[2020];
+    long models[2], actor_frames;
+    boolean cut;
     short rate;
     boolean recovered;
     long count;
@@ -121,6 +126,16 @@ static boolean review_camera_bsp_record(byte const *data, unsigned long size, sh
 	return count && size == 6;
 }
 #define review_inflate(...) FALSE
+#define review_model_tag(record,length) ((void)0)
+#define RECORDING_BLOCK_BYTES 1024
+#define RECORDING_MAXIMUM_TAGS 2
+#define MAXIMUM_NODES_PER_MODEL 64
+#define _object_type_weapon 2
+#define VALID_INDEX(i,n) ((i)>=0 && (i)<(n))
+#define valid_real_point3d(p) (isfinite((p)->x) && isfinite((p)->y) && isfinite((p)->z))
+#define valid_real(x) isfinite(x)
+static struct { struct { long count; } nodes; } model = {{1}};
+#define model_definition_get(index) (&model)
 static size_t limit, cursor;
 static int io_error;
 static size_t film_read(byte *dst, size_t bytes)
@@ -139,6 +154,41 @@ static size_t film_read(byte *dst, size_t bytes)
 #undef feof
 #undef ferror
 #undef error
+
+static void actor_poses(void)
+{
+	byte pose[66] = { 7,0,0,0, 1,0, 42,0,0,0, 0,0, 1,0 };
+	real radius = .4f;
+	memcpy(pose + 26, &radius, 4);
+	pose[62] = 255; pose[63] = 127; /* identity quaternion */
+	pose[65] = 16; /* unit scale */
+	CHECK(!review_actor_record(pose, sizeof(pose)), "orphan actor track");
+	review.count = 1;
+	review.samples[0].tick = 7;
+	CHECK(!review_actor_record(pose, sizeof(pose)-1), "partial pose");
+	pose[10] = 2;
+	CHECK(!review_actor_record(pose, sizeof(pose)), "model tag outside table");
+	pose[10] = 0;
+	review.models[0] = NONE;
+	CHECK(!review_actor_record(pose, sizeof(pose)), "missing model");
+	review.models[0] = 1;
+	pose[12] = 2;
+	CHECK(!review_actor_record(pose, sizeof(pose)), "wrong skeleton");
+	pose[12] = 1;
+	pose[63] = 0;
+	CHECK(!review_actor_record(pose, sizeof(pose)), "invalid rotation");
+	pose[63] = 127;
+	CHECK(review_actor_record(pose, sizeof(pose)), "valid snapshot lost");
+	CHECK(!review_actor_record(pose, sizeof(pose)), "duplicate snapshot");
+	review.count = 2; review.frame = 1; review.samples[1].tick = 9;
+	CHECK(review_actor_sample() == 0, "snapshot lost between samples");
+	review.samples[1].cut = TRUE;
+	CHECK(review_actor_sample() == NONE, "actor carried across cut");
+	CHECK(network_recording_review_has_actors(), "live actors exposed across cut");
+	review.samples[1].cut = FALSE; review.samples[1].tick = 11;
+	CHECK(review_actor_sample() == NONE, "expired snapshot reused");
+	free(review.samples[0].actors);
+}
 
 static boolean open_take(size_t bytes, boolean recovered)
 {
@@ -196,6 +246,7 @@ static void camera_recovery(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "actor-poses")) { actor_poses(); return 0; }
 	if (!strcmp(case_name, "camera-recovery")) { camera_recovery(); return 0; }
 	if (!strcmp(case_name, "flush-failure"))
 	{
@@ -282,6 +333,7 @@ int main(int argc, char **argv)
 	{
 		memset(record(_record_camera, 44), 0x31, 44);
 		memset(record(_record_camera_bsp, 6), 0x34, 6);
+		memset(record(_record_actors, 24), 0x36, 24);
 		memset(record(_record_camera, 4), 0x32, 4);
 		length = public_records(in, in_length, out, &live);
 		CHECK(length == 0 && !live, "private camera data made this a public block");

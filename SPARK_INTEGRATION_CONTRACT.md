@@ -7725,6 +7725,29 @@ from the rendered camera, including roll and effective vertical FOV.
 Spark can map each contiguous shot into its existing Director timeline
 when record 20 is present. Keep the basis vectors and distinguish the
 rendered vertical FOV from the native script camera's input lens.
+Network Setup > Recordings > Actor Poses (off by default) adds private
+model snapshots to Player View or detached Machinima takes. Discover
+camera_recording.actor_setting (network.record_actor_poses) and actor_record
+(22). The writer samples every three ticks when a camera is available and
+on a recorded region change. This increases recording size and reduces the
+duration that fits within the existing file and decode limits.
+
+Record 22 follows the corresponding camera tick and its optional BSP.
+The little-endian header is u32 tick and u16 actor count. Each actor starts
+with a 44-byte header. Fields in order are u32 object handle, u16 model
+name reference (record 5), u8 node count, u8 object type (0 biped, 1 vehicle,
+2 attached weapon), four f32 values for world bounding center XYZ and
+radius, eight region permutation bytes and four RGB8 change colors.
+Each 16-byte node contains three signed i16 offsets from the center in
+1/2048 world units, four signed i16 quaternion components XYZW divided
+by 32767 and a u16 scale divided by 4096. Resolve models by name on the
+exact loaded map. Object handles only associate poses between snapshots.
+Never resolve a recorded handle against the live game. Playback interpolates
+matching nodes between snapshots and stops interpolation at cuts. No actor
+track is needed to read older camera takes. A consumer that only imports
+camera tracks can skip record 22 by its payload length. This describes
+runtime playback and the wire format, without claiming editor actor import.
+
 Regional takes add optional record 21 after each pose. Its six-byte
 payload is the same u32 tick followed by a u16 compiled BSP index.
 Native Camera Review uses that index for the view and treats a BSP
@@ -7763,8 +7786,9 @@ through the last fully validated block. The panel marks that take
 `RECOVERED`. Playback leaves the original file untouched and does not
 finalize it for Spark import. Bad compression, invalid records and map
 mismatches still fail. Regional review requires BSP metadata for every pose. The camera uses the recorded BSP
-while the player stays in the current simulation region. Historical
-actor and effect playback remain open. The camera_recording catalog in
+while the player stays in the current simulation region. Optional actor
+poses replay third-person models. Historical particles, audio and the
+first-person weapon view are not reconstructed. The camera_recording catalog in
 --spark-authoring describes the supported operator track and its limits.
 
 Windows64/GL `build/native-delta-transport-complete-crew/result.json` passes two

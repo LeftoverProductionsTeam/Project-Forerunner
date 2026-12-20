@@ -497,6 +497,8 @@ SCREENS = {
                  "Save multiplayer games, including names and chat,\nin the local recordings folder. Applies next game.", None),
                 ("PLAYER VIEW:", "network.record_player_view", ON_OFF,
                  "With Record My Games, save your camera path.\nReview on the same Solo map with Alt+P.", "desktop"),
+                ("ACTOR POSES:", "network.record_actor_poses", ON_OFF,
+                 "Save animated units and weapons with Player View\nor Machinima. Larger private recordings.", "desktop"),
                 ("STORAGE LIMIT:", "network.recordings_megabytes",
                  [("512 MB", "512"), ("1 GB", "1024"), ("2 GB", "2048"),
                   ("4 GB", "4096"), ("8 GB", "8192"), ("UNLIMITED", "0")],

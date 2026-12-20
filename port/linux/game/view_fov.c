@@ -308,5 +308,11 @@ boolean viewmodel_shield_is_visible(void)
 
 boolean viewmodel_draws_geometry(boolean first_person)
 {
+	/* Camera Review pauses the simulation with first-person charge
+	 * particles and lens flares still attached to the live weapon. */
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	if (first_person && director_machinima_reviewing(render.local_player_index))
+		return FALSE;
+#endif
 	return !first_person || viewmodel_is_visible();
 }

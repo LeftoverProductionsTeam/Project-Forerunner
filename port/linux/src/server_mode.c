@@ -521,7 +521,9 @@ static void print_spark_authoring(void)
 	server_json_integer(&json, "removed_record", 11);
 	server_json_integer(&json, "player_pose_record", 12);
 	server_json_integer(&json, "player_pose_bytes", 28);
-	server_json_string(&json, "actor_scope", "Recorded object deltas and player poses are telemetry. Camera Review does not replay historical actors or audio.");
+	server_json_integer(&json, "actor_record", 22);
+	server_json_string(&json, "actor_setting", "network.record_actor_poses");
+	server_json_string(&json, "actor_scope", "Optional private Camera Review snapshots of animated units and held weapons, every three ticks. No recorded audio.");
 	server_json_integer(&json, "region_record", 21);
 	server_json_integer(&json, "region_bytes", 6);
 	server_json_string(&json, "region_binding", "Optional u32 tick, u16 BSP. Match the preceding pose tick once, validate the BSP against the map, cut on BSP change.");

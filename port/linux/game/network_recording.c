@@ -128,6 +128,8 @@ a type a reader does not know it skips:
               A tick alone ends the shot.
  21 camera BSP: private regional view: tick (4), structure BSP index (2).
                 Follows the camera sample it describes.
+ 22 actors:   optional private world-space model poses at a camera tick.
+              See SPARK_INTEGRATION_CONTRACT.md for the node layout.
 
 A block goes to the file every 10 seconds, or sooner when 192 kilobytes of
 records have come: a host that stops loses no more than that.
@@ -157,6 +159,9 @@ game's carnage report, <name>.json beside the copy gives its address:
 #include "camera/director.h"
 #include "camera/observer.h"
 #include "render/render_cameras.h"
+#include "models/model_definitions.h"
+#include "objects/object_definitions.h"
+#include "tag_files/tag_groups.h"
 #include "../../third_party/zlib/zlib_prefixed.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
 #include "../src/ui_overlay.h"
@@ -238,6 +243,7 @@ enum
 	_record_local,
 	_record_camera,
 	_record_camera_bsp,
+	_record_actors,
 };
 
 /* event_log.h's EVENT_LOG_* the public copy leaves out: a moderator's
@@ -298,7 +304,8 @@ static struct
 	public copy), and one a client makes */
 	boolean own;
 	boolean client;
-	long camera_tick;
+	long camera_tick, actor_tick;
+	short actor_bsp;
 	boolean camera_open;
 	/* the file's name, and whether the player was told where to watch it */
 	char name[MAX_PATH];
@@ -462,7 +469,7 @@ static unsigned long public_records(
 		if (size > length - read - 5)
 			break;
 		read += 5 + size;
-		if (type == _record_camera || type == _record_camera_bsp)
+		if (type == _record_camera || type == _record_camera_bsp || type == _record_actors)
 			continue;
 		if (type != _record_game && type != _record_walls && type != _record_tag && type != _record_player &&
 			type != _record_map && type != _record_marks)
@@ -1400,7 +1407,7 @@ static void recording_start(
 	recording.started = TRUE;
 	recording.started_time = game_time_get();
 	recording.last_tick = game_time_get();
-	recording.camera_tick = NONE;
+	recording.camera_tick = recording.actor_tick = NONE;
 	recording.camera_open = FALSE;
 	recording.flushed_time = game_time_get();
 	recording.length = 0;
@@ -1839,8 +1846,122 @@ enum
 	REVIEW_MAX_BLOCK_BYTES = RECORDING_MAXIMUM_WALL_BYTES + 5
 };
 
+
+/* Optional private snapshots on the camera clock. Keep node transforms in
+ * world space even for passengers and attached weapons. Each pose is an
+ * independent seek point, never a command applied to the simulation. */
+enum { ACTOR_HEADER_BYTES = 44, ACTOR_NODE_BYTES = 16, ACTOR_INTERVAL = 3 };
+
+static unsigned short actor_u16(byte const *p)
+{
+	return (unsigned short)(p[0] | (p[1] << 8));
+}
+
+static byte *actor_signed(byte *at, real value)
+{
+	return put_u16(at, (unsigned short)(short)(value + (value < 0 ? -.5f : .5f)));
+}
+
+static void recording_actor_frame(short bsp, real_point3d const *eye)
+{
+	static byte snapshot[RECORDING_BLOCK_BYTES];
+	struct object_iterator iterator;
+	struct object_datum *object;
+	byte *at = snapshot + 6;
+	unsigned long count = 0;
+	byte *record;
+
+	if (!config_boolean("network.record_actor_poses") ||
+		(recording.actor_tick != NONE && recording.camera_tick - recording.actor_tick < ACTOR_INTERVAL &&
+		 bsp == recording.actor_bsp))
+		return;
+	recording.actor_tick = recording.camera_tick;
+	recording.actor_bsp = bsp;
+	object_iterator_new(&iterator, _object_mask_biped | _object_mask_vehicle | _object_mask_weapon, 0);
+	while ((object = object_iterator_next(&iterator)) != NULL)
+	{
+		long model;
+		unsigned long tag;
+		short n, i;
+		real_matrix4x3 const *nodes;
+		real_point3d const *center = &object->object.bounding_sphere_center;
+		real radius = object->object.bounding_sphere_radius;
+		byte *start = at;
+		if (TEST_FLAG(object->object.flags, _object_invisible_bit) ||
+			(object->object.type == _object_type_weapon && object->object.parent_object_index == NONE) ||
+			(bsp != NONE && object_get_regional_bsp(iterator.index) != bsp) ||
+			!valid_real_point3d(center) || !valid_real(radius) || radius <= 0.f)
+			continue;
+		/* The detached view can be inside its own body. Cull the weapon
+		 * with that body, just as the live Machinima view does. */
+		if (object->object.type == _object_type_weapon)
+		{
+			struct object_datum *owner = object_try_and_get_and_verify_type(
+				object->object.parent_object_index, _object_mask_unit);
+			if (!owner || TEST_FLAG(owner->object.flags, _object_invisible_bit) ||
+				distance_squared3d(eye, &owner->object.bounding_sphere_center) <=
+					owner->object.bounding_sphere_radius * owner->object.bounding_sphere_radius)
+				continue;
+		}
+		model = object_definition_get(object->definition_index)->object.model.index;
+		if (model == NONE) continue;
+		n = (short)model_definition_get(model)->nodes.count;
+		if (n <= 0 || n > MAXIMUM_NODES_PER_MODEL || object->object.node_matrices.size < n * sizeof(*nodes))
+			continue;
+		if (at - snapshot + ACTOR_HEADER_BYTES + n * ACTOR_NODE_BYTES > sizeof(snapshot))
+			return; /* No partial scene. */
+		nodes = object_get_node_matrices(iterator.index);
+		if (!nodes) continue;
+		tag = recording_tag(model);
+		if (tag == RECORDING_NO_TAG) return;
+		at = put_u32(at, (unsigned long)iterator.index);
+		at = put_u16(at, tag);
+		at = put_u8(at, n);
+		at = put_u8(at, object->object.type);
+		at = put_real(at, center->x);
+		at = put_real(at, center->y);
+		at = put_real(at, center->z);
+		at = put_real(at, radius);
+		csmemcpy(at, object->object.region_permutations, MAXIMUM_REGIONS_PER_OBJECT);
+		at += MAXIMUM_REGIONS_PER_OBJECT;
+		for (i = 0; i < NUMBER_OF_OBJECT_CHANGE_COLORS; ++i)
+		{
+			real_rgb_color const *color = &object->object.outgoing_change_colors[i];
+			short channel;
+			for (channel = 0; channel < 3; ++channel)
+				at = put_u8(at, (byte)(PIN(color->n[channel], 0.f, 1.f) * 255.f + .5f));
+		}
+		for (i = 0; i < n; ++i)
+		{
+			real_quaternion q;
+			real_vector3d delta;
+			if (!valid_real_matrix4x3(&nodes[i]) || nodes[i].scale <= 0.f || nodes[i].scale >= 16.f)
+				break;
+			vector_from_points3d(center, &nodes[i].position, &delta);
+			if (fabs(delta.i) >= 15.999f || fabs(delta.j) >= 15.999f || fabs(delta.k) >= 15.999f)
+				break;
+			matrix4x3_rotation_to_quaternion(&nodes[i], &q);
+			quaternion_normalize(&q);
+			at = actor_signed(at, delta.i * 2048.f);
+			at = actor_signed(at, delta.j * 2048.f);
+			at = actor_signed(at, delta.k * 2048.f);
+			at = actor_signed(at, q.v.i * 32767.f);
+			at = actor_signed(at, q.v.j * 32767.f);
+			at = actor_signed(at, q.v.k * 32767.f);
+			at = actor_signed(at, q.w * 32767.f);
+			at = put_u16(at, (unsigned short)MAX(1.f, nodes[i].scale * 4096.f));
+		}
+		if (i == n) ++count;
+		else at = start;
+	}
+	put_u16(put_u32(snapshot, recording.camera_tick), count);
+	record = recording_begin(_record_actors, (unsigned long)(at - snapshot));
+	if (record) csmemcpy(record, snapshot, at - snapshot);
+}
+
 struct recording_camera_sample
 {
+	byte *actors;
 	unsigned long tick;
 	real_point3d position;
 	real_vector3d forward;
@@ -1853,7 +1974,8 @@ struct recording_camera_sample
 struct recording_camera_review
 {
 	struct recording_camera_sample *samples;
-	long count, capacity;
+	long count, capacity, actor_frames;
+	long models[RECORDING_MAXIMUM_TAGS];
 	short rate, speed;
 	boolean playing, cut, recovered;
 	double frame;
@@ -1899,6 +2021,7 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 	sample.up.j = recording_read_real(record + 32);
 	sample.up.k = recording_read_real(record + 36);
 	sample.fov = recording_read_real(record + 40);
+	sample.actors = NULL;
 	sample.bsp = NONE;
 	if (!valid_real_point3d(&sample.position) ||
 		!valid_real_vector3d_axes2(&sample.forward, &sample.up) ||
@@ -1946,6 +2069,81 @@ static boolean review_camera_bsp_record(byte const *record, unsigned long size, 
 	if (review.count > 1 && (sample - 1)->bsp != bsp)
 		sample->cut = TRUE;
 	return TRUE;
+}
+
+
+static real_point3d actor_center(byte const *actor)
+{
+	real_point3d center = { recording_read_real(actor + 8), recording_read_real(actor + 12),
+		recording_read_real(actor + 16) };
+	return center;
+}
+
+static void review_model_tag(byte const *record, unsigned long size)
+{
+	char name[256];
+	unsigned short tag;
+	if (size < 4 || size != 3UL + record[2] || memchr(record + 3, 0, record[2])) return;
+	tag = actor_u16(record);
+	if (tag >= RECORDING_MAXIMUM_TAGS || review.models[tag] != NONE) return;
+	csmemcpy(name, record + 3, record[2]);
+	name[record[2]] = 0;
+	review.models[tag] = tag_loaded(MODELS_GROUP_TAG, name);
+}
+
+static boolean review_actor_record(byte const *record, unsigned long size)
+{
+	struct recording_camera_sample *sample;
+	unsigned long offset = 6;
+	unsigned short count, i;
+	if (!review.count || review.cut || size < 6 || size > RECORDING_BLOCK_BYTES) return FALSE;
+	sample = &review.samples[review.count - 1];
+	if (sample->actors || recording_read_u32(record) != sample->tick) return FALSE;
+	count = actor_u16(record + 4);
+	for (i = 0; i < count; ++i)
+	{
+		byte const *actor = record + offset;
+		unsigned short tag, node;
+		real_point3d center;
+		real radius;
+		if (size - offset < ACTOR_HEADER_BYTES) return FALSE;
+		tag = actor_u16(actor + 4);
+		center = actor_center(actor);
+		radius = recording_read_real(actor + 20);
+		if (!valid_real_point3d(&center) || !valid_real(radius) || radius <= 0.f ||
+			actor[7] > _object_type_weapon || !actor[6] || actor[6] > MAXIMUM_NODES_PER_MODEL ||
+			tag >= RECORDING_MAXIMUM_TAGS || review.models[tag] == NONE ||
+			model_definition_get(review.models[tag])->nodes.count != actor[6])
+			return FALSE;
+		offset += ACTOR_HEADER_BYTES + actor[6] * ACTOR_NODE_BYTES;
+		if (offset > size) return FALSE;
+		for (node = 0; node < actor[6]; ++node)
+		{
+			byte const *p = actor + ACTOR_HEADER_BYTES + node * ACTOR_NODE_BYTES;
+			real norm = 0;
+			short j;
+			for (j = 6; j < 14; j += 2)
+			{
+				real v = (short)actor_u16(p + j) / 32767.f;
+				norm += v * v;
+			}
+			if (norm < .99f || norm > 1.01f || !actor_u16(p + 14)) return FALSE;
+		}
+	}
+	if (offset != size) return FALSE;
+	sample->actors = malloc(size);
+	if (!sample->actors) return FALSE;
+	csmemcpy(sample->actors, record, size);
+	review.actor_frames++;
+	return TRUE;
+}
+
+static void review_free(struct recording_camera_review *film)
+{
+	long i;
+	for (i = 0; i < film->count; ++i)
+		if (film->samples[i].actors) free(film->samples[i].actors);
+	if (film->samples) free(film->samples);
 }
 
 static boolean review_inflate(byte *packed, unsigned long bytes, byte *unpacked, unsigned long size, byte kind)
@@ -2051,6 +2249,14 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 					goto finish;
 				map_matches = TRUE;
 			}
+			else if (type == _record_tag)
+				review_model_tag(record, length);
+			else if (type == _record_actors)
+			{
+				problem = "film actor poses";
+				if (!map_matches || !review_actor_record(record, length))
+					goto finish;
+			}
 			else if (type == _record_camera)
 			{
 				problem = "film camera sample";
@@ -2090,8 +2296,7 @@ finish:
 
 void network_recording_review_close(void)
 {
-	if (review.samples)
-		free(review.samples);
+	review_free(&review);
 	csmemset(&review, 0, sizeof(review));
 }
 
@@ -2155,14 +2360,16 @@ static boolean review_open_relative(int direction)
 		file = fopen(path, "rb");
 		if (!file)
 			continue;
+		csmemset(review.models, 0xff, sizeof(review.models));
 		ok = review_read(file, family, map, hash, &budget);
 		fclose(file);
 		if (ok)
 		{
 			review.speed = 2;
 			snprintf(review.filename, sizeof(review.filename), "%s", recent[index]);
-			if (previous.samples)
-				free(previous.samples);
+			review_free(&previous);
+			if (review.actor_frames)
+				error(_error_silent, "camera review: loaded %ld actor snapshots", review.actor_frames);
 			error(_error_silent, "camera review: %s %ld frames at %hd Hz: %s",
 				review.recovered ? "recovered" : "opened", review.count, review.rate, review.filename);
 			return TRUE;
@@ -2344,6 +2551,102 @@ short network_recording_review_bsp(void)
 	return review.count ? review.samples[(long)review.frame].bsp : NONE;
 }
 
+
+static long review_actor_sample(void)
+{
+	long index = (long)review.frame, i;
+	if (!review.actor_frames || !VALID_INDEX(index, review.count)) return NONE;
+	for (i = index; i >= 0 && review.samples[index].tick - review.samples[i].tick < ACTOR_INTERVAL; --i)
+	{
+		if (review.samples[i].actors) return i;
+		if (review.samples[i].cut) break;
+	}
+	return NONE;
+}
+
+boolean network_recording_review_has_actors(void)
+{
+	/* A cut or missing pose must never reveal the paused live players. */
+	return review.actor_frames != 0;
+}
+
+static void actor_node(byte const *p, real_point3d const *center, real_orientation *node)
+{
+	node->translation.x = center->x + (short)actor_u16(p) / 2048.f;
+	node->translation.y = center->y + (short)actor_u16(p + 2) / 2048.f;
+	node->translation.z = center->z + (short)actor_u16(p + 4) / 2048.f;
+	node->rotation.v.i = (short)actor_u16(p + 6) / 32767.f;
+	node->rotation.v.j = (short)actor_u16(p + 8) / 32767.f;
+	node->rotation.v.k = (short)actor_u16(p + 10) / 32767.f;
+	node->rotation.w = (short)actor_u16(p + 12) / 32767.f;
+	quaternion_normalize(&node->rotation);
+	node->scale = actor_u16(p + 14) / 4096.f;
+}
+
+void network_recording_review_actors(recording_actor_draw draw)
+{
+	static byte const *next[RECORDING_MAXIMUM_OBJECTS];
+	long index = review_actor_sample(), i;
+	byte const *snapshot, *actor;
+	real t = 0.f;
+	if (index == NONE) return;
+	csmemset(next, 0, sizeof(next));
+	for (i = index + 1; i < review.count && !review.samples[i].cut &&
+		review.samples[i].tick - review.samples[index].tick <= ACTOR_INTERVAL; ++i)
+	{
+		long n;
+		snapshot = review.samples[i].actors;
+		if (!snapshot) continue;
+		t = (real)((review.frame - index) / (i - index));
+		actor = snapshot + 6;
+		for (n = actor_u16(snapshot + 4); n; --n)
+		{
+			long id = DATUM_INDEX_TO_ABSOLUTE_INDEX(recording_read_u32(actor));
+			if (VALID_INDEX(id, NUMBEROF(next))) next[id] = actor;
+			actor += ACTOR_HEADER_BYTES + actor[6] * ACTOR_NODE_BYTES;
+		}
+		break;
+	}
+	snapshot = review.samples[index].actors;
+	actor = snapshot + 6;
+	for (i = actor_u16(snapshot + 4); i; --i)
+	{
+		long id = DATUM_INDEX_TO_ABSOLUTE_INDEX(recording_read_u32(actor));
+		byte const *other = VALID_INDEX(id, NUMBEROF(next)) ? next[id] : NULL;
+		real_matrix4x3 nodes[MAXIMUM_NODES_PER_MODEL];
+		real_point3d a = actor_center(actor), b = a, center;
+		real_rgb_color colors[NUMBER_OF_OBJECT_CHANGE_COLORS];
+		short j;
+		for (j = 0; j < NUMBER_OF_OBJECT_CHANGE_COLORS * 3; ++j)
+			colors[j / 3].n[j % 3] = actor[24 + MAXIMUM_REGIONS_PER_OBJECT + j] / 255.f;
+		if (other && !memcmp(actor, other, 8))
+			b = actor_center(other);
+		else other = NULL;
+		if (distance_squared3d(&a, &b) > 4.f) other = NULL;
+		points_interpolate(&a, &b, other ? t : 0.f, &center);
+		for (j = 0; j < actor[6]; ++j)
+		{
+			real_orientation from, to;
+			short offset = ACTOR_HEADER_BYTES + j * ACTOR_NODE_BYTES;
+			actor_node(actor + offset, &a, &from);
+			if (other)
+			{
+				real_quaternion rotation;
+				actor_node(other + offset, &b, &to);
+				quaternions_interpolate_and_normalize(&from.rotation, &to.rotation, t, &rotation);
+				from.rotation = rotation;
+				points_interpolate(&from.translation, &to.translation, t, &from.translation);
+				from.scale += t * (to.scale - from.scale);
+			}
+			matrix4x3_from_point_and_quaternion(&nodes[j], &from.translation, &from.rotation);
+			nodes[j].scale = from.scale;
+		}
+		draw(review.models[actor_u16(actor + 4)], nodes, &center, recording_read_real(actor + 20),
+			(char const *)(actor + 24), colors);
+		actor += ACTOR_HEADER_BYTES + actor[6] * ACTOR_NODE_BYTES;
+	}
+}
+
 void network_recording_camera_frame(short local_player_index, struct render_camera const *view)
 {
 	boolean active;
@@ -2371,6 +2674,7 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 	at = put_u32(at, (unsigned long)recording.camera_tick);
 	if (active)
 	{
+		short bsp = NONE;
 		at = put_real(at, view->position.x);
 		at = put_real(at, view->position.y);
 		at = put_real(at, view->position.z);
@@ -2383,11 +2687,12 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		put_real(at, view->vertical_field_of_view);
 		if (scenario_uses_regional_gameplay(global_scenario_get()))
 		{
-			short bsp = observer_get_camera_bsp(local_player_index, &view->position, TRUE);
+			bsp = observer_get_camera_bsp(local_player_index, &view->position, TRUE);
 			at = recording_begin(_record_camera_bsp, 6);
 			if (at)
 				put_u16(put_u32(at, (unsigned long)recording.camera_tick), bsp);
 		}
+		recording_actor_frame(bsp, &view->position);
 	}
 }
 #endif

@@ -494,6 +494,24 @@ struct render_lighting *object_get_cached_render_lighting(
 }
 
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
+#ifndef HALO_SERVER
+#include "network_recording.h"
+
+static void render_review_actor(long model, real_matrix4x3 const *nodes, real_point3d const *center,
+	real radius, char const *regions, real_rgb_color const *colors)
+{
+	struct render_lighting lighting;
+	real pixels;
+
+	if (distance_squared3d(&render.camera.position, center) <= radius * radius ||
+		!render_frustum_sphere_visible(&render.frustum, center, radius))
+		return;
+	pixels = render_frustum_sphere_diameter_in_pixels(&render.frustum, center, radius);
+	lights_distant_lighting_at_point(0, center, &lighting);
+	render_model(model, pixels, nodes, regions, colors, NULL, &lighting, center, radius, NULL, NONE, NONE, 0);
+}
+#endif
+
 static void render_forge_model(long model_index, real_matrix4x3 const *pose, real radius)
 {
 	struct model const *model;
@@ -592,6 +610,10 @@ void render_objects(
 		stubbs_vegetation_render();
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 	render_forge_models();
+#ifndef HALO_SERVER
+	if (director_machinima_reviewing(render.local_player_index))
+		network_recording_review_actors(render_review_actor);
+#endif
 #endif
 
 	rasterizer_models_end();
@@ -1781,6 +1803,14 @@ static long object_get_cached_render_state(
 static void render_object(
 	struct object_render_data *data)
 {
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	/* Their attached weapons and riders are submitted with the recorded
+	 * pose, never on top of the paused game's units or their shadows. */
+	if (director_machinima_reviewing(render.local_player_index) &&
+		network_recording_review_has_actors() &&
+		object_try_and_get_and_verify_type(data->object_index, _object_mask_unit))
+		return;
+#endif
 	if (data->shadow)
 	{
 		struct object_datum *object = object_get(data->object_index);

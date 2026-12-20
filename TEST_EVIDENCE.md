@@ -1,5 +1,24 @@
 # Forerunner test evidence
 
+## Private actor poses in Camera Review
+
+Win64 development build 9aec40b57c4bfc7687c438b69d93201b7f55d42c242b712c646baab68216e9d8
+on Wizard e782ad19071efa1c73f30be44feb6b7e073e15f00337e23d877a8e9776f2f3ad,
+OpenGL 640x480 capped at 30. Local Slayer with eight bots reached tick 720
+with player damage. The 1,030,426-byte private recording contained 249
+snapshots, 2,941 biped and 1,770 held-weapon samples. Independent decoding
+found changing node payloads for 36 distinct handle/model pairs.
+Removing one byte from the disposable copy and reopening with bots disabled
+recovered 724 camera frames and 243 snapshots at 30 Hz. Alt+P, playback,
+2x and 4x, pause at 450, End, Home, resume and exit returned to live play
+without modifying the interrupted copy. Captures showed recorded players
+without the paused plasma weapon flares. Both sessions exited normally.
+Earlier clean Wizard replay loaded 743 frames and all 249 snapshots.
+The subsequent cut-gap change was tested in the native actor harness.
+This covers local skeletal playback. It does not verify vehicle or NPC
+playback across regions, historical audio, effects or dynamic shadows.
+
+
 ## Interrupted personal camera recording on stock Longest
 
 Windows x64 candidate 528e6fa53af1bef73ca166e89d025ef2ba6fdb42954ce60b1aa94fb885de0b76
