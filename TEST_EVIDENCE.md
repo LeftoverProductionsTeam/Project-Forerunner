@@ -1,5 +1,36 @@
 # Forerunner test evidence
 
+## Rendered Pelican and Spirit booking, cancellation and rebooking
+
+Windows x64 2acb32e5f3, both executable names
+9adf0659779fd5c29c75ba6395d5a0bb9317d42c8041fa96cb01077ec359ec50.
+Private c0837526 / 312520ac trial described below. No changes to the
+installed mode. Two loopback host sessions used the existing menu input
+driver with isolated copies of the same 50-credit QA profile, 640x480,
+30 FPS cap. Standard menu through Play Solo, Start Game, optionally Switch
+Team, Start Now. No teleports, forced seats, granted credits or scripted
+objective completion. Walk, face console, E, Missions, accept, Stash,
+deposit all, Deploy selected, confirm, face away, R+E, Q to Transport.
+Clicked the same row three times, inspecting a frame after each click.
+
+* Red Squad 01 from (-16.352,64.283) used the console from
+  (-15.915,64.017). Pelican West Ridge showed 13 CR AVAILABLE / 37 HELD,
+  then 50 CREDITS and no charge, then 13 / 37. Saved deployed v5
+  balance remained 50. Guard-reported peak desktop VRAM delta 182 MiB.
+* Blue Squad 02 from (1324.25,584.25) walked via (1322.36,579.01)
+  toward the console from the east. Spirit East Ridge showed 35 / 15,
+  then 50 CREDITS and no charge, then 35 / 15. Walking straight south
+  from another Blue start (1324.246,583.251) stalled near (1324.263,583.338).
+  The cause of that obstruction is unconfirmed.
+
+Booking only. Actual occupied flights, fare on arrival, combat, return
+and authenticated peer settlement remain unverified on the priced pair.
+Temporary PNG digests in book, cancel, rebook order before cleanup:
+
+Pelican 153b206cc5a9ad10, fdd3c04e67a31f03, 25ae9845fd0c6c22.
+Spirit 200bc9a2bd0d63fc, 7deeec387c47275a, e7fc4fd1c8a82814.
+
+
 ## MegaWorld paid route, native profile and Field Kit
 
 Installed Win64 f0dd27142a, cache c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400.
