@@ -157,7 +157,7 @@ def test_two_handed_weapon(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['short-hip', 'authored-short', 'other-range-off', 'authored-shift', 'range-off', 'range-long', 'raise', 'shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
+@pytest.mark.parametrize('case', ['toggle-stow', 'toggle-hip', 'short-hip', 'authored-short', 'other-range-off', 'authored-shift', 'range-off', 'range-long', 'raise', 'shoulder', 'left-hip', 'outside', 'swing', 'held', 'focus',
                                  'reference', 'ptt', 'brace', 'seat', 'ownership', 'no-slot',
                                  'disabled', 'button', 'authored-back', 'authored-left-hip',
                                  'light-grip', 'handle', 'authored-miss', 'authored-moved', 'authored-duplicate', 'authored-invalid'])

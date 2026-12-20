@@ -3309,10 +3309,11 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 	{
 		stereo.grip_down = TRUE;
 		stereo.grip_held = !toggle || !stereo.grip_held;
-		/* Holstering owns this squeeze, including its later pickup
+		/* Holstering owns this squeeze, including the later draw and pickup
 		 * threshold. Require neutral before another world interaction. */
 		if (!stereo.grip_held)
 		{
+			stereo.holster_armed = FALSE;
 			stereo.grab_armed = FALSE;
 			stereo.grab_object = NONE;
 		}
@@ -3338,6 +3339,7 @@ boolean vr_render_equipment(short local, long unit, boolean permitted, boolean s
 		}
 		else if (!vr_render_drop(unit, weapon)) return TRUE;
 		stereo.grip_held = stereo.grip_neutral = FALSE;
+		stereo.holster_armed = FALSE;
 		stereo.grab_armed = FALSE;
 		stereo.grab_object = NONE;
 		return TRUE;

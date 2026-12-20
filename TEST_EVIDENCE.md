@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## OpenXR toggle grip near a holster
+
+The native input harness reproduced an unintended weapon cycle at both the
+left hip and right shoulder. After drawing and releasing, squeezing to 0.72
+stowed the weapon but continuing to 1.0 also drew the spare. Stowing or
+dropping now disarms the holster draw until release. Both cases now require
+a new squeeze and verify that it draws once. All 66 focused holster, grab,
+toggle, grip and drop cases passed with synthetic input. Physical controller
+feel remains unverified.
+
 ## Guest sidearm shot feedback
 
 Win64 A30 co-op, two headless clients on one PC, seeds 7/13. A temporary

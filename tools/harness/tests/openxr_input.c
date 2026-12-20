@@ -2653,7 +2653,7 @@ int main(int argc, char **argv)
   char const *scenario = case_name + 8;
   BOOL authored = !strncmp(scenario,"authored-",9);
   BOOL small = !strcmp(scenario,"short-hip") || !strcmp(scenario,"authored-short");
-  int hand = !small && strcmp(scenario,"left-hip") && strcmp(scenario,"authored-left-hip");
+  int hand = !small && strcmp(scenario,"left-hip") && strcmp(scenario,"toggle-hip") && strcmp(scenario,"authored-left-hip");
   BOOL draw = small || !strcmp(scenario,"shoulder") || !strcmp(scenario,"left-hip") ||
    (authored && strcmp(scenario,"authored-miss"));
   float *grip = input.hand[hand].grip.position;
@@ -2728,6 +2728,28 @@ int main(int argc, char **argv)
    grip[1]+=1.04f;
   }
   if (!strcmp(scenario,"outside") || !strcmp(scenario,"button")) grip[2] = -.5f;
+  if (!strncmp(scenario,"toggle-",7)) {
+   grab_enabled=toggle=draw=TRUE;
+   input.hand[hand].squeeze=0;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   input.hand[hand].squeeze=1;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(stereo.grip_held,"initial grip did not draw");
+   input.hand[hand].squeeze=0;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(!vr_render_player_holster(0,42,TRUE,0),"release drew weapon");
+   now+=33;
+   input.hand[hand].squeeze=.72f;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(!stereo.grip_held && !vr_render_player_holster(0,42,TRUE,0),"stow failed");
+   now+=33;
+   input.hand[hand].squeeze=1;
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(!vr_render_player_holster(0,42,TRUE,0),"same squeeze also drew spare weapon");
+   now+=33;
+   input.hand[hand].squeeze=0;
+   vr_render_equipment(0,42,TRUE,FALSE);
+  }
   if (!strcmp(scenario,"range-off")) draw_radius[hand]=-1;
   if (!strcmp(scenario,"other-range-off")) {draw_radius[1-hand]=-1;draw=TRUE;}
   if (!strcmp(scenario,"range-long")) {grip[1]+=.26f;draw_radius[hand]=.30;draw=TRUE;}
@@ -2737,6 +2759,10 @@ int main(int argc, char **argv)
   CHECK(!vr_render_player_holster(0,42,TRUE,0),"draw without a fresh squeeze");
   now += 33;
   input.hand[hand].squeeze = 1.f;
+  if (toggle && grab_enabled) {
+   vr_render_equipment(0,42,TRUE,FALSE);
+   CHECK(stereo.grip_held,"fresh grip after stow failed");
+  }
   if (!strcmp(scenario,"swing")) grip[0] += .09f;
   if (!strcmp(scenario,"authored-moved")) holster_marker_position.z -= .2f;
   if (!strcmp(scenario,"focus")) input.focused = FALSE;
