@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 3383eb3ee9. Both executable names report 3383eb3e.
+Windows x64 051f3f9ac1. Both executable names report 051f3f9a.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `deae32363f3db31ccdc9c78e1ef742687b78b9b4e632fbeba0606df993a345e3` |
+| forerunner.exe and halo.exe | `225be2051564458abdaa66b7fc741ae1f7984e3f9860d0bf938eb6ecb6e80a18` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,20 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Conquest locked territories and match end (051f3f9ac1)
+
+The native Conquest harness drove the scoring update with simulated
+occupants and device inputs. It checked the host and initial guest HUD
+while locked, invalid lock mask rejection, a contest, enemy progress
+decay, exclusion of a dead occupant, Blue capture and ticket bleed until
+one end-game call. The final network read restored Blue ownership and
+the depleted Red tickets. The ordinary King writer retained its timer.
+This does not prove a live Blue Breach match or rendered HUD. The two
+installed map checks above cover different modes.
+
 ## Campaign checkpoint audio (3383eb3ee9)
+
+Test binary SHA-256 was `deae32363f3db31ccdc9c78e1ef742687b78b9b4e632fbeba0606df993a345e3`.
 
 Six focused native harness cases cover host and guest recovery. The host
 music case runs game_sound_restore on test sound data and collects the
