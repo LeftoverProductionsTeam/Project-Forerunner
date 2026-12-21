@@ -210,6 +210,7 @@ symbols in this file:
 #endif
 unsigned delta_peer_game_host_number(void); /* port/linux/src/delta_peer_game.c */
 int delta_peer_game_host_agreed_mcc_maps(void); /* port/linux/src/delta_peer_game.c */
+#include "mcc_admission.h"
 #include "mcc_identity.h" /* port: the host's MCC content digest in a 43 record */
 
 /* port/linux/game/network_distributed.c's */
@@ -228,6 +229,14 @@ static void network_game_client_handle_distributed(
 	static word widened[(0x2000 + 1) / sizeof(word)];
 	int widened_size;
 
+	/* Admission replies use the same reliable lobby format as requests.
+	 * They have no gameplay epoch, including between co-op chapters when
+	 * the previous map's distributed layout can still be active. */
+	if (mcc_admission_handles_message(message, size))
+	{
+		mcc_admission_handle_message(NONE, message, size, !network_connection_last_read_was_unreliable());
+		return;
+	}
 	if (network_distributed_host_epochs())
 	{
 		network_distributed_handle_message(NONE, message, size);
