@@ -83,6 +83,11 @@ static struct {
  struct firefight_source sources[4];
  boolean require_airlift;
  boolean spawn_blocked;
+ char spawn_encounter[32];
+ real_point3d origin;
+ real facing;
+ long spawn_start;
+ short spawn_bsp;
  struct firefight_drop drop[2];
  boolean victory;
  long wipe_deadline,status_deadline;
@@ -118,12 +123,21 @@ struct unit_seat {unsigned flags;};
 struct scenario_object_name {short runtime_object_type, runtime_scenario_datum_index;};
 struct scenario_object_datum {short name_index, palette_entry_index, placement_flags;};
 struct scenario_object_palette_entry {struct {long index;} reference;};
-struct scenario {struct tag_block object_names;};
+struct scenario {struct tag_block object_names,ai_encounters;};
+struct encounter_definition {char name[32];short manual_structure_bsp_reference_index,runtime_structure_bsp_reference_index;struct tag_block squads;};
+struct squad_definition {struct tag_block starting_locations;};
+struct actor_starting_location {real_point3d position;real facing;};
+struct location {short cluster_index;};
+static short global_structure_bsp_index_get(void){return 2;}
+static boolean valid_real_point3d(real_point3d const *p){return p->x>=0;}
+static boolean valid_real(real v){return v>=0;}
+static long scenario_leaf_index_from_point(real_point3d const *p){return p->x==11?NONE:0;}
+static void scenario_location_from_point(struct location *loc,real_point3d const *p){loc->cluster_index=p->x==12?NONE:1;}
 static struct scenario_object_name names[3]={{0},{_object_type_vehicle,0},{_object_type_vehicle,1}};
 static struct scenario_object_datum placements[2]={{1,0,1},{2,0,1}};
 static struct scenario_object_palette_entry entry={{1}};
 static struct unit_seat seats[3]={{FLAG(_unit_seat_driver_bit)},{FLAG(_unit_seat_gunner_bit)},{0}};
-static struct scenario fixture={{3,names}};
+static struct scenario fixture={{3,names},{0,NULL}};
 static struct tag_block placement_block={2,placements},palette_block={1,&entry};
 static boolean incompatible;
 static short absent;
@@ -611,6 +625,27 @@ int main(int argc,char **argv) {
   firefight.killed[1]=TRUE;firefight_update();CHECK(firefight.phase==3,"final clear");
   clock_tick=firefight.deadline;firefight_update();CHECK(firefight.victory&&firefight.phase==4,"victory");
   clock_tick=firefight.deadline;firefight_update();firefight_update();CHECK(coop_ends==1,"repeat finish");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"flood-retry")){
+  real_point3d player={0,0,0};
+  struct actor_starting_location starts[]={{{17,0,0},1},{{1,0,0},2},{{11,0,0},3},{{12,0,0},4},{{21,0,0},5}};
+  struct squad_definition squads[]={{{4,starts}},{{1,starts+4}}};
+  struct encounter_definition encounters[]={
+   {"wave",NONE,2,{1,squads}},{"elsewhere",2,2,{1,squads}},
+   {"wave",2,1,{1,squads}},{"wave",1,NONE,{1,squads}},{"wave",2,NONE,{1,squads+1}}};
+  fixture.ai_encounters=(struct tag_block){5,encounters};
+  strcpy(firefight.spawn_encounter,"wave");
+  firefight.team=_game_team_flood;
+  CHECK(firefight_authored_origin(&player)&&firefight.origin.x==1,"lost nearest authored start");
+  firefight.queued=1;firefight.active_limit=1;block_spawn=TRUE;
+  CHECK(firefight_dispatch(0,0)&&firefight.queued==1&&firefight.origin.x==21&&firefight.facing==5,
+        "blocked Flood spawn did not advance to the next usable start");
+  CHECK(firefight_dispatch(29,0)&&firefight.origin.x==21,"retried before the cooldown");
+  CHECK(firefight_dispatch(30,0)&&firefight.origin.x==17&&firefight.queued==1,"did not wrap to first start");
+  block_spawn=FALSE;
+  CHECK(firefight_dispatch(60,0)&&!firefight.queued&&firefight.unit_count==1&&firefight.dispatched==1,
+        "retry lost or duplicated an enemy");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"dispatch")){

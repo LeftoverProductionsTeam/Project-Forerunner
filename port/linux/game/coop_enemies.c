@@ -241,6 +241,8 @@ static struct
 	boolean selection_valid;
 	char actor_path[256];
 	char spawn_encounter[TAG_STRING_LENGTH+1];
+	long spawn_start;
+	short spawn_bsp;
 	char outcome[128];
 	char last_status[128];
 	long status_deadline;
@@ -712,9 +714,15 @@ An explicit encounter supplies geometry only; it is not a JSON rules importer. *
 static boolean firefight_authored_origin(real_point3d const *player_position)
 {
 	struct scenario *scenario = global_scenario_get();
-	boolean found = FALSE;
+	struct actor_starting_location const *chosen = NULL;
 	real nearest = 0.0f;
-	long encounter_index, squad_index, location_index;
+	long encounter_index, squad_index, location_index, ordinal = 0;
+	short bsp = global_structure_bsp_index_get();
+	long previous = firefight.spawn_start;
+
+	/* Initial placement uses the nearest start. A blocked Flood retry
+	 * advances in authoring order within the encounter's original BSP. */
+	if (!player_position && bsp != firefight.spawn_bsp) return FALSE;
 
 	for (encounter_index = 0; encounter_index < scenario->ai_encounters.count; encounter_index++)
 	{
@@ -746,18 +754,31 @@ static boolean firefight_authored_origin(real_point3d const *player_position)
 				scenario_location_from_point(&location, &start->position);
 				if (location.cluster_index == NONE)
 					continue;
-				distance = distance_squared3d(player_position, &start->position);
-				if (!found || distance < nearest)
+				if (player_position)
 				{
-					found = TRUE;
-					nearest = distance;
-					firefight.origin = start->position;
-					firefight.facing = start->facing;
+					distance = distance_squared3d(player_position, &start->position);
+					if (!chosen || distance < nearest)
+					{
+						nearest = distance;
+						chosen = start;
+						firefight.spawn_start = ordinal;
+					}
 				}
+				else if (!chosen || ordinal == previous + 1)
+				{
+					/* Keep the first valid start as the wraparound choice. */
+					chosen = start;
+					firefight.spawn_start = ordinal;
+				}
+				ordinal++;
 			}
 		}
 	}
-	return found;
+	if (!chosen) return FALSE;
+	firefight.origin = chosen->position;
+	firefight.facing = chosen->facing;
+	firefight.spawn_bsp = bsp;
+	return TRUE;
 }
 
 /* Wait before retiring the original encounter. Every present player
@@ -1586,7 +1607,11 @@ static boolean firefight_dispatch(long now, short active)
 		unit = firefight_spawn(firefight.dispatched);
 		if (firefight.spawn_blocked)
 		{
-			/* An occupied drop zone is temporary. Keep the wave quota. */
+			/* An occupied drop zone is temporary. Keep the wave quota.
+			 * Explicit encounters require a fixed actor, so this never
+			 * changes a mixed roster or a transport waiting for a seat. */
+			if (firefight.team == _game_team_flood && firefight.spawn_encounter[0])
+				firefight_authored_origin(NULL);
 			firefight.next_spawn = now + TICKS_PER_SECOND;
 			return TRUE;
 		}
