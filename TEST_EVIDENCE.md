@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 01697f097e. Both executable names report 01697f09.
+Windows x64 2c6624f66d. Both executable names report 2c6624f6.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `122312020e8fa385c21f1e93d92121421a1ed0b905631c1a4af219fec2993b22` |
+| forerunner.exe and halo.exe | `4667c6c12d3703e9cc73555552629f71da908cc2b5578737826d0ab5621ea53b` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,28 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Solo campaign recording and review on 2c6624f66d
+
+Isolated Windows x64 Latest, 640x480 window, Vulkan requested, 30 FPS cap.
+Fresh solo be_native@ce reported spark-playtest-ready-v1 with SHA-256
+bce7a0a352338c9e34b94cfae0cf84bcd950b4d5052dff33887369f8a41f4d90.
+No hosted game. Network test mode was passive logging only.
+Enabled Record My Games, Player View, Actor Poses and Game Audio via
+their environment equivalents. Alt+P opened 329 frames at 30 Hz with
+111 actor snapshots and 327 game sound packets. Alt+K played and paused
+at frame 58. Alt+End and Alt+Home sought to 329 and 1. Alt+P resumed
+the mission and recording. Gameplay reached tick 630. Exit 0. Peak
+desktop VRAM delta 446 MiB.
+
+Independent HREC framing and gzip readback counted 329 and 308 camera
+samples, 111 and 103 actor and loose weapon snapshot pairs, and 327 and
+307 audio packets. Both files ended with record 8. The temporary stage
+was disposed. SDL dummy sound does not establish audible quality.
+Mission BSP separation, mismatched region rejection, opt-out, checkpoint
+rewind and file rollover have harness coverage. Live multi-BSP campaign
+playback remains unverified. Installed Spark discovery and generated
+settings checks passed.
 
 ## Regional join ordering on 01697f097e
 
