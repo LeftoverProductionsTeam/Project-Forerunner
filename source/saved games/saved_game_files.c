@@ -1099,6 +1099,44 @@ boolean saved_game_file_write_player_profile(
 #endif
 }
 
+#ifdef NATIVE_ATOMIC_PLAYER_PROFILES
+/* Keep profile companions, campaign checkpoints and the directory-based
+ * offline gear key together. No copying/deleting the old profile tree. */
+static boolean saved_game_rename_profile(char const *root, struct enumerated_saved_game_file *file,
+	wchar_t const *name)
+{
+	char directory[MAXIMUM_FILENAME_LENGTH+1], metadata[MAXIMUM_FILENAME_LENGTH+32];
+	char path[1024], lock_path[1030];
+	wchar_t previous[MAX_GAMENAME];
+	posix_ulong size, bytes = ustrlen(name) * sizeof(*name);
+	int lock;
+	boolean success = FALSE;
+
+	if (!bytes || bytes >= sizeof(previous)) return FALSE;
+	if (XCreateSaveGame(root, name, OPEN_EXISTING, 0, directory, sizeof(directory)) == 0)
+	{
+		/* A completed write may have outlived a failed mapfile refresh. */
+		_snprintf(metadata, sizeof(metadata), "%sblam.sav", directory);
+		return !csstrcasecmp(file->path, metadata);
+	}
+	if (XCreateSaveGame(root, file->display_name, OPEN_EXISTING, 0, directory, sizeof(directory))) return FALSE;
+	_snprintf(metadata, sizeof(metadata), "%sblam.sav", directory);
+	if (csstrcasecmp(file->path, metadata)) return FALSE;
+	_snprintf(metadata, sizeof(metadata), "%sSaveMeta.xbx", directory);
+	platform_translate_path(metadata, path, sizeof(path));
+	if (!path[0] || strlen(path) >= sizeof(path) - 1) return FALSE;
+	_snprintf(lock_path, sizeof(lock_path), "%s.lock", path);
+	lock = posix_gear_lock(lock_path);
+	if (lock < 0) return FALSE;
+	if (posix_gear_read(path, previous, sizeof(previous), &size) == 1 &&
+		size == ustrlen(file->display_name) * sizeof(*name) &&
+		!memcmp(previous, file->display_name, size))
+		success = posix_gear_replace(path, name, bytes);
+	posix_gear_unlock(lock);
+	return success;
+}
+#endif
+
 boolean synchronize_metadata_display_name_with_profile_name(
 	long profile_index,
 	wchar_t *game_display_name)
@@ -1142,6 +1180,17 @@ boolean synchronize_metadata_display_name_with_profile_name(
 				char root_path[MEMORY_UNIT_ROOT_PATH_SIZE] = {0};
 				char save_game_directory[MAXIMUM_FILENAME_LENGTH+1] = {0};
 
+#ifdef NATIVE_ATOMIC_PLAYER_PROFILES
+				if (file.type == _saved_game_file_type_player_profile)
+				{
+					if (!saved_game_rename_profile(
+						wide_to_ascii(memory_unit_root_path[memory_unit], root_path, sizeof(root_path)),
+						&file, game_display_name)) return FALSE;
+					ustrncpy(file.display_name, game_display_name, MAXIMUM_SAVED_GAME_NAME_LENGTH - 1);
+					file.display_name[MAXIMUM_SAVED_GAME_NAME_LENGTH - 1] = 0;
+					return set_nth_entry_in_mapfile(memory_unit, n, &file);
+				}
+#endif
 				if (!XCreateSaveGame(
 						wide_to_ascii(memory_unit_root_path[memory_unit], root_path, sizeof(root_path)),
 						game_display_name,

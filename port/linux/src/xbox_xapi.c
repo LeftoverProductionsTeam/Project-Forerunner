@@ -75,9 +75,8 @@ static unsigned long long save_name_hash(LPCWSTR name)
 	return hash;
 }
 
-static void save_directory_for(LPCSTR root, LPCWSTR name, char *directory, unsigned long size)
+static void save_directory_for(LPCSTR root, unsigned long long hash, char *directory, unsigned long size)
 {
-	unsigned long long hash = save_name_hash(name);
 	unsigned long length = (unsigned long)strlen(root);
 	const char *separator = (length && (root[length - 1] == '\\' || root[length - 1] == '/')) ? "" : "\\";
 
@@ -101,6 +100,36 @@ static BOOL save_read_name(const char *directory, WCHAR *name, unsigned long nam
 	return success;
 }
 
+/* A PC profile's directory is also its offline inventory identity. Its
+ * original name hash is a placement hint, not authority to open or delete
+ * a profile after a rename. Only resolve native save container names. */
+static BOOL save_find_named(LPCSTR root, LPCWSTR name, char directory[MAX_PATH])
+{
+	XGAME_FIND_DATA data;
+	HANDLE find;
+	WCHAR stored[MAX_GAMENAME];
+	size_t length = wcslen(name);
+	unsigned long long hash = save_name_hash(name);
+
+	if (!length || length >= MAX_GAMENAME) return FALSE;
+	save_directory_for(root, hash, directory, MAX_PATH);
+	if (save_read_name(directory, stored, MAX_GAMENAME) &&
+		!memcmp(name, stored, (length + 1) * sizeof(WCHAR))) return TRUE;
+	find = XFindFirstSaveGame(root, &data);
+	if (find == INVALID_HANDLE_VALUE) return FALSE;
+	do
+	{
+		char const *id = data.wfd.cFileName;
+		if (strlen(id) != 12 || strspn(id, "0123456789ABCDEFabcdef") != 12 ||
+			memcmp(name, data.szSaveGameName, (length + 1) * sizeof(WCHAR))) continue;
+		strcpy(directory, data.szSaveGameDirectory);
+		XFindClose(find);
+		return TRUE;
+	} while (XFindNextSaveGame(find, &data));
+	XFindClose(find);
+	return FALSE;
+}
+
 DWORD WINAPI XCreateSaveGame(LPCSTR root_path_name, LPCWSTR save_game_name, DWORD creation_disposition,
 	DWORD create_flags, LPSTR path_buffer, UINT buffer_size)
 {
@@ -108,22 +137,30 @@ DWORD WINAPI XCreateSaveGame(LPCSTR root_path_name, LPCWSTR save_game_name, DWOR
 	char data_directory[MAX_PATH];
 	char meta_path[MAX_PATH + 32];
 	unsigned long root_length = (unsigned long)strlen(root_path_name);
-	DWORD attributes;
 	HANDLE file;
-	DWORD written;
+	DWORD written = 0, expected;
+	BOOL saved;
 
 	(void)create_flags;
-	save_directory_for(root_path_name, save_game_name, directory, sizeof(directory));
-	attributes = GetFileAttributesA(directory);
-	if (attributes != (DWORD)-1)
+	if (!save_game_name[0] || wcslen(save_game_name) >= MAX_GAMENAME) return ERROR_INVALID_PARAMETER;
+	if (save_find_named(root_path_name, save_game_name, directory))
 	{
 		if (creation_disposition == CREATE_NEW)
 			return ERROR_ALREADY_EXISTS;
 	}
 	else
 	{
+		unsigned long long hash = save_name_hash(save_game_name);
+		unsigned int attempt;
 		if (creation_disposition == OPEN_EXISTING)
 			return ERROR_PATH_NOT_FOUND;
+		/* Reusing a former name must never take over its owner's folder. */
+		for (attempt = 0; attempt < 1024; ++attempt)
+		{
+			save_directory_for(root_path_name, hash + attempt, directory, sizeof(directory));
+			if (GetFileAttributesA(directory) == (DWORD)-1) break;
+		}
+		if (attempt == 1024) return ERROR_ALREADY_EXISTS;
 		snprintf(data_directory, sizeof(data_directory), "%s%s" SAVE_DATA_DIRECTORY, root_path_name,
 			(root_length && (root_path_name[root_length - 1] == '\\' || root_path_name[root_length - 1] == '/')) ? "" : "\\");
 		CreateDirectoryA(root_path_name, NULL);
@@ -134,8 +171,14 @@ DWORD WINAPI XCreateSaveGame(LPCSTR root_path_name, LPCWSTR save_game_name, DWOR
 		file = CreateFileA(meta_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 		if (file == INVALID_HANDLE_VALUE)
 			return GetLastError();
-		WriteFile(file, save_game_name, (DWORD)(wcslen(save_game_name) * sizeof(WCHAR)), &written, NULL);
-		CloseHandle(file);
+		expected = (DWORD)(wcslen(save_game_name) * sizeof(WCHAR));
+		saved = WriteFile(file, save_game_name, expected, &written, NULL);
+		if (!CloseHandle(file) || !saved || written != expected)
+		{
+			DeleteFileA(meta_path);
+			RemoveDirectoryA(directory);
+			return ERROR_DISK_FULL;
+		}
 	}
 	if (path_buffer && buffer_size)
 	{
@@ -185,8 +228,7 @@ DWORD WINAPI XDeleteSaveGame(LPCSTR root_path_name, LPCWSTR save_game_name)
 {
 	char directory[MAX_PATH];
 
-	save_directory_for(root_path_name, save_game_name, directory, sizeof(directory));
-	if (GetFileAttributesA(directory) == (DWORD)-1)
+	if (!save_find_named(root_path_name, save_game_name, directory))
 		return ERROR_PATH_NOT_FOUND;
 	delete_tree(directory);
 	return ERROR_SUCCESS;
