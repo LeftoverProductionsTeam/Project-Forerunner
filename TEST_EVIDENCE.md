@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 34b09ab5dc. Both executable names report 34b09ab5.
+Windows x64 8e86aa0681. Both executable names report 8e86aa06.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `31bd7dbba88c18231dad7d8561fa1199f728774d63343aab1188ed031a28b912` |
+| forerunner.exe and halo.exe | `eb60dbaf7296e8bc59abda9bb8f695a9c50d1384f5c474ef4f936b6c341094e2` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,22 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Co-op checkpoint membership (8e86aa0681)
+
+The previous restore routine failed two independent native harness checks.
+It reordered split-screen players by controller number and gave a new guest
+the previous occupant's unit when the slot, machine and controller matched.
+The updated host checked full live datum handles, retained both local units
+in machine list order, removed the stale unit and spawned the replacement
+once. A second restore of the repaired state caused no further changes.
+The harness uses the native restore and validation functions with simulated
+machine tables and spawn/delete calls. Live mid-session replacement remains
+unverified. The installed rendered checks above ran for 30.88 seconds on
+MegaWorld and 30.84 seconds on original Zombie Apocalypse.
+
 ## MCC texture preload (34b09ab5dc)
+
+Test binary SHA-256 was `31bd7dbba88c18231dad7d8561fa1199f728774d63343aab1188ed031a28b912`.
 
 Video Settings > Frame Rate > MCC Texture Preload exposes the existing
 desktop budget. Off remains the default. Generated menu and layout checks
