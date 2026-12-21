@@ -36,6 +36,33 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Dedicated original forest under delay, loss and reconnect (5315312ada)
+
+Windows loopback, installed 941c55ae / 10ff8461, dedicated Slayer with
+web off and LAN listing only. Isolated copies used the original pair and
+automated bot input. Clients requested Vulkan at 640x480 capped at 30 FPS.
+Client 2 used halo.exe with 40 ms receive delay and 1% datagram loss,
+others used forerunner.exe. These are configured impairments. The second
+run confirmed the settings in the client log. Actual loss was not counted.
+
+- Score target 5, two clients. The server ended by score after 13 s.
+  Both reported 6–0 in kills and points at tick 510. All 41 sampled
+  actor IDs, 32 with changes in live position, and 16 observed dead IDs
+  matched across the two clients. Native Slayer checks >= target on
+  update. The samples cannot distinguish the final individual hits.
+- Score target 50, one minute, three clients. Stopped client 3 at tick
+  330 and relaunched after 12 s with the same private saves. Its first
+  return sample was tick 1049. The server logged one start and ended by
+  time after 60 s. All three reported scores and kills of 9, 0, 7 and
+  deaths of 0, 1, 0 at tick 1890. The continuous clients each saw 68
+  actors and 22 deaths over the full window. The returning client saw
+  67 actors and 20 deaths after reentry. It had no points before exit.
+  This does not prove recovery of a nonzero score or equality of actor
+  state with the server, which emitted no actor samples.
+
+Peak desktop VRAM deltas were 736 and 1,135 MiB. Both temporary stages
+were removed. These sessions do not qualify WAN or sustained scale.
+
 ## Installed dedicated Infection through next round (5315312ada)
 
 One Windows PC, private loopback, dedicated forerunner.exe and two clients
