@@ -1095,3 +1095,83 @@ def test_ordered_campaign_native_admission(runtime):
     (package / "first.map").unlink()
     result = query(runtime, package.name, option="--spark-check-campaign")
     assert result.returncode and "Chapter 2" in result.stderr and "first.map" in result.stderr
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows updater reservation lifetime")
+@pytest.mark.parametrize("case", ["before", "split", "complete", "owner", "edited", "backup", "unknown", "busy", "retry"])
+def test_interrupted_executable_pair(tmp_path, monkeypatch, case):
+    import sys
+    import forerunner_playtest as p
+
+    current = tmp_path / "Latest"
+    stage = tmp_path / "build/stage"
+    work = tmp_path / "build/playtest-promotion"
+    current.mkdir()
+    stage.mkdir(parents=True)
+    for name in ("halo.exe", p.GAME_EXE, "SDL3.dll", "config.toml"):
+        (current / name).write_bytes(b"original")
+    (stage / "halo.exe").write_bytes(b"new build")
+    # Terminate without exception unwinding, using real Windows hard links,
+    # replacements and the updater's temporary storage reservation.
+    script = """
+import os, sys
+from pathlib import Path
+import forerunner_playtest as p
+import forerunner_build as b
+root = Path.cwd()
+stage = root / "build/stage"
+b._latest.owner = True
+p.require_idle_playtest = lambda path: None
+replace = os.replace
+def interrupt(src, dest):
+    if sys.argv[1] == "before":
+        os._exit(77)
+    replace(src, dest)
+    if sys.argv[1] != "complete" or dest.name == p.GAME_EXE:
+        os._exit(77)
+os.replace = interrupt
+p.promote(root, stage, {"halo.exe": p.file_checksum(stage / "halo.exe")})
+"""
+    env = dict(os.environ, PYTHONPATH=str(Path(p.__file__).resolve().parent))
+    assert subprocess.run([sys.executable, "-B", "-c", script, case], env=env, cwd=tmp_path,
+                          timeout=15).returncode == 77
+    assert not (tmp_path / ".forerunner-storage.lock").exists()
+    (current / "config.toml").write_bytes(b"owner preferences")
+    alias = current / "halo.exe"
+    if case == "owner":
+        # Same bytes, different owner-controlled file.
+        copy = tmp_path / "owner.exe"
+        copy.write_bytes(alias.read_bytes())
+        os.replace(copy, alias)
+    elif case == "edited":
+        with alias.open("r+b") as stream:  # hidden compatibility executable
+            stream.write(b"another build")
+    elif case == "backup":
+        (work / "rollback/halo.exe").write_bytes(b"damaged")
+    elif case == "unknown":
+        (work / "replacement/owner.txt").write_bytes(b"keep me")
+
+    def idle(path):
+        if case == "busy":
+            raise RuntimeError("Latest is running")
+
+    monkeypatch.setattr(p, "require_idle_playtest", idle)
+    if case == "retry":
+        def locked(src, dest):
+            raise PermissionError("sharing violation")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "replace", locked)
+            with pytest.raises(PermissionError, match="sharing violation"):
+                p.recover_executables(tmp_path)
+    if case in ("before", "split", "complete", "retry"):
+        p.recover_executables(tmp_path)
+        expected = b"new build" if case == "complete" else b"original"
+        assert alias.read_bytes() == (current / p.GAME_EXE).read_bytes() == expected
+        assert not work.exists()
+    else:
+        before = {f: (f.stat().st_ino, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file()}
+        with pytest.raises((ValueError, RuntimeError)):
+            p.recover_executables(tmp_path)
+        assert before == {f: (f.stat().st_ino, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file()}
+    assert (current / "config.toml").read_bytes() == b"owner preferences"

@@ -240,6 +240,77 @@ def promote(root, stage, pins, *, production_megaworld=False):
         install_payload(root, build, current, stage, pins)
 
 
+def recovery_identity(path):
+    info = path.stat()
+    if not info.st_ino or linked_path(path) or not path.is_file():
+        raise ValueError(f"Invalid update recovery file: {path}")
+    return [info.st_dev, info.st_ino, file_checksum(path)]
+
+
+def recover_executables(root):
+    """Under the storage and updater leases, undo only a proven split pair."""
+    current = playtest_directory(root)
+    work = root / "build/playtest-promotion"
+    rollback, replacement = work / "rollback", work / "replacement"
+    marker = work / "executables.json"
+    names = ("halo.exe", GAME_EXE)
+    refused = f"Inspect the interrupted installation in {work}. Files are missing or changed."
+    if (linked_path(work) or not work.is_dir() or set(work.iterdir()) != {rollback, replacement, marker}
+            or linked_path(marker) or not marker.is_file() or linked_path(replacement)
+            or not replacement.is_dir() or linked_path(rollback) or not rollback.is_dir()):
+        raise ValueError(refused)
+    originals = {*names, "SDL3.dll", "config.toml", RECEIPT}
+    if {p.name for p in rollback.iterdir()} != originals or {p.name for p in replacement.iterdir()} - set(names):
+        raise ValueError(refused)
+    check_rollback(rollback)
+    record = json.loads(marker.read_text(encoding="ascii"))
+    if not isinstance(record, dict) or record.get("original") != {
+            name: recovery_identity(rollback / name) for name in originals}:
+        raise ValueError(refused)
+    installed = []
+    candidates = {}
+    for name in names:
+        target = current / name
+        if linked_path(target) or not target.is_file():
+            raise ValueError(refused)
+        staged = replacement / name
+        if not target.samefile(rollback / name):
+            if os.path.lexists(staged):
+                raise ValueError(refused)
+            installed.append(name)
+            staged = target
+        candidates[name] = recovery_identity(staged)
+    if (record.get("candidate") != candidates or candidates[names[0]][2] != candidates[names[1]][2]
+            or not (current / "SDL3.dll").samefile(rollback / "SDL3.dll")):
+        raise ValueError(refused)
+    require_idle_playtest(current)
+    if len(installed) == 1:
+        name = installed[0]
+        target = current / name
+        if recovery_identity(target) != candidates[name]:
+            raise ValueError(refused)
+        restore = replacement / name
+        os.link(rollback / name, restore)
+        try:
+            os.replace(restore, target)
+        except OSError:
+            # A sharing violation must leave the same transaction retryable.
+            if not linked_path(restore) and restore.samefile(rollback / name):
+                restore.unlink()
+            raise
+        print("Restored the original Latest executable pair after an interrupted update.", flush=True)
+    # Keep an already complete, verified pair. Only remove known staging
+    # files. Never restore config.toml over newer owner preferences.
+    for name in names:
+        (replacement / name).unlink(missing_ok=True)
+    for name in originals:
+        (rollback / name).unlink()
+    replacement.rmdir()
+    rollback.rmdir()
+    marker.unlink()
+    work.rmdir()
+
+
 def install_payload(root, build, current, stage, pins):
     temporary = build / "playtest-promotion"
     try:
@@ -302,6 +373,17 @@ def install_payload(root, build, current, stage, pins):
         shutil.copyfile(config, rollback / "config.toml")
         seal_rollback(rollback)
         check_rollback(rollback)
+        # A plain executable refresh can be recovered without guessing which
+        # maps, providers or new files belong to an interrupted installation.
+        if set(destinations) == {"halo.exe", GAME_EXE} and GAME_EXE in files:
+            record = dict(original={p.name: recovery_identity(p) for p in rollback.iterdir()},
+                          candidate={name: recovery_identity(replacement / name) for name in destinations})
+            if any(identity[2] != pins["halo.exe"].lower() for identity in record["candidate"].values()):
+                raise ValueError("An executable changed after staging. Retry the update.")
+            with (temporary / "executables.json").open("x", encoding="ascii") as marker:
+                json.dump(record, marker)
+                marker.flush()
+                os.fsync(marker.fileno())
         # Check again after preparing the rollback. A client may have
         # started while a large map was being copied or verified.
         require_idle_playtest(current)
@@ -433,6 +515,9 @@ def update_windows64(root, ninja):
     source = update_source(root)
     with latest_update_lease():
         require_idle_playtest(playtest_directory(root))
+        if os.path.lexists(root / "build/playtest-promotion"):
+            with scratch_admission(root, 1024 * 1024):
+                recover_executables(root)
         if update_source(root) != source:
             raise ValueError("Source changed while waiting for Latest. Restart the update.")
         if incremental_build("windows64", executable_path(ninja, "ninja"), min(os.cpu_count() or 1, 4)):

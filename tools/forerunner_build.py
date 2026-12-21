@@ -97,8 +97,16 @@ def scratch_admission(root, reserve):
         raise ValueError("Managed scratch requires a physical build folder and a bounded reservation")
     # Keep the lock outside build so rejected admission creates no job output.
     lock = root / ".forerunner-storage.lock"
+    # Only Update Latest holds the process-lifetime cross-project lease.
+    # Give its own new reservation the same Windows close-on-exit lifetime.
+    # Exclusive create still refuses any pre-existing storage lock.
+    automatic = os.name == "nt" and getattr(_latest, "owner", False)
     try:
-        held = lock.open("x", encoding="ascii")
+        if automatic:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY | os.O_BINARY)
+            held = os.fdopen(fd, "w", encoding="ascii")
+        else:
+            held = lock.open("x", encoding="ascii")
     except FileExistsError as error:
         raise ValueError("Another managed job is active or interrupted; inspect its storage lock") from error
     with held:
@@ -117,7 +125,7 @@ def scratch_admission(root, reserve):
             # An interrupted exclusive lock stays for owner review. Never
             # remove a lock that somebody replaced during this invocation.
             held.close()
-            if not linked_path(lock):
+            if not automatic and not linked_path(lock):
                 try:
                     if os.path.samestat(lock.stat(), identity):
                         lock.unlink()

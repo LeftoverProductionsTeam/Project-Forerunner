@@ -18,6 +18,24 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Windows executable update recovery
+
+Latest/Update Latest.bat calls the checkout tools directly. After interruption
+of a normal executable-only replacement, close the game and run the same
+batch file. Under its shared lease it verifies the sealed rollback, file IDs
+and SHA-256 values before compiling. A split pair reverts to the original
+pair. A complete pair stays installed. Settings are never restored from the
+backup. Existing storage locks, unmarked jobs, maps, provider updates and
+unrecognized changes require inspection. Preserve build/playtest-promotion
+if the updater refuses recovery.
+
+Nine private Windows cases terminated the updater process without unwinding
+before, between and after replacements, exercised a sharing violation and
+retry, and checked refusal for a running game, an unknown file, changed
+backup, changed payload and same-content file substitution. These used
+temporary test files. Running-game and sharing errors were injected.
+The installed game payload above remains unchanged.
+
 ## Private campaign scenery moves (ddf1fae3fc)
 
 Installed Win64, two rendered same-PC LAN peers, stock Silent Cartographer
@@ -1989,7 +2007,8 @@ covered tree cleanup, failed assignment, timeout and pressure. Two
 replacement tests covered recovery and both executable names. Seven
 discovery and staged content checks passed. Executable-only rollback
 now avoids two hash passes over 3,068,161,166 bytes of unaffected maps.
-Hard interruption recovery still requires inspecting the saved rollback.
+That build required manual rollback inspection after hard interruption.
+See the later Windows executable recovery checks above.
 
 Spark 5621f9a7 reported Blue breach cache 923df251 / mode e0d932fa on
 older runtime 792f7326. Both local peers reached tick 570 with 19 samples
