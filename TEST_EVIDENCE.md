@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 5394bb9a1a. Both executable names report 5394bb9a.
+Windows x64 24aecbeb0f. Both executable names report 24aecbeb.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `a0cb087ec6c8844328aeaba047fcd8746c555a865f08824b4b32538391e0279f` |
+| forerunner.exe and halo.exe | `f1585229198bc0ff12d885da162c029c0eb965ca7be30c7d2a4d9cff30fd0350` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -18,7 +18,22 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Forge layout load and copy undo (24aecbeb0f)
+
+The shared text and HMV restoration path previously allowed Undo Last Copy
+to remove the final loaded placement and kept a pending palette placement
+armed. Both failures reproduced in the native function harness. Five focused
+checks passed after the change. A new duplicate can still be undone and
+failure on the second allocation rolls back the first without discarding the
+pending selection. Tests used simulated objects and did not drive a live
+multiplayer menu.
+
+The updater rendered MegaWorld for 30.83 seconds and the original forest
+for 30.81 seconds. Both simulations advanced and exited cleanly.
+
 ## Firefight dispatch across BSP changes (5394bb9a1a)
+
+Test binary SHA-256 was `a0cb087ec6c8844328aeaba047fcd8746c555a865f08824b4b32538391e0279f`.
 
 Before the change, switching BSPs consumed a queued Flood retry and
 dispatched a reinforcement while a flight was unloading in the harness.
