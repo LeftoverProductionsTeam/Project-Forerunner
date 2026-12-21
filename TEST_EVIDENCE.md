@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 8e86aa0681. Both executable names report 8e86aa06.
+Windows x64 19c9057083. Both executable names report 19c90570.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `eb60dbaf7296e8bc59abda9bb8f695a9c50d1384f5c474ef4f936b6c341094e2` |
+| forerunner.exe and halo.exe | `121dfc16a255b255ee603b17cd72e9941c97239804f8eaefcff7d72b464289b1` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,21 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Public recording delay (19c9057083)
+
+The previous native queue wrote early at age 899 of 900 ticks when full.
+13 focused harness checks passed with the corrected writer, including a
+negative control restoring early release, ring and byte pressure, drain,
+failed writes and overlapping redaction of mixed records. Tests used two
+blocks and 64 bytes to exercise limits with simulated file operations.
+Production keeps 512 blocks and 16 MiB. Overflow stops only the public
+stream. Live dedicated-server saturation has not been measured.
+Installed checks advanced MegaWorld for 30.88 seconds and original Zombie
+Apocalypse for 30.89 seconds.
+
 ## Co-op checkpoint membership (8e86aa0681)
+
+Test binary SHA-256 was `eb60dbaf7296e8bc59abda9bb8f695a9c50d1384f5c474ef4f936b6c341094e2`.
 
 The previous restore routine failed two independent native harness checks.
 It reordered split-screen players by controller number and gave a new guest
