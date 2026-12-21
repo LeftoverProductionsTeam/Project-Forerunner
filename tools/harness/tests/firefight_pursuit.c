@@ -563,6 +563,34 @@ int main(int argc,char **argv) {
   CHECK(firefight_matches(8,_game_team_human,_actor_marine)&&!firefight_matches(8,_game_team_covenant,_actor_elite),"UNSC filter");
   return 0;
  }
+ if(argc==2&&!strcmp(argv[1],"reused-final-slot")){
+  child_setup();
+  CHECK(firefight_bind_groups(),"fixture group bindings");
+  firefight.wave_limit=1;firefight.active_limit=1;firefight.queued=1;
+  self.unit.flags=FLAG(_unit_spawned_actors_bit);
+  for(int i=1;i<firefight.unit_count;i++)child_kill(firefight.units[i],owners[0]);
+  /* Native children have retired, and the last director spawn must reuse a slot. */
+  child_handles[32]=100;
+  firefight_update();
+  CHECK(!firefight.queued&&firefight.units[0]==100&&!firefight.killed[0],"final actor did not take the free slot");
+  CHECK(firefight.phase==2&&!firefight.victory,"victory with a live replacement");
+  clock_tick+=300;firefight_update();
+  CHECK(firefight.phase==2&&!coop_ends,"live replacement lost across intermission");
+  long before=firefight.score;
+  child_kill(100,owners[0]);firefight_update();
+  CHECK(firefight.phase==3&&firefight.score==before+100,"last kill not counted");
+  clock_tick=firefight.deadline;firefight_update();
+  CHECK(firefight.victory&&firefight.phase==4,"actual last kill did not win");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"terminal-status")){
+  char status[128];
+  firefight.phase=4;firefight.wave=1;firefight.queued=2;firefight.score=200;
+  firefight_format_status(status,sizeof(status));
+  CHECK(strstr(status,"finished")&&strstr(status,"score 200")&&!strstr(status,"incoming"),
+        "late join received queued spawns after defeat");
+  return 0;
+ }
  if(argc==2&&!strcmp(argv[1],"objective-round")){
   fixture_authored=TRUE;firefight.enabled=TRUE;
   firefight_update();CHECK(!firefight.enabled&&!firefight_groups_bound,"competing director");

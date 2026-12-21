@@ -167,7 +167,7 @@ def test_survival_opening():
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['paid', 'downed', 'pending', 'eliminated', 'owner', 'living', 'recycled'])
+@pytest.mark.parametrize('case', ['paid', 'downed', 'pending', 'eliminated', 'owner', 'living', 'recycled', 'empty'])
 def test_survival_wipe(case):
     status, output = run(build('extraction', generated()), 'ff-wipe-' + case)
     assert status == 0, output

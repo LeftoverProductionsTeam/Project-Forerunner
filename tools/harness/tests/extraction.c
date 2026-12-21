@@ -1952,6 +1952,15 @@ int main(int argc,char **argv)
  if(!strncmp(case_name,"ff-wipe-",8)) {
   firefight.enabled=firefight.gear=TRUE;firefight.phase=3;firefight.lives=0;
   memset(firefight.respawn_players,0xff,sizeof(firefight.respawn_players));
+  if(!strcmp(case_name,"ff-wipe-empty")) {
+   players[0].quit_out_of_game=players[1].quit_out_of_game=TRUE;
+   CHECK(!firefight_check_defeat(tick)&&firefight.wipe_deadline==NONE,"vacant room advanced the wave");
+   tick+=300;
+   CHECK(!firefight_check_defeat(tick)&&firefight.wipe_deadline==NONE,"vacancy triggered a defeat timer");
+   players[1].quit_out_of_game=FALSE;
+   CHECK(!firefight_check_defeat(++tick)&&!firefight.wipe_deadline,"returning survivor did not release the wave");
+   return 0;
+  }
   if(!strcmp(case_name,"ff-wipe-living")) {
    units[1].object.damage_flags=FLAG(_object_dead_bit);
    CHECK(!firefight_check_defeat(tick)&&!firefight.wipe_deadline,"living survivor blocked ordinary wave completion");return 0;

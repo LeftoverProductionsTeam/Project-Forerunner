@@ -630,6 +630,11 @@ static void firefight_format_status(char *text, long size)
 	phase = firefight.phase == 1 ? "preparing" : firefight.phase == 2 ? "in progress" :
 		firefight.phase == 3 ? "cleared" : "finished";
 	firefight_wave_label(wave, sizeof(wave));
+	if (firefight.phase >= 4)
+	{
+		snprintf(text, size, "Firefight: %s finished; score %ld; lives %d", wave, firefight.score, (int)firefight.lives);
+		return;
+	}
 	if (firefight.queued)
 	{
 		snprintf(text, size, "Firefight: %s - %d active, %d incoming, %d carriers pending, score %ld, lives %d",
@@ -685,11 +690,11 @@ static boolean firefight_check_defeat(long now)
 				standing++;
 		}
 	}
-	if (total > 0 && standing == 0)
+	if (standing == 0)
 	{
-		/* Reuse the progression wait while living casualties or a paid spawn
+		/* Hold vacant sessions too. Living casualties or a paid spawn
 		 * can still return. Only actual exhausted deaths start defeat's grace. */
-		if (alive > 0 || !coop_enemies_firefight_out_of_lives())
+		if (!total || alive > 0 || !coop_enemies_firefight_out_of_lives())
 		{
 			firefight.wipe_deadline = NONE;
 			return FALSE;
@@ -1772,6 +1777,8 @@ static void firefight_update(void)
 	}
 	if (firefight.phase == 2)
 	{
+		boolean roster_cleared;
+
 		for (index = 0; index < firefight.unit_count; index++)
 		{
 			struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(firefight.units[index], _object_mask_biped);
@@ -1794,12 +1801,15 @@ static void firefight_update(void)
 				dead++;
 			}
 		}
+		/* Dispatch may replace a retired carrier slot without growing the
+		 * roster. Compare deaths and queue state from the same snapshot. */
+		roster_cleared = !firefight.queued && dead == firefight.unit_count;
 		if (firefight.queued)
 		{
 			if (!firefight_dispatch(now, (short)(firefight.unit_count - dead))) return;
 		}
 		if (!firefight_drop_update(now)) return;
-		if (!firefight.queued && dead == firefight.unit_count && !firefight.drop[0].phase && !firefight.drop[1].phase)
+		if (roster_cleared && !firefight.drop[0].phase && !firefight.drop[1].phase)
 		{
 			long clear_seconds = firefight_wave_clear_seconds();
 			char text[128];
