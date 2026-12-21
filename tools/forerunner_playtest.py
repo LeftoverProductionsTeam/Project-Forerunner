@@ -249,7 +249,7 @@ def install_payload(root, build, current, stage, pins):
                          "and check its rollback before retrying.") from exc
     replacement = temporary / "replacement"
     rollback = temporary / "rollback"
-    installed = []
+    installed = {}
     recoverable = True
     try:
         for name, digest in pins.items():
@@ -276,11 +276,17 @@ def install_payload(root, build, current, stage, pins):
         # validated the installed map pairs. The loader and old compatibility
         # executable remain mandatory for the existing rollback verifier.
         destinations = {**pins, GAME_EXE: pins["halo.exe"]}
+        # The bundled index is only a default. A user may have installed one
+        # while the candidate was being built or tested.
+        if os.path.lexists(current / MAP_INDEX):
+            destinations.pop(MAP_INDEX, None)
         files = {}
         for name in dict.fromkeys(("halo.exe", "SDL3.dll", *destinations)):
             file = current / payload_name(name)
             if linked_path(file):
                 raise ValueError(f"Linked installation target: {file}")
+            if name == MAP_INDEX:
+                continue  # Always publish the default with create-only semantics.
             if os.path.lexists(file) or name in ("halo.exe", "SDL3.dll"):
                 if not file.is_file():
                     raise ValueError(f"Missing or invalid installation file: {file}")
@@ -302,24 +308,47 @@ def install_payload(root, build, current, stage, pins):
         for name in destinations:
             target = current / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(replacement / name, target)
-            installed.append(name)
-        for name, expected in destinations.items():
+            staged = (replacement / name).stat()
+            if linked_path(target):
+                raise ValueError(f"Linked installation target: {target}")
+            if name in files:
+                if not target.samefile(rollback / name):
+                    raise ValueError(f"Installation file changed after backup: {name}. Retry the update.")
+                os.replace(replacement / name, target)
+            else:
+                # Never overwrite a new file without a rollback copy.
+                try:
+                    os.link(replacement / name, target)
+                except FileExistsError as exc:
+                    if name == MAP_INDEX:
+                        continue
+                    raise ValueError(f"New file appeared during installation: {name}. Retry the update.") from exc
+            installed[name] = staged
+        for name in installed:
+            expected = destinations[name]
             target = current / name
             if linked_path(target) or file_checksum(target) != expected.lower():
                 raise ValueError(f"Post-install verification failed for {name}. Restoring previous files.")
     except BaseException:
-        try:
-            for name in reversed(installed):
+        # One locked or externally replaced file must not prevent restoring
+        # the remaining payload. Keep the sealed originals for manual recovery.
+        failures = []
+        for name in reversed(installed):
+            target = current / name
+            try:
+                if linked_path(target) or not os.path.samestat(target.stat(), installed[name]):
+                    raise OSError("destination changed during promotion")
                 if name in files:
                     copy = replacement / name
                     os.link(rollback / name, copy)
-                    os.replace(copy, current / name)
+                    os.replace(copy, target)
                 else:
-                    (current / name).unlink()
-        except OSError as restore_error:
+                    target.unlink()
+            except OSError as error:
+                failures.append(f"{name}: {error}")
+        if failures:
             recoverable = False
-            raise RuntimeError(f"Restore the interrupted promotion from {temporary}") from restore_error
+            raise RuntimeError(f"Restore the interrupted promotion from {temporary}. " + "; ".join(failures))
         raise
     finally:
         if recoverable and temporary.resolve().parent == build and not linked_path(temporary):
@@ -465,6 +494,10 @@ def verify_and_install_windows64(root, *, source=None):
                 pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
                 if pins["remix.dll"].lower() != provider_pin:
                     raise ValueError("Staged OpenRemix DLL differs from the validated build")
+            dependencies = {
+                current / "SDL3.dll": file_checksum(stage / "SDL3.dll"),
+                current / "maps/ui.map": file_checksum(data / "maps/ui.map"),
+            }
             tested = validate_installed_pairs(stage / "halo.exe", data, maps)
             for name, pair in tested.items():
                 print(f"{name} map={pair['map']} mode={pair['mode']}", flush=True)
@@ -486,6 +519,9 @@ def verify_and_install_windows64(root, *, source=None):
             if installed_acceptance_maps(current) != maps or validate_installed_pairs(
                     stage / "halo.exe", current, maps) != tested:
                 raise ValueError("Installed Spark content changed during testing. Update cancelled.")
+        for path, digest in dependencies.items():
+            if linked_path(path) or not path.is_file() or file_checksum(path) != digest:
+                raise ValueError(f"Installed content changed during validation: {path}. Restart Update Latest.")
         if source is not None and update_source(root) != source:
             raise ValueError("Source changed during validation. Latest was not changed.")
         promote(root, stage, pins)
@@ -813,8 +849,10 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
                     trace_events.append(message[:320])
             if standalone and (tick := re.search(r"network test: tick ([0-9]+) player 0:", line)):
                 last_tick = max(last_tick, int(tick[1]))
-            if "mcc: loaded " in line:
-                loaded.append(line.split("mcc: loaded ", 1)[1].strip())
+            # Only a completed native tag load identifies the played package.
+            match = re.search(r"(?:^|: )mcc: loaded (.+ \([1-9]\d* tags(?:, [1-9]\d* bytes of runtime tags)?\))\s*$", line)
+            if match:
+                loaded.append(match[1])
     result = {"exitCode": exit_code, "rendererRequested": renderer, "rendererActual": actual,
               "mccLoads": loaded}
     if trace_events:
@@ -825,16 +863,15 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
         result["framesAfterWarmup"] = lighting_frame_stats(logs / "frames.csv", expected_ce)
         if last_tick < 150 or not result["framesAfterWarmup"]:
             problems.append("No sustained local gameplay recorded. Check player spawn and frames.csv")
+    observed = [entry.rsplit(" (", 1)[0].replace("\\", "/").casefold() for entry in loaded]
     if campaign:
         prefix = f"mcc_maps/{package}/".casefold()
-        observed = [entry.split(" (", 1)[0].replace("\\", "/").casefold() for entry in loaded]
         result["campaignLoads"] = [name[len(prefix):] for name in observed if name.startswith(prefix)]
         result["selectedMccLoaded"] = prefix + campaign[0] in observed
         if not result["selectedMccLoaded"]:
             problems.append(f"No native load recorded for {prefix}{campaign[0]}. Select the first chapter")
     elif expected_mcc:
-        names = [PurePosixPath(item.split(" (", 1)[0].replace("\\", "/")).stem.casefold() for item in loaded]
-        result["selectedMccLoaded"] = expected_mcc.casefold() in names
+        result["selectedMccLoaded"] = f"mcc_maps/{expected_mcc}".casefold() in observed
         if not result["selectedMccLoaded"]:
             problems.append(f"No native load recorded for {expected_mcc}. Check menu selection and lobby admission")
     if expected_ce:

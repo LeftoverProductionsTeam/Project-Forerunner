@@ -416,6 +416,72 @@ def test_playtest_replacement_scope_and_recovery(tmp_path, monkeypatch):
     assert not (build / "playtest-promotion").exists()
 
 
+@pytest.mark.parametrize("when", ["before", "during", "new_map"])
+def test_promotion_preserves_late_owner_files(tmp_path, monkeypatch, when):
+    import forerunner_playtest as p
+
+    current, build = tmp_path / "Latest", tmp_path / "build"
+    stage = build / "stage"
+    for folder in (current, stage):
+        (folder / "mcc_maps").mkdir(parents=True)
+    for name in ("halo.exe", p.GAME_EXE, "SDL3.dll", "config.toml"):
+        (current / name).write_bytes(b"original")
+    extra = "mcc_maps/new.map" if when == "new_map" else p.MAP_INDEX
+    pins = {}
+    for name in ("halo.exe", extra):
+        (stage / name).write_bytes(b"candidate")
+        pins[name] = p.file_checksum(stage / name)
+    if when == "before":
+        (current / extra).write_bytes(b"owner")
+
+    def after_backup(folder):
+        if when != "before" and (build / "playtest-promotion/rollback" / p.RECEIPT).exists():
+            (folder / extra).write_bytes(b"owner")
+
+    monkeypatch.setattr(p, "require_idle_playtest", after_backup)
+    if when == "new_map":
+        with pytest.raises(ValueError, match="New file appeared"):
+            p.install_payload(tmp_path, build, current, stage, pins)
+    else:
+        p.install_payload(tmp_path, build, current, stage, pins)
+    assert (current / extra).read_bytes() == b"owner"
+    assert (current / p.GAME_EXE).read_bytes() == (current / "halo.exe").read_bytes() == (
+        b"original" if when == "new_map" else b"candidate")
+    assert (current / "config.toml").read_bytes() == b"original"
+
+
+def test_promotion_restores_unlocked_files_after_rollback_conflict(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+
+    current, build = tmp_path / "Latest", tmp_path / "build"
+    stage = build / "stage"
+    current.mkdir()
+    stage.mkdir(parents=True)
+    for name in ("halo.exe", p.GAME_EXE, "SDL3.dll", "config.toml"):
+        (current / name).write_bytes(b"original")
+    pins = {}
+    for name in ("halo.exe", "SDL3.dll"):
+        (stage / name).write_bytes(b"candidate")
+        pins[name] = p.file_checksum(stage / name)
+    monkeypatch.setattr(p, "require_idle_playtest", lambda path: None)
+    replace = os.replace
+
+    def conflict(src, dest):
+        if dest.name == p.GAME_EXE:
+            owner = tmp_path / "other.dll"
+            owner.write_bytes(b"other installation")
+            replace(owner, current / "SDL3.dll")
+            raise PermissionError("locked")
+        replace(src, dest)
+
+    monkeypatch.setattr(os, "replace", conflict)
+    with pytest.raises(RuntimeError, match="SDL3.dll: destination changed"):
+        p.install_payload(tmp_path, build, current, stage, pins)
+    assert (current / "SDL3.dll").read_bytes() == b"other installation"
+    assert (current / "halo.exe").read_bytes() == (current / p.GAME_EXE).read_bytes() == b"original"
+    p.check_rollback(build / "playtest-promotion/rollback")
+
+
 def test_windows_playtest_executable_names(tmp_path, monkeypatch):
     import stat
     import forerunner_playtest as p
@@ -613,7 +679,7 @@ def test_native_pair_admission_refuses_partial_or_wrong_family(tmp_path, monkeyp
         p.validate_installed_pairs(exe, tmp_path, [name])
 
 
-@pytest.mark.parametrize("change", ["mode", "map", "selection", "none", "provider", "wrong_provider",
+@pytest.mark.parametrize("change", ["mode", "map", "selection", "SDL3.dll", "maps/ui.map", "none", "provider", "wrong_provider",
                                     "revision", "edits", "stale", "pinned"])
 def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     from contextlib import nullcontext
@@ -668,6 +734,8 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
             (folder / (names[0] + suffix)).write_bytes(b"new export")
         if change == "selection":
             (folder / "megaworld_19_extraction_supply.map").write_bytes(b"new candidate")
+        if change in ("SDL3.dll", "maps/ui.map"):
+            (current / change).write_bytes(b"untested dependency")
         return 0
 
     def admit(command, **options):
@@ -777,6 +845,19 @@ def test_multipage_capture_identifies_failed_page(tmp_path):
     first, last = result["pages"]
     assert first == missing["pages"][0]
     assert last["materialReferences"] == 2 and last["rgba8Sha256"] != first["rgba8Sha256"]
+
+
+def test_private_load_requires_exact_native_mcc_identity(tmp_path):
+    from forerunner_playtest import record_playtest_result
+
+    log = tmp_path / "runtime.log"
+    log.write_text("renderer=gl\nmcc: loaded mcc_maps\\other\\trial (123 tags, 456 bytes of runtime tags)\n"
+                   "mcc: loaded mcc_maps\\trial (0 tags, 0 bytes of runtime tags)\n"
+                   "mcc: loaded mcc_maps\\trial (")
+    with pytest.raises(RuntimeError, match="No native load recorded"):
+        record_playtest_result(tmp_path, tmp_path, "gl", False, 0, "trial")
+    log.write_text("renderer=gl\nmcc: loaded MCC_MAPS/Trial (123 tags, 456 bytes of runtime tags)\n")
+    record_playtest_result(tmp_path, tmp_path, "gl", False, 0, "trial")
 
 
 def test_private_renderer_fallback_and_page_evidence(tmp_path):
