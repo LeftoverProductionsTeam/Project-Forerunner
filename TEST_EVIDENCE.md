@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 fdff6ff3bf. Both executable names report fdff6ff3.
+Windows x64 34b09ab5dc. Both executable names report 34b09ab5.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `d553347ca3ef47d944a537a8a7cf2b6d4dc3781817a8812184dba256ace9105b` |
+| forerunner.exe and halo.exe | `31bd7dbba88c18231dad7d8561fa1199f728774d63343aab1188ed031a28b912` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,19 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## MCC texture preload (34b09ab5dc)
+
+Video Settings > Frame Rate > MCC Texture Preload exposes the existing
+desktop budget. Off remains the default. Generated menu and layout checks
+passed. The native menu harness kept a custom 96 MiB value, wrote and
+reselected 64 MiB and restored zero through the test config writer.
+Both installed maps advanced rendered simulation for 30.89 seconds each
+with no errors. No new speedup claimed. The earlier 64 MiB experiment
+measured longer entry despite a shorter worst warm host frame.
+
 ## Vulkan allocation recovery (fdff6ff3bf)
+
+Test binary SHA-256 was `d553347ca3ef47d944a537a8a7cf2b6d4dc3781817a8812184dba256ace9105b`.
 
 Pinned bgfx 4608478e1196, Forerunner patch 0021. The isolated C++ test
 ran the applied allocator with simulated driver failures. A compatible
