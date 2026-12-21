@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 401aac4e7b. Both executable names report 401aac4e.
+Windows x64 3dae230c56. Both executable names report 3dae230c.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `336f1f604f2ecb747e55153dbc53bf182fef368b7751d6f281deb339420fd2f7` |
+| forerunner.exe and halo.exe | `e8238de523f450c0494fec081c6bffa624ac51fdc45e98ac0a6890beb051455b` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,24 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## PC settings preservation (3dae230c56)
+
+Private Windows server startup on 401aac4e7b consumed a pre-existing
+config.toml.new when migrating a valid configuration. Windows prevented
+a replacement on a locked file, but the runtime attempted to save defaults.
+The read and publish changes in 72223e5c88 preserved the separate pending
+file, the locked file and a file containing a zero byte. First launch wrote
+defaults and valid migration retained the custom rotation and owner comment.
+A separate failure with an accented HALO_CONFIG_FILE directory was corrected
+and verified in 3dae230c56 using the same migration criteria. Probes used
+isolated folders with no maps, exiting as expected with code 2 before hosting.
+Native config tests also verified save refusal on read failure or concurrent
+first creation and successful retry. These tests do not establish merging
+of concurrent edits to an existing file.
+
 ## Historical projectile poses (401aac4e7b)
+
+Test binary SHA-256 was `336f1f604f2ecb747e55153dbc53bf182fef368b7751d6f281deb339420fd2f7`.
 
 Private Windows Blood Gulch CTF, 24 local bots, Vulkan requested,
 640x480 at a 30 FPS cap, dummy audio. The first 19-second review
