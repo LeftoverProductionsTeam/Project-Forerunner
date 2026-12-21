@@ -14388,7 +14388,9 @@ boolean pc_menu_forge_action(char const *action)
 			&title, &author, &missing) ? "HMV placements loaded." :
 			"HMV load failed. Use the exact base map, an empty layout and plain base-map placements.";
 	terminal_command_running = was_terminal_command;
-	if (missing)
+	if (missing == _forge_layout_changed)
+		hud_print_notice(0, "Save stopped. Layout changed on disk. Reload before editing.");
+	else if (missing)
 	{
 		char reason[80];
 		snprintf(reason, sizeof(reason), "Layout exceeds match budget by %d object%s.", missing, missing == 1 ? "" : "s");

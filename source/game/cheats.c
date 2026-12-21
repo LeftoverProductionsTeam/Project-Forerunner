@@ -145,6 +145,7 @@ static real forge_catalog_grid;
 static real_point3d forge_preview_position;
 static boolean forge_preview_clear;
 static long forge_last_copy = NONE;
+static boolean forge_cleared_by_edit;
 static long forge_copies[MAXIMUM_OBJECTS_PER_MAP];
 
 /* Host-only. Ordinary simulation movement is not an edit. Pair the revision
@@ -187,9 +188,30 @@ static struct
 	char author[FORGE_FILE_AUTHOR_SIZE];
 	char description[FORGE_FILE_DESCRIPTION_SIZE];
 	char date[FORGE_FILE_DATE_SIZE];
-	posix_ulong saved_size;
-	unsigned int saved_crc;
+	boolean owns_save;
 } forge_hmv_metadata;
+
+/* Track the last successful read or write independently for each slot.
+ * The OpenCE parser modifies its input, so fingerprint before parsing. */
+struct forge_slot_version
+{
+	int size;
+	unsigned int crc;
+};
+static struct forge_slot_version forge_hmv_version, forge_sidecar_version;
+
+static struct forge_slot_version forge_slot_fingerprint(void const *data, int size)
+{
+	struct forge_slot_version version;
+	version.size = size;
+	version.crc = size ? forge_file_crc32(0, (unsigned char const *)data, size) : 0;
+	return version;
+}
+
+static boolean forge_slot_changed(struct forge_slot_version known, struct forge_slot_version current)
+{
+	return known.size && (known.size != current.size || known.crc != current.crc);
+}
 #endif
 
 struct forge_move_snapshot
@@ -256,6 +278,7 @@ void cheats_forge_reset(void)
 	forge_catalog_grid = 0.f;
 	forge_selection = NONE;
 	forge_last_copy = NONE;
+	forge_cleared_by_edit = FALSE;
 	forge_cursor = forge_count = 0;
 	memset(forge_copies, 0xff, sizeof(forge_copies));
 	memset(forge_edit_revisions, 0, sizeof(forge_edit_revisions));
@@ -265,6 +288,7 @@ void cheats_forge_reset(void)
 	forge_live_handle = NONE;
 	forge_live_has_request = FALSE;
 	forge_live_revision++;
+	forge_hmv_version = forge_sidecar_version = forge_slot_fingerprint(NULL, 0);
 	memset(&forge_hmv_metadata, 0, sizeof(forge_hmv_metadata));
 #endif
 }
@@ -711,6 +735,7 @@ static long forge_create_copy(struct object_placement_data *placement, real scal
 	objects_scripting_set_scale(clone_index, scale, 0);
 	forge_copies[DATUM_INDEX_TO_ABSOLUTE_INDEX(clone_index)] = clone_index;
 	forge_last_copy = clone_index;
+	forge_cleared_by_edit = FALSE;
 	return clone_index;
 }
 
@@ -1766,8 +1791,19 @@ boolean cheat_forge_redo_move(void)
 
 static boolean forge_remove_copy(long object_index)
 {
+	long slot;
 	if (!forge_editable_copy(object_index))
 		return FALSE;
+	/* Expiration or destruction of the last copy must never authorize an
+	 * empty save. Only removing the final live copy in Forge can do so. */
+	forge_cleared_by_edit = TRUE;
+	for (slot = 0; slot < NUMBEROF(forge_copies); slot++)
+		if (forge_copies[slot] != NONE && forge_copies[slot] != object_index &&
+			forge_layout_copy(forge_copies[slot]))
+		{
+			forge_cleared_by_edit = FALSE;
+			break;
+		}
 	object_delete(object_index);
 	if (forge_last_copy == object_index) forge_last_copy = NONE;
 	if (forge_selection == object_index) forge_selection = NONE;
@@ -2058,10 +2094,9 @@ static boolean forge_sidecar_capture(char *text, char const *base, char const *r
 		real_euler_angles3d angles;
 		char scale_row[48] = "";
 
-		if (handle != NONE)
-			had_copies = TRUE;
 		if (!object)
 			continue;
+		had_copies = TRUE;
 		if (++count > FORGE_SIDECAR_OBJECTS || !forge_layout_pose(handle, object, FALSE, &group, &path, &angles) ||
 			TEST_FLAG(_object_mask_device, object->object.type) || forge_placement_physics(handle, object))
 			return FALSE;
@@ -2079,12 +2114,13 @@ static boolean forge_sidecar_capture(char *text, char const *base, char const *r
 	}
 	/* Saving after an intentional removal may leave an empty layout.
 	 * A freshly opened session cannot accidentally overwrite its save. */
-	return had_copies;
+	return had_copies || forge_cleared_by_edit;
 }
 
 static boolean forge_sidecar_restore(struct forge_sidecar_placement const *placements, short count, short *missing)
 {
 	long created[FORGE_SIDECAR_OBJECTS], slot, previous_count = cheats_console_objects_made;
+	boolean was_cleared = forge_cleared_by_edit;
 	short index;
 
 	if (cheats_console_objects_counted())
@@ -2113,6 +2149,7 @@ static boolean forge_sidecar_restore(struct forge_sidecar_placement const *place
 				object_delete(handle);
 			}
 			forge_last_copy = NONE;
+			forge_cleared_by_edit = was_cleared;
 			cheats_console_objects_made = previous_count;
 			return FALSE;
 		}
@@ -2122,6 +2159,9 @@ static boolean forge_sidecar_restore(struct forge_sidecar_placement const *place
 			&saved->object.forward, &saved->object.up);
 	}
 	/* A fresh layout owns the new handles only after every placement succeeds. */
+	forge_cleared_by_edit = FALSE;
+	forge_cursor = forge_count = 0;
+	forge_selection = NONE;
 	forge_fixed_count = 0;
 	for (index = 0; index < count; index++)
 		forge_apply_placement_physics(created[index], placements[index].physics);
@@ -2134,6 +2174,7 @@ boolean cheat_forge_sidecar(boolean saving, short *missing)
 #ifdef NATIVE_FORGE_SIDECARS
 	char const *base;
 	char reference[144], path[1100], lock_path[1105];
+	struct forge_slot_version current;
 	struct forge_sidecar_placement *placements;
 	char *text;
 	int lock = -1, read;
@@ -2158,16 +2199,29 @@ boolean cheat_forge_sidecar(boolean saving, short *missing)
 	read = posix_gear_read(path, text, FORGE_SIDECAR_BYTES, &size);
 	if (read < 0 || (read && memchr(text, 0, size)))
 		goto done;
+	current = forge_slot_fingerprint(text, read ? (int)size : 0);
+	if (saving && forge_slot_changed(forge_sidecar_version, current))
+	{
+		*missing = _forge_layout_changed;
+		goto done;
+	}
 	text[size] = 0;
 	if (read && !forge_sidecar_parse(text, reference, placements, &count, saving))
 		goto done;
 	if (saving)
+	{
 		success = forge_sidecar_capture(text, base, reference, &size) && posix_gear_replace(path, text, size);
+		if (success)
+			forge_sidecar_version = forge_slot_fingerprint(text, (int)size);
+	}
 	else if (read)
 	{
 		success = forge_sidecar_restore(placements, count, missing);
 		if (success)
+		{
+			forge_sidecar_version = current;
 			memset(&forge_hmv_metadata, 0, sizeof(forge_hmv_metadata));
+		}
 	}
 done:
 	posix_gear_unlock(lock);
@@ -2249,10 +2303,9 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 		real_euler_angles3d angles;
 		short i;
 
-		if (handle != NONE)
-			had_copies = TRUE;
 		if (!object)
 			continue;
+		had_copies = TRUE;
 		if (layout->record_count >= FORGE_SIDECAR_OBJECTS ||
 			(object->object.scale != 0.f && forge_layout_scale(object) != 1.f) ||
 			!forge_layout_pose(handle, object, campaign, &group, &path, &angles) ||
@@ -2277,7 +2330,7 @@ static boolean forge_hmv_capture(struct forge_file_layout *layout, char const *m
 		record->flags = FORGE_RECORD_PLACE_AT_START |
 			(campaign ? FORGE_RECORD_PHYSICS_FIXED : forge_placement_physics(handle, object));
 	}
-	return had_copies;
+	return had_copies || (campaign_handle == NONE && forge_cleared_by_edit);
 }
 
 static boolean forge_hmv_object_record(struct forge_file_layout const *layout,
@@ -2610,6 +2663,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 	int lock = -1, read, written;
 	posix_ulong size;
 	boolean success = FALSE;
+	struct forge_slot_version current;
 	boolean saving = action == _forge_hmv_save;
 	boolean saved_file = action != _forge_hmv_load;
 
@@ -2643,6 +2697,12 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 	}
 	if (read < 0)
 		goto done;
+	current = forge_slot_fingerprint(bytes, read ? (int)size : 0);
+	if (saving && forge_slot_changed(forge_hmv_version, current))
+	{
+		*missing = _forge_layout_changed;
+		goto done;
+	}
 	if (read)
 	{
 		if (forge_file_decode(bytes, (int)size, map, layout, why, sizeof(why)) != _forge_file_ok)
@@ -2660,8 +2720,7 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 	{
 		/* An edited import owns the save slot only after it has written it
 		 * or explicitly loaded it. Keep existing legacy saves writable. */
-		if (read && (forge_hmv_metadata.saved_size != size ||
-			forge_file_crc32(0, bytes, (int)size) != forge_hmv_metadata.saved_crc) &&
+		if (read && !forge_hmv_metadata.owns_save &&
 			(forge_hmv_metadata.title[0] || strcmp(layout->title, forge_hmv_title) ||
 			strcmp(layout->author, forge_hmv_author) || layout->description[0] || layout->date[0]))
 			goto done;
@@ -2671,8 +2730,8 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 			success = written > 0 && posix_gear_replace(path, bytes, (posix_ulong)written);
 			if (success)
 			{
-				forge_hmv_metadata.saved_size = (posix_ulong)written;
-				forge_hmv_metadata.saved_crc = forge_file_crc32(0, bytes, written);
+				forge_hmv_version = forge_slot_fingerprint(bytes, written);
+				forge_hmv_metadata.owns_save = TRUE;
 			}
 		}
 	}
@@ -2682,8 +2741,9 @@ boolean cheat_forge_hmv(enum forge_hmv_action action, char const **title, char c
 		strcpy(forge_hmv_metadata.author, layout->author);
 		strcpy(forge_hmv_metadata.description, layout->description);
 		strcpy(forge_hmv_metadata.date, layout->date);
-		forge_hmv_metadata.saved_size = saved_file ? size : 0;
-		forge_hmv_metadata.saved_crc = saved_file ? forge_file_crc32(0, bytes, (int)size) : 0;
+		forge_hmv_metadata.owns_save = saved_file;
+		if (saved_file)
+			forge_hmv_version = current;
 		*title = forge_hmv_metadata.title;
 		*author = forge_hmv_metadata.author;
 		success = TRUE;

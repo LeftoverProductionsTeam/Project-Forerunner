@@ -120,6 +120,8 @@ long cheats_forge_grab_preview(struct real_matrix4x3 *pose, float *radius);
 void cheats_forge_receive_physics(long object_index, enum forge_physics_mode mode,
 	union real_point3d const *position, union real_vector3d const *forward, union real_vector3d const *up);
 enum forge_physics_mode cheat_forge_cycle_physics(void);
+/* Layout failures report a positive budget shortage or a save conflict. */
+enum { _forge_layout_changed = -1 };
 boolean cheat_forge_sidecar(boolean saving, short *missing);
 enum forge_hmv_action
 {

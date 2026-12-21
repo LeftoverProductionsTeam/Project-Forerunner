@@ -22,6 +22,7 @@ static long tag_iterator_next(struct tag_iterator *it) { return it->index < 300 
 static int forge_catalog_definition_allowed(long definition, long group) { return definition != 298; }
 static char const *tag_get_name(long definition) { return definition >= 298 ? "weapons\\assault_rifle" : "weapons\\pistol"; }
 #include "search.inc"
+#include "version.inc"
 
 static unsigned char bytes[FORGE_FILE_MAXIMUM_SIZE];
 static struct forge_file_layout layout;
@@ -71,6 +72,19 @@ int main(int argc, char **argv)
         layout.records[1].position[0] != 9.f) return 5;
     size = forge_file_encode(&layout, bytes, sizeof(bytes), &status);
     if (size <= 0 || status != _forge_file_ok) return 6;
+    /* A concurrent Spark edit can keep both the default credits and file size. */
+    forge_hmv_version = forge_slot_fingerprint(bytes, size);
+    forge_sidecar_version = forge_slot_fingerprint("abc", 3);
+    if (forge_slot_changed(forge_hmv_version, forge_slot_fingerprint(bytes, size)) ||
+        !forge_slot_changed(forge_hmv_version, forge_slot_fingerprint(NULL, 0)) ||
+        !forge_slot_changed(forge_sidecar_version, forge_slot_fingerprint("abd", 3))) return 20;
+    float original_x = layout.records[0].position[0];
+    layout.records[0].position[0] += 1.f;
+    if (forge_file_encode(&layout, bytes, sizeof(bytes), &status) != size ||
+        !forge_slot_changed(forge_hmv_version, forge_slot_fingerprint(bytes, size))) return 21;
+    layout.records[0].position[0] = original_x;
+    if (forge_file_encode(&layout, bytes, sizeof(bytes), &status) != size ||
+        forge_slot_changed(forge_hmv_version, forge_slot_fingerprint(bytes, size))) return 22;
     file = fopen("returned.hmv", "wb");
     if (!file || fwrite(bytes, 1, size, file) != (size_t)size || fclose(file)) return 7;
     return 0;

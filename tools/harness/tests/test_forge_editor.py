@@ -26,6 +26,7 @@ def test_spark_hmv_round_trip(tmp_path, campaign):
     exe = build('forge_editor', (
         ('forge_files.h', read('port/linux/game/forge_files.h')),
         ('forge_files.c', read('port/linux/game/forge_files.c')),
+        ('version.inc', source[source.index('struct forge_slot_version'):source.index('#endif', source.index('struct forge_slot_version'))]),
         ('search.inc', '\n'.join(function(source, f) for f in ('forge_search_character', 'forge_search_matches',
                                                   'cheats_forge_catalog_search', 'cheats_forge_grid', 'forge_catalog_snap'))),
     ))

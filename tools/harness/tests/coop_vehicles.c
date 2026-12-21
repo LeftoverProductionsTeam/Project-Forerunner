@@ -1279,7 +1279,13 @@ int main(int argc,char **argv) {
     "selected removal did not delete exactly the earlier copy");
    CHECK(!cheat_forge_redo_move()&&cheats_forge_history_count(FALSE)==1&&cheat_forge_undo_move()&&
     get(last)->object.forward.i==1.f,"deletion lost another copy's history or retained stale redo");
+   CHECK(!forge_cleared_by_edit,"partial removal allowed an empty save");
    CHECK(get(last)&&cheat_forge_undo()&&!get(last),"selected removal erased the separate latest-copy undo");
+   CHECK(forge_cleared_by_edit,"explicit final removal did not allow an empty save");
+   long replacement = cheat_forge_clone(source);
+   CHECK(replacement!=NONE&&!forge_cleared_by_edit,"placement retained empty-save permission");
+   object_delete(replacement);
+   CHECK(!forge_cleared_by_edit,"expiration allowed an empty save");
   } else {
    CHECK(!cheat_forge_remove_selected()&&identifiers[selected&65535]&&get(last),"unsafe selected removal deleted an object");
   }
