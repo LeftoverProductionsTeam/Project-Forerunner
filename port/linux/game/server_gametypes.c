@@ -197,6 +197,15 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "secondary_weapon")) options->secondary_weapon = (byte)value;
 	else if (!strcmp(key, "no_map_weapons")) options->no_map_weapons = (boolean)(value != 0);
 	else if (!strcmp(key, "hardcore")) options->hardcore = (boolean)(value != 0);
+	else if (!strcmp(key, "force_team_spawns")) options->force_team_spawns = (boolean)(value != 0);
+	else if (!strcmp(key, "infection_initial_zombies")) options->infection_initial_zombies = (byte)value;
+	else if (!strcmp(key, "infection_zombie_speed")) options->infection_zombie_speed = (byte)value;
+	else if (!strcmp(key, "infection_skull_damage")) options->infection_skull_damage = (byte)value;
+	else if (!strcmp(key, "infection_respawn_time")) options->infection_respawn_time = (byte)value;
+	else if (!strcmp(key, "infection_countdown")) options->infection_countdown = (byte)value;
+	else if (!strcmp(key, "infection_zombie_shields")) options->infection_zombie_shields = (boolean)(value != 0);
+	else if (!strcmp(key, "gun_game_order")) options->gun_game_order = (byte)value;
+	else if (!strcmp(key, "gun_game_melee_demotes")) options->gun_game_melee_demotes = (boolean)(value != 0);
 	else if (!strcmp(key, "team_vehicles"))
 	{
 		byte set = value == 1 ? VARIANT_VEHICLE_SET_PC : value == 2 ? VARIANT_VEHICLE_SET_CUSTOM :
@@ -268,6 +277,29 @@ static boolean server_gametype_apply_rules(
 			return FALSE;
 		}
 		server_gametype_rule(&rules[index], variant, options, team_vehicles_given, vehicle_counts_given);
+	}
+	/* Check the final team setting, independent of the order of the rules. */
+	for (index = 0; index < rule_count; index++)
+	{
+		char const *key = rules[index].key;
+		char const *required = NULL;
+		if ((!strncmp(key, "infection_", 10) || (!strcmp(key, "teams") && options->mode == _game_mode_infection)) &&
+			game_modes_variant_mode(variant, options) != _game_mode_infection)
+			required = "Infection with teams enabled";
+		else if ((!strncmp(key, "gun_game_", 9) || (!strcmp(key, "teams") && options->mode == _game_mode_gun_game)) &&
+			game_modes_variant_mode(variant, options) != _game_mode_gun_game)
+			required = "Gun Game with teams disabled";
+		else if ((!strcmp(key, "force_team_spawns") || !strcmp(key, "teams")) && options->force_team_spawns &&
+			variant->game_engine_index != game_engine_ctf && !variant->universal_variant.teams)
+		{
+			key = "force_team_spawns";
+			required = "a team game";
+		}
+		if (required)
+		{
+			snprintf(reason, (size_t)reason_size, "%s requires %s", key, required);
+			return FALSE;
+		}
 	}
 	return TRUE;
 }

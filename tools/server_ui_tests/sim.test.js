@@ -123,6 +123,12 @@ test('the gametype form from the served schema writes a file the server takes', 
   const fields = app.gametypeFields(gametypes.schema, 'ctf');
   assert.ok(fields.some((field) => field.key === 'flag_must_reset' && field.table === 'ctf'));
   assert.ok(!fields.some((field) => field.engine === 'king'));
+  const keys = (base) => app.gametypeFields(gametypes.schema, base).map((field) => field.key);
+  assert.ok(keys('team_king').includes('force_team_spawns'));
+  assert.ok(keys('infection').includes('infection_initial_zombies'));
+  assert.ok(keys('gun_game').includes('gun_game_order'));
+  assert.ok(!keys('slayer').includes('infection_countdown'));
+  assert.ok(!keys('infection').includes('gun_game_melee_demotes'));
   let text = app.newGametypeText('ctf', 'quick_ctf');
   for (const field of fields.filter((item) => ['score_to_win', 'time_limit', 'assault', 'friendly_fire'].includes(item.key))) {
     const value = field.type === 'integer' ? field.min + 1 : field.type === 'boolean' ? true : field.choices[1];

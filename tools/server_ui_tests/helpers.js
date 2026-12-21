@@ -13,7 +13,7 @@ const app = require(path.join(ROOT, 'port/assets/server_ui/app.js'));
 
 // the simulator, its address once it listens; stop() ends it
 function startSim(args = []) {
-  const child = spawn('python3', [path.join(ROOT, 'tools/server_sim.py'), '--port', '0', ...args],
+  const child = spawn(process.platform === 'win32' ? 'python' : 'python3', [path.join(ROOT, 'tools/server_sim.py'), '--port', '0', ...args],
     { stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((resolve, reject) => {
     let text = '';

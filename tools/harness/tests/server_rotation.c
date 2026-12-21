@@ -613,6 +613,19 @@ int main(int argc, char **argv)
 		CHECK(!strcmp(server_rule_find("moving_hill")->table, "king"), "moving_hill is not king's");
 		return 0;
 	}
+	CASE("mode-rules")
+	{
+		CHECK(playable("bloodgulch:team_king+force_team_spawns=true") &&
+			rule_of("force_team_spawns") == 1, "team starts: %s", entry.rejected);
+		CHECK(playable("bloodgulch:infection+infection_initial_zombies=4+infection_zombie_speed=175"
+			"+infection_skull_damage=250+infection_respawn_time=3+infection_countdown=0+infection_zombie_shields=off")
+			&& entry.rule_count == 6 && rule_of("infection_countdown") == 0 &&
+			rule_of("infection_skull_damage") == 250, "infection: %s", entry.rejected);
+		CHECK(!playable("bloodgulch:infection+infection_initial_zombies=17"), "too many initial zombies");
+		CHECK(playable("bloodgulch:gun_game+gun_game_order=random+gun_game_melee_demotes=false") &&
+			rule_of("gun_game_order") == 2 && !rule_of("gun_game_melee_demotes"), "gun game: %s", entry.rejected);
+		return 0;
+	}
 	CASE("riding-rule")
 	{
 		CHECK(playable("bloodgulch:ctf+riding=true"), "riding was rejected: %s", entry.rejected);

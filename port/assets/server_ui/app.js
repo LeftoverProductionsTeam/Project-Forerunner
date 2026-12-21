@@ -558,6 +558,8 @@ function gametypeFields(schema, base, builtin) {
   const engine = engineOf(base, builtin);
   return (schema && Array.isArray(schema.fields) ? schema.fields : [])
     .filter((field) => field.engine === 'all' || field.engine === engine)
+    .filter((field) => (!field.key.startsWith('infection_') || base === 'infection') &&
+      (!field.key.startsWith('gun_game_') || base === 'gun_game'))
     .map((field) => ({ ...field, table: field.table || (field.engine === 'all' ? 'universal' : field.engine),
       choices: Array.isArray(field.choices) ? field.choices : null }));
 }

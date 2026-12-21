@@ -41,6 +41,7 @@ static const char *const loadout_weapon_words[] =
 	"none", "random", "assault_rifle", "pistol", "shotgun", "sniper_rifle", "rocket_launcher", "plasma_pistol",
 	"plasma_rifle", "needler", NULL,
 };
+static const char *const gun_game_order_words[] = { "strongest_first", "weakest_first", "random", NULL };
 static const char *const team_vehicles_words[] = { "gametype", "pc", "custom", NULL };
 
 #define ALL _server_engine_all
@@ -89,6 +90,15 @@ const struct server_rule_definition server_rule_definitions[] =
 	RULE_CHOICE("secondary_weapon", NULL, "options", ALL, loadout_weapon_words,
 		"A custom loadout's second weapon"),
 	RULE_BOOLEAN("no_map_weapons", NULL, "options", ALL, "No weapons lie on the map"),
+	RULE_BOOLEAN("force_team_spawns", NULL, "options", ALL, "Use team CTF starts when both sides have starts in this region"),
+	RULE_INTEGER("infection_initial_zombies", NULL, "slayer", _server_engine_slayer, 1, 16, "Infection starting zombies, leaving at least one survivor"),
+	RULE_INTEGER("infection_zombie_speed", NULL, "slayer", _server_engine_slayer, 100, 200, "Infection zombie speed in percent"),
+	RULE_INTEGER("infection_skull_damage", NULL, "slayer", _server_engine_slayer, 100, 250, "Infection skull damage in percent"),
+	RULE_INTEGER("infection_respawn_time", NULL, "slayer", _server_engine_slayer, 1, 30, "Infection zombie respawn delay in seconds"),
+	RULE_INTEGER("infection_countdown", NULL, "slayer", _server_engine_slayer, 0, 30, "Seconds before Infection selects the first zombies"),
+	RULE_BOOLEAN("infection_zombie_shields", NULL, "slayer", _server_engine_slayer, "Infection zombies have shields"),
+	RULE_CHOICE("gun_game_order", NULL, "slayer", _server_engine_slayer, gun_game_order_words, "Gun Game weapon progression"),
+	RULE_BOOLEAN("gun_game_melee_demotes", NULL, "slayer", _server_engine_slayer, "Gun Game melee kills set the victim back one weapon"),
 	RULE_CHOICE("team_vehicles", NULL, "options", ALL, team_vehicles_words,
 		"Each team's vehicles: the vehicle set's (gametype), every one the map places (pc), or the counts below (custom)"),
 	RULE_INTEGER("warthogs", NULL, "options", ALL, 0, 4, "Warthogs of each team, with team_vehicles custom"),

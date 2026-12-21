@@ -570,6 +570,28 @@ host script can enable Catch when `gs_ff_round_clear` rises. The distinct
 force-coop flag is not a skull choice. The local solo setting does not
 enable co-op skulls on stock PC or CE maps.
 
+## Dedicated match overrides
+
+For fixed sides in Team King use Edit Gametypes > Teamplay Options > Force
+Team Spawns, or a dedicated rotation such as
+`bloodgulch:team_king+force_team_spawns=true`. A server gametype file takes
+`force_team_spawns = true` in `[options]`. Supply both red and blue CTF-compatible
+starts in each active BSP. Without both, native starts apply. CTF already
+uses team starts. This option is off by default.
+
+The dedicated Gametypes form and `/api/gametypes` expose the following
+`[slayer]` rules. Rotation overrides use the same keys after `+`.
+They configure native host variants, not Spark sidecar settings.
+
+- `base = "infection"` requires teams. Set `infection_initial_zombies` (1–16,
+  default 1, leaves a survivor), `infection_zombie_speed` (100–200%, default 150),
+  `infection_skull_damage` (100–250%, default 200), `infection_respawn_time`
+  (1–30 seconds, default 5), `infection_countdown` (0–30 seconds, default 10)
+  and `infection_zombie_shields` (default true).
+- `base = "gun_game"` requires free-for-all. Set `gun_game_order` to
+  `"strongest_first"` (default), `"weakest_first"` or `"random"` and
+  `gun_game_melee_demotes` (default true).
+
 ## Island Warfare Conquest
 
 Win64 2fececc3 exposes optional input mode.conquest_locks.v1 through

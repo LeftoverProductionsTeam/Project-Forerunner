@@ -251,6 +251,15 @@ SCHEMA = [
     _field("options", "primary_weapon", "choice", "A custom loadout's first weapon", choices=LOADOUT_WEAPONS),
     _field("options", "secondary_weapon", "choice", "A custom loadout's second weapon", choices=LOADOUT_WEAPONS),
     _field("options", "no_map_weapons", "boolean", "No weapons lie on the map"),
+    _field("options", "force_team_spawns", "boolean", "Use team CTF starts when both sides have starts in this region"),
+    _field("slayer", "infection_initial_zombies", "integer", "Infection starting zombies, leaving at least one survivor", engine="slayer", low=1, high=16),
+    _field("slayer", "infection_zombie_speed", "integer", "Infection zombie speed in percent", engine="slayer", low=100, high=200),
+    _field("slayer", "infection_skull_damage", "integer", "Infection skull damage in percent", engine="slayer", low=100, high=250),
+    _field("slayer", "infection_respawn_time", "integer", "Infection zombie respawn delay in seconds", engine="slayer", low=1, high=30),
+    _field("slayer", "infection_countdown", "integer", "Seconds before Infection selects the first zombies", engine="slayer", low=0, high=30),
+    _field("slayer", "infection_zombie_shields", "boolean", "Infection zombies have shields", engine="slayer"),
+    _field("slayer", "gun_game_order", "choice", "Gun Game weapon progression", engine="slayer", choices=["strongest_first", "weakest_first", "random"]),
+    _field("slayer", "gun_game_melee_demotes", "boolean", "Gun Game melee kills set the victim back one weapon", engine="slayer"),
     _field("options", "team_vehicles", "choice", "Each team's vehicles: the vehicle set's (gametype), every one the "
            "map places (pc), or the counts below (custom)", choices=["gametype", "pc", "custom"]),
     _field("options", "warthogs", "integer", "Warthogs of each team, with team_vehicles custom", low=0, high=4),
@@ -708,7 +717,22 @@ def validate_gametype(text):
     engine = BUILTINS[base][0]
     if engine_table and engine_table != engine:
         raise GametypeError(0, f"[{engine_table}] is not its base's game engine ({engine})")
+    error = mode_rule_error(base, rules)
+    if error:
+        raise GametypeError(0, error)
     return base, name, rules
+
+
+def mode_rule_error(base, rules):
+    engine, teams, _ = BUILTINS[base]
+    teams = engine == "ctf" or bool(rules.get("teams", teams))
+    for key in rules:
+        if (key.startswith("infection_") or base == "infection") and (base != "infection" or not teams):
+            return f"{key} requires Infection with teams enabled"
+        if (key.startswith("gun_game_") or base == "gun_game") and (base != "gun_game" or teams):
+            return f"{key} requires Gun Game with teams disabled"
+    if rules.get("force_team_spawns") and not teams:
+        return "force_team_spawns requires a team game"
 
 
 def gametype_file_name_valid(name):
@@ -1088,6 +1112,7 @@ class Sim:
             return entry
         entry["level"] = found[0] if kind != "path" else map_text
         gametype = GAMETYPE_ALIASES.get(entry["gametype"], entry["gametype"])
+        file_rules = {}
         if gametype in BUILTINS:
             base, variant = gametype, BUILTINS[gametype][2]
         elif gametype.startswith("file="):
@@ -1095,7 +1120,7 @@ class Sim:
             return entry
         elif gametype in self.gametype_files:
             try:
-                base, variant, _ = validate_gametype(self.gametype_files[gametype])
+                base, variant, file_rules = validate_gametype(self.gametype_files[gametype])
             except GametypeError as failure:
                 entry["rejected"] = f"gametypes/{gametype}.toml" + (f" line {failure.line}" if failure.line else "") + \
                     f": {failure.message}"
@@ -1111,8 +1136,9 @@ class Sim:
             if field["engine"] not in ("all", engine):
                 entry["rejected"] = f"{key} is a {field['table']} gametype's rule, and this one is {engine}"
                 return entry
-            if key == "teams":
-                entry["teams"] = bool(value)
+        merged = {**file_rules, **entry["rules"]}
+        entry["teams"] = engine == "ctf" or bool(merged.get("teams", teams))
+        entry["rejected"] = mode_rule_error(base, merged)
         return entry
 
     def parse_rotation(self, text):

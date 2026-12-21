@@ -299,6 +299,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert camera["requires"] not in indexed("map_requirements")
     assert catalog["custom_mode"]["requires"] == "mode.identity.v1"
     assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]
+    assert "+force_team_spawns=true" in catalog["custom_mode"]["team_spawns"]
+    assert "/api/gametypes" in catalog["custom_mode"]["server_rules"]
     functions = indexed("map_functions")
     assert "forge_place" not in functions
     assert functions["vehicle_hover"]["parameters"] == ["vehicle", "boolean"]

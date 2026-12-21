@@ -821,7 +821,25 @@ def test_a_session_ends_after_it_is_idle():
     assert not session.valid(session.created + 12 * 3600 + 1)
 
 
-def test_rotation_grammar():
+def test_mode_rules_on_dedicated_hosts():
+    sim = rotation_sim()
+
+    def entry(rules):
+        return sim.parse_entry("bloodgulch:" + rules)
+
+    assert entry("team_king+force_team_spawns=true")["rules"]["force_team_spawns"] == 1
+    assert not entry("king+force_team_spawns=true+teams=true")["rejected"]
+    assert "team game" in entry("king+force_team_spawns=true")["rejected"]
+    assert "Infection" in entry("slayer+infection_countdown=0")["rejected"]
+    assert "Gun Game" in entry("infection+gun_game_order=random")["rejected"]
+    assert entry("gun_game+gun_game_order=random")["rules"]["gun_game_order"] == 2
+    sim.gametype_files["outbreak"] = 'base = "infection"\n[slayer]\ninfection_initial_zombies = 4\ninfection_countdown = 0'
+    assert not entry("outbreak+infection_zombie_speed=175")["rejected"]
+    assert "Infection" in entry("outbreak+teams=false")["rejected"]
+    assert "Gun Game" in entry("gun_game+teams=true")["rejected"]
+
+
+def rotation_sim():
     class Options:
         seed = 1
         port = 0
@@ -831,7 +849,11 @@ def test_rotation_grammar():
         log_addresses = False
         verbose = False
 
-    sim = server_sim.Sim(Options())
+    return server_sim.Sim(Options())
+
+
+def test_rotation_grammar():
+    sim = rotation_sim()
     assert sim.parse_entry("bloodgulch")["gametype"] == "slayer"
     assert sim.parse_entry("BloodGulch:CTF")["map"] == "bloodgulch"
     assert sim.parse_entry("levels\\test\\bloodgulch\\bloodgulch:ctf")["rejected"] is None

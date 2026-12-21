@@ -19,6 +19,7 @@ CASES = [
     "rotation-cut-entry",
     "resolve-version",
     "resolve-case",
+    "mode-rules",
     "riding-rule",
     "riding-coop-entry",
 ]
