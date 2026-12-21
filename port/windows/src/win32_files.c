@@ -13,6 +13,8 @@ turn into Xbox error codes.
 #include <fcntl.h>
 #include <io.h>
 #include <stdint.h>
+#include <limits.h>
+#include <wchar.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -121,12 +123,64 @@ failed:
 	return -1;
 }
 
+static int write_and_flush(HANDLE file, const void *buffer, posix_ulong size)
+{
+	DWORD done = 0, count;
+	int written;
+
+	while (done < size)
+	{
+		if (!WriteFile(file, (const char *)buffer + done, size - done, &count, NULL) || !count)
+		{
+			CloseHandle(file);
+			return 0;
+		}
+		done += count;
+	}
+	written = FlushFileBuffers(file) != 0;
+	return CloseHandle(file) && written;
+}
+
+/* Config paths follow SDL's UTF-8 convention, unlike narrow game paths.
+ * Only a missing file permits first-run initialization. */
+int posix_config_size(const char *path, posix_ulong *size)
+{
+	WCHAR name[1024];
+	WIN32_FILE_ATTRIBUTE_DATA info;
+	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name, 1024))
+		return -1;
+	if (!GetFileAttributesExW(name, GetFileExInfoStandard, &info))
+		return GetLastError() == ERROR_FILE_NOT_FOUND ? 0 : -1;
+	if ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || info.nFileSizeHigh || info.nFileSizeLow > INT_MAX)
+		return -1;
+	*size = info.nFileSizeLow;
+	return 1;
+}
+
+int posix_config_publish(const char *path, const char *text, posix_ulong size, int create_only)
+{
+	WCHAR name[1024], temporary[1100];
+	HANDLE file;
+	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name, 1024))
+		return 0;
+	/* Never truncate another process's pending write or a leftover .new. */
+	if (swprintf(temporary, 1100, L"%ls.new.%lu.%llu", name, GetCurrentProcessId(), GetTickCount64()) < 0)
+		return 0;
+	file = CreateFileW(temporary, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	if (write_and_flush(file, text, size) &&
+		MoveFileExW(temporary, name, MOVEFILE_WRITE_THROUGH | (create_only ? 0 : MOVEFILE_REPLACE_EXISTING)))
+		return 1;
+	DeleteFileW(temporary);
+	return 0;
+}
+
 int posix_gear_replace(const char *path, const void *buffer, posix_ulong size)
 {
 	char temporary[1100];
 	HANDLE file;
 	LARGE_INTEGER zero;
-	DWORD done = 0, count;
 	int written;
 
 	if (snprintf(temporary, sizeof(temporary), "%s.new", path) >= (int)sizeof(temporary))
@@ -138,14 +192,7 @@ int posix_gear_replace(const char *path, const void *buffer, posix_ulong size)
 	zero.QuadPart = 0;
 	if (!gear_file_regular(file) || !SetFilePointerEx(file, zero, NULL, FILE_BEGIN) || !SetEndOfFile(file))
 		goto failed;
-	while (done < size)
-	{
-		if (!WriteFile(file, (const char *)buffer + done, size - done, &count, NULL) || !count)
-			goto failed;
-		done += count;
-	}
-	written = FlushFileBuffers(file) != 0;
-	written = CloseHandle(file) && written;
+	written = write_and_flush(file, buffer, size);
 	/* Reuse the native settings/key replacement policy, with explicit flush
 	 * and write-through. No in-place overwrite or delete-then-rename fallback. */
 	return written && MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);

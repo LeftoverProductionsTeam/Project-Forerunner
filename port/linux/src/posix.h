@@ -49,6 +49,12 @@ struct posix_file_information
 int posix_stat(const char *path, struct posix_file_information *information);
 int posix_fstat(int descriptor, struct posix_file_information *information);
 
+#ifdef _WIN32
+/* UTF-8 settings path. Size query returns 1 on success, 0 if missing, -1 on error. */
+int posix_config_size(const char *path, posix_ulong *size);
+int posix_config_publish(const char *path, const char *text, posix_ulong size, int create_only);
+#endif
+
 /* Whole-record I/O for private gear and profile files. Hold a separate,
  * stable lock file across validation and replacement. A read returns 1 for
  * a whole regular file, 0 if absent, and -1 on error. A write returns 1

@@ -4159,14 +4159,43 @@ static char *config_read_file(const char *path, size_t *size)
 #endif
 }
 
-/* config.toml written whole or not at all: the text goes to config.toml.new
-beside it, is flushed to the disk, and is then renamed over the old file in
-one step (rename; MoveFileExW with MOVEFILE_REPLACE_EXISTING on Windows,
-SDL_RenamePath), so a crash or power loss mid-write leaves the old settings
-and not a cut-off file. One small file and one flush a write: cheap enough
-for a setting changed in a menu or a counter kept in the file */
-static int config_write_file(const char *path, const char *text)
+/* A missing settings file can be initialized. An unreadable file cannot.
+ * Leave config_file_read and binary consumers on the ordinary SDL path. */
+static char *config_read_settings(const char *path, size_t *size)
 {
+#ifdef _WIN32
+	posix_ulong expected = 0;
+	int state = posix_config_size(path, &expected);
+	char *text = state == 1 ? config_read_file(path, size) : NULL;
+	if (!state)
+	{
+		*size = 0;
+		return NULL;
+	}
+	if (!text || *size != expected || memchr(text, 0, *size))
+	{
+		free(text);
+		*size = (size_t)-1;
+		platform_log("settings: cannot safely read %s. Check file access and UTF-8 text. File left unchanged.", path);
+		return NULL;
+	}
+	return text;
+#else
+	return config_read_file(path, size);
+#endif
+}
+
+/* Flush a complete file before replacement. Windows uses a private
+ * temporary and publishes first-run defaults only if still absent. */
+static int config_write_file(const char *path, const char *text, int create_only)
+{
+#if defined(_WIN32) && !defined(CONFIG_CONSOLE_FILES) && !defined(HALO_CONSOLE)
+	int written = posix_config_publish(path, text, (posix_ulong)strlen(text), create_only);
+	if (written && config_server_mode)
+		posix_server_private_file(path);
+	return written;
+#else
+	(void)create_only;
 	char temporary[1100];
 	size_t length = strlen(text);
 	int written;
@@ -4242,6 +4271,7 @@ static int config_write_file(const char *path, const char *text)
 		posix_server_private_file(path);
 #endif
 	return written;
+#endif
 #endif
 }
 
@@ -6695,7 +6725,7 @@ static void config_load(void)
 		config_argument("--spark-authoring", NULL, 0) || config_probe_mode;
 #endif
 #endif
-	text = config_read_file(path, &size);
+	text = config_read_settings(path, &size);
 	if (text)
 	{
 		char *joined = config_join_sections(text);
@@ -6727,7 +6757,7 @@ static void config_load(void)
 
 			if (joined && !skipped && !config_answer_only)
 			{
-				if (config_write_file(path, text))
+				if (config_write_file(path, text, 0))
 					platform_log("settings: joined the sections %s had twice", path);
 				else
 					platform_log("settings: cannot write %s", path);
@@ -6836,7 +6866,7 @@ static void config_load(void)
 			}
 			/* (nothing written by a run that only answers its command line) */
 			else if (!config_answer_only && (completed || updated) &&
-				!config_write_file(path, completed ? completed : text))
+				!config_write_file(path, completed ? completed : text, 0))
 			{
 				platform_log("settings: cannot write %s", path);
 			}
@@ -6850,11 +6880,11 @@ static void config_load(void)
 		toml_free(result);
 		free(text);
 	}
-	else if (!config_answer_only)
+	else if (!config_answer_only && size != (size_t)-1)
 	{
 		char *defaults = config_default_text();
 
-		if (defaults && config_write_file(path, defaults))
+		if (defaults && config_write_file(path, defaults, 1))
 			platform_log("settings: wrote the defaults to %s", path);
 		else
 			platform_log("settings: cannot write %s; using the defaults", path);
@@ -7136,9 +7166,9 @@ int config_write(const char *name, const char *value)
 	}
 	}
 	config_path(path, sizeof(path));
-	text = config_read_file(path, &size);
-	changed = config_text_with_line(text ? text : "", name, line_text);
-	succeeded = changed && config_write_file(path, changed);
+	text = config_read_settings(path, &size);
+	changed = size == (size_t)-1 ? NULL : config_text_with_line(text ? text : "", name, line_text);
+	succeeded = changed && config_write_file(path, changed, text == NULL);
 	config_change_count++;
 	pthread_mutex_unlock(&config_lock);
 	free(changed);
@@ -7233,7 +7263,7 @@ void config_new_defaults_answer(int use_new)
 		char *text;
 
 		config_path(path, sizeof(path));
-		text = config_read_file(path, &size);
+		text = config_read_settings(path, &size);
 		if (text)
 		{
 			toml_result_t result = toml_parse(text, (int)size);
@@ -7258,7 +7288,7 @@ void config_new_defaults_answer(int use_new)
 					}
 				}
 			}
-			if (changed && !config_write_file(path, changed))
+			if (changed && !config_write_file(path, changed, 0))
 				platform_log("settings: cannot write %s", path);
 			free(changed);
 			free(text);
@@ -7450,7 +7480,7 @@ static void config_follow_file(void)
 	modified = info.modification_seconds;
 	modified_nanoseconds = info.modification_nanoseconds;
 	modified_size = info.size_low;
-	text = config_read_file(path, &size);
+	text = config_read_settings(path, &size);
 	if (!text)
 		return;
 	result = toml_parse(text, (int)size);
@@ -7537,7 +7567,7 @@ int config_reload(const char *prefix)
 
 	config_ensure_loaded();
 	config_path(path, sizeof(path));
-	text = config_read_file(path, &size);
+	text = config_read_settings(path, &size);
 	if (!text)
 		return 0;
 	result = toml_parse(text, (int)size);
@@ -7758,11 +7788,13 @@ int config_reset(const char *name)
 	version's default again) */
 	snprintf(line_text, sizeof(line_text), "# %s = %s\n", dot + 1, config_settings[index].default_value);
 	config_path(path, sizeof(path));
-	text = config_read_file(path, &size);
-	if (text && config_text_has_key(text, name, 0))
+	text = config_read_settings(path, &size);
+	if (size == (size_t)-1)
+		succeeded = 0;
+	else if (text && config_text_has_key(text, name, 0))
 	{
 		changed = config_text_with_line(text, name, line_text);
-		succeeded = changed && config_write_file(path, changed);
+		succeeded = changed && config_write_file(path, changed, 0);
 	}
 	config_change_count++;
 	pthread_mutex_unlock(&config_lock);

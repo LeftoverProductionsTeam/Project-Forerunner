@@ -47,16 +47,29 @@ static void config_path(char *path, size_t size)
 	snprintf(path, size, "config.toml");
 }
 
-static char *config_read_file(const char *path, size_t *size)
+static int read_failed, file_appeared;
+static char *config_read_settings(const char *path, size_t *size)
 {
 	(void)path;
+	if (read_failed)
+	{
+		*size = (size_t)-1;
+		return NULL;
+	}
+	if (file_appeared)
+	{
+		*size = 0;
+		return NULL;
+	}
 	*size = file_text ? strlen(file_text) : 0;
 	return file_text ? strdup(file_text) : NULL;
 }
 
-static int config_write_file(const char *path, const char *text)
+static int config_write_file(const char *path, const char *text, int create_only)
 {
 	(void)path;
+	if (create_only && file_text)
+		return 0;
 	free(file_text);
 	file_text = strdup(text);
 	file_writes++;
@@ -103,6 +116,22 @@ int main(int argc, char **argv)
 	config_values[1].string = strdup("bloodgulch");
 	/* a rotation as long as one may be, with quotes, backslashes and control
 	characters escaped */
+	CASE("preserve-settings")
+	{
+		file_text = strdup("# original settings\n");
+		read_failed = 1;
+		CHECK(!config_write("display.vsync", "false"), "reported saving an unreadable file");
+		CHECK(!file_writes && !strcmp(file_text, "# original settings\n"), "lost unreadable settings");
+		read_failed = 0;
+		file_appeared = 1;
+		CHECK(!config_write("display.vsync", "true"), "overwrote a file created by another writer");
+		CHECK(!file_writes && !strcmp(file_text, "# original settings\n"), "lost newly created settings");
+		file_appeared = 0;
+		CHECK(config_write("display.vsync", "false"), "failed to retry after access returned");
+		CHECK(file_writes == 1 && strstr(file_text, "# original settings\n"), "lost original contents on retry");
+		free(file_text);
+		return 0;
+	}
 	CASE("long-string")
 	{
 		char *end;

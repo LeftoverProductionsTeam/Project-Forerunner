@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["desktop-video", "lookup", "long-string", "all-escaped", "too-long", "answer-only"]
+CASES = ["preserve-settings", "desktop-video", "lookup", "long-string", "all-escaped", "too-long", "answer-only"]
 # (port, this fork: config_write finds a commented-out line too, config_line_commented_key and
 # config_text_has_key, and config_setting_index caches positive matches; its line goes in by ChupathingyCE's
 # config_text_with_line, the fork's line of a value of any length made first)
