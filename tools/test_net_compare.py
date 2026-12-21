@@ -487,6 +487,48 @@ def idle_pc(tmp_path, monkeypatch):
     return tmp_path / "Spark-Forerunner-intensive-v1.lock"
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared admission")
+@pytest.mark.parametrize("fail", [False, True])
+def test_latest_owns_one_slot_through_install(idle_pc, monkeypatch, fail):
+    import subprocess
+    from contextlib import nullcontext
+    import forerunner_build as build
+    import forerunner_playtest as playtest
+    root = idle_pc.parent
+    (root / "Latest").mkdir()
+    monkeypatch.setattr(playtest, "require_idle_playtest", lambda directory: None)
+    monkeypatch.setattr(playtest, "update_source", lambda folder: ("c" * 40, "snapshot"))
+    monkeypatch.setattr(build, "scratch_admission", lambda *args: nullcontext())
+    phases = []
+
+    def compile_game(*args, **kwargs):
+        assert idle_pc.exists() and not net_compare._session.graphics
+        phases.append("build")
+        return subprocess.CompletedProcess([], 0)
+
+    def verify(folder, *, source):
+        assert idle_pc.exists() and source == ("c" * 40, "snapshot")
+        with net_compare.qa_batch(folder, "update smoke") as watch:
+            assert watch.graphics
+            phases.append("verify")
+            if fail:
+                raise OSError("smoke refused")
+        assert idle_pc.exists()
+        phases.append("install")
+
+    monkeypatch.setattr(net_compare, "run_owned", compile_game)
+    monkeypatch.setattr(playtest, "verify_and_install_windows64", verify)
+    if fail:
+        with pytest.raises(OSError, match="smoke refused"):
+            playtest.update_windows64(root, sys.executable)
+    else:
+        playtest.update_windows64(root, sys.executable)
+    assert phases == (["build", "verify"] if fail else ["build", "verify", "install"])
+    assert not idle_pc.exists()
+    with net_compare.qa_batch(root, "build"):
+        assert idle_pc.exists()
+
+
 def windows_fake_game(tmp_path):
     pids = tmp_path / "pids"
     game = tmp_path / "game" / "halo.py"

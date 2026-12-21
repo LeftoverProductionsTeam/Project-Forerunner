@@ -390,7 +390,28 @@ def check_installed(root):
                 nativeFeatures=capabilities["native_features"], pairs=records)
 
 
-def verify_and_install_windows64(root):
+def update_source(root):
+    from forerunner_build import git
+    revision = git(root, "rev-parse", "HEAD").decode("ascii").strip()
+    changes = git(root, "diff", "--no-ext-diff", "--no-textconv", "--binary", revision,
+                  "--", "port", "source", "tools", "configure.py")
+    return revision, hashlib.sha256(changes).hexdigest()
+
+
+def update_windows64(root, ninja):
+    """One lease, with the existing CPU build and GPU smoke guards kept separate."""
+    from forerunner_build import executable_path, incremental_build, latest_update_lease
+    source = update_source(root)
+    with latest_update_lease():
+        require_idle_playtest(playtest_directory(root))
+        if update_source(root) != source:
+            raise ValueError("Source changed while waiting for Latest. Restart the update.")
+        if incremental_build("windows64", executable_path(ninja, "ninja"), min(os.cpu_count() or 1, 4)):
+            raise RuntimeError("Windows64 compilation failed. Latest was not changed.")
+        verify_and_install_windows64(root, source=source)
+
+
+def verify_and_install_windows64(root, *, source=None):
     """Smoke the exact executable against the installed maps before promotion."""
     from mcc_native_smoke import run_smoke
     from net_compare import qa_batch
@@ -427,12 +448,19 @@ def verify_and_install_windows64(root):
                 for suffix in (".map", ".spark-mode.json"):
                     relative = Path("mcc_maps") / (name + suffix)
                     sources.append((current / relative, data / relative))
-            for source, target in sources:
-                if not source.is_file() or linked_path(source):
-                    raise ValueError(f"Missing or linked smoke input: {source}")
-                shutil.copyfile(source, target)
+            for artifact, target in sources:
+                if not artifact.is_file() or linked_path(artifact):
+                    raise ValueError(f"Missing or linked smoke input: {artifact}")
+                shutil.copyfile(artifact, target)
 
             pins = {"halo.exe": file_checksum(stage / "halo.exe")}
+            if source is not None:
+                from spark_runtime import discover
+                commit = discover(stage / "halo.exe")["build"].get("commit", "")
+                if (not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{8,40}", commit)
+                        or not source[0].startswith(commit) or update_source(root) != source):
+                    raise ValueError("Staged runtime and source revision differ. Rebuild before installing.")
+                print(f"Latest candidate {commit} SHA-256 {pins['halo.exe']}", flush=True)
             if provider_pin:
                 pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
                 if pins["remix.dll"].lower() != provider_pin:
@@ -458,6 +486,8 @@ def verify_and_install_windows64(root):
             if installed_acceptance_maps(current) != maps or validate_installed_pairs(
                     stage / "halo.exe", current, maps) != tested:
                 raise ValueError("Installed Spark content changed during testing. Update cancelled.")
+        if source is not None and update_source(root) != source:
+            raise ValueError("Source changed during validation. Latest was not changed.")
         promote(root, stage, pins)
 
 
@@ -920,6 +950,8 @@ def main():
     parser.add_argument("--check-installed", action="store_true",
                         help="report Latest runtime, executable parity and native acceptance-map identities")
     parser.add_argument("--installed", action="store_true", help="use Latest for a private --spark-map export")
+    parser.add_argument("--update-windows64", type=Path, metavar="NINJA",
+                        help="build, verify and install Windows64 under one shared QA reservation")
     parser.add_argument("--verify-windows64", action="store_true",
                         help="smoke the incremental Windows64 build on the installed maps and install it")
     parser.add_argument("--renderer", choices=("gl", "vulkan", "d3d11"), help="private Spark renderer")
@@ -938,6 +970,11 @@ def main():
     if (args.renderer or args.check_lighting) and not (args.spark_map or args.private_extraction):
         parser.error("--renderer and --check-lighting require --spark-map or --private-extraction")
     try:
+        if args.update_windows64:
+            if os.name != "nt" or any(v for k, v in vars(args).items() if k != "update_windows64"):
+                parser.error("--update-windows64 takes only the Windows Ninja path")
+            update_windows64(ROOT, args.update_windows64)
+            return
         if args.check_installed:
             print(json.dumps(check_installed(ROOT), indent=2))
             return
@@ -967,7 +1004,7 @@ def main():
                 production_megaworld=args.production_megaworld)
     except subprocess.TimeoutExpired as error:
         parser.exit(2, f"Playtest check timed out after {error.timeout} seconds. Check the selected runtime and map.\n")
-    except (ValueError, OSError, RuntimeError) as error:
+    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"forerunner_playtest: {error}\n")
 
 

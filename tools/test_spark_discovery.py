@@ -612,7 +612,8 @@ def test_native_pair_admission_refuses_partial_or_wrong_family(tmp_path, monkeyp
         p.validate_installed_pairs(exe, tmp_path, [name])
 
 
-@pytest.mark.parametrize("change", ["mode", "map", "selection", "none", "provider", "wrong_provider"])
+@pytest.mark.parametrize("change", ["mode", "map", "selection", "none", "provider", "wrong_provider",
+                                    "revision", "edits", "stale", "pinned"])
 def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     from contextlib import nullcontext
     import forerunner_playtest as p
@@ -647,8 +648,20 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
         for suffix in (".map", ".spark-mode.json"):
             (folder / (name + suffix)).write_bytes(name.encode())
 
+    import spark_runtime
+    source = ("a" * 40, "initial")
+    current_source = [source]
+    monkeypatch.setattr(p, "update_source", lambda root: current_source[0])
+    monkeypatch.setattr(spark_runtime, "discover", lambda exe: {
+        "build": {"commit": ("b" if change == "stale" else "a") * 8}})
+
     def smoke(args):
         assert args.maps == names
+        assert change != "stale"
+        if change == "revision":
+            current_source[0] = ("b" * 40, "initial")
+        if change == "edits":
+            current_source[0] = (source[0], "modified")
         if change in ("map", "mode"):
             suffix = ".map" if change == "map" else ".spark-mode.json"
             (folder / (names[0] + suffix)).write_bytes(b"new export")
@@ -667,10 +680,14 @@ def test_update_binds_smoke_to_installed_content(tmp_path, monkeypatch, change):
     monkeypatch.setattr(p.subprocess, "run", admit)
     monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
     monkeypatch.setattr(p, "promote", lambda *args: promotions.append(args))
-    if change in ("none", "provider"):
-        p.verify_and_install_windows64(tmp_path)
+    if change in ("none", "provider", "pinned"):
+        p.verify_and_install_windows64(tmp_path, source=source if change == "pinned" else None)
         assert len(promotions) == 1
         assert set(promotions[0][2]) == ({"halo.exe", *p.OPENREMIX_FILES} if change == "provider" else {"halo.exe"})
+    elif change in ("stale", "revision", "edits"):
+        with pytest.raises(ValueError, match="source revision differ|Source changed"):
+            p.verify_and_install_windows64(tmp_path, source=source)
+        assert not promotions
     elif change == "wrong_provider":
         with pytest.raises(ValueError, match="Staged OpenRemix"):
             p.verify_and_install_windows64(tmp_path)

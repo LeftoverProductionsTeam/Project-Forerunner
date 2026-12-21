@@ -15,6 +15,7 @@ Use --export-only to inspect the exact source snapshot without compiling.
 import argparse
 import ctypes
 import time
+import threading
 import hashlib
 import json
 import os
@@ -124,9 +125,30 @@ def scratch_admission(root, reserve):
                     pass
 
 
+_latest = threading.local()
+
+
+@contextmanager
+def latest_update_lease():
+    """Keep the shared slot between the updater's sequential resource watches."""
+    if getattr(_latest, "owner", False):
+        raise OSError("A Latest update is already active")
+    with intensive_lease("build"):
+        _latest.owner = True
+        try:
+            yield
+        finally:
+            del _latest.owner
+
+
 @contextmanager
 def intensive_lease(operation):
     """One Windows user, both projects. Never recover a foreign/stale lock."""
+    # Only this thread's two updater phases can reuse the open Windows
+    # handle. Other jobs and child processes must acquire their own lease.
+    if operation in ("build", "update smoke") and getattr(_latest, "owner", False):
+        yield
+        return
     folder = Path(os.environ["LOCALAPPDATA"])
     if not folder.is_absolute() or linked_path(folder):
         raise OSError("Unsafe QA lock directory")
