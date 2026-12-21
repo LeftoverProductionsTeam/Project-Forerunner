@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 1c90529523. Both executable names report 1c905295.
+Windows x64 fdff6ff3bf. Both executable names report fdff6ff3.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `9c53c3a3b3855716f5f3aae8363b1ce44290033b7a062e17c9f994abd14fcda4` |
+| forerunner.exe and halo.exe | `d553347ca3ef47d944a537a8a7cf2b6d4dc3781817a8812184dba256ace9105b` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,39 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Vulkan allocation recovery (fdff6ff3bf)
+
+Pinned bgfx 4608478e1196, Forerunner patch 0021. The isolated C++ test
+ran the applied allocator with simulated driver failures. A compatible
+retired second-type block previously went unused after two failed requests.
+It now satisfies the request after one driver call. Also exercised cache
+hit, eviction of retired blocks and one retry, exhausted retry, empty cache,
+device loss, and the existing out-of-order texture retirement test. No
+intentional system memory exhaustion. No cache or buffer limit change.
+
+MegaWorld c0837526, local Slayer, bot input 7, fresh application caches
+in each run, driver cache unchanged. Radeon 1002:164e Vulkan 26.3.1,
+1280x720 windowed, 60 FPS cap. A is installed 1c90529523 and B is the
+private incremental build with patch 0021, SHA-256
+`6294a3b27f6bb904e2ea5d3ce5ba01d1c98a19c29b10d13337b3dfc0c352c2cb`.
+Entry maximum includes the first map interval through five seconds.
+Other frame metrics cover seconds [5,25). RSS is sampled peak working set.
+
+| Run | Entry max ms | FPS | 1% low | P95 ms | P99 ms | Max ms | RSS MiB | Last tick |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| A | 119.381 | 59.945 | 53.346 | 16.670 | 16.682 | 35.121 | 1611.0 | 870 |
+| B | 191.603 | 59.950 | 54.680 | 16.671 | 16.689 | 33.498 | 1651.1 | 900 |
+| B | 80.710 | 59.852 | 47.056 | 16.671 | 16.688 | 46.506 | 1440.4 | 900 |
+| A | 79.771 | 60.000 | 59.679 | 16.670 | 16.676 | 17.011 | 1432.1 | 900 |
+
+All exited normally. Upload bursts varied, including 70 driver allocations
+of 82.71 MiB in 61.7 ms on the first B run. No consistent speedup or
+resolution of entry hitches. Desktop VRAM counters do not isolate the
+integrated GPU. Installed checks advanced both approved maps.
+
 ## Same-round Survival account credit (1c90529523)
+
+Test binary SHA-256 was `9c53c3a3b3855716f5f3aae8363b1ce44290033b7a062e17c9f994abd14fcda4`.
 
 On 5315312ada a third private dedicated forest run disconnected the player
 holding four points and four kills at tick 600. Both peers still saw four
