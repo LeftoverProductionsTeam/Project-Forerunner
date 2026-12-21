@@ -26,6 +26,7 @@ def test_spark_hmv_round_trip(tmp_path, campaign):
     exe = build('forge_editor', (
         ('forge_files.h', read('port/linux/game/forge_files.h')),
         ('forge_files.c', read('port/linux/game/forge_files.c')),
+        ('pose.inc', '\n'.join(function(source, f) for f in ('forge_layout_axes', 'forge_layout_angles', 'forge_live_changed', 'forge_hmv_object_record'))),
         ('version.inc', source[source.index('struct forge_slot_version'):source.index('#endif', source.index('struct forge_slot_version'))]),
         ('search.inc', '\n'.join(function(source, f) for f in ('forge_search_character', 'forge_search_matches',
                                                   'cheats_forge_catalog_search', 'cheats_forge_grid', 'forge_catalog_snap'))),
@@ -58,10 +59,13 @@ if (campaign && process.argv[2] === 'write') {
   assert.deepEqual(moved.subarray(offset+12),observed.subarray(offset+12))
   writeFileSync('editor.hmv',moved)
 } else if (process.argv[2] === 'write') {
-  const first = load(emptyHmv(map)).append('eqip','powerups\\over shield',[8,16,0],[0,0,0])
-  const both = load(first).duplicate(0,[9,16,0],[Math.PI/4,0,0])
+  const first = load(emptyHmv(map)).append('eqip','powerups\\over shield',[8,16,0],[1.25,Math.PI/2-.02,1.4])
+  const both = load(first).duplicate(0,[9,16,0],[Math.PI/4,-Math.PI/2+.015,-2.1])
   const props = {team:-1,respawnSeconds:30,placeAtStart:true}
-  const fixed = load(both).writeProperties(0,{...props,physics:'fixed'})
+  const timed = load(both).writeProperties(0,{...props,physics:'fixed'})
+  writeFileSync('timed.hmv',timed)
+  props.respawnSeconds = 0
+  const fixed = load(timed).writeProperties(0,{...props,physics:'fixed'})
   writeFileSync('editor.hmv',load(fixed).writeProperties(1,{...props,physics:'phased'}))
 } else {
   assert.deepEqual(load(readFileSync('returned.hmv')).objectRecords,load(readFileSync('editor.hmv')).objectRecords)

@@ -174,6 +174,7 @@ static short forge_fixed_count;
 static boolean forge_remote_physics_active;
 static void forge_live_update(void);
 static unsigned int forge_live_revision;
+static unsigned int forge_live_edit_revision;
 static unsigned int forge_live_last_request;
 static boolean forge_live_has_request;
 static long forge_live_handle = NONE;
@@ -1899,6 +1900,47 @@ static boolean forge_sidecar_slot(char const **base, char reference[144], char p
 	return snprintf(path, 1100, "%s/forge-%s.txt", folder, *base) < 1100 && posix_mcc_share_path_safe(path);
 }
 
+/* HMV and OpenCE-Forge share a facing convention. Campaign Live Link
+ * must decode the same axes as Forge when checking a position-only edit. */
+static void forge_layout_axes(real_euler_angles3d const *angles, real_vector3d *forward, real_vector3d *up)
+{
+	real cy = cosine(angles->yaw), sy = sine(angles->yaw);
+	real cp = cosine(angles->pitch), sp = sine(angles->pitch);
+	real cr = cosine(angles->roll), sr = sine(angles->roll);
+	forward->i = cy * cp;
+	forward->j = sy * cp;
+	forward->k = sp;
+	up->i = -cy * sp * cr + sy * sr;
+	up->j = -sy * sp * cr - cy * sr;
+	up->k = cp * cr;
+}
+
+static void forge_layout_angles(real_vector3d const *forward, real_vector3d const *up, real_euler_angles3d *angles)
+{
+	real pitch, yaw, roll, cp, sp, cy, sy;
+	/* A nearly vertical forward vector still carries yaw, even when its
+	 * Z component rounds to one. Only collapse roll at an actual pole. */
+	real horizontal = square_root(forward->i * forward->i + forward->j * forward->j);
+	pitch = arctangent(forward->k, horizontal);
+	cp = cosine(pitch); sp = sine(pitch);
+	if (horizontal == 0.f)
+	{
+		real sign = forward->k > 0.f ? -1.f : 1.f;
+		yaw = arctangent(sign * up->j, sign * up->i);
+		roll = 0.f;
+	}
+	else
+	{
+		yaw = arctangent(forward->j, forward->i);
+		cy = cosine(yaw); sy = sine(yaw);
+		roll = arctangent(sy * up->i - cy * up->j,
+			-cy * sp * up->i - sy * sp * up->j + cp * up->k);
+	}
+	angles->yaw = yaw;
+	angles->pitch = pitch;
+	angles->roll = roll;
+}
+
 static boolean forge_layout_placement(unsigned long group, char const *path, real_point3d const *position,
 	real_euler_angles3d const *angles, short team, boolean hmv, struct object_placement_data *placement)
 {
@@ -1924,18 +1966,7 @@ static boolean forge_layout_placement(unsigned long group, char const *path, rea
 	object_placement_data_new(placement, definition, NONE);
 	placement->position = *position;
 	placement->owner_team_index = team;
-	/* OpenCE-Forge and Chupathingy layouts use the same facing convention. */
-	{
-		real cy = cosine(angles->yaw), sy = sine(angles->yaw);
-		real cp = cosine(angles->pitch), sp = sine(angles->pitch);
-		real cr = cosine(angles->roll), sr = sine(angles->roll);
-		placement->forward.i = cy * cp;
-		placement->forward.j = sy * cp;
-		placement->forward.k = sp;
-		placement->up.i = -cy * sp * cr + sy * sr;
-		placement->up.j = -sy * sp * cr - cy * sr;
-		placement->up.k = cp * cr;
-	}
+	forge_layout_axes(angles, &placement->forward, &placement->up);
 	return valid_real_vector3d_axes2(&placement->forward, &placement->up);
 }
 
@@ -2030,7 +2061,6 @@ static boolean forge_layout_pose(long handle, struct object_datum const *object,
 {
 	char const *path;
 	unsigned long group;
-	real pitch, yaw, roll, cp, sp, cy, sy;
 	struct location location;
 
 	if (!forge_placeable_object_get(handle) || (!campaign && object->object.name_index != NONE) ||
@@ -2051,26 +2081,9 @@ static boolean forge_layout_pose(long handle, struct object_datum const *object,
 	scenario_location_from_point(&location, &object->object.position);
 	if (location.cluster_index == NONE)
 		return FALSE;
-	pitch = arcsine(PIN(object->object.forward.k, -1.f, 1.f));
-	cp = cosine(pitch); sp = sine(pitch);
-	if (object->object.forward.k > .9995f || object->object.forward.k < -.9995f)
-	{
-		real sign = object->object.forward.k > 0.f ? -1.f : 1.f;
-		yaw = arctangent(sign * object->object.up.j, sign * object->object.up.i);
-		roll = 0.f;
-	}
-	else
-	{
-		yaw = arctangent(object->object.forward.j, object->object.forward.i);
-		cy = cosine(yaw); sy = sine(yaw);
-		roll = arctangent(sy * object->object.up.i - cy * object->object.up.j,
-			-cy * sp * object->object.up.i - sy * sp * object->object.up.j + cp * object->object.up.k);
-	}
+	forge_layout_angles(&object->object.forward, &object->object.up, angles);
 	*tag_group = group;
 	*tag_path = path;
-	angles->yaw = yaw;
-	angles->pitch = pitch;
-	angles->roll = roll;
 	return TRUE;
 }
 
@@ -2418,6 +2431,18 @@ static long forge_live_campaign_object(void)
 #endif
 }
 
+/* Moving a copy and undoing the edit between polls can restore the
+ * same transform. Invalidate the outstanding request just as Forge does
+ * for a guest selection. Named campaign scenery has no Forge history. */
+static boolean forge_live_changed(long handle, struct object_datum const *object, boolean campaign)
+{
+	return handle != forge_live_handle ||
+		(!campaign && forge_live_edit_revision != cheats_forge_edit_revision(handle)) ||
+		distance_squared3d(&object->object.position, &forge_live_position) > 0.000001f ||
+		dot_product3d(&object->object.forward, &forge_live_forward) < 0.99999f ||
+		dot_product3d(&object->object.up, &forge_live_up) < 0.99999f;
+}
+
 static boolean forge_live_campaign_position(struct forge_file_layout const *layout,
 	struct object_datum const *object, char const *path, real_point3d *position)
 {
@@ -2432,7 +2457,7 @@ static boolean forge_live_campaign_position(struct forge_file_layout const *layo
 		record->team != object->object.owner_team_index)
 		return FALSE;
 	memcpy(angles.n, record->angles, sizeof(record->angles));
-	vectors3d_from_euler_angles3d(&forward, &up, &angles);
+	forge_layout_axes(&angles, &forward, &up);
 	if (dot_product3d(&forward, &object->object.forward) <= 0.99999f ||
 		dot_product3d(&up, &object->object.up) <= 0.99999f)
 		return FALSE;
@@ -2572,10 +2597,7 @@ static void forge_live_update(void)
 	if (!posix_mcc_share_path_safe(request) || !posix_mcc_share_path_safe(state))
 		return;
 
-	changed = handle != forge_live_handle ||
-		distance_squared3d(&object->object.position, &forge_live_position) > 0.000001f ||
-		dot_product3d(&object->object.forward, &forge_live_forward) < 0.99999f ||
-		dot_product3d(&object->object.up, &forge_live_up) < 0.99999f;
+	changed = forge_live_changed(handle, object, campaign);
 	snprintf(revision, sizeof(revision), "Spark Live %u", forge_live_revision);
 	if (changed)
 		forge_live_has_request = FALSE;
@@ -2623,20 +2645,24 @@ static void forge_live_update(void)
 		forge_live_has_request = TRUE;
 		if (!campaign)
 			destination = placement.object.position;
-		if (forge_live_position_clear(handle, object, &destination, campaign))
+		/* Acknowledge an identical position without displacing the object
+		 * or erasing the host's redo history. */
+		if (distance_squared3d(&object->object.position, &destination) == 0.f)
+			changed = TRUE;
+		else if (forge_live_position_clear(handle, object, &destination, campaign))
 		{
-			if (campaign && distance_squared3d(&object->object.position, &destination) > 0.f)
+			if (campaign)
 			{
 				object_set_position(handle, &destination, NULL, NULL);
 				network_coop_note_scenery_move(handle);
 				changed = TRUE;
 			}
-			else if (!campaign && forge_remember_transform(handle, object, &forge_last_move))
+			else if (forge_remember_transform(handle, object, &forge_last_move))
 			{
 				forge_commit_transform(handle, object, &destination, NULL, NULL);
 				changed = TRUE;
 			}
-			else if (!campaign)
+			else
 				error(_error_log, "Spark Live %u: could not save the original transform. Move cancelled.", forge_live_revision);
 		}
 		else
@@ -2655,6 +2681,7 @@ static void forge_live_update(void)
 		return;
 	forge_live_revision++;
 	forge_live_handle = handle;
+	forge_live_edit_revision = campaign ? 0 : cheats_forge_edit_revision(handle);
 	forge_live_position = object->object.position;
 	forge_live_forward = object->object.forward;
 	forge_live_up = object->object.up;

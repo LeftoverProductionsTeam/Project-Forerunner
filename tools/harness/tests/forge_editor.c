@@ -23,6 +23,36 @@ static int forge_catalog_definition_allowed(long definition, long group) { retur
 static char const *tag_get_name(long definition) { return definition >= 298 ? "weapons\\assault_rifle" : "weapons\\pistol"; }
 #include "search.inc"
 #include "version.inc"
+typedef struct { real i,j,k; } real_vector3d;
+typedef struct { real yaw,pitch,roll; } real_euler_angles3d;
+#define arctangent atan2f
+struct object_datum { struct { real_vector3d position,forward,up; } object; };
+static real_vector3d forge_live_position, forge_live_forward={1,0,0}, forge_live_up={0,0,1};
+static long forge_live_handle=7;
+static unsigned int forge_live_edit_revision=4, edits=4;
+static unsigned int cheats_forge_edit_revision(long handle) { return handle==7 ? edits : 0; }
+static float dot_product3d(const real_vector3d *a,const real_vector3d *b) {
+    return a->i*b->i+a->j*b->j+a->k*b->k;
+}
+static float distance_squared3d(const real_vector3d *a,const real_vector3d *b) {
+    real_vector3d d={a->i-b->i,a->j-b->j,a->k-b->k};
+    return dot_product3d(&d,&d);
+}
+#define square_root sqrtf
+#define cosine cosf
+#define sine sinf
+#include "pose.inc"
+
+static int pose_round_trip(real_euler_angles3d input)
+{
+    real_euler_angles3d saved;
+    real_vector3d f,u,restored_f,restored_u;
+    forge_layout_axes(&input,&f,&u);
+    forge_layout_angles(&f,&u,&saved);
+    forge_layout_axes(&saved,&restored_f,&restored_u);
+    return fabsf(f.i-restored_f.i)<1e-5f && fabsf(f.j-restored_f.j)<1e-5f && fabsf(f.k-restored_f.k)<1e-5f &&
+        fabsf(u.i-restored_u.i)<1e-5f && fabsf(u.j-restored_u.j)<1e-5f && fabsf(u.k-restored_u.k)<1e-5f;
+}
 
 static unsigned char bytes[FORGE_FILE_MAXIMUM_SIZE];
 static struct forge_file_layout layout;
@@ -33,6 +63,14 @@ int main(int argc, char **argv)
     char why[256] = {0};
     int size, status;
     long catalog[256];
+    struct object_datum copy={{forge_live_position,forge_live_forward,forge_live_up}};
+    if (forge_live_changed(7,&copy,FALSE) || !forge_live_changed(8,&copy,FALSE)) return 24;
+    edits+=2; /* Move and Undo, before the following readback. */
+    if (!forge_live_changed(7,&copy,FALSE) || forge_live_changed(7,&copy,TRUE)) return 25;
+    forge_live_edit_revision=edits;
+    if (forge_live_changed(7,&copy,FALSE)) return 26;
+    copy.object.position.i+=.125f;
+    if (!forge_live_changed(7,&copy,FALSE) || !forge_live_changed(7,&copy,TRUE)) return 27;
     if (argc != 2 && argc != 3) return 1;
     if (cheats_forge_catalog_search(1, catalog, 256, "") != 256 ||
         cheats_forge_catalog_search(1, catalog, 256, "assault rifle") != 1 || catalog[0] != 299) return 10;
@@ -49,6 +87,14 @@ int main(int argc, char **argv)
         !forge_search_matches("weapons\\assault rifle", "ASSAULT-RIFLE") ||
         forge_search_matches("vehicles\\ghost_mp", "vehicles") ||
         forge_search_matches(NULL, "x") || !forge_search_matches("ghost", "")) return 2;
+    if (argc == 2) {
+        file = fopen("timed.hmv", "rb");
+        if (!file) return 28;
+        size = (int)fread(bytes,1,sizeof(bytes),file);
+        fclose(file);
+        if (forge_file_decode(bytes,size,"beavercreek",&layout,why,sizeof(why)) != _forge_file_ok ||
+            layout.records[0].respawn_seconds != 30 || forge_hmv_object_record(&layout,&layout.records[0])) return 29;
+    }
     file = fopen(argv[1], "rb");
     if (!file) return 3;
     size = (int)fread(bytes, 1, sizeof(bytes), file);
@@ -57,6 +103,12 @@ int main(int argc, char **argv)
     {
         puts(why);
         return 4;
+    }
+    for (int i=0;i<layout.record_count;i++) {
+        real_euler_angles3d input;
+        memcpy(&input,layout.records[i].angles,sizeof(input));
+        if (!forge_hmv_object_record(&layout,&layout.records[i])) return 30;
+        if (!pose_round_trip(input)) return 23;
     }
     if (argc == 3)
     {
