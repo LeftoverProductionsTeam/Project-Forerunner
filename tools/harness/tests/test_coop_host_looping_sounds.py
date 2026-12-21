@@ -65,6 +65,7 @@ def generated(fault=None, faulty_function=None):
     for name in ('unattached_looping_sound_stop', 'scripted_looping_sound_stop_internal', 'scripted_looping_sound_stop',
                  'unattached_looping_sound_start', 'scripted_looping_sound_start'):
         code += function(sound, name) + '\n'
+    code += function(sound, 'game_sound_restore') + '\n'
     code += function(sound, 'game_sound_next_scripted_loop') + '\n'
     code += function(coop, 'checkpoint_scripted_loops') + '\n'
     queue = re.search(r'^static struct\n\{\n\tstruct distributed_coop_event events\[MAXIMUM_QUEUED_EVENTS\];.*?^} coop_events;', coop, re.M | re.S)

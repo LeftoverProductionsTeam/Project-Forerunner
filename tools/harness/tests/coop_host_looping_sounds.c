@@ -96,6 +96,12 @@ static struct {short count;} client_looping_sounds;
 static int sound_resets;
 static void coop_sound_sync_reset(void){sound_resets++;}
 static void *game_looping_sound_data;
+static struct sound_definition *sound_definition_get(long index);
+struct tag_iterator {long next;};
+static void tag_iterator_new(struct tag_iterator *it,unsigned long group)
+{CHECK(group==SOUND_DEFINITION_TAG,"wrong restore tag group");it->next=0;}
+static long tag_iterator_next(struct tag_iterator *it){return it->next<SOUNDS?it->next++:NONE;}
+#define datum_delete(data,index) (game_looping_sound_get(index)->used=FALSE)
 static long data_next_index(void *data,long previous)
 {
  for(long i=previous+1;i<8;i++)if(playing[i].used)return i;
@@ -104,6 +110,7 @@ static long data_next_index(void *data,long previous)
 #define event_new recorded_event_new
 #include "under_test.inc"
 #undef event_new
+#undef datum_delete
 
 
 #define csmemset memset
@@ -398,6 +405,10 @@ int main(int argc,char **argv)
    * A fading copy and an ambient loop do not own the script binding. */
   host_looping_sounds[0]=host_looping_sounds[1];
   host_looping_sound_count=1;
+  definitions[MUSIC].runtime_scripting_sound_index=NONE;
+  definitions[ONCE].runtime_scripting_sound_index=NONE;
+  game_sound_restore();
+  CHECK(is_playing(MUSIC)&&!playing[1].used,"native restore retained dialogue or dropped music");
   playing[2]=playing[0];playing[2].object_index=99;
   playing[3]=playing[0];playing[3].flags=0;
   checkpoint_scripted_loops(TRUE);

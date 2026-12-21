@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 ddf1fae3fc. Both executable names report ddf1fae3.
+Windows x64 3383eb3ee9. Both executable names report 3383eb3e.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `0a02ded0b24859aca8a09a583d40746b8abbac98404f3205bbea16e038029bbb` |
+| forerunner.exe and halo.exe | `deae32363f3db31ccdc9c78e1ef742687b78b9b4e632fbeba0606df993a345e3` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,19 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Campaign checkpoint audio (3383eb3ee9)
+
+Six focused native harness cases cover host and guest recovery. The host
+music case runs game_sound_restore on test sound data and collects the
+outgoing co-op refresh. It restores one music loop at the original object
+and gain, ignores a fading instance and excludes one-shot dialogue. The
+guest stops obsolete scripted loops and clears playback timing without
+stopping environmental sound. Both guest checkpoint paths invoke the
+reset. These checks do not establish audible playback on a remote PC.
+
 ## Private campaign scenery moves (ddf1fae3fc)
+
+Test binary SHA-256 was `0a02ded0b24859aca8a09a583d40746b8abbac98404f3205bbea16e038029bbb`.
 
 Installed Win64, two rendered same-PC LAN peers, stock Silent Cartographer
 SHA-256 a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
