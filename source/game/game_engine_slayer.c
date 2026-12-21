@@ -87,6 +87,11 @@ symbols in this file:
 #include "text/text_group.h"
 #include "text/unicode.h"
 #include "units/units.h"
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+#include "../../port/linux/src/delta_peer.h"
+#include <string.h>
+long distributed_player_machine(short player_index);
+#endif
 
 
 /* ---------- constants */
@@ -152,6 +157,90 @@ boolean network_game_distributed_client(void);
 
 /* ---------- code */
 
+/* Host-only, outside the replicated globals. A new slot starts empty.
+ * Only verified Survival AI points follow a returning account, never
+ * anonymous slot occupants, unrelated Slayer points or account rewards. */
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+struct survival_credit
+{
+	unsigned char account[DELTA_WIRE_PLAYER_ID_SIZE];
+	long owner;
+	short points;
+};
+static struct survival_credit survival_credits[_slayer_maximum_players];
+static short survival_credit_count;
+
+static void survival_credit_update(long index, struct player_datum *player, boolean earned)
+{
+	struct delta_peer_identity identity;
+	struct survival_credit *credit;
+	short slot = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(index);
+	short i;
+	long machine;
+
+	if (game_connection() != _game_connection_network_server || player->quit_out_of_game ||
+		player->local_player_index != NONE || !game_engine_can_score())
+		return;
+	/* Proof can arrive after the join. Stagger retries across slots. */
+	if (!earned && (!survival_credit_count || (game_time_get() + slot) % 30))
+		return;
+	machine = distributed_player_machine(slot);
+	if (machine == NONE || machine != player->network_player_data.machine_index ||
+		!delta_peer_game_player_identity((int)machine, player->network_player_data.controller_index, &identity) ||
+		!identity.bound)
+		return;
+	for (i = 0; i < survival_credit_count; i++)
+	{
+		credit = &survival_credits[i];
+		if (credit->owner == index && memcmp(credit->account, identity.account, sizeof(credit->account)))
+			return;
+	}
+	for (i = 0; i < survival_credit_count; i++)
+		if (!memcmp(survival_credits[i].account, identity.account, sizeof(identity.account)))
+			break;
+	if (i == survival_credit_count)
+	{
+		if (!earned || i == _slayer_maximum_players)
+			return;
+		credit = &survival_credits[survival_credit_count++];
+		memcpy(credit->account, identity.account, sizeof(credit->account));
+		credit->owner = index;
+		credit->points = 0;
+	}
+	credit = &survival_credits[i];
+	if (credit->owner != index)
+	{
+		struct player_datum *old = player_try_and_get(credit->owner);
+		if (old && !old->quit_out_of_game)
+			return;
+		/* A quit datum may still appear in the scoreboard. Never debit
+		 * a replacement in its slot. Team games already counted the kills. */
+		if (old)
+		{
+			slayer_globals.individual_score[DATUM_INDEX_TO_ABSOLUTE_INDEX(credit->owner)] -= credit->points;
+			old->statistics.kills[0] = MAX(0, old->statistics.kills[0] - credit->points);
+			if (!game_engine_has_teams())
+				slayer_globals.team_score[DATUM_INDEX_TO_ABSOLUTE_INDEX(credit->owner)] -= credit->points;
+		}
+		credit->owner = index;
+		player->statistics.kills[0] = MIN(SHORT_MAX, player->statistics.kills[0] + credit->points);
+		slayer_globals.individual_score[slot] += credit->points;
+		if (!game_engine_has_teams())
+			slayer_globals.team_score[player->team_index] += credit->points;
+	}
+	if (earned && credit->points < SHORT_MAX)
+		credit->points++;
+}
+#endif
+
+void game_engine_slayer_survival_point(long index)
+{
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+	survival_credit_update(index, player_get(index), TRUE);
+#endif
+	slayer_engine_adjust_score(index, 1);
+}
+
 static void slayer_engine_dispose(
 	void)
 {
@@ -161,6 +250,9 @@ static void slayer_engine_dispose(
 static boolean slayer_engine_initialize_for_new_map(
 	void)
 {
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+	survival_credit_count = 0;
+#endif
 	csmemset(slayer_globals.team_score, 0, sizeof(slayer_globals.team_score));
 	csmemset(slayer_globals.individual_score, 0, sizeof(slayer_globals.individual_score));
 
@@ -170,6 +262,10 @@ static boolean slayer_engine_initialize_for_new_map(
 static void slayer_engine_dispose_from_old_map(
 	void)
 {
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+	csmemset(survival_credits, 0, sizeof(survival_credits));
+	survival_credit_count = 0;
+#endif
 	return;
 }
 
@@ -606,6 +702,11 @@ static void slayer_player_update(
 	long index)
 {
 	struct player_datum *player = player_get(index);
+
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
+	if (survival_credit_count)
+		survival_credit_update(index, player, FALSE);
+#endif
 
 	if (game_engine_get_variant()->game_engine_variant.slayer.no_kill_penalty &&
 		player->speed_multiplier > 1.0f)

@@ -23,13 +23,15 @@ struct actor_datum {
  struct { struct { struct { boolean valid; } path; } path; } control;
 };
 struct prop_datum { short state;long parent_prop_index;boolean enemy,ally,preferred_target;short ineffability; };
-struct player_datum { short team_index;long unit_index;boolean quit_out_of_game;struct {short kills[1];} statistics; };
+struct player_datum { short team_index;long unit_index;boolean quit_out_of_game;struct {short kills[1];} statistics;
+ short local_player_index;struct {short machine_index,controller_index;} network_player_data; };
 struct data_iterator { short next;long datum_index; };
 static struct unit_datum self,units[2];
 static struct actor_datum actor, drop[64];
 static struct prop_datum props[2];
 static struct player_datum players[2];
-static long const handles[2]={0x20010,0x20011},owners[2]={0x10000,0x10001};
+static long const handles[2]={0x20010,0x20011};
+static long owners[2]={0x10000,0x10001};
 static void *player_data;
 static long requested=NONE;
 static int requests,moves,effects;
@@ -205,9 +207,28 @@ static void coop_enemies_direct_pursuer(long index,boolean wake) {
  directed++;
 }
 #include "drop.inc"
-static void game_engine_slayer_adjust_score(long player,long change) {
- CHECK(player==owners[1],"wrong owner");score+=change;
+#define HALO_GAME_BROWSER 1
+#define DELTA_WIRE_PLAYER_ID_SIZE 16
+#define _slayer_maximum_players 2
+#define player_get player_try_and_get
+#define csmemset memset
+struct delta_peer_identity {unsigned char account[16];boolean bound;};
+static struct delta_peer_identity proof;
+static boolean team_game;
+static boolean game_engine_has_teams(void){return team_game;}
+static long distributed_player_machine(short slot){return slot;}
+static int delta_peer_game_player_identity(int machine,int controller,struct delta_peer_identity *id){
+ if(controller!=1||machine<0)return 0;
+ *id=proof;return 1;
 }
+static struct {long team_score[2],individual_score[2];} slayer_globals;
+static void slayer_engine_adjust_score(long player,long change) {
+ int slot=DATUM_INDEX_TO_ABSOLUTE_INDEX(player);
+ slayer_globals.individual_score[slot]+=change;
+ slayer_globals.team_score[players[slot].team_index]+=change;
+ score+=change;
+}
+#include "recovery.inc"
 #define _object_type_biped 1
 static boolean custom_score;
 #define _game_mode_none 0
@@ -524,6 +545,54 @@ int main(int argc,char **argv) {
   CHECK(!coop_enemies_on(),"guest gained authority");
   fixture_server=TRUE;coop_enemies.mode=_coop_enemies_none;
   CHECK(!coop_enemies_on(),"disabled scaling became enabled");
+  return 0;
+ }
+ if(argc==2&&!strcmp(argv[1],"recovery")){
+  fixture_multiplayer=fixture_server=TRUE;
+  variant.game_engine_index=game_engine_slayer;
+  self.unit.actor_index=0x30000;self.unit.player_index=NONE;
+  actor.meta.encounterless=actor.meta.force_active=TRUE;
+  actor.meta.variant_definition_index=11;actor.meta.team_index=2;
+  for(int i=0;i<2;i++){
+   players[i].local_player_index=NONE;players[i].team_index=i;
+   players[i].network_player_data.machine_index=i;
+   players[i].network_player_data.controller_index=1;
+  }
+  proof.bound=TRUE;proof.account[0]=5;clock_tick=30;
+  for(int i=0;i<4;i++)unit_credit_survival_kill(&self,owners[1]);
+  survival_credit_update(owners[0],players,FALSE);
+  CHECK(!players[0].statistics.kills[0],"duplicate login copied live credit");
+  players[1].quit_out_of_game=TRUE;
+  proof.bound=FALSE;survival_credit_update(owners[0],players,FALSE);
+  proof.bound=TRUE;proof.account[0]=6;survival_credit_update(owners[0],players,FALSE);
+  proof.account[0]=5;players[0].network_player_data.machine_index=1;
+  survival_credit_update(owners[0],players,FALSE);
+  CHECK(!slayer_globals.individual_score[0],"unbound, wrong account or stale machine inherited score");
+  players[0].network_player_data.machine_index=0;
+  survival_credit_update(owners[0],players,FALSE);
+  survival_credit_update(owners[0],players,FALSE);
+  CHECK(players[0].statistics.kills[0]==4&&slayer_globals.individual_score[0]==4&&
+   slayer_globals.team_score[0]==4&&!slayer_globals.team_score[1]&&!players[1].statistics.kills[0],
+   "late proof did not move FFA points once");
+  /* Same slot with a fresh salt, as seen on a dedicated restart. */
+  owners[0]=0x20000;
+  players[0].statistics.kills[0]=0;
+  slayer_globals.individual_score[0]=slayer_globals.team_score[0]=0;
+  proof.account[0]=8;
+  survival_credit_update(owners[0],players,FALSE);
+  CHECK(!players[0].statistics.kills[0],"replacement inherited quitter credit");
+  proof.account[0]=5;
+  survival_credit_update(owners[0],players,FALSE);
+  CHECK(players[0].statistics.kills[0]==4&&slayer_globals.team_score[0]==4,"return to reused slot");
+  slayer_engine_initialize_for_new_map();
+  survival_credit_update(owners[0],players,FALSE);
+  CHECK(!survival_credit_count&&!slayer_globals.individual_score[0],"carried points into next map");
+  team_game=TRUE;players[1].quit_out_of_game=FALSE;
+  players[0].statistics.kills[0]=0;
+  unit_credit_survival_kill(&self,owners[1]);players[1].quit_out_of_game=TRUE;
+  unit_credit_survival_kill(&self,owners[0]);
+  CHECK(players[0].statistics.kills[0]==2&&slayer_globals.individual_score[0]==2&&
+   slayer_globals.team_score[0]==1&&slayer_globals.team_score[1]==1,"team score duplicated on return");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"survival")){

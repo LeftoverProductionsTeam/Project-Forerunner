@@ -7360,7 +7360,7 @@ static void unit_credit_survival_kill(struct unit_datum const *unit, long player
 		return;
 	if (player->statistics.kills[0] < SHORT_MAX)
 		player->statistics.kills[0]++;
-	game_engine_slayer_adjust_score(player_index, 1);
+	game_engine_slayer_survival_point(player_index);
 }
 
 void unit_damage_aftermath(

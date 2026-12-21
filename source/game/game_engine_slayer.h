@@ -21,6 +21,8 @@ void game_engine_slayer_adjust_score(
 	long player_index,
 	long score_delta);
 
+void game_engine_slayer_survival_point(long index);
+
 /* ---------- globals */
 
 extern struct game_engine slayer_engine;

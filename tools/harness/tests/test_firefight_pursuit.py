@@ -9,6 +9,11 @@ def test_native_survival_credit():
     assert status == 0, output
 
 
+def test_survival_score_recovery():
+    status, output = run(build('firefight_pursuit', generated()), 'recovery')
+    assert status == 0, output
+
+
 def generated(fault=None):
     types = '\n'.join((
         enum_with(read('source/objects/objects.h'), '_object_on_ground_bit'),
@@ -21,6 +26,7 @@ def generated(fault=None):
         enum_with(read('source/game/game.h'), 'NUMBER_OF_SOLO_CAMPAIGN_TEAMS'),
         enum_with(read('source/ai/actor_types.h'), '_actor_hunter'),
     ))
+    slayer = read('source/game/game_engine_slayer.c')
     source = read('port/linux/game/coop_enemies.c')
     types += '\n' + source[source.index('struct firefight_drop'):source.index('static struct',source.index('struct firefight_source'))]
     types += '\n' + enum_with(source, 'ff_loading')
@@ -40,6 +46,9 @@ def generated(fault=None):
     return (('types.inc', types + '\n#define FIREFIGHT_MAX_TRACKED_ENEMIES ' +
              str(constant(source, 'FIREFIGHT_MAX_TRACKED_ENEMIES'))),
             ('drop.inc', function(read('source/ai/ai.c'), 'ai_update_zombie_pursuit')),
+            ('recovery.inc', slayer[slayer.index('/* Host-only, outside the replicated globals.'):
+                                   slayer.index('static void slayer_engine_dispose(')] +
+             function(slayer, 'slayer_engine_initialize_for_new_map')),
             ('survival.inc', function(read('source/ai/ai.c'), 'ai_survival_carrier_variant') + '\n' +
              function(read('source/units/units.c'), 'unit_credit_survival_kill')),
             ('director.inc', source[source.index('enum\n{\n\tff_generator_lost'):source.index('/* whether this game has extra enemies')]),

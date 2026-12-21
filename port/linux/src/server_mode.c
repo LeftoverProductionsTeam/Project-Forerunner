@@ -485,6 +485,7 @@ static void print_spark_authoring(void)
 	server_json_object_begin(&json, "survival_score");
 	server_json_string(&json, "requires", SPARK_SURVIVAL_SCORE);
 	server_json_string(&json, "activation", "Multiplayer or zombieSurvival, Slayer without kill-in-order. Include gs_survival_score script to credit hostile AI biped kills to the lethal player. Do not award these kills again in script.");
+	server_json_string(&json, "recovery", "Same round only. AI points earned with a host-bound Delta account follow that account after departure. Anonymous slots start fresh. Team totals are retained.");
 	server_json_object_end(&json);
 	server_json_object_begin(&json, "conquest_outputs");
 	server_json_string(&json, "requires", SPARK_CONQUEST_OUTPUTS);
