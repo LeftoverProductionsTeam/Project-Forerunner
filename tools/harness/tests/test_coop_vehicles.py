@@ -82,7 +82,8 @@ def generated(fault=None):
                     'forge_move_selected_copy', 'cheat_forge_move_selected', 'forge_settle_turned_vehicle',
                     'forge_yaw', 'forge_rotate_copy', 'cheat_forge_rotate_selected', 'cheat_forge_turn_selected',
                     'forge_restore_transform', 'cheat_forge_undo_move', 'cheat_forge_redo_move', 'forge_remove_copy',
-                    'cheat_forge_undo', 'cheat_forge_remove_selected'))),
+                    'cheat_forge_undo', 'cheat_forge_remove_selected', 'cheats_forge_catalog_select')) +
+                '\n' + structure(cheats, 'forge_sidecar_placement') + '\n' + function(cheats, 'forge_sidecar_restore')),
             ('rider_types.inc', enum_with(riders, 'MAXIMUM_KEPT_RIDERS =') + '\n' +
              structure(riders, 'coop_riding_vehicle') + '\n' + structure(riders, 'coop_kept_rider') + '\n' +
              structure(read('source/ai/ai_scenario_definitions.h'), 'actor_starting_location')),
@@ -161,6 +162,12 @@ def test_forge_move_selected(case):
 @pytest.mark.parametrize('case', ['vehicle', 'scenery', 'grounded'])
 def test_forge_rotate_selected(case):
     status, output = run(build('coop_vehicles', generated()), 'rotate-' + case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('case', ['loaded', 'rollback', 'preview'])
+def test_forge_layout_boundary(case):
+    status, output = run(build('coop_vehicles', generated()), 'layout-' + case)
     assert status == 0, output
 
 

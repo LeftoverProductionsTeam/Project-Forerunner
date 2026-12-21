@@ -2158,7 +2158,11 @@ static boolean forge_sidecar_restore(struct forge_sidecar_placement const *place
 		object_set_position(created[index], &saved->object.position,
 			&saved->object.forward, &saved->object.up);
 	}
-	/* A fresh layout owns the new handles only after every placement succeeds. */
+	/* Loaded placements are the new baseline. Creation internally marks the
+	 * final row as undoable, and an old preview can consume the next click.
+	 * Clear both only after the entire restore succeeds. */
+	forge_last_copy = NONE;
+	cheats_forge_catalog_select(NONE);
 	forge_cleared_by_edit = FALSE;
 	forge_cursor = forge_count = 0;
 	forge_selection = NONE;

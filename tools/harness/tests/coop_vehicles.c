@@ -232,7 +232,11 @@ static void object_set_position(long index,real_point3d const *p,real_vector3d c
 static void object_activate(long index) { forge_activated=index; }
 
 /* Keep the existing allocation adapter, recording what native creation receives. */
-static long clone_object_new(struct object_placement_data const *p){clone_placement=*p;return object_new(p);}
+static int fail_copy_at=-1;
+static long clone_object_new(struct object_placement_data const *p){
+ if(new_count==fail_copy_at)return NONE;
+ clone_placement=*p;return object_new(p);
+}
 #define object_new clone_object_new
 static struct { struct { real scale; } item; } pickup_definition;
 #define item_definition_get(index) (&pickup_definition)
@@ -242,6 +246,9 @@ static boolean collision_object_blocks_pill(long index,real_point3d const *cente
 enum { CONSOLE_OBJECTS_DEFAULT = 32, CONSOLE_OBJECTS_WITH_XBOX = 8 };
 static long cheats_console_objects_made;
 #define error(...) ((void)0)
+static boolean cheats_console_objects_counted(void){return FALSE;}
+static short forge_fixed_count;
+static void forge_apply_placement_physics(long index,unsigned char mode){CHECK(!forge_fixed_count&&get(index)&&!mode,"invalid restored copy");}
 #include "clone.inc"
 #undef error
 #undef object_new
@@ -1248,6 +1255,34 @@ int main(int argc,char **argv) {
    CHECK(!cheat_forge_undo_move()&&!cheat_forge_redo_move(),"reset retained edit history");
   }
   CHECK(new_count==1&&get(source)&&get(copy),"rotation changed object count");
+  return 0;
+ }
+ if(!strncmp(argv[1],"layout-",7)) {
+  struct forge_sidecar_placement rows[2]={0};
+  long source=reset(),copy;
+  short missing=0;
+  cheats_forge_reset();
+  get(source)->object.type=_object_type_vehicle;
+  rows[0].object.definition_index=rows[1].object.definition_index=1;
+  rows[0].scale=rows[1].scale=1.f;
+  rows[1].object.position.x=12.f;
+  cheats_forge_catalog_select(1);
+  if(!strcmp(argv[1],"layout-rollback")){
+   fail_copy_at=1;
+   CHECK(!forge_sidecar_restore(rows,2,&missing)&&new_count==1&&!get(last_copy),"partial load survived failure");
+   CHECK(forge_pending_definition==1&&!cheat_forge_undo()&&get(source),"failed load disturbed user state");
+   return 0;
+  }
+  CHECK(forge_sidecar_restore(rows,2,&missing)&&new_count==2&&get(last_copy)->object.position.x==12.f,"layout not restored");
+  long saved=last_copy;
+  get(saved)->object.type=_object_type_vehicle;
+  if(!strcmp(argv[1],"layout-preview")){
+   CHECK(forge_pending_definition==NONE,"old palette selection armed after layout load");
+   return 0;
+  }
+  CHECK(!cheat_forge_undo()&&get(saved),"undo last copy deleted a loaded placement");
+  copy=cheat_forge_clone(saved);
+  CHECK(copy!=NONE&&cheat_forge_undo()&&!get(copy)&&get(saved)&&get(source),"copy undo after load lost the saved placement");
   return 0;
  }
  if(!strncmp(argv[1],"remove-",7)) {
