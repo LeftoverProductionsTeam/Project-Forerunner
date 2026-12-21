@@ -287,6 +287,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert (camera["region_record"], camera["region_bytes"]) == (21, 6)
         assert camera["setting"] in indexed("runtime_settings")
         assert camera["player_view_setting"] in indexed("runtime_settings")
+        assert "checkpoint rewind" in camera["solo_campaign"] and "BSP" in camera["solo_campaign"]
         assert camera["take_folder"] == "recordings/exports"
         assert camera["take_export"] == "Camera Review > Export take"
         assert camera["audio_record"] == 23

@@ -1896,8 +1896,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"halo.fractumseraph.net/watch/ (Open a recording; the browser build's\n"
 		"are listed there)." },
 	{ "network.record_player_view", _config_boolean, "false", "HALO_NET_RECORD_PLAYER_VIEW", _environment_value, _platform_all,
-		"With Record My Games, save the first local player's camera in private host or joined recordings.\n"
-		"Review the camera path in Solo on the same map." },
+		"With Record My Games, capture your view in solo campaign, hosted or joined games.\n"
+		"Press Alt+P in Solo on the same map and campaign region to review." },
 	{ "network.record_game_audio", _config_boolean, "false", "HALO_NET_RECORD_GAME_AUDIO", _environment_value, _platform_all,
 		"Save private Camera Review game sound in stereo without voice chat. Uses up to 5.8 MB per minute." },
 	{ "network.record_actor_poses", _config_boolean, "false", "HALO_NET_RECORD_ACTOR_POSES", _environment_value, _platform_all,

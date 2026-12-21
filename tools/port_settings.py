@@ -500,11 +500,11 @@ SCREENS = {
         "views": [
             # (update.channel's help is update.h's UPDATE_CHANNEL_HELP, as
             # the setup screen shows it)
-            ("recordings", "RECORDINGS", "Save multiplayer replays and manage local storage.", [
+            ("recordings", "RECORDINGS", "Save private camera takes and multiplayer replays.", [
                 ("RECORD MY GAMES:", "network.record_my_games", ON_OFF,
                  "Save multiplayer games, including names and chat,\nin the local recordings folder. Applies next game.", None),
                 ("PLAYER VIEW:", "network.record_player_view", ON_OFF,
-                 "With Record My Games, save your camera path.\nReview on the same Solo map with Alt+P.", "desktop"),
+                 "Record My Games captures your view in Solo too.\nReview in the same map area with Alt+P.", "desktop"),
                 ("ACTOR POSES:", "network.record_actor_poses", ON_OFF,
                  "Save animated units and weapons with Player View\nor Machinima. Larger private recordings.", "desktop"),
                 ("GAME AUDIO:", "network.record_game_audio", ON_OFF,

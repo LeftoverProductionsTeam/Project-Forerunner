@@ -159,6 +159,7 @@ game's carnage report, <name>.json beside the copy gives its address:
 #include "cseries/errors.h"
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
 #include "camera/director.h"
+#include "main/main.h"
 #include "camera/observer.h"
 #include "render/render_cameras.h"
 #include "models/model_definitions.h"
@@ -313,6 +314,9 @@ static struct
 	public copy), and one a client makes */
 	boolean own;
 	boolean client;
+	boolean solo;
+	short solo_bsp;
+	unsigned long solo_bytes, solo_frames;
 	long camera_tick, actor_tick;
 	short actor_bsp;
 	boolean camera_open;
@@ -692,6 +696,7 @@ static void recording_flush(
 	void)
 {
 	recording.flushed_time = game_time_get();
+	if (recording.solo) recording.solo_bytes += recording.length + 9;
 	recording_write_block(recording.buffer, recording.length);
 	public_add(recording.buffer, recording.length);
 	recording.length = 0;
@@ -1425,11 +1430,10 @@ static void recording_score(
 
 /* the recording's file opened, its game and walls written */
 static void recording_start(
-	void)
+	char const *solo_map)
 {
-	/* (the host's game, or the one a client joined) */
-	struct network_game *network_game = network_game_get_game();
-	struct game_variant *variant = game_engine_get_variant();
+	struct network_game *network_game = solo_map ? NULL : network_game_get_game();
+	struct game_variant *variant = solo_map ? NULL : game_engine_get_variant();
 	char map[64] = "";
 	char server_name[64] = "";
 	char game_type[64] = "";
@@ -1467,7 +1471,12 @@ static void recording_start(
 	recording.whole_objects_time = NONE;
 	recording.score_time = NONE;
 	recording.hill_time = NONE;
-	if (network_game)
+	if (solo_map)
+	{
+		snprintf(map, sizeof(map), "%s", tag_name_strip_path(solo_map));
+		snprintf(game_type, sizeof(game_type), "Campaign");
+	}
+	else if (network_game)
 	{
 		snprintf(map, sizeof(map), "%s", network_game->map.name);
 		for (character = 0; character < 16 && network_game->name[character] && character < (short)sizeof(server_name) - 1;
@@ -1558,9 +1567,12 @@ static void recording_start(
 		at = put_text(at, map);
 		put_text(at, game_type);
 	}
-	recording_map(map);
-	recording_walls();
-	recording_marks();
+	recording_map(solo_map ? solo_map : map);
+	if (!solo_map)
+	{
+		recording_walls();
+		recording_marks();
+	}
 }
 
 /* a player's own recording: where to watch it, in the chat, once it has run
@@ -1632,6 +1644,7 @@ static void recording_end(
 	recording.failed = FALSE;
 	recording.own = FALSE;
 	recording.client = FALSE;
+	recording.solo = FALSE;
 	recording.length = 0;
 }
 
@@ -1748,7 +1761,7 @@ static void recording_tick(
 			return;
 		recording.own = !admins;
 		recording.client = !host;
-		recording_start();
+		recording_start(NULL);
 	}
 	/* (its setting turned off: the recording waits, as it was, for the next
 	game; a host's turns to a client's never within one) */
@@ -2279,7 +2292,9 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 	byte *packed, byte *unpacked)
 {
 	struct scenario const *scenario = global_scenario_try_and_get();
-	short bsp_count = scenario && scenario_uses_regional_gameplay(scenario) ?
+	boolean regional = scenario && scenario_uses_regional_gameplay(scenario);
+	boolean campaign = scenario && scenario->type == _scenario_type_solo;
+	short bsp_count = regional || campaign ?
 		MIN(scenario->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO) : 0;
 	byte header[9];
 	unsigned long packed_total = 0;
@@ -2382,6 +2397,10 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 				problem = "film camera BSP";
 				if (!map_matches || !review_camera_bsp_record(record, length, bsp_count))
 					goto finish;
+				/* Solo missions cannot preview a different region without
+				 * changing the live simulation. Only open a matching take. */
+				if (campaign && review.samples[review.count - 1].bsp != global_structure_bsp_index_get())
+					goto finish;
 				regional_samples++;
 			}
 			else if (type == _record_end)
@@ -2396,7 +2415,7 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 	}
 	problem = "incomplete film";
 	ok = feof(file) && !ferror(file) && map_matches && review.rate && review.count &&
-		(!bsp_count || regional_samples == review.count);
+		((!regional && !regional_samples) || regional_samples == review.count);
 	review.recovered = ok && !ended;
 finish:
 	if (!ok)
@@ -2659,7 +2678,8 @@ static boolean review_open_relative(int direction)
 	byte empty_hash[MAP_SHARE_HASH_BYTES] = { 0 };
 	char map[MAX_PATH], path[MAX_PATH], (*recent)[MAX_PATH];
 	byte *scratch;
-	short family = recording_map_identity(game ? game->map.name : NULL, map, hash);
+	short family = recording_map_identity(game_connection() == _game_connection_local ?
+		main_get_map_name() : (game ? game->map.name : NULL), map, hash);
 	int count, index;
 	unsigned long budget = REVIEW_MAX_FILE_BYTES;
 	struct recording_camera_review previous = review;
@@ -2726,8 +2746,15 @@ static boolean review_open_relative(int direction)
 	return FALSE;
 }
 
+void network_recording_solo_end(void)
+{
+	if (recording.solo)
+		recording_end();
+}
+
 boolean network_recording_review_open(void)
 {
+	network_recording_solo_end();
 	return review_open_relative(0);
 }
 
@@ -2961,7 +2988,8 @@ boolean network_recording_review_camera(struct render_camera *view)
 
 short network_recording_review_bsp(void)
 {
-	return review.count ? review.samples[(long)review.frame].bsp : NONE;
+	return review.count && scenario_uses_regional_gameplay(global_scenario_get()) ?
+		review.samples[(long)review.frame].bsp : NONE;
 }
 
 
@@ -3087,6 +3115,50 @@ static byte *recording_camera_begin(boolean active, short bsp)
 	return recording_begin(_record_camera, size);
 }
 
+/* Solo has no network tick. Use the rendered camera's simulation tick,
+ * splitting at a checkpoint rewind or a change of resident campaign BSP. */
+static void recording_solo_frame(void)
+{
+	struct scenario const *scenario;
+	short bsp;
+	long now;
+
+	if (!config_boolean("network.record_my_games") ||
+		(!config_boolean("network.record_player_view") && !director_machinima_active(0)))
+	{
+		network_recording_solo_end();
+		return;
+	}
+	scenario = global_scenario_try_and_get();
+	if (!scenario || scenario->type != _scenario_type_solo || !game_in_progress() ||
+		network_game_is_active() || (recording.started && !recording.solo))
+		return;
+	bsp = global_structure_bsp_index_get();
+	if (!VALID_INDEX(bsp, scenario->structure_bsp_references.count)) return;
+	now = game_time_get();
+	/* Keep every chapter segment within the existing reader budget.
+	 * Include room for one complete actor/audio frame and closing block. */
+	if (recording.solo && (recording.solo_bsp != bsp || now < recording.last_tick ||
+		recording.solo_frames >= REVIEW_MAX_FRAMES ||
+		recording.solo_bytes + recording.length + 2 * RECORDING_BUFFER_BYTES >= REVIEW_MAX_FILE_BYTES))
+		recording_end();
+	if (recording.failed) return;
+	if (!recording.started)
+	{
+		char const *map = main_get_map_name();
+		if (!map || !*map) return;
+		recording.solo = recording.own = TRUE;
+		recording.solo_bsp = bsp;
+		recording.solo_bytes = recording.solo_frames = 0;
+		recording_start(map);
+	}
+	if (!recording.file || now <= recording.last_tick) return;
+	recording.last_tick = now;
+	recording_note_where();
+	if (recording.length >= RECORDING_BLOCK_BYTES || now - recording.flushed_time >= RECORDING_BLOCK_TICKS)
+		recording_flush();
+}
+
 void network_recording_camera_frame(short local_player_index, struct render_camera const *view)
 {
 	boolean active;
@@ -3096,7 +3168,10 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 	unsigned audio_span = 0;
 #endif
 
-	if (local_player_index != 0 || !recording.file || !recording.own ||
+	if (local_player_index != 0) return;
+	if (game_connection() == _game_connection_local)
+		recording_solo_frame();
+	if (!recording.file || !recording.own ||
 		recording.camera_tick >= recording.last_tick || recording.last_tick != game_time_get() ||
 		!config_boolean("network.record_my_games"))
 		return;
@@ -3107,7 +3182,9 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		valid_real_point3d(&view->position) && valid_real_vector3d_axes2(&view->forward, &view->up) &&
 		valid_real(view->vertical_field_of_view) && view->vertical_field_of_view > 0.f &&
 		view->vertical_field_of_view < _pi;
-	if (active && scenario_uses_regional_gameplay(global_scenario_get()))
+	if (active && recording.solo && global_scenario_get()->structure_bsp_references.count > 1)
+		bsp = recording.solo_bsp;
+	else if (active && scenario_uses_regional_gameplay(global_scenario_get()))
 	{
 		bsp = observer_get_camera_bsp(local_player_index, &view->position, TRUE);
 		/* Stop the track until the region resolves. An invalid BSP record
@@ -3149,6 +3226,7 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 #endif
 	recording.camera_tick = recording.last_tick;
 	recording.camera_open = active;
+	if (active && recording.solo) recording.solo_frames++;
 	at = put_u32(at, (unsigned long)recording.camera_tick);
 	if (active)
 	{
@@ -3168,7 +3246,7 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 			if (at)
 				put_u16(put_u32(at, (unsigned long)recording.camera_tick), bsp);
 		}
-		recording_actor_frame(bsp, &view->position);
+		recording_actor_frame(recording.solo ? NONE : bsp, &view->position);
 #ifdef HREC_DESKTOP_SOUND
 		if (recording.file && config_boolean("network.record_game_audio"))
 		{
@@ -3200,7 +3278,7 @@ void network_recording_update(
 	void)
 {
 	/* (no network game any more: the player left it, or it ended) */
-	if (recording.started && !global_network_game_server_get() && !global_network_game_client_get())
+	if (recording.started && !recording.solo && !global_network_game_server_get() && !global_network_game_client_get())
 	{
 		error(_error_silent, "recording: its network game has gone; it ends");
 		recording_end();

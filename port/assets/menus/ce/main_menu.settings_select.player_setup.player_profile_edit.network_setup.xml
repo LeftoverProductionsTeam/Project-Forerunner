@@ -651,7 +651,7 @@
 		<string text="Join a game from an invite link on the clipboard."/>
 		<string text="Copy your game's invite link when you host."/>
 		<string text="Let a game you host start with only you."/>
-		<string text="Save multiplayer replays and manage local storage."/>
+		<string text="Save private camera takes and multiplayer replays."/>
 		<string text="Update checks, and which builds you get."/>
 		<string text="Text chat and the word filter."/>
 		<string text="Downloading Custom Edition maps and MCC packages\nyou do not have, and helping send them."/>
@@ -659,7 +659,7 @@
 		<string text="What the Server Browser lists and its order: the\nsame settings as its Filters screen."/>
 		<string text="What stats and reports are sent."/>
 		<string text="Save multiplayer games, including names and chat,\nin the local recordings folder. Applies next game."/>
-		<string text="With Record My Games, save your camera path.\nReview on the same Solo map with Alt+P."/>
+		<string text="Record My Games captures your view in Solo too.\nReview in the same map area with Alt+P."/>
 		<string text="Save animated units and weapons with Player View\nor Machinima. Larger private recordings."/>
 		<string text="Save game sound with Player View or Machinima.\nExcludes voice chat. Up to 5.8 MB per minute."/>
 		<string text="When a recording starts, oldest files over this\nlimit are removed. Includes host recordings."/>

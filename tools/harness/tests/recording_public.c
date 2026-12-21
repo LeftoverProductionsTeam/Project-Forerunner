@@ -21,7 +21,7 @@ types (records.inc) and the code (under_test.inc).
 #include "../../../port/linux/include/hrec_audio.h"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; byte *loose; unsigned long loose_bytes; short *audio; unsigned audio_frames; };
+struct recording_camera_sample { boolean cut, gap; short bsp; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; byte *loose; unsigned long loose_bytes; short *audio; unsigned audio_frames; };
 static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames, audio_packets;
@@ -33,7 +33,8 @@ static struct {
     double frame;
 } review;
 #define RECORDING_BUFFER_BYTES 128
-static struct { FILE *public_file, *file; char name[128]; byte buffer[RECORDING_BUFFER_BYTES]; unsigned long length; } recording;
+static struct { int started, failed, own, solo, solo_bsp; long last_tick, flushed_time;
+    unsigned long solo_bytes, solo_frames; FILE *public_file, *file; char name[128]; byte buffer[RECORDING_BUFFER_BYTES]; unsigned long length; } recording;
 static unsigned long flushed;
 static void recording_flush(void) { flushed = recording.length; recording.length = 0; }
 static int flush_failed, closes, stopped, errors;
@@ -125,19 +126,17 @@ static boolean found(byte const *bytes, unsigned long size, unsigned long length
 #define REVIEW_MAX_BLOCK_BYTES 1024
 #define REVIEW_MAX_FILE_BYTES 4096
 #define MIN(a,b) ((a)<(b)?(a):(b))
-struct scenario { struct { int count; } structure_bsp_references; };
+enum { _scenario_type_solo=1 };
+struct scenario { struct { int count; } structure_bsp_references; int type; };
 static struct scenario scene;
 static struct scenario *global_scenario_try_and_get(void) { return &scene; }
-static boolean scenario_uses_regional_gameplay(struct scenario const *s) { return s->structure_bsp_references.count != 0; }
+static boolean scenario_uses_regional_gameplay(struct scenario const *s) { return !s->type && s->structure_bsp_references.count != 0; }
 static boolean review_camera_record(byte const *data, unsigned long size)
 {
 	if (size != 44) return FALSE;
+	review.samples[review.count].bsp = NONE;
 	review.samples[review.count++].tick = data[0];
 	return TRUE;
-}
-static boolean review_camera_bsp_record(byte const *data, unsigned long size, short count)
-{
-	return count && size == 6;
 }
 #define review_inflate(...) FALSE
 #define review_model_tag(record,length) ((void)0)
@@ -190,6 +189,27 @@ static HANDLE FindFirstFileA(char const *pattern, WIN32_FIND_DATAA *data)
     return exports;
 }
 static void CloseHandle(HANDLE ignored) { (void)ignored; ++closes_find; }
+static int campaign_clock, campaign_region, campaign_network, campaign_own, campaign_view, campaign_free;
+static int starts, ends;
+#define RECORDING_BLOCK_TICKS 300
+#define REVIEW_MAX_FRAMES 216000
+static int config_boolean(char const *key) {return !strcmp(key,"network.record_my_games")?campaign_own:campaign_view;}
+static int global_structure_bsp_index_get(void) {return campaign_region;}
+static int game_time_get(void) {return campaign_clock;}
+static int game_in_progress(void) {return 1;}
+static int network_game_is_active(void) {return campaign_network;}
+static int director_machinima_active(int i) {return !i && campaign_free;}
+static char const *main_get_map_name(void) {return "levels\\a30\\a30";}
+static void recording_note_where(void) {}
+static void recording_start(char const *map)
+{
+ CHECK(recording.own && recording.solo && !strcmp(map,main_get_map_name()),"wrong private campaign identity");
+ recording.started=TRUE;recording.file=stdout;recording.last_tick=campaign_clock;starts++;
+}
+static void recording_end(void)
+{
+ recording.started=recording.solo=recording.own=FALSE;recording.file=NULL;ends++;
+}
 #include "review.inc"
 #undef fread
 #undef feof
@@ -297,6 +317,18 @@ static void camera_recovery(void)
 	io_error = 1;
 	CHECK(!open_take(prefix, TRUE), "I/O failure");
 	io_error = 0;
+	scene.type = _scenario_type_solo;
+	scene.structure_bsp_references.count = 2;
+	CHECK(open_take(prefix, TRUE), "legacy unmarked camera track rejected");
+	map = record(_record_camera_bsp, 6);
+	map[0] = 7;
+	map[4] = 1;
+	out[9] = out[13] = (byte)in_length;
+	memcpy(out + 17, in, in_length);
+	campaign_region = 0;
+	CHECK(!open_take(17 + in_length, TRUE), "wrong campaign BSP accepted");
+	campaign_region = 1;
+	CHECK(open_take(17 + in_length, TRUE), "matching campaign BSP rejected");
 	scene.structure_bsp_references.count = 2;
 	CHECK(!open_take(prefix, TRUE), "missing regional identity");
 	scene.structure_bsp_references.count = 0;
@@ -307,7 +339,29 @@ static void camera_recovery(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
-	if (!strcmp(case_name, "regional-camera"))
+	if (!strcmp(case_name, "solo-campaign"))
+    {
+        scene.type=_scenario_type_solo;scene.structure_bsp_references.count=2;
+        campaign_view=1;recording_solo_frame();
+        campaign_own=1;campaign_network=1;recording_solo_frame();
+        campaign_network=0;campaign_view=0;recording_solo_frame();
+        CHECK(!starts,"recorded without private camera consent or during networking");
+        campaign_free=1;campaign_clock=90;recording_solo_frame();
+        campaign_clock=165;recording_solo_frame();recording_solo_frame();
+        CHECK(starts==1 && recording.last_tick==165,"render rate advanced campaign clock");
+        campaign_region=1;recording_solo_frame();
+        CHECK(starts==2 && ends==1 && recording.solo_bsp==1,"merged campaign regions");
+        campaign_clock=11;recording_solo_frame();
+        CHECK(starts==3 && ends==2 && recording.last_tick==11,"checkpoint rewind lost recording");
+        recording.solo_bytes=REVIEW_MAX_FILE_BYTES-RECORDING_BUFFER_BYTES;recording_solo_frame();
+        CHECK(starts==4 && ends==3 && !recording.solo_bytes,"oversize film unrecoverable");
+        campaign_free=0;campaign_view=1;recording_solo_frame();
+        CHECK(starts==4 && ends==3,"player view failed");
+        campaign_own=0;recording_solo_frame();network_recording_solo_end();
+        CHECK(ends==4 && !recording.file,"disabled campaign recording stayed open");
+        return 0;
+    }
+    if (!strcmp(case_name, "regional-camera"))
 	{
 		recording.file = stdout;
 		recording.length = RECORDING_BUFFER_BYTES - 59;

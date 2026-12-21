@@ -7845,7 +7845,16 @@ park it while controlling the character, and recall the saved pose. The
 director releases the view when a second machine connects. Spark can
 continue using the existing native cutscene point and HREC import workflows.
 In Network Setup > Recordings, enable Record My Games and Player View
-before joining or hosting. The desktop player view is off by default.
+before starting a solo campaign, joining or hosting. The desktop player
+view is off by default. For private solo campaign capture, the first
+local view supplies the clock. No server or network game is needed.
+Record My Games alone captures the detached Machinima camera while
+active. Return to the recorded mission and BSP and press Alt+P to
+finish and review a take. A checkpoint rewind, campaign BSP change or
+reader capacity boundary starts a new file. Multi-BSP campaign takes
+carry record 21 on every camera sample and require that BSP to be active.
+Unlike a multiplayer regional preview, playback never requests a campaign
+BSP change. See camera_recording.solo_campaign in the desktop catalog.
 Spark can discover the option as camera_recording.player_view_setting
 (network.record_player_view). It records the first local player's actual
 camera during ordinary play, including on a joined client. With Player View

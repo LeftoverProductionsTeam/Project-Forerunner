@@ -1154,6 +1154,10 @@ boolean game_precache_new_map_refusable(
 void game_dispose_from_old_map(
 	void)
 {
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
+	extern void network_recording_solo_end(void);
+	network_recording_solo_end();
+#endif
 #ifdef HALO_XBOX_CONSOLE
 	/* port: and at its end, with the objects' peaks over it */
 	{
