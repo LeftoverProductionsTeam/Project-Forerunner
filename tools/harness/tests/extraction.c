@@ -3521,7 +3521,15 @@ int main(int argc,char **argv)
    ship->object.position.x=9.f;
    CHECK(!extraction_transport_landing_signal(faction,transport),"ordinary terrain published arrival in the hub BSP");
    CHECK(extraction_transport_landed(faction,transport),"safely stopped aircraft could no longer release riders off-pad");
+   units[faction].object.parent_object_index=transport;units[faction].unit.parent_seat_index=0;
+   CHECK(extraction_transport_can_disembark(&units[faction])&&extraction_transport_passenger_prompt(&units[faction])&&
+    !wcscmp(extraction_transport_passenger_prompt(&units[faction]),L"Off pad | %action to exit early"),
+    "unscheduled stop advertised a normal arrival or denied emergency exit");
    ship->object.position.x=7.f;
+   CHECK(extraction_transport_passenger_prompt(&units[faction])&&
+    !wcscmp(extraction_transport_passenger_prompt(&units[faction]),L"Press %action to disembark"),
+    "home pad retained the unscheduled exit warning");
+   units[faction].object.parent_object_index=NONE;units[faction].unit.parent_seat_index=NONE;
    scenario.structure_bsp_references.count=0;
    CHECK(extraction_transport_landing_signal(faction,transport),"classic grounded return lost its native landing signal");
    fixture_unit_bsp=extraction.faction_hub_bsps[faction]=NONE;

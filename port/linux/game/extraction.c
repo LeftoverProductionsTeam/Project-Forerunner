@@ -5349,6 +5349,14 @@ wchar_t const *extraction_transport_passenger_prompt(struct unit_datum const *pa
 	if (!extraction_transport_can_disembark(passenger) ||
 		unit_animation_busy(&passenger->unit.animation))
 		return L"Stay seated until the exit opens";
+	/* An unscheduled stop permits escape, but is not a mission arrival.
+	 * Match the native regional landing signal even for guest prompts. */
+	if (scenario_uses_regional_gameplay(global_scenario))
+	{
+		short faction = extraction_faction(passenger->object.owner_team_index);
+		if (!extraction_transport_at_field(faction, ship) && !extraction_transport_at_return(faction, ship))
+			return L"Off pad | %action to exit early";
+	}
 	if (extraction_transport_uses_hover_exit(passenger))
 		return L"Press %action to deploy";
 	return L"Press %action to disembark";
