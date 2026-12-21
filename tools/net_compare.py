@@ -581,6 +581,10 @@ def copy_environment(copy, address, broadcast, test, seed, args, extra):
     for setting in extra:
         key, _, value = setting.partition("=")
         environment[key] = value
+    # Ordinary V-Sync follows the monitor and ignores display.max_fps.
+    # Honor deliberate peer overrides, including explicit display tests.
+    if args.window and environment.get("HALO_MAX_FPS", "").isdigit() and int(environment["HALO_MAX_FPS"]) > 0:
+        environment.setdefault("HALO_NO_VSYNC", "1")
     return environment
 
 

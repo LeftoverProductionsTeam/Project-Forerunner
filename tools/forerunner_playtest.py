@@ -1047,10 +1047,10 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                    HALO_NETWORK_TEST_START="4", HALO_TEST_INPUT="bot:7",
                                    HALO_FRAME_TIMES=str(logs / "frames.csv"), HALO_EXIT_AFTER="65",
                                    HALO_SCREENSHOT_EVERY="300", HALO_SCREENSHOT_LIMIT="7",
-                                   HALO_NO_AUDIO="1", HALO_HIDDEN_WINDOW="1", HALO_NO_VSYNC="1")
+                                   HALO_NO_AUDIO="1", HALO_HIDDEN_WINDOW="1")
             if standalone or (watch and watch.compact):
                 environment.update(HALO_WINDOW_SIZE="640x480", HALO_DISPLAY_MODE="windowed",
-                                   HALO_FULLSCREEN="0", HALO_MAX_FPS="30")
+                                   HALO_FULLSCREEN="0", HALO_MAX_FPS="30", HALO_NO_VSYNC="1")
         try:
             with (logs / "runtime.log").open("wb") as runtime_log:
                 options = dict(cwd=stage, env=environment, stdout=runtime_log, stderr=subprocess.STDOUT)

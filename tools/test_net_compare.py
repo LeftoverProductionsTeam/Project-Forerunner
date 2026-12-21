@@ -718,6 +718,10 @@ def test_compact_peers_keep_explicit_settings(idle_pc, monkeypatch):
         env = net_compare.copy_environment(copy, "127.0.0.1", "127.0.0.2", "join", 1, args,
                                            ["HALO_MAX_FPS=45"])
         assert env["HALO_WINDOW_SIZE"] == "640x480" and env["HALO_MAX_FPS"] == "45"
+        assert env["HALO_NO_VSYNC"] == "1"
+        explicit = net_compare.copy_environment(copy, "127.0.0.1", "127.0.0.2", "join", 1, args,
+                                                ["HALO_NO_VSYNC="])
+        assert explicit["HALO_MAX_FPS"] == "30" and explicit["HALO_NO_VSYNC"] == ""
         assert "HALO_NULL_RENDERER" not in env
         watch.previous_free = 300
         with pytest.raises(OSError, match="before next client"):

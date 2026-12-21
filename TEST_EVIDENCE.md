@@ -1,5 +1,36 @@
 # Forerunner test evidence
 
+## The Library, native runtime Firefight and desktop test pacing
+
+Windows Latest be7437e9c1, forerunner.exe SHA-256
+d75a4274ec22f74bc2967f35ce7935e63c806983070325b91b9acd04e30f130b.
+Stock Xbox c20.map SHA-256
+6560cd88af4c5b4e2f02f14017085a7b47e9a9622198c30f36b03d3d3943d6b8.
+Two guarded 90-second local runs on Vulkan, RTX 4070 Ti, 640x480,
+local:levels\c20\c20:coop, bot 7 with automated AI aim and native weapon fire.
+Host settings selected characters\floodcombat elite\floodcombat elite unarmed,
+enc0, two waves, two initial enemies, growth one, two active slots,
+one-second intervals and two shared lives. Both reached victory at 500 points
+and restarted. First match credited four player kills and five team deaths
+of enemies before the pacing change. The capped match credited all five
+kills to the player. First one-second samples of each new actor were
+4.824–11.237 and 7.028–8.153 world units from the player respectively.
+These samples do not establish exact spawn-frame positions or a blocked
+start. The separate flood-retry harness covers authoring order, invalid
+locations, wraparound and quota. No remote player or live failover claim.
+
+C20 frame rows after five seconds from first C20 frame, including subsequent
+C20 gameplay after restart, excluding menu rows. Before and after refer to
+the QA environment only. Ordinary V-Sync previously ignored the 30 FPS request.
+
+| QA settings | Frames | Mean FPS | 1% low FPS | P95 ms | P99 ms | Worst ms | Peak desktop VRAM delta MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| V-Sync default | 7106 | 99.92 | 91.39 | 10.004 | 10.024 | 53.621 | 508 |
+| Requested 30 FPS with V-Sync off | 2139 | 30.00 | 29.08 | 33.339 | 33.349 | 53.651 | 535 |
+
+Both sessions exited normally and disposable files were removed.
+The cap controls QA workload. No engine speedup or VRAM savings inferred.
+
 ## Blood Gulch weapon drop, seek and private export on Windows cb2440b411
 
 Latest forerunner.exe and halo.exe SHA-256 d0bae28b90551a706b5c82b32908af8d30a65086c51d9ba8ddc5e0b13cba1d43.
