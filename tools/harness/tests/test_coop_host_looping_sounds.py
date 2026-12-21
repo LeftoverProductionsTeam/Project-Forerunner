@@ -65,6 +65,8 @@ def generated(fault=None, faulty_function=None):
     for name in ('unattached_looping_sound_stop', 'scripted_looping_sound_stop_internal', 'scripted_looping_sound_stop',
                  'unattached_looping_sound_start', 'scripted_looping_sound_start'):
         code += function(sound, name) + '\n'
+    code += function(sound, 'game_sound_next_scripted_loop') + '\n'
+    code += function(coop, 'checkpoint_scripted_loops') + '\n'
     queue = re.search(r'^static struct\n\{\n\tstruct distributed_coop_event events\[MAXIMUM_QUEUED_EVENTS\];.*?^} coop_events;', coop, re.M | re.S)
     assert queue
     queue_code = queue.group(0) + '\n' + '\n'.join(function(coop, name) for name in (
@@ -75,7 +77,7 @@ def generated(fault=None, faulty_function=None):
     return (('types.inc', types), ('under_test.inc', code), ('event_queue.inc', queue_code), ('impulse.inc', audio_code))
 
 
-@pytest.mark.parametrize('case', ['length', 'ended', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
+@pytest.mark.parametrize('case', ['checkpoint-music', 'checkpoint-guest', 'length', 'ended', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
                                   'started-again', 'queue-full', 'resent-time', 'private-events', 'private-slot', 'private-audio', 'ordinary-impulse', 'regional-fracture-events', 'regional-device-authority', 'authored-device-scope'])
 def test_host_looping_sounds(case):
     status, output = run(build('coop_host_looping_sounds', generated()), case)

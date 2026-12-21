@@ -77,6 +77,8 @@ static long *machine_get_player_list(short machine){return machine_players[machi
 static int client_devices,client_names_differing[1],host_player_structure_bsps[1];
 static struct {int offered,voters;} skip_vote;
 static void skip_vote_clear(void){}
+static int restored_audio;
+static void checkpoint_scripted_loops(boolean host){restored_audio+=host?1:-1;}
 static void client_stop_script_sounds(void){}
 static void client_cinematic_end(void){}
 static void client_host_camera_set(boolean enabled){CHECK(!enabled,"recovery enabled the discarded camera");}
@@ -187,6 +189,7 @@ int main(int argc,char **argv)
    hud_unit_activate_nav_point_with_flag(0,players[0].unit_index,1,1.f);
    hud_unit_activate_nav_point_with_object(0,players[1].unit_index,0x9001,1.f);
    if(!strcmp(name+11,"modern-client"))network_coop_reset_recovery();else network_coop_checkpoint_reset();
+   CHECK(restored_audio==-1,"guest retained obsolete checkpoint audio");
    CHECK(objective_clears==1&&!host_hud_state.nav_point_count&&!contains(0,1)&&!contains(1,0x9001),"checkpoint epoch retained discarded client guidance");
    hud_unit_activate_nav_point_with_flag(0,players[1].unit_index,2,1.f);
    CHECK(host_hud_state.nav_point_count==1&&contains(1,2)&&!contains(1,0x9001),"restored host guidance did not replace discarded markers");
@@ -195,6 +198,7 @@ int main(int argc,char **argv)
    network_coop_note_nav_point(_coop_nav_point_team_flag,0,3,2,1.f);
    network_coop_checkpoint_saved();
    players[1].unit_index+=0x10000;network_coop_reverted(clock_time);
+   CHECK(restored_audio==1,"host did not rebuild checkpoint audio");
    CHECK(host_hud_state.nav_point_count==1&&host_hud_state.nav_points[0].kind==_coop_nav_point_team_flag,
          "restoration resurrected a departed viewer's binding or discarded a valid team flag");
   }else{

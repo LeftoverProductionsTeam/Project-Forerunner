@@ -334,6 +334,26 @@ void game_sound_clear(
 	return;
 }
 
+/* Read the native script bindings after a state load. A fading instance
+ * can still occupy a datum after another instance has taken its tag. */
+long game_sound_next_scripted_loop(long previous, long *definition_index, long *object_index, real *scale)
+{
+	long index;
+	for (index = data_next_index(game_looping_sound_data, previous); index != NONE;
+		index = data_next_index(game_looping_sound_data, index))
+	{
+		struct game_looping_sound_datum const *sound = game_looping_sound_get(index);
+		if (!TEST_FLAG(sound->flags, _game_looping_sound_scripted_bit) ||
+			looping_sound_definition_get(sound->definition_index)->runtime_scripting_sound_index != index)
+			continue;
+		*definition_index = sound->definition_index;
+		*object_index = sound->object_index;
+		*scale = sound->scale;
+		return index;
+	}
+	return NONE;
+}
+
 void game_sound_restore(
 	void)
 {

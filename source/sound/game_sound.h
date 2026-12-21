@@ -42,6 +42,7 @@ void game_sound_clear(
 	void);
 void game_sound_restore(
 	void);
+long game_sound_next_scripted_loop(long previous, long *definition_index, long *object_index, real *scale);
 void game_sound_update(
 	real dt);
 long game_looping_sound_new(

@@ -47,7 +47,7 @@ static struct looping_sound_definition *looping_sound_definition_get(long index)
 }
 
 /* the playing looping sounds (game_sound.c's data) */
-struct game_looping_sound_datum {long definition_index;unsigned long flags;real scale;boolean used;};
+struct game_looping_sound_datum {long definition_index,object_index;unsigned long flags;real scale;boolean used;};
 enum {_game_looping_sound_unattached_bit,_game_looping_sound_scripted_bit,_game_looping_sound_alternate_bit,
  _game_looping_sound_unattached_stop_bit,_game_looping_sound_unattached_stop_fixed_fadeout_bit};
 static struct game_looping_sound_datum playing[8];
@@ -60,7 +60,7 @@ static long game_looping_sound_new(long object_index,long definition_index,char 
   if(!playing[index].used)
   {
    memset(&playing[index],0,sizeof(playing[index]));
-   playing[index].used=TRUE;playing[index].definition_index=definition_index;
+   playing[index].used=TRUE;playing[index].definition_index=definition_index;playing[index].object_index=object_index;
    return index;
   }
  }
@@ -92,6 +92,15 @@ static struct distributed_coop_event *recorded_event_new(byte kind)
 
 /* Existing looping-sound tests isolate their event history. The additional
  * queue checks below exercise the real sender and recipient metadata. */
+static struct {short count;} client_looping_sounds;
+static int sound_resets;
+static void coop_sound_sync_reset(void){sound_resets++;}
+static void *game_looping_sound_data;
+static long data_next_index(void *data,long previous)
+{
+ for(long i=previous+1;i<8;i++)if(playing[i].used)return i;
+ return NONE;
+}
 #define event_new recorded_event_new
 #include "under_test.inc"
 #undef event_new
@@ -380,6 +389,36 @@ int main(int argc,char **argv)
   scripted_looping_sound_start(ONCE,NONE,1.0f);
   run_to(start+600*TICKS_PER_SECOND);
   CHECK(is_playing(ONCE),"a drawing host ended a sound its sound system plays");
+ }
+ else if(!strcmp(name,"checkpoint-music"))
+ {
+  scripted_looping_sound_start(MUSIC,41,.4f);
+  scripted_looping_sound_start(ONCE,NONE,1.f);
+  /* The native save restored music that had stopped on the later timeline.
+   * A fading copy and an ambient loop do not own the script binding. */
+  host_looping_sounds[0]=host_looping_sounds[1];
+  host_looping_sound_count=1;
+  playing[2]=playing[0];playing[2].object_index=99;
+  playing[3]=playing[0];playing[3].flags=0;
+  checkpoint_scripted_loops(TRUE);
+  int from=sent_count;
+  host_resend.refresh=TRUE;
+  host_send_looping_sounds();
+  CHECK(host_looping_sound_count==1&&sent_count==from+1&&sent_of(from,_coop_sound_looping_start,MUSIC)==1,
+        "checkpoint replayed abandoned cues or omitted restored music");
+  CHECK(sent[from].object_index==41&&sent[from].reals[0]==.4f&&sent[from].target==NONE,
+        "lost restored music source or gain");
+ }
+ else if(!strcmp(name,"checkpoint-guest"))
+ {
+  scripted_looping_sound_start(MUSIC,41,.4f);
+  scripted_looping_sound_start(ONCE,NONE,1.f);
+  long ambient=game_looping_sound_new(NONE,ONCE_NO_LENGTH,"",NONE);
+  client_looping_sounds.count=1;
+  checkpoint_scripted_loops(FALSE);
+  CHECK(!is_playing(MUSIC)&&!is_playing(ONCE)&&!client_looping_sounds.count&&sound_resets==1,
+        "guest retained abandoned music or play-once timing");
+  CHECK(playing[ambient].used&&!playing[ambient].flags,"stopped native ambience");
  }
  else if(!strcmp(name,"music"))
  {

@@ -1499,6 +1499,37 @@ static struct
 	short count;
 } client_looping_sounds;
 
+/* The host loads native music and ambience from the checkpoint. Guests
+ * discard the abandoned script bindings before the host resends its list.
+ * Native game_sound_restore drops fake impulses, so never replay those. */
+static void checkpoint_scripted_loops(boolean host)
+{
+	long index = NONE, definition, object;
+	real scale;
+	if (host)
+		host_looping_sound_count = 0;
+	else
+	{
+		client_looping_sounds.count = 0;
+		coop_sound_sync_reset();
+	}
+	while ((index = game_sound_next_scripted_loop(index, &definition, &object, &scale)) != NONE)
+	{
+		if (!host)
+			scripted_looping_sound_stop(definition);
+		else if (host_looping_sound_count < MAXIMUM_LOOPING_SOUNDS &&
+			!TEST_FLAG(looping_sound_definition_get(definition)->flags, _looping_sound_fake_impulse_sound_bit))
+		{
+			short slot = host_looping_sound_count++;
+			host_looping_sounds[slot].definition_index = definition;
+			host_looping_sounds[slot].object_index = object;
+			host_looping_sounds[slot].scale = scale;
+			host_looping_sounds[slot].start_time = game_time_get();
+			host_looping_sounds[slot].length = 0;
+		}
+	}
+}
+
 static void host_send_object_names(
 	void)
 {
@@ -2588,6 +2619,8 @@ void network_coop_checkpoint_reset(
 	if (game_connection() != _game_connection_network_client)
 		return;
 	client_stop_script_sounds();
+	if (coop_client())
+		checkpoint_scripted_loops(FALSE);
 	client_cinematic_end();
 	/* A client does not load the host's saved HUD image. Discard markers from
 	 * the abandoned timeline before the restored host bindings are replayed. */
@@ -3866,6 +3899,7 @@ void network_coop_reset_recovery(void)
 	if (coop_client())
 	{
 		client_stop_script_sounds();
+		checkpoint_scripted_loops(FALSE);
 		client_cinematic_end();
 		client_host_camera_set(FALSE);
 		client_clear_nav_points();
@@ -3910,6 +3944,7 @@ void network_coop_reverted(
 	/* (the dropships' riders kept are of the game state reverted from) */
 	coop_enemies_reset();
 	network_distributed_reverted();
+	checkpoint_scripted_loops(TRUE);
 	/* Restore only the last successfully saved guidance, not the discarded
 	 * timeline or its partially completed replay. New-game defaults are empty. */
 	if (checkpoint_players.valid && checkpoint_players.medical_valid &&
