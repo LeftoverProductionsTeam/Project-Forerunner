@@ -900,3 +900,76 @@ def test_reference_client_refuses_unimplemented_editing(runtime):
     with pytest.raises(RuntimeContractError, match="unsupported required operation.*world.object.create"):
         discover(executable, ["world.object.create"])
     assert before == {p.relative_to(folder): p.read_bytes() for p in folder.iterdir()}
+
+
+def _ordered_campaign(folder):
+    import struct
+    folder.mkdir()
+    (folder / "ModInfo.json").write_text(json.dumps({"Engine": "Halo1", "GameModContents": {"HasCampaign": True}}))
+    manifest = folder / "CampaignInfo.json"
+    manifest.write_text(json.dumps({"CampaignMaps": ["mission-2.json", "mission-1.json"]}))
+    for number, name in enumerate(("first", "second"), 1):
+        (folder / f"mission-{number}.json").write_text(json.dumps({
+            "ScenarioFile": name, "Title": {"Neutral": name}, "CampaignMapKind": "Default"}))
+        header = bytearray(2048 + 40)
+        struct.pack_into("<4sII4xII", header, 0, b"daeh", 13, len(header), 2048, 40)
+        header[32:32 + len(name)] = name.encode()
+        header[2044:2048] = b"toof"
+        (folder / f"{name}.map").write_bytes(header)
+    return manifest
+
+
+def test_ordered_campaign_private_launch(tmp_path, monkeypatch):
+    import forerunner_playtest as p
+    import spark_runtime
+
+    manifest = _ordered_campaign(tmp_path / "night_shift")
+    current = tmp_path / "Latest"
+    (current / "maps").mkdir(parents=True)
+    for name in (p.GAME_EXE, "SDL3.dll", "maps/ui.map"):
+        (current / name).write_bytes(b"test")
+    monkeypatch.setattr(spark_runtime, "discover", lambda *a, **kw: {
+        "process_entrypoints": ["--spark-check-map", "--spark-check-campaign"], "build": {"commit": "12345678"}})
+    runs = []
+    monkeypatch.setattr(p, "run_private_pair", lambda *a, **kw: runs.append(a))
+    p.launch_spark_map(tmp_path, manifest, installed=True)
+    _, inputs, sources, pins, receipt, *_ = runs[0]
+    assert inputs["map"] == "mcc_maps/night_shift/second.map"
+    assert inputs["chapter2"] == "mcc_maps/night_shift/first.map"
+    assert receipt["chapterOrder"] == ["second", "first"] and "mode" not in sources
+    assert pins["chapter2"] == p.file_checksum(sources["chapter2"])
+    sources["chapter2"].write_bytes(b"changed")
+    p.launch_spark_map(tmp_path, manifest, installed=True)
+    assert runs[1][4]["campaignSha256"] != receipt["campaignSha256"]
+    sources["map"].with_suffix(".spark-mode.json").write_text("{}")
+    with pytest.raises(ValueError, match="Cannot ignore"):
+        p.launch_spark_map(tmp_path, manifest, installed=True)
+    manifest.write_text(json.dumps({"CampaignMaps": ["../other.json", "mission-1.json"]}))
+    with pytest.raises(ValueError, match="Chapter 1"):
+        p.launch_spark_map(tmp_path, manifest, installed=True)
+    log = tmp_path / "runtime.log"
+    log.write_text("renderer=gl\nmcc: loaded mcc_maps\\other\\second (10 tags)\n")
+    with pytest.raises(RuntimeError, match="No native load"):
+        p.record_playtest_result(tmp_path, tmp_path, "gl", False, 0, campaign=["second"], package="night_shift")
+    log.write_text("renderer=gl\nmcc: loaded mcc_maps\\night_shift\\second (10 tags)\n"
+                   "mcc: loaded mcc_maps\\night_shift\\first (10 tags)\n")
+    p.record_playtest_result(tmp_path, tmp_path, "gl", False, 0, campaign=["second", "first"], package="night_shift")
+    assert json.loads((tmp_path / "result.json").read_text())["campaignLoads"] == ["second", "first"]
+
+
+def test_ordered_campaign_native_admission(runtime):
+    folder, _ = runtime
+    assert "--spark-check-campaign" in json.loads(query(runtime, "1").stdout)["process_entrypoints"]
+    package = folder / "night_shift"
+    _ordered_campaign(package)
+    result = query(runtime, package.name, option="--spark-check-campaign")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["chapters"] == ["second", "first"]
+    with (package / "first.map").open("r+b") as cache:
+        cache.seek(96)
+        cache.write(b"\1")
+    result = query(runtime, package.name, option="--spark-check-campaign")
+    assert result.returncode and "Chapter 2" in result.stderr and "MCC13 solo" in result.stderr
+    (package / "first.map").unlink()
+    result = query(runtime, package.name, option="--spark-check-campaign")
+    assert result.returncode and "Chapter 2" in result.stderr and "first.map" in result.stderr

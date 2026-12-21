@@ -1,5 +1,29 @@
 # Spark–Forerunner integration contract status
 
+### Private ordered campaign playtests on Win64
+
+Use Spark's **Install ordered campaign** in a private game folder. From the
+Forerunner checkout, select that package's CampaignInfo.json. For example
+
+```powershell
+python tools\forerunner_playtest.py --installed --spark-map "D:\PrivateGame\mcc_maps\night_shift\CampaignInfo.json"
+```
+
+Choose Campaign and the first chapter printed by the launcher. The launcher
+copies only Spark's flat Halo 1 package metadata and named MCC13 chapters.
+A linked file, missing mission, duplicate name or unexpected mode receipt
+stops launch. Campaign order is enabled for this process. Changes to any
+chapter, metadata, order or runtime select a separate private save folder.
+The existing private staging allowance applies to the entire package.
+
+Discover `--spark-check-campaign` in `process_entrypoints`. Pass the package
+directory to read the native manifest order and check each solo cache header.
+Success returns JSON with `mode` set to `campaign`, `cacheVersion` 13,
+`scenarioType` 0 and ordered `chapters`. The private launch compares this
+order to the staged files. `launch.json` pins the inputs and `result.json`
+lists observed `campaignLoads`. Opening chapter one confirms a load only.
+Progression requires observing subsequent chapters and mission outcomes.
+
 ### MCC campaign chapter changes
 
 Install the same ordered campaign on both peers. A plain Finish mission follows manifest order. Forerunner f06af41847 keeps returning players in the lobby during the bounded next-map check and processes the host reply there. No new Spark fields. [Two local clients verified](TEST_EVIDENCE.md#ordered-mcc-co-op-travel-from-a-fresh-install).

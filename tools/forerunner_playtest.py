@@ -511,14 +511,62 @@ def launch_private_extraction(root, manifest, export=None, renderer="gl", lighti
     launch_spark_map(root, path, renderer, lighting, receipt, fixed)
 
 
+def spark_campaign_inputs(path, sources, inputs):
+    """Stage only the flat chapter files written by Spark install_campaign_set."""
+    folder = path.absolute().parent
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,21}", folder.name) or linked_path(folder):
+        raise ValueError("Choose CampaignInfo.json in the original Spark campaign directory")
+
+    def add(key, name):
+        source = folder / name
+        if linked_path(source) or not source.is_file():
+            raise ValueError(f"Missing or linked campaign file: {source}")
+        sources[key] = source
+        inputs[key] = f"mcc_maps/{folder.name}/{name}"
+        return source
+
+    def document(key, name):
+        source = add(key, name)
+        if source.stat().st_size > 256 * 1024:
+            raise ValueError(f"Campaign metadata exceeds 256 KiB: {source}")
+        try:
+            value = json.loads(source.read_text(encoding="utf-8-sig"))
+        except (ValueError, RecursionError) as error:
+            raise ValueError(f"Invalid campaign metadata: {source}") from error
+        if not isinstance(value, dict):
+            raise ValueError(f"Expected a JSON object in {source}")
+        return value
+
+    order = document("campaign", "CampaignInfo.json").get("CampaignMaps")
+    document("mod", "ModInfo.json")
+    if not isinstance(order, list) or not 2 <= len(order) <= 64:
+        raise ValueError("Expected 2 to 64 ordered chapters in CampaignInfo.json")
+    chapters = []
+    for index, filename in enumerate(order, 1):
+        if not isinstance(filename, str) or not re.fullmatch(r"mission-[1-9][0-9]?\.json", filename):
+            raise ValueError(f"Chapter {index} must reference a local Spark mission-N.json")
+        name = document(f"mission{index}", filename).get("ScenarioFile")
+        if (not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,30}", name)
+                or name.casefold() in (*chapters, "bitmaps", "sounds", "loc") or Path(name + ".map").is_reserved()):
+            raise ValueError(f"Check the unique chapter name in {filename}")
+        cache = add("map" if index == 1 else f"chapter{index}", name + ".map")
+        if os.path.lexists(cache.with_suffix(".spark-mode.json")):
+            raise ValueError(f"Use a clean Spark campaign export. Cannot ignore a mode receipt beside {cache}")
+        chapters.append(name.casefold())
+    return chapters
+
+
 def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, fixed=None, *, installed=False):
     """Test an editor export with the local build, without creating an install manifest."""
     from spark_runtime import discover
 
+    campaign = path.name.casefold() == "campaigninfo.json"
+    if campaign and (candidate or lighting):
+        raise ValueError("Use an ordered campaign separately from pinned trials or lighting captures")
     selected_mode = path.name.endswith(".spark-mode.json")
     if selected_mode:
         path = path.with_name(path.name.removesuffix(".spark-mode.json") + ".map")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]*\.map", path.name):
+    if not campaign and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]*\.map", path.name):
         raise ValueError("Select a Spark .map or its matching .spark-mode.json")
     path = path.absolute()
     sidecar = path.with_suffix(".spark-mode.json")
@@ -538,7 +586,11 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             if target:
                 inputs[key] = target
     standalone = lighting and not selected_mode and not candidate and not os.path.lexists(sidecar)
-    if standalone:
+    if campaign:
+        del sources["mode"]
+        chapters = spark_campaign_inputs(path, sources, inputs)
+        mode = dict(cacheVersion=13, scenarioType=0, requiredNativeFeatures=[])
+    elif standalone:
         # Spark's native CE lightmap rebuilds have no mode receipt. Restrict this
         # path to local multiplayer captures and check native load and scene IDs.
         del sources["mode"]
@@ -556,7 +608,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     for source in sources.values():
         if not source.is_file() or linked_path(source):
             raise ValueError(f"Missing or linked playtest input: {source}")
-    if not standalone:
+    if not standalone and not campaign:
         if sidecar.stat().st_size >= 32768:
             raise ValueError("Spark mode receipt must be smaller than 32768 bytes")
         try:
@@ -570,8 +622,12 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
     if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
         raise ValueError("The selected runtime lacks native Spark pair validation")
     folder = "maps_ce" if mode.get("cacheVersion") == 609 else "mcc_maps"
-    inputs["map"] = f"{folder}/{path.name}"
-    if not standalone:
+    if campaign:
+        if "--spark-check-campaign" not in capabilities["process_entrypoints"]:
+            raise ValueError("Update Forerunner for ordered campaign validation")
+    else:
+        inputs["map"] = f"{folder}/{path.name}"
+    if not standalone and not campaign:
         inputs["mode"] = f"{folder}/{sidecar.name}"
     if folder == "maps_ce":
         # The system-link lobby requests the stock placeholder before
@@ -583,7 +639,7 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             inputs[bank] = f"maps_ce/{bank}"
             sources[bank] = latest / inputs[bank]
     description = path.with_suffix(".txt")
-    if description.exists():
+    if not campaign and description.exists():
         inputs["description"] = f"{folder}/{description.name}"
         sources["description"] = description
     if installed:
@@ -608,9 +664,14 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         raise ValueError("The selected playtest exceeds the private staging allowance")
     pins = {key: candidate[key]["sha256"] if candidate and key in fixed else file_checksum(source)
             for key, source in sources.items()}
-    if not standalone and (mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]):
+    if not standalone and not campaign and (mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]):
         raise ValueError(f"Re-export the matching mode for {path.name}. Actual map SHA-256 {pins['map']}")
     receipt = {key: {"path": str(source), "sha256": pins[key]} for key, source in sources.items()}
+    if campaign:
+        receipt["chapterOrder"] = chapters
+        receipt["campaignSha256"] = hashlib.sha256(json.dumps(
+            [(inputs[k], pins[k]) for k in inputs if inputs[k].startswith("mcc_maps/")],
+            separators=(",", ":")).encode()).hexdigest()
     receipt.update(runtimeRevision=capabilities["build"]["commit"], build=capabilities["build"])
     if candidate:
         if not receipt["runtimeRevision"] or not candidate["runtimeRevision"].startswith(receipt["runtimeRevision"]):
@@ -732,7 +793,7 @@ def lighting_frame_stats(path, expected_ce):
 
 
 def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_mcc=None, expected_ce=None,
-                           *, standalone=False):
+                           *, standalone=False, campaign=None, package=None):
     actual = None
     last_tick = 0
     trace_events = []
@@ -764,7 +825,14 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
         result["framesAfterWarmup"] = lighting_frame_stats(logs / "frames.csv", expected_ce)
         if last_tick < 150 or not result["framesAfterWarmup"]:
             problems.append("No sustained local gameplay recorded. Check player spawn and frames.csv")
-    if expected_mcc:
+    if campaign:
+        prefix = f"mcc_maps/{package}/".casefold()
+        observed = [entry.split(" (", 1)[0].replace("\\", "/").casefold() for entry in loaded]
+        result["campaignLoads"] = [name[len(prefix):] for name in observed if name.startswith(prefix)]
+        result["selectedMccLoaded"] = prefix + campaign[0] in observed
+        if not result["selectedMccLoaded"]:
+            problems.append(f"No native load recorded for {prefix}{campaign[0]}. Select the first chapter")
+    elif expected_mcc:
         names = [PurePosixPath(item.split(" (", 1)[0].replace("\\", "/")).stem.casefold() for item in loaded]
         result["selectedMccLoaded"] = expected_mcc.casefold() in names
         if not result["selectedMccLoaded"]:
@@ -827,7 +895,8 @@ def record_playtest_result(logs, stage, renderer, lighting, exit_code, expected_
 def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighting=False, *, pinned_trial=False):
     map_name = sources["map"].name
     mode_name = sources["mode"].name if "mode" in sources else None
-    standalone = mode_name is None
+    campaign = receipt.get("chapterOrder")
+    standalone = mode_name is None and not campaign
     if standalone and (not lighting or pinned_trial):
         raise ValueError("A matching mode is required outside standalone lighting checks")
     revision = receipt["runtimeRevision"]
@@ -846,6 +915,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                 raise ValueError(f"Candidate {key} changed during staging")
         candidate = root
         identity = "-".join(pins.get(key, "standalone")[:12] for key in ("map", "mode", "runtime"))
+        if campaign:
+            identity = receipt["campaignSha256"][:24] + "-" + pins["runtime"][:12]
         for part in ("playtest-data", private, identity):
             candidate /= part
             if linked_path(candidate):
@@ -869,7 +940,9 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         if standalone:
             validation = dict(mode="multiplayer", cacheVersion=609, scenarioType=1, standaloneLighting=True)
         else:
-            check = subprocess.run([str(stage / GAME_EXE), "--spark-check-map", inputs["map"]],
+            check_args = (["--spark-check-campaign", str(Path(inputs["map"]).parent)] if campaign
+                          else ["--spark-check-map", inputs["map"]])
+            check = subprocess.run([str(stage / GAME_EXE), *check_args],
                                    cwd=stage, env=environment, capture_output=True, timeout=45,
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             (logs / "validation.log").write_bytes(check.stderr + check.stdout)
@@ -877,6 +950,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                 reason = (check.stderr or check.stdout).decode(errors="replace").strip().splitlines()
                 raise ValueError(f"{reason[-1] if reason else 'Spark validation failed'}. See {logs}")
             validation = json.loads(check.stdout)
+            if campaign and [name.casefold() for name in validation.get("chapters", [])] != campaign:
+                raise ValueError(f"Native campaign order differs from the selected package. See {logs}")
         report["validation"] = validation
         family = validation.get("runtimeMode", validation["mode"])
         menu = ("Extraction" if family == "extraction" else
@@ -895,7 +970,10 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         for key in ("runtime", "map", "mode"):
             if key in pins:
                 print(f"{key.capitalize()} SHA-256 {pins[key]}", flush=True)
-        if standalone:
+        if campaign:
+            print(f"Campaign SHA-256 {receipt['campaignSha256']}", flush=True)
+            print(f"Choose Campaign, then {campaign[0]}. Order: {' -> '.join(campaign)}. Logs: {logs}", flush=True)
+        elif standalone:
             print(f"Standalone CE lighting capture without a mode receipt. Logs: {logs}", flush=True)
         else:
             print(f"Choose {menu} in the main menu. Log and launch receipt: {logs}", flush=True)
@@ -912,6 +990,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
             HALO_WORKSHOP_MAPS="false", HALO_MAP_TORRENTS="false", HALO_NET_FIREFIGHT_ENCOUNTER="false",
             HALO_NET_REPORT_EVENTS="false", HALO_UPDATE_AUTO="false", HALO_UPDATE_ANSWER="never",
             HALO_USAGE_STATS="0", HALO_CRASH_REPORTS="no", HALO_CONSOLE_LOG="all")
+        if campaign:
+            environment.update(HALO_MCC_CAMPAIGNS="true")
         if lighting:
             environment.update(HALO_PATHTRACE_SCENE="lighting.obj", HALO_PATHTRACE_TEXTURES="1",
                                HALO_SCREENSHOT_DIR=str(logs))
@@ -941,7 +1021,8 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         expected_mcc = sources["map"].stem if validation["cacheVersion"] == 13 else None
         expected_ce = sources["map"].stem if validation["cacheVersion"] == 609 else None
         record_playtest_result(logs, stage, renderer, lighting, result.returncode, expected_mcc, expected_ce,
-                               standalone=standalone)
+                               standalone=standalone, campaign=campaign,
+                               package=sources["map"].parent.name if campaign else None)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -956,7 +1037,7 @@ def main():
                         help="smoke the incremental Windows64 build on the installed maps and install it")
     parser.add_argument("--renderer", choices=("gl", "vulkan", "d3d11"), help="private Spark renderer")
     parser.add_argument("--check-lighting", action="store_true", help="inspect first gameplay BSP and decoded lightmaps")
-    parser.add_argument("--spark-map", type=Path, help="privately play a matching Spark map and mode pair")
+    parser.add_argument("--spark-map", type=Path, help="privately play a Spark map and mode pair or ordered CampaignInfo.json")
     parser.add_argument("--private-extraction", type=Path, metavar="MANIFEST",
                         help="use the pinned runtime with its Extraction trial or a selected --spark-map")
     parser.add_argument("--file", action="append", default=[], metavar="PATH=SHA256")

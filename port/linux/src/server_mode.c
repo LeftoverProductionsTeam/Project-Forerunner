@@ -33,6 +33,7 @@ without a display to wait for, and its exits.
 #include "halo_spark_map_features.h"
 #if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #define SPARK_PAIR_CHECK
+#include "mcc_manifest.h"
 extern int ui_map_list_validate_spark_pair(char const *path);
 #endif
 #include "../game/mcc_cache_format.h"
@@ -187,6 +188,7 @@ static void print_help(void)
 #ifdef _WIN64
 		"  --halo2-check-map <file> check Halo 2 map or Xbox ISO levels and BSPs\n"
 #endif
+		"  --spark-check-campaign <folder>  check Spark Halo 1 campaign order and chapter headers\n"
 		"  --spark-check-map <map>  validate the matching Spark mode receipt without launching\n"
 		"  --spark-authoring 1  print native map functions and build settings as JSON\n"
 #endif
@@ -249,6 +251,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, "--halo2-check-map");
 #endif
 	server_json_string(&json, NULL, "--spark-check-map");
+	server_json_string(&json, NULL, "--spark-check-campaign");
 	server_json_string(&json, NULL, "--spark-authoring");
 #endif
 	server_json_array_end(&json);
@@ -348,6 +351,63 @@ static void print_spark_capabilities(void)
 }
 
 #ifdef SPARK_PAIR_CHECK
+/* Use the same order and header probe as the campaign menu. This checks
+ * the flat layout written by Spark, without starting the game or saving. */
+static int spark_check_campaign(char const *folder)
+{
+	static struct mcc_manifest manifest;
+	struct server_json json;
+	char reason[128];
+	int i, ok;
+	if (mcc_manifest_load(folder, &manifest, reason) != 1 || !manifest.count)
+	{
+		fprintf(stderr, "%s Check ModInfo.json, CampaignInfo.json and mission metadata.\n",
+			reason[0] ? reason : "No campaign found.");
+		return 0;
+	}
+	server_json_begin(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "mode", "campaign");
+	server_json_integer(&json, "cacheVersion", MCC_CACHE_VERSION);
+	server_json_integer(&json, "scenarioType", 0);
+	server_json_array_begin(&json, "chapters");
+	for (i = 0; i < manifest.count; ++i)
+	{
+		char const *name = manifest.missions[i].name;
+		char path[1024];
+		unsigned char header[MCC_CACHE_HEADER_BYTES];
+		struct mcc_cache_identity identity;
+		struct posix_file_information info;
+		FILE *file;
+		if (!name[0] || strlen(name) > 31 || strspn(name,
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(name) ||
+			snprintf(path, sizeof(path), "%s/%s.map", folder, name) >= (int)sizeof(path) ||
+			posix_is_link(path) || posix_stat(path, &info) || info.size_high ||
+			(info.flags & _posix_file_is_directory) || !(file = fopen(path, "rb")))
+		{
+			fprintf(stderr, "Chapter %d: missing or unsupported Spark cache %s.map.\n", i + 1, name);
+			server_json_free(&json);
+			return 0;
+		}
+		ok = fread(header, 1, sizeof(header), file) == sizeof(header) &&
+			mcc_cache_identify(header, sizeof(header), info.size_low, &identity) == MCC_CACHE_OK &&
+			identity.scenario_type == 0;
+		fclose(file);
+		if (!ok)
+		{
+			fprintf(stderr, "Chapter %d: %s.map must be a valid MCC13 solo cache.\n", i + 1, name);
+			server_json_free(&json);
+			return 0;
+		}
+		server_json_string(&json, NULL, name);
+	}
+	server_json_array_end(&json);
+	server_json_object_end(&json);
+	ok = !json.failed && puts(server_json_text(&json)) != EOF;
+	server_json_free(&json);
+	return ok;
+}
+
 extern void hs_spark_map_functions(struct server_json *json);
 
 /* Keep the large catalog out of the bounded version-one discovery reply.
@@ -645,6 +705,16 @@ static void answer_command_line(void)
 				exit(SERVER_EXIT_CONFIGURATION);
 			}
 			print_spark_authoring();
+		}
+		if (!strcmp(argument, "--spark-check-campaign"))
+		{
+			char folder[1024];
+			if (!posix_command_line_argument(index + 1, folder, sizeof(folder)) || !folder[0])
+			{
+				fprintf(stderr, "--spark-check-campaign requires a Spark campaign folder.\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
+			exit(spark_check_campaign(folder) ? EXIT_SUCCESS : SERVER_EXIT_CONFIGURATION);
 		}
 		if (!strcmp(argument, "--spark-check-map"))
 		{

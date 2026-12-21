@@ -6691,7 +6691,7 @@ static void config_load(void)
 	config_answer_only = config_argument("--help", NULL, 0) || config_argument("--version", NULL, 0) ||
 		config_argument("--keygen", NULL, 0) || config_argument("--sign", NULL, 0) ||
 		config_argument("--spark-capabilities", NULL, 0) || config_argument("--spark-check-map", NULL, 0) ||
-		config_argument("--halo2-check-map", NULL, 0) ||
+		config_argument("--spark-check-campaign", NULL, 0) || config_argument("--halo2-check-map", NULL, 0) ||
 		config_argument("--spark-authoring", NULL, 0) || config_probe_mode;
 #endif
 #endif
