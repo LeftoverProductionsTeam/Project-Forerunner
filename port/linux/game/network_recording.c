@@ -2215,13 +2215,13 @@ static boolean review_inflate(byte *packed, unsigned long bytes, byte *unpacked,
 	return ok;
 }
 
-static boolean review_read(FILE *file, short family, char const *map, byte const *hash, unsigned long *budget)
+static boolean review_read(FILE *file, short family, char const *map, byte const *hash, unsigned long *budget,
+	byte *packed, byte *unpacked)
 {
 	struct scenario const *scenario = global_scenario_try_and_get();
 	short bsp_count = scenario && scenario_uses_regional_gameplay(scenario) ?
 		MIN(scenario->structure_bsp_references.count, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO) : 0;
 	byte header[9];
-	byte *packed = NULL, *unpacked = NULL;
 	unsigned long packed_total = 0;
 	long regional_samples = 0;
 	boolean map_matches = FALSE, ended = FALSE, ok = FALSE;
@@ -2231,10 +2231,6 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 	if (fread(header, 1, 8, file) != 8 || memcmp(header, "HREC", 4) ||
 		recording_read_u32(header + 4) != RECORDING_VERSION)
 		return FALSE;
-	packed = malloc(REVIEW_MAX_BLOCK_BYTES);
-	unpacked = malloc(REVIEW_MAX_BLOCK_BYTES);
-	if (!packed || !unpacked)
-		goto finish;
 	while ((read = fread(header, 1, sizeof(header), file)) != 0)
 	{
 		unsigned long size, bytes, offset;
@@ -2345,10 +2341,6 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 finish:
 	if (!ok)
 		error(_error_silent, "camera review: %s rejected after %ld samples", problem, review.count);
-	if (unpacked)
-		free(unpacked);
-	if (packed)
-		free(packed);
 	return ok;
 }
 
@@ -2558,18 +2550,56 @@ void network_recording_review_close(void)
 	csmemset(&review, 0, sizeof(review));
 }
 
+/* Recordings and finished takes share a timeline. Only the fixed exports
+ * directory can contribute a prefix. Never search public copies or partials. */
+static char const *review_basename(char const *name)
+{
+	char const *slash = strrchr(name, '\\');
+	return slash ? slash + 1 : name;
+}
+
+static int review_order(void const *left, void const *right)
+{
+	int order = strcmp(review_basename(left), review_basename(right));
+	return order ? order : strcmp(left, right);
+}
+
+static int review_collect(char names[][MAX_PATH], char const *prefix, int direction, char const *current)
+{
+	WIN32_FIND_DATAA data;
+	HANDLE files;
+	char path[MAX_PATH];
+	int count = 0, scanned = 0;
+	snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s*.hrec", prefix);
+	files = FindFirstFileA(path, &data);
+	if (files == INVALID_HANDLE_VALUE) return 0;
+	do
+	{
+		int order;
+		if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ||
+			data.nFileSizeHigh || data.nFileSizeLow < 17 || data.nFileSizeLow > REVIEW_MAX_FILE_BYTES ||
+			strpbrk(data.cFileName, "/\\:") ||
+			snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s%s", prefix, data.cFileName) >= (int)sizeof(path) ||
+			(recording.file && !csstrcasecmp(path, recording.name)))
+			continue;
+		order = review_order(path + sizeof(RECORDING_FOLDER), current);
+		if ((direction < 0 && order >= 0) || (direction > 0 && order <= 0)) continue;
+		strcpy(names[count++], path + sizeof(RECORDING_FOLDER));
+	}
+	while (++scanned < RECORDING_MAXIMUM_FILES && FindNextFileA(files, &data));
+	CloseHandle(files);
+	return count;
+}
+
 static boolean review_open_relative(int direction)
 {
 	struct network_game *game = network_game_get_game();
 	byte hash[MAP_SHARE_HASH_BYTES];
 	byte empty_hash[MAP_SHARE_HASH_BYTES] = { 0 };
-	enum { RECENT_FILMS = 8 };
-	char map[MAX_PATH], path[MAX_PATH], recent[RECENT_FILMS][MAX_PATH];
+	char map[MAX_PATH], path[MAX_PATH], (*recent)[MAX_PATH];
+	byte *scratch;
 	short family = recording_map_identity(game ? game->map.name : NULL, map, hash);
-	WIN32_FIND_DATAA data;
-	HANDLE files;
-	long scanned = 0;
-	int count = 0, index;
+	int count, index;
 	unsigned long budget = REVIEW_MAX_FILE_BYTES;
 	struct recording_camera_review previous = review;
 	if (family == NONE || !memcmp(hash, empty_hash, sizeof(hash)))
@@ -2577,49 +2607,30 @@ static boolean review_open_relative(int direction)
 		error(_error_silent, "camera review: could not identify the loaded map");
 		return FALSE;
 	}
-	files = FindFirstFileA(RECORDING_FOLDER "\\*.hrec", &data);
-	if (files == INVALID_HANDLE_VALUE)
-		return FALSE;
-	do
+	recent = malloc(2 * RECORDING_MAXIMUM_FILES * sizeof(*recent));
+	if (!recent) return FALSE;
+	count = review_collect(recent, "", direction, previous.filename);
+	count += review_collect(recent + count, "exports\\", direction, previous.filename);
+	/* Allocate one decode workspace for the whole lookup, including misses. */
+	if (!count || !(scratch = malloc(2 * REVIEW_MAX_BLOCK_BYTES)))
 	{
-		int rank;
-		int order = strcmp(data.cFileName, previous.filename);
-
-		if ((direction < 0 && order >= 0) || (direction > 0 && order <= 0) ||
-			data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ||
-			data.nFileSizeHigh || data.nFileSizeLow < 17 || data.nFileSizeLow > REVIEW_MAX_FILE_BYTES ||
-			strpbrk(data.cFileName, "/\\:") ||
-			snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s", data.cFileName) >= (int)sizeof(path) ||
-			(recording.file && !csstrcasecmp(path, recording.name)))
-			continue;
-		for (rank = 0; rank < count; rank++)
-		{
-			int compare = strcmp(recent[rank], data.cFileName);
-
-			if ((direction > 0 && compare >= 0) || (direction <= 0 && compare <= 0))
-				break;
-		}
-		if (rank == RECENT_FILMS)
-			continue;
-		count = MIN(count + 1, RECENT_FILMS);
-		if (rank < count - 1)
-			memmove(recent[rank + 1], recent[rank], (count - rank - 1) * sizeof(recent[0]));
-		snprintf(recent[rank], sizeof(recent[rank]), "%s", data.cFileName);
+		free(recent);
+		return FALSE;
 	}
-	while (++scanned < RECORDING_MAXIMUM_FILES && FindNextFileA(files, &data));
-	CloseHandle(files);
+	qsort(recent, count, sizeof(*recent), review_order);
 	csmemset(&review, 0, sizeof(review));
 	for (index = 0; index < count && budget; index++)
 	{
 		FILE *file;
 		boolean ok;
+		char const *candidate = recent[direction > 0 ? index : count - 1 - index];
 
-		snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s", recent[index]);
+		snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s", candidate);
 		file = fopen(path, "rb");
 		if (!file)
 			continue;
 		csmemset(review.models, 0xff, sizeof(review.models));
-		ok = review_read(file, family, map, hash, &budget);
+		ok = review_read(file, family, map, hash, &budget, scratch, scratch + REVIEW_MAX_BLOCK_BYTES);
 		fclose(file);
 		if (ok)
 		{
@@ -2628,7 +2639,9 @@ static boolean review_open_relative(int direction)
 			review.family = family;
 			snprintf(review.map, sizeof(review.map), "%s", map);
 			csmemcpy(review.hash, hash, sizeof(review.hash));
-			snprintf(review.filename, sizeof(review.filename), "%s", recent[index]);
+			strcpy(review.filename, candidate);
+			free(scratch);
+			free(recent);
 			review_free(&previous);
 #ifdef HREC_DESKTOP_SOUND
 			review_sound_reset();
@@ -2643,6 +2656,8 @@ static boolean review_open_relative(int direction)
 		}
 		network_recording_review_close();
 	}
+	free(scratch);
+	free(recent);
 	review = previous;
 #ifdef HREC_DESKTOP_SOUND
 	review_sound_reset();
@@ -2776,7 +2791,9 @@ void network_recording_review_draw(void)
 	if (!review.count)
 		return;
 	progress = review.count == 1 ? 0.f : (real)(review_elapsed() / review.samples[review.count - 1].elapsed);
-	snprintf(stamp, sizeof(stamp), "%s   %.19s", review.recovered ? "RECOVERED" : "CAMERA REVIEW", review.filename);
+	snprintf(stamp, sizeof(stamp), "%s   %.19s", review.recovered ? "RECOVERED" :
+		review_basename(review.filename) != review.filename ? "EXPORTED TAKE" : "CAMERA REVIEW",
+		review_basename(review.filename));
 	if (take.file)
 		snprintf(stamp, sizeof(stamp), "Exporting take  %ld%%", 100 * take.frame / review.count);
 	else if (take.status[0])

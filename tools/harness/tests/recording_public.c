@@ -31,7 +31,7 @@ static struct {
     boolean playing;
     double frame;
 } review;
-static struct { FILE *public_file; } recording;
+static struct { FILE *public_file, *file; char name[128]; } recording;
 static int flush_failed, closes, stopped, errors;
 static FILE *fake_open(void) { return stdout; }
 static void public_status_write(boolean live) { if (!live) stopped++; }
@@ -150,6 +150,34 @@ static size_t film_read(byte *dst, size_t bytes)
 #define feof(file) (cursor == limit)
 #define ferror(file) io_error
 #define error(level,fmt,problem,count) ((void)(problem))
+#define MAX_PATH 128
+#define RECORDING_FOLDER "d:\\recordings"
+#define RECORDING_MAXIMUM_FILES 16
+#define FILE_ATTRIBUTE_DIRECTORY 16
+#define csstrcasecmp strcmp
+typedef struct { unsigned dwFileAttributes, nFileSizeLow, nFileSizeHigh; char cFileName[MAX_PATH]; } WIN32_FIND_DATAA;
+typedef int HANDLE;
+#define INVALID_HANDLE_VALUE (-1)
+static int entry, closes_find;
+static boolean FindNextFileA(HANDLE exports, WIN32_FIND_DATAA *data)
+{
+    if (++entry > (exports ? 2 : 12)) return FALSE;
+    memset(data, 0, sizeof(*data));
+    data->nFileSizeLow = 128;
+    snprintf(data->cFileName, MAX_PATH, "%02d.hrec", exports ? entry + 3 : entry);
+    if (!exports && entry == 11) strcpy(data->cFileName, "..\\outside.hrec");
+    if (!exports && entry == 12) data->dwFileAttributes = FILE_ATTRIBUTE_DIRECTORY;
+    return TRUE;
+}
+static HANDLE FindFirstFileA(char const *pattern, WIN32_FIND_DATAA *data)
+{
+    int exports = !strcmp(pattern, RECORDING_FOLDER "\\exports\\*.hrec");
+    if (!exports && strcmp(pattern, RECORDING_FOLDER "\\*.hrec")) return INVALID_HANDLE_VALUE;
+    entry = 0;
+    FindNextFileA(exports, data);
+    return exports;
+}
+static void CloseHandle(HANDLE ignored) { (void)ignored; ++closes_find; }
 #include "review.inc"
 #undef fread
 #undef feof
@@ -198,7 +226,8 @@ static boolean open_take(size_t bytes, boolean recovered)
 	memset(&review, 0, sizeof(review));
 	cursor = 0;
 	limit = bytes;
-	if (!review_read(NULL, 1, "a", hash, &budget)) return FALSE;
+	byte scratch[2 * REVIEW_MAX_BLOCK_BYTES];
+	if (!review_read(NULL, 1, "a", hash, &budget, scratch, scratch + REVIEW_MAX_BLOCK_BYTES)) return FALSE;
 	CHECK(review.count == 1 && review.recovered == recovered, "wrong camera recovery state");
 	return TRUE;
 }
@@ -292,6 +321,24 @@ int main(int argc, char **argv)
 		CHECK(review.frame == 3.5, "camera stop retained dead time");
 		review_advance(8.0);
 		CHECK(review.frame == 4.0, "ran past end");
+		return 0;
+	}
+	if (!strcmp(case_name, "film-library"))
+	{
+		char names[32][MAX_PATH];
+		int count;
+		recording.file = stdout;
+		strcpy(recording.name, RECORDING_FOLDER "\\10.hrec");
+		count = review_collect(names, "", 0, "");
+		CHECK(count == 9, "older recordings hidden or live recording included");
+		count += review_collect(names + count, "exports\\", 0, "");
+		CHECK(count == 11 && closes_find == 2, "missing exports or leaked search");
+		qsort(names, count, sizeof(*names), review_order);
+		CHECK(!strcmp(names[0], "01.hrec") && !strcmp(names[4], "exports\\04.hrec") &&
+			!strcmp(names[10], "09.hrec"), "film ordering");
+		CHECK(review_collect(names, "", -1, "exports\\04.hrec") == 4, "older private films");
+		CHECK(review_collect(names, "exports\\", 1, "exports\\04.hrec") == 1 &&
+			!strcmp(names[0], "exports\\05.hrec"), "newer takes");
 		return 0;
 	}
 	if (!strcmp(case_name, "actor-poses")) { actor_poses(); return 0; }
