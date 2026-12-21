@@ -43,7 +43,7 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
-**Windows freeze.** [Installed PC payload](TEST_EVIDENCE.md#installed-pc-payload-be7437e9c1)
+**Windows freeze.** [Installed PC payload](TEST_EVIDENCE.md#installed-pc-payload)
 records the two executable names and the only installed MCC pairs.
 Evidence below applies to the named builds and routes. Local peers share
 one computer. Independent hardware and authorized accounts are external

@@ -1336,7 +1336,7 @@ objectives, rules and events still need compiled scenario bindings.
 
 #### Current 19-map owner playtest handoff
 
-For the [installed build](TEST_EVIDENCE.md#installed-pc-payload-be7437e9c1), drag
+For the [installed build](TEST_EVIDENCE.md#installed-pc-payload), drag
 `Latest/mcc_maps/megaworld_19_extraction_supply.map` onto
 [Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).
 Keep its matching sidecar next to the map. Double-clicking the launcher
