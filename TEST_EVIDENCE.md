@@ -36,6 +36,24 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Installed dedicated Infection through next round (5315312ada)
+
+One Windows PC, private loopback, dedicated forerunner.exe and two clients
+(forerunner.exe and halo.exe), separate temporary data and saves. Public
+listing, map sharing and web administration were off. The clients requested
+Vulkan at 640x480, capped at 30 FPS, with bot input seeds 1 and 2.
+
+Rotation used
+`wizard:infection+infection_countdown=0+infection_zombie_speed=175+time=1,prisoner:slayer`.
+The host entered active Infection with two players and one zombie, then
+reported result and winner 0 with one human and one zombie at timeout.
+It loaded Prisoner and started Slayer with two players. Both clients
+prepared 73 Prisoner programs with no failures and reached tick 180 in
+the second round before managed shutdown. Peak desktop VRAM delta was
+807 MiB. Temporary files were removed. This verifies local round completion
+and rotation. It does not measure the speed multiplier or establish
+conversion by melee, public internet play or independent-machine results.
+
 ## Co-op AI events and region handoff (5315312ada)
 
 Two native harness cases failed before the fix and passed afterward.
