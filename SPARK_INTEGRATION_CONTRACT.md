@@ -9527,7 +9527,10 @@ requests for one fixed, unused scenery copy in Local Forge. A Spark-owned
 process token scopes HMV request and readback files to the private save
 profile. Each move references the observed game revision and uses Forge's
 existing environment clearance and object history. The game exposes its
-actual accepted position through the same native HMV writer. Stock objects,
+actual accepted position through the same native HMV writer. A host edit
+followed by Undo invalidates earlier Forge readback even if the pose matches.
+Refresh the revision before resubmitting. Submitting the current position
+acknowledges it without adding an edit or clearing Redo. Stock objects,
 hosted games and changes to tags, orientation or physics are outside this
 operation.
 

@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 19c9057083. Both executable names report 19c90570.
+Windows x64 e3d88eb0fc. Both executable names report e3d88eb0.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `121dfc16a255b255ee603b17cd72e9941c97239804f8eaefcff7d72b464289b1` |
+| forerunner.exe and halo.exe | `70abaafabbe0f0678fb93db92b7fbbd54efc72df9d4b8f8255aedf2d0b707015` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,20 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Forge orientation and Live Link edits (e3d88eb0fc)
+
+The Battle Creek harness used Spark's forgeHmv.ts exporter with two
+rolled overshields near opposite vertical poles. The previous orientation
+round trip failed. Restored forward and up components now match within
+0.00001. The native object-record check accepted the Fixed and Phased
+zero-respawn rows and refused a 30-second respawn. Spark reread the native
+HMV output. A simulated edit counter verified stale detection after move
+and undo at the same pose. No live simultaneous editing or campaign claim.
+Both installed checks advanced rendered simulation and exited normally.
+
 ## Public recording delay (19c9057083)
+
+Test binary SHA-256 was `121dfc16a255b255ee603b17cd72e9941c97239804f8eaefcff7d72b464289b1`.
 
 The previous native queue wrote early at age 899 of 900 ticks when full.
 13 focused harness checks passed with the corrected writer, including a
