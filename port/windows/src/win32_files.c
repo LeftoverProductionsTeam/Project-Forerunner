@@ -164,7 +164,7 @@ int posix_config_publish(const char *path, const char *text, posix_ulong size, i
 	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name, 1024))
 		return 0;
 	/* Never truncate another process's pending write or a leftover .new. */
-	if (swprintf(temporary, 1100, L"%ls.new.%lu.%llu", name, GetCurrentProcessId(), GetTickCount64()) < 0)
+	if (_snwprintf(temporary, 1100, L"%ls.new.%lu.%llu", name, GetCurrentProcessId(), GetTickCount64()) < 0)
 		return 0;
 	file = CreateFileW(temporary, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (file == INVALID_HANDLE_VALUE)
