@@ -2679,29 +2679,63 @@ static int review_order(void const *left, void const *right)
 	return order ? order : strcmp(left, right);
 }
 
+/* Directory order is arbitrary. Keep the least useful name at the root of
+ * a bounded heap: the earliest for Open/Previous, the latest for Next.
+ * The caller sorts the retained private films and exports together. */
+static boolean review_farther(char const *a, char const *b, int direction)
+{
+	int order = review_order(a, b);
+	return direction > 0 ? order > 0 : order < 0;
+}
+
 static int review_collect(char names[][MAX_PATH], char const *prefix, int direction, char const *current)
 {
 	WIN32_FIND_DATAA data;
 	HANDLE files;
 	char path[MAX_PATH];
-	int count = 0, scanned = 0;
+	int count = 0;
 	snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s*.hrec", prefix);
 	files = FindFirstFileA(path, &data);
 	if (files == INVALID_HANDLE_VALUE) return 0;
 	do
 	{
-		int order;
+		int order, slot;
+		char const *name;
 		if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ||
 			data.nFileSizeHigh || data.nFileSizeLow < 17 || data.nFileSizeLow > REVIEW_MAX_FILE_BYTES ||
 			strpbrk(data.cFileName, "/\\:") ||
 			snprintf(path, sizeof(path), RECORDING_FOLDER "\\%s%s", prefix, data.cFileName) >= (int)sizeof(path) ||
 			(recording.file && !csstrcasecmp(path, recording.name)))
 			continue;
-		order = review_order(path + sizeof(RECORDING_FOLDER), current);
+		name = path + sizeof(RECORDING_FOLDER);
+		order = review_order(name, current);
 		if ((direction < 0 && order >= 0) || (direction > 0 && order <= 0)) continue;
-		strcpy(names[count++], path + sizeof(RECORDING_FOLDER));
+		if (count < RECORDING_MAXIMUM_FILES)
+		{
+			slot = count++;
+			while (slot && review_farther(name, names[(slot - 1) / 2], direction))
+			{
+				strcpy(names[slot], names[(slot - 1) / 2]);
+				slot = (slot - 1) / 2;
+			}
+		}
+		else
+		{
+			if (!review_farther(names[0], name, direction)) continue;
+			slot = 0;
+			while (2 * slot + 1 < count)
+			{
+				int child = 2 * slot + 1;
+				if (child + 1 < count && review_farther(names[child + 1], names[child], direction))
+					child++;
+				if (!review_farther(names[child], name, direction)) break;
+				strcpy(names[slot], names[child]);
+				slot = child;
+			}
+		}
+		strcpy(names[slot], name);
 	}
-	while (++scanned < RECORDING_MAXIMUM_FILES && FindNextFileA(files, &data));
+	while (FindNextFileA(files, &data));
 	CloseHandle(files);
 	return count;
 }

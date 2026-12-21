@@ -169,9 +169,16 @@ static size_t film_read(byte *dst, size_t bytes)
 typedef struct { unsigned dwFileAttributes, nFileSizeLow, nFileSizeHigh; char cFileName[MAX_PATH]; } WIN32_FIND_DATAA;
 typedef int HANDLE;
 #define INVALID_HANDLE_VALUE (-1)
-static int entry, closes_find;
+static int entry, closes_find, library_size, reverse_library;
 static boolean FindNextFileA(HANDLE exports, WIN32_FIND_DATAA *data)
 {
+    if (library_size) {
+        if (++entry > library_size) return FALSE;
+        memset(data, 0, sizeof(*data));
+        data->nFileSizeLow = 128;
+        snprintf(data->cFileName, MAX_PATH, "%02d.hrec", reverse_library ? library_size + 1 - entry : entry);
+        return TRUE;
+    }
     if (++entry > (exports ? 2 : 12)) return FALSE;
     memset(data, 0, sizeof(*data));
     data->nFileSizeLow = 128;
@@ -447,6 +454,30 @@ int main(int argc, char **argv)
 		CHECK(review.frame == 3.5, "camera stop retained dead time");
 		review_advance(8.0);
 		CHECK(review.frame == 4.0, "ran past end");
+		return 0;
+	}
+	if (!strcmp(case_name, "film-window"))
+	{
+		char names[RECORDING_MAXIMUM_FILES + 1][MAX_PATH];
+		library_size = 64;
+		recording.file = stdout;
+		strcpy(recording.name, RECORDING_FOLDER "\\64.hrec");
+		for (reverse_library = 0; reverse_library <= 1; ++reverse_library)
+			for (int direction = -1; direction <= 1; ++direction)
+			{
+				char const *prefix = direction > 0 ? "exports\\" : "";
+				int count = review_collect(names, prefix, direction, "32.hrec");
+				CHECK(count == RECORDING_MAXIMUM_FILES, "directory order hid eligible recordings");
+				qsort(names, count, sizeof(*names), review_order);
+				for (int i = 0; i < count; ++i)
+				{
+					char expected[MAX_PATH];
+					int first = direction < 0 ? 16 : direction > 0 ? 32 : 48;
+					snprintf(expected, sizeof(expected), "%s%02d.hrec", prefix, first + i);
+					CHECK(!strcmp(names[i], expected), "direction %d got %s instead of %s", direction, names[i], expected);
+				}
+			}
+		CHECK(closes_find == 6, "leaked directory handle");
 		return 0;
 	}
 	if (!strcmp(case_name, "film-library"))
