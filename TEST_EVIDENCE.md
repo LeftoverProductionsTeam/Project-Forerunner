@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 e7356cad51. Both executable names report e7356cad.
+Windows x64 01697f097e. Both executable names report 01697f09.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `9eb69d3201ddf053aba79ebd82382ca8623fa4724fa96f6b51b6d246b3fbe3c1` |
+| forerunner.exe and halo.exe | `122312020e8fa385c21f1e93d92121421a1ed0b905631c1a4af219fec2993b22` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,28 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Regional join ordering on 01697f097e
+
+The independent-object-lifetimes harness withheld guest 8's BSP acknowledgment
+while guest 7 received the object and inventory snapshot and scoreboard value
+42. The stale acknowledgment released nothing. The correct acknowledgment
+released value 43 after the sync marker without resending to guest 7. The
+harness exercised the native regional sender and statistics serialization.
+Policy, game state, objective and Firefight callbacks were counted at their
+call boundaries. The normal statistics refresh still uses datagrams.
+
+Guarded installed Win64 pair, same-PC LAN Slayer, isolated profiles,
+640x480 window and 30 FPS requested, independent regional BSP requested
+on both peers, automated input seeds 1 and 2. Both loaded 11,825 tags
+on MegaWorld c0837526 without a mode sidecar. At tick 780 the host and
+guest reported player 0 at (-85.268,153.426,-16.575) and
+(-85.294,153.418,-16.575), with full vitals and a one-round clip
+difference. Peak desktop VRAM delta 837 MiB. The runner stopped both
+clients at the sample limit and disposed of their temporary folders.
+This checks normal admission and live play. The logs do not prove a
+delayed acknowledgment, negotiated layout, mid-match reconnect or
+cross-region combat.
 
 ## MCC campaign journal recovery
 
