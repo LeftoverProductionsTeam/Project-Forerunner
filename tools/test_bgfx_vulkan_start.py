@@ -261,3 +261,99 @@ int main() {
 	subprocess.run([compiler, "-std=c++17", "-I" + str(tree / "3rdparty/khronos/vulkan-local"),
 		str(source), "-o", str(binary)], check=True, timeout=30)
 	subprocess.run([str(binary)], check=True, timeout=10)
+
+def test_vulkan_memory_pressure(tmp_path):
+	"""Exercise the applied memory type search and retry with deterministic driver failures."""
+	import shutil
+	import subprocess
+	import pytest
+
+	tree = ROOT / "build/bgfx/bgfx"
+	compiler = shutil.which("clang++")
+	if not compiler or not (tree / "src/renderer_vk.cpp").exists():
+		pytest.skip("Requires clang++ and the patched bgfx checkout")
+	cpp = read(tree / "src/renderer_vk.cpp")
+	header = read(tree / "src/renderer_vk.h")
+	allocation = header[header.index("struct DeviceMemoryAllocationVK"):header.index("struct MemoryLruVK")]
+	start = cpp.index("int32_t selectMemoryType(")
+	methods = cpp[start:cpp.index("#if BX_PLATFORM_WINDOWS", cpp.index("return result;", start))]
+	code = r"""
+#define VK_NO_PROTOTYPES
+#define BX_PLATFORM_WINDOWS 1
+#include <vulkan_core.h>
+#include <assert.h>
+#include <stdio.h>
+#define BX_UNUSED(x) (void)x
+#define BX_TRACE(...)
+#define BGFX_PROFILER_SCOPE(...)
+struct ProfileResource {ProfileResource(int, uint64_t) {} };
+enum { ResourceMemory, ResourceMemoryLru, ResourceVkAllocate };
+namespace bx { template<typename T> T narrowCast(uint64_t size) { return T(size); } }
+""" + allocation + r"""
+struct Driver {
+	VkPhysicalDeviceMemoryProperties m_memoryProperties = {};
+	uint64_t m_heapAllocated[2] = {};
+	int m_device = 0, m_allocatorCb = 0, calls = 0;
+	VkResult failure = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+	bool allowAfterEviction = false;
+	struct Cache {
+		uint64_t totalSizeCached = 65536;
+		int type = 1, evictions = 0;
+		bool find(uint32_t size, int candidate, DeviceMemoryAllocationVK* out) {
+			if (type != candidate || size != totalSizeCached) return false;
+			out->mem = (VkDeviceMemory)1;
+			out->memoryTypeIndex = type;
+			out->size = size;
+			totalSizeCached = 0;
+			return true;
+		}
+		void evictAll() { ++evictions; totalSizeCached = 0; }
+	} m_memoryLru;
+	VkResult vkAllocateMemory(int, VkMemoryAllocateInfo* info, int, VkDeviceMemory* out) {
+		++calls;
+		if (!allowAfterEviction || !m_memoryLru.evictions) return failure;
+		*out = (VkDeviceMemory)2;
+		return VK_SUCCESS;
+	}
+	Driver() {
+		m_memoryProperties.memoryTypeCount = 2;
+		for (int i=0; i<2; i++) m_memoryProperties.memoryTypes[i] = {VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, (uint32_t)i};
+	}
+""" + methods + r"""
+};
+int main() {
+	VkMemoryRequirements req = {65536, 256, 3};
+	DeviceMemoryAllocationVK mem;
+	Driver secondary;
+	auto rc = secondary.allocateMemory(&req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &mem, false);
+	fprintf(stderr, "secondary result=%d calls=%d\n", rc, secondary.calls);
+	if (rc != VK_SUCCESS || mem.memoryTypeIndex != 1 || secondary.calls != 1) return 1;
+	assert(!secondary.m_heapAllocated[1] && !secondary.m_memoryLru.evictions);
+	Driver exact;
+	exact.m_memoryLru.type = 0;
+	assert(exact.allocateMemory(&req, 1, &mem, false) == VK_SUCCESS && !exact.calls);
+	Driver retry;
+	req.memoryTypeBits = 1;
+	retry.allowAfterEviction = true;
+	assert(retry.allocateMemory(&req, 1, &mem, false) == VK_SUCCESS);
+	assert(retry.calls == 2 && retry.m_memoryLru.evictions == 1 && mem.memoryTypeIndex == 0);
+	assert(retry.m_heapAllocated[0] == req.size);
+	Driver exhausted;
+	assert(exhausted.allocateMemory(&req, 1, &mem, false) == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+	assert(exhausted.calls == 2 && exhausted.m_memoryLru.evictions == 1 && !mem.mem);
+	Driver lost;
+	lost.failure = VK_ERROR_DEVICE_LOST;
+	assert(lost.allocateMemory(&req, 1, &mem, false) == VK_ERROR_DEVICE_LOST);
+	assert(lost.calls == 1 && !lost.m_memoryLru.evictions);
+	Driver empty;
+	empty.m_memoryLru.totalSizeCached = 0;
+	assert(empty.allocateMemory(&req, 1, &mem, false) == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+	assert(empty.calls == 1 && !empty.m_memoryLru.evictions);
+}
+"""
+	source = tmp_path / "pressure.cpp"
+	binary = tmp_path / "pressure.exe"
+	source.write_text(code)
+	subprocess.run([compiler, "-std=c++17", "-I" + str(tree / "3rdparty/khronos/vulkan-local"),
+		str(source), "-o", str(binary)], check=True, timeout=30)
+	subprocess.run([str(binary)], check=True, timeout=10)

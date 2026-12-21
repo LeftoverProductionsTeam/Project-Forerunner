@@ -1,0 +1,97 @@
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -6082,18 +6082,6 @@
+ 			// The LRU returns whole allocations. Only allocateSampledImage
+ 			// subdivides them, and those subranges are never mapped.
+ 			BX_UNUSED(_forcePrivateDeviceAllocation);
+-			{
+-				// Check LRU cache.
+-				ProfileResource resource(ResourceMemoryLru, requirements->size);
+-				int memoryType = selectMemoryType(requirements->memoryTypeBits, propertyFlags, 0);
+-				bool found = m_memoryLru.find(bx::narrowCast<uint32_t>(requirements->size), memoryType, memory);
+-				if (found)
+-				{
+-					return VK_SUCCESS;
+-				}
+-			}
+-
+-
+ 			VkMemoryAllocateInfo ma;
+ 			ma.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+ 			ma.pNext = NULL;
+@@ -6101,30 +6089,47 @@
+ 
+ 			VkResult result = VK_ERROR_UNKNOWN;
+ 			int32_t searchIndex = -1;
+-			do
+-			{
+-				searchIndex++;
+-				searchIndex = selectMemoryType(requirements->memoryTypeBits, propertyFlags, searchIndex);
+-
+-				if (searchIndex >= 0)
++			bool retried = false;
++			for (;;)
++			{
++				searchIndex = selectMemoryType(requirements->memoryTypeBits, propertyFlags, searchIndex + 1);
++				if (searchIndex < 0)
++				{
++					// Only GPU-retired blocks enter the LRU. On device memory
++					// exhaustion give those back once before failing the upload.
++					if (!retried && VK_ERROR_OUT_OF_DEVICE_MEMORY == result && m_memoryLru.totalSizeCached)
++					{
++						m_memoryLru.evictAll();
++						retried = true;
++						continue;
++					}
++					break;
++				}
++
++				// Preserve the driver's type order, including on fallback.
++				{
++					ProfileResource resource(ResourceMemoryLru, requirements->size);
++					if (m_memoryLru.find(bx::narrowCast<uint32_t>(requirements->size), searchIndex, memory) )
++						return VK_SUCCESS;
++				}
+ 				{
+ 					BGFX_PROFILER_SCOPE("vkAllocateMemory", kColorResource);
+-
+ 					ma.memoryTypeIndex = searchIndex;
++					ProfileResource resource(ResourceVkAllocate, ma.allocationSize);
++					result = vkAllocateMemory(m_device, &ma, m_allocatorCb, &memory->mem);
++				}
++				if (VK_SUCCESS == result)
++				{
+ 					memory->memoryTypeIndex = searchIndex;
+ 					memory->size = bx::narrowCast<uint32_t>(ma.allocationSize);
+ 					memory->offset = 0;
+-					ProfileResource resource(ResourceVkAllocate, ma.allocationSize);
+-					result = vkAllocateMemory(m_device, &ma, m_allocatorCb, &memory->mem);
+-				}
+-			}
+-			while (result != VK_SUCCESS
+-			   &&  searchIndex >= 0);
+-
+-			if (VK_SUCCESS == result)
+-			{
+-				m_heapAllocated[m_memoryProperties.memoryTypes[memory->memoryTypeIndex].heapIndex] += memory->size;
+-			}
++					m_heapAllocated[m_memoryProperties.memoryTypes[searchIndex].heapIndex] += memory->size;
++					return result;
++				}
++				if (VK_ERROR_DEVICE_LOST == result)
++					break;
++			}
++			*memory = {};
+ 
+ 			return result;
+ 		}
+@@ -11624,7 +11629,8 @@
+ 
+ 	void CommandQueueVK::recycleMemory(DeviceMemoryAllocationVK _mem)
+ 	{
+-		m_recycleAllocs[m_currentFrameInFlight].push_back(_mem);
++		if (VK_NULL_HANDLE != _mem.mem)
++			m_recycleAllocs[m_currentFrameInFlight].push_back(_mem);
+ 	}
+ 
+ 	void CommandQueueVK::consume()
