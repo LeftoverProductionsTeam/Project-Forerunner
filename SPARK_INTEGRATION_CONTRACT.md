@@ -192,8 +192,12 @@ A changed hash creates a separate test profile. If validation fails, inspect
 the named input, restore the matching export or re-export both files in Spark.
 A missing library notice requires restoring its matching distribution files.
 
-Double-clicking the batch without an export still selects the historical
-pinned trial. Explicit `--private-extraction` keeps that manifest binding.
+Double-clicking the batch without an export selects the historical pinned
+runtime and reads the exact trial pair from `Latest/mcc_maps`. Both hashes
+must match the manifest. To try a newer export with the installed runtime,
+drag the new map or mode onto the batch. Discovery and staging use the same
+pinned inputs. If Spark or the updater replaces one mid-launch, wait for
+the write to finish and launch again.
 Bare `--spark-map` without either selector uses the development build.
 The installed selector passed discovery and input resolution. A complete
 editor-to-gameplay and Live Link round trip remains open.

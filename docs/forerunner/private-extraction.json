@@ -14,11 +14,11 @@
     "sha256": "35e3e560478d85178749be310ad13d6d6ecde618d32675261a3554592333a833"
   },
   "map": {
-    "path": "build/predeploy-attribution/corrected/megaworld_19_extraction_supply.map",
+    "path": "Latest/mcc_maps/megaworld_19_extraction_supply.map",
     "sha256": "c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400"
   },
   "mode": {
-    "path": "build/predeploy-attribution/corrected/megaworld_19_extraction_supply.spark-mode.json",
+    "path": "Latest/mcc_maps/megaworld_19_extraction_supply.spark-mode.json",
     "sha256": "3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707"
   },
   "openxr_loader.dll": {

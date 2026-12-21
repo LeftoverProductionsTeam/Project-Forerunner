@@ -547,7 +547,7 @@ def launch_private_extraction(root, manifest, export=None, renderer="gl", lighti
     launch_spark_map(root, path, renderer, lighting, receipt, fixed)
 
 
-def spark_campaign_inputs(path, sources, inputs):
+def spark_campaign_inputs(path, sources, inputs, parsed):
     """Stage only the flat chapter files written by Spark install_campaign_set."""
     folder = path.absolute().parent
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,21}", folder.name) or linked_path(folder):
@@ -566,7 +566,9 @@ def spark_campaign_inputs(path, sources, inputs):
         if source.stat().st_size > 256 * 1024:
             raise ValueError(f"Campaign metadata exceeds 256 KiB: {source}")
         try:
-            value = json.loads(source.read_text(encoding="utf-8-sig"))
+            data = source.read_bytes()
+            parsed[key] = hashlib.sha256(data).hexdigest()
+            value = json.loads(data.decode("utf-8-sig"))
         except (ValueError, RecursionError) as error:
             raise ValueError(f"Invalid campaign metadata: {source}") from error
         if not isinstance(value, dict):
@@ -621,10 +623,11 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             sources[key] = source
             if target:
                 inputs[key] = target
+    parsed = {}
     standalone = lighting and not selected_mode and not candidate and not os.path.lexists(sidecar)
     if campaign:
         del sources["mode"]
-        chapters = spark_campaign_inputs(path, sources, inputs)
+        chapters = spark_campaign_inputs(path, sources, inputs, parsed)
         mode = dict(cacheVersion=13, scenarioType=0, requiredNativeFeatures=[])
     elif standalone:
         # Spark's native CE lightmap rebuilds have no mode receipt. Restrict this
@@ -648,24 +651,22 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
         if sidecar.stat().st_size >= 32768:
             raise ValueError("Spark mode receipt must be smaller than 32768 bytes")
         try:
-            mode = json.loads(sidecar.read_text(encoding="utf-8-sig"))
+            data = sidecar.read_bytes()
+            parsed["mode"] = hashlib.sha256(data).hexdigest()
+            mode = json.loads(data.decode("utf-8-sig"))
         except ValueError as error:
             raise ValueError(f"Invalid Spark mode file {sidecar}. Re-export the matching mode. {error}") from error
         if not isinstance(mode, dict) or not isinstance(mode.get("requiredNativeFeatures"), list) or not all(
                 isinstance(name, str) for name in mode["requiredNativeFeatures"]):
             raise ValueError("Expected a Spark receipt with requiredNativeFeatures as an array of names")
-    capabilities = discover(sources["runtime"], required_features=mode["requiredNativeFeatures"])
-    if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
-        raise ValueError("The selected runtime lacks native Spark pair validation")
     folder = "maps_ce" if mode.get("cacheVersion") == 609 else "mcc_maps"
-    if campaign:
-        if "--spark-check-campaign" not in capabilities["process_entrypoints"]:
-            raise ValueError("Update Forerunner for ordered campaign validation")
-    else:
+    if not campaign:
         inputs["map"] = f"{folder}/{path.name}"
     if not standalone and not campaign:
         inputs["mode"] = f"{folder}/{sidecar.name}"
     if folder == "maps_ce":
+        if path.name.casefold() in ("bitmaps.map", "loc.map", "sounds.map"):
+            raise ValueError(f"{path.name} is a reserved CE resource. Rename the map in Spark and re-export it")
         # The system-link lobby requests the stock placeholder before
         # the selected cooperative scenario replaces it.
         if mode.get("scenarioType") == 0:
@@ -698,10 +699,19 @@ def launch_spark_map(root, path, renderer="gl", lighting=False, candidate=None, 
             raise ValueError(f"Missing or linked playtest input: {source}")
     if sum(source.stat().st_size for source in sources.values()) > 2 * GIB:
         raise ValueError("The selected playtest exceeds the private staging allowance")
-    pins = {key: candidate[key]["sha256"] if candidate and key in fixed else file_checksum(source)
+    # Pin the files before discovery can race a rebuild or a new Spark export.
+    # Metadata must match the bytes actually parsed, including a possible BOM.
+    pins = {key: candidate[key]["sha256"] if candidate and key in fixed else parsed.get(key) or file_checksum(source)
             for key, source in sources.items()}
+    if any(pins[key] != digest for key, digest in parsed.items()):
+        raise ValueError("The selected metadata changed during staging. Retry with the complete export")
     if not standalone and not campaign and (mode.get("fileName") != path.name or mode.get("cacheSha256") != pins["map"]):
         raise ValueError(f"Re-export the matching mode for {path.name}. Actual map SHA-256 {pins['map']}")
+    capabilities = discover(sources["runtime"], required_features=mode["requiredNativeFeatures"])
+    if "--spark-check-map" not in capabilities.get("process_entrypoints", ()):
+        raise ValueError("The selected runtime lacks native Spark pair validation")
+    if campaign and "--spark-check-campaign" not in capabilities["process_entrypoints"]:
+        raise ValueError("Update Forerunner for ordered campaign validation")
     receipt = {key: {"path": str(source), "sha256": pins[key]} for key, source in sources.items()}
     if campaign:
         receipt["chapterOrder"] = chapters

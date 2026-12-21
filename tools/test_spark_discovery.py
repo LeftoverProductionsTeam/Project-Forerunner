@@ -1001,6 +1001,44 @@ def _ordered_campaign(folder):
     return manifest
 
 
+@pytest.mark.parametrize("changed", ["runtime", "mode", "campaign", "chapter", "bank-name"])
+def test_private_staging_rejects_mixed_exports(tmp_path, monkeypatch, changed):
+    from contextlib import nullcontext
+    import forerunner_playtest as p
+    import spark_runtime
+
+    current = tmp_path / "Latest"
+    (tmp_path / "build").mkdir()
+    for name in (p.GAME_EXE, "SDL3.dll", "maps/ui.map", "maps_ce/bitmaps.map", "maps_ce/loc.map", "maps_ce/sounds.map"):
+        target = current / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(name.encode())
+    if changed in ("campaign", "chapter"):
+        selected = _ordered_campaign(tmp_path / "night_shift")
+        replace = selected if changed == "campaign" else selected.parent / "first.map"
+    else:
+        selected = tmp_path / ("Bitmaps.map" if changed == "bank-name" else "custom.map")
+        selected.write_bytes(b"map data")
+        mode = selected.with_suffix(".spark-mode.json")
+        mode.write_text(json.dumps({"fileName": selected.name, "cacheSha256": p.file_checksum(selected),
+                                    "cacheVersion": 609, "requiredNativeFeatures": []}))
+        replace = current / p.GAME_EXE if changed == "runtime" else mode
+
+    def discover(exe, required_features):
+        if changed != "bank-name":
+            replace.write_bytes(replace.read_bytes() + b" ")
+        return {"process_entrypoints": ["--spark-check-map", "--spark-check-campaign"],
+                "build": {"commit": "12345678"}}
+
+    monkeypatch.setattr(spark_runtime, "discover", discover)
+    monkeypatch.setattr(p, "scratch_admission", lambda *args: nullcontext())
+    monkeypatch.setattr(p.subprocess, "run", lambda *a, **kw: pytest.fail("mixed inputs reached native validation"))
+    with pytest.raises(ValueError, match="changed during staging|reserved CE resource"):
+        p.launch_spark_map(tmp_path, selected, installed=True)
+    assert not list((tmp_path / "build").iterdir())
+    assert not (tmp_path / "playtest-data").exists()
+
+
 def test_ordered_campaign_private_launch(tmp_path, monkeypatch):
     import forerunner_playtest as p
     import spark_runtime
