@@ -3827,6 +3827,7 @@ void network_coop_restore_players(void)
 	struct player_datum *player;
 	short machine, local;
 	long slot;
+	long live[HALO_PORT_MAXIMUM_NETWORK_MACHINES][MAXIMUM_LOCAL_PLAYERS];
 
 	if (!coop_host())
 		return;
@@ -3835,8 +3836,15 @@ void network_coop_restore_players(void)
 		return;
 	for (local = 0; local < MAXIMUM_LOCAL_PLAYERS; local++)
 		local_player_set_player_index(local, NONE);
+	/* The live table holds full datum handles, including the generation.
+	 * machine_add_player uses the first free position, not controller order.
+	 * Preserve that order for the checkpoint membership comparison. */
 	for (machine = 0; machine < HALO_PORT_MAXIMUM_NETWORK_MACHINES; machine++)
-		csmemset(machine_get_player_list(machine), NONE, MAXIMUM_LOCAL_PLAYERS * sizeof(long));
+	{
+		long *list = machine_get_player_list(machine);
+		csmemcpy(live[machine], list, sizeof(live[machine]));
+		csmemset(list, NONE, sizeof(live[machine]));
+	}
 
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
@@ -3846,15 +3854,24 @@ void network_coop_restore_players(void)
 
 		slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
 		member = slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS ? &game->players[slot] : NULL;
-		if (network_player_is_valid(member) && member->player_list_index == slot &&
+		/* A replacement can have the same slot, machine and controller. Only
+		 * the original live player may inherit the checkpoint's unit. */
+		local = MAXIMUM_LOCAL_PLAYERS;
+		if (!player->quit_out_of_game && network_player_is_valid(member) && member->player_list_index == slot &&
 			member->machine_index == player->network_player_data.machine_index &&
 			member->controller_index == player->network_player_data.controller_index)
+		{
+			for (local = 0; local < MAXIMUM_LOCAL_PLAYERS; local++)
+				if (live[member->machine_index][local] == iterator.datum_index)
+					break;
+		}
+		if (local < MAXIMUM_LOCAL_PLAYERS)
 		{
 			player->network_player_data = *member;
 			csmemcpy(player->name, member->name, sizeof(player->name));
 			player->quit_out_of_game = FALSE;
 			player->quit_out_of_game_time = NONE;
-			machine_get_player_list(member->machine_index)[member->controller_index] = iterator.datum_index;
+			machine_get_player_list(member->machine_index)[local] = iterator.datum_index;
 			if (network_game_player_is_local(member))
 				local_player_set_player_index(member->controller_index, iterator.datum_index);
 		}

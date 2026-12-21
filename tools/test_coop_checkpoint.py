@@ -268,7 +268,10 @@ int main(void){
  /* Invalid membership must not index machine/controller tables or claim a slot. */
  game.players[5].machine_index=4;game.players[5].controller_index=0;game.players[5].player_list_index=5;
  game.players[7].machine_index=1;game.players[7].controller_index=4;game.players[7].player_list_index=7;
- machines[1][0]=65537;machines[2][0]=123456;machines[3][3]=65540;
+ /* Live membership is not saved. Two local players occupy a machine in
+    join order, not necessarily in controller order. */
+ machines[0][0]=65539;machines[0][1]=65536;
+ machines[1][0]=65537;machines[2][0]=131074;machines[3][0]=131076;
  memcpy(before,players,sizeof(players));memcpy(old_machines,machines,sizeof(machines));
  hosting=0;network_coop_restore_players();
  assert(!memcmp(before,players,sizeof(players)) && !memcmp(old_machines,machines,sizeof(machines)));
@@ -278,7 +281,7 @@ int main(void){
  assert(players[0].unit_index==10 && players[3].unit_index==13);
  assert(players[0].name[0]=='H' && players[3].name[0]=='L');
  assert(locals[0]==65536 && locals[1]==65539 && locals[2]==NONE && locals[3]==NONE);
- assert(machines[0][0]==65536 && machines[0][1]==65539);
+ assert(machines[0][0]==65539 && machines[0][1]==65536);
  assert(machines[2][0]==131074 && machines[3][0]==131076);
  assert(players[1].quit_out_of_game && players[1].unit_index==NONE);
  assert(players[2].network_player_data.machine_index==2 && !players[2].quit_out_of_game);
@@ -287,6 +290,15 @@ int main(void){
   struct player_datum *p=&players[machines[m][c]&65535];assert(!p->quit_out_of_game && p->network_player_data.machine_index==m);
  }
  network_coop_restore_players();assert(spawned==2 && deleted==4 && !errors);
+ /* A guest reused the exact same machine, controller, name and slot.
+    A manual load must not hand them the departed player's saved unit. */
+ players[1]=before[1];game.players[1]=players[1].network_player_data;
+ machines[1][0]=131073;
+ network_coop_restore_players();
+ assert(spawned==3 && deleted==5 && !errors);
+ assert(players[1].unit_index==NONE && players[1].identifier==2 && machines[1][0]==131073);
+ assert(players[0].unit_index==10 && players[3].unit_index==13);
+ network_coop_restore_players();assert(spawned==3 && deleted==5 && !errors);
  return 0;
 }
 ''')
