@@ -241,7 +241,9 @@ static boolean collision_object_blocks_pill(long index,real_point3d const *cente
 { (void)index;(void)center;(void)height;(void)radius;return scenery_contact; }
 enum { CONSOLE_OBJECTS_DEFAULT = 32, CONSOLE_OBJECTS_WITH_XBOX = 8 };
 static long cheats_console_objects_made;
+#define error(...) ((void)0)
 #include "clone.inc"
+#undef error
 #undef object_new
 
 #include "under_test.inc"
@@ -1090,6 +1092,25 @@ int main(int argc,char **argv) {
   forge_hit.point.x=12.f;
   forge_hit.point.y=-2.f;
   forge_hit.plane.n.k=1.f;
+  if(strstr(name,"overlap-edit")) {
+   nearby=TRUE;
+   object->object.flags|=FLAG(_object_forge_phased_bit);
+   CHECK(cheat_forge_place()==NONE,"solid duplicate inherited the source overlap permission");
+   sphere_blocked=TRUE;
+   CHECK(!cheat_forge_move_selected()&&!cheat_forge_rotate_selected(),"phasing skipped terrain clearance");
+   sphere_blocked=FALSE;
+   CHECK(cheat_forge_move_selected(),"phased move blocked by another object");
+   CHECK(cheat_forge_rotate_selected(),"phased turn blocked by another object");
+   CHECK(cheat_forge_undo_move()&&object->object.forward.i==1.f,"cannot undo phased rotation");
+   CHECK(cheat_forge_undo_move()&&object->object.position.x!=12.f,"cannot undo phased move");
+   CHECK(cheat_forge_redo_move()&&object->object.position.x==12.f,"cannot redo phased move");
+   CHECK(cheat_forge_redo_move()&&object->object.forward.j==1.f,"cannot redo phased rotation");
+   CHECK(new_count==1&&get(copy)==object,"phased history replaced the object");
+   CHECK(!forge_phase_exit_clear(copy,object),"solid exit allowed through a blocker");
+   nearby=FALSE;
+   CHECK(forge_phase_exit_clear(copy,object),"solid exit still blocked after moving clear");
+   return 0;
+  }
   if(strstr(name,"self")||!strcmp(name,"scenery-blocked"))placement_overlap=copy;
   if(strstr(name,"phased")) {
    placement_overlap=make(10,1);

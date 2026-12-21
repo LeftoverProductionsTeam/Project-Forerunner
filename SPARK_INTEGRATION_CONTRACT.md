@@ -9101,7 +9101,11 @@ position and orientation when loose. Existing Forge transform edits,
 undo and redo set the updated pose. Phased copies use native non-collision
 and can still be selected with the Forge aim tool. Phased pieces do not
 block the occupied-space check for moving, rotating or restoring a nearby
-solid copy. The same check still rejects solid blockers. Both flags survive
+solid copy. The same check still rejects solid blockers.
+An existing Phased copy can overlap objects during ground placement,
+rotation, host Undo/Redo and Forge LiveLink movement. Ground placement
+still needs visible support. New duplicates start solid and need clear
+space. Both flags survive
 HMV save and reload. In Local Forge, select an unused copy and choose
 **Change Physics** in Forge Tools to cycle Normal, Fixed and Phased. Clearing
 Phased requires room for solid collision. Forge uses its own phase flag, so a

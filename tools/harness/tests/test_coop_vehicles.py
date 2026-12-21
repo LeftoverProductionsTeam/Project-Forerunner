@@ -78,7 +78,7 @@ def generated(fault=None):
                     'cheat_forge_clone', 'cheat_forge_clone_at',
                     'cheat_forge_pick', 'forge_space_occupied', 'forge_aim_placement', 'forge_place_copy', 'cheat_forge_place',
                     'forge_editable_children', 'forge_editable_copy_authorized', 'cheats_forge_keep_item', 'forge_editable_copy',
-                    'forge_move_copy', 'forge_remember_transform', 'forge_commit_transform',
+                    'forge_phase_exit_clear', 'forge_move_copy', 'forge_remember_transform', 'forge_commit_transform',
                     'forge_move_selected_copy', 'cheat_forge_move_selected', 'forge_settle_turned_vehicle',
                     'forge_yaw', 'forge_rotate_copy', 'cheat_forge_rotate_selected', 'cheat_forge_turn_selected',
                     'forge_restore_transform', 'cheat_forge_undo_move', 'cheat_forge_redo_move', 'forge_remove_copy',
@@ -151,7 +151,7 @@ def test_forge_undo(case):
 
 
 @pytest.mark.parametrize('case', ['clear', 'vehicle-self', 'scenery-self', 'scenery-blocked', 'blocked',
-                                 'scenery-phased', 'scenery-phased-blocked',
+                                 'scenery-phased', 'scenery-phased-blocked', 'scenery-overlap-edit', 'vehicle-overlap-edit',
                                  'original', 'occupied', 'client', 'undo'])
 def test_forge_move_selected(case):
     status, output = run(build('coop_vehicles', generated()), 'move-' + case)

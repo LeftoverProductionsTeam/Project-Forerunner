@@ -841,6 +841,8 @@ static boolean forge_aim_placement(long unit_index, long object_index, struct ob
 	real_point3d center;
 	real_vector3d offset;
 	real radius;
+	/* Only the existing phased copy may overlap. A duplicate starts solid. */
+	boolean phased = ignore_object_index == object_index && TEST_FLAG(object->object.flags, _object_forge_phased_bit);
 
 	if (!forge_unit_aim_collision(unit_index, &hit, FALSE) || hit.type != _collision_result_structure || hit.plane.n.k < 0.7f)
 	{
@@ -853,7 +855,7 @@ static boolean forge_aim_placement(long unit_index, long object_index, struct ob
 
 	if (object->object.type == _object_type_vehicle)
 	{
-		if (!physics_resting_placement(object_index, &hit.point, &hit.plane.n, ignore_object_index, position))
+		if (!physics_resting_placement(object_index, &hit.point, &hit.plane.n, ignore_object_index, !phased, position))
 		{
 			console_warning("Forge needs clear space for the vehicle");
 			return FALSE;
@@ -871,7 +873,7 @@ static boolean forge_aim_placement(long unit_index, long object_index, struct ob
 		console_warning("Forge needs clear space around the target");
 		return FALSE;
 	}
-	if (forge_space_occupied(&location, &center, radius, ignore_object_index))
+	if (!phased && forge_space_occupied(&location, &center, radius, ignore_object_index))
 	{
 		console_warning("Forge needs clear space around the target");
 		return FALSE;
@@ -1189,7 +1191,7 @@ static boolean forge_phase_exit_clear(long object_index, struct object_datum con
 		/* The vehicle is already resting against the BSP. Check other objects. */
 		if (!physics_instance_new(&vehicle, object_index))
 			return FALSE;
-		if (!physics_placement_clear(&vehicle, object_index, FALSE, &blocker_index))
+		if (!physics_placement_clear(&vehicle, object_index, FALSE, TRUE, &blocker_index))
 		{
 			struct object_datum const *blocker = object_try_and_get(blocker_index);
 			if (blocker)
@@ -1425,7 +1427,7 @@ static boolean forge_grab_drop(long unit_index, struct object_datum *object)
 			matrix4x3_inverse(&old_pose, &world_to_object);
 			matrix4x3_multiply(&world_to_object, &vehicle.world_matrix, &local_physics);
 			matrix4x3_multiply(&pose, &local_physics, &vehicle.world_matrix);
-			if (!physics_placement_clear(&vehicle, object_index, TRUE, NULL))
+			if (!physics_placement_clear(&vehicle, object_index, TRUE, TRUE, NULL))
 				return FALSE;
 		}
 		else if (collision_test_sphere(&center, radius, NONE) ||
@@ -1532,7 +1534,8 @@ static boolean forge_settle_turned_vehicle(struct physics_instance *vehicle, lon
 	position->z += lift;
 	center->z += lift;
 	vehicle->world_matrix.position.z += lift;
-	return physics_placement_clear(vehicle, object_index, TRUE, blocker_index);
+	return physics_placement_clear(vehicle, object_index, TRUE,
+		!TEST_FLAG(object_get(object_index)->object.flags, _object_forge_phased_bit), blocker_index);
 }
 
 static real_vector3d forge_yaw(real_vector3d v, real c, real s)
@@ -1577,7 +1580,8 @@ static boolean forge_rotate_copy(long object_index, real c, real s)
 		vehicle.world_matrix.forward = forward;
 		vehicle.world_matrix.up = up;
 		cross_product3d(&up, &forward, &vehicle.world_matrix.left);
-		if (!physics_placement_clear(&vehicle, object_index, TRUE, &blocker_index) &&
+		if (!physics_placement_clear(&vehicle, object_index, TRUE,
+			!TEST_FLAG(object->object.flags, _object_forge_phased_bit), &blocker_index) &&
 			(blocker_index != NONE || !TEST_FLAG(object->object.flags, _object_on_ground_bit) ||
 			!forge_settle_turned_vehicle(&vehicle, object_index, &position, &center, radius, &blocker_index)))
 		{
@@ -1592,7 +1596,8 @@ static boolean forge_rotate_copy(long object_index, real c, real s)
 	{
 		scenario_location_from_point(&location, &center);
 		if (location.cluster_index == NONE || collision_test_sphere(&center, radius, NONE) ||
-			forge_space_occupied(&location, &center, radius, object_index))
+			(!TEST_FLAG(object->object.flags, _object_forge_phased_bit) &&
+			 forge_space_occupied(&location, &center, radius, object_index)))
 			return FALSE;
 	}
 	/* Connect the turned bounding center to the BSP, as object placement does. */
@@ -1674,6 +1679,7 @@ static boolean forge_restore_transform(boolean redo)
 		return FALSE;
 	}
 
+	restoring_phased = TEST_FLAG(object->object.flags, _object_forge_phased_bit);
 #ifdef NATIVE_FORGE_SIDECARS
 	if (cheats_forge_object_physics(object_index) != source->physics ||
 		(changing_physics && !forge_can_set_copy_physics(object_index, object, target->physics)))
@@ -1681,7 +1687,8 @@ static boolean forge_restore_transform(boolean redo)
 		console_warning("Forge history cannot restore the recorded physics mode");
 		return FALSE;
 	}
-	restoring_phased = changing_physics && target->physics == _forge_physics_phased;
+	if (changing_physics)
+		restoring_phased = target->physics == _forge_physics_phased;
 #endif
 
 	/* Match object_reconnect_to_map. A vehicle resting on a slope may have its
@@ -1702,7 +1709,7 @@ static boolean forge_restore_transform(boolean redo)
 		if (!physics_instance_new(&vehicle, object_index))
 			return FALSE;
 		vehicle.world_matrix = target->vehicle_pose;
-		if (!physics_placement_clear(&vehicle, object_index, FALSE, &blocker_index))
+		if (!physics_placement_clear(&vehicle, object_index, FALSE, TRUE, &blocker_index))
 		{
 			struct object_datum const *blocker = object_try_and_get(blocker_index);
 			char const *name = blocker ? tag_get_name(blocker->definition_index) : NULL;
@@ -2362,13 +2369,18 @@ static boolean forge_live_position_clear(long handle, struct object_datum const 
 	real_vector3d offset, sweep, translation;
 	struct location location;
 	struct collision_result hit;
+	boolean phased = !campaign && TEST_FLAG(object->object.flags, _object_forge_phased_bit);
+	unsigned long sweep_flags = _collision_test_environment_flags;
+
+	if (phased)
+		sweep_flags &= ~FLAG(_collision_test_objects_bit);
 
 	vector_from_points3d(&object->object.position, &object->object.bounding_sphere_center, &offset);
 	point_from_line3d(position, &offset, 1.f, &center);
 	vector_from_points3d(&object->object.bounding_sphere_center, &center, &sweep);
 	scenario_location_from_point(&location, &center);
 	if (location.cluster_index == NONE ||
-		collision_test_vector(_collision_test_environment_flags, &object->object.bounding_sphere_center, &sweep, handle, &hit))
+		collision_test_vector(sweep_flags, &object->object.bounding_sphere_center, &sweep, handle, &hit))
 		return FALSE;
 
 	if (object->object.type == _object_type_vehicle)
@@ -2378,7 +2390,7 @@ static boolean forge_live_position_clear(long handle, struct object_datum const 
 			return FALSE;
 		vector_from_points3d(&object->object.position, position, &translation);
 		point_from_line3d(&vehicle.world_matrix.position, &translation, 1.f, &vehicle.world_matrix.position);
-		return physics_placement_clear(&vehicle, handle, TRUE, NULL);
+		return physics_placement_clear(&vehicle, handle, TRUE, !phased, NULL);
 	}
 	if (collision_test_sphere(&center, object->object.bounding_sphere_radius, NONE))
 	{
@@ -2406,7 +2418,7 @@ static boolean forge_live_position_clear(long handle, struct object_datum const 
 			collision_features_test_point_with_floor_tolerance(&features, &center, floor_tolerance, &contact))
 			return FALSE;
 	}
-	return !forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle);
+	return phased || !forge_space_occupied(&location, &center, object->object.bounding_sphere_radius, handle);
 }
 
 /* Spark sends one native HMV placement against the last observed revision.

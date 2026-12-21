@@ -612,7 +612,7 @@ boolean physics_placement_lift(struct physics_instance const *instance, real_poi
 /* Reuse the source body's native mass points and orientation to find the
  * lowest clear translated placement against a floor contact. */
 boolean physics_resting_placement(long object_index, real_point3d const *contact,
-	real_vector3d const *normal, long ignore_object_index, real_point3d *position)
+	real_vector3d const *normal, long ignore_object_index, boolean test_objects, real_point3d *position)
 {
 	struct physics_instance instance;
 	struct object_datum *object = object_get(object_index);
@@ -633,7 +633,7 @@ boolean physics_resting_placement(long object_index, real_point3d const *contact
 	instance.world_matrix.position.x += position->x;
 	instance.world_matrix.position.y += position->y;
 	instance.world_matrix.position.z += position->z;
-	return physics_placement_clear(&instance, ignore_object_index, TRUE, NULL);
+	return physics_placement_clear(&instance, ignore_object_index, TRUE, test_objects, NULL);
 }
 
 static unsigned long physics_contact_mask(
@@ -682,7 +682,7 @@ boolean physics_vehicle_blocked_by_object(long vehicle_index, long blocking_obje
 /* Check the native mass-point hull at the supplied pose. A recorded pose may
  * already be resting on the BSP and only need clearance from other objects. */
 boolean physics_placement_clear(struct physics_instance const *instance, long ignore_object_index,
-	boolean test_structure, long *blocking_object_index)
+	boolean test_structure, boolean test_objects, long *blocking_object_index)
 {
 	short index, count = physics_mass_point_count(instance->physics);
 
@@ -702,7 +702,7 @@ boolean physics_placement_clear(struct physics_instance const *instance, long ig
 		matrix4x3_transform_point(&instance->world_matrix, &point->position, &center);
 		if (test_structure && collision_test_sphere(&center, point->radius, NONE))
 			return FALSE;
-		if (collision_get_features_in_sphere(flags, &center, point->radius, 0.0f, point->radius, ignore_object_index, &features) &&
+		if (test_objects && collision_get_features_in_sphere(flags, &center, point->radius, 0.0f, point->radius, ignore_object_index, &features) &&
 			collision_features_test_point(&features, &center, &collision))
 		{
 			if (blocking_object_index) *blocking_object_index = collision.object_index;
