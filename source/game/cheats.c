@@ -147,6 +147,16 @@ static boolean forge_preview_clear;
 static long forge_last_copy = NONE;
 static long forge_copies[MAXIMUM_OBJECTS_PER_MAP];
 
+/* Host-only. Ordinary simulation movement is not an edit. Pair the revision
+ * with the full datum handle so slot reuse cannot revive an old selection. */
+static unsigned int forge_edit_revisions[MAXIMUM_OBJECTS_PER_MAP];
+
+unsigned int cheats_forge_edit_revision(long object_index)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+	return VALID_INDEX(slot, NUMBEROF(forge_edit_revisions)) ? forge_edit_revisions[slot] : 0;
+}
+
 enum { FORGE_SIDECAR_OBJECTS = 128 };
 #ifdef NATIVE_FORGE_SIDECARS
 enum { FORGE_SIDECAR_BYTES = FORGE_SIDECAR_OBJECTS * 512 + 512 };
@@ -248,6 +258,7 @@ void cheats_forge_reset(void)
 	forge_last_copy = NONE;
 	forge_cursor = forge_count = 0;
 	memset(forge_copies, 0xff, sizeof(forge_copies));
+	memset(forge_edit_revisions, 0, sizeof(forge_edit_revisions));
 #ifdef NATIVE_FORGE_SIDECARS
 	forge_fixed_count = 0;
 	forge_remote_physics_active = FALSE;
@@ -1254,6 +1265,7 @@ static void forge_move_copy(long object_index, struct object_datum *object,
 	object->object.angular_velocity = *global_zero_vector3d;
 	SET_FLAG(object->object.flags, _object_at_rest_bit, FALSE);
 	object_set_position(object_index, position, forward, up);
+	forge_edit_revisions[DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index)]++;
 	object_activate(object_index);
 #ifdef NATIVE_FORGE_SIDECARS
 	if (forge_fixed_count)
@@ -1308,6 +1320,7 @@ static enum forge_physics_mode forge_cycle_copy_physics(long object_index)
 		return _forge_physics_refused;
 
 	forge_set_copy_physics(object_index, object, next);
+	forge_edit_revisions[DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index)]++;
 	destination = forge_last_move;
 	destination.physics = next;
 	forge_record_edit(&destination);
@@ -1349,6 +1362,7 @@ static struct
 	short bsp_index;
 	short turns;
 	real distance;
+	unsigned int revision;
 } forge_grab = { NONE };
 
 void cheats_forge_grab_cancel(void)
@@ -1365,7 +1379,8 @@ static boolean forge_grab_pose(struct object_datum const *object, long unit_inde
 	real sine = sinf(angle), cosine = cosf(angle);
 	real_point3d position;
 
-	if (forge_grab.bsp_index != global_structure_bsp_index ||
+	if (forge_grab.revision != cheats_forge_edit_revision(forge_grab.object_index) ||
+		forge_grab.bsp_index != global_structure_bsp_index ||
 		!director_forge_flight_aim(unit_index, origin, &ray))
 		return FALSE;
 
@@ -1463,6 +1478,11 @@ void cheats_forge_grab_input(boolean grab, boolean rotate)
 		object = forge_editable_copy(forge_grab.object_index);
 		if (!object || forge_grab.bsp_index != global_structure_bsp_index)
 			cheats_forge_grab_cancel();
+		else if (forge_grab.revision != cheats_forge_edit_revision(forge_grab.object_index))
+		{
+			cheats_forge_grab_cancel();
+			hud_print_notice(0, "Object changed. Grab it again.");
+		}
 		else
 		{
 			if (rotate)
@@ -1489,6 +1509,7 @@ void cheats_forge_grab_input(boolean grab, boolean rotate)
 			forge_grab.bsp_index = global_structure_bsp_index;
 			forge_grab.turns = 0;
 			forge_grab.object_index = selected;
+			forge_grab.revision = cheats_forge_edit_revision(selected);
 		}
 		else
 			hud_print_notice(0, "Aim at an unused Forge copy");

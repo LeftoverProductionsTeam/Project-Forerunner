@@ -1123,8 +1123,12 @@ int main(int argc,char **argv) {
   if(!strcmp(name,"client"))connection=1;
   if(!strcmp(name,"clear")||strstr(name,"self")||!strcmp(name,"scenery-phased")||undo) {
    real_point3d old_position=object->object.position;
+   unsigned int selected=cheats_forge_edit_revision(copy), other=cheats_forge_edit_revision(source);
    float height=scenery?1.26f:.66f;
    CHECK(cheat_forge_move_selected()&&forge_activated==copy&&get(copy)==object,"copy was not moved in place");
+   CHECK(selected!=cheats_forge_edit_revision(copy)&&other==cheats_forge_edit_revision(source),
+    "move did not invalidate just the edited selection");
+   selected=cheats_forge_edit_revision(copy);
    CHECK(object->object.position.x==12.f&&object->object.position.y==-2.f&&
     fabsf(object->object.position.z-height)<.0001f&&get(source)->object.position.x!=12.f,"placement did not use the native floor contact");
    CHECK(object->object.forward.i==1.f&&object->object.up.k==1.f&&
@@ -1142,11 +1146,14 @@ int main(int argc,char **argv) {
     connection=1;
     CHECK(!cheat_forge_undo_move(),"client undid an authoritative move");
     connection=0;
+    CHECK(selected==cheats_forge_edit_revision(copy),"refused undo invalidated another editor's selection");
     blocked=TRUE; /* Only the broad bounds overlap. The native hull is clear. */
     CHECK(cheat_forge_undo_move()&&get(copy)==object&&
      object->object.position.x==old_position.x&&object->object.position.y==old_position.y&&
      object->object.position.z==old_position.z&&object->object.forward.i==1.f&&object->object.forward.j==0.f,
      "undo did not restore the same copy's previous pose");
+    CHECK(selected!=cheats_forge_edit_revision(copy),"undo left a stale selection valid");
+    selected=cheats_forge_edit_revision(copy);
     CHECK(!cheat_forge_undo_move(),"undo reused a consumed snapshot");
     nearby=TRUE;
     CHECK(!cheat_forge_redo_move()&&object->object.position.x==old_position.x,"redo overlapped an occupant");
@@ -1156,6 +1163,7 @@ int main(int argc,char **argv) {
     connection=0;
     CHECK(cheat_forge_redo_move()&&get(copy)==object&&object->object.position.x==12.f&&
      object->object.forward.i==1.f&&object->object.forward.j==0.f,"redo restored a drifted pose instead of the edit");
+    CHECK(selected!=cheats_forge_edit_revision(copy),"redo left a stale selection valid");
     CHECK(!cheat_forge_redo_move(),"redo reapplied an already current edit");
     CHECK(cheat_forge_undo_move(),"redone move could not be undone again");
     forge_hit.point.x=14.f;

@@ -533,6 +533,7 @@ static struct
 {
 	boolean selected;
 	unsigned long last_request;
+	unsigned int selection_revision;
 	struct distributed_forge_pose selection;
 } distributed_forge_guests[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 
@@ -7003,7 +7004,9 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 			return;
 		}
 	}
-	if (!distributed_forge_pose_matches(pose))
+	if (!distributed_forge_pose_matches(pose) ||
+		((action == _forge_guest_move || action == _forge_guest_place) &&
+		 distributed_forge_guests[machine_index].selection_revision != cheats_forge_edit_revision(pose->object_index)))
 	{
 		distributed_forge_guests[machine_index].selected = FALSE;
 		distributed_send_notice_to_machine(machine_index, "Forge: the object changed. Select or aim again.");
@@ -7034,7 +7037,9 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 	/* Keep our selection current after our own edits without accepting a
 	 * stale selection when another editor moved or removed the object. */
 	refresh_selection = action == _forge_guest_move ||
-		(action == _forge_guest_rotate && distributed_forge_guests[machine_index].selected &&
+		((action == _forge_guest_rotate || action == _forge_guest_cycle_physics) &&
+		 distributed_forge_guests[machine_index].selected &&
+		 distributed_forge_guests[machine_index].selection_revision == cheats_forge_edit_revision(pose->object_index) &&
 		 distributed_forge_guests[machine_index].selection.object_index == pose->object_index &&
 		 distributed_forge_guests[machine_index].selection.unit_index == pose->unit_index &&
 		 distributed_forge_guests[machine_index].selection.player_index == pose->player_index &&
@@ -7042,6 +7047,8 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 	if (action == _forge_guest_select)
 	{
 		distributed_forge_guests[machine_index].selection = *pose;
+		distributed_capture_forge_pose(&distributed_forge_guests[machine_index].selection, object_get(pose->object_index));
+		distributed_forge_guests[machine_index].selection_revision = cheats_forge_edit_revision(pose->object_index);
 		distributed_forge_guests[machine_index].selected = TRUE;
 		notice = success[action];
 	}
@@ -7053,7 +7060,10 @@ static void distributed_handle_forge_edit(long machine_index, byte type, void co
 	else if (cheats_forge_guest_edit(action, pose->unit_index, pose->object_index))
 	{
 		if (refresh_selection)
+		{
 			distributed_capture_forge_pose(&distributed_forge_guests[machine_index].selection, object_get(pose->object_index));
+			distributed_forge_guests[machine_index].selection_revision = cheats_forge_edit_revision(pose->object_index);
+		}
 		if (action == _forge_guest_remove && distributed_forge_guests[machine_index].selected &&
 			distributed_forge_guests[machine_index].selection.object_index == pose->object_index)
 			distributed_forge_guests[machine_index].selected = FALSE;
