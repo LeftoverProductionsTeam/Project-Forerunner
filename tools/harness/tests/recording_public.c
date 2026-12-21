@@ -33,7 +33,16 @@ static struct {
     double frame;
 } review;
 #define RECORDING_BUFFER_BYTES 128
+#define PUBLIC_MAXIMUM_BLOCKS 2
+#define PUBLIC_MAXIMUM_BYTES 64
+#define TICKS_PER_SECOND 30
+#define csmemmove memmove
+static int game_time_get(void);
+static long config_integer(const char *key) { (void)key; return 30; }
+static int writes;
 static struct { int started, failed, own, client, noted, continuation, solo, solo_bsp; long last_tick, flushed_time;
+    struct {long time;unsigned long length;byte *data;} pending[PUBLIC_MAXIMUM_BLOCKS];
+    short pending_first,pending_count;unsigned long pending_bytes;
     unsigned long private_bytes, private_frames; FILE *public_file, *file; char name[128]; byte buffer[RECORDING_BUFFER_BYTES]; unsigned long length; } recording;
 static unsigned long flushed;
 static void recording_flush(void) { flushed = recording.length; recording.length = 0; }
@@ -51,7 +60,7 @@ static FILE *fake_open(const char *mode)
 static void public_status_write(boolean live) { if (!live) stopped++; }
 #define RECORDING_VERSION 2
 #define fopen(path,mode) ((void)(path), fake_open(mode))
-#define fwrite(data,bytes,count,file) ((void)(data), (void)(bytes), (count))
+#define fwrite(data,bytes,count,file) ((void)(data), (void)(bytes), ++writes, (count))
 #define fflush(file) (flush_failed ? EOF : 0)
 #define ferror(file) 0
 #define fclose(file) (++closes, 0)
@@ -521,6 +530,56 @@ int main(int argc, char **argv)
 		if (recording_create_session(path, sizeof(path)) || attempts != 4 || deleted) return 1;
 		return 0;
 	}
+	if (!strncmp(case_name, "delay-", 6))
+	{
+		byte disposable[128];
+		/* Keep only the hit. Private camera bytes must not consume delay storage. */
+		memset(record(_record_camera,44), 0, 44);
+		memset(record(_record_hit,27), 1, 27);
+		recording.public_file = stdout;
+		recording.file = stderr;
+		campaign_clock = 1;
+		public_add(memcpy(disposable, in, in_length), in_length);
+		CHECK(recording.pending_count == 1 && recording.pending_bytes == 32, "wrong charge");
+		campaign_clock = 900;
+		public_add(memcpy(disposable, in, in_length), in_length);
+		public_write_due(FALSE);
+		CHECK(!writes && recording.pending_count == 2, "full ring published early");
+		if (!strcmp(case_name, "delay-full"))
+		{
+			public_add(memcpy(disposable, in, in_length), in_length);
+			CHECK(!writes && stopped == 1 && errors == 1, "delay overrun");
+		}
+		else if (!strcmp(case_name, "delay-bytes"))
+		{
+			campaign_clock = 901;
+			public_write_due(FALSE);
+			CHECK(writes && recording.pending_bytes == 32, "oldest block not due");
+			writes = 0;
+			in_length = 0; memset(record(_record_chat, 28), 0, 28);
+			public_add(memcpy(disposable, in, in_length), in_length);
+			CHECK(!writes && stopped == 1 && errors == 1, "byte budget overrun");
+		}
+		else if (!strcmp(case_name, "delay-write-failure"))
+		{
+			flush_failed = 1;
+			campaign_clock = 901;
+			public_write_due(FALSE);
+			CHECK(errors == 1 && stopped == 1, "failed stream left open");
+		}
+		else
+		{
+			campaign_clock = 901;
+			public_add(memcpy(disposable, in, in_length), in_length);
+			CHECK(writes && recording.pending_count == 2 && !errors, "failed ring wrap");
+			public_write_due(TRUE);
+			public_finish();
+			CHECK(!errors && stopped == 1, "final drain failed");
+		}
+		CHECK(!recording.pending_bytes && !recording.pending_count && !recording.public_file &&
+			recording.file == stderr && closes == 1, "leak or private stream closed");
+		return 0;
+	}
 	if (!strcmp(case_name, "flush-failure"))
 	{
 		flush_failed = 1;
@@ -554,6 +613,24 @@ int main(int argc, char **argv)
 		CHECK(review.frame == 1430, "backward cut");
 		network_recording_review_cut(-1);
 		CHECK(review.frame == 0, "past first frame");
+		return 0;
+	}
+	if (!strcmp(case_name, "in-place-filter"))
+	{
+		byte *bad;
+		unsigned long compact;
+		player("Alpha", "id", "ip");
+		player("Bravo", "private_id", "203.0.113.9");
+		memset(record(_record_camera, 44), 0x55, 44);
+		bad = record(_record_player, 8);
+		memset(bad, 0, 8); bad[6] = 1;
+		memset(record(_record_hit, 27), 0x63, 27);
+		length = public_records(in, in_length, out, &live);
+		CHECK(live && length == 19 + 19 + 32, "invalid record retained");
+		compact = public_records(in, in_length, in, &live);
+		CHECK(live && compact == length && !memcmp(in, out, length), "overlap changed filtered records");
+		CHECK(in[19] == _record_player && in[38] == _record_hit && !in[length - 1], "ordering or verdict");
+		CHECK(!found((byte const *)"private_id", 10, length), "private field leaked");
 		return 0;
 	}
 	if (!strcmp(case_name, "no-private-data"))

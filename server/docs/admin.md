@@ -313,7 +313,11 @@ recording without anything private:
 - while the game is played, each part is written only
   `HALO_NET_RECORD_PUBLIC_DELAY` seconds (`network.record_public_delay`, 30
   by default) after it happened, so that no one watching can tell its
-  players where the others are; the rest is written when the game ends.
+  players where the others are. The rest is written when the game ends.
+  If the delay queue cannot hold another block (512 blocks or 16 MiB of
+  filtered data), the server stops the public copy and logs the reason.
+  The private recording continues. Shorten the delay for future matches
+  if this happens regularly.
 
 `recordings/public/live.json` says which copy is being written (`"live":
 true`, its file, server, map, game type, start and delay); once the game's

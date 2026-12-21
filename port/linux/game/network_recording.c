@@ -300,7 +300,7 @@ enum
 	/* the files a folder is pruned of, at most at once */
 	RECORDING_MAXIMUM_FILES = 1024,
 	/* the public copy's blocks held back (network.record_public_delay), at
-	most, and their bytes: past these the oldest is written early */
+	most, and their bytes. Never shorten the host delay to make room. */
 	PUBLIC_MAXIMUM_BLOCKS = 512,
 	PUBLIC_MAXIMUM_BYTES = 16 * 1024 * 1024,
 };
@@ -468,6 +468,8 @@ static boolean block_write(
 	return written && fflush(file) == 0 && !ferror(file);
 }
 
+static void public_finish(void);
+
 static void recording_write_block(
 	byte const *records,
 	unsigned long length)
@@ -483,6 +485,7 @@ static void recording_write_block(
 		fclose(recording.file);
 		recording.file = NULL;
 		recording.failed = TRUE;
+		public_finish();
 #ifdef HREC_DESKTOP_SOUND
 		hrec_audio_capture(FALSE);
 #endif
@@ -538,24 +541,27 @@ static unsigned long public_records(
 		that team's, not for the other to read) */
 		if (type == _record_chat && size >= 6 && payload[5] == RECORDING_CHAT_SCOPE_TEAM)
 			continue;
-		if (type == _record_player && size >= 7 && 6 + 1 + (unsigned long)payload[6] <= size)
+		if (type == _record_player)
 		{
-			/* (tick, player, team and name kept; an empty hardware id and
-			address after them) */
-			unsigned long kept = 6 + 1 + payload[6];
+			unsigned long kept;
+			/* Leave room for both empty private fields. A malformed name
+			 * must never expand into the next in-place record. */
+			if (size < 9 || 9UL + payload[6] > size)
+				continue;
+			kept = 6 + 1 + payload[6];
 
 			out[written] = type;
 			out[written + 1] = (byte)(kept + 2);
 			out[written + 2] = (byte)((kept + 2) >> 8);
 			out[written + 3] = 0;
 			out[written + 4] = 0;
-			csmemcpy(out + written + 5, payload, kept);
+			csmemmove(out + written + 5, payload, kept);
 			out[written + 5 + kept] = 0;
 			out[written + 5 + kept + 1] = 0;
 			written += 5 + kept + 2;
 			continue;
 		}
-		csmemcpy(out + written, records + read - 5 - size, 5 + size);
+		csmemmove(out + written, records + read - 5 - size, 5 + size);
 		/* (a hit: tick 4, shooter 1, target 1, where 12, then the verdict 1,
 		degrees off aim 4 and distance 4, zeroed) */
 		if (type == _record_hit && size >= 27)
@@ -575,6 +581,14 @@ static void public_finish(void)
 	if (fclose(recording.public_file) != 0)
 		error(_error_log, "recording: could not finish the public copy");
 	recording.public_file = NULL;
+	while (recording.pending_count)
+	{
+		free(recording.pending[recording.pending_first].data);
+		recording.pending[recording.pending_first].data = NULL;
+		recording.pending_first = (short)((recording.pending_first + 1) % PUBLIC_MAXIMUM_BLOCKS);
+		recording.pending_count--;
+	}
+	recording.pending_bytes = 0;
 	public_status_write(FALSE);
 }
 
@@ -595,24 +609,24 @@ static void public_write(
 static void public_write_due(
 	boolean all)
 {
-	long delay = config_integer("network.record_public_delay") * TICKS_PER_SECOND;
+	long long delay = (long long)config_integer("network.record_public_delay") * TICKS_PER_SECOND;
 	long now = game_time_get();
 
 	while (recording.pending_count)
 	{
 		short first = recording.pending_first;
 
-		if (!all && now - recording.pending[first].time < delay &&
-			recording.pending_count < PUBLIC_MAXIMUM_BLOCKS && recording.pending_bytes <= PUBLIC_MAXIMUM_BYTES)
-		{
+		byte *data = recording.pending[first].data;
+		unsigned long length = recording.pending[first].length;
+		if (!all && (long long)now - recording.pending[first].time < delay)
 			break;
-		}
-		public_write(recording.pending[first].data, recording.pending[first].length);
-		recording.pending_bytes -= recording.pending[first].length;
-		free(recording.pending[first].data);
+		/* Detach before writing. A failed write closes and frees the queue. */
+		recording.pending_bytes -= length;
 		recording.pending[first].data = NULL;
 		recording.pending_first = (short)((first + 1) % PUBLIC_MAXIMUM_BLOCKS);
 		recording.pending_count--;
+		public_write(data, length);
+		free(data);
 	}
 }
 
@@ -622,7 +636,7 @@ held back before them, else held back network.record_public_delay seconds,
 so that no one can watch a game being played to tell its players where the
 others are */
 static void public_add(
-	byte const *records,
+	byte *records,
 	unsigned long length)
 {
 	byte *copy;
@@ -632,23 +646,28 @@ static void public_add(
 
 	if (!recording.public_file || !length)
 		return;
-	copy = malloc(length);
-	if (!copy)
-		return;
-	kept = public_records(records, length, copy, &live);
+	/* Both callers have already written the private block. Filter its
+	 * disposable buffer in place and retain exactly the bytes charged. */
+	kept = public_records(records, length, records, &live);
 	if (!kept)
-	{
-		free(copy);
 		return;
-	}
+	if (recording.pending_count)
+		public_write_due(FALSE);
+	if (!recording.public_file)
+		return;
 	if (!live && !recording.pending_count)
 	{
-		public_write(copy, kept);
-		free(copy);
+		public_write(records, kept);
 		return;
 	}
-	if (recording.pending_count >= PUBLIC_MAXIMUM_BLOCKS)
-		public_write_due(FALSE);
+	if (recording.pending_count >= PUBLIC_MAXIMUM_BLOCKS ||
+		kept > PUBLIC_MAXIMUM_BYTES - recording.pending_bytes || !(copy = malloc(kept)))
+	{
+		error(_error_log, "recording: spectator delay buffer unavailable, stopping the public copy to preserve the delay");
+		public_finish();
+		return;
+	}
+	csmemcpy(copy, records, kept);
 	last = (short)((recording.pending_first + recording.pending_count) % PUBLIC_MAXIMUM_BLOCKS);
 	recording.pending[last].time = game_time_get();
 	recording.pending[last].length = kept;
@@ -1620,6 +1639,10 @@ static void recording_end(
 
 	if (recording.file)
 	{
+		/* The match is over. Make room before the end marker can flush
+		 * another block into a full delay queue. */
+		if (recording.public_file)
+			public_write_due(TRUE);
 		at = recording_begin(_record_end, 4);
 		if (at)
 			put_u32(at, (unsigned long)recording.last_tick);
@@ -1642,14 +1665,6 @@ static void recording_end(
 		public_write_due(TRUE);
 		public_finish();
 	}
-	while (recording.pending_count)
-	{
-		free(recording.pending[recording.pending_first].data);
-		recording.pending[recording.pending_first].data = NULL;
-		recording.pending_first = (short)((recording.pending_first + 1) % PUBLIC_MAXIMUM_BLOCKS);
-		recording.pending_count--;
-	}
-	recording.pending_bytes = 0;
 	recording.file = NULL;
 	recording.started = FALSE;
 	recording.failed = FALSE;

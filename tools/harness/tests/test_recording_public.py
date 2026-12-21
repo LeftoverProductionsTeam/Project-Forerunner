@@ -9,11 +9,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ["network-segments", "solo-campaign", "session-collision", "regional-camera", "film-library", "film-window", "game-audio", "camera-timing", "actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
+CASES = ["in-place-filter", "delay-full", "delay-bytes", "delay-drain", "delay-write-failure", "network-segments", "solo-campaign", "session-collision", "regional-camera", "film-library", "film-window", "game-audio", "camera-timing", "actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
 
 # a fault in public_records, and the case that must catch it
 NEGATIVE_CONTROLS = {
-    "private-data-kept": (("if (type == _record_player && size >= 7", "if (0 && type == _record_player && size >= 7"),
+    "early-delay": (("if (!all && (long long)now", "if (!all && recording.pending_count < PUBLIC_MAXIMUM_BLOCKS && (long long)now"), "delay-full"),
+    "private-data-kept": (("if (type == _record_player)", "if (0 && type == _record_player)"),
                           "no-private-data"),
     "verdict-kept": (("csmemset(out + written + 5 + 18, 0, 9);", ";"), "hit-without-verdict"),
     "audio-track-kept": (("type == _record_game_audio || ", ""), "no-camera-track"),
@@ -37,7 +38,7 @@ def generated(fault=None):
     source = read("port/linux/game/network_recording.c").replace("\r\n", "\n")
     code = function(source, "public_records") + "\n" + function(source, "network_recording_review_cut")
     code += "\n" + "\n".join(function(source, name) for name in (
-        "recording_begin", "recording_camera_begin", "recording_open_file", "recording_create_session", "block_write", "public_finish", "public_write"))
+        "recording_begin", "recording_camera_begin", "recording_open_file", "recording_create_session", "block_write", "public_finish", "public_write", "public_write_due", "public_add"))
     if fault:
         code = mutated(code, *fault)
     records = enum_with(source, "_record_player") + "\n" + enum_with(source, "RECORDING_EVENT_MODERATION") + "\n"
