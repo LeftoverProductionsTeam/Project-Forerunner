@@ -3331,7 +3331,13 @@ int main(int argc,char **argv)
    }
    recorded_aircraft=craft;ship->object.position.x=hover_home?7.f:0.f;advance(1);
    CHECK(run(faction)->phase==_extraction_ready,"active return recording settled the run");
-   recorded_aircraft=NONE;advance(1);
+   recorded_aircraft=NONE;
+   if(paid && hover_home) {
+    CHECK(!unit_try_voluntary_seat_exit(unit_handles[faction]) &&
+      units[faction].unit.animation.state!=_unit_state_exiting_seat,
+      "Action during HQ arrival started an exit before occupied banking");
+   }
+   advance(1);
    if(hover_home) {
     CHECK(run(faction)->phase==_extraction_returned&&
       !extraction.dropship_return_stop[faction]&&device_groups[group].actual_value==1.f&&
@@ -3413,7 +3419,13 @@ int main(int argc,char **argv)
      device_groups[8].actual_value=1.f;touch(1,faction);advance(300);
      CHECK(r->phase==_extraction_ready&&extraction_transport_can_board(unit_handles[faction],craft,0),"free evacuation refused");
      units[faction].object.parent_object_index=craft;units[faction].unit.parent_seat_index=0;advance(1);
-     ship->object.position.x=7.f;advance(3);
+     ship->object.position.x=7.f;
+     fail_write=TRUE;advance(1);fail_write=FALSE;
+     CHECK(r->phase==_extraction_ready&&r->blocked&&r->gear.record.credits==26&&
+       weapon_try_and_get(weapon)&&extraction_transport_can_disembark(&units[faction])&&
+       !extraction_transport_awaits_bank(unit_handles[faction],&units[faction]),
+       "failed banking trapped the rider or consumed inventory");
+     advance(TICKS_PER_SECOND);
      CHECK(r->phase==_extraction_returned&&r->gear.record.completed_operations==2&&r->gear.record.extractions==2&&
       r->gear.record.count==1&&!memcmp(item_id,r->gear.record.items[0].id,sizeof(item_id))&&
       r->gear.record.credits==76&&r->report.paid==50,"second mission bank");

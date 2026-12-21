@@ -5338,6 +5338,31 @@ boolean extraction_transport_can_disembark(struct unit_datum const *passenger)
 	return TRUE;
 }
 
+/* Action can run between native arrival and the host's occupied-return
+ * check. Keep the seat until that check runs. A blocked transaction must
+ * never trap a passenger, and forced exits still use the native rules. */
+boolean extraction_transport_awaits_bank(long unit_index, struct unit_datum const *passenger)
+{
+	struct extraction_run const *run;
+	long slot, ship;
+	short faction;
+	if (passenger->unit.player_index == NONE || !extraction.bound || !extraction.admitted ||
+		extraction.suspended || network_game_distributed_client()) return FALSE;
+	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(passenger->unit.player_index);
+	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs))) return FALSE;
+	run = &extraction_runs[slot];
+	if (run->phase != _extraction_ready || run->ground_evacuation || run->blocked ||
+		run->player != passenger->unit.player_index || run->unit != unit_index ||
+		run->dropship == NONE || run->dropship_team != passenger->object.owner_team_index ||
+		passenger->unit.grenade_throw_state != _unit_grenade_throw_idle ||
+		extraction_medical_incapacitated(unit_index) || !extraction_squad_objectives_ready(run))
+		return FALSE;
+	ship = extraction_player_dropship(passenger);
+	faction = extraction_faction(run->dropship_team);
+	return ship == run->dropship && VALID_INDEX(faction, 2) &&
+		extraction_transport_at_return(faction, ship) && extraction_transport_arrival_ready(faction, ship);
+}
+
 wchar_t const *extraction_transport_passenger_prompt(struct unit_datum const *passenger)
 {
 	struct extraction_run const *run;

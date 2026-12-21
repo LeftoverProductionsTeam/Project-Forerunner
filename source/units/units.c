@@ -5205,7 +5205,8 @@ static boolean unit_try_and_exit_seat_internal(
 
 	if (unit->object.parent_object_index!=NONE &&
 		unit->unit.parent_seat_index!=NONE &&
-		extraction_transport_can_disembark(unit))
+		extraction_transport_can_disembark(unit) &&
+		(!voluntary || !extraction_transport_awaits_bank(unit_index, unit)))
 	{
 		if (unit->object.type==_object_type_vehicle)
 		{
