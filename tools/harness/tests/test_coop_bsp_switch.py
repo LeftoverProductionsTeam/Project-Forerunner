@@ -149,11 +149,13 @@ def generated(fault=None):
             ('players_coop_bsp_switch_majority', 'players_coop_finish_bsp_switch'))),
         ('bsp_wire.inc', enum_with(network, 'DISTRIBUTED_INDEPENDENT_BSP_HANDOFF') + '\n' +
             structure(network, 'distributed_structure_bsp')),
-        ('bsp_receive.inc', '\n'.join(function(read('source/main/main.c'), name) for name in
+        ('bsp_receive.inc', network[network.index('struct distributed_regional_position\n'):network.index('struct distributed_statistics_message\n')] +
+            '\n'.join(function(read('source/main/main.c'), name) for name in
             ('main_switch_structure_bsp', 'main_sync_structure_bsp', 'main_switch_to_structure_bsp_private')) +
             '\n' + structure(network, 'distributed_structure_bsp_message') +
             '\n' + '\n'.join(function(network, name) for name in
-                            ('distributed_bsp_world_ready', 'distributed_can_apply_bsp_snapshot',
+                            ('distributed_point_valid', 'distributed_bsp_world_ready', 'distributed_can_apply_bsp_snapshot',
+                             'distributed_handle_regional_positions',
                              'distributed_handle_actor_states', 'distributed_handle_bsp_world_snapshot',
                              'distributed_handle_structure_bsp', 'distributed_handle_unit_states',
                              'distributed_send_structure_bsp_ack',
@@ -190,7 +192,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', [
-    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
+    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
     'verify-refused', 'split-refused', 'reverse-refused',
     'mcc-map-geometry-preflight', 'mcc-neighbor-geometry', 'mcc-neighbor-visibility', 'mcc-neighbor-truncated', 'mcc-neighbor-range',
     'mcc-prepare-space-above', 'mcc-prepare-space-below', 'mcc-prepare-cold-crossing', 'mcc-prepare-cold-regional-clearance', 'mcc-prepare-cold-vehicle-clearance',

@@ -619,7 +619,7 @@ static void const *hs_macro_function_evaluate(short function_index, long thread_
 static void hs_return(long thread_index, long value) {CHECK(!value, "invalid switch_bsp result");}
 #include "scripted_bsp.inc"
 struct distributed_unit_state {byte player_index;};
-static int unit_snapshots_applied;
+static int unit_snapshots_applied, returned_snapshots;
 static word distributed_unit_state_read(byte const *data,byte const *end,struct distributed_unit_state *state)
 {
     if(data==end)
@@ -629,6 +629,7 @@ static word distributed_unit_state_read(byte const *data,byte const *end,struct 
 }
 static void distributed_handle_unit_state(long host_time,struct distributed_unit_state const *state)
 {
+    if(state->player_index==1&&host_time>=100){returned_snapshots++;return;}
     CHECK(host_time>0&&state->player_index==0,"invalid snapshot passed to unit handler");
     unit_snapshots_applied++;
 }
@@ -861,9 +862,15 @@ struct line_of_sight_hit {int hit;real t;int passable;};
 enum {
     _distributed_message_object_states,
     _distributed_message_coop_object_transforms,
-    _distributed_message_coop_device_states
+    _distributed_message_coop_device_states,
+    _distributed_message_damage_animations
 };
 static unsigned received_scene_types;
+static void network_objects_handle_damage_animations(void const *entries,short count)
+{
+    CHECK(entries&&count==1,"invalid hit reaction");
+    received_scene_types|=8;
+}
 static void network_objects_handle_states(void const *entries,short count,long host_time)
 {
     CHECK(entries&&count==1&&host_time>=90,"invalid object state");
@@ -1050,6 +1057,7 @@ static void distributed_send(void *message, byte type, word count, word size, in
 #define PLAYER_TRAIL_INTERVAL_TICKS 10
 
 void players_coop_finish_bsp_switch(short from, short to, boolean loaded);
+#define UNIT_WORLD_BOUND 32768.f
 #include "bsp_receive.inc"
 #include "bsp_sight.inc"
 #define MAXIMUM_WEAPONS_PER_UNIT 4
@@ -3163,6 +3171,27 @@ int main(int argc,char **argv)
         CHECK(disconnects==1&&global_structure_bsp_index==destination,"refused neighbor disturbed the active BSP");
         return 0;
     }
+    if(!strcmp(name,"regional-snapshot-reorder"))
+    {
+        byte states[]={1,0};
+        struct distributed_regional_position remote={1,destination,{4,5,6}};
+        independent_bsp_room=TRUE;
+        distributed_host_structure_bsp_index=old;
+        distributed_host_structure_bsp_start=80;
+        people[1].local_player_index=NONE;
+        scenario.structure_bsp_references.count=2;
+        distributed_handle_regional_positions(7,100,&remote,1);
+        CHECK(distributed_locations[1].host_tick!=100,"accepted a guest's location");
+        distributed_handle_regional_positions(NONE,100,&remote,1);
+        CHECK(distributed_locations[1].host_tick==100&&distributed_locations[1].bsp==destination,
+              "host's distant position was lost");
+        distributed_handle_unit_states(99,states,states+2,2);
+        CHECK(unit_snapshots_applied==1,"dropped an unrelated player with the stale state");
+        distributed_handle_unit_states(100,states,states+1,1);
+        distributed_handle_unit_states(101,states,states+1,1);
+        CHECK(returned_snapshots==2,"blocked equal-tick or newer unit on reunion");
+        return 0;
+    }
     if(!strcmp(name,"host-snapshot-before-load"))
     {
         struct distributed_structure_bsp message={destination,0};
@@ -3542,6 +3571,7 @@ int main(int argc,char **argv)
         distributed_handle_bsp_world_snapshot(_distributed_message_object_states,90,&entry,1);
         distributed_handle_bsp_world_snapshot(_distributed_message_coop_object_transforms,90,&entry,1);
         distributed_handle_bsp_world_snapshot(_distributed_message_coop_device_states,90,&entry,1);
+        distributed_handle_bsp_world_snapshot(_distributed_message_damage_animations,90,&entry,1);
         CHECK(!received_scene_types,"applied geometry before the destination loaded");
 
         main_switch_to_structure_bsp_private();
@@ -3556,11 +3586,13 @@ int main(int argc,char **argv)
         distributed_handle_bsp_world_snapshot(_distributed_message_object_states,89,&entry,1);
         distributed_handle_bsp_world_snapshot(_distributed_message_coop_object_transforms,89,&entry,1);
         distributed_handle_bsp_world_snapshot(_distributed_message_coop_device_states,89,&entry,1);
+        distributed_handle_bsp_world_snapshot(_distributed_message_damage_animations,89,&entry,1);
         CHECK(!received_scene_types,"applied a late object from the source BSP");
         distributed_handle_bsp_world_snapshot(_distributed_message_object_states,90,&entry,1);
         distributed_handle_bsp_world_snapshot(_distributed_message_coop_object_transforms,90,&entry,1);
         distributed_handle_bsp_world_snapshot(_distributed_message_coop_device_states,90,&entry,1);
-        CHECK(received_scene_types==7,"destination objects and devices did not resume");
+        distributed_handle_bsp_world_snapshot(_distributed_message_damage_animations,90,&entry,1);
+        CHECK(received_scene_types==15,"destination scene or hit reactions did not resume");
         return 0;
     }
     if(!strncmp(name,"rescue-",7))

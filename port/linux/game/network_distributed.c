@@ -4690,6 +4690,11 @@ static void distributed_handle_bsp_world_snapshot(byte type, long host_time, voi
 
 	switch (type)
 	{
+	case _distributed_message_damage_animations:
+		/* A late hit reaction must not play after a handoff. Actor damage
+		 * counters, including their final clear, follow the object instead. */
+		network_objects_handle_damage_animations(entries, count);
+		break;
 	case _distributed_message_object_states:
 		network_objects_handle_states(entries, count, host_time);
 		break;
@@ -4699,6 +4704,36 @@ static void distributed_handle_bsp_world_snapshot(byte type, long host_time, voi
 	case _distributed_message_coop_device_states:
 		network_coop_handle_device_states(entries, count);
 		break;
+	}
+}
+
+static void distributed_handle_regional_positions(long machine_index, long host_time, void const *entries, short count)
+{
+	short index;
+	if (machine_index != NONE || !network_regional_independent_bsp_ready() ||
+		!distributed_can_apply_bsp_snapshot(host_time))
+		return;
+	for (index = 0; index < count; index++)
+	{
+		struct distributed_regional_position entry;
+		struct player_datum *remote;
+		short slot;
+		csmemcpy(&entry, (byte const *)entries + index * sizeof(entry), sizeof(entry));
+		slot = entry.slot;
+		if (!VALID_INDEX(slot, MAXIMUM_TRACKED_PLAYERS) ||
+			!VALID_INDEX(entry.bsp, global_scenario_get()->structure_bsp_references.count) ||
+			entry.bsp == global_structure_bsp_index_get() ||
+			!distributed_point_valid(&entry.position, UNIT_WORLD_BOUND) ||
+			host_time <= distributed_locations[slot].host_tick)
+			continue;
+		remote = distributed_player(slot);
+		if (!remote || remote->local_player_index != NONE || remote->quit_out_of_game)
+			continue;
+		distributed_locations[slot].player = DATUM_INDEX_NEW(slot, remote->identifier);
+		distributed_locations[slot].host_tick = host_time;
+		distributed_locations[slot].received = game_time_get();
+		distributed_locations[slot].bsp = entry.bsp;
+		distributed_locations[slot].position = entry.position;
 	}
 }
 
@@ -4722,6 +4757,13 @@ static void distributed_handle_unit_states(
 		if (!size)
 			break;
 		data += size;
+		/* A distant position can overtake a full snapshot on the other
+		 * message stream. Reject only that player's stale entry before
+		 * applying its old body, seat or death. A same-tick unit wins. */
+		if ((unsigned)state.player_index < MAXIMUM_TRACKED_PLAYERS &&
+			distributed_locations[state.player_index].player != NONE &&
+			host_time < distributed_locations[state.player_index].host_tick)
+			continue;
 		distributed_handle_unit_state(host_time, &state);
 	}
 }
@@ -8870,6 +8912,7 @@ static void distributed_handle_message(
 		break;
 	case _distributed_message_coop_object_transforms:
 	case _distributed_message_coop_device_states:
+	case _distributed_message_damage_animations:
 	case _distributed_message_object_states:
 		distributed_handle_bsp_world_snapshot(header.type, header.game_time, entries, header.count);
 		break;
@@ -8878,9 +8921,6 @@ static void distributed_handle_message(
 		break;
 	case _distributed_message_coop_object_looks:
 		network_coop_handle_object_looks(entries, header.count);
-		break;
-	case _distributed_message_damage_animations:
-		network_objects_handle_damage_animations(entries, header.count);
 		break;
 	case _distributed_message_coop_screen_effect:
 		network_coop_handle_screen_effect(entries, header.count);
@@ -8910,31 +8950,7 @@ static void distributed_handle_message(
 		break;
 #endif
 	case _distributed_message_regional_positions:
-		if (machine_index != NONE || !network_regional_independent_bsp_ready() ||
-			!distributed_can_apply_bsp_snapshot(header.game_time))
-			break;
-		for (index = 0; index < header.count; index++)
-		{
-			struct distributed_regional_position entry;
-			struct player_datum *remote;
-			short slot;
-			csmemcpy(&entry, (byte const *)entries + index * sizeof(entry), sizeof(entry));
-			slot = entry.slot;
-			if (!VALID_INDEX(slot, MAXIMUM_TRACKED_PLAYERS) ||
-				!VALID_INDEX(entry.bsp, global_scenario_get()->structure_bsp_references.count) ||
-				entry.bsp == global_structure_bsp_index_get() ||
-				!distributed_point_valid(&entry.position, UNIT_WORLD_BOUND) ||
-				header.game_time <= distributed_locations[slot].host_tick)
-				continue;
-			remote = distributed_player(slot);
-			if (!remote || remote->local_player_index != NONE || remote->quit_out_of_game)
-				continue;
-			distributed_locations[slot].player = DATUM_INDEX_NEW(slot, remote->identifier);
-			distributed_locations[slot].host_tick = header.game_time;
-			distributed_locations[slot].received = game_time_get();
-			distributed_locations[slot].bsp = entry.bsp;
-			distributed_locations[slot].position = entry.position;
-		}
+		distributed_handle_regional_positions(machine_index, header.game_time, entries, header.count);
 		break;
 	case _distributed_message_player_statistics:
 	{
