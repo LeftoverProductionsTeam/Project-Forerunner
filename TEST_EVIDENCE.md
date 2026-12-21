@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 2c6624f66d. Both executable names report 2c6624f6.
+Windows x64 d060cc1173. Both executable names report d060cc11.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `4667c6c12d3703e9cc73555552629f71da908cc2b5578737826d0ab5621ea53b` |
+| forerunner.exe and halo.exe | `c7f0d0b208abcf83a7b652cc4404641dc25be2e7f88dc75433a13bf2bcf7daf2` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,16 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Forge layout protection (d060cc1173)
+
+The Battle Creek Spark palette round trip detected a same-length edit,
+a simulated deletion and a changed text slot. Six native removal harness cases
+passed, including deliberate emptying, subsequent placement and expiration.
+These checks cover the version comparison and removal logic. They do not
+exercise competing desktop writers or a live multiplayer reconnect.
+The preceding Windows payload 2c6624f66d had SHA-256
+`4667c6c12d3703e9cc73555552629f71da908cc2b5578737826d0ab5621ea53b`.
 
 ## Solo campaign recording and review on 2c6624f66d
 
