@@ -1,5 +1,31 @@
 # Forerunner test evidence
 
+## Regional passenger egress and West Ridge flight
+
+Windows x64 e4e6cbd2b9. Latest forerunner.exe and halo.exe both
+2345d63bfbd5c3eacb13df3cd4a71dc229760080426a3a710aaa45608267ffc1.
+Rendered MegaWorld and restored forest startup simulations advanced
+and exited normally in 30.83 and 30.84 s respectively. These are
+bounded update checks, not gameplay performance numbers.
+
+Private local MegaWorld c0837526, copy of mode with fares 312520ac,
+640x480 at a 30 FPS cap. On a39aee1b4f a passenger left the Pelican
+near (-20,44) after initial contact, before the West Ridge stop. The
+booking was released without charge. Native egress permits that exit.
+Six focused transport tests passed on the change, including Pelican
+and Spirit off-pad warnings, normal home prompt, landing checks and
+return retries. Warning verified by native fixture, not by screenshot.
+
+On e4e6cbd2b9 Squad 01 boarded seat 4 via ordinary terminal and Field Kit
+inputs. At tick 2700 the hull reported landed near (-20.22,44.28),
+then took off again. Staying aboard to West Ridge instead produced one
+37 credit charge (v5 generation 63 to 64, balance 50 to 13 at tick
+4530). Exit readiness briefly changed from LANDED to WAIT then LANDED.
+A second Action allowed exit. Death in combat returned the profile
+to phase 0 at 13 credits. Peak desktop VRAM delta 218 MiB. Temporary
+profile and priced copy removed. Successful UNSC return, rewards and
+authenticated recovery remain unverified in this session.
+
 ## Native Machinima recording to Spark regional timeline
 
 Installed Windows x64 a39aee1b4f, both executable names SHA-256
