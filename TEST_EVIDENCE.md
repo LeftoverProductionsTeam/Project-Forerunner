@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 15714494eb. Both executable names report 15714494.
+Windows x64 5a46f13681. Both executable names report 5a46f136.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `e3ae11b5a189cda0dc9ce54ed6dbc6b3fdab8c78572c6ffec2952d12afde69d3` |
+| forerunner.exe and halo.exe | `81cb9b7300b36611d0c3888bf0896bdc4664c052fb53e887f89f2ef12325d299` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -18,7 +18,19 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Regional packet ordering (5a46f13681)
+
+The native receive harness reproduced a tick 99 full player update reaching
+the unit handler after a tick 100 distant position. The corrected loop skips
+that entry, keeps the other player in the packet, and admits ticks 100 and
+101 on reunion. The scene boundary case rejects hit reactions before loading
+and from before the host handoff, then accepts destination reactions.
+These are controlled packet sequences. The two installed map checks above
+exercise rendered simulation separately. Live WAN loss remains unverified.
+
 ## Camera Review in a large recording library (15714494eb)
+
+Test binary SHA-256 was `e3ae11b5a189cda0dc9ce54ed6dbc6b3fdab8c78572c6ffec2952d12afde69d3`.
 
 The previous directory scan missed adjacent recordings past its entry
 limit. Native harness cases covered forward and reverse directory orders,
