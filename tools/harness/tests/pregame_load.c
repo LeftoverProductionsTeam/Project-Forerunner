@@ -44,7 +44,7 @@ struct network_player
 };
 struct network_machine { short machine_index; };
 struct universal_variant { boolean teams; };
-struct game_variant { struct universal_variant universal_variant; wchar_t human_readable_game_description[32]; };
+struct game_variant { int game_engine_index; struct universal_variant universal_variant; wchar_t human_readable_game_description[32]; };
 struct game_variant_options { short friendly_fire; };
 struct network_game
 {
@@ -261,10 +261,11 @@ static void network_game_server_restore_held_players(struct network_game_server 
 	held_players_restored++;
 }
 static boolean halo_server_mode(void) { return FALSE; }
+static short checking = NONE, downloading = NONE;
+static int mcc_admission_host_needs_map(long index) { return index == checking; }
 static boolean map_share_machine_needs_map(short machine_index)
 {
-	(void)machine_index;
-	return FALSE;
+	return machine_index == downloading || mcc_admission_host_needs_map(machine_index);
 }
 
 #include "under_test.inc"
@@ -393,6 +394,25 @@ int main(int argc, char **argv)
 			"the late join's wait is left over");
 		CHECK(held_players_restored == 1, "players held for a map download were not put back (%d)",
 			held_players_restored);
+		return 0;
+	}
+	CASE("coop-chapter-check")
+	{
+		reports(1, 2);
+		checking = 3;
+		server.game.variant.game_engine_index = 0;
+		CHECK(!frames(3, TRUE), "co-op started while a returning player checked the new chapter");
+		checking = NONE;
+		CHECK(!frames(1, TRUE), "validation alone was treated as a precache report");
+		reports(3, 3);
+		CHECK(frames(1, TRUE) && !dropped[3], "validated guest did not advance with the host");
+		return 0;
+	}
+	CASE("ordinary-download")
+	{
+		reports(1, 2);
+		downloading = 3;
+		CHECK(frames(1, TRUE), "a real map download prevented the start");
 		return 0;
 	}
 	CASE("late-joiner-reports")

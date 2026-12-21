@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, ROOT, build, enum_with, function, mutated, read, run  # noqa: E402
 
 MANAGER = 'source/networking/network_server_manager.c'
-CASES = ['state-reset', 'coop-round-rules', 'late-joiner-reports', 'late-joiner-silent', 'timeout-off', 'timeout-setting',
+CASES = ['state-reset', 'coop-chapter-check', 'ordinary-download', 'coop-round-rules', 'late-joiner-reports', 'late-joiner-silent', 'timeout-off', 'timeout-setting',
          'countdown-not-over', 'host-never-dropped']
 FUNCTIONS = (
     'network_game_server_client_machine_is_joined_to_game', 'network_game_server_machine_has_players',

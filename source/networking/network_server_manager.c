@@ -473,6 +473,7 @@ symbols in this file:
 #include "networking/network_server_message_handler.h"
 #include "mcc_ui_network.h" /* port: port/linux/game/mcc_ui_network.h */
 #include "mcc_load_network.h" /* port: bounded MCC conversion progress */
+#include "mcc_admission.h"
 #include "mcc_share.h" /* port: port/linux/game/mcc_share.c */
 #include "network_link.h" /* port: port/linux/game/network_link.c */
 #include "mcc_workshop.h" /* port: an MCC map's Workshop item in the listing */
@@ -6675,8 +6676,15 @@ static boolean network_game_server_have_all_machines_have_precached(
 			dedicated server's own machine has no player, and its map must be
 			loaded (port/linux/game/server_director.c) */
 			if ((!network_game_server_machine_has_players(server, machine->machine_index) &&
-				!(halo_server_mode() && network_game_server_client_machine_is_local(server, machine))) ||
-				map_share_machine_needs_map(machine->machine_index))
+				!(halo_server_mode() && network_game_server_client_machine_is_local(server, machine))))
+				continue;
+			/* A returning co-op player may still be validating an installed
+			 * chapter. Keep their seat until the bounded MCC check finishes.
+			 * Actual downloads retain the ordinary late-join path. */
+			if (!server->game.variant.game_engine_index &&
+				mcc_admission_host_needs_map(machine->machine_index))
+				return FALSE;
+			if (map_share_machine_needs_map(machine->machine_index))
 				continue;
 			client_has_precached = TEST_FLAG(
 				server->client_machines[i].flags,
