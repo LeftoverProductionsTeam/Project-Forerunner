@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_c(tmp_path, code):
+def run_c(tmp_path, code, journal=False):
     compiler = shutil.which('clang')
     if not compiler:
         pytest.skip('clang required')
@@ -19,7 +19,9 @@ def run_c(tmp_path, code):
     binary = tmp_path / 'style.exe'
     source.write_text(code)
     target = ['--target=i686-pc-windows-msvc'] if sys.platform == 'win32' and 'mingw' not in compiler.lower() else []
-    result = subprocess.run([compiler, *target, '-std=gnu89', '-O1', str(source), '-o', str(binary)],
+    backend = 'port/windows/src/win32_files.c' if sys.platform == 'win32' else 'port/linux/src/posix_files.c'
+    files = ['-I', str(ROOT / 'port/linux/src'), str(ROOT / backend)] if journal else []
+    result = subprocess.run([compiler, *target, '-std=gnu89', '-O1', *files, str(source), '-o', str(binary)],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     subprocess.run([str(binary)], check=True, timeout=10)
@@ -34,6 +36,9 @@ def journal_source(tmp_path):
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
+#include <stdlib.h>
+#include "posix.h"
+void platform_translate_path(char const *path,char *host,unsigned long size){snprintf(host,size,"%s",path);}
 typedef int boolean;
 #define TRUE 1
 #define FALSE 0
@@ -108,9 +113,33 @@ int main(void) {
  for(i=0;i<4096;i++)assert(fwrite(record,1,76,f)==76);fclose(f);
  assert(mcc_progress_flags(1,a)==1&&!mcc_progress_save(1,a,2));
  assert(size(path)==4096*76);
+ /* Exercise native locking and failed replacement before replaying a torn win. */
+ {
+  int lock; char temp[310]; unsigned char saved[76],check[76];
+  f=fopen(path,"wb");assert(f);fclose(f);
+  snprintf(temp,sizeof(temp),"%s.lock",path);
+  lock=posix_gear_lock(temp);assert(lock>=0);
+  assert(!mcc_progress_save(1,a,1)&&size(path)==0);
+  posix_gear_unlock(lock);
+  assert(mcc_progress_save(1,a,1));
+  f=fopen(path,"rb");assert(f&&fread(saved,1,76,f)==76);fclose(f);
+  f=fopen(path,"wb");assert(f&&fwrite(saved,1,71,f)==71);fclose(f);
+  assert(!mcc_progress_save(1,b,1)&&!mcc_progress_save(1,a,3)&&size(path)==71);
+  snprintf(temp,sizeof(temp),"%s.new",path);
+  lock=posix_gear_lock(temp);assert(lock>=0);
+#ifdef _WIN32
+  assert(!mcc_progress_save(1,a,1)&&size(path)==71);
+#endif
+  posix_gear_unlock(lock);
+  assert(mcc_progress_save(1,a,1)&&size(path)==76);
+  f=fopen(path,"rb");assert(f&&fread(check,1,76,f)==76);fclose(f);
+  assert(!memcmp(saved,check,76));
+  assert(mcc_progress_save(1,b,3)&&size(path)==152);
+  assert(mcc_progress_flags(1,a)==2&&mcc_progress_flags(1,b)==8);
+ }
  return 0;
 }
-'''.replace('TEST_ROOT', json.dumps(tmp_path.as_posix())))
+'''.replace('TEST_ROOT', json.dumps(tmp_path.as_posix())), journal=True)
 
 
 def test_coop_guest_completion(tmp_path):

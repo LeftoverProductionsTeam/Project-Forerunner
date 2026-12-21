@@ -25,6 +25,12 @@ build's pointers, which this build's Xbox addresses are not) */
 #include <string.h>
 #include <stdint.h>
 #include <xtl.h>
+#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_BROWSER)
+#define MCC_ATOMIC_PROGRESS
+#include "../src/posix.h"
+#include <stdlib.h>
+void platform_translate_path(char const *xbox_path, char *host_path, unsigned long host_path_size);
+#endif
 
 #define MCC_PROGRESS_RECORD_BYTES 76
 #define MCC_PROGRESS_MAX_RECORDS 4096
@@ -92,26 +98,30 @@ boolean mcc_progress_copy(char const *profile_file, char const *new_directory)
     return TRUE;
 }
 
+static int mcc_progress_valid(unsigned char const *record)
+{
+    uint32_t checksum = 0;
+    unsigned i;
+    for (i = 0; i < 4; i++) checksum |= (uint32_t)record[72 + i] << (8 * i);
+    return !memcmp(record, "MCC1", 4) && memchr(record + 4, 0, 64) &&
+        mcc_progress_level((char const *)record + 4) &&
+        record[68] && !(record[68] & ~15u) && !record[69] && !record[70] && !record[71] &&
+        checksum == mcc_progress_checksum(record);
+}
+
 /* Return valid-prefix flags even after a damaged tail, but refuse to append
  * to that file. Checksums detect torn writes; this is not an authenticity claim. */
 static unsigned mcc_progress_read(FILE *file, char const *level, int *count, int *valid)
 {
     unsigned char record[MCC_PROGRESS_RECORD_BYTES];
-    unsigned flags = 0, i;
+    unsigned flags = 0;
     size_t bytes;
-    uint32_t checksum;
     *count = 0;
     *valid = TRUE;
     while ((bytes = fread(record, 1, sizeof(record), file)) != 0)
     {
         if (bytes != sizeof(record)) { *valid = FALSE; break; }
-        checksum = 0;
-        for (i = 0; i < 4; i++) checksum |= (uint32_t)record[72 + i] << (8 * i);
-        if (++*count > MCC_PROGRESS_MAX_RECORDS || bytes != sizeof(record) ||
-            memcmp(record, "MCC1", 4) || !memchr(record + 4, 0, 64) ||
-            !mcc_progress_level((char const *)record + 4) ||
-            !record[68] || (record[68] & ~15u) || record[69] || record[70] || record[71] ||
-            checksum != mcc_progress_checksum(record))
+        if (++*count > MCC_PROGRESS_MAX_RECORDS || !mcc_progress_valid(record))
         {
             *valid = FALSE;
             break;
@@ -154,30 +164,78 @@ unsigned mcc_progress_menu_flags(long profile, char const *level, unsigned long 
     return flags;
 }
 
+#ifdef MCC_ATOMIC_PROGRESS
+/* Keep the MCC1 format. Hold the profile companion lock through validation
+ * and replacement so concurrent completions cannot erase one another. */
+static boolean mcc_progress_commit(char const *path, unsigned char const *record)
+{
+    char host[1024], lock_path[1032];
+    posix_ulong capacity = MCC_PROGRESS_MAX_RECORDS * MCC_PROGRESS_RECORD_BYTES;
+    posix_ulong size = 0, offset = 0;
+    unsigned char *data;
+    int lock, success = FALSE;
+
+    platform_translate_path(path, host, sizeof(host));
+    if (!host[0] || strlen(host) >= sizeof(host) - 1) return FALSE;
+    snprintf(lock_path, sizeof(lock_path), "%s.lock", host);
+    lock = posix_gear_lock(lock_path);
+    if (lock < 0) return FALSE;
+    data = malloc(capacity);
+    if (!data || posix_gear_read(host, data, capacity, &size) < 0) goto done;
+    while (size - offset >= MCC_PROGRESS_RECORD_BYTES)
+    {
+        unsigned char const *entry = data + offset;
+        if (!mcc_progress_valid(entry)) goto done;
+        if ((entry[68] & record[68]) && !csstrcasecmp((char const *)entry + 4, (char const *)record + 4))
+        {
+            success = TRUE;
+            goto done;
+        }
+        offset += MCC_PROGRESS_RECORD_BYTES;
+    }
+    /* A legacy torn append can only be completed by an earned record
+     * matching every surviving byte. Never discard a different tail. */
+    if (offset == capacity || memcmp(data + offset, record, size - offset)) goto done;
+    memcpy(data + offset, record, MCC_PROGRESS_RECORD_BYTES);
+    success = posix_gear_replace(host, data, offset + MCC_PROGRESS_RECORD_BYTES);
+done:
+    free(data);
+    posix_gear_unlock(lock);
+    return success;
+}
+#endif
+
 static boolean mcc_progress_save(long profile, char const *level, short difficulty)
 {
     char path[300];
     unsigned char record[MCC_PROGRESS_RECORD_BYTES];
+    unsigned i;
+#ifndef MCC_ATOMIC_PROGRESS
     FILE *file;
-    unsigned flags, i;
+    unsigned flags;
     int count, valid, success;
+#endif
     uint32_t checksum;
     if (!mcc_progress_level(level) || difficulty < 0 || difficulty > 3 || !mcc_progress_path(profile, path)) return FALSE;
-    file = fopen(path, "a+b");
-    if (!file) return FALSE;
-    rewind(file);
-    flags = mcc_progress_read(file, level, &count, &valid);
-    if (flags & (1u << difficulty)) { fclose(file); return TRUE; }
-    if (!valid || count >= MCC_PROGRESS_MAX_RECORDS || fseek(file, 0, SEEK_END)) { fclose(file); return FALSE; }
     memset(record, 0, sizeof(record));
     memcpy(record, "MCC1", 4);
     strcpy((char *)record + 4, level);
     record[68] = (unsigned char)(1u << difficulty);
     checksum = mcc_progress_checksum(record);
     for (i = 0; i < 4; i++) record[72 + i] = (unsigned char)(checksum >> (8 * i));
+#ifdef MCC_ATOMIC_PROGRESS
+    return mcc_progress_commit(path, record);
+#else
+    file = fopen(path, "a+b");
+    if (!file) return FALSE;
+    rewind(file);
+    flags = mcc_progress_read(file, level, &count, &valid);
+    if (flags & (1u << difficulty)) { fclose(file); return TRUE; }
+    if (!valid || count >= MCC_PROGRESS_MAX_RECORDS || fseek(file, 0, SEEK_END)) { fclose(file); return FALSE; }
     success = fwrite(record, 1, sizeof(record), file) == sizeof(record);
     if (fclose(file)) success = FALSE;
     return success;
+#endif
 }
 
 void mcc_progress_complete(char const *level, short difficulty)
