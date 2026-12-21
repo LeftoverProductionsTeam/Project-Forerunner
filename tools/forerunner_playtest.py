@@ -1035,7 +1035,15 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
     private = "private-extraction" if pinned_trial else "private-spark"
     # Keep this candidate's profiles and per-run receipts out of both release folders.
     import net_compare
-    batch = net_compare.qa_batch(root, "lighting " + renderer) if lighting else nullcontext()
+    # Both paths take the shared slot before scratch. Interactive sessions
+    # have no automated capture deadline or QA graphics overrides.
+    if lighting:
+        batch = net_compare.qa_batch(root, "lighting " + renderer)
+    elif os.name == "nt":
+        from forerunner_build import intensive_lease
+        batch = intensive_lease("desktop-playtest")
+    else:
+        batch = nullcontext()
     with batch as watch, scratch_admission(root, 2 * GIB), TemporaryDirectory(
             prefix=private + "-", dir=root / "build") as work:
         stage = Path(work)

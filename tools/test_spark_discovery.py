@@ -1008,6 +1008,7 @@ def _ordered_campaign(folder):
 
 @pytest.mark.parametrize("changed", ["runtime", "mode", "campaign", "chapter", "bank-name"])
 def test_private_staging_rejects_mixed_exports(tmp_path, monkeypatch, changed):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     from contextlib import nullcontext
     import forerunner_playtest as p
     import spark_runtime
@@ -1042,6 +1043,54 @@ def test_private_staging_rejects_mixed_exports(tmp_path, monkeypatch, changed):
         p.launch_spark_map(tmp_path, selected, installed=True)
     assert not list((tmp_path / "build").iterdir())
     assert not (tmp_path / "playtest-data").exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared playtest lease")
+@pytest.mark.parametrize("fail", [False, True])
+def test_interactive_playtest_lease(tmp_path, monkeypatch, fail):
+    import forerunner_playtest as p
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    (tmp_path / "build").mkdir()
+    lock = tmp_path / "Spark-Forerunner-intensive-v1.lock"
+    cache = tmp_path / "custom.map"
+    mode = tmp_path / "custom.spark-mode.json"
+    cache.write_bytes(b"map")
+    mode.write_bytes(b"mode")
+    sources = {"map": cache, "mode": mode}
+    pins = {k: p.file_checksum(v) for k, v in sources.items()}
+    pins["runtime"] = "a" * 64
+
+    def launch():
+        p.run_private_pair(tmp_path, {k: v.name for k, v in sources.items()}, sources, pins,
+                           {"runtimeRevision": "abc123"})
+
+    def run(args, **kw):
+        # Windows delete-on-close handles need not allow a second reader.
+        assert lock.exists()
+        if "--spark-check-map" in args:
+            return subprocess.CompletedProcess(args, 0, b'{"mode":"slayer","cacheVersion":13,"scenarioType":1}', b"")
+        assert "timeout" not in kw
+        if fail:
+            raise OSError("launch failed")
+        kw["stdout"].write(b"renderer=gl\nmcc: loaded mcc_maps\\custom (5 tags)\n")
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(p.subprocess, "run", run)
+    lock.write_bytes(b"foreign")
+    with pytest.raises(OSError, match="exclusively reserve"):
+        launch()
+    assert lock.read_bytes() == b"foreign"
+    assert not (tmp_path / "playtest-data").exists()
+    lock.unlink()
+    if fail:
+        with pytest.raises(OSError, match="launch failed"):
+            launch()
+    else:
+        launch()
+    assert not lock.exists()
+    assert not (tmp_path / ".forerunner-storage.lock").exists()
+    assert not list((tmp_path / "build").iterdir())
 
 
 def test_ordered_campaign_private_launch(tmp_path, monkeypatch):
