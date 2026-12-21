@@ -2099,6 +2099,9 @@ int main(int argc,char **argv)
    boolean stale=!strcmp(case_name,"squad-reconnect-deferred-escrow-stale");
    boolean reported=!strcmp(case_name,"squad-reconnect-deferred-escrow-reported");
    byte recovered[GEAR_ID_BYTES];
+   boolean churn=!strcmp(case_name,"squad-reconnect-deferred-escrow-churn");
+   struct extraction_run newcomer={0};
+   int i;
 
    delta_session=TRUE;
    if(reported) touch(5,0);
@@ -2108,10 +2111,25 @@ int main(int argc,char **argv)
    publish_failure=TRUE;units[1].object.position.x=0;advance(1);
    CHECK(run(1)->phase==_extraction_settling&&!weapon_try_and_get(a)&&!squad_wakes[0],
          "reconnect fixture did not reach durable escape escrow");
+   if(churn) {
+    newcomer.squad=1;
+    for(i=0;i<2*NUMBEROF(extraction.squad_choices);i++) {
+     memset(newcomer.owner,96+i,sizeof(newcomer.owner));
+     extraction_remember_squad(&newcomer,0);
+    }
+    CHECK(extraction_squad_choice(run(1)->owner),"churn erased a live squad member before escrow");
+   }
    if(deferred) {
     players[1].quit_out_of_game=TRUE;advance(1);
     CHECK(!run(1)->gear.opened&&squad_wakes[0]==reported&&!squad_aborts[0],
           "failed escrow close changed the verified squad outcome");
+    if(churn) {
+     for(i=0;i<2*NUMBEROF(extraction.squad_choices);i++) {
+      memset(newcomer.owner,32+i,sizeof(newcomer.owner));
+      extraction_remember_squad(&newcomer,0);
+     }
+     CHECK(extraction_squad_choice(newcomer.owner),"new preference was not remembered during churn");
+    }
     players[1].quit_out_of_game=FALSE;
    }
 

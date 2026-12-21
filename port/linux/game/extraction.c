@@ -273,8 +273,11 @@ static struct
 		unsigned long operation;
 		boolean notified, banked, unconfirmed_escape, bots_deployed;
 	} squads[EXTRACTION_SQUADS];
-	/* Map-local choices for verified reconnects. Only live runs occupy seats. */
-	struct extraction_squad_choice squad_choices[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+	/* A full replacement roster can join while every squad still has
+	 * one operation's worth of disconnected survivors awaiting storage.
+	 * Only live runs occupy seats. No changes to player or squad limits. */
+	struct extraction_squad_choice squad_choices[HALO_PORT_MAXIMUM_NETWORK_PLAYERS +
+		EXTRACTION_SQUADS * EXTRACTION_SQUAD_MEMBERS];
 	short next_squad_choice;
 } extraction;
 /* The solo menu chooses a mode for the launch. A direct editor launch can
@@ -3445,6 +3448,24 @@ static boolean extraction_remember_squads(void)
 #endif
 }
 
+static boolean extraction_squad_choice_in_use(struct extraction_squad_choice const *choice)
+{
+	short slot, squad = choice->squad;
+	/* A later operation supersedes this callback. A banked operation
+	 * already has its result, even if another member is still settling. */
+	if (choice->escrow_operation && VALID_INDEX(squad, NUMBEROF(extraction.squads)) &&
+		choice->escrow_operation == extraction.squads[squad].operation && !extraction.squads[squad].banked)
+		return TRUE;
+	for (slot = 0; slot < NUMBEROF(extraction_runs); slot++)
+	{
+		struct extraction_run const *member = &extraction_runs[slot];
+		if (member->squad == squad && member->gear.opened &&
+			!memcmp(member->owner, choice->owner, GEAR_ID_BYTES))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 static void extraction_remember_squad(struct extraction_run const *run, short faction)
 {
 	struct extraction_squad_choice *choice;
@@ -3462,8 +3483,14 @@ static void extraction_remember_squad(struct extraction_run const *run, short fa
 			if (!extraction.squad_choices[index].remembered) break;
 		if (index == NUMBEROF(extraction.squad_choices))
 		{
-			index = extraction.next_squad_choice;
-			extraction.next_squad_choice = (short)((index + 1) % NUMBEROF(extraction.squad_choices));
+			short scanned;
+			for (scanned = 0; scanned < NUMBEROF(extraction.squad_choices); scanned++)
+			{
+				index = extraction.next_squad_choice;
+				extraction.next_squad_choice = (short)((index + 1) % NUMBEROF(extraction.squad_choices));
+				if (!extraction_squad_choice_in_use(&extraction.squad_choices[index])) break;
+			}
+			if (scanned == NUMBEROF(extraction.squad_choices)) return;
 		}
 		choice = &extraction.squad_choices[index];
 		memset(choice, 0, sizeof(*choice));
