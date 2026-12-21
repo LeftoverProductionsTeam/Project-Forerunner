@@ -2625,10 +2625,10 @@ static void forge_live_update(void)
 			destination = placement.object.position;
 		if (forge_live_position_clear(handle, object, &destination, campaign))
 		{
-			if (campaign && distance_squared3d(&object->object.position, &destination) >= 0.0001f)
+			if (campaign && distance_squared3d(&object->object.position, &destination) > 0.f)
 			{
-				/* Native named scenery uses the existing co-op transform messages. */
 				object_set_position(handle, &destination, NULL, NULL);
+				network_coop_note_scenery_move(handle);
 				changed = TRUE;
 			}
 			else if (!campaign && forge_remember_transform(handle, object, &forge_last_move))
@@ -2642,7 +2642,12 @@ static void forge_live_update(void)
 		else
 			error(_error_log, "Spark Live %u: destination blocked or outside the allowed area. Choose a clear position.", forge_live_revision);
 	}
-	if (!changed || !forge_hmv_capture(&layout, map, campaign ? handle : NONE))
+	if (!changed)
+		return;
+	/* Retry publication after a capture or write failure, even for an edit
+	 * within the pose tolerance. Never reapply the outstanding request. */
+	forge_live_handle = NONE;
+	if (!forge_hmv_capture(&layout, map, campaign ? handle : NONE))
 		return;
 	snprintf(layout.description, sizeof(layout.description), "Spark Live %u", forge_live_revision + 1);
 	written = forge_file_encode(&layout, bytes, sizeof(bytes), NULL);

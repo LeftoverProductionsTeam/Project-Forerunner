@@ -35,6 +35,8 @@ def generated(fault=None):
     network = read('port/linux/game/network_distributed.c')
     damage = read('port/linux/game/network_damage.c')
     return (
+        ('scene_edits.inc', coop[coop.index('static struct', coop.index('/* host: where each scenery')):
+                                 coop.index('/* host: how each object looked')]),
         ('bsp_capacity.inc', enum_with(read('source/structures/structures.h'), 'MAXIMUM_CLUSTERS_PER_STRUCTURE')),
         ('mcc_bsp.inc', structure(read('port/linux/game/mcc_cache_format.h'), 'mcc_cache_bsp') + '\n' +
          '\n'.join(function(mcc_cache, name) for name in
@@ -192,7 +194,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', [
-    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
+    'host-superseded', 'regional-host-superseded', 'regional-late-join', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'campaign-scene-edit', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
     'verify-refused', 'split-refused', 'reverse-refused',
     'mcc-map-geometry-preflight', 'mcc-neighbor-geometry', 'mcc-neighbor-visibility', 'mcc-neighbor-truncated', 'mcc-neighbor-range',
     'mcc-prepare-space-above', 'mcc-prepare-space-below', 'mcc-prepare-cold-crossing', 'mcc-prepare-cold-regional-clearance', 'mcc-prepare-cold-vehicle-clearance',

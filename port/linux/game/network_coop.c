@@ -1197,9 +1197,21 @@ static struct
 {
 	long object_index;
 	boolean moved;
+	boolean edited;
 	real_point3d position;
 	real_vector3d forward;
 } host_sent_transforms[MAXIMUM_OBJECTS_PER_MAP];
+
+/* Live Link edits can be smaller than the motion tolerance, or precede
+ * the first host scan. Publish the actual pose through the usual batch. */
+void network_coop_note_scenery_move(long object_index)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+	if (!coop_host() || object_index == NONE || slot < 0 || slot >= MAXIMUM_OBJECTS_PER_MAP)
+		return;
+	host_sent_transforms[slot].object_index = object_index;
+	host_sent_transforms[slot].edited = TRUE;
+}
 
 /* host, each tick: the scenery and machines that moved (and, every
 OBJECT_REFRESH_TICKS, all that ever have) */
@@ -1226,14 +1238,17 @@ static void host_send_object_transforms(
 			every machine, so there is nothing to send yet */
 			host_sent_transforms[absolute_index].object_index = iterator.index;
 			host_sent_transforms[absolute_index].moved = FALSE;
+			host_sent_transforms[absolute_index].edited = FALSE;
 			host_sent_transforms[absolute_index].position = object->object.position;
 			host_sent_transforms[absolute_index].forward = object->object.forward;
 			continue;
 		}
-		moving = distance_squared3d(&host_sent_transforms[absolute_index].position, &object->object.position) >= 0.0001f ||
+		moving = host_sent_transforms[absolute_index].edited ||
+			distance_squared3d(&host_sent_transforms[absolute_index].position, &object->object.position) >= 0.0001f ||
 			dot_product3d(&host_sent_transforms[absolute_index].forward, &object->object.forward) <= 0.9999f;
 		if (!moving && !((host_resend.refresh || host_resend.scene_refresh) && host_sent_transforms[absolute_index].moved))
 			continue;
+		host_sent_transforms[absolute_index].edited = FALSE;
 		host_sent_transforms[absolute_index].moved = TRUE;
 		host_sent_transforms[absolute_index].position = object->object.position;
 		host_sent_transforms[absolute_index].forward = object->object.forward;

@@ -70,6 +70,7 @@ struct player_datum {long unit_index,cluster_index;short local_player_index,iden
 struct object_datum {
     struct {long parent_object_index,first_child_object_index,next_object_index,first_cluster_reference_index;short type;
         real_point3d position,bounding_sphere_center;real bounding_sphere_radius;
+        real_vector3d forward,up;short name_index;
         unsigned long flags,damage_flags;struct location location;} object;
     long definition_index,weapon;short ammunition;
     struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];} unit;
@@ -1292,6 +1293,30 @@ static boolean object_placement_overlaps_current_bsp(
     struct scenario_object_datum const *placement,struct tag_block *palette,struct structure_bsp const *structure)
 {return mock_placement_geometry;}
 #include "regional_scenery.inc"
+
+#define COOP_MOVED_OBJECTS (_object_mask_scenery | _object_mask_machine)
+#define MAXIMUM_OBJECT_TRANSFORMS_PER_MESSAGE 2
+#define DISTRIBUTED_UNIT_SCALE 1
+struct distributed_coop_object_transform {
+    long object_index,definition_index;short name_index,pad;
+    real_point3d position;real_vector3d forward,up;
+};
+struct distributed_coop_object_transforms_message {
+    struct distributed_coop_object_transform transforms[MAXIMUM_OBJECT_TRANSFORMS_PER_MESSAGE];
+};
+static int edit_sends;
+static struct distributed_coop_object_transform last_edit;
+static boolean coop_host(void) {return TRUE;}
+static real dot_product3d(real_vector3d const *a,real_vector3d const *b)
+{return a->i*b->i+a->j*b->j+a->k*b->k;}
+static void distributed_vector_pack(real_vector3d const *v,real scale,real_vector3d *out) {*out=*v;}
+static void send_to_clients(struct distributed_coop_object_transforms_message *message,int type,int count,int size)
+{
+    CHECK(type==_distributed_message_coop_object_transforms&&count==1&&size==sizeof(last_edit),"bad scene batch");
+    last_edit=message->transforms[0];
+    edit_sends++;
+}
+#include "scene_edits.inc"
 
 static void setup(short old,short destination)
 {
@@ -3551,6 +3576,34 @@ int main(int argc,char **argv)
         CHECK(!unit_snapshots_applied,"loaded region accepted pre-announcement sample");
         distributed_handle_unit_states(90,&state,&state+1,1);
         CHECK(unit_snapshots_applied==1,"post-load samples did not resume");
+        return 0;
+    }
+    if(!strcmp(name,"campaign-scene-edit"))
+    {
+        struct object_datum *prop=&objects[2];
+        prop->object.type=_object_type_scenery;
+        prop->object.parent_object_index=NONE;
+        prop->object.forward.i=prop->object.up.k=1;
+        prop->object.name_index=7;
+        prop->object.position.x=0.002f;
+        network_coop_note_scenery_move(units[2]);
+        host_send_object_transforms();
+        CHECK(edit_sends==1&&last_edit.name_index==7&&last_edit.position.x==0.002f,"missed early edit");
+        prop->object.position.x=0.004f;
+        host_send_object_transforms();
+        CHECK(edit_sends==1,"ordinary motion became noisy");
+        network_coop_note_scenery_move(units[2]);
+        host_send_object_transforms();
+        host_send_object_transforms();
+        CHECK(edit_sends==2&&last_edit.position.x==0.004f,"small edit missed or duplicated");
+        host_resend.scene_refresh=TRUE;
+        host_send_object_transforms();
+        CHECK(edit_sends==3&&last_edit.position.x==0.004f,"missing scene refresh");
+        network_coop_note_scenery_move(units[2]);
+        units[2]+=0x10000;
+        host_send_object_transforms();
+        host_send_object_transforms();
+        CHECK(edit_sends==3,"replacement inherited edit");
         return 0;
     }
     if(!strcmp(name,"host-object-snapshot-boundary"))
