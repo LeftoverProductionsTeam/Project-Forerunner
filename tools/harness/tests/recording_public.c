@@ -11,6 +11,7 @@ types (records.inc) and the code (under_test.inc).
 #include "harness.h"
 
 #include <stdio.h>
+#include <errno.h>
 #include <string.h>
 
 #define csmemcpy(destination, source, size) memcpy((destination), (source), (size))
@@ -36,10 +37,19 @@ static struct { FILE *public_file, *file; char name[128]; byte buffer[RECORDING_
 static unsigned long flushed;
 static void recording_flush(void) { flushed = recording.length; recording.length = 0; }
 static int flush_failed, closes, stopped, errors;
-static FILE *fake_open(void) { return stdout; }
+#define RECORDING_MAXIMUM_FILES 16
+static int collisions, attempts, deleted, denied;
+static FILE *fake_open(const char *mode)
+{
+    ++attempts;
+    if (strcmp(mode, "wbx") || denied) { errno = EACCES; return NULL; }
+    if (attempts <= collisions) { errno = EEXIST; return NULL; }
+    return stdout;
+}
+#define DeleteFileA(path) (++deleted)
 static void public_status_write(boolean live) { if (!live) stopped++; }
 #define RECORDING_VERSION 2
-#define fopen(path,mode) fake_open()
+#define fopen(path,mode) ((void)(path), fake_open(mode))
 #define fwrite(data,bytes,count,file) ((void)(data), (void)(bytes), (count))
 #define fflush(file) (flush_failed ? EOF : 0)
 #define ferror(file) 0
@@ -155,7 +165,6 @@ static size_t film_read(byte *dst, size_t bytes)
 #define error(level,fmt,problem,count) ((void)(problem))
 #define MAX_PATH 128
 #define RECORDING_FOLDER "d:\\recordings"
-#define RECORDING_MAXIMUM_FILES 16
 #define FILE_ATTRIBUTE_DIRECTORY 16
 #define csstrcasecmp strcmp
 typedef struct { unsigned dwFileAttributes, nFileSizeLow, nFileSizeHigh; char cFileName[MAX_PATH]; } WIN32_FIND_DATAA;
@@ -380,10 +389,21 @@ int main(int argc, char **argv)
 	}
 	if (!strcmp(case_name, "actor-poses")) { actor_poses(); return 0; }
 	if (!strcmp(case_name, "camera-recovery")) { camera_recovery(); return 0; }
+	if (!strcmp(case_name, "session-collision"))
+	{
+		char path[64] = "same";
+		collisions = 2;
+		if (!recording_create_session(path, sizeof(path)) || strcmp(path, "same_0002.hrec") ||
+			attempts != 3 || deleted) return 1;
+		strcpy(path, "denied");
+		denied = 1;
+		if (recording_create_session(path, sizeof(path)) || attempts != 4 || deleted) return 1;
+		return 0;
+	}
 	if (!strcmp(case_name, "flush-failure"))
 	{
 		flush_failed = 1;
-		if (recording_open_file("header") || closes != 1) return 1;
+		if (recording_open_file("header") || closes != 1 || deleted != 1) return 1;
 		flush_failed = 0;
 		recording.public_file = recording_open_file("delayed");
 		public_write(in, 1);

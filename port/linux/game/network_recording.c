@@ -201,6 +201,7 @@ game's carnage report, <name>.json beside the copy gives its address:
 #include "chat.h"
 #endif
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -385,13 +386,38 @@ static struct
 static FILE *recording_open_file(char const *path)
 {
 	byte header[8] = { 'H', 'R', 'E', 'C', RECORDING_VERSION, 0, 0, 0 };
-	FILE *file = fopen(path, "wb");
+	FILE *file = fopen(path, "wbx");
 	if (file && (fwrite(header, sizeof(header), 1, file) != 1 || fflush(file) || ferror(file)))
 	{
 		fclose(file);
+		DeleteFileA(path);
+		errno = EIO;
 		return NULL;
 	}
 	return file;
+}
+
+/* Restarts and clients sharing a profile can start on the same map in
+ * the same second. Reserve the name in the filesystem before publishing it. */
+static FILE *recording_create_session(char *path, size_t capacity)
+{
+	size_t stem = strlen(path);
+	int suffix;
+	if (capacity < stem + sizeof("_0000.hrec"))
+		return NULL;
+	for (suffix = 0; suffix < RECORDING_MAXIMUM_FILES; suffix++)
+	{
+		FILE *file;
+		if (suffix)
+			snprintf(path + stem, capacity - stem, "_%04d.hrec", suffix);
+		else
+			strcpy(path + stem, ".hrec");
+		errno = 0;
+		file = recording_open_file(path);
+		if (file || errno != EEXIST)
+			return file;
+	}
+	return NULL;
 }
 
 /* records written as a block; the recording ended if they cannot be */
@@ -844,10 +870,11 @@ static void recording_prune(
 				oldest = index;
 		}
 		snprintf(path, sizeof(path), "%s\\%s", folder, names[oldest]);
-		if (DeleteFileA(path))
-			error(_error_silent, "recording: %s deleted (the folder is over %s)", names[oldest], setting);
-		/* (and its carnage report's link beside it, a public copy's) */
-		if (strlen(path) > 5)
+		if (!DeleteFileA(path))
+			break;
+		error(_error_silent, "recording: %s deleted (the folder is over %s)", names[oldest], setting);
+		/* Only public recordings own an adjacent report link. */
+		if (!strcmp(folder, RECORDING_FOLDER "\\public") && strlen(path) > 5)
 		{
 			strcpy(path + strlen(path) - 5, ".json");
 			DeleteFileA(path);
@@ -1486,10 +1513,9 @@ static void recording_start(
 			c == '-' || c == '_' ? c : '-';
 		file_name[length + 1] = 0;
 	}
-	strncat(file_name, ".hrec", sizeof(file_name) - strlen(file_name) - 1);
-	snprintf(recording.name, sizeof(recording.name), "%s", file_name);
 	recording.noted = FALSE;
-	recording.file = recording_open_file(file_name);
+	recording.file = recording_create_session(file_name, sizeof(file_name));
+	snprintf(recording.name, sizeof(recording.name), "%s", file_name);
 	if (!recording.file)
 	{
 		error(_error_log, "recording: could not make %s", file_name);
@@ -2492,7 +2518,6 @@ static void take_start(void)
 	take.block = malloc(RECORDING_BUFFER_BYTES);
 	if (!take.block || !(take.file = recording_open_file(take.pending)))
 	{
-		if (take.block) DeleteFileA(take.pending);
 		take_finish("Export failed. Check free space.");
 		return;
 	}
