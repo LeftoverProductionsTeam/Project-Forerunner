@@ -334,8 +334,25 @@ def environment_of(window=False, display=None):
     return net_compare.copy_environment(copy, "127.0.0.210", "127.0.0.211", "join", 1, args, [])
 
 
+@pytest.mark.parametrize("name", ["forerunner.exe", "halo.exe"])
+def test_hidden_latest_settings(monkeypatch, tmp_path, name):
+    monkeypatch.setattr(net_compare, "ROOT", tmp_path)
+    command = [str(tmp_path / "Latest" / name)]
+    env = {"HALO_SAVE_ROOT": "saves", "HALO_HIDDEN_WINDOW": "1"}
+    isolated = net_compare.hidden_client_environment(command, env, tmp_path)
+    assert isolated["HALO_CONFIG_FILE"] == str((tmp_path / "saves/config.toml").resolve())
+    assert isolated["HALO_VR"] == "0" and "HALO_VR" not in env
+    explicit = dict(env, HALO_CONFIG_FILE="private.toml", HALO_VR="1")
+    assert net_compare.hidden_client_environment(command, explicit, tmp_path) == explicit
+    assert net_compare.hidden_client_environment(command, {}, tmp_path) == {}
+    assert net_compare.hidden_client_environment(["stage/halo.exe"], env, tmp_path) == env
+    with pytest.raises(ValueError):
+        net_compare.hidden_client_environment(command, dict(env, HALO_SAVE_ROOT="Latest"), tmp_path)
+
+
 def test_private_loopback_runs_disable_background_reporting():
     environment = environment_of()
+    assert environment["HALO_NET_JOIN_FROM_CLIPBOARD"] == "never"
     for name in ("HALO_USAGE_STATS", "HALO_NET_REPORT_HOSTED", "HALO_NET_REPORT_GAMES",
                  "HALO_NET_REPORT_EVENTS", "HALO_MAP_TORRENTS", "HALO_WORKSHOP_MAPS",
                  "HALO_DISCORD_REGISTER_LAUNCH"):

@@ -926,7 +926,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
         if linked_path(saves):
             raise ValueError(f"Linked private save directory: {saves}")
         saves.mkdir(exist_ok=True)
-        settings = candidate / "config.toml"
+        settings = (stage if standalone else candidate) / "config.toml"
         if linked_path(settings) or (settings.exists() and not settings.is_file()):
             raise ValueError(f"Invalid or linked private settings file: {settings}")
         logs = candidate / stage.name
@@ -996,7 +996,7 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
             environment.update(HALO_PATHTRACE_SCENE="lighting.obj", HALO_PATHTRACE_TEXTURES="1",
                                HALO_SCREENSHOT_DIR=str(logs))
             if standalone:
-                environment.update(HALO_NETWORK_TEST=f"local:{sources['map'].stem}@ce:slayer",
+                environment.update(HALO_VR="0", HALO_NETWORK_TEST=f"local:{sources['map'].stem}@ce:slayer",
                                    HALO_NETWORK_TEST_START="4", HALO_TEST_INPUT="bot:7",
                                    HALO_FRAME_TIMES=str(logs / "frames.csv"), HALO_EXIT_AFTER="65",
                                    HALO_SCREENSHOT_EVERY="300", HALO_SCREENSHOT_LIMIT="7",

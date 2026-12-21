@@ -534,7 +534,7 @@ def copy_environment(copy, address, broadcast, test, seed, args, extra):
         "HALO_NET_MAP_SHARE": "false",
         "HALO_NET_MAP_SEED": "false",
         "HALO_NET_MAP_DOWNLOAD": "false",
-        "HALO_NET_JOIN_FROM_CLIPBOARD": "false",
+        "HALO_NET_JOIN_FROM_CLIPBOARD": "never",
         "HALO_DISCORD_APPLICATION": "",
         "HALO_UPDATE_AUTO": "false",
         "HALO_USAGE_STATS": "false",
@@ -988,6 +988,28 @@ def qa_batch(destination, operation):
             session.finish()
 
 
+def hidden_client_environment(command, environment, cwd):
+    """Keep direct desktop QA launches from reading or upgrading installed settings."""
+    if (not environment or environment.get("HALO_HIDDEN_WINDOW", "").lower() not in ("true", "1")
+            or not isinstance(command, (list, tuple)) or not command):
+        return environment
+    folder = Path(cwd or os.getcwd())
+    binary = (folder / command[0]).resolve()
+    if binary.name.lower() not in ("halo.exe", "forerunner.exe") or binary.parent != (ROOT / "Latest").resolve():
+        return environment
+    env = dict(environment)
+    if not env.get("HALO_CONFIG_FILE") and "--config" not in command:
+        saves = env.get("HALO_SAVE_ROOT")
+        if not saves:
+            raise ValueError("Hidden Latest QA needs a private HALO_SAVE_ROOT or explicit --config.")
+        target = (folder / saves / "config.toml").resolve()
+        if binary.parent in target.parents or (ROOT / "Previous").resolve() in target.parents:
+            raise ValueError("Use a private save folder outside the installed builds for hidden QA.")
+        env["HALO_CONFIG_FILE"] = str(target)
+    env.setdefault("HALO_VR", "0")
+    return env
+
+
 def start(command, *, operation="gameplay", **options):
     global _session
     if os.name != "nt":
@@ -1011,6 +1033,8 @@ def start(command, *, operation="gameplay", **options):
                         required = graphics_budget("gameplay")[0]
                     if _session.previous_free < required:
                         raise OSError(f"QA paused before next client: vram below {required} MiB")
+                if "env" in options:
+                    options["env"] = hidden_client_environment(command, options["env"], options.get("cwd"))
                 process = _start(command, **options)
         return process
     except BaseException:

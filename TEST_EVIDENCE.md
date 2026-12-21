@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## Blood Gulch weapon drop, seek and private export on Windows cb2440b411
+
+Latest forerunner.exe and halo.exe SHA-256 d0bae28b90551a706b5c82b32908af8d30a65086c51d9ba8ddc5e0b13cba1d43.
+Local Slayer with five bots produced private HREC cbe00fbc87517263a9a30f546ca7fe852b067031bc9d005d53e1742abb5d9d82.
+The first capture inherited OpenXR from the installed settings. Desktop review
+requires VR off. The original 478-frame film reopened and played at 1x.
+
+A disposable 160-frame fixed-camera cut used the final 54 pairs of original
+actor and loose-weapon snapshots. Weapon e2ba004b was held at tick 371 and
+loose at 374. Vulkan 640x480 with zero live bots showed empty ground at
+the start and the dropped weapon at the end. Home reproduced the first
+frame exactly, and playback reproduced the last frame exactly (BMP SHA-256
+prefixes 3d936e1c3e6a and 8c79e4f73b98). On the installed executable a
+scripted pointer click on Export take produced HREC
+414da328fd740229a482a58da15649c3d0715cd2e94e222cf4b1759a093b9359.
+Decoded records 22 and 24 matched the original snapshot bytes and record
+20 matched the edited camera throughout. No match or player records were
+exported beyond game, map and model identification. Temporary media retired.
+This verifies a drop, not the reverse pickup or regional handoff.
+
+Earlier direct QA shared the executable settings despite redirected saves.
+The installed config hash changed between checkpoints. Its prior contents
+were unavailable for comparison. After the managed launcher isolated the
+hidden test configuration, the export run created a private config and the
+installed config remained byte-identical during that run.
+
+
 ## Ordered MCC co-op travel from a fresh install
 
 Forerunner 48dacc3585 retains returning co-op players during bounded MCC verification. The pregame harness passed, but the guest still missed the next match. f06af41847 routes reliable lobby validation replies before the previous match's message handling. Existing identity and generation checks remain in force. No packet format change.
