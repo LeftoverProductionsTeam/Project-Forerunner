@@ -20,6 +20,24 @@ earlier preview and Enhanced variant are separate historical evidence.
 
 ## Forge layout load and copy undo (24aecbeb0f)
 
+Installed Windows x64, Battle Creek, Forge > Create Session. A separate
+Local Forge run exercised the host only. The loopback LAN run used two
+hidden 640x480 clients capped at 30 FPS and the normal host menu. Both
+reached tick 2730. The host saved a health pack, removed it, selected
+rifle ammo without placing it and confirmed Load Saved. The preview
+cleared, Undo Last Copy refused to delete the loaded object, and clicking
+on clear ground did not place ammo. After a fresh palette selection,
+placement and Undo Last Copy removed only the new ammo.
+
+Both clients reported the health pack at (31.90, 17.32) on ticks 660–930
+and 1350–2730, sampled every 30 ticks. Both reported the new ammo at
+(32.41, 17.32) on ticks 2100–2400. Initial Z was 0.02 host and -0.01
+guest, then -0.22 on both at tick 2130. This verifies the item lifecycle
+on loopback, not frame-perfect synchronization or WAN behavior. Peak
+desktop VRAM delta was 636 MiB. Temporary sessions were removed.
+HMV 172 bytes, SHA-256
+`c6ff435ad0ebc912275c3391f45e7af6318e19c18a3a1c263ca871f86f7eb7d9`.
+
 The shared text and HMV restoration path previously allowed Undo Last Copy
 to remove the final loaded placement and kept a pending palette placement
 armed. Both failures reproduced in the native function harness. Five focused
