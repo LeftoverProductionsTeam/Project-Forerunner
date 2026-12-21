@@ -1,5 +1,9 @@
 # Spark–Forerunner integration contract status
 
+### MCC campaign chapter changes
+
+Install the same ordered campaign on both peers. A plain Finish mission follows manifest order. Forerunner f06af41847 keeps returning players in the lobby during the bounded next-map check and processes the host reply there. No new Spark fields. [Two local clients verified](TEST_EVIDENCE.md#ordered-mcc-co-op-travel-from-a-fresh-install).
+
 ### OpenXR player height and readouts
 
 Use the existing --spark-authoring 1 runtime_settings catalog. Tracking

@@ -43,6 +43,8 @@ after 1.0. Standalone campaign and Black Echo retain their own acceptance work.
 
 ## Current integration evidence
 
+[Ordered MCC co-op](TEST_EVIDENCE.md#ordered-mcc-co-op-travel-from-a-fresh-install) passed two local chapters from cold profiles on f06af41847. Last-chapter replay, larger groups and separate devices remain open.
+
 [Windows b501bfd647](TEST_EVIDENCE.md#pc-grip-steering-b501bfd647) adds
 optional two-grip steering and confirms the installed regional guest walk.
 Physical steering and binocular vehicle acceptance remain open.

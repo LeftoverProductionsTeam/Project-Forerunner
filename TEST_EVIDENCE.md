@@ -1,5 +1,20 @@
 # Forerunner test evidence
 
+## Ordered MCC co-op travel from a fresh install
+
+Forerunner 48dacc3585 retains returning co-op players during bounded MCC verification. The pregame harness passed, but the guest still missed the next match. f06af41847 routes reliable lobby validation replies before the previous match's message handling. Existing identity and generation checks remain in force. No packet format change.
+
+Spark c4640b02 regenerated two campaigns from blank projects, saved and reopened revised encounters, compiled with H1A, exported one ordered ZIP and installed it into isolated game folders after recipient import. Both Windows clients used fresh profiles, downloads off, loopback D3D11 at 640×480 capped at 24 fps. Desktop free VRAM dropped by at most 378 MiB in the samples. The harness launched chapter one. Both peers reached postgame at 19:27:48, loaded chapter two at 19:27:52 and reached postgame at 19:27:58. The lobby repeated chapter two. This covers manifest order on one PC. Explicit destinations, separate PCs, manual menus and automatic campaign exit remain outside this result.
+
+- Pre-install Win64 SHA-256 `8610754fcf49f9575112ccfb6036750feb3666887c44baa68689792e60d07cd4`
+- night_shift/spawner_review SHA-256 `67ce1edc1dc225168e579b241f5e20e45acc069dff020128e910ca980076849f`. Shared deaths e27b0007 e2780002 e286000b e289000e e2830005.
+- night_shift/second_watch SHA-256 `417afc3015f3cd0a19adbade364d1176893e3546250c528cc611a236dc7bc1a9`. Shared deaths e27b0007 e2780002 e28a000f e287000c e2840008.
+- Disposable host and guest runtime.log SHA-256 respectively `c0f085af3353247d2cf7ea9d662a373d2d3b1fa085ed8b46d50485e1eaf233d2` and `c04395d2afc35a6849b99aef4653862893f1c6206c743072b3bdebae6f0ee422`.
+
+Build Latest rebuilt f06af41847. Both installed executables matched SHA-256 `979c3337273ec1c08add3b8fa708a71a7ac313bdb14448d54987b48049f14bf0`. MegaWorld 19 Extraction Supply and Zombie Apocalypse Restored passed rendered startup and simulation on that binary.
+
+The rebuilt Windows Latest executables (`979c3337273ec1c08add3b8fa708a71a7ac313bdb14448d54987b48049f14bf0`) passed the same two-client workflow on fresh maps `656b9cf0508f0d7bfc8f62c6dd63f118b6b5154884eab85372a47a69cc574b61` and `142c0b1581f87f0e78d2315c58f431295ef046e7aeb5d703c68eb0744848fa25`. Five matched deaths each, both postgames at 19:43:36 and 19:43:47. Peak desktop VRAM delta 480 MiB. Original inputs unchanged.
+
 ## Regional passenger egress and West Ridge flight
 
 Windows x64 e4e6cbd2b9. Latest forerunner.exe and halo.exe both
