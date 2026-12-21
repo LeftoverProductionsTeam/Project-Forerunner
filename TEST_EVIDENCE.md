@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 0ce5e85dcf. Both executable names report 0ce5e85d.
+Windows x64 4bf015b463. Both executable names report 4bf015b4.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `a85b8f4535a72c71f70f4edef9e10bb48e5752562cd7aeabd118045c9384622c` |
+| forerunner.exe and halo.exe | `ba66074f0a886ba7acb90996fd903a0c9a1fff80d2dffdfc6cbcf6ead0632d46` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,29 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Private multiplayer recording rollover (4bf015b463)
+
+Blood Gulch CTF, one Windows instance with 64 local bots, Vulkan at
+640x480 capped at 30 FPS, private camera, actor and game audio tracks.
+Development executable SHA-256
+`ddffcaeeb9bd97e2757aa971890750f9e0027a560857069bd5ce3977d1d532aa`.
+Independent block decoding found two complete HREC files. Each had its
+own map, tag table, walls, 65 players and end record.
+
+| Camera tick range | Decoded bytes | Camera frames | Actor samples | Audio packets |
+| --- | ---: | ---: | ---: | ---: |
+| 1–6609 | 133345336 | 6606 | 2203 | 6605 |
+| 6610–9628 | 64526005 | 3019 | 1007 | 3018 |
+
+Native review reopened the continuation at 30 Hz with matching counts
+after restarting with bots off. Both processes returned zero. Peak desktop
+VRAM delta was 503 MiB. No claim of native seek into the older file,
+uninterrupted playback between files, audio quality or network scale.
+Temporary captures removed. Private host and guest boundary logic, solo
+rollover and flush failure passed the harness. The installed authoring
+catalog exposed private_segments. Prior Windows payload 0ce5e85dcf had
+SHA-256 `a85b8f4535a72c71f70f4edef9e10bb48e5752562cd7aeabd118045c9384622c`.
 
 ## Active independent-region admission (0ce5e85dcf)
 
