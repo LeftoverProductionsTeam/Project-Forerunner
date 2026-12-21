@@ -583,6 +583,11 @@ retain ownership and exclude the hill from the ticket difference.
 The contested signal still follows simultaneous occupation. Below 0.5
 or without a binding the hill scores normally. Duplicate lookup fails
 with a diagnostic and no lock. Existing King snapshots carry results.
+The HUD shows Territory locked on both peers and distinguishes clearing
+enemy progress from advancing the player's own capture. In Conquest only,
+the unused moving-hill timer carries the negative lock bitmask in snapshot
+hill order. Nonnegative timers from older hosts imply no visible locks.
+Scoring remains on the host. Classic King keeps its normal timer.
 No new network messages. Native code and offline custom receipt checks
 passed. A live authored match still needs verification.
 

@@ -19,6 +19,7 @@ def test_conquest_outputs(tmp_path):
 /* Report failures without opening a Windows CRT dialog. */
 #define assert(x) do { if (!(x)) { fprintf(stderr,"%s\n",#x); exit(1); } } while (0)
 #include <stdio.h>
+#include <wchar.h>
 #include <string.h>
 #define NONE -1
 #define TRUE 1
@@ -42,6 +43,29 @@ static struct king_hill {long hill_id, hill_previous_controller, hill_state;} ki
 static struct king_globals {long score[2], score_tick[2], hill_id, hill_timer;} king_globals;
 static void king_hills_to_globals(void){king_globals.hill_id=king_hills[0].hill_id;}
 static boolean conquest_active=TRUE;
+static long conquest_next_bleed;
+#define CONQUEST_BLEED_INTERVAL 90
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define TEST_FLAG(f,b) ((f)&(1u<<(b)))
+#define _object_dead_bit 0
+#define king_hill_contested 1
+#define king_hill_controlled_red 2
+#define king_hill_controlled_blue 3
+#define usnprintf swprintf
+struct data_iterator { long datum_index; };
+static struct player_datum {long team_index,unit_index;boolean quit_out_of_game;} player_data[2]={{0,0,0},{1,1,0}};
+static struct unit_datum {struct {long damage_flags;} object;} units[2];
+static long occupied[2]={NONE,NONE},ended;
+#define game_engine_can_score() (!ended)
+#define game_engine_end_game() (++ended)
+#define data_iterator_new(i,d) ((i)->datum_index=NONE)
+static struct player_datum *data_iterator_next(struct data_iterator *it){
+    return ++it->datum_index<2 ? &player_data[it->datum_index] : NULL;
+}
+#define unit_get(i) (&units[i])
+static int player_inside_this_hill(long player,struct king_hill const *hill){
+    return occupied[player]==hill-king_hills;
+}
 static float values[9];
 static short conquest_locks[5], conquest_awards[2];
 static boolean conquest_award_high[2], conquest_locks_bound;
@@ -66,7 +90,8 @@ static void device_group_set_actual_value(short i,float v){values[i]=v;writes++;
 static struct conquest_network_state conquest;
 ''' + src[src.index("static struct\n{\n\tshort owner["):src.index("static short conquest_group")] + "\n".join(
         function(src, name) for name in ("conquest_group", "conquest_write", "conquest_publish",
-                                        "game_engine_king_test_sample", "conquest_score_objectives", "conquest_update_zone", "conquest_lock_group", "conquest_score_zone", "game_engine_king_write_network_state",
+                                        "game_engine_king_test_sample", "conquest_score_objectives", "conquest_update_zone", "conquest_lock_group", "conquest_score_zone",
+                                        "conquest_update", "conquest_zone_message", "game_engine_king_write_network_state",
                                         "game_engine_king_read_network_state")) + r'''
 enum {game_engine_ctf, game_engine_slayer, game_engine_oddball, game_engine_king, game_engine_race};
 static struct {long postgame_state;} game_engine_globals;
@@ -226,8 +251,61 @@ int main(void) {
     assert(game_engine_king_read_network_state(wire,sizeof(wire),FALSE));
     assert(conquest.zones[0].owner==1 && conquest.zones[1].owner==1);
     assert(king_globals.score[1]==7);
+    /* Run the host update through a complete match. The lock must travel
+       with the initial snapshot even when the guest has no local script. */
+    memset(&conquest,0,sizeof(conquest));
+    for(int i=0;i<2;i++) conquest.zones[i].owner=conquest.zones[i].contender=NONE;
+    memset(king_globals.score,0,sizeof(king_globals.score));
+    test_client=0;
+    test_tick=1;
+    occupied[1]=1;
+    values[7]=1;values[8]=0;
+    conquest_update();
+    wchar_t status[64];
+    conquest_zone_message(1,1,status,64);
+    assert(!wcscmp(status,L"Territory locked") && !conquest.zones[1].progress);
+    assert(game_engine_king_write_network_state(wire,sizeof(wire))==sizeof(wire));
+    struct king_globals snapshot;
+    memcpy(&snapshot,wire,sizeof(snapshot));
+    snapshot.hill_timer=-4;
+    memcpy(wire,&snapshot,sizeof(snapshot));
+    assert(!game_engine_king_read_network_state(wire,sizeof(wire),FALSE));
+    assert(game_engine_king_write_network_state(wire,sizeof(wire))==sizeof(wire));
+    test_client=1;
+    king_globals.hill_timer=0;
+    values[7]=0;
+    assert(game_engine_king_read_network_state(wire,sizeof(wire),TRUE));
+    conquest_update();
+    conquest_zone_message(1,1,status,64);
+    assert(!wcscmp(status,L"Territory locked"));
+    test_client=0;
+    for(test_tick=2;test_tick<=76;test_tick++) conquest_update();
+    assert(conquest.zones[1].progress==75);
+    occupied[0]=1;
+    conquest_update();
+    conquest_zone_message(1,0,status,64);
+    assert(!wcscmp(status,L"Territory contested"));
+    occupied[1]=NONE;
+    test_tick++;
+    conquest_update();
+    conquest_zone_message(1,0,status,64);
+    assert(!wcscmp(status,L"Clearing enemy progress") && conquest.zones[1].progress==74);
+    occupied[1]=1;
+    units[0].object.damage_flags=1;
+    for(;test_tick<10000 && !ended;test_tick++) conquest_update();
+    assert(ended==1 && king_globals.score[1]==100 && !king_globals.score[0]);
+    assert(!values[3] && values[4]==1);
+    assert(game_engine_king_write_network_state(wire,sizeof(wire))==sizeof(wire));
+    test_client=1;
+    memset(&king_globals,0,sizeof(king_globals));
+    assert(game_engine_king_read_network_state(wire,sizeof(wire),FALSE));
+    conquest_zone_message(1,1,status,64);
+    assert(!wcscmp(status,L"Territory held") && king_globals.score[1]==100);
     conquest_active=FALSE;
+    king_globals.hill_timer=1800;
     assert(game_engine_king_write_network_state(wire,sizeof(king_globals))==sizeof(king_globals));
+    memcpy(&snapshot,wire,sizeof(snapshot));
+    assert(snapshot.hill_timer==1800);
 }
 '''
     source = tmp_path / "signals.c"

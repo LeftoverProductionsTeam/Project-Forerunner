@@ -742,6 +742,28 @@ static void king_engine_player_update(
 	return;
 }
 
+/* Conquest never moves its hills. Its existing King snapshot carries
+ * the lock mask as a negative timer, leaving a normal nonnegative clock
+ * from older hosts unambiguously unlocked. Only the host samples scripts. */
+static void conquest_zone_message(short zone, long team, wchar_t *buffer, long capacity)
+{
+	struct conquest_zone const *capture = &conquest.zones[zone];
+	long timer = king_globals.hill_timer;
+
+	if (timer < 0 && timer > -(1L << MAXIMUM_HILLS_AT_ONCE) && ((-timer) & (1L << zone)))
+		usnprintf(buffer, capacity, L"Territory locked");
+	else if (capture->contested)
+		usnprintf(buffer, capacity, L"Territory contested");
+	else if (capture->progress > 0 && capture->contender != team)
+		usnprintf(buffer, capacity, L"Clearing enemy progress");
+	else if (capture->owner == team)
+		usnprintf(buffer, capacity, L"Territory held");
+	else
+		usnprintf(buffer, capacity, L"%s %d%%",
+			capture->owner == NONE ? L"Capturing" : L"Neutralizing",
+			(int)(100 * capture->progress / CONQUEST_CAPTURE_TIME));
+}
+
 static boolean king_engine_display_score(
 	long player_index,
 	long message,
@@ -762,18 +784,9 @@ static boolean king_engine_display_score(
 
 			for (zone = 0; zone < king_hill_count; zone++)
 			{
-				struct conquest_zone const *capture = &conquest.zones[zone];
-
 				if (!player_inside_this_hill(player_index, &king_hills[zone]))
 					continue;
-				if (capture->contested)
-					usnprintf(buffer, buffer_size, L"Territory contested");
-				else if (capture->owner == player->team_index)
-					usnprintf(buffer, buffer_size, L"Territory held");
-				else
-					usnprintf(buffer, buffer_size, L"%s %d%%",
-						capture->owner == NONE ? L"Capturing" : L"Neutralizing",
-						(int)(100 * capture->progress / CONQUEST_CAPTURE_TIME));
+				conquest_zone_message(zone, player->team_index, buffer, buffer_size);
 				return TRUE;
 			}
 		}
@@ -1125,6 +1138,7 @@ static void conquest_update(void)
 {
 	short zone;
 	long controlled[2] = { 0, 0 };
+	long locked_mask = 0;
 	long now = game_time_get();
 	boolean host_scoring = game_connection() != _game_connection_network_client && game_engine_can_score();
 
@@ -1161,6 +1175,8 @@ static void conquest_update(void)
 					occupants |= 1u << player->team_index;
 			}
 			conquest_score_zone(zone, occupants, controlled);
+			if (conquest_lock_state[zone] == 1)
+				locked_mask |= 1L << zone;
 		}
 		hill->hill_state = capture->contested ? king_hill_contested :
 			capture->owner == 0 ? king_hill_controlled_red :
@@ -1172,6 +1188,7 @@ static void conquest_update(void)
 		conquest_publish();
 		return;
 	}
+	king_globals.hill_timer = -locked_mask;
 	conquest_score_objectives();
 	if (!conquest_next_bleed)
 		conquest_next_bleed = now + CONQUEST_BLEED_INTERVAL;
@@ -1857,7 +1874,8 @@ boolean game_engine_king_read_network_state(
 				return FALSE;
 			csmemcpy(&extra_hills, buffer + sizeof(state), sizeof(extra_hills));
 			csmemcpy(&state, buffer, sizeof(state));
-			if (extra_hills.hill_count != king_hill_count - 1 || state.hill_id != king_hills[0].hill_id ||
+			if (state.hill_timer <= -(1L << king_hill_count) ||
+				extra_hills.hill_count != king_hill_count - 1 || state.hill_id != king_hills[0].hill_id ||
 				state.score[0] < 0 || state.score[0] > CONQUEST_STARTING_TICKETS ||
 				state.score[1] < 0 || state.score[1] > CONQUEST_STARTING_TICKETS)
 				return FALSE;
