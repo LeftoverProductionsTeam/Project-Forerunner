@@ -4031,12 +4031,19 @@ static void config_path(char *path, size_t size)
 #else
 	/* HALO_CONFIG_FILE or --config <path> (a dedicated server's instance's
 	own), else the executable's folder's, with its separator */
+#ifdef _WIN32
+	/* The narrow CRT environment uses the system code page. SDL file
+	 * operations and the Windows settings publisher both expect UTF-8. */
+	const char *file = SDL_getenv("HALO_CONFIG_FILE");
+#else
 	const char *file = getenv("HALO_CONFIG_FILE");
+#endif
 	const char *base;
 
 	if (file && *file)
 	{
-		snprintf(path, size, "%s", file);
+		if ((size_t)snprintf(path, size, "%s", file) >= size && size)
+			path[0] = 0;
 		return;
 	}
 	if (config_argument("--config", path, size) && *path)
