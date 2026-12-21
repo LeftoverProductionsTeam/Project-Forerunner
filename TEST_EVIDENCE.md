@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 4bf015b463. Both executable names report 4bf015b4.
+Windows x64 d31ffbe735. Both executable names report d31ffbe7.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `ba66074f0a886ba7acb90996fd903a0c9a1fff80d2dffdfc6cbcf6ead0632d46` |
+| forerunner.exe and halo.exe | `af69d7b21881eb264e1fbabfd241f99dbe7fdd39f4dc5c0904a155fce954009c` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -18,7 +18,22 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Campaign lobby continuity (d31ffbe735)
+
+Before the change, a multiplayer stage replaced the campaign player limits
+and a missing playlist prevented the next lobby from opening. The pregame
+harness now drives the production co-op win, end-round and lobby handlers.
+A10 to A30 with either playlist condition and a same-map restart each sent
+one completion broadcast and switched three simulated peers including a
+late joiner. The host kept 1–6 players, Legendary difficulty and friendly
+fire off. Ordinary multiplayer still selected its playlist stage.
+
+The updater ran rendered MegaWorld and forest checks for 30.91 and 30.86
+seconds respectively. Neither exercises live multi-PC chapter travel.
+
 ## Private multiplayer recording rollover (4bf015b463)
+
+Previous test binary SHA-256 was `ba66074f0a886ba7acb90996fd903a0c9a1fff80d2dffdfc6cbcf6ead0632d46`.
 
 Blood Gulch CTF, one Windows instance with 64 local bots, Vulkan at
 640x480 capped at 30 FPS, private camera, actor and game audio tracks.
