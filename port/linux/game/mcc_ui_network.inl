@@ -22,6 +22,7 @@ static long mcc_restart_ui_round;
 static struct network_game_server *mcc_campaign_ui_server;
 static long mcc_campaign_ui_round;
 static char mcc_campaign_ui_map[64];
+static boolean mcc_campaign_ui_finished;
 static struct network_game_server *mcc_pending_map_server;
 static char mcc_pending_map[64];
 static boolean mcc_pending_local_client;
@@ -209,7 +210,7 @@ void mcc_ui_network_server_dispose(struct network_game_server *server)
     if (server == mcc_campaign_ui_server) mcc_campaign_ui_server = NULL;
 }
 
-boolean mcc_ui_network_restart_pregame(void)
+boolean mcc_ui_network_restart_pregame(boolean *cooperative)
 {
     struct network_game_server *server = global_network_game_server_get();
     if (mcc_campaign_ui_server) {
@@ -218,6 +219,12 @@ boolean mcc_ui_network_restart_pregame(void)
             server->game.number_of_games_played == mcc_campaign_ui_round &&
             !strcmp(server->game.map.name, mcc_campaign_ui_map);
         mcc_campaign_ui_server = NULL;
+        if (owned && mcc_campaign_ui_finished) {
+            /* The ordinary co-op ready screen would restart the last mission.
+             * Let the host choose again. Guests stay in their ready lobby. */
+            *cooperative = FALSE;
+            return FALSE;
+        }
         if (owned) {
             /* Package validation may replace a provisional checksum before
              * the local UI arrives. Readiness still gates the actual start. */
@@ -255,15 +262,17 @@ void mcc_ui_network_campaign_won(char const *next)
         server->state != _network_game_server_state_ingame) return;
     if (next && (!mcc_level_name(next) || strlen(next) >= sizeof(mcc_campaign_ui_map))) return;
     round = server->game.number_of_games_played;
+    /* The round reset reuses the current map when no successor exists.
+     * Capture its identity before the playlist mutates the selection. */
+    if (!next && strlen(server->game.map.name) >= sizeof(mcc_campaign_ui_map)) return;
+    strcpy(mcc_campaign_ui_map, next ? next : server->game.map.name);
     network_game_server_port_cooperative_won(next, 0);
-    /* A manifest has already selected this mission. Ordinary postgame UI
-     * opens multiplayer selection and pauses the countdown.
-     * Preserve end-of-campaign and failure handling without replaying a level. */
-    if (next && server == global_network_game_server_get() &&
+    if (server == global_network_game_server_get() &&
         server->state == _network_game_server_state_pregame &&
         server->game.number_of_games_played != round &&
-        !strcmp(server->game.map.name, next)) {
-        strcpy(mcc_campaign_ui_map, next);
+        !strcmp(server->game.map.name, mcc_campaign_ui_map)) {
+        mcc_campaign_ui_finished = !next;
+        if (mcc_campaign_ui_finished) network_game_server_pause_countdown(server, TRUE);
         mcc_campaign_ui_round = server->game.number_of_games_played;
         mcc_campaign_ui_server = server;
     }

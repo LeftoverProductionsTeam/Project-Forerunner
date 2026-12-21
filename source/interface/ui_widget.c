@@ -5946,7 +5946,7 @@ void network_game_reset_to_pregame_ui(
 	ui_widgets_close_all();
 	/* Co-op has already selected the next mission or the same Firefight map.
 	 * Keep that choice in the ready lobby, as an MCC restart does. */
-	if (mcc_ui_network_restart_pregame() || cooperative)
+	if (mcc_ui_network_restart_pregame(&cooperative) || cooperative)
 	{
 		char const *screen = network_game_is_splitscreen_local() ?
 			"ui\\shell\\main_menu\\multiplayer_type_select\\split_screen\\pregame\\splitscreen_pregame_wrapper_normal" :

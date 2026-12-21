@@ -24,7 +24,8 @@ from harness import function, mutated, read  # noqa: E402
 SOURCE = read("port/linux/game/mcc_ui_network.inl")
 STATE = SOURCE[SOURCE.index("static struct network_game_server *mcc_restart_server;"):
                SOURCE.index("boolean mcc_ui_network_defer_map(")]
-FUNCTIONS = ("mcc_ui_network_defer_map", "mcc_ui_network_hold_cooperative", "mcc_ui_network_map_pending", "mcc_ui_network_update_map",
+FUNCTIONS = ("mcc_ui_network_campaign_won", "mcc_ui_network_restart_pregame",
+             "mcc_ui_network_defer_map", "mcc_ui_network_hold_cooperative", "mcc_ui_network_map_pending", "mcc_ui_network_update_map",
              "mcc_ui_network_map_refused", "mcc_ui_network_server_dispose")
 
 HARNESS = r"""
@@ -37,7 +38,7 @@ typedef int boolean;
 #define FALSE 0
 #define NONE (-1)
 enum { _network_game_server_state_pregame = 1, _network_game_server_state_ingame };
-struct network_game { struct { char name[64]; long version; } map; };
+struct network_game { long number_of_games_played; struct { char name[64]; long version; } map; };
 #define MAXIMUM_NETWORK_MACHINE_COUNT 1
 struct network_game_server_client_machine { short machine_index; };
 struct network_game_server {
@@ -90,6 +91,17 @@ static void network_game_server_port_cooperative_apply(struct network_game_serve
 /* (the rest of the file's statics and functions: restart, unused here) */
 struct network_player { int x; };
 @STATE@
+static int mcc_cache_tags_loaded(void) { return TRUE; }
+static void network_game_server_port_cooperative_won(char const *next, long credit)
+{
+    current->state = _network_game_server_state_pregame;
+    current->game.number_of_games_played++;
+    if (next) strcpy(current->game.map.name, next);
+}
+static void network_game_server_pause_countdown(struct network_game_server *s, boolean paused)
+{ s->countdown_state.paused = paused; }
+static void network_game_server_begin_game_start_countdown(struct network_game_server *s, long ms)
+{ s->countdown_state.timer = ms; }
 @FUNCTIONS@
 #define CHECK(x) do { if (!(x)) { printf("line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 static void reset(void)
@@ -111,7 +123,25 @@ int main(void)
 {
 	char map[64], reason[320];
 
-	/* the pick waits while the check runs */
+	/* Advance a manifest once, then stop when there is no successor. */
+    boolean coop = TRUE;
+    reset();
+    current->state = _network_game_server_state_ingame;
+    strcpy(current->game.map.name, "mcc_maps\\one");
+    mcc_ui_network_campaign_won("mcc_maps\\two");
+    CHECK(mcc_ui_network_restart_pregame(&coop) && coop && current->countdown_state.timer == 3000);
+    current->state = _network_game_server_state_ingame;
+    mcc_ui_network_campaign_won(NULL);
+    CHECK(current->countdown_state.paused && !strcmp(current->game.map.name, "mcc_maps\\two"));
+    CHECK(!mcc_ui_network_restart_pregame(&coop) && !coop);
+    coop = TRUE;
+    CHECK(!mcc_ui_network_restart_pregame(&coop) && coop);
+    current->state = _network_game_server_state_ingame;
+    mcc_ui_network_campaign_won(NULL);
+    current->game.number_of_games_played++;
+    CHECK(!mcc_ui_network_restart_pregame(&coop) && coop);
+
+    /* the pick waits while the check runs */
 	reset();
 	CHECK(mcc_ui_network_defer_map(&the_server, "mcc_maps\\123\\a10"));
 	CHECK(mcc_ui_network_map_pending(&the_server));
