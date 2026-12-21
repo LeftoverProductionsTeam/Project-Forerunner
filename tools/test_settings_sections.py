@@ -90,6 +90,22 @@ def test_desktop_frame_and_display_settings():
         assert re.search(rf'"display\.{key}", _config_\w+, "{default}"', config)
 
 
+def test_mcc_texture_preload_budget():
+    import port_settings
+    import xml.etree.ElementTree as ET
+
+    assets = ROOT / "port/assets/menus"
+    name = "main_menu.settings_select.player_setup.player_profile_edit.video_settings.xml"
+    xml = (assets / "ce" / name).read_text()
+    assert xml == "\n".join(port_settings.settings_files()[name])
+    row, = ET.fromstring(xml).findall(".//widget[@setting='display.mcc_texture_prepare_mb']")
+    assert row.get("values") == "0|32|64|128|256|512|@keep"
+    assert row.get("strings").split("|")[0] == "OFF"
+    assert '/op_mcc_texture_prepare_mb"' in (assets / "chupathingy/settings_pages.xml").read_text()
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert '"display.mcc_texture_prepare_mb", _config_integer, "0"' in config
+
+
 def test_auto_scoreboard_in_profile_and_pause_menus():
     import xml.etree.ElementTree as ET
     import port_settings

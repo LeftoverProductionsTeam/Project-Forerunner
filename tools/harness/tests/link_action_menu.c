@@ -50,8 +50,12 @@ static boolean config_text(char const *name,char *text,unsigned int size)
  }
  snprintf(text,size,"x");return TRUE;
 }
+static char texture_budget[16];
 static boolean config_write(char const *name,char const *value)
 {
+ if(!strcmp(name,"display.mcc_texture_prepare_mb")){
+  snprintf(texture_budget,sizeof(texture_budget),"%s",value);config_writes++;return TRUE;
+ }
  for(short i=0;i<NUMBEROF(graphics_presets);i++)if(!strcmp(name,graphics_presets[i].name)){
   snprintf(graphics_values[i],sizeof(graphics_values[i]),"%s",value);config_writes++;return TRUE;
  }
@@ -84,6 +88,19 @@ static void graphics_case(char const *case_name)
 {
  for(short i=0;i<NUMBEROF(graphics_presets);i++)snprintf(graphics_values[i],sizeof(graphics_values[i]),"%s",graphics_presets[i].classic);
  config_writes=0;graphics_open();CHECK(graphics_spinner.parameters.list.selected_index==0,"classic not recognized");
+ if(!strcmp(case_name,"graphics-mcc-custom")){
+  struct pc_menu_setting budget={101,"display.mcc_texture_prepare_mb",7,{"0","32","64","128","256","512","@keep"},0};
+  CHECK(setting_value_index(&budget,"96")==6,"custom budget was rounded");
+  CHECK(setting_value_index(&budget,"64")==2,"texture preset missed");
+  graphics_spinner.parameters.list.selected_index=6;
+  budget.loaded_index=setting_value_index(&budget,"96");
+  CHECK(setting_changed_save(&graphics_spinner,&budget)&&!config_writes,"keep overwrote budget");
+  graphics_spinner.parameters.list.selected_index=2;
+  CHECK(setting_changed_save(&graphics_spinner,&budget)&&config_writes==1&&!strcmp(texture_budget,"64"),"budget not saved");
+  CHECK(setting_value_index(&budget,texture_budget)==2,"preset did not reopen");
+  graphics_spinner.parameters.list.selected_index=0;
+  CHECK(setting_changed_save(&graphics_spinner,&budget)&&config_writes==2&&!strcmp(texture_budget,"0"),"off did not clear budget");return;
+ }
  if(!strcmp(case_name,"graphics-vr-custom")){
   struct pc_menu_setting fit={101,"vr.hud_size",3,{"40.0","50.0","@keep"},0};
   CHECK(setting_value_index(&fit,"47.0")==2,"custom HUD was rounded");
