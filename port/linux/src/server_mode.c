@@ -619,8 +619,9 @@ static void print_spark_authoring(void)
 	server_json_integer(&json, "player_pose_record", 12);
 	server_json_integer(&json, "player_pose_bytes", 28);
 	server_json_integer(&json, "actor_record", 22);
+	server_json_integer(&json, "loose_weapon_record", 24);
 	server_json_string(&json, "actor_setting", "network.record_actor_poses");
-	server_json_string(&json, "actor_scope", "Optional private Camera Review snapshots of animated units and held weapons, every three ticks and on cuts.");
+	server_json_string(&json, "actor_scope", "Optional private Camera Review snapshots of animated units, held and loose weapons, every three ticks and on cuts.");
 	server_json_string(&json, "take_export", "Camera Review > Export take");
 	server_json_string(&json, "take_folder", "recordings/exports");
 	server_json_string(&json, "take_scope", "HREC v2 camera and map identity, optional BSPs, actor poses and game audio. Excludes player, chat and match telemetry. Reopen on the matching map from recordings.");

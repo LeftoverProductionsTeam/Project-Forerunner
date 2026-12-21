@@ -51,6 +51,7 @@ short network_recording_review_bsp(void);
 typedef void (*recording_actor_draw)(long model, real_matrix4x3 const *nodes, real_point3d const *center,
 	real radius, char const *regions, real_rgb_color const *colors);
 boolean network_recording_review_has_actors(void);
+boolean network_recording_review_has_loose_weapons(void);
 void network_recording_review_actors(recording_actor_draw draw);
 #endif
 /* a bullet's hit on a player the fair play checks looked at: its shooter and

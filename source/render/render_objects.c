@@ -1969,7 +1969,9 @@ static void render_object(
 	 * pose, never on top of the paused game's units or their shadows. */
 	if (director_machinima_reviewing(render.local_player_index) &&
 		network_recording_review_has_actors() &&
-		object_try_and_get_and_verify_type(data->object_index, _object_mask_unit))
+		(object_try_and_get_and_verify_type(data->object_index, _object_mask_unit) ||
+		 (object_try_and_get_and_verify_type(data->object_index, _object_mask_weapon) &&
+		  network_recording_review_has_loose_weapons())))
 		return;
 #endif
 	if (data->shadow)

@@ -7877,6 +7877,14 @@ track is needed to read older camera takes. A consumer that only imports
 camera tracks can skip record 22 by its payload length. This describes
 runtime playback and the wire format, without claiming editor actor import.
 
+Optional private record 24 (`camera_recording.loose_weapon_record`) follows
+record 22 at the same tick when Actor Poses is enabled. It uses the same
+layout for unowned type 2 weapons, including weapons in flight. A zero count
+clears the floor. When absent, preserve the map's live loose weapons as for
+older films. The two pose records share the existing 192 KiB snapshot budget.
+Interpolate each track independently so pickups never blend into hand poses.
+Export take retains both tracks. Public recordings exclude both.
+
 Private PC takes optionally include Game Audio under Network Setup >
 Recordings. Discover camera_recording.audio_setting (network.record_game_audio,
 default off) and audio_record (23). Enable Record My Games and Player View

@@ -20,7 +20,7 @@ types (records.inc) and the code (under_test.inc).
 #include "../../../port/linux/include/hrec_audio.h"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; short *audio; unsigned audio_frames; };
+struct recording_camera_sample { boolean cut, gap; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; byte *loose; unsigned long loose_bytes; short *audio; unsigned audio_frames; };
 static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames, audio_packets;
@@ -191,32 +191,50 @@ static void actor_poses(void)
 	memcpy(pose + 26, &radius, 4);
 	pose[62] = 255; pose[63] = 127; /* identity quaternion */
 	pose[65] = 16; /* unit scale */
-	CHECK(!review_actor_record(pose, sizeof(pose)), "orphan actor track");
+	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "orphan actor track");
 	review.count = 1;
 	review.samples[0].tick = 7;
-	CHECK(!review_actor_record(pose, sizeof(pose)-1), "partial pose");
+	CHECK(!review_pose_record(pose, sizeof(pose)-1, FALSE), "partial pose");
 	pose[10] = 2;
-	CHECK(!review_actor_record(pose, sizeof(pose)), "model tag outside table");
+	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "model tag outside table");
 	pose[10] = 0;
 	review.models[0] = NONE;
-	CHECK(!review_actor_record(pose, sizeof(pose)), "missing model");
+	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "missing model");
 	review.models[0] = 1;
 	pose[12] = 2;
-	CHECK(!review_actor_record(pose, sizeof(pose)), "wrong skeleton");
+	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "wrong skeleton");
 	pose[12] = 1;
 	pose[63] = 0;
-	CHECK(!review_actor_record(pose, sizeof(pose)), "invalid rotation");
+	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "invalid rotation");
 	pose[63] = 127;
-	CHECK(review_actor_record(pose, sizeof(pose)), "valid snapshot lost");
-	CHECK(!review_actor_record(pose, sizeof(pose)), "duplicate snapshot");
+	CHECK(review_pose_record(pose, sizeof(pose), FALSE), "valid snapshot lost");
+	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "duplicate snapshot");
+	CHECK(!network_recording_review_has_loose_weapons(), "old film masked ground weapons");
+	CHECK(!review_pose_record(pose, sizeof(pose), TRUE), "ground track accepted a biped");
+	pose[13] = _object_type_weapon;
+	pose[6] = 43;
+	CHECK(review_pose_record(pose, sizeof(pose), TRUE), "dropped weapon lost");
+	CHECK(!review_pose_record(pose, sizeof(pose), TRUE), "duplicate ground track");
+	CHECK(!memcmp(review.samples[0].loose, pose, sizeof(pose)), "dropped pose changed");
 	review.count = 2; review.frame = 1; review.samples[1].tick = 9;
+	CHECK(network_recording_review_has_loose_weapons(), "live floor leaked between samples");
 	CHECK(review_actor_sample() == 0, "snapshot lost between samples");
 	review.samples[1].cut = TRUE;
 	CHECK(review_actor_sample() == NONE, "actor carried across cut");
 	CHECK(network_recording_review_has_actors(), "live actors exposed across cut");
+	CHECK(!network_recording_review_has_loose_weapons(), "weapon crossed camera cut");
 	review.samples[1].cut = FALSE; review.samples[1].tick = 11;
 	CHECK(review_actor_sample() == NONE, "expired snapshot reused");
-	free(review.samples[0].actors);
+	pose[0] = 11;
+	pose[4] = 0;
+	CHECK(!review_pose_record(pose, 6, TRUE), "orphan weapon track");
+	CHECK(review_pose_record(pose, 6, FALSE), "empty scene lost");
+	CHECK(review_pose_record(pose, 6, TRUE) && network_recording_review_has_loose_weapons(),
+	      "last pickup exposed live weapons");
+	for (int i = 0; i < 2; ++i) {
+		free(review.samples[i].actors);
+		free(review.samples[i].loose);
+	}
 }
 
 static boolean open_take(size_t bytes, boolean recovered)
@@ -429,6 +447,7 @@ int main(int argc, char **argv)
 		memset(record(_record_camera, 44), 0x31, 44);
 		memset(record(_record_camera_bsp, 6), 0x34, 6);
 		memset(record(_record_actors, 24), 0x36, 24);
+		memset(record(_record_loose_weapons, 24), 0x38, 24);
 		memset(record(_record_game_audio, 8), 0x37, 8);
 		memset(record(_record_camera, 4), 0x32, 4);
 		length = public_records(in, in_length, out, &live);

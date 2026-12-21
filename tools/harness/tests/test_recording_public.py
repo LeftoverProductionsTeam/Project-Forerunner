@@ -17,6 +17,7 @@ NEGATIVE_CONTROLS = {
                           "no-private-data"),
     "verdict-kept": (("csmemset(out + written + 5 + 18, 0, 9);", ";"), "hit-without-verdict"),
     "audio-track-kept": ((" || type == _record_game_audio", ""), "no-camera-track"),
+    "loose-track-kept": ((" || type == _record_loose_weapons", ""), "no-camera-track"),
     "actor-track-kept": ((" || type == _record_actors", ""), "no-camera-track"),
     "camera-kept": (("type == _record_camera || type == _record_camera_bsp", "type == _record_camera_bsp"),
                     "no-camera-track"),
@@ -44,7 +45,7 @@ def generated(fault=None):
              "\n".join(function(source, name) for name in (
                  "review_basename", "review_order", "review_collect",
                  "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
-                 "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_actor_record", "review_actor_sample", "network_recording_review_has_actors", "review_read"))))
+                 "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_actors", "review_read"))))
 
 
 @pytest.mark.parametrize("case", CASES)
