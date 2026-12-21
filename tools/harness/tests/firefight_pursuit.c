@@ -128,7 +128,8 @@ struct encounter_definition {char name[32];short manual_structure_bsp_reference_
 struct squad_definition {struct tag_block starting_locations;};
 struct actor_starting_location {real_point3d position;real facing;};
 struct location {short cluster_index;};
-static short global_structure_bsp_index_get(void){return 2;}
+static short active_bsp=2;
+static short global_structure_bsp_index_get(void){return active_bsp;}
 static boolean valid_real_point3d(real_point3d const *p){return p->x>=0;}
 static boolean valid_real(real v){return v>=0;}
 static long scenario_leaf_index_from_point(real_point3d const *p){return p->x==11?NONE:0;}
@@ -402,12 +403,16 @@ static void test_progression(void)
 
 int main(int argc,char **argv) {
  definitions[1].unit.seats=(struct tag_block){3,seats};
- if(argc==2&&!strcmp(argv[1],"flight-recovery")){
+ firefight.spawn_bsp=active_bsp;
+ boolean away=argc==2&&!strcmp(argv[1],"region-return");
+ if(away||(argc==2&&!strcmp(argv[1],"flight-recovery"))){
   struct firefight_drop *d=&firefight.drop[1];
   CHECK(firefight_bind_groups(),"fixture group bindings");
   firefight.enabled=TRUE;firefight.phase=2;firefight.wave=1;
   firefight.unit_count=1;firefight.units[0]=handles[0];firefight.active_limit=2;
-  firefight.queued=1;firefight.wipe_deadline=NONE;
+  firefight.queued=1;
+  if(away) active_bsp=3;
+  else firefight.wipe_deadline=NONE;
   *d=(struct firefight_drop){.phase=ff_inbound,.ship=0x20000,.outbound=4,.deadline=130};
   self.object.up.k=1;units[0].object.parent_object_index=d->ship;
   units[0].unit.player_index=NONE;riders=1;hover=1;clock_tick=100;
@@ -419,6 +424,10 @@ int main(int argc,char **argv) {
   clock_tick+=120;playing=0;
   firefight_update();
   CHECK(deleted==1&&!d->phase&&firefight.phase==2&&firefight.queued==1,"respawn wait lost aircraft cleanup or advanced wave");
+  if(away){
+   CHECK(!firefight.dispatched&&strstr(firefight.last_status,"Return"),"no directions to resume the wave");
+   active_bsp=2;
+  }
   firefight.wipe_deadline=0;clock_tick++;
   firefight_update();
   CHECK(!firefight.queued&&firefight.unit_count==2&&deleted==1,"recovery did not resume queued dispatch once");
@@ -644,7 +653,11 @@ int main(int argc,char **argv) {
   CHECK(firefight_dispatch(29,0)&&firefight.origin.x==21,"retried before the cooldown");
   CHECK(firefight_dispatch(30,0)&&firefight.origin.x==17&&firefight.queued==1,"did not wrap to first start");
   block_spawn=FALSE;
-  CHECK(firefight_dispatch(60,0)&&!firefight.queued&&firefight.unit_count==1&&firefight.dispatched==1,
+  active_bsp=1;
+  CHECK(firefight_dispatch(60,0)&&firefight.queued==1&&!firefight.dispatched&&firefight.origin.x==17,
+        "queued Flood spawned at stale coordinates after changing BSP");
+  active_bsp=2;
+  CHECK(firefight_dispatch(61,0)&&!firefight.queued&&firefight.unit_count==1&&firefight.dispatched==1,
         "retry lost or duplicated an enemy");
   return 0;
  }

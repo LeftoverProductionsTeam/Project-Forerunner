@@ -637,6 +637,12 @@ static void firefight_format_status(char *text, long size)
 		snprintf(text, size, "Firefight: %s finished; score %ld; lives %d", wave, firefight.score, (int)firefight.lives);
 		return;
 	}
+	if (firefight.queued && global_structure_bsp_index_get() != firefight.spawn_bsp)
+	{
+		snprintf(text, size, "Firefight: Return to the arena to resume %s - %d incoming",
+			wave, (int)firefight.queued);
+		return;
+	}
 	if (firefight.queued)
 	{
 		snprintf(text, size, "Firefight: %s - %d active, %d incoming, %d carriers pending, score %ld, lives %d",
@@ -1072,6 +1078,8 @@ static boolean firefight_prepare(void)
 		return FALSE;
 	if (!VALID_INDEX(firefight.team, NUMBER_OF_SOLO_CAMPAIGN_TEAMS))
 		return FALSE;
+	/* Both discovered and explicit starts use this arena's collision data. */
+	firefight.spawn_bsp = global_structure_bsp_index_get();
 	/* Validate selected routes before retiring any campaign actors. */
 	{
 		short missing = firefight_missing_flight();
@@ -1592,6 +1600,9 @@ char const *coop_enemies_authored_round(void)
 budget, but never consume the remaining director quota. */
 static boolean firefight_dispatch(long now, short active)
 {
+	/* Keep the queue and retry cursor intact across a BSP switch. The caller
+	 * still services passengers, outbound flights and wave status. */
+	if (global_structure_bsp_index_get() != firefight.spawn_bsp) return TRUE;
 	while (firefight.queued && active < firefight.active_limit && now >= firefight.next_spawn)
 	{
 		short slot = firefight.unit_count;

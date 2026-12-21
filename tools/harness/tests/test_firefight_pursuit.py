@@ -48,7 +48,7 @@ def generated(fault=None):
             ('authored_finish.inc', function(read('source/hs/hs.c'), 'hs_sv_end_game')))
 
 
-@pytest.mark.parametrize('case', ['drop', 'reused-final-slot', 'terminal-status', 'objective-round', 'scripted-scaling', 'selection', 'flight', 'flight-selection', 'flight-recovery', 'mounted', 'flood-retry', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
+@pytest.mark.parametrize('case', ['drop', 'reused-final-slot', 'terminal-status', 'objective-round', 'scripted-scaling', 'selection', 'flight', 'flight-selection', 'flight-recovery', 'region-return', 'mounted', 'flood-retry', 'dispatch', 'hostile', 'ally-nearest', 'allied', 'quit',
                                  'stale', 'dead', 'missing', 'switch', 'swarm', 'inactive'])
 def test_pursuit(case):
     status, output = run(build('firefight_pursuit', generated()), case)
