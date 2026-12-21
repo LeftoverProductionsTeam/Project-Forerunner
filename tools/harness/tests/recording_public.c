@@ -28,10 +28,13 @@ static struct {
     short rate;
     boolean recovered;
     long count;
-    boolean playing;
+    boolean playing, loose_track;
     double frame;
 } review;
-static struct { FILE *public_file, *file; char name[128]; } recording;
+#define RECORDING_BUFFER_BYTES 128
+static struct { FILE *public_file, *file; char name[128]; byte buffer[RECORDING_BUFFER_BYTES]; unsigned long length; } recording;
+static unsigned long flushed;
+static void recording_flush(void) { flushed = recording.length; recording.length = 0; }
 static int flush_failed, closes, stopped, errors;
 static FILE *fake_open(void) { return stdout; }
 static void public_status_write(boolean live) { if (!live) stopped++; }
@@ -222,9 +225,10 @@ static void actor_poses(void)
 	review.samples[1].cut = TRUE;
 	CHECK(review_actor_sample() == NONE, "actor carried across cut");
 	CHECK(network_recording_review_has_actors(), "live actors exposed across cut");
-	CHECK(!network_recording_review_has_loose_weapons(), "weapon crossed camera cut");
+	CHECK(network_recording_review_has_loose_weapons(), "live weapons exposed across cut");
 	review.samples[1].cut = FALSE; review.samples[1].tick = 11;
 	CHECK(review_actor_sample() == NONE, "expired snapshot reused");
+	CHECK(network_recording_review_has_loose_weapons(), "live weapons exposed after pose expired");
 	pose[0] = 11;
 	pose[4] = 0;
 	CHECK(!review_pose_record(pose, 6, TRUE), "orphan weapon track");
@@ -294,6 +298,21 @@ static void camera_recovery(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "regional-camera"))
+	{
+		recording.file = stdout;
+		recording.length = RECORDING_BUFFER_BYTES - 59;
+		CHECK(recording_camera_begin(TRUE, 0) && flushed == RECORDING_BUFFER_BYTES - 59,
+			"regional camera split from its BSP at block boundary");
+		CHECK(recording_begin(_record_camera_bsp, 6) && recording.length == 60, "incomplete pair");
+		flushed = 0;
+		recording.length = RECORDING_BUFFER_BYTES - 60;
+		CHECK(recording_camera_begin(TRUE, 1) && recording_begin(_record_camera_bsp, 6) &&
+			!flushed && recording.length == RECORDING_BUFFER_BYTES, "exact fit flushed early");
+		recording.length = RECORDING_BUFFER_BYTES - 49;
+		CHECK(recording_camera_begin(TRUE, NONE) && !flushed, "single BSP camera reserved regional bytes");
+		return 0;
+	}
 	if (!strcmp(case_name, "game-audio"))
 	{
 		byte packet[] = { 5,0,0,0, 0,64,0,192 };

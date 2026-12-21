@@ -2020,7 +2020,7 @@ struct recording_camera_review
 	long count, capacity, actor_frames, audio_packets;
 	long models[RECORDING_MAXIMUM_TAGS];
 	short rate, speed;
-	boolean playing, cut, recovered;
+	boolean playing, cut, recovered, loose_track;
 	double frame;
 	char filename[MAX_PATH];
 	char map[MAX_PATH];
@@ -2192,6 +2192,7 @@ static boolean review_pose_record(byte const *record, unsigned long size, boolea
 		if (!sample->loose) return FALSE;
 		csmemcpy(sample->loose, record, size);
 		sample->loose_bytes = size;
+		review.loose_track = TRUE;
 		return TRUE;
 	}
 	sample->actors = malloc(size);
@@ -3036,8 +3037,9 @@ static void review_draw_track(recording_actor_draw draw, long index, boolean loo
 
 boolean network_recording_review_has_loose_weapons(void)
 {
-	long index = review_actor_sample();
-	return index != NONE && review.samples[index].loose != NULL;
+	/* Mask the paused world's weapons for the entire recorded track.
+	 * Only review_actor_sample decides whether a pose can be drawn. */
+	return review.loose_track;
 }
 
 void network_recording_review_actors(recording_actor_draw draw)
@@ -3049,9 +3051,21 @@ void network_recording_review_actors(recording_actor_draw draw)
 		review_draw_track(draw, index, TRUE);
 }
 
+/* A regional camera is unusable without its following BSP record. Keep
+ * both headers and payloads in one independently recoverable HREC block. */
+static byte *recording_camera_begin(boolean active, short bsp)
+{
+	unsigned long size = active ? 44 : 4;
+	if (recording.file && active && bsp != NONE &&
+		recording.length + 5 + size + 5 + 6 > RECORDING_BUFFER_BYTES)
+		recording_flush();
+	return recording_begin(_record_camera, size);
+}
+
 void network_recording_camera_frame(short local_player_index, struct render_camera const *view)
 {
 	boolean active;
+	short bsp = NONE;
 	byte *at;
 #ifdef HREC_DESKTOP_SOUND
 	unsigned audio_span = 0;
@@ -3068,6 +3082,15 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		valid_real_point3d(&view->position) && valid_real_vector3d_axes2(&view->forward, &view->up) &&
 		valid_real(view->vertical_field_of_view) && view->vertical_field_of_view > 0.f &&
 		view->vertical_field_of_view < _pi;
+	if (active && scenario_uses_regional_gameplay(global_scenario_get()))
+	{
+		bsp = observer_get_camera_bsp(local_player_index, &view->position, TRUE);
+		/* Stop the track until the region resolves. An invalid BSP record
+		 * would make the entire film fail admission on reopen. */
+		if (!VALID_INDEX(bsp, MIN(global_scenario_get()->structure_bsp_references.count,
+			MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO)))
+			active = FALSE;
+	}
 #ifdef HREC_DESKTOP_SOUND
 	if (!active || !config_boolean("network.record_game_audio"))
 		hrec_audio_capture(FALSE);
@@ -3075,7 +3098,7 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 	if (!active && !recording.camera_open)
 		return;
 
-	at = recording_begin(_record_camera, 4 + (active ? 10 * 4 : 0));
+	at = recording_camera_begin(active, bsp);
 	if (!at)
 		return;
 	if (active)
@@ -3104,7 +3127,6 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 	at = put_u32(at, (unsigned long)recording.camera_tick);
 	if (active)
 	{
-		short bsp = NONE;
 		at = put_real(at, view->position.x);
 		at = put_real(at, view->position.y);
 		at = put_real(at, view->position.z);
@@ -3115,9 +3137,8 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 		at = put_real(at, view->up.j);
 		at = put_real(at, view->up.k);
 		put_real(at, view->vertical_field_of_view);
-		if (scenario_uses_regional_gameplay(global_scenario_get()))
+		if (bsp != NONE)
 		{
-			bsp = observer_get_camera_bsp(local_player_index, &view->position, TRUE);
 			at = recording_begin(_record_camera_bsp, 6);
 			if (at)
 				put_u16(put_u32(at, (unsigned long)recording.camera_tick), bsp);
