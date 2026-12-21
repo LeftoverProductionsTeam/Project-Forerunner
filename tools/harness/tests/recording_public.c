@@ -21,7 +21,7 @@ types (records.inc) and the code (under_test.inc).
 #include "../../../port/linux/include/hrec_audio.h"
 #include <stdint.h>
 #include <math.h>
-struct recording_camera_sample { boolean cut, gap; short bsp; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; byte *loose; unsigned long loose_bytes; short *audio; unsigned audio_frames; };
+struct recording_camera_sample { boolean cut, gap; short bsp; unsigned long tick, elapsed; byte *actors; unsigned long actor_bytes; byte *loose; unsigned long loose_bytes; byte *projectiles; unsigned long projectile_bytes; short *audio; unsigned audio_frames; };
 static struct {
     struct recording_camera_sample samples[2020];
     long models[2], actor_frames, audio_packets;
@@ -29,7 +29,7 @@ static struct {
     short rate;
     boolean recovered;
     long count;
-    boolean playing, loose_track;
+    boolean playing, loose_track, projectile_track;
     double frame;
 } review;
 #define RECORDING_BUFFER_BYTES 128
@@ -144,6 +144,7 @@ static boolean review_camera_record(byte const *data, unsigned long size)
 #define RECORDING_MAXIMUM_TAGS 2
 #define MAXIMUM_NODES_PER_MODEL 64
 #define _object_type_weapon 2
+#define _object_type_projectile 5
 #define VALID_INDEX(i,n) ((i)>=0 && (i)<(n))
 #define valid_real_point3d(p) (isfinite((p)->x) && isfinite((p)->y) && isfinite((p)->z))
 #define valid_real(x) isfinite(x)
@@ -235,30 +236,30 @@ static void actor_poses(void)
 	memcpy(pose + 26, &radius, 4);
 	pose[62] = 255; pose[63] = 127; /* identity quaternion */
 	pose[65] = 16; /* unit scale */
-	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "orphan actor track");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "orphan actor track");
 	review.count = 1;
 	review.samples[0].tick = 7;
-	CHECK(!review_pose_record(pose, sizeof(pose)-1, FALSE), "partial pose");
+	CHECK(!review_pose_record(pose, sizeof(pose)-1, _record_actors), "partial pose");
 	pose[10] = 2;
-	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "model tag outside table");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "model tag outside table");
 	pose[10] = 0;
 	review.models[0] = NONE;
-	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "missing model");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "missing model");
 	review.models[0] = 1;
 	pose[12] = 2;
-	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "wrong skeleton");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "wrong skeleton");
 	pose[12] = 1;
 	pose[63] = 0;
-	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "invalid rotation");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "invalid rotation");
 	pose[63] = 127;
-	CHECK(review_pose_record(pose, sizeof(pose), FALSE), "valid snapshot lost");
-	CHECK(!review_pose_record(pose, sizeof(pose), FALSE), "duplicate snapshot");
+	CHECK(review_pose_record(pose, sizeof(pose), _record_actors), "valid snapshot lost");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "duplicate snapshot");
 	CHECK(!network_recording_review_has_loose_weapons(), "old film masked ground weapons");
-	CHECK(!review_pose_record(pose, sizeof(pose), TRUE), "ground track accepted a biped");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_loose_weapons), "ground track accepted a biped");
 	pose[13] = _object_type_weapon;
 	pose[6] = 43;
-	CHECK(review_pose_record(pose, sizeof(pose), TRUE), "dropped weapon lost");
-	CHECK(!review_pose_record(pose, sizeof(pose), TRUE), "duplicate ground track");
+	CHECK(review_pose_record(pose, sizeof(pose), _record_loose_weapons), "dropped weapon lost");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_loose_weapons), "duplicate ground track");
 	CHECK(!memcmp(review.samples[0].loose, pose, sizeof(pose)), "dropped pose changed");
 	review.count = 2; review.frame = 1; review.samples[1].tick = 9;
 	CHECK(network_recording_review_has_loose_weapons(), "live floor leaked between samples");
@@ -270,15 +271,24 @@ static void actor_poses(void)
 	review.samples[1].cut = FALSE; review.samples[1].tick = 11;
 	CHECK(review_actor_sample() == NONE, "expired snapshot reused");
 	CHECK(network_recording_review_has_loose_weapons(), "live weapons exposed after pose expired");
+	CHECK(!network_recording_review_has_projectiles(), "old film masked live projectiles");
 	pose[0] = 11;
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_projectiles), "weapon admitted as projectile");
+	pose[13] = _object_type_projectile;
+	CHECK(review_pose_record(pose, sizeof(pose), _record_projectiles), "flight between actor samples lost");
+	CHECK(!memcmp(review.samples[1].projectiles, pose, sizeof(pose)), "projectile changed");
+	CHECK(network_recording_review_has_projectiles(), "paused projectile leaked");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_projectiles), "duplicate projectile track");
+	CHECK(!review_pose_record(pose, sizeof(pose), _record_actors), "projectile admitted as unit");
 	pose[4] = 0;
-	CHECK(!review_pose_record(pose, 6, TRUE), "orphan weapon track");
-	CHECK(review_pose_record(pose, 6, FALSE), "empty scene lost");
-	CHECK(review_pose_record(pose, 6, TRUE) && network_recording_review_has_loose_weapons(),
+	CHECK(!review_pose_record(pose, 6, _record_loose_weapons), "orphan weapon track");
+	CHECK(review_pose_record(pose, 6, _record_actors), "empty scene lost");
+	CHECK(review_pose_record(pose, 6, _record_loose_weapons) && network_recording_review_has_loose_weapons(),
 	      "last pickup exposed live weapons");
 	for (int i = 0; i < 2; ++i) {
 		free(review.samples[i].actors);
 		free(review.samples[i].loose);
+		free(review.samples[i].projectiles);
 	}
 }
 
@@ -598,6 +608,7 @@ int main(int argc, char **argv)
 		memset(record(_record_camera_bsp, 6), 0x34, 6);
 		memset(record(_record_actors, 24), 0x36, 24);
 		memset(record(_record_loose_weapons, 24), 0x38, 24);
+		memset(record(_record_projectiles, 24), 0x39, 24);
 		memset(record(_record_game_audio, 8), 0x37, 8);
 		memset(record(_record_camera, 4), 0x32, 4);
 		length = public_records(in, in_length, out, &live);

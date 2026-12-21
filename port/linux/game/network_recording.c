@@ -132,6 +132,7 @@ a type a reader does not know it skips:
               See SPARK_INTEGRATION_CONTRACT.md for the node layout.
  23 audio:    optional private game mix.
  24 loose:    private dropped and unowned weapons in the same layout as 22.
+ 25 projectile: private modeled projectiles, layout 22, on camera ticks.
 
 A block goes to the file every 10 seconds, or sooner when 192 kilobytes of
 records have come: a host that stops loses no more than that.
@@ -254,6 +255,7 @@ enum
 	_record_actors,
 	_record_game_audio,
 	_record_loose_weapons,
+	_record_projectiles,
 };
 
 /* event_log.h's EVENT_LOG_* the public copy leaves out: a moderator's
@@ -516,7 +518,8 @@ static unsigned long public_records(
 		if (size > length - read - 5)
 			break;
 		read += 5 + size;
-		if (type == _record_camera || type == _record_camera_bsp || type == _record_actors || type == _record_game_audio || type == _record_loose_weapons)
+		if (type == _record_camera || type == _record_camera_bsp || type == _record_actors ||
+			type == _record_game_audio || type == _record_loose_weapons || type == _record_projectiles)
 			continue;
 		if (type != _record_game && type != _record_walls && type != _record_tag && type != _record_player &&
 			type != _record_map && type != _record_marks)
@@ -1950,7 +1953,7 @@ static byte *actor_signed(byte *at, real value)
 	return put_u16(at, (unsigned short)(short)(value + (value < 0 ? -.5f : .5f)));
 }
 
-static unsigned long recording_pose_track(short bsp, real_point3d const *eye, boolean loose, unsigned long capacity)
+static unsigned long recording_pose_track(short bsp, real_point3d const *eye, byte track, unsigned long capacity)
 {
 	static byte snapshot[RECORDING_BLOCK_BYTES];
 	struct object_iterator iterator;
@@ -1959,7 +1962,8 @@ static unsigned long recording_pose_track(short bsp, real_point3d const *eye, bo
 	unsigned long count = 0;
 	byte *record;
 
-	object_iterator_new(&iterator, loose ? _object_mask_weapon :
+	object_iterator_new(&iterator, track == _record_projectiles ? _object_mask_projectile :
+		track == _record_loose_weapons ? _object_mask_weapon :
 		(_object_mask_biped | _object_mask_vehicle | _object_mask_weapon), 0);
 	while ((object = object_iterator_next(&iterator)) != NULL)
 	{
@@ -1972,14 +1976,14 @@ static unsigned long recording_pose_track(short bsp, real_point3d const *eye, bo
 		byte *start = at;
 		if (TEST_FLAG(object->object.flags, _object_invisible_bit) ||
 			(object->object.type == _object_type_weapon &&
-			 ((object->object.parent_object_index == NONE) != loose ||
+			 ((object->object.parent_object_index == NONE) != (track == _record_loose_weapons) ||
 			  game_engine_bomb_hides_weapon(object->definition_index))) ||
 			(bsp != NONE && object_get_regional_bsp(iterator.index) != bsp) ||
 			!valid_real_point3d(center) || !valid_real(radius) || radius <= 0.f)
 			continue;
 		/* The detached view can be inside its own body. Cull the weapon
 		 * with that body, just as the live Machinima view does. */
-		if (!loose && object->object.type == _object_type_weapon)
+		if (track == _record_actors && object->object.type == _object_type_weapon)
 		{
 			struct object_datum *owner = object_try_and_get_and_verify_type(
 				object->object.parent_object_index, _object_mask_unit);
@@ -2040,7 +2044,7 @@ static unsigned long recording_pose_track(short bsp, real_point3d const *eye, bo
 		else at = start;
 	}
 	put_u16(put_u32(snapshot, recording.camera_tick), count);
-	record = recording_begin(loose ? _record_loose_weapons : _record_actors, (unsigned long)(at - snapshot));
+	record = recording_begin(track, (unsigned long)(at - snapshot));
 	if (!record) return 0;
 	csmemcpy(record, snapshot, at - snapshot);
 	return (unsigned long)(at - snapshot);
@@ -2048,18 +2052,21 @@ static unsigned long recording_pose_track(short bsp, real_point3d const *eye, bo
 
 static void recording_actor_frame(short bsp, real_point3d const *eye)
 {
-	unsigned long used;
-	if (!config_boolean("network.record_actor_poses") ||
-		(recording.actor_tick != NONE && recording.camera_tick - recording.actor_tick < ACTOR_INTERVAL &&
-		 bsp == recording.actor_bsp))
-		return;
-	recording.actor_tick = recording.camera_tick;
-	recording.actor_bsp = bsp;
-	/* Prioritize actors. Never displace a full scene to make room for
-	 * loose weapons. An empty snapshot records the last pickup. */
-	used = recording_pose_track(bsp, eye, FALSE, RECORDING_BLOCK_BYTES);
-	if (used && used + 6 <= RECORDING_BLOCK_BYTES)
-		recording_pose_track(bsp, eye, TRUE, RECORDING_BLOCK_BYTES - used);
+	unsigned long used = 0;
+	if (!config_boolean("network.record_actor_poses")) return;
+	if (recording.actor_tick == NONE || recording.camera_tick - recording.actor_tick >= ACTOR_INTERVAL ||
+		bsp != recording.actor_bsp)
+	{
+		recording.actor_tick = recording.camera_tick;
+		recording.actor_bsp = bsp;
+		used = recording_pose_track(bsp, eye, _record_actors, RECORDING_BLOCK_BYTES);
+		if (used && used + 6 <= RECORDING_BLOCK_BYTES)
+			used += recording_pose_track(bsp, eye, _record_loose_weapons, RECORDING_BLOCK_BYTES - used);
+	}
+	/* Fast projectiles can be born and hit between two actor poses.
+	 * Empty snapshots end flight without consulting the paused simulation. */
+	if (used + 6 <= RECORDING_BLOCK_BYTES)
+		recording_pose_track(bsp, eye, _record_projectiles, RECORDING_BLOCK_BYTES - used);
 }
 
 struct recording_camera_sample
@@ -2068,6 +2075,8 @@ struct recording_camera_sample
 	unsigned long actor_bytes;
 	byte *loose;
 	unsigned long loose_bytes;
+	byte *projectiles;
+	unsigned long projectile_bytes;
 	short *audio;
 	unsigned audio_frames;
 	unsigned long tick;
@@ -2094,7 +2103,7 @@ struct recording_camera_review
 	long count, capacity, actor_frames, audio_packets;
 	long models[RECORDING_MAXIMUM_TAGS];
 	short rate, speed;
-	boolean playing, cut, recovered, loose_track;
+	boolean playing, cut, recovered, loose_track, projectile_track;
 	double frame;
 	char filename[MAX_PATH];
 	char map[MAX_PATH];
@@ -2145,6 +2154,8 @@ static boolean review_camera_record(byte const *record, unsigned long size)
 	sample.actor_bytes = 0;
 	sample.loose = NULL;
 	sample.loose_bytes = 0;
+	sample.projectiles = NULL;
+	sample.projectile_bytes = 0;
 	sample.audio = NULL;
 	sample.audio_frames = 0;
 	sample.bsp = NONE;
@@ -2218,7 +2229,7 @@ static void review_model_tag(byte const *record, unsigned long size)
 	review.models[tag] = tag_loaded(MODELS_GROUP_TAG, name);
 }
 
-static boolean review_pose_record(byte const *record, unsigned long size, boolean loose)
+static boolean review_pose_record(byte const *record, unsigned long size, byte track)
 {
 	struct recording_camera_sample *sample;
 	unsigned long offset = 6;
@@ -2226,8 +2237,11 @@ static boolean review_pose_record(byte const *record, unsigned long size, boolea
 	if (!review.count || review.cut || size < 6 || size > RECORDING_BLOCK_BYTES) return FALSE;
 	sample = &review.samples[review.count - 1];
 	if (recording_read_u32(record) != sample->tick) return FALSE;
-	if (loose ? (!sample->actors || sample->loose || size > RECORDING_BLOCK_BYTES - sample->actor_bytes)
-	          : sample->actors != NULL) return FALSE;
+	if (size > RECORDING_BLOCK_BYTES - sample->actor_bytes - sample->loose_bytes - sample->projectile_bytes)
+		return FALSE;
+	if (track == _record_projectiles ? sample->projectiles != NULL :
+		track == _record_loose_weapons ? (!sample->actors || sample->loose) : sample->actors != NULL)
+		return FALSE;
 	count = actor_u16(record + 4);
 	for (i = 0; i < count; ++i)
 	{
@@ -2240,7 +2254,9 @@ static boolean review_pose_record(byte const *record, unsigned long size, boolea
 		center = actor_center(actor);
 		radius = recording_read_real(actor + 20);
 		if (!valid_real_point3d(&center) || !valid_real(radius) || radius <= 0.f ||
-			(loose ? actor[7] != _object_type_weapon : actor[7] > _object_type_weapon) || !actor[6] || actor[6] > MAXIMUM_NODES_PER_MODEL ||
+			(track == _record_projectiles ? actor[7] != _object_type_projectile :
+			 track == _record_loose_weapons ? actor[7] != _object_type_weapon : actor[7] > _object_type_weapon) ||
+			!actor[6] || actor[6] > MAXIMUM_NODES_PER_MODEL ||
 			tag >= RECORDING_MAXIMUM_TAGS || review.models[tag] == NONE ||
 			model_definition_get(review.models[tag])->nodes.count != actor[6])
 			return FALSE;
@@ -2260,20 +2276,27 @@ static boolean review_pose_record(byte const *record, unsigned long size, boolea
 		}
 	}
 	if (offset != size) return FALSE;
-	if (loose)
+	byte *copy = malloc(size);
+	if (!copy) return FALSE;
+	csmemcpy(copy, record, size);
+	if (track == _record_projectiles)
 	{
-		sample->loose = malloc(size);
-		if (!sample->loose) return FALSE;
-		csmemcpy(sample->loose, record, size);
+		sample->projectiles = copy;
+		sample->projectile_bytes = size;
+		review.projectile_track = TRUE;
+	}
+	else if (track == _record_loose_weapons)
+	{
+		sample->loose = copy;
 		sample->loose_bytes = size;
 		review.loose_track = TRUE;
-		return TRUE;
 	}
-	sample->actors = malloc(size);
-	if (!sample->actors) return FALSE;
-	csmemcpy(sample->actors, record, size);
-	sample->actor_bytes = size;
-	review.actor_frames++;
+	else
+	{
+		sample->actors = copy;
+		sample->actor_bytes = size;
+		review.actor_frames++;
+	}
 	return TRUE;
 }
 
@@ -2299,6 +2322,7 @@ static void review_free(struct recording_camera_review *film)
 	long i;
 	for (i = 0; i < film->count; ++i)
 	{
+		if (film->samples[i].projectiles) free(film->samples[i].projectiles);
 		if (film->samples[i].loose) free(film->samples[i].loose);
 		if (film->samples[i].actors) free(film->samples[i].actors);
 		if (film->samples[i].audio) free(film->samples[i].audio);
@@ -2415,10 +2439,10 @@ static boolean review_read(FILE *file, short family, char const *map, byte const
 				if (!map_matches || !review_audio_record(record, length))
 					goto finish;
 			}
-			else if (type == _record_actors || type == _record_loose_weapons)
+			else if (type == _record_actors || type == _record_loose_weapons || type == _record_projectiles)
 			{
 				problem = "film actor poses";
-				if (!map_matches || !review_pose_record(record, length, type == _record_loose_weapons))
+				if (!map_matches || !review_pose_record(record, length, type))
 					goto finish;
 			}
 			else if (type == _record_camera)
@@ -2602,7 +2626,7 @@ static void take_update(void)
 	while (take.frame < review.count && take.frame - start < 512)
 	{
 		struct recording_camera_sample const *s = review.samples + take.frame;
-		unsigned long required = 104 + s->actor_bytes + s->loose_bytes + 4 * s->audio_frames;
+		unsigned long required = 109 + s->actor_bytes + s->loose_bytes + s->projectile_bytes + 4 * s->audio_frames;
 		byte *at;
 		short j;
 		if (required > RECORDING_BUFFER_BYTES)
@@ -2624,6 +2648,8 @@ static void take_update(void)
 			csmemcpy(take_record(_record_actors, s->actor_bytes), s->actors, s->actor_bytes);
 		if (s->loose)
 			csmemcpy(take_record(_record_loose_weapons, s->loose_bytes), s->loose, s->loose_bytes);
+		if (s->projectiles)
+			csmemcpy(take_record(_record_projectiles, s->projectile_bytes), s->projectiles, s->projectile_bytes);
 		if (s->audio)
 		{
 			at = put_u32(take_record(_record_game_audio, 4 + 4 * s->audio_frames), s->tick);
@@ -3093,7 +3119,13 @@ static void actor_node(byte const *p, real_point3d const *center, real_orientati
 	node->scale = actor_u16(p + 14) / 4096.f;
 }
 
-static void review_draw_track(recording_actor_draw draw, long index, boolean loose)
+static byte const *review_snapshot(long index, byte track)
+{
+	struct recording_camera_sample const *s = &review.samples[index];
+	return track == _record_projectiles ? s->projectiles : track == _record_loose_weapons ? s->loose : s->actors;
+}
+
+static void review_draw_track(recording_actor_draw draw, long index, byte track)
 {
 	static byte const *next[RECORDING_MAXIMUM_OBJECTS];
 	long i;
@@ -3104,8 +3136,8 @@ static void review_draw_track(recording_actor_draw draw, long index, boolean loo
 		review.samples[i].tick - review.samples[index].tick <= ACTOR_INTERVAL; ++i)
 	{
 		long n;
-		if (!review.samples[i].actors) continue;
-		snapshot = loose ? review.samples[i].loose : review.samples[i].actors;
+		if (track != _record_projectiles && !review.samples[i].actors) continue;
+		snapshot = review_snapshot(i, track);
 		if (!snapshot) break;
 		t = (real)((review.frame - index) / (i - index));
 		actor = snapshot + 6;
@@ -3117,7 +3149,7 @@ static void review_draw_track(recording_actor_draw draw, long index, boolean loo
 		}
 		break;
 	}
-	snapshot = loose ? review.samples[index].loose : review.samples[index].actors;
+	snapshot = review_snapshot(index, track);
 	actor = snapshot + 6;
 	for (i = actor_u16(snapshot + 4); i; --i)
 	{
@@ -3164,13 +3196,22 @@ boolean network_recording_review_has_loose_weapons(void)
 	return review.loose_track;
 }
 
+boolean network_recording_review_has_projectiles(void)
+{
+	return review.projectile_track;
+}
+
 void network_recording_review_actors(recording_actor_draw draw)
 {
-	long index = review_actor_sample();
+	long index = (long)review.frame;
+	if (VALID_INDEX(index, review.count) && review.samples[index].projectiles &&
+		actor_u16(review.samples[index].projectiles + 4))
+		review_draw_track(draw, index, _record_projectiles);
+	index = review_actor_sample();
 	if (index == NONE) return;
-	review_draw_track(draw, index, FALSE);
+	review_draw_track(draw, index, _record_actors);
 	if (review.samples[index].loose && actor_u16(review.samples[index].loose + 4))
-		review_draw_track(draw, index, TRUE);
+		review_draw_track(draw, index, _record_loose_weapons);
 }
 
 /* A regional camera is unusable without its following BSP record. Keep

@@ -1901,7 +1901,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "network.record_game_audio", _config_boolean, "false", "HALO_NET_RECORD_GAME_AUDIO", _environment_value, _platform_all,
 		"Save private Camera Review game sound in stereo without voice chat. Uses up to 5.8 MB per minute." },
 	{ "network.record_actor_poses", _config_boolean, "false", "HALO_NET_RECORD_ACTOR_POSES", _environment_value, _platform_all,
-		"Include animated characters, vehicles and held weapons in private camera takes. Uses more disk space." },
+		"Include animated characters, vehicles, weapons and modeled projectiles in private camera takes. Uses more disk space." },
 	{ "network.recordings_megabytes", _config_integer, "2048", "HALO_NET_RECORDINGS_MEGABYTES", _environment_value,
 		_platform_all | _platform_server,
 		"How many megabytes of recordings (network.record_games,\n"

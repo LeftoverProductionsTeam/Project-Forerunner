@@ -7943,9 +7943,19 @@ Optional private record 24 (`camera_recording.loose_weapon_record`) follows
 record 22 at the same tick when Actor Poses is enabled. It uses the same
 layout for unowned type 2 weapons, including weapons in flight. A zero count
 clears the floor. When absent, preserve the map's live loose weapons as for
-older films. The two pose records share the existing 192 KiB snapshot budget.
+older films. All pose records share the existing 192 KiB snapshot budget.
 Interpolate each track independently so pickups never blend into hand poses.
 Export take retains both tracks. Public recordings exclude both.
+
+Private record 25 (camera_recording.projectile_record) uses the record 22
+layout with object type 5. Actor Poses captures modeled projectiles on
+each available camera tick, independently of the three-tick unit cadence.
+Actor and weapon snapshots get first use of the shared space. A zero count
+clears the flight track. Never carry a projectile across missing samples,
+cuts or regions. Export take preserves this track. Public copies omit it.
+Older films without this track preserve the previous rendering behavior.
+These are historical model transforms. Particle trails, explosions and
+simulation events are outside the track.
 
 Private PC takes optionally include Game Audio under Network Setup >
 Recordings. Discover camera_recording.audio_setting (network.record_game_audio,

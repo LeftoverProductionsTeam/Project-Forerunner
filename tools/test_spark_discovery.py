@@ -293,6 +293,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert camera["take_export"] == "Camera Review > Export take"
         assert camera["audio_record"] == 23
         assert camera["loose_weapon_record"] == 24
+        assert camera["projectile_record"] == 25
         assert camera["audio_setting"] in indexed("runtime_settings")
         assert camera["actor_record"] == 22
         assert camera["actor_setting"] in indexed("runtime_settings")

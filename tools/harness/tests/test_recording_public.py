@@ -16,7 +16,8 @@ NEGATIVE_CONTROLS = {
     "private-data-kept": (("if (type == _record_player && size >= 7", "if (0 && type == _record_player && size >= 7"),
                           "no-private-data"),
     "verdict-kept": (("csmemset(out + written + 5 + 18, 0, 9);", ";"), "hit-without-verdict"),
-    "audio-track-kept": ((" || type == _record_game_audio", ""), "no-camera-track"),
+    "audio-track-kept": (("type == _record_game_audio || ", ""), "no-camera-track"),
+    "projectile-track-kept": ((" || type == _record_projectiles", ""), "no-camera-track"),
     "loose-track-kept": ((" || type == _record_loose_weapons", ""), "no-camera-track"),
     "actor-track-kept": ((" || type == _record_actors", ""), "no-camera-track"),
     "camera-kept": (("type == _record_camera || type == _record_camera_bsp", "type == _record_camera_bsp"),
@@ -45,7 +46,7 @@ def generated(fault=None):
              "\n".join(function(source, name) for name in (
                  "review_basename", "review_order", "review_farther", "review_collect",
                  "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
-                 "review_camera_bsp_record", "network_recording_solo_end", "recording_segment_full", "recording_continue_private_game", "recording_solo_frame", "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_actors", "review_read"))))
+                 "review_camera_bsp_record", "network_recording_solo_end", "recording_segment_full", "recording_continue_private_game", "recording_solo_frame", "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_projectiles", "network_recording_review_has_actors", "review_read"))))
 
 
 @pytest.mark.parametrize("case", CASES)
