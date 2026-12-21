@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 5315312ada. Both executable names report 5315312a.
+Windows x64 1c90529523. Both executable names report 1c905295.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `f9782ccb27897b52609615801aaa22c6fcdb8977cb12fc34db4478be07caa85c` |
+| forerunner.exe and halo.exe | `9c53c3a3b3855716f5f3aae8363b1ce44290033b7a062e17c9f994abd14fcda4` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,29 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Same-round Survival account credit (1c90529523)
+
+On 5315312ada a third private dedicated forest run disconnected the player
+holding four points and four kills at tick 600. Both peers still saw four
+during the absence. Reopening the same local profile returned to the same
+slot at tick 1309 and ended with zero on all peers at tick 1890. The
+server recorded one round. The client logged 40 ms delay and 1% receive
+loss. This anonymous connection cannot establish account ownership.
+
+1c90529523 retains the fresh anonymous slot policy. A native harness with
+simulated Delta identity and machine membership ran production AI credit
+and recovery. It moved four verified points once after delayed proof,
+including same-slot reuse with a fresh datum, refused unbound, wrong
+account, stale machine and concurrent claimant cases, preserved team
+totals and reset on the next map. Two targeted cases passed. Both installed
+names returned the recovery rule in --spark-authoring 1. The installed
+checks advanced MegaWorld and the original forest for 30.84 and 30.76 s.
+Live bound account reconnect is unverified. This does not restore other
+Slayer points, deaths, inventory or persistent progression.
+
 ## Dedicated original forest under delay, loss and reconnect (5315312ada)
+
+Test binary SHA-256 was `f9782ccb27897b52609615801aaa22c6fcdb8977cb12fc34db4478be07caa85c`.
 
 Windows loopback, installed 941c55ae / 10ff8461, dedicated Slayer with
 web off and LAN listing only. Isolated copies used the original pair and
