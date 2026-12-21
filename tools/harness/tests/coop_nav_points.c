@@ -53,7 +53,8 @@ static struct {int count;long audience[MAXIMUM_QUEUED_EVENTS];} coop_events;
 static boolean coop_host(void){return role==1;}
 static boolean coop_game(void){return role==1 || role==2;}
 static boolean network_regional_independent_bsp_ready(void){return role==3||role==4;}
-static long distributed_player_machine(short index){return index==2?1:NONE;}
+static long reconnect_machine=NONE;
+static long distributed_player_machine(short index){return index==2?1:index==0?reconnect_machine:NONE;}
 static boolean coop_client(void){return role==2;}
 static struct distributed_coop_event *event_new(byte kind)
 {struct distributed_coop_event *e;if((role!=1&&role!=3)||queue_used==queue_limit)return NULL;if(kind==_coop_event_nav_point)sent++;
@@ -110,6 +111,58 @@ int main(int argc,char **argv)
 {
  char const *name=argc>1?argv[1]:"host";struct hud_nav_point_player_datum other;int i;
  memset(views,NONE,sizeof(views));scenario_state.cutscene_flags.count=3;hud_definition.waypoint.arrows.count=2;host_hud_state.objective=NONE;
+ if(!strcmp(name,"queue-reconnect")){
+  role=3;
+  players[0].local_player_index=NONE;
+  reconnect_machine=0;
+  network_coop_note_nav_point(_coop_nav_point_unit_flag,0,players[0].unit_index,0,.2f);
+  reconnect_machine=NONE;
+  network_coop_note_nav_point(_coop_nav_point_unit_flag,NONE,players[0].unit_index,0,0.f);
+  network_coop_note_nav_point(_coop_nav_point_unit_flag,1,players[2].unit_index,1,.3f);
+  queue_used=0;host_resend.refresh=TRUE;host_send_hud_state();
+  CHECK(queue_used==1&&coop_events.audience[0]==1&&events[0].target==players[2].unit_index,
+        "unassigned viewer stalled an unrelated guest");
+  reconnect_machine=0;queue_used=0;host_send_hud_state();
+  CHECK(queue_used>=1&&coop_events.audience[0]==0&&events[0].value==NONE&&
+        events[0].target==players[0].unit_index&&host_hud_state.nav_point_count==1,
+        "reconnected viewer lost the queued cancellation");
+  return 0;
+ }
+ if(!strncmp(name,"queue-",6)){
+  long viewer=players[2].unit_index;
+  boolean regional=!strcmp(name,"queue-regional");
+  boolean replace=!strcmp(name,"queue-replace");
+  short kind=regional?_coop_nav_point_unit_object:_coop_nav_point_team_flag;
+  long target=regional?viewer:1, marker=regional?0x9001:1;
+  role=regional?3:1;
+  object.object.name_index=7;
+  network_coop_note_nav_point(kind,0,target,marker,.35f);
+  CHECK(queue_used==1,"initial marker missing");
+  queue_limit=1;
+  network_coop_note_nav_point(kind,NONE,target,marker,0.f);
+  if(replace)network_coop_note_nav_point(kind,1,target,marker,.6f);
+  if(!strcmp(name,"queue-revert")){
+   network_coop_checkpoint_saved();network_coop_reverted(clock_time);
+   CHECK(!host_hud_state.nav_point_count,"pending cancellation restored as a checkpoint marker");
+   return 0;
+  }
+  host_send_hud_state();
+  CHECK(queue_used==1,"retry bypassed event limit");
+  queue_limit=MAXIMUM_QUEUED_EVENTS;
+  host_send_hud_state();host_send_hud_state();
+  CHECK(queue_used==2&&events[1].value==(replace?1:NONE)&&events[1].target==target&&
+        events[1].object_index==marker,"congestion lost or reordered waypoint change");
+  CHECK(host_hud_state.nav_point_count==(replace?1:0),"wrong retained marker count");
+  CHECK(coop_events.audience[1]==(regional?1:NONE),"private cancellation broadcast");
+  if(regional){
+   role=4;players[1].unit_index=viewer;players[2].unit_index=NONE;
+   client_apply_nav_point(&events[0]);
+   CHECK(contains(1,marker)&&!contains(0,marker),"initial marker reached wrong player");
+   client_apply_nav_point(&events[1]);
+   CHECK(!contains(1,marker)&&!host_hud_state.nav_point_count,"remote marker survived cancellation");
+  }
+  return 0;
+ }
  if(!strcmp(name,"regional-object")){
   long viewer=players[2].unit_index;
   object.object.name_index=7;

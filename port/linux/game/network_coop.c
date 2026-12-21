@@ -3228,7 +3228,9 @@ static boolean regional_unit_nav_point(short kind)
 		network_regional_independent_bsp_ready();
 }
 
-static boolean send_nav_point(
+/* TRUE means handled, FALSE means shared queue full, NONE means this
+ * viewer has no transport yet. Only queue pressure should stop the batch. */
+static short send_nav_point(
 	short kind,
 	short nav_index,
 	long target,
@@ -3249,7 +3251,7 @@ static boolean send_nav_point(
 		if (!player || player->quit_out_of_game || player->local_player_index != NONE)
 			return TRUE; /* Local HUD or a retired unit needs no network event. */
 		audience = distributed_player_machine((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index));
-		if (audience == NONE) return FALSE;
+		if (audience == NONE) return NONE;
 	}
 	event = event_new(_coop_event_nav_point);
 	if (!event)
@@ -3326,11 +3328,12 @@ void network_coop_note_nav_point(
 	real vertical_offset)
 {
 	short index;
+	boolean retry;
 
 	if (!coop_host() && !coop_client() && !regional_unit_nav_point(kind))
 		return;
-	if (game_connection() == _game_connection_network_server)
-		send_nav_point(kind, nav_index, target, marker, vertical_offset);
+	retry = game_connection() == _game_connection_network_server &&
+		send_nav_point(kind, nav_index, target, marker, vertical_offset) != TRUE;
 	for (index = 0; index < host_hud_state.nav_point_count; index++)
 	{
 		if (host_hud_state.nav_points[index].kind == kind && host_hud_state.nav_points[index].target == target &&
@@ -3339,7 +3342,7 @@ void network_coop_note_nav_point(
 			break;
 		}
 	}
-	if (nav_index == NONE)
+	if (nav_index == NONE && (!retry || index == host_hud_state.nav_point_count))
 	{
 		if (index < host_hud_state.nav_point_count)
 			coop_remove_nav_point(index);
@@ -3362,6 +3365,11 @@ void network_coop_note_nav_point(
 	host_hud_state.nav_points[index].target = target;
 	host_hud_state.nav_points[index].marker = marker;
 	host_hud_state.nav_points[index].vertical_offset = vertical_offset;
+	/* Keep a failed removal under its existing key until queued. A newer
+	 * activation replaces it in place. Resume the bounded replay next tick
+	 * without resetting the cursor or broadcasting private markers. */
+	if (retry)
+		host_hud_state.nav_refresh_remaining = host_hud_state.nav_point_count;
 }
 
 /* Team activation affects the viewers present at that moment. Rebuild a
@@ -3443,16 +3451,24 @@ static void host_send_hud_state(
 		host_hud_state.nav_refresh_remaining = 0;
 	for (sent = 0; sent < NAV_POINT_REFRESHES_PER_TICK && host_hud_state.nav_refresh_remaining > 0; sent++)
 	{
+		short result = TRUE;
 		/* Keep the cursor across refreshes so a busy event queue cannot starve
 		the last squad. A removal may have shortened the retained array. */
 		if (host_hud_state.nav_refresh_next >= host_hud_state.nav_point_count)
 			host_hud_state.nav_refresh_next = 0;
 		index = host_hud_state.nav_refresh_next;
-		if (!host_nav_point_retired(index) &&
-			!send_nav_point(host_hud_state.nav_points[index].kind, host_hud_state.nav_points[index].nav_index,
-			host_hud_state.nav_points[index].target, host_hud_state.nav_points[index].marker,
-			host_hud_state.nav_points[index].vertical_offset))
+		if (host_hud_state.nav_points[index].nav_index == NONE || !host_nav_point_retired(index))
+			result = send_nav_point(host_hud_state.nav_points[index].kind, host_hud_state.nav_points[index].nav_index,
+				host_hud_state.nav_points[index].target, host_hud_state.nav_points[index].marker,
+				host_hud_state.nav_points[index].vertical_offset);
+		if (result == FALSE)
 			break;
+		/* An unmapped viewer stays cached for the next join or refresh. */
+		if (result == TRUE && host_hud_state.nav_points[index].nav_index == NONE)
+		{
+			coop_remove_nav_point(index);
+			continue;
+		}
 		host_hud_state.nav_refresh_next++;
 		host_hud_state.nav_refresh_remaining--;
 	}
@@ -3893,7 +3909,9 @@ void network_coop_reverted(
 		short kind = host_hud_state.nav_points[index].kind;
 		boolean unit = kind == _coop_nav_point_unit_flag || kind == _coop_nav_point_unit_object;
 		boolean object = kind == _coop_nav_point_team_object || kind == _coop_nav_point_unit_object;
-		if ((unit && !object_try_and_get_and_verify_type(host_hud_state.nav_points[index].target, _object_mask_unit)) ||
+		/* The new checkpoint epoch already cleared the guests' old markers. */
+		if (host_hud_state.nav_points[index].nav_index == NONE ||
+			(unit && !object_try_and_get_and_verify_type(host_hud_state.nav_points[index].target, _object_mask_unit)) ||
 			(object && !object_try_and_get_and_verify_type(host_hud_state.nav_points[index].marker, _object_mask_all)))
 			coop_remove_nav_point(index);
 		else

@@ -37,8 +37,8 @@ def generated(fault=None):
         cache = mutated(cache,
             '(HALO_PORT_MAXIMUM_NETWORK_PLAYERS + NUMBER_OF_SOLO_CAMPAIGN_TEAMS) * MAXIMUM_NUMBER_OF_NAV_POINTS', '16')
     elif fault == 'retry':
-        code = mutated(code, '\n\t\t\tbreak;\n\t\thost_hud_state.nav_refresh_next++;',
-                       '\n\t\t\t(void)0;\n\t\thost_hud_state.nav_refresh_next++;')
+        code = mutated(code, 'if (result == FALSE)\n\t\t\tbreak;',
+                       'if (result == FALSE)\n\t\t\t(void)0;')
     elif fault == 'budget':
         cache = mutated(cache, 'NAV_POINT_REFRESHES_PER_TICK = 8', 'NAV_POINT_REFRESHES_PER_TICK = 128')
     elif fault == 'lifetime-handle':
@@ -72,6 +72,7 @@ def generated(fault=None):
 
 @pytest.mark.parametrize('case', ['host', 'client', 'switch', 'respawn', 'unit', 'regional-object',
                                  'deactivate', 'stale', 'deleted', 'unchanged', 'capacity', 'legacy', 'restore',
+                                 'queue-reconnect', 'queue-coop', 'queue-regional', 'queue-replace', 'queue-revert',
                                  'squads-host', 'squads-client', 'replay', 'congested', 'shrinking', 'removed'])
 def test_coop_nav_points(case):
     status, output = run(build('coop_nav_points', generated()), case)
