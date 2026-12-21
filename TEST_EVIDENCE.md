@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 cb211e0337. Both executable names report cb211e03.
+Windows x64 401aac4e7b. Both executable names report 401aac4e.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `05edebff9cc7c1b8d59ba2d900b14f3141832c3be6200074b803d6924ca152ff` |
+| forerunner.exe and halo.exe | `336f1f604f2ecb747e55153dbc53bf182fef368b7751d6f281deb339420fd2f7` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,27 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Historical projectile poses (401aac4e7b)
+
+Private Windows Blood Gulch CTF, 24 local bots, Vulkan requested,
+640x480 at a 30 FPS cap, dummy audio. The first 19-second review
+ended before export. With a fresh capture and longer review, bots off,
+Alt+P opened 506 camera samples at 30 Hz, 170 actor snapshots and 505
+audio packets. Playback, End, Home and clicking Export take worked.
+Independent HREC decoding compared all 506 record 25 payloads, including
+44 nonempty samples. They matched byte for byte. Both processes exited
+normally, peak sampled desktop VRAM delta 333 MiB. Temporary files retired.
+
+- Capture SHA-256 9bc70f4fcb0fbb0c9995439919be683797895a4b7bbc54600b85d31209b9490f
+- Export SHA-256 65326b2f71e9f819bf87f2f1c7a2fa20c76f755448a759be53583b0b554cc7d0
+
+Native harness checks covered track typing, duplicates, legacy behavior
+and public filtering including a negative control. Spark discovery reported
+record 25. No pixel comparison, particle replay or online match claim.
+
 ## Dedicated team starts and mode rules (cb211e0337)
+
+Test binary SHA-256 was `05edebff9cc7c1b8d59ba2d900b14f3141832c3be6200074b803d6924ca152ff`.
 
 The installed Win64 server parsed seven Blood Gulch entries in private QA.
 Team King with forced team starts, TOML Infection with rotation overrides
