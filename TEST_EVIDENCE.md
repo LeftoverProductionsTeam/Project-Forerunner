@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 3dae230c56. Both executable names report 3dae230c.
+Windows x64 5315312ada. Both executable names report 5315312a.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `e8238de523f450c0494fec081c6bffa624ac51fdc45e98ac0a6890beb051455b` |
+| forerunner.exe and halo.exe | `f9782ccb27897b52609615801aaa22c6fcdb8977cb12fc34db4478be07caa85c` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,23 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Co-op AI events and region handoff (5315312ada)
+
+Two native harness cases failed before the fix and passed afterward.
+Event wrap now skips the last ID on the same unit and channel. A full
+client table can reuse released regional entries while retaining active
+controls. Packet sizes and actor limits are unchanged.
+
+Installed B30 co-op on loopback, Vulkan 640x480 at a 30 FPS cap, reached
+tick 840 on both peers. All 274 position samples per peer paired by tick,
+salted unit and definition across 53 units through tick 750. Positions
+changed on both peers for 33 units. Median, P95 and maximum separation
+were 0.00147, 0.03665 and 0.05379 world units. The two edge cases above
+were forced in the harness only. Public online acceptance remains separate.
+
 ## PC settings preservation (3dae230c56)
+
+Test binary SHA-256 was `e8238de523f450c0494fec081c6bffa624ac51fdc45e98ac0a6890beb051455b`.
 
 Private Windows server startup on 401aac4e7b consumed a pre-existing
 config.toml.new when migrating a valid configuration. Windows prevented
