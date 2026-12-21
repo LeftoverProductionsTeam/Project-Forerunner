@@ -1621,6 +1621,7 @@ static void distributed_host_send_regional_objects(void)
 			distributed_send_to_machine_reliably(machine, &message, _distributed_message_objects_synchronized, 0,
 				(word)sizeof(message.header));
 			objects_host_regional[machine].refresh = FALSE;
+			distributed_finish_client_ready(machine, TRUE);
 		}
 	}
 }
@@ -1640,8 +1641,9 @@ static short distributed_object_send_rank(
 /* a client has loaded the game: every object the host has, to it alone,
 and word that that is all of them; asked again, only the word (they are on
 their way ahead of it), unless it failed to make one since it last asked
-(again) */
-void network_objects_client_asked(
+(again). TRUE when the sync marker was sent inline. A deferred regional
+refresh publishes the baseline itself once the viewer acknowledges. */
+boolean network_objects_client_asked(
 	long machine_index,
 	boolean again)
 {
@@ -1653,7 +1655,7 @@ void network_objects_client_asked(
 	long *player_list;
 
 	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES)
-		return;
+		return FALSE;
 	distributed_checkpoint_to_machine(machine_index);
 	player_list = machine_get_player_list(machine_index);
 	/* (another machine in its place has other players) */
@@ -1682,13 +1684,13 @@ void network_objects_client_asked(
 	else
 	{
 		if (network_regional_independent_bsp_ready() && objects_host_regional[machine_index].refresh)
-			return;
+			return FALSE;
 		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
 			(word)sizeof(message.header));
-		return;
+		return TRUE;
 	}
 	if (network_regional_independent_bsp_ready())
-		return;
+		return FALSE;
 #ifdef HALO_GAME_BROWSER
 	/* (Delta Peer's object sync: every unit's vitals first) */
 	delta_host_vitals_pass(machine_index);
@@ -1725,6 +1727,7 @@ void network_objects_client_asked(
 	distributed_host_send_inventories_to_machine(machine_index, NULL, 0);
 	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_objects_synchronized, 0,
 		(word)sizeof(message.header));
+	return TRUE;
 }
 
 /* A checkpoint can restore a deleted object, or revive one under the same

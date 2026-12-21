@@ -162,7 +162,8 @@ def generated(fault=None):
                              'distributed_hit_report_matches_structure_bsp', 'distributed_handle_structure_bsp_ack',
                              'distributed_machine_replication_bsp_acknowledged', 'distributed_send_independent_structure_bsp',
                              'distributed_send_structure_bsp'))),
-        ('bsp_object_lifecycle.inc', '\n'.join(
+        ('bsp_object_lifecycle.inc', function(network, 'distributed_send_all_statistics') + '\n' +
+            function(network, 'distributed_finish_client_ready') + '\n' + '\n'.join(
             function(read('port/linux/game/network_objects.c'), name) for name in
             ('distributed_flush_regional_changes', 'distributed_host_send_regional_objects'))),
         ('bsp_sight.inc', structure(damage, 'distributed_sight_context') + '\n' +

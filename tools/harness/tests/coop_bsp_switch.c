@@ -66,7 +66,7 @@ struct structure_bsp {
     struct {long size;} cluster_data,sound_cluster_data;
 };
 struct data_iterator {long datum_index;int slot;};
-struct player_datum {long unit_index,cluster_index;short local_player_index,identifier;boolean quit_out_of_game;long dead_unit_index;};
+struct player_datum {long unit_index,cluster_index;short local_player_index,identifier;boolean quit_out_of_game;long dead_unit_index;long statistics;};
 struct object_datum {
     struct {long parent_object_index,first_child_object_index,next_object_index,first_cluster_reference_index;short type;
         real_point3d position,bounding_sphere_center;real bounding_sphere_radius;
@@ -881,11 +881,15 @@ static void network_coop_handle_device_states(void const *entries,short count)
 }
 
 enum {_distributed_message_structure_bsp=10, _distributed_to_clients, _distributed_to_clients_reliably, _distributed_to_host_reliably,
-      _distributed_message_object_changes, _distributed_message_objects_synchronized, _distributed_message_damage_events};
+      _distributed_message_object_changes, _distributed_message_objects_synchronized, _distributed_message_damage_events, _distributed_message_player_statistics};
 enum {_object_change_delete=1, _object_change_create=2, MAXIMUM_ENTRIES_PER_MESSAGE=4};
 #define RELIABLE_ENTRIES(type) 4
 struct distributed_object_change {long object_index; short change;};
 struct distributed_message_header {long game_time;};
+enum {MAXIMUM_STATISTICS_PER_MESSAGE=2};
+struct distributed_player_statistics {short player_index,pad;long statistics;};
+struct distributed_statistics_message {struct distributed_message_header header;struct distributed_player_statistics players[2];};
+static int join_state[2], join_score[2];
 struct distributed_object_change_message
 {
     struct distributed_message_header header;
@@ -1001,6 +1005,14 @@ static void distributed_send_to_machine_reliably(long machine,void const *messag
         checked_kill_packets++;
         return;
     }
+    if (type==_distributed_message_player_statistics)
+    {
+        struct distributed_statistics_message const *batch=message;
+        CHECK((machine==7||machine==8)&&checked_sync[machine-7]&&count==2,
+              "scoreboard overtook object synchronization");
+        join_score[machine-7]=batch->players[0].statistics;
+        return;
+    }
     if (type==_distributed_message_objects_synchronized)
     {
         CHECK(checked_inventories[machine-7]>0,"completion preceded inventory");
@@ -1047,6 +1059,18 @@ static struct unit_datum const *regional_fixture_unit(long index)
     return index==regional_test_carrier?&objects[slot(index)]:NULL;
 }
 #define unit_try_and_get regional_fixture_unit
+static void join_part(long machine,int part)
+{
+    CHECK((machine==7||machine==8)&&checked_sync[machine-7],"match state before object synchronization");
+    CHECK(!(join_state[machine-7]&part),"duplicate join state");
+    join_state[machine-7]|=part;
+}
+static void distributed_tell_aim_assist(long machine){join_part(machine,1);}
+static void network_shield_effects_send(long machine){join_part(machine,2);}
+static void network_riding_map_send(long machine){join_part(machine,4);}
+static void distributed_send_game_state(long machine){join_part(machine,8);}
+static void network_coop_objective_ready(long machine){join_part(machine,16);}
+static void coop_enemies_firefight_send_status(long machine){join_part(machine,32);}
 #include "bsp_object_lifecycle.inc"
 #undef unit_try_and_get
 #include "bsp_damage_delivery.inc"
@@ -1274,7 +1298,7 @@ static void setup(short old,short destination)
         leaves[i].cluster_index=2+i;
         structures[i].leaves=(struct tag_block){1,&leaves[i]};
         structures[i].collision_bsp=(struct tag_block){1,&collisions[i]};
-        people[i]=(struct player_datum){units[i],8+i,i?NONE:0,0,FALSE,NONE};
+        people[i]=(struct player_datum){units[i],8+i,i?NONE:0,0,FALSE,NONE,0};
     }
     for(int i=0;i<4;i++)
     {
@@ -3331,6 +3355,7 @@ int main(int argc,char **argv)
         distributed_machine_sent_bsp[8]=bsp_player_regions[1]=destination;
         objects_host_machines[7].time=objects_host_machines[8].time=1;
         objects_host_regional[7].refresh=objects_host_regional[8].refresh=TRUE;
+        people[0].statistics=42;
         regional_test_root=objects_host_told[0]=units[2];
         regional_test_other_root=objects_host_told[1]=units[3];
         regional_test_root_bsp=old;
@@ -3348,11 +3373,16 @@ int main(int argc,char **argv)
               checked_sync[0]==1&&!checked_change_count[1]&&!checked_sync[1],
               "wrong initial region or object replication before acknowledgment");
 
+        CHECK(join_state[0]==63&&join_score[0]==42&&!join_state[1]&&!join_score[1],
+              "stale BSP acknowledgment released the wrong match baseline");
+        people[0].statistics=43;
         ack.handoff=41;
         distributed_handle_structure_bsp_ack(8,&ack);
         distributed_host_send_regional_objects();
         CHECK(checked_change_count[1]==1&&checked_changes[1][0].object_index==units[3]&&checked_sync[1]==1,
               "late client did not receive its regional snapshot after acknowledgment");
+        CHECK(join_state[1]==63&&join_score[1]==43&&join_score[0]==42,
+              "delayed guest lost current match state or replayed it to the first guest");
         distributed_machine_sent_bsp[7]=bsp_player_regions[0]=destination;
         distributed_machine_bsp_ack[7]=FALSE;
         distributed_host_send_regional_objects();

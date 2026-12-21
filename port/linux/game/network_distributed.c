@@ -6211,7 +6211,8 @@ static void distributed_send_statistics(
 }
 
 /* every player's statistics, to a machine that has loaded (the others', and
-what was last sent them, as they are) */
+what was last sent them, as they are). Only this initial baseline uses
+ * the ordered stream, so it cannot overtake the synchronization marker. */
 static void distributed_send_all_statistics(
 	long machine_index)
 {
@@ -6232,14 +6233,14 @@ static void distributed_send_all_statistics(
 		count++;
 		if (count == limit)
 		{
-			distributed_send_to_machine(machine_index, &message, _distributed_message_player_statistics, count,
+			distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_player_statistics, count,
 				(word)(sizeof(message.header) + count * sizeof(struct distributed_player_statistics)));
 			count = 0;
 		}
 	}
 	if (count)
 	{
-		distributed_send_to_machine(machine_index, &message, _distributed_message_player_statistics, count,
+		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_player_statistics, count,
 			(word)(sizeof(message.header) + count * sizeof(struct distributed_player_statistics)));
 	}
 }
@@ -6283,6 +6284,23 @@ static void distributed_send_game_state(
 	distributed_game_state_time = game_time_get();
 	distributed_send(&message, _distributed_message_game_state, 0, (word)(sizeof(message.header) + size),
 		_distributed_to_clients_reliably);
+}
+
+/* Object-dependent state is ignored by clients until the stream's
+ * synchronized marker. Regional snapshots wait for a BSP acknowledgment,
+ * sometimes across many ticks. Publish the current state behind the marker. */
+void distributed_finish_client_ready(long machine_index, boolean loaded)
+{
+	distributed_tell_aim_assist(machine_index);
+	network_shield_effects_send(machine_index);
+	network_riding_map_send(machine_index);
+	if (loaded)
+	{
+		distributed_send_all_statistics(machine_index);
+		distributed_send_game_state(machine_index);
+		network_coop_objective_ready(machine_index);
+		coop_enemies_firefight_send_status(machine_index);
+	}
 }
 
 /* (host_evidence.h counts every machine there may be) */
@@ -9111,22 +9129,8 @@ static void distributed_handle_message(
 			distributed_send_structure_bsp(machine_index);
 		/* (its count 1: the client asks again, having failed to make one of
 		the host's objects) */
-		network_objects_client_asked(machine_index, header.count != 0);
-		/* (and the host's policy on aiming assist, and its shield effects:
-		network_shield_effects.c) */
-		distributed_tell_aim_assist(machine_index);
-		network_shield_effects_send(machine_index);
-		network_riding_map_send(machine_index);
-		/* (a machine new at its index, which may have joined the game in
-		progress: every player's statistics and the game type's state, after
-		the objects it names) */
-		if (loaded)
-		{
-			distributed_send_all_statistics(machine_index);
-			distributed_send_game_state(machine_index);
-			network_coop_objective_ready(machine_index);
-			coop_enemies_firefight_send_status(machine_index);
-		}
+		if (network_objects_client_asked(machine_index, header.count != 0))
+			distributed_finish_client_ready(machine_index, loaded);
 		break;
 	}
 	case _distributed_message_damage_events:
