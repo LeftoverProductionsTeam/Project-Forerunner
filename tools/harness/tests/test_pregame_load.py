@@ -15,13 +15,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, ROOT, build, enum_with, function, mutated, read, run  # noqa: E402
 
 MANAGER = 'source/networking/network_server_manager.c'
-CASES = ['state-reset', 'coop-chapter-check', 'ordinary-download', 'coop-round-rules', 'late-joiner-reports', 'late-joiner-silent', 'timeout-off', 'timeout-setting',
+CASES = ['state-reset', 'coop-chapter-check', 'ordinary-download', 'coop-round-rules', 'coop-no-playlist', 'coop-restart', 'late-joiner-reports', 'late-joiner-silent', 'timeout-off', 'timeout-setting',
          'countdown-not-over', 'host-never-dropped']
 FUNCTIONS = (
     'network_game_server_client_machine_is_joined_to_game', 'network_game_server_machine_has_players',
     'network_game_server_machine_player_count', 'network_game_server_late_join_wait_milliseconds',
     'network_game_server_start_late_joiner', 'network_game_server_late_joiner_loaded',
     'network_game_server_cooperative_round', 'network_game_server_reset_to_pregame',
+    'network_game_server_end_round', 'network_game_server_port_cooperative_won',
     'network_game_server_client_machine_is_precached',
     'network_game_server_have_all_machines_have_precached', 'network_game_server_pregame_load_timeout_milliseconds',
     'network_game_server_pregame_load_timeout')
@@ -65,6 +66,8 @@ def generated(control=None):
     ])
     structures = '\n'.join(re.search(r'^struct ' + name + r'\s*\{[^}]+\};', source, re.M).group(0)
                            for name in STRUCTURES)
+    structures += '\n' + re.search(r'^struct message_server_game_over\s*\{[^}]+\};',
+                                  read('source/networking/network_messages.h'), re.M).group(0)
     return (('config.inc', ''), ('enums.inc', enums), ('structures.inc', structures),
             ('under_test.inc', '\n'.join(statics) + '\n' + code))
 

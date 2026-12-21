@@ -6026,24 +6026,13 @@ void network_game_server_port_cooperative_won(
 	network_game_server_reset_to_pregame(server);
 }
 
-/* port: reapply the co-op settings after a won round, since the playlist
-the next round is set up from (network_game_server_setup_game_from_playlist)
-has a multiplayer gametype and map */
-static void network_game_server_cooperative_round(
-	struct network_game_server *server,
-	short friendly_fire)
+/* A campaign already owns its variant, admission limits, difficulty and
+ * team rules. Advancing a chapter needs no multiplayer playlist stage. */
+static boolean network_game_server_cooperative_round(
+	struct network_game_server *server)
 {
-	struct game_variant variant;
-
 	if (!network_game_server_cooperative_next_map[0])
-		return;
-	csmemset(&variant, 0, sizeof(variant));
-	ustrncpy(variant.human_readable_game_description, L"Co-op",
-		NUMBEROF(variant.human_readable_game_description) - 1);
-	csmemcpy(&server->game.variant, &variant, sizeof(server->game.variant));
-	network_game_server_variant_options(&server->game.variant, &server->game.variant_options);
-	/* (Server Setup's FRIENDLY FIRE, for every level of the game) */
-	server->game.variant_options.friendly_fire = friendly_fire;
+		return FALSE;
 	csstrncpy(server->game.map.name, network_game_server_cooperative_next_map, sizeof(server->game.map.name) - 1);
 	server->game.map.name[sizeof(server->game.map.name) - 1] = 0;
 	/* port: by its own name, and its version (port/linux/game/map_share.c) */
@@ -6052,6 +6041,8 @@ static void network_game_server_cooperative_round(
 	main_set_multiplayer_map_name(server->game.map.name);
 	server->game.maximum_teams = 1;
 	network_game_server_cooperative_next_map[0] = 0;
+	network_game_server_open_game(server);
+	return TRUE;
 }
 
 void network_game_server_port_set_cooperative(
@@ -7084,8 +7075,6 @@ boolean network_game_server_reset_to_pregame(
 		if (message)
 		{
 			boolean sent = TRUE;
-			/* The playlist replaces the variant options before co-op is reapplied. */
-			short friendly_fire = server->game.variant_options.friendly_fire;
 
 			for (i = 0; i < MAXIMUM_NETWORK_MACHINE_COUNT; i++)
 			{
@@ -7154,9 +7143,9 @@ boolean network_game_server_reset_to_pregame(
 			}
 
 			network_game_reset_for_next_round(&server->game, FALSE);
-			if (network_game_server_setup_game_from_playlist(server))
+			if (network_game_server_cooperative_round(server) ||
+				network_game_server_setup_game_from_playlist(server))
 			{
-				network_game_server_cooperative_round(server, friendly_fire);
 				/* the settings record goes out in pieces */
 				/* (the pregame whatever a machine missed: the machines are in it,
 				and the pregame's flush sends the settings again) */

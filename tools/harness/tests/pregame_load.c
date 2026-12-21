@@ -53,7 +53,7 @@ struct network_game
 	struct game_variant variant;
 	struct game_variant_options variant_options;
 	struct { char name[32]; long version; } map;
-	short maximum_teams;
+	short maximum_teams, minimum_players, maximum_players, difficulty, cooperative_flags;
 	long number_of_games_played;
 };
 struct countdown_timer { long time_remaining; unsigned long last_update_time; };
@@ -93,6 +93,8 @@ static long timeout_setting = 90;
 static unsigned long settings_changes = 1;
 static char server_map[64] = "putput";
 static struct network_message last_message;
+static long completion = -1;
+static int game_over_broadcasts;
 static int budget_resets[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static int dropped[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static char drop_line[256];
@@ -126,8 +128,11 @@ static void network_event(const char *format, ...)
 static void error(int level, const char *format, ...) { (void)level; (void)format; }
 static void *create_network_game_message(short type, void *data, long size)
 {
-	(void)data;
-	(void)size;
+	if (type == _message_server_game_over)
+	{
+		CHECK(size == sizeof(struct message_server_game_over), "wrong completion message size");
+		completion = ((struct message_server_game_over *)data)->campaign_completion;
+	}
 	last_message.type = type;
 	return &last_message;
 }
@@ -151,8 +156,11 @@ static boolean network_game_server_send_message_to_client_machine(struct network
 }
 static boolean network_game_server_send_message_to_all_machines(struct network_game_server *server, void *message)
 {
-	(void)server;
-	(void)message;
+	if (((struct network_message *)message)->type == _message_server_game_over)
+	{
+		CHECK(server->state == _network_game_server_state_postgame, "wrong game over order");
+		game_over_broadcasts++;
+	}
 	return TRUE;
 }
 static boolean network_game_server_send_game_settings_to_client_machine(struct network_game_server *server,
@@ -206,16 +214,21 @@ static void network_game_reset_for_next_round(struct network_game *game, boolean
 	(void)game;
 	(void)client;
 }
+static int playlist_calls, missing_playlist, opened;
+static void network_game_server_open_game(struct network_game_server *game_server)
+{
+	(void)game_server;
+	opened++;
+}
 static boolean network_game_server_setup_game_from_playlist(struct network_game_server *server)
 {
+	playlist_calls++;
+	if (missing_playlist) return FALSE;
+	server->game.maximum_players = 128;
+	server->game.minimum_players = 2;
 	server->game.variant_options.friendly_fire = 1;
 	strcpy(server->game.map.name, "putput");
 	return TRUE;
-}
-static void network_game_server_variant_options(struct game_variant const *variant, struct game_variant_options *options)
-{
-	(void)variant;
-	options->friendly_fire = 1;
 }
 static void map_share_level_name_choose(char *name, size_t size) { (void)name; (void)size; }
 static long cache_files_map_version(char const *name) { return strcmp(name, "a30") == 0 ? 7 : 0; }
@@ -268,11 +281,12 @@ static boolean map_share_machine_needs_map(short machine_index)
 	return machine_index == downloading || mcc_admission_host_needs_map(machine_index);
 }
 
+static struct network_game_server server;
+static struct network_game_server *global_network_game_server_get(void) { return &server; }
 #include "under_test.inc"
 
 /* ---------- the session */
 
-static struct network_game_server server;
 static struct network_connection connections[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 
 static void add_machine(short index, boolean with_player)
@@ -296,7 +310,7 @@ static void add_machine(short index, boolean with_player)
 
 /* the game the machines played: #0 the host's own (no player, as a dedicated
 server's), #1 and #2 there from the start, #3 joined it in progress */
-static void play_a_game_with_a_late_joiner(void)
+static void play_a_game_with_a_late_joiner(boolean campaign, boolean restart)
 {
 	struct network_game_server_client_machine *late = &server.client_machines[3];
 
@@ -323,11 +337,26 @@ static void play_a_game_with_a_late_joiner(void)
 	late->flags |= FLAG(_network_client_machine_precached_bit);
 	/* the game ends; its carnage report; the next game's lobby */
 	now_milliseconds += 8 * 60 * 1000;
-	server.state = _network_game_server_state_postgame;
+	strcpy(server.game.map.name, "a10");
+	server.game.minimum_players = 1;
+	server.game.maximum_players = 6;
+	server.game.difficulty = 3;
+	server.game.cooperative_flags = 1;
 	server.queued_player_valid = TRUE;
 	server.waiting_player_count = 2;
 	now_milliseconds += 20 * 1000;
-	CHECK(network_game_server_reset_to_pregame(&server), "the server did not go back to the pregame");
+	if (campaign)
+	{
+		network_game_server_port_cooperative_won(restart ? NULL : "a30", restart ? 0 : 123);
+		CHECK(game_over_broadcasts == 1 && completion == (restart ? 0 : 123), "wrong completion broadcast");
+		for (int index = 1; index <= 3; index++)
+			CHECK(connections[index].switches_sent == 1, "missing co-op lobby switch for machine %d", index);
+	}
+	else
+	{
+		server.state = _network_game_server_state_postgame;
+		CHECK(network_game_server_reset_to_pregame(&server), "the server did not go back to the pregame");
+	}
 	CHECK(server.state == _network_game_server_state_pregame, "the server is not in the pregame");
 	CHECK(!server.queued_player_valid && !server.waiting_player_count,
 		"the previous game's player requests survived the pregame reset");
@@ -361,13 +390,20 @@ int main(int argc, char **argv)
 {
 	const char *case_name = argc > 1 ? argv[1] : "";
 
-	if (!strcmp(case_name, "coop-round-rules"))
-		strcpy(network_game_server_cooperative_next_map, "a30");
-	play_a_game_with_a_late_joiner();
+	boolean restart = !strcmp(case_name, "coop-restart");
+	boolean campaign = restart || !strcmp(case_name, "coop-round-rules") || !strcmp(case_name, "coop-no-playlist");
 
-	CASE("coop-round-rules")
+	missing_playlist = !strcmp(case_name, "coop-no-playlist");
+	play_a_game_with_a_late_joiner(campaign, restart);
+
+	if (campaign)
 	{
-		CHECK(strcmp(server.game.map.name, "a30") == 0 && server.game.map.version == 7,
+		CHECK(server.game.maximum_players == 6 && server.game.minimum_players == 1,
+			"campaign inherited the playlist admission limits");
+		CHECK(server.game.cooperative_flags == 1 && server.game.difficulty == 3,
+			"campaign lost the host options");
+		CHECK(!playlist_calls && opened == 1, "campaign did not reopen directly");
+		CHECK(strcmp(server.game.map.name, restart ? "a10" : "a30") == 0 && server.game.map.version == (restart ? 0 : 7),
 			"next campaign lobby did not select the next map");
 		CHECK(server.game.variant_options.friendly_fire == 0,
 			"the temporary playlist overwrote the host's co-op rule");
@@ -378,6 +414,7 @@ int main(int argc, char **argv)
 
 	CASE("state-reset")
 	{
+		CHECK(playlist_calls == 1 && !strcmp(server.game.map.name, "putput"), "ordinary playlist bypassed");
 		/* the late joiner's state is the others' */
 		for (int index = 1; index <= 3; index++)
 		{
