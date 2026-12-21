@@ -13,6 +13,9 @@ def generated(fault=None):
     held = re.search(r'CONTROL_HELD_TICKS = [^,\n]+', source).group(0)
     drive = function(source, 'actor_unit_valid') + '\n' + function(source, 'client_actor_release') + '\n' + \
         function(source, 'network_actors_drive')
+    drive += '\n' + '\n'.join(function(source, name) for name in (
+        'next_event_number', 'host_actor_for', 'client_actor_for', 'note_action',
+        'network_actors_note_speech', 'network_actors_note_user_animation', 'network_actors_client_bsp_changed'))
     if fault == 'vehicles-skipped':
         # (as before: a vehicle neither marked nor driven)
         drive = mutated(drive, '\t\tif (!actor->driven)\n',
@@ -32,11 +35,13 @@ def generated(fault=None):
         # (out of the map, flown by itself from wherever it last was)
         drive = mutated(drive, 'if (vehicle && TEST_FLAG(object_get(actor->unit_index)->object.flags, '
                         '_object_outside_of_map_bit))', 'if (FALSE)')
-    return (('client_actor.inc', 'enum { ' + held + ' };\n' + structure(source, 'client_actor')),
+    repeat = re.search(r'IMPULSE_REPEAT_TICKS = [^,\n]+', source).group(0)
+    return (('client_actor.inc', 'enum { ' + held + ', ' + repeat + ' };\n' +
+             structure(source, 'host_actor') + '\n' + structure(source, 'client_actor')),
             ('drive.inc', drive))
 
 
-@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves'])
+@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'handoff-capacity', 'event-wrap'])
 def test_case(case):
     status, output = run(build('coop_actor_vehicles', generated()), case)
     assert status == 0, output

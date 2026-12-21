@@ -59,7 +59,15 @@ static void unit_start_animation_impulse(long unit, short impulse, real_vector2d
 static void speech_play(long unit, long sound) {}
 static void unit_port_play_user_animation(long unit, long graph, short animation, boolean interpolate, long flags) {}
 
+typedef unsigned short word;
+#define csmemset memset
+#define _game_connection_network_server 1
+#define game_connection() _game_connection_network_server
+#define network_coop_active() FALSE
 #include "client_actor.inc"
+static struct host_actor host_actors[MAXIMUM_NETWORK_ACTORS];
+static short host_actor_count;
+static byte host_event_number;
 static struct client_actor client_actors[MAXIMUM_NETWORK_ACTORS];
 static short client_actor_count;
 #include "drive.inc"
@@ -106,6 +114,55 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
+	CASE("event-wrap")
+	{
+		struct host_actor *actor = host_actor_for(BIPED);
+		byte previous;
+		int i;
+		reset();
+		note_action(BIPED, _actor_action_melee, NULL);
+		previous = actor->impulse_number;
+		for (i = 0; i < 254; i++) network_actors_note_speech(DRIVER, i);
+		note_action(BIPED, _actor_action_leap, NULL);
+		CHECK(actor->impulse_number && actor->impulse_number != previous, "leap mistaken for old melee");
+		network_actors_note_speech(BIPED, 3);
+		previous = actor->speech_number;
+		for (i = 0; i < 254; i++) note_action(DRIVER, _actor_action_melee, NULL);
+		network_actors_note_speech(BIPED, 4);
+		CHECK(actor->speech_number && actor->speech_number != previous, "new dialogue suppressed");
+		network_actors_note_user_animation(BIPED, 5, 6, FALSE);
+		previous = actor->user_animation_number;
+		for (i = 0; i < 254; i++) network_actors_note_speech(DRIVER, i);
+		network_actors_note_user_animation(BIPED, 5, 7, TRUE);
+		CHECK(actor->user_animation_number && actor->user_animation_number != previous, "new animation suppressed");
+		return 0;
+	}
+	CASE("handoff-capacity")
+	{
+		struct client_actor *actor;
+		int i;
+		reset();
+		received(VEHICLE, 0.75f);
+		received(BIPED, 0.5f)->played_speech_number = 27;
+		network_actors_drive();
+		for (i = 2; i < MAXIMUM_NETWORK_ACTORS; i++) received(100 + i, 0.25f);
+		CHECK(!client_actor_for(DRIVER), "displaced active control at capacity");
+		network_actors_client_bsp_changed();
+		CHECK(!units[VEHICLE].unit.possessed, "source vehicle still possessed");
+		actor = client_actor_for(BIPED);
+		CHECK(actor && actor->played_speech_number == 27, "lost persistent unit history");
+		actor->control_invalidated = FALSE;
+		for (i = 1; i < MAXIMUM_NETWORK_ACTORS; ++i)
+		{
+			actor = client_actor_for(200 + i);
+			CHECK(actor && actor->unit_index == 200 + i && !actor->driven && !actor->control_invalidated &&
+				!actor->played_speech_number && actor->speech_sound == NONE && actor->impulse == NONE &&
+				actor->user_animation_graph == NONE, "destination slot %d lost or inherited a control", i);
+		}
+		CHECK(!client_actor_for(DRIVER) && client_actor_count == MAXIMUM_NETWORK_ACTORS &&
+			client_actor_for(BIPED)->played_speech_number == 27, "replaced destination control");
+		return 0;
+	}
 	CASE("vehicle")
 	{
 		/* a recording's vehicle: actively controlled, possessed, kept

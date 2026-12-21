@@ -273,13 +273,17 @@ static void angles_unpack(
 	vector->k = (real)sin(pitch);
 }
 
-/* host: the next event's number (never 0, which a client's new entry has
-as played) */
+/* Zero means unplayed. The shared byte can also wrap back to this
+ * unit's previous event while other units act. Guests compare each
+ * channel for equality, so skip that number too, including on old peers. */
 static byte next_event_number(
-	void)
+	byte previous)
 {
-	if (++host_event_number == 0)
-		host_event_number = 1;
+	do
+	{
+		if (++host_event_number == 0)
+			host_event_number = 1;
+	} while (host_event_number == previous);
 	return host_event_number;
 }
 
@@ -314,14 +318,25 @@ static struct client_actor *client_actor_for(
 		if (client_actors[index].unit_index == unit_index)
 			return &client_actors[index];
 	}
-	if (client_actor_count >= MAXIMUM_NETWORK_ACTORS)
-		return NULL;
-	csmemset(&client_actors[client_actor_count], 0, sizeof(client_actors[0]));
-	client_actors[client_actor_count].unit_index = unit_index;
-	client_actors[client_actor_count].impulse = NONE;
-	client_actors[client_actor_count].speech_sound = NONE;
-	client_actors[client_actor_count].user_animation_graph = NONE;
-	return &client_actors[client_actor_count++];
+	if (client_actor_count < MAXIMUM_NETWORK_ACTORS)
+		index = client_actor_count++;
+	else
+	{
+		/* A region switch releases source controls immediately but keeps
+		 * their event history for returning units. Reclaim only released
+		 * entries under pressure, after checking the full salted handle. */
+		for (index = 0; index < client_actor_count; ++index)
+			if (client_actors[index].control_invalidated && !client_actors[index].driven)
+				break;
+		if (index == client_actor_count)
+			return NULL;
+	}
+	csmemset(&client_actors[index], 0, sizeof(client_actors[0]));
+	client_actors[index].unit_index = unit_index;
+	client_actors[index].impulse = NONE;
+	client_actors[index].speech_sound = NONE;
+	client_actors[index].user_animation_graph = NONE;
+	return &client_actors[index];
 }
 
 /* whether the unit exists, is alive, and isn't a player's */
@@ -777,7 +792,7 @@ static void note_action(
 		return;
 	actor->impulse = action;
 	actor->impulse_sends = IMPULSE_REPEAT_TICKS;
-	actor->impulse_number = next_event_number();
+	actor->impulse_number = next_event_number(actor->impulse_number);
 	actor->impulse_aligned = alignment_vector != NULL;
 	if (alignment_vector)
 		actor->impulse_alignment = *alignment_vector;
@@ -823,7 +838,7 @@ void network_actors_note_speech(
 		return;
 	actor->speech_sound = sound_definition_index;
 	actor->speech_sends = IMPULSE_REPEAT_TICKS;
-	actor->speech_number = next_event_number();
+	actor->speech_number = next_event_number(actor->speech_number);
 }
 
 /* host: unit_start_user_animation calls this when an AI unit starts a
@@ -845,7 +860,7 @@ void network_actors_note_user_animation(
 	actor->user_animation = animation_index;
 	actor->user_animation_interpolate = interpolate;
 	actor->user_animation_sends = IMPULSE_REPEAT_TICKS;
-	actor->user_animation_number = next_event_number();
+	actor->user_animation_number = next_event_number(actor->user_animation_number);
 }
 
 /* host: the damage of the AI units taking some, to every client (and once
