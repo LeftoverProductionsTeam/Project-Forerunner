@@ -607,6 +607,7 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "player_view_setting", "network.record_player_view");
 	server_json_string(&json, "scope", "Personal HREC only, local operator 0. Host Machinima camera by default. Optional rendered player view in solo campaign, on hosts and clients. Never public.");
 	server_json_string(&json, "solo_campaign", "Record My Games with Player View or detached Machinima. A checkpoint rewind or BSP change starts a separate take. Review in the same mission and BSP.");
+	server_json_string(&json, "private_segments", "Private host, guest and solo recordings split automatically at Camera Review limits. Open each HREC separately on the matching map. Server archives are unchanged.");
 	server_json_string(&json, "format", "HREC v2 little-endian");
 	server_json_string(&json, "recovery", "Solo Camera Review can read complete blocks of interrupted private takes. Recovered playback is read-only and does not finalize an HREC for import.");
 	server_json_integer(&json, "pose_record", 20);

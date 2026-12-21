@@ -272,6 +272,8 @@ enum
 	/* records gathered before a block is written, and how long at most */
 	RECORDING_BLOCK_BYTES = 192 * 1024,
 	RECORDING_BUFFER_BYTES = 256 * 1024,
+	REVIEW_MAX_FRAMES = 216000,
+	REVIEW_MAX_FILE_BYTES = 128 * 1024 * 1024,
 	RECORDING_BLOCK_TICKS = 10 * TICKS_PER_SECOND,
 	/* the tags numbered, at most, and their names' length */
 	RECORDING_MAXIMUM_TAGS = 512,
@@ -315,8 +317,9 @@ static struct
 	boolean own;
 	boolean client;
 	boolean solo;
+	boolean continuation;
 	short solo_bsp;
-	unsigned long solo_bytes, solo_frames;
+	unsigned long private_bytes, private_frames;
 	long camera_tick, actor_tick;
 	short actor_bsp;
 	boolean camera_open;
@@ -469,6 +472,9 @@ static void recording_write_block(
 {
 	if (!recording.file || !length)
 		return;
+	/* The reader budgets decoded bytes, including the separate walls
+	 * block. Count raw payload plus framing even when compression wins. */
+	if (recording.own) recording.private_bytes += length + 9;
 	if (!block_write(recording.file, records, length))
 	{
 		error(_error_log, "recording: could not write to the recording (a full disk?); it ends");
@@ -696,7 +702,6 @@ static void recording_flush(
 	void)
 {
 	recording.flushed_time = game_time_get();
-	if (recording.solo) recording.solo_bytes += recording.length + 9;
 	recording_write_block(recording.buffer, recording.length);
 	public_add(recording.buffer, recording.length);
 	recording.length = 0;
@@ -1447,6 +1452,8 @@ static void recording_start(
 	short character;
 
 	recording.started = TRUE;
+	recording.continuation = FALSE;
+	recording.private_bytes = recording.private_frames = 0;
 	recording.started_time = game_time_get();
 	recording.last_tick = game_time_get();
 	recording.camera_tick = recording.actor_tick = NONE;
@@ -1618,7 +1625,8 @@ static void recording_end(
 			fclose(recording.file);
 		/* (a player's own that ended within its first second: a client's
 		game beginning anew as it loads, not a game to watch) */
-		if (recording.file && recording.own && recording.last_tick - recording.started_time < TICKS_PER_SECOND)
+		if (recording.file && recording.own && !recording.continuation &&
+			recording.last_tick - recording.started_time < TICKS_PER_SECOND)
 		{
 			DeleteFileA(recording.name);
 			error(_error_silent, "recording: %s ended at once; not kept", recording.name);
@@ -1732,6 +1740,34 @@ void network_recording_new_game(
 	recording_end();
 }
 
+/* Reserve a camera/audio block and the closing block, plus a complete
+ * object refresh and tag dictionary for a network tick. Split only on
+ * tick boundaries, so the new film starts with fresh player and tag IDs. */
+static boolean recording_segment_full(void)
+{
+	unsigned long reserve = 2 * RECORDING_BUFFER_BYTES;
+	if (!recording.solo)
+		reserve += RECORDING_MAXIMUM_OBJECTS * (RECORDING_OBJECT_BYTES + 4UL) +
+			RECORDING_MAXIMUM_TAGS * (RECORDING_TAG_NAME_SIZE + 8UL);
+	return recording.private_frames >= REVIEW_MAX_FRAMES ||
+		recording.private_bytes + recording.length + reserve >= REVIEW_MAX_FILE_BYTES;
+}
+
+static void recording_continue_private_game(void)
+{
+	boolean client = recording.client;
+	boolean noted = recording.noted;
+
+	if (!recording.own || recording.solo || !recording.file || !recording_segment_full())
+		return;
+	recording_end();
+	recording.own = TRUE;
+	recording.client = client;
+	recording_start(NULL);
+	recording.noted = noted;
+	recording.continuation = TRUE;
+}
+
 /* each tick of a network game, the host's (host TRUE) or a client's: the
 recording started if it is wanted (a host's admins' recording,
 network.record_games, before a player's own, network.record_my_games), and
@@ -1769,6 +1805,7 @@ static void recording_tick(
 		return;
 	if (recording.client == host)
 		return;
+	recording_continue_private_game();
 	if (!recording.file)
 		return;
 	recording.last_tick = game_time_get();
@@ -1894,8 +1931,6 @@ static void recording_tick(
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB) && !defined(HALO_SERVER)
 enum
 {
-	REVIEW_MAX_FRAMES = 216000,
-	REVIEW_MAX_FILE_BYTES = 128 * 1024 * 1024,
 	REVIEW_MAX_BLOCK_BYTES = RECORDING_MAXIMUM_WALL_BYTES + 5
 };
 
@@ -3136,11 +3171,8 @@ static void recording_solo_frame(void)
 	bsp = global_structure_bsp_index_get();
 	if (!VALID_INDEX(bsp, scenario->structure_bsp_references.count)) return;
 	now = game_time_get();
-	/* Keep every chapter segment within the existing reader budget.
-	 * Include room for one complete actor/audio frame and closing block. */
 	if (recording.solo && (recording.solo_bsp != bsp || now < recording.last_tick ||
-		recording.solo_frames >= REVIEW_MAX_FRAMES ||
-		recording.solo_bytes + recording.length + 2 * RECORDING_BUFFER_BYTES >= REVIEW_MAX_FILE_BYTES))
+		recording_segment_full()))
 		recording_end();
 	if (recording.failed) return;
 	if (!recording.started)
@@ -3149,7 +3181,6 @@ static void recording_solo_frame(void)
 		if (!map || !*map) return;
 		recording.solo = recording.own = TRUE;
 		recording.solo_bsp = bsp;
-		recording.solo_bytes = recording.solo_frames = 0;
 		recording_start(map);
 	}
 	if (!recording.file || now <= recording.last_tick) return;
@@ -3226,7 +3257,7 @@ void network_recording_camera_frame(short local_player_index, struct render_came
 #endif
 	recording.camera_tick = recording.last_tick;
 	recording.camera_open = active;
-	if (active && recording.solo) recording.solo_frames++;
+	if (active) recording.private_frames++;
 	at = put_u32(at, (unsigned long)recording.camera_tick);
 	if (active)
 	{

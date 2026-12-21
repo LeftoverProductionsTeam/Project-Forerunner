@@ -33,8 +33,8 @@ static struct {
     double frame;
 } review;
 #define RECORDING_BUFFER_BYTES 128
-static struct { int started, failed, own, solo, solo_bsp; long last_tick, flushed_time;
-    unsigned long solo_bytes, solo_frames; FILE *public_file, *file; char name[128]; byte buffer[RECORDING_BUFFER_BYTES]; unsigned long length; } recording;
+static struct { int started, failed, own, client, noted, continuation, solo, solo_bsp; long last_tick, flushed_time;
+    unsigned long private_bytes, private_frames; FILE *public_file, *file; char name[128]; byte buffer[RECORDING_BUFFER_BYTES]; unsigned long length; } recording;
 static unsigned long flushed;
 static void recording_flush(void) { flushed = recording.length; recording.length = 0; }
 static int flush_failed, closes, stopped, errors;
@@ -193,6 +193,9 @@ static int campaign_clock, campaign_region, campaign_network, campaign_own, camp
 static int starts, ends;
 #define RECORDING_BLOCK_TICKS 300
 #define REVIEW_MAX_FRAMES 216000
+#define RECORDING_MAXIMUM_OBJECTS 8
+#define RECORDING_OBJECT_BYTES 32
+#define RECORDING_TAG_NAME_SIZE 96
 static int config_boolean(char const *key) {return !strcmp(key,"network.record_my_games")?campaign_own:campaign_view;}
 static int global_structure_bsp_index_get(void) {return campaign_region;}
 static int game_time_get(void) {return campaign_clock;}
@@ -203,12 +206,14 @@ static char const *main_get_map_name(void) {return "levels\\a30\\a30";}
 static void recording_note_where(void) {}
 static void recording_start(char const *map)
 {
- CHECK(recording.own && recording.solo && !strcmp(map,main_get_map_name()),"wrong private campaign identity");
+ CHECK(recording.own && (map ? recording.solo && !strcmp(map,main_get_map_name()) : !recording.solo),"wrong private film identity");
+ recording.private_bytes=recording.private_frames=recording.length=0;
+ recording.noted=recording.continuation=FALSE;
  recording.started=TRUE;recording.file=stdout;recording.last_tick=campaign_clock;starts++;
 }
 static void recording_end(void)
 {
- recording.started=recording.solo=recording.own=FALSE;recording.file=NULL;ends++;
+ recording.started=recording.solo=recording.own=recording.client=FALSE;recording.file=NULL;ends++;
 }
 #include "review.inc"
 #undef fread
@@ -339,6 +344,27 @@ static void camera_recovery(void)
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
+	if (!strcmp(case_name, "network-segments"))
+	{
+		recording.started=recording.client=recording.noted=TRUE;
+		recording.file=stdout;
+		recording.private_frames=REVIEW_MAX_FRAMES;
+		recording_continue_private_game();
+		CHECK(!starts && !ends, "split an administrator archive");
+		recording.own=TRUE;
+		recording_continue_private_game();
+		CHECK(starts==1 && ends==1 && recording.client && recording.own &&
+			recording.noted && recording.continuation, "lost private client state");
+		recording_continue_private_game();
+		CHECK(starts==1 && !recording.private_frames, "immediate second rollover");
+		recording.client=FALSE;
+		recording.private_bytes=REVIEW_MAX_FILE_BYTES-800;
+		recording.length=100;
+		recording_continue_private_game();
+		CHECK(starts==2 && ends==2 && !recording.client && recording.own &&
+			!recording.private_bytes && !recording.length, "host exceeded decoded budget");
+		return 0;
+	}
 	if (!strcmp(case_name, "solo-campaign"))
     {
         scene.type=_scenario_type_solo;scene.structure_bsp_references.count=2;
@@ -353,8 +379,8 @@ int main(int argc, char **argv)
         CHECK(starts==2 && ends==1 && recording.solo_bsp==1,"merged campaign regions");
         campaign_clock=11;recording_solo_frame();
         CHECK(starts==3 && ends==2 && recording.last_tick==11,"checkpoint rewind lost recording");
-        recording.solo_bytes=REVIEW_MAX_FILE_BYTES-RECORDING_BUFFER_BYTES;recording_solo_frame();
-        CHECK(starts==4 && ends==3 && !recording.solo_bytes,"oversize film unrecoverable");
+        recording.private_bytes=REVIEW_MAX_FILE_BYTES-RECORDING_BUFFER_BYTES;recording_solo_frame();
+        CHECK(starts==4 && ends==3 && !recording.private_bytes,"oversize film unrecoverable");
         campaign_free=0;campaign_view=1;recording_solo_frame();
         CHECK(starts==4 && ends==3,"player view failed");
         campaign_own=0;recording_solo_frame();network_recording_solo_end();

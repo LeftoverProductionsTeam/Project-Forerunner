@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ["solo-campaign", "session-collision", "regional-camera", "film-library", "game-audio", "camera-timing", "actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
+CASES = ["network-segments", "solo-campaign", "session-collision", "regional-camera", "film-library", "game-audio", "camera-timing", "actor-poses", "camera-recovery", "flush-failure", "camera-cuts", "no-private-data", "hit-without-verdict", "no-moves", "truncated", "no-moderation-events", "no-team-chat", "no-camera-track"]
 
 # a fault in public_records, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -45,7 +45,7 @@ def generated(fault=None):
              "\n".join(function(source, name) for name in (
                  "review_basename", "review_order", "review_collect",
                  "recording_read_u32", "recording_read_real", "actor_u16", "actor_center",
-                 "review_camera_bsp_record", "network_recording_solo_end", "recording_solo_frame", "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_actors", "review_read"))))
+                 "review_camera_bsp_record", "network_recording_solo_end", "recording_segment_full", "recording_continue_private_game", "recording_solo_frame", "review_audio_record", "review_advance", "review_seek_time", "review_elapsed", "review_pose_record", "review_actor_sample", "network_recording_review_has_loose_weapons", "network_recording_review_has_actors", "review_read"))))
 
 
 @pytest.mark.parametrize("case", CASES)

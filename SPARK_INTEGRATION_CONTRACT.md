@@ -7863,6 +7863,14 @@ reader capacity boundary starts a new file. Multi-BSP campaign takes
 carry record 21 on every camera sample and require that BSP to be active.
 Unlike a multiplayer regional preview, playback never requests a campaign
 BSP change. See camera_recording.solo_campaign in the desktop catalog.
+
+Camera Recording also reports automatic splitting in
+`camera_recording.private_segments`. Private multiplayer hosts and guests
+start a new HREC at a tick boundary before the decoded byte or frame limit
+is exceeded. Each segment contains its own map identity, tags and snapshots.
+Open each file separately with Older film or Newer film. Do not concatenate
+binary blocks across files. Server archives retain the original lifecycle.
+
 Spark can discover the option as camera_recording.player_view_setting
 (network.record_player_view). It records the first local player's actual
 camera during ordinary play, including on a joined client. With Player View
