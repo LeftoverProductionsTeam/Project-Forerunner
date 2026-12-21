@@ -656,7 +656,8 @@ static void extraction_panel_render(void)
 		else if (extraction_panel.tab == _extraction_tab_evac)
 		{
 			char const *reason = row == 2 ? NULL : row ? view->field_ground_reason : view->field_air_reason;
-			label = row == 2 ? view->ride_label : row ? "Request ground evacuation" : "Call emergency aircraft";
+			label = row == 2 ? view->ride_label : row ? "Request ground evacuation" :
+				view->field_air_ready ? "Recall aircraft" : "Call emergency aircraft";
 			available = reason == NULL;
 			if (reason) snprintf(details, sizeof(details), "%s", reason);
 		}

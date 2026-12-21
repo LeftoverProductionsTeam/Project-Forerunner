@@ -66,7 +66,7 @@ void extraction_update(void);
  * fallback, independent of whether gear recovery is enabled. */
 void extraction_notice(char const *text);
 void extraction_player_notice(long player_index, char const *text);
-void extraction_trace_predeploy_damage(long victim, long source, long source_player, long definition, real amount, boolean killing);
+void extraction_trace_player_damage(long victim, long source, long source_player, long definition, real amount, boolean killing);
 /* A valid opted-in hub/run stays on its map for return and redeployment.
    Requires native hub markers; remote gear needs a host-bound identity.
    Maps naming extraction_pelican/extraction_spirit additionally require a real
@@ -162,6 +162,7 @@ struct extraction_terminal_view
 	short count, grenades[2], overshields, camouflage;
 	boolean overshields_enabled;
 	char const *field_air_reason, *field_ground_reason;
+	boolean field_air_ready;
 	char const *field_objective;
 	char ride_label[80];
 	unsigned long held_fare;

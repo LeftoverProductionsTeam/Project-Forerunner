@@ -785,7 +785,7 @@ static void extraction_tell(struct extraction_run const *run, char const *text)
 			DATUM_INDEX_TO_ABSOLUTE_INDEX(run->player), run->phase, text);
 }
 
-void extraction_trace_predeploy_damage(long victim, long source, long source_player, long definition, real amount, boolean killing)
+void extraction_trace_player_damage(long victim, long source, long source_player, long definition, real amount, boolean killing)
 {
 	struct unit_datum const *target, *attacker;
 	struct object_datum const *source_object;
@@ -802,7 +802,9 @@ void extraction_trace_predeploy_damage(long victim, long source, long source_pla
 	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player);
 	if (!VALID_INDEX(slot, NUMBEROF(extraction_runs))) return;
 	run = &extraction_runs[slot];
-	if (run->player == player && run->phase != _extraction_hub) return;
+	/* Keep the full spawn trace. During operations only log lethal
+	 * events, so the host can distinguish combat from aircraft impacts. */
+	if (run->player == player && run->phase != _extraction_hub && !killing) return;
 
 	attacker = unit_try_and_get(source);
 	source_object = object_try_and_get(source);
@@ -813,15 +815,16 @@ void extraction_trace_predeploy_damage(long victim, long source, long source_pla
 		if (VALID_INDEX(encounter, global_scenario->ai_encounters.count))
 			name = TAG_BLOCK_GET_ELEMENT(&global_scenario->ai_encounters, encounter, struct encounter_definition)->name;
 	}
-	platform_log("extraction predeploy damage: tick=%ld victim=%08lx bsp=%d xyz=%.3f,%.3f,%.3f "
+	platform_log("extraction %s damage: tick=%ld victim=%08lx bsp=%d xyz=%.3f,%.3f,%.3f "
 		"source=%08lx source_player=%08lx source_bsp=%d actor=%08lx encounter=%ld:%s source_tag=%s "
-		"effect=%s amount=%.4f killing=%d",
+		"effect=%s amount=%.4f killing=%d phase=%d",
+		run->player == player && run->phase != _extraction_hub ? "operation" : "predeploy",
 		game_time_get(), (unsigned long)victim, object_get_regional_bsp(victim),
 		target->object.position.x, target->object.position.y, target->object.position.z,
 		(unsigned long)source, (unsigned long)source_player, source_object ? object_get_regional_bsp(source) : NONE,
 		(unsigned long)(attacker ? attacker->unit.actor_index : NONE), encounter, name,
 		source_object ? tag_get_name(source_object->definition_index) : "-",
-		definition == NONE ? "-" : tag_get_name(definition), amount, killing);
+		definition == NONE ? "-" : tag_get_name(definition), amount, killing, run->player == player ? (int)run->phase : NONE);
 }
 
 static void extraction_block(struct extraction_run *run, char const *text)
@@ -4339,6 +4342,7 @@ static void extraction_terminal_field_status(struct extraction_run const *run, s
 {
 	view->field_ground_reason = extraction_field_route(run, player, TRUE, NULL);
 	view->field_air_reason = extraction_field_route(run, player, FALSE, NULL);
+	view->field_air_ready = run->phase == _extraction_ready && !run->ground_evacuation;
 	view->field_objective = extraction_field_objective(run);
 	view->ride_label[0] = 0;
 	view->held_fare = run->booked_fare;
@@ -4936,9 +4940,15 @@ static boolean extraction_field_calls_apply(struct extraction_run *run, struct p
 	if (run->field_call_offers != offers)
 	{
 		run->field_call_offers = offers;
-		if (offers == 3) extraction_tell(run, "EVACUATION | Action calls aircraft. Crouch + Action requests ground evacuation.");
-		else if (offers == 2) extraction_tell(run, "GROUND EVACUATION | Press Action with no object selected.");
-		else if (offers == 1) extraction_tell(run, "AIR EVACUATION | Press Action with no object selected.");
+		/* During the hold all offers disappear. When they return, the
+		 * ready notice has just explained boarding. Do not replace it
+		 * with a second request to activate the same flight. */
+		if (run->phase != _extraction_ready || air == NONE)
+		{
+			if (offers == 3) extraction_tell(run, "EVACUATION | Action calls aircraft. Crouch + Action requests ground evacuation.");
+			else if (offers == 2) extraction_tell(run, "GROUND EVACUATION | Press Action with no object selected.");
+			else if (offers == 1) extraction_tell(run, "AIR EVACUATION | Press Action with no object selected.");
+		}
 	}
 	if (!pressed || !offers || player->action_object_index != NONE ||
 		player->action_result != _player_action_result_reload) return FALSE;
@@ -5025,7 +5035,8 @@ static void extraction_field_hud(struct extraction_run *run, struct player_datum
 			char const *reason = extraction_field_route(run, player, entry != 4, NULL);
 			action = _extraction_terminal_field_evac;
 			item = entry - 4;
-			snprintf(label, sizeof(label), "%s | %s", item ? "Ground evacuation" : "Emergency aircraft",
+			snprintf(label, sizeof(label), "%s | %s", item ? "Ground evacuation" :
+				run->phase == _extraction_ready && !run->ground_evacuation ? "Recall aircraft" : "Emergency aircraft",
 				reason ? reason : "available");
 		}
 	}
@@ -5790,10 +5801,10 @@ static void extraction_update_run(struct extraction_run *run, struct player_datu
 				!VALID_INDEX(faction, 2) || extraction.dropship_names[faction] == NONE ?
 				"EXTRACTION SIGNAL READY | Reach the return point alive." :
 				!extraction_field_route(run, player, TRUE, NULL) ?
-				"EVAC SIGNAL READY | Board at pickup or use Field Kit to switch to ground evacuation." :
+				"EVAC SIGNAL READY | Stand clear until boarding. Field Kit offers ground evacuation." :
 				extraction.dropship_hover_transfer[faction] ?
-				"EVAC SIGNAL READY | Wait for your dropship to hover at pickup. Board when prompted." :
-				"EVAC SIGNAL READY | Wait for your dropship to land at pickup. Board when prompted.");
+				"EVAC SIGNAL READY | Stand clear until the dropship hovers. Board when prompted." :
+				"EVAC SIGNAL READY | Stand clear of the landing pad. Board when prompted.");
 			return_ready = extraction_return_ready(run, unit);
 		}
 	}

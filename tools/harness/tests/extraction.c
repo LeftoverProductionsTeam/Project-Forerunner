@@ -1336,6 +1336,14 @@ int main(int argc,char **argv)
    extraction.faction_hubs[0]=1; extraction.faction_hub_bsps[0]=0;
    advance(300);
    CHECK(host->phase==_extraction_ready&&!host->ground_evacuation,"air call never ready");
+   {
+    int before=local_notices;
+    struct extraction_terminal_view ready_view={0};
+    extraction_field_calls_apply(host,&players[0],0);
+    extraction_terminal_field_status(host,&players[0],&ready_view);
+    CHECK(local_notices==before&&ready_view.field_air_ready&&!ready_view.field_air_reason,
+     "ready guidance overwritten by a fresh call prompt or recall missing");
+   }
    CHECK(!extraction_field_route(host,&players[0],TRUE,NULL),"waiting passenger locked out of ground route");
    units[0].object.parent_object_index=dropship_handles[0];
    extraction_apply_field_action(host,&players[0],generation,_extraction_terminal_field_evac,1);

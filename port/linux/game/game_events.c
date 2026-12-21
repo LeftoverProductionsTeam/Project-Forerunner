@@ -1140,7 +1140,7 @@ void game_events_damage(
 	play checks (network_fairplay.c), whether or not the game is recorded */
 	victim_unit = unit_try_and_get(object_index);
 	if (victim_unit && victim_unit->unit.player_index != NONE)
-		extraction_trace_predeploy_damage(object_index, owner_object_index, owner_player_index, definition_index, amount, killing);
+		extraction_trace_player_damage(object_index, owner_object_index, owner_player_index, definition_index, amount, killing);
 	network_fairplay_damage(owner_player_index, victim_unit ? victim_unit->unit.player_index : NONE, headshot,
 		killing);
 	if (!game_events.recording)
