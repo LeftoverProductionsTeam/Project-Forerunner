@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 d060cc1173. Both executable names report d060cc11.
+Windows x64 0ce5e85dcf. Both executable names report 0ce5e85d.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `c7f0d0b208abcf83a7b652cc4404641dc25be2e7f88dc75433a13bf2bcf7daf2` |
+| forerunner.exe and halo.exe | `a85b8f4535a72c71f70f4edef9e10bb48e5752562cd7aeabd118045c9384622c` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,30 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Active independent-region admission (0ce5e85dcf)
+
+Three Windows clients on loopback, MegaWorld c0837526, Slayer without the
+mode sidecar, independent BSP requested on all copies, Vulkan windowed
+640x480 with a 30 FPS cap. Automated inputs and scripted damage enabled.
+Installed d060cc1173 (SHA-256
+`c7f0d0b208abcf83a7b652cc4404641dc25be2e7f88dc75433a13bf2bcf7daf2`)
+kept the returning guest in discovery while the other two played.
+
+Private build SHA-256
+`981877b4ad8b1b1706b0f7866e236c554e23662009e5af8134842fd9507f96f3`
+checked against each launcher target. Guest stopped at tick 630 and
+relaunched after host tick 990 using the same isolated saves and address.
+First returning sample at 1422 had no live units. All 16 common tick
+samples agreed on scores, kills and deaths for three players. At tick 1920
+the returned player in slot 1 had a live unit on all three peers. Host and
+resident logged 64 samples each. No claim of pre-disconnect personal score
+retention, authenticated inventory, distant combat or WAN recovery.
+
+Delta sessions test with 150 random iterations covered pending HELLO,
+rejection of shared-only support for independent play and ordinary lobby
+fallback. The installed rebuild passed both mandatory rendered map checks.
+Temporary clients, saves and logs were removed.
 
 ## Forge layout protection (d060cc1173)
 
