@@ -8,7 +8,7 @@ acceptance gates are open.
 
 - **MegaWorld Extraction:** Verify both factions through occupied deployment,
   recall, return and banking on one complete Spark handoff. Latest contains
-  c0837526 / 3ebc17a6 alongside the earlier preview. Both terminals passed
+  only c0837526 / 3ebc17a6 for MegaWorld. Both terminals passed
   on the integrated pair. Airborne HQ transfer and full loops remain open.
 - **Zombie Apocalypse:** Preserve the pinned full cooperative baseline.
   Exact Demo parity and broader enhanced rules remain open. The separate
@@ -18,7 +18,7 @@ acceptance gates are open.
   platforms. Local harness results are separate from native package acceptance.
 
 The [current PC release decision](FORERUNNER_MASTER_LEDGER.md#current-integration-evidence)
-and [installed identities](TEST_EVIDENCE.md#pc-latest-2fececc3)
+and [installed identities](TEST_EVIDENCE.md#installed-pc-payload-be7437e9c1)
 supersede historical version and platform notes. Windows desktop, PC multiplayer
 and PC VR are the release scope. The earlier engineering checkpoint follows.
 
@@ -69,10 +69,10 @@ source provenance.
 | Legacy maps and native modding | Partially verified on exact Xbox, PC/CE and MCC fixtures. Keep their native loaders and resource banks distinct. OpenSauce memory-upgrade caches and extended model, script and material support need independent admission and evidence. Halo Content Evolved's importer and export writers are upstream references. |
 | Firefight | Verified for bounded stock and Spark-authored cooperative matches. Runtime Waves also passed an eight-to-twelve-enemy LAN escalation, resupply, defeat, restart and victory. Larger waves and broader objectives and rules remain open. Stock B40 also passed a same-PC late join and same-profile restart during an active wave, followed by synchronized combat, score and resupply. Larger groups and independent computers remain open. |
 | Zombie Apocalypse | The legacy carrier-driven MCC13 conversion passed a pinned cooperative round. The separate 3de182c7 Enhanced cache passed two-peer combat and victory at 400 points with the original pistol. The exact 4f916e2b Enhanced run also passed original-weapon resupply and both restart outcomes. The native melee cue reached the final mix on a separate exact cache. Broader rules and original Demo parity remain open. |
-| Extraction and MegaWorld | Ground preview is released. There is private two-peer Pelican banking/redeployment and Death Island Warthog traversal evidence. The earlier Spirit seat-2 return and bank stand. Private bc16a94d passed Squad 02 evacuation in seat 1, settlement, exit, gear reissue and second boarding. The next insertion stalled at command 7. The corrected integrated c0837526 / 3ebc17a6 pair passed both unified consoles, squad selection and unarmed deploy. Both complete loops on that pair, paid passenger fares, airborne transfer, persistent regional state and 19-map acceptance remain open. |
+| Extraction and MegaWorld | Ground preview is released. There is private two-peer Pelican banking/redeployment and Death Island Warthog traversal evidence. The earlier Spirit seat-2 return and bank stand. Private bc16a94d passed Squad 02 evacuation in seat 1, settlement, exit, gear reissue and second boarding. The next insertion stalled at command 7. The corrected integrated c0837526 / 3ebc17a6 pair passed both unified consoles, squad selection and unarmed deploy. The private priced sidecar 312520ac demonstrated both outbound fares. Both complete loops on the installed pair, airborne transfers, persistent regional state and full traversal remain open. |
 | Squad operations and progression | Existing native code has scoped mission gates, notices and radio, equipment ownership, recovery escrow, incapacitation and biofoam. Exact private fixtures verify bounded squad and settlement flows. Live authored branching and restart with authenticated owners, cross-squad alliances and shared-world outcomes, six independent players and larger squad load remain open. |
 | Voice and mission presentation | Regional proximity routes have native harness evidence and stock positional audio has a real mixer sample. Live cross-region voice and wider platform interoperability remain open. Spark can author native sound and script cues, and uses the existing scoped radio and notice conventions. Full per-squad cinematics and dialogue remain open. |
-| Machinima and Theater | Native private HREC camera capture and Camera Review passed, including seeking across BSPs on the retained MegaWorld preview. The local browser viewer passed HREC camera playback and export. Native historical actor/effect replay, campaign-native recording and Spark's complete editor round trip remain open. |
+| Machinima and Theater | Native private HREC camera capture and Camera Review passed, including seeking across BSPs on the retained MegaWorld preview. The local browser viewer passed HREC camera playback and export. Historical weapon drop and seek passed on Blood Gulch. Spark source imported and sought both regional cuts. Full actor, animation, effect and sound fidelity, campaign recording and the installed editor round trip remain open. |
 | Installation and distribution | The asset-free Linux64 managed Classic package passed a local clean install, settings retention, rollback, glibc 2.31 compatibility, Spark discovery and mixed Windows/WSL2 dedicated CE gameplay and recovery on one physical PC. Native reviewed-index CE transfer and Spark package installation have independent Win64 evidence. The full portable Linux package passed Bink playback, software Vulkan and the OpenGL fallback. Native hardware Vulkan, additional supported packages, installation on an independent clean machine, accessibility and signed public distribution remain open. [Package evidence](TEST_EVIDENCE.md#managed-portable-linux64-package). |
 
 See the [native evidence](TEST_EVIDENCE.md), [upstream inventory](UPSTREAM_FEATURE_MATRIX.md)

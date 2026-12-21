@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## Installed PC payload be7437e9c1
+
+Local main b022a680c5 changed the QA environment, tests and evidence only
+after the runtime build. SHA-256 readback under Latest follows.
+
+| File | SHA-256 |
+| --- | --- |
+| forerunner.exe and halo.exe | `d75a4274ec22f74bc2967f35ce7935e63c806983070325b91b9acd04e30f130b` |
+| mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
+| mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
+| mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
+| mcc_maps/zombie_apocalypse_restored.spark-mode.json | `10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043` |
+
+Only these two pairs were installed under mcc_maps. The priced trial,
+earlier preview and Enhanced variant are separate historical evidence.
+
 ## The Library, native runtime Firefight and desktop test pacing
 
 Windows Latest be7437e9c1, forerunner.exe SHA-256

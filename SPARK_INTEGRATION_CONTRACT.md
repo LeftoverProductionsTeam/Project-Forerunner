@@ -1336,8 +1336,14 @@ objectives, rules and events still need compiled scenario bindings.
 
 #### Current 19-map owner playtest handoff
 
-Latest currently ships `megaworld_19_playtest` (`0b07627d` map /
-`0e360646` mode). In the playtest log directory configured by Latest,
+For the [installed build](TEST_EVIDENCE.md#installed-pc-payload-be7437e9c1), drag
+`Latest/mcc_maps/megaworld_19_extraction_supply.map` onto
+[Launch Private Extraction.bat](Launch%20Private%20Extraction.bat).
+Keep its matching sidecar next to the map. Double-clicking the launcher
+instead selects the archived runtime `c34cd3e03` described below.
+
+The retired preview was `megaworld_19_playtest` (`0b07627d` map /
+`0e360646` mode). In the historical playtest log directory,
 the last recorded MegaWorld load was `mcc_maps/megaworld_19_playtest` at
 06:10:51 local time on December 12, after a successful cache identity
 match at 06:10:40. Runtime loaded 11,768 tags, and the host reported
@@ -1346,7 +1352,7 @@ specific report. No private `megaworld_19_extraction_supply` load appears
 in that log.
 
 Spark's independent native readback found 12 modeled controls on the
-installed pair and two modeled consoles on the private pair. Both
+retired preview and two modeled consoles on the installed supply pair. Both
 compiled maps retain 14 physical BSPs and 26 directed switches, with
 about 767 units between Carousel and Ice Fields. The compact Atlas is still in authoring. Spark reviewed the two console
 mounts against the existing compact geometry reference `b704296e`. The
@@ -1354,7 +1360,7 @@ Covenant mount moves to (931.284180, 188.060486, -15.124393) at yaw 90.
 The proposed 52-unit Death Island link still contacts Blood Gulch's
 receiving shoulder near (-44.5, -96.5, -11.7). No replacement integrated
 cache was handed off. Keep the visual and complete gameplay gates open
-on both playable pairs.
+for the preview and supply builds.
 
 Spark's road-only Timberland–Sidewinder replay passed Halo Tool
 structure and lighting and Invader CE609 validation
