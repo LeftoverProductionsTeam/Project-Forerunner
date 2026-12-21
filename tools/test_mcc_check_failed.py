@@ -92,8 +92,11 @@ static void network_game_server_port_cooperative_apply(struct network_game_serve
 struct network_player { int x; };
 @STATE@
 static int mcc_cache_tags_loaded(void) { return TRUE; }
+static long sent_credit;
+static long main_mcc_coop_completion_code(void) { return 0x4d123456L; }
 static void network_game_server_port_cooperative_won(char const *next, long credit)
 {
+    sent_credit = credit;
     current->state = _network_game_server_state_pregame;
     current->game.number_of_games_played++;
     if (next) strcpy(current->game.map.name, next);
@@ -129,9 +132,12 @@ int main(void)
     current->state = _network_game_server_state_ingame;
     strcpy(current->game.map.name, "mcc_maps\\one");
     mcc_ui_network_campaign_won("mcc_maps\\two");
+    CHECK(sent_credit == 0x4d123456L);
+    sent_credit = 0;
     CHECK(mcc_ui_network_restart_pregame(&coop) && coop && current->countdown_state.timer == 3000);
     current->state = _network_game_server_state_ingame;
     mcc_ui_network_campaign_won(NULL);
+    CHECK(sent_credit == 0x4d123456L);
     CHECK(current->countdown_state.paused && !strcmp(current->game.map.name, "mcc_maps\\two"));
     CHECK(!mcc_ui_network_restart_pregame(&coop) && !coop);
     coop = TRUE;

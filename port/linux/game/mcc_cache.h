@@ -20,6 +20,7 @@ void mcc_cache_precache_clear(void);
 unsigned long mcc_cache_checksum(char const *name);
 struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header);
 boolean mcc_cache_tags_loaded(void);
+char const *mcc_cache_loaded_level(void);
 boolean mcc_cache_recording_hash(unsigned char digest[32]);
 short mcc_cache_scenario_type(void);
 void mcc_cache_tags_unload(void);

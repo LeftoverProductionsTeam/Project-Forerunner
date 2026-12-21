@@ -393,6 +393,11 @@ void *mcc_runtime_allocate(struct mcc_runtime *runtime, uint32_t bytes)
 
 boolean mcc_cache_tags_loaded(void) { return mcc_loaded; }
 
+char const *mcc_cache_loaded_level(void)
+{
+    return mcc_loaded ? mcc_loaded_cache.level_name : NULL;
+}
+
 boolean mcc_cache_recording_hash(unsigned char digest[32])
 {
     if (!mcc_loaded || !mcc_loaded_cache.recording_hash_ready) return FALSE;

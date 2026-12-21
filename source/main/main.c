@@ -430,6 +430,12 @@ void platform_log(const char *format, ...);
 #endif
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
 #include "mcc_loading.h"
+#if !defined(HALO_MCC) || HALO_MCC
+#include "mcc_identity.h"
+#include "mcc_package.h"
+#include "mcc_progress.h"
+#include "memory/crc.h"
+#endif
 #include "mcc_main.h" /* port: port/linux/game/mcc_main.h */
 #ifdef HALO_CUSTOM_EDITION
 #include "halo_map_families.h" /* port: this fork's CE campaign lookup and native aliases */
@@ -2898,6 +2904,38 @@ static long main_coop_campaign_completion_code(short level)
 	return 0x46524300L | (level << 4) | difficulty;
 }
 
+/* The session name can differ from the guest's local package. Check the
+ * loaded alias, but bind the game-over marker to the shared admission data.
+ * This distinguishes rounds, not a substitute for MCC content validation. */
+long main_mcc_coop_completion_code(void)
+{
+#if !defined(HALO_MCC) || HALO_MCC
+	struct network_game const *game = network_game_get_game();
+	char const *loaded = mcc_cache_loaded_level();
+	char local[64];
+	unsigned long crc;
+	short difficulty;
+
+	if (!game || !loaded || mcc_cache_scenario_type() != 0 ||
+		!mcc_level_name(game->map.name) ||
+		!mcc_package_name(mcc_identity_local_name(game->map.name), local) ||
+		csstrcasecmp(local, loaded) || !network_coop_active() || !game_in_progress() ||
+		stubbs_mode_active() || extraction_owns_map() || coop_enemies_firefight_active() ||
+		coop_enemies_authored_round())
+		return 0;
+	difficulty = game_difficulty_level_get();
+	if (!VALID_INDEX(difficulty, NUMBER_OF_GAME_DIFFICULTY_LEVELS))
+		return 0;
+	crc_new(&crc);
+	crc_checksum_buffer(&crc, game->map.name, strlen(game->map.name));
+	crc_checksum_buffer(&crc, game->mcc_content_sha256, sizeof(game->mcc_content_sha256));
+	crc_checksum_buffer(&crc, &game->number_of_games_played, sizeof(game->number_of_games_played));
+	return 0x4d000000L | (crc & 0x00fffffcUL) | difficulty;
+#else
+	return 0;
+#endif
+}
+
 void main_coop_campaign_complete(long campaign_completion)
 {
 	struct network_game const *game;
@@ -2906,6 +2944,14 @@ void main_coop_campaign_complete(long campaign_completion)
 	if (!campaign_completion || game_connection() != _game_connection_network_client)
 		return;
 	game = network_game_get_game();
+#if !defined(HALO_MCC) || HALO_MCC
+	if (game && mcc_level_name(game->map.name))
+	{
+		if (campaign_completion == main_mcc_coop_completion_code())
+			mcc_progress_complete(mcc_cache_loaded_level(), game_difficulty_level_get());
+		return;
+	}
+#endif
 	level = game ? main_get_solo_level_from_name(game->map.name) : NONE;
 	if (campaign_completion == main_coop_campaign_completion_code(level))
 		main_credit_coop_campaign_players(level);

@@ -266,7 +266,7 @@ void mcc_ui_network_campaign_won(char const *next)
      * Capture its identity before the playlist mutates the selection. */
     if (!next && strlen(server->game.map.name) >= sizeof(mcc_campaign_ui_map)) return;
     strcpy(mcc_campaign_ui_map, next ? next : server->game.map.name);
-    network_game_server_port_cooperative_won(next, 0);
+    network_game_server_port_cooperative_won(next, main_mcc_coop_completion_code());
     if (server == global_network_game_server_get() &&
         server->state == _network_game_server_state_pregame &&
         server->game.number_of_games_played != round &&
