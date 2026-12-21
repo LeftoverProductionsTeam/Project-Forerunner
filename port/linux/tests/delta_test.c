@@ -2908,7 +2908,18 @@ static void test_regional_handshake(void)
 	CHECK(nodes[0].peer.room_regional_protocol == 1 && nodes[1].peer.room_regional_protocol == 1);
 
 	game_add(2);
+	game_machines[game_machine_count - 1].independent_join = 1;
+	frame(now, 4, joined, 1);
+	now += 300;
+	CHECK(delta_peer_machine_pending(&nodes[0].peer, now, 2));
+	CHECK(nodes[0].peer.room_regional_protocol == 1);
 	joined[2] = 1;
+	for (step = 0; step < 4; step++, now += 300)
+		frame(now, 4, joined, 1);
+	CHECK(delta_peer_machine_lacks(&nodes[0].peer, now, 2, _delta_capability_regional_bsp));
+	CHECK(nodes[0].peer.room_regional_protocol == 1 && nodes[1].peer.room_regional_protocol == 1);
+	/* The same client still negotiates ordinary shared mode in a lobby. */
+	game_machines[game_machine_count - 1].independent_join = 0;
 	for (step = 0; step < 4; step++, now += 300)
 		frame(now, 4, joined, 1);
 	CHECK(nodes[0].peer.room_regional_protocol == 0 && nodes[1].peer.room_regional_protocol == 0);

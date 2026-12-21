@@ -1568,6 +1568,15 @@ int delta_peer_game_machine_legacy_version(int machine_index)
 	return delta_peer_machine_legacy_version(&delta_game.peer, machine_index);
 }
 
+int delta_peer_game_machine_independent_ready(int machine)
+{
+	return delta_game.ready && delta_game.role == _role_host && delta_game.port &&
+		machine >= 0 && machine < DELTA_PEER_MAXIMUM_MACHINES &&
+		delta_game.peer.peers[machine].used &&
+		delta_game.peer.peers[machine].hello.regional_protocol == 1 &&
+		(delta_game.peer.peers[machine].agreed & ((delta_u32)1 << _delta_capability_regional_bsp));
+}
+
 int delta_peer_game_offers_independent_bsp(void)
 {
 	return delta_game.ready && delta_game.peer.local.regional_protocol == 1;

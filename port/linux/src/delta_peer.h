@@ -612,6 +612,9 @@ struct delta_peer_game_machine
 	unsigned char machine_index;
 	/* the host's own */
 	unsigned char local;
+	/* Host bookkeeping only. This machine must negotiate the running
+	 * independent region protocol before it can enter the simulation. */
+	unsigned char independent_join;
 	delta_u32 ipv4;
 };
 
@@ -1364,6 +1367,7 @@ machine knows it (its own, the host's, the roster's); none for a player
 without one */
 int delta_peer_game_player_has(int player_index, int capability);
 int delta_peer_game_machine_pending(int machine_index);
+int delta_peer_game_machine_independent_ready(int machine_index);
 /* ... and the network version its HELLO said (delta_peer_machine_legacy_version;
 0 while this host has no Delta, or the machine no session) */
 int delta_peer_game_machine_legacy_version(int machine_index);

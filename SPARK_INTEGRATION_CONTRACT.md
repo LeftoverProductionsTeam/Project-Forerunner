@@ -6416,6 +6416,14 @@ movement brought that player into it. Both peers reported BSP 1 at tick
 control with both players inside the seam stayed in BSP 0. Both runs
 exited normally.
 
+For an active independent-region match, the host can admit another
+machine once the room has negotiated regional revision 1. The newcomer
+must negotiate both regional BSP support and revision 1 before its player
+enters the game. A pending or incompatible newcomer cannot downgrade the
+running room. Ordinary pregame negotiation still supports shared regions.
+This uses the existing Delta handshake and needs no change to a map or
+mode package. LAN readmission alone does not authenticate a profile.
+
 For a regional late join, the host sends its BSP reliably before the initial
 object snapshot. A client with negotiated support waits for that announcement
 and the local BSP load before applying spatial snapshots or predicting

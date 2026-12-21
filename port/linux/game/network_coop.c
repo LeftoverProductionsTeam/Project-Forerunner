@@ -2614,9 +2614,10 @@ boolean network_regional_bsp_trial_admission_closed(void)
 {
 	extern int delta_peer_game_offers_independent_bsp(void);
 
-	/* Negotiation is still room-wide. A new machine cannot change the
-	 * negotiated revision after players begin using different scenes. */
-	return network_regional_bsp_active() && delta_peer_game_offers_independent_bsp();
+	/* Only reopen a trial already negotiated by the whole room. A
+	 * mixed-revision lobby cannot switch to independent scenes on join. */
+	return network_regional_bsp_active() && delta_peer_game_offers_independent_bsp() &&
+		!network_regional_independent_bsp_ready();
 }
 
 boolean network_synchronizes_structure_bsp(void)

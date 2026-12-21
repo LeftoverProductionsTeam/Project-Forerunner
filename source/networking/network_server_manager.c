@@ -525,6 +525,7 @@ static boolean network_game_server_delta_only(struct network_game_server *server
 static void network_game_server_delta_refusals(struct network_game_server *server);
 static boolean network_game_server_delta_ready(struct network_game_server *server);
 int delta_peer_game_machine_pending(int machine_index);
+int delta_peer_game_machine_independent_ready(int machine_index);
 void delta_peer_game_stop(int host);
 #endif
 
@@ -3673,6 +3674,9 @@ void network_game_server_update_ticks(
 
 				if (VALID_INDEX(machine_index, MAXIMUM_NETWORK_MACHINE_COUNT) &&
 					(delta_peer_game_machine_pending(machine_index) ||
+						(network_regional_independent_bsp_ready() &&
+							!network_game_server_client_machine_is_local(server, &server->client_machines[machine_index]) &&
+							!delta_peer_game_machine_independent_ready(machine_index)) ||
 						(cheats_forge_remote_physics_active() &&
 							delta_peer_game_machine_lacks(machine_index, _delta_capability_forge_physics))))
 				{
@@ -7318,6 +7322,9 @@ static void network_game_server_delta_frame(
 		local = network_game_server_client_machine_is_local(server, machine);
 		machines[count].machine_index = (unsigned char)machine->machine_index;
 		machines[count].local = (unsigned char)local;
+		machines[count].independent_join = !local && server->state == _network_game_server_state_ingame &&
+			!network_game_server_client_machine_is_loaded(server, machine) &&
+			network_regional_independent_bsp_ready();
 		machines[count].ipv4 = local ? 0 :
 			(delta_u32)network_game_server_machine_ipv4_address(server, machine->machine_index);
 		if (local || machines[count].ipv4)
@@ -7341,7 +7348,8 @@ void network_distributed_host_notice(char const *text);
 static boolean network_game_server_delta_only(
 	struct network_game_server *server)
 {
-	return cheats_forge_remote_physics_active() ||
+	return (server->state == _network_game_server_state_ingame && network_regional_independent_bsp_ready()) ||
+		cheats_forge_remote_physics_active() ||
 		server->game.variant.game_engine_index == game_engine_bomb ||
 		cache_files_map_needs_delta(server->game.map.name) ||
 		/* (an MCC map: its Delta machines must have mcc_maps) */
@@ -7364,7 +7372,8 @@ static void network_game_server_delta_refusals(
 	struct network_game_server *server)
 {
 	static unsigned long refused_addresses[MAXIMUM_NETWORK_MACHINE_COUNT];
-	boolean regional = network_regional_bsp_active() && global_structure_bsp_index_get() > 0;
+	boolean regional = network_regional_bsp_active() &&
+		(global_structure_bsp_index_get() > 0 || network_regional_independent_bsp_ready());
 	long index;
 
 	for (index = 0; index < MAXIMUM_NETWORK_MACHINE_COUNT; index++)

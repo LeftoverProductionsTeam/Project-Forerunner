@@ -2828,7 +2828,12 @@ int delta_peer_machine_lacks(const struct delta_peer *peer, delta_u32 now, int m
 		return 0;
 	client = &peer->peers[machine_index];
 	if (client->used)
+	{
+		if (machine->independent_join && capability == _delta_capability_regional_bsp &&
+			client->hello.regional_protocol != 1)
+			return 1;
 		return !(client->agreed & offered(peer) & CAPABILITY(capability));
+	}
 	if (!peer->machine_seen[machine_index])
 		return 0;
 	return elapsed(now, peer->machine_seen_time[machine_index], DELTA_PEER_HANDSHAKE_TIME);
@@ -2924,6 +2929,13 @@ void delta_peer_host_frame(struct delta_peer *peer, delta_u32 now, const struct 
 				room_players = delta_peer_key_join_limit(peer, &client->hello.key);
 			}
 		}
+		/* A late joiner has a handshake slot but no player yet. Do not
+		 * collapse the live room to a shared BSP while waiting for HELLO
+		 * or removing a machine which cannot speak the active revision. */
+		if (peer->game_machines[index].independent_join && !peer->game_machines[index].local &&
+			(!client->used || client->hello.regional_protocol != 1 ||
+			 !(machine->capabilities & CAPABILITY(_delta_capability_regional_bsp))))
+			continue;
 		room_capabilities &= machine->known ? machine->capabilities : 0;
 		if (!peer->game_machines[index].local &&
 			(!client->used || client->hello.regional_protocol != regional_protocol))
