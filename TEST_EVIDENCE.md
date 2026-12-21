@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 5a46f13681. Both executable names report 5a46f136.
+Windows x64 ddf1fae3fc. Both executable names report ddf1fae3.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `81cb9b7300b36611d0c3888bf0896bdc4664c052fb53e887f89f2ef12325d299` |
+| forerunner.exe and halo.exe | `0a02ded0b24859aca8a09a583d40746b8abbac98404f3205bbea16e038029bbb` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -18,7 +18,27 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Private campaign scenery moves (ddf1fae3fc)
+
+Installed Win64, two rendered same-PC LAN peers, stock Silent Cartographer
+SHA-256 a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f.
+The private profile included ui.map and carousel.map for lobby startup.
+Both logs reached tick 1920. The guard observed an 869 MiB peak drop
+in available desktop VRAM. Spark forgeHmv.ts
+(6e8a82ff702ba381226fbd9828377662b31bf7395e597e1e648afeffc74590ba)
+read Spark Live 3 from the host and wrote a -0.003 X edit for shaft_box_7.
+The host returned Spark Live 4 with X 29.49085617 -> 29.48785591,
+unchanged Y and Z. The old host minimum displacement was 0.01.
+
+The campaign-scene-edit harness checked first scan, ordinary motion
+suppression, one outgoing transform for a small edit, scene refresh and
+slot replacement. Guest display and Spark viewport interaction were
+not observed. A failed readback write now retries publication without
+applying the request twice. No disk failure was induced.
+
 ## Regional packet ordering (5a46f13681)
+
+Test binary SHA-256 was `81cb9b7300b36611d0c3888bf0896bdc4664c052fb53e887f89f2ef12325d299`.
 
 The native receive harness reproduced a tick 99 full player update reaching
 the unit handler after a tick 100 distant position. The corrected loop skips
