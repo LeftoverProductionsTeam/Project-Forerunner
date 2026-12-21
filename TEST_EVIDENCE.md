@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 051f3f9ac1. Both executable names report 051f3f9a.
+Windows x64 cb211e0337. Both executable names report cb211e03.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `225be2051564458abdaa66b7fc741ae1f7984e3f9860d0bf938eb6ecb6e80a18` |
+| forerunner.exe and halo.exe | `05edebff9cc7c1b8d59ba2d900b14f3141832c3be6200074b803d6924ca152ff` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -36,7 +36,31 @@ backup, changed payload and same-content file substitution. These used
 temporary test files. Running-game and sharing errors were injected.
 The installed game payload above remains unchanged.
 
+## Dedicated team starts and mode rules (cb211e0337)
+
+The installed Win64 server parsed seven Blood Gulch entries in private QA.
+Team King with forced team starts, TOML Infection with rotation overrides
+and random Gun Game with melee demotion off passed. The server rejected
+Infection rules on Slayer, a teams-off override of the Infection file,
+forced starts in solo King and teams enabled in Gun Game. An intentionally
+invalid web port stopped the process after validation and before listening.
+No dedicated match or online claim. The parser, simulator, server admin
+form and installed Spark capability catalog passed focused checks.
+A temporary C check ran the native spawn rule and rating functions with
+stubbed starts and distance weights. Each team selected only its own
+regional start, with normal rules restored for missing sides or opt-out.
+
+Separate retained Spark CREATOR_HANDOFF.md results on earlier runtimes
+cover two local peers with stationary input. Red on dccb5842 / 86645dbc
+(rendered) unlocked hill 1 at tick 210 and earned one award at 211.
+Blue on 65761e09 / f1ea6f16 (rendering off) unlocked at 150 and earned
+one award at 151. Both peers agreed on 100 to 94 in favor of the owning
+side by tick 571, including ordinary ticket drain. These runs did not
+test the new dedicated override or a complete round.
+
 ## Conquest locked territories and match end (051f3f9ac1)
+
+Test binary SHA-256 was `225be2051564458abdaa66b7fc741ae1f7984e3f9860d0bf938eb6ecb6e80a18`.
 
 The native Conquest harness drove the scoring update with simulated
 occupants and device inputs. It checked the host and initial guest HUD
