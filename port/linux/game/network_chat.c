@@ -2623,6 +2623,7 @@ boolean network_chat_draw_score_name(
 	wchar_t *plain,
 	short size,
 	rectangle2d const *bounds,
+	rectangle2d const *clip,
 	long font_index,
 	real_argb_color const *color)
 {
@@ -2662,7 +2663,7 @@ boolean network_chat_draw_score_name(
 		csmemcpy(part, plain + at, (run - at) * sizeof(*part));
 		part[run - at] = 0;
 		draw_string_set_color(&shown);
-		rasterizer_draw_unicode_string(&drawn, bounds, NULL, 0, part);
+		rasterizer_draw_unicode_string(&drawn, clip, NULL, 0, part);
 	}
 	draw_string_set_color(color);
 	return TRUE;

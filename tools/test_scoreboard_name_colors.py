@@ -34,7 +34,8 @@ static const char *config_string(const char *key) {
     assert(!strcmp(key, "display.chat_style"));
     return revision == 1 ? "white" : "colors";
 }
-static rectangle2d column = {125, 54, 250, 80};
+static rectangle2d column = {125, 54, 250, 80}, scaled_clip = {93, 40, 186, 60};
+static const rectangle2d *viewport = &column;
 static real_argb_color base = {0.75f, 0.8f, 0.4f, 0.4f}, ink, colors[12];
 static short starts[12], draws;
 static wchar_t drawn[12][64];
@@ -45,8 +46,8 @@ static void draw_unicode_string_compute_bounds(const rectangle2d *bounds, const 
 }
 static void rasterizer_draw_unicode_string(const rectangle2d *bounds, const rectangle2d *clip,
                                            void *cursor, short extra, const wchar_t *text) {
-    assert(clip == &column && bounds->x0 >= clip->x0 && bounds->x0 < clip->x1);
-    assert(bounds->y0 == clip->y0 && bounds->y1 == clip->y1 && bounds->x1 > clip->x1);
+    assert(clip == viewport && bounds->x0 >= column.x0 && bounds->x0 < column.x1);
+    assert(bounds->y0 == column.y0 && bounds->y1 == column.y1 && bounds->x1 > column.x1);
     assert(ink.alpha == base.alpha && draws < 12);
     starts[draws] = bounds->x0;
     colors[draws] = ink;
@@ -225,7 +226,7 @@ TEST = r"""
 int main(void) {
     struct player_datum player = {0};
     wchar_t plain[15];
-    #define paint(text) network_chat_draw_score_name(&player, text, plain, NUMBEROF(plain), &column, 8, &base)
+    #define paint(text) network_chat_draw_score_name(&player, text, plain, NUMBEROF(plain), &column, viewport, 8, &base)
     lobby_test();
     hud_test();
     assert(NUMBEROF(quake_colors) == 90);
@@ -237,11 +238,13 @@ int main(void) {
     player.network_player_data.machine_index = 7;
     assert(!paint(L"^2BOT") && !wcscmp(plain, L"^2BOT") && !draws);
     player.network_player_data.machine_index = 1;
+    viewport = &scaled_clip; /* scoreboard uses a scaled viewport, unlike postgame */
     assert(paint(L"A^1BC^;D^^") && !wcscmp(plain, L"ABCD^"));
     assert(draws == 3 && starts[0] == 125 && starts[1] == 133 && starts[2] == 149);
     assert(!wcscmp(drawn[1], L"BC") && !wcscmp(drawn[2], L"D^"));
     assert(colors[0].red == base.red && colors[1].red == 1 && colors[1].blue == 0);
     assert(colors[2].red == base.red && ink.red == base.red);
+    viewport = &column;
     revision++;
     draws = 0;
     assert(paint(L"^2Al^QB") && draws == 1 && !wcscmp(drawn[0], L"AlB") && colors[0].green == base.green);

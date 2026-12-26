@@ -1918,7 +1918,8 @@ static pixel32 scoreboard_background_color(
 
 /* network_chat.c, ChupathingyCE #4033. The local copy also places the voice icon. */
 boolean network_chat_draw_score_name(struct player_datum const *player, wchar_t const *name,
-	wchar_t *plain, short size, rectangle2d const *bounds, long font_index, real_argb_color const *color);
+	wchar_t *plain, short size, rectangle2d const *bounds, rectangle2d const *clip,
+	long font_index, real_argb_color const *color);
 
 static real_argb_color scoreboard_text_color(real_argb_color color, boolean brighten)
 {
@@ -2782,7 +2783,7 @@ static void game_engine_rasterize_scoreboard(
 		wchar_t *status_string;
 		wchar_t shown_name[SCOREBOARD_PROFILE_NAME_LENGTH];
 		wchar_t profile_name[SCOREBOARD_PROFILE_NAME_LENGTH];
-		rectangle2d text;
+		rectangle2d text, name_clip;
 		boolean name_drawn;
 		real_argb_color name_color;
 		real_argb_color *row_color;
@@ -2832,9 +2833,12 @@ static void game_engine_rasterize_scoreboard(
 		text.x1 = (short)(text.x0 + scoreboard_layout.name_width);
 		text.y0 = (short)(top + (2 + row) * line_height);
 		text.y1 = (short)(text.y0 + line_height);
+		/* Glyph positions are in layout units, the clip is in viewport pixels.
+		 * Use the same scaled cell as the pointer and voice icon. */
+		scoreboard_rectangle(&name_clip, bounds.x0, top, line_height, text.x0, scoreboard_layout.name_width, 2 + row, 1);
 		name_drawn = network_chat_draw_score_name(player,
 			scoreboard_player_name(entry->player_index, player, profile_name, NUMBEROF(profile_name)),
-			shown_name, NUMBEROF(shown_name), &text, font_index, &name_color);
+			shown_name, NUMBEROF(shown_name), &text, &name_clip, font_index, &name_color);
 		if (stats)
 		{
 			usprintf(kills_string, L"%d", (long)player->statistics.kills[0]);
@@ -2867,7 +2871,7 @@ static void game_engine_rasterize_scoreboard(
 			draw_string_set_draw_mode(font_index, NONE, 0, 0, row_color);
 			draw_unicode_string_compute_bounds(&text, shown_name, &ink, &cursor);
 			middle = (short)(top + (draw_unicode_string_capital_middle(&text, shown_name) - top) * scoreboard_layout.scale);
-			scoreboard_rectangle(&icon, bounds.x0, top, line_height, text.x0, scoreboard_layout.name_width, 2 + row, 1);
+			icon = name_clip;
 			size = (short)((icon.y1 - icon.y0) * 2 / 3);
 			name_end = (short)(bounds.x0 + (MAX(ink.x1, text.x0) - bounds.x0) * scoreboard_layout.scale);
 			icon.x0 = (short)MIN(name_end + 4, icon.x1 - size);
@@ -3564,7 +3568,7 @@ void game_engine_post_rasterize_post_game(
 			draw_string_set_tab_stops(NULL, 0);
 			drawn = network_chat_draw_score_name(player,
 				scoreboard_player_name(player_index, player, profile_name, POSTGAME_PROFILE_NAME_LENGTH),
-				shown_name, NUMBEROF(shown_name), &name_bounds, font_index, &name_color);
+				shown_name, NUMBEROF(shown_name), &name_bounds, &name_bounds, font_index, &name_color);
 			draw_string_set_tab_stops(tab_stops, NUMBEROF(tab_stops));
 			if (!drawn)
 			{
