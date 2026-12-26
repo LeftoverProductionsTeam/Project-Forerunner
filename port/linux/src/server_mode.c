@@ -254,6 +254,19 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "mode_disc", ark_games[game].disc);
 			server_json_string(&json, "disc_setup", "--setup");
 		}
+		if (!strcmp(ark_games[game].mode, "halo3"))
+		{
+			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");
+			server_json_array_begin(&json, "mcc_campaign");
+			for (int m = 0; m < ARK_H3_MISSION_COUNT; ++m)
+			{
+				server_json_object_begin(&json, NULL);
+				server_json_string(&json, "scenario", ark_h3_missions[m].id);
+				server_json_string(&json, "title", ark_h3_missions[m].title);
+				server_json_object_end(&json);
+			}
+			server_json_array_end(&json);
+		}
 		if (!strcmp(ark_games[game].mode, "halo2"))
 			server_json_string(&json, "experimental_menu_setting", "launcher.halo2_extended_menu");
 		server_json_string(&json, "share_setting", "launcher.share_ark_settings");

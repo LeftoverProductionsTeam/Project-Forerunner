@@ -129,6 +129,17 @@ Ark/maps_halo3_mcc, Ark/maps_halo3_xbox360, Ark/maps_halo3odst or
 Ark/assets_shadowrun/maps. Keep each set with its own shared files.
 Reach is reserved. ISO inspection is separate from gameplay.
 
+For the Halo 3 MCC campaign, Select Game > Halo 3 MCC Campaign starts
+the chosen scenario from its beginning. The Halo 3 compatibility entry
+advertises mcc_campaign (scenario and title) and mission_environment.
+Use only a listed basename as the environment value for a new process
+with mode_mcc. Clear that variable for ordinary lobbies. No scenario
+paths, CE sidecars, progression writes, difficulty override, live editing
+or multiplayer authority are part of this handoff. The host checks
+MCC v13 cache signatures and lengths. The component owns the final
+load. Verify the scenario in frame readback. The entries include
+cinematic levels. Selection does not certify mission completion.
+
 For Halo 3 MCC, use the component's Host Game lobby, select the map
 and variant, then Start Game. Verify the actual level name in frame
 readback as well as the direct-level message. The generic CE local

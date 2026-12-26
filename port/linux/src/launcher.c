@@ -171,6 +171,7 @@ enum
 	_action_play_mode,
 	_action_inspect_halo2,
 	_action_play_ark,
+	_action_ark_mission,
 	_action_start_mode,
 	_action_family,
 	_action_move_old_folders,
@@ -373,6 +374,7 @@ static struct
 #ifdef _WIN64
 	int ark_available;
 	int ark_pick[ARK_GAME_COUNT];
+	int ark_mission;
 #endif
 	int installed_modes;
 	/* the mode PLAY starts (the last one picked, else the default) */
@@ -1579,6 +1581,15 @@ static void build_rows(void)
 					else
 						snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
 					row->value_color = COLOR_AMBER;
+					if (!strcmp(ark_games[game].mode, "halo3"))
+					{
+						row = row_add(_action_ark_mission, "HALO 3 MCC CAMPAIGN");
+						row->argument = game;
+						row->cycles = 1;
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->value, sizeof(row->value), "%s", ark_h3_missions[launcher.ark_mission].title);
+						snprintf(row->help, sizeof(row->help), "Choose a mission to start from the beginning. Experimental. Progress may not carry over.");
+					}
 				}
 				if (launcher.ark_available)
 				{
@@ -2964,7 +2975,70 @@ static int ark_odst_folder(const char *folder)
 	return 0;
 }
 
-static void play_ark(int index)
+/* Only inspect the header. Never stage or rewrite the owner's MCC files. */
+static int ark_h3_cache(const char *folder, const char *id)
+{
+	char file[PATH_SIZE];
+	Uint32 version, length;
+	char magic[4];
+	SDL_IOStream *stream;
+	int n = snprintf(file, sizeof(file), "%s/%s.map", folder, id);
+	if (n < 0 || n >= (int)sizeof(file))
+		return 0;
+	stream = SDL_IOFromFile(file, "rb");
+	if (!stream)
+		return 0;
+	Sint64 size = SDL_GetIOSize(stream);
+	int valid = size > 4096 && SDL_ReadIO(stream, magic, 4) == 4 && !memcmp(magic, "daeh", 4) &&
+		SDL_ReadU32LE(stream, &version) && version == 13 &&
+		SDL_ReadU32LE(stream, &length) && size == length;
+	SDL_CloseIO(stream);
+	return valid;
+}
+
+static int ark_h3_mission_ready(const char *root, const char *id)
+{
+	/* Match halo2_files.c place_path: a local set shadows Steam.
+	 * Do not combine a partial local set with another installation. */
+	static const char *const local[] = {
+		"maps_halo3_mcc", "maps_halo3", "assets_halo/maps_halo3_mcc",
+		"assets_halo/maps_halo3", "assets_halo/halo3"
+	};
+	char folder[PATH_SIZE];
+	int i;
+	for (i = 0; i < (int)SDL_arraysize(local); ++i)
+	{
+		snprintf(folder, sizeof(folder), "%s/%s", root, local[i]);
+		if (ark_h3_cache(folder, "shared"))
+			break;
+		snprintf(folder, sizeof(folder), "%s/%s/maps", root, local[i]);
+		if (ark_h3_cache(folder, "shared"))
+			break;
+	}
+	if (i == (int)SDL_arraysize(local))
+	{
+#if HALO_MCC
+		if (!steam_workshop_mcc_folder("halo3/maps", folder, sizeof(folder)) || !ark_h3_cache(folder, "shared"))
+#endif
+		{
+			set_status(COLOR_AMBER, "Install Halo 3 in MCC or add MCC maps including shared.map to Ark/maps_halo3_mcc.");
+			return 0;
+		}
+	}
+	if (!ark_h3_cache(folder, "campaign"))
+	{
+		set_status(COLOR_AMBER, "Missing or incomplete campaign.map. Install Halo 3 campaign data alongside shared.map.");
+		return 0;
+	}
+	if (!ark_h3_cache(folder, id))
+	{
+		set_status(COLOR_AMBER, "Missing or incomplete %s.map. Check the Halo 3 campaign files alongside shared.map.", id);
+		return 0;
+	}
+	return 1;
+}
+
+static void play_ark(int index, int campaign)
 {
 	const char *mode;
 	int pick;
@@ -3023,7 +3097,10 @@ static void play_ark(int index)
 		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
 		return;
 	}
-	pick = launcher.ark_pick[index];
+	if (campaign && (strcmp(ark_games[index].mode, "halo3") ||
+		!ark_h3_mission_ready(root, ark_h3_missions[launcher.ark_mission].id)))
+		return;
+	pick = campaign ? 1 : launcher.ark_pick[index];
 	mode = pick == 1 ? ark_games[index].mcc : pick == 2 ? ark_games[index].disc : ark_games[index].mode;
 	if (pick == 3)
 		snprintf(argument, sizeof(argument), "--setup");
@@ -3039,6 +3116,13 @@ static void play_ark(int index)
 		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true))
 			goto done;
 	}
+	if (campaign)
+	{
+		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", ark_h3_missions[launcher.ark_mission].id, true))
+			goto done;
+	}
+	else if (SDL_GetEnvironmentVariable(env, "HALO_H3_START_MISSION") && !SDL_UnsetEnvironmentVariable(env, "HALO_H3_START_MISSION"))
+		goto done;
 	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && config_boolean("launcher.halo2_extended_menu") &&
 		(!SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) ||
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true)))
@@ -3112,8 +3196,9 @@ static void act(const struct row *row)
 		play();
 		break;
 #ifdef _WIN64
+	case _action_ark_mission:
 	case _action_play_ark:
-		play_ark(row->argument);
+		play_ark(row->argument, row->action == _action_ark_mission);
 		break;
 	case _action_inspect_halo2:
 		choose(row->action);
@@ -3261,6 +3346,12 @@ static void cycle(const struct row *row, int step)
 	int index;
 
 #ifdef _WIN64
+	if (row->action == _action_ark_mission)
+	{
+		launcher.ark_mission = (launcher.ark_mission + step + ARK_H3_MISSION_COUNT) % ARK_H3_MISSION_COUNT;
+		launcher.status[0] = 0;
+		return;
+	}
 	if (row->action == _action_play_ark && row->cycles)
 	{
 		int *pick = &launcher.ark_pick[row->argument];
@@ -3575,7 +3666,7 @@ static void input(int button)
 		}
 		break;
 	case _button_a:
-		if (row && row->cycles && row->action != _action_play_ark)
+		if (row && row->cycles && row->action != _action_play_ark && row->action != _action_ark_mission)
 			cycle(row, 1);
 		else
 			act(row);
@@ -3691,7 +3782,8 @@ static void point_at(float x, float y, int click)
 			launcher.selected = target->index;
 			launcher.status[0] = '\0';
 		}
-		if (click && launcher.rows[target->index].action == _action_play_ark &&
+		if (click && (launcher.rows[target->index].action == _action_play_ark ||
+			launcher.rows[target->index].action == _action_ark_mission) &&
 			launcher.rows[target->index].cycles && layout_x >= target->x1 - 151.0f)
 			input(layout_x < target->x1 - 73.0f ? _button_left : _button_right);
 		else if (click)

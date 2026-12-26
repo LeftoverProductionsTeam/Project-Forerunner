@@ -32,6 +32,10 @@ tracing or its secondary PBR evaluation. Classic bypasses both changes.
   by 81c28a6e44 the playable integration is the halo2/ source family,
   separate from the retired --ark duplicate. The optional package retains
   LICENSE.txt and THIRD-PARTY-NOTICES.txt. No title data is distributed.
+* Halo 3 MCC mission launch uses the existing HALO_H3_START_MISSION
+  branch in ChupathingyCE 0b53ca82180a port/linux/game/halo2_mode.c.
+  This bypasses the MCC multiplayer-only basic lobby for a selected
+  level. It does not add campaign scripts or replace the game engine.
 * The Win64 launcher selects the upstream Halo 2 and Halo 3 file sets
   independently of MCC discovery. Disc setup delegates to the component.
   The CE reader adopts the directory visit budget from ChupathingyCE

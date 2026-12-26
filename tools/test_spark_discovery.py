@@ -256,6 +256,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
             for component in components:
                 assert not component["native_compile"] and not component["live_edit"]
                 assert component["support"] == "experimental_external"
+                if component["mode"] == "halo3":
+                    assert component["mission_environment"] == "HALO_H3_START_MISSION"
+                    missions = {m["scenario"]: m["title"] for m in component["mcc_campaign"]}
+                    assert len(missions) == 11 and missions["010_jungle"] == "Sierra 117"
+                    assert all(Path(name).name == name and name[0].isdigit() for name in missions)
+                else:
+                    assert "mcc_campaign" not in component and "mission_environment" not in component
                 assert component.get("experimental_menu_setting") == (
                     "launcher.halo2_extended_menu" if component["mode"] == "halo2" else None)
                 assert component["share_setting"] == "launcher.share_ark_settings"

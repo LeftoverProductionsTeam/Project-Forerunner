@@ -14,6 +14,16 @@ static const struct {
 	{ "Halo 3: ODST", "halo3odst", "MCC, offline alpha", 0, 0, 0 },
 	{ "Shadowrun", "s", "Prototype files", 0, 0, 0 }
 };
+/* The pinned halo2_mode.c consumes a scenario basename, never a path.
+ * These are the campaign entries in the owner's MCC Halo 3 mapinfo. */
+static const struct { const char *id, *title; } ark_h3_missions[] = {
+	{ "005_intro", "Arrival" }, { "010_jungle", "Sierra 117" },
+	{ "020_base", "Crow's Nest" }, { "030_outskirts", "Tsavo Highway" },
+	{ "040_voi", "The Storm" }, { "050_floodvoi", "Floodgate" },
+	{ "070_waste", "The Ark" }, { "100_citadel", "The Covenant" },
+	{ "110_hc", "Cortana" }, { "120_halo", "Halo" }, { "130_epilogue", "Epilogue" }
+};
+#define ARK_H3_MISSION_COUNT ((int)(sizeof(ark_h3_missions) / sizeof(ark_h3_missions[0])))
 /* Config keys and environment values common to both pinned implementations.
  * Neither profile content nor a server setting crosses the boundary. */
 static const struct { const char *key, *environment; } ark_preferences[] = {
