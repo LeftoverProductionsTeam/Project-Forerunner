@@ -10798,6 +10798,29 @@ static boolean lobby_cycle_bots(void)
 }
 
 /* "port lobby update" */
+/* The join reply enters pregame before the host sends its first settings.
+ * Until then network_game_invalidate leaves the map empty and the slot
+ * limit at the engine maximum. Neither is a description of the host. */
+static boolean lobby_guest_waiting(struct widget_instance *description, struct network_game const *game, short state)
+{
+	wchar_t const *status;
+
+	if (state == _client_state_joining)
+		status = L"Connecting...";
+	else if (state == _client_state_pregame && game && !game->map.name[0])
+		status = L"Waiting for\r\nhost settings...";
+	else
+		return FALSE;
+	if (global_network_game_server_get())
+		return FALSE;
+	visible_set(named(description, "lobby_map_pic", 0), FALSE);
+	visible_set(named(description, "lobby_map_name", 0), FALSE);
+	visible_set(named(description, "replay_level_right_pic", 0), FALSE);
+	visible_set(named(description, "replay_level_right_name", 0), FALSE);
+	text_set_length(named(description, "lobby_game_data", 0), status, LOBBY_TEXT_LENGTH);
+	return TRUE;
+}
+
 static void lobby_update(struct widget_instance *list)
 {
 	struct widget_instance *description = list->parameters.list.extended_description;
@@ -10806,7 +10829,10 @@ static void lobby_update(struct widget_instance *list)
 	short state_data, state = client ? network_game_client_get_state(client, &state_data) : NONE;
 	wchar_t text[LOBBY_TEXT_LENGTH];
 	short index;
+	boolean waiting = lobby_guest_waiting(description, game, state);
 
+	if (waiting)
+		game = NULL;
 	lobby_player_count = 0;
 	for (index = 0; game && state >= _client_state_pregame && index < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; index++)
 	{
@@ -10836,7 +10862,7 @@ static void lobby_update(struct widget_instance *list)
 	}
 	/* (move the focus away from any hidden buttons) */
 	focus_off_hidden(named(list, "lobby_button_bar", 0));
-	visible_set(named(description, "lobby_right_item", 0), game != NULL && state >= _client_state_pregame);
+	visible_set(named(description, "lobby_right_item", 0), waiting || (game != NULL && state >= _client_state_pregame));
 	if (!game || state < _client_state_pregame)
 	{
 		profile_name_show(description);
