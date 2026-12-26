@@ -10,9 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "port/linux/game"
 
 
-@pytest.mark.parametrize("platform", ["desktop", *[
-    pytest.param(platform, marks=pytest.mark.xfail(reason="MCC Downloads link is PC only"))
-    for platform in ("android", "web")]])
+@pytest.mark.parametrize("platform", ["desktop", "android", "web"])
 @pytest.mark.parametrize("in_game", [False, True])
 def test_stock_network_menu_reaches_sharing(platform, in_game):
     """Traverse the shipped Stock widgets without loading optional frontend tags."""
@@ -35,11 +33,14 @@ def test_stock_network_menu_reaches_sharing(platform, in_game):
     settings = {widgets[name].get("setting") for name in reached}
     assert {"network.map_download", "network.map_seed",
             "game.mcc_campaigns", "game.mcc_collections"} <= settings
-    assert ("game.workshop_maps" in settings) == (platform == "desktop")
-    if platform == "desktop":
-        assert {"network.workshop_downloads", "network.workshop_downloads_limit_mb", "display.chat_style"} <= settings
-    assert base + "mcc_downloads/screen" in reached
-    assert base + "mcc_downloads/remove" in reached
+    # The desktop Workshop controls and managed-download screen ship together.
+    desktop = platform == "desktop"
+    for setting in ("game.workshop_maps", "network.workshop_downloads", "network.workshop_downloads_limit_mb"):
+        assert (setting in settings) == desktop
+    if desktop:
+        assert "display.chat_style" in settings
+    for child in ("screen", "remove"):
+        assert (base + "mcc_downloads/" + child in reached) == desktop
 
 
 @pytest.mark.parametrize("platform", ["desktop", "android", "web"])

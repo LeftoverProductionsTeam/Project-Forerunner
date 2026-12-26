@@ -291,8 +291,8 @@
 		<on event="created" run="port setting load"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/network_setup/in_game/op_mcc_downloads" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
-		<on event="a" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
-		<on event="start" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
+		<on event="a" run="port mcc downloads open" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
+		<on event="start" run="port mcc downloads open" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/network_setup/in_game/mcc_downloads_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/network_setup/in_game/mcc_downloads_value" x="320" y="1"/>
@@ -386,9 +386,9 @@
 		<string text="SCOREBOARD LAYOUT:"/>
 		<string text="SCOREBOARD PANEL:"/>
 		<string text="FOLLOW CAMERA:"/>
-		<string text="DOWNLOAD MAPS:"/>
+		<string text="PEER DOWNLOADS:"/>
 		<string text="WORKSHOP ON JOIN:"/>
-		<string text="AUTO LIMIT:"/>
+		<string text="WORKSHOP LIMIT:"/>
 		<string text="STEAM DISCOVERY:"/>
 		<string text="CAMPAIGN MISSIONS:"/>
 		<string text="COLLECTION FOLDERS:"/>
@@ -420,7 +420,7 @@
 		<string text="Show team games by team, or all players by score."/>
 		<string text="Draw a panel behind the scoreboard."/>
 		<string text="While dead, follow a player's view, if the host allows it."/>
-		<string text="Allow shared map downloads. CE uses players; MCC\nuses the host and asks before downloading."/>
+		<string text="Receive shared CE maps from players. MCC asks\nbefore downloading a package from the host."/>
 		<string text="Get missing Halo CE Workshop maps via Steam.\nAlways asks above the limit or if size is unknown."/>
 		<string text="With Always, download up to this size without\nasking. Ask First requires confirmation each time."/>
 		<string text="Find installed Halo CE Workshop maps on this PC.\nLocal MCC packages take precedence."/>

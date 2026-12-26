@@ -418,8 +418,8 @@
 		<on event="created" run="port setting load"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/network_setup/op_mcc_downloads" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
-		<on event="a" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
-		<on event="start" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
+		<on event="a" run="port mcc downloads open" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
+		<on event="start" run="port mcc downloads open" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads/screen"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_downloads_value" x="320" y="1"/>
@@ -625,7 +625,7 @@
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/network_setup/labels">
 		<string text="INTERNET PLAY:"/>
 		<string text="UPNP PORT FORWARDING:"/>
-		<string text="MAP DOWNLOADS:"/>
+		<string text="CE MAPS ON JOIN:"/>
 		<string text="JOIN FROM CLIPBOARD:"/>
 		<string text="COPY INVITE LINK:"/>
 		<string text="START WITH ONE PLAYER:"/>
@@ -650,9 +650,9 @@
 		<string text="STREAMER MODE:"/>
 		<string text="OPENCE CHAT:"/>
 		<string text="CHAT AND NAMES:"/>
-		<string text="DOWNLOAD MAPS:"/>
+		<string text="PEER DOWNLOADS:"/>
 		<string text="WORKSHOP ON JOIN:"/>
-		<string text="AUTO LIMIT:"/>
+		<string text="WORKSHOP LIMIT:"/>
 		<string text="STEAM DISCOVERY:"/>
 		<string text="CAMPAIGN MISSIONS:"/>
 		<string text="COLLECTION FOLDERS:"/>
@@ -682,7 +682,7 @@
 		<string text=""/>
 		<string text="Host and join games over the internet."/>
 		<string text="Ask the router to forward the game's port."/>
-		<string text="Download missing Custom Edition maps."/>
+		<string text="Choose when to download missing Custom Edition\nmaps. Peer transfers are under Map Sharing."/>
 		<string text="Join a game from an invite link on the clipboard."/>
 		<string text="Copy your game's invite link when you host."/>
 		<string text="Let a game you host start with only you."/>
@@ -707,7 +707,7 @@
 		<string text="Show players in chat by team, not by name."/>
 		<string text="The text chat of a game an OpenCE machine hosts:\nshow it, or hide it and its keys."/>
 		<string text="Colors show custom scoreboard names. White\nuses plain names and white OpenCE chat."/>
-		<string text="Allow shared map downloads. CE uses players; MCC\nuses the host and asks before downloading."/>
+		<string text="Receive shared CE maps from players. MCC asks\nbefore downloading a package from the host."/>
 		<string text="Get missing Halo CE Workshop maps via Steam.\nAlways asks above the limit or if size is unknown."/>
 		<string text="With Always, download up to this size without\nasking. Ask First requires confirmation each time."/>
 		<string text="Find installed Halo CE Workshop maps on this PC.\nLocal MCC packages take precedence."/>

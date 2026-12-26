@@ -489,8 +489,8 @@ SCREENS = {
              "Host and join games over the internet.", "desktop android web"),
             ("UPNP PORT FORWARDING:", "network.allow_upnp", ON_OFF,
              "Ask the router to forward the game's port.", "desktop android switch"),
-            ("MAP DOWNLOADS:", "network.map_downloads", [("ASK", "ask"), ("ALWAYS", "always"), ("NEVER", "never")],
-             "Download missing Custom Edition maps.", "desktop android switch"),
+            ("CE MAPS ON JOIN:", "network.map_downloads", [("ASK", "ask"), ("ALWAYS", "always"), ("NEVER", "never")],
+             "Choose when to download missing Custom Edition\nmaps. Peer transfers are under Map Sharing.", "desktop android switch"),
             ("JOIN FROM CLIPBOARD:", "network.join_from_clipboard",
              [("ASK", "ask"), ("ALWAYS", "always"), ("NEVER", "never")],
              "Join a game from an invite link on the clipboard.", "desktop android switch"),
@@ -546,13 +546,13 @@ SCREENS = {
             # the browser's maps come from the site)
             ("map_sharing", "MAP SHARING",
              "Downloading Custom Edition maps and MCC packages\nyou do not have, and helping send them.", [
-                ("DOWNLOAD MAPS:", "network.map_download", ON_OFF,
-                 "Allow shared map downloads. CE uses players; MCC\nuses the host and asks before downloading.",
+                ("PEER DOWNLOADS:", "network.map_download", ON_OFF,
+                 "Receive shared CE maps from players. MCC asks\nbefore downloading a package from the host.",
                  None),
                 ("WORKSHOP ON JOIN:", "network.workshop_downloads",
                  [("ASK", "ask"), ("ALWAYS", "always"), ("NEVER", "never")],
                  "Get missing Halo CE Workshop maps via Steam.\nAlways asks above the limit or if size is unknown.", "desktop"),
-                ("AUTO LIMIT:", "network.workshop_downloads_limit_mb",
+                ("WORKSHOP LIMIT:", "network.workshop_downloads_limit_mb",
                  [(f"{size} MB" if size else "ASK FIRST", str(size))
                   for size in (0, 64, 128, 256, 512, 1024, 2048, 4096, 8192)],
                  "With Always, download up to this size without\nasking. Ask First requires confirmation each time.", "desktop"),
@@ -1136,7 +1136,9 @@ def _action_row(base: str, row: Action, key: str, label_index: int) -> list:
     """an Action's row: its label, and its value (a text of its own, which
     its function sets)"""
     label, _, run, _, platform, *_ = row
-    action = f'open="{PE}/network_setup/mcc_downloads/screen"' if key == "mcc_downloads" else f'run="{run}"'
+    # Network Setup is rebuilt on Back. Capture edits before opening the child.
+    action = (f'run="port mcc downloads open" open="{PE}/network_setup/mcc_downloads/screen"'
+              if key == "mcc_downloads" else f'run="{run}"')
     lines = _widget(f"{base}/op_{key}", [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
                                          ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"),
                                          ("platform", platform)],

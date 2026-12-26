@@ -3106,11 +3106,86 @@ static void views_show(struct widget_instance *list, char const *view)
 #endif
 }
 
-/* "port settings views init" (the list's created): the screen's own rows */
+/* Opening MCC Downloads destroys Network Setup. The native back stack
+ * remembers the selected row, but not its nested view or unsaved choices.
+ * Retain values only, never pointers to the deleted widgets. */
+static struct
+{
+	boolean returning;
+	long list_tag;
+	short controller;
+	short count;
+	struct { long tag; short selected; } changes[64]; /* 43 Network rows, 26 in-game */
+} mcc_downloads_parent;
+
+static boolean network_draft_keep(struct widget_instance *spinner, struct pc_menu_setting *setting)
+{
+	short selected = spinner->parameters.list.selected_index;
+	short slot = mcc_downloads_parent.count;
+
+	if (setting->loaded_index != NONE && selected != setting->loaded_index &&
+		selected >= 0 && selected < setting->value_count && slot < NUMBEROF(mcc_downloads_parent.changes))
+	{
+		mcc_downloads_parent.changes[slot].tag = spinner->definition_tag_index;
+		mcc_downloads_parent.changes[slot].selected = selected;
+		mcc_downloads_parent.count++;
+	}
+	return TRUE;
+}
+
+static boolean network_draft_restore(struct widget_instance *spinner, struct pc_menu_setting *setting)
+{
+	short slot;
+
+	for (slot = 0; slot < mcc_downloads_parent.count; slot++)
+	{
+		short selected = mcc_downloads_parent.changes[slot].selected;
+		if (spinner->definition_tag_index == mcc_downloads_parent.changes[slot].tag &&
+			setting->loaded_index != NONE && selected < setting->value_count &&
+			selected < spinner->parameters.list.number_of_items)
+			spinner->parameters.list.selected_index = selected;
+	}
+	return TRUE;
+}
+
+/* The same handler runs first on A/Start on the opener, then on the
+ * Downloads screen's created event. Only a successful open arms a return. */
+static void settings_mcc_downloads_open(struct widget_instance *widget)
+{
+	if (widget->parent && !strcmp(widget->name, "op_mcc_downloads"))
+	{
+		struct widget_instance *list = widget->parent;
+
+		mcc_downloads_parent.returning = FALSE;
+		mcc_downloads_parent.list_tag = list->definition_tag_index;
+		mcc_downloads_parent.controller = controller_of(list);
+		mcc_downloads_parent.count = 0;
+		settings_each(list, network_draft_keep);
+		return;
+	}
+	mcc_downloads_parent.returning = mcc_downloads_parent.list_tag != NONE && !strcmp(settings_view, "map_sharing");
+	mcc_share_menu_open();
+}
+
+/* "port settings views init" (the list's created): the screen's own rows,
+ * or the same Map Sharing page the player opened MCC Downloads from. */
 static boolean settings_views_init(struct widget_instance *list)
 {
-	snprintf(settings_view, sizeof(settings_view), "%s", "main");
+	struct widget_instance *previous = NULL;
+
+	if (mcc_downloads_parent.returning && list->definition_tag_index == mcc_downloads_parent.list_tag &&
+		controller_of(list) == mcc_downloads_parent.controller)
+		previous = named(list, "op_mcc_downloads", 0);
+	mcc_downloads_parent.returning = FALSE;
+	mcc_downloads_parent.list_tag = NONE;
+	snprintf(settings_view, sizeof(settings_view), "%s", previous ? "map_sharing" : "main");
 	views_show(list, settings_view);
+	if (previous)
+	{
+		settings_each(list, network_draft_restore);
+		focus_widget(list, previous);
+	}
+	mcc_downloads_parent.count = 0;
 	return TRUE;
 }
 
@@ -3191,7 +3266,7 @@ Button Remapping, Button Appearance and Stick Dead Zones), by their names */
 static boolean screen_link_row(struct widget_instance *row)
 {
 	static char const *const names[] = { "op_hdr_calibration", "op_discord_account", "op_controller_remapping",
-		"op_controller_appearance", "op_dead_zones" };
+		"op_controller_appearance", "op_dead_zones", "op_mcc_downloads" };
 	short index;
 
 	for (index = 0; row && index < (short)NUMBEROF(names); index++)
@@ -15151,7 +15226,8 @@ boolean pc_menu_event_function_invoke(
 		}
         else if (!strcmp(name,"port mcc share closed"))
             mcc_share_game_prompt_closed();
-        else if (!strcmp(name,"port mcc downloads open")) mcc_share_menu_open();
+		else if (!strcmp(name, "port mcc downloads open"))
+			settings_mcc_downloads_open(widget);
         else if (!strcmp(name,"port mcc downloads previous")) mcc_share_menu_step(-1);
         else if (!strcmp(name,"port mcc downloads next")) mcc_share_menu_step(1);
         else if (!strcmp(name,"port mcc downloads remove")) mcc_share_menu_remove();
@@ -15467,14 +15543,20 @@ void pc_menu_game_data_function_invoke(
         text_set_length(widget,text,512);
     }
     else if (!strcmp(name,"port mcc downloads update")) {
+        struct widget_instance *previous=named(widget,"previous",0);
+        struct widget_instance *next=named(widget,"next",0);
         struct widget_instance *remove=named(widget,"remove",0);
+        boolean can_step=mcc_share_menu_can_step();
+        boolean can_remove=mcc_share_menu_can_remove();
+        short selected=widget->parameters.list.selected_index;
+        if (previous) previous->visible=can_step;
+        if (next) next->visible=can_step;
         if (remove) {
-            remove->visible=mcc_share_menu_can_remove();
+            remove->visible=can_remove;
             text_set(remove,mcc_share_menu_confirming() ? L"CONFIRM REMOVAL" : L"REMOVE SELECTED");
         }
-        if (!widget->focused_child || !widget->focused_child->visible ||
-            widget->parameters.list.selected_index<1 || widget->parameters.list.selected_index>4 ||
-            (widget->parameters.list.selected_index==3 && !mcc_share_menu_can_remove()))
+        if (!widget->focused_child || !widget->focused_child->visible || selected<1 || selected>4 ||
+            (selected<3 && !can_step) || (selected==3 && !can_remove))
             focus_row(widget,4);
     }
     else if (!strcmp(name,"port mcc share update")) {
