@@ -364,6 +364,9 @@ static const struct config_setting config_settings[] =
 		"and it heats up a phone. Under gamescope (the Steam Deck's Game Mode),\n"
 		"the display's refresh rate or a whole fraction of it (60 at 60 Hz, or\n"
 		"30) keeps the frames in step with the display, as V-Sync does." },
+	{ "display.menu_max_fps", _config_integer, "0", "HALO_MENU_MAX_FPS", _environment_value, _platform_desktop,
+		"Frame rate cap for the main menu and lobby. 0 follows the display's\n"
+		"refresh rate. -1 follows game settings. A lower game limit still applies." },
 	{ "display.frames_in_flight", _config_integer, "3", "HALO_FRAMES_IN_FLIGHT", _environment_value,
 		_platform_desktop,
 		"The most frames the GPU has queued (1 to 8): a frame waits for the GPU\n"

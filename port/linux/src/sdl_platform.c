@@ -3631,25 +3631,38 @@ twice the display's refresh rate), or 0 for no limit. A GPU never left idle
 can hang (Intel's Raptor Lake graphics, whose reset then takes the desktop
 with it), and a phone drawing as fast as it can heats up and drains its
 battery; the limit gives either a rest every frame. */
+#if !defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && \
+	(defined(HALO_WINDOWS) || defined(__linux__) || defined(__APPLE__))
+#define DESKTOP_MENU_PACING
+extern unsigned char main_menu_is_loaded(void);
+#endif
+
 static Uint64 frame_interval_ns(void)
 {
 	static int vsync;
 	static long maximum;
+#ifdef DESKTOP_MENU_PACING
+	static long menu_maximum;
+#endif
 	static unsigned long read_at = (unsigned long)-1;
 	static int vrr_applied = -1;
-	float rate;
-	int vrr = platform_vrr();
+	float rate = 0.0f;
+	int vrr, synced;
 
 #ifdef HALO_OPENXR
 	/* The headset wait owns the cadence; desktop FPS/VRR limits do not. */
 	if (vr_openxr_running())
 		return 0;
 #endif
+	vrr = platform_vrr();
 	if (read_at != config_changes())
 	{
 		read_at = config_changes();
 		vsync = config_boolean("display.vsync");
 		maximum = config_integer("display.max_fps");
+#ifdef DESKTOP_MENU_PACING
+		menu_maximum = config_integer("display.menu_max_fps");
+#endif
 	}
 	/* (VRR turned on or off, by auto's system: the window's vsync again) */
 	if (vrr_applied >= 0 && vrr != vrr_applied && platform_window)
@@ -3664,29 +3677,28 @@ static Uint64 frame_interval_ns(void)
 #endif
 	}
 	vrr_applied = vrr;
+	synced = vsync || vrr;
 	if (vrr)
 	{
 		/* (VRR's ceiling, or display.max_fps under it; vsync alone where
 		the refresh rate is not known) */
 		rate = vrr_frame_rate(platform_refresh_rate(), maximum);
-		return rate > 0.0f ? (Uint64)(1e9f / rate) : 0;
 	}
 #ifdef SWAP_INTERVAL_IN_STEP
 	/* (in step with the display, or no longer: the refresh rate known only
 	once the window is shown, as under gamescope, the window moved to
 	another display, the display's mode or display.max_fps changed; read
 	from the caches above, not asked of SDL each frame) */
-	if (!vsync)
+	if (!synced)
 	{
 		platform_swap_interval_apply(FALSE, vsync, maximum);
 		if (platform_interval > 0)
-			return 0;
+			synced = TRUE;
 	}
 #endif
-	if (vsync || maximum < 0)
-		return 0;
-	rate = (float)maximum;
-	if (!maximum)
+	if (!synced && maximum > 0)
+		rate = (float)maximum;
+	if (!synced && !maximum)
 	{
 #ifdef HALO_ANDROID
 		/* the app passes the display's refresh rate (port/android/host/host_main.c):
@@ -3695,13 +3707,27 @@ static Uint64 frame_interval_ns(void)
 
 		rate = 2.0f * (refresh && atof(refresh) > 0.0f ? (float)atof(refresh) : 60.0f);
 #else
-		SDL_DisplayID display = SDL_GetDisplayForWindow(platform_window);
-		const SDL_DisplayMode *mode = display ? SDL_GetCurrentDisplayMode(display) : NULL;
+		float refresh = platform_refresh_rate();
 
-		rate = 2.0f * (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f);
+		rate = 2.0f * (refresh > 0.0f ? refresh : 60.0f);
 #endif
 	}
-	return (Uint64)(1e9f / rate);
+#ifdef DESKTOP_MENU_PACING
+	/* Adapted from GoatH1 938e3e1731 (erin.cena). Only the menu scenario
+	   qualifies. Pause, gameplay and headset presentation keep their own pace. */
+	if (menu_maximum >= 0 && main_menu_is_loaded())
+	{
+		float refresh = platform_refresh_rate();
+		float menu_rate;
+
+		if (refresh <= 0.0f)
+			refresh = 60.0f;
+		menu_rate = menu_maximum ? (float)menu_maximum : refresh;
+		if ((!synced || menu_rate < refresh - 1.0f) && (!rate || menu_rate < rate))
+			rate = menu_rate;
+	}
+#endif
+	return rate > 0.0f ? (Uint64)(1e9f / rate) : 0;
 }
 
 /* (the swap's sound thread and the unfocused window's pacing: the desktop's
@@ -3709,14 +3735,9 @@ alone) */
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 static Uint64 refresh_period_ns(void)
 {
-	SDL_DisplayID display;
-	const SDL_DisplayMode *mode;
-	float rate;
+	float refresh = platform_refresh_rate();
 
-	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
-	mode = display ? SDL_GetCurrentDisplayMode(display) : NULL;
-	rate = mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f;
-	return (Uint64)(1e9f / rate);
+	return (Uint64)(1e9f / (refresh > 0.0f ? refresh : 60.0f));
 }
 
 static pthread_mutex_t swap_pump_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -3932,7 +3953,7 @@ void platform_video_swap(void)
 {
 #ifndef HALO_BROWSER
 	Uint64 swap_time;
-	static Uint64 next_frame;
+	static Uint64 next_frame, last_interval;
 	Uint64 interval, now;
 #endif
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
@@ -4010,6 +4031,12 @@ void platform_video_swap(void)
 	if (!interval && vsync && !focused)
 		interval = refresh_period_ns();
 #endif
+	/* Never carry a slower menu deadline into the first playable frame. */
+	if (interval != last_interval)
+	{
+		next_frame = 0;
+		last_interval = interval;
+	}
 	if (!interval)
 		return;
 #ifdef HALO_ANDROID

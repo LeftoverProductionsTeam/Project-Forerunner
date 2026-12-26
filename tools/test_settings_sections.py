@@ -70,6 +70,70 @@ def test_audio_and_video_rows_fit_before_help():
                 assert 73 + position * spec["spacing"] + 28 <= spec["help_top"], entry
 
 
+def test_menu_pacing_uses_scenario_and_respects_other_clocks(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (ROOT / "port/linux/src/sdl_platform.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#define TRUE 1
+#define DESKTOP_MENU_PACING
+#define HALO_OPENXR
+typedef unsigned long long Uint64;
+static int in_menu, headset, vr, sync_on, platform_window, queries;
+static long max_game, max_menu;
+static float refresh = 120.f;
+static unsigned long revision;
+int platform_vrr(void) { ++queries; return vr; }
+int vr_openxr_running(void) { return headset; }
+int main_menu_is_loaded(void) { return in_menu; }
+unsigned long config_changes(void) { return revision; }
+int config_boolean(char const *s) { assert(!strcmp(s, "display.vsync")); return sync_on; }
+long config_integer(char const *s) {
+    if (!strcmp(s, "display.max_fps")) return max_game;
+    assert(!strcmp(s, "display.menu_max_fps"));
+    return max_menu;
+}
+float platform_refresh_rate(void) { return refresh; }
+float vrr_frame_rate(float hz, long maximum) { return hz - 3.f; }
+void platform_swap_interval_apply(int a, int b, long c) { assert(0); }
+""" + function(source, "frame_interval_ns") + r"""
+#define FPS(n) ((Uint64)(1e9f / (n)))
+int main(void)
+{
+    in_menu = 1;
+    assert(frame_interval_ns() == FPS(120));
+    in_menu = 0;
+    assert(frame_interval_ns() == FPS(240));
+    max_menu = 60; ++revision;
+    assert(frame_interval_ns() == FPS(240));
+    in_menu = 1;
+    assert(frame_interval_ns() == FPS(60));
+    max_game = 30; ++revision;
+    assert(frame_interval_ns() == FPS(30));
+    max_game = -1; max_menu = -1; ++revision;
+    assert(!frame_interval_ns());
+    sync_on = 1; max_menu = 0; ++revision;
+    assert(!frame_interval_ns());
+    max_menu = 30; ++revision;
+    assert(frame_interval_ns() == FPS(30));
+    vr = 1;
+    assert(frame_interval_ns() == FPS(30));
+    in_menu = 0;
+    assert(frame_interval_ns() == FPS(117));
+    in_menu = 1; max_menu = 144; ++revision;
+    assert(frame_interval_ns() == FPS(117));
+    headset = 1; max_menu = 30; ++revision; queries = 0;
+    assert(!frame_interval_ns() && !queries);
+    headset = 0; vr = 0; sync_on = 0; refresh = 0; max_menu = 0; ++revision;
+    assert(frame_interval_ns() == FPS(60));
+    return 0;
+}
+""")
+
+
 def test_desktop_frame_and_display_settings():
     import xml.etree.ElementTree as ET
     import port_settings
@@ -79,12 +143,15 @@ def test_desktop_frame_and_display_settings():
     pages = (assets / "chupathingy/settings_pages.xml").read_text()
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert pages == "\n".join(port_settings.chupathingy_settings_pages())
-    for key, default in {"frames_in_flight": "3", "prepare_shaders": "true",
+    for key, default in {"frames_in_flight": "3", "menu_max_fps": "0", "prepare_shaders": "true",
                          "shader_cache": "true", "latency_meter": "false",
                          "skip_intro": "false", "crt_filter": "false"}.items():
         row, = video.findall(f".//widget[@setting='display.{key}']")
         choices = row.get("values").split("|")
-        assert set(choices) == ({str(n) for n in range(9)} if key == "frames_in_flight" else {"true", "false"})
+        if key == "menu_max_fps":
+            assert choices == ["0", "30", "60", "120", "144", "240", "-1"]
+        else:
+            assert set(choices) == ({str(n) for n in range(9)} if key == "frames_in_flight" else {"true", "false"})
         assert len(row.get("strings").split("|")) == len(choices)
         assert f'/op_{key}"' in pages
         assert re.search(rf'"display\.{key}", _config_\w+, "{default}"', config)
