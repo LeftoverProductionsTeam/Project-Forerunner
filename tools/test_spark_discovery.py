@@ -387,6 +387,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
     assert requirements["extraction.passenger_fares.v1"]["scope"] == "regional_extraction"
     assert catalog["extractionPassengerFares"]["requires"] == "extraction.passenger_fares.v1"
+    banks = catalog["mcc_inherited_banks"]
+    assert banks["requires"] == "maps.mcc13_inherited_banks.v1"
+    assert banks["requires"] in features["native_features"] and banks["requires"] in indexed("map_requirements")
+    assert "companion" in banks["source"] and "shared bank" in banks["validation"]
     sound = catalog["mcc_shared_sounds"]
     assert sound["requires"] == "maps.mcc13_shared_sound_permutations.v1"
     assert sound["requires"] in indexed("map_requirements")

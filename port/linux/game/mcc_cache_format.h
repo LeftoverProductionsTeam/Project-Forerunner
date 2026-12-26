@@ -12,6 +12,7 @@
 #define MCC_CACHE_TAG_CAPACITY 0x04000000u
 #define MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE "maps.mcc13_tag_space_64m.v1"
 #define MCC_CACHE_SHARED_SOUND_FEATURE "maps.mcc13_shared_sound_permutations.v1"
+#define MCC_CACHE_INHERITED_BANKS_FEATURE "maps.mcc13_inherited_banks.v1"
 #define MCC_CACHE_MAX_BSPS 32u
 #define MCC_SCENARIO_SKIES_MAXIMUM 16
 #define MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE "maps.mcc13_sky_slots_16.v1"

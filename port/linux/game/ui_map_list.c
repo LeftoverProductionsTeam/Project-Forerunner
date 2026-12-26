@@ -846,7 +846,8 @@ static wchar_t const *spark_mode_description(struct server_json_document const *
 #if HALO_MCC && defined(HALO_64BIT)
 		if (version == MCC_CACHE_VERSION && (!strcmp(value, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE) ||
 			!strcmp(value, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE) ||
-			!strcmp(value, MCC_CACHE_SHARED_SOUND_FEATURE)))
+			!strcmp(value, MCC_CACHE_SHARED_SOUND_FEATURE) ||
+			!strcmp(value, MCC_CACHE_INHERITED_BANKS_FEATURE)))
 			continue;
 #endif
 		if (regional && !strcmp(value, "extraction.passenger_fares.v1"))

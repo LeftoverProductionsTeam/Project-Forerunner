@@ -47,7 +47,7 @@ struct mcc_resource_file {
     struct mcc_resource_item *items;
     struct mcc_resource_name *by_name;
     uint32_t count,data_bytes;
-    int package_owned,shared_sound_bank;
+    int package_owned,shared_sound_bank,inherited;
     struct mcc_resource_item const *sound_definition;
     unsigned char *sound_data;
     char path[128];
@@ -341,33 +341,55 @@ static int mcc_sound_names(struct mcc_resource_reference const *ref,char name[28
     return 1;
 }
 
-int mcc_resources_read_sound(struct mcc_runtime *runtime,struct mcc_resource_reference const *ref,void *out)
+/* Probe and decode a given sound through the same member selection. Only
+ * banks which supplied a reference are kept and included in the identity. */
+static int mcc_read_reference(struct mcc_resource_file *file,struct mcc_resource_file *shared,
+    struct mcc_resource_reference const *ref,void *out)
 {
     char name[288],group[288];
-    uint32_t offset;
+    uint32_t offset=ref->offset;
+    unsigned set;
+    if (ref->type==1) {
+        if (strlen(ref->tag_name)>255) return 0;
+        snprintf(name,sizeof(name),"%s_%lu",ref->tag_name,(unsigned long)ref->first);
+        snprintf(group,sizeof(group),"%s__pixels",ref->tag_name);
+    } else if (!mcc_sound_names(ref,name,group) ||
+        !mcc_sound_offset(file,ref,name,group,&offset)) return 0;
+    if (mcc_resource_read(file,name,offset,ref->bytes,out,group)) return 1;
+    if (shared && file->package_owned) {
+        struct mcc_resource_item const *item;
+        /* Inheritance fills omissions, not conflicting local definitions. */
+        if (!mcc_resource_unique(file,name,&item) || item ||
+            !mcc_resource_unique(file,group,&item) || item) return 0;
+    }
+    for (set=0;shared && set<2;set++) {
+        struct mcc_resource_file *base=&shared[set];
+        if (!base->stream) continue;
+        if (ref->type==2 && !mcc_sound_offset(base,ref,name,group,&offset)) continue;
+        if (mcc_resource_read_from(base,name,offset,ref->bytes,out,group,1)) {
+            if (!out) base->inherited=1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int mcc_resources_read_sound(struct mcc_runtime *runtime,struct mcc_resource_reference const *ref,void *out)
+{
     struct mcc_resource_file *file;
-    if (!out || !mcc_sound_names(ref,name,group)) return 0;
+    struct mcc_resources *resources;
+    if (!out || !ref || ref->type!=2) return 0;
     file=mcc_resource_get(runtime,2);
-    return file && mcc_sound_offset(file,ref,name,group,&offset) &&
-        mcc_resources_read(runtime,2,name,offset,ref->bytes,out,group);
+    if (!file) return 0;
+    resources=runtime->resources;
+    return mcc_read_reference(file,resources->shared[1],ref,out);
 }
 
 struct mcc_resource_probe {struct mcc_resource_file *file;unsigned type;struct mcc_resource_file *shared;};
 static int mcc_resource_check(void *context,struct mcc_resource_reference const *ref)
 {
     struct mcc_resource_probe *probe=context;
-    char name[288],group[288];
-    uint32_t offset=ref->offset;
-    if (ref->type!=probe->type) return 1;
-    if (ref->type==1) {
-        if (strlen(ref->tag_name)>255) return 0;
-        snprintf(name,sizeof(name),"%s_%lu",ref->tag_name,(unsigned long)ref->first);
-        snprintf(group,sizeof(group),"%s__pixels",ref->tag_name);
-    } else if (!mcc_sound_names(ref,name,group) ||
-        !mcc_sound_offset(probe->file,ref,name,group,&offset)) return 0;
-    return mcc_resource_read(probe->file,name,offset,ref->bytes,NULL,group) ||
-        (probe->shared && ((probe->shared[0].stream && mcc_resource_read_from(&probe->shared[0],name,ref->offset,ref->bytes,NULL,group,1)) ||
-         (probe->shared[1].stream && mcc_resource_read_from(&probe->shared[1],name,ref->offset,ref->bytes,NULL,group,1))));
+    return ref->type!=probe->type || mcc_read_reference(probe->file,probe->shared,ref,NULL);
 }
 
 static int mcc_resource_equal(FILE *a,FILE *b)
@@ -410,7 +432,6 @@ int mcc_resources_select_paths(struct mcc_runtime *runtime,void *raw,char const 
              * in MCC's shared sets ("InheritSharedFiles": "FromMCC": Aerial's
              * h1_spillway's flag base is the singleplayer set's) */
             if (!mcc_cache_visit_resources(raw,&runtime->report,mcc_resource_check,&probe)) {
-                static char const *const folders[]={"maps_mcc","mcc_maps"};
                 struct mcc_resource_file *shared=resources->shared[type-1];
                 int folder;
                 /* A pinned shared bank cannot complete itself via the unchecked
@@ -422,13 +443,15 @@ int mcc_resources_select_paths(struct mcc_runtime *runtime,void *raw,char const 
                 }
                 for (set=0;set<2;set++) for (folder=0;folder<2 && !shared[set].stream;folder++) {
                     char path[128];
-                    snprintf(path,sizeof(path),"%s/_shared/%s/%s.map",folders[folder],set ? "multiplayer" : "singleplayer",
-                        type==1 ? "bitmaps" : "sounds");
+                    if (!(folder ? mcc_package_base_resource_path(type,set+1,path) :
+                        mcc_package_alternate_shared_path(type,set+1,path))) return 0;
                     if (mcc_resource_open(&shared[set],type,runtime->level_name,path,NULL,0)!=1) mcc_resource_close(&shared[set]);
+                    else if (type==2) shared[set].shared_sound_bank=1;
                 }
                 probe.shared=shared;
                 if ((shared[0].stream || shared[1].stream) &&
                     mcc_cache_visit_resources(raw,&runtime->report,mcc_resource_check,&probe)) {
+                    for (set=0;set<2;set++) if (!shared[set].inherited) mcc_resource_close(&shared[set]);
                     error(_error_silent,"mcc resources: %s completed by MCC's shared %s%s%s (required by %s)",selected->path,
                         shared[0].stream ? shared[0].path : "",shared[0].stream && shared[1].stream ? " and " : "",
                         shared[1].stream ? shared[1].path : "",runtime->level_name);
@@ -491,6 +514,26 @@ void mcc_resources_dispose(struct mcc_runtime *runtime)
     mcc_resource_close(&resources->shared[1][0]);mcc_resource_close(&resources->shared[1][1]);
     free(resources);runtime->resources=NULL;
 }
+
+/* Content v1 keeps map=0 and primary bitmap/sound=1/2 byte-identical.
+ * Append only used inherited files: singleplayer 3/4, multiplayer 5/6.
+ * Paths stay local. Both lobby and gameplay stream this same sequence. */
+static struct mcc_resource_file *mcc_identity_resource(struct mcc_runtime *runtime,unsigned frame)
+{
+    struct mcc_resources *resources=runtime->resources;
+    if (frame<=2) return mcc_resource_get(runtime,frame);
+    return &resources->shared[(frame-3)%2][(frame-3)/2];
+}
+
+static unsigned mcc_next_resource(struct mcc_runtime *runtime,unsigned mask,unsigned frame)
+{
+    while (++frame<=6) {
+        if (!(mask&(1u<<((frame-1)%2)))) continue;
+        if (frame<=2 || (runtime->resources && mcc_identity_resource(runtime,frame)->inherited)) return frame;
+    }
+    return 0;
+}
+
 int mcc_resources_checksum(struct mcc_runtime *runtime,unsigned resources,uint32_t *checksum)
 {
     unsigned char buffer[32768],marker;
@@ -505,9 +548,8 @@ int mcc_resources_checksum(struct mcc_runtime *runtime,unsigned resources,uint32
     crc=runtime->report.identity.checksum;
     /* Self-contained maps neither open nor fingerprint unrelated resources. */
     if (!resources) { *checksum=runtime->report.identity.checksum ? runtime->report.identity.checksum : 1;return 1; }
-    for (type=1;type<=2;type++) {
-        if (!(resources&(1u<<(type-1)))) continue;
-        selected=mcc_resource_get(runtime,type);
+    for (type=0;(type=mcc_next_resource(runtime,resources,type))!=0;) {
+        selected=mcc_identity_resource(runtime,type);
         if (!selected) return 0;
         file=selected->stream;
         if (fseek(file,0,SEEK_SET)) return 0;
@@ -612,6 +654,7 @@ int mcc_resources_fingerprint(struct mcc_runtime *runtime,unsigned char digest[3
     long size;
     if (!runtime || !runtime->source.read || runtime->source.size>0x7fffffffu) return 0;
     struct mcc_content_hash film;
+    unsigned mask=(runtime->report.external_bitmap_count ? 1u : 0u)|(runtime->report.external_sound_count ? 2u : 0u);
     int recording=runtime->want_recording_hash;
     runtime->recording_hash_ready=0;
     if (recording) mcc_hash_begin_raw(&film);
@@ -630,9 +673,8 @@ int mcc_resources_fingerprint(struct mcc_runtime *runtime,unsigned char digest[3
         if (!mcc_content_add(&hash,buffer,(int)bytes)) goto failed;
         mcc_loading_pulse();
     }
-    for (type=1;type<=2;type++) {
-        if (!(type==1 ? runtime->report.external_bitmap_count : runtime->report.external_sound_count)) continue;
-        resource=mcc_resource_get(runtime,type);
+    for (type=0;(type=mcc_next_resource(runtime,mask,type))!=0;) {
+        resource=mcc_identity_resource(runtime,type);
         if (!resource || fseek(resource->stream,0,SEEK_END) ||
             (size=ftell(resource->stream))<0 || fseek(resource->stream,0,SEEK_SET)) goto failed;
         if (!mcc_fingerprint_file_header(&hash,type,(uint32_t)size)) goto failed;

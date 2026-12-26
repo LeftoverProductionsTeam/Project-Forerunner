@@ -69,6 +69,8 @@ static boolean mcc_precache_files(char const *name, struct mcc_precache_stamp *f
         for (set = 0; set < MCC_PACKAGE_BASE_SETS; set++) {
             if (!mcc_package_base_resource_path(type,set,path) ||
                 !mcc_precache_file(path, &files[index++])) return FALSE;
+            if (set && (!mcc_package_alternate_shared_path(type,set,path) ||
+                !mcc_precache_file(path, &files[index++]))) return FALSE;
         }
     }
     return TRUE;

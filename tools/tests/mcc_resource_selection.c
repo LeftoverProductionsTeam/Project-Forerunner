@@ -15,12 +15,13 @@ static void counted_sha256_end(struct mcc_sha256 *hash,unsigned char digest[32])
 #define mcc_sha256_end counted_sha256_end
 static struct mcc_precache_snapshot stamps;
 static int unused,both,reads,stamp_reads,change_at;
-static int grouped;
+static int sample_count, inherited;
 static unsigned char sound_tag[0xA4+2*0x48+3*0x7C];
 static void sound_ref(struct mcc_resource_reference *ref,unsigned index)
 {
     memset(ref,0,sizeof(*ref));
     ref->type=2;ref->tag_name="sound\\test";ref->first=index==2;ref->second=index%2;
+    if(inherited) {ref->offset=16+4*index;ref->bytes=4;return;}
     ref->sound=sound_tag;ref->range=sound_tag+0xA4+ref->first*0x48;
     ref->permutation=sound_tag+0xA4+2*0x48+index*0x7C;
     memcpy(&ref->offset,ref->permutation+0x48,4);
@@ -48,17 +49,17 @@ enum mcc_cache_status mcc_cache_identify(void const *p,size_t n,uint64_t size,st
     (void)p;(void)n;memset(out,0,sizeof(*out));out->file_length=(uint32_t)size;out->tag_data_size=16;return MCC_CACHE_OK;
 }
 enum mcc_cache_status mcc_cache_load(struct mcc_cache_source const *s,void *p,size_t n,struct mcc_cache_report *out) {
-    (void)s;(void)p;(void)n;memset(out,0,sizeof(*out));out->external_sound_count=grouped ? 3 : !unused;out->external_bitmap_count=both;return MCC_CACHE_OK;
+    (void)s;(void)p;(void)n;memset(out,0,sizeof(*out));out->external_sound_count=sample_count ? sample_count : !unused;out->external_bitmap_count=both;return MCC_CACHE_OK;
 }
 static int visits;
 int mcc_cache_visit_resources(void *raw,struct mcc_cache_report const *r,
     int (*visit)(void *,struct mcc_resource_reference const *),void *p) {
     struct mcc_resource_reference ref;
     visits++;
-    if(grouped) {
-        sound_ref(&ref,0);if(!visit(p,&ref))return 0;
-        sound_ref(&ref,1);if(!visit(p,&ref))return 0;
-        sound_ref(&ref,2);return visit(p,&ref);
+    if(sample_count) {
+        int i;
+        for(i=0;i<sample_count;i++) {sound_ref(&ref,i);if(!visit(p,&ref))return 0;}
+        return 1;
     }
     (void)raw;(void)r;memset(&ref,0,sizeof(ref));ref.type=2;ref.tag_name="sound\\test";ref.offset=16;ref.bytes=4;
     if(!visit(p,&ref))return 0;
@@ -94,15 +95,21 @@ int main(int argc,char **argv) {
     struct mcc_runtime runtime;FILE *f;int status,i,before,mismatch,owned,all;
     struct mcc_resource_candidates candidates;
     assert(argc==2);
-    if(!strncmp(argv[1],"group-",6)) {
+    inherited=!strncmp(argv[1],"inherit-",8);
+    if(inherited || !strncmp(argv[1],"group-",6)) {
         int shared=!strcmp(argv[1],"group-valid"),pinned;
+        char const *expected=!strcmp(argv[1],"inherit-changed") ? "one!new!" : "one!two!tri!";
         char const *bank=!strcmp(argv[1],"group-legacy") ? "mcc_maps/sounds.map" :
             !strcmp(argv[1],"group-companion") ? "mcc_maps/p/sounds.map" : NULL;
         int valid=shared || bank!=NULL;
+        if(inherited) {
+            bank="mcc_maps/p/sounds.map";
+            valid=strcmp(argv[1],"inherit-reject")!=0;
+        }
         if(!bank)bank="mcc_maps/_shared/multiplayer/sounds.map";
-        grouped=1;
+        sample_count=inherited ? 2 : 3;
         f=mcc_open_explain(name,&source,&identity,reason,sizeof(reason));assert(f);
-        assert(read_map(f,0,sizeof(sound_tag),sound_tag));
+        if(!inherited)assert(read_map(f,0,sizeof(sound_tag),sound_tag));
         memset(&candidates,0,sizeof(candidates));
         check=mcc_resources_check_begin_candidate(name,&source,&candidates,reason,sizeof(reason));
         assert((check!=NULL)==valid);
@@ -118,16 +125,18 @@ int main(int argc,char **argv) {
          * Retrying a bad primary as a supplemental bank must not admit it. */
         for(pinned=0;pinned<=1;pinned++) {
             memset(&runtime,0,sizeof(runtime));strcpy(runtime.level_name,name);
-            runtime.report.external_sound_count=3;runtime.source=source;
+            runtime.report.external_sound_count=sample_count;runtime.source=source;
             assert(mcc_resources_select_paths(&runtime,NULL,pinned ? paths : NULL)==valid);
             if(valid) {
                 struct mcc_resource_reference ref;
                 unsigned char data[4];
+                uint32_t sync_crc;
+                assert(mcc_resources_checksum(&runtime,2,&sync_crc) && sync_crc==checksum);
                 assert(mcc_resources_fingerprint(&runtime,actual) && !memcmp(actual,digest,32));
-                for(i=0;i<3;i++) {
+                for(i=0;i<sample_count;i++) {
                     sound_ref(&ref,i);
                     assert(mcc_resources_read_sound(&runtime,&ref,data));
-                    assert(!memcmp(data,&"one!two!tri!"[4*i],4));
+                    assert(!memcmp(data,expected+4*i,4));
                 }
                 if(shared) {
                     sound_ref(&ref,0);
@@ -136,6 +145,11 @@ int main(int argc,char **argv) {
                 }
             }
             mcc_resources_dispose(&runtime);
+        }
+        if(inherited && valid) {
+            printf("%08lx ",(unsigned long)checksum);
+            for(i=0;i<32;i++)printf("%02x",digest[i]);
+            puts("");
         }
         fclose(f);
         return 0;

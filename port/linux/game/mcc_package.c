@@ -147,6 +147,13 @@ int mcc_package_base_resource_path(unsigned type,unsigned set,char path[128])
     return 1;
 }
 
+int mcc_package_alternate_shared_path(unsigned type,unsigned set,char path[128])
+{
+    if (!set || !mcc_package_base_resource_path(type,set,path)) return 0;
+    memcpy(path,"maps_mcc",8);
+    return 1;
+}
+
 int mcc_package_shared_resource(char const *path,unsigned type)
 {
     char expected[128];

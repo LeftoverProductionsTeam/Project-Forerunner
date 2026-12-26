@@ -152,6 +152,46 @@ def test_grouped_sound_permutations(resource_tool, tmp_path, case):
     subprocess.run([str(resource_tool), 'group-' + case], cwd=tmp_path, check=True)
 
 
+@pytest.mark.parametrize('used_set', ['singleplayer', 'multiplayer'])
+def test_inherited_sound_identity(resource_tool, tmp_path, used_set):
+    """The package wins for the first sound. Only the second needs a shared bank."""
+    def bank(index, sample):
+        name = b'sound\\test__0__%d\0' % index
+        payload = bytes(4 * index) + sample
+        end = 16 + len(payload)
+        return (struct.pack('<4I', 2, end, end + len(name), 1) + payload + name +
+                struct.pack('<3I', 0, len(sample), 16 + index * 4))
+
+    def run(case):
+        return subprocess.check_output([str(resource_tool), 'inherit-' + case], cwd=tmp_path).split()
+
+    package = tmp_path / 'mcc_maps/p'
+    package.mkdir(parents=True)
+    (package / 'a.map').write_bytes(bytes(2048))
+    (package / 'sounds.map').write_bytes(bank(0, b'one!'))
+    used, unused = [tmp_path / 'mcc_maps/_shared' / s / 'sounds.map'
+                    for s in (used_set, 'multiplayer' if used_set == 'singleplayer' else 'singleplayer')]
+    for path in (used, unused):
+        path.parent.mkdir(parents=True)
+    unused.write_bytes(bank(0, b'skip'))
+    run('reject')  # No bank has the second member.
+    used.write_bytes(b'invalid')
+    run('reject')
+    used.write_bytes(bank(1, b'two!'))
+    crc, digest = run('valid')
+    unused.write_bytes(bank(0, b'edit'))
+    assert run('valid') == [crc, digest]
+    used.write_bytes(bank(1, b'new!'))
+    changed_crc, changed_digest = run('changed')
+    assert changed_crc != crc and changed_digest != digest
+    alternate = tmp_path / 'maps_mcc/_shared' / used_set / 'sounds.map'
+    alternate.parent.mkdir(parents=True)
+    alternate.write_bytes(bank(1, b'two!'))
+    assert run('valid') == [crc, digest]  # same bytes, alternate local directory
+    (package / 'sounds.map').write_bytes(bank(1, b'xx'))
+    run('reject')  # named but truncated local member must not inherit over it
+
+
 def test_indexed_resource_names(resource_tool, tmp_path):
     names = b'z\0duplicate\0a\0'
     entries = [(2, 4, 28), (0, 4, 16), (12, 4, 20), (2, 4, 24)]

@@ -70,7 +70,10 @@ static int mcc_resources_candidates(struct mcc_runtime *runtime,void *raw,
             valid=mcc_resource_open(&file,type,runtime->level_name,path,runtime->failure,sizeof(runtime->failure));
             if (valid==1) {
                 probe.type=type;probe.file=&file;probe.shared=NULL;
-                valid=mcc_cache_visit_resources(raw,&runtime->report,mcc_resource_check,&probe);
+                /* A package companion is the only possible primary, but it
+                 * can inherit samples or pixels. Validate its full selection
+                 * in select_paths below, just like the host. */
+                valid=authoritative || mcc_cache_visit_resources(raw,&runtime->report,mcc_resource_check,&probe);
                 if (!valid) snprintf(runtime->failure,sizeof(runtime->failure),
                     "%s does not satisfy this MCC map's external references. Install the matching resource.",path);
             } else valid=0;
@@ -152,7 +155,7 @@ int mcc_resources_check_step(struct mcc_resource_check *check, uint32_t *checksu
     long size;
     /* Bound both CPU work and bytes. No validation slices run in gameplay. */
     do {
-        resource=check->type ? mcc_resource_get(&check->runtime,check->type) : NULL;
+        resource=check->type ? mcc_identity_resource(&check->runtime,check->type) : NULL;
         if (!check->framed) {
             if (check->type) {
                 if (!resource || fseek(resource->stream,0,SEEK_END) ||
@@ -181,8 +184,8 @@ int mcc_resources_check_step(struct mcc_resource_check *check, uint32_t *checksu
                 marker=0xff;
                 check->crc=(uint32_t)crc32(check->crc,&marker,1);
             }
-            do {check->type++;} while (check->type<=2 && !(check->mask&(1u<<(check->type-1))));
-            if (check->type>2) {
+            check->type=mcc_next_resource(&check->runtime,check->mask,check->type);
+            if (!check->type) {
                 *checksum=check->crc;
                 if (!*checksum) *checksum=1;
                 return mcc_content_finish(&check->hash,digest) ? 1 : -1;

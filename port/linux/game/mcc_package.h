@@ -16,6 +16,8 @@ FILE *mcc_package_resource_open(char const *name, unsigned type, char path[128])
 /* Base candidates in loader order: legacy root, singleplayer, multiplayer. */
 #define MCC_PACKAGE_BASE_SETS 3
 int mcc_package_base_resource_path(unsigned type,unsigned set,char path[128]);
+/* Alternate on-disk spelling of the two supplemental MCC directories. */
+int mcc_package_alternate_shared_path(unsigned type,unsigned set,char path[128]);
 /* Retain a present package override, otherwise use one fixed local base set. */
 int mcc_package_resource_candidate(char const *name,unsigned type,unsigned set,char path[128]);
 int mcc_package_shared_resource(char const *path, unsigned type);

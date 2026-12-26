@@ -348,6 +348,7 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, NULL, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE);
 	server_json_string(&json, NULL, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE);
 	server_json_string(&json, NULL, MCC_CACHE_SHARED_SOUND_FEATURE);
+	server_json_string(&json, NULL, MCC_CACHE_INHERITED_BANKS_FEATURE);
 	server_json_string(&json, NULL, "extraction.megaworld.v1");
 	server_json_string(&json, NULL, "extraction.regional_pools.v1");
 	server_json_string(&json, NULL, "extraction.regional_pools.v2");
@@ -528,6 +529,7 @@ static void print_spark_authoring(void)
 	spark_requirement(&json, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE, "mcc13");
 	spark_requirement(&json, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE, "mcc13");
 	spark_requirement(&json, MCC_CACHE_SHARED_SOUND_FEATURE, "mcc13");
+	spark_requirement(&json, MCC_CACHE_INHERITED_BANKS_FEATURE, "mcc13");
 	spark_requirement(&json, "extraction.megaworld.v1", "regional_extraction");
 	spark_requirement(&json, "extraction.regional_pools.v1", "regional_extraction");
 	spark_requirement(&json, "extraction.regional_pools.v2", "regional_extraction");
@@ -535,6 +537,12 @@ static void print_spark_authoring(void)
 	spark_requirement(&json, "extraction.passenger_fares.v1", "regional_extraction");
 	server_json_array_end(&json);
 	#if HALO_MCC && defined(HALO_64BIT)
+	server_json_object_begin(&json, "mcc_inherited_banks");
+	server_json_string(&json, "requires", MCC_CACHE_INHERITED_BANKS_FEATURE);
+	server_json_string(&json, "source", "Halo CE MCC13 packages with partial companion bitmaps.map or sounds.map. Keep game resources local. Reload after edits.");
+	server_json_string(&json, "validation", "Host and guest must match each used shared bank as well as the map and its companions. Install the same MCC content on both PCs.");
+	server_json_string(&json, "readback", "The runtime log lists shared files supplying omitted members. Not a LiveLink edit.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "mcc_shared_sounds");
 	server_json_string(&json, "requires", MCC_CACHE_SHARED_SOUND_FEATURE);
 	server_json_string(&json, "source", "Halo CE MCC13. Keep native sound definitions and external samples. No cache rewrite or live edit.");

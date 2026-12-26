@@ -1,7 +1,8 @@
 #ifndef MCC_PRECACHE_H
 #define MCC_PRECACHE_H
 #include <stdint.h>
-#define MCC_PRECACHE_FILES 9
+/* Map and, per resource type, companion, root, and both spellings of two shared sets. */
+#define MCC_PRECACHE_FILES 13
 struct mcc_precache_stamp {
     uint32_t present, attributes, size_low, size_high;
     uint32_t created_low, created_high, written_low, written_high;
