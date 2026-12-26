@@ -1702,6 +1702,16 @@ static void build_rows(void)
 						"Full uses the sun. Basic uses lightmaps.");
 					ark_halo2_graphics_row("HALO 2 MATERIALS", "launcher.halo2_materials",
 						"Full adds bump detail and highlights.");
+					row = row_add(_action_setting_key, "HALO 3 RETICLE");
+					snprintf(row->key, sizeof(row->key), "launcher.halo3_center_reticle");
+					snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "CENTERED" : "ORIGINAL");
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "On foot in first person, center unzoomed aim or keep it below center as in the original.");
+					row = row_add(_action_setting_key, "ODST VISOR");
+					snprintf(row->key, sizeof(row->key), "launcher.odst_flat_visor");
+					snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "FLAT + CENTER" : "ORIGINAL");
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "Use a flat visor with a centered sight, or keep the curved visor and original aim.");
 				}
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
@@ -3224,12 +3234,31 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
 		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
 		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
-		"HALO_H3_ODST"
+		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
 			return 0;
 	return !address || SDL_SetEnvironmentVariable(env, "HALO_CONNECT", address, true);
+}
+
+/* ChupathingyCE 0b53ca82180a and 095e5b9676, h3_first_person_view:
+ * zero keeps aim and HUD centered together. Leave the key unset for
+ * Ark's native drop. The base title covers both MCC and disc editions. */
+static int ark_reticle_environment(SDL_Environment *env, const char *title, int pick)
+{
+	if (pick == 3)
+		return 1;
+	if (!strcmp(title, "halo3odst"))
+	{
+		/* ODST's curved CHUD maps canvas center below the optical axis.
+		 * Pair Ark's flat visor with zero pitch, only on explicit selection. */
+		return !config_boolean("launcher.odst_flat_visor") ||
+			(SDL_SetEnvironmentVariable(env, "HALO_H3_HUD_WARP", "0", true) &&
+			 SDL_SetEnvironmentVariable(env, "HALO_H3_RETICLE", "0", true));
+	}
+	return strcmp(title, "halo3") || !config_boolean("launcher.halo3_center_reticle") ||
+		SDL_SetEnvironmentVariable(env, "HALO_H3_RETICLE", "0", true);
 }
 
 /* Only direct offline sessions override Ark's own arena picker. These
@@ -3389,7 +3418,8 @@ static void play_ark(int index, int action)
 		snprintf(argument, sizeof(argument), "--mode=%s", mode);
 	env = SDL_CreateEnvironment(true);
 	properties = SDL_CreateProperties();
-	if (!env || !properties || !ark_join_environment(env, joining ? address : NULL))
+	if (!env || !properties || !ark_join_environment(env, joining ? address : NULL) ||
+		!ark_reticle_environment(env, ark_games[index].mode, pick))
 		goto done;
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)
 	{

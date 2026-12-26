@@ -58,9 +58,11 @@ static boolean b(void){boolean deleted=FALSE;CHECK(controls_back(&screen,&delete
 #define SDL_BUTTON_LEFT 1
 #define SDL_BUTTON_RIGHT 3
 #define SDL_BUTTON_MIDDLE 2
+enum { SDL_SCANCODE_LALT, SDL_SCANCODE_COUNT };
 struct platform_input_state {
  int menus, mouse_released, mouse_buttons[4];
- float mouse_dx, mouse_dy;
+ unsigned char keys[SDL_SCANCODE_COUNT];
+ float mouse_dx, mouse_dy, mouse_wheel;
 };
 static char test_input_menu[4096];
 static Uint64 test_input_menu_since;
@@ -95,6 +97,21 @@ static void replay_input(char const *kind) {
 int main(int argc,char **argv)
 {
  const char *case_name=argc>1?argv[1]:"";
+ CASE("replay-altwheel") {
+  strcpy(test_input_menu,"altwheel:-2 altwheel:1");
+  for(int run=0;run<2;run++) {
+   test_input_menu_since+=10000;
+   for(int step=0;step<2;step++)for(int poll=0;poll<2;poll++) {
+    struct platform_input_state input={0};
+    input_clock=test_input_menu_since+1000*step+500*poll;
+    test_input_menu_pointer(&input);
+    CHECK(input.keys[SDL_SCANCODE_LALT],"Alt was not held for the full step");
+    CHECK(input.mouse_wheel==(poll?0:step?1:-2),"wrong or repeated camera wheel input");
+    CHECK(!pointer_wheels,"camera wheel scrolled the menu");
+   }
+  }
+  return 0;
+ }
  if(!strncmp(case_name,"replay-",7)) {replay_input(case_name+7);return 0;}
  controls_load(FALSE);
  short forward=control_named("controls.move_forward"),fire=control_named("controls.fire");

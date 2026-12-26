@@ -58,11 +58,15 @@ enum halo_keyboard_action
 	HALO_KEYBOARD_THIRD_PERSON,
 	HALO_KEYBOARD_FREE_CAMERA,
 	HALO_KEYBOARD_THEATER_CONTROLS,
+	/* Win64's unsigned long holds 32 actions. Read additional local
+	 * shortcuts directly from their bindings, outside the game mask. */
+	NUMBER_OF_HALO_KEYBOARD_FLAGS,
+	HALO_KEYBOARD_TEAMMATE_NAMES = NUMBER_OF_HALO_KEYBOARD_FLAGS,
 	NUMBER_OF_HALO_KEYBOARD_ACTIONS
 };
 
 /* the actions the keyboard and mouse hold for the player on the controller
-(a bit for each halo_keyboard_action): theirs is the first's; none while a
+(the first NUMBER_OF_HALO_KEYBOARD_FLAGS): theirs is the first's; none while a
 menu or the console is up, or a chat line is typed */
 unsigned long halo_keyboard_actions(short controller_index);
 /* Current binding label, slot 0/1; zero and empty for unbound or invalid inputs. */

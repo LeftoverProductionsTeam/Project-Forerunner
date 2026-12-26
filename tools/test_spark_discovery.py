@@ -268,6 +268,15 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert component["join_input"] == "clipboard_ipv4_or_hostname_with_port"
                 else:
                     assert "experimental_join_action" not in component and "join_input" not in component
+                if component["mode"] in ("halo3", "halo3odst"):
+                    sight = component["reticle"]
+                    odst = component["mode"] == "halo3odst"
+                    assert sight["setting"] == ("launcher.odst_flat_visor" if odst else "launcher.halo3_center_reticle")
+                    assert sight.get("visor_environment") == ("HALO_H3_HUD_WARP" if odst else None)
+                    assert sight["default"] is False and sight["environment"] == "HALO_H3_RETICLE"
+                    assert "unzoomed" in sight["scope"] and "LiveLink" in sight["reload"]
+                else:
+                    assert "reticle" not in component
                 if component["mode"] == "halo3":
                     assert component["mission_environment"] == "HALO_H3_START_MISSION"
                     missions = {m["scenario"]: m["title"] for m in component["mcc_campaign"]}
@@ -391,6 +400,14 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert (hud["game"], hud["display"], hud["display_default"]) == ("halo1", "display.kill_feed", False)
     assert (hud["host"], hud["host_default"]) == ("network.kill_feed", True)
     assert "114" in hud["wire"] and "LiveLink" in hud["reload"]
+    names = hud["teammate_names"]
+    assert (names["binding"], names["default"]) == ("controls.teammate_names", "Alt+H")
+    assert (names["filter"], names["host"]) == ("display.player_names", "network.allow_player_names")
+    assert "restart" in names["reload"] and "locally" in names["scope"]
+    ui = indexed("runtime_settings")
+    assert ui[names["binding"]]["default_text"].strip('"') == names["default"]
+    assert ui[shield["display"]]["choices"] == [shield["default"], shield["enhanced"]]
+    assert ui[shield["host"]]["default_text"] == "false"
     assert catalog["custom_mode"]["requires"] == "mode.identity.v1"
     assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]
     assert "+force_team_spawns=true" in catalog["custom_mode"]["team_spawns"]
@@ -470,6 +487,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "co-op" in settings["display.scoreboard_stats"]["help"].lower()
     if "launcher.halo2_extended_menu" in settings:
         assert settings["launcher.halo2_all_levels"]["default_text"] == "true"
+        assert settings["launcher.halo3_center_reticle"]["default_text"] == "false"
+        assert settings["launcher.odst_flat_visor"]["default_text"] == "false"
         for key in ("launcher.halo2_materials", "launcher.halo2_shadows"):
             assert settings[key]["default_text"] == "ark_default"
             assert settings[key]["choices"] == ["ark_default", "full", "cheap"] + (["off"] if key.endswith("_shadows") else [])

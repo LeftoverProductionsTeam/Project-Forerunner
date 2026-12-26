@@ -1473,6 +1473,25 @@ static void hud_draw_player_name(
 	return;
 }
 
+/* Guven, OpenCE 8ea7a71ad6 (AGPL-3.0-or-later). Treat one press as one
+ * choice across maps. Latch it at input time, independent of split views
+ * and VR eyes, including releases and presses consumed by other screens. */
+void platform_log(char const *format, ...);
+static boolean teammate_names_hidden = FALSE;
+
+void hud_teammate_names_input(int down, int gameplay)
+{
+	static boolean was_down = FALSE;
+
+	if (gameplay && down && !was_down)
+	{
+		teammate_names_hidden = !teammate_names_hidden;
+		if (config_string("debug.network_test")[0])
+			platform_log("network test: teammate names %s", teammate_names_hidden ? "hidden" : "restored");
+	}
+	was_down = down != 0;
+}
+
 static void hud_draw_player_names(
 	void)
 {
@@ -1500,7 +1519,8 @@ static void hud_draw_player_names(
 
 		if (iterator.datum_index == player_index || player->unit_index == NONE)
 			continue;
-		if ((ally && setting == _player_names_enemies) || (!ally && setting == _player_names_allies) ||
+		if ((ally && (setting == _player_names_enemies || teammate_names_hidden)) ||
+			(!ally && setting == _player_names_allies) ||
 			!game_engine_draw_object_in_motion_sensor(player->unit_index))
 		{
 			continue;

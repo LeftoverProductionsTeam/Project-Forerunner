@@ -74,6 +74,9 @@ drive the controller.
 #define VK_OEM_3_BACKQUOTE 0xc0
 
 void hud_toggle_combat_readouts(void);
+#ifndef HALO_CONSOLE_NO_PLAYER_NAMES
+void hud_teammate_names_input(int down, int gameplay);
+#endif
 
 /* ---------- game hooks */
 
@@ -1202,6 +1205,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	"controls.chat_log", "controls.chat", "controls.team_chat", "controls.vote_yes", "controls.vote_no", "controls.voice_channel",
 	"controls.toggle_hud", "controls.use_equipment",
 	"controls.third_person", "controls.free_camera", "controls.theater_controls",
+	"controls.teammate_names",
 };
 
 static const struct
@@ -1490,7 +1494,7 @@ static unsigned long keyboard_bound_actions(const struct platform_input_state *i
 	int action, slot;
 
 	bindings_read();
-	for (action = 0; action < NUMBER_OF_HALO_KEYBOARD_ACTIONS; action++)
+	for (action = 0; action < NUMBER_OF_HALO_KEYBOARD_FLAGS; action++)
 	{
 		for (slot = 0; slot < MAXIMUM_BINDINGS; slot++)
 		{
@@ -4217,16 +4221,19 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 		{
 			static BOOL hud_toggle_held;
 			BOOL down = (held & (1UL << HALO_KEYBOARD_TOGGLE_HUD)) != 0;
+			BOOL gameplay = !console_active && !text_typing && !input.menus && !captured;
 
 			BOOL xr_toggle = FALSE;
 #ifdef HALO_OPENXR
 			xr_toggle = xr_connected && openxr_hud_pressed;
 #endif
-			if ((xr_toggle || (down && !hud_toggle_held)) && !console_active && !text_typing && !input.menus && !captured
 #ifdef HALO_GUIDE
-				&& !guide_capture
+			gameplay = gameplay && !guide_capture;
 #endif
-				)
+#ifndef HALO_CONSOLE_NO_PLAYER_NAMES
+			hud_teammate_names_input(keyboard_action_down(&input, HALO_KEYBOARD_TEAMMATE_NAMES), gameplay);
+#endif
+			if ((xr_toggle || (down && !hud_toggle_held)) && gameplay)
 			{
 				int slot;
 				BOOL shift = input.keys[SDL_SCANCODE_LSHIFT] || input.keys[SDL_SCANCODE_RSHIFT];

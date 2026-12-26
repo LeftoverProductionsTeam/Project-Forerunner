@@ -299,6 +299,20 @@ static void print_spark_capabilities(void)
 			const struct ark_mission *missions = odst ? ark_odst_missions : ark_h3_missions;
 			int count = odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT;
 
+			server_json_object_begin(&json, "reticle");
+			server_json_string(&json, "setting", odst ? "launcher.odst_flat_visor" : "launcher.halo3_center_reticle");
+			if (odst)
+				server_json_string(&json, "visor_environment", "HALO_H3_HUD_WARP");
+			server_json_boolean(&json, "default", FALSE);
+			server_json_string(&json, "environment", "HALO_H3_RETICLE");
+			server_json_string(&json, "scope", odst ?
+				"Flat visor for this session with centered unzoomed aim on foot. Original keeps the curved visor and native drop." :
+				"Local unzoomed first person on foot. Centered aligns camera and HUD. Original uses the companion's native drop.");
+			server_json_string(&json, "validation", odst ?
+				"TOML boolean. Original clears both overrides. Flat + Center sets warp and pitch to 0." :
+				"TOML boolean. The launcher clears the child override for Original and sets it to 0 for Centered.");
+			server_json_string(&json, "reload", "Next Select Game launch. No map edit or LiveLink write. Independent of shared graphics preferences.");
+			server_json_object_end(&json);
 			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");
 			server_json_array_begin(&json, "mcc_campaign");
 			for (int m = 0; m < count; ++m)
@@ -611,6 +625,15 @@ static void print_spark_authoring(void)
 	server_json_object_begin(&json, "multiplayer_hud");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "Native multiplayer maps, including CE. Uses existing localized game messages.");
+	server_json_object_begin(&json, "teammate_names");
+	server_json_string(&json, "binding", "controls.teammate_names");
+	server_json_string(&json, "default", "Alt+H");
+	server_json_string(&json, "filter", "display.player_names");
+	server_json_string(&json, "host", "network.allow_player_names");
+	server_json_string(&json, "scope", "Toggle permitted allied overhead names locally for this session. Enemy names and ally markers are unchanged.");
+	server_json_string(&json, "validation", "Use a keyboard or mouse binding from Controls Setup > Actions. Host permission and the player-name filter still apply.");
+	server_json_string(&json, "reload", "Key bindings persist in the profile. Visibility resets on restart. No map rebuild, LiveLink property or network message.");
+	server_json_object_end(&json);
 	server_json_string(&json, "display", "display.kill_feed");
 	server_json_boolean(&json, "display_default", FALSE);
 	server_json_string(&json, "host", "network.kill_feed");

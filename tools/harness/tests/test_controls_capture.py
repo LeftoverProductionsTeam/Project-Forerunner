@@ -30,7 +30,7 @@ def generated(fault=None):
             ('test_pointer.inc', function(read('port/linux/src/xinput_sdl.c'), 'test_input_menu_pointer')))
 
 
-@pytest.mark.parametrize('case', ['shot', 'pointer', 'capture'])
+@pytest.mark.parametrize('case', ['shot', 'pointer', 'capture', 'altwheel'])
 def test_scripted_input_replay(case):
     status, output = run(build('controls_capture', generated()), 'replay-' + case)
     assert status == 0, output

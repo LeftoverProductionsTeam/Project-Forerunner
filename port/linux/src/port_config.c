@@ -1548,6 +1548,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Save a PNG screenshot beside maps/ (press once per capture)." },
 	{ "controls.toggle_hud", _config_string, "\"Backquote\"", "HALO_KEY_TOGGLE_HUD", _environment_value, _platform_all,
 		"Toggle the gameplay HUD while keeping the first-person weapon visible." },
+	{ "controls.teammate_names", _config_string, "\"Alt+H\"", "HALO_KEY_TEAMMATE_NAMES", _environment_value, _platform_all,
+		"Hide or show teammate names above their heads for this session.\n"
+		"Player Names and the host's rules still determine which names can appear." },
 	{ "controls.third_person", _config_string, "\"Alt+V\"", "HALO_KEY_THIRD_PERSON", _environment_value, _platform_all,
 		"Switch between first and third person on foot for this session." },
 	{ "controls.free_camera", _config_string, "\"Alt+M\"", "HALO_KEY_FREE_CAMERA", _environment_value, _platform_all,
@@ -2564,6 +2567,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 #ifdef _WIN64
 	{ "launcher.odst_firefight_lives", _config_string, "\"7\"", "HALO_H3_SURVIVAL_LIVES", _environment_value, _platform_desktop,
 		"ODST offline Firefight starting lives, 0 to 10. Zero means no spare lives." },
+	{ "launcher.halo3_center_reticle", _config_boolean, "false", NULL, _environment_value, _platform_desktop,
+		"Center the Halo 3 reticle in unzoomed first person on foot. Off keeps the original lowered aim." },
+	{ "launcher.odst_flat_visor", _config_boolean, "false", NULL, _environment_value, _platform_desktop,
+		"Use a flat ODST visor with a centered unzoomed sight. Off keeps the original curved visor and lowered aim." },
 	{ "launcher.halo2_extended_menu", _config_boolean, "false", "HALO_H2_EXTENDED_MENU", _environment_value, _platform_desktop,
 		"Show experimental Campaign, Split Screen and System Link in the Halo 2 companion." },
 	{ "launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS", _environment_value, _platform_desktop,

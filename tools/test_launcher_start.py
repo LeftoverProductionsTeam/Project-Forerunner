@@ -289,6 +289,20 @@ int main(void) { return ark_alpha_site_info(".") ? 0 : 1; }
         check(1)
 
 
+def test_ark_halo3_reticle_control():
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert '"launcher.odst_flat_visor", _config_boolean, "false"' in config
+    key = '"launcher.halo3_center_reticle"'
+    assert key + ', _config_boolean, "false", NULL' in config
+    rows = body("static void build_rows(void)")
+    row = rows.index('row_add(_action_setting_key, "HALO 3 RETICLE")')
+    assert row < rows.index(key) < rows.index('config_boolean(row->key) ? "CENTERED" : "ORIGINAL"', row)
+    launch = body("static void play_ark(int index, int action)")
+    assert (launch.index('!ark_join_environment(') <
+            launch.index('!ark_reticle_environment(env, ark_games[index].mode, pick)') <
+            launch.index('config_boolean("launcher.share_ark_settings")'))
+
+
 def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
     cc = shutil.which("clang") or shutil.which("cc")
     if not cc:
@@ -306,9 +320,16 @@ static const char *config_string(const char *key) {
     assert(!strcmp(key, "launcher.odst_firefight_lives"));
     return lives;
 }
+static int center, flat;
+static int config_boolean(const char *key) {
+    if (!strcmp(key, "launcher.odst_flat_visor")) return flat;
+    assert(!strcmp(key, "launcher.halo3_center_reticle"));
+    return center;
+}
 static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
-    "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST"
+    "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST",
+    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -329,6 +350,7 @@ static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
     return SDL_SetEnvironmentVariable(env, key, "", true);
 }
 """ + body("static int ark_join_environment(SDL_Environment *env, const char *address)") +
+        body("static int ark_reticle_environment(SDL_Environment *env, const char *title, int pick)") +
         body("static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)") +
         body("static int ark_odst_environment(SDL_Environment *env, int arena)") + r"""
 int main(void) {
@@ -360,6 +382,38 @@ int main(void) {
     assert(!ark_campaign_mission("halo3", ARK_H3_MISSION_COUNT));
     assert(!ark_campaign_mission("halo3odst", -1));
     assert(!ark_campaign_mission("halo2", 0));
+    /* Start with a stale inherited override on each launch. Cover Auto,
+       MCC, disc, setup and direct join, including unrelated titles. */
+    const char *reticle = "HALO_H3_RETICLE", *warp = "HALO_H3_HUD_WARP";
+    for (int i = 0; i < ARK_GAME_COUNT; i++) {
+        const char *title = ark_games[i].mode;
+        for (int pick = 0; pick <= (ark_games[i].disc ? 3 : 0); pick++) {
+            const char *mode = pick == 1 ? ark_games[i].mcc : pick == 2 ? ark_games[i].disc : title;
+            int h3 = !strcmp(mode, "halo3") || !strcmp(mode, "halo3_mcc") ||
+                     !strcmp(mode, "halo3_xbox360");
+            int odst = !strcmp(mode, "halo3odst");
+            for (flat = 0; flat <= 1; flat++)
+            for (center = 0; center <= 1; center++) {
+                const char *address = ark_games[i].join_label && pick != 3 ? "127.0.0.1:2302" : NULL;
+                strcpy(slot(&env, reticle), "0.7");
+                strcpy(slot(&env, warp), "0");
+                assert(ark_join_environment(&env, address));
+                assert(ark_reticle_environment(&env, title, pick));
+                assert(!strcmp(slot(&env, reticle), pick != 3 && ((center && h3) || (flat && odst)) ? "0" : ""));
+                assert(!strcmp(slot(&env, warp), flat && odst && pick != 3 ? "0" : ""));
+                assert(!strcmp(slot(&env, "HALO_CONNECT"), address ? address : ""));
+            }
+        }
+    }
+    center = flat = 1;
+    env.fail = warp;
+    assert(!ark_reticle_environment(&env, "halo3odst", 0));
+    env.fail = reticle;
+    assert(!ark_reticle_environment(&env, "halo3odst", 0));
+    assert(!ark_reticle_environment(&env, "halo3", 2));
+    strcpy(slot(&env, reticle), "0.7");
+    assert(!ark_join_environment(&env, NULL));
+    env.fail = NULL;
     lives = "11";
     assert(ark_odst_environment(&env, 0) && !strcmp(env.values[3], "7"));
     lives = "10";
