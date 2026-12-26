@@ -1275,9 +1275,13 @@ static void follow_workshop_check(
 	long limit;
 	int state;
 
-	if (browser_screen.offer_workshop_check != WORKSHOP_CHECK_ASKING)
+	/* A check can fail before a worker exists. Finish the same failure
+	 * path instead of leaving the dialog waiting for an impossible reply. */
+	state = browser_screen.offer_workshop_check;
+	if (state == WORKSHOP_CHECK_ASKING)
+		state = workshop_join_checked(title, (int)sizeof(title), &size);
+	else if (state != WORKSHOP_CHECK_FAILED)
 		return;
-	state = workshop_join_checked(title, (int)sizeof(title), &size);
 	if (state == WORKSHOP_CHECK_ASKING)
 		return;
 	browser_screen.offer_workshop_check = state;
@@ -1546,6 +1550,11 @@ static void offer_button(
 		if (button == _gamepad_analog_button_b && browser_screen.offer_workshop)
 		{
 			workshop_join_cancel();
+			/* A deliberate cancellation has no second missing-map error. */
+			if (browser_screen.rejoin_pending)
+				browser_screen.active = FALSE;
+			browser_screen.rejoin_pending = FALSE;
+			browser_screen.offer_workshop = FALSE;
 			offer_given_up("Cancelled.");
 		}
 		else if (button == _gamepad_analog_button_b)
@@ -2732,6 +2741,7 @@ void browser_screen_workshop_missing(
 	csstrncpy(browser_screen.offer_workshop_id, id, sizeof(browser_screen.offer_workshop_id) - 1);
 	browser_screen.offer_workshop_id[sizeof(browser_screen.offer_workshop_id) - 1] = 0;
 	browser_screen.offer_workshop_level[0] = 0;
+	browser_screen.offer_workshop_why[0] = 0;
 	browser_screen.offer_join_invite[0] = 0;
 	/* (the host's name for it until Steam answers with its own title, never
 	the bare number; printable characters only) */

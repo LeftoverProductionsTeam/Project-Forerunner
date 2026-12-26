@@ -675,6 +675,29 @@ static void mcc_share_host_lifecycle(void)
 
 /* ---------- every frame */
 
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER) && !defined(HALO_ANDROID)
+/* A host with no package to share can still name a Workshop item. Ask
+ * through the ordinary browser before disconnecting, so it can remember
+ * the host. A local mismatch or a failed transfer keeps its own error. */
+static boolean mcc_share_offer_workshop(void)
+{
+    struct mcc_workshop_item item;
+    char level[64];
+    char const *leaf;
+    int length;
+    boolean browser_screen_offer_missing_mcc(char const *level);
+
+    if (!config_boolean("network.map_download") || mcc_share_globals.session ||
+        mcc_share_globals.offer_received || !mcc_workshop_host_item(mcc_share_name,&item) ||
+        mcc_maps_find(mcc_share_name)!=NONE) return FALSE;
+    leaf=strrchr(mcc_share_name+9,'\\');
+    if (!leaf || !leaf[1]) return FALSE;
+    /* Hosts may use an alias. Steam installs into the numeric item folder. */
+    length=snprintf(level,sizeof(level),"mcc_maps\\%s\\%s",item.id,leaf+1);
+    return length>0 && length<(int)sizeof(level) && browser_screen_offer_missing_mcc(level);
+}
+#endif
+
 void mcc_share_game_update(
 	void)
 {
@@ -750,7 +773,10 @@ void mcc_share_game_update(
          * than letting the host's playerless timeout replace the guidance.
          * Disconnect retains only the text/origin for the main-menu prompt. */
         mcc_share_close_prompt();
-        mcc_share_manual=MCC_SHARE_MANUAL_LEAVING;
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER) && !defined(HALO_ANDROID)
+        if (!mcc_share_offer_workshop())
+#endif
+            mcc_share_manual=MCC_SHARE_MANUAL_LEAVING;
         network_game_abort();
         return;
     }
