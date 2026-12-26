@@ -1911,6 +1911,21 @@ static pixel32 scoreboard_background_color(
 	return color;
 }
 
+/* network_chat.c, ChupathingyCE #4033. The local copy also places the voice icon. */
+boolean network_chat_draw_score_name(struct player_datum const *player, wchar_t const *name,
+	wchar_t *plain, short size, rectangle2d const *bounds, long font_index, real_argb_color const *color);
+
+static real_argb_color scoreboard_text_color(real_argb_color color, boolean brighten)
+{
+	if (brighten)
+	{
+		color.red = MIN(color.red + 0.4f, 1.0f);
+		color.green = MIN(color.green + 0.4f, 1.0f);
+		color.blue = MIN(color.blue + 0.4f, 1.0f);
+	}
+	return color;
+}
+
 /* a row of the scoreboard: its text (tab separated) from the column's left
 (tabs: the column's stops), on the row below the title's (at top) */
 static void scoreboard_draw_row(
@@ -1925,7 +1940,7 @@ static void scoreboard_draw_row(
 	rectangle2d bounds = render.camera.window_bounds;
 	long font_index = hud_get_font_index();
 	/* (brightened as a copy: the team colours serve every row) */
-	real_argb_color color = *row_color;
+	real_argb_color color = scoreboard_text_color(*row_color, brighten);
 	short tab_stops[4];
 	struct font_header *font;
 	long line_height;
@@ -1935,12 +1950,6 @@ static void scoreboard_draw_row(
 	offset_rectangle2d(&bounds, -render.camera.viewport_bounds.x0, -render.camera.viewport_bounds.y0);
 	font = font_definition_get(font_index);
 	line_height = font->leading_height + font->descending_height + font->ascending_height;
-	if (brighten)
-	{
-		color.red = MIN(color.red + 0.4f, 1.0f);
-		color.green = MIN(color.green + 0.4f, 1.0f);
-		color.blue = MIN(color.blue + 0.4f, 1.0f);
-	}
 	tab_stops[0] = left;
 	tab_stops[1] = (short)(left + SCOREBOARD_PLACE_WIDTH + scoreboard_platform_width);
 	tab_stops[2] = (short)(tab_stops[1] + SCOREBOARD_NAME_WIDTH);
@@ -2640,8 +2649,11 @@ static void game_engine_rasterize_scoreboard(
 		struct statistic_buffer *entry;
 		struct player_datum *player;
 		wchar_t *status_string;
-		wchar_t const *shown_name;
+		wchar_t shown_name[SCOREBOARD_PROFILE_NAME_LENGTH];
 		wchar_t profile_name[SCOREBOARD_PROFILE_NAME_LENGTH];
+		rectangle2d text;
+		boolean name_drawn;
+		real_argb_color name_color;
 		real_argb_color *row_color;
 		long ping = NONE;
 		boolean ping_colored;
@@ -2682,25 +2694,31 @@ static void game_engine_rasterize_scoreboard(
 		/* port: with the latency meter on, a known ping is drawn on its own,
 		in the meter's colour for it (display.latency_meter) */
 		ping_colored = ping != NONE && latency_meter_shown();
-		shown_name = scoreboard_player_name(entry->player_index, player, profile_name, SCOREBOARD_PROFILE_NAME_LENGTH);
+		row_color = has_teams ? &team_colors[PIN(player->team_index, 0, 1)] : &color;
+		name_color = scoreboard_text_color(*row_color, player_index == entry->player_index);
+		text.x0 = (short)(left + column * (SCOREBOARD_COLUMN_WIDTH + SCOREBOARD_COLUMN_GAP) +
+			SCOREBOARD_PLACE_WIDTH + scoreboard_platform_width);
+		text.x1 = (short)(text.x0 + SCOREBOARD_NAME_WIDTH);
+		text.y0 = (short)(top + (2 + row) * line_height);
+		text.y1 = (short)(text.y0 + line_height);
+		name_drawn = network_chat_draw_score_name(player,
+			scoreboard_player_name(entry->player_index, player, profile_name, NUMBEROF(profile_name)),
+			shown_name, NUMBEROF(shown_name), &text, font_index, &name_color);
 		usnprintf(
 			row_string,
 			NUMBEROF(row_string),
 			L"\t%s\t%s\t%s\t%s",
 			campaign ? L"" : get_place_string(entry),
-			shown_name,
+			name_drawn ? L"" : shown_name,
 			status_string,
 			ping_colored ? L"" : ping_string);
 		row_string[NUMBEROF(row_string) - 1] = 0;
-		row_color = has_teams ? &team_colors[PIN(player->team_index, 0, 1)] : &color;
 		/* port: a player talking (or muted) in voice chat, its speaker just
 		right of the name */
 		if (network && (network_voice_machine_speaking(player->network_player_data.machine_index) ||
 			network_voice_machine_muted(player->network_player_data.machine_index)))
 		{
 			rectangle2d icon;
-			rectangle2d text;
-			short row_left = (short)(left + column * (SCOREBOARD_COLUMN_WIDTH + SCOREBOARD_COLUMN_GAP));
 			short size;
 			short middle;
 
@@ -2712,10 +2730,6 @@ static void game_engine_rasterize_scoreboard(
 			measured as the row is laid out, the name at its column's tab
 			stop, then scaled as it is drawn, as scoreboard_rectangle has it;
 			within the name's column) */
-			text.x0 = (short)(row_left + SCOREBOARD_PLACE_WIDTH);
-			text.x1 = (short)(text.x0 + SCOREBOARD_NAME_WIDTH);
-			text.y0 = (short)(top + (2 + row) * line_height);
-			text.y1 = (short)(text.y0 + line_height);
 			draw_string_set_draw_mode(font_index, NONE, 0, 0, row_color);
 			draw_unicode_string_compute_bounds(&text, shown_name, &ink, &cursor);
 			middle = (short)(top + (draw_unicode_string_capital_middle(&text, shown_name) - top) * SCOREBOARD_SCALE);
@@ -3039,10 +3053,7 @@ static void game_engine_rasterize_in_game_score(
 	return;
 }
 
-static void drawline(
-	wchar_t const *string,
-	long row_index,
-	short justification)
+static rectangle2d postgame_line_bounds(long row_index)
 {
 	rectangle2d bounds = render.camera.window_bounds;
 	long line_height = 18;
@@ -3054,6 +3065,16 @@ static void drawline(
 		-render.camera.viewport_bounds.y0);
 	bounds.y0 = (short)(row_index * line_height);
 	bounds.y1 = (short)((row_index + 1) * line_height + line_spacing);
+	return bounds;
+}
+
+static void drawline(
+	wchar_t const *string,
+	long row_index,
+	short justification)
+{
+	rectangle2d bounds = postgame_line_bounds(row_index);
+
 	draw_string_set_format(NONE, justification, 0);
 	rasterizer_draw_unicode_string(&bounds, NULL, NULL, 0, string);
 
@@ -3369,7 +3390,7 @@ void game_engine_post_rasterize_post_game(
 		struct player_datum *player = player_get(player_index);
 		real_argb_color team_colors[2];
 		wchar_t const *place_string;
-		wchar_t profile_name[POSTGAME_PROFILE_NAME_LENGTH];
+		wchar_t profile_name[SCOREBOARD_PROFILE_NAME_LENGTH];
 
 		if (player->local_player_index != NONE)
 			draw_string_set_color(&normal_color);
@@ -3397,10 +3418,27 @@ void game_engine_post_rasterize_post_game(
 			draw_string_set_color(
 				&team_colors[PIN(team_index, 0, 1)]);
 		}
-		usnprintf(row_string, NUMBEROF(row_string), L" \t \t%s",
-			scoreboard_player_name(player_index, player, profile_name, POSTGAME_PROFILE_NAME_LENGTH));
-		row_string[NUMBEROF(row_string) - 1] = 0;
-		drawline(row_string, draw_row, 0);
+		{
+			rectangle2d name_bounds = postgame_line_bounds(draw_row);
+			wchar_t shown_name[SCOREBOARD_PROFILE_NAME_LENGTH];
+			real_argb_color name_color;
+			boolean drawn;
+
+			name_bounds.x0 = tab_stops[1];
+			name_bounds.x1 = tab_stops[2];
+			draw_string_get_color(&name_color);
+			draw_string_set_tab_stops(NULL, 0);
+			drawn = network_chat_draw_score_name(player,
+				scoreboard_player_name(player_index, player, profile_name, POSTGAME_PROFILE_NAME_LENGTH),
+				shown_name, NUMBEROF(shown_name), &name_bounds, font_index, &name_color);
+			draw_string_set_tab_stops(tab_stops, NUMBEROF(tab_stops));
+			if (!drawn)
+			{
+				usnprintf(row_string, NUMBEROF(row_string), L" \t \t%s", shown_name);
+				row_string[NUMBEROF(row_string) - 1] = 0;
+				drawline(row_string, draw_row, 0);
+			}
+		}
 		draw_string_set_color(&winner_color);
 
 		if (!postgame_statistic_get_rating(player_index, _postgame_statistic_score, FALSE))

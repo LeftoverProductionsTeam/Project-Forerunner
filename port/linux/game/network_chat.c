@@ -2500,6 +2500,131 @@ static short chat_string_width(
 	return (short)(cursor_bounds.x0 - bounds->x0);
 }
 
+/* Scoreboard and carnage report name runs, adapted from Milenko's
+ChupathingyCE ed0c27bace, a98343bebf and a78d39aaa9 (GPL-3.0-or-later).
+Chimera palette by SnowyMouse and Aerocatia, src/chimera/output/color_codes
+(GPL-3.0). Only the displayed copy changes, never a profile or network name. */
+static struct
+{
+	char code;
+	unsigned long rgb;
+} const quake_colors[] =
+{
+	{ '0', 0x000000 }, { '1', 0xFF0000 }, { '2', 0x00FF00 }, { '3', 0xFFFF00 }, { '4', 0x0000FF }, { '5', 0x00FFFF },
+	{ '6', 0xFF00FF }, { '7', 0xFFFFFF }, { '8', 0xFF7F00 }, { '9', 0x7F7F7F }, { ')', 0xFF0033 }, { '!', 0xFF9919 },
+	{ '@', 0x7F3F00 }, { '#', 0x7F007F }, { '$', 0x007FFF }, { '%', 0x7F00FF }, { '&', 0x3399CC }, { '*', 0xB21919 },
+	{ '(', 0x006633 }, { '-', 0x999933 }, { '_', 0xCC9933 }, { '=', 0x007F7F }, { '+', 0xFFFF7F }, { '|', 0x7F0000 }, { '\\', 0xCCFFCC },
+	{ ':', 0x00007F }, { '[', 0x2895FF }, { '{', 0x0D3667 }, { ']', 0xCCCCCC }, { '}', 0x45494F }, { '\'', 0xB2B2B2 },
+	{ '"', 0xFF4CFF }, { '<', 0x994C4C }, { ',', 0xFFB2B2 }, { '>', 0x4C4C99 }, { '.', 0xB2B2FF }, { '?', 0x75BAFF },
+	{ '/', 0xDBFFFF }, { 'Q', 0x7C7C7C }, { 'q', 0xBCBCBC }, { 'W', 0x0000FC }, { 'w', 0x0078F8 }, { 'E', 0x0000BC },
+	{ 'e', 0x0058F8 }, { 'R', 0x4428BC }, { 'r', 0x6844FC }, { 'T', 0x940084 }, { 't', 0xD800CC }, { 'Y', 0xA80020 },
+	{ 'y', 0xE40058 }, { 'U', 0xA81000 }, { 'u', 0xF83800 }, { 'I', 0x881400 }, { 'i', 0xE45C10 }, { 'O', 0x503000 },
+	{ 'o', 0xAC7C00 }, { 'P', 0x007800 }, { 'p', 0x00B800 }, { 'A', 0x006800 }, { 'a', 0x00A800 }, { 'S', 0x005800 },
+	{ 's', 0x00A844 }, { 'D', 0x004058 }, { 'd', 0x008888 }, { 'F', 0x3CBCFC }, { 'f', 0xA4E4FC }, { 'G', 0x6888FC },
+	{ 'g', 0xB8B8F8 }, { 'H', 0x9878F8 }, { 'h', 0xD8B8F8 }, { 'J', 0xF878F8 }, { 'j', 0xF8B8F8 }, { 'K', 0xF85898 },
+	{ 'k', 0xF8A4C0 }, { 'L', 0xF87858 }, { 'l', 0xF0D0B0 }, { 'Z', 0xFCA044 }, { 'z', 0xFCE0A8 }, { 'X', 0xF8B800 },
+	{ 'x', 0xF8D878 }, { 'C', 0xB8F818 }, { 'c', 0xD8F878 }, { 'V', 0x58D854 }, { 'v', 0xB8F8B8 }, { 'B', 0x58F898 },
+	{ 'b', 0xB8F8D8 }, { 'N', 0x00E8D8 }, { 'n', 0x00FCFC }, { 'M', 0x787878 }, { 'm', 0xF8D8F8 },
+};
+
+/* Return a palette slot plus one. Zero selects the row's own color. */
+static byte chat_name_slot(wchar_t code)
+{
+	short index;
+
+	for (index = 0; index < (short)NUMBEROF(quake_colors); index++)
+		if (code == quake_colors[index].code)
+			return (byte)(index + 1);
+	return 0;
+}
+
+/* Always leave the bounded text used for the voice icon in plain. TRUE
+when drawn here, FALSE when the regular row should draw it. */
+boolean network_chat_draw_score_name(
+	struct player_datum const *player,
+	wchar_t const *name,
+	wchar_t *plain,
+	short size,
+	rectangle2d const *bounds,
+	long font_index,
+	real_argb_color const *color)
+{
+	byte slots[CHAT_TEXT_SIZE], slot = 0;
+	short at, length = 0, count = 0, run, lead;
+	rectangle2d measure = *bounds;
+	boolean white;
+
+	if (size <= 0)
+		return FALSE;
+	size = MIN(size, (short)NUMBEROF(slots));
+	if (name == player->name)
+		size = MIN(size, (short)NUMBEROF(player->name) + 1);
+	while (length < size - 1 && name[length])
+		length++;
+	csmemcpy(plain, name, length * sizeof(*name));
+	plain[length] = 0;
+	for (at = 0; at < length && name[at] != L'^'; at++)
+		;
+	if (at == length || (player->local_player_index == NONE && bots_machine_is_bot(player->network_player_data.machine_index)))
+		return FALSE;
+	white = chat_style_white();
+	for (at = 0; at < length; at++)
+	{
+		if (name[at] == L'^' && at + 1 < length)
+		{
+			wchar_t next = name[at + 1];
+			byte next_slot = chat_name_slot(next);
+
+			if (next == L'^')
+				at++;
+			else if (next_slot || next == L';')
+			{
+				slot = white ? 0 : next_slot;
+				at++;
+				continue;
+			}
+		}
+		slots[count] = slot;
+		plain[count++] = name[at];
+	}
+	/* Unknown codes and names made exclusively of codes stay legible. */
+	if (!count || count == length)
+		return FALSE;
+	plain[count] = 0;
+	draw_string_set_draw_mode(font_index, NONE, 0, 0, color);
+	measure.x0 = 0;
+	measure.x1 = SHORT_MAX / 2;
+	lead = (short)(2 * chat_string_width(&measure, L"aa", 1) - chat_string_width(&measure, L"aa", 2));
+	for (at = 0; at < count; at = run)
+	{
+		rectangle2d drawn = *bounds;
+		real_argb_color shown = *color;
+		wchar_t part[CHAT_TEXT_SIZE];
+		short offset = chat_string_width(&measure, plain, at);
+
+		drawn.x0 = (short)(bounds->x0 + MAX(0, offset - (at ? lead : 0)));
+		if (drawn.x0 >= bounds->x1)
+			break;
+		/* Keep long glyph runs on one line and clip at the column edge. */
+		drawn.x1 = measure.x1;
+		for (run = at + 1; run < count && slots[run] == slots[at]; run++)
+			;
+		if (slots[at])
+		{
+			unsigned long rgb = quake_colors[slots[at] - 1].rgb;
+			shown.red = (real)((rgb >> 16) & 255) / 255.0f;
+			shown.green = (real)((rgb >> 8) & 255) / 255.0f;
+			shown.blue = (real)(rgb & 255) / 255.0f;
+		}
+		csmemcpy(part, plain + at, (run - at) * sizeof(*part));
+		part[run - at] = 0;
+		draw_string_set_color(&shown);
+		rasterizer_draw_unicode_string(&drawn, bounds, NULL, 0, part);
+	}
+	draw_string_set_color(color);
+	return TRUE;
+}
+
 /* a line laid out in a column: its text's rows (each where it starts in the
 text, and its characters), and the left of the text, after the name */
 struct chat_layout
