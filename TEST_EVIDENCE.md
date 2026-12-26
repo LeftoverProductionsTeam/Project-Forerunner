@@ -12,7 +12,9 @@ performed for this change.
 
 The 24 hours ending at this build in the local Ninja log contained six
 windows64/halo.exe links. Time from each Ninja start to link completion
-totalled 125.017 s, median 6.360 s. The last run reached the link at
+totalled 125.017 s, median 6.360 s. Link steps took 13.590 s combined.
+The read-only --link-stats check reproduced this at tick 8199761800516487.
+Its focused window, duplicate and truncated record test passed. The last run reached the link at
 13.521 s and finished at 15.831 s. These are link events. Clean build
 and installer counts cannot be inferred. The updater reused the output.
 

@@ -15,6 +15,10 @@ compatibility or regression risk. The edd7a52e7a baseline was six Win64
 links in 24 hours. Target roughly two per comparable active window.
 Track elapsed time and job peaks in QA output and record release batches
 with unresolved verification work. No quota blocks needed builds.
+Run `python tools/forerunner_build.py --link-stats` on Windows to read
+the 24 hours ending at the last retained Win64 link. Compare distinct
+last_link_tick values. Log compaction can remove old records. This counts
+executable links only. Record packaging and promotion separately.
 The guard-only change requires no runtime rebuild or package replacement.
 
 Pending after edd7a52e7a are a real CE Direct Link join and download retry,

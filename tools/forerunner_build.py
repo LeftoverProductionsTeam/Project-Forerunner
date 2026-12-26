@@ -297,6 +297,29 @@ def small_rebuild(plan):
         for line in lines)
 
 
+def windows_link_stats(log):
+    """Retained Windows Ninja events in the 24 hours ending at the newest link."""
+    links = {}
+    for line in log:
+        fields = line.rstrip(b"\r\n").split(b"\t")
+        if len(fields) < 5 or fields[3].replace(b"\\", b"/") != b"build/windows64/halo.exe":
+            continue
+        try:
+            start, end, stamp = map(int, fields[:3])
+        except ValueError:
+            continue
+        if 0 <= start <= end and stamp > 0:
+            links[stamp] = end, end - start
+    if not links:
+        raise ValueError("No Win64 links retained in Ninja log")
+    # Windows Ninja output mtimes use 100 ns ticks. No calendar conversion.
+    cutoff = max(links) - 86400 * 10_000_000
+    window = [times for stamp, times in links.items() if stamp > cutoff]
+    return {"last_link_tick": max(links), "links": len(window),
+            "build_to_link_ms": sum(end for end, _ in window),
+            "link_ms": sum(duration for _, duration in window)}
+
+
 def incremental_build(target, ninja, jobs):
     from net_compare import qa_batch, run_owned
     warm = target == "windows64" and (ROOT / "build/windows64/halo.exe").is_file()
@@ -509,6 +532,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=ROOT)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--link-stats", action="store_true",
+                      help="read retained Windows Ninja links in the 24h ending at last Win64 link")
     mode.add_argument("--check-resources", action="store_true", help="check PC QA headroom without starting a job")
     mode.add_argument("--work", type=Path, help="explicit baseline source export")
     mode.add_argument("--incremental", choices=("windows", "windows64", "linux", "linux64",
@@ -525,6 +550,15 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 4), help="maximum four concurrent compiler workers")
     parser.add_argument("--export-only", action="store_true")
     args = parser.parse_args(argv)
+    if args.link_stats:
+        if os.name != "nt":
+            parser.error("Windows Ninja log required")
+        try:
+            with (args.source / ".ninja_log").open("rb") as log:
+                print(json.dumps(windows_link_stats(log)))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        return 0
     if args.check_resources:
         if os.name != "nt":
             parser.error("PC headroom checks require Windows")

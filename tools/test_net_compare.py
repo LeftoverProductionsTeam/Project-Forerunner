@@ -840,6 +840,19 @@ def test_reduced_memory_ninja_plan(idle_pc, tmp_path, monkeypatch):
     assert not idle_pc.exists()
 
 
+def test_windows_link_stats():
+    import forerunner_build as build
+
+    day = 86400 * 10_000_000
+    def entry(tick):
+        return f"200\t350\t{tick}\tbuild/windows64/halo.exe\th\n".encode()
+
+    with pytest.raises(ValueError):
+        build.windows_link_stats([b"# ninja log v7\n", entry(day).replace(b"halo.exe", b"menu.o")])
+    assert build.windows_link_stats([entry(1), entry(2), entry(2), entry(day + 1), b"25\t"]) == {
+        "last_link_tick": day + 1, "links": 2, "build_to_link_ms": 700, "link_ms": 300}
+
+
 def test_cpu_build_headroom():
     cpu_only = dict(cpu=40, ram=8192, commit=8192, disk=12288)
     check = net_compare.resource_pressure
