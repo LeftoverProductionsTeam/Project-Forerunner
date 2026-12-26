@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 313b4b9447
+
+Both names SHA-256 b01d6e6bb5df1b436084d9a6e82ca5081cac7a796fd4c41f6f4c423132f7e7ff.
+D3D11 two-player a10 skipped the intro by vote and showed independent
+views after rewind. Vulkan b30 showed readable weapon counters in both
+windows. Win64 Play > Select Game > ODST Firefight starts a selected
+MCC arena in the pinned offline component. Security Zone placed 17
+enemies. All ten explicit starts are discoverable by Spark. Leave the
+internal Ark menu, Alpha Site placement, wave completion, subsequent CE
+cinematics and remote acceptance open. See TEST_EVIDENCE.md.
+
 ### Installed Windows x64 3f9c0fdc12
 
 Both executable names now provide saved game type discovery, 64 script

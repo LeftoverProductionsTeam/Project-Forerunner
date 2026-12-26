@@ -1,5 +1,24 @@
 # Forerunner upstream feature matrix
 
+### CE co-op, weapon meters and offline ODST
+
+* CE 6df67117f6 adapts Milenko's ChupathingyCE b19dac9529 and
+  95f196e95c (GPL-3.0-or-later). Checkpoint epochs restore guest
+  director ownership before clearing presentation state. BGFX splits
+  mixed constant alpha and color additive meters into ordered passes
+  with the depth write on the final pass. Both states participate in
+  shader preparation. Native GL, ordinary draws and occlusion stay
+  single pass. No protocol, save or player setting change.
+* ChupathingyCE bcc8da317c's campaign hosting is already available
+  from Multiplayer > Create Game > LAN or Internet > Select Map >
+  Singleplayer or Custom Singleplayer. Existing split-screen and
+  Spark host entries retain their own behavior.
+* Win64 313b4b9447 applies Milenko's c1711e9f22 arena constraint to
+  direct ODST starts via pinned Ark 0b53ca82180a's existing insertion
+  flag. The pinned internal menu still uses its original bindings.
+  The binary does not include later upstream online or four-player
+  changes. No ODST network, native campaign parity or Reach play claim.
+
 ### MCC package inheritance and lobby checks on Windows
 
 3f9c0fdc12 extends ChupathingyCE's FromMCC fallback in

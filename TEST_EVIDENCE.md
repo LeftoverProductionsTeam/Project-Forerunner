@@ -1,5 +1,72 @@
 # Forerunner test evidence
 
+## Windows 313b4b9447 • CE co-op, weapon meters and ODST
+
+Two local source commits, one guarded incremental Win64 link. Seven object
+edges plus the executable. Build 10.281 s including 1.600 s link, peak tree
+commit 243.5 MiB. Binary SHA-256
+`b01d6e6bb5df1b436084d9a6e82ca5081cac7a796fd4c41f6f4c423132f7e7ff`.
+Eight focused checks passed across the changed camera and meter paths,
+Vulkan view ordering, recovery, launcher input, component settings, direct
+join and arena selection. One test initially expected failure clearing
+an already absent environment variable. Its corrected stale-value case
+passed. Three compiled checks passed for Spark discovery, authoring and
+catalog validation. No clean build or installer.
+
+* All ten MCC arena labels matched the owner's ODST mapinfo insertion
+  records. Indexed Firefight starts for sc130 were Alpha Site 5 (20),
+  Security Zone 4 (18). The first one in the scenario is Alpha Site.
+  h100 has Crater Night 7 (8) and Rally Night 8 (9). Read only.
+* Experimental Windows component 0b53ca82180a, offline MCC. Running the
+  component alone without the title pack selected CE and an initial
+  short direct run with the correct pack reached loading. The grouped
+  test used Forerunner's real setup screen, three right presses on ODST
+  Firefight and Play. It deliberately inherited insertion 5 and an
+  all-starts flag. The captured selection was Security Zone and the
+  child loaded sc130. Set 1, 8 lives. Round 1 wave 1 placed 5 of 5
+  squads from sq_sur_a_initial, 17 enemies. Loading reported 35.895 s.
+  Frame 2970 showed level geometry, HUD and weapon. Bounded exit,
+  115.44 s tree, 2574.9 MiB peak commit, 266 MiB desktop VRAM delta.
+  The component logged unavailable localized variant and keyboard
+  resources. This verifies opening placement, not attacks, later waves,
+  every arena or network play. Alpha Site's previous zero placement
+  count remains unresolved. Ark's native menu is unchanged.
+* Vulkan BGFX System Link on one Windows PC, RTX 4070 Ti, 640x480 per
+  window, stock Xbox b30. Both executable names exited 0 at tick 1470.
+  Presented frames 1680 and 3720 showed two different player views and a
+  readable assault rifle counter of 60 on each. No observed epoch change
+  or numerical pixel-parity claim. Excluding the first 100 in-map frames
+  on each side, host / guest frame logs averaged 100.00 / 100.00 fps,
+  slowest 1% reciprocal mean 93.52 / 88.46 fps, P95 10.09 / 10.10 ms,
+  P99 10.40 / 10.53 ms and maxima 14.03 / 15.90 ms. Maxima including
+  entry 55.48 / 50.92 ms. Tree peak commit 2694.0 / 2722.1 MiB,
+  combined desktop VRAM delta 922 MiB. This was a functional capture,
+  not an uncapped benchmark or comparison against an earlier build.
+* D3D11 BGFX, same two-process setup, stock Xbox a10. Both players
+  voted to skip the opening cinematic. The host sent full snapshots at
+  epochs 1 and 2 and reverted 52 ticks at clock 53. Presented frames
+  2080 and 4960 showed separate host and guest views with HUDs, bridge
+  objective and then the boarding prompt. The guest did not keep the
+  cutscene shot. A later input logged an out-of-cinematic skip warning.
+  Both reached tick 1470 with matching player positions and exited 0.
+  With the same 100 in-map frame exclusion, host / guest 99.73 / 99.53
+  fps, 1% lows 65.93 / 56.00 fps, P95 10.01 / 10.03 ms, P99 10.40 /
+  10.47 ms, maxima 45.26 / 37.19 ms. Including entry 56.41 / 53.16 ms.
+  Tree peak commit 2600.3 / 2617.3 MiB, desktop VRAM delta 363 MiB.
+  Different levels and workloads preclude a backend speed comparison.
+  No subsequent bridge cinematic, level transition, six PCs or internet test.
+* Guarded update took 67.30 s. Both rendered admission sessions
+  advanced simulation and exited 0. MegaWorld c0837526 / 3ebc17a6
+  took 30.89 s, restored forest 941c55ae / 10ff8461 took 30.88 s.
+  No additional mission or survival completion claim. Installed
+  forerunner.exe and halo.exe match the tested bytes, advertise 45
+  with layout 44 and return the same ten starts. Ark identity verified.
+  Previous and settings hashes, save and map file metadata and DLL
+  inventory matched before and after. Temporary captures removed.
+  Scratch 7,075,580,719 / 34,359,738,368 bytes. Ten retained 24-hour
+  Win64 links include this one. The cadence reduction target remains
+  unproven without a comparable baseline.
+
 ### Windows 3f9c0fdc12, MCC package plus inherited resources
 
 * Native resource selection and validation suite passed 43 cases,
