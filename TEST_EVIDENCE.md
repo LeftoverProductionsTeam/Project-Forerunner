@@ -1,5 +1,114 @@
 # Forerunner test evidence
 
+## Private Win64 8c39b10e7f
+
+SHA-256 af870fa0cc0458a2c87bdeb5bd214ba15b69d0f9e606eac67755432ada3c390d.
+Local build/windows64/halo.exe. Two-client verification staged this binary
+as halo.exe for the host and forerunner.exe for the guest. The installed
+Latest pair still hashes to 088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc.
+No release file replacements.
+
+* An isolated generated CE record made Frontier with score 50, health
+  150 and a ten-minute time limit. Input remained byte-identical.
+  The bad checksum copy was refused. frontier.toml had SHA-256
+  99377c64afcfdf96130ae7bf32264e926673e0225f0e69c93ad61b006f72992a.
+  Renamed only the generated file to localedit.toml before restart.
+  The first script moved left again from a retained selection and
+  opened Bomb. Repeating with the initial selector left on Slayer
+  showed Frontier, Oddball and 50 in Edit Game Type. The next capture
+  showed 60. Saving changed only localedit.toml, SHA-256
+  c90ae44213659f486debccfa3015c46d6f775192063b08633c093c09f6ca9f19.
+  Host launch used file:localedit. No second file appeared.
+* Two local processes, same Blood Gulch Vulkan 640x480 workload,
+  bot inputs 7 and 17, host start 5 s, exit 26 s. Each logged 17
+  samples through tick 510, two players, 36 items, playing to 60,
+  zero rejected hits and zero corrections. Host dealt three, guest
+  reported three. The guest had no TOML. Both gameplay frames and
+  the editor were visually checked. All four processes exited 0.
+  Host/guest job peaks 2598.0/2628.1 MiB, minimum free RAM 14203 MiB,
+  desktop VRAM delta 756 MiB. Not public network or full-match proof.
+
+| Build and role | First map interval ms | Mean FPS | 1% low FPS | P95 / P99 ms | Worst after 100 frames ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4ebf38bae2 host | 130.843 | 100.00 | 95.74 | 10.009 / 10.252 | 11.219 |
+| 8c39b10e7f host | 198.939 | 100.00 | 81.65 | 10.043 / 10.725 | 15.492 |
+| 4ebf38bae2 guest | 244.528 | 100.00 | 91.97 | 10.164 / 10.458 | 15.437 |
+| 8c39b10e7f guest | 196.216 | 100.00 | 94.16 | 10.004 / 10.213 | 12.672 |
+
+Metrics after 100 map frames except first interval. 1% low is the
+reciprocal of mean slowest 1% frame time. Menu target 30, gameplay
+limited to 100. Entry spans the load. Same map, settings and scripted
+inputs, different spawns and match paths. Fresh staged caches, no
+system-wide driver cache reset. Mixed result, no demonstrated net
+frame-time improvement. The native bind fixture reduced generation
+queries from 300 to 3 and visited pages from 700 to 7 over 100 repeated
+unchanged binds. Invalidation, wrap, stream constants and palette keys
+passed targeted checks.
+
+* Halo 2 on the isolated Win64 launcher at 640x480. Captures showed
+  All, Unlocked, Basic shadows with Full materials, and reset to Ark
+  Default for both graphics rows. The private config retained Full for
+  both on restart. Select Game launched the exact 0b53ca82180a Ark
+  executable with --mode=halo2_mcc. Vulkan Lockout logged player state
+  through tick 90 and ended on 33.33 ms frame intervals. Ark reported
+  no sun in this sky. No child screenshot recovered, no comparative
+  shadow-quality, mission progression or multiplayer claim. Launcher
+  and child job peak 2342.4 MiB. The graphics environment fixture
+  and compiled Spark catalog passed.
+* 16 legacy checks passed including player-name collisions, explicit
+  delete, invalid names, concurrent edits and failed history writes.
+  36 generated-object checks covered Windows clients and servers
+  with three LTO variants. Native Ninja query matched all 692 true tag
+  consumers and excluded all 634 other objects. Follow-up incremental
+  build 9.516 s, 8 objects, 1.566 s link, 265.5 MiB peak job commit.
+  Different change sets preclude a timing ratio. Retained Ninja log
+  held two links after compaction. Managed scratch 7075432701 bytes
+  of 32 GiB with 4 GiB reserved. Win64 objects 109875239 bytes.
+  No compiler cache added. Removed all generated profiles, captures
+  and temporary game data. The two grouped builds do not establish
+  a long-run build-frequency reduction.
+
+## Win64 4ebf38bae2, CE legacy import through rendered LAN
+
+SHA-256 bc6f92a8dd68c3d1439000003f0863709356836c80bff053e06a2cc57545eec5.
+Both private names returned protocol 45, native layout 44, the
+legacy import path and launcher.halo2_all_levels default true. Native
+discovery and authoring tests passed. The restored forest and
+MegaWorld pairs below passed the same package checks.
+
+* Private profile with an 8192-byte generated CE record and a second
+  copy with a bad checksum. The original remained unchanged. The menu
+  rejected the damaged copy, wrote only frontier.toml (SHA-256
+  14a6ddf678b3bb98821a469837446c1cb8fdfde734ed3f92ca67cbe63a5e9328)
+  and showed Game Type changing from Slayer to Frontier. Oddball,
+  score 60, player health 150 in the generated rules.
+* Restarted halo.exe as host with file:frontier and forerunner.exe
+  as guest with no TOML. Local Blood Gulch, Vulkan 640x480, scripted
+  input, 17 samples per peer through tick 510. Both reported two
+  players, 36 items and playing to 60. Three hits on the guest and
+  three dealt on the host, no rejected hits. All three processes
+  exited 0. No claim about public servers, account saves or a user's
+  historical file.
+* Menu approximately 30 FPS. First labeled Blood Gulch interval
+  130.843 / 244.528 ms (host / guest), spanning the handoff.
+  After excluding the first 100 map frames, each averaged 100 FPS,
+  slowest 1% means 10.445 / 10.873 ms, P95 10.009 / 10.164 ms, P99
+  10.252 / 10.458 ms and max 11.219 / 15.437 ms. Desktop VRAM
+  delta 737 MiB. Job commit peaks 2447.8 MiB menu, 2571.2 MiB host,
+  2624.1 MiB guest. No free-running performance or hitch resolution claim.
+* Four workers, 112.672 s elapsed, 996 ms link, 1008.2 MiB peak job
+  commit. A new unicode_tint_run tag regenerated halo_msvc_tags.h
+  and dirtied 1326 objects. Clang depfiles showed 692 consumers.
+  The remaining 634 edges included 124 Jolt units and accounted for
+  214.648 s of summed worker intervals. This is not wall time saved.
+* Native checks include pregame retries, legacy decoding, campaign
+  area damage and co-op reports, dropped weapon triggers, glow trail
+  endpoints with mutation controls, camera seek fallback, name colors,
+  and looping audio recovery. The x87 threshold case unexpectedly
+  passed on this toolchain. Six generated flag checks covered native
+  weak definitions and ordinary objects with full, thin or bare LTO.
+  Actual Win64 links used LTO off.
+
 ## Candidate 0c08d0c0f0 on Win64
 
 Runtime SHA-256 04817763537b188a6f08fdfa9abfdfc26523a198a6e19dd6ef1eeab98ca94810.

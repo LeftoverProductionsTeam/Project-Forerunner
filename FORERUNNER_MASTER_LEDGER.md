@@ -1,5 +1,24 @@
 # Forerunner engineering checkpoint
 
+### CE saved rules and experimental Halo 2 controls on Win64
+
+Private 8c39b10e7f includes 4ebf38bae2. Create Game → Game Setup →
+Game Type → Edit Game Type imported a generated CE preset, kept its
+renamed file, and changed its score from 50 to 60. Both rendered
+loopback clients confirmed 60 with the file on the host only. PC and
+Mac decoding have fixture coverage. Launcher and Spark discovery now
+expose Ark Halo 2 campaign list, shadows and materials. Verified
+settings, reset, persistence and MCC Lockout startup into gameplay.
+Ark remains experimental. See TEST_EVIDENCE.md for the measured
+bounds and SPARK_INTEGRATION_CONTRACT.md for the file workflow.
+
+Do not repeat the host-only proof for unchanged code. A local scripted
+run did not resolve entry stalls. Guest entry improved once while host
+entry worsened. No new claims of public networking, production LTO,
+physical VR, cross-title editing or campaign progression. Latest
+edd7a52e7a remains separate. ChupathingyCE 095e5b9676 is a source
+comparison point, not the pinned Ark binary.
+
 ### CE desktop, LAN and Workshop on private Win64
 
 Game Setup → Game Type → Edit Game Type saved an existing Oddball

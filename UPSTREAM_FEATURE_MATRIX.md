@@ -1,5 +1,30 @@
 # Forerunner upstream feature matrix
 
+### CE import, co-op recovery and experimental campaign selection
+
+Forerunner 4ebf38bae2 and 8c39b10e7f. ChupathingyCE, OpenCE and GoatH1 adaptations retain
+the upstream licenses and notices. No new packaged dependencies.
+
+| Source anchor | PC integration | Boundary |
+| --- | --- | --- |
+| ChupathingyCE Milenko d2c55e9ea6 | Legacy PC, Mac and Custom Edition rules enter the existing CE menu and server TOML parser. Keep title collisions and edits safe. | Read-only input, no save migration. Format credits in server_config.c and test_blam_gametypes.py. |
+| Milenko ae2a4299ab | An existing pregame player retry no longer occupies another pending slot. | Same network protocol. |
+| Milenko a98343bebf, 336231b7dd | Friendly labels, voice and kill text use visible profile colors, preserving hostile label ink and restoring following text. | Per-view rendering, no protocol fields. |
+| Milenko 84c347bcc3 | BGFX texture and vertex page scans reuse an exact entry on the same frame and nonzero write serial. Recheck selected constants, overrides and page writes. | Controlled CPU work counts. No cold compilation or full-frame speedup inferred. |
+| Milenko c72c47d0ae | Keep msvc_comdat.c native when LTO is requested. | Verified generated flags, no LTO release claim. |
+| Ark 0b53ca82180a | Use the pinned Halo 2 campaign list, shadow and material switches from the launcher. | Experimental child runtime only. No unlock writes, native H2 protocol or Reach support implied. |
+| OpenCE Guven e730d82926, 0eabfa2a4f and chestahh 277f8736a5 | Dropping the current weapon releases the trigger. Both glow searches and the spline use the same clamped time, including the trail end. | Replaces the local one-search fallback. |
+| OpenCE Marco Cilloni ab16e743d8, chestahh b3a9d9864a and 3a3c7f37f0 | MCC flag 15 protects player units from campaign area hits and corresponding co-op reports. Bounded stop retries recover lost looping sound stops and cancel on restart. | No change to normal multiplayer damage. Existing checkpoint and regional handling retained. |
+| GoatH1 erin.cena f74c0587ed | Retired unit references leave the camera on its observer fallback and draw no camouflage. | No full film parity claim. |
+
+Compared ChupathingyCE through 095e5b9676, OpenCE through 782de2ec65
+and GoatH1 through 6319fcfad4. Chupa's header and shared UI moves
+do not add playable features here. GoatH1 7f91467dc0 drains its own
+XGPU queue. Forerunner's BGFX submission path has no equivalent open
+stream to drain. VisBuf and Vulkan material changes 17b381a89d and
+a459a4e8bc require renderer-specific work. Fractum da5e986ece and
+OpenCE testing 5ed6e7088d are comparison refs, not integration claims.
+
 ### BGFX cache pressure
 
 Milenko's 1319d9d24c introduced a shared age-based cleanup.

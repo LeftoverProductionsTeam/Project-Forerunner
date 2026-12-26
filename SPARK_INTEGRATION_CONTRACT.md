@@ -1,5 +1,56 @@
 # Spark–Forerunner integration contract status
 
+### CE legacy game types and Halo 2 companion preferences on Win64
+
+CE from private 4ebf38bae2 advertises custom_mode.legacy_gametype_import
+beside gametype_file in --spark-authoring 1. Check the chosen executable
+before offering import. Use HALO_SAVE_ROOT/gametypes/<folder>/blam.lst
+for Halo PC, Custom Edition or Mac rules up to 8192 bytes. This is a
+saved game type, separate from a map or scenario sidecar. The local
+menu validates the checksum and converts CTF, Slayer, Oddball, King
+and Race into editable server-format TOML. It leaves the input intact.
+No engine or map rebuild is needed.
+
+* Load the main menu and open Create Game → Game Setup → Game Type.
+  Check debug.txt for the generated filename, unsupported values or
+  checksum failure. A title collision can give a numbered name.
+* Let the host select the result. Private launch can use
+  HALO_NETWORK_TEST=host:bloodgulch:file:frontier with frontier.toml.
+  Guests need the same map. The host transmits the rules.
+* A changed legacy source imports once per folder and content stamp.
+  Do not remove blam_imported.txt to refresh a match. Edit the TOML
+  or use Edit Game Type and restart the match. No mid-match edit.
+  Verify the host file identity, native engine, score limit and each
+  peer's “playing to” readback. Check the selected map separately.
+
+The optional Ark Halo 2 component advertises campaign_levels_setting
+and campaign_levels_environment in --spark-capabilities 1. On the
+expanded menu, Select Game → Halo 2 Levels chooses All (default) or
+Unlocked (through the next available mission). The child uses the
+existing profile and owns progression. This feature exposes no progress
+editor. Compatibility components remain separate from the CE simulation.
+
+From 8c39b10e7f the editor follows an imported TOML's actual stem
+when its display name differs. The game refuses an edit on an ambiguous
+or changed source. Reload the menu and resolve duplicate titles or save
+under another name. Keep the legacy input and existing TOML separate.
+
+For the optional, hash-checked Halo 2 component only, graphics_overrides
+maps launcher.halo2_shadows and launcher.halo2_materials to its child
+environment. Read valid choices from runtime_settings. ark_default
+leaves Ark's environment and profile alone, full requests the detailed
+path and cheap is displayed as Basic. Shadows also accept off. Values
+apply on the next Halo 2 launch, independently of shared CE preferences.
+These local presentation choices require no map rebuild and have no
+network authority. They do not change native Halo 2 saves or add map
+editing, LiveLink, campaign completion or cross-engine network support.
+
+Separate editor-side receipt from Spark 1412cbb7 on installed runtime
+088bd276. A Sidewinder weapon imported to CE609 Blood Gulch was present
+in HALO_NETWORK_TEST_ITEMS at tick 90 on caches 52a487e0 and d818858f.
+Spark reported successful Stop and cleanup. This does not cover the
+new legacy format or the companion graphics settings.
+
 ### CE saved rules, display pacing and private launch
 
 Installed Spark 72efd3a8 verified the Level editor two-player action,
