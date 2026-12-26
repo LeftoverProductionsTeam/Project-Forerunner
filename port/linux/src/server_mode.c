@@ -239,6 +239,11 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, "id", "stubbs");
 	server_json_string(&json, "support", "experimental_pack");
 	server_json_object_end(&json);
+	server_json_object_begin(&json, NULL);
+	server_json_string(&json, "id", "reach");
+	server_json_string(&json, "support", "reserved");
+	server_json_string(&json, "mcc_marker", "haloreach/maps/shared.map");
+	server_json_object_end(&json);
 	server_json_array_end(&json);
 	/* A companion is not a native compiler or a CE network endpoint. */
 	server_json_array_begin(&json, "compatibility_components");
@@ -731,6 +736,12 @@ static void answer_command_line(void)
 			char next[1024];
 			char const *id = argument[6] == '=' ? argument + 7 :
 				(posix_command_line_argument(index + 1, next, sizeof(next)) ? next : "");
+			if (!_stricmp(id, "reach") || !_stricmp(id, "haloreach") ||
+				!_stricmp(id, "maps_reach") || !_stricmp(id, "maps_haloreach"))
+			{
+				fprintf(stderr, "Halo Reach content detection only. No playable runtime is available.\n");
+				exit(SERVER_EXIT_CONFIGURATION);
+			}
 			for (int game = 0; game < ARK_GAME_COUNT; ++game)
 			{
 				if (!_stricmp(id, "ark") || !_stricmp(id, ark_games[game].mode) ||

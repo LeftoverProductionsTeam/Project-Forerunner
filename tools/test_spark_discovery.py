@@ -246,6 +246,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert games["halo2"]["check_map"] == "--halo2-check-map"
         assert games["halo1"]["check_map"] == "--spark-check-map"
         assert games["stubbs"]["support"] == "experimental_pack"
+        assert games["reach"] == {"id": "reach", "support": "reserved",
+                                  "mcc_marker": "haloreach/maps/shared.map"}
+        for args in [("--mode=reach",), ("--mode", "HaloReach"), ("--mode=maps_haloreach",)]:
+            refused = query(runtime, *args[1:], option=args[0])
+            assert refused.returncode != 0 and "No playable runtime" in refused.stderr
         if "compatibility_components" in features:
             components = features["compatibility_components"]
             assert {c["mode"] for c in components} == {"halo2", "halo3", "halo3odst", "s"}

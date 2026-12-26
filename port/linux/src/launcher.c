@@ -368,6 +368,7 @@ static struct
 	struct family families[MAXIMUM_FAMILIES];
 	int family_count;
 	int old_folders;
+	int reach_detected;
 
 	struct mode modes[MAXIMUM_MODES];
 	int mode_count;
@@ -906,6 +907,20 @@ static struct family *family_add(int kind, const char *folder, const char *name,
 	return family;
 }
 
+static int ce_pack_id(const char *id)
+{
+	size_t length = strlen(id);
+	if (!length || length > 8)
+		return 0;
+	for (size_t i = 0; i < length; ++i)
+		if (!isalnum((unsigned char)id[i]) && id[i] != '+')
+			return 0;
+	return SDL_strcasecmp(id, "halo2") && SDL_strcasecmp(id, "halo3") &&
+		SDL_strcasecmp(id, "reach") && SDL_strcasecmp(id, "haloreach") &&
+		SDL_strcasecmp(id, "ark") && SDL_strcasecmp(id, "ce") &&
+		SDL_strcasecmp(id, "pc") && SDL_strcasecmp(id, "md");
+}
+
 /* every family's folder read again: the four of the families, then each
 pack's folder (maps_<pack>) */
 static void scan(void)
@@ -914,6 +929,13 @@ static void scan(void)
 	char name[256];
 	int index;
 
+#if HALO_MCC && defined(_WIN64)
+	{
+		char folder[PATH_SIZE], marker[256];
+		launcher.reach_detected = steam_workshop_mcc_folder("haloreach/maps", folder, sizeof(folder)) &&
+			posix_find_entry_case_insensitive(folder, "shared.map", marker, sizeof(marker));
+	}
+#endif
 	launcher.family_count = 0;
 	family_add(_family_xbox, "maps", "XBOX MAPS", "XBX");
 	family_add(_family_custom_edition, "maps_ce", "CUSTOM EDITION", "HCE");
@@ -926,15 +948,8 @@ static void scan(void)
 		const char *id = name + 5;
 		const struct xbox_mod_pack *pack;
 		struct family *family;
-		size_t length = strlen(id);
-		size_t character;
-		int valid = length >= 1 && length <= 8;
 
-		if (SDL_strncasecmp(name, "maps_", 5))
-			continue;
-		for (character = 0; valid && character < length; character++)
-			valid = isalnum((unsigned char)id[character]) || id[character] == '+';
-		if (!valid || !SDL_strcasecmp(id, "ce") || !SDL_strcasecmp(id, "pc") || !SDL_strcasecmp(id, "md"))
+		if (SDL_strncasecmp(name, "maps_", 5) || !ce_pack_id(id))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", launcher.root, name);
 		if (!is_directory(path))
@@ -1118,19 +1133,12 @@ static void modes_find(void)
 		char path[PATH_SIZE + 256], id[16];
 		const char *suffix;
 		const struct xbox_mod_pack *pack;
-		size_t character, length;
-		int valid;
+		size_t character;
 
 		if (SDL_strncasecmp(name, "maps_", 5))
 			continue;
 		suffix = name + 5;
-		length = strlen(suffix);
-		valid = length >= 1 && length <= 8;
-		for (character = 0; valid && character < length; character++)
-			valid = isalnum((unsigned char)suffix[character]) || suffix[character] == '+';
-		/* Halo 2 caches must never be treated as a CE map pack. */
-		if (!valid || !SDL_strcasecmp(suffix, "halo2") || !SDL_strcasecmp(suffix, "halo3") ||
-			!SDL_strcasecmp(suffix, "reach") || !SDL_strcasecmp(suffix, "ark") || !SDL_strcasecmp(suffix, "ce") || !SDL_strcasecmp(suffix, "pc") || !SDL_strcasecmp(suffix, "md"))
+		if (!ce_pack_id(suffix))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", launcher.root, name);
 		if (!posix_find_entry_case_insensitive(path, "ui.map", on_disk, sizeof(on_disk)))
@@ -1644,6 +1652,13 @@ static void build_rows(void)
 			family_state(family, row->value, sizeof(row->value), &row->value_color);
 			if (row->value_color == COLOR_GREY)
 				row->dim = 1;
+		}
+		if (launcher.reach_detected)
+		{
+			row = row_add(_action_none, "HALO REACH MCC");
+			snprintf(row->value, sizeof(row->value), "Detected (no runtime)");
+			row->value_color = COLOR_GREY;
+			row->dim = 1;
 		}
 		if (launcher.old_folders)
 		{
@@ -4508,12 +4523,17 @@ void launcher_at_start(void)
 		platform_log("launcher: opened at start");
 		launcher.section = _section_play;
 		enter_screen(_screen_play);
-		launcher.selected = launcher.mode;
-#ifdef _WIN64
-		/* Compatibility choices and inspection follow Combat Evolved. */
+		/* Optional game and settings rows change the position of saved packs. */
 		if (launcher.mode > 0)
-			launcher.selected += (launcher.ark_available ? ARK_GAME_COUNT : 0) + 1;
-#endif
+		{
+			build_rows();
+			for (int i = 0; i < launcher.row_count; ++i)
+				if (launcher.rows[i].action == _action_play_mode && launcher.rows[i].argument == launcher.mode)
+				{
+					launcher.selected = i;
+					break;
+				}
+		}
 		if (question)
 			mode_question();
 	}

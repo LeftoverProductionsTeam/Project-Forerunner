@@ -1,5 +1,9 @@
 # Forerunner upstream feature matrix
 
+### Reach content recognition
+
+ChupathingyCE `0b53ca82180a` Steam bridge identifies `haloreach/maps/shared.map`. Forerunner uses the same MCC marker for read-only detection. Both Reach folder spellings are excluded from CE packs and no playable adapter is registered.
+
 ### Controller gyro and compatible preferences on Win64
 
 ChupathingyCE febd84216b, 6a07886d47, e43b8fe912, a9d0f2b44e and

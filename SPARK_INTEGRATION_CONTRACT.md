@@ -1,5 +1,9 @@
 # Spark–Forerunner integration contract status
 
+### Reach discovery on Win64
+
+In builds reporting the reserved `reach` entry in `--spark-capabilities 1` under `game_runtimes`, `mcc_marker` is a relative Steam content hint. Maps shows detection on refresh. A marker cannot establish cache validity or installation completeness. No launch, compilation, serialization, live edits or network authority are available. Do not route these files to CE. Explicit Reach modes return a configuration error.
+
 ### Private ordered campaign playtests on Win64
 
 Use Spark's **Install ordered campaign** in a private game folder. From the

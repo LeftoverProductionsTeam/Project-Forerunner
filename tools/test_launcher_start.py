@@ -177,3 +177,32 @@ def test_resource_maps_are_not_broken_maps():
     out = subprocess.run([str(program)], check=True, capture_output=True, text=True).stdout.split()
     # (Xbox, Custom Edition, Halo PC, HaloMD, a pack's folder)
     assert out == ["----", "sss-", "sss-", "sss-", "----"]
+
+
+def test_game_folders_are_not_ce_packs(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "pack.c"
+    source.write_text("""
+#include <ctype.h>
+#include <string.h>
+#ifdef _WIN32
+#define SDL_strcasecmp _stricmp
+#else
+#include <strings.h>
+#define SDL_strcasecmp strcasecmp
+#endif
+""" + body("static int ce_pack_id(const char *id)") + """
+int main(int argc, char **argv)
+{
+    if (argc != 2) return 2;
+    return ce_pack_id(argv[1]) ? 0 : 1;
+}
+""")
+    program = tmp_path / "pack.exe"
+    subprocess.run([cc, "-std=c99", "-o", str(program), str(source)], check=True)
+    for name in ("Reach", "HaloReach", "halo2", "halo3", "ark", "pc", "ce", "md", "a/b", "123456789"):
+        assert subprocess.run([str(program), name]).returncode == 1
+    for name in ("stubbs", "ce+", "custom01"):
+        subprocess.run([str(program), name], check=True)
