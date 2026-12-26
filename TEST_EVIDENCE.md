@@ -1,5 +1,11 @@
 # Forerunner test evidence
 
+## Optional component readback
+
+Latest 59d0ac706d reported matching executable and SDL pins for Ark
+0b53ca82180a with both notices present. The isolated package test covered
+absent, unsupported, valid and changed files and conflicting mode pins.
+
 ## Source checks for the pending CE Direct Link update
 
 ChupathingyCE search_answer_test and join_password_test passed against

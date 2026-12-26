@@ -480,6 +480,34 @@ def validate_installed_pairs(executable, data, maps):
     return records
 
 
+def installed_ark(current, capabilities):
+    """Read the optional package once for all advertised modes, without launching it."""
+    modes = [c for c in capabilities.get("compatibility_components", ())
+             if c.get("path") == "Ark/chupathingy.exe" and c.get("provider") == "ChupathingyCE"]
+    if not modes:
+        return {"status": "unsupported"}
+    component = modes[0]
+    fields = ("revision", "sha256", "sdl_sha256")
+    if any(any(c.get(key) != component.get(key) for key in fields) for c in modes):
+        raise ValueError("Inconsistent Ark component identities in the runtime catalog")
+    folder = current / "Ark"
+    if not os.path.lexists(folder):
+        return {"status": "absent"}
+    issues = []
+    hashes = {}
+    for name, key in (("chupathingy.exe", "sha256"), ("SDL3.dll", "sdl_sha256"),
+                      ("LICENSE.txt", None), ("THIRD-PARTY-NOTICES.txt", None)):
+        path = folder / name
+        if linked_path(path) or not path.is_file() or not path.stat().st_size:
+            issues.append(f"Missing, empty or linked Ark/{name}")
+        elif key:
+            hashes[key] = file_checksum(path)
+            if hashes[key] != component.get(key):
+                issues.append(f"Ark/{name} differs from the runtime pin")
+    return dict(status="mismatch" if issues else "verified", issues=issues,
+                expectedRevision=component["revision"], modes=[c["mode"] for c in modes], **hashes)
+
+
 def check_installed(root):
     from spark_runtime import discover
 
@@ -498,7 +526,8 @@ def check_installed(root):
     records = validate_installed_pairs(primary, current, maps)
     return dict(runtime=str(primary), build=capabilities["build"], executableSha256=digest,
                 compatibilitySha256=digest, sdlSha256=file_checksum(current / "SDL3.dll"),
-                nativeFeatures=capabilities["native_features"], pairs=records)
+                nativeFeatures=capabilities["native_features"], pairs=records,
+                arkPackage=installed_ark(current, capabilities))
 
 
 def update_source(root):

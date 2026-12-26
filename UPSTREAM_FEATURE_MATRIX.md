@@ -87,6 +87,8 @@ tracing or its secondary PBR evaluation. Classic bypasses both changes.
   06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc.
   Run tools/forerunner_playtest.py --install-ark with the local archive
   on Windows. The nightly URL rotates. A different archive is refused.
+  Installed verification compares both binaries with the runtime catalog
+  and checks for the two notice files.
   Only the first installation is supported. It copies local Xbox Blood
   Gulch into Ark/assets_halo/maps for the upstream kit. No shared profile
   or CE game-mode overrides. Halo 2 MCC Lockout reached tick 480 with

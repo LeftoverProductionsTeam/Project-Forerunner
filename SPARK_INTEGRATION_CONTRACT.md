@@ -1,5 +1,15 @@
 # Spark–Forerunner integration contract status
 
+### Installed Windows companion readback
+
+The existing tools/forerunner_playtest.py --check-installed JSON adds
+arkPackage. Compare status against verified, absent, mismatch or unsupported.
+The check uses the installed runtime's compatibility_components pins, hashes
+the executable and SDL once, and checks for nonempty license and attribution
+files. A mismatch includes issues. This is read-only package evidence for
+the listed modes, separate from title assets, gameplay or editor support.
+It does not launch Ark, change saves or enable authoring.
+
 ### CE Direct Link on Win64
 
 Detect support through the network.direct_ip_host entry in the runtime_settings

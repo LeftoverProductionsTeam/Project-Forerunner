@@ -392,6 +392,31 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert any(item.get("choices") for item in settings.values())
 
 
+def test_ark_package_readback(tmp_path):
+    from forerunner_playtest import installed_ark, file_checksum
+
+    ark = tmp_path / "Ark"
+    assert installed_ark(tmp_path, {}) == {"status": "unsupported"}
+    entry = dict(provider="ChupathingyCE", path="Ark/chupathingy.exe", mode="halo3", revision="test")
+    catalog = {"compatibility_components": [entry]}
+    assert installed_ark(tmp_path, catalog)["status"] == "absent"
+    ark.mkdir()
+    for name in ("chupathingy.exe", "SDL3.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"):
+        (ark / name).write_text(name)
+    entry.update(sha256=file_checksum(ark / "chupathingy.exe"), sdl_sha256=file_checksum(ark / "SDL3.dll"))
+    catalog["compatibility_components"].append(dict(entry, mode="halo3odst"))
+    result = installed_ark(tmp_path, catalog)
+    assert result["status"] == "verified" and result["modes"] == ["halo3", "halo3odst"]
+    (ark / "SDL3.dll").write_text("changed")
+    (ark / "LICENSE.txt").unlink()
+    result = installed_ark(tmp_path, catalog)
+    assert result["status"] == "mismatch" and len(result["issues"]) == 2
+    assert result["sdl_sha256"] != entry["sdl_sha256"]
+    catalog["compatibility_components"][1]["revision"] = "other"
+    with pytest.raises(ValueError, match="Inconsistent Ark"):
+        installed_ark(tmp_path, catalog)
+
+
 def test_installed_acceptance_maps(tmp_path):
     from forerunner_playtest import installed_acceptance_maps
 
