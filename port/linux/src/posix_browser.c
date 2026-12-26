@@ -19,6 +19,9 @@ platform.
 #ifdef HALO_GAME_BROWSER
 
 #include "browser_http.h"
+#ifdef _WIN32
+#include "posix.h"
+#endif
 #include "http_url_rules.h"
 
 #include "mbedtls/error.h"
@@ -1207,27 +1210,7 @@ int posix_browser_device_key(const char *path, unsigned char *key, int size)
 to a new file beside it, then moved over it */
 int posix_browser_replace_key(const char *path, const unsigned char *key, int size)
 {
-	char temporary[1100];
-	wchar_t wide[1024], wide_temporary[1100];
-	DWORD done = 0;
-	HANDLE file;
-	int ok;
-
-	snprintf(temporary, sizeof(temporary), "%s.new", path);
-	if (!wide_path(path, wide, 1024) || !wide_path(temporary, wide_temporary, 1100))
-		return 0;
-	DeleteFileW(wide_temporary);
-	file = CreateFileW(wide_temporary, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (file == INVALID_HANDLE_VALUE)
-		return 0;
-	ok = WriteFile(file, key, (DWORD)size, &done, NULL) && done == (DWORD)size && FlushFileBuffers(file);
-	CloseHandle(file);
-	if (!ok || !MoveFileExW(wide_temporary, wide, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-	{
-		DeleteFileW(wide_temporary);
-		return 0;
-	}
-	return 1;
+	return size >= 0 && posix_config_publish(path, (const char *)key, (posix_ulong)size, 0);
 }
 
 #else

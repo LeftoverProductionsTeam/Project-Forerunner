@@ -101,8 +101,14 @@ int gametype_folder_read(const char *folder, const char *name, char *text, int s
 int gametype_folder_write(const char *folder, const char *name, const char *text)
 {
 	char path[1024];
-	char temporary[1024];
 	size_t length = strlen(text);
+#ifdef _WIN32
+	if (!file_path(folder, name, "", path, sizeof(path)) || length > 0xffffffffUL)
+		return 0;
+	posix_make_directory(folder);
+	return posix_cache_publish(path, text, (posix_ulong)length);
+#else
+	char temporary[1024];
 	FILE *file;
 
 	if (!file_path(folder, name, "", path, sizeof(path)) || !file_path(folder, name, ".new", temporary,
@@ -127,15 +133,11 @@ int gametype_folder_write(const char *folder, const char *name, const char *text
 	}
 	if (rename(temporary, path))
 	{
-#ifdef _WIN32
-		/* (Windows' rename does not replace a file) */
-		if (!remove(path) && !rename(temporary, path))
-			return 1;
-#endif
 		remove(temporary);
 		return 0;
 	}
 	return 1;
+#endif
 }
 
 int gametype_folder_remove(const char *folder, const char *name)

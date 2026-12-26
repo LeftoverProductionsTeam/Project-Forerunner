@@ -10,6 +10,9 @@ is under that folder.
 
 #include "../src/gametype_folder.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -68,6 +71,31 @@ int main(int argc, char **argv)
 	/* written whole over the old one, nothing left beside it */
 	CHECK(gametype_folder_write(folder, "ctf_pro", "base = \"slayer\"\n"));
 	CHECK(gametype_folder_read(folder, "ctf_pro", text, sizeof(text)) == 16);
+#ifdef _WIN32
+	/* No delete sharing. A failed replacement must preserve both the
+	 * saved gametype and an unrelated, interrupted legacy .new file. */
+	{
+		char path[1100];
+		HANDLE lock;
+		FILE *old;
+
+		write_raw(folder, "ctf_pro.toml.new", "kept");
+		snprintf(path, sizeof(path), "%s/ctf_pro.toml", folder);
+		lock = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		CHECK(lock != INVALID_HANDLE_VALUE);
+		CHECK(!gametype_folder_write(folder, "ctf_pro", "replacement"));
+		if (lock != INVALID_HANDLE_VALUE)
+			CloseHandle(lock);
+		CHECK(gametype_folder_read(folder, "ctf_pro", text, sizeof(text)) == 16 && !strcmp(text, "base = \"slayer\"\n"));
+		CHECK(gametype_folder_write(folder, "ctf_pro", "replacement"));
+		CHECK(gametype_folder_read(folder, "ctf_pro", text, sizeof(text)) == 11 && !strcmp(text, "replacement"));
+		snprintf(path, sizeof(path), "%s/ctf_pro.toml.new", folder);
+		old = fopen(path, "rb");
+		CHECK(old && fread(text, 1, sizeof(text), old) == 4 && !memcmp(text, "kept", 4));
+		if (old)
+			fclose(old);
+	}
+#endif
 	CHECK(gametype_folder_write(folder, "alpha", "base = \"race\"\n"));
 	/* the list: valid names only, sorted; others' files left out */
 	write_raw(folder, "Upper.toml", "x");

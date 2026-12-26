@@ -471,26 +471,29 @@ static void index_known(unsigned long long serial, const unsigned char *signatur
 over it */
 static void index_cache_write(const char *text, size_t size)
 {
-	char path[1024], temporary[1100];
+	char path[1024];
+#ifndef _WIN32
+	char temporary[1100];
 	FILE *file;
+#endif
 	int ok;
 
 	index_cache_path(path, sizeof(path));
+#ifdef _WIN32
+	ok = size <= 0xffffffffUL && posix_cache_publish(path, text, (posix_ulong)size);
+#else
 	snprintf(temporary, sizeof(temporary), "%s.new", path);
 	file = fopen(temporary, "wb");
 	if (!file)
 		return;
 	ok = fwrite(text, 1, size, file) == size;
 	ok = fclose(file) == 0 && ok;
-	/* (Windows does not rename over a file) */
-	if (ok && rename(temporary, path) != 0)
-	{
-		remove(path);
-		ok = rename(temporary, path) == 0;
-	}
+	ok = ok && rename(temporary, path) == 0;
+	if (!ok)
+		remove(temporary);
+#endif
 	if (!ok)
 	{
-		remove(temporary);
 		platform_log("map torrents: the approved map list could not be cached");
 	}
 }

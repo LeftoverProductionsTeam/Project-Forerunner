@@ -47,6 +47,9 @@ skips what it does not know.
 */
 
 #include "platform.h"
+#ifdef _WIN32
+#include "posix.h"
+#endif
 #include "port_config.h"
 #include "halo_port_limits.h"
 #include "delta.h"
@@ -1146,26 +1149,37 @@ static void delta_cache_path(char *path, size_t size)
 over it */
 static void delta_cache_write(const char *signed_table, int size)
 {
-	char path[1024], temporary[1100];
+	char path[1024];
+#ifndef _WIN32
+	char temporary[1100];
 	FILE *file;
+#endif
 	int ok;
 
 	delta_cache_path(path, sizeof(path));
+#ifdef _WIN32
+	ok = size >= 0 && posix_cache_publish(path, signed_table, (posix_ulong)size);
+#else
 	snprintf(temporary, sizeof(temporary), "%s.new", path);
 	file = fopen(temporary, "wb");
 	if (!file)
 		return;
 	ok = fwrite(signed_table, 1, (size_t)size, file) == (size_t)size;
 	ok = fclose(file) == 0 && ok;
-	/* (Windows does not rename over a file) */
+#ifdef HALO_CONSOLE_HTTPS
 	if (ok && rename(temporary, path) != 0)
 	{
 		remove(path);
 		ok = rename(temporary, path) == 0;
 	}
+#else
+	ok = ok && rename(temporary, path) == 0;
+#endif
+	if (!ok)
+		remove(temporary);
+#endif
 	if (!ok)
 	{
-		remove(temporary);
 		platform_log("Delta: the legacy table could not be cached");
 	}
 }

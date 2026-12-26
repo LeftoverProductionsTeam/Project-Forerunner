@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+## CE Windows replacement checks after 649a79a3b4
+
+The native gametype folder test ran against win32_files.c. A reader
+denying deletion prevented replacement, preserved existing rules and a
+legacy .new file, and allowed retry after close. The pin helper reloaded
+the original host on failure. The desktop configuration test preserved
+tunnel port 2310 on a blocked save and then accepted 2330.
+
+A temporary Windows harness compiled the actual delta_cache_write,
+index_cache_write and game_save bodies against win32_files.c. Each
+retained the old bytes while the target was held, reported failure,
+accepted replacement after close and left no staging file. Win64 syntax
+checks passed for the six affected translation units. No power-loss or
+live service test. Full integration awaits the next grouped build.
+
+For ODST 0b53ca82180a, h3_campaign.c counts squad_living immediately
+after ai_act. Placement can be deferred for a nonresident BSP or occur
+without a usable encounter. The first wave log alone cannot distinguish
+these cases or prove delayed recovery. Check per-squad placement and
+resident BSP in the next changed Alpha Site run.
+
 ## Private Windows x64 grouped build 3cd8a16dda
 
 SHA-256 49b98b61183c7123a500f620c5464c6a3a89fcfe94b19f753a26c9273f70ab92.

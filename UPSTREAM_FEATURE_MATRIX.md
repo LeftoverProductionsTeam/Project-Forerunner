@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### Windows CE gametype and multiplayer cache replacement
+
+Adapted Milenko's ChupathingyCE changes be007c845f and 7866393dfb
+(GPL-3.0-or-later) for gametype files, retained map repository documents
+and the Delta legacy table. Applied the same rule to the approved map
+index and browser replacement writes. Reused Forerunner's Windows
+settings writer with exclusive staging, process and thread identifiers,
+flush and one replace operation. Narrow cache paths retain the CRT code
+page. Browser and config paths use UTF-8. No change to wire formats,
+signed-list verification or the separate locked gear and profile paths.
+
 ### ODST Firefight integration
 
 Adapted ChupathingyCE 0b53ca82180a h3_menu_basic.c arena table under

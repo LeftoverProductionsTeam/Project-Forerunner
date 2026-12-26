@@ -28,6 +28,9 @@ addresses (never a player's) and why a document or a file was refused.
 */
 
 #include "platform.h"
+#ifdef _WIN32
+#include "posix.h"
+#endif
 #include "port_config.h"
 #include "map_archive.h"
 #include "map_download.h"
@@ -295,27 +298,30 @@ static int game_get_document(void *context, const char *url, const char *name, c
 /* a new file beside it, then moved over it (as Delta's cache is written) */
 static void game_save(void *context, const char *name, const char *data, long size)
 {
-	char path[1024], temporary[1100];
+	char path[1024];
+#ifndef _WIN32
+	char temporary[1100];
 	FILE *file;
+#endif
 	int ok;
 
 	(void)context;
 	kept_path(name, path, sizeof(path));
+#ifdef _WIN32
+	ok = size >= 0 && posix_cache_publish(path, data, (posix_ulong)size);
+#else
 	snprintf(temporary, sizeof(temporary), "%s.new", path);
 	file = fopen(temporary, "wb");
 	if (!file)
 		return;
 	ok = fwrite(data, 1, (size_t)size, file) == (size_t)size;
 	ok = fclose(file) == 0 && ok;
-	/* (Windows does not rename over a file) */
-	if (ok && rename(temporary, path) != 0)
-	{
-		remove(path);
-		ok = rename(temporary, path) == 0;
-	}
+	ok = ok && rename(temporary, path) == 0;
+	if (!ok)
+		remove(temporary);
+#endif
 	if (!ok)
 	{
-		remove(temporary);
 		platform_log("chupathingy maps: could not keep %s", name);
 	}
 }

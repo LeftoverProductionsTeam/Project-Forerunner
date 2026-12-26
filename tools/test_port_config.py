@@ -242,7 +242,7 @@ def build(cc, kind, directory):
 		# Use the same UTF-8 file checks and atomic replacement as the game.
 		win = (ROOT / "port/windows/src/win32_files.c").read_text()
 		posix += "\n#include <windows.h>\n#include <stdio.h>\n#include <wchar.h>\n"
-		for signature in ("static int write_and_flush(", "int posix_config_size(", "int posix_config_publish("):
+		for signature in ("static int write_and_flush(", "int posix_config_size(", "static int publish_whole(", "int posix_config_publish("):
 			start = win.index(signature)
 			posix += win[start:win.index("\n}", start) + 2] + "\n"
 	(source / "posix.h").write_text(posix)
@@ -957,9 +957,16 @@ def test_interrupted_write(program, directory, defaults, kind):
 		if not key.startswith("HALO_") and key != "APPIMAGE"}
 	environment["PORT_CONFIG_TEST_FOLDER"] = str(case.folder)
 	environment["HALO_DATA_ROOT"] = str(case.folder)
-	result = subprocess.run([str(case.program), "write", "network.tunnel_port", "2320"], capture_output=True,
-		env=environment, preexec_fn=small_files)
-	check(result.returncode != 0, f"interrupted: the write was not stopped ({limit} bytes of {len(before)})")
+	if os.name == "nt":
+		# The CRT reader does not share deletion. Let the staging write
+		# finish, then force the Windows replacement step to fail.
+		with case.path.open("rb"):
+			case.run("write", "network.tunnel_port", "2320")
+		check(not list(case.folder.glob("config.toml.new.*")), "staged settings file left after failure")
+	else:
+		result = subprocess.run([str(case.program), "write", "network.tunnel_port", "2320"], capture_output=True,
+			env=environment, preexec_fn=small_files)
+		check(result.returncode != 0, f"interrupted: the write was not stopped ({limit} bytes of {len(before)})")
 	check(case.text() == before, "interrupted: config.toml changed by a write that did not finish")
 	values, _ = case.get("network.tunnel_port")
 	check(values["network.tunnel_port"] == "2310", f"interrupted: tunnel_port is {values['network.tunnel_port']}")

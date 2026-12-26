@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+### Pending Windows save verification
+
+Include gametype overwrite and retained multiplayer caches in the next
+grouped client build. Locked file recovery passed focused native checks.
+No package or map changes for this batch.
+
 ### Pending Windows batch
 
 Private 3cd8a16dda verified the compiled catalog, rendered Pinned view

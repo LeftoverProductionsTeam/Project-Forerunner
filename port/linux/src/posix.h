@@ -53,6 +53,8 @@ int posix_fstat(int descriptor, struct posix_file_information *information);
 /* UTF-8 settings path. Size query returns 1 on success, 0 if missing, -1 on error. */
 int posix_config_size(const char *path, posix_ulong *size);
 int posix_config_publish(const char *path, const char *text, posix_ulong size, int create_only);
+/* Same replacement semantics for files read by the narrow CRT. */
+int posix_cache_publish(const char *path, const void *data, posix_ulong size);
 #endif
 
 /* Whole-record I/O for private gear and profile files. Hold a separate,

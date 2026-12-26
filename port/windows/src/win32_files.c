@@ -157,14 +157,16 @@ int posix_config_size(const char *path, posix_ulong *size)
 	return 1;
 }
 
-int posix_config_publish(const char *path, const char *text, posix_ulong size, int create_only)
+/* ChupathingyCE be007c845f and 7866393dfb: isolate simultaneous
+ * writers and never remove a good file before committing its replacement. */
+static int publish_whole(const char *path, const void *text, posix_ulong size, int create_only, UINT encoding)
 {
 	WCHAR name[1024], temporary[1100];
 	HANDLE file;
-	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name, 1024))
+	if (!MultiByteToWideChar(encoding, MB_ERR_INVALID_CHARS, path, -1, name, 1024))
 		return 0;
 	/* Never truncate another process's pending write or a leftover .new. */
-	if (_snwprintf(temporary, 1100, L"%ls.new.%lu.%llu", name, GetCurrentProcessId(), GetTickCount64()) < 0)
+	if (_snwprintf(temporary, 1100, L"%ls.new.%lu.%lu.%llu", name, GetCurrentProcessId(), GetCurrentThreadId(), GetTickCount64()) < 0)
 		return 0;
 	file = CreateFileW(temporary, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (file == INVALID_HANDLE_VALUE)
@@ -174,6 +176,16 @@ int posix_config_publish(const char *path, const char *text, posix_ulong size, i
 		return 1;
 	DeleteFileW(temporary);
 	return 0;
+}
+
+int posix_config_publish(const char *path, const char *text, posix_ulong size, int create_only)
+{
+	return publish_whole(path, text, size, create_only, CP_UTF8);
+}
+
+int posix_cache_publish(const char *path, const void *data, posix_ulong size)
+{
+	return publish_whole(path, data, size, 0, CP_ACP);
 }
 
 int posix_gear_replace(const char *path, const void *buffer, posix_ulong size)
