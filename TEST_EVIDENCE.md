@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 e3d88eb0fc. Both executable names report e3d88eb0.
+Windows x64 2c2a3168b2. Both executable names report 2c2a3168.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `70abaafabbe0f0678fb93db92b7fbbd54efc72df9d4b8f8255aedf2d0b707015` |
+| forerunner.exe and halo.exe | `04e2c87bd298fe230249847fcaf2717bd94c76aea992546cb0acd67381f100d4` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,20 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Traced material finish (2c2a3168b2)
+
+Win64 Vulkan, Blood Gulch, local Slayer with five bots, 640x480, path
+tracing. With installed remix.dll d3cfd526 the isolated 42-second run
+reached tick 990, exited normally and reported 35/35 native irradiance
+sections, 15 reflection masks, five bump textures, three terrain textures
+with relief and the armor model draw. The gameplay frame showed terrain
+and HUD. No close-up armor judgment or dynamic model tracing claim.
+The development DLL ea19599d reported zero masks and was excluded.
+Three focused shader key checks passed. Both installed map pairs advanced
+with rendering for 31 seconds each. Spark discovery reported 2c2a3168 on
+both executables. Prior build e3d88eb0fc was
+70abaafabbe0f0678fb93db92b7fbbd54efc72df9d4b8f8255aedf2d0b707015.
 
 ## Windows executable update recovery
 
