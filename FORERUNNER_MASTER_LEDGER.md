@@ -2,11 +2,11 @@
 
 ### Pending Windows batch
 
-Check Online Games pins by mouse, keyboard and controller against live
-list refreshes. Verify startup view persistence and Spark catalog choices
-on the next grouped build. Include ODST Firefight with a nondefault life count
-and a shared-map arena. Check the insertion, lives and first wave in
-Ark's log. Current installed binaries predate these changes.
+Private 3cd8a16dda verified the compiled catalog, rendered Pinned view
+through a token refresh, and ODST Alpha Site insertion 5 with eight lives.
+Initial placement counted zero enemies. Keep ODST combat open. Check
+manual pin controls and the revised launcher prompts with the next batch.
+Installed binaries predate this work.
 
 ### Windows verification cadence
 

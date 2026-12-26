@@ -2,7 +2,7 @@
 
 ### ODST offline Firefight on Win64
 
-In the pending Windows build read compatibility_components for halo3odst
+Starting with Windows 3cd8a16dda read compatibility_components for halo3odst
 from --spark-capabilities 1. Use offline_firefight_arenas for supported MCC
 scenario basenames and insertion indices. The pair identifies an arena.
 An insertion of -1 requests the map's first Firefight start. This table
@@ -14,12 +14,14 @@ Select Game > ODST Firefight Lives writes offline_lives_setting
 from runtime_settings in --spark-authoring 1. Default and fallback are 7.
 Zero means no spare lives. The next ODST child receives
 HALO_H3_SURVIVAL_LIVES. Choose Firefight and the arena in Ark.
-Ark 0b53ca82180a retains offline authority. No variant edits, live changes,
+Ark 0b53ca82180a retains offline authority. Shared-map starts can select
+the wrong arena. Alpha Site counted zero enemies at initial placement
+in a private session. Do not present the bindings as playable certification. No variant edits, live changes,
 online support or CE wave settings are implied. No map rebuild is needed.
 
 ### CE browser preference on Win64
 
-The pending client build adds `pinned` to the runtime_settings choices
+Windows 3cd8a16dda adds `pinned` to the runtime_settings choices
 for display.online_games_view. Default remains public. Read the running
 binary's choices before offering it. This is a local startup preference.
 No map field, LiveLink command, host authority or protocol change is needed.

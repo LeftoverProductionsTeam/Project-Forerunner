@@ -7,13 +7,19 @@ GPL-3.0-or-later and bound the existing h3_survival.c starting lives input
 to Select Game. Ark still owns insertion, respawn and game over. Upstream
 uses stand-in rules pending variant support. Offline experimental only.
 
+The published nightly tag still named 0b53ca82180a during 3cd8a16dda QA.
+Later upstream c1711e9f22 restricts player starts to the chosen insertion
+and dd9bc551b1 specifies Security Zone 4 and Crater (Night) 7. Neither
+is in the installed executable. These patches do not establish that
+Alpha Site's empty initial enemy placement is resolved.
+
 ### Win64 Online Games pins
 
 FractumSeraph 52b5e565fa provided the behavior reference for favorite
 servers. The Win64 implementation uses the CE browser's host key and
 existing atomic save helper independently. No AGPL source or assets
-were imported. Host key rotation breaks pin continuity. Rendered menu
-acceptance is pending.
+were imported. Host key rotation breaks pin continuity. Private 3cd8a16dda rendered the filtered list after token rotation.
+Interactive pin controls remain unverified.
 
 ### CE Direct Link on Win64
 

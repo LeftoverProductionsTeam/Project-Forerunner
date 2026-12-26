@@ -1,5 +1,33 @@
 # Forerunner test evidence
 
+## Private Windows x64 grouped build 3cd8a16dda
+
+SHA-256 49b98b61183c7123a500f620c5464c6a3a89fcfe94b19f753a26c9273f70ab92.
+One incremental Ninja invocation grouped browser, settings, launcher and
+catalog changes. Wall 13.84 s, tree peak commit 290.8 MiB, minimum available
+RAM 13971 MiB. Ninja through link 7.631 s including 2.086 s link. Seven
+links in the trailing 24h ending at 8199782714197557, including the six
+baseline links. No installer rebuild or Latest replacement. No claim of
+a sustained cadence reduction. Compiled Spark authoring catalog test passed.
+
+* CE Vulkan 640x480. The loopback game list supplied two Blood Gulch
+  hosts and rotated Alpha's token across three responses. The isolated
+  profile started on Pinned with only Alpha's host prefix saved.
+  Presented window frame 1530 showed Private Alpha alone, gold star,
+  player count 1/8, Blood Gulch preview, P / R3 unpin hint. Frame 300
+  had caught the main menu. No public join or physical input claim.
+  Exit 0, 18.39 s, tree peak commit 2419.5 MiB, desktop VRAM delta 290 MiB.
+* Select Game changed ODST Firefight lives from 7 to 8 and the private
+  config stored 8. The verified Ark child opened Alpha Site on sc130
+  insertion 5. Frame 2700 showed playable geometry, weapon and HUD.
+  Set 1 started with 8 lives. Round 1 wave 1 requested four squads
+  from sq_sur_b_initial but counted zero live enemies at placement.
+  No combat, later population or wave completion claim. Timed exit,
+  110.52 s, tree peak commit 2797.2 MiB, desktop VRAM delta 268 MiB.
+  Launcher header, help and prompt corrections followed these captures.
+  Win64 syntax and a focused prompt regression passed on the edits.
+
+
 ## ODST Firefight adapter in source
 
 All ten scenario, insertion and title triples matched the pinned Ark

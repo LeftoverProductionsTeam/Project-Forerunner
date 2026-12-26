@@ -25,6 +25,14 @@ def body(signature):
     return LAUNCHER[start:LAUNCHER.index("\n}\n", start) + 3]
 
 
+def test_select_game_settings_prompt_matches_input():
+    prompts = body("static void draw_prompts(void)")
+    assert prompts.index('_action_setting_key ? "CHANGE"') < prompts.index('_screen_play ? "PLAY"')
+    assert "_screen_play && row->action == _action_setting_key" in prompts
+    assert 'prompt_add(UI_BUTTON_Y, "DEFAULT"' in prompts
+    assert "config_reset(row->key)" in body("static void input(int button)")
+
+
 def test_opens_by_itself_only_off_gamescope():
     assert "return !updater_gamescope();" in body("static int launcher_opens_by_itself(void)")
 

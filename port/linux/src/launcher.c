@@ -1221,13 +1221,19 @@ static int mode_asks(void)
 	return strcmp(config_string("launcher.mode_choice"), "default") != 0;
 }
 
+#ifdef _WIN64
+#define LAUNCHER_PRODUCT "Forerunner"
+#else
+#define LAUNCHER_PRODUCT "Chupathingy"
+#endif
+
 /* how to come back to this screen once a mode skips it (a pack's menus,
 Halo CE+'s, have no way here of their own) */
 static const char *reopen_hint(void)
 {
 	if (config_boolean("launcher.hold_to_open"))
-		return "To come back here, hold Shift or a controller's Back as Chupathingy starts.";
-	return "To come back here, start Chupathingy with --setup.";
+		return "To come back here, hold Shift or a controller's Back as " LAUNCHER_PRODUCT " starts.";
+	return "To come back here, start " LAUNCHER_PRODUCT " with --setup.";
 }
 
 /* the mode for this run: its menus (game.pack_menus, for this run only). A
@@ -1585,7 +1591,9 @@ static void build_rows(void)
 					row->cycles = ark_games[game].disc != NULL;
 					snprintf(row->value, sizeof(row->value), "%s", !row->cycles ? ark_games[game].formats :
 						pick == 1 ? "MCC" : pick == 2 ? ark_games[game].console : pick == 3 ? "Disc setup" : "Auto");
-					if (pick == 3)
+					if (!strcmp(ark_games[game].mode, "halo3odst"))
+						snprintf(row->help, sizeof(row->help), "Offline alpha. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
+					else if (pick == 3)
 						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
 					else if (row->cycles)
 						snprintf(row->help, sizeof(row->help), "Experimental. Switch between Auto, MCC, %s and Disc setup.", ark_games[game].console);
@@ -1942,7 +1950,11 @@ static const char *screen_title(void)
 	case _screen_about:
 		return "ABOUT";
 	default:
+#ifdef _WIN64
+		return "FORERUNNER";
+#else
 		return "CHUPATHINGY";
+#endif
 	}
 }
 
@@ -1954,7 +1966,7 @@ static void draw_header(void)
 
 	text_fit(UI_FONT_TITLE, 15.5f, launcher.left + width * 0.086f, 25.0f, UI_ALIGN_LEFT, COLOR_TITLE, COLOR_TITLE_GLOW,
 		width * 0.62f, screen_title());
-	snprintf(line, sizeof(line), "Chupathingy %s", build_identity_version());
+	snprintf(line, sizeof(line), "%s %s", LAUNCHER_PRODUCT, build_identity_version());
 	ui_overlay_text(UI_FONT_MENU, 8.5f, corner, 27.0f, UI_ALIGN_RIGHT, COLOR_WHITE, line);
 	snprintf(line, sizeof(line), "%s %s", build_identity_platform(), sizeof(void *) == 8 ? "64-bit" : "32-bit");
 	ui_overlay_text(UI_FONT_MENU, 7.5f, corner, 41.0f, UI_ALIGN_RIGHT, COLOR_FAINT, line);
@@ -2366,6 +2378,7 @@ static void draw_prompts(void)
 		return;
 	}
 	prompt_add(UI_BUTTON_A, row && row->action == _action_ark_join ? "JOIN" :
+		row && row->action == _action_setting_key ? "CHANGE" :
 		row && row->action == _action_inspect_halo2 ? "INSPECT" :
 		row && row->action == _action_play_ark && !strcmp(row->value, "Disc setup") ? "SETUP" :
 		launcher.screen == _screen_play ? "PLAY" :
@@ -2378,7 +2391,8 @@ static void draw_prompts(void)
 	{
 		prompt_add(UI_BUTTON_X, "MAKE DEFAULT", 1, _button_x);
 	}
-	if ((launcher.screen == _screen_settings || launcher.screen == _screen_setting_keys) && row)
+	if (row && (launcher.screen == _screen_settings || launcher.screen == _screen_setting_keys ||
+		(launcher.screen == _screen_play && row->action == _action_setting_key)))
 	{
 		if (row->setting || (row->key[0] && row->action == _action_setting_key))
 			prompt_add(UI_BUTTON_Y, "DEFAULT", 1, _button_y);
@@ -2720,7 +2734,7 @@ static void folder_picked(const char *picked)
 	if (version != MAP_VERSION_XBOX)
 	{
 		message("NOT THE XBOX MAPS", COLOR_WHITE, version == MAP_VERSION_HALO_PC ||
-			version == MAP_VERSION_CUSTOM_EDITION ? "Those are Halo PC maps. Chupathingy needs the Xbox maps." :
+			version == MAP_VERSION_CUSTOM_EDITION ? "Those are Halo PC maps. The maps folder needs Xbox maps." :
 			"That ui.map isn't one we can read. Pick the folder with your Xbox maps.");
 		return;
 	}
@@ -4602,7 +4616,7 @@ void launcher_at_start(void)
 		scan();
 		if (launcher.families[0].ui_version == MAP_VERSION_HALO_PC ||
 			launcher.families[0].ui_version == MAP_VERSION_CUSTOM_EDITION)
-			set_status(COLOR_AMBER, "Your maps folder has Halo PC maps. Chupathingy needs the Xbox maps there.");
+			set_status(COLOR_AMBER, "Your maps folder has Halo PC maps. Add Xbox maps there.");
 		else
 			set_status(COLOR_AMBER, "Add your Xbox maps to play.");
 	}
