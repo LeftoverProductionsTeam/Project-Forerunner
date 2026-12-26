@@ -152,7 +152,8 @@ static void game_state_header_terminate(
 	void *header,
 	long header_size);
 static HANDLE game_state_open_persistent_storage(
-	const char *directory);
+	const char *directory,
+	boolean writing);
 
 /* ---------- globals */
 
@@ -562,7 +563,8 @@ static void delete_persistent_storage(
 }
 
 static HANDLE game_state_open_persistent_storage(
-	const char *directory)
+	const char *directory,
+	boolean writing)
 {
 	char path[256];
 	byte zeroes[16*1024];
@@ -582,6 +584,23 @@ static HANDLE game_state_open_persistent_storage(
 		}
 		strcat(path, "savegame.bin");
 
+#ifndef HALO_XBOX_CONSOLE
+		/* OpenCE #900, chestahh b626e9910b (AGPL-3.0). Load Game checks
+		 * every profile. Only a new profile or an explicit save may create
+		 * or resize its checkpoint, including one from a different build. */
+		if (!writing)
+		{
+			unsigned long high;
+
+			file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+			if (file != INVALID_HANDLE_VALUE && (GetFileSize(file, &high) != GAME_STATE_FILE_SIZE || high))
+			{
+				CloseHandle(file);
+				return INVALID_HANDLE_VALUE;
+			}
+			return file;
+		}
+#endif
 		file = CreateFileA(path, GENERIC_READ|GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0,
 			NULL);
 		if (file != INVALID_HANDLE_VALUE)
@@ -653,7 +672,7 @@ boolean game_state_read_header_from_persistent_storage(
 	long read_size;
 	boolean result;
 
-	file = game_state_open_persistent_storage(NULL);
+	file = game_state_open_persistent_storage(NULL, FALSE);
 	result = FALSE;
 	if (corrupted)
 		*corrupted = FALSE;
@@ -672,7 +691,9 @@ boolean game_state_read_header_from_persistent_storage(
 				csprintf(temporary,
 					"couldn't read header from persistent storage (#%d)",
 					GetLastError()));
+#ifdef HALO_XBOX_CONSOLE
 			delete_persistent_storage();
+#endif
 		}
 		else
 		{
@@ -692,6 +713,15 @@ boolean game_state_read_header_from_persistent_storage(
 				{
 					crc_checksum_buffer(&checksum, buffer, read_size);
 				}
+#ifndef HALO_XBOX_CONSOLE
+				else
+				{
+					/* Never offer a checkpoint on a partial checksum. */
+					error(_error_silent, "incomplete read from persistent storage");
+					CloseHandle(file);
+					return FALSE;
+				}
+#endif
 				sound_idle();
 				remaining_size -= read_size;
 			}
@@ -724,7 +754,7 @@ void game_state_write_to_persistent_storage(
 	unsigned long checksum;
 	unsigned long bytes_written;
 
-	file = game_state_open_persistent_storage(NULL);
+	file = game_state_open_persistent_storage(NULL, TRUE);
 	if (file != INVALID_HANDLE_VALUE)
 	{
 		*header_checksum = 0;
@@ -773,7 +803,7 @@ void game_state_read_from_persistent_storage(
 	unsigned long bytes_read;
 #endif
 
-	file = game_state_open_persistent_storage(NULL);
+	file = game_state_open_persistent_storage(NULL, FALSE);
 	if (file != INVALID_HANDLE_VALUE)
 	{
 #ifdef HALO_XBOX_CONSOLE
@@ -808,7 +838,6 @@ void game_state_read_from_persistent_storage(
 				FALSE,
 				csprintf(temporary, "failed to read from persistent storage (#%d)",
 					GetLastError()));
-			delete_persistent_storage();
 		}
 		(void)buffer;
 		free(image);
@@ -824,7 +853,7 @@ void game_state_create_persistent_storage(
 {
 	HANDLE handle;
 
-	handle = game_state_open_persistent_storage(path);
+	handle = game_state_open_persistent_storage(path, TRUE);
 	if (handle != INVALID_HANDLE_VALUE)
 		CloseHandle(handle);
 
