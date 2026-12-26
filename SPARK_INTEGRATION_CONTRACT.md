@@ -1,5 +1,65 @@
 # Spark–Forerunner integration contract status
 
+### Halo CE player shields • Windows 7edad9884c
+
+Read `shield_look` from `--spark-authoring 1`. These settings apply to the
+running Halo CE profile, including supported custom caches with stock player
+shields. The runtime compares the plasma settings, player hit function,
+body and hands materials and native volume contents. An unknown, replaced
+or still-loading texture leaves the authored shield in place.
+
+| TOML key | Default | Playtest override | Behavior |
+| --- | --- | --- | --- |
+| `display.shield_look` | `"classic"` | `HALO_SHIELD_LOOK` | Choose `"classic_with_sprinkles"` for Enhanced. |
+| `display.viewmodel_shield` | `false` | `HALO_VIEWMODEL_SHIELD` | Show the shield on first-person arms. |
+| `network.allow_shield_look` | `false` | `HALO_NET_ALLOW_SHIELD_LOOK` | Competitive host permits each player to choose Enhanced. |
+
+Use Video Setup → Extra Effects → Shield Look and the separate Arm Shields
+switch. Host Rules and Gearbox Host Options offer Classic Only or Player's
+Choice. A dedicated server can use `sv_set network.allow_shield_look true`
+or `false`. A local game, including split-screen, or co-op uses the local
+preference. A competitive client defaults to Classic until permitted by its
+host on reliable native message 113. Older clients may ignore it. Native
+version 45 and the existing glow, overshield and color controls are unchanged.
+
+Select the preferences before private Play or change them in game.
+No new cache, gametype, tag property or LiveLink operation is required.
+To check the rendered result, deplete a stock player's shields and watch
+the arcs, then the recharge flare. During an automated network test the
+`Shield Look` lines distinguish stock acceptance, fallback and each draw
+path. This preference does not alter health, timing, damage or scores.
+
+#### Teammate names in CE
+
+In `multiplayer_hud.teammate_names`, `controls.teammate_names` is a normal
+TOML key binding. Default **Alt+H**, environment `HALO_KEY_TEAMMATE_NAMES`.
+Change it in Controls Setup → Actions → Teammate Names. Controls Defaults
+restores the binding. A press hides permitted allied overhead names in
+all local views. Press again to restore them. The choice lasts until exit.
+The host still controls `network.allow_player_names`. The profile's
+`display.player_names` must allow allies. No map, network or score change.
+
+#### Ark sight profiles
+
+`--spark-capabilities 1` describes the companion revision and source formats
+in `compatibility_components[]`. Only Halo 3 and ODST include `reticle`.
+Read the component's `setting` as a boolean in the Forerunner launcher
+profile. Choose each independently under Select Game.
+
+| Profile | Default | Enabled | Child environment |
+| --- | --- | --- | --- |
+| `launcher.halo3_center_reticle` | Original | Halo 3 Reticle → Centered | `HALO_H3_RETICLE=0` |
+| `launcher.odst_flat_visor` | Original | ODST Visor → Flat + Center | `HALO_H3_RETICLE=0` and `HALO_H3_HUD_WARP=0` |
+
+The launcher clears inherited overrides on each start. For ODST, use both
+`environment` and `visor_environment`. Zero pitch alone leaves the curved
+visor's reticle below center. Flat changes the visor for the session.
+Original keeps the native presentation. The sight setting targets local
+unzoomed first-person aim on foot. It carries no server authority and
+needs no map, tag, LiveLink write or compilation. It applies on the next
+game launch even when Use Forerunner Settings in Ark is off. Verify the
+saved preferences separately from sight alignment in actual play.
+
 ### Halo CE multiplayer HUD • Windows 498f1e08ea
 
 Read `multiplayer_hud` from `--spark-authoring 1`. All supported CE multiplayer

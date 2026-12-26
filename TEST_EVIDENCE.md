@@ -1,5 +1,102 @@
 # Forerunner test evidence
 
+### Halo CE HUD and Ark sights • Windows 7edad9884c
+
+`Latest/forerunner.exe` and `Latest/halo.exe` SHA-256
+`18e16c1d41eef3c6365cf58c61b7d22ad959d9dbb0acc32831b8fdd4cdb7e9de`. The native game and
+the experimental companion sessions below use separate binaries.
+
+#### Native CE shields and playtest entry
+
+* 803acb6bd2 passed 33 settings, HUD, shader, host policy, checkpoint
+  and regional checks, then built incrementally in 16.047 s with 54
+  object edges, 1.987 s link and 976.4 MiB peak commit. The compiled
+  Spark catalog check passed. The first one-second solo attempt sent
+  start before the player joined. The retry with four seconds reached
+  tick 420 and showed the Vulkan arm flare. An ordinary shield assignment
+  does not set the depleted flag. The Blood Gulch scenario has no script
+  reference for the attempted damage tag. Only weapon hits below count
+  as depleted-shield evidence.
+* 2567d62247 added local roster acknowledgement and the split-screen
+  host exemption. 33 checks passed including two repeated policy and
+  co-op fixtures. Incremental build 6.797 s, six object edges, 0.981 s
+  link and 209.6 MiB peak commit. One staging check refused an obsolete
+  candidate hash before launch. On the pinned corrected candidate
+  ea18f949510a, OpenGL local Slayer with a one-second delay started,
+  rendered third-person recharge and reached tick 180 without retry.
+  No host override. Two-controller D3D11 split-screen placed both players,
+  preconditioned their shields at tick 149 and applied the current weapon's
+  damage at 150. Both reached zero shields. Reviewed the split views and
+  confirmed body sprite submission. This was simulated input.
+* Blood Gulch Slayer, one PC, two local processes on loopback. D3D11
+  third-person host allowed Enhanced, Vulkan first-person guest requested
+  it with local host permission disabled. The first hit left 0.87 shield.
+  On the depletion run a private script reduced both shields at tick 239.
+  The host's test shot used the equipped weapon damage at tick 240.
+  Both peers reported guest health 0.92, shield 0.00 at ticks 270–420
+  and 0.25 / 0.50 at 450 / 480. Reviewed the hand arcs and body flare
+  in captured frames. The host logged an endpoint already removed at
+  test teardown. Both processes exited under guard. No public lobby,
+  sustained performance or remote-computer result. At 640×480 and a
+  30 FPS cap, peak commit 2,653.6 and 2,501.1 MiB, desktop VRAM delta
+  382 MiB, minimum free RAM 13,067 MiB and commit headroom 17,264 MiB.
+
+#### Local HUD controls and launcher
+
+* 34 distinct focused controls, glyph, HUD and launcher cases passed.
+  The first run exposed stale mock input state in the controls harness.
+  Added the missing modifier, key and wheel fields and an Alt+wheel
+  scenario. Rechecked the two affected launcher cases after separating
+  the profiles. Win64 incremental build 10.828 s, 17 object edges,
+  1.674 s link and 213.3 MiB peak commit. The executable passed the
+  Spark catalog check.
+* A disposable 640×480 launcher session with Ark settings sharing off
+  showed both Original and Centered for Halo 3, then Flat + Center for
+  ODST. Both independent booleans read back true at normal exit.
+* Blood Gulch Team Slayer, four local views, Vulkan RTX 4070 Ti, 640×480
+  capped at 30 FPS. Tick 420 in 27.81 s including setup. Scripted Alt+H
+  toggled twice. Reviewed allied text present, hidden and restored with
+  the green indicator and enemy label still visible. Some names were
+  partially off the view edge. Body recharge drew on the stock volume.
+  Peak commit 2,507.9 MiB, desktop VRAM delta 310 MiB. This is a bounded
+  input and rendering check. No sustained FPS or WAN claim.
+
+#### Companion sights
+
+* Direct offline Ark runs in guarded disposable roots with the installed
+  companion binaries and the owner's MCC maps. Empty kit roots initially
+  prompted for a map. Repeated with the existing Blood Gulch kit and
+  packed menus. Vulkan 640×480 at a 30 FPS cap. On Sierra 117
+  (`010_jungle`), the two 47° vertical FOV views logged 5.56° and 0°
+  over aim. Captures put the sight near row 294 and at 240 respectively.
+* On ONI Alpha Site (`sc130`), zero pitch alone left the curved sight
+  near row 275. Enabling the upstream flat visor as well put the sight at
+  (320, 240) in two reviewed frames, including a checkpoint. The flat
+  session ran 36.7 s, peak commit 2,674.9 MiB, desktop VRAM delta 154 MiB.
+  Each session stopped under the guard after capture. Both titles used
+  the engine font fallback. ODST logged kit falling damage and difficulty
+  defaults. These are experimental offline results, separate from parent
+  launcher verification. Xbox 360 output, online play, zoom and vehicles
+  were outside this comparison.
+
+#### Grouped update
+
+* Guarded verification and installation took 67.64 s. The MegaWorld
+  Extraction pair `c0837526 / 3ebc17a6` and original forest pair
+  `941c55ae / 10ff8461` both loaded and advanced simulation with a
+  renderer. These smoke checks do not establish mission completion.
+* Both installed names answered discovery for commit `7edad988`,
+  protocol 45 and layout 44, the same shield defaults, Alt+H and separate
+  sight bindings. Campaign entries numbered 11 and 9 respectively.
+  Ten distinct ODST arena / insertion pairs were advertised. Ark hashes
+  verified (`7de2c23c` and `096e686c`). No new network claim.
+* Config and Previous executable hashes matched. Paths, sizes and write
+  times matched across 41 Previous files, 995 save-tree files, 41 map
+  and support files and three runtime DLLs. Removed disposable frames
+  and stages. Build scratch 7,075,925,921 bytes of 32 GiB, including
+  110,137,792 bytes of Win64 objects. The retained 24-hour window
+  contains 21 links. No matched baseline for a frequency reduction.
+
 ### Halo CE Win64 • 498f1e08ea • team lobby and optional kill feed
 
 Installed `Latest/forerunner.exe` and `Latest/halo.exe` SHA-256

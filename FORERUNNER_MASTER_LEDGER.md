@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 7edad9884c
+
+Both executable names SHA-256 18e16c1d41eef3c6365cf58c61b7d22ad959d9dbb0acc32831b8fdd4cdb7e9de.
+Halo CE Classic remains the default. Enhanced shields and Arm Shields
+are optional. Competitive hosts control permission. Local start now
+waits for the roster. Split-screen Team Slayer verified Alt+H allied
+name visibility. Two-process loopback verified shield loss and recovery.
+Ark Halo 3 and ODST have independent optional sights. Both were checked
+in offline MCC gameplay with the existing companions. OpenCE v46,
+independent PCs and wider multi-title acceptance remain open.
+
 ### Installed Windows x64 498f1e08ea
 
 Both executable names SHA-256 2e425665768fbb03b2b4038aef07f44422853e6f283533dc390e5d6057bbb692.

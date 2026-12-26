@@ -1,5 +1,33 @@
 # Forerunner upstream feature matrix
 
+### Halo CE player shields • 7edad9884c
+
+Adapted chestahh's OpenCE `49de08666c`, `5bc2e338ed`, `010e37afc6` and
+`01b90687d6` at testing `5ed6e7088d` under AGPL-3.0-or-later. The Win64
+port uses translated sprite metadata, a bounded cache request and the
+existing hands projection. The shader copy retains native color and
+overshield data. The local player controls the display preference and a
+competitive host permits it independently of glow and the kill feed.
+Reliable 113 is now handled. Reliable 112 remains unassigned here.
+No wider v46 protocol compatibility or non-CE support is implied.
+
+#### Companion controls and CE names
+
+* **Integrated, local CE.** Guven's OpenCE `8ea7a71ad6` (AGPL-3.0-or-later)
+  toggles teammate names. Forerunner keeps F3 for the Delta guide and
+  binds Alt+H through the regular Controls menu. One input edge is
+  shared by local views. The host and the existing player-name filter
+  can still deny the overlay. No extra action bit or network message.
+* **Integrated, experimental Ark.** ChupathingyCE `0b53ca82180a`
+  and ODST `095e5b9676` (GPL-3.0-or-later), `h3_frame.c` first-person pitch and
+  `h3_hud.c` center anchor and visor distortion. Use the companions'
+  own switches. ODST needs flat projection to align a zero-pitch
+  sight. The original presentation remains the default for both.
+  No replacement child, redistributed content or Reach launch.
+* **Incompatible as a direct merge.** OpenCE's lobby reply 112 uses
+  `HALO_PORT_JOIN_LOBBY` 0x2000 and pending status 111. This overlaps
+  existing Forerunner extensions. The v46 handshake is still separate.
+
 ### Halo CE multiplayer • 498f1e08ea
 
 * Adapted OpenCE #958 (Guven and chestahh, `3123b55104`, `1728f5048b`,
