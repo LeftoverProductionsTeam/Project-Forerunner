@@ -4,6 +4,12 @@
 #define FORERUNNER_ARK_COMPONENT_H
 #define ARK_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
 #define ARK_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
+/* Private Windows ODST component. Preserve the official Ark package for
+ * the other titles. Build from this base plus tools/ark-patches in order. */
+#define ARK_ODST_REVISION "095e5b9676b95f78f47444cd65c10ddfbf147ea9"
+#define ARK_ODST_EXE "forerunner-odst.exe"
+#define ARK_ODST_NOTICES_SHA256 "40c8046f33f93bc8e5f759ec1467521278eda81f7fee105db2fa2de8c2d4849f"
+#define ARK_ODST_SHA256 "096e686c570b9fbd7bbbd437fa9f7fbdc301def83a6657211ec8f5721dab4e38"
 #define ARK_SDL_SHA256 "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
 static const struct {
 	const char *title, *mode, *formats;

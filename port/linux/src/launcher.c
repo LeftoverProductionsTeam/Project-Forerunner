@@ -3222,6 +3222,22 @@ static int ark_odst_environment(SDL_Environment *env, int arena)
 		SDL_SetEnvironmentVariable(env, "HALO_H3_SURVIVAL", "1", true);
 }
 
+static int ark_offline_environment(SDL_Environment *env)
+{
+	static const char *const off[] = {
+		"HALO_NET_ONLINE", "HALO_NET_PUBLIC_LOBBY", "HALO_NET_LIST_GAMES",
+		"HALO_NET_REPORT_HOSTED", "HALO_NET_REPORT_GAMES", "HALO_NET_ALLOW_UPNP",
+		"HALO_NET_MAP_SHARE", "HALO_NET_MAP_SEED", "HALO_NET_MAP_DOWNLOAD", "HALO_UPDATE_AUTO"
+	};
+	if (SDL_GetEnvironmentVariable(env, "HALO_NETWORK_TEST") &&
+		!SDL_UnsetEnvironmentVariable(env, "HALO_NETWORK_TEST"))
+		return 0;
+	for (int i = 0; i < (int)SDL_arraysize(off); ++i)
+		if (!SDL_SetEnvironmentVariable(env, off[i], "false", true))
+			return 0;
+	return SDL_SetEnvironmentVariable(env, "HALO_NET_JOIN_FROM_CLIPBOARD", "never", true);
+}
+
 static int ark_halo2_environment(SDL_Environment *env)
 {
 	const char *shadows = ark_halo2_tier("launcher.halo2_shadows");
@@ -3246,7 +3262,7 @@ static void play_ark(int index, int action)
 	int joining = action == _action_ark_join;
 	char address[DIRECT_ADDRESS_TEXT_SIZE];
 	const char *mode;
-	int pick, odst;
+	int pick, odst, corrected = 0;
 	const struct ark_mission *mission = NULL;
 	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
 	const char *args[] = { exe, argument, NULL };
@@ -3302,6 +3318,26 @@ static void play_ark(int index, int action)
 		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
 		return;
 	}
+	if (odst)
+	{
+		snprintf(path, sizeof(path), "%s/" ARK_ODST_EXE, root);
+		if (SDL_GetPathInfo(path, NULL))
+		{
+			if (!ark_file_matches(path, ARK_ODST_SHA256))
+			{
+				set_status(COLOR_AMBER, "ODST component changed. Restore the matching offline build.");
+				return;
+			}
+			snprintf(exe, sizeof(exe), "%s", path);
+			corrected = 1;
+		}
+		else if ((mission && !strcmp(mission->id, "sc130")) ||
+			(arena >= 0 && !strcmp(ark_odst_arenas[arena].id, "sc130") && ark_odst_arenas[arena].start == 5))
+		{
+			set_status(COLOR_AMBER, "Alpha Site requires the corrected offline ODST component.");
+			return;
+		}
+	}
 	if (joining)
 	{
 		if (!ark_games[index].join_label)
@@ -3328,10 +3364,17 @@ static void play_ark(int index, int action)
 		goto done;
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)
 	{
-		snprintf(path, sizeof(path), "%s/%s", root, paths[i].file);
-		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true))
+		const char *file = paths[i].file;
+		if (corrected && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
+			snprintf(path, sizeof(path), "%s/odst/%s", root, file);
+		else
+			snprintf(path, sizeof(path), "%s/%s", root, file);
+		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true) ||
+			(!strcmp(paths[i].variable, "HALO_CONFIG_FILE") && !SDL_SetEnvironmentVariable(env, "HALO_CONFIG_PATH", path, true)))
 			goto done;
 	}
+	if (odst && !ark_offline_environment(env))
+		goto done;
 	if (mission)
 	{
 		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", mission->id, true))
@@ -3371,7 +3414,7 @@ done:
 		return;
 	}
 	SDL_DestroyProcess(process);
-	platform_log("Select Game: started Ark %s with %s", ARK_REVISION, argument);
+	platform_log("Select Game: started Ark %s with %s", corrected ? ARK_ODST_REVISION : ARK_REVISION, argument);
 	exit(EXIT_SUCCESS);
 }
 #endif

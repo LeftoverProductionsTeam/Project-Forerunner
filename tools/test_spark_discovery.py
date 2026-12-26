@@ -283,6 +283,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
                 else:
                     assert "mcc_campaign" not in component and "mission_environment" not in component
                 if component["mode"] == "halo3odst":
+                    corrected = component["offline_component"]
+                    assert corrected["path"] == "Ark/forerunner-odst.exe" and not corrected["network"]
+                    assert corrected["sdl_sha256"] == component["sdl_sha256"]
+                    assert len(bytes.fromhex(corrected["sha256"])) == 32
+                    assert corrected["sha256"] != component["sha256"]
                     assert component["offline_lives_setting"] == "launcher.odst_firefight_lives"
                     arenas = component["offline_firefight_arenas"]
                     assert len(arenas) == 10
@@ -483,6 +488,19 @@ def test_ark_package_readback(tmp_path):
     catalog["compatibility_components"].append(dict(entry, mode="halo3odst"))
     result = installed_ark(tmp_path, catalog)
     assert result["status"] == "verified" and result["modes"] == ["halo3", "halo3odst"]
+    alternate = ark / "forerunner-odst.exe"
+    catalog["compatibility_components"][1]["offline_component"] = dict(
+        path="Ark/forerunner-odst.exe", sdl_sha256=entry["sdl_sha256"], sha256=entry["sha256"])
+    assert "odst_sha256" not in installed_ark(tmp_path, catalog)
+    alternate.write_text("untrusted")
+    assert installed_ark(tmp_path, catalog)["status"] == "mismatch"
+    (ark / "odst").mkdir()
+    (ark / "odst/THIRD-PARTY-NOTICES.txt").write_text("notices")
+    catalog["compatibility_components"][1]["offline_component"]["notices_sha256"] = file_checksum(
+        ark / "odst/THIRD-PARTY-NOTICES.txt")
+    alternate.write_text("chupathingy.exe")
+    result = installed_ark(tmp_path, catalog)
+    assert result["status"] == "verified" and result["odst_sha256"] == entry["sha256"]
     (ark / "SDL3.dll").write_text("changed")
     (ark / "LICENSE.txt").unlink()
     result = installed_ark(tmp_path, catalog)
@@ -491,6 +509,46 @@ def test_ark_package_readback(tmp_path):
     catalog["compatibility_components"][1]["revision"] = "other"
     with pytest.raises(ValueError, match="Inconsistent Ark"):
         installed_ark(tmp_path, catalog)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only Ark installer")
+def test_offline_component_install_requires_both_pins_and_preserves_profiles(tmp_path, monkeypatch):
+    import forerunner_playtest as fp
+    import spark_runtime
+
+    current = tmp_path / "Latest"
+    ark = current / "Ark"
+    ark.mkdir(parents=True)
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    for name in ("chupathingy.exe", "SDL3.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "config.toml"):
+        (ark / name).write_text(name)
+    exe = kit / "forerunner-odst.exe"
+    notices = kit / "THIRD-PARTY-NOTICES.txt"
+    exe.write_text("patched")
+    notices.write_text("notice")
+    dll = fp.file_checksum(ark / "SDL3.dll")
+    catalog = {"compatibility_components": [dict(
+        mode="halo3odst", path="Ark/chupathingy.exe", provider="ChupathingyCE", revision="test",
+        sha256=fp.file_checksum(ark / "chupathingy.exe"), sdl_sha256=dll,
+        offline_component=dict(path="Ark/forerunner-odst.exe", sdl_sha256=dll,
+                               sha256=fp.file_checksum(exe), notices_sha256=fp.file_checksum(notices)))]}
+    monkeypatch.setattr(spark_runtime, "discover", lambda path: catalog)
+    monkeypatch.setattr(fp, "require_idle_playtest", lambda path: None)
+    for target in (exe, notices):
+        original = target.read_bytes()
+        target.write_text("wrong")
+        with pytest.raises(ValueError, match="does not match"):
+            fp.install_ark_odst(current, kit)
+        assert not (ark / "odst").exists() and not (ark / exe.name).exists()
+        target.write_bytes(original)
+    assert fp.install_ark_odst(current, kit) == ark / exe.name
+    assert fp.installed_ark(current, catalog)["status"] == "verified"
+    save = ark / "odst/saves/test"
+    save.write_text("keep")
+    with pytest.raises(ValueError, match="existing"):
+        fp.install_ark_odst(current, kit)
+    assert save.read_text() == "keep" and (ark / "config.toml").read_text() == "config.toml"
 
 
 def test_installed_acceptance_maps(tmp_path):

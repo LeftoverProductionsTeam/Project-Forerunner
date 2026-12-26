@@ -1,0 +1,48 @@
+Subject: Keep the collision of ODST scenery on a half-turned root node
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 095e5b9676b95f78f47444cd65c10ddfbf147ea9
+Upstream-License: GPL-3.0-or-later
+
+Apply after 0001-odst-firefight.patch. Use the existing node transform
+and collision reader for single-BSP scenery such as ONI's bridge. Its
+collision deck supports the authored campaign starts.
+
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -19066,6 +19066,22 @@
+ 	prop->collision_type_count = i;
+ }
+ 
++/* ODST's bridge deck is scenery with one static collision BSP. Its root
++is a half-turn about Z, with round-off in the sine and origin. Use the
++node's real transform in collision_turn. Exclude scales and mirrors. */
++H3_ALIGN static boolean prop_scenery_half_turn(struct h3_cache *cache, struct prop const *prop,
++	unsigned long node, float turn[3][3], float const *offset)
++{
++	struct h3_cache_tag object;
++
++	return h3_cache_tag_get(cache, prop->object_tag, &object) && object.group_tag == 'scen' &&
++		h3_cache_readf(cache, node + 0x28) == 1.0f &&
++		turn[0][0] == -1.0f && turn[1][1] == -1.0f && turn[2][2] == 1.0f &&
++		turn[0][1] == -turn[1][0] && fabsf(turn[0][1]) <= 1e-6f &&
++		turn[0][2] == 0.0f && turn[1][2] == 0.0f && turn[2][0] == 0.0f && turn[2][1] == 0.0f &&
++		fabsf(offset[0]) <= 1e-6f && fabsf(offset[1]) <= 1e-6f && fabsf(offset[2]) <= 1e-6f;
++}
++
+ H3_ALIGN static void prop_collision(struct build *build, struct prop *prop, unsigned long hlmt, long model)
+ {
+ 	long collision_tag = h3_cache_reference(build->cache, hlmt + 0x10);
+@@ -19120,7 +19136,11 @@
+ 				platform_log("h3 level: %s: collision region %ld BSP %ld: node %d, %ld surfaces, turned %d (f %.2f %.2f %.2f l %.2f %.2f %.2f u %.2f %.2f %.2f)",
+ 					prop->name, r, b, (int)node, surfaces, (int)turned, turn[0][0], turn[0][1], turn[0][2], turn[1][0], turn[1][1], turn[1][2],
+ 					turn[2][0], turn[2][1], turn[2][2]);
+-			if ((turned && !prop_collision_turned_wanted) || surfaces <= best_surfaces)
++			if (surfaces <= best_surfaces)
++				continue;
++			if (turned && !prop_collision_turned_wanted &&
++				!(h3_odst && !prop_collision_machine && node_count == 1 && node == 0 &&
++				region_count == 1 && bsp_count == 1 && prop_scenery_half_turn(cache, prop, nodes, turn, offset)))
+ 				continue;
+ 			best_surfaces = surfaces;
+ 			best = base;

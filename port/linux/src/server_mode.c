@@ -268,6 +268,14 @@ static void print_spark_capabilities(void)
 		if (!strcmp(ark_games[game].mode, "halo3odst"))
 		{
 			server_json_string(&json, "offline_lives_setting", "launcher.odst_firefight_lives");
+			server_json_object_begin(&json, "offline_component");
+			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
+			server_json_string(&json, "revision", ARK_ODST_REVISION);
+			server_json_string(&json, "sha256", ARK_ODST_SHA256);
+			server_json_string(&json, "notices_sha256", ARK_ODST_NOTICES_SHA256);
+			server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
+			server_json_boolean(&json, "network", 0);
+			server_json_object_end(&json);
 			server_json_array_begin(&json, "offline_firefight_arenas");
 			for (size_t a = 0; a < sizeof(ark_odst_arenas) / sizeof(ark_odst_arenas[0]); ++a)
 			{

@@ -504,6 +504,24 @@ def installed_ark(current, capabilities):
             hashes[key] = file_checksum(path)
             if hashes[key] != component.get(key):
                 issues.append(f"Ark/{name} differs from the runtime pin")
+    offline = next((mode.get("offline_component") for mode in modes if mode["mode"] == "halo3odst"), None)
+    if offline:
+        name = "forerunner-odst.exe"
+        path = folder / name
+        if offline.get("path") != "Ark/" + name or offline.get("sdl_sha256") != component.get("sdl_sha256"):
+            raise ValueError("ODST component does not match the Ark package")
+        if os.path.lexists(path):
+            if linked_path(path) or not path.is_file() or not 0 < path.stat().st_size <= 256 * 1024**2:
+                issues.append("Invalid offline ODST executable")
+            else:
+                hashes["odst_sha256"] = file_checksum(path)
+                if hashes["odst_sha256"] != offline.get("sha256"):
+                    issues.append("Offline ODST executable differs from the runtime pin")
+            notices = folder / "odst" / "THIRD-PARTY-NOTICES.txt"
+            if linked_path(notices.parent) or linked_path(notices) or not notices.is_file() or not notices.stat().st_size:
+                issues.append("Missing or linked ODST notices")
+            elif file_checksum(notices) != offline.get("notices_sha256"):
+                issues.append("Offline ODST notices differ from the runtime pin")
     return dict(status="mismatch" if issues else "verified", issues=issues,
                 expectedRevision=component["revision"], modes=[c["mode"] for c in modes], **hashes)
 
@@ -1196,6 +1214,47 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
 ARK_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
 
 
+def install_ark_odst(current, folder):
+    """Install the optional private ODST correction without replacing an Ark profile."""
+    from spark_runtime import discover
+
+    root = current / "Ark"
+    name = "forerunner-odst.exe"
+    notices = "THIRD-PARTY-NOTICES.txt"
+    if os.name != "nt" or linked_path(current) or linked_path(root) or linked_path(folder):
+        raise ValueError("ODST needs physical Windows folders")
+    if os.path.lexists(root / name) or os.path.lexists(root / "odst"):
+        raise ValueError("Keep the existing offline ODST component and profile intact")
+    require_idle_playtest(current)
+    catalog = discover(current / GAME_EXE)
+    if installed_ark(current, catalog)["status"] != "verified":
+        raise ValueError("Install the matching Ark package first")
+    offline = next((c.get("offline_component") for c in catalog["compatibility_components"]
+                    if c["mode"] == "halo3odst"), None)
+    if not offline:
+        raise ValueError("This runtime does not support the offline ODST correction")
+    with TemporaryDirectory(dir=root, prefix=".odst-stage-") as temporary:
+        stage = Path(temporary)
+        profile = stage / "odst"
+        profile.mkdir()
+        for subdir in ("saves", "cache"):
+            (profile / subdir).mkdir()
+        for source, target, key in ((folder / name, stage / name, "sha256"),
+                                    (folder / notices, profile / notices, "notices_sha256")):
+            if linked_path(source) or not source.is_file() or not 0 < source.stat().st_size <= 256 * 1024**2:
+                raise ValueError(f"Missing or invalid {source.name}")
+            shutil.copyfile(source, target)
+            if file_checksum(target) != offline[key]:
+                raise ValueError(f"{source.name} does not match this Windows runtime")
+        profile.rename(root / "odst")
+        try:
+            (stage / name).rename(root / name)
+        except OSError:
+            (root / "odst").rename(profile)
+            raise
+    return root / name
+
+
 def install_ark(current, archive):
     """Private, first-time install of the pinned ChupathingyCE Windows nightly.
     The companion reads the owner's own Blood Gulch cache for its conversion kit.
@@ -1239,6 +1298,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path, nargs="?")
     parser.add_argument("sha256", nargs="?")
+    parser.add_argument("--install-ark-odst", type=Path, help="add the matching private ODST build and notices folder")
     parser.add_argument("--install-ark", type=Path, help="install the pinned Windows Project Ark archive beside Latest")
     parser.add_argument("--check-installed", action="store_true",
                         help="report Latest runtime, executable parity and native acceptance-map identities")
@@ -1263,12 +1323,14 @@ def main():
     if (args.renderer or args.check_lighting) and not (args.spark_map or args.private_extraction):
         parser.error("--renderer and --check-lighting require --spark-map or --private-extraction")
     try:
-        if args.install_ark:
-            if any(v for k, v in vars(args).items() if k != "install_ark"):
-                parser.error("--install-ark takes only the local Windows archive")
+        if args.install_ark or args.install_ark_odst:
+            option = "install_ark_odst" if args.install_ark_odst else "install_ark"
+            if any(v for k, v in vars(args).items() if k != option):
+                parser.error("Install one local Ark component at a time")
             from net_compare import qa_batch
             with qa_batch(ROOT, "build"), scratch_admission(ROOT, GIB):
-                print(install_ark(ROOT / "Latest", args.install_ark))
+                install = install_ark_odst if args.install_ark_odst else install_ark
+                print(install(ROOT / "Latest", getattr(args, option)))
             return
         if args.update_windows64:
             if os.name != "nt" or any(v for k, v in vars(args).items() if k != "update_windows64"):

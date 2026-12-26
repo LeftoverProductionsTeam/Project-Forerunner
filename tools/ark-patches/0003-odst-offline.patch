@@ -1,0 +1,34 @@
+Subject: Refuse remote machines in offline ODST before allowing Halo 3 hosts
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 095e5b9676b95f78f47444cd65c10ddfbf147ea9
+Upstream-License: GPL-3.0-or-later
+
+ODST also reports game 3. Reach its existing offline refusal before the
+general Halo 3 permission, preserving ordinary Halo 2 and Halo 3 hosting.
+
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -3179,17 +3179,17 @@ boolean halo2_mode_remote_machine_refused(
+ {
+ 	if (!halo2_mode_active())
+ 		return FALSE;
+-	/* (Halo 2 and Halo 3 modes host any machine: one of another title is
+-	told apart by the closed bit its lists read, and, with the Delta wire's
+-	titles, by its HELLO) */
+-	if (halo2_mode_game() == 2 || halo2_mode_game() == 3)
+-		return FALSE;
+ 	/* (Halo 3: ODST hosts no machine) */
+ 	if (halo3odst_mode_active())
+ 	{
+ 		platform_log("halo3odst: refusing a machine: ODST plays offline");
+ 		return TRUE;
+ 	}
++	/* (Halo 2 and Halo 3 modes host any machine: one of another title is
++	told apart by the closed bit its lists read, and, with the Delta wire's
++	titles, by its HELLO) */
++	if (halo2_mode_game() == 2 || halo2_mode_game() == 3)
++		return FALSE;
+ 	/* (system link: a machine on this network) */
+ 	if (network_rules_address_is_local((uint32_t)address))
+ 		return FALSE;

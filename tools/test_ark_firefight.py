@@ -1,4 +1,4 @@
-"""Exercise the patched ODST selector with BLF insertion records and synthetic cache reads."""
+"""Native checks for the ODST placement, collision and offline compatibility patches."""
 import shutil
 import struct
 import subprocess
@@ -7,19 +7,29 @@ from pathlib import Path
 import pytest
 
 
-PATCH = Path(__file__).parent / "ark-patches/0001-odst-firefight.patch"
+PATCHES = Path(__file__).parent / "ark-patches"
 UNCHANGED = "-1 7 8 9"
 
 
 @pytest.fixture(scope="module")
-def selector(tmp_path_factory):
+def compiler():
     cc = shutil.which("clang") or shutil.which("cc")
     if not cc:
         pytest.skip("no C compiler")
-    # Include unchanged context as well as added lines. The closing brace is a context line.
-    text = "".join(line[1:] for line in PATCH.read_text().splitlines(True) if line.startswith(("+", " ")))
-    start = text.index("H3_ALIGN static long survival_arena_start(")
-    function = text[start:text.index("\n}\n", start) + 3]
+    return cc
+
+
+def patched_function(patch, signature):
+    # The Firefight selector's closing brace is unchanged context.
+    lines = (PATCHES / patch).read_text().splitlines(True)
+    text = "".join(line[1:] for line in lines if line.startswith(("+", " ")))
+    start = text.index(signature)
+    return text, text[start:text.index("\n}\n", start) + 3]
+
+
+@pytest.fixture(scope="module")
+def selector(tmp_path_factory, compiler):
+    text, function = patched_function("0001-odst-firefight.patch", "H3_ALIGN static long survival_arena_start(")
     assert "wanted = survival_arena_start(build," in text
     root = tmp_path_factory.mktemp("ark-firefight")
     source, exe = root / "arena.c", root / "arena.exe"
@@ -79,7 +89,7 @@ int main(int argc, char **argv)
     return 0;
 }
 """)
-    subprocess.run([cc, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     return exe
 
 
@@ -130,3 +140,101 @@ def test_missing_or_malformed_metadata_preserves_position(select):
         assert select(invalid) == UNCHANGED
     for insertion in (-1, 9):
         assert select(data, insertion=insertion) == UNCHANGED
+
+
+def test_scenery_collision_accepts_only_upright_unscaled_half_turns(tmp_path, compiler):
+    text, function = patched_function("0002-odst-scenery-collision.patch", "H3_ALIGN static boolean prop_scenery_half_turn(")
+    assert "prop_scenery_half_turn(cache, prop, nodes, turn, offset)" in text
+    source, exe = tmp_path / "scenery.c", tmp_path / "scenery.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <math.h>
+#define H3_ALIGN
+typedef int boolean;
+struct h3_cache { unsigned long group; float scale; };
+struct h3_cache_tag { unsigned long group_tag; };
+struct prop { long object_tag; };
+static int h3_cache_tag_get(struct h3_cache *cache, long tag, struct h3_cache_tag *object)
+{
+    if (tag != 7) return 0;
+    object->group_tag = cache->group;
+    return 1;
+}
+static float h3_cache_readf(struct h3_cache *cache, unsigned long address)
+{
+    assert(address == 0x428);
+    return cache->scale;
+}
+""" + function + r"""
+int main(void)
+{
+    struct h3_cache cache = {'scen', 1.0f};
+    struct prop prop = {7};
+    /* sc130 bridge root, including the residual sine and translation. */
+    float turn[3][3] = {{-1, 1.510e-7f, 0}, {-1.510e-7f, -1, 0}, {0, 0, 1}};
+    float offset[3] = {1e-12f, -1e-12f, 0};
+    float quarter[3][3] = {{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}};
+#define accepts(matrix) prop_scenery_half_turn(&cache, &prop, 0x400, matrix, offset)
+    assert(accepts(turn));
+    assert(!accepts(quarter));
+    turn[1][0] = turn[0][1]; /* shear instead of opposite sine terms */
+    assert(!accepts(turn));
+    turn[1][0] = turn[0][1] = 0;
+    assert(accepts(turn));
+    turn[0][0] = 1; /* mirror */
+    assert(!accepts(turn));
+    turn[0][0] = -1;
+    turn[2][0] = 0.1f;
+    assert(!accepts(turn));
+    turn[2][0] = 0;
+    offset[2] = 0.25f;
+    assert(!accepts(turn));
+    offset[2] = 0;
+    cache.scale = 0.5f;
+    assert(!accepts(turn));
+    cache.scale = 1.0f;
+    assert(accepts(turn));
+    cache.group = 'mach';
+    assert(!accepts(turn));
+    cache.group = 'scen';
+    prop.object_tag = -1;
+    assert(!accepts(turn));
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], cwd=tmp_path, check=True, timeout=5)
+
+
+def test_odst_refuses_remote_before_the_general_halo3_rule(compiler, tmp_path):
+    # Assemble the postimage of the changed function body without needing a checkout.
+    lines = (PATCHES / "0003-odst-offline.patch").read_text().splitlines(True)
+    body = "".join(l[1:] for l in lines if l.startswith((" ", "+")) and not l.startswith("+++"))
+    source, exe = tmp_path / "admission.c", tmp_path / "admission.exe"
+    source.write_text("""
+#include <assert.h>
+#include <stdint.h>
+#define TRUE 1
+#define FALSE 0
+#define platform_log(...) ((void)0)
+#define halo2_mode_active() (game != 0)
+#define halo2_mode_game() game
+#define halo3odst_mode_active() (game == 3 && odst)
+#define network_rules_address_is_local(a) ((a) == 1)
+static int game, odst;
+static int refused(unsigned long address)
+""" + body + """
+    return TRUE;
+}
+int main(void) {
+    assert(!refused(2));
+    game = 2;
+    assert(!refused(2));
+    game = 3;
+    assert(!refused(1) && !refused(2));
+    odst = 1;
+    assert(refused(1) && refused(2));
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

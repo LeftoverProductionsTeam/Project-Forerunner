@@ -334,6 +334,55 @@ int main(void) {
     subprocess.run([str(program)], check=True)
 
 
+def test_odst_child_stays_offline(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "offline.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+#define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
+typedef struct { bool stale, reject; int online, discovery, update, clipboard; } SDL_Environment;
+static const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *key) {
+    assert(!strcmp(key, "HALO_NETWORK_TEST"));
+    return env->stale ? "host" : NULL;
+}
+static bool SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
+    assert(!strcmp(key, "HALO_NETWORK_TEST"));
+    if (env->reject) return false;
+    env->stale = false;
+    return true;
+}
+static bool SDL_SetEnvironmentVariable(SDL_Environment *env, const char *key, const char *value, bool overwrite) {
+    assert(overwrite);
+    if (env->reject) return false;
+    if (!strcmp(key, "HALO_NET_JOIN_FROM_CLIPBOARD")) {
+        env->clipboard++;
+        return !strcmp(value, "never");
+    }
+    if (!strcmp(key, "HALO_NET_ONLINE")) env->online++;
+    if (!strcmp(key, "HALO_NET_LIST_GAMES")) env->discovery++;
+    if (!strcmp(key, "HALO_UPDATE_AUTO")) env->update++;
+    return !strcmp(value, "false");
+}
+""" + body("static int ark_offline_environment(SDL_Environment *env)") + r"""
+int main(void) {
+    SDL_Environment env = {true};
+    assert(ark_offline_environment(&env));
+    assert(!env.stale && env.online && env.discovery && env.update && env.clipboard);
+    env.reject = true;
+    assert(!ark_offline_environment(&env));
+    env.stale = true;
+    assert(!ark_offline_environment(&env));
+}
+""")
+    exe = tmp_path / "offline.exe"
+    subprocess.run([cc, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_ark_halo2_levels_and_graphics(tmp_path):
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert '"launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS"' in config
