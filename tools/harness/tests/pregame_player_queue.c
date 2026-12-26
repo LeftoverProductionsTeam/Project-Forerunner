@@ -99,6 +99,8 @@ static boolean network_game_server_send_game_settings_to_all_machines(struct net
 static struct network_game *network_game_client_get_game(void *client) { (void)client; return &server.game; }
 #define mcc_ui_network_map_pending(s) FALSE
 #define network_game_port_vehicle_riding_start(g) ((void)0)
+#define network_game_port_enemy_vehicle_entry_start(g) ((void)0)
+#define network_game_server_enemy_entry_waiting(server) FALSE
 #define network_game_server_hold_map_fetcher_players(s) ((void)0)
 #define network_game_server_discard_held_players(i) ((void)0)
 #define map_share_machine_needs_map(i) FALSE

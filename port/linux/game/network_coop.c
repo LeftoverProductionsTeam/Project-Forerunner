@@ -88,6 +88,8 @@ index and tag, since the map placed them at the same index everywhere.
 #include "game/game.h"
 #include "game/game_allegiance.h"
 #include "game/game_engine.h"
+#include "editor/editor_stubs.h"
+#include "networking/network_client_manager.h"
 #include "game/players.h"
 #include "game/player_queues_new.h"
 #include "hs/hs.h"
@@ -2949,6 +2951,45 @@ boolean network_game_port_vehicle_riding(
 	struct network_game *game = network_game_get_game();
 
 	return game && TEST_FLAG(game->cooperative_flags, _network_game_cooperative_vehicle_riding_bit);
+}
+
+/* OpenCE 775d10d213 (biu788, AGPL-3.0-or-later) and ChupathingyCE
+ * e0f135435a. The host resolves the option once and sends its decision
+ * with the normal game settings, including to later arrivals. */
+boolean network_game_port_enemy_vehicle_entry_enabled(
+	struct network_game const *game)
+{
+	if (!game || game->variant.game_engine_index == game_engine_none)
+		return FALSE;
+	if (halo_server_mode() && config_boolean("server.enemy_vehicle_entry_override_gametype"))
+		return config_boolean("server.enemy_vehicle_entry") != 0;
+	return TEST_FLAG(game->variant.universal_variant.flags, _game_variant_enemy_vehicle_entry_bit);
+}
+
+void network_game_port_enemy_vehicle_entry_start(
+	struct network_game *game)
+{
+	SET_FLAG(game->cooperative_flags, _network_game_enemy_vehicle_entry_bit,
+		network_game_port_enemy_vehicle_entry_enabled(game));
+}
+
+boolean network_game_port_enemy_vehicle_entry(
+	void)
+{
+	struct network_game *game;
+	short connection = game_connection();
+	if (!game_engine_running() || game_in_editor())
+		return FALSE;
+	if (connection == _game_connection_local)
+		return game_engine_get_variant()->game_engine_index != game_engine_none &&
+			TEST_FLAG(game_engine_get_variant()->universal_variant.flags, _game_variant_enemy_vehicle_entry_bit);
+	if (connection == _game_connection_network_client)
+		return network_game_client_enemy_vehicle_entry();
+	if (connection != _game_connection_network_server)
+		return FALSE;
+	game = network_game_get_game();
+	return game && game->variant.game_engine_index != game_engine_none &&
+		TEST_FLAG(game->cooperative_flags, _network_game_enemy_vehicle_entry_bit);
 }
 
 boolean network_coop_devices_remote(

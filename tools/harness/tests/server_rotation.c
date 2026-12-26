@@ -638,6 +638,12 @@ int main(int argc, char **argv)
 		CHECK(rejected_with("bloodgulch:ctf+radar=maybe", "radar takes true or false, not \"maybe\""),
 			"radar=maybe: %s", entry.rejected);
 		CHECK(playable("bloodgulch:ctf+RIDING=true") && rule_of("vehicle_riding") == 1, "RIDING=true: %s", entry.rejected);
+		CHECK(playable("bloodgulch:ctf+enemy_vehicle_entry=true+riding=off") &&
+			rule_of("enemy_vehicle_entry") == 1 && rule_of("vehicle_riding") == 0, "independent rules: %s", entry.rejected);
+		CHECK(playable("bloodgulch:ctf+enemy_vehicle_entry=off") && rule_of("enemy_vehicle_entry") == 0,
+			"enemy_vehicle_entry=off: %s", entry.rejected);
+		CHECK(rejected_with("bloodgulch:ctf+enemy_vehicle_entry=maybe", "enemy_vehicle_entry takes true or false"),
+			"enemy_vehicle_entry=maybe: %s", entry.rejected);
 		return 0;
 	}
 	CASE("riding-coop-entry")

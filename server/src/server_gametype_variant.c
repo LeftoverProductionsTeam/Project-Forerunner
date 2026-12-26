@@ -113,6 +113,10 @@ void server_gametype_variant_apply(
 		case SERVER_GAMETYPE_FRIENDLY_FIRE_PENALTY: options->friendly_fire_penalty = (short)value; break;
 		case SERVER_GAMETYPE_AUTO_BALANCE: options->auto_team_balance = value ? TRUE : FALSE; break;
 		case SERVER_GAMETYPE_VEHICLE_RESPAWN: options->vehicle_respawn_time = (short)value; break;
+		/* ChupathingyCE e0f135435a (Milenko), OpenCE saved gametype flag. */
+		case SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY:
+			set_variant_flag(variant, _game_variant_enemy_vehicle_entry_bit, value != 0);
+			break;
 		case SERVER_GAMETYPE_RED_VEHICLES: options->vehicle_set[0] = (byte)value; break;
 		case SERVER_GAMETYPE_BLUE_VEHICLES: options->vehicle_set[1] = (byte)value; break;
 		case SERVER_GAMETYPE_CTF_ASSAULT: engine->ctf.assault = value ? TRUE : FALSE; break;
@@ -215,6 +219,7 @@ long server_gametype_variant_value(
 	case SERVER_GAMETYPE_FRIENDLY_FIRE_PENALTY: return options->friendly_fire_penalty;
 	case SERVER_GAMETYPE_AUTO_BALANCE: return options->auto_team_balance != 0;
 	case SERVER_GAMETYPE_VEHICLE_RESPAWN: return options->vehicle_respawn_time;
+	case SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY: return TEST_FLAG(flags, _game_variant_enemy_vehicle_entry_bit) != 0;
 	case SERVER_GAMETYPE_RED_VEHICLES: return options->vehicle_set[0];
 	case SERVER_GAMETYPE_BLUE_VEHICLES: return options->vehicle_set[1];
 	case SERVER_GAMETYPE_CTF_ASSAULT: return engine->ctf.assault != 0;

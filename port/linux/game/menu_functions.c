@@ -12018,6 +12018,7 @@ static struct gametype_option const gametype_options[] =
 		{ "256", "512", "1024", "2048", "4096", "8192", "16384", "20480", "51200", "102400", "256000" } },
 	/* the vehicle options' VEHICLE RIDING, the gametype's (vehicle_riding.c) */
 	{ "vehicle_riding_spinner", _option_flag, 0, FLAG(_game_variant_vehicle_riding_bit), 2, { 1, 0 } },
+	{ "enemy_vehicle_entry_spinner", _option_flag, 0, FLAG(_game_variant_enemy_vehicle_entry_bit), 2, { 1, 0 } },
 	/* vehicle options (the side's set and counts: vehicles_update) */
 	{ "vehicles_respawn_spinner", _option_short, OPTIONS_FIELD(vehicle_respawn_time), 0, 7,
 		{ 0, 30, 60, 90, 120, 180, 300 } },
@@ -13484,7 +13485,8 @@ static short const host_page_fields[NUMBER_OF_HOST_PAGES][24] =
 		SERVER_GAMETYPE_INFINITE_GRENADES, NONE
 	},
 	{
-		SERVER_GAMETYPE_VEHICLE_RESPAWN, SERVER_GAMETYPE_RED_VEHICLES, SERVER_GAMETYPE_RED_WARTHOG,
+		SERVER_GAMETYPE_VEHICLE_RESPAWN, SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY,
+		SERVER_GAMETYPE_RED_VEHICLES, SERVER_GAMETYPE_RED_WARTHOG,
 		SERVER_GAMETYPE_RED_GHOST, SERVER_GAMETYPE_RED_SCORPION, SERVER_GAMETYPE_RED_ROCKET_WARTHOG,
 		SERVER_GAMETYPE_RED_BANSHEE, SERVER_GAMETYPE_RED_GUN_TURRET, SERVER_GAMETYPE_BLUE_VEHICLES,
 		SERVER_GAMETYPE_BLUE_WARTHOG, SERVER_GAMETYPE_BLUE_GHOST, SERVER_GAMETYPE_BLUE_SCORPION,
@@ -13670,6 +13672,7 @@ static void host_edit_help(short field, wchar_t *text, short size)
 		{ SERVER_GAMETYPE_PRIMARY_WEAPON, L"Everyone spawns with this weapon." },
 		{ SERVER_GAMETYPE_SECONDARY_WEAPON, L"Everyone spawns with this second weapon." },
 		{ SERVER_GAMETYPE_MAP_WEAPONS, L"Weapons placed on the map." },
+		{ SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY, L"Allow players to take empty seats in enemy vehicles." },
 		{ SERVER_GAMETYPE_RED_VEHICLES, L"Red's vehicles." },
 		{ SERVER_GAMETYPE_BLUE_VEHICLES, L"Blue's vehicles." },
 		{ SERVER_GAMETYPE_PLAYERS_ON_RADAR, L"Which players the motion tracker shows." },

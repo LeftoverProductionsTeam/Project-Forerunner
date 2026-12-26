@@ -2725,6 +2725,32 @@ void network_game_server_open_game(
 	return;
 }
 
+/* ChupathingyCE e0f135435a (Milenko), OpenCE 47bcead151 (chestahh).
+ * A rotation must not start an incompatible guest. The existing drop
+ * queue drains in the server update, before the next countdown attempt.
+ * Do not change an existing ban to a rejoinable version refusal. */
+static boolean network_game_server_enemy_entry_waiting(
+	struct network_game_server *server)
+{
+	long slot;
+	boolean waiting = FALSE;
+	if (!TEST_FLAG(server->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit))
+		return FALSE;
+	for (slot = 0; slot < MAXIMUM_NETWORK_MACHINE_COUNT; ++slot)
+	{
+		struct network_game_server_client_machine *machine = &server->client_machines[slot];
+		if (machine->machine_index == NONE || !network_game_server_client_machine_is_joined_to_game(server, machine) ||
+			network_game_server_client_machine_is_local(server, machine) ||
+			network_game_server_machine_enemy_entry(slot, machine))
+			continue;
+		waiting = TRUE;
+		if (network_game_server_kick_pending[slot] == _kick_none &&
+			network_game_server_drop_machine(slot, _rejection_code_version_too_old))
+			network_event("enemy vehicle entry required for next round; dropping unsupported machine #%ld", slot);
+	}
+	return waiting;
+}
+
 boolean network_game_server_start_network_game(
 	struct network_game_server *server)
 {
@@ -2740,7 +2766,10 @@ boolean network_game_server_start_network_game(
 		struct message_server_begin_game begin_game = { 0 };
 		void *message;
 
-		/* port: the riding decision for this game, made as it starts and sent with its settings (network_coop.c) */
+		/* Freeze round rules before sending settings to existing or late players. */
+		network_game_port_enemy_vehicle_entry_start(&server->game);
+		if (network_game_server_enemy_entry_waiting(server))
+			return TRUE;
 		network_game_port_vehicle_riding_start(&server->game);
 		/* the settings record goes out in pieces */
 		/* port: once the settings are out, the start is sent once: a machine

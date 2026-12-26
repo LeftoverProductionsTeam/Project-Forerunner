@@ -267,6 +267,8 @@ int main(int argc, char **argv)
 	{
 		CHECK(parse("base = \"ctf\"\n[universal]\nvehicle_riding = true\n"), "vehicle_riding was refused: %s", file.error);
 		CHECK(rule_of("vehicle_riding") == 1, "vehicle_riding is %ld", rule_of("vehicle_riding"));
+		CHECK(parse("base = \"ctf\"\n[universal]\nenemy_vehicle_entry = true\nvehicle_riding = false\n") &&
+			rule_of("enemy_vehicle_entry") == 1 && rule_of("vehicle_riding") == 0, "independent rules: %s", file.error);
 		CHECK(refused("base = \"ctf\"\n[universal]\nriding = true\n", "no rule is named riding", 3),
 			"the alias was taken for the key: %s", file.error);
 		CHECK(refused("base = \"ctf\"\n[options]\nvehicle_riding = true\n",

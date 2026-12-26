@@ -700,6 +700,7 @@ static void unit_set_animation(long u,long graph,short index){CHECK(index==1,"wr
 static void object_set_visibility(long u,boolean visible){}
 static void ai_handle_exit_vehicle(long u,long parent){}
 static long parked_region_vehicle = NONE;
+static boolean network_game_port_enemy_vehicle_entry(void) { return FALSE; }
 static boolean game_engine_object_parked_for_unit(long index,short type,long unit)
 {(void)unit;return index==parked_region_vehicle&&type==_object_type_vehicle;}
 static void matrix4x3_transform_point(real_matrix4x3 const *matrix,real_point3d const *point,real_point3d *out)
@@ -3954,7 +3955,7 @@ int main(int argc,char **argv)
     touch(1,0);
     CHECK(!unit_can_enter_seat(unit_handles[0],craft,0,NULL),"unfinished countdown admitted evacuation boarding");
     advance(300);
-    CHECK(strstr(local_notice_history[(local_notices-1)%4],"Wait for your dropship"),"confirmed signal said to board before the craft could arrive");
+    CHECK(strstr(local_notice_history[(local_notices-1)%4],"EVAC SIGNAL READY | Stand clear"),"confirmed signal said to board before the craft could arrive");
     CHECK(unit_can_enter_seat(unit_handles[0],craft,0,NULL),"ready crew could not board at its landing zone");
     dropships[0].object.position.x=0;
     CHECK(!unit_can_enter_seat(unit_handles[0],craft,0,NULL),"ready field crew could acquire a seat at the destination");

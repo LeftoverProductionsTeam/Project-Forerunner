@@ -7,6 +7,7 @@ The rules of network_rules.h.
 #include "network_rules.h"
 /* (the table's facts and DELTA_LEGACY_NEWEST: numbers alone, no calls) */
 #include "../include/delta.h"
+#include "../include/halo_port_limits.h"
 
 #include <string.h>
 
@@ -1168,6 +1169,14 @@ unsigned network_rules_join_retry_version(unsigned joined, int hosting, unsigned
 	return layout.join_request_version_at >= 0 ? newest : 0;
 }
 
+/* ChupathingyCE opence_wire_join_word_read (Milenko), narrowed to our
+ * one implemented feature. Never strip arbitrary version/feature bits. */
+int network_rules_enemy_entry_join(unsigned version, unsigned word)
+{
+	return HALO_PORT_NETWORK_VERSION == 45 && (version == 44 || version == 45) &&
+		word == (45 | HALO_PORT_JOIN_ENEMY_ENTRY);
+}
+
 int network_rules_join_request_refused(unsigned version, uint8_t const *tail, int tail_size)
 {
 	struct network_rules_layout layout;
@@ -1181,6 +1190,10 @@ int network_rules_join_request_refused(unsigned version, uint8_t const *tail, in
 		return 0;
 	if (tail_size != layout.join_request_extra || layout.join_request_version_at + 2 > tail_size)
 		return 1;
+	if (tail_size == NETWORK_RULES_JOIN_REQUEST_EXTRA + NETWORK_RULES_JOIN_REQUEST_VERSION_SIZE &&
+		layout.join_request_version_at == NETWORK_RULES_JOIN_REQUEST_EXTRA &&
+		network_rules_enemy_entry_join(version, rules_codec_word(tail + layout.join_request_version_at)))
+		return 0;
 	return rules_codec_word(tail + layout.join_request_version_at) != version;
 }
 

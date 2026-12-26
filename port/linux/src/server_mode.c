@@ -706,6 +706,19 @@ static void print_spark_authoring(void)
 	server_json_array_end(&json);
 	server_json_string(&json, "rules", "Compile events, conditions and actions into scenario HaloScript");
 	server_json_string(&json, "team_spawns", "Teamplay Options > Force Team Spawns or +force_team_spawns=true. Provide red and blue CTF starts in each active region. Otherwise normal starts apply.");
+	server_json_object_begin(&json, "enemy_vehicle_entry");
+	server_json_string(&json, "game", "Halo CE multiplayer");
+	server_json_string(&json, "property", "enemy_vehicle_entry");
+	server_json_boolean(&json, "default", FALSE);
+	server_json_string(&json, "type", "boolean");
+	server_json_string(&json, "gametype", "gametypes/<name>.toml [vehicles] enemy_vehicle_entry");
+	server_json_string(&json, "rotation", "[universal] enemy_vehicle_entry or +enemy_vehicle_entry=true");
+	server_json_string(&json, "override", "Dedicated [server] enemy_vehicle_entry only when enemy_vehicle_entry_override_gametype is true.");
+	server_json_string(&json, "behavior", "Allow an open seat in a vehicle occupied by opponents. Standard seat checks still apply. No hijacking.");
+	server_json_string(&json, "authority", "Local or host at match start. Network play requires compatible peers when enabled.");
+	server_json_string(&json, "readback", "network test: enemy vehicle entry at tick 30");
+	server_json_boolean(&json, "live_edit", FALSE);
+	server_json_object_end(&json);
 	server_json_string(&json, "server_rules", "Dedicated /api/gametypes lists valid values. Use [options] force_team_spawns and [slayer] infection_* or gun_game_* with the corresponding base.");
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
 	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Use server_rules format. Restart match to apply. Invalid rules exit 2.");

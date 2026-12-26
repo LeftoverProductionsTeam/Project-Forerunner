@@ -582,6 +582,7 @@ bytes past NETWORK_RULES_JOIN_REQUEST_SIZE are tail (tail_size of them):
 where the version's layout has a version word, any request without it (of
 another length: an older build's or a console's, which can't play the
 version) or with another number; a layout without one refuses none */
+int network_rules_enemy_entry_join(unsigned version, unsigned word);
 int network_rules_join_request_refused(unsigned version, uint8_t const *tail, int tail_size);
 /* a distributed message (or a batch of them) of size bytes, its first word
 the message header in this machine's order (the size in bits 4 to 15), as

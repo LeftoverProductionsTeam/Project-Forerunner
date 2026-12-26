@@ -30,7 +30,11 @@ enum
 	_game_variant_generic_starting_equipment_bit,
 	/* port: players standing on a vehicle are carried by it (the gametype's VEHICLE RIDING: vehicle_riding.c) */
 	_game_variant_vehicle_riding_bit,
+	/* OpenCE 775d10d213 (biu788) and ChupathingyCE e0f135435a (Milenko):
+	 * saved gametype preference. The network host decides each round. */
+	_game_variant_enemy_vehicle_entry_bit,
 };
+typedef char game_variant_enemy_vehicle_entry_bit_assert[_game_variant_enemy_vehicle_entry_bit == 7 ? 1 : -1];
 
 enum game_engine_type
 {

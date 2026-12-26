@@ -155,6 +155,7 @@ const struct server_gametype_field server_gametype_fields[SERVER_GAMETYPE_FIELDS
 	{ "team_play.auto_balance", BOOLEAN, 0, "Auto team balance", NULL },
 
 	{ "vehicles.respawn_time", SECONDS(3600), 0, "Vehicle respawn", "seconds; 0: never" },
+	{ "vehicles.enemy_vehicle_entry", BOOLEAN, 0, "Enemy vehicle entry", "take empty seats in enemy vehicles" },
 	{ "vehicles.red", CHOICE(vehicle_choices), 0, "Red's vehicles", "free for all: everyone's" },
 	{ "vehicles.blue", CHOICE(vehicle_choices), 0, "Blue's vehicles", NULL },
 	{ "vehicles.red_warthog", VEHICLE_COUNT, 0, "Red's warthogs", "with custom" },

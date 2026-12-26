@@ -1229,6 +1229,21 @@ static void test_layouts_43(void)
 	without the word refused) */
 	network_rules_join_request_tail(45, tail, sizeof(tail));
 	CHECK(!network_rules_join_request_refused(45, tail, 236));
+	/* One optional 45 feature. Preserve the complete word and packet bounds. */
+	tail[234] = 0x80;
+	CHECK(!network_rules_join_request_refused(45, tail, 236));
+	CHECK(network_rules_join_request_refused(45, tail, 235));
+	CHECK(network_rules_join_request_refused(45, tail, 237));
+	CHECK(network_rules_enemy_entry_join(44, 0x802d));
+	CHECK(!network_rules_enemy_entry_join(43, 0x802d));
+	CHECK(!network_rules_enemy_entry_join(46, 0x802d));
+	CHECK(!network_rules_enemy_entry_join(45, 0x802c));
+	CHECK(!network_rules_enemy_entry_join(45, 0x802e));
+	tail[234] = 0xc0;
+	CHECK(network_rules_join_request_refused(45, tail, 236));
+	tail[234] = 0xa0;
+	CHECK(network_rules_join_request_refused(45, tail, 236));
+	tail[234] = 0;
 	tail[235] = 43;
 	CHECK(network_rules_join_request_refused(45, tail, 236));
 	/* (the little-endian word, 0x2D00: refused) */

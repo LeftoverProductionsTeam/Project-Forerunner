@@ -374,6 +374,7 @@ symbols in this file:
 #include "cseries/cseries_windows.h"
 #include "cseries/errors.h"
 #include "game/game_engine.h"
+#include "editor/editor_stubs.h"
 #include "game/local_players.h"
 #include "game/player_queues_new.h"
 #include "game/players.h"
@@ -394,7 +395,7 @@ void network_game_client_reset_settings_staging(void); /* port: discard partial 
 #include "mcc_identity.h" /* port: MCC content admission and local package resolution */
 #include "networking/network_game_protocol.h"
 #include "networking/network_messages.h"
-#include "networking/network_server_manager.h"
+#include "networking/network_server_manager_internal.h" /* network_game_server_get_game for a self-join */
 #include "text/unicode.h"
 #include "halo_map_families.h" /* port: map_family_from_wire_name */
 #include "map_share.h" /* port: port/linux/game/map_share.c */
@@ -900,6 +901,9 @@ boolean network_game_client_direct_match(void const *slot, unsigned long ip, wor
 known, the host's own game); a client has the host's policies of the versions
 that have them (network_distributed.c's aim assist policy, version 32) */
 static unsigned int network_game_client_joined_version = 0xFFFF;
+/* The matched live advertisement's layout, never a network version with
+ * feature bits set. Forgotten at disconnect, except for a same-host pass. */
+static word network_game_client_enemy_entry_version;
 #ifdef HALO_GAME_BROWSER
 /* port: the last refusal of a join, for the map bot's fetch: 1 full, 2 any other */
 static short network_game_client_fetch_rejection;
@@ -1176,6 +1180,23 @@ short network_game_client_get_state(
 boolean network_game_client_in_game(struct network_game_client const *client)
 {
 	return client && client->state == _network_game_client_state_ingame;
+}
+
+/* OpenCE 775d10d213 (biu788), 47bcead151 (chestahh), AGPL-3.0-or-later.
+ * Admission offers support. The server's settings decide every round. */
+boolean network_game_client_enemy_vehicle_entry(void)
+{
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	struct network_game_client *client = global_network_game_client_get();
+	return network_game_client_enemy_entry_version &&
+		game_connection() == _game_connection_network_client &&
+		network_game_client_in_game(client) && !global_network_game_server_get() &&
+		game_engine_running() && !game_in_editor() &&
+		client->game.variant.game_engine_index != game_engine_none &&
+		TEST_FLAG(client->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit);
+#else
+	return FALSE;
+#endif
 }
 
 boolean network_game_client_set_machine(
@@ -2433,6 +2454,51 @@ boolean network_game_client_add_player_to_game(
 	return success;
 }
 
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+/* OpenCE c21647a797 (chestahh). Feature-aware hosts may list as 44
+ * before a rotation. Accept the OpenCE preview layout (5509a54bcf) or
+ * Forerunner's specific feature marker. MCC also uses 0x08 and puts
+ * its version at offset 4. No plain version implies a feature. */
+static word network_game_client_enemy_entry_offer(
+	struct network_advertised_game *game,
+	long advertised_index)
+{
+	word version;
+	byte flags;
+	const byte *reserved;
+	boolean forerunner;
+	int i;
+	const byte required = HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG |
+		HALO_PORT_ADVERTISED_CAPABILITIES_FLAG | HALO_PORT_ADVERTISED_PREVIEW_FLAG;
+	if (advertised_index < 0 || advertised_index >= MAXIMUM_NETWORK_ADVERTISED_GAMES ||
+		global_network_game_server_get() ||
+		!network_game_client_advertised_game_is_valid(game))
+		return 0;
+	version = network_game_client_advertised_versions[advertised_index].version;
+	reserved = network_game_client_advertised_versions[advertised_index].reserved;
+	flags = reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] &
+		(byte)~(HALO_PORT_ADVERTISED_IN_PROGRESS_FLAG | HALO_PORT_ADVERTISED_DEDICATED_FLAG);
+	if (version < 44 || version > 46 || version < delta_legacy_minimum() ||
+		version > delta_legacy_maximum())
+		return 0;
+	forerunner = flags == HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG && version <= 45 &&
+		!reserved[HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET - 1] &&
+		reserved[HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET] == 'F' &&
+		reserved[HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 1] == 'R' &&
+		reserved[HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 2] == 1;
+	if (network_game_client_joined_delta)
+		return forerunner ? version : 0;
+	if (!forerunner && flags != required)
+		return 0;
+	for (i = HALO_PORT_ADVERTISED_KIND_OFFSET + 1;
+		i < (int)sizeof(network_game_client_advertised_versions[advertised_index].reserved); ++i)
+		if (reserved[i] && !(forerunner && i >= HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET &&
+			i < HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 3))
+			return 0;
+	return version;
+}
+#endif
+
 boolean network_game_client_initiate_join_game(
 	struct network_game_client *client,
 	struct network_advertised_game *game,
@@ -2440,6 +2506,7 @@ boolean network_game_client_initiate_join_game(
 	struct transport_address *address)
 {
 	boolean success;
+	long advertised_index;
 
 	match_assert(
 		"c:\\halo\\SOURCE\\networking\\network_client_manager.c",
@@ -2452,21 +2519,18 @@ boolean network_game_client_initiate_join_game(
 	/* port (this fork): the host's network version as it advertised it, in
 	every build (network_rules_of_version: the rules of 33 to 36 a client
 	plays by it; a Delta host of an older wire is taken as not known, below) */
-	{
-		long advertised_index = game - client->available_games;
-
-		network_game_client_joined_version = advertised_index >= 0 &&
-			advertised_index < MAXIMUM_NETWORK_ADVERTISED_GAMES ?
-			network_game_client_advertised_versions[advertised_index].version : 0xFFFF;
-	}
+	/* Invites and pass retries may use a separate, temporary game. */
+	for (advertised_index = 0; advertised_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; ++advertised_index)
+		if (game == &client->available_games[advertised_index])
+			break;
+	network_game_client_joined_version = advertised_index < MAXIMUM_NETWORK_ADVERTISED_GAMES ?
+		network_game_client_advertised_versions[advertised_index].version : 0xFFFF;
+	if (!network_game_client_joining_with_link)
+		network_game_client_enemy_entry_version = 0;
 	/* port (this fork): the browser build's too (its Delta Peer,
 	port/web/src/web_delta_peer.c) */
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_DELTA) || defined(HALO_BROWSER)
 	{
-		long advertised_index = game - client->available_games;
-
-		network_game_client_joined_version = advertised_index >= 0 && advertised_index < MAXIMUM_NETWORK_ADVERTISED_GAMES ?
-			network_game_client_advertised_versions[advertised_index].version : 0xFFFF;
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_DELTA)
 		/* (a host of a wire before the policies of version 32 cannot speak
 		them, whatever number it announces) */
@@ -2485,24 +2549,41 @@ boolean network_game_client_initiate_join_game(
 			network_game_client_joined_version = (unsigned int)delta_legacy_announce();
 #endif
 	}
-	/* (whether an advertised game's host speaks Delta; the host's own game, joined through
-	127.0.0.1, is no advertised one) */
+	/* A pass retries the same host without a new advertisement. Keep its
+	 * Delta identity. A new, local join has no such advertisement. */
+	if (!network_game_client_joining_with_link)
 	{
-		long game_index = game - client->available_games;
+		long game_index = advertised_index;
 
 		network_game_client_joined_delta = (byte)(game_index >= 0 && game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES &&
 			delta_peer_advertised_speaks_delta(network_game_client_advertised_versions[game_index].reserved,
 				(int)sizeof(network_game_client_advertised_versions[game_index].reserved)));
 	}
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	if (!network_game_client_joining_with_link)
+		network_game_client_enemy_entry_version = network_game_client_enemy_entry_offer(game, advertised_index);
+#endif
 	/* (its host's identifier, its XNADDR's abEnet: the game joined again
 	once a map it needs is downloaded, browser_screen.c) */
-	csmemcpy(network_game_client_joined_host, game->xnaddr.data + 2, sizeof(network_game_client_joined_host));
+	if (!network_game_client_joining_with_link)
+		csmemcpy(network_game_client_joined_host, game->xnaddr.data + 2, sizeof(network_game_client_joined_host));
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_GAME_REPORTS)
 	/* (the invite's report: the desktop builds' game list, a console's
 	reports, p2p.c) */
 	p2p_joining_host(network_game_client_joined_host);
 #endif
 #endif
+	/* Before admission the server cannot yet identify its own machine.
+	 * Offer the feature from the local client, never exempt an address
+	 * on the server. The host's own join has no advertisement. */
+	if (advertised_index == MAXIMUM_NETWORK_ADVERTISED_GAMES && global_network_game_server_get() &&
+		address && address->address_length == IPV4_ADDRESS_LENGTH &&
+		address->address.long_words[0] == IPV4_LOOPBACK_ADDRESS && address->port == network_game_server_local_port() &&
+		(delta_legacy_announce() == 44 || delta_legacy_announce() == 45) &&
+		network_game_port_enemy_vehicle_entry_enabled(network_game_server_get_game(global_network_game_server_get())))
+		network_game_client_enemy_entry_version = (word)delta_legacy_announce();
+	if (network_game_client_enemy_entry_version)
+		network_game_client_joined_version = network_game_client_enemy_entry_version;
 	/* port: a new join shows no Discord pass until its host asks for one */
 	if (!network_game_client_joining_with_link)
 		player_link_join_reset();
@@ -2664,6 +2745,7 @@ void network_game_client_reset(
 		0x4EE,
 		client);
 
+	network_game_client_enemy_entry_version = 0;
 	network_game_invalidate(&client->game);
 
 	client->machine_index = NONE;
@@ -2877,11 +2959,13 @@ void network_game_client_rejected_by_game(
 		struct network_join_parameters join_parameters;
 		struct network_advertised_game game;
 		boolean joining;
+		word same_host_version = network_game_client_enemy_entry_version;
 
 		csmemset(&address, 0, sizeof(address));
 		network_connection_get_address(client->connection, &address, NULL);
 		csmemcpy(&join_parameters, &client->join_parameters, sizeof(join_parameters));
 		network_game_client_reset(client, TRUE);
+		network_game_client_enemy_entry_version = same_host_version;
 		csmemset(&game, 0, sizeof(game));
 		game.platform = network_game_get_local_platform();
 		network_game_client_joining_with_link = TRUE;
@@ -3521,6 +3605,12 @@ static void network_game_client_send_join_request(
 	/* port: Forerunner medical v1 changes only negotiated Delta bytes. A
 	   classic 44 host keeps the existing native recovery/layout agreement. */
 	join_game_request.network_version = HALO_PORT_NETWORK_VERSION == 45 && version == 44 ? 44 : HALO_PORT_NETWORK_VERSION;
+	if (network_game_client_enemy_entry_version && version == network_game_client_enemy_entry_version)
+	{
+		/* Only the OpenCE 45 feature word. No lobby, UTF-8 or 46 claim. */
+		join_game_request.network_version = 45 | HALO_PORT_JOIN_ENEMY_ENTRY;
+		network_event("OpenCE join: offering enemy vehicle entry (host layout %u, client 45)", version);
+	}
 	network_game_generate_local_machine_name(join_game_request.machine_name);
 	csmemcpy(
 		join_game_request.join_token,

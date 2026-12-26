@@ -56,6 +56,9 @@ void network_game_server_settings_frame(
 	struct network_game_server *server);
 boolean network_game_server_settings_owed(
 	struct network_game_server *server);
+boolean network_game_server_machine_enemy_entry(
+	long slot,
+	struct network_game_server_client_machine *machine);
 /* (and whether one machine's record waits so: a machine joining the game in
 progress is started once it does not; port, this fork: a machine that takes
 the older record is refused a game of OpenCE's game types,

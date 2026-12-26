@@ -1649,7 +1649,7 @@ static void test_gametype_files(int rounds)
 	char error[SERVER_CONFIG_ERROR_SIZE];
 	const char *server_file = "# ctf_pro\nbase = \"ctf\"\nname = \"CTF \\\"Pro\\\"\"\nscore_limit = 9999\n\n"
 		"[items]\nloadout = \"custom\"\nprimary_weapon = \"pistol\"\nsecondary_weapon = \"assault_rifle\"\n\n"
-		"[vehicles]\nred = \"pc\"\nblue = \"custom\"\nblue_ghost = 4\n";
+		"[vehicles]\nred = \"pc\"\nblue = \"custom\"\nblue_ghost = 4\nenemy_vehicle_entry = true\n";
 	int index;
 
 	/* a file a server wrote, as the game reads it, and written back by the
@@ -1659,6 +1659,7 @@ static void test_gametype_files(int rounds)
 	CHECK(read.values[SERVER_GAMETYPE_RED_VEHICLES] == SERVER_VEHICLES_PC &&
 		read.values[SERVER_GAMETYPE_BLUE_VEHICLES] == SERVER_VEHICLES_CUSTOM &&
 		read.values[SERVER_GAMETYPE_BLUE_GHOST] == 4 && !read.set[SERVER_GAMETYPE_TIME_LIMIT]);
+	CHECK(read.set[SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY] && read.values[SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY] == 1);
 	CHECK(server_gametype_format(&read, "ctf_pro", text, sizeof(text)) > 0);
 	CHECK(server_gametype_parse(text, strlen(text), &back, error, sizeof(error)) && gametypes_equal(&read, &back));
 	/* every setting, at its ends */
@@ -1712,14 +1713,18 @@ static void test_names(void)
 {
 	static char text[64 * 1024];
 	char path[1024];
-	const char *slash = strrchr(__FILE__, '/');
+	const char *source_path = __FILE__;
+	const char *slash = strrchr(source_path, '/');
+	const char *backslash = strrchr(source_path, '\\');
 	FILE *file;
 	size_t length = 0;
 	static const unsigned int empty[] = { 0 };
 
 	/* (the repository's list, beside this folder) */
-	snprintf(path, sizeof(path), "%.*s/../blocked_names.txt", slash ? (int)(slash - __FILE__) : 1,
-		slash ? __FILE__ : ".");
+	if (backslash && (!slash || backslash > slash))
+		slash = backslash;
+	snprintf(path, sizeof(path), "%.*s/../blocked_names.txt", slash ? (int)(slash - source_path) : 1,
+		slash ? source_path : ".");
 	file = fopen(path, "rb");
 	CHECK(file != NULL);
 	if (file)

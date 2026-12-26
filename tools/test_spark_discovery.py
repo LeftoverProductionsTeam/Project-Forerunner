@@ -437,6 +437,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert catalog["custom_mode"]["requires"] == "mode.identity.v1"
     assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]
     assert "+force_team_spawns=true" in catalog["custom_mode"]["team_spawns"]
+    entry = catalog["custom_mode"]["enemy_vehicle_entry"]
+    assert entry["default"] is False and entry["live_edit"] is False
+    assert "[vehicles] enemy_vehicle_entry" in entry["gametype"]
+    assert "+enemy_vehicle_entry=true" in entry["rotation"]
+    assert "enemy_vehicle_entry_override_gametype" in entry["override"]
     assert "/api/gametypes" in catalog["custom_mode"]["server_rules"]
     if "gametype_file" in catalog["custom_mode"]:
         rules = catalog["custom_mode"]["gametype_file"]

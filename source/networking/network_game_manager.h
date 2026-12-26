@@ -60,6 +60,9 @@ enum
 	decision for the running game, made as it starts (network_coop.c's
 	network_game_port_vehicle_riding_start) */
 	_network_game_cooperative_vehicle_riding_bit = 3,
+	/* OpenCE 775d10d213 (biu788). Host's frozen round rule, read
+	only on clients that negotiated the corresponding join feature. */
+	_network_game_enemy_vehicle_entry_bit = 4,
 };
 
 struct network_game

@@ -266,6 +266,7 @@ symbols in this file:
 #include "networking/network_messages.h"
 #include "networking/network_server_manager_internal.h"
 #include "networking/network_server_message_handler.h"
+#include "network_coop.h"
 #ifdef HALO_GAME_BROWSER
 #include "map_share.h" /* port: map sharing's requests (port/linux/game/map_share_host.c) */
 #endif
@@ -276,6 +277,7 @@ symbols in this file:
 
 /* port/linux/game/network_distributed.c's */
 int network_rules_join_request_refused(unsigned version, unsigned char const *tail, int tail_size);
+int network_rules_enemy_entry_join(unsigned version, unsigned word);
 int delta_legacy_announce(void);
 void network_distributed_handle_message(long machine_index, word const *message, word size);
 /* port/linux/game/network_voice.c's: voice chat, in the lobby too */
@@ -923,6 +925,8 @@ int delta_peer_hosting_delta(void);
 /* (the advertisement's game engine, as delta.h's DELTA_ADVERTISED_KIND_ENGINE
 says Slayer's) */
 typedef char advertised_kind_engine_is_slayer[game_engine_slayer == 2 ? 1 : -1];
+typedef char advertised_enemy_entry_before_delta[
+	HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 3 <= DELTA_ADVERTISED_TAG_OFFSET ? 1 : -1];
 int delta_peer_game_machine_legacy_version(int machine_index);
 int delta_peer_advertised_old_layout(void);
 int network_rules_host_hello_matters(unsigned announce, unsigned oldest);
@@ -970,6 +974,7 @@ static struct network_game_server_settings_machine
 	boolean owed;
 	boolean refused;
 	boolean marked;
+	boolean enemy_entry;
 	/* port: the number this host announced when the size was decided, and
 	when the machine joined */
 	unsigned announce;
@@ -1014,10 +1019,44 @@ unsigned network_game_server_machine_joined_number(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine);
 
+/* ChupathingyCE e0f135435a (Milenko), OpenCE 47bcead151 (chestahh),
+ * AGPL-3.0-or-later. Lobby decisions use the upcoming host variant.
+ * Late joiners must play the frozen rule, even if the next one differs. */
+static boolean network_game_server_accepts_enemy_entry(
+	struct network_game_server *server,
+	struct network_game_server_client_machine *machine,
+	boolean offered)
+{
+	struct network_game *game = network_game_server_get_game(server);
+	boolean required;
+	if (offered || network_game_server_client_machine_is_local(server, machine))
+		return TRUE;
+	required = network_game_server_get_state(server, NULL) == _network_game_server_state_pregame &&
+		!network_game_server_game_is_loading(server) ?
+		network_game_port_enemy_vehicle_entry_enabled(game) :
+		TEST_FLAG(game->cooperative_flags, _network_game_enemy_vehicle_entry_bit);
+	if (!required)
+		return TRUE;
+	network_event("refusing unsupported machine: this round requires enemy vehicle entry");
+	network_game_server_refuse_with(_rejection_code_version_too_old);
+	return FALSE;
+}
+
+boolean network_game_server_machine_enemy_entry(
+	long slot,
+	struct network_game_server_client_machine *machine)
+{
+	return VALID_INDEX(slot, MAXIMUM_NETWORK_MACHINE_COUNT) &&
+		network_game_server_settings_machines[slot].enemy_entry &&
+		network_game_server_settings_machines[slot].connection &&
+		network_game_server_settings_machines[slot].connection == network_game_server_get_client_connection(machine);
+}
+
 /* a machine has just been let into the game: its record is decided anew */
 static void network_game_server_settings_machine_joined(
 	struct network_game_server *server,
-	struct network_game_server_client_machine *machine)
+	struct network_game_server_client_machine *machine,
+	boolean enemy_entry)
 {
 	long slot = network_game_server_settings_slot(server, machine);
 
@@ -1026,6 +1065,7 @@ static void network_game_server_settings_machine_joined(
 		csmemset(&network_game_server_settings_machines[slot], 0, sizeof(network_game_server_settings_machines[slot]));
 		network_game_server_settings_machines[slot].connection = network_game_server_get_client_connection(machine);
 		network_game_server_settings_machines[slot].marked = network_game_server_join_marked;
+		network_game_server_settings_machines[slot].enemy_entry = enemy_entry;
 		network_game_server_settings_machines[slot].joined_number = (unsigned)delta_legacy_announce();
 	}
 }
@@ -2522,6 +2562,19 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 					advertisement.reserved[HALO_PORT_ADVERTISED_KIND_OFFSET] = GAME_MODES_KIND_EXTRACTION;
 #endif
 			}
+			/* Offer only the feature we accept. Delta's old reader stops at
+			 * the preceding zero and its modern tag begins at byte 17. */
+			if (HALO_PORT_NETWORK_VERSION == 45 &&
+				(delta_legacy_announce() == 44 || delta_legacy_announce() == 45))
+			{
+				byte *marker = advertisement.reserved + HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET;
+				if (!marker[-1] && !marker[0] && !marker[1] && !marker[2])
+				{
+					marker[0] = 'F';
+					marker[1] = 'R';
+					marker[2] = 1;
+				}
+			}
 			/* (open to joins: not while the machines load the game, nor
 			once it is over, nor in progress when no player can join it) */
 			if (network_game_server_get_state(server, NULL) == _network_game_server_state_ingame
@@ -2698,12 +2751,12 @@ static boolean network_game_server_handle_message_client_join_game_request(
 		/* (the host's own machine joins at home with a request made for
 		the number it announces: network_game_client_initiate_join_game) */
 		else if (message_size >= 2 + 0x70 &&
-			network_rules_join_request_refused((unsigned)delta_legacy_announce(), (unsigned char const *)(message + 1) + 1 + 0x70,
+			network_rules_join_request_refused((unsigned)delta_legacy_announce(), (unsigned char const *)encoded + 1 + 0x70,
 				message_size - 2 - 0x70) &&
 			/* port: the same bounded 44/45 native agreement as the decoded
 			   gate below; retain the existing bounds-checked tail reader. */
 			!(HALO_PORT_NETWORK_VERSION == 45 && delta_legacy_announce() == 45 &&
-				!network_rules_join_request_refused(44, (unsigned char const *)(message + 1) + 1 + 0x70,
+				!network_rules_join_request_refused(44, (unsigned char const *)encoded + 1 + 0x70,
 					message_size - 2 - 0x70)))
 		{
 			network_event("ignoring a join request of another network version than this host's");
@@ -2723,13 +2776,16 @@ static boolean network_game_server_handle_message_client_join_game_request(
 			the countdown for ever */
 			boolean full = network_game_server_get_state(server, NULL) == _network_game_server_state_pregame &&
 				!network_game_has_free_player_slot(network_game_server_get_game(server));
+			boolean enemy_entry = network_rules_enemy_entry_join((unsigned)delta_legacy_announce(),
+				join_game_request.network_version);
 
 			/* port: discovery is advisory; direct joins must prove the same
 			shared recovery agreement before ordinary admission. */
 			/* port: 44's native fields/epoch agreement are unchanged by medical
 			   v1's optional Delta bytes. Do not widen unrelated version admission. */
 			if (join_game_request.network_version != HALO_PORT_NETWORK_VERSION &&
-				!(HALO_PORT_NETWORK_VERSION == 45 && join_game_request.network_version == 44))
+				!(HALO_PORT_NETWORK_VERSION == 45 && join_game_request.network_version == 44) &&
+				!enemy_entry)
 			{
 				/* (port, this fork: told so, as OpenCE's clients are by the
 				advertisement, rather than left to time out) */
@@ -2806,13 +2862,17 @@ static boolean network_game_server_handle_message_client_join_game_request(
 							transport_address_to_string(&source_address));
 						network_game_server_refuse_with(_rejection_code_name_refused);
 					}
-					if (!name_refused && network_game_server_accept_client_machine_into_game(server, server_client_machine))
+					if (!name_refused &&
+						network_game_server_accepts_enemy_entry(server, server_client_machine, enemy_entry) &&
+						network_game_server_accept_client_machine_into_game(server, server_client_machine))
 					{
 						struct message_server_machine_accepted acceptance;
 						struct network_message *reply;
 						struct network_machine *client_machine;
 						long machine_index = NONE;
 
+						/* Replace stale slot permission even when the reply write fails. */
+						network_game_server_settings_machine_joined(server, server_client_machine, enemy_entry);
 						client_machine = network_game_server_get_client_machine(
 							server,
 							server_client_machine,
@@ -2862,9 +2922,6 @@ static boolean network_game_server_handle_message_client_join_game_request(
 
 							if (result == TRUE)
 							{
-								/* port: its record's size decided anew (network
-								version 35's longer one, or the older) */
-								network_game_server_settings_machine_joined(server, server_client_machine);
 								/* (a machine joining the game in progress: to it alone,
 								the others are in game) */
 								if (late_join)

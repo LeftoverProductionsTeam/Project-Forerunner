@@ -100,7 +100,7 @@ def build(cc, binary, extra, sources=None, standard="c11"):
         [cc, f"-std={standard}", "-Wall", "-Wextra", "-Werror", "-O1", "-g", *extra,
          f"-I{ROOT / 'port' / 'third_party' / 'monocypher'}", f"-I{MBEDTLS / 'include'}", *MBEDTLS_DEFINES,
          f"-I{QRCODEGEN}", *(str(source) for source in (sources or SOURCES)), str(webui), str(archive), "-o",
-         str(binary), "-lpthread"],
+         str(binary), "-lpthread", *(["-lbcrypt"] if os.name == "nt" else [])],
         capture_output=True, text=True,
     )
 

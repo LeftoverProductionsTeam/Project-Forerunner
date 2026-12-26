@@ -916,6 +916,9 @@ static void network_test_log_players(
 			for (zone = 0; game_engine_king_test_sample(zone, sample, sizeof(sample)); zone++)
 				platform_log("network test: conquest tick=%ld %s", game_time_get(), sample);
 		}
+		if (game_time_get() == 30)
+			platform_log("network test: enemy vehicle entry at tick 30: %s",
+				network_game_port_enemy_vehicle_entry() ? "enabled" : "disabled");
 		platform_log("network test: tick %ld%s | items %ld (+%ld -%ld !%ld x%ld) | %s to %ld | sent %ld received %ld corrected %ld"
 			" | hits %ld dealt %ld rejected %ld replayed %ld | local %ld camera (%.1f %.1f %.1f) respawn %ld | sight %ld"
 			" | drift %ld %ld %.6f %.6f | host_tick %ld",
