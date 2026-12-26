@@ -1,5 +1,45 @@
 # Forerunner test evidence
 
+### Halo CE Win64 • fb089726a7 • dedicated voting and custom map art
+
+`Latest/forerunner.exe` and `Latest/halo.exe` SHA-256
+`c01979fa653bc28d2d85cacdccce30f5e93cfe7bc27f55541e0b50a9bc8c11e8`. Installer startup and simulation validation covered the preserved
+MegaWorld supply and original forest packages. Verified both executable
+names through `--spark-authoring 1` and `--spark-capabilities 1`.
+
+* Disposable dedicated server and one rendered Windows guest, LAN loopback
+  only, default Chupathingy menus, 640×480 Vulkan, web and public listing off.
+  Blood Gulch Slayer, then `sv_end_game`, 2 choices, 14 s limit. The private
+  CE609 Fissurefall copy matched
+  `59be0cda8bc90d27bf0b2b66ca4fcedba81a0dcd91ea74f1270deac7341a6b77`.
+  Only the guest had the local four-color BMP fixture. No art was transferred.
+* `3ab320b66e` stayed on Enlisted Players across the poll and counted
+  zero votes. `4cc90e2413` restored the lobby clock, trusted-host ballot
+  receipt and dedicated guest screen. All four quadrants were visible,
+  Blood Gulch displayed its own thumbnail, and switching back restored
+  Fissurefall. One vote won and the guest's hash matched. Both reached
+  tick 240 with zero position drift in that sample. The console still
+  delayed completion until timeout.
+* On fb089726a7, eligible votes are counted once per connected machine with a
+  player. The same two-row poll closed after 7.83 s including scripted
+  navigation (previously 14 s). Server recorded Fissurefall with 1 vote.
+  Observed stock and custom gameplay, correct label, full local thumbnail,
+  stock art on the alternate selection, winner and matching CE609 cache.
+  Client and host reached tick 210 with zero reported drift in that sample.
+  One client and dedicated process, 49.8 s private run. Separate job peak
+  commits 2,510.6 and 1,621.2 MiB. Minimum available RAM 13,519 MiB,
+  minimum available commit 18,146 MiB, desktop VRAM delta 359 MiB. Final
+  incremental build 13.062 s with five objects and a 6.495 s link.
+  Smoke and install took 67.23 s. The previous release, settings, test saves,
+  installed map packages and DLL snapshots were unchanged. The prior Ark
+  and offline ODST executable hashes matched. Managed scratch 6.59 GiB of
+  32 GiB after cleanup, including 104.9 MiB of retained Win64 objects.
+* Focused checks exercised the native legacy vote layout, deadlines,
+  player roster, disposition of failed sends, ballot routing around
+  checkpoint gates, thumbnail source rectangles, local lookup, empty search,
+  async cache misses and final texture/palette release. No new public WAN,
+  cross-fork, hardware or long-session claim.
+
 ### Windows ce86e2760f • Halo CE and experimental offline ODST
 
 * Both Forerunner executable names SHA-256

@@ -1,5 +1,33 @@
 # Spark–Forerunner integration contract status
 
+### Native Windows Halo CE • fb089726a7
+
+Read `multiplayer_map_preview` in `--spark-authoring 1`. The optional companion
+for a local Custom Edition, HaloMD or retail PC map is a Windows BMP beside
+the map, with the same base name. For example `maps_ce/fissurefall.bmp`
+belongs to `maps_ce/fissurefall.map`. Use uncompressed BGR24 or BGRX32, at
+most 8192 pixels on each axis and 64 MiB per file. Art is center-cropped
+to 140 by 114. Supply it to each client separately. It is optional, cosmetic,
+and has no effect on gameplay, map verification or simulation identity.
+
+After editing the companion, restart the client to discard cached previews.
+There is no LiveLink update or map recompilation. Check the selected row
+in Online Games and in a dedicated ballot. The default Windows and Gearbox
+menus use the PC voting screen. A missing BMP can use cached art or an
+unknown-map thumbnail. Lobby and ballot fallback reads do not initiate an
+external lookup. Selecting a public browser listing keeps its existing
+online artwork behavior. This runtime contract does not assert that Spark
+exports the image.
+
+The dedicated host owns the rotation and the winner. Configure `server.map_vote`
+(default false), `server.map_vote_choices` (2–8, default 4) and
+`server.map_vote_seconds` (5–120, default 20). Use two or more distinct
+valid rotation entries. Read back the server's vote events and the actual
+next loaded level. Native v45 uses the original 500-byte status and
+16-byte reply. Qualified CE and MCC identities that exceed 31 printable
+ASCII bytes fall back to a legacy leaf on the ballot. Two such choices
+can still be ambiguous to a player. The server retains separate row IDs.
+
 ### Windows ce86e2760f • offline ODST component
 
 In `--spark-capabilities 1`, read the entry in `compatibility_components`

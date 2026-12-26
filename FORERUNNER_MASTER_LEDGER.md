@@ -1,5 +1,17 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 fb089726a7
+
+Both executable names SHA-256 c01979fa653bc28d2d85cacdccce30f5e93cfe7bc27f55541e0b50a9bc8c11e8.
+Halo CE dedicated postgame voting on the default desktop menus passed a
+rendered private rotation from Blood Gulch to Fissurefall. One vote from
+one occupied machine closed the poll in 7.83 s of a 14 s limit. Verified
+stock and custom thumbnail selection and the winning map's identity.
+No change to voting by default or the wire version. The original Xbox
+menu does not support the PC ballot. Long names can still share a legacy
+leaf. Cross-fork extended ballots, WAN and multi-machine scale remain open.
+Earlier CE, Ark and ODST acceptance boundaries remain in force.
+
 ### Installed Windows x64 ce86e2760f
 
 Both executable names SHA-256 15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa.

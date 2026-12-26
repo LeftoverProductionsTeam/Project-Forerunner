@@ -1,5 +1,25 @@
 # Forerunner upstream feature matrix
 
+### Windows fb089726a7 • dedicated ballots and map previews
+
+* OpenCE `5ed6e7088d` line, chestahh, AGPL-3.0-or-later. Adapted the lobby
+  clock fix from `95ee4b8fcc` and the host's reliable pregame ballot dispatch
+  before gameplay gating. Kept sender checks, checkpoint isolation and the
+  existing v45 ballot layout. Used `7036e118e1` and `2a664e77ce` for comparison
+  on CE/MCC identity. The 1,268-byte extended vote requires negotiated
+  join-lobby support and is **incompatible** with this eight-choice v45
+  packet. No claim of v46 interoperability.
+* OpenCE `db8066fc85` and `aafb3f2a70`. Adapted local browser and post-match
+  art selection to Forerunner's existing map catalog and cache worker.
+  Private ballot lookup stays local. Stock texture padding remains intact.
+* Paul Hontz, GoatH1 `7f91467dc0` provided a resource lifetime comparison. Forerunner
+  now unbinds retired desktop texture and palette headers at final release.
+  GoatH1 `6319fcfad4..af13906878` flushes the separate Vulkan surface
+  synthesis baker. Forerunner has no corresponding baker or queue to
+  flush. This part is **incompatible** with the current BGFX path.
+* **Verified integrated** on a private Windows dedicated host and Vulkan
+  guest. See TEST_EVIDENCE.md for the vote, thumbnail and next-map readback.
+
 ### CE recovery, OpenGL particles and ODST
 
 * Integrated OpenCE 2d3751469d via ChupathingyCE a2d6eeb3c5 in 065439eaf5.
