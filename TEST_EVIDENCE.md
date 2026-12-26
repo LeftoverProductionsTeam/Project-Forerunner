@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 0d80891331. Both executable names report 0d808913.
+Windows x64 59d0ac706d. Both executable names report 59d0ac70.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `4102425ace6369ce407e073a4c758f91222be8a728ec54345ab7594fd47904ea` |
+| forerunner.exe and halo.exe | `f9fee69ff82b12cc4d639cb4102137e136f32090e5d18aceca4132740070933e` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,30 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## PC gyro and expanded Ark menu (59d0ac706d)
+
+The upstream synthetic sensor suite passed during the a36a477915 Win64
+build. Both menu styles have the generated Gyro page. Physical controller
+acceptance remains open. Native Spark discovery passed and both installed
+names reported launcher.halo2_extended_menu. Rendered CE updater checks
+passed for MegaWorld (31.28 s) and restored forest (31.12 s).
+
+The pinned Halo 2 MCC component, launched through the selector from
+0d80891331 on two loopback addresses, rendered Lockout on both peers to
+tick 870. Both reported two moving players and one death apiece under
+scripted damage. This does not establish public or cross-engine play.
+
+The generic network-test co-op route rejected Cairo Station. Switching on
+the expanded menu in 59d0ac706d and selecting Campaign > Cooperative >
+Cairo Station requested two players and rendered the opening cinematic
+of 01b_spacestation through script tick 1234. A 40 FPS session override
+gave 25 ms frame intervals at the end with the saved Ark value still 20.
+An earlier 25 FPS menu trial showed 20 ms intervals, so sub-30 caps are
+unverified. Some props were misplaced and the log recorded cinematic
+anchor fallback. Separate player control and checkpoint progression remain
+unverified. One temporary cache handle delayed deletion until process
+exit. The staged folder and captures were removed.
 
 ## Explicit file sets (0d80891331)
 
