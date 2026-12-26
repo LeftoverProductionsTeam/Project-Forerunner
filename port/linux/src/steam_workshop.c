@@ -672,7 +672,19 @@ static const struct { const char *relative, *installed, *resource; } shared_bank
 	{ "_shared/multiplayer", "halo1/maps/custom_edition", "bitmaps.map" },
 	{ "_shared/multiplayer", "halo1/maps/custom_edition", "sounds.map" }
 };
-static _Atomic unsigned shared_missing;
+static _Atomic unsigned shared_probes, shared_missing;
+
+/* One missing alternative is normal. The map reader confirms that no
+candidate satisfied the references before we offer the player's DLC. */
+static unsigned shared_type_mask(unsigned type)
+{
+	return type == 1 ? 0x5u : type == 2 ? 0xau : 0; /* bitmap or sound in either set */
+}
+
+void steam_workshop_require_shared(unsigned type)
+{
+	shared_missing |= shared_probes & shared_type_mask(type);
+}
 
 void steam_workshop_set_own_library(const char *path)
 {
@@ -1007,7 +1019,12 @@ int steam_workshop_recheck_shared(const char *data_root, char (*paths)[STEAM_WOR
 	}
 	ready |= installed_banks(pending, paths, count, found);
 	if (ready)
-		shared_missing &= ~ready;
+		shared_probes &= ~ready;
+	/* Either set can satisfy the map. Let the next validation request
+	the other one again only if the new file was insufficient. */
+	for (bank = 1; bank <= 2; bank++)
+		if (ready & shared_type_mask(bank))
+			shared_missing &= ~shared_type_mask(bank);
 	return ready != 0;
 }
 
@@ -1054,7 +1071,10 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 	if (index == sizeof(shared_banks) / sizeof(shared_banks[0]))
 		return 0;
 	if (local_mcc(data_root, relative, resource, found, sizeof(found)))
+	{
+		shared_probes &= ~(1u << index);
 		return 0;
+	}
 	/* Explicit local files retain precedence. Search only installed MCC,
 	never a different Workshop item's resources. */
 	paths = malloc(sizeof(*paths) * 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
@@ -1063,7 +1083,9 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 	result = installed_banks(1u << index, paths, count, found) != 0;
 	free(paths);
 	if (!result)
-		shared_missing |= 1u << index;
+		shared_probes |= 1u << index;
+	else
+		shared_probes &= ~(1u << index);
 	if (!result || strlen(found) >= size)
 		return 0;
 	strcpy(path, found);

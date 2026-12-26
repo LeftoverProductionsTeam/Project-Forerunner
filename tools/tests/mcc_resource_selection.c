@@ -50,6 +50,11 @@ int mcc_cache_visit_resources(void *raw,struct mcc_cache_report const *r,
 }
 char const *mcc_status_explanation(enum mcc_cache_status s) {(void)s;return "fixture read failure";}
 char const *mcc_cache_status_string(enum mcc_cache_status s) {(void)s;return "fixture read failure";}
+static unsigned shared_needed;
+void steam_workshop_require_shared(unsigned type) {
+    assert(type==1 || type==2);
+    shared_needed |= 1u << type;
+}
 /* RESOURCES */
 static FILE *mcc_open_explain(char const *name,struct mcc_cache_source *source,
     struct mcc_cache_identity *identity,char *reason,size_t size) {
@@ -102,6 +107,7 @@ int main(int argc,char **argv) {
         strcpy(runtime.level_name,name);
         runtime.report.external_sound_count=1;
         assert(mcc_resources_select(&runtime,NULL)==positional);
+        assert(shared_needed==(positional ? 0u : 1u<<2));
         if(positional) {
             assert(mcc_resources_read(&runtime,2,"sound\\test__0__0",16,4,data,
                 "sound\\test__permutations") && !memcmp(data,"new!",4));

@@ -82,6 +82,7 @@ static int mcc_resources_candidates(struct mcc_runtime *runtime,void *raw,
             }
         }
         if (!*count) {
+            steam_workshop_require_shared(type);
             if (!runtime->failure[0]) snprintf(runtime->failure,sizeof(runtime->failure),
                 "No readable matching MCC %s. Install the required base resources.",type==1 ? "bitmaps.map" : "sounds.map");
             return 0;

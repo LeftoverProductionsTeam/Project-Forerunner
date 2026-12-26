@@ -115,6 +115,7 @@ int steam_workshop_package_folder(const char *item_id, char *folder, unsigned lo
 int steam_workshop_resource_path(const char *request, const char *data_root, char *path, unsigned long size);
 /* Only banks requested by a map and missing from the active data roots.
 On the existing library refresh, report newly available files once. */
+void steam_workshop_require_shared(unsigned type);
 int steam_workshop_shared_missing(void);
 int steam_workshop_recheck_shared(const char *data_root, char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int count);
 /* a map of an item (map "": the whole item) that can't be listed: reason is a word or two for the item's

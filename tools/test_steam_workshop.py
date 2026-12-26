@@ -167,7 +167,11 @@ int main(int argc, char **argv)
 			}
 			else
 			{
-				result = steam_workshop_resource_path(argv[index], root, path, sizeof(path));
+				int probe = !strncmp(argv[index], "probe:", 6);
+				const char *request = argv[index] + (probe ? 6 : 0);
+				result = steam_workshop_resource_path(request, root, path, sizeof(path));
+				if (!probe && !result)
+					steam_workshop_require_shared(strstr(request, "bitmaps.map") ? 1 : 2);
 				printf("request=%d:%d\n", result, steam_workshop_shared_missing());
 			}
 		}
@@ -908,12 +912,12 @@ def test_shared_recheck_requires_exact_requested_bank(tool, tmp_path, group, res
     (staged / subfolder / (resource + ".pending")).write_bytes(b"now installed")
     bank = install / "halo1/maps" / subfolder / resource
     request = f"_shared/{group}/{resource}"
-    _, rows = run(tool, "shared-recheck", "check", request, "check",
+    _, rows = run(tool, "shared-recheck", "check", "probe:" + request, "check", request, "check",
                   f"install:{install / 'halo1'}", "check", f"install:{bank}", "check", "check",
                   request, f"translate:mcc_maps/{request}", **args)
     # Each pair is (operation result, any outstanding request).
-    assert rows["request"] == ["0:1", "1:0"]
-    assert rows["check"] == ["0:0", "0:1", "0:1", "1:0", "0:0"]
+    assert rows["request"] == ["0:0", "0:1", "1:0"]
+    assert rows["check"] == ["0:0", "0:0", "0:1", "0:1", "1:0", "0:0"]
     assert Path(rows["path"][0]) == bank
 
 
@@ -930,14 +934,17 @@ def test_shared_recheck_partial_recovery_and_local_precedence(tool, tmp_path):
     for bank in (*added, banks / "bitmaps.map"):
         bank.with_name(bank.name + ".pending").write_bytes(b"new bank")
     steps = []
-    for bank in added:
+    for index, bank in enumerate(added):
+        if index == 2:
+            # The next map needs the alternate set after validating the first.
+            steps.extend(requested[2:])
         steps.extend((f"install:{bank}", "check", "check"))
     # A Steam copy appearing later cannot displace a local override or reannounce it.
     _, rows = run(tool, "shared-recheck", *requested, requested[0], "check", *steps,
                   f"install:{banks / 'bitmaps.map'}", "check",
                   *(f"translate:mcc_maps/{request}" for request in requested), **args)
-    assert rows["request"] == ["0:1"] * 5
-    assert rows["check"] == ["0:1"] + ["1:1", "0:1"] * 3 + ["1:0", "0:0", "0:0"]
+    assert rows["request"] == ["0:1"] * 7
+    assert rows["check"] == ["0:1"] + ["1:1", "0:1", "1:0", "0:0"] * 2 + ["0:0"]
     assert tuple(map(Path, rows["path"])) == added
 
 

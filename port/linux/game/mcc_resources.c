@@ -30,6 +30,7 @@ build's pointers, which this build's Xbox addresses are not) */
 #include <errno.h>
 #include "mcc_host_memory.h"
 unsigned long system_milliseconds(void);
+void steam_workshop_require_shared(unsigned type); /* steam_workshop.c */
 
 /* Logging includes the game's allocation macros. This reader owns libc
  * allocations (including calloc), so keep their original matching frees. */
@@ -322,6 +323,7 @@ int mcc_resources_select_paths(struct mcc_runtime *runtime,void *raw,char const 
                         shared[0].stream ? shared[0].path : "",shared[0].stream && shared[1].stream ? " and " : "",
                         shared[1].stream ? shared[1].path : "",runtime->level_name);
                 } else {
+                    steam_workshop_require_shared(type);
                     mcc_resource_close(&shared[0]);mcc_resource_close(&shared[1]);
                     error(_error_silent,"mcc resources: %s does not satisfy every external reference in %s",selected->path,runtime->level_name);
                     snprintf(runtime->failure,sizeof(runtime->failure),
@@ -352,6 +354,7 @@ int mcc_resources_select_paths(struct mcc_runtime *runtime,void *raw,char const 
             mcc_resource_close(&candidate);
         }
         if (!selected->stream) {
+            steam_workshop_require_shared(type);
             error(_error_silent,"mcc resources: no complete matching %s for %s; check the package and MCC shared folders",
                 type==1 ? "bitmaps.map" : "sounds.map",runtime->level_name);
             snprintf(runtime->failure,sizeof(runtime->failure),
