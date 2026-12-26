@@ -196,6 +196,33 @@ def test_auto_scoreboard_in_profile_and_pause_menus():
     assert pages.count("/op_scoreboard_stats\"") >= 2
 
 
+def test_hud_rows_fit_above_help_in_both_pc_layouts():
+    import xml.etree.ElementTree as ET
+
+    menus = ROOT / "port/assets/menus"
+    video = ET.parse(menus / "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.xml")
+    pages = ET.parse(menus / "chupathingy/settings_pages.xml")
+    base = "main_menu/settings_select/player_setup/player_profile_edit/video_settings"
+    definitions = {w.get("name"): w for w in video.findall(".//widget")}
+    help_top = int(definitions[base + "/help"].get("top"))
+    for tree, name in ((video, base + "/options_menu"), (pages, "chupathingy/settings/video_settings_list")):
+        bottom = 0
+        on_page = False
+        rows = []
+        for item in tree.find(f".//widget[@name='{name}']").findall("child"):
+            widget = item.get("widget")
+            key = widget.rsplit("/", 1)[-1]
+            if key.startswith("view_"):
+                on_page = key == "view_playerhud"
+            elif on_page and key.startswith("op_") and "desktop" in item.get("platform", "desktop").split():
+                y = int(item.get("y"))
+                assert y >= bottom, key
+                bottom = y + int(definitions[widget].get("height"))
+                assert bottom < help_top, key
+                rows.append(key)
+        assert "op_scoreboard_stats" in rows and "op_follow_camera" in rows
+
+
 def test_auto_scoreboard_during_coop(tmp_path):
     from harness import function
     from test_hud_button_style import run_c

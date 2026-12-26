@@ -123,6 +123,7 @@ SCREENS = {
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
         # Keep the last full row above the description and confirmation buttons.
         "spacing": 26,
+        "view_spacing": {"playerhud": 24},  # 12 rows above the two-line help panel
         "help_top": 368,
         "help_height": 40,
         "help_font": "ui\\small_ui",
@@ -919,6 +920,16 @@ def _button(name: str, caption: int, handlers: list) -> list:
     return _widget(name, pairs, handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
 
 
+def _row_positions(rows, spec):
+    """Use the same pointer and text positions in the two native menu layouts."""
+    spacing = spec["spacing"]
+    for index, (row, platform, *place) in enumerate(rows):
+        key = row.rsplit("/", 1)[-1]
+        if key.startswith("view_"):
+            spacing = spec.get("view_spacing", {}).get(key[5:], spec["spacing"])
+        yield row, platform, 73 + (place[0] if place else index) * spacing
+
+
 def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handlers: list, extra: list) -> list:
     """a screen: its header, the list of rows (with the help line as its
     description), and the buttons"""
@@ -947,8 +958,7 @@ def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handler
                                       ("font", spec.get("help_font", "ui\\large_ui")), ("color", "#FFFFFFFF")], [])
     children = [f'<data input="{name}"/>' for name in list_inputs] + list_handlers
     # (each row: its widget, platform, and the place it is in, else the next)
-    for index, (row, platform, *place) in enumerate(rows):
-        y = 73 + (place[0] if place else index) * spec["spacing"]
+    for row, platform, y in _row_positions(rows, spec):
         children.append(f'<child{attributes([("widget", row), ("x", 54), ("y", y), ("platform", platform)])}/>')
     children.append(f'<child{attributes([("widget", f"{base}/button_bar"), ("y", 414)])}/>')
     lines += _widget(f"{base}/options_menu",
@@ -1058,7 +1068,7 @@ def _layout(spec: dict) -> list:
     return entries, labels, helps
 
 
-def _setting_row(base: str, row: tuple, key: str, label_index: int) -> list:
+def _setting_row(base: str, row: tuple, key: str, label_index: int, height: int = 28) -> list:
     """a setting's row: its label and its spinner (WIDE_SETTINGS', wider:
     a device's name, as Server Setup's co-op rows' are; a controller's
     button styles', wider still)"""
@@ -1072,7 +1082,7 @@ def _setting_row(base: str, row: tuple, key: str, label_index: int) -> list:
     if choices is None:
         wide_value = key in WIDE_VALUES
         label_width, value_x, value_width = (130, 130, 382) if wide_value else (300, 286, 212)
-        lines = _widget(f"{base}/op_{key}", [("width", 512), ("height", 28),
+        lines = _widget(f"{base}/op_{key}", [("width", 512), ("height", height),
                                              ("flags", "pass_unhandled_to_focused_child"),
                                              ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"),
                                              ("platform", platform)],
@@ -1096,7 +1106,7 @@ def _setting_row(base: str, row: tuple, key: str, label_index: int) -> list:
     widest = controller_style or setting == "display.hud_bumper_style"
     spinner_x, spinner_width, footer = ((240, 252, "7 254 19 260") if widest else
                                         (286, 206, "7 208 19 214") if wide else (320, 147, "7 150 19 156"))
-    lines = _widget(f"{base}/op_{key}", [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
+    lines = _widget(f"{base}/op_{key}", [("width", 512), ("height", height), ("flags", "pass_unhandled_to_focused_child"),
                                          ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"),
                                          ("platform", platform)],
                     [f'<child{attributes([("widget", f"{base}/{key}_label")])}/>',
@@ -1232,8 +1242,10 @@ def _setting_rows(base: str, spec: dict) -> tuple:
     the widgets of its rows, labels and helps"""
     entries, labels, helps = _layout(spec)
     rows, extra = [], []
+    height = 28
     for entry in entries:
         if entry[0] == "mark":
+            height = min(28, spec.get("view_spacing", {}).get(entry[1], 28))
             rows.append((f"{base}/view_{entry[1]}", None, 0))
             extra += _mark(base, entry[1])
         elif entry[0] == "link":
@@ -1252,7 +1264,7 @@ def _setting_rows(base: str, spec: dict) -> tuple:
             if isinstance(row, Action):
                 extra += _action_row(base, row, key, label_index)
             else:
-                extra += _setting_row(base, row, key, label_index)
+                extra += _setting_row(base, row, key, label_index, height)
     # (the help of the row whose label is string n is n + 1: the buttons' is 0)
     strings = _strings(f"{base}/labels", labels)
     strings += _strings(f"{base}/help_strings", [""] + [text.replace("\n", "\\n") for text in helps])
@@ -1696,8 +1708,8 @@ def chupathingy_settings_pages() -> list:
                           f'<child{attributes([("widget", f"{base}/{header}")])}/>',
                           f'<child{attributes([("widget", f"{CHUPATHINGY}/{folder}_list")])}/>', *prompts])
         children = [f'<data input="{name}"/>' for name in inputs] + handlers
-        for row, platform, place in rows:
-            children.append(f'<child{attributes([("widget", row), ("x", 54), ("y", 73 + place * spec["spacing"]), ("platform", platform)])}/>')
+        for row, platform, y in _row_positions(rows, spec):
+            children.append(f'<child{attributes([("widget", row), ("x", 54), ("y", y), ("platform", platform)])}/>')
         lines += _widget(f"{CHUPATHINGY}/{folder}_list",
                          [("type", "column_list"), ("width", 640), ("height", 480),
                           ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
