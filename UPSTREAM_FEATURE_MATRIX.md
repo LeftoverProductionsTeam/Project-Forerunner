@@ -1,5 +1,24 @@
 # Forerunner upstream feature matrix
 
+### Halo CE multiplayer • 498f1e08ea
+
+* Adapted OpenCE #958 (Guven and chestahh, `3123b55104`, `1728f5048b`,
+  `8428d8369f`, `49992f87ce`, `0d2a97cb8f`) and #974 (`bc3c6b7ed6`),
+  AGPL-3.0-or-later. Kept native name colors, Bomb's silent deaths,
+  vehicle push, split-screen routing, existing damage packets and
+  checkpoint gates. Biped attribution uses bit 4 on dead units and
+  bit 3 on damage events. Policy 114 uses the existing host stream.
+  OpenCE lobby reply 112 and shield look 113 remain unhandled.
+* Adapted team grouping from chestahh's OpenCE `95ee4b8fcc`. The PC
+  lobby preserves network slots for profiles, selection and audio.
+  The v46 pregame protocol is incompatible with Forerunner's existing
+  Forge, regional and VR messages in the overlapping ID range.
+* BirchWoodGod's ChupathingyCE `8b25ba3c82` corrects the scenario tag
+  lookup in `navf_wanted`. Present in the private ODST component.
+  **Missing** in the pinned official Halo 3 child. Forcing the navigation
+  switch off for the entire process would also change later multiplayer
+  maps. Keep the official H3 binary and isolated ODST profile.
+
 ### Windows fb089726a7 • dedicated ballots and map previews
 
 * OpenCE `5ed6e7088d` line, chestahh, AGPL-3.0-or-later. Adapted the lobby

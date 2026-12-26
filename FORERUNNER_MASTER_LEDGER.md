@@ -1,5 +1,15 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 498f1e08ea
+
+Both executable names SHA-256 2e425665768fbb03b2b4038aef07f44422853e6f283533dc390e5d6057bbb692.
+Blood Gulch Team Slayer passed a three-process loopback simulation on
+one PC. A rendered guest saw team-grouped lobby rows, the named kill
+between two other players and the correct score and death. The optional
+feed defaults off. Host permission defaults on. See `multiplayer_hud`
+in the Spark contract. Independent PCs, public play and multi-title
+parity remain open. See TEST_EVIDENCE.md for exact acceptance limits.
+
 ### Installed Windows x64 fb089726a7
 
 Both executable names SHA-256 c01979fa653bc28d2d85cacdccce30f5e93cfe7bc27f55541e0b50a9bc8c11e8.

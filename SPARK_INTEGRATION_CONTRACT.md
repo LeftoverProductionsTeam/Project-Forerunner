@@ -1,5 +1,33 @@
 # Spark–Forerunner integration contract status
 
+### Halo CE multiplayer HUD • Windows 498f1e08ea
+
+Read `multiplayer_hud` from `--spark-authoring 1`. All supported CE multiplayer
+caches can use the native, localized death messages. This is a runtime
+preference and a host policy. Neither belongs in the map or gametype file.
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `display.kill_feed` | `false` | The local machine requests bystander notices. |
+| `network.kill_feed` | `true` | The host allows that choice. False suppresses it on supporting peers. |
+
+Use TOML booleans in the selected runtime profile. For isolated playtests
+the corresponding environment variables are `HALO_KILL_FEED` and
+`HALO_NET_KILL_FEED`. No map rebuild, cache publication or LiveLink write.
+The player can change the display preference from Video Setup → HUD &
+Scoreboard or pause → Network Setup → Multiplayer HUD. The host can use
+Host Rules or Gearbox Server Setup → Host Options. A dedicated host can
+change the policy with `sv_set network.kill_feed false` or `true`.
+
+Verify with a third player watching a kill by another player. The local
+viewer must have a free HUD slot. The killer and victim keep their own
+messages. Split-screen shares the profile choice but routes each line by
+local player. The feed grants no score, medal or persistent history.
+Native protocol 45 retains the normal packets by default. After an override,
+reliable host message 114 carries the policy, including on late join and
+after a checkpoint. Older builds may ignore it. No alternate game adapter
+or new editor control is implied.
+
 ### Native Windows Halo CE • fb089726a7
 
 Read `multiplayer_map_preview` in `--spark-authoring 1`. The optional companion

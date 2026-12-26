@@ -1,5 +1,49 @@
 # Forerunner test evidence
 
+### Halo CE Win64 • 498f1e08ea • team lobby and optional kill feed
+
+Installed `Latest/forerunner.exe` and `Latest/halo.exe` SHA-256
+`2e425665768fbb03b2b4038aef07f44422853e6f283533dc390e5d6057bbb692`.
+Both identify revision 498f1e08, advertised version 45 and native layout
+44, and report the same HUD defaults in Spark discovery.
+
+* 66 distinct focused checks passed. The first group passed 62 of 63.
+  Repaired the checkpoint fixture's missing avatar cache, then checked
+  its reset, local viewers and independent object lifetimes. Rechecked
+  the policy after handling a permission change during recovery. The
+  built executable passed the authoring catalog check. Roster and HUD
+  stress inputs up to 128 entries are synthetic and give no player
+  capacity guarantee.
+* Disposable Team Slayer on Blood Gulch, one PC, loopback only. Headless
+  host Robin and victim Hawk, Vulkan observer Echo at 640×480, 30 FPS
+  cap, bots supplying input. A first staging attempt waited on the wrong
+  host log text. Using the full level path reached the joining flow.
+  Observed red Robin and Hawk grouped above blue Echo in the guest lobby
+  despite slots Robin 0, Echo 1 and Hawk 2. Teams can balance at start.
+  Lobby frame SHA-256
+  `d1b5260c311b6e10c9b80320afa52d78b2400b6abaac8fd51c6598cb459b04a6`.
+* The host used the existing seven-second scripted killing blow. At tick
+  240, Echo saw the localized line “Hawk was killed by Robin”, score 1
+  for Robin, 0 for Echo and 1 death for Hawk. Feed frame SHA-256
+  `e06f142a888c335aec2dcd4229726d642781754bc95a2c92966b9fddd7c7751e`.
+  The message faded and the match continued through tick 390. Forced
+  suppression, malformed packets, reconnect delivery, split-screen and
+  AI attribution used native code fixtures. No public server, independent
+  PC, human control or prolonged frame-time claim.
+* One four-worker incremental build took 19.125 s, 60 object edges,
+  1.898 s link, 976.5 MiB peak job commit. The 34.7 s private run peaked
+  at 2,548.2 MiB commit on the rendered process and a 353 MiB desktop
+  VRAM delta. Minimum free RAM 12,659 MiB, commit headroom 16,358 MiB.
+  Win64 object cache 110,017,788 bytes. Aggregate scratch 7,075,725,050
+  of 34,359,738,368 bytes after cleanup. No clean rebuild or installer.
+* The guarded updater took 67.52 s including rendering and simulation
+  checks on MegaWorld supply (30.92 s) and the original forest (30.86 s).
+  Retained exact map and mode pairs c0837526 / 3ebc17a6 and 941c55ae /
+  10ff8461. Ark and the offline ODST component passed identity checks.
+  Config and Previous executable hashes matched. Previous, save, map and
+  DLL metadata inventories were unchanged. Temporary peers and captures
+  were removed.
+
 ### Halo CE Win64 • fb089726a7 • dedicated voting and custom map art
 
 `Latest/forerunner.exe` and `Latest/halo.exe` SHA-256
