@@ -24,6 +24,8 @@ enum
 
 /* ---------- prototypes/NETWORK_CHAT.C */
 
+/* Player or machine label only. Returns a uniform RGB tint, or NONE. */
+long network_chat_menu_name(wchar_t const *name, short capacity, wchar_t *plain, short size, short machine);
 /* every frame (main.c): the keys that start typing a line, and those typed */
 void network_chat_update(void);
 /* (a dedicated server) whether a player's name has words its word filter

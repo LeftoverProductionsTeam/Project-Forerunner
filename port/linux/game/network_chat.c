@@ -2538,35 +2538,27 @@ static byte chat_name_slot(wchar_t code)
 	return 0;
 }
 
-/* Always leave the bounded text used for the voice icon in plain. TRUE
-when drawn here, FALSE when the regular row should draw it. */
-boolean network_chat_draw_score_name(
-	struct player_datum const *player,
-	wchar_t const *name,
-	wchar_t *plain,
-	short size,
-	rectangle2d const *bounds,
-	long font_index,
-	real_argb_color const *color)
+/* Both name widgets and score reports use the same bounded decoding.
+The destination may be an already-local copy, never a network field. */
+static short chat_name_runs(
+	wchar_t const *name, short capacity, wchar_t *plain, short size, short machine, byte *slots)
 {
-	byte slots[CHAT_TEXT_SIZE], slot = 0;
-	short at, length = 0, count = 0, run, lead;
-	rectangle2d measure = *bounds;
+	short at, length = 0, count = 0;
+	byte slot = 0;
 	boolean white;
 
 	if (size <= 0)
-		return FALSE;
-	size = MIN(size, (short)NUMBEROF(slots));
-	if (name == player->name)
-		size = MIN(size, (short)NUMBEROF(player->name) + 1);
-	while (length < size - 1 && name[length])
+		return 0;
+	size = MIN(size, CHAT_TEXT_SIZE);
+	while (length < size - 1 && length < capacity && name[length])
 		length++;
-	csmemcpy(plain, name, length * sizeof(*name));
+	if (plain != name)
+		csmemcpy(plain, name, length * sizeof(*name));
 	plain[length] = 0;
 	for (at = 0; at < length && name[at] != L'^'; at++)
 		;
-	if (at == length || (player->local_player_index == NONE && bots_machine_is_bot(player->network_player_data.machine_index)))
-		return FALSE;
+	if (at == length || (machine != NONE && bots_machine_is_bot(machine)))
+		return 0;
 	white = chat_style_white();
 	for (at = 0; at < length; at++)
 	{
@@ -2589,8 +2581,46 @@ boolean network_chat_draw_score_name(
 	}
 	/* Unknown codes and names made exclusively of codes stay legible. */
 	if (!count || count == length)
-		return FALSE;
+		return 0;
 	plain[count] = 0;
+	return count;
+}
+
+/* ChupathingyCE f060827e76. A native menu text box can only tint the
+whole line. Keep its own color unless every glyph shares one explicit hue. */
+long network_chat_menu_name(
+	wchar_t const *name, short capacity, wchar_t *plain, short size, short machine)
+{
+	byte slots[CHAT_TEXT_SIZE];
+	short index, count = chat_name_runs(name, capacity, plain, size, machine, slots);
+
+	if (!count || !slots[0])
+		return NONE;
+	for (index = 1; index < count; index++)
+		if (slots[index] != slots[0])
+			return NONE;
+	return (long)quake_colors[slots[0] - 1].rgb;
+}
+
+/* Always leave the bounded text used for the voice icon in plain. TRUE
+when drawn here, FALSE when the regular row should draw it. */
+boolean network_chat_draw_score_name(
+	struct player_datum const *player,
+	wchar_t const *name,
+	wchar_t *plain,
+	short size,
+	rectangle2d const *bounds,
+	long font_index,
+	real_argb_color const *color)
+{
+	byte slots[CHAT_TEXT_SIZE];
+	short at, run, lead;
+	rectangle2d measure = *bounds;
+	short count = chat_name_runs(name, name == player->name ? (short)NUMBEROF(player->name) : size,
+		plain, size, player->local_player_index == NONE ? player->network_player_data.machine_index : NONE, slots);
+
+	if (!count)
+		return FALSE;
 	draw_string_set_draw_mode(font_index, NONE, 0, 0, color);
 	measure.x0 = 0;
 	measure.x1 = SHORT_MAX / 2;

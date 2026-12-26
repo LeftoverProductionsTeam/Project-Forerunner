@@ -349,6 +349,7 @@ symbols in this file:
 #include "networking/network_client_manager.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_game_manager.h"
+#include "network_chat.h"
 #include "networking/network_messages.h"
 #include "saved games/player_profile.h"
 #include "saved games/playlist_profile.h"
@@ -383,18 +384,23 @@ machine's name 12; longer is cut with "...") */
 static wchar_t const *pregame_player_name(
 	long player_index,
 	wchar_t const *name,
+	short capacity,
+	short machine,
 	wchar_t *buffer,
 	long shown)
 {
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
 	if (player_index != NONE && profile_names_player(player_index, buffer, shown))
-		return buffer;
+	{
+		name = buffer;
+		capacity = (short)shown;
+	}
 #else
 	(void)player_index;
-	(void)buffer;
 	(void)shown;
 #endif
-	return name;
+	network_chat_menu_name(name, capacity, buffer, PREGAME_PROFILE_NAME_LENGTH, machine);
+	return buffer;
 }
 
 static wchar_t const *pregame_machine_name(
@@ -413,7 +419,8 @@ static wchar_t const *pregame_machine_name(
 			count++;
 		}
 	}
-	return count == 1 ? pregame_player_name(found, name, buffer, PREGAME_MACHINE_NAME_SHOWN) : name;
+	return pregame_player_name(count == 1 ? found : NONE, name, NUMBEROF(game->machines[0].name),
+		machine_index, buffer, PREGAME_MACHINE_NAME_SHOWN);
 }
 
 /* ---------- constants */
@@ -1422,7 +1429,7 @@ static void network_pregame_status_screen_update(
 		struct widget_instance *countdown_text;
 		struct widget_instance *machine_name_text;
 		struct widget_instance *machine_icon;
-		wchar_t const *machine_name;
+		wchar_t machine_name[PREGAME_PROFILE_NAME_LENGTH] = L"?";
 		long local_player_indices[MAXIMUM_LOCAL_PLAYERS];
 		struct widget_instance *player_widgets[MAXIMUM_LOCAL_PLAYERS];
 		long local_player_count;
@@ -1509,7 +1516,6 @@ static void network_pregame_status_screen_update(
 			"this doesn't look like the net pregame status screen to me");
 
 		local_machine_found = FALSE;
-		machine_name = L"?";
 		machine_name_text = local_machine_widget->child;
 		machine_icon = machine_name_text->next;
 		player_widgets[0] = machine_icon->next;
@@ -1530,7 +1536,8 @@ static void network_pregame_status_screen_update(
 					global_network_game_client_get());
 
 				if (local_machine && local_machine->name[0])
-					machine_name = local_machine->name;
+					network_chat_menu_name(local_machine->name, NUMBEROF(local_machine->name),
+						machine_name, NUMBEROF(machine_name), NONE);
 				local_machine_found = TRUE;
 			}
 		}
@@ -1619,7 +1626,8 @@ static void network_pregame_status_screen_update(
 			{
 				wchar_t profile_name[PREGAME_PROFILE_NAME_LENGTH];
 				wchar_t const *shown_name = pregame_player_name(local_player_indices[local_player_index],
-					game->players[local_player_indices[local_player_index]].name, profile_name, PREGAME_PLAYER_NAME_SHOWN);
+					game->players[local_player_indices[local_player_index]].name, NUMBEROF(game->players[0].name),
+					NONE, profile_name, PREGAME_PLAYER_NAME_SHOWN);
 				long name_length = ustrlen(shown_name);
 
 				name_text->parameters.text_box.text = ui_widget_realloc(
@@ -1835,7 +1843,7 @@ static void splitscreen_pregame_status_screen_update(
 		struct widget_instance *machine_name_text;
 		struct widget_instance *machine_icon;
 		struct widget_instance *player_widgets[MAXIMUM_LOCAL_PLAYERS];
-		wchar_t const *machine_name;
+		wchar_t machine_name[PREGAME_PROFILE_NAME_LENGTH] = L"?";
 		long local_player_indices[MAXIMUM_LOCAL_PLAYERS];
 		long local_player_count;
 		long machine_index;
@@ -1913,7 +1921,6 @@ static void splitscreen_pregame_status_screen_update(
 			"this doesn't look like the net pregame status screen to me");
 
 		local_machine_found = FALSE;
-		machine_name = L"?";
 		machine_name_text = status_container->child;
 		machine_icon = machine_name_text->next;
 		player_widgets[0] = machine_icon->next;
@@ -1934,7 +1941,8 @@ static void splitscreen_pregame_status_screen_update(
 					global_network_game_client_get());
 
 				if (local_machine && local_machine->name[0])
-					machine_name = local_machine->name;
+					network_chat_menu_name(local_machine->name, NUMBEROF(local_machine->name),
+						machine_name, NUMBEROF(machine_name), NONE);
 				local_machine_found = TRUE;
 				break;
 			}
@@ -2005,8 +2013,12 @@ static void splitscreen_pregame_status_screen_update(
 			}
 			else
 			{
-				long name_length = ustrlen(
-					game->players[local_player_indices[local_player_index]].name);
+				wchar_t shown_name[PREGAME_PROFILE_NAME_LENGTH];
+				long name_length;
+
+				network_chat_menu_name(game->players[local_player_indices[local_player_index]].name,
+					NUMBEROF(game->players[0].name), shown_name, NUMBEROF(shown_name), NONE);
+				name_length = ustrlen(shown_name);
 
 				name_text->parameters.text_box.text = ui_widget_realloc(
 					name_text->parameters.text_box.text,
@@ -2017,7 +2029,7 @@ static void splitscreen_pregame_status_screen_update(
 				{
 					ustrncpy(
 						name_text->parameters.text_box.text,
-						game->players[local_player_indices[local_player_index]].name,
+						shown_name,
 						name_length);
 					name_text->parameters.text_box.text[name_length] = 0;
 				}
