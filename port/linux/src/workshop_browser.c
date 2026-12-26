@@ -242,6 +242,18 @@ static void libraries_look(int force)
 	free(found);
 }
 
+/* the game's own Steam library's folder (own_library's) */
+static char own_library_path[STEAM_WORKSHOP_PATH_SIZE];
+
+/* whether the game's own download has the item under way or waiting its turn */
+static int own_download_running(const char *id)
+{
+	unsigned long long done = 0, total = 0;
+	int state = steam_link_progress(id, &done, &total, NULL, 0);
+
+	return state == STEAM_BRIDGE_ITEM_QUEUED || state == STEAM_BRIDGE_ITEM_DOWNLOADING;
+}
+
 /* where an item's folders stand, in any library */
 static int item_state(const char *id)
 {
@@ -263,7 +275,16 @@ static int item_state(const char *id)
 		if (join(folder, sizeof(folder), workshop.libraries[library], DOWNLOADS_FOLDER) &&
 			join(item, sizeof(item), folder, id) && is_directory(item))
 		{
-			state = WORKSHOP_ITEM_INSTALLING;
+			/* (the game's own library: a part its own download left, stopped
+			unless that download is running; any other: Steam installing it) */
+			if (own_library_path[0] && !strcmp(workshop.libraries[library], own_library_path) &&
+				!own_download_running(id))
+			{
+				if (state == WORKSHOP_ITEM_NOT_INSTALLED)
+					state = WORKSHOP_ITEM_STOPPED;
+			}
+			else
+				state = WORKSHOP_ITEM_INSTALLING;
 		}
 	}
 	return state;
@@ -672,6 +693,7 @@ static int bridge_state(struct workshop_browser_item *item, int folder_state)
 
 	item->steam_subscribed = 0;
 	item->downloaded = item->total = 0;
+	item->retrying = 0;
 	item->steam_error[0] = 0;
 	/* (a GET or UPDATE the game's own download refused: its word stays
 	until asked again) */
@@ -695,12 +717,16 @@ static int bridge_state(struct workshop_browser_item *item, int folder_state)
 		return folder_state == WORKSHOP_ITEM_NOT_INSTALLED ? WORKSHOP_ITEM_WAITING : folder_state;
 	}
 	if (known.state == STEAM_BRIDGE_ITEM_FAILED)
-		snprintf(item->steam_error, sizeof(item->steam_error), "%s", known.error);
+	{
+		item->subscribed = 0;
+		snprintf(item->steam_error, sizeof(item->steam_error), "%s", known.error[0] ? known.error : "Download failed");
+	}
 	switch (known.state)
 	{
 	case STEAM_BRIDGE_ITEM_DOWNLOADING:
 		item->downloaded = known.downloaded;
 		item->total = known.total;
+		item->retrying = known.retrying;
 		return folder_state == WORKSHOP_ITEM_INSTALLED ? folder_state : WORKSHOP_ITEM_DOWNLOADING;
 	case STEAM_BRIDGE_ITEM_QUEUED:
 		return folder_state == WORKSHOP_ITEM_NOT_INSTALLED ? WORKSHOP_ITEM_WAITING : folder_state;
@@ -1745,8 +1771,6 @@ static void list_take(void)
 
 /* ---------- public code */
 
-/* the game's own Steam library's folder (own_library's) */
-static char own_library_path[STEAM_WORKSHOP_PATH_SIZE];
 
 /* (own_library's: set, or set again once WORKSHOP FOLDER changed it) */
 static int own_library_set;
@@ -1943,10 +1967,12 @@ int workshop_browser_poll(void)
 		if (item->setup)
 			continue;
 		state = bridge_state(item, item_state(item->id));
-		if (state == WORKSHOP_ITEM_NOT_INSTALLED && item->subscribed)
+		if ((state == WORKSHOP_ITEM_NOT_INSTALLED || state == WORKSHOP_ITEM_STOPPED) &&
+			item->subscribed && !item->steam_error[0])
 			state = WORKSHOP_ITEM_WAITING;
 		if (state == WORKSHOP_ITEM_INSTALLED && item->state != WORKSHOP_ITEM_INSTALLED)
 		{
+			item->subscribed = 0;
 			platform_log("Workshop: item %s installed", item->id);
 			installed++;
 			preview.changes++;
@@ -2391,7 +2417,7 @@ int workshop_browser_subscribe(int index)
 		return 0;
 	/* (OPEN: an item Steam has, or is fetching: its page, nothing asked;
 	the game's own download shows its progress instead) */
-	if (workshop.items[index].state != WORKSHOP_ITEM_NOT_INSTALLED)
+	if (workshop.items[index].state != WORKSHOP_ITEM_NOT_INSTALLED && workshop.items[index].state != WORKSHOP_ITEM_STOPPED)
 	{
 		if (!link_offered() && !config_boolean("debug.workshop_no_steam"))
 			platform_open_url(url);
@@ -2514,7 +2540,12 @@ int workshop_browser_remove(int index)
 	is left alone; the bridge only behind the old paths) */
 	if (workshop_browser_in_own_library(index))
 	{
-		if (!own_folder(item->id, path, sizeof(path)) || !steam_bridge_platform_remove_folder(path))
+		if (steam_link_available())
+		{
+			if (!steam_link_remove(item->id, own_library_path))
+				return 0;
+		}
+		else if (!own_folder(item->id, path, sizeof(path)) || !steam_bridge_platform_remove_folder(path))
 			return 0;
 	}
 	else if (WORKSHOP_OLD_INSTALL_PATHS_DEBUG_ONLY || !bridge_ready() || !steam_bridge_removable(item->id) ||
@@ -2551,9 +2582,51 @@ int workshop_browser_cancel(int index)
 		if (!strcmp(pending_gets[slot], item->id))
 			pending_gets[slot][0] = 0;
 	}
-	steam_link_cancel_get(item->id);
+	/* (the Steam client's subscription undone if the GET made it: the
+	client stops downloading as the game's own download does, which keeps
+	its part for a GET to go on from) */
+	if (bridge_ready())
+		steam_bridge_cancel(item->id);
+	steam_link_stop(item->id);
 	failed_clear(item->id);
-	platform_log("Workshop: item %s's GET cancelled", item->id);
+	platform_log("Workshop: item %s's GET stopped", item->id);
+	item->subscribed = 0;
+	item->steam_error[0] = 0;
+	item->downloaded = item->total = 0;
+	item->state = WORKSHOP_ITEM_NOT_INSTALLED;
+	/* (the watcher's next look finds the part: Stopped) */
+	workshop.watch_time = 0;
+	return 1;
+}
+
+/* the item's part in the game's own library: 1 if it is there */
+static int own_part(const char *id, char *path, int size)
+{
+	return own_library_path[0] && workshop_browser_id_valid(id) &&
+		snprintf(path, (size_t)size, "%s/" DOWNLOADS_FOLDER "/%s", own_library_path, id) < size && is_directory(path);
+}
+
+int workshop_browser_part_kept(int index)
+{
+	const struct workshop_browser_item *item = workshop_browser_item(index);
+	char path[STEAM_WORKSHOP_PATH_SIZE];
+
+	return item && !item->setup && item->state != WORKSHOP_ITEM_INSTALLED &&
+		item->state != WORKSHOP_ITEM_WAITING && item->state != WORKSHOP_ITEM_DOWNLOADING &&
+		(!item->subscribed || item->steam_error[0]) && link_offered() &&
+		own_part(item->id, path, sizeof(path)) && !own_download_running(item->id);
+}
+
+int workshop_browser_discard(int index)
+{
+	const struct workshop_browser_item *shown = workshop_browser_item(index);
+	struct workshop_browser_item *item = shown && !shown->setup ? item_by_id(shown->id) : NULL;
+
+	if (!item || !workshop_browser_part_kept(index))
+		return 0;
+	/* (deleted once nothing holds its files: steam_link_discard_follow) */
+	steam_link_discard(item->id);
+	failed_clear(item->id);
 	item->subscribed = 0;
 	item->steam_error[0] = 0;
 	item->downloaded = item->total = 0;
@@ -2937,7 +3010,22 @@ void workshop_join_cancel(void)
 	if (joining.state == WORKSHOP_JOIN_LINKING)
 		steam_link_cancel();
 	if (joining.state == WORKSHOP_JOIN_CONNECTING || joining.state == WORKSHOP_JOIN_DOWNLOADING)
-		steam_bridge_close();
+	{
+		/* (asked of Steam: the Steam client's subscription undone if this
+		join made it, so the client stops downloading too, and the game's
+		own download stopped with its part kept, as the tab's STOP: the
+		Workshop tab shows it Stopped, to get or delete) */
+		if (joining.asked)
+		{
+			if (bridge_ready())
+				steam_bridge_cancel(joining.id);
+			if (link_offered())
+				steam_link_stop(joining.id);
+			platform_log("Workshop: the join's item %s cancelled", joining.id);
+		}
+		if (!workshop.tab_open)
+			steam_bridge_close();
+	}
 	joining.state = WORKSHOP_JOIN_IDLE;
 }
 

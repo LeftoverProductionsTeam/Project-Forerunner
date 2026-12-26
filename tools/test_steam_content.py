@@ -64,6 +64,47 @@ def build(cc, sources, output, objects_dir, extra, link_extra=None):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def build_win64(example, sources, binary, *, content=False):
+    """Compile current test + module sources with Ninja's Win64 flags.
+    Reuse only the platform and third-party dependencies from the warm build.
+    Never run a build or regenerate the graph from a unit test.
+    """
+    import pytest
+    from tools.forerunner_build import msvc_environment
+    import re
+
+    objects = ROOT / "build/windows64/obj/port"
+    if not (objects / "windows/src/win32_posix.o").is_file() or not shutil.which("ninja"):
+        pytest.skip("requires an existing Win64 development build")
+    command = subprocess.check_output(
+        ["ninja", "-t", "commands", f"build/windows64/obj/port/linux/src/{example}.o"],
+        cwd=ROOT, text=True, timeout=15).splitlines()[-1]
+    flags = re.sub(r"-MMD -MF \S+", "", command.split(" -c ")[0]).split()
+    # win32_posix normally redirects stderr and starts the game crash logger.
+    # These headless test processes have neither a game nor a data root.
+    startup = binary.with_name("steam_test_startup.c")
+    startup.write_text("int crash_reporter_process(void) { return 1; }\n"
+                       "int platform_logs_folder_early(char *p, unsigned long n) { return 0; }\n"
+                       "void mcc_memory_log_startup(void) {}\n")
+    deps = [objects / "windows/src/win32_posix.o"]
+    if content:
+        deps.append(objects / "windows/src/win32_mbedtls.o")
+        for library in ("mbedtls", "lzma", "zlib", "zstd"):
+            deps.extend(sorted((objects / "third_party" / library).rglob("*.o")))
+    else:
+        flags.append("-DSTEAM_BRIDGE_TESTS")
+    rsp = binary.with_suffix(".rsp")
+    rsp.write_text("\n".join('"' + p.as_posix() + '"' for p in deps))
+    env = dict(os.environ, **msvc_environment()[0])
+    env["LIB"] = env["LIB"].replace("\\x86", "\\x64")
+    result = subprocess.run([*flags, "-fuse-ld=lld", "-ffunction-sections", "-o", str(binary),
+                             str(startup), *map(str, sources), "@" + str(rsp), "-Xlinker", "/opt:ref",
+                             *[f"-Wl,/defaultlib:{name}.lib" for name in
+                               ("ws2_32", "crypt32", "bcrypt", "advapi32", "winmm", "version")]],
+                            env=env, cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def compiler():
     return next((path for path in map(shutil.which, ("clang", "cc", "gcc")) if path), None)
 

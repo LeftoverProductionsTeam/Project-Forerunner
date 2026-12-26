@@ -103,8 +103,10 @@ struct steam_bridge_item
 	int subscribed;
 	unsigned long long downloaded;
 	unsigned long long total;
-	/* FAILED: the player's word for it ("Not owned", "Sign in", "Offline", "Failed"); "" none */
+	/* FAILED: the player's word for it ("Not owned", "Sign in", "Offline", "Steam busy", "Failed"); "" none */
 	char error[16];
+	/* DOWNLOADING: the game's own download is trying a chunk again */
+	int retrying;
 };
 
 /* ---------- the interface the Workshop tab uses */
@@ -144,6 +146,12 @@ connected backend holds the item; 0 when not ready */
 int steam_bridge_removable(const char *id);
 int steam_bridge_remove(const char *id);
 int steam_bridge_update(const char *id);
+/* CANCEL on a download this game asked for (the Workshop tab's GET, a
+join's missing map): the Steam client's subscription undone when this game
+made it (one the player already had is left alone), which stops Steam's
+download; the downloader's download stopped. Taken even if the bridge is
+closed right after; 0 when not ready */
+int steam_bridge_cancel(const char *id);
 /* client only */
 int steam_bridge_unsubscribe(const char *id);
 int steam_bridge_can_unsubscribe(void);
@@ -286,10 +294,15 @@ void steam_link_set_armed(int value);
 int steam_link_armed(void);
 /* UNLINK: the stored sign-in deleted (its LoginID with it) */
 void steam_link_unlink(void);
-/* CANCEL on a GET (not an update): the download stopped, and what it put
-together deleted once it has let go of it (steam_link_discard_follow, each
-frame) */
-void steam_link_cancel_get(const char *id_text);
+/* STOP on a GET: the download stopped, what it put together kept for the
+next GET to go on from */
+void steam_link_stop(const char *id_text);
+/* Remove only from the currently configured private library when idle. */
+int steam_link_remove(const char *id_text, const char *library);
+/* DELETE on a stopped GET: the download stopped if it isn't, and what it
+put together deleted once it has let go of it (steam_link_discard_follow,
+each frame) */
+void steam_link_discard(const char *id_text);
 void steam_link_discard_follow(void);
 
 #if defined(HALO_MCC) && !HALO_MCC
@@ -303,7 +316,9 @@ no Steam link, the game's calls doing nothing, their arguments unevaluated */
 #define steam_link_set_armed(a0) ((void)sizeof(a0), (void)0)
 #define steam_link_armed() 0
 #define steam_link_store_secure() 1
-#define steam_link_cancel_get(a0) ((void)sizeof(a0), (void)0)
+#define steam_link_stop(a0) ((void)sizeof(a0), (void)0)
+#define steam_link_discard(a0) ((void)sizeof(a0), (void)0)
+#define steam_link_remove(a0, a1) ((void)sizeof(a0), (void)sizeof(a1), 0)
 #define steam_link_discard_follow() ((void)0)
 #define steam_link_unlink() ((void)0)
 #endif

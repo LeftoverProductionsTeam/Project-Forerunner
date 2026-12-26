@@ -81,7 +81,10 @@ def test_remove_deletes_own_copy_before_steam():
     behind the old paths, as workshop_browser_removable says."""
     remove = body(BROWSER, "int workshop_browser_remove(int index)")
     own = remove.index("if (workshop_browser_in_own_library(index))")
-    assert own < remove.index("steam_bridge_platform_remove_folder(path)") < remove.index("steam_bridge_remove(item->id)")
+    assert own < remove.index("steam_link_remove(item->id, own_library_path)") < remove.index("steam_bridge_remove(item->id)")
+    assert "else if (!own_folder" in remove and "steam_bridge_platform_remove_folder(path)" in remove
+    kept = body(BROWSER, "int workshop_browser_part_kept(int index)")
+    assert "item->state != WORKSHOP_ITEM_WAITING" in kept and "!own_download_running(item->id)" in kept
     bridge = remove[remove.index("else if", own):]
     assert bridge.index("WORKSHOP_OLD_INSTALL_PATHS_DEBUG_ONLY") < bridge.index("steam_bridge_remove(item->id)")
     removable = body(BROWSER, "int workshop_browser_removable(int index)")

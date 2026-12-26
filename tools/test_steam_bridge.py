@@ -20,18 +20,25 @@ SRC = ROOT / "port" / "linux" / "src"
 def test_steam_bridge(tmp_path):
     """Builds the bridge with its tests, warnings as errors, and runs them in an empty folder."""
     cc = next((path for path in map(shutil.which, ("clang", "cc", "gcc")) if path), None)
-    if not cc or os.name == "nt":
-        pytest.skip("no POSIX C compiler")
+    if not cc:
+        pytest.skip("no C compiler")
     binary = tmp_path / "steam_bridge_test"
-    build = subprocess.run(
-        [cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-Wno-missing-field-initializers", "-pthread", "-DSTEAM_BRIDGE_TESTS",
-         str(ROOT / "port" / "linux" / "tests" / "steam_bridge_test.c"),
-         str(SRC / "steam_client_bridge.c"), str(SRC / "steam_bridge_api.c"), str(SRC / "steam_bridge_cmd.c"),
-         str(SRC / "steam_bridge_pipe.c"),
-         "-o", str(binary)],
-        capture_output=True, text=True,
-    )
-    assert build.returncode == 0, build.stdout + build.stderr
+    if os.name == "nt":
+        from tools.test_steam_content import build_win64
+        binary = binary.with_suffix(".exe")
+        build_win64("steam_client_bridge", [ROOT / "port/linux/tests/steam_bridge_test.c",
+                    SRC / "steam_client_bridge.c", SRC / "steam_bridge_api.c", SRC / "steam_bridge_cmd.c",
+                    SRC / "steam_bridge_pipe.c"], binary)
+    else:
+        build = subprocess.run(
+            [cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-Wno-missing-field-initializers", "-pthread", "-DSTEAM_BRIDGE_TESTS",
+             str(ROOT / "port" / "linux" / "tests" / "steam_bridge_test.c"),
+             str(SRC / "steam_client_bridge.c"), str(SRC / "steam_bridge_api.c"), str(SRC / "steam_bridge_cmd.c"),
+             str(SRC / "steam_bridge_pipe.c"),
+             "-o", str(binary)],
+            capture_output=True, text=True,
+        )
+        assert build.returncode == 0, build.stdout + build.stderr
     result = subprocess.run([str(binary)], capture_output=True, text=True, cwd=tmp_path, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     # (the app id goes to the environment only: no steam_appid.txt anywhere)

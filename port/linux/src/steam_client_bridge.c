@@ -33,8 +33,10 @@ struct watched_item
 {
 	char id[STEAM_BRIDGE_ID_SIZE];
 	unsigned long long value;
-	/* the tab's ask: 1 subscribe, 2 unsubscribe, 3 remove, 4 update; taken by the thread */
+	/* the tab's ask: 1 subscribe, 2 unsubscribe, 3 remove, 4 update, 5 cancel; taken by the thread */
 	int want;
+	/* when the tab last asked about it (system_milliseconds) */
+	unsigned long seen;
 	struct steam_bridge_item state;
 };
 
@@ -60,7 +62,47 @@ static struct
 	int mcc_state;
 } bridge = { PTHREAD_MUTEX_INITIALIZER };
 
+/* the items this game subscribed to in the Steam client that weren't
+subscribed before (only the worker reads or writes these): a cancel
+unsubscribes only these, never a subscription the player made in Steam */
+static unsigned long long subscribed_here[STEAM_BRIDGE_MAXIMUM_ITEMS];
+static int subscribed_here_count;
+
 /* ---------- private code */
+
+static void subscribed_here_add(unsigned long long value)
+{
+	int index;
+
+	for (index = 0; index < subscribed_here_count; index++)
+	{
+		if (subscribed_here[index] == value)
+			return;
+	}
+	/* (full: the oldest forgotten, so at worst it stays subscribed) */
+	if (subscribed_here_count == STEAM_BRIDGE_MAXIMUM_ITEMS)
+	{
+		memmove(subscribed_here, subscribed_here + 1, sizeof(subscribed_here[0]) * (STEAM_BRIDGE_MAXIMUM_ITEMS - 1));
+		subscribed_here_count--;
+	}
+	subscribed_here[subscribed_here_count++] = value;
+}
+
+/* 1 if the game subscribed to it, and forgotten */
+static int subscribed_here_take(unsigned long long value)
+{
+	int index;
+
+	for (index = 0; index < subscribed_here_count; index++)
+	{
+		if (subscribed_here[index] == value)
+		{
+			subscribed_here[index] = subscribed_here[--subscribed_here_count];
+			return 1;
+		}
+	}
+	return 0;
+}
 
 static int id_value(const char *id, unsigned long long *value)
 {
@@ -96,16 +138,51 @@ static struct watched_item *find(const char *id)
 	return NULL;
 }
 
+/* an item nothing waits on (no ask pending, not queued or downloading),
+asked about longest ago; NULL if every one is busy (the lock held) */
+static struct watched_item *idle_oldest(void)
+{
+	struct watched_item *oldest = NULL;
+	unsigned long now = system_milliseconds();
+	int index;
+
+	for (index = 0; index < bridge.count; index++)
+	{
+		struct watched_item *item = &bridge.items[index];
+
+		if (item->want || item->state.state == STEAM_BRIDGE_ITEM_QUEUED ||
+			item->state.state == STEAM_BRIDGE_ITEM_DOWNLOADING)
+		{
+			continue;
+		}
+		if (!oldest || now - item->seen > now - oldest->seen)
+			oldest = item;
+	}
+	return oldest;
+}
+
 /* (the lock held) */
 static struct watched_item *watch(const char *id)
 {
 	struct watched_item *item = find(id);
 	unsigned long long value;
 
-	if (item || !id_value(id, &value) || bridge.count >= STEAM_BRIDGE_MAXIMUM_ITEMS)
+	if (item)
+	{
+		item->seen = system_milliseconds();
 		return item;
-	item = &bridge.items[bridge.count++];
+	}
+	if (!id_value(id, &value))
+		return NULL;
+	/* (full, as a long browse fills it: the idle item asked about longest
+	ago makes room; the thread's turn writes back by id, so it only loses
+	that item's answer, which the next ask gets again) */
+	if (bridge.count < STEAM_BRIDGE_MAXIMUM_ITEMS)
+		item = &bridge.items[bridge.count++];
+	else if ((item = idle_oldest()) == NULL)
+		return NULL;
 	memset(item, 0, sizeof(*item));
+	item->seen = system_milliseconds();
 	snprintf(item->id, sizeof(item->id), "%s", id);
 	item->value = value;
 	return item;
@@ -138,7 +215,12 @@ static void item_query(const struct steam_bridge_backend *client, const struct s
 	else if (client_known)
 		item->state = from_client;
 	if (client_known)
+	{
 		item->state.subscribed = from_client.subscribed;
+		/* A completed or refused request is no longer ours to cancel. */
+		if (from_client.state == STEAM_BRIDGE_ITEM_INSTALLED || from_client.state == STEAM_BRIDGE_ITEM_FAILED)
+			subscribed_here_take(item->value);
+	}
 }
 
 /* one session: connect, turns until told to stop, disconnect */
@@ -177,33 +259,60 @@ client_status = client->connect();
 		"ready");
 	while (live)
 	{
-		int count, index, install;
+		int count, index, install, stopping;
 
 		pthread_mutex_lock(&bridge.lock);
-		if (bridge.stop)
-		{
+		/* (told to stop: a last turn for the cancels asked just before, as
+		a join's CANCEL closes the bridge right after asking) */
+		stopping = bridge.stop;
+		if (stopping)
 			bridge.stopping = 1;
-			pthread_mutex_unlock(&bridge.lock);
-			break;
-		}
 		count = bridge.count;
 		memcpy(turn, bridge.items, sizeof(turn[0]) * (size_t)count);
 		for (index = 0; index < count; index++)
-			bridge.items[index].want = 0;
-		install = bridge.install_wanted;
-		bridge.install_wanted = 0;
+		{
+			if (!stopping || bridge.items[index].want == 5)
+				bridge.items[index].want = 0;
+			else
+				turn[index].want = 0;
+		}
+		install = stopping ? 0 : bridge.install_wanted;
+		if (!stopping)
+			bridge.install_wanted = 0;
 		pthread_mutex_unlock(&bridge.lock);
 		for (index = 0; index < count; index++)
 		{
 			if (turn[index].want == 1)
 			{
 				if (client)
-					client->subscribe(turn[index].value);
+				{
+					struct steam_bridge_item before;
+					int new_subscription = client->query(turn[index].value, &before) &&
+						before.state == STEAM_BRIDGE_ITEM_NONE && !before.subscribed;
+
+					if (client->subscribe(turn[index].value) && new_subscription)
+						subscribed_here_add(turn[index].value);
+				}
 				if (steamcmd)
 					steamcmd->subscribe(turn[index].value);
 			}
+			/* (CANCEL: the client's subscription undone if this game made it,
+			which stops Steam's download; the downloader's download stopped) */
+			else if (turn[index].want == 5)
+			{
+				if (client && subscribed_here_take(turn[index].value))
+				{
+					platform_log("Workshop: item %s cancelled: unsubscribed in Steam", turn[index].id);
+					client->unsubscribe(turn[index].value);
+				}
+				if (steamcmd && steamcmd->unsubscribe)
+					steamcmd->unsubscribe(turn[index].value);
+			}
 			else if (turn[index].want == 2 && client)
+			{
+				subscribed_here_take(turn[index].value);
 				client->unsubscribe(turn[index].value);
+			}
 			else if (turn[index].want == 3 || turn[index].want == 4)
 			{
 				/* (the backend that holds it: the downloader's copy first) */
@@ -216,6 +325,8 @@ client_status = client->connect();
 					holder->update(turn[index].value);
 			}
 		}
+		if (stopping)
+			break;
 		if (install && steamcmd && steamcmd->install_mcc)
 			steamcmd->install_mcc();
 		if (client)
@@ -229,7 +340,7 @@ client_status = client->connect();
 		{
 			struct watched_item *item = find(turn[index].id);
 
-			if (item)
+			if (item && !item->want)
 				item->state = turn[index].state;
 		}
 		if (steamcmd)
@@ -435,11 +546,13 @@ int steam_bridge_item(const char *id, struct steam_bridge_item *item)
 
 static int ask(const char *id, int want, int needs)
 {
-	struct watched_item *item;
-	int asked = 0;
+	struct watched_item *item = NULL;
+	int asked = 0, status, connected;
 
 	pthread_mutex_lock(&bridge.lock);
-	if (bridge.status == STEAM_BRIDGE_READY && (bridge.connected & needs) && (item = watch(id)) != NULL)
+	status = bridge.status;
+	connected = bridge.connected;
+	if (status == STEAM_BRIDGE_READY && (connected & needs) && (item = watch(id)) != NULL)
 	{
 		item->want = want;
 		if (want == 1 && item->state.state != STEAM_BRIDGE_ITEM_INSTALLED &&
@@ -449,9 +562,21 @@ static int ask(const char *id, int want, int needs)
 		}
 		if (want == 2)
 			item->state.subscribed = 0;
+		if (want == 5)
+		{
+			memset(&item->state, 0, sizeof(item->state));
+			item->state.state = STEAM_BRIDGE_ITEM_NONE;
+		}
 		asked = 1;
 	}
 	pthread_mutex_unlock(&bridge.lock);
+	/* (why it wasn't asked, which the tab only calls Failed) */
+	if (!asked)
+	{
+		platform_log("Workshop: item %s not asked of Steam: %s", id ? id : "", status != STEAM_BRIDGE_READY ?
+			"the bridge isn't ready" : !(connected & needs) ? "no backend for it is connected" :
+			"every watched item is busy");
+	}
 	return asked;
 }
 
@@ -494,6 +619,11 @@ int steam_bridge_remove(const char *id)
 int steam_bridge_update(const char *id)
 {
 	return ask(id, 4, CLIENT_BIT | STEAMCMD_BIT);
+}
+
+int steam_bridge_cancel(const char *id)
+{
+	return ask(id, 5, CLIENT_BIT | STEAMCMD_BIT);
 }
 
 int steam_bridge_can_unsubscribe(void)
@@ -587,6 +717,7 @@ void steam_bridge_test_reset(void)
 	bridge.count = 0;
 	bridge.install_wanted = 0;
 	bridge.mcc_state = 0;
+	subscribed_here_count = 0;
 	pthread_mutex_unlock(&bridge.lock);
 }
 

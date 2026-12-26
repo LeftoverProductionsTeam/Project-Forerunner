@@ -755,7 +755,29 @@ int sc_http_request(struct sc_http *http, const char *host, int tls, const char 
 
 		if (fresh)
 		{
-			http->connection = sc_connect(host, tls ? 443 : 80, tls, 15000, http->cancel, error, error_size);
+			/* ("host:port" for a port of its own: a test's server) */
+			char name[256];
+			const char *colon = strrchr(host, ':');
+			int port = tls ? 443 : 80;
+
+			if (strlen(host) >= sizeof(name))
+			{
+				snprintf(error, error_size, "content host name too long");
+				return 0;
+			}
+			snprintf(name, sizeof(name), "%s", host);
+			if (colon && colon[1] && strspn(colon + 1, "0123456789") == strlen(colon + 1) && !strchr(host, ']') &&
+				strchr(host, ':') == colon)
+			{
+				if (colon == host || strlen(colon + 1) > 5 ||
+					(port = atoi(colon + 1)) < 1 || port > 65535)
+				{
+					snprintf(error, error_size, "invalid content server port");
+					return 0;
+				}
+				name[colon - host] = 0;
+			}
+			http->connection = sc_connect(name, port, tls, 15000, http->cancel, error, error_size);
 			if (!http->connection)
 				return 0;
 			snprintf(http->host, sizeof(http->host), "%s", host);
