@@ -4,6 +4,7 @@
 #ifndef HALO_SPARK_MAP_FEATURES_H
 #define HALO_SPARK_MAP_FEATURES_H
 
+#define SPARK_SCRIPTED_NAV_POINTS "hud.scripted_nav_64.v1"
 #define SPARK_INFECTION_OBJECTIVES "mode.infection_objectives.v1"
 #define SPARK_SURVIVAL_SCORE "mode.survival_score.v1"
 #define SPARK_CONQUEST_AWARDS "mode.conquest_awards.v1"
@@ -20,6 +21,7 @@ static struct
 } const spark_map_features[] = {
 #if defined(_WIN64) && HALO_MCC && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	{ "mode.identity.v1", 0, 0 },
+	{ SPARK_SCRIPTED_NAV_POINTS, 0, 0 },
 	{ SPARK_CONQUEST_OUTPUTS, 0, 0 },
 	{ SPARK_CONQUEST_PROGRESS, 0, 0 },
 	{ SPARK_CONQUEST_LOCKS, 0, 0 },

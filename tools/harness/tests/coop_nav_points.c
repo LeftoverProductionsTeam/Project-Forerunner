@@ -110,7 +110,7 @@ static void ai_handle_deleted_object(long index) {ai_deletes++;}
 static void players_handle_deleted_object(long index) {player_deletes++;}
 #include "deleted.inc"
 static int contains(short local,long marker)
-{int i;for(i=0;i<MAXIMUM_NUMBER_OF_NAV_POINTS;i++)if(views[local].nav_points[i].type!=NONE&&views[local].nav_points[i].reference_index==marker)return 1;return 0;}
+{int i;for(i=0;i<HALO_PORT_MAXIMUM_NAV_POINTS;i++)if(views[local].nav_points[i].type!=NONE&&views[local].nav_points[i].reference_index==marker)return 1;return 0;}
 int main(int argc,char **argv)
 {
  char const *name=argc>1?argv[1]:"host";struct hud_nav_point_player_datum other;int i;
@@ -366,6 +366,50 @@ int main(int argc,char **argv)
   }
   CHECK(unique==expected,"busy event queue lost late squad guidance (%d/%d)",unique,expected);
   if(!strcmp(name,"removed"))CHECK(!host_hud_state.nav_refresh_remaining,"empty cache retained pending replay");
+  return 0;
+ }
+ if(!strcmp(name,"script-batch")){
+  int viewer,tick,j,seen[2][64]={{0}};
+  CHECK(MAXIMUM_NUMBER_OF_NAV_POINTS==4 && HALO_PORT_MAXIMUM_NAV_POINTS==64,
+        "authored markers changed the native save layout");
+  CHECK(MAXIMUM_NAV_POINTS==(HALO_PORT_MAXIMUM_NETWORK_PLAYERS+NUMBER_OF_SOLO_CAMPAIGN_TEAMS)*64 &&
+        MAXIMUM_NAV_POINTS<=32767,"co-op cache does not fit the viewer count and short cursor");
+  /* A late joiner needs the same flag for two viewers with distinct priorities. */
+  role=2;
+  for(viewer=0;viewer<2;viewer++)
+   for(i=0;i<64;i++)
+    network_coop_note_nav_point(_coop_nav_point_unit_flag,0,players[viewer].unit_index,i,0);
+  network_coop_note_nav_point(_coop_nav_point_unit_flag,1,players[1].unit_index,63,2.f);
+  CHECK(host_hud_state.nav_point_count==128,"viewer keys merged or an update took another slot");
+  scenario_state.cutscene_flags.count=65;
+  for(tick=0;tick<16;tick++){
+   role=1;queue_used=0;host_resend.refresh=tick==0;
+   host_send_hud_state();
+   CHECK(queue_used==8,"authored batch skipped or flooded a tick");
+   role=2;
+   for(j=0;j<queue_used;j++){
+    viewer=events[j].target==players[0].unit_index?0:1;
+    i=(int)events[j].object_index;
+    CHECK(events[j].target==players[viewer].unit_index && i>=0 && i<64 && !seen[viewer][i],
+          "duplicate or invalid viewer/marker");
+    seen[viewer][i]=1;
+    CHECK(events[j].value==(viewer==1 && i==63) && events[j].reals[0]==(viewer==1 && i==63?2.f:0.f),
+          "updating one viewer affected the other");
+    client_apply_nav_point(&events[j]);
+   }
+  }
+  CHECK(!host_hud_state.nav_refresh_remaining,"authored batch failed to drain");
+  for(viewer=0;viewer<2;viewer++){
+   for(i=0;i<64;i++)CHECK(contains((short)viewer,i),"authored marker missing on viewer %d",viewer);
+   for(i=0;i<4;i++)CHECK(views[viewer].nav_points[i].reference_index<4,"first four bypassed native slots");
+  }
+  hud_unit_deactivate_nav_point_with_flag(players[1].unit_index,63);
+  CHECK(contains(0,63) && !contains(1,63),"late-slot removal leaked across viewers");
+  hud_unit_activate_nav_point_with_flag(1,players[1].unit_index,64,1.f);
+  CHECK(contains(1,64) && !contains(0,64),"late slot not reused privately");
+  hud_clear_player_nav_points(player_handles[0]);
+  for(i=0;i<64;i++)CHECK(!contains(0,i),"viewer clear left extra guidance");
+  CHECK(contains(1,64),"viewer clear affected another player");
   return 0;
  }
  if(!strncmp(name,"squads-",7)){

@@ -155,6 +155,8 @@ def test_spark_pair_uses_catalog_validation_without_launching(runtime):
         check(3, "Fixed supply catalog")
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["campaign.firefight_airlift.v1"])))
     check(3, "native requirement")
+    sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["hud.scripted_nav_64.v1"])))
+    check(0)
     mode.update(mode="campaign", runtimeSettings={})
     sidecar.write_text(json.dumps(dict(mode, requiredNativeFeatures=["campaign.firefight_airlift.v1",
                                                                   "campaign.firefight_objectives.v1"])))
@@ -395,6 +397,12 @@ def test_authoring_catalog_matches_native_contract(runtime):
     for option in ("network.coop_allied_weapon_exchange", "display.on_foot_third_person",
                    "display.passenger_third_person", "game.ragdolls"):
         assert coop[option].startswith("Off by default")
+    markers = catalog["scripted_nav_points"]
+    assert markers["requires"] == "hud.scripted_nav_64.v1"
+    assert markers["requires"] in features["native_features"]
+    from harness import constant, read
+    assert markers["per_viewer"] == constant(read("source/interface/hud.h"), "HALO_PORT_MAXIMUM_NAV_POINTS")
+    assert markers["coop_replay_per_tick"] == constant(read("port/linux/game/network_coop.c"), "NAV_POINT_REFRESHES_PER_TICK")
     skulls = catalog["campaign_skulls"]
     assert skulls["prefix"] == "debug_ice_cream_flavor_status_"
     assert {"mythic", "catch", "black_eye", "thunderstorm"} <= set(skulls["names"])

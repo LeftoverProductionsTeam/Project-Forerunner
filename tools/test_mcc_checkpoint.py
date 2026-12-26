@@ -129,7 +129,8 @@ def checkpoint_tool(tmp_path_factory):
         "extern struct data_array *object_header_data;\n")
     native = (ROOT / "source/saved games/game_state.c").read_text()
     funcs = "\n".join(function(native, name) for name in
-                      ("game_state_save", "game_state_save_core", "game_state_image_hs_globals_valid",
+                      ("game_state_nav_point_storage", "game_state_capture_nav_points",
+                       "game_state_save", "game_state_save_core", "game_state_image_hs_globals_valid",
                        "game_state_image_accept"))
     data_source = (ROOT / "source/memory/data.c").read_text()
     objects = (ROOT / "source/objects/objects.c").read_text()
@@ -153,6 +154,7 @@ def checkpoint_tool(tmp_path_factory):
 #define FALSE 0
 #define GAME_STATE_SIZE 524288
 #define GAME_STATE_CPU_SIZE 393216
+#define GAME_STATE_GPU_SIZE (GAME_STATE_SIZE - GAME_STATE_CPU_SIZE)
 #define csmemcpy memcpy
 #define NONE (-1)
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
@@ -169,7 +171,7 @@ static int real_grenades_restore(void const *in,uint32_t bytes);
 static int loaded=1, malformed=0, reject_handles=0, captures=0, restores=0, writes=0;
 static uint32_t payload_size=16;
 static unsigned char live[GAME_STATE_SIZE], saved[GAME_STATE_SIZE];
-static struct {void *base_address;long cpu_allocation_size;int saved_game_valid;} game_state_globals;
+static struct {void *base_address;long cpu_allocation_size,gpu_allocation_size;int saved_game_valid;} game_state_globals;
 enum {_game_state_allocation_data,_game_state_allocation_memory_pool,_game_state_allocation_lruv_cache};
 struct game_state_allocation {int kind;void *address;long maximum_count,element_size,size;};
 static struct game_state_allocation game_state_allocations[1];
@@ -189,6 +191,27 @@ struct test_scenario {struct {long count;} hs_globals;};
 static struct test_scenario *global_scenario_get(void) {static struct test_scenario scenario;return &scenario;}
 ''' + '#include "' + (ROOT / "port/linux/game/mcc_checkpoint.c").as_posix() + '"\n' + r'''
 boolean mcc_cache_tags_loaded(void) {return loaded;}
+/* Marker encoding is the HUD's responsibility. Exercise the actual image
+ * dispatch, including both boundaries of the space it lets the HUD use. */
+static int nav_test,nav_refused,nav_captures,nav_restores;
+static unsigned long nav_available;
+static boolean hud_nav_points_capture(void *storage,unsigned long available) {
+    unsigned char *bytes=storage;
+    if(!nav_test)return TRUE;
+    if(available!=nav_available || bytes!=(available?live+GAME_STATE_CPU_SIZE:NULL))abort();
+    nav_captures++;
+    if(nav_refused)return FALSE;
+    if(available){bytes[0]=0x31;bytes[available-1]=0x32;}
+    return TRUE;
+}
+static void hud_nav_points_restore(void const *storage,unsigned long available) {
+    unsigned char const *bytes=storage;
+    if(!nav_test)return;
+    if(available!=nav_available || bytes!=(available?live+GAME_STATE_CPU_SIZE:NULL))abort();
+    if(!console_restores || (loaded && !restores))abort();
+    if(available && (bytes[0]!=0x31 || bytes[available-1]!=0x32))abort();
+    nav_restores++;
+}
 int mcc_script_threads_capture(void) {return 1;}
 int mcc_script_threads_validate(void const *a,void const *b,unsigned long c,unsigned long d)
 {(void)a;(void)b;(void)c;(void)d;return 1;}
@@ -351,6 +374,30 @@ int main(int argc,char **argv) {
     {struct object_header_datum *unit=object_header_data->data;
      memset(unit,0,sizeof(*unit));unit->identifier=1;unit->datum=(void *)(live+768);}
     game_state_globals.base_address=live;game_state_globals.cpu_allocation_size=used;
+    if(!strncmp(argv[1],"nav_",4)) {
+        unsigned char *gpu=live+GAME_STATE_CPU_SIZE;
+        nav_test=1;
+        nav_refused=strstr(argv[1],"refused")!=NULL;
+        game_state_globals.saved_game_valid=1;
+        if(!strcmp(argv[1],"nav_stock"))loaded=0;
+        nav_available=3072;
+        if(!strcmp(argv[1],"nav_full")||!strcmp(argv[1],"nav_negative")||!strcmp(argv[1],"nav_overflow"))
+            nav_available=0;
+        game_state_globals.gpu_allocation_size=GAME_STATE_GPU_SIZE-nav_available;
+        if(!strcmp(argv[1],"nav_negative"))game_state_globals.gpu_allocation_size=-1;
+        if(!strcmp(argv[1],"nav_overflow"))game_state_globals.gpu_allocation_size++;
+        if(strstr(argv[1],"core"))game_state_save_core("test");else game_state_save();
+        if(nav_captures!=1 || !game_state_globals.saved_game_valid)return 50;
+        if(nav_refused)return writes || checkpoint_notifications ? 51 : 0;
+        if(writes!=1 || gpu[nav_available]!=0xA5)return 52;
+        gpu[0]=0;
+        if(!strcmp(argv[1],"nav_invalid_mcc")) {
+            saved[GAME_STATE_CPU_SIZE-1]^=1;
+            if(game_state_image_accept(saved,sizeof(saved)) || nav_restores || gpu[0])return 53;
+        } else if(!game_state_image_accept(saved,sizeof(saved)) || nav_restores!=1 ||
+                  gpu[nav_available]!=0xA5)return 54;
+        mcc_checkpoint_dispose();return 0;
+    }
     if(!strncmp(argv[1],"console_",8)) {
         if(!strcmp(argv[1],"console_capture") || !strcmp(argv[1],"console_core_capture")) {
             console_captured=0;
@@ -515,6 +562,13 @@ int main(int argc,char **argv) {
                                       "reserved", "ambient_invalid", "footer_crc", "name", "checksum", "highwater", "native", "handles",
                                       "unit_salt", "unit_type", "unit_pointer", "unit_array", "v1", "campaign", "campaign_v1", "campaign_v4", "campaign_v5", "names_roundtrip", "names_maximum", "names_crc", "names_missing", "names_salt"])
 def test_mcc_checkpoint_and_native_hooks(checkpoint_tool, case):
+    result = subprocess.run([str(checkpoint_tool), case], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr + f" ({case}: {result.returncode})"
+
+
+@pytest.mark.parametrize("case", ["nav_stock", "nav_mcc", "nav_core", "nav_full", "nav_negative",
+                                 "nav_overflow", "nav_refused", "nav_core_refused", "nav_invalid_mcc"])
+def test_nav_point_checkpoint_storage(checkpoint_tool, case):
     result = subprocess.run([str(checkpoint_tool), case], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr + f" ({case}: {result.returncode})"
 

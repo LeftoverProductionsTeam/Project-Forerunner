@@ -609,6 +609,17 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "game.ragdolls", "Off by default. Local presentation.");
 	server_json_object_end(&json);
 #if HALO_MCC
+#ifdef SPARK_PAIR_CHECK
+	server_json_object_begin(&json, "scripted_nav_points");
+	server_json_string(&json, "requires", SPARK_SCRIPTED_NAV_POINTS);
+	server_json_integer(&json, "per_viewer", 64);
+	server_json_integer(&json, "coop_replay_per_tick", 8);
+	server_json_string(&json, "scope", "Halo CE native HUD scripts. Team and unit markers share the viewer limit. MCC breadcrumbs and revival guidance are separate.");
+	server_json_string(&json, "activation", "activate_nav_point_flag/object or activate_team_nav_point_flag/object. Supply a HUD arrow name, viewer unit or team, valid cutscene flag or object, and vertical offset in world units.");
+	server_json_string(&json, "lifetime", "Starts empty. A repeated target updates its marker. Use the matching deactivate command to release it. Compile and reload the map. No live edit.");
+	server_json_string(&json, "authority", "Host scripts. Use matching builds for more than four. Check the local HUD and each late joiner's HUD after replay.");
+	server_json_object_end(&json);
+#endif
 	server_json_object_begin(&json, "campaign_skulls");
 	server_json_string(&json, "scope", "MCC campaign only for script globals. Configure game.mcc_skulls at start or set the boolean globals on the host. game.solo_skulls is local solo only.");
 	server_json_string(&json, "prefix", "debug_ice_cream_flavor_status_");

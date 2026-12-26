@@ -115,6 +115,7 @@ symbols in this file:
 #include "cache/texture_cache.h"
 #include "tag_files/tag_groups.h"
 #include "interface/hud.h"
+#include "crc.h"
 #include "interface/hud_definitions.h"
 #include "bitmaps/bitmap_color_conversion.h"
 #include "interface/hud_draw.h"
@@ -203,7 +204,7 @@ struct hud_nav_point_datum
 
 struct hud_nav_point_player_datum
 {
-	struct hud_nav_point_datum nav_points[MAXIMUM_NUMBER_OF_NAV_POINTS];
+	struct hud_nav_point_datum nav_points[HALO_PORT_MAXIMUM_NAV_POINTS];
 };
 
 struct hud_nav_object_datum
@@ -226,7 +227,97 @@ static void hud_update_nav_point_local_player(
 extern struct hud_globals_definition *hud_globals;
 #endif
 
-static struct hud_nav_point_player_datum *nav_point_data;
+#ifdef HALO_XBOX_CONSOLE
+static struct hud_nav_point_player_datum *nav_point_saved;
+#define nav_point_data nav_point_saved
+#else
+/* Keep the stock four slots per viewer in the original allocation. Moving
+later allocations would invalidate existing campaign checkpoints. Only the
+additional markers use the free prefix of the PC checkpoint's GPU arena. */
+struct hud_nav_point_legacy
+{
+	struct hud_nav_point_datum nav_points[MAXIMUM_NUMBER_OF_NAV_POINTS];
+};
+
+#define HUD_NAV_EXTENSION_SIGNATURE 0x3150564eUL
+struct hud_nav_point_extension
+{
+	unsigned long signature;
+	unsigned long bytes;
+	unsigned long checksum;
+	struct hud_nav_point_datum extra[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS][HALO_PORT_MAXIMUM_NAV_POINTS - MAXIMUM_NUMBER_OF_NAV_POINTS];
+};
+
+static struct hud_nav_point_legacy *nav_point_saved;
+static struct hud_nav_point_player_datum nav_point_data[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+
+static unsigned long hud_nav_points_checksum(struct hud_nav_point_extension const *extension)
+{
+	unsigned long checksum;
+	crc_new(&checksum);
+	crc_checksum_buffer(&checksum, extension->extra, sizeof(extension->extra));
+	return checksum;
+}
+
+boolean hud_nav_points_capture(void *storage, unsigned long available)
+{
+	struct hud_nav_point_extension *extension = storage;
+	short player;
+
+	if (!nav_point_saved)
+		return FALSE;
+	if (!extension || available < sizeof(*extension))
+	{
+		short i;
+		for (player = 0; player < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS; player++)
+			for (i = MAXIMUM_NUMBER_OF_NAV_POINTS; i < HALO_PORT_MAXIMUM_NAV_POINTS; i++)
+				if (nav_point_data[player].nav_points[i].type != NONE)
+				{
+					error(_error_silent, "checkpoint too small for active HUD nav points");
+					return FALSE;
+				}
+		extension = NULL;
+	}
+	for (player = 0; player < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS; player++)
+	{
+		struct hud_nav_point_datum *points = nav_point_data[player].nav_points;
+		csmemcpy(nav_point_saved[player].nav_points, points, sizeof(nav_point_saved[player]));
+		if (extension)
+			csmemcpy(extension->extra[player], points + MAXIMUM_NUMBER_OF_NAV_POINTS, sizeof(extension->extra[player]));
+	}
+	if (extension)
+	{
+		extension->signature = HUD_NAV_EXTENSION_SIGNATURE;
+		extension->bytes = sizeof(*extension);
+		extension->checksum = hud_nav_points_checksum(extension);
+	}
+	return TRUE;
+}
+
+void hud_nav_points_restore(void const *storage, unsigned long available)
+{
+	struct hud_nav_point_extension const *extension = storage;
+	short player;
+
+	csmemset(nav_point_data, NONE, sizeof(nav_point_data));
+	if (!nav_point_saved)
+		return;
+	if (!extension || available < sizeof(*extension) || extension->signature != HUD_NAV_EXTENSION_SIGNATURE)
+		extension = NULL;
+	else if (extension->bytes != sizeof(*extension) || extension->checksum != hud_nav_points_checksum(extension))
+	{
+		error(_error_silent, "ignoring damaged HUD nav point extension");
+		extension = NULL;
+	}
+	for (player = 0; player < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS; player++)
+	{
+		struct hud_nav_point_datum *points = nav_point_data[player].nav_points;
+		csmemcpy(points, nav_point_saved[player].nav_points, sizeof(nav_point_saved[player]));
+		if (extension)
+			csmemcpy(points + MAXIMUM_NUMBER_OF_NAV_POINTS, extension->extra[player], sizeof(extension->extra[player]));
+	}
+}
+#endif
 
 /* ---------- private code */
 
@@ -288,7 +379,7 @@ struct hud_nav_point_player_datum *get_nav_point_datum(
 	short local_player_index)
 {
 	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 95, local_player_index>=0&&local_player_index<MAXIMUM_NUMBER_OF_LOCAL_PLAYERS);
-	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 96, nav_point_data);
+	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 96, nav_point_saved);
 
 	return &nav_point_data[local_player_index];
 }
@@ -311,7 +402,7 @@ static void hud_activate_nav_point(
 			short empty_index = NONE;
 			short index;
 
-			for (index = 0; index<MAXIMUM_NUMBER_OF_NAV_POINTS; index++)
+			for (index = 0; index<HALO_PORT_MAXIMUM_NAV_POINTS; index++)
 			{
 				struct hud_nav_point_datum *nav_point = &datum->nav_points[index];
 
@@ -323,7 +414,9 @@ static void hud_activate_nav_point(
 					return;
 				}
 
-				if (nav_point->type==NONE)
+				/* Keep the stock 3..0 selection order before using extra slots.
+				Continue looking for an existing marker even after finding a hole. */
+				if (nav_point->type==NONE && (empty_index==NONE || index<MAXIMUM_NUMBER_OF_NAV_POINTS))
 					empty_index = index;
 			}
 
@@ -332,6 +425,7 @@ static void hud_activate_nav_point(
 				struct hud_nav_point_datum *nav_point = &datum->nav_points[empty_index];
 
 				nav_point->type = type;
+				nav_point->screen_type = NONE;
 				nav_point->reference_index = reference_index;
 				nav_point->nav_index = nav_index;
 				nav_point->z_offset = vertical_offset;
@@ -408,7 +502,7 @@ static void hud_deactivate_nav_point(
 			struct hud_nav_point_player_datum *datum = get_nav_point_datum(local_player_index);
 			short index;
 
-			for (index = 0; index<MAXIMUM_NUMBER_OF_NAV_POINTS; index++)
+			for (index = 0; index<HALO_PORT_MAXIMUM_NAV_POINTS; index++)
 			{
 				struct hud_nav_point_datum *nav_point = &datum->nav_points[index];
 
@@ -453,8 +547,8 @@ static void hud_deactivate_team_nav_point(
 void hud_initialize_nav_points(
 	void)
 {
-	nav_point_data = game_state_malloc("hud nav points", NULL, 0xC0);
-	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 106, nav_point_data);
+	nav_point_saved = game_state_malloc("hud nav points", NULL, sizeof(*nav_point_saved) * MAXIMUM_NUMBER_OF_LOCAL_PLAYERS);
+	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 106, nav_point_saved);
 
 	return;
 }
@@ -462,7 +556,10 @@ void hud_initialize_nav_points(
 void hud_initialize_nav_points_for_new_map(
 	void)
 {
-	csmemset(nav_point_data, NONE, 0xC0);
+	csmemset(nav_point_saved, NONE, sizeof(*nav_point_saved) * MAXIMUM_NUMBER_OF_LOCAL_PLAYERS);
+#ifndef HALO_XBOX_CONSOLE
+	csmemset(nav_point_data, NONE, sizeof(nav_point_data));
+#endif
 
 	return;
 }
@@ -919,6 +1016,27 @@ static void hud_render_medical_nav_points(short local_player_index)
 	}
 }
 
+/* Saved marker indices refer to the current scenario and HUD tags. */
+static boolean hud_nav_point_valid(struct hud_nav_point_datum const *point)
+{
+	if (point->type==NONE || point->reference_index==NONE || !hud_globals ||
+		point->nav_index<0 || point->nav_index>=hud_globals->waypoint.arrows.count)
+		return FALSE;
+	switch (point->type)
+	{
+	case _hud_nav_point_type_flag:
+		return point->reference_index>=0 && point->reference_index<global_scenario_get()->cutscene_flags.count;
+	case _hud_nav_point_type_object:
+		/* Object indices are salted handles, validated at lookup. */
+		return TRUE;
+	case _hud_nav_point_type_game_engine_flag:
+		return point->reference_index>=0 && point->reference_index<MAX(32, HALO_PORT_MAXIMUM_NETWORK_PLAYERS) &&
+			game_engine_get_goal_in_use((short)point->reference_index);
+	default:
+		return FALSE;
+	}
+}
+
 void hud_render_nav_points(
 	short local_player_index)
 {
@@ -931,14 +1049,12 @@ void hud_render_nav_points(
 		struct hud_nav_point_player_datum *datum = get_nav_point_datum(local_player_index);
 		short nav_point_index;
 
-		for (nav_point_index = 0; nav_point_index<MAXIMUM_NUMBER_OF_NAV_POINTS; nav_point_index++)
+		for (nav_point_index = 0; nav_point_index<HALO_PORT_MAXIMUM_NAV_POINTS; nav_point_index++)
 		{
 			struct hud_nav_point_datum *nav_point = &datum->nav_points[nav_point_index];
 			real_point3d position = { 0 };
 
-			if (nav_point->nav_index==NONE ||
-				nav_point->reference_index==NONE ||
-				nav_point->type==NONE)
+			if (!hud_nav_point_valid(nav_point))
 			{
 				nav_point->type = NONE;
 				continue;
@@ -1040,13 +1156,11 @@ static void hud_update_nav_point_local_player(
 		NONE :
 		player_get(local_player_get_player_index(local_player_index))->unit_index;
 
-	for (nav_point_index = 0; nav_point_index<MAXIMUM_NUMBER_OF_NAV_POINTS; nav_point_index++)
+	for (nav_point_index = 0; nav_point_index<HALO_PORT_MAXIMUM_NAV_POINTS; nav_point_index++)
 	{
 		struct hud_nav_point_datum *nav_point = &datum->nav_points[nav_point_index];
 
-		if (nav_point->nav_index==NONE ||
-			nav_point->reference_index==NONE ||
-			nav_point->type==NONE)
+		if (!hud_nav_point_valid(nav_point))
 		{
 			nav_point->type = NONE;
 			continue;

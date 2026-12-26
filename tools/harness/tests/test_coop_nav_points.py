@@ -35,7 +35,7 @@ def generated(fault=None):
                        'if (FALSE)')
     elif fault == 'cache':
         cache = mutated(cache,
-            '(HALO_PORT_MAXIMUM_NETWORK_PLAYERS + NUMBER_OF_SOLO_CAMPAIGN_TEAMS) * MAXIMUM_NUMBER_OF_NAV_POINTS', '16')
+            '(HALO_PORT_MAXIMUM_NETWORK_PLAYERS + NUMBER_OF_SOLO_CAMPAIGN_TEAMS) * HALO_PORT_MAXIMUM_NAV_POINTS', '16')
     elif fault == 'retry':
         code = mutated(code, 'if (result == FALSE)\n\t\t\tbreak;',
                        'if (result == FALSE)\n\t\t\t(void)0;')
@@ -56,8 +56,9 @@ def generated(fault=None):
         code = mutated(code, 'if (!flag && activate && !object_try_and_get_and_verify_type(marker, _object_mask_all))',
                        'if (!flag && !object_try_and_get_and_verify_type(marker, _object_mask_all))')
     return (
-        ('types.inc', '#define MAXIMUM_NUMBER_OF_NAV_POINTS %d\n#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS %d\n#define MAXIMUM_QUEUED_EVENTS %d\n' % (
+        ('types.inc', '#define MAXIMUM_NUMBER_OF_NAV_POINTS %d\n#define HALO_PORT_MAXIMUM_NAV_POINTS %d\n#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS %d\n#define MAXIMUM_QUEUED_EVENTS %d\n' % (
             constant(read('source/interface/hud.h'), 'MAXIMUM_NUMBER_OF_NAV_POINTS'),
+            constant(read('source/interface/hud.h'), 'HALO_PORT_MAXIMUM_NAV_POINTS'),
             constant(port_limits(), 'HALO_PORT_MAXIMUM_NETWORK_PLAYERS'), constant(port, 'MAXIMUM_QUEUED_EVENTS')) +
          enum_with(read('source/game/game.h'), 'NUMBER_OF_SOLO_CAMPAIGN_TEAMS,') + '\n' + cache + '\n' +
          enum_with(native, '_hud_nav_point_type_flag') + '\n' +
@@ -73,7 +74,7 @@ def generated(fault=None):
 @pytest.mark.parametrize('case', ['host', 'client', 'switch', 'respawn', 'unit', 'regional-object',
                                  'deactivate', 'stale', 'deleted', 'unchanged', 'capacity', 'legacy', 'restore',
                                  'queue-reconnect', 'queue-coop', 'queue-regional', 'queue-replace', 'queue-revert',
-                                 'squads-host', 'squads-client', 'replay', 'congested', 'shrinking', 'removed'])
+                                 'squads-host', 'squads-client', 'script-batch', 'replay', 'congested', 'shrinking', 'removed'])
 def test_coop_nav_points(case):
     status, output = run(build('coop_nav_points', generated()), case)
     assert status == 0, output

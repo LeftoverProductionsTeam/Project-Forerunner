@@ -1438,8 +1438,9 @@ and offset as the note was given), resent by host_send_hud_state */
 enum
 {
 	/* Native unit markers can address every player separately; team markers
-	also remain available to players who select that team later. */
-	MAXIMUM_NAV_POINTS = (HALO_PORT_MAXIMUM_NETWORK_PLAYERS + NUMBER_OF_SOLO_CAMPAIGN_TEAMS) * MAXIMUM_NUMBER_OF_NAV_POINTS,
+	also remain available to players who select that team later. With
+	128 players and ten teams, all 8,832 entries fit the short replay cursor. */
+	MAXIMUM_NAV_POINTS = (HALO_PORT_MAXIMUM_NETWORK_PLAYERS + NUMBER_OF_SOLO_CAMPAIGN_TEAMS) * HALO_PORT_MAXIMUM_NAV_POINTS,
 	/* Leave room in the shared event queue for script actions and their retries. */
 	NAV_POINT_REFRESHES_PER_TICK = 8,
 };

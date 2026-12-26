@@ -10,11 +10,17 @@ header included in hcex build.
 
 /* ---------- constants */
 
-/* port: share the unchanged per-viewer budget with co-op marker replay. */
+/* Keep the original four in the native checkpoint layout. OpenCE
+e60755ee2c (bnunu) allows 64 authored markers per viewer in total. */
 enum
 {
 	MAXIMUM_NUMBER_OF_NAV_POINTS = 4
 };
+#ifndef HALO_XBOX_CONSOLE
+#define HALO_PORT_MAXIMUM_NAV_POINTS 64
+#else
+#define HALO_PORT_MAXIMUM_NAV_POINTS MAXIMUM_NUMBER_OF_NAV_POINTS
+#endif
 
 /* ---------- macros */
 

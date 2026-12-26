@@ -145,6 +145,12 @@ void object_bounds_cache_invalidate(void);
 extern struct data_array *hs_global_data;
 extern short const hs_external_global_count;
 
+#ifndef HALO_XBOX_CONSOLE
+/* port: hud_nav_points.c owns the extension's format and legacy slots. */
+boolean hud_nav_points_capture(void *storage, unsigned long available);
+void hud_nav_points_restore(void const *storage, unsigned long available);
+#endif
+
 /* port: riding taken from the settings after every load (bipeds.c) */
 void bipeds_riding_latch(void);
 
@@ -380,6 +386,32 @@ void game_state_dispose_from_old_map(
 	return;
 }
 
+#ifndef HALO_XBOX_CONSOLE
+/* The PC checkpoint includes the GPU arena. Its allocations grow down from
+the end (game_state_gpu_malloc). Only its unused prefix can hold extra HUD
+markers: leave both the allocation checksum and MCC's CPU tail unchanged. */
+static void *game_state_nav_point_storage(
+	unsigned long *available)
+{
+	long allocated = game_state_globals.gpu_allocation_size;
+
+	*available = 0;
+	if (!game_state_globals.base_address || allocated < 0 || allocated >= GAME_STATE_GPU_SIZE)
+		return NULL;
+	*available = GAME_STATE_GPU_SIZE - allocated;
+	return (byte *)game_state_globals.base_address + GAME_STATE_CPU_SIZE;
+}
+
+static boolean game_state_capture_nav_points(
+	void)
+{
+	unsigned long available;
+	void *storage = game_state_nav_point_storage(&available);
+
+	return hud_nav_points_capture(storage, available);
+}
+#endif
+
 void game_state_save(
 	void)
 {
@@ -389,6 +421,9 @@ void game_state_save(
 	state that cannot be taken is not saved: the previous checkpoint, if
 	there is one, stays the one a revert goes back to */
 	if (!hs_console_state_capture() ||
+#ifndef HALO_XBOX_CONSOLE
+		!game_state_capture_nav_points() ||
+#endif
 		(mcc_cache_tags_loaded() && !mcc_checkpoint_capture(game_state_globals.base_address,
 		GAME_STATE_SIZE, game_state_globals.cpu_allocation_size, GAME_STATE_CPU_SIZE)))
 	{
@@ -516,7 +551,7 @@ void game_state_save_core(
 {
 #ifndef HALO_XBOX_CONSOLE
 	/* port: cores share the checkpoint's console syntax ownership. */
-	if (!hs_console_state_capture())
+	if (!hs_console_state_capture() || !game_state_capture_nav_points())
 		return;
 	if (mcc_cache_tags_loaded() && !mcc_checkpoint_capture(game_state_globals.base_address,
 		GAME_STATE_SIZE, game_state_globals.cpu_allocation_size, GAME_STATE_CPU_SIZE))
@@ -1043,6 +1078,15 @@ boolean game_state_image_accept(
 	if (mcc_cache_tags_loaded() && !mcc_checkpoint_restore(game_state_globals.base_address, size,
 		game_state_globals.cpu_allocation_size, GAME_STATE_CPU_SIZE))
 		return FALSE;
+#ifndef HALO_XBOX_CONSOLE
+	/* Restore before roster recovery or the persistent load's auto-save. */
+	{
+		unsigned long available;
+		void *storage = game_state_nav_point_storage(&available);
+
+		hud_nav_points_restore(storage, available);
+	}
+#endif
 	error(_error_silent, "the saved game is taken");
 
 	return TRUE;

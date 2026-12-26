@@ -46,6 +46,7 @@ static boolean debug_game_save;
 static struct {boolean saved_game_valid;void *base_address;unsigned long cpu_allocation_size;} game_state_globals;
 static void game_state_call_before_save_procs(void){}
 static boolean hs_console_state_capture(void){return TRUE;}
+static boolean game_state_capture_nav_points(void){return TRUE;}
 static int mcc_cache_tags_loaded(void){return FALSE;}
 static int mcc_checkpoint_capture(void *image,unsigned long bytes,unsigned long used,unsigned long capacity){return TRUE;}
 static void main_stop_time(void){}
