@@ -664,8 +664,15 @@ const char *platform_data_root(void);
 
 /* the Steam folders to look in, then the libraries those name: library paths, each once */
 static char own_library[STEAM_WORKSHOP_PATH_SIZE];
-/* MCC's shared files were asked for, and not found */
-static int shared_missing;
+/* Keep separate requests for campaign and CE multiplayer. A Steam
+manifest can belong to another MCC title with no Halo CE data at all. */
+static const struct { const char *relative, *installed, *resource; } shared_banks[] = {
+	{ "_shared/singleplayer", "halo1/maps", "bitmaps.map" },
+	{ "_shared/singleplayer", "halo1/maps", "sounds.map" },
+	{ "_shared/multiplayer", "halo1/maps/custom_edition", "bitmaps.map" },
+	{ "_shared/multiplayer", "halo1/maps/custom_edition", "sounds.map" }
+};
+static _Atomic unsigned shared_missing;
 
 void steam_workshop_set_own_library(const char *path)
 {
@@ -958,14 +965,59 @@ static int mcc_install_folder(const char *library, char *out, unsigned size)
 	}
 }
 
+/* Probe only the requested banks, reading each library manifest at most
+once. A single-bit lookup also returns the path of its first match. */
+static unsigned installed_banks(unsigned wanted, char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int count, char *out)
+{
+	int library;
+	unsigned bank, found = 0;
+	for (library = 0; library < count && wanted != found; library++)
+	{
+		char install[STEAM_WORKSHOP_PATH_SIZE], package[STEAM_WORKSHOP_PATH_SIZE];
+		if (!mcc_install_folder(paths[library], install, sizeof(install)))
+			continue;
+		for (bank = 0; bank < sizeof(shared_banks) / sizeof(shared_banks[0]); bank++)
+		{
+			unsigned bit = 1u << bank;
+			if ((wanted & bit) && !(found & bit) &&
+				resolve(install, shared_banks[bank].installed, package, sizeof(package)) &&
+				resolve(package, shared_banks[bank].resource, out, STEAM_WORKSHOP_PATH_SIZE) && is_file(out))
+				found |= bit;
+		}
+	}
+	return found;
+}
+
+int steam_workshop_recheck_shared(const char *data_root, char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int count)
+{
+	unsigned bank, pending = shared_missing, ready = 0;
+	char found[STEAM_WORKSHOP_PATH_SIZE];
+
+	if (!pending || !data_root || !discovery_enabled())
+		return 0;
+	for (bank = 0; bank < sizeof(shared_banks) / sizeof(shared_banks[0]); bank++)
+	{
+		unsigned bit = 1u << bank;
+		if ((pending & bit) && local_mcc(data_root, shared_banks[bank].relative, shared_banks[bank].resource, found, sizeof(found)))
+		{
+			pending &= ~bit; /* An explicit local entry always wins. */
+			if (is_file(found))
+				ready |= bit;
+		}
+	}
+	ready |= installed_banks(pending, paths, count, found);
+	if (ready)
+		shared_missing &= ~ready;
+	return ready != 0;
+}
+
 int steam_workshop_resource_path(const char *request, const char *data_root, char *path, unsigned long size)
 {
 	char relative[128], local[160], package[STEAM_WORKSHOP_PATH_SIZE];
 	char found[STEAM_WORKSHOP_PATH_SIZE], resource[64], *separator;
 	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];
-	const char *installed;
 	unsigned index;
-	int count, library, result = 0;
+	int count, result;
 
 	if (!discovery_enabled() || strlen(request) >= sizeof(relative) ||
 		strlen(data_root) >= STEAM_WORKSHOP_PATH_SIZE)
@@ -996,36 +1048,26 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 		snprintf(local, sizeof(local), "halo1/maps/%s", resource);
 		return resolve(package, local, path, size);
 	}
-	if (!strcmp(relative, "_shared/singleplayer"))
-		installed = "halo1/maps";
-	else if (!strcmp(relative, "_shared/multiplayer"))
-		installed = "halo1/maps/custom_edition";
-	else
+	for (index = 0; index < sizeof(shared_banks) / sizeof(shared_banks[0]); index++)
+		if (!strcmp(relative, shared_banks[index].relative) && !strcmp(resource, shared_banks[index].resource))
+			break;
+	if (index == sizeof(shared_banks) / sizeof(shared_banks[0]))
 		return 0;
 	if (local_mcc(data_root, relative, resource, found, sizeof(found)))
 		return 0;
-	/* The same ordered Steam libraries as map discovery. An explicit local
-	 * shared file wins; no other Workshop item's resources are searched. */
+	/* Explicit local files retain precedence. Search only installed MCC,
+	never a different Workshop item's resources. */
 	paths = malloc(sizeof(*paths) * 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
 	if (!paths) return 0;
 	count = libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
-	for (library = 0; library < count; library++)
-	{
-		char install[STEAM_WORKSHOP_PATH_SIZE];
-
-		if (mcc_install_folder(paths[library], install, sizeof(install)) &&
-			resolve(install, installed, package, sizeof(package)) &&
-			resolve(package, resource, path, size))
-		{
-			result = 1;
-			break;
-		}
-	}
+	result = installed_banks(1u << index, paths, count, found) != 0;
 	free(paths);
-	/* (an item that needs MCC's own shared files, and they aren't here) */
 	if (!result)
-		shared_missing = 1;
-	return result;
+		shared_missing |= 1u << index;
+	if (!result || strlen(found) >= size)
+		return 0;
+	strcpy(path, found);
+	return 1;
 }
 
 /* ChupathingyCE 0b53ca82180a, GPL-3.0-or-later. Project Ark reads
@@ -1056,7 +1098,7 @@ int steam_workshop_mcc_folder(const char *relative, char *path, unsigned long si
 
 int steam_workshop_shared_missing(void)
 {
-	return shared_missing;
+	return shared_missing != 0;
 }
 
 int steam_workshop_item_title(const char *item_id, char *title, unsigned long size)

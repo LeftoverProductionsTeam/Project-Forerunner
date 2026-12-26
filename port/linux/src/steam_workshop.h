@@ -113,9 +113,10 @@ int steam_workshop_package_folder(const char *item_id, char *folder, unsigned lo
 /* Resolve an MCC-relative package/shared resource in place; zero keeps the existing path.
  * Explicit data-root packages/files and beside-level resources retain precedence. */
 int steam_workshop_resource_path(const char *request, const char *data_root, char *path, unsigned long size);
-/* whether a map has needed MCC's own shared files (halo1/maps) and they
-weren't found this run: the Workshop tab then offers them */
+/* Only banks requested by a map and missing from the active data roots.
+On the existing library refresh, report newly available files once. */
 int steam_workshop_shared_missing(void);
+int steam_workshop_recheck_shared(const char *data_root, char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int count);
 /* a map of an item (map "": the whole item) that can't be listed: reason is a word or two for the item's
 Workshop page ("Map missing"), detail the log's own words, file names and all. Logged once a scan and kept
 (the scan's own, and mcc_maps.c's for a map file it can't use) */

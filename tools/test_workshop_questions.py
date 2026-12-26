@@ -119,6 +119,144 @@ def test_list_failure_has_one_retry():
     assert '"RETRY"' not in heading
 
 
+def test_files_action_tracks_shared_ce_resources(tmp_path):
+    """An MCC manifest survives installing CE. Only the shared-file result changes."""
+    from test_hud_button_style import run_c
+
+    headers = (ROOT / 'port/linux/src').as_posix()
+    functions = '\n'.join(body(BROWSER, signature) for signature in (
+        'static void libraries_look(', 'static void setup_rows_remove(', 'static void setup_row(',
+        'static int installed_any(',
+        'static void setup_rows_update(', 'const char *workshop_browser_setup_button(',
+        'int workshop_browser_setup_press('))
+    run_c(tmp_path, f'''#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include "{headers}/workshop_browser.h"
+#include "{headers}/steam_client_bridge.h"
+''' + r'''
+/* Compile the Windows policy even on non-Windows test hosts. */
+#ifndef _WIN32
+#define _WIN32 1
+#endif
+#undef __APPLE__
+#define MAXIMUM_LIBRARIES 1
+#define STEAM_WORKSHOP_PATH_SIZE 512
+#define LIBRARIES_INTERVAL 15000
+#define APP_MANIFEST "appmanifest"
+#define MCC_HALO1_FOLDER "halo1"
+static struct {
+    int library_count, libraries_looked;
+    unsigned long libraries_time;
+    char libraries[MAXIMUM_LIBRARIES][STEAM_WORKSHOP_PATH_SIZE];
+    int count, mcc_count, client_mcc_count, install_pending;
+    struct workshop_browser_item items[5];
+} workshop;
+enum { CLIENT, STEAMCMD, BUILTIN };
+static int backend, missing, state, steam_opens, bridge_opens;
+static int arrived, rescans;
+static unsigned long now;
+static unsigned long system_milliseconds(void) { return now; }
+static const char *platform_data_root(void) { return "data"; }
+static int steam_workshop_libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum) {
+    assert(maximum == 1); strcpy(paths[0], "library");
+    return 1;
+}
+static int steam_workshop_recheck_shared(const char *root, char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int count) {
+    assert(count == 1 && !strcmp(root, "data") && !strcmp(paths[0], "library"));
+    if (!missing || !arrived) return 0;
+    missing = 0;
+    return 1;
+}
+static void mcc_maps_rescan(void) { ++rescans; }
+#define join(out, size, base, name) (snprintf(out, size, "%s/%s", base, name) > 0)
+#define is_file(path) (!strcmp(path, "library/appmanifest"))
+#define is_directory(path) (!strcmp(path, "library/halo1"))
+
+#define MCC_STORE "store"
+#define STEAMCMD_PAGE "steamcmd"
+static void platform_open_url(const char *url) {
+    assert(!strcmp(url, "steam://nav/games/details/976730"));
+    ++steam_opens;
+}
+static int config_write_boolean(const char *key, int value) { (void)key; (void)value; abort(); }
+int steam_bridge_sign_in(void) { abort(); }
+int steam_bridge_enabled(void) { return 1; }
+void steam_bridge_open(int use_steamcmd) { assert(use_steamcmd); ++bridge_opens; }
+static int setup_steamcmd(void) { return backend != CLIENT; }
+static int setup_forced(int row, int step) { return step; }
+static int link_offered(void) { return backend == BUILTIN; }
+static int steam_workshop_shared_missing(void) { return missing; }
+int steam_bridge_backend(void) { return setup_steamcmd() ? STEAM_BRIDGE_BACKEND_STEAMCMD : STEAM_BRIDGE_BACKEND_CLIENT; }
+int steam_bridge_mcc_state(void) { return state; }
+int steam_bridge_steam_present(void) { return 1; }
+int steam_bridge_offline(void) { return 0; }
+int steamcmd_signed_in(void) { return 1; }
+const struct workshop_browser_item *workshop_browser_item(int index)
+{
+    assert(index >= 0 && index < workshop.count);
+    return &workshop.items[index];
+}
+''' + functions + r'''
+static void poll_files(int step, const char *button)
+{
+    int i, found = 0;
+    setup_rows_update();
+    assert(workshop.count >= 1 && !strcmp(workshop.items[workshop.count - 1].id, "123"));
+    for (i = 0; i < workshop.count; ++i) {
+        if (workshop.items[i].setup == WORKSHOP_SETUP_MCC)
+            assert(workshop.items[i].step == WORKSHOP_STEP_READY);
+        if (workshop.items[i].setup == WORKSHOP_SETUP_FILES) {
+            const char *action = workshop_browser_setup_button(i);
+            assert(workshop.items[i].step == step);
+            assert(button ? action && !strcmp(button, action) : !action);
+            steam_opens = bridge_opens = 0;
+            assert(workshop_browser_setup_press(i) == !!button);
+            assert(steam_opens == (button && backend != STEAMCMD));
+            assert(bridge_opens == (button && backend == STEAMCMD));
+            assert(workshop.install_pending == bridge_opens);
+            workshop.install_pending = 0;
+            ++found;
+        }
+    }
+    assert(found == (step >= 0));
+    if (backend == BUILTIN) assert(workshop.count == 1 + found);
+    if (step < 0) assert(workshop.count == 1);
+}
+int main(void)
+{
+    workshop.count = 1;
+    strcpy(workshop.items[0].id, "123");
+    workshop.items[0].state = WORKSHOP_ITEM_NOT_INSTALLED;
+    for (backend = CLIENT; backend <= BUILTIN; ++backend) {
+        state = STEAM_BRIDGE_ITEM_NONE;
+        missing = 1; arrived = rescans = 0;
+        libraries_look(1);
+        assert(workshop.mcc_count == 1 && !rescans);
+        poll_files(WORKSHOP_STEP_TO_DO, backend == STEAMCMD ? "GET" : "OPEN STEAM");
+        if (backend == STEAMCMD) {
+            state = STEAM_BRIDGE_ITEM_QUEUED;
+            poll_files(WORKSHOP_STEP_WORKING, NULL);
+            state = STEAM_BRIDGE_ITEM_DOWNLOADING;
+            poll_files(WORKSHOP_STEP_WORKING, NULL);
+        }
+        state = STEAM_BRIDGE_ITEM_INSTALLED;
+        arrived = 1;
+        libraries_look(0);
+        assert(missing && !rescans);
+        now += LIBRARIES_INTERVAL;
+        libraries_look(0);
+        assert(!missing && rescans == 1 && workshop.mcc_count == 1);
+        poll_files(-1, NULL);
+        libraries_look(1);
+        assert(rescans == 1);
+    }
+    return 0;
+}
+''')
+
+
 def test_download_controls_and_confirmations(tmp_path):
     """Drive the real Guide actions against two fake items, without Steam or the game."""
     from test_hud_button_style import run_c

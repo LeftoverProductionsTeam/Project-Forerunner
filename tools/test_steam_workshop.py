@@ -139,6 +139,39 @@ int main(int argc, char **argv)
 		for (index = size; index < sizeof(path); index++) if (path[index] != 'Z') guard = 0;
 		printf("result=%d\nguard=%d\n", result, guard);
 	}
+	else if (argc >= 3 && !strcmp(argv[1], "shared-recheck"))
+	{
+		/* Keep the production miss tracker alive across installs and button presses. */
+		static char paths[2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES][STEAM_WORKSHOP_PATH_SIZE];
+		const char *root = getenv("TEST_DATA_ROOT");
+		int count = steam_workshop_libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+		for (index = 2; index < argc; index++)
+		{
+			char path[STEAM_WORKSHOP_PATH_SIZE];
+			int result;
+			if (!strcmp(argv[index], "check"))
+			{
+				result = steam_workshop_recheck_shared(root, paths, count);
+				printf("check=%d:%d\n", result, steam_workshop_shared_missing());
+			}
+			else if (!strncmp(argv[index], "install:", 8))
+			{
+				const char *target = argv[index] + 8;
+				length = snprintf(path, sizeof(path), "%s.pending", target);
+				if (length < 0 || length >= (int)sizeof(path) || rename(path, target)) return 3;
+			}
+			else if (!strncmp(argv[index], "translate:", 10))
+			{
+				platform_translate_path(argv[index] + 10, path, sizeof(path));
+				printf("path=%s\n", path);
+			}
+			else
+			{
+				result = steam_workshop_resource_path(argv[index], root, path, sizeof(path));
+				printf("request=%d:%d\n", result, steam_workshop_shared_missing());
+			}
+		}
+	}
 	else if (argc == 3 && !strcmp(argv[1], "translate"))
 	{
 		char path[1024];
@@ -199,6 +232,22 @@ static LSTATUS WINAPI test_registry(HKEY key, LPCSTR subkey, LPCSTR value, DWORD
     return ERROR_SUCCESS;
 }
 #define RegGetValueA test_registry
+#define steam_workshop_windows_roots mock_registry_roots
+'''
+
+
+WINDOWS_ROOTS = r'''
+#undef steam_workshop_windows_roots
+int steam_workshop_windows_roots(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
+{
+    /* These missing-resource cases must not fill a miss from Program Files.
+       Duplicate the fixture root in every automatic slot. Production dedupes it. */
+    const char *only = getenv("TEST_ONLY_STEAM");
+    if (!only) return mock_registry_roots(paths, maximum);
+    if (strlen(only) >= STEAM_WORKSHOP_PATH_SIZE) abort();
+    for (int index = 0; index < maximum; index++) strcpy(paths[index], only);
+    return maximum;
+}
 '''
 
 
@@ -243,7 +292,7 @@ static char save_drive_folder[32];
         # Mock only the registry API: production discovery and filesystem code
         # still run, without scanning the developer's installed Steam packages.
         wrapper = work / "registry.c"
-        wrapper.write_text(WINDOWS_REGISTRY + '\n#include "%s"\n' % registry.as_posix())
+        wrapper.write_text(WINDOWS_REGISTRY + '\n#include "%s"\n' % registry.as_posix() + WINDOWS_ROOTS)
         registry = wrapper
     files = ROOT / "port/windows/src/win32_files.c" if windows else SRC / "posix_files.c"
     result = subprocess.run([compiler, *flags, "-D_GNU_SOURCE", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(SRC), str(work / "driver.c"),
@@ -823,6 +872,73 @@ def test_resource_discovery_does_not_truncate_host_paths(tool, tmp_path, size):
     (resources / "bitmaps.map").write_bytes(b"authored")
     fields, _ = run(tool, "resource", "111/bitmaps.map", str(size), setting=str(tmp_path), data_root=tmp_path)
     assert fields == {"result": "0", "guard": "1"}
+
+
+def shared_recheck_library(tmp_path):
+    """A synthetic second Steam library with MCC installed but only the Halo 3 banks."""
+    steam, library, data = (tmp_path / name for name in ("Steam", "Second Library", "data"))
+    (steam / "steamapps").mkdir(parents=True)
+    data.mkdir()
+    (steam / "steamapps/libraryfolders.vdf").write_text(
+        '"libraryfolders" { "0" { "path" "%s" } }' % library.as_posix())
+    install = library / "steamapps/common/Halo-MCC"
+    h3 = install / "halo3/maps"
+    h3.mkdir(parents=True)
+    (library / "steamapps/appmanifest_976730.acf").write_text(
+        '"AppState" { "appid" "976730" "installdir" "Halo-MCC" }')
+    for name in ("bitmaps.map", "sounds.map"):
+        (h3 / name).write_bytes(b"Halo 3 only")
+    args = dict(setting=str(steam), data_root=data, home=tmp_path / "home",
+                hints={"TEST_ONLY_STEAM": str(steam)})
+    return install, data, args
+
+
+@pytest.mark.parametrize("group,resource", [
+    ("singleplayer", "bitmaps.map"), ("singleplayer", "sounds.map"),
+    ("multiplayer", "bitmaps.map"), ("multiplayer", "sounds.map"),
+])
+def test_shared_recheck_requires_exact_requested_bank(tool, tmp_path, group, resource):
+    install, _, args = shared_recheck_library(tmp_path)
+    subfolder, other = ("", "custom_edition") if group == "singleplayer" else ("custom_edition", "")
+    staged = install / "halo1.pending/maps"
+    (staged / "custom_edition").mkdir(parents=True)
+    (staged / other / resource).write_bytes(b"right name, wrong game type")
+    wrong = "sounds.map" if resource == "bitmaps.map" else "bitmaps.map"
+    (staged / subfolder / wrong).write_bytes(b"wrong bank")
+    (staged / subfolder / (resource + ".pending")).write_bytes(b"now installed")
+    bank = install / "halo1/maps" / subfolder / resource
+    request = f"_shared/{group}/{resource}"
+    _, rows = run(tool, "shared-recheck", "check", request, "check",
+                  f"install:{install / 'halo1'}", "check", f"install:{bank}", "check", "check",
+                  request, f"translate:mcc_maps/{request}", **args)
+    # Each pair is (operation result, any outstanding request).
+    assert rows["request"] == ["0:1", "1:0"]
+    assert rows["check"] == ["0:0", "0:1", "0:1", "1:0", "0:0"]
+    assert Path(rows["path"][0]) == bank
+
+
+def test_shared_recheck_partial_recovery_and_local_precedence(tool, tmp_path):
+    install, data, args = shared_recheck_library(tmp_path)
+    banks = install / "halo1/maps"
+    (banks / "custom_edition").mkdir(parents=True)
+    requested = ("_shared/singleplayer/bitmaps.map", "_shared/singleplayer/sounds.map",
+                 "_shared/multiplayer/bitmaps.map", "_shared/multiplayer/sounds.map")
+    local = data / "mcc_maps" / requested[0]
+    local.parent.mkdir(parents=True)
+    added = (local, banks / "sounds.map", banks / "custom_edition/bitmaps.map",
+             banks / "custom_edition/sounds.map")
+    for bank in (*added, banks / "bitmaps.map"):
+        bank.with_name(bank.name + ".pending").write_bytes(b"new bank")
+    steps = []
+    for bank in added:
+        steps.extend((f"install:{bank}", "check", "check"))
+    # A Steam copy appearing later cannot displace a local override or reannounce it.
+    _, rows = run(tool, "shared-recheck", *requested, requested[0], "check", *steps,
+                  f"install:{banks / 'bitmaps.map'}", "check",
+                  *(f"translate:mcc_maps/{request}" for request in requested), **args)
+    assert rows["request"] == ["0:1"] * 5
+    assert rows["check"] == ["0:1"] + ["1:1", "0:1"] * 3 + ["1:0", "0:0", "0:0"]
+    assert tuple(map(Path, rows["path"])) == added
 
 
 def test_shared_discovery_checks_other_steam_libraries_and_types_independently(tool, tmp_path):

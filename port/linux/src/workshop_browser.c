@@ -216,6 +216,11 @@ static void libraries_look(int force)
 	if (!found)
 		return;
 	count = steam_workshop_libraries(found, MAXIMUM_LIBRARIES);
+	/* Reuse the ordered paths before the MCC-first partition consumes
+	them. A bank can arrive in an existing library with no count change.
+	Invalidate the menu once without announcing an unrelated subscription. */
+	if (steam_workshop_recheck_shared(platform_data_root(), found, count))
+		mcc_maps_rescan();
 	workshop.library_count = 0;
 	workshop.client_mcc_count = 0;
 	workshop.mcc_count = 0;
@@ -560,16 +565,25 @@ static void setup_rows_update(void)
 	struct workshop_browser_item rows[4];
 	int count = 0, ready = 1, index, steamcmd = setup_steamcmd();
 	int mcc_state = steam_bridge_mcc_state();
-	int files = workshop.mcc_count > 0, steam;
+	/* ChupathingyCE 65d745f757 (Milenko), adapted to CE bank
+	resolution. An MCC manifest alone can belong to another title. */
+	int missing = steam_workshop_shared_missing();
+	int files = workshop.mcc_count > 0 && !missing, steam;
+	const char *files_help = "A shared Halo CE file was not found.\nIn Steam, open MCC > Properties > DLC.\n"
+		"Check Halo: Combat Evolved Anniversary.";
 
 	setup_rows_remove();
 	if (steamcmd && link_offered())
 	{
-		/* (the built-in download: no setup rows in the list; Steam's link,
-		what blocks GET, is the link row's, and lives in SETTINGS) */
-		(void)files;
-		(void)mcc_state;
+		/* The built-in downloader covers Workshop items. Base files
+		come from the game's DLC in the Windows Steam client. */
+#if defined(_WIN32)
+		if (!missing)
+			return;
+		setup_row(&rows[count++], WORKSHOP_SETUP_FILES, WORKSHOP_STEP_TO_DO, "Halo CE files", files_help);
+#else
 		return;
+#endif
 	}
 	else if (steamcmd)
 	{
@@ -587,15 +601,15 @@ static void setup_rows_update(void)
 			"Press SIGN IN.\nType your Steam name, password and code in the window.\nCome back here.\n"
 			"The game never sees your password.");
 		/* (owning MCC: shown by its files, or by an item steamcmd could fetch for it) */
-		setup_row(&rows[count++], WORKSHOP_SETUP_MCC, files || installed_any() ? WORKSHOP_STEP_READY :
+		setup_row(&rows[count++], WORKSHOP_SETUP_MCC, workshop.mcc_count || installed_any() ? WORKSHOP_STEP_READY :
 			WORKSHOP_STEP_TO_DO, "MCC", "Own Halo: The Master Chief Collection on Steam.");
 		/* (MCC's shared Halo CE files: most items carry their own; only when one needed them) */
-		if (steam_workshop_shared_missing() || mcc_state == STEAM_BRIDGE_ITEM_DOWNLOADING ||
+		if (missing || mcc_state == STEAM_BRIDGE_ITEM_DOWNLOADING ||
 			mcc_state == STEAM_BRIDGE_ITEM_QUEUED || workshop.install_pending || setup_forced(WORKSHOP_SETUP_FILES, -1) >= 0)
 		{
-			setup_row(&rows[count++], WORKSHOP_SETUP_FILES, files && mcc_state != STEAM_BRIDGE_ITEM_DOWNLOADING ?
-				WORKSHOP_STEP_READY : mcc_state == STEAM_BRIDGE_ITEM_DOWNLOADING || mcc_state == STEAM_BRIDGE_ITEM_QUEUED ||
-				workshop.install_pending ? WORKSHOP_STEP_WORKING : !steam ? WORKSHOP_STEP_NOT_AVAILABLE :
+			setup_row(&rows[count++], WORKSHOP_SETUP_FILES,
+				mcc_state == STEAM_BRIDGE_ITEM_DOWNLOADING || mcc_state == STEAM_BRIDGE_ITEM_QUEUED ||
+				workshop.install_pending ? WORKSHOP_STEP_WORKING : files ? WORKSHOP_STEP_READY : !steam ? WORKSHOP_STEP_NOT_AVAILABLE :
 				WORKSHOP_STEP_TO_DO, "Halo CE files", "A map needs MCC's Halo CE files.\nPress GET. About 4.3 GB.");
 		}
 	}
@@ -607,10 +621,9 @@ static void setup_rows_update(void)
 			"Open Steam and sign in.\nCome back here." : "Install Steam and sign in.\nCome back here.");
 		setup_row(&rows[count++], WORKSHOP_SETUP_MCC, workshop.client_mcc_count ? WORKSHOP_STEP_READY :
 			WORKSHOP_STEP_TO_DO, "MCC", "Get Halo: The Master Chief Collection on Steam.");
-		if (steam_workshop_shared_missing() || setup_forced(WORKSHOP_SETUP_FILES, -1) >= 0)
+		if (missing || setup_forced(WORKSHOP_SETUP_FILES, -1) >= 0)
 			setup_row(&rows[count++], WORKSHOP_SETUP_FILES, files ? WORKSHOP_STEP_READY : WORKSHOP_STEP_TO_DO,
-				"Halo CE files", "A map needs MCC's Halo CE files.\nIn Steam: MCC > Properties > DLC.\n"
-				"Tick Halo: Combat Evolved Anniversary.");
+				"Halo CE files", files_help);
 	}
 	for (index = 0; index < count; index++)
 		ready &= rows[index].step == WORKSHOP_STEP_READY;
@@ -641,7 +654,7 @@ const char *workshop_browser_setup_button(int index)
 #endif
 	case WORKSHOP_SETUP_SIGN_IN: return item->step == WORKSHOP_STEP_TO_DO ? "SIGN IN" : NULL;
 	case WORKSHOP_SETUP_MCC: return "STORE";
-	default: return setup_steamcmd() ? (item->step == WORKSHOP_STEP_TO_DO ? "GET" : NULL) : "OPEN STEAM";
+	default: return setup_steamcmd() && !link_offered() ? (item->step == WORKSHOP_STEP_TO_DO ? "GET" : NULL) : "OPEN STEAM";
 	}
 }
 
@@ -669,7 +682,7 @@ int workshop_browser_setup_press(int index)
 		platform_open_url(MCC_STORE);
 		return 1;
 	default:
-		if (!setup_steamcmd())
+		if (!setup_steamcmd() || link_offered())
 		{
 			platform_open_url("steam://nav/games/details/976730");
 			return 1;
@@ -1990,11 +2003,7 @@ int workshop_browser_poll(void)
 	installed += workshop.count - index;
 	for (; index < workshop.count; index++)
 		details_apply(&workshop.items[index]);
-	index = workshop.mcc_count;
 	setup_rows_update();
-	/* (MCC's Halo CE files arrived from steamcmd: the maps read again) */
-	if (!index && workshop.mcc_count)
-		installed++;
 	return installed;
 }
 
