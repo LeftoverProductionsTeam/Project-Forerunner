@@ -3432,6 +3432,15 @@ static boolean network_game_client_idle_searching(
 				broadcast_address.address_length = IPV4_ADDRESS_LENGTH;
 				broadcast_address.address.long_words[0] = BROADCAST_IPV4_ADDRESS;
 				broadcast_address.port = NETWORK_GAME_SERVER_PORT;
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+				/* An explicit destination needs no LAN broadcast, including
+				 * on adapters that cannot send one. Keep one search per tick. */
+				if (direct_search_ip && now - direct_search_seen < 500)
+				{
+					broadcast_address.address.long_words[0] = direct_search_ip;
+					broadcast_address.port = direct_search_port;
+				}
+#endif
 
 				message = create_network_game_message(
 					_message_client_broadcast_game_search,
@@ -3447,21 +3456,7 @@ static boolean network_game_client_idle_searching(
 						0);
 					if (success == TRUE)
 					{
-						network_event("sent out a broadcast game search packet");
-#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
-						if (direct_search_ip && now - direct_search_seen < 500)
-						{
-							struct transport_address target = { { { 0 } } };
-							target.address_length = IPV4_ADDRESS_LENGTH;
-							target.address.long_words[0] = direct_search_ip;
-							target.port = direct_search_port;
-							message = create_network_game_message(_message_client_broadcast_game_search,
-								&broadcast_game_search, sizeof(broadcast_game_search));
-							if (!message || !network_game_client_write(client->connection, message,
-								GET_MESSAGE_SIZE(*message), &target, 0))
-								network_event("could not send Direct IP game search");
-						}
-#endif
+						network_event("sent game search to %s", transport_address_to_string(&broadcast_address));
 						client->last_broadcast_search_time = now;
 					}
 					else
