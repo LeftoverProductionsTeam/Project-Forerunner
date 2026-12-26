@@ -1315,14 +1315,13 @@ ignored and made again), and each map's programs are listed there
 (map-<name>.programs) so that the next time the map loads they are all made
 during its loading screen (bg_warm). Vulkan's pipelines are kept there
 too (<hash>.pipeline: bg_callback_cache_write). Past
-BG_SHADER_CACHE_MAXIMUM the oldest entries are removed at start-up. */
+BG_SHADER_CACHE_MAXIMUM, trim at startup, oldest driver pipelines first. */
 
 /* (a new number when what is cached changes: the Metal source's or the
 Vulkan container's layout, the entries' format) */
 #define BG_SHADER_CACHE_FORMAT 3
 #define BG_SHADER_CACHE_MAGIC "HXBS"
 #define BG_SHADER_CACHE_MAXIMUM (64UL << 20)
-#define BG_SHADER_CACHE_TRIMMED (48UL << 20)
 #define BG_COMPILER_THREADS 2
 /* the most of a map's programs made in one frame of its loading screen */
 #define BG_WARM_PER_FRAME 48
@@ -1574,7 +1573,88 @@ static void bg_pipeline_drain(void)
 	pthread_mutex_unlock(&bg_jobs.lock);
 }
 
-/* the cache's folder, emptied of its oldest entries past its size */
+struct bg_disk_entry
+{
+	const char *name;
+	Uint64 time, size;
+	int priority;
+};
+
+/* Keep the small translated shaders and map lists a pipeline depends
+ * on. On PC a single map's driver blobs alone can exceed the budget.
+ * Only admit final names produced by this backend, never staging files. */
+static int bg_disk_priority(const char *name)
+{
+	if (strspn(name, "0123456789abcdef") == 16)
+	{
+		if (!strcmp(name + 16, ".pipeline"))
+			return 0;
+		if (!strcmp(name + 16, ".shader"))
+			return 1;
+	}
+	if (!strncmp(name, "map-", 4))
+	{
+		size_t length = strlen(name);
+		size_t fixed = sizeof("map-.programs") - 1;
+
+		if (length > fixed && length < fixed + sizeof(bg_jobs.map) &&
+			!strcmp(name + length - (sizeof(".programs") - 1), ".programs") && !strpbrk(name, "/\\:"))
+			return 2;
+	}
+	return -1;
+}
+
+static int bg_disk_compare(const void *first, const void *second)
+{
+	const struct bg_disk_entry *a = first, *b = second;
+
+	if (a->priority != b->priority)
+		return a->priority - b->priority;
+	if (a->time != b->time)
+		return a->time < b->time ? -1 : 1;
+	return strcmp(a->name, b->name);
+}
+
+static void bg_cache_trim(const char *folder)
+{
+	int count = 0, index, used = 0;
+	char **names = SDL_GlobDirectory(folder, "*", 0, &count);
+	struct bg_disk_entry *entries = names && count > 0 ? calloc((size_t)count, sizeof(*entries)) : NULL;
+	Uint64 total = 0;
+	char path[1200];
+
+	for (index = 0; entries && index < count; index++)
+	{
+		SDL_PathInfo info;
+		int priority = bg_disk_priority(names[index]);
+		int length;
+
+		if (priority < 0)
+			continue;
+		length = snprintf(path, sizeof(path), "%s/%s", folder, names[index]);
+		if (length < 0 || (size_t)length >= sizeof(path) || !SDL_GetPathInfo(path, &info) ||
+			info.type != SDL_PATHTYPE_FILE || !info.size)
+			continue;
+		entries[used].name = names[index];
+		entries[used].priority = priority;
+		entries[used].time = (Uint64)info.modify_time;
+		entries[used].size = info.size;
+		total += info.size;
+		used++;
+	}
+	if (total > BG_SHADER_CACHE_MAXIMUM)
+	{
+		qsort(entries, (size_t)used, sizeof(*entries), bg_disk_compare);
+		for (index = 0; index < used && total > BG_SHADER_CACHE_MAXIMUM; index++)
+		{
+			snprintf(path, sizeof(path), "%s/%s", folder, entries[index].name);
+			if (remove(path) == 0)
+				total -= entries[index].size;
+		}
+	}
+	free(entries);
+	SDL_free(names);
+}
 static void bg_cache_start(void)
 {
 	unsigned int major = 0, minor = 0, patch = 0;
@@ -1611,52 +1691,7 @@ static void bg_cache_start(void)
 			*bg_jobs.folder = 0;
 	}
 	if (*bg_jobs.folder)
-	{
-		int count = 0;
-		char **names = SDL_GlobDirectory(bg_jobs.folder, "*", 0, &count);
-		struct { char *name; Uint64 time, size; } *entries = names && count ? calloc((size_t)count, sizeof(*entries)) : NULL;
-		Uint64 total = 0;
-
-		for (index = 0; entries && index < count; index++)
-		{
-			char path[1200];
-			SDL_PathInfo info;
-
-			snprintf(path, sizeof(path), "%s/%s", bg_jobs.folder, names[index]);
-			entries[index].name = names[index];
-			if (SDL_GetPathInfo(path, &info))
-			{
-				entries[index].time = (Uint64)info.modify_time;
-				entries[index].size = info.size;
-				total += info.size;
-			}
-		}
-		/* (the oldest first, a few at a time: there are not many) */
-		while (entries && total > BG_SHADER_CACHE_MAXIMUM)
-		{
-			int oldest = -1;
-
-			for (index = 0; index < count; index++)
-			{
-				if (entries[index].size && (oldest < 0 || entries[index].time < entries[oldest].time))
-					oldest = index;
-			}
-			if (oldest < 0)
-				break;
-			{
-				char path[1200];
-
-				snprintf(path, sizeof(path), "%s/%s", bg_jobs.folder, entries[oldest].name);
-				remove(path);
-			}
-			total -= entries[oldest].size;
-			entries[oldest].size = 0;
-			if (total <= BG_SHADER_CACHE_TRIMMED)
-				break;
-		}
-		free(entries);
-		SDL_free(names);
-	}
+		bg_cache_trim(bg_jobs.folder);
 	for (index = 0; index < BG_COMPILER_THREADS; index++)
 	{
 		pthread_t thread;

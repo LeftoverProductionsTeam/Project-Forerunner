@@ -148,6 +148,105 @@ def test_pipeline_cache_retains_driver_bytes_and_serializes_publication():
 	assert "atexit(bg_pipeline_drain)" in source
 
 
+def test_disk_cache_trim_protects_shader_warmup(tmp_path):
+	"""Exercise production eviction against an unsorted directory, without touching a real cache."""
+	from test_hud_button_style import run_c
+
+	source = read(SOURCE)
+	start = source.index("struct bg_disk_entry\n{")
+	trim = source[start:source.index("static void bg_cache_start(void)", start)]
+	run_c(tmp_path, r'''
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BG_SHADER_CACHE_MAXIMUM 64
+typedef unsigned long long Uint64;
+enum { SDL_PATHTYPE_FILE = 1, SDL_PATHTYPE_DIRECTORY };
+typedef struct { int type; Uint64 modify_time, size; } SDL_PathInfo;
+struct file { char *name; SDL_PathInfo info; };
+static struct { char map[64]; } bg_jobs;
+static struct file *files;
+static char *names[16];
+static int count, failed, attempts[16], attempted, released;
+
+static char **SDL_GlobDirectory(const char *folder, const char *pattern, int flags, int *length)
+{
+	int i;
+	assert(!strcmp(folder, "cache") && !strcmp(pattern, "*") && flags == 0);
+	for (i = 0; i < count; ++i) names[i] = files[i].name;
+	names[count] = NULL;
+	*length = count;
+	return names;
+}
+static void SDL_free(void *p) { assert(p == names); ++released; }
+static int lookup(const char *path)
+{
+	int i;
+	assert(!strncmp(path, "cache/", 6));
+	for (i = 0; i < count; ++i)
+		if (!strcmp(path + 6, files[i].name)) return i;
+	abort();
+}
+static int SDL_GetPathInfo(const char *path, SDL_PathInfo *info)
+{
+	*info = files[lookup(path)].info;
+	return 1;
+}
+static int mock_remove(const char *path)
+{
+	int i = lookup(path);
+	assert(attempted < count);
+	attempts[attempted++] = i;
+	return i == failed ? -1 : 0;
+}
+#define remove mock_remove
+''' + trim + r'''
+static void run(struct file *directory, int length, int fail)
+{
+	files = directory;
+	count = length;
+	failed = fail;
+	attempted = released = 0;
+	bg_cache_trim("cache");
+	assert(released == 1);
+}
+int main(void)
+{
+	struct file mixed[] = {
+		{"ffab0123456789ab.shader",   {SDL_PATHTYPE_FILE, 1, 4}},
+		{"map-bloodgulch.programs",   {SDL_PATHTYPE_FILE, 2, 8}},
+		{"0000000000000003.pipeline", {SDL_PATHTYPE_FILE, 9, 52}},
+		{"0000000000000002.pipeline", {SDL_PATHTYPE_FILE, 7, 7}},
+		{"0000000000000001.pipeline", {SDL_PATHTYPE_FILE, 6, 11}},
+		{"notes.txt",                 {SDL_PATHTYPE_FILE, 0, 200}},
+		{"0123456789abcdef.pipeline", {SDL_PATHTYPE_DIRECTORY, 0, 200}},
+		{"0123456789abcdef.shader.tmp", {SDL_PATHTYPE_FILE, 0, 200}}
+	};
+	struct file shaders[] = {
+		{"bbbbbbbbbbbbbbbb.shader", {SDL_PATHTYPE_FILE, 3, 40}},
+		{"1111111111111111.shader", {SDL_PATHTYPE_FILE, 1, 10}},
+		{"aaaaaaaaaaaaaaaa.shader", {SDL_PATHTYPE_FILE, 2, 24}}
+	};
+	assert(bg_disk_priority("map-bigass.v3.programs") == 2);
+	assert(bg_disk_priority("map-child/file.programs") < 0);
+	assert(bg_disk_priority("map-.programs") < 0);
+	assert(bg_disk_priority("0123456789abcdef.shader.11.tmp") < 0);
+	assert(bg_disk_priority("zzzzzzzzzzzzzzzz.pipeline") < 0);
+	run(mixed, 3, -1); /* Exactly 64. */
+	assert(!attempted);
+	run(mixed, 8, -1); /* 82 owned bytes. Two older pipelines cover the excess. */
+	assert(attempted == 2 && attempts[0] == 4 && attempts[1] == 3);
+	run(mixed, 8, 4); /* The locked 11 bytes still count after the second attempt. */
+	assert(attempted == 3 && attempts[0] == 4 && attempts[1] == 3 && attempts[2] == 2);
+	run(shaders, 3, -1);
+	assert(attempted == 1 && attempts[0] == 1);
+	return 0;
+}
+''')
+
+
 def test_vulkan_small_texture_retirement(tmp_path):
 	"""Run the applied allocator with a fake driver and out-of-order retirements."""
 	import shutil
