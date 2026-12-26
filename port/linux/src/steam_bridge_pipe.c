@@ -33,6 +33,8 @@ SPDX-License-Identifier: MIT
 #endif
 #include "qrcodegen.h"
 
+#include <errno.h>
+#include <pthread.h>
 #include <stdlib.h>
 #ifdef _WIN32
 #include <sys/utime.h> /* Windows keeps utime() here */
@@ -46,6 +48,11 @@ int config_boolean(const char *name);
 long config_integer(const char *name);
 const char *config_string(const char *name);
 
+/* Milenko, ChupathingyCE d30ba15f6a. The bridge worker and the UI can
+both start downloads. Serialize their starts with the idle check and
+removal, and retire DELETE requests when their library or GET changes. */
+static pthread_mutex_t pipe_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned long long discard_ids[8];
 static char pipe_folder[STEAM_BRIDGE_PATH_SIZE];
 static int pipe_ready;
 
@@ -55,8 +62,9 @@ unsigned long system_milliseconds(void);
 without Steam, for the Workshop's screenshot runs (never in a release
 build). Its words: "linked" (else not linked at first), "link=offline" or
 "link=expire" (else the scan goes through), "get=ok", "get=offline",
-"get=notowned", "get=diskfull", "get=toolarge" or "get=failed" (else ok).
-A fake GET counts up for eight seconds; an ok one moves
+"get=notowned", "get=diskfull", "get=toolarge", "get=busy" or "get=failed"
+(else ok), or "get=retry" (ok, held at Retrying for a few seconds on the
+way). A fake GET counts up for eight seconds; an ok one moves
 <folder>/steamapps/workshop/fake/976730/<id> in as the item, if it's there */
 #ifndef HALO_RELEASE
 static struct
@@ -181,16 +189,23 @@ int steam_bridge_platform_merge_folder(const char *from, const char *to);
 
 /* an item's fake progress: 1 if known (state as STEAM_CONTENT_ITEM_*) */
 static int fake_progress(unsigned long long id, int *state, unsigned long long *done, unsigned long long *total,
-	const char **error)
+	int *retrying, const char **error)
 {
 	int index = fake_find(id);
 	unsigned long elapsed;
 	const char *outcome = fake.get_outcome;
 
 	*error = "";
+	*retrying = 0;
 	if (index < 0)
 		return 0;
 	elapsed = system_milliseconds() - fake.items[index].started;
+	/* (get=retry: held at 25% and Retrying from 3.5 to 8.5 seconds, the rest after) */
+	if (!strcmp(outcome, "retry"))
+	{
+		*retrying = elapsed >= 3500 && elapsed < 8500;
+		elapsed = elapsed < 3500 ? elapsed : elapsed < 8500 ? 3500 : elapsed - 5000;
+	}
 	*total = 145ull << 20;
 	*done = 0;
 	if (elapsed < 1500)
@@ -199,11 +214,12 @@ static int fake_progress(unsigned long long id, int *state, unsigned long long *
 		return 1;
 	}
 	if ((!strcmp(outcome, "notowned") && elapsed >= 2500) || (outcome[0] && strcmp(outcome, "ok") &&
-		strcmp(outcome, "notowned") && elapsed >= 4500))
+		strcmp(outcome, "notowned") && strcmp(outcome, "retry") && elapsed >= 4500))
 	{
 		*state = STEAM_CONTENT_ITEM_FAILED;
 		*error = !strcmp(outcome, "notowned") ? "Not owned" : !strcmp(outcome, "offline") ? "Offline" :
-			!strcmp(outcome, "diskfull") ? "Disk full" : !strcmp(outcome, "toolarge") ? "Too large" : "Failed";
+			!strcmp(outcome, "diskfull") ? "Disk full" : !strcmp(outcome, "toolarge") ? "Too large" :
+			!strcmp(outcome, "busy") ? "Steam busy" : "Failed";
 		return 1;
 	}
 	if (elapsed < 9500)
@@ -241,7 +257,15 @@ static int fake_progress(unsigned long long id, int *state, unsigned long long *
 
 void steam_bridge_pipe_set_folder(const char *path)
 {
-	snprintf(pipe_folder, sizeof(pipe_folder), "%s", path ? path : "");
+	if (!path || strlen(path) >= sizeof(pipe_folder))
+		path = "";
+	pthread_mutex_lock(&pipe_lock);
+	if (strcmp(pipe_folder, path))
+	{
+		memset(discard_ids, 0, sizeof(discard_ids));
+		snprintf(pipe_folder, sizeof(pipe_folder), "%s", path);
+	}
+	pthread_mutex_unlock(&pipe_lock);
 }
 
 static void pipe_init(void)
@@ -294,8 +318,19 @@ static void pipe_disconnect(void)
 	/* (a download under way finishes: it is the player's, not the tab's) */
 }
 
-static int pipe_subscribe(unsigned long long id)
+static void discard_forget(unsigned long long id)
 {
+	size_t slot;
+
+	for (slot = 0; slot < sizeof(discard_ids) / sizeof(discard_ids[0]); slot++)
+		if (discard_ids[slot] == id)
+			discard_ids[slot] = 0;
+}
+
+static int subscribe_locked(unsigned long long id)
+{
+	int started;
+
 	if (!pipe_folder[0])
 	{
 		platform_log("Workshop: no folder to download item %llu into", id);
@@ -303,9 +338,23 @@ static int pipe_subscribe(unsigned long long id)
 	}
 #ifndef HALO_RELEASE
 	if (fake_on())
-		return fake_get(id);
+		started = fake_get(id);
+	else
 #endif
-	return steam_content_get_item(id, pipe_folder);
+		started = steam_content_get_item(id, pipe_folder);
+	if (started)
+		discard_forget(id);
+	return started;
+}
+
+static int pipe_subscribe(unsigned long long id)
+{
+	int started;
+
+	pthread_mutex_lock(&pipe_lock);
+	started = subscribe_locked(id);
+	pthread_mutex_unlock(&pipe_lock);
+	return started;
 }
 
 static void content_cancel(unsigned long long id)
@@ -320,14 +369,14 @@ static void content_cancel(unsigned long long id)
 	steam_content_cancel(id);
 }
 
-static int content_progress(unsigned long long id, struct steam_content_progress *progress, const char **error)
+static int content_progress_locked(unsigned long long id, struct steam_content_progress *progress, const char **error)
 {
 	*error = "";
 #ifndef HALO_RELEASE
 	if (fake_on())
 	{
 		memset(progress, 0, sizeof(*progress));
-		return fake_progress(id, &progress->state, &progress->done, &progress->total, error);
+		return fake_progress(id, &progress->state, &progress->done, &progress->total, &progress->retrying, error);
 	}
 #endif
 	if (!steam_content_progress(id, progress))
@@ -337,9 +386,21 @@ static int content_progress(unsigned long long id, struct steam_content_progress
 	return 1;
 }
 
+static int content_progress(unsigned long long id, struct steam_content_progress *progress, const char **error)
+{
+	int known;
+
+	pthread_mutex_lock(&pipe_lock);
+	known = content_progress_locked(id, progress, error);
+	pthread_mutex_unlock(&pipe_lock);
+	return known;
+}
+
 static int pipe_unsubscribe(unsigned long long id)
 {
+	pthread_mutex_lock(&pipe_lock);
 	content_cancel(id);
+	pthread_mutex_unlock(&pipe_lock);
 	return 1;
 }
 
@@ -361,6 +422,7 @@ static int pipe_query(unsigned long long id, struct steam_bridge_item *item)
 	}
 	item->downloaded = progress.done;
 	item->total = progress.total;
+	item->retrying = progress.state == STEAM_CONTENT_ITEM_DOWNLOADING && progress.retrying;
 	if (progress.state == STEAM_CONTENT_ITEM_FAILED)
 		snprintf(item->error, sizeof(item->error), "%s", error);
 	return 1;
@@ -392,25 +454,69 @@ static int pipe_holds(unsigned long long id)
 {
 	char path[STEAM_BRIDGE_PATH_SIZE + 64];
 
-	return own_folder(id, path, sizeof(path));
+	int held;
+
+	pthread_mutex_lock(&pipe_lock);
+	held = own_folder(id, path, sizeof(path));
+	pthread_mutex_unlock(&pipe_lock);
+	return held;
 }
 
-/* REMOVE: the game's own copy deleted (never anything outside its own library) */
-static int pipe_remove(unsigned long long id)
+/* Require a real directory at each level below the selected library.
+The platform checks the final component only, including on Windows. */
+static int remove_folder_locked(unsigned long long id, int partial)
 {
 	char path[STEAM_BRIDGE_PATH_SIZE + 64];
+	char *component;
+	int length;
 
-	content_cancel(id);
-	/* (a download put together halfway, too) */
-	if (pipe_folder[0] && snprintf(path, sizeof(path), "%s/steamapps/workshop/downloads/976730/%llu", pipe_folder, id) <
-		(int)sizeof(path) && steam_bridge_platform_is_folder(path))
-	{
-		steam_bridge_platform_remove_folder(path);
-	}
-	if (!own_folder(id, path, sizeof(path)))
+	if (!pipe_folder[0] || !id || !steam_bridge_platform_is_folder(pipe_folder))
 		return 0;
-	platform_log("Workshop: removing item %llu", id);
-	return steam_bridge_platform_remove_folder(path);
+	length = snprintf(path, sizeof(path), "%s/steamapps/workshop/%s/976730/%llu", pipe_folder,
+		partial ? "downloads" : "content", id);
+	if (length < 0 || length >= (int)sizeof(path))
+		return 0;
+	component = path + strlen(pipe_folder) + 1;
+	while ((component = strchr(component, '/')) != NULL)
+	{
+		*component = '\0';
+		if (!steam_bridge_platform_is_folder(path))
+			return 0;
+		*component++ = '/';
+	}
+	if (!steam_bridge_platform_is_folder(path))
+		return 0;
+	if (steam_bridge_platform_remove_folder(path))
+		return 1;
+	platform_log("Workshop: could not remove item %llu's %s", id, partial ? "partial download" : "installed copy");
+	return 0;
+}
+
+/* REMOVE is synchronous. Reject an active update instead of claiming its
+files were deleted while they could still be written or moved into place. */
+static int remove_locked(unsigned long long id)
+{
+	struct steam_content_progress progress;
+	const char *why;
+
+	if (content_progress_locked(id, &progress, &why) &&
+		(progress.state == STEAM_CONTENT_ITEM_QUEUED || progress.state == STEAM_CONTENT_ITEM_DOWNLOADING))
+		return 0;
+	if (!remove_folder_locked(id, 0))
+		return 0;
+	discard_forget(id);
+	remove_folder_locked(id, 1);
+	return 1;
+}
+
+static int pipe_remove(unsigned long long id)
+{
+	int removed;
+
+	pthread_mutex_lock(&pipe_lock);
+	removed = remove_locked(id);
+	pthread_mutex_unlock(&pipe_lock);
+	return removed;
 }
 
 /* UPDATE: fetched again over its copy (files already whole are kept) */
@@ -449,81 +555,118 @@ static void folder_default(void)
 	if (pipe_folder[0])
 		return;
 	if (setting && setting[0])
-		snprintf(pipe_folder, sizeof(pipe_folder), "%s", setting);
-	else if (data && data[0])
-		snprintf(pipe_folder, sizeof(pipe_folder), "%s/steam", data);
+	{
+		if (strlen(setting) < sizeof(pipe_folder))
+			snprintf(pipe_folder, sizeof(pipe_folder), "%s", setting);
+	}
+	else if (data && data[0] && snprintf(pipe_folder, sizeof(pipe_folder), "%s/steam", data) >= (int)sizeof(pipe_folder))
+		pipe_folder[0] = 0;
 }
 
 static int id_of(const char *text, unsigned long long *id)
 {
 	char *end;
 
-	if (!text || !text[0] || strlen(text) > 20)
+	if (!text || !text[0] || text[0] == '0' || strlen(text) > 20 || text[strspn(text, "0123456789")])
 		return 0;
+	errno = 0;
 	*id = strtoull(text, &end, 10);
-	return !*end && *id;
+	return !*end && *id && errno != ERANGE;
+}
+
+int steam_link_remove(const char *id_text, const char *library)
+{
+	unsigned long long id;
+	int removed;
+
+	if (!library || !library[0] || !id_of(id_text, &id))
+		return 0;
+	pthread_mutex_lock(&pipe_lock);
+	removed = !strcmp(library, pipe_folder) && remove_locked(id);
+	pthread_mutex_unlock(&pipe_lock);
+	return removed;
 }
 
 int steam_link_get(const char *id_text)
 {
 	unsigned long long id;
+	int started;
 
-	pipe_init();
-	folder_default();
-	if (!id_of(id_text, &id) || !pipe_folder[0])
+	if (!id_of(id_text, &id))
 		return 0;
-#ifndef HALO_RELEASE
-	if (fake_on())
-		return fake_get(id);
-#endif
-	return steam_content_get_item(id, pipe_folder);
+	pipe_init();
+	pthread_mutex_lock(&pipe_lock);
+	folder_default();
+	started = subscribe_locked(id);
+	pthread_mutex_unlock(&pipe_lock);
+	return started;
 }
 
-/* ---------- CANCEL on a GET: stopped, and once the download has let go of
-its files, what it had put together deleted (only a GET's: an update's
-downloads folder holds the installed copy) */
-static unsigned long long discard_ids[8];
-
-void steam_link_cancel_get(const char *id_text)
+/* ---------- STOP on a GET: stopped, what it had put together kept (a GET
+goes on from it: steam_content.c keeps each chunk already there) */
+void steam_link_stop(const char *id_text)
 {
 	unsigned long long id;
-	int slot;
+
+	if (id_of(id_text, &id))
+		pipe_unsubscribe(id);
+}
+
+/* DELETE on a stopped GET. Only the retained part can be discarded. */
+void steam_link_discard(const char *id_text)
+{
+	unsigned long long id;
+	size_t slot;
 
 	if (!id_of(id_text, &id))
 		return;
-	content_cancel(id);
-	for (slot = 0; slot < (int)(sizeof(discard_ids) / sizeof(discard_ids[0])); slot++)
+	pthread_mutex_lock(&pipe_lock);
+	if (pipe_folder[0])
 	{
-		if (!discard_ids[slot] || discard_ids[slot] == id)
+		content_cancel(id);
+		discard_forget(id);
+		for (slot = 0; slot < sizeof(discard_ids) / sizeof(discard_ids[0]); slot++)
 		{
-			discard_ids[slot] = id;
-			break;
+			if (!discard_ids[slot])
+			{
+				discard_ids[slot] = id;
+				break;
+			}
 		}
 	}
+	pthread_mutex_unlock(&pipe_lock);
 }
 
 void steam_link_discard_follow(void)
 {
-	int slot;
+	size_t slot;
 
-	folder_default();
-	for (slot = 0; slot < (int)(sizeof(discard_ids) / sizeof(discard_ids[0])); slot++)
+	/* Called each frame. Never wait on a concurrent install or removal. */
+	if (pthread_mutex_trylock(&pipe_lock))
+		return;
+	for (slot = 0; slot < sizeof(discard_ids) / sizeof(discard_ids[0]); slot++)
 	{
 		struct steam_content_progress progress;
 		const char *why;
-		char path[STEAM_BRIDGE_PATH_SIZE + 64];
 		unsigned long long id = discard_ids[slot];
 
-		if (!id || (content_progress(id, &progress, &why) && (progress.state == STEAM_CONTENT_ITEM_DOWNLOADING)))
+		if (!id)
 			continue;
-		discard_ids[slot] = 0;
-		if (pipe_folder[0] && snprintf(path, sizeof(path), "%s/steamapps/workshop/downloads/976730/%llu", pipe_folder,
-			id) < (int)sizeof(path) && steam_bridge_platform_is_folder(path))
+		if (content_progress_locked(id, &progress, &why))
 		{
-			platform_log("Workshop: item %llu's download stopped; its part deleted", id);
-			steam_bridge_platform_remove_folder(path);
+			if (progress.state == STEAM_CONTENT_ITEM_DOWNLOADING)
+				continue;
+			if (progress.state == STEAM_CONTENT_ITEM_QUEUED)
+			{
+				discard_ids[slot] = 0;
+				continue;
+			}
 		}
+		discard_ids[slot] = 0;
+		if (remove_folder_locked(id, 1))
+			platform_log("Workshop: item %llu's download stopped; its part deleted", id);
 	}
+	pthread_mutex_unlock(&pipe_lock);
 }
 
 int steam_link_progress(const char *id_text, unsigned long long *done, unsigned long long *total, char *error,
@@ -705,6 +848,7 @@ const struct steam_bridge_backend steam_bridge_pipe_backend =
 };
 
 int steam_link_available(void) { return 0; }
+int steam_link_remove(const char *id_text, const char *library) { (void)id_text; (void)library; return 0; }
 int steam_link_get(const char *id_text) { (void)id_text; return 0; }
 int steam_link_progress(const char *id_text, unsigned long long *done, unsigned long long *total, char *error,
 	int error_size)
@@ -737,7 +881,8 @@ int steam_link_poll(char *qr_text, int size, char *error, int error_size)
 	return STEAM_LINK_IDLE;
 }
 void steam_link_cancel(void) {}
-void steam_link_cancel_get(const char *id_text) { (void)id_text; }
+void steam_link_stop(const char *id_text) { (void)id_text; }
+void steam_link_discard(const char *id_text) { (void)id_text; }
 void steam_link_discard_follow(void) {}
 const char *steam_link_store(void) { return ""; }
 int steam_link_store_secure(void) { return 1; }
