@@ -1,5 +1,21 @@
 # Forerunner engineering checkpoint
 
+### Windows verification cadence
+
+Group related runtime changes before building. Use focused tests and
+syntax checks while iterating. Prefer incremental Ninja and one shared
+acceptance session per feature batch. Build earlier for architecture,
+compatibility or regression risk. The edd7a52e7a baseline was six Win64
+links in 24 hours. Target roughly two per comparable active window.
+Track elapsed time and job peaks in QA output and record release batches
+with unresolved verification work. No quota blocks needed builds.
+The guard-only change requires no runtime rebuild or package replacement.
+
+Pending after edd7a52e7a are a real CE Direct Link join and download retry,
+Ark Halo 2 and 3 remote joins, Sierra 117 recovery and mission progression.
+Keep these distinct from the accepted opening and parser checks. See
+[measured resource and release evidence](TEST_EVIDENCE.md).
+
 Product Completion V3 and the [persistent acceptance goal](docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md) preserve the original Master Engineering Prompts #04–#28. The checkpoints below retain their requirements and verified scope. Advance campaign and co-op, Forge, Firefight, Zombie Survival, graphics and VR, Machinima and Theater, platform support, and Spark creator workflows alongside regional gameplay. Accept and deliver each track on its own working user flow. Use the [test evidence](TEST_EVIDENCE.md) for the latest proven behavior.
 
 Creator direction applies across the ledger. Use Spark-authored Halo tags,

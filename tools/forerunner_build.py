@@ -16,6 +16,7 @@ import argparse
 import ctypes
 import time
 import threading
+import tempfile
 import hashlib
 import json
 import os
@@ -240,11 +241,32 @@ def graphics_budget(operation):
     return clients * (peak + burst), clients * burst
 
 
-def resource_pressure(sample, admission=False, *, graphics=True, operation="gameplay", previous_free=None):
+def compiler_plan(sample, incremental):
+    """Windows Ninja only. Keep the reservation fixed for the whole job."""
+    available = min(sample["ram"], sample["commit"])
+    if available < (4096 if incremental else 6144):
+        raise OSError("Insufficient physical RAM or commit for compilation")
+    # The largest measured Clang tree was 918 MiB. Allow 1280 per worker,
+    # including build overhead. The 146 MiB linker fits in one worker slot.
+    if available < 6144:
+        return 1, 2816
+    jobs = max(2, min(4, (available - 5120) // 1280))
+    if sample["cpu"] >= 90:
+        jobs = 1
+    return jobs, min(5120, available - jobs * 1280)
+
+
+def resource_pressure(sample, admission=False, *, graphics=True, operation="gameplay", previous_free=None,
+                      reserve=None):
     # MiB free, apart from percent busy. Leave room for the desktop and
     # unrelated work. Hard floors abort immediately, busy samples get grace.
-    floors = dict(ram=8192, commit=8192, disk=12288) if admission else dict(
-        ram=5120, commit=5120, disk=8192)
+    memory = 8192 if admission else 5120
+    if not graphics and operation in ("incremental", "compile"):
+        if admission:
+            memory = 4096 if operation == "incremental" else 6144
+        elif reserve is not None:
+            memory = reserve
+    floors = dict(ram=memory, commit=memory, disk=12288 if admission else 8192)
     for name, floor in floors.items():
         if sample[name] < floor:
             return f"{name} below {floor} MiB"
@@ -260,15 +282,36 @@ def resource_pressure(sample, admission=False, *, graphics=True, operation="game
             if free < burst:
                 return "vram pressure"
     # Scheduling delay is a proxy for desktop starvation, independent of load.
-    if sample["cpu"] >= 90 or (graphics and sample["gpu"] >= 95) or sample.get("wake_lag_ms", 0) >= 500:
+    if (graphics and sample["gpu"] >= 95) or sample.get("wake_lag_ms", 0) >= 500:
         return "busy"
     return None
 
 
+def small_rebuild(plan):
+    # The last incremental update took 47 edges. Never admit a full
+    # regeneration under the reduced single-worker reservation.
+    lines = plan.lower().splitlines()
+    return bool(lines) and len(lines) <= 64 and all(
+        line == b"ninja: no work to do." or
+        (re.match(rb"\[\d+/\d+\] windows64 ", line) and b"configure.py" not in line)
+        for line in lines)
+
+
 def incremental_build(target, ninja, jobs):
     from net_compare import qa_batch, run_owned
-    with qa_batch(ROOT, "build"), scratch_admission(ROOT, INCREMENTAL_RESERVE):
-        return run_owned([str(ninja), "-j", str(min(jobs, 4)), target], cwd=ROOT, timeout=900).returncode
+    warm = target == "windows64" and (ROOT / "build/windows64/halo.exe").is_file()
+    with qa_batch(ROOT, "incremental" if warm else "compile") as watch, scratch_admission(ROOT, INCREMENTAL_RESERVE):
+        jobs = min(jobs, watch.workers if watch else 4)
+        if watch and min(watch.admission["ram"], watch.admission["commit"]) < 6144:
+            # A previous executable alone cannot distinguish a clean build
+            # from a small edit. A pending regeneration hides the real graph.
+            with tempfile.TemporaryFile() as plan:
+                run_owned([str(ninja), "-n", target], cwd=ROOT, timeout=30, stdout=plan, check=True)
+                plan.seek(0)
+                if not small_rebuild(plan.read()):
+                    raise OSError("Large or unknown rebuild requires 6144 MiB free RAM and commit")
+        print(f"Windows {target}: Ninja -j{jobs}", flush=True)
+        return run_owned([str(ninja), "-j", str(jobs), target], cwd=ROOT, timeout=900).returncode
 
 
 def git(source, *arguments):
@@ -511,8 +554,10 @@ def main(argv=None):
     try:
         from contextlib import nullcontext
         from net_compare import qa_batch
-        batch = nullcontext() if args.export_only else qa_batch(ROOT, "build")
-        with batch, scratch_admission(ROOT, INCREMENTAL_RESERVE):
+        batch = nullcontext() if args.export_only else qa_batch(ROOT, "compile")
+        with batch as watch, scratch_admission(ROOT, INCREMENTAL_RESERVE):
+            if watch:
+                args.jobs = min(args.jobs, watch.workers)
             return build_snapshot(args, work)
     except (ValueError, OSError) as error:
         print(f"forerunner_build: {error}", file=sys.stderr)

@@ -601,7 +601,7 @@ def test_windows_missing_executable_leaves_no_running_copy(idle_pc, tmp_path):
     assert net_compare.RUNNING == before
 
 
-@pytest.mark.parametrize("field,value", [("cpu", 90), ("gpu", 95), ("wake_lag_ms", 500), ("ram", 8191),
+@pytest.mark.parametrize("field,value", [("gpu", 95), ("wake_lag_ms", 500), ("ram", 8191),
                                          ("commit", 8191), ("vram", 0), ("disk", 12287)])
 def test_admission_limits(field, value):
     assert not net_compare.resource_pressure(SAFE, admission=True)
@@ -733,6 +733,8 @@ def test_compact_peers_keep_explicit_settings(idle_pc, monkeypatch):
 @pytest.mark.parametrize("levels,should_stop", [([300, 800, 750], False), ([300, 290, 285], True)])
 def test_live_pressure_grace(idle_pc, monkeypatch, levels, should_stop):
     watch = net_compare.ResourceWatch(idle_pc.parent, "render")
+    watch.deadline = time.monotonic() + 60
+    watch.low_ram, watch.low_commit = SAFE["ram"], SAFE["commit"]
     watch.initial_vram = watch.min_vram = watch.previous_free = 500
     samples = iter(levels)
     waits = iter([False] * len(levels) + [True])
@@ -762,6 +764,80 @@ def test_short_gpu_failure_releases_slot(idle_pc, tmp_path):
                 net_compare.run_owned([sys.executable, "-c", "print('GL_OUT_OF_MEMORY')"],
                                       timeout=10, stdout=log)
     assert not idle_pc.exists() and not net_compare.RUNNING
+
+
+@pytest.mark.parametrize("key", ["ram", "commit"])
+def test_adaptive_windows_compiler(key):
+    from forerunner_build import compiler_plan, resource_pressure, small_rebuild
+
+    for operation, minimum in (("incremental", 4096), ("compile", 6144)):
+        sample = dict(SAFE, **{key: minimum})
+        assert not resource_pressure(sample, True, graphics=False, operation=operation)
+        assert resource_pressure(dict(sample, **{key: minimum - 1}), True, graphics=False, operation=operation)
+        jobs, reserve = compiler_plan(sample, operation == "incremental")
+        assert jobs == (1 if operation == "incremental" else 2)
+        assert resource_pressure(dict(sample, **{key: reserve - 1}), graphics=False,
+                                 operation=operation, reserve=reserve)
+        assert not resource_pressure(dict(sample, **{key: reserve}), graphics=False,
+                                     operation=operation, reserve=reserve)
+    assert compiler_plan(SAFE, True) == (4, 5120)
+    assert compiler_plan(dict(SAFE, cpu=100), False) == (1, 5120)
+    assert compiler_plan(dict(SAFE, **{key: 8960}), False) == (3, 5120)
+    assert small_rebuild(b"[1/2] WINDOWS64 CC file.o\n[2/2] WINDOWS64 LINK halo.exe")
+    assert not small_rebuild(b"[1/1] RUN configure.py")
+    assert not small_rebuild(b"[1/1200] WINDOWS64 CC file.o\n" * 1200)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows private job rate control")
+def test_sustained_cpu_throttles_without_termination(idle_pc, tmp_path):
+    assert not net_compare.resource_pressure(dict(SAFE, cpu=100), admission=True)
+    with net_compare.qa_batch(tmp_path, "incremental") as watch:
+        child = net_compare.start([sys.executable, "-c", "import time; time.sleep(8)"], cwd=tmp_path)
+        try:
+            with watch.sampling:
+                for _ in range(2):
+                    watch.adjust_cpu(100)
+                assert not watch.throttled
+                watch.adjust_cpu(100)
+                assert watch.throttled and child.poll() is None
+                for _ in range(3):
+                    watch.adjust_cpu(55)
+                assert not watch.throttled and child.poll() is None
+        finally:
+            net_compare.stop(child)
+    assert not idle_pc.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows shared incremental admission")
+def test_reduced_memory_ninja_plan(idle_pc, tmp_path, monkeypatch):
+    import forerunner_build as build
+
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    exe = tmp_path / "build/windows64/halo.exe"
+    exe.parent.mkdir(parents=True)
+    monkeypatch.setattr(net_compare, "resource_sample", lambda *a, **kw: dict(SAFE, ram=4096))
+    commands = []
+    plan = b"[1/1] RUN configure.py"
+
+    def invoke(command, **options):
+        assert idle_pc.exists()
+        commands.append(command[1:])
+        if "-n" in command:
+            options["stdout"].write(plan)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(net_compare, "run_owned", invoke)
+    with pytest.raises(OSError, match="6144"):
+        build.incremental_build("windows64", "ninja", 4)
+    assert not commands
+    exe.write_bytes(b"prior build")
+    with pytest.raises(OSError, match="6144"):
+        build.incremental_build("windows64", "ninja", 4)
+    assert commands == [["-n", "windows64"]]
+    plan = b"[1/2] WINDOWS64 CC foo.o\n[2/2] WINDOWS64 LINK halo.exe"
+    assert build.incremental_build("windows64", "ninja", 4) == 0
+    assert commands[-1] == ["-j", "1", "windows64"]
+    assert not idle_pc.exists()
 
 
 def test_cpu_build_headroom():

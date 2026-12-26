@@ -36,7 +36,7 @@ import atexit
 import ctypes
 import tempfile
 import threading
-from forerunner_build import graphics_budget, intensive_lease, resource_pressure, resource_sample
+from forerunner_build import compiler_plan, graphics_budget, intensive_lease, resource_pressure, resource_sample
 from contextlib import contextmanager
 import json
 import math
@@ -711,6 +711,8 @@ class WindowsJob:
                         ("base_priority", wintypes.LONG), ("delta_priority", wintypes.LONG),
                         ("flags", wintypes.DWORD)]
 
+        self.extended_limits = ExtendedLimits
+        self.started = time.monotonic()
         self.thread_entry = ThreadEntry
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         signatures = {
@@ -773,6 +775,19 @@ class WindowsJob:
         finally:
             self.kernel.CloseHandle(snapshot)
 
+    def cpu_limit(self, percent):
+        # JobObjectCpuRateControlInformation applies only to our owned tree.
+        rate = (ctypes.c_uint32 * 2)(0x1 | 0x4 if percent else 0, percent * 100)
+        if not self.kernel.SetInformationJobObject(self.handle, 15, ctypes.byref(rate), ctypes.sizeof(rate)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def report_peak(self):
+        limits = self.extended_limits()
+        if self.kernel.QueryInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits), None):
+            print(f"QA owned tree {time.monotonic() - self.started:.2f}s, peak commit MiB "
+                  f"{limits.peak_job_memory / 1048576:.1f}, largest process "
+                  f"{limits.peak_process_memory / 1048576:.1f}", file=sys.stderr, flush=True)
+
     def drain(self):
         """Hold the lease through descendant exit, even after an early wrapper exit."""
         if not self.handle:
@@ -787,6 +802,7 @@ class WindowsJob:
                                                               ctypes.sizeof(counters), None):
                     raise ctypes.WinError(ctypes.get_last_error())
                 if not counters[10]:
+                    self.report_peak()
                     return
                 if not requested:
                     if not self.kernel.TerminateJobObject(self.handle, 1):
@@ -837,8 +853,12 @@ def check_gpu_log(path, offset):
 
 class ResourceWatch:
     def __init__(self, cwd, operation):
-        self.lease = intensive_lease(operation)
-        self.graphics = operation not in ("build", "headless multiplayer")
+        self.build = operation in ("build", "incremental", "compile")
+        self.lease = intensive_lease("build" if self.build else operation)
+        self.graphics = not self.build and operation != "headless multiplayer"
+        self.cpu_streak = self.cool_streak = 0
+        self.throttled = False
+        self.reserve = None
         self.update_smoke = operation == "update smoke"
         self.sampling = threading.Lock()
         self.busy = 0
@@ -897,9 +917,15 @@ class ResourceWatch:
 
     def begin(self):
         self.lease.__enter__()
-        self.deadline = time.monotonic() + (900 if self.operation == "build" else 600)
+        self.deadline = time.monotonic() + (900 if self.build else 600)
         try:
             sample = self.admit()
+            self.admission = sample
+            if self.operation in ("compile", "incremental"):
+                self.workers, self.reserve = compiler_plan(sample, self.operation == "incremental")
+                print(f"QA {self.operation} up to {self.workers} workers, RAM and commit reserve "
+                      f"{self.reserve} MiB", file=sys.stderr)
+            self.low_ram, self.low_commit = sample["ram"], sample["commit"]
             if self.graphics:
                 self.initial_vram = self.previous_free = self.min_vram = sample["vram"]
                 budget, _ = graphics_budget(self.operation)
@@ -916,16 +942,35 @@ class ResourceWatch:
             for path, offset in self.logs.items():
                 self.logs[path] = check_gpu_log(path, offset)
 
+    def adjust_cpu(self, percent):
+        # Ignore short bursts. After three busy samples leave CPU time for
+        # interactive work. Restore normal scheduling after sustained relief.
+        self.cpu_streak = self.cpu_streak + 1 if percent >= 90 else 0
+        self.cool_streak = self.cool_streak + 1 if percent < 80 else 0
+        if not self.throttled and self.cpu_streak >= 3:
+            self.throttled = True
+        elif self.throttled and self.cool_streak >= 3:
+            self.throttled = False
+        else:
+            return
+        with _jobs:
+            for child in RUNNING:
+                child.net_compare_job.cpu_limit(max(1, 70 // len(RUNNING)) if self.throttled else 0)
+        print(f"QA {self.operation} CPU throttle {'on' if self.throttled else 'off'}", file=sys.stderr)
+
     def monitor(self):
         try:
-            while not self.done.wait(1 if self.graphics else 4):
+            while not self.done.wait(1 if self.graphics or self.build else 4):
                 if time.monotonic() >= self.deadline:
                     raise OSError("session deadline reached")
                 with self.sampling:
                     sample = resource_sample(self.paths, graphics=self.graphics)
                     self.check_logs()
+                    self.low_ram = min(self.low_ram, sample["ram"])
+                    self.low_commit = min(self.low_commit, sample["commit"])
+                    self.adjust_cpu(sample["cpu"])
                     pressure = resource_pressure(sample, graphics=self.graphics, operation=self.operation,
-                                                 previous_free=self.previous_free)
+                                                 previous_free=self.previous_free, reserve=self.reserve)
                     if self.graphics:
                         free = sample["vram"]
                         self.min_vram = min(self.min_vram, free)
@@ -953,6 +998,8 @@ class ResourceWatch:
             self.thread.join()
             if not self.reason:
                 self.check_logs()
+            print(f"QA {self.operation} minimum available MiB RAM {self.low_ram}, commit {self.low_commit}",
+                  file=sys.stderr)
             if self.min_vram is not None:
                 print(f"QA {self.operation} desktop VRAM MiB: initial {self.initial_vram}, minimum {self.min_vram}, "
                       f"peak delta {self.initial_vram - self.min_vram}, largest drop {self.max_drop}", file=sys.stderr)
@@ -1085,6 +1132,9 @@ def _start(command, **options):
                             path = Path(name).resolve()
                             _session.logs[path] = 0
                             process.qa_logs.append(path)
+                if _session and _session.throttled:
+                    for child in RUNNING:
+                        child.net_compare_job.cpu_limit(max(1, 70 // len(RUNNING)))
                 job.resume(process)
             except BaseException:
                 job.close()

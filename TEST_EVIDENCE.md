@@ -1,12 +1,56 @@
 # Forerunner test evidence
 
+## Windows build and gameplay measurements for edd7a52e7a
+
+The 24 hours ending at this build in the local Ninja log contained six
+windows64/halo.exe links. Time from each Ninja start to link completion
+totalled 125.017 s, median 6.360 s. The last run reached the link at
+13.521 s and finished at 15.831 s. These are link events. Clean build
+and installer counts cannot be inferred. The updater reused the output.
+
+Single-worker calibration used the Windows64 Ninja commands with outputs
+redirected into temporary scratch. Windows job peak committed memory
+includes compiler descendants. Timings in seconds and peaks in MiB.
+
+| Phase | Time | Peak commit |
+| --- | ---: | ---: |
+| HUD assets | 3.33 | 917.71 |
+| Fonts | 0.77 | 163.07 |
+| glslang parser | 4.08 | 144.22 |
+| Menu functions | 2.72 | 85.21 |
+| Jolt integration | 2.36 | 122.23 |
+| Executable link against existing objects | 2.47 | 145.26 |
+
+The updater ran rendered simulation sequentially. Sampled Windows process
+high-water counters, rounded up in MiB, were 811 working set and 2356 pagefile
+usage for MegaWorld (30.95 s), 331 and 1986 for restored Zombie (30.94 s).
+Peak sampled desktop VRAM delta 153 MiB. Both exited 0. These short checks
+do not measure multiplayer peaks. Previous, installed map metadata, config
+hash and playtest save metadata matched. Both executable names returned
+the same build and eleven campaign entries.
+
+The guard tests exercised physical RAM and commit independently, a simulated
+low-memory Ninja plan, actual Windows job CPU limit and release, emergency
+tree cleanup and updater lease ownership. No clean build or physical
+low-memory stress run was performed.
+
+## Sierra 117 through Select Game
+
+Private copy of edd7a52e7a, Ark 0b53ca82180a, Vulkan 640x480, 30 FPS cap.
+Automated launcher navigation selected Halo 3 MCC Campaign then Sierra 117.
+Ark logged 010_jungle and checkpoint saves at ticks 55, 173, 340 and 537.
+Frame 900 showed firing, shell casings and checkpoint notification.
+Frame 1800 showed the forest, rifle, radar and shields. Peak desktop VRAM
+delta 297 MiB. Clean timed exit. No checkpoint restore, mission completion,
+online session or sustained performance claim.
+
 ## Optional component readback
 
 Latest 59d0ac706d reported matching executable and SDL pins for Ark
 0b53ca82180a with both notices present. The isolated package test covered
 absent, unsupported, valid and changed files and conflicting mode pins.
 
-## Source checks for the pending CE Direct Link update
+## CE Direct Link checks for edd7a52e7a
 
 ChupathingyCE search_answer_test and join_password_test passed against
 Forerunner network_rules.c. A temporary Windows C harness exercised the
@@ -21,14 +65,14 @@ link, public match or download-through-join claim.
 
 ## Installed PC payload
 
-Windows x64 59d0ac706d. Both executable names report 59d0ac70.
+Windows x64 edd7a52e7a. Both executable names report edd7a52e.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `f9fee69ff82b12cc4d639cb4102137e136f32090e5d18aceca4132740070933e` |
+| forerunner.exe and halo.exe | `088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
