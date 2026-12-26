@@ -43,8 +43,10 @@ tracing or its secondary PBR evaluation. Classic bypasses both changes.
   Only the first installation is supported. It copies local Xbox Blood
   Gulch into Ark/assets_halo/maps for the upstream kit. No shared profile
   or CE game-mode overrides. Halo 2 MCC Lockout reached tick 480 with
-  rendered frames in a standalone private component trial. Halo 3, ODST
-  and Shadowrun require their own game files and remain unverified.
+  rendered frames in a standalone private component trial. Halo 3 MCC
+  hosted Slayer and ODST offline Firefight rendered on 59d0ac706d.
+  The MCC basic front end supports fewer modes than Xbox 360's full UI.
+  Shadowrun and Xbox 360 assets remain unverified.
 * The [native Windows x86 test build](https://github.com/kirklandsig/halo2-decompiled/releases/tag/port-test-windows-2026-12-26)
   is independently launchable as halo2-port.exe. At 82150ab03e4a,
   port/window/demo.py and port/window/window.c describe separate data

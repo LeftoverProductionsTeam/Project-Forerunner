@@ -129,6 +129,15 @@ Ark/maps_halo3_mcc, Ark/maps_halo3_xbox360, Ark/maps_halo3odst or
 Ark/assets_shadowrun/maps. Keep each set with its own shared files.
 Reach is reserved. ISO inspection is separate from gameplay.
 
+For Halo 3 MCC, use the component's Host Game lobby, select the map
+and variant, then Start Game. Verify the actual level name in frame
+readback as well as the direct-level message. The generic CE local
+test route can report a requested level yet render another scene.
+ODST uses its offline Campaign and Firefight menu. Confirm the arena,
+insertion and survival script in debug.txt. Arena enumeration alone
+does not mean a wave spawned. Neither adapter accepts CE wave rules,
+custom mode sidecars or LiveLink edits.
+
 For Halo 2 and Halo 3 the selector also accepts Left and Right or the
 arrows beside the title. Enter or A starts the choice. Auto uses the
 component's normal discovery. For a specific set pass --mode=<mode_mcc>

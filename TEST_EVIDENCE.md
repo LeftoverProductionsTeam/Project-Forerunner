@@ -18,6 +18,33 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Halo 3 and ODST via Select Game (59d0ac706d)
+
+Private copies of Latest and component 0b53ca82180a, Vulkan 640x480,
+30 FPS cap, automated menu input and local bot control. Steam completed
+installation before gameplay. No game files copied from the staging area.
+The Essentials Disc 1 image had no maps directory.
+
+* Halo 3 > MCC > Host Game > Slayer, bots set to 2, Start Game.
+  Valhalla (riverworld.map, SHA-256
+  10702fb90541d77d32918e1860e3433c82f2ad11422b65155fb3e719fbbd3ab3)
+  rendered the first-person rifle, terrain, water and score at frame
+  1800. The generic local:guardian:slayer test instead reported
+  bloodgulch frames and an empty background. Guardian remains unverified.
+  The component also logged a dynamic vertex lock warning.
+* Halo 3 ODST > Firefight > Crater (sc100.map, SHA-256
+  284caa64ac538634fa298b9abb89abeb8f7d0f582b0150a2c9548954e2abd263).
+  Nine campaign entries and ten arenas enumerated. The short capture
+  still showed the Tayari Plaza loading screen. A 100-second session
+  showed the city, weapon and ODST HUD at frame 2400. Insertion 4
+  woke the scenario script, set 1 began at tick 440 and the first
+  wave placed 19 enemies. Seven lives are a substitute until the
+  variant reader is implemented. The resurrection squad setter was
+  logged as unimplemented. No full wave or online acceptance.
+
+Both used the engine font fallback. Temporary copies and captures removed.
+The sessions establish neither independent online play nor Xbox 360 support.
+
 ## PC gyro and expanded Ark menu (59d0ac706d)
 
 The upstream synthetic sensor suite passed during the a36a477915 Win64
