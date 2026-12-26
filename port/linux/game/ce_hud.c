@@ -1579,6 +1579,13 @@ boolean ce_hud_overlays_blocked(
 	return (ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_block_multitexture_overlays)) != 0;
 }
 
+/* ChupathingyCE 1c8f262058 (Milenko, GPL-3.0), from Chimera's
+hud_number_scale. ce_hud_digits_halve already applied this map's scale. */
+boolean ce_hud_numbers_halved(void)
+{
+	return (ce_hud_behaviours & BEHAVIOUR_FLAG(_ce_behaviour_hud_number_scale)) != 0;
+}
+
 /* whether the Custom Edition map loaded draws its meters as Halo PC's
 (Gearbox's) shading did, the color not tinted by the meter's opacity
 (hud_draw.c; OpenCE's 384d9ba5); FALSE for any other map */

@@ -93,6 +93,9 @@ symbols in this file:
 #include "bitmaps/bitmap_utilities.h"
 #include "cache/texture_cache.h"
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
+#ifdef HALO_CUSTOM_EDITION
+#include "mods.h" /* Original HUD layout before a bitmap replacement. */
+#endif
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.h */
 #include "effects/particles.h"
 #include "game/game.h"
@@ -116,6 +119,7 @@ Custom Edition map loaded relies on Halo PC's HUD for
 boolean cache_file_tags_are_ce(void);
 boolean ce_hud_halo_pc_overlay_blend_functions(void);
 boolean ce_hud_overlays_blocked(void);
+boolean ce_hud_numbers_halved(void);
 boolean ce_hud_gearbox_meters(void);
 boolean ce_hud_bitmap_is_mixed_meter(void const *bitmap);
 
@@ -499,6 +503,23 @@ real hud_bitmap_group_scale(
 			scale *= 0.5f;
 	}
 	return scale;
+}
+
+/* OpenCE #849 (Guven 662301758f, chestahh b3e7878721, AGPL-3.0).
+Halo PC's unflagged waypoint digits are twice the Xbox resolution.
+Flagged sheets already have authored spacing. Use the original flags for
+layout and the active bitmap's flags for the pixels, even under a mod. */
+static real hud_number_bitmap_scale(long bitmap_group_index, boolean waypoint, real *spacing_scale)
+{
+	if (waypoint && bitmap_group_index != NONE && cache_file_tags_are_ce())
+	{
+		unsigned short flags = mod_bitmaps_map_flags(bitmap_group_index);
+
+		if (!(flags & (FLAG(_bitmap_group_half_hud_scale_bit) |
+			FLAG(_bitmap_group_force_hud_high_resolution_scale_bit))))
+			*spacing_scale *= 0.5f;
+	}
+	return *spacing_scale * hud_bitmap_group_scale(bitmap_group_index);
 }
 
 /* port: the weapon's zoom mask (interface.c) and its group's high
@@ -2315,12 +2336,14 @@ void hud_draw_numbers(
 				scale = hud_globals_get_scale(
 					TEST_FLAG(draw_flags, _hud_draw_in_multiplayer_bit));
 			}
-			if (TEST_FLAG(numbers->placement.multiplayer_scaling_flags, _hud_port_high_resolution_scale_bit))
+			/* A legacy CE map's digit sheet and metrics may already be halved. */
+			if (TEST_FLAG(numbers->placement.multiplayer_scaling_flags, _hud_port_high_resolution_scale_bit)
+#ifdef HALO_CUSTOM_EDITION
+				&& !ce_hud_numbers_halved()
+#endif
+				)
 				scale *= 0.5f;
 #ifdef HALO_CUSTOM_EDITION
-			/* port: the digits' bitmap drawn at its HUD scale, their spacing
-			(the HUD number's widths, in pixels of the screen) at the HUD's */
-			digit_scale = scale*hud_bitmap_group_scale(hud_number->number_bitmap.index);
 			/* port: an MCC map's digits, as Halo PC's: at half size for a
 			number flagged to use its high resolution scale or a bitmap of half
 			HUD scale, on the MCC HUD canvas (mcc_hud.c) */
@@ -2328,6 +2351,11 @@ void hud_draw_numbers(
 			{
 				digit_scale = TEST_FLAG(bitmap_group->flags, _bitmap_group_half_hud_scale_bit) ? scale*0.5f : scale;
 				digit_scale *= mcc_hud_canvas_scale();
+			}
+			else
+			{
+				digit_scale = hud_number_bitmap_scale(hud_number->number_bitmap.index,
+					TEST_FLAG(draw_flags, _hud_draw_halo_pc_waypoint_bit), &scale);
 			}
 #endif
 

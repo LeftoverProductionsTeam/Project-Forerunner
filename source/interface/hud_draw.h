@@ -25,6 +25,7 @@ enum hud_draw_flags
 	_hud_draw_disabled_bit,
 	_hud_draw_in_multiplayer_bit,
 	_hud_draw_half_digit_advance_bit, /* CE paired ammo fields, GulchCE d3bfb70f70 */
+	_hud_draw_halo_pc_waypoint_bit, /* distance under a waypoint arrow */
 
 	NUMBER_OF_HUD_DRAW_FLAGS
 };

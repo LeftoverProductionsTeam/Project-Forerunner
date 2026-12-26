@@ -1633,6 +1633,17 @@ void mod_bitmaps_tags_unloaded(
 	return;
 }
 
+/* OpenCE b3e7878721 (chestahh, AGPL-3.0). Keep the map's HUD layout
+when a replacement adds a half-scale flag for its larger pixels. */
+unsigned short mod_bitmaps_map_flags(long tag_index)
+{
+	struct mod_bitmap_override const *override = override_get(tag_index);
+
+	if (override && override->bitmap && override->bitmap->tag_index == tag_index)
+		return override->map_group.flags;
+	return bitmap_group_get(tag_index)->flags;
+}
+
 boolean mod_bitmaps_contain(
 	struct bitmap_data const *bitmap)
 {
