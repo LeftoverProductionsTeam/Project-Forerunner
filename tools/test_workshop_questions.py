@@ -8,10 +8,8 @@ click deleted the item's files. Every question now opens in the Guide's
 one question window, CANCEL on the left with the focus; B, CANCEL, a
 right-click or a click beside it leave things as they were.
 
-These read the source: guide_workshop.c draws with the overlay and asks the
-Workshop list, the Steam bridge and the menus (cseries, input, the virtual
-keyboard, ~50 functions), so it can't be built alone as guide_layout.c is;
-the layout and text rules it uses are tested by running them
+Exercise the download actions in isolation, and check their wiring in the
+Guide. The layout and text rules are tested by running them
 (port/linux/tests/guide_layout_test.c)."""
 import re
 from pathlib import Path
@@ -48,6 +46,7 @@ def test_questions_have_cancel_and_click_outside():
     assert 'modal_button(layout.cancel, "CANCEL", !workshop_view.modal_option, 0, target);' in render
     assert "modal_button(layout.button, yes, workshop_view.modal_option != 0, 1, target);" in render
     assert '"Unlink Steam?"' in render and '"Remove %s?"' in render
+    assert '"Delete the download?"' in render and 'yes = "DELETE";' in render
     outside = body(WORKSHOP, "void guide_workshop_link_modal_click_outside(short x, short y)")
     assert "guide_workshop_link_modal_back();" in outside and "steam_link_unlink" not in outside
     back = body(WORKSHOP, "void guide_workshop_link_modal_back(void)")
@@ -65,8 +64,14 @@ def test_remove_asks_in_the_window():
     assert "workshop_view.modal_option = 0;" in remove
     assert "workshop_browser_remove" not in remove
     press = body(WORKSHOP, "void guide_workshop_link_modal_press(void)")
-    assert "workshop_view.modal_option && view != NONE && workshop_browser_remove(view)" in press
-    assert '"CONFIRM"' not in WORKSHOP and '"DELETE"' not in WORKSHOP
+    assert "workshop_view.modal_option && view != NONE && (workshop_view.confirm == _confirm_remove ?" in press
+    assert "workshop_browser_remove(view) : workshop_browser_discard(view)" in press
+    discard = run[run.index("case _option_discard:"):run.index("case _option_retry:")]
+    assert "workshop_view.confirm = _confirm_discard;" in discard
+    assert "workshop_view.modal_option = 0;" in discard
+    assert "workshop_browser_discard" not in discard
+    stop = body(BROWSER, "int workshop_browser_cancel(int index)")
+    assert "steam_link_stop(item->id)" in stop and "steam_link_discard" not in stop
 
 
 def test_remove_deletes_own_copy_before_steam():
@@ -88,7 +93,7 @@ def test_buttons_follow_where_the_item_stands():
     STORE, PLAY with REMOVE (UPDATE between them)"""
     options = body(WORKSHOP, "static short options_of(")
     for state, option in (("_page_not_installed", "_option_get"), ("_page_getting", "_option_cancel"),
-            ("_page_failed", "_option_retry"), ("_page_needs_mcc", "_option_store")):
+            ("_page_stopped", "_option_resume"), ("_page_failed", "_option_retry"), ("_page_needs_mcc", "_option_store")):
         case = options[options.index("case " + state + ":"):]
         assert case.index("options[count++] = " + option + ";") < case.index("break;"), state
     assert "options[count++] = _option_remove;" in options
@@ -108,3 +113,133 @@ def test_steam_maps_row_is_the_switch():
 def test_list_failure_has_one_retry():
     heading = body(WORKSHOP, "static void heading_render(")
     assert '"RETRY"' not in heading
+
+
+def test_download_controls_and_confirmations(tmp_path):
+    """Drive the real Guide actions against two fake items, without Steam or the game."""
+    from test_hud_button_style import run_c
+
+    headers = ROOT / "port/linux/src"
+    end = "} workshop_view;"
+    declarations = WORKSHOP[WORKSHOP.index("enum\n{\n\tLIST_WIDTH"):WORKSHOP.index(end) + len(end)]
+    functions = "\n".join(body(WORKSHOP, signature) for signature in (
+        "static boolean updating(", "static short page_state(", "static char const *failure_word(",
+        "static short options_of(", "static char const *option_label(", "static char const *state_word(",
+        "static char const *item_word(", "static char const *page_note(", "static short view_of(",
+        "static void confirm_close(", "void guide_workshop_link_modal_back(",
+        "void guide_workshop_link_modal_press(", "void guide_workshop_link_modal_click(",
+        "void guide_workshop_link_modal_move(", "static void option_run(",
+        "void guide_workshop_activate(", "void guide_workshop_option_click("))
+    run_c(tmp_path, f'''#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "{headers.as_posix()}/workshop_browser.h"
+#include "{headers.as_posix()}/workshop_decisions.h"
+#include "{headers.as_posix()}/steam_client_bridge.h"
+typedef int boolean;
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+#define BROWSER_CONNECT_QR_SIZE 1
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+''' + declarations + r'''
+static struct workshop_browser_item items[2];
+static int own = 1, part, stopped, resumed, deleted = -1;
+#define workshop_browser_count() 2
+#define workshop_browser_item(i) (&items[i])
+#define chosen() (&items[0])
+#define workshop_browser_link_offered() own
+#define old_paths() (!own)
+#define workshop_browser_bridge_status() STEAM_BRIDGE_READY
+#define steam_bridge_can_unsubscribe() 1
+#define steam_bridge_sign_in_needed() 0
+#define workshop_browser_part_kept(i) part
+#define workshop_browser_cancel(i) (++stopped)
+#define workshop_browser_subscribe(i) (++resumed)
+#define workshop_browser_discard(i) ((deleted=(i)),1)
+#define workshop_browser_unsubscribe(i) assert(0)
+#define workshop_browser_remove(i) (assert(0),0)
+#define workshop_browser_update(i) (assert(0),0)
+#define workshop_browser_update_offered(i) 0
+#define workshop_browser_in_own_library(i) 0
+#define workshop_browser_setup_button(i) NULL
+#define workshop_browser_step_name(i) ""
+#define workshop_browser_size_text(n,s,len) snprintf(s,len,"%lld",n)
+#define workshop_browser_open_in_steam(i) assert(0)
+#define workshop_browser_setup_press(i) assert(0)
+#define steam_bridge_sign_in() assert(0)
+#define item_listed(i) 1
+#define system_milliseconds() 0
+#define link_needed() 0
+#define unlink_asked() 0
+#define link_failed(i) 0
+#define steam_link_set_armed(i) ((void)0)
+#define steam_link_poll(a,b,c,d) 0
+#define steam_link_unlink() assert(0)
+#define link_modal_close() assert(0)
+#define link_begin(i) assert(0)
+#define config_write_boolean(a,b) assert(0)
+#define mcc_maps_rescan() assert(0)
+#define platform_open_url(u) assert(0)
+#define platform_log(s) assert(0)
+#define play(i) assert(0)
+#define rows_sync() ((void)0)
+#define page_row() 0
+#define focus_remember() ((void)0)
+#define row_press() assert(0)
+#define search_end(i) assert(0)
+''' + functions + r'''
+int main(void) {
+    short buttons[MAXIMUM_OPTIONS];
+    char line[96];
+    float bar;
+    struct workshop_browser_item *item = &items[0];
+    strcpy(item->id, "7");
+    item->state = WORKSHOP_ITEM_DOWNLOADING;
+    item->steam_subscribed = 1;
+    item->retrying = 1;
+    assert(!strcmp(item_word(item,0), "Retrying"));
+    assert(!strcmp(page_note(item,0,line,sizeof(line),&bar), "Retrying...") && bar < 0);
+    item->total = 500; item->downloaded = 200;
+    assert(!strcmp(page_note(item,0,line,sizeof(line),&bar), "Retrying... 40% - 200 of 500"));
+    for (own = 0; own <= 1; own++) {
+        assert(options_of(item,0,buttons) == 1);
+        assert(!strcmp(option_label(0,buttons[0]), own ? "STOP" : "CANCEL"));
+        guide_workshop_option_click(0);
+    }
+    own = 0;
+    item->state = WORKSHOP_ITEM_NOT_INSTALLED;
+    assert(options_of(item,0,buttons) == 1 && !strcmp(option_label(0,buttons[0]),"UNSUBSCRIBE"));
+    own = 1;
+    assert(stopped == 2 && item->steam_subscribed);
+    item->state = WORKSHOP_ITEM_STOPPED;
+    assert(!strcmp(item_word(item,0),"Stopped"));
+    assert(options_of(item,0,buttons) == 1 && !strcmp(option_label(0,buttons[0]),"RESUME"));
+    guide_workshop_option_click(0);
+    assert(resumed == 1 && workshop_view.waiting);
+    part = 1;
+    assert(options_of(item,0,buttons) == 2 && !strcmp(option_label(0,buttons[1]),"DELETE"));
+    guide_workshop_option_click(1);
+    assert(workshop_view.confirm == _confirm_discard && !workshop_view.modal_option);
+    guide_workshop_link_modal_press();
+    assert(!workshop_view.confirm && deleted == -1);
+    strcpy(item->steam_error, "Steam busy");
+    assert(options_of(item,0,buttons) == 2 && !strcmp(option_label(0,buttons[0]),"RETRY"));
+    assert(!strcmp(page_note(item,0,line,sizeof(line),&bar), "Steam busy"));
+    guide_workshop_option_click(0);
+    assert(resumed == 2);
+    guide_workshop_option_click(1);
+    guide_workshop_link_modal_move(1);
+    guide_workshop_link_modal_back();
+    assert(!workshop_view.confirm && deleted == -1);
+    guide_workshop_option_click(1);
+    strcpy(item->id, "8");  /* list changed while DELETE was open */
+    guide_workshop_link_modal_click(1);
+    assert(deleted == -1);
+    guide_workshop_option_click(1);
+    items[1] = items[0]; strcpy(item->id, "9");
+    guide_workshop_link_modal_click(1);
+    assert(!workshop_view.confirm && deleted == 1 && !workshop_view.option);
+    return 0;
+}
+''')
