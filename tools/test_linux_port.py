@@ -642,6 +642,22 @@ def test_vehicle_riding_settings(target, before, after):
         assert_vehicle_riding_settings(**texts)
 
 
+def test_kill_feed_player_and_host_registration():
+    from tools import server_sim
+
+    root = Path(__file__).resolve().parent.parent
+    config = (root / "port/linux/src/port_config.c").read_text()
+    commands = (root / "port/linux/game/server_commands.c").read_text()
+    block = commands.split("settable_settings[] =", 1)[1].split("};", 1)[0]
+    assert '{ "display.kill_feed", _config_boolean, "false", "HALO_KILL_FEED", _environment_value, _platform_all,' in config
+    assert '{ "network.kill_feed", _config_boolean, "true", "HALO_NET_KILL_FEED", _environment_value, _platform_all,' in config
+    assert '"network.kill_feed"' in block and '"display.kill_feed"' not in block
+    settings = {row["name"]: row for row in server_sim.default_settings()}
+    assert "display.kill_feed" not in settings
+    assert settings["network.kill_feed"]["default"] is True
+    assert settings["network.kill_feed"]["env"] == "HALO_NET_KILL_FEED"
+
+
 def test_default_brokers_are_brokers_txt():
     """The brokers a game uses with no brokers.txt beside its config.toml
     (p2p_signal.c's DEFAULT_BROKERS) are port/assets/network/brokers.txt's."""

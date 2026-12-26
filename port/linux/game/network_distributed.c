@@ -298,6 +298,8 @@ enum
 	/* (alive) the host has the unit where the client's own prediction had
 	it at the tick in predicted_time */
 	_distributed_unit_predicted_bit,
+	/* OpenCE 8428d8369f (Guven). Only a dead unit reuses the shield bit. */
+	_distributed_unit_killed_by_biped_bit = 4,
 };
 
 /* struct distributed_unit_state unit flags */
@@ -692,6 +694,7 @@ static struct distributed_death
 	short killing_player_index;
 	boolean friendly_fire;
 	boolean killed_by_vehicle;
+	boolean killed_by_biped;
 	/* a client: when the host's states first said the player's living unit
 	here was dead (NONE: not), to wait for the killing blow
 	(DEATH_BLOW_WAIT_TICKS) */
@@ -2699,6 +2702,7 @@ static void distributed_state_from_player(
 			state->killing_player_index = (byte)death->killing_player_index;
 		SET_FLAG(state->flags, _distributed_unit_friendly_fire_bit, death->friendly_fire);
 		SET_FLAG(state->flags, _distributed_unit_killed_by_vehicle_bit, death->killed_by_vehicle);
+		SET_FLAG(state->flags, _distributed_unit_killed_by_biped_bit, death->killed_by_biped);
 	}
 }
 
@@ -4542,6 +4546,7 @@ static void distributed_handle_unit_state(
 			state->killing_player_index : NONE;
 		death->friendly_fire = TEST_FLAG(state->flags, _distributed_unit_friendly_fire_bit);
 		death->killed_by_vehicle = TEST_FLAG(state->flags, _distributed_unit_killed_by_vehicle_bit);
+		death->killed_by_biped = !alive && TEST_FLAG(state->flags, _distributed_unit_killed_by_biped_bit);
 	}
 	unit_index = distributed_living_unit(player);
 	if (!alive)
@@ -5568,6 +5573,8 @@ void network_distributed_player_killed(
 		death->killing_player_index = *killing_player_index != NONE ?
 			(short)DATUM_INDEX_TO_ABSOLUTE_INDEX(*killing_player_index) : NONE;
 		death->friendly_fire = *friendly_fire;
+		death->killed_by_biped = *killing_player_index == NONE && killing_object &&
+			killing_object->object.type == _object_type_biped;
 		death->killed_by_vehicle = *killing_player_index == NONE && killing_object &&
 			killing_object->object.type == _object_type_vehicle;
 #ifdef HALO_GAME_BROWSER
@@ -5624,13 +5631,26 @@ boolean network_distributed_death_silent(
 	return death->valid && death->killing_player_index == dead_absolute_index && death->killed_by_vehicle;
 }
 
+boolean network_distributed_player_killed_by_biped(
+	long dead_player_index)
+{
+	short dead_absolute_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(dead_player_index);
+
+	return game_connection() == _game_connection_network_client &&
+		dead_absolute_index >= 0 && dead_absolute_index < MAXIMUM_TRACKED_PLAYERS &&
+		distributed_deaths[dead_absolute_index].valid &&
+		distributed_deaths[dead_absolute_index].killing_player_index == NONE &&
+		distributed_deaths[dead_absolute_index].killed_by_biped;
+}
+
 /* (a client) the host's word on how a player died, with the damage that
 killed them (network_damage.c), before this machine's copy dies */
 void distributed_set_death(
 	short dead_player_index,
 	byte killing_player_index,
 	boolean friendly_fire,
-	boolean killed_by_vehicle)
+	boolean killed_by_vehicle,
+	boolean killed_by_biped)
 {
 	struct distributed_death *death;
 
@@ -5641,6 +5661,7 @@ void distributed_set_death(
 	death->killing_player_index = killing_player_index != NO_PLAYER ? killing_player_index : NONE;
 	death->friendly_fire = friendly_fire;
 	death->killed_by_vehicle = killed_by_vehicle;
+	death->killed_by_biped = killed_by_biped;
 }
 
 /* (the host) how a player died, for the damage that killed them */
@@ -5648,7 +5669,8 @@ boolean distributed_get_death(
 	short dead_player_index,
 	byte *killing_player_index,
 	boolean *friendly_fire,
-	boolean *killed_by_vehicle)
+	boolean *killed_by_vehicle,
+	boolean *killed_by_biped)
 {
 	struct distributed_death const *death;
 
@@ -5658,6 +5680,7 @@ boolean distributed_get_death(
 	*killing_player_index = death->killing_player_index != NONE ? (byte)death->killing_player_index : NO_PLAYER;
 	*friendly_fire = death->friendly_fire;
 	*killed_by_vehicle = death->killed_by_vehicle;
+	*killed_by_biped = death->killed_by_biped;
 	return death->valid;
 }
 
@@ -5885,10 +5908,11 @@ the last) */
 static boolean distributed_kind_known(
 	byte type)
 {
-	/* (and 42's and later, 96 onward, except the reserved 101 and 102) */
+	/* Extensions keep their wire IDs, including gaps. */
 	return (type >= _distributed_message_player_prediction && type <= _distributed_message_pings) ||
 		(type >= _distributed_message_actor_states && type < NUMBER_OF_DISTRIBUTED_MESSAGES &&
-		type != 101 && type != 102);
+		type != 101 && type != 102 &&
+		(type <= _distributed_message_vr_pose || type == _distributed_message_kill_feed));
 }
 typedef char distributed_kinds_known_assert[_distributed_message_votekick == _distributed_message_coop_device_states + 1 &&
 	_distributed_message_chat_up == _distributed_message_map_share_progress + 1 &&
@@ -5901,7 +5925,8 @@ typedef char distributed_kinds_known_assert[_distributed_message_votekick == _di
 	_distributed_message_forge_rotate + 1 == _distributed_message_forge_edit &&
 	_distributed_message_forge_edit + 1 == _distributed_message_regional_positions &&
 	_distributed_message_regional_positions + 1 == _distributed_message_vr_pose &&
-	_distributed_message_vr_pose + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
+	_distributed_message_vr_pose + 3 == _distributed_message_kill_feed &&
+	_distributed_message_kill_feed + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
 
 /* a message of a kind this build does not know, from the host (machine_index
 NONE) or a client: dropped, as ever. A kind the layout of the sender's
@@ -5987,6 +6012,53 @@ static void distributed_tell_aim_assist(
 	}
 }
 
+
+/* OpenCE #958 (Guven, chestahh). A host permits the client's choice
+   or suppresses bystander lines. There is no new gameplay rule or vote. */
+static boolean client_allows_kill_feed = TRUE;
+static short distributed_kill_feed_sent = NONE;
+
+boolean network_kill_feed_allowed(void)
+{
+	if (game_connection() == _game_connection_network_server)
+		return config_boolean("network.kill_feed") != 0;
+	if (game_connection() == _game_connection_network_client)
+		return client_allows_kill_feed;
+	return TRUE;
+}
+
+struct distributed_kill_feed_policy
+{
+	struct distributed_message_header header;
+	word value;
+	word reserved;
+};
+
+/* Legacy games allow player choice. Leave their default traffic unchanged.
+   An override must also reach a machine joining after the last change. */
+static void distributed_tell_kill_feed(long machine_index)
+{
+	struct distributed_kill_feed_policy policy;
+	boolean allowed = network_kill_feed_allowed();
+
+	/* A permission change can race a checkpoint. Once overridden, repeat
+	   the current value (even ON) after each ordered end marker. */
+	if ((distributed_kill_feed_sent == NONE && allowed) ||
+		(distributed_kill_feed_sent == allowed && machine_index == NONE))
+		return;
+	policy.value = allowed;
+	policy.reserved = 0;
+	if (allowed != distributed_kill_feed_sent)
+	{
+		distributed_kill_feed_sent = allowed;
+		distributed_send(&policy, _distributed_message_kill_feed, 1, sizeof(policy),
+			_distributed_to_clients_reliably);
+	}
+	else
+	{
+		distributed_send_to_machine_reliably(machine_index, &policy, _distributed_message_kill_feed, 1, sizeof(policy));
+	}
+}
 
 /* Co-op: the host's structure BSP. Clients switch BSP only when told
 (their own trigger volumes don't, players.c). A switch is sent at once and
@@ -6334,6 +6406,7 @@ static void distributed_send_game_state(
 void distributed_finish_client_ready(long machine_index, boolean loaded)
 {
 	distributed_tell_aim_assist(machine_index);
+	distributed_tell_kill_feed(machine_index);
 	network_shield_effects_send(machine_index);
 	network_riding_map_send(machine_index);
 	if (loaded)
@@ -6534,6 +6607,8 @@ void network_distributed_new_game(
 		network_game_client_host_network_version() != 0xFFFF &&
 		network_game_client_host_network_version() >= AIM_ASSIST_POLICY_NETWORK_VERSION;
 	distributed_aim_assist_sent = NONE;
+	client_allows_kill_feed = TRUE;
+	distributed_kill_feed_sent = NONE;
 	csmemset(distributed_unknown_kinds_seen, 0, sizeof(distributed_unknown_kinds_seen));
 	csmemset(distributed_vote_machines_told, 0, sizeof(distributed_vote_machines_told));
 	distributed_statistics_due = FALSE;
@@ -6664,6 +6739,7 @@ void network_distributed_tick(
 		profile_scope(distributed_tick_send_pickups_section, distributed_send_pickups();)
 		/* (a change of the setting, or the first tick of a game) */
 		distributed_tell_aim_assist(NONE);
+		distributed_tell_kill_feed(NONE);
 		if (game_time_get() % GAME_STATE_INTERVAL_TICKS == 0)
 			profile_scope(distributed_tick_send_game_state_section, distributed_send_game_state(NONE);)
 		network_votekick_host_tick();
@@ -8691,6 +8767,13 @@ static void distributed_handle_message(
 	case _distributed_message_aim_assist_policy: entry_size = NETWORK_RULES_AIM_ASSIST_SIZE - sizeof(header); break;
 	/* (its effects and a reserved word: network_shield_effects.c) */
 	case _distributed_message_shield_effects: entry_size = 2 * sizeof(word); break;
+	case _distributed_message_kill_feed:
+		if (machine_index != NONE || game_connection() != _game_connection_network_client ||
+			distributed_handling_batch || network_connection_last_read_was_unreliable() ||
+			header.count != 1 || size != sizeof(header) + 2 * sizeof(word))
+			return;
+		entry_size = 2 * sizeof(word);
+		break;
 #ifdef HALO_PORT_CHAT
 	case _distributed_message_chat_up:
 	case _distributed_message_chat_down: entry_size = DELTA_CHAT_BRIDGE_LINE_SIZE; break;
@@ -9199,6 +9282,15 @@ static void distributed_handle_message(
 		network_aim_assist_handle_message(machine_index, message, size);
 		break;
 	}
+	case _distributed_message_kill_feed:
+	{
+		word fields[2];
+
+		csmemcpy(fields, entries, sizeof(fields));
+		if (fields[0] <= 1 && !fields[1])
+			client_allows_kill_feed = fields[0] != 0;
+		break;
+	}
 	case _distributed_message_shield_effects:
 		/* the host's shield effects (network version 36): the host's alone,
 		over its stream, whole (network_shield_effects.c checks it: the size,
@@ -9600,8 +9692,9 @@ static boolean distributed_wire_entries(
 	case _distributed_message_game_state:
 		game_engine_network_state_byte_swap(entries, size);
 		return TRUE;
+	case _distributed_message_kill_feed:
 	case _distributed_message_shield_effects:
-		/* (its effects and its reserved word) */
+		/* (its setting and its reserved word) */
 		distributed_wire_swap(entries, size / (long)sizeof(word), sizeof(word));
 		return TRUE;
 	/* (packed a number at a time, as the wire has them: distributed_put;

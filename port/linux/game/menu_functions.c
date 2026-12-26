@@ -10984,6 +10984,61 @@ static boolean lobby_guest_waiting(struct widget_instance *description, struct n
 	return TRUE;
 }
 
+/* Adapted from chestahh's OpenCE 95ee4b8fcc (AGPL-3.0). Group only
+ * the view. Profiles, team changes and split-screen joins still refer to
+ * the original network slots, even when the selection crosses a page. */
+static void lobby_refresh_players(struct widget_instance *list, struct network_game *game)
+{
+	static short slots[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+	boolean teams = game && game->variant.universal_variant.teams && !game_cooperative(game);
+	short row = focused_row(list);
+	short old = multiplayer.lobby_first + row;
+	short selected = row != NONE && old >= 0 && old < lobby_player_count ? slots[old] : NONE;
+	short target = NONE, team, index, last;
+	struct widget_instance *item;
+
+	lobby_player_count = 0;
+	for (team = 0; game && team < (teams ? 2 : 1); team++)
+	{
+		for (index = 0; index < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; index++)
+		{
+			struct network_player *player = &game->players[index];
+
+			if (!network_player_is_valid(player) || (teams && (player->team_index != 0) != team))
+				continue;
+			if (index == selected)
+				target = lobby_player_count;
+			slots[lobby_player_count] = index;
+			lobby_players[lobby_player_count++] = player;
+		}
+	}
+	last = (short)MAX(0, lobby_player_count - LOBBY_ROWS);
+	multiplayer.lobby_first = (short)PIN(multiplayer.lobby_first, 0, last);
+	if (selected != NONE)
+	{
+		/* A departing player leaves the nearest remaining row focused. */
+		if (target == NONE)
+			target = (short)MIN(old, lobby_player_count - 1);
+		if (target < multiplayer.lobby_first || target >= multiplayer.lobby_first + LOBBY_ROWS)
+			multiplayer.lobby_first = (short)PIN(target - row, 0, last);
+		if (target != multiplayer.lobby_first + row)
+			focus_row(list, (short)(target - multiplayer.lobby_first));
+	}
+	list_scroll(list, &multiplayer.lobby_first, lobby_player_count, LOBBY_ROWS);
+
+	/* The text renderer asks for speaker icons after scrolling. */
+	lobby_icons.count = 0;
+	lobby_icons.updated_at = system_milliseconds();
+	for (item = list->child; item && lobby_icons.count < LOBBY_ROWS; item = item->next)
+	{
+		index = multiplayer.lobby_first + lobby_icons.count;
+		if (index >= lobby_player_count || strncmp(item->name, "list_item_", 10))
+			break;
+		lobby_icons.texts[lobby_icons.count] = named(item, "list_item_text", 0);
+		lobby_icons.machines[lobby_icons.count++] = lobby_players[index]->machine_index;
+	}
+}
+
 static void lobby_update(struct widget_instance *list)
 {
 	struct widget_instance *description = list->parameters.list.extended_description;
@@ -10991,20 +11046,11 @@ static void lobby_update(struct widget_instance *list)
 	struct network_game *game = client ? network_game_client_get_game(client) : NULL;
 	short state_data, state = client ? network_game_client_get_state(client, &state_data) : NONE;
 	wchar_t text[LOBBY_TEXT_LENGTH];
-	short index;
 	boolean waiting = lobby_guest_waiting(description, game, state);
 
 	if (waiting)
 		game = NULL;
-	lobby_player_count = 0;
-	for (index = 0; game && state >= _client_state_pregame && index < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; index++)
-	{
-		if (network_player_is_valid(&game->players[index]))
-			lobby_players[lobby_player_count++] = &game->players[index];
-	}
-	list_scroll(list, &multiplayer.lobby_first, lobby_player_count, LOBBY_ROWS);
-	if (multiplayer.lobby_first > MAX(0, lobby_player_count - LOBBY_ROWS))
-		multiplayer.lobby_first = (short)MAX(0, lobby_player_count - LOBBY_ROWS);
+	lobby_refresh_players(list, state >= _client_state_pregame ? game : NULL);
 	rows_update(list, (short)MIN(lobby_player_count, LOBBY_ROWS), lobby_row_text);
 	lobby_rows_color(list, game);
 	lobby_join_help(list);
@@ -12723,8 +12769,8 @@ with it), the internet play port, the game type (left and right choose
 another, Y or A edits it), and the host's rules of config.toml
 (network.team_change and its margin, network.chat_filter,
 network.block_mouse_aim_assist, network.shield_effects,
-network.allow_player_names, network.allow_follow_camera), written as START
-GAME (A) opens the lobby.
+network.allow_player_names, network.allow_follow_camera, network.kill_feed
+and network.item_respawn), written as START GAME (A) opens the lobby.
 The host's rules are a nested list, as the settings screens' are: HOST
 RULES opens it, and B goes back out of it. B leaves them as they were.
 
@@ -12780,6 +12826,7 @@ enum
 	_host_row_shield_effects,
 	_host_row_player_names,
 	_host_row_follow_camera,
+	_host_row_kill_feed,
 	_host_row_item_respawn,
 	/* (the row that opens the host's rules, those above) */
 	_host_row_rules,
@@ -12791,7 +12838,7 @@ static wchar_t const *const host_row_labels[NUMBER_OF_HOST_ROWS] =
 {
 	L"GAME NAME:", L"MAX PLAYERS:", L"PUBLIC LOBBY:", L"PASSWORD:", L"PORT:", L"GAME TYPE:", L"TEAM SWITCHING:",
 	L"TEAM SWITCH MARGIN:", L"CHAT FILTER:", L"MOUSE AIM ASSIST:", L"SHIELD EFFECTS:", L"PLAYER NAMES:",
-	L"FOLLOW CAMERA:", L"ITEM RESPAWN:", L"HOST RULES", L"START GAME",
+	L"FOLLOW CAMERA:", L"KILL FEED:", L"ITEM RESPAWN:", L"HOST RULES", L"START GAME",
 };
 
 /* the editor's pages, by their screens' names */
@@ -12823,6 +12870,7 @@ static struct
 	short shield_effects;
 	boolean player_names;
 	boolean follow_camera;
+	boolean kill_feed;
 	short item_respawn;
 	long port;
 	/* the rows shown, in their places */
@@ -12843,7 +12891,7 @@ static struct
 	struct game_variant base_variant;
 	struct game_variant_options base_options;
 #endif
-} host_setup = { NULL, 0, 1, TRUE, FALSE, 0, FALSE, FALSE, 0, { 0 }, 0, 0, 0, { 0 }, 0 };
+} host_setup = { NULL, 0, 1, TRUE, FALSE, 0, FALSE, FALSE, TRUE, 0, 0, { 0 }, 0, 0, 0, { 0 }, 0, FALSE };
 
 long config_integer(char const *name);
 
@@ -12977,6 +13025,7 @@ static void host_setup_read(void)
 	}
 	host_setup.player_names = config_boolean("network.allow_player_names") != 0;
 	host_setup.follow_camera = config_boolean("network.allow_follow_camera") != 0;
+	host_setup.kill_feed = config_boolean("network.kill_feed") != 0;
 	host_setup.item_respawn = (short)PIN(config_integer("network.item_respawn"), 0, 600);
 	host_setup.port = PIN(config_integer("network.tunnel_port"), 0, 65535);
 }
@@ -13096,6 +13145,9 @@ static boolean host_setup_value(short row, wchar_t *text)
 	case _host_row_follow_camera:
 		ustrncpy(text, host_setup.follow_camera ? L"ALLOWED" : L"OFF", ROW_TEXT_LENGTH - 1);
 		return TRUE;
+	case _host_row_kill_feed:
+		ustrncpy(text, host_setup.kill_feed ? L"PLAYER'S CHOICE" : L"FORCED OFF", ROW_TEXT_LENGTH - 1);
+		return TRUE;
 	case _host_row_name:
 		wide_to_text(multiplayer.game_name, ascii, sizeof(ascii));
 		for (index = 0; ascii[index] && index < ROW_TEXT_LENGTH - 1; index++)
@@ -13162,10 +13214,13 @@ static wchar_t const *host_setup_help(short row)
 	case _host_row_follow_camera:
 		return host_setup.follow_camera ? L"Players can watch a teammate while they wait to respawn." :
 			L"Only the death camera while waiting to respawn, as on the Xbox.";
+	case _host_row_kill_feed:
+		return host_setup.kill_feed ? L"Players choose whether to see other players' kills and deaths." :
+			L"Players see only their own kills and deaths.";
 	case _host_row_item_respawn:
 		return L"Time between weapon and powerup spawns. Map Default uses each pad's timing.";
 	case _host_row_rules:
-		return L"Team switching, chat, aim assist, shields, names, camera and items.";
+		return L"Team switching, chat, aim assist, shields, names, camera, kill feed and items.";
 	case _host_row_start:
 		return host_help_with_status(L"Open the lobby.", with_status, NUMBEROF(with_status));
 	}
@@ -13253,6 +13308,9 @@ static boolean host_setup_change(short row, short direction)
 	case _host_row_follow_camera:
 		host_setup.follow_camera = !host_setup.follow_camera;
 		return TRUE;
+	case _host_row_kill_feed:
+		host_setup.kill_feed = !host_setup.kill_feed;
+		return TRUE;
 	}
 	return FALSE;
 }
@@ -13292,6 +13350,7 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 		host_shield_effects[PIN(host_setup.shield_effects, 0, (short)NUMBEROF(host_shield_effects) - 1)]);
 	host_write("network.allow_player_names", host_setup.player_names ? "true" : "false");
 	host_write("network.allow_follow_camera", host_setup.follow_camera ? "true" : "false");
+	host_write("network.kill_feed", host_setup.kill_feed ? "true" : "false");
 	snprintf(text, sizeof(text), "%d", host_setup.item_respawn);
 	host_write("network.item_respawn", text);
 	snprintf(text, sizeof(text), "%ld", host_setup.port);
@@ -13332,6 +13391,7 @@ static void host_setup_defaults(void)
 	host_setup.player_names = config_default("network.allow_player_names", text, sizeof(text)) && !strcmp(text, "true");
 	host_setup.follow_camera = config_default("network.allow_follow_camera", text, sizeof(text)) &&
 		!strcmp(text, "true");
+	host_setup.kill_feed = !config_default("network.kill_feed", text, sizeof(text)) || !strcmp(text, "true");
 	host_setup.item_respawn = config_default("network.item_respawn", text, sizeof(text)) ?
 		(short)PIN(atoi(text), 0, 600) : 0;
 	host_setup.port = config_default("network.tunnel_port", text, sizeof(text)) ? atol(text) : 0;

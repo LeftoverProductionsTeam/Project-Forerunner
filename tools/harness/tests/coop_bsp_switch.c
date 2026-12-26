@@ -1075,6 +1075,7 @@ static void join_part(long machine,int part)
     join_state[machine-7]|=part;
 }
 static void distributed_tell_aim_assist(long machine){join_part(machine,1);}
+static void distributed_tell_kill_feed(long machine){join_part(machine,64);}
 static void network_shield_effects_send(long machine){join_part(machine,2);}
 static void network_riding_map_send(long machine){join_part(machine,4);}
 static void distributed_send_game_state(long machine){join_part(machine,8);}
@@ -3427,7 +3428,7 @@ int main(int argc,char **argv)
               checked_sync[0]==1&&!checked_change_count[1]&&!checked_sync[1],
               "wrong initial region or object replication before acknowledgment");
 
-        CHECK(join_state[0]==63&&join_score[0]==42&&!join_state[1]&&!join_score[1],
+        CHECK(join_state[0]==127&&join_score[0]==42&&!join_state[1]&&!join_score[1],
               "stale BSP acknowledgment released the wrong match baseline");
         people[0].statistics=43;
         ack.handoff=41;
@@ -3435,7 +3436,7 @@ int main(int argc,char **argv)
         distributed_host_send_regional_objects();
         CHECK(checked_change_count[1]==1&&checked_changes[1][0].object_index==units[3]&&checked_sync[1]==1,
               "late client did not receive its regional snapshot after acknowledgment");
-        CHECK(join_state[1]==63&&join_score[1]==43&&join_score[0]==42,
+        CHECK(join_state[1]==127&&join_score[1]==43&&join_score[0]==42,
               "delayed guest lost current match state or replayed it to the first guest");
         distributed_machine_sent_bsp[7]=bsp_player_regions[0]=destination;
         distributed_machine_bsp_ack[7]=FALSE;

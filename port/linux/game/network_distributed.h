@@ -187,6 +187,8 @@ enum
 	/* Opt-in host snapshots for players outside the recipient's BSP. */
 	_distributed_message_regional_positions = 110,
 	_distributed_message_vr_pose = 111,
+	/* 112 (lobby reply) and 113 (shield look) are separate OpenCE payloads. */
+	_distributed_message_kill_feed = 114,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

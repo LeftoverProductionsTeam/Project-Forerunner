@@ -19,7 +19,11 @@ def generated(checkpoint_reset=None):
     dispatch = function(source, "distributed_handle_message")
     # Preserve all real framing, batch recursion, source, epoch and stale checks.
     # Only the final gameplay handlers are replaced by observable deliveries.
-    dispatch = dispatch[:dispatch.rindex("\tswitch (header.type)")] + "\tdelivered[header.type]++;\n}\n"
+    # Keep the actual policy decoder as well as the framing for its two words.
+    policy = dispatch[dispatch.rindex("case _distributed_message_kill_feed:"):]
+    dispatch = (dispatch[:dispatch.rindex("\tswitch (header.type)")] + "\tswitch (header.type) {\n" +
+                policy[:policy.index("case _distributed_message_shield_effects:")] +
+                "default: delivered[header.type]++; break;\n}\n}\n")
     prefix = r'''
 #include <assert.h>
 #include <string.h>
@@ -53,6 +57,7 @@ struct distributed_client_identity {byte data;};
 struct distributed_client_build {byte data;};
 static int connection=1, unreliable, in_game=1, mcc=1, resets, clock_notes;
 static int delivered[256];
+static boolean client_allows_kill_feed=TRUE;
 static int distributed_handling_batch, distributed_handling_stream_message;
 static unsigned long distributed_checkpoint_epoch, distributed_host_epoch;
 static boolean distributed_checkpoint_synchronized;
@@ -268,6 +273,52 @@ def test_epoch_dispatch(tmp_path, case):
     run_c(tmp_path, generated() + "\nint main(void){setup();\n" + cases[case] + "\nreturn 0;}\n")
 
 
+def test_optional_kill_feed_policy(tmp_path):
+    source = (ROOT / "port/linux/game/network_distributed.c").read_text()
+    code = generated() + structure(source, "distributed_kill_feed_policy") + r'''
+static boolean allowed=TRUE;
+static short distributed_kill_feed_sent=NONE;
+static int calls, target;
+static int config_boolean(const char *key){assert(!strcmp(key,"network.kill_feed"));return allowed;}
+#define _distributed_to_clients_reliably 1
+static void distributed_send_to_machine_reliably(long machine,struct distributed_kill_feed_policy *p,int type,int count,word size){
+ assert(type==114&&count==1&&size==16&&p->reserved==0&&p->value==allowed);
+ calls++;target=machine;
+}
+static void distributed_send(struct distributed_kill_feed_policy *p,int type,int count,word size,int mode){
+ assert(mode==_distributed_to_clients_reliably);
+ distributed_send_to_machine_reliably(NONE,p,type,count,size);
+}
+''' + function(source,"network_kill_feed_allowed") + function(source,"distributed_tell_kill_feed") + r'''
+int main(void){
+ struct distributed_kill_feed_policy p={0};
+ setup();connection=2;
+ distributed_tell_kill_feed(NONE);distributed_tell_kill_feed(1);assert(!calls);
+ allowed=FALSE;distributed_tell_kill_feed(NONE);assert(calls==1&&target==NONE);
+ distributed_tell_kill_feed(NONE);assert(calls==1);
+ distributed_tell_kill_feed(2);assert(calls==2&&target==2);
+ allowed=TRUE;distributed_tell_kill_feed(NONE);assert(calls==3&&target==NONE);
+ distributed_tell_kill_feed(2);assert(calls==4&&target==2);
+ distributed_tell_kill_feed(NONE);assert(calls==4);
+ connection=0;allowed=FALSE;assert(network_kill_feed_allowed());
+ connection=1;distributed_checkpoint_epoch=2;distributed_checkpoint_synchronized=TRUE;
+ assert(!distributed_kind_known(112)&&!distributed_kind_known(113)&&distributed_kind_known(114));
+ send(NONE,114,1,100,1,16);send(NONE,114,2,100,1,15);send(NONE,114,2,100,1,17);
+ send(NONE,114,2,100,2,16);send(0,114,2,100,1,16);
+ unreliable=1;send(NONE,114,2,100,1,16);unreliable=0;
+ distributed_handling_batch=1;send(NONE,114,2,100,1,16);distributed_handling_batch=0;
+ assert(network_kill_feed_allowed());
+ send(NONE,114,2,100,1,16);assert(!network_kill_feed_allowed());
+ p.header.type=114;p.header.count=1;p.header.checkpoint_epoch=2;p.header.game_time=101;p.value=2;
+ network_distributed_handle_message(NONE,(word *)&p,sizeof(p));assert(!network_kill_feed_allowed());
+ p.value=1;p.reserved=1;network_distributed_handle_message(NONE,(word *)&p,sizeof(p));assert(!network_kill_feed_allowed());
+ p.reserved=0;network_distributed_handle_message(NONE,(word *)&p,sizeof(p));assert(network_kill_feed_allowed());
+ return 0;
+}
+'''
+    run_c(tmp_path,code)
+
+
 def test_outgoing_snapshot_boundary(tmp_path):
     source = (ROOT / "port/linux/game/network_distributed.c").read_text()
     header = (ROOT / "port/linux/game/network_distributed.h").read_text()
@@ -347,6 +398,7 @@ static long distributed_last_sent_time;
 static long distributed_locations[MAXIMUM_TRACKED_PLAYERS];
 static struct {boolean valid;long dead_since;} distributed_deaths[2];
 static int distributed_seat_disagreements[2];
+static struct {long player;byte size;} distributed_avatar[MAXIMUM_TRACKED_PLAYERS];
 static int distributed_forge_guests[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
 static struct {boolean valid;long taken_air_unit_index,taken_air_vehicle;} distributed_accepted[2];
 static struct {boolean valid;long taken_host_time;} distributed_predictions[2];
@@ -382,6 +434,7 @@ static void provisional(void){
  distributed_machines.valid=TRUE;
  for(i=0;i<2;i++){
   distributed_predictions[i].valid=TRUE;distributed_predictions[i].taken_host_time=111;
+  distributed_avatar[i].player=99;distributed_avatar[i].size=4;
   distributed_host_states[i]=9;distributed_accepted[i].valid=TRUE;distributed_sends[i]=9;
   distributed_accepted[i].taken_air_unit_index=77;distributed_accepted[i].taken_air_vehicle=88;
   distributed_divergence.input_time[i]=111;distributed_sent_units[i].unit_index=77;
@@ -405,6 +458,7 @@ int main(void){
  send(NONE,_distributed_message_objects_synchronized,2,100,0,12);
  assert(distributed_checkpoint_synchronized && !provisional_inputs && !distributed_pickup_count);
  assert(distributed_last_sent_time==NONE && !distributed_machines.valid);
+ for(i=0;i<2;i++)assert(!distributed_avatar[i].player&&!distributed_avatar[i].size);
  assert(distributed_host_structure_bsp_index==1);
  assert(distributed_host_structure_bsp_start==7 && distributed_host_structure_bsp_offer==9);
  assert(distributed_machine_sent_bsp[0]==NONE && !distributed_machine_bsp_ack[0]);

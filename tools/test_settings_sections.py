@@ -186,7 +186,7 @@ def test_auto_scoreboard_in_profile_and_pause_menus():
         spinner, = ET.fromstring(xml).findall(".//widget[@setting='display.auto_scoreboard']")
         assert spinner.get("values") == "off|dead|always"
         assert spinner.get("strings") == "OFF|ON DEATH|ALWAYS"
-        for key, values in (("death_camera", "xbox|body"), ("simple_colors", "true|false"),
+        for key, values in (("death_camera", "xbox|body"), ("simple_colors", "true|false"), ("kill_feed", "true|false"),
                             ("scoreboard_stats", "true|false"), ("follow_camera", "off|long_waits|always")):
             row, = ET.fromstring(xml).findall(f".//widget[@setting='display.{key}']")
             assert row.get("values") == values
@@ -200,12 +200,17 @@ def test_hud_rows_fit_above_help_in_both_pc_layouts():
     import xml.etree.ElementTree as ET
 
     menus = ROOT / "port/assets/menus"
-    video = ET.parse(menus / "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.xml")
     pages = ET.parse(menus / "chupathingy/settings_pages.xml")
-    base = "main_menu/settings_select/player_setup/player_profile_edit/video_settings"
-    definitions = {w.get("name"): w for w in video.findall(".//widget")}
+    for folder, marker in (("video_settings", "view_playerhud"), ("network_setup/in_game", "view_multiplayer_hud")):
+        base = f"main_menu/settings_select/player_setup/player_profile_edit/{folder}"
+        settings = ET.parse(menus / "ce" / (base.replace("/", ".") + ".xml"))
+        _check_hud_rows(settings, pages, base, folder, marker)
+
+
+def _check_hud_rows(settings, pages, base, folder, marker):
+    definitions = {w.get("name"): w for w in settings.findall(".//widget")}
     help_top = int(definitions[base + "/help"].get("top"))
-    for tree, name in ((video, base + "/options_menu"), (pages, "chupathingy/settings/video_settings_list")):
+    for tree, name in ((settings, base + "/options_menu"), (pages, f"chupathingy/settings/{folder}_list")):
         bottom = 0
         on_page = False
         rows = []
@@ -213,7 +218,7 @@ def test_hud_rows_fit_above_help_in_both_pc_layouts():
             widget = item.get("widget")
             key = widget.rsplit("/", 1)[-1]
             if key.startswith("view_"):
-                on_page = key == "view_playerhud"
+                on_page = key == marker
             elif on_page and key.startswith("op_") and "desktop" in item.get("platform", "desktop").split():
                 y = int(item.get("y"))
                 assert y >= bottom, key
@@ -221,6 +226,29 @@ def test_hud_rows_fit_above_help_in_both_pc_layouts():
                 assert bottom < help_top, key
                 rows.append(key)
         assert "op_scoreboard_stats" in rows and "op_follow_camera" in rows
+        assert rows.count("op_kill_feed") == 1
+
+
+def test_kill_feed_host_permission_is_separate_from_player_choice():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    name = "main_menu.multiplayer_type_select.server_settings.xml"
+    xml = (ROOT / "port/assets/menus/ce" / name).read_text()
+    assert xml == "\n".join(port_settings.multiplayer_files()[name])
+    root = ET.fromstring(xml)
+    assert not root.findall(".//widget[@setting='display.kill_feed']")
+    spinner, = root.findall(".//widget[@setting='network.kill_feed']")
+    assert spinner.get("values") == "true|false"
+    assert spinner.get("strings") == "PLAYER'S CHOICE|FORCED OFF"
+    base = "main_menu/multiplayer_type_select/server_settings/host_options"
+    definitions = {w.get("name"): w for w in root.findall(".//widget")}
+    rows = definitions[base + "/options_menu"].findall("child")
+    assert any(row.get("widget") == base + "/op_kill_feed" for row in rows)
+    help_top = int(definitions[base + "/help"].get("top"))
+    for row in rows:
+        if row.get("widget").startswith(base + "/op_"):
+            assert int(row.get("y")) + int(definitions[row.get("widget")].get("height")) < help_top
 
 
 def test_auto_scoreboard_during_coop(tmp_path):

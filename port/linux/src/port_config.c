@@ -624,6 +624,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.auto_scoreboard", _config_string, "\"off\"", "HALO_AUTO_SCOREBOARD", _environment_value,
 		_platform_all,
 		"Show multiplayer scores automatically. Choose off, dead (while awaiting respawn), or always." },
+	/* OpenCE #958 (Guven, 49992f87ce and 1728f5048b). Keep the player's
+	   preference separate from the host's permission. */
+	{ "display.kill_feed", _config_boolean, "false", "HALO_KILL_FEED", _environment_value, _platform_all,
+		"Show other players' kills and deaths in multiplayer HUD messages when\n"
+		"the host allows it. Off shows only your own kills and deaths." },
 	{ "display.scoreboard_team_layout", _config_string, "\"teams\"", "HALO_SCOREBOARD_TEAM_LAYOUT", _environment_value,
 		_platform_all | _platform_xbox,
 		"A team game's scoreboard. \"teams\" gives each team a column.\n"
@@ -2134,6 +2139,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"In games you host, let players show names above heads\n"
 		"(display.player_names). Off plays as the Xbox did: a name shows only\n"
 		"on the player aimed at." },
+	{ "network.kill_feed", _config_boolean, "true", "HALO_NET_KILL_FEED", _environment_value, _platform_all,
+		"Let players choose whether to see other players' kills and deaths\n"
+		"(display.kill_feed) in games you host. Off limits everyone to their\n"
+		"own kills and deaths." },
 	{ "network.item_respawn", _config_integer, "0", "HALO_NET_ITEM_RESPAWN", _environment_value, _platform_all,
 		"Seconds between multiplayer weapon and powerup spawn checks (1 to 600).\n"
 		"0 keeps the map's timing. Extraction's pooled pads use their own schedule." },

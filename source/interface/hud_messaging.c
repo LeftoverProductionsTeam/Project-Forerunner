@@ -1851,6 +1851,31 @@ void hud_print_message_tinted(
 	return;
 }
 
+/* OpenCE 0d2a97cb8f (chestahh): only show bystander kills in unused
+ * slots. Reuse the native name tints and leave any pending medals for
+ * this viewer's own kill line. */
+void hud_print_kill_feed_message(
+	short local_player_index,
+	wchar_t const *message_text,
+	pixel32 const *tints)
+{
+	struct hud_messaging_datum_definition *datum;
+
+	if (local_player_index < 0 || local_player_index >= NUMBER_OF_HUD_MESSAGING_DATUMS ||
+		!hud_messaging_globals || !message_text || !*message_text)
+		return;
+	datum = &hud_messaging_globals->message_data[local_player_index];
+	if (find_free_hud_message(datum, NONE, 0)->valid)
+		return;
+#ifdef HALO_MEDAL_ICONS
+	medal_hud_hold(TRUE);
+#endif
+	hud_print_message_tinted(local_player_index, message_text, tints);
+#ifdef HALO_MEDAL_ICONS
+	medal_hud_hold(FALSE);
+#endif
+}
+
 void hud_add_item_message(
 	short local_player_index,
 	long item_definition_index,

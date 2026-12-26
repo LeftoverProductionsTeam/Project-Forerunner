@@ -317,6 +317,8 @@ def default_settings():
                  "game sees, whatever their own.", "HALO_NET_SHIELD_EFFECTS",
                  choices=["stock", "glow", "light_show", "overshield", "glow_overshield", "light_show_overshield",
                           "players"]),
+        _setting("network.kill_feed", "boolean", True, "Let players choose whether to see other players' kills "
+                 "and deaths in games you host.", "HALO_NET_KILL_FEED"),
         _setting("network.voice_lobby", "boolean", True, "Hosting: voice chat in the lobby, before and after a game.",
                  "HALO_NET_VOICE_LOBBY"),
         _setting("network.voice_mode", "string", "team_global_enemy_proximity", "Hosting: voice chat in a game.",

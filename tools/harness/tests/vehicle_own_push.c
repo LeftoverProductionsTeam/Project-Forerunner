@@ -102,7 +102,7 @@ static boolean distributed_real_valid(real value) { return TRUE; }
 static boolean distributed_object_index_valid(long index) { return TRUE; }
 static boolean distributed_damage_indices_valid(long index, short node, short region, short material) { return TRUE; }
 static long distributed_player_from_byte(byte index) { return index == NO_PLAYER ? NONE : index; }
-static void distributed_set_death(short dead, byte killer, boolean friendly, boolean vehicle) { }
+static void distributed_set_death(short dead, byte killer, boolean friendly, boolean vehicle, boolean biped) { }
 static void players_show_telefragged(long index) { }
 static void object_get_origin(long index, real_point3d *point) { memset(point, 0, sizeof(*point)); }
 static long distributed_latest_host_time(void) { return 10; }
@@ -141,7 +141,7 @@ static struct distributed_damage_event *damage_event_new(byte kind, long index, 
 	sent.damage = *damage;
 	return &sent;
 }
-static boolean distributed_get_death(short index, byte *killer, boolean *friendly, boolean *vehicle)
+static boolean distributed_get_death(short index, byte *killer, boolean *friendly, boolean *vehicle, boolean *biped)
 {
 	return FALSE;
 }

@@ -657,6 +657,8 @@ void distributed_announce_multiple_kills(long player_index, short multiple_kills
 void distributed_announce_kills_in_a_row(long player_index, short kills_in_a_row);
 void network_distributed_player_killed(long *killing_player_index, long *killing_object_index,
 	long dead_player_index, boolean *friendly_fire);
+boolean network_distributed_player_killed_by_biped(long dead_player_index);
+boolean network_kill_feed_allowed(void);
 /* port/linux/game/network_damage.c's */
 boolean network_damage_killer_score(long player_index, long *score);
 /* port/linux/game/team_change.c's */
@@ -6874,6 +6876,52 @@ enum
 his next respawn: by the player's absolute index */
 static short game_engine_betrayal_penalty[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 
+/* OpenCE #958 (Guven, chestahh), adapted for tinted names and local
+   split-screen. Only bystanders consume an optional HUD slot. */
+static boolean game_engine_kill_feed_enabled(
+	void)
+{
+	return config_boolean("display.kill_feed") && network_kill_feed_allowed();
+}
+
+static void game_engine_kill_feed_show(
+	long killing_player_index,
+	long dead_player_index,
+	long message)
+{
+	struct data_iterator iterator;
+	struct player_datum *player;
+	wchar_t buffer[1024];
+	pixel32 tints[HUD_MESSAGE_TEXT_CAPACITY];
+	pixel32 const *colors;
+
+	if (!game_engine || !game_engine_kill_feed_enabled())
+		return;
+	/* (the client may not have the actor that dealt the killing blow) */
+	if (message == _game_engine_message_killed_by_unknown &&
+		network_distributed_player_killed_by_biped(dead_player_index))
+	{
+		message = _game_engine_message_killed_by_biped;
+	}
+	if (!multiplayer_message_internal(dead_player_index, message, killing_player_index, buffer, NUMBEROF(buffer)))
+		return;
+	buffer[NUMBEROF(buffer) - 1] = 0;
+	colors = feed_name_tints(dead_player_index, killing_player_index, buffer, tints) ? tints : NULL;
+
+	data_iterator_new(&iterator, player_data);
+	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+	{
+		if (player->local_player_index != NONE &&
+			iterator.datum_index != dead_player_index &&
+			iterator.datum_index != killing_player_index)
+		{
+			hud_print_kill_feed_message(player->local_player_index, buffer, colors);
+		}
+	}
+
+	return;
+}
+
 void game_engine_player_killed(
 	long killing_player_index,
 	long killing_object_index,
@@ -7079,7 +7127,8 @@ void game_engine_player_killed(
 	{
 		if (killing_player_index == NONE)
 		{
-			if (killing_object_index == NONE)
+			/* A grenade can outlive its thrower. */
+			if (killing_object_index == NONE || !object_try_and_get(killing_object_index))
 				message = _game_engine_message_killed_by_unknown;
 			else
 			{
@@ -7110,6 +7159,7 @@ void game_engine_player_killed(
 			dead_player_index,
 			message,
 			killing_player_index);
+		game_engine_kill_feed_show(killing_player_index, dead_player_index, message);
 	}
 	else if (!team_change)
 	{
@@ -7198,6 +7248,10 @@ void game_engine_player_killed(
 			distributed_announce_kills_in_a_row(killing_player_index,
 				killing_player->statistics.kills_in_a_row);
 		}
+
+		/* Preserve the name when a spree replaces the personal kill line. */
+		if (message != _game_engine_message_killed_enemy && game_engine_kill_feed_enabled())
+			game_show_score_extended(killing_player_index, _game_engine_message_killed_enemy, dead_player_index);
 
 		game_show_score_extended(
 			killing_player_index,

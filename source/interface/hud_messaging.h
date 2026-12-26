@@ -104,6 +104,11 @@ void hud_print_message_tinted(
 	short local_player_index,
 	wchar_t const *message,
 	unsigned long const *tints);
+/* A bystander's line only when the viewing player's HUD has space. */
+void hud_print_kill_feed_message(
+	short local_player_index,
+	wchar_t const *message_text,
+	unsigned long const *tints);
 /* port: the existing operation/host-notice ASCII fallback, wrapped to native
  * HUD record limits for one local view. No second notification renderer. */
 void hud_print_notice(short local_player_index, char const *text);

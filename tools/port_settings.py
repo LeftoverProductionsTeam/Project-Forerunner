@@ -123,7 +123,7 @@ SCREENS = {
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
         # Keep the last full row above the description and confirmation buttons.
         "spacing": 26,
-        "view_spacing": {"playerhud": 24},  # 12 rows above the two-line help panel
+        "view_spacing": {"playerhud": 22},  # 13 rows above the two-line help panel
         "help_top": 368,
         "help_height": 40,
         "help_font": "ui\\small_ui",
@@ -375,7 +375,7 @@ SCREENS = {
                  # so the Switch's list has no gap)
                  "desktop android"),
             ]),
-            ("playerhud", "HUD & SCOREBOARD", "Player names, scoreboard, timers and spectator camera.", [
+            ("playerhud", "HUD & SCOREBOARD", "Player names, kill feed, scoreboard, timers and cameras.", [
                 ("PLAYER NAMES:", "display.player_names",
                  [("NONE", "none"), ("ALL", "all"), ("ALLIES", "allies"), ("ENEMIES", "enemies")],
                  "Names above players, where the host allows them.", NOT_CONSOLE),
@@ -386,6 +386,9 @@ SCREENS = {
                  "Show other players in red in free-for-all matches.\nTeam colors stay unchanged.", None),
                 ("DEATH CAMERA:", "display.death_camera", [("DEFAULT", "xbox"), ("BODY", "body")],
                  "Stay on your body instead of switching after 15 seconds.\nTurn Follow Camera off to keep this view.", None),
+                # Guven's OpenCE #958 / #974 player HUD setting, also available from pause.
+                ("KILL FEED:", "display.kill_feed", ON_OFF,
+                 "Show other players' kills and deaths\nwhen the host allows it.", None),
                 ("AUTO SCOREBOARD:", "display.auto_scoreboard",
                  [("OFF", "off"), ("ON DEATH", "dead"), ("ALWAYS", "always")],
                  "Show scores while waiting to respawn or throughout\nthe match. Off keeps manual control.", None),
@@ -766,15 +769,16 @@ SCREENS["network_setup"]["views"] = [view if view[3] != "STREAMER_ROWS" else (*v
 # (the router, the clipboard, the updates), and the multiplayer HUD's rows
 # of Video Setup's INTERFACE
 _network_views = {view[0]: view for view in SCREENS["network_setup"]["views"]}
-_hud_settings = ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
+_hud_settings = ("display.player_names", "display.player_name_scale", "display.kill_feed", "display.scoreboard_team_layout",
                  "display.scoreboard_stats", "display.scoreboard_background", "display.auto_scoreboard", "display.simple_colors",
                  "display.death_camera", "display.follow_camera")
 SCREENS["network_setup/in_game"] = {
     "screen": "in_game_network_settings_screen", "header": SCREENS["network_setup"]["header"], "spacing": 30,
+    "view_spacing": {"multiplayer_hud": 27},
     "rows": [],
     "views": [
         _network_views["chat"],
-        ("multiplayer_hud", "MULTIPLAYER HUD", "Player names, colors, scoreboard and death camera.",
+        ("multiplayer_hud", "MULTIPLAYER HUD", "Player names, kill feed, scoreboard and camera.",
          [row for view in SCREENS["video_settings"]["views"] for row in view[3] if row[1] in _hud_settings]),
         _network_views["map_sharing"],
         _network_views["streamer"],
@@ -835,7 +839,8 @@ CONTROL_ROWS = 7
 # the settings whose rows have the wider spinner (a device's name, streamer
 # mode's levels)
 WIDE_SETTINGS = {"audio.output_device", "audio.input_device", "streamer.slurs", "streamer.swearing",
-                 "streamer.insults", "network.listings", "network.browser_maps", "network.browser_sort"}
+                 "streamer.insults", "network.listings", "network.browser_maps", "network.browser_sort",
+                 "network.kill_feed"}
 
 # Teamplay Options' rows of the port's (_teamplay_options_extras): the
 # gametype's FORCE TEAM SPAWNS, then the host's voice chat and vote kicks;
@@ -1110,7 +1115,7 @@ def _setting_row(base: str, row: tuple, key: str, label_index: int, height: int 
                                          ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"),
                                          ("platform", platform)],
                     [f'<child{attributes([("widget", f"{base}/{key}_label")])}/>',
-                     f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", spinner_x), ("y", 1)])}/>'])
+                     f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", spinner_x), ("y", 0 if height == 22 else 1)])}/>'])
     lines += _widget(f"{base}/{key}_label",
                      [("type", "text"), ("controller", 1), ("width", 300), ("height", 22),
                       ("string_list", None if controller_style else f"{base}/labels"), ("string_index", label_index),
@@ -2561,6 +2566,8 @@ HOST_OPTIONS = {
          None),
         ("PLAYER NAMES:", "network.allow_player_names", [("OFF", "false"), ("ALLOWED", "true")],
          "Let players show names above heads. Off: as on the Xbox.", None),
+        ("KILL FEED:", "network.kill_feed", [("PLAYER'S CHOICE", "true"), ("FORCED OFF", "false")],
+         "Forced off limits players to their own\nkills and deaths.", None),
         ("FOLLOW CAMERA:", "network.allow_follow_camera", [("OFF", "false"), ("ALLOWED", "true")],
          "Let players watch others while they wait to respawn.", None),
         ("ITEM RESPAWN:", "network.item_respawn",

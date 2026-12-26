@@ -593,6 +593,19 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "wire", "Native 45 vote status. Qualified map names must fit 31 printable ASCII bytes or the host sends the legacy leaf. No image transfer.");
 	server_json_object_end(&json);
 #endif
+	server_json_object_begin(&json, "multiplayer_hud");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "formats", "Native multiplayer maps, including CE. Uses existing localized game messages.");
+	server_json_string(&json, "display", "display.kill_feed");
+	server_json_boolean(&json, "display_default", FALSE);
+	server_json_string(&json, "host", "network.kill_feed");
+	server_json_boolean(&json, "host_default", TRUE);
+	server_json_string(&json, "authority", "A host may suppress the optional bystander feed. Each client chooses locally. Personal messages and scores are unchanged.");
+	server_json_string(&json, "validation", "Boolean TOML settings. No map or mode changes. No kill history or extra scoring event.");
+	server_json_string(&json, "readback", "Pause > Network Setup > Multiplayer HUD. Host Rules or sv_set network.kill_feed. Verify on a bystander with a free HUD slot.");
+	server_json_string(&json, "wire", "Native 45, optional reliable host policy 114. Older clients may ignore the setting.");
+	server_json_string(&json, "reload", "In-game display toggle or live host sv_set. No rebuild. No LiveLink map property.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "custom_mode");
 	server_json_string(&json, "requires", "mode.identity.v1");
 	server_json_string(&json, "mode", "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$");
