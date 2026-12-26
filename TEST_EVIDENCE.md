@@ -1,5 +1,35 @@
 # Forerunner test evidence
 
+## Private Win64 56a3a96e65 CE saved rules
+
+SHA-256 31af690c83c83618b0b5be44cbbd37871fbc18fe7289efe10a71f3c51e762cbe.
+Four-worker incremental build 14.22 s, peak job commit 276.2 MiB,
+minimum available RAM/commit 13902/20706 MiB. Rolling Ninja window
+eight links and 142.756 s build-to-link time overlaps the six-link
+baseline. Two additional links do not establish a 65% reduction.
+
+Native folder and compiled catalog tests passed. A scratch Clang harness
+used production save functions, Windows files, server parser and a
+counted profile stub. My Game vs My-Game and malformed existing text
+preserved old bytes without profile writes. Case-only rename with
+profile allocation failure returned file-only status.
+
+Local Blood Gulch reached tick 270 with private50.toml, Oddball
+Private 50, score_limit 50 and players.health 150. Log engine 3,
+score 50. Lobby frame 300 showed Unknown and zero frags during setup.
+System Link loopback with only host TOML, halo.exe host, forerunner.exe
+guest, bots 7 and 17, both logged two players and playing to 50 at
+tick 480, 16 samples each. Host frame 2700 showed gameplay and HUD.
+Guest frame 2700 showed host shutdown. Both exited 0. No hits, health
+scaling, victory or independent online acceptance inferred.
+
+Hidden 640x480 Vulkan, Blood Gulch logs only. Entry frames 157.642
+and 166.694 ms. Excluding first 100 frames per peer, host 1546 frames,
+guest 1564, both 100.00 FPS despite requested 30. P95/P99/max ms
+10.094/10.319/18.308 and 10.097/10.413/11.701 respectively.
+Peak commit per peer 2579.2/2538.8 MiB. Desktop VRAM delta 671 MiB,
+minimum free RAM/commit 12684/16187 MiB. Private copies removed.
+
 ## CE Windows replacement checks after 649a79a3b4
 
 The native gametype folder test ran against win32_files.c. A reader

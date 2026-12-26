@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+### CE host rules, private 56a3a96e65
+
+Local and two-client System Link loaded a saved Oddball rule and agreed
+on 50 points with no guest file. Native save conflict and failure paths
+passed focused checks. This build includes the Windows cache changes
+below. Ordinary Create Game save and reload, pregame label timing,
+retained caches after restart and installed promotion remain open.
+
 ### Pending Windows save verification
 
 Include gametype overwrite and retained multiplayer caches in the next

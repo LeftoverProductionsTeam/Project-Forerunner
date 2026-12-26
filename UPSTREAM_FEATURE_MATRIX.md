@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### CE host game type files
+
+Adapted Milenko's ChupathingyCE 965a7792c4 and built-in copy behavior
+from 682e1c2490 under GPL-3.0-or-later. Forerunner uses its existing
+variant and PC options, preserving local editors and wire layouts.
+The host resolves file selectors before changing maps. Create Game
+publishes validated rules before queueing a playlist save and reports
+filename collisions and partial saves. No upstream lobby replacement.
+
 ### Windows CE gametype and multiplayer cache replacement
 
 Adapted Milenko's ChupathingyCE changes be007c845f and 7866393dfb

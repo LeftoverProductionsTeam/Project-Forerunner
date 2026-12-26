@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+### CE game type file playtests from 56a3a96e65
+
+Check the authoring catalog for custom_mode.gametype_file before launch.
+Use a CE runtime multiplayer map and the server TOML format documented
+in server/docs/playlists.md. Store the file in a private save root as
+gametypes/private50.toml. A stem has 1–31 lowercase ASCII letters, digits,
+underscores or hyphens and starts with a letter or digit. Keep the text
+below 4096 bytes. Set HALO_SAVE_ROOT to the save root and use
+HALO_NETWORK_TEST=local:bloodgulch:file:private50 for a local match or
+host:bloodgulch:file:private50 for a system link host. Guests join normally.
+
+The host reads the base, title and overrides at match setup. Restart
+the match after edits. No engine build, cache rebuild or live edit is
+required. Keep debug score overrides off. The log identifies file, title,
+engine and initial score limit. Missing or invalid files exit with code 2
+when selected. Use an isolated profile because menu import also discovers
+files in that directory. These rules do not replace a map's Spark sidecar.
+
 ### ODST offline Firefight on Win64
 
 Starting with Windows 3cd8a16dda read compatibility_components for halo3odst
