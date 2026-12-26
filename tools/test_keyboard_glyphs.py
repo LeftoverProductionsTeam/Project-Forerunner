@@ -308,3 +308,98 @@ int main(void) {
     assert(!halo_keyboard_binding_label(0,0,0,0));return 0;
 }
 ''')
+
+
+@pytest.mark.parametrize("defines,width,writes", [
+    ("", 128, 2560),
+    ("#define HALO_64BIT\n#define HALO_CONSOLE_NO_HIRES\n", 128, 2560),
+    ("#define HALO_64BIT\n", 256, 80),
+])
+def test_bitmap_glyph_residency_and_uvs(tmp_path, defines, width, writes):
+    # Repeat eight menu rows of ten 16x16 glyphs. Count actual bitmap changes.
+    source = (ROOT / 'source/rasterizer/rasterizer_text.c').read_text(encoding='utf-8')
+    sizes = source[source.index('enum\n{', source.index('/* ---------- constants')):]
+    sizes = sizes[:sizes.index('};') + 2]
+    source = source.replace('static void\n', 'static void ')
+    structures = '\n'.join(re.search(r'struct ' + name + r'\n\{.*?\n\};', source, re.S).group()
+                           for name in ('font_character', 'hardware_character', 'hardware_character_cache'))
+    functions = '\n'.join(function(source, name) for name in (
+        'hardware_character_padding', 'hardware_character_cache_get_origin',
+        'flush_hardware_character', 'cache_hardware_format_character', 'rasterizer_draw_character_with_dropshadow'))
+    run_c(tmp_path, defines + sizes + r'''
+#include <assert.h>
+#include <string.h>
+typedef unsigned char byte, boolean;
+typedef unsigned short word;
+typedef float real;
+#define NONE -1
+#define TRUE 1
+#define FALSE 0
+#define NUMBER_OF_VERTICES_PER_QUADRILATERAL 4
+#define match_assert(file,line,test) assert(test)
+#define error(level,message) assert(0)
+#define W HARDWARE_CHARACTER_CACHE_BITMAP_WIDTH
+#define H HARDWARE_CHARACTER_CACHE_BITMAP_HEIGHT
+struct bitmap_data { word pixels[H][W]; };
+struct font_header { byte ink[H*W]; };
+struct dynamic_screen_vertex { struct { real x,y; } position,texture_coordinates; unsigned long color; };
+struct parse_string_state;
+''' + structures + r'''
+static struct hardware_character_cache hardware_character_cache;
+static struct bitmap_data bitmap;
+static struct font_header font;
+static int magic_number, changes, draws, global_shadow_color;
+static byte *font_character_pixels(struct font_header *f,struct font_character *c){return f->ink;}
+static word *bitmap_2d_address(struct bitmap_data *b,short x,short y,int level){
+ assert(x>=0 && x<W && y>=0 && y<H && level==0);
+ return &b->pixels[y][x];
+}
+static void rasterizer_bitmap_changed(struct bitmap_data *b){assert(b==&bitmap);changes++;}
+static void rasterizer_text_flush(void){}
+static struct dynamic_screen_vertex quads[2][4];
+static void rasterizer_text_draw_scaled_character(struct dynamic_screen_vertex *v){
+ memcpy(quads[draws++ % 2],v,sizeof(quads[0]));
+}
+''' + functions + r'''
+int main(void){
+ struct font_character chars[82]={0};
+ int frame,i,k;
+ short u,v;
+ assert(W==EXPECTED_WIDTH && H==128);
+ hardware_character_cache.initialized=TRUE;
+ hardware_character_cache.bitmap=&bitmap;
+ for(i=0;i<82;i++){
+  chars[i].hardware_character_index=NONE;
+  chars[i].bitmap_width=chars[i].bitmap_height=16;
+ }
+ for(frame=0;frame<32;frame++)for(i=0;i<80;i++){
+  byte alpha=(byte)((1+i%15)<<4);
+  if(i%10==0)magic_number++;
+  memset(font.ink,alpha,256);
+  rasterizer_draw_character_with_dropshadow(NULL,&font,&chars[i],0xffffffff,100,50,1,2,15,14);
+  hardware_character_cache_get_origin(chars[i].hardware_character_index,&u,&v);
+  assert(u>=1 && u+16<W && v>=1 && v+16<H);
+  assert(bitmap.pixels[v][u]==(word)((alpha<<8)|0xfff));
+  assert(bitmap.pixels[v][u-1]==0xfff && bitmap.pixels[v+16][u+16]==0xfff);
+  for(k=0;k<2;k++){
+   struct dynamic_screen_vertex *q=quads[k];
+   assert(q[0].position.x==101-k && q[2].position.y==65-k);
+   assert(q[0].texture_coordinates.x==u+1 && q[0].texture_coordinates.y==v+2);
+   assert(q[2].texture_coordinates.x==u+16 && q[2].texture_coordinates.y==v+16);
+  }
+ }
+ assert(changes==EXPECTED_WRITES && draws==2*32*80);
+ memset(font.ink,0xff,sizeof(font.ink));
+ for(i=80;i<82;i++){
+  int border=81-i;
+  magic_number++;
+  chars[i].bitmap_width=W-2*border;
+  chars[i].bitmap_height=H-2*border;
+  cache_hardware_format_character(&font,&chars[i]);
+  hardware_character_cache_get_origin(chars[i].hardware_character_index,&u,&v);
+  assert(u==border && v==border);
+  assert(bitmap.pixels[H-1][W-1]==(border ? 0xfff : 0xffff));
+ }
+ return 0;
+}
+'''.replace("EXPECTED_WIDTH", str(width)).replace("EXPECTED_WRITES", str(writes)))
