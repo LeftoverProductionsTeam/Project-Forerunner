@@ -47,6 +47,7 @@ def test_questions_have_cancel_and_click_outside():
     assert "modal_button(layout.button, yes, workshop_view.modal_option != 0, 1, target);" in render
     assert '"Unlink Steam?"' in render and '"Remove %s?"' in render
     assert '"Delete the download?"' in render and 'yes = "DELETE";' in render
+    assert '"Delete partial update?"' in render and "installed version of %s stays playable" in render
     outside = body(WORKSHOP, "void guide_workshop_link_modal_click_outside(short x, short y)")
     assert "guide_workshop_link_modal_back();" in outside and "steam_link_unlink" not in outside
     back = body(WORKSHOP, "void guide_workshop_link_modal_back(void)")
@@ -66,7 +67,7 @@ def test_remove_asks_in_the_window():
     press = body(WORKSHOP, "void guide_workshop_link_modal_press(void)")
     assert "workshop_view.modal_option && view != NONE && (workshop_view.confirm == _confirm_remove ?" in press
     assert "workshop_browser_remove(view) : workshop_browser_discard(view)" in press
-    discard = run[run.index("case _option_discard:"):run.index("case _option_retry:")]
+    discard = run[run.index("case _option_discard:"):run.index("case _option_store:")]
     assert "workshop_view.confirm = _confirm_discard;" in discard
     assert "workshop_view.modal_option = 0;" in discard
     assert "workshop_browser_discard" not in discard
@@ -99,7 +100,7 @@ def test_buttons_follow_where_the_item_stands():
             ("_page_stopped", "_option_resume"), ("_page_failed", "_option_retry"), ("_page_needs_mcc", "_option_store")):
         case = options[options.index("case " + state + ":"):]
         assert case.index("options[count++] = " + option + ";") < case.index("break;"), state
-    assert "options[count++] = _option_remove;" in options
+    assert "partial ? _option_discard : _option_remove" in options
     assert "WORKSHOP_STEAM_ITEMS_OPEN_IN_STEAM" in options
 
 
@@ -129,6 +130,8 @@ def test_download_controls_and_confirmations(tmp_path):
         "static boolean updating(", "static short page_state(", "static char const *failure_word(",
         "static short options_of(", "static char const *option_label(", "static char const *state_word(",
         "static char const *item_word(", "static char const *page_note(", "static short view_of(",
+        "static void download_start(", "static boolean link_needed(void)\n{", "static void link_begin(",
+        "static void link_follow(",
         "static void confirm_close(", "void guide_workshop_link_modal_back(",
         "void guide_workshop_link_modal_press(", "void guide_workshop_link_modal_click(",
         "void guide_workshop_link_modal_move(", "static void option_run(",
@@ -147,12 +150,13 @@ typedef int boolean;
 #define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
 ''' + declarations + r'''
 static struct workshop_browser_item items[2];
-static int own = 1, part, stopped, resumed, deleted = -1;
+static int private_download = 1, part, stopped, resumed, deleted = -1;
+static int linked = 1, updates, last_update, plays, offered;
 #define workshop_browser_count() 2
 #define workshop_browser_item(i) (&items[i])
 #define chosen() (&items[0])
-#define workshop_browser_link_offered() own
-#define old_paths() (!own)
+#define workshop_browser_link_offered() private_download
+#define old_paths() (!private_download)
 #define workshop_browser_bridge_status() STEAM_BRIDGE_READY
 #define steam_bridge_can_unsubscribe() 1
 #define steam_bridge_sign_in_needed() 0
@@ -162,9 +166,10 @@ static int own = 1, part, stopped, resumed, deleted = -1;
 #define workshop_browser_discard(i) ((deleted=(i)),1)
 #define workshop_browser_unsubscribe(i) assert(0)
 #define workshop_browser_remove(i) (assert(0),0)
-#define workshop_browser_update(i) (assert(0),0)
-#define workshop_browser_update_offered(i) 0
-#define workshop_browser_in_own_library(i) 0
+#define workshop_browser_update(i) ((last_update=(i)), ++updates)
+#define workshop_browser_update_offered(i) (private_download && (part || offered))
+#define workshop_browser_in_own_library(i) private_download
+#define workshop_browser_link_follow() ((void)0)
 #define workshop_browser_setup_button(i) NULL
 #define workshop_browser_step_name(i) ""
 #define workshop_browser_size_text(n,s,len) snprintf(s,len,"%lld",n)
@@ -173,19 +178,19 @@ static int own = 1, part, stopped, resumed, deleted = -1;
 #define steam_bridge_sign_in() assert(0)
 #define item_listed(i) 1
 #define system_milliseconds() 0
-#define link_needed() 0
 #define unlink_asked() 0
 #define link_failed(i) 0
 #define steam_link_set_armed(i) ((void)0)
-#define steam_link_poll(a,b,c,d) 0
+#define steam_link_poll(a,b,c,d) STEAM_LINK_IDLE
+#define steam_link_start() ((void)0)
+#define steam_link_linked(a,b) linked
 #define steam_link_unlink() assert(0)
 #define link_modal_close() assert(0)
-#define link_begin(i) assert(0)
 #define config_write_boolean(a,b) assert(0)
 #define mcc_maps_rescan() assert(0)
 #define platform_open_url(u) assert(0)
 #define platform_log(s) assert(0)
-#define play(i) assert(0)
+#define play(i) (++plays)
 #define rows_sync() ((void)0)
 #define page_row() 0
 #define focus_remember() ((void)0)
@@ -205,15 +210,15 @@ int main(void) {
     assert(!strcmp(page_note(item,0,line,sizeof(line),&bar), "Retrying...") && bar < 0);
     item->total = 500; item->downloaded = 200;
     assert(!strcmp(page_note(item,0,line,sizeof(line),&bar), "Retrying... 40% - 200 of 500"));
-    for (own = 0; own <= 1; own++) {
+    for (private_download = 0; private_download <= 1; private_download++) {
         assert(options_of(item,0,buttons) == 1);
-        assert(!strcmp(option_label(0,buttons[0]), own ? "STOP" : "CANCEL"));
+        assert(!strcmp(option_label(0,buttons[0]), private_download ? "STOP" : "CANCEL"));
         guide_workshop_option_click(0);
     }
-    own = 0;
+    private_download = 0;
     item->state = WORKSHOP_ITEM_NOT_INSTALLED;
     assert(options_of(item,0,buttons) == 1 && !strcmp(option_label(0,buttons[0]),"UNSUBSCRIBE"));
-    own = 1;
+    private_download = 1;
     assert(stopped == 2 && item->steam_subscribed);
     item->state = WORKSHOP_ITEM_STOPPED;
     assert(!strcmp(item_word(item,0),"Stopped"));
@@ -243,6 +248,57 @@ int main(void) {
     items[1] = items[0]; strcpy(item->id, "9");
     guide_workshop_link_modal_click(1);
     assert(!workshop_view.confirm && deleted == 1 && !workshop_view.option);
+
+    /* A private update keeps the old version installed throughout. */
+    memset(item,0,sizeof(*item));
+    strcpy(item->id, "12");
+    item->state = WORKSHOP_ITEM_INSTALLED;
+    item->updating = 1; /* queued, no byte total yet */
+    part = 0;
+    assert(options_of(item,0,buttons) == 1 && !strcmp(option_label(0,buttons[0]),"STOP"));
+    assert(!strcmp(page_note(item,0,line,sizeof(line),&bar), "Starting update") && bar < 0);
+    guide_workshop_option_click(0);
+    assert(stopped == 3);
+    item->updating = 0;
+    part = 1;
+    assert(options_of(item,0,buttons) == 3 && buttons[0] == _option_play &&
+           buttons[1] == _option_resume && buttons[2] == _option_discard);
+    assert(strstr(page_note(item,0,line,sizeof(line),&bar), "installed version"));
+    guide_workshop_option_click(0);
+    assert(plays == 1);
+    guide_workshop_option_click(1);
+    assert(updates == 1 && resumed == 2 && !workshop_view.option);
+    strcpy(item->steam_error, "Steam busy");
+    assert(options_of(item,0,buttons) == 3 && buttons[1] == _option_retry && buttons[2] == _option_discard);
+    guide_workshop_option_click(1);
+    assert(updates == 2 && resumed == 2);
+    item->steam_error[0] = 0;
+    guide_workshop_option_click(2);
+    assert(workshop_view.confirm == _confirm_discard && workshop_view.confirm_update && !workshop_view.modal_option);
+    guide_workshop_link_modal_click(1);
+    assert(deleted == 0 && item->state == WORKSHOP_ITEM_INSTALLED);
+    part = 0;
+    offered = 1;
+    assert(options_of(item,0,buttons) == 3 && buttons[1] == _option_update && buttons[2] == _option_remove);
+    private_download = 0;
+    assert(options_of(item,0,buttons) == 2 && buttons[1] == _option_open_steam);
+
+    /* Relink continues the update exactly once, by ID rather than old row. */
+    private_download = part = 1;
+    linked = 0;
+    guide_workshop_option_click(1);
+    assert(workshop_view.link_modal && updates == 2);
+    items[1] = items[0]; strcpy(item->id, "14");
+    linked = 1;
+    link_follow();
+    link_follow();
+    assert(updates == 3 && last_update == 1 && resumed == 2);
+    linked = 0;
+    guide_workshop_option_click(1);
+    item->state = WORKSHOP_ITEM_NOT_INSTALLED;
+    linked = 1;
+    link_follow();
+    assert(updates == 3 && resumed == 2); /* removed during link */
     return 0;
 }
 ''')

@@ -17,7 +17,8 @@ stands here. The player flow it follows: workshop-flow.md.
   stands: GET; STOP while getting it (CANCEL where Steam itself gets it);
   RESUME and DELETE once stopped; RETRY once that failed; STORE when
   the account doesn't own MCC; PLAY and REMOVE once installed (UPDATE
-  between them when Steam has a newer one). An item Steam itself installed
+  between them when Steam has a newer one). A stopped update keeps PLAY,
+  with RESUME and DELETE for the partial download. An item Steam itself installed
   has OPEN IN STEAM in REMOVE's place (workshop_decisions.h).
 - GET while Steam isn't linked opens the sign-in window (its QR, for the
   Steam app); the item comes once it is scanned.
@@ -208,6 +209,7 @@ static struct
 	CANCEL, as it opens), its window (for a click beside it), and the item
 	asked about */
 	short confirm;
+	boolean confirm_update;
 	short modal_option;
 	float modal_x0, modal_y0, modal_x1, modal_y1;
 	char confirm_id[WORKSHOP_BROWSER_ID_SIZE];
@@ -224,6 +226,7 @@ static struct
 	boolean link_shown_code, link_scanned, link_refreshing;
 	short link_refreshes;
 	char get_after_link[WORKSHOP_BROWSER_ID_SIZE];
+	boolean update_after_link;
 	/* PLAY couldn't open its screen: the item and when */
 	char play_failed_id[WORKSHOP_BROWSER_ID_SIZE];
 	unsigned long play_failed_time;
@@ -404,8 +407,8 @@ static short page_row(void)
 
 static boolean updating(struct workshop_browser_item const *item)
 {
-	return item->state == WORKSHOP_ITEM_INSTALLED && item->total > 0 && item->downloaded < item->total &&
-		!item->steam_error[0];
+	return item->state == WORKSHOP_ITEM_INSTALLED && !item->steam_error[0] &&
+		(item->updating || (item->total > 0 && item->downloaded < item->total));
 }
 
 static short page_state(struct workshop_browser_item const *item, short view)
@@ -462,7 +465,7 @@ static boolean item_listed(short view)
 
 static short options_of(struct workshop_browser_item const *item, short view, short *options)
 {
-	short count = 0;
+	short count = 0, state;
 
 	if (!item)
 		return 0;
@@ -489,7 +492,8 @@ static short options_of(struct workshop_browser_item const *item, short view, sh
 			options[count++] = _option_old_unsubscribe;
 		return count;
 	}
-	switch (page_state(item, view))
+	state = page_state(item, view);
+	switch (state)
 	{
 	case _page_not_installed:
 		options[count++] = _option_get;
@@ -511,10 +515,13 @@ static short options_of(struct workshop_browser_item const *item, short view, sh
 		options[count++] = _option_store;
 		break;
 	case _page_updating:
+		if (item->updating)
+			options[count++] = _option_cancel;
 		break;
 	default:
 	{
 		boolean own = workshop_browser_in_own_library(view);
+		boolean partial = own && state == _page_update && workshop_browser_part_kept(view);
 
 		/* (its maps not in the lists: the row that turns them on in PLAY's
 		place, the state its own control) */
@@ -522,10 +529,12 @@ static short options_of(struct workshop_browser_item const *item, short view, sh
 			options[count++] = _option_steam_maps;
 		else
 			options[count++] = _option_play;
-		if (own && workshop_browser_update_offered(view))
-			options[count++] = item->steam_error[0] ? _option_retry : _option_update;
+		if (own && state == _page_update)
+			options[count++] = item->steam_error[0] ? _option_retry : partial ? _option_resume : _option_update;
+		/* The last button deletes only the part while it exists. Never put
+		REMOVE next to DELETE or let a fourth button fall off the page. */
 		if (own)
-			options[count++] = _option_remove;
+			options[count++] = partial ? _option_discard : _option_remove;
 		else if (WORKSHOP_STEAM_ITEMS_OPEN_IN_STEAM)
 			options[count++] = _option_open_steam;
 		break;
@@ -661,11 +670,12 @@ static boolean link_needed(void)
 
 /* Steam's sign-in window over whatever shows, its QR up at once; get:
 the item fetched once the scan links Steam (NULL: none) */
-static void link_begin(char const *get)
+static void link_begin(char const *get, boolean update)
 {
 	int link = steam_link_poll(NULL, 0, NULL, 0);
 
 	snprintf(workshop_view.get_after_link, sizeof(workshop_view.get_after_link), "%s", get ? get : "");
+	workshop_view.update_after_link = update;
 	workshop_view.link_modal = TRUE;
 	workshop_view.link_done_time = 0;
 	workshop_view.link_shown_code = workshop_view.link_scanned = workshop_view.link_refreshing = FALSE;
@@ -696,7 +706,7 @@ static void link_settings_press(void)
 		workshop_view.modal_option = 0;
 		return;
 	}
-	link_begin(NULL);
+	link_begin(NULL, FALSE);
 }
 
 /* SETTINGS' WORKSHOP FOLDER pressed: the system's folder picker */
@@ -719,6 +729,19 @@ static short view_of(char const *id)
 			return index;
 	}
 	return NONE;
+}
+
+/* Keep an UPDATE distinct from a GET even after the sign-in window.
+An item installed or removed during sign-in needs a fresh choice. */
+static void download_start(short view, boolean update)
+{
+	struct workshop_browser_item const *item = workshop_browser_item(view);
+
+	if (!item || item->setup || item->updating || (item->state == WORKSHOP_ITEM_INSTALLED) != update)
+		return;
+	if (update ? workshop_browser_update(view) : workshop_browser_subscribe(view))
+		workshop_view.waiting = TRUE;
+	workshop_view.option = 0;
 }
 
 /* the window's steps, each frame: a code that expired made again (a few
@@ -747,8 +770,8 @@ static void link_follow(void)
 			{
 				short view = view_of(workshop_view.get_after_link);
 
-				if (view != NONE && workshop_browser_subscribe(view))
-					workshop_view.waiting = TRUE;
+				if (view != NONE)
+					download_start(view, workshop_view.update_after_link);
 				workshop_view.get_after_link[0] = 0;
 			}
 		}
@@ -846,7 +869,7 @@ void guide_workshop_link_modal_press(void)
 		char get[WORKSHOP_BROWSER_ID_SIZE];
 
 		snprintf(get, sizeof(get), "%s", workshop_view.get_after_link);
-		link_begin(get[0] ? get : NULL);
+		link_begin(get[0] ? get : NULL, workshop_view.update_after_link);
 		return;
 	}
 	link_modal_close();
@@ -1037,8 +1060,16 @@ void guide_workshop_link_modal_render(float left, float top, float right, float 
 			}
 			else
 			{
-				snprintf(question, sizeof(question), "Delete the download?");
-				snprintf(line, sizeof(line), "The part of %s downloaded so far is deleted.", shown);
+				if (workshop_view.confirm_update)
+				{
+					snprintf(question, sizeof(question), "Delete partial update?");
+					snprintf(line, sizeof(line), "The installed version of %s stays playable.", shown);
+				}
+				else
+				{
+					snprintf(question, sizeof(question), "Delete the download?");
+					snprintf(line, sizeof(line), "The part of %s downloaded so far is deleted.", shown);
+				}
 				yes = "DELETE";
 			}
 		}
@@ -1203,16 +1234,14 @@ static void option_run(short option)
 	{
 	case _option_get:
 	case _option_resume:
+	case _option_update:
+	case _option_retry:
 	case _option_old_subscribe:
 		/* (not linked: the sign-in window, and the item once it's scanned) */
 		if (link_needed())
-		{
-			link_begin(item->id);
-			return;
-		}
-		if (workshop_browser_subscribe(view))
-			workshop_view.waiting = TRUE;
-		workshop_view.option = 0;
+			link_begin(item->id, item->state == WORKSHOP_ITEM_INSTALLED);
+		else
+			download_start(view, item->state == WORKSHOP_ITEM_INSTALLED);
 		return;
 	case _option_cancel:
 		workshop_browser_cancel(view);
@@ -1221,37 +1250,16 @@ static void option_run(short option)
 	case _option_discard:
 		/* (asked first, the focus on CANCEL) */
 		workshop_view.confirm = _confirm_discard;
+		workshop_view.confirm_update = item->state == WORKSHOP_ITEM_INSTALLED;
 		workshop_view.modal_option = 0;
 		snprintf(workshop_view.confirm_id, sizeof(workshop_view.confirm_id), "%s", item->id);
 		snprintf(workshop_view.confirm_title, sizeof(workshop_view.confirm_title), "%s", item->title);
-		return;
-	case _option_retry:
-		if (link_needed())
-		{
-			link_begin(item->state == WORKSHOP_ITEM_INSTALLED ? NULL : item->id);
-			return;
-		}
-		/* (an update's failure: the update again; a GET's: the GET) */
-		if (item->state == WORKSHOP_ITEM_INSTALLED)
-			workshop_browser_update(view);
-		else if (workshop_browser_subscribe(view))
-			workshop_view.waiting = TRUE;
-		workshop_view.option = 0;
 		return;
 	case _option_store:
 		platform_open_url(MCC_STORE_PAGE);
 		return;
 	case _option_play:
 		play(item);
-		return;
-	case _option_update:
-		if (link_needed())
-		{
-			link_begin(NULL);
-			return;
-		}
-		if (workshop_browser_update(view))
-			workshop_view.waiting = TRUE;
 		return;
 	case _option_remove:
 		/* (asked first, the focus on CANCEL) */
@@ -1503,7 +1511,7 @@ void guide_workshop_update(boolean showing)
 		struct workshop_browser_item const *item = workshop_browser_item(index);
 
 		/* A failed GET waits on the player's RETRY, not another folder poll. */
-		if (item->subscribed && !item->steam_error[0] && item->state != WORKSHOP_ITEM_INSTALLED)
+		if (item->updating || (item->subscribed && !item->steam_error[0] && item->state != WORKSHOP_ITEM_INSTALLED))
 			workshop_view.waiting = TRUE;
 	}
 }
@@ -1596,7 +1604,7 @@ static void row_press(void)
 		workshop_browser_retry();
 		return;
 	case _row_steam:
-		link_begin(NULL);
+		link_begin(NULL, FALSE);
 		return;
 	case _row_search:
 		search_start();
@@ -1966,6 +1974,8 @@ static char const *page_note(struct workshop_browser_item const *item, short vie
 		return failure_word(item->steam_error);
 	if (state == _page_needs_mcc)
 		return "Needs MCC";
+	if (state == _page_update && workshop_browser_part_kept(view))
+		return "Update stopped. You can play the installed version.";
 	if ((state == _page_getting || state == _page_updating) && item->total > 0)
 	{
 		char done[24], total[24];
@@ -1980,8 +1990,8 @@ static char const *page_note(struct workshop_browser_item const *item, short vie
 		*bar = *bar < 0 ? 0 : *bar > 1 ? 1 : *bar;
 		return line;
 	}
-	if (state == _page_getting)
-		return item->retrying ? "Retrying..." : "Starting";
+	if (state == _page_getting || state == _page_updating)
+		return item->retrying ? "Retrying..." : state == _page_updating ? "Starting update" : "Starting";
 	return NULL;
 }
 
