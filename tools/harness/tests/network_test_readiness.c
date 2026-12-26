@@ -103,6 +103,19 @@ int main(int argc, char **argv)
 			"configured start did not release countdown and request start");
 		return 0;
 	}
+	CASE("host-immediate")
+	{
+		network_test.local_players = 1;
+		network_test.start_delay = 0;
+		network_test.map_set = TRUE;
+		client.state = 1;
+		network_test_start_host_if_ready();
+		CHECK(!starts && server.countdown_state.paused, "sent start during local handshake");
+		client.state = 2;
+		network_test_start_host_if_ready();
+		CHECK(starts == 1, "ready host could not start");
+		return 0;
+	}
 	CASE("host-reset")
 	{
 		network_test.local_players = 1;

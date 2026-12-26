@@ -2313,9 +2313,8 @@ static boolean network_test_host_local_players_ready(void)
 	return TRUE;
 }
 
-/* Local setup already knows the selected level. Populate the authoritative
- * game before the split-screen widgets read it for the first time. LAN
- * fast setup and later rotations still select after the lobby resets. */
+/* Populate the authoritative game before the split-screen widgets or
+ * joining peers read it. Later rotations select again after the reset. */
 static void network_test_select_game(char const *path)
 {
 	char variant_name[64];
@@ -2410,16 +2409,37 @@ static void network_test_select_game(char const *path)
 	network_test.map_set = TRUE;
 }
 
+static void network_test_setup_host(char const *map)
+{
+	player_ui_fast_setup_network_server();
+	if (!global_network_game_server_get() || !global_network_game_client_get())
+	{
+		platform_log("network test: could not initialize the network lobby");
+		exit(2);
+	}
+	/* Fast setup seeds Slayer. Apply the requested rules before the next
+	 * network idle can answer a search or send settings to a joining peer.
+	 * MCC still uses its deferred package admission in the running lobby. */
+	if (!mcc_level_name(map))
+		network_test_select_game(map);
+	platform_log("network test: hosting %s", map);
+	if (network_test.public_game)
+		p2p_set_hosting_public(TRUE);
+}
+
 /* debug.network_test_start owns this test's start. The ordinary lobby's
 automatic countdown must not start it before the configured setup time. */
 static void network_test_start_host_if_ready(
 	void)
 {
 	struct network_game_server *server = global_network_game_server_get();
+	struct network_game_client *client = global_network_game_client_get();
 
 	if (!server || network_game_server_port_start_sent(server))
 		return;
+	/* An immediate start still needs the host's client in pregame. */
 	if (network_test.setup_seconds >= network_test.start_delay && network_test.map_set &&
+		client && network_game_client_get_state(client, NULL) == 2 &&
 		(!network_test.lobby_map[0] || network_test.lobby_map_set) &&
 		(network_test.local_players <= 1 || network_test_host_local_players_ready()))
 	{
@@ -3194,20 +3214,13 @@ void network_test_update(
 				platform_log("network test: a local game on %s", map);
 			}
 			else
-			{
-				player_ui_fast_setup_network_server();
-				platform_log("network test: hosting %s", map);
-				/* (in the server browser, as Create Game > Internet's PUBLIC) */
-				if (network_test.public_game)
-					p2p_set_hosting_public(TRUE);
-			}
+				network_test_setup_host(map);
 			network_test_start_host_if_ready();
 		}
 		else if (!network_test.started)
 		{
 			network_test.setup_seconds += seconds;
-			/* the map (fast setup clears it), and a player for controller 1, as
-			pressing A in the lobby adds one */
+			/* Initial MCC admission and later rotations use the running lobby. */
 			if (!network_test.map_set && network_test.setup_seconds >= 1.0f && global_network_game_server_get())
 			{
 				char path[128];
@@ -3260,11 +3273,6 @@ void network_test_update(
 			{
 				network_test.team_set = network_game_client_split_teams();
 			}
-			/* (and not before the map and the game variant are set: a host
-			whose server could not be made, its port taken by another program,
-			started the fast setup's game, of no game type, where the players
-			spawn with no weapons or grenades; it now waits, and the test
-			fails on its time limit) */
 			/* (debug.network_test_lobby_map: the host's second map, picked once
 			another machine is in the lobby; the start waits its delay again) */
 			if (network_test.map_set && network_test.lobby_map[0] && !network_test.lobby_map_set &&

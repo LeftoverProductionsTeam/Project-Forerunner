@@ -10,9 +10,10 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 TEST = 'port/linux/game/network_test.c'
 MANAGER = 'source/networking/network_server_manager.c'
 CLIENT = 'source/networking/network_client_manager.c'
-CASES = ['host-delay', 'host-reset', 'host-local-acknowledgement',
+CASES = ['host-delay', 'host-immediate', 'host-reset', 'host-local-acknowledgement',
          'menu-regional-admission', 'client-transition', 'client-readiness', 'client-membership']
 CONTROLS = {
+    'host-too-early': ('client && network_game_client_get_state(client, NULL) == 2 &&', 'client &&', 'host-immediate'),
     'unpaused': ('network_game_server_pause_countdown(server, TRUE);',
                  'network_game_server_pause_countdown(server, FALSE);', 'host-delay'),
     'no-profile-gate': (' ||\n\t\tfilesystem_check_thread_is_active()', '', 'client-readiness'),
@@ -67,15 +68,18 @@ def test_local_lobby_reads_selected_rules_on_first_frame():
     assert select.index('gametype_files_read_game(') < select.index('network_game_server_change_game_variant(')
     assert select.index('network_game_server_change_game_variant(') < select.index('network_test.map_set = TRUE;')
     assert 'network_test_select_game(path);' in update
+    assert update.index('network_test_setup_host(map);') < update.index('network_test_start_host_if_ready();')
 
 
 @pytest.mark.parametrize('case, expected', [
+    ('lan-private', 0), ('lan-public', 0), ('lan-mcc', 0), ('lan-no-client', 2), ('lan-no-server', 2),
     ('rotate', 0), ('classic', 0), ('mcc', 0), ('reject-map', 2),
     ('reject-coop', 2), ('missing', 2), ('invalid', 2),
 ])
 def test_host_selection(case, expected):
     source = read(TEST)
-    code = function(source, 'network_test_variant') + '\n' + function(source, 'network_test_select_game')
+    code = '\n'.join(function(source, name) for name in
+                     ('network_test_variant', 'network_test_select_game', 'network_test_setup_host'))
     status, output = run(build('network_test_rules', (('under_test.inc', code),)), case)
     assert status == expected, output
 
