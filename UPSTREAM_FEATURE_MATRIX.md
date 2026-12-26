@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### Traced terrain and armor on Win64
+
+Compared 470 commits from OpenH1/GoatH1 6a9a51f56e through
+[aa14a7364d](https://github.com/OpenH1/goath1/commit/aa14a7364d).
+[5d09ce7d12](https://github.com/OpenH1/goath1/commit/5d09ce7d12) informed
+the treatment of authored reflection coverage and seam roughness.
+Independent implementation. No AGPL shader code or texture assets imported.
+Forerunner uses OpenRemix for static surfaces and a separate raster model
+pass for worn paint. It does not implement GoatH1's VisBuf, dynamic path
+tracing or its secondary PBR evaluation. Classic bypasses both changes.
+
 ### Game selection on Win64
 
 * [ChupathingyCE, h2-server 90e0682cba](https://github.com/ChupathingyCE/chupathingyce/tree/90e0682cbacf34130d266e1aad16276fe0b7ab7a/port/linux/game/halo2)

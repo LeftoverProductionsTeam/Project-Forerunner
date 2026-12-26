@@ -561,7 +561,13 @@ static void render_window(
 		HALO_PERF_RENDER_PART(_halo_perf_render_world);
 		structure_render_preprocess();
 		HALO_PERF_RENDER_PART(_halo_perf_render_objects);
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+		halo_traced_models = has_pathtrace_frame;
+#endif
 		render_objects();
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+		halo_traced_models = FALSE;
+#endif
 #ifdef HALO_SHADER_PREP
 		/* port: and through every model's parts */
 		render_enumerate_models();

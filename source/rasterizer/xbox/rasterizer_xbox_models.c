@@ -135,6 +135,12 @@ long rasterizer_frame_statistics_count_static_vertices(
 #endif
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+#include "pathtrace_preview.h"
+#include "tag_files/tag_files.h"
+#include "game/game_globals.h"
+#include <string.h>
+#endif
 #include "needler_lighting.h" /* port: port/linux/game/needler_lighting.c */
 #include "ammo_counter_lighting.h" /* port: port/linux/game/ammo_counter_lighting.c */
 
@@ -2408,6 +2414,25 @@ void _rasterizer_model_draw(
 
 				/* port: the Assault Rifle screen's draw brighter (Light effects) */
 				ammo_counter_lighting_draw_begin(shader, pixel_shader.rgb_outputs[7]);
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+				if (halo_traced_models && !alpha_blended_decal &&
+					shader_model->model.base_map.index != NONE)
+				{
+					const short surface = shader->base.physics.material_type;
+					/* Stock visor and plate share the cyborg atlas. The visor
+					 * is glass, the plate thin metal. Never edit the shared map. */
+					if (surface == _material_cyborg || surface == _material_armored_human ||
+						surface == _material_thin_metal || surface == _material_thick_metal)
+					{
+						const char *name = tag_get_name(shader_model->model.base_map.index);
+						halo_traced_armor = name && (surface == _material_cyborg ||
+							surface == _material_armored_human || strstr(name, "characters\\cyborg\\") ||
+							strstr(name, "characters\\marine_armored\\")) &&
+							!strstr(name, "visor") && !strstr(name, "glass") &&
+							!strstr(name, "shield") && !strstr(name, "skin");
+					}
+				}
+#endif
 
 				IDirect3DDevice8_SetRenderState(
 					global_d3d_device,
@@ -2498,6 +2523,9 @@ void _rasterizer_model_draw(
 					}
 				}
 				/* port: the screen's output as it was, before the fog or the next material */
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+				halo_traced_armor = FALSE;
+#endif
 				ammo_counter_lighting_draw_end();
 			}
 

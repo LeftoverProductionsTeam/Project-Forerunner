@@ -66,13 +66,14 @@ enum
 	_slot_ce_meter_channels,
 	_slot_source_blend,
 	_slot_mcc_bump_attenuation,
-	_slot_last = _slot_mcc_bump_attenuation
+	_slot_armor_wear,
+	_slot_last = _slot_armor_wear
 };
 
 /* (a field added to nv2a_pixel_shader_key needs a slot here: the key's last
-field is mcc_bump_attenuation, with no more than padding after it) */
+field is armor_wear, with no more than padding after it) */
 typedef char pixel_key_slots_assert[sizeof(struct nv2a_pixel_shader_key) -
-	offsetof(struct nv2a_pixel_shader_key, mcc_bump_attenuation) <= sizeof(unsigned long) ? 1 : -1];
+	offsetof(struct nv2a_pixel_shader_key, armor_wear) <= sizeof(unsigned long) ? 1 : -1];
 
 static unsigned char *slot_byte(struct nv2a_pixel_shader_key *key, unsigned long slot)
 {
@@ -94,6 +95,7 @@ static unsigned char *slot_byte(struct nv2a_pixel_shader_key *key, unsigned long
 	case _slot_plasma_model: return &key->plasma_model;
 	case _slot_ce_meter_channels: return &key->ce_meter_channels;
 	case _slot_source_blend: return &key->source_blend;
+	case _slot_armor_wear: return &key->armor_wear;
 	case _slot_mcc_bump_attenuation: return &key->mcc_bump_attenuation;
 	}
 	return NULL;

@@ -9,6 +9,8 @@ struct structure_bsp;
  * for this camera is ready. */
 int halo_pathtrace_prepare(const struct structure_bsp *structure, short bsp, short sky,
 	const struct render_frustum *frustum, short x0, short y0, short x1, short y1);
+extern int halo_traced_models;
+extern int halo_traced_armor;
 void halo_pathtrace_bsp_coverage(int enabled);
 /* Returns true once the traced world has been submitted. */
 int halo_pathtrace_composite(void);

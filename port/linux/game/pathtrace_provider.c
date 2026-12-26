@@ -112,6 +112,7 @@ struct preview_texture
 	remixapi_TextureHandle handle;
 	remixapi_MaterialHandle material[2];
 	float roughness, metallic;
+	int terrain;
 	uint64_t hash;
 };
 
@@ -587,6 +588,12 @@ static long detail_shader(const struct pathtrace_material *material, struct shad
 /* Halo 1 authors a reflection tint/falloff and a physical surface type.
  * OpenRemix traces a GGX lobe, using the original diffuse map for metal color.
  * Keep the shiny dielectric case distinct from actual metal surfaces. */
+static int dry_terrain(const struct pathtrace_material *material)
+{
+	short type = shader_definition_get(material->shader)->base.physics.material_type;
+	return !material->alpha_tested && (type == _material_dirt || type == _material_sand || type == _material_stone);
+}
+
 static void native_material_finish(const struct pathtrace_material *material, float *roughness, float *metallic)
 {
 	const struct shader *shader = shader_definition_get(material->shader);
@@ -597,7 +604,9 @@ static void native_material_finish(const struct pathtrace_material *material, fl
 	/* The physics tag also covers painted and oxidized surfaces. Use the
 	 * authored reflection to blend into the traced metal response. */
 	*metallic = metal ? 0.55f * reflection : 0.0f;
-	*roughness = 0.85f - (metal ? 0.57f : 0.47f) * reflection;
+	/* Dry aggregate has a broad highlight even at full specular coverage.
+	 * Retain the authored mask in bind_base_specular and bind_detail below. */
+	*roughness = 0.85f - (dry_terrain(material) ? 0.19f : metal ? 0.57f : 0.47f) * reflection;
 }
 
 static struct bitmap_data *layer_bitmap(long group_index, short permutation)
@@ -618,6 +627,7 @@ static unsigned int find_texture(const struct pathtrace_material *material,
 	struct shader_environment_detail detail = {0};
 	struct preview_texture_layers layers = {0};
 	long shader = detail_shader(material, &detail);
+	int terrain = dry_terrain(material);
 	float roughness, metallic;
 	unsigned int i;
 
@@ -638,7 +648,7 @@ static unsigned int find_texture(const struct pathtrace_material *material,
 
 		if (texture->group == material->diffuse_group && texture->page == material->diffuse_bitmap &&
 			texture->detail_shader == shader && texture->detail.gloss_mode == detail.gloss_mode &&
-			texture->roughness == roughness && texture->metallic == metallic &&
+			texture->roughness == roughness && texture->metallic == metallic && texture->terrain == terrain &&
 			texture->layers.bump == layers.bump &&
 			!memcmp(texture->layers.detail, layers.detail, sizeof(layers.detail)))
 			break;
@@ -740,6 +750,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	texture = &preview.textures[i];
 	memset(texture, 0, sizeof(*texture));
 	texture->bitmap = bitmap;
+	texture->terrain = dry_terrain(material);
 	texture->width = bitmap->width;
 	texture->height = bitmap->height;
 	texture->detail_shader = detail_shader(material, &texture->detail);
@@ -773,7 +784,7 @@ static int plan_texture(void *context, const struct pathtrace_material *material
 	for (base = 0; base < i; ++base)
 	{
 		const struct preview_texture *owner = &preview.textures[base];
-		if (owner->bitmap == bitmap)
+		if (owner->bitmap == bitmap && owner->terrain == texture->terrain)
 		{
 			texture->shared_base = owner;
 			texture->hash = owner->hash;
@@ -841,6 +852,33 @@ static int read_texture_pixels(const struct preview_texture *texture, pixel32 *p
 }
 
 
+/* Bring out the map's own grain, without adding screen noise. Work only on
+ * decoded staging pixels, before mip generation. Keep specular alpha exact.
+ * Limit the local contrast lift so hard seams do not develop bright halos. */
+static void terrain_relief(pixel32 *pixels, unsigned int width, unsigned int height)
+{
+	unsigned int x, y;
+	unsigned char *luma;
+	if (width < 4 || height < 4) return;
+	luma = malloc(width * height);
+	if (!luma) return;
+	for (x = 0; x < width * height; ++x)
+	{
+		unsigned int p = pixels[x];
+		luma[x] = ((p & 255) + 2 * ((p >> 8) & 255) + ((p >> 16) & 255)) >> 2;
+	}
+	for (y = 1; y + 1 < height; ++y)
+	for (x = 1; x + 1 < width; ++x)
+	{
+		unsigned int i = y * width + x, p = pixels[i];
+		int relief = 4 * luma[i] - luma[i-1] - luma[i+1] - luma[i-width] - luma[i+width];
+		int delta = PIN(relief / 10, -9, 7);
+		int b = (p & 255) + delta, g = ((p >> 8) & 255) + delta, r = ((p >> 16) & 255) + delta;
+		pixels[i] = (p & 0xff000000u) | (PIN(r, 0, 255) << 16) | (PIN(g, 0, 255) << 8) | PIN(b, 0, 255);
+	}
+	free(luma);
+}
+
 static unsigned int base_bitmap_upload_size(const struct preview_texture *texture)
 {
 	if (texture->maximum_mip || MAX(texture->width, texture->height) <= 1)
@@ -877,6 +915,8 @@ static void upload_texture(struct preview_texture *texture)
 		return;
 	if (read_texture_pixels(texture, pixels))
 	{
+		if (texture->terrain)
+			terrain_relief(pixels, width, height);
 		info.sType = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
 		info.hash = texture->hash;
 		info.width = width;
@@ -1692,7 +1732,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 #endif
 	if (mesh)
 	{
-		unsigned int polished = 0, metals = 0, shared_base = 0;
+		unsigned int polished = 0, metals = 0, shared_base = 0, terrain = 0;
 		platform_log("OpenRemix preview: authored reflection masks on %u materials", preview.masked_materials);
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 		unsigned int cutout_layers = 0;
@@ -1701,6 +1741,7 @@ static int upload_bsp(const struct structure_bsp *structure)
 		{
 			polished += preview.textures[i].handle && preview.textures[i].roughness < 0.85f;
 			metals += preview.textures[i].handle && preview.textures[i].metallic > 0.0f;
+			terrain += preview.textures[i].handle && preview.textures[i].terrain;
 			shared_base += preview.textures[i].handle && preview.textures[i].shared_base;
 #ifdef REMIXAPI_STRUCT_TYPE_MATERIAL_DETAIL_EXT
 			if (preview.textures[i].handle && preview.textures[i].alpha_tested &&
@@ -1713,6 +1754,8 @@ static int upload_bsp(const struct structure_bsp *structure)
 		if (cutout_layers)
 			platform_log("OpenRemix preview: authored color detail on %u cutout material textures", cutout_layers);
 #endif
+		if (terrain)
+			platform_log("OpenRemix preview: dry terrain relief on %u textures", terrain);
 		if (shared_base)
 			platform_log("OpenRemix preview: reused base bitmaps across %u material variants", shared_base);
 		platform_log("OpenRemix preview: authored reflection finish on %u textures (%u metallic)", polished, metals);

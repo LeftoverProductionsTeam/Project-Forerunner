@@ -718,6 +718,22 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	for (stage = 0; stage < 4; stage++)
 		texture_stage(&text, key, stage);
 
+	/* Trace-compatible model pass. Compare the painted surface with its
+	 * broader mip to pick out existing worn edges and recessed scratches.
+	 * Leave color masks, emission, coverage and normal inputs to Halo. */
+	if (key->armor_wear && key->sampler_type[0] == _xgpu_sampler_2d && stage_mode(key, 0) == _mode_project2d)
+	{
+		xgpu_text_append(&text,
+			"\tvec2 armorUV = xT0.xy / (xT0.w != 0.0 ? xT0.w : 1.0);\n"
+			"\tvec3 paint = texture(tex0, armorUV, 1.75).rgb;\n"
+			"\tfloat relief = dot(t0.rgb - paint, vec3(0.25, 0.5, 0.25));\n"
+			"\tfloat wear = smoothstep(0.045, 0.22, relief);\n"
+			"\tfloat recess = smoothstep(0.025, 0.18, -relief);\n"
+			"\tt0.rgb = mix(t0.rgb * (1.0 - 0.19 * recess), vec3(0.72, 0.71, 0.68), 0.24 * wear);\n");
+		if (key->sampler_type[3] == _xgpu_sampler_cube)
+			xgpu_text_append(&text, "\tt3.rgb *= 0.64 + 0.25 * wear - 0.23 * recess;\n");
+	}
+
 	/* the fog register: rgb is the fog color, alpha the fog factor */
 	if (key->fog_enable)
 	{

@@ -26,7 +26,7 @@ SAMPLE = """chupathingy shader keys 1
 p 0 0:18200000 9:1c00 100:421 101:1 114:1 113:3 119:2 199:5
 k 6822c58b59dab8f8 0 e 0
 k 00000000000000ff 5 0 0
-p 0 3:1 120:1
+p 0 3:1 120:1 125:1
 k 6822c58b59dab8f8 2 0 0
 s 6822c58b59dab8f8 2 0 0 2006465007 ff000000ff00 22
 """
@@ -43,7 +43,7 @@ def code_hash(words):
 def lines_of(keys):
     """the C test's lines for keys (shader_keys.read_keys' sets), in any order."""
     return sorted(f"{vertex:016x} {flags:x} {packed:x}" + "".join(f" {slot}:{value:x}" for slot, value in pixel
-                                                                  if slot < 57 or 100 <= slot <= 121)
+                                                                  if slot < 57 or 100 <= slot <= 125)
                   for vertex, flags, packed, pixel in (key for key in keys if len(key) == 4))
 
 
@@ -98,7 +98,7 @@ def test_reader_and_writer(tmp_path, machine):
     assert sorted(got) == lines_of(expected)
     # (a pixel key's number holds until another line gives it: the third key
     # has the second "p 0"; a slot the build does not know is skipped)
-    assert got[2] == "6822c58b59dab8f8 2 0 3:1 120:1"
+    assert got[2] == "6822c58b59dab8f8 2 0 3:1 120:1 125:1"
     assert " 199:" not in got[0]
     # (a map's keys out of the stock list, as the tool reads them)
     if not STOCK.exists():
@@ -184,11 +184,12 @@ def test_slots_match_the_game():
     """the tool's and the README's slots are the game's (xgpu_shader_keys.c)."""
     source = SOURCE.read_text()
     # (port, this fork: OpenCE's CE meters, blend factor and MCC bump attenuation after the Light
-    # effects, 122 to 124)
+    # effects, 122 to 124, and traced armor at 125)
     assert "_slot_texture_modes = 100," in source and \
         "_slot_ce_meter_channels,\n\t_slot_source_blend,\n\t_slot_mcc_bump_attenuation,\n" \
-        "\t_slot_last = _slot_mcc_bump_attenuation" in source
+        "\t_slot_armor_wear,\n\t_slot_last = _slot_armor_wear" in source
     readme = (ROOT / "port" / "assets" / "shaders" / "README.md").read_text()
+    assert "125 selects traced armor wear" in readme
     # (this fork's numbers: ChupathingyCE puts MCC bump attenuation at 122)
     assert "121 the Light effects, 122 a CE meter's channels, 123 the source blend factor and 124 an MCC" \
         in readme.replace("\n  ", " ")

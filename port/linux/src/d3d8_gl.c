@@ -77,6 +77,10 @@ program's, set to shader_prep_serial), and each frame's part */
 static unsigned long shader_prep_serial = 1;
 struct vertex_shader_object;
 struct nv2a_pixel_shader_key;
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+int halo_traced_models;
+int halo_traced_armor;
+#endif
 static void prep_vertex_program_made(struct vertex_shader_object *object);
 static void prep_note(unsigned long *noted, struct vertex_shader_object *object, BOOL immediate, BOOL lit,
 	BOOL plasma, BOOL depth_bias, unsigned long packed_mask, const struct nv2a_pixel_shader_key *pixel);

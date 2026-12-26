@@ -4692,6 +4692,9 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	pixel_key_clear_unused_stages(&key);
 	key.texture_modes = D3D__RenderState[D3DRS_PSTEXTUREMODES];
 	key.mcc_bump_attenuation = mcc_environment_shader_active();
+#if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
+	key.armor_wear = halo_traced_armor;
+#endif
 	bg_bind_textures(&key, texture_scale);
 	if (!bg_bind_targets(&has_depth) ||
 		!bg_target_rect((float)device.viewport.X, (float)device.viewport.Y, (float)device.viewport.Width,
@@ -4950,6 +4953,13 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	else
 	{
 		bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_ALL);
+		if (key.armor_wear)
+		{
+			static BOOL reported;
+			if (!reported)
+				platform_log("OpenRemix preview: armor wear model submitted");
+			reported = TRUE;
+		}
 	}
 	if (BGFX_HANDLE_IS_VALID(spill_vertices))
 		bgfx_destroy_vertex_buffer(spill_vertices);
