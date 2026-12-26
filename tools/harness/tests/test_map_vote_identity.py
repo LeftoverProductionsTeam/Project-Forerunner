@@ -28,7 +28,7 @@ def generated():
     return (("under_test.inc", code),)
 
 
-@pytest.mark.parametrize("case", ["families", "bounds", "packets", "deadline"])
+@pytest.mark.parametrize("case", ["families", "bounds", "packets", "deadline", "roster"])
 def test_map_vote_identity(case):
     status, output = run(build("map_vote_identity", generated()), case)
     assert status == 0, output

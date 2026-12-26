@@ -24,6 +24,8 @@ vote.
 #include "cseries/errors.h"
 #include "game/game.h"
 #include "networking/network_game_globals.h"
+#include "networking/network_game_manager.h"
+#include "networking/network_server_manager_internal.h"
 #include "network_distributed.h"
 #include "network_map_vote.h"
 #include "halo_map_families.h"
@@ -164,6 +166,38 @@ static void map_vote_copy(
 		destination[index] = 0;
 }
 
+/* A dedicated host has a connection but no player. Neither it nor a
+ * client still picking a profile can cast a ballot. Intersect the lobby
+ * roster with the live connections, once per machine even in split screen. */
+static short map_vote_machines(long *machines)
+{
+	struct network_game_server *server = global_network_game_server_get();
+	struct network_game *game = server ? network_game_server_get_game(server) : NULL;
+	boolean occupied[MAXIMUM_MAP_VOTE_MACHINES] = { 0 };
+	short count, used = 0;
+	long index;
+
+	if (!game)
+		return 0;
+	for (index = 0; index < (long)NUMBEROF(game->players); index++)
+	{
+		long machine = game->players[index].machine_index;
+		if (machine >= 0 && machine < MAXIMUM_MAP_VOTE_MACHINES && network_player_is_valid(&game->players[index]))
+			occupied[machine] = TRUE;
+	}
+	count = network_distributed_server_machines(machines, MAXIMUM_MAP_VOTE_MACHINES);
+	for (index = 0; index < count; index++)
+	{
+		long machine = machines[index];
+		if (machine >= 0 && machine < MAXIMUM_MAP_VOTE_MACHINES && occupied[machine])
+		{
+			machines[used++] = machine;
+			occupied[machine] = FALSE;
+		}
+	}
+	return used;
+}
+
 /* the votes counted again, of the machines in the game; how many machines
 there are, and how many voted */
 static void map_vote_recount(
@@ -171,7 +205,7 @@ static void map_vote_recount(
 	short *voted_count)
 {
 	long machine_indices[MAXIMUM_MAP_VOTE_MACHINES];
-	short count = network_distributed_server_machines(machine_indices, MAXIMUM_MAP_VOTE_MACHINES);
+	short count = map_vote_machines(machine_indices);
 	short votes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
 	boolean present[MAXIMUM_MAP_VOTE_MACHINES];
 	short index;
@@ -199,7 +233,10 @@ static void map_vote_recount(
 	for (index = 0; index < MAXIMUM_MAP_VOTE_MACHINES; index++)
 	{
 		if (!present[index])
+		{
 			map_vote.choices[index] = NONE_BYTE;
+			map_vote.chosen_at[index] = 0;
+		}
 	}
 	if (csmemcmp(votes, map_vote.votes, sizeof(votes)))
 		map_vote.changed = TRUE;
@@ -211,7 +248,7 @@ static void map_vote_send(
 	short winner)
 {
 	long machine_indices[MAXIMUM_MAP_VOTE_MACHINES];
-	short count = network_distributed_server_machines(machine_indices, MAXIMUM_MAP_VOTE_MACHINES);
+	short count = map_vote_machines(machine_indices);
 	unsigned long now = system_milliseconds();
 	long left = (long)(map_vote.ends_at - now) > 0 ? (long)(map_vote.ends_at - now + 999) / 1000 : 0;
 	short index;
@@ -394,8 +431,10 @@ boolean network_map_vote_choose(
 	message.choice.round = (byte)status.round;
 	message.choice.choice = (byte)choice;
 	/* (shown at once: the host's count follows) */
+	if (!network_distributed_client_send_reliably(&message, (word)sizeof(message)))
+		return FALSE;
 	map_vote_heard.chosen = (byte)choice;
-	return network_distributed_client_send_reliably(&message, (word)sizeof(message));
+	return TRUE;
 }
 
 void network_map_vote_reset(

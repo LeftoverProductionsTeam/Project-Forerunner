@@ -22,7 +22,14 @@ typedef unsigned short word, message_header;
 #define game_in_progress() FALSE
 #define game_time_get() 0
 #define build_message_header(h, size, type, flags) (*(h) = (size))
-#define global_network_game_server_get() host
+struct network_game_server { int placeholder; };
+struct network_game { struct { int machine_index, valid; } players[4]; };
+static struct network_game_server mock_server;
+static struct network_game roster = { { {1,1}, {1,1}, {2,0}, {3,0} } };
+#define network_player_is_valid(player) ((player)->valid)
+#define global_network_game_server_get() (host ? &mock_server : NULL)
+#define network_game_server_get_game(s) (&roster)
+static boolean fail_send;
 
 static boolean host;
 static unsigned long now = 100;
@@ -31,14 +38,17 @@ static unsigned long system_milliseconds(void) { return now; }
 
 static short network_distributed_server_machines(long *machines, short capacity)
 {
-	CHECK(capacity > 0, "missing slot");
-	machines[0] = 1;
-	return 1;
+	CHECK(capacity >= 3, "missing slots");
+	machines[0] = 0; /* dedicated console */
+	machines[1] = 1; /* two players, one machine */
+	machines[2] = 2; /* no profile yet */
+	return 3;
 }
 
 static boolean network_distributed_server_send_to_machine_reliably(long machine, void *data, word size)
 {
-	CHECK(host && machine == 1 && size == 500, "legacy status changed: %u", size);
+	CHECK(host && (machine == 1 || (machine == 2 && roster.players[2].valid)) && size == 500,
+		"invalid recipient %ld or status size %u", machine, size);
 	memcpy(down, data, size);
 	return TRUE;
 }
@@ -46,6 +56,8 @@ static boolean network_distributed_server_send_to_machine_reliably(long machine,
 static boolean network_distributed_client_send_reliably(void *data, word size)
 {
 	CHECK(!host && size == 16, "legacy choice changed: %u", size);
+	if (fail_send)
+		return FALSE;
 	memcpy(up, data, size);
 	return TRUE;
 }
@@ -144,6 +156,24 @@ int main(int argc, char **argv)
 		memset((byte *)down + sizeof(header) + 8, 'x', NETWORK_MAP_VOTE_MAP_SIZE);
 		network_map_vote_handle_message(NONE, down, 500, TRUE);
 		CHECK(network_map_vote_status_get(&status) && status.round == round, "unterminated map replaced vote");
+	}
+	CASE("roster")
+	{
+		roster.players[2].valid = 1;
+		start(2);
+		network_map_vote_handle_message(NONE, down, 500, TRUE);
+		fail_send = TRUE;
+		CHECK(!network_map_vote_choose(1) && network_map_vote_status_get(&status) && status.chosen == NONE,
+			"failed send should leave the selection unchanged");
+		fail_send = FALSE;
+		CHECK(network_map_vote_choose(1), "retry failed");
+		host = TRUE;
+		network_map_vote_handle_message(1, up, 16, TRUE);
+		CHECK(network_map_vote_host_update() == NONE && network_map_vote_votes(1) == 1,
+			"split-screen counted twice or live peer skipped");
+		roster.players[2].valid = 0;
+		CHECK(network_map_vote_host_update() == 1 && network_map_vote_votes(1) == 1,
+			"empty connection delayed ballot");
 	}
 	CASE("deadline")
 	{
