@@ -925,12 +925,12 @@ int delta_peer_hosting_delta(void);
 /* (the advertisement's game engine, as delta.h's DELTA_ADVERTISED_KIND_ENGINE
 says Slayer's) */
 typedef char advertised_kind_engine_is_slayer[game_engine_slayer == 2 ? 1 : -1];
-typedef char advertised_enemy_entry_before_delta[
-	HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 3 <= DELTA_ADVERTISED_TAG_OFFSET ? 1 : -1];
 int delta_peer_game_machine_legacy_version(int machine_index);
 int delta_peer_advertised_old_layout(void);
 int network_rules_host_hello_matters(unsigned announce, unsigned oldest);
 #include "delta.h"
+typedef char advertised_enemy_entry_before_delta[
+	HALO_PORT_ADVERTISED_ENEMY_ENTRY_OFFSET + 3 <= DELTA_ADVERTISED_TAG_OFFSET ? 1 : -1];
 #endif
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_DELTA)
 /* port/linux/src/delta_compat.c's */
