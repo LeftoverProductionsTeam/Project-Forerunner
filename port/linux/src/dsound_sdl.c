@@ -73,7 +73,7 @@ audio.volume sets the master volume (default 1.0); audio.reverb = false
 turns the reverb off; audio.hrtf chooses the HRTF ("xbox", "on", "auto",
 "off"; true and false, OpenCE's, are "xbox" and "off"); audio.resampler =
 "xbox" uses the measured Xbox kernel. "sinc" selects a band-limited low
-pass, and "linear" (or ChupathingyCE's audio.resampling = "linear")
+pass, and "linear"
 interpolates neighbouring frames; audio.enabled = false skips opening a
 device; audio.buffer_frames sets the device's buffer; audio.channels chooses
 stereo, 5.1 or 7.1; audio.doppler and audio.stereo_doppler are above;
@@ -1509,13 +1509,6 @@ static enum resampler_mode resampler_mode = RESAMPLER_XBOX;
 static enum resampler_mode resampler_mode_read(void)
 {
 	const char *setting = config_string("audio.resampler");
-	/* (port, this fork: ChupathingyCE's audio.resampling = "linear" too, the
-	same choice under its name, a config file's that has it; Audio Setup's
-	Sound Processing screen sets audio.resampler) */
-	const char *chupathingy = config_string("audio.resampling");
-
-	if (chupathingy && !strcmp(chupathingy, "linear"))
-		return RESAMPLER_LINEAR;
 	if (setting && !strcmp(setting, "sinc"))
 		return RESAMPLER_SINC;
 	return setting && !strcmp(setting, "linear") ? RESAMPLER_LINEAR : RESAMPLER_XBOX;

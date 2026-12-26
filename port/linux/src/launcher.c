@@ -1605,7 +1605,7 @@ static void build_rows(void)
 					snprintf(row->key, sizeof(row->key), "launcher.share_ark_settings");
 					settings_key_value(row->key, row->value, sizeof(row->value));
 					row->cycles = 1;
-					snprintf(row->help, sizeof(row->help), "Share your frame cap, anti-aliasing, volume, mouse and gyro choices. Ark keeps its saves.");
+					snprintf(row->help, sizeof(row->help), "Share frame cap, VRR, AA, filtering, sound, mouse and gyro choices. Ark keeps its saves.");
 					row = row_add(_action_setting_key, "HALO 2 EXPANDED MENU");
 					snprintf(row->tag, sizeof(row->tag), "EXP");
 					snprintf(row->key, sizeof(row->key), "launcher.halo2_extended_menu");

@@ -1347,14 +1347,6 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		_platform_all,
 		"The audio buffer in sample frames, from 64 to 8192. Raise it if the\n"
 		"sound cuts out. Lower it for less delay." },
-#ifdef HALO_CONSOLE_LIGHT_AUDIO
-	{ "audio.resampling", _config_string, "\"linear\"", "HALO_AUDIO_RESAMPLING", _environment_value, _platform_all,
-#else
-	{ "audio.resampling", _config_string, "\"sinc\"", "HALO_AUDIO_RESAMPLING", _environment_value, _platform_all,
-#endif
-		"How sounds are converted to 48 kHz: \"sinc\" or \"linear\".\n"
-		"audio.resampler (Sound Processing) is the same choice: either at\n"
-		"\"linear\" resamples linearly." },
 #ifdef HALO_PORT_VOICE_AUDIO
 	/* ---- voice chat (port/linux/src/voice.c, port/linux/game/voice_game.c) */
 	{ "audio.voice_chat", _config_string, "\"off\"", "HALO_VOICE_CHAT", _environment_value, _platform_all,
@@ -2541,7 +2533,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "launcher.halo2_extended_menu", _config_boolean, "false", "HALO_H2_EXTENDED_MENU", _environment_value, _platform_desktop,
 		"Show experimental Campaign, Split Screen and System Link in the Halo 2 companion." },
 	{ "launcher.share_ark_settings", _config_boolean, "false", "HALO_SHARE_ARK_SETTINGS", _environment_value, _platform_desktop,
-		"Use chosen Forerunner frame cap, anti-aliasing, volume, mouse and gyro settings in Ark for this run." },
+		"Use chosen Forerunner display, sound, mouse and gyro preferences in Ark for this run." },
 #endif
 	{ "launcher.hold_to_open", _config_boolean, "true", "HALO_LAUNCHER_HOLD", _environment_value, _platform_desktop,
 		"Holding Shift or a controller's Back (View) button while Fractum Halo\n"
@@ -4307,8 +4299,7 @@ ones of v0.8.0; 2, network.tunnel_port's 2302 (v0.8.1b); 3, a game you host
 starting alone (game.start_with_one_player); 4, Headphone 3D on; 5, the
 Xbox's multiplayer by default (v0.9.0: no names above heads, no follow
 camera, no team changes in games you host). (Port, this fork: not
-ChupathingyCE's 6, the Xbox's own resampler for audio.resampling, which this
-fork's mixer, OpenCE's, reads only for "linear": audio.resampler.) A file
+ChupathingyCE's 6, as this fork already defaults to the Xbox resampler.) A file
 answered for an earlier generation is asked about the later ones only */
 #define CONFIG_DEFAULTS_GENERATION 5
 #define CONFIG_VERSION_LINE "config_version = 2\n"
@@ -5191,6 +5182,8 @@ static const struct
 	int combine;
 } config_renamed[] =
 {
+	/* One choice for the launcher and in-game audio settings. */
+	{ "audio.resampling", "audio.resampler", NULL, 0 },
 	/* the loading screen's one least time, until v0.8.0b: a campaign
 	level's now (a multiplayer game's starts at its own default) */
 	{ "display.loading_screen_min_seconds", "display.loading_screen_campaign_seconds", NULL, 0 },
@@ -5238,6 +5231,7 @@ static const struct
 	const char *environment;
 } config_environment_renamed[] =
 {
+	{ "HALO_AUDIO_RESAMPLING", "HALO_AUDIO_RESAMPLER" },
 	{ "HALO_KEY_GUIDE", "HALO_KEY_DELTA" },
 	{ "HALO_GUIDE_BUTTON", "HALO_DELTA_BUTTON" },
 	{ "HALO_GUIDE_HOLD_BACK", "HALO_DELTA_HOLD_BACK" },
@@ -6247,7 +6241,6 @@ static const struct
 	{ "display.online_games_view", { "all", "public", "chupathingy", "opence", NULL }, "\"public\"" },
 	{ "display.opence_empty_servers", { "folded", "shown", NULL }, "\"folded\"" },
 	{ "display.texture_decode", { "auto", "gpu", "cpu", NULL }, "\"auto\"" },
-	{ "audio.resampling", { "xbox", "sinc", "linear", NULL }, "\"sinc\"" },
 	{ "input.touch_controls", { "on", "auto", "off", NULL }, "\"on\"" },
 	{ "game.console_log", { "important", "all", "none", NULL }, "\"important\"" },
 	{ "game.move_old_map_folders", { "ask", "yes", "no", NULL }, "\"ask\"" },

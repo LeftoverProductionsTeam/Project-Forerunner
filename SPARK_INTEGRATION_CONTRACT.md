@@ -179,6 +179,12 @@ overrides win. Disc setup skips this transfer. There is no live reload,
 network override or profile copy. Read the launcher setting and the
 session preference keys from discovery and their values from the existing
 configuration interface. The child has separate persistent defaults.
+On Win64 the optional session transfer also accepts display.vrr (off,
+on or auto), display.anisotropic_filtering (0, 2, 4, 8 or 16),
+audio.channels (auto, stereo, 5.1 or 7.1) and audio.resampler (xbox,
+sinc or linear). The adapter maps the last key to HALO_AUDIO_RESAMPLING
+in Ark 0b53ca82180a. Unspecified values retain each renderer's or
+mixer's defaults. These options do not modify title data or host rules.
 
 For CE gamepads, input.gyro_aim takes "false", "true" or "zoom".
 input.gyro_horizontal_axis is "yaw" or "roll". Horizontal and vertical

@@ -27,6 +27,12 @@ the C library (the test's SDL3/SDL.h and platform.h declare them).
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#define mkdir(path, mode) _mkdir(path)
+#define fsync _commit
+#endif
 
 void platform_log(const char *format, ...)
 {

@@ -35,7 +35,6 @@ Needs only a C compiler. Usage: test_port_config.py [--cc clang]
 import argparse
 import os
 import re
-import resource
 import shutil
 import subprocess
 import sys
@@ -205,6 +204,7 @@ static inline int posix_find_entry_case_insensitive(const char *directory, const
 
 STUB_SDL = """#include <stdbool.h>
 #include <stddef.h>
+#define SDL_getenv getenv
 const char *SDL_GetBasePath(void);
 bool SDL_CreateDirectory(const char *path);
 void *SDL_LoadFile(const char *path, size_t *size);
@@ -237,7 +237,15 @@ def build(cc, kind, directory):
 	shutil.copy(ROOT / "port/linux/include/halo_console_memory.h", source)
 	shutil.copy(ROOT / "port/linux/include/halo_console_features.h", source)
 	(source / "platform.h").write_text(STUB_PLATFORM)
-	(source / "posix.h").write_text(STUB_POSIX)
+	posix = STUB_POSIX
+	if os.name == "nt":
+		# Use the same UTF-8 file checks and atomic replacement as the game.
+		win = (ROOT / "port/windows/src/win32_files.c").read_text()
+		posix += "\n#include <windows.h>\n#include <stdio.h>\n#include <wchar.h>\n"
+		for signature in ("static int write_and_flush(", "int posix_config_size(", "int posix_config_publish("):
+			start = win.index(signature)
+			posix += win[start:win.index("\n}", start) + 2] + "\n"
+	(source / "posix.h").write_text(posix)
 	# (OpenCE's command line, --server: a key file's permissions, which no test here writes)
 	(source / "posix_server.h").write_text(
 		"static inline int posix_server_private_file(const char *path) { (void)path; return 1; }\n")
@@ -719,6 +727,27 @@ def test_before_config_version(program, directory, defaults, kind):
 	check(not lines and len(commented) == 1, f"version 1: vsync, at its default, is not commented out: {lines} {commented}")
 
 
+def test_resampler_setting(program, directory, defaults, kind):
+	if kind != "desktop":
+		return
+	key = "audio.resampler"
+	for name, lines, expected in [
+		("default", "", "xbox"),
+		("legacy", 'resampling = "linear"', "linear"),
+		("sinc", '# resampler = "xbox"\nresampling = "sinc"', "sinc"),
+		("both", 'resampler = "sinc"\nresampling = "linear"', "sinc"),
+	]:
+		case = Case(program, directory / f"resampler_{name}")
+		case.path.write_text('config_version = 2\n[audio]\n' + lines + '\nvolume = 0.5\n')
+		for attempt in range(2):
+			values, _ = case.get(key, "audio.volume")
+			check(values[key] == expected and float(values["audio.volume"]) == 0.5, f"{name}/{attempt}: {values}")
+		check(not value_lines(case.text(), "resampling")[0], "obsolete resampling key still active")
+		values, _ = case.run("get", key, environment_extra={"HALO_AUDIO_RESAMPLING": "linear"})
+		check(values[key] == "linear", f"legacy override: {values}")
+		check(case.get(key)[0][key] == expected, "session override persisted")
+
+
 def test_renamed_setting(program, directory, defaults, kind):
 	"""A setting under its older name (config_renamed in port_config.c):
 	display.loading_screen_min_seconds, until v0.8.0b. A value the player
@@ -921,6 +950,7 @@ def test_interrupted_write(program, directory, defaults, kind):
 	limit = len(before.encode()) // 2
 
 	def small_files():
+		import resource
 		resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 
 	environment = {key: value for key, value in os.environ.items()
@@ -1200,7 +1230,7 @@ def main():
 				OLD_SERVER_FILE = make_old_server_file(program, directory / kind / "cases")
 			for test in (test_unique_settings, test_new_file, test_previous_release_file, test_answered_first_question,
 				test_start_alone, test_answered_earlier, test_chosen_port_kept, test_file_without_the_settings,
-				test_readded_by_older_version, test_before_config_version, test_renamed_setting,
+				test_readded_by_older_version, test_before_config_version, test_resampler_setting, test_renamed_setting,
 				test_retired_setting, test_delta_renamed, test_interrupted_write, test_layout, test_old_browser_address, test_packaged_install,
 				test_server_file, test_follow_file):
 				try:

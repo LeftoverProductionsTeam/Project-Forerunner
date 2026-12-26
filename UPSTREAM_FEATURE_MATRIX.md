@@ -4,6 +4,16 @@
 
 ChupathingyCE `0b53ca82180a` Steam bridge identifies `haloreach/maps/shared.map`. Forerunner uses the same MCC marker for read-only detection. Both Reach folder spellings are excluded from CE packs and no playable adapter is registered.
 
+### Desktop display and audio preferences
+
+Compared ChupathingyCE 0b53ca82180a sdl_platform.c, d3d8_gl.c,
+d3d8_bgfx.inl and dsound_sdl.c against Forerunner's native configuration.
+Use Forerunner Settings in Ark includes VRR, anisotropic filtering,
+speaker layout and the three matching resampling modes. Texture decoding
+selection is Android-only upstream and excluded. The Windows launcher
+and in-game mixer now share audio.resampler. Legacy files use the
+existing renamed-setting migration with the current key taking priority.
+
 ### Controller gyro and compatible preferences on Win64
 
 ChupathingyCE febd84216b, 6a07886d47, e43b8fe912, a9d0f2b44e and

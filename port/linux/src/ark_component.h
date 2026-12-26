@@ -29,6 +29,10 @@ static const struct { const char *id, *title; } ark_h3_missions[] = {
 static const struct { const char *key, *environment; } ark_preferences[] = {
 	{ "display.max_fps", "HALO_MAX_FPS" },
 	{ "display.anti_aliasing", "HALO_ANTI_ALIASING" },
+	{ "display.anisotropic_filtering", "HALO_ANISOTROPIC_FILTERING" },
+	{ "display.vrr", "HALO_VRR" },
+	{ "audio.channels", "HALO_AUDIO_CHANNELS" },
+	{ "audio.resampler", "HALO_AUDIO_RESAMPLING" },
 	{ "audio.volume", "HALO_VOLUME" },
 	{ "audio.music_volume", "HALO_MUSIC_VOLUME" },
 	{ "audio.effects_volume", "HALO_EFFECTS_VOLUME" },
