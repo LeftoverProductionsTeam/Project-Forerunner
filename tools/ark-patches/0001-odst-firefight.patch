@@ -1,0 +1,200 @@
+Subject: Keep ODST Firefight starts and borrowed encounters in the selected arena
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 095e5b9676b95f78f47444cd65c10ddfbf147ea9
+Upstream-License: GPL-3.0-or-later
+
+Extend ChupathingyCE's native insertion selection and encounter lending.
+In overlapping arenas the first player start can belong to the sibling's
+BSP, and the opening wave can already be past the encounter limit.
+
+diff --git a/port/linux/game/halo2/h3_characters.c b/port/linux/game/halo2/h3_characters.c
+--- a/port/linux/game/halo2/h3_characters.c
++++ b/port/linux/game/halo2/h3_characters.c
+@@ -1806,7 +1806,10 @@
+ 			h3c.squads_vehicle++;
+ 		return;
+ 	}
+-	if (s == &spare)
++	/* A first wave can be entirely past the encounter limit. Keep the donor's
++	places too, so a squad not yet in play can lend its encounter and later
++	reclaim a slot via the same path as a campaign squad. */
++	if (s == &spare || (firefight && !(getenv("HALO_H3_LEND_ENCOUNTERS") && !atoi(getenv("HALO_H3_LEND_ENCOUNTERS")))))
+ 	{
+ 		float positions[H3C_MAXIMUM_LOCATIONS][4];
+ 		short variants[H3C_MAXIMUM_LOCATIONS];
+@@ -1817,9 +1820,13 @@
+ 			positions[n][3] = s->locations[n].facing;
+ 			variants[n] = s->locations[n].variant;
+ 		}
+-		h3_campaign_spare_squad(s->h3_index, s->team != NONE ? s->team : H3C_TEAM_COVENANT, s->location_count, positions, variants);
+-		h3c.spares++;
+-		return;
++		if (s == &spare)
++		{
++			h3_campaign_spare_squad(s->h3_index, s->team != NONE ? s->team : H3C_TEAM_COVENANT, s->location_count, positions, variants);
++			h3c.spares++;
++			return;
++		}
++		h3_campaign_squad_places(s->h3_index, s->team != NONE ? s->team : H3C_TEAM_COVENANT, s->location_count, positions, variants);
+ 	}
+ 	h3c.squad_count++;
+ }
+diff --git a/port/linux/game/halo2/h3_level.c b/port/linux/game/halo2/h3_level.c
+--- a/port/linux/game/halo2/h3_level.c
++++ b/port/linux/game/halo2/h3_level.c
+@@ -112,6 +112,7 @@
+ void platform_log(char const *format, ...);
+ /* (h3_survival.c: the insertion point asked for, NONE for none; the level's first Firefight start's) */
+ long h3_insertion_asked(void);
++boolean h3_survival_asked(void);
+ void h3_survival_level_insertion(long insertion);
+ unsigned long long vita_host_time_us(void);
+ void tag_validate_pack_allow_globals(boolean allowed);
+@@ -27401,7 +27402,7 @@
+ 	level_clusters.mask = 0xFFFFFFFFUL;
+ }
+ 
+-/* every structure BSP's clusters' bounds read; the made one build->sbsp */
++/* Read the bounds before picking the start, once per level. */
+ H3_ALIGN static void level_clusters_read(struct build *build)
+ {
+ 	long i, order = 0;
+@@ -27433,10 +27434,17 @@
+ 			if (h3_cache_read(build->cache, clusters + H3_CLUSTER_SIZE * c, 24, b->bounds + 6 * b->count))
+ 				b->count++;
+ 		}
+-		if (s.address == build->sbsp)
+-			level_clusters.made = level_clusters.count;
+ 		level_clusters.count++;
+ 	}
++}
++
++H3_ALIGN static void level_clusters_select(struct build *build)
++{
++	long i;
++
++	for (i = 0; i < level_clusters.count; i++)
++		if (level_clusters.bsps[i].sbsp == build->sbsp)
++			level_clusters.made = i;
+ 	/* (the mission's zone sets, scenario 0x58, 0x28 each: the BSPs each loads
+ 	a mask at 0xC - those of every set that loads the made one) */
+ 	if (level_clusters.made != NONE && level_clusters.bsps[level_clusters.made].order < 32)
+@@ -27495,6 +27503,69 @@
+ 		}
+ 	}
+ 	return best;
++}
++
++/* ODST's levl 3.1 has nine insertion records. If one arena extends the
++other's zone set by one BSP, use an authored start on that BSP. The first
++start alone can put the player outside the arena that receives the wave.
++Missing or ambiguous metadata leaves normal start selection intact. */
++H3_ALIGN static long survival_arena_start(struct build *build, char const *directory, char const *name,
++	unsigned long starts, long count, float *point)
++{
++	char path[640];
++	unsigned char head[0x40], row[4];
++	unsigned long sets, chosen = 0, sibling = 0, extra;
++	long set_count, i = 0, insertion = h3_insertion_asked();
++	FILE *file;
++
++	if (insertion < 0 || insertion >= 9 ||
++		!h3_cache_block(build->cache, build->scenario + 0x74, 0x28, &set_count, &sets) ||
++		snprintf(path, sizeof(path), "%sinfo\\%s.mapinfo", directory, name) >= (int)sizeof(path) ||
++		!(file = fopen(path, "rb")))
++		return NONE;
++	if (fread(head, 1, sizeof(head), file) == sizeof(head) && !memcmp(head, "_blf", 4) &&
++		!memcmp(head + 0x30, "levl\x00\x00\x98\xc0\x00\x03\x00\x01", 12))
++	{
++		for (i = 0; i < 9; i++)
++		{
++			long zone;
++
++			if (fseek(file, 0x1160 + i * 0xF10, SEEK_SET) || fread(row, 1, sizeof(row), file) != sizeof(row))
++				break;
++			if (!row[0] || !(row[1] & 1))
++				continue;
++			zone = (row[2] << 8) | row[3];
++			if (zone >= set_count)
++				break;
++			if (i == insertion)
++				chosen = h3_cache_read32(build->cache, sets + 0x28 * zone + 0xC);
++			else
++				sibling |= h3_cache_read32(build->cache, sets + 0x28 * zone + 0xC);
++		}
++	}
++	fclose(file);
++	extra = chosen & ~sibling;
++	if (i != 9 || !sibling || (sibling & ~chosen) || !extra || (extra & (extra - 1)))
++		return NONE;
++	for (i = 0; i < count && i < 64; i++)
++	{
++		unsigned char e[0x18];
++		float p[3];
++		long b;
++
++		if (!h3_cache_read(build->cache, starts + H3_PLAYER_START_SIZE * i, sizeof(e), e) ||
++			!(read16(e + 0x16) & 1) || read16(e + 0x14) != insertion)
++			continue;
++		memcpy(p, e, sizeof(p));
++		b = level_clusters_of(p, 0xFFFFFFFFUL);
++		if (b != NONE && level_clusters.bsps[b].order < 32 && (extra & (1UL << level_clusters.bsps[b].order)))
++		{
++			memcpy(point, p, sizeof(p));
++			platform_log("h3 survival: insertion %ld uses start %ld on arena BSP %ld", insertion, i, (long)level_clusters.bsps[b].order);
++			return level_clusters.bsps[b].order;
++		}
++	}
++	return NONE;
+ }
+ 
+ H3_ALIGN static boolean level_holds_point(void *context, float const *p)
+@@ -30253,6 +30324,12 @@
+ 					}
+ 				}
+ 			}
++			if (!make_part.active)
++			{
++				level_clusters_read(build);
++				if (have && wanted == NONE && h3_odst && h3_survival_asked())
++					wanted = survival_arena_start(build, maps_directory, name, starts, start_count, p);
++			}
+ 			if (have)
+ 			{
+ 				memcpy(build->start_point, p, sizeof(build->start_point));
+@@ -30331,10 +30408,8 @@
+ 		build->sbsp = t.address;
+ 		h3_cache_tag_get(build->cache, lbsp, &t);
+ 		build->lbsp = t.address;
+-		/* (every BSP's clusters' bounds: which BSP a point is in - read once:
+-		a part made in play has them) */
+ 		if (!make_part.active)
+-			level_clusters_read(build);
++			level_clusters_select(build);
+ 	}
+ 
+ 	/* (HALO_H3_REF_DEBUG=text: the tags whose names hold it, and the tags that refer to each) */
+@@ -31109,6 +31184,23 @@
+ 						for (slot = 0; slot < H3_COOP_MAXIMUM_PLAYERS && slot < n; slot++)
+ 							h3_coop_start_set(slot, slot);
+ 					}
++					/* Some starts at this same insertion belong to the neighbouring
++					BSP. Only the active structure has collision in a single-BSP build. */
++					if (h3_odst && !parts_mode && h3_survival_asked())
++					{
++						long inside = 0;
++
++						for (count = 0; count < n; count++)
++						{
++							float p[3];
++
++							memcpy(p, h[count], sizeof(p));
++							if (level_holds_point(build, p))
++								memmove(h[inside++], h[count], 0x18);
++						}
++						if (inside)
++							n = inside;
++					}
+ 					kept = n;
+ 				}
+ 				/* (a mission's next structure BSP: the player where he stood;
