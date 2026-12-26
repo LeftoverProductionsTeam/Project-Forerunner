@@ -73,10 +73,15 @@ static boolean profile_title(
 	title[0] = 0;
 	if (profile_index == NONE || !playlist_profile_get_display_name(profile_index, name))
 		return FALSE;
+	/* A truncated or lossy display name could match a different preset. */
 	for (index = 0; index < SERVER_GAMETYPE_TITLE_SIZE - 1 && name[index]; index++)
-		title[index] = name[index] >= 0x20 && name[index] <= 0x7E ? (char)name[index] : '?';
+	{
+		if (name[index] < 0x20 || name[index] > 0x7E)
+			return FALSE;
+		title[index] = (char)name[index];
+	}
 	title[index] = 0;
-	return title[0] != 0;
+	return title[0] != 0 && !name[index];
 }
 
 static boolean titles_match(
@@ -120,10 +125,83 @@ static boolean gametypes_same(
 	return TRUE;
 }
 
+/* The display name can differ from the file stem. Keep this menu's
+ * bindings only. A changed file or two files with the same title require
+ * the owner to resolve the conflict before saving or deleting a preset. */
+static struct
+{
+	char title[SERVER_GAMETYPE_TITLE_SIZE];
+	char stem[GAMETYPE_FOLDER_NAME_SIZE];
+	unsigned long stamp;
+	boolean ambiguous;
+} gametype_sources[MAXIMUM_GAMETYPES];
+
+static unsigned long rules_stamp(const unsigned char *data, int length)
+{
+	unsigned long hash = 2166136261ul;
+	int i;
+
+	for (i = 0; i < length; ++i)
+		hash = ((hash ^ data[i]) * 16777619ul) & 0xFFFFFFFFul;
+	return hash;
+}
+
+static int source_slot(const char *title)
+{
+	int i, free_slot = NONE;
+
+	for (i = 0; i < MAXIMUM_GAMETYPES; ++i)
+	{
+		if (!gametype_sources[i].stem[0])
+			free_slot = i;
+		else if (titles_match(gametype_sources[i].title, title))
+			return i;
+	}
+	return free_slot;
+}
+
+static void source_remember(const char *title, const char *stem, const char *text, int length)
+{
+	int i = source_slot(title);
+
+	if (i == NONE)
+		return;
+	if (gametype_sources[i].stem[0] && strcmp(gametype_sources[i].stem, stem))
+	{
+		gametype_sources[i].ambiguous = TRUE;
+		return;
+	}
+	snprintf(gametype_sources[i].title, sizeof(gametype_sources[i].title), "%s", title);
+	snprintf(gametype_sources[i].stem, sizeof(gametype_sources[i].stem), "%s", stem);
+	gametype_sources[i].stamp = rules_stamp((const unsigned char *)text, length);
+}
+
+static boolean source_name(const char *title, char *name)
+{
+	int i = source_slot(title);
+
+	if (i != NONE && gametype_sources[i].stem[0])
+	{
+		static char text[GAMETYPE_FOLDER_TEXT_SIZE];
+		int length = gametype_folder_read(folder(), gametype_sources[i].stem, text, sizeof(text));
+
+		if (gametype_sources[i].ambiguous || length < 0 ||
+			rules_stamp((const unsigned char *)text, length) != gametype_sources[i].stamp)
+		{
+			platform_log("game types: preserving changed or ambiguous source for %s", title);
+			return FALSE;
+		}
+		snprintf(name, GAMETYPE_FOLDER_NAME_SIZE, "%s", gametype_sources[i].stem);
+		return TRUE;
+	}
+	gametype_files_name(title, name, GAMETYPE_FOLDER_NAME_SIZE);
+	return TRUE;
+}
+
 static enum gametype_save_result file_write(
 	struct server_gametype const *gametype,
 	char const *name,
-	boolean create_only)
+	const char *legacy)
 {
 	static char text[SERVER_GAMETYPE_TEXT_SIZE];
 	static struct server_gametype check;
@@ -137,7 +215,7 @@ static enum gametype_save_result file_write(
 	 * files too, including hand-edited rules with a syntax error. */
 	if (!absent)
 	{
-		if (create_only)
+		if (legacy)
 			return GAMETYPE_SAVE_CONFLICT;
 		if (length < 0 || !server_gametype_parse(text, (size_t)length, &check, error, sizeof(error)))
 		{
@@ -158,11 +236,25 @@ static enum gametype_save_result file_write(
 		platform_log("game types: %s does not make a file the server reads", name);
 		return GAMETYPE_SAVE_FAILED;
 	}
-	if (!(create_only ? gametype_folder_create(folder(), name, text) : gametype_folder_write(folder(), name, text)))
+	if (!(legacy ? gametype_folder_create(folder(), name, text) : gametype_folder_write(folder(), name, text)))
 	{
 		platform_log("game types: could not write %s/%s.toml", folder(), name);
 		return GAMETYPE_SAVE_FAILED;
 	}
+	if (legacy && !gametype_folder_blam_mark(folder(), legacy))
+	{
+		/* Roll back only the exclusive creation and only if no other
+		 * writer has touched it since. A later load can retry safely. */
+		static char current[GAMETYPE_FOLDER_TEXT_SIZE];
+		int read = gametype_folder_read(folder(), name, current, sizeof(current));
+
+		if (read == (int)strlen(text) && !memcmp(current, text, (size_t)read))
+			gametype_folder_remove(folder(), name);
+		platform_log("game types: could not record import of %s in blam_imported.txt", name);
+		return GAMETYPE_SAVE_FAILED;
+	}
+	file_title(gametype, name, requested);
+	source_remember(requested, name, text, (int)strlen(text));
 	platform_log("game types: saved %s.toml", name);
 	return GAMETYPE_SAVE_OK;
 }
@@ -279,8 +371,9 @@ enum gametype_save_result gametype_files_save(struct server_gametype const *game
 	char title[SERVER_GAMETYPE_TITLE_SIZE];
 	enum gametype_save_result result;
 
-	gametype_files_name(gametype->title, file_name, sizeof(file_name));
-	result = file_write(gametype, file_name, FALSE);
+	if (!source_name(gametype->title, file_name))
+		return GAMETYPE_SAVE_CONFLICT;
+	result = file_write(gametype, file_name, NULL);
 	if (result != GAMETYPE_SAVE_OK)
 		return result;
 	/* A committed file can be imported again if the profile list is full. */
@@ -303,8 +396,8 @@ void gametype_files_profile_saved(
 		return;
 	}
 	server_gametype_variant_capture(variant, options, title, &gametype);
-	gametype_files_name(title, name, sizeof(name));
-	file_write(&gametype, name, FALSE);
+	if (source_name(title, name))
+		file_write(&gametype, name, NULL);
 }
 
 void gametype_files_profile_deleted(
@@ -320,7 +413,8 @@ void gametype_files_profile_deleted(
 
 	if (((unsigned long)profile_index & READ_ONLY_BIT) || !profile_title(profile_index, title))
 		return;
-	gametype_files_name(title, name, sizeof(name));
+	if (!source_name(title, name))
+		return;
 	length = gametype_folder_read(folder(), name, text, sizeof(text));
 	/* (only the file of this gametype: another name can make the same
 	file's) */
@@ -328,12 +422,32 @@ void gametype_files_profile_deleted(
 		return;
 	file_title(&gametype, name, shown);
 	if (titles_match(shown, title) && gametype_folder_remove(folder(), name))
+	{
+		int i = source_slot(title);
+
+		if (i != NONE)
+			memset(&gametype_sources[i], 0, sizeof(gametype_sources[i]));
 		platform_log("game types: deleted %s.toml", name);
+	}
 }
 
 /* Legacy game type files adapted from ChupathingyCE d2c55e9ea6 (Milenko). */
 /* (server_gametype_from_blam's note of a name cut short) */
 #define BLAM_NAME_CUT "the name cut to 11 characters"
+
+/* A legacy folder can contain bytes that are invalid in a rules title.
+ * Keep the decoded title if possible, otherwise use a safe base name. */
+static const char *blam_folder_title(const char *directory, boolean named)
+{
+	size_t i;
+
+	for (i = 0; directory[i]; ++i)
+		if ((unsigned char)directory[i] < 0x20 || (unsigned char)directory[i] > 0x7E)
+			return named ? NULL : "Imported";
+	if (i == strspn(directory, " "))
+		return named ? NULL : "Imported";
+	return named && i >= SERVER_GAMETYPE_TITLE_SIZE ? NULL : directory;
+}
 
 /* a title for a game type from a blam.lst no other game type has (not a
 file's, not a saved gametype's): its own, else with " 2" to " 9" in its last
@@ -355,7 +469,17 @@ static boolean blam_title(
 		gametype_files_name(title, name, name_size);
 		gametype_folder_read_checked(folder(), name, text, sizeof(text), &absent);
 		if (absent && gametype_files_profile_find(title) == NONE)
-			return TRUE;
+		{
+			/* Player profiles and playlists share the U: namespace. */
+			wchar_t display[SERVER_GAMETYPE_TITLE_SIZE];
+			int i;
+
+			for (i = 0; title[i]; ++i)
+				display[i] = (wchar_t)(unsigned char)title[i];
+			display[i] = 0;
+			if (saved_game_file_name_unique(display))
+				return TRUE;
+		}
 	}
 	return FALSE;
 }
@@ -379,18 +503,18 @@ static void blam_import(
 		char error[SERVER_CONFIG_ERROR_SIZE];
 		char line[GAMETYPE_FOLDER_BLAM_NAME_SIZE + 16];
 		char name[GAMETYPE_FOLDER_NAME_SIZE];
-		unsigned long hash = 2166136261ul;
+		unsigned long hash;
 		int length = gametype_folder_read_blam(folder(), names[index], bytes, sizeof(bytes));
-		int byte_index, imported;
+		int imported;
 		boolean cut;
+		const char *fallback;
 
 		if (length < 0)
 		{
 			platform_log("game types: %s/blam.lst is unreadable or too large", names[index]);
 			continue;
 		}
-		for (byte_index = 0; byte_index < length; byte_index++)
-			hash = ((hash ^ bytes[byte_index]) * 16777619ul) & 0xFFFFFFFFul;
+		hash = rules_stamp(bytes, length);
 		snprintf(line, sizeof(line), "%s|%08lx", names[index], hash);
 		imported = gametype_folder_blam_done(folder(), line);
 		if (imported < 0)
@@ -408,9 +532,11 @@ static void blam_import(
 		/* (no name, or one too long to keep whole: its folder's, if it fits,
 		and the reading's note of the cut, its first, gone) */
 		cut = !strncmp(notes, BLAM_NAME_CUT, strlen(BLAM_NAME_CUT));
-		if (!gametype.set[SERVER_GAMETYPE_NAME] || (cut && strlen(names[index]) < sizeof(gametype.title)))
+		fallback = cut || !gametype.set[SERVER_GAMETYPE_NAME] ?
+			blam_folder_title(names[index], gametype.set[SERVER_GAMETYPE_NAME]) : NULL;
+		if (fallback)
 		{
-			snprintf(gametype.title, sizeof(gametype.title), "%s", names[index]);
+			snprintf(gametype.title, sizeof(gametype.title), "%s", fallback);
 			gametype.set[SERVER_GAMETYPE_NAME] = 1;
 			if (cut)
 			{
@@ -426,13 +552,8 @@ static void blam_import(
 			platform_log("game types: %s/blam.lst is not read: nine game types have its name", names[index]);
 			continue;
 		}
-		if (file_write(&gametype, name, TRUE) != GAMETYPE_SAVE_OK)
+		if (file_write(&gametype, name, line) != GAMETYPE_SAVE_OK)
 			continue;
-		if (!gametype_folder_blam_mark(folder(), line))
-		{
-			platform_log("game types: saved %s.toml but cannot update blam_imported.txt, stopping import", name);
-			return;
-		}
 		profile_write(&gametype, gametype.title);
 		platform_log("game types: %s/blam.lst is %s.toml (%s)%s%s", names[index], name, gametype.title,
 			notes[0] ? ": " : "", notes);
@@ -447,6 +568,7 @@ void gametype_files_import(
 	int count = gametype_folder_list(folder(), names, MAXIMUM_GAMETYPES);
 	int index;
 
+	memset(gametype_sources, 0, sizeof(gametype_sources));
 	for (index = 0; index < count; index++)
 	{
 		struct server_gametype gametype;
@@ -461,6 +583,7 @@ void gametype_files_import(
 			continue;
 		}
 		file_title(&gametype, names[index], title);
+		source_remember(title, names[index], text, length);
 		profile_index = gametype_files_profile_find(title);
 		if (profile_index != NONE)
 		{

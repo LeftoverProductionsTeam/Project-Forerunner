@@ -117,6 +117,94 @@ int main(void)
 ''')
 
 
+def test_repeated_binds_skip_only_unchanged_page_scans(tmp_path):
+	from harness import function, structure
+	from test_hud_button_style import run_c
+
+	source = read()
+	texture = function(source, 'bg_texture_get')
+	vertex = function(source, 'bg_vertex_cache_get')
+	for body, keys in ((texture, ('entry->data == data', 'entry->palette_hash == hash')),
+	                   (vertex, ('!memcmp(entry->address, address', '!memcmp(entry->stride, stride',
+	                             '!memcmp(entry->elements, declaration->elements'))):
+		for key in keys:
+			assert body.index(key) < body.index('bg_page_watch_hit(')
+		assert body.index('bg_page_watch_store(') < body.index('memory_watch_protect(') < body.rindex('memory_watch_generation(')
+	texture_scan = texture[texture.index('serial = memory_watch_serial();'):texture.index('if (refresh ||')]
+	vertex_scan = vertex[vertex.index('serial = memory_watch_serial();'):vertex.index('/* (the registers')]
+	guards = '\n'.join((structure(source, 'bg_page_watch'), function(source, 'bg_page_watch_hit'),
+	                    function(source, 'bg_page_watch_store')))
+	run_c(tmp_path, r'''
+#include <assert.h>
+#define BOOL int
+''' + guards + r'''
+struct item { struct bg_page_watch watch; unsigned long address, size; };
+static struct { unsigned long frame; } bg;
+static unsigned long stamp = 1, gen[8], scans, pages;
+static unsigned long memory_watch_serial(void) { return stamp; }
+static unsigned long memory_watch_generation(unsigned long address, unsigned long size)
+{
+	unsigned long page, newest = 0;
+	++scans;
+	for (page = address / 4096; page <= (address + size - 1) / 4096; ++page) {
+		++pages;
+		if (gen[page] > newest) newest = gen[page];
+	}
+	return newest;
+}
+static unsigned long texture_bind(struct item *entry, int *forced)
+{
+	unsigned long generation, serial;
+	BOOL refresh = 0;
+''' + texture_scan + r'''
+	*forced = refresh;
+	return generation;
+}
+static unsigned long vertex_bind(struct item *entry, int *forced)
+{
+	unsigned long address[16] = {4096, 6 * 4096}, stride[16] = {16, 0};
+	unsigned long vertex_count = 512, stream, serial, generation = 0;
+	BOOL refresh = 0;
+''' + vertex_scan + r'''
+	*forced = refresh;
+	return generation;
+}
+int main(void)
+{
+	struct item texture = {{0}, 4096, 4 * 4096}, vertex = {0}, replacement = {{0}, 5 * 4096, 4096};
+	unsigned long before;
+	int forced, i;
+	for (i = 0; i < 100; ++i) {
+		assert(texture_bind(&texture, &forced) == 0);
+		assert(vertex_bind(&vertex, &forced) == 0);
+	}
+	/* 100 binds, each formerly scanning 4 + 2 + 1 pages in three ranges. */
+	assert(scans == 3 && pages == 7);
+	gen[2] = ++stamp; /* aliased texture and vertex pages */
+	assert(texture_bind(&texture, &forced) == 2);
+	assert(vertex_bind(&vertex, &forced) == 2);
+	gen[6] = ++stamp; /* zero-stride second stream */
+	assert(vertex_bind(&vertex, &forced) == 3);
+	assert(texture_bind(&texture, &forced) == 2 && !forced);
+	before = scans;
+	assert(texture_bind(&replacement, &forced) == 0 && forced && scans == before + 1);
+	gen[2] = stamp; /* delayed page publication */
+	++bg.frame;
+	assert(texture_bind(&texture, &forced) == 3);
+	gen[1] = stamp = ~0UL;
+	assert(texture_bind(&texture, &forced) == ~0UL);
+	gen[2] = stamp = 0;
+	before = scans;
+	assert(texture_bind(&texture, &forced) == ~0UL && forced);
+	assert(texture_bind(&texture, &forced) == ~0UL && forced && scans == before + 2);
+	gen[2] = ++stamp;
+	assert(texture_bind(&texture, &forced) == ~0UL && forced);
+	assert(vertex_bind(&vertex, &forced) == ~0UL && forced);
+	return 0;
+}
+''')
+
+
 def test_vertex_cache_checks_only_selected_constant_inputs(tmp_path):
 	from harness import function
 	from test_hud_button_style import run_c
@@ -138,9 +226,11 @@ static struct state device, snapshot;
 static int changed(unsigned short inputs, unsigned short provided)
 {
 	struct state *entry = &snapshot;
-	unsigned long index, generation = 0;
+	unsigned long index;
+	int refresh = 0;
+	enum {TRUE=1};
 ''' + check + r'''
-	return generation != 0;
+	return refresh;
 }
 int main(void)
 {

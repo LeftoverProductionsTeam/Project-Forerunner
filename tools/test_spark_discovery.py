@@ -290,6 +290,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
                 h2 = component["mode"] == "halo2"
                 assert component.get("campaign_levels_setting") == ("launcher.halo2_all_levels" if h2 else None)
                 assert component.get("campaign_levels_environment") == ("HALO_H2_ALL_LEVELS" if h2 else None)
+                assert component.get("graphics_overrides") == ({
+                    "launcher.halo2_shadows": "HALO_H2_SHADOWS",
+                    "launcher.halo2_materials": "HALO_H2_MATERIALS",
+                } if h2 else None)
                 assert component["share_setting"] == "launcher.share_ark_settings"
                 shared = set(component["session_preferences"])
                 assert {"display.max_fps", "audio.volume", "input.gyro_aim", "input.gyro_deadzone"} <= shared
@@ -417,6 +421,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert settings["display.max_fps"]["default_text"] != "73"
     if "launcher.halo2_extended_menu" in settings:
         assert settings["launcher.halo2_all_levels"]["default_text"] == "true"
+        for key in ("launcher.halo2_materials", "launcher.halo2_shadows"):
+            assert settings[key]["default_text"] == "ark_default"
+            assert settings[key]["choices"] == ["ark_default", "full", "cheap"] + (["off"] if key.endswith("_shadows") else [])
     if "display.frames_in_flight" in settings:
         assert settings["display.menu_max_fps"]["default_text"] == "0"
         assert "lobby" in settings["display.menu_max_fps"]["help"]

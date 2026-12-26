@@ -210,7 +210,11 @@ def import_menu(tmp_path_factory):
         pytest.skip("no C compiler")
     source = GAMETYPE_FILES.read_text(encoding="utf-8")
     code = "\n".join(function(source, name) for name in
-                     ("titles_match", "file_title", "file_write", "gametype_files_name"))
+                     ("profile_title", "titles_match", "file_title", "gametype_files_name"))
+    code += "\n" + source[source.index("/* The display name can differ"):source.index("static void gametype_build(")]
+    code += "\n" + function(source, "gametype_files_save")
+    code += "\n" + function(source, "gametype_files_profile_deleted")
+    assert "source_remember(title, names[index], text, length);" in function(source, "gametype_files_import")
     code += "\n" + source[source.index("#define BLAM_NAME_CUT"):source.index("void gametype_files_import(")]
     # The profile stub is seeded as if a previously saved game type were present.
     folder = tmp_path_factory.mktemp("blam-import")
@@ -220,13 +224,31 @@ def import_menu(tmp_path_factory):
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <wchar.h>
 #include "server_config.h"
 #include "gametype_folder.h"
 typedef int boolean;
-enum { FALSE, TRUE, NONE = -1, MAXIMUM_GAMETYPES = 64 };
+enum { FALSE, TRUE, NONE = -1, MAXIMUM_GAMETYPES = 64, READ_ONLY_BIT = 0x40000000 };
 #include "gametype_files.h"
-static const char *root;
+static const char *root, *mode;
 static const char *folder(void) { return root; }
+#define MAX_GAMENAME 32
+static int playlist_profile_get_display_name(long index, wchar_t *name)
+{
+    wcscpy(name, index == 2 ? L"Alias" : index == 3 ? L"01234567890" : L"01234567890 plus");
+    return TRUE;
+}
+static int saved_game_file_name_unique(const wchar_t *name) { return wcscmp(name, L"Guest") != 0; }
+static int mark(const char *folder, const char *line)
+{
+    if (!strcmp(mode, "failed-mark")) return FALSE;
+    if (!strcmp(mode, "failed-edit")) {
+        assert(gametype_folder_write(folder, "guest_2", "# concurrent edit"));
+        return FALSE;
+    }
+    return gametype_folder_blam_mark(folder, line);
+}
+#define gametype_folder_blam_mark mark
 #define platform_log printf
 long gametype_files_profile_find(const char *title) { return !strcmp(title, "Arena 2") ? 1 : NONE; }
 static long profile_write(const struct server_gametype *game, const char *title)
@@ -239,10 +261,39 @@ static long profile_write(const struct server_gametype *game, const char *title)
 """ + code + r"""
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 3);
     root = argv[1];
-    blam_import();
-    assert(!gametype_folder_create(root, "arena", "never replace an existing file"));
+    mode = argv[2];
+    if (!strcmp(mode, "invalid")) {
+        char title[SERVER_GAMETYPE_TITLE_SIZE];
+        assert(!blam_folder_title("Caf\351", TRUE));
+        assert(!strcmp(blam_folder_title("Caf\351", FALSE), "Imported"));
+        assert(!strcmp(blam_folder_title("Short", TRUE), "Short"));
+        assert(!blam_folder_title("TooLongToUse", TRUE));
+        assert(profile_title(3, title) && !strcmp(title, "01234567890"));
+        assert(!profile_title(4, title));
+    } else if (!strncmp(mode, "alias", 5)) {
+        char text[GAMETYPE_FOLDER_TEXT_SIZE], error[SERVER_CONFIG_ERROR_SIZE];
+        int length = gametype_folder_read(root, "original", text, sizeof(text));
+        struct server_gametype game;
+        assert(length > 0 && server_gametype_parse(text, length, &game, error, sizeof(error)));
+        source_remember(game.title, "original", text, length);
+        if (!strcmp(mode, "alias-edit"))
+            assert(gametype_folder_write(root, "original", "# concurrent edit"));
+        if (!strcmp(mode, "alias-conflict"))
+            source_remember(game.title, "other", text, length);
+        if (!strcmp(mode, "alias-save")) {
+            game.values[SERVER_GAMETYPE_SCORE_LIMIT] = 33;
+            assert(gametype_files_save(&game) == GAMETYPE_SAVE_OK);
+        } else {
+            if (strcmp(mode, "alias-delete")) assert(gametype_files_save(&game) == GAMETYPE_SAVE_CONFLICT);
+            gametype_files_profile_deleted(2);
+        }
+    } else {
+        blam_import();
+        if (!strcmp(mode, "normal"))
+            assert(!gametype_folder_create(root, "arena", "never replace an existing file"));
+    }
     return 0;
 }
 """, encoding="utf-8")
@@ -258,8 +309,8 @@ int main(int argc, char **argv)
         capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
 
-    def run(path):
-        result = subprocess.run([str(binary), str(path)], capture_output=True, text=True, timeout=10)
+    def run(path, mode="normal"):
+        result = subprocess.run([str(binary), str(path), mode], capture_output=True, text=True, timeout=10)
         assert result.returncode == 0, result.stderr
         return result.stdout
 
@@ -308,3 +359,48 @@ def test_unavailable_import_history_does_not_duplicate_rules(import_menu, tmp_pa
 def test_short_unpadded_record(reader):
     assert reader(record("pc")[:0x9C])[0] == 0
     assert reader(record("pc")[:0x9B])[0] == 1
+
+
+def test_invalid_folder_fallback_and_profile_truncation(import_menu, tmp_path):
+    import_menu(tmp_path, "invalid")
+
+
+def test_player_name_collision_and_failed_history(import_menu, tmp_path):
+    legacy = tmp_path / "Legacy" / "blam.lst"
+    legacy.parent.mkdir()
+    legacy.write_bytes(record("ce", name="Guest", game=3, score=15))
+    assert "profile:" not in import_menu(tmp_path, "failed-mark")
+    assert not list(tmp_path.glob("*.toml"))
+    assert "profile: Guest 2, score: 15" in import_menu(tmp_path, "retry")
+    assert list(tmp_path.glob("*.toml")) == [tmp_path / "guest_2.toml"]
+    assert "profile:" not in import_menu(tmp_path, "retry")
+
+
+def test_history_failure_leaves_concurrent_edit(import_menu, tmp_path):
+    legacy = tmp_path / "Legacy" / "blam.lst"
+    legacy.parent.mkdir()
+    legacy.write_bytes(record("ce", name="Guest"))
+    assert "profile:" not in import_menu(tmp_path, "failed-edit")
+    assert (tmp_path / "guest_2.toml").read_text() == "# concurrent edit"
+
+
+def test_display_name_change_follows_original_file(import_menu, tmp_path):
+    original = tmp_path / "original.toml"
+    original.write_text('name = "Alias"\nbase = "oddball"\nscore_limit = 22\n')
+    unrelated = tmp_path / "alias.toml"
+    unrelated.write_text('name = "Unrelated"\nbase = "king"\n')
+    import_menu(tmp_path, "alias-save")
+    assert "score_limit = 33" in original.read_text()
+    import_menu(tmp_path, "alias-conflict")
+    assert "score_limit = 33" in original.read_text()
+    import_menu(tmp_path, "alias-delete")
+    assert not original.exists()
+    assert unrelated.read_text() == 'name = "Unrelated"\nbase = "king"\n'
+
+
+def test_display_name_change_preserves_unloaded_edits(import_menu, tmp_path):
+    original = tmp_path / "original.toml"
+    original.write_text('name = "Alias"\nbase = "oddball"\n')
+    import_menu(tmp_path, "alias-edit")
+    assert original.read_text() == "# concurrent edit"
+    assert not (tmp_path / "alias.toml").exists()

@@ -1537,6 +1537,32 @@ static void settings_rows_build(void)
 	}
 }
 
+#ifdef _WIN64
+/* ChupathingyCE 0b53ca82180a, h2_shadows_tier and h2_materials_tier.
+ * Word zero leaves Ark's own settings and environment alone. */
+static const char *ark_halo2_tier(const char *key)
+{
+	const char *value = config_string(key), *word;
+	for (int i = 1; value && (word = config_setting_word(key, i)) != NULL; ++i)
+		if (!strcmp(value, word))
+			return word;
+	return NULL;
+}
+
+static void ark_halo2_graphics_row(const char *label, const char *key, const char *help)
+{
+	struct row *row = row_add(_action_setting_key, label);
+	const char *tier = ark_halo2_tier(key);
+	snprintf(row->key, sizeof(row->key), "%s", key);
+	if (!tier || !strcmp(tier, "cheap"))
+		snprintf(row->value, sizeof(row->value), "%s", tier ? "BASIC" : "ARK DEFAULT");
+	else
+		settings_key_value(key, row->value, sizeof(row->value));
+	row->cycles = 1;
+	snprintf(row->help, sizeof(row->help), "%s", tier ? help : "Use Ark's own graphics setting.");
+}
+#endif
+
 static void build_rows(void)
 {
 	struct row *row;
@@ -1651,6 +1677,10 @@ static void build_rows(void)
 					row->cycles = 1;
 					snprintf(row->help, sizeof(row->help), "%s", config_boolean("launcher.halo2_extended_menu") ?
 						"List all missions or only unlocked ones." : "Enable Halo 2 Expanded Menu for Campaign.");
+					ark_halo2_graphics_row("HALO 2 SHADOWS", "launcher.halo2_shadows",
+						"Full uses the sun. Basic uses lightmaps.");
+					ark_halo2_graphics_row("HALO 2 MATERIALS", "launcher.halo2_materials",
+						"Full adds bump detail and highlights.");
 				}
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
@@ -3150,6 +3180,12 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 
 static int ark_halo2_environment(SDL_Environment *env)
 {
+	const char *shadows = ark_halo2_tier("launcher.halo2_shadows");
+	const char *materials = ark_halo2_tier("launcher.halo2_materials");
+	if ((shadows && !SDL_SetEnvironmentVariable(env, "HALO_H2_SHADOWS", shadows, true)) ||
+		(materials && !SDL_SetEnvironmentVariable(env, "HALO_H2_MATERIALS", materials, true)))
+		return 0;
+
 	/* ChupathingyCE 0b53ca82180a, h2_menu_levels_open and h2_bugfix1_switch.
 	 * The native campaign list reads numeric flags and owns saved progress. */
 	if (!SDL_SetEnvironmentVariable(env, "HALO_H2_ALL_LEVELS", config_boolean("launcher.halo2_all_levels") ? "1" : "0", true))

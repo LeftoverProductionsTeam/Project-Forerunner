@@ -297,6 +297,10 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "experimental_menu_setting", "launcher.halo2_extended_menu");
 			server_json_string(&json, "campaign_levels_setting", "launcher.halo2_all_levels");
 			server_json_string(&json, "campaign_levels_environment", "HALO_H2_ALL_LEVELS");
+			server_json_object_begin(&json, "graphics_overrides");
+			server_json_string(&json, "launcher.halo2_shadows", "HALO_H2_SHADOWS");
+			server_json_string(&json, "launcher.halo2_materials", "HALO_H2_MATERIALS");
+			server_json_object_end(&json);
 		}
 		server_json_string(&json, "share_setting", "launcher.share_ark_settings");
 		server_json_array_begin(&json, "session_preferences");

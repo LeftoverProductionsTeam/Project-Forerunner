@@ -253,12 +253,41 @@ struct bg_program
 #endif
 };
 
+/* Milenko, ChupathingyCE 84c347bcc3 (#3504). Only an exact cache-key
+ * match can reuse the page scan. Take the serial before scanning so a
+ * concurrent write invalidates it. Rescan on a new frame too: the Win32
+ * write handler increments the serial before publishing the page stamp. */
+struct bg_page_watch
+{
+	unsigned long serial, frame, generation;
+};
+
+static BOOL bg_page_watch_hit(const struct bg_page_watch *watch, unsigned long serial, unsigned long frame)
+{
+	return serial && watch->serial == serial && watch->frame == frame;
+}
+
+/* Force a fresh upload across wrap. An old high stamp on one page can
+ * hide a newer low stamp on another in the range's numeric maximum. */
+static BOOL bg_page_watch_store(struct bg_page_watch *watch, unsigned long serial, unsigned long frame,
+	unsigned long generation)
+{
+	BOOL refresh = !serial || !watch->serial || serial < watch->serial ||
+		generation > serial || watch->generation > serial;
+
+	watch->serial = serial;
+	watch->frame = frame;
+	watch->generation = generation;
+	return refresh;
+}
+
 struct bg_texture
 {
 	struct bg_texture *next;
 	DWORD data, format_word, size_word;
 	unsigned long palette_hash;
 	unsigned long address, size, generation;
+	struct bg_page_watch watch;
 	struct xgpu_texture_description description;
 	bgfx_texture_handle_t texture;
 	BOOL created, mipmapped, failed;
@@ -3460,7 +3489,8 @@ static BOOL bg_texture_get(const DWORD *resource, const D3DCOLOR *palette, struc
 	unsigned long bucket = (unsigned long)(bg_hash(&data, sizeof(data), bg_hash(&format_word, sizeof(format_word),
 		bg_hash(&size_word, sizeof(size_word), 14695981039346656037ULL))) % BG_TEXTURE_BUCKETS);
 	struct bg_texture *entry;
-	unsigned long generation;
+	unsigned long generation, serial;
+	BOOL refresh = FALSE;
 
 	*override = -1;
 	for (entry = bg.textures[bucket]; entry; entry = entry->next)
@@ -3494,8 +3524,15 @@ static BOOL bg_texture_get(const DWORD *resource, const D3DCOLOR *palette, struc
 	*description = entry->description;
 	if (entry->failed || !entry->size)
 		return FALSE;
-	generation = memory_watch_generation(entry->address, entry->size);
-	if (!entry->generation || generation > entry->generation || entry->override_settings != hud_hires_settings())
+	serial = memory_watch_serial();
+	if (bg_page_watch_hit(&entry->watch, serial, bg.frame))
+		generation = entry->watch.generation;
+	else
+	{
+		generation = memory_watch_generation(entry->address, entry->size);
+		refresh = bg_page_watch_store(&entry->watch, serial, bg.frame, generation);
+	}
+	if (refresh || !entry->generation || generation > entry->generation || entry->override_settings != hud_hires_settings())
 	{
 		entry->description.pc_layout = (resource[0] & D3DCOMMON_PORT_PC_LAYOUT) != 0;
 		entry->description.pc_meter = (resource[0] & D3DCOMMON_PORT_PC_METER) != 0;
@@ -4100,6 +4137,7 @@ struct bg_vertex_entry
 	float attributes[XGPU_VERTEX_ATTRIBUTE_COUNT][4];
 	bgfx_vertex_buffer_handle_t buffer;
 	unsigned long generation;
+	struct bg_page_watch watch;
 	unsigned long used_frame, rewritten_frame, volatile_frame;
 	unsigned char rewrites;
 };
@@ -4242,7 +4280,8 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 	unsigned long first, unsigned long vertex_count)
 {
 	bgfx_vertex_buffer_handle_t none = BGFX_INVALID_HANDLE;
-	unsigned long address[16], stride[16], stream, index, hash, generation = 0;
+	unsigned long address[16], stride[16], stream, index, hash, generation = 0, serial;
+	BOOL refresh = FALSE;
 	unsigned short provided = bg_vertex_provided(declaration);
 	struct bg_vertex_entry *entry;
 	const bgfx_memory_t *memory;
@@ -4296,27 +4335,34 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 	entry->used_frame = bg.frame;
 	if (entry->volatile_frame && bg.frame - entry->volatile_frame < BG_VERTEX_VOLATILE_FRAMES)
 		return none;
-	for (stream = 0; stream < 16; stream++)
+	serial = memory_watch_serial();
+	if (bg_page_watch_hit(&entry->watch, serial, bg.frame))
+		generation = entry->watch.generation;
+	else
 	{
-		if (address[stream])
+		for (stream = 0; stream < 16; stream++)
 		{
-			unsigned long newest = memory_watch_generation(address[stream],
-				stride[stream] ? stride[stream] * vertex_count : 64);
+			if (address[stream])
+			{
+				unsigned long newest = memory_watch_generation(address[stream],
+					stride[stream] ? stride[stream] * vertex_count : 64);
 
-			if (newest > generation)
-				generation = newest;
+				if (newest > generation)
+					generation = newest;
+			}
 		}
+		refresh = bg_page_watch_store(&entry->watch, serial, bg.frame, generation);
 	}
 	/* (the registers the streams leave out are part of the vertices) */
 	for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 	{
 		if ((inputs & ~provided & (1U << index)) && memcmp(entry->attributes[index], device.attributes[index], 4 * sizeof(float)))
 		{
-			generation = ~0UL;
+			refresh = TRUE;
 			break;
 		}
 	}
-	if (BGFX_HANDLE_IS_VALID(entry->buffer) && generation <= entry->generation)
+	if (BGFX_HANDLE_IS_VALID(entry->buffer) && generation <= entry->generation && !refresh)
 		return entry->buffer;
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
 	{

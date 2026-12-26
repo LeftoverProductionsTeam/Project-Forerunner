@@ -13666,7 +13666,7 @@ static boolean host_edit_save(struct widget_instance *widget, boolean *widget_de
 	case GAMETYPE_SAVE_OK:
 		break;
 	case GAMETYPE_SAVE_CONFLICT:
-		host_message(L"Filename in use. Change a letter or number.");
+		host_message(L"Rules conflict. Reload or use a new name.");
 		return FALSE;
 	case GAMETYPE_SAVE_FILE_ONLY:
 		host_message(L"Rules saved. Check game type slots and retry.");

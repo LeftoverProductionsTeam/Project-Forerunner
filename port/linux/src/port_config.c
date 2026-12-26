@@ -2548,6 +2548,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Show experimental Campaign, Split Screen and System Link in the Halo 2 companion." },
 	{ "launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS", _environment_value, _platform_desktop,
 		"Show all Halo 2 campaign missions. Turn off to list missions through the next unlocked level. Saved progress is unchanged." },
+	{ "launcher.halo2_shadows", _config_string, "\"ark_default\"", NULL, _environment_value, _platform_desktop,
+		"Halo 2 object shadows. Keep Ark's setting, use full sun shadows, basic lightmap shadows (cheap) or turn them off." },
+	{ "launcher.halo2_materials", _config_string, "\"ark_default\"", NULL, _environment_value, _platform_desktop,
+		"Halo 2 surface detail. Keep Ark's setting, use full materials or basic shading (cheap)." },
 	{ "launcher.share_ark_settings", _config_boolean, "false", "HALO_SHARE_ARK_SETTINGS", _environment_value, _platform_desktop,
 		"Use chosen Forerunner display, sound, mouse and gyro preferences in Ark for this run." },
 #endif
@@ -6323,6 +6327,8 @@ static const struct
 	{ "streamer.insults", { "off", "severe", "strong", "mild", NULL }, NULL },
 #ifdef _WIN64
 	{ "launcher.odst_firefight_lives", { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", NULL }, "\"7\"" },
+	{ "launcher.halo2_shadows", { "ark_default", "full", "cheap", "off", NULL }, "\"ark_default\"" },
+	{ "launcher.halo2_materials", { "ark_default", "full", "cheap", NULL }, "\"ark_default\"" },
 #endif
 	{ "launcher.show_at_start", { "when_needed", "always", NULL }, "\"when_needed\"" },
 	{ "launcher.mode_choice", { "ask", "default", NULL }, "\"ask\"" },

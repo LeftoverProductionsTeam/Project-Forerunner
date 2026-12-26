@@ -567,6 +567,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
     label = prefix.upper()
     build = Path("build") / prefix
     tags_header = build / "halo_msvc_tags.h"
+    tags_include = f"-include {tags_header}"
     obj_dir = build / "obj"
     output = build / (f"{SERVER_OUTPUT_NAME}.exe" if target.server else "halo.exe")
     sdl_dll = build / "SDL3.dll"
@@ -733,11 +734,15 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             unit_extra = extra
             if source.as_posix() == MSVC_COMDAT_SOURCE:
                 unit_extra = " ".join(flag for flag in extra_cflags if not flag.startswith("-flto"))
+            # A new game struct regenerates the MSVC forward declarations.
+            # Only game units force-include them. Platform code and libraries
+            # such as Jolt still track their actual headers through -MMD.
+            generated = [tags_header] if tags_include in cflags else []
             n.build(
                 outputs=obj,
                 rule=f"{prefix}_cc",
                 inputs=compiled,
-                implicit=[*xdk_headers(), prefix_header, tags_header, source, *implicit_inputs, *waits_for],
+                implicit=[*xdk_headers(), prefix_header, *generated, source, *implicit_inputs, *waits_for],
                 variables={"cflags": f"{cflags} {unit_extra}"},
             )
 
@@ -745,7 +750,7 @@ def generate_windows_target(n: Writer, sln: Any, target: WindowsTarget) -> None:
             abi,
             " ".join(target.game_flags),
             f"-include {prefix_header}",
-            f"-include {tags_header}",
+            tags_include,
             f"-I{crt_include}",
             f"-I{PORT_DIR / 'include'}",
             # the port's headers the game's units include (halo_keyboard.h,

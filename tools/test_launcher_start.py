@@ -245,12 +245,17 @@ int main(void)
     subprocess.run([str(program)], check=True, timeout=5)
 
 
-def test_ark_halo2_levels_only_change_the_campaign_list(tmp_path):
+def test_ark_halo2_levels_and_graphics(tmp_path):
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert '"launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS"' in config
     rows = body("static void build_rows(void)")
     assert 'row_add(_action_setting_key, "HALO 2 LEVELS")' in rows
     assert '"launcher.halo2_all_levels"' in rows
+    for name, choices in (("shadows", '"full", "cheap", "off"'), ("materials", '"full", "cheap"')):
+        key = f'"launcher.halo2_{name}"'
+        assert key + r', _config_string, "\"ark_default\""' in config
+        assert key + ', { "ark_default", ' + choices + ', NULL }' in config
+        assert f'ark_halo2_graphics_row("HALO 2 {name.upper()}", {key}' in rows
     launch = body("static void play_ark(int index, int action)")
     assert 'pick != 3 && !strcmp(ark_games[index].mode, "halo2") && !ark_halo2_environment(env)' in launch
 
@@ -263,6 +268,17 @@ def test_ark_halo2_levels_only_change_the_campaign_list(tmp_path):
 #include <string.h>
 typedef struct { int flags, fail; } SDL_Environment;
 static int all, expanded;
+static const char *shadows = "ark_default", *materials = "ark_default";
+static const char *config_string(const char *key)
+{
+    return !strcmp(key, "launcher.halo2_shadows") ? shadows :
+           !strcmp(key, "launcher.halo2_materials") ? materials : NULL;
+}
+static const char *config_setting_word(const char *key, int i)
+{
+    static const char *tiers[] = {"ark_default", "full", "cheap", "off", NULL};
+    return i == 3 && !strcmp(key, "launcher.halo2_materials") ? NULL : tiers[i];
+}
 static int config_boolean(const char *key)
 {
     return !strcmp(key, "launcher.halo2_all_levels") ? all :
@@ -272,11 +288,14 @@ static int SDL_SetEnvironmentVariable(SDL_Environment *e, const char *key, const
 {
     int flag = !strcmp(key, "HALO_H2_ALL_LEVELS") && !strcmp(value, all ? "1" : "0") ? 1 :
                !strcmp(key, "HALO_H2_BETA_MENU") && !strcmp(value, "0") ? 2 :
-               !strcmp(key, "HALO_H2_CAMPAIGN") && !strcmp(value, "1") ? 4 : 0;
+               !strcmp(key, "HALO_H2_CAMPAIGN") && !strcmp(value, "1") ? 4 :
+               !strcmp(key, "HALO_H2_SHADOWS") && !strcmp(value, shadows) ? 8 :
+               !strcmp(key, "HALO_H2_MATERIALS") && !strcmp(value, materials) ? 16 : 0;
     e->flags |= flag;
     return flag && overwrite && flag != e->fail;
 }
-""" + body("static int ark_halo2_environment(SDL_Environment *env)") + r"""
+""" + body("static const char *ark_halo2_tier(const char *key)") + body(
+        "static int ark_halo2_environment(SDL_Environment *env)") + r"""
 int main(void)
 {
     for (all = 0; all <= 1; all++)
@@ -286,6 +305,19 @@ int main(void)
             if (!ark_halo2_environment(&env) || env.flags != (expanded ? 7 : 1)) return 1;
             env.fail = 1;
             if (ark_halo2_environment(&env)) return 2;
+        }
+    expanded = 0;
+    const char *tiers[] = {"ark_default", "full", "cheap", "off", "invalid"};
+    for (int s = 0; s < 5; s++)
+        for (int m = 0; m < 5; m++)
+        {
+            SDL_Environment env = {0};
+            shadows = tiers[s];
+            materials = tiers[m];
+            int expected = 1 | (s >= 1 && s <= 3 ? 8 : 0) | (m >= 1 && m <= 2 ? 16 : 0);
+            if (!ark_halo2_environment(&env) || env.flags != expected) return 3;
+            for (env.fail = 8; env.fail <= 16; env.fail *= 2)
+                if (ark_halo2_environment(&env) == !!(expected & env.fail)) return 4;
         }
     return 0;
 }
