@@ -279,6 +279,40 @@ def test_failed_update_keeps_installed_item_and_recovers_swap(driver, tmp_path):
     assert not part.exists() and not previous.exists()
 
 
+def test_verified_update_can_reopen_with_previous_still_present(driver, tmp_path):
+    """Worker quit after the second rename. Don't discard either tree or guess the winner."""
+    binary, chunks, _ = driver
+    assert "files ok" in run_with(binary, tmp_path, [ContentServer(chunks)]).stdout
+    installed = tmp_path / CONTENT
+    part = tmp_path / DOWNLOADS
+    previous = part.with_suffix(".previous")
+    previous.mkdir(parents=True)
+    backup = previous / "earlier.map"
+    backup.write_bytes(b"retained for recovery")
+    extra = installed / "notes.txt"
+    extra.write_bytes(b"keep this file")
+
+    offline = ContentServer(chunks, failures=None, status=403)
+    result = run_with(binary, tmp_path, [offline])
+    assert "files ok" in result.stdout, result.stdout + result.stderr
+    assert offline.served() == 0 and not part.exists()
+    assert backup.read_bytes() == b"retained for recovery"
+    assert extra.read_bytes() == b"keep this file"
+
+    # A different version alongside a backup is ambiguous. Keep both intact.
+    level = installed / "ModInfo.json"
+    with level.open("r+b") as changed:
+        changed.write(b"different version")
+    saved = level.read_bytes()
+    server = ContentServer(chunks)
+    refused = run_with(binary, tmp_path, [server])
+    assert "files ok" not in refused.stdout and "needs recovery" in refused.stdout
+    assert server.served() == 0 and not part.exists()
+    assert level.read_bytes() == saved
+    assert backup.read_bytes() == b"retained for recovery"
+    assert extra.read_bytes() == b"keep this file"
+
+
 def test_download_rides_out_server_errors(driver, tmp_path):
     """one server always 502, one refusing, one 502 for its first 40: the
     download ends whole, the failing ones resting instead of asked again and
