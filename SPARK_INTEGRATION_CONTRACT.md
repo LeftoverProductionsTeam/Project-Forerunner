@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+### CE Direct Link on Win64
+
+Detect support through the network.direct_ip_host entry in the runtime_settings
+catalog from --spark-capabilities 1. Host preference only, boolean, default
+false. Configure through Settings > Network > Public Direct IP before hosting,
+or set HALO_NET_DIRECT_IP_HOST for the host process. No sidecar override,
+map edits, recompilation or LiveLink operation. This controls discovery
+replies and does not configure port forwarding.
+
+Multiplayer > Join Game > Direct Link > Paste Link accepts an invite or
+numeric IPv4 address with an optional port (1–65535, default 5150).
+A matching live reply is required. Check the host and port after 15 seconds
+without a reply and paste again. Existing CE map formats, download checks,
+version negotiation and host authority apply. No Ark protocol translation.
+
 ### Reach discovery on Win64
 
 In builds reporting the reserved `reach` entry in `--spark-capabilities 1` under `game_runtimes`, `mcc_marker` is a relative Steam content hint. Maps shows detection on refresh. A marker cannot establish cache validity or installation completeness. No launch, compilation, serialization, live edits or network authority are available. Do not route these files to CE. Explicit Reach modes return a configuration error.

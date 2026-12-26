@@ -2036,6 +2036,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"drops it (5 to 300; the stock game's 15). Longer keeps players whose\n"
 		"connection stalls (a browser tab in the background) at the cost of\n"
 		"frozen players for longer when one really goes." },
+#ifdef _WIN64
+	{ "network.direct_ip_host", _config_boolean, "false", "HALO_NET_DIRECT_IP_HOST", _environment_value,
+		_platform_desktop | _platform_server,
+		"Answer public Direct IP searches (up to four replies per second). LAN and invite discovery stay available." },
+#endif
 	{ "network.allow_upnp", _config_boolean, "true", "HALO_NET_ALLOW_UPNP", _environment_value,
 		_platform_all | _platform_server,
 		"Ask your router to forward the internet play port (UPnP)." },

@@ -1,5 +1,15 @@
 # Forerunner test evidence
 
+## Source checks for the pending CE Direct Link update
+
+ChupathingyCE search_answer_test and join_password_test passed against
+Forerunner network_rules.c. A temporary Windows C harness exercised the
+actual clipboard and target functions with simulated browser slots.
+Default and explicit ports, changed responders, expired entries, timeout,
+invalid destinations and invite fallback passed. Clang syntax checks passed
+for the edited client units and server networking sources. No dedicated
+link, public match or download-through-join claim.
+
 ## Installed PC payload
 
 Windows x64 59d0ac706d. Both executable names report 59d0ac70.

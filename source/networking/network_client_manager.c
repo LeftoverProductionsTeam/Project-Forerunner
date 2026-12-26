@@ -788,7 +788,8 @@ static void network_game_client_set_error(
 	word error);
 static boolean add_advertised_game(
 	struct network_advertised_game *available_games,
-	struct message_server_game_advertise *advertisement);
+	struct message_server_game_advertise *advertisement,
+	struct transport_address const *source);
 static boolean network_game_client_process_incoming_messages(
 	struct network_game_client *client);
 static boolean network_game_client_process_messages(
@@ -862,7 +863,38 @@ static struct
 	/* a console's build: the host takes players, but on more machines than
 	this build has room for (add_advertised_game) */
 	boolean over_console_limit;
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	unsigned long source_ip;
+	word source_port;
+#endif
 } network_game_client_advertised_versions[MAXIMUM_NETWORK_ADVERTISED_GAMES];
+
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+/* ChupathingyCE 0b622670a6 Direct IP. Search only while the Direct
+ * Link list is visible. Record the actual responder outside the wire. */
+static unsigned long direct_search_ip, direct_search_seen;
+static word direct_search_port;
+
+void network_game_client_search_address(unsigned long ip, word port)
+{
+	direct_search_ip = ip;
+	direct_search_port = port ? port : NETWORK_GAME_SERVER_PORT;
+	direct_search_seen = system_milliseconds();
+}
+
+boolean network_game_client_direct_match(void const *slot, unsigned long ip, word port)
+{
+	struct network_game_client *client = global_network_game_client_get();
+	if (!client || !ip)
+		return FALSE;
+	for (long i = 0; i < MAXIMUM_NETWORK_ADVERTISED_GAMES; ++i)
+		if (slot == &client->available_games[i])
+			return network_game_client_advertised_game_is_valid(&client->available_games[i]) &&
+				network_game_client_advertised_versions[i].source_ip == ip &&
+				network_game_client_advertised_versions[i].source_port == (port ? port : NETWORK_GAME_SERVER_PORT);
+	return FALSE;
+}
+#endif
 
 /* the joined game's host's network version, as it advertised it (0xFFFF: not
 known, the host's own game); a client has the host's policies of the versions
@@ -1605,14 +1637,15 @@ boolean network_game_client_game_settings_updated(
 
 void network_game_client_new_advertised_game(
 	struct network_game_client *client,
-	struct message_server_game_advertise *message_packet)
+	struct message_server_game_advertise *message_packet,
+	struct transport_address const *source)
 {
 	match_assert(
 		"c:\\halo\\SOURCE\\networking\\network_client_manager.c",
 		0x2FC,
 		client && message_packet);
 
-	add_advertised_game(client->available_games, message_packet);
+	add_advertised_game(client->available_games, message_packet, source);
 
 	return;
 }
@@ -2992,7 +3025,8 @@ static boolean network_game_client_game_record_is_valid(
 
 static boolean add_advertised_game(
 	struct network_advertised_game *available_games,
-	struct message_server_game_advertise *advertisement)
+	struct message_server_game_advertise *advertisement,
+	struct transport_address const *source)
 {
 	boolean success = FALSE;
 	boolean open = TEST_FLAG(advertisement->flags, _game_advertisement_open_bit) &&
@@ -3073,6 +3107,13 @@ static boolean add_advertised_game(
 		{
 			long game_index = advertised_game - available_games;
 
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+			boolean ipv4 = source && source->address_length == IPV4_ADDRESS_LENGTH;
+			network_game_client_advertised_versions[game_index].source_ip = ipv4 ? source->address.long_words[0] : 0;
+			network_game_client_advertised_versions[game_index].source_port = ipv4 ? source->port : 0;
+#else
+			(void)source;
+#endif
 			network_game_client_advertised_versions[game_index].version = (word)(
 				advertisement->__unknown5A[HALO_PORT_ADVERTISED_VERSION_OFFSET] |
 				(advertisement->__unknown5A[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] << 8));
@@ -3407,6 +3448,20 @@ static boolean network_game_client_idle_searching(
 					if (success == TRUE)
 					{
 						network_event("sent out a broadcast game search packet");
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+						if (direct_search_ip && now - direct_search_seen < 500)
+						{
+							struct transport_address target = { { { 0 } } };
+							target.address_length = IPV4_ADDRESS_LENGTH;
+							target.address.long_words[0] = direct_search_ip;
+							target.port = direct_search_port;
+							message = create_network_game_message(_message_client_broadcast_game_search,
+								&broadcast_game_search, sizeof(broadcast_game_search));
+							if (!message || !network_game_client_write(client->connection, message,
+								GET_MESSAGE_SIZE(*message), &target, 0))
+								network_event("could not send Direct IP game search");
+						}
+#endif
 						client->last_broadcast_search_time = now;
 					}
 					else

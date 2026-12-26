@@ -192,7 +192,8 @@ boolean network_game_client_address_matches_server(
 	struct transport_address *address);
 void network_game_client_new_advertised_game(
 	struct network_game_client *client,
-	struct message_server_game_advertise *message_packet);
+	struct message_server_game_advertise *message_packet,
+	struct transport_address const *source);
 void network_game_client_ponged(
 	struct network_game_client *client,
 	struct transport_address *source_address,

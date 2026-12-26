@@ -914,6 +914,10 @@ int network_rules_host_static_damage_reported(unsigned announce, unsigned delta_
 void network_rules_settings_record_copy(unsigned char const *record, int options_size, int offset, int length,
 	unsigned char *out);
 int network_rules_host_takes_game_type(int size, int opence);
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+#include "../../port/linux/game/network_rules.h"
+int config_boolean(char const *name);
+#endif
 #ifdef HALO_GAME_BROWSER
 int delta_peer_hosting_delta(void);
 /* (the advertisement's game engine, as delta.h's DELTA_ADVERTISED_KIND_ENGINE
@@ -2366,6 +2370,21 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 	{
 		struct network_game *game = network_game_server_get_game(server);
 
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER)
+		/* Share one Direct IP reply budget across all public endpoints
+		 * and ports (ChupathingyCE 567d817637). No public replies by default. */
+		static struct network_rules_search_budget search_budget;
+		if (!source_address || !source_address->port || source_address->address_length != IPV4_ADDRESS_LENGTH)
+			return TRUE;
+		if (!network_rules_address_joins_as_lan(source_address->address.long_words[0]))
+		{
+			if (!network_rules_search_answered(source_address->address.long_words[0],
+				config_boolean("network.direct_ip_host"), now, &search_budget))
+				return TRUE;
+			answer_directly = TRUE;
+			broadcast_due = FALSE;
+		}
+#endif
 		/* (the time taken only by a search answered; port: one off the client
 		port is always answered) */
 		if (game && !broadcast_due && !answer_directly)

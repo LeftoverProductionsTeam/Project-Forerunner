@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### CE Direct Link on Win64
+
+Integrated Milenko's ChupathingyCE Direct IP parser (0b622670a6), search
+reply limits (567d817637) and password admission rules through 0b53ca82180a
+under GPL-3.0-or-later. Forerunner retains its current list and download
+flow. IPv4 only. Public discovery defaults off with a shared four-reply
+burst and four replies per second when enabled. Public password-protected
+games still require an invite. Real remote joining remains unverified.
+
 ### Ark Direct IP handoff on Win64
 
 Integrated Milenko's ChupathingyCE direct_address.h parser (0b622670a6,

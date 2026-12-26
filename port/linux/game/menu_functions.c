@@ -5570,6 +5570,15 @@ has the focus (lobby_browser_source) */
 #define TAB_UNFOCUSED_ALPHA 0.45f
 #define LOBBY_ROWS 11
 #define TEXT_FIELD_LENGTH 128
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#include "../src/direct_address.h"
+#define MENU_DIRECT_IP 1
+static struct direct_address direct_link_target;
+static unsigned long direct_link_started;
+static boolean direct_link_timed_out;
+void network_game_client_search_address(unsigned long ip, word port);
+boolean network_game_client_direct_match(void const *slot, unsigned long ip, word port);
+#endif
 #define PLAYLIST_READ_ONLY_BIT 0x40000000UL
 /* (a key stroke's modifier, as input_xbox.c has them: shift, control) */
 #define KEY_MODIFIER_CONTROL_BIT 1
@@ -5911,6 +5920,11 @@ static void multiplayer_mode_set(struct widget_instance *widget)
 		strstr(name, "create_lan") ? _multiplayer_mode_host_lan :
 		strstr(name, "join_lan") ? _multiplayer_mode_lan :
 		strstr(name, "join_direct") ? _multiplayer_mode_direct_link : _multiplayer_mode_server_browser;
+#ifdef MENU_DIRECT_IP
+	direct_link_target.ipv4 = 0;
+	direct_link_timed_out = FALSE;
+	network_game_client_search_address(0, 0);
+#endif
 }
 
 /* player 1's profile for the controller's player in a network game */
@@ -7110,6 +7124,21 @@ static boolean advertised_in_progress(struct advertised_game *game)
 	return network_game_client_advertised_game_in_progress(global_network_game_client_get(), game);
 }
 
+#ifdef MENU_DIRECT_IP
+/* Recheck the clicked slot after a refresh or a pending map download.
+ * Never redirect another lobby, or trust an address supplied in the payload. */
+boolean menu_direct_ip_target(void const *slot, unsigned long *ip, word *port)
+{
+	if (multiplayer.mode != _multiplayer_mode_direct_link || !direct_link_target.ipv4)
+		return TRUE;
+	if (direct_link_timed_out || !network_game_client_direct_match(slot, direct_link_target.ipv4, direct_link_target.port))
+		return FALSE;
+	*ip = direct_link_target.ipv4;
+	*port = direct_link_target.port;
+	return TRUE;
+}
+#endif
+
 static void browser_games_read(void)
 {
 	void *client = global_network_game_client_get();
@@ -7126,6 +7155,15 @@ static void browser_games_read(void)
 		{
 			struct advertised_game *game = &games[index];
 
+#ifdef MENU_DIRECT_IP
+			if (multiplayer.mode == _multiplayer_mode_direct_link && direct_link_target.ipv4)
+			{
+				if (network_game_client_direct_match(game, direct_link_target.ipv4, direct_link_target.port) &&
+					!advertised_in_progress(game) == (pass == 0))
+					multiplayer.games[multiplayer.game_count++] = game;
+				continue;
+			}
+#endif
 			if (network_game_client_advertised_game_is_valid(game) && !advertised_in_progress(game) == (pass == 0) &&
 				game_from_peer(game) == (multiplayer.mode == _multiplayer_mode_direct_link) &&
 				(game_from_peer(game) || browser_list_filter_allows(game->map_name)))
@@ -9560,6 +9598,16 @@ static void browser_update(struct widget_instance *list)
 		return;
 	}
 	browser_games_read();
+#ifdef MENU_DIRECT_IP
+	if (multiplayer.mode == _multiplayer_mode_direct_link && direct_link_target.ipv4)
+	{
+		unsigned long now = system_milliseconds();
+		if (multiplayer.game_count)
+			direct_link_started = now;
+		direct_link_timed_out = now - direct_link_started >= 15000;
+		network_game_client_search_address(direct_link_timed_out ? 0 : direct_link_target.ipv4, direct_link_target.port);
+	}
+#endif
 	map_fetch_update(list);
 	if (focused != NONE && focused < multiplayer.game_count && !ui_widget_port_hover_focused())
 		multiplayer.game_chosen = focused;
@@ -9607,7 +9655,12 @@ static void browser_update(struct widget_instance *list)
 		else if (!multiplayer.game_count)
 		{
 			usnprintf(text, NUMBEROF(text) - 1, L"%s", multiplayer.mode == _multiplayer_mode_direct_link ?
+#ifdef MENU_DIRECT_IP
+				(direct_link_timed_out ? L"No reply. Check the host and port, then paste again." :
+					direct_link_target.ipv4 ? L"Looking for the host..." : L"Copy an invite or IPv4 address, then PASTE LINK.") :
+#else
 				L"Copy an invite link, then PASTE LINK." :
+#endif
 				L"Looking for games on your LAN...");
 		}
 		else
@@ -9655,8 +9708,8 @@ static void browser_update(struct widget_instance *list)
 	browser_focus(list, browser_chosen_row());
 }
 
-/* "direct ip connect go" (Direct Link's PASTE LINK): the invite
-link on the clipboard reached, its game then in the list */
+/* Direct Link accepts an invite or a single numeric IPv4 endpoint.
+ * Keep the ordinary list, compatibility and map-download flow. */
 static boolean direct_link_from_clipboard(void)
 {
 	char text[TEXT_FIELD_LENGTH];
@@ -9665,11 +9718,36 @@ static boolean direct_link_from_clipboard(void)
 
 	if (!platform_clipboard_get(text, sizeof(text)))
 		text[0] = 0;
+#ifdef MENU_DIRECT_IP
+	/* The clipboard API truncates. Never turn a prefix into a destination. */
+	if (strlen(text) == sizeof(text) - 1)
+		return campaign_fail();
+#endif
 	while (*link == ' ' || *link == '\t' || *link == '\r' || *link == '\n')
 		link++;
 	for (length = strlen(link); length && (link[length - 1] == ' ' || link[length - 1] == '\t' ||
 		link[length - 1] == '\r' || link[length - 1] == '\n'); length--)
 		link[length - 1] = 0;
+#ifdef MENU_DIRECT_IP
+	if (multiplayer.mode == _multiplayer_mode_direct_link)
+	{
+		struct direct_address address;
+		direct_link_timed_out = FALSE;
+		direct_link_target.ipv4 = 0;
+		network_game_client_search_address(0, 0);
+		/* Leave ordinary invite codes and links to the existing parser. */
+		if (direct_address_parse(link, &address) == _direct_address_ok &&
+			address.kind == _direct_address_ipv4 && address.ipv4 && (address.ipv4 >> 24) < 224)
+		{
+			direct_link_target = address;
+			direct_link_started = system_milliseconds();
+			multiplayer.game_chosen = 0;
+			multiplayer.game_count = 0;
+			network_game_client_search_address(address.ipv4, address.port);
+			return TRUE;
+		}
+	}
+#endif
 	if (!*link || !p2p_join_invite(link))
 	{
 		platform_log("menus: the clipboard has no invite link");

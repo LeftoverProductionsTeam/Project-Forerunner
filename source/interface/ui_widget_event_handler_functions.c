@@ -6803,13 +6803,19 @@ boolean ui_widget_port_join(
 	{
 		return FALSE;
 	}
-	/* port: a Custom Edition map this machine lacks (or has another version
-	of) is downloaded first, from other players and seed boxes
-	(port/linux/game/menu_functions.c, port/linux/src/map_torrents.c): the
-	join is tried again once it is there */
+	unsigned long direct_ip = 0;
+	word port = 0;
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+	extern boolean menu_direct_ip_target(void const *slot, unsigned long *ip, word *port);
+	if (!menu_direct_ip_target(server, &direct_ip, &port))
+		return FALSE;
+#endif
+	/* Revalidate the responder before requesting a map and again on retry. */
 	if (ui_widget_port_join_map_fetch(server))
 		return FALSE;
-	transport_client_start(server + 0x18, server + 8, server, 0x141E, &address);
+	transport_client_start(server + 0x18, server + 8, server, port ? port : 0x141E, &address);
+	if (direct_ip)
+		address.address.long_words[0] = direct_ip;
 	if (!address.address.long_words[0] || !address.port)
 	{
 		error(2, "attempted to join a network game with a bogus address");

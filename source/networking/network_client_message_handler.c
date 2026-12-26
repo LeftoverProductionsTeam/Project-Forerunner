@@ -938,7 +938,7 @@ static boolean network_game_client_handle_message_server_game_advertise(
 				}
 				else
 #endif
-				network_game_client_new_advertised_game(client, &advertisement);
+				network_game_client_new_advertised_game(client, &advertisement, source_address);
 			}
 		}
 		else
