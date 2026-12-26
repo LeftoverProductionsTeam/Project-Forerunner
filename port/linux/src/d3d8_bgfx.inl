@@ -2189,7 +2189,7 @@ static uint64_t bg_blend_factor(DWORD factor)
 	case 0x306: return BGFX_STATE_BLEND_DST_COLOR;
 	case 0x307: return BGFX_STATE_BLEND_INV_DST_COLOR;
 	case 0x308: return BGFX_STATE_BLEND_SRC_ALPHA_SAT;
-	/* (bgfx has no constant alpha: the constant color stands in) */
+	/* (bg_blend_state supplies the appropriate color for each pass) */
 	case 0x8001: case 0x8003: return BGFX_STATE_BLEND_FACTOR;
 	case 0x8002: case 0x8004: return BGFX_STATE_BLEND_INV_FACTOR;
 	default: return BGFX_STATE_BLEND_ONE;
@@ -2209,9 +2209,55 @@ static uint64_t bg_blend_operation(DWORD operation)
 	}
 }
 
-/* the draw's state from the render states (apply_raster_state's), and its
-stencil (the back's read mask carries the write mask, bgfx's convention); the blend
-constant in *rgba */
+/* Adapted from ChupathingyCE 95f196e95c (Milenko). A weapon meter can
+ * add source x brightness to destination x tint. bgfx has one constant
+ * per draw, so scale the destination first in the same sequential view.
+ * Keep the two actual states for Vulkan pipeline preparation. */
+struct bg_meter_pass
+{
+	uint64_t state;
+	uint32_t rgba;
+};
+
+static uint64_t bg_blend_state(uint64_t state, uint32_t *rgba, struct bg_meter_pass *meter)
+{
+	DWORD *rs = D3D__RenderState;
+	DWORD src, dst;
+	uint64_t source, destination, operation;
+	BOOL src_alpha, dst_alpha;
+
+	meter->state = 0;
+	/* (D3DCOLOR's ARGB as bgfx's RGBA) */
+	*rgba = (uint32_t)((rs[D3DRS_BLENDCOLOR] << 8) | (rs[D3DRS_BLENDCOLOR] >> 24));
+	if (!rs[D3DRS_ALPHABLENDENABLE])
+		return state;
+	src = rs[D3DRS_SRCBLEND];
+	dst = rs[D3DRS_DESTBLEND];
+	source = bg_blend_factor(src);
+	destination = bg_blend_factor(dst);
+	operation = bg_blend_operation(rs[D3DRS_BLENDOP]);
+	src_alpha = src == D3DBLEND_CONSTANTALPHA || src == D3DBLEND_INVCONSTANTALPHA;
+	dst_alpha = dst == D3DBLEND_CONSTANTALPHA || dst == D3DBLEND_INVCONSTANTALPHA;
+	if (src_alpha || dst_alpha)
+	{
+		DWORD other = src_alpha ? dst : src;
+		uint32_t alpha = (rs[D3DRS_BLENDCOLOR] >> 24) * 0x01010101u;
+
+		if (other != D3DBLEND_CONSTANTCOLOR && other != D3DBLEND_INVCONSTANTCOLOR)
+			*rgba = alpha;
+		else if (operation == BGFX_STATE_BLEND_EQUATION_ADD && !bg.test_active)
+		{
+			/* Leave depth writes to the final pass. */
+			meter->state = (state & ~(uint64_t)BGFX_STATE_WRITE_Z) |
+				BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, destination);
+			meter->rgba = dst_alpha ? alpha : *rgba;
+			if (src_alpha) *rgba = alpha;
+			return state | BGFX_STATE_BLEND_FUNC(source, BGFX_STATE_BLEND_ONE);
+		}
+	}
+	return state | BGFX_STATE_BLEND_FUNC(source, destination) | BGFX_STATE_BLEND_EQUATION(operation);
+}
+
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 /* Native stencil bits 0 and 1 belong to the weapon and alpha-tested
  * decals. Bit 2 records visible foreground BSP diffuse samples. */
@@ -2220,11 +2266,15 @@ static BOOL bg_pathtrace_coverage_active;
 static unsigned int bg_pathtrace_coverage_draws;
 #endif
 
-static uint64_t bg_state(BOOL has_depth, uint32_t *stencil, uint32_t *back_stencil, uint32_t *rgba)
+/* the draw's state from the render states (apply_raster_state's), and its
+stencil (the back's read mask carries the write mask, bgfx's convention); the blend
+constant in *rgba */
+static uint64_t bg_state(BOOL has_depth, uint64_t topology, uint32_t *stencil, uint32_t *back_stencil,
+	uint32_t *rgba, struct bg_meter_pass *meter)
 {
 	DWORD *rs = D3D__RenderState;
 	DWORD write = rs[D3DRS_COLORWRITEENABLE];
-	uint64_t state = 0;
+	uint64_t state = topology;
 
 	if (write & D3DCOLORWRITEENABLE_RED)
 		state |= BGFX_STATE_WRITE_R;
@@ -2272,15 +2322,6 @@ static uint64_t bg_state(BOOL has_depth, uint32_t *stencil, uint32_t *back_stenc
 		}
 #endif
 	}
-	if (rs[D3DRS_ALPHABLENDENABLE])
-	{
-		uint64_t source = bg_blend_factor(rs[D3DRS_SRCBLEND]);
-		uint64_t destination = bg_blend_factor(rs[D3DRS_DESTBLEND]);
-
-		state |= BGFX_STATE_BLEND_FUNC(source, destination) | BGFX_STATE_BLEND_EQUATION(bg_blend_operation(rs[D3DRS_BLENDOP]));
-	}
-	/* (D3DCOLOR's ARGB as bgfx's RGBA) */
-	*rgba = (uint32_t)((rs[D3DRS_BLENDCOLOR] << 8) | (rs[D3DRS_BLENDCOLOR] >> 24));
 	/* the cull mode names the winding to discard (GL_CW, GL_CCW), in the
 	target's rows from the top, as Metal's are */
 	if (draw_cull_mode(rs[D3DRS_CULLMODE]) == 0x900)
@@ -2293,7 +2334,7 @@ static uint64_t bg_state(BOOL has_depth, uint32_t *stencil, uint32_t *back_stenc
 		state |= BGFX_STATE_MSAA;
 	if (rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME)
 		bg_log_once("wireframe");
-	return state;
+	return bg_blend_state(state, rgba, meter);
 }
 
 /* ---------- views
@@ -4742,6 +4783,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	unsigned short rect[4];
 	unsigned long generated, uniform_bytes, vertices_needed, indices_needed;
 	uint32_t stencil, back_stencil, rgba;
+	struct bg_meter_pass meter;
 	uint64_t state;
 	unsigned int plasma_mask;
 	BOOL has_depth, native, vertex_short, index_short;
@@ -4834,11 +4876,13 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		render_enumerate_active() && !bg.test_active;
 	if (enumerate_pipeline)
 	{
-		state = bg_state(has_depth, &stencil, &back_stencil, &rgba) | bg_topology(type);
+		state = bg_state(has_depth, bg_topology(type), &stencil, &back_stencil, &rgba, &meter);
 		precache_key.state = state;
 		precache_key.stencil = stencil;
 		precache_key.back_stencil = back_stencil;
-		precache_key.rgba = (state & BGFX_STATE_BLEND_INDEPENDENT) ? rgba : 0;
+		/* A split meter and a single additive draw can share the final state. */
+		precache_key.rgba = (state & BGFX_STATE_BLEND_INDEPENDENT) ? rgba :
+			(uint32_t)(meter.state & BGFX_STATE_BLEND_MASK);
 		precache_key.program = handle.idx;
 		precache_key.framebuffer = bg.framebuffer.idx;
 		precache_key.occupied = TRUE;
@@ -5016,7 +5060,7 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 #ifdef HALO_SHADER_PREP
 	if (!enumerate_pipeline)
 #endif
-		state = bg_state(has_depth, &stencil, &back_stencil, &rgba) | bg_topology(type);
+		state = bg_state(has_depth, bg_topology(type), &stencil, &back_stencil, &rgba, &meter);
 	bgfx_set_state(state, rgba);
 	bgfx_set_stencil(stencil, back_stencil);
 	bg_view_set(bg.framebuffer, rect, FALSE);
@@ -5033,6 +5077,12 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 	}
 	else
 	{
+		if (meter.state)
+		{
+			bgfx_set_state(meter.state, meter.rgba);
+			bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_NONE);
+			bgfx_set_state(state, rgba);
+		}
 		bgfx_submit(bg.view, handle, 0, BGFX_DISCARD_ALL);
 		if (key.armor_wear)
 		{
@@ -5048,9 +5098,15 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		bgfx_destroy_index_buffer(spill_indices);
 #ifdef HALO_SHADER_PREP
 	if (drawn_program && bg_pipeline_prep_allowed() && !bg.test_active)
+	{
+		if (meter.state)
+			bg_pipeline_note(drawn_program, program, immediate, plasma_mask != 0,
+				has_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE], declaration->packed_mask,
+				&key, meter.state, stencil, back_stencil);
 		bg_pipeline_note(drawn_program, program, immediate, plasma_mask != 0,
 			has_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE], declaration->packed_mask,
 			&key, state, stencil, back_stencil);
+	}
 	if (enumerate_pipeline)
 	{
 		/* A draw that failed the room check leaves an equivalent draw eligible. */

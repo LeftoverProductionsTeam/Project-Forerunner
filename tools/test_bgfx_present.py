@@ -67,6 +67,107 @@ def test_overlay_room_left_by_the_scene():
 	assert "bg.stat_interface_starved++;" in draw
 
 
+def test_weapon_meter_blends_use_their_own_constants(tmp_path):
+	from harness import function, structure
+	from test_hud_button_style import run_c
+
+	source = read()
+	draw = function_body(source, "static void bg_draw(")
+	start = draw.index("if (meter.state)")
+	submit = draw[start:draw.index("if (key.armor_wear)", start)]
+	assert draw.index("bg_apply_textures();") < draw.index("bgfx_submit_occlusion_query(") < start
+	assert "BGFX_VIEW_MODE_SEQUENTIAL" in function_body(source, "static void bg_view_set(")
+	assert "&key, meter.state, stencil, back_stencil" in draw
+	assert "&key, state, stencil, back_stencil" in draw
+	blend = '\n'.join(function(source, name) for name in ('bg_blend_factor', 'bg_blend_operation', 'bg_blend_state'))
+	run_c(tmp_path, r'''
+#include <assert.h>
+#include <stdint.h>
+typedef uint32_t DWORD;
+typedef int BOOL;
+enum { D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_BLENDCOLOR };
+enum { D3DBLEND_CONSTANTCOLOR=0x8001, D3DBLEND_INVCONSTANTCOLOR, D3DBLEND_CONSTANTALPHA, D3DBLEND_INVCONSTANTALPHA };
+enum { D3DBLENDOP_ADD, D3DBLENDOP_SUBTRACT, D3DBLENDOP_REVSUBTRACT, D3DBLENDOP_REVSUBTRACTSIGNED,
+	D3DBLENDOP_MIN, D3DBLENDOP_MAX };
+enum { BGFX_STATE_BLEND_ZERO=1, BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_SRC_COLOR, BGFX_STATE_BLEND_INV_SRC_COLOR,
+	BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA, BGFX_STATE_BLEND_DST_ALPHA,
+	BGFX_STATE_BLEND_INV_DST_ALPHA, BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_INV_DST_COLOR,
+	BGFX_STATE_BLEND_SRC_ALPHA_SAT, BGFX_STATE_BLEND_FACTOR, BGFX_STATE_BLEND_INV_FACTOR };
+enum { BGFX_STATE_BLEND_EQUATION_ADD, BGFX_STATE_BLEND_EQUATION_SUB, BGFX_STATE_BLEND_EQUATION_REVSUB,
+	BGFX_STATE_BLEND_EQUATION_MIN, BGFX_STATE_BLEND_EQUATION_MAX };
+#define BGFX_STATE_WRITE_Z (1ULL << 38)
+#define BGFX_STATE_BLEND_FUNC(src,dst) (((uint64_t)(src) << 12) | ((uint64_t)(dst) << 16))
+#define BGFX_STATE_BLEND_EQUATION(op) ((uint64_t)(op) << 28)
+enum { BGFX_DISCARD_NONE=0, BGFX_DISCARD_ALL=255 };
+static DWORD D3D__RenderState[] = {1,0,0,D3DBLENDOP_ADD,0x80402010};
+static struct { int view, test_active; } bg = {7,0};
+''' + structure(source, 'bg_meter_pass') + '\n' + blend + r'''
+static struct bg_meter_pass passes[2];
+static int count, discard[2];
+static void bgfx_set_state(uint64_t state, uint32_t rgba)
+{
+	assert(count < 2);
+	passes[count].state = state;
+	passes[count].rgba = rgba;
+}
+static void bgfx_submit(int view, int program, int depth, int flags)
+{
+	assert(view == 7 && program == 42 && !depth && count < 2);
+	discard[count++] = flags;
+}
+static void draw(uint64_t base, DWORD src, DWORD dst)
+{
+	struct bg_meter_pass meter;
+	uint32_t rgba;
+	uint64_t state;
+	int handle = 42;
+	count = 0;
+	D3D__RenderState[D3DRS_SRCBLEND] = src;
+	D3D__RenderState[D3DRS_DESTBLEND] = dst;
+	state = bg_blend_state(base, &rgba, &meter);
+	bgfx_set_state(state, rgba);
+	''' + submit + r'''
+	assert(discard[count - 1] == BGFX_DISCARD_ALL);
+}
+int main(void)
+{
+	const uint64_t base = (1ULL << 49) | 0x37;
+	const uint32_t tint = 0x40201080, alpha = 0x80808080;
+	const int factor = BGFX_STATE_BLEND_FACTOR, inverse = BGFX_STATE_BLEND_INV_FACTOR;
+
+	draw(base | BGFX_STATE_WRITE_Z, D3DBLEND_CONSTANTALPHA, D3DBLEND_CONSTANTCOLOR);
+	assert(count == 2 && discard[0] == BGFX_DISCARD_NONE);
+	assert(passes[0].rgba == tint && passes[0].state == (base | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, factor)));
+	assert(passes[1].rgba == alpha && passes[1].state == (base | BGFX_STATE_WRITE_Z | BGFX_STATE_BLEND_FUNC(factor, BGFX_STATE_BLEND_ONE)));
+	draw(base, D3DBLEND_INVCONSTANTCOLOR, D3DBLEND_INVCONSTANTALPHA);
+	assert(count == 2 && passes[0].rgba == alpha && passes[1].rgba == tint);
+	assert(passes[0].state == (base | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, inverse)));
+	assert(passes[1].state == (base | BGFX_STATE_BLEND_FUNC(inverse, BGFX_STATE_BLEND_ONE)));
+
+	draw(base, D3DBLEND_CONSTANTALPHA, 1);
+	assert(count == 1 && passes[0].rgba == alpha);
+	draw(base, D3DBLEND_INVCONSTANTALPHA, D3DBLEND_CONSTANTALPHA);
+	assert(count == 1 && passes[0].rgba == alpha && passes[0].state == (base | BGFX_STATE_BLEND_FUNC(inverse, factor)));
+	draw(base, D3DBLEND_CONSTANTCOLOR, 0x302);
+	assert(count == 1 && passes[0].rgba == tint && passes[0].state == (base | BGFX_STATE_BLEND_FUNC(factor, BGFX_STATE_BLEND_SRC_ALPHA)));
+	draw(base, 0x302, 0x303);
+	assert(count == 1 && passes[0].state == (base | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA)));
+	bg.test_active = 1;
+	draw(base, D3DBLEND_CONSTANTALPHA, D3DBLEND_CONSTANTCOLOR);
+	assert(count == 1);
+	bg.test_active = 0;
+	D3D__RenderState[D3DRS_BLENDOP] = D3DBLENDOP_SUBTRACT;
+	draw(base, D3DBLEND_CONSTANTALPHA, D3DBLEND_CONSTANTCOLOR);
+	assert(count == 1 && passes[0].state == (base | BGFX_STATE_BLEND_FUNC(factor, factor) | BGFX_STATE_BLEND_EQUATION(BGFX_STATE_BLEND_EQUATION_SUB)));
+	D3D__RenderState[D3DRS_BLENDOP] = D3DBLENDOP_ADD;
+	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 0;
+	draw(base, D3DBLEND_CONSTANTALPHA, D3DBLEND_CONSTANTCOLOR);
+	assert(count == 1 && passes[0].state == base);
+	return 0;
+}
+''')
+
+
 def test_vertex_conversion_preserves_stream_and_constant_values(tmp_path):
 	import re
 	from harness import function

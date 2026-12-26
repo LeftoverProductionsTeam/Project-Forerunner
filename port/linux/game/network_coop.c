@@ -2646,6 +2646,9 @@ void network_coop_checkpoint_reset(
 	if (coop_client())
 		checkpoint_scripted_loops(FALSE);
 	client_cinematic_end();
+	/* Milenko, ChupathingyCE b19dac9529 (GPL-3.0-or-later). Release the
+	 * director before clearing the flag that tracks the host's camera. */
+	client_host_camera_set(FALSE);
 	/* A client does not load the host's saved HUD image. Discard markers from
 	 * the abandoned timeline before the restored host bindings are replayed. */
 	client_clear_nav_points();
