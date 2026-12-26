@@ -1,0 +1,75 @@
+Subject: Retain baked ODST skies in local campaign split screen
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 095e5b9676b95f78f47444cd65c10ddfbf147ea9
+Upstream-License: GPL-3.0-or-later
+
+Apply after 0003-odst-offline.patch. Reuse BirchWoodGod's sky and fog
+fallback (d835d8d000). Split views skip the frame pass, so asking it to
+add the atmosphere can leave an unlit sky or no sky model at all.
+Keep the same choice during a temporary single-view cinematic. Do not
+change the user's atmosphere setting, exposure or other frame effects.
+
+diff --git a/port/linux/game/halo2/h3_frame.c b/port/linux/game/halo2/h3_frame.c
+--- a/port/linux/game/halo2/h3_frame.c
++++ b/port/linux/game/halo2/h3_frame.c
+@@ -67,6 +67,7 @@
+ #include "render/render_cameras.h"
+ #include "rasterizer/rasterizer.h"
+ #include "rasterizer/rasterizer_active_camouflage.h"
++#include "main/main.h"
+ #include "main/main_runtime.h"
+ #include "game/game.h"
+ #include "objects/objects.h"
+@@ -279,4 +280,11 @@
++/* The lobby sets player_spawn_count before the level is built.
++ * main_get_window_count() still sees one view before players spawn. */
++static int frame_atmosphere_requested(void)
++{
++	return frame_state.atmosphere && (player_spawn_count <= 1 || !h3_level_odst());
++}
++
+ int h3_frame_atmosphere_enabled(void)
+ {
+-	return h3_frame_enabled() && frame_state.atmosphere;
++	return h3_frame_enabled() && frame_atmosphere_requested();
+ }
+@@ -769,5 +777,5 @@
+ 	float measured_360[3] = { 0.0f, 0.0f, 0.0f }, level_effect[9], level_stops = 0.0f;
+ 	boolean cells_valid = FALSE;
+ 	boolean fixed_by_tag;
+-	boolean on;
++	boolean on, use_atmosphere;
+ 	int i, k;
+@@ -813,6 +821,7 @@
+ 	/* (one window into the frame: not a mirror, nor split screens yet) */
+ 	if (!rasterizer_distortion_available() || main_get_window_count() > 1 || !render.frustum.projection_valid)
+ 		return;
++	use_atmosphere = frame_atmosphere_requested();
+ 	bake_stops = log2f(f->bake_exposure > 0.0f ? f->bake_exposure : 1.0f);
+ 	least = f->exposure_minimum;
+ 	most = f->exposure_maximum;
+@@ -889,7 +898,7 @@
+ 		frame_state.atmosphere_valid = FALSE;
+ 		platform_log("h3 frame: on: the light made at %.2f stops, exposure %.2f..%.2f toward %.2f, sky light %.3f (ceiling %.2f stops), atmosphere %s%s, bloom %s, tone curve %s, exposure %s",
+ 			bake_stops, least, most, f->exposure_target, f->sky_light,
+-			f->sky_light > 0.0f && frame_state.sky_white > 0.0f ? log2f(frame_state.sky_white / f->sky_light) : 99.0f, frame_state.atmosphere && f->level.on ? "on" : "off",
++			f->sky_light > 0.0f && frame_state.sky_white > 0.0f ? log2f(frame_state.sky_white / f->sky_light) : 99.0f, use_atmosphere && f->level.on ? "on" : "off",
+ 			f->sky_inscatter == 3 ? " (the sky's layers their own)" : f->sky_inscatter ? " (the sky its inscatter)" : "", frame_state.bloom ? "on" : "off", frame_state.tone ? "on" : "off",
+ 			frame_state.stops_set ? "fixed" : frame_state.automatic ? "automatic" : "the level's");
+ 	}
+@@ -1067,12 +1076,12 @@
+ 			parameters.level = frame_state.atmosphere_now;
+ 		}
+ 	}
+-	if (!frame_state.atmosphere)
++	if (!use_atmosphere)
+ 		parameters.level.on = FALSE;
+-	parameters.sky_inscatter = frame_state.atmosphere && f->sky.on ? f->sky_inscatter : 0;
++	parameters.sky_inscatter = use_atmosphere && f->sky.on ? f->sky_inscatter : 0;
+ 	memcpy(parameters.sky_radius, f->sky_radius, sizeof(parameters.sky_radius));
+ 	memcpy(parameters.sky_ground, frame_sky_ground, sizeof(parameters.sky_ground));
+-	if (!frame_state.atmosphere || !parameters.level.on)
++	if (!use_atmosphere || !parameters.level.on)
+ 		parameters.sky_ground[0] = 0.0f;
+ 	/* (3 leaves the sky's pixels alone but for the level's edge: the ground's haze goes before it) */
+ 	if (parameters.sky_inscatter == 3 && parameters.sky_ground[0] > 0.0f)

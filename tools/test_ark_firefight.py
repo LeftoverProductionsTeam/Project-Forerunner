@@ -1,4 +1,4 @@
-"""Native checks for the ODST placement, collision and offline compatibility patches."""
+"""Native ODST placement, collision, offline and split-screen rendering checks."""
 import shutil
 import struct
 import subprocess
@@ -234,6 +234,62 @@ int main(void) {
     assert(!refused(1) && !refused(2));
     odst = 1;
     assert(refused(1) && refused(2));
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_split_atmosphere_falls_back_only_for_local_coop(compiler, tmp_path):
+    patch = "0004-odst-split-atmosphere.patch"
+    text, requested = patched_function(patch, "static int frame_atmosphere_requested(void)")
+    _, enabled = patched_function(patch, "int h3_frame_atmosphere_enabled(void)")
+    # A shared cinematic can render one window after the level was baked.
+    # Check the actual controls for all three sources of post-process fog.
+    assign = "use_atmosphere = frame_atmosphere_requested();"
+    assert text.index("main_get_window_count() > 1") < text.index(assign)
+    controls = text[text.index("if (!use_atmosphere)"):text.index("/* (3 leaves")]
+    source, exe = tmp_path / "atmosphere.c", tmp_path / "atmosphere.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#define FALSE 0
+static short player_spawn_count;
+static int odst, available = 1;
+static struct { int atmosphere; } frame_state = {1};
+static int h3_level_odst(void) { return odst; }
+static int h3_frame_enabled(void) { return available; }
+""" + requested + enabled + r"""
+static void check(int expected) {
+    struct { struct { int on; } sky; int sky_inscatter; float sky_radius[1]; } level = {{1}, 2, {7}}, *f = &level;
+    struct { struct { int on; } level; int sky_inscatter; float sky_radius[1], sky_ground[1]; } parameters = {{1}};
+    float frame_sky_ground[] = {1};
+    int use_atmosphere;
+    assert(h3_frame_atmosphere_enabled() == expected);
+""" + assign + "\n" + controls + r"""
+    assert(parameters.level.on == expected);
+    assert(parameters.sky_inscatter == (expected ? 2 : 0));
+    assert(parameters.sky_ground[0] == expected);
+}
+int main(void) {
+    odst = 1;
+    player_spawn_count = 1;
+    check(1);
+    for (player_spawn_count = 2; player_spawn_count <= 4; ++player_spawn_count) {
+        check(0);
+        assert(frame_state.atmosphere);
+        odst = 0;
+        check(1);
+        odst = 1;
+    }
+    player_spawn_count = 1;
+    check(1);
+    frame_state.atmosphere = 0;
+    check(0);
+    frame_state.atmosphere = 1;
+    available = 0;
+    assert(!h3_frame_atmosphere_enabled());
+    return 0;
 }
 """)
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)

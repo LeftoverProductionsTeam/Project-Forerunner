@@ -25,6 +25,7 @@ GAME_EXE = "forerunner.exe"
 MAP_FOLDERS = {"maps", "maps_ce", "mcc_maps"}
 OPENREMIX_FILES = ("remix.dll", "OpenRemix-LICENSE.txt", "OpenRemix-ThirdPartyLicenses.txt")
 OPENXR_FILES = ("openxr_loader.dll", "OpenXR-LICENSE.txt")
+ODST_FILES = ("Ark/forerunner-odst.exe", "Ark/odst/THIRD-PARTY-NOTICES.txt")
 MAP_INDEX = "map_torrents.txt"
 OPTIONAL_FILES = (*OPENREMIX_FILES, *OPENXR_FILES, MAP_INDEX)
 RECEIPT = ".forerunner-playtest.json"
@@ -59,10 +60,13 @@ def payload(directory):
         path = directory / folder
         if path.is_dir() and not linked_path(path):
             paths.extend(file for file in path.iterdir() if file.is_file())
+    if os.path.lexists(directory / "Ark"):
+        paths.extend(directory / name for name in ODST_FILES)
     result = {}
     for path in paths:
         name = path.relative_to(directory).as_posix()
-        payload_name(name)
+        if name not in ODST_FILES:
+            payload_name(name)
         if linked_path(path) or not path.is_file():
             raise ValueError(f"Missing or linked payload: {path}")
         result[name] = path
@@ -83,8 +87,9 @@ def check_rollback(rollback):
     if linked_path(receipt) or linked_path(config) or not config.is_file():
         raise ValueError("The rollback has a linked settings or receipt file")
     expected = set(files.values()) | {config, receipt}
+    folders = {rollback / name for name in (*MAP_FOLDERS, "Ark", "Ark/odst")}
     for path in rollback.rglob("*"):
-        if path == rollback / path.name and path.name in MAP_FOLDERS and path.is_dir() and not linked_path(path):
+        if path in folders and path.is_dir() and not linked_path(path):
             continue
         if path not in expected:
             raise ValueError(f"Unexpected file in the rollback: {path}")
@@ -95,15 +100,16 @@ def check_rollback(rollback):
 
 
 def require_idle_playtest(current):
-    """Refuse installation while either installed executable is in use."""
+    """Refuse installation while a managed game executable is in use."""
     if os.name != "nt":
         return
     environment = dict(os.environ, FORERUNNER_LATEST_EXE=str(current / GAME_EXE),
-                       FORERUNNER_CURRENT_EXE=str(current / "halo.exe"))
+                       FORERUNNER_CURRENT_EXE=str(current / "halo.exe"),
+                       FORERUNNER_ODST_EXE=str(current / ODST_FILES[0]))
     command = (
         "$ErrorActionPreference='Stop'; "
-        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE); "
-        "$active=Get-Process -Name halo,forerunner -ErrorAction SilentlyContinue | "
+        "$paths=@($env:FORERUNNER_LATEST_EXE,$env:FORERUNNER_CURRENT_EXE,$env:FORERUNNER_ODST_EXE); "
+        "$active=Get-Process -Name halo,forerunner,forerunner-odst -ErrorAction SilentlyContinue | "
         "Where-Object {$_.Path -in $paths}; if ($active) { exit 2 }; exit 0"
     )
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
@@ -190,7 +196,7 @@ def playtest_directory(root):
     return current
 
 
-def promote(root, stage, pins, *, production_megaworld=False):
+def promote(root, stage, pins, *, production_megaworld=False, odst_previous=None):
     build = root / "build"
     current = playtest_directory(root)
     stage = stage.absolute()
@@ -205,8 +211,12 @@ def promote(root, stage, pins, *, production_megaworld=False):
         if provider_pins and provider_pins != set(files):
             raise ValueError(f"Include the complete {provider} provider and its license notices")
     complete_pools = False
+    # Never admit Ark files from generic --file pins. Only the guarded
+    # runtime update has checked both catalogs and the entire offline pair.
+    if odst_previous and not set(ODST_FILES).issubset(pins):
+        raise ValueError("Both offline ODST files are required")
     for name, digest in pins.items():
-        path = stage / payload_name(name)
+        path = stage / (name if odst_previous and name in ODST_FILES else payload_name(name))
         if not re.fullmatch(r"[0-9a-fA-F]{64}", digest) or linked_path(path) or not path.is_file():
             raise ValueError(f"Invalid staged pin: {name}")
         if file_checksum(path) != digest.lower():
@@ -237,7 +247,7 @@ def promote(root, stage, pins, *, production_megaworld=False):
     if reserve > 4 * GIB:
         raise ValueError("Playtest replacement exceeds its 4 GiB scratch allowance")
     with scratch_admission(root, reserve):
-        install_payload(root, build, current, stage, pins)
+        install_payload(root, build, current, stage, pins, odst_previous=odst_previous)
 
 
 def recovery_identity(path):
@@ -311,7 +321,7 @@ def recover_executables(root):
     work.rmdir()
 
 
-def install_payload(root, build, current, stage, pins):
+def install_payload(root, build, current, stage, pins, *, odst_previous=None):
     temporary = build / "playtest-promotion"
     try:
         temporary.mkdir()
@@ -353,7 +363,7 @@ def install_payload(root, build, current, stage, pins):
             destinations.pop(MAP_INDEX, None)
         files = {}
         for name in dict.fromkeys(("halo.exe", "SDL3.dll", *destinations)):
-            file = current / payload_name(name)
+            file = current / (name if odst_previous and name in ODST_FILES else payload_name(name))
             if linked_path(file):
                 raise ValueError(f"Linked installation target: {file}")
             if name == MAP_INDEX:
@@ -387,6 +397,11 @@ def install_payload(root, build, current, stage, pins):
         # Check again after preparing the rollback. A client may have
         # started while a large map was being copied or verified.
         require_idle_playtest(current)
+        if odst_previous:
+            for name, digest in odst_previous.items():
+                original = current / name
+                if linked_path(original) or not original.is_file() or file_checksum(original) != digest:
+                    raise ValueError(f"Installed file changed during ODST validation: {name}")
         for name in destinations:
             target = current / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -480,7 +495,7 @@ def validate_installed_pairs(executable, data, maps):
     return records
 
 
-def installed_ark(current, capabilities):
+def installed_ark(current, capabilities, *, odst_root=None):
     """Read the optional package once for all advertised modes, without launching it."""
     modes = [c for c in capabilities.get("compatibility_components", ())
              if c.get("path") == "Ark/chupathingy.exe" and c.get("provider") == "ChupathingyCE"]
@@ -506,9 +521,10 @@ def installed_ark(current, capabilities):
                 issues.append(f"Ark/{name} differs from the runtime pin")
     offline = next((mode.get("offline_component") for mode in modes if mode["mode"] == "halo3odst"), None)
     if offline:
-        name = "forerunner-odst.exe"
-        path = folder / name
-        if offline.get("path") != "Ark/" + name or offline.get("sdl_sha256") != component.get("sdl_sha256"):
+        # The host package, SDL and licenses must still come from Latest
+        # even when validating a staged private child against a new catalog.
+        path, notices = ((odst_root or current) / name for name in ODST_FILES)
+        if offline.get("path") != ODST_FILES[0] or offline.get("sdl_sha256") != component.get("sdl_sha256"):
             raise ValueError("ODST component does not match the Ark package")
         if os.path.lexists(path):
             if linked_path(path) or not path.is_file() or not 0 < path.stat().st_size <= 256 * 1024**2:
@@ -517,11 +533,12 @@ def installed_ark(current, capabilities):
                 hashes["odst_sha256"] = file_checksum(path)
                 if hashes["odst_sha256"] != offline.get("sha256"):
                     issues.append("Offline ODST executable differs from the runtime pin")
-            notices = folder / "odst" / "THIRD-PARTY-NOTICES.txt"
             if linked_path(notices.parent) or linked_path(notices) or not notices.is_file() or not notices.stat().st_size:
                 issues.append("Missing or linked ODST notices")
-            elif file_checksum(notices) != offline.get("notices_sha256"):
-                issues.append("Offline ODST notices differ from the runtime pin")
+            else:
+                hashes["odst_notices_sha256"] = file_checksum(notices)
+                if hashes["odst_notices_sha256"] != offline.get("notices_sha256"):
+                    issues.append("Offline ODST notices differ from the runtime pin")
     return dict(status="mismatch" if issues else "verified", issues=issues,
                 expectedRevision=component["revision"], modes=[c["mode"] for c in modes], **hashes)
 
@@ -556,7 +573,7 @@ def update_source(root):
     return revision, hashlib.sha256(changes).hexdigest()
 
 
-def update_windows64(root, ninja):
+def update_windows64(root, ninja, *, odst_payload=None):
     """One lease, with the existing CPU build and GPU smoke guards kept separate."""
     from forerunner_build import executable_path, incremental_build, latest_update_lease
     source = update_source(root)
@@ -569,10 +586,10 @@ def update_windows64(root, ninja):
             raise ValueError("Source changed while waiting for Latest. Restart the update.")
         if incremental_build("windows64", executable_path(ninja, "ninja"), min(os.cpu_count() or 1, 4)):
             raise RuntimeError("Windows64 compilation failed. Latest was not changed.")
-        verify_and_install_windows64(root, source=source)
+        verify_and_install_windows64(root, source=source, odst_payload=odst_payload)
 
 
-def verify_and_install_windows64(root, *, source=None):
+def verify_and_install_windows64(root, *, source=None, odst_payload=None):
     """Smoke the exact executable against the installed maps before promotion."""
     from mcc_native_smoke import run_smoke
     from net_compare import qa_batch
@@ -581,6 +598,9 @@ def verify_and_install_windows64(root, *, source=None):
     current = playtest_directory(root)
     maps = installed_acceptance_maps(current)
     require_idle_playtest(current)
+    has_odst = os.path.lexists(current / ODST_FILES[0])
+    if odst_payload is not None and (os.name != "nt" or not has_odst or source is None):
+        raise ValueError("ODST updates require a pinned Windows build and an existing offline component")
     with ExitStack() as cleanup:
         with qa_batch(root, "update smoke") as watch, scratch_admission(root, 2 * GIB):
             stage = Path(cleanup.enter_context(TemporaryDirectory(prefix="update-latest-", dir=build)))
@@ -592,6 +612,13 @@ def verify_and_install_windows64(root, *, source=None):
                 (current / "SDL3.dll", stage / "SDL3.dll"),
                 (current / "maps" / "ui.map", data / "maps" / "ui.map"),
             ]
+            if odst_payload is not None:
+                for name in ODST_FILES:
+                    artifact = Path(odst_payload) / Path(name).name
+                    if linked_path(artifact) or not artifact.is_file() or not 0 < artifact.stat().st_size <= 256 * 1024**2:
+                        raise ValueError(f"Missing or invalid ODST update file: {artifact}")
+                    (stage / name).parent.mkdir(parents=True, exist_ok=True)
+                    sources.append((artifact, stage / name))
             # Only an explicitly pinned provider release replaces the installed DLL.
             provider_pin = os.environ.get("FORERUNNER_OPENREMIX_SHA256", "").lower()
             if provider_pin:
@@ -615,13 +642,40 @@ def verify_and_install_windows64(root, *, source=None):
                 shutil.copyfile(artifact, target)
 
             pins = {"halo.exe": file_checksum(stage / "halo.exe")}
-            if source is not None:
+            if source is not None or has_odst:
                 from spark_runtime import discover
-                commit = discover(stage / "halo.exe")["build"].get("commit", "")
+                candidate = discover(stage / "halo.exe")
+            if source is not None:
+                commit = candidate["build"].get("commit", "")
                 if (not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{8,40}", commit)
                         or not source[0].startswith(commit) or update_source(root) != source):
                     raise ValueError("Staged runtime and source revision differ. Rebuild before installing.")
                 print(f"Latest candidate {commit} SHA-256 {pins['halo.exe']}", flush=True)
+            promotion = {}
+            if has_odst:
+                replacement = installed_ark(current, candidate, odst_root=stage if odst_payload is not None else None)
+                if replacement["status"] != "verified" or "odst_sha256" not in replacement:
+                    raise ValueError("ODST does not match the candidate runtime. Supply --install-ark-odst with its matching offline build "
+                                     "and notices and check the Ark package.")
+                if odst_payload is not None:
+                    for name in (GAME_EXE, "halo.exe"):
+                        if linked_path(current / name) or not (current / name).is_file():
+                            raise ValueError(f"Missing or linked installation file: {name}")
+                    digest = file_checksum(current / GAME_EXE)
+                    if file_checksum(current / "halo.exe") != digest:
+                        raise ValueError("Latest executable versions differ. ODST update cancelled.")
+                    previous = installed_ark(current, discover(current / GAME_EXE))
+                    if previous["status"] != "verified" or "odst_sha256" not in previous:
+                        raise ValueError("Installed ODST does not match the current runtime. Update cancelled.")
+                    promotion["odst_previous"] = {
+                        GAME_EXE: digest, "halo.exe": digest,
+                        ODST_FILES[0]: previous["odst_sha256"], ODST_FILES[1]: previous["odst_notices_sha256"],
+                        "Ark/chupathingy.exe": previous["sha256"], "Ark/SDL3.dll": previous["sdl_sha256"],
+                        **{"Ark/" + name: file_checksum(current / "Ark" / name)
+                           for name in ("LICENSE.txt", "THIRD-PARTY-NOTICES.txt")},
+                    }
+                    pins[ODST_FILES[0]] = replacement["odst_sha256"]
+                    pins[ODST_FILES[1]] = replacement["odst_notices_sha256"]
             if provider_pin:
                 pins.update((name, file_checksum(stage / name)) for name in OPENREMIX_FILES)
                 if pins["remix.dll"].lower() != provider_pin:
@@ -656,7 +710,7 @@ def verify_and_install_windows64(root, *, source=None):
                 raise ValueError(f"Installed content changed during validation: {path}. Restart Update Latest.")
         if source is not None and update_source(root) != source:
             raise ValueError("Source changed during validation. Latest was not changed.")
-        promote(root, stage, pins)
+        promote(root, stage, pins, **promotion)
 
 
 def launch_private_extraction(root, manifest, export=None, renderer="gl", lighting=False):
@@ -1298,7 +1352,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path, nargs="?")
     parser.add_argument("sha256", nargs="?")
-    parser.add_argument("--install-ark-odst", type=Path, help="add the matching private ODST build and notices folder")
+    parser.add_argument("--install-ark-odst", type=Path, help="install the matching private ODST kit, or replace a verified kit with --update-windows64")
     parser.add_argument("--install-ark", type=Path, help="install the pinned Windows Project Ark archive beside Latest")
     parser.add_argument("--check-installed", action="store_true",
                         help="report Latest runtime, executable parity and native acceptance-map identities")
@@ -1323,6 +1377,12 @@ def main():
     if (args.renderer or args.check_lighting) and not (args.spark_map or args.private_extraction):
         parser.error("--renderer and --check-lighting require --spark-map or --private-extraction")
     try:
+        if args.update_windows64:
+            if os.name != "nt" or any(v for k, v in vars(args).items()
+                                      if k not in ("update_windows64", "install_ark_odst")):
+                parser.error("--update-windows64 takes a Windows Ninja path and optional --install-ark-odst folder")
+            update_windows64(ROOT, args.update_windows64, odst_payload=args.install_ark_odst)
+            return
         if args.install_ark or args.install_ark_odst:
             option = "install_ark_odst" if args.install_ark_odst else "install_ark"
             if any(v for k, v in vars(args).items() if k != option):
@@ -1331,11 +1391,6 @@ def main():
             with qa_batch(ROOT, "build"), scratch_admission(ROOT, GIB):
                 install = install_ark_odst if args.install_ark_odst else install_ark
                 print(install(ROOT / "Latest", getattr(args, option)))
-            return
-        if args.update_windows64:
-            if os.name != "nt" or any(v for k, v in vars(args).items() if k != "update_windows64"):
-                parser.error("--update-windows64 takes only the Windows Ninja path")
-            update_windows64(ROOT, args.update_windows64)
             return
         if args.check_installed:
             print(json.dumps(check_installed(ROOT), indent=2))

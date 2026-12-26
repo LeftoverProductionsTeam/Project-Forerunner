@@ -523,8 +523,9 @@ def test_latest_owns_one_slot_through_install(idle_pc, monkeypatch, fail):
         phases.append("build")
         return subprocess.CompletedProcess([], 0)
 
-    def verify(folder, *, source):
+    def verify(folder, *, source, odst_payload=None):
         assert idle_pc.exists() and source == ("c" * 40, "snapshot")
+        assert odst_payload == (root / "kit" if fail else None)
         with net_compare.qa_batch(folder, "update smoke") as watch:
             assert watch.graphics
             phases.append("verify")
@@ -537,7 +538,7 @@ def test_latest_owns_one_slot_through_install(idle_pc, monkeypatch, fail):
     monkeypatch.setattr(playtest, "verify_and_install_windows64", verify)
     if fail:
         with pytest.raises(OSError, match="smoke refused"):
-            playtest.update_windows64(root, sys.executable)
+            playtest.update_windows64(root, sys.executable, odst_payload=root / "kit")
     else:
         playtest.update_windows64(root, sys.executable)
     assert phases == (["build", "verify"] if fail else ["build", "verify", "install"])

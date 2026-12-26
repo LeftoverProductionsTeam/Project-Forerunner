@@ -377,6 +377,7 @@ static struct
 	int mode_count;
 #ifdef _WIN64
 	int ark_available;
+	int ark_odst_available;
 	int ark_pick[ARK_GAME_COUNT];
 	int ark_join_pick[ARK_GAME_COUNT];
 	int ark_mission, ark_odst_mission, ark_arena;
@@ -1128,6 +1129,10 @@ static void modes_find(void)
 		const char *base = SDL_GetBasePath();
 		launcher.ark_available = base && strlen(base) + 64 < sizeof(path) &&
 			snprintf(path, sizeof(path), "%sArk/chupathingy.exe", base) > 0 && SDL_GetPathInfo(path, NULL);
+		/* The offline ODST component adds a local Campaign lobby. play_ark
+		 * verifies the component hash at launch, outside menu refreshes. */
+		launcher.ark_odst_available = launcher.ark_available &&
+			snprintf(path, sizeof(path), "%sArk/" ARK_ODST_EXE, base) > 0 && SDL_GetPathInfo(path, NULL);
 	}
 #endif
 	mode_add("vanilla", "Halo: Combat Evolved", "CE", "maps", 1);
@@ -1632,7 +1637,9 @@ static void build_rows(void)
 					row->cycles = ark_games[game].disc != NULL;
 					snprintf(row->value, sizeof(row->value), "%s", !row->cycles ? ark_games[game].formats :
 						pick == 1 ? "MCC" : pick == 2 ? ark_games[game].console : pick == 3 ? "Disc setup" : "Auto");
-					if (odst)
+					if (odst && launcher.ark_odst_available)
+						snprintf(row->help, sizeof(row->help), "Offline alpha. Open Campaign. Players 2-4 press A or Start to join, B to leave. Then choose a mission.");
+					else if (odst)
 						snprintf(row->help, sizeof(row->help), "Offline alpha. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
 					else if (pick == 3)
 						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
@@ -1648,7 +1655,11 @@ static void build_rows(void)
 						row->cycles = 1;
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->value, sizeof(row->value), "%s", mission->title);
-						snprintf(row->help, sizeof(row->help), "Choose a mission to start from the beginning. Experimental. Progress may not carry over.");
+						if (odst)
+							snprintf(row->help, sizeof(row->help), "Offline alpha. Start this mission solo. %sProgress may not carry over.",
+								launcher.ark_odst_available ? "For split screen, open Halo 3: ODST instead. " : "");
+						else
+							snprintf(row->help, sizeof(row->help), "Choose a mission to start from the beginning. Experimental. Progress may not carry over.");
 					}
 					if (odst)
 					{
@@ -1657,7 +1668,7 @@ static void build_rows(void)
 						row->cycles = 1;
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->value, sizeof(row->value), "%s", ark_odst_arenas[launcher.ark_arena].title);
-						snprintf(row->help, sizeof(row->help), "Choose an MCC arena. Play starts one offline match. Enemy waves are experimental.");
+						snprintf(row->help, sizeof(row->help), "Offline alpha. Play solo. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
 						row = row_add(_action_setting_key, "ODST FIREFIGHT LIVES");
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->key, sizeof(row->key), "launcher.odst_firefight_lives");
@@ -3234,7 +3245,7 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
 		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
 		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
-		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP"
+		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))

@@ -9,8 +9,8 @@
  * the other titles. Build from this base plus tools/ark-patches in order. */
 #define ARK_ODST_REVISION "095e5b9676b95f78f47444cd65c10ddfbf147ea9"
 #define ARK_ODST_EXE "forerunner-odst.exe"
-#define ARK_ODST_NOTICES_SHA256 "40c8046f33f93bc8e5f759ec1467521278eda81f7fee105db2fa2de8c2d4849f"
-#define ARK_ODST_SHA256 "096e686c570b9fbd7bbbd437fa9f7fbdc301def83a6657211ec8f5721dab4e38"
+#define ARK_ODST_NOTICES_SHA256 "fbf6946a375e5860b59359cc90c2529537d61111bd7f9e30299d0973f4cf1122"
+#define ARK_ODST_SHA256 "250efc1deaa7b6c16bb05a067f0dc4a1924cb4e4cdf8d590f53eb239bd6489aa"
 #define ARK_SDL_SHA256 "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
 static const struct {
 	const char *title, *mode, *formats;

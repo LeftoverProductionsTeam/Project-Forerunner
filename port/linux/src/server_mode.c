@@ -276,6 +276,17 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
 			server_json_boolean(&json, "network", 0);
 			server_json_object_end(&json);
+			server_json_object_begin(&json, "offline_campaign_lobby");
+			server_json_boolean(&json, "requires_offline_component", 1);
+			server_json_string(&json, "formats", "Installed ODST MCC campaign maps and matching mission data.");
+			server_json_string(&json, "entry", "Select Game > Halo 3: ODST > Campaign. Direct mission starts are solo.");
+			server_json_string(&json, "join", "On the mission list, players 2-4 press A or Start to join and B to leave.");
+			server_json_integer(&json, "max_local_players", 4);
+			server_json_boolean(&json, "network", 0);
+			server_json_boolean(&json, "live_edit", 0);
+			server_json_string(&json, "scope", "Experimental local split screen. Session only. No map or sidecar fields.");
+			server_json_string(&json, "readback", "Check the local count before launch and each player's viewport and HUD in play.");
+			server_json_object_end(&json);
 			server_json_array_begin(&json, "offline_firefight_arenas");
 			for (size_t a = 0; a < sizeof(ark_odst_arenas) / sizeof(ark_odst_arenas[0]); ++a)
 			{
@@ -621,6 +632,18 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "wire", "Native 45, optional reliable host policy 113. Competitive clients without permission use Classic.");
 	server_json_string(&json, "readback", "Video Setup > Extra Effects > Shield Look. Host Rules or sv_set network.allow_shield_look. Inspect a depleted and recharging shield.");
 	server_json_string(&json, "reload", "In-game setting or host sv_set. No rebuild. No LiveLink map property.");
+	server_json_object_end(&json);
+	server_json_object_begin(&json, "internet_host_listing");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "formats", "Campaign co-op and competitive maps supported by Create Game > Internet.");
+	server_json_string(&json, "coop", "network.coop_public");
+	server_json_boolean(&json, "coop_default", 0);
+	server_json_string(&json, "competitive", "network.host_public");
+	server_json_boolean(&json, "competitive_default", 1);
+	server_json_string(&json, "scope", "Host only. Public listing is independent of join permissions. No map or sidecar fields.");
+	server_json_string(&json, "serialization", "Boolean in config.toml. Changing the co-op listing saves that choice. Competitive changes apply to this session.");
+	server_json_string(&json, "readback", "Create Game > Internet > Server Setup > Listing after map selection. Reopen setup to verify the next game's default.");
+	server_json_boolean(&json, "live_edit", 0);
 	server_json_object_end(&json);
 	server_json_object_begin(&json, "multiplayer_hud");
 	server_json_string(&json, "game", "halo1");

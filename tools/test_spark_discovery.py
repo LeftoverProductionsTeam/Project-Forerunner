@@ -292,6 +292,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
                 else:
                     assert "mcc_campaign" not in component and "mission_environment" not in component
                 if component["mode"] == "halo3odst":
+                    lobby = component["offline_campaign_lobby"]
+                    assert lobby["requires_offline_component"] and lobby["max_local_players"] == 4
+                    assert not lobby["network"] and not lobby["live_edit"]
+                    assert "solo" in lobby["entry"] and "A or Start" in lobby["join"]
                     corrected = component["offline_component"]
                     assert corrected["path"] == "Ark/forerunner-odst.exe" and not corrected["network"]
                     assert corrected["sdl_sha256"] == component["sdl_sha256"]
@@ -396,6 +400,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert (shield["enhanced"], shield["arms"]) == ("classic_with_sprinkles", "display.viewmodel_shield")
     assert (shield["host"], shield["host_default"]) == ("network.allow_shield_look", False)
     assert "113" in shield["wire"] and "LiveLink" in shield["reload"]
+    listing = catalog["internet_host_listing"]
+    assert listing["game"] == "halo1" and listing["live_edit"] is False
+    assert listing["coop"] == "network.coop_public" and listing["coop_default"] is False
+    assert listing["competitive"] == "network.host_public" and listing["competitive_default"] is True
     hud = catalog["multiplayer_hud"]
     assert (hud["game"], hud["display"], hud["display_default"]) == ("halo1", "display.kill_feed", False)
     assert (hud["host"], hud["host_default"]) == ("network.kill_feed", True)
@@ -582,6 +590,104 @@ def test_offline_component_install_requires_both_pins_and_preserves_profiles(tmp
     with pytest.raises(ValueError, match="existing"):
         fp.install_ark_odst(current, kit)
     assert save.read_text() == "keep" and (ark / "config.toml").read_text() == "config.toml"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only ODST co-promotion")
+def test_odst_update_arguments(monkeypatch):
+    import sys
+    import forerunner_playtest as fp
+    calls = []
+    monkeypatch.setattr(fp, "update_windows64", lambda root, ninja, **options: calls.append((ninja, options)))
+    monkeypatch.setattr(sys, "argv", ["playtest", "--update-windows64", "ninja.exe", "--install-ark-odst", "kit"])
+    fp.main()
+    assert len(calls) == 1 and str(calls[0][0]) == "ninja.exe" and calls[0][1] == {"odst_payload": Path("kit")}
+    sys.argv.append("--verify-windows64")
+    with pytest.raises(SystemExit):
+        fp.main()
+    assert len(calls) == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-only ODST co-promotion")
+@pytest.mark.parametrize("case", ["update", "unchanged", "missing", "old_exe", "old_notices", "new_exe",
+                                  "new_notices", "license", "dll", "during_smoke", "locked"])
+def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
+    from contextlib import nullcontext
+    import forerunner_playtest as fp
+    import mcc_native_smoke
+    import net_compare
+    import spark_runtime
+
+    current, kit = tmp_path / "Latest", tmp_path / "kit"
+    candidate = tmp_path / "build/windows64/halo.exe"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_bytes(b"new runtime")
+    kit.mkdir()
+    for name in ("maps/ui.map", "SDL3.dll", "config.toml", fp.MAP_INDEX, "halo.exe", fp.GAME_EXE,
+                 "Ark/chupathingy.exe", "Ark/SDL3.dll", "Ark/LICENSE.txt", "Ark/THIRD-PARTY-NOTICES.txt",
+                 "Ark/config.toml", "Ark/odst/config.toml", "Ark/odst/cache/data", "Ark/odst/saves/profile",
+                 *fp.ODST_FILES):
+        path = current / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"old runtime" if name in ("halo.exe", fp.GAME_EXE) else name.encode())
+    exe, notices = (current / name for name in fp.ODST_FILES)
+    new_exe, new_notices = kit / exe.name, kit / notices.name
+    new_exe.write_bytes(b"new child")
+    new_notices.write_bytes(b"new notices")
+    source = ("a" * 40, "verified")
+    dll = fp.file_checksum(current / "Ark/SDL3.dll")
+
+    def catalog(binary, license_file):
+        offline = dict(path=fp.ODST_FILES[0], sdl_sha256=dll, sha256=fp.file_checksum(binary),
+                       notices_sha256=fp.file_checksum(license_file))
+        return dict(build=dict(commit=source[0][:10]), compatibility_components=[dict(
+            path="Ark/chupathingy.exe", mode="halo3odst", revision="ark", provider="ChupathingyCE",
+            sha256=fp.file_checksum(current / "Ark/chupathingy.exe"), sdl_sha256=dll, offline_component=offline)])
+
+    old = catalog(exe, notices)
+    new = old if case == "unchanged" else catalog(new_exe, new_notices)
+    monkeypatch.setattr(spark_runtime, "discover", lambda path: old if path == current / fp.GAME_EXE else new)
+    monkeypatch.setattr(fp, "update_source", lambda root: source)
+    monkeypatch.setattr(fp, "require_idle_playtest", lambda path: None)
+    monkeypatch.setattr(fp, "installed_acceptance_maps", lambda path: [])
+    monkeypatch.setattr(fp, "validate_installed_pairs", lambda *args: {})
+    monkeypatch.setattr(fp, "scratch_admission", lambda *args: nullcontext())
+    monkeypatch.setattr(net_compare, "qa_batch", lambda *args: nullcontext())
+    monkeypatch.delenv("FORERUNNER_OPENREMIX_SHA256", raising=False)
+    bad = {"old_exe": exe, "old_notices": notices, "new_exe": new_exe, "new_notices": new_notices,
+           "license": current / "Ark/LICENSE.txt", "dll": current / "Ark/SDL3.dll"}
+    if case in bad:
+        bad[case].write_bytes(b"" if case == "license" else b"wrong pin")
+    expected = {p: p.read_bytes() for p in current.rglob("*") if p.is_file()}
+
+    def smoke(args):
+        if case == "during_smoke":
+            expected[exe] = b"changed while validating"
+            exe.write_bytes(expected[exe])
+        return 0
+
+    monkeypatch.setattr(mcc_native_smoke, "run_smoke", smoke)
+    if case == "locked":
+        replace = os.replace
+
+        def locked(src, dst):
+            if dst == current / fp.GAME_EXE:
+                assert exe.read_bytes() == new_exe.read_bytes() and notices.read_bytes() == new_notices.read_bytes()
+                raise PermissionError("locked")
+            replace(src, dst)
+
+        monkeypatch.setattr(os, "replace", locked)
+    if case in ("update", "unchanged"):
+        expected[current / fp.GAME_EXE] = expected[current / "halo.exe"] = candidate.read_bytes()
+        if case == "update":
+            expected[exe], expected[notices] = new_exe.read_bytes(), new_notices.read_bytes()
+        check = nullcontext()
+    else:
+        check = pytest.raises(PermissionError if case == "locked" else ValueError)
+    with check:
+        fp.verify_and_install_windows64(tmp_path, source=source,
+                                      odst_payload=None if case in ("missing", "unchanged") else kit)
+    assert expected == {p: p.read_bytes() for p in current.rglob("*") if p.is_file()}
+    assert not (tmp_path / "build/playtest-promotion").exists()
 
 
 def test_installed_acceptance_maps(tmp_path):

@@ -303,6 +303,20 @@ def test_ark_halo3_reticle_control():
             launch.index('config_boolean("launcher.share_ark_settings")'))
 
 
+def test_ark_odst_local_lobby_help_is_component_specific():
+    find = body("static void modes_find(void)\n{")
+    assert "launcher.ark_odst_available = launcher.ark_available &&" in find
+    assert '"%sArk/" ARK_ODST_EXE, base) > 0 && SDL_GetPathInfo(path, NULL)' in find
+    rows = body("static void build_rows(void)")
+    title = rows[rows.index("row_add(_action_play_ark,"):rows.index("row_add(_action_ark_mission,")]
+    lobby = title[title.index("if (odst && launcher.ark_odst_available)"):title.index("else if (odst)")]
+    assert "Offline alpha. Open Campaign." in lobby
+    assert "Players 2-4 press A or Start to join, B to leave. Then choose a mission." in lobby
+    direct = rows[rows.index("row_add(_action_ark_mission,"):rows.index("row_add(_action_ark_arena,")]
+    assert "Offline alpha. Start this mission solo." in direct
+    assert 'launcher.ark_odst_available ? "For split screen, open Halo 3: ODST instead. " : ""' in direct
+
+
 def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
     cc = shutil.which("clang") or shutil.which("cc")
     if not cc:
@@ -329,7 +343,7 @@ static int config_boolean(const char *key) {
 static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
     "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST",
-    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT"
+    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -359,6 +373,11 @@ int main(void) {
     assert(ark_join_environment(&env, NULL));
     assert(ark_odst_environment(&env, -1));
     for (int i = 0; i < (int)SDL_arraysize(keys); i++) assert(!strcmp(env.values[i], i == 3 ? "7" : ""));
+    env.fail = "HALO_H3_COOP_PLAYERS";
+    strcpy(slot(&env, env.fail), "4");
+    assert(!ark_join_environment(&env, NULL));
+    env.fail = NULL;
+    assert(ark_join_environment(&env, NULL) && !*slot(&env, "HALO_H3_COOP_PLAYERS"));
     lives = "0";
     for (int i = 0; i < ARK_ODST_ARENA_COUNT; i++) {
         assert(ark_odst_environment(&env, i));
