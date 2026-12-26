@@ -1,18 +1,35 @@
 # Forerunner engineering checkpoint
 
-### CE host rules, private 56a3a96e65
+### CE desktop, LAN and Workshop on private Win64
 
-Local and two-client System Link loaded a saved Oddball rule and agreed
-on 50 points with no guest file. Native save conflict and failure paths
-passed focused checks. This build includes the Windows cache changes
-below. Ordinary Create Game save and reload, pregame label timing,
-retained caches after restart and installed promotion remain open.
+Game Setup → Game Type → Edit Game Type saved an existing Oddball
+variant on 54c486cbaa. A fresh host loaded the edited file. Both
+peers reported 60 with no guest file. Spark d7232164 separately
+verified a 50 limit, rendered movement and a fresh Invader cache.
+The host now applies its rules before answering the first LAN test
+join. On 156fb65145 the first captured guest lobby showed Blood Gulch
+and Oddball. Spark 72efd3a8 later verified two-player Play, the saved
+loadout, changing 50 to 60 and Stop against that exact runtime.
 
-### Pending Windows save verification
+Private 0c08d0c0f0 retained all 240 compiled shaders after restarting
+the pair within the same startup budget. Both executable names reached
+gameplay through tick 540 and exposed the saved game type contract.
+The primary name also checked the installed MegaWorld and original
+forest map pairs. Latest still lacks file-based game type discovery.
 
-Include gametype overwrite and retained multiplayer caches in the next
-grouped client build. Locked file recovery passed focused native checks.
-No package or map changes for this batch.
+Video Setup → Frame Rate → Menu Frame Rate saves and applies live.
+The 30 FPS lobby returned to 100 FPS gameplay on both clients. Entry
+still has slow frames. The cold guest also logged a 65 ms outlier. See TEST_EVIDENCE.md for the measured intervals
+and exact scope. These local sessions cannot establish public network
+interoperability or independent-machine combat.
+
+The desktop Map Sharing screen retained choices on return from MCC
+Downloads. Confirmed deletion left unrelated files intact. Private
+Workshop updates preserve the playable install while stopped and
+recover at both directory-swap interruption points in loopback tests.
+Authenticated Steam acquisition, remote joins and promotion remain
+open. Installed edd7a52e7a stays distinct from private results.
+Spark 993b847c verified both CE tracing modes on that installation.
 
 ### Pending Windows batch
 
@@ -37,7 +54,7 @@ last_link_tick values. Log compaction can remove old records. This counts
 executable links only. Record packaging and promotion separately.
 The guard-only change requires no runtime rebuild or package replacement.
 
-Pending after edd7a52e7a are a real CE Direct Link join and download retry,
+Pending are remote CE joins and real Workshop download recovery,
 Ark Halo 2 and 3 remote joins, Sierra 117 recovery and mission progression.
 Keep these distinct from the accepted opening and parser checks. See
 [measured resource and release evidence](TEST_EVIDENCE.md).

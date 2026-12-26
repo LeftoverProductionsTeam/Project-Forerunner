@@ -1,5 +1,84 @@
 # Spark–Forerunner integration contract status
 
+### CE saved rules, display pacing and private launch
+
+Installed Spark 72efd3a8 verified the Level editor two-player action,
+custom loadout, host score change and Stop with private Forerunner
+156fb65145. Both clients read both weapon IDs. See TEST_EVIDENCE.md
+for the exact tested revisions. Later private 0c08d0c0f0 advertised
+custom_mode.gametype_file with both filenames. Installed edd7a52e7a
+lacks this property. Require capability discovery on the selected
+executable before offering file-based match rules. Changing the base
+engine without loading the saved file does not verify a custom match.
+
+The native CE host reads saves/gametypes/<name>.toml. Supply the same
+cache to both peers. Select the custom game type on the host. A private
+loopback check can use HALO_NETWORK_TEST=host:bloodgulch:file:private50
+for the saved private50.toml. Check both the selected base engine and
+the native "playing to" value on both peers. The host supplies the
+rules. A display name alone cannot establish their identity.
+
+Spark d7232164 and private 54c486cbaa verified local play and rendered
+System Link with Invader Blood Gulch b4eebe29 and Workshop export
+gs_private50.toml 2dbace8a. See TEST_EVIDENCE.md for full hashes and
+scope. Current host setup in 156fb65145 also applies CE rules before
+a test guest can read the initial lobby. Keep launch type, selected
+map, file digest and runtime digest in the same receipt.
+
+Desktop display.menu_max_fps is a local preference from 156fb65145.
+The default 0 follows refresh. The desktop choices are 30, 60, 120,
+144, 240 and Off (-1, game pacing). The existing launch override is
+HALO_MENU_MAX_FPS. An active lower game limit prevails. This setting
+is independent of authored data and needs no cache rebuild. Save in
+Video Setup → Frame Rate → Menu Frame Rate. OpenXR drives its own
+cadence. The in-game pause overlay does not select the menu scenario.
+The 156fb65145 compiled --spark-authoring 1 readback matched the native
+catalog, including the desktop cap and Workshop choices and limit.
+The check used a disposable copy with no game data. No profile data
+was exposed or changed.
+
+### PC map acquisition and join behavior from ce3a89c29a
+
+CE multiplayer selects the installed map family before persisting a
+stock map choice. A missing stock cache or required CE resource bank
+does not replace the last valid selection. Verify the host accepted it
+and read the selected level and game type from the launch result.
+Wrong-family Xbox imports and desktop graphics startup errors are
+reported at startup. Quiet and server launches keep diagnostics in logs.
+
+For an MCC Workshop handoff, retain the decimal item identifier and the
+exact Halo CE level within the package. A host's unavailable transfer
+may offer that item through the browser. It must pass the existing MCC
+and Steam CE checks. A mismatched digest or interrupted peer transfer
+cannot force a different version. Classic CE downloads, Spark sidecars
+and host snapshots retain their separate validation.
+
+Open Online → Map Sharing in profile settings, or use Network Setup
+→ Map Sharing from the pause menu. From 54c486cbaa, CE Maps on Join
+controls the Custom Edition download prompt. Peer Downloads allows
+transfers from players. Workshop on Join defaults to Ask. Always still
+requires confirmation for unknown sizes and items above the Workshop
+Limit. The limit defaults to 1024 MB. Choose Ask First (0) or one of
+the sizes from 64 through 8192 MB. Choose Never under Workshop on Join
+to disable those offers. The Guide can stop and resume a private update.
+MCC Downloads manages host snapshots separately. The client owns these
+preferences and the download folder. No custom mode properties, map
+recompilation, server rule, credentials in content, or LiveLink command
+is needed. Read back the resolved package, selected level and host
+identity after installation. Download progress alone is insufficient.
+
+For private Win64 QA, HALO_NETWORK_TEST=direct:127.0.0.215:5150
+exercises the CE Direct Link search and join using a loopback target.
+The guest needs the same map. The host supplies the game rules. Check
+for a direct target match and join initiation on the guest, then read
+the rule limit on both peers. This fixture accepts loopback addresses only.
+
+Spark 993b847c reported native editor Play on installed edd7a52e.
+CE Vulkan direct rays used f7bd0b37 at 1280×720 with zero indirect
+bounces. Path tracing used 542c1d5c with one bounce. Both reports
+matched the launched level and live BSP composite before HUD. These
+are Spark's runtime checks, separate from the private networking tests.
+
 ### CE game type file playtests from 56a3a96e65
 
 Check the authoring catalog for custom_mode.gametype_file before launch.

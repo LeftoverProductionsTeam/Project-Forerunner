@@ -1,5 +1,51 @@
 # Forerunner upstream feature matrix
 
+### BGFX cache pressure
+
+Milenko's 1319d9d24c introduced a shared age-based cleanup.
+97174bbb5e and 2ed7493a4d store raw driver blobs beside translated
+shaders. ac4efa420f skips writing an identical pipeline. It cannot
+protect an evicted file. None of the 27 cache-bearing local upstream
+refs inspected prioritized translated shaders during eviction.
+
+Forerunner dff08c1ef2 keeps the 64 MiB startup budget. It trims older
+finished driver pipelines before translated shaders and map lists.
+A compiled fixture verified owned names, order, the exact limit,
+non-files and locked-file accounting. Runtime results are recorded in
+TEST_EVIDENCE.md.
+
+### Desktop menu, network and lobby follow-up through 156fb65145
+
+| Feature | Classification | Evidence or boundary |
+| --- | --- | --- |
+| GoatH1 menu frame cap | Verified integrated on Win64 Vulkan | Adapted erin.cena 938e3e1731 (AGPL-3.0) to the existing SDL timer and both desktop menu definitions. Native setting saved. The 30 FPS lobby returned to 100 FPS play. VRR and OpenXR checked with stubs only. |
+| GoatH1 network explanations | Verified integrated in desktop probe | Same upstream revision. Host closure, host loss and join refusal retain their specific reason. Existing reconnect and explicit messages take precedence. No public outage induced. |
+| CE name colors in pregame | Verified integrated on private LAN | Reuses the CE scoreboard decoder, keeping network names intact. Checked player and machine rows under 156fb65145. |
+| CE playtest rule readiness | Verified integrated on private LAN | Selection before first answer and local-client readiness in 99616b7db9. The first guest lobby sample showed the saved Oddball mode. |
+
+### PC integration through ChupathingyCE 8225bd3b3b
+
+Compared the 50 non-merge changes since 428ccf9539 and the earlier
+dependencies below. The published Ark nightly stayed at 0b53ca82180a.
+This is a source and focused-test comparison. See TEST_EVIDENCE.md for
+the exact compiled and played revision.
+
+| Feature | Classification | Evidence or boundary |
+| --- | --- | --- |
+| CE map selection and startup errors | Verified integrated in native probes | Milenko d97e6d2ab5, 451ace2e4f, c15d2cde5d, 9e45bef601, 037287fd8a and c33002046c. Both stock selectors also respect host rejection. |
+| Offline server and virtual peers | Verified integrated in focused tests | Milenko 4c7b70b95a and bfe1ccc8a4, BirchWoodGod 56ec4b97d2. Keeps local WebRTC routing. No remote interoperability claim. |
+| PC bitmap text atlas | Verified integrated in draw probe | AndrewGDX 1151d3f633. No GPU speed claim. |
+| CE scoreboard and carnage colors | Verified integrated in text probe | ed0c27bace, a98343bebf and a78d39aaa9. Chimera palette credited in network_chat.c. Nameplates and kill feed are separate. |
+| Workshop interrupted downloads | Verified integrated on loopback | Milenko 62fd456d81, d30ba15f6a, cfc8788bca, c33002046c and BirchWoodGod 85e90e311b. Win64 tests use synthetic local files. Forerunner stages updates beside playable installs and verifies recovery after either rename (b1f79e5f54, e5ffbd30b3). Real Steam acceptance remains open. |
+| bgfx vertex cache | Equivalent | ceff1f87da filters unused register inputs. Existing bg_program_inputs and bg_vertex_cache_get in d3d8_bgfx.inl do that on CE. |
+| New Ark server identity, scoring, lobby and camera | Missing from pinned component | 74b1de270d, 1e350ec0a9, dbfdaf7464 and c63494b9e4 postdate the pin. a0eb3dae03 concerns a Halo 2 pass. |
+| Standalone MCC acquisition and setup status | Missing | 65d745f757 depends on the title and depot table in 228499d37c. Workshop items are distinct from installing a title. |
+| Chupathingy release installer | Incompatible with this release layout | 97e87e2f8f and 903b210037 target upstream release feeds. Keep the Forerunner updater, private releases and both executable names. |
+
+Adapted GPL-3.0-or-later code under the repository license. The Steam
+components and fixtures retain their MIT notices for Milenko x Horrible
+Dev. No competing runtime, release feed or asset pack was imported.
+
 ### CE host game type files
 
 Adapted Milenko's ChupathingyCE 965a7792c4 and built-in copy behavior

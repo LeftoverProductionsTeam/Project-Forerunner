@@ -1,5 +1,243 @@
 # Forerunner test evidence
 
+## Candidate 0c08d0c0f0 on Win64
+
+Runtime SHA-256 04817763537b188a6f08fdfa9abfdfc26523a198a6e19dd6ef1eeab98ca94810.
+The first executable to include dff08c1ef2. Both private names returned
+commit 0c08d0c0, protocol 45 with native layout 44, gametype_file,
+menu cap 0, Workshop ask and 1024 MB. The primary name passed native
+admission on these installed cache and mode pairs.
+
+| Installed cache | Cache SHA-256 | Mode SHA-256 |
+| --- | --- | --- |
+| megaworld_19_extraction_supply | c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400 | 3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707 |
+| zombie_apocalypse_restored | 941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff | 10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043 |
+
+This was package validation. Gameplay below used Blood Gulch. Both
+Latest executables remain on edd7a52e7a. No installer or promotion.
+
+The disk cleanup fixture and pipeline publication check passed. The
+four-worker incremental build took 12.19 s including 1.914 s link,
+13.532 s guarded. Five objects changed, peak job commit 204.1 MiB.
+Retained 24-hour window at last_link_tick 8199868792432731 showed 12
+links, 180.128 s building through link and 25.218 s linking. Four
+incremental links across the current batch took 56.64 s in Ninja
+including 7.698 s linking. These windows overlap and do not establish
+a 65% reduction. Scratch after cleanup was 7076295444 bytes within
+32 GiB, including 1326 Win64 objects totaling 110288817 bytes.
+
+### Separate installed editor evidence
+
+Spark 72efd3a8 on the previous private 156fb65145 reported Undo/Redo,
+Save/reopen, Level editor → Two players on this PC → Play, then
+Workshop 50 → 60, Play changes and Stop. Both revisions used CE Blood
+Gulch b4eebe29. Both clients reported shotgun 0x415 and pistol 0x1d9
+at tick 30. Host-only exported rules changed 5db3a440 → 43bd7612.
+The first attempt on Spark 837a0b6c stopped before play on a single
+client reservation. The corrected two-profile job took 277.6 seconds
+and peaked at 7678 MiB commit according to Spark. Its scratch was
+released. No equivalent installed Forerunner or internet claim.
+
+## Vulkan Direct Link with retained application caches
+
+Both Win64 clients used a separate profile and cache inside one
+disposable QA folder. Blood Gulch, 640×480, hidden Vulkan windows,
+V-Sync, no captures, menu cap 30 in config.toml, host-only saved
+Private50 Oddball at 60, bots 7 and 17, four-second host start delay,
+one second between launches. Each candidate began with empty application
+caches. The second pair reused those paths after both processes exited.
+System and driver caches were left alone.
+
+Launch measures from the process start request to the first logged
+Blood Gulch frame, including setup and waiting for the other client.
+Entry is that frame's interval. For steady play discard the first 100
+gameplay intervals. The 1% low is 1000 divided by the mean in ms of
+the slowest floor(N/100) remaining samples. CPU seconds include the
+whole client process. One pair per condition cannot establish general
+latency gains.
+
+| Build, cache, peer | Launch s | Entry ms | Samples | FPS / 1% low | P95 / P99 / worst ms | CPU s | Peak commit MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 156fb65145 fresh host | 9.867 | 136.091 | 1635 | 100 / 99.22 | 10.002 / 10.020 / 10.406 | 11.531 | 2519 |
+| 156fb65145 fresh guest | 8.681 | 212.378 | 1646 | 100 / 98.56 | 10.002 / 10.042 / 10.528 | 13.078 | 2555 |
+| 156fb65145 retained host | 8.209 | 82.457 | 1771 | 100 / 95.54 | 10.085 / 10.330 / 11.303 | 9.344 | 2519 |
+| 156fb65145 retained guest | 7.099 | 152.234 | 1787 | 100 / 95.86 | 10.003 / 10.050 / 13.495 | 11.734 | 2550 |
+| 0c08d0c0f0 fresh host | 10.068 | 125.790 | 1628 | 100 / 96.20 | 10.007 / 10.236 / 10.844 | 11.844 | 2522 |
+| 0c08d0c0f0 fresh guest | 8.911 | 240.908 | 1634 | 99.66 / 71.60 | 10.108 / 10.388 / 65.437 | 13.234 | 2567 |
+| 0c08d0c0f0 retained host | 8.073 | 88.846 | 1776 | 100 / 98.97 | 10.002 / 10.014 / 10.375 | 10.141 | 2464 |
+| 0c08d0c0f0 retained guest | 6.966 | 151.736 | 1791 | 100 / 96.09 | 10.003 / 10.225 / 10.680 | 9.703 | 2575 |
+
+0c08d0c0f0 also reached ticks 510 and 540. Both clients agreed on 60
+after restart, with two guest corrections on the retained run and no
+hits. All four processes exited 0. Minimum available RAM and commit
+were 14079 and 17498 MiB. Desktop VRAM delta peaked at 717 MiB.
+
+The fresh caches were 120067897 and 168545453 bytes. After restart
+153/181 host and 150/202 guest entries retained digest and timestamp,
+including all 121 host shaders, 119 guest shaders and 30 driver blobs
+per peer. No old paths were missing. Cache growth during play reached
+126404388 and 185462531 bytes. The 64 MiB cleanup applies at startup,
+with shader_keys stored separately. The test profiles were removed.
+The improved file retention did not eliminate slow entry frames.
+The cold guest's 65.437 ms outlier also needs attribution. A single
+pair does not isolate causes of latency or corrections.
+
+156fb65145 reached ticks 510 and 540. The fresh guest also had a
+79.452 ms third interval. Minimum available RAM and commit were
+14016 and 17525 MiB. Peak desktop VRAM delta was 654 MiB. The first
+pair left 120049026 and 124294262 bytes across both cache subfolders
+per peer. Only 41 of 179 host entries and 44 of 183 guest entries
+retained both digest and timestamp after restarting. The 64 MiB
+BGFX startup cleanup selected files by age across all types. A large
+pipeline could evict many smaller inputs. No change to driver caches.
+
+For 156fb65145, the 24-hour Win64 window ending at last_link_tick
+8199845596572021 retained 11 links, 174.086 seconds build-to-link and
+23.304 seconds linking. The 1326 Win64 objects used 110286519 bytes.
+Scratch was 7076292735 bytes against 34359738368, with a 4294967296
+byte incremental reserve. Observations overlap earlier windows.
+
+## Private Win64 156fb65145 and 54c486cbaa
+
+| Source | Private halo.exe SHA-256 | Recompiled objects | Build / link | Peak job commit |
+| --- | --- | ---: | ---: | ---: |
+| 54c486cbaa | ed787bebfd0a20da3cb480720982e4d89b8c73a353d691546e344eded0ae7b18 | 8 | 11.28 / 1.911 s | 977.0 MiB |
+| 156fb65145 | d7781c2cf61cd1fe09c2bcac97c7019c907ea2eada474082fa471a38ae538198 | 22 | 14.69 / 2.072 s | 976.5 MiB |
+
+The guarded incremental calls took 12.531 and 15.891 seconds. Minimum
+available RAM / commit were 15257 / 21830 and 15081 / 21664 MiB.
+No installer or promotion. Both installed names still matched the
+edd7a52e7a hash below.
+
+### Create Game and client presentation
+
+* In the private desktop UI at 54c486cbaa, scripted input opened Game
+  Setup → Game Type → Edit Game Type. Private50 changed from 50 to
+  60 minutes. Accept overwrote private50.toml in isolated saves with
+  base oddball, score_limit 60 and players.health 150. The host in a
+  fresh process loaded those exact saved rules. The guest had no TOML.
+  Both reported playing to 60. Health was read back in the file only.
+* That guest briefly showed Slayer before Oddball. The LAN test host
+  had published its temporary selection. At 156fb65145, 29 focused
+  readiness and rule cases passed. The first captured guest lobby
+  frame (90) showed Blood Gulch, Private50 and Oddball. Frame 180
+  showed both names in color without literal caret codes. The host
+  machine rows were legible too. Window captures include the final
+  prompt layer that the earlier renderer-only captures omitted.
+  Both views showed active gameplay and HUD at frame 450.
+* The 640×480 Vulkan comparison used the same scripted edit to 60 and
+  Back. Both preserved the original 50-minute file. V-Sync off, game
+  limit 120, HALO_MENU_MAX_FPS=60, measuring seconds 2.5–13.5.
+  The older runtime drew 1319 frames at 119.89 FPS, the new one 660 at
+  60.00. P95 / P99 / worst were 8.335 / 8.345 / 18.229 and 16.669 /
+  16.679 / 17.057 ms. Peak commit 2405.9 / 2406.4 MiB. Desktop VRAM
+  delta 287 / 288 MiB. This quantifies reduced menu draws only.
+* Through Video Setup → Frame Rate, changing Menu Frame Rate from
+  Refresh to 30 and accepting wrote menu_max_fps = 30 to the isolated
+  config. With game limit 60 the final 70 frames averaged 30.00 FPS.
+  Five targeted tests passed across settings generation, layout,
+  pacing with VRR and OpenXR stubs, and network error selection.
+* Private Vulkan Direct Link, V-Sync on, host halo.exe, guest
+  forerunner.exe, both reached tick 90 with two players, no corrections
+  or hits. The 156fb65145 menu sample was 30 FPS on both peers.
+  Stats below exclude the first 100 gameplay frames. The builds used
+  different screenshot schedules, so entry latency is observational.
+
+| Build and peer | Entry ms | Frames | FPS | P95 / P99 / worst ms |
+| --- | ---: | ---: | ---: | ---: |
+| 54c486cbaa host | 154.124 | 243 | 100.00 | 10.006 / 10.272 / 11.447 |
+| 54c486cbaa guest | 132.901 | 264 | 99.99 | 10.045 / 10.189 / 10.436 |
+| 156fb65145 host | 133.992 | 229 | 100.00 | 10.168 / 10.239 / 10.408 |
+| 156fb65145 guest | 215.486 | 245 | 99.99 | 10.036 / 11.724 / 12.555 |
+
+### Workshop recovery and Spark handoff
+
+In a private 54c486cbaa pause settings session, a synthetic managed
+snapshot had five files, 914 bytes and a separate notes.txt. Remove
+Selected required Confirm Removal, removed the five and left the note.
+The empty list hid paging. Back restored the selected MCC Downloads
+row and draft. Accept saved Always and 2048 MB in scratch config.toml.
+Two native Windows recovery tests passed after either interruption
+point during the directory swap. Existing playable copies and unrelated
+files survived. Ambiguous backups were retained. The already-installed
+matching pair resumed without a second chunk download.
+
+Spark d7232164 reported local score limit 50 at tick 30, then rendered
+System Link with 54c486cbaa. Fresh Invader CE Blood Gulch SHA-256
+b4eebe29a4bc75f52d561651ee6a2794485a13b97c2c7217df69c82c1988a624.
+Host-only Workshop rules gs_private50.toml SHA-256
+2dbace8ad1f6b61e93d079b727bd90e603e0fb31d13da0bf4e4b8ee00352c07b.
+Both peers moved, 21 samples per peer, host tick 630, guest 631,
+playing to 50. Spark's separate offline parser accepted 132 exports
+across seven CE families and 37 controls. Only the identified ruleset
+has this paired gameplay evidence.
+
+## Private CE Win64 ce3a89c29a
+
+SHA-256 41ab34951a04076934b5e9397a84e96360ad56e0a8ed3a9ed6388a990e3d33b1.
+The private executable was separate from Latest edd7a52e7a. Both
+installed names still hashed to
+088bd276418848d56aafee5bfb4254e215f361affcfbadb18a33cca668724dbc.
+
+* Local CE used isolated saves, Vulkan 640×480 and the Blood Gulch
+  private50.toml fixture. Frame 90 showed Blood Gulch, Oddball, Free for
+  All, 50 Minutes. Frame 450 showed play with the pistol HUD. Tick 270
+  reached. At the 30 FPS cap, first gameplay interval 127.115 ms, then
+  30.00 FPS over the 186 samples after dropping the first 100. P95,
+  P99 and worst were 33.338, 33.449 and 33.467 ms. Peak commit 2495 MiB.
+* Direct Link paired halo.exe at 127.0.0.215:5150 with forerunner.exe
+  at .216. The guest had no rules file and broadcast to unused .217.
+  Logs showed direct target matched and join initiated. Host and guest
+  reached tick 480 with two players, 16 samples each, the 50 limit,
+  zero corrections and zero hits. Both showed play and HUD and exited 0.
+  This exercised the join path, without public networking, combat or an
+  independent PC. Guest frame 225 showed Unknown Level before settings.
+  The f8fbfea7d6 panel test and Win64 syntax check passed after that run.
+* Vulkan 640×480 pair with fresh application caches and VSync. Each
+  row excludes the first 100 gameplay frames from steady-state metrics.
+  The 1% low uses 1000 divided by the mean of the slowest 15 intervals.
+  Entry is the first gameplay interval, not total launch time.
+
+| Peer | Frames | Entry ms | FPS | 1% low | P95 ms | P99 ms | Worst ms | Peak commit MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Host | 1546 | 166.941 | 100.00 | 96.36 | 10.005 | 10.319 | 10.600 | 2568 |
+| Guest | 1560 | 163.850 | 100.00 | 92.33 | 10.006 | 10.204 | 15.640 | 2573 |
+
+Guest interval three was 86.181 ms. Lowest available physical and
+commit headroom were 14086 and 17661 MiB. Desktop free VRAM fell by at
+most 693 MiB across both clients. The previous LAN run used a different
+join method. No improvement in entry latency has been established.
+
+The 640×480 Vulkan pause settings test entered Network Setup directly.
+Scripted controller input opened Map Sharing, displayed Ask and 1024 MB
+and opened MCC Downloads. An empty list still offered paging and Back
+lost the selected submenu. This exposed two follow-up defects.
+
+Win64 probes and test fixtures at their respective commits verified
+stock map rejection, startup errors, offline server and peer handling,
+Workshop prompt routing, managed partial-file removal, and CE scoreboard
+and carnage colors. The text fixture kept 5120 submitted draws while atlas
+updates fell from 2560 to 80 for 80 glyphs over 32 frames, at 32 KiB
+additional capacity. This measures atlas work only.
+
+The Steam tests used synthetic Workshop data and loopback HTTP. The
+Windows downloader recovered from forced process exit, changed and bad
+chunks, temporary server failure, and a simulated interruption between
+directory renames. A refused update left the installed copy intact.
+Restarting a killed 24-chunk update fetched fewer than 24 chunks.
+Repair after recovering the old directory fetched one damaged chunk.
+No authenticated Steam session or live subscription was used.
+
+One incremental Win64 build used four workers and compiled 58 objects.
+Ninja 18.48 s including a 1.801 s link, guarded call 19.641 s, peak job
+commit 977 MiB, minimum RAM and commit available 15228 and 21657 MiB.
+Scratch went from 7076042597 to 7076239112 bytes after cleanup, including
+1326 Win64 objects occupying 110264276 bytes within the 32 GiB budget.
+At last_link_tick 8199822508328497 the retained 24-hour window had nine
+links, 156517 ms build-to-link and 19321 ms linking. This overlaps the
+earlier six-link window. No installer or promotion. The 65% reduction
+remains a target.
+
 ## CE local lobby selection after 56a3a96e65
 
 The local launcher previously opened split-screen widgets before the
@@ -10,8 +248,8 @@ the production selector and rotation parser with simulated game and menu
 boundaries. It verifies Slayer to saved Oddball rotation, options and
 score transfer, separate MCC and classic co-op adapters, application of
 co-op settings, and exit 2 on map, co-op, file and variant failures.
-The widget ordering test checks source order. Verification of the first
-rendered pregame frame is pending the next grouped client build.
+The widget ordering test checks source order. The later ce3a89c29a
+local capture above verified the pregame text at frame 90.
 
 ## Private Win64 56a3a96e65 CE saved rules
 
