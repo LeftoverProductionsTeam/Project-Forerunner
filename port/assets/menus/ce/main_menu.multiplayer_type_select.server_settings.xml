@@ -1503,19 +1503,20 @@
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/header_host_options" controller="1" left="35" top="11" width="605" height="59" bitmap="main_menu/multiplayer_type_select/server_settings/header_host_options">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/help" type="text" controller="1" left="68" top="350" width="482" height="60" string_list="main_menu/multiplayer_type_select/server_settings/host_options/help_strings" font="ui\large_ui" color="#FFFFFFFF">
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/help" type="text" controller="1" left="68" top="358" width="482" height="52" string_list="main_menu/multiplayer_type_select/server_settings/host_options/help_strings" font="ui\large_ui" color="#FFFFFFFF">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/options_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/multiplayer_type_select/server_settings/host_options/help">
 		<data input="port settings help"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_team_change" x="54" y="73"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_team_change_margin" x="54" y="103"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_chat_filter" x="54" y="133"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_block_mouse_aim_assist" x="54" y="163"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_allow_player_names" x="54" y="193"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_kill_feed" x="54" y="223"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_allow_follow_camera" x="54" y="253"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_item_respawn" x="54" y="283"/>
-		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_tunnel_port" x="54" y="313"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_team_change_margin" x="54" y="101"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_chat_filter" x="54" y="129"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_block_mouse_aim_assist" x="54" y="157"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_allow_player_names" x="54" y="185"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_allow_shield_look" x="54" y="213"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_kill_feed" x="54" y="241"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_allow_follow_camera" x="54" y="269"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_item_respawn" x="54" y="297"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/op_tunnel_port" x="54" y="325"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/button_bar" y="414"/>
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
@@ -1568,11 +1569,20 @@
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/allow_player_names_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ALLOWED" setting="network.allow_player_names" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/op_allow_shield_look" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/allow_shield_look_label"/>
+		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/allow_shield_look_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/allow_shield_look_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/allow_shield_look_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="CLASSIC ONLY|PLAYER'S CHOICE" setting="network.allow_shield_look" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="created" run="port setting load"/>
+	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/op_kill_feed" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/kill_feed_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/kill_feed_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/kill_feed_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/kill_feed_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/kill_feed_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="PLAYER'S CHOICE|FORCED OFF" setting="network.kill_feed" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="created" run="port setting load"/>
@@ -1581,7 +1591,7 @@
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/allow_follow_camera_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/allow_follow_camera_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/allow_follow_camera_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/allow_follow_camera_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/allow_follow_camera_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|ALLOWED" setting="network.allow_follow_camera" values="false|true" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -1590,7 +1600,7 @@
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/item_respawn_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/item_respawn_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/item_respawn_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/item_respawn_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/item_respawn_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="MAP DEFAULT|5 SEC|10 SEC|15 SEC|20 SEC|30 SEC|45 SEC|60 SEC|90 SEC|120 SEC|180 SEC|300 SEC|600 SEC" setting="network.item_respawn" values="0|5|10|15|20|30|45|60|90|120|180|300|600" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -1599,7 +1609,7 @@
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/tunnel_port_label"/>
 		<child widget="main_menu/multiplayer_type_select/server_settings/host_options/tunnel_port_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/tunnel_port_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/tunnel_port_label" type="text" controller="1" width="300" height="22" string_list="main_menu/multiplayer_type_select/server_settings/host_options/labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/server_settings/host_options/tunnel_port_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="RANDOM|2302|2303|2304|2305|2306|2307|2308|2309|2310" setting="network.tunnel_port" values="0|2302|2303|2304|2305|2306|2307|2308|2309|2310" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -1620,6 +1630,7 @@
 		<string text="CHAT FILTER:"/>
 		<string text="MOUSE AIM ASSIST:"/>
 		<string text="PLAYER NAMES:"/>
+		<string text="SHIELD LOOK:"/>
 		<string text="KILL FEED:"/>
 		<string text="FOLLOW CAMERA:"/>
 		<string text="ITEM RESPAWN:"/>
@@ -1632,6 +1643,7 @@
 		<string text="Block chat lines with blocked words."/>
 		<string text="Allow or block aim assist for mouse players."/>
 		<string text="Let players show names above heads. Off: as on the Xbox."/>
+		<string text="Let players enhance stock shields.\nCo-op always allows it."/>
 		<string text="Forced off limits players to their own\nkills and deaths."/>
 		<string text="Let players watch others while they wait to respawn."/>
 		<string text="Time between weapon and powerup spawns.\nMap Default uses each pad's timing."/>

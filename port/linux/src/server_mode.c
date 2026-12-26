@@ -593,6 +593,21 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "wire", "Native 45 vote status. Qualified map names must fit 31 printable ASCII bytes or the host sends the legacy leaf. No image transfer.");
 	server_json_object_end(&json);
 #endif
+	server_json_object_begin(&json, "shield_look");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "formats", "Native player bipeds with the stock shield, hands and noise volume. Custom shaders and replacement textures keep their authored effects.");
+	server_json_string(&json, "display", "display.shield_look");
+	server_json_string(&json, "default", "classic");
+	server_json_string(&json, "enhanced", "classic_with_sprinkles");
+	server_json_string(&json, "arms", "display.viewmodel_shield");
+	server_json_string(&json, "host", "network.allow_shield_look");
+	server_json_boolean(&json, "host_default", FALSE);
+	server_json_string(&json, "authority", "Local and cooperative players choose independently. Competitive games require host permission.");
+	server_json_string(&json, "validation", "TOML string for Shield Look, booleans for host permission and first-person shields. No change to damage, recharge timing or map data.");
+	server_json_string(&json, "wire", "Native 45, optional reliable host policy 113. Competitive clients without permission use Classic.");
+	server_json_string(&json, "readback", "Video Setup > Extra Effects > Shield Look. Host Rules or sv_set network.allow_shield_look. Inspect a depleted and recharging shield.");
+	server_json_string(&json, "reload", "In-game setting or host sv_set. No rebuild. No LiveLink map property.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "multiplayer_hud");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "Native multiplayer maps, including CE. Uses existing localized game messages.");

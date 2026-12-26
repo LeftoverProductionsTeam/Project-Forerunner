@@ -94,6 +94,7 @@ void platform_log(char const *format, ...);
 #include "math/real_math.h"
 #include "bitmaps/bitmaps.h"
 #include "render/render.h"
+#include "shield_look.h"
 #include "camera/camera_scripting.h"
 #include "editor/editor_stubs.h"
 #include "rasterizer/rasterizer.h"
@@ -1334,6 +1335,11 @@ static void render_object_list(
 								TEST_FLAG(_object_mask_unit, object->object.type) ?
 									overshield_effect_values(object_index, shown_functions, FALSE) :
 									shown_functions;
+							/* Render-only copy. The first-person body uses a cropped
+							 * pose and cannot supply the full shield attachment set. */
+							if (!legs && object->object.type == _object_type_biped)
+								shield_look_apply(object_index, definition->object.model.index,
+									node_matrices, &model_effect, FALSE);
 						}
 						else
 						{

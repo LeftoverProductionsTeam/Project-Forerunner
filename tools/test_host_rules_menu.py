@@ -18,13 +18,13 @@ def test_host_kill_feed_rule(tmp_path):
     update = function(menu, "host_update")
     scroll = update[update.index("if (focused != NONE"):update.index("host_setup.focused = focused;")]
 
-    def kill_feed_case(name):
-        return function(menu, name).split("case _host_row_kill_feed:", 1)[1].split("return TRUE;", 1)[0]
+    def rule_case(name, rule="kill_feed"):
+        return function(menu, name).split(f"case _host_row_{rule}:", 1)[1].split("return TRUE;", 1)[0]
 
-    def setting(name):
+    def setting(name, key="kill_feed"):
         body = function(menu, name)
-        assert "display.kill_feed" not in body
-        statement, = (line for line in body.splitlines() if '"network.kill_feed"' in line)
+        assert "display.kill_feed" not in body and "display.shield_look" not in body
+        statement, = (line for line in body.splitlines() if f'"network.{key}"' in line)
         return statement
 
     source = tmp_path / "host_rules.c"
@@ -46,7 +46,7 @@ struct widget_instance {short slot;};
 static struct {boolean game_private;} multiplayer;
 static int saved;
 #define config_boolean(key) saved
-#define config_default(key,text,size) (strcpy(text,"true"),1)
+#define config_default(key,text,size) (strcpy(text,!strcmp(key,"network.kill_feed") ? "true" : "false"),1)
 #define host_write(key,value) (saved = !strcmp(value, "true"))
 """ + declarations + rows + r"""
 int main(void)
@@ -55,20 +55,25 @@ int main(void)
     short focused = row.slot, slots = HOST_SETUP_ROWS;
     wchar_t text[ROW_TEXT_LENGTH];
     assert(host_setup.kill_feed && !wcscmp(host_row_labels[_host_row_kill_feed], L"KILL FEED:"));
+    assert(!host_setup.allow_shield_look && !wcscmp(host_row_labels[_host_row_shield_look], L"SHIELD LOOK:"));
     host_setup.rules_open = TRUE;
     host_setup_rows();
-    assert(host_setup.row_count == slots && host_row_of(&row) == _host_row_item_respawn);
+    assert(host_setup.row_count == slots + 1 && host_row_of(&row) == _host_row_kill_feed);
     host_setup.team_change = 1;
     host_setup_rows();
-    assert(host_setup.row_count == slots + 1 && host_row_of(&row) == _host_row_kill_feed);
+    assert(host_setup.row_count == slots + 2 && host_row_of(&row) == _host_row_follow_camera);
     host_setup.focused = focused - 1;
 """ + scroll + r"""
-    assert(host_setup.first == 1 && host_row_of(&row) == _host_row_item_respawn);
+    assert(host_setup.first == 1 && host_row_of(&row) == _host_row_kill_feed);
+    host_setup.focused = focused;
+    focused = row.slot;
+""" + scroll + r"""
+    assert(host_setup.first == 2 && host_row_of(&row) == _host_row_item_respawn);
     row.slot = focused;
     assert(host_row_of(&row) == _host_row_kill_feed);
-""" + kill_feed_case("host_setup_value") + r"""
+""" + rule_case("host_setup_value") + r"""
     assert(!wcscmp(text, L"PLAYER'S CHOICE"));
-""" + kill_feed_case("host_setup_change") + kill_feed_case("host_setup_value") + r"""
+""" + rule_case("host_setup_change") + rule_case("host_setup_value") + r"""
     assert(!wcscmp(text, L"FORCED OFF"));
     saved = 1;
 """ + setting("host_setup_start") + r"""
@@ -80,6 +85,22 @@ int main(void)
     }
 """ + setting("host_setup_read") + r"""
     assert(!host_setup.kill_feed);
+    row.slot = 3;
+    assert(host_row_of(&row) == _host_row_shield_look);
+    host_setup.shield_effects = 3;
+""" + rule_case("host_setup_value", "shield_look") + r"""
+    assert(!wcscmp(text, L"CLASSIC ONLY"));
+""" + rule_case("host_setup_change", "shield_look") + rule_case("host_setup_value", "shield_look") + r"""
+    assert(!wcscmp(text, L"PLAYER'S CHOICE"));
+""" + setting("host_setup_start", "allow_shield_look") + r"""
+    assert(saved);
+    {
+        char text[32];
+""" + setting("host_setup_defaults", "allow_shield_look") + r"""
+        assert(!host_setup.allow_shield_look && saved);
+    }
+""" + setting("host_setup_read", "allow_shield_look") + r"""
+    assert(host_setup.allow_shield_look && !host_setup.kill_feed && host_setup.shield_effects == 3);
     return 0;
 }
 """)

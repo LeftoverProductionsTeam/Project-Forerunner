@@ -19,6 +19,9 @@ void network_shield_effects_reset(void);
 void network_shield_effects_update(void);
 void network_shield_effects_send(long machine_index);
 short network_shield_effects(void);
+/* Local and co-op players may choose their own shield appearance. In
+competitive play a client needs the host's permission, independent of glow. */
+boolean network_shield_look_allowed(void);
 boolean network_shield_effects_handles_message(word const *message, word size);
 void network_shield_effects_handle_message(long machine_index, word const *message, word size);
 #endif

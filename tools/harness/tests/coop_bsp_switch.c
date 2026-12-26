@@ -1075,7 +1075,7 @@ static void join_part(long machine,int part)
     join_state[machine-7]|=part;
 }
 static void distributed_tell_aim_assist(long machine){join_part(machine,1);}
-static void distributed_tell_kill_feed(long machine){join_part(machine,64);}
+static void distributed_tell_player_policies(long machine){join_part(machine,64);}
 static void network_shield_effects_send(long machine){join_part(machine,2);}
 static void network_riding_map_send(long machine){join_part(machine,4);}
 static void distributed_send_game_state(long machine){join_part(machine,8);}

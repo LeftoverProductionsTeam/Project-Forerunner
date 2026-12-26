@@ -121,6 +121,7 @@ symbols in this file:
 #include "rasterizer/rasterizer.h" /* port: rasterizer_memory_alloc */
 #include "rasterizer/rasterizer_model_types.h"
 #include "render/render.h"
+#include "shield_look.h"
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
 #include "sound/game_sound.h"
@@ -886,6 +887,10 @@ void first_person_weapon_draw(
 								vr_render_hands_pose(hands_model, idle, model_node_matrices);
 						}
 #endif
+						/* Anchor depletion arcs to the final arm pose, including
+						 * tracked hands, without modifying either weapon draw. */
+						if (model_effect.modifier_shader)
+							shield_look_apply(unit_index, hands_model, model_node_matrices, &model_effect, TRUE);
 						render_model(
 							hands_model,
 							0.0f,

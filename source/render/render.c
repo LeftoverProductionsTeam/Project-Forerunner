@@ -70,6 +70,7 @@ symbols in this file:
 #include "render_particles.h"
 #include "objects.h"
 #include "render_sprite.h"
+#include "shield_look.h"
 #include "scenario.h"
 #include "scenario/scenario_definitions.h"
 #include "structure_bsp_definitions.h"
@@ -266,6 +267,7 @@ void render_dispose_from_old_map(
 #if defined(_WIN32) && defined(HALO_64BIT) && !defined(HALO_SERVER)
 	pathtrace_provider_invalidate_scene();
 #endif
+	shield_look_reset();
 	render_objects_dispose_from_old_map();
 }
 
@@ -1133,6 +1135,9 @@ void render_frame(
 		}
 	}
 
+	/* Resolve the local option and multiplayer permission once for all
+	 * viewports, including stereo eyes and the scope pass. */
+	shield_look_update();
 	render.frame_index++;
 	render.time_delta_since_tick_sec = time_delta_since_tick_sec;
 	memset(&parameters, 0, sizeof(parameters));

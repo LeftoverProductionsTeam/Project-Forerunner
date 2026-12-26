@@ -156,6 +156,7 @@ unsigned long p2p_peer_endpoint_address(unsigned long virtual_address);
 boolean network_connection_last_read_was_unreliable(void);
 boolean main_menu_is_active(void);
 int config_boolean(char const *name);
+unsigned long config_changes(void);
 long config_integer(char const *name);
 unsigned int network_game_client_host_network_version(void);
 /* port/linux/src/delta_peer.c's: the network version a machine's Delta HELLO said (0: none) */
@@ -5912,7 +5913,8 @@ static boolean distributed_kind_known(
 	return (type >= _distributed_message_player_prediction && type <= _distributed_message_pings) ||
 		(type >= _distributed_message_actor_states && type < NUMBER_OF_DISTRIBUTED_MESSAGES &&
 		type != 101 && type != 102 &&
-		(type <= _distributed_message_vr_pose || type == _distributed_message_kill_feed));
+		(type <= _distributed_message_vr_pose || type == _distributed_message_shield_look ||
+			type == _distributed_message_kill_feed));
 }
 typedef char distributed_kinds_known_assert[_distributed_message_votekick == _distributed_message_coop_device_states + 1 &&
 	_distributed_message_chat_up == _distributed_message_map_share_progress + 1 &&
@@ -5925,7 +5927,8 @@ typedef char distributed_kinds_known_assert[_distributed_message_votekick == _di
 	_distributed_message_forge_rotate + 1 == _distributed_message_forge_edit &&
 	_distributed_message_forge_edit + 1 == _distributed_message_regional_positions &&
 	_distributed_message_regional_positions + 1 == _distributed_message_vr_pose &&
-	_distributed_message_vr_pose + 3 == _distributed_message_kill_feed &&
+	_distributed_message_vr_pose + 2 == _distributed_message_shield_look &&
+	_distributed_message_shield_look + 1 == _distributed_message_kill_feed &&
 	_distributed_message_kill_feed + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
 
 /* a message of a kind this build does not know, from the host (machine_index
@@ -6013,10 +6016,44 @@ static void distributed_tell_aim_assist(
 }
 
 
-/* OpenCE #958 (Guven, chestahh). A host permits the client's choice
-   or suppresses bystander lines. There is no new gameplay rule or vote. */
+/* OpenCE network_host_policy.c (chestahh, 49de08666c and 010e37afc6,
+   Guven and chestahh #958). A host permits each player's local choice.
+   Keep the two legacy defaults independent across games. */
+static boolean client_allows_shield_look = FALSE;
 static boolean client_allows_kill_feed = TRUE;
+static short distributed_shield_look_sent = NONE;
 static short distributed_kill_feed_sent = NONE;
+
+static void distributed_reset_player_policies(void)
+{
+	client_allows_shield_look = FALSE;
+	client_allows_kill_feed = TRUE;
+	distributed_shield_look_sent = NONE;
+	distributed_kill_feed_sent = NONE;
+}
+
+boolean network_shield_look_allowed(void)
+{
+	if (network_coop_active())
+		return TRUE;
+	if (game_connection() == _game_connection_network_server)
+	{
+		/* The renderer asks for this per shield. */
+		static unsigned long read_at = (unsigned long)-1;
+		static boolean allowed;
+		unsigned long changes = config_changes();
+
+		if (read_at != changes)
+		{
+			read_at = changes;
+			allowed = config_boolean("network.allow_shield_look") != 0;
+		}
+		return allowed;
+	}
+	if (game_connection() == _game_connection_network_client)
+		return client_allows_shield_look;
+	return TRUE;
+}
 
 boolean network_kill_feed_allowed(void)
 {
@@ -6027,37 +6064,46 @@ boolean network_kill_feed_allowed(void)
 	return TRUE;
 }
 
-struct distributed_kill_feed_policy
+struct distributed_player_policy
 {
 	struct distributed_message_header header;
 	word value;
 	word reserved;
 };
 
-/* Legacy games allow player choice. Leave their default traffic unchanged.
-   An override must also reach a machine joining after the last change. */
-static void distributed_tell_kill_feed(long machine_index)
+/* No traffic for an unchanged legacy default. An override must also reach
+   a machine joining after the last change. */
+static void distributed_tell_player_policy(long machine_index, byte type, short *sent, boolean allowed,
+	boolean legacy_default)
 {
-	struct distributed_kill_feed_policy policy;
-	boolean allowed = network_kill_feed_allowed();
+	struct distributed_player_policy policy;
 
 	/* A permission change can race a checkpoint. Once overridden, repeat
-	   the current value (even ON) after each ordered end marker. */
-	if ((distributed_kill_feed_sent == NONE && allowed) ||
-		(distributed_kill_feed_sent == allowed && machine_index == NONE))
+	   the current value (even the default) after each ordered end marker. */
+	if ((*sent == NONE && allowed == legacy_default) || (*sent == allowed && machine_index == NONE))
 		return;
 	policy.value = allowed;
 	policy.reserved = 0;
-	if (allowed != distributed_kill_feed_sent)
+	if (allowed != *sent)
 	{
-		distributed_kill_feed_sent = allowed;
-		distributed_send(&policy, _distributed_message_kill_feed, 1, sizeof(policy),
-			_distributed_to_clients_reliably);
+		*sent = allowed;
+		distributed_send(&policy, type, 1, sizeof(policy), _distributed_to_clients_reliably);
 	}
 	else
 	{
-		distributed_send_to_machine_reliably(machine_index, &policy, _distributed_message_kill_feed, 1, sizeof(policy));
+		distributed_send_to_machine_reliably(machine_index, &policy, type, 1, sizeof(policy));
 	}
+}
+
+static void distributed_tell_player_policies(long machine_index)
+{
+	if (game_connection() != _game_connection_network_server)
+		return;
+	if (!network_coop_active())
+		distributed_tell_player_policy(machine_index, _distributed_message_shield_look, &distributed_shield_look_sent,
+			network_shield_look_allowed(), FALSE);
+	distributed_tell_player_policy(machine_index, _distributed_message_kill_feed, &distributed_kill_feed_sent,
+		network_kill_feed_allowed(), TRUE);
 }
 
 /* Co-op: the host's structure BSP. Clients switch BSP only when told
@@ -6406,7 +6452,7 @@ static void distributed_send_game_state(
 void distributed_finish_client_ready(long machine_index, boolean loaded)
 {
 	distributed_tell_aim_assist(machine_index);
-	distributed_tell_kill_feed(machine_index);
+	distributed_tell_player_policies(machine_index);
 	network_shield_effects_send(machine_index);
 	network_riding_map_send(machine_index);
 	if (loaded)
@@ -6607,8 +6653,7 @@ void network_distributed_new_game(
 		network_game_client_host_network_version() != 0xFFFF &&
 		network_game_client_host_network_version() >= AIM_ASSIST_POLICY_NETWORK_VERSION;
 	distributed_aim_assist_sent = NONE;
-	client_allows_kill_feed = TRUE;
-	distributed_kill_feed_sent = NONE;
+	distributed_reset_player_policies();
 	csmemset(distributed_unknown_kinds_seen, 0, sizeof(distributed_unknown_kinds_seen));
 	csmemset(distributed_vote_machines_told, 0, sizeof(distributed_vote_machines_told));
 	distributed_statistics_due = FALSE;
@@ -6739,7 +6784,7 @@ void network_distributed_tick(
 		profile_scope(distributed_tick_send_pickups_section, distributed_send_pickups();)
 		/* (a change of the setting, or the first tick of a game) */
 		distributed_tell_aim_assist(NONE);
-		distributed_tell_kill_feed(NONE);
+		distributed_tell_player_policies(NONE);
 		if (game_time_get() % GAME_STATE_INTERVAL_TICKS == 0)
 			profile_scope(distributed_tick_send_game_state_section, distributed_send_game_state(NONE);)
 		network_votekick_host_tick();
@@ -8576,6 +8621,8 @@ static word distributed_kind_entry_size(
 	case _distributed_message_forge_edit: size = sizeof(struct distributed_forge_edit); break;
 	case _distributed_message_aim_assist_policy: size = NETWORK_RULES_AIM_ASSIST_SIZE - sizeof(struct distributed_message_header); break;
 	case _distributed_message_shield_effects: size = NETWORK_RULES_SHIELD_EFFECTS_SIZE - sizeof(struct distributed_message_header); break;
+	case _distributed_message_shield_look:
+	case _distributed_message_kill_feed: size = 2 * sizeof(word); break;
 	case _distributed_message_chat_up:
 	case _distributed_message_chat_down: size = DELTA_CHAT_BRIDGE_LINE_SIZE; break;
 	case _distributed_message_chat_config: size = DELTA_CHAT_BRIDGE_CONFIG_SIZE; break;
@@ -8767,6 +8814,7 @@ static void distributed_handle_message(
 	case _distributed_message_aim_assist_policy: entry_size = NETWORK_RULES_AIM_ASSIST_SIZE - sizeof(header); break;
 	/* (its effects and a reserved word: network_shield_effects.c) */
 	case _distributed_message_shield_effects: entry_size = 2 * sizeof(word); break;
+	case _distributed_message_shield_look:
 	case _distributed_message_kill_feed:
 		if (machine_index != NONE || game_connection() != _game_connection_network_client ||
 			distributed_handling_batch || network_connection_last_read_was_unreliable() ||
@@ -9282,13 +9330,19 @@ static void distributed_handle_message(
 		network_aim_assist_handle_message(machine_index, message, size);
 		break;
 	}
+	case _distributed_message_shield_look:
 	case _distributed_message_kill_feed:
 	{
 		word fields[2];
 
 		csmemcpy(fields, entries, sizeof(fields));
 		if (fields[0] <= 1 && !fields[1])
-			client_allows_kill_feed = fields[0] != 0;
+		{
+			if (header.type == _distributed_message_shield_look)
+				client_allows_shield_look = fields[0] != 0;
+			else
+				client_allows_kill_feed = fields[0] != 0;
+		}
 		break;
 	}
 	case _distributed_message_shield_effects:
@@ -9692,6 +9746,7 @@ static boolean distributed_wire_entries(
 	case _distributed_message_game_state:
 		game_engine_network_state_byte_swap(entries, size);
 		return TRUE;
+	case _distributed_message_shield_look:
 	case _distributed_message_kill_feed:
 	case _distributed_message_shield_effects:
 		/* (its setting and its reserved word) */

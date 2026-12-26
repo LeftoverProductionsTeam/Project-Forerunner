@@ -658,6 +658,23 @@ def test_kill_feed_player_and_host_registration():
     assert settings["network.kill_feed"]["env"] == "HALO_NET_KILL_FEED"
 
 
+def test_shield_look_player_and_host_registration():
+    from tools import server_sim
+
+    root = Path(__file__).resolve().parent.parent
+    config = (root / "port/linux/src/port_config.c").read_text()
+    commands = (root / "port/linux/game/server_commands.c").read_text()
+    block = commands.split("settable_settings[] =", 1)[1].split("};", 1)[0]
+    assert r'{ "display.shield_look", _config_string, "\"classic\"", "HALO_SHIELD_LOOK"' in config
+    assert '{ "display.shield_look", { "classic", "classic_with_sprinkles", NULL }, NULL }' in config
+    assert '{ "network.allow_shield_look", _config_boolean, "false", "HALO_NET_ALLOW_SHIELD_LOOK"' in config
+    assert '"network.allow_shield_look"' in block and '"display.shield_look"' not in block
+    settings = {row["name"]: row for row in server_sim.default_settings()}
+    assert "display.shield_look" not in settings
+    assert settings["network.allow_shield_look"]["default"] is False
+    assert settings["network.allow_shield_look"]["env"] == "HALO_NET_ALLOW_SHIELD_LOOK"
+
+
 def test_default_brokers_are_brokers_txt():
     """The brokers a game uses with no brokers.txt beside its config.toml
     (p2p_signal.c's DEFAULT_BROKERS) are port/assets/network/brokers.txt's."""

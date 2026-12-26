@@ -204,10 +204,11 @@ def test_hud_rows_fit_above_help_in_both_pc_layouts():
     for folder, marker in (("video_settings", "view_playerhud"), ("network_setup/in_game", "view_multiplayer_hud")):
         base = f"main_menu/settings_select/player_setup/player_profile_edit/{folder}"
         settings = ET.parse(menus / "ce" / (base.replace("/", ".") + ".xml"))
-        _check_hud_rows(settings, pages, base, folder, marker)
+        _check_video_rows(settings, pages, base, folder, marker,
+                          ("op_scoreboard_stats", "op_follow_camera", "op_kill_feed"))
 
 
-def _check_hud_rows(settings, pages, base, folder, marker):
+def _check_video_rows(settings, pages, base, folder, marker, expected):
     definitions = {w.get("name"): w for w in settings.findall(".//widget")}
     help_top = int(definitions[base + "/help"].get("top"))
     for tree, name in ((settings, base + "/options_menu"), (pages, f"chupathingy/settings/{folder}_list")):
@@ -225,8 +226,36 @@ def _check_hud_rows(settings, pages, base, folder, marker):
                 bottom = y + int(definitions[widget].get("height"))
                 assert bottom < help_top, key
                 rows.append(key)
-        assert "op_scoreboard_stats" in rows and "op_follow_camera" in rows
-        assert rows.count("op_kill_feed") == 1
+        for key in expected:
+            assert rows.count(key) == 1
+
+
+def test_shield_look_menu_and_host_permission():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    menus = ROOT / "port/assets/menus"
+    base = "main_menu/settings_select/player_setup/player_profile_edit/video_settings"
+    name = base.replace("/", ".") + ".xml"
+    video = (menus / "ce" / name).read_text()
+    assert video == "\n".join(port_settings.settings_files()[name])
+    settings = ET.fromstring(video)
+    pages = ET.parse(menus / "chupathingy/settings_pages.xml")
+    _check_video_rows(settings, pages, base, "video_settings", "view_extra_effects",
+                      ("op_shield_look", "op_shield_glow", "op_shield_glow_intensity",
+                       "op_overshield_effect", "op_hdr_calibration"))
+    look, = settings.findall(".//widget[@setting='display.shield_look']")
+    assert look.get("values") == "classic|classic_with_sprinkles"
+    assert look.get("strings") == "CLASSIC|ENHANCED"
+    assert settings.find(".//widget[@setting='display.shield_color']") is not None
+    assert settings.find(".//widget[@setting='network.allow_shield_look']") is None
+    host = ET.parse(menus / "ce/main_menu.multiplayer_type_select.server_settings.xml")
+    assert host.find(".//widget[@setting='display.shield_look']") is None
+    rule, = host.findall(".//widget[@setting='network.allow_shield_look']")
+    assert rule.get("values") == "false|true" and rule.get("strings") == "CLASSIC ONLY|PLAYER'S CHOICE"
+    assert int(rule.get("width")) >= 200
+    assert host.find(".//child[@widget='main_menu/multiplayer_type_select/server_settings/"
+                     "host_options/op_allow_shield_look']") is not None
 
 
 def test_kill_feed_host_permission_is_separate_from_player_choice():
@@ -246,9 +275,13 @@ def test_kill_feed_host_permission_is_separate_from_player_choice():
     rows = definitions[base + "/options_menu"].findall("child")
     assert any(row.get("widget") == base + "/op_kill_feed" for row in rows)
     help_top = int(definitions[base + "/help"].get("top"))
+    assert help_top + int(definitions[base + "/help"].get("height")) <= 410
+    bottom = 0
     for row in rows:
         if row.get("widget").startswith(base + "/op_"):
-            assert int(row.get("y")) + int(definitions[row.get("widget")].get("height")) < help_top
+            assert int(row.get("y")) >= bottom
+            bottom = int(row.get("y")) + int(definitions[row.get("widget")].get("height"))
+            assert bottom < help_top
 
 
 def test_auto_scoreboard_during_coop(tmp_path):

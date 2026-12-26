@@ -12768,7 +12768,7 @@ name, its most players, its listing and password (Server Setup's, shared
 with it), the internet play port, the game type (left and right choose
 another, Y or A edits it), and the host's rules of config.toml
 (network.team_change and its margin, network.chat_filter,
-network.block_mouse_aim_assist, network.shield_effects,
+network.block_mouse_aim_assist, network.shield_effects, network.allow_shield_look,
 network.allow_player_names, network.allow_follow_camera, network.kill_feed
 and network.item_respawn), written as START GAME (A) opens the lobby.
 The host's rules are a nested list, as the settings screens' are: HOST
@@ -12824,6 +12824,7 @@ enum
 	_host_row_chat_filter,
 	_host_row_aim_assist,
 	_host_row_shield_effects,
+	_host_row_shield_look,
 	_host_row_player_names,
 	_host_row_follow_camera,
 	_host_row_kill_feed,
@@ -12837,7 +12838,7 @@ enum
 static wchar_t const *const host_row_labels[NUMBER_OF_HOST_ROWS] =
 {
 	L"GAME NAME:", L"MAX PLAYERS:", L"PUBLIC LOBBY:", L"PASSWORD:", L"PORT:", L"GAME TYPE:", L"TEAM SWITCHING:",
-	L"TEAM SWITCH MARGIN:", L"CHAT FILTER:", L"MOUSE AIM ASSIST:", L"SHIELD EFFECTS:", L"PLAYER NAMES:",
+	L"TEAM SWITCH MARGIN:", L"CHAT FILTER:", L"MOUSE AIM ASSIST:", L"SHIELD EFFECTS:", L"SHIELD LOOK:", L"PLAYER NAMES:",
 	L"FOLLOW CAMERA:", L"KILL FEED:", L"ITEM RESPAWN:", L"HOST RULES", L"START GAME",
 };
 
@@ -12868,6 +12869,7 @@ static struct
 	boolean chat_filter;
 	boolean block_aim_assist;
 	short shield_effects;
+	boolean allow_shield_look;
 	boolean player_names;
 	boolean follow_camera;
 	boolean kill_feed;
@@ -12891,7 +12893,7 @@ static struct
 	struct game_variant base_variant;
 	struct game_variant_options base_options;
 #endif
-} host_setup = { NULL, 0, 1, TRUE, FALSE, 0, FALSE, FALSE, TRUE, 0, 0, { 0 }, 0, 0, 0, { 0 }, 0, FALSE };
+} host_setup = { NULL, 0, 1, TRUE, FALSE, 0, FALSE, FALSE, FALSE, TRUE, 0, 0, { 0 }, 0, 0, 0, { 0 }, 0, FALSE };
 
 long config_integer(char const *name);
 
@@ -13023,6 +13025,7 @@ static void host_setup_read(void)
 				host_setup.shield_effects = index;
 		}
 	}
+	host_setup.allow_shield_look = config_boolean("network.allow_shield_look") != 0;
 	host_setup.player_names = config_boolean("network.allow_player_names") != 0;
 	host_setup.follow_camera = config_boolean("network.allow_follow_camera") != 0;
 	host_setup.kill_feed = config_boolean("network.kill_feed") != 0;
@@ -13133,6 +13136,9 @@ static boolean host_setup_value(short row, wchar_t *text)
 		ustrncpy(text, host_shield_effect_names[PIN(host_setup.shield_effects, 0,
 			(short)NUMBEROF(host_shield_effects) - 1)], ROW_TEXT_LENGTH - 1);
 		return TRUE;
+	case _host_row_shield_look:
+		ustrncpy(text, host_setup.allow_shield_look ? L"PLAYER'S CHOICE" : L"CLASSIC ONLY", ROW_TEXT_LENGTH - 1);
+		return TRUE;
 	case _host_row_player_names:
 		ustrncpy(text, host_setup.player_names ? L"ALLOWED" : L"OFF", ROW_TEXT_LENGTH - 1);
 		return TRUE;
@@ -13206,8 +13212,9 @@ static wchar_t const *host_setup_help(short row)
 		return host_setup.block_aim_assist ? L"Aim assist is off for mouse players." :
 			L"Each player's own aim assist setting decides.";
 	case _host_row_shield_effects:
-		return host_setup.shield_effects ? L"The shield effects every player sees, whatever their own." :
-			L"Everyone sees the stock game's shields.";
+		return L"Choose shield glow and overshield effects. Shield Look is separate.";
+	case _host_row_shield_look:
+		return L"Let players enhance stock shields. Co-op always allows it.";
 	case _host_row_player_names:
 		return host_setup.player_names ? L"Players can show names above heads." :
 			L"Names show only on the player aimed at, as on the Xbox.";
@@ -13292,6 +13299,9 @@ static boolean host_setup_change(short row, short direction)
 	case _host_row_shield_effects:
 		host_setup.shield_effects = host_step(host_setup.shield_effects, NUMBEROF(host_shield_effects), direction);
 		return TRUE;
+	case _host_row_shield_look:
+		host_setup.allow_shield_look = !host_setup.allow_shield_look;
+		return TRUE;
 	case _host_row_player_names:
 		host_setup.player_names = !host_setup.player_names;
 		return TRUE;
@@ -13348,6 +13358,7 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 	host_write("network.block_mouse_aim_assist", host_setup.block_aim_assist ? "true" : "false");
 	host_write("network.shield_effects",
 		host_shield_effects[PIN(host_setup.shield_effects, 0, (short)NUMBEROF(host_shield_effects) - 1)]);
+	host_write("network.allow_shield_look", host_setup.allow_shield_look ? "true" : "false");
 	host_write("network.allow_player_names", host_setup.player_names ? "true" : "false");
 	host_write("network.allow_follow_camera", host_setup.follow_camera ? "true" : "false");
 	host_write("network.kill_feed", host_setup.kill_feed ? "true" : "false");
@@ -13388,6 +13399,7 @@ static void host_setup_defaults(void)
 				host_setup.shield_effects = index;
 		}
 	}
+	host_setup.allow_shield_look = config_default("network.allow_shield_look", text, sizeof(text)) && !strcmp(text, "true");
 	host_setup.player_names = config_default("network.allow_player_names", text, sizeof(text)) && !strcmp(text, "true");
 	host_setup.follow_camera = config_default("network.allow_follow_camera", text, sizeof(text)) &&
 		!strcmp(text, "true");

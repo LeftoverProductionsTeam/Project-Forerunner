@@ -795,6 +795,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Local unlockable armor shoulders: classic, scout, recon or commando. Unavailable choices use classic." },
 	{ "display.armor_chest", _config_string, "\"classic\"", "HALO_ARMOR_CHEST", _environment_value, _platform_desktop,
 		"Local unlockable armor chest: classic, scout, recon or commando. Unavailable choices use classic." },
+	/* OpenCE 49de08666c (chestahh). Shield color and glow remain independent. */
+	{ "display.shield_look", _config_string, "\"classic\"", "HALO_SHIELD_LOOK", _environment_value, _platform_all,
+		"\"classic\" keeps the map's shields. \"classic_with_sprinkles\" (Enhanced)\n"
+		"adds arcs and a recharge flare to stock player shields. Multiplayer\n"
+		"requires network.allow_shield_look except in co-op." },
 	{ "display.shield_color", _config_string, "\"default\"", "HALO_SHIELD_COLOR", _environment_value, _platform_all,
 		"Your energy shield's color, as this machine draws it: \"default\" (the\n"
 		"shield's own) or a multiplayer armor color: white, black, red, blue,\n"
@@ -2139,6 +2144,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"In games you host, let players show names above heads\n"
 		"(display.player_names). Off plays as the Xbox did: a name shows only\n"
 		"on the player aimed at." },
+	{ "network.allow_shield_look", _config_boolean, "false", "HALO_NET_ALLOW_SHIELD_LOOK", _environment_value, _platform_all,
+		"Allow players to choose Enhanced stock shields with display.shield_look.\n"
+		"Off keeps Classic in multiplayer. Co-op always uses each player's choice." },
 	{ "network.kill_feed", _config_boolean, "true", "HALO_NET_KILL_FEED", _environment_value, _platform_all,
 		"Let players choose whether to see other players' kills and deaths\n"
 		"(display.kill_feed) in games you host. Off limits everyone to their\n"
@@ -6320,6 +6328,7 @@ static const struct
 	{ "display.armor_helmet", { "classic", "scout", "recon", "commando", NULL }, "classic" },
 	{ "display.armor_shoulders", { "classic", "scout", "recon", "commando", NULL }, "classic" },
 	{ "display.armor_chest", { "classic", "scout", "recon", "commando", NULL }, "classic" },
+	{ "display.shield_look", { "classic", "classic_with_sprinkles", NULL }, NULL },
 	{ "display.shield_color", { "default", "white", "black", "red", "blue", "gray", "yellow", "green", "pink",
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },
 	{ "audio.resampler", { "xbox", "sinc", "linear", NULL }, NULL },

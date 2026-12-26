@@ -123,7 +123,7 @@ SCREENS = {
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
         # Keep the last full row above the description and confirmation buttons.
         "spacing": 26,
-        "view_spacing": {"playerhud": 22},  # 13 rows above the two-line help panel
+        "view_spacing": {"playerhud": 22, "extra_effects": 26},  # keep row bounds above the two-line help
         "help_top": 368,
         "help_height": 40,
         "help_font": "ui\\small_ui",
@@ -311,6 +311,8 @@ SCREENS = {
                  "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
             ]),
             ("extra_effects", "EXTRA EFFECTS", "Effects the stock game does not have, such as\nthe shield glow.", [
+                ("SHIELD LOOK:", "display.shield_look", [("CLASSIC", "classic"), ("ENHANCED", "classic_with_sprinkles")],
+                 "Enhanced adds arcs and a recharge flare to stock\nshields when allowed. Custom shields stay intact.", None),
                 ("OVERSHIELD:", "display.overshield_effect", ON_OFF,
                  "The overshield rises up the body and stays lit,\nin its own color. Online: the host's choice.", None),
                 ("SHIELD GLOW:", "display.shield_glow", ON_OFF,
@@ -840,7 +842,7 @@ CONTROL_ROWS = 7
 # mode's levels)
 WIDE_SETTINGS = {"audio.output_device", "audio.input_device", "streamer.slurs", "streamer.swearing",
                  "streamer.insults", "network.listings", "network.browser_maps", "network.browser_sort",
-                 "network.kill_feed"}
+                 "network.kill_feed", "network.allow_shield_look"}
 
 # Teamplay Options' rows of the port's (_teamplay_options_extras): the
 # gametype's FORCE TEAM SPAWNS, then the host's voice chat and vote kicks;
@@ -2552,7 +2554,9 @@ MAXIMUM_PLAYERS = [2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128]
 HOST_OPTIONS = {
     "screen": "host_options_screen",
     "header": ("header_host_options", f"{MT}/server_settings/header_host_options"),
-    "spacing": 30,
+    "spacing": 28,
+    "help_top": 358,
+    "help_height": 52,
     "rows": [
         ("TEAM SWITCHING:", "network.team_change", [("OFF", "off"), ("BALANCED", "balanced"), ("ALLOW", "allow")],
          "When players can change teams.",
@@ -2566,6 +2570,8 @@ HOST_OPTIONS = {
          None),
         ("PLAYER NAMES:", "network.allow_player_names", [("OFF", "false"), ("ALLOWED", "true")],
          "Let players show names above heads. Off: as on the Xbox.", None),
+        ("SHIELD LOOK:", "network.allow_shield_look", [("CLASSIC ONLY", "false"), ("PLAYER'S CHOICE", "true")],
+         "Let players enhance stock shields.\nCo-op always allows it.", None),
         ("KILL FEED:", "network.kill_feed", [("PLAYER'S CHOICE", "true"), ("FORCED OFF", "false")],
          "Forced off limits players to their own\nkills and deaths.", None),
         ("FOLLOW CAMERA:", "network.allow_follow_camera", [("OFF", "false"), ("ALLOWED", "true")],

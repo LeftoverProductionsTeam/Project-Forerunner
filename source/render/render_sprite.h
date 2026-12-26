@@ -104,6 +104,21 @@ void build_sprite(
 	real_argb_color const *color,
 	real fade,
 	unsigned long flags);
+/* OpenCE 49de08666c (chestahh). Generated sprite sheets have no tag index. */
+struct bitmap_group;
+void build_sprite_from_bitmap_group(
+	struct bitmap_group *bitmap_group,
+	struct build_sprite_data *data,
+	short mode,
+	short sequence_index,
+	short sprite_index,
+	real_point3d const *untransformed_origin,
+	real_vector3d const *untransformed_direction,
+	real rotation,
+	real scale,
+	real_argb_color const *color,
+	real fade,
+	unsigned long flags);
 void build_sprites_end(
 	struct build_sprite_data *data);
 void build_sprite_prepare_for_window(

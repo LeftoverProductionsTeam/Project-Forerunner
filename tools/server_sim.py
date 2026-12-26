@@ -317,6 +317,9 @@ def default_settings():
                  "game sees, whatever their own.", "HALO_NET_SHIELD_EFFECTS",
                  choices=["stock", "glow", "light_show", "overshield", "glow_overshield", "light_show_overshield",
                           "players"]),
+        _setting("network.allow_shield_look", "boolean", False,
+                 "Allow players to choose Enhanced stock shields. Co-op always allows it.",
+                 "HALO_NET_ALLOW_SHIELD_LOOK"),
         _setting("network.kill_feed", "boolean", True, "Let players choose whether to see other players' kills "
                  "and deaths in games you host.", "HALO_NET_KILL_FEED"),
         _setting("network.voice_lobby", "boolean", True, "Hosting: voice chat in the lobby, before and after a game.",

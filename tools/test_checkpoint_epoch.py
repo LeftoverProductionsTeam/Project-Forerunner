@@ -19,8 +19,8 @@ def generated(checkpoint_reset=None):
     dispatch = function(source, "distributed_handle_message")
     # Preserve all real framing, batch recursion, source, epoch and stale checks.
     # Only the final gameplay handlers are replaced by observable deliveries.
-    # Keep the actual policy decoder as well as the framing for its two words.
-    policy = dispatch[dispatch.rindex("case _distributed_message_kill_feed:"):]
+    # Keep both host policies and the real decoder for their two words.
+    policy = dispatch[dispatch.rindex("case _distributed_message_shield_look:"):]
     dispatch = (dispatch[:dispatch.rindex("\tswitch (header.type)")] + "\tswitch (header.type) {\n" +
                 policy[:policy.index("case _distributed_message_shield_effects:")] +
                 "default: delivered[header.type]++; break;\n}\n}\n")
@@ -57,7 +57,6 @@ struct distributed_client_identity {byte data;};
 struct distributed_client_build {byte data;};
 static int connection=1, unreliable, in_game=1, mcc=1, resets, clock_notes;
 static int delivered[256];
-static boolean client_allows_kill_feed=TRUE;
 static int distributed_handling_batch, distributed_handling_stream_message;
 static unsigned long distributed_checkpoint_epoch, distributed_host_epoch;
 static boolean distributed_checkpoint_synchronized;
@@ -100,6 +99,8 @@ static void error(int level,char const *fmt,...){(void)level;(void)fmt;}
     sizes = sorted(set(re.findall(r"\b(\w+_entry_size)\(", dispatch)))
     prefix += "\n".join(f"#define {name}(...) 1" for name in sizes) + "\n"
     code = prefix + kinds + structure(header, "distributed_message_header")
+    code += source[source.index("static boolean client_allows_shield_look"):
+                   source.index("static short distributed_shield_look_sent")]
     code += "typedef struct {real x, y, z;} real_point3d;\n"
     code += structure(header, "distributed_vector")
     for name in ("distributed_forge_pose", "distributed_forge_edit", "distributed_structure_bsp_message"):
@@ -274,45 +275,95 @@ def test_epoch_dispatch(tmp_path, case):
 
 
 def test_optional_kill_feed_policy(tmp_path):
+    """Kill Feed and Shield Look have opposite defaults but share host-only framing."""
     source = (ROOT / "port/linux/game/network_distributed.c").read_text()
-    code = generated() + structure(source, "distributed_kill_feed_policy") + r'''
-static boolean allowed=TRUE;
-static short distributed_kill_feed_sent=NONE;
-static int calls, target;
-static int config_boolean(const char *key){assert(!strcmp(key,"network.kill_feed"));return allowed;}
-#define _distributed_to_clients_reliably 1
-static void distributed_send_to_machine_reliably(long machine,struct distributed_kill_feed_policy *p,int type,int count,word size){
- assert(type==114&&count==1&&size==16&&p->reserved==0&&p->value==allowed);
- calls++;target=machine;
+    assert "distributed_reset_player_policies();" in function(source, "network_distributed_new_game")
+    assert "distributed_reset_player_policies();" not in function(source, "distributed_reset_checkpoint_state")
+    code = generated() + structure(source, "distributed_player_policy")
+    code += source[source.index("static short distributed_shield_look_sent"):
+                   source.index("static void distributed_reset_player_policies")]
+    code += r'''
+static boolean feed=TRUE, shield, coop;
+static int calls[115], target[115], revision, reads;
+static boolean network_coop_active(void){return coop;}
+static unsigned long config_changes(void){return revision;}
+static int config_boolean(const char *key){
+ if(!strcmp(key,"network.kill_feed"))return feed;
+ assert(!strcmp(key,"network.allow_shield_look"));reads++;return shield;
 }
-static void distributed_send(struct distributed_kill_feed_policy *p,int type,int count,word size,int mode){
+#define _distributed_to_clients_reliably 1
+static void distributed_send_to_machine_reliably(long machine,struct distributed_player_policy *p,int type,int count,word size){
+ assert((type==113||type==114)&&count==1&&size==16&&p->reserved==0);
+ assert(p->value==(type==113?shield:feed));
+ calls[type]++;target[type]=machine;
+}
+static void distributed_send(struct distributed_player_policy *p,int type,int count,word size,int mode){
  assert(mode==_distributed_to_clients_reliably);
  distributed_send_to_machine_reliably(NONE,p,type,count,size);
 }
-''' + function(source,"network_kill_feed_allowed") + function(source,"distributed_tell_kill_feed") + r'''
+'''
+    for name in ("distributed_reset_player_policies", "network_shield_look_allowed", "network_kill_feed_allowed",
+                 "distributed_tell_player_policy", "distributed_tell_player_policies"):
+        code += function(source, name)
+    code += r'''
+static void receive_policy(int kind,word value){
+ struct distributed_player_policy p={0};
+ p.header.type=kind;p.header.count=1;p.header.checkpoint_epoch=distributed_checkpoint_epoch;p.header.game_time=101;p.value=value;
+ network_distributed_handle_message(NONE,(word *)&p,sizeof(p));
+}
+static void rejected_policy(int kind){
+ struct distributed_player_policy p={0};
+ p.header.type=kind;p.header.count=1;p.header.checkpoint_epoch=2;p.header.game_time=100;
+ /* Both policies are on here. No malformed or out-of-order OFF can change them. */
+ send(NONE,kind,1,100,1,16);send(NONE,kind,2,100,1,15);send(NONE,kind,2,100,1,17);
+ send(NONE,kind,2,100,2,16);send(0,kind,2,100,1,16);
+ unreliable=1;send(NONE,kind,2,100,1,16);unreliable=0;
+ distributed_handling_batch=1;send(NONE,kind,2,100,1,16);distributed_handling_batch=0;
+ p.reserved=1;network_distributed_handle_message(NONE,(word *)&p,sizeof(p));
+ assert(network_kill_feed_allowed()&&network_shield_look_allowed());
+}
 int main(void){
- struct distributed_kill_feed_policy p={0};
- setup();connection=2;
- distributed_tell_kill_feed(NONE);distributed_tell_kill_feed(1);assert(!calls);
- allowed=FALSE;distributed_tell_kill_feed(NONE);assert(calls==1&&target==NONE);
- distributed_tell_kill_feed(NONE);assert(calls==1);
- distributed_tell_kill_feed(2);assert(calls==2&&target==2);
- allowed=TRUE;distributed_tell_kill_feed(NONE);assert(calls==3&&target==NONE);
- distributed_tell_kill_feed(2);assert(calls==4&&target==2);
- distributed_tell_kill_feed(NONE);assert(calls==4);
- connection=0;allowed=FALSE;assert(network_kill_feed_allowed());
+ setup();assert(!network_shield_look_allowed()&&network_kill_feed_allowed());
+ connection=2;
+ distributed_tell_player_policies(NONE);distributed_tell_player_policies(1);
+ assert(!calls[113]&&!calls[114]&&!network_shield_look_allowed()&&reads==1);
+ coop=TRUE;assert(network_shield_look_allowed());distributed_tell_player_policies(1);
+ assert(!calls[113]&&!calls[114]);coop=FALSE;
+ feed=FALSE;revision++;distributed_tell_player_policies(NONE);
+ assert(calls[114]==1&&target[114]==NONE&&!calls[113]);
+ shield=TRUE;revision++;distributed_tell_player_policies(NONE);
+ assert(calls[113]==1&&target[113]==NONE&&calls[114]==1);
+ distributed_tell_player_policies(2);
+ assert(calls[113]==2&&target[113]==2&&calls[114]==2&&target[114]==2);
+ /* Restore legacy values. Both changes must also survive a new snapshot. */
+ feed=TRUE;shield=FALSE;revision++;distributed_tell_player_policies(NONE);
+ assert(calls[113]==3&&target[113]==NONE&&calls[114]==3&&target[114]==NONE);
+ distributed_tell_player_policies(2);distributed_tell_player_policies(NONE);
+ assert(calls[113]==4&&target[113]==2&&calls[114]==4&&target[114]==2);
+ distributed_reset_player_policies();distributed_tell_player_policies(2);
+ assert(calls[113]==4&&calls[114]==4);
+ connection=0;feed=FALSE;assert(network_kill_feed_allowed()&&network_shield_look_allowed());
  connection=1;distributed_checkpoint_epoch=2;distributed_checkpoint_synchronized=TRUE;
- assert(!distributed_kind_known(112)&&!distributed_kind_known(113)&&distributed_kind_known(114));
- send(NONE,114,1,100,1,16);send(NONE,114,2,100,1,15);send(NONE,114,2,100,1,17);
- send(NONE,114,2,100,2,16);send(0,114,2,100,1,16);
- unreliable=1;send(NONE,114,2,100,1,16);unreliable=0;
- distributed_handling_batch=1;send(NONE,114,2,100,1,16);distributed_handling_batch=0;
- assert(network_kill_feed_allowed());
- send(NONE,114,2,100,1,16);assert(!network_kill_feed_allowed());
- p.header.type=114;p.header.count=1;p.header.checkpoint_epoch=2;p.header.game_time=101;p.value=2;
- network_distributed_handle_message(NONE,(word *)&p,sizeof(p));assert(!network_kill_feed_allowed());
- p.value=1;p.reserved=1;network_distributed_handle_message(NONE,(word *)&p,sizeof(p));assert(!network_kill_feed_allowed());
- p.reserved=0;network_distributed_handle_message(NONE,(word *)&p,sizeof(p));assert(network_kill_feed_allowed());
+ assert(!distributed_kind_known(112)&&distributed_kind_known(113)&&distributed_kind_known(114));
+ coop=TRUE;assert(network_shield_look_allowed());coop=FALSE;assert(!network_shield_look_allowed());
+ receive_policy(113,1);rejected_policy(113);rejected_policy(114);
+ receive_policy(114,0);assert(!network_kill_feed_allowed()&&network_shield_look_allowed());
+ receive_policy(113,0);receive_policy(113,2);receive_policy(114,2);
+ assert(!network_kill_feed_allowed()&&!network_shield_look_allowed());
+ receive_policy(114,1);assert(network_kill_feed_allowed()&&!network_shield_look_allowed());
+ receive_policy(113,1);receive_policy(114,0);
+ assert(network_shield_look_allowed()&&!network_kill_feed_allowed());
+ send(NONE,_distributed_message_checkpoint,3,101,0,12);
+ assert(distributed_checkpoint_epoch==3&&!distributed_checkpoint_synchronized);
+ receive_policy(113,0);receive_policy(114,1); /* races the snapshot */
+ assert(network_shield_look_allowed()&&!network_kill_feed_allowed());
+ send(NONE,_distributed_message_objects_synchronized,3,101,0,12);
+ receive_policy(113,0);receive_policy(114,1);
+ assert(!network_shield_look_allowed()&&network_kill_feed_allowed());
+ receive_policy(113,1);receive_policy(114,0);
+ assert(network_shield_look_allowed()&&!network_kill_feed_allowed());
+ distributed_reset_player_policies();assert(!network_shield_look_allowed()&&network_kill_feed_allowed());
+ distributed_tell_player_policies(1);assert(calls[113]==4&&calls[114]==4);
  return 0;
 }
 '''

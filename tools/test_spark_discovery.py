@@ -382,6 +382,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert camera["actor_record"] == 22
         assert camera["actor_setting"] in indexed("runtime_settings")
         assert camera["requires"] not in indexed("map_requirements")
+    shield = catalog["shield_look"]
+    assert (shield["game"], shield["display"], shield["default"]) == ("halo1", "display.shield_look", "classic")
+    assert (shield["enhanced"], shield["arms"]) == ("classic_with_sprinkles", "display.viewmodel_shield")
+    assert (shield["host"], shield["host_default"]) == ("network.allow_shield_look", False)
+    assert "113" in shield["wire"] and "LiveLink" in shield["reload"]
     hud = catalog["multiplayer_hud"]
     assert (hud["game"], hud["display"], hud["display_default"]) == ("halo1", "display.kill_feed", False)
     assert (hud["host"], hud["host_default"]) == ("network.kill_feed", True)
