@@ -129,7 +129,17 @@ Ark/maps_halo3_mcc, Ark/maps_halo3_xbox360, Ark/maps_halo3odst or
 Ark/assets_shadowrun/maps. Keep each set with its own shared files.
 Reach is reserved. ISO inspection is separate from gameplay.
 
-The editable choice is the game, with no native map serialization, CE
+For Halo 2 and Halo 3 the selector also accepts Left and Right or the
+arrows beside the title. Enter or A starts the choice. Auto uses the
+component's normal discovery. For a specific set pass --mode=<mode_mcc>
+or --mode=<mode_disc> to the verified component in its directory with
+HALO_PACK_MENUS set to that same ID. The disc choice reads extracted
+maps. Disc setup passes disc_setup (--setup) instead. Use Maps > Add
+maps from a file in the component to import a supported owned image.
+The choice lasts for this launcher session. Verify the selected set
+in the component log before treating the playtest as successful.
+
+The editable choices are game and file set, with no native map serialization, CE
 sidecar, runtime injection, CE authority or LiveLink writes. Restart for
 a different selection. The component owns profiles, sessions, protocols
 and map acceptance. Its debug.txt and rendered level identify the actual

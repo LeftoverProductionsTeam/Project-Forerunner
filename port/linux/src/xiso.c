@@ -134,6 +134,9 @@ struct xiso_list
 	int count;
 	int capacity;
 	int damaged;
+	/* ChupathingyCE ad17d35e59. A malformed table can link several
+	 * subtrees to the same records. Bound visits per directory. */
+	unsigned int visits;
 };
 
 static unsigned int read_u16(const unsigned char *bytes)
@@ -291,11 +294,12 @@ static void walk_tree(const unsigned char *table, unsigned int size, unsigned in
 
 	if (list->damaged)
 		return;
-	if (depth > MAXIMUM_TREE_DEPTH || position + ENTRY_HEADER_SIZE > size)
+	if (!list->visits || depth > MAXIMUM_TREE_DEPTH || position + ENTRY_HEADER_SIZE > size)
 	{
 		list->damaged = 1;
 		return;
 	}
+	--list->visits;
 	entry = table + position;
 	length = entry[13];
 	if (!length || position + ENTRY_HEADER_SIZE + length > size)
@@ -352,7 +356,10 @@ static int list_directory(struct xiso_image *image, unsigned int sector, unsigne
 	if (!table)
 		return 0;
 	if (size)
+	{
+		list->visits = size / 4 + 1;
 		walk_tree(table, size, 0, 0, prefix, list);
+	}
 	free(table);
 	if (list->damaged)
 		return 0;
@@ -567,7 +574,7 @@ lacks, into movies */
 static void list_missing_movies(struct xiso_image *image, const struct xiso_list *root, const char *destination,
 	struct xiso_list *movies)
 {
-	struct xiso_list all = { NULL, 0, 0, 0 };
+	struct xiso_list all = { 0 };
 	char folder[MAXIMUM_PATH];
 	int index, movie;
 
@@ -650,9 +657,9 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	char *error, int error_size)
 {
 	struct xiso_image image;
-	struct xiso_list root = { NULL, 0, 0, 0 };
-	struct xiso_list files = { NULL, 0, 0, 0 };
-	struct xiso_list movies = { NULL, 0, 0, 0 };
+	struct xiso_list root = { 0 };
+	struct xiso_list files = { 0 };
+	struct xiso_list movies = { 0 };
 	const struct xiso_entry *maps;
 	/* (port, this fork: the root's default.xbe, which has the loading
 	screen's picture) */

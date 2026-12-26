@@ -22,6 +22,10 @@ tracing or its secondary PBR evaluation. Classic bypasses both changes.
   by 81c28a6e44 the playable integration is the halo2/ source family,
   separate from the retired --ark duplicate. The optional package retains
   LICENSE.txt and THIRD-PARTY-NOTICES.txt. No title data is distributed.
+* The Win64 launcher selects the upstream Halo 2 and Halo 3 file sets
+  independently of MCC discovery. Disc setup delegates to the component.
+  The CE reader adopts the directory visit budget from ChupathingyCE
+  ad17d35e59 (GPL-3.0-or-later), bounding repeated directory tree walks.
 * The optional installer accepts the Windows x64 release ZIP with SHA-256
   06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc.
   Run tools/forerunner_playtest.py --install-ark with the local archive

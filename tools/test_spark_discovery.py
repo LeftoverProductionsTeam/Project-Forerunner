@@ -249,6 +249,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
         if "compatibility_components" in features:
             components = features["compatibility_components"]
             assert {c["mode"] for c in components} == {"halo2", "halo3", "halo3odst", "s"}
+            variants = {c["mode"]: (c["mode_mcc"], c["mode_disc"], c["disc_setup"])
+                        for c in components if "mode_disc" in c}
+            assert variants == {"halo2": ("halo2_mcc", "halo2_xbox", "--setup"),
+                                "halo3": ("halo3_mcc", "halo3_xbox360", "--setup")}
             for component in components:
                 assert not component["native_compile"] and not component["live_edit"]
                 assert component["support"] == "experimental_external"

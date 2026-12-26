@@ -372,6 +372,7 @@ static struct
 	int mode_count;
 #ifdef _WIN64
 	int ark_available;
+	int ark_pick[ARK_GAME_COUNT];
 #endif
 	int installed_modes;
 	/* the mode PLAY starts (the last one picked, else the default) */
@@ -1564,11 +1565,19 @@ static void build_rows(void)
 				int game;
 				for (game = 0; launcher.ark_available && game < ARK_GAME_COUNT; ++game)
 				{
+					int pick = launcher.ark_pick[game];
 					row = row_add(_action_play_ark, ark_games[game].title);
 					row->argument = game;
 					snprintf(row->tag, sizeof(row->tag), "ARK");
-					snprintf(row->value, sizeof(row->value), "%s", ark_games[game].formats);
-					snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
+					row->cycles = ark_games[game].disc != NULL;
+					snprintf(row->value, sizeof(row->value), "%s", !row->cycles ? ark_games[game].formats :
+						pick == 1 ? "MCC" : pick == 2 ? ark_games[game].console : pick == 3 ? "Disc setup" : "Auto");
+					if (pick == 3)
+						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
+					else if (row->cycles)
+						snprintf(row->help, sizeof(row->help), "Experimental. Switch between Auto, MCC, %s and Disc setup.", ark_games[game].console);
+					else
+						snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
 					row->value_color = COLOR_AMBER;
 				}
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
@@ -2291,7 +2300,9 @@ static void draw_prompts(void)
 		prompt_add(UI_BUTTON_B, "BACK", 1, _button_b);
 		return;
 	}
-	prompt_add(UI_BUTTON_A, row && row->action == _action_inspect_halo2 ? "INSPECT" : launcher.screen == _screen_play ? "PLAY" :
+	prompt_add(UI_BUTTON_A, row && row->action == _action_inspect_halo2 ? "INSPECT" :
+		row && row->action == _action_play_ark && !strcmp(row->value, "Disc setup") ? "SETUP" :
+		launcher.screen == _screen_play ? "PLAY" :
 		launcher.screen == _screen_logs && row && row->action == _action_send_logs ? "SEND" :
 		row && row->action == _action_open_path ? "OPEN" : row && row->cycles ? "CHANGE" : "SELECT",
 		row && row->action != _action_none, _button_a);
@@ -2941,6 +2952,8 @@ static int ark_odst_folder(const char *folder)
 
 static void play_ark(int index)
 {
+	const char *mode;
+	int pick;
 	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
 	const char *args[] = { exe, argument, NULL };
 	const char *base = SDL_GetBasePath();
@@ -2996,7 +3009,12 @@ static void play_ark(int index)
 		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
 		return;
 	}
-	snprintf(argument, sizeof(argument), "--mode=%s", ark_games[index].mode);
+	pick = launcher.ark_pick[index];
+	mode = pick == 1 ? ark_games[index].mcc : pick == 2 ? ark_games[index].disc : ark_games[index].mode;
+	if (pick == 3)
+		snprintf(argument, sizeof(argument), "--setup");
+	else
+		snprintf(argument, sizeof(argument), "--mode=%s", mode);
 	env = SDL_CreateEnvironment(true);
 	properties = SDL_CreateProperties();
 	if (!env || !properties)
@@ -3008,7 +3026,8 @@ static void play_ark(int index)
 			goto done;
 	}
 	if (!SDL_SetEnvironmentVariable(env, "HALO_UPDATE_AUTO", "false", true) ||
-		!SDL_SetEnvironmentVariable(env, "HALO_PACK_MENUS", ark_games[index].mode, true) ||
+		!SDL_SetEnvironmentVariable(env, "HALO_PACK_MENUS", mode, true) ||
+		(SDL_GetEnvironmentVariable(env, "HALO_FILES_SET") && !SDL_UnsetEnvironmentVariable(env, "HALO_FILES_SET")) ||
 		(SDL_GetEnvironmentVariable(env, "HALO_LAUNCHER_TEST") && !SDL_UnsetEnvironmentVariable(env, "HALO_LAUNCHER_TEST")) ||
 		!SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) ||
 		!SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env) ||
@@ -3025,7 +3044,7 @@ done:
 		return;
 	}
 	SDL_DestroyProcess(process);
-	platform_log("Select Game: started Ark %s for %s", ARK_REVISION, ark_games[index].mode);
+	platform_log("Select Game: started Ark %s with %s", ARK_REVISION, argument);
 	exit(EXIT_SUCCESS);
 }
 #endif
@@ -3212,6 +3231,15 @@ static void cycle(const struct row *row, int step)
 	const char *setting;
 	int index;
 
+#ifdef _WIN64
+	if (row->action == _action_play_ark && row->cycles)
+	{
+		int *pick = &launcher.ark_pick[row->argument];
+		*pick = (*pick + step + 4) % 4;
+		launcher.status[0] = 0;
+		return;
+	}
+#endif
 	if (row->action == _action_start_mode)
 	{
 		/* (always ask, then each mode installed) */
@@ -3518,7 +3546,7 @@ static void input(int button)
 		}
 		break;
 	case _button_a:
-		if (row && row->cycles)
+		if (row && row->cycles && row->action != _action_play_ark)
 			cycle(row, 1);
 		else
 			act(row);
@@ -3634,7 +3662,10 @@ static void point_at(float x, float y, int click)
 			launcher.selected = target->index;
 			launcher.status[0] = '\0';
 		}
-		if (click)
+		if (click && launcher.rows[target->index].action == _action_play_ark &&
+			launcher.rows[target->index].cycles && layout_x >= target->x1 - 151.0f)
+			input(layout_x < target->x1 - 73.0f ? _button_left : _button_right);
+		else if (click)
 			input(_button_a);
 		break;
 	case _target_section:

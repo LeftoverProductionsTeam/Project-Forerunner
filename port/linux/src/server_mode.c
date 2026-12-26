@@ -248,6 +248,12 @@ static void print_spark_capabilities(void)
 		server_json_string(&json, "title", ark_games[game].title);
 		server_json_string(&json, "mode", ark_games[game].mode);
 		server_json_string(&json, "formats", ark_games[game].formats);
+		if (ark_games[game].disc)
+		{
+			server_json_string(&json, "mode_mcc", ark_games[game].mcc);
+			server_json_string(&json, "mode_disc", ark_games[game].disc);
+			server_json_string(&json, "disc_setup", "--setup");
+		}
 		server_json_string(&json, "support", "experimental_external");
 		server_json_string(&json, "provider", "ChupathingyCE");
 		server_json_string(&json, "revision", ARK_REVISION);
@@ -705,10 +711,14 @@ static void answer_command_line(void)
 			char next[1024];
 			char const *id = argument[6] == '=' ? argument + 7 :
 				(posix_command_line_argument(index + 1, next, sizeof(next)) ? next : "");
-			if (!_stricmp(id, "halo2") || !_stricmp(id, "ark"))
+			for (int game = 0; game < ARK_GAME_COUNT; ++game)
 			{
-				fprintf(stderr, "Halo 2 gameplay is unavailable. Use --halo2-check-map <path> for inspection.\n");
-				exit(SERVER_EXIT_CONFIGURATION);
+				if (!_stricmp(id, "ark") || !_stricmp(id, ark_games[game].mode) ||
+					(ark_games[game].disc && (!_stricmp(id, ark_games[game].disc) || !_stricmp(id, ark_games[game].mcc))))
+				{
+					fprintf(stderr, "Mode %s requires the separate Ark component. Open Select Game with --setup.\n", id);
+					exit(SERVER_EXIT_CONFIGURATION);
+				}
 			}
 		}
 		if (!strcmp(argument, "--halo2-check-map"))
