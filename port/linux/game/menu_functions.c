@@ -5881,9 +5881,11 @@ static struct
 	(the client's slot it is in may come to hold another game) */
 	byte preview_key_id[8];
 	byte preview_xnaddr[12];
-	/* Server Setup's LISTING: PRIVATE (each new game starts with
-	network.host_public's choice: PUBLIC unless set otherwise) */
+	/* Keep the multiplayer game's choice when switching to a campaign
+	 * and back on the same server. Only co-op remembers it across games. */
 	boolean game_private;
+	boolean listing_cooperative;
+	boolean competitive_private;
 	/* Server Setup's PASSWORD (a public internet game's; empty: none), kept
 	while the game runs, never written down */
 	char game_password[PASSWORD_LENGTH + 1];
@@ -6084,6 +6086,26 @@ int ui_map_list_hosting_regional_extraction(void)
 }
 #endif
 
+/* Milenko, ChupathingyCE 354315aae8. Both PC setup screens share the
+ * listing choice here. A campaign can be selected after the server is
+ * created, or from a campaign-only chooser before a map is known. */
+static boolean host_starts_private(boolean cooperative)
+{
+	return !config_boolean(cooperative ? "network.coop_public" : "network.host_public");
+}
+
+static void host_listing_select(boolean cooperative, boolean new_game)
+{
+	if (!new_game && multiplayer.listing_cooperative == cooperative)
+		return;
+	if (new_game)
+		multiplayer.competitive_private = host_starts_private(FALSE);
+	else if (cooperative)
+		multiplayer.competitive_private = multiplayer.game_private;
+	multiplayer.listing_cooperative = cooperative;
+	multiplayer.game_private = cooperative ? host_starts_private(TRUE) : multiplayer.competitive_private;
+}
+
 static boolean multiplayer_host(struct widget_instance *widget, struct event_record *event, short controller,
 	boolean *widget_deleted, boolean local_only, boolean campaign_chooser)
 {
@@ -6108,9 +6130,7 @@ static boolean multiplayer_host(struct widget_instance *widget, struct event_rec
 	}
 #endif
 	p2p_set_hosting_allowed(!local_only && multiplayer.mode == _multiplayer_mode_host_internet);
-	/* (in the server browser, if PUBLIC: Server Setup's LISTING, which a
-	new game starts with as network.host_public says) */
-	multiplayer.game_private = !config_boolean("network.host_public");
+	host_listing_select(campaign_chooser, TRUE);
 	p2p_set_hosting_public(!local_only && multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private);
 	multiplayer.cooperative_maximum_players_set = FALSE;
 	if (local_only)
@@ -6927,22 +6947,29 @@ static short *server_settings_maximum_players_index(void)
 	return &multiplayer.cooperative_maximum_players_index;
 }
 
-/* Server Setup's LISTING, PRIVATE: the multiplayer game's (as
-network.host_public started it), or co-op's, saved in network.coop_public */
-static boolean server_settings_private(void)
+/* Only an explicit listing change writes the co-op preference. If the
+ * file cannot be written, keep the host's choice for this game. */
+static void host_private_set(boolean private_game)
 {
-	return hosting_cooperative() ? !config_boolean("network.coop_public") : multiplayer.game_private;
-}
-
-static void server_settings_private_set(boolean private_game)
-{
-	if (!hosting_cooperative())
-		multiplayer.game_private = private_game;
-	else if (private_game != server_settings_private() &&
+	if (private_game == multiplayer.game_private)
+		return;
+	multiplayer.game_private = private_game;
+	p2p_set_hosting_public(!private_game);
+	if (multiplayer.listing_cooperative && host_starts_private(TRUE) != private_game &&
 		!config_write("network.coop_public", private_game ? "false" : "true"))
 	{
 		platform_log("menus: could not write network.coop_public to config.toml");
 	}
+}
+
+static void server_settings_listing(struct widget_instance *list, boolean cooperative)
+{
+	struct widget_instance *spinner = named(list, "listing_spinner", 0);
+
+	host_listing_select(cooperative, FALSE);
+	if (spinner)
+		spinner->parameters.list.selected_index = multiplayer.game_private ? 1 : 0;
+	p2p_set_hosting_public(multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private);
 }
 
 static void setting_options_each(struct widget_instance *list, boolean save);
@@ -6978,11 +7005,9 @@ static boolean server_settings_initialize(struct widget_instance *list)
 		spinner->parameters.list.selected_index = *server_settings_maximum_players_index();
 	}
 #line 3722
-	/* (PUBLIC or PRIVATE: this game's; the screen is made again on coming
-	back from an option's screen) */
-	if ((spinner = named(list, "listing_spinner", 0)) != NULL)
-		spinner->parameters.list.selected_index = server_settings_private() ? 1 : 0;
-	p2p_set_hosting_public(multiplayer.mode == _multiplayer_mode_host_internet && !server_settings_private());
+	/* A pending MCC map still reports the previous map and variant. */
+	server_settings_listing(list, mcc_ui_network_map_pending(global_network_game_server_get()) ?
+		multiplayer.listing_cooperative : hosting_cooperative());
 	{
 		unsigned char public_key[SERVER_MASTER_PUBLIC_KEY_SIZE];
 		char key_id[2 * SERVER_MASTER_KEY_ID_SIZE + 1];
@@ -7007,8 +7032,9 @@ static void server_settings_update(struct widget_instance *list)
 	struct widget_instance *spinner = named(list, "max_players_spinner", 0);
 	struct widget_instance *row = named(list, "op_server_name", 0);
 	char text[TEXT_FIELD_LENGTH];
+	boolean pending = mcc_ui_network_map_pending(global_network_game_server_get());
 
-	text_set(named(list, "button_ok", 0), mcc_ui_network_map_pending(global_network_game_server_get()) ?
+	text_set(named(list, "button_ok", 0), pending ?
 		L"CHECKING MAP" : L"START GAME");
 
 	if (spinner)
@@ -7042,6 +7068,11 @@ static void server_settings_update(struct widget_instance *list)
 			forerunner_map_mode == _ui_map_mode_regional_extraction;
 		boolean survival = forerunner_map_mode == _ui_map_mode_survival;
 		short row;
+
+		/* Never save the previous mode's spinner as an explicit co-op
+		 * choice when a deferred map is accepted or rejected. */
+		if (!pending && cooperative != multiplayer.listing_cooperative)
+			server_settings_listing(list, cooperative);
 
 		for (row = 0; row < NUMBEROF(server_settings_gametype_rows); row++)
 		{
@@ -7090,8 +7121,7 @@ static void server_settings_update(struct widget_instance *list)
 		boolean public = spinner->parameters.list.selected_index == 0;
 		struct widget_instance *help = list->parameters.list.extended_description;
 
-		server_settings_private_set(!public);
-		p2p_set_hosting_public(public);
+		host_private_set(!public);
 		/* (PUBLIC: through the brokers, and the master servers too with a
 		publisher key) */
 		if (help && list->focused_child == named(list, "op_listing", 0))
@@ -7114,7 +7144,7 @@ static void server_settings_update(struct widget_instance *list)
 	visible_set(row, FALSE);
 #else
 	visible_set(row, named(list, "op_listing", 0) && named(list, "op_listing", 0)->visible &&
-		!server_settings_private());
+		!multiplayer.game_private);
 #endif
 	if (row && !row->visible && text_field_editing(row))
 		text_field_end(FALSE);
@@ -7212,7 +7242,9 @@ static boolean server_start(void)
 	network_game_server_port_set_settings(multiplayer.game_name,
 		maximum_players[PIN(*server_settings_maximum_players_index(), 0, NUMBEROF(maximum_players) - 1)]);
 	/* (its listing's password: a PUBLIC internet game's, else none) */
-	p2p_set_hosting_password(multiplayer.mode == _multiplayer_mode_host_internet && !server_settings_private() ?
+	host_listing_select(hosting_cooperative(), FALSE);
+	p2p_set_hosting_public(multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private);
+	p2p_set_hosting_password(multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private ?
 		multiplayer.game_password : NULL);
 	/* the gametype as Server Setup's options left it (co-op keeps its own,
 	and its FRIENDLY FIRE) */
@@ -12965,6 +12997,12 @@ static void host_cooperative_rules(void)
 	network_game_server_port_set_cooperative_ally_friendly_fire(config_boolean("network.coop_ally_friendly_fire") != 0);
 }
 
+/* whether the game is listed (an internet game's choice) */
+static boolean host_listing_shown(void)
+{
+	return !network_game_is_splitscreen_local() && config_boolean("network.online") && config_boolean("network.public_lobby");
+}
+
 #ifdef HALO_GAME_BROWSER
 /* whether the Xbox's Select Map (the Chupathingy menus') lists the
 campaign's levels after the maps: when this machine hosts over the network
@@ -12982,6 +13020,7 @@ boolean pc_menus_host_cooperative_choose(struct widget_instance *widget, char co
 	boolean *widget_deleted)
 {
 	short difficulty = (short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1);
+	boolean was_cooperative = hosting_cooperative();
 
 	/* (no co-op while a machine that does not play it, the original Xbox,
 	is in the game: Delta's platform policy) */
@@ -12992,6 +13031,13 @@ boolean pc_menus_host_cooperative_choose(struct widget_instance *widget, char co
 	}
 	if (!ui_widget_port_cooperative_level_choose(map_name, difficulty))
 		return campaign_fail();
+	/* Withdraw the old public listing as soon as a campaign replaces a
+	 * multiplayer game. A second campaign level keeps the same choice. */
+	if (!was_cooperative)
+	{
+		host_listing_select(TRUE, host_setup.server != global_network_game_server_get());
+		p2p_set_hosting_public(host_listing_shown() && !multiplayer.game_private);
+	}
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	return ui_widget_port_open(widget, HOST_SETUP_SCREEN, widget_deleted);
 }
@@ -13032,12 +13078,6 @@ static void host_setup_read(void)
 	host_setup.kill_feed = config_boolean("network.kill_feed") != 0;
 	host_setup.item_respawn = (short)PIN(config_integer("network.item_respawn"), 0, 600);
 	host_setup.port = PIN(config_integer("network.tunnel_port"), 0, 65535);
-}
-
-/* whether the game is listed (an internet game's choice) */
-static boolean host_listing_shown(void)
-{
-	return config_boolean("network.online") && config_boolean("network.public_lobby");
 }
 
 /* whether a row is one of the host's rules (HOST RULES' nested list) */
@@ -13255,8 +13295,9 @@ static boolean host_setup_change(short row, short direction)
 		return TRUE;
 	}
 	case _host_row_public:
-		multiplayer.game_private = !multiplayer.game_private;
-		p2p_set_hosting_public(!multiplayer.game_private);
+		if (!host_listing_shown())
+			return FALSE;
+		host_private_set(!multiplayer.game_private);
 		return TRUE;
 	case _host_row_port:
 		for (index = 0; index < NUMBEROF(host_ports) - 1 && host_ports[index] < host_setup.port; index++)
@@ -13348,7 +13389,8 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 	network_game_server_port_set_settings(multiplayer.game_name,
 		maximum_players[PIN(*server_settings_maximum_players_index(), 0, NUMBEROF(maximum_players) - 1)]);
 	/* (co-op's rules: the settings' own, as Server Setup starts them) */
-	if (hosting_cooperative())
+	host_listing_select(hosting_cooperative(), FALSE);
+	if (multiplayer.listing_cooperative)
 		host_cooperative_rules();
 	p2p_set_hosting_public(host_listing_shown() && !multiplayer.game_private);
 	p2p_set_hosting_password(host_listing_shown() && !multiplayer.game_private ? multiplayer.game_password : NULL);
@@ -13409,8 +13451,8 @@ static void host_setup_defaults(void)
 		(short)PIN(atoi(text), 0, 600) : 0;
 	host_setup.port = config_default("network.tunnel_port", text, sizeof(text)) ? atol(text) : 0;
 	multiplayer.maximum_players_index = HOST_DEFAULT_MAXIMUM_PLAYERS_INDEX;
-	multiplayer.game_private = !config_boolean("network.host_public");
-	p2p_set_hosting_public(!multiplayer.game_private);
+	multiplayer.game_private = host_starts_private(hosting_cooperative());
+	p2p_set_hosting_public(host_listing_shown() && !multiplayer.game_private);
 }
 
 /* ---- the game type editor's rows */
@@ -13863,7 +13905,10 @@ static boolean host_initialize(struct widget_instance *list)
 	host_setup.rules_open = FALSE;
 	if (page == _host_page_setup)
 	{
-		if (server != host_setup.server || !server)
+		boolean new_game = server != host_setup.server || !server;
+		host_listing_select(hosting_cooperative(), new_game);
+		p2p_set_hosting_public(server && host_listing_shown() && !multiplayer.game_private);
+		if (new_game)
 		{
 			host_setup.server = server;
 			multiplayer.cooperative_maximum_players_set = FALSE;
@@ -13871,7 +13916,6 @@ static boolean host_initialize(struct widget_instance *list)
 			/* (the network looked at now: the reachability the help shows
 			is known before the game starts) */
 			p2p_check_network();
-			multiplayer.game_private = !config_boolean("network.host_public");
 			multiplayer.game_password[0] = 0;
 			if (!multiplayer.game_name[0] && player_ui_get_active_player_profile_index(0) != NONE)
 			{

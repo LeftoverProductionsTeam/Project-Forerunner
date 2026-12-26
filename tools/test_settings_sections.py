@@ -348,7 +348,7 @@ enum { MAXIMUM_LOCAL_PLAYERS = 4, _ui_map_mode_unspecified, _multiplayer_mode_ho
        MAP_STEP_DIFFICULTIES, SOUND_BACK };
 struct widget_instance { const char *name; };
 struct event_record { int unused; };
-static struct { int mode, game_private, cooperative_maximum_players_set; } multiplayer;
+static struct { int mode, game_private, listing_cooperative, competitive_private, cooperative_maximum_players_set; } multiplayer;
 static struct { int kind, step, level; } map_list;
 static int forerunner_operation_chooser, forerunner_infection_chooser, forerunner_map_mode;
 static int installed, checks, prejoined, local, cancel, back, can_host;
@@ -375,7 +375,8 @@ static const char *previous;
 #define mcc_browser_focus(...) ((void)0)
 #define map_step_open(w,s,l) (map_list.step = (s))
 static struct { int step; } mcc_host_list;
-""" + "\n".join(function(source, name) for name in ("multiplayer_host", "map_picker_exit", "map_list_back")) + r"""
+""" + "\n".join(function(source, name) for name in ("host_starts_private", "host_listing_select",
+                                                  "multiplayer_host", "map_picker_exit", "map_list_back")) + r"""
 int main(void) {
     struct widget_instance w = {"map"};
     boolean deleted = 0;
