@@ -9388,7 +9388,18 @@ void network_distributed_handle_message(
 	int narrow_size;
 	byte type;
 
-	if (size < sizeof(struct distributed_message_header) || !game_in_progress())
+	if (size < sizeof(struct distributed_message_header))
+		return;
+	/* Like OpenCE's lobby dispatch, take the host's reliable ballot before
+	 * the gameplay clock and checkpoint gates. The client has checked the
+	 * sender and widened any legacy header. No gameplay data is admitted. */
+	type = ((byte const *)message)[2];
+	if (machine_index == NONE && type == _distributed_message_map_vote)
+	{
+		network_map_vote_handle_message(NONE, message, size, !network_connection_last_read_was_unreliable());
+		return;
+	}
+	if (!game_in_progress())
 		return;
 	layout = distributed_wire_layout();
 	if (!layout->header_extra)
@@ -9399,7 +9410,6 @@ void network_distributed_handle_message(
 	if (size > sizeof(narrow))
 		return;
 	has_epoch = layout->epoch_kind != 0;
-	type = ((byte const *)message)[2];
 	/* (in a batch, a message of another epoch is left out: a host keeps a
 	client's ready of any) */
 	narrow_size = network_rules_header_strip((uint8_t const *)message, size, (uint8_t *)narrow, layout->header_extra,

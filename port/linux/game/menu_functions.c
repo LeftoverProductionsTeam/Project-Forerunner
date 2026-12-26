@@ -7821,11 +7821,19 @@ static struct
 /* whether the game this machine joined last is a dedicated server's: its
 advertisement's flag, or its listing's (the lobby's line, lobby_update) */
 static boolean lobby_joined_dedicated;
+static void map_vote_screen_reset(void);
+
+boolean pc_menu_dedicated_guest(void)
+{
+	return lobby_joined_dedicated && global_network_game_client_get() && !global_network_game_server_get();
+}
 
 static void lobby_dedicated_set(struct advertised_game *game, boolean listed)
 {
 	void *client = global_network_game_client_get();
 
+	/* A different server can start with exactly the same round number. */
+	map_vote_screen_reset();
 	lobby_joined_dedicated = listed ||
 		(game && client && network_game_client_advertised_game_dedicated(client, game));
 }
@@ -11107,7 +11115,13 @@ static struct
 	unsigned long winner_at;
 	short winner_round;
 	struct network_map_vote_status status;
-} map_vote_screen = { -1, -1 };
+} map_vote_screen = { -1, -1, 0, -1 };
+
+static void map_vote_screen_reset(void)
+{
+	map_vote_screen.opened_round = map_vote_screen.closed_round = map_vote_screen.winner_round = NONE;
+	map_vote_screen.winner_at = 0;
+}
 
 /* (the lobby's update) a vote begun since: its screen opened */
 static void map_vote_lobby_check(void)
@@ -11116,6 +11130,9 @@ static void map_vote_lobby_check(void)
 
 	if (network_map_vote_status_get(&status) && status.winner == NONE && status.round != map_vote_screen.opened_round)
 	{
+		if (*config_string("debug.network_test"))
+			platform_log("network test: map vote round %d, %d choices, first %s",
+				status.round, status.count, status.map_names[0]);
 		map_vote_screen.opened_round = status.round;
 		ui_widget_port_post_button(0, BUTTON_X);
 	}

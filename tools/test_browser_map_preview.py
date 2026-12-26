@@ -376,3 +376,85 @@ int main(void) {
     return 0;
 }
 """)
+
+
+def test_dedicated_guest_returns_to_vote_capable_lobby(tmp_path):
+    tags = read("port/linux/game/menu_tags.c")
+    menus = read("port/linux/game/menu_functions.c")
+    reset = read("source/networking/network_game_manager.c")
+    dispatch = function(read("port/linux/game/network_distributed.c"), "network_distributed_handle_message")
+    gates = dispatch[dispatch.index("if (size <"):dispatch.index("layout = distributed_wire_layout();")]
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+typedef unsigned short word;
+#define HOST_LOBBY "ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen"
+#define PC_LOBBY "pc\\main_menu\\multiplayer_type_select\\lobby\\lobby_screen"
+#define HALO_GAME_BROWSER
+#define NUMBEROF(x) (sizeof(x)/sizeof(x[0]))
+enum { NONE=-1 };
+static struct {int loaded, chupathingy;} menu_tags;
+static int client, host, lobby_joined_dedicated, lobby_tag;
+#define global_network_game_server_get() host
+#define global_network_game_client_get() client
+#define tag_loaded(t,n) lobby_tag
+struct network_game {struct {int game_objects_loaded;} local_data;};
+static int scene,stopped;
+#define match_assert(...)
+#define main_load_ui_scenario(x) (scene=1)
+#define csmemset memset
+#define game_connection_set(x) ((void)0)
+#define halo_server_mode() host
+#define game_time_menu_scene() scene
+#define game_time_end() (++stopped)
+struct distributed_message_header {word fields[6];};
+static int reliable, votes, simulation, playing;
+typedef unsigned char byte;
+enum { _distributed_message_map_vote=94 };
+#define network_connection_last_read_was_unreliable() (!reliable)
+#define network_map_vote_handle_message(i,m,n,ok) (votes+=(ok))
+#define game_in_progress() playing
+""" + function(menus,"pc_menu_dedicated_guest") + function(tags,"pc_menus_screen")
+          + function(reset,"network_game_reset_for_next_round") + """
+static void receive(long machine_index,word *message,word size) {
+    byte type;
+""" + gates + r"""
+    ++simulation;
+}
+int main(void) {
+    struct network_game game={{1}};
+    word message[6]={0,94};
+    client=1; menu_tags.loaded=1; menu_tags.chupathingy=1;
+    assert(!strcmp(pc_menus_screen(HOST_LOBBY),HOST_LOBBY));
+    lobby_joined_dedicated=1;
+    assert(!strcmp(pc_menus_screen(HOST_LOBBY),PC_LOBBY));
+    lobby_tag=NONE;
+    assert(!strcmp(pc_menus_screen(HOST_LOBBY),HOST_LOBBY));
+    lobby_tag=0;
+    network_game_reset_for_next_round(&game,1);
+    assert(scene && !stopped);
+    host=1;
+    assert(!strcmp(pc_menus_screen(HOST_LOBBY),HOST_LOBBY));
+    network_game_reset_for_next_round(&game,0);
+    assert(stopped==1);
+    host=0;scene=0;menu_tags.loaded=0;
+    assert(!strcmp(pc_menus_screen(HOST_LOBBY),HOST_LOBBY));
+    network_game_reset_for_next_round(&game,0);
+    assert(stopped==2);
+    receive(NONE,message,12);
+    reliable=1;
+    receive(1,message,12);
+    receive(NONE,message,11);
+    assert(!votes && !simulation);
+    receive(NONE,message,12);
+    assert(votes==1 && !simulation);
+    message[1]=1;
+    receive(NONE,message,12);
+    assert(votes==1 && !simulation);
+    playing=1;
+    receive(NONE,message,12);
+    assert(simulation==1);
+    return 0;
+}
+""")

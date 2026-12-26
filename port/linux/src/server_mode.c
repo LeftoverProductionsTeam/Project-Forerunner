@@ -580,6 +580,19 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "limits", "Host position every six ticks, expires after 18 ticks. Friendly indicators only for rendered neighbors. No foreign physics or hit authority.");
 	server_json_object_end(&json);
 #endif
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_BROWSER)
+	server_json_object_begin(&json, "multiplayer_map_preview");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "sidecar", "<map-basename>.bmp beside the local CE, HaloMD or Halo PC map");
+	server_json_string(&json, "format", "Windows BMP, uncompressed BGR24 or BGRX32. Center crop to 140:114. No map rebuild.");
+	server_json_integer(&json, "max_dimension", 8192);
+	server_json_integer(&json, "max_bytes", 67108864);
+	server_json_boolean(&json, "live_edit", FALSE);
+	server_json_string(&json, "readback", "Restart after changing local art. Check Online Games, PC lobby and the selected voting row. Missing art may fall back to a cached preview or placeholder.");
+	server_json_string(&json, "authority", "Artwork is local. The dedicated host controls server.rotation and server.map_vote (default off), 2-8 choices (4), 5-120 seconds (20).");
+	server_json_string(&json, "wire", "Native 45 vote status. Qualified map names must fit 31 printable ASCII bytes or the host sends the legacy leaf. No image transfer.");
+	server_json_object_end(&json);
+#endif
 	server_json_object_begin(&json, "custom_mode");
 	server_json_string(&json, "requires", "mode.identity.v1");
 	server_json_string(&json, "mode", "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$");

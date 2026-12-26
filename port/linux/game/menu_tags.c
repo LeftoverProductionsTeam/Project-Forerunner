@@ -82,6 +82,9 @@ boolean network_game_is_active(void);
 /* whether the pause menu has CHANGE TEAMS (team_change.c) */
 boolean team_change_pause_offered(void);
 boolean pc_menu_forge_offered(void);
+#ifdef HALO_GAME_BROWSER
+boolean pc_menu_dedicated_guest(void);
+#endif
 boolean pc_menu_forge_guest_offered(void);
 boolean pc_menu_forge_guest_placements_offered(void);
 boolean pc_menu_forge_physics_offered(void);
@@ -3440,7 +3443,7 @@ short pc_menu_string_index(
 
 /* the screen the engine opens by name after a network game (the Xbox's),
 or ours where the PC version's menus are up: the host's map select, the
-lobby (the Chupathingy menus keep the Xbox's) */
+lobby. Dedicated guests need the same vote-capable lobby they joined from. */
 char const *pc_menus_screen(
 	char const *name)
 {
@@ -3457,8 +3460,17 @@ char const *pc_menus_screen(
 	};
 	short index;
 
-	if (!menu_tags.loaded || menu_tags.chupathingy)
+	if (!menu_tags.loaded)
 		return name;
+	if (menu_tags.chupathingy)
+	{
+#ifdef HALO_GAME_BROWSER
+		if (!strcmp(name, HOST_LOBBY) && pc_menu_dedicated_guest() &&
+			tag_loaded(UI_WIDGET_DEFINITION_TAG, screens[1].menu_name) != NONE)
+			return screens[1].menu_name;
+#endif
+		return name;
+	}
 	for (index = 0; index < NUMBEROF(screens); index++)
 	{
 		if (!strcmp(name, screens[index].game_name))

@@ -356,15 +356,22 @@ more yes than no; a vote the no votes have made lost ends at once. A vote to end
 server, not in a game's first minute, and ends it as `sv_end_game` does,
 its scores and postgame shown (`game_ended`'s reason `vote`).
 
-`server.map_vote` (off by default) lets the players choose the next game:
-as the lobby opens after a game with players in it, the server offers
-`server.map_vote_choices` (4) entries of the rotation picked at random (not
-the one just played, nor one twice), every player's lobby opens its vote
-screen, and after `server.map_vote_seconds` (20), or once every machine has
-voted, the entry with the most votes is played next (a tie, or no vote, at
-random among them); the rotation goes on after it. `sv_map` (an entry
-interposed) and a changed rotation set the vote aside. `map_vote_started`
-and `map_vote_ended` events say each.
+Enable `server.map_vote` to let players choose the next game after a
+populated match. The setting defaults to off. The server needs at least two
+distinct playable rotation entries. With three or more it omits the last
+game. `server.map_vote_choices` selects 2 to 8 rows (default 4), chosen at
+random without duplicates. The vote ends after `server.map_vote_seconds`
+(5 to 120, default 20) or when every machine has voted. The server breaks
+ties at random and continues the rotation after the winner. Changing the
+rotation or using `sv_map` cancels the vote. See `map_vote_started` and
+`map_vote_ended` in the server event log.
+
+On Windows the default and Gearbox menus open the ballot for dedicated
+guests. Use up or down to preview, A to vote and X to reopen an active
+ballot. The original Xbox menu has no PC voting screen. A CE preview can
+come from a local BMP with the same base name beside the map. An image
+does not verify that the map is installed or compatible. The server sends
+the selected map identity and each client supplies its own artwork.
 
 A player away from the controls (no button pressed or let go, no stick or
 trigger held, the view not turned) for `server.afk_kick_minutes` (5; 0:

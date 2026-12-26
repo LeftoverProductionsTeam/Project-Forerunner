@@ -660,7 +660,10 @@ void network_game_reset_for_next_round(
 		csmemset(&game->local_data, 0, sizeof(game->local_data));
 	}
 
-	game_time_end();
+	/* OpenCE 95ee4b8fcc, chestahh. main_load_ui_scenario has already
+	 * started the local menu scene. Stop only a gameplay or server clock. */
+	if (halo_server_mode() || !game_time_menu_scene())
+		game_time_end();
 	return;
 }
 
