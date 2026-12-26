@@ -154,6 +154,7 @@ static const struct settings_row settings_rows[] =
 	{ _in_audio, "RESAMPLER", "audio.resampler", _kind_words, NULL, NULL, 0, 0 },
 
 #ifdef _WIN64
+	{ _in_network, "ONLINE GAMES VIEW", "display.online_games_view", _kind_words, NULL, NULL, 0, 0 },
 	{ _in_network, "PUBLIC DIRECT IP", "network.direct_ip_host", _kind_toggle, NULL, NULL, 0, 0 },
 #endif
 	{ _in_network, "UPNP PORT FORWARDING", "network.allow_upnp", _kind_toggle, NULL, NULL, 0, 0 },

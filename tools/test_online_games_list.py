@@ -183,3 +183,75 @@ int main(void) {
     return 0;
 }
 """)
+
+
+def test_windows_server_pins(tmp_path):
+    """Exercise real Win64 save replacement and the menu's filter and fold logic."""
+    import shutil
+    import subprocess
+    import sys
+    import pytest
+    if sys.platform != "win32" or not shutil.which("clang"):
+        pytest.skip("Windows clang required")
+    platform = (ROOT / "port/linux/src/posix_browser.c").read_text(encoding="utf-8")
+    code = r"""
+#include <windows.h>
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <errno.h>
+#define P2P_KEY_HASH_SIZE 16
+#define BROWSER_INVITE_LENGTH 64
+#define BROWSER_MAXIMUM_GAMES 2
+typedef unsigned char boolean;
+enum { _view_public, _view_chupathingy, _view_opence, _view_pinned,
+       BROWSER_HOSTING_OFFICIAL, BROWSER_PROTOCOL_DELTA };
+struct browser_game {int players, opence_server, hosting, protocol, pinned;};
+struct {int view;} browser_screen;
+int view_folds(void) {return 1;}
+const char *platform_save_root(void) {return ".";}
+"""
+    for name in ("wide_path", "posix_browser_replace_key"):
+        start = platform.index("int " + name + "(")
+        code += platform[start:platform.index("\n}", start)+2] + "\n"
+    start = BROWSER_C.index("enum { PIN_WIDTH")
+    code += BROWSER_C[start:BROWSER_C.index("\n#endif", start)]
+    for name in ("view_has", "folded_game"):
+        start = SCREEN.index("static boolean " + name + "(")
+        code += "\n" + SCREEN[start:SCREEN.index("\n}", start)+2]
+    code += r"""
+int main(void) {
+    char host[65], second[65], third[65], buffer[96];
+    FILE *file;
+    struct browser_game row = {0, 1, 0, 0, 0};
+    memset(host,'A',32); memset(host+32,'b',32); host[64]=0;
+    memset(second,'c',64); second[64]=0;
+    memset(third,'d',64); third[64]=0;
+    browser_pins_load();
+    assert(browser_pin_state(host)==0 && browser_pin_toggle(host)==1);
+    file=fopen("game_list_pins.dat","rb"); assert(file);
+    assert(fread(buffer,1,sizeof(buffer),file)==32); fclose(file);
+    memset(host,'a',32); memset(host+32,'9',32);
+    assert(!memcmp(buffer,host,32));
+    memset(&pins,0,sizeof(pins)); browser_pins_load();
+    row.pinned=browser_pin_state(host);
+    browser_screen.view=_view_pinned;
+    assert(row.pinned==1 && view_has(&row) && !folded_game(&row));
+    assert(browser_pin_toggle("bad")==-1);
+    assert(browser_pin_toggle(second)==1 && browser_pin_toggle(third)==-2);
+    assert(browser_pin_toggle(host)==0 && browser_pin_state(second)==1);
+    row.pinned=browser_pin_state(host);
+    assert(!view_has(&row) && folded_game(&row));
+    assert(browser_pin_toggle(second)==0);
+    browser_pins_load(); assert(pins.count==0);
+    file=fopen("game_list_pins.dat","wb"); assert(file);
+    fputs("truncated",file); fclose(file);
+    assert(browser_pin_toggle(second)==-1);
+    return 0;
+}
+"""
+    source, exe = tmp_path / "pins.c", tmp_path / "pins.exe"
+    source.write_text(code, encoding="utf-8")
+    subprocess.run(["clang", "-std=c11", str(source), "-o", str(exe)], check=True, timeout=20)
+    subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
+    assert (tmp_path / "game_list_pins.dat").read_bytes() == b"truncated"

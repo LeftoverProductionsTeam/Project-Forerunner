@@ -1,5 +1,12 @@
 # Spark–Forerunner integration contract status
 
+### CE browser preference on Win64
+
+The pending client build adds `pinned` to the runtime_settings choices
+for display.online_games_view. Default remains public. Read the running
+binary's choices before offering it. This is a local startup preference.
+No map field, LiveLink command, host authority or protocol change is needed.
+
 ### Installed Windows companion readback
 
 The existing tools/forerunner_playtest.py --check-installed JSON adds

@@ -1,5 +1,11 @@
 # Forerunner engineering checkpoint
 
+### Pending Windows batch
+
+Check Online Games pins by mouse, keyboard and controller against live
+list refreshes. Verify startup view persistence and Spark catalog choices
+on the next grouped build. Current installed binaries predate this change.
+
 ### Windows verification cadence
 
 Group related runtime changes before building. Use focused tests and

@@ -1,5 +1,13 @@
 # Forerunner test evidence
 
+## Win64 browser pins in source
+
+Four focused Online Games tests passed. The native Windows helper test
+covered invitation rotation, disk reload, filtering, empty listings,
+capacity, removal and preservation of a truncated file. The capacity
+fixture uses two slots. No game connection or full runtime link was
+performed for this change.
+
 ## Windows build and gameplay measurements for edd7a52e7a
 
 The 24 hours ending at this build in the local Ninja log contained six

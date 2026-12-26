@@ -849,7 +849,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.scoreboard_icons` | `true` | `HALO_SCOREBOARD_ICONS` | The scoreboard's icons: platform logos and the Delta mark of verified players (SCOREBOARD ICONS in Settings and the Guide). `false`: just names and scores. |
 | `display.scoreboard_platforms` | `"auto"` | `HALO_SCOREBOARD_PLATFORMS` | A small logo of each player's platform (Windows, macOS, Linux, Android, Steam Deck, Xbox and so on) before their name on a network game's scoreboard, for players whose client sends it over Delta Peer; other players (OpenCE, retail) get no logo. `"auto"`: shown with the Chupathingy menus only, since the Xbox and Gearbox menus stay close to the originals. `"on"`: with any menus. `"off"`: never. |
 | `display.delta_profile` | `true` | `HALO_DELTA_PROFILE` | Delta Profile in the game: the DELTA row of Profiles (the Chupathingy menus) and button of Select Profile (the Gearbox menus), the "Delta:" line on a Halo profile, and Online Games' Start. `false` hides them all, and Start opens the profile's web page as before, or Link Profile while this copy is not linked. Refer to `docs/delta.md`, Delta Profile in the game. |
-| `display.online_games_view` | `"public"` | `HALO_ONLINE_GAMES_VIEW` | The view Online Games opens on in a session (LB and RB switch, and the last one stays): `"all"`, `"public"` (CHUPATHINGY + PUBLIC: every game but OpenCE's dedicated servers), `"chupathingy"` (our servers and Delta hosts) or `"opence"` (OpenCE's dedicated servers). |
+| `display.online_games_view` | `"public"` | `HALO_ONLINE_GAMES_VIEW` | The view Online Games opens on in a session (LB and RB switch, and the last one stays): `"all"`, `"public"` (CHUPATHINGY + PUBLIC: every game but OpenCE's dedicated servers), `"chupathingy"` (our servers and Delta hosts) or `"opence"` (OpenCE's dedicated servers). Win64 also accepts `"pinned"` for saved online hosts. |
 | `display.opence_empty_servers` | `"folded"` | `HALO_OPENCE_EMPTY_SERVERS` | The empty OpenCE dedicated servers in Online Games' ALL and OPENCE views: `"folded"` puts them in one EMPTY SERVERS row at the end (A opens and closes it; closed each session), `"shown"` lists each one at the end. |
 | `display.profile_names` | `true` | `HALO_PROFILE_NAMES` | On the scoreboard, the postgame report and the lobby, players who share their Delta profile (`network.share_profile`) show by the profile's name, in games on Delta. `false`: every player by their game name. OpenCE players, and what OpenCE players see, are unchanged. |
 | `display.verified_mark` | `true` | `HALO_VERIFIED_MARK` | In games on Delta, the scoreboard shows a small Delta mark (an outline triangle) beside players whose Delta profile is proven, in the platform logos' column, and an @, a Delta or a triangle at the front of anyone else's game name is left out. `false`: no mark. OpenCE players see plain names either way. |
@@ -2380,7 +2380,16 @@ views of the list, each sorted with the most players first (the chosen
 order breaks ties): ALL; CHUPATHINGY + PUBLIC, the default, which leaves
 out OpenCE's dedicated servers; CHUPATHINGY (our servers and Delta hosts);
 and OPENCE (OpenCE's dedicated servers). The view shown stays for the
-session, and `display.online_games_view` picks the first. In ALL and
+session, and `display.online_games_view` picks the first.
+
+On Win64 choose ONLINE GAMES VIEW in Network settings to start on PINNED.
+In ALL, click + beside a host, press P or click the right stick. A star
+marks a pin. Repeat to remove it. Pins sort first within each view and
+respect the co-op filter. Only online hosts with a full invite can appear
+in PINNED. A fresh invite works with the same host key. A server that
+changes its key on restart needs a new pin.
+
+In ALL and
 OPENCE, the empty OpenCE dedicated servers fold into one EMPTY SERVERS row
 at the end, which A opens and closes (`display.opence_empty_servers`). The
 filter (Back) works in every view. Once this copy is linked to a profile

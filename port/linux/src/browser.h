@@ -142,6 +142,10 @@ struct browser_game
 	the host's proof on joining; has_badge_key 0 from a list without it */
 	unsigned char has_badge_key;
 	unsigned char badge_key[32];
+#ifdef _WIN64
+	/* Local menu state only. Never sent or taken as proof of identity. */
+	signed char pinned;
+#endif
 };
 
 /* a listed game's badge as players read it ("Official server"; NULL for none) */
@@ -273,6 +277,11 @@ list lacks (direct): an OpenCE (legacy) game while the list answers, and
 any host's while it is down, so a list outage costs no game the brokers
 carry. */
 int browser_get_games(struct browser_game *games, int maximum_count);
+#ifdef _WIN64
+void browser_pins_load(void);
+int browser_pin_toggle(const char *invite);
+int browser_pin_state(const char *invite);
+#endif
 /* whether this build can join a game by its network version: 0 if it can
 (or may try), -1 if the game runs an older version, 1 a newer one */
 int browser_game_version_state(const struct browser_game *game);

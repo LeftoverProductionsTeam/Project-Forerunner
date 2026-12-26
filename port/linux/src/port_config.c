@@ -690,7 +690,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"The list Online Games opens on (LB and RB switch): \"all\",\n"
 		"\"public\" (Chupathingy and players' public games, no OpenCE\n"
 		"dedicated servers), \"chupathingy\" or \"opence\" (OpenCE's\n"
-		"dedicated servers)." },
+		"dedicated servers)."
+#ifdef _WIN64
+		" Use \"pinned\" for your saved online hosts."
+#endif
+	},
 	{ "display.opence_empty_servers", _config_string, "\"folded\"", "HALO_OPENCE_EMPTY_SERVERS", _environment_value,
 		_platform_all,
 		"Empty OpenCE dedicated servers in Online Games' ALL and OPENCE lists:\n"
@@ -6243,7 +6247,11 @@ static const struct
 	{ "display.follow_camera", { "long_waits", "always", "off", NULL }, "\"off\"" },
 	{ "display.match_timer", { "off", "remaining", "elapsed", NULL }, "\"off\"" },
 	{ "display.match_timer_position", { "top", "bottom_right", NULL }, "\"top\"" },
-	{ "display.online_games_view", { "all", "public", "chupathingy", "opence", NULL }, "\"public\"" },
+	{ "display.online_games_view", { "all", "public", "chupathingy", "opence",
+#ifdef _WIN64
+		"pinned",
+#endif
+		NULL }, "\"public\"" },
 	{ "display.opence_empty_servers", { "folded", "shown", NULL }, "\"folded\"" },
 	{ "display.texture_decode", { "auto", "gpu", "cpu", NULL }, "\"auto\"" },
 	{ "input.touch_controls", { "on", "auto", "off", NULL }, "\"on\"" },

@@ -56,6 +56,7 @@ with it under the lock.
 #include "identity_key.h"
 #endif
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -5100,6 +5101,100 @@ int browser_game_version_state(const struct browser_game *game)
 		return 0;
 	return browser_version_state(game->version);
 }
+
+#ifdef _WIN64
+/* UI thread only. Store just the public host prefix, never the second
+ * half of an invite. A legacy short code has no suitable full prefix. */
+enum { PIN_WIDTH = 2 * P2P_KEY_HASH_SIZE };
+static struct
+{
+	char hosts[BROWSER_MAXIMUM_GAMES][PIN_WIDTH];
+	int count;
+} pins;
+
+static int pin_path(char *path, size_t size)
+{
+	int n = snprintf(path, size, "%s/game_list_pins.dat", platform_save_root());
+	return n > 0 && (size_t)n < size;
+}
+
+void browser_pins_load(void)
+{
+	char path[1024];
+	FILE *file;
+	size_t bytes;
+	pins.count = -1;
+	if (!pin_path(path, sizeof(path)))
+		return;
+	file = fopen(path, "rb");
+	if (!file)
+	{
+		if (errno == ENOENT)
+			pins.count = 0;
+		return;
+	}
+	bytes = fread(pins.hosts, 1, sizeof(pins.hosts), file);
+	if (bytes % PIN_WIDTH == 0 && fgetc(file) == EOF && !ferror(file))
+	{
+		size_t i;
+		for (i = 0; i < bytes && memchr("0123456789abcdef", ((char *)pins.hosts)[i], 16); ++i)
+			;
+		if (i == bytes)
+			pins.count = (int)(bytes / PIN_WIDTH);
+	}
+	fclose(file);
+}
+
+static int pin_index(const char *invite, char *key)
+{
+	int i;
+	if (pins.count < 0 || strlen(invite) != BROWSER_INVITE_LENGTH ||
+		strspn(invite, "0123456789abcdefABCDEF") != BROWSER_INVITE_LENGTH)
+		return -1;
+	for (i = 0; i < PIN_WIDTH; ++i)
+		key[i] = invite[i] >= 'A' && invite[i] <= 'F' ? (char)(invite[i] + 'a' - 'A') : invite[i];
+	for (i = 0; i < pins.count; ++i)
+		if (!memcmp(pins.hosts[i], key, PIN_WIDTH))
+			break;
+	return i;
+}
+
+int browser_pin_state(const char *invite)
+{
+	char key[PIN_WIDTH];
+	int i = pin_index(invite, key);
+	return i < 0 ? -1 : i < pins.count;
+}
+
+int browser_pin_toggle(const char *invite)
+{
+	char path[1024], key[PIN_WIDTH];
+	int i, adding;
+	browser_pins_load();
+	i = pin_index(invite, key);
+	if (i < 0 || !pin_path(path, sizeof(path)))
+		return -1;
+	adding = i == pins.count;
+	if (adding)
+	{
+		if (pins.count == BROWSER_MAXIMUM_GAMES)
+			return -2;
+		memcpy(pins.hosts[pins.count++], key, PIN_WIDTH);
+	}
+	else
+	{
+		--pins.count;
+		if (i != pins.count)
+			memcpy(pins.hosts[i], pins.hosts[pins.count], PIN_WIDTH);
+	}
+	if (!posix_browser_replace_key(path, (const unsigned char *)pins.hosts, pins.count * PIN_WIDTH))
+	{
+		browser_pins_load();
+		return -1;
+	}
+	return adding;
+}
+#endif
 
 int browser_get_games(struct browser_game *games, int maximum_count)
 {

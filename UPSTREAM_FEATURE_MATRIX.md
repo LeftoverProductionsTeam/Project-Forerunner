@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### Win64 Online Games pins
+
+FractumSeraph 52b5e565fa provided the behavior reference for favorite
+servers. The Win64 implementation uses the CE browser's host key and
+existing atomic save helper independently. No AGPL source or assets
+were imported. Host key rotation breaks pin continuity. Rendered menu
+acceptance is pending.
+
 ### CE Direct Link on Win64
 
 Integrated Milenko's ChupathingyCE Direct IP parser (0b622670a6), search

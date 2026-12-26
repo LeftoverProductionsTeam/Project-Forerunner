@@ -266,13 +266,23 @@ enum
 	_view_public,
 	_view_chupathingy,
 	_view_opence,
-
+#ifdef _WIN64
+	_view_pinned,
+#endif
 	NUMBER_OF_VIEWS
 };
 
-static char const *const view_names[NUMBER_OF_VIEWS] = { "ALL", "CHUPATHINGY + PUBLIC", "CHUPATHINGY", "OPENCE" };
+static char const *const view_names[NUMBER_OF_VIEWS] = { "ALL", "CHUPATHINGY + PUBLIC", "CHUPATHINGY", "OPENCE",
+#ifdef _WIN64
+	"PINNED",
+#endif
+};
 /* (display.online_games_view's words for them) */
-static char const *const view_keys[NUMBER_OF_VIEWS] = { "all", "public", "chupathingy", "opence" };
+static char const *const view_keys[NUMBER_OF_VIEWS] = { "all", "public", "chupathingy", "opence",
+#ifdef _WIN64
+	"pinned",
+#endif
+};
 
 /* the longest password (Server Setup's, menu_functions.c), and a key
 stroke's modifier for control (input_xbox.c's, as menu_functions.c has it) */
@@ -284,6 +294,10 @@ stroke's modifier for control (input_xbox.c's, as menu_functions.c has it) */
 static struct
 {
 	boolean active;
+#ifdef _WIN64
+	boolean pin_held;
+	char drawn_hosts[ROWS_PER_PAGE][BROWSER_INVITE_LENGTH / 2 + 1];
+#endif
 	short selected;
 	short count;
 	/* (and room for the empty servers' row: fold_row) */
@@ -2124,6 +2138,9 @@ static boolean view_has(
 		return !game->opence_server &&
 			(game->hosting == BROWSER_HOSTING_OFFICIAL || game->protocol == BROWSER_PROTOCOL_DELTA);
 	case _view_opence: return game->opence_server != 0;
+#ifdef _WIN64
+	case _view_pinned: return game->pinned > 0;
+#endif
 	default: return TRUE;
 	}
 }
@@ -2141,6 +2158,10 @@ other game, in their row */
 static boolean folded_game(
 	struct browser_game const *game)
 {
+#ifdef _WIN64
+	if (game->pinned > 0)
+		return FALSE;
+#endif
 	return !game->players && game->opence_server && view_folds();
 }
 
@@ -2167,6 +2188,10 @@ static long compare_games(
 
 	/* (the folded servers last, then by players, most first, whatever the
 	order: it breaks ties; empty OpenCE games after the other empty games) */
+#ifdef _WIN64
+	if ((a->pinned > 0) != (b->pinned > 0))
+		return a->pinned > 0 ? -1 : 1;
+#endif
 	if (folded_game(a) != folded_game(b))
 		return folded_game(a) ? 1 : -1;
 	if (a->players != b->players)
@@ -2244,7 +2269,12 @@ static void fetch_games(
 	the filter, Back, picks which kind, in either list) */
 	for (index = other = 0; index < browser_screen.count; index++)
 	{
-		if (browser_list_filter_allows(browser_screen.games[index].map) && view_has(&browser_screen.games[index]))
+		if (!browser_list_filter_allows(browser_screen.games[index].map))
+			continue;
+#ifdef _WIN64
+		browser_screen.games[index].pinned = (signed char)browser_pin_state(browser_screen.games[index].invite);
+#endif
+		if (view_has(&browser_screen.games[index]))
 			browser_screen.games[other++] = browser_screen.games[index];
 	}
 	browser_screen.count = other;
@@ -2578,6 +2608,10 @@ void browser_screen_open(
 	void)
 {
 	browser_screen.active = TRUE;
+#ifdef _WIN64
+	browser_pins_load();
+	browser_screen.pin_held = input_key_is_down(_key_p);
+#endif
 	browser_mcc_campaign = mcc_campaign;
 	/* (Chupathingy maps' index and blacklist, fresh for the games joined
 	from here: map_repo.h) */
@@ -3003,6 +3037,20 @@ offer's while it is) */
 	}
 	switch (button)
 	{
+#ifdef _WIN64
+	case _gamepad_binary_button_right_thumb:
+		if (!browser_screen.connecting && !fold_selected() && browser_screen.selected >= 0 &&
+			browser_screen.selected < browser_screen.count)
+		{
+			int pin = browser_pin_toggle(browser_screen.games[browser_screen.selected].invite);
+			set_status(pin == 1 ? "Server pinned" : pin == 0 ? "Server unpinned" :
+				pin == -2 ? "Unpin another server first." : "Cannot save this server pin.");
+			fetch_games(NULL, 0);
+			if (browser_screen.selected >= browser_screen.count)
+				browser_screen.selected = (short)MAX(0, browser_screen.count - 1);
+		}
+		break;
+#endif
 	case _gamepad_binary_button_dpad_up: held_step(-1); break;
 	case _gamepad_binary_button_dpad_down: held_step(1); break;
 	case _gamepad_binary_button_dpad_left: held_step(-ROWS_PER_PAGE); break;
@@ -3159,6 +3207,16 @@ void browser_screen_process(
 		browser_connect_get(&browser_screen.connect);
 	if (browser_screen.password_open)
 		password_type();
+#ifdef _WIN64
+	{
+		boolean down = input_key_is_down(_key_p);
+		if (down && !browser_screen.pin_held && !browser_screen.password_open &&
+			!browser_screen.connect_open && browser_screen.offer == _offer_none &&
+			browser_screen.playlist_offer == _playlist_none)
+			press(_gamepad_binary_button_right_thumb);
+		browser_screen.pin_held = down;
+	}
+#endif
 	while (browser_screen.active && get_next_event(&event, NONE))
 	{
 		/* (a d-pad direction held steps at the menus' pace, held_step; every
@@ -4715,6 +4773,15 @@ static void draw_row(
 		ui_overlay_outline(LIST_X + 4, y - 1, LIST_WIDTH - 8, LIST_ROW + 2, 8, 1.0f, 0x6FB2FF40);
 		ui_overlay_outline(LIST_X + 5, y, LIST_WIDTH - 10, LIST_ROW, 7, 1.25f, COLOR_SELECTION_EDGE);
 	}
+#ifdef _WIN64
+	if (game->pinned >= 0)
+	{
+		csstrncpy(browser_screen.drawn_hosts[row], game->invite, BROWSER_INVITE_LENGTH / 2);
+		browser_screen.drawn_hosts[row][BROWSER_INVITE_LENGTH / 2] = 0;
+		ui_overlay_text(UI_FONT_MENU, 10, LIST_X + 11, y + 4, UI_ALIGN_CENTER,
+			game->pinned ? 0xFFD776FF : COLOR_HEAD, game->pinned ? "*" : "+");
+	}
+#endif
 	/* (the host's platform, small and dim in the room before the name) */
 	if (host_tag(game)[0])
 	{
@@ -4808,6 +4875,14 @@ static void draw_empty_list(
 				"to change the filter.");
 			return;
 		}
+#ifdef _WIN64
+		if (browser_screen.view == _view_pinned)
+		{
+			title = "No pinned servers online.";
+			line = "In ALL, click + or press P or the right stick to pin a server.";
+			break;
+		}
+#endif
 		if (browser_screen.view == _view_opence || browser_screen.view == _view_chupathingy)
 		{
 			ui_overlay_text_glow(UI_FONT_MENU, 14.0f, center, y, UI_ALIGN_CENTER, 0xFFFFFFFF, 0x3D8BFFA0,
@@ -4886,6 +4961,15 @@ static void draw_list_footer(
 			browser_list_filter() ? "  \xC2\xB7  ONLY " : "", browser_list_filter() ? browser_list_filter_name() : "");
 		width = ui_overlay_text(UI_FONT_MENU_SMALL, FOOT_SIZE, x, text_y, UI_ALIGN_LEFT, COLOR_HEAD, text);
 		add_target(LIST_X, y, x + width + 10, y + LIST_FOOT, UI_BUTTON_RIGHT_TRIGGER);
+#ifdef _WIN64
+		if (selected && selected->pinned >= 0)
+		{
+			char const *hint = selected->pinned ? "P / R3  UNPIN" : "P / R3  PIN";
+			float right = LIST_X + LIST_WIDTH - 130;
+			if (x + width + 14 < right - ui_overlay_text_width(UI_FONT_MENU_SMALL, FOOT_SIZE, hint))
+				ui_overlay_text(UI_FONT_MENU_SMALL, FOOT_SIZE, right, text_y, UI_ALIGN_RIGHT, COLOR_HEAD, hint);
+		}
+#endif
 	}
 	snprintf(text, sizeof(text), "\xE2\x80\xB9  PAGE %d OF %d  \xE2\x80\xBA", page_first / ROWS_PER_PAGE + 1, page_count);
 	width = ui_overlay_text_glow(UI_FONT_MENU, FOOT_SIZE, LIST_X + LIST_WIDTH - 14, text_y, UI_ALIGN_RIGHT, COLOR_PROMPT,
@@ -5199,6 +5283,10 @@ void browser_screen_render(
 	/* the views, then the list */
 	draw_tabs(dialog);
 	ui_overlay_panel(LIST_X, LIST_Y, LIST_WIDTH, LIST_HEAD + ROWS_PER_PAGE * LIST_ROW + 3 + LIST_FOOT, FALSE);
+#ifdef _WIN64
+	csmemset(browser_screen.drawn_hosts, 0, sizeof(browser_screen.drawn_hosts));
+	ui_overlay_text(UI_FONT_MENU_SMALL, 6, LIST_X + 12, LIST_Y + 8, UI_ALIGN_CENTER, COLOR_HEAD, "PIN");
+#endif
 	column_head(COLUMN_NAME, UI_ALIGN_LEFT, "SERVER", browser_screen.sort == SORT_NAME, dialog ? NONE : SORT_NAME);
 	column_head(COLUMN_MAP, UI_ALIGN_LEFT, "MAP", browser_screen.sort == SORT_MAP, dialog ? NONE : SORT_MAP);
 	column_head(COLUMN_TYPE, UI_ALIGN_LEFT, "TYPE", browser_screen.sort == SORT_TYPE, dialog ? NONE : SORT_TYPE);
@@ -5334,6 +5422,19 @@ void browser_screen_pointer(
 	{
 		short game = (short)(browser_screen.drawn_first + (pointer->click_y - LIST_Y - LIST_HEAD) / LIST_ROW);
 
+#ifdef _WIN64
+		if (pointer->click_x < LIST_X + 20 && game < browser_screen.count && game != browser_screen.fold_row)
+		{
+			/* Do not pin a different host if the live list changed after drawing. */
+			if (same_key_hash(browser_screen.drawn_hosts[game - browser_screen.drawn_first],
+				browser_screen.games[game].invite))
+			{
+				browser_screen.selected = game;
+				press(_gamepad_binary_button_right_thumb);
+			}
+			return;
+		}
+#endif
 		if (game == browser_screen.selected)
 			press(_gamepad_analog_button_a);
 		else if (game < browser_screen.count)

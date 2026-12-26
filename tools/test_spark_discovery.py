@@ -306,6 +306,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert armor["runtime"] == "halo1"
         settings = indexed("runtime_settings")
         assert settings["network.direct_ip_host"]["default_text"] == "false"
+        view = settings["display.online_games_view"]
+        assert view["default_text"].strip('"') == "public"
+        assert view["choices"] == ["all", "public", "chupathingy", "opence", "pinned"]
         assert armor["regions"] == {f"display.armor_{part}": f"fr_{part}"
                                     for part in ("helmet", "shoulders", "chest")}
         for key in ("display.armor_finish", *armor["regions"]):
