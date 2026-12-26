@@ -1,5 +1,33 @@
 # Forerunner upstream feature matrix
 
+### ODST local campaign and CE replication
+
+* Halo CE. Integrated OpenCE testing changes from 5ed6e7088d to
+  5509a54bcf. Guven and chestahh, #976 (7c953560f1, ad56557485)
+  and #978 (eb6a865c96, 7dcaf5b51d), AGPL-3.0-or-later. Local
+  e642a406fc uses native region destruction on client wrecks and
+  retries inventory changes including MCC grenade kinds. Recovery of
+  a missed remote throw is limited to eligible players. Bankable maps,
+  scripted control, infection, interrupted visits and checkpoint changes
+  are guarded. Host AI repeats only accepted wind-ups. After a live disagreement,
+  324ca78b8b adds a presence flag in bit 7 of dead vehicle state and
+  uses the otherwise idle 16-bit prediction field for the wreck mask.
+  A zero mask preserves a scripted intact death. Unmarked peers retain
+  the upstream tag fallback. Both peers need the update to preserve an
+  intact scripted hull. The message remains 44 bytes. Cross-fork
+  play and general OpenCE protocol compatibility remain unverified.
+* Halo CE. d40cae701e adapts Milenko's ChupathingyCE 354315aae8
+  under GPL-3.0-or-later to both hosting interfaces. Campaign listing
+  defaults to private independently of the competitive host preference.
+* ODST local campaign. Pinned ChupathingyCE 095e5b9676, GPL-3.0-or-later.
+  Patch 0004 uses BirchWoodGod's d835d8d000 baked atmosphere fallback
+  when the lobby requests multiple local players. Standalone nightly
+  0b53ca8218 stays unchanged. The private child remains offline.
+* FractumSeraph first-parent da5e986ece to fe6feffb54 pulls the
+  reviewed Chupathingy base, adds browser/updater changes and repairs
+  zlib for its reorganized MCC tree. No matching path error or compatible
+  release service here. No import. See TEST_EVIDENCE.md for test scope.
+
 ### Halo CE player shields • 7edad9884c
 
 Adapted chestahh's OpenCE `49de08666c`, `5bc2e338ed`, `010e37afc6` and

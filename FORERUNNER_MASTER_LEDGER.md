@@ -1,5 +1,20 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 324ca78b8b
+
+Both executable names SHA-256 0d356523d7c7af9c8f3d9ce77377f0f0d86195f3cd0b1819eee719b2c72e3352.
+CE internet co-op defaults to private independently of competitive play.
+Co-op remembers the host's explicit choice. Local Blood Gulch peers
+agreed on plasma throws and inventory. Xbox c40 reproduced an intact
+scripted vehicle death diverging on the guest. Corrected peers agreed
+through tick 480. Older clients may still infer damage. A combat wreck
+and mixed-version play remain open. Ark ODST offline Campaign rendered
+two views of ONI Alpha Site with visible skies and separate HUDs. The
+horizon still has visible seams. Physical joins, additional views and
+campaign continuity remain open. No online ODST or Reach play claim.
+See TEST_EVIDENCE.md and SPARK_INTEGRATION_CONTRACT.md for verification
+boundaries, component replacement and the two host settings.
+
 ### Installed Windows x64 7edad9884c
 
 Both executable names SHA-256 18e16c1d41eef3c6365cf58c61b7d22ad959d9dbb0acc32831b8fdd4cdb7e9de.

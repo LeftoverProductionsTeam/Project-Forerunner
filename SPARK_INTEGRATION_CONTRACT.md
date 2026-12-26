@@ -1,5 +1,44 @@
 # Spark–Forerunner integration contract status
 
+### Halo CE host listing and ODST local lobby
+
+* Windows x64 324ca78b8b. Read the executable version and component
+  pins from the same runtime as the selected game. Neither feature
+  requires a map rebuild. Neither is a LiveLink edit or a sidecar
+  property. Keep ownership of local preferences with the player.
+* Halo CE. `--spark-authoring` reports `internet_host_listing`. The
+  hosting player chooses Listing in Create Game > Internet > Server Setup.
+  Campaign maps use `network.coop_public` (boolean, false by default).
+  A deliberate change saves the next co-op preference in config.toml.
+  Competitive maps use `network.host_public` (boolean, true by default).
+  A competitive listing change applies to the current game. Check the
+  next lobby with the corresponding map family. A public listing provides
+  no access guarantee. Local multiplayer is separate.
+* Ark `halo3odst`. Read `compatibility_components[].offline_campaign_lobby`
+  with `offline_component`. Require the matching private executable,
+  notices, SDL and the owner's matching ODST MCC maps and mission data.
+  Select Game > Halo 3: ODST > Campaign. On the mission list, additional
+  controllers press A or Start to join, B to leave. Choose a mission
+  after checking the count. The lobby supports up to four local slots.
+  Two views were rendered under automation. Verify the viewport and HUD
+  per player. Session-only, offline alpha. The separate ODST MCC CAMPAIGN
+  launcher row starts directly in solo play. No network or remote party
+  support, cross-title saves, map conversion or co-op Firefight implied.
+* CE network playback is automatic. Supply valid native vehicle
+  collision regions with the dies-when-object-dies flag and damaged
+  permutations. The host determines which regions actually break.
+  The game replays accepted AI throws and reconciles player inventory
+  without a new authorable switch. Do not emit an extra grenade or
+  a second death effect in a Spark script. Inspect both peers using
+  the existing QA item trace. No new map, mode or profile format.
+* Promotion used the existing Windows updater with the matching ODST
+  payload. To replace the component on a verified installation use
+  `python tools/forerunner_playtest.py --update-windows64 <ninja.exe> --install-ark-odst <kit>`.
+  The kit supplies `forerunner-odst.exe` and `THIRD-PARTY-NOTICES.txt`.
+  Both launcher catalogs must agree with the installed or replacement
+  pins. The staged files use the ordinary rollback path. Omit the kit
+  when the companion is unchanged. Keep owned assets in place.
+
 ### Halo CE player shields • Windows 7edad9884c
 
 Read `shield_look` from `--spark-authoring 1`. These settings apply to the

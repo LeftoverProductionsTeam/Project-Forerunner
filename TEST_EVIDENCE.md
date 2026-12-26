@@ -1,5 +1,82 @@
 # Forerunner test evidence
 
+### CE replication and private ODST local campaign
+
+* Baseline 7edad9884c. Development candidate 11a7c09351, SHA-256
+  0ec4e52c08a7f4e3426498de65d59d021e6505572d81ba4209939070ad590f35.
+  256 focused checks in 76.35 s, then 71 follow-ups in 12.44 s and the
+  compiled Spark catalog test. Counts include overlapping tests after
+  edits. Incremental Win64 build 57.28 s, 698 object edges, link 1.526 s,
+  peak commit 234.1 MiB. No performance comparison to a clean build.
+* Private D3D11 host and Vulkan guest at 640x480, 30 fps cap, separate
+  loopback addresses. Xbox Blood Gulch Slayer initially had no grenades.
+  Used the existing host pickup fixture with the real G input. Guest
+  receive settings 50 ms latency and 3% packet loss. Both peers observed
+  unit e2a30034 release plasma projectiles at ticks 289 and 378, with
+  no premature release or duplicate. Both counted 2/2, 2/1, 2/0 and
+  returned to 2/2 after the second pickup by tick 480. Reviewed the
+  explosion in both captures. Peak per-process commit 2663.5 and 2591.2
+  MiB, desktop VRAM delta 460 MiB. The trace cannot distinguish a recovered
+  throw from a normally received button. Missed input, accepted AI throws,
+  scripted/infected units, banking and stale visits have focused coverage.
+* MCC c40 refused a missing matching sounds.map. Kept that validation.
+  The local Xbox c40 accepted two players. Both voted to skip the
+  opening movie. The guest's frag release was present on the host at
+  tick 345 and guest at 346. Counts agreed through the throw. A distant
+  inactive Banshee did not die in the sample. After moving fly_away_2
+  to chief_walk_cheat, a native unit_kill at tick 344 produced five
+  samples of host 0000 vs guest 0001 at ticks 360 through 480. The
+  upstream-only replay inferred a damaged hull after a scripted death.
+* Corrective source 324ca78b8b. 29 focused checks passed in 7.31 s,
+  including explicit intact and partially broken vehicles and unmarked
+  host state. The guarded incremental Windows build took 13.08 s with
+  35 object edges, a 1.77 s link and 210.4 MiB peak job commit. This
+  is a smaller change than the first build, so timings are not a speedup.
+  Positive region replay has harness coverage. A combat-caused wreck,
+  independent machines, internet play and mixed forks remain unverified.
+* Same Xbox c40 test, D3D11 host and Vulkan guest on the same PC.
+  The host killed fly_away_2 at tick 345. Both peers reported five
+  wreck samples for e63e00d2. The recorded first two and final two
+  samples showed 0000 on each peer at ticks 360, 390, 450 and 480.
+  Inspected both 640x480 views. Wreck comparison uses network telemetry.
+  The 33.36 s run peaked at 2672.0 and 2627.1 MiB per process, with
+  509 MiB desktop VRAM delta. No general frame-time inference.
+* ChupathingyCE 095e5b9676 with ordered patches through 0004, LF patch digest
+  22fa5a7894df0d5788d6f3835dabf54733a4c02eb25fa63e3aeffa15cc95e63f.
+  Same Win64 flags and package pins as the full-media component.
+  FFmpeg 7.1 took 82.66 s, four-worker engine build 172.92 s,
+  peak commit 889.2 MiB. Expat LNK4217 warnings remain.
+  Private offline child SHA-256 250efc1deaa7b6c16bb05a067f0dc4a1924cb4e4cdf8d590f53eb239bd6489aa.
+  Notices SHA-256 fbf6946a375e5860b59359cc90c2529537d61111bd7f9e30299d0973f4cf1122.
+* ODST Campaign > ONI Alpha Site, original MCC sc130, Vulkan 640x480.
+  Used normal title-menu navigation with the existing two-player QA count.
+  Both views on the old component had a black sky. Disabling just frame
+  atmosphere recovered the sky. Disabling the entire frame pass also
+  washed out the bridge. The compiled split-only fallback, with no frame
+  overrides, showed both skies, separate HUDs, bodies 1.9 units apart
+  and the checkpoint notification in both views. 43.28 s bounded
+  capture, peak commit 2737.7 MiB, desktop VRAM delta 184 MiB.
+  The horizon still has angular joins and flat gray shapes. No claim
+  for full atmospheric parity, physical controllers, three or four views,
+  checkpoint reload, later campaign transitions or online ODST.
+* Installed Windows x64 324ca78b8b. Both names SHA-256
+  0d356523d7c7af9c8f3d9ce77377f0f0d86195f3cd0b1819eee719b2c72e3352.
+  Update and smoke took 69.41 s. The candidate rendered and advanced
+  MegaWorld c0837526 / 3ebc17a6 in 30.89 s and original Zombie
+  Apocalypse 941c55ae / 10ff8461 in 30.83 s. These are startup checks.
+  The installed executables returned commit 324ca78b, advertised network
+  version 45 and native layout version 44. Checked the Spark catalogs
+  for both host defaults, offline lobby, 10 distinct arena/insertion
+  pairs and 9 ODST and 11 Halo 3 campaign entries. Listing a mission
+  does not verify playing it. Verified the ODST child, notices and
+  unchanged Ark package. The config hash, Previous executable hash and
+  metadata for Previous, 995 save files, 41 map-related files, runtime
+  DLLs and other Ark files were unchanged. Removed 833,587,117 bytes of
+  temporary component staging and the paired captures. After cleanup
+  the 32 GiB scratch budget held 7,075,961,515 bytes, including
+  110,157,371 bytes of Win64 objects. The rolling Ninja log had 23
+  links in 24 h. No build frequency reduction inferred from this count.
+
 ### Halo CE HUD and Ark sights • Windows 7edad9884c
 
 `Latest/forerunner.exe` and `Latest/halo.exe` SHA-256
