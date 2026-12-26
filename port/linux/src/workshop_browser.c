@@ -694,6 +694,7 @@ static int bridge_state(struct workshop_browser_item *item, int folder_state)
 	item->steam_subscribed = 0;
 	item->downloaded = item->total = 0;
 	item->retrying = 0;
+	item->updating = 0;
 	item->steam_error[0] = 0;
 	/* (a GET or UPDATE the game's own download refused: its word stays
 	until asked again) */
@@ -707,6 +708,9 @@ static int bridge_state(struct workshop_browser_item *item, int folder_state)
 	if (!bridge_ready() || !steam_bridge_item(item->id, &known))
 		return folder_state;
 	item->steam_subscribed = known.subscribed;
+	if (folder_state == WORKSHOP_ITEM_INSTALLED && link_offered() &&
+		(known.state == STEAM_BRIDGE_ITEM_QUEUED || known.state == STEAM_BRIDGE_ITEM_DOWNLOADING))
+		item->updating = 1;
 	/* (a GET the player cancelled: not a failure, the item as it was) */
 	if (known.state == STEAM_BRIDGE_ITEM_FAILED && !strcmp(known.error, "Cancelled"))
 		return folder_state;
@@ -1962,7 +1966,7 @@ int workshop_browser_poll(void)
 	for (index = 0; index < workshop.count; index++)
 	{
 		struct workshop_browser_item *item = &workshop.items[index];
-		int state;
+		int state, was_updating = item->updating;
 
 		if (item->setup)
 			continue;
@@ -1970,9 +1974,9 @@ int workshop_browser_poll(void)
 		if ((state == WORKSHOP_ITEM_NOT_INSTALLED || state == WORKSHOP_ITEM_STOPPED) &&
 			item->subscribed && !item->steam_error[0])
 			state = WORKSHOP_ITEM_WAITING;
-		if (state == WORKSHOP_ITEM_INSTALLED && item->state != WORKSHOP_ITEM_INSTALLED)
+		if (state == WORKSHOP_ITEM_INSTALLED && (item->state != WORKSHOP_ITEM_INSTALLED ||
+			(was_updating && !item->updating && !item->steam_error[0])))
 		{
-			item->subscribed = 0;
 			platform_log("Workshop: item %s installed", item->id);
 			installed++;
 			preview.changes++;
@@ -2575,7 +2579,7 @@ int workshop_browser_cancel(int index)
 	struct workshop_browser_item *item = shown && !shown->setup ? item_by_id(shown->id) : NULL;
 	int slot;
 
-	if (!item || item->state == WORKSHOP_ITEM_INSTALLED)
+	if (!item || (item->state == WORKSHOP_ITEM_INSTALLED && !item->updating))
 		return 0;
 	for (slot = 0; slot < (int)(sizeof(pending_gets) / sizeof(pending_gets[0])); slot++)
 	{
@@ -2593,7 +2597,9 @@ int workshop_browser_cancel(int index)
 	item->subscribed = 0;
 	item->steam_error[0] = 0;
 	item->downloaded = item->total = 0;
-	item->state = WORKSHOP_ITEM_NOT_INSTALLED;
+	item->updating = 0;
+	if (item->state != WORKSHOP_ITEM_INSTALLED)
+		item->state = WORKSHOP_ITEM_NOT_INSTALLED;
 	/* (the watcher's next look finds the part: Stopped) */
 	workshop.watch_time = 0;
 	return 1;
@@ -2611,9 +2617,10 @@ int workshop_browser_part_kept(int index)
 	const struct workshop_browser_item *item = workshop_browser_item(index);
 	char path[STEAM_WORKSHOP_PATH_SIZE];
 
-	return item && !item->setup && item->state != WORKSHOP_ITEM_INSTALLED &&
+	return item && !item->setup && !item->updating &&
+		(item->state != WORKSHOP_ITEM_INSTALLED || workshop_browser_in_own_library(index)) &&
 		item->state != WORKSHOP_ITEM_WAITING && item->state != WORKSHOP_ITEM_DOWNLOADING &&
-		(!item->subscribed || item->steam_error[0]) && link_offered() &&
+		(item->state == WORKSHOP_ITEM_INSTALLED || !item->subscribed || item->steam_error[0]) && link_offered() &&
 		own_part(item->id, path, sizeof(path)) && !own_download_running(item->id);
 }
 
@@ -2630,7 +2637,8 @@ int workshop_browser_discard(int index)
 	item->subscribed = 0;
 	item->steam_error[0] = 0;
 	item->downloaded = item->total = 0;
-	item->state = WORKSHOP_ITEM_NOT_INSTALLED;
+	if (item->state != WORKSHOP_ITEM_INSTALLED)
+		item->state = WORKSHOP_ITEM_NOT_INSTALLED;
 	workshop.watch_time = system_milliseconds();
 	return 1;
 }
@@ -2652,8 +2660,12 @@ int workshop_browser_update_offered(int index)
 
 	/* (Steam's update time after the installed copy's own, in the game's
 	own library: Steam updates its own copies) */
-	if (!item || item->setup || item->state != WORKSHOP_ITEM_INSTALLED || item->updated <= 0 ||
+	if (!item || item->setup || item->state != WORKSHOP_ITEM_INSTALLED || item->updating ||
 		!workshop_browser_in_own_library(index))
+		return 0;
+	if (workshop_browser_part_kept(index))
+		return 1;
+	if (item->updated <= 0)
 		return 0;
 	for (library = 0; library < workshop.library_count; library++)
 	{
@@ -2685,6 +2697,17 @@ int workshop_browser_update(int index)
 	{
 		get_failed(item->id, "Update failed");
 		return 0;
+	}
+	if (link_offered())
+	{
+		struct workshop_browser_item *active = item_by_id(item->id);
+
+		if (active)
+		{
+			active->updating = 1;
+			active->steam_error[0] = 0;
+			active->downloaded = active->total = 0;
+		}
 	}
 	return 1;
 }

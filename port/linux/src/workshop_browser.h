@@ -160,6 +160,9 @@ before it, a failure, not taken for the new try's) */
 	unsigned long long total;
 	/* the game's own download is trying a chunk again (the page says Retrying) */
 	int retrying;
+	/* A private update is staged beside the installed item, including
+	while queued and before the manifest gives us a byte count. */
+	int updating;
 	/* the download's failure in a word or two ("Not owned"); "" none */
 	char steam_error[16];
 	/* Steam's tags it has (WORKSHOP_TAG_*) */

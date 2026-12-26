@@ -220,6 +220,65 @@ def test_download_installed_again(driver, tmp_path):
     assert first == count and server.served() == count
 
 
+def test_update_keeps_playable_copy_on_interruption(driver, tmp_path):
+    """Interrupt an actual changed update, then resume only the missing chunks."""
+    binary, chunks, _ = driver
+    assert "files ok" in run_with(binary, tmp_path, [ContentServer(chunks)]).stdout
+    installed = tmp_path / CONTENT
+    level = installed / "maps" / "one.map"
+    current = level.read_bytes()
+    old = bytearray(current)
+    for i in range(24):
+        old[i * 65536] ^= 1
+    level.write_bytes(old)
+    slow = ContentServer(chunks, delay=0.08)
+    process = subprocess.Popen([str(binary), "get", str(tmp_path), slow.address],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        deadline = time.monotonic() + 15
+        while slow.served() < 12 and time.monotonic() < deadline and process.poll() is None:
+            time.sleep(0.01)
+        assert 12 <= slow.served() < 24
+        assert level.read_bytes() == old
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.communicate(timeout=15)
+        slow.close()
+    assert level.read_bytes() == old
+    part = tmp_path / DOWNLOADS
+    assert part.is_dir()
+    good = ContentServer(chunks)
+    result = run_with(binary, tmp_path, [good])
+    assert "files ok" in result.stdout, result.stderr
+    assert 0 < good.served() < 24
+    assert level.read_bytes() == current
+    assert not part.exists() and not part.with_suffix(".previous").exists()
+
+
+def test_failed_update_keeps_installed_item_and_recovers_swap(driver, tmp_path):
+    """Network failure and loss of the worker between directory renames."""
+    binary, chunks, _ = driver
+    assert "files ok" in run_with(binary, tmp_path, [ContentServer(chunks)]).stdout
+    installed = tmp_path / CONTENT
+    part = tmp_path / DOWNLOADS
+    previous = part.with_suffix(".previous")
+    level = installed / "maps" / "two.map"
+    with level.open("r+b") as old:
+        old.write(b"earlier revision")
+    saved = level.read_bytes()
+    refused = ContentServer(chunks, failures=None, status=403)
+    failed = run_with(binary, tmp_path, [refused], fast=True)
+    assert "files ok" not in failed.stdout and level.read_bytes() == saved
+    assert part.is_dir() and not previous.exists()
+    installed.rename(previous)
+    server = ContentServer(chunks)
+    restored = run_with(binary, tmp_path, [server])
+    assert "files ok" in restored.stdout, restored.stderr
+    assert server.served() == 1
+    assert not part.exists() and not previous.exists()
+
+
 def test_download_rides_out_server_errors(driver, tmp_path):
     """one server always 502, one refusing, one 502 for its first 40: the
     download ends whole, the failing ones resting instead of asked again and

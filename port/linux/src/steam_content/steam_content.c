@@ -626,7 +626,7 @@ static int file_whole(const char *path, const struct sc_file *file)
 		return 0;
 	mbedtls_sha1_init(&sha);
 	mbedtls_sha1_starts(&sha);
-	while ((count = fread(buffer, 1, sizeof(buffer), handle)) > 0)
+	while (!client.stop && !client.cancel_current && (count = fread(buffer, 1, sizeof(buffer), handle)) > 0)
 	{
 		mbedtls_sha1_update(&sha, buffer, count);
 		size += count;
@@ -657,15 +657,15 @@ static int is_link(const char *path)
 /* a file's path under the item's folder: its name safe (sc_name_safe), and
 neither the folder nor anything on the way a link, so nothing is written
 outside the downloads folder */
-static int file_path(const struct download *download, const struct sc_file *file, char *path, size_t size)
+static int item_path(const char *folder, const struct sc_file *file, char *path, size_t size)
 {
 	size_t at;
 
-	if (!sc_name_safe(file->name) || snprintf(path, size, "%s/%s", download->folder, file->name) >= (int)size)
+	if (!sc_name_safe(file->name) || snprintf(path, size, "%s/%s", folder, file->name) >= (int)size)
 		return 0;
-	if (is_link(download->folder))
+	if (is_link(folder))
 		return 0;
-	for (at = strlen(download->folder) + 1; path[at]; at++)
+	for (at = strlen(folder) + 1; path[at]; at++)
 	{
 		if (path[at] == '/')
 		{
@@ -676,6 +676,11 @@ static int file_path(const struct download *download, const struct sc_file *file
 		}
 	}
 	return !is_link(path);
+}
+
+static int file_path(const struct download *download, const struct sc_file *file, char *path, size_t size)
+{
+	return item_path(download->folder, file, path, size);
 }
 
 /* the free bytes on the disk that has path; 0 when unknown */
@@ -730,9 +735,9 @@ download began is kept, and each of its chunks already there whole (its
 SHA-1 matches in place) is marked done (chunk_file -1), the others the
 file's (index). The bytes kept, or -1 when the file couldn't be made */
 static long long file_resume(const char *path, const struct sc_manifest *manifest, const struct sc_file *file,
-	int index, int *chunk_file)
+	int index, int *chunk_file, const char *installed)
 {
-	FILE *handle = fopen(path, "r+b");
+	FILE *handle = fopen(path, "r+b"), *source = NULL;
 	unsigned long long had = 0;
 	unsigned char *buffer = NULL, digest[20];
 	size_t buffer_size = 0;
@@ -743,29 +748,60 @@ static long long file_resume(const char *path, const struct sc_manifest *manifes
 	{
 #ifdef _WIN32
 		ok = _fseeki64(handle, 0, SEEK_END) == 0;
-		had = ok ? (unsigned long long)_ftelli64(handle) : 0;
+		if (ok)
+			had = (unsigned long long)_ftelli64(handle);
 #else
 		ok = fseeko(handle, 0, SEEK_END) == 0;
-		had = ok ? (unsigned long long)ftello(handle) : 0;
+		if (ok)
+			had = (unsigned long long)ftello(handle);
 #endif
+		if (had == (unsigned long long)-1)
+			ok = 0;
 	}
 	else if (errno != ENOENT || (handle = fopen(path, "w+bx")) == NULL)
 		return -1;
+#ifdef _WIN32
+	/* _chsize_s reserves ordinary NTFS files as they are grown. Check
+	the extra bytes before extending, not the full transfer a second time. */
+	if (had < file->size)
+	{
+		char parent[STEAM_CONTENT_PATH_SIZE + SC_MAXIMUM_NAME + 64];
+		char *end;
+		unsigned long long room;
+
+		snprintf(parent, sizeof(parent), "%s", path);
+		end = strrchr(parent, '/');
+		if (end)
+		{
+			*end = 0;
+			room = disk_free(parent);
+			if (room && room < file->size - had + (64ull << 20))
+			{
+				fclose(handle);
+				errno = ENOSPC;
+				return -1;
+			}
+		}
+	}
+#endif
+	if (installed)
+		source = fopen(installed, "rb");
 	for (chunk = 0; chunk < file->chunk_count; chunk++)
 	{
 		const struct sc_chunk *piece = &manifest->chunks[file->first_chunk + chunk];
 		int whole = 0;
 
 		chunk_file[file->first_chunk + chunk] = index;
-		/* (only what the file had before, inside it) */
 		if (!ok || piece->offset > file->size || piece->size > file->size - piece->offset ||
-			piece->offset + piece->size > had)
+			(!source && piece->offset + piece->size > had))
 		{
 			continue;
 		}
 		if (client.cancel_current || client.stop)
 		{
 			free(buffer);
+			if (source)
+				fclose(source);
 			fclose(handle);
 			return -1;
 		}
@@ -778,10 +814,23 @@ static long long file_resume(const char *path, const struct sc_manifest *manifes
 			buffer = grown;
 			buffer_size = piece->size;
 		}
-		if (file_seek(handle, piece->offset) && fread(buffer, 1, piece->size, handle) == piece->size)
+		if (piece->offset + piece->size <= had && file_seek(handle, piece->offset) &&
+			fread(buffer, 1, piece->size, handle) == piece->size)
 		{
-			mbedtls_sha1(buffer, piece->size, digest);
-			whole = !memcmp(digest, piece->sha, 20);
+			whole = mbedtls_sha1(buffer, piece->size, digest) == 0 && !memcmp(digest, piece->sha, 20);
+		}
+		/* Read the installed item only. Keep good ranges from either copy
+		so even a partially changed map need not be fetched all over. */
+		if (!whole && source && file_seek(source, piece->offset) &&
+			fread(buffer, 1, piece->size, source) == piece->size &&
+			mbedtls_sha1(buffer, piece->size, digest) == 0 && !memcmp(digest, piece->sha, 20))
+		{
+			if (!file_seek(handle, piece->offset) || fwrite(buffer, 1, piece->size, handle) != piece->size)
+			{
+				ok = 0;
+				break;
+			}
+			whole = 1;
 		}
 		if (whole)
 		{
@@ -790,6 +839,8 @@ static long long file_resume(const char *path, const struct sc_manifest *manifes
 		}
 	}
 	free(buffer);
+	if (source)
+		fclose(source);
 	if (!ok || (had != file->size && !file_resize(handle, file->size)))
 	{
 		int error = errno;
@@ -1291,13 +1342,38 @@ static int content_access(struct download *download, uint64_t manifest, uint64_t
 
 static int download_content(struct download *download, char *why, size_t why_size);
 
-/* where the item is put together, and where it goes once whole: 0 when the paths are too long */
+/* Check the library and existing parents before writing through them.
+	The item itself and its manifest paths are checked separately. */
+static int library_parents_safe(char *path, size_t root_length)
+{
+	char *at = path + root_length;
+
+	for (; *at; at++)
+	{
+		if (*at == '/')
+		{
+			int link;
+
+			*at = 0;
+			link = is_link(path);
+			*at = '/';
+			if (link)
+				return 0;
+		}
+	}
+	return 1;
+}
+
+/* where the item is put together, and where it goes once whole */
 static int download_folders(struct download *download, const char *library)
 {
-	return snprintf(download->folder, sizeof(download->folder), "%s/" DOWNLOADS_FOLDER "/%llu", library,
+	return library && library[0] && download->id &&
+		snprintf(download->folder, sizeof(download->folder), "%s/" DOWNLOADS_FOLDER "/%llu", library,
 		download->id) < (int)sizeof(download->folder) && snprintf(download->final_folder,
 		sizeof(download->final_folder), "%s/" CONTENT_FOLDER "/%llu", library, download->id) <
-		(int)sizeof(download->final_folder);
+		(int)sizeof(download->final_folder) &&
+		library_parents_safe(download->folder, strlen(library)) &&
+		library_parents_safe(download->final_folder, strlen(library));
 }
 
 static int download_item(struct download *download, const char *library, char *why, size_t why_size)
@@ -1311,7 +1387,7 @@ static int download_item(struct download *download, const char *library, char *w
 
 	if (!download_folders(download, library))
 	{
-		snprintf(why, why_size, "the folder's path is too long");
+		snprintf(why, why_size, "the Workshop folder path is too long or goes through a link");
 		return STEAM_CONTENT_FAILED;
 	}
 	result = manifest_id(download->id, &manifest, why, why_size);
@@ -1370,7 +1446,9 @@ static int download_content(struct download *download, char *why, size_t why_siz
 	char path[STEAM_CONTENT_PATH_SIZE + SC_MAXIMUM_NAME + 64];
 	pthread_t threads[STEAM_CONTENT_WORKERS];
 	struct fetcher fetchers[STEAM_CONTENT_WORKERS];
-	int index, started = 0;
+	int index, started = 0, installed;
+	char previous[sizeof(download->folder) + 16];
+	struct stat information;
 
 	/* (the limits: an item, and each of its files) */
 	if (download->manifest.total > item_limit())
@@ -1394,18 +1472,44 @@ static int download_content(struct download *download, char *why, size_t why_siz
 	/* (every chunk no file's until its file is made below) */
 	for (index = 0; index <= download->manifest.chunk_count; index++)
 		download->chunk_file[index] = -1;
-	/* the folders, and each file: kept when whole, else made at its size */
-	/* (an installed copy, for an update: moved aside to be put together again,
-	its whole files kept; the map lists show it as installing meanwhile) */
-	if (!is_link(download->final_folder) && !is_link(download->folder) && make_parents(download->folder))
+	/* Keep the installed item in content/ until every staged file has
+	passed verification. A stopped download owns only its downloads/ tree. */
+	if (is_link(download->folder) || is_link(download->final_folder) ||
+		snprintf(previous, sizeof(previous), "%s.previous", download->folder) >= (int)sizeof(previous) ||
+		is_link(previous))
 	{
-		struct stat information;
-
-		if (stat(download->final_folder, &information) == 0 && stat(download->folder, &information) != 0 &&
-			rename(download->final_folder, download->folder) != 0)
+		snprintf(why, why_size, "unsafe Workshop folder");
+		return STEAM_CONTENT_FAILED;
+	}
+	installed = stat(download->final_folder, &information) == 0;
+	if (stat(previous, &information) == 0)
+	{
+		/* An interrupted two-rename swap can leave only the old folder.
+		Do not overwrite an ambiguous pair or delete a pre-existing backup. */
+		if (installed || rename(previous, download->final_folder) != 0)
 		{
-			snprintf(why, why_size, "the installed copy could not be moved for the update");
+			snprintf(why, why_size, "an earlier Workshop update needs recovery");
 			return STEAM_CONTENT_FAILED;
+		}
+		installed = 1;
+	}
+	if (installed && stat(download->folder, &information) != 0 && errno == ENOENT)
+	{
+		for (index = 0; index < download->manifest.file_count; index++)
+		{
+			const struct sc_file *file = &download->manifest.files[index];
+
+			if (client.stop || client.cancel_current)
+				return STEAM_CONTENT_CANCELLED;
+			if (!item_path(download->final_folder, file, path, sizeof(path)) ||
+				((file->flags & SC_FILE_DIRECTORY) ? stat(path, &information) != 0 :
+				((file->size && !file->has_sha) || !file_whole(path, file))))
+				break;
+		}
+		if (index == download->manifest.file_count)
+		{
+			sc_prune(download->final_folder, "", &download->manifest, 0);
+			return STEAM_CONTENT_OK;
 		}
 	}
 	if (!make_parents(download->folder) || (make_folder(download->folder) != 0 && errno != EEXIST))
@@ -1421,6 +1525,7 @@ static int download_content(struct download *download, char *why, size_t why_siz
 		{
 			const struct sc_file *file = &download->manifest.files[index];
 			long long file_kept;
+			char existing[sizeof(path)];
 
 			if (!file_path(download, file, path, sizeof(path)) || !make_parents(path))
 			{
@@ -1438,7 +1543,8 @@ static int download_content(struct download *download, char *why, size_t why_siz
 			}
 			/* (what a stopped download or the installed copy has: each chunk
 			that is already there whole kept, the rest fetched) */
-			file_kept = file_resume(path, &download->manifest, file, index, download->chunk_file);
+			file_kept = file_resume(path, &download->manifest, file, index, download->chunk_file,
+				installed && item_path(download->final_folder, file, existing, sizeof(existing)) ? existing : NULL);
 			if (file_kept < 0)
 			{
 				if (client.cancel_current || client.stop)
@@ -1455,7 +1561,8 @@ static int download_content(struct download *download, char *why, size_t why_siz
 		}
 		for (chunk = 0; chunk < download->manifest.chunk_count; chunk++)
 			kept_chunks += download->chunk_file[chunk] < 0;
-		/* (room on the disk for what is still to come, and a little more) */
+#ifndef _WIN32
+		/* ftruncate can be sparse, so allow for the bytes still to come. */
 		{
 			unsigned long long needed = download->manifest.total - kept, room = disk_free(download->folder);
 
@@ -1465,6 +1572,7 @@ static int download_content(struct download *download, char *why, size_t why_siz
 				return STEAM_CONTENT_DISK_FULL;
 			}
 		}
+#endif
 		download->done = kept;
 		sc_log("Steam: item %llu: %d files, %d chunks, %llu bytes; %d files already whole, %d chunks (%llu bytes) kept",
 			download->id, download->manifest.file_count, download->manifest.chunk_count,
@@ -1500,21 +1608,47 @@ static int download_content(struct download *download, char *why, size_t why_siz
 			continue;
 		if (!file_path(download, file, path, sizeof(path)) || !file_whole(path, file))
 		{
-			/* (not kept for the next try: it starts that file again) */
-			if (file_path(download, file, path, sizeof(path)))
-				remove_file(path);
+			/* Never discard resumable chunks on a cancelled final scan.
+			The next pass rechecks each chunk before reusing it. */
+			if (client.cancel_current || client.stop)
+				return STEAM_CONTENT_CANCELLED;
 			snprintf(why, why_size, "a file's SHA-1 is wrong after the download");
 			return STEAM_CONTENT_FAILED;
 		}
 	}
 	/* (an update: what the item no longer has deleted) */
 	sc_prune(download->folder, "", &download->manifest, 0);
-	/* (whole: moved to its content folder, where the game reads it) */
+	/* Same-volume renames. A locked install or a failed replacement
+	leaves the completed download available for a later attempt. */
+	if (client.cancel_current || client.stop)
+		return STEAM_CONTENT_CANCELLED;
 	if (!make_parents(download->final_folder) || is_link(download->final_folder) ||
-		rename(download->folder, download->final_folder) != 0)
+		(installed && rename(download->final_folder, previous) != 0))
 	{
-		snprintf(why, why_size, "the item could not be moved to its folder");
+		snprintf(why, why_size, "the installed item is in use or cannot be replaced");
 		return STEAM_CONTENT_FAILED;
+	}
+	if (rename(download->folder, download->final_folder) != 0)
+	{
+		if (installed && rename(previous, download->final_folder) != 0)
+			snprintf(why, why_size, "retry to restore the previous Workshop item");
+		else
+			snprintf(why, why_size, "the item could not be moved to its folder");
+		return STEAM_CONTENT_FAILED;
+	}
+	if (installed)
+	{
+		/* Only retire the copy moved by this call, never an arbitrary
+		directory found at startup. */
+		const struct sc_manifest empty = { 0 };
+
+		sc_prune(previous, "", &empty, 0);
+#ifdef _WIN32
+		if (_rmdir(previous) != 0)
+#else
+		if (rmdir(previous) != 0)
+#endif
+			sc_log("Steam: item %llu updated but its previous copy is still in use", download->id);
 	}
 	return STEAM_CONTENT_OK;
 }

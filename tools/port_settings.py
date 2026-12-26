@@ -509,7 +509,7 @@ SCREENS = {
                 ("PLAYER VIEW:", "network.record_player_view", ON_OFF,
                  "Record My Games captures your view in Solo too.\nReview in the same map area with Alt+P.", "desktop"),
                 ("ACTOR POSES:", "network.record_actor_poses", ON_OFF,
-                 "Save units, weapons and projectiles in private\ncamera recordings. Uses more disk space.", "desktop"),
+                 "Save animated units and weapons with Player View\nor Machinima. Larger private recordings.", "desktop"),
                 ("GAME AUDIO:", "network.record_game_audio", ON_OFF,
                  "Save game sound with Player View or Machinima.\nExcludes voice chat. Up to 5.8 MB per minute.", "desktop"),
                 ("STORAGE LIMIT:", "network.recordings_megabytes",
@@ -539,8 +539,8 @@ SCREENS = {
                 # an OpenCE machine hosts)
                 ("OPENCE CHAT:", "display.text_chat", [("SHOW", "true"), ("HIDE", "false")],
                  "The text chat of a game an OpenCE machine hosts:\nshow it, or hide it and its keys.", None),
-                ("OPENCE CHAT COLORS:", "display.chat_style", [("COLORS", "colors"), ("WHITE", "white")],
-                 "Its names in their team's color, or all white, as\nCustom Edition.", None),
+                ("CHAT AND NAMES:", "display.chat_style", [("COLORS", "colors"), ("WHITE", "white")],
+                 "Colors show custom scoreboard names. White\nuses plain names and white OpenCE chat.", None),
             ]),
             # (this machine's part in another's game: port/linux/game/map_share.c;
             # the browser's maps come from the site)
@@ -549,6 +549,13 @@ SCREENS = {
                 ("DOWNLOAD MAPS:", "network.map_download", ON_OFF,
                  "Allow shared map downloads. CE uses players; MCC\nuses the host and asks before downloading.",
                  None),
+                ("WORKSHOP ON JOIN:", "network.workshop_downloads",
+                 [("ASK", "ask"), ("ALWAYS", "always"), ("NEVER", "never")],
+                 "Get missing Halo CE Workshop maps via Steam.\nAlways asks above the limit or if size is unknown.", "desktop"),
+                ("AUTO LIMIT:", "network.workshop_downloads_limit_mb",
+                 [(f"{size} MB" if size else "ASK FIRST", str(size))
+                  for size in (0, 64, 128, 256, 512, 1024, 2048, 4096, 8192)],
+                 "With Always, download up to this size without\nasking. Ask First requires confirmation each time.", "desktop"),
                 ("STEAM DISCOVERY:", "game.workshop_maps", ON_OFF,
                  "Find installed Halo CE Workshop maps on this PC.\nLocal MCC packages take precedence.", "desktop"),
                 ("CAMPAIGN MISSIONS:", "game.mcc_campaigns", ON_OFF,

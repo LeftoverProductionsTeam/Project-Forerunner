@@ -570,8 +570,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"its keys (and a controller's D-pad Up) from opening it, as for purists\n"
 		"and streamers." },
 	{ "display.chat_style", _config_string, "\"colors\"", "HALO_CHAT_STYLE", _environment_value, _platform_all,
-		"The text chat's colours: \"colors\" (names in their team's colour, the\n"
-		"text a pale blue) or \"white\" (all white, as Custom Edition)." },
+		"With \"colors\", OpenCE chat uses team colors and the scoreboard shows name colors.\n"
+		"With \"white\", chat is white and the scoreboard uses plain names." },
 	{ "display.match_timer", _config_string, "\"off\"", "HALO_MATCH_TIMER", _environment_value, _platform_all | _platform_xbox,
 		"A multiplayer game's clock on screen: \"off\", \"remaining\" (the time\n"
 		"left, or the time played in a game with no time limit) or \"elapsed\"\n"
@@ -3018,7 +3018,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Regional matches started with this option close to mid-match joins." },
 	{ "debug.network_test", _config_string, "\"\"", "HALO_NETWORK_TEST", _environment_value, _platform_all,
 		"Automated system link tests: \"host:<map>\", \"local:<map>\" (split\n"
-		"screen), \"join\", \"browse\" (the server browser's fullest game) or\n"
+		"screen), \"join\", \"direct:127.x.x.x:port\" (PC loopback only),\n"
+		"\"browse\" (the server browser's fullest game) or\n"
 		"\"log\" (logs the game that runs); empty for none." },
 	{ "debug.map_repositories", _config_string, "\"\"", "HALO_MAP_REPOSITORIES", _environment_value, _platform_all,
 		"Tests: the community map repositories asked for a missing map, their\n"

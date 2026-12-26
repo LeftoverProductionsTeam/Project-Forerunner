@@ -555,8 +555,8 @@ static int ask(const char *id, int want, int needs)
 	if (status == STEAM_BRIDGE_READY && (connected & needs) && (item = watch(id)) != NULL)
 	{
 		item->want = want;
-		if (want == 1 && item->state.state != STEAM_BRIDGE_ITEM_INSTALLED &&
-			item->state.state != STEAM_BRIDGE_ITEM_DOWNLOADING)
+		if (want == 4 || (want == 1 && item->state.state != STEAM_BRIDGE_ITEM_INSTALLED &&
+			item->state.state != STEAM_BRIDGE_ITEM_DOWNLOADING))
 		{
 			item->state.state = STEAM_BRIDGE_ITEM_QUEUED;
 		}
