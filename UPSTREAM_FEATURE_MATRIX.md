@@ -1,5 +1,28 @@
 # Forerunner upstream feature matrix
 
+### CE recovery, OpenGL particles and ODST
+
+* Integrated OpenCE 2d3751469d via ChupathingyCE a2d6eeb3c5 in 065439eaf5.
+  Clear watched units and dead-since ticks across all local camera
+  slots on session and checkpoint changes. No network format change.
+* 0ccaba7890 adapts chestahh's OpenCE c699627089. Desktop GL can reject
+  black additive particle texels before sampling projected depth.
+  The blend, render masks, query, texture and combiner gates protect
+  other draws. New cache slot 126. BGFX preparation clears this GL flag.
+* c35d90640d integrates the nine playable ODST campaign entries from
+  ChupathingyCE 0b53ca82180a behind the experimental Win64 adapter.
+  ChupathingyCE is GPL-3.0-or-later, including chestahh's co-op change
+  under the grant recorded in a2d6eeb3c5. OpenCE's particle change is
+  AGPL-3.0-or-later.
+* 0f93d7f8e5 extends ChupathingyCE 095e5b9676 (GPL-3.0-or-later)
+  with Firefight placement on a distinct MCC insertion BSP and inactive
+  encounter lending for overflow squads. aeef0b5aea adds collision on rigid
+  upright half-turn scenery and applies the ODST offline check before
+  generic Halo 3 network admission. These fixes ship only in the private
+  ODST companion. Other titles keep the official Ark 0b53ca82180a
+  binary. ce86e2760f validates the Alpha Site map metadata and exposes
+  the package and metadata requirements in Spark discovery. No online ODST, Reach simulation or native Gen3 engine claim.
+
 ### CE co-op, weapon meters and offline ODST
 
 * CE 6df67117f6 adapts Milenko's ChupathingyCE b19dac9529 and

@@ -1,5 +1,36 @@
 # Spark–Forerunner integration contract status
 
+### Windows ce86e2760f • offline ODST component
+
+In `--spark-capabilities 1`, read the entry in `compatibility_components`
+whose mode is `halo3odst`. The parent fields describe the required Ark
+package. Its optional `offline_component` describes a separate Win64
+executable based on ChupathingyCE 095e5b9676 plus the three patches in
+`tools/ark-patches`. Check `path`, `sha256`, `sdl_sha256` and
+`notices_sha256` against the local install. Run
+`python tools/forerunner_playtest.py --check-installed` to see
+`arkPackage.odst_sha256` when present. A catalog alone cannot prove
+installation. The first-time installer `--install-ark-odst DIR` requires
+the pinned forerunner-odst.exe and THIRD-PARTY-NOTICES.txt in DIR.
+Existing components and profiles are retained. For any mission or arena with
+`requires_offline_component` true, block direct play if the add-on
+is missing. Other ODST selections can fall back to official Ark.
+`required_mapinfo` identifies metadata relative to the chosen MCC
+maps folder. For direct Firefight Alpha Site, check the levl 3.1
+records in info/sc130.mapinfo for the two distinct arena insertions.
+
+Use the MCC ODST campaign and Firefight selectors below. Store the
+activity with its scenario, and `start_insertion` for an arena. Retain
+the matching MCC mapinfo, level, shared and campaign files. Let the
+runtime resolve the insertion's structure and authored starts. Avoid
+BSP overrides. Campaign ONI Alpha Site starts on the bridge. Firefight
+Alpha Site uses sc130 insertion 5. Check `Ark/odst/debug.txt` for the
+scenario, start, squad placements and live enemy count or checkpoint.
+The separate profile uses Ark/odst. Lives still use the launcher string
+setting below. Offline local authority only. No CE network, live-edit,
+content serialization or runtime rebuild for changing selections.
+Relaunch after changing the activity or data.
+
 ### Inherited MCC13 bank identity in Windows 3f9c0fdc12
 
 For a partial package require `maps.mcc13_inherited_banks.v1` in the
@@ -272,7 +303,7 @@ cannot identify the activity. Play > Select Game > ODST MCC Campaign
 defaults to Tayari Plaza and remembers the selection within this launcher
 session. The separate Halo 3 selection is unchanged.
 
-Ark 0b53ca82180a consumes the basename through `mission_environment`
+The selected ODST component consumes the basename through `mission_environment`
 (`HALO_H3_START_MISSION`) in a fresh offline `--mode=halo3odst` child.
 Launch requires matching MCC ODST shared, campaign and level caches
 from one installation. Exclude the two cinematic-only entries. Clear
@@ -305,12 +336,13 @@ Select Game > ODST Firefight Lives writes offline_lives_setting
 (launcher.odst_firefight_lives). Use the string choices 0 through 10
 from runtime_settings in --spark-authoring 1. Default and fallback are 7.
 Zero means no spare lives. The ODST front end and direct Firefight receive
-HALO_H3_SURVIVAL_LIVES. Ark 0b53ca82180a retains offline authority.
+HALO_H3_SURVIVAL_LIVES. The selected component owns offline play.
 Use direct play for sc130 (Security Zone 4, Alpha Site 5) and h100
 (Crater Night 7, Rally Night 8). Ark's internal menu can mix starts
-on those maps. Alpha Site counted zero enemies at initial placement in
-a private session. No variant edits, live changes, online support or CE
-wave settings are implied. No map rebuild is needed.
+on those maps. Official Ark 0b53ca82180a placed zero enemies on Alpha
+Site. The corrected offline component placed 13 in the opening wave.
+Variant edits, live changes, online support and CE wave settings are
+outside this contract. No map rebuild is needed.
 
 ### CE browser preference on Win64
 

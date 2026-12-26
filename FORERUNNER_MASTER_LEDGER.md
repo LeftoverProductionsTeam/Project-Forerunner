@@ -1,5 +1,21 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 ce86e2760f
+
+Both executable names SHA-256 15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa.
+Halo CE resets the co-op spectator timer across checkpoint epochs.
+Desktop OpenGL exercised the additive particle shortcut in rendered
+two-player Blood Gulch. Short capped runs do not establish faster
+uncapped gameplay.
+
+Play > Select Game lists nine ODST campaign missions and ten Firefight
+starts. The corrected private offline component placed 13 enemies on
+Alpha Site, and kept the original campaign spawn on the ONI bridge
+through checkpoint save. Tayari Plaza rendered from the installed files. Preserve official Ark for other
+titles. Full-wave progression, ODST mission transitions, Internet play
+and hardware acceptance are open. Reach remains discovery only.
+See TEST_EVIDENCE.md for exact build and acceptance boundaries.
+
 ### Installed Windows x64 313b4b9447
 
 Both names SHA-256 b01d6e6bb5df1b436084d9a6e82ca5081cac7a796fd4c41f6f4c423132f7e7ff.

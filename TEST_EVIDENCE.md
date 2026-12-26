@@ -1,5 +1,141 @@
 # Forerunner test evidence
 
+### Windows ce86e2760f • Halo CE and experimental offline ODST
+
+* Both Forerunner executable names SHA-256
+  15ccb7476362bc4daac1ef1a55f9e39b8371cb8f25afe829d33773273fa4dafa.
+  Official Ark 0b53ca82180a binary remains
+  7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe.
+  Dedicated offline ODST PE SHA-256
+  096e686c570b9fbd7bbbd437fa9f7fbdc301def83a6657211ec8f5721dab4e38.
+  Its notices SHA-256
+  40c8046f33f93bc8e5f759ec1467521278eda81f7fee105db2fa2de8c2d4849f.
+* Eight focused offline, package, placement and bridge tests passed.
+  Native catalog matched the Spark contract. Windowed launcher
+  aeef0b5aea with the final ODST binary, Play > Select Game > ODST
+  Firefight > Alpha Site, eight spare lives. Reviewed launcher and
+  Vulkan first-person HUD. Level ready in 28.219 s. Child kept the
+  default Ark log untouched. Confirmed insertion 5, start 11, BSP 2,
+  8 lives, set 1 at tick 471 and 13 enemies in 4 squads at tick 494.
+  Timed clean exit. Guarded session 118.44 s, peak commit 2963.4 MiB,
+  desktop VRAM delta 265 MiB. No full-wave or online ODST claim.
+* The launcher metadata check rejected missing, short, wrong-level,
+  incorrect version, disabled and same-zone controls. The native reader
+  accepted the actual MCC sc130.mapinfo. The catalog test verified
+  required_mapinfo and requires_offline_component. This is the only
+  code change after the launcher session above.
+* Final Win64 incremental build 10.281 s for five object edges and a
+  1.711 s link, peak commit 203.1 MiB. One guarded update took 67.59 s.
+  Non-null startup and simulation checks passed MegaWorld Extraction
+  c0837526 / 3ebc17a6 in 30.92 s and the original Zombie Apocalypse
+  941c55ae / 10ff8461 in 30.89 s. These checks do not certify full
+  mission completion. Both installed names returned the same Spark
+  catalog, 11 Halo 3 missions, 9 ODST missions and 10 arena pairs,
+  network 45 with native layout 44. Ark and offline pins verified.
+  Config and Previous executable hashes unchanged. Path, size and
+  modification time sets matched for Previous, 995 save files, 41
+  map files and three installed DLLs. Removed 833,585,879 bytes of
+  disposable upstream sources and build outputs. Shared build scratch
+  subsequently measured 7,075,609,978 bytes within 32 GiB, including
+  109,966,393 bytes of Win64 objects. Thirteen Win64 links in the
+  retained 24-hour sample. No comparable packaging baseline here.
+* Separate session using exact copies of the installed primary EXE
+  and companions in disposable storage. Play > Select Game > ODST
+  MCC Campaign > Tayari Plaza entered sc100 at 128.47, -39.55, 7.56
+  on BSP 1. Deliberately stale Firefight, BSP and insertion variables
+  did not override the mission. The training script requested a
+  checkpoint at tick 9. No save or restore confirmed for this mission.
+  Reviewed the menu, first-person HUD, weapon, street and vehicle.
+  A horizontal seam in the sky was visible in the captured view.
+  Vulkan 640×480, 25.988 s to level ready, 84.34 s guarded run,
+  peak commit 2857.1 MiB and 265 MiB desktop VRAM delta. Timed
+  exit, isolated child log and test cleanup confirmed.
+
+### ODST bridge and full-media component
+
+* Base 095e5b9676b95f78f47444cd65c10ddfbf147ea9 plus the ordered
+  0001, 0002 and 0003 source patches. Same upstream dependencies and
+  Win64 flags as the private placement experiment below with FFmpeg
+  enabled. FFmpeg 7.1 source SHA-256
+  40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6.
+  Dependency 79.39 s, 210 MiB peak commit. Four-worker component
+  build 174.70 s, 904.8 MiB peak commit. Expat LNK4217 warnings.
+  XMA and Bink included. Dummy audio, no listening or movie acceptance.
+* Official Ark at sc130 campaign start dropped an idle player into
+  the water. A forced BSP moved the start and was rejected. Corrected
+  component 096e686c57 restored 671 collision surfaces on oni_bridge.
+  At 265.70, 1.03, 14.65 the player remained on the deck. Reviewed
+  bridge, nearby character and HUD in Vulkan 640×480 frames. Level
+  ready in 28.064 s. The enc_bridge checkpoint saved at tick 42 with
+  scripts, zone set 0 and BSP 3. Peak commit 2687.5 MiB, desktop VRAM
+  delta 163 MiB. Checkpoint reload, mission completion and other levels
+  remain separate tests.
+
+### CE desktop GL and campaign recovery • Windows 0f93d7f8e5
+
+* Candidate SHA-256 7919c411334e458be50443124fce59ab179f03303fbca5506a9aae7d24490656.
+  Incremental build 13.36 s, 29 object edges, one Win64 link of 1.702 s.
+  Guarded tree peak commit 254.8 MiB. 21 focused cases passed across
+  spectator resets, checkpoint recovery, GL key serialization and
+  preparation, particle eligibility, ODST selection and native discovery.
+  This covers the advancing-clock corpse reuse boundary in a harness.
+  No new live campaign wipe or remote recovery result.
+* Two loopback clients on MCC Blood Gulch, Slayer, same bot controls
+  7 and 17, OpenGL 4.5 RTX 4070 Ti 621.40, 640×480 per client. First
+  compared 313b4b9447 then candidate with window capture enabled. Both
+  reached tick 660. Candidate post-entry maxima 40.55/44.64 ms vs
+  baseline 10.69/10.45 ms. Reviewed both HUDs and moving particle
+  effects in host frames. A simultaneous long frame did not reproduce
+  in the reversed-order pair below. Cause unproven.
+* Without screenshot capture, both reached tick 780. Configured max 60
+  but observed an effective 100 fps cap in rendered test mode. Counted
+  frame rows for bloodgulch. Excluded the first 100 only for sustained
+  statistics. 1% low is 1000 divided by the mean of the slowest 1%.
+  Full map maximum includes entry. Paths varied across sessions.
+
+| Executable / peer | Mean fps | 1% low | P95 ms | P99 ms | Sustained worst ms | Full max ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 313b4b9447 host | 100.00 | 94.27 | 10.033 | 10.418 | 10.850 | 53.209 |
+| 313b4b9447 guest | 100.00 | 94.69 | 10.025 | 10.386 | 10.821 | 68.701 |
+| 0f93d7f8e5 host | 100.00 | 95.28 | 10.010 | 10.404 | 10.675 | 47.270 |
+| 0f93d7f8e5 guest | 100.00 | 96.11 | 10.005 | 10.258 | 10.578 | 60.871 |
+
+Both timed sessions observed a 298 MiB desktop VRAM delta. Host and
+guest peak process commit 2055/2085 MiB before, 2059/2086 MiB after.
+Native GL wrote one host and two guest eligible particle shader keys
+(slot 126) vs zero on baseline. The fast path was exercised. These
+short capped samples do not establish uncapped gains or eliminate
+entry stalls. No Internet or second physical PC claim.
+
+### ODST Alpha Site • private source and gameplay check
+
+* Installed Ark 0b53ca82180a placed zero enemies in the initial wave of
+  sc130 insertion 5. A private BSP 2 override alone still placed zero.
+  The first valid player start belonged to the sibling arena. The active
+  squad list was full at 120 before the opening squads were read.
+* 0f93d7f8e5 carries `tools/ark-patches/0001-odst-firefight.patch` against
+  ChupathingyCE 095e5b9676b95f78f47444cd65c10ddfbf147ea9. LF patch SHA-256
+  94245dd9894b90101876d1a5cfb5a88a62f737f724e51ddc7eebeb23a5ca7f36.
+  Applied to a disposable upstream export with git apply. Used upstream
+  pinned bgfx, bx, bimg and SDL 3.4.16, configure.py --portable --lto=off
+  --pgo=off --without-ffmpeg --halo2, ninja windows64, four guarded workers.
+  173.23 s, peak process tree commit 892.3 MiB. Linker reported LNK4217
+  for local Expat imports. Private PE SHA-256
+  efdb1a705b88e8e25e6b5ef7802f2199e0b4667e5e3e111555f021912ec4ced3.
+* Real MCC sc130 with HALO_H3_INSERTION=5 and no forced BSP selected
+  start 11 in structure 2, position 386.34, -12.30, 16.75. Vulkan
+  640×480 at a 30 fps cap, 116.89 s process tree, eight spare lives,
+  level up in 28.734 s. First set at tick 471. At 494 the four requested
+  sq_sur_b_initial squads used encounters 28, 44, 4 and 92 with 4, 4, 1
+  and 4 living enemies. The two fours in the wave summary are squads
+  placed and squads requested, not an enemy quota. Reviewed first-person
+  HUD and arena frames. Peak commit 2742.6 MiB, observed desktop VRAM
+  delta 202 MiB. Timed clean exit. Test export and frames removed.
+* This comparison includes an upstream revision change. It establishes
+  the combined result only. Ark retains placeholder drops and lives.
+  Wave clear, scoring, co-op and movie/audio support remain unverified
+  here. This first trial binary was never installed.
+
 ## Windows 313b4b9447 • CE co-op, weapon meters and ODST
 
 Two local source commits, one guarded incremental Win64 link. Seven object
