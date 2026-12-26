@@ -3006,7 +3006,8 @@ void damage_replay_kill(
  * can destroy the regions that die with it. Use the same tag access and
  * native effects, which already skip previously destroyed regions. */
 void damage_replay_dying_regions(
-	long object_index)
+	long object_index,
+	word destroyed)
 {
 	struct object_datum *object = object_get(object_index);
 	long collision_model_index = object_definition_get(object->definition_index)->object.collision_model.index;
@@ -3028,7 +3029,7 @@ void damage_replay_dying_regions(
 			region_index,
 			struct damage_region);
 
-		if (TEST_FLAG(region->flags, _object_region_dies_when_object_dies_bit))
+		if (TEST_FLAG(destroyed, region_index) && TEST_FLAG(region->flags, _object_region_dies_when_object_dies_bit))
 			object_destroy_region(object_index, region_index);
 	}
 }

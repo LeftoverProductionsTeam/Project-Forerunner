@@ -55,6 +55,7 @@ struct object_datum {
     struct {
         short type, owner_team_index, forced_shader_permutation_index;
         unsigned flags, damage_flags;
+        word regions_destroyed_flags;
         real body_vitality;
         long owner_player_index, parent_object_index, first_child_object_index, next_object_index;
         real_point3d position;
@@ -835,6 +836,22 @@ static int exercise(char const *name) {
             "wrong-owner detached slot was mistaken for healthy stowed inventory");
         CHECK(object_get(secondary)->weapon.magazines[0].rounds_total==40&&object_get(secondary)->weapon.magazines[0].rounds_loaded==9,
             "stowed fast path skipped authoritative ammunition");
+        return 0;
+    }
+    if(!strcmp(name,"wreck-state")) {
+        struct distributed_object_state snapshot;
+        CHECK(sizeof(snapshot)==0x2C,"legacy object state packet size changed");
+        corpse->object.type=_object_type_vehicle;
+        corpse->object.damage_flags=0;
+        distributed_state_from_object(index,&snapshot);
+        CHECK(!TEST_FLAG(snapshot.flags,_distributed_object_wreck_mask_bit)&&!snapshot.time,"live clock replaced");
+        corpse->object.damage_flags=FLAG(_object_dead_bit);
+        corpse->object.regions_destroyed_flags=0;
+        distributed_state_from_object(index,&snapshot);
+        CHECK(TEST_FLAG(snapshot.flags,_distributed_object_wreck_mask_bit)&&!snapshot.time,"intact kill lost");
+        corpse->object.regions_destroyed_flags=5;
+        distributed_state_from_object(index,&snapshot);
+        CHECK(TEST_FLAG(snapshot.flags,_distributed_object_wreck_mask_bit)&&snapshot.time==5,"wreck mask lost");
         return 0;
     }
     if(!strncmp(name,"feign-",6)) {

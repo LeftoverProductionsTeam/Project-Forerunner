@@ -203,7 +203,7 @@ def test_reconstructed_unit_rejects_old_life_kill():
     "live", "host-dead", "host-kills-live", "bound-corpse", "different-handle", "unknown", "unknown-player", "stale-delete",
     "invalid-tag", "invalid-team", "invalid-color", "invalid-position", "invalid-axes",
     "invalid-identifier", "outside-pool", "allocation-failure", "repeat", "retry",
-    "inventory", "inventory-orphan", "inventory-other-owner", "inventory-readied-orphan", "inventory-stowed", "inventory-stowed-transfer", "inventory-stowed-ground", "inventory-stowed-nonplayer", "feign-state", "feign-legacy", "feign-player", "feign-invalid", "feign-predicted", "hierarchy", "late-inventory", "projectiles", "partial-producers", "same-epoch-create", "snapshot-empty", "snapshot-batches",
+    "inventory", "inventory-orphan", "inventory-other-owner", "inventory-readied-orphan", "inventory-stowed", "inventory-stowed-transfer", "inventory-stowed-ground", "inventory-stowed-nonplayer", "wreck-state", "feign-state", "feign-legacy", "feign-player", "feign-invalid", "feign-predicted", "hierarchy", "late-inventory", "projectiles", "partial-producers", "same-epoch-create", "snapshot-empty", "snapshot-batches",
     "kill-current", "kill-unknown", "kill-invalid-number", "kill-invalid-tag", "kill-invalid-node",
 ])
 def test_replica_controls(case):

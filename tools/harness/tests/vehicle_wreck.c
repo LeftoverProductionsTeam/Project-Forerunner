@@ -76,10 +76,12 @@ static void object_damage_update(long index)
 	gone = deleted_by_kill;
 }
 
+struct distributed_object_state { long object_index; byte flags, forge_physics; short time; };
 #include "under_test.inc"
 
 int main(int argc, char **argv)
 {
+	struct distributed_object_state state = {1, FLAG(_distributed_object_dead_bit), 0, 0};
 	char const *test = argv[1];
 	short index;
 
@@ -93,9 +95,21 @@ int main(int argc, char **argv)
 	regions[1].flags = FLAG(_object_region_lives_until_object_dies_bit);
 	regions[2].flags = FLAG(_object_region_dies_when_object_dies_bit) | FLAG(_object_region_forces_object_to_die_bit);
 
-	if (!strcmp(test, "wreck"))
+	if (!strcmp(test, "intact") || !strcmp(test, "masked") || !strcmp(test, "clock"))
 	{
-		distributed_client_dead_vehicle(1);
+		SET_FLAG(state.flags, _distributed_object_wreck_mask_bit, TRUE);
+		state.time = !strcmp(test, "masked") ? 3 : 0;
+		if (!strcmp(test, "clock"))
+			SET_FLAG(state.flags, _distributed_object_predicted_bit, TRUE);
+		distributed_client_dead_vehicle(&state);
+		distributed_client_dead_vehicle(&state);
+		CHECK(kills == 1 && !effects[1], "repeated kill or non-dying region");
+		CHECK(vehicle.object.regions_destroyed_flags == (!strcmp(test, "clock") ? 5 : state.time & 1),
+			"replay only the host's damaged parts, never a prediction clock");
+	}
+	else if (!strcmp(test, "wreck"))
+	{
+		distributed_client_dead_vehicle(&state);
 		CHECK(kills == 1, "the vehicle is killed");
 		CHECK(vehicle.object.region_permutations[0] == 1 && vehicle.object.region_permutations[2] == 1,
 			"the regions that die with it are the wreck's");
@@ -106,21 +120,21 @@ int main(int argc, char **argv)
 	else if (!strcmp(test, "again"))
 	{
 		/* (the host says so with each of the vehicle's states) */
-		distributed_client_dead_vehicle(1);
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
+		distributed_client_dead_vehicle(&state);
 		CHECK(kills == 1 && effects[0] == 1 && effects[2] == 1, "it is wrecked once");
 	}
 	else if (!strcmp(test, "partial"))
 	{
 		vehicle.object.regions_destroyed_flags = FLAG(0);
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
 		CHECK(kills == 1 && !effects[0] && effects[2] == 1, "only the still-intact part breaks");
 		CHECK(vehicle.object.regions_destroyed_flags == 5, "both parts marked destroyed");
 	}
 	else if (!strcmp(test, "wrong_type"))
 	{
 		vehicle.object.type = _object_type_biped;
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
 		CHECK(!kills && !vehicle.object.regions_destroyed_flags, "bipeds have their own death path");
 	}
 	else if (!strcmp(test, "bad_model") || !strcmp(test, "missing_block"))
@@ -129,13 +143,13 @@ int main(int argc, char **argv)
 			definition.object.collision_model.index = 8;
 		else
 			collision.resistance.regions.address = 0;
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
 		CHECK(kills == 1 && !vehicle.object.regions_destroyed_flags, "no replay with invalid collision data");
 	}
 	else if (!strcmp(test, "deleted"))
 	{
 		deleted_by_kill = TRUE;
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
 		CHECK(gone && kills == 1, "one its tag destroys at once is let go");
 	}
 	else if (!strcmp(test, "regions"))
@@ -143,18 +157,18 @@ int main(int argc, char **argv)
 		/* (a map's count: more than an object holds) */
 		collision.resistance.regions.count = MAXIMUM_REGIONS_PER_OBJECT + 1;
 		regions[MAXIMUM_REGIONS_PER_OBJECT].flags = FLAG(_object_region_dies_when_object_dies_bit);
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
 		CHECK(effects[MAXIMUM_REGIONS_PER_OBJECT] == 0, "no more regions than the object holds");
 	}
 	else if (!strcmp(test, "no_collision"))
 	{
 		definition.object.collision_model.index = NONE;
-		distributed_client_dead_vehicle(1);
+		distributed_client_dead_vehicle(&state);
 		CHECK(kills == 1 && !vehicle.object.regions_destroyed_flags, "a vehicle with no regions");
 	}
 	else if (!strcmp(test, "alive"))
 	{
-		damage_replay_dying_regions(1);
+		damage_replay_dying_regions(1, (word)~0);
 		CHECK(!vehicle.object.regions_destroyed_flags, "one alive keeps its regions");
 	}
 	else

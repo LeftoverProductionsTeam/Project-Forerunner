@@ -314,6 +314,9 @@ enum
 	/* Nonplayer biped feigning death: state.time carries packed vitality.
 	 * Older receivers ignore this bit and retain their dead-body fallback. */
 	_distributed_object_feigned_bit,
+	/* A scripted death can leave an intact hull. Only dead vehicles
+	 * carry this mask, in place of the live prediction clock. */
+	_distributed_object_wreck_mask_bit,
 };
 
 /* Only the reliable creation record uses these two otherwise clear bits.
@@ -354,7 +357,8 @@ struct distributed_object_state
 	byte forge_physics;
 	/* the client's tick, its low 16 bits: a vehicle prediction's, and
 	(_distributed_object_predicted_bit) the one the host has it at.
-	For a feigned nonplayer biped instead, its packed positive body vitality. */
+	For a feigned nonplayer biped, its packed positive body vitality.
+	For a dead vehicle with a wreck mask, its destroyed region flags. */
 	short time;
 	real_point3d position;
 	struct distributed_vector forward;
@@ -1204,6 +1208,11 @@ static void distributed_state_from_object(
 		SET_FLAG(state->flags, _distributed_object_light_sent_bit, TRUE);
 		SET_FLAG(state->flags, _distributed_object_light_on_bit,
 			TEST_FLAG(unit_get(object_index)->unit.flags, _unit_integrated_light_on_bit));
+	}
+	if (object->object.type == _object_type_vehicle && TEST_FLAG(state->flags, _distributed_object_dead_bit))
+	{
+		SET_FLAG(state->flags, _distributed_object_wreck_mask_bit, TRUE);
+		state->time = (short)object->object.regions_destroyed_flags;
 	}
 	if (object->object.type == _object_type_biped && TEST_FLAG(state->flags, _distributed_object_dead_bit) &&
 		unit_get(object_index)->unit.player_index == NONE && unit_get(object_index)->unit.feign_death_timer > 0 &&
@@ -2136,7 +2145,7 @@ static void distributed_host_send_states(
 			}
 			*state = states[index];
 			/* (its own vehicle where it had it: at which of its ticks) */
-			if (own_vehicle != NONE)
+			if (own_vehicle != NONE && !TEST_FLAG(state->flags, _distributed_object_wreck_mask_bit))
 			{
 				short player_index = objects_host_viewers.machines[machine_number].vehicle_player_indices[own_vehicle];
 
@@ -4182,8 +4191,13 @@ static void distributed_client_dead_biped(
 /* client: the host sends a vehicle's death, not a biped's killing blow.
  * Kill it before replaying its wreck. A region can itself force death. */
 static void distributed_client_dead_vehicle(
-	long object_index)
+	struct distributed_object_state const *state)
 {
+	long object_index = state->object_index;
+	/* Legacy hosts only send death. For those, keep OpenCE's tag-based
+	 * replay. A zero mask from a new host is an explicit intact hull. */
+	word regions = TEST_FLAG(state->flags, _distributed_object_wreck_mask_bit) &&
+		!TEST_FLAG(state->flags, _distributed_object_predicted_bit) ? (word)state->time : (word)~0;
 	struct unit_datum *vehicle = (struct unit_datum *)object_try_and_get_and_verify_type(object_index,
 		_object_mask_vehicle);
 
@@ -4192,8 +4206,8 @@ static void distributed_client_dead_vehicle(
 	unit_kill_no_statistics(object_index);
 	object_damage_update(object_index);
 	/* Its tag can remove the vehicle outright. */
-	if (object_try_and_get_and_verify_type(object_index, _object_mask_vehicle))
-		damage_replay_dying_regions(object_index);
+	if (regions && object_try_and_get_and_verify_type(object_index, _object_mask_vehicle))
+		damage_replay_dying_regions(object_index, regions);
 }
 
 /* the facing a fraction t of the way from one sample to the next */
@@ -4368,7 +4382,7 @@ void network_objects_handle_states(
 		if (TEST_FLAG(state->flags, _distributed_object_dead_bit))
 		{
 			distributed_client_dead_biped(state);
-			distributed_client_dead_vehicle(state->object_index);
+			distributed_client_dead_vehicle(state);
 			/* (a body its tag destroys at once is gone) */
 			if (!object_try_and_get_and_verify_type(state->object_index, _object_mask_all))
 				continue;
