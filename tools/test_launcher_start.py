@@ -245,6 +245,50 @@ int main(void)
     subprocess.run([str(program)], check=True, timeout=5)
 
 
+def test_ark_alpha_site_requires_its_own_arena_metadata(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "mapinfo.c"
+    source.write_text(r"""
+#include <stdio.h>
+#include <string.h>
+#include "ark_component.h"
+#define PATH_SIZE 1024
+#define SDL_IOStream FILE
+#define SDL_IOFromFile fopen
+#define SDL_ReadIO(stream, buffer, size) fread(buffer, 1, size, stream)
+#define SDL_CloseIO fclose
+""" + body("static int ark_alpha_site_info(const char *folder)") + r"""
+int main(void) { return ark_alpha_site_info(".") ? 0 : 1; }
+""")
+    exe = tmp_path / "mapinfo.exe"
+    subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(exe), str(source)], check=True)
+    metadata = tmp_path / "info/sc130.mapinfo"
+    metadata.parent.mkdir()
+
+    def check(expected):
+        assert subprocess.run([str(exe)], cwd=tmp_path, timeout=5).returncode == expected
+
+    check(1)
+    data = bytearray(0x98f0)
+    data[:4] = b"_blf"
+    data[0x30:0x3c] = b"levl\x00\x00\x98\xc0\x00\x03\x00\x01"
+    data[0xf44:0xf4c] = b"c_sc130\x00"
+    for index in (4, 5):
+        row = 0x1160 + index * 0xf10
+        data[row:row+4] = bytes([1, 1, 0, index + 1])
+    metadata.write_bytes(data)
+    check(0)
+    metadata.write_bytes(data[:-1])
+    check(1)
+    for offset, replacement in [(0x3b, 2), (0xf49, ord("2")), (row+1, 0), (row+3, 5)]:
+        edited = data.copy()
+        edited[offset] = replacement
+        metadata.write_bytes(edited)
+        check(1)
+
+
 def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
     cc = shutil.which("clang") or shutil.which("cc")
     if not cc:

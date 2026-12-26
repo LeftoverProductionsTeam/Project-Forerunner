@@ -2,6 +2,7 @@
  * https://github.com/ChupathingyCE/chupathingyce/tree/0b53ca82180a */
 #ifndef FORERUNNER_ARK_COMPONENT_H
 #define FORERUNNER_ARK_COMPONENT_H
+#include <string.h>
 #define ARK_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
 #define ARK_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
 /* Private Windows ODST component. Preserve the official Ark package for
@@ -51,6 +52,14 @@ static const struct { const char *id, *title; int insertion, start; } ark_odst_a
 	{ "h100", "Rally (Night)", 8, 8 }
 };
 #define ARK_ODST_ARENA_COUNT ((int)(sizeof(ark_odst_arenas) / sizeof(ark_odst_arenas[0])))
+/* Only Alpha Site needs the second arena's extra structure to be
+ * distinguished from Security Zone. Keep launcher and discovery in step. */
+#define ARK_ALPHA_SITE_INFO "info/sc130.mapinfo"
+static inline int ark_alpha_site(int arena)
+{
+	return arena >= 0 && arena < ARK_ODST_ARENA_COUNT &&
+		ark_odst_arenas[arena].start == 5 && !strcmp(ark_odst_arenas[arena].id, "sc130");
+}
 /* Config keys and environment values common to both pinned implementations.
  * Neither profile content nor a server setting crosses the boundary. */
 static const struct { const char *key, *environment; } ark_preferences[] = {

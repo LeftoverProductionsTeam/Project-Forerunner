@@ -3127,7 +3127,32 @@ static int ark_has_level(const char *folder, int odst)
 	return 0;
 }
 
-static int ark_mcc_ready(const char *root, int odst, const char *mission)
+/* sc130's second arena uses the extra BSP from its levl 3.1 insertion
+ * records (tools/ark-patches/0001). Map-only copies can have a valid
+ * campaign but would put the Firefight player in the other arena. */
+static int ark_alpha_site_info(const char *folder)
+{
+	char file[PATH_SIZE];
+	unsigned char record[0x30 + 0x98c0];
+	int n = snprintf(file, sizeof(file), "%s/" ARK_ALPHA_SITE_INFO, folder);
+	if (n < 0 || n >= (int)sizeof(file))
+		return 0;
+	SDL_IOStream *stream = SDL_IOFromFile(file, "rb");
+	if (!stream)
+		return 0;
+	int valid = SDL_ReadIO(stream, record, sizeof(record)) == sizeof(record);
+	SDL_CloseIO(stream);
+	if (!valid || memcmp(record, "_blf", 4) ||
+		memcmp(record + 0x30, "levl\x00\x00\x98\xc0\x00\x03\x00\x01", 12) ||
+		memcmp(record + 0xf44, "c_sc130", sizeof("c_sc130")))
+		return 0;
+	const unsigned char *security = record + 0x1160 + 4 * 0xf10;
+	const unsigned char *alpha = security + 0xf10;
+	return security[0] && (security[1] & 1) && alpha[0] && (alpha[1] & 1) &&
+		memcmp(security + 2, alpha + 2, 2) != 0;
+}
+
+static int ark_mcc_ready(const char *root, int odst, const char *mission, int arena)
 {
 	/* Ark selects by shared cache family, including a correctly typed
 	 * cache under the other edition's folder. Never mix installations. */
@@ -3164,6 +3189,11 @@ static int ark_mcc_ready(const char *root, int odst, const char *mission)
 	if (mission && (!ark_h3_cache(folder, mission, &complete) || !complete))
 	{
 		set_status(COLOR_AMBER, "Missing, incomplete or incompatible %s.map in %s.", mission, folder);
+		return 0;
+	}
+	if (odst && ark_alpha_site(arena) && !ark_alpha_site_info(folder))
+	{
+		set_status(COLOR_AMBER, "Alpha Site needs the matching " ARK_ALPHA_SITE_INFO " in %s.", folder);
 		return 0;
 	}
 	return 1;
@@ -3309,7 +3339,7 @@ static void play_ark(int index, int action)
 	if (action == _action_ark_arena && (!odst || arena < 0 || arena >= ARK_ODST_ARENA_COUNT))
 		return;
 	if ((odst || campaign) && !ark_mcc_ready(root, odst,
-		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL))
+		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL, arena))
 		return;
 	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
 	snprintf(path, sizeof(path), "%s/SDL3.dll", root);
@@ -3331,8 +3361,7 @@ static void play_ark(int index, int action)
 			snprintf(exe, sizeof(exe), "%s", path);
 			corrected = 1;
 		}
-		else if ((mission && !strcmp(mission->id, "sc130")) ||
-			(arena >= 0 && !strcmp(ark_odst_arenas[arena].id, "sc130") && ark_odst_arenas[arena].start == 5))
+		else if ((mission && !strcmp(mission->id, "sc130")) || ark_alpha_site(arena))
 		{
 			set_status(COLOR_AMBER, "Alpha Site requires the corrected offline ODST component.");
 			return;

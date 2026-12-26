@@ -291,6 +291,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert component["offline_lives_setting"] == "launcher.odst_firefight_lives"
                     arenas = component["offline_firefight_arenas"]
                     assert len(arenas) == 10
+                    assert [a["title"] for a in arenas if a.get("requires_offline_component")] == ["Alpha Site"]
+                    assert {a["title"]: a["required_mapinfo"] for a in arenas if "required_mapinfo" in a} == {
+                        "Alpha Site": "info/sc130.mapinfo"}
+                    assert [m["scenario"] for m in component["mcc_campaign"]
+                            if m.get("requires_offline_component")] == ["sc130"]
                     assert {a["title"]: a["start_insertion"] for a in arenas} == {
                         "Crater": 4, "Lost Platoon": 4, "Rally Point": 5,
                         "Security Zone": 4, "Alpha Site": 5, "Windward": 5,
