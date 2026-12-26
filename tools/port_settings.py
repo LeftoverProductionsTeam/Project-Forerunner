@@ -390,6 +390,8 @@ SCREENS = {
                  "Show scores while waiting to respawn or throughout\nthe match. Off keeps manual control.", None),
                 ("SCOREBOARD LAYOUT:", "display.scoreboard_team_layout", [("TEAMS", "teams"), ("BY SCORE", "score")],
                  "Show team games by team, or all players by score.", None),
+                ("KILLS AND DEATHS:", "display.scoreboard_stats", ON_OFF,
+                 "Show kills and deaths on the full scoreboard.\nCampaign co-op counts hostile kills.", None),
                 ("SCOREBOARD PANEL:", "display.scoreboard_background", ON_OFF,
                  "Draw a panel behind the scoreboard.", None),
                 ("SCOREBOARD ICONS:", "display.scoreboard_icons", ON_OFF,
@@ -764,7 +766,7 @@ SCREENS["network_setup"]["views"] = [view if view[3] != "STREAMER_ROWS" else (*v
 # of Video Setup's INTERFACE
 _network_views = {view[0]: view for view in SCREENS["network_setup"]["views"]}
 _hud_settings = ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
-                 "display.scoreboard_background", "display.auto_scoreboard", "display.simple_colors",
+                 "display.scoreboard_stats", "display.scoreboard_background", "display.auto_scoreboard", "display.simple_colors",
                  "display.death_camera", "display.follow_camera")
 SCREENS["network_setup/in_game"] = {
     "screen": "in_game_network_settings_screen", "header": SCREENS["network_setup"]["header"], "spacing": 30,

@@ -87,6 +87,7 @@ static int coop_presentation,coop_events,host_devices,client_devices,client_name
 static int host_sent_transforms[1],host_sent_looks[1],host_sent_devices[1],host_player_structure_bsps[1],host_friendly_fire[1];
 static int host_sent_screen_effect,host_resend,players_vitality,host_attachment_count,host_looping_sound_count;
 static int host_looping_sound_stop_count;
+static short pending_spawn_count;
 static struct {int definition_indices[4];} client_script_sounds;
 static struct {int count;} client_looping_sounds;
 static struct {int objective,nav_point_count,nav_refresh_next,nav_refresh_remaining;} host_hud_state,checkpoint_hud_state;
@@ -155,7 +156,9 @@ int main(int argc,char **argv)
   CHECK(network_coop_wipe_reverts(),"valid checkpoint rejected");
   host_attachment_count=3;host_looping_sound_count=2;client_looping_sounds.count=2;sound_syncs=2;
   host_looping_sound_stop_count=1;
+  pending_spawn_count=1;
   network_coop_new_game();
+  CHECK(!pending_spawn_count,"a pending death count survived a new game/map");
   CHECK(!host_looping_sound_stop_count,"a pending stop survived a new game/map");
   CHECK(!network_coop_wipe_reverts(),"checkpoint metadata survived a new game/map");
   CHECK(host_attachment_count==0&&host_looping_sound_count==0&&client_looping_sounds.count==0,"attachment or sound history survived a new game/map");

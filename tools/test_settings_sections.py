@@ -187,12 +187,131 @@ def test_auto_scoreboard_in_profile_and_pause_menus():
         assert spinner.get("values") == "off|dead|always"
         assert spinner.get("strings") == "OFF|ON DEATH|ALWAYS"
         for key, values in (("death_camera", "xbox|body"), ("simple_colors", "true|false"),
-                            ("follow_camera", "off|long_waits|always")):
+                            ("scoreboard_stats", "true|false"), ("follow_camera", "off|long_waits|always")):
             row, = ET.fromstring(xml).findall(f".//widget[@setting='display.{key}']")
             assert row.get("values") == values
     pages = (menus / "chupathingy/settings_pages.xml").read_text()
     assert pages == "\n".join(port_settings.chupathingy_settings_pages())
     assert pages.count("/op_auto_scoreboard\"") >= 2
+    assert pages.count("/op_scoreboard_stats\"") >= 2
+
+
+def test_auto_scoreboard_during_coop(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (ROOT / "source/game/game_engine.c").read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#define TRUE 1
+#define FALSE 0
+#define NONE -1
+#define csstrcmp strcmp
+typedef int boolean;
+struct player_datum { struct { int deaths; } statistics; int unit_index; };
+static int game_engine, coop, hidden, ended, profile_revision;
+static const char *option_value = "off";
+#define network_coop_active() coop
+#define game_engine_in_play() (!game_engine || !ended)
+#define config_changes() profile_revision
+#define config_string(key) option_value
+#define hud_combat_readouts_hidden() hidden
+""" + function(source, "scoreboard_requested_by_profile") + r"""
+int main(void) {
+    struct player_datum p = {{0}, NONE};
+    coop = 1;
+    assert(!scoreboard_requested_by_profile(&p));
+    option_value = "dead"; profile_revision++;
+    assert(!scoreboard_requested_by_profile(&p));
+    p.statistics.deaths++;
+    assert(scoreboard_requested_by_profile(&p));
+    p.unit_index = 1;
+    assert(!scoreboard_requested_by_profile(&p));
+    option_value = "always"; profile_revision++;
+    assert(scoreboard_requested_by_profile(&p));
+    hidden = 1;
+    assert(!scoreboard_requested_by_profile(&p));
+    hidden = coop = 0;
+    assert(!scoreboard_requested_by_profile(&p));
+    game_engine = 1;
+    assert(scoreboard_requested_by_profile(&p));
+    ended = 1;
+    assert(!scoreboard_requested_by_profile(&p));
+    return 0;
+}
+""")
+
+
+def test_local_host_picker_lifecycle(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    source = (ROOT / "port/linux/game/menu_functions.c").read_text()
+    run_c(tmp_path, r"""
+#include <string.h>
+#include <assert.h>
+typedef int boolean;
+#define TRUE 1
+#define FALSE 0
+#define HALO_CUSTOM_EDITION 1
+enum { MAXIMUM_LOCAL_PLAYERS = 4, _ui_map_mode_unspecified, _multiplayer_mode_host_lan,
+       _multiplayer_mode_host_internet, _map_family_custom_edition, MAP_STEP_MAPS,
+       MAP_STEP_DIFFICULTIES, SOUND_BACK };
+struct widget_instance { const char *name; };
+struct event_record { int unused; };
+static struct { int mode, game_private, cooperative_maximum_players_set; } multiplayer;
+static struct { int kind, step, level; } map_list;
+static int forerunner_operation_chooser, forerunner_infection_chooser, forerunner_map_mode;
+static int installed, checks, prejoined, local, cancel, back, can_host;
+static const char *previous;
+#define multiplayer_mode_set(w) ((void)0)
+#define regional_extraction_catalog_available() 0
+#define multiplayer_player(c) (prejoined |= 1 << (c))
+#define player_ui_local_player_left_multiplayer_game(c) (prejoined &= ~(1 << (c)))
+#define main_get_multiplayer_map_name() previous
+#define main_set_multiplayer_map_name(m) (previous = (m))
+#define map_family_parse(m,p,n) (strstr((m),"@ce") ? _map_family_custom_edition : 0)
+#define cache_files_map_installed(m) (++checks, installed)
+#define p2p_set_hosting_allowed(v) ((void)0)
+#define p2p_set_hosting_public(v) ((void)0)
+#define config_boolean(k) 0
+#define ui_widget_port_host_local(w,e,d) (local = can_host)
+#define ui_widget_port_host(w,e,d,c) 1
+#define network_game_is_splitscreen_local() local
+#define ui_widget_port_go_back(w) (++back)
+#define game_function(n,w,e,d) do { assert(!strcmp(n,"shutdown network game")); cancel++; local=0; } while (0)
+#define ui_play_audio_feedback_sound(s) ((void)0)
+#define map_kind_mcc(k) 0
+#define mcc_map_browser_back(b) 0
+#define mcc_browser_focus(...) ((void)0)
+#define map_step_open(w,s,l) (map_list.step = (s))
+static struct { int step; } mcc_host_list;
+""" + "\n".join(function(source, name) for name in ("multiplayer_host", "map_picker_exit", "map_list_back")) + r"""
+int main(void) {
+    struct widget_instance w = {"map"};
+    boolean deleted = 0;
+    previous = "removed@ce";
+    assert(!multiplayer_host(&w, NULL, 2, &deleted, TRUE, FALSE));
+    assert(!*previous && checks == 1 && !prejoined);
+    previous = "present@ce";
+    can_host = installed = 1;
+    assert(multiplayer_host(&w, NULL, 2, &deleted, TRUE, FALSE));
+    assert(*previous && checks == 2 && prejoined == 4);
+    prejoined |= 1;
+    map_list.step = MAP_STEP_DIFFICULTIES;
+    assert(map_list_back(&w, &deleted));
+    assert(local && !cancel && !deleted && prejoined == 5 && !back);
+    assert(map_list_back(&w, &deleted));
+    assert(!local && cancel == 1 && deleted && !prejoined && back == 1);
+    previous = "stock";
+    deleted = 0;
+    assert(multiplayer_host(&w, NULL, 1, &deleted, FALSE, FALSE));
+    assert(map_list_back(&w, &deleted));
+    assert(checks == 2 && prejoined == 2 && cancel == 1 && back == 2);
+    return 0;
+}
+""")
 
 
 def test_host_item_respawn_matches_server_options():

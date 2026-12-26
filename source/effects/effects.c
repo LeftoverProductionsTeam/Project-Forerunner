@@ -168,6 +168,7 @@ symbols in this file:
 #include "objects/object_lights.h"
 #include "objects/objects.h"
 #include "network_coop.h"
+#include "network_distributed.h"
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
@@ -764,7 +765,9 @@ static boolean effect_part_is_regional_gameplay(tag class_tag)
 	return class_tag == OBJECT_DEFINITION_TAG || class_tag == DAMAGE_EFFECT_DEFINITION_TAG;
 }
 
-static boolean effect_definition_has_gameplay(struct effect_definition const *definition)
+/* Only checkpoint cleanup can keep a self-attached vehicle push. VR and
+ * regional simulation must still classify it as gameplay. */
+static boolean effect_definition_has_gameplay(struct effect_definition const *definition, struct effect_datum const *looping)
 {
 	long event_index;
 
@@ -777,7 +780,9 @@ static boolean effect_definition_has_gameplay(struct effect_definition const *de
 		{
 			struct effect_part_definition const *part = TAG_BLOCK_GET_ELEMENT(
 				&event->parts, part_index, struct effect_part_definition);
-			if (part->reference.index != NONE && effect_part_is_regional_gameplay(part->runtime_base_class_tag))
+			if (part->reference.index != NONE && effect_part_is_regional_gameplay(part->runtime_base_class_tag) &&
+				(part->runtime_base_class_tag != DAMAGE_EFFECT_DEFINITION_TAG ||
+				 !looping || !network_damage_vehicle_effect(looping->object_index, looping->owner_object_index, part->reference.index)))
 				return TRUE;
 		}
 	}
@@ -790,7 +795,7 @@ boolean effect_can_replay_weapon_flash(long index)
 	if (index == NONE || tag_get_group_tag(index) != EFFECT_DEFINITION_TAG) return FALSE;
 	struct effect_definition const *definition = effect_definition_get(index);
 	return !TEST_FLAG(definition->flags, _effect_definition_must_be_deterministic_bit) &&
-		!effect_definition_has_gameplay(definition);
+		!effect_definition_has_gameplay(definition, NULL);
 }
 #endif
 
@@ -799,7 +804,7 @@ static boolean effect_has_regional_gameplay(struct effect_datum *effect, struct 
 {
 	if (!TEST_FLAG(effect->header.flags, _effect_port_regional_classified_bit))
 	{
-		SET_FLAG(effect->header.flags, _effect_port_regional_gameplay_bit, effect_definition_has_gameplay(definition));
+		SET_FLAG(effect->header.flags, _effect_port_regional_gameplay_bit, effect_definition_has_gameplay(definition, NULL));
 		SET_FLAG(effect->header.flags, _effect_port_regional_classified_bit, TRUE);
 	}
 	return TEST_FLAG(effect->header.flags, _effect_port_regional_gameplay_bit);
@@ -816,8 +821,9 @@ void effects_discard_gameplay(void)
 		effect_index != NONE;
 		effect_index = data_next_index(effect_data, effect_index))
 	{
-		struct effect_definition *definition = effect_definition_get(effect_get(effect_index)->definition_index);
-		if (effect_definition_has_gameplay(definition))
+		struct effect_datum const *effect = effect_get(effect_index);
+		struct effect_definition *definition = effect_definition_get(effect->definition_index);
+		if (effect_definition_has_gameplay(definition, TEST_FLAG(effect->header.flags, _effect_loop_bit) ? effect : NULL))
 			effect_delete(effect_index);
 	}
 }
@@ -1679,7 +1685,7 @@ static long effect_allocate(
 			effect_index = datum_new(effect_data);
 			if (effect_index == NONE &&
 				(TEST_FLAG(definition->flags, _effect_definition_must_be_deterministic_bit) ||
-				 (regional_host && effect_definition_has_gameplay(definition))))
+				 (regional_host && effect_definition_has_gameplay(definition, NULL))))
 			{
 				for (effect_index = data_next_index(effect_data, NONE);
 					effect_index != NONE;
@@ -1931,7 +1937,8 @@ static void effect_generate_part(
 			damage.epicenter = *world_point;
 			damage.direction = *world_forward;
 
-			area_of_effect_cause_damage_in_bsp(bsp, &damage);
+			network_damage_from_effect(&damage, TEST_FLAG(effect->header.flags, _effect_loop_bit) ?
+				effect->object_index : NONE, bsp);
 			break;
 		}
 

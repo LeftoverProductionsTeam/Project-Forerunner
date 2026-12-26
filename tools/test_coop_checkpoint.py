@@ -485,9 +485,10 @@ static struct {long checksum,weapons_checksum,time,carried_time,ammunition_time;
 static struct {int count;} objects_host_viewers={2};
 static struct {long time;} objects_host_machines[2]={{99},{88}};
 static struct {long count;short structure_bsp_index;int refresh;} objects_host_regional[2]={{2,4,1},{1,7,1}};
-static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index;} objects_host_vehicle_predictions[3];
+static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index,pushed_vehicle_index;} objects_host_vehicle_predictions[3];
 static struct {long object_index,time;} objects_client_dead[3];
 static struct {long object_index,time;float interval;} objects_client_unsteered_path[3];
+static struct {long object_index;} client_body_motion[3]={{11},{22},{33}};
 static int host_damage_animation_count=3,client_damage_animations[3]={1,2,3};
 static int objects_client_synchronized=1,objects_client_ready_time=77,objects_client_ready_interval=99;
 static int objects_client_failed_time=66,objects_client_retry_ticks=99,objects_client_ask_again=1;
@@ -521,6 +522,8 @@ int main(void){
   assert(objects_host_told_team[i]==1);
   assert(!objects_host_vehicle_predictions[i].valid && objects_host_vehicle_predictions[i].accepted_vehicle_index==NONE);
   assert(objects_host_vehicle_predictions[i].ground_vehicle_index==NONE && objects_host_vehicle_predictions[i].rest_vehicle_index==NONE);
+  assert(objects_host_vehicle_predictions[i].pushed_vehicle_index==NONE);
+  assert(client_body_motion[i].object_index==NONE);
   assert(objects_client_dead[i].object_index==NONE && objects_client_unsteered_path[i].object_index==NONE);
   assert(objects_client_unsteered_path[i].time==NONE && !objects_client_unsteered_path[i].interval);
   assert(!client_damage_animations[i]);
@@ -611,7 +614,7 @@ def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
     elif fault == "delete":
         actual = mutated(actual, "\t\t\teffect_delete(effect_index);", "\t\t\t(void)effect_index;")
     elif fault == "harmless":
-        actual = mutated(actual, "if (effect_definition_has_gameplay(definition))", "if (TRUE)")
+        actual = mutated(actual, "if (effect_definition_has_gameplay(definition,", "if (TRUE || effect_definition_has_gameplay(definition,")
     # Real effect deletion traverses linked locations and removes the datum.
     # Tag/data-array views are reduced fake-world boundaries, not ABI claims.
     code = r'''
@@ -625,8 +628,11 @@ def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->elements)[index])
 typedef int boolean;
 typedef unsigned long tag;
+enum {_effect_loop_bit=1};
+#define TEST_FLAG(flags,bit) (((flags)&(1<<(bit)))!=0)
+static boolean network_damage_vehicle_effect(long object,long owner,long effect){(void)object;(void)owner;(void)effect;return FALSE;}
 struct data_array {int valid;};
-struct effect_datum {long definition_index;long location_datum_indices[2];};
+struct effect_datum {struct {unsigned short flags;} header;long definition_index,object_index,owner_object_index;long location_datum_indices[2];};
 struct effect_location_datum {long next_instance_location_index;};
 struct effect_part_definition {unsigned long runtime_base_class_tag;struct {long index;} reference;};
 struct block {long count;void *elements;};

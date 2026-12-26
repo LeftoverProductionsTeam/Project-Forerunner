@@ -148,10 +148,18 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glDrawElementsBaseVertexOES)
 /* ANDROID_GL_FUNCTIONS_END */
 #else
+#ifdef HALO_CONSOLE_GL_LAYER
+#define GL_DESKTOP_STREAM_FUNCTIONS(X)
+#else
+#define GL_DESKTOP_STREAM_FUNCTIONS(X) \
+	X(glGetBufferParameteriv) \
+	X(glDeleteVertexArrays)
+#endif
 #define GL_FUNCTIONS(X) \
 	X(glGetString) \
 	X(glGetIntegerv) \
 	X(glGetTexImage) \
+	GL_DESKTOP_STREAM_FUNCTIONS(X) \
 	X(glCopyImageSubData) \
 	X(glGenerateMipmap) \
 	X(glGetError) \
@@ -409,6 +417,10 @@ pointers, sees the declarations without these aliases */
 #define glGetString halo_glGetString
 #define glGetIntegerv halo_glGetIntegerv
 #define glGetTexImage halo_glGetTexImage
+#ifndef HALO_CONSOLE_GL_LAYER
+#define glGetBufferParameteriv halo_glGetBufferParameteriv
+#define glDeleteVertexArrays halo_glDeleteVertexArrays
+#endif
 #define glCopyImageSubData halo_glCopyImageSubData
 #define glGenerateMipmap halo_glGenerateMipmap
 #define glGetError halo_glGetError

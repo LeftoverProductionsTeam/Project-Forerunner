@@ -283,7 +283,8 @@ static struct damage_data damage_readback;
 static short damage_bsp,damage_delivered;
 static void damage_data_new(struct damage_data *data,long definition_index)
 { CHECK(definition_index==7,"wrong damage tag");memset(data,0,sizeof(*data)); }
-static void area_of_effect_cause_damage_in_bsp(short bsp,struct damage_data *data)
+static boolean network_damage_vehicle_effect(long object,long owner,long tag){return FALSE;}
+static void network_damage_from_effect(struct damage_data *data,long attached,short bsp)
 {damage_bsp=bsp;damage_readback=*data;damage_delivered++;}
 static void scenario_location_from_point_in_structure(struct location *location,
  struct structure_bsp const *structure,real_point3d const *point)
@@ -457,7 +458,7 @@ int main(int argc,char **argv)
   parts[1].reference.index=7;
   CHECK(effect_has_regional_gameplay(&gameplay,&definition),"unflagged damage in a map effect was dropped");
   CHECK(!effect_has_regional_gameplay(&cosmetic,&definition),"effect rescanned its definition after classification");
-  CHECK(effect_definition_has_gameplay(&definition),"checkpoint cleanup missed the same gameplay part");
+  CHECK(effect_definition_has_gameplay(&definition,NULL),"checkpoint cleanup missed the same gameplay part");
   regional_ready=TRUE;
   resident_bsp=1;
   use_occupied_override=TRUE;

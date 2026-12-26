@@ -419,6 +419,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "gs_hill_<id>_red" in outputs["groups"]
     settings = indexed("runtime_settings")
     assert settings["display.max_fps"]["default_text"] != "73"
+    assert settings["display.scoreboard_stats"]["default_text"] == "false"
+    assert "co-op" in settings["display.scoreboard_stats"]["help"].lower()
     if "launcher.halo2_extended_menu" in settings:
         assert settings["launcher.halo2_all_levels"]["default_text"] == "true"
         for key in ("launcher.halo2_materials", "launcher.halo2_shadows"):

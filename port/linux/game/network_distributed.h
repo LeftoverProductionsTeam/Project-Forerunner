@@ -601,11 +601,17 @@ void network_objects_vehicle_written(long object_index, real_point3d const *befo
 void network_objects_refresh_children(long object_index);
 /* a unit in the vehicle's seat as the host has it (NONE: in none) */
 void network_objects_set_seat(long unit_index, long vehicle_index, short seat_index);
+/* (the host) a vehicle's own looping effect pushes it this tick */
+void network_objects_note_own_push(long vehicle_index);
 /* (the host) the ticks between sends to a machine of a unit at position, by
 how near that machine's players are (network_actors.c) */
 short network_objects_send_period(long machine_index, real_point3d const *position);
 
 /* ---------- prototypes/NETWORK_DAMAGE.C */
+
+struct damage_data;
+boolean network_damage_vehicle_effect(long object_index, long owner_object_index, long definition_index);
+void network_damage_from_effect(struct damage_data *damage, long attached_object_index, short bsp);
 
 void network_damage_new_game(void);
 /* the host's tables (history, trails, rates): allocated while this machine

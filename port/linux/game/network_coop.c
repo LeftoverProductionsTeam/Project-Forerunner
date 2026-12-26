@@ -2459,9 +2459,19 @@ static void players_vitality_keep(
 
 /* ---------- public code */
 
+/* A player who joined after the save may be recreated without a unit.
+Keep this short list outside the checkpoint, keyed by the restored handle. */
+static struct
+{
+	long player_index;
+	short deaths;
+} pending_spawn_deaths[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+static short pending_spawn_count;
+
 void network_coop_new_game(
 	void)
 {
+	pending_spawn_count = 0;
 	csmemset(&coop_presentation, 0, sizeof(coop_presentation));
 	csmemset(&coop_events, 0, sizeof(coop_events));
 	csmemset(&host_devices, 0, sizeof(host_devices));
@@ -3992,6 +4002,121 @@ void network_coop_reset_recovery(void)
 	skip_vote_clear();
 }
 
+/* The host counts for all clients, each of which can show the scoreboard.
+A corpse shot to pieces no longer has an actor. */
+void network_coop_record_kill(
+	long dead_unit_index,
+	long killing_player_index)
+{
+	struct unit_datum *dead_unit;
+	struct player_datum *killing_player;
+
+	/* The Firefight director credits tracked deaths once, from its own
+	last-damage record. Leave its replicated counter alone. */
+	if (killing_player_index == NONE || !coop_host() || coop_enemies_firefight_active())
+		return;
+	dead_unit = (struct unit_datum *)object_try_and_get_and_verify_type(dead_unit_index, _object_mask_biped);
+	if (!dead_unit || (dead_unit->unit.actor_index == NONE && dead_unit->unit.swarm_actor_index == NONE))
+		return;
+	killing_player = player_try_and_get(killing_player_index);
+	if (killing_player && !killing_player->quit_out_of_game &&
+		game_team_is_enemy((short)killing_player->team_index, dead_unit->object.owner_team_index) &&
+		killing_player->statistics.kills[0] < SHORT_MAX)
+	{
+		killing_player->statistics.kills[0]++;
+	}
+}
+
+/* The session keeps the same slots across a revert. Only the scoreboard
+counts survive a failed attempt. */
+static struct
+{
+	boolean valid;
+	short kills;
+	short deaths;
+} reverting_statistics[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+
+/* A second revert may arrive before the first spawn. Carry the count into
+the next snapshot without changing the live player's first-spawn gate. */
+static void coop_finish_spawn_deaths(
+	boolean reverting)
+{
+	short index = 0;
+
+	while (index < pending_spawn_count)
+	{
+		long player_index = pending_spawn_deaths[index].player_index;
+		struct player_datum *player = player_try_and_get(player_index);
+
+		if (player && !player->quit_out_of_game)
+		{
+			short deaths;
+
+			/* A death on the spawn tick has already consumed the gate. */
+			if (!reverting && player->unit_index == NONE && player->statistics.deaths == 0)
+			{
+				index++;
+				continue;
+			}
+			deaths = (short)MIN(SHORT_MAX, pending_spawn_deaths[index].deaths + player->statistics.deaths);
+			if (reverting)
+				reverting_statistics[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)].deaths = deaths;
+			else
+				player->statistics.deaths = deaths;
+		}
+		pending_spawn_deaths[index] = pending_spawn_deaths[--pending_spawn_count];
+	}
+}
+
+void network_coop_reverting(
+	void)
+{
+	short slot;
+
+	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
+	if (!coop_host())
+	{
+		pending_spawn_count = 0;
+		return;
+	}
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		struct player_datum *player = distributed_player(slot);
+
+		if (!player || player->quit_out_of_game)
+			continue;
+		reverting_statistics[slot].valid = TRUE;
+		reverting_statistics[slot].kills = player->statistics.kills[0];
+		reverting_statistics[slot].deaths = player->statistics.deaths;
+	}
+	coop_finish_spawn_deaths(TRUE);
+}
+
+static void coop_restore_statistics(
+	void)
+{
+	short slot;
+
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		struct player_datum *player = distributed_player(slot);
+
+		if (!reverting_statistics[slot].valid || !player || player->quit_out_of_game)
+			continue;
+		player->statistics.kills[0] = reverting_statistics[slot].kills;
+		/* players.c recognises a first spawn by no unit and no deaths. */
+		if (player->unit_index != NONE || player->statistics.deaths != 0)
+			player->statistics.deaths = reverting_statistics[slot].deaths;
+		else if (reverting_statistics[slot].deaths > 0)
+		{
+			pending_spawn_deaths[pending_spawn_count].player_index = distributed_player_from_byte((byte)slot);
+			pending_spawn_deaths[pending_spawn_count].deaths = reverting_statistics[slot].deaths;
+			pending_spawn_count++;
+		}
+	}
+	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
+}
+
 /* The host reverted its game state, clock included. The clock is
 put back, since clients and the netcode expect it to only go forward, and
 the script threads' wake times move by the same amount so they still wake
@@ -4020,6 +4145,7 @@ void network_coop_reverted(
 		game_state_port_restamp_revert_time();
 		hs_runtime_port_shift_sleep_times(ticks);
 	}
+	coop_restore_statistics();
 	/* (the dropships' riders kept are of the game state reverted from) */
 	coop_enemies_reset();
 	network_distributed_reverted();
@@ -4102,6 +4228,7 @@ void network_coop_host_tick(
 		return;
 	}
 	host_resend_update();
+	coop_finish_spawn_deaths(FALSE);
 	players_vitality_keep();
 	host_friendly_fire_update();
 	coop_enemies_update();

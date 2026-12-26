@@ -101,6 +101,7 @@ static boolean game_state_port_saved_game_valid(void){return TRUE;}
 static void extraction_medical_resume(const long *p,const long *u,long count){(void)p;(void)u;(void)count;}
 static int objective_clears;
 static void scripted_hud_clear_objective(void){objective_clears++;}
+static void coop_restore_statistics(void) {}
 #include "under_test.inc"
 typedef void (*object_deleted_proc)(long);
 static int object_deletes,ai_deletes,player_deletes;

@@ -355,10 +355,16 @@ void network_game_invalidate_player(
 void network_game_end_and_load_ui(
 	struct network_game *game)
 {
-	if (game->local_data.game_objects_loaded)
+	if (game && game->local_data.game_objects_loaded)
 		main_load_ui_scenario(TRUE);
+	/* OpenCE, chestahh e51bdc5639. A guest lobby has only client
+	queues. The first local tick can precede the menu reload, even
+	when the peer has already been disposed. */
+	else if (game_time_menu_scene())
+		main_menu_ensure_player_queues_exist();
 
-	csmemset(&game->local_data, 0, sizeof(game->local_data));
+	if (game)
+		csmemset(&game->local_data, 0, sizeof(game->local_data));
 
 	return;
 }

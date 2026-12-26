@@ -6094,6 +6094,18 @@ static boolean multiplayer_host(struct widget_instance *widget, struct event_rec
 		multiplayer.mode = _multiplayer_mode_host_lan;
 	if (!multiplayer_player(controller))
 		return FALSE;
+#if defined(HALO_CUSTOM_EDITION) && !defined(HALO_BROWSER)
+	/* The lobby advertises the previous map before opening the picker.
+	 * A CE map removed since the last match must not block Create Game.
+	 * Check just that map through the native resolver (including aliases). */
+	{
+		char const *map = main_get_multiplayer_map_name();
+
+		if (map && *map && map_family_parse(map, NULL, 0) == _map_family_custom_edition &&
+			!cache_files_map_installed(map))
+			main_set_multiplayer_map_name("");
+	}
+#endif
 	p2p_set_hosting_allowed(!local_only && multiplayer.mode == _multiplayer_mode_host_internet);
 	/* (in the server browser, if PUBLIC: Server Setup's LISTING, which a
 	new game starts with as network.host_public says) */
@@ -6101,7 +6113,12 @@ static boolean multiplayer_host(struct widget_instance *widget, struct event_rec
 	p2p_set_hosting_public(!local_only && multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private);
 	multiplayer.cooperative_maximum_players_set = FALSE;
 	if (local_only)
-		return ui_widget_port_host_local(widget, event, widget_deleted);
+	{
+		if (ui_widget_port_host_local(widget, event, widget_deleted))
+			return TRUE;
+		player_ui_local_player_left_multiplayer_game(controller);
+		return FALSE;
+	}
 #ifdef HALO_BROWSER
 	/* (in the browser the server is reached through a room of the page's,
 	which this opens: port/web/src/web_online_ui.c) */
@@ -6516,6 +6533,24 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 	return FALSE;
 }
 
+/* Only leaving the picker ends local hosting. Navigating a subfolder,
+ * changing difficulty or editing rules must keep the loopback session. */
+static boolean map_picker_exit(struct widget_instance *widget, boolean *widget_deleted)
+{
+	if (network_game_is_splitscreen_local())
+	{
+		short controller;
+
+		for (controller = 0; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
+			player_ui_local_player_left_multiplayer_game(controller);
+		game_function("shutdown network game", widget, NULL, widget_deleted);
+	}
+	forerunner_infection_chooser = FALSE;
+	ui_widget_port_go_back(widget);
+	*widget_deleted = TRUE;
+	return TRUE;
+}
+
 /* "port map list back" (B on the list): from the difficulties back to the
 level, else out of the Map screen */
 static boolean map_list_back(struct widget_instance *list, boolean *widget_deleted)
@@ -6541,10 +6576,7 @@ static boolean map_list_back(struct widget_instance *list, boolean *widget_delet
 		map_step_open(list, MAP_STEP_MAPS, map_list.level);
 		return TRUE;
 	}
-	forerunner_infection_chooser = FALSE;
-	ui_widget_port_go_back(list);
-	*widget_deleted = TRUE;
-	return TRUE;
+	return map_picker_exit(list, widget_deleted);
 }
 
 /* Screens consume B before forwarding events to their list children. */
@@ -6555,10 +6587,7 @@ static boolean mcc_host_back(struct widget_instance *widget, boolean *widget_del
 	if (list && map_kind_mcc(map_list.kind))
 		return map_list_back(list, widget_deleted);
 	ui_play_audio_feedback_sound(SOUND_BACK);
-	forerunner_infection_chooser = FALSE;
-	ui_widget_port_go_back(widget);
-	*widget_deleted = TRUE;
-	return TRUE;
+	return map_picker_exit(widget, widget_deleted);
 }
 
 /* (the gametype editor's: Server Setup's copy of the game's gametype) */

@@ -109,6 +109,8 @@ static boolean network_game_server_machine_reports_static_damage(long machine_in
 static void distributed_damage_from_data(struct damage_data const *damage, struct damage_data *result) { *result = *damage; }
 static void object_get_origin(long index, real_point3d *point) { memset(point, 0, sizeof(*point)); }
 static long distributed_latest_host_time(void) { return 10; }
+/* (no vehicle's own push here: test_vehicle_own_push) */
+static void distributed_push_predict(struct damage_data const *damage, long index) { }
 static void distributed_damage_material(struct damage_data *damage, long index, short material) { material_calls++; }
 static unsigned long falling_damage_hits;
 
@@ -132,6 +134,7 @@ static void object_cause_damage(struct damage_data *damage, long index, short no
 }
 
 #define csmemset memset
+static void network_coop_record_kill(long unit_index, long player_index) {}
 #include "under_test.inc"
 
 static void setup(int players)

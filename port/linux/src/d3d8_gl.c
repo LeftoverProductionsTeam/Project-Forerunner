@@ -1475,6 +1475,10 @@ with the old one two frames later, so these stay small. */
 #else
 #define STREAM_BUFFER_SIZE (32 * 1024 * 1024)
 #define INDEX_BUFFER_SIZE (8 * 1024 * 1024)
+#ifndef HALO_BROWSER
+#define DESKTOP_STREAM_PAIRS 3
+#define STREAM_BUFFER_RING DESKTOP_STREAM_PAIRS
+#endif
 #endif
 #define VISIBILITY_TEST_SLOTS 4096
 
@@ -1562,10 +1566,13 @@ struct gl_device
 
 	GLuint vertex_array;
 	GLuint stream_buffer;
-#ifdef HALO_GLES
+#ifdef STREAM_BUFFER_RING
 	GLuint stream_buffers[STREAM_BUFFER_RING];
 	GLuint index_buffers[STREAM_BUFFER_RING];
 	unsigned long buffer_ring;
+#endif
+#ifdef DESKTOP_STREAM_PAIRS
+	int stream_buffer_count;
 #endif
 	unsigned long stream_offset;
 	GLuint index_buffer;
@@ -3118,7 +3125,77 @@ static void visibility_results_initialize(void);
 static BOOL visibility_readback_gl_ok(const char *phase);
 #endif
 
-static void gl_initialize(void)
+#ifdef DESKTOP_STREAM_PAIRS
+/* OpenCE, chestahh 78e37ab7fa, 04867ef46f and c737af7fe7. The AMD
+ * desktop driver can stall on replacing both stores every frame. Keep
+ * single-pair orphaning on other drivers, including Apple's unsynchronized
+ * mapped writes. Desktop buffer_upload uses synchronized glBufferSubData
+ * even when the user queues more frames than the ring holds. */
+static BOOL stream_buffer_allocate(GLenum target, GLuint buffer, GLint size)
+{
+	GLint bytes = 0;
+
+	if (!buffer)
+		return FALSE;
+	glBindBuffer(target, buffer);
+	glBufferData(target, size, NULL, GL_STREAM_DRAW);
+	glGetBufferParameteriv(target, GL_BUFFER_SIZE, &bytes);
+	return bytes == size;
+}
+
+static BOOL stream_buffers_initialize(void)
+{
+	int ring;
+
+	device.stream_buffer_count = 1;
+#ifndef __APPLE__
+	{
+		const char *vendor = (const char *)glGetString(GL_VENDOR);
+
+		if (vendor && !strcmp(vendor, "ATI Technologies Inc."))
+			device.stream_buffer_count = DESKTOP_STREAM_PAIRS;
+	}
+#endif
+	device.buffer_ring = 0;
+	glGenBuffers(device.stream_buffer_count, device.stream_buffers);
+	glGenBuffers(device.stream_buffer_count, device.index_buffers);
+	for (ring = 0; ring < device.stream_buffer_count; ring++)
+	{
+		if (!stream_buffer_allocate(GL_ARRAY_BUFFER, device.stream_buffers[ring], STREAM_BUFFER_SIZE) ||
+			!stream_buffer_allocate(GL_ELEMENT_ARRAY_BUFFER, device.index_buffers[ring], INDEX_BUFFER_SIZE))
+		{
+			int keep = ring ? 1 : 0;
+
+			glDeleteBuffers(device.stream_buffer_count - keep, device.stream_buffers + keep);
+			glDeleteBuffers(device.stream_buffer_count - keep, device.index_buffers + keep);
+			device.stream_buffer_count = keep;
+			if (!keep)
+			{
+				platform_log("GPU: cannot allocate the vertex and index buffers");
+				return FALSE;
+			}
+			platform_log("GPU: cannot allocate extra vertex and index buffers, using one pair");
+			break;
+		}
+	}
+	device.stream_buffer = device.stream_buffers[0];
+	device.index_buffer = device.index_buffers[0];
+	return TRUE;
+}
+
+static void stream_buffers_advance(void)
+{
+	if (++device.buffer_ring == (unsigned long)device.stream_buffer_count)
+		device.buffer_ring = 0;
+	device.stream_buffer = device.stream_buffers[device.buffer_ring];
+	device.index_buffer = device.index_buffers[device.buffer_ring];
+	/* A single pair starts full so its first uploads orphan it. */
+	device.stream_offset = device.stream_buffer_count == 1 ? STREAM_BUFFER_SIZE : 0;
+	device.index_offset = device.stream_buffer_count == 1 ? INDEX_BUFFER_SIZE : 0;
+}
+#endif
+
+static BOOL gl_initialize(void)
 {
 	GLint major = 0, minor = 0;
 	int index;
@@ -3252,7 +3329,13 @@ static void gl_initialize(void)
 		device.index_buffer = device.index_buffers[0];
 	}
 #endif
-#if !defined(HALO_GLES) && !defined(HALO_BROWSER)
+#ifdef DESKTOP_STREAM_PAIRS
+	if (!stream_buffers_initialize())
+	{
+		glDeleteVertexArrays(1, &device.vertex_array);
+		return FALSE;
+	}
+#elif !defined(HALO_GLES) && !defined(HALO_BROWSER)
 	glGenBuffers(1, &device.stream_buffer);
 	glBindBuffer(GL_ARRAY_BUFFER, device.stream_buffer);
 	glBufferData(GL_ARRAY_BUFFER, STREAM_BUFFER_SIZE, NULL, GL_STREAM_DRAW);
@@ -3398,6 +3481,7 @@ static void gl_initialize(void)
 	else
 		anti_aliasing_prepare();
 	hdr_read();
+	return TRUE;
 }
 
 /* what display.anti_aliasing's value needs of the GL context, once there is
@@ -3634,32 +3718,30 @@ HRESULT WINAPI Direct3D_CreateDevice(UINT adapter, D3DDEVTYPE device_type, void 
 			!browser_headless() &&
 #endif
 			platform_video_initialize(width, height))
+		{
 #ifdef HALO_BGFX
-		{
 			/* (OpenGL when bgfx does not start: a window of its own) */
-			if (!xgpu_bgfx)
-				gl_initialize();
-			else if (!bg_initialize() && platform_video_reopen_for_gl())
-				gl_initialize();
-		}
+			BOOL use_gl = !xgpu_bgfx || (!bg_initialize() && platform_video_reopen_for_gl());
 #elif defined(HALO_VULKAN)
-		{
 			/* (OpenGL ES when Vulkan does not start: a window of its own) */
-			if (!xgpu_vulkan)
-				gl_initialize();
-			else if (!vk_initialize() && platform_video_reopen_for_gl())
-				gl_initialize();
-		}
+			BOOL use_gl = !xgpu_vulkan || (!vk_initialize() && platform_video_reopen_for_gl());
 #elif defined(HALO_CONSOLE_NATIVE_RENDERER)
-		{
 			/* (the OpenGL path when the console's renderer is not chosen or
 			does not start) */
-			if (!console_native_renderer_chosen() || !cr_initialize())
-				gl_initialize();
-		}
+			BOOL use_gl = !console_native_renderer_chosen() || !cr_initialize();
 #else
-			gl_initialize();
+			BOOL use_gl = TRUE;
 #endif
+			if (use_gl && !gl_initialize())
+			{
+				if (device.back_buffer.Data)
+					platform_contiguous_free(PLATFORM_PHYSICAL_TO_VIRTUAL(device.back_buffer.Data));
+				if (device.depth_buffer.Data)
+					platform_contiguous_free(PLATFORM_PHYSICAL_TO_VIRTUAL(device.depth_buffer.Data));
+				*returned_device = NULL;
+				return E_OUTOFMEMORY;
+			}
+		}
 		else
 			platform_log("Direct3D: running without a window (nothing is displayed)");
 		/* the renderer that draws, in a line of its own for crash reports
@@ -10688,6 +10770,8 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		device.stream_offset = 0;
 		device.index_offset = 0;
 		web_chunks_begin_frame();
+	#elif defined(DESKTOP_STREAM_PAIRS)
+		stream_buffers_advance();
 	#elif !defined(HALO_BROWSER)
 		device.stream_offset = STREAM_BUFFER_SIZE; /* orphan next frame */
 		device.index_offset = INDEX_BUFFER_SIZE;

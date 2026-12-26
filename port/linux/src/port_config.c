@@ -628,6 +628,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		_platform_all | _platform_xbox,
 		"A team game's scoreboard. \"teams\" gives each team a column.\n"
 		"\"score\" lists everyone in order of score." },
+	{ "display.scoreboard_stats", _config_boolean, "false", "HALO_SCOREBOARD_STATS", _environment_value,
+		_platform_all,
+		"Show kills and deaths on the full scoreboard. Campaign co-op counts hostile kills." },
 	{ "display.scoreboard_background", _config_boolean, "true", "HALO_SCOREBOARD_BACKGROUND", _environment_value,
 		_platform_all | _platform_xbox,
 		"Draw a panel behind the multiplayer scoreboard." },
