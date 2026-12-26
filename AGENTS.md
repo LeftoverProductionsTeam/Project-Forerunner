@@ -360,6 +360,17 @@ copied.
 - A commit taken from a fork keeps its author and is made with
   `git cherry-pick -x`.
 
+- This applies to all agents. For adapted code record the original developer
+  as identified by Git, canonical repository, full upstream commit SHA,
+  pull request when available and applicable license in the commit body
+  and [implementation credits](CONTRIBUTORS.md#upstream-implementation-credits).
+  Name the local changes separately. Preserve existing author, copyright,
+  permission and license notices, including dependency notices in packages.
+- Use `Co-authored-by` only for genuine joint work with a verified identity.
+  Never infer an email or use the merger's identity for the original patch.
+  Label references separately from reused code. Correct attribution with
+  additive commits. Do not rewrite published history or force-push.
+
 ## Documents
 
 | Document | About |

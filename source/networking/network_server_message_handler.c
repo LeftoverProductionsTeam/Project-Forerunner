@@ -1019,8 +1019,9 @@ unsigned network_game_server_machine_joined_number(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine);
 
-/* ChupathingyCE e0f135435a (Milenko), OpenCE 47bcead151 (chestahh),
- * AGPL-3.0-or-later. Lobby decisions use the upcoming host variant.
+/* ChupathingyCE e0f135435a (Milenko, GPL-3.0-or-later, #2651) and
+ * OpenCE 47bcead151 (chestahh, AGPL-3.0-or-later, #835).
+ * Lobby decisions use the upcoming host variant.
  * Late joiners must play the frozen rule, even if the next one differs. */
 static boolean network_game_server_accepts_enemy_entry(
 	struct network_game_server *server,

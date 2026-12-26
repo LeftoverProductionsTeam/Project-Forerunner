@@ -2954,7 +2954,7 @@ boolean network_game_port_vehicle_riding(
 }
 
 /* OpenCE 775d10d213 (biu788, AGPL-3.0-or-later) and ChupathingyCE
- * e0f135435a. The host resolves the option once and sends its decision
+ * e0f135435a (Milenko, GPL-3.0-or-later). The host sends the frozen rule
  * with the normal game settings, including to later arrivals. */
 boolean network_game_port_enemy_vehicle_entry_enabled(
 	struct network_game const *game)
