@@ -1,5 +1,28 @@
 # Forerunner upstream feature matrix
 
+### Native HUD markers on PC
+
+096868da93 adapts bnunu's OpenCE e60755ee2c from testing 5ed6e7088d
+under AGPL-3.0-or-later. Native flag and object markers now use the
+64 slots per viewer. The upstream allocation change would move other
+checkpoint data. Forerunner mirrors the original four slots per viewer
+into the same 192 bytes and stores overflow with a versioned signature,
+length and CRC in unused PC GPU save space. The original co-op event
+format and eight-per-tick replay remain. MCC breadcrumbs are independent.
+
+### CE player stats, lobby recovery and vehicle impulses on Windows
+
+Local dee5f9afac and d440039f66 adapt OpenCE under AGPL-3.0-or-later.
+Forerunner retains its rules, CE resolver, regional damage dispatch,
+voice and profile presentation. No new runtime dependencies.
+
+| OpenCE author and source | PC state | Evidence boundary |
+| --- | --- | --- |
+| chestahh 5f4db5f224 and e2e433a244, Guven a0573ff3fe | Integrated optional full-screen stats, hostile campaign AI credit and co-op reverts. Added post-checkpoint join and stale-handle protection. | Firefight owns its own credit. No campaign score added. Split screen retains stock six-row layout. |
+| chestahh e51bdc5639, 0e8715be2b and e0095f55a7 | Integrated guest lobby queue restart, local setup rollback and removed CE map fallback. Existing rules editor guard retained. | Compiled recovery and native picker functions with stand-ins. No public matchmaking claim. |
+| Guven b8b4da12f4, chestahh 454dec61d6 | Integrated driver impulse prediction after a marked host event, one matched echo per push and host speed checks. | Harness coverage includes driver change, unrelated effect, expired push and legacy host. Mixed-build driving awaits game verification. |
+| chestahh 78e37ab7fa, 04867ef46f and c737af7fe7 | Integrated Windows desktop OpenGL streaming rotation on the AMD vendor path. First allocation failure stops initialization. Extra-pair failure retains a single pair. | Nine controlled cases cover resource and draw behavior. NVIDIA gameplay exercised the one-pair path. AMD frame-time benefit remains unmeasured. GLES fence behavior unchanged. |
+
 ### CE import, co-op recovery and experimental campaign selection
 
 Forerunner 4ebf38bae2 and 8c39b10e7f. ChupathingyCE, OpenCE and GoatH1 adaptations retain

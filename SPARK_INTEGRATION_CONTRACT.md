@@ -1,5 +1,62 @@
 # Spark–Forerunner integration contract status
 
+### Scripted HUD guidance on private Win64 build 096868da93
+
+Use `--spark-capabilities 1` and require `hud.scripted_nav_64.v1` in
+the existing `requiredNativeFeatures` list when more than four concurrent
+native markers matter. Check `--spark-authoring 1` → `scripted_nav_points`.
+Applies to Halo CE native HaloScript on supported scenario caches.
+It does not increase MCC breadcrumb slots or the four nearest casualties.
+
+* Compile the existing `activate_nav_point_flag`, `activate_nav_point_object`,
+  `activate_team_nav_point_flag` or `activate_team_nav_point_object` call.
+  Supply a HUD arrow name, a viewer unit or campaign team, a valid
+  cutscene flag or an object, and vertical offset in world units. Example
+  for a scenario with a flag named `start` and matching arrow
+  `(activate_team_nav_point_flag default player start 1)`.
+* The shared per-viewer limit is 64. Begin with no markers. Reusing a
+  target of the same kind updates its style and offset. Release the slot
+  with the matching deactivation command, for example
+  `(deactivate_team_nav_point_flag player start)`. Script changes require
+  a cache rebuild and map reload. No LiveLink write or player setting.
+* In network co-op the host owns the script. Use capable clients for
+  full presentation. Replay sends up to eight entries per tick, subject
+  to event queue capacity. Compare the intended flags on every viewer
+  after joining, reviving, removing a target or reverting a checkpoint.
+  An old client can understand the messages and still display only four.
+  Reissue unit-targeted markers when replacing the viewer's body.
+
+### Halo CE multiplayer HUD and native vehicle effects on Win64
+
+Use the private 41817d7e34 executable's `--spark-authoring 1` output.
+The `runtime_settings` entry `display.scoreboard_stats` is a local
+boolean, default false. Store `scoreboard_stats = true` under
+`[display]` in a private profile or use `HALO_SCOREBOARD_STATS=true`
+for a single launch. Do not serialize it into a mode, level or host rule.
+The control is in Video Setup → HUD & Scoreboard → Kills and Deaths
+and the in-game Network Setup → Multiplayer HUD. Accept applies a
+local edit. Defaults restores Off. Existing `display.auto_scoreboard`
+choices off, dead and always now also cover network co-op. HUD hiding
+still takes precedence for automatic display.
+
+* Applies to Halo 1 multiplayer and network co-op on the existing
+  supported native map paths. No asset change or recompilation.
+  Full-screen scoreboards fit translated headings before showing the
+  extra columns. Insufficient space falls back to the ordinary board.
+  Split-screen retains its own layout. Campaign co-op counts hostile
+  actors and swarms on the host. Firefight keeps its existing director.
+  The client display choice never enables or disables scoring.
+  Check ordinary scoreboard output or compare both players' k/d
+  fields in network test samples. No new LiveLink write verb.
+* Existing native vehicle tags can drive a looping effect whose damage
+  part pushes the same vehicle. Requires physics, positive acceleration
+  scale and instantaneous acceleration. Keep the effect attached to
+  its owning vehicle. No mode flag, sidecar or alternate packet layout.
+  Rebuild the edited map and reload on all peers. Driver prediction
+  starts after a host mark. Unmarked hosts retain authoritative playback.
+  Verify a driver and observer with the same map. Live boost behavior
+  remains unqualified. No extrapolation to Ark or other game formats.
+
 ### CE legacy game types and Halo 2 companion preferences on Win64
 
 CE from private 4ebf38bae2 advertises custom_mode.legacy_gametype_import
@@ -5772,8 +5829,8 @@ squads may share a faction). For example, after checking the query is nonempty:
 `(activate_nav_point_flag default (unit (list_get (forerunner_squad_01_players) 0)) sq_artifact 1)`.
 Apply this to each returned member, at most six; remove the matching flag/object
 marker at the objective transition and durable-return callback. Requery after a
-body changes. Native HUD capacity remains four markers per viewer, shared with
-ordinary authored markers; this does not reserve four more for each squad.
+body changes. Builds exposing `hud.scripted_nav_64.v1` share 64 slots across
+all native markers on a viewer. For older builds budget four per viewer.
 Use a stable scenario cutscene flag for a shared location objective. A marker
 on a collectible weapon follows that object and may disappear when another squad
 collects it; a location flag survives that pickup. Movable aircraft and other
@@ -5785,7 +5842,7 @@ retains/relays the existing events. The current cache accommodates the configure
 player and native team budgets instead of the previous 16 bindings. Existing
 `host_send_hud_state` replays at most eight bindings per tick, retaining its cursor
 when the shared event queue is busy. Packets, protocol 44/45 compatibility,
-per-viewer HUD/save layout and ordinary script execution are unchanged. These
+the original four save slots and ordinary script execution are unchanged. These
 markers are presentation targeting, not secret mission data or scoped audio/
 cinematics. Earlier query-capable builds still have the 16-binding cache; the
 current runtime checkpoint is required for larger authored marker sets.

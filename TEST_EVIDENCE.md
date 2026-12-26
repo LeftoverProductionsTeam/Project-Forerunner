@@ -1,5 +1,91 @@
 # Forerunner test evidence
 
+### Win64 scripted navigation and live checkpoint recovery
+
+Private 096868da93, SHA-256
+`0a15196c406cb3ef980615cddbb92dcadf036e71174874c3cabc149201b9c04c`.
+Incremental Ninja rebuilt 696 objects and linked once in 56.83 s total
+(1.62 s link). Observed peak job commit 232 MiB, minimum free RAM
+15317 MiB and commit headroom 22141 MiB. Both executable names
+reported 096868da, network 45, native layout 44, the 64-marker
+capability and default-off score columns. Private pair validation
+matched the installed MegaWorld and forest identities below.
+
+* 164 focused tests passed across test_hud_nav_storage, test_coop_nav_points,
+  test_mcc_checkpoint and test_cinematic_skip_checkpoint. The storage
+  probe covered all 256 slots, the original 192-byte allocation, old
+  image, short space, bad signature, length and CRC. Two simulated
+  viewers replayed 128 bindings over 16 ticks. Seven more checks
+  passed for the built Spark catalog, feature admission and medical
+  guidance controls. These tests exercise capacity and recovery.
+* Local B30 System Link on the RTX 4070 Ti, host halo.exe Vulkan,
+  guest forerunner.exe OpenGL, two isolated 640×480 profiles. Host
+  loopback console sent 15 native team flag activations in the opening
+  insertion, first four default and remaining 11 default_red. Issued
+  a private test checkpoint, deactivated the 11 red markers and reverted.
+  The host logged a 342-tick rewind at clock 878. Captures on the
+  beach showed more than four markers including red arrows and distance
+  labels on both HUDs. Cutscene letterboxing hid the intervening removal
+  phase. No claim that all 64 were visually separated or that a new
+  client joined mid-session. No original map edited.
+* Both exited normally after 52 samples through tick 1560 with 55
+  items, two guest hits, two host damage credits, zero rejected hits
+  and 1 / 203 corrections. Peak commit 2699 / 2228 MiB, desktop VRAM
+  delta 623 MiB. First reported map frame 58.06 / 74.04 ms, worst
+  including entry 58.06 / 200.67 ms. After the first 100 map frames,
+  99.94 / 99.80 FPS, slowest 1% reciprocal mean 82.08 / 74.71 FPS,
+  P95 10.01 / 10.03 ms, P99 10.42 / 10.43 ms, maximum 25.72 / 51.12 ms.
+  Different scene from Blood Gulch. No speedup or online claim.
+
+### Private PC OpenCE integration and rendered menu recovery
+
+Local Win64 incremental builds in the shared guard, with no installer
+or installed replacement. Times are seconds and peak job commit is MiB.
+
+| Revision | Time | Objects | Peak | Result |
+| --- | ---: | ---: | ---: | --- |
+| dee5f9afac | 25.360 | 112 | 976.5 | New host stats, vehicle, lobby and GL changes. In-game capture exposed missing colored names. |
+| d440039f66 | 8.109 | 6 | 203.6 | Restored scissoring for scaled names. Co-op capture below. |
+| 41817d7e34 | 10.266 | 5 | 976.6 | Reduced HUD settings page height. Both help lines visible. |
+
+The private 41817d7e34 image under both names reported 41817d7e,
+network 45 and native layout 44. SHA-256
+`7932907dffdad2bd5ec818d2ca0e823a73fa61246efff87274d4897d64575b72`.
+Retained map and mode readback matched MegaWorld c0837526 / 3ebc17a6
+and original forest 941c55ae / 10ff8461. No gameplay rerun of those pairs.
+Video Setup → HUD & Scoreboard → Kills and Deaths went On, Defaults
+restored Off, then On and Accept persisted `scoreboard_stats=true`.
+The in-game page was checked in generated menus. Native harness coverage
+included colored name clipping, co-op credit and restore, CE picker,
+boost prediction, lobby recovery and GL resource rotation.
+
+Local two-client rendered sessions at 640×480 on the RTX 4070 Ti.
+Separate temporary profiles and game caches, existing driver cache.
+Host then guest. Entry is reported separately. Remaining statistics
+exclude the first 100 map frames. 1% low uses reciprocal mean time
+of the slowest 1%. Gameplay ran near the 100 FPS cap.
+
+| Map and revision | Entry ms | Mean FPS | 1% low FPS | P95 ms | P99 ms | Worst steady ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Blood Gulch dee5f9afac | 129.14 / 262.94 | 100 / 100 | 96.13 / 90.70 | 10.02 / 10.15 | 10.29 / 10.48 | 10.56 / 15.22 |
+| Blood Gulch 41817d7e34 | 131.38 / 196.50 | 100 / 100 | 94.28 / 93.85 | 10.09 / 10.05 | 10.43 / 10.37 | 11.31 / 11.27 |
+| The Library d440039f66 | 87.52 / 159.66 | 99.92 / 99.88 | 84.85 / 84.60 | 10.07 / 10.03 | 10.50 / 10.20 | 21.61 / 61.94 |
+
+* Blood Gulch Vulkan host halo.exe and guest forerunner.exe, bots 7/17,
+  same host-only Oddball rules playing to 60, different spawn locations.
+  On 41817d7e34 both had 16 samples through tick 480, 36 items, zero
+  corrections and 90 shader programs with no failures. Captures showed
+  both names in color and K/D only on the host that selected it.
+  Peak job commit 2549 / 2572 MiB. Desktop VRAM delta 675 MiB.
+  The guest entry hitch remains open. No causal performance claim.
+* C20 Vulkan host and OpenGL guest, native AI targeting, 56 samples per
+  peer through tick 1680. Both final boards agreed on host 14 kills /
+  1 death and guest 3 / 0. Guest logged 15 hits, host 15 dealt,
+  zero rejected and 424 guest corrections. Peak commit 2631 / 2192 MiB,
+  desktop VRAM delta 567 MiB. SHA-256
+  `843758ce8c2e9f0cbcfcdfb4110185b9c2f7cf4e7902962ae94ffa33064d2b1b`.
+  No public, second-machine, live checkpoint or AMD performance claim.
+
 ## Private Win64 8c39b10e7f
 
 SHA-256 af870fa0cc0458a2c87bdeb5bd214ba15b69d0f9e606eac67755432ada3c390d.

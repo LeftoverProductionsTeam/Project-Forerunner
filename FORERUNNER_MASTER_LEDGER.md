@@ -1,5 +1,25 @@
 # Forerunner engineering checkpoint
 
+### Private CE script guidance and co-op reversion
+
+096868da93 adds 64 native HUD markers per viewer without changing
+the base checkpoint allocation. The Silent Cartographer host and guest
+showed overflow markers after a live rewind. Storage, replay, Spark
+admission and medical guidance checks passed. The actual session covered
+two players on one PC. The observed guest peak was 200.67 ms including
+entry. Public late join, full visual density and entry pacing remain open.
+Installed Latest and Previous remain separate.
+
+### CE multiplayer HUD, co-op credit and PC recovery
+
+Private main through 41817d7e34. Full-screen Kills and Deaths setting
+saved and reset in Video Setup. Rendered Blood Gulch showed different
+local preferences on host and guest. The Library on d440039f66 showed
+matching 14/1 and 3/0 campaign counters. Local evidence only.
+Native tests cover the driver boost, lobby and AMD GL adaptations.
+The guest entry stall, live driver echo, AMD hardware comparison and
+online recovery remain open. See TEST_EVIDENCE.md for the workloads.
+
 ### CE saved rules and experimental Halo 2 controls on Win64
 
 Private 8c39b10e7f includes 4ebf38bae2. Create Game → Game Setup →
