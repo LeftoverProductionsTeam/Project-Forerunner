@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 2c2a3168b2. Both executable names report 2c2a3168.
+Windows x64 a8276de645. Both executable names report a8276de6.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `04e2c87bd298fe230249847fcaf2717bd94c76aea992546cb0acd67381f100d4` |
+| forerunner.exe and halo.exe | `ca48736af3936850f8f576796ae304b9e3a516647e5efe5d14faa9373a35e3c5` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -18,7 +18,28 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Select Game and Ark (a8276de645)
+
+Guarded Win64 selector trial in separate runtime data. Started --setup,
+waited one second, Down then A selected Halo 2. The child used installed
+MCC files and a private copy of Xbox Blood Gulch. Local Lockout Slayer
+with scripted player input reached tick 660. Vulkan 640x480 frame log
+ended on lockout. Parent exited 0 and child ended at debug.exit_after.
+This exercises the handoff, not ordinary manual navigation within Halo
+2, native System Link, campaign, online or other titles.
+
+Latest/Ark matches all six files from the pinned Windows x64 package,
+including its notices. SHA-256 for chupathingy.exe is
+7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe.
+Both installed CE executables reported the four external choices with
+matching executable and SDL hashes. The installer refusal tests and
+Spark discovery test passed. MegaWorld and restored Zombie Apocalypse
+advanced 31.11 s and 31.06 s respectively in the guarded update.
+
 ## Traced material finish (2c2a3168b2)
+
+Previous local build SHA-256
+04e2c87bd298fe230249847fcaf2717bd94c76aea992546cb0acd67381f100d4.
 
 Win64 Vulkan, Blood Gulch, local Slayer with five bots, 640x480, path
 tracing. With installed remix.dll d3cfd526 the isolated 42-second run
