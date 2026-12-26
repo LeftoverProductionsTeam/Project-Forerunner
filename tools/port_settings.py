@@ -562,6 +562,8 @@ SCREENS = {
                  "Use MCC campaign metadata for mission order and\nprogression. Online, the host chooses the next map.", None),
                 ("COLLECTION FOLDERS:", "game.mcc_collections", ON_OFF,
                  "Group installed MCC packages using the bundled\ncollection list. Works without Steam.", None),
+                Action("MCC DOWNLOADS", "mcc_downloads", None,
+                       "Review or remove copies received from hosts.\nYour Steam Workshop items stay separate.", "desktop"),
                 ("HELP SEND MAPS:", "network.map_seed", ON_OFF,
                  "In another's game, send its map to players who\njoin without it, as a torrent's peers do.", None),
                 ("UPLOAD LIMIT:", "network.map_seed_upload",
@@ -1134,10 +1136,11 @@ def _action_row(base: str, row: Action, key: str, label_index: int) -> list:
     """an Action's row: its label, and its value (a text of its own, which
     its function sets)"""
     label, _, run, _, platform, *_ = row
+    action = f'open="{PE}/network_setup/mcc_downloads/screen"' if key == "mcc_downloads" else f'run="{run}"'
     lines = _widget(f"{base}/op_{key}", [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
                                          ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"),
                                          ("platform", platform)],
-                    [f'<on event="a" run="{run}"/>', f'<on event="start" run="{run}"/>',
+                    [f'<on event="a" {action}/>', f'<on event="start" {action}/>',
                      '<on event="left_mouse" run="mouse emit accept event"/>',
                      f'<child{attributes([("widget", f"{base}/{key}_label")])}/>',
                      f'<child{attributes([("widget", f"{base}/{key}_value"), ("x", 320), ("y", 1)])}/>'])
