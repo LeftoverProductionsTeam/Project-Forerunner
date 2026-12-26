@@ -10,7 +10,7 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 TEST = 'port/linux/game/network_test.c'
 MANAGER = 'source/networking/network_server_manager.c'
 CLIENT = 'source/networking/network_client_manager.c'
-CASES = ['host-delay', 'host-immediate', 'host-reset', 'host-local-acknowledgement',
+CASES = ['host-delay', 'host-immediate', 'host-reset', 'host-local-solo', 'host-local-acknowledgement',
          'menu-regional-admission', 'client-transition', 'client-readiness', 'client-membership']
 CONTROLS = {
     'host-too-early': ('client && network_game_client_get_state(client, NULL) == 2 &&', 'client &&', 'host-immediate'),
@@ -20,8 +20,9 @@ CONTROLS = {
     'write-is-ack': ('network_test.player_added = all_added;',
                      'network_test.player_added = TRUE;', 'client-transition'),
     'menu-only': ('if (state != 2 && state != 3)', 'if (state != 2)', 'client-transition'),
-    'host-unacknowledged': ('(network_test.local_players <= 1 || network_test_host_local_players_ready())',
-                            'TRUE', 'host-local-acknowledgement'),
+    'host-unacknowledged': ('network_test_host_local_players_ready()', 'TRUE', 'host-local-acknowledgement'),
+    'solo-before-add': ('!network_test.local && network_test.local_players <= 1',
+                        'network_test.local_players <= 1', 'host-local-solo'),
 }
 
 

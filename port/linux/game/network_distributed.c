@@ -6041,8 +6041,13 @@ boolean network_shield_look_allowed(void)
 		/* The renderer asks for this per shield. */
 		static unsigned long read_at = (unsigned long)-1;
 		static boolean allowed;
-		unsigned long changes = config_changes();
+		unsigned long changes;
 
+		/* Split screen uses a server too. Only a host accepting remote
+		   clients can impose its setting, even while its lobby is empty. */
+		if (network_game_port_hosting_local())
+			return TRUE;
+		changes = config_changes();
 		if (read_at != changes)
 		{
 			read_at = changes;
@@ -6099,7 +6104,7 @@ static void distributed_tell_player_policies(long machine_index)
 {
 	if (game_connection() != _game_connection_network_server)
 		return;
-	if (!network_coop_active())
+	if (!network_coop_active() && !network_game_port_hosting_local())
 		distributed_tell_player_policy(machine_index, _distributed_message_shield_look, &distributed_shield_look_sent,
 			network_shield_look_allowed(), FALSE);
 	distributed_tell_player_policy(machine_index, _distributed_message_kill_feed, &distributed_kill_feed_sent,

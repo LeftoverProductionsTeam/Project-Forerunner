@@ -2437,11 +2437,14 @@ static void network_test_start_host_if_ready(
 
 	if (!server || network_game_server_port_start_sent(server))
 		return;
-	/* An immediate start still needs the host's client in pregame. */
+	/* A local lobby can reach pregame before controller zero is added.
+	 * Starting then skips the add-player branch on every later frame.
+	 * Wait for the real roster even with one local player. Keep the
+	 * existing single-controller LAN start and split-screen gates. */
 	if (network_test.setup_seconds >= network_test.start_delay && network_test.map_set &&
 		client && network_game_client_get_state(client, NULL) == 2 &&
 		(!network_test.lobby_map[0] || network_test.lobby_map_set) &&
-		(network_test.local_players <= 1 || network_test_host_local_players_ready()))
+		((!network_test.local && network_test.local_players <= 1) || network_test_host_local_players_ready()))
 	{
 		network_test.started = TRUE;
 		network_test.setup_seconds = 0.0f;

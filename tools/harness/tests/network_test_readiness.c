@@ -22,7 +22,7 @@ struct network_game_server
 static struct
 {
 	short mode, local_players;
-	boolean set_up, player_added, started, map_set, lobby_map_set, team_set;
+	boolean local, set_up, player_added, started, map_set, lobby_map_set, team_set;
 	real player_request_seconds, setup_seconds, start_delay;
 	char lobby_map[32];
 } network_test;
@@ -136,6 +136,26 @@ int main(int argc, char **argv)
 		server.sent_start_game_message = TRUE;
 		network_test_start_host_if_ready();
 		CHECK(starts == 1, "loading game was started twice");
+		return 0;
+	}
+	CASE("host-local-solo")
+	{
+		network_test.local = TRUE;
+		network_test.local_players = 1;
+		network_test.map_set = TRUE;
+		network_test.setup_seconds = network_test.start_delay = 1.0f;
+		network_test_start_host_if_ready();
+		CHECK(!starts && !network_test.started && server.countdown_state.paused,
+			"one-second start bypassed the local player's add request");
+		network_test.setup_seconds = 2.0f;
+		network_test.player_added = network_game_client_add_player(&client, 0);
+		network_test_start_host_if_ready();
+		CHECK(!starts && !network_test.started && server.countdown_state.paused,
+			"the add request alone counted as roster admission");
+		acknowledge(0, 1, 0);
+		network_test_start_host_if_ready();
+		CHECK(starts == 1 && network_test.started && !server.countdown_state.paused,
+			"acknowledged solo controller failed to release local start");
 		return 0;
 	}
 	CASE("host-local-acknowledgement")

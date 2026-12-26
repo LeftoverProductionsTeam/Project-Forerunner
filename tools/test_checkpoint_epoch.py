@@ -283,9 +283,10 @@ def test_optional_kill_feed_policy(tmp_path):
     code += source[source.index("static short distributed_shield_look_sent"):
                    source.index("static void distributed_reset_player_policies")]
     code += r'''
-static boolean feed=TRUE, shield, coop;
+static boolean feed=TRUE, shield, coop, local_only;
 static int calls[115], target[115], revision, reads;
 static boolean network_coop_active(void){return coop;}
+static boolean network_game_port_hosting_local(void){return local_only;}
 static unsigned long config_changes(void){return revision;}
 static int config_boolean(const char *key){
  if(!strcmp(key,"network.kill_feed"))return feed;
@@ -325,6 +326,12 @@ static void rejected_policy(int kind){
 int main(void){
  setup();assert(!network_shield_look_allowed()&&network_kill_feed_allowed());
  connection=2;
+ /* Split screen runs as a server but never takes a remote connection.
+    Starting a real LAN server in the same process must still use its rules. */
+ local_only=TRUE;assert(network_shield_look_allowed());
+ distributed_tell_player_policies(NONE);distributed_tell_player_policies(1);
+ assert(!calls[113]&&!reads&&distributed_shield_look_sent==NONE);
+ local_only=FALSE;
  distributed_tell_player_policies(NONE);distributed_tell_player_policies(1);
  assert(!calls[113]&&!calls[114]&&!network_shield_look_allowed()&&reads==1);
  coop=TRUE;assert(network_shield_look_allowed());distributed_tell_player_policies(1);
