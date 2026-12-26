@@ -391,6 +391,19 @@ static void texture_stage(struct xgpu_text *text, const struct nv2a_pixel_shader
 	{
 	case _mode_project2d:
 	case _mode_project3d:
+#ifndef HALO_GLES
+		/* OpenCE c699627089 (chestahh): take gradients before any lane
+		 * discards so the remaining depth lookups use the same mip level. */
+		if (stage == 1 && key->additive_zsprite && key->sampler_type[1] == _xgpu_sampler_2d)
+		{
+			xgpu_text_append(text,
+				"\tvec2 depth_uv = (xT1.xy / (xT1.w != 0.0 ? xT1.w : 1.0)) * texture_scale[1].xy;\n"
+				"\tvec2 dx = dFdx(depth_uv), dy = dFdy(depth_uv);\n"
+				"\tif (all(equal(t0.rgb, vec3(0.0)))) discard;\n"
+				"\tt1 = textureGrad(tex1, depth_uv, dx, dy);\n");
+			break;
+		}
+#endif
 		snprintf(coordinates, sizeof(coordinates), "vec4(xT%d.xyz / (xT%d.w != 0.0 ? xT%d.w : 1.0), 1.0)", stage, stage, stage);
 		xgpu_text_append(text, "\tt%d = ", stage);
 		sample(text, key, stage, coordinates);

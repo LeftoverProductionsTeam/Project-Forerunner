@@ -62,6 +62,8 @@ struct nv2a_pixel_shader_key
 	/* MCC environment lightmap pass only; part of the compiled shader key. */
 	unsigned char mcc_bump_attenuation;
 	unsigned char armor_wear;
+	/* OpenCE c699627089: desktop GL can omit a black additive particle's depth lookup. */
+	unsigned char additive_zsprite;
 };
 
 #endif

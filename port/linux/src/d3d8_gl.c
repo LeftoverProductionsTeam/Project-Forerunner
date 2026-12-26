@@ -6430,6 +6430,43 @@ static unsigned long model_light_register(int light)
 	return (unsigned long)(XGPU_VERTEX_CONSTANT_BIAS + (light ? -80 + light : -82));
 }
 
+#ifndef HALO_GLES
+/* OpenCE c699627089 (chestahh), additive_zsprite_draw and
+ * black_zsprite_adds_nothing. Check the actual draw and combiner before
+ * forming the cache key. A different tint can add light even at black
+ * texels. Queries and depth, stencil or alpha writes still need the puff. */
+static BOOL additive_zsprite_draw(const struct nv2a_pixel_shader_key *key)
+{
+	const DWORD *state = key->combiner_state;
+	unsigned int count = state[D3DRS_PSCOMBINERCOUNT] & 0xff;
+	static unsigned long read_at = (unsigned long)-1;
+	static BOOL enabled;
+
+	if (!gl_state.blend || gl_state.blend_equation != GL_FUNC_ADD || gl_state.blend_source != GL_ONE ||
+		gl_state.blend_destination != GL_ONE || (gl_state.color_mask & 8) || gl_state.depth_mask ||
+		(gl_state.stencil_test && gl_state.stencil_write_mask) || device.visibility_test_active ||
+		D3D__TextureState[1][D3DTSS_MIPMAPLODBIAS] || key->source_blend || key->count_samples ||
+		key->alpha_kill[0] || key->alpha_test_samples || key->alpha_test_function ||
+		key->coverage_alpha || key->ce_meter_channels || key->armor_wear || key->mcc_bump_attenuation ||
+		key->sampler_type[0] != _xgpu_sampler_2d || key->sampler_type[1] != _xgpu_sampler_2d)
+		return FALSE;
+	/* rasterizer_xbox_transparent_geometry.c: t0.rgb * v1.rgb, optionally
+	 * multiplied by the fog factor, copied directly by the final combiner. */
+	if (state[D3DRS_PSFINALCOMBINERINPUTSABCD] != 0x0000000c ||
+		state[D3DRS_PSRGBINPUTS0] != 0x08050000 || state[D3DRS_PSRGBOUTPUTS0] != 0xc0 ||
+		!(count == 1 || (count == 2 && state[D3DRS_PSRGBINPUTS0 + 1] == 0x0c140000 &&
+			state[D3DRS_PSRGBOUTPUTS0 + 1] == 0xc00)))
+		return FALSE;
+	if (read_at != config_changes())
+	{
+		read_at = config_changes();
+		enabled = !*config_string("debug.gpu_debug_expression") && !config_boolean("debug.gpu_debug_flat") &&
+			!config_boolean("debug.gpu_debug_texture0");
+	}
+	return enabled;
+}
+#endif
+
 static struct program_entry *prepare_draw(BOOL immediate)
 {
 	/* (the fixed-function program compiled only with OpenGL there: not by
@@ -6529,6 +6566,8 @@ static struct program_entry *prepare_draw(BOOL immediate)
 #else
 	if (device.preparing_flare_draw)
 		key.count_samples = target_samples > 1 ? 2 : 1;
+	if (key.texture_modes == 0x00054421 && !program->lighting.lights)
+		key.additive_zsprite = additive_zsprite_draw(&key);
 #endif
 
 	entry = NULL;

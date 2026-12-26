@@ -450,6 +450,7 @@ static BOOL prep_start(const struct xgpu_program_key *recorded)
 		struct bg_shader *vertex, *fragment;
 
 		/* Prepare the same inherited model/effect variants that bg_draw uses. */
+		key.additive_zsprite = 0; /* the desktop GL draw's blend and write masks */
 		plasma = plasma && object->plasma_model && !object->plasma_lighting_failed && bg_model_effects_supported();
 		key.per_pixel_lighting = lit && object->lighting.lights && !object->lighting_failed && per_pixel_lighting() ?
 			(unsigned char)object->lighting.lights : 0;
@@ -600,6 +601,7 @@ static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
 	if (key.alpha_test_samples)
 		key.alpha_test_samples = prep_screen_samples();
 	key.count_samples = 0;
+	key.additive_zsprite = 0;
 	key.per_pixel_lighting = lit && object->lighting.lights && !object->lighting_failed && per_pixel_lighting() ?
 		(unsigned char)object->lighting.lights : 0;
 	key.plasma_model = (unsigned char)(plasma && key.per_pixel_lighting);

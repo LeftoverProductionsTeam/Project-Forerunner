@@ -19,7 +19,7 @@ enum {BGFX_TEXTURE_FORMAT_BGRA8, BGFX_CAPS_FORMAT_TEXTURE_3D=1, BGFX_CAPS_FORMAT
 typedef struct {uint32_t formats[1];struct {uint32_t maxTextureSamplers;} limits;} bgfx_caps_t;
 struct nv2a_vertex_lighting {int lights;};
 struct vertex_shader_object {DWORD *instructions;unsigned long instruction_count;struct nv2a_vertex_lighting lighting;BOOL lighting_failed,plasma_model,plasma_lighting_failed;void *bg_shader[8];};
-struct nv2a_pixel_shader_key {unsigned char per_pixel_lighting,plasma_model,alpha_test_samples,count_samples;};
+struct nv2a_pixel_shader_key {unsigned char per_pixel_lighting,plasma_model,alpha_test_samples,count_samples,additive_zsprite;};
 struct bg_shader {BOOL lit,plasma;};
 struct bg_program {bgfx_program_handle_t program;};
 struct xgpu_texture_description {int depth,cube_map;};
@@ -59,6 +59,7 @@ static BOOL bg_shader_ready(struct bg_shader *s){return !(pending_vertex&&s->pla
 static struct bg_shader *bg_fragment_shader(const struct nv2a_pixel_shader_key *key,int flags)
 {
  (void)flags;int lit=key->per_pixel_lighting!=0,plasma=key->plasma_model!=0;
+ CHECK(!key->additive_zsprite,"desktop GL additive variant leaked into bgfx preparation");
  pixels[lit][plasma]=(struct bg_shader){lit,plasma};return pending_pixel&&plasma?NULL:&pixels[lit][plasma];
 }
 static struct bg_program *bg_program_entry(struct bg_shader *vertex,struct bg_shader *pixel)
@@ -228,6 +229,7 @@ int main(int argc,char **argv)
  CHECK(bg_model_effects_supported(),"fixtures could not start effects");
  if(!strcmp(case_name,"preparation")){
   struct vertex_shader_object o={0};struct xgpu_program_key record={0};o.instructions=&instruction;o.instruction_count=1;o.lighting.lights=2;o.plasma_model=TRUE;preparing=&o;
+  record.pixel.additive_zsprite=1; /* a map played with GL before bgfx */
   record.flags=_xgpu_key_immediate_bit|_xgpu_key_lit_bit|_xgpu_key_plasma_bit;pending_vertex=1;
   CHECK(prep_start(&record)&&prep.pending_count==1&&prep.pending[0].plasma&&prep.pending[0].immediate&&prep.pending[0].key.plasma_model,"pixel preparation lost effect flag");
   pending_vertex=0;prep_collect(2.0,FALSE);CHECK(!prep.pending_count&&prep.made==1&&prepared.plasma&&prepared.lit,"pending pixel pair changed variant");
