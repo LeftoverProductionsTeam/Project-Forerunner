@@ -1592,6 +1592,15 @@ static void build_rows(void)
 					else
 						snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
 					row->value_color = COLOR_AMBER;
+					if (!strcmp(ark_games[game].mode, "halo3odst"))
+					{
+						row = row_add(_action_setting_key, "ODST FIREFIGHT LIVES");
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->key, sizeof(row->key), "launcher.odst_firefight_lives");
+						settings_key_value(row->key, row->value, sizeof(row->value));
+						row->cycles = 1;
+						snprintf(row->help, sizeof(row->help), "Starting spare lives in offline ODST Firefight. Default 7. Zero ends the game on death.");
+					}
 					if (!strcmp(ark_games[game].mode, "halo3"))
 					{
 						row = row_add(_action_ark_mission, "HALO 3 MCC CAMPAIGN");
@@ -3202,6 +3211,16 @@ static void play_ark(int index, int action)
 	}
 	else if (SDL_GetEnvironmentVariable(env, "HALO_H3_START_MISSION") && !SDL_UnsetEnvironmentVariable(env, "HALO_H3_START_MISSION"))
 		goto done;
+	/* Ark reads this only in h3_survival_begin. Let its own menu select
+	 * Firefight and the insertion so returning to Campaign still works. */
+	if (!strcmp(ark_games[index].mode, "halo3odst"))
+	{
+		const char *lives = config_string("launcher.odst_firefight_lives");
+		if (!lives || !((lives[0] >= '0' && lives[0] <= '9' && !lives[1]) || !strcmp(lives, "10")))
+			lives = "7";
+		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_SURVIVAL_LIVES", lives, true))
+			goto done;
+	}
 	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && config_boolean("launcher.halo2_extended_menu") &&
 		(!SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) ||
 		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true)))

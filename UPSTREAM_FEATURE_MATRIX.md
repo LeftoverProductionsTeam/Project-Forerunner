@@ -1,5 +1,12 @@
 # Forerunner upstream feature matrix
 
+### ODST Firefight integration
+
+Adapted ChupathingyCE 0b53ca82180a h3_menu_basic.c arena table under
+GPL-3.0-or-later and bound the existing h3_survival.c starting lives input
+to Select Game. Ark still owns insertion, respawn and game over. Upstream
+uses stand-in rules pending variant support. Offline experimental only.
+
 ### Win64 Online Games pins
 
 FractumSeraph 52b5e565fa provided the behavior reference for favorite

@@ -4,7 +4,9 @@
 
 Check Online Games pins by mouse, keyboard and controller against live
 list refreshes. Verify startup view persistence and Spark catalog choices
-on the next grouped build. Current installed binaries predate this change.
+on the next grouped build. Include ODST Firefight with a nondefault life count
+and a shared-map arena. Check the insertion, lives and first wave in
+Ark's log. Current installed binaries predate these changes.
 
 ### Windows verification cadence
 

@@ -1,5 +1,17 @@
 # Forerunner test evidence
 
+## ODST Firefight adapter in source
+
+All ten scenario, insertion and title triples matched the pinned Ark
+basic_odst_arenas. The eight installed MCC scenario headers plus campaign
+and shared caches had MCC13 signatures, matching lengths and final footers.
+A temporary Clang harness used the launcher value check and pinned Ark
+h3_survival_begin and h3_survival_death with simulated environment and
+respawn callbacks. All 0 through 10 choices yielded the selected number
+of respawns before game over. Five invalid inputs fell back to seven.
+Campaign had no survival state. Launcher, config and discovery passed
+Win64 syntax checks. Compiled discovery and in-game override still pending.
+
 ## Win64 browser pins in source
 
 Four focused Online Games tests passed. The native Windows helper test

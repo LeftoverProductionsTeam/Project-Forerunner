@@ -24,6 +24,15 @@ static const struct { const char *id, *title; } ark_h3_missions[] = {
 	{ "110_hc", "Cortana" }, { "120_halo", "Halo" }, { "130_epilogue", "Epilogue" }
 };
 #define ARK_H3_MISSION_COUNT ((int)(sizeof(ark_h3_missions) / sizeof(ark_h3_missions[0])))
+/* ChupathingyCE 0b53ca82180a h3_menu_basic.c, basic_odst_arenas
+ * (GPL-3.0-or-later). -1 asks Ark for the first Firefight insertion.
+ * Supported bindings only. The component filters by installed maps. */
+static const struct { const char *id, *title; int insertion; } ark_odst_arenas[] = {
+	{ "sc100", "Crater", -1 }, { "sc110", "Lost Platoon", -1 }, { "sc120", "Rally Point", -1 },
+	{ "sc130", "Security Zone", -1 }, { "sc130", "Alpha Site", 5 }, { "sc140", "Windward", -1 },
+	{ "l200", "Chasm Ten", -1 }, { "l300", "Last Exit", -1 }, { "h100", "Crater (Night)", -1 },
+	{ "h100", "Rally (Night)", 8 }
+};
 /* Config keys and environment values common to both pinned implementations.
  * Neither profile content nor a server setting crosses the boundary. */
 static const struct { const char *key, *environment; } ark_preferences[] = {

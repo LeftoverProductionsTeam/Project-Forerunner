@@ -1,5 +1,22 @@
 # Spark–Forerunner integration contract status
 
+### ODST offline Firefight on Win64
+
+In the pending Windows build read compatibility_components for halo3odst
+from --spark-capabilities 1. Use offline_firefight_arenas for supported MCC
+scenario basenames and insertion indices. The pair identifies an arena.
+An insertion of -1 requests the map's first Firefight start. This table
+describes support, not installation. Confirm the map, insertion and
+survival script in the companion log.
+
+Select Game > ODST Firefight Lives writes offline_lives_setting
+(launcher.odst_firefight_lives). Use the string choices 0 through 10
+from runtime_settings in --spark-authoring 1. Default and fallback are 7.
+Zero means no spare lives. The next ODST child receives
+HALO_H3_SURVIVAL_LIVES. Choose Firefight and the arena in Ark.
+Ark 0b53ca82180a retains offline authority. No variant edits, live changes,
+online support or CE wave settings are implied. No map rebuild is needed.
+
 ### CE browser preference on Win64
 
 The pending client build adds `pinned` to the runtime_settings choices

@@ -2539,6 +2539,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"missing, with --setup, or when you hold Shift or a controller's Back\n"
 		"as Fractum Halo starts." },
 #ifdef _WIN64
+	{ "launcher.odst_firefight_lives", _config_string, "\"7\"", "HALO_H3_SURVIVAL_LIVES", _environment_value, _platform_desktop,
+		"ODST offline Firefight starting lives, 0 to 10. Zero means no spare lives." },
 	{ "launcher.halo2_extended_menu", _config_boolean, "false", "HALO_H2_EXTENDED_MENU", _environment_value, _platform_desktop,
 		"Show experimental Campaign, Split Screen and System Link in the Halo 2 companion." },
 	{ "launcher.share_ark_settings", _config_boolean, "false", "HALO_SHARE_ARK_SETTINGS", _environment_value, _platform_desktop,
@@ -6312,6 +6314,9 @@ static const struct
 	{ "streamer.slurs", { "off", "severe", "strong", "mild", NULL }, NULL },
 	{ "streamer.swearing", { "off", "severe", "strong", "mild", NULL }, NULL },
 	{ "streamer.insults", { "off", "severe", "strong", "mild", NULL }, NULL },
+#ifdef _WIN64
+	{ "launcher.odst_firefight_lives", { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", NULL }, "\"7\"" },
+#endif
 	{ "launcher.show_at_start", { "when_needed", "always", NULL }, "\"when_needed\"" },
 	{ "launcher.mode_choice", { "ask", "default", NULL }, "\"ask\"" },
 #ifndef HALO_CONSOLE_NO_UPDATER

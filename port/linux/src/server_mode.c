@@ -264,6 +264,20 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "experimental_join_action", ark_games[game].join_label);
 			server_json_string(&json, "join_input", "clipboard_ipv4_or_hostname_with_port");
 		}
+		if (!strcmp(ark_games[game].mode, "halo3odst"))
+		{
+			server_json_string(&json, "offline_lives_setting", "launcher.odst_firefight_lives");
+			server_json_array_begin(&json, "offline_firefight_arenas");
+			for (size_t a = 0; a < sizeof(ark_odst_arenas) / sizeof(ark_odst_arenas[0]); ++a)
+			{
+				server_json_object_begin(&json, NULL);
+				server_json_string(&json, "scenario", ark_odst_arenas[a].id);
+				server_json_string(&json, "title", ark_odst_arenas[a].title);
+				server_json_integer(&json, "insertion", ark_odst_arenas[a].insertion);
+				server_json_object_end(&json);
+			}
+			server_json_array_end(&json);
+		}
 		if (!strcmp(ark_games[game].mode, "halo3"))
 		{
 			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");

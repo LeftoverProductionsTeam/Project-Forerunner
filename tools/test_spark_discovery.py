@@ -273,6 +273,18 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert all(Path(name).name == name and name[0].isdigit() for name in missions)
                 else:
                     assert "mcc_campaign" not in component and "mission_environment" not in component
+                if component["mode"] == "halo3odst":
+                    assert component["offline_lives_setting"] == "launcher.odst_firefight_lives"
+                    arenas = component["offline_firefight_arenas"]
+                    assert len(arenas) == 10
+                    assert {(a["scenario"], a["insertion"]): a["title"] for a in arenas} == {
+                        ("sc100", -1): "Crater", ("sc110", -1): "Lost Platoon",
+                        ("sc120", -1): "Rally Point", ("sc130", -1): "Security Zone",
+                        ("sc130", 5): "Alpha Site", ("sc140", -1): "Windward",
+                        ("l200", -1): "Chasm Ten", ("l300", -1): "Last Exit",
+                        ("h100", -1): "Crater (Night)", ("h100", 8): "Rally (Night)"}
+                else:
+                    assert "offline_lives_setting" not in component and "offline_firefight_arenas" not in component
                 assert component.get("experimental_menu_setting") == (
                     "launcher.halo2_extended_menu" if component["mode"] == "halo2" else None)
                 assert component["share_setting"] == "launcher.share_ark_settings"
@@ -306,6 +318,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert armor["runtime"] == "halo1"
         settings = indexed("runtime_settings")
         assert settings["network.direct_ip_host"]["default_text"] == "false"
+        lives = settings["launcher.odst_firefight_lives"]
+        assert lives["default_text"].strip('"') == "7"
+        assert lives["choices"] == [str(n) for n in range(11)]
         view = settings["display.online_games_view"]
         assert view["default_text"].strip('"') == "public"
         assert view["choices"] == ["all", "public", "chupathingy", "opence", "pinned"]
