@@ -1,5 +1,35 @@
 # Forerunner upstream feature matrix
 
+### Halo CE and optional Ark Preview
+
+* Integrated in CE. OpenCE #900, chestahh b626e9910b. Opening a profile to
+  read a checkpoint no longer creates a missing file or resets one from a
+  different runtime. Creation and actual writes retain their existing path.
+  OpenCE #849, Guven 662301758f and chestahh b3e7878721, plus
+  ChupathingyCE 1c8f262058 by Milenko. Use bitmap density and replacement
+  metadata for legacy HUD digits without shrinking tagged digits twice.
+* Integrated for the CE host and matching guests. OpenCE 775d10d213 by
+  biu788, c21647a797 and 47bcead151 by chestahh, plus ChupathingyCE
+  e0f135435a by Milenko. Offer enemy vehicle entry without bypassing seat
+  occupancy or campaign and Extraction restrictions. CE 44 and 45 remain
+  the existing layouts. FR version 1 uses three available advertisement
+  bytes before the Delta tag. Do not allocate a game ID or change Delta.
+  The client recognizes the unambiguous OpenCE feature advertisement and
+  responds with 0x802d. No promise of general OpenCE preview compatibility.
+  OpenCE changes retain AGPL-3.0-or-later. ChupathingyCE retains GPL-3.0-or-later
+  and the accompanying component notices. See [developer credits](CONTRIBUTORS.md#upstream-implementation-credits).
+* Integrated as an optional Ark build. Nightly 0b53ca82180a stays the default.
+  The installed 095e5b9676 companion is a multi-title build. Reuse the
+  existing executable and notices with separate Halo 2 and Halo 3 profiles.
+  Milenko changes include Halo 2 full menus 7ba0b86fc4, Rukus hulls
+  617eb0c8fc, classic vehicle drag 65de944274, remote grenades c182d5435b,
+  co-op d6427453b9 and ccc560f4b2, and joining ced6d60bd4. Halo 3 includes
+  BirchWoodGod navigation 8b25ba3c82, bots 54513859d5, matchmaking
+  5d98c4360b and Milenko's menu routing c6bece3155. Source availability in this
+  component does not establish multiplayer, host migration, or campaign
+  completion. Kirklandsig native compatibility and playable Reach remain
+  outside the verified adapters. ODST remains offline.
+
 ### ODST local campaign and CE replication
 
 * Halo CE. Integrated OpenCE testing changes from 5ed6e7088d to

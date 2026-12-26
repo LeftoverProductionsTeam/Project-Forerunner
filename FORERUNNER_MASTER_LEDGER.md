@@ -1,5 +1,18 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 e7b4d4a913
+
+Both names SHA-256 6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d.
+Private CE save discovery protects existing checkpoint files. Enemy
+Vehicle Entry is an opt-in saved rule with host negotiation. CE splitscreen
+CTF and a two-process opposing-team seat check passed. Play > Select Game >
+Halo 2 + 3 Build offers optional Preview on the existing verified Ark
+component, with separate saves. Coagulation and Sierra 117 rendered
+in Preview. Nightly remains default. See [evidence](TEST_EVIDENCE.md),
+[credits](CONTRIBUTORS.md#upstream-implementation-credits) and
+[notices](THIRD_PARTY_NOTICES.md). Cross-fork joins, online progression,
+full Ark campaign and unresolved UI resources remain open.
+
 ### Installed Windows x64 324ca78b8b
 
 Both executable names SHA-256 0d356523d7c7af9c8f3d9ce77377f0f0d86195f3cd0b1819eee719b2c72e3352.

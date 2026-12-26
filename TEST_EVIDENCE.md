@@ -1,5 +1,74 @@
 # Forerunner test evidence
 
+### Windows x64 e7b4d4a913 and private Ark Preview
+
+Executable SHA-256 6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d.
+The incremental build resumed after a declaration-order error. Ninja
+retained 298 object edges, completed 567 more and linked once in 1.741 s.
+The three invocations took 23.578, 3.203 and 52.031 s. The largest measured
+compiler tree used 976.7 MiB of commit. This is a build measurement.
+
+* CE native checks covered profile probing without creation or truncation,
+  waypoint metrics and modded sprites, saved vehicle options, local server
+  overrides, connection reuse, next-round gating and managed transport
+  admission. The Windows server control test needed bcrypt for its mbedTLS
+  archive and a Windows-aware blocked_names.txt path.
+* Private 640x480 Vulkan split-screen CTF on Sneak@ce through tick 180
+  on 324ca78b8b and this candidate. Compared captures of the enemy flag
+  distances above and below the split. The new distances use smaller
+  digits while the ordinary HUD keeps its scale. Spawn positions varied.
+* Blood Gulch, 640x480 D3D11 listen host and Vulkan guest on one PC.
+  A mixed-case stem failed lookup. Host-only riders.toml set name Riders,
+  base team_slayer, teams true, score_limit 37 and [vehicles]
+  enemy_vehicle_entry true. Both logs showed a layout 45 offer and the
+  activated rule at tick 30. The existing private chat seating fixture
+  called native seat entry. At tick 240 both peers saw teams 0 and 1
+  riding at (29.232, -90.648, 0.619) and playing to 37. Frames showed
+  both players in a Warthog. This verifies seat admission and replication
+  under automation. Manual interaction, internet play and other forks remain open.
+* In the actual launcher enabled Preview, Halo 2 Rukus and Halo 3 Compact.
+  Verified the three booleans persisted and the Nightly config was unchanged.
+  Both title profiles had separate config, saves, cache and log folders.
+  The same pinned 095e5b9676 companion rendered MCC Coagulation Slayer
+  with bots through tick 720. The host logged Rukus hulls for Warthogs,
+  Ghosts and other vehicles. The reopened launcher started MCC Sierra 117.
+  Rendered gameplay and four checkpoint writes at 33, 217, 340 and 937.
+  Both reported a missing localized default variant list. Halo 2 also logged
+  missing virtual keyboard UI resources. Keyboard input, Compact layout, checkpoint reload, campaign completion
+  and online play still need separate verification.
+* The installed update smoke took 67.47 s including promotion. Both
+  `megaworld_19_extraction_supply` (c0837526 / 3ebc17a6) and
+  `zombie_apocalypse_restored` (941c55ae / 10ff8461) advanced simulation
+  with rendering for 30.88 s each. The installed primary and compatibility
+  names returned the same revision, file digest, authoring rule and Ark
+  pins. No map edits, user profile writes or remote push by this update.
+
+### Upstream credit and license checks for the same binaries
+
+The [implementation credits](CONTRIBUTORS.md#upstream-implementation-credits)
+link 78 unique commits checked against available Git objects and 48 pull
+requests. Original authors, adaptations, comparison projects and independent
+Spark work are listed separately. The Xenia notice comes from the Ark
+source pin. The optional OpenRemix supplement applies only to remix.dll
+d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959.
+The source revision identifies the component, not the author of every change.
+
+The 36 focused notice, update recovery and installed-content checks passed
+in 1.56 s. The guarded Python tree used 45.9 MiB peak commit. The updater
+refuses to replace locally edited notices. Before any public distribution,
+verify the matching source and FFmpeg relinking materials and review NRD
+terms for the exact payload. No release redistribution was tested.
+
+Private Latest readback after the additive documentation update
+
+* LICENSE.txt SHA-256 e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e.
+* THIRD-PARTY-NOTICES.txt SHA-256 252f89b090fdfe3d87d8c0242c4f78e99dc1e489079317e678e6c4e2f1458d0d.
+* Re-staging with the same source produced no writes. The primary and
+  compatibility binaries matched the validated digest. The settings,
+  Previous executable, companion executable and companion notices matched
+  their original hashes. Names, sizes and timestamps matched for the
+  41 Previous files, 995 saved profile files and 41 installed map files.
+
 ### CE replication and private ODST local campaign
 
 * Baseline 7edad9884c. Development candidate 11a7c09351, SHA-256

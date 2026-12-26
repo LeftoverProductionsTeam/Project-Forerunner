@@ -1,5 +1,30 @@
 # Spark–Forerunner integration contract status
 
+### CE occupied vehicles and Ark Preview (Windows x64 e7b4d4a913)
+
+* Read `--spark-authoring` field `custom_mode.enemy_vehicle_entry`.
+  CE multiplayer built-in rules and matching custom multiplayer maps.
+  In a native profile gametype under `HALO_SAVE_ROOT/gametypes`, place
+  `enemy_vehicle_entry = true` under `[vehicles]`. The dedicated rotation
+  parser uses `[universal]` or `+enemy_vehicle_entry=true`. These are distinct
+  formats. Use lowercase stems matching `[a-z0-9][a-z0-9_-]{0,30}`. Display names
+  may contain capitals. Omission means off. Dedicated `[server]` uses its own value only
+  with `enemy_vehicle_entry_override_gametype = true`.
+  Start a match to apply. No recompilation, cache edits or live mutation.
+  The host sends the frozen choice. Enabled rounds require the capability
+  from joining and retained peers. Occupied seats remain unavailable.
+  Use the QA tick 30 readback on each peer. A matching guest needs no
+  private copy of the host TOML.
+* Read `--spark-capabilities` field `compatibility_components[].preview_component`
+  for matching Halo 2 and Halo 3 file formats. Validate both file hashes
+  before offering the optional build. The existing launcher owns title
+  startup. Set `launcher.ark_preview` for the next play, mission or join.
+  It defaults off. The separate booleans `launcher.halo2_rukus` and
+  `launcher.halo3_basic_menus` default to classic hulls and automatic menus.
+  Vehicle physics follows the host. Check the child profile's debug log.
+  No map conversion or live editing is implied. Use Nightly for disc setup.
+  Keep Halo 2, Halo 3, Nightly and offline ODST saves separate.
+
 ### Halo CE host listing and ODST local lobby
 
 * Windows x64 324ca78b8b. Read the executable version and component
