@@ -941,6 +941,7 @@ boolean playlist_profile_get_options(long playlist_profile_index, struct game_va
 #include "halo_menus.h" /* port: PC_MENU_FUNCTION_BASE */
 #include "mcc_ui.h" /* port: port/linux/game/mcc_ui.c */
 #include "mcc_maps.h" /* port: the Workshop item PLAY handed over */
+#include "mcc_cache.h"
 
 #ifdef HALO_MAP_LIST
 #include "halo_ui_map_list.h"
@@ -1102,6 +1103,27 @@ static boolean ui_widget_port_map_hostable(
 	if (!cache_files_map_host_refused(map_name, message, sizeof(message)))
 		return TRUE;
 	platform_show_message("Halo: map blocked", message);
+	return FALSE;
+}
+
+/* ChupathingyCE d97e6d2ab5, 451ace2e4f and c15d2cde5d. The stock
+ * list can offer absent maps. Other families own their admission UI. */
+static boolean ui_widget_port_map_installed(char const *map_name)
+{
+	void platform_show_message(char const *title, char const *message);
+	char file[64], message[192];
+
+#ifdef HALO_MAP_LIST
+	if (mcc_level_name(map_name) || map_family_parse(map_name, file, sizeof(file)) != _map_family_xbox)
+		return TRUE;
+#else
+	char const *tag_name_strip_path(char const *name);
+	snprintf(file, sizeof(file), "%s", tag_name_strip_path(map_name));
+#endif
+	if (cache_files_map_installed(map_name))
+		return TRUE;
+	snprintf(message, sizeof(message), "Missing maps/%s.map. Add the Xbox map from your Halo installation or choose another map.", file);
+	platform_show_message("Forerunner - Map missing", message);
 	return FALSE;
 }
 
@@ -6137,6 +6159,8 @@ static boolean multiplayer_level_select(
 		map_name = automation_map_name;
 		fclose(file);
 	}
+	if (!ui_widget_port_map_installed(map_name))
+		return FALSE;
 	/* port: a map of a build this version does not play with others (its
 	objects would not be the same as theirs): said, and the list stays */
 	{
@@ -6160,8 +6184,8 @@ static boolean multiplayer_level_select(
 	game_engine_override_map_name(map_name);
 	{
 		void *server = global_network_game_server_get();
-		if (server)
-			network_game_server_change_map_name(server, map_name);
+		if (server && !network_game_server_change_map_name(server, map_name))
+			return FALSE;
 	}
 #ifdef HALO_MAP_LIST
 	level_index = ui_map_list_find(map_name);
@@ -6617,6 +6641,8 @@ boolean ui_widget_port_multiplayer_map_choose(
 		return FALSE;
 	map_name = event_handler_functions.multiplayer_levels[level_index];
 #endif
+	if (!ui_widget_port_map_installed(map_name))
+		return FALSE;
 	{
 		char build[0x20];
 
@@ -6631,8 +6657,8 @@ boolean ui_widget_port_multiplayer_map_choose(
 		return FALSE;
 	main_set_multiplayer_map_name(map_name);
 	game_engine_override_map_name(map_name);
-	if (server)
-		network_game_server_change_map_name(server, map_name);
+	if (server && !network_game_server_change_map_name(server, map_name))
+		return FALSE;
 	saved_game_file_remember_last_used_multiplayer_map(map_name);
 	return TRUE;
 }

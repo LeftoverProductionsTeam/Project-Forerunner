@@ -4462,6 +4462,21 @@ static char platform_message_title[80];
 static char platform_message_text[600];
 static BOOL platform_message_pending;
 
+/* Milenko, ChupathingyCE 9e45bef601. No renderer is available to draw
+ * an error and the event loop will not drain the normal message queue. */
+void platform_start_failed(void)
+{
+	char message[1400];
+
+	platform_log("Forerunner could not initialize the platform or graphics device. Exiting.");
+	if (halo_server_mode() || platform_run_is_quiet())
+		return;
+	snprintf(message, sizeof(message),
+		"Forerunner couldn't start the game. Check the display settings or try another renderer.\n\n"
+		"Details in %s/debug.txt", platform_folder(_port_folder_logs));
+	SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", message, platform_window);
+}
+
 /* shows the player a message in a box of its own (the network code's: a
 host of another version), and logs it */
 void platform_show_message(const char *title, const char *message)

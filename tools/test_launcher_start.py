@@ -243,3 +243,80 @@ int main(void)
     program = tmp_path / "join.exe"
     subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(program), str(source)], check=True)
     subprocess.run([str(program)], check=True, timeout=5)
+
+
+def test_import_and_desktop_failure_paths(tmp_path):
+    """Drive actual import results, desktop startup and its synchronous SDL error."""
+    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
+    if not cc:
+        pytest.skip("no C compiler")
+    platform = (ROOT / "port/linux/src/sdl_platform.c").read_text()
+    shell = (ROOT / "source/shell/shell_xbox.c").read_text()
+    failure = platform.index("void platform_start_failed(void)\n{")
+    start = shell.index("\t__try\n", shell.index("int main("))
+    program = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+enum { _dialog_none, _screen_welcome, PLATFORM_IMPORT_XBOX_DISC, PLATFORM_IMPORT_HALO_PC_DISC,
+       COLOR_AMBER, COLOR_GREEN, MAP_VERSION_XBOX };
+static struct {
+    int screen, dialog, family_count, import_kind;
+    struct { int ui_version; } families[1];
+    unsigned long long import_done;
+    char status[256];
+} launcher;
+static int color, home, scans, logs, server, quiet, ready, frames, disposed, dialogs;
+static char text[1400];
+#define scan() (scans++)
+#define go_home() (home++)
+#define set_status(c, ...) (color = (c), snprintf(launcher.status, sizeof(launcher.status), __VA_ARGS__))
+#define message(...) abort()
+#define platform_log(...) (logs++)
+#define halo_server_mode() server
+#define platform_run_is_quiet() quiet
+#define platform_folder(folder) "D:/profile/logs"
+#define SDL_ShowSimpleMessageBox(flags,title,body,parent) (dialogs++, strcpy(text, body))
+#define __try if (1)
+#define __except(...) else
+#define halt_and_catch_fire() abort()
+#define shell_initialize() ready
+#define main_loop() (frames++)
+#define shell_dispose() (disposed++)
+""" + body("static int xbox_maps_ready(void)") + body("static void import_finished(int succeeded, const char *error)") + \
+        platform[failure:platform.index("\n}\n", failure) + 3] + \
+        "static int start_game(void) {\n" + shell[start:shell.index("\n}\n", start) + 3] + r"""
+int main(void) {
+    launcher.screen = _screen_welcome;
+    launcher.import_kind = PLATFORM_IMPORT_XBOX_DISC;
+    launcher.import_done = 123;
+    import_finished(1, "");
+    assert(color == COLOR_AMBER && !home && strstr(launcher.status, "ui.map"));
+    launcher.family_count = 1;
+    launcher.families[0].ui_version = 609;
+    import_finished(1, "");
+    assert(color == COLOR_AMBER && !home && strstr(launcher.status, "ui.map"));
+    launcher.families[0].ui_version = MAP_VERSION_XBOX;
+    import_finished(1, "");
+    assert(color == COLOR_GREEN && home == 1 && scans == 3);
+    logs = 0;
+    assert(start_game() == EXIT_FAILURE && dialogs == 1 && logs == 1);
+    assert(strstr(text, "renderer") && strstr(text, "D:/profile/logs/debug.txt"));
+    quiet = 1;
+    assert(start_game() == EXIT_FAILURE && dialogs == 1 && logs == 2);
+    quiet = 0;
+    server = 1;
+    assert(start_game() == EXIT_FAILURE && dialogs == 1 && logs == 3);
+    assert(!frames && !disposed);
+    server = 0;
+    ready = 1;
+    assert(start_game() == EXIT_SUCCESS && dialogs == 1 && frames == 1 && disposed == 1);
+    return 0;
+}
+"""
+    source = tmp_path / "desktop_start.c"
+    source.write_text(program)
+    exe = tmp_path / "desktop_start"
+    subprocess.run([cc, "-std=c99", "-Wall", "-Werror", str(source), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)

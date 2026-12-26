@@ -36,13 +36,62 @@ boolean mcc_level_name(char const *map_name) { return !strncmp(map_name, "mcc_ma
 boolean mcc_cache_available(char const *map_name) { return strstr(map_name, "\\aerowalk") != NULL; }
 /* (no map precached: the file is what counts) */
 boolean cache_files_precache_map_loaded(char const *map_name) { (void)map_name; return FALSE; }
+/* Both selectors use the real cache probe. Stand in for the menu, lobby and profile. */
+struct widget_instance { struct { struct { short selected_index; } list; } parameters; };
+struct event_record;
+static char *selection;
+static int changed, remembered, requested, refused, warnings;
+#define HALO_CONSOLE_NO_DEBUG_TOOLS
+#define ui_widget_definition_get(index) NULL
+#define match_vassert(...) ((void)definition)
+#define select_wrapper_screen(w) (w)
+#define select_screen_list(w) (w)
+#define ui_map_list_names() (&selection)
+#define ui_map_list_count() 1
+#define ui_map_list_find(name) 0
+#ifndef NONE
+#define NONE (-1)
+#endif
+#define global_network_game_server_get() (&selection)
+#define network_game_is_splitscreen_local() FALSE
+#define cache_files_map_plays_multiplayer(name,build) TRUE
+#define cache_files_show_multiplayer_unavailable(name,build) abort()
+#define ui_widget_port_map_hostable(name) TRUE
+#define main_set_multiplayer_map_name(name) (changed++)
+#define game_engine_override_map_name(name) (changed++)
+#define network_game_server_change_map_name(server,name) (requested++, !refused)
+#define saved_game_file_remember_last_used_multiplayer_map(name) (remembered++)
+void platform_show_message(char const *title, char const *message)
+{
+	if (!strstr(message, "maps/carousel.map")) abort();
+	warnings++;
+}
 #include "installed.inc"
+static int choose(char *name, int reject)
+{
+	struct widget_instance widget = {0};
+	int accepted = 0;
+	selection = name;
+	refused = reject;
+	for (int menu = 0; menu < 2; menu++) {
+		changed = remembered = requested = warnings = 0;
+		int result = menu ? ui_widget_port_multiplayer_map_choose(0) : multiplayer_level_select(&widget, NULL, NULL);
+		if (menu && result != accepted) abort();
+		if (remembered != result || warnings != (!result && !reject)) abort();
+		if (requested != (result || reject) || changed != 2 * requested) abort();
+		accepted = result;
+	}
+	return accepted;
+}
 int main(int argc, char **argv)
 {
 	int index;
 	snprintf(root, sizeof(root), "%s", argv[1]);
 	for (index = 2; index < argc; index++)
-		printf("%s %d\n", argv[index], cache_files_map_installed(argv[index]));
+		printf("%s %d\n", argv[index],
+			!strncmp(argv[index], "choose:", 7) ? choose(argv[index] + 7, 0) :
+			!strncmp(argv[index], "reject:", 7) ? choose(argv[index] + 7, 1) :
+			cache_files_map_installed(argv[index]));
 	return 0;
 }
 """
@@ -71,6 +120,9 @@ def binaries(tmp_path_factory):
     if not cc:
         pytest.skip("no C compiler")
     installed = function(read("source/cache/cache_files.c"), "cache_files_map_installed")
+    ui = read("source/interface/ui_widget_event_handler_functions.c")
+    for selector in ("ui_widget_port_map_installed", "multiplayer_level_select", "ui_widget_port_multiplayer_map_choose"):
+        installed += "\n" + function(ui, selector)
     built = {}
     for name, defines in (("desktop", []), ("console", ['-DHALO_CONSOLE_NO_HALOMD_MAPS="the Xbox"'])):
         work = tmp_path_factory.mktemp(name)
@@ -159,3 +211,13 @@ def test_console_without_halomd(binaries, tmp_path):
     answers = binaries(tree(tmp_path), ["hydrolysis@md", "deathisland@ce"], build="console")
     assert answers == {"hydrolysis@md": False, "deathisland@ce": True}
 
+
+
+def test_both_menus_block_missing_stock_and_honor_host_rejection(binaries, tmp_path):
+    # The Xbox guard leaves other families to their own admission paths.
+    cases = {r"choose:levels\test\bloodgulch\bloodgulch": True,
+             r"choose:levels\test\carousel\carousel": False,
+             r"reject:levels\test\bloodgulch\bloodgulch": False,
+             "choose:putput@ce": True, "choose:gothra@cex": True,
+             r"choose:mcc_maps\2906110850\hearth": True}
+    assert binaries(tree(tmp_path, resources=False), cases) == cases

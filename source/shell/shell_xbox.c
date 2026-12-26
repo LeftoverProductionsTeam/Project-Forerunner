@@ -176,6 +176,15 @@ int main(
 			xbox_boot_log("shell_initialize FAILED (Direct3D or the sound: the lines above), %lu KB free",
 				xbox_memory_free() >> 10);
 		}
+#elif !defined(HALO_SERVER) && !defined(HALO_CONSOLE)
+		else
+		{
+			/* The launcher must distinguish initialization failure from a clean exit. */
+			void platform_start_failed(void);
+
+			platform_start_failed();
+			return EXIT_FAILURE;
+		}
 #endif
 	}
 	__except (generic_exception_filter(GetExceptionCode(), GetExceptionInformation()))

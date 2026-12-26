@@ -2810,8 +2810,15 @@ static void import_finished(int succeeded, const char *error)
 	platform_log("launcher: imported %llu MB of maps", launcher.import_done >> 20);
 	if (launcher.import_kind == PLATFORM_IMPORT_XBOX_DISC)
 	{
+		/* ChupathingyCE c33002046c. Copy success alone does not validate the menu cache. */
+		if (!xbox_maps_ready())
+		{
+			platform_log("launcher: Xbox import finished without a valid Halo Xbox ui.map");
+			set_status(COLOR_AMBER, "Missing or invalid Xbox ui.map. Check your Halo disc image.");
+			return;
+		}
 		set_status(COLOR_GREEN, launcher.import_done ? "Your Xbox maps are in." : "You had these maps already.");
-		if (launcher.screen == _screen_welcome && xbox_maps_ready())
+		if (launcher.screen == _screen_welcome)
 		{
 			char status[sizeof(launcher.status)];
 
