@@ -273,6 +273,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     missions = {m["scenario"]: m["title"] for m in component["mcc_campaign"]}
                     assert len(missions) == 11 and missions["010_jungle"] == "Sierra 117"
                     assert all(Path(name).name == name and name[0].isdigit() for name in missions)
+                elif component["mode"] == "halo3odst":
+                    assert component["mission_environment"] == "HALO_H3_START_MISSION"
+                    assert [(m["scenario"], m["title"]) for m in component["mcc_campaign"]] == [
+                        ("sc100", "Tayari Plaza"), ("sc110", "Uplift Reserve"), ("sc120", "Kizingo Blvd."),
+                        ("sc130", "ONI Alpha Site"), ("sc140", "NMPD HQ"), ("sc150", "Kikowani Stn."),
+                        ("l200", "Data Hive"), ("l300", "Coastal Highway"), ("h100", "Mombasa Streets"),
+                    ]
                 else:
                     assert "mcc_campaign" not in component and "mission_environment" not in component
                 if component["mode"] == "halo3odst":

@@ -280,15 +280,19 @@ static void print_spark_capabilities(void)
 			}
 			server_json_array_end(&json);
 		}
-		if (!strcmp(ark_games[game].mode, "halo3"))
+		if (!strcmp(ark_games[game].mode, "halo3") || !strcmp(ark_games[game].mode, "halo3odst"))
 		{
+			int odst = !strcmp(ark_games[game].mode, "halo3odst");
+			const struct ark_mission *missions = odst ? ark_odst_missions : ark_h3_missions;
+			int count = odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT;
+
 			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");
 			server_json_array_begin(&json, "mcc_campaign");
-			for (int m = 0; m < ARK_H3_MISSION_COUNT; ++m)
+			for (int m = 0; m < count; ++m)
 			{
 				server_json_object_begin(&json, NULL);
-				server_json_string(&json, "scenario", ark_h3_missions[m].id);
-				server_json_string(&json, "title", ark_h3_missions[m].title);
+				server_json_string(&json, "scenario", missions[m].id);
+				server_json_string(&json, "title", missions[m].title);
 				server_json_object_end(&json);
 			}
 			server_json_array_end(&json);

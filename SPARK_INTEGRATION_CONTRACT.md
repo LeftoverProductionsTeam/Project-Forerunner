@@ -262,6 +262,28 @@ engine and initial score limit. Missing or invalid files exit with code 2
 when selected. Use an isolated profile because menu import also discovers
 files in that directory. These rules do not replace a map's Spark sidecar.
 
+### ODST campaign on Win64
+
+For builds exposing `compatibility_components[].mcc_campaign` on
+`halo3odst`, select a `scenario` from **that component's** array.
+Display its `title`. Store the mode and scenario together in a launch
+request. A scenario can also have Firefight starts, so a bare filename
+cannot identify the activity. Play > Select Game > ODST MCC Campaign
+defaults to Tayari Plaza and remembers the selection within this launcher
+session. The separate Halo 3 selection is unchanged.
+
+Ark 0b53ca82180a consumes the basename through `mission_environment`
+(`HALO_H3_START_MISSION`) in a fresh offline `--mode=halo3odst` child.
+Launch requires matching MCC ODST shared, campaign and level caches
+from one installation. Exclude the two cinematic-only entries. Clear
+inherited Firefight, insertion, BSP, edition and join overrides. The
+launcher resets these in the child without writing either profile.
+Check the component hash and scenario in the child log and confirm an
+active player in the level. This is a launch choice with offline local
+authority. No map serialization, rebuild, live edit or network join is
+supported through this field. Mission transitions require separate
+verification.
+
 ### ODST offline Firefight on Win64
 
 Starting with Windows 3cd8a16dda read compatibility_components for halo3odst
@@ -282,7 +304,7 @@ companion log for the loaded level, survival script, set and wave.
 Select Game > ODST Firefight Lives writes offline_lives_setting
 (launcher.odst_firefight_lives). Use the string choices 0 through 10
 from runtime_settings in --spark-authoring 1. Default and fallback are 7.
-Zero means no spare lives. The next ODST child receives
+Zero means no spare lives. The ODST front end and direct Firefight receive
 HALO_H3_SURVIVAL_LIVES. Ark 0b53ca82180a retains offline authority.
 Use direct play for sc130 (Security Zone 4, Alpha Site 5) and h100
 (Crater Night 7, Rally Night 8). Ark's internal menu can mix starts

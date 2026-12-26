@@ -264,11 +264,11 @@ static const char *config_string(const char *key) {
 }
 static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
-    "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED"
+    "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST"
 };
-typedef struct { char values[8][32]; const char *fail; } SDL_Environment;
+typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
-    for (int i = 0; i < 8; ++i) if (!strcmp(key, keys[i])) return env->values[i];
+    for (int i = 0; i < (int)SDL_arraysize(keys); ++i) if (!strcmp(key, keys[i])) return env->values[i];
     return NULL;
 }
 static const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *key) {
@@ -285,13 +285,14 @@ static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
     return SDL_SetEnvironmentVariable(env, key, "", true);
 }
 """ + body("static int ark_join_environment(SDL_Environment *env, const char *address)") +
+        body("static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)") +
         body("static int ark_odst_environment(SDL_Environment *env, int arena)") + r"""
 int main(void) {
     SDL_Environment env = {0};
-    for (int i = 0; i < 8; i++) strcpy(env.values[i], "stale");
+    for (int i = 0; i < (int)SDL_arraysize(keys); i++) strcpy(env.values[i], "stale");
     assert(ark_join_environment(&env, NULL));
     assert(ark_odst_environment(&env, -1));
-    for (int i = 0; i < 8; i++) assert(!strcmp(env.values[i], i == 3 ? "7" : ""));
+    for (int i = 0; i < (int)SDL_arraysize(keys); i++) assert(!strcmp(env.values[i], i == 3 ? "7" : ""));
     lives = "0";
     for (int i = 0; i < ARK_ODST_ARENA_COUNT; i++) {
         assert(ark_odst_environment(&env, i));
@@ -300,6 +301,21 @@ int main(void) {
         assert(!strcmp(env.values[2], "1") && !strcmp(env.values[3], "0"));
     }
     assert(!ark_odst_environment(&env, ARK_ODST_ARENA_COUNT));
+    /* The same scenario can host a mission or either of two arenas. */
+    assert(ark_odst_environment(&env, 4) && !strcmp(env.values[1], "5"));
+    assert(ark_join_environment(&env, NULL));
+    const struct ark_mission *mission = ark_campaign_mission("halo3odst", 3);
+    assert(mission && !strcmp(mission->id, "sc130"));
+    assert(SDL_SetEnvironmentVariable(&env, keys[0], mission->id, true));
+    for (int i = 1; i < (int)SDL_arraysize(keys); i++) assert(!env.values[i][0]);
+    for (int i = 0; i < ARK_ODST_MISSION_COUNT; i++)
+        assert(ark_campaign_mission("halo3odst", i) == &ark_odst_missions[i]);
+    for (int i = 0; i < ARK_H3_MISSION_COUNT; i++)
+        assert(ark_campaign_mission("halo3", i) == &ark_h3_missions[i]);
+    assert(!ark_campaign_mission("halo3odst", ARK_ODST_MISSION_COUNT));
+    assert(!ark_campaign_mission("halo3", ARK_H3_MISSION_COUNT));
+    assert(!ark_campaign_mission("halo3odst", -1));
+    assert(!ark_campaign_mission("halo2", 0));
     lives = "11";
     assert(ark_odst_environment(&env, 0) && !strcmp(env.values[3], "7"));
     lives = "10";

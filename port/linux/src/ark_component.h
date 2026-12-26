@@ -16,7 +16,8 @@ static const struct {
 };
 /* The pinned halo2_mode.c consumes a scenario basename, never a path.
  * These are the campaign entries in the owner's MCC Halo 3 mapinfo. */
-static const struct { const char *id, *title; } ark_h3_missions[] = {
+struct ark_mission { const char *id, *title; };
+static const struct ark_mission ark_h3_missions[] = {
 	{ "005_intro", "Arrival" }, { "010_jungle", "Sierra 117" },
 	{ "020_base", "Crow's Nest" }, { "030_outskirts", "Tsavo Highway" },
 	{ "040_voi", "The Storm" }, { "050_floodvoi", "Floodgate" },
@@ -24,6 +25,15 @@ static const struct { const char *id, *title; } ark_h3_missions[] = {
 	{ "110_hc", "Cortana" }, { "120_halo", "Halo" }, { "130_epilogue", "Epilogue" }
 };
 #define ARK_H3_MISSION_COUNT ((int)(sizeof(ark_h3_missions) / sizeof(ark_h3_missions[0])))
+/* ChupathingyCE 0b53ca82180a h3_menu_basic.c, basic_odst_levels
+ * (GPL-3.0-or-later), in MCC maps/info/halo3.campaign order. The drop
+ * and epilogue (c100/c200) have no playable starts in this runtime. */
+static const struct ark_mission ark_odst_missions[] = {
+	{ "sc100", "Tayari Plaza" }, { "sc110", "Uplift Reserve" }, { "sc120", "Kizingo Blvd." },
+	{ "sc130", "ONI Alpha Site" }, { "sc140", "NMPD HQ" }, { "sc150", "Kikowani Stn." },
+	{ "l200", "Data Hive" }, { "l300", "Coastal Highway" }, { "h100", "Mombasa Streets" }
+};
+#define ARK_ODST_MISSION_COUNT ((int)(sizeof(ark_odst_missions) / sizeof(ark_odst_missions[0])))
 /* ChupathingyCE 0b53ca82180a h3_menu_basic.c, basic_odst_arenas
  * (GPL-3.0-or-later). Keep the menu's -1 (first arena) for existing
  * consumers. Direct play uses the MCC mapinfo insertion, so the level

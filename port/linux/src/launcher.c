@@ -379,7 +379,7 @@ static struct
 	int ark_available;
 	int ark_pick[ARK_GAME_COUNT];
 	int ark_join_pick[ARK_GAME_COUNT];
-	int ark_mission, ark_arena;
+	int ark_mission, ark_odst_mission, ark_arena;
 #endif
 	int installed_modes;
 	/* the mode PLAY starts (the last one picked, else the default) */
@@ -1562,6 +1562,17 @@ static void ark_halo2_graphics_row(const char *label, const char *key, const cha
 	row->cycles = 1;
 	snprintf(row->help, sizeof(row->help), "%s", tier ? help : "Use Ark's own graphics setting.");
 }
+
+static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)
+{
+	if (!mode || selection < 0)
+		return NULL;
+	if (!strcmp(mode, "halo3odst") && selection < ARK_ODST_MISSION_COUNT)
+		return &ark_odst_missions[selection];
+	if (!strcmp(mode, "halo3") && selection < ARK_H3_MISSION_COUNT)
+		return &ark_h3_missions[selection];
+	return NULL;
+}
 #endif
 
 static void build_rows(void)
@@ -1612,13 +1623,16 @@ static void build_rows(void)
 				for (game = 0; launcher.ark_available && game < ARK_GAME_COUNT; ++game)
 				{
 					int pick = launcher.ark_pick[game];
+					int odst = !strcmp(ark_games[game].mode, "halo3odst");
+					const struct ark_mission *mission = ark_campaign_mission(ark_games[game].mode,
+						odst ? launcher.ark_odst_mission : launcher.ark_mission);
 					row = row_add(_action_play_ark, ark_games[game].title);
 					row->argument = game;
 					snprintf(row->tag, sizeof(row->tag), "ARK");
 					row->cycles = ark_games[game].disc != NULL;
 					snprintf(row->value, sizeof(row->value), "%s", !row->cycles ? ark_games[game].formats :
 						pick == 1 ? "MCC" : pick == 2 ? ark_games[game].console : pick == 3 ? "Disc setup" : "Auto");
-					if (!strcmp(ark_games[game].mode, "halo3odst"))
+					if (odst)
 						snprintf(row->help, sizeof(row->help), "Offline alpha. Try Crater first. Shared arenas may start at the wrong site or without enemies.");
 					else if (pick == 3)
 						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
@@ -1627,7 +1641,16 @@ static void build_rows(void)
 					else
 						snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
 					row->value_color = COLOR_AMBER;
-					if (!strcmp(ark_games[game].mode, "halo3odst"))
+					if (mission)
+					{
+						row = row_add(_action_ark_mission, odst ? "ODST MCC CAMPAIGN" : "HALO 3 MCC CAMPAIGN");
+						row->argument = game;
+						row->cycles = 1;
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->value, sizeof(row->value), "%s", mission->title);
+						snprintf(row->help, sizeof(row->help), "Choose a mission to start from the beginning. Experimental. Progress may not carry over.");
+					}
+					if (odst)
 					{
 						row = row_add(_action_ark_arena, "ODST FIREFIGHT");
 						row->argument = game;
@@ -1641,15 +1664,6 @@ static void build_rows(void)
 						settings_key_value(row->key, row->value, sizeof(row->value));
 						row->cycles = 1;
 						snprintf(row->help, sizeof(row->help), "Starting spare lives in offline ODST Firefight. Default 7. Zero ends the game on death.");
-					}
-					if (!strcmp(ark_games[game].mode, "halo3"))
-					{
-						row = row_add(_action_ark_mission, "HALO 3 MCC CAMPAIGN");
-						row->argument = game;
-						row->cycles = 1;
-						snprintf(row->tag, sizeof(row->tag), "EXP");
-						snprintf(row->value, sizeof(row->value), "%s", ark_h3_missions[launcher.ark_mission].title);
-						snprintf(row->help, sizeof(row->help), "Choose a mission to start from the beginning. Experimental. Progress may not carry over.");
 					}
 				}
 				if (launcher.ark_available)
@@ -3179,7 +3193,8 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 	static const char *const stale[] = {
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
 		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
-		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START"
+		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
+		"HALO_H3_ODST"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
@@ -3231,7 +3246,8 @@ static void play_ark(int index, int action)
 	int joining = action == _action_ark_join;
 	char address[DIRECT_ADDRESS_TEXT_SIZE];
 	const char *mode;
-	int pick;
+	int pick, odst;
+	const struct ark_mission *mission = NULL;
 	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
 	const char *args[] = { exe, argument, NULL };
 	const char *base = SDL_GetBasePath();
@@ -3267,10 +3283,17 @@ static void play_ark(int index, int action)
 			return;
 		}
 	}
-	if (arena >= 0 && (arena >= ARK_ODST_ARENA_COUNT || strcmp(ark_games[index].mode, "halo3odst")))
+	odst = !strcmp(ark_games[index].mode, "halo3odst");
+	if (campaign)
+	{
+		mission = ark_campaign_mission(ark_games[index].mode, odst ? launcher.ark_odst_mission : launcher.ark_mission);
+		if (!mission)
+			return;
+	}
+	if (action == _action_ark_arena && (!odst || arena < 0 || arena >= ARK_ODST_ARENA_COUNT))
 		return;
-	if (!strcmp(ark_games[index].mode, "halo3odst") &&
-		!ark_mcc_ready(root, 1, arena >= 0 ? ark_odst_arenas[arena].id : NULL))
+	if ((odst || campaign) && !ark_mcc_ready(root, odst,
+		mission ? mission->id : arena >= 0 ? ark_odst_arenas[arena].id : NULL))
 		return;
 	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
 	snprintf(path, sizeof(path), "%s/SDL3.dll", root);
@@ -3279,9 +3302,6 @@ static void play_ark(int index, int action)
 		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
 		return;
 	}
-	if (campaign && (strcmp(ark_games[index].mode, "halo3") ||
-		!ark_mcc_ready(root, 0, ark_h3_missions[launcher.ark_mission].id)))
-		return;
 	if (joining)
 	{
 		if (!ark_games[index].join_label)
@@ -3295,7 +3315,8 @@ static void play_ark(int index, int action)
 			return;
 		}
 	}
-	pick = campaign ? 1 : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
+	/* ODST's MCC mode is halo3odst itself. Only Halo 3 needs an edition override. */
+	pick = campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
 	mode = pick == 1 ? ark_games[index].mcc : pick == 2 ? ark_games[index].disc : ark_games[index].mode;
 	if (pick == 3)
 		snprintf(argument, sizeof(argument), "--setup");
@@ -3311,12 +3332,12 @@ static void play_ark(int index, int action)
 		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true))
 			goto done;
 	}
-	if (campaign)
+	if (mission)
 	{
-		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", ark_h3_missions[launcher.ark_mission].id, true))
+		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", mission->id, true))
 			goto done;
 	}
-	if (!strcmp(ark_games[index].mode, "halo3odst") && !ark_odst_environment(env, arena))
+	else if (odst && !ark_odst_environment(env, arena))
 		goto done;
 	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && !ark_halo2_environment(env))
 		goto done;
@@ -3544,8 +3565,9 @@ static void cycle(const struct row *row, int step)
 	if (row->action == _action_ark_mission || row->action == _action_ark_arena)
 	{
 		int arena = row->action == _action_ark_arena;
-		int count = arena ? ARK_ODST_ARENA_COUNT : ARK_H3_MISSION_COUNT;
-		int *selection = arena ? &launcher.ark_arena : &launcher.ark_mission;
+		int odst = !strcmp(ark_games[row->argument].mode, "halo3odst");
+		int count = arena ? ARK_ODST_ARENA_COUNT : odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT;
+		int *selection = arena ? &launcher.ark_arena : odst ? &launcher.ark_odst_mission : &launcher.ark_mission;
 		*selection = (*selection + step + count) % count;
 		launcher.status[0] = 0;
 		return;
