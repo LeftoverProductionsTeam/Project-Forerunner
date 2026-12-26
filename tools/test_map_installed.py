@@ -21,10 +21,14 @@ from harness import function, read  # noqa: E402
 from test_ce_resource_maps import (CUSTOM_EDITION, HARNESS, STUB_CSERIES, STUB_WINDOWS,  # noqa: E402
                                    rewrite)
 
-# (the stand-ins' harness, but its own main: each map named is asked about)
-STAND_INS = HARNESS[:HARNESS.index("int main(")]
+# The shared resource probe has every option off. The real map lookup
+# checks game.custom_edition separately from the resource files.
+STAND_INS = HARNESS[:HARNESS.index("int config_boolean(")]
 MAIN = r"""
 #include "halo_map_packs.h"
+static int allow_pc_maps;
+int config_boolean(char const *name) { return allow_pc_maps && !strcmp(name, "game.custom_edition"); }
+char const *platform_custom_edition_root(void) { return ""; }
 /* (the packs' folders: maps_<pack>, as a pack named for its folder has it) */
 boolean map_pack_file_path(char const *pack, char const *file, char *path, long size)
 {
@@ -87,7 +91,8 @@ int main(int argc, char **argv)
 {
 	int index;
 	snprintf(root, sizeof(root), "%s", argv[1]);
-	for (index = 2; index < argc; index++)
+	allow_pc_maps = atoi(argv[2]);
+	for (index = 3; index < argc; index++)
 		printf("%s %d\n", argv[index],
 			!strncmp(argv[index], "choose:", 7) ? choose(argv[index] + 7, 0) :
 			!strncmp(argv[index], "reject:", 7) ? choose(argv[index] + 7, 1) :
@@ -146,8 +151,8 @@ def binaries(tmp_path_factory):
                         str(work / "harness.c"), str(work / "game/map_families.c"), "-o", str(binary)], check=True)
         built[name] = binary
 
-    def run(root, maps, build="desktop"):
-        lines = subprocess.run([str(built[build]), str(root), *maps], check=True, capture_output=True,
+    def run(root, maps, build="desktop", allow_pc_maps=True):
+        lines = subprocess.run([str(built[build]), str(root), str(int(allow_pc_maps)), *maps], check=True, capture_output=True,
                                text=True).stdout.splitlines()
         answers = dict(line.rsplit(" ", 1) for line in lines if not line.startswith("log: "))
         return {name: answer == "1" for name, answer in answers.items()}
@@ -177,7 +182,6 @@ MAPS = ["levels\\test\\bloodgulch\\bloodgulch", "levels\\test\\dangercanyon\\dan
         "mcc_maps\\2906110850\\aerowalk", "mcc_maps\\2906110850\\hearth"]
 
 
-@pytest.mark.skip(reason="this fork, since the merge of ChupathingyCE 38aae92ee: its stand-ins (test_ce_resource_maps.py's) and the fork's map_families.c find maps_ce's maps otherwise; the merged dedicated server was checked to rotate onto a Custom Edition map")
 def test_with_resource_maps(binaries, tmp_path):
     answers = binaries(tree(tmp_path), MAPS)
     assert answers == {
@@ -206,11 +210,15 @@ def test_without_resource_maps(binaries, tmp_path):
     assert not answers["hydrolysis@md"]
 
 
-@pytest.mark.skip(reason="this fork, since the merge of ChupathingyCE 38aae92ee: its stand-ins (test_ce_resource_maps.py's) and the fork's map_families.c find maps_ce's maps otherwise; the merged dedicated server was checked to rotate onto a Custom Edition map")
 def test_console_without_halomd(binaries, tmp_path):
     answers = binaries(tree(tmp_path), ["hydrolysis@md", "deathisland@ce"], build="console")
     assert answers == {"hydrolysis@md": False, "deathisland@ce": True}
 
+
+def test_disabled_pc_maps_with_resources(binaries, tmp_path):
+    maps = [r"levels\test\bloodgulch\bloodgulch", "deathisland@ce", "hydrolysis@md"]
+    answers = binaries(tree(tmp_path), maps, allow_pc_maps=False)
+    assert answers == {maps[0]: True, maps[1]: False, maps[2]: False}
 
 
 def test_both_menus_block_missing_stock_and_honor_host_rejection(binaries, tmp_path):
