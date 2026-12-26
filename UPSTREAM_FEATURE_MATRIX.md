@@ -5,7 +5,10 @@
 Integrated Milenko's ChupathingyCE Direct IP parser (0b622670a6), search
 reply limits (567d817637) and password admission rules through 0b53ca82180a
 under GPL-3.0-or-later. Forerunner retains its current list and download
-flow. IPv4 only. Public discovery defaults off with a shared four-reply
+flow. Adapted the threaded IPv4 resolver from Milenko's
+direct_join_platform.c (9952ae0199, same license). Names need an explicit
+port to protect invite codes. No saved address list or blind join.
+Public discovery defaults off with a shared four-reply
 burst and four replies per second when enabled. Public password-protected
 games still require an invite. Real remote joining remains unverified.
 

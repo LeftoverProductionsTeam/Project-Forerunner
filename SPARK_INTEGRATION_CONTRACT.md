@@ -11,6 +11,8 @@ replies and does not configure port forwarding.
 
 Multiplayer > Join Game > Direct Link > Paste Link accepts an invite or
 numeric IPv4 address with an optional port (1–65535, default 5150).
+Host names require an explicit port. Lookup runs in the background for
+up to 30 seconds and uses IPv4. A new paste supersedes a pending lookup.
 A matching live reply is required. Check the host and port after 15 seconds
 without a reply and paste again. Existing CE map formats, download checks,
 version negotiation and host authority apply. No Ark protocol translation.

@@ -6,7 +6,10 @@ ChupathingyCE search_answer_test and join_password_test passed against
 Forerunner network_rules.c. A temporary Windows C harness exercised the
 actual clipboard and target functions with simulated browser slots.
 Default and explicit ports, changed responders, expired entries, timeout,
-invalid destinations and invite fallback passed. Clang syntax checks passed
+invalid destinations and invite fallback passed. With a controlled DNS
+stub, the real threaded worker accepted only the newest response,
+converted IPv4 bytes correctly, and discarded failures and cancelled
+results. A bare invite code never reached DNS. Clang syntax checks passed
 for the edited client units and server networking sources. No dedicated
 link, public match or download-through-join claim.
 

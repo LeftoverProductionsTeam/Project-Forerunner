@@ -3456,7 +3456,7 @@ static boolean network_game_client_idle_searching(
 						0);
 					if (success == TRUE)
 					{
-						network_event("sent game search to %s", transport_address_to_string(&broadcast_address));
+						network_event("sent game search packet");
 						client->last_broadcast_search_time = now;
 					}
 					else

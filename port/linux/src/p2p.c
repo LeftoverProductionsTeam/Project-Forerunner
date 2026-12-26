@@ -346,6 +346,108 @@ struct stun_server
 
 pthread_mutex_t p2p_lock = PTHREAD_MUTEX_INITIALIZER;
 
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+/* Milenko, ChupathingyCE direct_join_platform.c at 0b53ca82180a,
+ * GPL-3.0-or-later. Cancel drops stale work without repeating a lookup. */
+static pthread_mutex_t lookup_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct
+{
+	int running;
+	/* 0 looking, 1 found, -1 not found */
+	int result;
+	/* bumped by each start: an older lookup's answer is dropped */
+	unsigned int generation;
+	char host[256];
+	/* network byte order */
+	posix_ulong address;
+} lookup;
+
+static void *lookup_thread(void *context)
+{
+	char host[256];
+	unsigned int generation;
+	posix_ulong address;
+
+	(void)context;
+	for (;;)
+	{
+		pthread_mutex_lock(&lookup_lock);
+		snprintf(host, sizeof(host), "%s", lookup.host);
+		generation = lookup.generation;
+		if (!host[0])
+		{
+			lookup.running = 0;
+			pthread_mutex_unlock(&lookup_lock);
+			return NULL;
+		}
+		pthread_mutex_unlock(&lookup_lock);
+		address = posix_resolve_ipv4(host);
+		pthread_mutex_lock(&lookup_lock);
+		/* (a newer name asked for while this one was looked up: that one
+		next, on this thread) */
+		if (generation != lookup.generation)
+		{
+			pthread_mutex_unlock(&lookup_lock);
+			continue;
+		}
+		lookup.address = address;
+		lookup.result = address ? 1 : -1;
+		lookup.running = 0;
+		pthread_mutex_unlock(&lookup_lock);
+		return NULL;
+	}
+}
+
+int direct_lookup_start(const char *host)
+{
+	int started = 1;
+
+	if (!host || !*host || strlen(host) >= sizeof(lookup.host))
+		return 0;
+	pthread_mutex_lock(&lookup_lock);
+	lookup.generation++;
+	lookup.result = 0;
+	lookup.address = 0;
+	snprintf(lookup.host, sizeof(lookup.host), "%s", host);
+	if (!lookup.running)
+	{
+		pthread_t thread;
+
+		lookup.running = 1;
+		if (pthread_create(&thread, NULL, lookup_thread, NULL))
+		{
+			lookup.running = 0;
+			started = 0;
+		}
+		else
+			pthread_detach(thread);
+	}
+	pthread_mutex_unlock(&lookup_lock);
+	return started;
+}
+
+int direct_lookup_result(unsigned char *address)
+{
+	int result;
+
+	pthread_mutex_lock(&lookup_lock);
+	result = lookup.result;
+	if (result > 0)
+		memcpy(address, &lookup.address, 4);
+	pthread_mutex_unlock(&lookup_lock);
+	return result;
+}
+
+void direct_lookup_cancel(void)
+{
+	pthread_mutex_lock(&lookup_lock);
+	lookup.generation++;
+	lookup.result = 0;
+	lookup.host[0] = 0;
+	pthread_mutex_unlock(&lookup_lock);
+}
+#endif
+
 #ifdef HALO_PROFILE
 /* the p2p thread's own track of the profiling build's recording
 (profile_trace.c): profile.c's sections are the game thread's alone */
