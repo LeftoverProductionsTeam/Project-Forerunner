@@ -150,6 +150,7 @@ MULTIPLAYER) */
 #include "halo_ui_map_list.h"
 #endif
 #include "network_voice.h"
+#include "network_chat.h"
 #include "bots.h"
 #include "text/draw_string.h"
 /* (cache_files.c: a map file's header checksum, its version) */
@@ -10434,6 +10435,8 @@ static void lobby_join_help(struct widget_instance *list)
 	text_set(help, text);
 }
 
+static long lobby_name_tint[LOBBY_ROWS];
+
 static void lobby_row_text(short row, wchar_t *text)
 {
 	struct network_player *player = lobby_players[multiplayer.lobby_first + row];
@@ -10452,6 +10455,7 @@ static void lobby_row_text(short row, wchar_t *text)
 			usnprintf(name, NUMBEROF(name), L"%s", profile_name);
 	}
 #endif
+	lobby_name_tint[row] = network_chat_menu_name(name, NUMBEROF(name), name, NUMBEROF(name), player->machine_index);
 	if (game && game->variant.universal_variant.teams)
 		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s  (%s)", name, player->team_index ? L"BLUE" : L"RED");
 	else
@@ -10461,6 +10465,7 @@ static void lobby_row_text(short row, wchar_t *text)
 	{
 		size_t length = ustrlen(text);
 
+		lobby_name_tint[row] = NONE;
 		usnprintf(text + length, ROW_TEXT_LENGTH - 1 - length, L"  [P%d]", player->controller_index + 1);
 	}
 	text[ROW_TEXT_LENGTH - 1] = 0;
@@ -10582,8 +10587,18 @@ static void lobby_rows_color(struct widget_instance *list, struct network_game c
 			break;
 		player = index < lobby_player_count - multiplayer.lobby_first ? lobby_players[multiplayer.lobby_first + index] :
 			NULL;
-		if (!player || !game || !game->variant.universal_variant.teams)
+		if (!player || !game)
 			text_color_clear(text);
+		else if (!game->variant.universal_variant.teams)
+		{
+			long tint = lobby_name_tint[index];
+
+			if (tint == NONE || list->focused_child == row || row->disabled || !text || text->disabled)
+				text_color_clear(text);
+			else
+				text_color_set(text, ((tint >> 16) & 255) / 255.0f, ((tint >> 8) & 255) / 255.0f,
+					(tint & 255) / 255.0f);
+		}
 		else if (player->team_index)
 			text_color_set(text, 0.38f, 0.58f, 1.0f);
 		else
