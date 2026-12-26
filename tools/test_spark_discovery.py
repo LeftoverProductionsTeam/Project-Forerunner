@@ -356,6 +356,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "multiplayer" in catalog["custom_mode"]["runtimeMode"]
     assert "+force_team_spawns=true" in catalog["custom_mode"]["team_spawns"]
     assert "/api/gametypes" in catalog["custom_mode"]["server_rules"]
+    if "gametype_file" in catalog["custom_mode"]:
+        rules = catalog["custom_mode"]["gametype_file"]
+        assert "local:<map>:file:<name>" in rules and "host:<map>:file:<name>" in rules
+        assert "gametypes/<name>.toml" in rules and "HALO_SAVE_ROOT" in rules
     functions = indexed("map_functions")
     assert "forge_place" not in functions
     assert functions["vehicle_hover"]["parameters"] == ["vehicle", "boolean"]

@@ -68,6 +68,12 @@ int main(int argc, char **argv)
 	CHECK(gametype_folder_read(folder, "ctf_pro", text, sizeof(text)) == -1);
 	CHECK(gametype_folder_write(folder, "ctf_pro", "base = \"ctf\"\n"));
 	CHECK(gametype_folder_read(folder, "ctf_pro", text, sizeof(text)) == 13 && !strcmp(text, "base = \"ctf\"\n"));
+	{
+		int absent;
+		CHECK(gametype_folder_read_checked(folder, "missing", text, sizeof(text), &absent) == -1 && absent);
+		CHECK(gametype_folder_read_checked(folder, "ctf_pro", text, 4, &absent) == -1 && !absent);
+		CHECK(gametype_folder_read_checked(folder, "../bad", text, sizeof(text), &absent) == -1 && !absent);
+	}
 	/* written whole over the old one, nothing left beside it */
 	CHECK(gametype_folder_write(folder, "ctf_pro", "base = \"slayer\"\n"));
 	CHECK(gametype_folder_read(folder, "ctf_pro", text, sizeof(text)) == 16);

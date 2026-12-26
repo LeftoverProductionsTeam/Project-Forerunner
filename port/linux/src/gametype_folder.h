@@ -35,6 +35,8 @@ int gametype_folder_list(const char *folder, char names[][GAMETYPE_FOLDER_NAME_S
 /* a file's text into text (size bytes, ended): its length, or -1 if there
 is no such file or it is larger than size - 1 bytes */
 int gametype_folder_read(const char *folder, const char *name, char *text, int size);
+/* Only a missing file is safe to create after a failed read. */
+int gametype_folder_read_checked(const char *folder, const char *name, char *text, int size, int *absent);
 
 /* a file written whole (a new file beside it, renamed over it), the folder
 made if it is not there: 1, else 0 (nothing changed) */

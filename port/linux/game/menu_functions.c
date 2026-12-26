@@ -13399,6 +13399,8 @@ static void host_edit_set(short field, long value)
 }
 
 /* the game's gametype edited: as a file of it has it */
+static boolean host_title_built_in(char const *title);
+
 static void host_edit_begin(void)
 {
 	struct game_variant variant;
@@ -13430,6 +13432,8 @@ static void host_edit_begin(void)
 		title[index] = character >= 0x20 && character <= 0x7E ? (char)character : '?';
 	}
 	title[index] = 0;
+	if (host_title_built_in(title))
+		title[0] = 0;
 	server_gametype_variant_capture(&variant, &options, title, &host_setup.gametype);
 	host_setup.base_cached = 0;
 	host_setup.editing = TRUE;
@@ -13485,7 +13489,7 @@ static boolean host_edit_save(struct widget_instance *widget, boolean *widget_de
 		text_field_end(TRUE);
 	if (!host_setup.gametype.title[0])
 	{
-		host_message(L"Name the game type first.");
+		host_message(L"Enter a name for this game type.");
 		return FALSE;
 	}
 	if (host_title_built_in(host_setup.gametype.title))
@@ -13493,9 +13497,18 @@ static boolean host_edit_save(struct widget_instance *widget, boolean *widget_de
 		host_message(L"A built-in game type has that name.");
 		return FALSE;
 	}
-	if (gametype_files_save(&host_setup.gametype, NULL, 0) == NONE)
+	switch (gametype_files_save(&host_setup.gametype))
 	{
-		host_message(L"Could not save the game type. See debug.txt.");
+	case GAMETYPE_SAVE_OK:
+		break;
+	case GAMETYPE_SAVE_CONFLICT:
+		host_message(L"Filename in use. Change a letter or number.");
+		return FALSE;
+	case GAMETYPE_SAVE_FILE_ONLY:
+		host_message(L"Rules saved. Check game type slots and retry.");
+		return FALSE;
+	default:
+		host_message(L"Check the rules file and folder in debug.txt.");
 		return FALSE;
 	}
 	server_gametype_variant_build(&host_setup.gametype, &variant, &options);

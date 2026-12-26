@@ -7,6 +7,7 @@ The player's game type files (gametype_folder.h).
 #include "gametype_folder.h"
 #include "posix.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,10 +76,17 @@ int gametype_folder_list(const char *folder, char names[][GAMETYPE_FOLDER_NAME_S
 
 int gametype_folder_read(const char *folder, const char *name, char *text, int size)
 {
+	return gametype_folder_read_checked(folder, name, text, size, NULL);
+}
+
+int gametype_folder_read_checked(const char *folder, const char *name, char *text, int size, int *absent)
+{
 	char path[1024];
 	FILE *file;
 	size_t count;
 
+	if (absent)
+		*absent = 0;
 	if (size <= 0)
 		return -1;
 	text[0] = 0;
@@ -86,14 +94,19 @@ int gametype_folder_read(const char *folder, const char *name, char *text, int s
 		return -1;
 	file = fopen(path, "rb");
 	if (!file)
-		return -1;
-	count = fread(text, 1, (size_t)size, file);
-	fclose(file);
-	if (count >= (size_t)size)
 	{
+		if (absent)
+			*absent = errno == ENOENT;
+		return -1;
+	}
+	count = fread(text, 1, (size_t)size, file);
+	if (ferror(file) || count >= (size_t)size)
+	{
+		fclose(file);
 		text[0] = 0;
 		return -1;
 	}
+	fclose(file);
 	text[count] = 0;
 	return (int)count;
 }

@@ -6,7 +6,8 @@ Automated system link sessions for testing the netcode without the menus
 
 - "host:<map>[:<variant>[,<variant>...]]" hosts a game on that
   multiplayer map (bloodgulch, ...) with one of the built-in game variants
-  (slayer by default; game_engine_get_variant_by_name), as the pregame
+  (slayer by default; game_engine_get_variant_by_name), or "file:<name>"
+  for gametypes/<name>.toml under the save root, as the pregame
   screen's fast setup does, and starts it debug.network_test_start seconds
   later; with more variants, once a game is over (debug.network_test_score
   makes it short) the next, as the host's button on the scores does. A map
@@ -121,6 +122,9 @@ network_test_update, which does nothing there */
 
 #include "cseries.h"
 #include "game_modes.h"
+#ifdef HALO_GAME_BROWSER
+#include "gametype_files.h"
+#endif
 #include "main/main.h"
 #include "bink/bink_playback.h"
 #include "interface/player_ui.h"
@@ -475,18 +479,23 @@ static void network_test_read_settings(
 	network_test.checked = TRUE;
 	if ((!strncmp(setting, "host:", 5) && setting[5]) || (!strncmp(setting, "local:", 6) && setting[6]))
 	{
-		char *colon;
+		char const *map = strchr(setting, ':') + 1;
+		size_t length = strcspn(map, ":");
+		char const *variants = map[length] ? map + length + 1 : "slayer";
 
+		/* Split first so a long map cannot truncate a file name to a
+		 * different valid game type, or silently revert it to Slayer. */
+		if (!length || length >= sizeof(network_test.map_name) || !*variants ||
+			strlen(variants) >= sizeof(network_test.variant_name) || variants[0] == ',' ||
+			strstr(variants, ",,") || variants[strlen(variants) - 1] == ',')
+		{
+			platform_log("network test: invalid map or variant list (empty or too long)");
+			exit(2);
+		}
 		network_test.mode = _network_test_host;
 		network_test.local = setting[0] == 'l';
-		snprintf(network_test.map_name, sizeof(network_test.map_name), "%s", strchr(setting, ':') + 1);
-		snprintf(network_test.variant_name, sizeof(network_test.variant_name), "slayer");
-		colon = strchr(network_test.map_name, ':');
-		if (colon)
-		{
-			*colon = 0;
-			snprintf(network_test.variant_name, sizeof(network_test.variant_name), "%s", colon + 1);
-		}
+		snprintf(network_test.map_name, sizeof(network_test.map_name), "%.*s", (int)length, map);
+		snprintf(network_test.variant_name, sizeof(network_test.variant_name), "%s", variants);
 	}
 	else if (!strcmp(setting, "join"))
 	{
@@ -3100,8 +3109,23 @@ void network_test_update(
 				else
 				{
 					struct game_variant_options options;
-					/* (one of OpenCE's gametypes by its name: game_modes.c) */
-					boolean opence = game_modes_gametype_by_name(variant_name, &variant, &options);
+					boolean has_options;
+
+					/* ChupathingyCE 965a7792c4. Resolve before changing the
+					 * map and do not silently fall back to a built-in on error. */
+					if (!strncmp(variant_name, "file:", 5))
+					{
+#ifdef HALO_GAME_BROWSER
+						if (!gametype_files_read_game(variant_name + 5, &variant, &options))
+							exit(2);
+						has_options = TRUE;
+#else
+						platform_log("network test: this build cannot load game type files");
+						exit(2);
+#endif
+					}
+					else
+						has_options = game_modes_gametype_by_name(variant_name, &variant, &options);
 
 					/* (a map the menus refuse a hosted game, one on Chupathingy
 					maps' blacklist: said, and the game quit, as the menus' list
@@ -3121,14 +3145,14 @@ void network_test_update(
 					}
 					network_game_server_change_map_name(global_network_game_server_get(), path);
 					/* the variant, as picking the game settings does */
-					if (!opence)
+					if (!has_options)
 						variant = *game_engine_get_variant_by_name(&variant, variant_name);
 					platform_log("network test: game %d, %s", network_test.variant_index + 1, variant_name);
 					/* debug.network_test_score: a short game, to test the next */
 					if (network_test.score_to_win > 0)
 						variant.universal_variant.score_to_win = network_test.score_to_win;
 					player_ui_set_game_variant(&variant);
-					if (opence)
+					if (has_options)
 						player_ui_set_game_variant_options(&options);
 					network_game_server_change_game_variant(global_network_game_server_get(), &variant);
 				}

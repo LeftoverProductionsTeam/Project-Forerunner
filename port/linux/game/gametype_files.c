@@ -120,8 +120,7 @@ static boolean gametypes_same(
 	return TRUE;
 }
 
-/* a game type file's text written: TRUE */
-static boolean file_write(
+static enum gametype_save_result file_write(
 	struct server_gametype const *gametype,
 	char const *name)
 {
@@ -129,19 +128,40 @@ static boolean file_write(
 	static struct server_gametype check;
 	char error[SERVER_CONFIG_ERROR_SIZE];
 
+	char previous[SERVER_GAMETYPE_TITLE_SIZE], requested[SERVER_GAMETYPE_TITLE_SIZE];
+	int absent;
+	int length = gametype_folder_read_checked(folder(), name, text, sizeof(text), &absent);
+
+	/* Different titles can normalize to the same stem. Preserve unreadable
+	 * files too, including hand-edited rules with a syntax error. */
+	if (!absent)
+	{
+		if (length < 0 || !server_gametype_parse(text, (size_t)length, &check, error, sizeof(error)))
+		{
+			platform_log("game types: preserving unreadable %s.toml", name);
+			return GAMETYPE_SAVE_FAILED;
+		}
+		file_title(&check, name, previous);
+		file_title(gametype, name, requested);
+		if (!titles_match(previous, requested))
+		{
+			platform_log("game types: %s.toml belongs to %s", name, previous);
+			return GAMETYPE_SAVE_CONFLICT;
+		}
+	}
 	if (server_gametype_format(gametype, name, text, sizeof(text)) < 0 ||
 		!server_gametype_parse(text, strlen(text), &check, error, sizeof(error)))
 	{
 		platform_log("game types: %s does not make a file the server reads", name);
-		return FALSE;
+		return GAMETYPE_SAVE_FAILED;
 	}
 	if (!gametype_folder_write(folder(), name, text))
 	{
 		platform_log("game types: could not write %s/%s.toml", folder(), name);
-		return FALSE;
+		return GAMETYPE_SAVE_FAILED;
 	}
 	platform_log("game types: saved %s.toml", name);
-	return TRUE;
+	return GAMETYPE_SAVE_OK;
 }
 
 /* a game type's variant and PC options, its name its own */
@@ -250,23 +270,19 @@ long gametype_files_profile_find(
 	return NONE;
 }
 
-long gametype_files_save(
-	struct server_gametype const *gametype,
-	char *name,
-	long name_size)
+enum gametype_save_result gametype_files_save(struct server_gametype const *gametype)
 {
 	char file_name[GAMETYPE_FOLDER_NAME_SIZE];
 	char title[SERVER_GAMETYPE_TITLE_SIZE];
-	long profile_index;
+	enum gametype_save_result result;
 
 	gametype_files_name(gametype->title, file_name, sizeof(file_name));
-	if (name && name_size > 0)
-		snprintf(name, (size_t)name_size, "%s", file_name);
+	result = file_write(gametype, file_name);
+	if (result != GAMETYPE_SAVE_OK)
+		return result;
+	/* A committed file can be imported again if the profile list is full. */
 	file_title(gametype, file_name, title);
-	profile_index = profile_write(gametype, title);
-	if (!file_write(gametype, file_name))
-		return NONE;
-	return profile_index;
+	return profile_write(gametype, title) == NONE ? GAMETYPE_SAVE_FILE_ONLY : GAMETYPE_SAVE_OK;
 }
 
 void gametype_files_profile_saved(
@@ -356,6 +372,30 @@ void gametype_files_import(
 		if (profile_write(&gametype, title) != NONE)
 			platform_log("game types: %s.toml is the saved gametype %s", names[index], title);
 	}
+}
+
+/* ChupathingyCE 965a7792c4, using our native variant and PC options. */
+boolean gametype_files_read_game(
+	char const *name,
+	struct game_variant *variant,
+	struct game_variant_options *options)
+{
+	static char text[GAMETYPE_FOLDER_TEXT_SIZE];
+	struct server_gametype gametype;
+	char error[SERVER_CONFIG_ERROR_SIZE];
+	char title[SERVER_GAMETYPE_TITLE_SIZE];
+	int length = gametype_folder_read(folder(), name, text, sizeof(text));
+
+	if (length < 0 || !server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
+	{
+		platform_log("game types: %s.toml is not read: %s", name, length < 0 ? "not there, or too large" : error);
+		return FALSE;
+	}
+	file_title(&gametype, name, title);
+	gametype_build(&gametype, title, variant, options);
+	platform_log("game types: loaded %s.toml as %s (engine %d, score %d)", name, title,
+		(int)variant->game_engine_index, (int)variant->universal_variant.score_to_win);
+	return TRUE;
 }
 
 #endif

@@ -19,11 +19,18 @@ size - 1 characters; never a built-in's name, which a server would play
 in its place */
 void gametype_files_name(char const *title, char *name, long size);
 
-/* a game type saved as the player's: its file (the name it got in name,
-name_size bytes, if name is not NULL) and the saved gametype of its name,
-made if there is none, so that every gametype list has it. The saved
-gametype's index, else NONE (why logged) */
-long gametype_files_save(struct server_gametype const *gametype, char *name, long name_size);
+enum gametype_save_result
+{
+	GAMETYPE_SAVE_OK,
+	GAMETYPE_SAVE_CONFLICT,
+	GAMETYPE_SAVE_FAILED,
+	GAMETYPE_SAVE_FILE_ONLY
+};
+
+enum gametype_save_result gametype_files_save(struct server_gametype const *gametype);
+
+/* Resolve a saved rules file with the same parser used by the game list. */
+boolean gametype_files_read_game(char const *name, struct game_variant *variant, struct game_variant_options *options);
 
 /* the saved gametype (a custom one) whose name is title, else NONE */
 long gametype_files_profile_find(char const *title);

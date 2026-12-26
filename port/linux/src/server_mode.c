@@ -548,6 +548,9 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "rules", "Compile events, conditions and actions into scenario HaloScript");
 	server_json_string(&json, "team_spawns", "Teamplay Options > Force Team Spawns or +force_team_spawns=true. Provide red and blue CTF starts in each active region. Otherwise normal starts apply.");
 	server_json_string(&json, "server_rules", "Dedicated /api/gametypes lists valid values. Use [options] force_team_spawns and [slayer] infection_* or gun_game_* with the corresponding base.");
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
+	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Use server_rules format. Restart match to apply. Invalid rules exit 2.");
+#endif
 	server_json_object_begin(&json, "infection_objectives");
 	server_json_string(&json, "requires", SPARK_INFECTION_OBJECTIVES);
 	server_json_string(&json, "activation", "Host Infection. Unique optional device groups, initial 0. gs_inf_last_human is 1 while one human remains in play. Set gs_inf_survivors_safe >=0.5 for a human win. Elimination takes precedence.");
