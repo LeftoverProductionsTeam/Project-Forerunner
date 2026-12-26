@@ -58,6 +58,8 @@ static struct {boolean saved_game_valid;void *base_address;unsigned long cpu_all
 #define GAME_STATE_SIZE 1024
 #define GAME_STATE_CPU_SIZE 512
 static boolean hs_console_state_capture(void){return TRUE;}
+static boolean capture_nav_points=TRUE;
+static boolean game_state_capture_nav_points(void){return capture_nav_points;}
 static int mcc_cache_tags_loaded(void){return FALSE;}
 static int mcc_checkpoint_capture(void *image,unsigned long bytes,unsigned long used,unsigned long capacity){return TRUE;}
 static long game_time_get(void){return tick;}
@@ -99,6 +101,8 @@ static void coop_scripts_new_game(void){}
 static void coop_vehicles_new_game(void){}
 static int sound_syncs;
 static void coop_sound_sync_reset(void){sound_syncs=0;}
+static int spectator_resets;
+static void coop_spectate_reset(void){spectator_resets++;}
 static boolean extraction_medical_checkpoint(long *units,long count){(void)units;(void)count;return FALSE;}
 #include "under_test.inc"
 static long add_player(void){long id=datum_new(player_data);int slot=DATUM_INDEX_TO_ABSOLUTE_INDEX(id);CHECK(id!=NONE,"player fixture full");((struct player_datum *)datum_get(player_data,id))->unit_index=100+slot;live_machine_players[slot<2?slot:2][slot<3?0:1]=id;return id;}
@@ -148,6 +152,9 @@ int main(int argc,char **argv)
   host_hud_state.objective=1;game_state_save();
   CHECK(checkpoint_hud_state.objective==1,"successful save omitted native guidance");
   host_hud_state.objective=2;
+  capture_nav_points=FALSE;game_state_save();capture_nav_points=TRUE;
+  CHECK(game_state_globals.saved_game_valid&&checkpoint_hud_state.objective==1,
+   "failed nav capture replaced a valid checkpoint");
   add_player();save_succeeds=FALSE;game_state_save();
   CHECK(!network_coop_wipe_reverts(),"failed save replaced membership snapshot");
   CHECK(checkpoint_hud_state.objective==1,"failed native save replaced checkpoint guidance");
@@ -158,6 +165,7 @@ int main(int argc,char **argv)
   host_looping_sound_stop_count=1;
   pending_spawn_count=1;
   network_coop_new_game();
+  CHECK(spectator_resets==2,"spectator state was not cleared on both game starts");
   CHECK(!pending_spawn_count,"a pending death count survived a new game/map");
   CHECK(!host_looping_sound_stop_count,"a pending stop survived a new game/map");
   CHECK(!network_coop_wipe_reverts(),"checkpoint metadata survived a new game/map");

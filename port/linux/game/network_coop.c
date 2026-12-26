@@ -2493,6 +2493,7 @@ void network_coop_new_game(
 	host_looping_sound_stop_count = 0;
 	client_looping_sounds.count = 0;
 	coop_sound_sync_reset();
+	coop_spectate_reset();
 	coop_scripts_new_game();
 	host_hud_state.objective = NONE;
 	host_hud_state.nav_point_count = 0;
@@ -2649,6 +2650,7 @@ void network_coop_checkpoint_reset(
 	/* Milenko, ChupathingyCE b19dac9529 (GPL-3.0-or-later). Release the
 	 * director before clearing the flag that tracks the host's camera. */
 	client_host_camera_set(FALSE);
+	coop_spectate_reset();
 	/* A client does not load the host's saved HUD image. Discard markers from
 	 * the abandoned timeline before the restored host bindings are replayed. */
 	client_clear_nav_points();
@@ -3988,6 +3990,7 @@ the host's comparison baselines: treating a restored device as newly loaded
 would suppress the state clients need. Checkpoint and session metadata stay. */
 void network_coop_reset_recovery(void)
 {
+	coop_spectate_reset();
 	if (coop_client())
 	{
 		client_stop_script_sounds();

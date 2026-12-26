@@ -87,7 +87,7 @@ def _spectator_unit(fault=None):
     text = SPECTATE_C.read_text()
     names = ('static long spectate_player_unit(', 'static long next_living_player(',
              'static boolean next_pressed(', 'static boolean showing_own_body(',
-             'long coop_spectate_unit(', 'boolean coop_spectate_nothing_to_watch(',
+             'void coop_spectate_reset(', 'long coop_spectate_unit(', 'boolean coop_spectate_nothing_to_watch(',
              'void coop_spectate_draw(')
     code = _block((ROOT / 'source/game/game_allegiance.c').read_text(),
                   'boolean game_solo_teams_are_friendly(') + '\n'
@@ -196,6 +196,19 @@ int main(void) {
  assert(coop_spectate_unit(0)==NONE);tick++;assert(coop_spectate_unit(0)==bodies[2]);
  players[0].unit_index=bodies[0];assert(coop_spectate_unit(0)==NONE);
  i=draws;coop_spectate_draw(0);assert(draws==i);
+ /* OpenCE 2d3751469d. A checkpoint restores the same unit, retaining
+    the host's later clock. Each local viewer needs a fresh body delay. */
+ for(i=1;i<MAXIMUM_LOCAL_PLAYERS;i++){
+  coop_spectate_watched[i]=handles[2];
+  coop_spectate_deaths[i]=coop_spectate_deaths[0];
+ }
+ coop_spectate_reset();
+ for(i=0;i<MAXIMUM_LOCAL_PLAYERS;i++){
+  assert(coop_spectate_watched[i]==NONE && coop_spectate_deaths[i].dead_unit_index==NONE);
+ }
+ players[0].unit_index=NONE;tick++;
+ assert(coop_spectate_unit(0)==NONE);tick+=89;
+ assert(coop_spectate_unit(0)==NONE);tick++;assert(coop_spectate_unit(0)==bodies[2]);
  /* Opposing factions never enter the view or HUD, including live changes. */
  players[0].unit_index=NONE;players[0].dead_unit_index=NONE;
  players[1].quit_out_of_game=FALSE;units[1].object.owner_team_index=3;players[1].team_index=3;

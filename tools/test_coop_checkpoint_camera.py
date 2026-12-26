@@ -28,6 +28,8 @@ static void cinematic_stop(void) { cinematic = FALSE; }
 static void client_stop_script_sounds(void) {}
 static void checkpoint_scripted_loops(boolean host) { assert(!host); }
 static void client_clear_nav_points(void) {}
+static int spectator_resets;
+static void coop_spectate_reset(void) { spectator_resets++; }
 static void skip_vote_clear(void) {}
 static struct { boolean cinematic_started, host_camera, cutscene_subject_set; } coop_presentation;
 static struct { int any; } coop_events, client_devices, host_resend;
@@ -42,7 +44,7 @@ int main(void)
     coop_presentation.cinematic_started = cinematic = TRUE;
     client_host_camera_set(TRUE);
     network_coop_checkpoint_reset();
-    assert(!scripted && !cinematic && director_calls == 2);
+    assert(!scripted && !cinematic && director_calls == 2 && spectator_resets == 1);
     client_host_camera_set(FALSE);
     assert(!scripted && director_calls == 2);
 
@@ -56,7 +58,7 @@ int main(void)
     connection = 0;
     client_host_camera_set(TRUE);
     network_coop_checkpoint_reset();
-    assert(scripted && coop_presentation.host_camera && director_calls == 5);
+    assert(scripted && coop_presentation.host_camera && director_calls == 5 && spectator_resets == 3);
     return 0;
 }
 """)

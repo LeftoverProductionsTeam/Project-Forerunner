@@ -82,6 +82,7 @@ int host_looping_sound_stop_count;
 static void checkpoint_scripted_loops(boolean host){restored_audio+=host?1:-1;}
 static void client_stop_script_sounds(void){}
 static void client_cinematic_end(void){}
+static void coop_spectate_reset(void){}
 static void client_host_camera_set(boolean enabled){CHECK(!enabled,"recovery enabled the discarded camera");}
 enum {_game_connection_network_client=1,_game_connection_network_server};
 static short game_connection(void){return (role==2||role==4)?_game_connection_network_client:_game_connection_network_server;}

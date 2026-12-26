@@ -569,6 +569,8 @@ static struct {int voted,votes,client_heard_times[4],client_vote_times[4],cooldo
 static int checkpoint_players=17,players_vitality=18,host_devices=19;
 static int host_sent_transforms=20,host_sent_looks=21,host_sent_devices=22,host_hud_state=23;
 static int client,stops,cinematics,cameras,nav_clears;
+static int spectator_resets;
+static void coop_spectate_reset(void){spectator_resets++;}
 static int coop_client(void){return client;}
 static void client_stop_script_sounds(void){stops++;}
 static int loop_resets;
@@ -586,6 +588,7 @@ int main(void){
   memset(&skip_vote,1,sizeof(skip_vote));skip_vote.cooldown_until=77;
   host_looping_sound_stop_count=2;
   network_coop_reset_recovery();
+  assert(spectator_resets==phase+1);
   assert(!host_looping_sound_stop_count && loop_resets==phase);
   assert(!coop_events.count && !coop_events.applied_any && !coop_events.next_number && !coop_events.applied_number);
   assert(!coop_presentation.cinematic_started && !coop_presentation.host_camera && !coop_presentation.buffered[0]);
