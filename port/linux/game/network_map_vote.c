@@ -26,6 +26,7 @@ vote.
 #include "networking/network_game_globals.h"
 #include "network_distributed.h"
 #include "network_map_vote.h"
+#include "halo_map_families.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -431,6 +432,8 @@ void network_map_vote_handle_message(
 	if (!network_map_vote_handles_message(message, size) || !from_stream)
 		return;
 	csmemcpy(&header, message, sizeof(header));
+	if (header.count != 1)
+		return;
 	if (header.type == _distributed_message_map_vote_choice)
 	{
 		struct distributed_map_vote_choice choice;
@@ -442,7 +445,7 @@ void network_map_vote_handle_message(
 			return;
 		}
 		csmemcpy(&choice, entries, sizeof(choice));
-		if (choice.round != map_vote.round || choice.choice >= map_vote.count ||
+		if ((long)(now - map_vote.ends_at) >= 0 || choice.round != map_vote.round || choice.choice >= map_vote.count ||
 			(map_vote.chosen_at[machine_index] && now - map_vote.chosen_at[machine_index] < CHOICE_INTERVAL_MILLISECONDS))
 		{
 			return;
@@ -460,7 +463,27 @@ void network_map_vote_handle_message(
 	{
 		return;
 	}
-	csmemcpy(&map_vote_heard, entries, sizeof(map_vote_heard));
+	/* Normalize complete wire names once on receipt, like lobby game
+	 * data. An unterminated path could point at a different package if
+	 * truncated. Keep the last good ballot if any row is malformed. */
+	struct distributed_map_vote_status received;
+	csmemcpy(&received, entries, sizeof(received));
+	if (!received.count || received.count > NETWORK_MAP_VOTE_MAXIMUM_CHOICES)
+		return;
+	for (short index = 0; index < received.count; index++)
+	{
+		char *name = received.choices[index].map_name;
+		char wire[NETWORK_MAP_VOTE_MAP_SIZE];
+
+		if (!name[0] || !memchr(name, 0, sizeof(wire)))
+			return;
+		if (strchr(name, '\\'))
+		{
+			map_vote_copy(wire, name, sizeof(wire));
+			map_family_from_wire_name(wire, name, sizeof(wire));
+		}
+	}
+	map_vote_heard = received;
 	map_vote_heard_at = system_milliseconds();
 	if (!map_vote_heard_at)
 		map_vote_heard_at = 1;

@@ -1696,6 +1696,30 @@ static boolean server_rotation_has_solo_entry(
 	return FALSE;
 }
 
+/* OpenCE 7036e118e1 (chestahh): present the resolved CE or MCC identity
+ * to distinguish maps with the same leaf. Our vote has no negotiated
+ * path extension, so a full identity must fit the original ASCII field.
+ * Keep the legacy leaf for long or unrepresentable names. */
+static char const *server_map_vote_name(
+	struct server_entry const *entry)
+{
+	if (entry->map_kind == _server_map_custom || entry->map_kind == _server_map_mcc)
+	{
+		long index;
+
+		for (index = 0; index < NETWORK_MAP_VOTE_MAP_SIZE; index++)
+		{
+			unsigned char character = (unsigned char)entry->level[index];
+
+			if (!character && index)
+				return entry->level;
+			if (character < 0x20 || character >= 0x7f)
+				break;
+		}
+	}
+	return entry->map_name;
+}
+
 /* the lobby's map vote (server.map_vote): after a game with players in
 it, server.map_vote_choices entries of the rotation at random (not the one
 just played, nor one twice), for server.map_vote_seconds; the one that won
@@ -1771,7 +1795,7 @@ static boolean server_map_vote(
 			struct server_entry const *entry = &server.rotation.entries[candidates[index]];
 
 			server.map_vote_entries[index] = candidates[index];
-			snprintf(map_names[index], sizeof(map_names[index]), "%s", entry->map_name);
+			snprintf(map_names[index], sizeof(map_names[index]), "%s", server_map_vote_name(entry));
 			snprintf(gametypes[index], sizeof(gametypes[index]), "%s", entry->gametype);
 			server_json_object_begin(&json, NULL);
 			server_json_string(&json, "map", entry->map_name);

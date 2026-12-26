@@ -16,8 +16,8 @@ vote screen (menu_functions.c) and the netcode's lobby messages
 enum
 {
 	NETWORK_MAP_VOTE_MAXIMUM_CHOICES = 8,
-	/* a choice's map (its own name: bloodgulch) and gametype, ASCII, with
-	their ends */
+	/* Legacy wire fields, printable ASCII including the terminators.
+	A vote may carry a complete family name (foo@ce) or MCC path. */
 	NETWORK_MAP_VOTE_MAP_SIZE = 32,
 	NETWORK_MAP_VOTE_GAMETYPE_SIZE = 24,
 };
