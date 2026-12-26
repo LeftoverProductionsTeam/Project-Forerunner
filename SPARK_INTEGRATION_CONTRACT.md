@@ -1,5 +1,25 @@
 # Spark–Forerunner integration contract status
 
+### Halo CE MCC13 shared sound permutations on Windows
+
+Runtime 32a6214e21 adds `maps.mcc13_shared_sound_permutations.v1` to
+`--spark-capabilities 1` and the `mcc_shared_sounds` object in
+`--spark-authoring 1`. The existing optional `requiredNativeFeatures`
+list accepts this requirement only for MCC13. The lookup also runs for
+ordinary maps without a sidecar. This describes the reader, not the
+availability of a particular bank.
+
+Preserve native sound names, pitch ranges, permutation order, format,
+sample sizes and external sample flags when exporting. Leave the original
+level offsets intact. The engine reads matching grouped samples from the
+local shared bank. Map-specific and legacy root overrides retain precedence.
+No new settings or serialized game state. Reload the level after changing
+a bank. No LiveLink override or engine rebuild is needed. Each peer checks
+its own selected files before joining. Confirm the selected level hash,
+`mcc resources: using` and `mcc audio:` conversion in the game log.
+A grouped mismatch identifies the tag, range and permutation. Supply
+the matching sound bank rather than changing sample sizes to force a load.
+
 ### MCC Halo CE shared resources on PC
 
 Win64 bfd30fef3c provides local discovery for existing MCC Halo CE maps, independent of

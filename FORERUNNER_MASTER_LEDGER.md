@@ -1,5 +1,22 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 32a6214e21
+
+Both executable names now provide saved game type discovery, 64
+script markers and grouped MCC13 sound validation. This supersedes
+the earlier installed edd7a52e7a and missing-bank notes below.
+The previous stock Blood Gulch failure now reaches rendered two-player
+D3D11 Slayer on one PC. Installed forerunner.exe on Vulkan and halo.exe
+on OpenGL reached play with stock MCC Beaver Creek and Longest
+respectively. MegaWorld and original forest packages passed update
+smoke. See TEST_EVIDENCE.md for hashes, timing and limits.
+
+Keep inherited Workshop files separate. Exact-match guest validation
+checks package companions before it can add supplemental banks. Those
+streams are outside the existing primary content identity. This work
+does not extend the protocol to identify supplemental banks. Neither
+audible output nor independent-machine joining was exercised here.
+
 ### Private Windows CE Workshop recovery
 
 bfd30fef3c includes 4f6b46281d. A missing optional probe stays quiet.

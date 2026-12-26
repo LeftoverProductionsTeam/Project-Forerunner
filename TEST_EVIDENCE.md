@@ -1,5 +1,81 @@
 # Forerunner test evidence
 
+### Installed Win64 32a6214e21, stock Halo CE MCC audio and Spark
+
+The earlier stock Blood Gulch refusal on bfd30fef3c was a bank layout
+mismatch. With the identical map and install, 950 of 951 level offsets
+differed from the corresponding multiplayer bank offsets. 324 exceeded
+the bank data region. A name-and-size-preserving lookup matched 951
+external permutations on Blood Gulch, 948 on Beaver Creek and 951 on
+Longest. No game files were rewritten.
+
+* The first focused run passed 61 tests with the optional installed map
+  unset. The final grouped-bank fixture covered 20 cases including two
+  pitch ranges, three permutations, stale builder pointers, ambiguity,
+  truncation, bounds and live readback. All 20 passed together with the
+  previously skipped stock cache audit. The three Windows discovery,
+  authoring and map-pair tests passed on the compiled candidate.
+* Incremental Ninja ran 11.735 s, 24 objects and one 1.732 s link.
+  Peak build commit 210.5 MiB. The retained 24-hour window shows
+  eight Win64 links, 202624 ms build to link and 10926 ms linking.
+  No 65 percent reduction claim. Managed build scratch 7075553159
+  of 34359738368 bytes at installation. Win64 objects 109934005 bytes.
+* A local D3D11 System Link Slayer match ran the candidate as
+  forerunner.exe and halo.exe on one RTX 4070 Ti PC, 640 by 480.
+  Both clients confirmed the original Blood Gulch map
+  `1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102`,
+  passed local content matching, used campaign bitmaps and multiplayer
+  sounds, and converted 951 permutations to 12997332 ADPCM bytes
+  per peer. Resource and identity checks took 238/235 ms and audio
+  took 81/79 ms. Each logged 21 samples through tick 630, two players,
+  37 items, no hits and a normal exit. Window captures showed the map,
+  HUD, weapons and impact effects. The final position samples differed
+  slightly. No combat or lockstep accuracy claim.
+* In 2133 host and 2141 guest map frames, maxima including initial
+  frames were 32.27 and 32.19 ms. Excluding the first 100 frames,
+  host/guest mean 99.90/99.90 FPS, slowest one percent reciprocal
+  mean 60.89/82.87 FPS, P95 10.01/10.00 ms, P99 10.35/10.21 ms,
+  maximum 20.08/20.50 ms. Job peak commit 2526/2563 MiB, system
+  RAM minimum available 12788 MiB and observed desktop VRAM delta
+  160 MiB. The failing baseline produced zero map frames, so this
+  is a functional recovery, not a speed comparison.
+* The updater's native checks ran both installed map and mode pairs
+  before promotion. MegaWorld c0837526 / 3ebc17a6 and original forest
+  941c55ae / 10ff8461 each loaded, advanced simulation and exited 0
+  with rendering enabled. These startup checks took 30.89 and 30.91 s.
+  The verification and installation phase took 67.19 s without relinking.
+* Installed forerunner.exe and hidden halo.exe both report 32a6214e,
+  Windows x64, protocol 45, native layout 44, SHA-256
+  `02f9ba8967e2e3d9a9342f217569f5f4eb1eac0cc8a091b76eced76aaaca08a7`.
+  Both expose the MCC grouped sound and custom game file contracts.
+  Existing Ark 0b53ca82180a component hashes matched the pinned release.
+  Previous executable and Latest config hashes matched before and after.
+  Metadata inventories matched for 41 Previous files, 41 map files,
+  three DLLs and 995 files in the external saves folder.
+* Post-install local Slayer with automated input and separate data
+  roots used the installed executables directly. Each reported 14
+  samples through tick 420 and exited normally. Captures showed
+  Classic surfaces, first-person weapons, the HUD and changing effects.
+  Audio conversion ran with the SDL dummy device. No listening test.
+  These are different maps at 640 by 480 with a 100 FPS cap. Do not
+  use them to rank renderers. Timing below excludes the first 100
+  frames except for the maximum including entry.
+  * forerunner.exe, Vulkan, Beaver Creek
+    `893ed257ae92bbd000406cebeba403d5adb258a558e45df47a6368227be0c46c`.
+    948 permutations, 12880224 bytes. 1447 map frames. Mean 100.00 FPS,
+    1% low 90.87 FPS, P95/P99 10.00/10.23 ms, max 18.88 ms, including
+    entry 20.92 ms. Peak job commit 2584 MiB, desktop VRAM delta 334 MiB.
+  * halo.exe, OpenGL, Longest
+    `d239cc816f3a9307c0d341ec6ec0817ccbcd6328cf678d8201a9d92092cfbf87`.
+    951 permutations, 13131144 bytes. 1446 map frames. Mean 100.00 FPS,
+    1% low 98.57 FPS, P95/P99 10.00/10.04 ms, max 10.53 ms, including
+    entry 41.67 ms. Peak job commit 2045 MiB, desktop VRAM delta 137 MiB.
+* The same inventories and hashes matched again after play. Temporary
+  maps, isolated profiles and window captures were removed. Spark's
+  separate 6a872fc1 editor receipt for cached scenery c9e869ec and
+  44178d92, and its named CE arena test, used the prior edd7a52e.
+  They do not verify the new reader through the editor.
+
 ### CE Workshop recovery and private Windows runtime bfd30fef3c
 
 Includes 4f6b46281d. SHA-256

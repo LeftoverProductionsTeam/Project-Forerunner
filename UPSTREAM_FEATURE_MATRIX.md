@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+### Halo CE MCC13 PC bank compatibility
+
+Forerunner 32a6214e21 adapts the physical record order used by
+`ce_relocate_sound` and the CE retail sound conversion in
+`ce_resources.c` (Milenko 338f629133, CC0). ChupathingyCE 095e5b9676
+retains group-offset checks in its MCC reader. This integration checks
+the paired bank definition before reading grouped samples, including
+when an obsolete offset would have read a different valid slice.
+No new decoder, redistribution of game data or wire format change.
+Verified in rendered local multiplayer on stock MCC Blood Gulch.
+No claim for arbitrary inherited Workshop bank combinations.
+
 ### MCC shared files and Workshop setup on PC
 
 ChupathingyCE 65d745f757 (Milenko) distinguishes discovering CE files
