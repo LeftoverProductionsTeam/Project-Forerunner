@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from harness import function, mutated, read, structure
+from harness import function, macro, mutated, read, structure
 from test_hud_button_style import run_c
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -184,6 +184,74 @@ def test_bgfx_binds_mcc_textures_before_the_xbox_path():
     assert bind.index("bg_mcc_texture_get(") < bind.index("bg_texture_get((const DWORD *)texture")
     unbind = function(read("port/linux/src/d3d8_gl.c"), "xgpu_mcc_texture_unbind")
     assert "bg_mcc_texture_forget(resource)" in unbind
+
+
+def test_preview_release_detaches_borrowed_stages_before_free(tmp_path):
+    """A menu preview can be evicted while its texture is still bound."""
+    header = read("port/include/xdk/xdk_d3d8.h")
+    renderer = read("port/linux/src/d3d8_gl.c")
+    constants = "\n".join(macro(header, name) for name in (
+        "D3DTSS_MAXSTAGES", "D3DCOMMON_REFCOUNT_MASK", "D3DCOMMON_TYPE_MASK", "D3DCOMMON_D3DCREATED",
+        "D3DCOMMON_TYPE_TEXTURE", "D3DCOMMON_TYPE_PALETTE", "D3DCOMMON_TYPE_INDEXBUFFER"))
+    device = "\n".join(function(renderer, name) for name in (
+        "D3DDevice_SetTexture", "D3DDevice_SetPalette", "xgpu_unbind_texture_resource", "xgpu_mcc_texture_unbind"))
+    release = function(read("port/linux/src/d3d8_resources.c"), "D3DResource_Release")
+    run_c(tmp_path, constants + r"""
+#include <assert.h>
+#include <stddef.h>
+#define HALO_64BIT 1
+#define HALO_BGFX 1
+#define WINAPI
+typedef unsigned long DWORD, ULONG;
+typedef struct { DWORD common, data, lock; } D3DResource, D3DBaseTexture, D3DPalette;
+static struct {
+    D3DBaseTexture *textures[D3DTSS_MAXSTAGES];
+    D3DPalette *palettes[D3DTSS_MAXSTAGES];
+} device;
+static D3DResource *releasing;
+static unsigned pages, headers, forgotten;
+static void *xbox_pointer(DWORD address) { return (void *)address; }
+#define PLATFORM_PHYSICAL_TO_VIRTUAL(address) xbox_pointer(address)
+static void platform_contiguous_free(void *address)
+{
+    unsigned stage;
+    assert(address == xbox_pointer(releasing->data));
+    for (stage = 0; stage < D3DTSS_MAXSTAGES; ++stage) {
+        assert(device.textures[stage] != releasing);
+        assert(device.palettes[stage] != releasing);
+    }
+    ++pages;
+}
+static void xbox_heap_free(void *header) { assert(header == releasing && pages == headers + 1); ++headers; }
+static void bg_mcc_texture_forget(DWORD const *header) { assert(header == &releasing->common); ++forgotten; }
+""" + device + "\n" + release + r"""
+int main(void)
+{
+    D3DBaseTexture preview = {D3DCOMMON_D3DCREATED | D3DCOMMON_TYPE_TEXTURE | 2, 0x1000};
+    D3DBaseTexture other = {D3DCOMMON_TYPE_TEXTURE | 1, 0x2000};
+    D3DPalette palette = {D3DCOMMON_D3DCREATED | D3DCOMMON_TYPE_PALETTE | 1, 0x3000};
+    D3DDevice_SetTexture(0, &preview);
+    D3DDevice_SetTexture(3, &preview);
+    D3DDevice_SetTexture(1, &other);
+    D3DDevice_SetPalette(0, &palette);
+    D3DDevice_SetPalette(2, &palette);
+    releasing = &preview;
+    assert(D3DResource_Release(&preview) == 1 && !headers && !pages);
+    assert(device.textures[0] == &preview && device.textures[3] == &preview);
+    assert(D3DResource_Release(&preview) == 0 && headers == 1 && !forgotten);
+    assert(!device.textures[0] && !device.textures[3] && device.textures[1] == &other);
+    assert(device.palettes[0] == &palette && device.palettes[2] == &palette);
+    releasing = &palette;
+    assert(!D3DResource_Release(&palette) && headers == 2 && !forgotten);
+    assert(!device.palettes[0] && !device.palettes[2] && device.textures[1] == &other);
+    /* Map-owned headers use the separate unload path. */
+    releasing = &other;
+    assert(!D3DResource_Release(&other) && headers == 2 && device.textures[1] == &other);
+    xgpu_mcc_texture_unbind(&other.common);
+    assert(!device.textures[1] && forgotten == 1 && pages == 2);
+    return 0;
+}
+""")
 
 
 def test_bridge_logs_textures_not_drawn_and_skips_gl_warmup_under_bgfx():

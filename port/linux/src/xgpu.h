@@ -124,6 +124,9 @@ int xgpu_gl_ready(void);
 /* a texture about to be deleted: the binding shadows forget it, since GL
 may give its name to a new texture (call before glDeleteTextures) */
 void xgpu_gl_texture_deleted(unsigned int texture);
+/* Release the device's borrowed stage bindings before a texture or
+palette header is freed. This does not destroy a GPU texture. */
+void xgpu_unbind_texture_resource(void const *resource);
 
 /* a compiled shader, or a linked program of two, or 0 with the log
 written */

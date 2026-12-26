@@ -4723,13 +4723,24 @@ void android_ce_texture_unbind(const void *resource)
 }
 #endif
 
-/* Unload can happen before a later draw replaces every texture stage. */
-void xgpu_mcc_texture_unbind(DWORD const *resource)
+/* Unload can happen before a later draw replaces every texture stage.
+ * GL and bgfx both read the headers left by SetTexture and SetPalette. */
+void xgpu_unbind_texture_resource(void const *resource)
 {
 	unsigned long stage;
+
 	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
-		if ((DWORD const *)device.textures[stage] == resource)
+	{
+		if (device.textures[stage] == resource)
 			device.textures[stage] = NULL;
+		if (device.palettes[stage] == resource)
+			device.palettes[stage] = NULL;
+	}
+}
+
+void xgpu_mcc_texture_unbind(DWORD const *resource)
+{
+	xgpu_unbind_texture_resource(resource);
 #ifdef HALO_BGFX
 	bg_mcc_texture_forget(resource);
 #endif

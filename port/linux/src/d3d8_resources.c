@@ -147,6 +147,14 @@ ULONG WINAPI D3DResource_Release(D3DResource *resource)
 	/* resources the game built itself (not D3DCOMMON_D3DCREATED) are never freed here */
 	if (!count && (fields[0] & D3DCOMMON_D3DCREATED))
 	{
+#if !defined(HALO_GLES) && !defined(HALO_SERVER) && !defined(HALO_CONSOLE_NATIVE_RENDERER)
+		/* GoatH1 7f91467dc0 (Paul Hontz), preview eviction. Our desktop
+		 * backends copy uploads at draw time. Only the device's borrowed
+		 * stage bindings still point into the resource after submission. */
+		if ((fields[0] & D3DCOMMON_TYPE_MASK) == D3DCOMMON_TYPE_TEXTURE ||
+			(fields[0] & D3DCOMMON_TYPE_MASK) == D3DCOMMON_TYPE_PALETTE)
+			xgpu_unbind_texture_resource(resource);
+#endif
 #ifdef HALO_CONSOLE_GPU_RESOURCE_HOOKS
 		if ((fields[0] & D3DCOMMON_TYPE_MASK) == D3DCOMMON_TYPE_VERTEXBUFFER)
 			vertex_buffer_rename_forget((const D3DVertexBuffer *)resource);
