@@ -13,6 +13,32 @@ tracing or its secondary PBR evaluation. Classic bypasses both changes.
 
 ### Game selection on Win64
 
+* ChupathingyCE main advanced 2,952 commits from 9f7c5b10d2 to
+  428ccf9539. The separate [Windows nightly](https://github.com/ChupathingyCE/chupathingyce/tree/0b53ca82180a)
+  is pinned to 0b53ca82180a, independent of main. Adopted upstream
+  steam_workshop_mcc_folder and ODST level names from steam_workshop.c
+  and halo2_files.c under GPL-3.0-or-later. See c94bb62fd7 and
+  65587d4804 for the MCC finder, 23a402337e for ODST. As clarified
+  by 81c28a6e44 the playable integration is the halo2/ source family,
+  separate from the retired --ark duplicate. The optional package retains
+  LICENSE.txt and THIRD-PARTY-NOTICES.txt. No title data is distributed.
+* The optional installer accepts the Windows x64 release ZIP with SHA-256
+  06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc.
+  Run tools/forerunner_playtest.py --install-ark with the local archive
+  on Windows. The nightly URL rotates. A different archive is refused.
+  Only the first installation is supported. It copies local Xbox Blood
+  Gulch into Ark/assets_halo/maps for the upstream kit. No shared profile
+  or CE game-mode overrides. Halo 2 MCC Lockout reached tick 480 with
+  rendered frames in a standalone private component trial. Halo 3, ODST
+  and Shadowrun require their own game files and remain unverified.
+* The [native Windows x86 test build](https://github.com/kirklandsig/halo2-decompiled/releases/tag/port-test-windows-2026-12-26)
+  is independently launchable as halo2-port.exe. At 82150ab03e4a,
+  port/window/demo.py and port/window/window.c describe separate data
+  and display handling. Disc image or original Xbox files are required.
+  Its System Link and per-user saves are independent. No source or binary
+  imported, no Forerunner handoff or Ark interoperability established.
+
+
 * [ChupathingyCE, h2-server 90e0682cba](https://github.com/ChupathingyCE/chupathingyce/tree/90e0682cbacf34130d266e1aad16276fe0b7ab7a/port/linux/game/halo2)
   supplies BirchWoodGod's Project Ark and Chupathingy contributor cache,
   map-source and Xbox tag readers under GPL-3.0-or-later. Local adaptations

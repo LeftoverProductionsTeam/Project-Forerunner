@@ -100,10 +100,41 @@ in the image. The menu picker counts level headers only. Neither path
 extracts assets, mounts a volume or executes the disc's program.
 Exit 0 means the structures were read. Exit 3 indicates missing or incompatible
 data. Neither outcome authorizes compilation, playtest, editing or networking.
-Selecting Halo 2 in the Win64 picker inspects metadata only, without importing
+Selecting HALO 2 MAPS in the Win64 picker inspects metadata only, without importing
 assets or changing the active pack. Stubbs requires the owner's compatible
 maps_stubbs pack. Its compatibility path is experimental. No native Halo 2
 runtime, Stubbs engine, or corresponding live editor adapter is advertised.
+
+#### Optional Windows compatibility component
+
+Read `compatibility_components` separately from `game_runtimes` in
+`--spark-capabilities 1`. An entry describes an external adapter,
+not evidence of installation. Resolve its relative path beside the
+queried executable. Verify `sha256` and the sibling SDL3.dll against
+`sdl_sha256` before use. The Windows launcher checks both on selection.
+Only the pinned ChupathingyCE Win64 component 0b53ca82180a is supported.
+
+| Selector entry | Mode | Compatible input |
+| --- | --- | --- |
+| Halo 2 | halo2 | Installed MCC or extracted original Xbox maps |
+| Halo 3 | halo3 | Installed MCC or extracted Xbox 360 maps |
+| Halo 3 ODST | halo3odst | MCC maps including shared.map and an ODST scenario, offline alpha |
+| Shadowrun | s | Owner-supplied prototype maps with ui.map |
+
+Use Select Game from the main menu or Switch Game from pause. On selection
+the launcher hands off to the indicated component in Ark with private
+config.toml, saves and cache. MCC discovery belongs to the component.
+For local content use Ark/maps_halo2_mcc, Ark/maps_halo2_xbox,
+Ark/maps_halo3_mcc, Ark/maps_halo3_xbox360, Ark/maps_halo3odst or
+Ark/assets_shadowrun/maps. Keep each set with its own shared files.
+Reach is reserved. ISO inspection is separate from gameplay.
+
+The editable choice is the game, with no native map serialization, CE
+sidecar, runtime injection, CE authority or LiveLink writes. Restart for
+a different selection. The component owns profiles, sessions, protocols
+and map acceptance. Its debug.txt and rendered level identify the actual
+loaded title. Do not infer a loaded level, network interoperability,
+multiplayer availability or a compiler from process creation.
 
 Spark owns authoring and Forerunner owns execution. Version 1 read-only discovery
 is verified on Windows x86 and x64. Latest contains the integrated supply

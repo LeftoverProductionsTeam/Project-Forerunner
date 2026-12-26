@@ -1164,10 +1164,53 @@ def run_private_pair(root, inputs, sources, pins, receipt, renderer="gl", lighti
                                standalone=standalone, campaign=campaign,
                                package=sources["map"].parent.name if campaign else None)
 
+ARK_ARCHIVE_SHA256 = "06c5831acd35b0414ee37a49d9c4933c8d93e558026b559a68b16881741e02dc"
+
+
+def install_ark(current, archive):
+    """Private, first-time install of the pinned ChupathingyCE Windows nightly.
+    The companion reads the owner's own Blood Gulch cache for its conversion kit.
+    Never update either user's saves or replace an existing component here.
+    """
+    from zipfile import ZipFile
+    from io import BytesIO
+
+    kit = current / "maps" / "bloodgulch.map"
+    destination = current / "Ark"
+    if os.name != "nt" or linked_path(current) or linked_path(current / "maps") or linked_path(kit):
+        raise ValueError("Ark needs physical Windows game and maps folders")
+    if os.path.lexists(destination):
+        raise ValueError("Ark already exists. Keep its settings and saves intact.")
+    if not kit.is_file() or not 2048 < kit.stat().st_size <= 256 * 1024**2:
+        raise ValueError("Add your Xbox maps including bloodgulch.map first")
+    with kit.open("rb") as source:
+        if source.read(8) != b"daeh\x05\0\0\0":
+            raise ValueError("Ark requires Xbox Blood Gulch, not a PC or Custom Edition map")
+    with archive.open("rb") as source:
+        data = source.read(54387589)
+    if hashlib.sha256(data).hexdigest() != ARK_ARCHIVE_SHA256:
+        raise ValueError("Wrong Ark build. Expected ChupathingyCE Win64 nightly 0b53ca82180a.")
+    with TemporaryDirectory(dir=current, prefix=".ark-stage-") as temporary, ZipFile(BytesIO(data)) as package:
+        stage = Path(temporary) / "Ark"
+        maps = stage / "assets_halo" / "maps"
+        maps.mkdir(parents=True)
+        for name in ("chupathingy.exe", "SDL3.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt",
+                     "brokers.txt", "recomplauncher.json"):
+            (stage / name).write_bytes(package.read(name))
+        shutil.copyfile(kit, maps / kit.name)
+        if file_checksum(kit) != file_checksum(maps / kit.name):
+            raise ValueError("Blood Gulch changed during staging")
+        for directory in ("saves", "cache"):
+            (stage / directory).mkdir()
+        stage.rename(destination)
+    return destination
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path, nargs="?")
     parser.add_argument("sha256", nargs="?")
+    parser.add_argument("--install-ark", type=Path, help="install the pinned Windows Project Ark archive beside Latest")
     parser.add_argument("--check-installed", action="store_true",
                         help="report Latest runtime, executable parity and native acceptance-map identities")
     parser.add_argument("--installed", action="store_true", help="use Latest for a private --spark-map export")
@@ -1191,6 +1234,13 @@ def main():
     if (args.renderer or args.check_lighting) and not (args.spark_map or args.private_extraction):
         parser.error("--renderer and --check-lighting require --spark-map or --private-extraction")
     try:
+        if args.install_ark:
+            if any(v for k, v in vars(args).items() if k != "install_ark"):
+                parser.error("--install-ark takes only the local Windows archive")
+            from net_compare import qa_batch
+            with qa_batch(ROOT, "build"), scratch_admission(ROOT, GIB):
+                print(install_ark(ROOT / "Latest", args.install_ark))
+            return
         if args.update_windows64:
             if os.name != "nt" or any(v for k, v in vars(args).items() if k != "update_windows64"):
                 parser.error("--update-windows64 takes only the Windows Ninja path")

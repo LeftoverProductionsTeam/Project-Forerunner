@@ -246,6 +246,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert games["halo2"]["check_map"] == "--halo2-check-map"
         assert games["halo1"]["check_map"] == "--spark-check-map"
         assert games["stubbs"]["support"] == "experimental_pack"
+        if "compatibility_components" in features:
+            components = features["compatibility_components"]
+            assert {c["mode"] for c in components} == {"halo2", "halo3", "halo3odst", "s"}
+            for component in components:
+                assert not component["native_compile"] and not component["live_edit"]
+                assert component["support"] == "experimental_external"
+                assert len(component["sha256"]) == len(component["sdl_sha256"]) == 64
     if "--spark-authoring" not in features["process_entrypoints"]:
         pytest.skip("authoring catalog unavailable on this build")
     config = folder / "config.toml"

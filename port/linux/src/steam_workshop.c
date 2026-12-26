@@ -1028,6 +1028,32 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 	return result;
 }
 
+/* ChupathingyCE 0b53ca82180a, GPL-3.0-or-later. Project Ark reads
+ * installed MCC folders without importing them into the CE map list. */
+#ifdef _WIN64
+int steam_workshop_mcc_folder(const char *relative, char *path, unsigned long size)
+{
+	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];
+	int count, library, result = 0;
+
+	if (!relative || !relative[0] || !path || !size)
+		return 0;
+	paths = malloc(sizeof(*paths) * 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+	if (!paths)
+		return 0;
+	count = libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+	for (library = 0; library < count && !result; library++)
+	{
+		char install[STEAM_WORKSHOP_PATH_SIZE];
+
+		result = mcc_install_folder(paths[library], install, sizeof(install)) &&
+			resolve(install, relative, path, (unsigned)size) && is_directory(path);
+	}
+	free(paths);
+	return result;
+}
+#endif
+
 int steam_workshop_shared_missing(void)
 {
 	return shared_missing;

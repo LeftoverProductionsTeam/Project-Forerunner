@@ -873,3 +873,27 @@ def test_windows_killed_tool_leaves_no_descendants(idle_pc, tmp_path):
         if tool.poll() is None:
             tool.kill()
             tool.wait(timeout=10)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows companion")
+def test_ark_rejects_wrong_payload_and_preserves_saves(tmp_path):
+    from forerunner_playtest import install_ark
+
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    archive = tmp_path / "wrong.zip"
+    archive.write_bytes(b"not a release")
+    kit = maps / "bloodgulch.map"
+    kit.write_bytes(b"daeh\x61\x02\0\0" + bytes(4096))
+    with pytest.raises(ValueError, match="Xbox Blood Gulch"):
+        install_ark(tmp_path, archive)
+    kit.write_bytes(b"daeh\x05\0\0\0" + bytes(4096))
+    with pytest.raises(ValueError, match="Wrong Ark build"):
+        install_ark(tmp_path, archive)
+    assert not (tmp_path / "Ark").exists()
+    profile = tmp_path / "Ark" / "saves" / "owner"
+    profile.parent.mkdir(parents=True)
+    profile.write_bytes(b"existing")
+    with pytest.raises(ValueError, match="already exists"):
+        install_ark(tmp_path, archive)
+    assert profile.read_bytes() == b"existing"

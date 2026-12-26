@@ -42,6 +42,12 @@ upload, which have threads of their own.
 #include "map_download.h"
 #include "update.h"
 #include "log_send.h"
+#ifdef _WIN64
+#include "playlist_manifest.h"
+#include "ark_component.h"
+#include "halo_port_features.h"
+#include "steam_workshop.h"
+#endif
 
 #include <SDL3/SDL.h>
 #ifdef __APPLE__
@@ -164,6 +170,7 @@ enum
 	_action_play,
 	_action_play_mode,
 	_action_inspect_halo2,
+	_action_play_ark,
 	_action_start_mode,
 	_action_family,
 	_action_move_old_folders,
@@ -363,6 +370,9 @@ static struct
 
 	struct mode modes[MAXIMUM_MODES];
 	int mode_count;
+#ifdef _WIN64
+	int ark_available;
+#endif
 	int installed_modes;
 	/* the mode PLAY starts (the last one picked, else the default) */
 	int mode;
@@ -1090,6 +1100,14 @@ static void modes_find(void)
 	size_t index;
 
 	launcher.mode_count = launcher.installed_modes = 0;
+#ifdef _WIN64
+	{
+		char path[PATH_SIZE];
+		const char *base = SDL_GetBasePath();
+		launcher.ark_available = base && strlen(base) + 64 < sizeof(path) &&
+			snprintf(path, sizeof(path), "%sArk/chupathingy.exe", base) > 0 && SDL_GetPathInfo(path, NULL);
+	}
+#endif
 	mode_add("vanilla", "Halo: Combat Evolved", "CE", "maps", 1);
 	directory = posix_directory_open(launcher.root);
 	while (directory && posix_directory_next(directory, name, sizeof(name)))
@@ -1108,7 +1126,8 @@ static void modes_find(void)
 		for (character = 0; valid && character < length; character++)
 			valid = isalnum((unsigned char)suffix[character]) || suffix[character] == '+';
 		/* Halo 2 caches must never be treated as a CE map pack. */
-		if (!valid || !SDL_strcasecmp(suffix, "halo2") || !SDL_strcasecmp(suffix, "ark") || !SDL_strcasecmp(suffix, "ce") || !SDL_strcasecmp(suffix, "pc") || !SDL_strcasecmp(suffix, "md"))
+		if (!valid || !SDL_strcasecmp(suffix, "halo2") || !SDL_strcasecmp(suffix, "halo3") ||
+			!SDL_strcasecmp(suffix, "reach") || !SDL_strcasecmp(suffix, "ark") || !SDL_strcasecmp(suffix, "ce") || !SDL_strcasecmp(suffix, "pc") || !SDL_strcasecmp(suffix, "md"))
 			continue;
 		snprintf(path, sizeof(path), "%s/%s", launcher.root, name);
 		if (!posix_find_entry_case_insensitive(path, "ui.map", on_disk, sizeof(on_disk)))
@@ -1542,7 +1561,17 @@ static void build_rows(void)
 #ifdef _WIN64
 			if (!index)
 			{
-				row = row_add(_action_inspect_halo2, "HALO 2");
+				int game;
+				for (game = 0; launcher.ark_available && game < ARK_GAME_COUNT; ++game)
+				{
+					row = row_add(_action_play_ark, ark_games[game].title);
+					row->argument = game;
+					snprintf(row->tag, sizeof(row->tag), "ARK");
+					snprintf(row->value, sizeof(row->value), "%s", ark_games[game].formats);
+					snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
+					row->value_color = COLOR_AMBER;
+				}
+				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
 				snprintf(row->value, sizeof(row->value), "Inspect map");
 				snprintf(row->help, sizeof(row->help), "Inspect an original Xbox or MCC map. Native Halo 2 gameplay is unavailable.");
@@ -2858,6 +2887,149 @@ int launcher_restart_to_setup(void)
 	return 1;
 }
 
+#ifdef _WIN64
+/* The Ark component is a separately versioned ChupathingyCE executable.
+ * Game files and writable state live under its own root. Never search PATH
+ * or take a binary, mode or command line from a map or server. */
+static int ark_file_matches(const char *path, const char *expected)
+{
+	struct playlist_sha256 hash;
+	unsigned char bytes[16384], digest[32];
+	char hex[65];
+	SDL_IOStream *stream = SDL_IOFromFile(path, "rb");
+	Sint64 left = stream ? SDL_GetIOSize(stream) : -1;
+	int index;
+	if (!stream)
+		return 0;
+	playlist_sha256_begin(&hash);
+	if (left <= 0 || left > 256 * 1024 * 1024)
+		left = -1;
+	while (left > 0)
+	{
+		size_t count = left > (Sint64)sizeof(bytes) ? sizeof(bytes) : (size_t)left;
+		if (SDL_ReadIO(stream, bytes, count) != count)
+			break;
+		playlist_sha256_add(&hash, bytes, count);
+		left -= count;
+	}
+	SDL_CloseIO(stream);
+	if (left)
+		return 0;
+	playlist_sha256_end(&hash, digest);
+	for (index = 0; index < 32; ++index)
+		snprintf(hex + 2 * index, 3, "%02x", digest[index]);
+	return !strcmp(hex, expected);
+}
+
+/* Level list from ChupathingyCE halo2_files.c, 0b53ca82180a.
+ * Ark performs the authoritative shared-cache family check at launch. */
+static int ark_odst_folder(const char *folder)
+{
+	static const char *const levels[] = {
+		"c100.map", "c200.map", "h100.map", "l200.map", "l300.map",
+		"sc100.map", "sc110.map", "sc120.map", "sc130.map", "sc140.map", "sc150.map"
+	};
+	char name[256];
+	int i;
+	if (!posix_find_entry_case_insensitive(folder, "shared.map", name, sizeof(name)))
+		return 0;
+	for (i = 0; i < (int)SDL_arraysize(levels); ++i)
+		if (posix_find_entry_case_insensitive(folder, levels[i], name, sizeof(name)))
+			return 1;
+	return 0;
+}
+
+static void play_ark(int index)
+{
+	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
+	const char *args[] = { exe, argument, NULL };
+	const char *base = SDL_GetBasePath();
+	SDL_Environment *env;
+	SDL_PropertiesID properties;
+	SDL_Process *process = NULL;
+	int i;
+	static const struct { const char *variable, *file; } paths[] = {
+		{ "HALO_DATA_ROOT", "" }, { "HALO_SAVE_ROOT", "saves" }, { "HALO_CONFIG_FILE", "config.toml" },
+		{ "HALO_LOG_ROOT", "" }, { "HALO_CACHE_ROOT", "cache" }
+	};
+
+	if (index < 0 || index >= ARK_GAME_COUNT || !base || strlen(base) + 64 >= sizeof(root))
+	{
+		set_status(COLOR_AMBER, "Cannot locate the Ark folder beside Forerunner.");
+		return;
+	}
+	snprintf(root, sizeof(root), "%sArk", base);
+	/* The upstream launcher has a missing-files screen for H2/H3. Its
+	 * other modes can silently fall back to CE if the title is absent. */
+	if (!strcmp(ark_games[index].mode, "s"))
+	{
+		static const char *const sets[] = { "assets_shadowrun", "assets_shadowrun_2005", "assets_shadowrun_r6" };
+		for (i = 0; i < (int)SDL_arraysize(sets); ++i)
+		{
+			snprintf(path, sizeof(path), "%s/%s/maps/ui.map", root, sets[i]);
+			if (SDL_GetPathInfo(path, NULL))
+				break;
+		}
+		if (i == (int)SDL_arraysize(sets))
+		{
+			set_status(COLOR_AMBER, "Add your prototype maps including ui.map to Ark/assets_shadowrun/maps.");
+			return;
+		}
+	}
+	if (!strcmp(ark_games[index].mode, "halo3odst"))
+	{
+		snprintf(path, sizeof(path), "%s/maps_halo3odst", root);
+		if (!ark_odst_folder(path)
+#if HALO_MCC
+			&& !(steam_workshop_mcc_folder("halo3odst/maps", path, sizeof(path)) && ark_odst_folder(path))
+#endif
+			)
+		{
+			set_status(COLOR_AMBER, "Install ODST in MCC or add your maps to Ark/maps_halo3odst.");
+			return;
+		}
+	}
+	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
+	snprintf(path, sizeof(path), "%s/SDL3.dll", root);
+	if (!ark_file_matches(path, ARK_SDL_SHA256) || !ark_file_matches(exe, ARK_EXE_SHA256))
+	{
+		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
+		return;
+	}
+	snprintf(argument, sizeof(argument), "--mode=%s", ark_games[index].mode);
+	env = SDL_CreateEnvironment(true);
+	properties = SDL_CreateProperties();
+	if (!env || !properties)
+		goto done;
+	for (i = 0; i < (int)SDL_arraysize(paths); ++i)
+	{
+		snprintf(path, sizeof(path), "%s/%s", root, paths[i].file);
+		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true))
+			goto done;
+	}
+	if (!SDL_SetEnvironmentVariable(env, "HALO_UPDATE_AUTO", "false", true) ||
+		!SDL_SetEnvironmentVariable(env, "HALO_PACK_MENUS", ark_games[index].mode, true) ||
+		(SDL_GetEnvironmentVariable(env, "HALO_LAUNCHER_TEST") && !SDL_UnsetEnvironmentVariable(env, "HALO_LAUNCHER_TEST")) ||
+		!SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args) ||
+		!SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env) ||
+		!SDL_SetStringProperty(properties, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, root))
+		goto done;
+	process = SDL_CreateProcessWithProperties(properties);
+done:
+	if (env) SDL_DestroyEnvironment(env);
+	if (properties) SDL_DestroyProperties(properties);
+	if (!process)
+	{
+		platform_log("Select Game: Ark launch failed: %s", SDL_GetError());
+		set_status(COLOR_AMBER, "Could not start Ark. See debug.txt for details.");
+		return;
+	}
+	SDL_DestroyProcess(process);
+	platform_log("Select Game: started Ark %s for %s", ARK_REVISION, ark_games[index].mode);
+	exit(EXIT_SUCCESS);
+}
+#endif
+
 static void play(void)
 {
 	if (!xbox_maps_ready())
@@ -2892,6 +3064,9 @@ static void act(const struct row *row)
 		play();
 		break;
 #ifdef _WIN64
+	case _action_play_ark:
+		play_ark(row->argument);
+		break;
 	case _action_inspect_halo2:
 		choose(row->action);
 		break;
@@ -4183,9 +4358,9 @@ void launcher_at_start(void)
 		enter_screen(_screen_play);
 		launcher.selected = launcher.mode;
 #ifdef _WIN64
-		/* The read-only Halo 2 row follows Combat Evolved. */
+		/* Compatibility choices and inspection follow Combat Evolved. */
 		if (launcher.mode > 0)
-			++launcher.selected;
+			launcher.selected += (launcher.ark_available ? ARK_GAME_COUNT : 0) + 1;
 #endif
 		if (question)
 			mode_question();

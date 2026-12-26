@@ -33,6 +33,7 @@ without a display to wait for, and its exits.
 #include "halo_spark_map_features.h"
 #if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #define SPARK_PAIR_CHECK
+#include "ark_component.h"
 #include "mcc_manifest.h"
 extern int ui_map_list_validate_spark_pair(char const *path);
 #endif
@@ -238,6 +239,25 @@ static void print_spark_capabilities(void)
 	server_json_string(&json, "id", "stubbs");
 	server_json_string(&json, "support", "experimental_pack");
 	server_json_object_end(&json);
+	server_json_array_end(&json);
+	/* A companion is not a native compiler or a CE network endpoint. */
+	server_json_array_begin(&json, "compatibility_components");
+	for (int game = 0; game < ARK_GAME_COUNT; ++game)
+	{
+		server_json_object_begin(&json, NULL);
+		server_json_string(&json, "title", ark_games[game].title);
+		server_json_string(&json, "mode", ark_games[game].mode);
+		server_json_string(&json, "formats", ark_games[game].formats);
+		server_json_string(&json, "support", "experimental_external");
+		server_json_string(&json, "provider", "ChupathingyCE");
+		server_json_string(&json, "revision", ARK_REVISION);
+		server_json_string(&json, "path", "Ark/chupathingy.exe");
+		server_json_string(&json, "sha256", ARK_EXE_SHA256);
+		server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
+		server_json_boolean(&json, "live_edit", 0);
+		server_json_boolean(&json, "native_compile", 0);
+		server_json_object_end(&json);
+	}
 	server_json_array_end(&json);
 #endif
 	server_json_array_begin(&json, "process_entrypoints");
