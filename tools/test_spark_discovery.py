@@ -722,6 +722,13 @@ def test_odst_runtime_update_is_one_transaction(tmp_path, monkeypatch, case):
     with check:
         fp.verify_and_install_windows64(tmp_path, source=source,
                                       odst_payload=None if case in ("missing", "unchanged") else kit)
+    if case in ("update", "unchanged"):
+        import third_party_notices as credits
+        expected[current / "LICENSE.txt"] = (fp.ROOT / "LICENSE").read_bytes()
+        text = (current / credits.NAME).read_bytes()
+        assert source[0].encode() in text and b"Copyright (c) 2015, Ben Vanik." in text
+        assert b"OpenRemix Win64 supplemental dependency notices" not in text
+        expected[current / credits.NAME] = text
     assert expected == {p: p.read_bytes() for p in current.rglob("*") if p.is_file()}
     assert not (tmp_path / "build/playtest-promotion").exists()
 

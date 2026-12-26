@@ -332,6 +332,14 @@ def game_dist(args, outputs, apk_names, dist=None, *, with_symbols=True):
             features.append("vulkan")
         if args.platform in ("macos", "windows64"):
             features.append("spirv-cross")
+    if args.openremix_provider:
+        # Match the compiled configuration, not just the provider name.
+        with (dist / "remix.dll").open("rb") as provider_file:
+            digest = hashlib.sha256()
+            for block in iter(lambda: provider_file.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() == third_party_notices.OPENREMIX_WIN64_SHA256:
+            features.append("openremix-win64")
     third_party_notices.write(dist / third_party_notices.NAME, "game", features)
     # the fork's licence, the AGPL (OpenCE's, which the whole is under), and
     # ChupathingyCE's GPL, which its parts keep: each asks every copy to

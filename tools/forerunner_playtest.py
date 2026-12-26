@@ -600,6 +600,59 @@ def update_windows64(root, ninja, *, odst_payload=None):
         verify_and_install_windows64(root, source=source, odst_payload=odst_payload)
 
 
+def stage_runtime_notices(current, stage, revision, provider_sha=None):
+    """Collect the same license texts as native Win64 packages, under the update lease."""
+    import third_party_notices as notices
+
+    if not re.fullmatch(r"[0-9a-f]{8,40}", revision):
+        raise ValueError("Expected a verified runtime revision for the license notices")
+    features = ["sdl3", "bgfx", "vulkan", "spirv-cross"]
+    provider = current / OPENREMIX_FILES[0]
+    if not provider_sha and provider.is_file() and not linked_path(provider):
+        provider_sha = file_checksum(provider)
+    if provider_sha == notices.OPENREMIX_WIN64_SHA256:
+        features.append("openremix-win64")
+    body = notices.render("game", features, revision=revision).encode("utf-8")
+    marker = b"\nForerunner private notice digest: "
+    documents = {"LICENSE.txt": (ROOT / "LICENSE").read_bytes(),
+                 notices.NAME: body + marker + hashlib.sha256(body).hexdigest().encode("ascii") + b"\n"}
+    staged = {}
+    for name, content in documents.items():
+        destination = current / name
+        previous = None
+        if os.path.lexists(destination):
+            if linked_path(destination) or not destination.is_file() or destination.stat().st_size > 16 * 1024**2:
+                raise ValueError(f"Preserving unrecognized notice file: {destination}")
+            before = destination.read_bytes()
+            if before == content:
+                continue
+            payload, sep, checksum = before.rpartition(marker)
+            if (name != notices.NAME or not sep or not payload.startswith(b"THIRD-PARTY NOTICES\n")
+                    or checksum != hashlib.sha256(payload).hexdigest().encode("ascii") + b"\n"):
+                raise ValueError(f"Preserving an existing or edited notice: {destination}")
+            previous = hashlib.sha256(before).hexdigest()
+        candidate = stage / name
+        with candidate.open("xb") as f:
+            f.write(content)
+        staged[destination] = (candidate, previous, hashlib.sha256(content).hexdigest())
+    return staged
+
+
+def install_runtime_notices(staged):
+    """Only replace this updater's unchanged notices. Leave executable recovery independent."""
+    for destination, (candidate, previous, digest) in staged.items():
+        if linked_path(destination) or linked_path(candidate) or file_checksum(candidate) != digest:
+            raise ValueError(f"License material changed during validation: {destination}")
+        if previous is None:
+            os.link(candidate, destination)
+        elif file_checksum(destination) == previous:
+            os.replace(candidate, destination)
+        else:
+            raise ValueError(f"Preserving changed notice: {destination}")
+        if file_checksum(destination) != digest:
+            raise ValueError(f"Notice readback failed: {destination}")
+
+
 def verify_and_install_windows64(root, *, source=None, odst_payload=None):
     """Smoke the exact executable against the installed maps before promotion."""
     from mcc_native_smoke import run_smoke
@@ -703,6 +756,8 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
                 pins[MAP_INDEX] = file_checksum(stage / MAP_INDEX)
                 if pins[MAP_INDEX] != file_checksum(root / "port/assets/network" / MAP_INDEX):
                     raise ValueError("Staged approved map list differs from the bundled index")
+            staged_notices = (stage_runtime_notices(current, stage, source[0], provider_pin)
+                              if source is not None else {})
             output = stage / "smoke"
             scratch = output / "scratch"
             scratch.mkdir(parents=True)
@@ -722,6 +777,10 @@ def verify_and_install_windows64(root, *, source=None, odst_payload=None):
         if source is not None and update_source(root) != source:
             raise ValueError("Source changed during validation. Latest was not changed.")
         promote(root, stage, pins, **promotion)
+        try:
+            install_runtime_notices(staged_notices)
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"Runtime installed. License update needs attention: {exc}") from exc
 
 
 def launch_private_extraction(root, manifest, export=None, renderer="gl", lighting=False):

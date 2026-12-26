@@ -37,7 +37,8 @@ MANIFEST = ROOT / "port/notices/components.json"
 NAME = "THIRD-PARTY-NOTICES.txt"
 REPOSITORY = "https://github.com/LeftoverProductionsTeam/Project-Forerunner"
 COMMUNITY_FILES = ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md", "AUTHORS.md", "LICENSE.GPL-3.0")
-FEATURES = ("sdl3", "bgfx", "vulkan", "spirv-cross", "appimage", "vulkan-android")
+OPENREMIX_WIN64_SHA256 = "d3cfd526259e727fd38b4b1277ab68aaa60e901a6b84de6d743ab52a57b53959"
+FEATURES = ("sdl3", "bgfx", "vulkan", "spirv-cross", "appimage", "vulkan-android", "openremix-win64")
 PACKAGES = ("game", "server")
 RULE = "=" * 78
 
@@ -84,13 +85,13 @@ def source_line() -> str:
     return f"{REPOSITORY}/tree/{commit()}"
 
 
-def header(package: str) -> str:
+def header(package: str, revision=None) -> str:
     what = "the Forerunner dedicated server" if package == "server" else "Forerunner"
     return "\n".join([
         "THIRD-PARTY NOTICES",
         "",
         f"This is the list of other people's code, fonts and data built into {what}",
-        f"{version()} (commit {commit()}), with the copyright notices and license texts",
+        f"{version()} (commit {revision or commit()}), with the copyright notices and license texts",
         "their licenses ask a download to carry.",
         "",
         "Forerunner is free software under the GNU Affero General Public License,",
@@ -99,7 +100,7 @@ def header(package: str) -> str:
         "The source code, with each component's license beside it:",
         f"  {REPOSITORY}",
         "The source of this build:",
-        f"  {source_line()}",
+        f"  {REPOSITORY}/tree/{revision}" if revision else f"  {source_line()}",
         "",
         "Halo is a trademark of Microsoft. No game files are included, and none of",
         "these licenses gives any rights in Halo.",
@@ -107,7 +108,7 @@ def header(package: str) -> str:
     ])
 
 
-def render(package: str, features: Iterable[str]) -> str:
+def render(package: str, features: Iterable[str], *, revision=None) -> str:
     if package not in PACKAGES:
         raise ValueError(f"package {package}: not one of {', '.join(PACKAGES)}")
     unknown = set(features) - set(FEATURES)
@@ -115,7 +116,7 @@ def render(package: str, features: Iterable[str]) -> str:
         raise ValueError(f"unknown features: {', '.join(sorted(unknown))}")
     data = manifest()
     entries = components(package, features)
-    out = [header(package), "CONTENTS", ""]
+    out = [header(package, revision), "CONTENTS", ""]
     out += [f"  {index}. {entry['name']}" for index, entry in enumerate(entries, 1)]
     shared = sorted({entry["shared"] for entry in entries if entry.get("shared")})
     if shared:

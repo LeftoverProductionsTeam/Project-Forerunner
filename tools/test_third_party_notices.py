@@ -109,6 +109,56 @@ def test_generated_file_carries_every_license_text(package, tmp_path):
     assert "LICENSE.txt" in text
 
 
+def test_runtime_credits_and_optional_provider_notices():
+    credits = notices.read_text("CONTRIBUTORS.md")
+    for ref in ("OpenCommunityEdition/OpenCE", "ChupathingyCE/chupathingyce", "OpenH1/goath1",
+                "thelinkin3000/SlipstreamCE", "SutlabSol/OpenCE-Faber", "chestahh/GulchCE"):
+        assert re.search(re.escape(f"https://github.com/{ref}/commit/") + "[a-f0-9]{40}\\)", credits)
+    for package in ("game", "server"):
+        text = notices.render(package, [])
+        assert "Copyright (c) 2015, Ben Vanik." in text
+        assert "OpenRemix Win64 supplemental dependency notices" not in text
+    provider = notices.render("game", ["openremix-win64"])
+    assert notices.OPENREMIX_WIN64_SHA256 in provider
+    for name in ("third_party/nrd/LICENSE.txt", "LICENSE-blue-noise.txt", "third_party/xz-embedded/COPYING",
+                 "OpenUSD-LICENSE.txt", "MIT License", "Musa Haji", "1998-2020 Matt Pharr"):
+        assert name in provider
+
+
+def test_private_windows_notices_retain_owner_edits_and_pin_the_runtime(tmp_path):
+    import forerunner_playtest as playtest
+
+    current = tmp_path / "Latest"
+    current.mkdir()
+    first = tmp_path / "first"
+    first.mkdir()
+    for name in ("halo.exe", "forerunner.exe"):
+        (current / name).write_bytes(b"unchanged")
+    plan = playtest.stage_runtime_notices(current, first, "0123abcd", notices.OPENREMIX_WIN64_SHA256)
+    assert not (current / notices.NAME).exists()
+    playtest.install_runtime_notices(plan)
+    document = current / notices.NAME
+    assert (current / "LICENSE.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
+    text = document.read_text(encoding="utf-8")
+    assert "/tree/0123abcd" in text and notices.OPENREMIX_WIN64_SHA256 in text
+    second = tmp_path / "second"
+    second.mkdir()
+    playtest.install_runtime_notices(playtest.stage_runtime_notices(current, second, "22222222"))
+    assert "/tree/22222222" in document.read_text(encoding="utf-8")
+    assert notices.OPENREMIX_WIN64_SHA256 not in document.read_text(encoding="utf-8")
+    third = tmp_path / "third"
+    third.mkdir()
+    pending = playtest.stage_runtime_notices(current, third, "33333333")
+    edited = document.read_bytes() + b"local notes"
+    document.write_bytes(edited)
+    with pytest.raises(ValueError, match="Preserving changed"):
+        playtest.install_runtime_notices(pending)
+    with pytest.raises(ValueError, match="existing or edited"):
+        playtest.stage_runtime_notices(current, third, "44444444")
+    assert document.read_bytes() == edited
+    assert all((current / name).read_bytes() == b"unchanged" for name in ("halo.exe", "forerunner.exe"))
+
+
 def test_fetched_licenses_match_ours():
     """a build's downloaded libraries (SDL3, bgfx's) whose license is in the
     build folder: the same text as port/notices' copy (nothing to compare
