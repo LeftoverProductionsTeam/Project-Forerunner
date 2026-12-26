@@ -1,5 +1,16 @@
 # Forerunner engineering checkpoint
 
+### Private Windows CE Workshop recovery
+
+bfd30fef3c includes 4f6b46281d. A missing optional probe stays quiet.
+A failed native resource selection can now offer CE setup even when
+a different MCC game is installed. Newly arrived files trigger a
+catalog rescan within the existing refresh cycle. Native resolver,
+setup and map selection checks passed. D3D11 played the approved
+forest package to tick 390. Stock MCC Blood Gulch still lacks a
+compatible sound bank here. Live Steam installation remains unverified.
+Latest edd7a52e7a and Previous were preserved.
+
 ### Private CE script guidance and co-op reversion
 
 096868da93 adds 64 native HUD markers per viewer without changing

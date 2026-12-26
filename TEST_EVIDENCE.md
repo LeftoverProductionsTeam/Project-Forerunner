@@ -1,5 +1,53 @@
 # Forerunner test evidence
 
+### CE Workshop recovery and private Windows runtime bfd30fef3c
+
+Includes 4f6b46281d. SHA-256
+`7aae0e5ac0bfe7a46bfb60fb0cb46524224174fcf51b9e68a32048eca735a2c7`.
+Incremental build 9.187 s, 19 objects, one 2.082 s link, observed
+peak commit 203 MiB. Both staged executable names returned bfd30fef,
+network 45 and native layout 44. The native pair validator confirmed
+the unchanged MegaWorld c0837526 / 3ebc17a6 and forest 941c55ae /
+10ff8461. No installer or promotion.
+
+* The first 22 focused checks covered real filesystem lookup with
+  synthetic libraries, setup rows, button dispatch with stand-ins and
+  refresh after the library count stayed fixed. The installed MCC
+  path had campaign bitmaps and both multiplayer files, with no
+  campaign sounds.map at the probed location. This led to a second
+  change so a probe alone cannot show a missing-file prompt.
+* After that change all 16 map selection cases passed. A partial
+  recovery case caught a stale probe. Clearing recovered bits fixed
+  it. The final eight cases passed across all four bank lookups,
+  staged recovery and Windows registry discovery. A native resolver
+  probe against the actual Steam library matched the three present
+  files and the absent one. No false alert for the optional probe.
+  No Steam account or live download used.
+* On bfd30fef3c, the isolated D3D11 load of stock MCC Blood Gulch
+  `1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102`
+  resolved the campaign bitmaps. No available sounds.map satisfied
+  its references. It refused hosting before spawning or falling back.
+  This remains an unsupported audio case on this install.
+* The same isolated D3D11 path loaded the approved standalone MCC13
+  Zombie Apocalypse forest pair. Native local Slayer with bot input
+  showed the Zombie Apocalypse HUD and attackers, 13 samples to tick
+  390, score and kills 0 to 2, health 0.83 and shields depleted.
+  At 640×480 on RTX 4070 Ti, 1343 map frames, maximum 24.42 ms.
+  After the first 100, mean 99.90 FPS, 1% low 54.03 FPS by reciprocal
+  mean, P95 10.00 ms, P99 17.19 ms, worst 22.28 ms. Peak job commit
+  2461 MiB, observed desktop VRAM rise 107 MiB. Short local run with
+  automated input and window captures. No long-session or online claim.
+* Shared guard released, staged data and captures removed. Retained
+  Ninja 24-hour log showed seven Win64 links, 196244 ms cumulative
+  build-to-link and 9194 ms linking. Managed scratch 7075535273 bytes
+  of 34359738368, including 109924252 bytes of Win64 objects. No
+  baseline-normalized build frequency reduction inferred.
+
+Spark separately reported installed 535049e0 with Forerunner edd7a52e
+on CE Blood Gulch. Vehicle-9 off then restored yielded one then two
+MP Warthogs at tick 90, caches 23d49ccc and 4a77bedd. This result
+belongs to that installed pair.
+
 ### Win64 scripted navigation and live checkpoint recovery
 
 Private 096868da93, SHA-256

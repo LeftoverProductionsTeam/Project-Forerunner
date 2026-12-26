@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+### MCC Halo CE shared resources on PC
+
+Win64 bfd30fef3c provides local discovery for existing MCC Halo CE maps, independent of
+Project Ark. Preserve the native map dependencies and existing package
+layout. No new settings, map fields, networking or LiveLink messages.
+A local `maps_mcc` or `mcc_maps` override retains precedence. For
+Steam installations the supported paths relative to the MCC install are
+`halo1/maps` for campaign and `halo1/maps/custom_edition` for multiplayer.
+Each can supply `bitmaps.map` and `sounds.map`.
+
+When a missing bank prevents matching a map’s resources, the Windows Workshop Files action can open
+the game's Steam page. Check the Halo CE DLC in MCC properties. Open or
+refresh Workshop after installation. The catalog rechecks the pending
+files and validates resources when the map is loaded. This needs no
+rebuild of the map. A successful path lookup alone cannot validate the
+map's individual resource references. A mismatched package still needs
+the matching banks.
+
 ### Scripted HUD guidance on private Win64 build 096868da93
 
 Use `--spark-capabilities 1` and require `hud.scripted_nav_64.v1` in

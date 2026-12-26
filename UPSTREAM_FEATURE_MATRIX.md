@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+### MCC shared files and Workshop setup on PC
+
+ChupathingyCE 65d745f757 (Milenko) distinguishes discovering CE files
+from opening Workshop or linking Steam. 4f6b46281d and bfd30fef3c adapt that behavior
+to the CE resolver. A manifest for a different MCC title can no longer
+satisfy a failed CE bank lookup. The four possible campaign and multiplayer
+banks are tracked individually. A successful fallback suppresses the setup prompt. The existing refresh resolves pending paths
+with local overrides first and rescans the catalog on recovery. The Windows
+built-in downloader offers Open Steam for missing base files. Existing
+Workshop downloads and the explicit SteamCMD path are separate. This
+does not implement 228499d37c's standalone title acquisition.
+
 ### Native HUD markers on PC
 
 096868da93 adapts bnunu's OpenCE e60755ee2c from testing 5ed6e7088d
@@ -87,7 +99,7 @@ the exact compiled and played revision.
 | Workshop interrupted downloads | Verified integrated on loopback | Milenko 62fd456d81, d30ba15f6a, cfc8788bca, c33002046c and BirchWoodGod 85e90e311b. Win64 tests use synthetic local files. Forerunner stages updates beside playable installs and verifies recovery after either rename (b1f79e5f54, e5ffbd30b3). Real Steam acceptance remains open. |
 | bgfx vertex cache | Equivalent | ceff1f87da filters unused register inputs. Existing bg_program_inputs and bg_vertex_cache_get in d3d8_bgfx.inl do that on CE. |
 | New Ark server identity, scoring, lobby and camera | Missing from pinned component | 74b1de270d, 1e350ec0a9, dbfdaf7464 and c63494b9e4 postdate the pin. a0eb3dae03 concerns a Halo 2 pass. |
-| Standalone MCC acquisition and setup status | Missing | 65d745f757 depends on the title and depot table in 228499d37c. Workshop items are distinct from installing a title. |
+| Standalone MCC acquisition and setup status | Partial | CE file detection and recovery adapted separately in bfd30fef3c. The title download path from 228499d37c is absent. |
 | Chupathingy release installer | Incompatible with this release layout | 97e87e2f8f and 903b210037 target upstream release feeds. Keep the Forerunner updater, private releases and both executable names. |
 
 Adapted GPL-3.0-or-later code under the repository license. The Steam
