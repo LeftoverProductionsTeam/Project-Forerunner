@@ -25,6 +25,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from bisect import bisect_left
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
@@ -57,9 +58,11 @@ MINIMUM_FREE = 4 * GIB
 INCREMENTAL_RESERVE = 4 * GIB
 
 
-def scratch_usage(directory, maximum=SCRATCH_LIMIT, *, active_writer=False):
+def scratch_usage(directory, maximum=SCRATCH_LIMIT, *, active_writer=False, object_totals=None):
     total = 0
     pending = [directory]
+    if object_totals is not None:
+        prefixes = {str(directory / target / "obj") + os.sep: counts for target, counts in object_totals.items()}
     while pending:
         folder = pending.pop()
         try:
@@ -85,6 +88,12 @@ def scratch_usage(directory, maximum=SCRATCH_LIMIT, *, active_writer=False):
                     total += info.st_size
                     if total > maximum:
                         raise ValueError("Aggregate build storage limit exceeded; review existing scratch")
+                    if object_totals is not None and entry.name.lower().endswith((".o", ".obj")):
+                        for prefix, counts in prefixes.items():
+                            if entry.path.startswith(prefix):
+                                counts["files"] += 1
+                                counts["bytes"] += info.st_size
+                                break
                 else:
                     raise ValueError(f"Unknown file type in managed scratch: {entry.path}")
     return total
@@ -300,24 +309,70 @@ def small_rebuild(plan):
 def windows_link_stats(log):
     """Retained Windows Ninja events in the 24 hours ending at the newest link."""
     links = {}
+    objects = {}
     for line in log:
         fields = line.rstrip(b"\r\n").split(b"\t")
-        if len(fields) < 5 or fields[3].replace(b"\\", b"/") != b"build/windows64/halo.exe":
+        if len(fields) < 5:
             continue
+        output = fields[3].replace(b"\\", b"/")
         try:
             start, end, stamp = map(int, fields[:3])
         except ValueError:
             continue
         if 0 <= start <= end and stamp > 0:
-            links[stamp] = end, end - start
+            if output == b"build/windows64/halo.exe":
+                links[stamp] = start, end
+            elif output.startswith(b"build/windows64/obj/") and output.endswith((b".o", b".obj")):
+                objects[stamp, output] = start, end
     if not links:
         raise ValueError("No Win64 links retained in Ninja log")
-    # Windows Ninja output mtimes use 100 ns ticks. No calendar conversion.
+    # Windows Ninja records 100 ns ticks at edge start. A compile-only
+    # invocation may precede a link. Count it separately when its timestamp
+    # or elapsed end lies outside that link's observed pre-link interval.
     cutoff = max(links) - 86400 * 10_000_000
-    window = [times for stamp, times in links.items() if stamp > cutoff]
-    return {"last_link_tick": max(links), "links": len(window),
-            "build_to_link_ms": sum(end for end, _ in window),
-            "link_ms": sum(duration for _, duration in window)}
+    window = sorted(stamp for stamp in links if stamp > cutoff)
+    counts = [0] * len(window)
+    outside = edge_ms = 0
+    for (stamp, _), (start, end) in objects.items():
+        if not cutoff < stamp <= window[-1]:
+            continue
+        edge_ms += end - start
+        index = bisect_left(window, stamp)
+        link_start = links[window[index]][0]
+        if end <= link_start and window[index] - stamp <= link_start * 10_000:
+            counts[index] += 1
+        else:
+            outside += 1
+    return {"last_link_tick": window[-1], "links": len(window),
+            "build_to_link_ms": sum(links[t][1] for t in window),
+            "link_ms": sum(links[t][1] - links[t][0] for t in window),
+            "retained_win64_24h": {"object_edges_before_links_oldest_first": counts,
+                                  "object_edges_outside_link_windows": outside,
+                                  "object_edge_ms_summed": edge_ms}}
+
+
+def windows_build_stats(source):
+    """Read one scratch inventory. Object files are part of scratch, not an extra reservation."""
+    build = source / "build"
+    metadata = {}
+    for name in (".ninja_log", ".ninja_deps", "build.ninja"):
+        path = source / name
+        if linked_path(path):
+            raise ValueError(f"Linked Ninja metadata: {path}")
+        if path.is_file():
+            metadata[name] = path.stat().st_size
+    with (source / ".ninja_log").open("rb") as log:
+        report = windows_link_stats(log)
+    if linked_path(build):
+        raise ValueError("Managed scratch requires a physical build folder")
+    objects = {target: {"files": 0, "bytes": 0} for target in ("windows", "windows64")}
+    used = scratch_usage(build, object_totals=objects) if build.exists() else 0
+    report["ninja_metadata_bytes"] = metadata
+    report["scratch"] = {"used_bytes": used, "limit_bytes": SCRATCH_LIMIT,
+                         "incremental_reserve_bytes": INCREMENTAL_RESERVE,
+                         "remaining_after_reserve_bytes": SCRATCH_LIMIT - used - INCREMENTAL_RESERVE,
+                         "native_objects": objects}
+    return report
 
 
 def incremental_build(target, ninja, jobs):
@@ -533,7 +588,9 @@ def main(argv=None):
     parser.add_argument("--source", type=Path, default=ROOT)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--link-stats", action="store_true",
-                      help="read retained Windows Ninja links in the 24h ending at last Win64 link")
+                      help="read Windows object sizes, scratch budget and retained Ninja work in the 24h "
+                           "ending at the last Win64 link. Log compaction omits history. "
+                           "Cache hit rates cannot be inferred.")
     mode.add_argument("--check-resources", action="store_true", help="check PC QA headroom without starting a job")
     mode.add_argument("--work", type=Path, help="explicit baseline source export")
     mode.add_argument("--incremental", choices=("windows", "windows64", "linux", "linux64",
@@ -554,8 +611,7 @@ def main(argv=None):
         if os.name != "nt":
             parser.error("Windows Ninja log required")
         try:
-            with (args.source / ".ninja_log").open("rb") as log:
-                print(json.dumps(windows_link_stats(log)))
+            print(json.dumps(windows_build_stats(args.source)))
         except (OSError, ValueError) as error:
             parser.error(str(error))
         return 0

@@ -850,7 +850,43 @@ def test_windows_link_stats():
     with pytest.raises(ValueError):
         build.windows_link_stats([b"# ninja log v7\n", entry(day).replace(b"halo.exe", b"menu.o")])
     assert build.windows_link_stats([entry(1), entry(2), entry(2), entry(day + 1), b"25\t"]) == {
-        "last_link_tick": day + 1, "links": 2, "build_to_link_ms": 700, "link_ms": 300}
+        "last_link_tick": day + 1, "links": 2, "build_to_link_ms": 700, "link_ms": 300,
+        "retained_win64_24h": {"object_edges_before_links_oldest_first": [0, 0],
+                               "object_edges_outside_link_windows": 0, "object_edge_ms_summed": 0}}
+
+
+def test_windows_link_stats_inventory(tmp_path):
+    import forerunner_build as build
+
+    def entry(ms, name, start=0, end=50):
+        return f"{start}\t{end}\t{ms * 10000}\tbuild/windows64/{name}\th\n".encode()
+
+    # A separate compile before the first invocation and an object with
+    # elapsed end past link start both count only in the day total.
+    log = b"".join([entry(50, "obj/other.o"), entry(800, "obj/first.o"),
+                    entry(800, "obj/first.o"), entry(820, "obj\\second.obj"),
+                    entry(1000, "halo.exe", 200, 350), entry(1800, "obj/first.o"),
+                    entry(1850, "obj/extra.o", 20, 325), entry(2000, "halo.exe", 200, 360),
+                    entry(2010, "obj/newer.o")])
+    (tmp_path / ".ninja_log").write_bytes(log)
+    (tmp_path / ".ninja_deps").write_bytes(b"deps")
+    root = tmp_path / "build"
+    for name, size in (("windows64/obj/ui/test.o", 10), ("windows/obj/file.obj", 20),
+                       ("windows64/obj/ui/test.d", 1), ("windows64/obj-other/x.o", 2)):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * size)
+    report = build.windows_build_stats(tmp_path)
+    assert report["retained_win64_24h"] == {
+        "object_edges_before_links_oldest_first": [2, 1],
+        "object_edges_outside_link_windows": 2, "object_edge_ms_summed": 505}
+    assert report["ninja_metadata_bytes"] == {".ninja_log": len(log), ".ninja_deps": 4}
+    assert report["scratch"]["native_objects"] == {
+        "windows": {"files": 1, "bytes": 20}, "windows64": {"files": 1, "bytes": 10}}
+    assert report["scratch"]["used_bytes"] == 33
+    assert report["scratch"]["remaining_after_reserve_bytes"] == build.SCRATCH_LIMIT - 33 - build.INCREMENTAL_RESERVE
+    with pytest.raises(ValueError, match="storage limit"):
+        build.scratch_usage(root, 32, object_totals={})
 
 
 def test_cpu_build_headroom():
