@@ -86,6 +86,11 @@ static void unit_network_add_weapon(long unit_index, long weapon_index, short sl
 	unit_get(unit_index)->unit.weapon_object_indices[slot] = weapon_index;
 	weapons[weapon_index & 0xFFFF].object.parent_object_index=unit_index;
 }
+/* (test_grenade_throws.py's) */
+static short network_objects_client_grenade_count(long unit_index, short type, short count, boolean may_have_thrown)
+{
+	return count;
+}
 struct distributed_own_inventory;
 static void distributed_client_note_own_inventory(struct distributed_own_inventory *own, long unit_index, boolean compare) {}
 #include "under_test.inc"

@@ -827,6 +827,7 @@ int main(int argc,char **argv)
   scenario.object_names.count=0;
   extraction_reset();
   CHECK(!extraction_mode_selected(),"saved Extraction setting armed stock Campaign");
+  CHECK(!extraction_map_can_bank(),"stock campaign suppressed remote grenade throws");
   scenario.object_names=authored;
   extraction_reset();
   CHECK(extraction_mode_selected(),"explicit authoring launch refused an authored operation");
@@ -834,6 +835,8 @@ int main(int argc,char **argv)
   CHECK(!extraction_mode_selected(),"normal menu launch inherited Extraction");
   extraction_select_solo(TRUE); enabled=FALSE;
   CHECK(extraction_mode_selected(),"Extraction menu requires a global setting");
+  connection=_game_connection_network_client; client=TRUE;
+  CHECK(extraction_map_can_bank(),"guest missed that a grenade could be banked");
   return 0;
  }
  char const *case_name=argv[1]; long a; short before,i;

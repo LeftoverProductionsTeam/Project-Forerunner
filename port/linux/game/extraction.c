@@ -392,6 +392,30 @@ void extraction_select_solo(boolean operation)
 	extraction_solo_launch = operation ? _extraction_solo_operation : _extraction_solo_campaign;
 }
 
+static boolean extraction_authored_hub(void)
+{
+	if (!extraction.native_mode_checked)
+	{
+		extraction.native_mode_checked = TRUE;
+		extraction.authored_extraction =
+			(scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE ||
+			 (scenario_object_name_index_from_string(global_scenario, "extraction_unsc_deploy") != NONE &&
+			  scenario_object_name_index_from_string(global_scenario, "extraction_covenant_deploy") != NONE)) &&
+			(scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE ||
+			 (scenario_object_name_index_from_string(global_scenario, "extraction_pelican_activate") != NONE &&
+			  scenario_object_name_index_from_string(global_scenario, "extraction_spirit_activate") != NONE));
+	}
+	return extraction.authored_extraction;
+}
+
+/* A guest can observe the hub but only the host owns gear. Even a single
+ * missing grenade can be a deposit. Never infer a throw from that count. */
+boolean extraction_map_can_bank(void)
+{
+	return global_scenario && (global_scenario->type == _scenario_type_solo ?
+		extraction_authored_hub() : extraction_regional_hud_active());
+}
+
 boolean extraction_mode_selected(void)
 {
 	if (!global_scenario)
@@ -411,18 +435,7 @@ boolean extraction_mode_selected(void)
 			return FALSE;
 		/* A saved setting alone cannot turn a normal campaign into an
 		 * operation. Direct launches and co-op need an authored hub. */
-		if (!extraction.native_mode_checked)
-		{
-			extraction.native_mode_checked = TRUE;
-			extraction.authored_extraction =
-				(scenario_object_name_index_from_string(global_scenario, "extraction_deploy") != NONE ||
-				 (scenario_object_name_index_from_string(global_scenario, "extraction_unsc_deploy") != NONE &&
-				  scenario_object_name_index_from_string(global_scenario, "extraction_covenant_deploy") != NONE)) &&
-				(scenario_object_name_index_from_string(global_scenario, "extraction_activate") != NONE ||
-				 (scenario_object_name_index_from_string(global_scenario, "extraction_pelican_activate") != NONE &&
-				  scenario_object_name_index_from_string(global_scenario, "extraction_spirit_activate") != NONE));
-		}
-		return extraction.authored_extraction;
+		return extraction_authored_hub();
 	}
 	return global_scenario->type == _scenario_type_multiplayer && extraction_authoritative_scene();
 }

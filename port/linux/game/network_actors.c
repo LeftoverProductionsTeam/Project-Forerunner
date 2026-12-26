@@ -65,6 +65,8 @@ enum
 	CONTROL_HELD_TICKS = 2 * TICKS_PER_SECOND,
 	/* an impulse is repeated in this many entries, in case one is lost */
 	IMPULSE_REPEAT_TICKS = 3,
+	/* Actor inventory can arrive after the control that needs it. */
+	THROW_HELD_TICKS = 6,
 	/* the number of unit_start_animation_impulse impulses (private to units.c) */
 	NUMBER_OF_UNIT_ANIMATION_IMPULSES = 14,
 	NO_IMPULSE = 0xFF,
@@ -186,6 +188,8 @@ struct host_actor
 	struct unit_control_data control;
 	/* the control flags of the last tick's entry */
 	word sent_control_flags;
+	short throw_sends;
+	boolean winding_up;
 	/* A seat transition can occur before the actor next supplies control. */
 	short seat_transition_sends;
 	/* the latest impulse, how many more entries carry it, and its number */
@@ -212,6 +216,8 @@ struct client_actor
 	long unit_index;
 	long received_time;
 	struct unit_control_data control;
+	/* Local retry start and the first host sample of its three-entry burst. */
+	long throw_time, throw_host_time;
 	/* the impulse to play, and the number of the last one played */
 	short impulse;
 	byte impulse_number;
@@ -333,6 +339,7 @@ static struct client_actor *client_actor_for(
 	}
 	csmemset(&client_actors[index], 0, sizeof(client_actors[0]));
 	client_actors[index].unit_index = unit_index;
+	client_actors[index].throw_time = client_actors[index].throw_host_time = NONE;
 	client_actors[index].impulse = NONE;
 	client_actors[index].speech_sound = NONE;
 	client_actors[index].user_animation_graph = NONE;
@@ -351,9 +358,25 @@ static boolean actor_unit_valid(
 	return !TEST_FLAG(unit->object.damage_flags, _object_dead_bit) && unit->unit.player_index == NONE;
 }
 
+/* AI grenade retries adapted from Guven and chestahh, OpenCE #978
+ * eb6a865c96 and 7dcaf5b51d (AGPL-3.0). An AI order can fail for lack of
+ * ammunition or an interrupting animation. Only unit_throw_grenade_begin
+ * succeeding puts the host's unit into wind-up. Repeat that edge, never
+ * the unconfirmed order or a held button. */
+static word actor_control_flags_for_send(struct host_actor *actor, word flags, short throw_state)
+{
+	if (throw_state == _unit_grenade_throw_wind_up && !actor->winding_up)
+		actor->throw_sends = IMPULSE_REPEAT_TICKS;
+	actor->winding_up = throw_state == _unit_grenade_throw_wind_up;
+	SET_FLAG(flags, _unit_control_throw_grenade_bit, actor->throw_sends > 0);
+	if (actor->throw_sends > 0)
+		actor->throw_sends--;
+	return flags;
+}
+
 /* host: builds the entry to send for an AI unit */
 static void actor_state_from_unit(
-	struct host_actor const *actor,
+	struct host_actor *actor,
 	struct distributed_actor_state *state)
 {
 	struct unit_datum *unit = unit_get(actor->unit_index);
@@ -381,6 +404,7 @@ static void actor_state_from_unit(
 		state->control_flags = (word)(unit->unit.control_flags & (FLAG(NUMBER_OF_UNIT_CONTROL_FLAGS) - 1));
 		state->primary_trigger = (byte)(long)floor(PIN(unit->unit.primary_trigger, 0.0f, 1.0f) * 255.0f + 0.5f);
 	}
+	state->control_flags = actor_control_flags_for_send(actor, state->control_flags, unit->unit.grenade_throw_state);
 	state->throttle[0] = (signed char)(long)floor(PIN(actor->control.throttle.i, -1.0f, 1.0f) * 127.0f + 0.5f);
 	state->throttle[1] = (signed char)(long)floor(PIN(actor->control.throttle.j, -1.0f, 1.0f) * 127.0f + 0.5f);
 	state->throttle[2] = (signed char)(long)floor(PIN(actor->control.throttle.k, -1.0f, 1.0f) * 127.0f + 0.5f);
@@ -442,6 +466,24 @@ static void actor_state_from_unit(
 	distributed_vector_pack(&unit->object.up, DISTRIBUTED_UNIT_SCALE, &state->up);
 }
 
+/* The following control can arrive in the same local tick. Keep one
+ * retry window even if a later copy of the same throw arrives out of
+ * order or after the local animation has already finished. */
+static void actor_receive_control_flags(struct client_actor *actor, word flags, long now, long host_time)
+{
+	if (actor->control_invalidated)
+		actor->throw_time = NONE;
+	actor->control_invalidated = FALSE;
+	actor->control.control_flags = flags;
+	if (TEST_FLAG(flags, _unit_control_throw_grenade_bit) &&
+		(actor->throw_host_time == NONE || (host_time > actor->throw_host_time &&
+			(unsigned long)host_time - (unsigned long)actor->throw_host_time >= IMPULSE_REPEAT_TICKS)))
+	{
+		actor->throw_time = now;
+		actor->throw_host_time = host_time;
+	}
+}
+
 /* Client: stores the entry's control and applies its state to the unit.
 Returns FALSE for an entry with invalid values. */
 static boolean actor_state_apply(
@@ -492,10 +534,9 @@ static boolean actor_state_apply(
 
 	/* the control, applied every tick until the next entry */
 	actor->received_time = now;
-	actor->control_invalidated = FALSE;
+	actor_receive_control_flags(actor, state->control_flags, now, host_time);
 	actor->control.animation_state = (char)state->animation_state;
 	actor->control.aiming_speed = (char)state->aiming_speed;
-	actor->control.control_flags = state->control_flags;
 	actor->control.weapon_index = NONE;
 	actor->control.grenade_index = NONE;
 	actor->control.zoom_level = NONE;
@@ -962,6 +1003,7 @@ void network_actors_host_tick(
 		urgent[state_count] = actor->seat_transition_sends > 0 ||
 			states[state_count].impulse != NO_IMPULSE || states[state_count].speech_sound != NONE ||
 			states[state_count].user_animation_graph != NONE ||
+			TEST_FLAG(states[state_count].control_flags, _unit_control_throw_grenade_bit) ||
 			(states[state_count].control_flags & ~actor->sent_control_flags & ONE_SHOT_CONTROL_FLAGS) != 0;
 		actor->sent_control_flags = states[state_count].control_flags;
 		state_count++;
@@ -1110,6 +1152,7 @@ void network_actors_drive(
 	for (index = 0; index < client_actor_count; index++)
 	{
 		struct client_actor *actor = &client_actors[index];
+		struct unit_control_data control;
 		boolean vehicle;
 
 		if (!actor_unit_valid(actor->unit_index) || now - actor->received_time > CONTROL_HELD_TICKS)
@@ -1154,7 +1197,15 @@ void network_actors_drive(
 			}
 			actor->driven = TRUE;
 		}
-		unit_control(actor->unit_index, &actor->control);
+		/* Do not hold a one-shot flag for the lifetime of a movement
+		 * sample. Let the native animation finish even if no clear arrives. */
+		if (actor->throw_time != NONE &&
+			(now < actor->throw_time || now - actor->throw_time >= THROW_HELD_TICKS ||
+				unit_get(actor->unit_index)->unit.grenade_throw_state != _unit_grenade_throw_idle))
+			actor->throw_time = NONE;
+		control = actor->control;
+		SET_FLAG(control.control_flags, _unit_control_throw_grenade_bit, actor->throw_time != NONE);
+		unit_control(actor->unit_index, &control);
 		if (actor->impulse != NONE && actor->impulse_number != actor->played_impulse_number)
 		{
 			real_vector2d *alignment = actor->impulse_aligned ? &actor->impulse_alignment : NULL;

@@ -1847,6 +1847,15 @@ static void network_test_log_collision_pressure(long tick, struct cluster_partit
 		partition->regional_reference_reuses, partition->regional_reference_failures);
 }
 
+/* Observe a real projectile release, independently of the inventory
+ * snapshot that may have arrived before the relayed button. */
+void network_test_grenade_released(long unit_index, short type, long projectile, boolean premature)
+{
+	if (network_test.items_interval > 0.0f)
+		platform_log("network test: grenade %ld unit %08lx type %d projectile %08lx premature %d",
+			game_time_get(), (unsigned long)unit_index, (int)type, (unsigned long)projectile, (int)premature);
+}
+
 static void network_test_log_items(
 	void)
 {
@@ -1879,6 +1888,10 @@ static void network_test_log_items(
 	{
 		struct object_datum *object = object_get(iterator.index);
 		long parent = network_test_item_holder(iterator.index);
+
+		if (object->object.type == _object_type_vehicle && TEST_FLAG(object->object.damage_flags, _object_dead_bit))
+			platform_log("network test: wreck %ld unit %08lx regions %04x %s", time, (unsigned long)iterator.index,
+				(unsigned)object->object.regions_destroyed_flags, tag_get_name(object->definition_index));
 
 		platform_log("network test: item %ld %ld %.2f %.2f %.2f %ld %d %s", time,
 			(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.index), (double)object->object.position.x,

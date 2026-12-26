@@ -157,7 +157,7 @@ def generated(fault=None):
             '\n' + structure(network, 'distributed_structure_bsp_message') +
             '\n' + '\n'.join(function(network, name) for name in
                             ('distributed_point_valid', 'distributed_bsp_world_ready', 'distributed_can_apply_bsp_snapshot',
-                             'distributed_handle_regional_positions',
+                             'distributed_handle_regional_positions', 'distributed_handle_inventory_snapshot',
                              'distributed_handle_actor_states', 'distributed_handle_bsp_world_snapshot',
                              'distributed_handle_structure_bsp', 'distributed_handle_unit_states',
                              'distributed_send_structure_bsp_ack',
@@ -194,6 +194,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', [
+    'regional-inventory-boundary',
     'host-superseded', 'regional-host-superseded', 'regional-late-join', 'independent-bsp-delivery', 'independent-object-lifetimes', 'independent-combat-history', 'independent-combat-sight', 'independent-damage-delivery', 'host-refused-neighbor', 'host-snapshot-before-load', 'regional-snapshot-reorder', 'host-snapshot-after-rollback', 'host-actor-snapshot-boundary', 'host-object-snapshot-boundary', 'campaign-scene-edit', 'regional-hit-boundary', 'reference-refused', 'mcc-reference-refused', 'load-refused',
     'verify-refused', 'split-refused', 'reverse-refused',
     'mcc-map-geometry-preflight', 'mcc-neighbor-geometry', 'mcc-neighbor-visibility', 'mcc-neighbor-truncated', 'mcc-neighbor-range',

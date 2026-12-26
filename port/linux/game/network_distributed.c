@@ -1271,6 +1271,8 @@ boolean network_distributed_mcc_session(
 	return mcc_cache_tags_loaded() && network_distributed_mcc_layout();
 }
 
+static void distributed_handle_inventory_snapshot(byte type, long host_time, void const *entries, short count);
+
 /* (an MCC message in an MCC game: chester's handlers, their checks as 43's
 record says: mcc_network.c, mcc_object_names_network.c, mcc_game_speed.c) */
 static void distributed_mcc_message(
@@ -1288,7 +1290,7 @@ static void distributed_mcc_message(
 	{
 	case _distributed_message_mcc_grenades:
 		if (header->count <= 64 && body >= header->count * mcc_network_inventory_entry_size())
-			mcc_network_handle_inventories(entries, header->count);
+			distributed_handle_inventory_snapshot(header->type, header->game_time, entries, header->count);
 		break;
 	case _distributed_message_mcc_campaign:
 		if (header->count == 1 && body >= mcc_network_campaign_entry_size())
@@ -4685,6 +4687,18 @@ static void distributed_handle_actor_states(long host_time, void const *entries,
 {
 	if (distributed_can_apply_bsp_snapshot(host_time))
 		network_actors_handle_states(host_time, entries, count);
+}
+
+/* Both the standard and MCC grenade counts can start a missed throw. They
+ * must refer to the current visit when a client streams its own region. */
+static void distributed_handle_inventory_snapshot(byte type, long host_time, void const *entries, short count)
+{
+	if (network_regional_independent_bsp_ready() && !distributed_can_apply_bsp_snapshot(host_time))
+		return;
+	if (type == _distributed_message_inventories)
+		network_objects_handle_inventories(entries, count);
+	else if (type == _distributed_message_mcc_grenades)
+		mcc_network_handle_inventories(entries, count);
 }
 
 /* These periodic snapshots change collision-linked objects. Reliable object
@@ -9116,11 +9130,8 @@ static void distributed_handle_message(
 		break;
 	}
 	case _distributed_message_inventories:
-		if (!network_regional_independent_bsp_ready() || distributed_can_apply_bsp_snapshot(header.game_time))
-			network_objects_handle_inventories(entries, header.count);
-		break;
 	case _distributed_message_mcc_grenades:
-		mcc_network_handle_inventories(entries, header.count);
+		distributed_handle_inventory_snapshot(header.type, header.game_time, entries, header.count);
 		break;
 	case _distributed_message_mcc_campaign:
 		mcc_network_handle_campaign(entries, header.count);

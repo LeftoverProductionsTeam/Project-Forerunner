@@ -160,6 +160,7 @@ symbols in this file:
 boolean network_damage_deals(struct damage_data const *damage, long object_index, short node_index,
 	short region_index, short material_index, real_vector3d const *object_normal, boolean authorized);
 boolean network_damage_replaying_kill(void);
+boolean tag_index_is_group(long tag_index, long group_tag);
 void network_damage_player_effect(long player_index, struct damage_data const *damage, real total_damage);
 void network_damage_aftermath(long object_index, struct damage_data const *damage, unsigned long being_damaged_flags,
 	real shield_damage, real body_damage, real body_damage_multiplier, short body_part, short node_index,
@@ -2998,6 +2999,38 @@ void damage_replay_kill(
 	distributed_damage_authorized = TRUE;
 	object_cause_damage(damage, object_index, node_index, region_index, material_index, NULL);
 	distributed_damage_authorized = FALSE;
+}
+
+/* port: OpenCE #976, Guven 7c953560f1 and chestahh ad56557485 (AGPL-3.0).
+ * An instant kill marks the client's vehicle dead before object_damage_body
+ * can destroy the regions that die with it. Use the same tag access and
+ * native effects, which already skip previously destroyed regions. */
+void damage_replay_dying_regions(
+	long object_index)
+{
+	struct object_datum *object = object_get(object_index);
+	long collision_model_index = object_definition_get(object->definition_index)->object.collision_model.index;
+	struct damage_resistance const *damage_resistance;
+	short region_index;
+
+	if (collision_model_index == NONE || !TEST_FLAG(object->object.damage_flags, _object_dead_bit) ||
+		!tag_index_is_group(collision_model_index, 'coll'))
+		return;
+	damage_resistance = &collision_model_definition_get(collision_model_index)->resistance;
+	if (!damage_resistance->regions.address)
+		return;
+	for (region_index = 0;
+		region_index < MIN(damage_resistance->regions.count, MAXIMUM_REGIONS_PER_OBJECT);
+		region_index++)
+	{
+		struct damage_region const *region = TAG_BLOCK_GET_ELEMENT(
+			&damage_resistance->regions,
+			region_index,
+			struct damage_region);
+
+		if (TEST_FLAG(region->flags, _object_region_dies_when_object_dies_bit))
+			object_destroy_region(object_index, region_index);
+	}
 }
 
 /* ... damage to scenery or a device, dealt as the host dealt it: the copy

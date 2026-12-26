@@ -1,4 +1,5 @@
 // bnunu, OpenCE b05758da89 (AGPL-3.0)
+// Grenade coverage adapted from Guven and chestahh, OpenCE #978 (AGPL-3.0).
 /* A network game's client drives the host's units that no player has with
 the control the host sent (network_actors.c, network_actors_drive): a
 vehicle a recording drives as well as an actor's biped, so what the vehicle
@@ -8,7 +9,10 @@ biped. */
 #include "harness.h"
 
 typedef struct { real i, j; } real_vector2d;
+#define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 struct unit_control_data { real_vector3d throttle; unsigned short control_flags; };
+enum { _unit_grenade_throw_idle, _unit_grenade_throw_wind_up, _unit_grenade_throw_in_hand, _unit_grenade_throw_ending };
+enum { _unit_control_throw_grenade_bit = 13 };
 enum { _object_type_biped, _object_type_vehicle };
 enum { _object_dead_bit };
 enum { _object_outside_of_map_bit = 3 };
@@ -27,12 +31,15 @@ struct fake_unit
 		boolean actively_controlled;
 		boolean possessed;
 		int controls;
+		int throws;
+		short grenade_throw_state;
 		real throttle;
 	} unit;
 };
 #define unit_datum fake_unit
 static struct fake_unit units[4];
 static long now;
+static boolean has_grenade;
 
 static void *object_try_and_get_and_verify_type(long index, unsigned long mask)
 {
@@ -52,6 +59,13 @@ static void unit_control(long index, struct unit_control_data const *control)
 {
 	units[index].unit.controls++;
 	units[index].unit.throttle = control->throttle.i;
+	/* The native animation can only start with a grenade in inventory. */
+	if (TEST_FLAG(control->control_flags, _unit_control_throw_grenade_bit) && has_grenade &&
+		units[index].unit.grenade_throw_state == _unit_grenade_throw_idle)
+	{
+		units[index].unit.grenade_throw_state = _unit_grenade_throw_wind_up;
+		units[index].unit.throws++;
+	}
 }
 static void unit_melee_attack_begin(long unit, boolean player, real_vector2d *alignment) {}
 static void unit_leap_begin(long unit, real_vector2d *alignment) {}
@@ -85,6 +99,7 @@ static void reset(void)
 	units[VEHICLE].unit.driver_object_index = DRIVER;
 	units[BIPED].unit.driver_object_index = units[DRIVER].unit.driver_object_index = NONE;
 	client_actor_count = 0;
+	has_grenade = FALSE;
 	now = 1000;
 }
 
@@ -104,6 +119,7 @@ static struct client_actor *received(long unit_index, real throttle)
 	actor->unit_index = unit_index;
 	actor->received_time = now;
 	actor->control.throttle.i = throttle;
+	actor->throw_time = actor->throw_host_time = NONE;
 	actor->impulse = NONE;
 	actor->speech_sound = NONE;
 	actor->user_animation_graph = NONE;
@@ -248,6 +264,105 @@ int main(int argc, char **argv)
 		CHECK(units[VEHICLE].unit.actively_controlled && units[VEHICLE].unit.possessed &&
 			units[VEHICLE].object.kept_active && units[VEHICLE].unit.controls == 2,
 			"a vehicle back in the map was not taken again");
+		return 0;
+	}
+	CASE("throw-host")
+	{
+		struct host_actor *actor;
+		word button = FLAG(_unit_control_throw_grenade_bit);
+		int tick;
+		reset();
+		actor = host_actor_for(BIPED);
+		CHECK(actor_control_flags_for_send(actor, button | 1, _unit_grenade_throw_idle) == 1,
+			"a refused throw reached the client");
+		for (tick = 0; tick < 7; ++tick)
+		{
+			word flags = actor_control_flags_for_send(actor, 1, _unit_grenade_throw_wind_up);
+			CHECK(flags == (tick < 3 ? button | 1 : 1), "unexpected throw flags at tick %d", tick);
+		}
+		CHECK(!actor_control_flags_for_send(actor, 0, _unit_grenade_throw_ending), "repeated during release");
+		CHECK(actor_control_flags_for_send(actor, 0, _unit_grenade_throw_wind_up) == button, "lost a new throw");
+		return 0;
+	}
+	CASE("throw")
+	{
+		/* Lose the first two packets. The third and its clear arrive in the
+		 * same tick, followed by the inventory two ticks later. */
+		struct client_actor *actor;
+		word button = FLAG(_unit_control_throw_grenade_bit);
+		int tick;
+		reset();
+		actor = client_actor_for(BIPED);
+		actor->received_time = now;
+		actor_receive_control_flags(actor, button, now, 102);
+		actor_receive_control_flags(actor, 1, now, 103);
+		for (tick = 0; tick < 30; tick++, now++)
+		{
+			has_grenade = tick >= 2;
+			if (tick == 20)
+				units[BIPED].unit.grenade_throw_state = _unit_grenade_throw_idle;
+			if (tick == 21)
+				actor_receive_control_flags(actor, button, now, 101);
+			network_actors_drive();
+			if (tick == 2)
+			{
+				CHECK(units[BIPED].unit.throws == 1, "throw missed after the inventory arrived");
+				CHECK(actor->control.control_flags == 1, "the host's control changed");
+			}
+		}
+		CHECK(units[BIPED].unit.throws == 1, "thrown %d times", units[BIPED].unit.throws);
+		actor_receive_control_flags(actor, button, now, 130);
+		network_actors_drive();
+		CHECK(units[BIPED].unit.throws == 2, "next throw suppressed");
+		return 0;
+	}
+	CASE("throw-late")
+	{
+		struct client_actor *actor;
+		word button = FLAG(_unit_control_throw_grenade_bit);
+		reset();
+		actor = received(BIPED, 0.5f);
+		actor_receive_control_flags(actor, button, now, 100);
+		network_actors_drive();
+		now += THROW_HELD_TICKS;
+		/* A repeated entry cannot refresh an expired retry window. */
+		actor_receive_control_flags(actor, button, now, 102);
+		has_grenade = TRUE;
+		network_actors_drive();
+		now++;
+		network_actors_drive();
+		CHECK(!units[BIPED].unit.throws, "a throw after the retry window");
+		return 0;
+	}
+	CASE("throw-busy")
+	{
+		struct client_actor *actor;
+		reset();
+		actor = received(BIPED, 0.5f);
+		actor_receive_control_flags(actor, FLAG(_unit_control_throw_grenade_bit), now, 100);
+		has_grenade = TRUE;
+		units[BIPED].unit.grenade_throw_state = _unit_grenade_throw_ending;
+		network_actors_drive();
+		units[BIPED].unit.grenade_throw_state = _unit_grenade_throw_idle;
+		now++;
+		network_actors_drive();
+		CHECK(!units[BIPED].unit.throws, "replayed a throw already ending");
+		return 0;
+	}
+	CASE("throw-handoff")
+	{
+		struct client_actor *actor;
+		reset();
+		actor = received(BIPED, 0.5f);
+		actor_receive_control_flags(actor, FLAG(_unit_control_throw_grenade_bit), now, 100);
+		network_actors_drive();
+		network_actors_client_bsp_changed();
+		now++;
+		has_grenade = TRUE;
+		actor_receive_control_flags(actor, 0, now, 103);
+		network_actors_drive();
+		CHECK(!units[BIPED].unit.throws && units[BIPED].unit.controls == 2,
+			"old throw survived the BSP handoff or actor stayed inactive");
 		return 0;
 	}
 	fprintf(stderr, "no case %s\n", case_name);

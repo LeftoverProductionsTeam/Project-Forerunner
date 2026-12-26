@@ -494,9 +494,11 @@ static int objects_client_synchronized=1,objects_client_ready_time=77,objects_cl
 static int objects_client_failed_time=66,objects_client_retry_ticks=99,objects_client_ask_again=1;
 static int objects_client_local_allocation=1,objects_client_creating_index=-1,objects_client_creating,objects_client_deleting;
 static int objects_client_new_object_count=3,objects_client_retried_inventory_count=3,objects_client_check_all;
+static struct {int after_simulation;} objects_client_retried_inventories[3]={{1},{0},{1}};
 static int objects_client_local_free_index=8,objects_client_object_count=3;
 #define LOCAL_OBJECTS_FIRST_INDEX 8
 static struct {long unit_index;} objects_client_own_inventories[2];
+static struct {long unit_index;} objects_client_unit_grenades[3]={{10},{11},{12}};
 static struct {long definition_index;} objects_client_picked_up_weapons[2];
 static struct {long time,vehicle_index;} objects_client_own_vehicles[2][4];
 static int mcc_resets;
@@ -509,6 +511,7 @@ int main(void){
  memset(objects_client_dead,1,sizeof(objects_client_dead));
  memset(objects_client_unsteered_path,1,sizeof(objects_client_unsteered_path));
  network_objects_reverted();
+ for(i=0;i<3;i++)assert(objects_client_unit_grenades[i].unit_index==NONE);
  assert(mcc_resets==1 && objects_host_told_count==3 && objects_client_local_allocation);
  assert(objects_host_machines[0].time==99 && objects_host_machines[1].time==88);
  assert(objects_host_regional[0].count==2 && objects_host_regional[0].structure_bsp_index==4 && objects_host_regional[0].refresh);

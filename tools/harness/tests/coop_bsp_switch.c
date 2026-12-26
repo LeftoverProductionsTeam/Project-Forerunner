@@ -680,6 +680,9 @@ static struct {long object_index,tick;} client_body_motion[MAXIMUM_TRACKED_OBJEC
 #define MAXIMUM_LOCAL_PLAYERS 2
 #define OWN_VEHICLE_POSITION_TICKS 3
 static struct {long object_index,time,interval;} objects_client_unsteered_path[MAXIMUM_TRACKED_OBJECTS];
+static struct {long unit_index;} objects_client_unit_grenades[MAXIMUM_TRACKED_OBJECTS];
+static struct {boolean after_simulation; int id;} objects_client_retried_inventories[3];
+static short objects_client_retried_inventory_count;
 static struct {long time,vehicle_index;} objects_client_own_vehicles[MAXIMUM_LOCAL_PLAYERS][OWN_VEHICLE_POSITION_TICKS];
 static short host_player_structure_bsps[2]={NONE,NONE};
 static struct {boolean scene_refresh,refresh;} host_resend;
@@ -864,8 +867,21 @@ enum {
     _distributed_message_object_states,
     _distributed_message_coop_object_transforms,
     _distributed_message_coop_device_states,
-    _distributed_message_damage_animations
+    _distributed_message_damage_animations,
+    _distributed_message_inventories,
+    _distributed_message_mcc_grenades
 };
+static int inventory_entries, mcc_grenade_entries;
+static void network_objects_handle_inventories(void const *entries,short count)
+{
+    CHECK(entries&&count==1,"invalid stock inventory");
+    inventory_entries+=count;
+}
+static void mcc_network_handle_inventories(void const *entries,short count)
+{
+    CHECK(entries&&count==1,"invalid MCC grenade count");
+    mcc_grenade_entries+=count;
+}
 static unsigned received_scene_types;
 static void network_objects_handle_damage_animations(void const *entries,short count)
 {
@@ -3605,6 +3621,40 @@ int main(int argc,char **argv)
         host_send_object_transforms();
         host_send_object_transforms();
         CHECK(edit_sends==3,"replacement inherited edit");
+        return 0;
+    }
+    if(!strcmp(name,"regional-inventory-boundary"))
+    {
+        struct distributed_structure_bsp message={destination,DISTRIBUTED_INDEPENDENT_BSP_HANDOFF};
+        byte entry=0;
+        connection=_game_connection_network_client;
+        regional_match=regional_room_ready=regional_host_agreed=independent_bsp_room=TRUE;
+        objects_client_unit_grenades[2].unit_index=units[2];
+        objects_client_retried_inventory_count=3;
+        objects_client_retried_inventories[0].after_simulation=TRUE;
+        objects_client_retried_inventories[1].after_simulation=TRUE;
+        objects_client_retried_inventories[2].id=42;
+        distributed_handle_structure_bsp(90,&message);
+        CHECK(objects_client_unit_grenades[2].unit_index==NONE,"old grenade baseline survived the handoff");
+        CHECK(objects_client_retried_inventory_count==1&&objects_client_retried_inventories[0].id==42,
+              "kept an old ammo correction or lost a pending weapon assignment");
+        distributed_handle_inventory_snapshot(_distributed_message_inventories,90,&entry,1);
+        distributed_handle_inventory_snapshot(_distributed_message_mcc_grenades,90,&entry,1);
+        CHECK(!inventory_entries&&!mcc_grenade_entries,"inventory arrived before destination loaded");
+        main_switch_to_structure_bsp_private();
+        distributed_handle_inventory_snapshot(_distributed_message_inventories,89,&entry,1);
+        distributed_handle_inventory_snapshot(_distributed_message_mcc_grenades,89,&entry,1);
+        CHECK(!inventory_entries&&!mcc_grenade_entries,"late inventory repopulated the old baseline");
+        distributed_handle_inventory_snapshot(_distributed_message_inventories,90,&entry,1);
+        distributed_handle_inventory_snapshot(_distributed_message_mcc_grenades,90,&entry,1);
+        CHECK(inventory_entries==1&&mcc_grenade_entries==1,"new inventory did not resume");
+        objects_client_unit_grenades[2].unit_index=units[2];
+        distributed_handle_structure_bsp(91,&message);
+        CHECK(objects_client_unit_grenades[2].unit_index==units[2],"duplicate BSP announcement reset counts");
+        independent_bsp_room=FALSE;
+        distributed_handle_inventory_snapshot(_distributed_message_inventories,89,&entry,1);
+        distributed_handle_inventory_snapshot(_distributed_message_mcc_grenades,89,&entry,1);
+        CHECK(inventory_entries==2&&mcc_grenade_entries==2,"ordinary non-regional inventories changed");
         return 0;
     }
     if(!strcmp(name,"host-object-snapshot-boundary"))

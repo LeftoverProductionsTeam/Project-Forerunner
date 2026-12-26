@@ -123,6 +123,8 @@ static struct distributed_death distributed_deaths[2];
 static short distributed_seat_disagreements[2];
 static real distributed_own_round_trip;
 static long objects_client_has[MAXIMUM_TRACKED_OBJECTS],objects_client_creating_index=NONE;
+static struct { long unit_index; } objects_client_unit_grenades[MAXIMUM_TRACKED_OBJECTS];
+static void distributed_client_forget_retried_inventory(long unit_index);
 static boolean objects_client_checkpoint_pending[MAXIMUM_TRACKED_OBJECTS];
 static int objects_client_deleting,objects_client_creating;
 static int objects_client_failed_time=NONE,objects_client_ready_time=NONE;
@@ -167,6 +169,7 @@ static void distributed_reset_checkpoint_state(boolean reset_received_times) {
     CHECK(!reset_received_times,"completion preserves ordered snapshot receive history");checkpoint_prediction_resets++;
 }
 static void distributed_send_fire_origins(void) { }
+static short network_objects_client_grenade_count(long unit_index,short type,short count,boolean may_have_thrown) {return count;}
 static struct object_datum *object_get(long index);
 static struct object_datum *object_try_and_get(long index);
 static void object_delete_recursive(long index,boolean siblings);

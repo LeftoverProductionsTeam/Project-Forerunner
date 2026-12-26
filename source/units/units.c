@@ -998,6 +998,9 @@ boolean network_objects_creating_host_object(void);
 boolean network_objects_client_has(long object_index);
 /* port/linux/game/network_damage.c's */
 void network_damage_note_grenade(long unit_index, short grenade_type);
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+void network_test_grenade_released(long unit_index, short type, long projectile, boolean premature);
+#endif
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
 static void unit_drop_grenades(
@@ -4848,6 +4851,9 @@ boolean unit_throw_grenade_begin(
 					unit->unit.grenade_throw_state =
 						_unit_grenade_throw_wind_up;
 					unit->unit.grenade_throw_ticks = 0;
+					/* port: a client tells the throws it has seen from those
+					it missed (network_objects.c) */
+					network_objects_note_grenade_throw(unit_index, unit->unit.current_grenade_index);
 
 					animation_graph = animation_graph_definition_get(
 						unit_definition->object.animation_graph.index);
@@ -12563,6 +12569,10 @@ static void unit_throw_grenade_release(
 				{
 					object_delete(grenade_index);
 				}
+#ifndef HALO_CONSOLE_NO_NETWORK_TEST
+				else
+					network_test_grenade_released(unit_index, unit->unit.current_grenade_index, grenade_index, premature);
+#endif
 			}
 		}
 		else
