@@ -62,7 +62,7 @@ def test_native_discovery_without_game_data(runtime):
             "invader_engine": "gbx-custom", "default": True,
         }
         feature = "maps.mcc13_tag_space_64m.v1"
-        assert {feature, "maps.mcc13_sky_slots_16.v1"} <= set(reply["native_features"])
+        assert {feature, "maps.mcc13_sky_slots_16.v1", "maps.mcc13_shared_sound_permutations.v1"} <= set(reply["native_features"])
         assert "playtest.regional_positions.v1" in reply["native_features"]
         assert targets[13] == {
             "cache_version": 13, "tag_space_bytes": 64 * 1024 * 1024, "max_netgame_flags": 4096,
@@ -387,6 +387,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert requirements["extraction.supply.v1"]["scope"] == "regional_extraction"
     assert requirements["extraction.passenger_fares.v1"]["scope"] == "regional_extraction"
     assert catalog["extractionPassengerFares"]["requires"] == "extraction.passenger_fares.v1"
+    sound = catalog["mcc_shared_sounds"]
+    assert sound["requires"] == "maps.mcc13_shared_sound_permutations.v1"
+    assert sound["requires"] in indexed("map_requirements")
+    assert "MCC13" in sound["source"] and "sounds.map" in sound["validation"]
+    assert "runtime log" in sound["readback"]
     assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
     coop = catalog["campaign_coop"]
     assert "not mode sidecar overrides" in coop["scope"]

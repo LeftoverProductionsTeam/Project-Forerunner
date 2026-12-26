@@ -278,7 +278,6 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                 struct mcc_pcm pcm;
                 uint32_t source_size;
                 int ok,external,direct;
-                char resource_name[288],group_name[288];
                 mcc_loading_pulse();
                 failed_permutation=permutation_index;stage="permutation header";
                 failed_codec=permutation ? permutation->compression : NONE;
@@ -308,10 +307,13 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                 }
                 stage="sample read";
                 if (external) {
+                    struct mcc_resource_reference ref={0};
                     stage="external samples (selected MCC sounds.map data does not match)";
-                    snprintf(resource_name,sizeof(resource_name),"%s__%lu__%lu",tag_name,range_index,permutation_index);
-                    snprintf(group_name,sizeof(group_name),"%s__permutations",tag_name);
-                    ok=mcc_resources_read(runtime,2,resource_name,permutation->samples.file_offset,permutation->samples.size,data,group_name);
+                    ref.tag_name=tag_name;ref.type=2;ref.first=range_index;ref.second=permutation_index;
+                    ref.offset=permutation->samples.file_offset;ref.bytes=source_size;
+                    ref.sound=(uint8_t const *)sound;ref.range=(uint8_t const *)range;
+                    ref.permutation=(uint8_t const *)permutation;
+                    ok=mcc_resources_read_sound(runtime,&ref,data);
                 } else ok=mcc_runtime_read(runtime,permutation->samples.file_offset,permutation->samples.size,data);
                 if (!ok) {
                     if (!direct) free(data);

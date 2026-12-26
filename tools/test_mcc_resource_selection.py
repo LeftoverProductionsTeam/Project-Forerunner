@@ -91,6 +91,67 @@ def test_local_resources(resource_tool, tmp_path, case):
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize('case', [
+    'valid', 'legacy', 'companion', 'duplicate_tag', 'duplicate_group', 'range_count', 'permutation_count', 'range_name',
+    'permutation_name', 'rate', 'encoding', 'format', 'codec', 'next', 'size', 'internal',
+    'table_truncated', 'table_overflow', 'sample_overrun', 'sample_before_group',
+])
+def test_grouped_sound_permutations(resource_tool, tmp_path, case):
+    """A shared bank can move named slices, even when a stale offset still fits."""
+    package = tmp_path / 'mcc_maps/p'
+    bank = tmp_path / 'mcc_maps/_shared/multiplayer'
+    package.mkdir(parents=True)
+    bank.mkdir(parents=True)
+    pitch, first = 0xA4, 0xA4 + 2 * 0x48
+    tag = bytearray(first + 3 * 0x7C)
+    struct.pack_into('<H', tag, 6, 1)
+    struct.pack_into('<HH', tag, 0x6C, 0, 1)
+    struct.pack_into('<II', tag, 0x98, 2, 0x2D58038)  # stale runtime pointer
+    struct.pack_into('<32s', tag, pitch, b'default')
+    struct.pack_into('<II', tag, pitch + 0x3C, 2, 0x2D58100)  # also a builder pointer
+    struct.pack_into('<32s', tag, pitch + 0x48, b'high')
+    struct.pack_into('<II', tag, pitch + 0x48 + 0x3C, 1, 0x2D581F8)
+    for i in range(3):
+        perm = first + i * 0x7C
+        struct.pack_into('<32s', tag, perm, (b'first', b'second', b'third')[i])
+        struct.pack_into('<Hh', tag, perm + 0x28, 1, -1)
+        struct.pack_into('<III', tag, perm + 0x40, 4, 1, 16 + 4 * i)
+    source = bytearray(tag)
+    # For invalid banks keep all original offsets in bounds. Blindly retrying
+    # offset-based reads would then play the wrong sound instead of failing.
+    if case in ('legacy', 'companion'):
+        # A local bank still follows its own offsets, even if its named
+        # definition is unusable for remapping MCC's shared layout.
+        bank = package.parent if case == 'legacy' else package
+        tag[6] ^= 1
+    else:
+        struct.pack_into('<I', source, first + 0x48, 20)
+        struct.pack_into('<I', source, first + 0x7C + 0x48, 0xD00000 if case == 'valid' else 16)
+    (package / 'a.map').write_bytes(source.ljust(2048, b'\0'))
+    faults = {'range_count': 0x98, 'permutation_count': pitch + 0x3C,
+              'range_name': pitch, 'permutation_name': first, 'rate': 6,
+              'encoding': 0x6C, 'format': 0x6E, 'codec': first + 0x28, 'next': first + 0x2A,
+              'size': first + 0x40, 'internal': first + 0x44}
+    if case in faults:
+        tag[faults[case]] ^= 1
+    if case == 'table_truncated':
+        tag.pop()
+    if case == 'table_overflow':
+        struct.pack_into('<I', tag, pitch + 0x3C, 0xFFFFFFFC)
+    if case in ('sample_overrun', 'sample_before_group'):
+        struct.pack_into('<I', tag, first + 0x48, 25 if case == 'sample_overrun' else 15)
+    group = b'sound\\test__permutations\0'
+    names = group + b'sound\\test\0'
+    entries = [(0, 12, 16), (len(group), len(tag), 28)]
+    if case.startswith('duplicate_'):
+        entries.append(entries[1 if case == 'duplicate_tag' else 0])
+    end = 28 + len(tag)
+    (bank / 'sounds.map').write_bytes(
+        struct.pack('<4I', 2, end, end + len(names), len(entries)) +
+        b'one!two!tri!' + tag + names + b''.join(struct.pack('<3I', *entry) for entry in entries))
+    subprocess.run([str(resource_tool), 'group-' + case], cwd=tmp_path, check=True)
+
+
 def test_indexed_resource_names(resource_tool, tmp_path):
     names = b'z\0duplicate\0a\0'
     entries = [(2, 4, 28), (0, 4, 16), (12, 4, 20), (2, 4, 24)]

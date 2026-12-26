@@ -47,7 +47,9 @@ struct mcc_resource_file {
     struct mcc_resource_item *items;
     struct mcc_resource_name *by_name;
     uint32_t count,data_bytes;
-    int package_owned;
+    int package_owned,shared_sound_bank;
+    struct mcc_resource_item const *sound_definition;
+    unsigned char *sound_data;
     char path[128];
 };
 /* port: each type's file, and (a Workshop item's "InheritSharedFiles":
@@ -63,6 +65,7 @@ static uint32_t mcc_resource_word(unsigned char const *p)
 static void mcc_resource_close(struct mcc_resource_file *file)
 {
     if (file->stream) fclose(file->stream);
+    free(file->sound_data);
     free(file->by_name);free(file->names);free(file->items);memset(file,0,sizeof(*file));
 }
 
@@ -160,6 +163,11 @@ static int mcc_resource_open(struct mcc_resource_file *file,unsigned type,char c
         }
         qsort(file->by_name,count,sizeof(*file->by_name),mcc_resource_compare_name);
     }
+    if (type==2) {
+        char shared[128];
+        for (i=1;i<MCC_PACKAGE_BASE_SETS;i++)
+            if (mcc_package_base_resource_path(type,i,shared) && !strcmp(shared,path)) file->shared_sound_bank=1;
+    }
     strcpy(file->path,path);
     return 1;
 failed:
@@ -252,17 +260,112 @@ int mcc_resources_read(struct mcc_runtime *runtime,unsigned type,char const *nam
     return 0;
 }
 
+/* Stock MCC PC multiplayer maps can reference a larger build of the shared
+ * sounds bank. In the installed CE layout a tag has both an unsuffixed
+ * definition and a __permutations payload. The old offset may even point
+ * INSIDE the right group at a different sample. Use the CE bank layout from
+ * ce_resources.c (Milenko, 338f629133), without changing tags or identity.
+ * Keep only the current definition while visiting its permutations. */
+static int mcc_shared_sample(struct mcc_resource_file *file,
+    struct mcc_resource_reference const *ref,struct mcc_resource_item const *definition,
+    struct mcc_resource_item const *group,uint32_t *offset)
+{
+    unsigned char const *sound,*range,*permutation;
+    uint32_t ranges,count,at,position;
+    if (!ref->sound || !ref->range || !ref->permutation || ref->offset<16 ||
+        !ref->bytes || ref->bytes>UINT32_MAX-ref->offset ||
+        definition->size<0xA4 || definition->size>MCC_RESOURCE_METADATA_LIMIT) return 0;
+    if (file->sound_definition!=definition) {
+        uint32_t i,cursor;
+        unsigned char *data=malloc(definition->size);
+        if (!data) return 0;
+        if (fseek(file->stream,(long)definition->offset,SEEK_SET) ||
+            fread(data,1,definition->size,file->stream)!=definition->size) {free(data);return 0;}
+        /* As in ce_relocate_sound, discard builder pointers. Reconstruct
+         * each permutation block once in this private scratch copy. */
+        ranges=mcc_resource_word(data+0x98);
+        if (ranges>(definition->size-0xA4)/0x48) {free(data);return 0;}
+        cursor=0xA4+ranges*0x48;
+        for (i=0;i<ranges;i++) {
+            unsigned char *block=data+0xA4+i*0x48;
+            count=mcc_resource_word(block+0x3C);
+            if (count>(definition->size-cursor)/0x7C) {free(data);return 0;}
+            memcpy(block+0x40,&cursor,sizeof(cursor));
+            cursor+=count*0x7C;
+        }
+        free(file->sound_data);file->sound_data=data;file->sound_definition=definition;
+    }
+    sound=file->sound_data;
+    ranges=mcc_resource_word(sound+0x98);
+    if (ref->first>=ranges || ranges!=mcc_resource_word(ref->sound+0x98) ||
+        memcmp(sound+6,ref->sound+6,2) || memcmp(sound+0x6C,ref->sound+0x6C,4)) return 0;
+    range=sound+0xA4+ref->first*0x48;
+    count=mcc_resource_word(range+0x3C);
+    if (ref->second>=count || count!=mcc_resource_word(ref->range+0x3C) ||
+        memcmp(range,ref->range,32)) return 0;
+    memcpy(&at,range+0x40,sizeof(at));
+    permutation=sound+at+ref->second*0x7C;
+    position=mcc_resource_word(permutation+0x48);
+    if (memcmp(permutation,ref->permutation,32) || memcmp(permutation+0x28,ref->permutation+0x28,4) ||
+        !(mcc_resource_word(permutation+0x44)&1) || mcc_resource_word(permutation+0x40)!=ref->bytes ||
+        position<group->offset || position-group->offset>group->size ||
+        ref->bytes>group->size-(position-group->offset)) return 0;
+    *offset=position;
+    return 1;
+}
+
+/* Resolve both at admission and during audio preparation, only in a selected,
+ * fingerprinted shared bank. Package companions retain their original rules. */
+static int mcc_sound_offset(struct mcc_resource_file *file,struct mcc_resource_reference const *ref,
+    char const *name,char const *group_name,uint32_t *offset)
+{
+    struct mcc_resource_item const *member,*group,*definition;
+    *offset=ref->offset;
+    if (!file->shared_sound_bank) return 1;
+    if (!mcc_resource_unique(file,name,&member)) return 0;
+    if (member) return 1;
+    if (!mcc_resource_unique(file,group_name,&group)) return 0;
+    if (!group) return 1;
+    if (!mcc_resource_unique(file,ref->tag_name,&definition)) return 0;
+    if (!definition || mcc_shared_sample(file,ref,definition,group,offset)) return 1;
+    error(_error_silent,"mcc resources: %s rejected grouped sound '%s', range %lu, permutation %lu (%lu bytes)",
+        file->path,ref->tag_name,(unsigned long)ref->first,(unsigned long)ref->second,(unsigned long)ref->bytes);
+    return 0;
+}
+
+static int mcc_sound_names(struct mcc_resource_reference const *ref,char name[288],char group[288])
+{
+    if (!ref || ref->type!=2 || !ref->tag_name || strlen(ref->tag_name)>255) return 0;
+    snprintf(name,288,"%s__%lu__%lu",ref->tag_name,(unsigned long)ref->first,(unsigned long)ref->second);
+    snprintf(group,288,"%s__permutations",ref->tag_name);
+    return 1;
+}
+
+int mcc_resources_read_sound(struct mcc_runtime *runtime,struct mcc_resource_reference const *ref,void *out)
+{
+    char name[288],group[288];
+    uint32_t offset;
+    struct mcc_resource_file *file;
+    if (!out || !mcc_sound_names(ref,name,group)) return 0;
+    file=mcc_resource_get(runtime,2);
+    return file && mcc_sound_offset(file,ref,name,group,&offset) &&
+        mcc_resources_read(runtime,2,name,offset,ref->bytes,out,group);
+}
+
 struct mcc_resource_probe {struct mcc_resource_file *file;unsigned type;struct mcc_resource_file *shared;};
 static int mcc_resource_check(void *context,struct mcc_resource_reference const *ref)
 {
     struct mcc_resource_probe *probe=context;
     char name[288],group[288];
+    uint32_t offset=ref->offset;
     if (ref->type!=probe->type) return 1;
-    if (strlen(ref->tag_name)>255) return 0;
-    if (ref->type==1) snprintf(name,sizeof(name),"%s_%lu",ref->tag_name,(unsigned long)ref->first);
-    else snprintf(name,sizeof(name),"%s__%lu__%lu",ref->tag_name,(unsigned long)ref->first,(unsigned long)ref->second);
-    snprintf(group,sizeof(group),"%s%s",ref->tag_name,ref->type==1 ? "__pixels" : "__permutations");
-    return mcc_resource_read(probe->file,name,ref->offset,ref->bytes,NULL,group) ||
+    if (ref->type==1) {
+        if (strlen(ref->tag_name)>255) return 0;
+        snprintf(name,sizeof(name),"%s_%lu",ref->tag_name,(unsigned long)ref->first);
+        snprintf(group,sizeof(group),"%s__pixels",ref->tag_name);
+    } else if (!mcc_sound_names(ref,name,group) ||
+        !mcc_sound_offset(probe->file,ref,name,group,&offset)) return 0;
+    return mcc_resource_read(probe->file,name,offset,ref->bytes,NULL,group) ||
         (probe->shared && ((probe->shared[0].stream && mcc_resource_read_from(&probe->shared[0],name,ref->offset,ref->bytes,NULL,group,1)) ||
          (probe->shared[1].stream && mcc_resource_read_from(&probe->shared[1],name,ref->offset,ref->bytes,NULL,group,1))));
 }
@@ -310,6 +413,13 @@ int mcc_resources_select_paths(struct mcc_runtime *runtime,void *raw,char const 
                 static char const *const folders[]={"maps_mcc","mcc_maps"};
                 struct mcc_resource_file *shared=resources->shared[type-1];
                 int folder;
+                /* A pinned shared bank cannot complete itself via the unchecked
+                 * supplemental offset path after failing metadata validation. */
+                if (selected->shared_sound_bank) {
+                    snprintf(runtime->failure,sizeof(runtime->failure),
+                        "Shared sounds.map does not match this level. Install its matching sound bank.");
+                    return 0;
+                }
                 for (set=0;set<2;set++) for (folder=0;folder<2 && !shared[set].stream;folder++) {
                     char path[128];
                     snprintf(path,sizeof(path),"%s/_shared/%s/%s.map",folders[folder],set ? "multiplayer" : "singleplayer",

@@ -11,6 +11,7 @@
 #define MCC_CACHE_VERSION 13u
 #define MCC_CACHE_TAG_CAPACITY 0x04000000u
 #define MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE "maps.mcc13_tag_space_64m.v1"
+#define MCC_CACHE_SHARED_SOUND_FEATURE "maps.mcc13_shared_sound_permutations.v1"
 #define MCC_CACHE_MAX_BSPS 32u
 #define MCC_SCENARIO_SKIES_MAXIMUM 16
 #define MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE "maps.mcc13_sky_slots_16.v1"
@@ -62,6 +63,8 @@ struct mcc_resource_reference {
     char const *tag_name;
     unsigned type;
     uint32_t first, second, offset, bytes;
+    /* Borrowed, validated on-disk records, only during a sound visit/read. */
+    uint8_t const *sound, *range, *permutation;
 };
 
 struct mcc_cache_bsp {

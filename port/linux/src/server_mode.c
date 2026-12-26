@@ -347,6 +347,7 @@ static void print_spark_capabilities(void)
 #if HALO_MCC && defined(HALO_64BIT)
 	server_json_string(&json, NULL, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE);
 	server_json_string(&json, NULL, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE);
+	server_json_string(&json, NULL, MCC_CACHE_SHARED_SOUND_FEATURE);
 	server_json_string(&json, NULL, "extraction.megaworld.v1");
 	server_json_string(&json, NULL, "extraction.regional_pools.v1");
 	server_json_string(&json, NULL, "extraction.regional_pools.v2");
@@ -526,6 +527,7 @@ static void print_spark_authoring(void)
 	}
 	spark_requirement(&json, MCC_CACHE_EXPANDED_TAG_SPACE_FEATURE, "mcc13");
 	spark_requirement(&json, MCC_CACHE_EXTENDED_SKY_SLOTS_FEATURE, "mcc13");
+	spark_requirement(&json, MCC_CACHE_SHARED_SOUND_FEATURE, "mcc13");
 	spark_requirement(&json, "extraction.megaworld.v1", "regional_extraction");
 	spark_requirement(&json, "extraction.regional_pools.v1", "regional_extraction");
 	spark_requirement(&json, "extraction.regional_pools.v2", "regional_extraction");
@@ -533,6 +535,12 @@ static void print_spark_authoring(void)
 	spark_requirement(&json, "extraction.passenger_fares.v1", "regional_extraction");
 	server_json_array_end(&json);
 	#if HALO_MCC && defined(HALO_64BIT)
+	server_json_object_begin(&json, "mcc_shared_sounds");
+	server_json_string(&json, "requires", MCC_CACHE_SHARED_SOUND_FEATURE);
+	server_json_string(&json, "source", "Halo CE MCC13. Keep native sound definitions and external samples. No cache rewrite or live edit.");
+	server_json_string(&json, "validation", "On load each peer checks its selected shared sounds.map. Grouped samples require matching tag, range, permutation, format and size. Local package banks retain precedence.");
+	server_json_string(&json, "readback", "Check the selected sounds.map in the runtime log and the loaded map identity. A capability flag alone does not prove local files are present.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "extractionPassengerFares");
 	server_json_string(&json, "requires", "extraction.passenger_fares.v1");
 	server_json_string(&json, "rows", "Optional array. One per unsc or cov. price 1..1000000 whole credits, destination 1..31 label for the faction field zone.");

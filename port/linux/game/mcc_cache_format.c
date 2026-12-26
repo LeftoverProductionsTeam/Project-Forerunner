@@ -198,6 +198,7 @@ static enum mcc_cache_status mcc_check_assets(void *data, struct mcc_cache_repor
                 if (mcc_u32(p+0x44)&1) {
                     if (mcc_u32(p+0x40)) {
                         r->external_sound_count++;
+                        ref.sound=tag;ref.range=pr;ref.permutation=p;
                         ref.type=2;ref.first=i;ref.second=j;ref.offset=mcc_u32(p+0x48);ref.bytes=mcc_u32(p+0x40);
                         if (visit && !visit(context,&ref)) return MCC_CACHE_BAD_SOUND;
                     }

@@ -7,6 +7,7 @@
 struct mcc_runtime;
 struct mcc_cache_source;
 struct mcc_resource_check;
+struct mcc_resource_reference;
 struct mcc_resource_check *mcc_resources_check_begin(char const *name,
     struct mcc_cache_source const *source, char *reason, size_t size);
 /* Distinct usable local files, scoped to one unchanged validation snapshot.
@@ -30,6 +31,8 @@ int mcc_resources_checksum(struct mcc_runtime *runtime, unsigned mask, uint32_t 
 int mcc_resources_probe(char const *name, struct mcc_cache_source const *source, uint32_t *checksum);
 int mcc_resources_probe_explain(char const *name, struct mcc_cache_source const *source,
     uint32_t *checksum, char *reason, size_t size);
+int mcc_resources_read_sound(struct mcc_runtime *runtime,
+    struct mcc_resource_reference const *ref, void *out);
 int mcc_resources_read(struct mcc_runtime *runtime, unsigned type,
     char const *name, uint32_t offset, uint32_t bytes, void *out, char const *group_name);
 void mcc_resources_dispose(struct mcc_runtime *runtime);
