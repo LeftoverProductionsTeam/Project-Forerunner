@@ -1644,7 +1644,8 @@ static void build_rows(void)
 					else if (pick == 3)
 						snprintf(row->help, sizeof(row->help), "In Ark, open Maps > Add maps from a file. Choose your disc image.");
 					else if (row->cycles)
-						snprintf(row->help, sizeof(row->help), "Experimental. Switch between Auto, MCC, %s and Disc setup.", ark_games[game].console);
+						snprintf(row->help, sizeof(row->help), "%s. Switch between Auto, MCC, %s and Disc setup.",
+							config_boolean("launcher.ark_preview") ? "Preview with separate saves" : "Experimental nightly", ark_games[game].console);
 					else
 						snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
 					row->value_color = COLOR_AMBER;
@@ -1697,17 +1698,47 @@ static void build_rows(void)
 					settings_key_value(row->key, row->value, sizeof(row->value));
 					row->cycles = 1;
 					snprintf(row->help, sizeof(row->help), "Share frame cap, VRR, AA, filtering, sound, mouse and gyro choices. Ark keeps its saves.");
-					row = row_add(_action_setting_key, "HALO 2 EXPANDED MENU");
-					snprintf(row->tag, sizeof(row->tag), "EXP");
-					snprintf(row->key, sizeof(row->key), "launcher.halo2_extended_menu");
-					settings_key_value(row->key, row->value, sizeof(row->value));
-					row->cycles = 1;
-					snprintf(row->help, sizeof(row->help), "Try Campaign, Split Screen and System Link. Some missions and modes are incomplete.");
+					int preview = config_boolean("launcher.ark_preview");
+					if (launcher.ark_odst_available || preview)
+					{
+						row = row_add(_action_setting_key, "HALO 2 + 3 BUILD");
+						snprintf(row->key, sizeof(row->key), "launcher.ark_preview");
+						snprintf(row->tag, sizeof(row->tag), "ARK");
+						snprintf(row->value, sizeof(row->value), "%s", preview ? "PREVIEW" : "NIGHTLY");
+						row->cycles = 1;
+						snprintf(row->help, sizeof(row->help), "%s", launcher.ark_odst_available ?
+							"Preview adds Halo 2 co-op and vehicle fixes, plus Halo 3 navigation fixes. Separate saves. Match your host's build." :
+							"Preview is missing. Select Nightly to use your existing Halo 2 and 3 saves.");
+					}
+					if (preview)
+					{
+						row = row_add(_action_setting_key, "HALO 2 VEHICLE PHYSICS");
+						snprintf(row->key, sizeof(row->key), "launcher.halo2_rukus");
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "RUKUS" : "CLASSIC");
+						row->cycles = 1;
+						snprintf(row->help, sizeof(row->help), "Rukus simulates rigid vehicle hulls on the ground and in hover. Joining players use the host's choice.");
+
+						row = row_add(_action_setting_key, "HALO 3 MENUS");
+						snprintf(row->key, sizeof(row->key), "launcher.halo3_basic_menus");
+						snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "COMPACT" : "AUTO");
+						row->cycles = 1;
+						snprintf(row->help, sizeof(row->help), "Auto uses original menus where available. Compact uses Ark's MCC menus with either file set.");
+					}
+					else
+					{
+						row = row_add(_action_setting_key, "HALO 2 EXPANDED MENU");
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->key, sizeof(row->key), "launcher.halo2_extended_menu");
+						settings_key_value(row->key, row->value, sizeof(row->value));
+						row->cycles = 1;
+						snprintf(row->help, sizeof(row->help), "Try Campaign, Split Screen and System Link. Some missions and modes are incomplete.");
+					}
 					row = row_add(_action_setting_key, "HALO 2 LEVELS");
 					snprintf(row->key, sizeof(row->key), "launcher.halo2_all_levels");
 					snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "ALL" : "UNLOCKED");
 					row->cycles = 1;
-					snprintf(row->help, sizeof(row->help), "%s", config_boolean("launcher.halo2_extended_menu") ?
+					snprintf(row->help, sizeof(row->help), "%s", preview || config_boolean("launcher.halo2_extended_menu") ?
 						"List all missions or only unlocked ones." : "Enable Halo 2 Expanded Menu for Campaign.");
 					ark_halo2_graphics_row("HALO 2 SHADOWS", "launcher.halo2_shadows",
 						"Full uses the sun. Basic uses lightmaps.");
@@ -3325,6 +3356,26 @@ static int ark_halo2_environment(SDL_Environment *env)
 		 SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true));
 }
 
+/* ChupathingyCE 095e5b9676 includes all three titles in the same PC
+ * build. Preview reuses our pinned companion. The distribution's setup
+ * and the other titles keep their existing executable and preferences. */
+static int ark_preview_enabled(const char *mode, int pick)
+{
+	return pick != 3 && (!strcmp(mode, "halo2") || !strcmp(mode, "halo3")) &&
+		config_boolean("launcher.ark_preview");
+}
+
+static int ark_preview_environment(SDL_Environment *env, const char *mode)
+{
+	if (!strcmp(mode, "halo2"))
+		return SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) &&
+			SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true) &&
+			SDL_SetEnvironmentVariable(env, "HALO_H2_PHYSICS_ENGINE",
+				config_boolean("launcher.halo2_rukus") ? "rukus" : "classic", true);
+	return !strcmp(mode, "halo3") && SDL_SetEnvironmentVariable(env, "HALO_H3_MENUS",
+		config_boolean("launcher.halo3_basic_menus") ? "mcc" : "xbox360", true);
+}
+
 static void play_ark(int index, int action)
 {
 	int campaign = action == _action_ark_mission;
@@ -3332,7 +3383,7 @@ static void play_ark(int index, int action)
 	int joining = action == _action_ark_join;
 	char address[DIRECT_ADDRESS_TEXT_SIZE];
 	const char *mode;
-	int pick, odst, corrected = 0;
+	int pick, odst, preview, corrected = 0;
 	const struct ark_mission *mission = NULL;
 	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
 	const char *args[] = { exe, argument, NULL };
@@ -3388,18 +3439,35 @@ static void play_ark(int index, int action)
 		set_status(COLOR_AMBER, "Ark is missing or changed. Reinstall the matching Windows component.");
 		return;
 	}
-	if (odst)
+	/* ODST's MCC mode is halo3odst itself. Only Halo 3 needs an edition override. */
+	pick = campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
+	preview = ark_preview_enabled(ark_games[index].mode, pick);
+	if (odst || preview)
 	{
 		snprintf(path, sizeof(path), "%s/" ARK_ODST_EXE, root);
 		if (SDL_GetPathInfo(path, NULL))
 		{
 			if (!ark_file_matches(path, ARK_ODST_SHA256))
 			{
-				set_status(COLOR_AMBER, "ODST component changed. Restore the matching offline build.");
+				set_status(COLOR_AMBER, "Ark component changed. Restore the matching build.");
 				return;
 			}
 			snprintf(exe, sizeof(exe), "%s", path);
+			if (preview)
+			{
+				snprintf(path, sizeof(path), "%s/odst/THIRD-PARTY-NOTICES.txt", root);
+				if (!ark_file_matches(path, ARK_ODST_NOTICES_SHA256))
+				{
+					set_status(COLOR_AMBER, "Preview notices missing or changed. Restore the matching package or select Nightly.");
+					return;
+				}
+			}
 			corrected = 1;
+		}
+		else if (preview)
+		{
+			set_status(COLOR_AMBER, "Preview is missing. Select Nightly under Halo 2 + 3 Build or restore the matching package.");
+			return;
 		}
 		else if ((mission && !strcmp(mission->id, "sc130")) || ark_alpha_site(arena))
 		{
@@ -3420,8 +3488,6 @@ static void play_ark(int index, int action)
 			return;
 		}
 	}
-	/* ODST's MCC mode is halo3odst itself. Only Halo 3 needs an edition override. */
-	pick = campaign ? (odst ? 0 : 1) : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
 	mode = pick == 1 ? ark_games[index].mcc : pick == 2 ? ark_games[index].disc : ark_games[index].mode;
 	if (pick == 3)
 		snprintf(argument, sizeof(argument), "--setup");
@@ -3435,7 +3501,24 @@ static void play_ark(int index, int action)
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)
 	{
 		const char *file = paths[i].file;
-		if (corrected && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
+		if (preview && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
+		{
+			/* Only the two fixed mode IDs reach this branch, including
+			 * for direct joins. Never treat a server string as a path. */
+			snprintf(path, sizeof(path), "%s/preview/%s/%s", root, ark_games[index].mode, file);
+			if (strcmp(paths[i].variable, "HALO_CONFIG_FILE"))
+			{
+				make_directories(path);
+				if (!is_directory(path))
+				{
+					set_status(COLOR_AMBER, "Cannot open the Preview profile folder.");
+					SDL_DestroyEnvironment(env);
+					SDL_DestroyProperties(properties);
+					return;
+				}
+			}
+		}
+		else if (corrected && strcmp(paths[i].variable, "HALO_DATA_ROOT"))
 			snprintf(path, sizeof(path), "%s/odst/%s", root, file);
 		else
 			snprintf(path, sizeof(path), "%s/%s", root, file);
@@ -3453,6 +3536,8 @@ static void play_ark(int index, int action)
 	else if (odst && !ark_odst_environment(env, arena))
 		goto done;
 	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && !ark_halo2_environment(env))
+		goto done;
+	if (preview && !ark_preview_environment(env, ark_games[index].mode))
 		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3)
 	{

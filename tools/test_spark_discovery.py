@@ -266,7 +266,25 @@ def test_authoring_catalog_matches_native_contract(runtime):
                 if component["mode"] in ("halo2", "halo3"):
                     assert component["experimental_join_action"] == f"JOIN {component['title'].upper()} BY IP"
                     assert component["join_input"] == "clipboard_ipv4_or_hostname_with_port"
+                    preview = component["preview_component"]
+                    odm = next(c["offline_component"] for c in components if c["mode"] == "halo3odst")
+                    assert preview["setting"] == "launcher.ark_preview"
+                    assert preview["default"] is False and not preview["live_edit"]
+                    assert preview["profile"] == "Ark/preview/" + component["mode"]
+                    assert preview["notices"] == "Ark/odst/THIRD-PARTY-NOTICES.txt"
+                    for pin in ("path", "revision", "sha256", "notices_sha256"):
+                        assert preview[pin] == odm[pin]
+                    if component["mode"] == "halo2":
+                        option = preview["vehicle_physics"]
+                        assert (option["setting"], option["environment"], option["off"], option["on"]) == (
+                            "launcher.halo2_rukus", "HALO_H2_PHYSICS_ENGINE", "classic", "rukus")
+                    else:
+                        option = preview["menus"]
+                        assert (option["setting"], option["environment"], option["off"], option["on"]) == (
+                            "launcher.halo3_basic_menus", "HALO_H3_MENUS", "xbox360", "mcc")
+                    assert option["default"] is False
                 else:
+                    assert "preview_component" not in component
                     assert "experimental_join_action" not in component and "join_input" not in component
                 if component["mode"] in ("halo3", "halo3odst"):
                     sight = component["reticle"]
@@ -494,6 +512,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert settings["display.scoreboard_stats"]["default_text"] == "false"
     assert "co-op" in settings["display.scoreboard_stats"]["help"].lower()
     if "launcher.halo2_extended_menu" in settings:
+        for key in ("launcher.ark_preview", "launcher.halo2_rukus", "launcher.halo3_basic_menus"):
+            assert settings[key]["default_text"] == "false"
         assert settings["launcher.halo2_all_levels"]["default_text"] == "true"
         assert settings["launcher.halo3_center_reticle"]["default_text"] == "false"
         assert settings["launcher.odst_flat_visor"]["default_text"] == "false"
@@ -542,6 +562,17 @@ def test_ark_package_readback(tmp_path):
     alternate.write_text("chupathingy.exe")
     result = installed_ark(tmp_path, catalog)
     assert result["status"] == "verified" and result["odst_sha256"] == entry["sha256"]
+    offline = catalog["compatibility_components"][1]["offline_component"]
+    offline["revision"] = "preview"
+    entry["preview_component"] = dict(offline, notices="Ark/odst/THIRD-PARTY-NOTICES.txt")
+    assert installed_ark(tmp_path, catalog)["status"] == "verified"
+    for key in ("notices", "revision", "path", "sha256", "notices_sha256"):
+        preview = entry["preview_component"]
+        original = preview[key]
+        preview[key] = "wrong"
+        with pytest.raises(ValueError, match="Inconsistent Ark Preview"):
+            installed_ark(tmp_path, catalog)
+        preview[key] = original
     (ark / "SDL3.dll").write_text("changed")
     (ark / "LICENSE.txt").unlink()
     result = installed_ark(tmp_path, catalog)

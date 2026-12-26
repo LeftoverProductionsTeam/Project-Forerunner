@@ -259,6 +259,33 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "mode_mcc", ark_games[game].mcc);
 			server_json_string(&json, "mode_disc", ark_games[game].disc);
 			server_json_string(&json, "disc_setup", "--setup");
+			/* Optional use of the same verified multi-title executable as ODST.
+			 * Never advertise it as the default or as a CE simulation. */
+			int h2 = !strcmp(ark_games[game].mode, "halo2");
+			server_json_object_begin(&json, "preview_component");
+			server_json_string(&json, "setting", "launcher.ark_preview");
+			server_json_boolean(&json, "default", 0);
+			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
+			server_json_string(&json, "revision", ARK_ODST_REVISION);
+			server_json_string(&json, "sha256", ARK_ODST_SHA256);
+			server_json_string(&json, "notices", "Ark/odst/THIRD-PARTY-NOTICES.txt");
+			server_json_string(&json, "notices_sha256", ARK_ODST_NOTICES_SHA256);
+			server_json_string(&json, "profile", h2 ? "Ark/preview/halo2" : "Ark/preview/halo3");
+			server_json_string(&json, "validation", "Requires matching Ark nightly, SDL and Preview files. Use the same title, files and build as the host.");
+			server_json_string(&json, "reload", "Launcher boolean. Next play, campaign or join. Disc setup always uses Nightly. No map change.");
+			server_json_string(&json, "readback", "Play > Select Game > Halo 2 + 3 Build. Check the launch revision in debug.txt and the title profile.");
+			server_json_boolean(&json, "live_edit", 0);
+			server_json_object_begin(&json, h2 ? "vehicle_physics" : "menus");
+			server_json_string(&json, "setting", h2 ? "launcher.halo2_rukus" : "launcher.halo3_basic_menus");
+			server_json_string(&json, "environment", h2 ? "HALO_H2_PHYSICS_ENGINE" : "HALO_H3_MENUS");
+			server_json_boolean(&json, "default", 0);
+			server_json_string(&json, "off", h2 ? "classic" : "xbox360");
+			server_json_string(&json, "on", h2 ? "rukus" : "mcc");
+			server_json_string(&json, "scope", h2 ?
+				"Host controls rigid ground and hover vehicle hulls. Full Halo 2 menus on Preview." :
+				"Local only. Auto uses the original menus if available. Compact selects MCC menus without changing file sets.");
+			server_json_object_end(&json);
+			server_json_object_end(&json);
 		}
 		if (ark_games[game].join_label)
 		{

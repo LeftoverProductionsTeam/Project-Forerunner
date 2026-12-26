@@ -520,6 +520,17 @@ def installed_ark(current, capabilities, *, odst_root=None):
             if hashes[key] != component.get(key):
                 issues.append(f"Ark/{name} differs from the runtime pin")
     offline = next((mode.get("offline_component") for mode in modes if mode["mode"] == "halo3odst"), None)
+    # One companion supplies the offline title and both optional preview
+    # modes. Reject contradictory catalogs before trusting its file hashes.
+    for mode in modes:
+        if "preview_component" not in mode:
+            continue
+        preview = mode["preview_component"]
+        if (mode["mode"] not in ("halo2", "halo3") or not isinstance(preview, dict)
+                or not offline or preview.get("notices") != ODST_FILES[1]
+                or any(not offline.get(key) or preview.get(key) != offline[key]
+                       for key in ("path", "revision", "sha256", "notices_sha256"))):
+            raise ValueError("Inconsistent Ark Preview component identities")
     if offline:
         # The host package, SDL and licenses must still come from Latest
         # even when validating a staged private child against a new catalog.

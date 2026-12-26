@@ -500,6 +500,85 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_ark_preview_controls_and_isolation():
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    rows = body("static void build_rows(void)")
+    choices = rows[rows.index("if (launcher.ark_odst_available || preview)"):rows.index('"HALO 2 LEVELS"')]
+    for label, key in (("HALO 2 + 3 BUILD", "ark_preview"), ("HALO 2 VEHICLE PHYSICS", "halo2_rukus"),
+                       ("HALO 3 MENUS", "halo3_basic_menus")):
+        assert f'"launcher.{key}", _config_boolean, "false"' in config
+        row = choices.split(f'row_add(_action_setting_key, "{label}")', 1)[1].split("row_add(", 1)[0]
+        assert f'"launcher.{key}"' in row and "row->cycles = 1" in row
+    assert choices.index("if (preview)") < choices.index('"HALO 2 VEHICLE PHYSICS"') < choices.index(
+        '"HALO 3 MENUS"') < choices.index("else") < choices.index('"HALO 2 EXPANDED MENU"')
+
+    launch = body("static void play_ark(int index, int action)")
+    gate = launch[launch.index("preview = ark_preview_enabled(ark_games[index].mode, pick);"):launch.index("if (joining)")]
+    assert '"%s/" ARK_ODST_EXE' in gate and '"%s/odst/THIRD-PARTY-NOTICES.txt"' in gate
+    for guard in ("if (!ark_file_matches(path, ARK_ODST_SHA256))",
+                  "if (!ark_file_matches(path, ARK_ODST_NOTICES_SHA256))", "else if (preview)"):
+        assert "return;" in gate[gate.index(guard):].split("}", 1)[0]
+    for field, leaf in (("DATA_ROOT", ""), ("LOG_ROOT", ""), ("CONFIG_FILE", "config.toml"),
+                        ("SAVE_ROOT", "saves"), ("CACHE_ROOT", "cache")):
+        assert f'{{ "HALO_{field}", "{leaf}" }}' in launch
+    paths = launch[launch.index('if (preview && strcmp(paths[i].variable, "HALO_DATA_ROOT"))'):]
+    assert '"%s/preview/%s/%s", root, ark_games[index].mode, file' in paths
+    assert 'if (!is_directory(path))' in paths
+    assert 'SDL_SetEnvironmentVariable(env, "HALO_CONFIG_PATH", path, true)' in paths
+    assert "if (preview && !ark_preview_environment(env, ark_games[index].mode))" in paths
+
+
+def test_ark_preview_build_and_title_settings(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "preview.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include "ark_component.h"
+typedef struct { int set, fail; } SDL_Environment;
+static int preview, rukus, basic;
+static int config_boolean(const char *key) {
+    if (!strcmp(key, "launcher.ark_preview")) return preview;
+    if (!strcmp(key, "launcher.halo2_rukus")) return rukus;
+    assert(!strcmp(key, "launcher.halo3_basic_menus"));
+    return basic;
+}
+static int SDL_SetEnvironmentVariable(SDL_Environment *env, const char *key, const char *value, bool overwrite) {
+    int bit = !strcmp(key, "HALO_H2_BETA_MENU") && !strcmp(value, "0") ? 1 :
+              !strcmp(key, "HALO_H2_CAMPAIGN") && !strcmp(value, "1") ? 2 :
+              !strcmp(key, "HALO_H2_PHYSICS_ENGINE") && !strcmp(value, rukus ? "rukus" : "classic") ? 4 :
+              !strcmp(key, "HALO_H3_MENUS") && !strcmp(value, basic ? "mcc" : "xbox360") ? 8 : 0;
+    assert(overwrite && bit && !(env->set & bit));
+    env->set |= bit;
+    return bit != env->fail;
+}
+""" + body("static int ark_preview_enabled(") + body("static int ark_preview_environment(") + r"""
+int main(void) {
+    for (int i = 0; i < ARK_GAME_COUNT; ++i) {
+        const char *mode = ark_games[i].mode;
+        int expected = !strcmp(mode, "halo2") ? 7 : !strcmp(mode, "halo3") ? 8 : 0;
+        for (preview = 0; preview <= 1; ++preview)
+            for (int pick = 0; pick <= 3; ++pick)
+                assert(!!ark_preview_enabled(mode, pick) == (preview && expected && pick != 3));
+        preview = 1;
+        for (rukus = 0; rukus <= 1; ++rukus)
+        for (basic = 0; basic <= 1; ++basic)
+        for (int fail = 0; fail <= 8; fail = fail ? 2 * fail : 1) {
+            SDL_Environment env = {0, fail};
+            assert(!!ark_preview_environment(&env, mode) == (expected && !(expected & fail)));
+            if (!fail) assert(env.set == expected);
+        }
+    }
+}
+""")
+    program = tmp_path / "preview.exe"
+    subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(program), str(source)],
+                   check=True, timeout=30)
+    subprocess.run([program], check=True, timeout=5)
+
+
 def test_ark_halo2_levels_and_graphics(tmp_path):
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert '"launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS"' in config

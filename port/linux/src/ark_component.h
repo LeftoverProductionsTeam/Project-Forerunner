@@ -5,8 +5,9 @@
 #include <string.h>
 #define ARK_REVISION "0b53ca82180a897d584881acdf241f2add0f3d03"
 #define ARK_EXE_SHA256 "7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe"
-/* Private Windows ODST component. Preserve the official Ark package for
- * the other titles. Build from this base plus tools/ark-patches in order. */
+/* Private Win64 build for offline ODST and optional Halo 2/3 Preview.
+ * Keep the official Ark package for setup and default launches.
+ * Build from this base plus tools/ark-patches in order. */
 #define ARK_ODST_REVISION "095e5b9676b95f78f47444cd65c10ddfbf147ea9"
 #define ARK_ODST_EXE "forerunner-odst.exe"
 #define ARK_ODST_NOTICES_SHA256 "fbf6946a375e5860b59359cc90c2529537d61111bd7f9e30299d0973f4cf1122"
