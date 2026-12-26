@@ -148,6 +148,20 @@ A shared cache alone does not shadow Steam. The component owns the final
 load. Verify the scenario in frame readback. The entries include
 cinematic levels. Selection does not certify mission completion.
 
+Win64 companion entries with experimental_join_action and join_input
+(clipboard_ipv4_or_hostname_with_port) support a user-initiated Direct IP
+handoff. Under Select Game, choose Join Halo 2 by IP or Join Halo 3 by IP.
+Select Auto or the host's file set. Copy an IPv4 address with optional
+port or a host name with an explicit port from 1 through 65535. Activate
+Join to read the clipboard. URLs and native IPv6 endpoints are unsupported.
+The launcher passes HALO_CONNECT privately to the pinned Ark child.
+The component may save the address in its own Direct IP history.
+Ordinary starts clear inherited direct joins and title redirects.
+No editor clipboard read, live edit, profile transfer or map serialization.
+The target host retains authority. Verify the target map, guest identity
+and joined session in Ark before claiming network acceptance. This path
+does not establish compatibility with CE, native Halo 2 or retail servers.
+
 For Halo 3 MCC, use the component's Host Game lobby, select the map
 and variant, then Start Game. Verify the actual level name in frame
 readback as well as the direct-level message. The generic CE local

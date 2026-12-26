@@ -261,6 +261,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
             for component in components:
                 assert not component["native_compile"] and not component["live_edit"]
                 assert component["support"] == "experimental_external"
+                if component["mode"] in ("halo2", "halo3"):
+                    assert component["experimental_join_action"] == f"JOIN {component['title'].upper()} BY IP"
+                    assert component["join_input"] == "clipboard_ipv4_or_hostname_with_port"
+                else:
+                    assert "experimental_join_action" not in component and "join_input" not in component
                 if component["mode"] == "halo3":
                     assert component["mission_environment"] == "HALO_H3_START_MISSION"
                     missions = {m["scenario"]: m["title"] for m in component["mcc_campaign"]}

@@ -45,6 +45,7 @@ upload, which have threads of their own.
 #ifdef _WIN64
 #include "playlist_manifest.h"
 #include "ark_component.h"
+#include "direct_address.h"
 #include "halo_port_features.h"
 #include "steam_workshop.h"
 #endif
@@ -172,6 +173,7 @@ enum
 	_action_inspect_halo2,
 	_action_play_ark,
 	_action_ark_mission,
+	_action_ark_join,
 	_action_start_mode,
 	_action_family,
 	_action_move_old_folders,
@@ -375,6 +377,7 @@ static struct
 #ifdef _WIN64
 	int ark_available;
 	int ark_pick[ARK_GAME_COUNT];
+	int ark_join_pick[ARK_GAME_COUNT];
 	int ark_mission;
 #endif
 	int installed_modes;
@@ -1601,6 +1604,19 @@ static void build_rows(void)
 				}
 				if (launcher.ark_available)
 				{
+					for (game = 0; game < ARK_GAME_COUNT; ++game)
+					{
+						int pick = launcher.ark_join_pick[game];
+						if (!ark_games[game].join_label)
+							continue;
+						row = row_add(_action_ark_join, ark_games[game].join_label);
+						row->argument = game;
+						row->cycles = 1;
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->value, sizeof(row->value), "%s", pick == 1 ? "MCC" :
+							pick == 2 ? ark_games[game].console : "Auto");
+						snprintf(row->help, sizeof(row->help), "Copy the server's IPv4 address or host:port. Choose matching files, then Join to use the clipboard.");
+					}
 					row = row_add(_action_setting_key, "USE FORERUNNER SETTINGS IN ARK");
 					snprintf(row->key, sizeof(row->key), "launcher.share_ark_settings");
 					settings_key_value(row->key, row->value, sizeof(row->value));
@@ -2340,7 +2356,8 @@ static void draw_prompts(void)
 		prompt_add(UI_BUTTON_B, "BACK", 1, _button_b);
 		return;
 	}
-	prompt_add(UI_BUTTON_A, row && row->action == _action_inspect_halo2 ? "INSPECT" :
+	prompt_add(UI_BUTTON_A, row && row->action == _action_ark_join ? "JOIN" :
+		row && row->action == _action_inspect_halo2 ? "INSPECT" :
 		row && row->action == _action_play_ark && !strcmp(row->value, "Disc setup") ? "SETUP" :
 		launcher.screen == _screen_play ? "PLAY" :
 		launcher.screen == _screen_logs && row && row->action == _action_send_logs ? "SEND" :
@@ -3065,8 +3082,41 @@ static int ark_mcc_ready(const char *root, int odst, const char *mission)
 	return 1;
 }
 
-static void play_ark(int index, int campaign)
+/* Only the explicit Join action reads the clipboard. Never forward
+ * arbitrary text, URL arguments or single words as DNS lookups. */
+static int ark_join_address(const char *text, char *out, size_t size)
 {
+	struct direct_address address;
+	if (!text || strlen(text) >= DIRECT_ADDRESS_TEXT_SIZE ||
+		direct_address_parse(text, &address) != _direct_address_ok || address.kind == _direct_address_ipv6 ||
+		(address.kind == _direct_address_name && !address.port))
+		return 0;
+	text += strspn(text, " \t");
+	size_t length = strcspn(text, " \r\n\t");
+	if (!length || length >= size)
+		return 0;
+	memcpy(out, text, length);
+	out[length] = 0;
+	return 1;
+}
+
+/* Like upstream launcher_switch_title, but scoped to this child only. */
+static int ark_join_environment(SDL_Environment *env, const char *address)
+{
+	static const char *const stale[] = {
+		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED"
+	};
+	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
+		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
+			return 0;
+	return !address || SDL_SetEnvironmentVariable(env, "HALO_CONNECT", address, true);
+}
+
+static void play_ark(int index, int action)
+{
+	int campaign = action == _action_ark_mission;
+	int joining = action == _action_ark_join;
+	char address[DIRECT_ADDRESS_TEXT_SIZE];
 	const char *mode;
 	int pick;
 	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
@@ -3116,7 +3166,20 @@ static void play_ark(int index, int campaign)
 	if (campaign && (strcmp(ark_games[index].mode, "halo3") ||
 		!ark_mcc_ready(root, 0, ark_h3_missions[launcher.ark_mission].id)))
 		return;
-	pick = campaign ? 1 : launcher.ark_pick[index];
+	if (joining)
+	{
+		if (!ark_games[index].join_label)
+			return;
+		char *text = SDL_GetClipboardText();
+		int valid = ark_join_address(text, address, sizeof(address));
+		SDL_free(text);
+		if (!valid)
+		{
+			set_status(COLOR_AMBER, "Copy an IPv4 address or host:port (1-65535). IPv6 and links are unsupported here.");
+			return;
+		}
+	}
+	pick = campaign ? 1 : joining ? launcher.ark_join_pick[index] : launcher.ark_pick[index];
 	mode = pick == 1 ? ark_games[index].mcc : pick == 2 ? ark_games[index].disc : ark_games[index].mode;
 	if (pick == 3)
 		snprintf(argument, sizeof(argument), "--setup");
@@ -3124,7 +3187,7 @@ static void play_ark(int index, int campaign)
 		snprintf(argument, sizeof(argument), "--mode=%s", mode);
 	env = SDL_CreateEnvironment(true);
 	properties = SDL_CreateProperties();
-	if (!env || !properties)
+	if (!env || !properties || !ark_join_environment(env, joining ? address : NULL))
 		goto done;
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)
 	{
@@ -3213,8 +3276,9 @@ static void act(const struct row *row)
 		break;
 #ifdef _WIN64
 	case _action_ark_mission:
+	case _action_ark_join:
 	case _action_play_ark:
-		play_ark(row->argument, row->action == _action_ark_mission);
+		play_ark(row->argument, row->action);
 		break;
 	case _action_inspect_halo2:
 		choose(row->action);
@@ -3368,10 +3432,12 @@ static void cycle(const struct row *row, int step)
 		launcher.status[0] = 0;
 		return;
 	}
-	if (row->action == _action_play_ark && row->cycles)
+	if ((row->action == _action_play_ark || row->action == _action_ark_join) && row->cycles)
 	{
-		int *pick = &launcher.ark_pick[row->argument];
-		*pick = (*pick + step + 4) % 4;
+		int join = row->action == _action_ark_join;
+		int count = join ? 3 : 4;
+		int *pick = join ? &launcher.ark_join_pick[row->argument] : &launcher.ark_pick[row->argument];
+		*pick = (*pick + step + count) % count;
 		launcher.status[0] = 0;
 		return;
 	}
@@ -3682,7 +3748,8 @@ static void input(int button)
 		}
 		break;
 	case _button_a:
-		if (row && row->cycles && row->action != _action_play_ark && row->action != _action_ark_mission)
+		if (row && row->cycles && row->action != _action_play_ark && row->action != _action_ark_join &&
+			row->action != _action_ark_mission)
 			cycle(row, 1);
 		else
 			act(row);
@@ -3799,6 +3866,7 @@ static void point_at(float x, float y, int click)
 			launcher.status[0] = '\0';
 		}
 		if (click && (launcher.rows[target->index].action == _action_play_ark ||
+			launcher.rows[target->index].action == _action_ark_join ||
 			launcher.rows[target->index].action == _action_ark_mission) &&
 			launcher.rows[target->index].cycles && layout_x >= target->x1 - 151.0f)
 			input(layout_x < target->x1 - 73.0f ? _button_left : _button_right);

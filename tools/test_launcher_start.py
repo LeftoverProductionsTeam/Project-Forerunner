@@ -206,3 +206,32 @@ int main(int argc, char **argv)
         assert subprocess.run([str(program), name]).returncode == 1
     for name in ("stubbs", "ce+", "custom01"):
         subprocess.run([str(program), name], check=True)
+
+
+def test_ark_direct_join_accepts_only_server_addresses(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "join.c"
+    source.write_text('#include "direct_address.h"\n' + body(
+        "static int ark_join_address(const char *text, char *out, size_t size)") + r"""
+int main(void)
+{
+    char out[DIRECT_ADDRESS_TEXT_SIZE];
+    char large[DIRECT_ADDRESS_TEXT_SIZE + 8];
+    const char *invalid[] = { "", "unrelated", "halo://join/123", "server:0", "server:65536",
+        "::1", "[::1]:2302", "192.0.2.1\nextra", "127.0.0.1:23 --setup", "999.0.0.1", NULL };
+    for (int i = 0; invalid[i]; i++)
+        if (ark_join_address(invalid[i], out, sizeof(out))) return 1;
+    memset(large, ' ', sizeof(large));
+    strcpy(large + sizeof(large) - 10, "127.0.0.1");
+    if (ark_join_address(large, out, sizeof(out))) return 2;
+    if (!ark_join_address(" 192.0.2.1\r\n", out, sizeof(out)) || strcmp(out, "192.0.2.1")) return 3;
+    if (!ark_join_address("host.example:2302", out, sizeof(out)) || strcmp(out, "host.example:2302")) return 4;
+    if (ark_join_address("host.example:2302", out, 5)) return 5;
+    return 0;
+}
+""")
+    program = tmp_path / "join.exe"
+    subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(program), str(source)], check=True)
+    subprocess.run([str(program)], check=True, timeout=5)

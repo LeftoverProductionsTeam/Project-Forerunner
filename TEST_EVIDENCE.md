@@ -18,6 +18,16 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Direct IP launcher checks after dddd72b1b6
+
+Compiled the launcher address validation test on Windows. Valid IPv4
+and host with port passed. Invalid ports, URLs, extra arguments, bare
+words, native IPv6 and overflow failed. A private SDL3 child probe
+received only the intended loopback endpoint on explicit join. Ordinary
+launch received no inherited join or return requests. Parent environment
+remained unchanged. No desktop clipboard access or network session in
+this check. Actual lobby and match acceptance remains open.
+
 ## Windows launcher cache selection (source checks after 554605e824)
 
 Compiled the actual launcher cache helpers with the Windows SDL3 DLL

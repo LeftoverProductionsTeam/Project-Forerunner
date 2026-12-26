@@ -259,6 +259,11 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "mode_disc", ark_games[game].disc);
 			server_json_string(&json, "disc_setup", "--setup");
 		}
+		if (ark_games[game].join_label)
+		{
+			server_json_string(&json, "experimental_join_action", ark_games[game].join_label);
+			server_json_string(&json, "join_input", "clipboard_ipv4_or_hostname_with_port");
+		}
 		if (!strcmp(ark_games[game].mode, "halo3"))
 		{
 			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");

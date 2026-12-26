@@ -7,12 +7,12 @@
 #define ARK_SDL_SHA256 "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
 static const struct {
 	const char *title, *mode, *formats;
-	const char *mcc, *disc, *console;
+	const char *mcc, *disc, *console, *join_label;
 } ark_games[] = {
-	{ "Halo 2", "halo2", "MCC or Xbox", "halo2_mcc", "halo2_xbox", "Xbox" },
-	{ "Halo 3", "halo3", "MCC or Xbox 360", "halo3_mcc", "halo3_xbox360", "Xbox 360" },
-	{ "Halo 3: ODST", "halo3odst", "MCC, offline alpha", 0, 0, 0 },
-	{ "Shadowrun", "s", "Prototype files", 0, 0, 0 }
+	{ "Halo 2", "halo2", "MCC or Xbox", "halo2_mcc", "halo2_xbox", "Xbox", "JOIN HALO 2 BY IP" },
+	{ "Halo 3", "halo3", "MCC or Xbox 360", "halo3_mcc", "halo3_xbox360", "Xbox 360", "JOIN HALO 3 BY IP" },
+	{ "Halo 3: ODST", "halo3odst", "MCC, offline alpha", 0, 0, 0, 0 },
+	{ "Shadowrun", "s", "Prototype files", 0, 0, 0, 0 }
 };
 /* The pinned halo2_mode.c consumes a scenario basename, never a path.
  * These are the campaign entries in the owner's MCC Halo 3 mapinfo. */

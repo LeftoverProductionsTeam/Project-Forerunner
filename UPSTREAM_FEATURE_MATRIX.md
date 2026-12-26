@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### Ark Direct IP handoff on Win64
+
+Integrated Milenko's ChupathingyCE direct_address.h parser (0b622670a6,
+as of 0b53ca82180a, GPL-3.0-or-later). The launcher adapts upstream
+launcher_switch_title to a private SDL child environment. Ark's
+direct_join_platform.c and direct_join.c own address resolution and
+System Link negotiation. Experimental for Halo 2 and Halo 3 only.
+A successful launcher handoff does not prove a connected match.
+
 ### MCC folder selection for Halo 3 campaign and ODST
 
 Adapted ChupathingyCE 0b53ca82180a content_map_header.h footer checks,
