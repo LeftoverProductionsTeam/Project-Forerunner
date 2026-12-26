@@ -6615,6 +6615,41 @@ boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d co
 /* port: MCC-owned keyboard legend identities, with native controller fallback. */
 short menu_functions_glyph_button(struct widget_instance *widget, short native);
 
+/* Desktop network messages adapted from GoatH1 938e3e1731 (erin.cena).
+Keep explicit reasons such as a failed download. Look up the stock error on
+each dialog so split-screen warnings don't compete for the custom text slot. */
+static wchar_t const *ui_widget_port_error_message(
+	struct widget_instance const *box)
+{
+	if (box == ui_widget_port_error_text_box && ui_widget_port_error_text)
+		return ui_widget_port_error_text;
+#if !defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && \
+	(defined(HALO_WINDOWS) || defined(__linux__) || defined(__APPLE__))
+	/* display_error assigns the error code only to dialog->child->child. */
+	if (!box->parent || box->parent->child != box || !box->parent->parent ||
+		box->parent->parent->child != box->parent || !box->parent->parent->widget_is_error_dialog)
+		return NULL;
+	switch (box->parameters.text_box.string_list_index)
+	{
+	case _error_network_join_game_closed:
+		return L"Unable to join the game because it is closed.";
+	case _error_network_join_game_generic:
+		return L"Unable to join the game.";
+	case _error_network_server_shut_down:
+		return L"The host closed the game.";
+	case _error_network_connected_play_no_network:
+		return L"Connect to a network and try again.";
+	case _error_network_connection_lost:
+		return L"The network connection was lost.";
+	case _error_network_failed_to_join_game:
+		return L"Failed to join the game.";
+	case _error_network_trouble_is_brewing:
+		return L"Connection to the host is unstable.";
+	}
+#endif
+	return NULL;
+}
+
 static void widget_instance_render_text_box(
 	struct widget_instance *widget,
 	struct ui_widget_definition *definition,
@@ -6624,6 +6659,7 @@ static void widget_instance_render_text_box(
 	boolean native_objective)
 {
 	wchar_t **text;
+	wchar_t const *port_error = ui_widget_port_error_message(widget);
 	long search_index;
 	long font_index;
 	short justification;
@@ -6659,8 +6695,7 @@ static void widget_instance_render_text_box(
 		}
 		if (!string)
 #endif
-		string = widget == ui_widget_port_error_text_box && ui_widget_port_error_text ?
-			(wchar_t *)ui_widget_port_error_text :
+		string = port_error ? (wchar_t *)port_error :
 			unicode_string_list_get_string(definition->text_label_string_list.index, string_list_index);
 #if defined(HALO_GAME_BROWSER) || defined(HALO_CONSOLE_ONLINE_GAMES)
 		/* (ONLINE GAMES' item and description share System Link's tags) */
@@ -6831,7 +6866,7 @@ static void widget_instance_render_text_box(
 	again), and as tall as the text box less its offset above and as much
 	below (the dialog's footer). Text that would be taller, or wider (a word
 	longer than a line), is drawn in the menus' smaller font. */
-	if (widget == ui_widget_port_error_text_box && ui_widget_port_error_text)
+	if (port_error)
 	{
 		struct bitmap_data *background = definition->background_bitmap.index != NONE ?
 			bitmap_group_get_bitmap_from_sequence(definition->background_bitmap.index, 0, 0) : NULL;

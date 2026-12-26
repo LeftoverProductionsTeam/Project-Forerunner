@@ -1778,9 +1778,10 @@ short main_get_window_count(
 	return single_window ? 1 : PIN(local_player_count(), 1, MAXIMUM_WINDOWS);
 }
 
-#ifdef HALO_PROFILE
-/* port: whether the main menu's map is the one loaded (profile_console.c: a
-recording of debug.profile_record_when = "game" waits for another) */
+#if defined(HALO_PROFILE) || (!defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && \
+	!defined(HALO_WEB) && (defined(HALO_WINDOWS) || defined(__linux__) || defined(__APPLE__)))
+/* port: whether the menu map is loaded, for game-only profile recordings
+and the desktop menu frame cap (GoatH1 938e3e1731, erin.cena). */
 boolean main_menu_is_loaded(
 	void)
 {
@@ -4598,7 +4599,14 @@ static boolean main_loop_iteration(
 			{
 				if (!network_game_client_start_frame())
 				{
-					display_error_when_main_menu_loaded(6);
+#if !defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && \
+	(defined(HALO_WINDOWS) || defined(__linux__) || defined(__APPLE__))
+					/* GoatH1 938e3e1731 (erin.cena): losing the host needn't mean
+					the network is down. An earlier, specific error keeps its place. */
+					display_error_text_when_main_menu_loaded(L"The connection to the host was lost.");
+#else
+					display_error_when_main_menu_loaded(_error_network_connection_lost);
+#endif
 					error(_error_silent, "the game host went down");
 					MAIN_STAGE("network_game_abort");
 					network_game_abort();

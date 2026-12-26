@@ -1,9 +1,9 @@
-"""Native widget teardown must clean up without opening a successor on old tags."""
+"""Native widget teardown and the error dialogs shown on return to the menu."""
 from pathlib import Path
 import subprocess
 
 import pytest
-from harness import function, mutated
+from harness import enum_with, function, mutated
 from test_hud_button_style import run_c
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,24 +38,25 @@ struct ui_widget_definition {
     struct { long count; void *address; } event_handlers;
 };
 struct widget_instance {
-    boolean delete_recursion_lock, pause_game_time;
+    boolean delete_recursion_lock, pause_game_time, widget_is_error_dialog;
     short local_player_index, type;
     long definition_tag_index;
     struct widget_instance *parent,*child,*next,*previous,*focused_child;
     union {
-        struct { void *text; } text_box;
+        struct { void *text; short string_list_index; } text_box;
         struct { void *list_items,*item_text; struct widget_instance *extended_description; } list;
     } parameters;
 };
 static struct {
     boolean initialized,sound_paused;
-    short pause_game_time_count;
+    short pause_game_time_count, main_menu_deferred_error_code;
     struct widget_instance *active_widgets[4];
     void *widget_stack[4];
 } widget_globals;
 static int cleanup_count, opened, freed, stacks, keyboard = 1, settings_closed;
 static int widget_memory_pool, we_are_at_the_main_menu;
 static wchar_t const *ui_widget_port_error_text;
+static wchar_t const *ui_widget_port_error_pending_text;
 static struct widget_instance *ui_widget_port_error_text_box;
 static struct widget_instance saving, difficulty, screen, sibling;
 static struct ui_widget_event_handler_reference handler = {
@@ -152,6 +153,52 @@ def generated(regression=False, closing_child_regression=False):
 
 def test_profile_completion_and_map_teardown(tmp_path):
     run_c(tmp_path, generated())
+
+
+def test_desktop_network_dialogs_keep_specific_causes(tmp_path):
+    source = (ROOT / 'source/interface/ui_widget.c').read_text()
+    codes = enum_with((ROOT / 'source/interface/ui_widget.h').read_text(), '_error_network_connection_lost')
+    handlers = '\n'.join(function(source, name) for name in (
+        'display_error_when_main_menu_loaded', 'display_error_text_when_main_menu_loaded',
+        'ui_widget_port_error_message'))
+    run_c(tmp_path, STUBS + codes + r'''
+#define HALO_WINDOWS 1
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+#define ustrncpy wcsncpy
+''' + handlers + r'''
+int main(void)
+{
+    struct widget_instance dialogs[2] = {0}, rows[2] = {0}, boxes[2] = {0};
+    int i;
+    for (i=0; i<2; ++i) {
+        dialogs[i].widget_is_error_dialog=TRUE;
+        dialogs[i].child=&rows[i]; rows[i].parent=&dialogs[i];
+        rows[i].child=&boxes[i]; boxes[i].parent=&rows[i];
+    }
+    boxes[0].parameters.text_box.string_list_index=_error_network_server_shut_down;
+    boxes[1].parameters.text_box.string_list_index=_error_network_trouble_is_brewing;
+    assert(!wcscmp(ui_widget_port_error_message(&boxes[0]), L"The host closed the game."));
+    assert(!wcscmp(ui_widget_port_error_message(&boxes[1]), L"Connection to the host is unstable."));
+    boxes[0].parameters.text_box.string_list_index=_error_network_join_game_closed;
+    assert(wcsstr(ui_widget_port_error_message(&boxes[0]), L"closed"));
+    dialogs[0].widget_is_error_dialog=FALSE;
+    assert(!ui_widget_port_error_message(&boxes[0]));
+    boxes[1].parameters.text_box.string_list_index=_error_controller_unplugged;
+    assert(!ui_widget_port_error_message(&boxes[1]));
+    widget_globals.main_menu_deferred_error_code=NONE;
+    display_error_when_main_menu_loaded(_error_network_connection_lost);
+    display_error_text_when_main_menu_loaded(L"Host lost");
+    assert(widget_globals.main_menu_deferred_error_code==_error_network_connection_lost);
+    assert(!ui_widget_port_error_pending_text);
+    widget_globals.main_menu_deferred_error_code=NONE;
+    display_error_text_when_main_menu_loaded(L"Missing map");
+    display_error_text_when_main_menu_loaded(L"Host lost");
+    ui_widget_port_error_text=ui_widget_port_error_pending_text;
+    ui_widget_port_error_text_box=&boxes[1];
+    assert(!wcscmp(ui_widget_port_error_message(&boxes[1]), L"Missing map"));
+    return 0;
+}
+''')
 
 
 def test_old_profile_successor_leak_is_detected(tmp_path):
