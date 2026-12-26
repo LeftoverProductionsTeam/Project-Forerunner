@@ -72,6 +72,7 @@ struct entry
 	int state;
 	/* (loading: the thread's; else the game's thread's, under the lock) */
 	int loading;
+	int cache_only;
 	unsigned char *pixels;
 	int width, height, serial;
 	/* the download failed (not a 404): when, to ask again after a while */
@@ -238,9 +239,10 @@ static void *load_thread(void *argument)
 	struct entry *entry = argument;
 	char path[PATH_SIZE], file[512];
 	unsigned char *data, *pixels = NULL;
-	int size = 0, width = 0, height = 0, missing = 0, downloaded = 0;
+	int size = 0, width = 0, height = 0, missing = 0, downloaded = 0, cache_only;
 
 	pthread_mutex_lock(&art_lock);
+	cache_only = entry->cache_only;
 	memcpy(path, entry->path, sizeof(path));
 	pthread_mutex_unlock(&art_lock);
 
@@ -252,7 +254,7 @@ static void *load_thread(void *argument)
 		free(data);
 		data = NULL;
 	}
-	if (!pixels && p2p_native_online())
+	if (!pixels && !cache_only && p2p_native_online())
 	{
 		data = download(path, &size, &missing);
 		if (data)
@@ -314,7 +316,7 @@ static struct entry *entry_for(const char *path)
 	return found;
 }
 
-int map_art_get(const char *path, const unsigned char **pixels, int *width, int *height, int *serial)
+static int request_art(const char *path, const unsigned char **pixels, int *width, int *height, int *serial, int cache_only)
 {
 	struct entry *entry;
 	int state;
@@ -333,12 +335,14 @@ int map_art_get(const char *path, const unsigned char **pixels, int *width, int 
 	entry->used = ++art.uses;
 	/* (a new one, or a failed download's time to ask again: loaded when no
 	other is) */
-	if (entry->state == MAP_ART_NONE && entry->failed_time && time(NULL) - entry->failed_time >= RETRY_SECONDS)
+	if (entry->state == MAP_ART_NONE && ((!cache_only && entry->cache_only) ||
+		(entry->failed_time && time(NULL) - entry->failed_time >= RETRY_SECONDS)))
 		entry->state = MAP_ART_LOADING;
 	if (entry->state == MAP_ART_LOADING && !entry->loading && !art.busy)
 	{
 		pthread_t thread;
 
+		entry->cache_only = cache_only;
 		entry->loading = 1;
 		art.busy = 1;
 		if (pthread_create(&thread, NULL, load_thread, entry) == 0)
@@ -361,6 +365,16 @@ int map_art_get(const char *path, const unsigned char **pixels, int *width, int 
 	}
 	pthread_mutex_unlock(&art_lock);
 	return state;
+}
+
+int map_art_get(const char *path, const unsigned char **pixels, int *width, int *height, int *serial)
+{
+	return request_art(path, pixels, width, height, serial, 0);
+}
+
+int map_art_get_cached(const char *path, const unsigned char **pixels, int *width, int *height, int *serial)
+{
+	return request_art(path, pixels, width, height, serial, 1);
 }
 
 #endif

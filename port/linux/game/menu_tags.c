@@ -3263,6 +3263,9 @@ void menu_tags_unloaded(
 	void)
 {
 	mcc_menu_preview_clear();
+#if defined(HALO_MAP_LIST) && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER)
+	ui_map_list_preview_clear();
+#endif
 	if (menu_tags.loaded || menu_tags.block_count)
 		menu_tags_release();
 }

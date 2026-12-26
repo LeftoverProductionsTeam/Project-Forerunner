@@ -10635,10 +10635,31 @@ static void lobby_rows_color(struct widget_instance *list, struct network_game c
 	}
 }
 
-/* the lobby's panel's map: its picture and name */
-static void lobby_map_show(struct widget_instance *description, char const *map_name)
+/* Browser rows, lobby settings and server rotations can name the same CE
+ * map as an unqualified non-Xbox file, a wire name, or a catalog key. */
+static char const *lobby_map_key(char const *name, char *key, long size)
+{
+#ifdef HALO_CUSTOM_EDITION
+	if (name && *name && !mcc_level_name(name) && strlen(name) + 4 <= (size_t)size)
+	{
+		if (map_family_from_wire_name(name, key, size) != _map_family_xbox)
+			return key;
+		if (map_family_parse_listed(name, NULL, 0) == _map_family_custom_edition)
+		{
+			snprintf(key, (size_t)size, "%s@ce", name);
+			return key;
+		}
+	}
+#endif
+	return name;
+}
+
+/* Separate the lobby underneath a ballot from the current choice. */
+static void lobby_map_panel(struct widget_instance *description, char const *input, boolean ballot)
 {
 	char const *const *names;
+	char key[128];
+	char const *map_name = lobby_map_key(input, key, sizeof(key));
 	short count, map = 19, index;
 	short level = campaign_level_of(map_name);
 
@@ -10662,31 +10683,41 @@ static void lobby_map_show(struct widget_instance *description, char const *map_
 		return;
 	}
 
-	/* (by the scenario's own name: a map vote's choices name only that) */
-	for (index = 0; index < count; index++)
-	{
-		if (!_stricmp(scenario_name(names[index]), scenario_name(map_name)))
-			map = index;
-	}
 #ifdef HALO_CUSTOM_EDITION
-	/* (a Halo PC map's picture and name, a campaign map's or a multiplayer
-	one's, as the map lists have them: ui_map_list.c) */
-	if (map_family_parse(map_name, NULL, 0) != _map_family_xbox)
+	if (mcc_level_name(map_name) || map_family_parse(map_name, NULL, 0) != _map_family_xbox)
 	{
 		long row = ui_map_list_campaign_find(map_name);
 
+		map = NONE;
 		if (row != NONE)
 		{
 			map = ui_map_list_campaign_string_index(row, _ui_map_list_string_lobby_name);
 			picture = ui_map_list_campaign_picture_index(row);
 		}
-		else if ((row = ui_map_list_lookup(map_name)) != NONE)
+		else if ((row = ballot ? ui_map_list_find(map_name) : ui_map_list_lookup(map_name)) != NONE)
 		{
 			map = ui_map_list_string_index(row, _ui_map_list_string_lobby_name);
 			picture = ui_map_list_picture_index(row);
 		}
-	}
+#ifdef HALO_GAME_BROWSER
+		ui_map_list_lobby_card(map_name, ballot, &map, &picture);
 #endif
+		if (map == NONE)
+			map = 19;
+	}
+	else
+#endif
+	{
+		for (index = 0; index < count; index++)
+		{
+			if (!_stricmp(scenario_name(names[index]), scenario_name(map_name)))
+			{
+				map = ui_map_list_string_index(index, _ui_map_list_string_lobby_name);
+				picture = ui_map_list_picture_index(index);
+				break;
+			}
+		}
+	}
 	/* (a network co-op game's level: its picture and name, sp_levels' and
 	map_list's, in the place of the map's) */
 	visible_set(named(description, "lobby_map_pic", 0), level == NONE);
@@ -10703,6 +10734,11 @@ static void lobby_map_show(struct widget_instance *description, char const *map_
 		widget->animation.current_frame_index = level;
 	if ((widget = named(description, "replay_level_right_name", 0)) != NULL)
 		widget->parameters.text_box.string_list_index = level;
+}
+
+static void lobby_map_show(struct widget_instance *description, char const *map_name)
+{
+	lobby_map_panel(description, map_name, FALSE);
 }
 
 /* the lobby's rows' texts as last updated, and their players' machines,
@@ -11159,7 +11195,7 @@ static void map_vote_update(struct widget_instance *list)
 	else if (row == NONE || row >= status->count)
 		row = status->chosen != NONE ? status->chosen : 0;
 	visible_set(named(description, "lobby_right_item", 0), TRUE);
-	lobby_map_show(description, status->map_names[row]);
+	lobby_map_panel(description, status->map_names[row], TRUE);
 	if (status->winner != NONE)
 	{
 		map_display_name(status->map_names[status->winner], name);

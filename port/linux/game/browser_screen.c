@@ -25,9 +25,9 @@ A game on a Custom Edition map (Halo PC's, announced as <file>@ce) or a
 HaloMD map (announced as <file>@md: halo_map_families.h) is named as the
 menus' map list names it (ui_map_list.c: Halo PC's own names, HaloMD's mod
 list's, or the file's made readable), marked HALO PC or HALOMD as the game
-list's web pages mark it, and pictured by Halo PC's own picture of it (one
-of Halo PC's maps), else the site's (map_art.c: a stock map without Halo
-PC's ui.map), else a card with its name in its family's color. It is
+list's web pages mark it, and pictured by its local map-list BMP, else
+Halo PC's own picture of it, else the site's (map_art.c), else a card
+with its name in its family's color. It is
 joined only with the map in its family's folders (and on a build with Halo
 PC map support, HALO_CUSTOM_EDITION): else its details say what is missing,
 and A says so rather than join. A Custom Edition map can instead be
@@ -4990,109 +4990,89 @@ static void draw_list_footer(
 	add_target(LIST_X + LIST_WIDTH - 14 - width / 2, y, LIST_X + LIST_WIDTH, y + LIST_FOOT, UI_BUTTON_DPAD_RIGHT);
 }
 
+/* Resolve the selected map by its full identity before trying built-in or
+site artwork. A pack, HaloMD map or MCC level can reuse a stock file name. */
+static boolean draw_map_preview(
+	char const *map,
+	short family,
+	char const *file)
+{
+	char art_path[64], item_id[24];
+	unsigned char const *pixels;
+	int width, height, serial;
+	struct bitmap_data *bitmap = ui_map_list_local_picture(map);
+
+	if (bitmap)
+	{
+		/* bmp_file_fit has already cropped the image to the menus' shape
+		and filled the whole texture. Only stock UI frames have margins. */
+		draw_bitmap_picture(bitmap, bitmap->width, bitmap->height, MAP_PICTURE_X, PICTURE_Y,
+			MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT);
+		return TRUE;
+	}
+	if (mcc_map_item(map, item_id, sizeof(item_id)))
+	{
+		/* The Workshop item's site picture, then Steam's. */
+		snprintf(art_path, sizeof(art_path), "maps/mcc/%s", item_id);
+		if (map_art_get(art_path, &pixels, &width, &height, &serial) != MAP_ART_READY &&
+			!(pixels = workshop_browser_picture_of(item_id, &width, &height, &serial)))
+			return FALSE;
+	}
+	else
+	{
+		boolean have_path;
+
+		if (family == _map_family_pack || mcc_level_name(map))
+			return FALSE;
+		if (family == _map_family_xbox)
+		{
+			short frame;
+
+			for (frame = 0; frame < NUMBEROF(map_picture_order); frame++)
+				if (!strcmp(file, map_picture_order[frame]) &&
+					draw_picture("ui\\shell\\bitmaps\\mp_map_grafix", frame, 140, 116, MAP_PICTURE_X, PICTURE_Y,
+						MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT))
+					return TRUE;
+			if (campaign_level_index(file) >= 0 &&
+				draw_picture("ui\\shell\\bitmaps\\sp_levels", (short)campaign_level_index(file), 140, 116,
+					MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT))
+				return TRUE;
+		}
+#ifdef HALO_CUSTOM_EDITION
+		else if ((bitmap = ui_map_list_family_picture(family, file)) != NULL)
+		{
+			draw_bitmap_picture(bitmap, 140, 116, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_X + MAP_PICTURE_WIDTH,
+				PICTURE_Y + PICTURE_HEIGHT);
+			return TRUE;
+		}
+#endif
+		have_path = family != _map_family_halomd &&
+			map_art_site_path(family == _map_family_xbox, file, art_path, sizeof(art_path));
+		if (!have_path && (family == _map_family_halomd || family == _map_family_custom_edition))
+			have_path = map_art_custom_site_path(family == _map_family_halomd, file, art_path, sizeof(art_path));
+		if (!have_path || map_art_get(art_path, &pixels, &width, &height, &serial) != MAP_ART_READY)
+			return FALSE;
+	}
+	draw_art_picture(pixels, width, height, serial, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_WIDTH, PICTURE_HEIGHT);
+	return TRUE;
+}
+
 /* the selected game's details: its pictures, its lines and who is in it */
 static void draw_details(
 	struct browser_game const *selected)
 {
-	short map_frame = NUMBEROF(map_picture_order);
 	char file[BROWSER_MAP_LENGTH], map_name[64], text[160], name[64];
 	char const *map_label;
 	char item_id[24];
-	short family = map_family(selected->map);
+	short family = map_file(selected->map, file, sizeof(file));
 	float y = DETAIL_Y + DETAIL_FIRST_LINE;
 	float x, line_y;
 	long index;
 
-	/* the pictures, in framed insets: the menus' own, else the site's (a
-stock map's, while it loads or without one: map_art.c), else a card with
-the map's name over its family's color (a custom map's) */
-	map_file(selected->map, file, sizeof(file));
 	map_label = game_map_display_name(selected, map_name, sizeof(map_name));
-	{
-		boolean drawn = FALSE;
-		char art_path[64];
-
-		if (family == _map_family_xbox)
-		{
-			for (index = 0; index < NUMBEROF(map_picture_order); index++)
-			{
-				if (!strcmp(file, map_picture_order[index]))
-					map_frame = (short)index;
-			}
-			/* (the menus' picture of an unknown map is a question mark: none) */
-			if (map_frame < NUMBEROF(map_picture_order))
-			{
-				drawn = draw_picture("ui\\shell\\bitmaps\\mp_map_grafix", map_frame, 140, 116, MAP_PICTURE_X, PICTURE_Y,
-					MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT);
-			}
-			/* (a co-op game's level: the level select menus' picture of it,
-			its frame the level's place) */
-			else if (campaign_level_index(file) >= 0)
-			{
-				drawn = draw_picture("ui\\shell\\bitmaps\\sp_levels", (short)campaign_level_index(file), 140, 116,
-					MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_X + MAP_PICTURE_WIDTH, PICTURE_Y + PICTURE_HEIGHT);
-			}
-		}
-#ifdef HALO_CUSTOM_EDITION
-		else
-		{
-			/* (Halo PC's picture of one of its own maps) */
-			struct bitmap_data *bitmap = ui_map_list_family_picture(family, file);
-
-			if (bitmap)
-			{
-				draw_bitmap_picture(bitmap, 140, 116, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_X + MAP_PICTURE_WIDTH,
-					PICTURE_Y + PICTURE_HEIGHT);
-				drawn = TRUE;
-			}
-		}
-#endif
-		/* (an MCC map: the site's picture of its Workshop item, else the
-		item's own, kept or Steam's, before it is downloaded too) */
-		if (!drawn && mcc_map_item(selected->map, item_id, sizeof(item_id)))
-		{
-			unsigned char const *pixels;
-			int width, height, serial;
-			char site_path[48];
-
-			/* (the site's picture of it first, maps/mcc/<item id>; then Steam's) */
-			if (snprintf(site_path, sizeof(site_path), "maps/mcc/%s", item_id) < (int)sizeof(site_path) &&
-				map_art_get(site_path, &pixels, &width, &height, &serial) == MAP_ART_READY)
-			{
-				draw_art_picture(pixels, width, height, serial, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_WIDTH,
-					PICTURE_HEIGHT);
-				drawn = TRUE;
-			}
-			else if ((pixels = workshop_browser_picture_of(item_id, &width, &height, &serial)) != NULL)
-			{
-				draw_art_picture(pixels, width, height, serial, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_WIDTH,
-					PICTURE_HEIGHT);
-				drawn = TRUE;
-			}
-		}
-		/* (a map pack's map has its stock file's name, not its art: a card;
-		a custom map's is the site's own picture of it, if it has one) */
-		if (!drawn && family != _map_family_pack &&
-			(map_art_site_path(family == _map_family_xbox, file, art_path, (int)sizeof(art_path)) ||
-			((family == _map_family_halomd || family == _map_family_custom_edition) &&
-			map_art_custom_site_path(family == _map_family_halomd, file, art_path, (int)sizeof(art_path)))))
-		{
-			unsigned char const *pixels;
-			int width, height, serial;
-
-			if (map_art_get(art_path, &pixels, &width, &height, &serial) == MAP_ART_READY)
-			{
-				draw_art_picture(pixels, width, height, serial, MAP_PICTURE_X, PICTURE_Y, MAP_PICTURE_WIDTH,
-					PICTURE_HEIGHT);
-				drawn = TRUE;
-			}
-		}
-		if (!drawn)
-		{
-			draw_card(map_label, map_family_kind(family), map_family_color(family), MAP_PICTURE_X, PICTURE_Y,
-				MAP_PICTURE_WIDTH, PICTURE_HEIGHT);
-		}
-	}
+	if (!draw_map_preview(selected->map, family, file))
+		draw_card(map_label, map_family_kind(family), map_family_color(family), MAP_PICTURE_X, PICTURE_Y,
+			MAP_PICTURE_WIDTH, PICTURE_HEIGHT);
 	ui_overlay_outline(MAP_PICTURE_X - 1, PICTURE_Y - 1, MAP_PICTURE_WIDTH + 2, PICTURE_HEIGHT + 2, 2, 1.0f, 0x4F9DFFC0);
 	/* (the game type's: a card with its name for one the menus have no
 	picture of) */

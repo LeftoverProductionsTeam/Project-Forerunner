@@ -129,6 +129,13 @@ short ui_map_list_string_index(long row, short kind);
 short ui_map_list_picture_index(long row);
 /* the bitmap of a frame of this list's, or NULL for ui.map's */
 struct bitmap_data *ui_map_list_picture(short frame_index);
+/* The actual sidecar only, without another family's stock fallback.
+ * The map list owns the bitmap. A browser never refreshes the full list. */
+struct bitmap_data *ui_map_list_local_picture(char const *map_name);
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER)
+void ui_map_list_preview_clear(void);
+void ui_map_list_lobby_card(char const *name, boolean ballot, short *label, short *picture);
+#endif
 /* an MCC catalog map's frame (MCC_MAPS_FIRST_DISPLAY_INDEX and up): its
 catalog index, whose own picture (its package's, else Steam's picture of
 its Workshop item) mcc_menu_preview_draw draws; NONE for another frame */

@@ -75,6 +75,7 @@ is fetched (its page shows the pictures itself: online_client.js).
 #include "scenario/scenario_limits.h"
 #include "halomd_map_names.h"
 #include "mcc_maps.h"
+#include "mcc_cache.h"
 #include "../src/port_config.h"
 
 #ifdef HALO_SPARK_MODE_RECEIPTS
@@ -2576,6 +2577,9 @@ void ui_map_list_refresh(
 	short index, family;
 	long file;
 
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER)
+	ui_map_list_preview_clear();
+#endif
 	entries_forget(ui_map_list, ui_map_list_count_value);
 	entries_forget(ui_campaign_list, ui_campaign_list_count);
 	ui_map_list_count_value = 0;
@@ -2862,6 +2866,169 @@ short ui_map_list_campaign_picture_index(
 	return ui_campaign_list[index].picture_index;
 }
 
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER)
+#include "../src/map_art.h"
+
+/* OpenCE db8066fc85 and aafb3f2a70 (chestahh): the browser, lobby
+ * and ballot should show the selected map's art even before installation.
+ * Keep the browser's one pre-catalog selection and the two independent
+ * widget panels separate. Never fetch a LAN host's name over HTTP. */
+enum { LOBBY_ART_BASE = UI_MAP_LIST_STRING_BASE - 2 };
+static struct ui_map_entry browser_preview;
+static struct ui_map_entry *browser_selected;
+static struct {
+	wchar_t label[DISPLAY_NAME_LENGTH];
+	int serial;
+	struct bitmap_data *bitmap;
+} lobby_cards[2];
+
+void ui_map_list_preview_clear(void)
+{
+	entries_forget(&browser_preview, 1);
+	browser_preview.map_name[0] = 0;
+	browser_selected = NULL;
+	for (int i = 0; i < NUMBEROF(lobby_cards); i++)
+		if (lobby_cards[i].bitmap)
+			bitmap_delete(lobby_cards[i].bitmap);
+	memset(lobby_cards, 0, sizeof(lobby_cards));
+}
+
+/* Convert a cached RGBA picture to the same crop as a menu BMP. */
+static struct bitmap_data *lobby_picture(unsigned char const *rgba, int width, int height)
+{
+	if (!rgba || width < 1 || height < 1 || width > 16384 || height > 16384)
+		return NULL;
+	struct bitmap_data *bitmap = bitmap_2d_new(PICTURE_TEXTURE_SIZE, PICTURE_TEXTURE_SIZE, 0, PICTURE_BITMAP_FORMAT);
+	if (bitmap && bitmap->base_address)
+	{
+		int w = MIN(width, MAX(1, height * PICTURE_SHAPE_WIDTH / PICTURE_SHAPE_HEIGHT));
+		int h = MIN(height, MAX(1, width * PICTURE_SHAPE_HEIGHT / PICTURE_SHAPE_WIDTH));
+		uint32_t *dst = XBOX_POINTER(uint32_t, bitmap->base_address);
+		for (int y = 0; y < PICTURE_TEXTURE_SIZE; y++)
+		{
+			int row = (height - h) / 2 + y * h / PICTURE_TEXTURE_SIZE;
+			for (int x = 0; x < PICTURE_TEXTURE_SIZE; x++)
+			{
+				int column = (width - w) / 2 + x * w / PICTURE_TEXTURE_SIZE;
+				unsigned char const *p = rgba + 4 * (row * width + column);
+				*dst++ = 0xff000000u | ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | p[2];
+			}
+		}
+		bitmap_rebuild(bitmap);
+		if (bitmap->hardware_format)
+			return bitmap;
+	}
+	if (bitmap)
+		bitmap_delete(bitmap);
+	return NULL;
+}
+
+void ui_map_list_lobby_card(char const *name, boolean ballot, short *label, short *picture)
+{
+	int slot = ballot ? 1 : 0;
+	char file[MAP_NAME_LENGTH], path[64];
+	short family = map_family_parse_listed(name, file, sizeof(file));
+	unsigned char const *pixels;
+	int width, height, serial;
+
+	if (mcc_level_name(name) || family == _map_family_pack)
+	{
+		/* A package with no local row still has its own name. A stock map
+		 * with the same file name cannot supply this package's picture. */
+		if (*label == NONE)
+		{
+			char const *base = strrchr(name, '\\');
+			wide_from_text(lobby_cards[slot].label, DISPLAY_NAME_LENGTH, base ? base + 1 : name);
+			*label = LOBBY_ART_BASE + slot;
+			*picture = XBOX_UNKNOWN_LEVEL_PICTURE;
+		}
+		return;
+	}
+	if (family != _map_family_custom_edition && family != _map_family_halomd && family != _map_family_halo_pc)
+		return;
+	if (*label == NONE)
+	{
+		ui_map_list_family_name(family, file, lobby_cards[slot].label, DISPLAY_NAME_LENGTH);
+		*label = LOBBY_ART_BASE + slot;
+		*picture = XBOX_UNKNOWN_LEVEL_PICTURE;
+	}
+	else if (*picture != XBOX_UNKNOWN_LEVEL_PICTURE && *picture != UI_MAP_LIST_PICTURE_BASE + CE_UNKNOWN_LEVEL)
+	{
+		/* Without CE ui.map a custom row used to borrow Blood Gulch.
+		 * Keep that frame only for the real stock map. */
+		if (*picture != 9 || !_stricmp(file, "bloodgulch"))
+			return;
+		*picture = XBOX_UNKNOWN_LEVEL_PICTURE;
+	}
+	if (family == _map_family_halo_pc)
+	{
+		if (!map_art_site_path(0, file, path, sizeof(path)))
+			return;
+	}
+	else if (!map_art_custom_site_path(family == _map_family_halomd, file, path, sizeof(path)))
+		return;
+	if (map_art_get_cached(path, &pixels, &width, &height, &serial) != MAP_ART_READY)
+		return;
+	if (lobby_cards[slot].serial != serial)
+	{
+		if (lobby_cards[slot].bitmap)
+			bitmap_delete(lobby_cards[slot].bitmap);
+		lobby_cards[slot].bitmap = lobby_picture(pixels, width, height);
+		lobby_cards[slot].serial = serial;
+	}
+	if (lobby_cards[slot].bitmap)
+		*picture = LOBBY_ART_BASE + slot;
+}
+#endif
+
+struct bitmap_data *ui_map_list_local_picture(char const *map_name)
+{
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_BROWSER)
+	char file[MAP_NAME_LENGTH], key[MAP_NAME_LENGTH];
+	struct ui_map_entry *entry;
+	long row;
+	short family;
+	int n;
+
+	if (!map_name || !*map_name || strlen(map_name) >= sizeof(file) || mcc_level_name(map_name))
+		return NULL;
+	family = map_family_parse_listed(map_name, file, sizeof(file));
+	if (family != _map_family_custom_edition && family != _map_family_halomd && family != _map_family_halo_pc)
+		return NULL;
+	n = snprintf(key, sizeof(key), "%s%s", file, map_family_suffix(family));
+	if (n < 0 || n >= (int)sizeof(key))
+		return NULL;
+	/* The physical entries are stable across view sorting. Refresh and
+	 * menu teardown clear this selection before retiring their bitmaps. */
+	if (_stricmp(browser_preview.map_name, key))
+	{
+		entries_forget(&browser_preview, 1);
+		strcpy(browser_preview.map_name, key);
+		if ((row = ui_map_list_find(key)) != NONE)
+			browser_selected = ROW(row);
+		else if ((row = ui_map_list_campaign_find(key)) != NONE)
+			browser_selected = &ui_campaign_list[row];
+		else
+		{
+			/* Online Games can precede the first map list. Resolve only
+			 * this validated basename, once per selection. */
+			browser_selected = &browser_preview;
+			if (map_family_find(family, file, browser_preview.path, sizeof(browser_preview.path)) &&
+				beside_picture_present(browser_preview.path))
+				browser_preview.picture = beside_picture_read(browser_preview.path);
+		}
+	}
+	entry = browser_selected;
+	if (entry->picture_index >= UI_MAP_LIST_ROW_PICTURE_BASE && entry->picture_index < UI_MAP_LIST_LEVEL_PICTURE_BASE &&
+		!entry->picture_read)
+		entry_picture(entry);
+	return entry->picture;
+#else
+	(void)map_name;
+	return NULL;
+#endif
+}
+
 /* the bitmap of a frame of this list's (Halo PC's pictures from
 UI_MAP_LIST_PICTURE_BASE, the rows' own from UI_MAP_LIST_ROW_PICTURE_BASE
 and UI_MAP_LIST_CAMPAIGN_PICTURE_BASE), or NULL for any other */
@@ -2869,6 +3036,10 @@ struct bitmap_data *ui_map_list_picture(
 	short frame_index)
 {
 #ifdef HALO_GAME_BROWSER
+#ifdef HALO_CUSTOM_EDITION
+	if (frame_index >= LOBBY_ART_BASE && frame_index < UI_MAP_LIST_STRING_BASE)
+		return lobby_cards[frame_index - LOBBY_ART_BASE].bitmap;
+#endif
 	if (frame_index >= UI_MAP_LIST_LEVEL_PICTURE_BASE &&
 		frame_index < UI_MAP_LIST_LEVEL_PICTURE_BASE + (short)NUMBEROF(campaign_level_names))
 	{
@@ -2976,6 +3147,10 @@ wchar_t const *ui_map_list_text(
 	struct ui_map_entry *entry;
 	long row, kind;
 
+#if defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER)
+	if (string_list_index >= LOBBY_ART_BASE && string_list_index < UI_MAP_LIST_STRING_BASE)
+		return lobby_cards[string_list_index - LOBBY_ART_BASE].label;
+#endif
 	if (string_list_index < UI_MAP_LIST_STRING_BASE)
 		return NULL;
 	/* (each list's kind counted from its own base: the campaign maps' base

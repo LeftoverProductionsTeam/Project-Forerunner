@@ -42,5 +42,8 @@ MAP_ART_LOADING or MAP_ART_NONE. Asking starts the loading: from the save
 root's map_art folder, else downloaded from the site (and kept there) while
 online play is on (network.online). Never waits. */
 int map_art_get(const char *path, const unsigned char **pixels, int *width, int *height, int *serial);
+/* Lobby and ballot names may be private. Reuse the cache without
+ * starting a network request or preventing a later browser download. */
+int map_art_get_cached(const char *path, const unsigned char **pixels, int *width, int *height, int *serial);
 
 #endif
