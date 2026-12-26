@@ -9,9 +9,9 @@ Only used supplemental files add content frames, 3/4 for campaign and
 5/6 for multiplayer bitmaps and sounds. Sync and incremental readers
 use the same sequence. Both shared directory spellings are tracked.
 No change to packet size, ownership or shared-file distribution.
-Single-PC System Link verified a partial companion sound bank.
-Supplemental bitmap-only maps and independent machines remain unverified.
-Mixed versions should use the same build for inherited packages.
+Single-PC System Link verified partial sound and bitmap companions
+in separate packages. Independent machines remain unverified.
+Use matching runtime builds for packages that inherit shared resources.
 
 ### Halo CE MCC13 PC bank compatibility
 

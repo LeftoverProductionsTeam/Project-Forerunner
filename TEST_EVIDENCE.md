@@ -26,6 +26,19 @@
   and worst 16.15/29.38 ms. Peak process-tree commit 2485/2568 MiB,
   observed desktop VRAM delta 157 MiB. No improvement claim over
   the separate primary-only workload.
+* After installation, forerunner.exe hosted and halo.exe joined the same
+  stock map in a second disposable package. Only the first generic lens
+  flare bitmap was local. The companion was
+  `c143dec52a1b13308fcf802a50b84a44c5f83a0e29b0d3782ad16293b1fe36c5`.
+  Both resolved the remaining textures from campaign bitmaps and the
+  sounds from multiplayer. Both reached tick 630 and exited 0. The
+  guest's last reported host tick was 629. Captures confirmed terrain,
+  sky, bases, HUD, weapons and impacts, not a specific flare animation.
+  On the same D3D11 settings, 2139/2144 map frames. Excluding the first
+  100, mean 99.95/99.71 FPS, 1% low 51.78/50.18 FPS, P95 10.01/10.01 ms,
+  P99 15.25/14.86 ms and maximum 20.27/28.34 ms. Including entry
+  maxima were 26.15/28.34 ms. Peak commit 2525/2567 MiB, desktop
+  VRAM delta 150 MiB. No performance or complete parity claim.
 * Final guarded update took 67.38 s. MegaWorld c0837526 / 3ebc17a6
   and original forest 941c55ae / 10ff8461 loaded, advanced simulation
   and exited 0 with rendering enabled. Startup coverage only.

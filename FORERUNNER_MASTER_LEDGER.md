@@ -5,8 +5,8 @@
 Both executable names now provide saved game type discovery, 64 script
 markers, grouped MCC13 sound validation and inherited bank checks.
 This supersedes earlier installed edd7a52e7a and missing-bank notes below.
-A private partial package reached rendered two-player Blood Gulch on
-D3D11 with a local companion and shared MCC resources. Guest admission
+Separate packages with partial sound and bitmap companions reached
+rendered two-player Blood Gulch on D3D11 using shared MCC resources. Guest admission
 and runtime loading now check the same files. Both approved map pairs
 passed the updater's startup and simulation checks. See TEST_EVIDENCE.md
 for the exact hashes, timing and test boundaries.
