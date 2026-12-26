@@ -2,14 +2,14 @@
 
 ## Installed PC payload
 
-Windows x64 a8276de645. Both executable names report a8276de6.
+Windows x64 0d80891331. Both executable names report 0d808913.
 The guarded update loaded both installed pairs and advanced rendered
 simulation for 30 seconds each. Previous, settings, maps and saves matched
 the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 | File | SHA-256 |
 | --- | --- |
-| forerunner.exe and halo.exe | `ca48736af3936850f8f576796ae304b9e3a516647e5efe5d14faa9373a35e3c5` |
+| forerunner.exe and halo.exe | `4102425ace6369ce407e073a4c758f91222be8a728ec54345ab7594fd47904ea` |
 | mcc_maps/megaworld_19_extraction_supply.map | `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400` |
 | mcc_maps/megaworld_19_extraction_supply.spark-mode.json | `3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707` |
 | mcc_maps/zombie_apocalypse_restored.map | `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff` |
@@ -17,6 +17,21 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
+
+## Explicit file sets (0d80891331)
+
+Guarded private Win64 Vulkan launcher trial, 640x480 capped at 30.
+Down, Right twice and A picked Xbox. The original disc image supplied
+only mainmenu, shared and lockout in a temporary maps_halo2_xbox folder.
+Ark logged "xbox, asked for" with MCC also present. Local bot Slayer
+reached tick 630 with changing positions and shields falling to 0.39
+and recovering to 1.00. Frame log identified lockout, with captures
+through frame 900. Desktop VRAM free dropped by 266 MiB from baseline
+at its lowest. The session and temporary assets were cleaned up.
+This checks file selection and gameplay. It does not exercise the disc
+import dialog, network peers or Halo 3. Spark discovery passed and both
+installed names exposed the two console IDs. Rendered updater checks
+passed for MegaWorld (31.14 s) and restored forest (31.09 s).
 
 ## Select Game and Ark (a8276de645)
 
