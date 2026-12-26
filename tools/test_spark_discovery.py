@@ -406,6 +406,12 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "gs_hill_<id>_red" in outputs["groups"]
     settings = indexed("runtime_settings")
     assert settings["display.max_fps"]["default_text"] != "73"
+    if "display.frames_in_flight" in settings:
+        assert settings["display.menu_max_fps"]["default_text"] == "0"
+        assert "lobby" in settings["display.menu_max_fps"]["help"]
+    if "network.workshop_url" in settings:
+        assert settings["network.workshop_downloads"]["choices"] == ["ask", "always", "never"]
+        assert settings["network.workshop_downloads_limit_mb"]["default_text"] == "1024"
     if "vr.height" in settings:
         assert settings["vr.height"]["choices"] == ["standing", "real_size", "seated"]
         assert settings["vr.standing_trim"]["default_text"] == "0.0"
