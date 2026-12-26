@@ -1,21 +1,20 @@
 # Forerunner engineering checkpoint
 
-### Installed Windows x64 32a6214e21
+### Installed Windows x64 3f9c0fdc12
 
-Both executable names now provide saved game type discovery, 64
-script markers and grouped MCC13 sound validation. This supersedes
-the earlier installed edd7a52e7a and missing-bank notes below.
-The previous stock Blood Gulch failure now reaches rendered two-player
-D3D11 Slayer on one PC. Installed forerunner.exe on Vulkan and halo.exe
-on OpenGL reached play with stock MCC Beaver Creek and Longest
-respectively. MegaWorld and original forest packages passed update
-smoke. See TEST_EVIDENCE.md for hashes, timing and limits.
+Both executable names now provide saved game type discovery, 64 script
+markers, grouped MCC13 sound validation and inherited bank checks.
+This supersedes earlier installed edd7a52e7a and missing-bank notes below.
+A private partial package reached rendered two-player Blood Gulch on
+D3D11 with a local companion and shared MCC resources. Guest admission
+and runtime loading now check the same files. Both approved map pairs
+passed the updater's startup and simulation checks. See TEST_EVIDENCE.md
+for the exact hashes, timing and test boundaries.
 
-Keep inherited Workshop files separate. Exact-match guest validation
-checks package companions before it can add supplemental banks. Those
-streams are outside the existing primary content identity. This work
-does not extend the protocol to identify supplemental banks. Neither
-audible output nor independent-machine joining was exercised here.
+Prior 32a6214e21 ran the stock map without a companion in two-player
+D3D11 Slayer. Its installed forerunner.exe played Beaver Creek on Vulkan
+and halo.exe played Longest on OpenGL. No independent-machine join,
+public Workshop transfer, audible output or new Ark gameplay acceptance.
 
 ### Private Windows CE Workshop recovery
 

@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+### MCC package inheritance and lobby checks on Windows
+
+3f9c0fdc12 extends ChupathingyCE's FromMCC fallback in
+`port/common/mcc/game/mcc_resources.c` at 095e5b9676. The existing
+GulchCE content v1 framing remains unchanged for primary-only packages.
+Only used supplemental files add content frames, 3/4 for campaign and
+5/6 for multiplayer bitmaps and sounds. Sync and incremental readers
+use the same sequence. Both shared directory spellings are tracked.
+No change to packet size, ownership or shared-file distribution.
+Single-PC System Link verified a partial companion sound bank.
+Supplemental bitmap-only maps and independent machines remain unverified.
+Mixed versions should use the same build for inherited packages.
+
 ### Halo CE MCC13 PC bank compatibility
 
 Forerunner 32a6214e21 adapts the physical record order used by

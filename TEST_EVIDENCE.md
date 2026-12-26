@@ -1,5 +1,49 @@
 # Forerunner test evidence
 
+### Windows 3f9c0fdc12, MCC package plus inherited resources
+
+* Native resource selection and validation suite passed 43 cases,
+  including threaded cache changes. After adding alternate-directory
+  and conflicting companion checks the 38 affected cases passed.
+  Separate checks covered Spark feature discovery, authoring and map
+  validation. Incremental build 11.89 s, 36 objects, one 2.021 s
+  link, peak commit 232.5 MiB.
+* A disposable test package used the unchanged stock MCC Blood Gulch
+  map 1b712ba7 and one local ADPCM water-entry member from the installed
+  bank. Companion SHA-256
+  `9ab82bcef699669fb4c5c274fd646699ac3d98a380d659b349be4360638d9082`.
+  Both isolated D3D11 clients reported that MCC multiplayer sounds
+  completed the local package. Both agreed on the content, converted
+  951 permutations, rendered Classic map and HUD frames, logged 21
+  position samples through tick 630 and exited normally. Each reported
+  37 items. The guest counted one correction. No player hits. Automated
+  input, dummy audio and same-PC loopback only. This was a local
+  package fixture, not an online Workshop download or editor export.
+* Host and guest respectively rendered 2131 and 2137 map frames at
+  640 by 480 on RTX 4070 Ti. Worst including entry 27.66/29.38 ms.
+  After the first 100 frames, mean 100.00/99.74 FPS, 1% low 66.94/51.53
+  FPS by reciprocal mean, P95 10.01/10.02 ms, P99 12.30/14.44 ms
+  and worst 16.15/29.38 ms. Peak process-tree commit 2485/2568 MiB,
+  observed desktop VRAM delta 157 MiB. No improvement claim over
+  the separate primary-only workload.
+* Final guarded update took 67.38 s. MegaWorld c0837526 / 3ebc17a6
+  and original forest 941c55ae / 10ff8461 loaded, advanced simulation
+  and exited 0 with rendering enabled. Startup coverage only.
+  Both installed names report 3f9c0fdc, protocol 45, native layout 44
+  and SHA-256
+  `f12cc4ff1e234fecd7ddd8c07b06f7853c6c28b4ee7b8cc48f29b1c396e1d3e8`.
+  Both returned the new bank requirement and saved game type discovery.
+  Ark 0b53ca82180a stayed pinned. The Previous binary and settings
+  hashes and inventories described below remained unchanged. Only the
+  two Latest executables changed among the tracked checks. No provider
+  replacement or map installation.
+* The two separate Windows links were needed to check the stock layout
+  and then a newly identified host and guest identity discrepancy.
+  No installer build. Nine links in the retained 24 hours, 209736 ms
+  build to link, 12947 ms linking, 7075565699 of 34359738368 scratch
+  bytes, 109940816 Win64 object bytes. No cadence improvement claimed.
+  No disposable packages, profiles, captures or update stage retained.
+
 ### Installed Win64 32a6214e21, stock Halo CE MCC audio and Spark
 
 The earlier stock Blood Gulch refusal on bfd30fef3c was a bank layout

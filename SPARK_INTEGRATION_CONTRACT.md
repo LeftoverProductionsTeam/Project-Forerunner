@@ -1,5 +1,24 @@
 # Spark–Forerunner integration contract status
 
+### Inherited MCC13 bank identity in Windows 3f9c0fdc12
+
+For a partial package require `maps.mcc13_inherited_banks.v1` in the
+existing optional `requiredNativeFeatures` list. Discover its rules in
+`--spark-authoring 1` under `mcc_inherited_banks`. This is Halo CE MCC13
+only. Keep the map and its own companion files together. Let each machine
+resolve omitted external bitmaps and sounds from its installed MCC data.
+Do not bundle base game banks. A conflicting named local entry fails
+validation. No new map fields, live swaps or LiveLink edits. Reload after
+changing a package.
+
+The host and joining peers check the same ordered content. Matching
+requires the exact map, package companions and shared banks actually
+used. Paths are local. Unused banks do not change the content identity.
+Check `mcc resources:` lines for the files used and `mcc identity:` for
+a match. Older peers with the prior partial-package identity cannot
+confirm the new digest. Use matching runtimes on both PCs. Complete
+standalone maps and ordinary primary-only identities are unchanged.
+
 ### Halo CE MCC13 shared sound permutations on Windows
 
 Runtime 32a6214e21 adds `maps.mcc13_shared_sound_permutations.v1` to
