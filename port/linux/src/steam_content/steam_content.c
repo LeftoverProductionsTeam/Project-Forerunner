@@ -1446,7 +1446,7 @@ static int download_content(struct download *download, char *why, size_t why_siz
 	char path[STEAM_CONTENT_PATH_SIZE + SC_MAXIMUM_NAME + 64];
 	pthread_t threads[STEAM_CONTENT_WORKERS];
 	struct fetcher fetchers[STEAM_CONTENT_WORKERS];
-	int index, started = 0, installed;
+	int index, started = 0, installed, backup;
 	char previous[sizeof(download->folder) + 16];
 	struct stat information;
 
@@ -1482,15 +1482,16 @@ static int download_content(struct download *download, char *why, size_t why_siz
 		return STEAM_CONTENT_FAILED;
 	}
 	installed = stat(download->final_folder, &information) == 0;
-	if (stat(previous, &information) == 0)
+	backup = stat(previous, &information) == 0;
+	if (backup && !installed)
 	{
-		/* An interrupted two-rename swap can leave only the old folder.
-		Do not overwrite an ambiguous pair or delete a pre-existing backup. */
-		if (installed || rename(previous, download->final_folder) != 0)
+		/* Interrupted between the two renames: restore the old folder. */
+		if (rename(previous, download->final_folder) != 0)
 		{
 			snprintf(why, why_size, "an earlier Workshop update needs recovery");
 			return STEAM_CONTENT_FAILED;
 		}
+		backup = 0;
 		installed = 1;
 	}
 	if (installed && stat(download->folder, &information) != 0 && errno == ENOENT)
@@ -1506,11 +1507,23 @@ static int download_content(struct download *download, char *why, size_t why_siz
 				((file->size && !file->has_sha) || !file_whole(path, file))))
 				break;
 		}
+		if (client.stop || client.cancel_current)
+			return STEAM_CONTENT_CANCELLED;
 		if (index == download->manifest.file_count)
 		{
-			sc_prune(download->final_folder, "", &download->manifest, 0);
+			/* The second rename can succeed just before a crash or a
+			locked backup. A verified install needs no further swap.
+			Leave both trees untouched when recovery data exists. */
+			if (!backup)
+				sc_prune(download->final_folder, "", &download->manifest, 0);
 			return STEAM_CONTENT_OK;
 		}
+	}
+	if (backup)
+	{
+		/* Never guess which of two unverified copies to keep. */
+		snprintf(why, why_size, "an earlier Workshop update needs recovery");
+		return STEAM_CONTENT_FAILED;
 	}
 	if (!make_parents(download->folder) || (make_folder(download->folder) != 0 && errno != EEXIST))
 	{
