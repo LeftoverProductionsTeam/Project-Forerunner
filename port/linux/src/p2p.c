@@ -2207,6 +2207,33 @@ int p2p_incoming(int stream, unsigned long *address, unsigned short *port)
 	return result;
 }
 
+/* BirchWoodGod, ChupathingyCE 56ec4b97d2. */
+int p2p_spoofed_source(unsigned long address)
+{
+	int result;
+
+	/* (every datagram the game receives asks: a peer's come from the local
+	address, which is no virtual one, so the lock is not taken for them) */
+	if (!p2p.running || !is_virtual_address(address))
+		return 0;
+	pthread_mutex_lock(&p2p_lock);
+	result = find_peer_by_address(address) != NULL || address_retired(address);
+	pthread_mutex_unlock(&p2p_lock);
+	if (result)
+	{
+		static unsigned long logged_time;
+
+		/* (once in 10 seconds at most: they can come as fast as anyone sends
+		them) */
+		if (elapsed(logged_time, 10000))
+		{
+			platform_log("Internet play: dropped traffic to the game's port that claimed to come from a peer");
+			logged_time = p2p_now() | 1;
+		}
+	}
+	return result;
+}
+
 int p2p_broadcast_targets(unsigned short port, unsigned long *addresses, unsigned short *ports, int maximum_count)
 {
 	int count = 0;
@@ -2507,6 +2534,15 @@ static void game_datagram_send(struct peer *peer, unsigned short source_port, un
 #endif
 }
 
+/* Milenko, ChupathingyCE bfe1ccc8a4. Pass over one dropped datagram
+without ending the current bounded pass through the socket. */
+static int receive_error_passes(void)
+{
+	int error = posix_socket_last_error();
+
+	return error == WSAEMSGSIZE || error == WSAECONNRESET;
+}
+
 /* a datagram from the game to a peer, through its stand-in (from a socket
 connected to it, or not bound yet: p2p_send_datagram sends the rest) */
 static void proxy_readable(struct proxy *proxy)
@@ -2521,7 +2557,11 @@ static void proxy_readable(struct proxy *proxy)
 		int size = posix_socket_recvfrom(proxy->socket, data, sizeof(data), 0, &from, &from_length);
 
 		if (size < 0)
+		{
+			if (receive_error_passes())
+				continue;
 			break;
+		}
 		/* only the game's own sockets use a stand-in */
 		if (from.sin_addr.s_addr != p2p.local_address && from.sin_addr.s_addr != network_long(0x7F000001))
 			continue;
@@ -3009,7 +3049,11 @@ static void tunnel_readable(void)
 		int size = posix_socket_recvfrom(p2p.tunnel_socket, packet, sizeof(packet), 0, &from, &from_length);
 
 		if (size < 0)
+		{
+			if (receive_error_passes())
+				continue;
 			break;
+		}
 		/* (a browser's ICE checks and DTLS, which carries its tunnel) */
 		if (!p2p_webrtc_received(packet, size, from.sin_addr.s_addr, from.sin_port))
 			tunnel_received(packet, size, &from);
