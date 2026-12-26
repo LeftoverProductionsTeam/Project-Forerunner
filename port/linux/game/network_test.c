@@ -26,6 +26,8 @@ Automated system link sessions for testing the netcode without the menus
   (no other machine joins it: the bots' games, bots.count);
 - "join" searches for games and joins the first it finds, as picking it in
   the system link list does;
+- "direct:<127.x.x.x>:<port>" searches for one loopback host through Direct
+  Link on Windows, then uses the normal join session. No clipboard or DNS;
 - "browse" joins the game with the most players that the server browser
   lists after five seconds (internet play's public games: a host's with
   debug.network_test_public), co-op ones last, as picking it there does,
@@ -156,6 +158,17 @@ network_test_update, which does nothing there */
 #include "cache/cache_files.h"
 #include "halo_map_families.h"
 #include "../src/map_download.h"
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#include "../src/direct_address.h"
+#define NETWORK_TEST_DIRECT 1
+int menu_network_test_direct_join(struct direct_address const *target, boolean start);
+
+static boolean network_test_direct_address(char const *text, struct direct_address *target)
+{
+	return !strncmp(text, "127.", 4) && direct_address_parse(text, target) == _direct_address_ok &&
+		target->kind == _direct_address_ipv4 && (target->ipv4 >> 24) == 127 && target->port != 0;
+}
+#endif
 #ifdef HALO_GAME_BROWSER
 #include "map_share.h"
 #endif
@@ -252,6 +265,9 @@ static struct
 {
 	boolean checked;
 	short mode;
+#ifdef NETWORK_TEST_DIRECT
+	struct direct_address direct;
+#endif
 	char map_name[64];
 	char variant_name[64];
 	/* "local:": a local (split screen) game, not a system link one */
@@ -497,6 +513,17 @@ static void network_test_read_settings(
 		snprintf(network_test.map_name, sizeof(network_test.map_name), "%.*s", (int)length, map);
 		snprintf(network_test.variant_name, sizeof(network_test.variant_name), "%s", variants);
 	}
+#ifdef NETWORK_TEST_DIRECT
+	else if (!strncmp(setting, "direct:", 7) || !strcmp(setting, "direct"))
+	{
+		if (!setting[6] || !network_test_direct_address(setting + 7, &network_test.direct))
+		{
+			platform_log("network test: direct requires loopback IPv4 and an explicit port");
+			exit(2);
+		}
+		network_test.mode = _network_test_join;
+	}
+#endif
 	else if (!strcmp(setting, "join"))
 	{
 		network_test.mode = _network_test_join;
@@ -3304,9 +3331,41 @@ void network_test_update(
 					for (controller = 0; controller < network_test.local_players; controller++)
 						player_ui_local_player_joined_multiplayer_game(controller);
 				}
+#ifdef NETWORK_TEST_DIRECT
+				if (network_test.direct.ipv4)
+				{
+					menu_network_test_direct_join(&network_test.direct, TRUE);
+					platform_log("network test: searching for direct target");
+					break;
+				}
+#endif
 				platform_log("network test: searching for games");
 			}
+#ifdef NETWORK_TEST_DIRECT
+			else if (network_test.direct.ipv4)
+			{
+				platform_log("network test: direct client creation failed");
+				exit(1);
+			}
+#endif
 		}
+#ifdef NETWORK_TEST_DIRECT
+		else if (!network_test.joined && network_test.direct.ipv4)
+		{
+			int result = menu_network_test_direct_join(&network_test.direct, FALSE);
+
+			if (result < 0)
+			{
+				platform_log("network test: direct target unavailable or join refused");
+				exit(1);
+			}
+			if (result > 0)
+			{
+				network_test.joined = TRUE;
+				platform_log("network test: direct join initiated");
+			}
+		}
+#endif
 		else if (!network_test.joined && network_game_client_join_first_available_game())
 		{
 			network_test.joined = TRUE;

@@ -9613,6 +9613,21 @@ static void map_fetch_update(struct widget_instance *list)
 	platform_log("menus: the map %s is there, but its game is no longer listed", level_name);
 }
 
+static void browser_games_refresh(void)
+{
+	browser_games_read();
+#ifdef MENU_DIRECT_IP
+	if (multiplayer.mode == _multiplayer_mode_direct_link && direct_link_target.ipv4)
+	{
+		unsigned long now = system_milliseconds();
+		if (multiplayer.game_count)
+			direct_link_started = now;
+		direct_link_timed_out = now - direct_link_started >= 15000;
+		network_game_client_search_address(direct_link_timed_out ? 0 : direct_link_target.ipv4, direct_link_target.port);
+	}
+#endif
+}
+
 static void browser_update(struct widget_instance *list)
 {
 	struct widget_instance *row;
@@ -9642,17 +9657,7 @@ static void browser_update(struct widget_instance *list)
 		lobby_browser_update(list);
 		return;
 	}
-	browser_games_read();
-#ifdef MENU_DIRECT_IP
-	if (multiplayer.mode == _multiplayer_mode_direct_link && direct_link_target.ipv4)
-	{
-		unsigned long now = system_milliseconds();
-		if (multiplayer.game_count)
-			direct_link_started = now;
-		direct_link_timed_out = now - direct_link_started >= 15000;
-		network_game_client_search_address(direct_link_timed_out ? 0 : direct_link_target.ipv4, direct_link_target.port);
-	}
-#endif
+	browser_games_refresh();
 	map_fetch_update(list);
 	if (focused != NONE && focused < multiplayer.game_count && !ui_widget_port_hover_focused())
 		multiplayer.game_chosen = focused;
@@ -9757,6 +9762,22 @@ static void browser_update(struct widget_instance *list)
 
 /* Direct Link accepts an invite, numeric IPv4 or host:port.
  * Keep the ordinary list, compatibility and map-download flow. */
+#ifdef MENU_DIRECT_IP
+static void direct_link_begin(struct direct_address const *address)
+{
+	direct_link_target = *address;
+	if (address->kind == _direct_address_name)
+	{
+		direct_link_target.ipv4 = 0;
+		direct_link_lookup = direct_lookup_start(address->host) ? 1 : -1;
+	}
+	direct_link_started = system_milliseconds();
+	multiplayer.game_chosen = 0;
+	multiplayer.game_count = 0;
+	network_game_client_search_address(direct_link_target.ipv4, address->port);
+}
+#endif
+
 static boolean direct_link_from_clipboard(void)
 {
 #ifdef MENU_DIRECT_IP
@@ -9789,16 +9810,7 @@ static boolean direct_link_from_clipboard(void)
 			((address.kind == _direct_address_ipv4 && address.ipv4 && (address.ipv4 >> 24) < 224) ||
 			 (address.kind == _direct_address_name && address.port)))
 		{
-			direct_link_target = address;
-			if (address.kind == _direct_address_name)
-			{
-				direct_link_target.ipv4 = 0;
-				direct_link_lookup = direct_lookup_start(address.host) ? 1 : -1;
-			}
-			direct_link_started = system_milliseconds();
-			multiplayer.game_chosen = 0;
-			multiplayer.game_count = 0;
-			network_game_client_search_address(direct_link_target.ipv4, address.port);
+			direct_link_begin(&address);
 			return TRUE;
 		}
 	}
@@ -9812,16 +9824,52 @@ static boolean direct_link_from_clipboard(void)
 }
 
 /* joining the game chosen: player 1 in, then the lobby */
+static boolean browser_join_slot(struct widget_instance *widget, short controller, boolean *widget_deleted)
+{
+	/* (the controller whose press is posted again once a map downloaded) */
+	map_fetch.controller = controller;
+	lobby_dedicated_set(multiplayer.games[multiplayer.game_chosen], FALSE);
+	return ui_widget_port_join(widget, multiplayer.games[multiplayer.game_chosen], LOBBY_NAME, widget_deleted);
+}
+
+#ifdef MENU_DIRECT_IP
+/* network_test.c has already selected and registered its local player. Use
+ * the live menu widget and the same ad filter, target check and lobby as a
+ * Direct Link press. Never select another game when the target disappears. */
+int menu_network_test_direct_join(struct direct_address const *target, boolean start)
+{
+	struct widget_instance *screen;
+	boolean deleted = FALSE;
+	if (start)
+	{
+		direct_link_clear();
+		multiplayer.mode = _multiplayer_mode_direct_link;
+		direct_link_begin(target);
+		return 0;
+	}
+	if (multiplayer.mode != _multiplayer_mode_direct_link || direct_link_lookup ||
+		direct_link_target.ipv4 != target->ipv4 || direct_link_target.port != target->port)
+		return -1;
+	browser_games_refresh();
+	if (direct_link_timed_out)
+		return -1;
+	if (!multiplayer.game_count)
+		return 0;
+	screen = ui_widget_port_active_screen(0);
+	if (!screen)
+		return -1;
+	platform_log("network test: direct target matched");
+	return browser_join_slot(screen, 0, &deleted) ? 1 : -1;
+}
+#endif
+
 static boolean browser_join_chosen(struct widget_instance *widget, short controller, boolean *widget_deleted)
 {
 	if (multiplayer.game_chosen >= multiplayer.game_count)
 		return campaign_fail();
 	if (!multiplayer_player(controller))
 		return FALSE;
-	/* (the controller whose press is posted again once a map downloaded) */
-	map_fetch.controller = controller;
-	lobby_dedicated_set(multiplayer.games[multiplayer.game_chosen], FALSE);
-	return ui_widget_port_join(widget, multiplayer.games[multiplayer.game_chosen], LOBBY_NAME, widget_deleted);
+	return browser_join_slot(widget, controller, widget_deleted);
 }
 
 /* "gamespy select item" (a row: chooses its game, or joins it once chosen)
