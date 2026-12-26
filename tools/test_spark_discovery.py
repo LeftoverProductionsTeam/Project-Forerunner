@@ -279,6 +279,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert component["offline_lives_setting"] == "launcher.odst_firefight_lives"
                     arenas = component["offline_firefight_arenas"]
                     assert len(arenas) == 10
+                    assert {a["title"]: a["start_insertion"] for a in arenas} == {
+                        "Crater": 4, "Lost Platoon": 4, "Rally Point": 5,
+                        "Security Zone": 4, "Alpha Site": 5, "Windward": 5,
+                        "Chasm Ten": 6, "Last Exit": 7, "Crater (Night)": 7, "Rally (Night)": 8}
                     assert {(a["scenario"], a["insertion"]): a["title"] for a in arenas} == {
                         ("sc100", -1): "Crater", ("sc110", -1): "Lost Platoon",
                         ("sc120", -1): "Rally Point", ("sc130", -1): "Security Zone",

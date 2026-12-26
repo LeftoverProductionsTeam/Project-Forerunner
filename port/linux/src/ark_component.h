@@ -25,14 +25,16 @@ static const struct { const char *id, *title; } ark_h3_missions[] = {
 };
 #define ARK_H3_MISSION_COUNT ((int)(sizeof(ark_h3_missions) / sizeof(ark_h3_missions[0])))
 /* ChupathingyCE 0b53ca82180a h3_menu_basic.c, basic_odst_arenas
- * (GPL-3.0-or-later). -1 asks Ark for the first Firefight insertion.
- * Supported bindings only. The component filters by installed maps. */
-static const struct { const char *id, *title; int insertion; } ark_odst_arenas[] = {
-	{ "sc100", "Crater", -1 }, { "sc110", "Lost Platoon", -1 }, { "sc120", "Rally Point", -1 },
-	{ "sc130", "Security Zone", -1 }, { "sc130", "Alpha Site", 5 }, { "sc140", "Windward", -1 },
-	{ "l200", "Chasm Ten", -1 }, { "l300", "Last Exit", -1 }, { "h100", "Crater (Night)", -1 },
-	{ "h100", "Rally (Night)", 8 }
+ * (GPL-3.0-or-later). Keep the menu's -1 (first arena) for existing
+ * consumers. Direct play uses the MCC mapinfo insertion, so the level
+ * and its player starts agree even on two-arena maps (Milenko c1711e9f22). */
+static const struct { const char *id, *title; int insertion, start; } ark_odst_arenas[] = {
+	{ "sc100", "Crater", -1, 4 }, { "sc110", "Lost Platoon", -1, 4 }, { "sc120", "Rally Point", -1, 5 },
+	{ "sc130", "Security Zone", -1, 4 }, { "sc130", "Alpha Site", 5, 5 }, { "sc140", "Windward", -1, 5 },
+	{ "l200", "Chasm Ten", -1, 6 }, { "l300", "Last Exit", -1, 7 }, { "h100", "Crater (Night)", -1, 7 },
+	{ "h100", "Rally (Night)", 8, 8 }
 };
+#define ARK_ODST_ARENA_COUNT ((int)(sizeof(ark_odst_arenas) / sizeof(ark_odst_arenas[0])))
 /* Config keys and environment values common to both pinned implementations.
  * Neither profile content nor a server setting crosses the boundary. */
 static const struct { const char *key, *environment; } ark_preferences[] = {

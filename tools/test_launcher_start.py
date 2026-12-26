@@ -245,6 +245,79 @@ int main(void)
     subprocess.run([str(program)], check=True, timeout=5)
 
 
+def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "arena.c"
+    source.write_text(r"""
+#include <stdbool.h>
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "ark_component.h"
+#define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
+static const char *lives;
+static const char *config_string(const char *key) {
+    assert(!strcmp(key, "launcher.odst_firefight_lives"));
+    return lives;
+}
+static const char *keys[] = {
+    "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
+    "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED"
+};
+typedef struct { char values[8][32]; const char *fail; } SDL_Environment;
+static char *slot(SDL_Environment *env, const char *key) {
+    for (int i = 0; i < 8; ++i) if (!strcmp(key, keys[i])) return env->values[i];
+    return NULL;
+}
+static const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *key) {
+    char *v = slot(env, key);
+    return v && *v ? v : NULL;
+}
+static int SDL_SetEnvironmentVariable(SDL_Environment *env, const char *key, const char *value, bool overwrite) {
+    if (env->fail && !strcmp(env->fail, key)) return 0;
+    assert(overwrite && slot(env, key) && strlen(value) < 32);
+    strcpy(slot(env, key), value);
+    return 1;
+}
+static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
+    return SDL_SetEnvironmentVariable(env, key, "", true);
+}
+""" + body("static int ark_join_environment(SDL_Environment *env, const char *address)") +
+        body("static int ark_odst_environment(SDL_Environment *env, int arena)") + r"""
+int main(void) {
+    SDL_Environment env = {0};
+    for (int i = 0; i < 8; i++) strcpy(env.values[i], "stale");
+    assert(ark_join_environment(&env, NULL));
+    assert(ark_odst_environment(&env, -1));
+    for (int i = 0; i < 8; i++) assert(!strcmp(env.values[i], i == 3 ? "7" : ""));
+    lives = "0";
+    for (int i = 0; i < ARK_ODST_ARENA_COUNT; i++) {
+        assert(ark_odst_environment(&env, i));
+        assert(!strcmp(env.values[0], ark_odst_arenas[i].id));
+        assert(!strcmp(env.values[1], (char[2]){'0' + ark_odst_arenas[i].start, 0}));
+        assert(!strcmp(env.values[2], "1") && !strcmp(env.values[3], "0"));
+    }
+    assert(!ark_odst_environment(&env, ARK_ODST_ARENA_COUNT));
+    lives = "11";
+    assert(ark_odst_environment(&env, 0) && !strcmp(env.values[3], "7"));
+    lives = "10";
+    assert(ark_odst_environment(&env, 0) && !strcmp(env.values[3], "10"));
+    for (int i = 0; i < 4; i++) {
+        env.fail = keys[i];
+        assert(!ark_odst_environment(&env, 0));
+        strcpy(env.values[i], "stale");
+        assert(!ark_join_environment(&env, NULL));
+    }
+}
+""")
+    program = tmp_path / "arena.exe"
+    subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"),
+                    "-o", str(program), str(source)], check=True)
+    subprocess.run([str(program)], check=True)
+
+
 def test_ark_halo2_levels_and_graphics(tmp_path):
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert '"launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS"' in config

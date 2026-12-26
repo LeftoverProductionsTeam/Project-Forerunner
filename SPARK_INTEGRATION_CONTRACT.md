@@ -267,19 +267,28 @@ files in that directory. These rules do not replace a map's Spark sidecar.
 Starting with Windows 3cd8a16dda read compatibility_components for halo3odst
 from --spark-capabilities 1. Use offline_firefight_arenas for supported MCC
 scenario basenames and insertion indices. The pair identifies an arena.
-An insertion of -1 requests the map's first Firefight start. This table
-describes support, not installation. Confirm the map, insertion and
-survival script in the companion log.
+The legacy insertion field reflects Ark's own menu. A value of -1
+lets Ark choose among flagged starts. With Windows builds that expose
+start_insertion, pair that positive integer with scenario for direct
+offline play. Select Game > ODST Firefight cycles the ten MCC locations.
+Play checks the component, shared.map, campaign.map and the selected
+level in one installation. It supplies the scenario basename as
+HALO_H3_START_MISSION, start_insertion as HALO_H3_INSERTION and
+HALO_H3_SURVIVAL=1 to Ark for that session only. The choice resets
+when the launcher closes. The regular ODST entry keeps Ark's front end.
+The capability list is independent of file availability. Check the
+companion log for the loaded level, survival script, set and wave.
 
 Select Game > ODST Firefight Lives writes offline_lives_setting
 (launcher.odst_firefight_lives). Use the string choices 0 through 10
 from runtime_settings in --spark-authoring 1. Default and fallback are 7.
 Zero means no spare lives. The next ODST child receives
-HALO_H3_SURVIVAL_LIVES. Choose Firefight and the arena in Ark.
-Ark 0b53ca82180a retains offline authority. Shared-map starts can select
-the wrong arena. Alpha Site counted zero enemies at initial placement
-in a private session. Do not present the bindings as playable certification. No variant edits, live changes,
-online support or CE wave settings are implied. No map rebuild is needed.
+HALO_H3_SURVIVAL_LIVES. Ark 0b53ca82180a retains offline authority.
+Use direct play for sc130 (Security Zone 4, Alpha Site 5) and h100
+(Crater Night 7, Rally Night 8). Ark's internal menu can mix starts
+on those maps. Alpha Site counted zero enemies at initial placement in
+a private session. No variant edits, live changes, online support or CE
+wave settings are implied. No map rebuild is needed.
 
 ### CE browser preference on Win64
 

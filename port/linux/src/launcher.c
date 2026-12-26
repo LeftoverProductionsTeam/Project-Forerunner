@@ -173,6 +173,7 @@ enum
 	_action_inspect_halo2,
 	_action_play_ark,
 	_action_ark_mission,
+	_action_ark_arena,
 	_action_ark_join,
 	_action_start_mode,
 	_action_family,
@@ -378,7 +379,7 @@ static struct
 	int ark_available;
 	int ark_pick[ARK_GAME_COUNT];
 	int ark_join_pick[ARK_GAME_COUNT];
-	int ark_mission;
+	int ark_mission, ark_arena;
 #endif
 	int installed_modes;
 	/* the mode PLAY starts (the last one picked, else the default) */
@@ -1628,6 +1629,12 @@ static void build_rows(void)
 					row->value_color = COLOR_AMBER;
 					if (!strcmp(ark_games[game].mode, "halo3odst"))
 					{
+						row = row_add(_action_ark_arena, "ODST FIREFIGHT");
+						row->argument = game;
+						row->cycles = 1;
+						snprintf(row->tag, sizeof(row->tag), "EXP");
+						snprintf(row->value, sizeof(row->value), "%s", ark_odst_arenas[launcher.ark_arena].title);
+						snprintf(row->help, sizeof(row->help), "Choose an MCC arena. Play starts one offline match. Enemy waves are experimental.");
 						row = row_add(_action_setting_key, "ODST FIREFIGHT LIVES");
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->key, sizeof(row->key), "launcher.odst_firefight_lives");
@@ -3170,12 +3177,34 @@ static int ark_join_address(const char *text, char *out, size_t size)
 static int ark_join_environment(SDL_Environment *env, const char *address)
 {
 	static const char *const stale[] = {
-		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED"
+		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
+		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
+		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
 			return 0;
 	return !address || SDL_SetEnvironmentVariable(env, "HALO_CONNECT", address, true);
+}
+
+/* Only direct offline sessions override Ark's own arena picker. These
+ * keys are cleared in ark_join_environment for every new child. */
+static int ark_odst_environment(SDL_Environment *env, int arena)
+{
+	const char *lives = config_string("launcher.odst_firefight_lives");
+	if (!lives || !((lives[0] >= '0' && lives[0] <= '9' && !lives[1]) || !strcmp(lives, "10")))
+		lives = "7";
+	if (!SDL_SetEnvironmentVariable(env, "HALO_H3_SURVIVAL_LIVES", lives, true))
+		return 0;
+	if (arena == -1)
+		return 1;
+	if (arena < 0 || arena >= ARK_ODST_ARENA_COUNT)
+		return 0;
+	char insertion[12];
+	snprintf(insertion, sizeof(insertion), "%d", ark_odst_arenas[arena].start);
+	return SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", ark_odst_arenas[arena].id, true) &&
+		SDL_SetEnvironmentVariable(env, "HALO_H3_INSERTION", insertion, true) &&
+		SDL_SetEnvironmentVariable(env, "HALO_H3_SURVIVAL", "1", true);
 }
 
 static int ark_halo2_environment(SDL_Environment *env)
@@ -3198,6 +3227,7 @@ static int ark_halo2_environment(SDL_Environment *env)
 static void play_ark(int index, int action)
 {
 	int campaign = action == _action_ark_mission;
+	int arena = action == _action_ark_arena ? launcher.ark_arena : -1;
 	int joining = action == _action_ark_join;
 	char address[DIRECT_ADDRESS_TEXT_SIZE];
 	const char *mode;
@@ -3237,7 +3267,10 @@ static void play_ark(int index, int action)
 			return;
 		}
 	}
-	if (!strcmp(ark_games[index].mode, "halo3odst") && !ark_mcc_ready(root, 1, NULL))
+	if (arena >= 0 && (arena >= ARK_ODST_ARENA_COUNT || strcmp(ark_games[index].mode, "halo3odst")))
+		return;
+	if (!strcmp(ark_games[index].mode, "halo3odst") &&
+		!ark_mcc_ready(root, 1, arena >= 0 ? ark_odst_arenas[arena].id : NULL))
 		return;
 	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
 	snprintf(path, sizeof(path), "%s/SDL3.dll", root);
@@ -3283,18 +3316,8 @@ static void play_ark(int index, int action)
 		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", ark_h3_missions[launcher.ark_mission].id, true))
 			goto done;
 	}
-	else if (SDL_GetEnvironmentVariable(env, "HALO_H3_START_MISSION") && !SDL_UnsetEnvironmentVariable(env, "HALO_H3_START_MISSION"))
+	if (!strcmp(ark_games[index].mode, "halo3odst") && !ark_odst_environment(env, arena))
 		goto done;
-	/* Ark reads this only in h3_survival_begin. Let its own menu select
-	 * Firefight and the insertion so returning to Campaign still works. */
-	if (!strcmp(ark_games[index].mode, "halo3odst"))
-	{
-		const char *lives = config_string("launcher.odst_firefight_lives");
-		if (!lives || !((lives[0] >= '0' && lives[0] <= '9' && !lives[1]) || !strcmp(lives, "10")))
-			lives = "7";
-		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_SURVIVAL_LIVES", lives, true))
-			goto done;
-	}
 	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && !ark_halo2_environment(env))
 		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3)
@@ -3367,6 +3390,7 @@ static void act(const struct row *row)
 		break;
 #ifdef _WIN64
 	case _action_ark_mission:
+	case _action_ark_arena:
 	case _action_ark_join:
 	case _action_play_ark:
 		play_ark(row->argument, row->action);
@@ -3517,9 +3541,12 @@ static void cycle(const struct row *row, int step)
 	int index;
 
 #ifdef _WIN64
-	if (row->action == _action_ark_mission)
+	if (row->action == _action_ark_mission || row->action == _action_ark_arena)
 	{
-		launcher.ark_mission = (launcher.ark_mission + step + ARK_H3_MISSION_COUNT) % ARK_H3_MISSION_COUNT;
+		int arena = row->action == _action_ark_arena;
+		int count = arena ? ARK_ODST_ARENA_COUNT : ARK_H3_MISSION_COUNT;
+		int *selection = arena ? &launcher.ark_arena : &launcher.ark_mission;
+		*selection = (*selection + step + count) % count;
 		launcher.status[0] = 0;
 		return;
 	}
@@ -3840,7 +3867,7 @@ static void input(int button)
 		break;
 	case _button_a:
 		if (row && row->cycles && row->action != _action_play_ark && row->action != _action_ark_join &&
-			row->action != _action_ark_mission)
+			row->action != _action_ark_mission && row->action != _action_ark_arena)
 			cycle(row, 1);
 		else
 			act(row);
@@ -3958,7 +3985,8 @@ static void point_at(float x, float y, int click)
 		}
 		if (click && (launcher.rows[target->index].action == _action_play_ark ||
 			launcher.rows[target->index].action == _action_ark_join ||
-			launcher.rows[target->index].action == _action_ark_mission) &&
+			launcher.rows[target->index].action == _action_ark_mission ||
+			launcher.rows[target->index].action == _action_ark_arena) &&
 			launcher.rows[target->index].cycles && layout_x >= target->x1 - 151.0f)
 			input(layout_x < target->x1 - 73.0f ? _button_left : _button_right);
 		else if (click)

@@ -275,6 +275,7 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "scenario", ark_odst_arenas[a].id);
 				server_json_string(&json, "title", ark_odst_arenas[a].title);
 				server_json_integer(&json, "insertion", ark_odst_arenas[a].insertion);
+				server_json_integer(&json, "start_insertion", ark_odst_arenas[a].start);
 				server_json_object_end(&json);
 			}
 			server_json_array_end(&json);
