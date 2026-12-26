@@ -245,6 +245,56 @@ int main(void)
     subprocess.run([str(program)], check=True, timeout=5)
 
 
+def test_ark_halo2_levels_only_change_the_campaign_list(tmp_path):
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert '"launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS"' in config
+    rows = body("static void build_rows(void)")
+    assert 'row_add(_action_setting_key, "HALO 2 LEVELS")' in rows
+    assert '"launcher.halo2_all_levels"' in rows
+    launch = body("static void play_ark(int index, int action)")
+    assert 'pick != 3 && !strcmp(ark_games[index].mode, "halo2") && !ark_halo2_environment(env)' in launch
+
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "levels.c"
+    source.write_text(r"""
+#include <stdbool.h>
+#include <string.h>
+typedef struct { int flags, fail; } SDL_Environment;
+static int all, expanded;
+static int config_boolean(const char *key)
+{
+    return !strcmp(key, "launcher.halo2_all_levels") ? all :
+           !strcmp(key, "launcher.halo2_extended_menu") && expanded;
+}
+static int SDL_SetEnvironmentVariable(SDL_Environment *e, const char *key, const char *value, bool overwrite)
+{
+    int flag = !strcmp(key, "HALO_H2_ALL_LEVELS") && !strcmp(value, all ? "1" : "0") ? 1 :
+               !strcmp(key, "HALO_H2_BETA_MENU") && !strcmp(value, "0") ? 2 :
+               !strcmp(key, "HALO_H2_CAMPAIGN") && !strcmp(value, "1") ? 4 : 0;
+    e->flags |= flag;
+    return flag && overwrite && flag != e->fail;
+}
+""" + body("static int ark_halo2_environment(SDL_Environment *env)") + r"""
+int main(void)
+{
+    for (all = 0; all <= 1; all++)
+        for (expanded = 0; expanded <= 1; expanded++)
+        {
+            SDL_Environment env = {0};
+            if (!ark_halo2_environment(&env) || env.flags != (expanded ? 7 : 1)) return 1;
+            env.fail = 1;
+            if (ark_halo2_environment(&env)) return 2;
+        }
+    return 0;
+}
+""")
+    program = tmp_path / "levels.exe"
+    subprocess.run([cc, "-std=c99", "-o", str(program), str(source)], check=True)
+    subprocess.run([str(program)], check=True, timeout=5)
+
+
 def test_import_and_desktop_failure_paths(tmp_path):
     """Drive actual import results, desktop startup and its synchronous SDL error."""
     cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")

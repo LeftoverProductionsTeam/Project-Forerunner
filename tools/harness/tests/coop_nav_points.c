@@ -78,6 +78,7 @@ static int client_devices,client_names_differing[1],host_player_structure_bsps[1
 static struct {int offered,voters;} skip_vote;
 static void skip_vote_clear(void){}
 static int restored_audio;
+int host_looping_sound_stop_count;
 static void checkpoint_scripted_loops(boolean host){restored_audio+=host?1:-1;}
 static void client_stop_script_sounds(void){}
 static void client_cinematic_end(void){}

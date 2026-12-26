@@ -1217,6 +1217,7 @@ static struct observer_result const *render_interpolation_direct_camera(
 	static int enabled;
 	static unsigned long read_at = (unsigned long)-1;
 	struct observer_result *direct;
+	struct unit_datum const *unit;
 	long unit_index;
 
 	if (read_at != config_changes())
@@ -1238,14 +1239,16 @@ static struct observer_result const *render_interpolation_direct_camera(
 		return observer;
 	}
 	unit_index = player_control_get_unit_index(local_player_index);
-	if (unit_index == NONE || object_get(unit_index)->object.parent_object_index != NONE)
+	/* The observer can outlive its controlled unit across a seek. */
+	unit = unit_index != NONE ? unit_try_and_get(unit_index) : NULL;
+	if (!unit || unit->object.parent_object_index != NONE)
 		return observer;
 
 	direct = &direct_cameras[local_player_index];
 	*direct = *observer;
 	player_control_get_facing_direction(local_player_index, &direct->forward);
 	/* (a dead player's unit keeps its last turn: its ticks no longer reset it) */
-	if (!TEST_FLAG(object_get(unit_index)->object.damage_flags, _object_dead_bit))
+	if (!TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
 	{
 		/* (the facing holds this tick's whole turn by the vehicle the player
 		stands on, which is drawn only part of the way into the tick;

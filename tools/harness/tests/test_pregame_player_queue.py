@@ -10,7 +10,7 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 MANAGER = 'source/networking/network_server_manager.c'
 HANDLER = 'source/networking/network_server_message_handler.c'
 HANDLER_NAME = 'network_game_server_handle_message_client_add_player_request_pregame'
-CASES = ['loading', 'loaded-first', 'ownership', 'duplicates', 'capacity', 'rejected', 'lobby', 'late-join',
+CASES = ['loading', 'loaded-first', 'ownership', 'duplicates', 'capacity', 'rejected', 'lobby', 'lobby-retry', 'late-join',
          'start-preserves']
 
 
@@ -20,6 +20,7 @@ def generated(old_condition=False):
         'network_game_server_lobby_is_open', 'network_game_server_client_machine_is_loaded',
         'network_game_server_queue_player_for_addition', 'network_game_server_port_clear_queued_players',
         'network_game_server_start_network_game', 'network_game_server_all_machines_have_loaded'))
+    code += '\n' + function(handler, 'network_game_server_player_already_in_game')
     code += '\n' + function(handler, 'network_game_server_queue_client_player')
     admission = function(handler, HANDLER_NAME)
     if old_condition:

@@ -2586,6 +2586,19 @@ static short chat_name_runs(
 	return count;
 }
 
+/* ChupathingyCE a98343bebf. The high byte distinguishes an explicit
+black from the normal HUD color. The draw keeps each line's own alpha. */
+short network_chat_name_tints(
+	wchar_t const *name, short capacity, wchar_t *plain, short size, short machine, unsigned long *tints)
+{
+	byte slots[CHAT_TEXT_SIZE];
+	short index, count = chat_name_runs(name, capacity, plain, size, machine, slots);
+
+	for (index = 0; index < count; index++)
+		tints[index] = slots[index] ? 0xFF000000UL | quake_colors[slots[index] - 1].rgb : 0;
+	return count;
+}
+
 /* ChupathingyCE f060827e76. A native menu text box can only tint the
 whole line. Keep its own color unless every glyph shares one explicit hue. */
 long network_chat_menu_name(

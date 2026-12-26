@@ -52,6 +52,7 @@ static short network_game_server_get_state(struct network_game_server *s, void *
 	(void)unused;
 	return s->state;
 }
+static struct network_game *network_game_server_get_game(struct network_game_server *s) { return &s->game; }
 static void network_game_server_get_client_machine(struct network_game_server *s,
 	struct network_game_server_client_machine *m, long *index) { *index = m - s->client_machines; }
 static void network_game_server_clean_player_name(struct network_game_server *s,
@@ -199,6 +200,30 @@ int main(int argc, char **argv)
 		request(1, 0, TRUE);
 		CHECK(immediate_additions == 1 && settings_sent == 1 && !server.queued_player_valid,
 			"open lobby stopped adding players normally");
+		return 0;
+	}
+	CASE("lobby-retry")
+	{
+		server.sent_start_game_message = FALSE;
+		request(1, 0, TRUE);
+		/* Settings are in flight when the same controller asks again. */
+		request(1, 0, TRUE);
+		CHECK(immediate_additions == 1 && settings_sent == 1 && !server.queued_player_valid,
+			"retry added or broadcast the same player twice");
+		/* A split-screen player has its own admission on that machine.
+		The first player's entry can be anywhere in the roster. */
+		server.game.players[MAXIMUM_NETWORK_PLAYER_COUNT - 1] = server.game.players[0];
+		server.game.players[0].valid = FALSE;
+		request(1, 1, TRUE);
+		request(1, 0, TRUE);
+		CHECK(immediate_additions == 2 && settings_sent == 2 && server.game.players[0].controller_index == 1,
+			"split-screen player lost or retry misidentified in a later slot");
+		/* A vacated slot or a matching controller on a different machine
+		does not suppress this player's rejoin. */
+		server.game.players[MAXIMUM_NETWORK_PLAYER_COUNT - 1].valid = FALSE;
+		server.game.players[1] = (struct network_player){ 2, 0, TRUE };
+		request(1, 0, TRUE);
+		CHECK(immediate_additions == 3 && settings_sent == 3, "stale or unrelated slot blocked rejoin");
 		return 0;
 	}
 	CASE("late-join")

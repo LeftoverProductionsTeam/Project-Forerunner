@@ -16,6 +16,7 @@ without a display to wait for, and its exits.
 #include "port_config.h"
 #include "posix.h"
 #include "server_mode.h"
+#include "gametype_folder.h"
 
 #if HALO_SERVER_BUILD
 
@@ -292,7 +293,11 @@ static void print_spark_capabilities(void)
 			server_json_array_end(&json);
 		}
 		if (!strcmp(ark_games[game].mode, "halo2"))
+		{
 			server_json_string(&json, "experimental_menu_setting", "launcher.halo2_extended_menu");
+			server_json_string(&json, "campaign_levels_setting", "launcher.halo2_all_levels");
+			server_json_string(&json, "campaign_levels_environment", "HALO_H2_ALL_LEVELS");
+		}
 		server_json_string(&json, "share_setting", "launcher.share_ark_settings");
 		server_json_array_begin(&json, "session_preferences");
 		for (size_t i = 0; i < sizeof(ark_preferences) / sizeof(ark_preferences[0]); ++i)
@@ -550,6 +555,15 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "server_rules", "Dedicated /api/gametypes lists valid values. Use [options] force_team_spawns and [slayer] infection_* or gun_game_* with the corresponding base.");
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
 	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Use server_rules format. Restart match to apply. Invalid rules exit 2.");
+	server_json_object_begin(&json, "legacy_gametype_import");
+	server_json_string(&json, "source", "HALO_SAVE_ROOT/gametypes/<folder>/blam.lst");
+	server_json_boolean(&json, "source_read_only", TRUE);
+	server_json_integer(&json, "max_bytes", GAMETYPE_FOLDER_BLAM_SIZE);
+	server_json_string(&json, "validation", "Halo PC, Custom Edition or Mac checksum. CTF, Slayer, Oddball, King or Race. See game types in debug.txt for conversion notes.");
+	server_json_string(&json, "activation", "Load the main menu, then Create Game. Each changed source imports once. Existing files keep their names.");
+	server_json_string(&json, "output", "HALO_SAVE_ROOT/gametypes/<name>.toml");
+	server_json_string(&json, "hosting", "Use the generated file stem in gametype_file on the host. Guests do not need the file.");
+	server_json_object_end(&json);
 #endif
 	server_json_object_begin(&json, "infection_objectives");
 	server_json_string(&json, "requires", SPARK_INFECTION_OBJECTIVES);

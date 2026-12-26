@@ -287,6 +287,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert "offline_lives_setting" not in component and "offline_firefight_arenas" not in component
                 assert component.get("experimental_menu_setting") == (
                     "launcher.halo2_extended_menu" if component["mode"] == "halo2" else None)
+                h2 = component["mode"] == "halo2"
+                assert component.get("campaign_levels_setting") == ("launcher.halo2_all_levels" if h2 else None)
+                assert component.get("campaign_levels_environment") == ("HALO_H2_ALL_LEVELS" if h2 else None)
                 assert component["share_setting"] == "launcher.share_ark_settings"
                 shared = set(component["session_preferences"])
                 assert {"display.max_fps", "audio.volume", "input.gyro_aim", "input.gyro_deadzone"} <= shared
@@ -360,6 +363,12 @@ def test_authoring_catalog_matches_native_contract(runtime):
         rules = catalog["custom_mode"]["gametype_file"]
         assert "local:<map>:file:<name>" in rules and "host:<map>:file:<name>" in rules
         assert "gametypes/<name>.toml" in rules and "HALO_SAVE_ROOT" in rules
+        legacy = catalog["custom_mode"]["legacy_gametype_import"]
+        assert legacy["source"] == "HALO_SAVE_ROOT/gametypes/<folder>/blam.lst"
+        assert legacy["source_read_only"] is True and legacy["max_bytes"] == 8192
+        assert legacy["output"] == "HALO_SAVE_ROOT/gametypes/<name>.toml"
+        assert "checksum" in legacy["validation"] and "Create Game" in legacy["activation"]
+        assert "host" in legacy["hosting"]
     functions = indexed("map_functions")
     assert "forge_place" not in functions
     assert functions["vehicle_hover"]["parameters"] == ["vehicle", "boolean"]
@@ -406,6 +415,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "gs_hill_<id>_red" in outputs["groups"]
     settings = indexed("runtime_settings")
     assert settings["display.max_fps"]["default_text"] != "73"
+    if "launcher.halo2_extended_menu" in settings:
+        assert settings["launcher.halo2_all_levels"]["default_text"] == "true"
     if "display.frames_in_flight" in settings:
         assert settings["display.menu_max_fps"]["default_text"] == "0"
         assert "lobby" in settings["display.menu_max_fps"]["help"]

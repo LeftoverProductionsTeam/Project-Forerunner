@@ -1357,11 +1357,12 @@ static void hud_draw_player_name(
 	real_point3d head_position;
 	real_point3d view_position;
 	real_point2d screen_position;
-	wchar_t name[NUMBEROF(player->name) + 1];
+	wchar_t name[EVENT_PROFILE_NAME_LENGTH];
+	pixel32 tints[EVENT_PROFILE_NAME_LENGTH];
 	real_argb_color color;
 	rectangle2d bounds;
 	struct font_header *font;
-	short x, y, index;
+	short x, y, tint_count;
 	real depth_factor;
 	real distance;
 
@@ -1425,9 +1426,7 @@ static void hud_draw_player_name(
 	bounds.x1 = x + 160;
 	bounds.y1 = y;
 	bounds.y0 = y - (font->ascending_height + font->descending_height);
-	for (index = 0; index < (short)NUMBEROF(player->name); index++)
-		name[index] = player->name[index];
-	name[NUMBEROF(player->name)] = 0;
+	tint_count = game_engine_player_label(player_index, name, tints);
 	hud_player_name_color(ally, &color);
 	if (ally)
 	{
@@ -1443,7 +1442,10 @@ static void hud_draw_player_name(
 	/* (centred: 2; scaled about its bottom's middle, over the head) */
 	draw_string_set_draw_mode(font_index, NONE, 2, 0, &color);
 	rasterizer_text_set_scale(hud_player_name_scale(), (real)x, (real)y);
-	rasterizer_draw_unicode_string(&bounds, NULL, NULL, 0, name);
+	if (ally && tint_count)
+		draw_unicode_string_tinted(&bounds, name, tints, tint_count);
+	else
+		rasterizer_draw_unicode_string(&bounds, NULL, NULL, 0, name);
 	rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
 	/* (talking in voice chat: the speaker just left of the name, centred on
 	its capitals, where they are drawn, scaled; fading with it) */

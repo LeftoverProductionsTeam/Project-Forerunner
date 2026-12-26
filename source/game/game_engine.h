@@ -946,6 +946,10 @@ void game_engine_load_stage(
 void game_engine_end_game(
 	void);
 
+/* A complete profile handle with its mark, or the bounded native name. */
+#define EVENT_PROFILE_NAME_LENGTH 22
+short game_engine_player_label(long player_index, wchar_t *plain, pixel32 *tints);
+
 void ticks_to_unicode_time_string(
 	long ticks,
 	unsigned long character_count,

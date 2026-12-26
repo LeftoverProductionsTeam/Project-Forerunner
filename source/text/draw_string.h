@@ -77,6 +77,12 @@ void draw_string_set_draw_mode(
 void draw_string_set_highlight(
 	short start,
 	short end);
+/* Optional colors for this draw alone. Zero keeps the current ink. */
+void draw_unicode_string_tinted(
+	rectangle2d const *bounds,
+	wchar_t const *string,
+	pixel32 const *tints,
+	short count);
 void draw_string(
 	draw_character_proc draw_character,
 	rectangle2d const *bounds,

@@ -272,14 +272,18 @@ enum
 struct hud_message_definition
 {
 	long time;
-	wchar_t text[63];
+	wchar_t text[HUD_MESSAGE_TEXT_CAPACITY];
 	boolean valid;
 	boolean magic_number;
 	long item_definition_index;
 	short quantity;
 	char message_offset;
-	byte pad8B;
+	byte tint_index;
 };
+
+/* Messages are reordered by qsort each frame. A one-based index travels
+with the message in the former padding byte, preserving the native layout. */
+static pixel32 hud_message_tints[NUMBER_OF_HUD_MESSAGING_DATUMS][NUMBER_OF_HUD_MESSAGES_PER_DATUM][HUD_MESSAGE_TEXT_CAPACITY];
 
 struct hud_state_message_definition
 {
@@ -903,6 +907,7 @@ void hud_messaging_initialize_for_new_map(
 {
 	hud_msg_def = &hud_globals->messaging;
 	csmemset(hud_messaging_globals, 0, sizeof(*hud_messaging_globals));
+	csmemset(hud_message_tints, 0, sizeof(hud_message_tints));
 	return;
 }
 
@@ -1793,6 +1798,14 @@ void hud_print_message(
 	short local_player_index,
 	wchar_t const *message_text)
 {
+	hud_print_message_tinted(local_player_index, message_text, NULL);
+}
+
+void hud_print_message_tinted(
+	short local_player_index,
+	wchar_t const *message_text,
+	pixel32 const *tints)
+{
 	if (local_player_index != NONE)
 	{
 		struct hud_messaging_datum_definition *datum =
@@ -1802,7 +1815,28 @@ void hud_print_message(
 			NONE,
 			0);
 
-		ustrncpy(message->text, message_text, NUMBEROF(message->text));
+		ustrncpy_terminated(message->text, message_text, NUMBEROF(message->text));
+		message->tint_index = 0;
+		if (tints)
+		{
+			boolean used[NUMBER_OF_HUD_MESSAGES_PER_DATUM] = { FALSE };
+			short i;
+
+			for (i = 0; i < NUMBER_OF_HUD_MESSAGES_PER_DATUM; i++)
+			{
+				byte slot = datum->messages[i].tint_index;
+
+				if (datum->messages[i].valid && slot && slot <= NUMBER_OF_HUD_MESSAGES_PER_DATUM)
+					used[slot - 1] = TRUE;
+			}
+			for (i = 0; i < NUMBER_OF_HUD_MESSAGES_PER_DATUM; i++)
+				if (!used[i])
+				{
+					csmemcpy(hud_message_tints[local_player_index][i], tints, HUD_MESSAGE_TEXT_CAPACITY * sizeof(*tints));
+					message->tint_index = (byte)(i + 1);
+					break;
+				}
+		}
 		message->item_definition_index = NONE;
 		message->time = game_time_get();
 		message->valid = TRUE;
@@ -1837,6 +1871,7 @@ void hud_add_item_message(
 		message->quantity += quantity;
 		message->item_definition_index = item_definition_index;
 		message->message_offset = message_offset;
+		message->tint_index = 0;
 		message->time = game_time_get();
 		message->valid = TRUE;
 		message->magic_number = hud_messaging_globals->magic_number++;
@@ -2560,12 +2595,11 @@ void hud_messaging_update(
 					1, maximum_message_count - message_index);
 				line_top += (rows - 1) * line_height;
 				maximum_message_count -= rows - 1;
-				rasterizer_draw_unicode_string(
-					&message_bounds,
-					NULL,
-					NULL,
-					0,
-					message->text);
+				if (message->tint_index && message->tint_index <= NUMBER_OF_HUD_MESSAGES_PER_DATUM)
+					draw_unicode_string_tinted(&message_bounds, message->text,
+						hud_message_tints[local_player_index][message->tint_index - 1], NUMBEROF(message->text));
+				else
+					rasterizer_draw_unicode_string(&message_bounds, NULL, NULL, 0, message->text);
 #ifdef HALO_MEDAL_ICONS
 				/* (the line's fade, not the text color's own translucence) */
 				hud_message_port_medals(local_player_index, message, &message_bounds, font_index,

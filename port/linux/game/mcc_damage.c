@@ -17,7 +17,10 @@ build's pointers, which this build's Xbox addresses are not) */
 #include "cseries.h"
 #include "tag_files/tag_groups.h"
 #include "game/game_globals.h"
+#include "game/game_engine.h"
 #include "objects/damage_effect_definitions.h"
+#include "objects/objects.h"
+#include "units/units.h"
 #include "mcc_cache.h"
 #include "mcc_damage.h"
 #include <float.h>
@@ -70,5 +73,17 @@ boolean mcc_damage_acceleration(struct damage_definition const *definition,
 invalid:
     acceleration->i = acceleration->j = acceleration->k = 0.f;
     return FALSE;
+}
+
+enum { _mcc_damage_does_not_hurt_players_bit = 15 };
+
+boolean mcc_damage_spares_player(struct damage_definition const *definition, long object_index)
+{
+    struct unit_datum *unit;
+    if (!mcc_cache_tags_loaded()) return FALSE;
+    if (!TEST_FLAG(definition->flags, _mcc_damage_does_not_hurt_players_bit)) return FALSE;
+    if (game_engine_running()) return FALSE;
+    unit = unit_try_and_get(object_index);
+    return unit && unit->unit.player_index != NONE;
 }
 #endif /* HALO_MCC */

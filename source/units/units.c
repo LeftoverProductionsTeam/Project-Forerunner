@@ -1503,7 +1503,14 @@ real unit_get_drawn_camouflage(
 
 	if (render_interpolation_unit_camouflage(unit_index, &amount, super_amount))
 		return amount;
-	unit = unit_get(unit_index);
+	/* A film seek may have retired this handle. GoatH1 f74c0587ed
+	   (erin.cena), adapted to the CE interpolation fallback. */
+	unit = unit_index != NONE ? unit_try_and_get(unit_index) : NULL;
+	if (!unit)
+	{
+		*super_amount = 0.0f;
+		return 0.0f;
+	}
 	*super_amount = unit->unit.active_camouflage_super_amount;
 	return unit->unit.active_camouflage;
 }
@@ -13220,7 +13227,12 @@ void unit_network_drop_weapon(
 	if (weapon_index == NONE)
 		return;
 	if (unit->unit.current_weapon_index == slot)
+	{
+		/* (its trigger let go of: only its unit's updates change that, so one
+		held as it is dropped would fire the magazine out on the ground) */
+		weapon_put_away(weapon_index, TRUE);
 		first_person_weapon_message_from_unit(unit_index, 13);
+	}
 	unit_drop_item(unit_index, weapon_index);
 	unit_network_forget_weapon(unit_index, slot);
 }

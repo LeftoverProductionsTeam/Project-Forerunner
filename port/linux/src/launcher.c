@@ -1645,6 +1645,12 @@ static void build_rows(void)
 					settings_key_value(row->key, row->value, sizeof(row->value));
 					row->cycles = 1;
 					snprintf(row->help, sizeof(row->help), "Try Campaign, Split Screen and System Link. Some missions and modes are incomplete.");
+					row = row_add(_action_setting_key, "HALO 2 LEVELS");
+					snprintf(row->key, sizeof(row->key), "launcher.halo2_all_levels");
+					snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "ALL" : "UNLOCKED");
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "%s", config_boolean("launcher.halo2_extended_menu") ?
+						"List all missions or only unlocked ones." : "Enable Halo 2 Expanded Menu for Campaign.");
 				}
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
@@ -3142,6 +3148,17 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 	return !address || SDL_SetEnvironmentVariable(env, "HALO_CONNECT", address, true);
 }
 
+static int ark_halo2_environment(SDL_Environment *env)
+{
+	/* ChupathingyCE 0b53ca82180a, h2_menu_levels_open and h2_bugfix1_switch.
+	 * The native campaign list reads numeric flags and owns saved progress. */
+	if (!SDL_SetEnvironmentVariable(env, "HALO_H2_ALL_LEVELS", config_boolean("launcher.halo2_all_levels") ? "1" : "0", true))
+		return 0;
+	return !config_boolean("launcher.halo2_extended_menu") ||
+		(SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) &&
+		 SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true));
+}
+
 static void play_ark(int index, int action)
 {
 	int campaign = action == _action_ark_mission;
@@ -3242,9 +3259,7 @@ static void play_ark(int index, int action)
 		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_SURVIVAL_LIVES", lives, true))
 			goto done;
 	}
-	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && config_boolean("launcher.halo2_extended_menu") &&
-		(!SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) ||
-		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true)))
+	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && !ark_halo2_environment(env))
 		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3)
 	{

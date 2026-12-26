@@ -1973,9 +1973,6 @@ lowercase letters' width at the menus' 640x480; the postgame report's, 11,
 as a game name's: a longer name is cut with "...") */
 #define SCOREBOARD_PROFILE_NAME_LENGTH 15
 #define POSTGAME_PROFILE_NAME_LENGTH 12
-/* (the HUD's lines, the kill feed's and the crosshair's: a whole handle
-with its mark, the Delta, and 20 letters) */
-#define EVENT_PROFILE_NAME_LENGTH 22
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_DELTA_PROFILE)
 /* port/linux/game/profile_names.c's */
 boolean profile_names_player(long player_index, wchar_t *name, long size);
@@ -2027,10 +2024,29 @@ static wchar_t const *scoreboard_player_name(
 		return buffer;
 #else
 	(void)player_index;
-	(void)buffer;
-	(void)size;
 #endif
+	/* Event formats need a terminator even for a full 12-unit CE name.
+	The shorter postgame column already handles the native array by size. */
+	if (size > (long)NUMBEROF(player->name))
+		return ustrncpy_terminated(buffer, player->name, NUMBEROF(player->name) + 1);
 	return player->name;
+}
+
+/* As on the scoreboard, resolve the player's visible identity before
+decoding. An enemy's label uses the plain name but keeps the hostile ink. */
+static short player_name_tints(
+	struct player_datum const *player, wchar_t const *shown, wchar_t *plain, pixel32 *tints)
+{
+	return network_chat_name_tints(shown, EVENT_PROFILE_NAME_LENGTH, plain, EVENT_PROFILE_NAME_LENGTH,
+		player->local_player_index == NONE ? player->network_player_data.machine_index : NONE, tints);
+}
+
+short game_engine_player_label(long player_index, wchar_t *plain, pixel32 *tints)
+{
+	struct player_datum const *player = player_get(player_index);
+	wchar_t raw[EVENT_PROFILE_NAME_LENGTH];
+
+	return player_name_tints(player, scoreboard_player_name(player_index, player, raw, NUMBEROF(raw)), plain, tints);
 }
 
 #ifdef HALO_GAME_BROWSER
@@ -3804,6 +3820,66 @@ static boolean multiplayer_message_internal(
 }
 
 
+/* ChupathingyCE a98343bebf and 336231b7dd (Milenko). Decode only actual
+player names in the localized announcement. Keeping a separate tint for
+each displayed glyph resets the ink at the end of each name without adding
+control characters to the HUD's fixed-size records or touching map text. */
+static boolean feed_name_tints(long player_index, long other_index, wchar_t *text, pixel32 *tints)
+{
+	struct
+	{
+		wchar_t raw[EVENT_PROFILE_NAME_LENGTH], plain[EVENT_PROFILE_NAME_LENGTH];
+		pixel32 colors[EVENT_PROFILE_NAME_LENGTH];
+		short length, count;
+	} names[2];
+	short i, at, out;
+	boolean changed = FALSE;
+
+	for (at = 0; at < HUD_MESSAGE_TEXT_CAPACITY - 1 && text[at] && text[at] != L'^'; at++)
+		;
+	if (!text[at] || at >= HUD_MESSAGE_TEXT_CAPACITY - 1)
+		return FALSE;
+	for (i = 0; i < 2; i++)
+	{
+		long index = i ? other_index : player_index;
+		/* Other message parameters include scores and timers, not handles. */
+		struct player_datum *player = index != NONE && DATUM_INDEX_TO_IDENTIFIER(index) ? player_try_and_get(index) : NULL;
+
+		names[i].count = 0;
+		if (!player)
+			continue;
+		scoreboard_player_name(index, player, names[i].raw, NUMBEROF(names[i].raw));
+		names[i].length = (short)ustrlen(names[i].raw);
+		names[i].count = player_name_tints(player, names[i].raw, names[i].plain, names[i].colors);
+	}
+	if (!names[0].count && !names[1].count)
+		return FALSE;
+	csmemset(tints, 0, HUD_MESSAGE_TEXT_CAPACITY * sizeof(*tints));
+	for (at = out = 0; text[at] && out < HUD_MESSAGE_TEXT_CAPACITY - 1; )
+	{
+		short match = NONE;
+
+		for (i = 0; i < 2; i++)
+			if (names[i].count && (match == NONE || names[i].length > names[match].length) &&
+				!ustrncmp(text + at, names[i].raw, names[i].length))
+				match = i;
+		if (match == NONE)
+			text[out++] = text[at++];
+		else
+		{
+			short n = MIN(names[match].count, HUD_MESSAGE_TEXT_CAPACITY - 1 - out);
+
+			csmemcpy(text + out, names[match].plain, n * sizeof(*text));
+			csmemcpy(tints + out, names[match].colors, n * sizeof(*tints));
+			out += n;
+			at += names[match].length;
+			changed = TRUE;
+		}
+	}
+	text[out] = 0;
+	return changed;
+}
+
 static void multiplayer_message(
 	long player_index,
 	long message,
@@ -3822,8 +3898,13 @@ static void multiplayer_message(
 			buffer,
 			NUMBEROF(buffer)))
 		{
+			pixel32 tints[HUD_MESSAGE_TEXT_CAPACITY];
+
 			buffer[NUMBEROF(buffer) - 1] = 0;
-			hud_print_message(player->local_player_index, buffer);
+			if (feed_name_tints(player_index, message_data, buffer, tints))
+				hud_print_message_tinted(player->local_player_index, buffer, tints);
+			else
+				hud_print_message(player->local_player_index, buffer);
 		}
 	}
 
@@ -4597,6 +4678,10 @@ static void game_engine_rasterize_voice_speakers(
 		real_argb_color color;
 		rectangle2d icon;
 		rectangle2d text;
+		wchar_t label[EVENT_PROFILE_NAME_LENGTH];
+		pixel32 tints[EVENT_PROFILE_NAME_LENGTH];
+		short tint_count;
+		boolean ally;
 		short index;
 
 		if (player->quit_out_of_game)
@@ -4615,6 +4700,8 @@ static void game_engine_rasterize_voice_speakers(
 		text.y0 = (short)(top + row * line_height);
 		text.y1 = (short)(text.y0 + line_height);
 		/* (allies as the names above heads have them: the same team) */
+		tint_count = game_engine_player_label(iterator.datum_index, label, tints);
+		ally = !game_engine || (viewer && player->team_index == viewer->team_index);
 		if (player->local_player_index != NONE)
 		{
 			color.alpha = 1.0f;
@@ -4622,16 +4709,19 @@ static void game_engine_rasterize_voice_speakers(
 		}
 		else
 		{
-			hud_player_name_color(!game_engine || (viewer && player->team_index == viewer->team_index), &color);
+			hud_player_name_color(ally, &color);
 		}
 		draw_string_set_draw_mode(font_index, NONE, 0, 0, &color);
 		icon.x0 = left;
 		icon.x1 = (short)(left + line_height * VOICE_SPEAKERS_SCALE);
-		icon.y0 = (short)(top + (draw_unicode_string_capital_middle(&text, player->name) - top) * VOICE_SPEAKERS_SCALE -
+		icon.y0 = (short)(top + (draw_unicode_string_capital_middle(&text, label) - top) * VOICE_SPEAKERS_SCALE -
 			line_height * VOICE_SPEAKERS_SCALE / 2);
 		icon.y1 = (short)(icon.y0 + line_height * VOICE_SPEAKERS_SCALE);
 		network_voice_draw_icon(&icon, FALSE, 1.0f);
-		rasterizer_draw_unicode_string(&text, NULL, NULL, 0, player->name);
+		if (ally && player->local_player_index == NONE && tint_count)
+			draw_unicode_string_tinted(&text, label, tints, tint_count);
+		else
+			rasterizer_draw_unicode_string(&text, NULL, NULL, 0, label);
 		row++;
 	}
 	rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
@@ -10915,9 +11005,9 @@ static void internal_rasterize_target_name(
 		if (hold_time >= 10)
 			hold_time = 10;
 		/* port: the name under the crosshair as the scoreboard shows it */
-		ustrncpy(target_name, scoreboard_player_name(player->player_display_index, target_player, shown,
-			NUMBEROF(shown)), NUMBEROF(target_name) - 1);
-		target_name[NUMBEROF(target_name) - 1] = 0;
+		network_chat_menu_name(scoreboard_player_name(player->player_display_index, target_player, shown,
+			NUMBEROF(shown)), NUMBEROF(shown), target_name, NUMBEROF(target_name),
+			target_player->local_player_index == NONE ? target_player->network_player_data.machine_index : NONE);
 		alpha = linear_to_non_linear_alpha(hold_time * 0.1f) * 0.5f;
 		game_engine_rasterize_message(target_name, alpha);
 	}

@@ -224,6 +224,32 @@ static void draw_string_partial(
 	char const *string,
 	short string_index,
 	short string_length);
+/* Keep the native layout, line breaks, scaling and shadows. A nested draw
+or a replacement from the streamer filter must not inherit another name. */
+struct unicode_tint_run
+{
+	wchar_t const *string;
+	pixel32 const *tints;
+	short count;
+};
+
+static struct unicode_tint_run unicode_tint;
+
+void draw_unicode_string_tinted(
+	rectangle2d const *bounds,
+	wchar_t const *string,
+	pixel32 const *tints,
+	short count)
+{
+	struct unicode_tint_run previous = unicode_tint;
+
+	unicode_tint.string = string;
+	unicode_tint.tints = tints;
+	unicode_tint.count = count;
+	rasterizer_draw_unicode_string(bounds, NULL, NULL, 0, string);
+	unicode_tint = previous;
+}
+
 static void draw_unicode_string_partial(
 	draw_character_proc draw_character,
 	point2d *cursor,
@@ -912,6 +938,7 @@ static void draw_unicode_string_partial(
 	short string_index,
 	short string_length)
 {
+	pixel32 const *tints = unicode_tint.string == string ? unicode_tint.tints : NULL;
 	short clip_left = SHORT_MIN;
 	short clip_top = SHORT_MIN;
 	short clip_right = SHORT_MAX;
@@ -961,6 +988,8 @@ static void draw_unicode_string_partial(
 				color;
 			struct font_character *character;
 
+			if (tints && state.string_index < unicode_tint.count && tints[state.string_index])
+				character_color = (character_color & 0xFF000000) | (tints[state.string_index] & 0xFFFFFF);
 			parse_unicode_string(&state);
 			character = font_get_character_by_ascii_code(state.font_header, state.character);
 			if (character)

@@ -1,4 +1,4 @@
-"""Compile the score and carnage name renderer against a fixed-width, clipped font."""
+"""Exercise bounded CE player labels, native HUD glyphs and scoreboard ink."""
 import shutil
 import subprocess
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness import function, read  # noqa: E402
+from harness import function, macro, read, structure  # noqa: E402
 
 
 STUBS = r"""
@@ -125,12 +125,109 @@ static void lobby_test(void) {
 }
 """
 
+HUD = r"""
+#include <limits.h>
+typedef unsigned long pixel32;
+typedef unsigned short word;
+#define ustrncmp wcsncmp
+#define csmemset memset
+#define DATUM_INDEX_TO_IDENTIFIER(x) ((x)>>16)
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(x) ((x)&65535)
+#define FIRST 65536
+#define SECOND 65537
+static struct player_datum peers[2];
+#define player_get(x) (&peers[(x)-FIRST])
+#define player_try_and_get(x) ((x)==FIRST || (x)==SECOND ? player_get(x) : NULL)
+enum { NUMBER_OF_HUD_MESSAGES_PER_DATUM=4, NUMBER_OF_HUD_MESSAGING_DATUMS=4 };
+struct hud_messaging_datum_definition {
+    struct hud_message_definition messages[4];
+    boolean leave_first_line_blank;
+};
+static struct {
+    struct hud_messaging_datum_definition message_data[4];
+    short magic_number;
+} hud;
+#define hud_messaging_globals (&hud)
+#define game_time_get() (hud.magic_number+1)
+static pixel32 hud_message_tints[4][4][HUD_MESSAGE_TEXT_CAPACITY];
+
+/* Feed two segments of the same line through the native glyph code. */
+#define SHORT_MIN (-32768)
+typedef struct {short x,y;} point2d;
+struct parse_string_state {short string_index;};
+struct font_character {short bitmap_origin_x, bitmap_origin_y, bitmap_width, bitmap_height, character_width;};
+static struct font_character glyph={0,0,1,1,1};
+static struct {short highlight_start_index,highlight_stop_index;} font_drawing_globals;
+#define parse_string_new(...) ((void)0)
+#define parse_unicode_string(s) ((s)->string_index++)
+#define font_get_character_by_ascii_code(f,c) (&glyph)
+#define draw_character_proc int
+static pixel32 pixels[HUD_MESSAGE_TEXT_CAPACITY];
+#define draw_character(state,font,char_data,ink,...) (pixels[(state)->string_index-1]=(ink))
+#define rasterizer_draw_unicode_string(b,c,p,h,s) draw_hud_segments(s)
+static void draw_hud_segments(const wchar_t *s);
+"""
+
+HUD_TEST = r"""
+static void draw_hud_segments(const wchar_t *s) {
+    point2d p={0};
+    if (!*s) return;
+    draw_unicode_string_partial(0,&p,NULL,NULL,0x5A112233,s,0,1);
+    draw_unicode_string_partial(0,&p,NULL,NULL,0x5A112233,s,1,(short)wcslen(s));
+}
+#undef rasterizer_draw_unicode_string
+static void hud_test(void) {
+    pixel32 t[HUD_MESSAGE_TEXT_CAPACITY];
+    wchar_t line[96], label[EVENT_PROFILE_NAME_LENGTH];
+    struct hud_message_definition *rows=hud.message_data[0].messages, swap;
+    wcscpy(peers[0].name,L"^1Red");
+    wcscpy(peers[1].name,L"^2G^0x");
+    peers[1].local_player_index=NONE;
+    assert(game_engine_player_label(SECOND,label,t)==2 && !wcscmp(label,L"Gx"));
+    assert(t[0]==0xff00ff00 && t[1]==0xff000000);
+    wcscpy(line,L"^1Red hit ^2G^0x. ^3literal");
+    assert(feed_name_tints(FIRST,SECOND,line,t));
+    assert(!wcscmp(line,L"Red hit Gx. ^3literal"));
+    assert(!wcscmp(peers[0].name,L"^1Red") && !wcscmp(peers[1].name,L"^2G^0x"));
+    hud_print_message_tinted(0,line,t);
+    hud_print_message(0,L"Plain");
+    swap=rows[0]; rows[0]=rows[1]; rows[1]=swap; /* Native qsort moves the index. */
+    assert(!rows[0].tint_index && rows[1].tint_index==1);
+    hud_print_message_tinted(0,line,t);
+    assert(rows[2].tint_index==2);
+    t[0]=0xff0000ff;
+    hud_print_message_tinted(1,line,t);
+    assert(hud_message_tints[1][0][0]==0xff0000ff);
+    draw_unicode_string_tinted(NULL,rows[1].text,hud_message_tints[0][0],HUD_MESSAGE_TEXT_CAPACITY);
+    assert(pixels[0]==0x5aff0000 && pixels[2]==0x5aff0000 && pixels[3]==0x5a112233);
+    assert(pixels[8]==0x5a00ff00 && pixels[9]==0x5a000000 && pixels[10]==0x5a112233);
+    draw_unicode_string_tinted(NULL,L"",t,1);
+    assert(!unicode_tint.string && !unicode_tint.tints);
+    draw_hud_segments(rows[1].text);
+    assert(pixels[0]==0x5a112233 && pixels[9]==0x5a112233);
+    peers[1].network_player_data.machine_index=7;
+    assert(!game_engine_player_label(SECOND,label,t) && !wcscmp(label,L"^2G^0x"));
+    wcscpy(peers[0].name,L"^1A^");
+    wcscpy(line,L"^1A^2 died");
+    assert(feed_name_tints(FIRST,10,line,t) && !wcscmp(line,L"A^2 died") && !t[2]);
+    wcscpy(peers[0].name,L"^1Red");
+    wmemset(line,L'.',59);
+    wcscpy(line+59,L"^1Red left");
+    assert(feed_name_tints(FIRST,NONE,line,t));
+    assert(wcslen(line)==62 && !wcscmp(line+59,L"Red") && t[61]==0xffff0000);
+    use_profile=1;
+    assert(game_engine_player_label(FIRST,label,t)==7 && !wcscmp(label,L"Profile"));
+    use_profile=0;
+}
+"""
+
 TEST = r"""
 int main(void) {
     struct player_datum player = {0};
     wchar_t plain[15];
     #define paint(text) network_chat_draw_score_name(&player, text, plain, NUMBEROF(plain), &column, 8, &base)
     lobby_test();
+    hud_test();
     assert(NUMBEROF(quake_colors) == 90);
     assert(!paint(L"Plain") && !wcscmp(plain, L"Plain"));
     assert(!paint(L"bad^") && !wcscmp(plain, L"bad^"));
@@ -177,7 +274,19 @@ def test_scoreboard_and_carnage_colors(tmp_path):
     stock = read("source/interface/ui_widget_game_data_input_functions.c")
     lobby = "\n".join([function(menu, "lobby_row_text"), function(menu, "lobby_rows_color"),
                        function(stock, "pregame_player_name"), function(stock, "pregame_machine_name")])
-    source.write_text(STUBS + code + "\n" + runs + LOBBY + lobby + LOBBY_TEST + TEST)
+    hud = read("source/interface/hud_messaging.c")
+    draw = read("source/text/draw_string.c")
+    labels = "\n".join([
+        macro(read("source/game/game_engine.h"), "EVENT_PROFILE_NAME_LENGTH"),
+        macro(read("source/interface/hud_messaging.h"), "HUD_MESSAGE_TEXT_CAPACITY"),
+        structure(hud, "hud_message_definition"), HUD,
+        function(read("source/text/unicode.c"), "ustrncpy_terminated"),
+        *(function(game, name) for name in ("scoreboard_player_name", "player_name_tints",
+                                          "game_engine_player_label", "feed_name_tints")),
+        *(function(hud, name) for name in ("find_free_hud_message", "hud_print_message_tinted", "hud_print_message")),
+        structure(draw, "unicode_tint_run"), "static struct unicode_tint_run unicode_tint;",
+        function(draw, "draw_unicode_string_tinted"), function(draw, "draw_unicode_string_partial"), HUD_TEST])
+    source.write_text(STUBS + code + "\n" + runs + LOBBY + lobby + LOBBY_TEST + labels + TEST)
     subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", str(source), "-o", str(binary)],
                    check=True, timeout=30)
     subprocess.run([str(binary)], cwd=tmp_path, check=True, timeout=10)

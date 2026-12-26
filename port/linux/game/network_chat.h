@@ -26,6 +26,10 @@ enum
 
 /* Player or machine label only. Returns a uniform RGB tint, or NONE. */
 long network_chat_menu_name(wchar_t const *name, short capacity, wchar_t *plain, short size, short machine);
+/* Plain, bounded player name and optional per-character RGB. Zero means
+the original name was copied unchanged and no tint entries are valid. */
+short network_chat_name_tints(wchar_t const *name, short capacity, wchar_t *plain, short size, short machine,
+	unsigned long *tints);
 /* every frame (main.c): the keys that start typing a line, and those typed */
 void network_chat_update(void);
 /* (a dedicated server) whether a player's name has words its word filter

@@ -2546,6 +2546,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"ODST offline Firefight starting lives, 0 to 10. Zero means no spare lives." },
 	{ "launcher.halo2_extended_menu", _config_boolean, "false", "HALO_H2_EXTENDED_MENU", _environment_value, _platform_desktop,
 		"Show experimental Campaign, Split Screen and System Link in the Halo 2 companion." },
+	{ "launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS", _environment_value, _platform_desktop,
+		"Show all Halo 2 campaign missions. Turn off to list missions through the next unlocked level. Saved progress is unchanged." },
 	{ "launcher.share_ark_settings", _config_boolean, "false", "HALO_SHARE_ARK_SETTINGS", _environment_value, _platform_desktop,
 		"Use chosen Forerunner display, sound, mouse and gyro preferences in Ark for this run." },
 #endif

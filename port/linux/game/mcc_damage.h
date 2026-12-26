@@ -9,7 +9,11 @@ union real_vector3d;
 boolean mcc_damage_acceleration(struct damage_definition const *definition,
     real object_scale, union real_vector3d const *direction, union real_vector3d *acceleration);
 
+/* MCC flag 15 spares controlled units from campaign area damage only. */
+boolean mcc_damage_spares_player(struct damage_definition const *definition, long object_index);
+
 #if defined(HALO_MCC) && !HALO_MCC
+#define mcc_damage_spares_player(definition, object_index) FALSE
 /* no MCC maps in this build (HALO_MCC, halo_port_features.h): the hooks
 the shared code calls do nothing, their arguments unevaluated */
 #define mcc_damage_acceleration(a0, a1, a2, a3) ((void)sizeof(a1), (void)sizeof(a2), (void)sizeof(a3), (boolean)((a0)->instantaneous_acceleration > _real_epsilon))

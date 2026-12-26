@@ -42,6 +42,77 @@ def function(text, start):
     return body[:body.index("\n}\n") + 3]
 
 
+def test_seek_discards_retired_unit_before_drawing(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    units = (ROOT / 'source/units/units.c').read_text()
+    interpolation = (ROOT / 'port/linux/game/render_interpolation.c').read_text()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stddef.h>
+#define NONE (-1)
+#define TEST_FLAG(n,b) ((n) & (1 << (b)))
+enum { _object_dead_bit, _director_perspective_first_person };
+typedef float real;
+struct unit_datum {
+    struct { long parent_object_index, damage_flags; } object;
+    struct { real active_camouflage_super_amount, active_camouflage; } unit;
+};
+struct observer_result { real forward, up; };
+static struct unit_datum live = {{NONE, 0}, {.5f, .75f}};
+static struct observer_result direct_cameras[1], direct_camera_from[1];
+static long direct_camera_frames[1], interpolation_frame = 9;
+static long controlled = NONE;
+static int blended, lookups;
+static struct unit_datum *unit_try_and_get(long index) {
+    assert(index != NONE);
+    lookups++;
+    return index == 0x20001 ? &live : NULL;
+}
+static int render_interpolation_unit_camouflage(long index, real *amount, real *super_amount) {
+    if (!blended) return 0;
+    *amount = .25f; *super_amount = .125f; return 1;
+}
+static unsigned long config_changes(void) { return 0; }
+static int config_boolean(const char *key) { return 1; }
+static int director_get_perspective(short p) { return _director_perspective_first_person; }
+static int director_inhibited_facing(short p) { return 0; }
+static int cinematic_in_progress(void) { return 0; }
+static long player_control_get_unit_index(short p) { return controlled; }
+static void player_control_get_facing_direction(short p, real *out) { *out = 5; }
+static real vehicle_riding_kept_dyaw(short p) { return 0; }
+static real render_interpolation_fraction(void) { return 1; }
+static void vehicle_riding_turn_vector(real *out, real yaw) { assert(0); }
+static void observer_up_from_forward(real *f, real *u) { *u = 1; }
+""" + function(units, 'unit_get_drawn_camouflage') + "\n" +
+          function(interpolation, 'render_interpolation_direct_camera') + r"""
+int main(void)
+{
+    struct observer_result prior = {3, 4};
+    real super = 1;
+    assert(unit_get_drawn_camouflage(NONE, &super) == 0 && super == 0);
+    assert(render_interpolation_direct_camera(0, &prior) == &prior && !lookups);
+    controlled = 0x10001; /* same slot as the live unit, obsolete salt */
+    super = 1;
+    assert(unit_get_drawn_camouflage(controlled, &super) == 0 && super == 0);
+    assert(render_interpolation_direct_camera(0, &prior) == &prior);
+    assert(!direct_camera_frames[0] && prior.forward == 3);
+    controlled = 0x20001;
+    assert(unit_get_drawn_camouflage(controlled, &super) == .75f && super == .5f);
+    live.object.parent_object_index = 32;
+    assert(render_interpolation_direct_camera(0, &prior) == &prior);
+    live.object.parent_object_index = NONE;
+    lookups = 0;
+    assert(render_interpolation_direct_camera(0, &prior)->forward == 5);
+    assert(lookups == 1 && direct_camera_frames[0] == 9);
+    blended = 1;
+    assert(unit_get_drawn_camouflage(controlled, &super) == .25f && super == .125f && lookups == 1);
+    return 0;
+}
+""")
+
+
 def test_map_scripts_cannot_call_save_or_load():
     """a downloaded map must not write files: both stay out of the maps'
     list (the console may call any function)"""
