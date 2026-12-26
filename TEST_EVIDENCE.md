@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## CE local lobby selection after 56a3a96e65
+
+The local launcher previously opened split-screen widgets before the
+one-second delayed map selection. The host game read by the widgets had
+no selected variant yet. The local path now selects before widget load.
+Win64 syntax and 22 readiness tests passed. The rules harness compiles
+the production selector and rotation parser with simulated game and menu
+boundaries. It verifies Slayer to saved Oddball rotation, options and
+score transfer, separate MCC and classic co-op adapters, application of
+co-op settings, and exit 2 on map, co-op, file and variant failures.
+The widget ordering test checks source order. Verification of the first
+rendered pregame frame is pending the next grouped client build.
+
 ## Private Win64 56a3a96e65 CE saved rules
 
 SHA-256 31af690c83c83618b0b5be44cbbd37871fbc18fe7289efe10a71f3c51e762cbe.

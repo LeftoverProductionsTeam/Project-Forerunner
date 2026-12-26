@@ -2286,6 +2286,103 @@ static boolean network_test_host_local_players_ready(void)
 	return TRUE;
 }
 
+/* Local setup already knows the selected level. Populate the authoritative
+ * game before the split-screen widgets read it for the first time. LAN
+ * fast setup and later rotations still select after the lobby resets. */
+static void network_test_select_game(char const *path)
+{
+	char variant_name[64];
+	struct game_variant variant;
+
+	if (!network_test_variant(network_test.variant_index, variant_name, sizeof(variant_name)))
+	{
+		platform_log("network test: no rules for game %d", network_test.variant_index + 1);
+		exit(2);
+	}
+	if (!strcmp(variant_name, "coop"))
+	{
+		/* (the Map screen's co-op: menu_functions.c) */
+		extern boolean ui_widget_port_cooperative_level_choose(char const *map_name, short difficulty);
+		extern boolean ui_widget_port_mcc_cooperative_level_choose(char const *map_name, short difficulty);
+
+		/* Exercise the same independent MCC route as its campaign menu. */
+		if (!(mcc_level_name(path) ?
+			ui_widget_port_mcc_cooperative_level_choose(path, _game_difficulty_level_normal) :
+			ui_widget_port_cooperative_level_choose(path, _game_difficulty_level_normal)))
+		{
+			platform_log("network test: cannot start co-op on %s", path);
+			exit(2);
+		}
+#ifdef HALO_GAME_BROWSER
+		/* Match Server Setup and the dedicated server's co-op entries. */
+		{
+			extern void ui_widget_port_cooperative_settings_apply(void);
+			ui_widget_port_cooperative_settings_apply();
+		}
+#endif
+		platform_log("network test: game %d, co-op", network_test.variant_index + 1);
+	}
+	else
+	{
+		struct game_variant_options options;
+		boolean has_options;
+
+		/* ChupathingyCE 965a7792c4. Resolve before changing the
+		 * map and do not silently fall back to a built-in on error. */
+		if (!strncmp(variant_name, "file:", 5))
+		{
+#ifdef HALO_GAME_BROWSER
+			if (!gametype_files_read_game(variant_name + 5, &variant, &options))
+				exit(2);
+			has_options = TRUE;
+#else
+			platform_log("network test: this build cannot load game type files");
+			exit(2);
+#endif
+		}
+		else
+			has_options = game_modes_gametype_by_name(variant_name, &variant, &options);
+
+		/* (a map the menus refuse a hosted game, one on Chupathingy
+		maps' blacklist: said, and the game quit, as the menus' list
+		would stay) */
+		{
+			extern boolean cache_files_map_host_refused(char const *map_name, char *message, long size);
+			extern void map_repo_game_refresh_wait(int milliseconds);
+			char refused[320];
+
+			/* (the repository's answer in, or ten seconds given it) */
+			map_repo_game_refresh_wait(10000);
+			if (cache_files_map_host_refused(path, refused, sizeof(refused)))
+			{
+				platform_log("network test: not hosted: %s", refused);
+				exit(2);
+			}
+		}
+		if (!has_options)
+			variant = *game_engine_get_variant_by_name(&variant, variant_name);
+		if (variant.game_engine_index == game_engine_none)
+		{
+			platform_log("network test: unknown game type '%s'. Use file:<name> for saved rules.", variant_name);
+			exit(2);
+		}
+		if (!network_game_server_change_map_name(global_network_game_server_get(), path))
+		{
+			platform_log("network test: server refused map %s", path);
+			exit(2);
+		}
+		platform_log("network test: game %d, %s", network_test.variant_index + 1, variant_name);
+		/* debug.network_test_score: a short game, to test the next */
+		if (network_test.score_to_win > 0)
+			variant.universal_variant.score_to_win = network_test.score_to_win;
+		player_ui_set_game_variant(&variant);
+		if (has_options)
+			player_ui_set_game_variant_options(&options);
+		network_game_server_change_game_variant(global_network_game_server_get(), &variant);
+	}
+	network_test.map_set = TRUE;
+}
+
 /* debug.network_test_start owns this test's start. The ordinary lobby's
 automatic countdown must not start it before the configured setup time. */
 static void network_test_start_host_if_ready(
@@ -3057,8 +3154,13 @@ void network_test_update(
 					game_engine_playlist_begin();
 					game_connection_set(_game_connection_network_server);
 				}
-				if (!global_network_game_client_get())
-					create_global_network_game_client();
+				if (!global_network_game_server_get() ||
+					(!global_network_game_client_get() && !create_global_network_game_client()))
+				{
+					platform_log("network test: could not initialize the local lobby");
+					exit(2);
+				}
+				network_test_select_game(map);
 				ui_widget_load_by_name_or_tag(
 					"ui\\shell\\main_menu\\multiplayer_type_select\\split_screen\\pregame\\splitscreen_pregame_wrapper_normal",
 					NONE, NULL, NONE, NONE, NONE, NONE);
@@ -3082,8 +3184,6 @@ void network_test_update(
 			if (!network_test.map_set && network_test.setup_seconds >= 1.0f && global_network_game_server_get())
 			{
 				char path[128];
-				char variant_name[64];
-				struct game_variant variant;
 
 				/* (a level of its own path, else a multiplayer map's name;
 				one not installed here skipped) */
@@ -3092,71 +3192,7 @@ void network_test_update(
 					platform_log("network test: not hosted: none of the maps %s is installed here", network_test.map_name);
 					exit(2);
 				}
-				network_test_variant(network_test.variant_index, variant_name, sizeof(variant_name));
-				if (!strcmp(variant_name, "coop"))
-				{
-					/* (the Map screen's co-op: menu_functions.c) */
-					extern boolean ui_widget_port_cooperative_level_choose(char const *map_name, short difficulty);
-					extern boolean ui_widget_port_mcc_cooperative_level_choose(char const *map_name, short difficulty);
-
-					/* Exercise the same independent MCC route as its campaign menu. */
-					if (!(mcc_level_name(path) ?
-						ui_widget_port_mcc_cooperative_level_choose(path, _game_difficulty_level_normal) :
-						ui_widget_port_cooperative_level_choose(path, _game_difficulty_level_normal)))
-						platform_log("network test: %s is not a campaign level, for co-op", path);
-					platform_log("network test: game %d, co-op", network_test.variant_index + 1);
-				}
-				else
-				{
-					struct game_variant_options options;
-					boolean has_options;
-
-					/* ChupathingyCE 965a7792c4. Resolve before changing the
-					 * map and do not silently fall back to a built-in on error. */
-					if (!strncmp(variant_name, "file:", 5))
-					{
-#ifdef HALO_GAME_BROWSER
-						if (!gametype_files_read_game(variant_name + 5, &variant, &options))
-							exit(2);
-						has_options = TRUE;
-#else
-						platform_log("network test: this build cannot load game type files");
-						exit(2);
-#endif
-					}
-					else
-						has_options = game_modes_gametype_by_name(variant_name, &variant, &options);
-
-					/* (a map the menus refuse a hosted game, one on Chupathingy
-					maps' blacklist: said, and the game quit, as the menus' list
-					would stay) */
-					{
-						extern boolean cache_files_map_host_refused(char const *map_name, char *message, long size);
-						extern void map_repo_game_refresh_wait(int milliseconds);
-						char refused[320];
-
-						/* (the repository's answer in, or ten seconds given it) */
-						map_repo_game_refresh_wait(10000);
-						if (cache_files_map_host_refused(path, refused, sizeof(refused)))
-						{
-							platform_log("network test: not hosted: %s", refused);
-							exit(2);
-						}
-					}
-					network_game_server_change_map_name(global_network_game_server_get(), path);
-					/* the variant, as picking the game settings does */
-					if (!has_options)
-						variant = *game_engine_get_variant_by_name(&variant, variant_name);
-					platform_log("network test: game %d, %s", network_test.variant_index + 1, variant_name);
-					/* debug.network_test_score: a short game, to test the next */
-					if (network_test.score_to_win > 0)
-						variant.universal_variant.score_to_win = network_test.score_to_win;
-					player_ui_set_game_variant(&variant);
-					if (has_options)
-						player_ui_set_game_variant_options(&options);
-					network_game_server_change_game_variant(global_network_game_server_get(), &variant);
-				}
-				network_test.map_set = TRUE;
+				network_test_select_game(path);
 			}
 			if (!network_test.player_added && network_test.setup_seconds >= 2.0f && global_network_game_client_get())
 			{

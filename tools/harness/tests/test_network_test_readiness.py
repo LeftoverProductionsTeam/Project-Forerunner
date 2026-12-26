@@ -58,6 +58,28 @@ def test_update_calls_before_the_menu_gate():
     assert 'network_game_server_pause_countdown(global_network_game_server_get(), TRUE);' in update
 
 
+def test_local_lobby_reads_selected_rules_on_first_frame():
+    update = function(read(TEST), 'network_test_update')
+    local = update[update.index('/* as Multiplayer > Split Screen'):update.index('platform_log("network test: a local game')]
+    assert local.index('create_global_network_game_client()') < local.index('network_test_select_game(map);')
+    assert local.index('network_test_select_game(map);') < local.index('ui_widget_load_by_name_or_tag(')
+    select = function(read(TEST), 'network_test_select_game')
+    assert select.index('gametype_files_read_game(') < select.index('network_game_server_change_game_variant(')
+    assert select.index('network_game_server_change_game_variant(') < select.index('network_test.map_set = TRUE;')
+    assert 'network_test_select_game(path);' in update
+
+
+@pytest.mark.parametrize('case, expected', [
+    ('rotate', 0), ('classic', 0), ('mcc', 0), ('reject-map', 2),
+    ('reject-coop', 2), ('missing', 2), ('invalid', 2),
+])
+def test_host_selection(case, expected):
+    source = read(TEST)
+    code = function(source, 'network_test_variant') + '\n' + function(source, 'network_test_select_game')
+    status, output = run(build('network_test_rules', (('under_test.inc', code),)), case)
+    assert status == expected, output
+
+
 def test_membership_query_available_to_native_builds():
     source = read(CLIENT)
     query = source.index('boolean network_game_client_has_local_player(')
