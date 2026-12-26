@@ -2972,82 +2972,94 @@ static int ark_file_matches(const char *path, const char *expected)
 	return !strcmp(hex, expected);
 }
 
-/* Level list from ChupathingyCE halo2_files.c, 0b53ca82180a.
- * Ark performs the authoritative shared-cache family check at launch. */
-static int ark_odst_folder(const char *folder)
-{
-	static const char *const levels[] = {
-		"c100.map", "c200.map", "h100.map", "l200.map", "l300.map",
-		"sc100.map", "sc110.map", "sc120.map", "sc130.map", "sc140.map", "sc150.map"
-	};
-	char name[256];
-	int i;
-	if (!posix_find_entry_case_insensitive(folder, "shared.map", name, sizeof(name)))
-		return 0;
-	for (i = 0; i < (int)SDL_arraysize(levels); ++i)
-		if (posix_find_entry_case_insensitive(folder, levels[i], name, sizeof(name)))
-			return 1;
-	return 0;
-}
-
-/* Only inspect the header. Never stage or rewrite the owner's MCC files. */
-static int ark_h3_cache(const char *folder, const char *id)
+/* ChupathingyCE 0b53ca82180a content_map_header.h and halo2_files.c.
+ * Several MCC games use version 13. Match Ark's footer precedence before
+ * choosing a set. A truncated file in the selected set must fail closed. */
+static int ark_h3_cache(const char *folder, const char *id, int *complete)
 {
 	char file[PATH_SIZE];
-	Uint32 version, length;
-	char magic[4];
-	SDL_IOStream *stream;
+	unsigned char header[0x4000];
 	int n = snprintf(file, sizeof(file), "%s/%s.map", folder, id);
 	if (n < 0 || n >= (int)sizeof(file))
 		return 0;
-	stream = SDL_IOFromFile(file, "rb");
+	SDL_IOStream *stream = SDL_IOFromFile(file, "rb");
 	if (!stream)
 		return 0;
 	Sint64 size = SDL_GetIOSize(stream);
-	int valid = size > 4096 && SDL_ReadIO(stream, magic, 4) == 4 && !memcmp(magic, "daeh", 4) &&
-		SDL_ReadU32LE(stream, &version) && version == 13 &&
-		SDL_ReadU32LE(stream, &length) && size == length;
+	int valid = SDL_ReadIO(stream, header, sizeof(header)) == sizeof(header) &&
+		!memcmp(header, "daeh\r\0\0\0", 8) && memcmp(header + 0x7fc, "toof", 4) &&
+		memcmp(header + 0x37c, "toof", 4) && !memcmp(header + 0x3ffc, "toof", 4);
 	SDL_CloseIO(stream);
+	if (valid)
+	{
+		Uint32 length;
+		memcpy(&length, header + 8, sizeof(length));
+		*complete = size == SDL_Swap32LE(length);
+	}
 	return valid;
 }
 
-static int ark_h3_mission_ready(const char *root, const char *id)
+static int ark_has_level(const char *folder, int odst)
 {
-	/* Match halo2_files.c place_path: a local set shadows Steam.
-	 * Do not combine a partial local set with another installation. */
-	static const char *const local[] = {
-		"maps_halo3_mcc", "maps_halo3", "assets_halo/maps_halo3_mcc",
-		"assets_halo/maps_halo3", "assets_halo/halo3"
+	/* halo2_files.h HALO3_FILES_LEVELS deliberately excludes the cutscenes. */
+	static const char *const halo3[] = {
+		"010_jungle", "020_base", "030_outskirts", "040_voi", "050_floodvoi",
+		"070_waste", "100_citadel", "110_hc", "120_halo", "armory", "bunkerworld",
+		"chill", "chillout", "construct", "cyberdyne", "deadlock", "descent", "docks",
+		"fortress", "ghosttown", "guardian", "isolation", "riverworld", "salvation",
+		"sandbox", "shrine", "sidewinder", "snowbound", "spacecamp", "warehouse", NULL
 	};
+	static const char *const rookie[] = {
+		"c100", "c200", "h100", "l200", "l300", "sc100", "sc110", "sc120", "sc130", "sc140", "sc150", NULL
+	};
+	for (const char *const *level = odst ? rookie : halo3; *level; ++level)
+	{
+		char path[PATH_SIZE];
+		SDL_PathInfo info;
+		int n = snprintf(path, sizeof(path), "%s/%s.map", folder, *level);
+		if (n > 0 && n < (int)sizeof(path) && SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE)
+			return 1;
+	}
+	return 0;
+}
+
+static int ark_mcc_ready(const char *root, int odst, const char *mission)
+{
+	/* Ark selects by shared cache family, including a correctly typed
+	 * cache under the other edition's folder. Never mix installations. */
+	static const char *const halo3[] = {
+		"maps_halo3_mcc", "maps_halo3_xbox360", "maps_halo3", "assets_halo/maps_halo3_mcc",
+		"assets_halo/maps_halo3_xbox360", "assets_halo/maps_halo3", "assets_halo/halo3", NULL
+	};
+	static const char *const rookie[] = { "maps_halo3odst", "assets_halo/maps_halo3odst", "assets_halo/halo3odst", NULL };
+	const char *const *local = odst ? rookie : halo3;
 	char folder[PATH_SIZE];
-	int i;
-	for (i = 0; i < (int)SDL_arraysize(local); ++i)
-	{
-		snprintf(folder, sizeof(folder), "%s/%s", root, local[i]);
-		if (ark_h3_cache(folder, "shared"))
-			break;
-		snprintf(folder, sizeof(folder), "%s/%s/maps", root, local[i]);
-		if (ark_h3_cache(folder, "shared"))
-			break;
-	}
-	if (i == (int)SDL_arraysize(local))
-	{
-#if HALO_MCC
-		if (!steam_workshop_mcc_folder("halo3/maps", folder, sizeof(folder)) || !ark_h3_cache(folder, "shared"))
-#endif
+	int complete = 0, found = 0;
+	for (int i = 0; local[i] && !found; ++i)
+		for (int nested = 0; nested <= 1 && !found; ++nested)
 		{
-			set_status(COLOR_AMBER, "Install Halo 3 in MCC or add MCC maps including shared.map to Ark/maps_halo3_mcc.");
-			return 0;
+			int n = snprintf(folder, sizeof(folder), "%s/%s%s", root, local[i], nested ? "/maps" : "");
+			found = n > 0 && n < (int)sizeof(folder) && ark_h3_cache(folder, "shared", &complete) &&
+				ark_has_level(folder, odst);
 		}
-	}
-	if (!ark_h3_cache(folder, "campaign"))
+#if HALO_MCC
+	if (!found)
+		found = steam_workshop_mcc_folder(odst ? "halo3odst/maps" : "halo3/maps", folder, sizeof(folder)) &&
+			ark_h3_cache(folder, "shared", &complete) && ark_has_level(folder, odst);
+#endif
+	if (!found)
 	{
-		set_status(COLOR_AMBER, "Missing or incomplete campaign.map. Install Halo 3 campaign data alongside shared.map.");
+		set_status(COLOR_AMBER, "Install %s in MCC or add shared.map and levels to Ark/%s.", odst ? "ODST" : "Halo 3", local[0]);
 		return 0;
 	}
-	if (!ark_h3_cache(folder, id))
+	if (!complete || (mission && (!ark_h3_cache(folder, "campaign", &complete) || !complete)))
 	{
-		set_status(COLOR_AMBER, "Missing or incomplete %s.map. Check the Halo 3 campaign files alongside shared.map.", id);
+		set_status(COLOR_AMBER, "Check shared.map and %s in %s.", mission ? "campaign.map" : "ODST files", folder);
+		return 0;
+	}
+	if (mission && (!ark_h3_cache(folder, mission, &complete) || !complete))
+	{
+		set_status(COLOR_AMBER, "Missing, incomplete or incompatible %s.map in %s.", mission, folder);
 		return 0;
 	}
 	return 1;
@@ -3092,19 +3104,8 @@ static void play_ark(int index, int campaign)
 			return;
 		}
 	}
-	if (!strcmp(ark_games[index].mode, "halo3odst"))
-	{
-		snprintf(path, sizeof(path), "%s/maps_halo3odst", root);
-		if (!ark_odst_folder(path)
-#if HALO_MCC
-			&& !(steam_workshop_mcc_folder("halo3odst/maps", path, sizeof(path)) && ark_odst_folder(path))
-#endif
-			)
-		{
-			set_status(COLOR_AMBER, "Install ODST in MCC or add your maps to Ark/maps_halo3odst.");
-			return;
-		}
-	}
+	if (!strcmp(ark_games[index].mode, "halo3odst") && !ark_mcc_ready(root, 1, NULL))
+		return;
 	snprintf(exe, sizeof(exe), "%s/chupathingy.exe", root);
 	snprintf(path, sizeof(path), "%s/SDL3.dll", root);
 	if (!ark_file_matches(path, ARK_SDL_SHA256) || !ark_file_matches(exe, ARK_EXE_SHA256))
@@ -3113,7 +3114,7 @@ static void play_ark(int index, int campaign)
 		return;
 	}
 	if (campaign && (strcmp(ark_games[index].mode, "halo3") ||
-		!ark_h3_mission_ready(root, ark_h3_missions[launcher.ark_mission].id)))
+		!ark_mcc_ready(root, 0, ark_h3_missions[launcher.ark_mission].id)))
 		return;
 	pick = campaign ? 1 : launcher.ark_pick[index];
 	mode = pick == 1 ? ark_games[index].mcc : pick == 2 ? ark_games[index].disc : ark_games[index].mode;

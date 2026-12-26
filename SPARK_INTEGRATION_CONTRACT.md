@@ -140,7 +140,11 @@ Use only a listed basename as the environment value for a new process
 with mode_mcc. Clear that variable for ordinary lobbies. No scenario
 paths, CE sidecars, progression writes, difficulty override, live editing
 or multiplayer authority are part of this handoff. The host checks
-MCC v13 cache signatures and lengths. The component owns the final
+MCC v13 cache signatures, family-specific footer markers and lengths.
+Halo 3 and ODST share a footer, so a recognized title level must also
+be present. The first matching local set wins, including nested maps
+folders. Missing dependencies in that set must be repaired there.
+A shared cache alone does not shadow Steam. The component owns the final
 load. Verify the scenario in frame readback. The entries include
 cinematic levels. Selection does not certify mission completion.
 

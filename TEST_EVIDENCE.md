@@ -18,6 +18,18 @@ the pre-update preservation snapshot. SHA-256 readback under Latest follows.
 Only these two pairs were installed under mcc_maps. The priced trial,
 earlier preview and Enhanced variant are separate historical evidence.
 
+## Windows launcher cache selection (source checks after 554605e824)
+
+Compiled the actual launcher cache helpers with the Windows SDL3 DLL
+against Steam MCC build 19905945. All 11 Halo 3 campaign selections
+passed header and dependency checks. ODST detection passed. Reach and
+Halo 4 shared caches passed the old version and length tests but failed
+the new family check. Swapped Halo 3 and ODST level lists failed.
+Temporary synthetic headers verified Steam fallback for a lone shared
+cache and an unrelated title. Missing campaign data and a truncated
+mission in a nested local set failed without borrowing Steam files.
+These are selection results only. Installed gameplay evidence follows.
+
 ## Halo 3 and ODST via Select Game (59d0ac706d)
 
 Private copies of Latest and component 0b53ca82180a, Vulkan 640x480,

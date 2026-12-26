@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### MCC folder selection for Halo 3 campaign and ODST
+
+Adapted ChupathingyCE 0b53ca82180a content_map_header.h footer checks,
+halo2_files.h level list and halo2_files.c local search order under
+GPL-3.0-or-later. This checks installed content for the optional external
+runtime. Halo 3 and ODST levels are distinguished by the same title
+markers as the companion. The files stay in their original folders.
+
 ### Reach content recognition
 
 ChupathingyCE `0b53ca82180a` Steam bridge identifies `haloreach/maps/shared.map`. Forerunner uses the same MCC marker for read-only detection. Both Reach folder spellings are excluded from CE packs and no playable adapter is registered.
