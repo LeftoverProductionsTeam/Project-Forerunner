@@ -1587,6 +1587,12 @@ static void build_rows(void)
 					settings_key_value(row->key, row->value, sizeof(row->value));
 					row->cycles = 1;
 					snprintf(row->help, sizeof(row->help), "Share your frame cap, anti-aliasing, volume, mouse and gyro choices. Ark keeps its saves.");
+					row = row_add(_action_setting_key, "HALO 2 EXPANDED MENU");
+					snprintf(row->tag, sizeof(row->tag), "EXP");
+					snprintf(row->key, sizeof(row->key), "launcher.halo2_extended_menu");
+					settings_key_value(row->key, row->value, sizeof(row->value));
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "Try Campaign, Split Screen and System Link. Some missions and modes are incomplete.");
 				}
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
@@ -3033,6 +3039,10 @@ static void play_ark(int index)
 		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true))
 			goto done;
 	}
+	if (pick != 3 && !strcmp(ark_games[index].mode, "halo2") && config_boolean("launcher.halo2_extended_menu") &&
+		(!SDL_SetEnvironmentVariable(env, "HALO_H2_BETA_MENU", "0", true) ||
+		 !SDL_SetEnvironmentVariable(env, "HALO_H2_CAMPAIGN", "1", true)))
+		goto done;
 	if (config_boolean("launcher.share_ark_settings") && pick != 3)
 	{
 		for (i = 0; i < (int)SDL_arraysize(ark_preferences); ++i)

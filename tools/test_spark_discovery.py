@@ -256,6 +256,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
             for component in components:
                 assert not component["native_compile"] and not component["live_edit"]
                 assert component["support"] == "experimental_external"
+                assert component.get("experimental_menu_setting") == (
+                    "launcher.halo2_extended_menu" if component["mode"] == "halo2" else None)
                 assert component["share_setting"] == "launcher.share_ark_settings"
                 shared = set(component["session_preferences"])
                 assert {"display.max_fps", "audio.volume", "input.gyro_aim", "input.gyro_deadzone"} <= shared

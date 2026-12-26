@@ -139,6 +139,14 @@ maps from a file in the component to import a supported owned image.
 The choice lasts for this launcher session. Verify the selected set
 in the component log before treating the playtest as successful.
 
+Halo 2 alone advertises experimental_menu_setting. Under Select Game,
+Halo 2 Expanded Menu (launcher.halo2_extended_menu, boolean, default off)
+requests the upstream experimental campaign, split screen and System Link
+rows on launch via HALO_H2_BETA_MENU=0 and HALO_H2_CAMPAIGN=1. This does
+not apply to disc import, other games, CE campaign or dedicated servers.
+Confirm the selected level in the component log. A visible menu entry
+does not establish completion, checkpoint recovery or online play.
+
 For Windows desktop the Select Game row Use Forerunner Settings in Ark
 controls share_setting (launcher.share_ark_settings, boolean, default off).
 When enabled, explicitly chosen session_preferences are sent through the

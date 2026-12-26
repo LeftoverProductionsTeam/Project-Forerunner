@@ -2538,6 +2538,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"missing, with --setup, or when you hold Shift or a controller's Back\n"
 		"as Fractum Halo starts." },
 #ifdef _WIN64
+	{ "launcher.halo2_extended_menu", _config_boolean, "false", "HALO_H2_EXTENDED_MENU", _environment_value, _platform_desktop,
+		"Show experimental Campaign, Split Screen and System Link in the Halo 2 companion." },
 	{ "launcher.share_ark_settings", _config_boolean, "false", "HALO_SHARE_ARK_SETTINGS", _environment_value, _platform_desktop,
 		"Use chosen Forerunner frame cap, anti-aliasing, volume, mouse and gyro settings in Ark for this run." },
 #endif

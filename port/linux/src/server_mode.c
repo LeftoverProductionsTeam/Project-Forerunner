@@ -254,6 +254,8 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "mode_disc", ark_games[game].disc);
 			server_json_string(&json, "disc_setup", "--setup");
 		}
+		if (!strcmp(ark_games[game].mode, "halo2"))
+			server_json_string(&json, "experimental_menu_setting", "launcher.halo2_extended_menu");
 		server_json_string(&json, "share_setting", "launcher.share_ark_settings");
 		server_json_array_begin(&json, "session_preferences");
 		for (size_t i = 0; i < sizeof(ark_preferences) / sizeof(ark_preferences[0]); ++i)
