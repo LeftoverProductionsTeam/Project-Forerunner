@@ -14,5 +14,23 @@ static const struct {
 	{ "Halo 3: ODST", "halo3odst", "MCC, offline alpha", 0, 0, 0 },
 	{ "Shadowrun", "s", "Prototype files", 0, 0, 0 }
 };
+/* Config keys and environment values common to both pinned implementations.
+ * Neither profile content nor a server setting crosses the boundary. */
+static const struct { const char *key, *environment; } ark_preferences[] = {
+	{ "display.max_fps", "HALO_MAX_FPS" },
+	{ "display.anti_aliasing", "HALO_ANTI_ALIASING" },
+	{ "audio.volume", "HALO_VOLUME" },
+	{ "audio.music_volume", "HALO_MUSIC_VOLUME" },
+	{ "audio.effects_volume", "HALO_EFFECTS_VOLUME" },
+	{ "input.mouse_sensitivity", "HALO_MOUSE_SENSITIVITY" },
+	{ "input.mouse_vertical_sensitivity", "HALO_MOUSE_VERTICAL_SENSITIVITY" },
+	{ "input.gyro_aim", "HALO_GYRO_AIM" },
+	{ "input.gyro_horizontal_axis", "HALO_GYRO_HORIZONTAL_AXIS" },
+	{ "input.gyro_sensitivity_horizontal", "HALO_GYRO_SENSITIVITY_HORIZONTAL" },
+	{ "input.gyro_sensitivity_vertical", "HALO_GYRO_SENSITIVITY_VERTICAL" },
+	{ "input.gyro_invert_horizontal", "HALO_GYRO_INVERT_HORIZONTAL" },
+	{ "input.gyro_invert_vertical", "HALO_GYRO_INVERT_VERTICAL" },
+	{ "input.gyro_deadzone", "HALO_GYRO_DEADZONE" }
+};
 #define ARK_GAME_COUNT ((int)(sizeof(ark_games) / sizeof(ark_games[0])))
 #endif

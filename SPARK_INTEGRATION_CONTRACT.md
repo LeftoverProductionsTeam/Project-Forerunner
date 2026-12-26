@@ -139,7 +139,24 @@ maps from a file in the component to import a supported owned image.
 The choice lasts for this launcher session. Verify the selected set
 in the component log before treating the playtest as successful.
 
-The editable choices are game and file set, with no native map serialization, CE
+For Windows desktop the Select Game row Use Forerunner Settings in Ark
+controls share_setting (launcher.share_ark_settings, boolean, default off).
+When enabled, explicitly chosen session_preferences are sent through the
+matching environment variables to the child on launch. Explicit process
+overrides win. Disc setup skips this transfer. There is no live reload,
+network override or profile copy. Read the launcher setting and the
+session preference keys from discovery and their values from the existing
+configuration interface. The child has separate persistent defaults.
+
+For CE gamepads, input.gyro_aim takes "false", "true" or "zoom".
+input.gyro_horizontal_axis is "yaw" or "roll". Horizontal and vertical
+sensitivity range from 0.25 to 10 with default 1. Inversion defaults off.
+input.gyro_deadzone is 0 to 10 degrees per second, default 0.75.
+Settings apply locally through the existing controls page and TOML.
+The device must expose SDL motion sensors. This changes local aim input
+only and requires no serialization in maps or network protocol changes.
+
+The editable content choices are game and file set, with no native map serialization, CE
 sidecar, runtime injection, CE authority or LiveLink writes. Restart for
 a different selection. The component owns profiles, sessions, protocols
 and map acceptance. Its debug.txt and rendered level identify the actual

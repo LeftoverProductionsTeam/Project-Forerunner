@@ -256,6 +256,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
             for component in components:
                 assert not component["native_compile"] and not component["live_edit"]
                 assert component["support"] == "experimental_external"
+                assert component["share_setting"] == "launcher.share_ark_settings"
+                shared = set(component["session_preferences"])
+                assert {"display.max_fps", "audio.volume", "input.gyro_aim", "input.gyro_deadzone"} <= shared
+                assert all(k.startswith(("display.", "audio.", "input.")) for k in shared)
                 assert len(component["sha256"]) == len(component["sdl_sha256"]) == 64
     if "--spark-authoring" not in features["process_entrypoints"]:
         pytest.skip("authoring catalog unavailable on this build")

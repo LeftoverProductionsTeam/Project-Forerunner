@@ -1,5 +1,15 @@
 # Forerunner upstream feature matrix
 
+### Controller gyro and compatible preferences on Win64
+
+ChupathingyCE febd84216b, 6a07886d47, e43b8fe912, a9d0f2b44e and
+466b5e171c (GPL v3) supply the desktop SDL path, input, menu rows,
+sensor filter and sample tests. The filter credits Lord BirchWood's
+Vita work. Adapted to Forerunner's existing menu generator, virtual
+gamepads and OpenXR input priority. No additional platform port.
+Optional session preferences are restricted to matching keys and
+environment variables in the pinned 0b53ca82180a component.
+
 ### Traced terrain and armor on Win64
 
 Compared 470 commits from OpenH1/GoatH1 6a9a51f56e through

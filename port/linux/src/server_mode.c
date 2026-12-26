@@ -254,6 +254,11 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "mode_disc", ark_games[game].disc);
 			server_json_string(&json, "disc_setup", "--setup");
 		}
+		server_json_string(&json, "share_setting", "launcher.share_ark_settings");
+		server_json_array_begin(&json, "session_preferences");
+		for (size_t i = 0; i < sizeof(ark_preferences) / sizeof(ark_preferences[0]); ++i)
+			server_json_string(&json, NULL, ark_preferences[i].key);
+		server_json_array_end(&json);
 		server_json_string(&json, "support", "experimental_external");
 		server_json_string(&json, "provider", "ChupathingyCE");
 		server_json_string(&json, "revision", ARK_REVISION);

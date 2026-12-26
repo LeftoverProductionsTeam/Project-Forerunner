@@ -243,4 +243,13 @@ own storage, port/web: Emscripten defines none of these systems) */
 #endif
 #endif
 
+/* Desktop SDL sensor support from ChupathingyCE febd84216b / 466b5e171c.
+ * Keep the existing Switch host implementation and exclude headless builds. */
+#if defined(HALO_SWITCH_CONSOLE)
+#define HALO_PORT_GYRO_AIM
+#elif defined(_WIN32) && !defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_XBOX_CONSOLE) && !defined(HALO_XBOX360_CONSOLE)
+#define HALO_PORT_GYRO_AIM
+#define HALO_PORT_GYRO_SDL
+#endif
+
 #endif /* __HALO_PORT_FEATURES_H */

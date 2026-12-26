@@ -1580,6 +1580,14 @@ static void build_rows(void)
 						snprintf(row->help, sizeof(row->help), "Experimental compatibility mode. Requires your own %s files.", ark_games[game].title);
 					row->value_color = COLOR_AMBER;
 				}
+				if (launcher.ark_available)
+				{
+					row = row_add(_action_setting_key, "USE FORERUNNER SETTINGS IN ARK");
+					snprintf(row->key, sizeof(row->key), "launcher.share_ark_settings");
+					settings_key_value(row->key, row->value, sizeof(row->value));
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "Share your frame cap, anti-aliasing, volume, mouse and gyro choices. Ark keeps its saves.");
+				}
 				row = row_add(_action_inspect_halo2, "HALO 2 MAPS");
 				snprintf(row->tag, sizeof(row->tag), "EXP");
 				snprintf(row->value, sizeof(row->value), "Inspect map");
@@ -3024,6 +3032,17 @@ static void play_ark(int index)
 		snprintf(path, sizeof(path), "%s/%s", root, paths[i].file);
 		if (!SDL_SetEnvironmentVariable(env, paths[i].variable, path, true))
 			goto done;
+	}
+	if (config_boolean("launcher.share_ark_settings") && pick != 3)
+	{
+		for (i = 0; i < (int)SDL_arraysize(ark_preferences); ++i)
+		{
+			const char *key = ark_preferences[i].key;
+			char value[80];
+			if (config_chosen(key) && config_text(key, value, sizeof(value)) &&
+				!SDL_SetEnvironmentVariable(env, ark_preferences[i].environment, value, false))
+				goto done;
+		}
 	}
 	if (!SDL_SetEnvironmentVariable(env, "HALO_UPDATE_AUTO", "false", true) ||
 		!SDL_SetEnvironmentVariable(env, "HALO_PACK_MENUS", mode, true) ||
