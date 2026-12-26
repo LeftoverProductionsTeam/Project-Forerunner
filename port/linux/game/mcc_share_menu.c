@@ -40,10 +40,13 @@ void mcc_share_menu_open(void)
     refresh();
 }
 
+int mcc_share_menu_can_step(void) { return count>1; }
+
 void mcc_share_menu_step(int direction)
 {
+    if (!mcc_share_menu_can_step()) return;
     confirming=0; notice[0]=0;
-    if (count>0) selected=(selected+(direction<0 ? count-1 : 1))%count;
+    selected=(selected+(direction<0 ? count-1 : 1))%count;
 }
 
 int mcc_share_menu_can_remove(void)

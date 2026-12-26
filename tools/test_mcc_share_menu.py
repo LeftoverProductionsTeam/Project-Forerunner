@@ -1,6 +1,8 @@
 """MCC sharing navigation and visible-action focus on each platform."""
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 import pytest
 from mcc_test_support import compile_tool
@@ -52,24 +54,27 @@ def test_prompt_focus_tracks_visible_actions(tmp_path, platform, screen):
     driver = r'''
 #include <assert.h>
 #include <string.h>
+#include <wchar.h>
 typedef int boolean;
 #define FALSE 0
 #define NONE -1
 struct widget_instance {
     struct widget_instance *child,*next,*focused_child;
     int visible;
+    wchar_t const *label;
     struct {struct {int selected_index;} list;} parameters;
 };
 static struct widget_instance children[6];
 static int download_on,workshop_on;
 static int mcc_share_game_can_download(void) {return download_on;}
 static int mcc_share_game_has_workshop(void) {return workshop_on;}
-#define mcc_share_menu_can_remove() download_on
-#define mcc_share_menu_confirming() 0
-#define text_set(widget,text) ((void)0)
+/* download controls */
+#define text_set(widget,text) ((widget)->label=(text))
 static struct widget_instance *named(struct widget_instance *w,char const *name,int unused) {
     (void)w;(void)unused;
-    return children+(!strcmp(name,"download")?1:!strcmp(name,"workshop")?2:3);
+    if(!strcmp(name,"previous") || !strcmp(name,"download")) return children+1;
+    if(!strcmp(name,"next") || !strcmp(name,"workshop")) return children+2;
+    return children+3;
 }
 ''' + function(source, "focus_row") + '\nstatic void update(struct widget_instance *widget) {char const *name="port mcc share update";\n' + body + r'''
 }
@@ -98,24 +103,67 @@ int main(void) {
 }
 '''
     if screen == "downloads":
+        menu = (GAME / "mcc_share_menu.c").read_text()
+        controls = '''
+static int count,selected,confirming;
+static char notice[160];
+#define game_in_progress() 1
+#define game_time_menu_scene() 1
+#define global_network_game_client_get() download_on
+#define global_network_game_server_get() 0
+''' + "\n".join(function(menu, f"mcc_share_menu_{method}") for method in
+               ("can_step", "step", "can_remove", "confirming"))
+        driver = driver.replace("/* download controls */", controls)
         driver = driver.replace('name="port mcc share update"', 'name="port mcc downloads update"')
         start = driver.index('    for(d=0;d<2;d++)')
         driver = driver[:start] + r'''
-    (void)d;(void)w;(void)expected;(void)workshop_on;
     (void)mcc_share_game_can_download;(void)mcc_share_game_has_workshop;
-    for(i=0;i<3;i++) {
-        download_on=i==0;
-        screen.focused_child=i==2?0:children+3;screen.parameters.list.selected_index=3;
+    /* An active session prevents removal but can browse multiple items. */
+    for (d=0;d<=1;d++) for (count=-1;count<=2;count++) for (w=0;w<=5;w++) {
+        download_on=d;
+        screen.focused_child=w?children+w:0;
+        screen.parameters.list.selected_index=w;
         update(&screen);
-        assert(screen.focused_child==children+(i==0?3:4));
-        assert(screen.parameters.list.selected_index==(i==0?3:4));
-        assert(screen.focused_child->visible);
+        assert(children[1].visible==(count>1) && children[2].visible==(count>1));
+        assert(children[3].visible==(count>0 && !d));
+        expected=(w==1||w==2) && count>1 ? w : w==3 && count>0 && !d ? 3 : 4;
+        assert(screen.focused_child==children+expected);
+        assert(screen.parameters.list.selected_index==expected && screen.focused_child->visible);
     }
+    /* A stale arrow press cannot clear confirmation or a removal notice. */
+    count=1; download_on=0; selected=0; confirming=1; notice[0]='!';
+    screen.focused_child=children+3;screen.parameters.list.selected_index=3;
+    mcc_share_menu_step(-1);
+    update(&screen);
+    assert(screen.focused_child==children+3 && notice[0]=='!');
+    assert(!wcscmp(children[3].label,L"CONFIRM REMOVAL"));
+    count=0;confirming=0;
+    update(&screen);
+    assert(screen.focused_child==children+4 && !children[1].visible && !children[3].visible);
+    count=2;
+    update(&screen);
+    assert(screen.focused_child==children+4 && children[1].visible && children[2].visible && children[3].visible);
+    confirming=1;
+    mcc_share_menu_step(-1);
+    update(&screen);
+    assert(selected==1 && !notice[0] && !wcscmp(children[3].label,L"REMOVE SELECTED"));
+    mcc_share_menu_step(1);
+    assert(selected==0);
     return 0;
 }
 '''
     prefix = "" if platform == "desktop" else "#define HALO_" + platform.upper() + " 1\n"
     path = tmp_path / "prompt.c"
     path.write_text(prefix + driver)
-    exe = compile_tool(tmp_path, [path])
-    subprocess.run([str(exe)], check=True, capture_output=True)
+    # This widget-only harness has no 32-bit cache pointers. Use the native
+    # Win64 compiler rather than requiring the legacy x86 MSVC SDK.
+    if sys.platform == "win32":
+        cc = shutil.which("clang")
+        if not cc:
+            pytest.skip("clang required")
+        exe = tmp_path / "prompt.exe"
+        subprocess.run([cc, "-std=gnu89", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe)],
+                       check=True, timeout=30)
+    else:
+        exe = compile_tool(tmp_path, [path])
+    subprocess.run([str(exe)], check=True, capture_output=True, timeout=10)
