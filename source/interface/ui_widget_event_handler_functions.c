@@ -1865,7 +1865,8 @@ long ui_map_list_lookup(
 
 	if (!map_name)
 		return NONE;
-	if (!ui_map_list_count())
+	/* An empty search result is still a loaded catalog. */
+	if (!ui_map_list_count_all())
 		ui_map_list_refresh(event_handler_functions.multiplayer_levels);
 	row = ui_map_list_find(map_name);
 	if (row == NONE && strncmp(missing_map_name, map_name, sizeof(missing_map_name) - 1))
@@ -6530,7 +6531,8 @@ short ui_widget_port_multiplayer_maps(
 #ifdef HALO_MAP_LIST
 	short level_count;
 
-	if (!ui_map_list_count())
+	/* An empty search result is still a loaded catalog. */
+	if (!ui_map_list_count_all())
 		ui_map_list_refresh(event_handler_functions.multiplayer_levels);
 	level_count = (short)ui_map_list_count();
 	*names = (char const *const *)ui_map_list_names();

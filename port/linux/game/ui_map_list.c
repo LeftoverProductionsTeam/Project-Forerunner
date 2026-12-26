@@ -2933,8 +2933,10 @@ void ui_map_list_lobby_card(char const *name, boolean ballot, short *label, shor
 
 	if (mcc_level_name(name) || family == _map_family_pack)
 	{
-		/* A package with no local row still has its own name. A stock map
-		 * with the same file name cannot supply this package's picture. */
+		/* Only a pack running its own menu can reuse its Xbox frames.
+		 * A regular catalog entry has a generated label and no pack art. */
+		if (family == _map_family_pack && *label >= UI_MAP_LIST_STRING_BASE)
+			*picture = XBOX_UNKNOWN_LEVEL_PICTURE;
 		if (*label == NONE)
 		{
 			char const *base = strrchr(name, '\\');
@@ -3033,12 +3035,18 @@ struct bitmap_data *ui_map_list_local_picture(char const *map_name)
 UI_MAP_LIST_PICTURE_BASE, the rows' own from UI_MAP_LIST_ROW_PICTURE_BASE
 and UI_MAP_LIST_CAMPAIGN_PICTURE_BASE), or NULL for any other */
 struct bitmap_data *ui_map_list_picture(
-	short frame_index)
+	short frame_index,
+	boolean *fitted)
 {
+	*fitted = FALSE;
 #ifdef HALO_GAME_BROWSER
 #ifdef HALO_CUSTOM_EDITION
 	if (frame_index >= LOBBY_ART_BASE && frame_index < UI_MAP_LIST_STRING_BASE)
-		return lobby_cards[frame_index - LOBBY_ART_BASE].bitmap;
+	{
+		struct bitmap_data *bitmap = lobby_cards[frame_index - LOBBY_ART_BASE].bitmap;
+		*fitted = bitmap != NULL;
+		return bitmap;
+	}
 #endif
 	if (frame_index >= UI_MAP_LIST_LEVEL_PICTURE_BASE &&
 		frame_index < UI_MAP_LIST_LEVEL_PICTURE_BASE + (short)NUMBEROF(campaign_level_names))
@@ -3050,15 +3058,19 @@ struct bitmap_data *ui_map_list_picture(
 	}
 #endif
 #ifdef HALO_CUSTOM_EDITION
+	struct ui_map_entry *entry = NULL;
 	if (frame_index >= UI_MAP_LIST_CAMPAIGN_PICTURE_BASE &&
 		frame_index - UI_MAP_LIST_CAMPAIGN_PICTURE_BASE < ui_campaign_list_count)
-	{
-		return entry_picture(&ui_campaign_list[frame_index - UI_MAP_LIST_CAMPAIGN_PICTURE_BASE]);
-	}
-	if (frame_index >= UI_MAP_LIST_ROW_PICTURE_BASE && frame_index < UI_MAP_LIST_CAMPAIGN_PICTURE_BASE &&
+		entry = &ui_campaign_list[frame_index - UI_MAP_LIST_CAMPAIGN_PICTURE_BASE];
+	else if (frame_index >= UI_MAP_LIST_ROW_PICTURE_BASE && frame_index < UI_MAP_LIST_CAMPAIGN_PICTURE_BASE &&
 		frame_index - UI_MAP_LIST_ROW_PICTURE_BASE < ui_map_list_count_value)
+		entry = &ui_map_list[frame_index - UI_MAP_LIST_ROW_PICTURE_BASE];
+	if (entry)
 	{
-		return entry_picture(&ui_map_list[frame_index - UI_MAP_LIST_ROW_PICTURE_BASE]);
+		/* A failed sidecar falls back to padded stock art. */
+		struct bitmap_data *bitmap = entry_picture(entry);
+		*fitted = entry->picture != NULL;
+		return bitmap;
 	}
 	if (frame_index < UI_MAP_LIST_PICTURE_BASE || frame_index - UI_MAP_LIST_PICTURE_BASE >= ce_ui.picture_count)
 		return NULL;

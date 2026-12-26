@@ -9066,6 +9066,7 @@ static void widget_instance_render_recursive(
 	struct widget_instance *child;
 	struct bitmap_data *bitmap;
 	short mcc_picture_index; /* port: MCC owns its preview cache. */
+	boolean fitted_map_picture = FALSE;
 
 	if (!use_nifty_plasma_fx &&
 		TEST_FLAG(definition->flags, _widget_always_render_with_nifty_fx_bit))
@@ -9102,7 +9103,7 @@ static void widget_instance_render_recursive(
 #ifdef HALO_MAP_LIST
 	/* port: a picture of the menus' map list's own, past ui.map's */
 	if (mcc_picture_index == NONE)
-		bitmap = ui_map_list_picture(widget->animation.current_frame_index);
+		bitmap = ui_map_list_picture(widget->animation.current_frame_index, &fitted_map_picture);
 	if (!bitmap)
 #endif
 	bitmap = bitmap_group_get_bitmap_from_sequence(
@@ -9228,11 +9229,13 @@ static void widget_instance_render_recursive(
 				widget->local_player_index >= 0 && widget->local_player_index < 4 ?
 				widget->local_player_index : 0, &bounds, clip, color))
 			{
+				/* Generated map art already fills the entire texture. Stock
+				 * frames still use the widget's original padded source area. */
 				draw_bitmap_texel_y = texel_y;
 				draw_bitmap_in_rect(
 					bitmap,
 					&bounds,
-					&texels,
+					fitted_map_picture ? NULL : &texels,
 					clip,
 					color,
 					&multitexture_params,

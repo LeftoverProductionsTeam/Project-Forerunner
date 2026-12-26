@@ -239,7 +239,7 @@ def test_lobby_and_ballot_art_never_cross_slots(tmp_path):
 typedef int boolean;
 enum { MAP_NAME_LENGTH=64, DISPLAY_NAME_LENGTH=48, PICTURE_SHAPE_WIDTH=140, PICTURE_SHAPE_HEIGHT=114,
        PICTURE_TEXTURE_SIZE=4, PICTURE_BITMAP_FORMAT=11, XBOX_UNKNOWN_LEVEL_PICTURE=13,
-       UI_MAP_LIST_PICTURE_BASE=0x4000, CE_UNKNOWN_LEVEL=19, LOBBY_ART_BASE=0x3ffe, MAP_ART_READY=2, NONE=-1 };
+       UI_MAP_LIST_PICTURE_BASE=0x4000, CE_UNKNOWN_LEVEL=19, LOBBY_ART_BASE=0x3ffe, UI_MAP_LIST_STRING_BASE=0x4000, MAP_ART_READY=2, NONE=-1 };
 struct bitmap_data { uint32_t base_address[16]; int hardware_format; };
 static struct bitmap_data textures[4];
 static int uploads, reads, freed;
@@ -268,6 +268,7 @@ static int map_art_get_cached(char *path, const unsigned char **pixels, int *w, 
 """ + functions + r"""
 static int mock_family(const char *name, char *file, long n) {
     if (!strcmp(name,"desert") && file) return _map_family_xbox;
+    if (!strcmp(name,"wizard@cex")) return _map_family_pack;
     if (file) snprintf(file,n,"%.*s",(int)strcspn(name,"@"),name);
     return !strcmp(name,"wizard") ? _map_family_xbox : _map_family_custom_edition;
 }
@@ -300,6 +301,78 @@ int main(void) {
     label=NONE;
     ui_map_list_lobby_card("desert@ce",1,&label,&picture);
     assert(uploads==3 && freed==1 && lobby_cards[0].bitmap==&textures[0]);
+    label=0x400c; picture=9;
+    ui_map_list_lobby_card("wizard@cex",1,&label,&picture);
+    assert(picture==13 && label==0x400c && reads==5);
+    label=4; picture=4;
+    ui_map_list_lobby_card("wizard@cex",1,&label,&picture);
+    assert(picture==4 && label==4 && reads==5);
+    return 0;
+}
+""")
+
+
+def test_empty_filtered_view_keeps_loaded_catalog_and_previews(tmp_path):
+    handlers = read("source/interface/ui_widget_event_handler_functions.c")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+enum { NONE=-1 };
+static char missing_map_name[64];
+static int scans, loaded=1;
+#define ui_map_list_count() 0
+#define ui_map_list_count_all() loaded
+#define ui_map_list_refresh(x) (++scans,loaded=1)
+#define ui_map_list_find(name) (strcmp(name,"found@ce") ? NONE : 1)
+""" + function(handlers, "ui_map_list_lookup") + r"""
+int main(void) {
+    for (int i=0;i<90;i++) {
+        assert(ui_map_list_lookup("found@ce")==1);
+        assert(ui_map_list_lookup("missing@ce")==NONE);
+    }
+    assert(scans==1);
+    loaded=0;
+    assert(ui_map_list_lookup("found@ce")==1 && scans==2);
+    return 0;
+}
+""")
+    assert "if (!ui_map_list_count_all())" in function(handlers, "ui_widget_port_multiplayer_maps")
+
+
+def test_generated_thumbnail_uses_whole_texture_only_for_decoded_art(tmp_path):
+    maps = read("port/linux/game/ui_map_list.c")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <stddef.h>
+#define HALO_CUSTOM_EDITION 1
+#define HALO_GAME_BROWSER 1
+#define NUMBEROF(x) (sizeof(x)/sizeof(x[0]))
+typedef int boolean;
+enum {NONE=-1, FALSE=0, LOBBY_ART_BASE=0x3ffe, UI_MAP_LIST_STRING_BASE=0x4000,
+      UI_MAP_LIST_PICTURE_BASE=0x4000, UI_MAP_LIST_CAMPAIGN_PICTURE_BASE=0x5100,
+      UI_MAP_LIST_ROW_PICTURE_BASE=0x4100, UI_MAP_LIST_LEVEL_PICTURE_BASE=0x6000};
+struct bitmap_data { int x; };
+static struct bitmap_data generated, padded;
+struct ui_map_entry { struct bitmap_data *picture; };
+static struct ui_map_entry ui_campaign_list[1],ui_map_list[2];
+static struct {struct bitmap_data *bitmap;} lobby_cards[2];
+static int ui_campaign_list_count=1,ui_map_list_count_value=2,campaign_level_names[10];
+static struct {int picture_count;struct bitmap_data pictures[1];} ce_ui;
+#define tag_loaded(...) NONE
+#define bitmap_group_get_bitmap_from_sequence(...) NULL
+#define entry_picture(row) ((row)->picture ? (row)->picture : &padded)
+""" + function(maps,"ui_map_list_picture") + r"""
+int main(void) {
+    int fitted=0;
+    ce_ui.picture_count=1;
+    ui_campaign_list[0].picture=ui_map_list[0].picture=lobby_cards[1].bitmap=&generated;
+    assert(ui_map_list_picture(0x4100,&fitted)==&generated && fitted);
+    assert(ui_map_list_picture(0x4101,&fitted)==&padded && !fitted);
+    assert(ui_map_list_picture(0x5100,&fitted)==&generated && fitted);
+    assert(ui_map_list_picture(0x4000,&fitted)==ce_ui.pictures && !fitted);
+    assert(ui_map_list_picture(0x3fff,&fitted)==&generated && fitted);
+    assert(!ui_map_list_picture(0x3ffe,&fitted) && !fitted);
     return 0;
 }
 """)

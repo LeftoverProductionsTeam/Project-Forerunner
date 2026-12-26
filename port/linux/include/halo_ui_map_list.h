@@ -128,7 +128,7 @@ short ui_map_list_string_index(long row, short kind);
 (ui_map_list_picture) */
 short ui_map_list_picture_index(long row);
 /* the bitmap of a frame of this list's, or NULL for ui.map's */
-struct bitmap_data *ui_map_list_picture(short frame_index);
+struct bitmap_data *ui_map_list_picture(short frame_index, boolean *fitted);
 /* The actual sidecar only, without another family's stock fallback.
  * The map list owns the bitmap. A browser never refreshes the full list. */
 struct bitmap_data *ui_map_list_local_picture(char const *map_name);
