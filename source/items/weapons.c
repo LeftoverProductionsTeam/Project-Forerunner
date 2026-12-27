@@ -3492,7 +3492,9 @@ boolean weapon_update(
 	if (TEST_FLAG(weapon->weapon.flags, _weapon_needs_to_reload_bit))
 	{
 #ifdef HALO_OPENXR
-		/* Adapted from Paul Hontz, GoatH1 76567fb79c, AGPL-3.0.
+		/* Adapted from Paul Hontz, OpenH1/goath1 at
+		 * 76567fb79c6def522b2e437e2ac333c6617ac4f1 (CC0-1.0).
+		 * Forerunner's integration remains AGPL-3.0-or-later.
 		 * The local hand has already inserted and, if configured, racked
 		 * the magazine. Commit once through native reserve accounting. */
 		struct weapon_magazine *insert = weapon_magazine_get(weapon, 0);

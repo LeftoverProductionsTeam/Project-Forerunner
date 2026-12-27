@@ -46,7 +46,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-The optional Windows OpenRemix provider comes from [TheGreatHMMMM/OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb). Keep the supplied Apache-2.0 license, original ThirdPartyLicenses.txt, and the build-specific dependency texts together. NVIDIA Real-Time Denoisers have separate terms. This software contains source code provided by NVIDIA Corporation. The [Khronos OpenXR SDK](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.63) loader ships with OpenXR-LICENSE.txt.
+The optional Windows OpenRemix provider comes from [TheGreatHMMMM/OpenRemix](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb). The pinned revision is a README change by [sambow23](https://github.com/sambow23). The renderer is the work of the OpenRemix contributors. Keep the supplied Apache-2.0 license, original ThirdPartyLicenses.txt, and the build-specific dependency texts together. NVIDIA Real-Time Denoisers have separate terms. This software contains source code provided by NVIDIA Corporation. The [Khronos OpenXR SDK](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.63) loader ships with OpenXR-LICENSE.txt.
 
 Before distributing any build, match the license materials and corresponding source to its actual components and modifications. Include the build scripts and applicable relinking materials for statically linked libraries such as FFmpeg. Private validation does not establish redistribution permission.
 
@@ -64,3 +64,20 @@ Before distributing any build, match the license materials and corresponding sou
 Halo game data, music, maps and trademarks retain their owners' rights. The code licenses grant no redistribution rights in those assets. Use locally owned files for private development and playtesting.
 
 For map packages and release notes, carry forward the creator, feature or asset, original source, license or express permission, and any required notice. Preserve unverified permission status in the authoring record. Public exports may include third-party assets only where the applicable terms authorize distribution. The runtime [integration contract](SPARK_INTEGRATION_CONTRACT.md) records the existing Spark handoff.
+
+## OpenH1 and GoatH1 source credits
+
+These [OpenH1](https://github.com/OpenH1/goath1) credits supplement [CONTRIBUTORS.md](CONTRIBUTORS.md). The shader preparation revision carried [CC0-1.0](https://github.com/OpenH1/goath1/blob/57834197faaa3b5185d4c8b5bfa8f7cc7c0074cb/LICENSE.md). The other revisions below carried [AGPL-3.0-or-later](https://github.com/OpenH1/goath1/blob/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c/LICENSE). Snapshot links identify the source tree used. Names and pull requests beside snapshots identify their commit or merge authors, with credit for the underlying work retained by the OpenH1 contributors.
+
+| Forerunner use | Upstream source |
+| --- | --- |
+| Adapted first-frame shader enumeration | Paul Hontz [57834197fa](https://github.com/OpenH1/goath1/commit/57834197faaa3b5185d4c8b5bfa8f7cc7c0074cb) |
+| Adapted particle sorting tests and stale unit handling after film seeks | erin.cena [803517613a](https://github.com/OpenH1/goath1/commit/803517613aae03c17071de68252159be76cf4604) [#685](https://github.com/OpenH1/goath1/pull/685), [f74c0587ed](https://github.com/OpenH1/goath1/commit/f74c0587ed51e753a9cfe48955be746e35749426) |
+| Adapted short controller taps and co-op placement after BSP changes | g0atbutt [0473c47745](https://github.com/OpenH1/goath1/commit/0473c4774503ed766c30c760d09d0ae56d0282d5) [#803](https://github.com/OpenH1/goath1/pull/803), [b3694d507f](https://github.com/OpenH1/goath1/commit/b3694d507f302f22ac35ccb9e26a41378de5626b) [#969](https://github.com/OpenH1/goath1/pull/969) |
+| Adapted Xbox audio mixer, spatial filtering, reverb and regression fixtures. Copyright OpenH1 contributors. | g0atbutt snapshot [6750db5a6c](https://github.com/OpenH1/goath1/commit/6750db5a6c9716857bd1e63d9ec188a20c49f1d3) [#988](https://github.com/OpenH1/goath1/pull/988) |
+| Adapted OpenXR view, input, vibration, audio listener and graphics preset handling | erincena snapshot [baed77571d](https://github.com/OpenH1/goath1/commit/baed77571d53abe32b27434b4ba869f11db00fe9) [#1061](https://github.com/OpenH1/goath1/pull/1061) |
+| Adapted crouch, holster and manual reload interactions | erincena snapshot [28f7932d41](https://github.com/OpenH1/goath1/commit/28f7932d41f377c666356ee811639ffb9936d114) [#1923](https://github.com/OpenH1/goath1/pull/1923) |
+| Adapted hand poses, reach, haptics, melee and vehicle seating. Scope and steering behavior served as references. | Paul Hontz snapshots [dae8c8d6b1](https://github.com/OpenH1/goath1/commit/dae8c8d6b17571f42c53c73ac66fd8df0510542a), [6a9a51f56e](https://github.com/OpenH1/goath1/commit/6a9a51f56ea0f787ca42e804a376bac36a9e1e4c) |
+| Adapted MCC bitmap, CAB and XISO reads and Windows event handling during loading | Paul Hontz [e4c22bac88](https://github.com/OpenH1/goath1/commit/e4c22bac886ee7b1d7b9fb0f4c4a4ac4961678f5), [544b49c181](https://github.com/OpenH1/goath1/commit/544b49c1818ede2abf079a847fb469d2af1c9535) |
+| Adapted transparent geometry and dynamic triangle buffer capacities for desktop rendering | Paul Hontz [43b7404d66](https://github.com/OpenH1/goath1/commit/43b7404d660968c64d16ea08736bff73c2d62a35), [2ab0d89294](https://github.com/OpenH1/goath1/commit/2ab0d89294154a1dd34068851a7b82f09c65fff3) |
+| Texture lifetime reference. Forerunner clears borrowed texture and palette bindings on release. | Paul Hontz [7f91467dc0](https://github.com/OpenH1/goath1/commit/7f91467dc0771446137d652531f8b874c00b4174) [#1933](https://github.com/OpenH1/goath1/pull/1933) |
