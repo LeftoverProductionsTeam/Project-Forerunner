@@ -263,6 +263,113 @@ int main(void){
 ''')
 
 
+def test_host_difficulty_continue_and_fresh_start(tmp_path):
+    menu = (ROOT / "port/linux/game/menu_functions.c").read_text()
+    # Compile the same co-op branch used by left/right without the network
+    # gametype editor or any unrelated rows.
+    change = function(menu, "host_setup_change").split("case _host_row_game_type:", 1)[1]
+    change = change[change.index("if (hosting_cooperative())"):change.index("count = ui_widget_port_gametypes")]
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+#include <string.h>
+typedef int boolean;
+enum {NONE=-1,FALSE=0,TRUE=1,NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
+#define PIN(n,a,b) ((n)<(a)?(a):((n)>(b)?(b):(n)))
+struct network_game { struct { char name[16]; } map; short difficulty; };
+static struct network_game game={{"b30"},3};
+static struct { int saved_level, saved_difficulty, continuing; } map_list;
+static int selected=3, disk_level=4, disk_difficulty=1, failed;
+static int hosting_cooperative(void){return TRUE;}
+static short main_get_difficulty(void){return selected;}
+static void main_set_difficulty(short value){selected=value;}
+static void *global_network_game_server_get(void){return &game;}
+static struct network_game const *network_game_server_get_game(void *p){return p;}
+static void network_game_server_port_set_cooperative(void *p,short d){assert(p==&game);game.difficulty=d;}
+static boolean game_cooperative(struct network_game const *p){return p==&game;}
+static short main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:2;}
+static short map_coop_checkpoint(short *d){*d=disk_difficulty;return disk_level;}
+static void display_error_text_deferred(wchar_t const *s,int i){failed++;}
+static boolean campaign_fail(void){return FALSE;}
+''' + function(menu,"map_coop_start_valid") + "\n" + function(menu, "host_step") + r'''
+static int move(short direction){
+''' + change + r'''
+    return FALSE;
+}
+int main(void){
+    map_list.saved_level=NONE;
+    assert(move(1)&&!map_list.continuing&&game.difficulty==0);
+    map_list.saved_level=4;map_list.saved_difficulty=1;
+    assert(move(-1)&&map_list.continuing&&selected==1&&game.difficulty==1);
+    assert(map_coop_start_valid()&&!failed);
+    disk_difficulty=2;assert(!map_coop_start_valid()&&failed==1);disk_difficulty=1;
+    disk_level=NONE;assert(!map_coop_start_valid()&&failed==2);disk_level=4;
+    strcpy(game.map.name,"b40");assert(!map_coop_start_valid()&&failed==3);
+    assert(move(1)&&!map_list.continuing&&game.difficulty==0);
+    assert(move(1)&&!map_list.continuing&&game.difficulty==1);
+    assert(map_coop_start_valid()&&failed==3);
+    strcpy(game.map.name,"b30");assert(move(1)&&move(1)&&move(1)&&map_list.continuing);
+    assert(move(-1)&&!map_list.continuing&&game.difficulty==3);
+    return 0;
+}
+''')
+
+
+def test_continue_is_scoped_to_this_listen_host(tmp_path):
+    source = (ROOT / "port/linux/game/network_coop.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+#include <string.h>
+#define HALO_HOST_CAMPAIGN_SAVE
+typedef int boolean;
+enum {NONE=-1,TRUE=1,FALSE=0,_error_silent=2};
+static int coop_continue_requested,coop_allow_profile_save;
+static long coop_continue_profile=NONE;
+static int profile=1,host=1,dedicated,stubbs,extraction,firefight,authored,forge,local;
+static int reading=1,loads,restores,notes,writes,errors;
+struct network_game {struct {char name[16];} map;};
+static struct network_game game={{"b30"}};
+static int coop_host(void){return host;}
+static int halo_server_mode(void){return dedicated;}
+static int stubbs_mode_active(void){return stubbs;}
+static int extraction_owns_map(void){return extraction;}
+static int coop_enemies_firefight_active(void){return firefight;}
+static int coop_enemies_authored_round(void){return authored;}
+static int network_game_is_splitscreen_local(void){return local;}
+static int network_game_forge_hosting(void){return forge;}
+static struct network_game *network_game_get_game(void){return &game;}
+static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
+static int player_ui_get_active_player_profile_index(int slot){return profile;}
+static int game_state_port_coop_load(void){loads++;return reading;}
+static int game_time_get(void){return 132;}
+static void network_coop_reverted(long tick){assert(tick==132);restores++;}
+static void players_note_checkpoint(void){assert(restores==1);notes++;}
+static void game_state_save(void){assert(!coop_allow_profile_save&&notes==1);writes++;}
+static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);errors++;}
+static void error(int kind,const char *format,...){}
+''' + function(source,"network_coop_continue_request") + "\n" + function(source,"network_coop_game_started") + r'''
+int main(void){
+#define START() network_coop_continue_request(TRUE); network_coop_game_started()
+#define EXCLUDE(x) x=1; START(); assert(!coop_allow_profile_save&&!coop_continue_requested&&!loads); x=0
+    EXCLUDE(dedicated);EXCLUDE(stubbs);EXCLUDE(firefight);EXCLUDE(extraction);EXCLUDE(authored);
+    EXCLUDE(forge);EXCLUDE(local);
+    host=0;START();assert(!coop_allow_profile_save&&!loads);host=1;
+    profile=NONE;START();assert(!coop_allow_profile_save&&!loads);profile=1;
+    strcpy(game.map.name,"custom");START();assert(!coop_allow_profile_save&&!loads);
+    strcpy(game.map.name,"b30");network_coop_continue_request(TRUE);profile=4;network_coop_game_started();
+    assert(errors==1&&!coop_allow_profile_save&&!loads);
+    reading=0;START();assert(errors==2&&loads==1&&!coop_allow_profile_save&&!writes);
+    reading=1;START();assert(loads==2&&restores==1&&writes==1&&coop_allow_profile_save);
+    assert(coop_continue_profile==4&&!coop_continue_requested);
+    network_coop_game_started();assert(loads==2&&writes==1&&coop_allow_profile_save);
+    network_coop_continue_request(TRUE);network_coop_continue_request(FALSE);
+    network_coop_game_started();assert(loads==2&&writes==1);
+    return 0;
+}
+''')
+
+
 def _faction_respawn_unit(fault=None):
     source = (ROOT / "source/game/players.c").read_text()
     actual = function((ROOT / "source/game/game_allegiance.c").read_text(),

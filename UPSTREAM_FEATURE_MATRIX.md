@@ -1,5 +1,26 @@
 # Forerunner upstream feature matrix
 
+### CE host Continue and scripted dedicated transitions
+
+* **Adapted** the host checkpoint, lobby lifetime and background write from
+  erin.cena in OpenH1/GoatH1, AGPL-3.0-or-later. See the [source credits](CONTRIBUTORS.md#upstream-implementation-credits)
+  for 470bb1f7b7, ba8beadf5f and 66ab97dff9 (#659). The first two
+  came through the unnumbered `coop-continue` merge. Forerunner uses
+  its native PC threads and atomic profile writer. It preserves the
+  full state layout expected by CE image validation and keeps vehicle
+  homes and replicated objective markers with the same generation.
+  Existing solo saves, session reverts and map formats are unchanged.
+  The private profile record is specific to this runtime. No portable
+  save interchange or external profile upload is supported.
+* **Forerunner changes** keep a scripted win from advertising an intermediate
+  story mission before the dedicated host resolves its rotation. A successful
+  quit notification no longer triggers a duplicate broadcast. Failed
+  notifications still have their disposal retry and connections still flush.
+  Keep ordinary listen-host progression. No Delta packet or protocol change.
+* **Scope** covers the desktop CE campaign. Authored operations, MCC, Stubbs,
+  and Ark remain distinct. The editor can describe host Continue through
+  `--spark-authoring`. It must never distribute profile checkpoints.
+
 ### Dedicated CE campaigns and Windows Ark 0077d8bb27
 
 * **Adapted** from OpenCE #875 and #843. Rotation difficulty is scoped to

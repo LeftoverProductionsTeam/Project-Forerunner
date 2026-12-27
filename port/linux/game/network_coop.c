@@ -2586,7 +2586,8 @@ void network_coop_game_started(void)
 	struct network_game const *game;
 
 	network_coop_continue_request(FALSE);
-	if (!coop_host() || halo_server_mode() || stubbs_mode_active() || extraction_owns_map() ||
+	if (!coop_host() || halo_server_mode() || network_game_is_splitscreen_local() || network_game_forge_hosting() ||
+		stubbs_mode_active() || extraction_owns_map() ||
 		coop_enemies_firefight_active() || coop_enemies_authored_round())
 		return;
 	/* The solo menu can still name another mission during System Link.
