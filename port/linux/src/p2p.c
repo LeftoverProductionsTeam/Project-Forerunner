@@ -790,17 +790,26 @@ static void make_address(struct sockaddr_in *address, unsigned long ip, unsigned
 
 /* a UDP or TCP socket bound to ip:port (0 for any), not blocking; its port
 through bound_port; -1 on failure */
-static int open_socket(int type, unsigned long ip, unsigned short port, unsigned short *bound_port)
+static int open_socket_checked(int type, unsigned long ip, unsigned short port, unsigned short *bound_port,
+	int *bind_error)
 {
 	struct sockaddr_in address;
 	int length = sizeof(address);
 	int result = posix_socket(AF_INET, type, 0);
 
+	if (bind_error)
+		*bind_error = 0;
 	if (result < 0)
 		return -1;
 	make_address(&address, ip, port);
-	if (posix_socket_bind(result, &address, sizeof(address)) < 0 ||
-		posix_socket_getsockname(result, &address, &length) < 0 ||
+	if (posix_socket_bind(result, &address, sizeof(address)) < 0)
+	{
+		if (bind_error)
+			*bind_error = posix_socket_last_error();
+		posix_socket_close(result);
+		return -1;
+	}
+	if (posix_socket_getsockname(result, &address, &length) < 0 ||
 		posix_socket_set_nonblocking(result, 1) < 0)
 	{
 		posix_socket_close(result);
@@ -812,6 +821,30 @@ static int open_socket(int type, unsigned long ip, unsigned short port, unsigned
 	if (bound_port)
 		*bound_port = address.sin_port;
 	return result;
+}
+
+static int open_socket(int type, unsigned long ip, unsigned short port, unsigned short *bound_port)
+{
+	return open_socket_checked(type, ip, port, bound_port, NULL);
+}
+
+/* Adapted from Milenko, ChupathingyCE #3030. Only retry a bind
+ * failure. Don't change a dedicated server's advertised endpoint. */
+static int open_tunnel_socket(unsigned short port)
+{
+	int error;
+	int socket = open_socket_checked(SOCK_DGRAM, 0, network_short(port), &p2p.tunnel_port, &error);
+
+	p2p.port_fixed = socket >= 0 && port != 0;
+	if (socket >= 0 || !port || !error)
+		return socket;
+	platform_log("Internet play: cannot bind network.tunnel_port %u (socket error %d)", (unsigned)port, error);
+#if !defined(HALO_SERVER) && !defined(P2P_JOINER_ONLY)
+	socket = open_socket(SOCK_DGRAM, 0, 0, &p2p.tunnel_port);
+	if (socket >= 0)
+		platform_log("Internet play: using temporary UDP port %u for this run", (unsigned)network_short(p2p.tunnel_port));
+#endif
+	return socket;
 }
 
 static int would_block(void)
@@ -5397,7 +5430,6 @@ void p2p_initialize(unsigned long local_address)
 	/* (a chosen port from the start; the default is a host's only, and
 	update_host_port moves to it) */
 	tunnel_port = p2p_start_port(tunnel_port, chosen);
-	p2p.port_fixed = tunnel_port > 0;
 	for (index = 0; index < MAXIMUM_PROXIES; index++)
 		p2p.proxies[index].socket = -1;
 	for (index = 0; index < MAXIMUM_LISTENERS; index++)
@@ -5405,11 +5437,10 @@ void p2p_initialize(unsigned long local_address)
 	for (index = 0; index < MAXIMUM_STREAMS; index++)
 		p2p.streams[index].socket = -1;
 	p2p.local_address = local_address;
-	p2p.tunnel_socket = open_socket(SOCK_DGRAM, 0, network_short((unsigned short)tunnel_port), &p2p.tunnel_port);
+	p2p.tunnel_socket = open_tunnel_socket((unsigned short)tunnel_port);
 	if (p2p.tunnel_socket < 0)
 	{
-		platform_log("Internet play: cannot open its socket (network.tunnel_port %ld in use?); it is off",
-			tunnel_port);
+		platform_log("Internet play: unable to open the UDP tunnel. Check the port and network settings.");
 		return;
 	}
 	{

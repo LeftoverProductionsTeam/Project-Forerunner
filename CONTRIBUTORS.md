@@ -1,5 +1,11 @@
 # Contributors
 
+## Recover desktop Internet play when the requested UDP port is busy
+
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
+[#3030](https://github.com/ChupathingyCE/chupathingyce/pull/3030) [db4f8cb7d7](https://github.com/ChupathingyCE/chupathingyce/commit/db4f8cb7d7e444455db09d9483c1fe7db28d0206).
+Forerunner distinguishes bind errors from other failures and keeps dedicated endpoints fixed.
+
 ## CE Online Games mouse selection
 
 Adapted the game-list portions of Milenko's ChupathingyCE

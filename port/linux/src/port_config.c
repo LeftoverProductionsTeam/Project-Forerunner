@@ -2070,7 +2070,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "network.tunnel_port", _config_integer, DEFAULT_TUNNEL_PORT, "HALO_NET_TUNNEL_PORT", _environment_value,
 		_platform_all | _platform_xbox | _platform_server,
 		"The UDP port for internet play. Forward it on your router if players\n"
-		"can't join your games. 0 picks a new port each run." },
+		"can't join your games. 0 picks a new port each run. On desktop, a\n"
+		"busy port falls back to a temporary port for this run." },
 	{ "network.client_timeout_seconds", _config_integer, "15", "HALO_NET_CLIENT_TIMEOUT_SECONDS", _environment_value,
 		_platform_all,
 		"Seconds a host waits for a machine it hears nothing from before it\n"
