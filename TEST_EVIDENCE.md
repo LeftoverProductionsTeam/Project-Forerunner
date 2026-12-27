@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+### CE idle actor vitality
+
+Checkpoint epoch, vehicle push, kill feed and actor comparison suites
+passed 83 cases in 9.60 s. The host aftermath harness covered body and
+shield damage, excluding player and lethal hits. An idle actor outside
+its distance update phase retried after the first datagram was dropped.
+The matching region received current vitality twice and the actor left
+the send list. Peak test tree commit 43.5 MiB. No packet format change.
+
+Spark reported e2c70026 body 0.583333 vs 1 at tick 555 on 3a20f3cb77,
+cache 378a7e30fddcb093e206925c5cf8b3f1a8324343fe79cdb56dc3d8357137ba3a.
+The temporary cache was disposed. The sender case verifies a possible
+cause and does not establish that this exact gameplay discrepancy is fixed.
+
 ### CE game discovery and master protocol on Windows
 
 102 passed in 59.81 s, one skipped. Online Games, lobby intake, master

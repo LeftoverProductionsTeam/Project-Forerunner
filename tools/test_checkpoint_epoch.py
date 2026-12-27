@@ -278,14 +278,20 @@ def test_epoch_dispatch(tmp_path, case):
     run_c(tmp_path, generated() + "\nint main(void){setup();\n" + cases[case] + "\nreturn 0;}\n")
 
 
-def test_restored_actor_delivery(tmp_path):
-    """Drop every datagram. Only the first restored tick should survive."""
+def actor_delivery_source():
     source = (ROOT / "port/linux/game/network_actors.c").read_text()
     code = r"""
 #include <assert.h>
+#include <string.h>
+#define csmemset memset
+#define game_connection() _game_connection_network_server
+#define unit_get_facing_vector(i,v) ((void)0)
+#define unit_get_aiming_vector(i,v) ((void)0)
+#define unit_get_looking_vector(i,v) ((void)0)
 typedef unsigned char byte, boolean;
 typedef unsigned short word;
 enum { FALSE=0, TRUE=1, NONE=-1, MAXIMUM_NETWORK_ACTORS=5,
+       IMPULSE_REPEAT_TICKS=3, _game_connection_network_server, _unit_state_idle,
        HALO_PORT_MAXIMUM_NETWORK_MACHINES=2, MAXIMUM_ENTRIES_PER_MESSAGE=2,
        NO_IMPULSE=0, ONE_SHOT_CONTROL_FLAGS=1, _distributed_message_actor_states=1 };
 #define DATAGRAM_ENTRIES(t) 2
@@ -296,14 +302,16 @@ enum { FALSE=0, TRUE=1, NONE=-1, MAXIMUM_NETWORK_ACTORS=5,
 #define network_regional_independent_bsp_ready() 1
 #define object_get_regional_bsp(i) ((i)==4)
 #define distributed_machine_replication_bsp_matches(m,b) ((m)==(b))
-#define network_objects_send_period(m,p) 1
-#define actor_motion_period(p,v) 1
+#define network_objects_send_period(m,p) 4
+#define actor_motion_period(p,v) (p)
 #define host_send_damage() ((void)0)
-static struct host_actor { long unit_index; int noted,seat_transition_sends,
- impulse_sends,speech_sends,user_animation_sends,sent_control_flags; } host_actors[5];
-static struct unit_datum { struct {long parent_object_index;} object; struct {short parent_seat_index;} unit; } body;
+static struct host_actor { long unit_index; int noted,state_change_sends,
+ impulse_sends,speech_sends,user_animation_sends,sent_control_flags;
+ struct { int animation_state; } control; } host_actors[5];
+static struct unit_datum { struct {long parent_object_index; int vitality;} object;
+ struct {short parent_seat_index; long actor_index,swarm_actor_index;} unit; } body;
 #define unit_get(i) (&body)
-struct distributed_actor_state { long unit_index,impulse,speech_sound,user_animation_graph,control_flags; };
+struct distributed_actor_state { long unit_index,impulse,speech_sound,user_animation_graph,control_flags,body_vitality; };
 struct distributed_actor_state_message { long header; struct distributed_actor_state states[2]; };
 static int host_actor_count, client_actor_count, logged_actor_count, received[2], dropped;
 static boolean host_checkpoint_pending;
@@ -314,12 +322,16 @@ struct object_iterator {long index;};
 static void *object_iterator_next(struct object_iterator *it){
     return ++it->index<=4 ? &body : 0;
 }
-static void network_actors_note_seat_transition(long id){
+static struct host_actor *host_actor_for(long id){
+    int i;
+    for (i=0;i<host_actor_count;i++)
+        if (host_actors[i].unit_index==id) return &host_actors[i];
     assert(host_actor_count<5);
-    host_actors[host_actor_count++]=(struct host_actor){id,0,3};
+    host_actors[host_actor_count]=(struct host_actor){id};
+    return &host_actors[host_actor_count++];
 }
 static void actor_state_from_unit(struct host_actor *a,struct distributed_actor_state *s){
-    *s=(struct distributed_actor_state){a->unit_index,0,NONE,NONE,0};
+    *s=(struct distributed_actor_state){a->unit_index,0,NONE,NONE,0,body.object.vitality};
 }
 static int distributed_client_machines(long *ids,int cap){ids[0]=0;ids[1]=1;return 2;}
 static void distributed_send_to_machine_reliably(long m,void *ptr,byte type,short count,word size){
@@ -331,11 +343,47 @@ static void distributed_send_to_machine_reliably(long m,void *ptr,byte type,shor
         assert(!(received[m]&mask)); received[m]|=mask;
     }
 }
-static void distributed_send_to_machine(long m,void *ptr,byte type,short count,word size){dropped+=count;}
+static int allow_datagrams,guest_vitality,delivered;
+static void distributed_send_to_machine(long m,void *ptr,byte type,short count,word size){
+    struct distributed_actor_state_message *msg=ptr;
+    if (!allow_datagrams) {dropped+=count;return;}
+    assert(m==0 && count==1 && msg->states[0].unit_index==1);
+    guest_vitality=msg->states[0].body_vitality;
+    delivered++;
+}
 """
-    for name in ("network_actors_new_game", "network_actors_host_reverted", "network_actors_host_tick"):
+    for name in ("network_actors_new_game", "network_actors_note_state_change",
+                 "network_actors_note_seat_transition", "network_actors_host_reverted", "network_actors_host_tick"):
         code += "\n" + function(source, name)
-    run_c(tmp_path, code + r"""
+    return code
+
+
+def test_idle_actor_damage_delivery(tmp_path):
+    """No control, wrong distance phase, first update lost. The two retries carry current health."""
+    run_c(tmp_path, actor_delivery_source() + r"""
+int main(void){
+    body.object.parent_object_index=NONE;
+    body.object.vitality=7;
+    guest_vitality=12;
+    network_actors_note_state_change(1);
+    network_actors_host_tick();
+    assert(dropped==1 && guest_vitality==12);
+    allow_datagrams=1;
+    network_actors_host_tick();
+    assert(delivered==1 && guest_vitality==7);
+    network_actors_host_tick(); network_actors_host_tick();
+    assert(delivered==2 && host_actor_count==0 && !received[0] && !received[1]);
+    body.unit.actor_index=body.unit.swarm_actor_index=NONE;
+    network_actors_note_state_change(1);
+    assert(host_actor_count==0);
+    return 0;
+}
+""")
+
+
+def test_restored_actor_delivery(tmp_path):
+    """Drop every datagram. Only the first restored tick should survive."""
+    run_c(tmp_path, actor_delivery_source() + r"""
 int main(void){
     body.object.parent_object_index=NONE;
     network_actors_host_reverted();

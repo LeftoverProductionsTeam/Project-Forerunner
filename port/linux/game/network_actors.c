@@ -190,8 +190,8 @@ struct host_actor
 	word sent_control_flags;
 	short throw_sends;
 	boolean winding_up;
-	/* A seat transition can occur before the actor next supplies control. */
-	short seat_transition_sends;
+	/* Damage and seat changes can occur without a new AI control. */
+	short state_change_sends;
 	/* the latest impulse, how many more entries carry it, and its number */
 	short impulse;
 	short impulse_sends;
@@ -779,9 +779,9 @@ void network_actors_note_control(
 	actor->control = *control_data;
 }
 
-/* A native seat change registers actors that never called unit_control
- * (for example, dormant passengers placed before the first AI update). */
-void network_actors_note_seat_transition(long unit_index)
+/* Register actors even when dormant. Preserve a control already supplied
+ * this tick and retry the current state through the normal regional path. */
+void network_actors_note_state_change(long unit_index)
 {
 	struct unit_datum *unit;
 	struct host_actor *actor;
@@ -803,7 +803,12 @@ void network_actors_note_seat_transition(long unit_index)
 		unit_get_aiming_vector(unit_index, &actor->control.aiming_vector);
 		unit_get_looking_vector(unit_index, &actor->control.looking_vector);
 	}
-	actor->seat_transition_sends = IMPULSE_REPEAT_TICKS;
+	actor->state_change_sends = IMPULSE_REPEAT_TICKS;
+}
+
+void network_actors_note_seat_transition(long unit_index)
+{
+	network_actors_note_state_change(unit_index);
 }
 
 /* Loading a checkpoint bypasses both seat entry and exit. Republish
@@ -980,7 +985,7 @@ Units near the client's players go every tick, others less often. A unit
 with a fresh impulse, action, speech or animation goes to everyone in each
 of the next IMPULSE_REPEAT_TICKS ticks, and one starting a one-tick action
 goes that tick. A unit no actor drove this tick is dropped from the table,
-unless it is fleeing or seated: fleeing units move without their actor's
+unless it has pending state updates or is fleeing or seated: fleeing units move without their actor's
 control, and an idle seated actor still needs its seat sent to the clients. */
 void network_actors_host_tick(
 	void)
@@ -1006,7 +1011,7 @@ void network_actors_host_tick(
 		struct host_actor *actor = &host_actors[index];
 
 		if (!actor_unit_valid(actor->unit_index) ||
-			(!actor->noted && !actor->seat_transition_sends &&
+			(!actor->noted && !actor->state_change_sends &&
 			!TEST_FLAG(unit_get(actor->unit_index)->unit.flags, _unit_running_blindly_bit) &&
 			(unit_get(actor->unit_index)->object.parent_object_index == NONE ||
 			unit_get(actor->unit_index)->unit.parent_seat_index == NONE)))
@@ -1017,7 +1022,7 @@ void network_actors_host_tick(
 		actor_state_from_unit(actor, &states[state_count]);
 		if (independent)
 			regions[state_count] = object_get_regional_bsp(actor->unit_index);
-		urgent[state_count] = actor->seat_transition_sends > 0 ||
+		urgent[state_count] = actor->state_change_sends > 0 ||
 			states[state_count].impulse != NO_IMPULSE || states[state_count].speech_sound != NONE ||
 			states[state_count].user_animation_graph != NONE ||
 			TEST_FLAG(states[state_count].control_flags, _unit_control_throw_grenade_bit) ||
@@ -1025,8 +1030,8 @@ void network_actors_host_tick(
 		actor->sent_control_flags = states[state_count].control_flags;
 		state_count++;
 		actor->noted = FALSE;
-		if (actor->seat_transition_sends > 0)
-			actor->seat_transition_sends--;
+		if (actor->state_change_sends > 0)
+			actor->state_change_sends--;
 		if (actor->impulse_sends > 0)
 			actor->impulse_sends--;
 		if (actor->speech_sends > 0)

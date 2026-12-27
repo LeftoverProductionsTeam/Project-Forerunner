@@ -132,6 +132,8 @@ static void effect_delete(long index) { effects[index].header.identifier = 0; }
 
 static void area_of_effect_cause_damage_in_bsp(short bsp, struct damage_data *damage);
 static struct distributed_damage_event sent;
+static int actor_updates;
+static void network_actors_note_state_change(long index) { actor_updates++; }
 static struct distributed_damage_event *damage_event_new(byte kind, long index, struct damage_data const *damage,
 	short node, short region, short material, boolean kill)
 {
@@ -356,6 +358,17 @@ int main(int argc, char **argv)
 		CHECK(noted == 1 && TEST_FLAG(sent.kill_flags, _damage_event_vehicle_push_bit), "unmarked boost");
 		CHECK(deal(own_push(4, 50), 2, TRUE) && deal(own_push(2, 50), 2, FALSE), "the host did not deal damage");
 		CHECK(noted == 1 && !sent.kill_flags, "damage that is no boost was noted as one");
+		{
+			struct damage_data hit = own_push(2, 50);
+			objects[1].unit.player_index = NONE;
+			network_damage_aftermath(1, &hit, 0, 0, 1, 1, NONE, NONE, NONE, NONE, NONE);
+			network_damage_aftermath(1, &hit, 0, 1, 0, 1, NONE, NONE, NONE, NONE, NONE);
+			CHECK(actor_updates == 2, "body and shield damage must refresh AI vitality");
+			network_damage_aftermath(0, &hit, 0, 0, 1, 1, NONE, NONE, NONE, NONE, 0);
+			network_damage_aftermath(1, &hit, FLAG(_object_being_damaged_body_depleted_bit),
+				0, 1, 1, NONE, NONE, NONE, NONE, NONE);
+			CHECK(actor_updates == 2, "player and lethal hits use separate paths");
+		}
 	}
 	CASE("discard")
 	{

@@ -6,8 +6,9 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 775/775 scoped cases passed across revisions.**
-773 distinct focused cases plus two integrated Windows campaign cases.
+**Grouped verification counter — 776/776 scoped cases passed across revisions.**
+774 distinct focused cases plus two integrated Windows campaign cases.
+One new native case covers idle AI health after a dropped update.
 Three new native tests cover explicit Ark titles on CE list, broker and LAN intake.
 Since 6429f7940b, two added native cases cover boarding checkpoint
 boundaries and restored actor delivery. Additional private gameplay

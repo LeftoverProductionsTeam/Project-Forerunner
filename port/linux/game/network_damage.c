@@ -1239,6 +1239,11 @@ void network_damage_aftermath(
 		(victim_player_index != NONE ||
 			(TEST_FLAG(_object_mask_biped, unit->object.type) &&
 				!TEST_FLAG(being_damaged_flags, _object_being_damaged_body_destroyed_bit)));
+	/* Aftermath only replays effects. Even a dormant AI needs an actor
+	 * state for its new vitality, independent of the effects queue. */
+	if (!kill && victim_player_index == NONE && unit->object.type == _object_type_biped &&
+		(body_damage > 0.f || shield_damage > 0.f))
+		network_actors_note_state_change(object_index);
 	/* Only the host's own admitted damage can raise the speed limit. */
 	push = !kill && distributed_vehicle_push(damage, object_index);
 	if (push)
