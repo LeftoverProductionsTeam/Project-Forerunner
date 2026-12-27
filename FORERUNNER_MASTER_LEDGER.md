@@ -11,6 +11,14 @@ disabled in gameplay. Group the Delta wire and mixed-room tests with
 the native boarding harness. Verify late join, legacy downgrade,
 disconnect, cancellation and driver ownership before enabling release.
 Source-only checks covered trailer ordering with and without OpenXR.
+After 1a3118aaa6 host/client sequence and reliable type 115 are integrated
+in source. Generated boarding and stream fixtures, checked message numbers
+and menu export. Run tools/test_vehicle_hijack.py, tools/test_mcc_seats.py
+and Delta tests together after streaming. Keep delta_peer_local.vehicle_hijack
+zero in production until validated. Qualify the PC offer in the private
+build, including client input, tank hits and release, existing seat
+snapshots, disconnect, late join, downgrade and checkpoint reset. No live
+network claim.
 
 Deferred campaign placements after d4a9055a29. Generated source fixtures
 and checked 7,737 independent queue cases and 4,096 row encodings.

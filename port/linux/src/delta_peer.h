@@ -1383,6 +1383,8 @@ int delta_peer_player_profile(int player_index, unsigned char *player_id);
 int delta_peer_game_player_identity(int machine_index, int local_player, struct delta_peer_identity *identity);
 /* the game's room: delta_peer_room_has and _room_limit of the session */
 int delta_peer_game_room_has(int capability);
+int delta_peer_game_room_vehicle_hijack(void);
+int delta_peer_game_accepts_vehicle_hijack(int machine);
 int delta_peer_game_room_limit(int limit);
 /* the client's handshake (enum delta_peer_client_state) */
 int delta_peer_game_client_state(void);

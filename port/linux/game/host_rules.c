@@ -201,6 +201,18 @@ boolean host_rules_player_names(void)
 	return FALSE;
 }
 
+boolean host_rules_vehicle_hijack(void)
+{
+#ifdef HOST_RULES_DELTA
+	struct delta_wire_host_rules rules;
+	if (host_rules_joined())
+		return host_rules_heard(&rules) && rules.vehicle_hijack;
+	return config_boolean("game.vehicle_hijack") && delta_peer_game_room_vehicle_hijack();
+#else
+	return FALSE;
+#endif
+}
+
 boolean host_rules_vr_pose(void)
 {
 #ifdef HOST_RULES_DELTA
@@ -327,6 +339,7 @@ void host_rules_update(void)
 	if (config_boolean("vr.world_grip")) rules.flags |= DELTA_WIRE_HOST_VR_TOUCH;
 	if (config_boolean("vr.host_dual_wield")) rules.flags |= DELTA_WIRE_HOST_VR_PAIR;
 #endif
+	rules.vehicle_hijack = config_boolean("game.vehicle_hijack") ? 1 : 0;
 	if (host_rules_host_player_names())
 		rules.flags |= DELTA_WIRE_HOST_PLAYER_NAMES;
 	if (host_rules_host_follow_camera())

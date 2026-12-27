@@ -1,4 +1,4 @@
-"""Local campaign boarding. Exercise the real tick and control paths with synthetic seats."""
+"""Local and network campaign boarding. Exercise the real tick and control paths with synthetic seats."""
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -40,13 +40,17 @@ typedef struct { float x,y,z; } real_point3d, real_vector3d;
 #define SET_FLAG(v,b,x) ((v)=(x)?((v)|(1<<(b))):((v)&~(1<<(b))))
 #define error(...) ((void)0)
 ''' + (GAME / "vehicle_hijack.h").read_text() + r'''
-enum { _game_connection_local, _scenario_type_solo, _unit_control_jump_bit,
+enum { _game_connection_local, _game_connection_network_server, _game_connection_network_client, _scenario_type_solo, _unit_control_jump_bit,
     _unit_control_use_equipment_bit, _unit_control_weapon_primary_trigger_bit,
     _unit_control_crouch_modifier_bit, _unit_control_action_bit, _unit_control_swap_weapons_bit,
     UNIT_CONTROL_PORT_ACTION_ONLY_BIT, _biped_airborne_bit };
 static struct { int type; } map;
 static int net, engine, stubbs, setting, extraction, now, strikes, throws, entries, valid;
+static int negotiated,local_unit,cancels,replica_seats;
 #define game_connection() net
+#define network_coop_active() (net==1 || net==2)
+#define host_rules_vehicle_hijack() negotiated
+#define distributed_hijack_send(j,r,v,s,c) ((void)(j),(void)(r),(void)(v),(void)(s),cancels+=(c))
 #define game_engine_running() engine
 #define stubbs_mode_active() stubbs
 #define config_boolean(key) (assert(!strcmp(key,"game.vehicle_hijack")),setting)
@@ -60,13 +64,27 @@ static long game_time_get(void) { return now; }
 #define VEHICLE_HIJACK_THROWN_MINIMUM_TICKS 2
 struct player_datum { long unit_index; };
 struct player_action { int control_flags; struct { float i,j; } throttle; float primary_trigger; };
-struct unit_datum { struct { long player_index; } unit; };
+enum {_object_type_biped=1,_object_type_vehicle};
+struct unit_datum {
+ struct {long player_index;short parent_seat_index;} unit;
+ struct {short type;long parent_object_index;} object;
+ long definition_index;
+};
 struct biped_datum { struct { int flags; } biped; };
 static struct player_datum test_player={10};
-static struct unit_datum owner={{4}};
+static struct unit_datum owner={{4,NONE},{_object_type_biped,NONE},0};
+static struct unit_datum passenger={{5,0},{_object_type_biped,20},0};
+static struct unit_datum vehicle={{NONE,NONE},{_object_type_vehicle,NONE},0};
+static struct {struct {struct {int count;} seats;} unit;} def={{{2}}};
+#define unit_definition_get(i) (&def)
 #define player_get(i) (&test_player)
+#define player_try_and_get(i) ((i)==4?&test_player:NULL)
+#define object_try_and_get_and_verify_type(i,mask) vehicle_hijack_living_unit(i)
 #define biped_try_and_get(i) ((struct biped_datum*)0)
-#define vehicle_hijack_living_unit(i) (&owner)
+static struct unit_datum *vehicle_hijack_living_unit(long i){
+    return i==10?&owner:i==11?&passenger:i==20?&vehicle:NULL;
+}
+#define vehicle_hijack_unit_is_local(i) ((i)==local_unit)
 #define vehicle_hijack_vehicle_kind(i) ((i)==30?_vehicle_hijack_kind_tank:_vehicle_hijack_kind_scout)
 ''' + src[src.index("struct vehicle_hijack_sequence\n"):src.index("/* ---------- prototypes")] +
     ''.join(function(n) for n in (
@@ -74,13 +92,17 @@ static struct unit_datum owner={{4}};
         "vehicle_hijack_reset", "vehicle_hijack_ready", "vehicle_hijack_sequence_of_jacker",
         "vehicle_hijack_sequence_of_rider", "vehicle_hijack_unit_held", "vehicle_hijack_unit_carried",
         "vehicle_hijack_filter_action", "vehicle_hijack_seat_held", "vehicle_hijack_await_release",
-        "vehicle_hijack_enemies_aboard_allowed")) + r'''
+        "vehicle_hijack_enemies_aboard_allowed","vehicle_hijack_involved","vehicle_hijack_cancel_remote")) + r'''
 static int unit_enter_seat(long u,long v,short s) {
     assert(vehicle_hijack_enemies_aboard_allowed(u,v,s) && u==10 && v==20 && s==0);
     assert(!vehicle_hijack_enemies_aboard_allowed(u+1,v,s));
     assert(!vehicle_hijack_enemies_aboard_allowed(u,v+1,s));
     assert(!vehicle_hijack_enemies_aboard_allowed(u,v,s+1));
     entries++; return TRUE;
+}
+static void network_objects_set_seat(long u,long v,short s) {
+    assert(vehicle_hijack_enemies_aboard_allowed(u,v,s));
+    replica_seats++;owner.object.parent_object_index=v;owner.unit.parent_seat_index=s;
 }
 #define vehicle_hijack_launch(q) ((q)->landed=1)
 #define vehicle_hijack_vault_place(q,a) ((void)0)
@@ -89,7 +111,7 @@ static int unit_enter_seat(long u,long v,short s) {
 #define vehicle_hijack_strike(q) (strikes++, (q)->struck=1)
 #define vehicle_hijack_throw(q) (throws++)
 ''' + ''.join(function(n) for n in ("vehicle_hijack_enter", "vehicle_hijack_yank",
-                                  "vehicle_hijack_begin", "vehicle_hijack_tick")) + r'''
+                                  "vehicle_hijack_begin", "vehicle_hijack_heard", "vehicle_hijack_apply_host_seat", "vehicle_hijack_tick")) + r'''
 int main(void) {
     struct vehicle_hijack_seat_facts f = {1,1,1,_vehicle_hijack_kind_jeep,0,1,0,0,0};
     struct player_action a={0};
@@ -113,7 +135,7 @@ int main(void) {
     assert(!vehicle_hijack_seat_allowed(&f));
     f.speed=0; assert(vehicle_hijack_seat_allowed(&f));
     vehicle_hijack_reset(); valid=1;
-    assert(vehicle_hijack_begin(10,11,20,0));
+    assert(vehicle_hijack_begin(10,11,20,0,TRUE));
     assert(vehicle_hijack_seat_held(20,11) && vehicle_hijack_unit_carried(10,20));
     assert(!vehicle_hijack_unit_carried(10,30));
     for(now=0;now<=VEHICLE_HIJACK_YANK_TICKS;now++) {
@@ -126,9 +148,9 @@ int main(void) {
     vehicle_hijack_filter_action(4,&a); assert(!a.control_flags);
     vehicle_hijack_filter_action(4,&a); vehicle_hijack_tick();
     assert(!vehicle_hijack_globals.active);
-    valid=0; assert(vehicle_hijack_begin(10,11,20,0)); vehicle_hijack_tick();
+    valid=0; assert(vehicle_hijack_begin(10,11,20,0,TRUE)); vehicle_hijack_tick();
     assert(!vehicle_hijack_globals.active && entries==1);
-    q=vehicle_hijack_begin(10,11,30,0); assert(q && q->boarding);
+    q=vehicle_hijack_begin(10,11,30,0,TRUE); assert(q && q->boarding);
     now+=VEHICLE_HIJACK_VAULT_TICKS+1;
     vehicle_hijack_filter_action(4,&a);
     a.control_flags=(1<<_unit_control_use_equipment_bit)|(1<<UNIT_CONTROL_PORT_ACTION_ONLY_BIT);
@@ -136,9 +158,65 @@ int main(void) {
     a.control_flags=(1<<_unit_control_use_equipment_bit)|(1<<_unit_control_jump_bit);
     vehicle_hijack_filter_action(4,&a); assert(q->beat_asked && q->jumped);
     vehicle_hijack_reset(); assert(!vehicle_hijack_unit_held(10));
+    map.type=_scenario_type_solo;valid=1;net=_game_connection_network_client;
+    vehicle_hijack_heard(10,11,20,0,FALSE);assert(!vehicle_hijack_globals.active);
+    negotiated=1;setting=0;assert(vehicle_hijack_enabled());
+    vehicle_hijack_heard(10,11,20,1,FALSE);assert(!vehicle_hijack_globals.active);
+    vehicle_hijack_heard(10,11,20,0,FALSE);
+    q=vehicle_hijack_sequence_of_jacker(10);assert(q&&!q->authority&&!q->landed);
+    now++;vehicle_hijack_heard(10,11,20,0,FALSE);assert(q->start_time==now-1);
+    vehicle_hijack_heard(10,11,20,1,TRUE);assert(vehicle_hijack_unit_held(10));
+    vehicle_hijack_heard(10,11,20,0,TRUE);assert(!vehicle_hijack_unit_held(10));
+    for(local_unit=9;local_unit<=11;local_unit++){
+        vehicle_hijack_reset();owner.object.parent_object_index=NONE;
+        vehicle_hijack_heard(10,11,20,0,FALSE);
+        q=vehicle_hijack_sequence_of_jacker(10);assert(q&&q->landed==(local_unit==10));
+        now+=VEHICLE_HIJACK_YANK_TICKS;vehicle_hijack_tick();
+        assert(throws==1+(local_unit==11)&&replica_seats==(local_unit>=10)&&entries==1);
+        assert(!vehicle_hijack_enemies_aboard_allowed(10,20,0));
+    }
+    vehicle_hijack_apply_host_seat(10,20,0);
+    assert(entries==2&&!vehicle_hijack_enemies_aboard_allowed(10,20,0));
+    net=_game_connection_network_server;vehicle_hijack_reset();
+    assert(vehicle_hijack_begin(10,11,20,0,TRUE));
+    vehicle_hijack_globals.awaiting_release[0]=99;
+    negotiated=0;vehicle_hijack_tick();assert(cancels==1&&!vehicle_hijack_unit_held(10));
+    assert(vehicle_hijack_globals.awaiting_release[0]==NONE&&!vehicle_hijack_globals.active);
     return 0;
 }
 ''')
+
+
+def test_hijack_stream(tmp_path):
+    from harness import function, read, structure
+    src = read("port/linux/game/network_distributed.c")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+typedef unsigned char byte;
+typedef unsigned short word;
+#define NONE (-1)
+#define csmemcmp memcmp
+struct distributed_message_header { unsigned char data[12]; };
+""" + structure(src, "distributed_hijack") + "\n" + function(src, "distributed_hijack_valid") + r"""
+int main(void) {
+    struct distributed_hijack d={{'F','H','J','1'},0,0,0,10,11,20};
+    word n=sizeof(struct distributed_message_header)+sizeof(d);
+    assert(distributed_hijack_valid(NONE,1,1,n,&d));
+    assert(!distributed_hijack_valid(1,1,1,n,&d));
+    assert(!distributed_hijack_valid(NONE,0,1,n,&d));
+    assert(!distributed_hijack_valid(NONE,1,2,n,&d));
+    assert(!distributed_hijack_valid(NONE,1,1,n-1,&d));
+    assert(!distributed_hijack_valid(NONE,1,1,n+1,&d));
+    d.cancel=1;assert(distributed_hijack_valid(NONE,1,1,n,&d));
+#define BAD(field,value) do {struct distributed_hijack bad=d;bad.field=value;assert(!distributed_hijack_valid(NONE,1,1,n,&bad));} while(0)
+    BAD(seat,NONE);BAD(tag[3],'2');BAD(reserved,1);BAD(cancel,2);
+    BAD(jacker,11);BAD(rider,20);BAD(vehicle,10);
+    BAD(jacker,NONE);BAD(rider,NONE);BAD(vehicle,NONE);
+    return 0;
+}
+""")
 
 
 def test_emp_profile():

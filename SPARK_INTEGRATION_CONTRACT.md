@@ -214,12 +214,16 @@ Require the selected PC binary to advertise
 `campaign_coop["game.vehicle_hijack"]` through `--spark-authoring`.
 This is a profile boolean under `[game]`, default false. Use the local
 campaign profile before play. Read the saved choice from that profile.
-Discovery reports support only. No multiplayer negotiation, mode sidecar,
+Discovery reports local support only. No multiplayer setting, mode sidecar,
 LiveLink write, map rebuild or new binding. Existing CE solo scenarios
 use vehicle type, driver and gunner flags, hostility, entrance markers
 and clearance. Extraction, Stubbs and all network sessions are excluded.
 Verify the Action prompt and actual rider change in play. Older runtimes
 without the key should hide the choice.
+
+The FHJ1 co-op adapter after 1a3118aaa6 is unadvertised pending native
+validation. Do not infer online support from the local profile key, the
+vehicle tag, or an OpenH1 protocol number. No creator data change.
 
 ### CE spectator viewpoint
 

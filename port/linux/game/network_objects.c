@@ -72,6 +72,7 @@ same datum index (identifier and all), so that any message can name one:
 #include "infection.h"
 #include "mcc_grenades.h"
 #include "network_coop.h"
+#include "vehicle_hijack.h"
 #include "host_evidence.h"
 #include "network_distributed.h"
 #include "mcc_network.h"
@@ -5256,7 +5257,7 @@ void network_objects_set_seat(
 	unit_can_enter_seat(unit_index, vehicle_index, seat_index, &occupant_index);
 	if (occupant_index != NONE && occupant_index != unit_index)
 		unit_exit_seat_end(occupant_index);
-	unit_enter_seat(unit_index, vehicle_index, seat_index);
+	vehicle_hijack_apply_host_seat(unit_index, vehicle_index, seat_index);
 }
 
 /* the vehicles its own players drive, to the host, with this tick (which

@@ -77,6 +77,7 @@ machine (their datum identifiers need not be).
 #include "units/biped_definitions.h"
 #include "units/bipeds.h"
 #include "vehicle_riding.h"
+#include "vehicle_hijack.h"
 #include "network_coop.h"
 #ifdef HALO_OPENXR
 #include "vr_render.h"
@@ -1652,6 +1653,68 @@ void distributed_send_to_machine_reliably(
 		return;
 	WIRE_MESSAGE_OUT(message, size);
 	distributed_wire_send(_distributed_wire_to_machine_reliably, machine_index, message, size);
+}
+
+/* FHJ1 adapts erin.cena's OpenH1/goath1 #1095 host stream decisions
+ * (752441cc7903148f92c8c497160d2db0bf397303, AGPL-3.0-or-later).
+ * Keep Forerunner's native epoch, time and recipient checks. Both start
+ * and cancel identify all three objects and the exact seat. */
+struct distributed_hijack
+{
+	byte tag[4];
+	short seat;
+	byte cancel;
+	byte reserved;
+	long jacker;
+	long rider;
+	long vehicle;
+};
+typedef char distributed_hijack_size_assert[sizeof(struct distributed_hijack) == 20 ? 1 : -1];
+
+void distributed_hijack_send(long jacker, long rider, long vehicle, short seat, boolean cancel)
+{
+#ifdef HALO_GAME_BROWSER
+	struct
+	{
+		struct distributed_message_header header;
+		struct distributed_hijack decision;
+	} message;
+	long machines[HALO_PORT_MAXIMUM_NETWORK_MACHINES];
+	short index, count;
+
+	if (game_connection() != _game_connection_network_server || !game_in_progress() ||
+		!network_coop_active() || (!cancel && !vehicle_hijack_enabled()))
+		return;
+	count = distributed_client_machines(machines, NUMBEROF(machines));
+	csmemset(&message, 0, sizeof(message));
+	csmemcpy(message.decision.tag, "FHJ1", 4);
+	message.decision.seat = seat;
+	message.decision.cancel = cancel ? 1 : 0;
+	message.decision.jacker = jacker;
+	message.decision.rider = rider;
+	message.decision.vehicle = vehicle;
+	for (index = 0; index < count; index++)
+	{
+		if (delta_peer_game_accepts_vehicle_hijack(machines[index]) &&
+			!delta_peer_game_machine_pending(machines[index]))
+			distributed_send_to_machine_reliably(machines[index], &message,
+				_distributed_message_vehicle_hijack, 1, (word)sizeof(message));
+	}
+#else
+	(void)jacker; (void)rider; (void)vehicle; (void)seat; (void)cancel;
+#endif
+}
+
+static boolean distributed_hijack_valid(
+	long machine_index, boolean reliable, short count, word size,
+	struct distributed_hijack const *decision)
+{
+	return machine_index == NONE && reliable && count == 1 &&
+		size == sizeof(struct distributed_message_header) + sizeof(*decision) &&
+		!csmemcmp(decision->tag, "FHJ1", 4) && !decision->reserved && decision->cancel <= 1 &&
+		decision->seat >= 0 && decision->jacker != NONE && decision->rider != NONE &&
+		decision->vehicle != NONE && decision->jacker != decision->rider &&
+		decision->vehicle != decision->jacker && decision->vehicle != decision->rider;
 }
 
 void distributed_checkpoint_to_machine(long machine_index)
@@ -5928,7 +5991,7 @@ static boolean distributed_kind_known(
 		(type >= _distributed_message_actor_states && type < NUMBER_OF_DISTRIBUTED_MESSAGES &&
 		type != 101 && type != 102 &&
 		(type <= _distributed_message_vr_pose || type == _distributed_message_shield_look ||
-			type == _distributed_message_kill_feed));
+			type == _distributed_message_kill_feed || type == _distributed_message_vehicle_hijack));
 }
 typedef char distributed_kinds_known_assert[_distributed_message_votekick == _distributed_message_coop_device_states + 1 &&
 	_distributed_message_chat_up == _distributed_message_map_share_progress + 1 &&
@@ -5943,7 +6006,8 @@ typedef char distributed_kinds_known_assert[_distributed_message_votekick == _di
 	_distributed_message_regional_positions + 1 == _distributed_message_vr_pose &&
 	_distributed_message_vr_pose + 2 == _distributed_message_shield_look &&
 	_distributed_message_shield_look + 1 == _distributed_message_kill_feed &&
-	_distributed_message_kill_feed + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
+	_distributed_message_kill_feed + 1 == _distributed_message_vehicle_hijack &&
+	_distributed_message_vehicle_hijack + 1 == NUMBER_OF_DISTRIBUTED_MESSAGES ? 1 : -1];
 
 /* a message of a kind this build does not know, from the host (machine_index
 NONE) or a client: dropped, as ever. A kind the layout of the sender's
@@ -8616,6 +8680,7 @@ static word distributed_kind_entry_size(
 #ifdef HALO_OPENXR
 	case _distributed_message_vr_pose: size = sizeof(struct vr_player_pose); break;
 #endif
+	case _distributed_message_vehicle_hijack: size = sizeof(struct distributed_hijack); break;
 	case _distributed_message_regional_positions: size = sizeof(struct distributed_regional_position); break;
 	case _distributed_message_pings: size = sizeof(struct distributed_player_ping); break;
 	case _distributed_message_mcc_grenades: size = mcc_network_inventory_entry_size(); break;
@@ -8795,6 +8860,20 @@ static void distributed_handle_message(
 		entry_size = sizeof(struct vr_player_pose);
 		break;
 #endif
+	case _distributed_message_vehicle_hijack:
+	{
+		struct distributed_hijack decision;
+
+		if (game_connection() != _game_connection_network_client || !network_coop_active() ||
+			distributed_handling_batch || size != sizeof(header) + sizeof(decision))
+			return;
+		csmemcpy(&decision, entries, sizeof(decision));
+		if (!distributed_hijack_valid(machine_index, !network_connection_last_read_was_unreliable(),
+			header.count, size, &decision) || (!decision.cancel && !vehicle_hijack_enabled()))
+			return;
+		entry_size = sizeof(decision);
+		break;
+	}
 	case _distributed_message_regional_positions: entry_size = sizeof(struct distributed_regional_position); break;
 	case _distributed_message_pings: entry_size = sizeof(struct distributed_player_ping); break;
 	case _distributed_message_mcc_grenades: entry_size = mcc_network_inventory_entry_size(); break;
@@ -9011,6 +9090,13 @@ static void distributed_handle_message(
 		break;
 	}
 #endif
+	case _distributed_message_vehicle_hijack:
+	{
+		struct distributed_hijack decision;
+		csmemcpy(&decision, entries, sizeof(decision));
+		vehicle_hijack_heard(decision.jacker, decision.rider, decision.vehicle, decision.seat, decision.cancel);
+		break;
+	}
 	case _distributed_message_player_prediction:
 		distributed_handle_predictions(machine_index, header.game_time, (byte const *)entries,
 			(byte const *)message + size, header.count);

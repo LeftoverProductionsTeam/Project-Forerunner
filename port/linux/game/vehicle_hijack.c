@@ -1,7 +1,7 @@
 /* Adapted from OpenH1/goath1, AGPL-3.0-or-later, erin.cena and Paul Hontz.
  * https://github.com/OpenH1/goath1/tree/af139068780e66d85a6f53fe79944521b836cf9b/port/linux/game
  * See CONTRIBUTORS.md for commits and pull requests. Forerunner enables
- * this sequence only in local CE campaigns, never on the network. */
+ * this sequence locally or by explicit agreement in a Delta campaign. */
 /*
 A player on foot beside a seat of an enemy's vehicle they could get into were
 it empty (the reach of players.c's examination of a nearby vehicle and
@@ -103,15 +103,22 @@ or the jacker dies or leaves.
 #include "stubbs_mode.h"
 #include "extraction.h"
 #include "vehicle_hijack.h"
+#include "network_distributed.h"
+#include "network_coop.h"
+#include "host_rules.h"
 
 int config_boolean(char const *name);
 
 boolean vehicle_hijack_enabled(void)
 {
-	return game_connection() == _game_connection_local && !game_engine_running() &&
-		!stubbs_mode_active() && config_boolean("game.vehicle_hijack") &&
-		global_scenario_try_and_get() && global_scenario_get()->type == _scenario_type_solo &&
-		!extraction_owns_map();
+	if (game_engine_running() || stubbs_mode_active() || !global_scenario_try_and_get() ||
+		global_scenario_get()->type != _scenario_type_solo || extraction_owns_map())
+		return FALSE;
+	if (game_connection() == _game_connection_local)
+		return config_boolean("game.vehicle_hijack");
+	return (game_connection() == _game_connection_network_server ||
+		game_connection() == _game_connection_network_client) &&
+		network_coop_active() && host_rules_vehicle_hijack();
 }
 
 /* bipeds.c's action (its enum) */
@@ -148,6 +155,7 @@ up onto the Scorpion's top */
 of the vehicle at the landing, looked for out from the seat's entrance a
 step at a time, so far at most; how far down a floor is looked for (world
 units) */
+#define VEHICLE_HIJACK_TANK_SLIP 1.0f
 #define VEHICLE_HIJACK_BODY_RADIUS 0.25f
 #define VEHICLE_HIJACK_BODY_HEIGHT 0.7f
 #define VEHICLE_HIJACK_CROUCH_HEIGHT 0.5f
@@ -196,6 +204,7 @@ struct vehicle_hijack_sequence
 	long rider_unit_index;
 	long vehicle_index;
 	short seat_index;
+	boolean authority;
 	boolean struck;
 	long start_time;
 	/* the vault (where the jacker is this machine's to move): from where they
@@ -1429,7 +1438,17 @@ static boolean vehicle_hijack_enter(
 	boolean entered;
 
 	vehicle_hijack_globals.entering = sequence;
-	entered = unit_enter_seat(sequence->jacker_unit_index, sequence->vehicle_index, sequence->seat_index);
+	if (sequence->authority)
+		entered = unit_enter_seat(sequence->jacker_unit_index, sequence->vehicle_index, sequence->seat_index);
+	else
+	{
+		struct unit_datum *unit;
+
+		network_objects_set_seat(sequence->jacker_unit_index, sequence->vehicle_index, sequence->seat_index);
+		unit = vehicle_hijack_living_unit(sequence->jacker_unit_index);
+		entered = unit && unit->object.parent_object_index == sequence->vehicle_index &&
+			unit->unit.parent_seat_index == sequence->seat_index;
+	}
 	vehicle_hijack_globals.entering = NULL;
 	vehicle_hijack_await_release(sequence->jacker_unit_index);
 	return entered;
@@ -1449,10 +1468,16 @@ static void vehicle_hijack_yank(
 {
 	if (!sequence->struck)
 		vehicle_hijack_strike(sequence);
-	vehicle_hijack_throw(sequence);
-	if (!vehicle_hijack_enter(sequence))
-		error(_error_log, "hijack: unit %lx did not take seat %d of vehicle %lx",
-			sequence->jacker_unit_index, sequence->seat_index, sequence->vehicle_index);
+	if (sequence->authority || vehicle_hijack_unit_is_local(sequence->rider_unit_index))
+		vehicle_hijack_throw(sequence);
+	/* (the seat taken where the jacker is this machine's to move; a
+	client's other units' seats are the host's word, as any seat's) */
+	if (sequence->authority || vehicle_hijack_unit_is_local(sequence->jacker_unit_index))
+	{
+		if (!vehicle_hijack_enter(sequence))
+			error(_error_log, "hijack: unit %lx did not take seat %d of vehicle %lx",
+				sequence->jacker_unit_index, sequence->seat_index, sequence->vehicle_index);
+	}
 }
 
 /* whether a sequence's rider is still in the seat, alive */
@@ -1482,7 +1507,15 @@ static boolean vehicle_hijack_holds(
 		*reason = "the vehicle flipped";
 	else if (!jacker || jacker->object.parent_object_index != NONE)
 		*reason = "the jacker died or left";
-	else if (!sequence->boarding && !vehicle_hijack_rider_seated(sequence))
+	else if (sequence->authority && game_connection() == _game_connection_network_server)
+	{
+		struct player_datum *player = jacker->unit.player_index == NONE ? NULL :
+			player_try_and_get(jacker->unit.player_index);
+
+		if (!player || player->unit_index != sequence->jacker_unit_index)
+			*reason = "the player disconnected";
+	}
+	if (!*reason && !sequence->boarding && !vehicle_hijack_rider_seated(sequence))
 		*reason = "the rider died or left";
 	return *reason == NULL;
 }
@@ -1531,7 +1564,8 @@ static struct vehicle_hijack_sequence *vehicle_hijack_begin(
 	long jacker_unit_index,
 	long rider_unit_index,
 	long vehicle_index,
-	short seat_index)
+	short seat_index,
+	boolean authority)
 {
 	struct vehicle_hijack_sequence *sequence = vehicle_hijack_sequence_of_jacker(jacker_unit_index);
 	short index;
@@ -1549,6 +1583,7 @@ static struct vehicle_hijack_sequence *vehicle_hijack_begin(
 	sequence->rider_unit_index = rider_unit_index;
 	sequence->vehicle_index = vehicle_index;
 	sequence->seat_index = seat_index;
+	sequence->authority = authority;
 	sequence->struck = FALSE;
 	sequence->start_time = game_time_get();
 	sequence->vaulting = FALSE;
@@ -1558,8 +1593,17 @@ static struct vehicle_hijack_sequence *vehicle_hijack_begin(
 	sequence->boarding = vehicle_hijack_vehicle_kind(vehicle_index) == _vehicle_hijack_kind_tank;
 	sequence->melee_held = TRUE;
 	sequence->jump_held = TRUE;
-	vehicle_hijack_launch(sequence);
+	if (authority || vehicle_hijack_unit_is_local(jacker_unit_index))
+		vehicle_hijack_launch(sequence);
 	return sequence;
+}
+
+static void vehicle_hijack_cancel_remote(
+	struct vehicle_hijack_sequence const *sequence)
+{
+	if (game_connection() == _game_connection_network_server)
+		distributed_hijack_send(sequence->jacker_unit_index, sequence->rider_unit_index,
+			sequence->vehicle_index, sequence->seat_index, TRUE);
 }
 
 /* a tick of the Scorpion's boarding: the jacker on its top (held there
@@ -1585,12 +1629,12 @@ static void vehicle_hijack_ride(
 		boolean entered = FALSE;
 
 		/* (once the seat is free: the dead driver's body leaves it) */
-		if (unit_get(sequence->vehicle_index)->unit.driver_object_index == NONE &&
+		if ((sequence->authority || local) && unit_get(sequence->vehicle_index)->unit.driver_object_index == NONE &&
 			vehicle_hijack_rider(sequence->vehicle_index, sequence->seat_index) == NONE)
 		{
 			entered = vehicle_hijack_enter(sequence);
 		}
-		if (entered || now - sequence->taking_time >= VEHICLE_HIJACK_TAKING_TICKS)
+		if (entered || !(sequence->authority || local) || now - sequence->taking_time >= VEHICLE_HIJACK_TAKING_TICKS)
 		{
 			error(_error_log, "hijack: unit %lx %s seat %d of vehicle %lx", sequence->jacker_unit_index,
 				entered ? "takes" : "did not take", sequence->seat_index, sequence->vehicle_index);
@@ -1606,13 +1650,25 @@ static void vehicle_hijack_ride(
 		reason = "the jacker jumped off";
 	else if (age >= VEHICLE_HIJACK_RIDE_TICKS)
 		reason = "the ride ran out";
-	else if (!local)
+	else if (!local && game_connection() == _game_connection_local)
 		reason = "the player left";
+	else if (!local && age > VEHICLE_HIJACK_VAULT_TICKS + VEHICLE_HIJACK_BEAT_TICKS && sequence->landed)
+	{
+		real_point3d landing;
+
+		/* (another machine's jacker, which this one does not hold there:
+		off once they are away from it) */
+		vehicle_hijack_landing(sequence, &landing);
+		if (distance3d(&landing, &object_get(sequence->jacker_unit_index)->object.position) > VEHICLE_HIJACK_TANK_SLIP)
+			reason = "the jacker got off";
+	}
 	if (reason)
 	{
 		error(_error_log, "hijack: unit %lx's ride on vehicle %lx is over: %s", sequence->jacker_unit_index,
 			sequence->vehicle_index, reason);
 		vehicle_hijack_hop_off(sequence);
+		if (sequence->authority)
+			vehicle_hijack_cancel_remote(sequence);
 		vehicle_hijack_end(sequence);
 		return;
 	}
@@ -1663,16 +1719,60 @@ boolean vehicle_hijack_held(
 	{
 		return FALSE;
 	}
+	/* A client consumes the hold but never starts a sequence itself. */
+	if (game_connection() == _game_connection_network_client)
+		return TRUE;
 	rider_index = vehicle_hijack_rider(vehicle_index, seat_index);
 	if (rider_index == NONE ||
-		!vehicle_hijack_begin(player->unit_index, rider_index, vehicle_index, seat_index))
+		!vehicle_hijack_begin(player->unit_index, rider_index, vehicle_index, seat_index, TRUE))
 	{
 		return FALSE;
 	}
+	if (game_connection() == _game_connection_network_server)
+		distributed_hijack_send(player->unit_index, rider_index, vehicle_index, seat_index, FALSE);
 	error(_error_log, "hijack: player %lx's unit %lx leaps at seat %d of vehicle %lx, ridden by unit %lx%s",
 		player_index, player->unit_index, seat_index, vehicle_index, rider_index,
 		unit_get(rider_index)->unit.player_index != NONE ? " (a player's)" : " (an AI's)");
 	return TRUE;
+}
+
+/* Adapted from erin.cena, OpenH1/goath1 #1095. An old cancellation
+ * cannot release a new passenger on another vehicle or seat. */
+void vehicle_hijack_heard(
+	long jacker_unit_index,
+	long rider_unit_index,
+	long vehicle_index,
+	short seat_index,
+	boolean cancel)
+{
+	struct vehicle_hijack_sequence *sequence;
+	struct unit_datum *vehicle, *jacker, *rider;
+
+	if (game_connection() != _game_connection_network_client || jacker_unit_index == NONE)
+		return;
+	vehicle_hijack_ready();
+	sequence = vehicle_hijack_sequence_of_jacker(jacker_unit_index);
+	if (cancel)
+	{
+		if (sequence && !sequence->authority && sequence->vehicle_index == vehicle_index &&
+			sequence->rider_unit_index == rider_unit_index && sequence->seat_index == seat_index)
+			vehicle_hijack_end(sequence);
+		return;
+	}
+	if (!vehicle_hijack_enabled() || sequence || rider_unit_index == NONE || vehicle_index == NONE ||
+		jacker_unit_index == rider_unit_index || vehicle_hijack_involved(jacker_unit_index) ||
+		vehicle_hijack_involved(rider_unit_index) || vehicle_hijack_involved(vehicle_index))
+		return;
+	vehicle = vehicle_hijack_living_unit(vehicle_index);
+	jacker = vehicle_hijack_living_unit(jacker_unit_index);
+	rider = vehicle_hijack_living_unit(rider_unit_index);
+	if (!vehicle || vehicle->object.type != _object_type_vehicle || !jacker || !rider ||
+		jacker->object.type != _object_type_biped || rider->object.type != _object_type_biped ||
+		jacker->object.parent_object_index != NONE || rider->object.parent_object_index != vehicle_index ||
+		seat_index < 0 || seat_index >= unit_definition_get(vehicle->definition_index)->unit.seats.count ||
+		rider->unit.parent_seat_index != seat_index)
+		return;
+	vehicle_hijack_begin(jacker_unit_index, rider_unit_index, vehicle_index, seat_index, FALSE);
 }
 
 void vehicle_hijack_tick(
@@ -1698,9 +1798,18 @@ void vehicle_hijack_tick(
 			vehicle_hijack_end(sequence);
 			continue;
 		}
+		if (game_connection() != _game_connection_local && !vehicle_hijack_enabled())
+		{
+			if (sequence->authority)
+				vehicle_hijack_cancel_remote(sequence);
+			vehicle_hijack_end(sequence);
+			continue;
+		}
 		if (!vehicle_hijack_holds(sequence, &reason))
 		{
 			error(_error_log, "hijack: unit %lx's called off: %s", sequence->jacker_unit_index, reason);
+			if (sequence->authority)
+				vehicle_hijack_cancel_remote(sequence);
 			vehicle_hijack_end(sequence);
 			continue;
 		}
@@ -1737,6 +1846,15 @@ void vehicle_hijack_tick(
 		{
 			thrown->unit_index = NONE;
 		}
+	}
+	/* A departed player cannot release Action. Do not retain a stale
+	 * player handle or occupy an input slot until the next map. */
+	for (index = 0; index < MAXIMUM_AWAITING_RELEASE; index++)
+	{
+		long player_index = vehicle_hijack_globals.awaiting_release[index];
+
+		if (player_index != NONE && !player_try_and_get(player_index))
+			vehicle_hijack_globals.awaiting_release[index] = NONE;
 	}
 	/* Stop scanning on quiet ticks. Keep filtering through Action release. */
 	for (index = 0; index < MAXIMUM_VEHICLE_HIJACKS; index++)
@@ -1907,6 +2025,32 @@ boolean vehicle_hijack_seat_held(
 		}
 	}
 	return FALSE;
+}
+
+/* The regular seat snapshot can arrive before the vault completes, or
+ * be the first state seen by a late joiner. Restrict the exception to
+ * this validated attachment, including nested seat updates. */
+void vehicle_hijack_apply_host_seat(
+	long unit_index,
+	long vehicle_index,
+	short seat_index)
+{
+	struct vehicle_hijack_sequence entry;
+	struct vehicle_hijack_sequence const *saved = vehicle_hijack_globals.entering;
+
+	if (game_connection() != _game_connection_network_client || !vehicle_hijack_enabled() ||
+		!object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle) ||
+		!object_try_and_get_and_verify_type(unit_index, _object_mask_biped))
+	{
+		unit_enter_seat(unit_index, vehicle_index, seat_index);
+		return;
+	}
+	entry.jacker_unit_index = unit_index;
+	entry.vehicle_index = vehicle_index;
+	entry.seat_index = seat_index;
+	vehicle_hijack_globals.entering = &entry;
+	unit_enter_seat(unit_index, vehicle_index, seat_index);
+	vehicle_hijack_globals.entering = saved;
 }
 
 boolean vehicle_hijack_enemies_aboard_allowed(

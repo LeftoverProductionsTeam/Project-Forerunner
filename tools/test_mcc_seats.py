@@ -59,6 +59,7 @@ static struct player_datum *player_get(long i){return player_try_and_get(i);}
 static int unit_overcharged(long i){(void)i;return overcharged;}
 static short unit_find_nearby_seat(long u,long p,short *s){(void)u;(void)p;*s=0;return nearby;}
 static int game_connection(void){return connection;}
+#define vehicle_hijack_apply_host_seat unit_enter_seat
 static int unit_enter_seat(long u,long p,short s){++boarded;units[u].object.parent_object_index=p;units[u].unit.parent_seat_index=s;return 1;}
 static void unit_exit_seat_end(long u){++exited;units[u].object.parent_object_index=NONE;units[u].unit.parent_seat_index=NONE;}
 static int unit_try_voluntary_seat_exit(long u){unit_exit_seat_end(u);return 1;}

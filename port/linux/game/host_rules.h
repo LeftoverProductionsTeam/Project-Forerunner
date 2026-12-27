@@ -44,6 +44,7 @@ boolean host_rules_player_names(void);
 /* whether this machine's players may watch a follow camera while they wait
 to respawn (display.follow_camera), by the same rule: FALSE where the host
 said nothing (the Xbox's death camera alone) */
+boolean host_rules_vehicle_hijack(void);
 boolean host_rules_vr_pose(void);
 boolean host_rules_vr_pair(void);
 boolean host_rules_vr_muzzle(void);

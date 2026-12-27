@@ -1582,6 +1582,20 @@ int delta_peer_game_offers_independent_bsp(void)
 	return delta_game.ready && delta_game.peer.local.regional_protocol == 1;
 }
 
+int delta_peer_game_room_vehicle_hijack(void)
+{
+	return delta_game.ready && delta_game.role == _role_host &&
+		delta_peer_room_vehicle_hijack(&delta_game.peer);
+}
+
+int delta_peer_game_accepts_vehicle_hijack(int machine)
+{
+	return delta_game.ready && delta_game.role == _role_host &&
+		machine >= 0 && machine < DELTA_PEER_MAXIMUM_MACHINES &&
+		delta_game.peer.peers[machine].used && delta_game.peer.peers[machine].hello.vehicle_hijack &&
+		(delta_game.peer.peers[machine].agreed & ((delta_u32)1 << _delta_capability_host_rules));
+}
+
 int delta_peer_game_accepts_vr_pose(int machine)
 {
 	return delta_game.ready && delta_game.role == _role_host &&

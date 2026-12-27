@@ -165,9 +165,13 @@ with Forerunner's Delta transport. OpenH1's network_standard machine
 classification and reliable type 144 are not negotiated by this runtime.
 Forerunner's independent FHJ1 HELLO and HOST_RULES extension is in source.
 Every machine must agree to host rules and offer FHJ1. VRP1 remains
-last. No capability bit was reused. The runtime leaves the offer and rule
-off pending the authoritative sequence, seat reconciliation and cancellation
-adapter. No cross-fork gameplay claim.
+last. No capability bit was reused. The sequence now separates host decisions, local rider ejection, local
+boarder movement and observer animation. The FHJ1 adapter uses reliable
+type 115, validates host, count, tag, length, world and timing, and keeps
+the seat exception scoped to a single validated attachment. Existing seat
+snapshots carry the result. Disconnect and room downgrade cancel the
+sequence. Source only. The runtime offer stays zero pending native checks.
+Neither online play nor interoperability with protocol 31 is verified.
 
 Twelve Win64 C files passed syntax checks. The generated settings check,
 synthetic boarding sequence, network seat permission and hovering Pelican

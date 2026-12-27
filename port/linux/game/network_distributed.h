@@ -190,6 +190,8 @@ enum
 	/* 112 is OpenCE's separate lobby reply. */
 	_distributed_message_shield_look = 113,
 	_distributed_message_kill_feed = 114,
+	/* FHJ1 only, never inferred from a fork version. */
+	_distributed_message_vehicle_hijack = 115,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };
@@ -318,6 +320,7 @@ boolean network_distributed_unit_heard(short player_index);
 boolean network_distributed_rules_at_least(unsigned long version);
 /* The host's ordered world boundary, before a full object snapshot. */
 void distributed_checkpoint_to_machine(long machine_index);
+void distributed_hijack_send(long jacker, long rider, long vehicle, short seat, boolean cancel);
 void network_distributed_reverted(void);
 /* A client has received this epoch's ordered snapshot end (creation may retry). */
 boolean distributed_checkpoint_ready(void);

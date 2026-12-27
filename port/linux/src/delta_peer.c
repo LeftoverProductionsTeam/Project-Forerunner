@@ -3771,6 +3771,9 @@ static void client_receive(struct delta_peer *peer, delta_u32 now, delta_u32 ipv
 			peer->dropped++;
 			break;
 		}
+		/* Ignore an unsolicited extension on a runtime without the adapter. */
+		if (!peer->local.vehicle_hijack)
+			rules.vehicle_hijack = 0;
 		if (!peer->host_rules_generation || memcmp(&peer->host_rules, &rules, sizeof(rules)))
 		{
 			peer->host_rules = rules;

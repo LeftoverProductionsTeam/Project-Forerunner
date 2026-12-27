@@ -167,5 +167,9 @@ void vehicle_hijack_tick(void);
 void vehicle_hijack_reset(void);
 
 boolean vehicle_hijack_enabled(void);
+void vehicle_hijack_apply_host_seat(long unit_index, long vehicle_index, short seat_index);
+/* Reliable host decisions, after stream and checkpoint validation. */
+void vehicle_hijack_heard(long jacker_unit_index, long rider_unit_index, long vehicle_index,
+	short seat_index, boolean cancel);
 
 #endif
