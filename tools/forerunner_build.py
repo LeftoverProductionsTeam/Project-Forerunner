@@ -174,7 +174,7 @@ def intensive_lease(operation):
     # A grouped release check can encounter an active editor playtest.
     # Wait only for the file to clear. Each gameplay job takes a fresh
     # lease and samples its own resources once admitted.
-    queued = (operation in ("build", "update smoke", "gameplay", "headless multiplayer")
+    queued = (operation in ("build", "update smoke", "gameplay", "multiplayer", "headless multiplayer")
               and os.environ.get("FORERUNNER_QUEUE_LATEST") == "1")
     deadline = time.monotonic() + 600 if queued else None
     announced = False

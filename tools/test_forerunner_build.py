@@ -149,7 +149,7 @@ def test_explicit_msvc_sdk_paths_are_validated_and_x86_only(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(build.os.name != "nt", reason="Windows exclusive QA lease")
-@pytest.mark.parametrize("operation", ["build", "update smoke", "gameplay", "headless multiplayer"])
+@pytest.mark.parametrize("operation", ["build", "update smoke", "gameplay", "multiplayer", "headless multiplayer"])
 def test_latest_queue_waits_only_for_busy_slot(tmp_path, monkeypatch, operation):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("FORERUNNER_QUEUE_LATEST", "1")
@@ -174,8 +174,9 @@ def test_latest_queue_timeout_preserves_owner(tmp_path, monkeypatch):
     lock = tmp_path / "Spark-Forerunner-intensive-v1.lock"
     lock.write_text("Spark")
     monkeypatch.delenv("FORERUNNER_QUEUE_LATEST", raising=False)
-    with pytest.raises(OSError, match="QA paused"), build.intensive_lease("gameplay"):
-        pytest.fail("ordinary gameplay checks must not queue without opting in")
+    for operation in ("gameplay", "multiplayer"):
+        with pytest.raises(OSError, match="QA paused"), build.intensive_lease(operation):
+            pytest.fail("ordinary gameplay checks must not queue without opting in")
     monkeypatch.setenv("FORERUNNER_QUEUE_LATEST", "1")
     with pytest.raises(OSError, match="QA paused"), build.intensive_lease("preflight"):
         pytest.fail("preflight should fail immediately")
