@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run_host_continue(work, executable, data_root, net):
-    """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "render")."""
+    """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "gameplay")."""
     from contextlib import ExitStack
     import hashlib
     import re
@@ -133,6 +133,43 @@ def run_host_continue(work, executable, data_root, net):
     assert captures, "No guest frame captured on Continue"
     return {"save": saved, "continue": resumed, "solo_sha256": solo_hash,
             "guest_frame": str(captures[-1]), "work": str(root)}
+
+
+def test_windows_campaign_sessions():
+    """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time."""
+    import os
+    import shutil
+    import tempfile
+    import time
+
+    if os.name != "nt" or os.environ.get("FORERUNNER_TEST_COOP") != "1":
+        pytest.skip("Set FORERUNNER_TEST_COOP=1 and FORERUNNER_TEST_EXECUTABLE for Windows campaign QA")
+    import forerunner_build as build
+    import net_compare as net
+    from test_dedicated_server import run_coop_rotation
+
+    exe = Path(os.environ["FORERUNNER_TEST_EXECUTABLE"]).resolve(strict=True)
+    qa = ROOT / "playtest-data"
+    assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
+    with net.qa_batch(qa, "gameplay"), build.scratch_admission(ROOT, 5 * build.GIB):
+        binary = build.file_checksum(exe)
+        for phase in ("rotation", "continue"):
+            with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
+                work = Path(temp)
+                maps = work / "fixture" / "maps"
+                maps.mkdir(parents=True)
+                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b30")):
+                    shutil.copyfile(ROOT / "Latest/maps" / (name + ".map"), maps / (name + ".map"))
+                started = time.monotonic()
+                if phase == "rotation":
+                    result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True)
+                else:
+                    result = run_host_continue(work, exe, maps.parent, net)
+                    result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
+                    result.pop("work")
+                assert build.file_checksum(exe) == binary
+                print(phase, binary, result, "seconds", round(time.monotonic() - started, 2),
+                      "staged bytes", build.scratch_usage(work))
 
 
 def test_windows_host_save_writer(tmp_path):
