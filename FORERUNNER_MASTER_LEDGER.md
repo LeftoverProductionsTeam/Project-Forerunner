@@ -1,5 +1,20 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 01828e1851
+
+* CE Settings → Display → Brightness or Video Settings → Lighting.
+  Both executable names advertise the Spark desktop picture contract.
+  Blood Gulch rendered at 1.0 and 1.6 on Vulkan, D3D11 and GL.
+* Reused native unit lighting, browser list pacing, campaign return,
+  cold vertex eviction and Firefight delivery cleanup. See the
+  [implementation credits](CONTRIBUTORS.md#upstream-implementation-credits)
+  and [measurements](TEST_EVIDENCE.md) for the source, test boundaries,
+  build times, storage high water and installed file checks.
+* The steady capped frame samples do not close entry stalls. Live
+  Workshop, full campaign and aircraft sessions, physical headset
+  checks and remaining Ark title-specific work stay separate. Preserve
+  already accepted evidence for unchanged paths.
+
 ### Installed Windows x64 8e61db5661
 
 * CE Launcher → Settings → Network exposes Internet Play and Lobby

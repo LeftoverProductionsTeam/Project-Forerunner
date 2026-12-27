@@ -1,5 +1,106 @@
 # Forerunner test evidence
 
+### Windows PC 01828e1851 • CE desktop picture and recovery
+
+* Native adapted code sources and license families are in
+  [Contributors](CONTRIBUTORS.md#upstream-implementation-credits).
+  AndrewGDX authored ChupathingyCE `3348fee7aa` (#3065). Milenko carried
+  it in #4059. The implementation retains Forerunner's existing bounds.
+  Prior OpenCE co-op fallbacks now credit bnunu and both commits in #668.
+  The offline test now reads renderer includes and generated tag tables.
+  253 distinct commit links and 157 PR links in the two notices, with 252
+  local author matches. Retained the previous manual verification of the
+  OpenRemix documentation reference.
+* Focused native and source checks passed for default and adjusted
+  brightness, both menu styles, light attachments, browser ordering and
+  pacing, post-download invites, 12 campaign return cases, Firefight
+  completion, lost flight and resource limits. The initial layout assertion
+  assumed equal row spacing and a test macro hid a campaign state variable.
+  Both checks were corrected. The renderer pressure harness exercises
+  static and pooled handles, 64 retirements, recent-use protection,
+  oversized requests and an empty list. Delivery cases cover missing or
+  dead outbound craft, occupied wrecks, arrival and unloading. These are
+  isolated simulated conditions. No live Workshop transfer, hardware
+  headset, entire campaign or multiplayer aircraft mission was exercised.
+
+**Gameplay.** Seven sequential private Blood Gulch Slayer sessions used
+seed 137, a 640×480 window, no audio, 30 FPS cap, fresh isolated caches
+and the same stationary viewpoint (29.6, −76.4, 0.9). All reached the
+tick 240 sample and exited cleanly. Captured 12 final window frames per
+session. In each run's last four frames, compare the closest matching
+pair to reduce HUD and idle animation differences. For input channels
+in [8,240] sampled every seventh pixel, the share within three code values
+of `255 × (input / 255)^(1 / 1.6)` was 99.56% Vulkan (17,722 samples),
+99.41% D3D11 (17,720) and 99.30% GL (17,748). The previous installed
+Vulkan picture and the new default matched within the same tolerance
+on 98.79% of 17,738 samples. No claim of pixel identity.
+
+Last 150 gameplay frames, times in milliseconds. Low is the reciprocal
+of the slowest 1% mean, one frame here. The last column includes entry.
+
+| Renderer | Gamma | FPS | Low | P95 | P99 | Worst | Map max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vulkan 8e61db5661 | default | 30.000 | 29.530 | 33.367 | 33.846 | 33.864 | 221.673 |
+| Vulkan | default | 30.000 | 29.532 | 33.557 | 33.823 | 33.862 | 197.762 |
+| Vulkan | 1.6 | 30.000 | 28.974 | 33.548 | 33.816 | 34.514 | 190.343 |
+| D3D11 | default | 30.000 | 29.502 | 33.535 | 33.817 | 33.896 | 111.444 |
+| D3D11 | 1.6 | 29.998 | 29.308 | 33.663 | 33.933 | 34.120 | 108.848 |
+| OpenGL | default | 30.000 | 29.500 | 33.607 | 33.834 | 33.898 | 315.646 |
+| OpenGL | 1.6 | 30.000 | 29.426 | 33.435 | 33.853 | 33.983 | 119.848 |
+
+Peak game job commit 2,544.2 MiB, lowest free RAM 11,877 MiB, lowest
+commit headroom 11,336 MiB and desktop VRAM delta 303 MiB. These are
+short capped functional runs. They show entry spikes and do not measure a
+sustained throughput improvement or establish cache saturation.
+
+**Grouped release measurements.** Windows x64 source
+`01828e1851ea878ce7c1ab9bc0e4c777ef7a6ef5`. SHA-256 of the candidate,
+Latest/forerunner.exe and Latest/halo.exe
+`2c9dff74e6d188725f0c8436801f344e19e2ea317957e5d1ea7dad7e7179a39f`.
+Both installed names returned the new Spark catalog, prior host rules,
+build identity and Ark pins. Installed notices contain both credit documents.
+
+One four-worker incremental build for this batch. Job 17.47 s, wrapper
+18.75 s, peak commit 977.4 MiB. One new link (2.151 s) after 36
+Win64 object edges in the Ninja interval. No clean rebuild or installer.
+The updater's incremental check took 0.38 s with no additional link.
+Update total 72.77 s including separate rendered simulation checks for
+MegaWorld `c0837526/3ebc17a6` (31.09 s) and original forest
+`941c55ae/10ff8461` (31.05 s). Both advanced without failures.
+No new mission or full wave acceptance inferred. The seven desktop
+comparison jobs totalled 123.37 s. One batch does not establish the
+longer-term reduction in package frequency.
+
+| Directory or cache | Before bytes | After bytes |
+| --- | ---: | ---: |
+| Latest | 3,388,812,574 | 3,388,825,500 |
+| Previous | 2,507,067,452 | 2,507,067,452 |
+| playtest-data | 1,644,367,318 | 1,644,367,318 |
+| build | 7,076,179,336 | 7,076,216,226 |
+| build/windows64 | 469,402,938 | 469,439,828 |
+| Win64 objects (1,327) | 110,266,973 | 110,283,158 |
+| Win32 objects (287) | 18,260,567 | 18,260,567 |
+| build/bgfx | 271,372,479 | 271,372,479 |
+| build/downloads | 11,011,364 | 11,011,364 |
+| .ninja_log | 597,404 | 601,135 |
+| .ninja_deps | 1,969,532 | 1,980,036 |
+
+These are logical file sizes, including nested rows. Do not sum them.
+Build limit 34,359,738,368 bytes. D: free after cleanup 340,235,239,424
+bytes. Retained build growth 36,890 bytes. Sampled high water in bytes
+by phase (130–700 ms intervals, transient peaks may be greater):
+
+* Compiler temporary directory 177,698 and build/windows64 586,670,915.
+* Single-client workspace 1,007,647,688. Temporary cache including
+  captures peaked at 136,711,546 for Vulkan, 15,196,521 for D3D11 and
+  14,755,382 for GL. The next run began after the previous directory closed.
+* Update staging 1,258,386,674 and promotion 161,270,170. Phases overlap.
+  No temporary folders or test clients remained. Settings checksum,
+  Previous inventory and executable checksum, 41 map-directory files,
+  995 test save files, DLLs, Ark inventory, ODST binary and companion
+  notice matched preflight. Inventory comparisons use path, size and
+  modification time. No unrelated or historical project data was removed.
+
 ### Windows x64 8e61db5661, CE guest recovery and shipped attribution
 
 * Local change 44bce0ec9f restored historical attribution. 8e61db5661
