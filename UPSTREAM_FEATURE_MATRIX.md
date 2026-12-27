@@ -5,8 +5,17 @@
 Patch 0009 adapts Milenko's Firefight scoring (#3728, see CONTRIBUTORS).
 The original watcher can credit an actor again when the dead unit remains
 in the actor list. The Win64 object and paired native controls passed.
-Installed companion level 8 does not include this fix. The cleanup threshold,
+Companion level 10 includes this fix. The cleanup threshold,
 arena navigation, game variant reader and authored score values are unchanged.
+
+### ODST wave lifecycle
+
+Level 10 adapts Milenko's survival implementation (#3254, see CONTRIBUTORS).
+A new scenario releases the previous squad bitmap and resets wave history.
+Bonus reinforcements keep living squads even with main templates. Empty
+placements try another unused candidate within the original pool. Spark
+can discover the arena insertion and spare lives for offline MCC launches.
+Network play and live wave editing are unsupported.
 
 ### CE listing isolation
 

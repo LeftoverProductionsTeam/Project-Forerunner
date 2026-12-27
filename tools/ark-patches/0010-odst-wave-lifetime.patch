@@ -1,0 +1,108 @@
+Subject: Reset ODST arena state and count only live reinforcements
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from Milenko's ODST wave placement, e901985cfa65928e047d91f0b138451b5980d427
+https://github.com/ChupathingyCE/chupathingyce/pull/3254
+Forerunner owns the scenario reset, bonus membership and empty placement corrections.
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -5371,8 +5371,29 @@
+ /* (l200: no families at all, only its bare spawn places sq_sur_wave_NN - given a squad template's makeup at the gather,
+ h3_characters.c -: those are every kind's one family, "sq_sur_wave") */
+ static boolean h3s_wave_bare;
+ 
++/* The array is indexed by the current scenario's squads. A new game
++   can load a larger arena or reuse the same group number. */
++static void survival_wave_reset(void)
++{
++	free(h3s_wave_member);
++	h3s_wave_member = NULL;
++	h3s_wave_group = NONE;
++	h3s_wave_bare = FALSE;
++	memset(&h3s_waves, 0, sizeof(h3s_waves));
++}
++
++static void survival_wave_select_group(long group, boolean bonus)
++{
++	/* A bonus script may request more enemies every tick. Keep the
++	   living members even when a main family supplies its templates. */
++	if (group != h3s_wave_group || !bonus)
++		memset(h3s_wave_member, 0, (size_t)h3s.squad_count);
++	h3s_wave_group = group;
++}
++
++
+ static boolean wave_family(char const *name, short kind, char *family, size_t size)
+ {
+ 	static char const *const prefixes[NUMBER_OF_H3_SURVIVAL_WAVE_KINDS] = { "initial", "wave", "final", "bonus_round" };
+ 	size_t prefix = strlen(prefixes[kind]);
+@@ -5562,34 +5583,31 @@
+ 		if ((h3s.squads[i].encounter != NONE || h3s.squads[i].spare) && wave_family(h3s.squads[i].name, kind, other, sizeof(other)) &&
+ 			!strcmp(other, family) && (!in_group || squad_in_group(i, (long)(group_value & 0xFFFF))))
+ 			members[member_count++] = i;
+ 	}
+-	/* (the group's count is this wave's alone) */
+ 	if ((group_value >> 29) == 2)
+-	{
+-		if (h3s_wave_group != (long)(group_value & 0xFFFF) || kind != _h3_survival_wave_bonus)
+-			memset(h3s_wave_member, 0, (size_t)h3s.squad_count);
+-		h3s_wave_group = (long)(group_value & 0xFFFF);
+-	}
++		survival_wave_select_group((long)(group_value & 0xFFFF), state->bonus);
+ 	if (count < 1)
+ 		count = 1;
+-	for (; placed < count && member_count > 0; placed++)
+-	{
+-		long at = rand() % member_count, squad = members[at];
++	while (placed < count && member_count > 0)
++	{
++		long at = rand() % member_count, squad = members[at], living;
+ 		struct h3s_squad *q = &h3s.squads[squad];
+ 
+ 		members[at] = members[--member_count];
+-		/* (one of an earlier wave, all of it dead: placed again) */
+ 		if (q->placed && squad_living(squad) <= 0)
+ 			q->placed = FALSE;
+ 		if (q->placed)
+-		{
+-			placed--;
+ 			continue;
+-		}
+ 		ai_act(_step_place, (1UL << 29) | (unsigned long)squad, who);
++		/* A borrowed encounter can fail to produce any actors. Try
++		   another unused squad without consuming a reinforcement. */
++		living = squad_living(squad);
++		if (living <= 0)
++			continue;
+ 		h3s_wave_member[squad] = 1;
+-		actors += squad_living(squad);
++		placed++;
++		actors += living;
+ 		survival_wave_advance(squad);
+ 	}
+ 	/* (the bonus round asks each tick while its squads are all up: those that place none not logged) */
+ 	if (placed > 0 || kind != _h3_survival_wave_bonus)
+@@ -7180,8 +7198,9 @@
+ 	h3s.placed_total = 0;
+ 	h3s.zone_set = NONE;
+ 	h3s.clock = 0;
+ 	h3s.segments = 0;
++	survival_wave_reset();
+ 	h3_survival_begin();
+ 	/* (the Marines and the Arbiter are the player's: the mission's own
+ 	ai_allegiance calls say so; said here once for all of them) */
+ 	ai_scripting_allegiance(CE_TEAM_PLAYER, CE_TEAM_HUMAN);
+@@ -7359,8 +7378,9 @@
+ }
+ 
+ void h3_campaign_clear(void)
+ {
++	survival_wave_reset();
+ 	h3cin_clear();
+ 	h3_campaign_text_clear();
+ 	arrival_free();
+ 	checkpoint_free();

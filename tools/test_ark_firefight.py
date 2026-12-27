@@ -661,3 +661,76 @@ int main(void){
     subprocess.run([compiler, "-std=c99", *(["-DCONTROL"] if original else []),
                     str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_wave_restart_and_reinforcement(compiler, tmp_path):
+    patch = "0010-odst-wave-lifetime.patch"
+    text, reset = patched_function(patch, "static void survival_wave_reset(void)")
+    _, select = patched_function(patch, "static void survival_wave_select_group(")
+    assert "survival_wave_reset();\n\th3_survival_begin();" in text
+    assert "void h3_campaign_clear(void)\n{\n\tsurvival_wave_reset();" in text
+    begin = text.index("if ((group_value >> 29) == 2)")
+    placement = text[begin:text.index("/* (the bonus round asks", begin)]
+    src, exe = tmp_path / "wave.c", tmp_path / "wave.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+typedef int boolean;
+enum { NONE=-1, FALSE=0 };
+static unsigned char *h3s_wave_member;
+static long h3s_wave_group;
+static boolean h3s_wave_bare;
+static struct { int used_count, round; } h3s_waves;
+struct h3s_squad { int placed, live; };
+static struct { long squad_count; struct h3s_squad squads[32]; } h3s;
+static struct survival { int bonus; } mode, *state=&mode;
+static int attempts, advances;
+static long squad_living(long s) {return h3s.squads[s].live;}
+static void survival_wave_advance(long s) {assert(squad_living(s)>0); advances++;}
+static void spawn(long s) {
+    attempts++;
+    h3s.squads[s].placed=1;
+    h3s.squads[s].live=s ? 3 : 0;
+}
+#define ai_act(step,value,who) spawn((value)&65535)
+#define rand() 0
+""" + reset + select + r"""
+static int place(long count, long *members, long member_count, int group) {
+    unsigned long group_value=(2UL<<29)|group;
+    long placed=0,actors=0;
+""" + placement + r"""
+    assert(actors==placed*3);
+    return placed;
+}
+int main(void) {
+    h3s.squad_count=1;
+    h3s_wave_member=calloc(1,1);
+    h3s_wave_member[0]=1;
+    h3s_wave_bare=1;h3s_wave_group=17;h3s_waves.used_count=2;
+    survival_wave_reset();survival_wave_reset();
+    assert(!h3s_wave_member && h3s_wave_group==NONE && !h3s_wave_bare && !h3s_waves.used_count);
+    h3s.squad_count=32;
+    h3s_wave_member=calloc(32,1);
+    long initial[]={0,1,31};
+    assert(place(2,initial,3,17)==2 && attempts==3 && advances==2);
+    assert(!h3s_wave_member[0] && h3s_wave_member[1] && h3s_wave_member[31]);
+    mode.bonus=1;
+    long extra[]={1,2};
+    assert(place(2,extra,2,17)==1 && attempts==4);
+    assert(h3s_wave_member[1] && h3s_wave_member[31] && h3s_wave_member[2]);
+    survival_wave_select_group(18,1);
+    assert(!h3s_wave_member[1] && !h3s_wave_member[31] && !h3s_wave_member[2]);
+    mode.bonus=0;
+    h3s_wave_member[7]=1;
+    h3s.squads[31].live=0;
+    long next[]={31};
+    assert(place(1,next,1,18)==1 && !h3s_wave_member[7] && h3s_wave_member[31]);
+    long empty[]={0};
+    assert(place(1,empty,1,18)==0 && !h3s_wave_member[0]);
+    survival_wave_reset();
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

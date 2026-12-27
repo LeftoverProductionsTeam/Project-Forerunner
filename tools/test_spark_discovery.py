@@ -362,7 +362,19 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert len(bytes.fromhex(corrected["sha256"])) == 32
                     assert corrected["sha256"] != component["sha256"]
                     assert component["offline_lives_setting"] == "launcher.odst_firefight_lives"
-                    arenas = component["offline_firefight_arenas"]
+                    firefight = component["offline_firefight"]
+                    assert firefight["patch_level"] >= 10 and firefight["requires_offline_component"]
+                    assert not firefight["network"] and not firefight["live_edit"]
+                    assert firefight["activation"] == "HALO_H3_SURVIVAL=1"
+                    assert firefight["lives_environment"] == "HALO_H3_SURVIVAL_LIVES"
+                    assert [firefight["lives_" + key] for key in ("min", "default", "max")] == [0, 7, 10]
+                    assert firefight["arena_source"] == "offline_firefight_arenas"
+                    assert firefight["mission_environment"] == "HALO_H3_START_MISSION"
+                    assert firefight["insertion_environment"] == "HALO_H3_INSERTION"
+                    assert firefight["insertion_field"] == "start_insertion"
+                    arenas = component[firefight["arena_source"]]
+                    starts = {(row["scenario"], row[firefight["insertion_field"]]) for row in arenas}
+                    assert len(starts) == 10 and all(start >= 0 for _, start in starts)
                     assert len(arenas) == 10
                     assert [a["title"] for a in arenas if a.get("requires_offline_component")] == ["Alpha Site"]
                     assert {a["title"]: a["required_mapinfo"] for a in arenas if "required_mapinfo" in a} == {

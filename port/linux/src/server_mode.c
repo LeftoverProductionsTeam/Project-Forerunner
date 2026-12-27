@@ -327,6 +327,27 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
 			server_json_boolean(&json, "network", 0);
 			server_json_object_end(&json);
+			if (ARK_ODST_PATCH_LEVEL >= 10)
+			{
+				server_json_object_begin(&json, "offline_firefight");
+				server_json_integer(&json, "patch_level", ARK_ODST_PATCH_LEVEL);
+				server_json_boolean(&json, "requires_offline_component", 1);
+				server_json_boolean(&json, "network", 0);
+				server_json_boolean(&json, "live_edit", 0);
+				server_json_string(&json, "arena_source", "offline_firefight_arenas");
+				server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");
+				server_json_string(&json, "insertion_environment", "HALO_H3_INSERTION");
+				server_json_string(&json, "insertion_field", "start_insertion");
+				server_json_string(&json, "activation", "HALO_H3_SURVIVAL=1");
+				server_json_string(&json, "lives_environment", "HALO_H3_SURVIVAL_LIVES");
+				server_json_integer(&json, "lives_min", 0);
+				server_json_integer(&json, "lives_max", 10);
+				server_json_integer(&json, "lives_default", 7);
+				server_json_string(&json, "validation", "Offline MCC only. Match companion hashes, scenario, insertion and required mapinfo. No variant file or CE sidecar.");
+				server_json_string(&json, "reload", "Next solo arena launch. Wave membership resets with the scenario.");
+				server_json_string(&json, "readback", "HALO_H3_SURVIVAL_LOG=1 logs credited kills. Check wave placement, score and living reinforcements in debug.txt.");
+				server_json_object_end(&json);
+			}
 			server_json_object_begin(&json, "offline_campaign_lobby");
 			server_json_boolean(&json, "requires_offline_component", 1);
 			server_json_string(&json, "formats", "Installed ODST MCC campaign maps and matching mission data.");

@@ -1,5 +1,27 @@
 # Spark–Forerunner integration contract status
 
+### Offline ODST Firefight, companion patch level 10
+
+Read the PC runtime's existing --spark-capabilities 1 response. Look up
+halo3odst in compatibility_components. Require offline_firefight and
+verify offline_component executable, SDL and notices hashes before launch.
+The Ark base revision alone cannot identify a locally patched build.
+
+Select a complete row from offline_firefight_arenas. Validate the installed
+MCC scenario and required_mapinfo when present. Pass the scenario ID in
+HALO_H3_START_MISSION and the decimal start_insertion in HALO_H3_INSERTION.
+The older insertion field may be -1. Security Zone and Alpha Site share
+sc130 but require 4 and 5 respectively. Set HALO_H3_SURVIVAL=1 and
+HALO_H3_SURVIVAL_LIVES to a decimal 0–10 (default 7). The parent setting
+is launcher.odst_firefight_lives. Use local_difficulty as documented below.
+
+Use an isolated offline solo session with networking and updates disabled.
+No map writes, CE sidecars, variant import, co-op or live edits. Relaunch
+to change selections. Check child debug.txt for the loaded scenario,
+survival 1, coop 0, start and wave placement. HALO_H3_SURVIVAL_LOG=1
+enables scored kill diagnostics. A successful exit alone proves no wave
+progression. Confirm a wave end, next wave and positive enemy count.
+
 ### Halo 1 PC medal artwork
 
 Check the launched build's `--spark-authoring` response for
