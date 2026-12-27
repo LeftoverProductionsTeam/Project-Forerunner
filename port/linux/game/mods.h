@@ -32,6 +32,8 @@ MB; a bitmap's pixels are read as they are drawn) */
 
 struct sound_permutation;
 struct bitmap_data;
+struct bitmap_group;
+struct bitmap_group const *mod_bitmaps_original_group(long tag_index);
 struct vertex_buffer;
 
 /* ---------- prototypes/PORT_MODS.C (the platform layer's: port_mods.h) */
@@ -112,7 +114,8 @@ boolean mod_sounds_read(struct sound_permutation const *permutation, void *buffe
 
 /* ---------- prototypes/MOD_BITMAPS.C */
 
-long mod_bitmaps_update(boolean remove_all, boolean at_load);
+long mod_bitmaps_update(boolean remove_all, boolean at_load, boolean *bitmap_change);
+void mod_bitmaps_refresh_channels(long played_count, boolean at_load, boolean bitmap_change, boolean shader_change);
 void mod_bitmaps_tags_unloaded(void);
 /* (texture_cache_start_loading_bitmap) whether a bitmap is a mod's, its
 pixels read at once into buffer and made the hardware's */
@@ -140,5 +143,12 @@ void mod_models_tags_unloaded(boolean give_back);
 /* (custom_edition_part_palette) the nodes a mod's part of a model of many
 nodes is drawn with, by its vertex buffer: their count, 0 for any other */
 short mod_models_part_palette(struct vertex_buffer const *vertex_buffer, byte const **nodes);
+
+/* ---------- prototypes/MOD_SHADERS.C */
+
+long mod_shaders_update(boolean remove_all, boolean at_load, boolean *shader_change);
+/* (before the tags go: the map's model and environment shaders are given
+back, unless give_back is FALSE (the tags are gone already)) */
+void mod_shaders_tags_unloaded(boolean give_back);
 
 #endif

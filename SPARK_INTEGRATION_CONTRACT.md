@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+### Halo 1 loose shader overrides v1 (source only)
+
+For PCs running the Halo 1 runtime with this change, an enabled mod can
+supply `mods/<pack>/tags/<existing tag path>.shader_model` or
+`.shader_environment`. Use HEK/Invader big-endian version 2 tags with the
+existing mod.toml ordering and map filters in [Mods](docs/mods.md).
+Xbox and Custom Edition caches only. No asset injection or executable shader code.
+Author surface color, maps, animation, bump and reflection fields. Use finite
+values, valid enums and existing map references of the required kind. The
+map retains its physics flags, material type and shader type. Client-local
+presentation only, with no network message or server rule change.
+
+Apply through the PC Mods menu or `mods_reload`. Check `mods_list` and the
+per-file warnings. A malformed replacement leaves the active definition
+in place. Removing the override restores the original on reload. No map
+rebuild, LiveLink mutation or automatic Spark export is implied. Do not
+advertise this on installed builds until their native fixtures pass.
+
 ### CE OpenGL output dithering (source only)
 
 Discover `desktop_picture.dithering` before offering the private Play

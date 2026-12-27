@@ -629,6 +629,15 @@ boolean cache_file_tags_are_ce(
 {
 	return cache_file_globals.tags_loaded && cache_file_is_ce;
 }
+
+/* Use the current map's checked index, never one saved across a reload. */
+void cache_files_refresh_ce_shader_channels(void)
+{
+	extern void ce_models_refresh_channels(void *instances, long count);
+
+	if (cache_file_tags_are_ce() && global_tag_instances && cache_file_globals.tag_header)
+		ce_models_refresh_channels(global_tag_instances, cache_file_globals.tag_header->tag_count);
+}
 #endif
 
 /* port: the tag cache the map's tags are read into, and its size: a Custom

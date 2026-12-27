@@ -59,6 +59,7 @@ listed, with a cache block, a texture and channels of its own
 #include "bitmaps/bitmap_group.h"
 #include "rasterizer/rasterizer_geometry.h"
 #include "ce_map_checks.h"
+#include "mods.h"
 
 #include <xtl.h>
 #include <stdlib.h>
@@ -175,6 +176,7 @@ static long ce_vertex_memory_count;
 
 /* the bitmaps (bitmap_data) model shaders draw as multipurpose maps, whose
 channels are Halo PC's */
+static void ce_multipurpose_clear(void);
 static void const **ce_multipurpose_bitmaps;
 static long ce_multipurpose_bitmap_count;
 
@@ -382,7 +384,7 @@ static void ce_part_centroid_node(
 }
 
 /* the bitmap group a tag index names, or NULL */
-static byte *ce_bitmap_group(
+static byte const *ce_bitmap_group(
 	void *tag_instances,
 	long tag_count,
 	long tag_index)
@@ -394,6 +396,12 @@ static byte *ce_bitmap_group(
 	instance = (struct ce_tag_instance *)((byte *)tag_instances + (tag_index & 0xffff) * CE_TAG_INSTANCE_SIZE);
 	if (instance->group_tag != 'bitm' || instance->tag_index != (unsigned long)tag_index || !instance->base_address)
 		return NULL;
+	{
+		struct bitmap_group const *original = mod_bitmaps_original_group(tag_index);
+
+		if (original)
+			return (byte const *)original;
+	}
 	return ce_loaded_pointer(instance->base_address, BITMAP_GROUP_BITMAPS_OFFSET + 8);
 }
 
@@ -517,7 +525,7 @@ static long ce_multipurpose_bitmaps_find(
 			struct ce_tag_instance *instance = (struct ce_tag_instance *)((byte *)tag_instances +
 				index * CE_TAG_INSTANCE_SIZE);
 			byte const *shader;
-			byte *group;
+			byte const *group;
 
 			if (instance->group_tag != 'soso' || !instance->base_address)
 				continue;
@@ -948,12 +956,26 @@ void ce_models_tags_unloaded(
 		free(ce_vertex_memory);
 	ce_vertex_memory = NULL;
 	ce_vertex_memory_count = 0;
+	ce_multipurpose_clear();
+}
+
+/* Called only before textures load or after a full texture cache flush.
+Do not repeat shader type conversion or discard the model vertex buffers. */
+void ce_models_refresh_channels(void *instances, long count)
+{
+	ce_multipurpose_clear();
+	ce_multipurpose_bitmaps_find(instances, count);
+}
+
+static void ce_multipurpose_clear(void)
+{
+	long index;
+
 	if ((void *)ce_multipurpose_bitmaps)
 		free((void *)ce_multipurpose_bitmaps);
 	ce_multipurpose_bitmaps = NULL;
 	ce_multipurpose_bitmap_count = 0;
-	/* (after the texture cache closed, which wrote to the copies it had
-	loaded: scenario_tags_unload) */
+	/* The texture cache no longer holds references to these copies. */
 	for (index = 0; index < ce_multipurpose_copy_count; index++)
 		free(ce_multipurpose_copies[index].copy);
 	/* Halo's debug allocator rejects NULL; some maps need no copies. */

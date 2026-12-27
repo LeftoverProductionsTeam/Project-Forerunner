@@ -735,7 +735,9 @@ int main(void) {
 def test_model_cleanup_accepts_empty_and_repeated_unload():
     """Use Halo's non-null free contract, including maps with no dual-use bitmaps."""
     from tools.harness import build, function, read, run
-    code = function(read("port/linux/game/ce_models.c"), "ce_models_tags_unloaded")
+    models = read("port/linux/game/ce_models.c")
+    code = "\n".join(function(models, name) for name in
+                     ("ce_multipurpose_clear", "ce_models_refresh_channels", "ce_models_tags_unloaded"))
     status, output = run(build("ce_models_cleanup", (("under_test.inc", code),)), "cleanup")
     assert status == 0, output
 

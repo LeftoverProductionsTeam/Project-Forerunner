@@ -1457,9 +1457,50 @@ static long channel_orders_find(
 
 /* ---------- public code */
 
+/* A shader-only reload can move an existing bitmap into or out of the
+multipurpose slot. Classify once, after both groups have settled. */
+void mod_bitmaps_refresh_channels(
+	long played_count,
+	boolean at_load,
+	boolean bitmap_change,
+	boolean shader_change)
+{
+	/* which of them keep their channels where Halo PC does, found again
+	with them in the map's tags (a Custom Edition map's own are its loader's:
+	ce_models.c, ce_hud.c) */
+	if (shader_change)
+	{
+		/* Bitmap edits already flush once. Drop cached hardware references
+		before replacing CE's copies of shared multipurpose maps. */
+		if (!at_load && !bitmap_change)
+			texture_cache_flush();
+#ifdef HALO_CUSTOM_EDITION
+		{
+			extern void cache_files_refresh_ce_shader_channels(void);
+
+			cache_files_refresh_ce_shader_channels();
+		}
+#endif
+	}
+	if (played_count && (bitmap_change || shader_change))
+	{
+		long kept_count;
+		long reordered_count;
+
+		reordered_count = channel_orders_find(&kept_count);
+
+		if (reordered_count || kept_count)
+		{
+			error(_error_silent, "mods: %ld bitmaps drawn with Halo PC's channels (%ld drawn otherwise too are not)",
+				reordered_count, kept_count);
+		}
+	}
+}
+
 long mod_bitmaps_update(
 	boolean remove_all,
-	boolean at_load)
+	boolean at_load,
+	boolean *bitmap_change)
 {
 	struct tag_iterator iterator;
 	long tag_index;
@@ -1472,6 +1513,7 @@ long mod_bitmaps_update(
 	channels' orders are found again) */
 	boolean changed = FALSE;
 
+	*bitmap_change = FALSE;
 	if (!mods_map_loaded() || !overrides_new())
 	{
 		return 0;
@@ -1576,20 +1618,7 @@ long mod_bitmaps_update(
 		if (mod_bitmaps_globals.overrides[tag_index].bitmap)
 			played_count++;
 	}
-	/* which of them keep their channels where Halo PC does, found again
-	with them in the map's tags (a Custom Edition map's own are its loader's:
-	ce_models.c, ce_hud.c) */
-	if (changed && played_count)
-	{
-		long kept_count;
-		long reordered_count = channel_orders_find(&kept_count);
-
-		if (reordered_count || kept_count)
-		{
-			error(_error_silent, "mods: %ld bitmaps drawn with Halo PC's channels (%ld drawn otherwise too are not)",
-				reordered_count, kept_count);
-		}
-	}
+	*bitmap_change = changed;
 	if (changed)
 	{
 		long scaled_count = hud_placements_rescale();
@@ -1631,6 +1660,14 @@ void mod_bitmaps_tags_unloaded(
 	memset(&mod_bitmaps_globals, 0, sizeof(mod_bitmaps_globals));
 
 	return;
+}
+
+/* A CE native texture copy must never point at the mod's pixels. */
+struct bitmap_group const *mod_bitmaps_original_group(long tag_index)
+{
+	struct mod_bitmap_override const *override = override_get(tag_index);
+
+	return override && override->bitmap && override->bitmap->tag_index == tag_index ? &override->map_group : NULL;
 }
 
 /* OpenCE b3e7878721 (chestahh, AGPL-3.0). Keep the map's HUD layout

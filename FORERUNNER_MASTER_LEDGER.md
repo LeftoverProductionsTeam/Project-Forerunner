@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Loose shader overrides are source-only. Field layout and harness generation
+checked. Queue test_mod_shaders.py and test_map_fuzz.py's model cleanup case
+with the next guarded native batch. Regenerate the build graph for mod_shaders.c.
+In one Xbox/CE Mods session check model and ground replacements, shader-only
+and shared bitmap reload, invalid edit retention, removal and unchanged impact
+materials. Check MCC exclusion. No rendering or gameplay result yet.
+
 Add test_dithering and test_present_framebuffer to the guarded native
 batch. During the next OpenGL session check skies, fog, HUD, changing
 brightness, HDR/scRGB bypass, MSAA, AA resolves and disabling dithering.
