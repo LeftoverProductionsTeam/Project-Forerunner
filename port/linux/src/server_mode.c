@@ -358,6 +358,16 @@ static void print_spark_capabilities(void)
 			const struct ark_mission *missions = odst ? ark_odst_missions : ark_h3_missions;
 			int count = odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT;
 
+			server_json_object_begin(&json, "frame_lighting");
+			server_json_string(&json, "bloom_setting", "launcher.halo3_bloom");
+			server_json_string(&json, "bloom_default", "original");
+			server_json_string(&json, "bloom_values", "original|half|off");
+			server_json_string(&json, "exposure_setting", "launcher.halo3_exposure");
+			server_json_string(&json, "exposure_default", "auto");
+			server_json_string(&json, "exposure_values", "auto|level");
+			server_json_string(&json, "scope", "Local Ark frame only. Shared by Halo 3 and ODST. No map or network changes.");
+			server_json_string(&json, "reload", "Read launcher profile strings on next Select Game launch. No LiveLink write.");
+			server_json_object_end(&json);
 			server_json_object_begin(&json, "reticle");
 			server_json_string(&json, "setting", odst ? "launcher.odst_flat_visor" : "launcher.halo3_center_reticle");
 			if (odst)

@@ -1831,6 +1831,16 @@ static void build_rows(void)
 						"Full uses the sun. Basic uses lightmaps.");
 					ark_halo2_graphics_row("HALO 2 MATERIALS", "launcher.halo2_materials",
 						"Full adds bump detail and highlights.");
+					row = row_add(_action_setting_key, "H3 + ODST BLOOM");
+					snprintf(row->key, sizeof(row->key), "launcher.halo3_bloom");
+					settings_key_value(row->key, row->value, sizeof(row->value));
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "Keep the original glow around bright lights, halve it or turn it off.");
+					row = row_add(_action_setting_key, "H3 + ODST EXPOSURE");
+					snprintf(row->key, sizeof(row->key), "launcher.halo3_exposure");
+					settings_key_value(row->key, row->value, sizeof(row->value));
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "Auto adapts to light and shade. Level uses the map's baked exposure.");
 					row = row_add(_action_setting_key, "HALO 3 RETICLE");
 					snprintf(row->key, sizeof(row->key), "launcher.halo3_center_reticle");
 					snprintf(row->value, sizeof(row->value), "%s", config_boolean(row->key) ? "CENTERED" : "ORIGINAL");
@@ -3367,6 +3377,7 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
 		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
 		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
+		"HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO",
 		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
@@ -3392,6 +3403,19 @@ static int ark_renderer_environment(SDL_Environment *env, int pick)
 	else
 		backend = ark_renderer_setting()->backend;
 	return !backend || SDL_SetEnvironmentVariable(env, "HALO_RENDERER", backend, true);
+}
+
+/* Project Ark h3_frame.c, BirchWoodGod, ChupathingyCE f8265a563f (#3017).
+ * Keep numeric overrides local to this child. The frame reads them once. */
+static int ark_frame_environment(SDL_Environment *env, const char *title, int pick)
+{
+	if (pick == 3 || (strcmp(title, "halo3") && strcmp(title, "halo3odst")))
+		return 1;
+	const char *bloom = config_string("launcher.halo3_bloom");
+	const char *exposure = config_string("launcher.halo3_exposure");
+	return SDL_SetEnvironmentVariable(env, "HALO_H3_FRAME_BLOOM", bloom && !strcmp(bloom, "off") ? "0" : "1", true) &&
+		SDL_SetEnvironmentVariable(env, "HALO_H3_BLOOM_SCALE", bloom && !strcmp(bloom, "half") ? "0.5" : "1", true) &&
+		SDL_SetEnvironmentVariable(env, "HALO_H3_FRAME_AUTO", exposure && !strcmp(exposure, "level") ? "0" : "1", true);
 }
 
 /* ChupathingyCE 0b53ca82180a and 095e5b9676, h3_first_person_view:
@@ -3605,6 +3629,7 @@ static void play_ark(int index, int action)
 	properties = SDL_CreateProperties();
 	if (!env || !properties || !ark_join_environment(env, joining ? address : NULL) ||
 		!ark_renderer_environment(env, pick) ||
+		!ark_frame_environment(env, ark_games[index].mode, pick) ||
 		!ark_reticle_environment(env, ark_games[index].mode, pick))
 		goto done;
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)

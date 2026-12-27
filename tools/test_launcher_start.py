@@ -375,6 +375,14 @@ int main(void) { return ark_alpha_site_info(".") ? 0 : 1; }
 
 def test_ark_halo3_reticle_control():
     config = (ROOT / "port/linux/src/port_config.c").read_text()
+    for field, values in (("bloom", ("original", "half", "off")), ("exposure", ("auto", "level"))):
+        key = f'"launcher.halo3_{field}"'
+        assert key + r', _config_string, "\"' + values[0] + r'\"", NULL' in config
+        assert key + ', { ' + ', '.join(f'"{v}"' for v in values) + ', NULL }' in config
+        rows = body("static void build_rows(void)")
+        row = rows.split(f'row_add(_action_setting_key, "H3 + ODST {field.upper()}")')[1].split("row_add(")[0]
+        assert key in row and "row->cycles = 1" in row
+    assert '!ark_frame_environment(env, ark_games[index].mode, pick)' in body("static void play_ark(int index, int action)")
     assert '"launcher.odst_flat_visor", _config_boolean, "false"' in config
     key = '"launcher.halo3_center_reticle"'
     assert key + ', _config_boolean, "false", NULL' in config
@@ -429,8 +437,10 @@ def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
 #include <string.h>
 #include "ark_component.h"
 #define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
-static const char *lives;
+static const char *lives, *bloom, *exposure;
 static const char *config_string(const char *key) {
+    if (!strcmp(key, "launcher.halo3_bloom")) return bloom;
+    if (!strcmp(key, "launcher.halo3_exposure")) return exposure;
     assert(!strcmp(key, "launcher.odst_firefight_lives"));
     return lives;
 }
@@ -443,7 +453,8 @@ static int config_boolean(const char *key) {
 static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
     "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST",
-    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS"
+    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS",
+    "HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -464,6 +475,7 @@ static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
     return SDL_SetEnvironmentVariable(env, key, "", true);
 }
 """ + body("static int ark_join_environment(SDL_Environment *env, const char *address)") +
+        body("static int ark_frame_environment(SDL_Environment *env, const char *title, int pick)") +
         body("static int ark_reticle_environment(SDL_Environment *env, const char *title, int pick)") +
         body("static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)") +
         body("static const char *ark_campaign_environment(") +
@@ -549,6 +561,17 @@ int main(void) {
             int h3 = !strcmp(mode, "halo3") || !strcmp(mode, "halo3_mcc") ||
                      !strcmp(mode, "halo3_xbox360");
             int odst = !strcmp(mode, "halo3odst");
+            const char *glow[] = {"original", "half", "off", NULL, "bad"};
+            const char *light[] = {"auto", "level", NULL, "bad"};
+            for (int g=0; g<5; ++g) for (int l=0; l<4; ++l) {
+                bloom=glow[g]; exposure=light[l];
+                int apply = pick != 3 && (h3 || odst);
+                assert(ark_join_environment(&env, NULL));
+                assert(ark_frame_environment(&env, title, pick));
+                assert(!strcmp(slot(&env,"HALO_H3_FRAME_BLOOM"), !apply ? "" : g==2 ? "0" : "1"));
+                assert(!strcmp(slot(&env,"HALO_H3_BLOOM_SCALE"), !apply ? "" : g==1 ? "0.5" : "1"));
+                assert(!strcmp(slot(&env,"HALO_H3_FRAME_AUTO"), !apply ? "" : l==1 ? "0" : "1"));
+            }
             for (flat = 0; flat <= 1; flat++)
             for (center = 0; center <= 1; center++) {
                 const char *address = ark_games[i].join_label && pick != 3 ? "127.0.0.1:2302" : NULL;
@@ -562,6 +585,8 @@ int main(void) {
             }
         }
     }
+    env.fail = "HALO_H3_BLOOM_SCALE";
+    assert(!ark_frame_environment(&env,"halo3",1));
     center = flat = 1;
     env.fail = warp;
     assert(!ark_reticle_environment(&env, "halo3odst", 0));

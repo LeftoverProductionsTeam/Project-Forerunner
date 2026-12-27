@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### Halo 3 and ODST frame controls
+
+ChupathingyCE #3017, BirchWoodGod, GPL-3.0-or-later. Both pinned builds
+0b53ca82180a and 0077d8bb27 use h3_frame.c for bloom intensity and
+automatic versus baked exposure. Forerunner now exposes those controls
+without altering the renderer. Source and child environment verified.
+Two launcher checks passed in 0.37 s. Win64 syntax passed in 2.41 s.
+Rendering, saved settings and binary discovery await grouped acceptance.
+
 ### Campaign ally weapon exchange
 
 Partially integrated. GoatH1 #1725 and #1761 by g0atbutt informed the

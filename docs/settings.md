@@ -4,6 +4,15 @@ Most settings are in the game's menus. Everything else is in one file,
 `config.toml`. The game writes it the first time it starts. Every setting is
 in it, commented out at its default, with a line or two about what it does.
 
+## Halo 3 and ODST lighting
+
+In **Play → Select Game**, set **H3 + ODST Bloom** to Original, Half or
+Off to control the glow around bright lights. **H3 + ODST Exposure**
+defaults to Auto, which adapts to changes in scene brightness. Choose
+Level for the map's baked exposure. Both choices apply on the next Ark
+launch and are shared between these two titles. Fixed camera effects can
+still dictate exposure. Restore Original and Auto for the default look.
+
 ## Trading with campaign allies
 
 Turn on **Settings → Gameplay → Ally Weapon Swap** before playing.

@@ -309,6 +309,11 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert "halo3_profile.txt" in restart["serialization"]
                     for row in component["mcc_campaign"]:
                         assert row["max_local_players"] == (1 if row["scenario"] in ("005_intro", "130_epilogue") else 4)
+                    frame = component["frame_lighting"]
+                    assert frame["bloom_setting"] == "launcher.halo3_bloom" and frame["bloom_default"] == "original"
+                    assert frame["bloom_values"] == "original|half|off"
+                    assert frame["exposure_setting"] == "launcher.halo3_exposure" and frame["exposure_default"] == "auto"
+                    assert frame["exposure_values"] == "auto|level"
                     sight = component["reticle"]
                     odst = component["mode"] == "halo3odst"
                     assert sight["setting"] == ("launcher.odst_flat_visor" if odst else "launcher.halo3_center_reticle")
@@ -316,6 +321,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert sight["default"] is False and sight["environment"] == "HALO_H3_RETICLE"
                     assert "unzoomed" in sight["scope"] and "LiveLink" in sight["reload"]
                 else:
+                    assert "frame_lighting" not in component
                     assert "reticle" not in component and "direct_campaign_players" not in component
                     assert "solo_restart" not in component
                 if component["mode"] == "halo3":

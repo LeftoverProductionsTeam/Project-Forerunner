@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+With the next guarded Ark launch, check Select Game → H3 + ODST Bloom
+and Exposure. Save Half and Level, restart, read the profile and Spark
+frame_lighting, compare bright and shaded views, then restore Original
+and Auto. Cover Halo 3 and offline ODST during existing mission checks.
+No renderer or installed acceptance yet.
+
 Combine Ally Weapon Swap with the campaign checks below. Verify the saved
 toggle and Spark discovery, trade a plasma pistol and rifle with a Marine,
 check firing, crouching and returned ammo, then compare host and guest

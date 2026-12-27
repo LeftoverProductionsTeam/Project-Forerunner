@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+### Ark frame lighting
+
+Check the selected binary's `--spark-authoring` component for
+`frame_lighting` on Halo 3 (MCC or Xbox 360) or offline ODST (MCC).
+Uses the component revision and its existing map admission. Under
+`[launcher]`, serialize `halo3_bloom` as `"original"` (default),
+`"half"` or `"off"` and `halo3_exposure` as `"auto"` (default) or
+`"level"`. The discovery value lists are pipe-delimited. Reject other
+values. Read back saved strings from the launcher profile. The child
+receives HALO_H3_FRAME_BLOOM and HALO_H3_BLOOM_SCALE as 1/1, 1/0.5 or
+0/1 respectively and HALO_H3_FRAME_AUTO as 1 or 0. Fixed camera
+effects can take precedence. Local presentation only, shared between
+titles, effective next Select Game launch. No network authority, map
+edit, recompile or LiveLink write. Discovery does not prove rendering.
+
 ### Campaign ally weapon exchange
 
 Read `campaign_coop` from the selected runtime's `--spark-authoring`.
