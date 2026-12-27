@@ -135,6 +135,98 @@ def run_host_continue(work, executable, data_root, net):
             "guest_frame": str(captures[-1]), "work": str(root)}
 
 
+def test_windows_host_save_writer(tmp_path):
+    """Exercise the native writer, including contention with a second host on the same profile."""
+    import hashlib
+    import shutil
+    import zlib as crc
+    import sys
+    from harness import structure
+
+    if sys.platform != "win32" or not shutil.which("clang"):
+        pytest.skip("Requires the Windows file and thread backends and clang")
+    threads = (ROOT / "source/bungie_net/common/thread_win32.c").read_text()
+    state = (ROOT / "source/saved games/game_state.c").read_text()
+    header = (ROOT / "source/saved games/game_state.h").read_text()
+    writer = state[state.index("enum { HOST_HOME_BYTES"):state.index("boolean game_state_port_coop_load(")]
+    src = r'''
+#include <windows.h>
+#include <assert.h>
+#include <stdio.h>
+#include <stddef.h>
+#include "posix.h"
+#include "zlib_prefixed.h"
+#include "halo_port_capacity.h"
+#define FLAG(n) (1u<<(n))
+#define TEST_FLAG(v,n) ((v)&FLAG(n))
+#define match_assert(file,line,cond) assert(cond)
+#define csmemcpy memcpy
+#define csmemset memset
+#define error(...) ((void)0)
+typedef unsigned short word;
+enum { NONE=-1, GAME_STATE_SIZE=HALO_PORT_GAME_STATE_SIZE, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4 };
+''' + threads[threads.index("enum\n{"):threads.index("boolean create_mutex(")] + function(threads, "get_thread_from_pool") + \
+        structure(header, "game_state_header") + r'''
+static byte image[GAME_STATE_SIZE];
+static struct { struct game_state_header *header; byte *base_address; unsigned long allocation_size_checksum; }
+    game_state_globals = {(void *)image, image, 7};
+static int player_ui_get_active_player_profile_index(int p){return 0;}
+static int player_ui_get_path_to_local_player_profile_directory(int p,char *out){strcpy(out,".\\");return 1;}
+static void platform_translate_path(char const *in,char *out,long n){assert(strlen(in)<n);strcpy(out,in);}
+static int main_get_solo_level_from_name(char const *name){return strcmp(name,"b30")?NONE:0;}
+static int stubbs_mode_active(void){return 0;}
+static long game_time_get(void){return 400;}
+static long network_coop_guidance_size(void){return 4;}
+static void *global_scenario_get(void){return 0;}
+static long coop_vehicles_saved_homes(void *out,long n,void *base){memcpy(out,"HOME",4);return 4;}
+''' + writer + r'''
+int main(int argc,char **argv){
+    char name[256];short difficulty;int lock=-1;
+    assert(argc==2);
+    strcpy(game_state_globals.header->map_name,"b30");
+    game_state_globals.header->allocation_size_checksum=7;
+    game_state_globals.header->difficulty=atoi(argv[1]);
+    if(!strcmp(argv[1],"2"))lock=posix_gear_lock("coop-host.bin.lock");
+    if(!strcmp(argv[1],"3"))memset(&thread_globals,1,sizeof(thread_globals));
+    image[GAME_STATE_SIZE-1]=31;
+    game_state_port_coop_store("GOAL");
+    assert((host_write.thread!=NULL)==(argv[1][0]!='3'));
+    image[GAME_STATE_SIZE-1]=88;
+    assert(game_state_port_coop_saved_game(name,&difficulty));
+    assert(!host_write.thread&&!host_write.record&&!strcmp(name,"b30"));
+    if(argv[1][0]=='2'){
+        assert(lock>=0&&!host_write.written&&difficulty==1);
+        posix_gear_unlock(lock);
+    }else assert(host_write.written&&difficulty==atoi(argv[1]));
+    return 0;
+}
+'''
+    path = tmp_path / "save.c"
+    path.write_text(src)
+    exe = tmp_path / "save.exe"
+    zlib = ROOT / "port/third_party/zlib"
+    built = subprocess.run(["clang", "-std=gnu99", "-D_CRT_SECURE_NO_WARNINGS", "-DZ_PREFIX",
+                            "-I", str(zlib), "-I", str(ROOT / "port/linux/src"),
+                            "-iquote", str(ROOT / "port/linux/include"), str(path),
+                            str(ROOT / "port/windows/src/win32_files.c"), str(zlib / "crc32.c"),
+                            "-o", str(exe)], capture_output=True, text=True, timeout=30)
+    assert built.returncode == 0, built.stderr
+    previous = None
+    for mode in ("1", "2", "3"):  # worker, conflicting writer, synchronous fallback
+        subprocess.run([str(exe), mode], cwd=tmp_path, timeout=10, check=True)
+        data = (tmp_path / "coop-host.bin").read_bytes()
+        assert data.endswith(b"\x1fGOALHOME")
+        image = int.from_bytes(data[8:12], "little")
+        header = len(data) - image - 8
+        assert crc.crc32(data[header:]) == int.from_bytes(data[header-8:header-4], "little")
+        assert crc.crc32(data[:header-4]) == int.from_bytes(data[header-4:header], "little")
+        digest = hashlib.sha256(data).hexdigest()
+        assert (digest == previous) == (mode == "2")
+        previous = digest
+        del data
+        assert not (tmp_path / "coop-host.bin.new").exists()
+
+
 def test_offline_host_checkpoint_record(tmp_path):
     """Bad disk data must fail before mutating the current campaign or its roster."""
     from harness import structure
