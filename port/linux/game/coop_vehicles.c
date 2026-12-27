@@ -410,7 +410,7 @@ static boolean vehicles_read_homes(void const *buffer, long size, void const *ba
 	struct scenario *scenario;
 	struct tag_block *placements;
 	long stride, number;
-	long rows[VEHICLE_HOMES];
+	struct { long row, current; } seen[VEHICLE_HOMES];
 
 	if (apply)
 		saved_valid = FALSE;
@@ -451,10 +451,13 @@ static boolean vehicles_read_homes(void const *buffer, long size, void const *ba
 			struct scenario_object_palette_entry);
 		if (!entry || entry->reference.index != record.definition)
 			return FALSE;
+		/* One vehicle can draw on only one home's replacement budget.
+		 * Compare full salted handles so a reused slot remains distinct. */
 		for (i = 0; i < number; i++)
-			if (rows[i] == record.row)
+			if (seen[i].row == record.row || seen[i].current == record.current)
 				return FALSE;
-		rows[number] = record.row;
+		seen[number].row = record.row;
+		seen[number].current = record.current;
 		if (record.settled == VEHICLE_SETTLE_TICKS)
 		{
 			if (!VALID_INDEX(record.bsp, scenario->structure_bsp_references.count) ||

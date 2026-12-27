@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def run_host_continue(work, executable, data_root, net):
     """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "gameplay")."""
     from contextlib import ExitStack
+    from forerunner_playtest import complete_native_frame
     import hashlib
     import re
     import shutil
@@ -40,6 +41,7 @@ def run_host_continue(work, executable, data_root, net):
     solo_hash = hashlib.sha256(solo.read_bytes()).hexdigest()
     frames = root / "guest-frames"
     frames.mkdir()
+    startup_frames = set()
 
     def text(path):
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
@@ -100,6 +102,10 @@ def run_host_continue(work, executable, data_root, net):
                         cue = re.search(r"network test: cue at tick (\d+):\s+\(game_save_no_timeout\)", text(logs[0]))
                         if not cue or int(writes[-1]) < int(cue[1]):
                             continue
+                    else:
+                        # Periodic screenshots also run in the lobby and loading screens.
+                        # Only consider frames submitted after both peers reached gameplay.
+                        startup_frames.update(frames.glob("*.bmp"))
                     baseline = max(ticks)
                 if min(ticks) >= baseline + 5 * net.TICKS_PER_SECOND:
                     break
@@ -129,10 +135,13 @@ def run_host_continue(work, executable, data_root, net):
     saved = launch(False)
     resumed = launch(True)
     assert resumed["tick"] == saved["tick"], (saved, resumed)
-    captures = sorted(frames.glob("*.bmp"))
-    assert captures, "No guest frame captured on Continue"
+    captures = sorted(set(frames.glob("*.bmp")) - startup_frames, key=lambda path: path.stat().st_mtime_ns,
+                      reverse=True)
+    # The last job may have stopped mid-write. Never credit a truncated or black BMP.
+    frame = next((path for path in captures if complete_native_frame(path)), None)
+    assert frame, f"No complete visible guest frame after Continue ({len(captures)} candidate frames)"
     return {"save": saved, "continue": resumed, "solo_sha256": solo_hash,
-            "guest_frame": str(captures[-1]), "work": str(root)}
+            "guest_frame": str(frame), "work": str(root)}
 
 
 def test_windows_campaign_sessions():

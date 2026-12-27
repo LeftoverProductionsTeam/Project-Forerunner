@@ -294,6 +294,7 @@ def test_emp_drive_power(tmp_path):
     actual += "\n".join(function(src, name) for name in ("vehicle_emp_reset", "vehicle_emp_hit", "vehicle_emp_apply"))
     run_c(tmp_path, r"""
 #include <assert.h>
+#include <stddef.h>
 #include <string.h>
 typedef int boolean;
 enum {NONE=-1,FALSE=0,TRUE=1,_game_connection_local=0,_scenario_type_solo=1,
@@ -318,7 +319,9 @@ static const int zero=0;
 #define global_scenario_try_and_get() (&scenario)
 #define global_scenario_get() (&scenario)
 #define object_try_and_get(i) ((i)==NONE?NULL:&target)
-#define object_get_ultimate_parent(i) root
+/* A macro returning root would read vehicle_emp_hit's uninitialized local
+   of the same name instead of this fixture's simulated parent. */
+static long object_get_ultimate_parent(long index) { (void)index; return root; }
 #define vehicle_datum_try_and_get(i) ((i)==0x10002?&vehicle:NULL)
 #define game_time_get() tick
 """ + actual + r"""

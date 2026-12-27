@@ -470,6 +470,13 @@ static void host_continue(void) {
  memcpy(image+sizeof(struct coop_saved_homes)+sizeof(row),&row,sizeof(row));
  CHECK(!coop_vehicles_saved_homes_valid(image,size,&rider_scenario,102),"accepted duplicate vehicle row in preflight");
  coop_vehicles_saved_homes_load(image,size,&rider_scenario);CHECK(!saved_valid,"accepted duplicate vehicle row");
+ row.row=3;row.current=copy;
+ memcpy(image+sizeof(struct coop_saved_homes)+sizeof(row),&row,sizeof(row));
+ CHECK(!coop_vehicles_saved_homes_valid(image,size,&rider_scenario,102),"one car received two replacement budgets");
+ coop_vehicles_saved_homes_load(image,size,&rider_scenario);CHECK(!saved_valid,"loaded two homes for one vehicle");
+ row.current=copy+0x10000;
+ memcpy(image+sizeof(struct coop_saved_homes)+sizeof(row),&row,sizeof(row));
+ CHECK(coop_vehicles_saved_homes_valid(image,size,&rider_scenario,102),"a reused slot with a new salt is distinct");
 }
 static void recreated(void) {
  long index=reset();settle();drive(index,11);coop_vehicles_register(make(2,1),&sources[0]);CHECK(coop_vehicle_homes.count==1&&coop_vehicle_homes.homes[0].copies==1,"script recreation reset budget");
@@ -487,13 +494,18 @@ static void rider_release(char const *name) {
  for(i=0;i<2;i++) {coop_enemies.riders[i].vehicle_index=ship;coop_enemies.riders[i].encounter_index=0x10003;
   coop_enemies.riders[i].squad_index=1;coop_enemies.riders[i].variant_definition_index=5+i;}
  if(!strcmp(name,"riders-waiting")) {
+  const int limit=MAXIMUM_ACTORS-COOP_ENEMIES_LEVEL_ACTORS;
   long buf[RIDER_PROFILE_WORDS],len;
   memset(&coop_enemies,0,sizeof(coop_enemies));coop_enemies_set_battles(3);
+  fixture_actors.actual_count=limit-2;
+  CHECK(coop_enemies_extra_count(0,4)==2,"missing slots before queuing extras");
   coop_enemies_wait_for_bsp(0x10003,1,1);coop_enemies_wait_for_bsp(0x10003,1,2);
-  fixture_actors.actual_count=254;
   CHECK(!coop_enemies_extra_count(0,4),"waiting actors overbooked reserve");
+  /* Queued extras own those two slots. Only live level actors filling them
+   * before the next retry should prevent the queue consuming them. */
+  fixture_actors.actual_count=limit;
   now=15;coop_enemies_update();CHECK(!waiting_attempts&&coop_enemies.waiting_count==2,"reserve breached");
-  fixture_actors.actual_count=0;now++;coop_enemies_update();CHECK(!waiting_attempts,"retried every tick");
+  fixture_actors.actual_count=limit-2;now++;coop_enemies_update();CHECK(!waiting_attempts,"retried every tick");
   now=30;coop_enemies_update();CHECK(waiting_attempts==2&&waiting_scans==2,"repeated squad scans");
   coop_enemies_checkpoint_saved();len=coop_enemies_profile_write(buf,sizeof(buf),now);
   CHECK(len==7*sizeof(long),"waiting-only checkpoint lost");

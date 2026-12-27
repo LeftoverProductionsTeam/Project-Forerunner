@@ -101,6 +101,14 @@ static boolean extraction_script_radio(char const *name,long sound){radio_calls+
 static boolean mcc_hs_script_evaluate(short script,long thread,boolean initialize){return FALSE;}
 static struct { struct { struct hs_script elements[1]; } hs_scripts; } fake_scenario;
 #define global_scenario_get() (&fake_scenario)
+/* CE does not create a Stubbs unit when a name no longer resolves. */
+#define stubbs_mode_active() FALSE
+#define stubbs_functions_name_placed_on_demand(name) FALSE
+#define hs_object_create(name) CHECK(FALSE, "unexpected on-demand spawn")
+static long parked_root = NONE;
+#define scenario_uses_regional_gameplay(scenario) (parked_root != NONE)
+#define object_get_ultimate_parent(object) (object)
+#define game_engine_object_parked(root,type) ((root) == parked_root)
 #define TAG_BLOCK_GET_ELEMENT(block, index, type) (&(block)->elements[index])
 #define animation_graph_definition_get(index) (&fake_animation_graph)
 
@@ -120,7 +128,7 @@ static long object_index_from_name_index(short name_index)
 	return name_index>=0 && name_index<MAXIMUM_FAKE_NAMES ? fake_names[name_index] : NONE;
 }
 
-static boolean scenario_trigger_volume_test_point(short volume, real_point3d *point)
+static boolean scenario_trigger_volume_test_point(short volume, real_point3d const *point)
 {
 	volume_tests++;
 	return point && volume_holds_everything;
@@ -493,6 +501,9 @@ int main(int argc, char **argv)
 
 		CHECK(volume_test_object(global_node(_hs_type_object, _hs_type_object, vehicle))==TRUE, "the living vehicle");
 		CHECK(volume_tests==1, "tested %d times", volume_tests);
+		parked_root = vehicle;
+		CHECK(!scenario_trigger_volume_test_object(0, vehicle) && volume_tests==1,
+			"parked vehicle triggered a volume in another region");
 		return 0;
 	}
 	/* the crash on the dedicated server: a vehicle a global held, deleted */

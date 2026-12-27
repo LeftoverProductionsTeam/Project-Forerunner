@@ -173,14 +173,14 @@ struct scenario { int active; };
 static struct player_datum players[]={{0,0,0,0},{NONE,0,1,1},{NONE,0,2,2}};
 static struct object_datum objects[3];
 static struct structure_bsp bsp={{3}};
-static struct scenario scenario={1};
+static struct scenario fixture_scenario={1};
 static int connection=2, coop=1, cinematic, independent=1;
 #define game_connection() connection
 #define network_coop_active() coop
 #define cinematic_in_progress() cinematic
 #define data_iterator_new(i,d) ((i)->n=0)
 #define data_iterator_next(i) ((i)->n<3 ? &players[(i)->n++] : NULL)
-#define global_scenario_try_and_get() (&scenario)
+#define global_scenario_try_and_get() (&fixture_scenario)
 #define scenario_uses_regional_gameplay(s) 1
 #define network_regional_independent_bsp_ready() independent
 #define global_structure_bsp_index_get() 0
