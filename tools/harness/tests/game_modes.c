@@ -22,7 +22,11 @@ static boolean client;
 static short draws;
 static struct {
  byte levels[8]; short level_count;
+ long equipped_unit[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+ short equipped_level[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+ boolean equipping;
  struct {
+  void (*player_update_each_tick)(long);
   long (*get_player_score)(long,short);
   void (*player_killed_player)(long,long,long,boolean);
  } slayer;
@@ -51,13 +55,39 @@ static long score_of(long i,short mode){(void)mode;return slayer_globals.individ
 #define game_engine_get_variant() (&match)
 #define update_speed_for_score(victim,killer) ((void)0)
 #define find_next_target(killer) ((void)0)
-struct unit_datum { struct { real body_vitality, shield_vitality, maximum_shield_vitality; long damage_flags; } object; };
+struct unit_datum { struct { real body_vitality, shield_vitality, maximum_shield_vitality; long damage_flags; } object;
+ struct {
+  long weapon_object_indices[4];
+  short current_weapon_index, desired_weapon_index, grenade_throw_state;
+ } unit;
+};
 static struct player_datum killer_player = { 7 };
 static struct unit_datum killer_unit;
 static boolean hardcore=TRUE;
 static boolean game_modes_hardcore(void){return hardcore;}
 static struct player_datum *player_try_and_get(long index){return index==1?&killer_player:NULL;}
 static struct unit_datum *unit_try_and_get(long index){return index==7?&killer_unit:NULL;}
+/* Simulate only object storage and the inventory insertion boundary. */
+#define MAXIMUM_WEAPONS_PER_UNIT 4
+enum { _unit_grenade_throw_idle=0 };
+struct object_placement_data { long definition; };
+static int creates,deletes;
+static boolean spent,reject;
+static struct unit_datum *unit_get(long index){return unit_try_and_get(index);}
+static boolean gun_game_weapon_empty(long index){(void)index;return spent;}
+static boolean object_try_and_get(long index){return index!=NONE;}
+static void object_delete(long index){(void)index;deletes++;}
+static void object_placement_data_new(struct object_placement_data *p,long def,long owner){
+ (void)owner;p->definition=def;
+}
+static long object_new(struct object_placement_data *p){creates++;return p->definition;}
+static boolean gun_game_allow_pick_up(long unit_index,long weapon_index);
+static boolean unit_add_weapon_to_inventory(long index,long weapon,short mode){
+ if(reject||mode!=2||!gun_game_allow_pick_up(index,weapon))return FALSE;
+ killer_unit.unit.weapon_object_indices[0]=weapon;
+ killer_unit.unit.current_weapon_index=0;
+ return TRUE;
+}
 static struct { boolean objectives_bound; short last_human,survivors_safe; } infection;
 static float inputs[2];
 #define platform_log(...) ((void)0)
@@ -214,6 +244,43 @@ int main(int argc,char **argv)
   CHECK(!infection_state_valid(&state,3,0),"a score too large");
   state=valid_state();state.players[1].reserved[1]=1;
   CHECK(!infection_state_valid(&state,3,0),"reserved bytes set");
+ } else if (!strcmp(case_name,"gun_game_inventory")||!strcmp(case_name,"gun_game_retry")) {
+  map_with_every_weapon();
+  options.gun_game_order=_gun_game_order_weakest_first;
+  gun_game_levels_build();
+  gun_game.slayer.get_player_score=score_of;
+  gun_game.slayer.player_killed_player=slayer_engine_player_killed_player;
+  players[1].team_index=1;
+  players[0].unit_index=7;
+  long *slots=killer_unit.unit.weapon_object_indices;
+  slots[0]=slots[1]=91;
+  slots[2]=slots[3]=NONE;
+  killer_unit.unit.desired_weapon_index=1;
+  gun_game_postspawn(0);
+  CHECK(creates==1&&deletes==1&&slots[0]==100+gun_game.levels[0]&&slots[1]==NONE,"replace shared slots once");
+  CHECK(killer_unit.unit.desired_weapon_index==NONE&&!gun_game.equipping,"clear obsolete selection");
+  CHECK(gun_game_allow_pick_up(7,slots[0])&&!gun_game_allow_pick_up(7,91),"only ready held weapon");
+  if (!strcmp(case_name,"gun_game_inventory")) {
+   gun_game_player_killed_player(0,NONE,1,FALSE);
+   client=TRUE;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==1&&deletes==1,"client may not replace inventory");
+   client=FALSE;
+   killer_unit.unit.grenade_throw_state=1;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==1&&deletes==1,"wait for grenade");
+   killer_unit.unit.grenade_throw_state=_unit_grenade_throw_idle;
+   gun_game_player_update_each_tick(0);
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==2&&deletes==2&&slots[0]==100+gun_game.levels[1],"advance once after kill");
+  } else {
+   spent=reject=TRUE;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==2&&deletes==3&&slots[0]==NONE&&!gun_game.equipping,"clean up rejected replacement");
+   spent=reject=FALSE;
+   gun_game_player_update_each_tick(0);
+   CHECK(creates==3&&deletes==3&&slots[0]==100+gun_game.levels[0],"retry empty hand");
+  }
  } else if (!strcmp(case_name,"gun_game_kills")||!strcmp(case_name,"gun_game_demotion")) {
   map_with_every_weapon();
   options.gun_game_order=_gun_game_order_weakest_first;

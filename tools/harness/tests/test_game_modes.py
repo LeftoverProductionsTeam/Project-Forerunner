@@ -43,7 +43,9 @@ def generated(fault=None):
         function(gun_game, 'gun_game_levels_build'),
         function(slayer, 'slayer_engine_adjust_score'), function(slayer, 'game_engine_slayer_adjust_score'),
         function(slayer, 'slayer_engine_player_killed_player'),
-        function(gun_game, 'gun_game_player_level'), function(gun_game, 'gun_game_player_killed_player')])
+        function(gun_game, 'gun_game_player_level'), function(gun_game, 'gun_game_player_killed_player'),
+        *(function(gun_game, name) for name in ('gun_game_delete_weapons', 'gun_game_equip', 'gun_game_postspawn',
+                                                'gun_game_player_update_each_tick', 'gun_game_allow_pick_up'))])
     if fault:
         code = mutated(code, *fault)
     return (('enums.inc', enums), ('structures.inc', structures), ('under_test.inc', code))
@@ -51,7 +53,8 @@ def generated(fault=None):
 
 CASES = ['options_default', 'hardcore_restore', 'hardcore_no_restore', 'sanitize_defaults', 'sanitize_range',
          'sanitize_keeps', 'variant_mode', 'round_result', 'state_valid', 'gun_game_order', 'gun_game_missing',
-         'gun_game_random', 'gun_game_kills', 'gun_game_demotion', 'kind', 'kind_untrusted']
+         'gun_game_random', 'gun_game_kills', 'gun_game_demotion', 'gun_game_inventory', 'gun_game_retry',
+         'kind', 'kind_untrusted']
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -72,6 +75,9 @@ def test_case(case):
     (('if (game_engine_loadout_weapon_definition(weapon) != NONE)', 'if (TRUE)'), 'gun_game_missing'),
     (('&& !network_game_distributed_client()', ''), 'gun_game_random'),
     (('game_variant_options_get()->gun_game_melee_demotes &&', ''), 'gun_game_demotion'),
+    (('network_game_distributed_client() || !VALID_INDEX(slot,', '!VALID_INDEX(slot,'), 'gun_game_inventory'),
+    (('if (current != NONE && !gun_game_weapon_empty(current))', 'if (current == NONE || !gun_game_weapon_empty(current))'),
+     'gun_game_retry'),
     (('game_engine_index == game_engine_slayer && mode > _game_mode_none', 'mode > _game_mode_none'),
      'kind_untrusted'),
     (('if (!hardcore || game_engine_index', 'if (game_engine_index'), 'kind_untrusted'),

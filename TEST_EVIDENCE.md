@@ -1,5 +1,52 @@
 # Forerunner test evidence
 
+## Wizard file matches — private Win64 d8f9fab524
+
+Wizard e782ad19071efa1c73f30be44feb6b7e073e15f00337e23d877a8e9776f2f3ad,
+D3D11 RTX 4070 Ti, 640×480 capped at 30, one local player and seven
+Heroic bots, one-minute file limits. Frame statistics exclude the first
+150 map frames. Local play only. Separate from the scoped test count.
+
+Gun Game parsed score 38, played to the eight available levels, then
+reported game over to 8 from tick 1380 through 1560. Player 4 ended at
+9 kills, score 9, 3 deaths. Observed tick / score / weapon definition
+(hex) for this player, sampled once per 30 ticks.
+
+    30/0/171   90/1/3c3   420/2/215   690/3/81   810/4/81
+    840/4/274  990/5/4a1  1020/6/31a  1170/7/371 1380/9/371
+
+Score 4 retained the prior weapon in one sample and changed by the next.
+There was no score 8 sample. Exit 0, 83.39 s, 2607.2 MiB peak commit.
+1973 frames, 30.0 FPS, 28.71 FPS 1% low, P95/P99/worst 33.57/33.89/48.07 ms.
+
+SWAT and all four Hardcore bases entered game over at tick 1830 through tick 2010.
+All exited 0. Each row lists target, elapsed seconds, peak job commit MiB,
+frames, FPS, 1% low FPS and P95/P99/worst frame time in milliseconds.
+
+    SWAT       37  83.14  2582.3  2036  30.0  29.50  33.53/33.83/34.48
+    Hardcore   39  83.14  2579.8  2035  30.0  29.42  33.52/33.84/34.33
+    HC CTF      4  83.14  2584.1  2036  30.0  29.41  33.51/33.86/34.35
+    HC Oddball 43  83.14  2595.2  2037  30.0  29.41  33.58/33.87/34.43
+    HC King    47  83.14  2585.1  2036  30.0  28.90  33.56/34.15/35.91
+
+Final individual score fields were all zero in CTF, Oddball and King
+despite kills. Timed endings only. No objective scoring or guest claim.
+Across six jobs the largest sampled workspace was 888,713,264 bytes.
+Minimum available RAM/commit 8995/5319 MiB. Maximum observed desktop
+VRAM delta 146 MiB. This is not a per-process GPU allocation measurement.
+
+## CE Gun Game equipment — isolated inventory boundary
+
+The existing game_modes harness compiled the native postspawn, tick,
+equip, slot deletion and pickup handlers with the kill and score callbacks.
+One host kill replaced the weapon once after a grenade throw. A client
+tick left it alone. Shared slots were cleared with one deletion. A failed
+inventory insertion deleted the rejected object and retried next tick.
+Removing the client guard or skipping the empty-hand retry failed the
+corresponding check. Storage, ammo exhaustion and insertion were simulated.
+Twelve selected checks passed in 4.88 s at 43.2 MiB peak job commit.
+Four were new. No guest replication is inferred.
+
 ## ODST 19 and 20 — private Windows compilation
 
 Applied the existing 20 patches from d8f9fab524 to ChupathingyCE
