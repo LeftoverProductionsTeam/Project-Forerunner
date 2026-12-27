@@ -1,5 +1,204 @@
 # Forerunner test evidence
 
+### Windows renderer selection and shader work • 352104ffd0
+
+**User workflow.** The Win64 candidate at
+`352104ffd0ba0a4a9881328121dc8ecc9d800324`, SHA-256
+`5454b16dbbf5ab14d9844e17d67470664758e65c5cb8ce3625fba4bf4f35de3f`,
+ran from a disposable profile. The existing launcher input fixture
+opened Play → Select Game, selected Vulkan, used Tab to restore Ark
+Default, reselected Vulkan, changed spare lives from 2 to 1 and chose
+ODST Firefight → Alpha Site. Read the actual 640×480 launcher frames
+for each change (`fc53f4622f4f6a06`, `1accb7e859dcc0e6`,
+`c8db26adb5ef51dc`, `cd3cdde33397cabf`). The resulting launcher keys
+were `ark_renderer = "vulkan"` and `odst_firefight_lives = "1"`.
+Session sharing was off. The CE display setting remained absent and
+the companion's on-disk display renderer stayed `gl`.
+
+**ODST.** The launcher started Ark `6bdc6f6648`, offline companion
+`4b40a759b942c8e2203027d6708481a1b95de4fe1b2016b27a99121ce62a616b`.
+The child logged `renderer=bgfx-vulkan` and Vulkan on an RTX 4070 Ti.
+The player's start was 11 on BSP 2 of MCC sc130, insertion 5. The
+first set started at tick 471 with one spare life. The initial
+`sq_sur_b_initial` wave placed 4 squads, 13 enemies. The existing
+companion death fixture killed the player at mission seconds 20 and 27.
+Observed first-person play, a respawn with zero spares and the Last Man
+Standing HUD (event tick 692), then the second death. The Game Over
+event ran at tick 993. The engine logged its stand-in menu return and
+the frame log changed to the shell's Blood Gulch map. No final menu
+image was reviewed. This checks the real respawn and defeat logic with
+scripted deaths, without claiming an enemy kill, a cleared wave,
+full authored ending, online play or human acceptance.
+
+The 92.89 s owned job includes 13.83 s in the launcher. Peak job commit
+was 4,881.3 MiB. Minimum free RAM and commit headroom were 11,288 and
+8,744 MiB. Desktop VRAM delta peaked at 1,128 MiB. Sampled work folder
+peak 1,039,765,457 bytes, including a 22,119,372 byte capture cache.
+Child profile peak 806,599,949 bytes, child cache 17,036,671 bytes.
+These nested figures are part of the folder total. Automated cleanup
+removed the disposable profile and all captured frames.
+
+**Nightly handoffs.** Both launches selected pinned ChupathingyCE
+`0b53ca82180a897d584881acdf241f2add0f3d03` with separate test
+profiles, session settings sharing off and the companion's saved
+renderer still `gl`. With D3D11 saved in the parent, process override
+`HALO_RENDERER=vulkan` selected `bgfx-vulkan` in Halo 3 MCC on the
+RTX 4070 Ti. Sierra 117 (`010_jungle`) produced 1,174 level samples,
+checkpoint messages at ticks 55, 173 and 340, and a reviewed
+first-person forest view with HUD. Last 150 samples at a 30 FPS cap
+averaged 30.00 FPS, 1% low 29.53, P95 / P99 / worst 33.40 / 33.86 /
+33.87 ms. The peak across all level-labelled intervals was 3,995 ms.
+No claim of smooth entry or a complete mission. The job took 71.25 s,
+4,148.0 MiB peak commit, 1,028,717,820 bytes sampled workspace peak,
+13,979,372 bytes child cache.
+
+Halo 2 MCC on the same adapter honored D3D12 via the launcher row
+(`renderer=bgfx-d3d12`). The first attempt contained a Lockout
+string but only main menu frames. The launcher and title rendered.
+79.95 s, 3,152.4 MiB peak commit, 1,015,491,481 bytes sampled
+workspace peak, 2,072,311 bytes child cache. Across this pair the
+largest observed free VRAM reduction was 1,023 MiB.
+
+A diagnostic run found the lobby held at one of two players. That
+job took 79.45 s, 3,149.4 MiB peak commit, 1,022,857,834 bytes at
+peak with a 2,061,271 byte companion cache. For the corrected launch,
+use the Nightly MCC picker and the existing local test controls
+`HALO_NETWORK_TEST=local:lockout`, `HALO_TEST_GAMEPADS=2`,
+`HALO_NETWORK_TEST_LOCAL_PLAYERS=2`, `HALO_NETWORK_TEST_START=6`,
+`HALO_TEST_INPUT=bot:7`. No change to player admission rules.
+
+Nightly SHA-256
+`7de2c23cd9fcaebd3f1d62dd6dd1fb948345ae59ca081c75ef91b694f1cc0cbe`.
+Verified two players on one machine. Reviewed split-screen views
+at frames 500 (SHA-256
+`d62786346d6f73cb073da36b6d15274c3d20577c1b94fa911810fa2854395ab7`)
+and 900. Two HUDs and weapon views were visible, then a respawn
+countdown in the top half. At ticks 120 and 240, player 0 moved from
+(-9.20, -2.63, -10.14) to (-9.25, -3.63, -9.14). Player 1 stayed at
+(12.55, -6.70, -7.55). Of 806 Lockout samples, the final 150 averaged
+30.00 FPS, 1% low 29.61, P95 / P99 / worst 33.44 / 33.62 / 33.77 ms.
+Peak across all level-labelled intervals 1,885 ms. Job 62.53 s,
+3,786.3 MiB peak commit, desktop VRAM delta 929 MiB, sampled workspace
+1,021,947,176 bytes with 3,404,055 bytes in the child cache. One PC
+with simulated pads. This does not qualify physical controls or an
+online game.
+
+**CE gameplay.** The comparison used the previous installed 01828e1851
+(`2c9dff74e6d188725f0c8436801f344e19e2ea317957e5d1ea7dad7e7179a39f`,
+base) and the grouped candidate (next). Stock Blood Gulch
+`50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f`,
+`tools/bench.py`, bot 7, seed 137, native 640×480, MSAA 2×, shader
+preparation enabled, uncapped with VSync off. Each renderer confirmed
+its requested backend. Fresh means an empty game cache. Reuse means
+a second process with that build's game cache. OS and driver caches
+were left intact. The reference input SHA-256 was
+`c696278803d4467e4da73d96e6cbc8dc01f8c93bac4e12a7703084d12c3ba3d8`.
+Every replay matched all 720 simulation ticks (hash file prefix
+`f6bddbe1f2d4bbd2`). Steady play starts at tick 120. The 1% low
+uses the mean interval of the slowest 1% of frames. Entry gives the
+worst interval including startup in the replay frame log, at tick 1.
+Cache is the logical size at process exit.
+
+| Run | Frames | FPS | 1% low | P95 ms | P99 ms | Worst ms | Entry ms | Cache bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| base-gl | 7446 | 372.356 | 136.465 | 4.715 | 6.237 | 13.617 | 134.572 | 11155 |
+| base-gl-reuse | 6151 | 307.596 | 129.831 | 5.033 | 6.491 | 11.964 | 124.764 | 11155 |
+| next-gl | 6096 | 304.882 | 127.127 | 5.094 | 6.596 | 10.869 | 131.92 | 11155 |
+| next-gl-reuse | 6063 | 303.194 | 118.218 | 5.088 | 7.137 | 12.053 | 128.546 | 11155 |
+| next-vulkan | 8665 | 433.35 | 169.06 | 3.642 | 4.805 | 9.357 | 212.794 | 166367989 |
+| next-vulkan-reuse | 8894 | 444.796 | 195.914 | 3.569 | 4.539 | 7.296 | 96.284 | 166368213 |
+| base-vulkan | 9175 | 458.88 | 200.654 | 3.376 | 4.239 | 9.053 | 201.893 | 166367989 |
+| base-vulkan-reuse | 9237 | 461.948 | 204.377 | 3.375 | 4.313 | 6.726 | 96.865 | 166368213 |
+| base-d3d11 | 11578 | 579.07 | 220.189 | 2.774 | 3.728 | 8.893 | 105.241 | 494061 |
+| base-d3d11-reuse | 11477 | 574.058 | 221.957 | 2.817 | 3.794 | 7.712 | 129.638 | 495679 |
+| next-d3d11 | 11575 | 578.913 | 218.001 | 2.828 | 3.841 | 8.094 | 103.13 | 494061 |
+| next-d3d11-reuse | 11633 | 581.8 | 217.887 | 2.732 | 3.788 | 8.404 | 128.995 | 495711 |
+
+All steady samples stayed under 33 ms. Both fresh Vulkan processes
+exceeded 33 ms twice across the whole replay. Each other replay did
+so once. The fresh Vulkan run made 90 programs and the second made
+148, zero failures. Programs continued into play on fresh runs.
+The tick 1 interval does not measure total time to player control.
+First logged frame to the first Blood Gulch frame was 7.105 / 7.050 s
+(base / next) with fresh Vulkan and 6.997 / 7.076 s with reuse.
+Per-frame CPU time was unavailable. Combined session 420.50 s,
+peak job commit 2,641.1 MiB, minimum RAM / commit headroom
+12,205 / 11,159 MiB, maximum observed free VRAM reduction 334 MiB.
+The first batch retained run folders until group cleanup and sampled
+10,733,380,697 logical bytes, over the 3 GiB estimate but within the
+32 GiB managed limit. The following comparison disposed of each
+recording workspace and replay immediately, retaining only its input
+and measurements for the next run.
+
+**Order check.** The first GL and Vulkan comparisons gave lower
+average FPS in the candidate. Reversed build order for the two
+affected backends and used a fresh game cache per process. The new
+recording with the same map, seed, bot and duration had a different
+input SHA-256, `b090afd1ae36d2ea721b7b5c7a806fbc2a723dfcb8546eb4d4b2eb45af3916b4`.
+Compare builds within this table only. All four matched the recording
+for 720 ticks (hash file prefix `10e56689ae7474bc`).
+
+| Run | Frames | FPS | 1% low | P95 ms | P99 ms | Worst ms | Entry ms | Cache bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| next-gl | 6412 | 320.629 | 140.609 | 5.047 | 6.369 | 10.131 | 131.666 | 11155 |
+| base-gl | 6502 | 325.173 | 138.665 | 4.717 | 6.177 | 9.904 | 122.155 | 11155 |
+| base-vulkan | 9051 | 452.651 | 176.155 | 3.429 | 4.615 | 10.203 | 208.733 | 166367989 |
+| next-vulkan | 9260 | 463.112 | 177.923 | 3.323 | 4.44 | 11.414 | 197.226 | 166367989 |
+
+The Vulkan average reversed direction. The GL deficit narrowed from
+18.1% to 1.4%, with a slightly higher 1% low on the second comparison.
+No consistent throughput improvement established. The queue tests
+verify that a requested program can pass pending background compiles
+in FIFO order. They do not establish a lower worst-case wait during
+gameplay. Cold entry still needs work. No steady interval above 33 ms.
+This group took 164.27 s, 2,504.6 MiB peak job commit, minimum
+RAM / commit headroom 12,461 / 11,034 MiB, largest observed free VRAM
+reduction 331 MiB. Disposable workspace peak 963,658,514 logical
+bytes with per-run disposal. The groups have different run counts.
+
+**Grouped Windows release.** 24 distinct targeted checks across
+launcher, shader preparation, queue, lighting, cache, contributor
+attribution and native Spark discovery. One incremental Ninja link,
+11 objects, 5.480 s to finish including 2.466 s linking. Owned tree
+10.64 s, 11.72 s total, peak commit 238.2 MiB. Sampled compiler
+temporary folder high water 177,698 bytes, Win64 tree 509,103,363
+bytes. The existing guarded updater took 86.78 s including its
+0.45 s incremental check. No second link. Observed updater staging
+1,258,133,712 bytes and promotion workspace 161,285,529 bytes at
+their respective peaks. Sampling can miss short-lived peaks.
+Hidden rendered load and simulation checks passed on MegaWorld
+`c0837526 / 3ebc17a6` and restored forest `941c55ae / 10ff8461`,
+31.05 s each. Peak job commits 2,346.7 and 1,984.6 MiB. Maximum
+observed free VRAM reduction 214 MiB. These are startup checks.
+Earlier mission and multiplayer evidence remains separate.
+
+Final `Latest/forerunner.exe` and `Latest/halo.exe` both match the
+candidate SHA-256. Both installed binaries reported the same six
+Ark renderer choices in Spark authoring and four compatible launch
+entries with the expected default and Vulkan translation. Verified
+the installed Ark package and the shipped contributor and license
+notices. Compared SHA-256 for Latest configuration, Previous executable,
+ODST runtime and notices. Compared paths, lengths and modification
+times for 41 Previous files, 41 map assets, 995 save files, DLLs and
+the remaining installed Ark files. No change to those checks.
+
+Logical bytes from the existing storage guard. Nested rows overlap.
+Managed build ceiling 34,359,738,368 bytes. No extra persistent
+compiler cache, new QA folder or retained stage.
+
+| Directory or subset | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Latest | 3,388,828,469 | 3,388,835,327 | 6,858 |
+| Previous | 2,507,067,452 | 2,507,067,452 | 0 |
+| playtest-data | 1,644,367,318 | 1,644,367,318 | 0 |
+| Managed build total | 7,076,216,226 | 7,076,236,941 | 20,715 |
+| build/windows64 | 469,439,828 | 469,460,543 | 20,715 |
+| build/bgfx | 271,372,479 | 271,372,479 | 0 |
+| build/downloads | 11,011,364 | 11,011,364 | 0 |
+| build/.ninja-wsl | 1,382,727 | 1,382,727 | 0 |
+| Win64 native objects (1,327) | 110,283,158 | 110,295,490 | 12,332 |
+| Win32 native objects (287) | 18,260,567 | 18,260,567 | 0 |
+
 ### Offline ODST arena starts and attribution • 01828e1851 and 55bd00bd36
 
 Used the installed CE catalog to select the seven unverified

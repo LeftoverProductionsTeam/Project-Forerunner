@@ -1,5 +1,25 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 352104ffd0
+
+* Play → Select Game → Ark Renderer. A separate Win64 preference and
+  child-only Vulkan alias translation cover both Ark builds. The
+  [Spark contract](SPARK_INTEGRATION_CONTRACT.md) describes the launch
+  boundary, process override priority, limits and actual-backend check.
+* D3D12 Nightly rendered Lockout with two local HUDs on one PC.
+  Vulkan Nightly rendered Sierra 117 with three checkpoint messages.
+  Both used the launcher. No online or completed campaign claim.
+* Offline MCC Alpha Site reached wave 1 with thirteen enemies on Vulkan.
+  One spare life, respawn, last player, defeat and menu return verified
+  with scripted deaths. Keep earlier evidence for the ten openings.
+  Campaign completion, natural wave clears and online service acceptance
+  are separate.
+* CE prioritizes visible shader stages, respects the enabled light set
+  and matches GL vertex packing. See [credits](CONTRIBUTORS.md) and
+  [replay, storage and release evidence](TEST_EVIDENCE.md). All 16 CE
+  comparisons matched their respective 720 ticks. Throughput varied
+  between paired runs and the cold entry peak remains open.
+
 ### Installed Windows x64 01828e1851
 
 * Offline ODST has [first-wave evidence](TEST_EVIDENCE.md) for all ten
