@@ -23,7 +23,9 @@ and online acceptance remain open. See TEST_EVIDENCE.md.
 Private ODST 20 (d8f9fab524) consolidates the previously delegated
 short pursuit change. All 20 patches applied and reversed on the pinned
 14-file source subset. Credits passed. The isolated native short pursuit fixture passed.
-Companion build and actual enemy movement remain unverified.
+Both modified Win64 objects compiled together with the full patch series.
+Full companion linking, actual enemy movement and wave completion remain
+unverified. Object compilation adds no gameplay cases to the counter.
 
 Private ODST 19 (8afbe064eb) changes only the opt-in wave test player.
 The isolated native wave route fixture passed. Repeat the level 18

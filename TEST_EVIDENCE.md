@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## ODST 19 and 20 — private Windows compilation
+
+Applied the existing 20 patches from d8f9fab524 to ChupathingyCE
+f901146bd0d360575d3b602ae7c751ab5a0723ca with original line endings.
+Default dependency preparation stopped in FFmpeg with WinError 2.
+Configured with --halo2 --game-browser --without-ffmpeg --without-bgfx.
+Ninja generated the MSVC tags and compiled h3_ai_round1.o (276,196 bytes)
+and h3_campaign.o (1,864,328 bytes) using two workers in 5.34 seconds.
+Peak compilation tree commit was 114.8 MiB. The disposable tree measured
+202,582,963 bytes after compilation and was removed. Minimum available RAM
+was 8,848 MiB and minimum free commit was 7,600 MiB. No link, renderer,
+movie playback or Chasm Ten gameplay result is implied.
+
 ## CE Gun Game score progression — isolated native fixture
 
 On 36dcd0f4ec sources the existing game_modes harness compiled the actual
