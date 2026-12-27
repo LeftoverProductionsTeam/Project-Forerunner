@@ -697,6 +697,11 @@ static void hud_show_action_response(
 		return;
 	}
 
+	case _player_action_result_hijack_vehicle:
+		hud_enable_custom_state_message(render.local_player_index, TRUE);
+		hud_set_state_text(render.local_player_index, L"Hold %action to hijack");
+		return;
+
 	case _player_action_result_flip_vehicle:
 		if (!hud_action_name_available(item_name_index))
 		{

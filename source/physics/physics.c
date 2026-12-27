@@ -95,6 +95,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "vehicle_hijack.h"
 #include "cseries/errors.h" /* port: error */
 #include "physics.h"
 
@@ -1374,7 +1375,10 @@ static boolean physics_compute_biped_collision(
 		/* port: a biped standing on this vehicle, just off it or in the air
 		over it (vehicle_riding.c: a touch the vehicle does not hit is
 		recorded for the biped's own tick) */
-		short riding = biped_riding_collision(biped_index, instance->object_index,
+		short riding;
+		if (vehicle_hijack_unit_carried(biped_index, instance->object_index))
+			return collision;
+		riding = biped_riding_collision(biped_index, instance->object_index,
 			have_contact_normal ? &contact_normal : NULL, &base, height);
 
 		/* port: (the vehicle it stands on, and a touch its own tick resolves,

@@ -1,5 +1,21 @@
 # Forerunner upstream feature matrix
 
+### Local CE vehicle hijacking
+
+**Adapted, pending gameplay.** [GoatH1 source](https://github.com/OpenH1/goath1/tree/af139068780e66d85a6f53fe79944521b836cf9b/port/linux/game)
+and [credits](CONTRIBUTORS.md#upstream-implementation-credits). Forerunner
+adds a default-off profile switch, regional checks, a seat exception scoped
+to the exact entry, checkpoint reset and protection against confusing the
+equipment key with melee. No OpenH1 hijack messages or host bits are sent.
+Network hijacking remains missing. Existing OpenCE enemy entry concerns
+empty seats only.
+
+Twelve Win64 C files passed syntax checks. The generated settings check,
+synthetic boarding sequence, network seat permission and hovering Pelican
+settlement checks passed. The last three used 5.50 s and 158.8 MiB peak
+commit together. The sequence test substitutes movement, impacts and
+seat entry. No linked binary or rendered claim.
+
 ### CE camera lifetime
 
 Adapted the camera checks from [erin.cena, GoatH1 bdfaf8cd5e](https://github.com/OpenH1/goath1/commit/bdfaf8cd5e510ece95165c629b22a2c3d42c42ce).

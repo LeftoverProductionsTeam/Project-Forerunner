@@ -7,6 +7,7 @@
 #define MAXIMUM_NETWORK_ADVERTISED_GAMES 2
 #define IPV4_LOOPBACK_ADDRESS 0x7f000001
 #define IPV4_ADDRESS_LENGTH 4
+#define vehicle_hijack_enemies_aboard_allowed(u,v,s) FALSE
 #define network_game_port_enemy_vehicle_entry network_game_client_enemy_vehicle_entry
 #define csmemcpy memcpy
 #define network_event(...) ((void)0)

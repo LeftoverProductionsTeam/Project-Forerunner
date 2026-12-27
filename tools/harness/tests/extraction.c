@@ -700,6 +700,7 @@ static void unit_set_animation(long u,long graph,short index){CHECK(index==1,"wr
 static void object_set_visibility(long u,boolean visible){}
 static void ai_handle_exit_vehicle(long u,long parent){}
 static long parked_region_vehicle = NONE;
+#define vehicle_hijack_enemies_aboard_allowed(u,v,s) FALSE
 static boolean network_game_port_enemy_vehicle_entry(void) { return FALSE; }
 static boolean game_engine_object_parked_for_unit(long index,short type,long unit)
 {(void)unit;return index==parked_region_vehicle&&type==_object_type_vehicle;}

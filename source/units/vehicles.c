@@ -143,6 +143,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "vehicle_hijack.h"
 #include "cseries/errors.h"
 #include "cseries/profile.h"
 #include "ai/actors.h"
@@ -403,6 +404,22 @@ boolean vehicle_is_flipped(
 }
 
 /* port: keep the native vehicle definition/type ownership in this file. */
+/* OpenH1/goath1 boarding classes use the existing CE vehicle definition. */
+short vehicle_hijack_vehicle_kind(long vehicle_index)
+{
+	struct unit_datum *vehicle = vehicle_try_and_get(vehicle_index);
+	if (!vehicle)
+		return _vehicle_hijack_kind_none;
+	switch (vehicle_specific_definition_get(vehicle->definition_index)->vehicle_type)
+	{
+	case _vehicle_type_human_jeep: return _vehicle_hijack_kind_jeep;
+	case _vehicle_type_alien_scout: return _vehicle_hijack_kind_scout;
+	case _vehicle_type_human_tank: return _vehicle_hijack_kind_tank;
+	case _vehicle_type_alien_fighter: return _vehicle_hijack_kind_flyer;
+	default: return _vehicle_hijack_kind_other;
+	}
+}
+
 short vehicle_grip_steering_type(long vehicle_index, short seat_index)
 {
 	struct vehicle_datum const *vehicle = object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle);

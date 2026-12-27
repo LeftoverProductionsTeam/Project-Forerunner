@@ -644,6 +644,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "vehicle_hijack.h"
 #include "biped_ragdoll.h"
 #ifdef HALO_PORT_RAGDOLLS
 #include "ragdolls.h"
@@ -3190,6 +3191,7 @@ boolean unit_can_enter_seat(
 					child_object->object.owner_team_index) &&
 				!extraction_transport_allows_inactive_attachment(target_unit_index, child_unit) &&
 				/* OpenCE 775d10d213, biu788. Only an empty vehicle seat. */
+				!vehicle_hijack_enemies_aboard_allowed(unit_index, target_unit_index, seat_index) &&
 				(target_unit->object.type != _object_type_vehicle || !network_game_port_enemy_vehicle_entry()))
 			{
 				result = FALSE;
@@ -5931,7 +5933,9 @@ boolean unit_update(
 				unit->object.owner_team_index = driver_unit->object.owner_team_index;
 				v4 = TRUE;
 
-				if (driver_unit->unit.player_index!=NONE ||
+				if (vehicle_hijack_seat_held(unit_index, unit->unit.driver_object_index))
+					unit->unit.throttle = *global_zero_vector3d;
+				else if (driver_unit->unit.player_index!=NONE ||
 					driver_unit->unit.animation.state!=_unit_state_exiting_seat &&
 					driver_unit->unit.animation.state!=_unit_state_entering_seat)
 				{
@@ -5956,7 +5960,9 @@ boolean unit_update(
 					unit->object.owner_team_index = gunner_unit->object.owner_team_index;
 				}
 
-				if (gunner_unit->unit.player_index!=NONE ||
+				if (vehicle_hijack_seat_held(unit_index, unit->unit.gunner_object_index))
+					unit->unit.primary_trigger = 0.f;
+				else if (gunner_unit->unit.player_index!=NONE ||
 					gunner_unit->unit.animation.state!=_unit_state_exiting_seat &&
 					gunner_unit->unit.animation.state!=_unit_state_entering_seat)
 				{

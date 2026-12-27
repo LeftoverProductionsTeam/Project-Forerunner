@@ -1711,6 +1711,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Held biofoam treatment seconds, 1 to 30; fixed at map start." },
 	{ "game.revive_bleed_seconds", _config_integer, "30", "HALO_REVIVE_BLEED_SECONDS", _environment_value, _platform_desktop,
 		"Incapacitation seconds before actual native death, 5 to 180; fixed at map start." },
+	{ "game.vehicle_hijack", _config_boolean, "false", "HALO_VEHICLE_HIJACK", _environment_value, _platform_desktop,
+		"Local CE campaign only. Hold Action beside a hostile driver or Warthog gunner to board. Melee the tank hatch or jump off." },
 	{ "game.ragdolls", _config_boolean, "false", "HALO_RAGDOLLS", _environment_value, _platform_desktop,
 		"Show physics-driven deaths for players and AI. Off uses classic death animations.\n"
 		"This is a local visual setting for campaign, co-op, and multiplayer." },

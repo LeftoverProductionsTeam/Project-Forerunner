@@ -119,6 +119,7 @@ struct game_options;
 /* ---------- headers */
 
 #include "cseries/cseries.h"
+#include "vehicle_hijack.h"
 #include "game/game.h"
 #include "game_modes.h" /* port: port/linux/game/game_modes.c */
 #include "extraction.h" /* port: port/linux/game/extraction.c */
@@ -449,6 +450,7 @@ void game_tick(
 		profile_scope(game_tick_hs_section, hs_update();)
 	profile_scope(game_tick_recorded_animations_section, recorded_animations_update();)
 	HALO_PERF_BEGIN(_halo_perf_tick_objects);
+	vehicle_hijack_tick();
 	profile_scope(game_tick_objects_section, objects_update();)
 	cheats_forge_update();
 	HALO_PERF_END(_halo_perf_tick_objects);
@@ -802,6 +804,7 @@ void game_initialize_for_new_map(
 	cinematic_initialize_for_new_map();
 	hs_initialize_for_new_map();
 	recorded_animations_initialize_for_new_map();
+	vehicle_hijack_reset();
 	cheats_initialize_for_new_map();
 
 	game_globals->active = TRUE;

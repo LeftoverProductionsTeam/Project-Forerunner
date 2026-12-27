@@ -423,6 +423,8 @@ SCREENS = {
         "spacing": 30,
         "help_font": "ui\\small_ui",
         "rows": [
+            ("VEHICLE HIJACK", "game.vehicle_hijack", ON_OFF,
+             "Local campaign only. Hold Action beside an enemy\nseat to board. On a tank, use Melee to hit the hatch\nor Jump to get off.", "desktop"),
             ("RAGDOLLS", "game.ragdolls", ON_OFF,
              "Physics-driven falls for players and AI.\nOff uses the classic death animations.\nThis setting only changes your view.", "desktop"),
             *[(label, "display.armor_" + key,

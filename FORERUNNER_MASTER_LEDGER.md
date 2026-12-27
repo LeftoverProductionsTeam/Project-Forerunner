@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+In the next local CE campaign run check Gameplay → Vehicle Hijack off
+and on, saved choice and Spark discovery. Check a friendly seat, a moving
+Ghost, Warthog gunner, hovering Banshee, tank melee and jump, blocked
+landing and checkpoint recovery during the vault. Verify the Action prompt,
+actual seat change and camera recovery. Keep network hijacking unavailable.
+
 In the next grouped Windows qualification after streaming, include the CE
 campaign checks below. During co-op, spectate a moving teammate on foot and
 in a turning Ghost. Check rider ejection and vehicle removal during the

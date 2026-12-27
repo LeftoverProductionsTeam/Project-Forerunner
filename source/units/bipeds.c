@@ -235,6 +235,7 @@ symbols in this file:
 
 #define REAL_MATH_EXTERNAL_REAL_RANDOM_RANGE
 #include "cseries.h"
+#include "vehicle_hijack.h"
 #include "ai/ai_communication.h"
 #include "ai/ai_debug.h"
 #include "ai/ai.h"
@@ -773,7 +774,8 @@ static void biped_falling_damage(
 		struct game_globals_falling_damage);
 	boolean immune =
 		TEST_FLAG(biped->unit.flags, _unit_no_falling_damage_bit) ||
-		TEST_FLAG(definition->biped.flags, _biped_immune_to_falling_damage_bit);
+		TEST_FLAG(definition->biped.flags, _biped_immune_to_falling_damage_bit) ||
+		vehicle_hijack_unit_carried(biped_index, NONE);
 	/* port: relative to the deck while riding or falling from it (vehicle_riding.c) */
 	real falling_velocity = biped_riding_falling_velocity(biped);
 

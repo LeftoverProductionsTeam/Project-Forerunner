@@ -102,6 +102,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "vehicle_hijack.h"
 #include "armor.h"
 #include "stubbs_horde.h"
 #include "damage.h"
@@ -1569,6 +1570,7 @@ void object_cause_damage(
 	boolean damage_was_modified;
 	boolean parent_takes_body_damage;
 	boolean material_effect_recorded;
+	boolean hatch_blow;
 	short damaged_object_count;
 	real total_damage;
 	struct object_datum *current_object;
@@ -1662,6 +1664,7 @@ void object_cause_damage(
 		damage_was_modified = TRUE;
 	}
 
+	hatch_blow = vehicle_hijack_hatch_blow(object_index, damage, &total_damage);
 	damaged_object_count = 0;
 	material_effect_recorded = FALSE;
 	if (TEST_FLAG(damage->flags, _damage_area_of_effect_bit) ||
@@ -1916,7 +1919,7 @@ void object_cause_damage(
 
 				if (damage_definition->side_effect ==
 						_damage_side_effect_lethal_to_the_unsuspecting &&
-					unit_unsuspecting(current_object_index, &damage->epicenter) &&
+					!hatch_blow && unit_unsuspecting(current_object_index, &damage->epicenter) &&
 					!TEST_FLAG(
 						current_object->object.damage_flags,
 						_object_cannot_take_damage_bit))

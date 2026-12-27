@@ -228,6 +228,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "cseries.h"
+#include "vehicle_hijack.h"
 #include "armor.h"
 #include "stubbs_functions.h"
 #include "mcc_player.h" /* port: port/linux/game/mcc_player.h */
@@ -2403,6 +2404,11 @@ static boolean player_handle_action(
 		}
 		break;
 	}
+
+	case _player_action_result_hijack_vehicle:
+		/* Reserve the press. Only a sustained Action can take a seat. */
+		result = TRUE;
+		break;
 
 	case _player_action_result_flip_vehicle:
 		unit = unit_get(player->unit_index);
@@ -5884,6 +5890,13 @@ static void player_examine_nearby_objects(
 					break;
 				}
 			}
+			{
+				long vehicle;
+				short seat;
+				if (vehicle_hijack_nearby_seat(player_index, &vehicle, &seat) &&
+					player_action_target_in_region(player->unit_index, vehicle))
+					player_set_action_result(player_index, _player_action_result_hijack_vehicle, vehicle, seat);
+			}
 		}
 	}
 
@@ -6194,6 +6207,7 @@ void players_update_before_game(
 				0x262,
 				(NONE == action->desired_zoom_level) || ((action->desired_zoom_level >= 0)));
 
+			vehicle_hijack_filter_action(iterator.datum_index, action);
 			if (player->unit_index == NONE && !game_in_editor())
 			{
 				if (game_engine_running())
@@ -6282,7 +6296,13 @@ void players_update_before_game(
 						unit->object.parent_object_index == NONE)
 					{
 						if (!player->swapped_weapons)
-							player->swapped_weapons = player_handle_weapon_swap(iterator.datum_index);
+						{
+							if (player->action_result == _player_action_result_hijack_vehicle)
+								player->swapped_weapons = player_action_target_in_region(player->unit_index, player->action_object_index) &&
+									vehicle_hijack_held(iterator.datum_index, player->action_object_index, player->action_seat_index);
+							else
+								player->swapped_weapons = player_handle_weapon_swap(iterator.datum_index);
+						}
 					}
 					else
 					{

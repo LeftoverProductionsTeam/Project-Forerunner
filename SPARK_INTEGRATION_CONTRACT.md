@@ -1,5 +1,18 @@
 # Spark–Forerunner integration contract status
 
+### Local CE campaign vehicle hijacking
+
+Require the selected PC binary to advertise
+`campaign_coop["game.vehicle_hijack"]` through `--spark-authoring`.
+This is a profile boolean under `[game]`, default false. Use the local
+campaign profile before play. Read the saved choice from that profile.
+Discovery reports support only. No multiplayer negotiation, mode sidecar,
+LiveLink write, map rebuild or new binding. Existing CE solo scenarios
+use vehicle type, driver and gunner flags, hostility, entrance markers
+and clearance. Extraction, Stubbs and all network sessions are excluded.
+Verify the Action prompt and actual rider change in play. Older runtimes
+without the key should hide the choice.
+
 ### CE spectator viewpoint
 
 Require the selected Windows runtime to advertise

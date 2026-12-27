@@ -4,6 +4,16 @@ Most settings are in the game's menus. Everything else is in one file,
 `config.toml`. The game writes it the first time it starts. Every setting is
 in it, commented out at its default, with a line or two about what it does.
 
+## Local campaign boarding
+
+In your player profile, open **Gameplay → Vehicle Hijack**. The default is
+Off (`vehicle_hijack = false` under `[game]`). In a local CE campaign,
+approach a hostile Ghost, Warthog driver or gunner, or low or hovering
+Banshee and hold **Action** when prompted. Approach passing vehicles
+from the side. On a Scorpion, press **Melee** repeatedly to strike the
+hatch or **Jump** to get off. Allies and passengers keep their seats.
+This option does not apply to network games, Extraction or Stubbs.
+
 ## PC OpenXR
 
 In the Forerunner menu, choose **Virtual Reality**. Save each page before
