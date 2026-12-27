@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+At the next eligible grouped check run tools/test_coop_checkpoint_camera.py
+and Win64 syntax for network_coop.c, players.c and player_effects.c.
+Admission deferred before compilation at 3,580 MiB free commit. In the
+next CE co-op session check a30's opening lifepod effects, no pre-cut
+local camera flash, checkpoint replay, join without a body and return
+to local visibility. Verify recovery if the host presentation is late.
+
 Include Ark patch 0008 in the next grouped Win64 companion qualification.
 Keep patch level 7 and both existing pins until the new executable and
 notices are verified together. With the new pins and level 8, check

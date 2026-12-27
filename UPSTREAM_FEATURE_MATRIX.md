@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### CE campaign guest presentation
+
+Adapted in source from erin.cena, OpenH1/goath1 5a5283769f, 424b6636eb
+and 907e7d70c6. See CONTRIBUTORS.md. An empty presentation slot cannot
+supply tick zero. The first applied fade establishes the guest view.
+The wait expires on the existing silence budget using wall time even if
+simulation is stopped. Older arrivals cannot overwrite a newer slot.
+Cutscenes and guests without bodies use combined effects visibility with
+Forerunner's foreground BSP checks. No new wire fields or author settings.
+Compiler, test execution and rendered acceptance pending.
+
 ### Local mission difficulty, companion source only
 
 Pinned ChupathingyCE 0077d8bb27 uses Normal in odst_start. Forerunner

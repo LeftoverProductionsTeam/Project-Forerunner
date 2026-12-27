@@ -780,7 +780,18 @@ void player_effect_get_screen_flash(
 
 	if (!console_is_active())
 	{
-		if (player_effect_globals->screen_fade.ticks != NONE &&
+		/* erin.cena, OpenH1/goath1 5a5283769f. Keep a guest's local
+		 * camera out of the host's opening shot and checkpoint cut. */
+		if (network_coop_presentation_pending())
+		{
+			screen_flash->type = _render_screen_flash_type_lighten;
+			screen_flash->color.rgb.red = 0.0f;
+			screen_flash->color.rgb.green = 0.0f;
+			screen_flash->color.rgb.blue = 0.0f;
+			screen_flash->color.alpha = 1.0f;
+			screen_flash->intensity = 1.0f;
+		}
+		else if (player_effect_globals->screen_fade.ticks != NONE &&
 			(player_effect_globals->screen_fade.fading_out ||
 				game_time_get() - player_effect_globals->screen_fade.start_time <= player_effect_globals->screen_fade.ticks))
 		{

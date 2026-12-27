@@ -168,6 +168,8 @@ void network_coop_note_surface_broken(short structure_bsp_index, short breakable
 void network_coop_note_scenery_animation(long object_index, long animation_graph_index, short animation_index,
 	short frame_index);
 
+/* Briefly hold a guest's view until the first host camera and fade arrive. */
+boolean network_coop_presentation_pending(void);
 /* player_control.c: whether the skip key should do anything, and the press.
 network_coop_vote_skip returns FALSE outside network co-op, where the
 cinematic is skipped as usual. */

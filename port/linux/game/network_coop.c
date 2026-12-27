@@ -508,6 +508,13 @@ static struct
 	real_point3d watching_host_position;
 	real_vector3d watching_host_forward;
 	long heard_time;
+	/* Local playback state only. An empty slot and a received tick zero
+	 * must remain distinguishable after every checkpoint reset. */
+	boolean buffered_valid[PRESENTATION_BUFFER_COUNT];
+	boolean fade_known;
+	boolean waiting_for_frame;
+	boolean wait_expired;
+	unsigned long wait_started;
 	long fade_start_time;
 	/* the host's presentations as they arrived, by the host's tick; the
 	newest tick heard and the tick last played (nothing is played until
@@ -649,6 +656,7 @@ int config_boolean(char const *name);
 long config_integer(char const *name);
 char const *config_string(char const *name);
 int halo_server_mode(void);
+unsigned long system_milliseconds(void);
 /* p2p_lobby.c: chosen visibility, independent of listing transport state */
 int p2p_hosting_listed(void);
 
@@ -4116,6 +4124,27 @@ void network_coop_note_object_effect(
 	event->value = marker_index;
 }
 
+/* Adapted from erin.cena, OpenH1/goath1 5a5283769f (AGPL-3.0-or-later).
+ * Wait for a real frame, not just a running playout clock. Bound the
+ * wait by the existing silence interval even if simulation is paused. */
+boolean network_coop_presentation_pending(void)
+{
+	unsigned long now;
+
+	if (!coop_client() || coop_presentation.fade_known || coop_presentation.wait_expired)
+		return FALSE;
+	now = system_milliseconds();
+	if (!coop_presentation.waiting_for_frame)
+	{
+		coop_presentation.waiting_for_frame = TRUE;
+		coop_presentation.wait_started = now;
+	}
+	if (now - coop_presentation.wait_started < PRESENTATION_SILENCE_TICKS * 1000UL / TICKS_PER_SECOND)
+		return TRUE;
+	coop_presentation.wait_expired = TRUE;
+	return FALSE;
+}
+
 boolean network_coop_skip_offered(
 	void)
 {
@@ -4905,16 +4934,21 @@ void network_coop_handle_presentation(
 
 	if (!coop_client() || host_time < 0)
 		return;
-	coop_presentation.heard_time = game_time_get();
 	if (coop_presentation.playing && host_time <= coop_presentation.played_time)
 		return;
 	slot = (short)(host_time % PRESENTATION_BUFFER_COUNT);
+	if (coop_presentation.buffered_valid[slot] && coop_presentation.buffered_times[slot] > host_time)
+		return;
+	coop_presentation.heard_time = game_time_get();
+	coop_presentation.buffered_valid[slot] = TRUE;
 	coop_presentation.buffered[slot] = *(struct distributed_coop_presentation const *)entries;
 	coop_presentation.buffered_times[slot] = host_time;
 	if (!coop_presentation.heard_any || host_time > coop_presentation.newest_time)
 		coop_presentation.newest_time = host_time;
 	coop_presentation.heard_any = TRUE;
 }
+
+static void client_apply_presentation_fade(struct distributed_coop_presentation const *presentation);
 
 static void client_presentation_apply(
 	struct distributed_coop_presentation const *presentation)
@@ -5022,8 +5056,19 @@ static void client_presentation_apply(
 		coop_presentation.watching_host_valid = FALSE;
 	}
 
-	/* start each new fade, backdated to when the host started it */
-	if (presentation->fade_start_time != coop_presentation.fade_start_time)
+	client_apply_presentation_fade(presentation);
+
+	skip_vote.offered = TEST_FLAG(presentation->flags, _presentation_skippable_bit);
+	skip_vote.votes = presentation->skip_votes;
+	skip_vote.voters = presentation->skip_voters;
+	client_apply_hud_state(presentation);
+}
+
+/* erin.cena, OpenH1/goath1 424b6636eb (AGPL-3.0-or-later).
+ * Start the first fade even at tick zero. Backdate subsequent changes. */
+static void client_apply_presentation_fade(struct distributed_coop_presentation const *presentation)
+{
+	if (!coop_presentation.fade_known || presentation->fade_start_time != coop_presentation.fade_start_time)
 	{
 		real_rgb_color color;
 
@@ -5034,12 +5079,8 @@ static void client_presentation_apply(
 			TEST_FLAG(presentation->flags, _presentation_fading_out_bit),
 			game_time_get() - presentation->fade_elapsed);
 		coop_presentation.fade_start_time = presentation->fade_start_time;
+		coop_presentation.fade_known = TRUE;
 	}
-
-	skip_vote.offered = TEST_FLAG(presentation->flags, _presentation_skippable_bit);
-	skip_vote.votes = presentation->skip_votes;
-	skip_vote.voters = presentation->skip_voters;
-	client_apply_hud_state(presentation);
 }
 
 /* client, each tick: plays the next of the host's presentations. It moves
@@ -5068,7 +5109,8 @@ static void client_play_presentation(
 	{
 		long time = coop_presentation.buffered_times[index];
 
-		if (time <= coop_presentation.played_time && time > coop_presentation.played_time - PRESENTATION_BUFFER_COUNT &&
+		if (coop_presentation.buffered_valid[index] &&
+			time <= coop_presentation.played_time && time > coop_presentation.played_time - PRESENTATION_BUFFER_COUNT &&
 			time > best_time)
 		{
 			best_time = time;

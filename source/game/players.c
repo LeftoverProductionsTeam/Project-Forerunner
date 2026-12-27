@@ -2181,6 +2181,25 @@ static void player_pseudo_kill(
 	return;
 }
 
+/* Adapted from erin.cena, OpenH1/goath1 907e7d70c6 (AGPL-3.0-or-later).
+ * A guest watching the host or a teammate needs their visible effects.
+ * Feed the normal union so foreground BSP checks still apply. */
+static boolean players_local_pvs_every_player(void)
+{
+	struct data_iterator iterator;
+	struct player_datum *player;
+
+	if (game_connection() != _game_connection_network_client || !network_coop_active())
+		return FALSE;
+	if (cinematic_in_progress())
+		return TRUE;
+	data_iterator_new(&iterator, player_data);
+	while ((player = data_iterator_next(&iterator)) != NULL)
+		if (player->local_player_index != NONE && !player->quit_out_of_game && player->unit_index == NONE)
+			return TRUE;
+	return FALSE;
+}
+
 /* Matching status is tracked in the Players object log; this is the ordinary
    combined-PVS calculation used by the game loop. */
 /* Residual instruction scheduling is recorded in the matching log. */
@@ -2206,6 +2225,8 @@ static void players_compute_combined_pvs(
 	csmemset(combined_pvs, 0, 0x40);
 	if (!game_in_editor())
 	{
+		if (local_player_only && players_local_pvs_every_player())
+			local_player_only = FALSE;
 		activating_cluster_index = objects_get_activating_cluster_index();
 		data_iterator_new(&iterator, player_data);
 		while (player = data_iterator_next(&iterator))
