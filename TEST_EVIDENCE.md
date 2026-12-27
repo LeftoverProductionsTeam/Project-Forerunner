@@ -1,5 +1,17 @@
 # Forerunner test evidence
 
+### Installed 3849b85b81
+
+Both Windows names report 3849b85b and SHA-256
+955f121ac60a5c3f35ebc115d005477ae54feb54bb9376943d7d15fb3532865a.
+Ark verified, level 12 companion identical to the private tests below,
+notices 4109fb9bafd7da663f78df5757c89b8c40506063b2898e1b2be1ad88aedd92ba.
+76.62 s update, incremental 6.98 s (202.4 MiB peak commit). MegaWorld and
+restored forest passed rendered startup and simulation in 30.95/30.94 s.
+Bytes: Latest 3388396195, Previous 2507067452, playtest-data 1644367318,
+windows64 470514813 including obj 110880968. Build usage 7649328624
+observed during staging and 7077291211 after kit disposal. No added cache.
+
 ### ODST companion 12, offline MCC gameplay
 
 c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766

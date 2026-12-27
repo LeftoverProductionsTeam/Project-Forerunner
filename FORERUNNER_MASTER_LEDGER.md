@@ -1,6 +1,10 @@
 # Forerunner engineering checkpoint
 
-Latest 20ef68fac2 fixes CE cold host profile lookup before list enumeration.
+Latest 3849b85b81 includes companion level 12. Two ODST arenas rendered
+and scored. Full clear and live bonus squad acceptance remain open.
+See TEST_EVIDENCE.md for the Chasm Ten vertical routing failure.
+
+Earlier 20ef68fac2 fixes CE cold host profile lookup before list enumeration.
 Two-profile B30 recovery passed privately. Installed identities, Ark package
 and both flagship startup checks passed.
 
