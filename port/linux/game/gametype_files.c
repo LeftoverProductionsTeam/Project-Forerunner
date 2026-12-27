@@ -58,6 +58,17 @@ enum
 /* (a saved gametype written from a file: its file is not written back) */
 static boolean gametype_files_importing;
 
+/* File-only modes share the menu's bounded import pass. Keep the host
+ * picker independent of playlist IDs and the profile editor's serializer. */
+static struct
+{
+	char stem[GAMETYPE_FOLDER_NAME_SIZE];
+	char title[SERVER_GAMETYPE_TITLE_SIZE];
+	struct game_variant variant;
+	struct game_variant_options options;
+} opence_files[MAXIMUM_GAMETYPES];
+static long opence_count;
+
 /* ---------- private code */
 
 static char const *folder(
@@ -577,6 +588,7 @@ void gametype_files_import(
 	int count = gametype_folder_list(folder(), names, MAXIMUM_GAMETYPES);
 	int index;
 
+	opence_count = 0;
 	memset(gametype_sources, 0, sizeof(gametype_sources));
 	for (index = 0; index < count; index++)
 	{
@@ -599,7 +611,14 @@ void gametype_files_import(
 				snprintf(title, sizeof(title), "%s", names[index]);
 				if (server_gametype_opence_text(text, length, &variant, &options, title, sizeof(title), why, sizeof(why)))
 				{
-					platform_log("game types: %s.toml available as file:%s (OpenCE rules, direct play only)",
+					/* At most one entry per file in the MAXIMUM_GAMETYPES list. */
+					gametype_title(&variant, title);
+					snprintf(opence_files[opence_count].stem, GAMETYPE_FOLDER_NAME_SIZE, "%s", names[index]);
+					snprintf(opence_files[opence_count].title, SERVER_GAMETYPE_TITLE_SIZE, "%s", title);
+					opence_files[opence_count].variant = variant;
+					opence_files[opence_count].options = options;
+					opence_count++;
+					platform_log("game types: %s.toml available as file:%s (OpenCE rules, file only)",
 						names[index], names[index]);
 					continue;
 				}
@@ -635,6 +654,32 @@ void gametype_files_import(
 	/* Reserve the titles of existing TOML files before assigning new names.
 	 * Older profiles are never exported or migrated by this importer. */
 	blam_import();
+}
+
+long gametype_files_opence_count(void)
+{
+	return opence_count;
+}
+
+char const *gametype_files_opence_stem(long index)
+{
+	return VALID_INDEX(index, opence_count) ? opence_files[index].stem : NULL;
+}
+
+char const *gametype_files_opence_title(long index)
+{
+	return VALID_INDEX(index, opence_count) ? opence_files[index].title : NULL;
+}
+
+boolean gametype_files_opence_preview(long index, struct game_variant *variant, struct game_variant_options *options)
+{
+	if (!VALID_INDEX(index, opence_count))
+		return FALSE;
+	if (variant)
+		*variant = opence_files[index].variant;
+	if (options)
+		*options = opence_files[index].options;
+	return TRUE;
 }
 
 /* Milenko, ChupathingyCE 965a7792c4b0655b46e7e77a25ec538fb4efbf31.

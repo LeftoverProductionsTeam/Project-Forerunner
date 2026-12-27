@@ -560,7 +560,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
         if os.name == "nt":
             assert catalog["custom_mode"]["opence_file_bases"].split("|") == [
                 "swat", "infection", "gun_game", "hardcore", "hardcore_ctf", "hardcore_oddball", "hardcore_king"]
-            assert "Direct play only" in catalog["custom_mode"]["opence_file_limits"]
+            assert "Direct play and Create Game" in catalog["custom_mode"]["opence_file_limits"]
         legacy = catalog["custom_mode"]["legacy_gametype_import"]
         assert legacy["source"] == "HALO_SAVE_ROOT/gametypes/<folder>/blam.lst"
         assert legacy["source_read_only"] is True and legacy["max_bytes"] == 8192

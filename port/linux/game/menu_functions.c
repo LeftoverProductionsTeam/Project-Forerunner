@@ -5872,7 +5872,7 @@ static struct
 	long gametypes[MAXIMUM_GAMETYPES];
 	short gametype_count;
 	/* (those of the bank the list's spinner shows: STANDARD, OPENCE, CUSTOM) */
-	short bank[MAXIMUM_GAMETYPES], bank_count, bank_shown;
+	short bank[MAXIMUM_GAMETYPES], bank_count, bank_profiles, bank_shown;
 	short gametype_first, gametype_chosen;
 	/* the server settings */
 	wchar_t game_name[16];
@@ -6744,24 +6744,23 @@ static void gametype_bank_read(short bank)
 		if (gametype_bank(multiplayer.gametypes[index]) == bank)
 			multiplayer.bank[multiplayer.bank_count++] = index;
 	}
+	/* File rows follow real profile indices. Never pass a file row to the
+	 * playlist editor or consume a saved profile slot for its preview. */
+	multiplayer.bank_profiles = multiplayer.bank_count;
+#ifdef HALO_GAME_BROWSER
+	if (bank == GAMETYPE_BANK_CUSTOM)
+		multiplayer.bank_count += (short)gametype_files_opence_count();
+#endif
 	multiplayer.gametype_first = 0;
 	multiplayer.gametype_chosen = 0;
 }
 
 /* a gametype's kind and rules, for the description beside a list: its game
 engine's name (or its OpenCE gametype's), teams, and what wins */
-static void gametype_rules_text(long profile_index, wchar_t *text, short size)
+static void gametype_variant_rules_text(struct game_variant variant, struct game_variant_options options,
+	wchar_t *text, short size)
 {
-	struct game_variant variant;
-	struct game_variant_options options;
-	wchar_t const *kind;
-
-	text[0] = 0;
-	if (!playlist_profile_get(profile_index, &variant))
-		return;
-	if (!playlist_profile_get_options(profile_index, &options))
-		game_variant_options_default(&variant, &options);
-	kind = game_modes_variant_kind_name(&variant, &options);
+	wchar_t const *kind = game_modes_variant_kind_name(&variant, &options);
 	switch (game_modes_variant_mode(&variant, &options))
 	{
 	case _game_mode_infection:
@@ -6781,6 +6780,37 @@ static void gametype_rules_text(long profile_index, wchar_t *text, short size)
 	}
 	text[size - 1] = 0;
 }
+
+static boolean gametype_profile_preview(long profile_index, struct game_variant *variant, struct game_variant_options *options)
+{
+	if (!playlist_profile_get(profile_index, variant))
+		return FALSE;
+	if (!playlist_profile_get_options(profile_index, options))
+		game_variant_options_default(variant, options);
+	return TRUE;
+}
+
+static void gametype_rules_text(long profile_index, wchar_t *text, short size)
+{
+	struct game_variant variant;
+	struct game_variant_options options;
+
+	text[0] = 0;
+	if (gametype_profile_preview(profile_index, &variant, &options))
+		gametype_variant_rules_text(variant, options, text, size);
+}
+
+#ifdef HALO_GAME_BROWSER
+static boolean gametype_choose_file(long index)
+{
+	struct game_variant variant;
+	struct game_variant_options options;
+	char const *stem = gametype_files_opence_stem(index);
+
+	return stem && gametype_files_read_game(stem, &variant, &options) &&
+		ui_widget_port_game_variant_set(&variant, &options);
+}
+#endif
 
 /* "mp profiles list initialize": on the gametype used last */
 static boolean gametype_list_initialize(struct widget_instance *list)
@@ -6810,7 +6840,7 @@ static boolean gametype_list_initialize(struct widget_instance *list)
 		}
 	}
 	gametype_bank_read(multiplayer.gametype_count ? gametype_bank(multiplayer.gametypes[last]) : GAMETYPE_BANK_STANDARD);
-	for (index = 0; index < multiplayer.bank_count; index++)
+	for (index = 0; index < multiplayer.bank_profiles; index++)
 	{
 		if (multiplayer.bank[index] == last)
 			multiplayer.gametype_chosen = index;
@@ -6840,8 +6870,23 @@ static void gametype_display_name(long profile_index, wchar_t *text)
 static void gametype_name(short item, wchar_t *text)
 {
 	text[0] = 0;
-	if (item >= 0 && item < multiplayer.bank_count)
+	if (item >= 0 && item < multiplayer.bank_profiles)
 		gametype_display_name(multiplayer.gametypes[multiplayer.bank[item]], text);
+#ifdef HALO_GAME_BROWSER
+	else if (item >= multiplayer.bank_profiles && item < multiplayer.bank_count)
+	{
+		char const *title = gametype_files_opence_title(item - multiplayer.bank_profiles);
+		short i;
+		if (title)
+		{
+			for (i = 0; title[i] && i < ROW_TEXT_LENGTH - 1; i++)
+				text[i] = (wchar_t)(unsigned char)title[i];
+			text[i] = 0;
+			if (i + 7 < ROW_TEXT_LENGTH)
+				ustrncpy(text + i, L" [FILE]", 8);
+		}
+	}
+#endif
 }
 
 /* "gt select list update": the bank shown, its rows (from the second), and
@@ -6900,9 +6945,19 @@ static void gametype_list_update(struct widget_instance *list)
 		struct game_variant variant;
 		wchar_t text[ROW_TEXT_LENGTH * 2];
 
-		gametype_name(multiplayer.gametype_chosen, text);
+		struct game_variant_options options;
+		boolean preview;
+		short chosen = multiplayer.gametype_chosen;
+
+		gametype_name(chosen, text);
 		text_set(named(description, "gametype_right_name", 0), text);
-		if (playlist_profile_get(multiplayer.gametypes[multiplayer.bank[multiplayer.gametype_chosen]], &variant))
+#ifdef HALO_GAME_BROWSER
+		if (chosen >= multiplayer.bank_profiles)
+			preview = gametype_files_opence_preview(chosen - multiplayer.bank_profiles, &variant, &options);
+		else
+#endif
+			preview = gametype_profile_preview(multiplayer.gametypes[multiplayer.bank[chosen]], &variant, &options);
+		if (preview)
 		{
 			long engine = PIN(variant.game_engine_index, 0, (long)NUMBEROF(engine_names) - 1);
 
@@ -6911,8 +6966,7 @@ static void gametype_list_update(struct widget_instance *list)
 			if ((widget = named(description, "gametype_right_pic", 0)) != NULL)
 				widget->animation.current_frame_index = (short)(engine == game_engine_bomb ? game_engine_oddball :
 					engine <= 5 ? engine : 0);
-			gametype_rules_text(multiplayer.gametypes[multiplayer.bank[multiplayer.gametype_chosen]], text,
-				NUMBEROF(text));
+			gametype_variant_rules_text(variant, options, text, NUMBEROF(text));
 			text_set(named(description, "gametype_right_data", 0), text);
 		}
 	}
@@ -6926,6 +6980,14 @@ static boolean gametype_choose(struct widget_instance *list)
 	gametype_setup_end();
 	if (multiplayer.gametype_chosen >= multiplayer.bank_count)
 		return campaign_fail();
+#ifdef HALO_GAME_BROWSER
+	if (multiplayer.gametype_chosen >= multiplayer.bank_profiles)
+	{
+		if (!gametype_choose_file(multiplayer.gametype_chosen - multiplayer.bank_profiles))
+			return campaign_fail();
+	}
+	else
+#endif
 	if (!ui_widget_port_gametype_choose(multiplayer.gametypes[multiplayer.bank[multiplayer.gametype_chosen]]))
 		return FALSE;
 	forerunner_infection_chooser = FALSE;
@@ -13040,6 +13102,7 @@ static struct
 	int base_cached;
 	struct game_variant base_variant;
 	struct game_variant_options base_options;
+	short file_choice; /* OpenCE file index plus one, zero for a playlist profile */
 #endif
 } host_setup = { NULL, 0, 1, TRUE, FALSE, 0, FALSE, FALSE, FALSE, TRUE, 0, 0, { 0 }, 0, 0, 0, { 0 }, 0, FALSE };
 
@@ -13166,6 +13229,9 @@ static void host_setup_read(void)
 	char text[32];
 	short index;
 
+#ifdef HALO_GAME_BROWSER
+	host_setup.file_choice = 0;
+#endif
 	host_setup.team_change = 0;
 	if (config_text("network.team_change", text, sizeof(text)))
 	{
@@ -13232,7 +13298,12 @@ static void host_game_type_text(wchar_t *text)
 	}
 	ustrncpy(name, variant.human_readable_game_description, NUMBEROF(name) - 1);
 	name[NUMBEROF(name) - 1] = 0;
-	usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s", name);
+#ifdef HALO_GAME_BROWSER
+	if (host_setup.file_choice)
+		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s [FILE]", name);
+	else
+#endif
+		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s", name);
 	text[ROW_TEXT_LENGTH - 1] = 0;
 }
 
@@ -13368,6 +13439,10 @@ static wchar_t const *host_setup_help(short row)
 			}
 			return L"The campaign's difficulty for everyone.";
 		}
+#ifdef HALO_GAME_BROWSER
+		if (host_setup.file_choice)
+			return L"Custom file. %a-button reloads its saved rules.";
+#endif
 		return L"Choose the game type. %a-button edits it.";
 	case _host_row_team_change:
 		return host_setup.team_change == 1 ? L"Players can change teams within the margin." :
@@ -13408,6 +13483,49 @@ static short host_step(short value, short count, short direction)
 	return (short)((value + direction + count) % count);
 }
 
+/* The file cursor lives outside the legacy playlist. Stale file rows
+ * may not trap the host between missing files or replace a valid choice. */
+static boolean host_cycle_gametype(long *gametypes, short direction)
+{
+	short last;
+	short count = ui_widget_port_gametypes(gametypes, MAXIMUM_GAMETYPES, &last);
+#ifdef HALO_GAME_BROWSER
+	short files = (short)gametype_files_opence_count();
+	short tries;
+	short current = host_setup.file_choice > 0 && host_setup.file_choice <= files ?
+		(short)(count + host_setup.file_choice - 1) : last;
+	short next = current;
+	if (!count && !host_setup.file_choice)
+	{
+		current = NONE;
+		next = direction > 0 ? NONE : 0;
+	}
+
+	for (tries = 0; tries < count + files; tries++)
+	{
+		next = host_step(next, (short)(count + files), direction);
+		if (next == current && tries > 0)
+			break;
+		if (next < count)
+		{
+			if (!ui_widget_port_gametype_choose(gametypes[next]))
+				return FALSE;
+			host_setup.file_choice = 0;
+			return TRUE;
+		}
+		if (gametype_choose_file(next - count))
+		{
+			host_setup.file_choice = (short)(next - count + 1);
+			return TRUE;
+		}
+		host_message(L"Skipped unavailable rules. Check the TOML file and game log.");
+	}
+	return FALSE;
+#else
+	return count > 0 && ui_widget_port_gametype_choose(gametypes[host_step(last, count, direction)]);
+#endif
+}
+
 /* left and right on GAME SETUP's row: TRUE if it changed */
 static boolean host_setup_change(short row, short direction)
 {
@@ -13437,8 +13555,6 @@ static boolean host_setup_change(short row, short direction)
 	case _host_row_game_type:
 	{
 		long gametypes[MAXIMUM_GAMETYPES];
-		short last;
-		short count;
 
 		/* (co-op's difficulty, the server's too) */
 		if (hosting_cooperative())
@@ -13457,9 +13573,7 @@ static boolean host_setup_change(short row, short direction)
 			network_game_server_port_set_cooperative(global_network_game_server_get(), difficulty);
 			return TRUE;
 		}
-		count = ui_widget_port_gametypes(gametypes, MAXIMUM_GAMETYPES, &last);
-
-		return count > 0 && ui_widget_port_gametype_choose(gametypes[host_step(last, count, direction)]);
+		return host_cycle_gametype(gametypes, direction);
 	}
 	case _host_row_team_change:
 		host_setup.team_change = host_step(host_setup.team_change, NUMBEROF(host_team_changes), direction);
@@ -14127,8 +14241,11 @@ static void host_update(struct widget_instance *list)
 	if (page == _host_page_setup)
 	{
 		host_setup_rows();
-		/* (co-op has no game type to edit: no Y) */
+		/* The profile editor cannot round-trip extended file rules. */
 		boolean editable = !hosting_cooperative() && forerunner_map_mode != _ui_map_mode_regional_extraction;
+#ifdef HALO_GAME_BROWSER
+		editable = editable && !host_setup.file_choice;
+#endif
 		visible_set(named(list->parent, "y", 0), editable);
 		visible_set(named(list->parent, "edit_game_type", 0), editable);
 	}
@@ -14277,6 +14394,12 @@ static boolean host_row_a(struct widget_instance *row, boolean *widget_deleted)
 		return TRUE;
 	if (setup && shown == _host_row_game_type)
 	{
+		if (host_setup.file_choice)
+		{
+			host_message(gametype_choose_file(host_setup.file_choice - 1) ?
+				L"Reloaded game type." : L"Reload failed. Previous rules kept. Check the TOML file.");
+			return TRUE;
+		}
 		host_setup.editing = FALSE;
 		return ui_widget_port_open(row, HOST_EDIT_SCREEN, widget_deleted);
 	}
@@ -14353,8 +14476,8 @@ static boolean host_edit(struct widget_instance *widget, boolean *widget_deleted
 #ifdef HALO_GAME_BROWSER
 	if (text_field_editing(NULL))
 		text_field_end(TRUE);
-	/* Co-op and regional Extraction keep their native rules. */
-	if (hosting_cooperative() || forerunner_map_mode == _ui_map_mode_regional_extraction)
+	/* Mirror the Y prompt even when invoked with the keyboard shortcut. */
+	if (hosting_cooperative() || host_setup.file_choice || forerunner_map_mode == _ui_map_mode_regional_extraction)
 		return campaign_fail();
 	host_setup.editing = FALSE;
 	return ui_widget_port_open(widget, HOST_EDIT_SCREEN, widget_deleted);
