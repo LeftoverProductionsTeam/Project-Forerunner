@@ -1,5 +1,17 @@
 # Forerunner upstream feature matrix
 
+### CE sprite reservations, glow placement and weapon depth
+
+Integrated in source. OpenCE #959 (Guven, 39dfc8e93f) and #853 (chestahh,
+3be06d21da) preserve upstream authorship in 0533ae06b4 and 3fded9df2e.
+ChupathingyCE #3998 (Milenko, b95ff19ebc) gives unused vertices back in
+Halo 2. The CE adaptation also unlocks fully culled batches and reserves
+only the remaining quad count for later bitmap groups. OpenCE #900
+(chestahh, 0800850f57) supplies the wide index and allocator test basis.
+Do not infer the larger OpenCE glow pools. bnunu's e3c171f95b changes
+the saved game layout and is incompatible with existing checkpoints.
+Native harness execution, pixel results and performance remain unverified.
+
 ### Loose model and environment shaders
 
 Integrated in source, native verification pending. OpenCE #788 via GulchCE
@@ -2341,7 +2353,7 @@ Recent gameplay deltas checked against those retained decisions:
 | [OpenCE-Faber `1473a9e7`](https://github.com/SutlabSol/OpenCE-Faber/commit/1473a9e7e7b4f08fca338771f7d884f1afa6f1f5) | Supplies `.yelo` discovery, a 64 MiB tag backing reservation and 64-bit resource spans. Its unit changes concern OpenSauce scripting and transforms. Chupathingy's `c6ed42bf` supplies seat access, host-owned boarding and keyframe actions, and `2cc966df` retains the 33-entry extended seat animation block. Integration requires the exact powered-seat fixture and resource layout from the Spark contract. |
 | [Halo Content Evolved `fe1ca90f`](https://github.com/Watanoge/halo-content-evolved/commit/fe1ca90f28b011516852dfb4ef4414c80e9005e0) | Campaign loadout and skull changes use that fork's tag injector and randomizer. This is scripted loadout selection. No paired wield or allied exchange path was identified in this delta. |
 | [GoatH1 `117dae21`](https://github.com/OpenH1/goath1/commit/117dae21aa9859f6adcafc72ae16c23f6859b5d4) | Held-weapon caster changes target LT2's visibility inputs. The current Forerunner OpenRemix and bgfx paths do not use that shader. |
-| [GulchCE `1aed93d9`](https://github.com/chestahh/GulchCE/tree/1aed93d94a51ea75df35a600ed3e4081b3dcd7d9) and [OpenCE `d75a850e`](https://github.com/OpenCommunityEdition/OpenCE/tree/d75a850e1342ecfa7365fec55d383773cc3d4b30) | GulchCE's scripted rider pose delta exercises its reconciliation path. The published OpenCE effects changes include desktop flare batching, an additive particle lookup shortcut, and an empty sun-map clear optimization. The particle shortcut needs the local shader-key serializer and matching draw-state and pixel checks. |
+| [GulchCE `1aed93d9`](https://github.com/chestahh/GulchCE/tree/1aed93d94a51ea75df35a600ed3e4081b3dcd7d9) and [OpenCE `d75a850e`](https://github.com/OpenCommunityEdition/OpenCE/tree/d75a850e1342ecfa7365fec55d383773cc3d4b30) | GulchCE's scripted rider pose delta exercises its reconciliation path. The published OpenCE effects changes include desktop flare batching, an additive particle lookup shortcut, and an empty sun-map clear optimization. The particle shortcut was subsequently adapted in 0ccaba7890 with local serialization. OpenCE 37a66aa5d7 targets modern_environment_gl.inl, absent from this renderer. |
 | [DecompRemix VR `75112a07`](https://github.com/moistman42069/HaloCE-DecompRemix-VR-PC-Android/commit/75112a07a9f89b1fd3fe22535073bf6dc7735b80) | The native stowed-model draw overlaps the existing verified Forerunner third-person holster path. Keep the current mount, model markers and placement evidence. Physical hand interactions are part of the fork's VR implementation. |
 
 ## MegaWorld and authored gameplay upstream review

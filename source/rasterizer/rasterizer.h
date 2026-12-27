@@ -749,6 +749,7 @@ long rasterizer_transparent_geometry_sort_depths(
 	long maximum_depth_count);
 long rasterizer_transparent_geometry_free_group_count(
 	void);
+void rasterizer_dynamic_vertices_give_back(long buffer_index, long used_vertex_count);
 long rasterizer_dynamic_vertex_buffer_free_count(
 	void);
 void rasterizer_transparent_geometry_group_set_secondary_map_radius(

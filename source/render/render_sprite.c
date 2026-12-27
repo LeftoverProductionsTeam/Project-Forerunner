@@ -271,7 +271,7 @@ static unsigned long sprite_geometry_flags(unsigned long flags)
 void build_sprites_end(
 	struct build_sprite_data *data)
 {
-	real one_over_sprite_count = 1.f / data->sprite_count;
+	real one_over_sprite_count = data->sprite_count ? 1.f / data->sprite_count : 0.f;
 	short group_index;
 
 	match_assert(
@@ -288,9 +288,13 @@ void build_sprites_end(
 	{
 		struct build_sprite_group *group = &data->groups[group_index];
 
+		if (!group->vertices)
+			continue;
+		/* Even a fully culled group acquired a lock. Never submit its
+		unwritten vertices, but release its reservation below. */
+		rasterizer_dynamic_vertices_unlock(group->vertex_buffer_index);
 		if (group->sprite_count)
 		{
-			rasterizer_dynamic_vertices_unlock(group->vertex_buffer_index);
 			if (TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
 			{
 				match_vassert(
@@ -316,7 +320,21 @@ void build_sprites_end(
 					&data->centroid,
 					sprite_geometry_flags(data->flags));
 			}
-			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
+		}
+		rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
+	}
+
+	/* Work backwards so adjacent empty tail groups can both give back
+	their ranges. Transparent draws retain their original buffer indices. */
+	if (!TEST_FLAG(data->flags, _build_sprites_screen_space_bit))
+	{
+		for (group_index = data->group_count - 1; group_index >= 0; group_index--)
+		{
+			struct build_sprite_group const *group = &data->groups[group_index];
+
+			if (group->vertices)
+				rasterizer_dynamic_vertices_give_back(group->vertex_buffer_index,
+					(long)NUMBER_OF_VERTICES_PER_QUADRILATERAL * group->sprite_count);
 		}
 	}
 
@@ -457,7 +475,8 @@ void build_sprite_from_bitmap_group(
 
 				if (group->sprite_count<data->maximum_sprite_count)
 				{
-					short vertex_index = NUMBER_OF_VERTICES_PER_QUADRILATERAL*group->sprite_count;
+					/* OpenCE #900, chestahh. A quad offset can exceed a signed short. */
+					long vertex_index = NUMBER_OF_VERTICES_PER_QUADRILATERAL*group->sprite_count;
 					real rotation_sine = 0.f;
 					real rotation_cosine = 1.f;
 					real_rectangle3d bounding_rectangle = *global_null_rectangle3d;
@@ -893,7 +912,8 @@ static short build_sprite_get_group(
 				rasterizer_globals.current_lock_operation = _rasterizer_lock_sprite;
 				group->vertex_buffer_index = rasterizer_dynamic_vertices_new(
 					TEST_FLAG(data->flags, _build_sprites_screen_space_bit) ? 8 : 6,
-					NUMBER_OF_VERTICES_PER_QUADRILATERAL*data->maximum_sprite_count);
+					/* Earlier pages already consumed part of this run's quota. */
+					NUMBER_OF_VERTICES_PER_QUADRILATERAL * (data->maximum_sprite_count - data->sprite_count));
 				if (group->vertex_buffer_index != NONE)
 				{
 					group->vertices = rasterizer_dynamic_vertices_lock(

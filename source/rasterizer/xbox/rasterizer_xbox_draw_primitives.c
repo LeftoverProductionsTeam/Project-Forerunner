@@ -986,6 +986,35 @@ void _rasterizer_dynamic_vertices_delete(
 	return;
 }
 
+/* Adapted from Milenko, ChupathingyCE b95ff19ebc (#3998), GPL-3.0-or-later.
+Only an unlocked sprite buffer at the end of its own pool may shrink.
+Unlike the H2 path, CE can cull every sprite after locking. Keep even
+empty buffer indices reserved so queued transparent geometry stays stable. */
+void rasterizer_dynamic_vertices_give_back(
+	long buffer_index,
+	long used_vertex_count)
+{
+	struct dynamic_vertex_buffer *buffer;
+	struct dynamic_vertex_group *group;
+	long returned;
+
+	if (buffer_index < 0 || buffer_index >= dynamic_vertices.buffer_count)
+		return;
+	buffer = &dynamic_vertices.buffers[buffer_index];
+	if (buffer->type != _rasterizer_vertex_type_dynamic_unlit ||
+		used_vertex_count < 0 || used_vertex_count >= buffer->vertex_count)
+		return;
+	group = &dynamic_vertices.groups[buffer->type];
+	if (buffer->vertex_start_index != group->vertex_count - buffer->vertex_count)
+		return;
+
+	returned = buffer->vertex_count - used_vertex_count;
+	group->vertex_count -= returned;
+	buffer->vertex_count = used_vertex_count;
+	if (rasterizer_debug_options.statistics_mode == _rasterizer_stats_geometry)
+		rasterizer_frame_statistics.dynamic_vertex_count -= returned;
+}
+
 /* port: how many more dynamic vertex buffers a frame may have
 (_rasterizer_dynamic_vertices_new keeps the last one back): each sprite
 group a run of particles makes takes one (render_particles) */

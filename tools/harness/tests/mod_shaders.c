@@ -8,8 +8,6 @@ map's, and what the tool works out worked out as it does. */
 
 #define NUMBEROF(array) ((long)(sizeof(array) / sizeof((array)[0])))
 #define csmemset memset
-#define XBOX_ADDRESS(p) (p)
-#define XBOX_NULL NULL
 
 struct tag_block
 {

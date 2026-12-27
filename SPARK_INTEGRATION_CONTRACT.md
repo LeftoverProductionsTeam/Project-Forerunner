@@ -1,5 +1,14 @@
 # Spark–Forerunner integration contract status
 
+### Halo 1 sprite and glow rendering (source only)
+
+Existing PC Halo 1 caches and authoring formats are unchanged. Two- and
+three-marker glows use marker Z and up-vector Z for inserted spline points.
+First-person casing depth depends on a solid body depth pass. Unused
+sprite reservations are returned locally without changing tag limits,
+replication or saved game layouts. No new author property, LiveLink
+command or server rule. Verify in a rendered playtest after runtime update.
+
 ### Halo 1 loose shader overrides v1 (source only)
 
 For PCs running the Halo 1 runtime with this change, an enabled mod can

@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+CE effects batch pending native verification. Group test_glow_marker_line,
+test_glow_segments, test_first_person_particle_depth and test_sprite_reservations
+with the next guarded checks. In one populated effects session compare the
+same camera and particle load across builds for dropped groups, vertex usage
+and frame times. Include two/three-marker glows, solid and camouflaged legs,
+ejected casings, culled groups and split views. No new game-state pools.
+
 Loose shader overrides are source-only. Field layout and harness generation
 checked. Queue test_mod_shaders.py and test_map_fuzz.py's model cleanup case
 with the next guarded native batch. Regenerate the build graph for mod_shaders.c.
