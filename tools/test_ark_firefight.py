@@ -984,12 +984,7 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
-def test_odst_follow_step(compiler, tmp_path):
-    text, step = patched_function("0015-odst-follow-step.patch", "static long t3_follow_step(")
-    assert "task->zone_follow && have_player ? &player : NULL" in text
-    resolve = text[text.index("boolean moved;"):text.index("if (a1.log >= 2 && follow)")]
-    src, exe = tmp_path / "follow.c", tmp_path / "follow.exe"
-    src.write_text(r"""
+FOLLOW_FIXTURE = r"""
 #include <assert.h>
 typedef float real;
 typedef int boolean;
@@ -1003,6 +998,15 @@ static real distance_squared3d(real_point3d const *a, real_point3d const *b) {
     real x=a->x-b->x,y=a->y-b->y,z=a->z-b->z;
     return x*x+y*y+z*z;
 }
+"""
+
+
+def test_odst_follow_step(compiler, tmp_path):
+    text, step = patched_function("0015-odst-follow-step.patch", "static long t3_follow_step(")
+    assert "task->zone_follow && have_player ? &player : NULL" in text
+    resolve = text[text.index("boolean moved;"):text.index("if (a1.log >= 2 && follow)")]
+    src, exe = tmp_path / "follow.c", tmp_path / "follow.exe"
+    src.write_text(FOLLOW_FIXTURE + r"""
 static struct {struct {int flying;} state; struct {int pathfinding_surface_index;} input;} unit,*actor=&unit;
 static int found=NONE, lookups, moves;
 static void actor_find_pathfinding_location(int i) {
@@ -1037,5 +1041,31 @@ int main(void) {
     return 0;
 }
 """,encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_follow_retry(compiler, tmp_path):
+    text, retry = patched_function("0016-odst-follow-retry.patch", "static long t3_follow_retry(")
+    assert "follow_failed[absolute] = moved ? NONE : nearest" in text
+    assert text.count("follow_failed[absolute] = NONE") == 3
+    src, exe = tmp_path / "retry.c", tmp_path / "retry.exe"
+    src.write_text(FOLLOW_FIXTURE + retry + r"""
+int main(void) {
+    struct encounter_definition def={{5,{{{9,0,7},80161,0},{{6,0,0},NONE,0},
+        {{5,0,0},10,1},{{1,0,0},11,0},{{-4,0,0},80216,0}}}};
+    real_point3d here={0};
+    assert(t3_follow_retry(&def,1,&here,NONE)==NONE);
+    assert(t3_follow_retry(&def,1,&here,5)==NONE);
+    /* The nearest ledge fails. A ramp behind the guard is still assigned. */
+    assert(t3_follow_retry(&def,1,&here,0)==4);
+    assert(t3_follow_retry(&def,1,&here,4)==0);
+    assert(t3_follow_retry(&def,3,&here,0)==2);
+    assert(t3_follow_retry(&def,2,&here,2)==NONE);
+    def.firing_positions.count=0;
+    assert(t3_follow_retry(&def,1,&here,0)==NONE);
+    return 0;
+}
+""", encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)

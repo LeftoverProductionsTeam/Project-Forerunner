@@ -1,0 +1,96 @@
+Subject: Try alternative assigned firing positions after rejected Firefight routes
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner retry selection for BirchWoodGod's task system 05c00995e44462d80a34b5bb652b207df6486c39
+and Milenko's Firefight follow guards 041f9e44621ad510deae54ec2cf26b24d30928b0
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+
+diff --git a/port/linux/game/halo2/h3_ai_round1.c b/port/linux/game/halo2/h3_ai_round1.c
+--- a/port/linux/game/halo2/h3_ai_round1.c
++++ b/port/linux/game/halo2/h3_ai_round1.c
+@@ -730,6 +730,7 @@
+ 	unsigned long actor_mask[MAXIMUM_ACTORS];        /* (step 3: its areas' letters, searching and not) */
+ 	unsigned long actor_search_mask[MAXIMUM_ACTORS];
+ 	long actor_entered[MAXIMUM_ACTORS];
++	long follow_failed[MAXIMUM_ACTORS]; /* last rejected position in this task */
+ 	long actor_sent[MAXIMUM_ACTORS];         /* (step 3: when it was last sent to its task's positions) */
+ 	long actor_unit[MAXIMUM_ACTORS];         /* (its unit, for the body count) */
+ 	short encounter_objective[T1_ENCOUNTERS];
+@@ -1514,6 +1515,7 @@
+ 			t1.actor_of[absolute] = iterator.datum_index;
+ 			t1.actor_task[absolute] = NONE;
+ 			t1.actor_mask[absolute] = t1.actor_search_mask[absolute] = 0;
++			t1.follow_failed[absolute] = NONE;
+ 			t1.actor_sent[absolute] = -1000;
+ 		}
+ 		t1.actor_unit[absolute] = actor->meta.unit_index;
+@@ -1636,6 +1638,8 @@
+ 							m1_short_name(actor->meta.variant_definition_index), was != NONE ? t1.tasks[was].name : "-",
+ 							t1.objectives[objective].name, best != NONE ? t1.tasks[best].name : "-");
+ 				}
++				if (best != was)
++					t1.follow_failed[absolute] = NONE;
+ 				t1.actor_task[absolute] = best;
+ 				/* (the task's command script run for the actor entering it - h3_ai_round2.c) */
+ 				if (best != NONE && best != was && t1.tasks[best].command_script >= 0)
+@@ -2071,6 +2075,28 @@
+ 	return step;
+ }
+ 
++/* On a rejected path, try the next assigned position at the next
++ * guard update. A ramp may start farther from the player than a ledge.
++ * Never run a second path search here or leave the task's mask. */
++static long t3_follow_retry(struct encounter_definition *definition, unsigned long mask,
++	real_point3d const *origin, long failed)
++{
++	long offset, count = definition->firing_positions.count;
++
++	if (failed < 0 || failed >= count)
++		return NONE;
++	for (offset = 1; offset < count; ++offset)
++	{
++		long k = (failed + offset) % count;
++		struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, k, struct firing_position_definition);
++
++		if (p->surface_index != NONE && TEST_FLAG(mask, p->group_index) &&
++			distance_squared3d(origin, &p->position) >= 9.0f)
++			return k;
++	}
++	return NONE;
++}
++
+ static void t3_position_check(long actor_index, long absolute, real_point3d const *player)
+ {
+ 	struct actor_datum *actor = actor_get(actor_index);
+@@ -2105,7 +2131,9 @@
+ 		object_get_origin(actor->meta.unit_index, &origin);
+ 		if (player)
+ 		{
+-			nearest = t3_follow_step(definition, t1.actor_mask[absolute], &origin, player);
++			nearest = t3_follow_retry(definition, t1.actor_mask[absolute], &origin, t1.follow_failed[absolute]);
++			if (nearest == NONE)
++				nearest = t3_follow_step(definition, t1.actor_mask[absolute], &origin, player);
+ 			if (nearest != NONE)
+ 			{
+ 				struct firing_position_definition const *step = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, nearest, struct firing_position_definition);
+@@ -2150,6 +2178,9 @@
+ 			if (a1.log >= 2 && follow)
+ 				platform_log("h3 ai1: zone follow %lx route to %.1f %.1f %.1f (surface %ld) from surface %ld: %d", (unsigned long)actor_index, p->position.x,
+ 					p->position.y, p->position.z, (long)p->surface_index, (long)actor->input.pathfinding_surface_index, (int)moved);
++			/* Missing start contact says nothing about the chosen goal. */
++			if (player && (actor->state.flying || actor->input.pathfinding_surface_index != NONE))
++				t1.follow_failed[absolute] = moved ? NONE : nearest;
+ 			/* A rejected survival order must give the native guard another choice. */
+ 			if (!follow || moved)
+ 			{
+@@ -2279,6 +2310,8 @@
+ 		/* (a task of search areas only: they are its areas) */
+ 		if (!mask)
+ 			mask = search;
++		if (t1.actor_mask[absolute] != mask)
++			t1.follow_failed[absolute] = NONE;
+ 		t1.actor_mask[absolute] = mask;
+ 		t1.actor_search_mask[absolute] = search;
+ 		if (task->zone_follow && a1.log >= 2 && tick % 150 == 0)
