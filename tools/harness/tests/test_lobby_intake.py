@@ -39,12 +39,18 @@ def generated(fault=None):
                      [function(source, name) for name in ('sanitize', 'get_long', 'get_text', 'listing_read',
                                                           'listing_current', 'version_joinable', 'queued_joinable',
                                                           'listing_wanted', 'p2p_lobby_slot_heard')])
+    browser = read('port/linux/src/browser.c')
+    assert '/v1/games.txt?fields=29&coop=1' in browser
+    assert 'ce_listing_fields(' in function(browser, 'parse_game')
+    client = read('source/networking/network_client_manager.c')
+    assert 'if (!ark_advertisement(' in function(client, 'network_game_client_new_advertised_game')
+    code += '\n' + function(browser, 'ce_listing_fields') + '\n' + function(client, 'ark_advertisement')
     if fault:
         code = mutated(code, *fault)
     return (('config.inc', config), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['filter', 'burst'])
+@pytest.mark.parametrize('case', ['filter', 'burst', 'titles', 'lan_titles', 'broker_titles'])
 def test_case(case):
     status, output = run(build('lobby_intake', generated()), case)
     assert status == 0, output

@@ -3255,16 +3255,15 @@ maximum_players open version age score_limit teams roster, and (as asked:
 capabilities, an Xbox map pack's map's name, pack and tag, (?fields=23)
 the playlist, (?fields=24) "opence_server" for an OpenCE dedicated
 server's game, (?fields=25) 1 when the host's joins are locked,
-(?fields=27) a server badge and its label, and (?fields=28) the server
-key its certificate names (a list from before them sends 19, 22, 23, 24,
-25 or 27) */
-static int parse_game(char *line, struct browser_game *game)
+(?fields=27) a server badge and its label, (?fields=28) the server
+key its certificate names and (?fields=29) the advertised title.
+Older CE lists omit the title. Never infer it from the map name. */
+static int ce_listing_fields(char *line, char **fields, int capacity)
 {
-	char *fields[28];
 	int count = 0;
 	char *cursor = line;
 
-	while (count < 28)
+	while (count < capacity)
 	{
 		fields[count++] = cursor;
 		cursor = strchr(cursor, '\t');
@@ -3272,6 +3271,20 @@ static int parse_game(char *line, struct browser_game *game)
 			break;
 		*cursor++ = 0;
 	}
+	if (count >= 29)
+	{
+		fields[28][strcspn(fields[28], "\r\n")] = 0;
+		if (!strcmp(fields[28], "halo2") || !strcmp(fields[28], "halo3"))
+			return 0;
+	}
+	return count;
+}
+
+static int parse_game(char *line, struct browser_game *game)
+{
+	char *fields[29];
+	int count = ce_listing_fields(line, fields, sizeof(fields) / sizeof(fields[0]));
+
 	if (count < 8 || strlen(fields[0]) != BROWSER_INVITE_LENGTH)
 		return 0;
 	memset(game, 0, sizeof(*game));
@@ -3433,7 +3446,7 @@ static void update_list(void)
 	}
 	/* (with the host's fields: a list from before them sends what it has; and
 	co-op games, which the list sends only when asked, for the lists' filter) */
-	server_url("/v1/games.txt?fields=28&coop=1", url, sizeof(url));
+	server_url("/v1/games.txt?fields=29&coop=1", url, sizeof(url));
 	status = posix_browser_request(url, NULL, NULL, response, sizeof(response), error, sizeof(error));
 	if (!p2p_hosting_invite(own, sizeof(own)))
 		own[0] = 0;

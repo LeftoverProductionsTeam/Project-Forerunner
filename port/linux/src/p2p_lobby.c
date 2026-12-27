@@ -471,6 +471,10 @@ static int listing_read(const unsigned char *bytes, int size, struct listing *li
 	}
 	if (offset + STAMP_SIZE > size)
 		return 0;
+	/* ChupathingyCE #4108. Only Ark 2 and 3 identify themselves
+	in the final signed stamp byte. Leave unassigned values alone. */
+	if (bytes[offset + 7] == 2 || bytes[offset + 7] == 3)
+		return 0;
 	listing->kind = bytes[offset];
 	offset += STAMP_SIZE;
 	if (offset + P2P_SIGNATURE_SIZE != size)

@@ -1,5 +1,13 @@
 # Contributors
 
+## CE multiplayer title separation
+
+Adapted from Milenko, [ChupathingyCE #4108](https://github.com/ChupathingyCE/chupathingyce/pull/4108),
+[51fc1dedfc3173a21dab9e2384fc5fe8bc714fb5](https://github.com/ChupathingyCE/chupathingyce/commit/51fc1dedfc3173a21dab9e2384fc5fe8bc714fb5)
+and [1b55d876ef941c09a3b7095acdebb09767127031](https://github.com/ChupathingyCE/chupathingyce/commit/1b55d876ef941c09a3b7095acdebb09767127031),
+GPL-3.0-or-later. Forerunner applies the explicit Ark identifiers at
+CE intake and tests compatibility with its own vehicle marker.
+
 ## Windows Ark companion changes
 
 Source for [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) with Forerunner patches

@@ -19,6 +19,12 @@ answers, and its answer to a master's probe and the probes' limits
 #include <ctype.h>
 #include <stdint.h>
 
+#ifdef _WIN32
+/* These tests always replace the private fixture value. */
+#define setenv(key, value, overwrite) _putenv_s(key, value)
+#define unsetenv(key) _putenv_s(key, "")
+#endif
+
 /* ---------- the crypto, base64 and JSON, as whole files */
 
 #pragma clang diagnostic push

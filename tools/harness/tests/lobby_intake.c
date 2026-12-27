@@ -16,9 +16,10 @@ static int delta_legacy_minimum(void)
 	return HALO_PORT_NETWORK_VERSION_MINIMUM;
 }
 
+static int extended_range;
 static int delta_legacy_maximum(void)
 {
-	return HALO_PORT_NETWORK_VERSION_MAXIMUM;
+	return HALO_PORT_NETWORK_VERSION_MAXIMUM + extended_range;
 }
 
 static int newer_count;
@@ -145,7 +146,55 @@ int main(int argc, char **argv)
 	const int current = HALO_PORT_NETWORK_VERSION;
 	const int minimum = HALO_PORT_NETWORK_VERSION_MINIMUM, maximum = HALO_PORT_NETWORK_VERSION_MAXIMUM;
 
-	CASE("filter")
+	CASE("titles")
+	{
+		const char *titles[] = { "halo2\r", "halo3\tmcc", "", "halo1", "unknown", "halo2mod" };
+		const char *old = "ABCDEF\tHost\tchillout\t2\t1\t8\t0\t44";
+		char line[256], *fields[29];
+		strcpy(line, old);
+		CHECK(ce_listing_fields(line, fields, 29) == 8, "old list");
+		for (int i = -1; i < 6; ++i)
+		{
+			strcpy(line, old);
+			for (int j = 8; j < 24; ++j)
+				strcat(line, "\t");
+			strcat(line, "\t1\tbadge\tlabel\tkey");
+			if (i < 0)
+			{
+				CHECK(ce_listing_fields(line, fields, 29) == 28, "badge list");
+				continue;
+			}
+			strcat(line, "\t");
+			strcat(line, titles[i]);
+			CHECK(ce_listing_fields(line, fields, 29) == (i < 2 ? 0 : 29), "explicit title");
+			CHECK(!strcmp(fields[24], "1") && !strcmp(fields[27], "key"), "lock and key");
+		}
+	}
+	else CASE("lan_titles")
+	{
+		unsigned char ad[26] = { 44 };
+		ad[14] = 'F'; ad[15] = 'R'; ad[16] = 1;
+		CHECK(!ark_advertisement(ad), "Forerunner vehicle marker");
+		ad[14] = ad[15] = 0;
+		for (int i = 0; i <= 255; ++i)
+		{
+			ad[16] = (unsigned char)i;
+			CHECK(ark_advertisement(ad) == (i == 2 || i == 3), "LAN title");
+		}
+		ad[16] = 2; ad[1] = 255;
+		CHECK(!ark_advertisement(ad), "alternate layout");
+	}
+	else CASE("broker_titles")
+	{
+		unsigned char bytes[MAXIMUM_LISTING_SIZE], hash[P2P_KEY_HASH_SIZE] = { 0 };
+		int size = make(bytes, current, _listing_open, 0, 0);
+		for (int i = 0; i <= 255; ++i)
+		{
+			bytes[size - P2P_SIGNATURE_SIZE - 1] = (unsigned char)i;
+			CHECK(listing_wanted(bytes, size, 0, hash) == (i != 2 && i != 3), "broker title");
+		}
+	}
+	else CASE("filter")
 	{
 		unsigned char key_hash[P2P_KEY_HASH_SIZE] = { 0 };
 
@@ -159,6 +208,11 @@ int main(int argc, char **argv)
 		CHECK(wanted(current - 1, _listing_open, 0, 0) && newer_count == 0, "an older version's: not counted");
 		CHECK(wanted(minimum - 1, _listing_open, 0, 0) && newer_count == 0, "a version too old to join: not counted");
 		CHECK(wanted(maximum, _listing_open, 0, 0) && newer_count == 0, "the newest joinable version's: not counted");
+		/* An updated compatibility table can extend beyond the built-in
+		version even when current == maximum. */
+		extended_range = 1;
+		CHECK(wanted(maximum + 1, _listing_open, 0, 0) && newer_count == 0, "updated join range");
+		extended_range = 0;
 		CHECK(wanted(maximum + 1, _listing_open, 0, 0) && newer_count == 1, "a newer version's: counted");
 		CHECK(wanted(maximum + 1, _listing_closed, 0, 0) && newer_count == 1, "a newer version's tombstone");
 		CHECK(!wanted(maximum + 1, _listing_open, LIVE_WINDOW + 60, 0) && newer_count == 2,

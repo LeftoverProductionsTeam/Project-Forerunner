@@ -1663,6 +1663,14 @@ boolean network_game_client_game_settings_updated(
 	return FALSE;
 }
 
+/* ChupathingyCE #4108. The alternate layout has no title field.
+   Forerunner's FR/1 vehicle marker also ends at byte 16. */
+static int ark_advertisement(const unsigned char *reserved)
+{
+	unsigned version = reserved[0] | (reserved[1] << 8);
+	return version < 0xff00u && (reserved[16] == 2 || reserved[16] == 3);
+}
+
 void network_game_client_new_advertised_game(
 	struct network_game_client *client,
 	struct message_server_game_advertise *message_packet,
@@ -1673,7 +1681,8 @@ void network_game_client_new_advertised_game(
 		0x2FC,
 		client && message_packet);
 
-	add_advertised_game(client->available_games, message_packet, source);
+	if (!ark_advertisement(message_packet->__unknown5A))
+		add_advertised_game(client->available_games, message_packet, source);
 
 	return;
 }

@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### CE listing isolation
+
+ChupathingyCE #4108 (Milenko, revisions in CONTRIBUTORS.md) adapted for
+the CE client. Internet field 29, signed broker stamp byte 7 and System
+Link reserved byte 16 identify Ark Halo 2 and 3. Older unlabelled hosts
+retain normal CE version checks, even on overlapping maps. No host packet
+change, automatic runtime switch or claim of live cross-game joining.
+
 ### PC mod artwork and compiler selection
 
 Reviewed ChupathingyCE main 0077d8bb275c70a923f28a67047b15edc0068d35

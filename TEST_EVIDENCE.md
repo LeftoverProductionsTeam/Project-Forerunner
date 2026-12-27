@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+### CE game discovery and master protocol on Windows
+
+102 passed in 59.81 s, one skipped. Online Games, lobby intake, master
+protocol and enemy vehicle entry. Peak test tree commit 99.2 MiB. The
+master's external repository was absent, so only the checked-in vectors
+were exercised. Tested older lists, key and lock preservation, future
+columns, both Ark names and all 256 byte values on LAN and broker paths.
+The newer-host negative control now models a table extended by one
+version when the built-in maximum equals the running version. No live
+service or public joins tested.
+
 ### CE co-op B40 checkpoint under simulated datagram loss
 
 - FORERUNNER_TEST_HIJACK=restore-loss on the existing Win64 private campaign runner. Both peers confirmed 50 ms receive delay and 15% simulated datagram loss configured. This is loopback, not measured WAN loss. Both sessions passed the same restored health, seat and position checks at ticks 1350 through 1530 in 30-tick steps before AI resumed. Both reached 1770.
