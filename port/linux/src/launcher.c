@@ -3445,9 +3445,9 @@ static int ark_reticle_environment(SDL_Environment *env, const char *title, int 
 		SDL_SetEnvironmentVariable(env, "HALO_H3_RETICLE", "0", true);
 }
 
-static int ark_local_difficulty_environment(SDL_Environment *env, int patch_level, int odst, int direct_campaign)
+static int ark_local_difficulty_environment(SDL_Environment *env, int patch_level, int odst, const struct ark_mission *mission)
 {
-	if (patch_level < 8 || (!odst && !direct_campaign))
+	if (patch_level < 8 || (mission ? !ark_mission_playable(mission) : !odst))
 		return 1;
 	const char *value = config_string("launcher.ark_local_difficulty");
 	const char *level = value && !strcmp(value, "easy") ? "0" :
@@ -3679,7 +3679,7 @@ static void play_ark(int index, int action)
 			(!strcmp(paths[i].variable, "HALO_CONFIG_FILE") && !SDL_SetEnvironmentVariable(env, "HALO_CONFIG_PATH", path, true)))
 			goto done;
 	}
-	if (!ark_local_difficulty_environment(env, corrected ? ARK_ODST_PATCH_LEVEL : 0, odst, mission != NULL))
+	if (!ark_local_difficulty_environment(env, corrected ? ARK_ODST_PATCH_LEVEL : 0, odst, mission))
 		goto done;
 	if (odst && !ark_offline_environment(env))
 		goto done;

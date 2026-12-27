@@ -240,6 +240,53 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_loaded_difficulty_readback_keeps_solo_save_isolated(compiler, tmp_path):
+    patch = (PATCHES / "0008-local-difficulty.patch").read_text()
+    level = patch.split("+++ b/port/linux/game/halo2_mode.c\n")[1]
+    block = "".join(line[1:] for line in level.splitlines(True) if line.startswith("+"))
+    source, exe = tmp_path / "loaded.c", tmp_path / "loaded.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef int boolean;
+enum { _game_connection_local = 0 };
+static int connection, loaded, arena, split, saved;
+static char message[128];
+static const char *h3_solo_candidate = "sc130";
+#define game_connection() connection
+#define h3_level_direct_loaded() loaded
+#define h3_survival_asked() arena
+#define h3_coop_level_wanted() split
+#define game_difficulty_level_get() 2
+#define platform_log(...) snprintf(message, sizeof(message), __VA_ARGS__)
+static void h3_menu_campaign_saved(const char *mission, short level) {
+    assert(!strcmp(mission,"sc130") && level==2);
+    ++saved;
+}
+static void update(void) {
+""" + block + r"""
+}
+int main(void) {
+    for (int i=0;i<16;i++) {
+        connection=i&1; loaded=(i>>1)&1; arena=(i>>2)&1; split=(i>>3)&1;
+        message[0]=0; saved=0;
+        update();
+        assert(saved==(!connection && loaded && !arena && !split));
+        if (connection || !loaded) assert(!message[0]);
+        else {
+            char expected[128];
+            snprintf(expected,sizeof(expected),"h3 local level sc130 difficulty 2 survival %d coop %d",arena,split);
+            assert(!strcmp(expected,message));
+        }
+    }
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_local_difficulty_launch_and_menu(compiler, tmp_path):
     patch = "0008-local-difficulty.patch"
     text, select = patched_function(patch, "static short odst_difficulty(")

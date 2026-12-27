@@ -1,5 +1,21 @@
 # Contributors
 
+## Windows Ark companion candidate
+
+Source review for [f901146bd0](https://github.com/ChupathingyCE/chupathingyce/commit/f901146bd0d360575d3b602ae7c751ab5a0723ca) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) with Forerunner patches
+0001–0008. ChupathingyCE, GPL-3.0-or-later. The installed component hashes
+determine which changes are available. Matchmaking server fixes require a
+matching server and do not establish live service or player count support.
+
+| Change | Original contributor and source |
+| --- | --- |
+| Bot updates in matches filled by the matchmaking lobby | Milenko [be8eeaedc0](https://github.com/ChupathingyCE/chupathingyce/commit/be8eeaedc0ab455861fb492d565f8db7d57b793f), [3ce15eda3a](https://github.com/ChupathingyCE/chupathingyce/commit/3ce15eda3ab5f37d7430bf82349d2154db8a44bb) [#4243](https://github.com/ChupathingyCE/chupathingyce/pull/4243) |
+| Per-player sword, dual trigger, AI and spree state above slot 16 | Milenko [5aa7ed8af6](https://github.com/ChupathingyCE/chupathingyce/commit/5aa7ed8af687b349104a81e61c6619babd986542) [#4251](https://github.com/ChupathingyCE/chupathingyce/pull/4251) |
+| Halo 2 bloom threshold after downsampling on bgfx and OpenGL | Milenko [39cee64b8c](https://github.com/ChupathingyCE/chupathingyce/commit/39cee64b8ca6ae32ed2f4e87a4577678c6bc72c6) [#4248](https://github.com/ChupathingyCE/chupathingyce/pull/4248) |
+| Halo 2 and Halo 3 audio source diagnostics | Milenko [cdef1a8ac7](https://github.com/ChupathingyCE/chupathingyce/commit/cdef1a8ac709d4b17b376cbea90972e035c2402a) [#4252](https://github.com/ChupathingyCE/chupathingyce/pull/4252) |
+| Silence for unavailable Halo 2 sound mappings | Milenko [954b308ec8](https://github.com/ChupathingyCE/chupathingyce/commit/954b308ec8b00083b8c91fa6416ca75a6b6c061d) [#4253](https://github.com/ChupathingyCE/chupathingyce/pull/4253) |
+| Keep CE title music out of Halo 2 and Halo 3 | Milenko [6030539169](https://github.com/ChupathingyCE/chupathingyce/commit/60305391698ad878f55bba8eb66e5f4875aee4b9), [087661d24c](https://github.com/ChupathingyCE/chupathingyce/commit/087661d24ca06d706cdb474952859e6c4c7f6f03) [#4254](https://github.com/ChupathingyCE/chupathingyce/pull/4254) |
+
 ## PC medal artwork and test tooling
 
 - **Milenko**, ChupathingyCE, GPL-3.0-or-later. Forerunner adapted

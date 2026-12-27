@@ -250,6 +250,11 @@ No installed revision has been qualified for this choice yet.
 
 ### Ark local difficulty, pending companion patch 8
 
+Read each MCC campaign row's `playable` flag before enabling mission controls.
+For older catalogs exclude 005_intro and 130_epilogue explicitly.
+Use the `environment_values` string codes. Enable arena difficulty only
+when `solo_firefight` is true.
+
 Require `local_difficulty` on the selected component plus matching
 companion and notices hashes. Base revision 0077d8bb27 alone is
 insufficient. The level 7 release lacks this control. For direct MCC
@@ -261,7 +266,9 @@ No sidecar, map rebuild, network or LiveLink write. Excludes cinematics,
 custom games, joins and Nightly. Restart Solo uses saved difficulty.
 ODST left/right changes the campaign or solo Firefight menu separately
 for this session. Check that menu's label for the actual local selection.
-This sets game difficulty, not a Firefight scoring multiplier.
+Use the child's `h3 local level` message in debug.txt for the loaded map,
+effective difficulty code, survival and co-op flags. A menu choice alone
+does not verify the loaded settings. Difficulty does not set a scoring multiplier.
 
 ### Ark frame lighting
 

@@ -409,6 +409,16 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "default", "normal");
 				server_json_string(&json, "values", "easy|normal|heroic|legendary");
 				server_json_string(&json, "environment", "HALO_H3_LOCAL_DIFFICULTY");
+				server_json_string(&json, "revision", ARK_ODST_REVISION);
+				server_json_string(&json, "validation", "Require matching executable and notices. Playable MCC missions only. Excludes Nightly, custom games and joins.");
+				server_json_string(&json, "readback", "Check h3 local level in child debug.txt for loaded difficulty, survival and co-op. Restart Solo uses saved difficulty.");
+				server_json_boolean(&json, "solo_firefight", odst);
+				server_json_object_begin(&json, "environment_values");
+				server_json_string(&json, "easy", "0");
+				server_json_string(&json, "normal", "1");
+				server_json_string(&json, "heroic", "2");
+				server_json_string(&json, "legendary", "3");
+				server_json_object_end(&json);
 				server_json_string(&json, "scope", odst ? "Offline campaign and solo Firefight. Left or right changes each menu separately." : "Direct playable MCC campaign missions only.");
 				server_json_string(&json, "reload", "Next local launch. No map edit. Restart Solo keeps its saved difficulty.");
 				server_json_boolean(&json, "live_edit", 0);
@@ -435,6 +445,7 @@ static void print_spark_capabilities(void)
 				server_json_string(&json, "scenario", missions[m].id);
 				server_json_string(&json, "title", missions[m].title);
 				server_json_integer(&json, "max_local_players", ark_mission_local_limit(&missions[m]));
+				server_json_boolean(&json, "playable", ark_mission_playable(&missions[m]));
 				if (odst && !strcmp(missions[m].id, "sc130"))
 					server_json_boolean(&json, "requires_offline_component", 1);
 				server_json_object_end(&json);

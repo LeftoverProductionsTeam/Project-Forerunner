@@ -30,9 +30,13 @@ static const struct {
 struct ark_mission { const char *id, *title; };
 /* The opening and ending movies are not player starts. Keep the launcher
  * and Spark's direct mission metadata in agreement. */
+static inline int ark_mission_playable(const struct ark_mission *mission)
+{
+	return mission && strcmp(mission->id, "005_intro") && strcmp(mission->id, "130_epilogue");
+}
 static inline int ark_mission_local_limit(const struct ark_mission *mission)
 {
-	return !strcmp(mission->id, "005_intro") || !strcmp(mission->id, "130_epilogue") ? 1 : 4;
+	return ark_mission_playable(mission) ? 4 : 1;
 }
 static const struct ark_mission ark_h3_missions[] = {
 	{ "005_intro", "Arrival" }, { "010_jungle", "Sierra 117" },

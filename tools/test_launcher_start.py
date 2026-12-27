@@ -493,11 +493,13 @@ int main(void) {
         difficulty=names[level];
         for (int patch=7;patch<=8;++patch)
         for (int offline=0;offline<=1;++offline)
-        for (int campaign=0;campaign<=1;++campaign) {
+        for (int i=-1;i<(offline ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT);++i) {
+            const struct ark_mission *m = i<0 ? NULL : offline ? &ark_odst_missions[i] : &ark_h3_missions[i];
+            int apply = m ? strcmp(m->id,"005_intro") && strcmp(m->id,"130_epilogue") : offline;
             assert(ark_join_environment(&env,NULL));
-            assert(ark_local_difficulty_environment(&env,patch,offline,campaign));
+            assert(ark_local_difficulty_environment(&env,patch,offline,m));
             const char *v=slot(&env,"HALO_H3_LOCAL_DIFFICULTY");
-            if (patch<8 || (!offline && !campaign)) assert(!*v);
+            if (patch<8 || !apply) assert(!*v);
             else assert(!v[1] && *v=='0'+(level<4 ? level : 1));
         }
     }

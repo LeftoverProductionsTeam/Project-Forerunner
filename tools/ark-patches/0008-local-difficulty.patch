@@ -150,3 +150,23 @@ diff --git a/port/linux/game/halo2/h3_menu_basic.c b/port/linux/game/halo2/h3_me
  	case _basic_screen_matchmaking:
  	{
  		struct h3_match_view view;
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -3253,6 +3253,13 @@
+ 		short game_difficulty_level_get(void);
+ 
+-		if (game_connection() == _game_connection_local && !h3_coop_level_wanted() &&
+-			!h3_survival_asked() && h3_level_direct_loaded())
+-			h3_menu_campaign_saved(h3_solo_candidate, game_difficulty_level_get());
++		if (game_connection() == _game_connection_local && h3_level_direct_loaded())
++		{
++			short difficulty = game_difficulty_level_get();
++			boolean survival = h3_survival_asked();
++			boolean coop = h3_coop_level_wanted();
++			platform_log("h3 local level %s difficulty %d survival %d coop %d", h3_solo_candidate,
++				(int)difficulty, (int)survival, (int)coop);
++			if (!coop && !survival)
++				h3_menu_campaign_saved(h3_solo_candidate, difficulty);
++		}
+ 		h3_solo_candidate[0] = 0;
