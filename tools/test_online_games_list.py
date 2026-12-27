@@ -449,3 +449,52 @@ int main(void) {
  return 0;
 }
 """)
+
+
+def test_ce_pointer_live_rows(tmp_path):
+    from harness import function as extract
+    from test_hud_button_style import run_c
+
+    assert "browser_pointer_row(pointer->click_x, pointer->click_y)" in function(SCREEN, "browser_screen_pointer")
+    assert "csstrncpy(browser_screen.drawn_invites[row], game->invite" in function(SCREEN, "browser_screen_render")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+enum {NONE=-1, LIST_X=10, LIST_Y=20, LIST_HEAD=5, LIST_ROW=10, LIST_WIDTH=100,
+ ROWS_PER_PAGE=3, SOUND_CURSOR=1, _offer_none=0, _playlist_none=0};
+struct halo_ui_pointer { short x,y,moved,touch,wheel_steps,right_clicks; };
+static struct {
+ int drawn_first,connect_open,connecting,password_open,offer,playlist_offer;
+ int count,fold_row,drawn_fold,pointer_x,pointer_y,selected;
+ char drawn_invites[3][10];
+ struct {char invite[10];} games[6];
+} browser_screen;
+static int sounds;
+static void ui_play_audio_feedback_sound(int id){assert(id==SOUND_CURSOR);sounds++;}
+""" + extract(SCREEN, "browser_pointer_row") + extract(SCREEN, "browser_pointer_hover") + r"""
+int main(void){
+ struct halo_ui_pointer m={15,35,1};
+ browser_screen.drawn_first=3; browser_screen.count=6; browser_screen.selected=3;
+ browser_screen.drawn_fold=browser_screen.fold_row=5;
+ strcpy(browser_screen.drawn_invites[1],"host1");
+ strcpy(browser_screen.games[4].invite,"host1");
+ browser_pointer_hover(&m);
+ assert(sounds==1 && browser_screen.selected==4);
+ m.x++;browser_pointer_hover(&m);assert(sounds==1);
+ browser_screen.selected=3;browser_pointer_hover(&m);
+ assert(browser_screen.selected==3);
+ m.touch=1;m.x++;browser_pointer_hover(&m);assert(sounds==1);
+ m.touch=0;m.wheel_steps=1;browser_pointer_hover(&m);assert(sounds==1);
+ m.wheel_steps=0;browser_screen.password_open=1;browser_pointer_hover(&m);
+ assert(sounds==1 && browser_pointer_row(15,35)==NONE);
+ browser_screen.password_open=0;
+ strcpy(browser_screen.games[4].invite,"host2");
+ m.x++;browser_pointer_hover(&m);
+ assert(sounds==1 && browser_pointer_row(15,35)==NONE);
+ assert(browser_pointer_row(15,45)==5);
+ browser_screen.fold_row=4;assert(browser_pointer_row(15,35)==NONE);
+ assert(browser_pointer_row(15,45)==NONE);
+ assert(browser_pointer_row(15,55)==NONE && browser_pointer_row(110,35)==NONE);
+ return 0;
+}
+""")

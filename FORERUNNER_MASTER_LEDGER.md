@@ -25,8 +25,9 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 790/790 scoped cases passed across revisions.**
-787 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 792/792 scoped cases passed across revisions.**
+789 distinct focused cases plus three integrated Windows campaign cases.
+Two new native cases cover CE live pointer rows and ODST pursuit selection.
 One CE controller password case checks keyboard handoff and cancellation.
 Two paired cases compare native guard retries against upstream.
 Three selector cases cover upstream, live mode and non-Ark builds.

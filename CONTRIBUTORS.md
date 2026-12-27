@@ -1,5 +1,15 @@
 # Contributors
 
+## CE Online Games mouse selection
+
+Adapted the game-list portions of Milenko's ChupathingyCE
+[#3122](https://github.com/ChupathingyCE/chupathingyce/pull/3122)
+[79b6ff15dc](https://github.com/ChupathingyCE/chupathingyce/commit/79b6ff15dc237d4099f778846dfeef47c04eb067)
+and [#3649](https://github.com/ChupathingyCE/chupathingyce/pull/3649)
+[2159a9e101](https://github.com/ChupathingyCE/chupathingyce/commit/2159a9e101aa45d48ce1eb582e73d74d19bc6b92)
+(GPL-3.0-or-later, sound issue reported by OpenRift). Forerunner checks
+the displayed invite before mouse selection, joining and pinning.
+
 ## CE controller password entry
 
 Adapted from Milenko's [ChupathingyCE #3235](https://github.com/ChupathingyCE/chupathingyce/pull/3235),
@@ -169,6 +179,7 @@ The preview network layout and ballot tests reference two OpenCE snapshots. ches
 | Ark patch 0010 resets ODST arena membership, retains live bonus squads and retries empty placements. | Milenko [e901985cfa](https://github.com/ChupathingyCE/chupathingyce/commit/e901985cfa65928e047d91f0b138451b5980d427) [#3254](https://github.com/ChupathingyCE/chupathingyce/pull/3254) |
 | Ark patch 0011 corrects the offline ODST bonus squad search. | Milenko [4823193ed6](https://github.com/ChupathingyCE/chupathingyce/commit/4823193ed6477d0d193d5c1f9ccac6487da33496), [ce7572b4c0](https://github.com/ChupathingyCE/chupathingyce/commit/ce7572b4c0ac3fb8901be782d00ebe8346fef8d1) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728) |
 | Ark patch 0012 adapts the opt-in play driver to walk toward live Firefight squads. | BirchWoodGod [a1cf49cad3](https://github.com/ChupathingyCE/chupathingyce/commit/a1cf49cad32c03408b1b4b00e680a33ae90495f0), [7e531f5f9d](https://github.com/ChupathingyCE/chupathingyce/commit/7e531f5f9d291e30b5c19aebf0e7366399a92d6d) |
+| Ark patch 0015 resolves lazy ground contacts and advances idle ODST follow guards. | BirchWoodGod [05c00995e4](https://github.com/ChupathingyCE/chupathingyce/commit/05c00995e44462d80a34b5bb652b207df6486c39), Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728) |
 | Ark patch 0014 retries rejected ODST Firefight routes through guard selection. Private build, wave clear pending. | BirchWoodGod [05c00995e4](https://github.com/ChupathingyCE/chupathingyce/commit/05c00995e44462d80a34b5bb652b207df6486c39), Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728) |
 | Ark patch 0013 keeps Firefight navigation consistent between menu and direct starts. Private build, menu play pending. | Milenko [041f9e4462](https://github.com/ChupathingyCE/chupathingyce/commit/041f9e44621ad510deae54ec2cf26b24d30928b0) [#3728](https://github.com/ChupathingyCE/chupathingyce/pull/3728), [23a402337e](https://github.com/ChupathingyCE/chupathingyce/commit/23a402337e5bb531fb3df6b3c06b51d84b1208dc) [#3780](https://github.com/ChupathingyCE/chupathingyce/pull/3780) |
 | Ark patch 0007 uses the saved mission and difficulty, local roster and ODST mission selection. Forerunner lets the active player restart the last solo mission from the beginning. | BirchWoodGod [ccacc6b520](https://github.com/ChupathingyCE/chupathingyce/commit/ccacc6b520752643ae489f9b0e613888cc158946) [#3017](https://github.com/ChupathingyCE/chupathingyce/pull/3017), [74ff192479](https://github.com/ChupathingyCE/chupathingyce/commit/74ff192479dfd80e631136c44d083650d35a3bbe) [#3995](https://github.com/ChupathingyCE/chupathingyce/pull/3995), Milenko [23a402337e](https://github.com/ChupathingyCE/chupathingyce/commit/23a402337e5bb531fb3df6b3c06b51d84b1208dc) [#3780](https://github.com/ChupathingyCE/chupathingyce/pull/3780) |

@@ -1,5 +1,13 @@
 # Spark–Forerunner integration contract status
 
+### CE Online Games pointer selection (source after 9750485c01)
+
+PC CE listings, all supported cache formats. Moving onto another live row
+selects it. A click on a selected game requests the existing join. Reject
+changed invites until the next draw. No map, service or serialization
+changes, new authoring fields or live edits. Rebuild the client and verify
+selection and sound against the displayed host. Host admission is unchanged.
+
 ### CE Online Games controller password entry (source after 3849b85b81)
 
 PC CE browser only, independent of cache format. A or Start on the empty
@@ -10,6 +18,11 @@ settings, Spark launch parameters, live edits or readback. Requires a
 rebuilt client. Observe the ordinary join or rejection in Online Games.
 
 ### Offline ODST Firefight, companion patch level 10 and later
+
+Companion patch 15 resolves the initial surface before routing on foot and
+ranks eligible ODST follow positions against the player. Existing scenario
+areas and firing positions only. No new fields or live edits. Offline,
+local authority. Rebuild and check the same route and wave diagnostics.
 
 Companion patch 14 returns rejected ODST Firefight follow orders to
 native guard selection, preserving the 30-tick retry interval and flying

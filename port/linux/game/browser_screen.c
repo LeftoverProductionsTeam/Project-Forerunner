@@ -151,6 +151,7 @@ enum
 	/* (event_manager.c's event types, which it keeps to itself) */
 	BROWSER_EVENT_LEFT_STICK = 1,
 	BROWSER_EVENT_BUTTON = 3,
+	SOUND_CURSOR = 1,
 
 	ROWS_PER_PAGE = 8,
 	STATUS_DURATION = 6000,
@@ -298,8 +299,10 @@ static struct
 	boolean active;
 #ifdef _WIN64
 	boolean pin_held;
-	char drawn_hosts[ROWS_PER_PAGE][BROWSER_INVITE_LENGTH / 2 + 1];
 #endif
+	short pointer_x, pointer_y;
+	short drawn_fold;
+	char drawn_invites[ROWS_PER_PAGE][BROWSER_INVITE_LENGTH + 1];
 	short selected;
 	short count;
 	/* (and room for the empty servers' row: fold_row) */
@@ -2699,6 +2702,8 @@ void browser_screen_open(
 	void)
 {
 	browser_screen.active = TRUE;
+	browser_screen.drawn_first = NONE;
+	browser_screen.pointer_x = browser_screen.pointer_y = NONE;
 #ifdef _WIN64
 	browser_pins_load();
 	browser_screen.pin_held = input_key_is_down(_key_p);
@@ -4871,8 +4876,6 @@ static void draw_row(
 #ifdef _WIN64
 	if (game->pinned >= 0)
 	{
-		csstrncpy(browser_screen.drawn_hosts[row], game->invite, BROWSER_INVITE_LENGTH / 2);
-		browser_screen.drawn_hosts[row][BROWSER_INVITE_LENGTH / 2] = 0;
 		ui_overlay_text(UI_FONT_MENU, 10, LIST_X + 11, y + 4, UI_ALIGN_CENTER,
 			game->pinned ? 0xFFD776FF : COLOR_HEAD, game->pinned ? "*" : "+");
 	}
@@ -5364,8 +5367,9 @@ void browser_screen_render(
 	/* the views, then the list */
 	draw_tabs(dialog);
 	ui_overlay_panel(LIST_X, LIST_Y, LIST_WIDTH, LIST_HEAD + ROWS_PER_PAGE * LIST_ROW + 3 + LIST_FOOT, FALSE);
+	browser_screen.drawn_fold = browser_screen.fold_row;
+	csmemset(browser_screen.drawn_invites, 0, sizeof(browser_screen.drawn_invites));
 #ifdef _WIN64
-	csmemset(browser_screen.drawn_hosts, 0, sizeof(browser_screen.drawn_hosts));
 	ui_overlay_text(UI_FONT_MENU_SMALL, 6, LIST_X + 12, LIST_Y + 8, UI_ALIGN_CENTER, COLOR_HEAD, "PIN");
 #endif
 	column_head(COLUMN_NAME, UI_ALIGN_LEFT, "SERVER", browser_screen.sort == SORT_NAME, dialog ? NONE : SORT_NAME);
@@ -5386,7 +5390,12 @@ void browser_screen_render(
 		if (page_first + row == browser_screen.fold_row)
 			draw_fold_row(row, page_first + row == browser_screen.selected && !dialog);
 		else
-			draw_row(&browser_screen.games[page_first + row], row, page_first + row == browser_screen.selected && !dialog);
+		{
+			struct browser_game const *game = &browser_screen.games[page_first + row];
+
+			csstrncpy(browser_screen.drawn_invites[row], game->invite, BROWSER_INVITE_LENGTH);
+			draw_row(game, row, page_first + row == browser_screen.selected && !dialog);
+		}
 	}
 	if (!dialog)
 		draw_list_footer(selected, page_first, page_count);
@@ -5435,6 +5444,46 @@ void browser_screen_render(
 	}
 }
 
+/* Adapted from Milenko, ChupathingyCE #3122 and #3649. Forerunner
+ * also checks the invite drawn before the next live list refresh. */
+static short browser_pointer_row(short x, short y)
+{
+	short row, game;
+
+	if (browser_screen.drawn_first == NONE || browser_screen.connect_open || browser_screen.connecting ||
+		browser_screen.password_open || browser_screen.offer != _offer_none ||
+		browser_screen.playlist_offer != _playlist_none || x < LIST_X || x >= LIST_X + LIST_WIDTH ||
+		y < LIST_Y + LIST_HEAD || y >= LIST_Y + LIST_HEAD + ROWS_PER_PAGE * LIST_ROW)
+		return NONE;
+	row = (short)((y - LIST_Y - LIST_HEAD) / LIST_ROW);
+	game = (short)(browser_screen.drawn_first + row);
+	if (game >= browser_screen.count)
+		return NONE;
+	if (game == browser_screen.fold_row)
+		return game == browser_screen.drawn_fold ? game : NONE;
+	if (!browser_screen.drawn_invites[row][0] ||
+		strcmp(browser_screen.drawn_invites[row], browser_screen.games[game].invite))
+		return NONE;
+	return game;
+}
+
+static void browser_pointer_hover(struct halo_ui_pointer const *pointer)
+{
+	short game;
+
+	if (!pointer->moved || pointer->touch || pointer->wheel_steps || pointer->right_clicks ||
+		(pointer->x == browser_screen.pointer_x && pointer->y == browser_screen.pointer_y))
+		return;
+	browser_screen.pointer_x = pointer->x;
+	browser_screen.pointer_y = pointer->y;
+	game = browser_pointer_row(pointer->x, pointer->y);
+	if (game != NONE && game != browser_screen.selected)
+	{
+		browser_screen.selected = game;
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+	}
+}
+
 /* the menus' pointer, each frame while the screen is up (ui_widget.c), in
 the menus' 640x480: a click presses the button whose prompt it is on, or
 picks the game it is on, or joins that game if it is the one picked; the
@@ -5453,6 +5502,7 @@ void browser_screen_pointer(
 	if (pointer->wheel_steps && !browser_screen.password_open && !browser_screen.connect_open && browser_screen.offer == _offer_none &&
 		browser_screen.playlist_offer == _playlist_none)
 		step((short)(-pointer->wheel_steps * (pointer->touch ? 1 : ROWS_PER_PAGE)));
+	browser_pointer_hover(pointer);
 	if (!pointer->left_clicks || !browser_screen.active)
 		return;
 	/* (debug.touch_targets: each tap, as the menus' are logged) */
@@ -5496,19 +5546,16 @@ void browser_screen_pointer(
 		}
 	}
 	/* (not through the panel of a game being joined) */
-	if (browser_screen.drawn_first != NONE && !browser_screen.connect_open && !browser_screen.connecting &&
-		browser_screen.offer == _offer_none && browser_screen.playlist_offer == _playlist_none &&
-		pointer->click_x >= LIST_X && pointer->click_x < LIST_X + LIST_WIDTH &&
-		pointer->click_y >= LIST_Y + LIST_HEAD && pointer->click_y < LIST_Y + LIST_HEAD + ROWS_PER_PAGE * LIST_ROW)
 	{
-		short game = (short)(browser_screen.drawn_first + (pointer->click_y - LIST_Y - LIST_HEAD) / LIST_ROW);
+		short game = browser_pointer_row(pointer->click_x, pointer->click_y);
+
+		if (game == NONE)
+			return;
 
 #ifdef _WIN64
 		if (pointer->click_x < LIST_X + 20 && game < browser_screen.count && game != browser_screen.fold_row)
 		{
-			/* Do not pin a different host if the live list changed after drawing. */
-			if (same_key_hash(browser_screen.drawn_hosts[game - browser_screen.drawn_first],
-				browser_screen.games[game].invite))
+			if (browser_screen.games[game].pinned >= 0)
 			{
 				browser_screen.selected = game;
 				press(_gamepad_binary_button_right_thumb);

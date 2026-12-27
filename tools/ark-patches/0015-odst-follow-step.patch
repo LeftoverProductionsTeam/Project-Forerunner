@@ -1,0 +1,130 @@
+Subject: Resolve lazy actor surfaces and advance idle Firefight guards
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from BirchWoodGod 05c00995e44462d80a34b5bb652b207df6486c39
+and Milenko 041f9e44621ad510deae54ec2cf26b24d30928b0
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+Forerunner ranks the eligible firing positions against the live player.
+
+diff --git a/port/linux/game/halo2/h3_ai_round1.c b/port/linux/game/halo2/h3_ai_round1.c
+--- a/port/linux/game/halo2/h3_ai_round1.c
++++ b/port/linux/game/halo2/h3_ai_round1.c
+@@ -2045,9 +2045,34 @@
+ 	t1.writes++;
+ }
+ 
+ /* an actor sent to choose its position again when the one it has is not in its mask (as h2_ai.c's follow check) */
+-static void t3_position_check(long actor_index, long absolute)
++/* Only idle ODST follow guards have a pursuit target. The task mask
++ * already bounds candidates to allowed areas within the local reach. */
++static long t3_follow_step(struct encounter_definition *definition, unsigned long mask,
++	real_point3d const *origin, real_point3d const *player)
++{
++	long k, step = NONE;
++	real best = distance_squared3d(origin, player);
++
++	for (k = 0; k < definition->firing_positions.count; ++k)
++	{
++		struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, k, struct firing_position_definition);
++		real d;
++
++		if (p->surface_index == NONE || !TEST_FLAG(mask, p->group_index))
++			continue;
++		d = distance_squared3d(&p->position, player);
++		if (d < best)
++		{
++			best = d;
++			step = k;
++		}
++	}
++	return step;
++}
++
++static void t3_position_check(long actor_index, long absolute, real_point3d const *player)
+ {
+ 	struct actor_datum *actor = actor_get(actor_index);
+ 	struct encounter_definition *definition;
+ 	boolean guard_position;
+@@ -2074,34 +2099,53 @@
+ 		real_point3d origin;
+ 		long k, nearest = NONE, tick = (long)game_time_get();
+ 		real best = 1e9f;
+ 
++		if (tick >= t1.actor_sent[absolute] && tick - t1.actor_sent[absolute] < 30)
++			return;
+ 		object_get_origin(actor->meta.unit_index, &origin);
+-		for (k = 0; k < definition->firing_positions.count; k++)
+-		{
+-			struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, k, struct firing_position_definition);
+-			real d;
+-
+-			if (!TEST_FLAG(t1.actor_mask[absolute], p->group_index))
+-				continue;
+-			d = distance_squared3d(&origin, &p->position);
+-			if (d < 9.0f)
+-				return;
+-			if (d < best && p->surface_index != NONE)
++		if (player)
++		{
++			nearest = t3_follow_step(definition, t1.actor_mask[absolute], &origin, player);
++			if (nearest != NONE)
+ 			{
+-				best = d;
+-				nearest = k;
++				struct firing_position_definition const *step = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, nearest, struct firing_position_definition);
++				if (distance_squared3d(&origin, &step->position) < 9.0f)
++					return;
++			}
++		}
++		/* No closer point: use the normal guard choice. */
++		if (nearest == NONE)
++		{
++			for (k = 0; k < definition->firing_positions.count; k++)
++			{
++				struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, k, struct firing_position_definition);
++				real d;
++
++				if (!TEST_FLAG(t1.actor_mask[absolute], p->group_index))
++					continue;
++				d = distance_squared3d(&origin, &p->position);
++				if (d < 9.0f)
++					return;
++				if (d < best && p->surface_index != NONE)
++				{
++					best = d;
++					nearest = k;
++				}
+ 			}
+ 		}
+ 		/* (once a second at most; the engine's guard choice first, then - it chose nothing: the actor still guards where it
+ 		stands - walked to its task's nearest position, as an order) */
+-		if (tick >= t1.actor_sent[absolute] && tick - t1.actor_sent[absolute] < 30)
+-			return;
+ 		if (tick - t1.actor_sent[absolute] < 90 && nearest != NONE)
+ 		{
+ 			struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, nearest, struct firing_position_definition);
+ 			boolean follow = t1.actor_task[absolute] != NONE && t1.tasks[t1.actor_task[absolute]].zone_follow;
+-			boolean moved = (!follow || actor->state.flying || actor->input.pathfinding_surface_index != NONE) &&
++			boolean moved;
++
++			/* Actor input caches the surface lazily. Resolve before rejecting it. */
++			if (follow && !actor->state.flying && actor->input.pathfinding_surface_index == NONE)
++				actor_find_pathfinding_location(actor_index);
++			moved = (!follow || actor->state.flying || actor->input.pathfinding_surface_index != NONE) &&
+ 				actor_move_to_point(actor_index, &p->position, p->surface_index, NONE);
+ 
+ 			if (a1.log >= 2 && follow)
+ 				platform_log("h3 ai1: zone follow %lx route to %.1f %.1f %.1f (surface %ld) from surface %ld: %d", (unsigned long)actor_index, p->position.x,
+@@ -2242,9 +2286,9 @@
+ 				(unsigned long)iterator.datum_index, t3_from->x, t3_from->y, t3_from->z, nearest, mask, (int)t1.slots_written[e],
+ 				(int)actor->state.action, (int)actor->firing_positions.current_position_index,
+ 				(int)actor->state.action_data.guard.guard_location_type, (int)actor->state.action_data.guard.guard_firing_position_index);
+ 		if (mask)
+-			t3_position_check(iterator.datum_index, absolute);
++			t3_position_check(iterator.datum_index, absolute, task->zone_follow && have_player ? &player : NULL);
+ 	}
+ 	t3_from = NULL;
+ }
+ 

@@ -982,3 +982,60 @@ int main(void) {
     subprocess.run([compiler, "-std=c99", f"-DPATCHED={int(patched)}", str(src), "-o", str(exe)],
                    check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_follow_step(compiler, tmp_path):
+    text, step = patched_function("0015-odst-follow-step.patch", "static long t3_follow_step(")
+    assert "task->zone_follow && have_player ? &player : NULL" in text
+    resolve = text[text.index("boolean moved;"):text.index("if (a1.log >= 2 && follow)")]
+    src, exe = tmp_path / "follow.c", tmp_path / "follow.exe"
+    src.write_text(r"""
+#include <assert.h>
+typedef float real;
+typedef int boolean;
+typedef struct {real x,y,z;} real_point3d;
+enum {NONE=-1};
+struct firing_position_definition {real_point3d position; int surface_index,group_index;};
+struct encounter_definition {struct {int count; struct firing_position_definition row[5];} firing_positions;};
+#define TEST_FLAG(mask,bit) ((mask)&(1UL<<(bit)))
+#define TAG_BLOCK_GET_ELEMENT(block,i,t) (&(block)->row[i])
+static real distance_squared3d(real_point3d const *a, real_point3d const *b) {
+    real x=a->x-b->x,y=a->y-b->y,z=a->z-b->z;
+    return x*x+y*y+z*z;
+}
+static struct {struct {int flying;} state; struct {int pathfinding_surface_index;} input;} unit,*actor=&unit;
+static int found=NONE, lookups, moves;
+static void actor_find_pathfinding_location(int i) {
+    assert(i==1); ++lookups; unit.input.pathfinding_surface_index=found;
+}
+static int actor_move_to_point(int i, real_point3d const *at, int surface, int ignore) {
+    assert(i==1 && surface==9 && ignore==NONE); ++moves;return 1;
+}
+""" + step + r"""
+static int send(int follow,struct firing_position_definition *p) {
+    int actor_index=1;
+""" + resolve + r"""
+    return moved;
+}
+int main(void) {
+    struct encounter_definition def={{5,{{{1,0,0},1,0},{{6,0,0},9,0},{{9,0,0},NONE,0},{{10,0,0},10,1},{{8,0,7},11,0}}}};
+    real_point3d here={0}, player={10,0,0};
+    assert(t3_follow_step(&def,1,&here,&player)==1);
+    assert(t3_follow_step(&def,2,&here,&player)==3);
+    assert(t3_follow_step(&def,0,&here,&player)==NONE);
+    assert(t3_follow_step(&def,1,&player,&player)==NONE);
+    struct firing_position_definition *p=&def.firing_positions.row[1];
+    unit.input.pathfinding_surface_index=NONE;
+    assert(!send(1,p) && lookups==1 && !moves);
+    found=5;
+    assert(send(1,p) && lookups==2 && moves==1);
+    assert(send(1,p) && lookups==2 && moves==2);
+    unit.input.pathfinding_surface_index=NONE;
+    assert(send(0,p) && lookups==2 && moves==3);
+    unit.state.flying=1;
+    assert(send(1,p) && lookups==2 && moves==4);
+    return 0;
+}
+""",encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

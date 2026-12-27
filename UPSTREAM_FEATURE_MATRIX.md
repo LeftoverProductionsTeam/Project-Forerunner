@@ -1,11 +1,20 @@
 # Forerunner upstream feature matrix
 
+## CE Online Games mouse - integrated source
+
+ChupathingyCE #3122 and #3649 list behavior with stale invite rejection.
+Native pointer, pin and password fixtures passed. Lobby and Delta hover
+are separate. Physical interaction and live join remain open.
+
 ## CE locked game input - integrated source
 
 ChupathingyCE #3235 controller input with Forerunner masking. Windows
 syntax and native handoff fixture passed. Live controller join pending.
 
 ## ODST zone-follow routing - partial
+
+Patch 0015 resolves the native lazy surface before rejection and ranks
+masked positions for idle follow guards. Focused selection fixture passed.
 
 Patch 0014 returns rejected ground routes to guard selection. It keeps
 the native cadence and flying paths. Upstream and patched fixtures passed.
