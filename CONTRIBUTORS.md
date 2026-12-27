@@ -1,5 +1,14 @@
 # Contributors
 
+## CE authored multiplayer rules
+
+The shared vehicle-rule handling builds on MrBruh’s dedicated game-type
+builder in [OpenCE 815d3a0ca551aa82c4c17d132866217583b36c05](https://github.com/OpenCommunityEdition/OpenCE/commit/815d3a0ca551aa82c4c17d132866217583b36c05)
+([#490](https://github.com/OpenCommunityEdition/OpenCE/pull/490)).
+The desktop loader retains Milenko’s ChupathingyCE file selection work
+credited below (#2967). Forerunner adds the deferred vehicle selection,
+file-only catalog and host menu integration.
+
 ## CE Infection combat forms
 
 Adapted Sergio Villanueva’s combat form animation selection, pose blending and interpolation from [Halo Content Evolved, AGPL-3.0](https://github.com/Watanoge/halo-content-evolved/blob/61fd80aafc3e1af551124516c4c6915cafd16511/port/linux/game/floodfection_forms.c), introduced in [141017c59a](https://github.com/Watanoge/halo-content-evolved/commit/141017c59a6590b1ee2bf3d35cf34ba027d555d6). Forerunner adds local preferences, map-only compatibility checks and integration with its player rendering. No donor assets or role protocol changes are included.

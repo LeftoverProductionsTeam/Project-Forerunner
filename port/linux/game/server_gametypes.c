@@ -153,20 +153,74 @@ static void server_gametype_flag(
 	SET_FLAG(variant->universal_variant.flags, bit, value != 0);
 }
 
+/* Resolve the file and rotation together. team_vehicles = gametype must
+follow the final universal selection even if its table appeared first. */
+struct server_vehicle_rules
+{
+	short team_choice; /* NONE if unspecified, else team_vehicles_words */
+	boolean set_given;
+	boolean counts_given;
+};
+
+static void server_vehicle_rule(struct server_vehicle_rules *vehicles, char const *key, long value,
+	struct game_variant *variant, struct game_variant_options *options)
+{
+	static char const *const names[NUMBER_OF_VARIANT_VEHICLES] =
+		{ "warthogs", "ghosts", "scorpions", "rocket_warthogs", "banshees", "gun_turrets" };
+	long index;
+
+	if (!strcmp(key, "vehicle_set"))
+	{
+		variant->universal_variant.vehicle_set = value;
+		vehicles->set_given = TRUE;
+	}
+	else if (!strcmp(key, "team_vehicles"))
+		vehicles->team_choice = (short)value;
+	else
+	{
+		for (index = 0; index < NUMBER_OF_VARIANT_VEHICLES; index++)
+		{
+			if (!strcmp(key, names[index]))
+			{
+				options->vehicle_counts[0][index] = options->vehicle_counts[1][index] = (byte)value;
+				vehicles->counts_given = TRUE;
+				break;
+			}
+		}
+	}
+}
+
+static void server_vehicle_rules_finish(struct server_vehicle_rules const *vehicles,
+	struct game_variant *variant, struct game_variant_options *options)
+{
+	byte set;
+
+	if (vehicles->team_choice == 1)
+		set = VARIANT_VEHICLE_SET_PC;
+	else if (vehicles->team_choice == 2 || (vehicles->team_choice == NONE && vehicles->counts_given))
+	{
+		set = VARIANT_VEHICLE_SET_CUSTOM;
+		/* Leave the Xbox remap unrestricted so it cannot discard a
+		 * custom placement before the team counts are applied. */
+		variant->universal_variant.vehicle_set = 0;
+	}
+	else if (vehicles->team_choice == 0 || vehicles->set_given)
+		set = (byte)variant->universal_variant.vehicle_set;
+	else
+		return; /* preserve independent team sets from a saved game */
+	options->vehicle_set[0] = options->vehicle_set[1] = set;
+}
+
 /* a rule over the variant and options (its engine already checked) */
 static void server_gametype_rule(
 	struct server_rule const *rule,
 	struct game_variant *variant,
 	struct game_variant_options *options,
-	boolean *team_vehicles_given,
-	boolean *vehicle_counts_given)
+	struct server_vehicle_rules *vehicles)
 {
 	char const *key = rule->key;
 	long value = rule->value;
 	struct universal_variant *universal = &variant->universal_variant;
-	static char const *const vehicles[NUMBER_OF_VARIANT_VEHICLES] =
-		{ "warthogs", "ghosts", "scorpions", "rocket_warthogs", "banshees", "gun_turrets" };
-	long index;
 
 	if (!strcmp(key, "score_to_win")) universal->score_to_win = value;
 	else if (!strcmp(key, "lives")) universal->lives = value;
@@ -185,7 +239,6 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "vehicle_riding")) server_gametype_flag(variant, _game_variant_vehicle_riding_bit, value);
 	else if (!strcmp(key, "enemy_vehicle_entry")) server_gametype_flag(variant, _game_variant_enemy_vehicle_entry_bit, value);
 	else if (!strcmp(key, "weapon_set")) universal->weapon_set = value;
-	else if (!strcmp(key, "vehicle_set")) universal->vehicle_set = value;
 	else if (!strcmp(key, "goal_radar")) universal->goal_radar = value;
 	else if (!strcmp(key, "time_limit")) options->time_limit = (short)value;
 	else if (!strcmp(key, "friendly_fire")) options->friendly_fire = (short)value;
@@ -207,14 +260,6 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "infection_zombie_shields")) options->infection_zombie_shields = (boolean)(value != 0);
 	else if (!strcmp(key, "gun_game_order")) options->gun_game_order = (byte)value;
 	else if (!strcmp(key, "gun_game_melee_demotes")) options->gun_game_melee_demotes = (boolean)(value != 0);
-	else if (!strcmp(key, "team_vehicles"))
-	{
-		byte set = value == 1 ? VARIANT_VEHICLE_SET_PC : value == 2 ? VARIANT_VEHICLE_SET_CUSTOM :
-			(byte)universal->vehicle_set;
-
-		options->vehicle_set[0] = options->vehicle_set[1] = set;
-		*team_vehicles_given = TRUE;
-	}
 	else if (!strcmp(key, "assault")) variant->game_engine_variant.ctf.assault = (boolean)(value != 0);
 	else if (!strcmp(key, "reset_on_capture")) variant->game_engine_variant.ctf.reset_on_capture = (boolean)(value != 0);
 	else if (!strcmp(key, "flag_must_reset")) variant->game_engine_variant.ctf.flag_must_reset = (boolean)(value != 0);
@@ -234,16 +279,7 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "race_type")) variant->game_engine_variant.race.race_type = value;
 	else if (!strcmp(key, "team_scoring")) variant->game_engine_variant.race.team_scoring = value;
 	else
-	{
-		for (index = 0; index < NUMBER_OF_VARIANT_VEHICLES; index++)
-		{
-			if (!strcmp(key, vehicles[index]))
-			{
-				options->vehicle_counts[0][index] = options->vehicle_counts[1][index] = (byte)value;
-				*vehicle_counts_given = TRUE;
-			}
-		}
-	}
+		server_vehicle_rule(vehicles, key, value, variant, options);
 }
 
 /* the rules over the variant, each of its engine: FALSE and why if one is
@@ -253,8 +289,7 @@ static boolean server_gametype_apply_rules(
 	long rule_count,
 	struct game_variant *variant,
 	struct game_variant_options *options,
-	boolean *team_vehicles_given,
-	boolean *vehicle_counts_given,
+	struct server_vehicle_rules *vehicles,
 	char *reason,
 	long reason_size)
 {
@@ -277,7 +312,7 @@ static boolean server_gametype_apply_rules(
 				definition->table, server_gametype_engine_name(variant->game_engine_index));
 			return FALSE;
 		}
-		server_gametype_rule(&rules[index], variant, options, team_vehicles_given, vehicle_counts_given);
+		server_gametype_rule(&rules[index], variant, options, vehicles);
 	}
 	/* Check the final team setting, independent of the order of the rules. */
 	for (index = 0; index < rule_count; index++)
@@ -314,9 +349,7 @@ boolean server_gametype_build(
 	char *reason,
 	long reason_size)
 {
-	boolean team_vehicles_given = FALSE;
-	boolean vehicle_counts_given = FALSE;
-	struct universal_variant before;
+	struct server_vehicle_rules vehicles = { NONE, FALSE, FALSE };
 
 	csmemset(variant, 0, sizeof(*variant));
 	csmemset(options, 0, sizeof(*options));
@@ -382,8 +415,7 @@ boolean server_gametype_build(
 				gametype, file.engine_table, server_gametype_engine_name(variant->game_engine_index));
 			return FALSE;
 		}
-		if (!server_gametype_apply_rules(file.rules, file.rule_count, variant, options, &team_vehicles_given,
-			&vehicle_counts_given, reason, reason_size))
+		if (!server_gametype_apply_rules(file.rules, file.rule_count, variant, options, &vehicles, reason, reason_size))
 		{
 			char why[SERVER_REASON_SIZE];
 
@@ -403,18 +435,11 @@ boolean server_gametype_build(
 			}
 		}
 	}
-	before = variant->universal_variant;
-	if (!server_gametype_apply_rules(rules, rule_count, variant, options, &team_vehicles_given, &vehicle_counts_given,
-		reason, reason_size))
+	if (!server_gametype_apply_rules(rules, rule_count, variant, options, &vehicles, reason, reason_size))
 	{
 		return FALSE;
 	}
-	/* (each team's vehicles: the vehicle set's unless said, a count's
-	making them custom) */
-	if (vehicle_counts_given && !team_vehicles_given)
-		options->vehicle_set[0] = options->vehicle_set[1] = VARIANT_VEHICLE_SET_CUSTOM;
-	else if (!team_vehicles_given && before.vehicle_set != variant->universal_variant.vehicle_set)
-		options->vehicle_set[0] = options->vehicle_set[1] = (byte)variant->universal_variant.vehicle_set;
+	server_vehicle_rules_finish(&vehicles, variant, options);
 	/* (CTF always has teams) */
 	if (variant->game_engine_index == game_engine_ctf)
 		variant->universal_variant.teams = TRUE;
@@ -436,7 +461,7 @@ static int server_gametype_from_text(
 	int *line)
 {
 	struct server_gametype_file file;
-	boolean team_vehicles_given = FALSE, vehicle_counts_given = FALSE;
+	struct server_vehicle_rules vehicles = { NONE, FALSE, FALSE };
 
 	*line = 0;
 	if (!server_gametype_file_parse(text, length, &file))
@@ -459,11 +484,9 @@ static int server_gametype_from_text(
 			server_gametype_engine_name(variant->game_engine_index));
 		return FALSE;
 	}
-	if (!server_gametype_apply_rules(file.rules, file.rule_count, variant, options, &team_vehicles_given,
-		&vehicle_counts_given, reason, reason_size))
+	if (!server_gametype_apply_rules(file.rules, file.rule_count, variant, options, &vehicles, reason, reason_size))
 		return FALSE;
-	if (vehicle_counts_given && !team_vehicles_given)
-		options->vehicle_set[0] = options->vehicle_set[1] = VARIANT_VEHICLE_SET_CUSTOM;
+	server_vehicle_rules_finish(&vehicles, variant, options);
 	if (variant->game_engine_index == game_engine_ctf)
 		variant->universal_variant.teams = TRUE;
 	game_modes_options_sanitize(options);
