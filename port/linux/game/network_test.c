@@ -162,6 +162,7 @@ network_test_update, which does nothing there */
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #include "../src/direct_address.h"
 #define NETWORK_TEST_DIRECT 1
+#include "vehicle_hijack.h"
 int menu_network_test_direct_join(struct direct_address const *target, boolean start);
 
 static boolean network_test_direct_address(char const *text, struct direct_address *target)
@@ -1594,6 +1595,116 @@ static void network_test_last_player_name(
 	name[index] = 0;
 }
 
+#ifdef NETWORK_TEST_DIRECT
+/* Private, loopback campaign fixture. Seat an existing hostile on the
+ * host only. Both peers wait for that rider, then use the real entrance,
+ * guest input, host decision and replicated seat. Never grant the guest
+ * a seat or call the hijack entry point from this fixture. */
+static void network_test_hostile_driver(long elapsed)
+{
+	struct data_iterator it;
+	struct player_datum *p, *guest = NULL;
+	struct object_iterator vehicles;
+	long count = 0, index = NONE;
+	boolean host = network_test.mode == _network_test_host;
+	if (!network_test_boarding_offer(host) || !network_coop_active())
+		return;
+	if (game_connection() != (host ? _game_connection_network_server : _game_connection_network_client) ||
+		(elapsed < 0 && !(host && elapsed == -2 * TICKS_PER_SECOND)) || elapsed > 5 * TICKS_PER_SECOND)
+		return;
+	if (!vehicle_hijack_enabled() || elapsed >= 4 * TICKS_PER_SECOND)
+	{
+		if (!host)
+			test_input_hold_action(FALSE);
+		return;
+	}
+	data_iterator_new(&it, player_data);
+	while ((p = (struct player_datum *)data_iterator_next(&it)) != NULL)
+	{
+		/* Player order can reverse between sessions. Identify the same
+		 * remote guest on the host and local guest on the client. */
+		if ((p->local_player_index == NONE) == host)
+		{
+			guest = p;
+			index = it.datum_index;
+		}
+		count++;
+	}
+	if (!host)
+		test_input_hold_action(count == 2 && guest != NULL);
+	if (count != 2 || !guest || guest->unit_index == NONE ||
+		object_get(guest->unit_index)->object.parent_object_index != NONE)
+		return;
+	object_iterator_new(&vehicles, _object_mask_vehicle, 0);
+	while (object_iterator_next(&vehicles))
+	{
+		struct unit_datum *v = unit_get(vehicles.index);
+		short kind = vehicle_hijack_vehicle_kind(vehicles.index);
+		if ((kind != _vehicle_hijack_kind_jeep && kind != _vehicle_hijack_kind_scout) ||
+			TEST_FLAG(v->object.damage_flags, _object_dead_bit) || TEST_FLAG(v->unit.flags, _unit_not_enterable_by_player_bit))
+			continue;
+		for (short s = 0; s < unit_definition_get(v->definition_index)->unit.seats.count; ++s)
+		{
+			real_point3d entrance, seat;
+			if (!unit_seat_is_driver(vehicles.index, s) ||
+				!unit_get_seat_entrance_point(guest->unit_index, vehicles.index, s, &entrance, &seat, NULL))
+				continue;
+			if (elapsed < 0)
+			{
+				/* The stock B30 wreck is overturned. Its turret is a child
+				 * object, so check seats for occupants, not the child list. */
+				if (v->object.parent_object_index != NONE)
+					continue;
+				for (short i = 0; i < unit_definition_get(v->definition_index)->unit.seats.count; ++i)
+					if (unit_seat_filled(vehicles.index, i))
+						return;
+				real_point3d pos = object_get(guest->unit_index)->object.position;
+				pos.x += 2.0f;
+				pos.z += 0.5f;
+				v->object.translational_velocity = *global_zero_vector3d;
+				v->object.angular_velocity = *global_zero_vector3d;
+				SET_FLAG(v->object.flags, _object_at_rest_bit, FALSE);
+				object_set_position(vehicles.index, &pos, global_forward3d, global_up3d);
+				object_activate(vehicles.index);
+				platform_log("network test: FHJ1 setup %08lx up %.3f", vehicles.index, v->object.up.k);
+				return;
+			}
+			if (elapsed == 0)
+				platform_log("network test: FHJ1 up %.3f driver %08lx filled %d", v->object.up.k,
+					v->unit.driver_object_index, (int)unit_seat_filled(vehicles.index, s));
+			if (host && !elapsed && v->object.up.k > 0 && !unit_seat_filled(vehicles.index, s))
+			{
+				struct object_iterator actors;
+				object_iterator_new(&actors, _object_mask_biped, 0);
+				while (object_iterator_next(&actors))
+				{
+					struct unit_datum *r = unit_get(actors.index);
+					if (r->unit.player_index == NONE && r->object.parent_object_index == NONE &&
+						!TEST_FLAG(r->object.damage_flags, _object_dead_bit) &&
+						game_team_is_enemy(_game_team_player, r->object.owner_team_index) &&
+						unit_enter_seat(actors.index, vehicles.index, s))
+					{
+						platform_log("network test: FHJ1 staged driver %08lx vehicle %08lx seat %d",
+							actors.index, vehicles.index, (int)s);
+						return;
+					}
+				}
+			}
+			if (v->unit.driver_object_index == NONE ||
+				!game_team_is_enemy(_game_team_player, unit_get(v->unit.driver_object_index)->object.owner_team_index))
+				continue;
+			if (elapsed == TICKS_PER_SECOND && !vehicle_hijack_unit_held(guest->unit_index))
+				object_set_position(guest->unit_index, &entrance, NULL, NULL);
+			if (elapsed >= TICKS_PER_SECOND)
+				platform_log("network test: FHJ1 guest %ld tick %ld offer %d action %d",
+					(long)DATUM_INDEX_TO_ABSOLUTE_INDEX(index), game_time_get(),
+					(int)vehicle_hijack_seat_offered(index, vehicles.index), (int)guest->action_result);
+			return;
+		}
+	}
+}
+#endif
+
 /* both machines stand the last player at the driver's entrance of the
 nearest vehicle no one rides (a joining machine's player then holds the
 action button, as a player getting in does) */
@@ -2929,6 +3040,10 @@ void network_test_update(
 				network_test.chat_lines_said++;
 			}
 		}
+#ifdef NETWORK_TEST_DIRECT
+		if (network_test.vehicle_time < 0.0f && network_test.vehicle_time >= -600.0f)
+			network_test_hostile_driver((game_time_get() / TICKS_PER_SECOND - (long)-network_test.vehicle_time) * TICKS_PER_SECOND);
+#endif
 		if (network_test.mode == _network_test_host && network_test.vehicle_time > 0.0f)
 		{
 			long enter_time = (long)(network_test.vehicle_time * TICKS_PER_SECOND);

@@ -87,7 +87,7 @@ enum { _game_connection_local, _game_connection_network_server, _game_connection
 static struct { int type; } map;
 static int net, engine, stubbs, setting, extraction, now, strikes, throws, entries, valid;
 static int negotiated,local_unit,cancels,starts,replica_seats;
-static int offered=0,occupant=11;
+static int offered=0,occupant=11,ordinary,ordinary_calls;
 #define vehicle_hijack_seat_offered(p,v) ((p)==4 && (v)==20 && vehicle_hijack_enabled()?offered:NONE)
 #define vehicle_hijack_rider(v,s) (((v)==20 && !(s))?occupant:NONE)
 #define game_connection() net
@@ -137,6 +137,11 @@ static struct unit_datum *vehicle_hijack_living_unit(long i){
         "vehicle_hijack_filter_action", "vehicle_hijack_seat_held", "vehicle_hijack_await_release",
         "vehicle_hijack_enemies_aboard_allowed","vehicle_hijack_involved","vehicle_hijack_cancel_remote")) + r'''
 static int unit_enter_seat(long u,long v,short s) {
+    if (ordinary) {
+        assert(!vehicle_hijack_enemies_aboard_allowed(u,v,s));
+        ordinary_calls++;
+        return FALSE;
+    }
     assert(vehicle_hijack_enemies_aboard_allowed(u,v,s) && u==10 && v==20 && s==0);
     assert(!vehicle_hijack_enemies_aboard_allowed(u+1,v,s));
     assert(!vehicle_hijack_enemies_aboard_allowed(u,v+1,s));
@@ -226,6 +231,20 @@ int main(void) {
     }
     vehicle_hijack_apply_host_seat(10,20,0);
     assert(entries==2&&!vehicle_hijack_enemies_aboard_allowed(10,20,0));
+    /* A late guest can receive the completed seat without any FHJ1 offer. */
+    vehicle_hijack_reset(); negotiated=0;
+    assert(!vehicle_hijack_enabled() && !vehicle_hijack_held(4,20,0));
+    vehicle_hijack_apply_host_seat(10,20,0);
+    assert(entries==3&&!vehicle_hijack_enemies_aboard_allowed(10,20,0));
+    ordinary=1;
+    engine=1;vehicle_hijack_apply_host_seat(10,20,0);engine=0;
+    extraction=1;vehicle_hijack_apply_host_seat(10,20,0);extraction=0;
+    stubbs=1;vehicle_hijack_apply_host_seat(10,20,0);stubbs=0;
+    map.type=-1;vehicle_hijack_apply_host_seat(10,20,0);map.type=_scenario_type_solo;
+    net=_game_connection_network_server;vehicle_hijack_apply_host_seat(10,20,0);
+    net=_game_connection_local;vehicle_hijack_apply_host_seat(10,20,0);
+    assert(ordinary_calls==6&&entries==3);
+    ordinary=0;negotiated=1;
     net=_game_connection_network_server;vehicle_hijack_reset();
     owner.object.parent_object_index=NONE;
     offered=1;assert(!vehicle_hijack_held(4,20,0));

@@ -1,5 +1,13 @@
 # Forerunner test evidence
 
+### Private Win64 CE boarding on 6429f7940b plus the accompanying changes
+
+- Private SHA-256 4466836f8d9f2f3ab3f6ffd0cba237fd71f96e2ce3f8c07818026afd9aed6f3a. Incremental 3.89 s including guard, owned build peak commit 178.1 MiB. No promotion.
+- Stock B30 loopback co-op, non-rendering host and 640x480 Vulkan guest. Stage the empty overturned Warthog upright, put a hostile in seat 0 and position the guest at its entrance. Only normal guest Action and host logic can take the seat. Guest slot 0, unit e5f9038a, host logged vault and ejection of e62003a4. Vehicle e2810012 seat 0 observed on host at tick 1350 and on both from 1380 through 1530. Guest frame SHA-256 791c83dc8b52e82f745f6510d77bbed5e7f465efeac062ae188b0d2b40814847. Automated frame completeness only.
+- 64.66 s session, 1628.2 and 2678.8 MiB individual process tree commit peaks, desktop VRAM delta 451 MiB, 2611812000 staged bytes at exit before cleanup. No temporary fixture retained.
+- Reuse tools/test_coop_checkpoint.py::test_windows_campaign_sessions with FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_HIJACK=1 and FORERUNNER_TEST_EXECUTABLE pointing at the private candidate. The guarded run exercised the phase directly. Final parser separately checked both possible guest slots and ten rejection cases. Twelve focused boarding and MCC seat checks passed, including synthetic host seat recovery after loss of negotiation.
+- Guest prediction logged rider departure before the local yank. Host used fallback ejection placement. Visual continuity, clear landing, live downgrade, late join, tank boarding, disconnect and checkpoint recovery remain open. No public enablement or online claim.
+
 ### Windows 3a20f3cb77 and Ark f901146bd0 with patches 0001–0008
 
 Installed SHA-256 identities

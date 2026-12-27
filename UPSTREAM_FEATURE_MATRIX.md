@@ -252,7 +252,9 @@ boarder movement and observer animation. The FHJ1 adapter uses reliable
 type 115, validates host, count, tag, length, world and timing, and keeps
 the seat exception scoped to a single validated attachment. Existing seat
 snapshots carry the result. Disconnect and room downgrade cancel the
-sequence. Source only. Forerunner's private test adapter offers FHJ1
+sequence. A private two-process B30 run verified guest Warthog takeover
+and converged driver ownership, with animation and ejection clearance
+still open. Forerunner's private test adapter offers FHJ1
 only for opted-in Win64 co-op test hosts and direct loopback test guests
 with public listing off. Ordinary rooms still advertise no boarding.
 Neither online play nor interoperability with protocol 31 is verified.

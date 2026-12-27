@@ -171,6 +171,65 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False):
             "guest_frame": str(frame), "work": str(root)}
 
 
+def check_takeover(host, guest):
+    import re
+
+    def local(log):
+        slots = set(re.findall(r"network test: tick 1[34]\d\d .*? \| local ([01]) camera", log))
+        assert len(slots) == 1, ("Missing or changing player identity", slots)
+        return slots.pop()
+
+    slot = local(guest)
+    assert slot != local(host)
+    stage = re.search(r"FHJ1 staged driver ([0-9a-f]+) vehicle ([0-9a-f]+) seat (\d+)", host)
+    assert stage, "The host did not seat an enemy driver"
+    rider, vehicle, seat = stage.groups()
+    leap = re.search(r"hijack: player [0-9a-f]+'s unit ([0-9a-f]+) leaps at seat " + seat +
+                     r" of vehicle 0*" + vehicle.lstrip("0") + r", ridden by unit 0*" + rider.lstrip("0") + r" \(an AI's\)", host)
+    assert leap, "The host did not accept a takeover of the staged AI"
+    assert re.search(r"network test: body 129\d " + slot + " 0*" + leap.group(1) + " ", host), "Wrong player initiated takeover"
+    assert "hijack: unit " + rider + " thrown out of vehicle " + vehicle in host
+    for role, log in (("host", host), ("guest", guest)):
+        samples = re.findall(r"network test: seated (\d+) " + slot + r" ([0-9a-f]+) seat (\d+)", log)
+        last = [(int(t), v, s) for t, v, s in samples if int(t) >= 1440]
+        assert len(last) >= 2 and last[-1][0] > last[-2][0], (role, last)
+        assert all(v == vehicle and s == seat for _, v, s in last), (role, last)
+
+
+def run_hostile_driver(work, exe, data, net):
+    from types import SimpleNamespace
+    from forerunner_playtest import complete_native_frame
+
+    host, guest = (net.prepare_copy(work, name, exe, data) for name in ("host", "guest"))
+    frames = work / "frames"
+    frames.mkdir()
+    args = SimpleNamespace(start=8, skip=0, seconds=50, timeout=32, events=False,
+                           variant="coop", window=True, display=None, address_base="127.0.0.215")
+    shared = ["HALO_VEHICLE_HIJACK=1", "HALO_NETWORK_TEST_VEHICLE=-43", "HALO_NETWORK_TEST_ACTORS=1",
+              "HALO_NO_AUDIO=1", "HALO_VR=0", "HALO_NET_COOP_PUBLIC=0", "HALO_NETWORK_TEST_PUBLIC=0"]
+    logs = work / "logs"
+    server, client, exits = net.play(
+        logs, host, guest, r"levels\b30\b30", args,
+        shared + ["HALO_NULL_RENDERER=1", "SDL_VIDEO_DRIVER=dummy", "HALO_TEST_INPUT=", f"HALO_LOG_ROOT={host['folder']}"],
+        shared + ["HALO_NETWORK_TEST=direct:127.0.0.215:5150", "HALO_NETWORK_TEST_NAME=Guest",
+                  "HALO_RENDERER=vulkan", "HALO_DISPLAY_MODE=windowed", "HALO_FULLSCREEN=0",
+                  "HALO_WINDOW_SIZE=640x480", "HALO_MAX_FPS=30", "HALO_NO_VSYNC=1",
+                  f"HALO_LOG_ROOT={guest['folder']}", f"HALO_SCREENSHOT_DIR={frames}",
+                  "HALO_SCREENSHOT_EVERY=90", "HALO_SCREENSHOT_LIMIT=35"], (7, 7))
+    assert not any(code is not None for code in exits), exits
+    ticks = [net.latest_tick(path) or 0 for path in (server, client)]
+    assert min(ticks) >= 1500, ticks
+
+    def trace(path, peer):
+        return "\n".join(p.read_text(errors="replace") for p in
+                         (path, peer["folder"] / "debug.txt", path.with_suffix(".debug.txt")) if p.is_file())
+
+    check_takeover(trace(server, host), trace(client, guest))
+    frame = max(frames.glob("*.bmp"), key=lambda p: p.stat().st_mtime_ns)
+    assert complete_native_frame(frame)
+    return dict(guest_frame=str(frame), ticks=ticks, work=str(work))
+
+
 def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time."""
     import os
@@ -187,9 +246,13 @@ def test_windows_campaign_sessions():
     exe = Path(os.environ["FORERUNNER_TEST_EXECUTABLE"]).resolve(strict=True)
     qa = ROOT / "playtest-data"
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
-    with net.qa_batch(qa, "gameplay"), build.scratch_admission(ROOT, 5 * build.GIB):
+    hijack = os.environ.get("FORERUNNER_TEST_HIJACK") == "1"
+    with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
+            ROOT, (6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
+        if hijack:
+            phases = ("hijack",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -201,7 +264,10 @@ def test_windows_campaign_sessions():
                 if phase == "rotation":
                     result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True)
                 else:
-                    result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
+                    if phase == "hijack":
+                        result = run_hostile_driver(work, exe, maps.parent, net)
+                    else:
+                        result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary

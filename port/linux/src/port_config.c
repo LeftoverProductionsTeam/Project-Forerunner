@@ -3168,7 +3168,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"The test players' hits also go through walls (the host refuses them)." },
 	{ "debug.network_test_vehicle", _config_real, "0.0", "HALO_NETWORK_TEST_VEHICLE", _environment_value, _platform_all,
 		"Seconds into a test game to seat the last player in a vehicle. 0 never\n"
-		"does." },
+		"does. Negative seconds stage a private two-player co-op hijack attempt on Windows." },
 	{ "debug.network_test_pickup", _config_real, "0.0", "HALO_NETWORK_TEST_PICKUP", _environment_value, _platform_all,
 		"Seconds into a test game to stand the last player on a weapon. 0 never\n"
 		"does." },

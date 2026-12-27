@@ -81,7 +81,10 @@ and test_encounter_follow.py in the existing grouped native run. During
 the scaled campaign run compare unscaled and 3x actor service intervals,
 host tick cost and regional exclusions. No native or speed claim yet.
 
-Network boarding after e464ee846f. Delta FHJ1 negotiation in source,
+Private B30 FHJ1 Warthog guest takeover passed through tick 1530
+(TEST_EVIDENCE.md, 4466836f). Preserve this baseline. Guest prediction
+ended on rider departure and the host used fallback ejection placement.
+Confirm animation and clearance separately. Delta FHJ1 negotiation in source,
 disabled in ordinary sessions. Group the Delta wire and mixed-room tests with
 the native boarding harness. Verify late join, legacy downgrade,
 disconnect, cancellation and driver ownership before enabling release.

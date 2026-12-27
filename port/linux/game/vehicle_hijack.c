@@ -2041,7 +2041,12 @@ void vehicle_hijack_apply_host_seat(
 	struct vehicle_hijack_sequence entry;
 	struct vehicle_hijack_sequence const *saved = vehicle_hijack_globals.entering;
 
-	if (game_connection() != _game_connection_network_client || !vehicle_hijack_enabled() ||
+	/* A late join can revoke FHJ1 after the host completed a takeover.
+	 * Reproduce the validated co-op attachment even with a hostile passenger.
+	 * Only starting a new vault depends on the currently negotiated rule. */
+	if (game_connection() != _game_connection_network_client || !network_coop_active() ||
+		game_engine_running() || stubbs_mode_active() || extraction_owns_map() ||
+		!global_scenario_try_and_get() || global_scenario_get()->type != _scenario_type_solo ||
 		!object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle) ||
 		!object_try_and_get_and_verify_type(unit_index, _object_mask_biped))
 	{
