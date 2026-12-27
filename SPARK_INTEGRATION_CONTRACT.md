@@ -248,7 +248,7 @@ No extra author markers are required. Branching campaigns can keep
 positions. Extraction and Firefight retain their own recovery rules.
 No installed revision has been qualified for this choice yet.
 
-### Ark local difficulty, pending companion patch 8
+### Ark local difficulty, companion patch 8
 
 Read each MCC campaign row's `playable` flag before enabling mission controls.
 For older catalogs exclude 005_intro and 130_epilogue explicitly.
@@ -256,7 +256,7 @@ Use the `environment_values` string codes. Enable arena difficulty only
 when `solo_firefight` is true.
 
 Require `local_difficulty` on the selected component plus matching
-companion and notices hashes. Base revision 0077d8bb27 alone is
+companion and notices hashes. Base revision f901146bd0 alone is
 insufficient. The level 7 release lacks this control. For direct MCC
 Halo 3 Preview story missions and offline MCC ODST, save the profile
 string `launcher.ark_local_difficulty` as easy, normal (default), heroic

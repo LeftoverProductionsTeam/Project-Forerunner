@@ -4,7 +4,7 @@ Forerunner's combined source and builds use [AGPL-3.0-or-later](LICENSE). The or
 
 ## Project Ark and third-party license supplements
 
-Project Ark by Lord BirchWood (BirchWoodGod) is used through the [ChupathingyCE integration](https://github.com/ChupathingyCE/chupathingyce/pull/3017). See the [implementation credits](CONTRIBUTORS.md#upstream-implementation-credits) for the two executable revisions and contributors. Keep Ark's original LICENSE.txt, THIRD-PARTY-NOTICES.txt and the companion's separate notices together. The offline ODST executable also runs the optional Halo 2 and Halo 3 Preview modes. Its source is the pinned base plus Forerunner's seven numbered patches in order.
+Project Ark by Lord BirchWood (BirchWoodGod) is used through the [ChupathingyCE integration](https://github.com/ChupathingyCE/chupathingyce/pull/3017). See the [implementation credits](CONTRIBUTORS.md#upstream-implementation-credits) for the two executable revisions and contributors. Keep Ark's original LICENSE.txt, THIRD-PARTY-NOTICES.txt and the companion's separate notices together. The offline ODST executable also runs the optional Halo 2 and Halo 3 Preview modes. Its source is the pinned base plus Forerunner's eight numbered patches in order. See the [Windows companion credits](CONTRIBUTORS.md#windows-ark-companion-changes) for the changes through f901146bd0.
 
 The companion incorporates the following Windows changes by [Milenko](https://github.com/ChupathingyCE/chupathingyce/compare/095e5b9676b95f78f47444cd65c10ddfbf147ea9...6bdc6f6648a45dba820f35b89c82e0ba27f1c098) in ChupathingyCE (GPL-3.0-or-later). Source links pin the implementation commits. These credits describe included code, without asserting live service availability.
 
@@ -27,7 +27,7 @@ The [Windows companion update](https://github.com/ChupathingyCE/chupathingyce/co
 | Halo 2 Quick Match distinguishes missing compatible playlists from a busy service | Milenko [df1a49a197](https://github.com/ChupathingyCE/chupathingyce/commit/df1a49a1970dd837c6b5909ad5409f44e9e2e119), [15d50ee574](https://github.com/ChupathingyCE/chupathingyce/commit/15d50ee574131f2c7140ccfd7c9277e7ae5f3aa7), [01a7f20986](https://github.com/ChupathingyCE/chupathingyce/commit/01a7f209869d88ccbd66aba871d7942a85d32d51) [#4162](https://github.com/ChupathingyCE/chupathingyce/pull/4162) |
 | Playlist requests identify the installed file sets for each game | Milenko [8e3a29a6f4](https://github.com/ChupathingyCE/chupathingyce/commit/8e3a29a6f4bd85944c2ce73a1e42162d8120eb3e) [#4175](https://github.com/ChupathingyCE/chupathingyce/pull/4175) |
 
-The tiled texture calculation in both Ark builds credits Xenia's GetTiledOffset2D. The text below comes from [the pinned source](https://github.com/ChupathingyCE/chupathingyce/blob/0077d8bb275c70a923f28a67047b15edc0068d35/LICENSES/BSD-3-Clause-Xenia.txt).
+The tiled texture calculation in both Ark builds credits Xenia's GetTiledOffset2D. The text below comes from [the pinned source](https://github.com/ChupathingyCE/chupathingyce/blob/f901146bd0d360575d3b602ae7c751ab5a0723ca/LICENSES/BSD-3-Clause-Xenia.txt).
 
 ```text
 Copyright (c) 2015, Ben Vanik.
