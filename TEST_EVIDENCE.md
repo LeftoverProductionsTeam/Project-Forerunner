@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+## Private ODST 16 — alternate follow positions
+
+Base f901146bd0, patch series through 70b377466c, binary SHA-256
+d68838872cfeab1f6aa0c81398841ef8e831fdcb7abfd010e7ee548329668e4a.
+All 16 patches applied and reversed. Compiled selector and retry checks
+and packaged credit check passed. Configure, FFmpeg and Win64 build
+78.56 / 79.41 / 135.94 s, peak commit 119.0 / 222.9 / 910.2 MiB.
+Disposable build 1182203916 bytes. Private kit and both sessions removed.
+
+Chasm Ten l200 insertion 6, Easy, offline Vulkan 640x480 at 30 FPS,
+75 simulated seconds, five squads of one. No forced waits. E3640003
+tried 16 distinct goals with native navigation and 27 with the override.
+Neither run cleared the initial wave. Both rendered 18 frames.
+
+| HALO_H3_NAV_ACTORS | Seconds | Peak commit MiB | Desktop VRAM delta MiB | Stage bytes | Missing start / attempts | Accepted routes | Kills / score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 109.89 | 5907.7 | 1473 | 901573135 | 56 / 87 | 1 | 2 / 70 |
+| 1 | 108.97 | 5906.8 | 1602 | 901681849 | 65 / 110 | 0 | 1 / 50 |
+
+Final frame SHA-256 respectively
+05313508e3edd8a99ec54b5b1d69b1abc72761503d4314ae2fb9f66f1a655a37
+and dc875988080efb4ffe229674fc653cf9f70b51636c4cca5a2b9a38ded5ec335d.
+The on/off comparison did not actually exercise an added floor mesh.
+The installed MCC l200 header names levels\atlas\l200\l200. Upstream
+navf_wanted excludes atlas at construction before actor routing runs.
+No score or timing benefit inferred.
+
 ## Win64 CE bf1964ceba
 
 Installed forerunner.exe and halo.exe both report bf1964ce. SHA-256

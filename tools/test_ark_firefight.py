@@ -1069,3 +1069,43 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_arena_floors(compiler, tmp_path):
+    lines = (PATCHES / "0017-odst-arena-floors.patch").read_text().splitlines(True)
+    text = "".join(line[1:] for line in lines if line.startswith(("+", " ")))
+    setup = text[text.index("build->survival_floors = FALSE;"):text.index("if (!bsp_write(")]
+    wanted = text[text.index('if (env_float("HALO_H3_NAV_FLOORS"'):text.index("\n}\n", text.index('if (env_float("HALO_H3_NAV_FLOORS"'))]
+    src, exe = tmp_path / "floors.c", tmp_path / "floors.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+enum {FALSE, TRUE};
+static struct {int survival_floors, menu_level;} level, *build=&level;
+static struct {int multiplayer;} game, *ng=&game;
+static int h3_odst=1, part_only, survival=1, floors=1;
+static char const *flag;
+#define getenv(key) (strcmp(key,"HALO_H3_NAV_ACTORS")==0 ? flag : NULL)
+#define env_float(key,d) floors
+static int h3_survival_asked(void) { assert(!part_only && h3_odst && !ng->multiplayer); return survival; }
+static int choose(const char *name) {
+""" + setup + wanted + r"""
+}
+int main(void) {
+    const char *arena="levels\\atlas\\l200\\l200";
+    assert(!choose(arena));
+    flag="0"; assert(!choose(arena));
+    flag="1"; assert(choose(arena));
+    assert(!choose(NULL) && !choose("levels\\ui\\mainmenu"));
+    part_only=1; assert(!choose(arena)); part_only=0;
+    survival=0; assert(!choose(arena)); survival=1;
+    floors=0; assert(!choose(arena)); floors=1;
+    level.menu_level=1; assert(!choose(arena)); level.menu_level=0;
+    game.multiplayer=1; assert(!choose(arena) && choose("levels\\multi\\pit"));
+    game.multiplayer=0; h3_odst=0; assert(!choose("levels\\solo\\010"));
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
