@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+### CE host recovery with two profiles, 20ef68fac2
+
+FORERUNNER_TEST_COOP_PROFILES=1 in test_windows_campaign_sessions
+reproduced host profile unavailable on 51291c22. ChupathingyCE f901146bd0
+also looks up directories without refreshing a dirty catalog. Local correction
+uses the native list lock order. Six focused checks passed including invalid
+prefixes, case, separators, playlist compatibility and cached enumeration.
+
+Private Win64 bd8c2eef31c8a729e52784e0f53ae61962731321cdd345339e6fde5fc5ed96f4
+saved and resumed B30 tick 184, checkpoint 21290356 bytes. Two distinct
+catalogued folders with identical profile data, remembered path selected.
+Sibling contents and solo save unchanged, no guest checkpoint. Fresh local
+host and guest reached 330 then 360, five and six paired samples, maximum
+position deltas 0.003606 and 0.355970 within harness tolerance. Guest frame
+d74fe79ed47251197e4f96943b12cf6ddac19e35515d560d8336f73c298300a0.
+42.33 s, 2523624842 bytes staged, largest job commit 2497.6 MiB, desktop
+VRAM delta 326 MiB. No interactive profile switch or remote PC claim.
+
+Latest 20ef68fa installed after revision relink. Both names SHA-256
+30856f610a27be33a9e98870cf33bdb511749789b19e473ecb5b1b93b10c744d.
+Discovery and Ark verified. MegaWorld and restored forest loaded and
+advanced in rendered smoke tests, 30.92 and 30.88 s. Guarded updater
+174.61 s including queue, incremental build 5.45 s, 202.3 MiB peak commit.
+Bytes: Latest 3388394285, Previous 2507067452, playtest-data 1644367318,
+windows64 470514810 including obj 110880966. Build usage observed at
+7546824367 during staging and 7077291208 after cleanup. No added cache.
+
 ### Offline ODST level 10 and CE launcher 51291c2237
 
 Private MCC Alpha Site sc130, insertion 5 chose start 11 on BSP 2.

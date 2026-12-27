@@ -1,6 +1,10 @@
 # Forerunner engineering checkpoint
 
-Latest 51291c2237 includes offline ODST patch level 10 and Spark arena
+Latest 20ef68fac2 fixes CE cold host profile lookup before list enumeration.
+Two-profile B30 recovery passed privately. Installed identities, Ark package
+and both flagship startup checks passed.
+
+Earlier 51291c2237 includes offline ODST patch level 10 and Spark arena
 launch metadata. Alpha Site scored four kills. Live wave clear remains open.
 
 Earlier c3ac0f489e includes CE co-op boarding, checkpoint and idle health
