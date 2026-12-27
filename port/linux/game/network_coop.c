@@ -2581,17 +2581,23 @@ void network_coop_game_started(void)
 {
 #ifdef HALO_HOST_CAMPAIGN_SAVE
 	boolean resume = coop_continue_requested;
-	long profile = player_ui_get_active_player_profile_index(0);
-	boolean same_profile = profile != NONE && profile == coop_continue_profile;
+	long selected = coop_continue_profile;
+	long profile;
+	struct network_game const *game;
 
 	network_coop_continue_request(FALSE);
 	if (!coop_host() || halo_server_mode() || stubbs_mode_active() || extraction_owns_map() ||
-		coop_enemies_firefight_active() || coop_enemies_authored_round() || profile == NONE ||
-		main_get_solo_level_from_name(main_get_map_name()) == NONE)
+		coop_enemies_firefight_active() || coop_enemies_authored_round())
+		return;
+	/* The solo menu can still name another mission during System Link.
+	 * Use the same admitted map as network_game_create_game_objects. */
+	game = network_game_get_game();
+	profile = player_ui_get_active_player_profile_index(0);
+	if (!game || main_get_solo_level_from_name(game->map.name) == NONE || profile == NONE)
 		return;
 	if (resume)
 	{
-		if (!same_profile || !game_state_port_coop_load())
+		if (selected != profile || !game_state_port_coop_load())
 		{
 			error(_error_silent, "co-op: checkpoint unavailable or incompatible with this map, difficulty or profile. Saved copy retained.");
 			hud_print_message(0, L"Can't resume this checkpoint. Starting fresh. Saved copy retained.");

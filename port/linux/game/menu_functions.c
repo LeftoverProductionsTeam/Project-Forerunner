@@ -6195,7 +6195,20 @@ static struct
 
 /* Host CONTINUE adapted from erin.cena, GoatH1, AGPL-3.0-or-later.
  * https://github.com/OpenH1/goath1/commit/470bb1f7b71409318a3ec0b94d68165582139aba
- * Read on entering the stock list and again at START, never during drawing. */
+ * Both PC menus read on entry and recheck at START, never during drawing. */
+static void map_coop_reset(void)
+{
+	map_list.play_mode = HALO_MODE_FILTER ? forerunner_map_mode : _ui_map_mode_unspecified;
+	/* Local Forge can host a campaign cache for editing using the native
+	 * co-op chooser. Ordinary local multiplayer keeps its map kinds. */
+	map_list.hosting = global_network_game_server_get() != NULL &&
+		(!network_game_is_splitscreen_local() || network_game_forge_hosting());
+	network_coop_continue_request(FALSE);
+	map_list.continuing = FALSE;
+	map_list.saved_profile = player_ui_get_active_player_profile_index(0);
+	map_list.saved_level = NONE;
+}
+
 static short map_coop_checkpoint(short *difficulty)
 {
 	char name[256];
@@ -6348,17 +6361,8 @@ static boolean map_list_initialize(struct widget_instance *list)
 	short mcc_kind = forerunner_operation_chooser ? NONE : map_list.kind;
 	boolean operation = forerunner_operation_chooser;
 
-	map_list.play_mode = HALO_MODE_FILTER ? forerunner_map_mode : _ui_map_mode_unspecified;
+	map_coop_reset();
 	visible_set(list->child, map_list.play_mode == _ui_map_mode_unspecified);
-
-	/* Local Forge can host a campaign cache for editing using the native
-	 * co-op chooser. Ordinary local multiplayer keeps its map kinds. */
-	map_list.hosting = global_network_game_server_get() != NULL &&
-		(!network_game_is_splitscreen_local() || network_game_forge_hosting());
-	network_coop_continue_request(FALSE);
-	map_list.continuing = FALSE;
-	map_list.saved_profile = player_ui_get_active_player_profile_index(0);
-	map_list.saved_level = NONE;
 	/* (the list found first, so that the view knows the sources it has) */
 	ui_widget_port_refresh_multiplayer_maps();
 	map_view_open(&create_game_view);
@@ -7291,26 +7295,32 @@ void ui_widget_port_cooperative_settings_apply(void)
 	network_game_server_port_set_cooperative_ally_friendly_fire(config_boolean("network.coop_ally_friendly_fire"));
 }
 
-static boolean server_start(void)
+static boolean map_coop_start_valid(void)
 {
-	/* The existing MCC admission owns validation and reports rejection.
-	 * While it is pending, keep Server Setup's settings editable. */
-	if (mcc_ui_network_map_pending(global_network_game_server_get()))
-		return FALSE;
 	if (map_list.continuing)
 	{
 		void *server = global_network_game_server_get();
 		struct network_game const *game = server ? network_game_server_get_game(server) : NULL;
 		short difficulty;
 
-		if (!game_cooperative(game) || main_get_solo_level_from_name(game->map.name) != map_list.saved_level ||
+		if (!game_cooperative(game) || map_list.saved_level == NONE ||
+			main_get_solo_level_from_name(game->map.name) != map_list.saved_level ||
 			game->difficulty != map_list.saved_difficulty ||
 			map_coop_checkpoint(&difficulty) != map_list.saved_level || difficulty != map_list.saved_difficulty)
 		{
-			display_error_text_deferred(L"Cannot continue co-op.\r\nCheck the saved game\r\nand campaign settings.", NONE);
+			display_error_text_deferred(L"Cannot continue co-op.\r\nReselect the mission\r\nor start fresh.", NONE);
 			return campaign_fail();
 		}
 	}
+	return TRUE;
+}
+
+static boolean server_start(void)
+{
+	/* The existing MCC admission owns validation and reports rejection.
+	 * While it is pending, keep Server Setup's settings editable. */
+	if (mcc_ui_network_map_pending(global_network_game_server_get()) || !map_coop_start_valid())
+		return FALSE;
 	if (text_field_editing(NULL))
 		text_field_end(TRUE);
 	network_game_server_port_set_settings(multiplayer.game_name,
@@ -13318,7 +13328,20 @@ static wchar_t const *host_setup_help(short row)
 			with_status, NUMBEROF(with_status));
 	case _host_row_game_type:
 		if (hosting_cooperative())
+		{
+			if (map_list.saved_level != NONE)
+			{
+				wchar_t mission[ROW_TEXT_LENGTH];
+
+				string_get("pc\\main_menu\\map_list", map_list.saved_level, mission);
+				usnprintf(with_status, NUMBEROF(with_status) - 1, map_list.continuing ?
+					L"%s (%s)\r\nChange difficulty to start fresh." :
+					L"Start fresh or cycle to CONTINUE.\r\n%s (%s)",
+					mission, host_difficulty_names[map_list.saved_difficulty]);
+				return with_status;
+			}
 			return L"The campaign's difficulty for everyone.";
+		}
 		return L"Choose the game type. %a-button edits it.";
 	case _host_row_team_change:
 		return host_setup.team_change == 1 ? L"Players can change teams within the margin." :
@@ -13394,9 +13417,16 @@ static boolean host_setup_change(short row, short direction)
 		/* (co-op's difficulty, the server's too) */
 		if (hosting_cooperative())
 		{
-			short difficulty = host_step((short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1),
-				NUMBER_OF_GAME_DIFFICULTY_LEVELS, direction);
+			/* One extra choice after Legendary. All four ordinary difficulty
+			 * choices still start fresh, including the saved difficulty. */
+			short choice = map_list.continuing ? NUMBER_OF_GAME_DIFFICULTY_LEVELS :
+				(short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1);
+			short difficulty = host_step(choice,
+				NUMBER_OF_GAME_DIFFICULTY_LEVELS + (map_list.saved_level != NONE), direction);
 
+			map_list.continuing = difficulty == NUMBER_OF_GAME_DIFFICULTY_LEVELS;
+			if (map_list.continuing)
+				difficulty = map_list.saved_difficulty;
 			main_set_difficulty(difficulty);
 			network_game_server_port_set_cooperative(global_network_game_server_get(), difficulty);
 			return TRUE;
@@ -13465,6 +13495,8 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 		text_field_end(TRUE);
 	if (!global_network_game_server_get())
 		return campaign_fail();
+	if (!map_coop_start_valid())
+		return FALSE;
 	network_game_server_port_set_settings(multiplayer.game_name,
 		maximum_players[PIN(*server_settings_maximum_players_index(), 0, NUMBEROF(maximum_players) - 1)]);
 	/* (co-op's rules: the settings' own, as Server Setup starts them) */
@@ -13489,7 +13521,11 @@ static boolean host_setup_start(struct widget_instance *widget, boolean *widget_
 	snprintf(text, sizeof(text), "%ld", host_setup.port);
 	host_write("network.tunnel_port", text);
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
-	return ui_widget_port_open(widget, HOST_LOBBY_SCREEN, widget_deleted);
+	if (!ui_widget_port_open(widget, HOST_LOBBY_SCREEN, widget_deleted))
+		return FALSE;
+	network_coop_continue_request(map_list.continuing);
+	map_list.continuing = FALSE;
+	return TRUE;
 }
 
 /* X: the host's rules as config.toml has them by default */
@@ -13498,6 +13534,7 @@ static void host_setup_defaults(void)
 	char text[32];
 	short index;
 
+	map_list.continuing = FALSE;
 	host_setup.team_change = 0;
 	if (config_default("network.team_change", text, sizeof(text)))
 	{
@@ -13987,6 +14024,15 @@ static boolean host_initialize(struct widget_instance *list)
 	if (page == _host_page_setup)
 	{
 		boolean new_game = server != host_setup.server || !server;
+		/* Chupathingy's Select Map goes directly to GAME SETUP. Only the
+		 * stock mission selected on this host can offer its checkpoint. */
+		map_coop_reset();
+		if (hosting_cooperative() && !mcc_ui_network_map_pending(server))
+		{
+			short level = main_get_solo_level_from_name(network_game_server_get_game(server)->map.name);
+			if (level != NONE && map_coop_checkpoint(&map_list.saved_difficulty) == level)
+				map_list.saved_level = level;
+		}
 		host_listing_select(hosting_cooperative(), new_game);
 		p2p_set_hosting_public(server && host_listing_shown() && !multiplayer.game_private);
 		if (new_game)
@@ -14107,7 +14153,7 @@ static void host_update(struct widget_instance *list)
 		if (page == _host_page_setup)
 		{
 			text_set(named(row, "label", 0), shown == _host_row_game_type && hosting_cooperative() ?
-				L"DIFFICULTY:" : host_row_labels[shown]);
+				(map_list.continuing ? L"CONTINUE CHECKPOINT:" : L"DIFFICULTY:") : host_row_labels[shown]);
 			arrows = host_setup_value(shown, value);
 			if (row == list->focused_child)
 				ustrncpy(text, host_setup_help(shown), NUMBEROF(text) - 1);
@@ -14307,6 +14353,8 @@ static boolean host_back(struct widget_instance *widget, boolean *widget_deleted
 		host_rules_show(named(widget, "setup_list", 0), FALSE);
 		return TRUE;
 	}
+	map_list.continuing = FALSE;
+	network_coop_continue_request(FALSE);
 #ifdef HALO_GAME_BROWSER
 	host_setup.editing = FALSE;
 #endif

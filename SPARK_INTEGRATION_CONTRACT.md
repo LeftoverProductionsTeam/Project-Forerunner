@@ -3,10 +3,11 @@
 ### CE campaign checkpoints for returning hosts
 
 Check the selected desktop runtime for `host_coop_continue` in
-`--spark-authoring`. The control belongs to the listen host. In Host Co-op,
-open Singleplayer and choose Continue, review the saved mission and
-difficulty, then start from Server Setup. Selecting a normal mission instead
-starts fresh. This path uses installed stock Xbox-format CE campaign maps.
+`--spark-authoring`. The control belongs to the listen host. In the default Chupathingy menus,
+select the saved mission and open Game Setup. Cycle Difficulty past Legendary
+to Continue Checkpoint, confirm the mission and saved difficulty, then Start
+Game. All four regular difficulties start fresh. In the Gearbox menus choose
+Host Co-op → Singleplayer → Continue, then start from Server Setup. This path uses installed stock Xbox-format CE campaign maps.
 It excludes MCC, custom scenarios, Extraction, Firefight, Survival and other
 titles. Spark can describe this action when the field is present.
 

@@ -135,6 +135,134 @@ def run_host_continue(work, executable, data_root, net):
             "guest_frame": str(captures[-1]), "work": str(root)}
 
 
+def test_offline_host_checkpoint_record(tmp_path):
+    """Bad disk data must fail before mutating the current campaign or its roster."""
+    from harness import structure
+    state = (ROOT / "source/saved games/game_state.c").read_text()
+    header = (ROOT / "source/saved games/game_state.h").read_text()
+    source = r'''
+#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stddef.h>
+typedef unsigned char byte;
+typedef unsigned long posix_ulong;
+typedef int boolean;
+enum { NONE=-1, TRUE=1, FALSE=0, GAME_STATE_SIZE=1024, HOST_HOME_BYTES=128,
+       NUMBER_OF_GAME_DIFFICULTY_LEVELS=4 };
+''' + structure(header, "game_state_header") + "\n" + structure(state, "host_save_header") + r'''
+static struct { struct game_state_header *header; byte *base_address; unsigned long allocation_size_checksum; } game_state_globals;
+static struct { struct host_save_header h; byte payload[GAME_STATE_SIZE+16+8]; } disk;
+static long disk_bytes=sizeof(disk), before, after, restored, homes;
+static int main_get_solo_level_from_name(const char *m){return strcmp(m,"b30")?NONE:0;}
+static int game_difficulty_level_get(void){return 1;}
+static int network_coop_guidance_size(void){return 16;}
+static int network_coop_guidance_valid(void const *bytes){return ((byte const *)bytes)[0]==42;}
+static void network_coop_restore_guidance(void const *bytes){assert(network_coop_guidance_valid(bytes));restored++;}
+static void game_state_port_coop_flush(int wait){assert(wait);}
+static int host_save_path(char *p){strcpy(p,"coop-host.bin");return TRUE;}
+static int posix_gear_read(const char *p,void *r,long cap,posix_ulong *size){
+    assert(cap>=disk_bytes&&!strcmp(p,"coop-host.bin"));memcpy(r,&disk,disk_bytes);*size=disk_bytes;return 1;
+}
+static int game_state_header_valid(struct game_state_header *h,int halt){return !halt&&h->cache_file_checksum==17;}
+static void game_state_note_event(char const *e){}
+static void game_state_call_before_load_procs(void){before++;}
+static void game_state_call_after_load_procs(void){after++;}
+static void *global_scenario_get(void){return &disk;}
+static int game_state_image_accept(void *bytes,long n){assert(n==GAME_STATE_SIZE);return !((byte *)bytes)[819];}
+static void coop_vehicles_saved_homes_load(void const *p,long n,void const *base){
+    assert(n==8&&((byte const *)p)[0]==21&&base==&disk);homes++;
+}
+/* The guard must check both checksums. This harness supplies a deterministic
+   byte sum in place of zlib, which is exercised by the full Windows test. */
+static unsigned long crc32(unsigned long seed,const byte *bytes,unsigned long n){
+    while(n--)seed+=*bytes++;return seed;
+}
+''' + "\n".join(function(state, name) for name in (
+        "host_save_header_crc", "host_save_header_valid", "game_state_port_coop_load")) + r'''
+static void seal(void){
+    memcpy(disk.payload+12,&disk.h.game,sizeof(disk.h.game));
+    disk.h.payload_crc=crc32(0,disk.payload,sizeof(disk.payload));
+    disk.h.header_crc=host_save_header_crc(&disk.h);
+}
+int main(void){
+    struct host_save_header *r=&disk.h;
+    game_state_globals.base_address=disk.payload;
+    game_state_globals.header=(void *)(disk.payload+12);
+    game_state_globals.allocation_size_checksum=4;
+    r->game.allocation_size_checksum=4;
+    memcpy(r->signature,"FRCOOP01",8);
+    strcpy(r->game.map_name,"b30");
+    r->game.difficulty=1;r->game.cache_file_checksum=17;r->tick=45;
+    r->image_bytes=GAME_STATE_SIZE;r->guidance_bytes=16;r->home_bytes=8;
+    disk.payload[GAME_STATE_SIZE]=42;disk.payload[GAME_STATE_SIZE+16]=21;
+    seal();assert(host_save_header_valid(r,disk_bytes));
+    disk_bytes--;assert(!game_state_port_coop_load());disk_bytes++;
+    disk.payload[820]++;assert(!game_state_port_coop_load());disk.payload[820]--;
+    r->header_crc++;assert(!game_state_port_coop_load());seal();
+    r->home_bytes=-1;seal();assert(!game_state_port_coop_load());r->home_bytes=8;
+    r->game.difficulty=2;seal();assert(!game_state_port_coop_load());r->game.difficulty=1;
+    r->game.cache_file_checksum++;seal();assert(!game_state_port_coop_load());r->game.cache_file_checksum--;
+    r->game.allocation_size_checksum++;seal();assert(!game_state_port_coop_load());r->game.allocation_size_checksum--;
+    disk.payload[GAME_STATE_SIZE]=0;seal();assert(!game_state_port_coop_load());
+    disk.payload[GAME_STATE_SIZE]=42;seal();
+    disk.payload[12]++;r->payload_crc=crc32(0,disk.payload,sizeof(disk.payload));r->header_crc=host_save_header_crc(r);
+    assert(!game_state_port_coop_load());assert(!before&&!after&&!restored&&!homes);
+    disk.payload[819]=1;seal();assert(!game_state_port_coop_load());
+    assert(before==1&&after==1&&!restored&&!homes);
+    disk.payload[819]=0;seal();assert(game_state_port_coop_load());
+    assert(before==2&&after==2&&restored==1&&homes==1);return 0;
+}
+'''
+    run_c(tmp_path, source)
+
+
+def test_campaign_continue_picker(tmp_path):
+    source = (ROOT / "port/linux/game/menu_functions.c").read_text()
+    functions = "\n".join(function(source, name) for name in ("map_coop_checkpoint", "map_stock_level"))
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+enum {NONE=-1, _ui_map_mode_unspecified=0, NUMBER_OF_GAME_DIFFICULTY_LEVELS=4};
+static struct {int hosting,play_mode,saved_profile,saved_level;} map_list;
+static int forerunner_map_mode,forerunner_infection_chooser,stubbs,split,forge,special,profile,found,installed,reads;
+static short saved_difficulty=2;
+static int stubbs_mode_active(void){return stubbs;}
+static int network_game_is_splitscreen_local(void){return split;}
+static int network_game_forge_hosting(void){return forge;}
+static int config_boolean(char const *key){return special;}
+static int player_ui_get_active_player_profile_index(int slot){return profile;}
+static int game_state_port_coop_saved_game(char *n,short *d){
+    reads++;strcpy(n,"b30");*d=saved_difficulty;return found;
+}
+static int main_get_solo_level_from_name(char const *n){return !strcmp(n,"b30")?4:NONE;}
+static char const *main_get_solo_level_name(int level){assert(level==4);return "b30";}
+static int cache_files_map_installed(char const *n){assert(!strcmp(n,"b30"));return installed;}
+''' + functions + r'''
+int main(void){
+    short difficulty;
+    int i;
+    map_list.saved_profile=profile=7;
+    found=installed=1;
+    assert(map_coop_checkpoint(&difficulty)==NONE);
+    map_list.hosting=1;
+#define EXCLUDE(x) x=1; assert(map_coop_checkpoint(&difficulty)==NONE); x=0
+    EXCLUDE(stubbs);EXCLUDE(split);EXCLUDE(forge);EXCLUDE(special);
+    EXCLUDE(forerunner_map_mode);EXCLUDE(forerunner_infection_chooser);EXCLUDE(map_list.play_mode);
+    profile=9;assert(map_coop_checkpoint(&difficulty)==NONE);profile=7;assert(!reads);
+    found=0;assert(map_coop_checkpoint(&difficulty)==NONE);found=1;
+    installed=0;assert(map_coop_checkpoint(&difficulty)==NONE);installed=1;
+    saved_difficulty=4;assert(map_coop_checkpoint(&difficulty)==NONE);saved_difficulty=2;
+    map_list.saved_level=map_coop_checkpoint(&difficulty);
+    assert(map_list.saved_level==4&&difficulty==2&&map_stock_level(0)==4);
+    for(i=0;i<10;i++)assert(map_stock_level(i+1)==i);
+    map_list.saved_level=NONE;
+    for(i=0;i<10;i++)assert(map_stock_level(i)==i);
+    return 0;
+}
+''')
+
+
 def _faction_respawn_unit(fault=None):
     source = (ROOT / "source/game/players.c").read_text()
     actual = function((ROOT / "source/game/game_allegiance.c").read_text(),

@@ -745,7 +745,7 @@ static void print_spark_authoring(void)
 		server_json_object_begin(&json, "host_coop_continue");
 		server_json_string(&json, "game", "halo1");
 		server_json_string(&json, "formats", "Stock Xbox-format CE campaign missions on PC. No MCC, Stubbs or authored modes.");
-		server_json_string(&json, "entry", "Host Co-op > Singleplayer > Continue > Server Setup > Start");
+		server_json_string(&json, "entry", "Chupathingy: Select Map > saved mission > Game Setup > Difficulty > Continue Checkpoint > Start Game. Gearbox: Host Co-op > Singleplayer > Continue > Server Setup > Start.");
 		server_json_string(&json, "authority", "Listen host, player one profile. Guests use normal checkpoint synchronization.");
 		server_json_string(&json, "default", "Choose a mission for a fresh start. Continue uses the saved mission and difficulty.");
 		server_json_string(&json, "serialization", "One local coop-host.bin per host profile. Contains a native checkpoint, vehicle homes and guidance. Private, never distributed or authored.");
