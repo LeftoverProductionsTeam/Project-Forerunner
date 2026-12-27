@@ -5,6 +5,8 @@ the generated file carries each entry's license texts in full; and the
 native packages use the generator."""
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -172,6 +174,48 @@ def test_upstream_source_references_ship_in_both_packages():
         rendered = normalized(notices.render(package, []))
         for doc in ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md"):
             assert normalized(notices.read_text(doc)) in rendered, (package, doc)
+
+
+def test_locally_available_sources_credit_the_git_author():
+    """Use the original author, even if a different developer merged the patch."""
+    if not (ROOT / ".git").exists() or not shutil.which("git"):
+        pytest.skip("No local Git history in this source export")
+    refs = []
+    for doc in ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md"):
+        paragraphs = notices.read_text(doc).split("\n\n")
+        for index, paragraph in enumerate(paragraphs):
+            # Some tables are introduced by a shared author credit.
+            intro = paragraphs[index - 1] if index and paragraph.startswith("|") else ""
+            for line in paragraph.splitlines():
+                for sha in re.findall(r"https://github\.com/[\w.-]+/[\w.-]+/commit/([0-9a-f]{40})\b", line):
+                    refs.append((doc, sha, line, intro))
+    assert refs
+    git = ["git", "--no-lazy-fetch", "-C", str(ROOT)]
+    # A shallow checkout may have none of the upstream remotes. Never
+    # contact a promisor remote or require a developer to clone extra forks.
+    result = subprocess.run([*git, "cat-file", "--batch-check=%(objecttype) %(objectname)"],
+                            input="".join(sha + "\n" for sha in sorted({r[1] for r in refs})),
+                            capture_output=True, text=True, timeout=15)
+    if result.returncode and "unknown option: --no-lazy-fetch" in result.stderr:
+        pytest.skip("Git lacks offline object lookup")
+    result.check_returncode()
+    commits = [row.split()[1] for row in result.stdout.splitlines() if row.startswith("commit ")]
+    if not commits:
+        pytest.skip("No cited upstream commits in the local object database")
+    records = subprocess.check_output([*git, "log", "--no-walk=unsorted", "--no-show-signature",
+                                       "--format=%H%x09%an", "--stdin"],
+                                      input="\n".join(commits) + "\n", encoding="utf-8", timeout=15)
+    authors = dict(row.split("\t", 1) for row in records.splitlines())
+    assert set(authors) == set(commits)
+    missing = []
+    for doc, sha, line, intro in refs:
+        if sha in authors:
+            name = authors[sha].strip()
+            # An owner in a URL alone is not a visible developer credit.
+            visible = re.sub(r"https?://[^\s)]+", "", line + "\n" + intro)
+            if not name or not re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", visible, re.I):
+                missing.append((doc, sha, name))
+    assert not missing, missing
 
 
 def test_runtime_credits_and_optional_provider_notices():
