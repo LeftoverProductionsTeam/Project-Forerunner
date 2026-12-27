@@ -476,6 +476,15 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert camera["actor_record"] == 22
         assert camera["actor_setting"] in indexed("runtime_settings")
         assert camera["requires"] not in indexed("map_requirements")
+    forms = catalog["infection_forms"]
+    assert (forms["game"], forms["mode"], forms["live_edit"]) == ("halo1", "infection", False)
+    assert (forms["display"], forms["environment"]) == ("display.infection_forms", "HALO_INFECTION_FORMS")
+    assert forms["values"].split("|") == [forms["default"], "human", "elite"]
+    assert forms["default"] == "classic" and "Local display only" in forms["authority"]
+    assert forms["human"] == r"characters\floodcombat_human\floodcombat_human"
+    assert forms["elite"] == r"characters\floodcombat elite\floodcombat elite"
+    assert "renamed graph" in forms["formats"] and "infection: requested" in forms["readback"]
+    assert forms["display"] not in indexed("runtime_settings")
     shield = catalog["shield_look"]
     assert (shield["game"], shield["display"], shield["default"]) == ("halo1", "display.shield_look", "classic")
     assert (shield["enhanced"], shield["arms"]) == ("classic_with_sprinkles", "display.viewmodel_shield")

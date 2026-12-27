@@ -768,6 +768,24 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "wire", "Native 45 vote status. Qualified map names must fit 31 printable ASCII bytes or the host sends the legacy leaf. No image transfer.");
 	server_json_object_end(&json);
 #endif
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_BROWSER)
+	server_json_object_begin(&json, "infection_forms");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "mode", "infection");
+	server_json_string(&json, "display", "display.infection_forms");
+	server_json_string(&json, "environment", "HALO_INFECTION_FORMS");
+	server_json_string(&json, "default", "classic");
+	server_json_string(&json, "values", "classic|human|elite");
+	server_json_string(&json, "human", "characters\\floodcombat_human\\floodcombat_human");
+	server_json_string(&json, "elite", "characters\\floodcombat elite\\floodcombat elite");
+	server_json_string(&json, "formats", "CE multiplayer cache with mode or mod2 and antr. A biped using the same model may reference a renamed graph.");
+	server_json_string(&json, "validation", "Match node counts and nonzero checksums. Include a base idle clip. Missing forms fall back to the other compatible form, then classic.");
+	server_json_string(&json, "authority", "Local display only. Host assigns Infection roles. No sidecar or network override.");
+	server_json_boolean(&json, "live_edit", FALSE);
+	server_json_string(&json, "reload", "Rebuild changed model or animation tags into the map. Apply display changes next match.");
+	server_json_string(&json, "readback", "Video Setup > Camera & Viewmodels > Infection Look. For nonclassic requests check the infection: requested log and inspect a living infected player on foot.");
+	server_json_object_end(&json);
+#endif
 	server_json_object_begin(&json, "shield_look");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "Native player bipeds with the stock shield, hands and noise volume. Custom shaders and replacement textures keep their authored effects.");
