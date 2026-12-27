@@ -9,7 +9,8 @@ syntax and native handoff fixture passed. Live controller join pending.
 
 Patch 0014 returns rejected ground routes to guard selection. It keeps
 the native cadence and flying paths. Upstream and patched fixtures passed.
-Wave clearance remains a separate gameplay gate.
+Private level 14 Chasm Ten retained three survivors and 64 invalid starts.
+Wave clearance remains open.
 
 ## ODST menu navigation - partial
 

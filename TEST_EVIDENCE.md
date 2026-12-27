@@ -1,5 +1,27 @@
 # Forerunner test evidence
 
+## Private 3705353046, CE controller entry and ODST routing
+
+CE Windows incremental 11.7 s, peak commit 206 MiB, SHA-256
+d90d94c4d89058fb961e5b60f6742a4b69017b899777314d169cdcb65df063c7.
+14 browser and credit checks passed including masked controller entry,
+cancel, invalid input, 32 characters, and typed submission. Broker and
+physical controller acceptance pending. No installed changes.
+
+Ark f901146bd0 plus 14 patches applied and reversed. Paired compiled
+guard fixtures checked rejection, retry, flying and non-follow behavior.
+Configure / FFmpeg / companion took 84.52 / 79.41 / 135.44 s with peaks
+120.8 / 219.6 / 898.1 MiB commit. Staging 1182196092 bytes. Private binary
+ac6d501c9652465666d52bd4e1096ae3dd396b42aefec83ac33f85168cb8077b
+ran the same native Chasm Ten case below for 109.77 s wall time,
+5160.9 MiB peak commit, 1537 MiB desktop VRAM delta, 901532434 staged bytes.
+18 frames, last 77aeba3d21a0e64fd3ec3b1decf7428523fc20bcb3532f5868e90a9c08102d93.
+Two kills, 70 points, no forced waits, no wave clear. All 64 logged follow
+attempts had surface -1. Three survivors remained, none moved over 0.5
+units between samples at ticks 1521-2121. Retry did not resolve the stall.
+Direct start with explicit routing does not exercise menu selection.
+Private workspace and companion disposed. Latest remains 3849b85b81.
+
 ## Chasm Ten navigation comparison
 
 Installed companion c1df9d55, Vulkan 640x480 at 30 FPS, Easy insertion 6, 75 simulated seconds each. Added/native routing took 109.94/109.88 s, peak commit 5201/5081.5 MiB, desktop VRAM delta 1473/1409 MiB and staged 901499157/901614816 bytes. Both scored 70 with three survivors moving under 0.5 units between samples at ticks 1520-2120. Native route e3610000 from surface -1 to 80657 failed. No clear or human-play conclusion. All 13 patches applied and reversed, three compiled selector tests and notices passed. Patch 13 awaits companion integration.

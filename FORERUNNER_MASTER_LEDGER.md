@@ -1,5 +1,8 @@
 # Forerunner engineering checkpoint
 
+Private 3705353046 built. Controller password fixture passed. Companion 14
+rendered but Chasm Ten still stalled at 70 points. No promotion.
+
 Latest 3849b85b81 includes companion level 12. Two ODST arenas rendered
 and scored. Full clear and live bonus squad acceptance remain open.
 See TEST_EVIDENCE.md for the Chasm Ten vertical routing failure.
