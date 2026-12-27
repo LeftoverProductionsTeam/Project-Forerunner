@@ -1,0 +1,76 @@
+Subject: Use the actor arrival radius for short ODST Firefight follow orders
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from Jonas Volman's actor arrival check 179ea4a366b7f75572202eda8fbb02506233a2d8,
+BirchWoodGod's task system 05c00995e44462d80a34b5bb652b207df6486c39
+and Milenko's Firefight follow guards 041f9e44621ad510deae54ec2cf26b24d30928b0
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+Forerunner applies the engine tolerance to pursuit and fallback routes.
+Normal area guards retain the original three-unit radius.
+
+diff --git a/port/linux/game/halo2/h3_ai_round1.c b/port/linux/game/halo2/h3_ai_round1.c
+--- a/port/linux/game/halo2/h3_ai_round1.c
++++ b/port/linux/game/halo2/h3_ai_round1.c
+@@ -2075,27 +2075,27 @@
+ 	return step;
+ }
+ 
+ /* On a rejected path, try the next assigned position at the next
+  * guard update. A ramp may start farther from the player than a ledge.
+  * Never run a second path search here or leave the task's mask. */
+ static long t3_follow_retry(struct encounter_definition *definition, unsigned long mask,
+-	real_point3d const *origin, long failed)
++	real_point3d const *body, real arrival_squared, long failed)
+ {
+ 	long offset, count = definition->firing_positions.count;
+ 
+ 	if (failed < 0 || failed >= count)
+ 		return NONE;
+ 	for (offset = 1; offset < count; ++offset)
+ 	{
+ 		long k = (failed + offset) % count;
+ 		struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, k, struct firing_position_definition);
+ 
+ 		if (p->surface_index != NONE && TEST_FLAG(mask, p->group_index) &&
+-			distance_squared3d(origin, &p->position) >= 9.0f)
++			distance_squared3d(body, &p->position) >= arrival_squared)
+ 			return k;
+ 	}
+ 	return NONE;
+ }
+ 
+ static void t3_position_check(long actor_index, long absolute, real_point3d const *player)
+ {
+@@ -2127,21 +2127,28 @@
+ 		real best = 1e9f;
+ 
+ 		if (tick >= t1.actor_sent[absolute] && tick - t1.actor_sent[absolute] < 30)
+ 			return;
+ 		object_get_origin(actor->meta.unit_index, &origin);
+ 		if (player)
+ 		{
+-			nearest = t3_follow_retry(definition, t1.actor_mask[absolute], &origin, t1.follow_failed[absolute]);
++			/* The three-unit guard radius below is for holding an area.
++			 * A wave pursuing the player still needs shorter steps onto
++			 * ramps. Use actor_moving.c's arrival test for both choices. */
++			real_point3d const *body = &actor->input.position.body_position;
++			real tolerance = actor_destination_tolerance(actor_index);
++			real arrival_squared = tolerance * tolerance;
++
++			nearest = t3_follow_retry(definition, t1.actor_mask[absolute], body, arrival_squared, t1.follow_failed[absolute]);
+ 			if (nearest == NONE)
+ 				nearest = t3_follow_step(definition, t1.actor_mask[absolute], &origin, player);
+ 			if (nearest != NONE)
+ 			{
+ 				struct firing_position_definition const *step = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, nearest, struct firing_position_definition);
+-				if (distance_squared3d(&origin, &step->position) < 9.0f)
++				if (distance_squared3d(body, &step->position) < arrival_squared)
+ 					return;
+ 			}
+ 		}
+ 		/* No closer point: use the normal guard choice. */
+ 		if (nearest == NONE)
+ 		{
+ 			for (k = 0; k < definition->firing_positions.count; k++)
