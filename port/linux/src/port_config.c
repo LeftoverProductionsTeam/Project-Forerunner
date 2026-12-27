@@ -673,11 +673,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"loading screen is up." },
 #ifdef HALO_SHADER_PREP
 	{ "display.prepare_shaders", _config_boolean, "true", "HALO_PREPARE_SHADERS", _environment_value, _platform_all,
-		"Make a map's shaders while its loading screen is up, so that the game\n"
-		"does not stop to make one in the middle of play. The loading screen\n"
-		"waits up to 5 seconds for them; the rest are made as you play. The\n"
-		"stock maps' list comes with the game, and any other map's is kept\n"
-		"from its first time. false makes each one when it is first drawn." },
+		"Prepare known shaders while the level loads to reduce hitches. This\n"
+		"can add up to 5 seconds to loading. Supported Vulkan configurations\n"
+		"also prepare known pipelines. Further draws can add to the local\n"
+		"list for later visits. Set false to create shaders on first use.\n"
+		"Restart to apply." },
 #endif
 #ifndef HALO_CONSOLE_NO_LOADING_PICTURE
 	{ "display.xbox_loading_picture", _config_boolean, "true", "HALO_XBOX_LOADING_PICTURE", _environment_value,

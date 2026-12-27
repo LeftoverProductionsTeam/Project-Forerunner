@@ -15,6 +15,10 @@
 
 Each commit link contains its full SHA. Pull requests identify the integration thread. The credited developer wrote the referenced change. See the [feature matrix](UPSTREAM_FEATURE_MATRIX.md) for the scope of each adaptation.
 
+**Development tools.** **Milenko** built ChupathingyCE's deterministic [benchmark](https://github.com/ChupathingyCE/chupathingyce/commit/854dab936f8ebdceb32c9f70fc7571bcc8bce9f3) [#1270](https://github.com/ChupathingyCE/chupathingyce/pull/1270) and added [map selection and Vulkan driver forwarding](https://github.com/ChupathingyCE/chupathingyce/commit/11fedab75f7b36b76cae15405af17a8c5f488e6d) [#1627](https://github.com/ChupathingyCE/chupathingyce/pull/1627), GPL-3.0-or-later. The original credit to **g0atbutt** and the OpenH1 team refers to [GoatH1's fixed benchmark](https://github.com/OpenH1/goath1/commit/796534a39276941abedd771b55f2841c82f11251) [#865](https://github.com/OpenH1/goath1/pull/865). Forerunner adapted the ChupathingyCE tooling for Windows and added loaded-level checks, session isolation, storage cleanup and content hashes.
+
+**Milenko** introduced the portable [stock shader lists and loading-screen preparation](https://github.com/ChupathingyCE/chupathingyce/commit/24ce92cdd39768160977221f9b04fdaff5625553) in ChupathingyCE [#1012](https://github.com/ChupathingyCE/chupathingyce/pull/1012), GPL-3.0-or-later. Forerunner extended those lists with Vulkan draw states in `d9e70fe79b` and records them from local play. Driver binaries stay on the machine that built them.
+
 **[OpenCE](https://github.com/OpenCommunityEdition/OpenCE)** · AGPL-3.0-or-later unless marked CC0-1.0.
 
 | Adapted behavior | Original contributors and sources |

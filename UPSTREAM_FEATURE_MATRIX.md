@@ -1,5 +1,26 @@
 # Forerunner upstream feature matrix
 
+### Comparing actual Windows levels
+
+The Windows CE benchmark uses [Milenko's stock map selector and
+Vulkan driver forwarding](CONTRIBUTORS.md#upstream-implementation-credits)
+from ChupathingyCE #1627. Forerunner restricts driver forwarding to
+Vulkan requests. It verifies loaded map names, rendered play, requested
+backends and replay hashes, and retires each profile after collecting
+the result. Recordings remain reusable with an explicit work folder.
+[Sidewinder measurements](TEST_EVIDENCE.md) cover the installed Radeon
+and GeForce adapters. No cross-adapter API ranking. The unrestricted
+environment override and automatic failure retry are excluded.
+[Milenko's ChupathingyCE #2189](https://github.com/ChupathingyCE/chupathingyce/pull/2189) at
+[9405047b47](https://github.com/ChupathingyCE/chupathingyce/commit/9405047b47f795db6142a646d2238d272308b45c) already matches our two palette hash checks.
+Adopting its separate render thread would require verifying OpenXR
+submission and path tracing timing. That portion remains separate.
+
+**Forerunner addition.** Packaged 69 Blood Gulch desktop Vulkan
+pipeline states measured with the same input on two GPUs. This uses
+the existing shader reader and per-map loading path. Retained the
+existing Sidewinder list because first-frame results varied by GPU.
+
 ### Windows renderer handoff and CE shader scheduling
 
 * **Adapted** from Milenko's ChupathingyCE #2173 at `d5966d5f76`.

@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+### CE shader preparation for private Play
+
+Read `display.prepare_shaders` in `--spark-authoring` → `runtime_settings`
+and bind it to the executable version in `--spark-capabilities`.
+Applies to the CE runtime's supported cache formats, locally per player.
+Use a boolean in the private profile's `[display]` section or
+`HALO_PREPARE_SHADERS=true` (default) or `false` before launch.
+Restart Play after a change. This needs no asset rebuild, network change
+or LiveLink edit. A level need not supply any shader lists. Forerunner
+uses its shipped lists and the local cache. Desktop Vulkan can use
+recorded pipelines outside HDR and VR. The runtime logs shader sources
+and submitted pipeline counts at loading. These are local preparation
+counts, not evidence that all driver compilation or asset loading finished.
+Check actual gameplay for the selected level. Map lighting is unchanged.
+
 ### CE desktop picture
 
 Read `desktop_picture` from the selected executable's `--spark-authoring`
