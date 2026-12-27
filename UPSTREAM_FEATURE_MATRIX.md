@@ -1,5 +1,21 @@
 # Forerunner upstream feature matrix
 
+### Halo CE offline play and lobby recovery
+
+* **Adapted** from Milenko's ChupathingyCE #3222, #4109, #2489 and #4091.
+  CE now reuses background request controls and the pregame silence rule
+  already available in Ark Preview. Forerunner keeps its own System Link
+  and Direct IP paths, protects active map transfers, checks Windows
+  download redirects and exposes the settings to Spark. No wire change.
+* **Attribution corrected** for Milenko's Windows file replacement policy
+  (#3931 and #3939), BirchWoodGod's Forge, script and point physics work,
+  Paul Hontz's VR sources and the original OpenH1 audio fixtures.
+  [Contributors](CONTRIBUTORS.md) identifies source commits, references
+  and local work. [Supplemental notices](THIRD_PARTY_NOTICES.md) preserve
+  the later source snapshots and dependency terms.
+* Local lobby tests cannot establish internet matchmaking, public host
+  recovery or compatibility with a different title's networking.
+
 ### CE and Windows companion revision 6bdc6f6648
 
 * Adapted in CE. OpenCE #981 preserves per-player waypoint changes on

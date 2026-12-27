@@ -331,6 +331,8 @@ enum
 	BROWSER_LIST_FAILED,
 	/* no list (network.browser_url empty) */
 	BROWSER_LIST_NONE,
+	/* Internet play disabled, no remote list requested (ChupathingyCE #3222) */
+	BROWSER_LIST_OFF,
 };
 int browser_list_status(void);
 

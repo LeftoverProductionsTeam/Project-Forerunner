@@ -28,6 +28,7 @@ and the debug keyboard that the game's console reads.
 #include "xiso.h"
 #ifndef HALO_ANDROID
 #include "update.h"
+#include "network_gate.h"
 #endif
 #include "pc_disc.h"
 #include "ce_installer.h"
@@ -638,6 +639,13 @@ static void crash_reports_start(void)
 	if (!strcmp(consent, "no"))
 	{
 		posix_crash_discard();
+		return;
+	}
+	/* (internet play off, network.online: the reports wait for a run with it
+	on, and nobody is asked) */
+	if (!config_boolean("network.online"))
+	{
+		platform_log("crash report: %d waiting (internet play is off)", pending);
 		return;
 	}
 	if (strcmp(consent, "yes"))
@@ -1386,7 +1394,16 @@ static void *data_extraction_thread(void *context)
 	BOOL succeeded;
 
 	if (extraction->url[0])
+	{
+#ifdef HALO_GAME_BROWSER
+		/* The player confirmed this data import in the setup dialog. */
+		network_player_asks_begin();
+#endif
 		succeeded = data_download(extraction);
+#ifdef HALO_GAME_BROWSER
+		network_player_asks_end();
+#endif
+	}
 	else switch (extraction->kind)
 	{
 	case _data_halo_pc_disc:

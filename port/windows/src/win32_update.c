@@ -18,6 +18,7 @@ Paths are UTF-8, as SDL gives them.
 #include <string.h>
 
 #include "update.h"
+#include "network_gate.h"
 #include "build_identity.h"
 
 #define TIMEOUT_MILLISECONDS 20000
@@ -76,6 +77,14 @@ static int request_download(const char *url, const char *form, const char *agent
 	unsigned long long received = 0;
 	int succeeded = 0;
 
+	int local_only = !network_request_allowed(NULL);
+
+	if (local_only && !network_request_allowed(url))
+	{
+		if (error && error_size > 0)
+			snprintf(error, (size_t)error_size, "%s", NETWORK_GATE_REFUSED);
+		return 0;
+	}
 	if (!wide_from_utf8(url, wide_url, 2048) || !wide_from_utf8(path, wide_path, MAX_PATH * 2) ||
 		!wide_from_utf8(agent ? agent : build_identity_user_agent(), user_agent, 128))
 	{
@@ -93,8 +102,8 @@ static int request_download(const char *url, const char *form, const char *agent
 		snprintf(error, (size_t)error_size, "not an https:// address: %s", url);
 		return 0;
 	}
-	session = WinHttpOpen(user_agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-		WINHTTP_NO_PROXY_BYPASS, 0);
+	session = WinHttpOpen(user_agent, local_only ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+		WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (!session)
 	{
 		set_error(error, error_size, "could not start WinHTTP");
@@ -114,6 +123,17 @@ static int request_download(const char *url, const char *form, const char *agent
 	{
 		request = WinHttpOpenRequest(connection, form ? L"POST" : L"GET", url_path, NULL, WINHTTP_NO_REFERER,
 			WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+	}
+	/* WinHTTP follows redirects internally. A local request must stay local. */
+	if (request && local_only)
+	{
+		DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+
+		if (!WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy)))
+		{
+			set_error(error, error_size, "could not restrict redirects");
+			goto done;
+		}
 	}
 	if (!request ||
 		!WinHttpSendRequest(request,
@@ -217,7 +237,14 @@ int update_https_request(const char *method, const char *url, const char *header
 	unsigned long received = 0, capacity = 0;
 	int succeeded = 0;
 
+	int local_only = !network_request_allowed(NULL);
+
 	memset(response, 0, sizeof(*response));
+	if (local_only && !network_request_allowed(url))
+	{
+		snprintf(error, (size_t)error_size, "%s", NETWORK_GATE_REFUSED);
+		return 0;
+	}
 	if (!wide_from_utf8(url, wide_url, 2048) || !wide_from_utf8(method, wide_method, 16))
 	{
 		snprintf(error, (size_t)error_size, "a bad address");
@@ -250,7 +277,8 @@ int update_https_request(const char *method, const char *url, const char *header
 			return 0;
 		}
 	}
-	session = WinHttpOpen(L"opence", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+	session = WinHttpOpen(L"opence", local_only ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+		WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (!session)
 	{
 		set_error(error, error_size, "could not start WinHTTP");
@@ -273,7 +301,11 @@ int update_https_request(const char *method, const char *url, const char *header
 		/* (no redirect followed: a master's answer is its own) */
 		DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
 
-		WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy));
+		if (!WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy)))
+		{
+			set_error(error, error_size, "could not restrict redirects");
+			goto done;
+		}
 	}
 	if (!request || !WinHttpSendRequest(request, wide_headers ? wide_headers : WINHTTP_NO_ADDITIONAL_HEADERS,
 		wide_headers ? (DWORD)-1L : 0, (void *)body, body ? (DWORD)body_size : 0, body ? (DWORD)body_size : 0, 0) ||

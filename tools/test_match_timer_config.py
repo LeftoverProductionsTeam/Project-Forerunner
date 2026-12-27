@@ -54,7 +54,7 @@ def binary(tmp_path_factory):
     (work / "platform.h").write_text(
         "void platform_log(const char *format, ...);\n"
         "int platform_app_folder(char *path, unsigned long size);\n")
-    for name in ("port_config.c", "port_config.h"):
+    for name in ("port_config.c", "port_config.h", "network_gate.h", "http_url_rules.h"):
         shutil.copy(SOURCE / name, work / name)
     # (port/linux/include's other headers stand in for the C library's: only the halo_ ones)
     for header in (SOURCE.parent / "include").glob("halo_*.h"):

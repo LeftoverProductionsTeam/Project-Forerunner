@@ -2992,8 +2992,12 @@ void network_game_server_client_machine_is_precached(
 {
 	char const *multiplayer_map_name = main_get_multiplayer_map_name();
 
-	if (!csstrcmp(multiplayer_map_name, map_name))
+	if (!csstrcmp(multiplayer_map_name, map_name) &&
+		!TEST_FLAG(client_machine->flags, _network_client_machine_precached_bit))
+	{
 		SET_FLAG(client_machine->flags, _network_client_machine_precached_bit, TRUE);
+		network_event("lobby: machine #%d has the selected map", client_machine->machine_index);
+	}
 
 	return;
 }
@@ -5470,9 +5474,33 @@ boolean network_game_server_client_machine_is_local(
 		network_game_client_get_machine_index(client) == machine->machine_index;
 }
 
+/* port: adapted from Milenko, ChupathingyCE PR #4091, GPL-3.0-or-later
+https://github.com/ChupathingyCE/chupathingyce/pull/4091
+https://github.com/ChupathingyCE/chupathingyce/commit/20bb13ca620f987ec10c2252d3bfa4991815136c
+A guest that has the map reports its precache status every second. Until
+then it can be silent. Once the host sends start, load limits take over. */
+static unsigned long network_game_server_lobby_timeout_milliseconds(
+	void)
+{
+	static unsigned long milliseconds;
+	static unsigned long read_at;
+	static boolean initialized;
+	unsigned long revision = config_changes();
+
+	if (!initialized || read_at != revision)
+	{
+		long seconds = config_integer("network.lobby_timeout");
+
+		milliseconds = (unsigned long)(seconds < 0 ? 0 : seconds > 3600 ? 3600 : seconds) * MILLISECONDS_PER_SECOND;
+		read_at = revision;
+		initialized = TRUE;
+	}
+	return milliseconds;
+}
+
 /* port: a connection that has not joined in time, or a machine in the game
 gone silent (the lockstep netcode's stall timed it out; the distributed
-netcode waits for no machine) */
+netcode waits for no machine), or one in the lobby (above) */
 static boolean network_game_server_client_machine_timed_out(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine)
@@ -5481,6 +5509,16 @@ static boolean network_game_server_client_machine_timed_out(
 
 	if (!network_game_server_client_machine_is_joined_to_game(server, machine))
 		return silence > NETWORK_GAME_SERVER_JOIN_TIMEOUT;
+	if (server->state == _network_game_server_state_pregame &&
+		!server->sent_start_game_message &&
+		TEST_FLAG(machine->flags, _network_client_machine_precached_bit) &&
+		!network_game_server_client_machine_is_local(server, machine))
+	{
+		unsigned long timeout = network_game_server_lobby_timeout_milliseconds();
+
+		return timeout && silence > timeout &&
+			!map_share_machine_downloading(machine->machine_index);
+	}
 	if (server->state != _network_game_server_state_ingame ||
 		network_game_server_client_machine_is_local(server, machine))
 	{
@@ -6575,6 +6613,7 @@ static boolean network_game_server_handle_client_machines(
 				network_event("client machine %x timed out: nothing heard for %lu ms (%s)", machine_index,
 					system_milliseconds() - client_machine->last_heard_time,
 					!network_game_server_client_machine_is_joined_to_game(server, client_machine) ? "joining" :
+					server->state == _network_game_server_state_pregame ? "in the lobby, network.lobby_timeout" :
 					TEST_FLAG(client_machine->flags, _network_client_machine_level_loaded_bit) ? "in the game" :
 					"loading or joining the game in progress");
 				if (!network_game_server_drop_client_machine(server, client_machine))

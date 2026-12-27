@@ -497,7 +497,7 @@ SCREENS = {
         "help_text": True,
         "rows": [
             ("INTERNET PLAY:", "network.online", ON_OFF,
-             "Host and join games over the internet.", "desktop android web"),
+             "Off pauses automatic internet requests.\nSystem Link and Direct IP still work.", "desktop android web"),
             ("UPNP PORT FORWARDING:", "network.allow_upnp", ON_OFF,
              "Ask the router to forward the game's port.", "desktop android switch"),
             ("CE MAPS ON JOIN:", "network.map_downloads", [("ASK", "ask"), ("ALWAYS", "always"), ("NEVER", "never")],

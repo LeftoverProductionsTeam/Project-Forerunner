@@ -22,6 +22,7 @@ it did before the console had the file.
 
 #include "platform.h"
 #include "port_config.h"
+#include "network_gate.h"
 #include "halo_port_limits.h"
 #include "posix.h"
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
@@ -290,8 +291,8 @@ speaks to a player: the server's own words for them */
 	"'C:\\Servers\\Halo'."
 #else
 #define ONLINE_HELP \
-	"Host and join games over the internet with invite links. false keeps\n" \
-	"you to the local network."
+	"Turn off public listings and automatic internet requests. System Link,\n" \
+	"Direct IP and explicitly requested updates remain available."
 #define HOST_CHEATS_HELP \
 	"Lets your console and cheats change a PUBLIC internet game you host\n" \
 	"while others are in it. Off by default; when on, Online Games shows\n" \
@@ -2237,6 +2238,11 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"In games you host, how many seconds past the lobby's countdown a\n"
 		"machine may take to load the map before it is dropped and the game\n"
 		"starts without it, from 0 to 3600. 0 waits for ever." },
+	{ "network.lobby_timeout", _config_integer, "30", "HALO_NET_LOBBY_TIMEOUT", _environment_value,
+		_platform_all | _platform_server | _platform_xbox | _platform_console_gl,
+		"In games you host, how many seconds a machine in the lobby that has\n"
+		"the map may be silent before it is dropped (frozen, or its network\n"
+		"gone), from 0 to 3600. 0 never drops it." },
 	{ "network.coop_friendly_fire", _config_string, "\"on\"", "HALO_NET_COOP_FRIENDLY_FIRE", _environment_value,
 		_platform_all,
 		"Friendly fire in online co-op: \"off\", \"on\", \"shields_only\" or\n"
@@ -7770,6 +7776,12 @@ int config_packaged_update_check(void)
 int config_loaded_yet(void)
 {
 	return config_loaded;
+}
+
+/* Milenko, ChupathingyCE #4109. See network_gate.h for scope and source. */
+int network_online_allowed(void)
+{
+	return config_boolean("network.online");
 }
 
 int config_boolean(const char *name)

@@ -34,37 +34,54 @@ static inline int http_url_starts_with(const char *text, const char *prefix)
 	return 1;
 }
 
-/* whether url is https:// (with a host), or http:// to this computer: the
-host exactly 127.0.0.1, localhost or [::1], then nothing, a path, or a
-port of digits and then nothing or a path */
-static inline int http_url_safe_for_secret(const char *url)
+/* Milenko, ChupathingyCE #3222 (GPL-3.0-or-later, see network_gate.h).
+Share the exact local hosts between both policies, including the end of
+the authority so user info, suffixes and malformed ports cannot qualify. */
+static inline int http_url_on_this_computer(const char *url)
 {
-	static const char *const local_hosts[] = { "http://127.0.0.1", "http://localhost", "http://[::1]" };
+	static const char *const local_hosts[] = { "127.0.0.1", "localhost", "[::1]" };
 	size_t index;
 
 	if (!url)
 		return 0;
 	if (http_url_starts_with(url, "https://"))
-		return url[8] && url[8] != '/' && url[8] != ':';
+		url += 8;
+	else if (http_url_starts_with(url, "http://"))
+		url += 7;
+	else
+		return 0;
 	for (index = 0; index < sizeof(local_hosts) / sizeof(local_hosts[0]); index++)
 	{
-		size_t length = strlen(local_hosts[index]);
-		const char *rest = url + length;
+		const char *rest;
 
 		if (!http_url_starts_with(url, local_hosts[index]))
 			continue;
+		rest = url + strlen(local_hosts[index]);
 		if (*rest == ':')
 		{
 			const char *digits = ++rest;
+			unsigned int port = 0;
 
 			while (*rest >= '0' && *rest <= '9')
-				rest++;
-			if (rest == digits || rest - digits > 5)
+			{
+				if (rest - digits == 5)
+					return 0;
+				port = port * 10 + (unsigned int)(*rest++ - '0');
+			}
+			if (!port || port > 65535)
 				return 0;
 		}
 		return !*rest || *rest == '/';
 	}
 	return 0;
+}
+
+/* whether url is https:// (with a host), or http:// to this computer */
+static inline int http_url_safe_for_secret(const char *url)
+{
+	if (url && http_url_starts_with(url, "https://"))
+		return url[8] && url[8] != '/' && url[8] != ':';
+	return http_url_on_this_computer(url);
 }
 
 /* whether a download at from may follow a redirect to location: a path on

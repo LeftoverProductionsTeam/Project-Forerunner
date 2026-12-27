@@ -65,6 +65,7 @@ only look up and create stand-ins.
 #include "posix.h"
 #include "server_master.h"
 #include "port_config.h"
+#include "network_gate.h"
 #include "p2p_internal.h"
 #include "p2p_probe.h"
 #include "p2p_host_port.h"
@@ -699,10 +700,13 @@ unsigned long p2p_resolve(const char *host)
 	unsigned long address;
 
 	/* DNS can take seconds, which the game's threads must not wait for */
+	if (!p2p_native_online())
+		return 0;
 	pthread_mutex_unlock(&p2p_lock);
 	address = posix_resolve_ipv4(host);
 	pthread_mutex_lock(&p2p_lock);
-	return address;
+	/* The player may have switched off internet play during the lookup. */
+	return p2p_native_online() ? address : 0;
 }
 
 void p2p_register_url_scheme(const char *scheme, const char *description)
@@ -822,7 +826,7 @@ int p2p_native_online(void)
 #ifdef HALO_BROWSER
 	return 0;
 #else
-	return config_boolean("network.online");
+	return network_online_allowed();
 #endif
 }
 
@@ -2945,7 +2949,8 @@ static void tunnel_received(const unsigned char *packet, int size, const struct 
 	its number, can be STUN's magic cookie) */
 	if (size >= 1 && packet[0] == P2P_PROBE_MAGIC)
 	{
-		probe_packet(packet, size, from);
+		if (p2p_native_online())
+			probe_packet(packet, size, from);
 		return;
 	}
 	if (size < 1 || packet[0] != TUNNEL_MAGIC)
@@ -3223,7 +3228,12 @@ static int join_invite(const char *text, int public)
 	unsigned char hash[P2P_KEY_HASH_SIZE], host[P2P_IDENTIFIER_SIZE], token[P2P_TOKEN_SIZE];
 	unsigned char check[P2P_INVITE_CHECK_SIZE];
 	struct peer *peer;
-	int parsed = p2p_parse_invite(text, hash, token, check);
+	int parsed;
+
+	/* Check the setting again for handed-off and password-protected links. */
+	if (!p2p_native_online())
+		return 0;
+	parsed = p2p_parse_invite(text, hash, token, check);
 
 #ifdef HALO_GAME_BROWSER
 	/* (the dedicated server hosts; it joins no one) */
@@ -3506,6 +3516,8 @@ static int join_invite_text(const char *text, int public)
 {
 	int result;
 
+	if (!text || !*text)
+		return 0;
 #ifdef HALO_BROWSER
 	return web_join_invite(text);
 #endif
@@ -3513,6 +3525,13 @@ static int join_invite_text(const char *text, int public)
 	/* (a restored player key's link, not an invite: browser.c) */
 	if (browser_key_link(text))
 		return 1;
+#endif
+	if (!p2p_native_online())
+	{
+		platform_log("Internet play is off (network.online in config.toml): the invite is ignored");
+		return 0;
+	}
+#ifdef HALO_GAME_BROWSER
 #ifndef HALO_CONSOLE_NO_GUIDE
 	/* (a party's link: the Guide's party joins it, browser.c) */
 	if (browser_party_link(text))
@@ -3524,16 +3543,9 @@ static int join_invite_text(const char *text, int public)
 		return 0;
 	}
 #endif
-	if (!text || !*text)
-		return 0;
 	p2p_identifier();
 	if (!p2p.running)
 	{
-		if (!p2p_native_online())
-		{
-			platform_log("Internet play is off (network.online in config.toml): the invite is ignored");
-			return 0;
-		}
 		snprintf(pending_startup_invite, sizeof(pending_startup_invite), "%s", text);
 		pending_startup_public = public;
 		{
@@ -3671,6 +3683,8 @@ int p2p_join_listed_invite(const char *text)
 
 void p2p_invite_received(const char *text, int public)
 {
+	if (!p2p_native_online())
+		return;
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_GUIDE)
 	/* (a party's link opened while the game runs: the Guide asks about it,
 	browser.c; join_invite alone would drop it) */
@@ -5031,6 +5045,47 @@ static void discord_share_joined(void)
 	p2p_discord_set_join(text, party, 0, 0);
 }
 
+/* Milenko, ChupathingyCE #4109 (GPL-3.0-or-later, see network_gate.h).
+The tunnel keeps established players and their map transfers. Retire
+pending joins and browser probes so a later opt-in cannot resume them. */
+static void internet_play_changed(int offline)
+{
+	int index;
+
+	p2p_signal_offline(offline);
+	if (!offline)
+	{
+		platform_log("Internet play: turned on again");
+		return;
+	}
+	platform_log("Internet play: turned off. Existing players stay connected.");
+	if (p2p.join_requested || p2p.joining)
+	{
+		p2p.join_requested = p2p.joining = 0;
+		p2p.join_gave_up = 1;
+		p2p_signal_stop_joining();
+	}
+	p2p.locked_waiting = 0;
+	for (index = 0; index < P2P_MAXIMUM_PLAYER_JOINS; index++)
+	{
+		if (p2p.reaching[index].used && p2p.reaching[index].asked)
+			p2p_signal_stop_joining_player(p2p.reaching[index].identifier);
+	}
+	memset(p2p.reaching, 0, sizeof(p2p.reaching));
+	for (index = 0; index < P2P_MAXIMUM_PROBES; index++)
+	{
+		if (p2p.probes[index].used)
+			probe_end(index);
+	}
+	for (index = 0; index < P2P_MAXIMUM_PEERS; index++)
+	{
+		struct peer *peer = &p2p.peers[index];
+
+		if (peer->used && (!peer->connected || peer->probe))
+			drop_peer(peer, "internet play turned off");
+	}
+}
+
 static void *p2p_thread(void *unused)
 {
 	enum
@@ -5052,6 +5107,7 @@ static void *p2p_thread(void *unused)
 	static int read_owners[MAXIMUM_SOCKETS], write_owners[MAXIMUM_SOCKETS];
 	/* WebRTC's connections opening or open (their timers) */
 	int webrtc_busy = 0;
+	int offline, was_offline = 0;
 
 	(void)unused;
 #ifdef HALO_PROFILE
@@ -5236,7 +5292,14 @@ static void *p2p_thread(void *unused)
 #ifdef HALO_PROFILE
 		profile_trace_end(p2p_profile_names.streams);
 #endif
-		p2p_signal_update(read, read_count, write, write_count);
+		offline = !p2p_native_online();
+		if (offline != was_offline)
+		{
+			was_offline = offline;
+			internet_play_changed(offline);
+		}
+		if (!offline)
+			p2p_signal_update(read, read_count, write, write_count);
 
 #ifdef HALO_PROFILE
 		profile_trace_begin(p2p_profile_names.kcp_update);
@@ -5250,19 +5313,20 @@ static void *p2p_thread(void *unused)
 		profile_trace_end(p2p_profile_names.kcp_update);
 #endif
 		update_peers();
-		update_probes();
 		webrtc_busy = p2p_webrtc_update();
 		expire_proxies();
-		public_address_update();
-		update_hosting();
-		update_host_port();
-		stun_update();
-		/* the server browser (p2p_lobby.c): signalling while browsing too */
-		if (p2p_lobby_browsing())
-			p2p_signal_start();
+		if (!offline)
 		{
 			int count, maximum;
 
+			update_probes();
+			public_address_update();
+			update_hosting();
+			update_host_port();
+			stun_update();
+			/* the server browser (p2p_lobby.c): signalling while browsing too */
+			if (p2p_lobby_browsing())
+				p2p_signal_start();
 			hosted_player_counts(&count, &maximum);
 			p2p_lobby_update(p2p.hosting && p2p.has_token ? p2p.token : NULL, count, maximum);
 			if (p2p_lobby_listed())
@@ -5274,19 +5338,21 @@ static void *p2p_thread(void *unused)
 					atexit(lobby_quit);
 				}
 			}
+			update_joining();
+			update_answering();
+			update_reaching();
+			update_ping_probes();
+			update_upnp();
 		}
-		update_joining();
-		update_answering();
-		update_reaching();
-		update_ping_probes();
-		update_upnp();
 		/* (a public game's invite is in everyone's server browser already:
 		its join secret on Discord; a password game's never) */
 		{
 			int count = 0, maximum = 0;
 			int joinable = p2p.hosting && p2p.has_token && !p2p.has_join_key && p2p_lobby_open();
 
-			if (joinable)
+			if (offline)
+				p2p_discord_set_join(NULL, NULL, 0, 0);
+			else if (joinable)
 			{
 				hosted_player_counts(&count, &maximum);
 				p2p_discord_set_join(p2p.invite + strlen("halo://join/"), NULL, count, maximum);

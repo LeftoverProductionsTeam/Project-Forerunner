@@ -1,5 +1,28 @@
 # Spark–Forerunner integration contract status
 
+### CE network session preferences
+
+* Discover `network_session` in `--spark-authoring` for the exact executable
+  reported by `--spark-capabilities`. Older builds without the object cannot
+  advertise the lobby rule. This applies to the CE runtime's supported co-op
+  and multiplayer map families. Ark profiles and protocols are separate.
+* Serialize per process in the private profile's `config.toml` under
+  `[network]`, or supply the environment values below before launch.
+  No scenario field, mode sidecar, map rebuild, network protocol change
+  or LiveLink operation is involved.
+* `online` (`HALO_NET_ONLINE`) is boolean, default true. False pauses
+  internet discovery, brokerage and automatic remote HTTP activity. Local
+  browser services, System Link, Direct IP and deliberate player requests
+  remain available. This preference does not disconnect an active game.
+* `lobby_timeout` (`HALO_NET_LOBBY_TIMEOUT`) is host-only integer seconds,
+  0–3600 inclusive, default 30. Reject out-of-range values before launch.
+  Zero disables the rule. It applies once a remote guest reports the selected
+  map ready and before the host sends start. Local players, active map
+  transfers and post-countdown loading use their existing rules.
+* Check Launcher → Settings → Network and the host log. Match the machine
+  number in `has the selected map` to the `network.lobby_timeout` reason.
+  Do not infer a successful reconnect from a timeout alone.
+
 ### Local MCC campaign parties and saved CE games
 
 * For CE multiplayer, follow `--spark-authoring` → `custom_mode.gametype_file`.

@@ -386,6 +386,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert len(items) == len(catalog[key])
         return items
 
+    settings = indexed("runtime_settings")
     if os.name == "nt" and features["build"]["architecture"] == "x64":
         link = catalog["live_link"]
         camera = catalog["camera_recording"]
@@ -394,7 +395,6 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert link["operation"].startswith("Position only")
         armor = catalog["player_armor"]
         assert armor["runtime"] == "halo1"
-        settings = indexed("runtime_settings")
         assert settings["network.direct_ip_host"]["default_text"] == "false"
         players = settings["launcher.ark_campaign_players"]
         assert players["default_text"].strip('"') == "1" and players["choices"] == ["1", "2", "3", "4"]
@@ -437,6 +437,16 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert (shield["enhanced"], shield["arms"]) == ("classic_with_sprinkles", "display.viewmodel_shield")
     assert (shield["host"], shield["host_default"]) == ("network.allow_shield_look", False)
     assert "113" in shield["wire"] and "LiveLink" in shield["reload"]
+    session = catalog["network_session"]
+    assert session["game"] == "halo1" and session["live_edit"] is False
+    assert "System Link" in session["formats"] and "config.toml" in session["serialization"]
+    for name, default in (("online", True), ("lobby_timeout", 30)):
+        field = session[name]
+        assert field["setting"] == "network." + name
+        assert field["environment"] == "HALO_NET_" + name.upper()
+        assert field["default"] == default
+        assert settings[field["setting"]]["default_text"] == str(default).lower()
+    assert (session["lobby_timeout"]["min"], session["lobby_timeout"]["max"]) == (0, 3600)
     listing = catalog["internet_host_listing"]
     assert listing["game"] == "halo1" and listing["live_edit"] is False
     assert listing["coop"] == "network.coop_public" and listing["coop_default"] is False
@@ -532,7 +542,6 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "gs_hill_<id>_blue_progress" in outputs["progress_groups"]
     assert requirements[outputs["requires"]]["scope"] == "multiplayer"
     assert "gs_hill_<id>_red" in outputs["groups"]
-    settings = indexed("runtime_settings")
     assert settings["display.max_fps"]["default_text"] != "73"
     assert settings["display.scoreboard_stats"]["default_text"] == "false"
     assert "co-op" in settings["display.scoreboard_stats"]["help"].lower()

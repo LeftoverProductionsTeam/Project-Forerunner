@@ -88,6 +88,7 @@ is built with it.
 #include "platform.h"
 #include "port_config.h"
 #include "update.h"
+#include "network_gate.h"
 #include "update_manifest.h"
 #include "update_signature.h"
 
@@ -242,6 +243,27 @@ enum
 };
 
 static SDL_AtomicInt updater_state;
+/* A manual Check Now authorizes the check and the update it offers.
+Automatic checks have no such exception. See network_gate.h. */
+static SDL_AtomicInt updater_player_started;
+
+static int updater_get(const char *url, const char *path, unsigned long long maximum, update_progress_proc progress,
+	void *context, char *error, int error_size)
+{
+	int succeeded;
+#ifdef HALO_GAME_BROWSER
+	int asked = SDL_GetAtomicInt(&updater_player_started);
+
+	if (asked)
+		network_player_asks_begin();
+#endif
+	succeeded = update_download(url, path, maximum, progress, context, error, error_size);
+#ifdef HALO_GAME_BROWSER
+	if (asked)
+		network_player_asks_end();
+#endif
+	return succeeded;
+}
 static char updater_latest_version[48];
 
 /* the channels (update.channel), from the most stable */
@@ -732,7 +754,7 @@ static int updater_latest_release(char *version, size_t size)
 
 	updater_path(path, sizeof(path), "update-check.json");
 	updater_url(url, sizeof(url), 1, "releases/latest");
-	if (!update_download(url, path, MAXIMUM_CHECK_SIZE, NULL, NULL, error, sizeof(error)))
+	if (!updater_get(url, path, MAXIMUM_CHECK_SIZE, NULL, NULL, error, sizeof(error)))
 	{
 		platform_log("update: could not check for a new version: %s", error);
 		return 0;
@@ -809,7 +831,7 @@ static int updater_feed(int channel, char *version, size_t size, char **list, si
 	updater_path(signature_path, sizeof(signature_path), file);
 	snprintf(file, sizeof(file), "%s/" UPDATE_MANIFEST, name);
 	updater_url(url, sizeof(url), 0, file);
-	if (!update_download(url, path, MAXIMUM_CHECK_SIZE, NULL, NULL, reason, sizeof(reason)))
+	if (!updater_get(url, path, MAXIMUM_CHECK_SIZE, NULL, NULL, reason, sizeof(reason)))
 	{
 		platform_log("update: could not read the %s channel's list (%s)", name, reason);
 		return 0;
@@ -818,7 +840,7 @@ static int updater_feed(int channel, char *version, size_t size, char **list, si
 	update_delete_file(path);
 	snprintf(file, sizeof(file), "%s/" UPDATE_MANIFEST ".sig", name);
 	updater_url(url, sizeof(url), 0, file);
-	if (!text || !update_download(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
+	if (!text || !updater_get(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
 	{
 		platform_log("update: the %s channel's list has no signature (%s): not used", name, reason);
 		goto done;
@@ -1012,7 +1034,7 @@ static int SDLCALL updater_download_thread(void *context)
 {
 	struct updater_download *download = context;
 	char error[512] = "";
-	int succeeded = update_download(download->url, download->zip_path,
+	int succeeded = updater_get(download->url, download->zip_path,
 		updater_file.listed ? updater_file.size : MAXIMUM_UPDATE_SIZE, updater_download_progress, download, error,
 		sizeof(error));
 
@@ -1095,13 +1117,13 @@ static int updater_download_zip(const char *zip_path, char *error, size_t error_
 	thread that installs, with no window: updater_server_install) */
 	if (updater_quietly)
 	{
-		return update_download(download.url, download.zip_path,
+		return updater_get(download.url, download.zip_path,
 			updater_file.listed ? updater_file.size : MAXIMUM_UPDATE_SIZE, NULL, NULL, error, (int)error_size);
 	}
 	if (updater_in_background)
 	{
 		char reason[512] = "";
-		int succeeded = update_download(download.url, download.zip_path,
+		int succeeded = updater_get(download.url, download.zip_path,
 			updater_file.listed ? updater_file.size : MAXIMUM_UPDATE_SIZE, updater_background_progress, NULL, reason,
 			sizeof(reason));
 
@@ -1255,7 +1277,7 @@ static int updater_unpack(const char *zip_path, char names[][256], int *executab
 		updater_partial_path(signature_path, sizeof(signature_path), signature_name);
 		snprintf(path, sizeof(path), "v%s/%s", updater_install_version, signature_name);
 		updater_url(url, sizeof(url), 0, path);
-		if (!update_download(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
+		if (!updater_get(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
 		{
 			snprintf(error, error_size, "the new version's signature could not be downloaded (%s)", reason);
 			goto done;
@@ -1351,7 +1373,7 @@ static int updater_find_file(char *error, size_t error_size)
 	updater_partial_path(signature_path, sizeof(signature_path), UPDATE_MANIFEST ".sig");
 	snprintf(path, sizeof(path), "v%s/" UPDATE_MANIFEST, updater_install_version);
 	updater_url(url, sizeof(url), 0, path);
-	if (!update_download(url, manifest_path, MAXIMUM_CHECK_SIZE, NULL, NULL, reason, sizeof(reason)))
+	if (!updater_get(url, manifest_path, MAXIMUM_CHECK_SIZE, NULL, NULL, reason, sizeof(reason)))
 	{
 		/* (an AppImage updates only from the list: the zip is not one) */
 		if (updater_appimage)
@@ -1375,7 +1397,7 @@ static int updater_find_file(char *error, size_t error_size)
 	{
 		snprintf(path, sizeof(path), "v%s/" UPDATE_MANIFEST ".sig", updater_install_version);
 		updater_url(url, sizeof(url), 0, path);
-		if (!update_download(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
+		if (!updater_get(url, signature_path, MAXIMUM_SIGNATURE_SIZE, NULL, NULL, reason, sizeof(reason)))
 		{
 			snprintf(error, error_size, "the release's list of update files has no signature (%s)", reason);
 			goto done;
@@ -1964,7 +1986,9 @@ void updater_start(void)
 		platform_log("update: this release build has no update key, so it does not look for updates");
 		return;
 	}
-	if (!UPDATER_LOOKS ||
+	/* (nor with internet play off, network.online: the setup screen's Check
+	Now still asks when the player presses it) */
+	if (!UPDATER_LOOKS || !config_boolean("network.online") ||
 		!(packaged ? config_packaged_update_check() : config_boolean("update.auto")) ||
 		(!config_string("debug.update_answer")[0] && (config_boolean("debug.hidden_window") ||
 			config_real("debug.exit_after") > 0.0 || config_string("debug.network_test")[0])))
@@ -1978,6 +2002,7 @@ void updater_start(void)
 		platform_log("update: this is the 32-bit build on 64-bit Windows: the 64-bit build will be offered");
 #endif
 	updater_make_lock();
+	SDL_SetAtomicInt(&updater_player_started, 0);
 	SDL_SetAtomicInt(&updater_state, _updater_checking);
 	{
 		SDL_Thread *thread = SDL_CreateThread(updater_check_thread, "update check", NULL);
@@ -2017,9 +2042,10 @@ void updater_console_check(void)
 		platform_log("update: this release build has no update key, so it does not look for updates");
 		return;
 	}
-	if (!UPDATER_LOOKS || !config_boolean("update.auto"))
+	if (!UPDATER_LOOKS || !config_boolean("update.auto") || !config_boolean("network.online"))
 		return;
 	updater_make_lock();
+	SDL_SetAtomicInt(&updater_player_started, 0);
 	SDL_SetAtomicInt(&updater_state, _updater_checking);
 	thread = SDL_CreateThread(updater_check_thread, "update check", NULL);
 	if (!thread)
@@ -2091,10 +2117,12 @@ int updater_check_now(void)
 	if (!updater_directory[0])
 		snprintf(updater_directory, sizeof(updater_directory), "%s", platform_save_root());
 	updater_make_lock();
+	SDL_SetAtomicInt(&updater_player_started, 1);
 	SDL_SetAtomicInt(&updater_state, _updater_checking);
 	thread = SDL_CreateThread(updater_check_thread, "update check", NULL);
 	if (!thread)
 	{
+		SDL_SetAtomicInt(&updater_player_started, 0);
 		SDL_SetAtomicInt(&updater_state, _updater_handled);
 		return 0;
 	}
@@ -2345,6 +2373,7 @@ int updater_server_check(void)
 	}
 	if (SDL_GetAtomicInt(&updater_state) == _updater_checking)
 		return 1;
+	SDL_SetAtomicInt(&updater_player_started, 0);
 	SDL_SetAtomicInt(&updater_state, _updater_checking);
 	{
 		SDL_Thread *thread = SDL_CreateThread(updater_check_thread, "update check", NULL);

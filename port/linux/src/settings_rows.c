@@ -102,6 +102,11 @@ static const char *const title_font_choices[] = { "classic", "cyborg", "halo", N
 static const char *const channels_choices[] = { "auto", "stereo", "5.1", "7.1", NULL };
 static const char *const hrtf_choices[] = { "on", "off", "auto", "xbox", NULL };
 static const char *const buffer_choices[] = { "256", "512", "1024", "2048", "4096", NULL };
+/* port: Milenko, ChupathingyCE PR #4091, GPL-3.0-or-later
+https://github.com/ChupathingyCE/chupathingyce/pull/4091
+https://github.com/ChupathingyCE/chupathingyce/commit/f947f184b9e85591f6cf3a7ebd4dd888ba5b1221 */
+static const char *const lobby_timeout_choices[] = { "0", "15", "30", "60", "120", "300", "600", NULL };
+static const char *const lobby_timeout_names[] = { "OFF", "15 S", "30 S", "60 S", "120 S", "300 S", "600 S", NULL };
 /* controls.delta's: the F keys the game leaves free (F1 is Back, F2 Start,
 F11 full screen, F12 the mouse) */
 /* (F9 takes a screenshot and F10 a clip: capture.c) */
@@ -154,11 +159,14 @@ static const struct settings_row settings_rows[] =
 	{ _in_audio, "RESAMPLER", "audio.resampler", _kind_words, NULL, NULL, 0, 0 },
 
 #ifdef _WIN64
+	/* Milenko, ChupathingyCE #2489. Same setting as in Network Setup. */
+	{ _in_network, "INTERNET PLAY", "network.online", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_network, "ONLINE GAMES VIEW", "display.online_games_view", _kind_words, NULL, NULL, 0, 0 },
 	{ _in_network, "PUBLIC DIRECT IP", "network.direct_ip_host", _kind_toggle, NULL, NULL, 0, 0 },
 #endif
 	{ _in_network, "UPNP PORT FORWARDING", "network.allow_upnp", _kind_toggle, NULL, NULL, 0, 0 },
 	{ _in_network, "PROTOCOL", "network.protocol", _kind_words, NULL, NULL, 0, 0 },
+	{ _in_network, "LOBBY TIMEOUT", "network.lobby_timeout", _kind_choices, lobby_timeout_choices, lobby_timeout_names, 0, 0 },
 	{ _in_network, "MAP DOWNLOADS", "network.map_downloads", _kind_words, NULL, NULL, 0, 0 },
 	/* (the setup screen's help line for it is the disclaimer: launcher.c) */
 	{ _in_network, "MAPS FROM HOSTS", "network.map_downloads_from_host", _kind_words, NULL, NULL, 0, 0 },

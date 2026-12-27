@@ -26,6 +26,7 @@ Built with the host's ABI, as the other posix_*.c.
 #endif
 
 #include "update.h"
+#include "network_gate.h"
 #include "build_identity.h"
 /* port (this fork): the Android app's host (OpenCE's host_https.c compiles
 this file there for the server browser's master servers) has no game side
@@ -687,6 +688,13 @@ static int request_locked(const char *url, const char *form, const char *agent, 
 	struct download download;
 	int redirect;
 
+	/* Refuse before creating or truncating the destination. */
+	if (!network_request_allowed(url))
+	{
+		if (error && error_size > 0)
+			snprintf(error, (size_t)error_size, "%s", NETWORK_GATE_REFUSED);
+		return 0;
+	}
 	tls_lock();
 	pthread_once(&certificates_once, load_certificates);
 	tls_unlock();
@@ -715,7 +723,14 @@ static int request_locked(const char *url, const char *form, const char *agent, 
 	snprintf(current, sizeof(current), "%s", url);
 	for (redirect = 0; redirect <= MAXIMUM_REDIRECTS; redirect++)
 	{
-		int status = https_get(current, form, agent, &download, location, sizeof(location), error, error_size);
+		int status;
+
+		if (!network_request_allowed(current))
+		{
+			snprintf(error, (size_t)error_size, "%s", NETWORK_GATE_REFUSED);
+			break;
+		}
+		status = https_get(current, form, agent, &download, location, sizeof(location), error, error_size);
 
 		if (status == 200)
 		{
@@ -846,6 +861,11 @@ int update_https_request(const char *method, const char *url, const char *header
 	size_t request_size, head_length, headers_length = 0;
 
 	memset(response, 0, sizeof(*response));
+	if (!network_request_allowed(url))
+	{
+		snprintf(error, (size_t)error_size, "%s", NETWORK_GATE_REFUSED);
+		return 0;
+	}
 	if (!strncasecmp(url, "http://", 7))
 	{
 		char https[2100];

@@ -801,7 +801,7 @@ def test_config_has_each_section_once(tmp_path):
         "\tinformation->size_high = 0;\n\tinformation->modification_seconds = (posix_ulong)st.st_mtime;\n"
         "\tinformation->modification_nanoseconds = 0;\n\treturn 0;\n}\n")
     # (beside the stubs, which it then includes instead of the platform layer's)
-    for name in ("port_config.c", "port_config.h"):
+    for name in ("port_config.c", "port_config.h", "network_gate.h", "http_url_rules.h"):
         shutil.copy(root / "port/linux/src" / name, stubs / name)
     # (the limits it includes, and theirs, as tools/test_port_config.py copies
     # them: port/linux/include's stdio.h and the like are the game's)

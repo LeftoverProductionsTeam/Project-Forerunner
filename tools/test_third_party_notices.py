@@ -169,7 +169,7 @@ def test_upstream_source_references_ship_in_both_packages():
                     missing.append((path.relative_to(ROOT), repo, token.decode()))
     assert not missing, missing
     for package in ("game", "server"):
-        rendered = notices.render(package, [])
+        rendered = normalized(notices.render(package, []))
         for doc in ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md"):
             assert normalized(notices.read_text(doc)) in rendered, (package, doc)
 

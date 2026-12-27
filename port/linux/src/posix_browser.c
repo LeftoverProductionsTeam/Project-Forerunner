@@ -23,6 +23,7 @@ platform.
 #include "posix.h"
 #endif
 #include "http_url_rules.h"
+#include "network_gate.h"
 
 #include "mbedtls/error.h"
 #include "mbedtls/net_sockets.h"
@@ -261,6 +262,51 @@ struct connection
 	mbedtls_ssl_context ssl;
 	mbedtls_ssl_config config;
 };
+
+/* Milenko, ChupathingyCE #4109 (GPL-3.0-or-later, see network_gate.h) */
+
+/* (the calling thread's depth of network_player_asks_begin: the player's
+own requests, made with internet play off) */
+#ifdef _MSC_VER
+static __declspec(thread) int player_asks;
+#else
+static __thread int player_asks;
+#endif
+
+void network_player_asks_begin(void)
+{
+	player_asks++;
+}
+
+void network_player_asks_end(void)
+{
+	if (player_asks > 0)
+		player_asks--;
+}
+
+int network_request_allowed(const char *url)
+{
+	return player_asks > 0 || http_url_on_this_computer(url) || network_online_allowed();
+}
+
+/* a request refused by the switch: said in the log once a run (its why is
+the caller's error), so that a test can see nothing went out */
+static int refused(const char *url, char *error, int error_size)
+{
+	static int said;
+
+	if (network_request_allowed(url))
+		return 0;
+	if (!said)
+	{
+		said = 1;
+#ifndef __ANDROID__
+		platform_log("network: internet play is off (network.online): automatic internet requests paused");
+#endif
+	}
+	set_error(error, error_size, NETWORK_GATE_REFUSED, 0);
+	return 1;
+}
 
 static long long monotonic_milliseconds(void)
 {
@@ -765,6 +811,8 @@ static int request_as(const char *url, const char *body_data, size_t body_length
 		set_error(error, error_size, "not an http:// or https:// address", 0);
 		return 0;
 	}
+	if (refused(url, error, error_size))
+		return 0;
 	if (secure)
 	{
 		set_up();
@@ -989,6 +1037,9 @@ static int download_request(const char *url, const char *user_agent, char *locat
 		set_error(error, error_size, "not an http:// or https:// address", 0);
 		return 0;
 	}
+	/* (each redirect's address asked again) */
+	if (refused(url, error, error_size))
+		return 0;
 	if (secure)
 	{
 		set_up();

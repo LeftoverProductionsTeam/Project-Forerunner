@@ -157,7 +157,12 @@ static void check_crash_at_exit(void)
 
 int config_boolean(const char *name)
 {
-	return !strcmp(name, "update.auto");
+	return !strcmp(name, "update.auto") || !strcmp(name, "network.online");
+}
+
+int network_online_allowed(void)
+{
+	return config_boolean("network.online");
 }
 
 double config_real(const char *name)

@@ -37,6 +37,7 @@ with it under the lock.
 #include "port_config.h"
 #include "browser_http.h"
 #include "http_url_rules.h"
+#include "network_gate.h"
 #include "p2p.h"
 #include "p2p_internal.h"
 #include "browser.h"
@@ -4230,42 +4231,73 @@ int browser_clip_state(void)
 	return state;
 }
 
+/* Milenko, ChupathingyCE #3222 and #4109, see network_gate.h. A local
+site can run offline. It never opts unrelated requests into internet use. */
+static int site_allowed(void)
+{
+	return network_online_allowed() || http_url_on_this_computer(config_string("network.browser_url"));
+}
+
+static void browser_poll(void)
+{
+	int allowed;
+
+	/* The usage check-in is independent of the game list. */
+	if (network_online_allowed())
+		usage_checkin_update();
+	if (!config_string("network.browser_url")[0])
+		return;
+	allowed = site_allowed();
+	if (allowed)
+	{
+#ifdef HALO_DELTA_IDENTITY
+		update_identity();
+#endif
+#ifdef HALO_DELTA_PEER_IDENTITY
+		update_revoked();
+#endif
+		update_hosting();
+		send_report();
+		send_client_report();
+		send_claims();
+	}
+	/* Only jobs requested directly by the player may go out while offline. */
+	network_player_asks_begin();
+	open_profile();
+	update_connect();
+	network_player_asks_end();
+	if (allowed)
+	{
+		check_profile();
+		update_game_profile();
+	}
+#ifdef HALO_DELTA_IDENTITY
+	network_player_asks_begin();
+	update_approve();
+	network_player_asks_end();
+#endif
+	if (allowed)
+	{
+#ifndef HALO_CONSOLE_NO_GUIDE
+		update_presence();
+		update_social();
+		update_party();
+#endif
+		update_cards();
+		update_list();
+		update_anchors();
+	}
+	network_player_asks_begin();
+	update_clip_upload();
+	network_player_asks_end();
+}
+
 static void *browser_thread(void *unused)
 {
 	(void)unused;
 	for (;;)
 	{
-		/* (port, this fork: the usage check-in, with or without a game list) */
-		usage_checkin_update();
-		if (config_string("network.browser_url")[0])
-		{
-#ifdef HALO_DELTA_IDENTITY
-			update_identity();
-#endif
-#ifdef HALO_DELTA_PEER_IDENTITY
-			update_revoked();
-#endif
-			update_hosting();
-			send_report();
-			send_client_report();
-			send_claims();
-			open_profile();
-			update_connect();
-			check_profile();
-			update_game_profile();
-#ifdef HALO_DELTA_IDENTITY
-			update_approve();
-#endif
-#ifndef HALO_CONSOLE_NO_GUIDE
-			update_presence();
-			update_social();
-			update_party();
-#endif
-			update_cards();
-			update_list();
-			update_anchors();
-			update_clip_upload();
-		}
+		browser_poll();
 		Sleep(THREAD_INTERVAL);
 	}
 	return NULL;
@@ -4295,6 +4327,8 @@ static void withdraw_at_exit(void)
 	pthread_t thread;
 	int waited, done = 0;
 
+	if (!site_allowed())
+		return;
 	/* (the browser thread may be mid-request: the listing is withdrawn by
 	whichever of the two gets there) */
 	pthread_mutex_lock(&browser_lock);
@@ -5200,6 +5234,9 @@ int browser_get_games(struct browser_game *games, int maximum_count)
 {
 	int count;
 
+	/* A cached internet list from before the change is not joinable. */
+	if (!site_allowed())
+		return 0;
 	pthread_once(&browser_once, start_thread);
 	pthread_mutex_lock(&browser_lock);
 	browser.list_wanted = 1;
@@ -5309,6 +5346,8 @@ int browser_list_status(void)
 
 	if (!config_string("network.browser_url")[0])
 		return BROWSER_LIST_NONE;
+	if (!site_allowed())
+		return BROWSER_LIST_OFF;
 	pthread_mutex_lock(&browser_lock);
 	status = browser.list_failed ? BROWSER_LIST_FAILED : !browser.list_time && !browser.game_count ?
 		BROWSER_LIST_WAITING : BROWSER_LIST_ANSWERED;

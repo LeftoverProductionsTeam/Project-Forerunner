@@ -85,7 +85,7 @@ def binary(tmp_path_factory):
         "void platform_log(const char *format, ...);\n"
         "int platform_app_folder(char *path, unsigned long size);\n")
     # (copied, so that the stand-in platform.h is the one it includes)
-    for name in ("port_config.c", "port_config.h"):
+    for name in ("port_config.c", "port_config.h", "network_gate.h", "http_url_rules.h"):
         shutil.copy(SOURCE / name, work / name)
     out = work / "config_test"
     done = subprocess.run(

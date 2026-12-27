@@ -680,7 +680,7 @@
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/network_setup/help_strings">
 		<string text=""/>
-		<string text="Host and join games over the internet."/>
+		<string text="Off pauses automatic internet requests.\nSystem Link and Direct IP still work."/>
 		<string text="Ask the router to forward the game's port."/>
 		<string text="Choose when to download missing Custom Edition\nmaps. Peer transfers are under Map Sharing."/>
 		<string text="Join a game from an invite link on the clipboard."/>
