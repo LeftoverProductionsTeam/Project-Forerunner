@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+### Offline ODST level 10 and CE launcher 51291c2237
+
+Private MCC Alpha Site sc130, insertion 5 chose start 11 on BSP 2.
+Easy, seven spare lives, Vulkan 640×480 capped at 30, upstream play
+driver, infinite ammo, deathless off, no forced waits. Four of four
+squads spawned with 13 enemies. Four Grunt minor kills scored 10, 20,
+30, 40. One driver stall and abandoned goal. No wave clear, second
+wave, multiplayer or human acceptance inferred. Exit 0 after 120 s
+simulated, 155.28 s elapsed, 25 frames, last complete frame SHA-256
+53bfc8fadb735b2664aadc74820ef7ad0eb4947a9809bd98399dcd82c7e9152b.
+Peak process commit 5721.7 MiB, peak desktop VRAM change 1664 MiB,
+minimum physical/commit headroom 12424/16650 MiB. Disposable session
+910314075 bytes at exit. Companion SHA-256 d9426a12f1d9528b03bcd7da3068738130fd0f2ad5bdaf9a55e14707f2405b1e.
+
+Grouped Windows build at four workers. Configure 80.55 s, FFmpeg 7.1
+80.30 s (222.3 MiB peak commit), target 136.33 s (904.4 MiB). Two
+prior setup failures (70.66 and 74.94 s) required Git sh.exe, relative
+../src and SHELL=sh.exe for mingw32-make under a spaced project path.
+Staged 1182193748 bytes before disposal. Incremental CE 13.11 s,
+204.4 MiB peak commit, existing XML_StopParser LNK4217. Fourteen checks
+passed in 1.95 s including a new native wave lifecycle case, discovery,
+transaction rollback and credits. Only one new case counted.
+
+Installed Latest 51291c22. Both executable names report the same build
+and SHA-256 f64ef30035064654728ac6fd81f45ba5ac2cbb55124e3334a3b06641b1f1dfb2.
+Ark package verified. Guarded update 101.88 s including queue, 7.17 s
+incremental link. Rendered startup and simulation advanced on MegaWorld
+c0837526/3ebc17a6 (30.91 s) and forest 941c55ae/10ff8461 (30.89 s).
+Bytes after promotion: Latest 3388394285, Previous 2507067452, playtest-data
+1644367318, windows64 470514484 including obj 110880640. Build tree
+7649325161 observed during staging, 7077290882 after verified kit disposal
+under the 32 GiB budget. No separate compiler cache created.
+
 ### ODST scoring watcher, private source patch 0009
 
 On the pinned f901146bd0 scoring code, retaining a dead actor with a recent
