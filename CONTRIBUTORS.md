@@ -1,5 +1,14 @@
 # Contributors
 
+## Skip a single Workshop map only when the exact row is focused
+
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
+[#2966](https://github.com/ChupathingyCE/chupathingyce/pull/2966) [1615a415a3](https://github.com/ChupathingyCE/chupathingyce/commit/1615a415a38fc93f033be9de13b145d72b56aec4),
+[#3620](https://github.com/ChupathingyCE/chupathingyce/pull/3620) [24f1af7722](https://github.com/ChupathingyCE/chupathingyce/commit/24f1af77221117f6c10c29561f717be3d55e0433),
+[#2700](https://github.com/ChupathingyCE/chupathingyce/pull/2700) [200f800238](https://github.com/ChupathingyCE/chupathingyce/commit/200f8002382e679d87f578811c24b063caf03d42),
+[#2758](https://github.com/ChupathingyCE/chupathingyce/pull/2758) [a96048c8d7](https://github.com/ChupathingyCE/chupathingyce/commit/a96048c8d751f3e54614f949578c5ce77716a316).
+Forerunner adapts navigation, history and button dispatch to a mixed installed catalog. PR #2758 supplied the map locator reference.
+
 ## Recover desktop Internet play when the requested UDP port is busy
 
 Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)

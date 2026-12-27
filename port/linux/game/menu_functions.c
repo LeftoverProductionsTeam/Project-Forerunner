@@ -16015,6 +16015,8 @@ static struct
 	boolean campaign;
 	boolean switch_game;
 	char item[32];
+	char only_level[64];
+	long skipped;
 	unsigned long time;
 	/* when the main menu was first seen back (0: not yet) */
 	unsigned long settled;
@@ -16039,6 +16041,9 @@ boolean browser_screen_create_game(void);
 void main_screen_shell_load(void);
 boolean ui_widget_port_history_set(long const *screens, short count, long opened);
 long ui_widget_port_history_top(void);
+boolean ui_widget_port_history_drop_top(long screen);
+boolean ui_widget_port_workshop_selected(boolean campaign, char const *level);
+boolean ui_widget_port_screen_press(short button);
 char const *pc_menus_main_menu_name(void);
 
 /* back from the screen PLAY opened goes where it goes from the menus'
@@ -16134,8 +16139,39 @@ static void workshop_play_unpin(void)
 	if (workshop_play.pinned)
 		platform_log("Workshop: PLAY's item %s no longer leads the map lists", workshop_play.item);
 	workshop_play.pinned = FALSE;
+	workshop_play.only_level[0] = 0;
+	workshop_play.skipped = NONE;
 	workshop_play.screen = NONE;
 	mcc_maps_set_first_item(NULL);
+}
+
+/* Milenko, ChupathingyCE #2966 and #3620. Check the exact item map
+ * because Forerunner's chooser can also include unrelated installed maps. */
+static void workshop_play_choose_only_map(long active)
+{
+	if (!workshop_play.only_level[0] || active == NONE || active == workshop_play.from)
+		return;
+	if (active != workshop_play.screen ||
+		system_milliseconds() - workshop_play.pinned_time > WORKSHOP_PLAY_OPEN_WAIT)
+	{
+		workshop_play.only_level[0] = 0;
+		return;
+	}
+	if (!ui_widget_port_workshop_selected(workshop_play.campaign, workshop_play.only_level))
+		return;
+	workshop_play.only_level[0] = 0;
+	workshop_play.skipped = active;
+	if (!ui_widget_port_screen_press(_gamepad_analog_button_a))
+		workshop_play.skipped = NONE;
+}
+
+static void workshop_play_drop_skipped(long active)
+{
+	if (workshop_play.skipped == NONE || active == NONE || active == workshop_play.skipped)
+		return;
+	if (ui_widget_port_history_drop_top(workshop_play.skipped))
+		platform_log("Workshop: PLAY's item %s: back skips the list of one", workshop_play.item);
+	workshop_play.skipped = NONE;
 }
 
 static boolean workshop_play_hand_over(void)
@@ -16151,6 +16187,7 @@ static boolean workshop_play_hand_over(void)
 		return FALSE;
 	}
 	workshop_play.screen = NONE;
+	workshop_play.skipped = NONE;
 	workshop_play.from = from;
 	workshop_play.pinned_time = system_milliseconds();
 	workshop_play.pinned = TRUE;
@@ -16202,6 +16239,7 @@ boolean pc_menu_workshop_play(char const *item, char const *title)
 {
 	char prefix[48];
 	short index, count = mcc_maps_count(FALSE), campaign = 0, multiplayer = 0;
+	char const *matched = NULL;
 
 	snprintf(prefix, sizeof(prefix), MCC_MAPS_LEVEL_PREFIX "%s\\", item);
 	for (index = 0; index < count; index++)
@@ -16210,6 +16248,7 @@ boolean pc_menu_workshop_play(char const *item, char const *title)
 
 		if (!name || _strnicmp(name, prefix, strlen(prefix)))
 			continue;
+		matched = name;
 		if (mcc_maps_campaign(index))
 			campaign++;
 		else
@@ -16222,6 +16261,9 @@ boolean pc_menu_workshop_play(char const *item, char const *title)
 		return FALSE;
 	workshop_play.switch_game = FALSE;
 	workshop_play.campaign = campaign > 0;
+	workshop_play.only_level[0] = 0;
+	if (campaign + multiplayer == 1 && matched && strlen(matched) < sizeof(workshop_play.only_level))
+		snprintf(workshop_play.only_level, sizeof(workshop_play.only_level), "%s", matched);
 	snprintf(workshop_play.item, sizeof(workshop_play.item), "%s", item);
 	platform_log("Workshop: PLAY item %s: %s (%d campaign, %d multiplayer maps)", item,
 		workshop_play.campaign ? "the level select" : "Create Game", campaign, multiplayer);
@@ -16253,6 +16295,8 @@ void pc_menu_workshop_play_update(void)
 
 		if (workshop_play.screen == NONE && active != NONE && active != workshop_play.from)
 			workshop_play.screen = active;
+		workshop_play_drop_skipped(active);
+		workshop_play_choose_only_map(active);
 		/* (kept through the screens after it, as the difficulty after the
 		level select, and back again; let go at the main menu's own screen
 		or once a game starts) */

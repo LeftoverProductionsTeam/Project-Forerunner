@@ -11469,6 +11469,73 @@ long ui_widget_port_history_top(
 {
 	return widget_globals.widget_stack[0] ? widget_globals.widget_stack[0]->data.previous_widget_tag : NONE;
 }
+
+boolean ui_widget_port_history_drop_top(
+	long screen)
+{
+	struct widget_stack_node **top = &widget_globals.widget_stack[0];
+	struct widget_stack_data data;
+
+	if (screen == NONE || !*top || !(*top)->next || (*top)->data.previous_widget_tag != screen)
+		return FALSE;
+	pop_widget(top, &data);
+	return TRUE;
+}
+
+/* Workshop Play must not accept a stock row while an MCC list loads.
+ * Follow the same focus chain as the A event. */
+boolean ui_widget_port_workshop_selected(boolean campaign, char const *level)
+{
+#if defined(HALO_MAP_LIST) && !defined(HALO_XBOX_CONSOLE)
+	struct widget_instance *list = widget_globals.active_widgets[0];
+
+	for (; list; list = list->focused_child)
+	{
+		char const *selected;
+		if (list->disabled || !list->visible || list->definition_tag_index == NONE)
+			return FALSE;
+		if (campaign)
+		{
+			if (strcmp(tag_get_name(list->definition_tag_index),
+				"ui\\shell\\main_menu\\solo_level_select\\solo_level_select_list"))
+				continue;
+			if (list->parameters.list.number_of_items <= 10 || list->parameters.list.selected_index != 10)
+				return FALSE;
+			selected = ui_widget_port_mcc_campaign_level(0);
+		}
+		else
+		{
+			if (!xbox_map_select_list(list))
+				continue;
+			if (!list->parameters.list.list_items || list->parameters.list.number_of_items <= 0 ||
+				list->parameters.list.selected_index != 0 || list->parameters.list.list_items != ui_map_list_names())
+				return FALSE;
+			selected = ui_map_list_names()[0];
+		}
+		return selected && !_stricmp(selected, level);
+	}
+#endif
+	return FALSE;
+}
+
+boolean ui_widget_port_screen_press(
+	short button)
+{
+	struct widget_instance *widget = widget_globals.active_widgets[0];
+	struct event_record event;
+	boolean deleted = FALSE;
+
+	if (!widget)
+		return FALSE;
+	csmemset(&event, 0, sizeof(event));
+	event.type = _event_type_button;
+	event.controller_index = widget->local_player_index >= 0 ? widget->local_player_index : 0;
+	event.data.button.index = (byte)button;
+	event.data.button.value = 1;
+	widget_instance_process_one_event_recursive(widget, ui_widget_definition_get(widget->definition_tag_index),
+		&event, &deleted);
+	return TRUE;
+}
 #endif
 
 #ifdef HALO_GAME_BROWSER

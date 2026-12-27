@@ -250,3 +250,81 @@ def test_every_screen_play_opens_gets_the_history():
     opens = len(re.findall(r"browser_screen_create_game\(\)|ui_widget_port_open_screen\(", body))
     assert opens == 4
     assert len(re.findall(r"workshop_play_history\(", body)) == opens
+
+
+def test_workshop_single_exact_row_and_back(tmp_path):
+    from test_hud_button_style import run_c
+
+    assert "campaign + multiplayer == 1" in function(MENUS, "pc_menu_workshop_play")
+    pre = PRELUDE.replace("short local_player_index; };", """short local_player_index;
+        boolean visible, disabled;
+        struct widget_instance *focused_child;
+        struct { struct { int number_of_items, selected_index; char **list_items; } list; } parameters;
+    };""")
+    run_c(tmp_path, pre + r"""
+#include <assert.h>
+#define HALO_MAP_LIST 1
+#define _stricmp strcmp
+#define WORKSHOP_PLAY_OPEN_WAIT 5000
+#define _gamepad_analog_button_a 1
+#define platform_log(...) ((void)0)
+static char *maps[] = { "other", "target" };
+static char **ui_map_list_names(void) { return maps; }
+static int xbox_map_select_list(struct widget_instance *w) { return w->definition_tag_index == 2; }
+static const char *ui_widget_port_mcc_campaign_level(int i) { assert(!i); return "target"; }
+static struct { char only_level[64]; long screen, from, skipped, pinned_time; int campaign; }
+    workshop_play = {"target", 5, 4, NONE, 0, 0};
+static int presses, now;
+static int system_milliseconds(void) { return now; }
+static boolean ui_widget_port_screen_press(short button) {
+    assert(button == 1 && !workshop_play.only_level[0]);
+    presses++;
+    return TRUE;
+}
+""" + "\n".join(function(WIDGET, name) for name in (
+        "pop_widget", "ui_widget_port_history_drop_top", "ui_widget_port_workshop_selected"
+    )) + "\n" + function(MENUS, "workshop_play_choose_only_map") + "\n" + function(
+        MENUS, "workshop_play_drop_skipped"
+    ) + r"""
+int main(void) {
+    struct widget_instance root = {1}, row = {2};
+    struct widget_stack_node base = {{4}, NULL}, *top = calloc(1, sizeof(*top));
+    widget_globals.active_widgets[0] = &root;
+    names[1] = "root";
+    names[2] = "ui\\shell\\main_menu\\solo_level_select\\solo_level_select_list";
+    root.visible = row.visible = TRUE;
+    root.focused_child = &row;
+    workshop_play_choose_only_map(5);
+    row.parameters.list.number_of_items = 2;
+    row.parameters.list.list_items = maps;
+    workshop_play_choose_only_map(5);
+    maps[0] = "target";
+    row.disabled = TRUE;
+    workshop_play_choose_only_map(5);
+    assert(!presses);
+    row.disabled = FALSE;
+    workshop_play_choose_only_map(5);
+    workshop_play_choose_only_map(5);
+    assert(presses == 1 && workshop_play.skipped == 5);
+    top->next = &base;
+    top->data.previous_widget_tag = 5;
+    widget_globals.widget_stack[0] = top;
+    workshop_play_drop_skipped(5);
+    assert(widget_globals.widget_stack[0] == top && !ui_widget_port_history_drop_top(6));
+    workshop_play_drop_skipped(6);
+    assert(widget_globals.widget_stack[0] == &base && !ui_widget_port_history_drop_top(4));
+    workshop_play.campaign = TRUE;
+    strcpy(workshop_play.only_level, "target");
+    row.parameters.list.number_of_items = 11;
+    workshop_play_choose_only_map(5);
+    assert(presses == 1);
+    row.parameters.list.selected_index = 10;
+    workshop_play_choose_only_map(5);
+    assert(presses == 2);
+    strcpy(workshop_play.only_level, "target");
+    now = 5001;
+    workshop_play_choose_only_map(5);
+    assert(!workshop_play.only_level[0] && presses == 2);
+    return 0;
+}
+""")
