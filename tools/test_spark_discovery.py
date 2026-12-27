@@ -484,7 +484,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert forms["human"] == r"characters\floodcombat_human\floodcombat_human"
     assert forms["elite"] == r"characters\floodcombat elite\floodcombat elite"
     assert "renamed graph" in forms["formats"] and "infection: requested" in forms["readback"]
-    assert forms["display"] not in indexed("runtime_settings")
+    form_setting = settings[forms["display"]]
+    assert form_setting["default_text"].strip('"') == forms["default"]
+    assert form_setting["choices"] == forms["values"].split("|")
     shield = catalog["shield_look"]
     assert (shield["game"], shield["display"], shield["default"]) == ("halo1", "display.shield_look", "classic")
     assert (shield["enhanced"], shield["arms"]) == ("classic_with_sprinkles", "display.viewmodel_shield")
@@ -555,6 +557,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert "ignores ASCII case" in rules and "rejects ambiguous filenames" in rules
         assert "local:<map>:file:<name>" in rules and "host:<map>:file:<name>" in rules
         assert "gametypes/<name>.toml" in rules and "HALO_SAVE_ROOT" in rules
+        if os.name == "nt":
+            assert catalog["custom_mode"]["opence_file_bases"].split("|") == [
+                "swat", "infection", "gun_game", "hardcore", "hardcore_ctf", "hardcore_oddball", "hardcore_king"]
+            assert "Direct play only" in catalog["custom_mode"]["opence_file_limits"]
         legacy = catalog["custom_mode"]["legacy_gametype_import"]
         assert legacy["source"] == "HALO_SAVE_ROOT/gametypes/<folder>/blam.lst"
         assert legacy["source_read_only"] is True and legacy["max_bytes"] == 8192

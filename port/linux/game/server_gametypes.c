@@ -422,9 +422,13 @@ boolean server_gametype_build(
 	return TRUE;
 }
 
-/* (the web's: server_http.c) a gametype file's text checked as the
-rotation would take it: TRUE, else why and its line */
-int server_gametype_check_text(
+/* The desktop file: path keeps the playlist parser for classic bases.
+Only use the dedicated rule vocabulary for the additional OpenCE bases. */
+static int server_gametype_from_text(
+	struct game_variant *variant,
+	struct game_variant_options *options,
+	char *title,
+	long title_size,
 	char const *text,
 	int length,
 	char *reason,
@@ -432,8 +436,6 @@ int server_gametype_check_text(
 	int *line)
 {
 	struct server_gametype_file file;
-	struct game_variant variant;
-	struct game_variant_options options;
 	boolean team_vehicles_given = FALSE, vehicle_counts_given = FALSE;
 
 	*line = 0;
@@ -443,19 +445,45 @@ int server_gametype_check_text(
 		*line = file.error_line;
 		return FALSE;
 	}
-	if (!server_gametype_base(file.base, &variant, &options))
+	csmemset(variant, 0, sizeof(*variant));
+	csmemset(options, 0, sizeof(*options));
+	if (title ? !game_modes_gametype_by_name(file.base, variant, options) :
+		!server_gametype_base(file.base, variant, options))
 	{
 		snprintf(reason, (size_t)reason_size, "base = \"%s\" is no built-in gametype", file.base);
 		return FALSE;
 	}
-	if (file.engine_table[0] && strcmp(file.engine_table, server_gametype_engine_name(variant.game_engine_index)))
+	if (file.engine_table[0] && strcmp(file.engine_table, server_gametype_engine_name(variant->game_engine_index)))
 	{
 		snprintf(reason, (size_t)reason_size, "[%s] is not its base's game engine (%s)", file.engine_table,
-			server_gametype_engine_name(variant.game_engine_index));
+			server_gametype_engine_name(variant->game_engine_index));
 		return FALSE;
 	}
-	return server_gametype_apply_rules(file.rules, file.rule_count, &variant, &options, &team_vehicles_given,
-		&vehicle_counts_given, reason, reason_size);
+	if (!server_gametype_apply_rules(file.rules, file.rule_count, variant, options, &team_vehicles_given,
+		&vehicle_counts_given, reason, reason_size))
+		return FALSE;
+	if (vehicle_counts_given && !team_vehicles_given)
+		options->vehicle_set[0] = options->vehicle_set[1] = VARIANT_VEHICLE_SET_CUSTOM;
+	if (variant->game_engine_index == game_engine_ctf)
+		variant->universal_variant.teams = TRUE;
+	game_modes_options_sanitize(options);
+	if (title && file.name[0])
+		snprintf(title, (size_t)title_size, "%s", file.name);
+	return TRUE;
+}
+
+int server_gametype_check_text(char const *text, int length, char *reason, long reason_size, int *line)
+{
+	struct game_variant variant;
+	struct game_variant_options options;
+	return server_gametype_from_text(&variant, &options, NULL, 0, text, length, reason, reason_size, line);
+}
+
+boolean server_gametype_opence_text(char const *text, int length, struct game_variant *variant,
+	struct game_variant_options *options, char *title, long title_size, char *reason, long reason_size)
+{
+	int line;
+	return server_gametype_from_text(variant, options, title, title_size, text, length, reason, reason_size, &line);
 }
 
 /* (the web's) the gametype files there are: "files":[{name, base,

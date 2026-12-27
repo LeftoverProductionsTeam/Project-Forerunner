@@ -18,6 +18,9 @@ struct game_variant_options;
 FALSE and why */
 boolean server_gametype_build(char const *gametype, struct server_rule const *rules, long rule_count,
 	struct game_variant *variant, struct game_variant_options *options, char *reason, long reason_size);
+/* Direct PC play of additional OpenCE rule files. Title starts with the file stem. */
+boolean server_gametype_opence_text(char const *text, int length, struct game_variant *variant,
+	struct game_variant_options *options, char *title, long title_size, char *reason, long reason_size);
 /* the entry rejected if its gametype and rules cannot be built (or it is a
 co-op entry: those need nothing more) */
 void server_gametype_check_entry(struct server_entry *entry);

@@ -954,6 +954,10 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "server_rules", "Dedicated /api/gametypes lists valid values. Use [options] force_team_spawns and [slayer] infection_* or gun_game_* with the corresponding base.");
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
 	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Write lowercase stems matching [a-z0-9][a-z0-9_-]{0,30}. Direct file: lookup ignores ASCII case and rejects ambiguous filenames. Use server_rules format. Restart match to apply. Invalid rules exit 2.");
+#if HALO_SERVER_BUILD
+	server_json_string(&json, "opence_file_bases", "swat|infection|gun_game|hardcore|hardcore_ctf|hardcore_oddball|hardcore_king");
+	server_json_string(&json, "opence_file_limits", "Direct play only. No legacy profile conversion. Use Infection with teams and Gun Game without teams. Look for game types: loaded in the host log.");
+#endif
 	server_json_object_begin(&json, "legacy_gametype_import");
 	server_json_string(&json, "source", "HALO_SAVE_ROOT/gametypes/<folder>/blam.lst");
 	server_json_boolean(&json, "source_read_only", TRUE);

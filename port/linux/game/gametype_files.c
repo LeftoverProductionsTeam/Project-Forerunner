@@ -31,6 +31,10 @@ what a file holds.
 #include "../src/gametype_folder.h"
 #include "../src/port_folders.h"
 #include "gametype_files.h"
+#include "../src/server_mode.h"
+#if HALO_SERVER_BUILD
+#include "server_gametypes.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -260,19 +264,24 @@ static enum gametype_save_result file_write(
 }
 
 /* a game type's variant and PC options, its name its own */
+static void gametype_title(struct game_variant *variant, char const *title)
+{
+	long index;
+
+	for (index = 0; index < (long)NUMBEROF(variant->human_readable_game_description) - 1 && title[index]; index++)
+		variant->human_readable_game_description[index] = (wchar_t)(unsigned char)title[index];
+	for (; index < (long)NUMBEROF(variant->human_readable_game_description); index++)
+		variant->human_readable_game_description[index] = 0;
+}
+
 static void gametype_build(
 	struct server_gametype const *gametype,
 	char const *title,
 	struct game_variant *variant,
 	struct game_variant_options *options)
 {
-	long index;
-
 	server_gametype_variant_build(gametype, variant, options);
-	for (index = 0; index < (long)NUMBEROF(variant->human_readable_game_description) - 1 && title[index]; index++)
-		variant->human_readable_game_description[index] = (wchar_t)(unsigned char)title[index];
-	for (; index < (long)NUMBEROF(variant->human_readable_game_description); index++)
-		variant->human_readable_game_description[index] = 0;
+	gametype_title(variant, title);
 }
 
 /* a saved gametype made or written from a game type: its index, else NONE */
@@ -579,6 +588,23 @@ void gametype_files_import(
 
 		if (length < 0 || !server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
 		{
+#if HALO_SERVER_BUILD
+			/* Legacy playlist serialization loses OpenCE-only rules. Keep the
+			 * authored file intact and leave matching saved profiles alone. */
+			if (length >= 0)
+			{
+				struct game_variant variant;
+				struct game_variant_options options;
+				char why[SERVER_CONFIG_ERROR_SIZE];
+				snprintf(title, sizeof(title), "%s", names[index]);
+				if (server_gametype_opence_text(text, length, &variant, &options, title, sizeof(title), why, sizeof(why)))
+				{
+					platform_log("game types: %s.toml available as file:%s (OpenCE rules, direct play only)",
+						names[index], names[index]);
+					continue;
+				}
+			}
+#endif
 			platform_log("game types: %s.toml is not read: %s", names[index], length < 0 ? "too large" : error);
 			continue;
 		}
@@ -635,11 +661,25 @@ boolean gametype_files_read_game(
 	}
 	if (!server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
 	{
+#if HALO_SERVER_BUILD
+		char why[SERVER_CONFIG_ERROR_SIZE];
+		snprintf(title, sizeof(title), "%s", canonical);
+		if (!server_gametype_opence_text(text, length, variant, options, title, sizeof(title), why, sizeof(why)))
+		{
+			platform_log("game types: %s.toml is not read: %s (OpenCE: %s)", canonical, error, why);
+			return FALSE;
+		}
+		gametype_title(variant, title);
+#else
 		platform_log("game types: %s.toml is not read: %s", canonical, error);
 		return FALSE;
+#endif
 	}
-	file_title(&gametype, canonical, title);
-	gametype_build(&gametype, title, variant, options);
+	else
+	{
+		file_title(&gametype, canonical, title);
+		gametype_build(&gametype, title, variant, options);
+	}
 	platform_log("game types: loaded %s.toml as %s (engine %d, score %d)", canonical, title,
 		(int)variant->game_engine_index, (int)variant->universal_variant.score_to_win);
 	return TRUE;
