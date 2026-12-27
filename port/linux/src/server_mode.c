@@ -902,7 +902,8 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "game.revive_seconds", "1 to 30 seconds, default 5. Hold Action near an incapacitated ally.");
 	server_json_string(&json, "game.revive_bleed_seconds", "5 to 180 seconds, default 30.");
 	server_json_string(&json, "display.death_camera", "Local presentation only. xbox (default), body or coop_eyes. After death, coop_eyes follows an eligible on-foot co-op teammate. Seated allies use the existing external view.");
-	server_json_string(&json, "network.coop_allied_weapon_exchange", "Off by default. Enable on each peer for matching prompts. Hold weapon swap near an on-foot ally. Host decides.");
+	server_json_string(&json, "ally_weapon_poses", "Native pose first, then a compatible AI weapon class in the same seat. Requires a usable pose and a non-depleted weapon.");
+	server_json_string(&json, "network.coop_allied_weapon_exchange", "Off by default. Enable on each peer for matching prompts. Face an armed ally on foot and hold Action. Host decides.");
 	server_json_string(&json, "network.coop_vehicles", "none (default), per_player or multiplier. Uses native placements.");
 	server_json_string(&json, "network.coop_pickups", "none (default), per_player or multiplier. Uses native placements.");
 	server_json_string(&json, "display.on_foot_third_person", "Off by default. Local camera toggle defaults to Alt+V.");

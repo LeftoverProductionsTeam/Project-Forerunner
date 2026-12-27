@@ -15,14 +15,15 @@ enum { _network_pickup_weapon };
 struct scenario { short type; };
 struct player_datum { long unit_index, action_object_index; short action_result, local_player_index; };
 struct unit_datum {
-    struct { long parent_object_index, damage_flags; short owner_team_index; real_point3d position, bounding_sphere_center; real bounding_sphere_radius; } object;
+    long definition_index;
+    struct { long parent_object_index, damage_flags, type; short owner_team_index; real_point3d position, bounding_sphere_center; real bounding_sphere_radius; } object;
     struct { long player_index, actor_index, weapon_object_indices[4], weapon_last_used_at_game_time[4];
              short current_weapon_index, desired_weapon_index; real_vector3d aiming_vector; } unit;
 };
 struct weapon_datum {
     long definition_index;
     struct { long parent_object_index, flags; } object;
-    struct { short state, loaded, reserve; } weapon;
+    struct { short state; long flags; struct { short rounds_loaded, rounds_total; } magazines[2]; } weapon;
 };
 struct collision_result { int type; long object_index; };
 
@@ -64,7 +65,47 @@ static boolean unit_approve_weapon_pickup(long unit, long weapon)
     }
     return TRUE;
 }
-static boolean unit_can_use_weapon(long unit, long weapon) { (void)unit; (void)weapon; return compatible; }
+enum { _weapon_ally_swap_given_bit=7, _weapon_type_plasma_pistol=3, _object_type_biped=0,
+       _weapon_doesnt_count_toward_maximum_bit=1 };
+#define SET_FLAG(f,b,x) ((f)=(x)?((f)|FLAG(b)):((f)&~FLAG(b)))
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
+struct block { int count; void *data; };
+#define TAG_BLOCK_GET_ELEMENT(block,i,type) (&((type *)(block)->data)[i])
+struct animation_graph_weapon_type { const char *label; };
+struct animation_graph_weapon_class { const char *label; struct block weapon_types; };
+struct animation_graph_unit_seat { const char *label; struct block weapon_classes; };
+struct animation_graph { struct block unit_seats; };
+static struct animation_graph_weapon_type rifle[]={{"ar"}}, pistol[]={{""},{"hp"}}, plasma[]={{"pr"}};
+static struct animation_graph_weapon_class standing[]={{"rifle",{1,rifle}},{"pistol",{2,pistol}},{"rifle",{1,plasma}}};
+static struct animation_graph_unit_seat seats[]={{"stand",{3,standing}},{"crouch",{2,standing}}};
+static struct animation_graph graph={{2,seats}};
+struct weapon_magazine_definition { short rounds_loaded_maximum; };
+struct weapon_definition { struct { int flags,weapon_type; struct block magazines; } weapon; };
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+static struct weapon_magazine_definition magazine[2]={{12},{6}};
+static struct weapon_definition def={{0,_weapon_type_plasma_pistol,{1,magazine}}};
+static struct { struct { struct { long index; } animation_graph; } object; } biped;
+static int depleted;
+#define weapon_definition_get(i) (&def)
+#define weapon_can_be_fired(i) (!depleted)
+#define weapon_get_label(i) ((i)==LEFT?"pp":"ar")
+#define unit_definition_get(i) (&biped)
+static struct animation_graph *animation_graph_definition_get(long index) { (void)index; return &graph; }
+#define unit_get_current_weapon_index(i) (unit_get(i)->unit.weapon_object_indices[unit_get(i)->unit.current_weapon_index])
+#define unit_get_desired_weapon_index(i) (unit_get(i)->unit.weapon_object_indices[unit_get(i)->unit.desired_weapon_index])
+#define network_game_distributed_client() client
+#define network_coop_active() client
+#define network_objects_client_has(i) ((i)!=NONE)
+#define unit_get_seat_label(i) "stand"
+#define game_engine_allow_pick_up(u,w) compatible
+static boolean unit_set_or_test_seat_and_weapon_label(long id, const char *seat, const char *label, boolean change)
+{
+    (void)seat; (void)change;
+    return id!=ALLY || strcmp(label,"pp");
+}
 static void object_detach(long id) { weapon_get(id)->object.parent_object_index=NONE; }
 static void object_disconnect_from_map(long id) { weapon_get(id)->object.flags &= ~FLAG(_object_connected_to_map_bit); }
 static void object_set_visibility(long id, boolean visible) { (void)id; (void)visible; }
@@ -103,12 +144,42 @@ int main(int argc, char **argv)
         units[i].unit.actor_index=i ? 17 : NONE;
         weapons[i].object.parent_object_index=FIRST+i;
         weapons[i].definition_index=100+i;
-        weapons[i].weapon.loaded=7+i;
-        weapons[i].weapon.reserve=17+i;
+        weapons[i].weapon.magazines[0].rounds_loaded=7+i;
+        weapons[i].weapon.magazines[0].rounds_total=17+i;
     }
     units[0].unit.weapon_object_indices[2]=BACKUP;
     weapons[2].definition_index=102;
     units[1].object.position.x=.9f;
+    if (!strcmp(test,"poses")) {
+        CHECK(!strcmp(unit_exchange_animation_label(&graph,"stand","pr",0),"pr"),"native pose lost");
+        CHECK(!strcmp(unit_exchange_animation_label(&graph,"crouch","pr",0),"ar"),"crouched rifle fallback");
+        CHECK(!strcmp(unit_exchange_animation_label(&graph,"crouch","pp",3),"hp"),"pistol fallback");
+        CHECK(!strcmp(unit_exchange_animation_label(&graph,"missing","pp",3),"pp"),"invented missing seat");
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"pp"),"untraded weapon changed");
+        CHECK(!strcmp(unit_exchange_label(FIRST,LEFT,"stand",TRUE),"pp"),"player got fallback");
+        CHECK(player_handle_weapon_swap(0),"exchange rejected valid fallback");
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"crouch",FALSE),"hp"),"lost pose on crouch");
+        CHECK(!strcmp(unit_exchange_label(FIRST,LEFT,"stand",FALSE),"pp"),"player pose changed");
+        return 0;
+    }
+    if (!strcmp(test,"second-magazine")) {
+        def.weapon.magazines.count=2;
+        weapons[0].weapon.magazines[0].rounds_loaded=weapons[0].weapon.magazines[0].rounds_total=0;
+        CHECK(!unit_weapon_tradeable(LEFT),"both magazines empty");
+        weapons[0].weapon.magazines[1].rounds_total=5;
+        CHECK(player_handle_weapon_swap(0),"ignored secondary ammunition");
+        CHECK(weapons[0].weapon.magazines[1].rounds_total==5,"lost secondary ammunition");
+        return 0;
+    }
+    if (!strcmp(test,"replica")) {
+        client=TRUE;
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"pp"),"unowned client weapon changed");
+        units[1].unit.weapon_object_indices[1]=LEFT;
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"hp"),"missing replica pose");
+        enabled=FALSE;
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"pp"),"disabled replica pose changed");
+        return 0;
+    }
     if (!strcmp(test,"same-type")) weapons[1].definition_index=weapons[0].definition_index;
     CHECK(player_allied_weapon_offer(&player, ALLY)==RIGHT,"valid ally does not offer the exact weapon object");
 
@@ -117,13 +188,17 @@ int main(int argc, char **argv)
         CHECK(units[0].unit.weapon_object_indices[0]==RIGHT && units[1].unit.weapon_object_indices[1]==LEFT,"slot identity was lost");
         CHECK(units[0].unit.weapon_object_indices[2]==BACKUP,"back-up weapon changed");
         CHECK(weapons[0].object.parent_object_index==ALLY && weapons[1].object.parent_object_index==FIRST,"attached ownership disagrees");
-        CHECK(weapons[0].weapon.loaded==7 && weapons[1].weapon.loaded==8 &&
-            weapons[0].weapon.reserve==17 && weapons[1].weapon.reserve==18,"weapon ammo was changed");
+        CHECK(weapons[0].weapon.magazines[0].rounds_loaded==7 && weapons[1].weapon.magazines[0].rounds_loaded==8 &&
+            weapons[0].weapon.magazines[0].rounds_total==17 && weapons[1].weapon.magazines[0].rounds_total==18,"weapon ammo was changed");
         CHECK(ready_count==2 && hud_count==1,"native ready or pickup acknowledgment count was wrong");
         CHECK(!player_handle_weapon_swap(0) && ready_count==2,"stale cached request exchanged again");
         return 0;
     }
     if (!strcmp(test,"disabled")) enabled=FALSE;
+    else if (!strcmp(test,"spent")) depleted=TRUE;
+    else if (!strcmp(test,"empty")) weapons[1].weapon.magazines[0].rounds_loaded=weapons[1].weapon.magazines[0].rounds_total=0;
+    else if (!strcmp(test,"objective")) def.weapon.flags=FLAG(_weapon_doesnt_count_toward_maximum_bit);
+    else if (!strcmp(test,"no-pose")) graph.unit_seats.count=0;
     else if (!strcmp(test,"client")) { client=TRUE; units[1].unit.actor_index=NONE; CHECK(player_allied_weapon_offer(&player, ALLY)==RIGHT,"remote offer requires host-only actor data"); }
     else if (!strcmp(test,"enemy")) friendly=FALSE;
     else if (!strcmp(test,"space")) units[1].object.position.x=1.01f;

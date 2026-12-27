@@ -4,6 +4,16 @@ Most settings are in the game's menus. Everything else is in one file,
 `config.toml`. The game writes it the first time it starts. Every setting is
 in it, commented out at its default, with a line or two about what it does.
 
+## Trading with campaign allies
+
+Turn on **Settings → Gameplay → Ally Weapon Swap** before playing.
+It defaults to off. Enable it on every co-op PC for matching prompts.
+Face a nearby armed ally on foot and hold **Action**. The host approves
+the swap. Both weapons keep their ammunition. Empty weapons, flags and
+incompatible inventories prevent a trade. An ally can use a similar
+weapon pose if the map lacks an exact match. This option applies to
+campaign play and excludes Extraction.
+
 ## Local campaign boarding
 
 In your player profile, open **Gameplay → Vehicle Hijack**. The default is

@@ -17,6 +17,8 @@ enum weapon_datum_flag
 	_weapon_integrated_light_on_bit,
 	_weapon_multiplayer_inventory_bit,
 	_weapon_multiplayer_bit,
+	/* OpenH1/goath1 #1761. Use the ally's pose for an exchanged weapon. */
+	_weapon_ally_swap_given_bit,
 	NUMBER_OF_WEAPON_DATUM_FLAGS,
 };
 

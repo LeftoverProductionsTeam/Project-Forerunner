@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+### Campaign ally weapon exchange
+
+Partially integrated. GoatH1 #1725 and #1761 by g0atbutt informed the
+eligibility checks and AI pose selection (see CONTRIBUTORS.md). Forerunner
+retains its host decision, native inventory objects, same-type trades and
+region checks. No new packet. A replica may substitute a missing pose for
+a host-supplied active or desired NPC weapon when enabled. The inventory
+packet does not identify the original trade. No player pose substitution.
+
+29 focused cases passed across exchange, current weapon and Gameplay
+profile checks. Win64 syntax passed for units and discovery. Native campaign
+animation and co-op playback await the grouped run.
+
 ### Local CE vehicle hijacking
 
 **Adapted, pending gameplay.** [GoatH1 source](https://github.com/OpenH1/goath1/tree/af139068780e66d85a6f53fe79944521b836cf9b/port/linux/game)

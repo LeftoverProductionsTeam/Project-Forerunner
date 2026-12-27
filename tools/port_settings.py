@@ -423,6 +423,8 @@ SCREENS = {
         "spacing": 30,
         "help_font": "ui\\small_ui",
         "rows": [
+            ("ALLY WEAPON SWAP", "network.coop_allied_weapon_exchange", ON_OFF,
+             "Campaign. Face an armed ally and hold Action\nto trade weapons. In co-op, enable on both PCs.\nThe host decides.", "desktop"),
             ("VEHICLE HIJACK", "game.vehicle_hijack", ON_OFF,
              "Local campaign only. Hold Action beside an enemy\nseat to board. On a tank, use Melee to hit the hatch\nor Jump to get off.", "desktop"),
             ("RAGDOLLS", "game.ragdolls", ON_OFF,

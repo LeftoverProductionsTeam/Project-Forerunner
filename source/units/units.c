@@ -687,6 +687,7 @@ symbols in this file:
 #include "items/equipment_definitions.h"
 #include "items/projectiles.h"
 #include "items/weapon_definitions.h"
+#include "items/weapon_datum_flags.h"
 #include "items/weapons.h"
 #include "main/console.h"
 #include "models/model_animation_definitions.h"
@@ -954,8 +955,8 @@ static short unit_animation_update(
 	long unit_index,
 	long animation_graph_index,
 	struct animation_state *animation);
-static char const *unit_get_current_weapon_label(
-	long unit_index);
+int config_boolean(const char *name);
+static char const *unit_get_current_weapon_label(long unit_index, char const *seat_label);
 static void unit_align_facing(
 	long unit_index,
 	real_vector2d const *alignment_vector);
@@ -2501,9 +2502,105 @@ void unit_drop_current_equipment(
 	return;
 }
 
-boolean unit_can_use_weapon(
-	long unit_index,
-	long weapon_index)
+/* Adapted from g0atbutt, OpenH1/goath1 15216e87e4408a5d2226e98b41a61824be73ec64
+ * (#1761, AGPL-3.0-or-later). Resolve the animation only. The actual
+ * weapon label, type, magazines and projectile definition never change. */
+static char const *unit_exchange_class_label(
+	struct animation_graph *graph, char const *seat_label, char const *kind, char const *original)
+{
+	short seat, cls, variant;
+	char const *pistol = NULL, *rifle = NULL;
+	for (seat = 0; seat < graph->unit_seats.count; ++seat)
+	{
+		struct animation_graph_unit_seat *row = TAG_BLOCK_GET_ELEMENT(
+			&graph->unit_seats, seat, struct animation_graph_unit_seat);
+		if (_stricmp(row->label, seat_label))
+			continue;
+		for (cls = 0; cls < row->weapon_classes.count; ++cls)
+		{
+			struct animation_graph_weapon_class *group = TAG_BLOCK_GET_ELEMENT(
+				&row->weapon_classes, cls, struct animation_graph_weapon_class);
+			for (variant = 0; variant < group->weapon_types.count; ++variant)
+			{
+				char const *candidate = TAG_BLOCK_GET_ELEMENT(&group->weapon_types,
+					variant, struct animation_graph_weapon_type)->label;
+				if (!candidate[0] || !_stricmp(candidate, "unarmed"))
+					continue;
+				if (!_stricmp(group->label, kind))
+					return candidate;
+				if (!pistol && !_stricmp(group->label, "pistol"))
+					pistol = candidate;
+				if (!rifle && !_stricmp(group->label, "rifle"))
+					rifle = candidate;
+				break;
+			}
+		}
+	}
+	return rifle ? rifle : (pistol ? pistol : original);
+}
+
+static char const *unit_exchange_animation_label(
+	struct animation_graph *graph, char const *seat_label, char const *label, short type)
+{
+	short seat, cls, variant;
+	char const *kind = NULL;
+	if (!graph || !seat_label || !label || !label[0] || !_stricmp(label, "unarmed"))
+		return label;
+	/* A native match anywhere in this seat outranks all substitutes. Learn
+	 * the authored class from other seats before trying a stock class. */
+	for (seat = 0; seat < graph->unit_seats.count; ++seat)
+	{
+		struct animation_graph_unit_seat *row = TAG_BLOCK_GET_ELEMENT(
+			&graph->unit_seats, seat, struct animation_graph_unit_seat);
+		for (cls = 0; cls < row->weapon_classes.count; ++cls)
+		{
+			struct animation_graph_weapon_class *group = TAG_BLOCK_GET_ELEMENT(
+				&row->weapon_classes, cls, struct animation_graph_weapon_class);
+			for (variant = 0; variant < group->weapon_types.count; ++variant)
+			{
+				char const *candidate = TAG_BLOCK_GET_ELEMENT(&group->weapon_types,
+					variant, struct animation_graph_weapon_type)->label;
+				if (!_stricmp(candidate, label))
+				{
+					if (!_stricmp(row->label, seat_label))
+						return label;
+					if (!kind && group->label[0])
+						kind = group->label;
+				}
+			}
+		}
+	}
+	if (!kind)
+		kind = type == _weapon_type_plasma_pistol ? "pistol" : "rifle";
+	return unit_exchange_class_label(graph, seat_label, kind, label);
+}
+
+static char const *unit_exchange_label(long unit_index, long weapon_index, char const *seat_label, boolean offering)
+{
+	char const *label = weapon_get_label(weapon_index);
+	struct unit_datum *unit = unit_get(unit_index);
+	struct weapon_datum *weapon;
+	long graph;
+	if (weapon_index == NONE || unit->unit.player_index != NONE || unit->object.type != _object_type_biped)
+		return label;
+	weapon = weapon_get(weapon_index);
+	/* The original inventory packet carries object IDs, not local weapon flags.
+	 * A co-op replica may resolve a missing pose only for its host-supplied
+	 * weapon, never for a player or a predicted pickup. */
+	if (!offering && !TEST_FLAG(weapon->weapon.flags, _weapon_ally_swap_given_bit) &&
+		!(network_game_distributed_client() && network_coop_active() &&
+		  (unit_get_current_weapon_index(unit_index) == weapon_index || unit_get_desired_weapon_index(unit_index) == weapon_index) &&
+		  network_objects_client_has(unit_index) && network_objects_client_has(weapon_index) &&
+		  config_boolean("network.coop_allied_weapon_exchange") && !extraction_owns_map()))
+		return label;
+	graph = unit_definition_get(unit->definition_index)->object.animation_graph.index;
+	if (graph == NONE)
+		return label;
+	return unit_exchange_animation_label(animation_graph_definition_get(graph), seat_label,
+		label, weapon_definition_get(weapon->definition_index)->weapon.weapon_type);
+}
+
+static boolean unit_can_use_weapon_for_seat(long unit_index, long weapon_index, boolean offering)
 {
 	boolean can_use_weapon;
 	char const *seat_label;
@@ -2513,7 +2610,7 @@ boolean unit_can_use_weapon(
 	weapon_get(weapon_index);
 
 	seat_label = unit_get_seat_label(unit_index);
-	weapon_label = weapon_get_label(weapon_index);
+	weapon_label = unit_exchange_label(unit_index, weapon_index, seat_label, offering);
 
 	can_use_weapon = unit_set_or_test_seat_and_weapon_label(
 		unit_index,
@@ -2527,6 +2624,11 @@ boolean unit_can_use_weapon(
 	}
 
 	return can_use_weapon;
+}
+
+boolean unit_can_use_weapon(long unit_index, long weapon_index)
+{
+	return unit_can_use_weapon_for_seat(unit_index, weapon_index, FALSE);
 }
 
 boolean unit_overcharged(
@@ -3315,7 +3417,7 @@ boolean unit_enter_seat(
 			unit_ready_desired_weapon(unit_index, TRUE);
 			weapon_index = unit_get_current_weapon_index(unit_index);
 			weapon_label = weapon_index==NONE ?
-				"unarmed" : weapon_get_label(weapon_index);
+				"unarmed" : unit_exchange_label(unit_index, weapon_index, seat->label, FALSE);
 			if (!unit_set_or_test_seat_and_weapon_label(
 				unit_index,
 				seat->label,
@@ -3539,7 +3641,6 @@ void unit_impulse(
 }
 
 /* the platform layer's (port/linux/src/port_config.c) */
-int config_boolean(const char *name);
 unsigned long config_changes(void);
 
 /* port: the animation enhancements (game.enhanced_animations, on unless
@@ -7134,7 +7235,7 @@ static void unit_ping_animation(
 				unit_set_or_test_seat_and_weapon_label(
 					unit_index,
 					seat_label,
-					unit_get_current_weapon_label(unit_index),
+					unit_get_current_weapon_label(unit_index, seat_label),
 					TRUE);
 			}
 
@@ -8153,7 +8254,9 @@ static void unit_ready_desired_weapon(
 			struct animation_graph_unit_seat *unit_seat;
 			struct animation_graph_weapon_class *weapon_class;
 
-			unit_set_or_test_seat_and_weapon_label(unit_index, unit_get_seat_label(unit_index), weapon_get_label(desired_weapon_index), TRUE);
+			char const *seat_label = unit_get_seat_label(unit_index);
+			unit_set_or_test_seat_and_weapon_label(unit_index, seat_label,
+				unit_exchange_label(unit_index, desired_weapon_index, seat_label, FALSE), TRUE);
 
 			animation_graph = animation_graph_definition_get(unit_definition->object.animation_graph.index);
 			unit_seat = TAG_BLOCK_GET_ELEMENT(&animation_graph->unit_seats, unit->unit.animation.seat_index, struct animation_graph_unit_seat);
@@ -10784,8 +10887,7 @@ static short unit_animation_update(
 	return result;
 }
 
-static char const *unit_get_current_weapon_label(
-	long unit_index)
+static char const *unit_get_current_weapon_label(long unit_index, char const *seat_label)
 {
 	long weapon_index = unit_inventory_get_weapon(
 		unit_index,
@@ -10798,7 +10900,7 @@ static char const *unit_get_current_weapon_label(
 	}
 	else
 	{
-		weapon_label = weapon_get_label(weapon_index);
+		weapon_label = unit_exchange_label(unit_index, weapon_index, seat_label, FALSE);
 	}
 
 	return weapon_label;
@@ -10915,7 +11017,7 @@ short unit_update_animation(
 				unit_set_or_test_seat_and_weapon_label(
 					unit_index,
 					base_seat_label_get(desired_base_seat_index),
-					unit_get_current_weapon_label(unit_index),
+					unit_get_current_weapon_label(unit_index, base_seat_label_get(desired_base_seat_index)),
 					TRUE);
 			}
 		}
@@ -12744,6 +12846,7 @@ static void unit_drop_item(
 	if (item->object.type == _object_type_weapon)
 	{
 		weapon_get(item_index)->weapon.control_flags = 0;
+		SET_FLAG(weapon_get(item_index)->weapon.flags, _weapon_ally_swap_given_bit, FALSE);
 	}
 	
 	item->object.translational_velocity = *global_zero_vector3d;
@@ -13184,6 +13287,26 @@ void unit_network_add_weapon(long unit_index, long weapon_index, short slot)
 	unit_store_weapon_in_slot(unit_index, weapon_index, slot);
 }
 
+static boolean unit_weapon_tradeable(long index)
+{
+	struct weapon_datum *weapon = weapon_get(index);
+	struct weapon_definition *definition = weapon_definition_get(weapon->definition_index);
+	if (TEST_FLAG(definition->weapon.flags, _weapon_doesnt_count_toward_maximum_bit) ||
+		weapon_is_flag(index) || !weapon_can_be_fired(index))
+		return FALSE;
+	/* CE's weapon_can_be_fired only checks magazine depletion in versus games. */
+	boolean uses_rounds = FALSE;
+	for (short i = 0; i < definition->weapon.magazines.count && i < NUMBEROF(weapon->weapon.magazines); ++i)
+	{
+		if (TAG_BLOCK_GET_ELEMENT(&definition->weapon.magazines, i, struct weapon_magazine_definition)->rounds_loaded_maximum <= 0)
+			continue;
+		uses_rounds = TRUE;
+		if (weapon->weapon.magazines[i].rounds_loaded > 0 || weapon->weapon.magazines[i].rounds_total > 0)
+			return TRUE;
+	}
+	return !uses_rounds;
+}
+
 boolean unit_can_exchange_held_weapons(long first_index, long second_index)
 {
 	struct unit_datum const *first = unit_try_and_get(first_index);
@@ -13206,7 +13329,7 @@ boolean unit_can_exchange_held_weapons(long first_index, long second_index)
 		first_weapon->object.parent_object_index != first_index ||
 		second_weapon->object.parent_object_index != second_index ||
 		first_weapon->weapon.state != _weapon_state_idle || second_weapon->weapon.state != _weapon_state_idle ||
-		weapon_is_flag(first_weapon_index) || weapon_is_flag(second_weapon_index))
+		!unit_weapon_tradeable(first_weapon_index) || !unit_weapon_tradeable(second_weapon_index))
 		return FALSE;
 	/* Replacing the same type leaves both inventory layouts intact. The
 	 * normal pickup check is needed when either slot changes weapon type. */
@@ -13215,7 +13338,7 @@ boolean unit_can_exchange_held_weapons(long first_index, long second_index)
 		 !unit_approve_weapon_pickup(second_index, first_weapon_index)))
 		return FALSE;
 	return unit_can_use_weapon(first_index, second_weapon_index) &&
-		unit_can_use_weapon(second_index, first_weapon_index);
+		unit_can_use_weapon_for_seat(second_index, first_weapon_index, TRUE);
 }
 
 /* Both ownership and animation checks precede the first mutation. Move the
@@ -13240,6 +13363,8 @@ boolean unit_exchange_held_weapons(long first_index, long second_index)
 	first->unit.current_weapon_index = second->unit.current_weapon_index = NONE;
 	unit_store_weapon_in_slot(first_index, second_weapon, first_slot);
 	unit_store_weapon_in_slot(second_index, first_weapon, second_slot);
+	SET_FLAG(weapon_get(first_weapon)->weapon.flags, _weapon_ally_swap_given_bit, TRUE);
+	SET_FLAG(weapon_get(second_weapon)->weapon.flags, _weapon_ally_swap_given_bit, FALSE);
 	unit_ready_desired_weapon(first_index, FALSE);
 	unit_ready_desired_weapon(second_index, FALSE);
 	return TRUE;

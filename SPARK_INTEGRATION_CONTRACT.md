@@ -1,5 +1,18 @@
 # Spark–Forerunner integration contract status
 
+### Campaign ally weapon exchange
+
+Read `campaign_coop` from the selected runtime's `--spark-authoring`.
+The key `network.coop_allied_weapon_exchange` identifies the profile
+boolean (default false). Check separately for `ally_weapon_poses` to
+detect AI pose substitution. Neither key reports the active profile value.
+Read the saved option under `[network]` on each PC before campaign play.
+
+Use ordinary CE solo scenarios and friendly armed bipeds. The host checks
+range, region, sight, weapon state and inventory compatibility. Supply a
+usable weapon animation in the ally's seat. Exact poses take precedence
+over a compatible class. No Extraction, versus, new sidecar or live write.
+
 ### Local CE campaign vehicle hijacking
 
 Require the selected PC binary to advertise

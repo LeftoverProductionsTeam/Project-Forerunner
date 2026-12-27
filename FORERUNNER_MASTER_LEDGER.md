@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Combine Ally Weapon Swap with the campaign checks below. Verify the saved
+toggle and Spark discovery, trade a plasma pistol and rifle with a Marine,
+check firing, crouching and returned ammo, then compare host and guest
+ownership and poses in the next co-op run. 29 focused checks passed in
+2.24 s (44.8 MiB peak job commit). Serial Win64 syntax passed in 1.41 s.
+No linked build, rendered play or installed acceptance for these changes yet.
+
 In the next local CE campaign run check Gameplay → Vehicle Hijack off
 and on, saved choice and Spark discovery. Check a friendly seat, a moving
 Ghost, Warthog gunner, hovering Banshee, tank melee and jump, blocked
