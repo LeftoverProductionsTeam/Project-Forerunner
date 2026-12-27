@@ -6,9 +6,10 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 769/769 scoped cases passed across revisions.**
-767 distinct focused cases plus two integrated Windows campaign cases.
-The added cases are five new mod asset checks and scaled b30 recovery.
+**Grouped verification counter — 770/770 scoped cases passed across revisions.**
+768 distinct focused cases plus two integrated Windows campaign cases.
+The newest fixture checks Ark loaded difficulty and solo save isolation.
+Ark rendered starts remain separate from these scoped tests.
 Counting expanded checks of existing fixtures only once. Rendered medal
 checks are separate backend evidence, excluded from this count.
 Co-op profile ambiguity is covered in the host lifecycle fixture. Interactive
@@ -194,12 +195,12 @@ next CE co-op session check a30's opening lifepod effects, no pre-cut
 local camera flash, checkpoint replay, join without a body and return
 to local visibility. Verify recovery if the host presentation is late.
 
-Include Ark patch 0008 in the next grouped Win64 companion qualification.
-Keep patch level 7 and both existing pins until the new executable and
-notices are verified together. With the new pins and level 8, check
-Heroic direct MCC solo and split starts, ODST menu difficulty cycling,
-Firefight insertion and spare lives, Restart Solo, and Spark discovery.
-Compare with Nightly and confirm the independent profiles remain intact.
+Ark patch 0008 qualified for direct Heroic MCC starts on 3a20f3cb77.
+ODST solo saved sc100 difficulty 2. Alpha Site used insertion 5 and
+four spare lives. Sierra 117 loaded two distinct local players.
+Native difficulty selection, isolated solo save and Spark discovery passed.
+Interactive ODST menu cycling, Restart Solo via the menu, multiplayer
+combat and progression beyond those starts remain separate checks.
 
 With the next guarded Ark launch, check Select Game → H3 + ODST Bloom
 and Exposure. Save Half and Level, restart, read the profile and Spark

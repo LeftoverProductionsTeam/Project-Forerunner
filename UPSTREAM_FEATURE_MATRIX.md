@@ -9,9 +9,18 @@ See CONTRIBUTORS.md for original commits and [artwork instructions](docs/mod-ass
 Native scanner, packer, Spark discovery and rendered CE overrides passed.
 #4244 preserves the original author's test compiler selection. Its non-Windows
 linking paths remain unverified here. No protocol change is implied.
-Ark audio, bloom, bot and larger-session changes require separate runtime
-qualification. Android widgets and video are outside PC scope. No new credit
-for title music, matchmaking or wire compatibility from this fetch.
+The Windows companion in 3a20f3cb77 now builds this exact upstream tree
+plus patches 0001–0008. Halo 2 bloom, audio routing and per-player tables
+are integrated in Preview. Matchmaking bot updates include server-side
+paths outside the installed client. These changes still need targeted
+render, listening and network acceptance. No increase in verified player
+count or protocol compatibility. Android changes excluded from PC scope.
+
+Local Heroic difficulty passed for Halo 3 Preview split-screen and offline
+ODST campaign and Firefight. Spark discovery lists the child codes and
+distinguishes playable levels from movie entries. The native game reports
+effective difficulty on load. Nightly remains pinned separately. See
+CONTRIBUTORS.md for Milenko and BirchWoodGod's source references.
 
 ### Native sound variation history
 

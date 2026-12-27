@@ -1,5 +1,47 @@
 # Forerunner test evidence
 
+### Windows 3a20f3cb77 and Ark f901146bd0 with patches 0001–0008
+
+Installed SHA-256 identities
+
+- Latest/forerunner.exe and Latest/halo.exe ec63fff1b54ff2c1b9764419e1d2f5d78075fe06a69477e91c8ead46f9440531
+- Ark/forerunner-odst.exe efb5301905ebccd438a5907775fd76b9b410fbdbed814319c7c3246b38f5cd06
+- Ark/odst/THIRD-PARTY-NOTICES.txt 9db19e699ebd95b314aee92f05383f09d79c751e6b3aebede7fa6a6adb6405e7
+
+Select Game → H3 + ODST Difficulty. Choose Preview for Halo 3. Nightly
+is unchanged. Five focused checks and 14 release cases passed, with two
+attribution cases shared. Heroic direct launches used the candidate
+companion and isolated profiles, Vulkan 640×480, RTX 4070 Ti, audio off.
+Measured times cover launch through capture and stop, not frame latency.
+
+| Title | Loaded state | Frames after readback | Seconds | Peak commit MiB |
+| --- | --- | ---: | ---: | ---: |
+| ODST Alpha Site | sc130 difficulty 2 survival 1 coop 0, four lives, insertion 5 start 11 BSP 2 | 3 | 40.58 | 4720.5 |
+| ODST Tayari Plaza | sc100 difficulty 2 survival 0 coop 0, profile solo sc100 2 | 3 | 37.50 | 4302.1 |
+| Halo 3 Sierra 117 | 010_jungle difficulty 2 survival 0 coop 1, two local bodies 2.3 units apart | 2 | 22.48 | 4151.5 |
+
+Last frame hashes in table order
+031a3b966a31d8696e5465f1f20d46dcff1ce47e9ee79d0886853bea9234866e,
+795a85749ce66640883bb7f912922faf0da578f354fb03c29497f218b372fec5,
+c59b22ac8abf46209ee5f7b3b16c72dbefba3d61a66d47171219acfc15b6cd71.
+Desktop VRAM peak delta 880 MiB. Staged gameplay bytes 2561117331.
+No human controller, online, mission completion or audio qualification.
+
+Build from temporary Git index, exact eight patched files verified, reverse
+in descending order recovered the upstream tree. Upstream generated license
+body matched after revision substitution. FFmpeg 7.1 via Git sh, relative
+build/src/configure, mingw32-make limited to four workers. First successful
+link took 136.64 s but the staging check expected halo.exe. Corrected batch
+used upstream windows64/chupathingy.exe. FFmpeg 79.73 s, configure 78.36 s,
+link and compile 136.38 s, peak commit 914.1 MiB. Stage sample 1182379394
+bytes. CE incremental 10.28 s, 203.4 MiB peak commit. Existing Expat
+import warning. Updater 68.11 s, sampled staging 520988279 bytes.
+MegaWorld and restored forest advanced simulation in separate 30.88 s
+checks. Settings, Previous executable, SDL and official Nightly hashes
+unchanged. Disposed temporary output. Post-update bytes for build 7077250673,
+Windows 470474275, objects 110862088, Vulkan cold precache 4713396,
+Latest 3388374655, Previous 2507067452 and playtest-data 1644367318.
+
 ### Windows Latest 1c8c5e4ad9
 
 Both installed executable names matched SHA-256
