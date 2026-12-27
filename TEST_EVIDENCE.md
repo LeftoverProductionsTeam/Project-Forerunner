@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+### ODST scoring watcher, private source patch 0009
+
+On the pinned f901146bd0 scoring code, retaining a dead actor with a recent
+player attacker gave 20 points for one 10-point kill over two ticks. The
+patched watcher awarded 10. Both native controls passed in 0.48 s using
+simulated actor and attacker records. Covered first-observation death,
+handle reuse, actor removal before resolution, allied and invalid attackers,
+credit expiry, tick wrap and 600 simultaneous watches. Credits check passed.
+
+All nine patches applied in a temporary index and reversed to the upstream
+tree. Patched h3_survival.c SHA-256
+2470549dd1fd815cb889e8a3a6c70231dd8132f6212f2ab74ae81cbe987c42b4.
+Win64 Clang compiled its non-stub object (89126 bytes) against upstream
+headers with h2_port.h, Windows POSIX includes and the local generated
+MSVC tags. 0.95 s, 25 MiB peak commit, 21678185 staged bytes, disposed.
+No companion link or gameplay claim. A retained dead actor is a conditional
+reproduction, not a finding that this caused either arena's lack of a kill.
+
 ### Offline ODST progression on the installed companion
 
 Guarded disposable copies of efb53019, MCC, Easy, seven spare lives,

@@ -572,3 +572,92 @@ int main(void) {
 """)
     subprocess.run([compiler, "-std=c99", str(source), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+@pytest.mark.parametrize("original", [True, False], ids=["upstream-control", "patched"])
+def test_odst_firefight_credit_lifecycle(compiler, tmp_path, original):
+    """Compile both sides of the same pinned watcher diff, even outside a Git checkout."""
+    patch = (PATCHES / "0009-odst-kill-credit.patch").read_text(encoding="utf-8")
+    side = (" ", "-" if original else "+")
+    text = "".join(line[1:] for line in patch.splitlines(True) if line.startswith(side))
+    code = text[text.index("enum { H3V_", text.index("long h3_characters_kill_points")):text.index("/* ---------- the events:")]
+    src, exe = tmp_path / "credit.c", tmp_path / "credit.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <limits.h>
+#include <string.h>
+#include <stdio.h>
+enum { NONE=-1, MAXIMUM_OBJECTS_PER_MAP=8192, MAXIMUM_ATTACKERS_PER_UNIT=2, _object_dead_bit=0 };
+#define TEST_FLAG(v,i) ((v)&(1<<(i)))
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(x) ((x)&65535)
+#define platform_log(...) ((void)0)
+#define log_on() 0
+struct unit_attacker { unsigned long game_time_stamp; long player_index; };
+struct object_data { int damage_flags,owner_team_index; };
+struct object_datum { struct object_data object; };
+struct unit_datum { struct object_data object; struct { struct unit_attacker attackers[2]; } unit; };
+static struct unit_datum units[8192];
+static struct actor_datum { struct { long unit_index,variant_definition_index,team_index; } meta; } actors[8200];
+struct data_iterator { long i; };
+static int count, actor_data=1;
+static unsigned long tick=100;
+static long h3v_watched_count;
+static struct { long unit_index; } test_player={0};
+static struct { int on,over,score; float multiplier; } h3v={1,0,0,1};
+#define local_player_get_player_index(i) 1
+#define player_get(i) (&test_player)
+#define player_try_and_get(i) ((i)==1)
+#define object_try_and_get(i) ((i)==NONE ? NULL : (struct object_datum*)&units[(i)&65535])
+#define object_get(i) object_try_and_get(i)
+#define game_team_is_enemy(a,b) ((a)!=(b))
+#define data_iterator_new(it,d) ((it)->i=0)
+#define data_iterator_next(it) ((it)->i<count ? &actors[(it)->i++] : NULL)
+#define tag_get_name(i) "enemy"
+#define h3_characters_kill_points(t) 10
+#define h3_survival_award(p) (h3v.score+=(p))
+#define game_time_get() tick
+""" + code + r"""
+static void target(int i,long handle,int dead,unsigned long when){
+    actors[i].meta.unit_index=handle;
+    actors[i].meta.team_index=1;
+    struct unit_datum *u=&units[handle&65535];
+    u->object.damage_flags=dead;
+    u->unit.attackers[0]=(struct unit_attacker){when,1};
+}
+int main(void){
+#ifndef CONTROL
+    kills_reset();
+#endif
+    count=1;target(0,1,0,99);h3_survival_kills_update();
+    units[1].object.damage_flags=1;
+    h3_survival_kills_update();assert(h3v.score==10);
+    h3_survival_kills_update();
+#ifdef CONTROL
+    assert(h3v.score==20); /* Pinned watcher admits the same corpse twice. */
+#else
+    assert(h3v.score==10);
+    target(0,65537,1,100);h3_survival_kills_update();assert(h3v.score==20);
+    target(0,65537,0,100);h3_survival_kills_update();
+    target(0,131073,0,100);h3_survival_kills_update();assert(h3v_watched_count==1);
+    count=0;units[1].object.damage_flags=1;
+    h3_survival_kills_update();assert(h3v.score==30 && !h3v_watched_count);
+    count=5;
+    target(0,2,1,10);target(1,3,1,9);target(2,4,1,101);
+    target(3,5,1,99);actors[3].meta.team_index=0;
+    target(4,6,1,99);units[6].unit.attackers[0].player_index=2;
+    h3_survival_kills_update();assert(h3v.score==40);
+    tick=3;count=1;target(0,7,1,ULONG_MAX-3);
+    h3_survival_kills_update();assert(h3v.score==50);
+    kills_reset();count=600;
+    for(int i=0;i<count;i++)target(i,i+1,0,3);
+    h3_survival_kills_update();assert(h3v_watched_count==600);
+    for(int i=0;i<count;i++)units[i+1].object.damage_flags=1;
+    h3_survival_kills_update();h3_survival_kills_update();
+    assert(!h3v_watched_count && h3v.score==6050);
+#endif
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", *(["-DCONTROL"] if original else []),
+                    str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

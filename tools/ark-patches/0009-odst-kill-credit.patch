@@ -1,0 +1,202 @@
+Subject: Resolve ODST Firefight kill credit once per actor life
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from Milenko's ODST Firefight scoring, 4823193ed6477d0d193d5c1f9ccac6487da33496
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+Forerunner adds generation-aware lookup and wrap-safe credit age.
+
+diff --git a/port/linux/game/halo2/h3_survival.c b/port/linux/game/halo2/h3_survival.c
+--- a/port/linux/game/halo2/h3_survival.c
++++ b/port/linux/game/halo2/h3_survival.c
+@@ -44,20 +44,21 @@
+ 	H3_SURVIVAL_STAND_IN_WAVES_PER_ROUND = 5,
+ 	H3_SURVIVAL_STAND_IN_ROUNDS_PER_SET = 3,
+ 	H3_SURVIVAL_STAND_IN_BONUS_SECONDS = 60,
+ };
+ 
+ /* (the game over's line up this long before the main menu: the scripts' survival_end_game's 30 + 30 + 60 ticks) */
+ enum { H3V_OVER_TICKS = 4 * 30 };
+ 
+ static struct h3_survival_state h3v;
+ static long h3v_starting_lives, h3v_maximum_lives;
++static void kills_reset(void);
+ static long h3v_watched_count, h3v_event;   /* (the kills' and the events', below) */
+ 
+ static boolean log_on(void)
+ {
+ 	static int on = -1;
+ 
+ 	if (on < 0)
+ 		on = getenv("HALO_H3_SURVIVAL_LOG") && atoi(getenv("HALO_H3_SURVIVAL_LOG"));
+ 	return on != 0;
+ }
+@@ -103,21 +104,21 @@
+ 		platform_log("h3 survival: the level's first Firefight start is of insertion point %ld: its starts are the players'", insertion);
+ }
+ 
+ void h3_survival_begin(void)
+ {
+ 	char const *lives = getenv("HALO_H3_SURVIVAL_LIVES");
+ 
+ 	memset(&h3v, 0, sizeof(h3v));
+ 	h3v.bonus_timer_since = NONE;
+ 	h3v_event = NONE;
+-	h3v_watched_count = 0;
++	kills_reset();
+ 	if (!h3_survival_asked())
+ 		return;
+ 	h3v_starting_lives = lives && lives[0] ? atoi(lives) : H3_SURVIVAL_STAND_IN_LIVES;
+ 	h3v_maximum_lives = h3v_starting_lives > H3_SURVIVAL_STAND_IN_MAXIMUM_LIVES ? h3v_starting_lives : H3_SURVIVAL_STAND_IN_MAXIMUM_LIVES;
+ 	h3v.on = TRUE;
+ 	h3v.pregame = TRUE;
+ 	h3v.set = h3v.round = h3v.wave = NONE;
+ 	h3v.waves_per_round = H3_SURVIVAL_STAND_IN_WAVES_PER_ROUND;
+ 	h3v.rounds_per_set = H3_SURVIVAL_STAND_IN_ROUNDS_PER_SET;
+ 	h3v.lives = h3v_starting_lives;
+@@ -204,97 +205,115 @@
+ #include "game/players.h"
+ #include "game/game_allegiance.h"
+ #include "objects/objects.h"
+ #include "units/units.h"
+ #include "ai/actors.h"
+ #include "memory/data.h"
+ #include "tag_files/tag_groups.h"
+ 
+ long h3_characters_kill_points(char const *variant_tag_name);
+ 
+-enum { H3V_WATCHED = 512, H3V_CREDIT_TICKS = 90 };
+-
+-static struct { long unit; short points; } h3v_watched[H3V_WATCHED];
++enum { H3V_CREDIT_TICKS = 90 };
++
++/* A dead unit may outlast its final actor update. Track the full salted
++   handle in its object slot so a lingering corpse cannot score again.
++   Only current watches enter the compact list. A removed actor's unit
++   still gets checked for death even after leaving actor_data. */
++static struct { long unit; short points; } h3v_watched[MAXIMUM_OBJECTS_PER_MAP];
++static unsigned short h3v_active[MAXIMUM_OBJECTS_PER_MAP];
++
++static void kills_reset(void)
++{
++	memset(h3v_watched, 0xff, sizeof(h3v_watched));
++	h3v_watched_count = 0;
++}
+ 
+ static void kills_watch(void)
+ {
+ 	struct data_iterator iterator;
+ 	struct actor_datum *actor;
+ 	long player = local_player_get_player_index(0), player_unit;
+ 	short player_team;
+ 
+ 	if (!actor_data || player == NONE || (player_unit = player_get(player)->unit_index) == NONE || !object_try_and_get(player_unit))
+ 		return;
+ 	player_team = object_get(player_unit)->object.owner_team_index;
+ 	data_iterator_new(&iterator, actor_data);
+-	while ((actor = (struct actor_datum *)data_iterator_next(&iterator)) != NULL && h3v_watched_count < H3V_WATCHED)
+-	{
+-		long unit = actor->meta.unit_index, k, points;
+-
+-		if (unit == NONE || !object_try_and_get(unit) || !game_team_is_enemy(player_team, actor->meta.team_index))
++	while ((actor = (struct actor_datum *)data_iterator_next(&iterator)) != NULL)
++	{
++		long unit = actor->meta.unit_index, slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(unit), points;
++		struct object_datum *object;
++
++		if (slot >= MAXIMUM_OBJECTS_PER_MAP || !(object = object_try_and_get(unit)) ||
++			!game_team_is_enemy(player_team, actor->meta.team_index))
+ 			continue;
+-		for (k = 0; k < h3v_watched_count && h3v_watched[k].unit != unit; k++)
+-			;
+-		if (k < h3v_watched_count || actor->meta.variant_definition_index == NONE)
++		if (h3v_watched[slot].unit == unit &&
++			(h3v_watched[slot].points > 0 || TEST_FLAG(object->object.damage_flags, _object_dead_bit)))
++			continue;
++		if (actor->meta.variant_definition_index == NONE)
+ 			continue;
+ 		points = h3_characters_kill_points(tag_get_name(actor->meta.variant_definition_index));
+ 		if (points <= 0)
+ 			continue;
+-		h3v_watched[h3v_watched_count].unit = unit;
+-		h3v_watched[h3v_watched_count].points = (short)points;
+-		h3v_watched_count++;
++		/* A new generation may replace a deleted unit before the next
++		   update. Reuse the existing active slot in that case. */
++		if (h3v_watched[slot].points <= 0)
++			h3v_active[h3v_watched_count++] = (unsigned short)slot;
++		h3v_watched[slot].unit = unit;
++		h3v_watched[slot].points = (short)points;
+ 	}
+ }
+ 
+ void h3_survival_kills_update(void)
+ {
+ 	long k;
+ 
+-	if (!h3v.on)
+-	{
+-		h3v_watched_count = 0;
++	if (!h3v.on || h3v.over)
++	{
++		if (h3v_watched_count)
++			kills_reset();
+ 		return;
+ 	}
+ 	kills_watch();
+ 	for (k = 0; k < h3v_watched_count; k++)
+ 	{
+-		struct unit_datum *unit = (struct unit_datum *)object_try_and_get(h3v_watched[k].unit);
++		long slot = h3v_active[k];
++		struct unit_datum *unit = (struct unit_datum *)object_try_and_get(h3v_watched[slot].unit);
+ 		long credited = NONE, a;
+-		unsigned long latest = 0;
++		unsigned long youngest = H3V_CREDIT_TICKS;
+ 
+ 		if (unit && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+ 			continue;
+ 		if (unit)
+ 		{
++			unsigned long now = (unsigned long)game_time_get();
+ 			for (a = 0; a < MAXIMUM_ATTACKERS_PER_UNIT; a++)
+ 			{
+ 				struct unit_attacker const *attacker = &unit->unit.attackers[a];
+-
+-				if (attacker->player_index != NONE && player_try_and_get(attacker->player_index) &&
+-					attacker->game_time_stamp + H3V_CREDIT_TICKS >= (unsigned long)game_time_get() && attacker->game_time_stamp >= latest)
++				unsigned long age = now - attacker->game_time_stamp;
++
++				if (age <= youngest && attacker->player_index != NONE && player_try_and_get(attacker->player_index))
+ 				{
+-					latest = attacker->game_time_stamp;
++					youngest = age;
+ 					credited = attacker->player_index;
+ 				}
+ 			}
+ 		}
+ 		if (credited != NONE)
+ 		{
+-			long before = h3v.score;
+-
+-			h3_survival_award(h3v_watched[k].points);
++			h3_survival_award(h3v_watched[slot].points);
+ 			if (log_on())
+ 				platform_log("h3 survival: a kill: %s, %d points (x%.1f): score %ld", tag_get_name(unit->definition_index),
+-					(int)h3v_watched[k].points, h3v.multiplier, h3v.score);
+-			(void)before;
++					(int)h3v_watched[slot].points, h3v.multiplier, h3v.score);
+ 		}
+-		h3v_watched[k--] = h3v_watched[--h3v_watched_count];
++		h3v_watched[slot].points = 0;
++		h3v_active[k--] = h3v_active[--h3v_watched_count];
+ 	}
+ }
+ 
+ /* ---------- the events: the scripts' announcements (survival_mode_event_new), their words on the HUD's Firefight line
+ 
+ The names are the map's string ids; their words the map's English (h3_hud.c reads them). Shown four seconds. Not yet: the
+ announcer's lines and sounds the event lists give them */
+ 
+ static char const *const h3v_event_names[] =
+ {

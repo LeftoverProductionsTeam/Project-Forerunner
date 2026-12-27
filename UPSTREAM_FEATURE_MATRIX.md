@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### ODST kill credit
+
+Patch 0009 adapts Milenko's Firefight scoring (#3728, see CONTRIBUTORS).
+The original watcher can credit an actor again when the dead unit remains
+in the actor list. The Win64 object and paired native controls passed.
+Installed companion level 8 does not include this fix. The cleanup threshold,
+arena navigation, game variant reader and authored score values are unchanged.
+
 ### CE listing isolation
 
 ChupathingyCE #4108 (Milenko, revisions in CONTRIBUTORS.md) adapted for
