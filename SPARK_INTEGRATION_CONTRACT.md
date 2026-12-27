@@ -1,5 +1,24 @@
 # Spark–Forerunner integration contract status
 
+## CE audio imports, runtime 2f61039a3a
+
+On Windows CE609 maps and CE mod sounds, use the existing audio.resampler
+string in config.toml or HALO_AUDIO_RESAMPLER for private Play. Values are
+xbox (default), linear and sinc. With sinc, rate conversion on load uses
+a band-limited filter. A Vorbis stream must be mono or stereo matching its
+tag, decode within 16777216 frames and stay within that limit after
+conversion. Input rates must be positive and at most 192000 Hz. Target
+mono 22050 Hz or stereo 22050/44100 Hz follows the runtime tag format.
+The map audio cache budget still applies. Xbox and linear retain prior
+2:1 and 1:2 rate repair. Use matching rates for cross-setting compatibility.
+
+Client presentation only. No script event, host rule, map serialization
+change or engine rebuild. Reload the map after changing this option.
+No live rewriting of cached samples. Read the first source and playback
+rates and the total permutations resampled from Custom Edition maps
+entries in debug.txt. Unsupported data logs a playback refusal. The Ark
+session preference translation below is unchanged.
+
 ### CE Win64 bf1964ceba — Internet session diagnostics
 
 Applies to native CE Internet joins independent of cache family. The

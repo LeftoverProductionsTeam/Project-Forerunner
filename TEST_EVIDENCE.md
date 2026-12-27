@@ -1,5 +1,53 @@
 # Forerunner test evidence
 
+## Installed Windows CE 2f61039a3a
+
+Both executable names match the private SHA-256 below. Both returned
+2f61039a in discovery. Ark 0b53ca82180a and existing ODST package passed
+verification. MegaWorld c0837526 / 3ebc17a6 and original forest 941c55ae /
+10ff8461 passed rendered load and simulation advancement, exit 0, 30.89 s
+each. These are startup checks only. Peak process tree commit 2346.3 and
+1983.8 MiB respectively. Desktop VRAM peak delta 137 MiB. Guarded update
+210.17 s including lease wait, 0.30 s incremental check.
+
+Logical sizes in bytes, excluding linked directories. Latest 3388418752,
+Previous 2507067452, playtest-data 1644367318, build/windows64 470583643,
+including 110910373 in obj. Scratch before and after 7077360041 of
+34359738368, highest observed during staging 7546916512. No new compiler
+cache. No private Ark promotion.
+
+## CE Sinc import — 2f61039a3a
+
+Private Windows SHA-256 34a7c14bd8dc5a62c77f53dbc3e6582f6a9fb60f5475fdacd96e3e9cd42d6b83.
+Build 11.77 s, peak commit 977.4 MiB, LNK4217 XML_StopParser warning.
+Two Windows syntax checks and four compiled fixtures passed. A 44100 Hz
+input containing 16537.5 Hz and 2205 Hz tones yielded the wanted lower
+tone within four sample units outside edge transients at 22050 Hz.
+
+A disposable copy of CE h2-lockout_final.map with a synthetic mono 48 kHz
+Vorbis test signal at offset 5044584 loaded in local Slayer with Sinc.
+Cache SHA-256 678c81df68b2dc9360e59f148e01342ffbe46c573931a0ba0bccf7045877fd37.
+2984 tags, 607 model parts, 246 decoded permutations, one conversion to
+22050 Hz. Tick 240 alive, five window frames, last SHA-256
+8dca2fad2adf75986a9d120245db3a16600c1dd462e1dd7523d1821fa1c51624.
+15.89 s owned tree, 2043.3 MiB peak commit, 140 MiB desktop VRAM delta,
+1368004830 staged bytes before disposal. This validates import and play,
+not audibility of that specific Elite bark. The original map was not edited.
+
+## CE A10 dedicated guest audio, private 6292f20f8d
+
+Follow-up to the headless tick 990 case below. Same executable 9942d469e7db,
+one dedicated loopback server and one hidden rendered 640×480 guest. The
+guest reached tick 1290. Its 48 kHz native mixer log recorded x10_music01
+once and keyes01 once during the 35-second capture. Script impulses keyes01
+and cor01 reached the guest at ticks 1041 and 1141. Six window frames,
+last SHA-256 88b18f22a1f1662a2bf67feb67959824a7ce6c2b7ac8ba5ad21fd6f156d48999.
+Guest 52.56 s and server 58.94 s, peak commit 2045.8 and 1620.8 MiB,
+desktop VRAM delta 156 MiB. Staged footprint before disposal 2316382982
+bytes. No recordings retained. This checks mixer events on the guest
+using dummy audio output. No claim for human listening, the end of the
+long cue, speech animation, seeking or internet play.
+
 ## CE dedicated campaign sound, private 6292f20f8d
 
 Windows x64 SHA-256 9942d469e7db6ecb9a02609a571a8193518f0d40ce4c6226f945fe69a47ff996.

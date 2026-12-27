@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+## CE audio import — 2f61039a3a, partial GoatH1 #1156
+
+Kaiser-windowed sinc integrated for CE Vorbis and mod rate conversion,
+opt-in under Audio Setup → Sound Processing → Resampler. Tested with
+synthetic signals and a private CE609 game. Preserves the Xbox default.
+The GoatH1 native-rate mixer stream switches and long split permutations
+are separate gaps. See CONTRIBUTORS.md for the exact source.
+
+CE dedicated campaign follow-up on 6292f20f8d captured the first music
+and dialogue events on a rendered guest. End-of-cue and replay remain open.
+
 ## Halo CE campaign sound — private 6292f20f8d
 
 ChupathingyCE #3124 dedicated mixer detection integrated alongside existing

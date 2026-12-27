@@ -5,7 +5,13 @@ Actors used them, but the initial wave stalled with four survivors. No
 promotion. See TEST_EVIDENCE.md for the remaining floor and player-route
 failures. The focused count below excludes unsuccessful gameplay gates.
 
-Latest CE bf1964ceba restores rejoin identity, carries current invite
+Latest CE 2f61039a3a includes the Delta Guide, campaign audio and CE Sinc
+import group. Installed discovery on both names, Ark package validation,
+MegaWorld and restored forest load and simulation checks passed.
+The paired A10 case used the preceding audio binary and tested mixer
+events only. See TEST_EVIDENCE.md for release and storage measurements.
+
+Earlier CE bf1964ceba restores rejoin identity, carries current invite
 visibility on probe reuse and notifies hosts about timed-out connections.
 Installed discovery and both flagship startup checks passed. Live Internet
 acceptance and the ODST navigation failure below remain open.
@@ -44,8 +50,12 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 807/807 scoped cases passed across revisions.**
-804 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 811/811 scoped cases passed across revisions.**
+808 distinct focused cases plus three integrated Windows campaign cases.
+Four CE audio import cases cover the classic path, filter response,
+rate and size validation, and channel conversion. The A10 rendered
+guest captured opening mixer events at the later checkpoint. Full
+cutscene expiry, seeking and mouth animation remain separate gates.
 Four new CE sound checks cover dedicated playback expiry, its negative
 control, delayed stop under full queues and a dead scripted speaker.
 A10 dedicated tick 990 did not establish audible playback.
