@@ -1514,7 +1514,7 @@ static boolean vehicle_hijack_holds(
 		struct player_datum *player = jacker->unit.player_index == NONE ? NULL :
 			player_try_and_get(jacker->unit.player_index);
 
-		if (!player || player->unit_index != sequence->jacker_unit_index)
+		if (!player || player->quit_out_of_game || player->unit_index != sequence->jacker_unit_index)
 			*reason = "the player disconnected";
 	}
 	if (!*reason && sequence->authority && !sequence->boarding && !vehicle_hijack_rider_seated(sequence))
@@ -1716,7 +1716,7 @@ boolean vehicle_hijack_held(
 	long rider_index;
 
 	vehicle_hijack_ready();
-	if (vehicle_index == NONE || seat_index == NONE ||
+	if (player->quit_out_of_game || vehicle_index == NONE || seat_index == NONE ||
 		vehicle_hijack_seat_offered(player_index, vehicle_index) != seat_index)
 	{
 		return FALSE;
@@ -1882,8 +1882,12 @@ void vehicle_hijack_tick(
 	{
 		long player_index = vehicle_hijack_globals.awaiting_release[index];
 
-		if (player_index != NONE && !player_try_and_get(player_index))
-			vehicle_hijack_globals.awaiting_release[index] = NONE;
+		if (player_index != NONE)
+		{
+			struct player_datum *player = player_try_and_get(player_index);
+			if (!player || player->quit_out_of_game)
+				vehicle_hijack_globals.awaiting_release[index] = NONE;
+		}
 	}
 	/* Stop scanning on quiet ticks. Keep filtering through Action release. */
 	for (index = 0; index < MAXIMUM_VEHICLE_HIJACKS; index++)

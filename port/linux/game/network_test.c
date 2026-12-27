@@ -784,6 +784,20 @@ static void network_test_log_players(
 	int length = 0;
 
 	line[0] = 0;
+#ifdef NETWORK_TEST_DIRECT
+	/* Observe the effective rule even on a non-advertising late peer.
+	 * Keep this separate from staging, which requires two opted-in peers. */
+	if (network_test.vehicle_time < 0.0f && network_coop_active())
+	{
+		long roster = 0;
+		data_iterator_new(&iterator, player_data);
+		while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+			if (!player->quit_out_of_game)
+				roster++;
+		platform_log("network test: FHJ1 room %ld players %ld enabled %d",
+			game_time_get(), roster, (int)vehicle_hijack_enabled());
+	}
+#endif
 	/* (each player's name, once a game: for tests that name a player, such
 	as the host's ban command) */
 	{
@@ -1621,6 +1635,8 @@ static void network_test_hostile_driver(long elapsed)
 	data_iterator_new(&it, player_data);
 	while ((p = (struct player_datum *)data_iterator_next(&it)) != NULL)
 	{
+		if (p->quit_out_of_game)
+			continue;
 		/* Player order can reverse between sessions. Identify the same
 		 * remote guest on the host and local guest on the client. */
 		if ((p->local_player_index == NONE) == host)

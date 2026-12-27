@@ -1,5 +1,12 @@
 # Forerunner test evidence
 
+### CE boarding across a changing roster, private Win64
+
+- On 2cd6e55db8 plus the accompanying changes, SHA-256 97d1186c87764b20a69e599d7ed91631d2c99129868ebb6285f8300356dac52c. Incremental build 2.39 s with admission, 177.6 MiB peak owned commit. No installation.
+- Same B30 takeover, guest slot 0 in e2810012 seat 0. Third local process opted out of FHJ1 and joined after tick 1500. All three saw that driver with boarding disabled at 1890. The third process was stopped via its QA job. Both survivors saw the driver and boarding restored at 2010. Same third profile and address rejoined, all three saw the same driver with boarding disabled at 2370. Each phase required three matching samples per participant. Vulkan guest frame 2ac33892ce8c1aa5b450d6621a8e2842f55a57c9f69b869e065c91c8899922a8 passed automated completeness.
+- Guarded run_boarding_late_join exercised directly. For the saved Windows runner select FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_HIJACK=late and FORERUNNER_TEST_EXECUTABLE. 93.25 s, host/rendered guest/late/rejoining process commit peaks 1628.9/2684.1/1627.2/1627.6 MiB. Minimum available RAM 12929 MiB, commit 16116 MiB, desktop VRAM delta 453 MiB. 3632703482 staged bytes before disposal, not a high-water measurement.
+- Earlier diagnostics counted retained quit records as live. The corrected fixture excludes them. Focused C test separately verified a retained quit record cannot keep or start a vault or retain the Action latch. Mid-vault disconnect is synthetic. Same binary on one computer, no historical binary, WAN or independent-machine claim.
+
 ### Private Win64 CE boarding follow-up on 8d9cd30be6 plus the accompanying changes
 
 - Candidate b07bd01fdab33c3f3d23c4c2caefd7074c8fc1f4d748606187d30177e067d98f. Incremental build 7.47 s including admission, 203.3 MiB owned peak commit. No promotion.

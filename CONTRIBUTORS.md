@@ -9,6 +9,7 @@ matching server and do not establish live service or player count support.
 
 | Change | Original contributor and source |
 | --- | --- |
+| Two-address loopback discovery for the private CE boarding late-join check, adapted from tools/crossplay_test.py. The staged boarding and recovery assertions are Forerunner work. | Milenko [5243ce922c](https://github.com/ChupathingyCE/chupathingyce/commit/5243ce922c13461ef1c7bf1bc6c0d70746733747) |
 | Bot updates in matches filled by the matchmaking lobby | Milenko [be8eeaedc0](https://github.com/ChupathingyCE/chupathingyce/commit/be8eeaedc0ab455861fb492d565f8db7d57b793f), [3ce15eda3a](https://github.com/ChupathingyCE/chupathingyce/commit/3ce15eda3ab5f37d7430bf82349d2154db8a44bb) [#4243](https://github.com/ChupathingyCE/chupathingyce/pull/4243) |
 | Per-player sword, dual trigger, AI and spree state above slot 16 | Milenko [5aa7ed8af6](https://github.com/ChupathingyCE/chupathingyce/commit/5aa7ed8af687b349104a81e61c6619babd986542) [#4251](https://github.com/ChupathingyCE/chupathingyce/pull/4251) |
 | Halo 2 bloom threshold after downsampling on bgfx and OpenGL | Milenko [39cee64b8c](https://github.com/ChupathingyCE/chupathingyce/commit/39cee64b8ca6ae32ed2f4e87a4577678c6bc72c6) [#4248](https://github.com/ChupathingyCE/chupathingyce/pull/4248) |

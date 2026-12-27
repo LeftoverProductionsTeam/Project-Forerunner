@@ -255,7 +255,10 @@ snapshots carry the result. Disconnect and room downgrade cancel the
 sequence. A private two-process B30 run verified guest Warthog takeover
 and converged driver ownership. The follow-up also verified guest vault
 start without cancellation and clear host ejection on B30. Animation
-quality has not been reviewed visually. Forerunner's private test adapter offers FHJ1
+quality has not been reviewed visually. A third local process without
+the FHJ1 offer joined, disconnected and returned while driver ownership
+persisted. The rule followed active peer support on the same binary.
+Forerunner's private test adapter offers FHJ1
 only for opted-in Win64 co-op test hosts and direct loopback test guests
 with public listing off. Ordinary rooms still advertise no boarding.
 Neither online play nor interoperability with protocol 31 is verified.

@@ -86,14 +86,14 @@ Private B30 FHJ1 Warthog guest takeover passed through tick 1530
 fallback and guest vault without cancellation. Visual review remains open.
 Deterministic Delta sessions passed mixed-room negotiation, loss and
 restoration, host disable, wire and reliable type 115 checks. Synthetic
-seat recovery and interrupted vaults passed. Verify live late join,
-legacy downgrade, disconnect and ownership before enabling release.
+seat recovery and interrupted vaults passed. B30 three-process loopback
+97d1186c passed a non-advertising late join, loss and reconnect with
+driver ownership preserved (FORERUNNER_TEST_HIJACK=late).
 Keep delta_peer_local.vehicle_hijack zero in ordinary sessions until validated. For private Win64 QA only, use
 `HALO_VEHICLE_HIJACK=1` on both, `HALO_NETWORK_TEST=host:<map>:coop`
-and `direct:127.0.0.1:<port>` with public listing off. Check Action held
-through entry (swap-only ticks), tank hits and release, existing seat
-snapshots, disconnect, late join, downgrade and checkpoint reset. No live
-network claim.
+and `direct:127.0.0.1:<port>` with public listing off. Still open: actual older peer interoperability,
+live mid-vault disconnect, tank hits and release, checkpoint reset and
+independent online qualification.
 
 Deferred campaign placements after d4a9055a29. Generated source fixtures
 and checked 7,737 independent queue cases and 4,096 row encodings.

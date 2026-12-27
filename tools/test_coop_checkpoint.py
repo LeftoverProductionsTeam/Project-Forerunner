@@ -235,6 +235,100 @@ def run_hostile_driver(work, exe, data, net):
     return dict(guest_frame=str(frame), ticks=ticks, work=str(work))
 
 
+def run_boarding_late_join(work, exe, data, net):
+    """Join after takeover without FHJ1, disconnect, then verify the original peers recover."""
+    from contextlib import ExitStack
+    import re
+    import time
+    from types import SimpleNamespace
+    from forerunner_playtest import complete_native_frame
+
+    copies = [net.prepare_copy(work, role, exe, data) for role in ("host", "guest", "late")]
+    frames = work / "frames"
+    frames.mkdir()
+    logs = [copy["folder"] / "out.txt" for copy in copies]
+    start = time.monotonic()
+    with ExitStack() as cleanup:
+        def launch(i, stack):
+            copy = copies[i]
+            options = SimpleNamespace(start=8, skip=0, seconds=170, events=False, window=i == 1, display=None)
+            # Both client addresses need announcements (Milenko, ChupathingyCE
+            # 5243ce922c, tools/crossplay_test.py).
+            host = "127.0.0.215"
+            action = "direct:" + host + ":5150" if i else r"host:levels\b30\b30:coop"
+            env = net.copy_environment(copy, f"127.0.0.{215+i}", host if i else "127.0.0.216,127.0.0.217", action, 7, options, ())
+            env.update(HALO_LOG_ROOT=str(copy["folder"]), HALO_NO_AUDIO="1", HALO_VR="0", HALO_NET_ONLINE="0",
+                       HALO_NET_COOP_PUBLIC="0", HALO_NETWORK_TEST_PUBLIC="0", HALO_NETWORK_TEST_ACTORS="1",
+                       HALO_VEHICLE_HIJACK="0" if i == 2 else "1", HALO_NETWORK_TEST_VEHICLE="-43")
+            if i:
+                env["HALO_NETWORK_TEST_NAME"] = "Guest" if i == 1 else "Late"
+            if i == 1:
+                env.update(HALO_TEST_INPUT="look:7", HALO_RENDERER="vulkan", HALO_DISPLAY_MODE="windowed",
+                           HALO_FULLSCREEN="0", HALO_WINDOW_SIZE="640x480", HALO_MAX_FPS="30", HALO_NO_VSYNC="1",
+                           HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="120", HALO_SCREENSHOT_LIMIT="40")
+            else:
+                env.pop("HALO_TEST_INPUT", None)
+            out = stack.enter_context(logs[i].open("wb"))
+            proc = net.start(copy["command"], cwd=copy["folder"], env=env, stdout=out,
+                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            stack.callback(net.stop, proc)
+            return proc
+
+        def read(i):
+            return logs[i].read_text(errors="replace")
+
+        def trace(i):
+            return read(i) + "\n" + (copies[i]["folder"] / "debug.txt").read_text(errors="replace")
+
+        def wait_for(label, processes, predicate):
+            while time.monotonic() - start < 170 and all(p.poll() is None for p in processes):
+                if predicate():
+                    return
+                time.sleep(1)
+            for i in range(len(processes)):
+                lines = read(i).splitlines()
+                print(i, [l[:180] for l in lines if re.search("FHJ1|failed|join|seated", l, re.I)][-10:])
+            raise AssertionError(label)
+
+        host = launch(0, cleanup)
+        time.sleep(1)
+        guest = launch(1, cleanup)
+        pair = [host, guest]
+        wait_for("initial takeover", pair, lambda: min(net.latest_tick(p) or 0 for p in logs[:2]) >= 1500)
+        check_takeover(trace(0), trace(1))
+        slot = re.findall(r"\| local ([01]) camera", read(1))[-1]
+        vehicle, seat = re.search(r"FHJ1 staged driver \w+ vehicle (\w+) seat (\d+)", read(0)).groups()
+
+        def samples(i, after, players, enabled):
+            log = read(i)
+            occupied = set(re.findall(fr"network test: seated (\d+) {slot} {vehicle} seat {seat}\b", log))
+            return [int(t) for t in re.findall(fr"FHJ1 room (\d+) players {players} enabled {enabled}\b", log)
+                    if int(t) > after and t in occupied]
+
+        assert all(samples(i, 1400, 2, 1) for i in range(2))
+        # Terminate only this QA job to exercise the actual lost connection path.
+        with ExitStack() as late_cleanup:
+            late = launch(2, late_cleanup)
+            wait_for("third peer seat recovery and rule downgrade", pair + [late],
+                     lambda: all(len(samples(i, 1500, 3, 0)) >= 3 for i in range(3)))
+            joined = [samples(i, 1500, 3, 0)[-1] for i in range(3)]
+            assert re.search(r"\| local 2 camera", read(2))
+        wait_for("departure and rule recovery", pair,
+                 lambda: all(len(samples(i, joined[i], 2, 1)) >= 3 for i in range(2)))
+        recovered = [samples(i, joined[i], 2, 1)[-1] for i in range(2)]
+        # Reuse the same private profile and endpoint with fresh process output.
+        logs[2] = copies[2]["folder"] / "rejoin.txt"
+        returning = launch(2, cleanup)
+        wait_for("returning peer seat and rule recovery", pair + [returning],
+                 lambda: all(len(samples(i, max(recovered), 3, 0)) >= 3 for i in range(3)))
+        rejoined = [samples(i, max(recovered), 3, 0)[-1] for i in range(3)]
+        assert re.search(r"\| local (?![01] )\d+ camera", read(2))
+    frame = max(frames.glob("*.bmp"), key=lambda p: p.stat().st_mtime_ns)
+    assert complete_native_frame(frame)
+    return dict(guest_frame=str(frame), guest=slot, vehicle=vehicle, seat=seat, joined=joined,
+                recovered=recovered, rejoined=rejoined, work=str(work))
+
+
 def test_windows_campaign_sessions():
     """Opt-in integrated run. One slot, private profiles, one disposable mission fixture at a time."""
     import os
@@ -251,13 +345,14 @@ def test_windows_campaign_sessions():
     exe = Path(os.environ["FORERUNNER_TEST_EXECUTABLE"]).resolve(strict=True)
     qa = ROOT / "playtest-data"
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
-    hijack = os.environ.get("FORERUNNER_TEST_HIJACK") == "1"
+    boarding = os.environ.get("FORERUNNER_TEST_HIJACK")
+    hijack = boarding in ("1", "late")
     with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
-            ROOT, (6 if hijack else 5) * build.GIB):
+            ROOT, (8 if boarding == "late" else 6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
         if hijack:
-            phases = ("hijack",)
+            phases = ("late",) if boarding == "late" else ("hijack",)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -269,7 +364,9 @@ def test_windows_campaign_sessions():
                 if phase == "rotation":
                     result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True)
                 else:
-                    if phase == "hijack":
+                    if phase == "late":
+                        result = run_boarding_late_join(work, exe, maps.parent, net)
+                    elif phase == "hijack":
                         result = run_hostile_driver(work, exe, maps.parent, net)
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
