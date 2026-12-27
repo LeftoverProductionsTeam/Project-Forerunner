@@ -1,5 +1,10 @@
 # Forerunner engineering checkpoint
 
+Private ODST 18 loaded 29405 additional Chasm Ten navigation surfaces.
+Actors used them, but the initial wave stalled with four survivors. No
+promotion. See TEST_EVIDENCE.md for the remaining floor and player-route
+failures. The focused count below excludes unsuccessful gameplay gates.
+
 Latest CE bf1964ceba restores rejoin identity, carries current invite
 visibility on probe reuse and notifies hosts about timed-out connections.
 Installed discovery and both flagship startup checks passed. Live Internet
@@ -39,8 +44,10 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 798/798 scoped cases passed across revisions.**
-795 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 801/801 scoped cases passed across revisions.**
+798 distinct focused cases plus three integrated Windows campaign cases.
+Three additional native cases cover alternate firing positions, explicit
+arena floor selection and fitting complete floor sections into storage.
 Three new cases check invite visibility and failed join notices. The
 extended joined-host regression is counted only once.
 Two port conflict cases and one single-map navigation case added.

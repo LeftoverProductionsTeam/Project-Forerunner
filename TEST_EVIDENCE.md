@@ -1,5 +1,37 @@
 # Forerunner test evidence
 
+## Private ODST 18 — added-floor search verified, Chasm Ten still stalls
+
+f21057de2d, base f901146bd0. Win64 SHA-256
+e428fcb0c698ec941b19c7bd56bc5268a546bf4ee749ea5025414524c849edf9.
+All 18 patches apply and reverse. Credit checks passed. The budget fixture
+initially missed TRUE in its stand-in header, then passed after correction.
+Configure / media / Win64 68.62 / 84.67 / 135.80 s, peak commit
+119.4 / 216.9 / 908.5 MiB. Disposable build 1182224121 bytes.
+
+Identical settings to 17, MCC l200 insertion 6, Easy offline Vulkan 640x480,
+30 FPS cap, 75 simulated seconds, HALO_H3_NAV_ACTORS=1. 111.47 s wall,
+5557.1 MiB peak commit, 1410 MiB desktop VRAM delta, 901623865 bytes staged.
+18 frames, last 16fae4ba4e0dacb759b8ac2660e61f8dd98c724d446e569a881528a373721b78.
+Mesh registration passed. 29405 extra surfaces beside 82894 originals,
+52365 extra vertices and 89762 extra edges. Zero damaged rings reported.
+Navigation indexed 27058 of those surfaces. At tick 1800, 904 searches on
+added floors and 46 on original. Accepted follow orders 13/55 vs 1/86 on
+17, missing starts 22/55 vs 56/86. These are samples, not stable rates.
+
+Wave acceptance FAILED. One kill, 50 points vs two kills and 70 on 17.
+All 22 missing starts belong to e3610000. No survivor moved over 0.5
+units during the final sampled intervals. At 67.2 s the automated player
+was behind surface 28716 at (146.7,-21,-41.6) targeting (145.5,-20.5,-39)
+with a zero-step path. It made 694 searches, 394 unsmoothed, up from
+170 and 4. No forced waits. Do not enable by default or infer a speedup.
+No human or online result. All three private kits and session copies removed.
+
+Installed checks after disposal passed, CE bf1964ce and ODST c1df9d55.
+Bytes Latest 3388407716, Previous 2507067452, playtest-data 1644367318,
+build/windows64 470557467 including objects 110897360. Build usage
+7077333865 before and after. Shared guard released.
+
 ## Private ODST 17 — instanced floor build rejected
 
 06f0cb72ce, Win64 SHA-256 1113e5219cd936e5cf2600dc7c82961c3008dddf4f8757ebdb5b34257d93343b.

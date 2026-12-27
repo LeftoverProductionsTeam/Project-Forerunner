@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## ODST Firefight navigation — private, partial
+
+Ark f901146bd0, patches 16–18. ChupathingyCE #3699 and #4068 floor
+generation adapted for explicit offline arena loads. Original component
+grouping reused, with Forerunner budget selection, vertex compaction
+and alternate assigned firing positions. See CONTRIBUTORS.md. The
+Chasm Ten mesh registered and actors searched it. The first wave still
+stalled. No installed change, live editing or online support implied.
+
 ## CE rejoining and failed join notices
 
 ChupathingyCE #2745 and #3643 integrated on main dd7180e23a and
