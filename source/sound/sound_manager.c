@@ -944,6 +944,7 @@ boolean sound_scripted_dialog_is_playing(
 void sound_initialize_for_new_map(
 	void)
 {
+	sound_definitions_played_beyond_clear();
 	sound_listener_motion_reset(NONE); /* port: no motion from the previous map */
 	return;
 }

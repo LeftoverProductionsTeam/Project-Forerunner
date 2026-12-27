@@ -68,6 +68,9 @@ static struct scenario_cutscene_camera_point test_camera_point;
 static void vectors3d_from_euler_angles3d(real_vector3d *forward, real_vector3d *up,
 	const real_vector3d *orientation) { *forward = zero; *up = zero; }
 
+static unsigned render_camera_epoch;
+static int sound_map_resets;
+static void sound_definitions_played_beyond_clear(void) { sound_map_resets++; }
 #include "under_test.inc"
 
 int main(int argc, char **argv)
@@ -144,6 +147,7 @@ int main(int argc, char **argv)
 		p.x += 5;
 		listener_measure_velocity(0, &p, &v);
 		CHECK(v.i == 0, "director selection retained motion");
+		CHECK(render_camera_epoch > 0, "camera cut was not marked for rendering");
 		return 0;
 	}
 	CASE("lifecycle")
@@ -151,6 +155,7 @@ int main(int argc, char **argv)
 		for (player = 0; player < 4; player++)
 			listener_measure_velocity(player, &p, &v);
 		sound_initialize_for_new_map();
+		CHECK(sound_map_resets==1,"sound variation state leaked into next map");
 		p.x = 6;
 		for (player = 0; player < 4; player++)
 		{

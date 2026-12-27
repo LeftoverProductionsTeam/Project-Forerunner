@@ -973,6 +973,7 @@ static struct tag_schema_field const sound_pitch_range_fields[] =
 {
 	TAG_SCHEMA_STRING(struct sound_pitch_range, name),
 	TAG_SCHEMA_RESET(struct sound_pitch_range, played_permutation_mask, 0),
+	TAG_SCHEMA_RESET(struct sound_pitch_range, played_beyond_index, 0),
 	TAG_SCHEMA_RESET(struct sound_pitch_range, previous_permutation_index, NONE),
 	TAG_SCHEMA_RESET(struct sound_pitch_range, forced_permutation_index, NONE),
 	TAG_SCHEMA_BLOCK(struct sound_pitch_range, permutations, sound_permutation_schema,
@@ -2150,7 +2151,7 @@ static long tag_index_get(
 their samples as the tag's, and names it by them); samples of less than a
 block of each channel cannot be played (the first packet would end past
 them: sound_dsound_xbox.c, dsound_channel_queue_packet), nor can a pitch
-range choose from more permutations than its played bits hold; a promotion
+range choose from more permutations than it contains; a promotion
 is counted in a long, and promotes for ever if the count never fills
 (sound_manager.c, sound_definition_promotion) */
 static boolean sound_check(

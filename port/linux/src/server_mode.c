@@ -937,6 +937,13 @@ static void print_spark_authoring(void)
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	/* Desktop workflows are discovery metadata, never map requirements.
 	 * Advertise the file formats without reporting live profile values. */
+	server_json_object_begin(&json, "sound_variations");
+	server_json_string(&json, "game", "halo1");
+	server_json_integer(&json, "max_permutations_per_range", 256);
+	server_json_string(&json, "source", "Native CE sound tags and compatible loose sound mods. Linked starts must be between one and the total number of permutations.");
+	server_json_string(&json, "selection", "Track eligible variations past 32. Skip fractions and forced choices still apply. Under allocation pressure fall back to 32.");
+	server_json_string(&json, "reload", "Reload the map on each peer. No LiveLink or shared playback sequence.");
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "campaign_coop");
 	server_json_string(&json, "scope", "PC campaign profile and host settings. These keys are not mode sidecar overrides.");
 	server_json_string(&json, "network.coop_team_wipe", "auto (default), revert, respawn or regroup. Regroup brings campaign allies together without rewinding. Revert requires a saved checkpoint with matching players and machines. Auto favors respawn in public games.");

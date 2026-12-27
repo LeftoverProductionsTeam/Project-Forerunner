@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### Native sound variation history
+
+Adapted from erin.cena's OpenH1/goath1 PR #1176 (see CONTRIBUTORS.md).
+CE map ranges previously allowed untracked repeats beyond 32 and
+loose mods refused those ranges. Both paths now track through 256,
+keeping the existing on-disk layout and native linked starts.
+Cache loading and audible playback require separate acceptance.
+
 ### CE dialogue and playback timing
 
 Integrated in source. Paul Hontz's OpenH1/goath1 mixer seed and

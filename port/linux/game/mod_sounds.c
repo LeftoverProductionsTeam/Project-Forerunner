@@ -740,6 +740,29 @@ static real permutation_length(
 	return samples * 1000.f * channel_modifier * format_modifier * range->natural_pitch / ((real)rate * slowest);
 }
 
+/* Native linked sounds may have continuation pieces after their random
+starts. Only the starts take part in the variation draw. */
+static boolean mod_sound_range_choices(
+	struct sound_pitch_range *range,
+	unsigned long count,
+	boolean linked,
+	short starts)
+{
+	if (!count || count > MAXIMUM_PERMUTATIONS_PER_PITCH_RANGE ||
+		(linked && (starts < 1 || (unsigned long)starts > count)))
+		return FALSE;
+	range->actual_permutation_count = linked ? starts : (short)count;
+	/* (any number of them picked from, each once before any repeats:
+	past 32, their played bits are sound_definitions.c's, none played
+	yet; of 32 or fewer, all played, so the first pick starts over,
+	as before) */
+	range->played_permutation_mask = range->actual_permutation_count > 32 ? 0 : 0xFFFFFFFF;
+	range->played_beyond_index = 0;
+	range->previous_permutation_index = NONE;
+	range->forced_permutation_index = NONE;
+	return TRUE;
+}
+
 /* The sound the tag file `file` makes for the map's sound tag
 `tag_index`, or NULL with *reason saying why not. */
 static struct mod_sound *mod_sound_new(
@@ -913,10 +936,14 @@ static struct mod_sound *mod_sound_new(
 			unsigned long permutation_index;
 			real *lengths;
 
-			*reason = count < 1 ? "a pitch range has no permutations (an empty sound)" :
-				"a pitch range's permutations are not in the file";
-			if (count < 1 || count > MAXIMUM_PERMUTATIONS_PER_PITCH_RANGE ||
-				!mods_in_file(cursor, count * PERMUTATION_SIZE, file_size))
+			*reason = !count ? "a pitch range has no permutations (an empty sound)" :
+				count > MAXIMUM_PERMUTATIONS_PER_PITCH_RANGE ? "a pitch range exceeds the 256 permutation limit" :
+				"a linked pitch range needs at least one start and no more starts than permutations";
+			if (!mod_sound_range_choices(range, count, linked,
+				mods_read_short(range_bytes + offsetof(struct sound_pitch_range, actual_permutation_count))))
+				goto refused;
+			*reason = "a pitch range's permutations are not in the file";
+			if (!mods_in_file(cursor, count * PERMUTATION_SIZE, file_size))
 			{
 				goto refused;
 			}
@@ -926,14 +953,9 @@ static struct mod_sound *mod_sound_new(
 			range->natural_pitch = mods_read_real(range_bytes + offsetof(struct sound_pitch_range, natural_pitch));
 			range->bend_bounds.lower = mods_read_real(range_bytes + offsetof(struct sound_pitch_range, bend_bounds.lower));
 			range->bend_bounds.upper = mods_read_real(range_bytes + offsetof(struct sound_pitch_range, bend_bounds.upper));
-			range->actual_permutation_count = linked ?
-				mods_read_short(range_bytes + offsetof(struct sound_pitch_range, actual_permutation_count)) : (short)count;
 			*reason = "a value of a pitch range is out of range";
 			if (!mods_finite_real(range->natural_pitch) || !mods_finite_real(range->bend_bounds.lower) ||
-				!mods_finite_real(range->bend_bounds.upper) ||
-				range->actual_permutation_count < 1 ||
-				range->actual_permutation_count > MAXIMUM_PERMUTATIONS_PER_RANDOM_PITCH_RANGE ||
-				(unsigned long)range->actual_permutation_count > count)
+				!mods_finite_real(range->bend_bounds.upper))
 			{
 				goto refused;
 			}
@@ -945,9 +967,6 @@ static struct mod_sound *mod_sound_new(
 			if (range->bend_bounds.lower < 0.f)
 				goto refused;
 			range->playback_rate = 1.f / range->natural_pitch;
-			range->played_permutation_mask = 0xFFFFFFFF;
-			range->previous_permutation_index = NONE;
-			range->forced_permutation_index = NONE;
 			range->permutations.count = (long)count;
 			range->permutations.address = XBOX_ADDRESS(permutations);
 			range->permutations.definition = XBOX_NULL;

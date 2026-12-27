@@ -1,5 +1,18 @@
 # Spark–Forerunner integration contract status
 
+### CE sound variations (source after e21f5de207)
+
+Discover `sound_variations.max_permutations_per_range` with
+`--spark-authoring`. CE maps and compatible loose sound mods use the
+native sound tag, 1–256 permutations per nonempty range. Linked
+ranges declare the number of eligible starts, 1 through total count.
+Keep continuation pieces after those starts and terminate each chain.
+Do not serialize playback history. Rebuild edited map tags or replace
+the loose sound, then reload on each peer. No LiveLink setter or new
+packet. Forced choices and skip fractions still apply. If playback
+history cannot be allocated only the first 32 are selected at random.
+Verify eligible starts with distinct zero-skip samples across reloads.
+
 ### CE scripted speech (source through 927c697fa9)
 
 Existing CE sound tags and HaloScript impulse calls retain their format.

@@ -557,6 +557,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "MCC13" in sound["source"] and "sounds.map" in sound["validation"]
     assert "runtime log" in sound["readback"]
     assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
+    variations = catalog["sound_variations"]
+    assert variations["game"] == "halo1" and variations["max_permutations_per_range"] == 256
+    assert "Linked starts" in variations["source"] and "No LiveLink" in variations["reload"]
     coop = catalog["campaign_coop"]
     assert "not mode sidecar overrides" in coop["scope"]
     assert "matching players and machines" in coop["network.coop_team_wipe"]

@@ -17,6 +17,7 @@ def generated(fault=None):
     start = manager.index("#define LISTENER_SNAP_DISTANCE")
     end = manager.index("static void refresh_listener(", start)
     code = manager[start:end] + function(manager, "sound_initialize_for_new_map")
+    code += function(director, "director_mark_render_camera_cut")
     code += function(scripting, "scripted_camera_set_camera_point_relative")
     code += function(scripting, "scripted_camera_enable")
     code += function(scripting, "scripted_camera_set")
