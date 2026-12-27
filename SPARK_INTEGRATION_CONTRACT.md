@@ -221,8 +221,8 @@ and clearance. Extraction, Stubbs and all network sessions are excluded.
 Verify the Action prompt and actual rider change in play. Older runtimes
 without the key should hide the choice.
 
-The FHJ1 co-op adapter after 1a3118aaa6 is unadvertised pending native
-validation. Do not infer online support from the local profile key, the
+The FHJ1 co-op adapter is limited to private automated qualification.
+Regular play and Spark launches do not offer it pending native validation. Do not infer online support from the local profile key, the
 vehicle tag, or an OpenH1 protocol number. No creator data change.
 
 ### CE spectator viewpoint

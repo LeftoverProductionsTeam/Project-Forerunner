@@ -30,6 +30,8 @@ HALO_GAME_BROWSER; network.protocol = "opence" turns all of it off.
 #if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 extern int ui_map_list_hosting_regional_extraction(void);
 #define DELTA_REGIONAL_EXTRACTION_PREVIEW
+extern int network_test_boarding_offer(int hosting);
+#define DELTA_BOARDING_TEST
 #endif
 #ifdef HALO_GAME_BROWSER
 #include "browser.h"
@@ -1135,6 +1137,9 @@ void delta_peer_game_host_frame(const struct delta_peer_game_machine *machines, 
 	{
 		stop();
 		delta_game.role = _role_host;
+#ifdef DELTA_BOARDING_TEST
+		delta_game.peer.local.vehicle_hijack = network_test_boarding_offer(1);
+#endif
 		delta_game.port_refused = 0;
 	}
 	if (!open_socket(DELTA_PEER_PORT))
@@ -1206,6 +1211,9 @@ void delta_peer_game_client_frame(int joined, delta_u32 host_ipv4, int host_spea
 	{
 		stop();
 		delta_game.role = _role_client;
+#ifdef DELTA_BOARDING_TEST
+		delta_game.peer.local.vehicle_hijack = network_test_boarding_offer(0);
+#endif
 #ifdef DELTA_REGIONAL_EXTRACTION_PREVIEW
 		delta_game.peer.local.regional_protocol = 1;
 #endif

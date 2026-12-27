@@ -1992,7 +1992,10 @@ void vehicle_hijack_filter_action(
 	{
 		if (vehicle_hijack_globals.awaiting_release[index] != player_index)
 			continue;
-		if (TEST_FLAG(action->control_flags, _unit_control_action_bit))
+		/* The queue latches Action after the first tick. The long press
+		 * still arrives as swap until the player releases the button. */
+		if (TEST_FLAG(action->control_flags, _unit_control_action_bit) ||
+			TEST_FLAG(action->control_flags, _unit_control_swap_weapons_bit))
 		{
 			SET_FLAG(action->control_flags, _unit_control_action_bit, FALSE);
 			SET_FLAG(action->control_flags, _unit_control_swap_weapons_bit, FALSE);

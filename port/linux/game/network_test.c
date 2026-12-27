@@ -385,6 +385,20 @@ static struct
 	boolean invite_written;
 } network_test;
 
+#ifdef NETWORK_TEST_DIRECT
+/* Use the already parsed private test session. Direct clients have passed
+ * network_test_direct_address's loopback and port checks. */
+int network_test_boarding_offer(int hosting)
+{
+	if (!network_test.checked || network_test.public_game || !config_boolean("game.vehicle_hijack"))
+		return 0;
+	if (hosting)
+		return network_test.mode == _network_test_host && !network_test.local &&
+			!strcmp(network_test.variant_name, "coop");
+	return network_test.mode == _network_test_join && network_test.direct.ipv4 != 0;
+}
+#endif
+
 /* the map of the game at the index (of map_name's maps joined by "+", the
 last for the games past them), copied to name */
 static void network_test_map(

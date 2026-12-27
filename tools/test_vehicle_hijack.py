@@ -19,6 +19,46 @@ def test_profile():
     assert '"game.vehicle_hijack", _config_boolean, "false"' in (GAME.parent / "src/port_config.c").read_text()
 
 
+def test_private_boarding_offer(tmp_path):
+    from harness import function
+    offer = function((GAME / "network_test.c").read_text(), "network_test_boarding_offer")
+    peer = (GAME.parent / "src/delta_peer_game.c").read_text()
+    for role, hosting in (("host", 1), ("client", 0)):
+        session = peer.split(f"delta_game.role = _role_{role};", 1)[1].split("#endif", 1)[0]
+        assert f"delta_game.peer.local.vehicle_hijack = network_test_boarding_offer({hosting});" in session
+    run_c(tmp_path, """
+#include <assert.h>
+#include <string.h>
+enum { _network_test_host, _network_test_join, browse };
+static struct {
+    int checked, public_game, mode, local;
+    const char *variant_name;
+    struct { unsigned ipv4; } direct;
+} network_test;
+static int enabled;
+static int config_boolean(const char *key) {
+    assert(!strcmp(key,"game.vehicle_hijack")); return enabled;
+}
+""" + offer + """
+int main(void) {
+    network_test.variant_name="coop";
+    assert(!network_test_boarding_offer(1));
+    network_test.checked=1;
+    assert(!network_test_boarding_offer(1));
+    enabled=1;
+    assert(network_test_boarding_offer(1) && !network_test_boarding_offer(0));
+    network_test.public_game=1; assert(!network_test_boarding_offer(1));
+    network_test.public_game=0; network_test.local=1; assert(!network_test_boarding_offer(1));
+    network_test.local=0; network_test.variant_name="slayer"; assert(!network_test_boarding_offer(1));
+    network_test.mode=_network_test_join; assert(!network_test_boarding_offer(0));
+    network_test.direct.ipv4=0x7f000001;
+    assert(network_test_boarding_offer(0) && !network_test_boarding_offer(1));
+    network_test.mode=browse; assert(!network_test_boarding_offer(0));
+    return 0;
+}
+""")
+
+
 def test_local_boarding(tmp_path):
     src = (GAME / "vehicle_hijack.c").read_text()
 
@@ -146,6 +186,9 @@ int main(void) {
     assert(!vehicle_hijack_enemies_aboard_allowed(10,20,0) && !vehicle_hijack_unit_held(10));
     a.control_flags=(1<<_unit_control_action_bit)|(1<<_unit_control_swap_weapons_bit);
     vehicle_hijack_filter_action(4,&a); assert(!a.control_flags);
+    a.control_flags=1<<_unit_control_swap_weapons_bit;
+    vehicle_hijack_filter_action(4,&a); vehicle_hijack_tick();
+    assert(!a.control_flags && vehicle_hijack_globals.active);
     vehicle_hijack_filter_action(4,&a); vehicle_hijack_tick();
     assert(!vehicle_hijack_globals.active);
     valid=0; assert(vehicle_hijack_begin(10,11,20,0,TRUE)); vehicle_hijack_tick();
