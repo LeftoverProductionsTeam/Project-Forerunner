@@ -1,5 +1,62 @@
 # Forerunner test evidence
 
+### Windows x64 8e61db5661, CE guest recovery and shipped attribution
+
+* Local change 44bce0ec9f restored historical attribution. 8e61db5661
+  includes the CE network adaptations and further credits. The [contributors
+  register](CONTRIBUTORS.md) and [license supplements](THIRD_PARTY_NOTICES.md)
+  use 240 distinct commit pins. The offline check in cb0682a333 matched
+  the original Git author on the credit row or its shared byline for all
+  239 pins available in this checkout. An in-memory switch to link-only
+  attribution failed as intended. The remaining [OpenRemix reference](https://github.com/TheGreatHMMMM/OpenRemix/commit/13c3a1001be4d5eb40a8037c136ca6efca8461eb)
+  was checked separately against the source repository. It identifies a
+  documentation revision. This check cannot discover uncited code or
+  establish the rights to redistribute assets.
+* 49 distinct focused checks passed across the network gates, load and
+  lobby timers, settings, HTTP rules, offline notices, original authors
+  and native Spark discovery. Corrected a whitespace comparison in the
+  notice test and reran it. The incremental Windows build took 20.33 s
+  with four workers and 976.7 MiB peak build job commit. The updater's
+  subsequent incremental job took 0.34 s.
+* Windows System Link, D3D11, 640x480, Blood Gulch, Internet Play off.
+  Closing a guest cleanly did not exercise a silent socket. For the
+  timeout check we paused only the disposable map-ready guest while
+  keeping its connection open. A host timeout of 4 s produced the
+  network.lobby_timeout diagnostic at 4010 ms. A fresh halo.exe guest
+  joined forerunner.exe from the same loopback address. Both saw two
+  players, movement and combat through tick 570. Across 17 compared
+  seconds the tick offset was zero, maximum position difference was
+  0.08004 world units and the comparison reported no mismatches. The host
+  logged an already-removed endpoint warning during controlled teardown
+  after the last common sample. This is local slot recovery, without
+  evidence of restored account state or public service interoperability.
+* The session lasted 51.6 s. Minimum system RAM and commit available were
+  9884 and 8743 MiB. Desktop VRAM availability fell at most 232 MiB from
+  the initial reading. Both players yielded 14 captured frames. No human
+  image review. The table excludes each client's first 500 frames from
+  the steady sample. Full peak includes them. These are measurements of
+  the scripted session only, with no comparative speedup claim.
+
+| Client | Steady frames | FPS | 1% low FPS | P95 ms | P99 ms | Worst steady ms | Full peak ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Host | 1485 | 100.00 | 94.22 | 10.062 | 10.409 | 11.071 | 106.341 |
+| Replacement guest | 1469 | 100.00 | 89.57 | 10.151 | 10.470 | 13.605 | 143.833 |
+
+* Latest/forerunner.exe and Latest/halo.exe each match candidate SHA-256
+  00d168ac85e695bd6d1ad75c631aed2e34dee33c20448e079125a74f9f42cd46.
+  Both installed names reported 8e61db56 and returned the CE network
+  preferences, custom mode file and pinned Ark Preview information.
+  Latest/THIRD-PARTY-NOTICES.txt SHA-256
+  b3e6faa102169e1da461fbc7d3ddb04b5025bcf3add816a7d59d07af456492ac
+  contains both complete credit documents. The Ark package verified.
+  MegaWorld c0837526 / 3ebc17a6 and forest 941c55ae / 10ff8461 passed
+  map and mode identity, load and simulation advance on the candidate.
+  Existing mission and Survival acceptance remain separate.
+* The Previous executable and Latest config.toml hashes were unchanged.
+  Names, sizes and timestamps matched for 41 Previous files, 995 save
+  files and 41 installed map directory files. Companion and companion
+  notice hashes were unchanged.
+
 ### Windows x64 9e700dabca and companion 6bdc6f6648
 
 * Installed forerunner.exe and halo.exe SHA-256

@@ -1,5 +1,23 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 8e61db5661
+
+* CE Launcher → Settings → Network exposes Internet Play and Lobby
+  Timeout. The host default is 30 seconds, zero disables it. The rule
+  frees a silent map-ready slot and leaves active downloads and loading
+  alone. [Spark discovery](SPARK_INTEGRATION_CONTRACT.md) describes
+  per-process settings. Both executable names and the installed Ark
+  package verified.
+* [Local System Link evidence](TEST_EVIDENCE.md) covers a frozen guest,
+  timeout, new guest from the same address and rendered combat on one PC.
+  Remote services, persistent identity and independent machines remain
+  separate. The recorded initial frame peaks still need investigation.
+* [Developer credits](CONTRIBUTORS.md) and [third-party notices](THIRD_PARTY_NOTICES.md)
+  ship with the game and server. Check new direct references in
+  tools/test_third_party_notices.py. Verify the original Git author, PR
+  and license manually for any unavailable object or new upstream source.
+  The author check in cb0682a333 is QA-only.
+
 ### Installed Windows x64 9e700dabca
 
 * Credits and notices now include historical PC adaptations and pinned
