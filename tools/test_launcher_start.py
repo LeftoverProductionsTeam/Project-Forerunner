@@ -216,6 +216,90 @@ int main(int argc, char **argv)
         subprocess.run([str(program), name], check=True)
 
 
+def test_stubbs_pc_file_admission_and_mode_priority(tmp_path):
+    """Milenko, ChupathingyCE #4090. No retail map data or renderer needed."""
+    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
+    if not cc:
+        pytest.skip("no C compiler")
+    src = ROOT / "port/linux/src"
+    files = (src / "xbox_files.c").read_text()
+    platform = (src / "sdl_platform.c").read_text()
+    detector = files.index("int platform_stubbs_pc_maps(")
+    selection = platform.index("static int stubbs_mode_wanted(")
+    source = tmp_path / "stubbs.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#define SDL_strcasecmp _stricmp
+#else
+#include <strings.h>
+#define SDL_strcasecmp strcasecmp
+#endif
+#define XBOX_MAP_VERSION 5
+#define HALO_LAUNCHER 1
+static const char *pack, *saved, *args[4];
+static int posix_command_line_argument(int i, char *out, size_t size) {
+    if (i > 3 || !args[i]) return 0;
+    snprintf(out, size, "%s", args[i]);
+    return 1;
+}
+#define config_chosen(key) (saved != NULL)
+#define config_string(key) (!strcmp(key, "game.pack_menus") ? pack : saved)
+#define getenv(key) pack
+static int posix_find_entry_case_insensitive(const char *folder, const char *name, char *out, size_t size) {
+    assert(!strcmp(folder, ".") ? !strcmp(name, "maps_stubbs") :
+           !strcmp(folder, "./Maps_Stubbs") && !strcmp(name, "ui.map"));
+    snprintf(out, size, "%s", !strcmp(name, "ui.map") ? "UI.MAP" : "Maps_Stubbs");
+    return 1;
+}
+""" + files[detector:files.index("\n}\n", detector) + 3] +
+        platform[selection:platform.index("\n}\n", selection) + 3] + r"""
+int main(void) {
+    assert(!stubbs_mode_wanted());
+    saved = "Stubbs";
+    assert(stubbs_mode_wanted());
+    pack = "cex";
+    assert(!stubbs_mode_wanted());
+    args[1] = "--mode=maps_Stubbs";
+    assert(stubbs_mode_wanted());
+    pack = "stubbs";
+    args[1] = "--mode"; args[2] = "vanilla";
+    assert(!stubbs_mode_wanted());
+    return platform_stubbs_pc_maps(".") ? 1 : 0;
+}
+""")
+    program = tmp_path / "stubbs.exe"
+    subprocess.run([cc, "-std=c99", "-o", str(program), str(source)], check=True, timeout=30)
+    ui = tmp_path / "Maps_Stubbs/UI.MAP"
+    ui.parent.mkdir()
+
+    def check(expected):
+        assert subprocess.run([program], cwd=tmp_path, timeout=5).returncode == expected
+
+    check(0)
+    data = bytearray(0x1000)
+    data[:4] = b"daeh"
+    data[4:8] = (5).to_bytes(4, "little")
+    data[8:12] = len(data).to_bytes(4, "little")
+    ui.write_bytes(data)
+    check(1)
+    for start, value in ((0x40, b"400"), (8, (0x2000).to_bytes(4, "little")), (4, b"\x07"), (0, b"bad!")):
+        changed = data.copy()
+        changed[start:start+len(value)] = value
+        ui.write_bytes(changed)
+        check(0)
+    ui.write_bytes(data[:0x40])
+    check(0)
+    guard = platform[platform.index("if (stubbs_mode_wanted()"):platform.index("platform_maps_folder_check(&maps);")]
+    assert "launcher_open_on_maps();" in guard and "exit(EXIT_FAILURE);" in guard
+    assert '!platform_stubbs_pc_maps(launcher.root)' in body("static void modes_find(void)\n{")
+    assert "STUBBS_PC_MAPS_WANTED" in body("static void build_rows(void)")
+    assert "STUBBS_PC_MAPS_WANTED" in body("static void play(void)\n{")
+
+
 def test_ark_direct_join_accepts_only_server_addresses(tmp_path):
     cc = shutil.which("clang") or shutil.which("cc")
     if not cc:
@@ -314,7 +398,23 @@ def test_ark_odst_local_lobby_help_is_component_specific():
     assert "Players 2-4 press A or Start to join, B to leave. Then choose a mission." in lobby
     direct = rows[rows.index("row_add(_action_ark_mission,"):rows.index("row_add(_action_ark_arena,")]
     assert "Offline alpha. Start this mission solo." in direct
-    assert 'launcher.ark_odst_available ? "For split screen, open Halo 3: ODST instead. " : ""' in direct
+    assert "Start with %s local players." in direct
+
+
+def test_ark_campaign_player_setting_is_direct_only():
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert r'"launcher.ark_campaign_players", _config_string, "\"1\"", NULL' in config
+    assert r'"launcher.ark_campaign_players", { "1", "2", "3", "4", NULL }, "\"1\""' in config
+    rows = body("static void build_rows(void)")
+    direct = rows[rows.index("row_add(_action_ark_mission,"):rows.index("row_add(_action_ark_arena,")]
+    assert direct.index("if (launcher.ark_odst_available)") < direct.index('"MCC CAMPAIGN PLAYERS"')
+    field = direct.split('"MCC CAMPAIGN PLAYERS"', 1)[1]
+    assert '"launcher.ark_campaign_players"' in field and "row->cycles = 1" in field
+    launch = body("static void play_ark(int index, int action)")
+    assert (launch.index("corrected = 1;") < launch.index("!ark_join_environment(") <
+            launch.index("if (mission)") < launch.index('ark_campaign_environment(env, mission,') <
+            launch.index("if (campaign_error)") < launch.index("else if (odst && !ark_odst_environment") <
+            launch.index("SDL_CreateProcessWithProperties"))
 
 
 def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
@@ -343,7 +443,7 @@ static int config_boolean(const char *key) {
 static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
     "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST",
-    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS"
+    "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -366,6 +466,7 @@ static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
 """ + body("static int ark_join_environment(SDL_Environment *env, const char *address)") +
         body("static int ark_reticle_environment(SDL_Environment *env, const char *title, int pick)") +
         body("static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)") +
+        body("static const char *ark_campaign_environment(") +
         body("static int ark_odst_environment(SDL_Environment *env, int arena)") + r"""
 int main(void) {
     SDL_Environment env = {0};
@@ -391,8 +492,45 @@ int main(void) {
     assert(ark_join_environment(&env, NULL));
     const struct ark_mission *mission = ark_campaign_mission("halo3odst", 3);
     assert(mission && !strcmp(mission->id, "sc130"));
-    assert(SDL_SetEnvironmentVariable(&env, keys[0], mission->id, true));
+    assert(!ark_campaign_environment(&env, mission, "1", 1, 0, 1));
+    assert(!strcmp(env.values[0], "sc130"));
     for (int i = 1; i < (int)SDL_arraysize(keys); i++) assert(!env.values[i][0]);
+    /* Reuse the same environment for campaign, Firefight and join.
+       An inherited count must never leak into the next launch. */
+    const char *players = "HALO_H3_COOP_PLAYERS";
+    for (int odst = 0; odst <= 1; ++odst)
+    for (int i = 0; i < (odst ? ARK_ODST_MISSION_COUNT : ARK_H3_MISSION_COUNT); ++i)
+    for (int preview = 0; preview <= 1; ++preview)
+    for (int patched = 0; patched <= 1; ++patched)
+    for (int count = 1; count <= 4; ++count) {
+        const struct ark_mission *m = ark_campaign_mission(odst ? "halo3odst" : "halo3", i);
+        char number[2] = { '0' + count, 0 };
+        int scene = !strcmp(m->id, "005_intro") || !strcmp(m->id, "130_epilogue");
+        int allowed = count == 1 || (patched && (odst || preview) && !scene);
+        strcpy(slot(&env, players), "4");
+        assert(ark_join_environment(&env, NULL));
+        const char *help = ark_campaign_environment(NULL, m, number, odst, preview, patched);
+        const char *error = ark_campaign_environment(&env, m, number, odst, preview, patched);
+        assert(allowed ? !help && !error : help && error && *error && !strcmp(help, error));
+        assert(!strcmp(env.values[0], allowed ? m->id : ""));
+        assert(!strcmp(slot(&env, players), allowed && count > 1 ? number : ""));
+    }
+    assert(ark_join_environment(&env, NULL));
+    assert(ark_campaign_environment(&env, mission, "22", 1, 0, 1));
+    assert(ark_campaign_environment(&env, mission, "5", 1, 0, 1));
+    assert(ark_campaign_environment(&env, mission, "0", 1, 0, 1));
+    assert(!env.values[0][0] && !slot(&env, players)[0]);
+    env.fail = players;
+    assert(ark_campaign_environment(&env, mission, "2", 1, 0, 1));
+    env.fail = NULL;
+    assert(ark_join_environment(&env, NULL));
+    assert(!ark_campaign_environment(&env, mission, "4", 1, 0, 1));
+    assert(ark_join_environment(&env, NULL) && ark_odst_environment(&env, 4));
+    assert(!slot(&env, players)[0]);
+    assert(ark_join_environment(&env, NULL));
+    assert(!ark_campaign_environment(&env, mission, "3", 1, 0, 1));
+    assert(ark_join_environment(&env, "127.0.0.1:2302"));
+    assert(!slot(&env, players)[0] && !env.values[0][0]);
     for (int i = 0; i < ARK_ODST_MISSION_COUNT; i++)
         assert(ark_campaign_mission("halo3odst", i) == &ark_odst_missions[i]);
     for (int i = 0; i < ARK_H3_MISSION_COUNT; i++)

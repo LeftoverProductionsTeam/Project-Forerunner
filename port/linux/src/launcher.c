@@ -230,6 +230,7 @@ struct family
 	int broken;
 	/* MCC maps (cache version 13): not played yet */
 	int unsupported;
+	int stubbs_pc;
 	/* Halo PC maps in the Xbox's folder */
 	int stray;
 	/* a known pack's maps the folder doesn't have; Custom Edition's resource
@@ -822,6 +823,15 @@ static void family_scan(struct family *family, int list)
 	family->ui_version = 0;
 	if (list)
 		launcher.map_entry_count = 0;
+	family->stubbs_pc = family->kind == _family_pack && !SDL_strcasecmp(family->folder, "maps_stubbs") &&
+		platform_stubbs_pc_maps(launcher.root);
+	if (family->stubbs_pc)
+	{
+		family->exists = 1;
+		if (list)
+			map_entry_add("ui.map", "Stubbs PC, Xbox needed", COLOR_AMBER);
+		return;
+	}
 	root_path(family->folder, folder, sizeof(folder));
 	directory = posix_directory_open(folder);
 	if (!directory)
@@ -1003,6 +1013,12 @@ static int xbox_maps_ready(void)
 static void family_state(const struct family *family, char *text, size_t size, unsigned int *color)
 {
 	*color = COLOR_GREEN;
+	if (family->stubbs_pc)
+	{
+		snprintf(text, size, "Stubbs Xbox needed");
+		*color = COLOR_AMBER;
+		return;
+	}
 	if (family->kind == _family_xbox)
 	{
 		if (family->ui_version == MAP_VERSION_XBOX)
@@ -1060,7 +1076,9 @@ static void family_state(const struct family *family, char *text, size_t size, u
 static void family_check_text(const struct family *family, char *text, size_t size, unsigned int *color)
 {
 	*color = COLOR_GREEN;
-	if (!family->good && !family->broken && !family->unsupported && !family->stray)
+	if (family->stubbs_pc)
+		family_state(family, text, size, color);
+	else if (!family->good && !family->broken && !family->unsupported && !family->stray)
 	{
 		snprintf(text, size, "No maps yet");
 		*color = COLOR_GREY;
@@ -1161,7 +1179,9 @@ static void modes_find(void)
 		else if (!SDL_strcasecmp(suffix, "stubbs"))
 		{
 #if !defined(HALO_CONSOLE_NO_STUBBS)
-			mode_add("stubbs", "Stubbs the Zombie (early)", "STUB", name, 1);
+			/* Milenko's ChupathingyCE PR #4090. Keep the unsupported
+			 * pack visible for repair but out of playable defaults. */
+			mode_add("stubbs", "Stubbs the Zombie (early)", "STUB", name, !platform_stubbs_pc_maps(launcher.root));
 #endif
 		}
 		else
@@ -1578,6 +1598,31 @@ static const struct ark_mission *ark_campaign_mission(const char *mode, int sele
 		return &ark_h3_missions[selection];
 	return NULL;
 }
+
+/* ChupathingyCE PR #3995, BirchWoodGod's h3_coop_forced_count and ODST co-op
+ * (74ff192479dfd80e631136c44d083650d35a3bbe and 07b66d54af81316f5098be414b344efd9e9477a7).
+ * Check the selection for help text too. Only a direct launch passes an environment,
+ * after checking the child and clearing inherited title, join and co-op overrides. */
+static const char *ark_campaign_environment(SDL_Environment *env, const struct ark_mission *mission,
+	const char *players, int odst, int preview, int corrected)
+{
+	int split = players && strcmp(players, "1");
+	if (split)
+	{
+		if (players[0] < '2' || players[0] > '4' || players[1])
+			return "Choose 1 to 4 MCC Campaign Players.";
+		if (!odst && !preview)
+			return "For Halo 3 split screen, select Preview under Halo 2 + 3 Build or set MCC Campaign Players to 1.";
+		if (!corrected)
+			return "Install the matching Ark companion for split screen or set launcher.ark_campaign_players to 1.";
+		if (ark_mission_local_limit(mission) == 1)
+			return "This cutscene is solo. Choose a playable mission or set MCC Campaign Players to 1.";
+	}
+	if (env && (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", mission->id, true) ||
+		(split && !SDL_SetEnvironmentVariable(env, "HALO_H3_COOP_PLAYERS", players, true))))
+		return "Could not prepare local campaign players. Try starting the mission again.";
+	return NULL;
+}
 #endif
 
 static void build_rows(void)
@@ -1603,7 +1648,13 @@ static void build_rows(void)
 			row->argument = index;
 			snprintf(row->tag, sizeof(row->tag), "%s", mode->tag);
 			row->tag_color = index ? COLOR_TAG_BLUE : COLOR_TAG_GREEN;
-			if (!mode->installed)
+			if (!mode->installed && !strcmp(mode->id, "stubbs"))
+			{
+				snprintf(row->value, sizeof(row->value), "Xbox maps needed");
+				snprintf(row->help, sizeof(row->help), "%s", STUBBS_PC_MAPS_WANTED);
+				row->value_color = COLOR_AMBER;
+			}
+			else if (!mode->installed)
 			{
 				snprintf(row->value, sizeof(row->value), "Not installed");
 				row->value_color = COLOR_GREY;
@@ -1651,19 +1702,35 @@ static void build_rows(void)
 					row->value_color = COLOR_AMBER;
 					if (mission)
 					{
+						const char *players = config_string("launcher.ark_campaign_players");
+						const char *problem = ark_campaign_environment(NULL, mission, players, odst,
+							config_boolean("launcher.ark_preview"), launcher.ark_odst_available);
 						row = row_add(_action_ark_mission, odst ? "ODST MCC CAMPAIGN" : "HALO 3 MCC CAMPAIGN");
 						row->argument = game;
 						row->cycles = 1;
 						snprintf(row->tag, sizeof(row->tag), "EXP");
 						snprintf(row->value, sizeof(row->value), "%s", mission->title);
-						if (odst)
-							snprintf(row->help, sizeof(row->help), "Offline alpha. Start this mission solo. %sProgress may not carry over.",
-								launcher.ark_odst_available ? "For split screen, open Halo 3: ODST instead. " : "");
+						if (problem)
+							snprintf(row->help, sizeof(row->help), "%s", problem);
+						else if (players && strcmp(players, "1"))
+							snprintf(row->help, sizeof(row->help), "%sStart with %s local players. Connect controllers first. Progress may not carry over.",
+								odst ? "Offline alpha. " : "Preview. ", players);
+						else if (odst)
+							snprintf(row->help, sizeof(row->help), "Offline alpha. Start this mission solo. Progress may not carry over.");
 						else
-							snprintf(row->help, sizeof(row->help), "Choose a mission to start from the beginning. Experimental. Progress may not carry over.");
+							snprintf(row->help, sizeof(row->help), "Start this mission solo. Experimental. Progress may not carry over.");
 					}
 					if (odst)
 					{
+						if (launcher.ark_odst_available)
+						{
+							row = row_add(_action_setting_key, "MCC CAMPAIGN PLAYERS");
+							snprintf(row->tag, sizeof(row->tag), "EXP");
+							snprintf(row->key, sizeof(row->key), "launcher.ark_campaign_players");
+							settings_key_value(row->key, row->value, sizeof(row->value));
+							row->cycles = 1;
+							snprintf(row->help, sizeof(row->help), "Direct MCC missions only. 1 for solo, 2-4 for local split screen in Halo 3 Preview or offline ODST.");
+						}
 						row = row_add(_action_ark_arena, "ODST FIREFIGHT");
 						row->argument = game;
 						row->cycles = 1;
@@ -1792,6 +1859,8 @@ static void build_rows(void)
 			snprintf(row->tag, sizeof(row->tag), "%s", family->tag);
 			row->tag_color = family->kind == _family_xbox ? COLOR_TAG_GREEN : COLOR_TAG_BLUE;
 			family_state(family, row->value, sizeof(row->value), &row->value_color);
+			if (family->stubbs_pc)
+				snprintf(row->help, sizeof(row->help), "%s", STUBBS_PC_MAPS_WANTED);
 			if (row->value_color == COLOR_GREY)
 				row->dim = 1;
 		}
@@ -1821,7 +1890,9 @@ static void build_rows(void)
 		row = row_add(_action_check_family, "CHECK MY MAPS");
 		family_check_text(family, row->value, sizeof(row->value), &row->value_color);
 		/* (what is wrong, where something is: the missing files by name) */
-		if ((family->kind == _family_custom_edition || family_needs_resources(family) ||
+		if (family->stubbs_pc)
+			snprintf(row->help, sizeof(row->help), "%s", STUBBS_PC_MAPS_WANTED);
+		else if ((family->kind == _family_custom_edition || family_needs_resources(family) ||
 			family->kind == _family_pack) && family->missing)
 		{
 			snprintf(row->help, sizeof(row->help), "Missing: %s", family->missing_names);
@@ -3276,7 +3347,7 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
 		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
 		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
-		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS"
+		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
 		if (SDL_GetEnvironmentVariable(env, stale[i]) && !SDL_UnsetEnvironmentVariable(env, stale[i]))
@@ -3385,6 +3456,7 @@ static void play_ark(int index, int action)
 	const char *mode;
 	int pick, odst, preview, corrected = 0;
 	const struct ark_mission *mission = NULL;
+	const char *campaign_error = NULL;
 	char root[PATH_SIZE], path[PATH_SIZE], exe[PATH_SIZE], argument[48];
 	const char *args[] = { exe, argument, NULL };
 	const char *base = SDL_GetBasePath();
@@ -3453,14 +3525,11 @@ static void play_ark(int index, int action)
 				return;
 			}
 			snprintf(exe, sizeof(exe), "%s", path);
-			if (preview)
+			snprintf(path, sizeof(path), "%s/odst/THIRD-PARTY-NOTICES.txt", root);
+			if (!ark_file_matches(path, ARK_ODST_NOTICES_SHA256))
 			{
-				snprintf(path, sizeof(path), "%s/odst/THIRD-PARTY-NOTICES.txt", root);
-				if (!ark_file_matches(path, ARK_ODST_NOTICES_SHA256))
-				{
-					set_status(COLOR_AMBER, "Preview notices missing or changed. Restore the matching package or select Nightly.");
-					return;
-				}
+				set_status(COLOR_AMBER, "Ark companion notices missing or changed. Restore the matching package.");
+				return;
 			}
 			corrected = 1;
 		}
@@ -3530,7 +3599,9 @@ static void play_ark(int index, int action)
 		goto done;
 	if (mission)
 	{
-		if (!SDL_SetEnvironmentVariable(env, "HALO_H3_START_MISSION", mission->id, true))
+		campaign_error = ark_campaign_environment(env, mission, config_string("launcher.ark_campaign_players"),
+			odst, preview, corrected);
+		if (campaign_error)
 			goto done;
 	}
 	else if (odst && !ark_odst_environment(env, arena))
@@ -3564,6 +3635,11 @@ done:
 	if (properties) SDL_DestroyProperties(properties);
 	if (!process)
 	{
+		if (campaign_error)
+		{
+			set_status(COLOR_AMBER, "%s", campaign_error);
+			return;
+		}
 		platform_log("Select Game: Ark launch failed: %s", SDL_GetError());
 		set_status(COLOR_AMBER, "Could not start Ark. See debug.txt for details.");
 		return;
@@ -3576,6 +3652,12 @@ done:
 
 static void play(void)
 {
+	if (launcher.mode >= 0 && launcher.mode < launcher.mode_count &&
+		!strcmp(launcher.modes[launcher.mode].id, "stubbs") && platform_stubbs_pc_maps(launcher.root))
+	{
+		set_status(COLOR_AMBER, "%s", STUBBS_PC_MAPS_WANTED);
+		return;
+	}
 	if (!xbox_maps_ready())
 	{
 		launcher.section = _section_maps;
@@ -3621,10 +3703,14 @@ static void act(const struct row *row)
 	case _action_play_mode:
 		if (!launcher.modes[row->argument].installed)
 		{
+			int stubbs = !strcmp(launcher.modes[row->argument].id, "stubbs");
 			launcher.section = _section_maps;
 			enter_screen(_screen_maps);
-			set_status(COLOR_AMBER, "Put the %s maps in %s, with its ui.map, then check again.",
-				launcher.modes[row->argument].title, launcher.modes[row->argument].folder);
+			if (stubbs)
+				set_status(COLOR_AMBER, "%s", STUBBS_PC_MAPS_WANTED);
+			else
+				set_status(COLOR_AMBER, "Put the %s maps in %s, with its ui.map, then check again.",
+					launcher.modes[row->argument].title, launcher.modes[row->argument].folder);
 			break;
 		}
 		launcher.mode = row->argument;
@@ -3667,6 +3753,8 @@ static void act(const struct row *row)
 		unsigned int color;
 
 		family_scan(&launcher.families[launcher.family], 0);
+		if (!SDL_strcasecmp(launcher.families[launcher.family].folder, "maps_stubbs"))
+			modes_find();
 		family_check_text(&launcher.families[launcher.family], text, sizeof(text), &color);
 		set_status(color, "Checked: %s.", text);
 		break;
@@ -4916,11 +5004,13 @@ void launcher_at_start(void)
 	launcher.in_panel = 1;
 	if (open == 2)
 	{
-		platform_log("launcher: the maps folder isn't the Xbox maps: Maps");
+		platform_log("launcher: incompatible maps, opening Maps");
 		launcher.section = _section_maps;
 		enter_screen(_screen_maps);
 		scan();
-		if (launcher.families[0].ui_version == MAP_VERSION_HALO_PC ||
+		if (xbox_maps_ready() && platform_stubbs_pc_maps(launcher.root))
+			set_status(COLOR_AMBER, "%s", STUBBS_PC_MAPS_WANTED);
+		else if (launcher.families[0].ui_version == MAP_VERSION_HALO_PC ||
 			launcher.families[0].ui_version == MAP_VERSION_CUSTOM_EDITION)
 			set_status(COLOR_AMBER, "Your maps folder has Halo PC maps. Add Xbox maps there.");
 		else

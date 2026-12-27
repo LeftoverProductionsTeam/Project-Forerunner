@@ -763,6 +763,38 @@ static long map_file_version(const char *path, unsigned short *scenario_type)
 	return version;
 }
 
+/* Milenko, ChupathingyCE PR #4090, f3d9991086c4522515ea744c693bdc163440bad6.
+ * Both Stubbs editions have v5 caches. The Xbox UI is compressed, build
+ * "400". Only identify a whole PC cache with no build in this pack. */
+int platform_stubbs_pc_maps(const char *root)
+{
+	char folder[1300], entry[256], path[1600];
+	unsigned char header[0x41];
+	unsigned long length;
+	int written;
+	long size = -1;
+	FILE *file;
+
+	if (!root || !posix_find_entry_case_insensitive(root, "maps_stubbs", entry, sizeof(entry)))
+		return 0;
+	written = snprintf(folder, sizeof(folder), "%s/%s", root, entry);
+	if (written <= 0 || (size_t)written >= sizeof(folder) ||
+		!posix_find_entry_case_insensitive(folder, "ui.map", entry, sizeof(entry)))
+		return 0;
+	written = snprintf(path, sizeof(path), "%s/%s", folder, entry);
+	if (written <= 0 || (size_t)written >= sizeof(path) || !(file = fopen(path, "rb")))
+		return 0;
+	if (fread(header, 1, sizeof(header), file) == sizeof(header) &&
+		!memcmp(header, "daeh", 4) && header[4] == XBOX_MAP_VERSION && !header[5] && !header[6] && !header[7] &&
+		!header[0x40] && fseek(file, 0, SEEK_END) == 0)
+		size = ftell(file);
+	fclose(file);
+	if (size < 0x800)
+		return 0;
+	length = header[8] | (unsigned long)header[9] << 8 | (unsigned long)header[10] << 16 | (unsigned long)header[11] << 24;
+	return length == (unsigned long)size;
+}
+
 static BOOL map_version_is_pc(long version)
 {
 	return version == HALO_PC_MAP_VERSION || version == CUSTOM_EDITION_MAP_VERSION;

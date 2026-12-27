@@ -19,7 +19,8 @@ def generated(fault=None):
         'hud_unit_deactivate_nav_point_with_flag', 'hud_unit_deactivate_nav_point_with_object'))
     code += '\n' + '\n'.join(function(port, name) for name in (
         'regional_unit_nav_point', 'send_nav_point', 'host_nav_point_retired', 'coop_remove_nav_point', 'network_coop_nav_point_object_deleted',
-        'network_coop_note_nav_point', 'coop_refresh_nav_points', 'network_coop_objective_ready', 'host_send_hud_state', 'object_find', 'client_apply_nav_point',
+        'coop_nav_point_excluded', 'network_coop_note_nav_point', 'coop_refresh_nav_points',
+        'network_coop_objective_ready', 'host_send_split_nav_point', 'host_send_hud_state', 'object_find', 'client_apply_nav_point',
         'network_coop_checkpoint_saved', 'client_clear_nav_points', 'network_coop_checkpoint_reset',
         'network_coop_reset_recovery', 'network_coop_reverted'))
     if fault == 'client':
@@ -55,6 +56,12 @@ def generated(fault=None):
     elif fault == 'deactivation':
         code = mutated(code, 'if (!flag && activate && !object_try_and_get_and_verify_type(marker, _object_mask_all))',
                        'if (!flag && !object_try_and_get_and_verify_type(marker, _object_mask_all))')
+    elif fault == 'override':
+        code = mutated(code, 'point->excluded[slot / 32] |= 1u << (slot % 32);', '(void)slot;')
+    elif fault == 'supersede':
+        code = mutated(code, 'if (owner && owner->team_index == target)', 'if (FALSE)')
+    elif fault == 'split-retry':
+        code = mutated(code, 'point->next_viewer = (short)(slot + 1);', 'point->next_viewer = 0;')
     return (
         ('types.inc', '#define MAXIMUM_NUMBER_OF_NAV_POINTS %d\n#define HALO_PORT_MAXIMUM_NAV_POINTS %d\n#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS %d\n#define MAXIMUM_QUEUED_EVENTS %d\n' % (
             constant(read('source/interface/hud.h'), 'MAXIMUM_NUMBER_OF_NAV_POINTS'),
@@ -64,7 +71,8 @@ def generated(fault=None):
          enum_with(native, '_hud_nav_point_type_flag') + '\n' +
          enum_with(read('port/linux/game/network_coop.h'), '_coop_nav_point_team_flag') + '\n' +
          structure(native, 'hud_nav_point_datum') + '\n' + structure(native, 'hud_nav_point_player_datum') + '\n' +
-         structure(port, 'coop_checkpoint_players')),
+         structure(port, 'coop_checkpoint_players') + '\n' +
+         structure(port, 'coop_script_nav_point') + '\n' + structure(port, 'coop_script_hud')),
         ('under_test.inc', code),
         ('deleted.inc', '\n'.join(line for line in read('source/objects/object_deleted_procs.c').splitlines()
                                   if not line.startswith('#include'))),
@@ -120,3 +128,15 @@ def test_replica_marker_ordering_negative(fault, case):
 def test_checkpoint_guidance(case):
     status, output = run(build('coop_nav_points', generated()), 'checkpoint-' + case)
     assert status == 0, output
+
+
+@pytest.mark.parametrize('case', ['order', 'removed', 'busy', 'during', 'checkpoint', 'switch'])
+def test_coop_nav_overrides(case):
+    status, output = run(build('coop_nav_points', generated()), 'override-' + case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('fault,case', [('override', 'removed'), ('supersede', 'order'), ('split-retry', 'busy')])
+def test_coop_nav_overrides_negative(fault, case):
+    status, output = run(build('coop_nav_points', generated(fault)), 'override-' + case)
+    assert status == CHECK_FAILED, output

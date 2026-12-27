@@ -1,5 +1,24 @@
 # Forerunner upstream feature matrix
 
+### CE and Windows companion revision 6bdc6f6648
+
+* Adapted in CE. OpenCE #981 preserves per-player waypoint changes on
+  refresh. ChupathingyCE #4111 preserves SDR values below paper white in
+  the OpenGL ACES curve. #4090 distinguishes Stubbs PC maps from Xbox.
+  Unique case-insensitive direct gametype file lookup is local work.
+* Included in the private Ark companion. The 095e5b9676 to 6bdc6f6648
+  comparison covers 63 commits including merges. See the
+  [commit and PR references](THIRD_PARTY_NOTICES.md) and
+  [developer credits](CONTRIBUTORS.md#upstream-implementation-credits).
+  Halo 2 browser joins, Quickmatch fallback, colors, Turf objects, host
+  rules and Halo 3 armor grants belong to this component. Local patches
+  0005 and 0006 reuse the campaign lobby and skip unavailable CE menu
+  resources in the Ark shell. Nightly 0b53ca8218 stays separate.
+* Excluded from the Windows target. Steam Deck packaging and input,
+  Xbox build defaults and CI changes. Online services, entitlement
+  enforcement and physical controllers require separate acceptance.
+  Inclusion in the component does not establish network interoperability.
+
 ### Halo CE and optional Ark Preview
 
 * Integrated in CE. OpenCE #900, chestahh b626e9910b. Opening a profile to

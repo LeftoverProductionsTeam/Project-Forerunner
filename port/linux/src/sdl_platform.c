@@ -471,6 +471,34 @@ void console_setup_start(void);
 void console_setup_after_data(const char *data_root);
 #endif
 
+/* Milenko, ChupathingyCE PR #4090 (f3d9991086c4522515ea744c693bdc163440bad6).
+ * Follow this launcher's --mode, environment and saved pack order.
+ * It accepts both a pack ID and a maps_<id> folder name. */
+static int stubbs_mode_wanted(void)
+{
+	const char *named = config_string("game.pack_menus");
+#ifdef HALO_LAUNCHER
+	char argument[512], mode[64] = "";
+	int index;
+
+	for (index = 1; posix_command_line_argument(index, argument, sizeof(argument)); index++)
+	{
+		if (!strncmp(argument, "--mode=", 7))
+			snprintf(mode, sizeof(mode), "%s", argument + 7);
+		else if (!strcmp(argument, "--mode") && posix_command_line_argument(index + 1, argument, sizeof(argument)))
+		{
+			snprintf(mode, sizeof(mode), "%s", argument);
+			index++;
+		}
+	}
+	if (*mode)
+		named = mode;
+	else if (!getenv("HALO_PACK_MENUS") && config_chosen("launcher.default_mode"))
+		named = config_string("launcher.default_mode");
+#endif
+	return named && (!SDL_strcasecmp(named, "stubbs") || !SDL_strcasecmp(named, "maps_stubbs"));
+}
+
 /* the maps folder checked to hold the Xbox maps (platform_maps_folder_check).
 When it holds Halo PC's instead, or no ui.map, the player is told where each
 kind goes and the game quits, rather than failing to load Halo PC's ui.map
@@ -485,6 +513,20 @@ static void data_check_maps(void)
 	BOOL quiet = platform_run_is_quiet();
 
 	new_defaults_offer(quiet);
+	if (stubbs_mode_wanted() && platform_stubbs_pc_maps(platform_data_root()))
+	{
+		platform_log("maps folder: %s", STUBBS_PC_MAPS_WANTED);
+#ifdef HALO_LAUNCHER
+		if (!quiet)
+		{
+			launcher_open_on_maps();
+			return;
+		}
+#endif
+		if (!quiet)
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Forerunner", STUBBS_PC_MAPS_WANTED, NULL);
+		exit(EXIT_FAILURE);
+	}
 	platform_maps_folder_check(&maps);
 	snprintf(where, sizeof(where),
 		"Put the Xbox maps from your Halo: Combat Evolved disc image in %s/maps. "

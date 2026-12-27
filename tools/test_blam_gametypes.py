@@ -216,6 +216,8 @@ def import_menu(tmp_path_factory):
     code += "\n" + function(source, "gametype_files_profile_deleted")
     assert "source_remember(title, names[index], text, length);" in function(source, "gametype_files_import")
     code += "\n" + source[source.index("#define BLAM_NAME_CUT"):source.index("void gametype_files_import(")]
+    code += "\n" + function(source, "gametype_build")
+    code += "\n" + function(source, "gametype_files_read_game")
     # The profile stub is seeded as if a previously saved game type were present.
     folder = tmp_path_factory.mktemp("blam-import")
     driver = folder / "menu.c"
@@ -233,6 +235,20 @@ enum { FALSE, TRUE, NONE = -1, MAXIMUM_GAMETYPES = 64, READ_ONLY_BIT = 0x4000000
 static const char *root, *mode;
 static const char *folder(void) { return root; }
 #define MAX_GAMENAME 32
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+struct game_variant {
+    int game_engine_index;
+    struct { int score_to_win; } universal_variant;
+    wchar_t human_readable_game_description[MAX_GAMENAME];
+};
+struct game_variant_options { int entry; };
+static void server_gametype_variant_build(const struct server_gametype *game, struct game_variant *variant,
+                                          struct game_variant_options *options)
+{
+    variant->game_engine_index = game->values[SERVER_GAMETYPE_BASE];
+    variant->universal_variant.score_to_win = game->values[SERVER_GAMETYPE_SCORE_LIMIT];
+    options->entry = game->values[SERVER_GAMETYPE_ENEMY_VEHICLE_ENTRY];
+}
 static int playlist_profile_get_display_name(long index, wchar_t *name)
 {
     wcscpy(name, index == 2 ? L"Alias" : index == 3 ? L"01234567890" : L"01234567890 plus");
@@ -264,7 +280,13 @@ int main(int argc, char **argv)
     assert(argc == 3);
     root = argv[1];
     mode = argv[2];
-    if (!strcmp(mode, "invalid")) {
+    if (!strncmp(mode, "file:", 5)) {
+        struct game_variant variant;
+        struct game_variant_options options;
+        if (gametype_files_read_game(mode + 5, &variant, &options))
+            printf("\nselected %ls score=%d entry=%d\n", variant.human_readable_game_description,
+                   variant.universal_variant.score_to_win, options.entry);
+    } else if (!strcmp(mode, "invalid")) {
         char title[SERVER_GAMETYPE_TITLE_SIZE];
         assert(!blam_folder_title("Caf\351", TRUE));
         assert(!strcmp(blam_folder_title("Caf\351", FALSE), "Imported"));
@@ -315,6 +337,17 @@ int main(int argc, char **argv)
         return result.stdout
 
     return run
+
+
+def test_file_launch_canonical_stem_and_authored_title(import_menu, tmp_path):
+    rules = 'base = "team_slayer"\nscore_limit = 37\n[vehicles]\nenemy_vehicle_entry = true\n'
+    saved = tmp_path / "riders.toml"
+    saved.write_text(rules)
+    assert "selected riders score=37 entry=1" in import_menu(tmp_path, "file:Riders")
+    saved.write_text('name = "Team Ride"\n' + rules)
+    assert "selected Team Ride score=37 entry=1" in import_menu(tmp_path, "file:RIDERS")
+    assert "selected " not in import_menu(tmp_path, "file:../riders")
+    assert list(tmp_path.iterdir()) == [saved]
 
 
 def test_legacy_menu_import_preserves_original_and_saved_rules(import_menu, tmp_path):

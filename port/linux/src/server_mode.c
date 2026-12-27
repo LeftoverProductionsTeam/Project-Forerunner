@@ -285,6 +285,26 @@ static void print_spark_capabilities(void)
 				"Host controls rigid ground and hover vehicle hulls. Full Halo 2 menus on Preview." :
 				"Local only. Auto uses the original menus if available. Compact selects MCC menus without changing file sets.");
 			server_json_object_end(&json);
+			server_json_object_begin(&json, "host_rules");
+			server_json_string(&json, "authority", "Ark Preview host only. Use the selected title profile, not CE or Spark map fields.");
+			server_json_string(&json, "serialization", "Preview profile config.toml under [network]. Quit the title before editing.");
+			server_json_string(&json, "reload", "Next Preview host session. No recompilation.");
+			server_json_boolean(&json, "live_edit", 0);
+			server_json_string(&json, "readback", "Preview network settings and host profile. Connect matching title and map editions.");
+			server_json_object_begin(&json, "lobby_timeout");
+			server_json_integer(&json, "default", 30);
+			server_json_integer(&json, "min", 0);
+			server_json_integer(&json, "max", 3600);
+			server_json_string(&json, "validation", "Integer seconds for silent machines in the lobby after map acquisition. Zero disables the timeout.");
+			server_json_object_end(&json);
+			if (h2)
+			{
+				server_json_object_begin(&json, "hit_line_of_sight_halo2");
+				server_json_boolean(&json, "default", 0);
+				server_json_string(&json, "validation", "Boolean. Refuse client hits through walls only when hosting Halo 2. Independent of hit_line_of_sight.");
+				server_json_object_end(&json);
+			}
+			server_json_object_end(&json);
 			server_json_object_end(&json);
 		}
 		if (ark_games[game].join_label)
@@ -299,6 +319,7 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "path", "Ark/" ARK_ODST_EXE);
 			server_json_string(&json, "revision", ARK_ODST_REVISION);
 			server_json_string(&json, "sha256", ARK_ODST_SHA256);
+			server_json_string(&json, "notices", "Ark/odst/THIRD-PARTY-NOTICES.txt");
 			server_json_string(&json, "notices_sha256", ARK_ODST_NOTICES_SHA256);
 			server_json_string(&json, "sdl_sha256", ARK_SDL_SHA256);
 			server_json_boolean(&json, "network", 0);
@@ -306,7 +327,7 @@ static void print_spark_capabilities(void)
 			server_json_object_begin(&json, "offline_campaign_lobby");
 			server_json_boolean(&json, "requires_offline_component", 1);
 			server_json_string(&json, "formats", "Installed ODST MCC campaign maps and matching mission data.");
-			server_json_string(&json, "entry", "Select Game > Halo 3: ODST > Campaign. Direct mission starts are solo.");
+			server_json_string(&json, "entry", "Select Game > Halo 3: ODST > Campaign. The separate direct picker defaults to solo.");
 			server_json_string(&json, "join", "On the mission list, players 2-4 press A or Start to join and B to leave.");
 			server_json_integer(&json, "max_local_players", 4);
 			server_json_boolean(&json, "network", 0);
@@ -352,12 +373,28 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "reload", "Next Select Game launch. No map edit or LiveLink write. Independent of shared graphics preferences.");
 			server_json_object_end(&json);
 			server_json_string(&json, "mission_environment", "HALO_H3_START_MISSION");
+			server_json_object_begin(&json, "direct_campaign_players");
+			server_json_string(&json, "setting", "launcher.ark_campaign_players");
+			server_json_string(&json, "entry", "Play > Select Game > MCC Campaign Players");
+			server_json_string(&json, "environment", "HALO_H3_COOP_PLAYERS");
+			server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
+			server_json_string(&json, "serialization", "Launcher TOML string from 1 to 4. No cache or sidecar fields.");
+			server_json_integer(&json, "default", 1);
+			server_json_integer(&json, "max_local_players", 4);
+			server_json_boolean(&json, "live_edit", 0);
+			server_json_boolean(&json, "network", 0);
+			server_json_string(&json, "validation", "MCC campaign only. Above 1 requires matching companion and notices, a playable level and local controllers. Check the mission limit.");
+			server_json_string(&json, "scope", "Experimental local split screen. No effect on title lobbies, joins or Firefight.");
+			server_json_string(&json, "reload", "Next direct mission launch. No map rebuild.");
+			server_json_string(&json, "readback", "Check h3 coop local count in the child debug.txt and the individual HUDs in gameplay.");
+			server_json_object_end(&json);
 			server_json_array_begin(&json, "mcc_campaign");
 			for (int m = 0; m < count; ++m)
 			{
 				server_json_object_begin(&json, NULL);
 				server_json_string(&json, "scenario", missions[m].id);
 				server_json_string(&json, "title", missions[m].title);
+				server_json_integer(&json, "max_local_players", ark_mission_local_limit(&missions[m]));
 				if (odst && !strcmp(missions[m].id, "sc130"))
 					server_json_boolean(&json, "requires_offline_component", 1);
 				server_json_object_end(&json);
@@ -721,7 +758,7 @@ static void print_spark_authoring(void)
 	server_json_object_end(&json);
 	server_json_string(&json, "server_rules", "Dedicated /api/gametypes lists valid values. Use [options] force_team_spawns and [slayer] infection_* or gun_game_* with the corresponding base.");
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE_NO_NETWORK_TEST)
-	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Use server_rules format. Restart match to apply. Invalid rules exit 2.");
+	server_json_string(&json, "gametype_file", "CE multiplayer. HALO_NETWORK_TEST=local:<map>:file:<name> or host:<map>:file:<name>. Host reads gametypes/<name>.toml under HALO_SAVE_ROOT at game setup. Write lowercase stems matching [a-z0-9][a-z0-9_-]{0,30}. Direct file: lookup ignores ASCII case and rejects ambiguous filenames. Use server_rules format. Restart match to apply. Invalid rules exit 2.");
 	server_json_object_begin(&json, "legacy_gametype_import");
 	server_json_string(&json, "source", "HALO_SAVE_ROOT/gametypes/<folder>/blam.lst");
 	server_json_boolean(&json, "source_read_only", TRUE);

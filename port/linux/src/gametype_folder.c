@@ -79,9 +79,8 @@ int gametype_folder_read(const char *folder, const char *name, char *text, int s
 	return gametype_folder_read_checked(folder, name, text, size, NULL);
 }
 
-int gametype_folder_read_checked(const char *folder, const char *name, char *text, int size, int *absent)
+static int read_text(const char *path, char *text, int size, int *absent)
 {
-	char path[1024];
 	FILE *file;
 	size_t count;
 
@@ -90,7 +89,7 @@ int gametype_folder_read_checked(const char *folder, const char *name, char *tex
 	if (size <= 0)
 		return -1;
 	text[0] = 0;
-	if (!file_path(folder, name, "", path, sizeof(path)))
+	if (!path)
 		return -1;
 	file = fopen(path, "rb");
 	if (!file)
@@ -109,6 +108,65 @@ int gametype_folder_read_checked(const char *folder, const char *name, char *tex
 	fclose(file);
 	text[count] = 0;
 	return (int)count;
+}
+
+int gametype_folder_read_checked(const char *folder, const char *name, char *text, int size, int *absent)
+{
+	char path[1024];
+
+	return read_text(file_path(folder, name, "", path, sizeof(path)) ? path : NULL, text, size, absent);
+}
+
+static char lower_ascii(char c)
+{
+	return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+}
+
+/* Forerunner extension to Milenko's ChupathingyCE file: lookup (965a7792c4).
+ * Scan only on explicit launch. The ordinary menu's list, saves and deletes
+ * still require canonical stems. A first-match filesystem lookup cannot
+ * distinguish e.g. Riders.toml and riders.toml on case-sensitive volumes. */
+int gametype_folder_read_for_play(const char *folder, const char *name, char canonical[GAMETYPE_FOLDER_NAME_SIZE],
+	char *text, int size)
+{
+	char wanted[GAMETYPE_FOLDER_NAME_SIZE + sizeof(EXTENSION)], entry[256], path[1024];
+	void *directory;
+	size_t index;
+	int found = 0;
+
+	if (size <= 0)
+		return -1;
+	text[0] = 0;
+	if (!name || strlen(name) >= GAMETYPE_FOLDER_NAME_SIZE)
+		return GAMETYPE_FOLDER_INVALID;
+	for (index = 0; name[index]; index++)
+		canonical[index] = lower_ascii(name[index]);
+	canonical[index] = 0;
+	if (!gametype_folder_name_valid(canonical))
+		return GAMETYPE_FOLDER_INVALID;
+	if (!folder || !*folder || !(directory = posix_directory_open(folder)))
+		return -1;
+	snprintf(wanted, sizeof(wanted), "%s%s", canonical, EXTENSION);
+	while (posix_directory_next(directory, entry, sizeof(entry)))
+	{
+		for (index = 0; wanted[index] && wanted[index] == lower_ascii(entry[index]); index++)
+			;
+		if (wanted[index] || entry[index])
+			continue;
+		if (found)
+		{
+			posix_directory_close(directory);
+			return GAMETYPE_FOLDER_AMBIGUOUS;
+		}
+		found = snprintf(path, sizeof(path), "%s/%s", folder, entry);
+		if (found <= 0 || (size_t)found >= sizeof(path))
+		{
+			posix_directory_close(directory);
+			return -1;
+		}
+	}
+	posix_directory_close(directory);
+	return found ? read_text(path, text, size, NULL) : -1;
 }
 
 int gametype_folder_write(const char *folder, const char *name, const char *text)

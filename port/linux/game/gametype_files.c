@@ -611,7 +611,8 @@ void gametype_files_import(
 	blam_import();
 }
 
-/* ChupathingyCE 965a7792c4, using our native variant and PC options. */
+/* Milenko, ChupathingyCE 965a7792c4b0655b46e7e77a25ec538fb4efbf31.
+ * Only the canonical stem or the authored title identifies the variant. */
 boolean gametype_files_read_game(
 	char const *name,
 	struct game_variant *variant,
@@ -621,16 +622,25 @@ boolean gametype_files_read_game(
 	struct server_gametype gametype;
 	char error[SERVER_CONFIG_ERROR_SIZE];
 	char title[SERVER_GAMETYPE_TITLE_SIZE];
-	int length = gametype_folder_read(folder(), name, text, sizeof(text));
+	char canonical[GAMETYPE_FOLDER_NAME_SIZE];
+	int length = gametype_folder_read_for_play(folder(), name, canonical, text, sizeof(text));
 
-	if (length < 0 || !server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
+	if (length < 0)
 	{
-		platform_log("game types: %s.toml is not read: %s", name, length < 0 ? "not there, or too large" : error);
+		platform_log("game types: cannot load file:%s: %s", name ? name : "",
+			length == GAMETYPE_FOLDER_AMBIGUOUS ? "rename conflicting TOML files that differ only by case" :
+			length == GAMETYPE_FOLDER_INVALID ? "use a 1-31 character game type stem without a path or extension" :
+			"missing, unreadable or too large");
 		return FALSE;
 	}
-	file_title(&gametype, name, title);
+	if (!server_gametype_parse(text, (size_t)length, &gametype, error, sizeof(error)))
+	{
+		platform_log("game types: %s.toml is not read: %s", canonical, error);
+		return FALSE;
+	}
+	file_title(&gametype, canonical, title);
 	gametype_build(&gametype, title, variant, options);
-	platform_log("game types: loaded %s.toml as %s (engine %d, score %d)", name, title,
+	platform_log("game types: loaded %s.toml as %s (engine %d, score %d)", canonical, title,
 		(int)variant->game_engine_index, (int)variant->universal_variant.score_to_win);
 	return TRUE;
 }

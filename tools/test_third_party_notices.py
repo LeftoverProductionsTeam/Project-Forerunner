@@ -109,6 +109,25 @@ def test_generated_file_carries_every_license_text(package, tmp_path):
     assert "LICENSE.txt" in text
 
 
+def test_ark_pins_and_patch_sources_reach_player_credits():
+    header = notices.read_text("port/linux/src/ark_component.h")
+    pins = re.findall(r'#define ARK_(?:ODST_)?REVISION "([0-9a-f]{40})"', header)
+    assert len(pins) == 2
+    credits = notices.read_text("CONTRIBUTORS.md")
+    packaged = notices.render("game", [])
+    repository = "https://github.com/ChupathingyCE/chupathingyce"
+    sources = {f"{repository}/commit/{pin}" for pin in pins}
+    patches = sorted((ROOT / "tools/ark-patches").glob("*.patch"))
+    assert patches
+    for patch in patches:
+        provenance, diff, _ = patch.read_text(encoding="utf-8").partition("\ndiff --git ")
+        assert diff and f"Upstream: {repository}" in provenance and "Upstream-License:" in provenance, patch
+        sources.update(f"{repository}/commit/{sha}" for sha in re.findall(r"\b[0-9a-f]{40}\b", provenance))
+        sources.update(re.findall(re.escape(repository) + r"/pull/\d+", provenance))
+    for source in sorted(sources):
+        assert source in credits and source in packaged, source
+
+
 def test_runtime_credits_and_optional_provider_notices():
     credits = notices.read_text("CONTRIBUTORS.md")
     for ref in ("OpenCommunityEdition/OpenCE", "ChupathingyCE/chupathingyce", "OpenH1/goath1",

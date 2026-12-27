@@ -1,0 +1,62 @@
+Subject: Start local campaign players for direct Halo 3 and ODST missions
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 095e5b9676b95f78f47444cd65c10ddfbf147ea9
+Upstream-License: GPL-3.0-or-later
+
+Forerunner's direct mission picker bypasses Ark's controller lobby.
+Use the same campaign roster and spawn logic for an explicit local count.
+Keep the native menus' automatic controller joins and solo starts intact.
+
+BirchWoodGod, https://github.com/ChupathingyCE/chupathingyce/pull/3995
+74ff192479dfd80e631136c44d083650d35a3bbe (Halo 3 campaign lobby)
+07b66d54af81316f5098be414b344efd9e9477a7 (ODST campaign lobby)
+ea417d7d33c90b7ff1a47492b512a9141a3f764d (Halo 3 mission recognition)
+Milenko, https://github.com/ChupathingyCE/chupathingyce/pull/3780
+23a402337e5bb531fb3df6b3c06b51d84b1208dc (ODST mission list)
+
+diff --git a/port/linux/game/halo2/h3_menu_basic.c b/port/linux/game/halo2/h3_menu_basic.c
+--- a/port/linux/game/halo2/h3_menu_basic.c
++++ b/port/linux/game/halo2/h3_menu_basic.c
+@@ -626,4 +626,28 @@
+ }
+ 
++/* Forerunner direct MCC launches bypass the campaign lobby. Only a
++ * requested local party on a playable campaign map takes this route. */
++void h3_menu_direct_campaign_players(char const *mission)
++{
++	char const *players = getenv("HALO_H3_COOP_PLAYERS");
++	char const *survival = getenv("HALO_H3_SURVIVAL");
++
++	if (!players || players[0] < '2' || players[0] > '4' || players[1] ||
++		(survival && atoi(survival)) || !mission || !mission[0])
++		return;
++	if (halo3odst_mode_active())
++	{
++		short k;
++		for (k = 0; k < BASIC_ODST_LEVELS; k++)
++			if (!strcmp(mission, basic_odst_levels[k].file))
++				break;
++		if (k == BASIC_ODST_LEVELS)
++			return;
++	}
++	else if (!h3_coop_campaign_level(mission) || !strcmp(mission, "005_intro") || !strcmp(mission, "130_epilogue"))
++		return;
++	h3_coop_lobby_start();
++}
++
+ /* (ODST) a level started from the menu: the campaign's from its start, or a Firefight arena (h3_survival.c), on Normal */
+ static void odst_start(char const *file, boolean firefight, short insertion, char const *title)
+diff --git a/port/linux/game/halo2_mode.c b/port/linux/game/halo2_mode.c
+--- a/port/linux/game/halo2_mode.c
++++ b/port/linux/game/halo2_mode.c
+@@ -2672,4 +2672,10 @@
+ 				mission, mission);
+ 			started = TRUE;
++			if (game_connection() == _game_connection_local && mission == asked_mission)
++			{
++				void h3_menu_direct_campaign_players(char const *mission);
++
++				h3_menu_direct_campaign_players(mission);
++			}
+ 			platform_log("halo3: Halo 3's %s, asked for (no front end)", mission);
+ 			main_set_map_name(level);

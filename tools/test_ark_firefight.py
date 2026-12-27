@@ -240,6 +240,67 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_ark_direct_campaign_uses_lobby_for_playable_local_missions(compiler, tmp_path):
+    patch = "0005-local-mission-players.patch"
+    text, function = patched_function(patch, "void h3_menu_direct_campaign_players(")
+    assert "game_connection() == _game_connection_local && mission == asked_mission" in text
+    assert text.index("h3_menu_direct_campaign_players(mission);") < text.index("main_set_map_name(level);")
+    source, exe = tmp_path / "direct.c", tmp_path / "direct.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ark_component.h"
+static const char *party, *survival;
+static int odst, started;
+static const char *test_setting(const char *key) {
+    if (!strcmp(key, "HALO_H3_COOP_PLAYERS")) return party;
+    assert(!strcmp(key, "HALO_H3_SURVIVAL"));
+    return survival;
+}
+#define getenv test_setting
+static int halo3odst_mode_active(void) { return odst; }
+static int h3_coop_campaign_level(const char *name) {
+    for (int i=0; i<ARK_H3_MISSION_COUNT; ++i)
+        if (!strcmp(ark_h3_missions[i].id, name)) return 1;
+    return 0;
+}
+static void h3_coop_lobby_start(void) { ++started; }
+#define BASIC_ODST_LEVELS ARK_ODST_MISSION_COUNT
+#define basic_odst_levels ark_odst_missions
+#define file id
+""" + function + r"""
+#undef file
+static void check(const char *name, int expected) {
+    started = 0;
+    h3_menu_direct_campaign_players(name);
+    assert(started == expected);
+}
+int main(void) {
+    const char *counts[] = {NULL, "", "0", "1", "2", "3", "4", "5", "-2", "02", "3x"};
+    for (int i=0; i<11; ++i) {
+        party = counts[i];
+        int split = i >= 4 && i <= 6;
+        for (odst=0; odst<=1; ++odst) {
+            survival = NULL;
+            check(NULL, 0); check("", 0); check("guardian", 0);
+            for (int k=0; k<ARK_H3_MISSION_COUNT; ++k)
+                check(ark_h3_missions[k].id, !odst && split && k != 0 && k != ARK_H3_MISSION_COUNT-1);
+            for (int k=0; k<ARK_ODST_MISSION_COUNT; ++k)
+                check(ark_odst_missions[k].id, odst && split);
+            survival = "1";
+            for (int k=0; k<ARK_ODST_ARENA_COUNT; ++k)
+                check(ark_odst_arenas[k].id, 0);
+        }
+    }
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", "-I", str(PATCHES.parents[1] / "port/linux/src"),
+                    str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)
+
+
 def test_odst_split_atmosphere_falls_back_only_for_local_coop(compiler, tmp_path):
     patch = "0004-odst-split-atmosphere.patch"
     text, requested = patched_function(patch, "static int frame_atmosphere_requested(void)")

@@ -244,7 +244,12 @@ with that curve's brightness at the colour's own hue in ICtCp, whose chroma
 fades out as the colour nears the peak: the brightest light goes to white,
 as film and the eye take it, and as the Xbox's 8 bits clipped it, in place
 of staying saturated. Without an HDR display, as GT7's SDR: 250 nits white,
-1.0 at it. */
+1.0 at it.
+
+ACES HDR headroom adapted from Milenko, ChupathingyCE PR #4111, GPL-3.0-or-later
+https://github.com/ChupathingyCE/chupathingyce/commit/1f38be5ac8e8691ade80e6065dc4272f9a145a2a
+Apply the SDR curve through paper white. Only the light past white uses
+the display's extra headroom, so a higher peak never darkens shadows. */
 static const char tone_map_source[] =
 	"uniform sampler2D color_texture;\n"
 	"/* the curve (xgpu.h), the exposure, the peak, and with an HDR display\n"
@@ -255,6 +260,7 @@ static const char tone_map_source[] =
 	"const float GAMMA = 2.2;\n"
 	"const float KNEE = 0.8;\n"
 	"const float WHITE = 8.0;\n"
+	"const float ACES_HEADROOM = 4.0;\n"
 	"\n"
 	"float extended_reinhard(float value, float white)\n"
 	"{\n"
@@ -353,9 +359,11 @@ static const char tone_map_source[] =
 	"\t}\n"
 	"\telse if (tone.x < 1.5)\n"
 	"\t{\n"
-	"\t\tvec3 x = color / peak;\n"
+	"\t\tvec3 over = max(color - vec3(1.0), vec3(0.0));\n"
 	"\n"
-	"\t\tcolor = peak * clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n"
+	"\t\tover = over * over;\n"
+	"\t\tcolor = clamp(color * (2.51 * color + 0.03) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0) +\n"
+	"\t\t\t(peak - 1.0) * over / (over + ACES_HEADROOM);\n"
 	"\t}\n"
 	"\telse if (tone.x < 2.5)\n"
 	"\t{\n"

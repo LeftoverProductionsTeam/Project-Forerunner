@@ -161,6 +161,10 @@ struct platform_maps_folder
 	long pc_maps_beside;
 };
 void platform_maps_folder_check(struct platform_maps_folder *maps);
+/* The 2005 PC release of Stubbs uses a different layout despite version 5. */
+int platform_stubbs_pc_maps(const char *root);
+#define STUBBS_PC_MAPS_WANTED \
+	"These are Stubbs PC maps. Put the maps from your Stubbs Xbox disc in maps_stubbs, then check again."
 /* the older folders of Halo PC maps that can be moved into their new ones
 beside maps (maps/ce to maps_ce, md_maps to maps_md: halo_map_families.h),
 each one's move described on a line of description (size bytes): how many.

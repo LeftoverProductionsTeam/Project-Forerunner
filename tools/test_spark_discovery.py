@@ -283,10 +283,26 @@ def test_authoring_catalog_matches_native_contract(runtime):
                         assert (option["setting"], option["environment"], option["off"], option["on"]) == (
                             "launcher.halo3_basic_menus", "HALO_H3_MENUS", "xbox360", "mcc")
                     assert option["default"] is False
+                    host = component["preview_component"]["host_rules"]
+                    assert not host["live_edit"] and "host" in host["authority"]
+                    assert [host["lobby_timeout"][k] for k in ("min", "default", "max")] == [0, 30, 3600]
+                    if component["mode"] == "halo2":
+                        assert host["hit_line_of_sight_halo2"]["default"] is False
+                    else:
+                        assert "hit_line_of_sight_halo2" not in host
                 else:
                     assert "preview_component" not in component
                     assert "experimental_join_action" not in component and "join_input" not in component
                 if component["mode"] in ("halo3", "halo3odst"):
+                    party = component["direct_campaign_players"]
+                    assert party["setting"] == "launcher.ark_campaign_players"
+                    assert party["environment"] == "HALO_H3_COOP_PLAYERS"
+                    assert not party["network"] and not party["live_edit"]
+                    assert party["default"] == 1 and party["max_local_players"] == 4
+                    assert party["component"] == ("offline_component" if component["mode"] == "halo3odst" else "preview_component")
+                    assert component[party["component"]]["sha256"]
+                    for row in component["mcc_campaign"]:
+                        assert row["max_local_players"] == (1 if row["scenario"] in ("005_intro", "130_epilogue") else 4)
                     sight = component["reticle"]
                     odst = component["mode"] == "halo3odst"
                     assert sight["setting"] == ("launcher.odst_flat_visor" if odst else "launcher.halo3_center_reticle")
@@ -294,7 +310,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert sight["default"] is False and sight["environment"] == "HALO_H3_RETICLE"
                     assert "unzoomed" in sight["scope"] and "LiveLink" in sight["reload"]
                 else:
-                    assert "reticle" not in component
+                    assert "reticle" not in component and "direct_campaign_players" not in component
                 if component["mode"] == "halo3":
                     assert component["mission_environment"] == "HALO_H3_START_MISSION"
                     missions = {m["scenario"]: m["title"] for m in component["mcc_campaign"]}
@@ -316,6 +332,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert "solo" in lobby["entry"] and "A or Start" in lobby["join"]
                     corrected = component["offline_component"]
                     assert corrected["path"] == "Ark/forerunner-odst.exe" and not corrected["network"]
+                    assert corrected["notices"] == "Ark/odst/THIRD-PARTY-NOTICES.txt"
                     assert corrected["sdl_sha256"] == component["sdl_sha256"]
                     assert len(bytes.fromhex(corrected["sha256"])) == 32
                     assert corrected["sha256"] != component["sha256"]
@@ -379,6 +396,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert armor["runtime"] == "halo1"
         settings = indexed("runtime_settings")
         assert settings["network.direct_ip_host"]["default_text"] == "false"
+        players = settings["launcher.ark_campaign_players"]
+        assert players["default_text"].strip('"') == "1" and players["choices"] == ["1", "2", "3", "4"]
         lives = settings["launcher.odst_firefight_lives"]
         assert lives["default_text"].strip('"') == "7"
         assert lives["choices"] == [str(n) for n in range(11)]
@@ -445,6 +464,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "/api/gametypes" in catalog["custom_mode"]["server_rules"]
     if "gametype_file" in catalog["custom_mode"]:
         rules = catalog["custom_mode"]["gametype_file"]
+        assert "ignores ASCII case" in rules and "rejects ambiguous filenames" in rules
         assert "local:<map>:file:<name>" in rules and "host:<map>:file:<name>" in rules
         assert "gametypes/<name>.toml" in rules and "HALO_SAVE_ROOT" in rules
         legacy = catalog["custom_mode"]["legacy_gametype_import"]

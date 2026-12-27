@@ -2565,6 +2565,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"missing, with --setup, or when you hold Shift or a controller's Back\n"
 		"as Fractum Halo starts." },
 #ifdef _WIN64
+	{ "launcher.ark_campaign_players", _config_string, "\"1\"", NULL, _environment_value, _platform_desktop,
+		"Local players for direct MCC campaign missions, 1 to 4. Split screen requires Halo 3 Preview or the patched offline ODST component." },
 	{ "launcher.odst_firefight_lives", _config_string, "\"7\"", "HALO_H3_SURVIVAL_LIVES", _environment_value, _platform_desktop,
 		"ODST offline Firefight starting lives, 0 to 10. Zero means no spare lives." },
 	{ "launcher.halo3_center_reticle", _config_boolean, "false", NULL, _environment_value, _platform_desktop,
@@ -6368,6 +6370,7 @@ static const struct
 	{ "streamer.swearing", { "off", "severe", "strong", "mild", NULL }, NULL },
 	{ "streamer.insults", { "off", "severe", "strong", "mild", NULL }, NULL },
 #ifdef _WIN64
+	{ "launcher.ark_campaign_players", { "1", "2", "3", "4", NULL }, "\"1\"" },
 	{ "launcher.odst_firefight_lives", { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", NULL }, "\"7\"" },
 	{ "launcher.halo2_shadows", { "ark_default", "full", "cheap", "off", NULL }, "\"ark_default\"" },
 	{ "launcher.halo2_materials", { "ark_default", "full", "cheap", NULL }, "\"ark_default\"" },

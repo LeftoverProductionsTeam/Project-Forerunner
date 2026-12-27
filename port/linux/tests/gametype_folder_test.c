@@ -109,6 +109,35 @@ int main(int argc, char **argv)
 	write_raw(folder, ".toml", "x");
 	CHECK(gametype_folder_list(folder, names, 8) == 2 && !strcmp(names[0], "alpha") && !strcmp(names[1], "ctf_pro"));
 	CHECK(gametype_folder_list(folder, names, 1) == 1);
+	/* The file: selector accepts ASCII case variants without making an
+	 * uppercase stem a valid save or changing the catalog. */
+	{
+		char canonical[GAMETYPE_FOLDER_NAME_SIZE], path[1100];
+		const char *bad[] = { "", "../Riders", "A\\B", "C:Bad", "Riders.toml", "A B", "-R", "_A", "R\351",
+			"01234567890123456789012345678901" };
+		FILE *second;
+
+		write_raw(folder, "RiDeRs.ToMl", "base = \"ctf\"\n");
+		CHECK(gametype_folder_read_for_play(folder, "Riders", canonical, text, sizeof(text)) == 13);
+		CHECK(!strcmp(canonical, "riders") && !strcmp(text, "base = \"ctf\"\n"));
+		CHECK(gametype_folder_read_for_play(folder, "riders", canonical, text, sizeof(text)) == 13);
+		CHECK(gametype_folder_read_for_play(folder, "Alpha", canonical, text, sizeof(text)) == 14);
+		CHECK(!strcmp(canonical, "alpha") && !strcmp(text, "base = \"race\"\n"));
+		CHECK(gametype_folder_read_for_play(folder, "RIDERS", canonical, text, 4) == -1 && !text[0]);
+		CHECK(gametype_folder_read_for_play(folder, "rider", canonical, text, sizeof(text)) == -1);
+		CHECK(!gametype_folder_write(folder, "Riders", "x") && !gametype_folder_remove(folder, "Riders"));
+		for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+			CHECK(gametype_folder_read_for_play(folder, bad[i], canonical, text, sizeof(text)) == GAMETYPE_FOLDER_INVALID);
+		/* A volume accepting both spellings must reject even an exact hit. */
+		snprintf(path, sizeof(path), "%s/riders.toml", folder);
+		second = fopen(path, "wbx");
+		if (second)
+		{
+			fclose(second);
+			CHECK(gametype_folder_read_for_play(folder, "riders", canonical, text, sizeof(text)) == GAMETYPE_FOLDER_AMBIGUOUS);
+			CHECK(!text[0]);
+		}
+	}
 	/* refused: a name that is not one, a file too large to read */
 	CHECK(!gametype_folder_write(folder, "../escape", "x"));
 	CHECK(gametype_folder_read(folder, "../escape", text, sizeof(text)) == -1);

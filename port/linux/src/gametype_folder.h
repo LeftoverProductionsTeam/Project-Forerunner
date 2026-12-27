@@ -43,6 +43,13 @@ int gametype_folder_read(const char *folder, const char *name, char *text, int s
 /* Only a missing file is safe to create after a failed read. */
 int gametype_folder_read_checked(const char *folder, const char *name, char *text, int size, int *absent);
 
+/* A file:<stem> launch may spell the stem with ASCII capitals. Resolve one
+ * exact file, returning its lowercase game ID separately from its text.
+ * A case collision is never resolved by directory enumeration order. */
+enum { GAMETYPE_FOLDER_AMBIGUOUS = -2, GAMETYPE_FOLDER_INVALID = -3 };
+int gametype_folder_read_for_play(const char *folder, const char *name, char canonical[GAMETYPE_FOLDER_NAME_SIZE],
+	char *text, int size);
+
 /* a file written whole (a new file beside it, renamed over it), the folder
 made if it is not there: 1, else 0 (nothing changed) */
 int gametype_folder_write(const char *folder, const char *name, const char *text);

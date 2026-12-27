@@ -1,0 +1,64 @@
+Subject: Skip CE-only menu resource probes on Ark's native shells
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 095e5b9676b95f78f47444cd65c10ddfbf147ea9
+Upstream-License: GPL-3.0-or-later
+
+Extend Milenko's shell selection to CE playlist initialization and the
+CE virtual keyboard. Halo 2 uses its own main menu and keyboard. Halo 3
+can use a stand-in map when ui.map is absent. Preserve the CE fallback
+including its diagnostics, player profile checks and old-map cleanup.
+
+Milenko, Halo 2 native shell, https://github.com/ChupathingyCE/chupathingyce/pull/3050
+https://github.com/ChupathingyCE/chupathingyce/commit/d16d4c557debee8c09765f0b85994f875aec5c20
+Milenko, Halo 3 stand-in maps, https://github.com/ChupathingyCE/chupathingyce/pull/3666
+https://github.com/ChupathingyCE/chupathingyce/commit/369de6aacedb5b8a6182aae5097deda0ac702962
+https://github.com/ChupathingyCE/chupathingyce/commit/24acb5e796ec6afc37bd0bc81523e90f36e6829c
+
+diff --git a/source/interface/ui_widget.c b/source/interface/ui_widget.c
+--- a/source/interface/ui_widget.c
++++ b/source/interface/ui_widget.c
+@@ -1796,4 +1796,7 @@
+ 
+ static boolean main_screen_shell_first_load = TRUE;
++/* Written once before starting the filesystem worker. Only the main
++thread should choose the shell or query its map and menu state. */
++static boolean initialize_ce_playlists = TRUE;
+ 
+ short dashboard_abort_error = NONE;
+@@ -7468,5 +7471,6 @@ static unsigned long __stdcall filesystem_initialization_thread_proc(
+ 		long profile_index;
+ 
+-		playlist_profiles_enumerate_available_to_local_player_index(NONE, &number_of_profiles, &profile_index);
++		if (initialize_ce_playlists)
++			playlist_profiles_enumerate_available_to_local_player_index(NONE, &number_of_profiles, &profile_index);
+ 		player_profiles_enumerate_available_to_local_player_index(NONE, &number_of_profiles, &profile_index, TRUE);
+ 		player_ui_get_player1_last_used_profile_index();
+@@ -7501,5 +7505,7 @@ void main_screen_shell_load(
+ {
+ 	boolean load_main_menu = TRUE;
++	boolean ce_shell = TRUE;
++	HALO2({ extern boolean halo2_mode_shell_active(void); ce_shell = !halo2_mode_shell_active(); })
+ 
+ 	ui_widgets_inhibit_processing(FALSE);
+ 	if (main_screen_shell_first_load == TRUE)
+@@ -7529,5 +7535,6 @@ void main_screen_shell_load(
+ 				load_main_menu = TRUE;
+ 		}
++		initialize_ce_playlists = ce_shell;
+ 		perform_filesystem_initialization();
+ 		input_abstraction_reset_controller_detection_timer();
+ 		/* port: the MCC maps' catalog read now, behind the intro or the
+@@ -7545,5 +7552,5 @@ void main_screen_shell_load(
+ 			extern char const *pc_menus_root_name(void);
+ 
+-			if (HALO2(!__extension__ ({ boolean halo2_mode_shell_active(void); /* port: Halo 2 mode's main menu is its own (halo2_mode.c): no screen of this engine's over it */ halo2_mode_shell_active(); }) &&) !ui_widget_load_by_name_or_tag(pc_menus_root_name(), NONE, NULL, NONE, NONE, NONE, NONE))
++			if (ce_shell && !ui_widget_load_by_name_or_tag(pc_menus_root_name(), NONE, NULL, NONE, NONE, NONE, NONE))
+ 				error(_error_silent, "failed to load main screen shell window");
+ 		}
+@@ -7567,5 +7574,5 @@ void main_screen_shell_load(
+ 		reset_last_player1_profile_index();
+ 	}
+-	if (!virtual_keyboard_initialize())
++	if (ce_shell && !virtual_keyboard_initialize())
+ 		error(_error_silent, "failed to initialize the virtual keyboard");
+ 	main_screen_shell_first_load = FALSE;

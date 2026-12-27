@@ -1,5 +1,29 @@
 # Spark–Forerunner integration contract status
 
+### Local MCC campaign parties and saved CE games
+
+* For CE multiplayer, follow `--spark-authoring` → `custom_mode.gametype_file`.
+  Write one host TOML under `HALO_SAVE_ROOT/gametypes` using a lowercase
+  ASCII stem matching `[a-z0-9][a-z0-9_-]{0,30}`. Direct `file:` reads
+  accept a unique case-insensitive filename. Rename conflicting files before
+  play. Check the normalized name, engine and score in the host log on each
+  restart. There is no guest copy or live file synchronization.
+* In Windows game discovery, read `direct_campaign_players` and per-scenario
+  `mcc_campaign[].max_local_players`. Set `launcher.ark_campaign_players`
+  to a string from `"1"` (solo) through `"4"`. For split screen select
+  Halo 3 Preview or offline ODST with matching executable and notices.
+  This selects controllers for a direct playable MCC campaign start.
+  Cinematic-only starts allow one. Firefight, online joins and title lobbies
+  use their own controls. Inspect the local count and body lines in the
+  child debug log and check each view. No cache or script edit is involved.
+* In the 6bdc6f66 companion, read `preview_component.host_rules` for
+  the Preview title host. Store `[network]` keys in its own profile with
+  the title closed. `lobby_timeout` accepts 0–3600 seconds (default 30,
+  0 disables) after map acquisition. Halo 2 also accepts
+  `hit_line_of_sight_halo2` (boolean, default false). Read back the
+  network settings at the next host session. These controls do not grant
+  live editing, cross-title networking or native CE simulation of Ark maps.
+
 ### CE occupied vehicles and Ark Preview (Windows x64 e7b4d4a913)
 
 * Read `--spark-authoring` field `custom_mode.enemy_vehicle_entry`.

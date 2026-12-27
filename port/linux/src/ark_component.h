@@ -8,10 +8,10 @@
 /* Private Win64 build for offline ODST and optional Halo 2/3 Preview.
  * Keep the official Ark package for setup and default launches.
  * Build from this base plus tools/ark-patches in order. */
-#define ARK_ODST_REVISION "095e5b9676b95f78f47444cd65c10ddfbf147ea9"
+#define ARK_ODST_REVISION "6bdc6f6648a45dba820f35b89c82e0ba27f1c098"
 #define ARK_ODST_EXE "forerunner-odst.exe"
-#define ARK_ODST_NOTICES_SHA256 "fbf6946a375e5860b59359cc90c2529537d61111bd7f9e30299d0973f4cf1122"
-#define ARK_ODST_SHA256 "250efc1deaa7b6c16bb05a067f0dc4a1924cb4e4cdf8d590f53eb239bd6489aa"
+#define ARK_ODST_NOTICES_SHA256 "8da19268d58c4a65679a61208541495ef0d50197dc2561ca9bc183029d145912"
+#define ARK_ODST_SHA256 "4b40a759b942c8e2203027d6708481a1b95de4fe1b2016b27a99121ce62a616b"
 #define ARK_SDL_SHA256 "1f98969319302a100931f4385e5918a0bd53ab07773040682d22e7edb54858c0"
 static const struct {
 	const char *title, *mode, *formats;
@@ -25,6 +25,12 @@ static const struct {
 /* The pinned halo2_mode.c consumes a scenario basename, never a path.
  * These are the campaign entries in the owner's MCC Halo 3 mapinfo. */
 struct ark_mission { const char *id, *title; };
+/* The opening and ending movies are not player starts. Keep the launcher
+ * and Spark's direct mission metadata in agreement. */
+static inline int ark_mission_local_limit(const struct ark_mission *mission)
+{
+	return !strcmp(mission->id, "005_intro") || !strcmp(mission->id, "130_epilogue") ? 1 : 4;
+}
 static const struct ark_mission ark_h3_missions[] = {
 	{ "005_intro", "Arrival" }, { "010_jungle", "Sierra 117" },
 	{ "020_base", "Crow's Nest" }, { "030_outskirts", "Tsavo Highway" },

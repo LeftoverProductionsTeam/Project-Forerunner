@@ -27,7 +27,7 @@ static struct object_datum {long definition_index;struct {short name_index; unsi
 static boolean stale,deleted,item_replica;
 static int role=1,sent;
 static struct scenario {struct tag_block cutscene_flags;} scenario_state;
-static struct {short objective,nav_point_count,nav_refresh_next,nav_refresh_remaining;struct {short kind,nav_index;long target,marker;real vertical_offset;} nav_points[MAXIMUM_NAV_POINTS];} host_hud_state,checkpoint_hud_state;
+static struct coop_script_hud host_hud_state,checkpoint_hud_state;
 static struct coop_checkpoint_players checkpoint_players;
 static struct {boolean refresh,joined;long machines[2];short machine_count;boolean objective_pending;
 	boolean objective_waiting[HALO_PORT_MAXIMUM_NETWORK_MACHINES];} host_resend;
@@ -116,6 +116,94 @@ int main(int argc,char **argv)
 {
  char const *name=argc>1?argv[1]:"host";struct hud_nav_point_player_datum other;int i;
  memset(views,NONE,sizeof(views));scenario_state.cutscene_flags.count=3;hud_definition.waypoint.arrows.count=2;host_hud_state.objective=NONE;
+ /* OpenCE #981 (chestahh, abefd81732bebcd9b940bf3f3b97a232442cfa66,
+  * AGPL-3.0-or-later), adapted to our bounded queue and checkpoint cache. */
+ if(!strncmp(name,"override-",9)){
+  const char *which=name+9;
+  long unit=players[0].unit_index,other_unit=players[1].unit_index;
+  players[1].team_index=1;
+  if(!strcmp(which,"during")){
+   int private_count=0,shared_count=0,tick,j;
+   for(i=0;i<16;i++)network_coop_note_nav_point(_coop_nav_point_team_flag,0,1,i,0);
+   queue_used=0;host_resend.refresh=TRUE;host_send_hud_state();
+   CHECK(queue_used==8,"first half of team batch lost");
+   host_resend.refresh=FALSE;
+   network_coop_note_nav_point(_coop_nav_point_unit_flag,1,unit,15,1.f);
+   CHECK(queue_used==9&&events[8].type==_coop_nav_point_unit_flag&&events[8].target==unit&&events[8].value==1,
+         "the private change did not reach its viewer");
+   for(tick=0;tick<4;tick++){
+    queue_used=0;host_send_hud_state();
+    CHECK(queue_used<=8,"split marker exceeded tick budget");
+    for(j=0;j<queue_used;j++)if(events[j].object_index==15){
+     CHECK(events[j].type==_coop_nav_point_unit_flag,"shared arrow superseded a newer private change");
+     if(events[j].target==unit&&events[j].value==1)private_count++;
+     if(events[j].target==other_unit&&events[j].value==0)shared_count++;
+    }
+   }
+   CHECK(shared_count==1&&!private_count&&!host_hud_state.nav_refresh_remaining,
+         "update during the pass lost or repeated an unaffected viewer's arrow");
+   return 0;
+  }
+  if(!strcmp(which,"busy")||!strcmp(which,"checkpoint")){
+   players[2].team_index=1;
+   network_coop_note_nav_point(_coop_nav_point_team_object,0,1,0x9001,.4f);
+   queue_limit=1;
+   network_coop_note_nav_point(_coop_nav_point_unit_object,NONE,unit,0x9001,0.f);
+   queue_used=0;host_send_hud_state();
+   CHECK(queue_used==1&&events[0].type==_coop_nav_point_unit_object&&events[0].target==other_unit&&
+         events[0].value==0,"full queue lost first eligible viewer or revived a private cancellation");
+   if(!strcmp(which,"checkpoint")){
+    network_coop_checkpoint_saved();
+    queue_used=0;network_coop_reverted(clock_time);
+    queue_limit=MAXIMUM_QUEUED_EVENTS;queue_used=0;host_resend.refresh=TRUE;host_send_hud_state();
+    CHECK(queue_used==2&&events[0].target==other_unit&&events[1].target==players[2].unit_index,
+          "revert kept an old send cursor, lost a suppression or restored a pending cancellation");
+    return 0;
+   }
+   queue_used=0;host_send_hud_state();
+   CHECK(queue_used==1&&events[0].target==players[2].unit_index&&events[0].value==0,
+         "retry did not resume at the first unsent viewer");
+   queue_used=0;host_send_hud_state();
+   CHECK(queue_used==1&&events[0].target==unit&&events[0].value==NONE,
+         "full queue dropped a unit's removal of a team-only marker");
+   return 0;
+  }
+  coop_refresh_nav_points();
+  hud_activate_team_nav_point_with_flag(0,1,1,.25f);
+  if(!strcmp(which,"order")){
+   hud_unit_activate_nav_point_with_flag(1,unit,1,.5f);
+   host_resend.refresh=TRUE;queue_used=0;host_send_hud_state();
+   CHECK(queue_used==2&&events[0].type==_coop_nav_point_unit_flag&&events[0].target==other_unit&&
+         events[0].value==0&&events[0].reals[0]==.25f&&events[1].target==unit&&
+         events[1].value==1&&events[1].reals[0]==.5f,"replay replaced a player's chosen arrow or offset");
+   hud_activate_team_nav_point_with_flag(0,1,1,1.f);
+   queue_used=0;host_send_hud_state();
+   CHECK(queue_used==1&&events[0].type==_coop_nav_point_team_flag&&events[0].reals[0]==1.f,
+         "stale unit arrow overrode a later team change");
+   hud_unit_activate_nav_point_with_flag(1,unit,1,.5f);
+   hud_deactivate_team_nav_point_with_flag(1,1);
+   queue_used=0;host_send_hud_state();
+   CHECK(!queue_used&&!host_hud_state.nav_point_count,"team removal left a stale override");
+   return 0;
+  }
+  hud_unit_deactivate_nav_point_with_flag(unit,1);
+  if(!strcmp(which,"switch")){
+   players[0].team_index=2;coop_refresh_nav_points();
+   players[0].team_index=1;coop_refresh_nav_points();
+   CHECK(!contains(0,1)&&contains(1,1),"team switch resurrected a hidden arrow or removed another player's");
+   return 0;
+  }
+  queue_used=0;host_resend.refresh=TRUE;host_send_hud_state();
+  CHECK(queue_used==1&&events[0].type==_coop_nav_point_unit_flag&&events[0].target==other_unit,
+        "removed unit marker came back on refresh");
+  players[0].unit_index+=0x10000;
+  network_coop_note_nav_point(_coop_nav_point_unit_flag,0,players[0].unit_index,2,0);
+  queue_used=0;host_send_hud_state();
+  for(i=0;i<queue_used;i++)if(events[i].target==players[0].unit_index&&events[i].object_index==1)break;
+  CHECK(queue_used==3&&i<queue_used,
+        "replacement in a reused slot inherited the old body's suppression");
+  return 0;
+ }
  if(!strcmp(name,"queue-reconnect")){
   role=3;
   players[0].local_player_index=NONE;
