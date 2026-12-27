@@ -372,18 +372,11 @@ static struct unit_camera const *unit_camera_get(
 		vehicle = vehicle_try_and_get(unit->object.parent_object_index);
 		if (vehicle)
 		{
-			struct unit_definition *definition;
-			struct unit_seat *seat;
-
-			definition = vehicle_definition_get(vehicle->definition_index);
-			seat = TAG_BLOCK_GET_ELEMENT(
-				&definition->unit.seats,
-				unit->unit.parent_seat_index,
-				struct unit_seat);
-			if (seat->flags &
+			struct unit_seat *seat = unit_camera_seat(vehicle->definition_index, unit->unit.parent_seat_index);
+			if (seat && (seat->flags &
 				(FLAG(_unit_seat_invisible_bit) |
 					FLAG(_unit_seat_driver_bit) |
-					FLAG(_unit_seat_third_person_camera_bit)))
+					FLAG(_unit_seat_third_person_camera_bit))))
 			{
 				camera = &seat->camera;
 			}

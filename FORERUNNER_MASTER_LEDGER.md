@@ -8,7 +8,8 @@ benchmarks and release packaging deferred. No repeated admission attempts.
 
 In the next grouped Windows qualification after streaming, include the CE
 campaign checks below. During co-op, spectate a moving teammate on foot and
-in a turning Ghost. Check target changes, respawn and the initial body view
+in a turning Ghost. Check rider ejection and vehicle removal during the
+camera transition. Check target changes, respawn and the initial body view
 with interpolation on and off. Test Death Camera → Co-op Eyes in profile
 and pause settings, saved choice, aim smoothing, zoom, per-view body and
 marker hiding, and return to external view when boarding. Watch a local

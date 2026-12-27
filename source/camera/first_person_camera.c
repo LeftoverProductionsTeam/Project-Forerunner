@@ -82,7 +82,13 @@ void first_person_camera_deterministic(
 {
 	struct unit_datum *unit;
 
-	unit = unit_get(unit_index);
+	unit = unit_try_and_get(unit_index);
+	if (!unit)
+	{
+		*position = *global_origin3d;
+		*forward = *global_forward3d;
+		return;
+	}
 	unit_get_camera_position(unit_index, position);
 	*forward = unit->unit.aiming_vector;
 
@@ -93,16 +99,8 @@ void first_person_camera_deterministic(
 		vehicle = vehicle_try_and_get(unit->object.parent_object_index);
 		if (vehicle)
 		{
-			struct unit_definition *definition;
-			struct unit_seat *seat;
-
-			definition = vehicle_definition_get(vehicle->definition_index);
-			seat = TAG_BLOCK_GET_ELEMENT(
-				&definition->unit.seats,
-				unit->unit.parent_seat_index,
-				struct unit_seat);
-
-			if (TEST_FLAG(seat->flags, _unit_seat_first_person_camera_bit))
+			struct unit_seat *seat = unit_camera_seat(vehicle->definition_index, unit->unit.parent_seat_index);
+			if (seat && TEST_FLAG(seat->flags, _unit_seat_first_person_camera_bit))
 			{
 				struct object_marker marker;
 
@@ -128,8 +126,9 @@ void first_person_camera_fake(
 {
 	struct unit_datum *unit;
 
-	unit = unit_get(unit_index);
-	first_person_camera_for_unit_and_vector(unit_index, &unit->unit.aiming_vector, result);
+	unit = unit_try_and_get(unit_index);
+	first_person_camera_for_unit_and_vector(unit ? unit_index : NONE,
+		unit ? &unit->unit.aiming_vector : global_forward3d, result);
 	return;
 }
 
@@ -147,7 +146,7 @@ void first_person_camera_update(
 	player_control_get_facing_direction(action->local_player_index, &facing_direction);
 	first_person_camera_for_unit_and_vector(unit_index, &facing_direction, &result->command);
 #ifdef HALO_OPENXR
-	if (action->local_player_index == 0 && vr_render_vehicle_head(unit_index, &result->command.position))
+	if (result->command.flags && action->local_player_index == 0 && vr_render_vehicle_head(unit_index, &result->command.position))
 	{
 		result->command.forward = facing_direction;
 		observer_up_from_forward(&facing_direction, &result->command.up);
@@ -187,7 +186,10 @@ static void first_person_camera_for_unit_and_vector(
 	{
 		struct unit_datum *unit;
 
-		unit = unit_get(unit_index);
+		/* OpenH1/goath1 bdfaf8cd5e, erin.cena. Leave stale commands inactive. */
+		unit = unit_try_and_get(unit_index);
+		if (!unit)
+			return;
 		unit_get_camera_position(unit_index, &result->position);
 		object_get_velocities(unit_index, &result->velocity, NULL);
 		if (unit->object.parent_object_index != NONE)
@@ -197,16 +199,8 @@ static void first_person_camera_for_unit_and_vector(
 			vehicle = vehicle_try_and_get(unit->object.parent_object_index);
 			if (vehicle)
 			{
-				struct unit_definition *definition;
-				struct unit_seat *seat;
-
-				definition = vehicle_definition_get(vehicle->definition_index);
-				seat = TAG_BLOCK_GET_ELEMENT(
-					&definition->unit.seats,
-					unit->unit.parent_seat_index,
-					struct unit_seat);
-
-				if (TEST_FLAG(seat->flags, _unit_seat_first_person_camera_bit))
+				struct unit_seat *seat = unit_camera_seat(vehicle->definition_index, unit->unit.parent_seat_index);
+				if (seat && TEST_FLAG(seat->flags, _unit_seat_first_person_camera_bit))
 				{
 					struct object_marker marker;
 
@@ -221,7 +215,7 @@ static void first_person_camera_for_unit_and_vector(
 						result->up = marker.matrix.up;
 					}
 				}
-				else
+				else if (seat)
 				{
 					real_matrix4x3 matrix;
 

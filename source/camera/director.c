@@ -462,47 +462,45 @@ short director_desired_perspective(
 {
 	short following = FALSE;
 
+	/* OpenH1/goath1 bdfaf8cd5e, erin.cena. Do not follow a recycled unit. */
+	struct unit_datum *unit = unit_index != NONE ? unit_try_and_get(unit_index) : NULL;
 	*perspective = 0;
-	if (unit_index != NONE)
+	if (!unit)
+		return FALSE;
+	if (unit->object.parent_object_index != NONE)
 	{
-		struct unit_datum *unit = unit_get(unit_index);
-		if (unit->object.parent_object_index != NONE)
+		struct object_datum *parent_object = object_try_and_get(unit->object.parent_object_index);
+		struct unit_seat *seat = parent_object && TEST_FLAG(_object_mask_unit, parent_object->object.type) ?
+			unit_camera_seat(parent_object->definition_index, unit->unit.parent_seat_index) : NULL;
+		if (seat)
 		{
-			struct object_datum *parent_object = object_get(unit->object.parent_object_index);
-			if (TEST_FLAG(_object_mask_unit, parent_object->object.type))
-			{
-				boolean third_person_on_enter;
-				struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(
-					&unit_definition_get(parent_object->definition_index)->unit.seats,
-					unit->unit.parent_seat_index,
-					struct unit_seat);
+			boolean third_person_on_enter;
 
-				third_person_on_enter = TEST_FLAG(seat->flags, _unit_seat_third_person_on_enter_bit);
-				if (TEST_FLAG(seat->flags, _unit_seat_third_person_camera_bit))
-					following = TRUE;
-				if (third_person_on_enter)
-				{
-					if (unit->unit.animation.state == _unit_state_entering_seat)
-						*perspective = 1;
-					else if (unit->unit.animation.state == _unit_state_exiting_seat)
-						*perspective = 3;
-					else
-						*perspective = 2;
-				}
+			third_person_on_enter = TEST_FLAG(seat->flags, _unit_seat_third_person_on_enter_bit);
+			if (TEST_FLAG(seat->flags, _unit_seat_third_person_camera_bit))
+				following = TRUE;
+			if (third_person_on_enter)
+			{
+				if (unit->unit.animation.state == _unit_state_entering_seat)
+					*perspective = 1;
+				else if (unit->unit.animation.state == _unit_state_exiting_seat)
+					*perspective = 3;
 				else
-				{
 					*perspective = 2;
-				}
 			}
 			else
 			{
 				*perspective = 2;
 			}
 		}
-
-		if (*perspective == 1 || *perspective == 3)
-			following = TRUE;
+		else if (parent_object && !TEST_FLAG(_object_mask_unit, parent_object->object.type))
+		{
+			*perspective = 2;
+		}
 	}
+
+	if (*perspective == 1 || *perspective == 3)
+		following = TRUE;
 
 	/* port: MCC weapon cameras must select the same perspective for display
 	 * and deterministic aiming. The adapter leaves legacy maps and seats alone. */

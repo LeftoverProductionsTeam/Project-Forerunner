@@ -688,6 +688,7 @@ char const *unit_describe_speech(
 	boolean abbreviated,
 	long buffer_size,
 	char *buffer);
+struct unit_seat *unit_camera_seat(long definition_index, short seat_index);
 void unit_get_camera_position(long unit_index, real_point3d *camera_position);
 void unit_estimate_position(
 	long unit_index,

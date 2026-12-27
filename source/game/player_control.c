@@ -515,9 +515,9 @@ real player_control_get_field_of_view(
 	struct player_control *control = player_control_get(local_player_index);
 	real field_of_view = DEGREES_TO_RADIANS(70.f);
 
-	if (control->unit_index != NONE)
+	struct unit_datum *unit = control->unit_index != NONE ? unit_try_and_get(control->unit_index) : NULL;
+	if (unit)
 	{
-		struct unit_datum *unit = unit_get(control->unit_index);
 		struct unit_definition *definition = unit_definition_get(unit->definition_index);
 		long weapon_index = unit_inventory_get_weapon(
 			control->unit_index,
@@ -555,7 +555,13 @@ void player_control_get_unit_camera_info(
 
 	if (camera_info->unit_index != NONE)
 	{
-		unit = unit_get(camera_info->unit_index);
+		/* OpenH1/goath1 bdfaf8cd5e, erin.cena. Control may lag unit removal. */
+		unit = unit_try_and_get(camera_info->unit_index);
+		if (!unit)
+		{
+			camera_info->unit_index = NONE;
+			return;
+		}
 		unit_get_camera_position(camera_info->unit_index, &camera_info->position);
 
 		if (unit->object.parent_object_index != NONE)
@@ -563,19 +569,14 @@ void player_control_get_unit_camera_info(
 			struct unit_datum *vehicle = vehicle_try_and_get(
 				unit->object.parent_object_index);
 
-			if (vehicle)
+			struct unit_seat *seat = vehicle ? unit_camera_seat(vehicle->definition_index, unit->unit.parent_seat_index) : NULL;
+			if (seat)
 			{
-				struct unit_definition *definition = vehicle_definition_get(
-					vehicle->definition_index);
-				struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(
-					&definition->unit.seats,
-					unit->unit.parent_seat_index,
-					struct unit_seat);
 
 				camera_info->unit_index = unit->object.parent_object_index;
 				camera_info->camera = &seat->camera;
 				camera_info->seat_index = unit->unit.parent_seat_index;
-				unit = unit_get(camera_info->unit_index);
+				unit = vehicle;
 			}
 		}
 

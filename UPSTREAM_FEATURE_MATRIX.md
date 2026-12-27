@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### CE camera lifetime
+
+Adapted the camera checks from [erin.cena, GoatH1 bdfaf8cd5e](https://github.com/OpenH1/goath1/commit/bdfaf8cd5e510ece95165c629b22a2c3d42c42ce).
+Forerunner also validates seat bounds and gunner attachment before sampling
+markers. The separate GoatH1 demo snapshot reader does not apply here.
+Five Win64 syntax checks and the focused camera detachment test passed
+with stubbed objects. Rendered transitions remain pending.
+
 ### CE network co-op eye view
 
 Adapted the teammate view and lens behavior from g0atbutt, GoatH1

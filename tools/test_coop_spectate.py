@@ -265,6 +265,101 @@ int main(void) {
 '''
 
 
+def test_camera_detachment(tmp_path):
+    """Sample between removal of a seat, its parent and the next control tick."""
+    units = (ROOT / "source/units/units.c").read_text()
+    director = (ROOT / "source/camera/director.c").read_text()
+    control = (ROOT / "source/game/player_control.c").read_text()
+    run_c(tmp_path, PRELUDE + r'''
+typedef int director_perspective;
+typedef struct { float x; } real_point3d;
+struct object_marker { struct { real_point3d position; } matrix; };
+struct camera { char marker_name[8]; };
+struct unit_seat { char marker_name[8]; struct camera camera; int flags; };
+struct unit_definition {
+    struct { struct { int count; } seats; struct camera camera; } unit;
+};
+struct unit_datum {
+    long definition_index;
+    struct { int parent_object_index, type, damage_flags; real_point3d position; } object;
+    struct { int gunner_object_index, parent_seat_index; struct { int state; } animation; } unit;
+};
+#define object_datum unit_datum
+struct player_control { long unit_index; };
+struct player_control_unit_camera_info {
+    long unit_index, seat_index; struct camera *camera; real_point3d position;
+};
+static struct unit_datum rider, vehicle;
+static struct unit_definition def;
+static struct unit_seat seat;
+static struct player_control ctl;
+static struct unit_datum *unit_try_and_get(long i) {
+    return i == 1 ? &rider : i == 2 ? &vehicle : NULL;
+}
+#define unit_get(i) (assert(unit_try_and_get(i)),unit_try_and_get(i))
+#define object_try_and_get unit_try_and_get
+#define vehicle_try_and_get(i) ((i)==2 ? unit_try_and_get(i) : NULL)
+#define unit_definition_get(i) (&def)
+#define TAG_BLOCK_GET_ELEMENT(b,i,t) (assert((i)==0 && (b)->count==1),&seat)
+#define TEST_FLAG(mask,bit) ((mask)&(1<<(bit)))
+enum { _object_type_biped, _object_type_vehicle, _object_mask_unit=3,
+       _unit_state_entering_seat, _unit_state_exiting_seat, _director_perspective_third_person };
+enum { _unit_seat_third_person_on_enter_bit, _unit_seat_third_person_camera_bit, _object_dead_bit };
+#define match_assert(f,l,c) assert(c)
+#define mcc_camera_weapon_following(i) (assert(unit_try_and_get(i)),0)
+#define stubbs_mode_active() 0
+#define stubbs_player_camera_following(i,p) 0
+#define player_control_get(i) (&ctl)
+#define mcc_seat_camera(i) ((void)0)
+#define biped_get_sight_position(i,a,b,c,d,p) ((p)->x=5)
+#define object_get_marker_by_name(i,name,m,n) ((m)->matrix.position.x=(*(name)=='h'?6:7))
+''' + _block(units, "struct unit_seat *unit_camera_seat(")
+        + _block(units, "void unit_get_camera_position(")
+        + _block(director, "short director_desired_perspective(")
+        + _block(control, "void player_control_get_unit_camera_info(") + r'''
+int main(void) {
+    struct player_control_unit_camera_info info;
+    director_perspective p;
+    real_point3d pos;
+    ctl.unit_index = 99;
+    player_control_get_unit_camera_info(0, &info);
+    assert(!info.camera && info.unit_index==NONE && info.seat_index==NONE);
+    assert(!director_desired_perspective(99,&p) && p==0 && ctl.unit_index==99);
+    ctl.unit_index = 1;
+    rider.object.position.x=8;
+    rider.object.parent_object_index=2;
+    vehicle.object.parent_object_index=NONE;
+    vehicle.object.type=_object_type_vehicle;
+    vehicle.object.position.x=9;
+    vehicle.unit.gunner_object_index=1;
+    def.unit.seats.count=1;
+    seat.flags=3;
+    seat.camera.marker_name[0]='s';
+    rider.unit.animation.state=_unit_state_exiting_seat;
+    assert(director_desired_perspective(1,&p) && p==3);
+    player_control_get_unit_camera_info(0,&info);
+    assert(info.camera==&seat.camera && info.unit_index==2 && info.position.x==7);
+    unit_get_camera_position(2,&pos);
+    assert(pos.x==7);
+    rider.unit.parent_seat_index=1;
+    assert(!director_desired_perspective(1,&p) && !p);
+    player_control_get_unit_camera_info(0,&info);
+    assert(info.camera==&def.unit.camera && info.position.x==9 && info.seat_index==NONE);
+    rider.unit.parent_seat_index=NONE;
+    unit_get_camera_position(2,&pos);
+    assert(pos.x==6);
+    rider.object.parent_object_index=99;
+    player_control_get_unit_camera_info(0,&info);
+    assert(info.position.x==8 && info.unit_index==1);
+    assert(!director_desired_perspective(1,&p) && !p);
+    rider.object.parent_object_index=NONE;
+    player_control_get_unit_camera_info(0,&info);
+    assert(info.position.x==5 && info.camera==&def.unit.camera);
+    return 0;
+}
+''')
+
+
 def test_spectator_weapon_and_aim(tmp_path):
     from harness import function
     director = (ROOT / "source/camera/director.c").read_text()

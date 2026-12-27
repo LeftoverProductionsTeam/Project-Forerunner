@@ -7837,6 +7837,15 @@ void unit_get_head_position(
 	return;
 }
 
+/* Camera sampling can fall between detachment and the next control update. */
+struct unit_seat *unit_camera_seat(long definition_index, short seat_index)
+{
+	struct unit_definition *definition = unit_definition_get(definition_index);
+	if (seat_index < 0 || seat_index >= definition->unit.seats.count)
+		return NULL;
+	return TAG_BLOCK_GET_ELEMENT(&definition->unit.seats, seat_index, struct unit_seat);
+}
+
 void unit_get_camera_position(
 	long unit_index,
 	real_point3d *camera_position)
@@ -7844,7 +7853,6 @@ void unit_get_camera_position(
 	struct object_marker marker;
 
 	struct unit_datum *unit = unit_get(unit_index);
-	struct unit_definition *unit_definition = unit_definition_get(unit->definition_index);
 
 	if (unit->object.parent_object_index!=NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || unit->object.type!=_object_type_biped)
 	{
@@ -7857,25 +7865,29 @@ void unit_get_camera_position(
 			}
 			else
 			{
-				struct unit_datum *gunner_unit = unit_get(unit->unit.gunner_object_index);
-				struct unit_seat *parent_seat = TAG_BLOCK_GET_ELEMENT(&unit_definition->unit.seats, gunner_unit->unit.parent_seat_index, struct unit_seat);
+				struct unit_datum *gunner_unit = unit_try_and_get(unit->unit.gunner_object_index);
+				struct unit_seat *parent_seat = gunner_unit && gunner_unit->object.parent_object_index == unit_index ?
+					unit_camera_seat(unit->definition_index, gunner_unit->unit.parent_seat_index) : NULL;
 
-				object_get_marker_by_name(unit_index, parent_seat->marker_name, &marker, 1);
+				object_get_marker_by_name(unit_index, parent_seat ? parent_seat->marker_name : "head", &marker, 1);
 				*camera_position = marker.matrix.position;
 			}
 		}
 		else
 		{
-			struct object_datum *object = object_get(unit->object.parent_object_index);
-
+			struct object_datum *object = object_try_and_get(unit->object.parent_object_index);
+			if (!object)
+			{
+				*camera_position = unit->object.position;
+				return;
+			}
 			*camera_position = object->object.position;
 
 			if (TEST_FLAG(_object_mask_unit, object->object.type) && unit->unit.parent_seat_index!=NONE)
 			{
-				struct unit_definition *parent_unit_definition = unit_definition_get(object->definition_index);
-				struct unit_seat *parent_seat = TAG_BLOCK_GET_ELEMENT(&parent_unit_definition->unit.seats, unit->unit.parent_seat_index, struct unit_seat);
+				struct unit_seat *parent_seat = unit_camera_seat(object->definition_index, unit->unit.parent_seat_index);
 
-				if (object->object.type!=_object_type_vehicle || parent_seat->camera.marker_name[0])
+				if (parent_seat && (object->object.type!=_object_type_vehicle || parent_seat->camera.marker_name[0]))
 				{
 					object_get_marker_by_name(unit->object.parent_object_index, parent_seat->camera.marker_name, &marker, 1);
 					*camera_position = marker.matrix.position;
