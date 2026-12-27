@@ -278,6 +278,79 @@ def test_epoch_dispatch(tmp_path, case):
     run_c(tmp_path, generated() + "\nint main(void){setup();\n" + cases[case] + "\nreturn 0;}\n")
 
 
+def test_restored_actor_delivery(tmp_path):
+    """Drop every datagram. Only the first restored tick should survive."""
+    source = (ROOT / "port/linux/game/network_actors.c").read_text()
+    code = r"""
+#include <assert.h>
+typedef unsigned char byte, boolean;
+typedef unsigned short word;
+enum { FALSE=0, TRUE=1, NONE=-1, MAXIMUM_NETWORK_ACTORS=5,
+       HALO_PORT_MAXIMUM_NETWORK_MACHINES=2, MAXIMUM_ENTRIES_PER_MESSAGE=2,
+       NO_IMPULSE=0, ONE_SHOT_CONTROL_FLAGS=1, _distributed_message_actor_states=1 };
+#define DATAGRAM_ENTRIES(t) 2
+#define TEST_FLAG(v,f) 0
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(i) (i)
+#define actor_unit_valid(i) 1
+#define game_time_get() 1
+#define network_regional_independent_bsp_ready() 1
+#define object_get_regional_bsp(i) ((i)==4)
+#define distributed_machine_replication_bsp_matches(m,b) ((m)==(b))
+#define network_objects_send_period(m,p) 1
+#define actor_motion_period(p,v) 1
+#define host_send_damage() ((void)0)
+static struct host_actor { long unit_index; int noted,seat_transition_sends,
+ impulse_sends,speech_sends,user_animation_sends,sent_control_flags; } host_actors[5];
+static struct unit_datum { struct {long parent_object_index;} object; struct {short parent_seat_index;} unit; } body;
+#define unit_get(i) (&body)
+struct distributed_actor_state { long unit_index,impulse,speech_sound,user_animation_graph,control_flags; };
+struct distributed_actor_state_message { long header; struct distributed_actor_state states[2]; };
+static int host_actor_count, client_actor_count, logged_actor_count, received[2], dropped;
+static boolean host_checkpoint_pending;
+struct object_iterator {long index;};
+#define _object_mask_unit 1
+#define _object_mask_biped 2
+#define object_iterator_new(it,mask,flags) ((it)->index=0)
+static void *object_iterator_next(struct object_iterator *it){
+    return ++it->index<=4 ? &body : 0;
+}
+static void network_actors_note_seat_transition(long id){
+    assert(host_actor_count<5);
+    host_actors[host_actor_count++]=(struct host_actor){id,0,3};
+}
+static void actor_state_from_unit(struct host_actor *a,struct distributed_actor_state *s){
+    *s=(struct distributed_actor_state){a->unit_index,0,NONE,NONE,0};
+}
+static int distributed_client_machines(long *ids,int cap){ids[0]=0;ids[1]=1;return 2;}
+static void distributed_send_to_machine_reliably(long m,void *ptr,byte type,short count,word size){
+    int i;
+    struct distributed_actor_state_message *msg=ptr;
+    assert(type==1 && count>0 && count<=2 && size==sizeof(msg->header)+count*sizeof(msg->states[0]));
+    for(i=0;i<count;i++){
+        int mask=1<<msg->states[i].unit_index;
+        assert(!(received[m]&mask)); received[m]|=mask;
+    }
+}
+static void distributed_send_to_machine(long m,void *ptr,byte type,short count,word size){dropped+=count;}
+"""
+    for name in ("network_actors_new_game", "network_actors_host_reverted", "network_actors_host_tick"):
+        code += "\n" + function(source, name)
+    run_c(tmp_path, code + r"""
+int main(void){
+    body.object.parent_object_index=NONE;
+    network_actors_host_reverted();
+    network_actors_host_tick();
+    assert(received[0]==14 && received[1]==16 && dropped==0);
+    network_actors_host_tick(); network_actors_host_tick();
+    assert(dropped==8);
+    network_actors_new_game(); network_actors_host_reverted(); network_actors_new_game();
+    network_actors_note_seat_transition(1); network_actors_host_tick();
+    assert(dropped==9);
+    return 0;
+}
+""")
+
+
 def test_boarding_checkpoint_boundaries(tmp_path):
     source = (ROOT / "port/linux/game/network_distributed.c").read_text()
     rules = (ROOT / "port/linux/game/network_rules.c").read_text()

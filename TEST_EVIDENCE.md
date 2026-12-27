@@ -1,5 +1,13 @@
 # Forerunner test evidence
 
+### CE co-op B40 checkpoint under simulated datagram loss
+
+- FORERUNNER_TEST_HIJACK=restore-loss on the existing Win64 private campaign runner. Both peers confirmed 50 ms receive delay and 15% simulated datagram loss configured. This is loopback, not measured WAN loss. Both sessions passed the same restored health, seat and position checks at ticks 1350 through 1530 in 30-tick steps before AI resumed. Both reached 1770.
+- Baseline 8db126f1, driver e48500e1, max axis difference 0.037442. 72.78 s, host/guest peak commit 1634.3/2676.6 MiB, desktop VRAM delta 451 MiB. Vulkan guest frame 4b65482e7c1282f0020256d47ac266fdc03eae513dacfdf51b050b68bec5560c. 2593263683 staged bytes at exit.
+- Candidate 9c10241f33f4bc5742c0ac30270484dda46322ab73761382b6e69105073c9700, driver e48600e4, max axis difference 0.035744. 72.86 s, host/guest peak commit 1634.4/2694.1 MiB, desktop VRAM delta 448 MiB. Vulkan guest frame 3b994c3c2f6d6824bb543c78e9d6072719d9df1ddde829e90d5ad35691236e6b. 2584734569 staged bytes at exit. Ninja 8.08 s (164.19 s including queue), 202.9 MiB peak commit. Scratch baseline 7077277460 to 7077278037 bytes. No performance claim from these randomized samples.
+- A separate native sender test discarded every datagram, exercised full and partial batches for two regions and counted reliable deliveries. Only the restored tick used the stream. The next two used ordinary datagrams. Starting a new map cleared pending delivery. This isolates sender behavior, not end-to-end delivery under complete loss. No installation.
+
+
 ### B40 checkpoint revert during a private co-op Scorpion boarding
 
 - On 6eba97a0 the host restored e48500e1 on foot with full health, but the client still had the actor seated in e2ab003c at 0.675720 until AI resumed. Revert from 1291 to the image at 1171, preserving the network clock. Clearing local boarding alone did not refresh an idle actor.

@@ -242,6 +242,7 @@ struct client_actor
 
 static struct host_actor host_actors[MAXIMUM_NETWORK_ACTORS];
 static short host_actor_count;
+static boolean host_checkpoint_pending;
 /* host: the numbers of every unit's impulses, speech and animations, from
 one counter, so a unit that drops out of the table and comes back can't
 repeat the number a client last played */
@@ -664,6 +665,7 @@ void network_actors_new_game(
 	void)
 {
 	host_actor_count = 0;
+	host_checkpoint_pending = FALSE;
 	client_actor_count = 0;
 	logged_actor_count = 0;
 }
@@ -824,6 +826,10 @@ void network_actors_host_reverted(void)
 		if (unit->object.parent_object_index == NONE)
 			network_actors_note_seat_transition(iterator.index);
 	}
+	/* The object snapshot precedes the first actor tick. Order that
+	 * tick behind it so a short datagram outage cannot swallow every
+	 * transition retry for a sleeping actor. */
+	host_checkpoint_pending = host_actor_count != 0;
 }
 
 /* host: an impulse or action for an AI unit, sent in the next few entries */
@@ -991,7 +997,10 @@ void network_actors_host_tick(
 	short state_count = 0;
 	short index;
 	short machine_number;
+	void (*send_states)(long, void *, byte, short, word) = host_checkpoint_pending ?
+		distributed_send_to_machine_reliably : distributed_send_to_machine;
 
+	host_checkpoint_pending = FALSE;
 	for (index = 0; index < host_actor_count; index++)
 	{
 		struct host_actor *actor = &host_actors[index];
@@ -1049,14 +1058,14 @@ void network_actors_host_tick(
 			message.states[count++] = *state;
 			if (count == MAXIMUM_ENTRIES_PER_MESSAGE || count == DATAGRAM_ENTRIES(struct distributed_actor_state))
 			{
-				distributed_send_to_machine(machine_index, &message, _distributed_message_actor_states, count,
+				send_states(machine_index, &message, _distributed_message_actor_states, count,
 					(word)(sizeof(message.header) + count * sizeof(struct distributed_actor_state)));
 				count = 0;
 			}
 		}
 		if (count)
 		{
-			distributed_send_to_machine(machine_index, &message, _distributed_message_actor_states, count,
+			send_states(machine_index, &message, _distributed_message_actor_states, count,
 				(word)(sizeof(message.header) + count * sizeof(struct distributed_actor_state)));
 		}
 	}

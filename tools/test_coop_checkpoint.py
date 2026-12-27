@@ -276,7 +276,7 @@ def check_boarding_revert(host, guest):
     return dict(driver=rider, vehicle=vehicle, samples=sorted(common), max_axis_drift=drift)
 
 
-def run_hostile_driver(work, exe, data, net, *, tank=0, revert=False):
+def run_hostile_driver(work, exe, data, net, *, tank=0, revert=False, lossy=False):
     from types import SimpleNamespace
     from forerunner_playtest import complete_native_frame
 
@@ -290,6 +290,8 @@ def run_hostile_driver(work, exe, data, net, *, tank=0, revert=False):
               "HALO_NO_AUDIO=1", "HALO_VR=0", "HALO_NET_COOP_PUBLIC=0", "HALO_NETWORK_TEST_PUBLIC=0"]
     # Stop unrelated gunfire after the insertion so driver vitality
     # measures the hatch hit, then resume AI after the jump.
+    if lossy:
+        shared += ["HALO_NETWORK_LATENCY=50", "HALO_NETWORK_LOSS=15"]
     if revert:
         shared += ["HALO_NETWORK_TEST_CUES=37 (ai false)|39 (game_save_totally_unsafe)|43 (game_revert)|52 (ai true)"]
     elif tank:
@@ -314,6 +316,9 @@ def run_hostile_driver(work, exe, data, net, *, tank=0, revert=False):
     if tank:
         h, g = trace(server, host), trace(client, guest)
         try:
+            if lossy:
+                for log in (h, g):
+                    assert "network: receiving 50 ms late, losing 15% of datagrams" in log
             print(check_boarding_revert(h, g) if revert else check_tank_hit(h, g, lethal=tank == 2))
         except AssertionError:
             for log in (h, g):
@@ -474,7 +479,8 @@ def test_windows_campaign_sessions():
     qa = ROOT / "playtest-data"
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
     boarding = os.environ.get("FORERUNNER_TEST_HIJACK")
-    hijack = boarding in ("1", "late", "historical", "interrupt", "tank", "takeover", "restore")
+    tank_phases = ("tank", "takeover", "restore", "restore-loss")
+    hijack = boarding in ("1", "late", "historical", "interrupt", *tank_phases)
     with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
             ROOT, (8 if boarding in ("late", "historical") else 6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
@@ -486,7 +492,7 @@ def test_windows_campaign_sessions():
                 work = Path(temp)
                 maps = work / "fixture" / "maps"
                 maps.mkdir(parents=True)
-                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b40" if phase in ("tank", "takeover", "restore") else "b30")):
+                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b40" if phase in tank_phases else "b30")):
                     shutil.copyfile(ROOT / "Latest/maps" / (name + ".map"), maps / (name + ".map"))
                 started = time.monotonic()
                 if phase == "rotation":
@@ -495,10 +501,11 @@ def test_windows_campaign_sessions():
                     if phase in ("late", "historical", "interrupt"):
                         result = run_boarding_session(work, exe, maps.parent, net,
                                                       historical=phase == "historical", interrupt=phase == "interrupt")
-                    elif phase in ("hijack", "tank", "takeover", "restore"):
+                    elif phase in ("hijack", *tank_phases):
                         result = run_hostile_driver(work, exe, maps.parent, net,
                                                     tank=0 if phase == "hijack" else 1 if phase == "tank" else 2,
-                                                    revert=phase == "restore")
+                                                    revert=phase in ("restore", "restore-loss"),
+                                                    lossy=phase == "restore-loss")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))

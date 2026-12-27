@@ -6,9 +6,11 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 770/770 scoped cases passed across revisions.**
-768 distinct focused cases plus two integrated Windows campaign cases.
-The newest fixture checks Ark loaded difficulty and solo save isolation.
+**Grouped verification counter — 772/772 scoped cases passed across revisions.**
+770 distinct focused cases plus two integrated Windows campaign cases.
+Since 6429f7940b, two added native cases cover boarding checkpoint
+boundaries and restored actor delivery. Additional private gameplay
+scenarios are recorded separately and do not increase this counter.
 Ark rendered starts remain separate from these scoped tests.
 Counting expanded checks of existing fixtures only once. Rendered medal
 checks are separate backend evidence, excluded from this count.
@@ -98,11 +100,13 @@ matching driver vitality and voluntary jump (tank). Private 6eba97a0
 passed repeated hits, driver death and synchronized seat takeover on
 B40. Both checkpoint formats passed focused boarding reset tests.
 Private 8db126f1 passed B40 mid-boarding revert with an idle driver
-restored on foot at full health on both peers (restore).
+restored on foot at full health on both peers (restore). 9c10241f
+passed the same check at 50 ms receive delay and 15% simulated loss
+on both peers (restore-loss).
 Keep delta_peer_local.vehicle_hijack zero in ordinary sessions until validated. For private Win64 QA only, use
 `HALO_VEHICLE_HIJACK=1` on both, `HALO_NETWORK_TEST=host:<map>:coop`
 and `direct:127.0.0.1:<port>` with public listing off. Still open: other forks,
-mid-vault connection loss, lossy-network checkpoint recovery and
+mid-vault connection loss and
 independent online qualification.
 
 Deferred campaign placements after d4a9055a29. Generated source fixtures

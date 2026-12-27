@@ -69,6 +69,7 @@ static struct unit_datum world[8];
 static long world_ids[8];
 static struct {long unit_index;} host_actors[MAXIMUM_NETWORK_ACTORS],client_actors[MAXIMUM_NETWORK_ACTORS];
 static short host_actor_count,client_actor_count,logged_actor_count;
+static boolean host_checkpoint_pending;
 static long logged_actor_units[MAXIMUM_NETWORK_ACTORS];
 static struct {real actors_interval;long actors_logged_time;} network_test;
 static int connection=1,cinematic,bsp=2;
@@ -586,7 +587,8 @@ int main(int argc,char **argv)
 	else CASE("local-reset")
 	{
 		host_actors[0].unit_index=add(0);host_actor_count=1;network_actors_log_units();
-		network_actors_new_game();CHECK(!logged_actor_count&&!host_actor_count&&!client_actor_count,"map reset kept units");
+		host_checkpoint_pending=TRUE;
+		network_actors_new_game();CHECK(!host_checkpoint_pending&&!logged_actor_count&&!host_actor_count&&!client_actor_count,"map reset kept units");
 		clear_output();connection=_game_connection_local;local_world_unit=world_ids[0];network_actors_log_units();
 		expect("actor 30 local 12340000 43210000 1.250000 2.500000 3.750000 0.625000 0.250000 0 ffffffff -1 0");
 		expect("actors 30 local 1");
