@@ -1,5 +1,64 @@
 # Forerunner test evidence
 
+### Offline ODST arena starts and attribution • 01828e1851 and 55bd00bd36
+
+Used the installed CE catalog to select the seven unverified
+`(scenario, start_insertion)` pairs. Launched disposable copies of
+Latest/Ark/forerunner-odst.exe, SHA-256
+`4b40a759b942c8e2203027d6708481a1b95de4fe1b2016b27a99121ce62a616b`,
+with its own SDL and menu support file. The pinned ChupathingyCE
+6bdc6f6648 component read the owner's MCC files. Direct mode
+`--mode=halo3odst` and `HALO_PACK_MENUS=halo3odst` used the same
+mission, insertion, seven spare lives and survival inputs as the launcher.
+Networking, updates and audio were disabled. All seven runs returned 0.
+This exercised the component directly. Reuse the previous launcher
+checks for input and game selection.
+
+**Renderer correction.** The test supplied CE's `vulkan` alias. Ark
+reported `renderer=gl` in every run. Its own Vulkan selector on Windows
+is `bgfx`. The following measurements are OpenGL at 640×480 and a 30 FPS
+cap. Loading frames are excluded from the last 120 frame samples.
+Captured nine window frames per arena. Hash prefixes identify frame
+1936. Reviewed active gameplay views from Windward, Chasm Ten and Last
+Exit. Last Exit's exterior looked very bright from the dark interior.
+No photometric claim. The blank BSP entry below had no selected
+structure number in the captured diagnostic.
+
+| Arena | Level / insertion | BSP | Tick | Living by encounter | Total | FPS | 1% low | P95 / P99 / worst ms | Frame SHA-256 prefix |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | --- | --- |
+| Crater Night | h100 / 7 | 3 | 479 | 3+4+4+4+4 | 19 | 30 | 29.59 | 33.35 / 33.67 / 33.80 | fb28a0a771eb0f |
+| Rally Night | h100 / 8 | 7 | 478 | 4+4+4+4+4 | 20 | 30 | 29.57 | 33.34 / 33.75 / 33.81 | c5141808b027d5 |
+| Lost Platoon | sc110 / 4 | 4 | 465 | 4+4+4+4+4+4 | 24 | 30 | 29.58 | 33.37 / 33.74 / 33.80 | 2584c6dd4a3a50 |
+| Rally Point | sc120 / 5 | 2 | 465 | 4+4+4+4+4 | 20 | 30 | 29.98 | 33.34 / 33.35 / 33.35 | a282513c339d02 |
+| Windward | sc140 / 5 | | 467 | 4+4+4+4+4 | 20 | 30 | 29.34 | 33.80 / 33.98 / 34.09 | 24e4dfcb404bb2 |
+| Chasm Ten | l200 / 6 | 6 | 469 | 1+1+1+1+1 | 5 | 30 | 29.65 | 33.36 / 33.71 / 33.72 | 300310b638db10 |
+| Last Exit | l300 / 7 | 6 | 463 | 4+4+4+4+4 | 20 | 30 | 28.98 | 33.55 / 34.13 / 34.51 | 86ff15f3d231f5 |
+
+Each of the 36 squad encounters had a positive living count. Within each
+opening wave the encounter IDs were distinct and the counts summed to the
+reported total. The two h100 starts selected separate BSPs and families
+`sq_sur_a_initial` and `sq_sur_b_initial01`. The 128 enemies were spread
+across seven sequential sessions. Existing evidence covers Crater (sc100/4,
+19), Security Zone (sc130/4, 17) and Alpha Site (sc130/5, 13) on earlier
+revisions. This closes opening-wave coverage across builds, not wave
+clears, later spawns, boss behavior, native variant parsing or online play.
+
+* No new compile. Game jobs total 527.02 s. Largest process tree commit
+  2,855.5 MiB. Lowest available RAM and commit headroom 12,042 and
+  10,970 MiB. Observed desktop VRAM delta 241 MiB. Sampled temporary
+  peak 878,728,839 bytes. Largest cache including captures 11,066,490
+  bytes. Sessions were isolated within one workspace and removed on exit.
+* The additive credits change 55bd00bd36 records original Ark source work
+  behind the offline patches. The offline test now requires a developer
+  credit with a source pin for every patch. 269 distinct linked commits,
+  161 PR links, 268 Git author matches and the previously verified
+  OpenRemix documentation reference. The existing guarded notice updater
+  staged only 413,759 bytes. The resulting THIRD-PARTY-NOTICES.txt SHA-256
+  is `fdb38dcf4f6765c83bd9673cd659a4d7be76d1b3c0575a3e9d97a54ca4398cec`.
+  Latest now occupies 3,388,828,469 logical bytes. Previous, playtest-data,
+  build, companion notices, executable hashes and protected inventories
+  are unchanged since the preceding update.
+
 ### Windows PC 01828e1851 • CE desktop picture and recovery
 
 * Native adapted code sources and license families are in

@@ -388,11 +388,20 @@ GPL-3.0-or-later and bound the existing h3_survival.c starting lives input
 to Select Game. Ark still owns insertion, respawn and game over. Upstream
 uses stand-in rules pending variant support. Offline experimental only.
 
-The published nightly tag still named 0b53ca82180a during 3cd8a16dda QA.
-Later upstream c1711e9f22 restricts player starts to the chosen insertion
-and dd9bc551b1 specifies Security Zone 4 and Crater (Night) 7. Neither
-is in the installed executable. These patches do not establish that
-Alpha Site's empty initial enemy placement is resolved.
+The old Nightly 0b53ca82180a had a zero-enemy start at Alpha Site.
+The installed offline companion at 6bdc6f6648 includes Milenko's
+c1711e9f22 and dd9bc551b1 for arena starts, plus Forerunner's patch
+0001 for insertion selection and encounter lending. The Alpha Site
+check under ce86e2760f placed 13 living enemies at insertion 5. Keep the
+older Nightly evidence separate. The remaining seven offline starts passed
+on OpenGL with 6bdc6f6648. The [ten-arena evidence](TEST_EVIDENCE.md)
+combines builds. See [per-patch credits](CONTRIBUTORS.md#upstream-implementation-credits).
+
+Upstream wave scripts can report a requested squad even if no actor
+was placed. Verify the living count in the [Spark contract](SPARK_INTEGRATION_CONTRACT.md#odst-offline-firefight-on-win64).
+Phantom drop points on sc110 and sc130 do not imply a live carrier.
+Chasm Ten uses substitute squads. The offline variant reader, full
+reinforcement behavior and network play remain incomplete.
 
 ### Win64 Online Games pins
 

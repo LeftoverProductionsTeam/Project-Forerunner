@@ -577,6 +577,23 @@ when the launcher closes. The regular ODST entry keeps Ark's front end.
 The capability list is independent of file availability. Check the
 companion log for the loaded level, survival script, set and wave.
 
+For a direct Windows launch of the 6bdc6f6648 Ark companion, use
+`HALO_RENDERER=bgfx` for Vulkan. The CE-specific `vulkan` spelling can
+select OpenGL fallback in this component. Use `gl` for OpenGL.
+Check the child's actual `renderer=` log entry before crediting a backend.
+A successful exit alone cannot identify which renderer ran. Leave the
+variable unset to keep the title's existing choice.
+
+For a private first-wave check, record the companion revision, scenario,
+requested insertion, player's starting structure and active arena family.
+Read the first `h3 survival` line containing `places a wave`. Require a
+positive enemy count and confirm it with the matching script's
+`h3 campaign` placement lines at that tick. Each encounter reports
+the living actors placed. A set or wave announcement and even a full
+squad request count can accompany zero living enemies. Report a missing
+placement with the scenario, insertion and family. Play does not certify
+any other arena sharing the same scenario.
+
 Select Game > ODST Firefight Lives writes offline_lives_setting
 (launcher.odst_firefight_lives). Use the string choices 0 through 10
 from runtime_settings in --spark-authoring 1. Default and fallback are 7.

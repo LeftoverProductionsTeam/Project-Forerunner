@@ -2,6 +2,11 @@
 
 ### Installed Windows x64 01828e1851
 
+* Offline ODST has [first-wave evidence](TEST_EVIDENCE.md) for all ten
+  MCC arenas across builds. Seven new isolated component runs on OpenGL
+  confirmed 36 living squad placements. Reuse the three previous starts.
+  CE and Ark have different Vulkan selectors. Use the child renderer
+  diagnostic. The notices update 55bd00bd36 leaves both binaries intact.
 * CE Settings → Display → Brightness or Video Settings → Lighting.
   Both executable names advertise the Spark desktop picture contract.
   Blood Gulch rendered at 1.0 and 1.6 on Vulkan, D3D11 and GL.
