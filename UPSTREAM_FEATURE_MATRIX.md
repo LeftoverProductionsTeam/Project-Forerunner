@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+### PC mod artwork and compiler selection
+
+Reviewed ChupathingyCE main 0077d8bb275c70a923f28a67047b15edc0068d35
+through f901146bd0d360575d3b602ae7c751ab5a0723ca (14 non-merge changes).
+Milenko's #4256 with the bounded decoder from #3598 is integrated on PC.
+See CONTRIBUTORS.md for original commits and [artwork instructions](docs/mod-assets.md).
+Native scanner, packer, Spark discovery and rendered CE overrides passed.
+#4244 preserves the original author's test compiler selection. Its non-Windows
+linking paths remain unverified here. No protocol change is implied.
+Ark audio, bloom, bot and larger-session changes require separate runtime
+qualification. Android widgets and video are outside PC scope. No new credit
+for title music, matchmaking or wire compatibility from this fetch.
+
 ### Native sound variation history
 
 Adapted from erin.cena's OpenH1/goath1 PR #1176 (see CONTRIBUTORS.md).

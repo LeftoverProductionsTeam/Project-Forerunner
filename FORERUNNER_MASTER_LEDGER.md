@@ -6,8 +6,13 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 763/763 scoped cases passed across revisions.**
-762 distinct focused cases plus one integrated Windows campaign case.
+**Grouped verification counter — 769/769 scoped cases passed across revisions.**
+767 distinct focused cases plus two integrated Windows campaign cases.
+The added cases are five new mod asset checks and scaled b30 recovery.
+Counting expanded checks of existing fixtures only once. Rendered medal
+checks are separate backend evidence, excluded from this count.
+Co-op profile ambiguity is covered in the host lifecycle fixture. Interactive
+profile selection and networked recovery with multiple saves remain open.
 Dedicated scripted b30 to a30 rotation passed on c90caf9574. Fresh
 listen-host Continue and rendered guest recovery passed on installed
 33771f4389. See TEST_EVIDENCE.md for the exact limits and release hashes.

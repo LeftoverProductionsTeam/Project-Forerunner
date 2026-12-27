@@ -1,5 +1,32 @@
 # Forerunner test evidence
 
+### Windows Latest 1c8c5e4ad9
+
+Both installed executable names matched SHA-256
+cc7c2df4b15591d2297fc0823e9ec69fa780576eb252e4d35d64d8cb8cdcf2de.
+Incremental build 14.00 s, compiler tree peak commit 268.4 MiB. Existing
+XML_StopParser linker import warning. Host profile lifecycle, kill feed,
+mod harness, packer and Spark native discovery passed. No human UI claim.
+
+Blood Gulch Slayer, 800x600 RTX 4070 Ti. Loaded one local double_kill
+override of 48. A test medal event drew a magenta and green PNG. Two
+complete screen captures per backend contained its adjacent color runs.
+No actual multikill required or inferred.
+
+| Renderer confirmed by log | Last tick | Frame numbers | Process peak commit MiB |
+| --- | ---: | --- | ---: |
+| Vulkan | 810 | 360, 1020 | 2550.9 |
+| Direct3D 11 | 180 | 360, 390 | 2675.0 |
+| OpenGL 4.5 | 390 | 570, 600 | 2043.0 |
+
+Desktop VRAM peak delta 349 MiB. Final staged QA bytes 3008281791,
+disposed. Update took 67.58 s and sampled peak staging was 1258659865
+bytes. MegaWorld c0837526 / 3ebc17a6 and restored forest 941c55ae /
+10ff8461 both loaded and advanced simulation, 30.91 s each. This excludes
+mission completion and survival scoring. Post-update bytes for build
+7077238203 (Windows 470461805, objects 110852516, Vulkan cold precache
+4713396), Latest 3389146407, Previous 2507067452, playtest-data 1644367318.
+
 ### Silent Cartographer combat recovery on 33771f4389
 
 The private Win64 executable matched both installed hashes below. Two local
