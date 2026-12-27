@@ -847,6 +847,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Brightness of the desktop picture and HUD. 1.0 keeps the original\n"
 		"picture. Raise it to lift shadows or lower it to deepen them.\n"
 		"Range 0.5 to 2.0. The setting takes effect without restarting." },
+	{ "display.dithering", _config_boolean, "false", "HALO_DITHERING", _environment_value, _platform_desktop,
+		"OpenGL fixed-point windows only. Smooth color bands in fog and skies with fine, stationary grain.\n"
+		"Uses twice the normal SDR color buffer memory." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,
 		"OpenGL only; bgfx currently renders SDR.\n"
 		"Draw the 3D view into a floating-point back buffer, which keeps what\n"

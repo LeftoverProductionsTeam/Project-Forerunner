@@ -270,7 +270,7 @@ def test_shield_look_menu_and_host_permission():
     pages = ET.parse(menus / "chupathingy/settings_pages.xml")
     _check_video_rows(settings, pages, base, "video_settings", "view_extra_effects",
                       ("op_shield_look", "op_shield_glow", "op_shield_glow_intensity",
-                       "op_overshield_effect", "op_hdr_calibration"))
+                       "op_overshield_effect", "op_dithering", "op_hdr_calibration"))
     look, = settings.findall(".//widget[@setting='display.shield_look']")
     assert look.get("values") == "classic|classic_with_sprinkles"
     assert look.get("strings") == "CLASSIC|ENHANCED"

@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### Desktop OpenGL dithering
+
+Adapted Guven's OpenCE #955 (bed3fcb44f, CONTRIBUTORS.md) to the existing
+brightness shader. Default off. Fixed-point output only. No window depth
+change, consistent with upstream's 1d4e44fe25 warning on 10-bit selection.
+Forerunner preserves the bound texture during format changes and removes
+a duplicate binding query on target creation. Both menu layouts passed.
+CPU arithmetic using shader constants on a 64 by 64 grid gave maximum
+mean errors of 0.01538 and 0.01929 channel steps for 8 and 10 bits.
+Native shader execution and performance measurements remain pending.
+
 ### Vehicle EMP
 
 ChupathingyCE #3529 by BirchWoodGod (CONTRIBUTORS.md) is an ancestor

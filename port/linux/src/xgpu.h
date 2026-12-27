@@ -355,8 +355,8 @@ struct xgpu_render_target
 	BOOL depth;
 	GLuint texture;
 	/* the texture's (and the multisampled renderbuffer's) internal format:
-	GL_RGBA8, GL_DEPTH24_STENCIL8, or GL_RGBA16F for the back buffer with
-	display.hdr (d3d8_gl.c) */
+	GL_RGBA8, GL_DEPTH24_STENCIL8, GL_DEPTH32F_STENCIL8, GL_RGBA16 for
+	dithered SDR or GL_RGBA16F for display.hdr (d3d8_gl.c) */
 	GLenum format;
 	/* pixels per unit of width and height: more than 1 for the screen's
 	targets when the game draws at the display's resolution (d3d8_gl.c) */
@@ -501,8 +501,9 @@ BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination
 /* draws the final picture with the selected gamma into the draw framebuffer's x,
 y, width, height (the window's, row 0 at the bottom), turned the right way
 up: as it is (SDR), or, with scale more than 0, made linear and scaled by
-it (an HDR display's scRGB framebuffer: scale is its SDR white) */
-BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale, float power);
+it (an HDR display's scRGB framebuffer: scale is its SDR white). A positive
+steps value selects fixed-point window dithering after gamma. */
+BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale, float power, float steps);
 
 /* Android: a vertex (indices 0) or index (1) buffer resource whose size
 bytes the game wrote once and will not write again, drawn from a GL buffer

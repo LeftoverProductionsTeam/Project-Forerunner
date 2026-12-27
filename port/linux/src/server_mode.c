@@ -751,6 +751,14 @@ static void print_spark_authoring(void)
 	server_json_object_begin(&json, "desktop_picture");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "All supported CE maps on desktop Vulkan, D3D11 and OpenGL.");
+	server_json_object_begin(&json, "dithering");
+	server_json_string(&json, "setting", "display.dithering");
+	server_json_string(&json, "environment", "HALO_DITHERING");
+	server_json_boolean(&json, "default", FALSE);
+	server_json_string(&json, "backend", "Desktop OpenGL, fixed-point 8 or 10 bit output only. No scRGB, Vulkan, D3D11 or headset pass.");
+	server_json_string(&json, "behavior", "Local stationary grain after gamma. Uses a 16-bit per channel SDR color target. No changes to authored lighting.");
+	server_json_string(&json, "readback", "Video Setup > Extra Effects > Dithering. Confirm active steps in the display log.");
+	server_json_object_end(&json);
 	server_json_string(&json, "setting", "display.gamma");
 	server_json_string(&json, "environment", "HALO_GAMMA");
 	server_json_real(&json, "default", 1.0);

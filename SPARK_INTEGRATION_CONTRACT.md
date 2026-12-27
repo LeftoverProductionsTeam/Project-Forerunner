@@ -1,5 +1,16 @@
 # Spark–Forerunner integration contract status
 
+### CE OpenGL output dithering (source only)
+
+Discover `desktop_picture.dithering` before offering the private Play
+option. Local `display.dithering` boolean defaults to false. Set in
+config.toml or pass `HALO_DITHERING` for a private launch. No LiveLink
+write, host rule or cache rebuild. Video Setup > Extra Effects shows the
+requested value. The OpenGL log reports active quantization steps.
+Only fixed-point 8-bit or 10-bit desktop OpenGL windows qualify.
+This changes presentation after gamma. Authored lighting, lightmap
+readback, headset rendering, scRGB, Vulkan and D3D11 are unchanged.
+
 ### CE campaign vehicle EMP (source only)
 
 Discover `game.vehicle_emp` under `campaign_coop` on supporting desktop

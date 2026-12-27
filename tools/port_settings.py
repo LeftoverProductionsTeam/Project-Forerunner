@@ -123,7 +123,7 @@ SCREENS = {
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
         # Keep the last full row above the description and confirmation buttons.
         "spacing": 26,
-        "view_spacing": {"playerhud": 22, "extra_effects": 26},  # keep row bounds above the two-line help
+        "view_spacing": {"playerhud": 22, "extra_effects": 24},  # keep row bounds above the two-line help
         "help_top": 368,
         "help_height": 40,
         "help_font": "ui\\small_ui",
@@ -323,6 +323,8 @@ SCREENS = {
                 ("GLOW INTENSITY:", "display.shield_glow_intensity",
                  [("DEFAULT", "default"), ("LIGHT SHOW", "light_show")],
                  "Light Show: three times as far, at full from a\nthird of the flare. Online: the host's choice.", None),
+                ("DITHERING:", "display.dithering", ON_OFF,
+                 "OpenGL SDR output. Smooth color bands in skies and\nfog. Doubles SDR color buffer memory.", "desktop"),
                 ("HDR:", "display.hdr", ON_OFF,
                  "Keep highlights past white and tone-map the 3D view.\nOpenGL only; bgfx currently renders SDR.", None),
                 ("HDR DISPLAY:", "display.hdr_output", ON_OFF,

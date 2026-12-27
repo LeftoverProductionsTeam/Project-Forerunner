@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Add test_dithering and test_present_framebuffer to the guarded native
+batch. During the next OpenGL session check skies, fog, HUD, changing
+brightness, HDR/scRGB bypass, MSAA, AA resolves and disabling dithering.
+Compare SDR color storage and check textures after toggling. Both menu
+layouts and CPU arithmetic passed. No GPU or native execution yet.
+
 Include tools/test_vehicle_hijack.py in the grouped desktop checks.
 Exercise EMP-tagged damage on a vehicle and a seated rider, repeat at
 three seconds, verify steering and lift recover after expiry, and check

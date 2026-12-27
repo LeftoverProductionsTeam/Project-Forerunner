@@ -468,6 +468,7 @@ static const struct
 	{ "display.anisotropic_filtering", "0", "16" },
 	{ "display.far_clip_distance", "1024", "1024" },
 	{ "display.hdr", "false", "false" },
+	{ "display.dithering", "false", "false" },
 };
 
 static struct

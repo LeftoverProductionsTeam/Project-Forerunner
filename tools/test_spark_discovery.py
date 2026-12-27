@@ -465,6 +465,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert (shield["host"], shield["host_default"]) == ("network.allow_shield_look", False)
     assert "113" in shield["wire"] and "LiveLink" in shield["reload"]
     picture = catalog["desktop_picture"]
+    grain = picture["dithering"]
+    assert (grain["setting"], grain["environment"]) == ("display.dithering", "HALO_DITHERING")
+    assert grain["default"] is False and "OpenGL" in grain["backend"]
     assert picture["game"] == "halo1" and picture["live_edit"] is False
     assert (picture["setting"], picture["environment"]) == ("display.gamma", "HALO_GAMMA")
     assert (picture["min"], picture["default"], picture["max"]) == (0.5, 1.0, 2.0)

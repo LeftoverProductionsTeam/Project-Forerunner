@@ -858,6 +858,8 @@ static struct
 	/* the window's pixels are floating point (display.hdr_output): its
 	pixels are linear, in scRGB's units, the desktop's white sdr_white */
 	BOOL float_window;
+	/* Guven, OpenCE #955. Quantize after gamma on fixed-point windows. */
+	float window_steps, dither_steps;
 	float sdr_white;
 	/* the float window's display has HDR on (platform_video_hdr), as the
 	last frame found */
@@ -871,6 +873,15 @@ static struct
 	GLint maximum_samples;
 #endif
 } hdr;
+
+static GLenum back_buffer_format(void)
+{
+#ifndef HALO_GLES
+	if (!hdr.active && hdr.dither_steps > 0.0f)
+		return GL_RGBA16;
+#endif
+	return hdr.active ? GL_RGBA16F : GL_RGBA8;
+}
 
 #ifdef HALO_BGFX
 static BOOL interface_geometry_active;
@@ -2522,6 +2533,11 @@ static void render_target_storage(const struct xgpu_render_target *target)
 	else if (target->format == GL_DEPTH32F_STENCIL8)
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH32F_STENCIL8, (GLsizei)target->gl_width, (GLsizei)target->gl_height, 0,
 			GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
+#ifndef HALO_GLES
+	else if (target->format == GL_RGBA16)
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16, (GLsizei)target->gl_width, (GLsizei)target->gl_height, 0,
+			GL_RGBA, GL_UNSIGNED_SHORT, NULL);
+#endif
 	else if (target->format == GL_RGBA16F)
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, (GLsizei)target->gl_width, (GLsizei)target->gl_height, 0,
 			GL_RGBA, GL_HALF_FLOAT, NULL);
@@ -2599,10 +2615,7 @@ static struct render_target_entry *render_target_get(const D3DSurface *surface)
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
 	entry->screen_buffer = surface->Data == (depth ? device.depth_buffer.Data : device.back_buffer.Data);
 	entry->target.format = depth ? (xgpu_reversed_depth ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8) :
-		entry->screen_buffer && hdr.active ? GL_RGBA16F : GL_RGBA8;
-	/* Textures may already be selected for this draw. Allocating its target
-	 * must not replace the active sampler's input with the output image. */
-	glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
+		entry->screen_buffer ? back_buffer_format() : GL_RGBA8;
 	glGenTextures(1, &entry->target.texture);
 	gl_check_errors("target texture create");
 	glBindTexture(GL_TEXTURE_2D, entry->target.texture);
@@ -3046,22 +3059,28 @@ static void hdr_read(void)
 	const char *curve;
 	struct xgpu_tone_mapping tone = hdr.tone_mapping;
 	BOOL wanted, supported = TRUE, active;
+	GLenum previous_format;
+	GLint previous_texture = -1;
 	struct render_target_entry *entry;
 
 	if (!device.gl_ready || (hdr.read && hdr.read_at == config_changes()))
 		return;
+	previous_format = back_buffer_format();
 	if (!hdr.read)
 	{
 #ifdef HALO_GLES
 		glGetInternalformativ(GL_RENDERBUFFER, GL_RGBA16F, GL_SAMPLES, 1, &hdr.maximum_samples);
 #else
-		GLint component_type = GL_NONE;
+		GLint component_type = GL_NONE, bits = 0;
 
 		/* (the window's own framebuffer, as display.hdr_output made it) */
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_BACK_LEFT,
 			GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE, &component_type);
 		hdr.float_window = component_type == GL_FLOAT;
+		glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_BACK_LEFT,
+			GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE, &bits);
+		hdr.window_steps = bits == 8 ? 255.0f : bits == 10 ? 1023.0f : 0.0f;
 		xgpu_gl_state_invalidate();
 #endif
 		hdr.sdr_white = 1.0f;
@@ -3096,9 +3115,19 @@ static void hdr_read(void)
 	}
 	hdr.wanted = wanted;
 	hdr.tone_mapping = tone;
-	if (active == hdr.active)
-		return;
+#ifndef HALO_GLES
+	{
+		float steps = config_boolean("display.dithering") && !hdr.float_window &&
+			hdr.window_steps > 0.0f && xgpu_post_prepare_hdr() ? hdr.window_steps : 0.0f;
+		if (steps != hdr.dither_steps)
+			platform_log("display: dithering %s (%.0f steps)", steps ? "on" : "off", steps);
+		hdr.dither_steps = steps;
+	}
+#endif
 	hdr.active = active;
+	if (previous_format == back_buffer_format())
+		return;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
 	for (entry = render_targets; entry; entry = entry->next)
 	{
 		if (!entry->screen_buffer || entry->target.depth)
@@ -3106,10 +3135,12 @@ static void hdr_read(void)
 		/* (the multisampled renderbuffer takes the format when it is next
 		made: render_target_multisample) */
 		render_target_multisample(&entry->target, 0);
-		entry->target.format = active ? GL_RGBA16F : GL_RGBA8;
+		entry->target.format = back_buffer_format();
 		glBindTexture(GL_TEXTURE_2D, entry->target.texture);
 		render_target_storage(&entry->target);
 	}
+	if (previous_texture >= 0)
+		glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
 	xgpu_gl_state_invalidate();
 	/* (multisampling's samples, which may be fewer for half floats) */
 	anti_aliasing_prepare();
@@ -10723,9 +10754,9 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		/* Preserve the ordinary SDR blit at 1.0. Brightness changes only
 		 * the final picture, before scRGB encoding and calibration marks. */
 		power = present_gamma_power();
-		if (!((back_buffer->target.format == GL_RGBA16F || hdr.float_window || power != 1.0f) &&
+		if (!((back_buffer->target.format == GL_RGBA16F || hdr.float_window || hdr.dither_steps > 0.0f || power != 1.0f) &&
 			xgpu_post_present(back_buffer->target.texture, x, y, width, height,
-				hdr.float_window ? hdr.sdr_white : 0.0f, power)))
+				hdr.float_window ? hdr.sdr_white : 0.0f, power, hdr.dither_steps)))
 		{
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, read_framebuffer);
 			/* Creating the source framebuffer binds both targets. A cached

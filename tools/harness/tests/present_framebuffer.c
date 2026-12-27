@@ -94,10 +94,12 @@ static void glBlitFramebuffer(int sx0, int sy0, int sx1, int sy1,
 /* (port, this fork: the window's framebuffer, 0 but on iOS) */
 static GLuint platform_window_framebuffer(void) { return 0; }
 
-static int xgpu_post_present(GLuint texture, int x, int y, int width, int height, float white, float power)
+static float expected_steps;
+static int xgpu_post_present(GLuint texture, int x, int y, int width, int height, float white, float power, float steps)
 {
     assert(draw_binding == 0 && texture == expected_texture);
     assert(power == (float)(1.0 / gamma_setting));
+    assert(steps == expected_steps);
     if (shader_success)
         shader_presents++;
     return shader_success;
@@ -107,7 +109,7 @@ static void present(GLuint texture, int floating)
 {
     struct test_buffer { struct { GLuint texture; GLenum format; int gl_width, gl_height; } target; } buffer;
     struct test_buffer *back_buffer = &buffer;
-    struct { int float_window; float sdr_white; } hdr = { 0, 1.0f };
+    struct { int float_window; float sdr_white, dither_steps; } hdr = { 0, 1.0f, expected_steps };
     int x = 0, y = 0, width = 640, height = 480;
     GLuint read_framebuffer;
     float power;
@@ -129,7 +131,8 @@ int main(int argc, char **argv)
     floating = !strncmp(argv[1], "hdr", 3);
     if (strstr(argv[1], "gamma"))
         gamma_setting = 1.5;
-    shader_success = (floating || gamma_setting != 1.0) && !strstr(argv[1], "fallback");
+    expected_steps = strstr(argv[1], "dither") ? 255.0f : 0.0f;
+    shader_success = (floating || expected_steps || gamma_setting != 1.0) && !strstr(argv[1], "fallback");
     if (!strcmp(argv[1], "primed"))
         framebuffer_get(11, 0);
     if (!strcmp(argv[1], "changed"))

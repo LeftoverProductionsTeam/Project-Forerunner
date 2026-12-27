@@ -84,7 +84,7 @@ static struct
 	and ring */
 	GLint metrics[NUMBER_OF_POST_PROGRAMS];
 	GLint bounds;
-	GLint tone, rectangle, scale, power;
+	GLint tone, rectangle, scale, power, steps;
 	GLint fill_color, fill_ring;
 	/* each set's programs or textures could not be made */
 	BOOL failed[NUMBER_OF_POST_SETS];
@@ -395,6 +395,7 @@ const char *xgpu_post_tone_map_glsl(void)
 }
 
 /* the back buffer into the window: the window's rows are from the bottom */
+/* Guven, OpenCommunityEdition/OpenCE #955, bed3fcb44fd03b83c5d0c8b9fd7de47159e50c1a. */
 static const char present_source[] =
 	"uniform sampler2D color_texture;\n"
 	"/* the window's rectangle: x, y, 1 / width, 1 / height */\n"
@@ -402,7 +403,20 @@ static const char present_source[] =
 	"/* more than 0: linear, times this (scRGB) */\n"
 	"uniform float scale;\n"
 	"uniform float power;\n"
+	"/* more than 0: dithered to the window's steps a channel */\n"
+	"uniform float steps;\n"
 	"out vec4 result;\n"
+	"\n"
+	"/* the step below or above a value, by interleaved gradient noise\n"
+	"(Jimenez, 2014), so that an area's mean is the value. The noise stops\n"
+	"short of a whole step: what is on a step already (the HUD, text, black\n"
+	"and white) stays there */\n"
+	"float dithered(float value, float x, float y)\n"
+	"{\n"
+	"\tfloat noise = fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y));\n"
+	"\n"
+	"\treturn floor(value * steps + 0.015625 + 0.96875 * noise) / steps;\n"
+	"}\n"
 	"\n"
 	"void main()\n"
 	"{\n"
@@ -413,6 +427,11 @@ static const char present_source[] =
 	"\tif (power != 1.0)\n"
 	"\t\tcolor = pow(color, vec3(power));\n"
 	"\tresult = vec4(scale > 0.0 ? pow(color, vec3(2.2)) * scale : min(color, vec3(1.0)), 1.0);\n"
+	"\t/* (each channel's noise from another place, so that it is fainter) */\n"
+	"\tif (steps > 0.0)\n"
+	"\t\tresult.rgb = vec3(dithered(result.r, gl_FragCoord.x, gl_FragCoord.y),\n"
+	"\t\t\tdithered(result.g, gl_FragCoord.x + 47.0, gl_FragCoord.y + 17.0),\n"
+	"\t\t\tdithered(result.b, gl_FragCoord.x + 13.0, gl_FragCoord.y + 71.0));\n"
 	"}\n";
 
 /* the viewport in one colour, or only a ring of it */
@@ -567,6 +586,7 @@ static GLuint program_build(int which)
 		post.rectangle = glGetUniformLocation(program, "rectangle");
 		post.scale = glGetUniformLocation(program, "scale");
 		post.power = glGetUniformLocation(program, "power");
+		post.steps = glGetUniformLocation(program, "steps");
 	}
 	else if (which == _post_program_fill)
 	{
@@ -856,7 +876,7 @@ BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination
 	return TRUE;
 }
 
-BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale, float power)
+BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale, float power, float steps)
 {
 	float rectangle[4];
 
@@ -875,6 +895,7 @@ BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, floa
 	glUniform4fv(post.rectangle, 1, rectangle);
 	glUniform1f(post.scale, scale);
 	glUniform1f(post.power, power);
+	glUniform1f(post.steps, steps);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 	return TRUE;
 }
