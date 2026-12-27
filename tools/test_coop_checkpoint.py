@@ -127,11 +127,16 @@ def run_host_continue(work, executable, data_root, net):
             samples.append({tick: row for tick, row in ticks.items() if tick > baseline})
         divergences, figures = net.compare_pair(*samples, net.TOLERANCES, 0)
         assert not divergences, (phase, divergences[:3])
+        # Lobby admission order can assign either player index to the host.
+        # Require distinct stable ownership throughout each process pair.
+        roles = [{row.get("local") for row in peer.values()} for peer in samples]
+        assert all(len(ids) == 1 for ids in roles) and set.union(*roles) == {0, 1}, (phase, roles)
         paired = [(h, g) for h, g in net.pair_ticks(*samples)
-                  if samples[0][h].get("local") == 0 and samples[1][g].get("local") == 1 and
-                  all(s["playing"] and set(s["players"]) == {0, 1} and
+                  if all(s["playing"] and set(s["players"]) == {0, 1} and
                       all(p["alive"] for p in s["players"].values()) for s in (samples[0][h], samples[1][g]))]
-        assert len(paired) >= 3, (phase, baseline, paired, figures)
+        assert len(paired) >= 3, (phase, baseline, paired, figures,
+                                  [[(tick, row.get("local"), sorted(row["players"])) for tick, row in peer.items()]
+                                   for peer in samples])
         return {"tick": int(writes[-1]), "paired": len(paired), "last": paired[-1],
                 "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
 
@@ -220,8 +225,17 @@ static byte image[GAME_STATE_SIZE];
 static struct { struct game_state_header *header; byte *base_address; unsigned long allocation_size_checksum; }
     game_state_globals = {(void *)image, image, 7};
 static int player_ui_get_active_player_profile_index(int p){return 0;}
-static int player_ui_get_path_to_local_player_profile_directory(int p,char *out){strcpy(out,".\\");return 1;}
-static void platform_translate_path(char const *in,char *out,long n){assert(strlen(in)<n);strcpy(out,in);}
+static int player_ui_get_path_to_local_player_profile_directory(int p,char *out){strcpy(out,"u:\\");return 1;}
+static void platform_translate_path(char const *in,char *out,long n){
+    assert(!strncmp(in,"u:\\",3)&&strlen(in)<n);
+    strcpy(out,".\\");strcat(out,in+3);
+}
+static FILE *profile_fopen(const char *path,const char *mode){
+    char host[1024];
+    platform_translate_path(path,host,sizeof(host));
+    return fopen(host,mode);
+}
+#define fopen profile_fopen
 static int main_get_solo_level_from_name(char const *name){return strcmp(name,"b30")?NONE:0;}
 static int stubbs_mode_active(void){return 0;}
 static long game_time_get(void){return 400;}

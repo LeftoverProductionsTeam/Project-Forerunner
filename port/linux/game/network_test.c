@@ -3284,6 +3284,19 @@ void network_test_update(
 					{
 						long last = player_ui_get_player1_last_used_profile_index();
 						struct player_profile profile;
+						/* Like campaign_profile, consult the finished enumeration if
+						 * lastprof was queried before the mapfile was ready. Never
+						 * guess between multiple profiles in an unattended session. */
+						if (last == NONE)
+						{
+							long available[2] = { NONE, NONE };
+							word count = NUMBEROF(available);
+							player_profiles_enumerate_available_to_local_player_index(NONE, &count, available, FALSE);
+							if (count == 1)
+								last = available[0];
+							else
+								platform_log("network test: expected a single saved profile, found %u or more", (unsigned)count);
+						}
 						if (last != NONE && player_profile_get(last, &profile))
 							player_ui_set_active_player_profile(0, last, &profile);
 					}

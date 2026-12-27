@@ -1151,14 +1151,23 @@ static struct
 	boolean written;
 } host_write;
 
+static boolean host_save_profile_path(char *directory)
+{
+	if (player_ui_get_active_player_profile_index(0) == NONE ||
+		!player_ui_get_path_to_local_player_profile_directory(0, directory) ||
+		!directory[0] || strlen(directory) + sizeof("coop-host.bin") > 256)
+		return FALSE;
+	strcat(directory, "coop-host.bin");
+	return TRUE;
+}
+
+/* posix_gear_* expects a host path. Game stdio already translates the
+ * profile path, and would reinterpret a Windows D: drive as game data. */
 static boolean host_save_path(char *path)
 {
 	char directory[256];
-	if (player_ui_get_active_player_profile_index(0) == NONE ||
-		!player_ui_get_path_to_local_player_profile_directory(0, directory) ||
-		!directory[0] || strlen(directory) + sizeof("coop-host.bin") > sizeof(directory))
+	if (!host_save_profile_path(directory))
 		return FALSE;
-	strcat(directory, "coop-host.bin");
 	platform_translate_path(directory, path, 1024);
 	return path[0] && strlen(path) < 1023;
 }
@@ -1288,13 +1297,23 @@ boolean game_state_port_coop_saved_game(char *map_name, short *difficulty)
 
 	map_name[0] = 0;
 	game_state_port_coop_flush(TRUE);
-	if (stubbs_mode_active() || !host_save_path(path) || !(file = fopen(path, "rb")))
+	if (stubbs_mode_active() || !host_save_profile_path(path) || !(file = fopen(path, "rb")))
 		return FALSE;
 	valid = fread(&record, sizeof(record), 1, file) == 1 && !fseek(file, 0, SEEK_END) &&
-		(size = ftell(file)) > 0 && host_save_header_valid(&record, size);
+		(size = ftell(file)) > 0;
+	if (valid && !host_save_header_valid(&record, size))
+	{
+		error(_error_silent, "co-op: header bytes %ld, image %ld, guidance %ld, homes %ld, tick %ld, difficulty %d, layout %08lx/%08lx",
+			size, record.image_bytes, record.guidance_bytes, record.home_bytes, record.tick, record.game.difficulty,
+			record.game.allocation_size_checksum, (unsigned long)game_state_globals.allocation_size_checksum);
+		valid = FALSE;
+	}
 	fclose(file);
 	if (!valid)
+	{
+		error(_error_silent, "co-op: invalid host checkpoint header or incompatible save layout");
 		return FALSE;
+	}
 	csmemcpy(map_name, record.game.map_name, sizeof(record.game.map_name));
 	*difficulty = record.game.difficulty;
 	return TRUE;
