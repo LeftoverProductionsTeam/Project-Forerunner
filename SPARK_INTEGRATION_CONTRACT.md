@@ -1,5 +1,18 @@
 # Spark–Forerunner integration contract status
 
+### Halo 1 PC medal artwork
+
+Check the launched build's `--spark-authoring` response for
+`medal_icons.version == 1`. Earlier builds may lack this object.
+Use its exact `keys` and PNG constraints. Store one local file per override
+at `mods/<folder>/assets/medals/<key>.png` with a sibling manifest
+`mods/<folder>/mod.toml`. The atlas preserves aspect and alpha. No tags,
+map rebuild, gametype sidecar or shared network state are involved.
+Keep stock art for omitted icons. Disable the mod to revert. Restart
+after changes and verify the runtime log and an earned medal with
+`display.medals` enabled. No LiveLink write or remote medal awards.
+See [the artwork guide](docs/mod-assets.md) for packer usage.
+
 ### CE sound variations (source after e21f5de207)
 
 Discover `sound_variations.max_permutations_per_range` with

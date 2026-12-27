@@ -557,6 +557,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "MCC13" in sound["source"] and "sounds.map" in sound["validation"]
     assert "runtime log" in sound["readback"]
     assert catalog["regional_positions"]["requires"] == "playtest.regional_positions.v1"
+    icons = catalog["medal_icons"]
+    assert (icons["game"], icons["version"]) == ("halo1", 1)
+    assert icons["source"] == "mods/<folder>/assets/medals/<key>.png"
+    assert icons["manifest"] == "mod.toml" and "No LiveLink" in icons["reload"]
+    assert (icons["max_side"], icons["max_bytes"]) == (4096, 16 * 1024 * 1024)
+    medals = json.loads((Path(__file__).resolve().parents[1] / "port/assets/medals/medals.json").read_text(encoding="utf-8"))
+    assert icons["keys"] == [row["key"] for row in medals["medals"]]
     variations = catalog["sound_variations"]
     assert variations["game"] == "halo1" and variations["max_permutations_per_range"] == 256
     assert "Linked starts" in variations["source"] and "No LiveLink" in variations["reload"]

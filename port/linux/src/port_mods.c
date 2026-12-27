@@ -26,6 +26,12 @@ into a table of its files by their tag path, lower case with backslashes
 that table by its name, so no name a map holds ever makes a path: a mod's
 files are only the ones its folder has.
 
+A mod may also have an assets folder, laid out as the game's own files are
+(port/assets: assets/medals/victory.png): listed into the same table, apart
+from its tags, by their path there ("medals\victory.png"), and looked up by
+port_mods_asset_find for every map (port_assets.c uses them). They are this
+machine's look alone, as the tags are.
+
 mod.toml (every key may be left out):
 
 	name = "High-res audio"       # what the menu shows (else its folder's name)
@@ -121,6 +127,7 @@ struct port_mod
 	/* why it is not played whatever the menu says, or NULL */
 	const char *refusal;
 	long file_count;
+	long asset_count;
 };
 
 struct port_mod_file
@@ -128,6 +135,7 @@ struct port_mod_file
 	long next;
 	unsigned long hash;
 	long mod;
+	int asset;
 	/* lower case, backslashes */
 	char *key;
 	char *path;
@@ -829,7 +837,7 @@ static int text_file_write(const char *path, const char *text)
 	return written;
 }
 
-static long file_add(long mod, const char *key, const char *path)
+static long file_add(long mod, int asset, const char *key, const char *path)
 {
 	struct port_mod_file *file;
 
@@ -864,6 +872,7 @@ static long file_add(long mod, const char *key, const char *path)
 		return -1;
 	}
 	file->mod = mod;
+	file->asset = asset;
 	file->hash = key_hash(key);
 	file->next = port_mods.buckets[file->hash % FILE_BUCKET_COUNT];
 	port_mods.buckets[file->hash % FILE_BUCKET_COUNT] = port_mods.file_count;
@@ -871,8 +880,8 @@ static long file_add(long mod, const char *key, const char *path)
 	return port_mods.file_count++;
 }
 
-/* lists the files of the folder `path`, `key` their tag path's start */
-static void files_list(long mod, const char *path, const char *key, int depth)
+/* Lists the files of the folder `path`, `key` their tag or asset path's start. */
+static void files_list(long mod, int asset, const char *path, const char *key, int depth)
 {
 	void *directory;
 	char name[256];
@@ -919,9 +928,9 @@ static void files_list(long mod, const char *path, const char *key, int depth)
 		if (posix_stat(child_path, &information) != 0)
 			continue;
 		if (information.flags & _posix_file_is_directory)
-			files_list(mod, child_path, child_key, depth + 1);
+			files_list(mod, asset, child_path, child_key, depth + 1);
 		else
-			file_add(mod, child_key, child_path);
+			file_add(mod, asset, child_key, child_path);
 	}
 	posix_directory_close(directory);
 }
@@ -974,10 +983,31 @@ long port_mods_scan(void)
 			continue;
 		port_mods.played_count++;
 		snprintf(path, sizeof(path), "%s/%s/tags", root, mod->folder);
-		files_list(mod_index, path, "", 0);
+		files_list(mod_index, 0, path, "", 0);
 		platform_log("mods: %s (%s%s%s) plays %ld tag files%s", mod->folder, mod->name, mod->version[0] ? " " : "",
 			mod->version, mod->file_count, mod->maps ? " on the maps it names" : "");
 	}
+#if defined(HALO_GAME_BROWSER) && !defined(HALO_CONSOLE) && !defined(HALO_SERVER)
+	/* List assets after all tag files so a large icon set cannot displace
+	another mod's tags at the shared file or folder limit. */
+	for (mod_index = 0; mod_index < port_mods.mod_count; mod_index++)
+	{
+		struct port_mod *mod = &port_mods.mods[mod_index];
+		char path[MAXIMUM_PATH_LENGTH];
+		long tags = mod->file_count;
+		int length;
+
+		if (mod->order < 0)
+			continue;
+		length = snprintf(path, sizeof(path), "%s/%s/assets", root, mod->folder);
+		if (length < 0 || length >= (int)sizeof(path) || posix_is_link(path))
+			continue;
+		files_list(mod_index, 1, path, "", 0);
+		mod->asset_count = mod->file_count - tags;
+		if (mod->asset_count)
+			platform_log("mods: %s replaces %ld of the game's own files (assets)", mod->folder, mod->asset_count);
+	}
+#endif
 	if (port_mods.mod_count)
 	{
 		char order[1024] = "";
@@ -1010,13 +1040,54 @@ long port_mods_file_find(const char *tag_file, const char *map_name)
 		const struct port_mod_file *file = &port_mods.files[index];
 		const struct port_mod *mod = &port_mods.mods[file->mod];
 
-		if (file->hash == hash && !strcmp(file->key, key) && mod_for_map(mod, map_name) &&
+		if (file->hash == hash && !file->asset && !strcmp(file->key, key) && mod_for_map(mod, map_name) &&
 			(found < 0 || mod->order > port_mods.mods[port_mods.files[found].mod].order))
 		{
 			found = index;
 		}
 	}
 	return found;
+}
+
+long port_mods_asset_find(const char *asset_path)
+{
+	char key[MAXIMUM_PATH_LENGTH];
+	unsigned long hash;
+	long found = -1;
+	long index;
+
+	if (!port_mods.file_count || !asset_path || !key_make(asset_path, key, sizeof(key)))
+		return -1;
+	hash = key_hash(key);
+	for (index = port_mods.buckets[hash % FILE_BUCKET_COUNT]; index >= 0; index = port_mods.files[index].next)
+	{
+		const struct port_mod_file *file = &port_mods.files[index];
+
+		/* (every map's: the game's own files are not a map's) */
+		if (file->hash == hash && file->asset && !strcmp(file->key, key) &&
+			(found < 0 || port_mods.mods[file->mod].order > port_mods.mods[port_mods.files[found].mod].order))
+		{
+			found = index;
+		}
+	}
+	return found;
+}
+
+long port_mods_asset_next(long after, const char **asset_path)
+{
+	long index;
+
+	if (!asset_path || after >= port_mods.file_count)
+		return -1;
+	for (index = after < 0 ? 0 : after + 1; index < port_mods.file_count; index++)
+	{
+		if (port_mods.files[index].asset)
+		{
+			*asset_path = port_mods.files[index].key;
+			return index;
+		}
+	}
+	return -1;
 }
 
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2])
@@ -1132,10 +1203,11 @@ int port_mods_describe(long index, char *text, unsigned long size, const char *m
 	mod = &port_mods.mods[index];
 	snprintf(text, size, "%s: %s%s%s%s%s, %s%s%s", mod->folder, mod->name, mod->version[0] ? " " : "",
 		mod->version, mod->authors[0] ? " by " : "", mod->authors,
-		mod->refusal ? "not played: " : mod->disabled ? "off" : !mod_for_map(mod, map_name) ? "on, not for this map" :
+		mod->refusal ? "not played: " : mod->disabled ? "off" : !mod_for_map(mod, map_name) ?
+			(mod->asset_count ? "on, assets only for this map" : "on, not for this map") :
 			"on",
 		mod->refusal ? mod->refusal : "",
-		mod->order < 0 || mod->file_count ? "" : " (no tags folder, or nothing in it)");
+		mod->order < 0 || mod->file_count ? "" : " (no tags or assets folder, or nothing in them)");
 	return 1;
 }
 

@@ -63,6 +63,8 @@ not one or is larger than POSIX_UI_IMAGE_LARGEST either way; freed with
 posix_ui_image_free */
 #define POSIX_UI_IMAGE_LARGEST 2048
 unsigned char *posix_ui_image_decode(const unsigned char *data, int size, int *width, int *height);
+/* As above, with a caller-selected side limit for large medal artwork. */
+unsigned char *posix_ui_image_decode_up_to(const unsigned char *data, int size, int largest, int *width, int *height);
 void posix_ui_image_free(unsigned char *pixels);
 
 #endif

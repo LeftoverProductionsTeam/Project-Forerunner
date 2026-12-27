@@ -1,5 +1,16 @@
 # Contributors
 
+## PC medal artwork and test tooling
+
+- **Milenko**, ChupathingyCE, GPL-3.0-or-later. Forerunner adapted
+  [mod medal artwork, packer and tests](https://github.com/ChupathingyCE/chupathingyce/commit/2aa1448ee0bebf367a691b92e0aa0ff20a3d4e51)
+  ([#4256](https://github.com/ChupathingyCE/chupathingyce/pull/4256))
+  and the [bounded image decoder](https://github.com/ChupathingyCE/chupathingyce/commit/dfced3572213305a688ee58e0f441134a2390576)
+  ([#3598](https://github.com/ChupathingyCE/chupathingyce/pull/3598)).
+  The [network fixture compiler selection](https://github.com/ChupathingyCE/chupathingyce/commit/2a6e92968f9242576d1f8800c90b86f714f592fb)
+  retains his original authorship ([#4244](https://github.com/ChupathingyCE/chupathingyce/pull/4244)).
+  The Spark catalog and PC-specific integration are Forerunner work.
+
 ## Halo and runtime foundations
 
 - **Bungie** created Halo: Combat Evolved. **Microsoft** published the original Xbox game, and **Gearbox Software** worked with Bungie on the original Windows port. Their work and the credits in the original games underpin this project. [Microsoft's original Windows release announcement](https://news.microsoft.com/source/2003/09/30/master-chief-set-to-conquer-new-grounds-halo-for-windows-storms-store-shelves-sept-30/)

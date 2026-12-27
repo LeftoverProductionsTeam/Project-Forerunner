@@ -32,6 +32,9 @@ without a display to wait for, and its exits.
 #include "delta.h"
 #include "halo_port_features.h"
 #include "halo_spark_map_features.h"
+#if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
+#include "medal_icons.h"
+#endif
 #if defined(_WIN64) && HALO_MCC && defined(HALO_CUSTOM_EDITION) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 #define SPARK_PAIR_CHECK
 #include "ark_component.h"
@@ -937,6 +940,24 @@ static void print_spark_authoring(void)
 #if defined(_WIN64) && defined(HALO_GAME_BROWSER) && !defined(HALO_SERVER)
 	/* Desktop workflows are discovery metadata, never map requirements.
 	 * Advertise the file formats without reporting live profile values. */
+	server_json_object_begin(&json, "medal_icons");
+	server_json_string(&json, "game", "halo1");
+	server_json_integer(&json, "version", 1);
+	server_json_string(&json, "source", "mods/<folder>/assets/medals/<key>.png");
+	server_json_string(&json, "manifest", "mod.toml");
+	server_json_integer(&json, "max_side", 4096);
+	server_json_integer(&json, "max_bytes", 16777216);
+	server_json_string(&json, "scope", "Local presentation only. No map edits, scoring changes or replication.");
+	server_json_string(&json, "reload", "Enable the folder in Mods and restart. No LiveLink.");
+	server_json_string(&json, "readback", "Check the runtime log and the medal HUD with display.medals enabled.");
+	server_json_array_begin(&json, "keys");
+	{
+		int medal;
+		for (medal = 0; medal < MEDAL_ICON_COUNT; ++medal)
+			server_json_string(&json, NULL, medal_icon(medal)->key);
+	}
+	server_json_array_end(&json);
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "sound_variations");
 	server_json_string(&json, "game", "halo1");
 	server_json_integer(&json, "max_permutations_per_range", 256);

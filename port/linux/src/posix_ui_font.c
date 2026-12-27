@@ -184,12 +184,19 @@ int posix_ui_font_use_file(int font, const char *path)
 
 unsigned char *posix_ui_image_decode(const unsigned char *data, int size, int *width, int *height)
 {
+	return posix_ui_image_decode_up_to(data, size, POSIX_UI_IMAGE_LARGEST, width, height);
+}
+
+/* Caller-selected image limit adapted from Milenko, ChupathingyCE #3598 (GPL-3.0-or-later).
+ * https://github.com/ChupathingyCE/chupathingyce/commit/dfced3572213305a688ee58e0f441134a2390576 */
+unsigned char *posix_ui_image_decode_up_to(const unsigned char *data, int size, int largest, int *width, int *height)
+{
 	int channels = 0;
 	unsigned char *pixels;
 
 	*width = *height = 0;
 	if (!data || size <= 0 || !stbi_info_from_memory(data, size, width, height, &channels) ||
-		*width <= 0 || *height <= 0 || *width > POSIX_UI_IMAGE_LARGEST || *height > POSIX_UI_IMAGE_LARGEST)
+		*width <= 0 || *height <= 0 || *width > largest || *height > largest)
 	{
 		*width = *height = 0;
 		return NULL;

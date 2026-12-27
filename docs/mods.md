@@ -1,5 +1,8 @@
 # Mods
 
+PC mods can also supply [custom medal icons](mod-assets.md) under
+`assets/medals`. An icon-only folder needs a `mod.toml` and no `tags`.
+
 A mod is a folder of Halo PC tag files that the game plays over a map's own
 tags on your machine, as a resource pack does: sounds (a high-res audio
 pack), bitmaps (a texture pack, a HUD redraw), text (a translation), models
