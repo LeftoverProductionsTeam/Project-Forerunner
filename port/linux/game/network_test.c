@@ -325,6 +325,7 @@ static struct
 	boolean watch_started;
 	boolean shoot_walls;
 	real vehicle_time;
+	boolean boarding_leave;
 	real pickup_time;
 	/* debug.network_test_pickup_every, debug.network_test_items; and the
 	game time the host's item spawns were logged at */
@@ -595,6 +596,7 @@ static void network_test_read_settings(
 	snprintf(network_test.cheat, sizeof(network_test.cheat), "%s", config_string("debug.network_test_cheat"));
 	network_test.shoot_walls = config_boolean("debug.network_test_shoot_walls") != 0;
 	network_test.vehicle_time = (real)config_real("debug.network_test_vehicle");
+	network_test.boarding_leave = config_boolean("debug.network_test_boarding_leave");
 	network_test.pickup_time = (real)config_real("debug.network_test_pickup");
 	network_test.pickup_every = (real)config_real("debug.network_test_pickup_every");
 	network_test.items_interval = (real)config_real("debug.network_test_items");
@@ -796,6 +798,18 @@ static void network_test_log_players(
 				roster++;
 		platform_log("network test: FHJ1 room %ld players %ld enabled %d",
 			game_time_get(), roster, (int)vehicle_hijack_enabled());
+		if (network_test.mode == _network_test_host && roster == 1)
+		{
+			struct object_iterator vehicles;
+			object_iterator_new(&vehicles, _object_mask_vehicle, 0);
+			while (object_iterator_next(&vehicles))
+			{
+				long driver = unit_get(vehicles.index)->unit.driver_object_index;
+				if (driver != NONE)
+					platform_log("network test: FHJ1 retained %ld vehicle %08lx driver %08lx",
+						game_time_get(), vehicles.index, driver);
+			}
+		}
 	}
 #endif
 	/* (each player's name, once a game: for tests that name a player, such
@@ -2780,6 +2794,22 @@ void network_test_update(
 		network_test_log_actors();
 	if (game_in_progress() && !main_menu_loaded)
 		network_test_run_cues();
+#ifdef NETWORK_TEST_DIRECT
+	/* The vault is shorter than the once-per-second fixture sample. */
+	if (network_test.boarding_leave && network_test.vehicle_time < 0.0f && game_in_progress() &&
+		!main_menu_loaded && network_test_boarding_offer(FALSE) && network_coop_active() &&
+		game_connection() == _game_connection_network_client)
+	{
+		long index = local_player_get_player_index(0);
+		long unit = index == NONE ? NONE : player_get(index)->unit_index;
+		if (unit != NONE && vehicle_hijack_unit_held(unit))
+		{
+			network_test.boarding_leave = FALSE;
+			platform_log("network test: FHJ1 leave during vault %ld unit %08lx", game_time_get(), unit);
+			network_game_client_local_player_quit(0);
+		}
+	}
+#endif
 	/* (this fork) */
 	if (network_test.aim && game_in_progress() && !main_menu_loaded)
 		network_test_aim();

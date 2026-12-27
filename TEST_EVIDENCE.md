@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+### Private Win64 B30 guest leaves mid-vault
+
+- FORERUNNER_TEST_HIJACK=interrupt uses the normal controller quit request on the first guest frame held by the boarding sequence. Before the fix, 19743d1e11ecdd63dc0debccd24bd86eebcf5f335bd1c7d0cb1227bbe6b9d346 threw e62003a4 out before the departing player retired. Network removal schedules quit_out_of_game_time ahead of the final quit flag.
+- Fixed private executable 25fd6a7d41b7fcc3e9afac48dff4bf19f6dedf9fe92712b5ab3ad8b7d22e52a3. Same stock B30 setup, guest e5f9038a quit at tick 1332 during the host-authorized leap. No ejection. Host saw driver e62003a4 on e2810012 at 1380, 1410, 1440, 1470 and 1500. Automated guest frame completeness c16911b4be570ea6939177ce25c94af2bb523e6a48294638ebed9b98851960e6. Local graceful departure only. Focused native test_local_boarding passed for both pending and retired players.
+- Ninja 2.91 s, 177.9 MiB peak commit, 134.02 s including queue and admission. Session 64.11 s, host and Vulkan guest peak commit 1627.8 and 2674.4 MiB. Minimum available RAM 12822 MiB, commit 17758 MiB. Desktop VRAM delta 467 MiB. Staged 2556891469 bytes before disposal. Scratch baseline grew 4151 bytes across both builds. No promotion.
+
+
+### CE B30 with an actual pre-FHJ1 guest
+
+- FORERUNNER_TEST_HIJACK=historical. Host and Vulkan guest 97d1186c87764b20a69e599d7ed91631d2c99129868ebb6285f8300356dac52c. Late guest 20b7a857cf9ae3f6e63f9981efb777a75395919b961510de49f6dcf7ffa2bfcb, isolated copy of Previous via loopback discovery.
+- All three observed guest 1 driving e2810012 in seat 0 at ticks 1920 and 2430. Both newer peers disabled boarding with the historical guest present and restored it at 2040 after its process exited. The old guest reports seat state only. Three matching samples per phase. Automated Vulkan frame check a97bfa78fd064b2ecead8de79c9abb1d5854609f99f7158feda8f58d5f1a2878. No WAN or cross-fork claim.
+- 95.52 s. Host, rendered guest, historical join and return commit peaks 1627.8, 2695.1, 1636.5 and 1643.7 MiB. Minimum available RAM 13018 MiB, commit 16003 MiB, desktop VRAM delta 460 MiB. 3616225476 staged bytes at exit before disposal.
+
+
 ### CE boarding across a changing roster, private Win64
 
 - On 2cd6e55db8 plus the accompanying changes, SHA-256 97d1186c87764b20a69e599d7ed91631d2c99129868ebb6285f8300356dac52c. Incremental build 2.39 s with admission, 177.6 MiB peak owned commit. No installation.

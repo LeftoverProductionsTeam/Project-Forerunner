@@ -89,10 +89,14 @@ restoration, host disable, wire and reliable type 115 checks. Synthetic
 seat recovery and interrupted vaults passed. B30 three-process loopback
 97d1186c passed a non-advertising late join, loss and reconnect with
 driver ownership preserved (FORERUNNER_TEST_HIJACK=late).
+Previous 20b7a857 passed the same join, loss and return over loopback
+with both current peers reporting the correct rule (historical).
+On private 25fd6a7d a guest quit during a live vault. The host kept
+the original AI driver through tick 1500 (interrupt).
 Keep delta_peer_local.vehicle_hijack zero in ordinary sessions until validated. For private Win64 QA only, use
 `HALO_VEHICLE_HIJACK=1` on both, `HALO_NETWORK_TEST=host:<map>:coop`
-and `direct:127.0.0.1:<port>` with public listing off. Still open: actual older peer interoperability,
-live mid-vault disconnect, tank hits and release, checkpoint reset and
+and `direct:127.0.0.1:<port>` with public listing off. Still open: other forks,
+mid-vault connection loss, tank hits and release, checkpoint reset and
 independent online qualification.
 
 Deferred campaign placements after d4a9055a29. Generated source fixtures

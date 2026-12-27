@@ -105,7 +105,7 @@ static long game_time_get(void) { return now; }
 #define MAXIMUM_THROWN_RIDERS 2
 #define MAXIMUM_AWAITING_RELEASE 2
 #define VEHICLE_HIJACK_THROWN_MINIMUM_TICKS 2
-struct player_datum { long unit_index; int quit_out_of_game; };
+struct player_datum { long unit_index; int quit_out_of_game; long quit_out_of_game_time; };
 struct player_action { int control_flags; struct { float i,j; } throttle; float primary_trigger; };
 enum {_object_type_biped=1,_object_type_vehicle};
 struct unit_datum {
@@ -114,7 +114,7 @@ struct unit_datum {
  long definition_index;
 };
 struct biped_datum { struct { int flags; } biped; };
-static struct player_datum test_player={10,0};
+static struct player_datum test_player={10,0,NONE};
 static struct unit_datum owner={{4,NONE},{_object_type_biped,NONE},0};
 static struct unit_datum passenger={{5,0},{_object_type_biped,20},0};
 static struct unit_datum vehicle={{NONE,NONE},{_object_type_vehicle,NONE},0};
@@ -281,9 +281,16 @@ int main(void) {
     /* Co-op retains departed players for scoring and checkpoint recovery. */
     negotiated=1;assert(vehicle_hijack_held(4,20,0));
     vehicle_hijack_globals.awaiting_release[0]=4;
-    test_player.quit_out_of_game=1;
+    test_player.quit_out_of_game_time=now+30;
     now+=VEHICLE_HIJACK_YANK_TICKS;vehicle_hijack_tick();
     assert(cancels==2&&!vehicle_hijack_globals.active&&entries==3);
+    assert(vehicle_hijack_globals.awaiting_release[0]==NONE&&!vehicle_hijack_held(4,20,0));
+    test_player.quit_out_of_game_time=NONE;
+    assert(vehicle_hijack_held(4,20,0));
+    vehicle_hijack_globals.awaiting_release[0]=4;
+    test_player.quit_out_of_game=1;
+    now+=VEHICLE_HIJACK_YANK_TICKS;vehicle_hijack_tick();
+    assert(cancels==3&&!vehicle_hijack_globals.active&&entries==3);
     assert(vehicle_hijack_globals.awaiting_release[0]==NONE&&!vehicle_hijack_held(4,20,0));
     return 0;
 }

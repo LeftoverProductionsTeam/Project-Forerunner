@@ -235,15 +235,25 @@ def run_hostile_driver(work, exe, data, net):
     return dict(guest_frame=str(frame), ticks=ticks, work=str(work))
 
 
-def run_boarding_late_join(work, exe, data, net):
-    """Join after takeover without FHJ1, disconnect, then verify the original peers recover."""
+def run_boarding_session(work, exe, data, net, *, historical=False, interrupt=False):
+    """Exercise guest departure during a vault or legacy late join after takeover."""
     from contextlib import ExitStack
     import re
     import time
     from types import SimpleNamespace
     from forerunner_playtest import complete_native_frame
 
-    copies = [net.prepare_copy(work, role, exe, data) for role in ("host", "guest", "late")]
+    from forerunner_build import file_checksum
+
+    late_exe = ROOT / "Previous/halo.exe" if historical else exe
+    late_sha = file_checksum(late_exe)
+    if historical:
+        assert late_sha == "20b7a857cf9ae3f6e63f9981efb777a75395919b961510de49f6dcf7ffa2bfcb", (
+            "Requalify the pre-FHJ1 binary before using another Previous", late_sha)
+    copies = [net.prepare_copy(work, role, late_exe if role == "late" else exe, data)
+              for role in (("host", "guest") if interrupt else ("host", "guest", "late"))]
+    if not interrupt:
+        assert file_checksum(copies[2]["executable"]) == late_sha
     frames = work / "frames"
     frames.mkdir()
     logs = [copy["folder"] / "out.txt" for copy in copies]
@@ -256,9 +266,13 @@ def run_boarding_late_join(work, exe, data, net):
             # 5243ce922c, tools/crossplay_test.py).
             host = "127.0.0.215"
             action = "direct:" + host + ":5150" if i else r"host:levels\b30\b30:coop"
+            if i == 2 and historical:
+                # The pre-FHJ1 test client only supports discovery on its private loopback link.
+                action = "join"
             env = net.copy_environment(copy, f"127.0.0.{215+i}", host if i else "127.0.0.216,127.0.0.217", action, 7, options, ())
             env.update(HALO_LOG_ROOT=str(copy["folder"]), HALO_NO_AUDIO="1", HALO_VR="0", HALO_NET_ONLINE="0",
                        HALO_NET_COOP_PUBLIC="0", HALO_NETWORK_TEST_PUBLIC="0", HALO_NETWORK_TEST_ACTORS="1",
+                       HALO_NETWORK_TEST_BOARDING_LEAVE="1" if interrupt and i == 1 else "0",
                        HALO_VEHICLE_HIJACK="0" if i == 2 else "1", HALO_NETWORK_TEST_VEHICLE="-43")
             if i:
                 env["HALO_NETWORK_TEST_NAME"] = "Guest" if i == 1 else "Late"
@@ -294,6 +308,25 @@ def run_boarding_late_join(work, exe, data, net):
         time.sleep(1)
         guest = launch(1, cleanup)
         pair = [host, guest]
+        if interrupt:
+            wait_for("vault departure", [host], lambda: (net.latest_tick(logs[0]) or 0) >= 1500)
+            log = trace(0)
+            guest_log = read(1)
+            leave = re.search(r"FHJ1 leave during vault (\d+) unit (\w+)", guest_log)
+            stage = re.search(r"FHJ1 staged driver (\w+) vehicle (\w+) seat (\d+)", log)
+            events = [line[:180] for line in log.splitlines() if "hijack:" in line or "FHJ1" in line][-16:]
+            assert leave and stage, events
+            tick, unit = leave.groups()
+            rider, vehicle, seat = stage.groups()
+            assert f"unit {unit} leaps at seat {seat} of vehicle {vehicle}, ridden by unit {rider}" in log, events
+            assert f"unit {rider} thrown out of vehicle {vehicle}" not in log, events
+            assert re.search(r"FHJ1 room 14\d\d players 1 ", log), events
+            retained = sorted({int(t) for t in re.findall(fr"FHJ1 retained (\d+) vehicle {vehicle} driver {rider}\b", log)})
+            assert len(retained) >= 2 and min(retained) > int(tick), events
+            frame = max(frames.glob("*.bmp"), key=lambda p: p.stat().st_mtime_ns)
+            assert complete_native_frame(frame)
+            return dict(guest_frame=str(frame), leave_tick=tick, unit=unit, driver=rider,
+                        vehicle=vehicle, retained=retained, work=str(work))
         wait_for("initial takeover", pair, lambda: min(net.latest_tick(p) or 0 for p in logs[:2]) >= 1500)
         check_takeover(trace(0), trace(1))
         slot = re.findall(r"\| local ([01]) camera", read(1))[-1]
@@ -302,6 +335,10 @@ def run_boarding_late_join(work, exe, data, net):
         def samples(i, after, players, enabled):
             log = read(i)
             occupied = set(re.findall(fr"network test: seated (\d+) {slot} {vehicle} seat {seat}\b", log))
+            if historical and i == 2:
+                # This client predates the rule trace. Both current peers must still
+                # report the downgrade. Require the old client to see the exact rider.
+                return sorted(int(t) for t in occupied if int(t) > after)
             return [int(t) for t in re.findall(fr"FHJ1 room (\d+) players {players} enabled {enabled}\b", log)
                     if int(t) > after and t in occupied]
 
@@ -326,7 +363,7 @@ def run_boarding_late_join(work, exe, data, net):
     frame = max(frames.glob("*.bmp"), key=lambda p: p.stat().st_mtime_ns)
     assert complete_native_frame(frame)
     return dict(guest_frame=str(frame), guest=slot, vehicle=vehicle, seat=seat, joined=joined,
-                recovered=recovered, rejoined=rejoined, work=str(work))
+                recovered=recovered, rejoined=rejoined, late_sha=late_sha, work=str(work))
 
 
 def test_windows_campaign_sessions():
@@ -346,13 +383,13 @@ def test_windows_campaign_sessions():
     qa = ROOT / "playtest-data"
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
     boarding = os.environ.get("FORERUNNER_TEST_HIJACK")
-    hijack = boarding in ("1", "late")
+    hijack = boarding in ("1", "late", "historical", "interrupt")
     with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
-            ROOT, (8 if boarding == "late" else 6 if hijack else 5) * build.GIB):
+            ROOT, (8 if boarding in ("late", "historical") else 6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
         if hijack:
-            phases = ("late",) if boarding == "late" else ("hijack",)
+            phases = ("hijack" if boarding == "1" else boarding,)
         for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
@@ -364,8 +401,9 @@ def test_windows_campaign_sessions():
                 if phase == "rotation":
                     result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True)
                 else:
-                    if phase == "late":
-                        result = run_boarding_late_join(work, exe, maps.parent, net)
+                    if phase in ("late", "historical", "interrupt"):
+                        result = run_boarding_session(work, exe, maps.parent, net,
+                                                      historical=phase == "historical", interrupt=phase == "interrupt")
                     elif phase == "hijack":
                         result = run_hostile_driver(work, exe, maps.parent, net)
                     else:
