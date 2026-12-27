@@ -29,6 +29,7 @@ boolean virtual_keyboard_launch(
 	word buffer_size,
 	short caption_index);
 #if defined(HALO_CONSOLE_MAP_BROWSER) || defined(HALO_MAP_LIST)
+boolean virtual_keyboard_launch_password(wchar_t *text_buffer, word buffer_size, wchar_t const *caption);
 boolean virtual_keyboard_launch_plain(
 	wchar_t *text_buffer,
 	word buffer_size,

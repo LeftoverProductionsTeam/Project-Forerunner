@@ -1,5 +1,12 @@
 # Contributors
 
+## CE controller password entry
+
+Adapted from Milenko's [ChupathingyCE #3235](https://github.com/ChupathingyCE/chupathingyce/pull/3235),
+[0867554342215b0148c6cbaf064267356ffb4ac4](https://github.com/ChupathingyCE/chupathingyce/commit/0867554342215b0148c6cbaf064267356ffb4ac4),
+GPL-3.0-or-later. Forerunner adds masked display, full-length input
+and validation before submitting to the existing join flow.
+
 ## CE multiplayer title separation
 
 Adapted from Milenko, [ChupathingyCE #4108](https://github.com/ChupathingyCE/chupathingyce/pull/4108),

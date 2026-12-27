@@ -1,6 +1,20 @@
 # Spark–Forerunner integration contract status
 
+### CE Online Games controller password entry (source after 3849b85b81)
+
+PC CE browser only, independent of cache format. A or Start on the empty
+password field opens the existing keyboard. Done submits 1-32 printable
+ASCII characters for broker validation. Cancel returns to the prompt.
+The server retains authority. No credentials in map data, persisted
+settings, Spark launch parameters, live edits or readback. Requires a
+rebuilt client. Observe the ordinary join or rejection in Online Games.
+
 ### Offline ODST Firefight, companion patch level 10 and later
+
+Pending companion patch 13 reads the current menu mode for navigation.
+No map edits, live switches or new launcher fields. Validate after rebuild
+by selecting Firefight then campaign and checking navigation in each.
+
 
 Level 12 keeps bonus reinforcements in the selected arena when a local
 wave family is available. Use the same arena and difficulty bindings.

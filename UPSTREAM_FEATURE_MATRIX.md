@@ -1,5 +1,10 @@
 # Forerunner upstream feature matrix
 
+## CE locked game input - integrated source
+
+ChupathingyCE #3235 controller input with Forerunner masking. Windows
+syntax and native handoff fixture passed. Live controller join pending.
+
 ## ODST menu navigation - partial
 
 Patch 0013 applies the upstream survival navigation choice to menu selections as well as direct launches. Native selector checked. Installed patch 12 Chasm Ten failed to clear with either routing override.

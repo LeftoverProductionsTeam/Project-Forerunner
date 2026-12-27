@@ -352,6 +352,7 @@ static struct virtual_keyboard_globals virtual_keyboard_globals= {0};
 
 /* Keep the computer keyboard's input mode in sync with every open/close
    path. The UI stops processing the virtual keyboard once it is inactive. */
+static boolean virtual_keyboard_password;
 #if defined(HALO_CONSOLE_MAP_BROWSER) || defined(HALO_MAP_LIST)
 /* (a search's launch: virtual_keyboard_launch_plain) */
 static boolean virtual_keyboard_plain;
@@ -480,6 +481,7 @@ boolean virtual_keyboard_launch(
 		virtual_keyboard_globals.last_exit_saved_text = FALSE;
 #if defined(HALO_CONSOLE_MAP_BROWSER) || defined(HALO_MAP_LIST)
 		virtual_keyboard_plain = FALSE;
+		virtual_keyboard_password = FALSE;
 #endif
 		ui_play_audio_feedback_sound(_ui_audio_feedback_forward);
 		result = TRUE;
@@ -503,6 +505,17 @@ boolean virtual_keyboard_launch_plain(
 		return FALSE;
 	virtual_keyboard_plain = TRUE;
 	virtual_keyboard_plain_caption = caption;
+	return TRUE;
+}
+
+boolean virtual_keyboard_launch_password(wchar_t *text_buffer, word buffer_size, wchar_t const *caption)
+{
+	/* Empty on launch, so Cancel only needs to restore the terminator. */
+	if (!text_buffer || *text_buffer || buffer_size > MAXIMUM_VIRTUAL_KEYBOARD_BUFFER_SIZE + sizeof(wchar_t) ||
+		!virtual_keyboard_launch_plain(text_buffer, buffer_size, caption))
+		return FALSE;
+	virtual_keyboard_password = TRUE;
+	virtual_keyboard_globals.buffer_size = buffer_size;
 	return TRUE;
 }
 #endif
@@ -597,10 +610,13 @@ static boolean virtual_keyboard_cancel(
 	virtual_keyboard_set_active(FALSE);
 	if (virtual_keyboard_globals.text_buffer)
 	{
-		ustrncpy(
-			virtual_keyboard_globals.text_buffer,
-			virtual_keyboard_globals.saved_text,
-			virtual_keyboard_globals.buffer_size / sizeof(wchar_t));
+		if (virtual_keyboard_password)
+			csmemset(virtual_keyboard_globals.text_buffer, 0, virtual_keyboard_globals.buffer_size);
+		else
+			ustrncpy(
+				virtual_keyboard_globals.text_buffer,
+				virtual_keyboard_globals.saved_text,
+				virtual_keyboard_globals.buffer_size / sizeof(wchar_t));
 		virtual_keyboard_globals.text_buffer[
 			virtual_keyboard_globals.buffer_size / sizeof(wchar_t) - 1] = L'\0';
 	}
@@ -871,6 +887,17 @@ static void virtual_keyboard_render_internal(
 	{
 		rectangle2d bounds;
 
+		wchar_t mask[MAXIMUM_VIRTUAL_KEYBOARD_SAVED_TEXT_LENGTH + 1];
+		wchar_t *display = virtual_keyboard_globals.text_buffer;
+		if (virtual_keyboard_password)
+		{
+			short i;
+			for (i = 0; i < MAXIMUM_VIRTUAL_KEYBOARD_SAVED_TEXT_LENGTH && display[i]; i++)
+				mask[i] = L'*';
+			mask[i] = 0;
+			display = mask;
+		}
+
 		bounds.y0 = 118;
 		bounds.x0 = 220;
 		bounds.y1 = 143;
@@ -884,13 +911,13 @@ static void virtual_keyboard_render_internal(
 				rectangle2d text_bounds;
 				rectangle2d cursor_bounds;
 
-				draw_unicode_string_compute_bounds(&bounds, virtual_keyboard_globals.text_buffer, &text_bounds, &cursor_bounds);
+				draw_unicode_string_compute_bounds(&bounds, display, &text_bounds, &cursor_bounds);
 				text_bounds.x0 -= 2;
 				text_bounds.x1 += 2;
 				draw_bitmap_in_rect(bitmap, &text_bounds, &bounds, NULL, 0x7f7f7f7f, NULL, FALSE);
 			}
 		}
-		rasterizer_draw_unicode_string(&bounds, &bounds, NULL, 0, virtual_keyboard_globals.text_buffer);
+		rasterizer_draw_unicode_string(&bounds, &bounds, NULL, 0, display);
 	}
 	text_filter_resume(); /* port */
 
@@ -910,7 +937,7 @@ static void virtual_keyboard_render_internal(
 			/* January tests the pointer, not the character; the terminator ends the walk because the font has no glyph for it */
 			while (character)
 			{
-				struct font_character *font_character = font_get_character_by_ascii_code(keyboard_font_header, *character);
+				struct font_character *font_character = font_get_character_by_ascii_code(keyboard_font_header, virtual_keyboard_password && *character ? L'*' : *character);
 
 				if (!font_character)
 					break;
@@ -1312,7 +1339,7 @@ static boolean virtual_keyboard_select(
 					virtual_keyboard_globals.cursor,
 					move_size);
 				*virtual_keyboard_globals.cursor++ = virtual_keyboard_get_current_character();
-				if (ustrcmp(virtual_keyboard_globals.text_buffer, L".fortune") == 0)
+				if (!virtual_keyboard_password && ustrcmp(virtual_keyboard_globals.text_buffer, L".fortune") == 0)
 				{
 					unsigned long fortune_index = system_milliseconds() % NUMBER_OF_VIRTUAL_KEYBOARD_FORTUNES;
 					fortune_index = MIN(fortune_index, NUMBER_OF_VIRTUAL_KEYBOARD_FORTUNES - 1);

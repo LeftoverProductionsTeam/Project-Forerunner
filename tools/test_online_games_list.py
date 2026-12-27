@@ -360,3 +360,92 @@ int main(void) {
                     str(ROOT / "port/windows/src/win32_files.c"), "-o", str(exe)], check=True, timeout=20)
     subprocess.run([str(exe)], cwd=tmp_path, check=True, timeout=10)
     assert (tmp_path / "game_list_pins.dat").read_bytes() == b"truncated"
+
+
+def test_controller_password(tmp_path):
+    from harness import function as extract
+    from test_hud_button_style import run_c
+
+    keyboard = (ROOT / "source/interface/virtual_keyboard.c").read_text(encoding="utf8")
+    assert "mask[i] = L'*'" in keyboard and "display = mask;" in keyboard
+    assert "NULL, 0, display);" in keyboard
+    assert "virtual_keyboard_password && *character ? L'*'" in keyboard
+    assert "!browser_screen.password_open" in function(SCREEN, "browser_screen_pointer")
+    assert "password_keyboard_follow();" in function(SCREEN, "browser_screen_process")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#include <wchar.h>
+typedef int boolean;
+typedef unsigned short word;
+#define TRUE 1
+#define FALSE 0
+#define HALO_MAP_LIST 1
+#define MAXIMUM_VIRTUAL_KEYBOARD_BUFFER_SIZE (32*sizeof(wchar_t))
+#define PASSWORD_LENGTH 32
+#define csmemset memset
+enum { _gamepad_analog_button_a, _gamepad_binary_button_start, _gamepad_analog_button_b };
+static struct {
+ int password_keyboard, password_open, password_time;
+ const char *password_error;
+ char password_text[33];
+ wchar_t password_keyboard_text[33];
+} browser_screen;
+static struct { word buffer_size; } virtual_keyboard_globals;
+static int active, saved, unavailable, joins, physical, virtual_keyboard_password;
+static int virtual_keyboard_launch_plain(wchar_t *text, word bytes, const wchar_t *caption) {
+ assert(!active && !*text && bytes == sizeof(browser_screen.password_keyboard_text));
+ return active = !unavailable;
+}
+static int virtual_keyboard_active(void) { return active; }
+static int virtual_keyboard_last_exit_saved_text(void) { return saved; }
+static int system_milliseconds(void) { return 10; }
+static int ui_overlay_keyboard(void) { return physical; }
+static void password_join(void) {
+ int i;
+ for (i=0;i<33;i++) assert(!browser_screen.password_keyboard_text[i]);
+ joins++;
+}
+static void password_close(void) { browser_screen.password_open=0; }
+""" + extract(keyboard, "virtual_keyboard_launch_password") + "\n".join(
+        extract(SCREEN, name) for name in ("password_keyboard_open", "password_keyboard_follow", "password_button")
+    ) + r"""
+int main(void) {
+ wchar_t *input=browser_screen.password_keyboard_text;
+ browser_screen.password_open=1;
+ unavailable=1;
+ password_button(0);
+ assert(!joins && !active && browser_screen.password_error);
+ unavailable=0;
+ password_button(1);
+ assert(active && virtual_keyboard_password && virtual_keyboard_globals.buffer_size==33*sizeof(wchar_t));
+ wcscpy(input,L"cancel");
+ password_keyboard_follow();
+ assert(!joins && active);
+ active=0;
+ password_keyboard_follow();
+ assert(!joins && !*input && browser_screen.password_open);
+ saved=1;
+ password_button(0);
+ active=0;
+ password_keyboard_follow();
+ assert(!joins);
+ password_button(0);
+ input[0]='x'; input[1]=127;
+ active=0;
+ password_keyboard_follow();
+ assert(!joins && !*input && !browser_screen.password_text[0] && browser_screen.password_error);
+ password_button(0);
+ wcscpy(input,L"0123456789abcdef0123456789abcdef");
+ active=0;
+ password_keyboard_follow(); password_keyboard_follow();
+ assert(joins==1 && !strcmp(browser_screen.password_text,"0123456789abcdef0123456789abcdef"));
+ physical=1;
+ strcpy(browser_screen.password_text,"typed");
+ password_button(0);
+ assert(joins==2 && !active);
+ password_button(2);
+ assert(!browser_screen.password_open);
+ return 0;
+}
+""")

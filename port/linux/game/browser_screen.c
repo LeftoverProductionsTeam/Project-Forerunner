@@ -94,6 +94,7 @@ the right button is B.
 #include "text/draw_string.h"
 #include "bitmaps/bitmap_group.h"
 #include "interface/ui_widget.h"
+#include "interface/virtual_keyboard.h"
 #include "tag_files/tag_groups.h"
 #include "game/game.h"
 #include "game/game_engine.h"
@@ -416,11 +417,13 @@ static struct
 	game's invite and name, what is typed, whether the last one was wrong,
 	and when the panel opened */
 	boolean password_open;
-	boolean password_wrong;
+	char const *password_error;
 	char password_invite[BROWSER_INVITE_LENGTH + 1];
 	char password_name[64];
 	char password_text[PASSWORD_LENGTH + 1];
 	unsigned long password_time;
+	boolean password_keyboard;
+	wchar_t password_keyboard_text[PASSWORD_LENGTH + 1];
 } browser_screen;
 
 /* ---------- private code */
@@ -1928,7 +1931,7 @@ static void password_open(
 	struct key_stroke key;
 
 	browser_screen.password_open = TRUE;
-	browser_screen.password_wrong = FALSE;
+	browser_screen.password_error = NULL;
 	browser_screen.password_text[0] = 0;
 	csstrncpy(browser_screen.password_invite, game->invite, sizeof(browser_screen.password_invite) - 1);
 	browser_screen.password_invite[sizeof(browser_screen.password_invite) - 1] = 0;
@@ -1946,6 +1949,8 @@ static void password_close(
 	if (!browser_screen.password_open)
 		return;
 	csmemset(browser_screen.password_text, 0, sizeof(browser_screen.password_text));
+	browser_screen.password_keyboard = FALSE;
+	csmemset(browser_screen.password_keyboard_text, 0, sizeof(browser_screen.password_keyboard_text));
 	browser_screen.password_open = FALSE;
 	platform_text_field(FALSE);
 }
@@ -1986,7 +1991,7 @@ static void password_type(
 			browser_screen.password_text[length + 1] = 0;
 		}
 		if (length != strlen(browser_screen.password_text))
-			browser_screen.password_wrong = FALSE;
+			browser_screen.password_error = NULL;
 	}
 }
 
@@ -2017,8 +2022,57 @@ static void password_join(
 		set_status("That game is no longer listed.");
 		return;
 	}
-	browser_screen.password_wrong = TRUE;
+	browser_screen.password_error = "That password is not this game's. Try again.";
 	csmemset(browser_screen.password_text, 0, sizeof(browser_screen.password_text));
+}
+
+/* the on-screen keyboard for it, over the menus: TRUE once it is up */
+static boolean password_keyboard_open(
+	void)
+{
+#if defined(HALO_CONSOLE_MAP_BROWSER) || defined(HALO_MAP_LIST)
+	csmemset(browser_screen.password_keyboard_text, 0, sizeof(browser_screen.password_keyboard_text));
+	browser_screen.password_keyboard = virtual_keyboard_launch_password(browser_screen.password_keyboard_text,
+		sizeof(browser_screen.password_keyboard_text), L"Enter the password.");
+	return browser_screen.password_keyboard;
+#else
+	return FALSE;
+#endif
+}
+
+/* the on-screen keyboard done: its Done joins with what it typed; given up
+(B), the box is as it was */
+static void password_keyboard_follow(
+	void)
+{
+	short index = 0;
+
+	if (!browser_screen.password_keyboard || virtual_keyboard_active())
+		return;
+	browser_screen.password_keyboard = FALSE;
+	browser_screen.password_time = system_milliseconds();
+	if (browser_screen.password_open && virtual_keyboard_last_exit_saved_text())
+	{
+		for (index = 0; index < PASSWORD_LENGTH && browser_screen.password_keyboard_text[index]; index++)
+		{
+			wchar_t character = browser_screen.password_keyboard_text[index];
+
+			if (character < ' ' || character > '~')
+			{
+				csmemset(browser_screen.password_text, 0, sizeof(browser_screen.password_text));
+				index = 0;
+				browser_screen.password_error = "Use printable English keyboard characters.";
+				break;
+			}
+			browser_screen.password_text[index] = (char)character;
+		}
+		browser_screen.password_text[index] = 0;
+		if (index)
+			browser_screen.password_error = NULL;
+	}
+	csmemset(browser_screen.password_keyboard_text, 0, sizeof(browser_screen.password_keyboard_text));
+	if (index)
+		password_join();
 }
 
 static void password_button(
@@ -2028,6 +2082,12 @@ static void password_button(
 	{
 	case _gamepad_analog_button_a:
 	case _gamepad_binary_button_start:
+		if (!browser_screen.password_text[0] && !ui_overlay_keyboard())
+		{
+			if (!browser_screen.password_keyboard && !password_keyboard_open())
+				browser_screen.password_error = "Keyboard unavailable. Type or use Ctrl+V.";
+			break;
+		}
 		password_join();
 		break;
 	case _gamepad_analog_button_b:
@@ -3237,6 +3297,9 @@ void browser_screen_process(
 		wait_for_host();
 	if (browser_screen.connect_open)
 		browser_connect_get(&browser_screen.connect);
+	password_keyboard_follow();
+	if (browser_screen.password_keyboard)
+		return;
 	if (browser_screen.password_open)
 		password_type();
 #ifdef _WIN64
@@ -4446,15 +4509,15 @@ static void draw_password(
 	width = ui_overlay_text(UI_FONT_MENU, 13.0f, field_x + 10, field_y + 7, UI_ALIGN_LEFT, 0xFFFFFFFF, stars);
 	if (system_milliseconds() / 500 % 2 == 0)
 		ui_overlay_rect(field_x + 11 + width, field_y + 6, 1.5f, 14, 0, 0xFFFFFFFF);
-	if (browser_screen.password_wrong)
+	if (browser_screen.password_error)
 	{
 		ui_overlay_text(UI_FONT_MENU, 10.0f, center, field_y + 40, UI_ALIGN_CENTER, COLOR_WARN,
-			"That password is not this game's. Try again.");
+			browser_screen.password_error);
 	}
 	else
 	{
 		ui_overlay_text(UI_FONT_MENU_SMALL, 10.0f, center, field_y + 40, UI_ALIGN_CENTER, COLOR_DIM,
-			"Type it on the keyboard (Ctrl+V pastes).");
+			ui_overlay_keyboard() ? "Type it on the keyboard (Ctrl+V pastes)." : "Press A to enter the password.");
 	}
 	dialog_prompts(NUMBEROF(buttons), buttons, words);
 }
@@ -5288,6 +5351,8 @@ void browser_screen_render(
 	/* (what the pointer may press, as this frame draws it) */
 	browser_screen.target_count = 0;
 	browser_screen.drawn_first = NONE;
+	if (browser_screen.password_keyboard && virtual_keyboard_active())
+		return;
 	if (!ui_overlay_available())
 		return;
 
@@ -5385,7 +5450,7 @@ void browser_screen_pointer(
 	if (pointer->right_clicks)
 		press(_gamepad_analog_button_b);
 	/* (positive: away from the player, or a finger moving down: back) */
-	if (pointer->wheel_steps && !browser_screen.connect_open && browser_screen.offer == _offer_none &&
+	if (pointer->wheel_steps && !browser_screen.password_open && !browser_screen.connect_open && browser_screen.offer == _offer_none &&
 		browser_screen.playlist_offer == _playlist_none)
 		step((short)(-pointer->wheel_steps * (pointer->touch ? 1 : ROWS_PER_PAGE)));
 	if (!pointer->left_clicks || !browser_screen.active)
