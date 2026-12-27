@@ -1,0 +1,107 @@
+Subject: Apply ODST Firefight's navigation policy to in-game menu launches
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from Milenko's wave navigation 041f9e44621ad510deae54ec2cf26b24d30928b0
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+and basic menu 23a402337e5bb531fb3df6b3c06b51d84b1208dc
+https://github.com/ChupathingyCE/chupathingyce/pull/3780
+Forerunner consults the live selection and preserves explicit overrides.
+
+diff --git a/port/linux/game/ai_nav.c b/port/linux/game/ai_nav.c
+--- a/port/linux/game/ai_nav.c
++++ b/port/linux/game/ai_nav.c
+@@ -2445,27 +2445,27 @@
+ asks as a search begins, a destination is given to one already made, or a distance is asked of one): the
+ added surface under each end's point, or beside it within a step. Both ends, or neither: when no added
+ floor is under an end that is on a walkable surface of the level's own, the search is left on the
+ level's own surfaces as before, so no actor is left with a start and a goal that no search joins. The
+ level's own flags stay as they are (bipeds.c's standing surfaces are the level's). A point's answer is
+ kept (a firing position is asked about again and again). HALO_H3_NAV_ACTORS=0: off. The bots' searches
+ have their own copies of the structure and are left alone, as is any search off the game's own thread
+ (the bots' helper). */
+ 
+ #define AI_NAV_ACTOR_MEMO 8192
+ 
+ static struct
+ {
+-	short enabled; /* 0: not read yet; 1 on; -1 off */
++	short enabled; /* 0 unread, 1 automatic, 2 forced on, -1 off */
+ 	const struct structure_bsp *structure;
+ 	long surface_count;
+ 	struct
+ 	{
+ 		real_point3d point;
+ 		long given;
+ 		long answer;
+ 		boolean valid;
+ 	} memo[AI_NAV_ACTOR_MEMO];
+ 	/* debug.txt's line */
+ 	long searches_added;
+ 	long searches_own;
+ 	long start_misses;
+@@ -2492,44 +2492,49 @@
+ }
+ 
+ static boolean ai_nav_actor_surface_walkable(struct structure_bsp const *structure, long surface_index)
+ {
+ 	byte const *flags = (byte const *)xbox_pointer(structure->pathfinding_surfaces.address);
+ 
+ 	return surface_index >= 0 && surface_index < structure->pathfinding_surfaces.count &&
+ 		TEST_FLAG(flags[surface_index], NAV_WALKABLE_BIT);
+ }
+ 
+ /* whether the engine's searches are put on the added floors here and now */
+ static boolean ai_nav_actor_on(void)
+ {
+-	/* (Halo 3: ODST's Firefight - HALO_H3_SURVIVAL=1 on an ODST level -: off unless HALO_H3_NAV_ACTORS=1. On sc120 every search
+-	from a wave's closet to the arena on the added floors failed - actor_move_to_point gave 0 and the wave never left its
+-	closets -; on the level's own floors the same searches succeed and it walks out) */
+-	static int firefight_asked = -1;
+-	extern boolean halo3odst_mode_active(void);
+-
+-	if (firefight_asked < 0)
+-		firefight_asked = getenv("HALO_H3_SURVIVAL") && atoi(getenv("HALO_H3_SURVIVAL")) && !(getenv("HALO_H3_NAV_ACTORS") &&
+-			atoi(getenv("HALO_H3_NAV_ACTORS")));
++	/* sc120's waves cannot leave their closets on the added floors.
++	 * Cache the override only. The basic menu can select Firefight
++	 * and then campaign again without changing the environment. */
++	if (ai_nav_helper_thread_flag)
++		return FALSE;
+ 	if (!ai_nav_actor.enabled)
+ 	{
+ 		char const *setting = getenv("HALO_H3_NAV_ACTORS");
+ 
+-		ai_nav_actor.enabled = setting && !atoi(setting) ? -1 : 1;
+-	}
+-	if (firefight_asked && halo3odst_mode_active())
+-		return FALSE;
+-	if (ai_nav_actor.enabled < 0 || ai_nav_helper_thread_flag || !ai_nav_added_ready())
++		ai_nav_actor.enabled = setting ? (atoi(setting) ? 2 : -1) : 1;
++	}
++	if (ai_nav_actor.enabled < 0)
++		return FALSE;
++#ifdef HALO_HALO2
++	if (ai_nav_actor.enabled == 1)
++	{
++		extern boolean h3_survival_asked(void);
++
++		if (h3_survival_asked())
++			return FALSE;
++	}
++#endif
++	if (!ai_nav_added_ready())
+ 		return FALSE;
+ 	if (ai_nav_actor.structure != ai_nav_added.structure || ai_nav_actor.surface_count != ai_nav_added.surface_count)
+ 	{
+ 		long index;
+ 
+ 		ai_nav_actor.structure = ai_nav_added.structure;
+ 		ai_nav_actor.surface_count = ai_nav_added.surface_count;
+ 		for (index = 0; index < AI_NAV_ACTOR_MEMO; index++)
+ 			ai_nav_actor.memo[index].valid = FALSE;
+ 	}
+ 	return TRUE;
+ }
+ 

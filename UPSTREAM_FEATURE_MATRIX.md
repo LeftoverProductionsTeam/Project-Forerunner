@@ -1,5 +1,9 @@
 # Forerunner upstream feature matrix
 
+## ODST menu navigation - partial
+
+Patch 0013 applies the upstream survival navigation choice to menu selections as well as direct launches. Native selector checked. Installed patch 12 Chasm Ten failed to clear with either routing override.
+
 ### ODST kill credit
 
 Patch 0009 adapts Milenko's Firefight scoring (#3728, see CONTRIBUTORS).

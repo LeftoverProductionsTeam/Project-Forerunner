@@ -854,3 +854,62 @@ int main(void){
 """, encoding="utf-8")
     subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+@pytest.mark.parametrize("variant", ["upstream", "live-mode", "no-ark"])
+def test_odst_menu_navigation(compiler, tmp_path, variant):
+    delta = (PATCHES / "0013-odst-menu-navigation.patch").read_text().splitlines(True)
+    text = "".join(line[1:] for line in delta
+                   if line.startswith((" ", "-" if variant == "upstream" else "+")))
+    start = text.index("static boolean ai_nav_actor_on(void)")
+    gate = text[start:text.index("\n}\n", start) + 3]
+    src, exe = tmp_path / "navigation.c", tmp_path / "navigation.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+typedef int boolean;
+enum {FALSE, TRUE, AI_NAV_ACTOR_MEMO=4};
+static int ai_nav_helper_thread_flag, menu, direct, ready=1, odst=1;
+static char const *override;
+static struct {short enabled; int structure,surface_count;struct {int valid;} memo[4];} ai_nav_actor;
+static struct {int structure,surface_count;} ai_nav_added={2,3};
+static int ai_nav_added_ready(void){return ready;}
+static char const *setting_value(char const *k){
+    if(!strcmp(k,"HALO_H3_SURVIVAL")) return direct?"1":NULL;
+    assert(!strcmp(k,"HALO_H3_NAV_ACTORS"));
+    return override;
+}
+#define getenv setting_value
+#ifdef HALO_HALO2
+boolean halo3odst_mode_active(void){return odst;}
+boolean h3_survival_asked(void){assert(!ai_nav_helper_thread_flag);return odst && (menu || direct);}
+#endif
+""" + gate + r"""
+int main(int argc,char **argv){
+    direct=atoi(argv[1]);override=argc>2?argv[2]:NULL;
+    int enabled=!override || atoi(override);
+    int auto_mode=enabled && !override;
+    int expected=enabled && !(auto_mode && direct && ARK);
+    assert(ai_nav_actor_on()==expected);
+    menu=1;
+    assert(ai_nav_actor_on()==(expected && !(LIVE && auto_mode)));
+    menu=0;
+    assert(ai_nav_actor_on()==expected);
+    odst=0;
+    assert(ai_nav_actor_on()==enabled);
+    ai_nav_helper_thread_flag=1;
+    assert(!ai_nav_actor_on());
+    ai_nav_helper_thread_flag=0;ready=0;
+    assert(!ai_nav_actor_on());
+    ready=1;menu=1;odst=1;
+    assert(ai_nav_actor_on()==(expected && !(LIVE && auto_mode)));
+    return 0;
+}
+""", encoding="utf-8")
+    flags = ["-DHALO_HALO2", "-DARK=1"] if variant != "no-ark" else ["-DARK=0"]
+    subprocess.run([compiler, "-std=c99", *flags, f"-DLIVE={int(variant == 'live-mode')}",
+                    str(src), "-o", str(exe)], check=True, timeout=30)
+    for launch in ("0", "1"):
+        for setting in ([], ["0"], ["1"]):
+            subprocess.run([exe, launch, *setting], check=True, timeout=5)

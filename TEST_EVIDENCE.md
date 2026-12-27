@@ -1,5 +1,9 @@
 # Forerunner test evidence
 
+## Chasm Ten navigation comparison
+
+Installed companion c1df9d55, Vulkan 640x480 at 30 FPS, Easy insertion 6, 75 simulated seconds each. Added/native routing took 109.94/109.88 s, peak commit 5201/5081.5 MiB, desktop VRAM delta 1473/1409 MiB and staged 901499157/901614816 bytes. Both scored 70 with three survivors moving under 0.5 units between samples at ticks 1520-2120. Native route e3610000 from surface -1 to 80657 failed. No clear or human-play conclusion. All 13 patches applied and reversed, three compiled selector tests and notices passed. Patch 13 awaits companion integration.
+
 ### Installed 3849b85b81
 
 Both Windows names report 3849b85b and SHA-256
