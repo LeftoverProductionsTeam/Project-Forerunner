@@ -120,6 +120,108 @@ def test_selection_stays_on_its_game():
     same = function(SCREEN, "same_key_hash")
     assert "BROWSER_INVITE_LENGTH / 2" in same
 
+
+def test_online_games_fetch_pacing_and_download_rejoin(tmp_path):
+    from harness import function as definition
+    from test_mcc_progress import run_c
+    # Exercise the real list and join handoff with a changing provider.
+    interval = re.search(r"BROWSER_SCREEN_FETCH_MILLISECONDS = (\d+)", SCREEN)[1]
+    assert "fetch_games_if_due();" in function(SCREEN, "browser_screen_process")
+    run_c(tmp_path, "#define BROWSER_SCREEN_FETCH_MILLISECONDS " + interval + "\n" + r"""
+#include <assert.h>
+#include <string.h>
+#ifndef _WIN32
+#include <strings.h>
+#define _strnicmp strncasecmp
+#endif
+typedef int boolean;
+enum {NONE=-1,FALSE=0,TRUE=1,_view_all=0,BROWSER_INVITE_LENGTH=8,BROWSER_MAXIMUM_GAMES=6};
+struct browser_game {char invite[9], map[12]; int players, opence_server, pinned;};
+static struct browser_game rows[]={
+    {"aaaa1111","one",1}, {"bbbb1111","two",3}, {"cccc1111","three",3},
+    {"dddd1111","empty",0,1}, {"eeee1111","hidden",5}
+};
+static struct {
+    struct browser_game games[BROWSER_MAXIMUM_GAMES+1];
+    int selected,count,listed,listed_players,empty_count,empty_open,folds,fold_row,view;
+    unsigned long fetch_time;
+    int fetch_deferred,offer_workshop;
+    char offer_join_invite[9];
+} browser_screen;
+static unsigned long now;
+static int calls, lookups, defer, joins;
+static const char *status;
+#define csstrncpy strncpy
+#define csmemset memset
+#define platform_log(...) ((void)0)
+#define set_status(text) (status=(text))
+#define browser_pin_state(invite) 0
+#define view_has(game) 1
+#define browser_list_filter_allows(map) strcmp((map),"hidden")
+static int view_folds(void) { ++lookups; return 1; }
+static unsigned long system_milliseconds(void) { return now; }
+static int browser_get_games(struct browser_game *out, int capacity) {
+    assert(capacity >= 5);
+    ++calls;
+    memcpy(out,rows,sizeof(rows));
+    return 5;
+}
+static int name_opence_mcc_maps(struct browser_game *games,int count,const char *priority,long length) {
+    return count-(defer && !priority);
+}
+static void join_selected(void) {
+    assert(!strcmp(browser_screen.games[browser_screen.selected].invite,"AAAA2222"));
+    ++joins;
+}
+""" + "\n".join(definition(SCREEN, name) for name in ("folded_game", "fold_selected", "same_key_hash")) +
+        r"""
+static int compare_games(struct browser_game *a,struct browser_game *b) {
+    if (folded_game(a)!=folded_game(b)) return folded_game(a)?1:-1;
+    return b->players-a->players;
+}
+""" + "\n".join(definition(SCREEN, name) for name in (
+        "fetch_games", "fetch_games_if_due", "find_game", "join_offered_game")) + r"""
+int main(void) {
+    int frame;
+    fetch_games(NULL,0);
+    assert(calls==1 && browser_screen.count==4 && browser_screen.fold_row==3);
+    assert(!strcmp(browser_screen.games[0].invite,"bbbb1111"));
+    assert(!strcmp(browser_screen.games[1].invite,"cccc1111"));
+    browser_screen.selected=2;
+    rows[0].players=4;
+    for (frame=0;frame<250;frame++) { now=frame; fetch_games_if_due(); }
+    assert(calls==1 && browser_screen.selected==2);
+    now=250;
+    fetch_games_if_due();
+    assert(calls==2 && browser_screen.selected==0 && browser_screen.listed_players==10);
+    /* A changed view or incomplete initial map probes do not wait for the timer. */
+    defer=1;
+    browser_screen.empty_open=1;
+    fetch_games(NULL,0);
+    assert(calls==3 && browser_screen.count==5 && browser_screen.games[4].opence_server);
+    defer=0;
+    fetch_games_if_due();
+    fetch_games_if_due();
+    assert(calls==4 && !browser_screen.fetch_deferred);
+    /* A new token for the same host may keep focus, never silently join. */
+    strcpy(browser_screen.offer_join_invite,"aaaa1111");
+    browser_screen.offer_workshop=1;
+    strcpy(rows[0].invite,"AAAA2222");
+    rows[0].players=1;
+    join_offered_game();
+    assert(!joins && status && strstr(status,"no longer listed"));
+    assert(browser_screen.selected==2 && !browser_screen.offer_workshop && !*browser_screen.offer_join_invite);
+    /* A fresh matching token joins by the current row, with case folding. */
+    strcpy(browser_screen.offer_join_invite,"aaaa2222");
+    rows[0].players=6;
+    join_offered_game();
+    assert(joins==1 && browser_screen.selected==0 && !*browser_screen.offer_join_invite);
+    assert(calls==lookups);
+    return 0;
+}
+""")
+
+
 def test_map_refresh_rotates_and_bounds_repeat_probes(tmp_path):
     from harness import function as definition
     from test_hud_button_style import run_c
@@ -208,8 +310,7 @@ typedef unsigned char boolean;
 enum { _view_public, _view_chupathingy, _view_opence, _view_pinned,
        BROWSER_HOSTING_OFFICIAL, BROWSER_PROTOCOL_DELTA };
 struct browser_game {int players, opence_server, hosting, protocol, pinned;};
-struct {int view;} browser_screen;
-int view_folds(void) {return 1;}
+struct {int view, folds;} browser_screen = {0,1};
 const char *platform_save_root(void) {return ".";}
 """
     start = platform.index("int posix_browser_replace_key(")

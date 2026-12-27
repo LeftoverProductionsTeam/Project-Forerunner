@@ -84,7 +84,7 @@ static struct
 	and ring */
 	GLint metrics[NUMBER_OF_POST_PROGRAMS];
 	GLint bounds;
-	GLint tone, rectangle, scale;
+	GLint tone, rectangle, scale, power;
 	GLint fill_color, fill_ring;
 	/* each set's programs or textures could not be made */
 	BOOL failed[NUMBER_OF_POST_SETS];
@@ -401,6 +401,7 @@ static const char present_source[] =
 	"uniform vec4 rectangle;\n"
 	"/* more than 0: linear, times this (scRGB) */\n"
 	"uniform float scale;\n"
+	"uniform float power;\n"
 	"out vec4 result;\n"
 	"\n"
 	"void main()\n"
@@ -408,6 +409,9 @@ static const char present_source[] =
 	"\tvec2 position = (gl_FragCoord.xy - rectangle.xy) * rectangle.zw;\n"
 	"\tvec3 color = max(textureLod(color_texture, vec2(position.x, 1.0 - position.y), 0.0).rgb, vec3(0.0));\n"
 	"\n"
+	/* Milenko, ChupathingyCE #4152. See present_gamma_power. */
+	"\tif (power != 1.0)\n"
+	"\t\tcolor = pow(color, vec3(power));\n"
 	"\tresult = vec4(scale > 0.0 ? pow(color, vec3(2.2)) * scale : min(color, vec3(1.0)), 1.0);\n"
 	"}\n";
 
@@ -562,6 +566,7 @@ static GLuint program_build(int which)
 	{
 		post.rectangle = glGetUniformLocation(program, "rectangle");
 		post.scale = glGetUniformLocation(program, "scale");
+		post.power = glGetUniformLocation(program, "power");
 	}
 	else if (which == _post_program_fill)
 	{
@@ -851,7 +856,7 @@ BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination
 	return TRUE;
 }
 
-BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale)
+BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale, float power)
 {
 	float rectangle[4];
 
@@ -869,6 +874,7 @@ BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, floa
 	glUseProgram(post.programs[_post_program_present]);
 	glUniform4fv(post.rectangle, 1, rectangle);
 	glUniform1f(post.scale, scale);
+	glUniform1f(post.power, power);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 	return TRUE;
 }

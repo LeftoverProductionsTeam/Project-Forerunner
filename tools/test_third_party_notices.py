@@ -156,7 +156,9 @@ def test_upstream_source_references_ship_in_both_packages():
     missing = []
     for folder in ("source", "port/linux", "port/windows", "tools"):
         for path in (ROOT / folder).rglob("*"):
-            if path.suffix not in (".c", ".cpp", ".h", ".py", ".patch") or path == Path(__file__):
+            # Renderer backends and generated native tag tables also carry upstream revisions.
+            if path.suffix.lower() not in (".c", ".cc", ".cpp", ".h", ".hpp", ".inl", ".inc",
+                                           ".glsl", ".hlsl", ".py", ".patch") or path == Path(__file__):
                 continue
             body = path.read_bytes()
             if b"github.com/" in body:

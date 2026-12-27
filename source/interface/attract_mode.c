@@ -234,10 +234,20 @@ void attract_mode_start(
 void game_end_credits_start(
 	void)
 {
+	/* port: OpenCE PR #964, chestahh, AGPL-3.0-or-later
+	https://github.com/OpenCommunityEdition/OpenCE/commit/0597c7d0527b1dff4bf65402ecd756aecd2654d3
+	Bink protects borrowed texture pages before opening the file. A
+	missing movie needs no pages. For a present movie, finish any reads
+	already started by the UI scenario and the shell first. */
+	char const *movie = attract_mode_get_localized_movie_path(_bink_outro_movie);
+
+	if (!movie[0])
+		return;
 	ui_stop_main_menu_music();
 	sound_stop_all();
 
-	bink_playback_start(attract_mode_get_localized_movie_path(_bink_outro_movie), 0x2e);
+	cache_file_block_until_not_busy();
+	bink_playback_start(movie, 0x2e);
 
 	return;
 }

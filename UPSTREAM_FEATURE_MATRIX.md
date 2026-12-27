@@ -1,5 +1,33 @@
 # Forerunner upstream feature matrix
 
+### CE picture, browser and mission completion
+
+* **Adapted** from ChupathingyCE through `f44ab0d485b6` (35 commits,
+  21 non-merge since `6bdc6f6648`). Milenko's #4151 restores native
+  projectile lighting on units, #4152 adds desktop brightness and #3928
+  paces the server list. Local changes preserve neutral internal copies,
+  separate headset output, authored light radius and exact invite identity.
+* **Adapted from a proposed change** by AndrewGDX in #3065, carried in
+  #4059. Only idle vertex buffers can make room. Keep the existing 512 MiB
+  ceiling and half-handle limits including the smaller Vulkan dynamic pool.
+  #4061 targets a separate pool for repeated writes. Forerunner pools all
+  kept Vulkan ranges and already streams volatile ranges. Dedicated fallback
+  #4072 overlaps the existing server-only implementation from #4078.
+* **Adapted** from chestahh's OpenCE #964 and SutlabSol's OpenCE-Faber
+  `ea3c80fa52`. Campaign completion keeps installed credits. A lost empty
+  departing Firefight aircraft cannot undo a successful delivery. See
+  [credits](CONTRIBUTORS.md) for individual source revisions and terms.
+* **Incompatible as written** through Faber `9549c26313`. Suppressing
+  unseated AI object updates as in `91b63efe21` would drop rotation,
+  lighting, physics rest and recovery state from CE's actor stream.
+  The Faber Lite binary is excluded. **Separate upstream work** includes
+  ChupathingyCE #4160 and #4146 for other titles. Neither changes the Ark
+  preview pinned at `6bdc6f6648`. No service or online support inferred.
+* OpenCE `c219dfcf9b92`, GoatH1 `af13906878` and SlipstreamCE
+  `3421c76bab4e` retain earlier findings. FractumSeraph through
+  `49747e006e` changed Android. GulchCE remains at the last readable
+  `1aed93d94a`. A refresh requiring credentials was skipped.
+
 ### Halo CE offline play and lobby recovery
 
 * **Adapted** from Milenko's ChupathingyCE #3222, #4109, #2489 and #4091.

@@ -232,12 +232,15 @@ SCREENS = {
                 ("OPENGL CACHE:", "display.shader_cache", ON_OFF,
                  "Reuse saved OpenGL programs on supported drivers.\nRestart to apply.", "desktop"),
             ]),
-            ("lighting", "LIGHTING", "Dynamic lighting, light limits and world effects.", [
+            ("lighting", "LIGHTING", "Brightness, dynamic lighting and world effects.", [
+                ("BRIGHTNESS:", "display.gamma",
+                 [("1.0 (ORIGINAL)" if n == 10 else f"{n / 10:.1f}", f"{n / 10:g}") for n in range(5, 21)],
+                 "Brighten or darken the picture and HUD.\n1.0 keeps the original brightness.", "desktop"),
                 ("PER-PIXEL LIGHTING:", "display.per_pixel_lighting", ON_OFF,
                  "Light models per pixel on OpenGL or bgfx.\nOff keeps the Xbox's vertex lighting.", None),
                 ("LIGHT EFFECTS:", "display.light_effects",
                  [("AUTO", "auto"), ("HIGH", "high"), ("LOW", "low"), ("OFF", "off"), ("CUSTOM", "custom")],
-                 "Native effects on OpenGL/bgfx; bgfx is unverified.\nCustom uses your choices under WEAPON & SHIELD LIGHTS.",
+                 "Shots keep their light. Added glows light players\nat 35%. Custom uses Weapon & Shield Lights.",
                  "desktop"),
                 ("DOORS BLOCK LIGHT:", "display.doors_block_light", ON_OFF,
                  "A closed door stops light from the other side.\nOff lets it through, as on the Xbox.", None),

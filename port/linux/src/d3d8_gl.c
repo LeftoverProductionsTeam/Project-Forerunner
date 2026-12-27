@@ -10555,6 +10555,30 @@ static BOOL periodic_screenshot_due(void)
 	return TRUE;
 }
 
+/* Desktop output transfer adapted from Milenko, ChupathingyCE #4152
+ * https://github.com/ChupathingyCE/chupathingyce/commit/33ff6e0683aef121c379af9776af162740fd6026
+ * GPL-3.0-or-later. Both backends share the same live setting. */
+static float present_gamma_power(void)
+{
+#if defined(HALO_GL_ES) || defined(HALO_CONSOLE) || defined(HALO_BROWSER)
+	return 1.0f;
+#else
+	static unsigned long read_at;
+	static float power;
+	unsigned long revision = config_changes();
+
+	if (power == 0.0f || read_at != revision)
+	{
+		double gamma = config_real("display.gamma");
+
+		power = gamma != gamma || gamma == 1.0 ? 1.0f :
+			(float)(1.0 / (gamma < 0.5 ? 0.5 : gamma > 2.0 ? 2.0 : gamma));
+		read_at = revision;
+	}
+	return power;
+#endif
+}
+
 void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destination_rectangle,
 	void *unused, void *unused2)
 {
@@ -10573,6 +10597,7 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 	{
 		struct render_target_entry *back_buffer = render_target_get(&device.back_buffer);
 		BOOL screenshot_due = periodic_screenshot_due();
+		float power;
 		int window_width, window_height, width, height, x, y;
 		/* (the browser's too: looked up before the default framebuffer is
 		bound for the blit, as a new framebuffer_get entry binds itself) */
@@ -10695,12 +10720,12 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
-		/* (display.hdr's back buffer, or display.hdr_output's window, by a
-		shader: a blit neither makes the pixels linear nor, on OpenGL ES,
-		converts half floats) */
-		if (!((back_buffer->target.format == GL_RGBA16F || hdr.float_window) &&
+		/* Preserve the ordinary SDR blit at 1.0. Brightness changes only
+		 * the final picture, before scRGB encoding and calibration marks. */
+		power = present_gamma_power();
+		if (!((back_buffer->target.format == GL_RGBA16F || hdr.float_window || power != 1.0f) &&
 			xgpu_post_present(back_buffer->target.texture, x, y, width, height,
-				hdr.float_window ? hdr.sdr_white : 0.0f)))
+				hdr.float_window ? hdr.sdr_white : 0.0f, power)))
 		{
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, read_framebuffer);
 			/* Creating the source framebuffer binds both targets. A cached

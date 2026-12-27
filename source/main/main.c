@@ -1322,10 +1322,15 @@ void main_sync_structure_bsp(short structure_bsp_index)
 	}
 }
 
+/* port: pending only for the campaign's own return to the menu. Keep this
+outside main_globals, whose layout is shared with the original game. */
+static boolean main_menu_credits_pending;
+
 void main_goto_main_menu(
 	void)
 {
 	main_script_map_name_clear(); /* port: abandon any queued campaign destination. */
+	main_menu_credits_pending = FALSE;
 	main_globals.switch_to_structure_bsp_index = NONE;
 	main_globals.saving_map = FALSE;
 	main_globals.want_to_be_at_main_menu = TRUE;
@@ -1370,10 +1375,22 @@ void main_menu_unload(
 void main_menu_load(
 	void)
 {
+	boolean playing_credits = FALSE;
+
 	if (!main_globals.main_menu_scenario_loaded)
 		main_load_ui_scenario(FALSE);
 	main_screen_shell_load();
-	main_menu_precache_resources();
+	/* port: the shell may have started the intro on a direct launch.
+	Both movies return here when they finish. Resolve the outro against
+	the loaded menu pack, before starting the menu's texture reads. */
+	if (main_menu_credits_pending && !bink_playback_active())
+	{
+		main_menu_credits_pending = FALSE;
+		game_end_credits_start();
+		playing_credits = bink_playback_active();
+	}
+	if (!main_menu_credits_pending && !playing_credits)
+		main_menu_precache_resources();
 	update_server_delete();
 	update_server_new();
 	update_server_start();
@@ -2372,9 +2389,14 @@ void main_roll_credits(
 	/* port: standalone MCC scenarios finish through their own menu transition. */
 	if (mcc_main_map_completed())
 		return;
+	/* port: adapted from chestahh, OpenCE PR #964, AGPL-3.0-or-later
+	https://github.com/OpenCommunityEdition/OpenCE/pull/964
+	https://github.com/OpenCommunityEdition/OpenCE/commit/0597c7d0527b1dff4bf65402ecd756aecd2654d3
+	Queue the return. Forerunner can play installed credits, so the menu
+	load above starts them before its asynchronous precache. */
 	error(_error_silent, "congratulations, you won the game!");
-	main_menu_load();
-	game_end_credits_start();
+	main_goto_main_menu();
+	main_menu_credits_pending = TRUE;
 	return;
 }
 
@@ -3075,6 +3097,7 @@ void main_set_map_name(
 	map_name = pack_map_name;
 #endif
 	main_script_map_name_clear(); /* port: explicit selection replaces a scripted destination. */
+	main_menu_credits_pending = FALSE;
 	main_globals.want_to_be_at_main_menu = FALSE;
 	/* port: (the name a refused change goes back to: main_map_change_failed) */
 	if (!main_globals.defer_map_change)

@@ -3050,9 +3050,9 @@ void lights_prepare_for_object_dynamic(
 		lighting->point_light_count = kept;
 	}
 #ifndef HALO_CONSOLE_NO_LIGHT_EFFECTS
-	/* port: a unit (a player, an AI, a vehicle and who rides it, drawn with
-	its lighting) is lit by the Light effects no more than a little, and not
-	through a wall (plasma_lighting_unit_light); so is anything a biped rides */
+	/* Units and anything a biped rides share the Xbox reach and color of
+	attached lights. Added glows are dimmed and both respect walls
+	(Milenko, ChupathingyCE #4151, see plasma_lighting.c). */
 	if (TEST_FLAG(_object_mask_unit, object_get(object_index)->object.type) ||
 		light_port_carries_biped(object_index))
 	{

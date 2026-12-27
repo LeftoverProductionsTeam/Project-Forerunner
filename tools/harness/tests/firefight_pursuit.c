@@ -38,6 +38,7 @@ static int requests,moves,effects;
 static struct unit_datum children[96];
 static long child_handles[96];
 static int child_count;
+static boolean ship_missing;
 
 static int roster_scans;
 static void data_iterator_new(struct data_iterator *it,void *data) {roster_scans++;it->next=0;}
@@ -48,7 +49,7 @@ static void *data_iterator_next(struct data_iterator *it) {
 }
 static struct unit_datum *unit_get(long handle) {
  short index;
- if(handle==0x20000)return &self;
+ if(handle==0x20000)return ship_missing?NULL:&self;
  for(index=0;index<2;index++)if(handle==handles[index])return &units[index];
  for(index=0;index<child_count;index++)if(handle==child_handles[index])return &children[index];
  return NULL;
@@ -171,7 +172,7 @@ static short firefight_recording(char const *name){
   !strcmp(name,"ff_spirit_in")?3:!strcmp(name,"ff_spirit_out")?4:NONE;
 }
 static boolean recorded_animation_can_play(short index){return index!=NONE&&index!=missing_leg;}
-static boolean firefight_drop_has_riders(long ship){return riders;}
+static boolean firefight_drop_has_riders(long ship){CHECK(!ship_missing,"checked seats on a lost ship");return riders;}
 static void vehicle_hover(long ship,boolean value){hover=value;}
 static boolean vehicle_is_hovering(long ship){return hover;}
 static boolean recorded_animation_play_and_hover(long ship,short path){return playing=(path==3);}
@@ -452,6 +453,45 @@ int main(int argc,char **argv) {
   firefight.wipe_deadline=0;clock_tick++;
   firefight_update();
   CHECK(!firefight.queued&&firefight.unit_count==2&&deleted==1,"recovery did not resume queued dispatch once");
+  return 0;
+ }
+ if(argc==2&&!strncmp(argv[1],"lost-",5)){
+  struct firefight_drop *d=&firefight.drop[1];
+  boolean inbound=!strcmp(argv[1],"lost-inbound"),unloading=!strcmp(argv[1],"lost-unloading");
+  boolean occupied=!strcmp(argv[1],"lost-occupied"),missing=!strcmp(argv[1],"lost-removed");
+  CHECK(firefight_bind_groups(),"fixture group bindings");
+  firefight.enabled=TRUE;firefight.phase=2;firefight.wave=firefight.wave_limit=1;
+  firefight.unit_count=firefight.dispatched=1;firefight.units[0]=handles[0];
+  *d=(struct firefight_drop){.phase=ff_loading,.ship=0x20000,.inbound=3,.outbound=4};
+  self.object.up.k=1;units[0].object.parent_object_index=d->ship;
+  units[0].unit.player_index=NONE;riders=1;
+  CHECK(firefight_drop_update(0)&&d->phase==ff_inbound,"no arrival");
+  if(!inbound){
+   playing=0;hover=1;
+   CHECK(firefight_drop_update(120)&&d->phase==ff_unloading&&unloaded==1,"no disembarkation");
+   riders=0;units[0].object.parent_object_index=NONE;
+   if(!unloading){
+    CHECK(firefight_drop_update(121)&&d->phase==ff_outbound&&departed,"no verified departure");
+    if(occupied)riders=1;
+   }
+  }
+  if(missing||inbound)ship_missing=TRUE;
+  else self.object.damage_flags=FLAG(_object_dead_bit);
+  if(inbound||unloading||occupied){
+   CHECK(!firefight_drop_update(inbound?1:122)&&firefight.phase==4&&!firefight.victory&&notices==1,
+         "unconfirmed transfer did not report failure");
+   CHECK(!deleted,"removed an occupied or missing ship");
+   return 0;
+  }
+  clock_tick=122;firefight_update();
+  CHECK(firefight.phase==2&&!d->phase&&deleted==!missing,"lost departure ended the wave or deleted a stale handle");
+  CHECK(firefight.dispatched==1&&!firefight.queued&&firefight.unit_count==1&&firefight.units[0]==handles[0]
+        &&!firefight.killed[0],"replaced or retired a deployed enemy");
+  units[0].object.damage_flags=FLAG(_object_dead_bit);firefight.killed[0]=TRUE;
+  clock_tick++;firefight_update();
+  CHECK(firefight.phase==3&&deleted==!missing,"wave did not clear exactly once");
+  clock_tick=firefight.deadline;firefight_update();
+  CHECK(firefight.phase==4&&firefight.victory,"lost flight blocked final victory");
   return 0;
  }
  if(argc==2&&!strcmp(argv[1],"flight-selection")){

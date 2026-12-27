@@ -1,5 +1,23 @@
 # Spark–Forerunner integration contract status
 
+### CE desktop picture
+
+Read `desktop_picture` from the selected executable's `--spark-authoring`
+response and pair it with its reported build. Older builds without the
+object have no advertised brightness override. All supported Halo CE maps
+use the same final desktop presentation on OpenGL, D3D11 and Vulkan.
+
+For private Play, validate a finite number in [0.5, 2.0]. Use
+`HALO_GAMMA` on the child or `gamma` in its isolated `[display]` TOML
+section. The default is 1.0. The player can change Brightness in Display
+or Video Settings → Lighting. A launch override takes precedence. Read
+back the effective preference through that setting and check the final
+window when comparing output. This is a local preference. It changes the
+desktop picture and HUD, leaves authored texture data, lightmaps and headset
+views intact and needs no map rebuild. Launch configuration takes effect on
+the next Play. No network authority, map serialization or LiveLink writes
+are involved.
+
 ### CE network session preferences
 
 * Discover `network_session` in `--spark-authoring` for the exact executable

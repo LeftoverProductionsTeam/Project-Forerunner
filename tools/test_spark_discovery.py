@@ -437,6 +437,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert (shield["enhanced"], shield["arms"]) == ("classic_with_sprinkles", "display.viewmodel_shield")
     assert (shield["host"], shield["host_default"]) == ("network.allow_shield_look", False)
     assert "113" in shield["wire"] and "LiveLink" in shield["reload"]
+    picture = catalog["desktop_picture"]
+    assert picture["game"] == "halo1" and picture["live_edit"] is False
+    assert (picture["setting"], picture["environment"]) == ("display.gamma", "HALO_GAMMA")
+    assert (picture["min"], picture["default"], picture["max"]) == (0.5, 1.0, 2.0)
+    assert float(settings[picture["setting"]]["default_text"]) == picture["default"]
+    assert all(name in picture["formats"] for name in ("Vulkan", "D3D11", "OpenGL"))
+    assert "config.toml" in picture["serialization"] and "lightmaps" in picture["behavior"]
     session = catalog["network_session"]
     assert session["game"] == "halo1" and session["live_edit"] is False
     assert "System Link" in session["formats"] and "config.toml" in session["serialization"]

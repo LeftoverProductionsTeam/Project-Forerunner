@@ -64,6 +64,12 @@ def test_pursuit(case):
     assert status == 0, output
 
 
+@pytest.mark.parametrize('case', ['dead', 'removed', 'inbound', 'unloading', 'occupied'])
+def test_flight_loss(case):
+    status, output = run(build('firefight_pursuit', generated()), 'lost-' + case)
+    assert status == 0, output
+
+
 def test_allegiance_negative_control():
     status, output = run(build('firefight_pursuit', generated((
         '!game_team_is_enemy(actor->meta.team_index, candidate->object.owner_team_index)',

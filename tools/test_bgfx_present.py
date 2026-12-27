@@ -24,6 +24,20 @@ def function_body(source, signature):
 	return source[body:source.index("\n}\n", body)]
 
 
+def test_desktop_gamma_reaches_only_the_final_picture():
+	source = read()
+	blit = function_body(source, "static BOOL bg_blit_to(")
+	assert blit.index("bg_output_gamma_set(!BGFX_HANDLE_IS_VALID(framebuffer))") < blit.index("bgfx_submit(view, bg.crt")
+	mirror = function_body(source, "static void bg_openxr_menu_mirror(")
+	assert mirror.index("bg_output_gamma_set(TRUE)") < mirror.index("bgfx_submit(view, bg.blit,")
+	# The shared shader also draws internal targets and the traced world.
+	for draw in ("bg.blit", "bg_pathtrace.program"):
+		lines = source.splitlines()
+		submits = [i for i, p in enumerate(lines) if "bgfx_submit(bg.view, " + draw + "," in p]
+		assert submits and all(lines[i - 1].strip() == "bg_output_gamma_set(FALSE);" for i in submits)
+	assert source.count("pow(max(color, vec3(0.0)), vec3(output_gamma.x))") == 2
+
+
 def test_present_needs_no_transient_vertices():
 	source = read()
 	present = function_body(source, "static BOOL bg_blit(")
@@ -350,14 +364,92 @@ int main(void)
 ''')
 
 
+def test_cold_vertex_pressure_reuses_only_idle_ranges(tmp_path):
+	from harness import function
+	from test_hud_button_style import run_c
+
+	source = read()
+	cache = function(source, 'bg_vertex_cache_get')
+	assert "bg.vertex_evictions = 0;" in source
+	touch = cache[cache.index("if (entry->used_frame != bg.frame"):cache.index("if (entry->volatile_frame")]
+	helpers = "\n".join(function(source, name) for name in
+	                   ("bg_vertex_unlink", "bg_vertex_append", "bg_vertex_entry_release", "bg_vertex_cache_room"))
+	run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+#define BOOL int
+enum { FALSE, TRUE, BG_VERTEX_BYTES=256, BG_VERTEX_CACHE_BUDGET=256*100,
+       BG_VERTEX_EVICTIONS_PER_FRAME=64 };
+typedef struct { unsigned short idx; } bgfx_vertex_buffer_handle_t;
+#define BGFX_INVALID_HANDLE {65535}
+#define BGFX_HANDLE_IS_VALID(b) ((b).idx != 65535)
+struct bg_vertex_entry {
+	struct bg_vertex_entry *older, *newer;
+	bgfx_vertex_buffer_handle_t buffer;
+	unsigned long vertex_count, used_frame;
+};
+static struct {
+	struct bg_vertex_entry *vertex_oldest, *vertex_newest;
+	unsigned long vertex_cache_bytes, vertex_kept, vertex_evictions, frame;
+} bg;
+static struct { struct { unsigned maxVertexBuffers, maxDynamicVertexBuffers; } limits; } caps={{200,4}};
+#define bgfx_get_caps() (&caps)
+static int bg_vulkan, retired[100];
+static void bg_vertex_buffer_release(bgfx_vertex_buffer_handle_t h)
+{
+	assert(h.idx < 100 && !retired[h.idx]++);
+}
+''' + helpers + r'''
+static void touch(struct bg_vertex_entry *entry)
+{
+	''' + touch + r'''
+}
+int main(void)
+{
+	struct bg_vertex_entry ranges[100]={0};
+	unsigned i;
+	for (i=0; i<100; i++)
+	{
+		ranges[i].buffer.idx = i;
+		ranges[i].vertex_count=1;
+		bg_vertex_append(ranges+i);
+		bg.vertex_kept++;
+		bg.vertex_cache_bytes += BG_VERTEX_BYTES;
+	}
+	bg.frame=2;
+	assert(!bg_vertex_cache_room(1) && !bg.vertex_evictions);
+	touch(ranges);
+	touch(ranges);
+	assert(bg.vertex_newest==ranges && bg.vertex_oldest==ranges+1);
+	bg.frame++;
+	assert(!bg_vertex_cache_room(~0UL) && !bg.vertex_evictions);
+	assert(bg_vertex_cache_room(1) && retired[1] && !BGFX_HANDLE_IS_VALID(ranges[1].buffer));
+	assert(bg.vertex_kept==99 && bg.vertex_cache_bytes==99*BG_VERTEX_BYTES);
+	assert(!bg_vertex_cache_room(80) && bg.vertex_evictions==64 && bg.vertex_kept==36);
+	assert(!retired[0] && !retired[65]);
+	bg.frame++;
+	bg.vertex_evictions=0;
+	bg_vulkan=1;
+	assert(bg_vertex_cache_room(1) && bg.vertex_kept==1 && !retired[0]);
+	assert(bg.vertex_oldest==ranges && bg.vertex_newest==ranges);
+	assert(!bg_vertex_cache_room(100) && !retired[0]);
+	bg.frame++;
+	assert(bg_vertex_cache_room(100) && retired[0] && !bg.vertex_kept);
+	assert(!bg.vertex_cache_bytes && !bg.vertex_newest && !bg.vertex_oldest);
+	return 0;
+}
+''')
+
+
 def test_vertex_cache_leaves_handles_for_streaming():
 	source = read()
 	cache = function_body(source, "static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(")
-	assert cache.index("bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2") < cache.index("bgfx_create_vertex_buffer(")
-	assert cache.index("bg.vertex_kept++;") > cache.index("bgfx_create_vertex_buffer(")
-	for release in (cache, function_body(source, "static void bg_vertex_entry_free(")):
-		assert release.index("bg_vertex_buffer_release(") < release.index("bg.vertex_kept--;")
-	assert cache.index("limits.maxDynamicVertexBuffers / 2") < cache.index("bgfx_create_dynamic_vertex_buffer_mem(")
+	for create in ("bgfx_create_dynamic_vertex_buffer_mem(", "bgfx_create_vertex_buffer("):
+		assert cache.index("bg_vertex_cache_room(") < cache.index(create) < cache.index("bg.vertex_kept++;")
+	for drop in (cache, function_body(source, "static void bg_vertex_entry_free(")):
+		assert "bg_vertex_entry_release(entry)" in drop
+	retire = function_body(source, "static void bg_vertex_entry_release(")
+	assert retire.index("bg_vertex_buffer_release(") < retire.index("bg.vertex_kept--;")
 	release = function_body(source, "static void bg_vertex_buffer_release(")
 	assert "bgfx_destroy_dynamic_vertex_buffer(bg_pooled_vertices(buffer))" in release
 	assert "bgfx_destroy_vertex_buffer(buffer)" in release

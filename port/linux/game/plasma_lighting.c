@@ -4,6 +4,11 @@
    rocket_lighting.c owns additional flight lights where rockets have none.
    This file is also the other modules' way in from object_lights.c.
    By chester (GulchCE), brought to Chupathingy with his permission. */
+/* Xbox unit illumination adapted from Milenko, ChupathingyCE, GPL-3.0-or-later
+   https://github.com/ChupathingyCE/chupathingyce/pull/4151
+   72b6f79aea6f0fc5f1824f5b9f80c9607353cca5, 838b15bb8bc5828eb5c8170ac332c7cf38262118,
+   21fa3daf9141c23f0de6dc9705f22c5d6d7fc675. Forerunner passes the attachment
+   found at submission through to the unit copy, including custom emitters. */
 #include "cseries.h"
 #include "objects/objects.h"
 #include "tag_files/tag_files.h"
@@ -32,13 +37,11 @@ static struct
 	float radius_scale, saved_radius;
 } plasma_lighting_attachments[PLASMA_LIGHTING_MAXIMUM];
 static int plasma_lighting_count;
-static unsigned int	plasma_model_mask;
+static unsigned int plasma_model_mask;
 
-/* port: how much of a Light effects light reaches a biped (a player, an AI):
-   the game's own lighting keeps them as readable as it made them. A light
-   is copied for the bipeds, at UNIT_LIGHT_SCALE of its color and no further
-   than its own radius was before the Light effects. Nor does one reach a
-   biped through the level's walls (plasma_lighting_unit_light). */
+/* Units receive the full color and original reach of the game's attached
+   lights, as on Xbox. Only added glows use UNIT_LIGHT_SCALE. Both respect
+   the level's walls (plasma_lighting_unit_light). */
 #define UNIT_LIGHT_SCALE 0.35f
 enum { UNIT_LIGHTS = 32 };
 static struct
@@ -47,8 +50,8 @@ static struct
 } unit_lights[UNIT_LIGHTS];
 static int unit_light_count;
 
-static float plasma_lighting_radius_scale(long rasterizer_index);
-static void unit_light_submit(long rasterizer_index);
+static void plasma_lighting_reset(void);
+static void unit_light_submit(long rasterizer_index, int attachment);
 
 void plasma_model_lighting_reset(void)
 {
@@ -173,7 +176,7 @@ void plasma_lighting_frame_end(void)
 		plasma_falloff_dispose();
 }
 
-void plasma_lighting_reset(void)
+static void plasma_lighting_reset(void)
 {
 	/* No tag pointers or object identities survive unloading or light recovery. */
 	plasma_lighting_count = 0;
@@ -196,7 +199,7 @@ void plasma_lighting_window_begin(void)
 
 void plasma_lighting_submitted(long light_index, long rasterizer_index)
 {
-	int index;
+	int index, attachment = NONE;
 	muzzle_lighting_submitted(light_index, rasterizer_index);
 	covenant_emitter_lighting_submitted(light_index, rasterizer_index);
 	covenant_lighting_submitted(light_index, rasterizer_index);
@@ -204,20 +207,28 @@ void plasma_lighting_submitted(long light_index, long rasterizer_index)
 	for (index = 0; index < plasma_lighting_count; index++)
 		if (plasma_lighting_attachments[index].light_index == light_index)
 		{
+			attachment = index;
 			plasma_lighting_attachments[index].rasterizer_index = rasterizer_index;
 			plasma_occlusion_submit(light_index, rasterizer_index);
+			break;
 		}
-	unit_light_submit(rasterizer_index);
+	unit_light_submit(rasterizer_index, attachment);
+}
+
+/* Each owned glow checks its own option. A custom map's attached rocket
+   light is separate from the added glow on a rocket without one. */
+static int plasma_lighting_glow_selected(long rasterizer_index)
+{
+	return muzzle_lighting_selected(rasterizer_index) || covenant_emitter_lighting_selected(rasterizer_index) ||
+		covenant_lighting_selected(rasterizer_index) || rocket_lighting_selected(rasterizer_index);
 }
 
 int plasma_lighting_selected(long rasterizer_index)
 {
 	int index;
-	if (muzzle_lighting_selected(rasterizer_index) || covenant_emitter_lighting_selected(rasterizer_index))
-		return TRUE;
-	if (rasterizer_index == NONE || (!lighting_config_boolean("display.plasma_lighting") && !authored_emitter_lighting_enabled()))
+	if (rasterizer_index == NONE)
 		return FALSE;
-	if (covenant_lighting_selected(rasterizer_index) || rocket_lighting_selected(rasterizer_index))
+	if (plasma_lighting_glow_selected(rasterizer_index))
 		return TRUE;
 	for (index = 0; index < plasma_lighting_count; index++)
 		if (plasma_lighting_attachments[index].rasterizer_index == rasterizer_index &&
@@ -281,31 +292,31 @@ void plasma_lighting_forget(void)
 	plasma_falloff_dispose();
 }
 
-/* how much further than before an attached light reaches this frame */
-static float plasma_lighting_radius_scale(long rasterizer_index)
-{
-	int index;
-	for (index = 0; index < plasma_lighting_count; index++)
-		if (plasma_lighting_attachments[index].rasterizer_index == rasterizer_index)
-			return plasma_lighting_attachments[index].radius_scale > 0.0f ?
-				plasma_lighting_attachments[index].radius_scale : 1.0f;
-	return 1.0f;
-}
-
-/* a Light effects light's copy for the bipeds (UNIT_LIGHT_SCALE), submitted
-   beside it */
-static void unit_light_submit(long rasterizer_index)
+static void unit_light_submit(long rasterizer_index, int attachment)
 {
 	struct rasterizer_light_submit_parameters copy;
 	if (rasterizer_index < 0 || rasterizer_index >= rasterizer_lights.light_count ||
-		unit_light_count >= UNIT_LIGHTS || !plasma_lighting_selected(rasterizer_index))
+		unit_light_count >= UNIT_LIGHTS)
+		return;
+	if (attachment == NONE ? !plasma_lighting_glow_selected(rasterizer_index) :
+		!authored_emitter_lighting_category_enabled(plasma_lighting_attachments[attachment].category))
 		return;
 	copy = rasterizer_lights.lights[rasterizer_index];
 	copy.source_index = NONE;
-	copy.color.red *= UNIT_LIGHT_SCALE;
-	copy.color.green *= UNIT_LIGHT_SCALE;
-	copy.color.blue *= UNIT_LIGHT_SCALE;
-	copy.radius /= plasma_lighting_radius_scale(rasterizer_index);
+	if (attachment == NONE)
+	{
+		copy.color.red *= UNIT_LIGHT_SCALE;
+		copy.color.green *= UNIT_LIGHT_SCALE;
+		copy.color.blue *= UNIT_LIGHT_SCALE;
+	}
+	else
+	{
+		/* Undo only this frame's reach adjustment. The underlying radius
+		   can animate, so the saved value from before drawing can be stale. */
+		float scale = plasma_lighting_attachments[attachment].radius_scale;
+		if (scale > 0.0f)
+			copy.radius /= scale;
+	}
 	unit_lights[unit_light_count].rasterizer_index = rasterizer_index;
 	unit_lights[unit_light_count].copy_index = rasterizer_light_submit(&copy);
 	unit_light_count++;

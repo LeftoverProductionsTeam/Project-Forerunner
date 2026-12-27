@@ -843,6 +843,10 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Gulch's base) stay apart at any distance in place of flickering\n"
 		"through each other. false: 24 bits, as the Xbox's. Taken up when the\n"
 		"game starts." },
+	{ "display.gamma", _config_real, "1.0", "HALO_GAMMA", _environment_value, _platform_desktop,
+		"Brightness of the desktop picture and HUD. 1.0 keeps the original\n"
+		"picture. Raise it to lift shadows or lower it to deepen them.\n"
+		"Range 0.5 to 2.0. The setting takes effect without restarting." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,
 		"OpenGL only; bgfx currently renders SDR.\n"
 		"Draw the 3D view into a floating-point back buffer, which keeps what\n"
@@ -885,8 +889,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"it, \"low\" only the shots and muzzle flashes, \"off\" the game's own\n"
 		"lighting, as on the Xbox. \"auto\" is \"high\", or \"off\" on a software\n"
 		"renderer. \"custom\" uses the individual light-effect switches.\n"
-		"It changes only what is drawn, and players are lit by it\n"
-		"only a little. Based on chester's dynamic lighting in GulchCE." },
+		"Players receive the original light from shots in range and 35% of\n"
+		"added glows. Based on chester's dynamic lighting in GulchCE." },
 	{ "display.world_tracing", _config_string, "\"off\"", "HALO_WORLD_TRACING", _environment_value,
 		_platform_windows,
 		"Preview world rendering on Windows x64 Vulkan with OpenRemix. "

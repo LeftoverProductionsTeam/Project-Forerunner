@@ -111,6 +111,7 @@ apart, BG_VERTEX_VOLATILE_REWRITES in a row, stream for
 BG_VERTEX_VOLATILE_FRAMES) */
 #define BG_VERTEX_BUCKETS 4096
 #define BG_VERTEX_CACHE_BUDGET (512UL << 20)
+#define BG_VERTEX_EVICTIONS_PER_FRAME 64
 #define BG_VERTEX_UNUSED_FRAMES 300
 #define BG_VERTEX_VULKAN_TRIM_FRAMES 64
 #define BG_VERTEX_REWRITE_FRAMES 2
@@ -416,6 +417,7 @@ static struct
 	struct bg_composite *composites;
 	bgfx_program_handle_t blit, crt, copy;
 	bgfx_uniform_handle_t crt_parameters[3];
+	bgfx_uniform_handle_t output_gamma;
 	/* One source copy, shared in view order across windows/eyes. Resizing
 	 * retires the old handles through bgfx, rather than growing a cache. */
 	bgfx_texture_handle_t post_texture;
@@ -470,7 +472,8 @@ static struct
 
 	/* vertices converted once and kept on the GPU (bg_vertex_cache_get) */
 	struct bg_vertex_entry *vertex_buckets[BG_VERTEX_BUCKETS];
-	unsigned long vertex_cache_bytes, vertex_kept;
+	struct bg_vertex_entry *vertex_oldest, *vertex_newest;
+	unsigned long vertex_cache_bytes, vertex_kept, vertex_evictions;
 	unsigned long stat_cached_vertices, stat_streamed_vertices;
 #ifdef HALO_SHADER_PREP
 	unsigned long enumerate_submitted, enumerate_repeated, enumerate_no_room;
@@ -4167,6 +4170,7 @@ instead, as the OpenGL path's mirror does. */
 struct bg_vertex_entry
 {
 	struct bg_vertex_entry *next;
+	struct bg_vertex_entry *older, *newer;
 	const struct vertex_shader_object *declaration;
 	struct vertex_element elements[XGPU_VERTEX_ATTRIBUTE_COUNT];
 	unsigned long element_count;
@@ -4259,14 +4263,72 @@ static void bg_vertex_buffer_release(bgfx_vertex_buffer_handle_t buffer)
 		bgfx_destroy_vertex_buffer(buffer);
 }
 
+/* AndrewGDX, ChupathingyCE 3348fee7aaf6778fe98f209bd5eaba3e66cb1d84
+ * (#3065, carried in #4059), GPL-3.0-or-later. Only GPU residents
+ * participate in the age list. Keep the range and rewrite history. */
+static void bg_vertex_unlink(struct bg_vertex_entry *entry)
+{
+	if (entry->older)
+		entry->older->newer = entry->newer;
+	else
+		bg.vertex_oldest = entry->newer;
+	if (entry->newer)
+		entry->newer->older = entry->older;
+	else
+		bg.vertex_newest = entry->older;
+	entry->older = entry->newer = NULL;
+}
+
+static void bg_vertex_append(struct bg_vertex_entry *entry)
+{
+	entry->older = bg.vertex_newest;
+	if (entry->older)
+		entry->older->newer = entry;
+	else
+		bg.vertex_oldest = entry;
+	bg.vertex_newest = entry;
+}
+
+
+static void bg_vertex_entry_release(struct bg_vertex_entry *entry)
+{
+	bgfx_vertex_buffer_handle_t none = BGFX_INVALID_HANDLE;
+
+	bg_vertex_unlink(entry);
+	bg_vertex_buffer_release(entry->buffer);
+	entry->buffer = none;
+	bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
+	bg.vertex_kept--;
+}
+
+/* Preserve the half-handle reserve from ChupathingyCE 83a8c5e5f3.
+ * Vulkan's pooled ranges also draw on the dynamic handle pool. */
+static BOOL bg_vertex_cache_room(unsigned long vertex_count)
+{
+	unsigned long bytes;
+
+	if (vertex_count > BG_VERTEX_CACHE_BUDGET / BG_VERTEX_BYTES)
+		return FALSE;
+	bytes = vertex_count * BG_VERTEX_BYTES;
+	while (bytes > BG_VERTEX_CACHE_BUDGET - bg.vertex_cache_bytes ||
+		bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2 ||
+		(bg_vulkan && bg.vertex_kept >= bgfx_get_caps()->limits.maxDynamicVertexBuffers / 2))
+	{
+		struct bg_vertex_entry *oldest = bg.vertex_oldest;
+
+		if (!oldest || bg.frame - oldest->used_frame <= 2 ||
+			bg.vertex_evictions >= BG_VERTEX_EVICTIONS_PER_FRAME)
+			return FALSE;
+		bg_vertex_entry_release(oldest);
+		bg.vertex_evictions++;
+	}
+	return TRUE;
+}
+
 static void bg_vertex_entry_free(struct bg_vertex_entry *entry)
 {
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
-	{
-		bg_vertex_buffer_release(entry->buffer);
-		bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
-		bg.vertex_kept--;
-	}
+		bg_vertex_entry_release(entry);
 	free(entry);
 }
 
@@ -4373,6 +4435,11 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 		entry->next = bg.vertex_buckets[hash];
 		bg.vertex_buckets[hash] = entry;
 	}
+	if (entry->used_frame != bg.frame && BGFX_HANDLE_IS_VALID(entry->buffer))
+	{
+		bg_vertex_unlink(entry);
+		bg_vertex_append(entry);
+	}
 	entry->used_frame = bg.frame;
 	if (entry->volatile_frame && bg.frame - entry->volatile_frame < BG_VERTEX_VOLATILE_FRAMES)
 		return none;
@@ -4414,10 +4481,7 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 			entry->rewrites = 1;
 		entry->rewritten_frame = bg.frame;
 		/* (earlier draws keep the old one until the frame is done) */
-		bg_vertex_buffer_release(entry->buffer);
-		bg.vertex_cache_bytes -= entry->vertex_count * BG_VERTEX_BYTES;
-		bg.vertex_kept--;
-		entry->buffer = none;
+		bg_vertex_entry_release(entry);
 		if (entry->rewrites >= BG_VERTEX_VOLATILE_REWRITES)
 		{
 			entry->volatile_frame = bg.frame;
@@ -4425,12 +4489,7 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 			return none;
 		}
 	}
-	/* ChupathingyCE 83a8c5e5f3 reserves half the handles for other
-	   draws and deferred destruction. Use the linked bgfx limit since
-	   our backend has fewer handles than upstream. */
-	if (bg.vertex_kept >= bgfx_get_caps()->limits.maxVertexBuffers / 2 ||
-		(bg_vulkan && bg.vertex_kept >= bgfx_get_caps()->limits.maxDynamicVertexBuffers / 2) ||
-		bg.vertex_cache_bytes + vertex_count * BG_VERTEX_BYTES > BG_VERTEX_CACHE_BUDGET)
+	if (!bg_vertex_cache_room(vertex_count))
 		return none;
 	/* protect first, so a write racing with the conversion is noticed */
 	generation = 0;
@@ -4463,6 +4522,7 @@ static bgfx_vertex_buffer_handle_t bg_vertex_cache_get(const struct vertex_shade
 	entry->generation = generation;
 	if (BGFX_HANDLE_IS_VALID(entry->buffer))
 	{
+		bg_vertex_append(entry);
 		bg.vertex_kept++;
 		bg.vertex_cache_bytes += vertex_count * BG_VERTEX_BYTES;
 	}
@@ -5164,6 +5224,19 @@ static void bg_quad_corners(unsigned char *vertices, float x0, float y0)
 	}
 }
 
+/* Milenko, ChupathingyCE #4152, GPL-3.0-or-later (present_gamma_power).
+ * This fork also uses the blit shader for loading, OpenRemix and VR.
+ * The desktop window is the only target that receives the correction. */
+static void bg_output_gamma_set(BOOL window)
+{
+	float power[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+
+	if (window)
+		power[0] = present_gamma_power();
+	if (BGFX_HANDLE_IS_VALID(bg.output_gamma))
+		bgfx_set_uniform(bg.output_gamma, power, 1);
+}
+
 /* Submit the CPU loading image to the same back buffer as the menus. */
 static void bg_draw_loading_picture(const unsigned char *rgba, long width, long height)
 {
@@ -5212,6 +5285,7 @@ static void bg_draw_loading_picture(const unsigned char *rgba, long width, long 
 	bgfx_set_transient_vertex_buffer(0, &vertices, 0, 4);
 	bgfx_set_texture(0, bg.samplers[0], bg.loading_picture, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP, 0);
+	bg_output_gamma_set(FALSE);
 	bgfx_submit(bg.view, bg.blit, 0, BGFX_DISCARD_ALL);
 	bg.view_used = TRUE;
 	target->fresh = FALSE;
@@ -5237,6 +5311,7 @@ static void bg_clear_channels(DWORD channels, D3DCOLOR color)
 	bgfx_set_vertex_buffer(0, bg.full_quad, 0, 4);
 	bgfx_set_texture(0, bg.samplers[0], bg.white, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 	bgfx_set_state(state, (uint32_t)((color << 8) | (color >> 24)));
+	bg_output_gamma_set(FALSE);
 	bgfx_submit(bg.view, bg.blit, 0, BGFX_DISCARD_ALL);
 }
 
@@ -5408,11 +5483,15 @@ static const char bg_blit_vertex_source[] =
 
 static const char bg_blit_fragment_source[] =
 	"in vec4 xT0;\n"
+	"uniform vec4 output_gamma;\n"
 	"uniform sampler2D tex0;\n"
 	"layout(location = 0) out vec4 fragment_color;\n"
 	"void main()\n"
 	"{\n"
-	"\tfragment_color = vec4(texture(tex0, xT0.xy).rgb, 1.0);\n"
+	"\tvec3 color = texture(tex0, xT0.xy).rgb;\n"
+	"\tif (output_gamma.x != 1.0)\n"
+	"\t\tcolor = pow(max(color, vec3(0.0)), vec3(output_gamma.x));\n"
+	"\tfragment_color = vec4(color, 1.0);\n"
 	"}\n";
 
 /* (a level of a texture made of the one above it, every channel: the water's
@@ -5819,6 +5898,7 @@ static int bg_pathtrace_composite(void)
 		BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_KEEP,
 		BGFX_STENCIL_NONE);
 	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_GREATER | BGFX_STATE_PT_TRISTRIP, 0);
+	bg_output_gamma_set(FALSE);
 	bgfx_submit(bg.view, bg_pathtrace.program, 0, BGFX_DISCARD_ALL);
 	bg.view_used = TRUE;
 	target->written = ++bg.write_serial;
@@ -5841,6 +5921,7 @@ default. The CRT filter is from Theseus by Milenko (fs_crt.sc, with its
 "Classic" preset), turned into the translators' GLSL dialect. */
 static const char bg_crt_fragment_source[] =
 	"in vec4 xT0;\n"
+	"uniform vec4 output_gamma;\n"
 	"uniform sampler2D tex0;\n"
 	/* x scanlines, y curvature, z phosphor mask, w vignette */
 	"uniform vec4 crt_parameters1;\n"
@@ -5903,7 +5984,10 @@ static const char bg_crt_fragment_source[] =
 	"\t\tvec2 vig = uv * (1.0 - uv);\n"
 	"\t\tcolor *= pow(vig.x * vig.y * 16.0, crt_parameters1.w * 0.3);\n"
 	"\t}\n"
-	"\tfragment_color = vec4(color * crt_parameters2.w, 1.0);\n"
+	"\tcolor *= crt_parameters2.w;\n"
+	"\tif (output_gamma.x != 1.0)\n"
+	"\t\tcolor = pow(max(color, vec3(0.0)), vec3(output_gamma.x));\n"
+	"\tfragment_color = vec4(color, 1.0);\n"
 	"}\n";
 
 /* bgfx's reset flags: vertical sync, and the most anisotropy (16x) when
@@ -5987,6 +6071,7 @@ static BOOL bg_blit_to(unsigned short view, int letterbox[4], struct bg_target *
 		bg.present_quad_corner[0] = x0;
 		bg.present_quad_corner[1] = y0;
 	}
+	bg_output_gamma_set(!BGFX_HANDLE_IS_VALID(framebuffer));
 	bgfx_set_dynamic_vertex_buffer(0, bg.present_quad, 0, 4);
 	bgfx_set_texture(0, bg.samplers[0], back_buffer->texture, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP, 0);
@@ -6044,7 +6129,7 @@ static BOOL bg_openxr_menu_begin(int letterbox[4])
 	if (!bg_openxr.begun || !bg_openxr.menu_requested || bg_openxr.failed ||
 		bg_openxr.rendered[0] || bg_openxr.rendered[1] || bg.window_width <= 0 || bg.window_height <= 0 ||
 		bg.view + 3 >= BG_MAXIMUM_VIEWS ||
-		!BGFX_HANDLE_IS_VALID(bg.copy) || !BGFX_HANDLE_IS_VALID(bg.full_quad))
+		!BGFX_HANDLE_IS_VALID(bg.blit) || !BGFX_HANDLE_IS_VALID(bg.full_quad))
 		return FALSE;
 	/* Keep the native source before the acquired eye overrides back-buffer
 	   lookup. The overlay consumes its batch once, on this same canvas. */
@@ -6079,7 +6164,9 @@ static void bg_openxr_menu_mirror(void)
 	bgfx_set_texture(0, bg.samplers[0], bg_openxr.eye[0]->target.texture,
 		BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
 	bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP, 0);
-	bgfx_submit(view, bg.copy, 0, BGFX_DISCARD_ALL);
+	/* The eye canvas remains neutral. Brightness belongs to the monitor. */
+	bg_output_gamma_set(TRUE);
+	bgfx_submit(view, bg.blit, 0, BGFX_DISCARD_ALL);
 }
 #endif
 
@@ -7092,6 +7179,7 @@ static void bg_present(void)
 #endif
 	/* the next frame's */
 	bg.frame++;
+	bg.vertex_evictions = 0;
 	bg.uniform_bytes = 0;
 	bg.geometry_spill_bytes = 0;
 	bg.geometry_spill_draws = 0;
@@ -7701,6 +7789,7 @@ static BOOL bg_initialize(void)
 		fragment = bg_shader_get(bg_copy_fragment_source, TRUE, 0, "copy pixel", TRUE);
 		if (!vertex->failed && !fragment->failed)
 			bg.copy = bgfx_create_program(vertex->shader, fragment->shader, false);
+		bg.output_gamma = bgfx_create_uniform("output_gamma", BGFX_UNIFORM_TYPE_VEC4, 1);
 		bg.fxaa_metrics = bgfx_create_uniform("metrics", BGFX_UNIFORM_TYPE_VEC4, 1);
 		bg.fxaa_bounds = bgfx_create_uniform("bounds", BGFX_UNIFORM_TYPE_VEC4, 1);
 		bg.fxaa_sampler = bgfx_create_uniform("color_texture", BGFX_UNIFORM_TYPE_SAMPLER, 1);

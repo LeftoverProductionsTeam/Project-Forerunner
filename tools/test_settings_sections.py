@@ -57,17 +57,44 @@ int main(void) {
 
 
 def test_audio_and_video_rows_fit_before_help():
-    from port_settings import SCREENS, _layout
+    import xml.etree.ElementTree as ET
+    from port_settings import SCREENS, settings_files, chupathingy_settings_pages
 
+    # Check the actual row rectangles. The HUD page packs its rows more
+    # tightly than Lighting, and some platforms use the same slot twice.
+    files = settings_files()
+    pages = ET.fromstring("\n".join(chupathingy_settings_pages()))
     for name in ("video_settings", "audio_settings"):
         spec = SCREENS[name]
         assert spec["help_top"] + spec["help_height"] <= 414
-        entries, _, _ = _layout(spec)
-        for kind, *entry in entries:
-            if kind not in ("row", "link"):
-                continue
-            for _, position in entry[2]:
-                assert 73 + position * spec["spacing"] + 28 <= spec["help_top"], entry
+        file, = [f for f in files if f.endswith("." + name + ".xml")]
+        screen = ET.fromstring("\n".join(files[file]))
+        rows = {w.get("name"): int(w.get("height")) for w in screen.findall("widget")
+                if "/op_" in w.get("name") and w.get("height")}
+        assert rows
+        for layout in (screen, pages):
+            matches = [c for c in layout.iter("child") if c.get("widget") in rows]
+            assert matches, name
+            for child in matches:
+                row = child.get("widget")
+                assert int(child.get("y")) + rows[row] <= spec["help_top"], row
+
+
+def test_desktop_brightness_matches_both_video_menus():
+    import xml.etree.ElementTree as ET
+    import port_settings
+
+    assets = ROOT / "port/assets/menus"
+    path = "main_menu.settings_select.player_setup.player_profile_edit.video_settings.xml"
+    video = (assets / "ce" / path).read_text(encoding="utf-8")
+    assert video == "\n".join(port_settings.settings_files()[path])
+    row, = ET.fromstring(video).findall(".//widget[@setting='display.gamma']")
+    choices = row.get("values").split("|")
+    assert choices == [f"{n / 10:g}" for n in range(5, 21)]
+    assert "/op_gamma\"" in (assets / "chupathingy/settings_pages.xml").read_text(encoding="utf-8")
+    launcher = (ROOT / "port/linux/src/settings_rows.c").read_text(encoding="utf-8")
+    values = re.search(r"brightness_choices\[\] = \{([^}]+)\}", launcher).group(1)
+    assert re.findall(r'"([\d.]+)"', values) == choices
 
 
 def test_menu_pacing_uses_scenario_and_respects_other_clocks(tmp_path):

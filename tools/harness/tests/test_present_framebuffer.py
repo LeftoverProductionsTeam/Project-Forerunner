@@ -33,7 +33,8 @@ def present_framebuffer(tmp_path_factory):
     commands = configured(commands, names=("HALO_GAME_BROWSER", "HALO_CONSOLE_GLES2", "HALO_BROWSER"))
     work = tmp_path_factory.mktemp("present-framebuffer")
     (work / "cache.inc").write_text("\n".join(
-        function(renderer, name) for name in ("device_record_new", "framebuffer_find", "framebuffer_get")))
+        function(renderer, name) for name in ("device_record_new", "framebuffer_find", "framebuffer_get",
+                                              "present_gamma_power")))
     (work / "present.inc").write_text(commands)
     executable = work / ("test.exe" if os.name == "nt" else "test")
     target = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld"] if os.name == "nt" else ["-m32"]
@@ -46,7 +47,7 @@ def present_framebuffer(tmp_path_factory):
     return executable
 
 
-@pytest.mark.parametrize("case", ["new", "primed", "changed", "hdr", "hdr-fallback"])
+@pytest.mark.parametrize("case", ["new", "primed", "changed", "hdr", "hdr-fallback", "gamma", "gamma-fallback", "hdr-gamma"])
 def test_presentation_targets_window(present_framebuffer, case):
     result = subprocess.run([str(present_framebuffer), case], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stdout + result.stderr

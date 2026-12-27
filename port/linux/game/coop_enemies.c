@@ -1221,7 +1221,20 @@ static boolean firefight_drop_tick(struct firefight_drop *drop, long now)
 	struct unit_datum *vehicle;
 	if (!drop->phase) return TRUE;
 	vehicle = object_try_and_get_and_verify_type(ship, _object_mask_vehicle);
-	if (!vehicle || TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit)) return FALSE;
+	if (!vehicle || TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit))
+	{
+		/* port: post-deployment loss handling based on SutlabSol's OpenCE-Faber
+		firefight_spawner.c, AGPL-3.0-or-later
+		https://github.com/SutlabSol/OpenCE-Faber/commit/ea3c80fa521f4028e577f67472b980b92d5f45af
+		We seat real actors. Only an empty craft whose departure recording
+		started has finished delivery. Never replace its deployed squad. */
+		if (drop->phase != ff_outbound || ship == NONE || (vehicle && firefight_drop_has_riders(ship)))
+			return FALSE;
+		if (vehicle)
+			object_delete(ship);
+		drop->phase = 0;
+		return TRUE;
+	}
 	/* Even a killed recording can leave the ship hovering. Do not
 	 * unload or retire the aircraft short of its authored duration. */
 	if (drop->phase == ff_inbound || drop->phase == ff_outbound)

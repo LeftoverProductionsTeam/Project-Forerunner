@@ -172,6 +172,7 @@ enum
 	least this long after the last one's asking ended */
 	CE_MAP_REFRESH_SPACING = 50,
 	CE_MAP_FIRST_ASK_BUDGET = 4,
+	BROWSER_SCREEN_FETCH_MILLISECONDS = 250,
 	/* a failed download of the map a game was left for, shown this long
 	before the join is given up (A or B sooner) */
 	OFFER_FAILED_REJOIN_MILLISECONDS = 8000,
@@ -302,6 +303,9 @@ static struct
 	short count;
 	/* (and room for the empty servers' row: fold_row) */
 	struct browser_game games[BROWSER_MAXIMUM_GAMES + 1];
+	unsigned long fetch_time;
+	boolean fetch_deferred;
+	boolean folds;
 	/* the view shown (_view_*), kept for the session once chosen (the
 	first from display.online_games_view); the games in it (the empty
 	servers' row not one), and their players */
@@ -1656,7 +1660,7 @@ static void playlist_offer_end(
 	browser_screen.ce_map_time = system_milliseconds() - CE_MAP_CHECK_INTERVAL - 1;
 	if (!join)
 		return;
-	fetch_games(NULL, 0);
+	fetch_games(browser_screen.playlist_invite, BROWSER_INVITE_LENGTH + 1);
 	index = find_game(browser_screen.playlist_invite, BROWSER_INVITE_LENGTH + 1);
 	if (index != NONE)
 	{
@@ -1865,13 +1869,20 @@ nothing joined */
 static void join_offered_game(
 	void)
 {
-	short index = find_game(browser_screen.offer_join_invite, BROWSER_INVITE_LENGTH + 1);
+	short index;
+
+	/* A long download can outlive the listing. Refresh the exact invite
+	 * before applying the ordinary join checks. A retained selection by
+	 * host key alone is never permission to join another game. */
+	fetch_games(browser_screen.offer_join_invite, BROWSER_INVITE_LENGTH + 1);
+	index = find_game(browser_screen.offer_join_invite, BROWSER_INVITE_LENGTH + 1);
 
 	if (index == NONE)
 	{
 		platform_log("workshop: the game the item was got for is no longer listed; not joined");
 		browser_screen.offer_join_invite[0] = 0;
 		browser_screen.offer_workshop = FALSE;
+		set_status("Map installed. The original game is no longer listed.");
 		return;
 	}
 	browser_screen.selected = index;
@@ -2171,7 +2182,7 @@ static boolean folded_game(
 	if (game->pinned > 0)
 		return FALSE;
 #endif
-	return !game->players && game->opence_server && view_folds();
+	return !game->players && game->opence_server && browser_screen.folds;
 }
 
 /* an OpenCE game no one is in (a player's or a dedicated server's): after
@@ -2264,43 +2275,46 @@ static void fetch_games(
 	long length)
 {
 	char invite[BROWSER_INVITE_LENGTH + 1];
-	short index, other;
+	/* Adapted from Milenko, ChupathingyCE #3928, GPL-3.0-or-later.
+	 * https://github.com/ChupathingyCE/chupathingyce/commit/b2d24ce297ad985abf1f719b1d5fc6027a40350b
+	 * Sort indexes into the fetched roster and copy each visible row once. */
+	static struct browser_game games[BROWSER_MAXIMUM_GAMES];
+	short order[BROWSER_MAXIMUM_GAMES];
+	short index, other, fetched, resolved;
 
-	boolean fold = view_folds();
-
+	browser_screen.folds = view_folds();
 	invite[0] = 0;
 	if (browser_screen.selected >= 0 && browser_screen.selected < browser_screen.count && !fold_selected())
 		csstrncpy(invite, browser_screen.games[browser_screen.selected].invite, sizeof(invite) - 1);
 	invite[sizeof(invite) - 1] = 0;
-	browser_screen.count = (short)browser_get_games(browser_screen.games, BROWSER_MAXIMUM_GAMES);
-	browser_screen.count = (short)name_opence_mcc_maps(browser_screen.games, browser_screen.count, priority, length);
+	fetched = (short)browser_get_games(games, BROWSER_MAXIMUM_GAMES);
+	resolved = (short)name_opence_mcc_maps(games, fetched, priority, length);
+	/* Keep draining the first lookups within their per-frame budget. */
+	browser_screen.fetch_deferred = resolved < fetched;
+	browser_screen.count = 0;
 	/* (co-op games are listed with the others, whatever list they came from;
 	the filter, Back, picks which kind, in either list) */
-	for (index = other = 0; index < browser_screen.count; index++)
+	for (index = 0; index < resolved; index++)
 	{
-		if (!browser_list_filter_allows(browser_screen.games[index].map))
+		if (!browser_list_filter_allows(games[index].map))
 			continue;
 #ifdef _WIN64
-		browser_screen.games[index].pinned = (signed char)browser_pin_state(browser_screen.games[index].invite);
+		games[index].pinned = (signed char)browser_pin_state(games[index].invite);
 #endif
-		if (view_has(&browser_screen.games[index]))
-			browser_screen.games[other++] = browser_screen.games[index];
+		if (!view_has(&games[index]))
+			continue;
+		for (other = browser_screen.count; other > 0 && compare_games(&games[order[other - 1]], &games[index]) > 0; other--)
+			order[other] = order[other - 1];
+		order[other] = index;
+		browser_screen.count++;
 	}
-	browser_screen.count = other;
-	/* (insertion: a few dozen games) */
-	for (index = 1; index < browser_screen.count; index++)
-	{
-		struct browser_game game = browser_screen.games[index];
-
-		for (other = index; other > 0 && compare_games(&browser_screen.games[other - 1], &game) > 0; other--)
-			browser_screen.games[other] = browser_screen.games[other - 1];
-		browser_screen.games[other] = game;
-	}
+	browser_screen.fetch_time = system_milliseconds();
 	browser_screen.listed = browser_screen.count;
 	browser_screen.listed_players = 0;
 	browser_screen.empty_count = 0;
 	for (index = 0; index < browser_screen.count; index++)
 	{
+		browser_screen.games[index] = games[order[index]];
 		browser_screen.listed_players += browser_screen.games[index].players;
 		if (folded_game(&browser_screen.games[index]))
 			browser_screen.empty_count++;
@@ -2308,7 +2322,7 @@ static void fetch_games(
 	/* the empty servers (last, compare_games) in one row of their own, and
 	under it once opened */
 	browser_screen.fold_row = NONE;
-	if (fold && browser_screen.empty_count)
+	if (browser_screen.folds && browser_screen.empty_count)
 	{
 		browser_screen.fold_row = (short)(browser_screen.count - browser_screen.empty_count);
 		if (browser_screen.empty_open)
@@ -2342,6 +2356,14 @@ static void fetch_games(
 		else if (same_host != NONE)
 			browser_screen.selected = same_host;
 	}
+}
+
+static void fetch_games_if_due(
+	void)
+{
+	if (browser_screen.fetch_deferred ||
+		system_milliseconds() - browser_screen.fetch_time >= BROWSER_SCREEN_FETCH_MILLISECONDS)
+		fetch_games(NULL, 0);
 }
 
 /* another view (LB, RB, or the pointer on its tab), on its first game, its
@@ -3198,7 +3220,7 @@ void browser_screen_process(
 
 	struct event_record event;
 
-	fetch_games(NULL, 0);
+	fetch_games_if_due();
 	if (browser_screen.offer == _offer_asking && browser_screen.offer_workshop)
 		follow_workshop_check();
 	if (browser_screen.offer == _offer_downloading)

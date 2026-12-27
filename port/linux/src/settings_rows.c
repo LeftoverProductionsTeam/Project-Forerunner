@@ -124,6 +124,11 @@ static const char *const theme_choices[] = { "blue", "green", "orange", "live", 
 the cellwall with Dashboard Green, the shade with the others) */
 static const char *const background_choices[] = { "auto", "plain", "cellwall", NULL };
 static const char *const background_names[] = { "AUTO", "PLAIN", "CELLWALL", NULL };
+/* Milenko, ChupathingyCE #4152. Include the darker half of the range. */
+static const char *const brightness_choices[] = { "0.5", "0.6", "0.7", "0.8", "0.9", "1", "1.1", "1.2",
+	"1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2", NULL };
+static const char *const brightness_names[] = { "0.5", "0.6", "0.7", "0.8", "0.9", "1.0 (ORIGINAL)", "1.1",
+	"1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2.0", NULL };
 /* display.light_effects' (port/linux/game/lighting_config.c) */
 static const char *const light_effects_choices[] = { "auto", "high", "low", "off", "custom", NULL };
 static const char *const theme_names[] = { "HALO BLUE", "DASHBOARD GREEN", "VISOR ORANGE", "LIVE ORANGE", "CHUPATHINGY RED", NULL };
@@ -146,6 +151,9 @@ static const struct settings_row settings_rows[] =
 	{ _in_display, "TITLE FONT", "display.title_font", _kind_choices, title_font_choices, NULL, 0, 0 },
 #endif
 	{ _in_display, "PERFORMANCE", "display.particle_limit", _kind_preset, NULL, NULL, 0, 0 },
+#if !defined(HALO_CONSOLE) && !defined(HALO_GL_ES) && !defined(HALO_BROWSER)
+	{ _in_display, "BRIGHTNESS", "display.gamma", _kind_choices, brightness_choices, brightness_names, 0, 0 },
+#endif
 	{ _in_display, "LIGHT EFFECTS", "display.light_effects", _kind_choices, light_effects_choices, NULL, 0, 0 },
 
 #ifdef HALO_LAUNCHER

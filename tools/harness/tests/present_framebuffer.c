@@ -58,6 +58,16 @@ static void glDrawBuffers(int count, const GLenum *buffers) { }
 static void xgpu_gl_state_invalidate(void) { }
 #define platform_log(...) ((void)0)
 #define gl_check_errors(where) ((void)0)
+static double gamma_setting = 1.0;
+static unsigned long revision;
+static int gamma_reads;
+static unsigned long config_changes(void) { return revision; }
+static double config_real(const char *key)
+{
+    assert(!strcmp(key, "display.gamma"));
+    gamma_reads++;
+    return gamma_setting;
+}
 #include "cache.inc"
 
 static void glDisable(GLenum state) { }
@@ -84,9 +94,10 @@ static void glBlitFramebuffer(int sx0, int sy0, int sx1, int sy1,
 /* (port, this fork: the window's framebuffer, 0 but on iOS) */
 static GLuint platform_window_framebuffer(void) { return 0; }
 
-static int xgpu_post_present(GLuint texture, int x, int y, int width, int height, float white)
+static int xgpu_post_present(GLuint texture, int x, int y, int width, int height, float white, float power)
 {
     assert(draw_binding == 0 && texture == expected_texture);
+    assert(power == (float)(1.0 / gamma_setting));
     if (shader_success)
         shader_presents++;
     return shader_success;
@@ -99,6 +110,7 @@ static void present(GLuint texture, int floating)
     struct { int float_window; float sdr_white; } hdr = { 0, 1.0f };
     int x = 0, y = 0, width = 640, height = 480;
     GLuint read_framebuffer;
+    float power;
 #define picture_width ((GLint)back_buffer->target.gl_width)
 #define picture_height ((GLint)back_buffer->target.gl_height)
 
@@ -115,7 +127,9 @@ int main(int argc, char **argv)
 
     assert(argc == 2);
     floating = !strncmp(argv[1], "hdr", 3);
-    shader_success = !strcmp(argv[1], "hdr");
+    if (strstr(argv[1], "gamma"))
+        gamma_setting = 1.5;
+    shader_success = (floating || gamma_setting != 1.0) && !strstr(argv[1], "fallback");
     if (!strcmp(argv[1], "primed"))
         framebuffer_get(11, 0);
     if (!strcmp(argv[1], "changed"))
@@ -123,6 +137,16 @@ int main(int argc, char **argv)
     present(11, floating);
     present(11, floating);
     present(12, floating);
+    assert(gamma_reads == 1);
+    gamma_setting = 9.0;
+    revision++;
+    assert(present_gamma_power() == .5f);
+    gamma_setting = 0.0;
+    revision++;
+    assert(present_gamma_power() == 2.0f);
+    gamma_setting = 1.0;
+    revision++;
+    assert(present_gamma_power() == 1.0f && gamma_reads == 4);
     assert(clears == 3);
     assert(shader_success ? shader_presents == 3 && blits == 0 : blits == 3);
     while (framebuffers)
