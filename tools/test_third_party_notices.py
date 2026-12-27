@@ -128,6 +128,52 @@ def test_ark_pins_and_patch_sources_reach_player_credits():
         assert source in credits and source in packaged, source
 
 
+def test_upstream_source_references_ship_in_both_packages():
+    """A direct link or a shortened source revision must resolve in the offline credits.
+
+    Work in exported trees too. Do not fetch, consult a moving branch or infer an
+    author from the person who merged the change.
+    """
+    credit = "\n".join(notices.read_text(path) for path in ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md"))
+    links = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/(commit|pull)/([0-9a-f]+)\b")
+    revisions = {}
+    for repo, kind, ref in links.findall(credit):
+        if kind == "commit":
+            assert re.fullmatch("[0-9a-f]{40}", ref), (repo, ref)
+            revisions.setdefault(repo.casefold(), set()).add(ref)
+        else:
+            assert ref.isdecimal() and int(ref) > 0, (repo, ref)
+    aliases = {
+        "goath1": "OpenH1/goath1", "openh1": "OpenH1/goath1",
+        "chupathingy": "ChupathingyCE/chupathingyce", "chupathingyce": "ChupathingyCE/chupathingyce",
+        "opence": "OpenCommunityEdition/OpenCE", "gulchce": "chestahh/GulchCE",
+        "slipstreamce": "thelinkin3000/SlipstreamCE", "opence-faber": "SutlabSol/OpenCE-Faber",
+    }
+    shorthand = re.compile(rb"\b(" + b"|".join(k.encode() for k in aliases)
+                           + rb")(?:/[\w.-]+)?(?:\s+#\d+)?[ :@]+([0-9a-f]{7,40})\b", re.I)
+    missing = []
+    for folder in ("source", "port/linux", "port/windows", "tools"):
+        for path in (ROOT / folder).rglob("*"):
+            if path.suffix not in (".c", ".cpp", ".h", ".py", ".patch") or path == Path(__file__):
+                continue
+            body = path.read_bytes()
+            if b"github.com/" in body:
+                for repo, kind, ref in links.findall(body.decode("utf-8", errors="replace")):
+                    if kind == "pull" and f"https://github.com/{repo}/pull/{ref}" not in credit:
+                        missing.append((path.relative_to(ROOT), repo, kind, ref))
+                    if kind == "commit" and ref not in revisions.get(repo.casefold(), ()):
+                        missing.append((path.relative_to(ROOT), repo, kind, ref))
+            for alias, token in shorthand.findall(body):
+                repo = aliases[alias.decode().lower()].casefold()
+                if sum(s.startswith(token.decode()) for s in revisions.get(repo, ())) != 1:
+                    missing.append((path.relative_to(ROOT), repo, token.decode()))
+    assert not missing, missing
+    for package in ("game", "server"):
+        rendered = notices.render(package, [])
+        for doc in ("CONTRIBUTORS.md", "THIRD_PARTY_NOTICES.md"):
+            assert normalized(notices.read_text(doc)) in rendered, (package, doc)
+
+
 def test_runtime_credits_and_optional_provider_notices():
     credits = notices.read_text("CONTRIBUTORS.md")
     for ref in ("OpenCommunityEdition/OpenCE", "ChupathingyCE/chupathingyce", "OpenH1/goath1",

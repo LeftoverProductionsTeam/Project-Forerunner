@@ -157,7 +157,8 @@ int posix_config_size(const char *path, posix_ulong *size)
 	return 1;
 }
 
-/* ChupathingyCE be007c845f and 7866393dfb: isolate simultaneous
+/* Milenko, ChupathingyCE #3931 be007c845f and #3939 7866393dfb
+   (GPL-3.0-or-later, see CONTRIBUTORS.md). Isolate simultaneous
  * writers and never remove a good file before committing its replacement. */
 static int publish_whole(const char *path, const void *text, posix_ulong size, int create_only, UINT encoding)
 {

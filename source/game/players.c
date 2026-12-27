@@ -2684,7 +2684,8 @@ boolean player_teleport(long player_index, long source_unit_index, real_point3d 
 	return player_teleport_with_policy(player_index, source_unit_index, position, FALSE);
 }
 
-/* Chupathingy ed8b42bb70 and OpenH1 b3694d50. A crowded co-op placement
+/* Milenko, ChupathingyCE #1259 ed8b42bb70, and g0atbutt, OpenH1 #969
+   b3694d50 (see THIRD_PARTY_NOTICES.md). A crowded co-op placement
  * can temporarily overlap player bipeds while terrain and objects still
  * participate in the native placement checks. */
 boolean players_coop_teleport_stacked(

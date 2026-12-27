@@ -93,7 +93,8 @@ static struct
 	int cinematic_presented;
 } vr;
 
-/* GoatH1 e4f67ed694: drain haptics before ending or destroying the session.
+/* Paul Hontz, GoatH1 e4f67ed694 (CC0-1.0, see CONTRIBUTORS.md).
+   Drain haptics before ending or destroying the session.
  * Input callers only use the binding published under this lock. */
 static SRWLOCK haptics_lock = SRWLOCK_INIT;
 static struct
