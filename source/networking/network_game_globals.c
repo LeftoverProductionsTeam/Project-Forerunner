@@ -670,7 +670,9 @@ boolean network_game_client_start_frame(
 			}
 			else
 			{
-				network_event("internal networking error [network_game_client_get_error()!=0]");
+				/* An orderly host exit uses the disconnect path too. */
+				if (!network_game_client_host_closed())
+					network_event("internal networking error [network_game_client_get_error()!=0]");
 				result = FALSE;
 			}
 		}

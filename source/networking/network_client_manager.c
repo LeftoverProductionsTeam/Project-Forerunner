@@ -1341,6 +1341,13 @@ struct network_advertised_game *network_game_client_get_available_games(
 	return client->available_games;
 }
 
+boolean network_game_client_host_closed(void)
+{
+	struct network_game_client *client = global_network_game_client_get();
+
+	return client && client->error == _network_game_client_error_server_shutdown;
+}
+
 short network_game_client_get_error(
 	struct network_game_client *client)
 {

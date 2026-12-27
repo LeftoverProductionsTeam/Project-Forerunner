@@ -165,6 +165,7 @@ boolean network_game_client_advertised_game_is_valid(
 	struct network_advertised_game *advertised_game);
 struct network_advertised_game *network_game_client_get_available_games(
 	struct network_game_client *client);
+boolean network_game_client_host_closed(void);
 short network_game_client_get_error(
 	struct network_game_client *client);
 short network_game_client_get_seconds_to_game_start(

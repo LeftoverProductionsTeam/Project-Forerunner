@@ -374,9 +374,13 @@ def run_coop_rotation(work, executable, data_root, n):
         assert server.wait(15) == 0, server.text()[-3000:]
         _until(lambda: "the game host is shutting down" in guest.debug()[offset:],
                10, "orderly shutdown on the guest", guest)
+        _until(lambda: "network client disposed" in guest.debug()[offset:],
+               10, "guest returning to the menu", guest)
         shutdown = guest.debug()[offset:]
-        assert "network_game_client_handle_message_server_graceful_game_exit_postgame() failed" not in shutdown, shutdown
-        assert "internal networking error" not in shutdown, shutdown
+        report = "\n".join(line for line in shutdown.splitlines() if not line.startswith("chupathingyce:"))[:2000]
+        assert "the host ended the session" in shutdown, report
+        assert "network_game_client_handle_message_server_graceful_game_exit_postgame() failed" not in shutdown, report
+        assert "internal networking error" not in shutdown and "the game host went down" not in shutdown, report
         return receipts
 
 

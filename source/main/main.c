@@ -378,6 +378,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_console_vars.h"
 #include "bink/bink_playback.h"
 #include "main/d3d_intimacy.h"
+#include "networking/network_client_manager.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h" /* port: a co-op game's level won */
@@ -4624,15 +4625,17 @@ static boolean main_loop_iteration(
 			{
 				if (!network_game_client_start_frame())
 				{
+					boolean closed = network_game_client_host_closed();
 #if !defined(HALO_SERVER) && !defined(HALO_CONSOLE) && !defined(HALO_ANDROID) && !defined(HALO_WEB) && \
 	(defined(HALO_WINDOWS) || defined(__linux__) || defined(__APPLE__))
 					/* GoatH1 938e3e1731 (erin.cena): losing the host needn't mean
 					the network is down. An earlier, specific error keeps its place. */
-					display_error_text_when_main_menu_loaded(L"The connection to the host was lost.");
+					display_error_text_when_main_menu_loaded(closed ? L"The host ended the session." :
+						L"The connection to the host was lost.");
 #else
 					display_error_when_main_menu_loaded(_error_network_connection_lost);
 #endif
-					error(_error_silent, "the game host went down");
+					error(_error_silent, closed ? "the host ended the session" : "the game host went down");
 					MAIN_STAGE("network_game_abort");
 					network_game_abort();
 				}
