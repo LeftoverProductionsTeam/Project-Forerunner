@@ -70,10 +70,18 @@ void plasma_model_lighting_slot(long light_index, short slot)
 		plasma_model_mask |= 1U << slot;
 }
 
+/* Adapted from Milenko, ChupathingyCE PR #2173 (GPL-3.0-or-later).
+ * https://github.com/ChupathingyCE/chupathingyce/commit/d5966d5f76f0df7c6c34f7dbe9cf1281c2643070
+ * Use the same saved light choices before any view has selected its slots. */
+int plasma_model_lighting_on(void)
+{
+	return lighting_config_boolean("display.plasma_lighting") || lighting_config_boolean("display.muzzle_lighting") ||
+		covenant_emitter_lighting_enabled() || authored_emitter_lighting_enabled();
+}
+
 unsigned int plasma_model_lighting_mask(void)
 {
-	return (lighting_config_boolean("display.plasma_lighting") || lighting_config_boolean("display.muzzle_lighting") ||
-		covenant_emitter_lighting_enabled() || authored_emitter_lighting_enabled()) ? plasma_model_mask : 0;
+	return plasma_model_lighting_on() ? plasma_model_mask : 0;
 }
 
 void plasma_lighting_prepare(long light_index, long object_index, long definition_index)
@@ -171,8 +179,7 @@ void plasma_lighting_frame_end(void)
 	if (!lighting_config_boolean("display.plasma_occlusion") && !lighting_config_boolean("display.muzzle_lighting") &&
 		!covenant_emitter_lighting_enabled() && !authored_emitter_lighting_enabled())
 		plasma_occlusion_reset();
-	if (!lighting_config_boolean("display.plasma_lighting") && !lighting_config_boolean("display.muzzle_lighting") &&
-		!covenant_emitter_lighting_enabled() && !authored_emitter_lighting_enabled())
+	if (!plasma_model_lighting_on())
 		plasma_falloff_dispose();
 }
 

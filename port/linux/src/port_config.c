@@ -2575,6 +2575,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"missing, with --setup, or when you hold Shift or a controller's Back\n"
 		"as Fractum Halo starts." },
 #ifdef _WIN64
+	{ "launcher.ark_renderer", _config_string, "\"ark_default\"", NULL, _environment_value, _platform_desktop,
+		"Preferred Windows renderer for Ark games. Keep Ark's own setting or try Vulkan, Direct3D 11, Direct3D 12, OpenGL or bgfx OpenGL." },
 	{ "launcher.ark_campaign_players", _config_string, "\"1\"", NULL, _environment_value, _platform_desktop,
 		"Local players for direct MCC campaign missions, 1 to 4. Split screen requires Halo 3 Preview or the patched offline ODST component." },
 	{ "launcher.odst_firefight_lives", _config_string, "\"7\"", "HALO_H3_SURVIVAL_LIVES", _environment_value, _platform_desktop,
@@ -6380,6 +6382,7 @@ static const struct
 	{ "streamer.swearing", { "off", "severe", "strong", "mild", NULL }, NULL },
 	{ "streamer.insults", { "off", "severe", "strong", "mild", NULL }, NULL },
 #ifdef _WIN64
+	{ "launcher.ark_renderer", { "ark_default", "vulkan", "d3d11", "d3d12", "gl", "bgfx-gl", NULL }, "\"ark_default\"" },
 	{ "launcher.ark_campaign_players", { "1", "2", "3", "4", NULL }, "\"1\"" },
 	{ "launcher.odst_firefight_lives", { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", NULL }, "\"7\"" },
 	{ "launcher.halo2_shadows", { "ark_default", "full", "cheap", "off", NULL }, "\"ark_default\"" },

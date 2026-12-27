@@ -67,6 +67,21 @@ static inline int ark_alpha_site(int arena)
 	return arena >= 0 && arena < ARK_ODST_ARENA_COUNT &&
 		ark_odst_arenas[arena].start == 5 && !strcmp(ark_odst_arenas[arena].id, "sc130");
 }
+/* Win64 ChupathingyCE, sdl_platform.c and bgfx_backend_order.h.
+ * The two pinned Ark builds call Windows Vulkan "bgfx". They accept
+ * "vulkan" only on Android. Preserve their device recovery order. */
+static const struct ark_renderer {
+	const char *choice, *label, *backend;
+} ark_renderers[] = {
+	{ "ark_default", "ARK DEFAULT", NULL },
+	{ "vulkan", "VULKAN", "bgfx" },
+	{ "d3d11", "DIRECT3D 11", "d3d11" },
+	{ "d3d12", "DIRECT3D 12", "d3d12" },
+	{ "gl", "OPENGL", "gl" },
+	{ "bgfx-gl", "OPENGL (BGFX)", "bgfx-gl" }
+};
+#define ARK_RENDERER_COUNT ((int)(sizeof(ark_renderers) / sizeof(ark_renderers[0])))
+
 /* Config keys and environment values common to both pinned implementations.
  * Neither profile content nor a server setting crosses the boundary. */
 static const struct { const char *key, *environment; } ark_preferences[] = {

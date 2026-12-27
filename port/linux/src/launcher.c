@@ -1564,6 +1564,15 @@ static void settings_rows_build(void)
 }
 
 #ifdef _WIN64
+static const struct ark_renderer *ark_renderer_setting(void)
+{
+	const char *value = config_string("launcher.ark_renderer");
+	for (int i = 1; value && i < ARK_RENDERER_COUNT; ++i)
+		if (!strcmp(value, ark_renderers[i].choice))
+			return &ark_renderers[i];
+	return &ark_renderers[0];
+}
+
 /* ChupathingyCE 0b53ca82180a, h2_shadows_tier and h2_materials_tier.
  * Word zero leaves Ark's own settings and environment alone. */
 static const char *ark_halo2_tier(const char *key)
@@ -1760,6 +1769,14 @@ static void build_rows(void)
 							pick == 2 ? ark_games[game].console : "Auto");
 						snprintf(row->help, sizeof(row->help), "Copy the server's IPv4 address or host:port. Choose matching files, then Join to use the clipboard.");
 					}
+					const char *renderer_override = SDL_getenv("HALO_RENDERER");
+					row = row_add(_action_setting_key, "ARK RENDERER");
+					snprintf(row->key, sizeof(row->key), "launcher.ark_renderer");
+					snprintf(row->value, sizeof(row->value), "%s", ark_renderer_setting()->label);
+					row->cycles = 1;
+					snprintf(row->help, sizeof(row->help), "%s", renderer_override && *renderer_override ?
+						"HALO_RENDERER overrides this choice for this session. Restart without that override to use your choice." :
+						"First choice for Ark games only. Ark Default uses the game's settings. If unavailable, Ark tries another renderer.");
 					row = row_add(_action_setting_key, "USE FORERUNNER SETTINGS IN ARK");
 					snprintf(row->key, sizeof(row->key), "launcher.share_ark_settings");
 					settings_key_value(row->key, row->value, sizeof(row->value));
@@ -3355,6 +3372,25 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 	return !address || SDL_SetEnvironmentVariable(env, "HALO_CONNECT", address, true);
 }
 
+/* Never change CE's environment or either on-disk renderer. Respect an
+ * explicit launch override, translating only CE's Windows Vulkan alias. */
+static int ark_renderer_environment(SDL_Environment *env, int pick)
+{
+	const char *override, *backend;
+	if (pick == 3)
+		return 1;
+	override = SDL_GetEnvironmentVariable(env, "HALO_RENDERER");
+	if (override && *override)
+	{
+		if (strcmp(override, "vulkan"))
+			return 1;
+		backend = "bgfx";
+	}
+	else
+		backend = ark_renderer_setting()->backend;
+	return !backend || SDL_SetEnvironmentVariable(env, "HALO_RENDERER", backend, true);
+}
+
 /* ChupathingyCE 0b53ca82180a and 095e5b9676, h3_first_person_view:
  * zero keeps aim and HUD centered together. Leave the key unset for
  * Ark's native drop. The base title covers both MCC and disc editions. */
@@ -3565,6 +3601,7 @@ static void play_ark(int index, int action)
 	env = SDL_CreateEnvironment(true);
 	properties = SDL_CreateProperties();
 	if (!env || !properties || !ark_join_environment(env, joining ? address : NULL) ||
+		!ark_renderer_environment(env, pick) ||
 		!ark_reticle_environment(env, ark_games[index].mode, pick))
 		goto done;
 	for (i = 0; i < (int)SDL_arraysize(paths); ++i)

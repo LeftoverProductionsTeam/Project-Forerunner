@@ -1,5 +1,23 @@
 # Forerunner upstream feature matrix
 
+### Windows renderer handoff and CE shader scheduling
+
+* **Adapted** from Milenko's ChupathingyCE #2173 at `d5966d5f76`.
+  CE matches streamed GL vertex formats, skips inactive light variants
+  and moves pending visible model shaders ahead of background jobs in
+  request order. Forerunner keeps its existing compiler and save queues
+  and moves a pending stage in constant time under the readiness lock.
+  The repeated enumeration change is inapplicable to normal Windows
+  rendering here. Vulkan and D3D11 skip hidden warm draws, GL has no
+  bgfx enumeration, and explicit shader discovery keeps its old behavior.
+* **Integrated control** for the Ark Windows renderer interfaces in
+  Nightly `0b53ca8218` and Preview/ODST `6bdc6f6648`. Local launcher
+  selection, independent of CE's stored renderer, maps Vulkan to bgfx
+  for the child. Ark retains its own fallback order and frame pass.
+  D3D12 and bgfx OpenGL are experimental choices. The requested backend
+  alone cannot verify the renderer. [Developer credits](CONTRIBUTORS.md)
+  identify original code and [evidence](TEST_EVIDENCE.md) records checks.
+
 ### CE picture, browser and mission completion
 
 * **Adapted** from ChupathingyCE through `f44ab0d485b6` (35 commits,

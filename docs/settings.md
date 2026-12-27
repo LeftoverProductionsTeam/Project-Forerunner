@@ -168,6 +168,20 @@ or `"d3d11"`. For one run only, start the game with the environment
 variable `HALO_RENDERER=bgfx`. On Windows and Linux, `renderer = "vulkan"`
 and `HALO_RENDERER=vulkan` select the same Vulkan backend.
 
+For Windows x64, Play → Select Game → Ark Renderer sets the first renderer
+to try for **compatibility games**. Ark Default keeps the title's own
+choice. The other choices are Vulkan, Direct3D 11, Direct3D 12, OpenGL
+and OpenGL (bgfx). Press the Default button to reset. The choice applies
+on the next launch or join, including direct missions and offline ODST
+Firefight. It works with settings sharing off. Disc setup is separate.
+
+An explicit `HALO_RENDERER` at launch takes priority. Forerunner translates
+`vulkan` to `bgfx` for Ark on Windows. The companion can fall back if a
+driver fails. Check `renderer=` and `bgfx:` in the title's `debug.txt` to
+confirm which backend drew the game. In Halo 3 or ODST, the frame pass
+can disable MSAA to read depth. Try FXAA or SMAA with settings sharing
+enabled if you need smoothing in that case.
+
 If bgfx or Direct3D 11 can't start, the game uses OpenGL and says so in
 `logs/debug.txt`. The line `renderer=` in `debug.txt` says what drew the
 game, and the line starting `bgfx:` names the backend and the graphics card.

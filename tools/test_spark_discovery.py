@@ -365,6 +365,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     "launcher.halo2_shadows": "HALO_H2_SHADOWS",
                     "launcher.halo2_materials": "HALO_H2_MATERIALS",
                 } if h2 else None)
+                renderer = component["renderer"]
+                assert renderer["setting"] == "launcher.ark_renderer"
+                assert renderer["default"] == "ark_default"
+                assert renderer["environment"] == "HALO_RENDERER"
+                assert renderer["backends"] == {"vulkan": "bgfx", "d3d11": "d3d11", "d3d12": "d3d12", "gl": "gl", "bgfx-gl": "bgfx-gl"}
+                assert not renderer["live_edit"] and "debug.txt" in renderer["readback"]
+                assert "display.renderer" not in component["session_preferences"]
                 assert component["share_setting"] == "launcher.share_ark_settings"
                 shared = set(component["session_preferences"])
                 assert {"display.max_fps", "audio.volume", "input.gyro_aim", "input.gyro_deadzone"} <= shared
@@ -558,6 +565,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
         assert settings["launcher.halo2_all_levels"]["default_text"] == "true"
         assert settings["launcher.halo3_center_reticle"]["default_text"] == "false"
         assert settings["launcher.odst_flat_visor"]["default_text"] == "false"
+        renderer = settings["launcher.ark_renderer"]
+        assert renderer["default_text"] == "ark_default"
+        assert renderer["choices"] == ["ark_default", "vulkan", "d3d11", "d3d12", "gl", "bgfx-gl"]
         for key in ("launcher.halo2_materials", "launcher.halo2_shadows"):
             assert settings[key]["default_text"] == "ark_default"
             assert settings[key]["choices"] == ["ark_default", "full", "cheap"] + (["off"] if key.endswith("_shadows") else [])

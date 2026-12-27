@@ -829,6 +829,22 @@ not apply to disc import, other games, CE campaign or dedicated servers.
 Confirm the selected level in the component log. A visible menu entry
 does not establish completion, checkpoint recovery or online play.
 
+On Win64 use each entry's `compatibility_components[].renderer` with
+its listed mode, file families and pinned companion revision. The setting
+`[launcher] ark_renderer` is a quoted TOML string. Use `ark_default` to
+leave the title's choice alone. The keys of `renderer.backends` are the
+remaining choices, `vulkan`, `d3d11`, `d3d12`, `gl` and `bgfx-gl`.
+Values are the child process tokens. Reject other choices before launch.
+The next Play or Join passes this local preference independently of
+settings sharing, including direct campaign and ODST Firefight. Explicit
+`HALO_RENDERER` wins. Forerunner translates the Windows Vulkan alias
+in the child environment only. Disc setup skips the handoff.
+No map edit, build, live update, save migration or network rule change.
+Read the stored choice using the configuration interface. For the active
+backend inspect the child log described in `renderer.readback`. A preferred
+backend can fall back, and Halo 3's depth-dependent frame pass can disable
+MSAA. The launcher and Spark must not infer active AA from the preference.
+
 For Windows desktop the Select Game row Use Forerunner Settings in Ark
 controls share_setting (launcher.share_ark_settings, boolean, default off).
 When enabled, explicitly chosen session_preferences are sent through the

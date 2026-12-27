@@ -262,16 +262,31 @@ static void prep_vertex_program_made(struct vertex_shader_object *object)
 	prep.objects[prep.object_count++] = object;
 }
 
-static struct vertex_shader_object *prep_vertex_program(unsigned long long code_hash)
+/* Adapted from Milenko, ChupathingyCE PR #2173 (GPL-3.0-or-later).
+ * https://github.com/ChupathingyCE/chupathingyce/commit/d5966d5f76f0df7c6c34f7dbe9cf1281c2643070
+ * The streamed GL shader unpacks the declaration's normals. Immediate
+ * vertices are floats and bgfx unpacks its attributes during staging. */
+static BOOL prep_vertex_program_is(const struct vertex_shader_object *object, const struct xgpu_program_key *recorded)
+{
+	if (object->code_hash != recorded->vertex_code)
+		return FALSE;
+#ifdef HALO_BGFX
+	if (bg_active())
+		return TRUE;
+#endif
+	return (recorded->flags & _xgpu_key_immediate_bit) || object->packed_mask == recorded->packed_mask;
+}
+
+static struct vertex_shader_object *prep_vertex_program(const struct xgpu_program_key *recorded)
 {
 	static unsigned long last;
 	unsigned long index;
 
-	if (last < prep.object_count && prep.objects[last]->code_hash == code_hash)
+	if (last < prep.object_count && prep_vertex_program_is(prep.objects[last], recorded))
 		return prep.objects[last];
 	for (index = 0; index < prep.object_count; index++)
 	{
-		if (prep.objects[index]->code_hash == code_hash)
+		if (prep_vertex_program_is(prep.objects[index], recorded))
 		{
 			last = index;
 			return prep.objects[index];
@@ -427,7 +442,7 @@ static void prep_gl_take(struct prep_pending *pending, BOOL linked)
 /* a key's shaders and program started; FALSE if it has none to make */
 static BOOL prep_start(const struct xgpu_program_key *recorded)
 {
-	struct vertex_shader_object *object = prep_vertex_program(recorded->vertex_code);
+	struct vertex_shader_object *object = prep_vertex_program(recorded);
 	struct nv2a_pixel_shader_key key = recorded->pixel;
 	BOOL immediate = (recorded->flags & _xgpu_key_immediate_bit) != 0;
 	BOOL lit = (recorded->flags & _xgpu_key_lit_bit) != 0;
@@ -443,6 +458,13 @@ static BOOL prep_start(const struct xgpu_program_key *recorded)
 	key.count_samples = 0;
 #endif
 	memset(&pending, 0, sizeof(pending));
+	/* The saved key may come from a different effects preset. Use the
+	 * ordinary model variant if no enabled light can request this one. */
+	if (plasma && (!object->plasma_model || object->plasma_lighting_failed || !plasma_model_lighting_on()))
+	{
+		plasma = FALSE;
+		key.plasma_model = 0;
+	}
 #ifdef HALO_BGFX
 	if (bg_active())
 	{
@@ -451,7 +473,7 @@ static BOOL prep_start(const struct xgpu_program_key *recorded)
 
 		/* Prepare the same inherited model/effect variants that bg_draw uses. */
 		key.additive_zsprite = 0; /* the desktop GL draw's blend and write masks */
-		plasma = plasma && object->plasma_model && !object->plasma_lighting_failed && bg_model_effects_supported();
+		plasma = plasma && bg_model_effects_supported();
 		key.per_pixel_lighting = lit && object->lighting.lights && !object->lighting_failed && per_pixel_lighting() ?
 			(unsigned char)object->lighting.lights : 0;
 		key.plasma_model = (unsigned char)(plasma && key.per_pixel_lighting);
@@ -474,13 +496,6 @@ static BOOL prep_start(const struct xgpu_program_key *recorded)
 		return TRUE;
 	}
 #endif
-	/* (as prepare_draw draws it here: the Light effects' form only of a
-	program they light, per-pixel lighting only where it is on) */
-	if (plasma && (!object->plasma_model || object->plasma_lighting_failed))
-	{
-		plasma = FALSE;
-		key.plasma_model = 0;
-	}
 	if (lit && (!object->lighting.lights || object->lighting_failed || !per_pixel_lighting()))
 	{
 		lit = FALSE;
@@ -589,14 +604,15 @@ static void prep_pipelines_finish(void)
 static int prep_pipeline(const struct xgpu_pipeline_key *pipeline)
 {
 	const struct xgpu_program_key *program = &pipeline->program;
-	struct vertex_shader_object *object = prep_vertex_program(program->vertex_code);
+	struct vertex_shader_object *object = prep_vertex_program(program);
 	struct nv2a_pixel_shader_key key = program->pixel;
 	struct bg_shader *vertex, *fragment;
 	BOOL lit = (program->flags & _xgpu_key_lit_bit) != 0;
 	BOOL plasma = (program->flags & _xgpu_key_plasma_bit) != 0;
 
 	if (!object || !object->instructions ||
-		(plasma && (!object->plasma_model || object->plasma_lighting_failed || !bg_model_effects_supported())))
+		(plasma && (!object->plasma_model || object->plasma_lighting_failed ||
+			!plasma_model_lighting_on() || !bg_model_effects_supported())))
 		return -1;
 	if (key.alpha_test_samples)
 		key.alpha_test_samples = prep_screen_samples();

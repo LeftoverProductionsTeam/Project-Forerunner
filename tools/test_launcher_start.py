@@ -717,6 +717,76 @@ int main(void) {
     subprocess.run([program], check=True, timeout=5)
 
 
+def test_ark_renderer_launch_overrides(tmp_path):
+    rows = body("static void build_rows(void)")
+    assert 'row_add(_action_setting_key, "ARK RENDERER")' in rows
+    assert 'ark_renderer_setting()->label' in rows
+    launch = body("static void play_ark(int index, int action)")
+    assert launch.index('!ark_renderer_environment(env, pick)') < launch.index('config_boolean("launcher.share_ark_settings")')
+    cc = shutil.which("clang") or shutil.which("cc")
+    if not cc:
+        pytest.skip("no C compiler")
+    source = tmp_path / "renderer.c"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include "ark_component.h"
+typedef struct { const char *value; int writes, fail; } SDL_Environment;
+static const char *choice;
+static const char *config_string(const char *key)
+{
+    assert(!strcmp(key, "launcher.ark_renderer"));
+    return choice;
+}
+static const char *SDL_GetEnvironmentVariable(SDL_Environment *env, const char *key)
+{
+    assert(!strcmp(key, "HALO_RENDERER"));
+    return env->value;
+}
+static int SDL_SetEnvironmentVariable(SDL_Environment *env, const char *key, const char *value, bool overwrite)
+{
+    assert(!strcmp(key, "HALO_RENDERER") && overwrite && value);
+    env->writes++;
+    if (env->fail) return 0;
+    env->value = value;
+    return 1;
+}
+""" + body("static const struct ark_renderer *ark_renderer_setting(void)") + body(
+        "static int ark_renderer_environment(") + r"""
+int main(void)
+{
+    const char *options[] = { "ark_default", "vulkan", "d3d11", "d3d12", "gl", "bgfx-gl", "unknown", NULL };
+    for (int i = 0; i < 8; ++i)
+    {
+        choice = options[i];
+        const char *expected = i == 1 ? "bgfx" : i >= 2 && i <= 5 ? choice : NULL;
+        for (int pick = 0; pick <= 2; ++pick)
+        {
+            SDL_Environment env = {0};
+            assert(ark_renderer_environment(&env, pick));
+            assert(env.writes == !!expected);
+            assert(expected ? !strcmp(env.value, expected) : !env.value);
+            SDL_Environment inherited = { "vulkan" };
+            assert(ark_renderer_environment(&inherited, pick));
+            assert(!strcmp(inherited.value, "bgfx") && inherited.writes == 1);
+            assert(ark_renderer_environment(&inherited, pick) && inherited.writes == 1);
+            SDL_Environment pinned = { "d3d11" };
+            assert(ark_renderer_environment(&pinned, pick));
+            assert(!strcmp(pinned.value, "d3d11") && !pinned.writes);
+            SDL_Environment error = { NULL, 0, 1 };
+            assert(!!ark_renderer_environment(&error, pick) == !expected);
+        }
+        SDL_Environment setup = { "vulkan" };
+        assert(ark_renderer_environment(&setup, 3) && !setup.writes);
+    }
+    return 0;
+}
+""")
+    program = tmp_path / "renderer.exe"
+    subprocess.run([cc, "-std=c99", "-I", str(ROOT / "port/linux/src"), "-o", str(program), str(source)], check=True)
+    subprocess.run([str(program)], check=True)
+
+
 def test_ark_halo2_levels_and_graphics(tmp_path):
     config = (ROOT / "port/linux/src/port_config.c").read_text()
     assert '"launcher.halo2_all_levels", _config_boolean, "true", "HALO_H2_ALL_LEVELS"' in config

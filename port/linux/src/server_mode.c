@@ -411,6 +411,20 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "launcher.halo2_materials", "HALO_H2_MATERIALS");
 			server_json_object_end(&json);
 		}
+		server_json_object_begin(&json, "renderer");
+		server_json_string(&json, "setting", "launcher.ark_renderer");
+		server_json_string(&json, "default", ark_renderers[0].choice);
+		server_json_string(&json, "environment", "HALO_RENDERER");
+		server_json_object_begin(&json, "backends");
+		for (int i = 1; i < ARK_RENDERER_COUNT; ++i)
+			server_json_string(&json, ark_renderers[i].choice, ark_renderers[i].backend);
+		server_json_object_end(&json);
+		server_json_boolean(&json, "live_edit", 0);
+		server_json_string(&json, "scope", "Local graphics only. Does not affect CE, multiplayer rules or disc setup.");
+		server_json_string(&json, "validation", "Use the default or one backend key. A process override wins. Forerunner translates vulkan to bgfx.");
+		server_json_string(&json, "reload", "Next Ark game launch or join. No content rebuild.");
+		server_json_string(&json, "readback", "Ark may fall back. Check renderer= and bgfx: in the child debug.txt.");
+		server_json_object_end(&json);
 		server_json_string(&json, "share_setting", "launcher.share_ark_settings");
 		server_json_array_begin(&json, "session_preferences");
 		for (size_t i = 0; i < sizeof(ark_preferences) / sizeof(ark_preferences[0]); ++i)

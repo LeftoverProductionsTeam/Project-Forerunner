@@ -123,6 +123,7 @@ def build_selection(work, old_eager_mask=False):
     if not compiler:
         pytest.skip("a C compiler is required")
     device_source = (SRC / "d3d8_gl.c").read_text()
+    prep_source = (SRC / "d3d8_shader_prep.inl").read_text()
     header = (SRC / "xgpu.h").read_text()
     selection = function(device_source, "vertex_shader_get")
     if old_eager_mask:
@@ -130,18 +131,28 @@ def build_selection(work, old_eager_mask=False):
         assert selection.count(guarded) == 1
         selection = selection.replace(guarded, "device.vertex_shader->packed_mask", 1)
     code = r'''
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 typedef int BOOL;
 typedef unsigned int DWORD;
 typedef unsigned int GLuint;
 #define FALSE 0
+#define TRUE 1
+#define HALO_SHADER_PREP 1
+#define HALO_BGFX 1
+#define XGPU_SHADER_KEYS_TEST 1
+#define D3DRS_PS_MAX 57
+#include "xgpu_shader_keys.h"
 '''
     code += "#define XGPU_VERTEX_ATTRIBUTE_COUNT %d\n" % constant(header, "XGPU_VERTEX_ATTRIBUTE_COUNT")
     for source, name in ((device_source, "vertex_element"), (header, "nv2a_vertex_lighting"),
                          (device_source, "vertex_shader_object")):
         code += structure(source, name) + "\n"
     code += r'''
+static struct {struct vertex_shader_object *objects[2]; unsigned long object_count;} prep;
+static BOOL using_bgfx;
+static BOOL bg_active(void) { return using_bgfx; }
 static struct {struct vertex_shader_object *vertex_shader;} device;
 static struct vertex_shader_object *seen_program;
 static BOOL seen_immediate, seen_lit, seen_plasma, seen_prepare;
@@ -158,6 +169,8 @@ static GLuint vertex_shader_make(struct vertex_shader_object *program, BOOL imme
     return 93;
 }
 '''
+    code += function(prep_source, "prep_vertex_program_is") + "\n"
+    code += function(prep_source, "prep_vertex_program") + "\n"
     code += selection + r'''
 int main(int argc, char **argv)
 {
@@ -169,6 +182,30 @@ int main(int argc, char **argv)
     /* A loaded program can use a different vertex declaration. */
     program.packed_mask = 0x21;
     declaration.packed_mask = 0x9249;
+    if (!strcmp(argv[1], "prep"))
+    {
+        struct xgpu_program_key key = {0};
+        program.code_hash = declaration.code_hash = key.vertex_code = 0x1234567812345678ULL;
+        prep.objects[0] = &program;
+        prep.objects[1] = &declaration;
+        prep.object_count = 2;
+        /* Same bytecode, different packed input. Check both the scan and last-hit cache. */
+        key.packed_mask = declaration.packed_mask;
+        key.flags = _xgpu_key_lit_bit;
+        assert(prep_vertex_program(&key) == &declaration);
+        key.packed_mask = program.packed_mask;
+        assert(prep_vertex_program(&key) == &program);
+        key.packed_mask = 0;
+        assert(!prep_vertex_program(&key));
+        key.flags = _xgpu_key_immediate_bit;
+        assert(prep_vertex_program(&key) == &program);
+        key.flags = 0;
+        using_bgfx = TRUE;
+        assert(prep_vertex_program(&key) == &program);
+        key.vertex_code ^= 1ULL << 32;
+        assert(!prep_vertex_program(&key));
+        return 0;
+    }
     device.vertex_shader = !strcmp(argv[1], "fixed") ? NULL : &declaration;
     shader = vertex_shader_get(&program, immediate, 1, 1);
     if (shader != 93 || seen_program != &program || seen_immediate != immediate ||
@@ -186,7 +223,7 @@ int main(int argc, char **argv)
     source.write_text(code)
     executable = work / ("selection.exe" if os.name == "nt" else "selection")
     flags = ["--target=i686-pc-windows-msvc", "-fuse-ld=lld", "-D_CRT_SECURE_NO_WARNINGS"] if os.name == "nt" else []
-    result = subprocess.run([compiler, *flags, "-std=gnu89", "-Wall", "-Wextra", "-Werror",
+    result = subprocess.run([compiler, *flags, "-I", str(SRC), "-std=gnu89", "-Wall", "-Wextra", "-Werror",
                              str(source), "-o", str(executable)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return executable
@@ -198,7 +235,7 @@ def selection_tools(tmp_path_factory):
     return {"fixed": build_selection(work / "fixed"), "old": build_selection(work / "old", old_eager_mask=True)}
 
 
-@pytest.mark.parametrize("kind", ["fixed", "immediate", "streamed"])
+@pytest.mark.parametrize("kind", ["fixed", "immediate", "streamed", "prep"])
 def test_shader_selection_respects_draw_declaration(selection_tools, kind):
     result = subprocess.run([str(selection_tools["fixed"]), kind], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr

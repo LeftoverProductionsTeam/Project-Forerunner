@@ -104,8 +104,10 @@ static void bgfx_set_uniform(bgfx_uniform_handle_t uniform,const void *data,uint
 {
  CHECK(count==1&&uniform.idx>=1&&uniform.idx<=4,"wrong lighting uniform");memcpy(uniforms[uniform.idx-1],data,16);
 }
-static int bg_active(void){return 1;}
-static struct vertex_shader_object *prep_vertex_program(unsigned long long hash){(void)hash;return preparing;}
+static int test_gl,gl_lookups,lights_on=1;
+static int bg_active(void){return !test_gl;}
+static int plasma_model_lighting_on(void){return lights_on;}
+static struct vertex_shader_object *prep_vertex_program(const struct xgpu_program_key *key){(void)key;return preparing;}
 static unsigned char prep_screen_samples(void){return 0;}
 #define PREP_LOADING_BUDGET .025
 #define PREP_WAIT_SECONDS 5.0
@@ -115,13 +117,14 @@ static int prep_pipeline(int *key){return blocked && *key==1 ? 0 : 1;}
 static void prep_pending_add(const struct prep_pending *p){CHECK(prep.pending_count<2,"fixture queue full");prep.pending[prep.pending_count++]=*p;}
 static void prep_pending_remove(unsigned long i){prep.pending[i]=prep.pending[--prep.pending_count];}
 static bgfx_program_handle_t bg_program_get(struct bg_shader *vertex,struct bg_shader *pixel){prepared=*vertex;return bg_program_entry(vertex,pixel)->program;}
-/* The actual preparation functions compile in full. Their OpenGL branch is
- * excluded at run time by the active backend, and must never execute here. */
+/* Test GL variant selection with a pair that is already linked. */
 static int xgpu_parallel_compile;
 static GLuint vertex_shader_make(struct vertex_shader_object *o,BOOL immediate,BOOL lit,BOOL plasma,unsigned long packed,BOOL wait)
-{(void)o;(void)immediate;(void)lit;(void)plasma;(void)packed;(void)wait;abort();}
-static GLuint fragment_shader_make(const struct nv2a_pixel_shader_key *key,BOOL wait){(void)key;(void)wait;abort();}
-static void *program_find(GLuint vertex,GLuint pixel){(void)vertex;(void)pixel;abort();}
+{(void)o;(void)immediate;(void)packed;CHECK(test_gl&&wait&&lit&&plasma==lights_on,"GL vertex variant");return 1;}
+static GLuint fragment_shader_make(const struct nv2a_pixel_shader_key *key,BOOL wait)
+{CHECK(test_gl&&wait&&key->per_pixel_lighting==2&&key->plasma_model==lights_on,"GL pixel variant");return 2;}
+static void *program_find(GLuint vertex,GLuint pixel)
+{CHECK(test_gl&&vertex==1&&pixel==2,"GL pair");gl_lookups++;return &prepared;}
 static GLuint glCreateProgram(void){abort();}
 static void glAttachShader(GLuint program,GLuint shader){(void)program;(void)shader;abort();}
 static void glLinkProgram(GLuint program){(void)program;abort();}
@@ -240,10 +243,20 @@ int main(int argc,char **argv)
   CHECK(real_prep_pipeline(&recipe)==1,"vertex-only lighting pipeline skipped");
   recipe.program.flags|=_xgpu_key_lit_bit;
   CHECK(real_prep_pipeline(&recipe)==1,"per-pixel lighting pipeline skipped");
+  lights_on=0;
+  record.flags=_xgpu_key_lit_bit|_xgpu_key_plasma_bit;
+  record.pixel.per_pixel_lighting=2;record.pixel.plasma_model=1;
+  CHECK(real_prep_pipeline(&recipe)==-1,"disabled volume pipeline submitted");
+  CHECK(prep_start(&record)&&prep.made==3&&!prepared.plasma&&prepared.lit,"disabled light changed ordinary shading");
+  test_gl=1;
+  CHECK(!prep_start(&record)&&gl_lookups==1,"disabled GL variant lookup missed");
+  lights_on=1;
+  CHECK(!prep_start(&record)&&gl_lookups==2,"enabled GL variant lookup missed");
+  test_gl=0;
+  CHECK(real_prep_pipeline(&recipe)==1,"re-enabled pipeline was skipped");
   caps.formats[0]=0;
   CHECK(real_prep_pipeline(&recipe)==-1,"unsupported volume pipeline submitted");
-  record.flags=_xgpu_key_lit_bit|_xgpu_key_plasma_bit;
-  CHECK(prep_start(&record)&&prep.made==3&&!prepared.plasma&&prepared.lit,"unsupported effects prepared anyway");return 0;
+  CHECK(prep_start(&record)&&prep.made==4&&!prepared.plasma&&prepared.lit,"unsupported effects prepared anyway");return 0;
  }
  if(!strcmp(case_name,"missing-fields")){fail_upload=1;bg_model_effects_bind(3);CHECK(!uniforms[1][0]&&!uniforms[1][1]&&bound[0]==50&&bound[1]==50,"upload failure used stale/black field");missing=1;bg_model_effects_bind(3);CHECK(texture_calls==2,"missing field was uploaded");return 0;}
  if(!strcmp(case_name,"invalid-volume")){flat=1;bg_model_effects_bind(3);CHECK(!uniforms[1][0]&&bound[0]==50,"2D field admitted");flat=0;cube=1;bg_model_effects_bind(3);CHECK(!uniforms[1][1]&&bound[1]==50,"cube field admitted");return 0;}

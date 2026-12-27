@@ -409,6 +409,8 @@ static struct
 	bgfx_texture_handle_t loading_picture;
 	long loading_width, loading_height;
 	struct bg_shader *shaders[BG_SHADER_BUCKETS];
+	/* Render thread only, while resolving the stages of an actual draw. */
+	BOOL selecting_draw;
 	struct bg_fragment *fragments[BG_SHADER_BUCKETS];
 	struct bg_program *programs[BG_SHADER_BUCKETS];
 	struct bg_texture *textures[BG_TEXTURE_BUCKETS];
@@ -1360,7 +1362,9 @@ Vulkan container's layout, the entries' format) */
 
 struct bg_shader_job
 {
-	struct bg_shader_job *next;
+	/* Queue links and priority are only accessed under bg_jobs.lock. */
+	struct bg_shader_job *next, *previous;
+	BOOL queued, hurried;
 	struct bg_shader *shader;
 	char *source;
 	char what[32];
@@ -1388,7 +1392,7 @@ static struct
 {
 	pthread_mutex_t lock;
 	pthread_cond_t wake, finished;
-	struct bg_shader_job *first, *last;
+	struct bg_shader_job *first, *last, *hurried_last;
 	struct bg_pipeline_save *saves, *last_save;
 	size_t save_bytes;
 	BOOL saving, save_enabled;
@@ -1541,6 +1545,64 @@ static char *bg_compile(const char *source, BOOL fragment, const char *what, cha
 	return code;
 }
 
+#ifdef HALO_SHADER_PREP
+/* (port/linux/game/render_enumerate.c: a map's first frame is being drawn
+through every shader, unseen) */
+int render_enumerate_active(void);
+#endif
+
+/* Draw priority adapted from Milenko, ChupathingyCE #2173, GPL-3.0-or-later
+ * https://github.com/ChupathingyCE/chupathingyce/commit/d5966d5f76f0df7c6c34f7dbe9cf1281c2643070
+ * Forerunner moves pending stages at the existing readiness check. Keep
+ * both groups FIFO without scanning a map's prep list under the mutex. */
+static void bg_shader_link_locked(struct bg_shader_job *job, struct bg_shader_job *after)
+{
+	job->previous = after;
+	job->next = after ? after->next : bg_jobs.first;
+	if (job->next)
+		job->next->previous = job;
+	else
+		bg_jobs.last = job;
+	if (after)
+		after->next = job;
+	else
+		bg_jobs.first = job;
+	job->queued = TRUE;
+}
+
+static void bg_shader_unlink_locked(struct bg_shader_job *job)
+{
+	if (job->previous)
+		job->previous->next = job->next;
+	else
+		bg_jobs.first = job->next;
+	if (job->next)
+		job->next->previous = job->previous;
+	else
+		bg_jobs.last = job->previous;
+	if (bg_jobs.hurried_last == job)
+		bg_jobs.hurried_last = job->previous;
+	job->next = job->previous = NULL;
+	job->queued = FALSE;
+}
+
+static void bg_shader_hurry_locked(struct bg_shader_job *job)
+{
+	if (!bg.selecting_draw || bg.test_active || !job->queued || job->hurried)
+		return;
+#ifdef HALO_SHADER_PREP
+	if (render_enumerate_active())
+		return;
+#endif
+	if (job->previous != bg_jobs.hurried_last)
+	{
+		bg_shader_unlink_locked(job);
+		bg_shader_link_locked(job, bg_jobs.hurried_last);
+	}
+	job->hurried = TRUE;
+	bg_jobs.hurried_last = job;
+}
+
 static void *bg_compiler_thread(void *unused)
 {
 	(void)unused;
@@ -1571,9 +1633,7 @@ static void *bg_compiler_thread(void *unused)
 			continue;
 		}
 		job = bg_jobs.first;
-		bg_jobs.first = job->next;
-		if (!bg_jobs.first)
-			bg_jobs.last = NULL;
+		bg_shader_unlink_locked(job);
 		pthread_mutex_unlock(&bg_jobs.lock);
 
 		msl = bg_compile(job->source, job->shader->fragment, job->what, &error, &size);
@@ -1770,6 +1830,7 @@ static BOOL bg_shader_ready(struct bg_shader *shader)
 	pthread_mutex_lock(&bg_jobs.lock);
 	if (!shader->done)
 	{
+		bg_shader_hurry_locked(shader->job);
 		pthread_mutex_unlock(&bg_jobs.lock);
 		return FALSE;
 	}
@@ -1876,11 +1937,7 @@ static struct bg_shader *bg_shader_get(const char *glsl, BOOL fragment, int flag
 		snprintf(job->what, sizeof(job->what), "%s", what);
 		shader->job = job;
 		pthread_mutex_lock(&bg_jobs.lock);
-		if (bg_jobs.last)
-			bg_jobs.last->next = job;
-		else
-			bg_jobs.first = job;
-		bg_jobs.last = job;
+		bg_shader_link_locked(job, bg_jobs.last);
 		pthread_cond_signal(&bg_jobs.wake);
 		pthread_mutex_unlock(&bg_jobs.lock);
 	}
@@ -4673,10 +4730,6 @@ static void bg_pipeline_note(struct bg_program *entry, struct vertex_shader_obje
 		state, both, target);
 }
 
-/* (port/linux/game/render_enumerate.c: a map's first frame is being drawn
-through every shader, unseen) */
-int render_enumerate_active(void);
-
 /* ChupathingyCE ded6318b1c and 7137818148: use the hidden draw budget for
  * distinct pipelines. All these draws bind one stream with bg.layout.
  * A framebuffer handle conservatively identifies the render pass. */
@@ -4908,9 +4961,11 @@ static void bg_draw(D3DPRIMITIVETYPE type, BOOL immediate, unsigned long first, 
 		struct bg_program *entry;
 		plasma_mask = program->plasma_model && !program->plasma_lighting_failed && bg_model_effects_supported() ?
 			plasma_model_lighting_mask() : 0;
+		bg.selecting_draw = TRUE;
 		entry = bg_model_program(program, immediate, &plasma_mask, &key,
 			has_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] ? _bg_shader_depth_bias : 0,
 			&vertex_shader, &fragment_shader);
+		bg.selecting_draw = FALSE;
 
 		handle = entry ? entry->program : (bgfx_program_handle_t)BGFX_INVALID_HANDLE;
 #ifdef HALO_SHADER_PREP

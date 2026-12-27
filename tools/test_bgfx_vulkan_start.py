@@ -148,6 +148,112 @@ def test_pipeline_cache_retains_driver_bytes_and_serializes_publication():
 	assert "atexit(bg_pipeline_drain)" in source
 
 
+def test_pending_draw_shaders_precede_background_in_request_order(tmp_path):
+	"""Drive the real queue and readiness check at worker handoff boundaries."""
+	from harness import function, structure
+	from test_hud_button_style import run_c
+
+	source = read(SOURCE)
+	draw = function(source, "bg_draw")
+	assert draw.index("bg.selecting_draw = TRUE;") < draw.index("bg_model_program(") < draw.index("bg.selecting_draw = FALSE;")
+	assert "bg_shader_link_locked(job, bg_jobs.last);" in function(source, "bg_shader_get")
+	worker = function(source, "bg_compiler_thread")
+	take = worker.index("job = bg_jobs.first;")
+	assert take < worker.index("bg_shader_unlink_locked(job);") < worker.index("pthread_mutex_unlock(", take)
+	helpers = "\n".join(function(source, name) for name in (
+		"bg_shader_link_locked", "bg_shader_unlink_locked", "bg_shader_hurry_locked", "bg_shader_ready"))
+	run_c(tmp_path, r'''
+#include <assert.h>
+#include <stdlib.h>
+#define TRUE 1
+#define FALSE 0
+#define HALO_SHADER_PREP 1
+typedef int BOOL;
+typedef unsigned long long Uint64;
+typedef int bgfx_shader_handle_t;
+#define BGFX_HANDLE_IS_VALID(h) ((h) != 0)
+''' + structure(source, "bg_shader") + "\n" + structure(source, "bg_shader_job") + r'''
+static struct { int lock; struct bg_shader_job *first, *last, *hurried_last; } bg_jobs;
+static struct { int selecting_draw, test_active; struct {int translated;} account; } bg;
+static int hidden;
+static int render_enumerate_active(void) { return hidden; }
+static void pthread_mutex_lock(int *lock) { assert(!*lock); *lock = 1; }
+static void pthread_mutex_unlock(int *lock) { assert(*lock); *lock = 0; }
+#define bg_shader_finish(...) abort()
+#define bg_shader_failed(...) abort()
+#define config_boolean(key) 0
+#define platform_log(...) abort()
+''' + helpers + r'''
+static struct bg_shader shaders[6];
+static struct bg_shader_job jobs[6];
+static void enqueue(int i)
+{
+    shaders[i].job = &jobs[i];
+    jobs[i].shader = &shaders[i];
+    bg_shader_link_locked(&jobs[i], bg_jobs.last);
+}
+static void check(const char *order, int priority)
+{
+    struct bg_shader_job *p = bg_jobs.first, *prev = NULL, *last_priority = NULL;
+    int i;
+    assert(!bg_jobs.lock);
+    for (i = 0; order[i]; ++i) {
+        assert(p == &jobs[order[i]-'A'] && p->queued && p->previous == prev);
+        assert(p->hurried == (i < priority));
+        if (i < priority) last_priority = p;
+        prev = p;
+        p = p->next;
+    }
+    assert(!p && bg_jobs.last == prev && bg_jobs.hurried_last == last_priority);
+}
+static void take(void)
+{
+    struct bg_shader_job *job = bg_jobs.first;
+    bg_shader_unlink_locked(job);
+    assert(!job->next && !job->previous && !job->queued);
+    /* A second draw while the worker compiles must not enqueue the job again. */
+    assert(!bg_shader_ready(job->shader));
+}
+int main(void)
+{
+    int i;
+    for (i = 0; i < 4; ++i) enqueue(i);
+    assert(!bg_shader_ready(&shaders[3])); /* loading-screen key collection */
+    bg.selecting_draw = 1;
+    hidden = 1;
+    assert(!bg_shader_ready(&shaders[3]));
+    hidden = 0;
+    bg.test_active = 1;
+    assert(!bg_shader_ready(&shaders[3]));
+    bg.test_active = 0;
+    check("ABCD", 0);
+    assert(!bg_shader_ready(&shaders[3])); /* tail to head */
+    check("DABC", 1);
+    assert(!bg_shader_ready(&shaders[1])); /* interior after first draw */
+    assert(!bg_shader_ready(&shaders[3])); /* repeat */
+    check("DBAC", 2);
+    enqueue(4);
+    assert(!bg_shader_ready(&shaders[0])); /* already at boundary */
+    check("DBACE", 3);
+    take(); take();
+    check("ACE", 1);
+    take();
+    check("CE", 0);
+    take(); /* already running, never promoted */
+    check("E", 0);
+    assert(!bg_shader_ready(&shaders[4]));
+    check("E", 1);
+    take();
+    check("", 0);
+    enqueue(5);
+    check("F", 0);
+    take();
+    check("", 0);
+    return 0;
+}
+''')
+
+
 def test_disk_cache_trim_protects_shader_warmup(tmp_path):
 	"""Exercise production eviction against an unsorted directory, without touching a real cache."""
 	from test_hud_button_style import run_c

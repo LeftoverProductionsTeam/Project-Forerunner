@@ -9,10 +9,13 @@ def test_unit_light_color_reach_and_occlusion(tmp_path):
     game = Path(__file__).resolve().parents[1] / 'port/linux/game'
     source = (game / 'plasma_lighting.c').read_text()
     profiles = (game / 'authored_emitter_lighting.c').read_text()
+    ambient = (game / 'ambient_emitter_lighting.c').read_text()
+    covenant = (game / 'covenant_emitter_lighting.c').read_text()
     state = source[source.index('enum { PLASMA_LIGHTING_MAXIMUM'):source.index('void plasma_model_lighting_reset(void)')]
     code = '\n'.join(function(source, name) for name in (
         'plasma_lighting_glow_selected', 'plasma_lighting_selected',
-        'plasma_model_lighting_reset', 'plasma_model_lighting_slot', 'plasma_model_lighting_mask',
+        'plasma_model_lighting_reset', 'plasma_model_lighting_slot', 'plasma_model_lighting_on',
+        'plasma_model_lighting_mask',
         'plasma_lighting_reset', 'plasma_lighting_window_begin', 'plasma_lighting_radius',
         'plasma_lighting_submitted', 'unit_light_submit', 'plasma_lighting_unit_light',
     ))
@@ -38,8 +41,10 @@ static long rasterizer_light_submit(struct rasterizer_light_submit_parameters *l
     rasterizer_lights.lights[rasterizer_lights.light_count] = *light;
     return rasterizer_lights.light_count++;
 }
-static int plasma = 1, prong = 1, occlusion_submits;
+static int plasma = 1, prong = 1, occlusion_submits, ambient_ready, flame_definition;
+static const char *single_effect;
 static int lighting_config_boolean(const char *key) {
+    if (single_effect) return !strcmp(key,single_effect);
     if (!strcmp(key,"display.plasma_lighting")) return plasma;
     if (!strcmp(key,"display.plasma_prong_lighting")) return prong;
     return 0;
@@ -56,7 +61,6 @@ static int lighting_config_boolean(const char *key) {
 #define covenant_lighting_submitted(l,r) ((void)0)
 #define muzzle_lighting_selected(r) 0
 #define covenant_emitter_lighting_selected(r) 0
-#define covenant_emitter_lighting_enabled() 0
 #define covenant_lighting_selected(r) 0
 static long rocket;
 #define rocket_lighting_submitted(l,r) do {if ((l)==33) rocket=(r);} while (0)
@@ -64,7 +68,9 @@ static long rocket;
 struct collision_result {float t;};
 static float hit = 1.0f;
 #define collision_test_vector(flags,pos,vec,ignore,out) ((out)->t=hit, hit<1.0f)
-''' + function(profiles, 'authored_emitter_lighting_category_enabled') + '\n'
+''' + function(ambient, 'ambient_emitter_lighting_enabled') + '\n'
+        + function(covenant, 'covenant_emitter_lighting_enabled') + '\n'
+        + function(profiles, 'authored_emitter_lighting_category_enabled') + '\n'
         + function(profiles, 'authored_emitter_lighting_enabled') + '\n' + state + code + r'''
 int main(void) {
     real_point3d center = {5,2,1};
@@ -136,6 +142,24 @@ int main(void) {
     assert(original == 0 && light.radius == 1.5f && rasterizer_lights.light_count == 1);
     assert(plasma_lighting_unit_light(original,&center) == original);
     plasma_lighting_reset();
+    /* During loading there are no selected slots yet. Independent emitters
+       still need the variant, but occlusion alone cannot light a model. */
+    assert(!plasma_model_lighting_on());
+    {
+        const char *lights[] = {
+            "display.plasma_lighting", "display.muzzle_lighting", "display.weapon_glow",
+            "display.plasma_prong_lighting", "display.vehicle_lighting", "display.world_lighting",
+            "display.ammo_counter_lighting", "display.needler_lighting", "display.covenant_shield_lighting",
+            "display.jackal_shield_lighting", "display.fuel_rod_lighting", NULL
+        };
+        int i;
+        for (i=0; lights[i]; ++i) {
+            single_effect = lights[i];
+            assert(plasma_model_lighting_on() && !plasma_model_lighting_mask());
+        }
+        single_effect = "display.plasma_occlusion";
+        assert(!plasma_model_lighting_on());
+    }
     return 0;
 }
 ''')
