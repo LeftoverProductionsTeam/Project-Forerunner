@@ -1,5 +1,20 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 e53904baed
+
+* CE Video Settings → Frame Rate → Prepare Shaders is on by default.
+  Verified 69 Blood Gulch Vulkan submissions from the built-in list
+  and the separate config opt-out. [Paired measurements](TEST_EVIDENCE.md)
+  cover the integrated Radeon and RTX 4070 Ti. Both shortened the first
+  interval and the worst subsequent frame in the same recorded match.
+  First-launch compilation persists. Kept Sidewinder unchanged.
+* Adapted [Milenko's benchmark changes](CONTRIBUTORS.md#upstream-implementation-credits)
+  for Windows replay isolation and map selection. The installed pair
+  matched the candidate and exposed the [Spark setting](SPARK_INTEGRATION_CONTRACT.md).
+  Reuse the prior Ark gameplay, original forest and MegaWorld evidence.
+  This update verifies package identity and simulation startup for those
+  maps. It does not extend multiplayer or campaign acceptance.
+
 ### Installed Windows x64 352104ffd0
 
 * Play → Select Game → Ark Renderer. A separate Win64 preference and

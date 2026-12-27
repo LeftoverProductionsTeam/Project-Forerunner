@@ -1,5 +1,168 @@
 # Forerunner test evidence
 
+### Blood Gulch Vulkan preparation • Windows x64 e53904baed
+
+**Controlled comparison.** Used installed 352104ffd0 (same shader
+scheduler) for both conditions. Each level had one new 600-tick
+Slayer recording, seed 137, bot 7. Replayed at 640×480 uncapped, no
+VSync, MSAA 2×. Each process had its own empty game cache, except that
+the prepared cases received just the pipeline states from the initial
+Radeon run via the normal per-map list. No driver caches copied or
+cleared. Same shaders and simulation, no graphics preset changes.
+AMD Radeon Graphics (1002:164e) baseline then prepared, RTX 4070 Ti
+(10de:2782) in reverse order. All four runs per map replayed the same input
+and matched 600 tick hashes. No new state combinations on any replay.
+
+* Blood Gulch input SHA-256 `d3d8ca5943cc4645fb08299abafa70b2dde6872d05eb0af0a7196ceb36367056`,
+  tick trace SHA-256 prefix `82d44a4c40d4d01b`.
+* Sidewinder input SHA-256 `fc0634cced79a1d97be9583abec2a769a10ac267bfa601afafb3022139e936fe`,
+  tick trace prefix `9e82247683f9c73a`.
+
+The first two times run from launch request and scenario load to the
+first positive frame for the correct map. The first frame interval can
+overlap loading. Later max covers every subsequent map frame. FPS,
+1% lows and percentiles start at tick 120. All times in ms.
+
+| Map, adapter and case | Launch | Loaded | First interval | Later max | FPS / 1% low | P95 / P99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bloodgulch-AMD-baseline | 8994 | 244 | 275.71 | 46.28 | 449.38 / 151.19 | 3.45 / 4.92 |
+| bloodgulch-AMD-prepare | 8950 | 68 | 101.73 | 11.28 | 456.11 / 152.55 | 3.47 / 5.23 |
+| bloodgulch-RTX-baseline | 8964 | 158 | 192.31 | 47.34 | 444.90 / 144.31 | 3.50 / 4.96 |
+| bloodgulch-RTX-prepare | 8761 | 62 | 94.75 | 13.62 | 452.94 / 144.74 | 3.40 / 4.62 |
+| sidewinder-AMD-baseline | 9132 | 91 | 124.42 | 14.92 | 434.90 / 110.64 | 3.98 / 6.55 |
+| sidewinder-AMD-prepare | 8622 | 61 | 94.69 | 13.23 | 435.34 / 117.00 | 3.90 / 5.96 |
+| sidewinder-RTX-baseline | 8766 | 117 | 152.63 | 18.21 | 624.19 / 146.81 | 2.64 / 3.87 |
+| sidewinder-RTX-prepare | 8925 | 57 | 91.25 | 11.33 | 617.44 / 159.91 | 2.67 / 3.78 |
+
+Blood Gulch submitted 69/69 states on both GPUs alongside its original
+90 programs. Each baseline included one later interval above 33.33 ms,
+neither prepared run did. The Radeon logged four slow pipeline creations
+(88.0, 24.5, 27.5, 21.4 ms) at baseline and none with preparation.
+No broad steady-state speed claim. The AMD P99 rose by 0.31 ms.
+Sidewinder had no later interval above 33.33 ms in this comparison.
+Despite its shorter first interval the RTX launch took 159 ms longer.
+Kept that level unchanged. One observation per condition, no claim of
+a driver-cold test or elimination of all entry stalls.
+
+Individual durations for the two recordings and eight replays were 28.20–29.20 s.
+The sampled group storage peak was 924,773,785 bytes. An individual
+stage measured 956,120,962 bytes at exit, higher than the periodic
+samples. Largest end cache 166,375,755 bytes. Peak job commit
+2,566.7 MiB, minimum free RAM / commit headroom 12,116 / 10,740 MiB.
+Desktop VRAM delta 316 MiB. No estimate of AMD shared VRAM from that
+counter. All disposable profiles and input files removed.
+
+**Checks.** The stock-list round trip caught an out-of-order pixel table
+already in the checkout. Regenerated with the existing writer and
+compared decoded records. All 2,236 program keys and all 358 original
+pipeline states are unchanged across 26 maps. Only Blood Gulch gains
+pipeline states. Stock round trip, native key reader, embedded assets,
+desktop settings, benchmark lifecycle and source author checks passed.
+
+**Built candidate.** `e53904baed8c19e36c13814adc4f74ed82cd9645`,
+`c01c27ac6779739fed63891bfdde0bdf72b70abaed40f3dcfcba48d0a408d933`.
+One guarded four-worker incremental build. The owned process tree ran for
+16.11 s (17.33 s total). Ninja logged five object compilations and one
+2.281 s link. Peak commit 976.8 MiB, minimum available physical memory
+13,165 MiB, commit headroom 12,943 MiB. Compiler scratch sampled up to
+177,698 bytes and Win64 build output up to 509,112,440 bytes.
+
+A separate 600-tick Blood Gulch recording
+`67f5cabc8a82fcecbe91604eceedbde25dbe4e7b1ce017a1ff4b19df511e0caa`
+exercised the actual embedded list and the saved opt-out. Both fresh
+profiles matched the recording (tick trace prefix `8881d8fdd704c4b9`).
+These two configuration checks use different GPUs and are separate
+from the paired timings.
+
+* Radeon default. All 90 programs came from the executable and compiled
+  without failure. The loader submitted 69/69 states. The draw log
+  contained 68 of those 69, no additional states. Launch 10,185 ms,
+  loaded to first frame 70 ms, first interval 104.93 ms, later max
+  18.45 ms. 51 slow driver creation reports over the process lifetime.
+  At 120 ticks and later, 443.19 FPS, 159.75 low, 3.61 / 4.78 ms P95 / P99.
+  This fresh launch still involved significant compilation work.
+* GeForce with `prepare_shaders = false` under `[display]` in private
+  TOML. No preparation submitted. 69 states used, 9,132 ms launch,
+  75 ms from load, first interval 108.98 ms, later max 56.66 ms and
+  three later intervals above 33.33 ms. 442.29 FPS, 116.31 low,
+  3.48 / 5.03 ms P95 / P99 after warmup.
+
+The record and two replays took 28.34 / 30.31 / 29.25 s. Peak process
+commit 2,559.6 MiB. The largest observed stage at exit was 955,630,897
+bytes, including 165,789,051 bytes in cache. The 500 ms samples of the
+workspace reached 788,586,626 bytes and missed that larger end state.
+All three profiles, temporary executable and recording were retired.
+
+**Installed check.** The 71.78 s updater reused the linked binary
+(0.39 s readiness check). MegaWorld `c0837526/3ebc17a6` and the restored
+forest `941c55ae/10ff8461` loaded and advanced simulation with rendering
+in 31.12 and 31.03 s. These are update checks only. Peak process commit
+2,346.5 MiB, minimum RAM and commit headroom 12,290 and 11,072 MiB.
+Updater stage and promotion transaction sampled peaks 1,209,114,838 and
+161,290,651 bytes, measured separately. No separate stage cache was
+observed at the monitored paths. Both installed names matched the
+candidate, advertised `display.prepare_shaders` default true in the
+Spark catalog and retained all four Ark renderer declarations.
+Ark receipts and installed upstream credits verified. Settings hash,
+Previous, saves, installed map packages, runtime libraries and Ark
+snapshots stayed unchanged.
+
+| Logical bytes | Before | After cleanup |
+| --- | ---: | ---: |
+| `Latest` | 3,388,835,327 | 3,388,836,624 |
+| `Previous` | 2,507,067,452 | 2,507,067,452 |
+| `playtest-data` | 1,644,367,318 | 1,644,367,318 |
+| Guarded build total | 7,076,236,941 | 7,076,237,633 |
+| `build/windows64` | 469,460,543 | 469,461,235 |
+| `build/bgfx` | 271,372,479 | 271,372,479 |
+| `build/downloads` | 11,011,364 | 11,011,364 |
+| `build/.ninja-wsl` | 1,382,727 | 1,382,727 |
+
+Win64 retained 1,327 objects (110,295,591 bytes). The build total
+includes subfolders and stays under the 34,359,738,368 byte guard.
+Ninja log / dependency database sizes 602,965 / 1,985,320 bytes.
+One additional Win64 link across the measured-state comparison and
+promotion. No test profile or extra installed release was retained.
+OS driver caches were outside the measured workspace.
+
+### Sidewinder on two PC adapters • installed 352104ffd0
+
+Adapted [Milenko's map selection and Vulkan driver pass-through](CONTRIBUTORS.md#upstream-implementation-credits)
+in the existing CE benchmark. From the repo root, use
+`python tools/bench.py --maps Latest/maps --map sidewinder --renderer vulkan --renderer d3d11 --size 640x480 --ticks 600 --warmup 120 --seed 137`.
+On Windows a fresh `--json` file keeps hashes, timing including the
+entry peak, and the largest observed end-of-run cache and stage per
+renderer. Use a fresh `--work` folder to retain just the input file
+for later `--inputs` comparisons. Temporary profiles end before the next
+recording or replay. Existing paths and recordings are preserved.
+
+Guarded run with hitch timings and GPU stats enabled. The Vulkan
+process used only the installed AMD 64-bit driver via the per-process
+Vulkan variables. The active devices below come from the runtime logs.
+Installed map SHA-256 `210f7a01bac7b4c242483b1a640e0bc32fb0a2b4f97f56e69668720563b34912`,
+recording `c86eed92c877b893a0ed3d3db979bbed61749837fe8d7af2b2053debb3cd108e`.
+Read back the Sidewinder scenario in the headless recording and
+both replays, verified actual rendered map frames and matched all
+600 simulation ticks. These GPUs differ. API speed cannot be isolated
+from that hardware difference. Game caches started empty. Timings are uncapped MSAA 2×
+with no VSync, after 120 ticks except the last timing column.
+
+| Renderer and PCI ID | FPS | 1% low | P95 / P99 / worst ms | Worst including entry ms | End cache bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vulkan, Radeon Graphics 1002:164e | 427.66 | 124.62 | 4.05 / 5.80 / 51.65 | 228.80 | 2,790,393 |
+| D3D11, RTX 4070 Ti 10de:2782 | 884.58 | 239.58 | 2.10 / 3.30 / 9.34 | 98.85 | 489,833 |
+
+The Radeon presented a 51.6 ms frame at 12 seconds, with 48.4 ms
+recording Vulkan commands and 0.1 ms submitting the command buffer.
+The individual driver call remains unidentified. The interval
+including entry started before the level loaded. The loaded-to-first
+frame timestamps were 194 ms for Vulkan and 65 ms for D3D11.
+The three stages took 28.19, 29.31 and 28.91 s (88.03 s group).
+Sampled folder peaks were 792,244,678 / 792,498,691 / 790,826,297
+bytes respectively. Peak job commit 2,624.7 MiB. Minimum RAM and
+commit headroom 12,007 / 10,827 MiB. The desktop GPU monitor's 73 MiB
+delta is not Radeon memory usage. No recordings or stages retained.
+
 ### Windows renderer selection and shader work • 352104ffd0
 
 **User workflow.** The Win64 candidate at
