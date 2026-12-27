@@ -3339,7 +3339,8 @@ static boolean encounter_place_actor(
 						actor_definition_get(placed_variant->actor_reference.index)->type == _actor_monitor)
 						return FALSE;
 				}
-				placed = actor_place(actor_palette_entry->index, encounter_index, squad_index, starting_location, upgrade_major, initial_variant) != NONE;
+				placed = actor_place_squad_member(actor_palette_entry->index, encounter_index, squad_index,
+					starting_location, upgrade_major, initial_variant, extra_number > 0) != NONE;
 			}
 		}
 		else

@@ -283,7 +283,9 @@ static void firefight_update(void) {}
 static void coop_enemies_rider_place(struct coop_riding_vehicle const *vehicle,short number,real_point3d *p,real *facing) {
  *p=get(vehicle->vehicle_index)->object.position;p->x+=number;*facing=0;
 }
-static long actor_place(long variant,long encounter,long squad,struct actor_starting_location *location,boolean major,short initial) {
+static boolean last_extra;
+static long actor_place_squad_member(long variant,long encounter,long squad,struct actor_starting_location *location,boolean major,short initial,boolean extra) {
+ last_extra=extra;
  rider_attempts++;
  CHECK(encounter==0x10003&&squad==1&&!major&&!initial,"queued rider lost native encounter binding");
  CHECK(location->initial_state==3&&location->default_state==4&&location->cluster_index==NONE&&
@@ -472,7 +474,9 @@ static void rider_release(char const *name) {
  }
  if(!strcmp(name,"riders-profile")) {
   long buf[RIDER_PROFILE_WORDS],len,bad;
+  coop_enemies.riders[1].extra=TRUE;
   now=40;coop_enemies_update();now++;
+  CHECK(!last_extra,"authored rider treated as an extra");
   coop_enemies_checkpoint_saved();
   len=coop_enemies_profile_write(buf,sizeof(buf),now);
   CHECK(len==14*sizeof(long)&&buf[6]==RIDER_RELEASE_TICKS-1,"wrong profile rows or delay");
@@ -482,14 +486,14 @@ static void rider_release(char const *name) {
   CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==len&&saved_rider_tick==NONE,"preflight mutated session");
   buf[0]++;CHECK(coop_enemies_profile_read(buf,len+sizeof(long),now,FALSE)==NONE,"consumed vehicle homes");buf[0]--;
   buf[11]=9;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"wrong tag group");buf[11]=6;
-  buf[13]=2;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"bad squad");buf[13]=1;
+  buf[13]=2;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"bad squad");buf[13]=0x8001;
   buf[12]=0x20003;CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==NONE,"stale encounter");buf[12]=0x10003;
   connection=1;CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==NONE,"guest imported host queue");connection=2;
   CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==len,"profile import failed");
   coop_enemies_restore_riders(NONE);coop_enemies_update();
   CHECK(rider_successes==1&&coop_enemies.rider_count==1,"immediate release on Continue");
   now+=RIDER_RELEASE_TICKS-1;coop_enemies_update();
-  CHECK(rider_successes==2&&rider_variants[1]==6&&rider_offsets[1]==1,"wrong resumed passenger");
+  CHECK(rider_successes==2&&rider_variants[1]==6&&rider_offsets[1]==1&&last_extra,"wrong resumed passenger or extra status");
   coop_enemies_restore_riders(NONE);CHECK(!coop_enemies.rider_count,"profile consumed twice");return;
  }
  if(!strcmp(name,"riders-checkpoint")) {

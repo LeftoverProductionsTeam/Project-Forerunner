@@ -2737,6 +2737,7 @@ boolean unit_new(
 		unit->unit.current_zoom_level = NONE;
 		unit->unit.desired_zoom_level = NONE;
 		unit->unit.player_index = NONE;
+		unit->unit.campaign_extra_marker = 0;
 		unit->unit.actor_index = NONE;
 		unit->unit.swarm_actor_index = NONE;
 		unit->unit.swarm_next_unit_index = NONE;
@@ -5142,6 +5143,10 @@ struct scenario_unit_datum
 	real body_vitality;
 	unsigned long flags;
 };
+typedef char unit_extra_marker_layout_check[
+	offsetof(struct _unit_datum, campaign_extra_marker) == 0x9E &&
+	offsetof(struct _unit_datum, grenade_object_index) == 0xA0 ? 1 : -1];
+
 typedef char scenario_unit_datum_size_check[
 	sizeof(struct scenario_unit_datum) == 0x08 ? 1 : -1];
 

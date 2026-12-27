@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
+rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra
+encodings in a model. Run test_coop_monitor.py alongside the passenger
+suite. Check an authored command-list wait in a scaled campaign with
+an extra still moving, then confirm a combat clear still requires its death.
+Native execution and gameplay remain pending.
+
 Host campaign passenger recovery. Production fixture extraction and clock
 ordering checked. Queue test_coop_vehicles.py and test_coop_nav_points.py
 with the next guarded suite. In the next two-peer campaign session, save

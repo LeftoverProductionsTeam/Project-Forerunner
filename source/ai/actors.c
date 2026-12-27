@@ -2730,6 +2730,19 @@ long actor_place(
 	boolean upgrade_major,
 	short initial_variant)
 {
+	return actor_place_squad_member(actor_variant_definition_index, encounter_index, squad_index,
+		starting_location, upgrade_major, initial_variant, FALSE);
+}
+
+long actor_place_squad_member(
+	long actor_variant_definition_index,
+	long encounter_index,
+	long squad_index,
+	struct actor_starting_location *starting_location,
+	boolean upgrade_major,
+	short initial_variant,
+	boolean extra)
+{
 	struct actor_variant_definition *actor_variant_definition;
 	struct actor_definition *actor_definition;
 	struct object_placement_data placement_data;
@@ -2928,6 +2941,8 @@ long actor_place(
 		}
 		else
 		{
+			if (extra)
+				unit_get(unit_index)->unit.campaign_extra_marker = CAMPAIGN_EXTRA_MARKER;
 			actor_verify_activation(actor_index);
 		}
 

@@ -3,7 +3,10 @@
 ### Co-op campaign dropship passengers
 
 Partial adaptation of erin.cena's [OpenH1/goath1 91ee2090d7](https://github.com/OpenH1/goath1/commit/91ee2090d7e40c8456dd149202e3cbc4668a7afa).
-In-session queue recovery and host Continue pending native verification.
+In-session queue recovery, host Continue and scripted command-list
+status filtering are integrated in source pending native verification.
+Forerunner tracks each placed unit separately so a scaled swarm member
+cannot hide an authored member sharing its actor.
 Forerunner rebases release delays on each rewind and keeps host rules.
 The FRCOOP02 scalar passenger section is Forerunner-specific. It uses
 the existing atomic profile record instead of a separate file. Solo

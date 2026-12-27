@@ -166,6 +166,7 @@ struct coop_kept_rider
 	long variant_definition_index;
 	long encounter_index;
 	short squad_index;
+	boolean extra;
 };
 
 /* ---------- globals */
@@ -2299,7 +2300,8 @@ long coop_enemies_profile_write(void *out, long capacity, long tick)
 		words[n++] = r->vehicle_index;
 		words[n++] = r->variant_definition_index;
 		words[n++] = r->encounter_index;
-		words[n++] = r->squad_index;
+		/* The low 15 bits are a nonnegative native squad index. */
+		words[n++] = r->squad_index | (r->extra ? 0x8000L : 0);
 	}
 	words[0] = n;
 	if (capacity < (long)(n * sizeof(long)))
@@ -2369,9 +2371,12 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 		if (!(r->encounter_index >> 16) || !VALID_INDEX(row, global_scenario_get()->ai_encounters.count))
 			return NONE;
 		encounter = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->ai_encounters, row, struct encounter_definition);
-		if (!VALID_INDEX(words[n], encounter->squads.count) || words[n] > 32767)
+		if (words[n] < 0 || words[n] > 0xffffL)
 			return NONE;
-		r->squad_index = (short)words[n++];
+		r->extra = (words[n] & 0x8000L) != 0;
+		r->squad_index = (short)(words[n++] & 0x7fffL);
+		if (!VALID_INDEX(r->squad_index, encounter->squads.count))
+			return NONE;
 		for (j = 0; j < queue.vehicle_count && queue.vehicles[j].vehicle_index != r->vehicle_index; ++j) {}
 		if (j == queue.vehicle_count)
 			return NONE;
@@ -2621,6 +2626,8 @@ boolean coop_enemies_rider_unseated(
 	struct actor_datum *actor;
 	struct coop_kept_rider *rider;
 	struct coop_riding_vehicle *vehicle;
+	struct encounter_definition *definition;
+	long row;
 
 	if (!coop_enemies_on() || coop_enemies.rider_count >= MAXIMUM_KEPT_RIDERS)
 		return FALSE;
@@ -2634,7 +2641,14 @@ boolean coop_enemies_rider_unseated(
 		return FALSE;
 	}
 	actor = actor_get(unit->unit.actor_index);
-	if (actor->meta.swarm || actor->meta.encounter_index == NONE ||
+	/* The caller erases a passenger on success. Keep the original alive if
+	 * its encounter cannot reproduce it, including a detached squad. */
+	row = DATUM_INDEX_TO_ABSOLUTE_INDEX(actor->meta.encounter_index);
+	if (actor->meta.swarm || actor->meta.encounter_index == NONE || actor->meta.variant_definition_index == NONE ||
+		!VALID_INDEX(row, global_scenario_get()->ai_encounters.count))
+		return FALSE;
+	definition = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->ai_encounters, row, struct encounter_definition);
+	if (!VALID_INDEX(actor->meta.squad_index, definition->squads.count) ||
 		!game_team_is_enemy(_game_team_player, encounter_get(actor->meta.encounter_index)->team_index))
 	{
 		return FALSE;
@@ -2644,6 +2658,7 @@ boolean coop_enemies_rider_unseated(
 	rider->variant_definition_index = actor->meta.variant_definition_index;
 	rider->encounter_index = actor->meta.encounter_index;
 	rider->squad_index = actor->meta.squad_index;
+	rider->extra = unit->unit.campaign_extra_marker == CAMPAIGN_EXTRA_MARKER;
 	return TRUE;
 }
 
@@ -2709,7 +2724,8 @@ void coop_enemies_update(
 			/* Native object/actor pools can be full. Keep the queued rider and
 			 * release position until placement succeeds; the existing interval
 			 * bounds retries and a destroyed craft still discards its own queue. */
-			if (actor_place(rider.variant_definition_index, rider.encounter_index, rider.squad_index, &location, FALSE, 0) != NONE)
+			if (actor_place_squad_member(rider.variant_definition_index, rider.encounter_index,
+				rider.squad_index, &location, FALSE, 0, rider.extra) != NONE)
 			{
 				coop_enemies.riders[index] = coop_enemies.riders[--coop_enemies.rider_count];
 				vehicle->released_count++;

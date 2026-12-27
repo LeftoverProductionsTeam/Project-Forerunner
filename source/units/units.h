@@ -464,6 +464,10 @@ struct unit_attacker
 	long player_index;
 };
 
+/* A swarm actor can control both authored and scaled units. Keep the
+ * distinction on the unit in the existing alignment gap. */
+enum { CAMPAIGN_EXTRA_MARKER = 0x4558 };
+
 struct _unit_datum
 {
 	long actor_index;
@@ -498,6 +502,7 @@ struct _unit_datum
 	char grenade_throw_state;
 	short grenade_throw_ticks;
 	short grenade_throw_full_power_ticks;
+	word campaign_extra_marker;
 	long grenade_object_index;
 	struct unit_animation animation;
 	real ambient_illumination;

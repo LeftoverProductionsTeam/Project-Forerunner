@@ -12,6 +12,10 @@ def generated(fault=None):
     source = read('source/ai/encounters.c')
     code = enum_with(read('source/ai/actor_types.h'), '_actor_monitor') + '\n'
     code += function(source, 'encounter_place_actor') + '\n' + function(source, 'encounter_create')
+    code += '\n' + enum_with(read('source/units/units.h'), 'CAMPAIGN_EXTRA_MARKER =')
+    code += '\n' + function(read('source/ai/ai_script.c'), 'ai_scripting_command_list_status')
+    if fault == 'script':
+        code = mutated(code, 'unit->unit.campaign_extra_marker != CAMPAIGN_EXTRA_MARKER', 'TRUE')
     if fault == 'squad':
         code = mutated(code, 'actor_type == _actor_monitor ? 0 :', 'FALSE ? 0 :')
     if fault == 'variant':
@@ -19,13 +23,13 @@ def generated(fault=None):
     return (('under_test.inc', code),)
 
 
-@pytest.mark.parametrize('case', ['monitor', 'combat', 'mixed', 'override', 'upgrade', 'original', 'inactive'])
+@pytest.mark.parametrize('case', ['monitor', 'combat', 'mixed', 'override', 'upgrade', 'original', 'inactive', 'script'])
 def test_case(case):
     status, output = run(build('coop_monitor', generated()), case)
     assert status == 0, output
 
 
-@pytest.mark.parametrize('fault,case', [('squad', 'monitor'), ('variant', 'override'), ('variant', 'upgrade')])
+@pytest.mark.parametrize('fault,case', [('squad', 'monitor'), ('variant', 'override'), ('variant', 'upgrade'), ('script', 'script')])
 def test_negative_control(fault, case):
     status, output = run(build('coop_monitor', generated(fault)), case)
     assert status == CHECK_FAILED, output

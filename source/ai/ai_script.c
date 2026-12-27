@@ -4447,7 +4447,10 @@ short ai_scripting_command_list_status(
 	{
 		struct unit_datum *unit = unit_try_and_get(unit_index);
 
-		if (unit)
+		/* Adapted from erin.cena, OpenH1/goath1 91ee2090d7e40c8456dd149202e3cbc4668a7afa
+		 * (AGPL-3.0-or-later). Only authored units gate scripted arrivals.
+		 * Living/death counts still include every combatant. */
+		if (unit && unit->unit.campaign_extra_marker != CAMPAIGN_EXTRA_MARKER)
 		{
 			struct actor_datum *actor = NULL;
 			short status = 0;

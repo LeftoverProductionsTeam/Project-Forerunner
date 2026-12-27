@@ -10,6 +10,14 @@ is required. The host retains pending transport passengers by native
 encounter, squad, actor variant, occupied seat history and release delay.
 This does not restore built-in Firefight waves.
 
+After f1f41e18f7 the host distinguishes units added by Extra Enemies from
+authored members in `ai_command_list_status`, including mixed swarms.
+Only authored units affect this script wait. Living and death counts
+still include extra enemies. A queued rider keeps its origin through
+Continue. The marker belongs to the runtime, with no cache or script
+schema changes. Check a fresh scaled encounter because earlier saves
+lack the marker and existing actors retain ordinary command behavior.
+
 The runtime owns serialization. Empty queues retain FRCOOP01. Checkpoints
 with waiting passengers use FRCOOP02 and require an updated runtime.
 The host validates the tag group and scenario rows before accepting the

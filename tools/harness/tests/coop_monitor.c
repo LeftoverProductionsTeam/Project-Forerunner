@@ -44,7 +44,8 @@ static int coop_enemies_spread_position(real_point3d const *p,short n,long *take
 static int coop_enemies_fallback_position(real_point3d const *p,short n,real_point3d *out){(void)n;*out=*p;return 1;}
 static void ai_get_major_upgrade_chance(short choice,int *upgrade,int *random,float *chance){(void)choice;*upgrade=upgrade_choice;*random=0;*chance=0;}
 static int ai_consider_major_upgrade(long e,short s,float c){(void)e;(void)s;(void)c;return 0;}
-static long actor_place(long v,long e,long s,struct actor_starting_location *p,int upgrade,short initial){(void)e;(void)s;(void)initial;if(upgrade)v=variants[v].major_upgrade_reference.index;placed[v]++;last_position=p->position;return 1;}
+static int extras_placed;
+static long actor_place_squad_member(long v,long e,long s,struct actor_starting_location *p,int upgrade,short initial,boolean scaled){extras_placed+=scaled;(void)e;(void)s;(void)initial;if(upgrade)v=variants[v].major_upgrade_reference.index;placed[v]++;last_position=p->position;return 1;}
 static int game_difficulty_level_get(void){return _game_difficulty_level_normal;}
 static void console_printf(int b,char const *fmt,...){(void)b;(void)fmt;}
 static void error(int kind,char const *fmt,...){(void)kind;(void)fmt;}
@@ -55,6 +56,29 @@ static void encounter_update_status(long i){(void)i;}
 static void encounters_test_activation(void){}
 static short coop_enemies_extra_count(long e,short n){(void)e;extra_queries++;return extra*n;}
 static short squad_get_actor_type(struct squad_definition *s);
+enum {_actor_action_obey=2,_swarm_component_obey_bit=1};
+struct unit_datum {struct {long actor_index,swarm_actor_index;unsigned short campaign_extra_marker;} unit;};
+struct actor_datum {
+ struct {int swarm,swarm_cache_index;} meta;
+ struct {int action,last_command_list_time;
+  struct {struct {int command_list_index,simple_control,complex_control;} obey;} action_data;
+ } state;
+};
+struct swarm_datum {int unit_count,unit_indices[2],component_indices[2];};
+struct swarm_component_datum {int flags,obey;};
+static struct unit_datum members[2];
+static struct actor_datum actors[2];
+static struct swarm_datum swarm_data={2,{0,1},{0,1}};
+static struct swarm_component_datum components[2]={{2,1},{2,3}};
+static long object_list_get_first(long count,long *ref){(void)count;return *ref=0;}
+static long object_list_get_next(long count,long *ref){return ++*ref<count?*ref:NONE;}
+static struct unit_datum *unit_try_and_get(long i){return &members[i];}
+static struct actor_datum *actor_get(long i){return &actors[i];}
+static struct swarm_datum *swarm_get(long i){(void)i;return &swarm_data;}
+static struct swarm_component_datum *swarm_component_get(long i){return &components[i];}
+static short ai_scripting_command_list_status_internal(long a,long u,int c,int *s,int *x){
+ (void)a;(void)u;(void)c;(void)x;return (short)*s;
+}
 #include "under_test.inc"
 static short squad_get_actor_type(struct squad_definition *s){return definitions[variants[palette[s->actor_palette_index].index].actor_reference.index].type;}
 
@@ -67,7 +91,25 @@ int main(int argc,char **argv)
  encounters[0].name="fixture";encounters[0].squads=(struct block){1,squads};
  scenario.ai_encounters=(struct block){1,encounters};scenario.ai_actor_palette=(struct block){4,palette};
  CASE("monitor") {squads[0].actor_palette_index=1;encounter_create(0,NONE,NONE);CHECK(placed[1]==1&&!extra_queries,"Monitor squad must retain exactly its authored actor without scaling queries");}
- else CASE("combat") {for(int i=0;i<4;i++){extra=i;memset(placed,0,sizeof(placed));encounter_create(0,NONE,NONE);CHECK(placed[0]==1+i,"Sentinel scaling changed");}}
+ else CASE("script") {
+  members[0].unit.actor_index=0;members[1].unit.actor_index=1;
+  members[1].unit.campaign_extra_marker=CAMPAIGN_EXTRA_MARKER;
+  actors[0].state.last_command_list_time=NONE;
+  actors[1].state.action=_actor_action_obey;
+  actors[1].state.action_data.obey.simple_control=3;
+  CHECK(!ai_scripting_command_list_status(2),"extra actor blocked authored command");
+  actors[1].state.action=0;
+  CHECK(!ai_scripting_command_list_status(2),"extra actor extended completion grace period");
+  actors[0].state.last_command_list_time=0;
+  CHECK(ai_scripting_command_list_status(2)==1,"authored completion grace period lost");
+  members[0].unit.actor_index=members[1].unit.actor_index=NONE;
+  members[0].unit.swarm_actor_index=members[1].unit.swarm_actor_index=0;
+  actors[0].meta.swarm=TRUE;actors[0].state.action=_actor_action_obey;
+  CHECK(ai_scripting_command_list_status(2)==1,"shared swarm excluded authored member or included extra");
+  members[1].unit.campaign_extra_marker=0;
+  CHECK(ai_scripting_command_list_status(2)==3,"ordinary swarm status changed");
+ }
+ else CASE("combat") {for(int i=0;i<4;i++){extras_placed=0;extra=i;memset(placed,0,sizeof(placed));encounter_create(0,NONE,NONE);CHECK(placed[0]==1+i&&extras_placed==i,"Sentinel scaling or extra identity changed");}}
  else CASE("mixed") {encounters[0].squads.count=2;squads[0].actor_palette_index=1;squads[1].actor_palette_index=2;encounter_create(0,NONE,NONE);CHECK(placed[1]==1&&placed[2]==4&&extra_queries==1,"Monitor exemption must not suppress combat squads in the same encounter");}
  else CASE("override") {locations[0].actor_variant_index=1;CHECK(!encounter_place_actor(0,0,0,FALSE,1)&&!placed[1],"starting-location override created an extra Monitor");}
  else CASE("upgrade") {variants[0].major_upgrade_reference.index=1;upgrade_choice=1;CHECK(!encounter_place_actor(0,0,0,FALSE,1)&&!placed[1],"major upgrade created an extra Monitor");upgrade_choice=0;CHECK(encounter_place_actor(0,0,0,FALSE,1)&&placed[0]==1,"unused major upgrade suppressed a Sentinel");}
