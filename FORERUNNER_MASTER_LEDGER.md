@@ -6,6 +6,15 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+CE dialogue after 35df4f275d. Mixer seed, speaker ticks and channel-
+independent notification integrated in source. Lifecycle and co-op
+fixtures generated only. Add test_sound_lifecycle.py and
+test_coop_host_looping_sounds.py to the grouped post-stream check.
+Reuse the pending paired campaign replay for a10. Compare speech
+events and unit nodes with rendered and fast playback, verify linked
+jaw movement, inaudible dialogue, script stop and private radio.
+Check restore during a line and seek separately. No replay pass yet.
+
 Co-op wait scanner after 038410dadd. Fixtures generated, execution
 pending. Include test_coop_scaling_menu.py, test_hs_gate_scan.py, test_coop_gate.py and
 test_script_stale_objects.py in the same post-stream group. During

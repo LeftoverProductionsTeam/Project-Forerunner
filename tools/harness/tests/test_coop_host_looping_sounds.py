@@ -81,7 +81,7 @@ def generated(fault=None, faulty_function=None):
 @pytest.mark.parametrize('case', ['checkpoint-music', 'checkpoint-guest', 'length', 'ended', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
                                   'started-again', 'queue-full', 'resent-time', 'missed-stop', 'restart', 'non-host',
                                   'full-stop', 'ended-locally', 'both-full', 'retries-full', 'private-events', 'private-slot',
-                                  'private-audio', 'ordinary-impulse', 'regional-fracture-events', 'regional-device-authority', 'authored-device-scope'])
+                                  'private-audio', 'ordinary-impulse', 'inaudible-dialogue', 'regional-fracture-events', 'regional-device-authority', 'authored-device-scope'])
 def test_host_looping_sounds(case):
     status, output = run(build('coop_host_looping_sounds', generated()), case)
     assert status == 0, output

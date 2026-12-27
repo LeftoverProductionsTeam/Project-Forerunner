@@ -1,5 +1,15 @@
 # Forerunner upstream feature matrix
 
+### CE dialogue and playback timing
+
+Integrated in source. Paul Hontz's OpenH1/goath1 mixer seed and
+tick-driven mouth updates (`d1159f7ba9`, `17a6122b18`) and erin.cena's
+scripted speaker fix (`e3f7450020`, PR #1445). See CONTRIBUTORS.md.
+Forerunner preserves regional sound selection and private radio routing.
+Rewinds discard future lines and traversal stops at the pitch range's
+piece count. This addresses mixer-dependent divergence. Native replay
+comparison and restoration of active speech across seeks remain open.
+
 ### CE co-op script waits
 
 OpenH1/goath1 PR #1322, erincena, `947cacb523`. Integrated in

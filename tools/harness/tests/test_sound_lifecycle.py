@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 from harness.audio import manager_types
 
-CASES = ["fresh-loop", "fresh-impulse", "pending", "restart", "intro-loop",
+CASES = ["speech-pick", "speech-ticks", "speech-rewind", "speech-stop", "speech-empty-cycle", "fresh-loop", "fresh-impulse", "pending", "restart", "intro-loop",
          "rapid", "other-owner", "other-track", "stop-cue", "fake-impulse", "repeated-stop", "four-tracks", "own-obstruction"]
 NEGATIVE_CONTROLS = {
     "keeps-replaced-voice": (("sound_index != except_sound_index &&", "FALSE &&"), "restart"),
@@ -22,7 +22,13 @@ def generated(fault=None, case=None):
     manager = read("source/sound/sound_manager.c")
     names = ["update_potentially_audible_looping_sound", "sound_new_impulse", "sound_calculate_fade",
              "sound_start_fade", "sound_fade_looping_track_components", "sound_refresh_looping"]
-    code = []
+    game = read("source/sound/game_sound.c")
+    pick = manager[manager.index("static short sound_next_impulse_pitch_range_index"):
+                   manager.index("static real const sound_pitch_range_fade_time")]
+    mouths = game[game.index("enum\n{\n\tMAXIMUM_GAME_SOUND_MOUTHS"):
+                  game.index("static unsigned long game_sound_speech_seed")]
+    code = [pick, mouths, function(game, "game_sound_mouths_clear"),
+            function(game, "game_sound_port_update_mouths"), function(game, "scripted_sound_stop")]
     for name in names:
         text = function(manager, name)
         if fault and ((case == "fresh-loop" and name == names[0]) or

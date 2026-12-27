@@ -1,5 +1,18 @@
 # Spark–Forerunner integration contract status
 
+### CE scripted speech (source through 927c697fa9)
+
+Existing CE sound tags and HaloScript impulse calls retain their format.
+Author speech-class sounds with mouth samples in permutation order.
+A scripted line assigned to a unit notifies its speaker even when the
+local mixer cannot allocate a voice. The simulation drives the jaw by
+tick, following linked permutations. Stopping a script sound clears
+its remaining time even if playback did not start. Private radio still
+uses the existing recipient routing. No new host switch, network field
+or live-edit command. Rebuild and reload changed tags as usual. Check
+native script timing and unit speech state separately from audible
+output. Checkpoint and seek continuity require separate validation.
+
 ### Campaign wait behavior (PC scanner 55788dd33d, discovery after it)
 
 `--spark-authoring` → `campaign_coop` → `network.coop_script_adaptations`

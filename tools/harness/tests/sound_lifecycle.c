@@ -37,7 +37,20 @@ static struct sound_datum *checked_sound(long index) {
 #define sound_scale_value(a,...) (a)
 #define sound_scale_random_value(...) 1.f
 #define real_seed_random(...) 1.f
-#define game_time_get() 0
+static long speech_tick, sampled_tick, sampled_piece, mouth_updates;
+static struct sound_permutation pieces[2];
+static long stopped_impulse=NONE;
+static void sound_stop_impulse(long index) {
+ CHECK(index!=NONE,"stopped an unallocated channel");stopped_impulse=index;
+}
+#define game_time_get() speech_tick
+#define object_try_and_get_and_verify_type(unit,mask) ((unit)==42)
+static real sound_permutation_get_real_mouth_aperture(struct sound_permutation *piece,long tick) {
+ sampled_piece=(long)(piece-pieces);sampled_tick=tick;return .5f;
+}
+static void unit_set_mouth_aperture(long unit,real value) {
+ CHECK(unit==42&&value==.5f,"wrong speaker or aperture");mouth_updates++;
+}
 #define sound_definition_promote(...) _sound_promotion_dont
 #define sound_travel_milliseconds(...) 0
 #define source_distance(...) 0.f
@@ -104,6 +117,52 @@ static int live(long i) { return ((struct sound_datum *)datum_get(sound_data,i))
 int main(int argc,char **argv) {
  CHECK(argc==2,"case name");char *split=strchr(argv[1],':');CHECK(split,"frame rate");*split='\0';
  const char *case_name=argv[1];int hz=atoi(split+1);reset();
+ CASE("speech-pick") {
+  struct sound_source source={.scale=1.f,.gain=1.f};
+  test_definition.pitch_ranges.count=1;test_definition.pitch_ranges.address=&range;
+  range.permutations.count=2;range.permutations.address=pieces;
+  sound_port_next_impulse_permutation(0,1);
+  long i=sound_new_impulse(0,&source,0,NULL,NULL,0);
+  CHECK(i!=NONE&&sound_get(i)->permutation_index==1,"speaker choice lost");
+  CHECK(sound_next_impulse_pitch_range_index==NONE&&sound_next_impulse_permutation_index==NONE,"choice leaked");
+  return 0;
+ }
+ if(!strncmp(case_name,"speech-",7)){
+  game_sound_mouths_clear();
+  test_definition.pitch_ranges.count=1;test_definition.pitch_ranges.address=&range;
+  range.permutations.count=2;range.permutations.address=pieces;
+  test_definition.flags=FLAG(_sound_definition_linked_permutations_bit);
+  game_sound_mouths[0]=(struct game_sound_mouth){42,0,0,0,10};
+  pieces[0].next_permutation_index=1;pieces[1].next_permutation_index=NONE;
+  pieces[0].mouth_data.size=2;pieces[1].mouth_data.size=3;
+  speech_tick=10;
+  CASE("speech-stop"){
+   test_definition.scripting_time=80;test_definition.scripting_sound_index=NONE;
+   game_sound_mouths[1]=(struct game_sound_mouth){43,1,0,0,10};
+   scripted_sound_stop(0);
+   CHECK(test_definition.scripting_time==(unsigned long)NONE&&stopped_impulse==NONE,"silent script still waiting");
+   CHECK(game_sound_mouths[0].unit_index==NONE&&game_sound_mouths[1].unit_index==43,"stopped wrong line");
+   test_definition.scripting_sound_index=5;
+   scripted_sound_stop(0);
+   CHECK(stopped_impulse==5&&test_definition.scripting_sound_index==NONE,"active channel not stopped");
+   return 0;
+  }
+  CASE("speech-empty-cycle"){
+   pieces[0].mouth_data.size=pieces[1].mouth_data.size=0;pieces[1].next_permutation_index=0;
+  }
+  CASE("speech-rewind"){speech_tick=9;}
+  CASE("speech-ticks"){
+   for(long t=0;t<5;t++){
+    speech_tick=10+t;game_sound_port_update_mouths();
+    CHECK(sampled_piece==(t>=2)&&sampled_tick==(t>=2?t-2:t),"bad linked speech tick");
+   }
+   speech_tick=15;
+  }
+  game_sound_port_update_mouths();
+  CHECK(mouth_updates==(!strcmp(case_name,"speech-ticks")?5:0)&&game_sound_mouths[0].unit_index==NONE,
+        "mouth survived end, rewind or cycle");
+  return 0;
+ }
  CASE("fresh-impulse") {
   struct sound_source source={.scale=1.f,.gain=1.f};long i=sound_new_impulse(0,&source,0,NULL,NULL,0);
   CHECK(i!=NONE && sound_calculate_fade(i)==1.f,"new impulse audible");return 0;

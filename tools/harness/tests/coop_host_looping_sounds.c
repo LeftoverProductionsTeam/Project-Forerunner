@@ -163,12 +163,14 @@ static real_point3d origin;
 static real_vector3d forward;
 static real_point3d *global_origin3d=&origin;
 static real_vector3d *global_forward3d=&forward;
-static int impulse_plays,impulse_stops;
+static int impulse_plays,impulse_stops,inaudible,speaker_notified;
 static struct sound_definition *sound_definition_get(long index){CHECK(index>=0&&index<SOUNDS,"invalid native impulse definition");return &sounds[index];}
 static void sound_stop_impulse(long index){if(index!=NONE)impulse_stops++;}
 static int object_get_marker_by_name(long object,char const *name,struct object_marker *out,int count){return 0;}
-static long object_impulse_sound_new(long object,long tag,short node,real_point3d const *p,real_vector3d const *v,real scale){impulse_plays++;return 77;}
-static void object_type_notify_impulse_sound(long object,long tag,long sound){}
+static long object_impulse_sound_new(long object,long tag,short node,real_point3d const *p,real_vector3d const *v,real scale){impulse_plays++;return inaudible?NONE:77;}
+static void object_type_notify_impulse_sound(long object,long tag,long sound){
+ if(object==44&&tag==SHORT_SOUND&&sound==(inaudible?NONE:77))speaker_notified++;
+}
 static long unspatialized_impulse_sound_new(long tag,real scale){impulse_plays++;return 78;}
 static char const *config_string(char const *key){return "";}
 static char const *tag_get_name(long tag){return "owned/native/voice";}
@@ -270,9 +272,11 @@ int main(int argc,char **argv)
   scripted_sound_new_private(LONG_SOUND,TRUE);
   CHECK(!sent_count&&impulse_plays==1&&impulse_stops==1&&scripted_sound_time(LONG_SOUND)==120,"local private radio duplicated/broadcast or lost native playback");
  }
- else if(!strcmp(name,"ordinary-impulse")) {
+ else if(!strcmp(name,"ordinary-impulse")||!strcmp(name,"inaudible-dialogue")) {
+  inaudible=!strcmp(name,"inaudible-dialogue");
   sounds[SHORT_SOUND].longest_permutation_length=2000;
   scripted_sound_new(SHORT_SOUND,44,.5f);
+  CHECK(speaker_notified==1,"scripted speaker skipped or notified twice");
   CHECK(sent_count==1&&sent[0].object_index==44&&sent[0].reals[0]==.5f&&impulse_plays==1&&scripted_sound_time(SHORT_SOUND)==60,"ordinary native sound path changed");
  }
  else if(!strcmp(name,"regional-device-authority"))

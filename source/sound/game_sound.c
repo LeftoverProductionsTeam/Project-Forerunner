@@ -338,6 +338,7 @@ void game_sound_port_update_mouths(
 		struct sound_pitch_range *range;
 		struct sound_permutation *permutation = NULL;
 		short permutation_index;
+		long remaining;
 		long tick;
 
 		if (mouth->unit_index == NONE)
@@ -357,7 +358,11 @@ void game_sound_port_update_mouths(
 			struct sound_pitch_range);
 		tick = game_time_get() - mouth->start_time;
 		permutation_index = mouth->permutation_index;
-		while (VALID_INDEX(permutation_index, range->permutations.count))
+		/* A restore can rewind time. A malformed chain of silent pieces
+		can point back to itself. Never sample a future line or visit more
+		pieces than the range holds during one tick. */
+		remaining = range->permutations.count;
+		while (tick >= 0 && remaining-- > 0 && VALID_INDEX(permutation_index, range->permutations.count))
 		{
 			long length;
 
@@ -846,7 +851,7 @@ void scripted_sound_stop(
 		/* port: and its time ended whether or not the sound manager played
 		it (it plays it if it can be heard and has a channel, by the clock):
 		the scripts wait on the time */
-		if (definition->scripting_sound_index != NONE || definition->scripting_time != NONE)
+		if (definition->scripting_sound_index != NONE || definition->scripting_time != (unsigned long)NONE)
 		{
 			if (definition->scripting_sound_index != NONE)
 				sound_stop_impulse(definition->scripting_sound_index);
