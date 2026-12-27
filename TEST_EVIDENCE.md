@@ -1,5 +1,26 @@
 # Forerunner test evidence
 
+### ODST bonus families and opening-wave diagnosis
+
+0011 adapts Milenko's #3728 search on f901146bd0. Native before/after
+fixtures compiled the actual search loop with classified squads. Upstream
+returned no family with a named B2 wave available, or selected a bare
+fallback when both existed. The correction selected B2, accepted the
+local initial family if necessary, retained dedicated bonus priority,
+and still populated bare-only encounters. No available family terminated.
+Two cases and packaged credit check passed in 0.65 s. Eleven patches
+applied to an isolated index and reversed to an exact clean base.
+Pending companion build and live acceptance.
+
+Separate installed level 10 Alpha Site Vulkan check, sc130 insertion 5,
+BSP 2, start 11. HALO_H3_PLAY_ENEMY_HOLD=1, 150 s simulated, 184.80 s
+elapsed, 4 squads, 13 enemies, 4 credited kills to 40 points. One
+abandoned goal, zero path searches or forced waits, no wave clear.
+This predates bonus selection. 30 frames, last complete frame
+8668b0a96ca7510b771a404ae17a43b0f63a55cc7c6312a92b63297d94713b6f.
+Peak commit 5551.6 MiB, desktop VRAM delta 1404 MiB, 916497224 bytes
+staged at exit and disposed. Do not repeat the enemy-hold comparison.
+
 ### CE host recovery with two profiles, 20ef68fac2
 
 FORERUNNER_TEST_COOP_PROFILES=1 in test_windows_campaign_sessions

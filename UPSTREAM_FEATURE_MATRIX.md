@@ -17,6 +17,14 @@ placements try another unused candidate within the original pool. Spark
 can discover the arena insertion and spare lives for offline MCC launches.
 Network play and live wave editing are unsupported.
 
+### Bonus squad selection (0011, source only)
+
+Milenko's #3728 fallback can retain the bare-spawn filter when returning
+to named squads, losing available reinforcements. The adaptation searches
+named squads in the selected arena before the bare Chasm Ten fallback.
+Paired native selectors passed. Level 10 lacks this correction. Neither
+the original variant reader nor full bonus-round gameplay is verified.
+
 ### CE listing isolation
 
 ChupathingyCE #4108 (Milenko, revisions in CONTRIBUTORS.md) adapted for

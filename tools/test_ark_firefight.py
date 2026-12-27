@@ -734,3 +734,73 @@ int main(void) {
 """, encoding="utf-8")
     subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+@pytest.mark.parametrize("patched", [False, True], ids=["upstream", "arena-first"])
+def test_odst_bonus_family_search(compiler, tmp_path, patched):
+    # Compile both sides of the actual search. Supply already classified
+    # squads so the result depends on the search order, not tag spelling.
+    delta = (PATCHES / "0011-odst-bonus-families.patch").read_text().split("@@\n", 1)[1]
+    text = "".join(line[1:] for line in delta.splitlines(True)
+                   if line.startswith((" ", "+" if patched else "-")))
+    search = text[text.index("families:\n"):text.index("\t\tlong named")]
+    src, exe = tmp_path / "families.c", tmp_path / "families.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+enum { NONE=-1, FALSE=0, TRUE=1, H3S_WAVE_FAMILIES=48,
+       _h3_survival_wave_initial, _h3_survival_wave_main,
+       _h3_survival_wave_boss, _h3_survival_wave_bonus, bare };
+struct squad {char *name; int encounter,spare,group,kind;};
+static struct {struct squad squads[5];int squad_count;} h3s;
+static struct mode {int bonus;} current,*state=&current;
+static int h3s_wave_bare, requested, probes;
+static int h3_survival_wave_kind(void){return requested;}
+static int squad_in_group(int i,int group){return h3s.squads[i].group==group;}
+static int wave_family(char const *name,int kind,char *family,size_t size){
+    assert(++probes<100);
+    for(int i=0;i<h3s.squad_count;i++)
+        if(name==h3s.squads[i].name && h3s.squads[i].kind==(h3s_wave_bare?bare:kind)){
+            snprintf(family,size,"%s",name);
+            return TRUE;
+        }
+    return FALSE;
+}
+static int select_family(int n,char arena,int type){
+    unsigned long group_value=(2UL<<29)|17;
+    int in_group=TRUE,i,k,kind=type,family_count=0;
+    char families[H3S_WAVE_FAMILIES][32],family[32];
+    h3s.squad_count=n; requested=type; state->bonus=type==_h3_survival_wave_bonus;
+    h3s_wave_bare=probes=0;
+""" + search + r"""
+        return NONE;
+    }
+    assert(family_count==1);
+    for(i=0;i<n;i++) if(!strcmp(families[0],h3s.squads[i].name)) return i;
+    assert(0);
+    return NONE;
+}
+int main(void){
+    int bonus=_h3_survival_wave_bonus;
+    h3s.squads[0]=(struct squad){"sq_sur_a_wave01_01",1,0,9,_h3_survival_wave_main};
+    h3s.squads[1]=(struct squad){"sq_sur_b_initial_01",2,0,17,_h3_survival_wave_initial};
+    h3s.squads[2]=(struct squad){"sq_sur_b2_wave01_01",NONE,1,18,_h3_survival_wave_main};
+    h3s.squads[3]=(struct squad){"sq_sur_wave_01",4,0,9,bare};
+    h3s.squads[4]=(struct squad){"sq_sur_b_bonus_round_01",5,0,17,_h3_survival_wave_bonus};
+    assert(select_family(0,0,bonus)==NONE);
+    assert(select_family(1,'b',bonus)==NONE);
+    assert(select_family(2,'b',bonus)==(FIXED?1:NONE));
+    assert(select_family(3,'b',bonus)==(FIXED?2:NONE));
+    assert(select_family(4,'b',bonus)==(FIXED?2:3));
+    assert(select_family(5,'b',bonus)==4);
+    assert(select_family(5,'b',_h3_survival_wave_main)==2);
+    assert(select_family(5,'b',_h3_survival_wave_boss)==1);
+    h3s.squads[0]=h3s.squads[3];
+    assert(select_family(1,0,bonus)==0);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", f"-DFIXED={int(patched)}", str(src), "-o", str(exe)],
+                   check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

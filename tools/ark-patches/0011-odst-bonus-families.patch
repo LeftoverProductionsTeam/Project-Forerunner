@@ -1,0 +1,92 @@
+Subject: Try named arena reinforcements before bare ODST spawn points
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from Milenko's bonus rounds 4823193ed6477d0d193d5c1f9ccac6487da33496
+and Chasm Ten templates ce7572b4c0ac3fb8901be782d00ebe8346fef8d1
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+Forerunner changes the order of the fallback searches.
+
+diff --git a/port/linux/game/halo2/h3_campaign.c b/port/linux/game/halo2/h3_campaign.c
+--- a/port/linux/game/halo2/h3_campaign.c
++++ b/port/linux/game/halo2/h3_campaign.c
+@@ -5472,67 +5472,66 @@
+ 			if (letters[k] > (arena ? letters[arena - 'a'] : 0))
+ 				arena = (char)('a' + k);
+ 	}
+ families:
+ 	for (i = 0; i < h3s.squad_count; i++)
+ 	{
+ 		/* (one made in this level, or a spare that can take a finished squad's encounter) */
+ 		if ((h3s.squads[i].encounter == NONE && !h3s.squads[i].spare) || !wave_family(h3s.squads[i].name, kind, family, sizeof(family)) ||
+ 			(in_group && !squad_in_group(i, (long)(group_value & 0xFFFF))))
+ 			continue;
+ 		if (!in_group && arena && !(!strncmp(h3s.squads[i].name, "sq_sur_", 7) && h3s.squads[i].name[7] == arena &&
+ 			(h3s.squads[i].name[8] == '_' || (h3s.squads[i].name[8] >= '0' && h3s.squads[i].name[8] <= '9'))))
+ 			continue;
+ 		for (k = 0; k < family_count && strcmp(families[k], family); k++)
+ 			;
+ 		if (k == family_count && family_count < H3S_WAVE_FAMILIES)
+ 			snprintf(families[family_count++], sizeof(families[0]), "%s", family);
+ 	}
+-	/* (the bonus round: ODST's levels have no scenario squads of it - its makeup is the squad template
+-	sq_sur_bonus_round_01, Grunt Ultras, which the variant's wave names and this file does not make yet -: the waves between's
+-	squads stand in, so the round has enemies to score on. STAND-IN) */
++	/* Try regular squads while the selected arena is still known.
++	 * Bare spawn points are the last fallback, never a filter on a
++	 * retry looking for named squads. */
+ 	if (!family_count && in_group)
+ 	{
+ 		in_group = FALSE;
+ 		goto families;
+ 	}
+-	/* (an arena with no families of the kind but its first wave's - h100's arena a: sq_sur_a_initial_NN alone, the variant's
+-	templates making each wave there -: that family, before the other arenas'. STAND-IN until the variant's templates are read) */
++	if (!family_count && !h3s_wave_bare && kind == _h3_survival_wave_bonus)
++	{
++		kind = _h3_survival_wave_main;
++		in_group = (group_value >> 29) == 2;
++		goto families;
++	}
+ 	if (!family_count && arena && (kind == _h3_survival_wave_main || kind == _h3_survival_wave_boss))
+ 	{
+ 		kind = _h3_survival_wave_initial;
+ 		goto families;
+ 	}
+-	if (!family_count && arena)
++	if (!family_count && arena && !state->bonus)
+ 	{
+ 		arena = 0;
+ 		kind = h3_survival_wave_kind();
+ 		goto families;
+ 	}
+ 	if (!family_count && !h3s_wave_bare)
+ 	{
++		arena = 0;
+ 		h3s_wave_bare = TRUE;
+ 		in_group = (group_value >> 29) == 2;
+-		goto families;
+-	}
+-	if (!family_count && kind == _h3_survival_wave_bonus)
+-	{
+-		in_group = (group_value >> 29) == 2;
+-		kind = _h3_survival_wave_main;
+ 		goto families;
+ 	}
+ 	if (!family_count)
+ 	{
+ 		long named = 0, made = 0;
+ 
+ 		for (i = 0; i < h3s.squad_count; i++)
+ 			if (wave_family(h3s.squads[i].name, kind, family, sizeof(family)))
+ 				named++, made += h3s.squads[i].encounter != NONE || h3s.squads[i].spare;
+ 		h3s_wave_bare = FALSE;
+ 		platform_log("h3 survival: %s: no squads for this wave's kind (%d) in %s: nothing placed (%ld of the kind by name, %ld of them made%s)",
+ 			who, (int)kind, h3s.map, named, made, in_group ? ", the wave's group's alone" : "");
+ 		return;
+ 	}
+ 	/* (one not taken this round, while there is one) */
+ 	for (k = 0; k < family_count; k++)
+ 	{
+ 		for (i = 0; i < h3s_waves.used_count && strcmp(h3s_waves.used[i], families[k]); i++)
