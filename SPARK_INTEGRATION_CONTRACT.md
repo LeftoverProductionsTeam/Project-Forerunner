@@ -1,5 +1,30 @@
 # Spark–Forerunner integration contract status
 
+### CE campaign checkpoints for returning hosts
+
+Check the selected desktop runtime for `host_coop_continue` in
+`--spark-authoring`. The control belongs to the listen host. In Host Co-op,
+open Singleplayer and choose Continue, review the saved mission and
+difficulty, then start from Server Setup. Selecting a normal mission instead
+starts fresh. This path uses installed stock Xbox-format CE campaign maps.
+It excludes MCC, custom scenarios, Extraction, Firefight, Survival and other
+titles. Spark can describe this action when the field is present.
+
+The first active host profile owns one `coop-host.bin`. Each successful
+campaign checkpoint can replace it atomically. The runtime checks the
+profile, record checksum, map name and checksum, difficulty, spawn count
+and native layout before accepting the image. It restores current session
+membership and publishes normal checkpoint updates. A failed Continue
+keeps the profile copy while the mission starts from the beginning.
+Read the saved or continued tick in host `debug.txt`. Guests never supply a
+save. Keep these local binary records out of content packages and LiveLink
+writes. There is no cache rebuild or new script binding.
+
+For dedicated CE, `dedicated_coop_rotation.completion` describes automatic
+advancement on a scripted campaign win. The server follows its schedule
+without requiring guests to install the next story level in between.
+Ordinary listen hosts keep campaign order.
+
 ### Campaign rotation and solo mission restart
 
 Detect these additive fields on the selected Windows binary. Older binaries

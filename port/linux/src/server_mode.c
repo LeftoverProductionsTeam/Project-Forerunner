@@ -740,12 +740,28 @@ static void print_spark_authoring(void)
 	server_json_object_end(&json);
 	{
 		static const char *const difficulties[] = { SERVER_COOP_DIFFICULTIES, NULL };
+#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(HALO_SERVER) && \
+	!defined(HALO_ANDROID) && !defined(HALO_BROWSER) && !defined(HALO_CONSOLE) && !defined(HALO_WEB)
+		server_json_object_begin(&json, "host_coop_continue");
+		server_json_string(&json, "game", "halo1");
+		server_json_string(&json, "formats", "Stock Xbox-format CE campaign missions on PC. No MCC, Stubbs or authored modes.");
+		server_json_string(&json, "entry", "Host Co-op > Singleplayer > Continue > Server Setup > Start");
+		server_json_string(&json, "authority", "Listen host, player one profile. Guests use normal checkpoint synchronization.");
+		server_json_string(&json, "default", "Choose a mission for a fresh start. Continue uses the saved mission and difficulty.");
+		server_json_string(&json, "serialization", "One local coop-host.bin per host profile. Contains a native checkpoint, vehicle homes and guidance. Private, never distributed or authored.");
+		server_json_string(&json, "validation", "Same profile, loaded scenario, map checksum, difficulty, native layout and intact record. Reconcile the current session roster.");
+		server_json_string(&json, "reload", "Choose Continue before starting the next lobby. No LiveLink writes or cache rebuild.");
+		server_json_string(&json, "readback", "Mission and difficulty in the host picker. Host debug.txt reports saved and continued ticks or rejection.");
+		server_json_boolean(&json, "live_edit", 0);
+		server_json_object_end(&json);
+#endif
 		server_json_object_begin(&json, "dedicated_coop_rotation");
 		server_json_string(&json, "game", "halo1");
 		server_json_string(&json, "formats", "Installed Xbox, Custom Edition and MCC campaign caches. Use the full level from GET /api/maps campaigns.");
 		server_json_string(&json, "entry", "Dedicated server > Rotation > Gametype > Co-op");
 		server_json_string(&json, "authority", "Dedicated host. Only operators with rotation permission can change the schedule.");
 		server_json_string(&json, "setting", "server.rotation");
+		server_json_string(&json, "completion", "A scripted campaign win follows the scheduled entry on dedicated hosts. Listen hosts keep normal campaign order.");
 		server_json_string(&json, "environment", "HALO_SERVER_ROTATION");
 		server_json_string(&json, "default_setting", "server.coop_difficulty");
 		server_json_string(&json, "default", "normal");

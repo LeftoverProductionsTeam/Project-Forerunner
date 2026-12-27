@@ -11,6 +11,130 @@ from test_hud_button_style import run_c
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def run_host_continue(work, executable, data_root, net):
+    """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "render")."""
+    from contextlib import ExitStack
+    import hashlib
+    import re
+    import shutil
+    import time
+    from types import SimpleNamespace
+
+    fixture = ROOT / "playtest-data" / "saves"
+    last = fixture / "z" / "lastprof.txt"
+    profile = re.fullmatch(rb"(?i)u:\\UDATA\\([a-z0-9]{12})\\?", last.read_bytes().split(b"\0", 1)[0])
+    assert profile, f"Expected the isolated test profile in {last}"
+    relative = Path("u", "UDATA", profile[1].decode("ascii"))
+    root = Path(work).resolve() / "host-continue"
+    assert fixture.resolve() not in root.parents
+    root.mkdir()
+    host = net.prepare_copy(root, "host", executable, data_root)
+    guest = net.prepare_copy(root, "guest", executable, data_root)
+    # Neither launch receives a link to any profile, previous host image, credentials or cache.
+    for file in (Path("z/lastprof.txt"), relative / "SaveMeta.xbx", relative / "blam.sav", relative / "savegame.bin"):
+        target = host["saves"] / file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(fixture / file, target)
+    solo = host["saves"] / relative / "savegame.bin"
+    checkpoint = solo.with_name("coop-host.bin")
+    solo_hash = hashlib.sha256(solo.read_bytes()).hexdigest()
+    frames = root / "guest-frames"
+    frames.mkdir()
+
+    def text(path):
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+    def launch(continuing):
+        phase = "continue" if continuing else "save"
+        host_ip, guest_ip = "127.0.0.215", "127.0.0.216"
+        logs, debug, processes = [], [], []
+        with ExitStack() as cleanup:
+            for copy, address, peer, action in ((host, host_ip, guest_ip, r"host:levels\b30\b30:coop"),
+                                                (guest, guest_ip, host_ip, "join")):
+                render = continuing and copy is guest
+                options = SimpleNamespace(start=8, skip=0, seconds=90, events=False, window=render, display=None)
+                folder = copy["folder"] / phase
+                folder.mkdir()
+                logs.append(folder / "out.txt")
+                debug.append(folder / "debug.txt")
+                env = net.copy_environment(copy, address, peer, action, 0, options, ())
+                env.pop("HALO_TEST_INPUT", None)
+                env.update(HALO_LOG_ROOT=str(folder), HALO_NO_AUDIO="1", HALO_VR="0",
+                           HALO_NET_ONLINE="0", HALO_NET_COOP_PUBLIC="0", HALO_NETWORK_TEST_PUBLIC="0")
+                if copy is host:
+                    env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
+                    if continuing:
+                        env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
+                    else:
+                        # The stock intro may be holding its skippable checkpoint. Respect
+                        # that lock and require a later actual write after the two-player cue.
+                        env["HALO_NETWORK_TEST_CUES"] = "5 (game_save_no_timeout)|30 (game_save_totally_unsafe)"
+                else:
+                    env["HALO_NETWORK_TEST_NAME"] = "Guest"
+                if render:
+                    env.pop("SDL_VIDEO_DRIVER", None)
+                    env.update(HALO_RENDERER="vulkan", HALO_DISPLAY_MODE="windowed", HALO_FULLSCREEN="0",
+                               HALO_WINDOW_SIZE="640x480", HALO_MAX_FPS="30", HALO_NO_VSYNC="1",
+                               HALO_SCREENSHOT_DIR=str(frames), HALO_SCREENSHOT_EVERY="90", HALO_SCREENSHOT_LIMIT="20")
+                output = cleanup.enter_context(logs[-1].open("w", encoding="utf-8"))
+                process = net.start(copy["command"], cwd=copy["folder"], env=env, stdout=output,
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                cleanup.callback(net.stop, process)
+                processes.append(process)
+                if copy is host:
+                    time.sleep(1)
+
+            marker = r"co-op: " + ("continued" if continuing else "saved") + r" host checkpoint at tick (\d+)"
+            baseline = None
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline and all(p.poll() is None for p in processes):
+                time.sleep(.5)
+                ticks = [net.latest_tick(log) for log in logs]
+                if None in ticks:
+                    continue
+                if baseline is None:
+                    writes = re.findall(marker, text(debug[0]))
+                    if not writes or not checkpoint.is_file() or not checkpoint.stat().st_size:
+                        continue
+                    if not continuing:
+                        cue = re.search(r"network test: cue at tick (\d+):\s+\(game_save_no_timeout\)", text(logs[0]))
+                        if not cue or int(writes[-1]) < int(cue[1]):
+                            continue
+                    baseline = max(ticks)
+                if min(ticks) >= baseline + 5 * net.TICKS_PER_SECOND:
+                    break
+            else:
+                details = "\n".join(f"{path}\n{text(path)[-1300:]}" for path in logs + debug)
+                raise AssertionError(f"Co-op {phase} did not reach paired gameplay with {marker}\n{details}")
+
+        writes = re.findall(marker, text(debug[0]))
+        assert writes and not re.search(marker, text(debug[1])), (phase, writes)
+        assert checkpoint.stat().st_size > 0 and not list(guest["saves"].rglob("coop-host.bin"))
+        assert hashlib.sha256(solo.read_bytes()).hexdigest() == solo_hash, f"Solo save changed during {phase}"
+        samples = []
+        for log in logs:
+            ticks, _, errors = net.parse_log(log)
+            assert not errors, errors[:2]
+            samples.append({tick: row for tick, row in ticks.items() if tick > baseline})
+        divergences, figures = net.compare_pair(*samples, net.TOLERANCES, 0)
+        assert not divergences, (phase, divergences[:3])
+        paired = [(h, g) for h, g in net.pair_ticks(*samples)
+                  if samples[0][h].get("local") == 0 and samples[1][g].get("local") == 1 and
+                  all(s["playing"] and set(s["players"]) == {0, 1} and
+                      all(p["alive"] for p in s["players"].values()) for s in (samples[0][h], samples[1][g]))]
+        assert len(paired) >= 3, (phase, baseline, paired, figures)
+        return {"tick": int(writes[-1]), "paired": len(paired), "last": paired[-1],
+                "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
+
+    saved = launch(False)
+    resumed = launch(True)
+    assert resumed["tick"] == saved["tick"], (saved, resumed)
+    captures = sorted(frames.glob("*.bmp"))
+    assert captures, "No guest frame captured on Continue"
+    return {"save": saved, "continue": resumed, "solo_sha256": solo_hash,
+            "guest_frame": str(captures[-1]), "work": str(root)}
+
+
 def _faction_respawn_unit(fault=None):
     source = (ROOT / "source/game/players.c").read_text()
     actual = function((ROOT / "source/game/game_allegiance.c").read_text(),

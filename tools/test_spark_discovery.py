@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -457,7 +458,14 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert float(settings[picture["setting"]]["default_text"]) == picture["default"]
     assert all(name in picture["formats"] for name in ("Vulkan", "D3D11", "OpenGL"))
     assert "config.toml" in picture["serialization"] and "lightmaps" in picture["behavior"]
+    if sys.platform in ("win32", "linux", "darwin"):
+        resume = catalog["host_coop_continue"]
+        assert resume["game"] == "halo1" and resume["live_edit"] is False
+        assert "coop-host.bin" in resume["serialization"] and "Listen host" in resume["authority"]
+        assert "Continue" in resume["entry"] and "map checksum" in resume["validation"]
+        assert "debug.txt" in resume["readback"] and "difficulty" in resume["default"]
     rotation = catalog["dedicated_coop_rotation"]
+    assert "scripted campaign win" in rotation["completion"]
     assert rotation["game"] == "halo1" and rotation["setting"] == "server.rotation"
     assert rotation["difficulty"] == ["easy", "normal", "hard", "impossible"]
     assert rotation["default"] == "normal" and rotation["default_setting"] == "server.coop_difficulty"

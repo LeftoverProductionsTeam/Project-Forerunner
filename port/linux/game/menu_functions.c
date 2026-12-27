@@ -104,6 +104,8 @@ their handlers open opens.
 #include "interface/virtual_keyboard.h"
 #include "main/main.h"
 #include "networking/network_game_manager.h"
+#include "network_coop.h"
+#include "stubbs_mode.h"
 #include "saved games/player_profile.h"
 #include "saved games/saved_game_files.h"
 #include "tag_files/tag_groups.h"
@@ -6182,14 +6184,48 @@ static struct
 	/* the level or Halo PC campaign map (the kind's entry) whose
 	difficulties are listed */
 	short level;
+	/* The stock campaign picker can prepend the host's checkpoint. Keep
+	 * the choice local to setup until START, including while editing rules. */
+	long saved_profile;
+	short saved_level, saved_difficulty;
+	boolean continuing;
 } map_list;
 
 #define SERVER_SETUP_NAME "pc\\main_menu\\multiplayer_type_select\\server_settings\\server_settings_screen"
+
+/* Host CONTINUE adapted from erin.cena, GoatH1, AGPL-3.0-or-later.
+ * https://github.com/OpenH1/goath1/commit/470bb1f7b71409318a3ec0b94d68165582139aba
+ * Read on entering the stock list and again at START, never during drawing. */
+static short map_coop_checkpoint(short *difficulty)
+{
+	char name[256];
+	short level;
+
+	if (!map_list.hosting || stubbs_mode_active() || map_list.play_mode != _ui_map_mode_unspecified ||
+		forerunner_map_mode != _ui_map_mode_unspecified || forerunner_infection_chooser ||
+		network_game_is_splitscreen_local() || network_game_forge_hosting() ||
+		config_boolean("network.firefight_encounter") || config_boolean("game.extraction") ||
+		map_list.saved_profile == NONE || player_ui_get_active_player_profile_index(0) != map_list.saved_profile ||
+		!game_state_port_coop_saved_game(name, difficulty) ||
+		*difficulty < 0 || *difficulty >= NUMBER_OF_GAME_DIFFICULTY_LEVELS)
+		return NONE;
+	level = main_get_solo_level_from_name(name);
+	return level != NONE && cache_files_map_installed(main_get_solo_level_name(level)) ? level : NONE;
+}
+
+static short map_stock_level(short row)
+{
+	if (map_list.saved_level == NONE)
+		return row;
+	return row == 0 ? map_list.saved_level : (short)(row - 1);
+}
 
 static short map_step_count(void)
 {
 	if (map_list.step == MAP_STEP_DIFFICULTIES)
 		return NUMBER_OF_GAME_DIFFICULTY_LEVELS;
+	if (map_list.kind == MAP_KIND_SINGLEPLAYER && map_list.saved_level != NONE)
+		return NUMBER_OF_SINGLE_PLAYER_LEVELS + 1;
 	return map_list.play_mode == _ui_map_mode_unspecified ?
 		map_kind_count(map_list.kind, map_list.map_count) : ui_map_list_play_mode_row(map_list.play_mode, NONE);
 }
@@ -6208,7 +6244,15 @@ static void map_step_open(struct widget_instance *list, short step, short entry)
 
 static void map_level_text(short level, wchar_t *text)
 {
-	string_get("pc\\main_menu\\map_list", level, text);
+	if (!level && map_list.saved_level != NONE)
+	{
+		static wchar_t const label[] = L"CONTINUE  ";
+		ustrncpy(text, label, NUMBEROF(label));
+		words_get("pc\\main_menu\\player_profiles_select\\difficulty_names", map_list.saved_difficulty,
+			text + NUMBEROF(label) - 1, ROW_TEXT_LENGTH - NUMBEROF(label) + 1);
+		return;
+	}
+	string_get("pc\\main_menu\\map_list", map_stock_level(level), text);
 }
 
 static void map_map_row_text(short entry, wchar_t *text)
@@ -6311,6 +6355,10 @@ static boolean map_list_initialize(struct widget_instance *list)
 	 * co-op chooser. Ordinary local multiplayer keeps its map kinds. */
 	map_list.hosting = global_network_game_server_get() != NULL &&
 		(!network_game_is_splitscreen_local() || network_game_forge_hosting());
+	network_coop_continue_request(FALSE);
+	map_list.continuing = FALSE;
+	map_list.saved_profile = player_ui_get_active_player_profile_index(0);
+	map_list.saved_level = NONE;
 	/* (the list found first, so that the view knows the sources it has) */
 	ui_widget_port_refresh_multiplayer_maps();
 	map_view_open(&create_game_view);
@@ -6330,7 +6378,9 @@ static boolean map_list_initialize(struct widget_instance *list)
 	}
 	if (operation && map_list.hosting)
 	{
-		map_list.kind = config_boolean("network.firefight_encounter") ? MAP_KIND_SINGLEPLAYER : MAP_KIND_CUSTOM_SINGLEPLAYER;
+		map_list.saved_level = map_coop_checkpoint(&map_list.saved_difficulty);
+		map_list.kind = map_list.saved_level != NONE || config_boolean("network.firefight_encounter") ?
+			MAP_KIND_SINGLEPLAYER : MAP_KIND_CUSTOM_SINGLEPLAYER;
 		if (map_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER &&
 			!custom_map_count(TRUE, map_list.map_count) && mcc_maps_type_count(TRUE))
 			mcc_kind = MAP_KIND_MCC_SINGLEPLAYER;
@@ -6398,6 +6448,8 @@ static void map_list_update(struct widget_instance *list)
 		map_list.kind = kind;
 		map_list.step = MAP_STEP_MAPS;
 		map_list.first = map_list.chosen = 0;
+		if (kind == MAP_KIND_SINGLEPLAYER)
+			map_list.saved_level = map_coop_checkpoint(&map_list.saved_difficulty);
 		if (kind == MAP_KIND_MULTIPLAYER)
 			map_list.chosen = MAP_VIEW_ROWS;
 	}
@@ -6433,6 +6485,7 @@ static void map_list_update(struct widget_instance *list)
 	}
 	else if (kind == MAP_KIND_SINGLEPLAYER)
 	{
+		shown = map_stock_level(shown);
 		map_description_show(description, shown, NONE);
 		level_description(description, "replay_level", shown, FALSE, NULL, NONE);
 	}
@@ -6455,17 +6508,23 @@ screen (the gametypes open on TRUE). */
 static boolean map_list_choose(struct widget_instance *list, boolean *widget_deleted)
 {
 	short chosen;
+	boolean continuing;
 
 	map_list_update(list);
 	chosen = map_list.chosen;
+	map_list.continuing = FALSE;
 
 	if (map_kind_mcc(map_list.kind))
 		return mcc_host_list_choose(list, widget_deleted);
 
 	if (chosen >= map_step_count())
 		return campaign_fail();
-	if (map_list.step == MAP_STEP_DIFFICULTIES)
+	continuing = map_list.step == MAP_STEP_MAPS && map_list.kind == MAP_KIND_SINGLEPLAYER &&
+		chosen == 0 && map_list.saved_level != NONE;
+	if (map_list.step == MAP_STEP_DIFFICULTIES || continuing)
 	{
+		char const *name;
+
 #ifdef HALO_GAME_BROWSER
 		/* (no co-op while a machine that does not play it, the original
 		Xbox, is in the game: Delta's platform policy) */
@@ -6476,15 +6535,16 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 		}
 #endif
 		/* the co-op game set up, then Server Setup in the gametypes' place */
-		if (!ui_widget_port_cooperative_level_choose(map_list.kind == MAP_KIND_SINGLEPLAYER ?
-			main_get_solo_level_name(map_list.level) : custom_map_name(TRUE, map_list.map_count,
-				map_list.play_mode == _ui_map_mode_extraction ?
-					ui_map_list_play_mode_row(_ui_map_mode_extraction, map_list.level) : map_list.level),
-			chosen))
-		{
+		name = map_list.kind == MAP_KIND_SINGLEPLAYER ?
+			main_get_solo_level_name(map_stock_level(continuing ? 0 : map_list.level)) :
+			custom_map_name(TRUE, map_list.map_count, map_list.play_mode == _ui_map_mode_extraction ?
+				ui_map_list_play_mode_row(_ui_map_mode_extraction, map_list.level) : map_list.level);
+		if (!ui_widget_port_cooperative_level_choose(name, continuing ? map_list.saved_difficulty : chosen))
 			return campaign_fail();
-		}
-		return ui_widget_port_open(list, SERVER_SETUP_NAME, widget_deleted);
+		if (!ui_widget_port_open(list, SERVER_SETUP_NAME, widget_deleted))
+			return FALSE;
+		map_list.continuing = continuing;
+		return TRUE;
 	}
 	if (map_list.play_mode == _ui_map_mode_survival || map_list.play_mode == _ui_map_mode_regional_extraction)
 	{
@@ -7237,6 +7297,20 @@ static boolean server_start(void)
 	 * While it is pending, keep Server Setup's settings editable. */
 	if (mcc_ui_network_map_pending(global_network_game_server_get()))
 		return FALSE;
+	if (map_list.continuing)
+	{
+		void *server = global_network_game_server_get();
+		struct network_game const *game = server ? network_game_server_get_game(server) : NULL;
+		short difficulty;
+
+		if (!game_cooperative(game) || main_get_solo_level_from_name(game->map.name) != map_list.saved_level ||
+			game->difficulty != map_list.saved_difficulty ||
+			map_coop_checkpoint(&difficulty) != map_list.saved_level || difficulty != map_list.saved_difficulty)
+		{
+			display_error_text_deferred(L"Cannot continue co-op.\r\nCheck the saved game\r\nand campaign settings.", NONE);
+			return campaign_fail();
+		}
+	}
 	if (text_field_editing(NULL))
 		text_field_end(TRUE);
 	network_game_server_port_set_settings(multiplayer.game_name,
@@ -7264,7 +7338,11 @@ static boolean server_start(void)
 		web_online_game_started();
 	}
 #endif
-	return global_network_game_server_get() != NULL;
+	if (!global_network_game_server_get())
+		return FALSE;
+	network_coop_continue_request(map_list.continuing);
+	map_list.continuing = FALSE;
+	return TRUE;
 }
 
 /* ---- the browser (Join Game > Server Browser, LAN, Direct Link): the

@@ -131,6 +131,7 @@ network_test_update, which does nothing there */
 #include "bink/bink_playback.h"
 #include "interface/player_ui.h"
 #include "saved games/player_profile.h"
+#include "saved games/game_state.h"
 #include "interface/ui_widget.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_client_manager.h"
@@ -3260,14 +3261,30 @@ void network_test_update(
 				 * player selected across the menu -> game transition, as
 				 * the lobby does. Never choose a profile for a named bot,
 				 * an online match or a test using the ordinary save root. */
-				if (network_test.local && config_boolean("debug.network_test_profile") &&
+				if ((network_test.local || !config_boolean("network.online")) &&
+					config_boolean("debug.network_test_profile") &&
 					config_string("paths.saves")[0] &&
-					!config_string("debug.network_test_name")[0] && player_ui_get_active_player_profile_index(0) == NONE)
+					!config_string("debug.network_test_name")[0])
 				{
-					long last = player_ui_get_player1_last_used_profile_index();
-					struct player_profile profile;
-					if (last != NONE && player_profile_get(last, &profile))
-						player_ui_set_active_player_profile(0, last, &profile);
+					if (player_ui_get_active_player_profile_index(0) == NONE)
+					{
+						long last = player_ui_get_player1_last_used_profile_index();
+						struct player_profile profile;
+						if (last != NONE && player_profile_get(last, &profile))
+							player_ui_set_active_player_profile(0, last, &profile);
+					}
+					if (config_boolean("debug.network_test_coop_continue") && !config_boolean("network.online"))
+					{
+						char saved_map[256];
+						short difficulty;
+						if (game_state_port_coop_saved_game(saved_map, &difficulty))
+						{
+							platform_log("network test: host Continue on %s difficulty %d", saved_map, difficulty);
+							network_coop_continue_request(TRUE);
+						}
+						else
+							platform_log("network test: host has no readable co-op checkpoint");
+					}
 				}
 #endif
 				network_test_set_name();

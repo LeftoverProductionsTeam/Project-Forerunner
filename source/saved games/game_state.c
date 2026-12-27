@@ -106,6 +106,17 @@ symbols in this file:
 #include "real_math.h"
 #include "console.h"
 #include "game_state.h"
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+#include "interface/player_ui.h"
+#include "bungie_net/common/thread.h"
+#include "stubbs_mode.h"
+#include "../../port/linux/src/posix.h"
+#include "../../port/third_party/zlib/zlib_prefixed.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <stddef.h>
+void platform_translate_path(char const *xbox_path, char *host_path, unsigned long host_path_size);
+#endif
 #include "coop_vehicles.h" /* port: preserve replacement-vehicle homes across reverts */
 #include "network_coop.h" /* port: checkpoint roster restoration and host team-wipe policy */
 #include "game.h"
@@ -327,6 +338,9 @@ static void game_state_call_after_load_procs(
 void game_state_dispose(
 	void)
 {
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	game_state_port_coop_flush(TRUE);
+#endif
 	game_state_free_buffer();
 	game_state_close_file();
 
@@ -383,6 +397,9 @@ void game_state_initialize_for_new_map(
 void game_state_dispose_from_old_map(
 	void)
 {
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	game_state_port_coop_flush(TRUE);
+#endif
 	return;
 }
 
@@ -1091,6 +1108,204 @@ boolean game_state_image_accept(
 
 	return TRUE;
 }
+
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+/* Host Continue and background checkpoint copying adapted from erin.cena,
+ * OpenH1/goath1 470bb1f7b71409318a3ec0b94d68165582139aba and
+ * 66ab97dff9e53b2bd4dfc05d0ff0e292c3ddee05 (AGPL-3.0-or-later).
+ * One atomic profile record. The session checkpoint remains authoritative
+ * for normal reverts, even if there is no space for a persistent copy. */
+enum { HOST_HOME_BYTES = 64 * 1024 };
+
+struct host_save_header
+{
+	char signature[8];
+	long image_bytes, guidance_bytes, home_bytes;
+	long tick;
+	struct game_state_header game;
+	unsigned long payload_crc;
+	unsigned long header_crc;
+};
+
+static struct
+{
+	struct thread_reference *thread;
+	struct host_save_header *record;
+	char path[1024];
+	boolean written;
+} host_write;
+
+static boolean host_save_path(char *path)
+{
+	char directory[256];
+	if (player_ui_get_active_player_profile_index(0) == NONE ||
+		!player_ui_get_path_to_local_player_profile_directory(0, directory) ||
+		!directory[0] || strlen(directory) + sizeof("coop-host.bin") > sizeof(directory))
+		return FALSE;
+	strcat(directory, "coop-host.bin");
+	platform_translate_path(directory, path, 1024);
+	return path[0] && strlen(path) < 1023;
+}
+
+static unsigned long host_save_header_crc(struct host_save_header const *record)
+{
+	return crc32(0, (byte const *)record, offsetof(struct host_save_header, header_crc));
+}
+
+static boolean host_save_header_valid(struct host_save_header const *record, unsigned long bytes)
+{
+	return !memcmp(record->signature, "FRCOOP01", 8) && record->header_crc == host_save_header_crc(record) &&
+		record->image_bytes == GAME_STATE_SIZE && record->home_bytes >= 0 && record->home_bytes <= HOST_HOME_BYTES &&
+		record->guidance_bytes == network_coop_guidance_size() &&
+		bytes == sizeof(*record) + GAME_STATE_SIZE + record->guidance_bytes + record->home_bytes &&
+		record->tick >= 0 && record->game.difficulty >= 0 && record->game.difficulty < NUMBER_OF_GAME_DIFFICULTY_LEVELS &&
+		record->game.allocation_size_checksum == (unsigned long)game_state_globals.allocation_size_checksum &&
+		record->game.map_name[sizeof(record->game.map_name) - 1] == 0 &&
+		main_get_solo_level_from_name(record->game.map_name) != NONE;
+}
+
+static unsigned long __stdcall host_save_write(void *input)
+{
+	struct host_save_header *record = input;
+	char lock_path[1040];
+	int lock;
+	long size = GAME_STATE_SIZE + record->guidance_bytes + record->home_bytes;
+
+	/* The worker owns only the frozen record and copied host path. */
+	record->payload_crc = crc32(0, (byte const *)(record + 1), size);
+	record->header_crc = host_save_header_crc(record);
+	_snprintf(lock_path, sizeof(lock_path), "%s.lock", host_write.path);
+	lock = posix_gear_lock(lock_path);
+	if (lock >= 0)
+	{
+		host_write.written = posix_gear_replace(host_write.path, record, sizeof(*record) + size);
+		posix_gear_unlock(lock);
+	}
+	return 0;
+}
+
+void game_state_port_coop_flush(boolean wait)
+{
+	if (!host_write.record)
+		return;
+	if (host_write.thread)
+	{
+		while (!thread_has_exited(host_write.thread))
+		{
+			if (!wait)
+				return;
+			Sleep(1);
+		}
+		dispose_thread(host_write.thread);
+		host_write.thread = NULL;
+	}
+	error(_error_silent, host_write.written ? "co-op: saved host checkpoint at tick %ld" :
+		"co-op: could not persist tick %ld. Check profile permissions and disk space. Session checkpoint retained.",
+		host_write.record->tick);
+	free(host_write.record);
+	host_write.record = NULL;
+}
+
+void game_state_port_coop_store(void const *guidance)
+{
+	struct host_save_header *record;
+	byte *image;
+	long hud_size = network_coop_guidance_size();
+
+	game_state_port_coop_flush(TRUE);
+	if (!host_save_path(host_write.path))
+		return;
+	record = malloc(sizeof(*record) + GAME_STATE_SIZE + hud_size + HOST_HOME_BYTES);
+	if (!record)
+	{
+		error(_error_silent, "co-op: insufficient memory for a profile copy. Session checkpoint retained.");
+		return;
+	}
+	csmemset(record, 0, sizeof(*record));
+	csmemcpy(record->signature, "FRCOOP01", 8);
+	record->game = *game_state_globals.header;
+	record->tick = game_time_get();
+	record->image_bytes = GAME_STATE_SIZE;
+	record->guidance_bytes = hud_size;
+	image = (byte *)(record + 1);
+	csmemcpy(image, game_state_globals.base_address, GAME_STATE_SIZE);
+	csmemcpy(image + GAME_STATE_SIZE, guidance, hud_size);
+	record->home_bytes = coop_vehicles_saved_homes(image + GAME_STATE_SIZE + hud_size, HOST_HOME_BYTES, global_scenario_get());
+	host_write.record = record;
+	host_write.written = FALSE;
+	if (!create_thread(FLAG(1), host_save_write, record, &host_write.thread))
+	{
+		host_save_write(record);
+		game_state_port_coop_flush(TRUE);
+	}
+}
+
+/* Menu discovery reads only a fixed-size prefix. The full record, map
+ * checksum and internal image are checked again on the loaded level. */
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty)
+{
+	struct host_save_header record;
+	char path[1024];
+	FILE *file;
+	long size;
+	boolean valid;
+
+	map_name[0] = 0;
+	game_state_port_coop_flush(TRUE);
+	if (stubbs_mode_active() || !host_save_path(path) || !(file = fopen(path, "rb")))
+		return FALSE;
+	valid = fread(&record, sizeof(record), 1, file) == 1 && !fseek(file, 0, SEEK_END) &&
+		(size = ftell(file)) > 0 && host_save_header_valid(&record, size);
+	fclose(file);
+	if (!valid)
+		return FALSE;
+	csmemcpy(map_name, record.game.map_name, sizeof(record.game.map_name));
+	*difficulty = record.game.difficulty;
+	return TRUE;
+}
+
+boolean game_state_port_coop_load(void)
+{
+	struct host_save_header *record;
+	char path[1024];
+	long capacity = sizeof(*record) + GAME_STATE_SIZE + network_coop_guidance_size() + HOST_HOME_BYTES;
+	long offset = (byte *)game_state_globals.header - (byte *)game_state_globals.base_address;
+	posix_ulong size;
+	byte *image, *guidance;
+	boolean loaded = FALSE;
+
+	game_state_port_coop_flush(TRUE);
+	if (!host_save_path(path) || !(record = malloc(capacity)))
+		return FALSE;
+	image = (byte *)(record + 1);
+	guidance = image + GAME_STATE_SIZE;
+	if (posix_gear_read(path, record, capacity, &size) == 1 && size >= sizeof(*record) &&
+		host_save_header_valid(record, size) && record->payload_crc == crc32(0, image, size - sizeof(*record)) &&
+		offset >= 0 && offset <= GAME_STATE_SIZE - (long)sizeof(record->game) &&
+		!memcmp(&record->game, image + offset, sizeof(record->game)) &&
+		record->game.difficulty == game_difficulty_level_get() && game_state_header_valid(&record->game, FALSE) &&
+		network_coop_guidance_valid(guidance))
+	{
+		game_state_note_event("host co-op continue");
+		game_state_call_before_load_procs();
+		loaded = game_state_image_accept(image, GAME_STATE_SIZE);
+		if (loaded)
+		{
+			network_coop_restore_guidance(guidance);
+			coop_vehicles_saved_homes_load(guidance + record->guidance_bytes, record->home_bytes, global_scenario_get());
+		}
+		game_state_call_after_load_procs();
+	}
+	free(record);
+	return loaded;
+}
+#else
+boolean game_state_port_coop_saved_game(char *map_name, short *difficulty)
+{
+	map_name[0] = 0;
+	return FALSE;
+}
+#endif
 
 struct data_array *game_state_data_new(
 	const char *name,

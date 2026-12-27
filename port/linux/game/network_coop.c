@@ -117,6 +117,8 @@ index and tag, since the map placed them at the same index everywhere.
 #include "physics/collision_usage.h"
 #include "rasterizer/rasterizer_cinematics.h"
 #include "saved games/game_state.h"
+#include "interface/player_ui.h"
+#include "stubbs_mode.h"
 #include "delta.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
@@ -2522,6 +2524,89 @@ void network_coop_new_game(
 	coop_vehicles_new_game();
 }
 
+/* Host Continue adapted from erin.cena, OpenH1/goath1,
+ * 470bb1f7b71409318a3ec0b94d68165582139aba and ba8beadf5fcc81f0febff5a54811088afe229704
+ * (AGPL-3.0-or-later). A request belongs only to this lobby's next game. */
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+static boolean coop_continue_requested;
+static long coop_continue_profile = NONE;
+static boolean coop_allow_profile_save;
+
+long network_coop_guidance_size(void)
+{
+	return sizeof(checkpoint_hud_state);
+}
+
+boolean network_coop_guidance_valid(void const *bytes)
+{
+	struct coop_script_hud const *state = bytes;
+	short i;
+
+	if (state->nav_point_count < 0 || state->nav_point_count > MAXIMUM_NAV_POINTS ||
+		(state->objective != NONE && (state->objective < 0 || state->objective >= hud_messaging_port_message_count())))
+		return FALSE;
+	for (i = 0; i < state->nav_point_count; i++)
+	{
+		struct coop_script_nav_point const *p = &state->nav_points[i];
+		boolean team = p->kind == _coop_nav_point_team_flag || p->kind == _coop_nav_point_team_object;
+		boolean flag = p->kind == _coop_nav_point_team_flag || p->kind == _coop_nav_point_unit_flag;
+		if (p->kind < _coop_nav_point_team_flag || p->kind > _coop_nav_point_unit_object ||
+			(p->nav_index != NONE && (p->nav_index < 0 || p->nav_index >= hud_globals->waypoint.arrows.count)) ||
+			(team && (p->target < 0 || p->target >= NUMBER_OF_SOLO_CAMPAIGN_TEAMS)) ||
+			(flag && (p->marker < 0 || p->marker >= global_scenario_get()->cutscene_flags.count)))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+void network_coop_restore_guidance(void const *bytes)
+{
+	csmemcpy(&checkpoint_hud_state, bytes, sizeof(checkpoint_hud_state));
+}
+#endif
+
+void network_coop_continue_request(boolean enable)
+{
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	coop_continue_requested = enable;
+	coop_continue_profile = enable ? player_ui_get_active_player_profile_index(0) : NONE;
+	coop_allow_profile_save = FALSE;
+#endif
+}
+
+/* Resume before the first distributed tick. The native after-load path
+ * reconciles the live roster, BSP, clocks and queues. Make the repaired
+ * roster the in-session wipe target without overwriting the disk slot. */
+void network_coop_game_started(void)
+{
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	boolean resume = coop_continue_requested;
+	long profile = player_ui_get_active_player_profile_index(0);
+	boolean same_profile = profile != NONE && profile == coop_continue_profile;
+
+	network_coop_continue_request(FALSE);
+	if (!coop_host() || halo_server_mode() || stubbs_mode_active() || extraction_owns_map() ||
+		coop_enemies_firefight_active() || coop_enemies_authored_round() || profile == NONE ||
+		main_get_solo_level_from_name(main_get_map_name()) == NONE)
+		return;
+	if (resume)
+	{
+		if (!same_profile || !game_state_port_coop_load())
+		{
+			error(_error_silent, "co-op: checkpoint unavailable or incompatible with this map, difficulty or profile. Saved copy retained.");
+			hud_print_message(0, L"Can't resume this checkpoint. Starting fresh. Saved copy retained.");
+			return;
+		}
+		network_coop_reverted(game_time_get());
+		players_note_checkpoint();
+		game_state_save();
+		error(_error_silent, "co-op: continued host checkpoint at tick %ld", game_time_get());
+	}
+	coop_continue_profile = profile;
+	coop_allow_profile_save = TRUE;
+#endif
+}
+
 /* game_state.c calls only after the checkpoint file was written. This
 metadata stays outside the saved image, as the live machine table does. */
 void network_coop_checkpoint_saved(
@@ -2539,6 +2624,11 @@ void network_coop_checkpoint_saved(
 	/* This callback follows a successful native checkpoint write. The replay
 	 * cache is outside that image, just like live session membership. */
 	checkpoint_hud_state = host_hud_state;
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	if (coop_allow_profile_save && coop_continue_profile == player_ui_get_active_player_profile_index(0) &&
+		!extraction_owns_map() && !coop_enemies_firefight_active() && !coop_enemies_authored_round())
+		game_state_port_coop_store(&checkpoint_hud_state);
+#endif
 	csmemset(checkpoint_players.players, NONE, sizeof(checkpoint_players.players));
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
@@ -4378,6 +4468,9 @@ void network_coop_host_tick(
 		return;
 	}
 	host_resend_update();
+#ifdef HALO_HOST_CAMPAIGN_SAVE
+	game_state_port_coop_flush(FALSE);
+#endif
 	coop_finish_spawn_deaths(FALSE);
 	players_vitality_keep();
 	host_friendly_fire_update();

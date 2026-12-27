@@ -2125,6 +2125,7 @@ boolean network_game_client_game_has_started(
 					network_game_client_late_join_clock_pending =
 						game_connection() == _game_connection_network_client;
 					game_initial_pulse();
+					network_coop_game_started();
 				}
 				else
 				{

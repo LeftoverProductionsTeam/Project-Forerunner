@@ -1,6 +1,7 @@
 #include "harness.h"
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 128
 #define MAXIMUM_OBJECTS_PER_MAP 8192
@@ -29,7 +30,8 @@ enum { _collision_test_structure_bit, _collision_test_objects_bit, _collision_te
 #define _collision_test_objects_sight_blocking_flags 0
 #define _object_mask_all 0xffffffffUL
 #define _object_mask_projectile FLAG(_object_type_projectile)
-struct scenario_object_datum {short name_index;unsigned short on_bsp_flags;real_point3d position;};
+struct scenario_object_datum {short name_index;unsigned short on_bsp_flags;real_point3d position;short palette_entry_index;};
+struct scenario_object_palette_entry {struct {long index;} reference;};
 typedef unsigned short word;
 struct player_datum {long unit_index;};
 struct location {long leaf_index; short cluster_index;};
@@ -253,6 +255,15 @@ static void forge_apply_placement_physics(long index,unsigned char mode){CHECK(!
 #undef error
 #undef object_new
 
+static struct scenario {struct tag_block ai_encounters,structure_bsp_references,vehicles,vehicle_palette;short type;} rider_scenario;
+#define global_scenario_get() (&rider_scenario)
+static struct tag_block *scenario_get_object_type_scenario_datums(struct scenario *scenario, short type, long *size);
+static void *tag_block_get_element_with_size(struct tag_block *block, long row, long size);
+static boolean valid_real_vector3d_axes2(real_vector3d const *f,real_vector3d const *u) {
+ return fabsf(f->i*f->i+f->j*f->j+f->k*f->k-1.f)<.001f &&
+        fabsf(u->i*u->i+u->j*u->j+u->k*u->k-1.f)<.001f &&
+        fabsf(f->i*u->i+f->j*u->j+f->k*u->k)<.001f;
+}
 #include "under_test.inc"
 
 #include "rider_types.inc"
@@ -264,10 +275,8 @@ struct squad_definition {short default_state,initial_state;};
 struct encounter_definition {struct tag_block squads;};
 static struct squad_definition rider_squads[2];
 static struct encounter_definition rider_encounters[4];
-static struct scenario {struct tag_block ai_encounters,structure_bsp_references,vehicles,vehicle_palette;short type;} rider_scenario;
 static long rider_attempts,rider_successes,rider_statuses,rider_variants[4];
 static short rider_offsets[4];
-#define global_scenario_get() (&rider_scenario)
 #define object_try_and_get_and_verify_type(index,mask) get(index)
 #define _object_mask_unit 1
 static boolean coop_enemies_host(void) {return connection==2&&coop;}
@@ -367,6 +376,61 @@ static void checkpoint(void) {
  coop_vehicles_after_load();CHECK(!coop_vehicle_homes.homes[0].copies&&coop_vehicle_homes.homes[0].current==index,"budget not restored");
  coop_vehicle_homes.homes[0].copies=1;coop_vehicles_before_save();coop_vehicle_homes.homes[0].copies=9;coop_vehicles_after_load();CHECK(coop_vehicle_homes.homes[0].copies==1,"consumed budget not restored");
  now=103;coop_vehicles_after_load();CHECK(!coop_vehicle_homes.count,"unrelated core retained handles");
+}
+static void host_continue(void) {
+ struct scenario_object_datum reloaded[4]={{0}};
+ struct scenario_object_palette_entry palette[1]={{{1}}};
+ struct coop_saved_home row;
+ byte storage[sizeof(struct coop_saved_homes)+2*sizeof(row)+2];
+ byte *image=storage+1; /* the packet need not have native pointer alignment */
+ long vehicle=reset(),size=(long)sizeof(storage)-2,copy;
+ rider_scenario.vehicles=(struct tag_block){4,sources};
+ rider_scenario.vehicle_palette=(struct tag_block){1,palette};
+ rider_scenario.structure_bsp_references.count=2;
+ now=102;
+ get(vehicle)->object.variant_number=3;
+ get(vehicle)->object.base_change_colors[0]=.25f;
+ settle();drive(vehicle,11);copy=last_copy;
+ coop_vehicles_register(make(2,1),&sources[3]); /* second vehicle still settling */
+ CHECK(!coop_vehicles_saved_homes(image,size,&rider_scenario),"exported without a checkpoint");
+ coop_vehicles_before_save();
+ memset(storage,0x5a,sizeof(storage));
+ CHECK(!coop_vehicles_saved_homes(image,size-1,&rider_scenario)&&image[0]==0x5a,"short export wrote data");
+ CHECK(coop_vehicles_saved_homes(image,size,&rider_scenario)==size,"host vehicle export failed");
+ CHECK(storage[0]==0x5a&&storage[size+1]==0x5a,"vehicle export exceeded bounds");
+ rider_scenario.vehicles.address=reloaded;
+ coop_vehicles_new_game();
+ coop_vehicles_saved_homes_load(image,size,&rider_scenario);
+ CHECK(!coop_vehicle_homes.count,"homes published before the image's tick was restored");
+ coop_vehicles_after_load();
+ CHECK(coop_vehicle_homes.count==2&&coop_vehicle_homes.homes[0].source==&reloaded[0]&&
+       coop_vehicle_homes.homes[1].source==&reloaded[3],"host homes did not rebind to loaded scenario");
+ CHECK(coop_vehicle_homes.homes[0].current==copy&&coop_vehicle_homes.homes[0].anchored&&
+       !coop_vehicle_homes.homes[1].anchored&&coop_vehicle_homes.homes[0].placement.variant_number==3&&
+       coop_vehicle_homes.homes[0].placement.change_colors[0]==.25f,"lost placement, handle or delivery state");
+ drive(copy,11);
+ CHECK(new_count==1&&coop_vehicle_homes.homes[0].copies==1,"rehosting replenished spent copies");
+ now++;
+ coop_vehicles_after_load();CHECK(!coop_vehicle_homes.count,"loaded homes from a different tick");
+ now--;
+ coop_vehicles_saved_homes_load(NULL,0,&rider_scenario);
+ coop_vehicles_after_load();CHECK(!coop_vehicle_homes.count,"missing table reused old homes");
+ coop_vehicles_saved_homes_load(image,size-1,&rider_scenario);CHECK(!saved_valid,"accepted short table");
+ coop_vehicles_saved_homes_load(image,size+1,&rider_scenario);CHECK(!saved_valid,"accepted trailing data");
+ connection=1;
+ coop_vehicles_saved_homes_load(image,size,&rider_scenario);CHECK(!saved_valid,"guest accepted host homes");
+ connection=2;
+ palette[0].reference.index=4;
+ coop_vehicles_saved_homes_load(image,size,&rider_scenario);CHECK(!saved_valid,"accepted another palette");
+ palette[0].reference.index=1;
+ memcpy(&row,image+sizeof(struct coop_saved_homes)+sizeof(row),sizeof(row));
+ row.row=4;
+ memcpy(image+sizeof(struct coop_saved_homes)+sizeof(row),&row,sizeof(row));
+ coop_vehicles_saved_homes_load(image,size,&rider_scenario);
+ coop_vehicles_after_load();CHECK(!saved_valid&&!coop_vehicle_homes.count,"accepted a partial or foreign set of homes");
+ row.row=0;
+ memcpy(image+sizeof(struct coop_saved_homes)+sizeof(row),&row,sizeof(row));
+ coop_vehicles_saved_homes_load(image,size,&rider_scenario);CHECK(!saved_valid,"accepted duplicate vehicle row");
 }
 static void recreated(void) {
  long index=reset();settle();drive(index,11);coop_vehicles_register(make(2,1),&sources[0]);CHECK(coop_vehicle_homes.count==1&&coop_vehicle_homes.homes[0].copies==1,"script recreation reset budget");
@@ -1394,6 +1458,7 @@ int main(int argc,char **argv) {
  if(!strcmp(argv[1],"counts"))counts();else if(!strcmp(argv[1],"authority"))authority();
  else if(!strcmp(argv[1],"driving"))driving();else if(!strcmp(argv[1],"delivery"))delivery();
  else if(!strcmp(argv[1],"chain"))chain();else if(!strcmp(argv[1],"blocked"))blocked_test();
- else if(!strcmp(argv[1],"checkpoint"))checkpoint();else if(!strcmp(argv[1],"recreated"))recreated();else return 2;
+ else if(!strcmp(argv[1],"checkpoint"))checkpoint();else if(!strcmp(argv[1],"host-continue"))host_continue();
+ else if(!strcmp(argv[1],"recreated"))recreated();else return 2;
  return 0;
 }

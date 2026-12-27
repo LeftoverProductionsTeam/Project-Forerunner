@@ -30,6 +30,7 @@ it must not manufacture homes or budgets from coop_vehicle_homes in an unknown s
 #include "units/vehicle_definitions.h"
 #include "network_coop.h"
 #include "coop_vehicles.h"
+#include <stdint.h>
 
 char const *config_string(char const *name);
 long config_integer(char const *name);
@@ -325,6 +326,154 @@ void coop_vehicles_before_save(void)
 		saved_tick = game_time_get();
 		saved_valid = TRUE;
 	}
+}
+
+/* Host Continue adapted from erin.cena, OpenH1/goath1 (AGPL-3.0-or-later)
+ * https://github.com/OpenH1/goath1/commit/470bb1f7b71409318a3ec0b94d68165582139aba
+ * Store only active rows with the image. Resolve a source by its authored
+ * vehicle row, never by adding a file-supplied offset to a live pointer. */
+struct coop_saved_homes
+{
+	long tick;
+	long count;
+};
+
+struct coop_saved_home
+{
+	long row, current, definition;
+	short copies, settled, bsp, entered, variant;
+	real_point3d position, center;
+	real_vector3d forward, up;
+	real radius;
+	real colors[sizeof(((struct object_placement_data *)0)->change_colors) / sizeof(real)];
+};
+
+long coop_vehicles_saved_homes(void *buffer, long size, void const *base)
+{
+	struct coop_saved_homes saved;
+	struct tag_block *placements;
+	uintptr_t start;
+	long stride, needed, number;
+
+	if (!buffer || !base || !saved_valid || !vehicles_host() || base != global_scenario_get() ||
+		saved_vehicles.count <= 0 || saved_vehicles.count > VEHICLE_HOMES)
+		return 0;
+	saved.tick = saved_tick;
+	saved.count = saved_vehicles.count;
+	needed = (long)(sizeof(saved) + saved.count * sizeof(struct coop_saved_home));
+	if (size < needed)
+		return 0;
+	placements = scenario_get_object_type_scenario_datums(global_scenario_get(), _object_type_vehicle, &stride);
+	if (placements->count < saved.count || !placements->address || stride < (long)sizeof(struct scenario_object_datum))
+		return 0;
+	start = (uintptr_t)tag_block_get_element_with_size(placements, 0, stride);
+	csmemcpy(buffer, &saved, sizeof(saved));
+	for (number = 0; number < saved.count; number++)
+	{
+		struct coop_vehicle_home const *home = &saved_vehicles.homes[number];
+		struct coop_saved_home record;
+		uintptr_t offset = (uintptr_t)home->source - start;
+
+		if (!start || (uintptr_t)home->source < start || offset % stride ||
+			offset / stride >= (uintptr_t)placements->count)
+			return 0;
+		csmemset(&record, 0, sizeof(record));
+		record.row = (long)(offset / stride);
+		record.current = home->current;
+		record.definition = home->definition;
+		record.copies = home->copies;
+		record.settled = home->settled;
+		if (home->anchored)
+		{
+			record.entered = home->entered;
+			record.bsp = home->bsp;
+			record.variant = home->placement.variant_number;
+			record.position = home->placement.position;
+			record.center = home->center;
+			record.forward = home->placement.forward;
+			record.up = home->placement.up;
+			record.radius = home->radius;
+			csmemcpy(record.colors, home->placement.change_colors, sizeof(record.colors));
+		}
+		csmemcpy((byte *)buffer + sizeof(saved) + number * sizeof(record), &record, sizeof(record));
+	}
+	return needed;
+}
+
+void coop_vehicles_saved_homes_load(void const *buffer, long size, void const *base)
+{
+	struct coop_saved_homes saved;
+	struct scenario *scenario;
+	struct tag_block *placements;
+	long stride, number;
+
+	saved_valid = FALSE;
+	if (!buffer || !base || !vehicles_host() || base != global_scenario_get() || size < (long)sizeof(saved))
+		return;
+	csmemcpy(&saved, buffer, sizeof(saved));
+	if (saved.tick < 0 || saved.count <= 0 || saved.count > VEHICLE_HOMES ||
+		size != (long)(sizeof(saved) + saved.count * sizeof(struct coop_saved_home)))
+		return;
+	scenario = global_scenario_get();
+	placements = scenario_get_object_type_scenario_datums(scenario, _object_type_vehicle, &stride);
+	if (placements->count < saved.count || !placements->address || stride < (long)sizeof(struct scenario_object_datum) ||
+		!scenario->vehicle_palette.address)
+		return;
+	csmemset(&saved_vehicles, 0, sizeof(saved_vehicles));
+	for (number = 0; number < saved.count; number++)
+	{
+		struct coop_saved_home record;
+		struct coop_vehicle_home *home = &saved_vehicles.homes[number];
+		struct scenario_object_palette_entry const *entry;
+		long i;
+
+		csmemcpy(&record, (byte const *)buffer + sizeof(saved) + number * sizeof(record), sizeof(record));
+		if (!VALID_INDEX(record.row, placements->count) || record.definition == NONE ||
+			!VALID_INDEX(DATUM_INDEX_TO_ABSOLUTE_INDEX(record.current), MAXIMUM_OBJECTS_PER_MAP) ||
+			record.copies < 0 || record.copies > vehicles_extra_count(HALO_PORT_MAXIMUM_NETWORK_PLAYERS, 200, 0) ||
+			record.settled < 0 || record.settled > VEHICLE_SETTLE_TICKS ||
+			(record.entered && (record.entered != TRUE || record.settled != VEHICLE_SETTLE_TICKS)))
+			return;
+		home->source = tag_block_get_element_with_size(placements, record.row, stride);
+		if (!home->source || !VALID_INDEX(home->source->palette_entry_index, scenario->vehicle_palette.count))
+			return;
+		entry = TAG_BLOCK_GET_ELEMENT(&scenario->vehicle_palette, home->source->palette_entry_index,
+			struct scenario_object_palette_entry);
+		if (!entry || entry->reference.index != record.definition)
+			return;
+		for (i = 0; i < number; i++)
+			if (saved_vehicles.homes[i].source == home->source)
+				return;
+		home->current = record.current;
+		home->definition = record.definition;
+		home->copies = record.copies;
+		home->settled = record.settled;
+		if (record.settled == VEHICLE_SETTLE_TICKS)
+		{
+			if (!VALID_INDEX(record.bsp, scenario->structure_bsp_references.count) ||
+				!valid_real_point3d(&record.position) || !valid_real_point3d(&record.center) ||
+				!valid_real_vector3d_axes2(&record.forward, &record.up) ||
+				!valid_real(record.radius) || record.radius <= 0)
+				return;
+			for (i = 0; i < (long)NUMBEROF(record.colors); i++)
+				if (!valid_real(record.colors[i]))
+					return;
+			home->anchored = TRUE;
+			home->entered = (boolean)record.entered;
+			home->bsp = record.bsp;
+			home->center = record.center;
+			home->radius = record.radius;
+			object_placement_data_new(&home->placement, home->definition, NONE);
+			home->placement.variant_number = record.variant;
+			home->placement.position = record.position;
+			home->placement.forward = record.forward;
+			home->placement.up = record.up;
+			csmemcpy(home->placement.change_colors, record.colors, sizeof(record.colors));
+		}
+	}
+	saved_vehicles.count = (short)saved.count;
+	saved_tick = saved.tick;
+	saved_valid = TRUE;
 }
 
 void coop_vehicles_after_load(void)

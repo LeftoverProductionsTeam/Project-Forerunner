@@ -3112,7 +3112,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"their keys split by spaces (\"double_kill killing_spree\"), with\n"
 		"display.medals on. Leave it empty for none." },
 	{ "debug.network_test_profile", _config_boolean, "false", "HALO_NETWORK_TEST_PROFILE", _environment_value,
-		_platform_desktop, "Test only. Load player one's last profile for local matches with a disposable save root." },
+		_platform_desktop, "Test only. Load player one's last profile for local matches or offline hosts with a disposable save root." },
+	{ "debug.network_test_coop_continue", _config_boolean, "false", "HALO_NETWORK_TEST_COOP_CONTINUE", _environment_value,
+		_platform_desktop, "Test only. Select Continue for the isolated offline host's next campaign game." },
 	{ "debug.network_test_local_players", _config_integer, "1", "HALO_NETWORK_TEST_LOCAL_PLAYERS", _environment_value,
 		_platform_all,
 		"A test machine's players, from 1 to 4." },

@@ -200,7 +200,7 @@ def test_dropship_rider_release_negative(before, after):
     status, output = run(build('coop_vehicles', files), 'riders-retry')
     assert status == CHECK_FAILED, output
 
-@pytest.mark.parametrize('case', ['counts', 'authority', 'driving', 'delivery', 'chain', 'blocked', 'checkpoint', 'recreated'])
+@pytest.mark.parametrize('case', ['counts', 'authority', 'driving', 'delivery', 'chain', 'blocked', 'checkpoint', 'host-continue', 'recreated'])
 def test_case(case):
     status, output = run(build('coop_vehicles', generated()), case)
     assert status == 0, output

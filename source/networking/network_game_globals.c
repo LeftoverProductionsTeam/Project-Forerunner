@@ -110,6 +110,7 @@ symbols in this file:
 #include "network_messages.h"
 #include "network_game_manager.h"
 #include "network_game_globals.h"
+#include "network_coop.h"
 #include "halo_ui_map_list.h"
 #include "network_server_manager_internal.h"
 #ifdef HALO_64BIT
@@ -519,6 +520,7 @@ void dispose_global_network_game_server(
 {
 	if (bss_004566dc.server)
 	{
+		network_coop_continue_request(FALSE);
 		network_game_server_dispose(bss_004566dc.server);
 		bss_004566dc.server = NULL;
 		bss_004566dc.quickstart_local = FALSE;
@@ -875,6 +877,7 @@ void network_game_client_request_immediate_start(
 boolean create_global_network_game_server(
 	void)
 {
+	network_coop_continue_request(FALSE);
 	match_assert(
 		"c:\\halo\\SOURCE\\networking\\network_game_globals.c",
 		0xD6,

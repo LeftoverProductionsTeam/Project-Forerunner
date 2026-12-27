@@ -56,6 +56,12 @@ boolean network_regional_independent_bsp_ready(void);
 void network_coop_restore_players(void);
 /* game_state.c: remember the team only after a checkpoint write succeeds. */
 void network_coop_checkpoint_saved(void);
+/* One-shot selection from Create Game and the pre-tick load boundary. */
+void network_coop_continue_request(boolean enable);
+void network_coop_game_started(void);
+long network_coop_guidance_size(void);
+boolean network_coop_guidance_valid(void const *bytes);
+void network_coop_restore_guidance(void const *bytes);
 /* main.c: host team-wipe policy, including checkpoint roster compatibility. */
 boolean network_coop_wipe_reverts(void);
 /* whether the players collide with each other: FALSE in a co-op game whose
