@@ -1,0 +1,57 @@
+Subject: Return rejected ODST zone-follow orders to native guard selection
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from BirchWoodGod 05c00995e44462d80a34b5bb652b207df6486c39
+and Milenko 041f9e44621ad510deae54ec2cf26b24d30928b0
+https://github.com/ChupathingyCE/chupathingyce/pull/3728
+Forerunner preserves the order cadence and handles rejection on follow tasks.
+
+diff --git a/port/linux/game/halo2/h3_ai_round1.c b/port/linux/game/halo2/h3_ai_round1.c
+--- a/port/linux/game/halo2/h3_ai_round1.c
++++ b/port/linux/game/halo2/h3_ai_round1.c
+@@ -2096,26 +2096,30 @@
+ 		stands - walked to its task's nearest position, as an order) */
+ 		if (tick >= t1.actor_sent[absolute] && tick - t1.actor_sent[absolute] < 30)
+ 			return;
+ 		if (tick - t1.actor_sent[absolute] < 90 && nearest != NONE)
+ 		{
+ 			struct firing_position_definition const *p = TAG_BLOCK_GET_ELEMENT(&definition->firing_positions, nearest, struct firing_position_definition);
+-
+-			boolean moved = actor_move_to_point(actor_index, &p->position, p->surface_index, NONE);
+-
+-			if (a1.log >= 2 && t1.tasks[t1.actor_task[absolute]].zone_follow)
+-				platform_log("h3 ai1: zone follow %lx walked to %.1f %.1f %.1f (surface %ld) from surface %ld: %d", (unsigned long)actor_index, p->position.x,
++			boolean follow = t1.actor_task[absolute] != NONE && t1.tasks[t1.actor_task[absolute]].zone_follow;
++			boolean moved = (!follow || actor->state.flying || actor->input.pathfinding_surface_index != NONE) &&
++				actor_move_to_point(actor_index, &p->position, p->surface_index, NONE);
++
++			if (a1.log >= 2 && follow)
++				platform_log("h3 ai1: zone follow %lx route to %.1f %.1f %.1f (surface %ld) from surface %ld: %d", (unsigned long)actor_index, p->position.x,
+ 					p->position.y, p->position.z, (long)p->surface_index, (long)actor->input.pathfinding_surface_index, (int)moved);
+-			t1.walked++;
+-		}
+-		else
+-		{
+-			actor->state.action_data.guard.guard_location_type = 0;
+-			actor->state.action_data.guard.find_new_guard_position = TRUE;
+-			t1.cleared++;
+-		}
++			/* A rejected survival order must give the native guard another choice. */
++			if (!follow || moved)
++			{
++				t1.walked++;
++				t1.actor_sent[absolute] = tick;
++				return;
++			}
++		}
++		actor->state.action_data.guard.guard_location_type = 0;
++		actor->state.action_data.guard.find_new_guard_position = TRUE;
++		t1.cleared++;
+ 		t1.actor_sent[absolute] = tick;
+ 		return;
+ 	}
+ 	else
+ 		return;
+ 	t1.cleared++;

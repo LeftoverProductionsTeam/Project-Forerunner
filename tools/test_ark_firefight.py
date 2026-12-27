@@ -913,3 +913,72 @@ int main(int argc,char **argv){
     for launch in ("0", "1"):
         for setting in ([], ["0"], ["1"]):
             subprocess.run([exe, launch, *setting], check=True, timeout=5)
+
+
+@pytest.mark.parametrize("patched", [False, True], ids=["upstream", "retry"])
+def test_odst_guard_retry(compiler, tmp_path, patched):
+    lines = (PATCHES / "0014-odst-guard-retry.patch").read_text().splitlines(True)
+    text = "".join(line[1:] for line in lines if line.startswith((" ", "+" if patched else "-")))
+    body = text[text.index("if (tick >= t1.actor_sent"):text.index("\n\t}\n\telse\n\t\treturn;")]
+    src, exe = tmp_path / "guard.c", tmp_path / "guard.exe"
+    src.write_text(r"""
+#include <assert.h>
+typedef int boolean;
+enum { NONE=-1, TRUE=1 };
+struct point { float x,y,z; };
+struct firing_position_definition { struct point position; long surface_index; };
+static struct firing_position_definition target={{149.5f,20.3f,-38.1f},80657};
+#define TAG_BLOCK_GET_ELEMENT(block,index,type) (&target)
+#define platform_log(...) ((void)0)
+static struct {int log;} a1;
+static struct {
+ long actor_sent[1], actor_task[1], walked, cleared;
+ struct {int zone_follow;} tasks[1];
+} t1;
+static struct unit {
+ struct {long pathfinding_surface_index;} input;
+ struct {int flying; struct {struct {int guard_location_type,find_new_guard_position;} guard;} action_data;} state;
+} unit;
+static int attempts, accept;
+static int actor_move_to_point(long index, struct point const *p, long surface, long ignore) {
+ assert(index==12 && p==&target.position && surface==80657 && ignore==NONE);
+ ++attempts;
+ return accept;
+}
+static void send(long tick) {
+ struct unit *actor=&unit;
+ long absolute=0, actor_index=12, nearest=1;
+""" + body + r"""
+}
+int main(void) {
+ t1.tasks[0].zone_follow=1;
+ unit.input.pathfinding_surface_index=NONE;
+ send(29);
+ assert(!attempts && !t1.cleared);
+ send(30);
+ assert(t1.actor_sent[0]==30 && t1.walked==!PATCHED && attempts==!PATCHED);
+ assert(unit.state.action_data.guard.find_new_guard_position==PATCHED);
+ unit.input.pathfinding_surface_index=10;
+ send(59);
+ assert(attempts==!PATCHED);
+ send(60);
+ assert(t1.cleared==2*PATCHED && attempts==2-PATCHED);
+ accept=1;
+ send(90);
+ assert(t1.walked==3-2*PATCHED && t1.actor_sent[0]==90);
+ t1.tasks[0].zone_follow=0;
+ accept=0;
+ unit.input.pathfinding_surface_index=NONE;
+ send(120);
+ assert(t1.walked==4-2*PATCHED && attempts==4-PATCHED);
+ t1.tasks[0].zone_follow=1;
+ unit.state.flying=1;
+ accept=1;
+ send(150);
+ assert(t1.walked==5-2*PATCHED && attempts==5-PATCHED);
+ return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", f"-DPATCHED={int(patched)}", str(src), "-o", str(exe)],
+                   check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

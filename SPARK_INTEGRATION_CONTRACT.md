@@ -11,6 +11,11 @@ rebuilt client. Observe the ordinary join or rejection in Online Games.
 
 ### Offline ODST Firefight, companion patch level 10 and later
 
+Companion patch 14 returns rejected ODST Firefight follow orders to
+native guard selection, preserving the 30-tick retry interval and flying
+routes. No authored fields, persistence or live-edit changes. Offline
+simulation only. Rebuild the companion and check route logs and wave progress.
+
 Pending companion patch 13 reads the current menu mode for navigation.
 No map edits, live switches or new launcher fields. Validate after rebuild
 by selecting Firefight then campaign and checking navigation in each.
