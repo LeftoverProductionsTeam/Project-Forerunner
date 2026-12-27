@@ -65,7 +65,17 @@ static void encounters_test_activation(void){}
 static short coop_enemies_extra_count(long e,short n){(void)e;extra_queries++;return extra*n;}
 static short squad_get_actor_type(struct squad_definition *s);
 enum {_actor_action_obey=2,_swarm_component_obey_bit=1};
-struct unit_datum {struct {long actor_index,swarm_actor_index;unsigned short campaign_extra_marker;} unit;};
+enum {_object_type_biped=1,_unit_state_idle=2,_unit_state_turn_left,_unit_state_turn_right,_animation_base};
+struct animation {short type,frame_count;};
+static struct animation loop={_animation_base,31};
+static struct animation_graph {struct block animations;} graph_fixture={{1,&loop}};
+#define animation_graph_definition_get(i) (&graph_fixture)
+struct unit_datum {
+ struct {long actor_index,swarm_actor_index,player_index;unsigned short campaign_extra_marker;struct {short state;} animation;} unit;
+ struct {short type;long parent_object_index;
+  struct {long animation_graph_index;struct {short index,frame_index;} state;} animation;
+ } object;
+};
 struct actor_datum {
  struct {int swarm,swarm_cache_index,squad_index;} meta;
  struct {int action,last_command_list_time;
@@ -116,6 +126,33 @@ int main(int argc,char **argv)
  encounters[0].name="fixture";encounters[0].squads=(struct block){1,squads};
  scenario.ai_encounters=(struct block){1,encounters};scenario.ai_actor_palette=(struct block){4,palette};
  CASE("monitor") {squads[0].actor_palette_index=1;encounter_create(0,NONE,NONE);CHECK(placed[1]==1&&!extra_queries,"Monitor squad must retain exactly its authored actor without scaling queries");}
+ else CASE("idle") {
+  struct unit_datum *u=members;
+  real a=coop_enemies_facing_offset(4,2,1);
+  CHECK(a==coop_enemies_facing_offset(65540,2,1)&&fabsf(a)<=FACING_VARIATION&&
+        a!=coop_enemies_facing_offset(4,2,2),"facing used datum salt or ignored ordinal");
+  u->object.type=_object_type_biped;u->object.parent_object_index=NONE;u->unit.player_index=NONE;
+  u->object.animation.state.frame_index=NONE;
+  unit_campaign_extra_idle(7,u);
+  CHECK(u->object.animation.state.frame_index==NONE,"ordinary unit changed");
+  u->unit.campaign_extra_marker=CAMPAIGN_EXTRA_MARKER;
+  unit_campaign_extra_idle(7,u);
+  short phase=u->object.animation.state.frame_index;
+  CHECK(phase>=0&&phase<loop.frame_count,"bad idle frame");
+  u->unit.campaign_extra_marker=CAMPAIGN_EXTRA_REPLICA;
+  u->object.animation.state.frame_index=NONE;
+  unit_campaign_extra_idle(65543,u);
+  CHECK(phase==u->object.animation.state.frame_index,"peer salt changed phase");
+  u->object.animation.state.frame_index=NONE;
+  for(short state=_unit_state_idle;state<=_unit_state_turn_right;state++){
+   u->unit.animation.state=state;unit_campaign_extra_idle(7,u);
+   CHECK(u->object.animation.state.frame_index==NONE,"restarted turn or idle");
+  }
+  u->unit.animation.state=0;u->object.parent_object_index=1;unit_campaign_extra_idle(7,u);
+  CHECK(u->object.animation.state.frame_index==NONE,"seated passenger varied");
+  u->object.parent_object_index=NONE;loop.frame_count=1;unit_campaign_extra_idle(7,u);
+  CHECK(u->object.animation.state.frame_index==NONE,"one-frame clip varied");
+ }
  else CASE("spacing") {
   struct firing_position_definition spots[]={{{5,0,0}},{{2,0,0}},{{1,0,0}},{{3,0,0}},{{0,0,3}}};
   real_point3d origin={0,0,0},out;

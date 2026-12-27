@@ -2900,6 +2900,10 @@ long actor_place_squad_member(
 			word command_list_index = starting_location->command_list_index;
 			short noncombat_sequence_id = starting_location->noncombat_sequence_id;
 
+			/* Actor creation can enter idle before activation. A failed
+			 * creation deletes this freshly placed unit below. */
+			if (extra)
+				unit_get(unit_index)->unit.campaign_extra_marker = CAMPAIGN_EXTRA_MARKER;
 			actor_index = actor_create_for_unit(
 				swarm,
 				unit_index,
@@ -2941,8 +2945,6 @@ long actor_place_squad_member(
 		}
 		else
 		{
-			if (extra)
-				unit_get(unit_index)->unit.campaign_extra_marker = CAMPAIGN_EXTRA_MARKER;
 			actor_verify_activation(actor_index);
 		}
 

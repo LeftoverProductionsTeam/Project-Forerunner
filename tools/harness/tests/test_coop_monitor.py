@@ -42,16 +42,21 @@ static boolean coop_enemies_spot_free(real_point3d const *from,real_point3d cons
         code = mutated(code, 'actor_type == _actor_monitor ? 0 :', 'FALSE ? 0 :')
     if fault == 'variant':
         code = mutated(code, 'actor_definition_get(placed_variant->actor_reference.index)->type == _actor_monitor', 'FALSE')
+    code += '\n#define FACING_VARIATION ' + placement.split('#define FACING_VARIATION ', 1)[1].splitlines()[0]
+    code += '\n' + function(placement, 'coop_enemies_facing_offset')
+    code += '\n' + function(read('source/units/units.c'), 'unit_campaign_extra_idle')
+    if fault == 'idle':
+        code = mutated(code, 'DATUM_INDEX_TO_ABSOLUTE_INDEX(unit_index) * 2654435761U', 'unit_index * 2654435761U')
     return (('under_test.inc', code),)
 
 
-@pytest.mark.parametrize('case', ['monitor', 'spacing', 'combat', 'mixed', 'override', 'upgrade', 'original', 'inactive', 'script', 'wait'])
+@pytest.mark.parametrize('case', ['monitor', 'idle', 'spacing', 'combat', 'mixed', 'override', 'upgrade', 'original', 'inactive', 'script', 'wait'])
 def test_case(case):
     status, output = run(build('coop_monitor', generated()), case)
     assert status == 0, output
 
 
-@pytest.mark.parametrize('fault,case', [('spacing', 'spacing'), ('squad', 'monitor'), ('variant', 'override'), ('variant', 'upgrade'), ('script', 'script'), ('wait', 'wait')])
+@pytest.mark.parametrize('fault,case', [('idle', 'idle'), ('spacing', 'spacing'), ('squad', 'monitor'), ('variant', 'override'), ('variant', 'upgrade'), ('script', 'script'), ('wait', 'wait')])
 def test_negative_control(fault, case):
     status, output = run(build('coop_monitor', generated(fault)), case)
     assert status == CHECK_FAILED, output

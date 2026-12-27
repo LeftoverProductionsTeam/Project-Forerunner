@@ -445,16 +445,17 @@ enum
 	_coop_object_boarding_unspecified,
 	_coop_object_boarding_open,
 	_coop_object_boarding_locked,
+	_coop_object_extra_idle = 0x58,
 };
 
 /* Region permutations, scale and script-controlled vehicle boarding.
- * Boarding uses one former padding byte. Legacy senders leave it zero,
- * and legacy receivers ignore it. The entry size and wire order stay intact. */
+ * The two former padding bytes carry boarding and scaled biped appearance.
+ * Old senders zero them and old receivers ignore them. */
 struct distributed_coop_object_look
 {
 	short name_index;
 	byte boarding;
-	byte pad;
+	byte extra_idle;
 	long object_index;
 	long definition_index;
 	byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT];
@@ -1290,8 +1291,21 @@ static struct
 	boolean changed;
 	byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT];
 	byte boarding;
+	byte extra_idle;
 	real scale;
 } host_sent_looks[MAXIMUM_OBJECTS_PER_MAP];
+
+/* An appearance refresh never rewinds a playing animation. Apply this
+ * only to the matching slot and only on the next natural idle start. */
+static void client_apply_extra_idle(struct unit_datum *unit, byte extra_idle)
+{
+	if (unit->unit.campaign_extra_marker == CAMPAIGN_EXTRA_MARKER)
+		return;
+	if (extra_idle == _coop_object_extra_idle && unit->unit.player_index == NONE)
+		unit->unit.campaign_extra_marker = CAMPAIGN_EXTRA_REPLICA;
+	else if (unit->unit.campaign_extra_marker == CAMPAIGN_EXTRA_REPLICA)
+		unit->unit.campaign_extra_marker = 0;
+}
 
 /* host, each tick: the objects whose looks changed (and, every
 OBJECT_REFRESH_TICKS, all whose looks ever have) */
@@ -1309,6 +1323,7 @@ static void host_send_object_looks(
 		short absolute_index = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.index);
 		struct distributed_coop_object_look *look;
 		byte boarding = _coop_object_boarding_unspecified;
+		byte extra_idle = 0;
 		boolean changing;
 
 		if (absolute_index < 0 || absolute_index >= MAXIMUM_OBJECTS_PER_MAP)
@@ -1319,11 +1334,15 @@ static void host_send_object_looks(
 			boarding = TEST_FLAG(unit->unit.flags, _unit_not_enterable_by_player_bit) ?
 				_coop_object_boarding_locked : _coop_object_boarding_open;
 		}
+		else if (object->object.type == _object_type_biped &&
+			((struct unit_datum *)object)->unit.campaign_extra_marker == CAMPAIGN_EXTRA_MARKER)
+			extra_idle = _coop_object_extra_idle;
 		/* Scripts can change scale/permutations in the same tick as creation,
 		 * before this observer sees the object. Send that first appearance too;
 		 * the existing refresh also repairs a look received before its object. */
 		changing = host_sent_looks[absolute_index].object_index != iterator.index ||
 			host_sent_looks[absolute_index].boarding != boarding ||
+			host_sent_looks[absolute_index].extra_idle != extra_idle ||
 			host_sent_looks[absolute_index].scale != object->object.scale ||
 			csmemcmp(host_sent_looks[absolute_index].region_permutations, object->object.region_permutations,
 				sizeof(object->object.region_permutations));
@@ -1332,13 +1351,14 @@ static void host_send_object_looks(
 		host_sent_looks[absolute_index].object_index = iterator.index;
 		host_sent_looks[absolute_index].changed = TRUE;
 		host_sent_looks[absolute_index].boarding = boarding;
+		host_sent_looks[absolute_index].extra_idle = extra_idle;
 		host_sent_looks[absolute_index].scale = object->object.scale;
 		csmemcpy(host_sent_looks[absolute_index].region_permutations, object->object.region_permutations,
 			sizeof(object->object.region_permutations));
 		look = &message.looks[count++];
 		look->name_index = object->object.name_index;
 		look->boarding = boarding;
-		look->pad = 0;
+		look->extra_idle = extra_idle;
 		look->object_index = iterator.index;
 		look->definition_index = object->definition_index;
 		csmemcpy(look->region_permutations, object->object.region_permutations, sizeof(look->region_permutations));
@@ -4765,6 +4785,9 @@ void network_coop_handle_object_looks(
 		{
 			unit_set_enterable_by_player(object_index, look->boarding == _coop_object_boarding_open);
 		}
+		if (object->object.type == _object_type_biped &&
+			DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index) == DATUM_INDEX_TO_ABSOLUTE_INDEX(look->object_index))
+			client_apply_extra_idle((struct unit_datum *)object, look->extra_idle);
 		/* only a permutation its model has, or none */
 		for (region_index = 0; model && region_index < model->regions.count &&
 			region_index < MAXIMUM_REGIONS_PER_OBJECT; region_index++)

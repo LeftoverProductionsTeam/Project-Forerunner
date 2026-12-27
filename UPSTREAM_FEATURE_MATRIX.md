@@ -26,8 +26,13 @@ rows against squad membership once per group. Separate regional residency
 is unchanged. Actor-sized spacing, airborne rings and firing-position
 fallback are integrated in source. Forerunner resolves the final major
 variant first and tracks both height and radius. Firing positions require
-floor validation even for airborne starts. Native verification and
-upstream idle variation remain open.
+floor validation even for airborne starts. Deterministic facing and idle phases adapt
+[g0atbutt's follow-up](https://github.com/OpenH1/goath1/commit/8487ec0de018c3484a23382ceee2f4a024de8655).
+Only extras receive a phase on entering idle. A former padding byte in
+the existing appearance refresh lets clients recognize them without
+varying all ordinary AI. The seed uses the shared slot, ignoring local
+datum salts. This does not synchronize the animation clock. Native and
+two-peer verification remain open.
 
 ### CE effects spanning more than eight bitmap pages
 

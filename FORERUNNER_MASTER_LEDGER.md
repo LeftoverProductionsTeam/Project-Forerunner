@@ -8,11 +8,16 @@ benchmarks and release packaging deferred. No repeated admission attempts.
 
 Deferred campaign placements after d4a9055a29. Generated source fixtures
 and checked 7,737 independent queue cases and 4,096 row encodings.
-Include monitor wait, spacing, combat and vehicle waiting/capacity and
+Include monitor wait, spacing, combat, idle and vehicle appearance,
+waiting/capacity and
 local restore in the same suite. After 56073a4f9f, campaign extras use
 biped dimensions and reserved starts. Exercise mixed heights under low
 ceilings, airborne starts, occupied firing positions and a packed room
-with no valid fallback in that pass. Source checks only during streaming.
+with no valid fallback in that pass. Include a late join, return from
+turn and an unscaled control. Check scripted actors and passenger counts.
+Source checks only during streaming. After 096ea07185 parsed generated
+idle/appearance helpers, compared wire fields with the prior revision and
+checked slot arithmetic for 8,192 combinations. Native tests pending.
 In the next scaled campaign pass use a50 with a late switch_bsp, save
 before the switch, then check guest counts, no stacked arrivals and no
 reinforcements from a cleared squad after Continue. Native checks pending.

@@ -10814,6 +10814,35 @@ static long unit_animation_state_get_aiming_screen_index(
 
 	return result;
 }
+/* Adapted from g0atbutt, OpenH1/goath1 #829, AGPL-3.0-or-later
+ * d6f9cc269959fe33e7fae7842359b3fd6b666229 and
+ * 8487ec0de018c3484a23382ceee2f4a024de8655. Only scaled bipeds.
+ * Peers can have different salts for the same distributed object slot. */
+static void unit_campaign_extra_idle(long unit_index, struct unit_datum *unit)
+{
+	short old_state = unit->unit.animation.state;
+	struct animation_graph *graph;
+	struct animation *animation;
+	unsigned int hash;
+
+	if ((unit->unit.campaign_extra_marker != CAMPAIGN_EXTRA_MARKER &&
+		 unit->unit.campaign_extra_marker != CAMPAIGN_EXTRA_REPLICA) ||
+		unit->object.type != _object_type_biped || unit->unit.player_index != NONE ||
+		unit->object.parent_object_index != NONE ||
+		old_state == _unit_state_idle || old_state == _unit_state_turn_left || old_state == _unit_state_turn_right ||
+		unit->object.animation.animation_graph_index == NONE)
+		return;
+	graph = animation_graph_definition_get(unit->object.animation.animation_graph_index);
+	if (!VALID_INDEX(unit->object.animation.state.index, graph->animations.count))
+		return;
+	animation = TAG_BLOCK_GET_ELEMENT(&graph->animations, unit->object.animation.state.index, struct animation);
+	if (animation->type != _animation_base || animation->frame_count <= 1)
+		return;
+	hash = (unsigned int)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit_index) * 2654435761U;
+	hash ^= hash >> 15;
+	unit->object.animation.state.frame_index = (short)(hash % (unsigned long)animation->frame_count);
+}
+
 static void unit_set_animation(
 	long unit_index,
 	long animation_graph_index,
@@ -11500,6 +11529,8 @@ static boolean unit_animation_set_state(
 				unit_index,
 				unit_definition->object.animation_graph.index,
 				animation_index);
+			if (new_state == _unit_state_idle)
+				unit_campaign_extra_idle(unit_index, unit);
 
 			interpolation_frame_count =
 				unit_animation_compute_interpolation_frame_count(

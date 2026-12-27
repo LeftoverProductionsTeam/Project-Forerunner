@@ -35,6 +35,14 @@ starts search at spawn height. An extra can be omitted if no safe spot
 is found. Recompile changed native scenario tags and restart the level.
 Verify actual live counts on the simulation owner.
 
+Source after 096ea07185 varies extra facing by up to 0.35 radians
+around the authored heading. Ground and airborne extras share this
+behavior. Only tagged extras vary their base idle start frame. On
+network clients the appearance flag applies at the next idle entry,
+including after late join. Older clients ignore it. No new authoring
+control, cache field, or live edit. Compare ordinary starts, extra
+headings and idle transitions on both peers.
+
 Keep original placements and script timing as authored. A delayed unit
 can miss commands issued before its arrival. Verify the original squad
 before the switch and the scaled members on both peers afterward.

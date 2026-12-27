@@ -34,6 +34,8 @@ def generated(fault=None):
     end = coop.index('} host_sent_looks[MAXIMUM_OBJECTS_PER_MAP];')
     looks = coop[coop.rindex('static struct', 0, end):end + len('} host_sent_looks[MAXIMUM_OBJECTS_PER_MAP];')]
     looks += '\n' + enum_with(coop, '_coop_object_boarding_unspecified')
+    looks += '\n' + enum_with(read('source/units/units.h'), 'CAMPAIGN_EXTRA_MARKER =')
+    looks += '\n' + function(coop, 'client_apply_extra_idle')
     looks += '\n' + structure(coop, 'distributed_coop_object_look')
     looks += f'\n#define MAXIMUM_OBJECT_LOOKS_PER_MESSAGE {constant(coop, "MAXIMUM_OBJECT_LOOKS_PER_MESSAGE")}\n'
     looks += structure(coop, 'distributed_coop_object_looks_message') + '\n' + function(coop, 'host_send_object_looks')

@@ -127,6 +127,7 @@ typedef char coop_enemies_spread_spots_assert[
 /* distance between rings */
 #define SPREAD_SPACING 0.8f
 #define SPREAD_MARGIN 0.25f
+#define FACING_VARIATION 0.35f
 #define SPREAD_DEFAULT_RADIUS 0.3f
 #define SPREAD_DEFAULT_HEIGHT 1.6f
 #define SPREAD_STANDER_HEIGHT 1.5f
@@ -2351,6 +2352,21 @@ static void coop_enemies_spread_begin(
 	}
 }
 
+/* Deterministic facing from g0atbutt, OpenH1/goath1 #829
+ * 8487ec0de018c3484a23382ceee2f4a024de8655. No simulation RNG draw. */
+static real coop_enemies_facing_offset(
+	long encounter_index,
+	short squad_index,
+	short extra_number)
+{
+	unsigned int hash = ((unsigned int)DATUM_INDEX_TO_ABSOLUTE_INDEX(encounter_index) * 73856093U) ^
+		((unsigned int)squad_index * 19349663U) ^ ((unsigned int)extra_number * 83492791U);
+
+	hash *= 2654435761U;
+	hash ^= hash >> 15;
+	return FACING_VARIATION * (2.0f * (real)(hash % 1024) / 1023.0f - 1.0f);
+}
+
 boolean coop_enemies_extra_location(
 	long encounter_index,
 	short squad_index,
@@ -2391,6 +2407,7 @@ boolean coop_enemies_extra_location(
 		csmemset(coop_spread.taken, 0, sizeof(coop_spread.taken));
 	}
 	*location = *starting_location;
+	location->facing += coop_enemies_facing_offset(encounter_index, squad_index, extra_number);
 	/* (one that starts in the air: on rings around it at its height) */
 	if (!coop_enemies_floor(&starting_location->position, &floor))
 	{

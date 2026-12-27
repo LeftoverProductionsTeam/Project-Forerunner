@@ -41,7 +41,7 @@ struct test_object {
  real_vector3d forward,up,translational_velocity,angular_velocity; float bounding_sphere_radius; short variant_number;
  float base_change_colors[12];short name_index,type,owner_team_index;real scale;byte region_permutations[16];
  struct location location;} object;
- struct {unsigned long flags; long driver_object_index,gunner_object_index,player_index;} unit;
+ struct {unsigned long flags; long driver_object_index,gunner_object_index,player_index;word campaign_extra_marker;} unit;
  struct {byte airborne_ticks;} vehicle;
  struct {unsigned long flags;long last_owned_time;} item;
 };
@@ -1109,6 +1109,7 @@ static void initial_appearance(void) {
  path_vehicle=reset();get(path_vehicle)->object.type=_object_type_vehicle;
  get(path_vehicle)->object.scale=.3f;get(path_vehicle)->object.region_permutations[0]=2;
  CHECK(offsetof(struct distributed_coop_object_look,boarding)==2&&
+       offsetof(struct distributed_coop_object_look,extra_idle)==3&&
        offsetof(struct distributed_coop_object_look,object_index)==4,"boarding state changed wire offsets");
  host_send_object_looks();
  CHECK(appearance_sends==1&&sent_look.object_index==path_vehicle&&sent_look.scale==.3f&&
@@ -1120,7 +1121,7 @@ static void initial_appearance(void) {
  identifiers[path_vehicle&65535]+=65536;path_vehicle+=65536;
  get(path_vehicle)->object.scale=.5f;host_send_object_looks();
  CHECK(appearance_sends==4&&sent_look.object_index==path_vehicle&&sent_look.scale==.5f,"reused slot lost fresh appearance");
- CHECK(sent_look.boarding==_coop_object_boarding_open&&sent_look.pad==0,"initial vehicle boarding omitted");
+ CHECK(sent_look.boarding==_coop_object_boarding_open&&sent_look.extra_idle==0,"initial vehicle boarding omitted");
  get(path_vehicle)->unit.flags|=FLAG(_unit_not_enterable_by_player_bit);
  host_send_object_looks();
  CHECK(appearance_sends==5&&sent_look.boarding==_coop_object_boarding_locked,"vehicle lock did not send");
@@ -1129,6 +1130,27 @@ static void initial_appearance(void) {
  get(path_vehicle)->unit.flags&=~FLAG(_unit_not_enterable_by_player_bit);
  host_send_object_looks();
  CHECK(appearance_sends==7&&sent_look.boarding==_coop_object_boarding_open,"vehicle unlock did not send");
+ get(path_vehicle)->object.type=_object_type_biped;
+ get(path_vehicle)->unit.player_index=NONE;
+ get(path_vehicle)->unit.campaign_extra_marker=CAMPAIGN_EXTRA_MARKER;
+ host_send_object_looks();
+ CHECK(appearance_sends==8&&sent_look.extra_idle==_coop_object_extra_idle,"missing scaled actor look");
+ host_send_object_looks();
+ CHECK(appearance_sends==8,"unchanged idle sent again");
+ host_resend.refresh=TRUE;host_send_object_looks();host_resend.refresh=FALSE;
+ CHECK(appearance_sends==9&&sent_look.extra_idle==_coop_object_extra_idle,"late join lost idle flag");
+ client_apply_extra_idle(get(path_vehicle),0);
+ CHECK(get(path_vehicle)->unit.campaign_extra_marker==CAMPAIGN_EXTRA_MARKER,"client changed host identity");
+ get(path_vehicle)->unit.campaign_extra_marker=0;
+ client_apply_extra_idle(get(path_vehicle),sent_look.extra_idle);
+ CHECK(get(path_vehicle)->unit.campaign_extra_marker==CAMPAIGN_EXTRA_REPLICA,"missing cosmetic marker");
+ client_apply_extra_idle(get(path_vehicle),255);
+ CHECK(!get(path_vehicle)->unit.campaign_extra_marker,"unknown byte enabled idle");
+ get(path_vehicle)->unit.player_index=1;
+ client_apply_extra_idle(get(path_vehicle),sent_look.extra_idle);
+ CHECK(!get(path_vehicle)->unit.campaign_extra_marker,"player received AI marker");
+ host_send_object_looks();
+ CHECK(appearance_sends==10&&!sent_look.extra_idle,"lost marker-only change");
 }
 
 static void unsteered_path(char const *name) {

@@ -466,7 +466,9 @@ struct unit_attacker
 
 /* A swarm actor can control both authored and scaled units. Keep the
  * distinction on the unit in the existing alignment gap. */
-enum { CAMPAIGN_EXTRA_MARKER = 0x4558 };
+/* The replica value is cosmetic only. Scripts and passenger queues
+ * recognize only the authoritative marker. */
+enum { CAMPAIGN_EXTRA_MARKER = 0x4558, CAMPAIGN_EXTRA_REPLICA = 0x4559 };
 
 struct _unit_datum
 {
