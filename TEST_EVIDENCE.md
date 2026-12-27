@@ -1,5 +1,69 @@
 # Forerunner test evidence
 
+### Windows Latest 33771f4389a971d5677091d89da1e420694f7514
+
+Both installed names match SHA-256
+`d0526c67afa76c464591e131c3e91958a8b80958a34d07a524df127fd5020761`.
+The private launcher recovered its sole enumerated profile. Previously
+the menu reopened a translated Windows path as a virtual game path.
+The native writer regression now exercises separate virtual and real
+paths. Both storage checks passed in 2.85 s. The integrated test now
+requires distinct stable player slots without assuming who joined first.
+
+* Fresh listen host and guest on b30 saved and resumed tick 184 across
+  process restart. Host record 21,290,356 bytes, no guest record, unchanged
+  solo SHA-256 bbbdc64f9fb78662951f921d557e7f91d4904c4ed7d4803264827067e2f510d1.
+  Five paired samples through 330 and six through 360 after Continue.
+  Maximum position differences 0 and 0.35436 world units respectively,
+  no sustained divergence under net_compare tolerances. Complete visible
+  640x480 Vulkan guest frame after resume, SHA-256
+  e980323d4dfba7aa03da2e76ed45e21ce707ef393cf18e22f3c9efe2ee2c14de.
+  42.25 s, 2,502,605,033 staged bytes before cleanup, peak process commit
+  2,494.3 MiB, desktop VRAM delta 325 MiB. This closes both phases of
+  the campaign case across revisions with the earlier dedicated run.
+  No independent PC, authenticated restart or six-player claim.
+* Additional diagnostic rebuilds used 1.59 and 5.00 s of owned time.
+  Final incremental build 8.42 s, 203.1 MiB peak job commit. Guarded
+  update 68.61 s, sampled peak staging 469,712,066 bytes. MegaWorld
+  c0837526 / 3ebc17a6 and restored forest 941c55ae / 10ff8461 loaded
+  with rendering and advanced simulation for checks lasting 30.92 and
+  30.84 s. These are not complete mode playthroughs or FPS measurements.
+* Final logical bytes build 7,077,119,095, Win64 470,342,697 including
+  objects 110,761,271, Vulkan precache 4,713,396, Latest 3,389,121,007,
+  Previous 2,507,067,452 and playtest-data 1,644,367,318. No remaining
+  campaign, fixture, update or promotion staging folders from this batch.
+
+### Windows grouped verification after streaming
+
+Private Win64 c90caf9574 SHA-256
+`5d773b2de5c627c0149c42af15e998eaf0c128bd0a7bc7f6847d87ca7d36b4cc`.
+Inspect registration failed compilation. Incremental attempts took 51.33 s,
+2.06 s diagnostic and 9.23 s to finish (4 workers, 977 MiB peak commit,
+13,952 MiB physical and 20,948 MiB commit minimum available). Build tree
+7,076,301,383 to 7,077,114,662 logical bytes including Win64 470,338,264,
+objects 110,758,353 and Vulkan cold precache 4,713,396. Latest 3,388,885,778,
+Previous 2,507,067,452 and playtest-data 1,644,367,318. No new cache.
+
+Unique pytest IDs across grouped lists: 357 + 372 - 62 shared + 96 new.
+762 focused cases passed after repairs. Case 763 covers both campaign
+phases below. Durations 72.27, 71.28, 12.14, 10.47 and 1.85 s including
+failed attempts. Checked sound history, speech, camera cuts, co-op gates,
+stale handles, rescue, campaign combat, checkpoint storage, boarding,
+seats, Inspect and model cleanup. Both Spark discovery queries passed on
+the executable. Delta sessions, C89 wire, rules and vote checks do not
+establish online parity. Corrected script fixture stack and union definitions
+and explicitly marked unused MCC stub parameters. Kept compiler warnings.
+
+Dedicated scripted rotation on c90caf9574 passed b30 easy to a30 hard.
+Tester and Ranger saw broadcasts and targeted private messages at ticks
+30 and 60 respectively on both maps. Elapsed 30.16 s, staged 3,871,845,691
+bytes at completion, largest process peak commit 1,627.8 MiB. Local
+headless guests and scripted win, no claim of natural completion.
+The separate listen host timed out before writing the profile copy.
+Moving the cue past the intro did not help. Diagnostics on 53057d0a39
+(6.42 s incremental build, 206.6 MiB peak) identified a missing active
+profile in 14.36 s. A session save alone cannot establish host recovery.
+
 ### CE host Continue and scripted campaign rotation, Windows source checkpoint
 
 Engine changes through `4f8cf0a8fa`, Windows verification through `9df9771a78`.

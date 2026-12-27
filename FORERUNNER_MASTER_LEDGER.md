@@ -1,10 +1,33 @@
 # Forerunner engineering checkpoint
 
-### Streaming Mode active until Pat explicitly disables it
+### Grouped verification resumed after e21f5de207
 
-Use below-normal priority, one compiler worker, the existing shared lease
-and at most two active subagents per project. Keep GPU work, gameplay,
-benchmarks and release packaging deferred. No repeated admission attempts.
+Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
+the shared exclusive lease and up to three subagents per project apply.
+Historical streaming deferrals below are superseded for the cases exercised.
+
+**Grouped verification counter — 763/763 scoped cases passed across revisions.**
+762 distinct focused cases plus one integrated Windows campaign case.
+Dedicated scripted b30 to a30 rotation passed on c90caf9574. Fresh
+listen-host Continue and rendered guest recovery passed on installed
+33771f4389. See TEST_EVIDENCE.md for the exact limits and release hashes.
+
+The ten outcomes in docs/forerunner/PERSISTENT_ACCEPTANCE_GOAL.md are
+broader than this test count. Keep scoped evidence separate from overall
+completion. Firefight already has local B40 five-wave and Spark two-wave
+results. Restored Survival scoring and dedicated Infection round rollover
+have local evidence. Do not count these as independent online tests.
+Leave extraction settlement, region reunion, shared VR and full live
+editing open pending their respective gameplay checks.
+
+Passed native fixtures include CE sound variation, lifecycle, listener
+motion, campaign co-op gates, script waits and stale references, checkpoint
+storage, wipe, camera and nav points, vehicle reservation and restore,
+encounter scheduling, combat, seats, boarding and Spark discovery.
+Keep live AI scaling, vehicle recovery, campaign replay speech timing,
+menu save/reopen, and FHJ1 peer gameplay separate from these fixtures.
+
+### Remaining campaign acceptance and historical streaming notes
 
 CE dialogue after 35df4f275d. Mixer seed, speaker ticks and channel-
 independent notification integrated in source. Lifecycle and co-op
@@ -514,13 +537,15 @@ Authenticated Steam acquisition, remote joins and promotion remain
 open. Installed edd7a52e7a stays distinct from private results.
 Spark 993b847c verified both CE tracing modes on that installation.
 
-### Pending Windows batch
+### Historical Windows batch
 
-Private 3cd8a16dda verified the compiled catalog, rendered Pinned view
-through a token refresh, and ODST Alpha Site insertion 5 with eight lives.
-Initial placement counted zero enemies. Keep ODST combat open. Check
-manual pin controls and the revised launcher prompts with the next batch.
-Installed binaries predate this work.
+Private 3cd8a16dda verified the compiled catalog and rendered Pinned view
+through a token refresh. Its zero-enemy Alpha Site result was superseded
+by aeef0b5aea with the corrected ODST companion (TEST_EVIDENCE.md,
+Alpha Site insertion 5, start 11, BSP 2, eight spare lives, 13 enemies
+in four squads at tick 494). Full natural clears and online play remain
+unverified. Manual pin controls and revised launcher prompts still need
+a check.
 
 ### Windows verification cadence
 
