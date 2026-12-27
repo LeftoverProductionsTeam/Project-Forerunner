@@ -262,6 +262,13 @@ Planned, built on section 3's advertisement.
 Games from non-Delta hosts are listed and joined by their legacy number as
 today. They are marked for what they are, not degraded.
 
+On CE desktop, rejoining an already connected host refreshes the invite
+used for identity checks. Reusing a browser connection also uses the new
+invite's visibility. Password prompts still come first. If a host answered
+a join but the connection timed out, the Guide shows the number of failed
+joins and the same connection hint the player sees. The notice contains
+no player names and sends no additional packets.
+
 ## 7. Beyond compatibility (the Xbox Live layer)
 
 Compatibility is the first piece of a network. The others, in the order they

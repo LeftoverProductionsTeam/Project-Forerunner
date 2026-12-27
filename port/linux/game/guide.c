@@ -117,6 +117,7 @@ DELTA counts what waits ("DELTA 2": invites and requests).
 #include "../src/capture.h"
 #endif
 #include "halo_ui_pointer.h"
+#include "halo_join_reasons.h"
 #include "halo_profile_screen.h"
 #include "chat.h"
 #include "voice_game.h"
@@ -158,6 +159,7 @@ link joined */
 int p2p_hosting_invite(char *text, int size);
 int p2p_joined_invite(char *text, int size);
 int p2p_join_invite(char const *text);
+int p2p_take_failed_joins(void);
 /* menu_tags.c's: the pause menu's DELTA text (NONE: none in this map) */
 long pc_menu_pause_guide_label(void);
 /* ui_widget.c's: the game paused as a menu pauses it */
@@ -3250,6 +3252,24 @@ player's history (delta.hint_shown). It waits its turn behind any other
 toast */
 #define HINT_SETTLE 1500
 
+/* hosting: players whose joins this host answered, and whose connection
+never got through (p2p.c), told in a toast. Neither router is blamed: the
+joiner's is as likely as the host's */
+static void failed_joins_note(void)
+{
+	char title[SOCIAL_TOAST_TEXT_SIZE];
+	int count = p2p_take_failed_joins();
+
+	if (count <= 0)
+		return;
+	if (count == 1)
+		social_copy_text(title, sizeof(title), JOIN_HOST_FAILED_ONE);
+	else
+		snprintf(title, sizeof(title), JOIN_HOST_FAILED_SOME, count);
+	platform_log("Internet play: told the host %d join%s failed", count, count == 1 ? "" : "s");
+	social_toast_push(&guide.toasts, _toast_none, "join_failed", title, JOIN_HINT_NO_CONNECTION, "");
+}
+
 static void hint_update(boolean menu_open)
 {
 	/* (once a visit to the main menu, after it has been up a moment with no
@@ -5266,6 +5286,7 @@ void guide_update(boolean menu_open)
 	friends_update();
 	clan_update();
 	hint_update(menu_open);
+	failed_joins_note();
 	toasts_next();
 	recent_notice();
 	/* (a report's answer, and its clip: report_player.c) */

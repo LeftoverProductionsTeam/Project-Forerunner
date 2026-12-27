@@ -1,5 +1,17 @@
 # Contributors
 
+## CE rejoining and failed join notifications
+
+Milenko, ChupathingyCE, GPL-3.0-or-later.
+[#2745](https://github.com/ChupathingyCE/chupathingyce/pull/2745)
+[ac4e95bb58](https://github.com/ChupathingyCE/chupathingyce/commit/ac4e95bb5877726f02c8a40d65d3b1e951d8f263)
+was cherry-picked as dd7180e23a with original authorship.
+[#3643](https://github.com/ChupathingyCE/chupathingyce/pull/3643)
+[85d89ff62d](https://github.com/ChupathingyCE/chupathingyce/commit/85d89ff62d11cfcf7a0aaa3c73e0b132f964113d)
+supplied the host notification and test. Forerunner also refreshes
+invite visibility for a promoted probe connection, defers notification
+on lock contention and clears pending counts when hosting ends.
+
 ## Skip a single Workshop map only when the exact row is focused
 
 Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)

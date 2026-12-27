@@ -577,6 +577,9 @@ static struct
 	addresses came), and the tunnel then could not reach it */
 	int join_host_answered;
 	int join_punch_failed;
+	/* hosting: players whose join this host answered, and whose tunnel
+	never got through (p2p_take_failed_joins) */
+	int failed_joins;
 	/* the invite joined is a public game's, without a password: a listing's
 	(the game list's, the server browser's open one) or Discord's Join. A
 	player in the game shares it on Discord too: the host makes a new one
@@ -1595,6 +1598,9 @@ static void update_peers(void)
 		}
 		else if (elapsed(peer->offered_time, PUNCH_TIMEOUT))
 		{
+			/* (a player's: a join this host answered) */
+			if (!peer->is_host && p2p.hosting)
+				p2p.failed_joins++;
 			drop_peer(peer, "could not connect (both networks' NATs may be too strict for a direct "
 				"connection; forwarding network.tunnel_port on one router helps, as UPnP does where the "
 				"router allows it: network.allow_upnp)");
@@ -3314,6 +3320,7 @@ static int join_invite(const char *text, int public)
 				p2p_signal_stop_joining_player(p2p.reaching[index].identifier);
 		}
 		memset(p2p.reaching, 0, sizeof(p2p.reaching));
+		p2p.join_public = public;
 		memcpy(p2p.join_host, host, sizeof(host));
 		memcpy(p2p.join_host_hash, hash, sizeof(hash));
 		memcpy(p2p.join_token, token, sizeof(token));
@@ -3359,6 +3366,19 @@ static int join_invite(const char *text, int public)
 /* (the browser build's internet play is the page's: port/web/src/web_public_games.c) */
 int web_join_invite(const char *text);
 #endif
+
+int p2p_take_failed_joins(void)
+{
+	int count;
+
+	/* A toast can wait until the next Guide update. Never stall a frame. */
+	if (pthread_mutex_trylock(&p2p_lock) != 0)
+		return 0;
+	count = p2p.failed_joins;
+	p2p.failed_joins = 0;
+	pthread_mutex_unlock(&p2p_lock);
+	return count;
+}
 
 int p2p_join_failure(void)
 {
@@ -4037,6 +4057,7 @@ static void update_hosting(void)
 	else if (!want && p2p.hosting)
 	{
 		p2p.hosting = 0;
+		p2p.failed_joins = 0;
 		p2p_signal_stop_hosting();
 	}
 }

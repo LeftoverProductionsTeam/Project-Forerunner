@@ -132,3 +132,109 @@ int main(void) {
     libs = ["-lws2_32"] if sys.platform == "win32" else []
     subprocess.run([cc, "-std=c11", *flags, str(test), "-o", str(binary), *libs], check=True, timeout=30)
     subprocess.run([str(binary)], check=True, timeout=10)
+
+
+def test_reused_peer_invite_visibility(tmp_path):
+    """Drive both fast paths with an existing connection and changed visibility."""
+    from harness import function
+    from test_hud_button_style import run_c
+
+    p2p = (ROOT / "port/linux/src/p2p.c").read_text(encoding="latin-1")
+    run_c(tmp_path, r"""
+#include <string.h>
+#include <assert.h>
+#define P2P_KEY_HASH_SIZE 4
+#define P2P_IDENTIFIER_SIZE 2
+#define P2P_TOKEN_SIZE 3
+#define P2P_INVITE_CHECK_SIZE 1
+#define P2P_MAXIMUM_PLAYER_JOINS 1
+#define platform_log(...) ((void)0)
+#define p2p_signal_stop_joining() ((void)0)
+#define p2p_signal_stop_joining_player(x) ((void)0)
+static int listed_host_known, listed_host_dedicated, listed_host_master_count;
+static int online = 1, progress;
+static unsigned char identifier[2];
+static struct peer { int connected, probe; } server = {1,0};
+static struct peer *find_peer(unsigned char const *host) { return &server; }
+static int probe_index(unsigned char const *host) { return -1; }
+static void probe_end(int i) {}
+#define drop_peer(p,reason) assert(0)
+static struct {
+    int joining, join_requested, join_public, join_host_answered, join_punch_failed, locked_waiting;
+    unsigned char join_host[2], join_host_hash[4], join_token[3], locked_hash[4], locked_door[3], locked_check[1];
+    struct { int used, asked; } reaching[1];
+} p2p;
+static int p2p_native_online(void) { return online; }
+static void join_progress_begin(int reached) { progress++; }
+static int p2p_parse_invite(const char *text, unsigned char *h, unsigned char *t, unsigned char *c) {
+    memset(h,text[0],4); memset(t,text[1],3); *c = 1;
+    return text[2] == 'L' ? 2 : 1;
+}
+static void p2p_identifier_from_hash(unsigned char *h, unsigned char *id) { memcpy(id,h,2); }
+""" + function(p2p, "probe_taken_up") + "\n" + function(p2p, "join_invite") + r"""
+int main(void) {
+    assert(join_invite("AB",1) && p2p.join_public && !p2p.join_requested);
+    assert(!memcmp(p2p.join_host,"AA",2) && !memcmp(p2p.join_host_hash,"AAAA",4));
+    assert(!memcmp(p2p.join_token,"BBB",3) && !progress);
+    server.probe = 1;
+    assert(join_invite("CD",0) && !p2p.join_public && !server.probe && progress == 1);
+    assert(!memcmp(p2p.join_token,"DDD",3) && !p2p.join_requested);
+    assert(join_invite("EFL",1) && p2p.locked_waiting && !p2p.join_public);
+    assert(!memcmp(p2p.join_host,"CC",2) && !memcmp(p2p.locked_hash,"EEEE",4));
+    online = 0;
+    assert(!join_invite("GH",1) && !p2p.join_public && progress == 1);
+    return 0;
+}
+""")
+
+
+def test_failed_join_notice_defers_without_losing_count(tmp_path):
+    from harness import function
+    from test_hud_button_style import run_c
+
+    native = (ROOT / "port/linux/src/p2p.c").read_text(encoding="latin-1")
+    guide = (ROOT / "port/linux/game/guide.c").read_text(encoding="latin-1")
+    reasons = (ROOT / "port/linux/include/halo_join_reasons.h").resolve().as_posix()
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+#include "REASONS"
+#define SOCIAL_TOAST_TEXT_SIZE 96
+#define platform_log(...) ((void)0)
+#define social_copy_text(d,n,s) snprintf(d,n,"%s",s)
+#define _toast_none 0
+static int busy, locked, p2p_lock, notices;
+static struct { int failed_joins; } p2p;
+static struct { int toasts; } guide;
+static char title_seen[96];
+static int pthread_mutex_trylock(int *lock) {
+    assert(lock == &p2p_lock && !locked);
+    if (busy) return 1;
+    locked = 1;
+    return 0;
+}
+static void pthread_mutex_unlock(int *lock) { assert(locked); locked = 0; }
+static void social_toast_push(int *q, int kind, char *key, char *title, char *hint, char *name) {
+    assert(!locked && !strcmp(hint, JOIN_HINT_NO_CONNECTION) && !name[0]);
+    strcpy(title_seen, title);
+    notices++;
+}
+""".replace("REASONS", reasons) + function(native, "p2p_take_failed_joins") + "\n" +
+          function(guide, "failed_joins_note") + r"""
+int main(void) {
+    busy = 1;
+    p2p.failed_joins = 3;
+    failed_joins_note();
+    assert(notices == 0 && p2p.failed_joins == 3);
+    busy = 0;
+    failed_joins_note();
+    assert(notices == 1 && !p2p.failed_joins && title_seen[0] == '3');
+    failed_joins_note();
+    assert(notices == 1 && !locked);
+    p2p.failed_joins = 1;
+    failed_joins_note();
+    assert(notices == 2 && !strcmp(title_seen, JOIN_HOST_FAILED_ONE));
+    return 0;
+}
+""")

@@ -115,6 +115,12 @@ state: -1 older, 1 newer) */
 /* what the player can do about it, after the reason in a message */
 #define JOIN_HINT_UPDATE "Check for a compatible Forerunner update."
 #define JOIN_HINT_HOST_UPDATE "Ask the host to update."
+/* the host's toast when players' joins failed that way (guide.c, from
+p2p_take_failed_joins): a count of them, then the same hint */
+#define JOIN_HOST_FAILED_ONE "Someone couldn't join your game."
+/* %d: how many, 2 or more */
+#define JOIN_HOST_FAILED_SOME "%d players couldn't join your game."
+
 #define JOIN_HINT_NO_CONNECTION "UPnP or a forwarded UDP port on either router can help."
 /* a failed connection's reason and hint, as one line */
 #define JOIN_REASON_NO_CONNECTION_LINE JOIN_REASON_NO_CONNECTION " " JOIN_HINT_NO_CONNECTION
