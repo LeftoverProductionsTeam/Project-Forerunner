@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Private ODST 17 — instanced floor build rejected
+
+06f0cb72ce, Win64 SHA-256 1113e5219cd936e5cf2600dc7c82961c3008dddf4f8757ebdb5b34257d93343b.
+Patch application and reversal, attribution and compiled loading conditions
+passed. Configure / media / Win64 70.80 / 78.86 / 134.91 s, peak commit
+120.4 / 221.2 / 908.7 MiB. Disposable build 1182205137 bytes.
+
+Chasm Ten, same private Vulkan case with the override enabled. 111.64 s,
+peak commit 5736.9 MiB, VRAM delta 1473 MiB, staged 901632763 bytes.
+18 frames, last cd2bb79cfbdb608935db80996e886a51b663d534fd93c3c3d6d8d7c2fe83a150.
+Two kills, 70 points. One route accepted of 86, 56 missing starts.
+Initial wave stalled with no forced waits. The process exited normally
+but the required surface addition check failed. The loader now gathered
+63442 faces from 1893 objects. The resulting 38942 faces, 116608 edges
+and 143680 vertices could not fit in the remaining collision storage.
+Even before the original map is counted, vertices exceed the existing
+131072 limit. No promotion. Temporary kit and session removed.
+
 ## Private ODST 16 — alternate follow positions
 
 Base f901146bd0, patch series through 70b377466c, binary SHA-256

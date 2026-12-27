@@ -39,6 +39,22 @@ rebuilt client. Observe the ordinary join or rejection in Online Games.
 
 ### Offline ODST Firefight, companion patch level 10 and later
 
+Private companion 18 uses the selected starting point to prioritize whole
+connected floor sections if an optional arena mesh exceeds available
+storage. It never edits the input geometry or increases collision limits.
+Check the actual surface count in the log. Distant sections can be omitted.
+
+Private PC MCC ODST companions 16 and 17 retain the existing arena
+selection, assigned firing positions and offline host authority. Level 16
+tries another position in the task mask after a valid start and a rejected
+route. Level 17 additionally honors HALO_H3_NAV_ACTORS=1 on full arena
+loads by including instanced floors. HALO_H3_NAV_FLOORS=0 still disables
+generation. Leave both unset for normal play. These are experimental
+process overrides, with no map serialization, capability promise for
+older companions, or live-edit support. Rebuild the companion and relaunch.
+Check the child log for the number of surfaces added, route results and
+the next wave event separately. A loaded arena alone proves none of them.
+
 Companion patch 15 resolves the initial surface before routing on foot and
 ranks eligible ODST follow positions against the player. Existing scenario
 areas and firing positions only. No new fields or live edits. Offline,

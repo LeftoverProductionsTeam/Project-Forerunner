@@ -1109,3 +1109,59 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_floor_budget(compiler, tmp_path):
+    lines = (PATCHES / "0018-odst-islands.patch").read_text().splitlines(True)
+    text = "".join(line[1:] for line in lines if line.startswith("+"))
+    fit = text[text.index("struct navf_island"):text.index("if (build->survival_floors")]
+    src, exe = tmp_path / "budget.c", tmp_path / "budget.exe"
+    src.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+#define NONE (-1)
+#define H3_ALIGN
+#define TRUE 1
+struct navf_face {int count; long v[3];};
+struct edge {long face[2];};
+struct navf {
+    long face_count,vertex_count,edge_count,failed;
+    struct navf_face faces[3]; struct edge edges[8]; float vertices[27];
+};
+static long navf_part(long *parent,long i) {while(i!=parent[i]) i=parent[i]; return i;}
+static int paired;
+static void navf_edges_pair(struct navf *m) {
+    ++paired;
+    for(int i=0;i<m->face_count;i++) for(int j=0;j<3;j++)
+        assert(m->faces[i].v[j]>=0 && m->faces[i].v[j]<m->vertex_count);
+}
+""" + fit + r"""
+int main(void) {
+    float at[3]={0};
+    struct navf source={3,9,8,0,{{3,{1,2,3}},{3,{4,5,7}},{3,{4,7,8}}},
+        {{{0,-1}},{{0,-1}},{{0,-1}},{{1,2}},{{1,-1}},{{1,-1}},{{2,-1}},{{2,-1}}},
+        {999,0,0, 20,0,0, 21,0,0, 22,0,0, 1,0,0, 2,0,0, 998,0,0, 3,0,0, 4,0,0}};
+    struct navf m=source;
+    navf_fit_arena(&m,at,3,8,9);
+    assert(!paired && !memcmp(&m,&source,sizeof(m)));
+    navf_fit_arena(&m,at,3,8,7);
+    assert(paired==1 && m.face_count==3 && m.vertex_count==7 && m.vertices[18]==4);
+    m=source;
+    navf_fit_arena(&m,at,2,5,4);
+    assert(m.face_count==2 && m.vertex_count==4 && m.vertices[0]==1);
+    assert(m.faces[0].v[2]==2 && m.faces[1].v[1]==2 && m.faces[1].v[2]==3);
+    m=source;
+    navf_fit_arena(&m,at,3,4,9);
+    assert(m.face_count==1 && m.vertex_count==3 && m.vertices[0]==20);
+    m=source;
+    navf_fit_arena(&m,at,3,8,2);
+    assert(!m.face_count && !m.vertex_count);
+    m=source;
+    navf_fit_arena(&m,at,-1,8,9);
+    assert(m.failed);
+    return 0;
+}
+""", encoding="utf8")
+    subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

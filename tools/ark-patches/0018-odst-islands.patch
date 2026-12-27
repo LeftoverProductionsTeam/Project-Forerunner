@@ -1,0 +1,171 @@
+Subject: Fit the nearest complete navigation islands inside the remaining collision budget
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Forerunner budget selection adapted from BirchWoodGod's component grouping and edge pairing
+422fa8921132686723736fb95e4869a35fe0529a
+https://github.com/ChupathingyCE/chupathingyce/pull/3699
+
+diff --git a/port/linux/game/halo2/h3_level_nav.inc b/port/linux/game/halo2/h3_level_nav.inc
+--- a/port/linux/game/halo2/h3_level_nav.inc
++++ b/port/linux/game/halo2/h3_level_nav.inc
+@@ -384,6 +384,140 @@
+ 	return TRUE;
+ }
+ 
++/* Keep complete navigation islands, nearest first, when a Firefight
++ * arena shares its collision budget with the campaign. The original
++ * collision arrays and every physical surface remain untouched. */
++struct navf_island
++{
++	long root, faces, edges, head;
++	float distance;
++};
++
++static int navf_island_compare(void const *a, void const *b)
++{
++	struct navf_island const *x = a, *y = b;
++
++	if (x->distance != y->distance)
++		return x->distance < y->distance ? -1 : 1;
++	return (x->root > y->root) - (x->root < y->root);
++}
++
++H3_ALIGN static void navf_fit_arena(struct navf *m, float const *start, long faces, long edges, long vertices)
++{
++	long n = m->face_count, i, kept = 0, used = 0;
++	long *parent, *next, *remap;
++	struct navf_island *islands;
++
++	if (m->failed || !n || (n <= faces && m->edge_count <= edges && m->vertex_count <= vertices))
++		return;
++	if (faces <= 0 || edges <= 0 || vertices <= 0)
++	{
++		m->failed = TRUE;
++		return;
++	}
++	parent = malloc((size_t)n * sizeof(*parent));
++	next = malloc((size_t)n * sizeof(*next));
++	remap = malloc((size_t)m->vertex_count * sizeof(*remap));
++	islands = calloc((size_t)n, sizeof(*islands));
++	if (!parent || !next || !remap || !islands)
++	{
++		m->failed = TRUE;
++		goto done;
++	}
++	for (i = 0; i < n; ++i)
++	{
++		parent[i] = i;
++		islands[i].root = i;
++		islands[i].head = NONE;
++		islands[i].distance = 1.0e30f;
++	}
++	for (i = 0; i < m->vertex_count; ++i)
++		remap[i] = NONE;
++	for (i = 0; i < m->edge_count; ++i)
++	{
++		long const *pair = m->edges[i].face;
++		if (pair[1] != NONE)
++			parent[navf_part(parent, pair[0])] = navf_part(parent, pair[1]);
++	}
++	for (i = 0; i < m->edge_count; ++i)
++		islands[navf_part(parent, m->edges[i].face[0])].edges++;
++	for (i = 0; i < n; ++i)
++	{
++		struct navf_island *part = &islands[navf_part(parent, i)];
++		int k;
++
++		next[i] = part->head;
++		part->head = i;
++		part->faces++;
++		for (k = 0; k < m->faces[i].count; ++k)
++		{
++			float const *v = m->vertices + 3 * m->faces[i].v[k];
++			float x = v[0] - start[0], y = v[1] - start[1], z = v[2] - start[2];
++			float d = x*x + y*y + z*z;
++			if (d < part->distance)
++				part->distance = d;
++		}
++	}
++	qsort(islands, (size_t)n, sizeof(*islands), navf_island_compare);
++	for (i = 0; i < n; ++i)
++	{
++		struct navf_island const *part = &islands[i];
++		long f, needed = 0;
++		int k;
++
++		if (!part->faces || part->faces > faces || part->edges > edges)
++			continue;
++		/* NONE is unused, zero reserved. A positive stamp counts a
++		 * corner only once for this island, even when islands touch. */
++		for (f = part->head; f != NONE; f = next[f])
++			for (k = 0; k < m->faces[f].count; ++k)
++			{
++				long v = m->faces[f].v[k];
++				if (remap[v] && remap[v] != i + 1)
++				{
++					remap[v] = i + 1;
++					needed++;
++				}
++			}
++		if (needed > vertices)
++			continue;
++		faces -= part->faces;
++		edges -= part->edges;
++		vertices -= needed;
++		for (f = part->head; f != NONE; f = next[f])
++		{
++			parent[f] = NONE;
++			for (k = 0; k < m->faces[f].count; ++k)
++				remap[m->faces[f].v[k]] = 0;
++		}
++	}
++	for (i = 0; i < m->vertex_count; ++i)
++		if (!remap[i])
++		{
++			if (i != used)
++				memcpy(m->vertices + 3 * used, m->vertices + 3 * i, 3 * sizeof(float));
++			remap[i] = used++;
++		}
++	for (i = 0; i < n; ++i)
++		if (parent[i] == NONE)
++		{
++			struct navf_face *face = &m->faces[kept++];
++			int k;
++
++			*face = m->faces[i];
++			for (k = 0; k < face->count; ++k)
++				face->v[k] = remap[face->v[k]];
++		}
++	m->face_count = kept;
++	m->vertex_count = used;
++	navf_edges_pair(m);
++done:
++	free(islands);
++	free(parent);
++	free(next);
++	free(remap);
++}
++
+ /* (bsp_write, before the level's collision_convert) the mesh made, the room for it asked for */
+ H3_ALIGN static void navf_prepare(struct build *build, struct collision_bsp const *level)
+ {
+@@ -434,6 +568,17 @@
+ 				}
+ 			}
+ 			navf_edges(m);
++			if (build->survival_floors && build->start_known && !m->failed)
++			{
++				struct collision_split split;
++				long extra = collision_split_count(level, &split);
++
++				collision_split_free(&split);
++				navf_fit_arena(m, build->start_point,
++					NAVF_ENGINE_SURFACES - level->counts[5] - extra - 2,
++					NAVF_ENGINE_EDGES - level->counts[6] - extra - 3,
++					NAVF_ENGINE_VERTICES - level->counts[7] - 3);
++			}
+ 		}
+ 	}
+ 	free(objects);
