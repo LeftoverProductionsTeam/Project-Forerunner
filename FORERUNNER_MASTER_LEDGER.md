@@ -2,8 +2,8 @@
 
 ## Private CE batch b922c6bd5a
 
-Pending guard admission, run the native file cursor and legacy import
-fixtures and Win64 discovery. Check Custom and Game Setup file selection,
+Native file cursor, legacy import and private Win64 discovery passed on
+d8f9fab524. Check Custom and Game Setup file selection,
 failed reload and actual host rules with a guest. Include a vehicle-bearing
 map for the SWAT override. Six non-Infection extended bases still need
 gameplay qualification. Leave installed CE unchanged pending validation.
@@ -14,9 +14,14 @@ Both installed names passed authoring readback. PC settings saved and
 survived restart. Extended profile editing, other direct-play bases, shadow
 and online acceptance remain open. See TEST_EVIDENCE.md.
 
+Private ODST 20 (d8f9fab524) consolidates the previously delegated
+short pursuit change. All 20 patches applied and reversed on the pinned
+14-file source subset. Credits passed. The isolated native short pursuit fixture passed.
+Companion build and actual enemy movement remain unverified.
+
 Private ODST 19 (8afbe064eb) changes only the opt-in wave test player.
-Run tools/test_ark_firefight.py::test_wave_route_progress before the next
-companion build. Repeat the level 18 Chasm Ten case with unchanged settings.
+The isolated native wave route fixture passed. Repeat the level 18
+Chasm Ten case with unchanged settings after a companion build.
 Check native actor movement and missing starts separately from player path
 searches and wave completion. No promotion or change to the scoped count.
 
@@ -66,14 +71,18 @@ separate private gameplay results. These are not additional distinct cases.
 
 ### Grouped verification resumed after e21f5de207
 
-Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
-the shared exclusive lease and up to three subagents per project apply.
+Completion-first mode. One lead, no new features or upstream integrations.
+Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 816/816 scoped cases passed across revisions.**
-813 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification — 819 distinct scoped cases passed across revisions.**
+This counts test cases, not completed master requirements. The full
+requirements include open gameplay and installation gates.
+816 distinct focused cases plus three integrated Windows campaign cases.
 New focused coverage includes multiplayer queue opt-in, vehicle precedence
-and file editor routing. The native cursor test remains outside this count.
+and file editor routing. Three further cases cover native file cycling,
+wave waypoint progress and short pursuit. Existing import, attribution
+and discovery cases were not counted again.
 Four CE audio import cases cover the classic path, filter response,
 rate and size validation, and channel conversion. The A10 rendered
 guest captured opening mixer events at the later checkpoint. Full

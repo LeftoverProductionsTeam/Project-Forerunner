@@ -1,5 +1,16 @@
 # Forerunner test evidence
 
+## Private Win64 d8f9fab524 — native checks
+
+Both final CE menu translation units passed syntax checks. 19 passed in
+4.36 s (17 legacy cases, file cycling, ODST wave routing). Two more passed
+in 1.64 s (short ODST pursuit and CE compiled authoring discovery).
+ODST fixtures compile the selected functions in isolation. CE incremental
+Win64 build 12.56 s, three workers, peak job commit 211.8 MiB. Nonfatal
+XML_StopParser LNK4217 warning. Build tree 7,077,496,352 to 7,077,521,227
+bytes between scratch admissions. Private CE executable SHA-256
+39ff9087d929a2dfc4dec714844b093dd22314a8585bb798ad87f4f08004653b.
+
 ## CE file rules, local main after 9bc47e24d0
 
 Six latest_queue cases passed including the new multiplayer opt-in case
@@ -158,6 +169,13 @@ HALO_SCREENSHOT_WINDOW=1 captured the composed 640x480 window. Reviewed
 Party with "Internet play is off." and no party action rows, PNG SHA-256
 74f917dbb98ca8d0cd13fad711f133509a962237d264740b9c1cb87b571c16a4.
 No release change. Captures and temporary directories disposed.
+
+## Private ODST 20 — source verification
+
+On f901146bd0 all 20 patches applied and reversed across 14 paths,
+3,513,957 bytes patched and 3,491,111 restored. Original file hashes
+matched. The scratch directory was removed. The existing Ark credits
+test passed with patch 0020 included. No runtime promotion.
 
 ## Private ODST 19 — source check only
 
