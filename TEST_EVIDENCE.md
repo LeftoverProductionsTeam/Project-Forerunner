@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+### Private d830efd8a5 Windows gameplay
+
+SHA256 521922a425b742af914c45399e7fdf688762fa89dcb8b023de9182d95a982f52.
+Incremental Ninja 11.45 s, 249.5 MiB peak commit, 357.42 s including
+queue. LNK4217 XML_StopParser warning. Scratch 7,077,278,037 to
+7,077,280,536 bytes before gameplay.
+
+Two local B30 peers, 3x enemies, FORERUNNER_TEST_COOP_SCALED=1.
+Save and Continue both read tick 2311, 21,290,356 bytes. Actor checker
+passed 794 and 744 observations across 10 and 11 snapshots. Common
+moving/damaged/dead counts 31/10/2 and 33/13/1. Max position differences
+0.112 and 0.230. Zero persistent divergences at default tolerances.
+Guest Vulkan frame 0cd6bf47560ee2b1cfcbb6427706366fbfb9f7f0374c4e0a39158014f8872aca.
+123.64 s, largest process peak commit 2580.3 MiB, desktop VRAM delta
+379 MiB. Staged 2,579,347,908 bytes at exit, disposable directory gone.
+This is private local coverage, not an installed or independent PC test.
+
 ### CE idle actor vitality
 
 Checkpoint epoch, vehicle push, kill feed and actor comparison suites
