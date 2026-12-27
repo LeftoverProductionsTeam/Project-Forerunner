@@ -1,0 +1,65 @@
+Subject: Walk toward living Firefight squads in the opt-in Ark play driver
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: f901146bd0d360575d3b602ae7c751ab5a0723ca
+Upstream-License: GPL-3.0-or-later
+
+Adapted from BirchWoodGod's play driver a1cf49cad32c03408b1b4b00e680a33ae90495f0
+and squad actor lookup 7e531f5f9d291e30b5c19aebf0e7366399a92d6d.
+Forerunner adds survival-only movement goals. No simulation or player input override in ordinary games.
+
+diff --git a/port/linux/game/halo2/h3_campaign_play.inc b/port/linux/game/halo2/h3_campaign_play.inc
+--- a/port/linux/game/halo2/h3_campaign_play.inc
++++ b/port/linux/game/halo2/h3_campaign_play.inc
+@@ -902,14 +902,52 @@
+ 			return h3p.goal_kind != _play_goal_vehicle;
+ 	return FALSE;
+ }
+ 
++/* HALO_H3_RUN=play only. Survival's scripts also wait on death
++ * volumes and intermission events. Walk toward the actual living wave
++ * instead. The ordinary visibility, aiming and firing rules still apply. */
++static boolean play_wave_goal(real_point3d const *here)
++{
++	long i, target = NONE;
++	float nearest = 0.0f;
++	real_point3d goal;
++
++	if (!h3_survival_state()->on)
++		return FALSE;
++	if (h3s_wave_member && actor_data)
++	{
++		for (i = 0; i < h3s.squad_count; ++i)
++		{
++			real_point3d at;
++			float distance;
++
++			if (!h3s_wave_member[i] || !play_squad_actor(i, here, &at))
++				continue;
++			distance = distance_squared3d(&at, here);
++			if (target == NONE || distance < nearest)
++			{
++				target = i;
++				nearest = distance;
++				goal = at;
++			}
++		}
++	}
++	if (target != NONE)
++		play_goal_set(_play_goal_squad, target, &goal, "living Firefight wave");
++	else
++		h3p.goal_kind = _play_goal_none;
++	return TRUE;
++}
++
+ static void play_choose(long unit, real_point3d const *here)
+ {
+ 	long i;
+ 	char why[96];
+ 
+ 	if (play_route(unit, here))
++		return;
++	if (play_wave_goal(here))
+ 		return;
+ 
+ 	/* (a vehicle a script waits on him in, 5 s on: the nearest made he can drive) */
+ 	if (object_get(unit)->object.parent_object_index == NONE)

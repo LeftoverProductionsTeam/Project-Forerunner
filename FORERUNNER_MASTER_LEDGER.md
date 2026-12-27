@@ -18,8 +18,9 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 783/783 scoped cases passed across revisions.**
-780 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 784/784 scoped cases passed across revisions.**
+781 distinct focused cases plus three integrated Windows campaign cases.
+One case checks Firefight play-driver targeting.
 Two paired cases cover original and corrected ODST bonus family selection.
 New cases cover cold directory resolution and two-profile host recovery.
 One new native case covers ODST scenario reset and bonus reinforcements.

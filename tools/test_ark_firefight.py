@@ -804,3 +804,53 @@ int main(void){
     subprocess.run([compiler, "-std=c99", f"-DFIXED={int(patched)}", str(src), "-o", str(exe)],
                    check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_odst_play_driver_wave_targets(compiler, tmp_path):
+    text, goal = patched_function("0012-odst-play-goals.patch", "static boolean play_wave_goal(")
+    assert text.index("if (play_route(unit, here))") < text.index("if (play_wave_goal(here))")
+    src, exe = tmp_path / "goals.c", tmp_path / "goals.exe"
+    src.write_text(r"""
+#include <assert.h>
+typedef int boolean;
+typedef struct {float x;} real_point3d;
+enum {FALSE=0,TRUE=1,NONE=-1,_play_goal_squad=2,_play_goal_none=3};
+static int actor_data=1, calls;
+static struct {long squad_count;} h3s={4};
+static struct {int goal_kind;} h3p={9};
+static struct {int on;} state;
+#define h3_survival_state() (&state)
+static unsigned char members[]={0,1,1,1}, *h3s_wave_member;
+static int alive[]={1,1,0,1};
+static float x[]={1,15,3,9};
+static long selected;
+static int play_squad_actor(long i,real_point3d const *here,real_point3d *at){
+    assert(i>0 && i<4);calls++;at->x=x[i];return alive[i];
+}
+static float distance_squared3d(real_point3d const *a,real_point3d const *b){
+    return (a->x-b->x)*(a->x-b->x);
+}
+static void play_goal_set(int kind,long i,real_point3d const *at,char const *why){
+    assert(kind==_play_goal_squad && at->x==x[i]);h3p.goal_kind=kind;selected=i;
+}
+""" + goal + r"""
+int main(void){
+    real_point3d feet={0};
+    assert(!play_wave_goal(&feet) && h3p.goal_kind==9 && !calls);
+    state.on=1;
+    assert(play_wave_goal(&feet) && h3p.goal_kind==_play_goal_none && !calls);
+    h3s_wave_member=members;
+    assert(play_wave_goal(&feet) && selected==3);
+    feet.x=14;
+    assert(play_wave_goal(&feet) && selected==1);
+    alive[1]=0;
+    assert(play_wave_goal(&feet) && selected==3);
+    alive[3]=0;
+    assert(play_wave_goal(&feet) && h3p.goal_kind==_play_goal_none);
+    actor_data=0;calls=0;
+    assert(play_wave_goal(&feet) && !calls);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([exe], check=True, timeout=5)

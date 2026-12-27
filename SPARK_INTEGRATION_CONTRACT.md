@@ -1,6 +1,11 @@
 # Spark–Forerunner integration contract status
 
-### Offline ODST Firefight, companion patch level 10
+### Offline ODST Firefight, companion patch level 10 and later
+
+Level 12 keeps bonus reinforcements in the selected arena when a local
+wave family is available. Use the same arena and difficulty bindings.
+No new authoring key is needed. The opt-in play driver is for QA only.
+Leave HALO_H3_RUN unset for interactive play.
 
 Read the PC runtime's existing --spark-capabilities 1 response. Look up
 halo3odst in compatibility_components. Require offline_firefight and

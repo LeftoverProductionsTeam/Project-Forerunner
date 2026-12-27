@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+### ODST companion 12, offline MCC gameplay
+
+c1df9d555b7ee813af446d50dea96d4e67e44301e1609c4a119f221f2a884766
+on f901146bd0 plus patches through 0012. All twelve applied and reversed
+in a private index. Four workers, 79.55 s configure, 79.27 s FFmpeg and
+136.09 s target. Peak commits 119.9, 221.2 and 897.1 MiB respectively,
+1182196430 bytes staged. CE incremental 7.53 s, 204.2 MiB peak commit.
+Fourteen focused cases passed in 1.50 s. Includes play-driver targeting,
+launcher discovery, replacement, rollback and packaged credit checks.
+
+Vulkan 640×480, cap 30, Easy, seven spares, upstream play driver with
+infinite ammo, deathless off. No forced waits. The driver now seeks living
+wave squads. This changes test movement only. Neither run demonstrated
+wave clear or live bonus reinforcements.
+
+- Alpha Site sc130/5, start 11, BSP 2. Four squads, 13 enemies. Six
+  credited Grunts, 60 points. 85 path searches, one script stall, no
+  abandoned goals. 180 simulated seconds in 215.06 s, 4882.6 MiB peak
+  commit, desktop VRAM change 1403 MiB, 924003590 bytes staged.
+  Last complete frame 8f44dac741393221e99e295545944bff8de6a913a3321ca9c38cb0e49876837c.
+- Chasm Ten l200/6, BSP 6, zone set 9. Five squads, five enemies. Jackal
+  sniper and Brute captain credited 20 and 50. Seven abandoned targets,
+  256 path searches. The driver repeatedly selected sq_sur_wave_07 at
+  (151.3,-28,-30) from near (159.7,-27.9,-37) facing surfaces 17843/4.
+  240 simulated seconds in 280.36 s, 5259.1 MiB peak commit, desktop
+  VRAM change 1473 MiB, 935962832 bytes staged. Game exit 0 but the
+  shared-arena-only insertion message assertion failed before frame checks.
+  A 75 s focused capture checked the actual l200 survival mode, insertion
+  setting 6, BSP 6, set_survival, five living enemies and complete frame
+  c0f08ceb13a62c1b1ee77e5efda59e6db7dbb41372ba08c848c793b425c87ff3.
+  Same score 70. Elapsed 109.61 s, 901554391 staged bytes, 5248.9 MiB
+  peak commit, desktop VRAM change 1474 MiB. Temporary sessions disposed.
+
 ### ODST bonus families and opening-wave diagnosis
 
 0011 adapts Milenko's #3728 search on f901146bd0. Native before/after
