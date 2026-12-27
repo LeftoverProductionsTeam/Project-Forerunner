@@ -618,7 +618,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.death_camera", _config_string, "\"xbox\"", "HALO_DEATH_CAMERA", _environment_value,
 		_platform_all,
 		"Multiplayer death view. Use xbox to cycle after 15 seconds, or body to stay on your body.\n"
-		"An active follow camera takes priority." },
+		"Follow Camera takes priority. coop_eyes watches an on-foot co-op ally in first person." },
 	{ "display.simple_colors", _config_boolean, "false", "HALO_SIMPLE_COLORS", _environment_value,
 		_platform_all,
 		"Show other players in red in free-for-all matches. Team colors stay unchanged." },
@@ -6311,7 +6311,7 @@ static const struct
 	{ "display.menus", { "xbox", "gearbox", "pc", "chupathingy", NULL }, NULL },
 	{ "display.title_font", { "classic", "cyborg", "halo", NULL }, "\"classic\"" },
 	{ "display.player_names", { "all", "allies", "allys", "enemies", "none", NULL }, "\"none\"" },
-	{ "display.death_camera", { "xbox", "body", NULL }, "\"xbox\"" },
+	{ "display.death_camera", { "xbox", "body", "coop_eyes", NULL }, "\"xbox\"" },
 	{ "display.auto_scoreboard", { "off", "dead", "always", NULL }, "\"off\"" },
 	{ "display.scoreboard_team_layout", { "teams", "score", NULL }, "\"teams\"" },
 	{ "display.scoreboard_platforms", { "auto", "on", "off", NULL }, "\"auto\"" },

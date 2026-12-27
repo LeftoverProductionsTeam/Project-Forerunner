@@ -552,6 +552,7 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert markers["requires"] in features["native_features"]
     from harness import constant, read
     assert markers["per_viewer"] == constant(read("source/interface/hud.h"), "HALO_PORT_MAXIMUM_NAV_POINTS")
+    assert "coop_eyes" in coop["display.death_camera"]
     assert markers["coop_replay_per_tick"] == constant(read("port/linux/game/network_coop.c"), "NAV_POINT_REFRESHES_PER_TICK")
     skulls = catalog["campaign_skulls"]
     assert skulls["prefix"] == "debug_ice_cream_flavor_status_"

@@ -996,7 +996,7 @@
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/death_camera_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/labels" string_index="89" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/death_camera_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="DEFAULT|BODY" setting="display.death_camera" values="xbox|body" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/death_camera_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="DEFAULT|BODY|CO-OP EYES" setting="display.death_camera" values="xbox|body|coop_eyes" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/op_kill_feed" width="512" height="22" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -1282,7 +1282,7 @@
 		<string text="Names above players, where the host allows them."/>
 		<string text="Adjust the size of player names."/>
 		<string text="Show other players in red in free-for-all matches.\nTeam colors stay unchanged."/>
-		<string text="Stay on your body instead of switching after 15 seconds.\nTurn Follow Camera off to keep this view."/>
+		<string text="Body stops automatic cycling. Turn Follow Camera off.\nCo-op Eyes follows a teammate on foot in first person."/>
 		<string text="Show other players' kills and deaths\nwhen the host allows it."/>
 		<string text="Show scores while waiting to respawn or throughout\nthe match. Off keeps manual control."/>
 		<string text="Show team games by team, or all players by score."/>

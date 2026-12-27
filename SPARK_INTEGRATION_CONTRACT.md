@@ -1,5 +1,17 @@
 # Spark–Forerunner integration contract status
 
+### CE spectator viewpoint
+
+Require the selected Windows runtime to advertise
+`campaign_coop["display.death_camera"]` with `coop_eyes` in
+`--spark-authoring`. Existing CE network campaign maps need no edits
+or rebuild. This is a per-client TOML string in [display]. The choices
+are `xbox` (default), `body` and `coop_eyes`. Apply in the profile or pause
+menu. No sidecar, package data, LiveLink write or network rule is involved.
+The host retains authority over players and teams. After the initial
+body view, check the selected ally's on-foot view and fallback to the
+external view when seated. Older binaries must omit the new choice.
+
 ### CE campaign checkpoints for returning hosts
 
 Check the selected desktop runtime for `host_coop_continue` in

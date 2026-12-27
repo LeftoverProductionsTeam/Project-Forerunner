@@ -9,7 +9,10 @@ benchmarks and release packaging deferred. No repeated admission attempts.
 In the next grouped Windows qualification after streaming, include the CE
 campaign checks below. During co-op, spectate a moving teammate on foot and
 in a turning Ghost. Check target changes, respawn and the initial body view
-with interpolation on and off. Verify both executable names and discovery
+with interpolation on and off. Test Death Camera → Co-op Eyes in profile
+and pause settings, saved choice, zoom, per-view body hiding and return
+to external view when boarding. Check Spark discovery for `coop_eyes`.
+Verify both executable names and discovery
 before promotion. No change to the installed baseline.
 
 ### CE co-op campaign recovery in source

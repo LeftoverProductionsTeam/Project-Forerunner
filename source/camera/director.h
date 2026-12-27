@@ -134,6 +134,7 @@ boolean director_inhibited_facing(
 boolean director_inhibited_input(
 	short local_player_index);
 /* port: for the sounds' Doppler effect (sound_manager.c) */
+long director_spectator_eyes(short local_player_index);
 long director_get_followed_unit(
 	short local_player_index);
 director_perspective director_get_perspective(

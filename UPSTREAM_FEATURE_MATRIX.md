@@ -1,5 +1,20 @@
 # Forerunner upstream feature matrix
 
+### CE network co-op eye view
+
+Adapted the teammate view and lens behavior from g0atbutt, GoatH1
+[PR 948](https://github.com/OpenH1/goath1/pull/948), [credit](CONTRIBUTORS.md).
+Forerunner reuses its ally selector and first-person camera, tracks the
+viewed body per viewport and retains the external view for vehicle seats.
+Remote weapon overlays and the separate upstream aim filter are outside
+this adaptation. The active renderer has no matching vehicle sub-step
+`frame_blend` for GoatH1 bcdf5f72b4.
+
+Four focused checks passed covering allied selection, split-view exclusions,
+lens inputs, settings generation and layout. Five Win64 C files passed
+syntax checks. Peak observed check commit was 59.0 MiB with one worker.
+Rendered gameplay and compiled discovery are pending.
+
 ### CE spectator camera motion
 
 Adapted [GoatH1 #1815](https://github.com/OpenH1/goath1/pull/1815) by

@@ -230,6 +230,27 @@ long coop_spectate_unit(
 	return spectate_player_unit(self, *watched);
 }
 
+/* Teammate-eye view adapted from g0atbutt, OpenH1/goath1 #948,
+ * 1ba05b6c812a56e13387764e3c5c64c35d0f93bb (AGPL-3.0-or-later).
+ * Keep the director's chosen ally and the initial view of one's own body.
+ * Do not read input twice or use the moderator sightjack selection. */
+boolean coop_spectate_eyes(short local, long target)
+{
+	extern char const *config_string(char const *name);
+	struct player_datum const *viewer;
+	long self, watched;
+
+	if (local < 0 || local >= MAXIMUM_LOCAL_PLAYERS || target == NONE ||
+		!coop_spectating() || csstrcmp(config_string("display.death_camera"), "coop_eyes"))
+		return FALSE;
+	self = local_player_get_player_index(local);
+	watched = coop_spectate_watched[local];
+	viewer = self == NONE ? NULL : player_try_and_get(self);
+	return viewer && !viewer->quit_out_of_game && viewer->unit_index == NONE &&
+		viewer->dead_unit_index != target && watched != NONE && watched != self &&
+		spectate_player_unit(self, watched) == target && unit_get(target)->object.parent_object_index == NONE;
+}
+
 boolean coop_spectate_nothing_to_watch(
 	short local_player_index)
 {

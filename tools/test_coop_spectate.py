@@ -87,7 +87,7 @@ def _spectator_unit(fault=None):
     text = SPECTATE_C.read_text()
     names = ('static long spectate_player_unit(', 'static long next_living_player(',
              'static boolean next_pressed(', 'static boolean showing_own_body(',
-             'void coop_spectate_reset(', 'long coop_spectate_unit(', 'boolean coop_spectate_nothing_to_watch(',
+             'void coop_spectate_reset(', 'long coop_spectate_unit(', 'boolean coop_spectate_eyes(', 'boolean coop_spectate_nothing_to_watch(',
              'void coop_spectate_draw(')
     code = _block((ROOT / 'source/game/game_allegiance.c').read_text(),
                   'boolean game_solo_teams_are_friendly(') + '\n'
@@ -122,7 +122,7 @@ def _spectator_unit(fault=None):
 #define NUMBER_OF_SOLO_CAMPAIGN_TEAMS 10
 struct player_datum {long unit_index,dead_unit_index,team_index;boolean quit_out_of_game;
  struct {short controller_index;} network_player_data;wchar_t name[12];struct {short deaths;} statistics;};
-struct unit_datum {struct {long damage_flags;short owner_team_index;} object;struct {long player_index;} unit;};
+struct unit_datum {struct {long damage_flags,parent_object_index;short owner_team_index;} object;struct {long player_index;} unit;};
 struct data_iterator {short next;long datum_index;};
 struct gamepad_state {unsigned char buttons[16];};
 struct coop_spectate_death {long dead_unit_index,dead_since;};
@@ -147,6 +147,12 @@ static void *data_iterator_next(struct data_iterator *it) {if(it->next>=3)return
 static struct gamepad_state const *input_get_gamepad_state(short controller) {return &pad[controller];}
 static unsigned char input_abstraction_port_accept(short controller) {return jump[controller];}
 static long game_time_get(void) {return tick;}
+#define unit_get(i) ((struct unit_datum *)object_try_and_get_and_verify_type(i,_object_mask_biped))
+#define csstrcmp strcmp
+static int in_coop=1;
+static boolean coop_spectating(void){return in_coop;}
+static char const *view="xbox";
+static char const *config_string(char const *key){assert(!strcmp(key,"display.death_camera"));return view;}
 static boolean players_coop_waiting_to_start(long player) {(void)player;return FALSE;}
 static void draw_bottom_text(wchar_t const *text) {
  draws++;if(!wcscmp(text,L"JOINING THE GAME"))joining++;
@@ -168,6 +174,17 @@ int main(void) {
  players[0].unit_index=NONE;players[2].unit_index=NONE;
  /* The sole survivor remains selected, including each new next press. */
  assert(coop_spectate_unit(0)==bodies[1]);
+ units[1].object.parent_object_index=NONE;
+ assert(!coop_spectate_eyes(0,bodies[1]));
+ view="coop_eyes";assert(coop_spectate_eyes(0,bodies[1]));
+ assert(!coop_spectate_eyes(1,bodies[1])&&!coop_spectate_eyes(0,bodies[2]));
+ in_coop=0;assert(!coop_spectate_eyes(0,bodies[1]));in_coop=1;
+ units[1].object.parent_object_index=23;assert(!coop_spectate_eyes(0,bodies[1]));
+ units[1].object.parent_object_index=NONE;
+ units[1].object.owner_team_index=3;assert(!coop_spectate_eyes(0,bodies[1]));
+ units[1].object.owner_team_index=1;
+ players[0].dead_unit_index=bodies[1];assert(!coop_spectate_eyes(0,bodies[1]));
+ players[0].dead_unit_index=NONE;
  pad[0].buttons[0]=1;assert(coop_spectate_unit(0)==bodies[1]);
  assert(coop_spectate_unit(0)==bodies[1]);pad[0].buttons[0]=0;coop_spectate_unit(0);
  /* The next key is edge-triggered and wraps through two survivors. */
@@ -246,6 +263,34 @@ int main(void) {
  puts("PASS: connected native spectator selection, ownership, input, body delay and HUD");return 0;
 }
 '''
+
+
+def test_eye_view_lens_uses_the_watched_weapon(tmp_path):
+    from harness import function
+    director = (ROOT / "source/camera/director.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+typedef float real;
+#define NONE (-1)
+#define _pi 3.14159265f
+#define DEGREES_TO_RADIANS(v) ((v)*(_pi/180.f))
+struct unit_datum {long definition_index;struct {short current_weapon_index,current_zoom_level;} unit;};
+static struct unit_datum target = {23,{2,1}};
+static struct {struct {float camera_field_of_view;} unit;} definition={{1.2f}};
+static long weapon=12;
+#define unit_definition_get(i) (assert((i)==23),&definition)
+#define unit_get(i) (assert((i)==7),&target)
+static long unit_inventory_get_weapon(long i,short slot){assert(i==7&&slot==2);return weapon;}
+static real weapon_get_field_of_view(long i,real f,short z){assert(i==12&&z==1);return f/4;}
+''' + function(director, "spectator_eye_fov") + r'''
+int main(void){
+ assert(spectator_eye_fov(7)==0.3f);
+ weapon=NONE;assert(spectator_eye_fov(7)==1.2f);
+ definition.unit.camera_field_of_view=0;assert(spectator_eye_fov(7)==DEGREES_TO_RADIANS(70.f));
+ definition.unit.camera_field_of_view=4;assert(spectator_eye_fov(7)==DEGREES_TO_RADIANS(70.f));
+ return 0;
+}
+''')
 
 
 def test_camera_follows_drawn_teammate(tmp_path):

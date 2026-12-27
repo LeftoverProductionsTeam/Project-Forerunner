@@ -213,7 +213,7 @@ def test_auto_scoreboard_in_profile_and_pause_menus():
         spinner, = ET.fromstring(xml).findall(".//widget[@setting='display.auto_scoreboard']")
         assert spinner.get("values") == "off|dead|always"
         assert spinner.get("strings") == "OFF|ON DEATH|ALWAYS"
-        for key, values in (("death_camera", "xbox|body"), ("simple_colors", "true|false"), ("kill_feed", "true|false"),
+        for key, values in (("death_camera", "xbox|body|coop_eyes"), ("simple_colors", "true|false"), ("kill_feed", "true|false"),
                             ("scoreboard_stats", "true|false"), ("follow_camera", "off|long_waits|always")):
             row, = ET.fromstring(xml).findall(f".//widget[@setting='display.{key}']")
             assert row.get("values") == values

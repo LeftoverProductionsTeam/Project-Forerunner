@@ -719,6 +719,14 @@ static boolean object_is_first_person_camera(
 		? NONE
 		: player_get(local_player_get_player_index(render.local_player_index))->unit_index;
 
+	long eyes = director_spectator_eyes(render.local_player_index);
+
+	if (eyes != NONE && object_index != NONE)
+	{
+		struct object_datum *held = object_try_and_get(object_index);
+		if (eyes == object_index || (held && held->object.parent_object_index == eyes))
+			return TRUE;
+	}
 	return (unit_index == object_index &&
 		director_get_perspective(render.local_player_index) ==
 			_director_perspective_first_person) ||
@@ -1235,6 +1243,7 @@ static void render_object_list(
 		(port/linux/game/first_person_legs.c): its body drawn from the waist
 		down, nothing it carries */
 		boolean legs = !data->shadow && !render.camera.mirrored &&
+			director_spectator_eyes(render.local_player_index) == NONE &&
 			object_is_first_person_camera(object_index) && first_person_legs_wanted(object_index);
 		real_matrix4x3 const *full_pose = avatar_nodes(object_index, object, object_get_node_matrices(object_index));
 		real_matrix4x3 const *sockets = full_pose;

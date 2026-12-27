@@ -132,6 +132,7 @@ symbols in this file:
 #include "late_join.h" /* port: port/linux/game/late_join.c */
 #include "editor_flying_camera.h"
 #include "first_person_camera.h"
+#include "items/weapons.h"
 #include "flying_camera.h"
 #include "following_camera.h"
 #include "passenger_camera.h" /* port: port/linux/game/passenger_camera.c */
@@ -358,6 +359,28 @@ boolean director_inhibited_input(
 	short local_player_index)
 {
 	return director_get(local_player_index)->inhibited_input;
+}
+
+/* g0atbutt, OpenH1/goath1 1ba05b6c812a56e13387764e3c5c64c35d0f93bb
+ * (#948, AGPL-3.0-or-later). Use the observed unit's lens. */
+static real spectator_eye_fov(long index)
+{
+	struct unit_datum const *unit = unit_get(index);
+	long weapon = unit_inventory_get_weapon(index, unit->unit.current_weapon_index);
+	real fov = unit_definition_get(unit->definition_index)->unit.camera_field_of_view;
+
+	if (weapon != NONE)
+		fov = weapon_get_field_of_view(weapon, fov, (short)unit->unit.current_zoom_level);
+	return fov >= 0.001f && fov <= _pi / 2.f ? fov : DEGREES_TO_RADIANS(70.f);
+}
+
+/* Per viewport, only while its actual command is an ally's eye view. */
+static long spectator_eyes[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS] = { NONE, NONE, NONE, NONE };
+
+long director_spectator_eyes(short local_player_index)
+{
+	return local_player_index >= 0 && local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS ?
+		spectator_eyes[local_player_index] : NONE;
 }
 
 /* port: the unit whose motion the camera follows: the player's own in first
@@ -1838,6 +1861,7 @@ void director_update(
 {
 	short local_player_index;
 
+	csmemset(spectator_eyes, NONE, sizeof(spectator_eyes));
 	director_globals.dtime = time_delta_sec;
 	for (local_player_index = 0;
 		local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS;
@@ -1866,10 +1890,17 @@ void director_update(
 					(director_camera_update_proc)scripted_camera_update ||
 				local_player_index == local_player_get_next(NONE)))
 			{
-				director->camera_proc(
-					director->camera_data,
-					&controls,
-					&command);
+				long target = director->camera_proc == (director_camera_update_proc)dead_camera_update ?
+					director_get_followed_unit(local_player_index) : NONE;
+				if (coop_spectate_eyes(local_player_index, target))
+				{
+					first_person_camera_fake(target, (struct camera_command *)&command);
+					command.field_of_view = spectator_eye_fov(target);
+					spectator_eyes[local_player_index] = target;
+					director->camera_change_pause = 0.f;
+				}
+				else
+					director->camera_proc(director->camera_data, &controls, &command);
 			}
 
 			if (TEST_FLAG(command.flags, _observer_command_valid_bit))

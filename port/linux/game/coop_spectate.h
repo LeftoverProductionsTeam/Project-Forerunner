@@ -22,6 +22,8 @@ the player is alive or no eligible ally is alive */
 long coop_spectate_unit(
 	short local_player_index);
 
+boolean coop_spectate_eyes(short local, long target);
+
 /* No own unit or living ally, and all known players are allied: safe to use
 the host's joining camera. Mixed/unknown factions keep their own dead camera. */
 boolean coop_spectate_nothing_to_watch(

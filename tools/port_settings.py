@@ -389,8 +389,8 @@ SCREENS = {
                  "Adjust the size of player names.", NOT_CONSOLE),
                 ("FFA OPPONENTS RED:", "display.simple_colors", ON_OFF,
                  "Show other players in red in free-for-all matches.\nTeam colors stay unchanged.", None),
-                ("DEATH CAMERA:", "display.death_camera", [("DEFAULT", "xbox"), ("BODY", "body")],
-                 "Stay on your body instead of switching after 15 seconds.\nTurn Follow Camera off to keep this view.", None),
+                ("DEATH CAMERA:", "display.death_camera", [("DEFAULT", "xbox"), ("BODY", "body"), ("CO-OP EYES", "coop_eyes")],
+                 "Body stops automatic cycling. Turn Follow Camera off.\nCo-op Eyes follows a teammate on foot in first person.", None),
                 # Guven's OpenCE #958 / #974 player HUD setting, also available from pause.
                 ("KILL FEED:", "display.kill_feed", ON_OFF,
                  "Show other players' kills and deaths\nwhen the host allows it.", None),
