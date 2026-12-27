@@ -1645,6 +1645,51 @@ static void render_interpolation_seat_view(
 
 #endif
 
+#ifndef HALO_CONSOLE_VIEW_INTERPOLATION
+/* Adapted from g0atbutt, OpenH1/goath1 #1815, AGPL-3.0-or-later
+ * https://github.com/OpenH1/goath1/commit/e3d109ad4ccc3f82569280ef9421c7c5ae5aad79
+ * The director already selected the target. Never process a second
+ * spectate input from the renderer or blend a former teammate into view. */
+static boolean render_interpolation_spectator(
+	short local_player_index,
+	struct observer_result const *observer,
+	struct interpolated_camera *camera)
+{
+	struct player_datum const *viewer, *watched;
+	struct unit_datum const *unit;
+	real_point3d center, drawn;
+	long index, self;
+
+	if (player_control_get_unit_index(local_player_index) != NONE)
+		return FALSE;
+	index = director_get_followed_unit(local_player_index);
+	if (index == NONE)
+		return FALSE;
+	self = local_player_get_player_index(local_player_index);
+	viewer = self == NONE ? NULL : player_try_and_get(self);
+	if (!viewer || viewer->quit_out_of_game || viewer->unit_index != NONE || viewer->dead_unit_index == index)
+		return FALSE;
+	unit = (struct unit_datum const *)object_try_and_get_and_verify_type(index, _object_mask_biped);
+	if (!unit || unit->unit.player_index == NONE || TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+		return FALSE;
+	watched = player_try_and_get(unit->unit.player_index);
+	if (!watched || watched->quit_out_of_game || watched->unit_index != index ||
+		!render_interpolation_object_node_matrices(index))
+		return FALSE;
+
+	/* dead_camera_update anchors the view at the sphere center. Carry
+	 * that point through the drawn root rotation as well as translation. */
+	drawn = center = unit->object.bounding_sphere_center;
+	render_interpolation_object_point(index, &drawn);
+	camera->blended = *observer;
+	camera->blended.position.x += drawn.x - center.x;
+	camera->blended.position.y += drawn.y - center.y;
+	camera->blended.position.z += drawn.z - center.z;
+	camera->valid = FALSE;
+	return TRUE;
+}
+#endif
+
 static struct observer_result const *render_interpolation_blended_camera(
 	short local_player_index,
 	struct observer_result const *observer)
@@ -1754,6 +1799,10 @@ static struct observer_result const *render_interpolation_blended_camera(
 			return &camera->blended;
 		}
 	}
+#ifndef HALO_CONSOLE_VIEW_INTERPOLATION
+	else if (render_interpolation_spectator(local_player_index, observer, camera))
+		return &camera->blended;
+#endif
 	/* the observer as it stood after each tick (the first frame drawn
 	after the tick) */
 	if (!camera->valid || camera->tick != interpolation_tick)

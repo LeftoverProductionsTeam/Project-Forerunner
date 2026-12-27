@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+### CE spectator camera motion
+
+Adapted [GoatH1 #1815](https://github.com/OpenH1/goath1/pull/1815) by
+g0atbutt, [source and license](CONTRIBUTORS.md#upstream-implementation-credits).
+Use the current director target and the existing interpolated sphere center.
+Forerunner retains its own camera selection and HUD. Win64 syntax passed in
+0.73 s. The new focused camera test passed in 1.31 s including compilation
+and launch, peak job commit 38.2 MiB. Rendered motion remains unverified.
+GoatH1 a08148fe8f's temporal target rounding uses a different rendering
+backend. The OpenRemix provider owns sizing here. No scale changes.
+
 ### CE host Continue and scripted dedicated transitions
 
 * **Adapted** the host checkpoint, lobby lifetime and background write from

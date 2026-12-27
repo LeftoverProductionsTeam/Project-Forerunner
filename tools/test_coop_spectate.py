@@ -248,6 +248,53 @@ int main(void) {
 '''
 
 
+def test_camera_follows_drawn_teammate(tmp_path):
+    from harness import function
+    render = (ROOT / "port/linux/game/render_interpolation.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <stddef.h>
+typedef int boolean;
+typedef struct {float x,y,z;} real_point3d;
+struct observer_result {real_point3d position; float fov;};
+struct interpolated_camera {int valid;struct observer_result blended;};
+struct player_datum {int quit_out_of_game,unit_index,dead_unit_index;};
+struct unit_datum {struct {int player_index;} unit;
+    struct {int damage_flags; real_point3d bounding_sphere_center;} object;};
+enum {NONE=-1,FALSE=0,TRUE=1,_object_mask_biped=1,_object_dead_bit=0};
+#define TEST_FLAG(v,n) ((v)&(1<<(n)))
+static struct player_datum players[]={{0,NONE,6},{0,7,NONE}};
+static struct unit_datum body={{1},{0,{5,10,15}}};
+static int followed=7,draw=1;
+static int player_control_get_unit_index(int i){return players[i].unit_index;}
+static int director_get_followed_unit(int i){return followed;}
+static int local_player_get_player_index(int i){return i;}
+static struct player_datum *player_try_and_get(int i){return i>=0&&i<2?&players[i]:NULL;}
+static struct unit_datum *object_try_and_get_and_verify_type(int i,int mask){return i==7?&body:NULL;}
+static void *render_interpolation_object_node_matrices(int i){return draw?&body:NULL;}
+static void render_interpolation_object_point(int i,real_point3d *p){
+    assert(i==7&&p->x==5&&p->y==10&&p->z==15);
+    p->x+=.5f;p->y-=2;p->z+=1;
+}
+''' + function(render, "render_interpolation_spectator") + r'''
+int main(void){
+    struct observer_result view={{1,2,3},70};
+    struct interpolated_camera c={1};
+    assert(render_interpolation_spectator(0,&view,&c));
+    assert(!c.valid&&c.blended.position.x==1.5f&&c.blended.position.y==0&&c.blended.position.z==4);
+    assert(view.position.x==1&&c.blended.fov==70&&body.object.bounding_sphere_center.x==5);
+    c.valid=1;
+    assert(!render_interpolation_spectator(1,&view,&c));
+    draw=0;assert(!render_interpolation_spectator(0,&view,&c));draw=1;
+    players[1].unit_index+=65536;assert(!render_interpolation_spectator(0,&view,&c));players[1].unit_index=7;
+    body.object.damage_flags=1;assert(!render_interpolation_spectator(0,&view,&c));body.object.damage_flags=0;
+    players[0].dead_unit_index=7;assert(!render_interpolation_spectator(0,&view,&c));
+    followed=NONE;assert(!render_interpolation_spectator(0,&view,&c)&&c.valid);
+    return 0;
+}
+''')
+
+
 def test_spectator_selection_and_hud(tmp_path):
     run_c(tmp_path, _spectator_unit())
 

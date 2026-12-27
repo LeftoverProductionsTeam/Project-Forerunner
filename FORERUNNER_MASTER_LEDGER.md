@@ -1,5 +1,17 @@
 # Forerunner engineering checkpoint
 
+### Streaming Mode active until Pat explicitly disables it
+
+Use below-normal priority, one compiler worker, the existing shared lease
+and at most two active subagents per project. Keep GPU work, gameplay,
+benchmarks and release packaging deferred. No repeated admission attempts.
+
+In the next grouped Windows qualification after streaming, include the CE
+campaign checks below. During co-op, spectate a moving teammate on foot and
+in a turning Ghost. Check target changes, respawn and the initial body view
+with interpolation on and off. Verify both executable names and discovery
+before promotion. No change to the installed baseline.
+
 ### CE co-op campaign recovery in source
 
 Host Continue and the scripted dedicated transition are in `4f8cf0a8fa`.
