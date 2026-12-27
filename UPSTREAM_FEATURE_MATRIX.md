@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+### CE co-op script waits
+
+OpenH1/goath1 PR #1322, erincena, `947cacb523`. Integrated in
+source including the bounded scanner and tests. Adapted two fixtures
+for Forerunner's opt-out and native list checks. A retreat that directs
+Marines can proceed without pulling another player back. One-way gates
+still check every arrival. Native execution pending.
+
 ### CE campaign occupied vehicle rescue
 
 Adapted in source, native acceptance pending. OpenH1/goath1

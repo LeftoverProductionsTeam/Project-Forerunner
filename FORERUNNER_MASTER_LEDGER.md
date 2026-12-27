@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Co-op wait scanner after 038410dadd. Fixtures generated, execution
+pending. Include test_hs_gate_scan.py, test_coop_gate.py and
+test_script_stale_objects.py in the same post-stream group. During
+campaign acceptance verify a30 retreat orders without partner teleport
+and a10 tunnel gate with a blocked partner. Check native opt-out.
+
 CE campaign Keep Vehicles after 8828379327. Source and menu checks only.
 In the next grouped post-stream run include coop_bsp_switch, Spark
 discovery and host option save/reopen. Check driver and passenger on

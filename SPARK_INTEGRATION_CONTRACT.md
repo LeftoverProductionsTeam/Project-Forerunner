@@ -1,5 +1,18 @@
 # Spark–Forerunner integration contract status
 
+### Campaign wait behavior (PC scanner 55788dd33d, discovery after it)
+
+`--spark-authoring` → `campaign_coop` → `network.coop_script_adaptations`
+is a host boolean (default true) latched on CE network campaign load.
+Keep the existing map policy and native-action opt-outs. No new tag or
+sidecar field. Compile ordinary HaloScript, reload the map to change it.
+A direct `sleep_until` on `volume_test_objects_all` with the players
+list can release an AI-only retreat on one arrival without relocating
+the rest. Doors, lifts and uncertain continuations retain conservative
+gathering with an all-present check. To verify, compare player positions
+across the retreat and check a blocked teammate still holds a door.
+Disable adaptations for original ALL semantics.
+
 ### Keep Vehicles (PC source after 8828379327, pending native verification)
 
 Discover `campaign_coop` via `--spark-authoring` and require the

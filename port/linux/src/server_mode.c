@@ -946,6 +946,7 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "display.death_camera", "Local presentation only. xbox (default), body or coop_eyes. After death, coop_eyes follows an eligible on-foot co-op teammate. Seated allies use the existing external view.");
 	server_json_string(&json, "ally_weapon_poses", "Native pose first, then a compatible AI weapon class in the same seat. Requires a usable pose and a non-depleted weapon.");
 	server_json_string(&json, "network.coop_allied_weapon_exchange", "Off by default. Enable on each peer for matching prompts. Face an armed ally on foot and hold Action. Host decides.");
+	server_json_string(&json, "network.coop_script_adaptations", "CE co-op host, default true. AI-only waits allow one arrival without moving teammates. Gates gather and verify all arrivals. False preserves native script semantics. Set before map load.");
 	server_json_string(&json, "network.coop_vehicle_rescue", "CE campaign host only, default false. Keep Vehicles tries to move the occupied vehicle during stranded rescue and BSP gathers. Fallback on foot. Excludes Extraction and AI-driven or recorded vehicles.");
 	server_json_string(&json, "network.coop_vehicles", "none (default), per_player or multiplier. Uses native placements.");
 	server_json_string(&json, "network.coop_pickups", "none (default), per_player or multiplier. Uses native placements.");
