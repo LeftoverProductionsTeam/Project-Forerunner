@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## CE dedicated campaign sound, private 6292f20f8d
+
+Windows x64 SHA-256 9942d469e7db6ecb9a02609a571a8193518f0d40ce4c6226f945fe69a47ff996.
+Guarded incremental build 8.06 s, 202.8 MiB peak commit, LNK4217 XML_StopParser
+warning. Scratch before build 7,077,338,736 bytes. Three syntax checks and
+36 host sound cases plus two targeted cases passed. Four new cases including
+a negative control. The idle type change compiled only.
+
+Stock Xbox A10, isolated loopback --server and one guest with audio and
+rendering disabled. Server started co-op, guest reached tick 990. Process
+tree peak commit 1620.2 MiB server and 1626.9 MiB guest, elapsed 48.42 s
+and 42.09 s. Staged footprint 2,266,570,249 bytes before disposal. No
+matching script impulse or looping sound lines in stdout. This proves
+neither cutscene sound expiry on a live client nor jaw sync or replay.
+Keep paired audio acceptance open. No installed or public session.
+
 ## CE Delta Guide, private Windows 974d82456b
 
 Win64 SHA-256 529e69118a42c07b6b73fb98e115c60a0346b6a06fda416ccee3a1cbcd678cbf.

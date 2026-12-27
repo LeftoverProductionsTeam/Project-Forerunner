@@ -44,8 +44,11 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 803/803 scoped cases passed across revisions.**
-800 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 807/807 scoped cases passed across revisions.**
+804 distinct focused cases plus three integrated Windows campaign cases.
+Four new CE sound checks cover dedicated playback expiry, its negative
+control, delayed stop under full queues and a dead scripted speaker.
+A10 dedicated tick 990 did not establish audible playback.
 Two CE Guide cases cover pointer selection and site/voice availability.
 The existing browser network policy check is counted once.
 Three additional native cases cover alternate firing positions, explicit

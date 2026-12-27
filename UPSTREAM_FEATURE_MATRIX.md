@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+## Halo CE campaign sound — private 6292f20f8d
+
+ChupathingyCE #3124 dedicated mixer detection integrated alongside existing
+OpenCE linked permutation timing. Forerunner retains an unsent stop until
+queue space returns. #2926 dead speaker handling and #2790 idle dialogue
+type integrated. No network, map or editor schema changes. See CONTRIBUTORS.md
+for authorship. Native tests passed. Live sound and replay timing remain open.
+
 ## CE Delta Guide — private 974d82456b
 
 ChupathingyCE #3362 and #3649 mouse selection and cursor feedback,
