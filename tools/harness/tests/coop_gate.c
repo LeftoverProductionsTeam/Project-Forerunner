@@ -61,6 +61,8 @@ empty list; provenance must preserve that behavior for AI lists. */
 #define BIT_VECTOR_SET_FLAG(bits,i,value) ((void)0)
 #define _error_silent 0
 #define error(...) ((void)0)
+#define players_coop_regroup_enabled() FALSE
+#define players_coop_note_volume(volume, object) ((void)0)
 #include "volume.inc"
 #include "gate.inc"
 static long viewer=NONE;

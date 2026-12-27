@@ -2613,6 +2613,7 @@ void network_coop_game_started(void)
 			return;
 		}
 		network_coop_reverted(game_time_get());
+		players_coop_restore_progress(TRUE);
 		players_note_checkpoint();
 		game_state_save();
 		error(_error_silent, "co-op: continued host checkpoint at tick %ld", game_time_get());
@@ -4420,6 +4421,7 @@ void network_coop_reverted(
 		hs_runtime_port_shift_sleep_times(ticks);
 	}
 	coop_restore_statistics();
+	players_coop_restore_progress(FALSE);
 	/* (the dropships' riders kept are of the game state reverted from) */
 	coop_enemies_reset();
 	network_distributed_reverted();

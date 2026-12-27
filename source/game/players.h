@@ -446,6 +446,9 @@ boolean players_coop_can_activate_structure_bsp(
 boolean players_vehicle_has_living_rider(long vehicle_index);
 boolean players_coop_vehicle_passenger_crossing_bsp(
 	long unit_index);
+boolean players_coop_regroup_enabled(void);
+void players_coop_note_volume(short volume, long object_index);
+void players_coop_restore_progress(boolean fresh);
 void players_note_checkpoint(
 	void);
 void players_respawn_at_checkpoint(

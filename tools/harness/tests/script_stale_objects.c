@@ -213,6 +213,8 @@ long mcc_script_cast(short actual_type, short desired_type, long value)
     return value;
 }
 
+#define players_coop_regroup_enabled() FALSE
+#define players_coop_note_volume(volume, object) ((void)0)
 #include "under_test.inc"
 
 /* ---------- the fake world's objects, arrays and script nodes */

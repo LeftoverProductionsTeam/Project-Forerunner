@@ -103,6 +103,7 @@ static void extraction_medical_resume(const long *p,const long *u,long count){(v
 static int objective_clears;
 static void scripted_hud_clear_objective(void){objective_clears++;}
 static void coop_restore_statistics(void) {}
+static void players_coop_restore_progress(boolean fresh) {(void)fresh;}
 #include "under_test.inc"
 typedef void (*object_deleted_proc)(long);
 static int object_deletes,ai_deletes,player_deletes;

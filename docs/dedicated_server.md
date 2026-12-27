@@ -321,7 +321,7 @@ in either case, and is kept as the table spells it:
 | `network.votekick_ban_minutes` | 1 to 1440 |
 | `network.map_share_upload` | 16 to 256000 |
 | `network.coop_friendly_fire` | `off`, `on`, `shields_only`, `explosives_only` |
-| `network.coop_team_wipe` | `auto`, `revert`, `respawn`, `regroup` (campaign allies return together at the first usable checkpoint in roster order, regional worlds use individual positions). (`auto`: a public server, `server.public` with internet play, only respawns the team) |
+| `network.coop_team_wipe` | `auto`, `revert`, `respawn`, `regroup` (campaign allies return together at the furthest usable checkpoint estimated from script volumes, with ties in roster order, regional worlds use individual positions). (`auto`: a public server, `server.public` with internet play, only respawns the team) |
 | `network.shield_effects` | `stock`, `glow`, `light_show`, `overshield`, `glow_overshield`, `light_show_overshield`, `players` |
 | `network.vehicle_riding`, `server.vehicle_riding_override_gametype` | `true`, `false` (from the next map) |
 

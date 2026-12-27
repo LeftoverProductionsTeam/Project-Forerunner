@@ -2,12 +2,13 @@
 
 ### CE campaign regroup
 
-Partial source integration of erin.cena's OpenH1/goath1 #1518,
-6e8cbbd9b3 (CONTRIBUTORS.md). Host-first recovery is selectable.
-Forerunner filters by allegiance and excludes unplaced anchors.
-The later trigger-volume order heuristic is separate and remains
-unintegrated. Generated menu and server choices checked. Native
-execution and gameplay remain pending.
+Source integration of erin.cena's OpenH1/goath1 #1518 gameplay changes
+6e8cbbd9b3, 39a68f25df and 61d1c8ef32 (CONTRIBUTORS.md). REGROUP uses
+script-tested BSP and volume discovery order, then host preference.
+Forerunner uses the existing script traversal, checks player identity
+and allegiance, and excludes unplaced anchors. Upstream demo serialization
+has no matching demo.c here. Generated menu, server choices and fixture
+generation checked. Compilation and gameplay remain pending.
 
 ### CE campaign guest presentation
 

@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from harness import function, mutated
+from harness import function, mutated, structure
 from test_coop_checkpoint_recovery import define_value
 from test_hud_button_style import run_c
 
@@ -473,6 +473,7 @@ static int player_ui_get_active_player_profile_index(int slot){return profile;}
 static int game_state_port_coop_load(void){loads++;return reading;}
 static int game_time_get(void){return 132;}
 static void network_coop_reverted(long tick){assert(tick==132);restores++;}
+static void players_coop_restore_progress(boolean fresh){assert(fresh&&restores==1&&!notes);}
 static void players_note_checkpoint(void){assert(restores==1);notes++;}
 static void game_state_save(void){assert(!coop_allow_profile_save&&notes==1);writes++;}
 static void hud_print_message(int player,wchar_t const *text){assert(!player&&text[0]);errors++;}
@@ -506,9 +507,16 @@ def _faction_respawn_unit(fault=None):
     actual += "\n".join(function(source, name) for name in (
         "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
         "players_coop_use_majority", "players_coop_near_count", "players_coop_respawn_unit",
-        "player_place_beside_ready_teammate", "player_place_beside_teammate", "players_coop_respawn_beside",
+        "player_place_beside_other", "player_place_beside_teammate", "players_coop_respawn_beside",
         "players_respawn_network_coop", "players_checkpoint_position", "players_note_checkpoint",
         "players_coop_regroup", "players_respawn_dead"))
+    actual = (structure(source, "players_coop_progress") +
+              "\nstatic struct players_coop_progress coop_progress, coop_checkpoint_progress;\n" +
+              "\n".join(function(source, name) for name in (
+                  "players_coop_restore_progress", "players_coop_regroup_enabled",
+                  "players_coop_note_volume", "players_coop_ahead_of")) + "\n" +
+              function((ROOT / "source/hs/hs_library_external.c").read_text(),
+                       "hs_trigger_volume_test_objects") + "\n" + actual)
     if fault == "faction":
         actual = mutated(actual, "game_solo_teams_are_friendly(player->team_index, unit->object.owner_team_index)", "TRUE")
     elif fault == "batch":
@@ -519,8 +527,8 @@ def _faction_respawn_unit(fault=None):
     elif fault == "ownership":
         actual = mutated(actual, "unit->unit.player_index == other_index &&", "TRUE &&")
     elif fault == "placement":
-        actual = mutated(actual, "players_coop_teammate(player_index, iterator.datum_index) && player_spawnable_beside(other)",
-                         "iterator.datum_index != player_index && player_spawnable_beside(other)")
+        actual = mutated(actual, "players_coop_teammate(player_index, other_index) && player_spawnable_beside(other)",
+                         "other_index != player_index && player_spawnable_beside(other)")
     return r'''
 #include <assert.h>
 #include <string.h>
@@ -554,7 +562,19 @@ static long tick=1005,players_coop_spawn_beside_index=NONE;
 #define _game_connection_network_server 1
 #define game_connection() 1
 #define network_coop_active() TRUE
-#define global_structure_bsp_index_get() 9
+static short active_bsp=9;
+#define global_structure_bsp_index_get() active_bsp
+#define MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO 16
+#define MAXIMUM_TRIGGER_VOLUMES_PER_SCENARIO 256
+#define BIT_VECTOR_SET_FLAG(bits,index,result) ((void)0)
+#define error(level,format,index) assert(0)
+static int tested;
+static long object_list_get_first(long mask,long *ref){*ref=0;return count?bodies[0]:NONE;}
+static long object_list_get_next(long mask,long *ref){++*ref;return *ref<count?bodies[*ref]:NONE;}
+static int inside_mask;
+static boolean scenario_trigger_volume_test_object(short volume,long object){
+ tested++;return !!(inside_mask & (1<<(object&65535)));
+}
 #define scenario_uses_regional_gameplay(s) regional
 #define coop_enemies_firefight_active() firefight
 #define coop_enemies_authored_round() FALSE
@@ -615,6 +635,23 @@ static void setup(int n) {
 static void team(int i,int value) {players[i].team_index=value;units[i].object.owner_team_index=(short)value;}
 int main(void) {
  int i;long anchor;
+ /* ANY/ALL results remain native, even when a later object leads the team. */
+ setup(3);players[0].local_player_index=0;wipe_mode="respawn";
+ inside_mask=5;tested=0;assert(hs_trigger_volume_test_objects(1,0,FALSE)&&tested==1);
+ wipe_mode="regroup";tested=0;assert(hs_trigger_volume_test_objects(1,0,FALSE)&&tested==3);
+ assert(coop_progress.volume_rank[2]&&!coop_progress.volume_rank[1]);
+ tick++;inside_mask=4;tested=0;assert(!hs_trigger_volume_test_objects(2,0,TRUE)&&tested==3);
+ assert(players_coop_ahead_of(handles[2],handles[0]));
+ tick++;players_coop_note_volume(1,bodies[0]); /* revisiting an older volume */
+ assert(players_coop_ahead_of(handles[2],handles[0]));
+ assert(!players_coop_ahead_of(handles[2]+65536,handles[0]));
+ players_note_checkpoint();active_bsp=10;tick++;players_coop_note_volume(1,bodies[0]);
+ assert(players_coop_ahead_of(handles[0],handles[2]));
+ active_bsp=9;players_coop_restore_progress(FALSE);
+ for(i=0;i<3;i++)players[i].unit_index=NONE;
+ players_respawn_dead(TRUE);
+ assert(teleported_to[0]==bodies[2]&&teleported_to[1]==bodies[2]);
+ players_coop_restore_progress(TRUE);assert(players_coop_ahead_of(handles[0],handles[2]));
  /* A listen host in a later slot leads its own faction only. */
  setup(6);players[4].local_player_index=0;team(1,3);team(3,3);
  players_note_checkpoint();globals.all_dead=TRUE;

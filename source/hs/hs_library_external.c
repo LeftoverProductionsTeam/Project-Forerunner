@@ -217,25 +217,22 @@ boolean hs_trigger_volume_test_objects(
 	long reference_index;
 	long object_index;
 	boolean result;
+	boolean track = players_coop_regroup_enabled();
 
+	/* OpenH1/goath1 #1518, erin.cena. Observe all matching players
+	   without repeating the list walk or changing ANY/ALL results. */
 	result = all;
 	object_index = object_list_get_first(object_list_index, &reference_index);
 	while (object_index != NONE)
 	{
-		if (scenario_trigger_volume_test_object(
-			trigger_volume_index,
-			object_index))
+		boolean inside = scenario_trigger_volume_test_object(trigger_volume_index, object_index);
+		if (track && inside)
+			players_coop_note_volume(trigger_volume_index, object_index);
+		if (inside != all)
 		{
-			if (!result)
-			{
-				result = TRUE;
+			result = !all;
+			if (!track)
 				break;
-			}
-		}
-		else if (result)
-		{
-			result = FALSE;
-			break;
 		}
 
 		object_index = object_list_get_next(

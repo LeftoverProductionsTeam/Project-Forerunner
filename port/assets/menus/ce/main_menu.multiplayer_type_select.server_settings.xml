@@ -495,7 +495,7 @@
 		<string text="Private games revert the checkpoint; public games\nonly respawn. A changed team or missing save\nalways uses respawn only."/>
 		<string text="Revert the checkpoint after everyone dies. A changed\nteam or missing save uses respawn only."/>
 		<string text="Respawn at checkpoint positions after everyone dies.\nThe world keeps its progress."/>
-		<string text="Return together at an ally or the host's checkpoint.\nCampaign progress stays intact. Regional worlds\nuse individual respawns."/>
+		<string text="Regroup by mission progress, then host preference.\nThe world stays intact. Regional worlds use\nindividual respawns."/>
 		<string text="Players standing on a vehicle are carried by it.\nOff: as the original game, riders slide off."/>
 		<string text="Players standing on a vehicle are carried by it.\nOff: as the original game, riders slide off."/>
 	</strings>

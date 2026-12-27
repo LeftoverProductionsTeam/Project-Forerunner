@@ -7,8 +7,10 @@ and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
 For CE REGROUP include the faction placement and placement mutation
-in tools/test_coop_checkpoint.py and the coop_wipe policy case in the
-next guarded group. Check the changed host, menu and config units too.
+and listen-host continue in tools/test_coop_checkpoint.py plus the
+coop_wipe policy, coop_gate, script_stale_objects and coop_nav_points
+cases in the next guarded group. Check mission-volume order, ties,
+revert and fresh disk load during the same spread-team wipe. Check the changed host, menu and config units too.
 Menu generation, shipped XML, server choices and fixture generation
 passed. The shared guard deferred native checks at 3,197 MiB free commit.
 During the queued campaign session wipe a spread team, confirm allied

@@ -2659,7 +2659,7 @@ COOP_SETUP_SCREENS = [
             "Private games revert the checkpoint; public games\\nonly respawn. A changed team or missing save\\nalways uses respawn only.",
             "Revert the checkpoint after everyone dies. A changed\\nteam or missing save uses respawn only.",
             "Respawn at checkpoint positions after everyone dies.\\nThe world keeps its progress.",
-            "Return together at an ally or the host's checkpoint.\\nCampaign progress stays intact. Regional worlds\\nuse individual respawns.",
+            "Regroup by mission progress, then host preference.\\nThe world stays intact. Regional worlds use\\nindividual respawns.",
         ]),
         ("coop_vehicle_riding", "VEHICLE RIDING:", ["ON", "OFF"], [VEHICLE_RIDING_HELP] * 2),
     ]),

@@ -283,6 +283,7 @@ symbols in this file:
 #include "objects/objects.h"
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
+#include "scenario/scenario_limits.h"
 #include "scenario/scenario_definitions.h"
 #include "structures/structure_bsp_definitions.h"
 #include "tag_files/tag_groups.h"
@@ -525,6 +526,81 @@ static struct
 	real_point3d positions[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
 } players_checkpoint;
 
+/* Campaign progress from erin.cena, OpenH1/goath1 #1518 (39a68f25df,
+   61d1c8ef32). Keep first-visit ticks outside the native save image. */
+struct players_coop_progress
+{
+	long volume_found[MAXIMUM_TRIGGER_VOLUMES_PER_SCENARIO];
+	long structure_bsp_found[MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO];
+	long owner[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long bsp_rank[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	long volume_rank[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+};
+
+static struct players_coop_progress coop_progress, coop_checkpoint_progress;
+
+void players_coop_restore_progress(
+	boolean fresh)
+{
+	if (fresh)
+		csmemset(&coop_checkpoint_progress, 0, sizeof(coop_checkpoint_progress));
+	coop_progress = coop_checkpoint_progress;
+}
+
+boolean players_coop_regroup_enabled(
+	void)
+{
+	return network_coop_active() && game_connection() == _game_connection_network_server &&
+		!strcmp(config_string("network.coop_team_wipe"), "regroup") && !extraction_owns_map() &&
+		!coop_enemies_firefight_active() && !coop_enemies_authored_round() &&
+		!scenario_uses_regional_gameplay(global_scenario_get());
+}
+
+/* Called only for positive tests from the existing script volume loop. */
+void players_coop_note_volume(
+	short volume,
+	long object_index)
+{
+	struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(object_index, _object_mask_biped);
+	struct player_datum *player;
+	short bsp = global_structure_bsp_index_get();
+	short slot;
+	long now;
+
+	if (!unit || unit->unit.player_index == NONE || !VALID_INDEX(volume, MAXIMUM_TRIGGER_VOLUMES_PER_SCENARIO) ||
+		!VALID_INDEX(bsp, MAXIMUM_STRUCTURE_BSPS_PER_SCENARIO))
+		return;
+	player = player_try_and_get(unit->unit.player_index);
+	if (!player || player->quit_out_of_game || player->unit_index != object_index)
+		return;
+	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
+	now = game_time_get() + 1;
+	if (!coop_progress.volume_found[volume])
+		coop_progress.volume_found[volume] = now;
+	if (!coop_progress.structure_bsp_found[bsp])
+		coop_progress.structure_bsp_found[bsp] = now;
+	coop_progress.owner[slot] = unit->unit.player_index;
+	coop_progress.bsp_rank[slot] = coop_progress.structure_bsp_found[bsp];
+	coop_progress.volume_rank[slot] = coop_progress.volume_found[volume];
+}
+
+static boolean players_coop_ahead_of(
+	long candidate,
+	long current)
+{
+	short a = DATUM_INDEX_TO_ABSOLUTE_INDEX(candidate);
+	short b = DATUM_INDEX_TO_ABSOLUTE_INDEX(current);
+	long bsp_a = coop_progress.owner[a] == candidate ? coop_progress.bsp_rank[a] : 0;
+	long bsp_b = coop_progress.owner[b] == current ? coop_progress.bsp_rank[b] : 0;
+
+	if (bsp_a != bsp_b)
+		return bsp_a > bsp_b;
+	if (bsp_a && coop_progress.volume_rank[a] != coop_progress.volume_rank[b])
+		return coop_progress.volume_rank[a] > coop_progress.volume_rank[b];
+	return player_get(candidate)->local_player_index != NONE && player_get(current)->local_player_index == NONE;
+}
+
+
 struct players_globals *players_globals;
 struct data_array *team_data;
 struct data_array *player_data;
@@ -626,6 +702,7 @@ void players_initialize_for_new_map(
 	/* port: a new map has no network co-op checkpoint yet */
 	csmemset(&players_checkpoint, 0, sizeof(players_checkpoint));
 	csmemset(&players_coop_state, 0, sizeof(players_coop_state));
+	players_coop_restore_progress(TRUE);
 	data_make_valid(player_data);
 	data_make_valid(team_data);
 	csmemset(
@@ -3868,34 +3945,30 @@ static boolean players_coop_room_to_spawn(
 or in a player-driven vehicle (player_spawnable_beside). player_teleport tries
 a few spots around each. Teammates are tried in turn so a big lobby spreads
 out. FALSE if nobody has room; the player stays where they spawned. */
-static boolean player_place_beside_ready_teammate(
+static boolean player_place_beside_other(
 	long player_index,
-	boolean const *pending)
+	long other_index)
 {
-	struct data_iterator iterator;
-	struct player_datum *other;
-
-	if (player_get(player_index)->unit_index == NONE)
-		return FALSE;
-	data_iterator_new(&iterator, player_data);
-	while ((other = data_iterator_next(&iterator)) != NULL)
-	{
-		if ((!pending || !pending[DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index)]) &&
-			players_coop_teammate(player_index, iterator.datum_index) && player_spawnable_beside(other) != NONE &&
-			player_teleport_with_policy(player_index, other->unit_index,
-				&object_get(other->unit_index)->object.bounding_sphere_center, TRUE))
-		{
-			return TRUE;
-		}
-	}
-
-	return FALSE;
+	struct player_datum *other = player_try_and_get(other_index);
+	return other && players_coop_teammate(player_index, other_index) && player_spawnable_beside(other) != NONE &&
+		player_teleport_with_policy(player_index, other->unit_index,
+			&object_get(other->unit_index)->object.bounding_sphere_center, TRUE);
 }
 
 static boolean player_place_beside_teammate(
 	long player_index)
 {
-	return player_place_beside_ready_teammate(player_index, NULL);
+	struct data_iterator iterator;
+
+	if (player_get(player_index)->unit_index == NONE)
+		return FALSE;
+	data_iterator_new(&iterator, player_data);
+	while (data_iterator_next(&iterator) != NULL)
+	{
+		if (player_place_beside_other(player_index, iterator.datum_index))
+			return TRUE;
+	}
+	return FALSE;
 }
 
 /* Moves a respawned player beside the chosen teammate. In a massive game
@@ -3952,6 +4025,7 @@ void players_note_checkpoint(
 	struct player_datum *player;
 
 	csmemset(&players_checkpoint, 0, sizeof(players_checkpoint));
+	coop_checkpoint_progress = coop_progress;
 	players_checkpoint.structure_bsp_index = global_structure_bsp_index_get();
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
@@ -3974,31 +4048,48 @@ void players_note_checkpoint(
    Only survivors and successfully restored anchors can lead a group. Never
    chain followers across the map or treat a failed placement as an anchor. */
 static void players_coop_regroup(
-	boolean *pending,
-	boolean *unplaced)
+	boolean *pending)
 {
 	struct data_iterator iterator;
 	struct player_datum *player;
-	short pass;
+	long order[NETWORK_GAME_MAXIMUM_PLAYER_COUNT];
+	boolean retry[NETWORK_GAME_MAXIMUM_PLAYER_COUNT] = { FALSE };
+	short count = 0;
+	short i, j, pass;
 
-	/* Listen host first, then the roster in native order. A player without
-	   a saved spot gets another chance once an ally has been restored. */
+	/* Stable order for survivors and newly spawned players alike. Only
+	   sort at a wipe, never during the simulation's normal spawn checks. */
+	data_iterator_new(&iterator, player_data);
+	while ((player = data_iterator_next(&iterator)) != NULL)
+	{
+		if (player->unit_index == NONE || player->quit_out_of_game)
+			continue;
+		for (i = count; i && players_coop_ahead_of(iterator.datum_index, order[i - 1]); --i)
+			order[i] = order[i - 1];
+		order[i] = iterator.datum_index;
+		++count;
+	}
 	for (pass = 0; pass < 2; ++pass)
 	{
-		data_iterator_new(&iterator, player_data);
-		while ((player = data_iterator_next(&iterator)) != NULL)
+		for (i = 0; i < count; ++i)
 		{
-			short slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index);
+			short slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(order[i]);
 			real_point3d const *position;
-			if (!pending[slot] || (player->local_player_index == NONE) != (pass == 1))
+			if (!pending[slot] || (pass && !retry[slot]))
 				continue;
-			if (player_place_beside_ready_teammate(iterator.datum_index, pending))
+			for (j = 0; j < count; ++j)
+			{
+				if (!pending[DATUM_INDEX_TO_ABSOLUTE_INDEX(order[j])] &&
+					player_place_beside_other(order[i], order[j]))
+					break;
+			}
+			if (j < count || pass)
 				continue;
-			position = players_checkpoint_position(iterator.datum_index);
-			if (position && player_teleport(iterator.datum_index, NONE, position))
+			position = players_checkpoint_position(order[i]);
+			if (position && player_teleport(order[i], NONE, position))
 				pending[slot] = FALSE;
 			else
-				unplaced[slot] = TRUE;
+				retry[slot] = TRUE;
 		}
 	}
 }
@@ -4015,10 +4106,7 @@ static void players_respawn_dead(
 	struct player_datum *player;
 	boolean unplaced[NETWORK_GAME_MAXIMUM_PLAYER_COUNT] = { FALSE };
 	boolean pending[NETWORK_GAME_MAXIMUM_PLAYER_COUNT] = { FALSE };
-	boolean regroup = use_checkpoint && network_coop_active() && game_connection() == _game_connection_network_server &&
-		!strcmp(config_string("network.coop_team_wipe"), "regroup") && !extraction_owns_map() &&
-		!coop_enemies_firefight_active() && !coop_enemies_authored_round() &&
-		!scenario_uses_regional_gameplay(global_scenario_get());
+	boolean regroup = use_checkpoint && players_coop_regroup_enabled();
 
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
@@ -4038,12 +4126,12 @@ static void players_respawn_dead(
 		}
 	}
 	if (regroup)
-		players_coop_regroup(pending, unplaced);
+		players_coop_regroup(pending);
 	data_iterator_new(&iterator, player_data);
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
 		if (unplaced[DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index)])
-			player_place_beside_ready_teammate(iterator.datum_index, regroup ? pending : NULL);
+			player_place_beside_teammate(iterator.datum_index);
 	}
 	/* port: (a revert brings back the saved all_dead, FALSE; this brings no state
 	back, so it is cleared here once anyone is back, or the next death would

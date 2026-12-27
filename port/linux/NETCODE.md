@@ -99,7 +99,12 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   reverting the world. REVERT CHECKPOINT, RESPAWN ONLY and REGROUP
   override visibility, including public games with passwords. REGROUP
   keeps world progress. Campaign allies return beside a surviving ally
-  or a restored teammate, preferring the listen host's checkpoint.
+  or a restored teammate. The host ranks the last area each player was
+  found in by when campaign scripts first found anyone in that BSP,
+  then that trigger volume. Ties favor a local player, then roster order.
+  This estimates progress on linear missions. Branching missions may
+  prefer RESPAWN ONLY. Reverts restore the saved ranks in memory.
+  Continuing from disk starts fresh without changing the save format.
   A blocked landing can use the player's own checkpoint. A new occupant
   of a reused player slot cannot inherit the old occupant's position.
   Regional sessions use individual respawns. Reverting
