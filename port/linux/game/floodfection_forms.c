@@ -3,6 +3,8 @@ AGPL-3.0. See CONTRIBUTORS.md. Optional CE Infection appearance, local
 only. Use models already in the loaded scenario. No change to the host
 role, simulation, corpse, first-person arms, or network state. */
 #include "cseries.h"
+#include "cache/cache_files.h"
+#include "objects/object_definitions.h"
 #include "math/real_math.h"
 #include "game/game.h"
 #include "game/players.h"
@@ -159,6 +161,30 @@ static short form_find_animation(
 	return NONE;
 }
 
+/* A creator may rename the combat form's animations independently of
+the model. Only follow a biped using that exact model, and require the
+referenced datum to exist in the loaded animation group. */
+static long form_biped_graph(long model_index)
+{
+	struct tag_iterator bipeds;
+	long index;
+	tag_iterator_new(&bipeds, 'bipd');
+	while ((index = tag_iterator_next(&bipeds)) != NONE)
+	{
+		struct object_definition *biped = object_definition_get(index);
+		if (biped->object.model.index == model_index && biped->object.animation_graph.index != NONE)
+		{
+			struct tag_iterator graphs;
+			long graph;
+			tag_iterator_new(&graphs, 'antr');
+			while ((graph = tag_iterator_next(&graphs)) != NONE)
+				if (graph == biped->object.animation_graph.index)
+					return graph;
+		}
+	}
+	return NONE;
+}
+
 boolean floodfection_forms_active(void)
 {
 	return forms.preferred != NONE;
@@ -188,6 +214,8 @@ void floodfection_forms_reset(
 
 		forms.model_index[form] = NONE;
 		forms.animation_graph_index[form] = NONE;
+		if (model_index != NONE && animation_graph_index == NONE)
+			animation_graph_index = form_biped_graph(model_index);
 		if (model_index == NONE || animation_graph_index == NONE)
 			continue;
 		model = model_definition_get(model_index);

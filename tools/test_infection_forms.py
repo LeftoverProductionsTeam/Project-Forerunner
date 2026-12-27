@@ -59,9 +59,22 @@ static struct animation { int frame_count, node_count, node_list_checksum, type;
 static const char *test_choice;
 #define config_string(k) test_choice
 #define platform_log(...) ((void)0)
-static int human, elite, lookups;
+static int human, elite, lookups, alternate;
+struct object_definition { struct { struct { long index; } model, animation_graph; } object; };
+static struct object_definition test_biped;
+struct tag_iterator { long next; };
+#define object_definition_get(i) (&test_biped)
+static void tag_iterator_new(struct tag_iterator *it, int group) {
+    it->next = group == 'bipd' ? 2 : 3;
+}
+static long tag_iterator_next(struct tag_iterator *it) {
+    long value = it->next;
+    it->next = NONE;
+    return value;
+}
 static int tag_loaded(int group, const char *name) {
     ++lookups;
+    if (alternate && group == 'antr') return NONE;
     return strstr(name, "_human") ? human : elite;
 }
 static short animation_graph_get_animation_by_name(long i, const char *name) {
@@ -108,7 +121,20 @@ int main(void) {
     test_clip.node_list_checksum--; test_graph.nodes.count--;
     floodfection_forms_reset();
     assert(!floodfection_forms_active());
-    test_graph.nodes.count++; human = elite = NONE;
+    test_graph.nodes.count++;
+    alternate = 1;
+    test_biped.object.model.index = 8;
+    test_biped.object.animation_graph.index = 3;
+    floodfection_forms_reset();
+    assert(!floodfection_forms_active());
+    test_biped.object.model.index = human;
+    test_biped.object.animation_graph.index = 5;
+    floodfection_forms_reset();
+    assert(!floodfection_forms_active());
+    test_biped.object.animation_graph.index = 3;
+    floodfection_forms_reset();
+    assert(forms.preferred == _form_human && forms.animation_graph_index[_form_human] == 3);
+    human = elite = NONE;
     floodfection_forms_reset();
     assert(!floodfection_forms_active());
     return 0;
