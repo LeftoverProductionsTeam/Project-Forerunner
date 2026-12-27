@@ -1,5 +1,54 @@
 # Forerunner test evidence
 
+## Private Win64 d8f9fab524 — CE local file gameplay
+
+Blood Gulch SHA-256 50fe52406f075d975e24100a65b26ff696458023dd3509878953052ab0ef858f.
+One local bot on D3D11, RTX 4070 Ti, 640×480 window, 30 FPS cap.
+First 150 map frames excluded. Times below in ms. No GPU time or
+uncapped performance claim. Files parsed with one-minute limits.
+
+- SWAT 01cd7f8d3b52, engine 2, playing to 37 through tick 1740.
+  Tick 90 showed separate Warthogs 0 and 2 at (29.23,-90.65) and
+  (102.28,-144.73), excluding the turret. 1620 frames, 30.0 FPS,
+  29.46 low 1%, P95 33.49, P99 33.84, worst 34.42. Exit 0.
+  The capture ended before time expired.
+- Gun Game 27ab80f2d5e5, engine 2, parsed 38, playing to 8 through
+  tick 1800. gun_game.c sets the winning score from the available weapon
+  count. No kill progression observed. 1676 frames, 30.0 FPS, 29.42
+  low 1%, P95 33.57, P99 33.86, worst 34.22. Exit 0.
+- Hardcore Slayer d7ce4959aab6, engine 2, playing to 39 through tick
+  1800. 1676 frames, 30.0 FPS, 29.36 low 1%, P95 33.59, P99 33.86,
+  worst 34.81. Exit 0.
+- Hardcore CTF 92f274b76d6a, engine 1, playing to 4 through tick 1800.
+  1675 frames, 30.0 FPS, 29.40 low 1%, P95 33.45, P99 33.83, worst 34.61.
+- Hardcore Oddball 81cc3e8b14ef, engine 3, playing to 43 through tick 1800.
+  1676 frames, 30.0 FPS, 29.41 low 1%, P95 33.52, P99 33.84, worst 34.66.
+- Hardcore King 8e8b740e0adb, engine 4, playing to 47 through tick 1800.
+  1677 frames, 30.0 FPS, 29.46 low 1%, P95 33.61, P99 33.85, worst 34.19.
+
+All six exited 0. 10,000 post-warmup frames. Largest measured job commit
+2744.8 MiB. Lowest free RAM 7261 MiB, commit 5467 MiB, desktop VRAM
+5829 MiB. Largest sampled workspace 890,939,114 bytes. No observed match
+end or peer result. The one-minute capture window is not timeout proof.
+These private sessions do not increase the grouped case count.
+
+## Private Win64 d8f9fab524 — PC Custom file selection
+
+PC Select Gametype → Custom → Arena 37 [FILE] → OK. D3D11 640x480
+showed SWAT, Teams and Score to win 37. Host log recorded loading
+hostrules.toml. Exit 0, 17.25 s and 2509.1 MiB peak commit. This verifies
+the file picker through selection. The final image was unavailable for
+inspection. Game Setup arrows and lobby acceptance remain separate.
+
+The native server_toml parser, server_rotation and tomlc17 returned the
+authored values for all six pending files and the named menu file.
+SWAT vehicle_set=2 and Gun Game order=1. The misplaced vehicle_set
+control failed on line 3 and identified [universal]. Isolated helper
+staged 155935 bytes and was removed. No extra grouped cases counted.
+
+Paired Blood Gulch D3D11 attempt ended before tick data. The guard stopped
+both clients at 4792 MiB free commit. No multiplayer acceptance.
+
 ## Private Win64 d8f9fab524 — native checks
 
 Both final CE menu translation units passed syntax checks. 19 passed in

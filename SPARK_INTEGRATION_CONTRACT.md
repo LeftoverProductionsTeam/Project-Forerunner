@@ -12,6 +12,12 @@ Restart the match to apply changes. Names and previews are from the menu
 scan. Verify the loaded filename, engine and score in the host log.
 No new sidecar, guest install, profile writeback or live edit channel.
 
+Gun Game derives the winning score from the map's available weapon
+levels at match start (port/linux/game/gun_game.c). Omit a custom
+score_to_win for this mode. The load log reports the parsed value before
+level selection. Verify the effective target in the playing tick instead.
+Private d8f9fab524 on Xbox Blood Gulch parsed 38 and played to 8.
+
 ## CE Infection and OpenCE direct play, Win64 9bc47e24d0
 
 Read --spark-authoring 1 on the selected binary. The infection_forms object

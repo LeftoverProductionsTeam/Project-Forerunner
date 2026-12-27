@@ -3,10 +3,12 @@
 ## Private CE batch b922c6bd5a
 
 Native file cursor, legacy import and private Win64 discovery passed on
-d8f9fab524. Check Custom and Game Setup file selection,
-failed reload and actual host rules with a guest. Include a vehicle-bearing
-map for the SWAT override. Six non-Infection extended bases still need
-gameplay qualification. Leave installed CE unchanged pending validation.
+d8f9fab524. PC Custom selection passed on D3D11 for Arena 37 [FILE].
+Blood Gulch SWAT file override passed locally. Score 37 and two distinct
+Warthogs were present. All six pending file bases ran locally on D3D11.
+Gun Game used its map-derived target of 8. The five other targets matched
+the authored scores. Game Setup arrows, failed reload, match outcomes,
+weapon progression and replication to a guest remain open. Leave installed CE unchanged pending validation.
 
 Latest CE 9bc47e24d0 includes Infection combat forms and direct OpenCE
 rule files. A private two-client Infection timeout completed on OpenGL.

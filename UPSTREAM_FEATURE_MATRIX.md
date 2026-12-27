@@ -1,6 +1,13 @@
 # Forerunner upstream feature matrix
 
-## CE extended host rules, private source
+## CE extended host rules, private d8f9fab524
+
+PC Custom selection rendered Arena 37 [FILE] and read the named SWAT file.
+Six local Blood Gulch sessions verified actual targets and SWAT vehicle
+spawns. The previous Infection two-client result remains separate. See
+TEST_EVIDENCE.md for limits. Lobby reload and guest agreement remain open.
+
+## Earlier CE extended host rules, source checks
 
 - Team vehicles (dcc663f18d) — native helper test passed for file and
   rotation precedence, table order, team counts and preserved defaults.
