@@ -1,5 +1,73 @@
 # Forerunner test evidence
 
+### Windows x64 9e700dabca and companion 6bdc6f6648
+
+* Installed forerunner.exe and halo.exe SHA-256
+  67374dcec510be8614daf32fcfa249f5b102e5bbdf705364779c3045dc26d72d.
+  Companion 4b40a759b942c8e2203027d6708481a1b95de4fe1b2016b27a99121ce62a616b.
+  Companion notices 8da19268d58c4a65679a61208541495ef0d50197dc2561ca9bc183029d145912.
+  Rejected a stale source export and an unknown CE revision before installation.
+  Verified 119 changed blobs, six patch reverse checks and the companion's
+  revision string. FFmpeg 7.1 preparation 121.16 s. First companion link
+  and compile 205.84 s. Corrected incremental companion build 37.42 s,
+  peak tree commit 543.7 MiB. CE incremental 21.45 s and revision correction
+  7.38 s (Ninja times). Four workers under the shared lease.
+* 71 focused Forerunner checks, 20 upstream Windows cases on the patched
+  companion source and 16 distinct discovery, transaction and license
+  checks passed across the batch. Verified 217 distinct linked Git objects
+  locally and the remaining OpenRemix pin against its GitHub record. See
+  [credits](CONTRIBUTORS.md#upstream-implementation-credits) and
+  [notices](THIRD_PARTY_NOTICES.md). No blanket compliance or parity claim.
+* Private CE via halo.exe, Blood Gulch on Vulkan. The host read
+  `file:RiDeRs` from `Riders.toml`, logged Team Ride, engine 2, score 37.
+  The team screen showed the limit. Tick 30 enabled enemy vehicle entry
+  and ticks 30 and 60 showed movement and playing to 37. Input TOML hash
+  24e4bf95d9804d642f86b268c3dd151d8b8f1a329bea94caa0d3ea597b9355a9
+  unchanged. No repeat of earlier two-peer seat checks.
+* Private forerunner.exe, Select Game. Changed MCC Campaign Players from
+  1 to 2 in each isolated profile. Injected stale four-player and Firefight
+  overrides were cleared. Each child ran with the installed MCC files and a
+  65-second exit timer. Captures showed both viewpoints and HUDs.
+  Sierra 117 (010_jungle) bodies 2.3 units apart, checkpoint writes at ticks
+  33, 183 and 335. Offline ONI Alpha Site (sc130) bodies 1.9 units apart,
+  checkpoint at 42. No missing default variant list or virtual keyboard errors in
+  the captured logs. Existing gray angular ODST horizon and missing script functions
+  remain. Checkpoint restoration, mission completion, physical input and
+  three or four players are unverified.
+* Halo 2 Preview. Select Game > Halo 2 > MCC. Automated local Turf Slayer
+  with three bots, 640×480 Vulkan. The native keyboard initialized 47/47
+  keys. The engine created six swinging props with joints and loaded
+  the truck's destroyed permutation. Saw a firefight, shield loss and a
+  player death at tick 480. The test did not verify pushing a door,
+  destroying a truck, online joins, companion services or remote authority.
+  The final 449 frames over 15 s averaged 30.00 FPS, 1% low 26.11,
+  P95 34.78 ms, P99 35.88 ms, worst 44.87 ms. Whole-process worst
+  3215.57 ms. Peak job commit 2460.6 MiB, desktop VRAM delta 310 MiB.
+* Vulkan 640×480. Final 15 s at a 30 FPS limit. P95/P99 use nearest rank.
+  1% low is the reciprocal mean of the slowest 1% of frame intervals.
+  Whole-process worst includes loading. These are functional runs with no
+  equivalent performance baseline.
+
+| Campaign | Frames | Mean FPS | 1% low | P95 ms | P99 ms | Worst ms | Whole-process worst ms | Peak job commit MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sierra 117 | 449 | 30.00 | 27.68 | 34.54 | 34.94 | 37.98 | 1930.95 | 2990.6 |
+| ONI Alpha Site | 450 | 30.00 | 27.76 | 34.73 | 35.39 | 37.02 | 1858.98 | 2727.5 |
+
+The sequential CE and two campaign checks retained at least 10462 MiB of
+free RAM and 13146 MiB of commit headroom. The measured desktop VRAM
+delta peaked at 424 MiB, including other applications.
+
+Installation used the shared update lease. The staged executable loaded
+and advanced the existing MegaWorld Extraction package (c0837526 / 3ebc17a6)
+for 31.03 s and original forest Survival (941c55ae / 10ff8461) for 30.97 s
+with rendering. These checks cover load and simulation, not complete matches.
+Both installed names returned the same Spark runtime and authoring fields.
+Nightly 0b53ca8218 and the new companion passed package identity checks.
+The installed notices included the credits and supplemental notice texts.
+Previous's executable hash, config hash and the file inventories, sizes and
+timestamps for Previous, saves and map directories stayed unchanged.
+Removed the verified 1141.8 MiB temporary Ark build and private QA captures.
+
 ### Windows x64 e7b4d4a913 and private Ark Preview
 
 Executable SHA-256 6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d.

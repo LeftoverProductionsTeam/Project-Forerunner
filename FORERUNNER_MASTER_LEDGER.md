@@ -1,5 +1,20 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 9e700dabca
+
+* Credits and notices now include historical PC adaptations and pinned
+  companion source. [Test evidence](TEST_EVIDENCE.md) distinguishes local
+  rendering, host tests, package checks and unverified service behavior.
+* CE reads uniquely named rules across ASCII case changes. Co-op waypoint
+  precedence, OpenGL ACES and the Stubbs Xbox requirement have focused
+  coverage. New live network and physical HDR acceptance remain open.
+* Select Game > MCC Campaign Players > 2. Select a playable mission under
+  Halo 3 MCC Campaign with Preview selected, or ODST MCC Campaign. Two
+  views verified for Sierra 117 and ONI Alpha Site. Preview Halo 2 Turf
+  ran local Slayer with three bots. Nightly stays default. Keep ODST
+  offline. Horizon artifacts, campaign transitions, full controls, online
+  behavior and the older outstanding requirements are still open.
+
 ### Installed Windows x64 e7b4d4a913
 
 Both names SHA-256 6f67f9624ad766ddab1fd04a1679a3144609ab630efe25cc971cc0ca8fc75e4d.
