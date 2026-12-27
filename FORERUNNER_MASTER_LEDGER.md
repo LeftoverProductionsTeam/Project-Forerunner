@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+CE combat after f3358b533e. Include tools/test_campaign_combat.py in
+the grouped native pass. Check large encounters, swarm counts, ally
+proximity and missing trigger/projectile fallback. Include speech, look
+and particle state in the next paired campaign replay comparison.
+Matched two function bodies and four cherry-picked changes against
+upstream. Fixture parsed only. No replay or native result yet.
+
 Campaign AI scheduling after 5a275e48b8. Generated the co-op vehicle,
 timing and regional fixtures. Compared scheduler bodies with OpenH1,
 parsed the timing fixture and checked 5,670 modeled ticks and 22,704

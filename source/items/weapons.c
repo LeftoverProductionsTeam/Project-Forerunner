@@ -767,7 +767,13 @@ boolean weapon_aim(
 		struct weapon_trigger_definition *trigger_definition = TAG_BLOCK_GET_ELEMENT(&weapon_definition->weapon.triggers, trigger_index, struct weapon_trigger_definition);
 		struct projectile_definition *projectile = projectile_definition_try_get(trigger_definition->projectile.index);
 		if (!projectile)
+		{
+			/* A custom trigger may exist without a usable projectile.
+			 * Use the same direct aim fallback as an absent trigger. */
+			if (result_linear)
+				*result_linear = TRUE;
 			return FALSE;
+		}
 		projectile_aim(projectile, origin, target_point, NULL, NULL, NULL, NULL, lob, result_aim_vector, NULL, result_ticks, result_distance, result_linear);
 		match_assert_valid_real_normal3d("c:\\halo\\SOURCE\\items\\weapons.c", 1301, result_aim_vector);
 

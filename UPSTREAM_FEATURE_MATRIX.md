@@ -1,5 +1,20 @@
 # Forerunner upstream feature matrix
 
+### CE combat and repeatable simulation
+
+OpenH1/goath1 f359d9e357 now also supplies full-pool threat tracking.
+The first pass previously remembered only 32 actors for the encounter
+pass. A check stamp and full datum distinguish slots and generations.
+The projectile sub-step table from that commit has no matching consumer
+in Forerunner's native projectile loop. No extra projectile storage added.
+
+Source integrated with original authorship for #39 (secondary look),
+#472 (speech and particles) and #479 (missing trigger). The #476
+line-of-fire fix uses the upstream function without its Linux guide edit.
+Forerunner also handles a trigger with no usable projectile. Source
+matches and fixture generation checked. Replay and gameplay pending.
+These are automatic CE fixes with no authoring, save or protocol changes.
+
 ### Campaign AI service
 
 Adapted in source from erin.cena’s OpenH1/goath1 ai-scale-fixes
