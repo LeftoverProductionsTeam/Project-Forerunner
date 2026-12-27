@@ -11,7 +11,7 @@ from test_hud_button_style import run_c
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_host_continue(work, executable, data_root, net):
+def run_host_continue(work, executable, data_root, net, *, scaled=False):
     """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "gameplay")."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -63,14 +63,20 @@ def run_host_continue(work, executable, data_root, net):
                 env.pop("HALO_TEST_INPUT", None)
                 env.update(HALO_LOG_ROOT=str(folder), HALO_NO_AUDIO="1", HALO_VR="0",
                            HALO_NET_ONLINE="0", HALO_NET_COOP_PUBLIC="0", HALO_NETWORK_TEST_PUBLIC="0")
+                if scaled:
+                    env["HALO_NETWORK_TEST_ACTORS"] = "1"
                 if copy is host:
+                    if scaled:
+                        env.update(HALO_NET_COOP_ENEMIES_MODE="multiplier", HALO_NET_COOP_ENEMIES_MULTIPLIER="3")
                     env.update(HALO_NETWORK_TEST_PROFILE="1", HALO_NETWORK_TEST_CUE_PLAYERS="2")
                     if continuing:
                         env["HALO_NETWORK_TEST_COOP_CONTINUE"] = "1"
                     else:
                         # The stock intro may be holding its skippable checkpoint. Respect
                         # that lock and require a later actual write after the two-player cue.
-                        env["HALO_NETWORK_TEST_CUES"] = "5 (game_save_no_timeout)|30 (game_save_totally_unsafe)"
+                        delay = 52 if scaled else 5
+                        env["HALO_NETWORK_TEST_CUES"] = (f"{delay} (game_save_no_timeout)|"
+                                                         f"{delay + 25} (game_save_totally_unsafe)")
                 else:
                     env["HALO_NETWORK_TEST_NAME"] = "Guest"
                 if render:
@@ -110,7 +116,7 @@ def run_host_continue(work, executable, data_root, net):
                         # Only consider frames submitted after both peers reached gameplay.
                         startup_frames.update(frames.glob("*.bmp"))
                     baseline = max(ticks)
-                if min(ticks) >= baseline + 5 * net.TICKS_PER_SECOND:
+                if min(ticks) >= baseline + (10 if scaled else 5) * net.TICKS_PER_SECOND:
                     break
             else:
                 details = "\n".join(f"{path}\n{text(path)[-1300:]}" for path in logs + debug)
@@ -137,12 +143,25 @@ def run_host_continue(work, executable, data_root, net):
         assert len(paired) >= 3, (phase, baseline, paired, figures,
                                   [[(tick, row.get("local"), sorted(row["players"])) for tick, row in peer.items()]
                                    for peer in samples])
-        return {"tick": int(writes[-1]), "paired": len(paired), "last": paired[-1],
-                "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
+        result = {"tick": int(writes[-1]), "paired": len(paired), "last": paired[-1],
+                  "position_max": figures["position_max"], "bytes": checkpoint.stat().st_size}
+        if scaled:
+            import forerunner_actor_check as actors
+            windows = []
+            for log, role in zip(logs, ("host", "client")):
+                rows = actors.parse_log(log, role)
+                windows.append({k: v for k, v in rows.items() if baseline < k <= paired[-1][0] + 2})
+            result["actors"] = actors.compare(*windows, require_damage=True)
+        return result
 
     saved = launch(False)
     resumed = launch(True)
     assert resumed["tick"] == saved["tick"], (saved, resumed)
+    if scaled:
+        for phase in (saved, resumed):
+            comparison = phase["actors"]
+            assert comparison["verdict"] == "PASS", (comparison["stats"], comparison["problems"],
+                                                     comparison["divergences"][:3])
     captures = sorted(set(frames.glob("*.bmp")) - startup_frames, key=lambda path: path.stat().st_mtime_ns,
                       reverse=True)
     # The last job may have stopped mid-write. Never credit a truncated or black BMP.
@@ -170,7 +189,8 @@ def test_windows_campaign_sessions():
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
     with net.qa_batch(qa, "gameplay"), build.scratch_admission(ROOT, 5 * build.GIB):
         binary = build.file_checksum(exe)
-        for phase in ("rotation", "continue"):
+        phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
+        for phase in phases:
             with tempfile.TemporaryDirectory(dir=qa, prefix="qa-coop-") as temp:
                 work = Path(temp)
                 maps = work / "fixture" / "maps"
@@ -181,7 +201,7 @@ def test_windows_campaign_sessions():
                 if phase == "rotation":
                     result = run_coop_rotation(work, exe, maps.parent, net, scripted_win=True)
                 else:
-                    result = run_host_continue(work, exe, maps.parent, net)
+                    result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary

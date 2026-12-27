@@ -1,5 +1,29 @@
 # Forerunner test evidence
 
+### Silent Cartographer combat recovery on 33771f4389
+
+The private Win64 executable matched both installed hashes below. Two local
+processes, host requested 3x enemy scaling, normal b30 script, no bot input.
+Host saved during combat at tick 2311, after the timed unsafe save cue.
+Fresh host and Vulkan guest resumed that tick. Unchanged solo hash, host
+record 21,290,356 bytes and no guest profile copy. Reproduce with the
+existing Windows campaign session test, FORERUNNER_TEST_COOP=1,
+FORERUNNER_TEST_COOP_SCALED=1 and the exact FORERUNNER_TEST_EXECUTABLE.
+
+| Phase | Paired snapshots | Unit comparisons | Common live / moved / damaged / died | Max AI position gap |
+|---|---:|---:|---:|---:|
+| Save through tick 2610 | 10 | 780 | 44 / 29 / 1 / 1 | 0.13564 |
+| Continue through tick 2640 | 11 | 825 | 44 / 27 / 5 / 1 | 0.16121 |
+
+Native actor comparator passed both windows with no attachment mismatches
+or sustained differences. It treats nonpositive corpse health as equivalent
+when both peers report death. Maximum player differences 0.00448 and 0.
+Complete guest gameplay frame SHA-256
+`bb02c6c5d970ca59346fb4f977337b5ffb3268a466065f60d741da8ebc8c4176`.
+123.12 s, 2,536,936,725 staged bytes at cleanup, peak individual process
+commit 2,495.8 MiB, desktop VRAM delta 328 MiB. No proof of exact triple
+population, recovery between passenger releases or remote play.
+
 ### Windows Latest 33771f4389a971d5677091d89da1e420694f7514
 
 Both installed names match SHA-256
