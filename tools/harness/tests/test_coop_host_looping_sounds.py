@@ -10,11 +10,13 @@ from harness import CHECK_FAILED, build, constant, enum_with, function, mutated,
 
 # a fault in network_coop.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    'missed-dedicated': (('if (dedicated_server_active())', 'if (0)'),
+                         'host_plays_no_sound', 'dedicated-drawing'),
     'never-ended': (('if (length > 0 && played >= length + LOOPING_SOUND_END_MARGIN_TICKS &&', 'if (0 &&'),
                     'host_send_looping_sounds', 'ended'),
     'resent-to-the-end': ((' && !(length > 0 && played + LOOPING_SOUND_END_MARGIN_TICKS >= length)', ''),
                           'host_send_looping_sounds', 'not-resent-near-end'),
-    'ended-where-drawn': (('debug_no_drawing ? host_looping_sounds[index].length : 0', 'host_looping_sounds[index].length'),
+    'ended-where-drawn': (('host_plays_no_sound() ? host_looping_sounds[index].length : 0', 'host_looping_sounds[index].length'),
                           'host_send_looping_sounds', 'drawing-host'),
     'alternate-loop-ignored': (('MAX(looping_sound_part_milliseconds(track->loop_sound.index),\n'
                                 '\t\t\t\tlooping_sound_part_milliseconds(track->alternate_loop_sound.index))',
@@ -57,7 +59,7 @@ def generated(fault=None, faulty_function=None):
     types += host.group(0)
     code = ''
     for name in ('host_looping_sound_find', 'looping_sound_part_milliseconds', 'looping_sound_play_once_ticks',
-                 'host_resend_looping_sound_stops', 'host_send_looping_sounds', 'network_coop_note_sound'):
+                 'host_plays_no_sound', 'host_resend_looping_sound_stops', 'host_send_looping_sounds', 'network_coop_note_sound'):
         text = function(coop, name)
         if fault and name == faulty_function:
             text = mutated(text, *fault)
@@ -78,9 +80,9 @@ def generated(fault=None, faulty_function=None):
     return (('types.inc', types), ('under_test.inc', code), ('event_queue.inc', queue_code), ('impulse.inc', audio_code))
 
 
-@pytest.mark.parametrize('case', ['checkpoint-music', 'checkpoint-guest', 'length', 'ended', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
+@pytest.mark.parametrize('case', ['checkpoint-music', 'checkpoint-guest', 'length', 'ended', 'dedicated-drawing', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
                                   'started-again', 'queue-full', 'resent-time', 'missed-stop', 'restart', 'non-host',
-                                  'full-stop', 'ended-locally', 'both-full', 'retries-full', 'private-events', 'private-slot',
+                                  'full-stop', 'ended-locally', 'both-full', 'expired-both-full', 'retries-full', 'private-events', 'private-slot',
                                   'private-audio', 'ordinary-impulse', 'inaudible-dialogue', 'regional-fracture-events', 'regional-device-authority', 'authored-device-scope'])
 def test_host_looping_sounds(case):
     status, output = run(build('coop_host_looping_sounds', generated()), case)
@@ -92,3 +94,49 @@ def test_negative_control(control):
     fault, faulty_function, case = NEGATIVE_CONTROLS[control]
     status, output = run(build('coop_host_looping_sounds', generated(fault, faulty_function)), case)
     assert status == CHECK_FAILED, f'network_coop.c with a fault ({control}) passed {case!r}: the test cannot see it'
+
+
+def test_scripted_speech_after_death(tmp_path):
+    from test_hud_button_style import run_c
+
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+enum { NONE=-1, _object_dead_bit=0, TRUE=1, FALSE=0,
+       _unit_speech_scripted=2, _unit_play_speech_immediate=3 };
+#define TEST_FLAG(x,b) ((x)&(1U<<(b)))
+#define MAX(x,y) ((x)>(y)?(x):(y))
+#define csmemset memset
+#define unit_get(i) (&speaker)
+#define unit_test_speech(...) 0
+#define ai_communication_packet_new(p) (*(p)=1)
+#define ai_communication_started(...) (++started)
+#define match_assert(file,line,ok) do { if(!(ok)) ++failed; } while(0)
+struct unit_speech_item { int priority,vocalization_type,sound_definition_index,pause_time,ai; };
+struct unit_datum {
+ struct { int damage_flags; } object;
+ struct { struct {
+  struct unit_speech_item current;
+  int impulse_sound_index,played,pre_delay_timer;
+ } speech; } unit;
+};
+static struct unit_datum speaker;
+static int started,failed;
+static void unit_speak(long i,short play,struct unit_speech_item *s){
+ if(!speaker.object.damage_flags && i==1) speaker.unit.speech.current=*s;
+}
+""" + function(read("source/units/unit_dialogue.c"), "unit_notify_impulse_sound") + r"""
+int main(void){
+ unit_notify_impulse_sound(1,11,42);
+ assert(!failed && speaker.unit.speech.current.sound_definition_index==11);
+ speaker.object.damage_flags=1;
+ speaker.unit.speech.played=0;
+ unit_notify_impulse_sound(1,12,43);
+ assert(!failed && started==2 && speaker.unit.speech.played);
+ assert(speaker.unit.speech.current.sound_definition_index==11);
+ speaker.object.damage_flags=0;
+ unit_notify_impulse_sound(2,13,44);
+ assert(failed==1);
+ return 0;
+}
+""")

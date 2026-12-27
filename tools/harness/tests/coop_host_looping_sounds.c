@@ -79,6 +79,8 @@ static long game_time_get(void){return now;}
 static boolean host_enabled=TRUE;
 static boolean coop_host(void){return host_enabled;}
 boolean debug_no_drawing;
+static boolean dedicated;
+boolean dedicated_server_active(void) { return dedicated; }
 static struct {boolean refresh;} host_resend;
 static struct distributed_coop_event sent[1024];
 static int sent_count,queue_full;
@@ -110,7 +112,9 @@ static long data_next_index(void *data,long previous)
  return NONE;
 }
 #define event_new recorded_event_new
+#define HALO_GAME_BROWSER 1
 #include "under_test.inc"
+#undef HALO_GAME_BROWSER
 #undef event_new
 #undef datum_delete
 
@@ -365,8 +369,10 @@ int main(int argc,char **argv)
   CHECK(looping_sound_play_once_ticks(ONCE_HUGE)==60*60*TICKS_PER_SECOND,"a map's huge length was %ld ticks",
    looping_sound_play_once_ticks(ONCE_HUGE));
  }
- else if(!strcmp(name,"ended"))
+ else if(!strcmp(name,"ended")||!strcmp(name,"dedicated-drawing"))
  {
+  dedicated=!strcmp(name,"dedicated-drawing");
+  debug_no_drawing=!dedicated;
   /* a dedicated server: the cutscene's sound ends once it has had the time to play, its stop sent to the clients */
   long start=now;
   scripted_looping_sound_start(ONCE,NONE,1.0f);
@@ -496,6 +502,26 @@ int main(int argc,char **argv)
   run_to(now+5*TICKS_PER_SECOND);
   CHECK(!sent_of(from,_coop_sound_looping_stop,MUSIC),"an old stop reached the new sound");
   CHECK(sent_of(from,_coop_sound_looping_start,MUSIC),"lost the restart while the queue was full");
+ }
+ else if(!strcmp(name,"expired-both-full"))
+ {
+  int index,from;
+  scripted_looping_sound_start(ONCE,NONE,1.0f);
+  now+=73*TICKS_PER_SECOND;
+  for(index=FIRST_EXTRA;index<DEFINITIONS;index++)
+  {
+   network_coop_note_sound(_coop_sound_looping_start,index,NONE,1.0f);
+   network_coop_note_sound(_coop_sound_looping_stop,index,NONE,0.0f);
+  }
+  CHECK(host_looping_sound_stop_count==MAXIMUM_LOOPING_SOUNDS,"fixture: retry list did not fill");
+  queue_full=TRUE;
+  host_send_looping_sounds();
+  CHECK(!is_playing(ONCE)&&host_looping_sound_count==1,"keep the pending stop after local expiry");
+  queue_full=FALSE;
+  from=sent_count;
+  now++;
+  host_send_looping_sounds();
+  CHECK(!host_looping_sound_count&&sent_of(from,_coop_sound_looping_stop,ONCE)==1,"lost pending stop");
  }
  else if(!strcmp(name,"both-full")||!strcmp(name,"retries-full"))
  {

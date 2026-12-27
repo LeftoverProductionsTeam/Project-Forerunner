@@ -1507,7 +1507,7 @@ static struct coop_script_hud host_hud_state, checkpoint_hud_state;
 They are resent every OBJECT_REFRESH_TICKS so a late joiner hears them.
 One that plays once (a cutscene's music or dialogue: a fake impulse one)
 ends when the sound system has played it, which a host that draws nothing
-(a dedicated server: debug_no_drawing) never does: there it is ended once
+(a dedicated server or debug_no_drawing) never does: there it is ended once
 it has had the time to play (length, the most its sounds can take, and
 LOOPING_SOUND_END_MARGIN_TICKS), as the scripts' stop would end it, and is
 not resent in that margin's time before then, when a client's copy may
@@ -3294,6 +3294,20 @@ static long looping_sound_play_once_ticks(
 	return longest * TICKS_PER_SECOND / 1000;
 }
 
+/* whether this host plays no sound, so a play-once sound never ends here
+on its own (the dedicated server) */
+static boolean host_plays_no_sound(
+	void)
+{
+#ifdef HALO_GAME_BROWSER
+	boolean dedicated_server_active(void);
+
+	if (dedicated_server_active())
+		return TRUE;
+#endif
+	return debug_no_drawing;
+}
+
 static void host_resend_looping_sound_stops(
 	void)
 {
@@ -3334,14 +3348,20 @@ static void host_send_looping_sounds(
 	while (index < host_looping_sound_count)
 	{
 		long definition_index = host_looping_sounds[index].definition_index;
-		long length = debug_no_drawing ? host_looping_sounds[index].length : 0;
+		long length = host_plays_no_sound() ? host_looping_sounds[index].length : 0;
 		long played = game_time_get() - host_looping_sounds[index].start_time;
 		struct distributed_coop_event *event;
 
 		if (length > 0 && played >= length + LOOPING_SOUND_END_MARGIN_TICKS &&
 			looping_sound_definition_get(definition_index)->runtime_scripting_sound_index != NONE)
 		{
+			short count = host_looping_sound_count;
+
 			scripted_looping_sound_stop(definition_index);
+			/* A saturated event and retry queue must keep this stop pending,
+			but never retry the same entry indefinitely within this tick. */
+			if (host_looping_sound_count == count)
+				index++;
 			continue;
 		}
 		if (looping_sound_definition_get(definition_index)->runtime_scripting_sound_index == NONE)

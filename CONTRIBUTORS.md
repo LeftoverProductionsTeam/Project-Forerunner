@@ -1,5 +1,13 @@
 # Contributors
 
+## Expire one-shot co-op audio on dedicated hosts and retain pending stops
+
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
+[#3124](https://github.com/ChupathingyCE/chupathingyce/pull/3124) [b816b6d280](https://github.com/ChupathingyCE/chupathingyce/commit/b816b6d28069f2129b3b4b0b9b9facc37d2d30fc),
+[#2926](https://github.com/ChupathingyCE/chupathingyce/pull/2926) [65acbafe01](https://github.com/ChupathingyCE/chupathingyce/commit/65acbafe012baa9aed5b9da2aec319e2c9eb5081),
+[#2790](https://github.com/ChupathingyCE/chupathingyce/pull/2790) [cc0fe180bc](https://github.com/ChupathingyCE/chupathingyce/commit/cc0fe180bc4320bcb8b0861243eedbef3fd96ade).
+Milenko's dedicated detection builds on Guven's [OpenCE #579](https://github.com/OpenCommunityEdition/OpenCE/pull/579) [server work](https://github.com/OpenCommunityEdition/OpenCE/commit/d72e78368e65b0eaf2db3eadc08fd8b596055ed5) under the GPL grant cited in #3124. Forerunner keeps its own retry queue and timing. The dead speaker and idle chatter changes retain Milenko's authorship in 4b217d39e5 and 9466db0df1.
+
 ## Bring Delta Guide mouse selection, offline prompts and voice hints to CE
 
 Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
