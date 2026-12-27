@@ -1485,6 +1485,16 @@ static void test_wire_host_rules(void)
 	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size);
 	CHECK(!memcmp(data + DELTA_WIRE_HEADER_SIZE + 4, "VRM1", 4));
 	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) && read.vr_muzzle);
+	rules.vehicle_hijack = 1;
+	CHECK(delta_wire_write_host_rules(data, 1, &rules) == size + 4);
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length + 4, &read) &&
+		read.vehicle_hijack && read.vr_muzzle);
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length + 3, &read) &&
+		!read.vehicle_hijack && read.vr_muzzle);
+	data[size] ^= 1;
+	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length + 4, &read) &&
+		!read.vehicle_hijack && read.vr_muzzle);
+	rules.vehicle_hijack = 0;
 	data[DELTA_WIRE_HEADER_SIZE + 7]++;
 	CHECK(delta_wire_read_host_rules(data + DELTA_WIRE_HEADER_SIZE, header.length, &read) &&
 		!read.vr_muzzle && read.flags == rules.flags);
@@ -1550,6 +1560,46 @@ static void test_host_number_lost(void)
 	CHECK(delta_peer_host_number(&nodes[1].peer, &number) && number == 43);
 	CHECK(!delta_peer_host_number(&nodes[2].peer, NULL));
 	delta_peer_set_host_number(&nodes[0].peer, 0);
+}
+
+static void test_vehicle_hijack_room(void)
+{
+	int joined[3] = { 0, 1, 0 };
+	struct delta_wire_host_rules rules, heard;
+	delta_u32 now = 5000;
+	int step;
+
+	node_start(0, HOST_IPV4, DELTA_PEER_PORT, HOST_RULES_BIT, _delta_platform_pc_linux, 0, 0);
+	node_start(1, 0x0300007F, 40001, HOST_RULES_BIT, _delta_platform_pc_linux, 0, 0);
+	node_start(2, 0x0400007F, 40002, HOST_RULES_BIT, _delta_platform_pc_macos, 0, 0);
+	nodes[0].peer.local.vehicle_hijack = nodes[1].peer.local.vehicle_hijack = 1;
+	game_reset();
+	game_add(1);
+	memset(&rules, 0, sizeof(rules));
+	rules.vehicle_hijack = 1;
+	delta_peer_set_host_rules(&nodes[0].peer, &rules);
+	for (step = 0; step < 4; step++, now += 300)
+		frame(now, 3, joined, 1);
+	CHECK(delta_peer_room_vehicle_hijack(&nodes[0].peer));
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && heard.vehicle_hijack);
+	/* No HELLO yet, then an older peer with ordinary host rules. */
+	game_add(2);
+	frame(now, 3, joined, 1);
+	CHECK(!delta_peer_room_vehicle_hijack(&nodes[0].peer));
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && !heard.vehicle_hijack);
+	joined[2] = 1;
+	for (step = 0; step < 4; step++)
+		frame(now += 300, 3, joined, 1);
+	CHECK(delta_peer_host_rules(&nodes[2].peer, &heard) && !heard.vehicle_hijack);
+	CHECK(!delta_peer_room_vehicle_hijack(&nodes[0].peer));
+	game_remove(2);
+	joined[2] = 0;
+	frame(now += 300, 3, joined, 1);
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && heard.vehicle_hijack);
+	rules.vehicle_hijack = 0;
+	delta_peer_set_host_rules(&nodes[0].peer, &rules);
+	frame(now + 300, 3, joined, 1);
+	CHECK(delta_peer_host_rules(&nodes[1].peer, &heard) && !heard.vehicle_hijack);
 }
 
 static void test_host_rules(void)
@@ -2779,6 +2829,24 @@ static void test_wire(void)
 	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.vr_pose &&
 		hello_back.regional_protocol == 1 && hello_back.regional_positions);
 	CHECK(delta_wire_read_hello(data + 12, size - 13, &hello_back) && !hello_back.vr_pose && hello_back.regional_positions);
+	/* FHJ1 goes before VRP1, leaving the old suffix and FRBS position intact. */
+	hello.vehicle_hijack = 1;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(!memcmp(data + size - 8, "FHJ1VRP1", 8));
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.vehicle_hijack &&
+		hello_back.vr_pose && hello_back.regional_positions && hello_back.regional_protocol == 1);
+	data[size - 5] ^= 1;
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && !hello_back.vehicle_hijack &&
+		hello_back.vr_pose && hello_back.regional_positions);
+	hello.vr_pose = 0;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.vehicle_hijack && !hello_back.vr_pose);
+	CHECK(delta_wire_read_hello(data + 12, size - 13, &hello_back) && !hello_back.vehicle_hijack);
+	hello.regional_protocol = 0x314A4846u;
+	hello.vehicle_hijack = 0;
+	size = delta_wire_write_hello(data, 5, &hello);
+	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && !hello_back.vehicle_hijack);
+	hello.vr_pose = 1;
 	hello.regional_protocol = hello.regional_positions = 0;
 	size = delta_wire_write_hello(data, 5, &hello);
 	CHECK(delta_wire_read_hello(data + 12, size - 12, &hello_back) && hello_back.vr_pose && !hello_back.regional_protocol);
@@ -5416,6 +5484,7 @@ int main(int argc, char **argv)
 	test_reports();
 	test_wire_host_rules();
 	test_host_rules();
+	test_vehicle_hijack_room();
 	test_host_number_wire();
 	test_host_number_lost();
 	test_wire_badge();

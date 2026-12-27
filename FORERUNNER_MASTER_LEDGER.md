@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Network boarding after e464ee846f. Delta FHJ1 negotiation in source,
+disabled in gameplay. Group the Delta wire and mixed-room tests with
+the native boarding harness. Verify late join, legacy downgrade,
+disconnect, cancellation and driver ownership before enabling release.
+Source-only checks covered trailer ordering with and without OpenXR.
+
 Deferred campaign placements after d4a9055a29. Generated source fixtures
 and checked 7,737 independent queue cases and 4,096 row encodings.
 Include monitor wait, spacing, combat, idle and vehicle appearance,

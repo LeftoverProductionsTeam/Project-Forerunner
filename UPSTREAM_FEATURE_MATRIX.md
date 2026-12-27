@@ -158,8 +158,16 @@ and [credits](CONTRIBUTORS.md#upstream-implementation-credits). Forerunner
 adds a default-off profile switch, regional checks, a seat exception scoped
 to the exact entry, checkpoint reset and protection against confusing the
 equipment key with melee. No OpenH1 hijack messages or host bits are sent.
-Network hijacking remains missing. Existing OpenCE enemy entry concerns
-empty seats only.
+Network hijacking remains unavailable. Existing OpenCE enemy entry concerns
+empty seats only. Compared erin.cena's [OpenH1 #1095](https://github.com/OpenH1/goath1/pull/1095)
+[protocol 31 source](https://github.com/OpenH1/goath1/commit/752441cc7903148f92c8c497160d2db0bf397303)
+with Forerunner's Delta transport. OpenH1's network_standard machine
+classification and reliable type 144 are not negotiated by this runtime.
+Forerunner's independent FHJ1 HELLO and HOST_RULES extension is in source.
+Every machine must agree to host rules and offer FHJ1. VRP1 remains
+last. No capability bit was reused. The runtime leaves the offer and rule
+off pending the authoritative sequence, seat reconciliation and cancellation
+adapter. No cross-fork gameplay claim.
 
 Twelve Win64 C files passed syntax checks. The generated settings check,
 synthetic boarding sequence, network seat permission and hovering Pelican

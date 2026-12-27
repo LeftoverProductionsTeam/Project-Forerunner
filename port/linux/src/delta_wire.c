@@ -194,6 +194,7 @@ enum { DELTA_REGIONAL_TRAILER_BYTES = 8 };
 /* Optional client receive capability after FRBS. Older hosts stop at
  * the unchanged eight-byte regional trailer. */
 #define DELTA_POSITION_TAG 0x31505246u /* FRP1 */
+#define DELTA_HIJACK_TAG 0x314A4846u /* FHJ1, before VRP1 so older hosts still see VR */
 
 static delta_u32 read_regional_protocol(const unsigned char *data, int size)
 {
@@ -235,6 +236,13 @@ int delta_wire_read_hello(const unsigned char *payload, int size, struct delta_w
 	hello->regional_positions = hello->regional_protocol == 1 &&
 		size - length >= DELTA_REGIONAL_TRAILER_BYTES + 4 &&
 		read_u32(payload + length + DELTA_REGIONAL_TRAILER_BYTES) == DELTA_POSITION_TAG;
+	/* Consume only recognized prefixes. A protocol version with the
+	 * same numeric value as FHJ1 must not count as a boarding offer. */
+	if (hello->regional_protocol)
+		length += DELTA_REGIONAL_TRAILER_BYTES;
+	if (hello->regional_positions)
+		length += 4;
+	hello->vehicle_hijack = size - length == 4 && read_u32(payload + length) == DELTA_HIJACK_TAG;
 	return 1;
 }
 
@@ -255,6 +263,11 @@ int delta_wire_write_hello(unsigned char *data, delta_u32 session, const struct 
 	if (hello->regional_protocol == 1 && hello->regional_positions)
 	{
 		write_u32(payload + length, DELTA_POSITION_TAG);
+		length += 4;
+	}
+	if (hello->vehicle_hijack)
+	{
+		write_u32(payload + length, DELTA_HIJACK_TAG);
 		length += 4;
 	}
 	if (hello->vr_pose)
@@ -1521,6 +1534,8 @@ int delta_wire_read_host_rules(const unsigned char *payload, int size, struct de
 	if (!payload || size < DELTA_WIRE_HOST_RULES_SIZE || size > DELTA_WIRE_MAXIMUM_PAYLOAD || !payload[0])
 		return 0;
 	rules->flags = (unsigned char)(payload[1] & DELTA_WIRE_HOST_KNOWN_FLAGS);
+	rules->vehicle_hijack = size == DELTA_WIRE_HOST_RULES_SIZE + 4 &&
+		read_u32(payload + DELTA_WIRE_HOST_RULES_SIZE) == DELTA_HIJACK_TAG;
 	rules->team_change = payload[2];
 	rules->team_change_margin = payload[3];
 	rules->vr_muzzle = (rules->flags & DELTA_WIRE_HOST_VR_POSE) &&
@@ -1537,6 +1552,8 @@ int delta_wire_write_host_rules(unsigned char *data, delta_u32 session, const st
 {
 	unsigned char *payload = data + DELTA_WIRE_HEADER_SIZE;
 
+	int length = DELTA_WIRE_HOST_RULES_SIZE;
+
 	if (!host_rules_valid(rules) || (rules->flags & ~DELTA_WIRE_HOST_KNOWN_FLAGS))
 		return 0;
 	clear(payload, DELTA_WIRE_HOST_RULES_SIZE);
@@ -1546,8 +1563,13 @@ int delta_wire_write_host_rules(unsigned char *data, delta_u32 session, const st
 	payload[3] = rules->team_change_margin;
 	if (rules->vr_muzzle && (rules->flags & DELTA_WIRE_HOST_VR_POSE))
 		write_u32(payload + 4, 0x314D5256u);
-	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_host_rules, DELTA_WIRE_HOST_RULES_SIZE, session);
-	return DELTA_WIRE_HEADER_SIZE + DELTA_WIRE_HOST_RULES_SIZE;
+	if (rules->vehicle_hijack)
+	{
+		write_u32(payload + length, DELTA_HIJACK_TAG);
+		length += 4;
+	}
+	delta_wire_write_header(data, DELTA_MAJOR, _delta_message_host_rules, length, session);
+	return DELTA_WIRE_HEADER_SIZE + length;
 }
 
 /* ---------- the host's number */

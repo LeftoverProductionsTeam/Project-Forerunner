@@ -2661,32 +2661,65 @@ delta_u32 delta_peer_host_traits(const struct delta_peer *peer, struct delta_wir
 	return peer->host_traits_generation;
 }
 
+/* All machines, including a joining machine with no assigned player,
+ * must be able to animate a thrown driver. Do not infer support from
+ * OpenH1's message number or a build string. */
+int delta_peer_room_vehicle_hijack(const struct delta_peer *peer)
+{
+	int index;
+
+	if (peer->mode != _mode_host || !peer->local.vehicle_hijack || !peer->game_machine_count ||
+		!(offered(peer) & CAPABILITY(_delta_capability_host_rules)))
+		return 0;
+	for (index = 0; index < peer->game_machine_count; index++)
+	{
+		int machine = peer->game_machines[index].machine_index;
+		const struct delta_peer_host_peer *client;
+
+		if (peer->game_machines[index].local)
+			continue;
+		if (machine >= DELTA_PEER_MAXIMUM_MACHINES)
+			return 0;
+		client = &peer->peers[machine];
+		if (!client->used || !client->hello.vehicle_hijack ||
+			!(client->agreed & CAPABILITY(_delta_capability_host_rules)))
+			return 0;
+	}
+	return 1;
+}
+
 /* the host's rules to each client that agreed to host_rules: at once when
 they changed (or the client is new), then every DELTA_PEER_HOST_RULES_INTERVAL */
 static void host_send_rules(struct delta_peer *peer, delta_u32 now)
 {
 	unsigned char data[DELTA_WIRE_MAXIMUM_DATAGRAM];
-	int index;
+	int index, enabled;
 
 	if (!peer->rules_generation || !(offered(peer) & CAPABILITY(_delta_capability_host_rules)))
 		return;
+	enabled = peer->rules.vehicle_hijack && delta_peer_room_vehicle_hijack(peer);
 	for (index = 0; index < DELTA_PEER_MAXIMUM_MACHINES; index++)
 	{
 		struct delta_peer_host_peer *client = &peer->peers[index];
+		struct delta_wire_host_rules effective;
 		int size;
 
 		if (!client->used || !(client->agreed & CAPABILITY(_delta_capability_host_rules)))
 			continue;
+		effective = peer->rules;
+		effective.vehicle_hijack = (unsigned char)(enabled && client->hello.vehicle_hijack);
 		if (client->rules_sent_generation == peer->rules_generation &&
+			client->rules_sent_hijack == effective.vehicle_hijack &&
 			!elapsed(now, client->rules_time, DELTA_PEER_HOST_RULES_INTERVAL))
 		{
 			continue;
 		}
-		size = delta_wire_write_host_rules(data, client->session, &peer->rules);
+		size = delta_wire_write_host_rules(data, client->session, &effective);
 		if (!size)
 			return;
 		peer_send(peer, client->ipv4, client->port, data, size);
 		client->rules_sent_generation = peer->rules_generation;
+		client->rules_sent_hijack = effective.vehicle_hijack;
 		client->rules_time = now;
 	}
 }
@@ -3017,6 +3050,7 @@ static void client_send_hello(struct delta_peer *peer, delta_u32 now)
 #ifdef HALO_OPENXR
 	hello.vr_pose = (hello.capabilities & CAPABILITY(_delta_capability_host_rules)) != 0;
 #endif
+	hello.vehicle_hijack = peer->local.vehicle_hijack && (hello.capabilities & CAPABILITY(_delta_capability_host_rules));
 	hello.legacy_version = peer->local.legacy_version;
 	hello.machine_index = peer->machine_index;
 	hello.legacy_table_serial = handshake_serial(peer);

@@ -691,6 +691,7 @@ struct delta_wire_hello
 	delta_u32 regional_protocol;
 	int regional_positions;
 	int vr_pose;
+	int vehicle_hijack;
 };
 
 struct delta_wire_welcome
@@ -987,6 +988,8 @@ struct delta_wire_host_rules
 	unsigned char team_change_margin;
 	/* Optional VRM1 tag in the four previously zero HOST_RULES bytes. */
 	unsigned char vr_muzzle;
+	/* Optional FHJ1 trailer after the unchanged eight-byte rules. */
+	unsigned char vehicle_hijack;
 };
 
 /* voice (VOICE_UP, VOICE_DOWN, VOICE_CONFIG); the Opus packet itself is

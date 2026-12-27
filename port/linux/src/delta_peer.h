@@ -604,6 +604,8 @@ struct delta_peer_local
 	/* a host that applies no platform caveats (network.host_platform_limits
 	= false: for testing) */
 	int ignore_platform_limits;
+	/* Zero until the gameplay adapter implements FHJ1. */
+	int vehicle_hijack;
 };
 
 /* a machine of the game, as the game says (the host's view) */
@@ -681,6 +683,7 @@ struct delta_peer_host_peer
 	delta_u32 traits_time;
 	/* the host's rules as last sent to it (rules_generation), and when */
 	delta_u32 rules_sent_generation;
+	int rules_sent_hijack;
 	delta_u32 rules_time;
 	/* the host's number as last sent to it (number_generation), and when */
 	delta_u32 number_sent_generation;
@@ -1235,6 +1238,7 @@ int delta_peer_machine(const struct delta_peer *peer, int machine_index, struct 
 /* whether every machine of the game has the capability now (room-wide
 capabilities are on only while this is so) */
 int delta_peer_room_has(const struct delta_peer *peer, int capability);
+int delta_peer_room_vehicle_hijack(const struct delta_peer *peer);
 /* the room's limit (enum delta_peer_limit); DELTA_PEER_NO_LIMIT if none */
 int delta_peer_room_limit(const struct delta_peer *peer, int limit);
 /* whether the host's game may be network co-op: no machine of it (its
