@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+## CE Infection appearance, private 5fc49ef67e
+
+PC CE Infection only. In a native multiplayer cache include a model
+(mode or mod2) and matching antr at `characters\floodcombat_human\floodcombat_human`
+or `characters\floodcombat elite\floodcombat elite`. Build the map and reload the match.
+Require a matching skeleton, compatible node checksums and a base
+idle animation. No donor pack, sidecar fields or live tag replacement.
+The local display preference `display.infection_forms` accepts classic
+(default), human or elite. The host still assigns Infection roles.
+For private preview use HALO_INFECTION_FORMS. For a nonclassic selection
+read the requested and resolved paths from the “infection: requested”
+runtime log at match initialization. The other compatible form is used
+if available, otherwise Classic. Selection does not prove a drawn frame.
+No Spark UI or other game support is claimed.
+
 ## CE audio imports, runtime 2f61039a3a
 
 On Windows CE609 maps and CE mod sounds, use the existing audio.resampler

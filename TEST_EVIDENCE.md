@@ -1,5 +1,19 @@
 # Forerunner test evidence
 
+## CE Infection presentation, private 5fc49ef67e
+
+Win64 incremental build 12.44 s, 977.6 MiB peak job commit, minimum
+13,500 MiB available RAM and 20,963 MiB commit headroom. Binary SHA-256
+c972fa4eac0949323a8bd28e2e14b3624cebfc16365fb19805437a024f891e70.
+Two new tests in tools/test_infection_forms.py cover generated menu
+agreement and native map admission, animation selection, role loss,
+seating and death using synthetic data. Five existing round and state
+checks including negative controls passed, excluded from new counts.
+Seven installed maps_ce multiplayer tag sections lacked both paths.
+be_native is solo Extraction. No changes to approved packages.
+Player appearance, shadow, multiplayer and settings persistence in live
+Infection remain unverified. No release promotion.
+
 ## Installed Windows CE 2f61039a3a
 
 Both executable names match the private SHA-256 below. Both returned

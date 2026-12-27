@@ -1,5 +1,10 @@
 # Forerunner engineering checkpoint
 
+Private CE 5fc49ef67e adds opt-in map-resident Infection combat forms.
+Two new focused checks passed. Rendered player and shadow acceptance
+requires a multiplayer Infection fixture with compatible Flood tags.
+Keep Latest on 2f61039a3a pending grouped verification.
+
 Private ODST 18 loaded 29405 additional Chasm Ten navigation surfaces.
 Actors used them, but the initial wave stalled with four survivors. No
 promotion. See TEST_EVIDENCE.md for the remaining floor and player-route
@@ -50,8 +55,8 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 811/811 scoped cases passed across revisions.**
-808 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 813/813 scoped cases passed across revisions.**
+810 distinct focused cases plus three integrated Windows campaign cases.
 Four CE audio import cases cover the classic path, filter response,
 rate and size validation, and channel conversion. The A10 rendered
 guest captured opening mixer events at the later checkpoint. Full
