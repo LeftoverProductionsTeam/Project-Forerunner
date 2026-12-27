@@ -433,6 +433,7 @@
 		<string text="AUTO"/>
 		<string text="REVERT CHECKPOINT"/>
 		<string text="RESPAWN ONLY"/>
+		<string text="REGROUP"/>
 	</strings>
 	<widget name="main_menu/multiplayer_type_select/server_settings/coop_options/op_coop_vehicle_riding" width="512" height="23" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds_compact" color="#FF2896FF">
 		<child widget="main_menu/multiplayer_type_select/server_settings/coop_options/coop_vehicle_riding_label"/>
@@ -494,6 +495,7 @@
 		<string text="Private games revert the checkpoint; public games\nonly respawn. A changed team or missing save\nalways uses respawn only."/>
 		<string text="Revert the checkpoint after everyone dies. A changed\nteam or missing save uses respawn only."/>
 		<string text="Respawn at checkpoint positions after everyone dies.\nThe world keeps its progress."/>
+		<string text="Return together at an ally or the host's checkpoint.\nCampaign progress stays intact. Regional worlds\nuse individual respawns."/>
 		<string text="Players standing on a vehicle are carried by it.\nOff: as the original game, riders slide off."/>
 		<string text="Players standing on a vehicle are carried by it.\nOff: as the original game, riders slide off."/>
 	</strings>

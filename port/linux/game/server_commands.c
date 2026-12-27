@@ -833,7 +833,7 @@ static struct
 	{ "network.votekick_ban_minutes", NULL, "1", "1440" },
 	{ "network.map_share_upload", NULL, "16", "256000" },
 	{ "network.coop_friendly_fire", "off|on|shields_only|explosives_only", NULL, NULL },
-	{ "network.coop_team_wipe", "auto|revert|respawn", NULL, NULL },
+	{ "network.coop_team_wipe", "auto|revert|respawn|regroup", NULL, NULL },
 	{ "network.shield_effects", "stock|glow|light_show|overshield|glow_overshield|light_show_overshield|players", NULL,
 		NULL },
 };

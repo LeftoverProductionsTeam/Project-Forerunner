@@ -506,7 +506,9 @@ def _faction_respawn_unit(fault=None):
     actual += "\n".join(function(source, name) for name in (
         "players_coop_teammate", "players_coop_unit_where", "players_coop_session_count",
         "players_coop_use_majority", "players_coop_near_count", "players_coop_respawn_unit",
-        "player_place_beside_teammate", "players_coop_respawn_beside", "players_respawn_network_coop"))
+        "player_place_beside_ready_teammate", "player_place_beside_teammate", "players_coop_respawn_beside",
+        "players_respawn_network_coop", "players_checkpoint_position", "players_note_checkpoint",
+        "players_coop_regroup", "players_respawn_dead"))
     if fault == "faction":
         actual = mutated(actual, "game_solo_teams_are_friendly(player->team_index, unit->object.owner_team_index)", "TRUE")
     elif fault == "batch":
@@ -517,8 +519,8 @@ def _faction_respawn_unit(fault=None):
     elif fault == "ownership":
         actual = mutated(actual, "unit->unit.player_index == other_index &&", "TRUE &&")
     elif fault == "placement":
-        actual = mutated(actual, "if (players_coop_teammate(player_index, iterator.datum_index) && player_spawnable_beside(other)",
-                         "if (iterator.datum_index != player_index && player_spawnable_beside(other)")
+        actual = mutated(actual, "players_coop_teammate(player_index, iterator.datum_index) && player_spawnable_beside(other)",
+                         "iterator.datum_index != player_index && player_spawnable_beside(other)")
     return r'''
 #include <assert.h>
 #include <string.h>
@@ -547,7 +549,23 @@ static long handles[16],bodies[16],spawn_anchor[16],teleported_to[16],blocked_ta
 static boolean safe[16],grounded[16],spawnable[16],hub,cinematic;
 static int count,safe_checks,teleports,hub_spawns;
 static long tick=1005,players_coop_spawn_beside_index=NONE;
-static struct {long respawn_wait_since;} players_coop_state;
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(i) ((i)&65535)
+#define csmemset memset
+#define _game_connection_network_server 1
+#define game_connection() 1
+#define network_coop_active() TRUE
+#define global_structure_bsp_index_get() 9
+#define scenario_uses_regional_gameplay(s) regional
+#define coop_enemies_firefight_active() firefight
+#define coop_enemies_authored_round() FALSE
+#define config_string(key) wipe_mode
+static char const *wipe_mode = "regroup";
+static boolean regional,firefight;
+static struct {boolean all_dead;} globals,*players_globals=&globals;
+static struct {long respawn_wait_since,ground_structure_bsp_index,ground_owner[16];
+ boolean has_ground_position[16];real_point3d ground_positions[16];} players_coop_state;
+static struct {boolean valid,has_position[16];long position_owner[16],structure_bsp_index;
+ real_point3d positions[16];} players_checkpoint;
 static void *player_data;
 static struct player_datum *player_try_and_get(long h) {int i;for(i=0;i<count;i++)if(handles[i]==h)return &players[i];return NULL;}
 static struct player_datum *player_get(long h) {struct player_datum *p=player_try_and_get(h);assert(p);return p;}
@@ -572,6 +590,12 @@ static void player_spawn(long h) {
  players[i].unit_index=bodies[i];units[i].unit.player_index=h;units[i].object.owner_team_index=(short)players[i].team_index;
  units[i].object.damage_flags=0;
 }
+static int denied=NONE;
+static boolean player_teleport(long player,long anchor,real_point3d const *position) {
+ int i=player&65535;assert(anchor==NONE);
+ if(i==denied)return FALSE;
+ units[i].object.bounding_sphere_center=*position;return TRUE;
+}
 static boolean extraction_owns_map(void) {return hub;}
 static void players_respawn_at_start(void) {int i;hub_spawns++;for(i=0;i<count;i++)if(players[i].unit_index==NONE&&!players[i].quit_out_of_game)player_spawn(handles[i]);}
 static boolean cinematic_in_progress(void) {return cinematic;}
@@ -591,6 +615,34 @@ static void setup(int n) {
 static void team(int i,int value) {players[i].team_index=value;units[i].object.owner_team_index=(short)value;}
 int main(void) {
  int i;long anchor;
+ /* A listen host in a later slot leads its own faction only. */
+ setup(6);players[4].local_player_index=0;team(1,3);team(3,3);
+ players_note_checkpoint();globals.all_dead=TRUE;
+ for(i=0;i<6;i++)players[i].unit_index=NONE;
+ players_respawn_dead(TRUE);
+ assert(!globals.all_dead&&teleported_to[3]==bodies[1]);
+ assert(teleported_to[0]==bodies[4]&&teleported_to[2]==bodies[4]&&teleported_to[5]==bodies[4]);
+ /* A rejected host spot must not become a rally point. */
+ setup(4);players[3].local_player_index=0;players_note_checkpoint();denied=3;
+ for(i=0;i<4;i++)players[i].unit_index=NONE;
+ players_respawn_dead(TRUE);denied=NONE;
+ assert(teleported_to[3]==bodies[0]&&teleported_to[2]==bodies[0]);
+ /* A survivor wins over the dead host. A blocked landing uses the player's own spot. */
+ setup(3);players[0].local_player_index=0;players_note_checkpoint();
+ players[0].unit_index=NONE;players_respawn_dead(TRUE);assert(teleported_to[0]==bodies[1]);
+ setup(2);players_note_checkpoint();blocked_target=bodies[1];players[0].unit_index=NONE;
+ units[0].object.bounding_sphere_center.x=99;players_respawn_dead(TRUE);
+ assert(units[0].object.bounding_sphere_center.x==0);
+ /* A replacement in the same absolute slot cannot inherit either position. */
+ assert(!players_checkpoint_position(handles[0]+65536));
+ players_checkpoint.structure_bsp_index=7;players_coop_state.ground_structure_bsp_index=9;
+ players_coop_state.has_ground_position[0]=TRUE;players_coop_state.ground_owner[0]=handles[0];
+ assert(players_checkpoint_position(handles[0])&&!players_checkpoint_position(handles[0]+65536));
+ for(i=0;i<5;i++){
+  setup(2);players_note_checkpoint();players[0].unit_index=players[1].unit_index=NONE;
+  hub=i==0;regional=i==1;firefight=i==2;wipe_mode=i==3?"respawn":"regroup";
+  players_respawn_dead(i!=4);assert(!teleports);
+ }
  /* Mixed factions use independent anchors, reusing a search within each batch. */
  setup(6);players[0].unit_index=players[3].unit_index=players[5].unit_index=NONE;
  team(1,3);team(3,3);team(4,3);players[1].local_player_index=0;

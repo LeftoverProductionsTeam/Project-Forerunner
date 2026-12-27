@@ -96,8 +96,13 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   beside one once it is safe. With everyone dead, TEAM WIPE in Co-op
   Options (`network.coop_team_wipe`) defaults to AUTO: private games revert
   the checkpoint; public games respawn at checkpoint positions without
-  reverting the world. REVERT CHECKPOINT and RESPAWN ONLY override the
-  visibility choice, including public games with passwords. Reverting
+  reverting the world. REVERT CHECKPOINT, RESPAWN ONLY and REGROUP
+  override visibility, including public games with passwords. REGROUP
+  keeps world progress. Campaign allies return beside a surviving ally
+  or a restored teammate, preferring the listen host's checkpoint.
+  A blocked landing can use the player's own checkpoint. A new occupant
+  of a reused player slot cannot inherit the old occupant's position.
+  Regional sessions use individual respawns. Reverting
   requires a saved checkpoint with the same players and machine
   assignments; otherwise the host logs the fallback and respawns them.
   A mission the scripts fail

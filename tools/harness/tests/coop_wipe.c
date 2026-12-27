@@ -124,7 +124,7 @@ int main(int argc,char **argv)
  char const *case_name=argc>1?argv[1]:"";setup();
  CASE("policy") {
   struct {char const *mode;int public_game;int want;} cases[]={
-   {"auto",0,1},{"auto",1,0},{"revert",1,1},{"respawn",0,0},{"invalid",0,1},{"invalid",1,0}};
+   {"auto",0,1},{"auto",1,0},{"revert",1,1},{"respawn",0,0},{"regroup",0,0},{"regroup",1,0},{"invalid",0,1},{"invalid",1,0}};
   for(unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);i++)for(int locked=0;locked<2;locked++)for(int transport=0;transport<2;transport++){
    setup();policy=cases[i].mode;lobby.public=cases[i].public_game;lobby.has_password=locked;lobby.listed=transport;wipe();
    CHECK(reverts==cases[i].want&&respawns==1-cases[i].want,"policy %s/public%d/password%d/transport%d",policy,lobby.public,locked,transport);

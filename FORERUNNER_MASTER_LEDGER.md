@@ -6,6 +6,14 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+For CE REGROUP include the faction placement and placement mutation
+in tools/test_coop_checkpoint.py and the coop_wipe policy case in the
+next guarded group. Check the changed host, menu and config units too.
+Menu generation, shipped XML, server choices and fixture generation
+passed. The shared guard deferred native checks at 3,197 MiB free commit.
+During the queued campaign session wipe a spread team, confirm allied
+placement, unchanged world progress and correct late-join recovery.
+
 At the next eligible grouped check run tools/test_coop_checkpoint_camera.py
 and Win64 syntax for network_coop.c, players.c and player_effects.c.
 Admission deferred before compilation at 3,580 MiB free commit. In the

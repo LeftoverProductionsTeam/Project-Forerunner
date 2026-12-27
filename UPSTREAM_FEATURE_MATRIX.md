@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### CE campaign regroup
+
+Partial source integration of erin.cena's OpenH1/goath1 #1518,
+6e8cbbd9b3 (CONTRIBUTORS.md). Host-first recovery is selectable.
+Forerunner filters by allegiance and excludes unplaced anchors.
+The later trigger-volume order heuristic is separate and remains
+unintegrated. Generated menu and server choices checked. Native
+execution and gameplay remain pending.
+
 ### CE campaign guest presentation
 
 Adapted in source from erin.cena, OpenH1/goath1 5a5283769f, 424b6636eb

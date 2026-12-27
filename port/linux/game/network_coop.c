@@ -2730,7 +2730,7 @@ boolean network_coop_wipe_reverts(
 	if (!coop_host())
 		return FALSE;
 	mode = config_string("network.coop_team_wipe");
-	if (!strcmp(mode, "respawn") || (strcmp(mode, "revert") && network_coop_hosting_public()))
+	if (!strcmp(mode, "respawn") || !strcmp(mode, "regroup") || (strcmp(mode, "revert") && network_coop_hosting_public()))
 		return FALSE;
 	if (!checkpoint_players_match())
 	{

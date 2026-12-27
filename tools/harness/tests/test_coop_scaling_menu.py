@@ -78,7 +78,7 @@ def test_team_wipe_generated_screen():
     widgets = {widget.get('name'): widget for widget in root.findall('widget')}
     spinner = widgets[base + 'coop_team_wipe_spinner']
     strings = root.find(f"strings[@name='{spinner.get('string_list')}']")
-    assert [item.get('text') for item in strings] == ['AUTO', 'REVERT CHECKPOINT', 'RESPAWN ONLY']
+    assert [item.get('text') for item in strings] == ['AUTO', 'REVERT CHECKPOINT', 'RESPAWN ONLY', 'REGROUP']
     menu = widgets[base + 'coop_options_menu']
     rows = [child for child in menu.findall('child') if '/op_coop_' in child.get('widget', '')]
     assert len(rows) == 11

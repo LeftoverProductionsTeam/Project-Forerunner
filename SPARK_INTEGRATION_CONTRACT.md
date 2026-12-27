@@ -1,5 +1,17 @@
 # Spark–Forerunner integration contract status
 
+### CE co-op campaign regroup (source only)
+
+On builds listing `regroup` in the `network.coop_team_wipe` host settings
+choices, Spark can select that exact string before hosting an existing
+native CE co-op campaign. Read back the effective setting on the host.
+Older builds keep their existing choices. Default `auto` is unchanged.
+This is session configuration, with no cache edit, sidecar, live object
+operation, protocol change or map rebuild. The host performs placement
+on wipe without rewinding the world. Independent regions use individual
+positions. Extraction and Firefight retain their own recovery rules.
+No installed revision has been qualified for this choice yet.
+
 ### Ark local difficulty, pending companion patch 8
 
 Require `local_difficulty` on the selected component plus matching

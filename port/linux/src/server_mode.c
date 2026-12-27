@@ -921,7 +921,7 @@ static void print_spark_authoring(void)
 	 * Advertise the file formats without reporting live profile values. */
 	server_json_object_begin(&json, "campaign_coop");
 	server_json_string(&json, "scope", "PC campaign profile and host settings. These keys are not mode sidecar overrides.");
-	server_json_string(&json, "network.coop_team_wipe", "auto (default), revert or respawn. Revert requires a saved checkpoint with matching players and machines. Auto favors respawn in public games.");
+	server_json_string(&json, "network.coop_team_wipe", "auto (default), revert, respawn or regroup. Regroup brings campaign allies together without rewinding. Revert requires a saved checkpoint with matching players and machines. Auto favors respawn in public games.");
 	server_json_string(&json, "game.revive", "Off by default. Enable before starting. Requires compatible co-op and object sync on every peer. One rescue per body. Matching campaign checkpoints preserve spent rescues. Restored critical bodies die.");
 	server_json_string(&json, "game.revive_seconds", "1 to 30 seconds, default 5. Hold Action near an incapacitated ally.");
 	server_json_string(&json, "game.revive_bleed_seconds", "5 to 180 seconds, default 30.");

@@ -2048,6 +2048,7 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"\"respawn\" overrides that choice. A password does not make a PUBLIC\n"
 		"game private. Reverting requires a saved checkpoint with the current\n"
 		"players and machines; otherwise they respawn without a world reset.\n"
+		"\"regroup\" respawns campaign allies together without a world reset.\n"
 		"TEAM WIPE in Server Setup > Co-op Options writes its choice here." },
 	{ "network.host_cheats", _config_boolean, "false", "HALO_NET_HOST_CHEATS", _environment_value,
 		_platform_all | _platform_server, HOST_CHEATS_HELP },
@@ -6367,7 +6368,7 @@ static const struct
 	{ "network.votekick_threshold", { "dynamic", "static", NULL }, NULL },
 	{ "server.coop_bsp_switch", { "majority", "anyone", NULL }, NULL },
 	{ "network.link_share", { "when_needed", "always", "never", NULL }, NULL },
-	{ "network.coop_team_wipe", { "auto", "revert", "respawn", NULL }, NULL },
+	{ "network.coop_team_wipe", { "auto", "revert", "respawn", "regroup", NULL }, NULL },
 	{ "display.chat_style", { "colors", "white", NULL }, NULL },
 	{ "display.shield_glow_intensity", { "default", "light_show", NULL }, NULL },
 	{ "display.armor_finish", { "classic", "scout", "recon", "commando", NULL }, "classic" },
