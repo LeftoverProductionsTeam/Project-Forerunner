@@ -1,6 +1,11 @@
 # Forerunner engineering checkpoint
 
-Latest CE 60b3040da5 includes Workshop single-map navigation and desktop
+Latest CE bf1964ceba restores rejoin identity, carries current invite
+visibility on probe reuse and notifies hosts about timed-out connections.
+Installed discovery and both flagship startup checks passed. Live Internet
+acceptance and the ODST navigation failure below remain open.
+
+Earlier CE 60b3040da5 includes Workshop single-map navigation and desktop
 UDP recovery. Installed names, Ark and both rendered startup checks passed.
 Live Workshop controller and Internet broker checks remain open.
 
@@ -34,8 +39,10 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 795/795 scoped cases passed across revisions.**
-792 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 798/798 scoped cases passed across revisions.**
+795 distinct focused cases plus three integrated Windows campaign cases.
+Three new cases check invite visibility and failed join notices. The
+extended joined-host regression is counted only once.
 Two port conflict cases and one single-map navigation case added.
 Two new native cases cover CE live pointer rows and ODST pursuit selection.
 One CE controller password case checks keyboard handoff and cancellation.

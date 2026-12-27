@@ -1,5 +1,14 @@
 # Spark–Forerunner integration contract status
 
+### CE Win64 bf1964ceba — Internet session diagnostics
+
+Applies to native CE Internet joins independent of cache family. The
+existing invite or listing sets visibility when reusing a connection.
+A host whose answered joins time out gets a local Guide notice and
+an aggregate count in the Internet play log. No names, extra packets,
+new editable fields, live edits or content rebuilds. System Link and
+dedicated endpoint rules are unchanged.
+
 ### CE Win64 60b3040da5 — Workshop Play and Internet binding
 
 For installed MCC Workshop levels use the existing item identity. Only

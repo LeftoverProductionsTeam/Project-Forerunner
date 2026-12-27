@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Win64 CE bf1964ceba
+
+Installed forerunner.exe and halo.exe both report bf1964ce. SHA-256
+5737be0b5173c2ab4c6b6d482995b20bb5101442755c5d0434006528ca878b80.
+Spark discovery and installed Ark checks passed with level 12 unchanged.
+Two source checks and two compiled fixtures passed covering rejoin
+identity, public to private probe reuse, password and offline gates,
+singular/plural host notices and deferral on a busy lock. These fixtures
+use simulated peer state. No external broker or Discord test.
+
+Four-worker incremental build 10.19 s, peak commit 223.4 MiB. Total update
+79.27 s. Rendered startup with simulation advanced on MegaWorld c0837526
+with 3ebc17a6 (30.84 s, 2347.5 MiB peak commit) and forest 941c55ae with
+10ff8461 (30.86 s, 1984.2 MiB). Desktop VRAM delta 136 MiB. After cleanup
+in bytes: Latest 3388407716, Previous 2507067452, playtest-data 1644367318,
+build/windows64 470557467 including objects 110897360. Build storage
+7077330433 before, observed high 7547088305, 7077333865 after.
+
 ## Win64 CE 60b3040da5
 
 Installed forerunner.exe and halo.exe both report 60b3040d, SHA-256

@@ -1,5 +1,13 @@
 # Forerunner upstream feature matrix
 
+## CE rejoining and failed join notices
+
+ChupathingyCE #2745 and #3643 integrated on main dd7180e23a and
+bf1964ceba (see CONTRIBUTORS.md). Reused connections refresh invite
+identity and visibility. The host Guide defers contended notification
+reads. Four focused checks passed. Public broker, Discord and actual
+controller notification visibility remain unverified.
+
 ## CE 60b3040da5
 
 - Integrated ChupathingyCE #3030 desktop bind recovery and #2966/#3620
