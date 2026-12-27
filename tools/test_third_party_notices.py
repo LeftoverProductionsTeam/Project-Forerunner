@@ -124,6 +124,13 @@ def test_ark_pins_and_patch_sources_reach_player_credits():
     for patch in patches:
         provenance, diff, _ = patch.read_text(encoding="utf-8").partition("\ndiff --git ")
         assert diff and f"Upstream: {repository}" in provenance and "Upstream-License:" in provenance, patch
+        # Each local adaptation also has a named implementation credit.
+        # A build pin alone identifies the archive, not the work adapted.
+        patch_id = patch.name.split("-", 1)[0]
+        byline = next((row for row in credits.splitlines()
+                       if row.startswith(f"| Ark patch {patch_id} ")), "")
+        assert re.search(re.escape(repository) + r"/commit/[0-9a-f]{40}\b", byline), patch
+        assert byline in packaged, patch
         sources.update(f"{repository}/commit/{sha}" for sha in re.findall(r"\b[0-9a-f]{40}\b", provenance))
         sources.update(re.findall(re.escape(repository) + r"/pull/\d+", provenance))
     for source in sorted(sources):
