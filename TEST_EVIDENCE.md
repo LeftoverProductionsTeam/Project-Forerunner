@@ -1,5 +1,38 @@
 # Forerunner test evidence
 
+## Installed CE 92d11e1670 and private companion 15
+
+Both Win64 names report 92d11e16, SHA-256
+599f94b447fc242ec4504c173929dea87ccf7ffd53e109bd5da50f36e0e723ac.
+Installed Ark checks passed, retaining level 12 c1df9d55. CE incremental
+8.73 s, peak commit 204.4 MiB. Total update 229.25 s including queue.
+Current MegaWorld c0837526/3ebc17a6 and forest 941c55ae/10ff8461 both
+rendered and advanced simulation in startup checks of 30.95 and 30.91 s.
+Peak commit 2347.2 and 1983.1 MiB, desktop VRAM delta 136 MiB. These
+checks do not establish mission or wave completion. Native browser pointer,
+pin and password fixtures passed. Live broker/controller acceptance open.
+
+Bytes after cleanup: Latest 3388402589, Previous 2507067452, playtest-data
+1644367318, build/windows64 470528771 including objects 110887889.
+Build storage 7546845406 observed during update, 7077305169 after.
+Spark d1b3b3af reported both peers regrouping at tick 360 and reaching
+group two at 384 on the prior installed CE 955f121a, not this revision.
+
+Private Ark f901146bd0 through 0015, SHA-256
+b343592af851b8e82c22d0504b9711db9f79f5b51a86c5a109158968bc161b85.
+All patches applied and reversed. Native follow fixture and notices passed.
+Configure/FFmpeg/companion 81.94/80.22/135.88 s, commit peaks
+119.3/222.0/899.5 MiB. Temporary build 1182200381 bytes.
+Same Chasm Ten Vulkan 75 s case as level 14, 109.78 s wall time,
+5906.8 MiB peak commit, desktop VRAM delta 1474 MiB, staged 901704677 bytes.
+18 frames, final 8d5b204a6779f9d9efd93b1b87b3a04276afac1db4e9bddb2a1e15f01f20d308.
+Two kills, 70 points, no forced waits. No clear. All 88 logged route
+attempts returned false. Surface NONE for e3610000 (46) and e3630002 (10).
+Valid starts for e3640003 (27, including 80216 to 80161) and e3620001 (5).
+At 70 s the play driver reported no headway for 25 s on a one-step path
+from (159.8,-28,-37) to (151.3,-28,-30) with no floor ahead.
+No evidence of player route completion. Workspace and private kit disposed.
+
 ## Private 3705353046, CE controller entry and ODST routing
 
 CE Windows incremental 11.7 s, peak commit 206 MiB, SHA-256

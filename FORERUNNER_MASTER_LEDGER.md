@@ -1,9 +1,14 @@
 # Forerunner engineering checkpoint
 
+Latest CE 92d11e1670 includes controller password entry and live row
+selection. Installed identities, Ark level 12 and both flagship startup
+checks passed. Private companion 15 still stalled on Chasm Ten and was
+not promoted. See TEST_EVIDENCE.md for per-actor route failures.
+
 Private 3705353046 built. Controller password fixture passed. Companion 14
 rendered but Chasm Ten still stalled at 70 points. No promotion.
 
-Latest 3849b85b81 includes companion level 12. Two ODST arenas rendered
+Earlier 3849b85b81 includes companion level 12. Two ODST arenas rendered
 and scored. Full clear and live bonus squad acceptance remain open.
 See TEST_EVIDENCE.md for the Chasm Ten vertical routing failure.
 

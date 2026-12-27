@@ -19,6 +19,7 @@ masked positions for idle follow guards. Focused selection fixture passed.
 Patch 0014 returns rejected ground routes to guard selection. It keeps
 the native cadence and flying paths. Upstream and patched fixtures passed.
 Private level 14 Chasm Ten retained three survivors and 64 invalid starts.
+Level 15 logged 56 invalid starts and 32 rejected routes with valid starts.
 Wave clearance remains open.
 
 ## ODST menu navigation - partial
