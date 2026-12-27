@@ -382,7 +382,30 @@ static int installed, checks, prejoined, local, cancel, back, can_host;
 static const char *previous;
 #define multiplayer_mode_set(w) ((void)0)
 #define regional_extraction_catalog_available() 0
-#define multiplayer_player(c) (prejoined |= 1 << (c))
+typedef unsigned short word;
+enum { NONE = -1 };
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
+struct player_profile { int unused; };
+static long active = NONE, last = NONE;
+static int choices = 1, prompts, player_spawn_count, classic;
+#define player_ui_get_active_player_profile_index(p) active
+#define player_ui_get_player1_last_used_profile_index() last
+#define player_profile_get(i,p) ((i) == 10 || (i) == 11)
+#define player_ui_set_active_player_profile(p,i,s) (active = (i))
+#define player_ui_set_single_player_local_player_controller(p,c) ((void)0)
+static void player_profiles_enumerate_available_to_local_player_index(int p, word *count, long *ids, int defaults) {
+    assert(p == NONE && !defaults);
+    if (*count > choices) *count = choices;
+    for (int i = 0; i < *count; ++i) ids[i] = 10 + i;
+}
+#define ui_widget_port_multiplayer_player(c,i) (prejoined |= 1 << (c))
+#define pc_menus_chupathingy() (!classic)
+#define campaign_fail() FALSE
+static int ui_widget_port_open(struct widget_instance *w,const char *name,boolean *deleted){
+    assert(strstr(name,classic ? "profile_manager" : "chupathingy"));
+    prompts++;
+    return TRUE;
+}
 #define player_ui_local_player_left_multiplayer_game(c) (prejoined &= ~(1 << (c)))
 #define main_get_multiplayer_map_name() previous
 #define main_set_multiplayer_map_name(m) (previous = (m))
@@ -403,11 +426,29 @@ static const char *previous;
 #define map_step_open(w,s,l) (map_list.step = (s))
 static struct { int step; } mcc_host_list;
 """ + "\n".join(function(source, name) for name in ("host_starts_private", "host_listing_select",
-                                                  "multiplayer_host", "map_picker_exit", "map_list_back")) + r"""
+                                                  "campaign_profile_select", "multiplayer_host", "map_picker_exit", "map_list_back")) + r"""
 int main(void) {
     struct widget_instance w = {"map"};
     boolean deleted = 0;
     previous = "removed@ce";
+    choices = 2;
+    last = 95;
+    assert(!multiplayer_host(&w, NULL, 2, &deleted, FALSE, TRUE));
+    assert(prompts == 1 && active == NONE && !prejoined && !checks);
+    classic = 1;
+    choices = 0;
+    assert(!multiplayer_host(&w, NULL, 2, &deleted, FALSE, FALSE));
+    assert(prompts == 2 && active == NONE && !prejoined && !checks);
+    choices = 2;
+    last = 11;
+    struct player_profile profile;
+    assert(campaign_profile_select(2, &profile, TRUE) && active == 11);
+    last = 10;
+    assert(campaign_profile_select(2, &profile, TRUE) && active == 11);
+    active = last = NONE;
+    assert(campaign_profile_select(2, &profile, FALSE) && active == 10);
+    active = NONE;
+    choices = 1;
     assert(!multiplayer_host(&w, NULL, 2, &deleted, TRUE, FALSE));
     assert(!*previous && checks == 1 && !prejoined);
     previous = "present@ce";

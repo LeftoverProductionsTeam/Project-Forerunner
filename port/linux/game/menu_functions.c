@@ -1068,7 +1068,7 @@ static void rows_update(struct widget_instance *list, short count, void (*row_te
 /* player 1's profile, read again (the active one, else the one last used,
 else the first), on the controller (in co-op, on the one that chose co-op:
 coop_begin); FALSE if there is none */
-static boolean campaign_profile(short controller, struct player_profile *profile)
+static boolean campaign_profile_select(short controller, struct player_profile *profile, boolean hosting)
 {
 	long profile_index = player_ui_get_active_player_profile_index(0);
 
@@ -1077,11 +1077,16 @@ static boolean campaign_profile(short controller, struct player_profile *profile
 		profile_index = player_ui_get_player1_last_used_profile_index();
 		if (profile_index == NONE || !player_profile_get(profile_index, profile))
 		{
-			word count = 1;
+			/* A host can replace a persistent co-op checkpoint. Only infer
+			 * its owner when there is a single non-default profile. */
+			long choices[2] = { NONE, NONE };
+			word count = hosting ? NUMBEROF(choices) : 1;
 
-			profile_index = NONE;
-			player_profiles_enumerate_available_to_local_player_index(NONE, &count, &profile_index, FALSE);
-			if ((short)count <= 0 || profile_index == NONE || !player_profile_get(profile_index, profile))
+			player_profiles_enumerate_available_to_local_player_index(NONE, &count, choices, FALSE);
+			if (count != 1)
+				return FALSE;
+			profile_index = choices[0];
+			if (profile_index == NONE || !player_profile_get(profile_index, profile))
 				return FALSE;
 		}
 	}
@@ -1089,6 +1094,11 @@ static boolean campaign_profile(short controller, struct player_profile *profile
 	if (player_spawn_count < 2)
 		player_ui_set_single_player_local_player_controller(0, controller);
 	return TRUE;
+}
+
+static boolean campaign_profile(short controller, struct player_profile *profile)
+{
+	return campaign_profile_select(controller, profile, FALSE);
 }
 
 /* the levels the profile has reached (as the Xbox's list has them: those
@@ -6119,8 +6129,20 @@ static boolean multiplayer_host(struct widget_instance *widget, struct event_rec
 	multiplayer_mode_set(widget);
 	if (campaign_chooser && strstr(widget->name, "extraction_create_inter") && regional_extraction_catalog_available())
 		multiplayer.mode = _multiplayer_mode_host_lan;
-	if (!multiplayer_player(controller))
-		return FALSE;
+	{
+		struct player_profile profile;
+		if (!campaign_profile_select(controller, &profile, TRUE))
+		{
+			/* Return to Create Game after selection. Do not also open the
+			 * map picker or create a server in the activation that asked. */
+			if (!ui_widget_port_open(widget, pc_menus_chupathingy() ? "pc\\chupathingy\\profiles\\screen" :
+				"pc\\main_menu\\profile_manager\\player_profile_manager", widget_deleted))
+				return campaign_fail();
+			return FALSE;
+		}
+		if (!ui_widget_port_multiplayer_player(controller, player_ui_get_active_player_profile_index(0)))
+			return FALSE;
+	}
 #if defined(HALO_CUSTOM_EDITION) && !defined(HALO_BROWSER)
 	/* The lobby advertises the previous map before opening the picker.
 	 * A CE map removed since the last match must not block Create Game.
