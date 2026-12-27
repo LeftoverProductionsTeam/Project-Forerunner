@@ -159,6 +159,21 @@ Party with "Internet play is off." and no party action rows, PNG SHA-256
 74f917dbb98ca8d0cd13fad711f133509a962237d264740b9c1cb87b571c16a4.
 No release change. Captures and temporary directories disposed.
 
+## Private ODST 19 — source check only
+
+ChupathingyCE main matched the pinned f901146bd0. The offline player used
+horizontal waypoint distance and immediately retried even paths exhausted
+on the search tick. These are potential contributors to the 694 searches
+in run 18. Their effect on gameplay remains unmeasured. 8afbe064eb uses
+3D squad waypoint distance, retains the normal search interval for an
+immediately exhausted path and retries a different live squad on stalled
+headway. It makes no changes to enemy AI or wave scoring.
+
+All 19 patches applied to 14 paths and reversed to the original bytes with
+command-local core.autocrlf=false. Patched tree 3,513,530 bytes, restored
+3,491,111 bytes, scratch removed. Patch source credits passed. No build,
+wave clear or performance result. Commit headroom below 4096 MiB.
+
 ## Private ODST 18 — added-floor search verified, Chasm Ten still stalls
 
 f21057de2d, base f901146bd0. Win64 SHA-256

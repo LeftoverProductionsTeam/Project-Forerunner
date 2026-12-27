@@ -14,6 +14,12 @@ Both installed names passed authoring readback. PC settings saved and
 survived restart. Extended profile editing, other direct-play bases, shadow
 and online acceptance remain open. See TEST_EVIDENCE.md.
 
+Private ODST 19 (8afbe064eb) changes only the opt-in wave test player.
+Run tools/test_ark_firefight.py::test_wave_route_progress before the next
+companion build. Repeat the level 18 Chasm Ten case with unchanged settings.
+Check native actor movement and missing starts separately from player path
+searches and wave completion. No promotion or change to the scoped count.
+
 Private ODST 18 loaded 29405 additional Chasm Ten navigation surfaces.
 Actors used them, but the initial wave stalled with four survivors. No
 promotion. See TEST_EVIDENCE.md for the remaining floor and player-route
