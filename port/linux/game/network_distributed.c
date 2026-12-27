@@ -6652,6 +6652,9 @@ static void distributed_advance_checkpoint(void)
 
 static void distributed_restore_checkpoint(void)
 {
+	/* Adapted from erin.cena, OpenH1/goath1 6d3be07ac3. A guest
+	 * never runs the host's game_state after-load callbacks. */
+	vehicle_hijack_reset();
 	distributed_reset_checkpoint_state(TRUE);
 	network_objects_discard_client_effects();
 	network_objects_reverted();
@@ -9609,6 +9612,9 @@ static void distributed_handle_boundary(
 	from the host's snapshot, which the client's next ready asks for; until
 	its end only that ready is sent. Its identity goes again after it; this
 	build never sends OpenCE's build report, 92) */
+	/* The wide header uses this boundary instead of distributed_restore_checkpoint.
+	 * Clear vaults and Action latches only after accepting the new epoch. */
+	vehicle_hijack_reset();
 	distributed_checkpoint_reset(FALSE);
 	network_objects_checkpoint_reset(FALSE);
 	network_damage_new_game();

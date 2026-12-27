@@ -264,7 +264,11 @@ A scheduled guest departure now cancels boarding during the delay before
 unit retirement. B30 verified driver retention on a normal mid-vault quit.
 On B40, the existing GoatH1 local hatch strike reached the host through
 Forerunner's damage reporting. Two local peers agreed on driver vitality
-after one strike and the host observed the boarder's jump.
+after one strike and the host observed the boarder's jump. A separate
+B40 session passed lethal takeover on both peers. Adapted erin.cena's
+6d3be07ac3 checkpoint reset to both co-op headers, with native tests
+for accepted and rejected checkpoint messages. Forerunner also refreshes
+idle on-foot actors after revert, verified with two B40 peers before AI resumed.
 Forerunner's private test adapter offers FHJ1
 only for opted-in Win64 co-op test hosts and direct loopback test guests
 with public listing off. Ordinary rooms still advertise no boarding.

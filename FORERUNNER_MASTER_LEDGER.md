@@ -94,11 +94,15 @@ with both current peers reporting the correct rule (historical).
 On private 25fd6a7d a guest quit during a live vault. The host kept
 the original AI driver through tick 1500 (interrupt).
 B40 private 67b6516f passed guest Scorpion vault, one hatch hit with
-matching driver vitality and voluntary jump (tank).
+matching driver vitality and voluntary jump (tank). Private 6eba97a0
+passed repeated hits, driver death and synchronized seat takeover on
+B40. Both checkpoint formats passed focused boarding reset tests.
+Private 8db126f1 passed B40 mid-boarding revert with an idle driver
+restored on foot at full health on both peers (restore).
 Keep delta_peer_local.vehicle_hijack zero in ordinary sessions until validated. For private Win64 QA only, use
 `HALO_VEHICLE_HIJACK=1` on both, `HALO_NETWORK_TEST=host:<map>:coop`
 and `direct:127.0.0.1:<port>` with public listing off. Still open: other forks,
-mid-vault connection loss, lethal hatch takeover, checkpoint reset and
+mid-vault connection loss, lossy-network checkpoint recovery and
 independent online qualification.
 
 Deferred campaign placements after d4a9055a29. Generated source fixtures

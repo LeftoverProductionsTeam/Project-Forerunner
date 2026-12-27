@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+### B40 checkpoint revert during a private co-op Scorpion boarding
+
+- On 6eba97a0 the host restored e48500e1 on foot with full health, but the client still had the actor seated in e2ab003c at 0.675720 until AI resumed. Revert from 1291 to the image at 1171, preserving the network clock. Clearing local boarding alone did not refresh an idle actor.
+- FORERUNNER_TEST_HIJACK=restore, FORERUNNER_TEST_COOP=1. Private Win64 SHA-256 8db126f16c6a1d0a2bf1e634c203e62757d284c41cc41b4e30e511bd97154417. Ninja 2.94 s, 176.3 MiB peak commit, 353.83 s including shared queue and admission. Scratch baseline 7077277350 to 7077277460 bytes.
+- Same B40 sequence with restored on-foot actors included in the existing transition retries. Guest struck the hatch, both saw damage before the revert. Host and client both saw e48600e4 alive, at full health and unseated at 1350, 1380, 1410, 1440, 1470, 1500 and 1530, before the resume cue. Maximum absolute per-axis difference 0.021549 world units. Both reached 1770. Guest Vulkan frame completeness SHA-256 83855b50bc23404e0acdba2a7edc5f8f10c8cce1318c86f32830c8b66108a221.
+- 72.78 seconds, host/guest peak commit 1628.0/2644.6 MiB. Minimum RAM 12852 MiB and commit 17618 MiB available, desktop VRAM delta 420 MiB. Staged 2586812893 bytes before disposal. This verifies same-PC loopback, without induced packet loss. No release update.
+
+
+### Private B40 lethal hatch takeover and checkpoint handling
+
+- Win64 SHA-256 6eba97a03e2c2e478b32e9f9c8ccd1e90dfada962e6a1f146fe598cfe2b4a7fb. Ninja 6.84 s, 214.8 MiB peak commit, 7.67 s with admission. Scratch admission baseline 7077277266 bytes before and 7077277350 bytes after compilation.
+- FORERUNNER_TEST_HIJACK=takeover with the same two-player B40 setup. Halt unrelated AI fire for the strike sequence. Guest e45301e4 boarded e2ab003c. Driver e48800e7 dropped from 1.0 to 0.353277 host / 0.353271 client in the sampled strike window. Both saw death, detachment and at least two subsequent observations of the guest driving seat 0 before AI resumed. No Warthog-style ejection. Both reached tick 1770. Automated Vulkan guest frame check 97ee00d86feb912dc2d3dde565d4607449870698c59b05e1bfd733828b96252a.
+- 72.75 s, host and guest peak commit 1628.7 and 2639.5 MiB, minimum available RAM 12973 MiB and commit 17817 MiB, desktop VRAM delta 416 MiB, 2574150907 staged bytes at exit before disposal. Same-PC loopback, no promotion.
+- All 11 test_checkpoint_epoch.py cases passed. The new native case invokes both production boundary handlers with a counted boarding reset. It requires a reset on a newer trusted boundary and rejects duplicate, stale, unauthorized or unreliable examples. test_local_boarding separately verified the real reset releases a held boarder.
+
+
 ### Private Win64 Scorpion hatch damage and jump
 
 - FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_HIJACK=tank with FORERUNNER_TEST_EXECUTABLE pointing to private SHA-256 67b6516f77d98eab0a041ed3e06c87f22d2830c2e47b1a102ead3342979a6e9c. Stock Xbox B40 on loopback, non-rendering host and 640x480 Vulkan guest. Both reached tick 1500. Automated frame completeness b749e2d004f8ea3aa3dfcc2a2eb889f10499e48e9ac1be3a1e344e4eff415056.

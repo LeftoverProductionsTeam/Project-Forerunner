@@ -326,7 +326,7 @@ static struct
 	boolean shoot_walls;
 	real vehicle_time;
 	boolean boarding_leave;
-	boolean boarding_tank;
+	short boarding_tank;
 	real pickup_time;
 	/* debug.network_test_pickup_every, debug.network_test_items; and the
 	game time the host's item spawns were logged at */
@@ -597,7 +597,7 @@ static void network_test_read_settings(
 	snprintf(network_test.cheat, sizeof(network_test.cheat), "%s", config_string("debug.network_test_cheat"));
 	network_test.shoot_walls = config_boolean("debug.network_test_shoot_walls") != 0;
 	network_test.vehicle_time = (real)config_real("debug.network_test_vehicle");
-	network_test.boarding_tank = config_boolean("debug.network_test_boarding_tank");
+	network_test.boarding_tank = (short)PIN(config_integer("debug.network_test_boarding_tank"), 0, 2);
 	network_test.boarding_leave = config_boolean("debug.network_test_boarding_leave");
 	network_test.pickup_time = (real)config_real("debug.network_test_pickup");
 	network_test.pickup_every = (real)config_real("debug.network_test_pickup_every");
@@ -1640,13 +1640,23 @@ static void network_test_hostile_driver(long elapsed)
 	if (!network_test_boarding_offer(host) || !network_coop_active())
 		return;
 	if (game_connection() != (host ? _game_connection_network_server : _game_connection_network_client) ||
-		(elapsed < 0 && !(host && elapsed == -2 * TICKS_PER_SECOND)) || elapsed > 5 * TICKS_PER_SECOND)
+		(elapsed < 0 && !(host && elapsed == -2 * TICKS_PER_SECOND)) || elapsed > (network_test.boarding_tank == 2 ? 13 : 5) * TICKS_PER_SECOND)
 		return;
 	if (!host && network_test.boarding_tank && elapsed >= 2 * TICKS_PER_SECOND)
 	{
 		test_input_hold_action(FALSE);
-		test_input_hold_melee(elapsed == 2 * TICKS_PER_SECOND);
-		test_input_press(elapsed == 4 * TICKS_PER_SECOND ? 1UL << HALO_CHAT_PAD_A : 0);
+		if (network_test.boarding_tank == 2)
+		{
+			long slot = local_player_get_player_index(0);
+			long unit = slot == NONE ? NONE : player_get(slot)->unit_index;
+			test_input_hold_melee(unit != NONE && vehicle_hijack_unit_held(unit) &&
+				elapsed % (2 * TICKS_PER_SECOND) == 0);
+		}
+		else
+		{
+			test_input_hold_melee(elapsed == 2 * TICKS_PER_SECOND);
+			test_input_press(elapsed == 4 * TICKS_PER_SECOND ? 1UL << HALO_CHAT_PAD_A : 0);
+		}
 		return;
 	}
 	if (!vehicle_hijack_enabled() || elapsed >= 4 * TICKS_PER_SECOND)

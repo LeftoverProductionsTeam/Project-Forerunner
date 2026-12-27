@@ -804,7 +804,9 @@ void network_actors_note_seat_transition(long unit_index)
 	actor->seat_transition_sends = IMPULSE_REPEAT_TICKS;
 }
 
-/* A restored seat comes from the checkpoint and never calls unit_enter_seat. */
+/* Loading a checkpoint bypasses both seat entry and exit. Republish
+ * the restored on-foot state too, even if the actor is asleep and
+ * will not supply a new control. Prioritize riders in the bounded table. */
 void network_actors_host_reverted(void)
 {
 	struct object_iterator iterator;
@@ -814,6 +816,12 @@ void network_actors_host_reverted(void)
 	while ((unit = (struct unit_datum *)object_iterator_next(&iterator)))
 	{
 		if (unit->object.parent_object_index != NONE && unit->unit.parent_seat_index != NONE)
+			network_actors_note_seat_transition(iterator.index);
+	}
+	object_iterator_new(&iterator, _object_mask_biped, 0);
+	while ((unit = (struct unit_datum *)object_iterator_next(&iterator)))
+	{
+		if (unit->object.parent_object_index == NONE)
 			network_actors_note_seat_transition(iterator.index);
 	}
 }

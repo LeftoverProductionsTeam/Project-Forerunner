@@ -201,7 +201,7 @@ def check_takeover(host, guest):
         assert all(v == vehicle and s == seat for _, v, s in last), (role, last)
 
 
-def check_tank_hit(host, guest):
+def check_tank_hit(host, guest, *, lethal=False):
     """A local hatch sound alone does not establish host damage or rider retention."""
     import re
     stage = re.search(r"FHJ1 staged driver (\w+) vehicle (\w+) seat (\d+)", host)
@@ -227,26 +227,73 @@ def check_tank_hit(host, guest):
         assert before and after and min(after) < min(before) - 0.1, (role, samples)
         data[role] = (min(before), min(after))
     assert abs(data["host"][1] - data["client"][1]) < 0.01, data
-    assert f"unit {unit}'s ride on vehicle {vehicle} is over: the jacker jumped off" in host
+    if lethal:
+        slot = re.findall(r"\| local ([01]) camera", guest)[-1]
+        assert re.search(fr"network test: body 123\d {slot} {unit} ", host)
+        for role, log in (("host", host), ("client", guest)):
+            deaths = re.findall(fr"network test: actor (\d+) {role} {rider} \w+ (?:\S+ ){{5}}1 ffffffff -1 ", log)
+            assert deaths, role
+            dead = min(map(int, deaths))
+            assert 1290 < dead < 1680, (role, dead)
+            seated = re.findall(fr"network test: seated (\d+) {slot} {vehicle} seat {seat}\b", log)
+            assert len({int(t) for t in seated if dead <= int(t) < 1680}) >= 2, (role, seated)
+            assert f"unit {rider} thrown out" not in log
+        assert f"unit {unit} takes seat {seat} of vehicle {vehicle}" in host
+    else:
+        assert f"unit {unit}'s ride on vehicle {vehicle} is over: the jacker jumped off" in host
     return dict(driver=rider, vehicle=vehicle, boarder=unit, vitality=data)
 
 
-def run_hostile_driver(work, exe, data, net, *, tank=False):
+def check_boarding_revert(host, guest):
+    """The checkpoint predates seat entry. AI is idle until tick 1561."""
+    import re
+    stage = re.search(r"FHJ1 staged driver (\w+) vehicle (\w+) seat (\d+)", host)
+    assert stage
+    rider, vehicle, seat = stage.groups()
+    leap = re.search(fr"unit (\w+) leaps at seat {seat} of vehicle {vehicle}, ridden by unit {rider}", host)
+    assert leap and f"unit {leap[1]} beats on the hatch of vehicle {vehicle}" in guest
+    revert = re.search(r"co-op: reverted (\d+) ticks, clock kept at (\d+)", host)
+    assert revert and int(revert[2]) - int(revert[1]) < 1200 < int(revert[2]) < 1350
+    recovered = {}
+    for role, log in (("host", host), ("client", guest)):
+        states = {}
+        for line in log.splitlines():
+            if "network test: actor " not in line:
+                continue
+            t, side, actor, _, x, y, z, body, shield, dead, parent, place, tracked = line.split("network test: actor ", 1)[1].split()
+            if side == role and actor == rider:
+                states[int(t)] = (parent, place, dead, float(body), float(x), float(y), float(z))
+        assert any(s[:3] == (vehicle, seat, "0") and s[3] < 0.95
+                   for t,s in states.items() if 1260 <= t < int(revert[2])), (role, states.get(1290))
+        restored = {t:s for t,s in states.items() if 1350 <= t < 1560}
+        assert len(restored) >= 5 and all(s[:3] == ("ffffffff", "-1", "0") and s[3] >= 0.99
+                                          for s in restored.values()), (role, restored)
+        recovered[role] = restored
+    common = recovered["host"].keys() & recovered["client"].keys()
+    assert len(common) >= 4
+    drift = max(abs(a-b) for t in common for a,b in zip(recovered["host"][t][4:], recovered["client"][t][4:]))
+    assert drift < 0.1, drift
+    return dict(driver=rider, vehicle=vehicle, samples=sorted(common), max_axis_drift=drift)
+
+
+def run_hostile_driver(work, exe, data, net, *, tank=0, revert=False):
     from types import SimpleNamespace
     from forerunner_playtest import complete_native_frame
 
     host, guest = (net.prepare_copy(work, name, exe, data) for name in ("host", "guest"))
     frames = work / "frames"
     frames.mkdir()
-    args = SimpleNamespace(start=8, skip=0, seconds=49 if tank else 50, timeout=32, events=False,
+    args = SimpleNamespace(start=8, skip=0, seconds=58 if tank == 2 else 49 if tank else 50, timeout=32, events=False,
                            variant="coop", window=True, display=None, address_base="127.0.0.215")
     shared = ["HALO_VEHICLE_HIJACK=1", f"HALO_NETWORK_TEST_VEHICLE={-40 if tank else -43}",
               f"HALO_NETWORK_TEST_BOARDING_TANK={int(tank)}", "HALO_NETWORK_TEST_ACTORS=1",
               "HALO_NO_AUDIO=1", "HALO_VR=0", "HALO_NET_COOP_PUBLIC=0", "HALO_NETWORK_TEST_PUBLIC=0"]
     # Stop unrelated gunfire after the insertion so driver vitality
     # measures the hatch hit, then resume AI after the jump.
-    if tank:
-        shared += ["HALO_NETWORK_TEST_CUES=37 (ai false)|46 (ai true)"]
+    if revert:
+        shared += ["HALO_NETWORK_TEST_CUES=37 (ai false)|39 (game_save_totally_unsafe)|43 (game_revert)|52 (ai true)"]
+    elif tank:
+        shared += [f"HALO_NETWORK_TEST_CUES=37 (ai false)|{56 if tank == 2 else 46} (ai true)"]
     logs = work / "logs"
     server, client, exits = net.play(
         logs, host, guest, r"levels\b40\b40" if tank else r"levels\b30\b30", args,
@@ -258,7 +305,7 @@ def run_hostile_driver(work, exe, data, net, *, tank=False):
                   "HALO_SCREENSHOT_EVERY=90", "HALO_SCREENSHOT_LIMIT=35"], (7, 7))
     assert not any(code is not None for code in exits), exits
     ticks = [net.latest_tick(path) or 0 for path in (server, client)]
-    assert min(ticks) >= (1470 if tank else 1500), ticks
+    assert min(ticks) >= (1740 if tank == 2 else 1470 if tank else 1500), ticks
 
     def trace(path, peer):
         return "\n".join(p.read_text(errors="replace") for p in
@@ -267,7 +314,7 @@ def run_hostile_driver(work, exe, data, net, *, tank=False):
     if tank:
         h, g = trace(server, host), trace(client, guest)
         try:
-            print(check_tank_hit(h, g))
+            print(check_boarding_revert(h, g) if revert else check_tank_hit(h, g, lethal=tank == 2))
         except AssertionError:
             for log in (h, g):
                 print([l[:165] for l in log.splitlines() if "hijack:" in l or "cue at tick" in l or "FHJ1 staged" in l][-10:])
@@ -427,7 +474,7 @@ def test_windows_campaign_sessions():
     qa = ROOT / "playtest-data"
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
     boarding = os.environ.get("FORERUNNER_TEST_HIJACK")
-    hijack = boarding in ("1", "late", "historical", "interrupt", "tank")
+    hijack = boarding in ("1", "late", "historical", "interrupt", "tank", "takeover", "restore")
     with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
             ROOT, (8 if boarding in ("late", "historical") else 6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
@@ -439,7 +486,7 @@ def test_windows_campaign_sessions():
                 work = Path(temp)
                 maps = work / "fixture" / "maps"
                 maps.mkdir(parents=True)
-                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b40" if phase == "tank" else "b30")):
+                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b40" if phase in ("tank", "takeover", "restore") else "b30")):
                     shutil.copyfile(ROOT / "Latest/maps" / (name + ".map"), maps / (name + ".map"))
                 started = time.monotonic()
                 if phase == "rotation":
@@ -448,8 +495,10 @@ def test_windows_campaign_sessions():
                     if phase in ("late", "historical", "interrupt"):
                         result = run_boarding_session(work, exe, maps.parent, net,
                                                       historical=phase == "historical", interrupt=phase == "interrupt")
-                    elif phase in ("hijack", "tank"):
-                        result = run_hostile_driver(work, exe, maps.parent, net, tank=phase == "tank")
+                    elif phase in ("hijack", "tank", "takeover", "restore"):
+                        result = run_hostile_driver(work, exe, maps.parent, net,
+                                                    tank=0 if phase == "hijack" else 1 if phase == "tank" else 2,
+                                                    revert=phase == "restore")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))

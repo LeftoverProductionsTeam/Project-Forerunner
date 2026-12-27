@@ -36,6 +36,7 @@ typedef float real;
 #define FALSE 0
 #define NONE -1
 #define csmemcpy memcpy
+#define csmemcmp memcmp
 #define csmemset memset
 #define HALO_PORT_MAXIMUM_NETWORK_MACHINES 4
 #define MAXIMUM_SENDERS 5
@@ -103,6 +104,9 @@ static void error(int level,char const *fmt,...){(void)level;(void)fmt;}
                    source.index("static short distributed_shield_look_sent")]
     code += "typedef struct {real x, y, z;} real_point3d;\n"
     code += structure(header, "distributed_vector")
+    code += structure(source, "distributed_hijack")
+    code += function(source, "distributed_hijack_valid")
+    code += "\n#define network_coop_active() 1\n#define vehicle_hijack_enabled() 1\n"
     for name in ("distributed_forge_pose", "distributed_forge_edit", "distributed_structure_bsp_message"):
         code += structure(source, name)
     code += r'''
@@ -136,7 +140,7 @@ static int network_rules_client_takes_unsynchronized(int type,int stream,int bat
 static int unknown_kinds;
 static void distributed_unknown_kind(long m,byte t){(void)m;(void)t;unknown_kinds++;}
 '''
-    code += dispatch
+    code += dispatch + "\n#undef network_coop_active\n#undef vehicle_hijack_enabled\n"
     code += r'''
 static void network_distributed_handle_message(long machine_index,word const *message,word size)
 {distributed_handle_message(machine_index,message,size);}
@@ -272,6 +276,47 @@ def test_epoch_dispatch(tmp_path, case):
 ''',
     }
     run_c(tmp_path, generated() + "\nint main(void){setup();\n" + cases[case] + "\nreturn 0;}\n")
+
+
+def test_boarding_checkpoint_boundaries(tmp_path):
+    source = (ROOT / "port/linux/game/network_distributed.c").read_text()
+    rules = (ROOT / "port/linux/game/network_rules.c").read_text()
+    code = generated().replace("static void distributed_restore_checkpoint(void){resets++;}",
+                               "static void distributed_restore_checkpoint(void);")
+    code += r"""
+#define _error_log 1
+static uint32_t distributed_epoch;
+static void vehicle_hijack_reset(void){resets++;}
+static void network_objects_reverted(void){}
+static void network_actors_new_game(void){}
+static void network_coop_reset_recovery(void){}
+static void network_coop_checkpoint_reset(void){}
+static void network_objects_checkpoint_reset(boolean keep){assert(!keep);}
+static void distributed_checkpoint_reset(boolean keep){assert(!keep);}
+"""
+    for name in ("network_rules_epoch_newer", "network_rules_boundary_taken"):
+        code += function(rules, name)
+    code += function(source, "distributed_restore_checkpoint")
+    code += function(source, "distributed_handle_boundary")
+    run_c(tmp_path, code + r"""
+int main(void) {
+    word boundary[NETWORK_RULES_HEADER_SIZE]={0};
+    setup();
+    send(NONE,_distributed_message_checkpoint,3,100,0,12);
+    assert(resets==1);
+    send(NONE,_distributed_message_checkpoint,3,101,0,12);
+    send(NONE,_distributed_message_checkpoint,2,102,0,12);
+    assert(resets==1);
+    distributed_handle_boundary(NONE,boundary,NETWORK_RULES_HEADER_SIZE,3);
+    assert(resets==2);
+    distributed_handle_boundary(NONE,boundary,NETWORK_RULES_HEADER_SIZE,3);
+    distributed_handle_boundary(1,boundary,NETWORK_RULES_HEADER_SIZE,4);
+    unreliable=1;
+    distributed_handle_boundary(NONE,boundary,NETWORK_RULES_HEADER_SIZE,4);
+    assert(resets==2 && distributed_epoch==3);
+    return 0;
+}
+""")
 
 
 def test_optional_kill_feed_policy(tmp_path):
