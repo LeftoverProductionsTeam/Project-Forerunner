@@ -1,5 +1,57 @@
 # Forerunner test evidence
 
+### CE host Continue and scripted campaign rotation, Windows source checkpoint
+
+Engine changes through `4f8cf0a8fa`, Windows verification through `9df9771a78`.
+The [matrix](UPSTREAM_FEATURE_MATRIX.md) separates the GoatH1 host resume
+work from Forerunner's dedicated rotation and shutdown changes.
+
+* 114 distinct focused checks passed. The first group passed 77. The test
+  harness lacked the new lobby reset hook. After adding it, all 29 affected
+  shutdown cases passed, including failed-notice retry. Seven further checks
+  covered corrupt and incompatible records, both campaign pickers, new games,
+  host profile changes and mode exclusions.
+* The final check compiled the actual Windows writer, thread pool, file backend
+  and bundled CRC against a controlled state image. It read the frozen copy
+  after the live bytes changed, verified both CRCs, preserved the previous
+  SHA-256 with a competing profile lock and saved synchronously with all
+  worker slots occupied. 3.55 s including compilation and launch, 80.4 MiB
+  peak job commit, 21,100,681 bytes peak scratch in 34 samples. Cleanup passed.
+* Win64 compiler checks for the 11 changed C files took 10.80 s, peak job
+  commit 45.4 MiB. The final mode exclusion check took 0.66 s. No Windows
+  game link or installer ran. The pending Ninja regeneration needed 6,144 MiB
+  each of physical and commit headroom. Best simultaneous headroom in 480 s
+  was 5,236 MiB. The final preflight measured 5,017 MiB RAM and 5,811 MiB
+  commit available. The guard stayed in place.
+
+| Logical storage | Before and after, bytes |
+| --- | ---: |
+| Latest | 3,388,885,778 |
+| Previous | 2,507,067,452 |
+| playtest-data | 1,644,367,318 |
+| build total, 32 GiB cap | 7,076,301,383 |
+| build/windows64 | 469,524,985 |
+| Retained Win64 objects, 1,327 files | 110,319,104 |
+| Retained Win32 objects, 287 files | 18,260,567 |
+| Ninja log and dependencies | 2,609,144 |
+
+The build subdirectories and object totals overlap. No retained growth in
+these directories. Both installed Windows names still have SHA-256
+`2455056b26ccccf1bcc74542370986016ee5618d48e96e900de7d1b287450198`.
+Settings and companion hashes and the file inventories with sizes and
+timestamps for Previous, maps and saves matched.
+
+**Pending qualification.** After the guarded incremental build, use
+`FORERUNNER_TEST_EXECUTABLE` set to the candidate and
+`FORERUNNER_TEST_COOP=1` with
+`tools/test_coop_checkpoint.py::test_windows_campaign_sessions`. This test
+holds one shared lease for a scripted b30 → a30 rotation with two guests and
+a fresh host/guest pair resuming b30. Compare the restored tick, paired
+players and solo hash. The guest frame is a capture for review. Check
+`tools/test_spark_discovery.py::test_authoring_catalog_matches_native_contract`
+on the same binary. The earlier administrative rotation below does not
+establish a scripted win or a cross-process resume.
+
 ### Campaign rotation, guest notices and Ark solo restart on Windows x64
 
 **Ark Preview and offline ODST.** The first rendered check found that the

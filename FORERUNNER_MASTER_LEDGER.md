@@ -1,5 +1,20 @@
 # Forerunner engineering checkpoint
 
+### CE co-op campaign recovery in source
+
+Host Continue and the scripted dedicated transition are in `4f8cf0a8fa`.
+A stock CE listen host can choose the saved mission and cycle Game Setup
+→ Difficulty past Legendary to Continue Checkpoint. In the Gearbox menu use
+Host Co-op → Singleplayer → Continue. The host profile slot is separate from
+solo saves. Dedicated games follow the scheduled mission after a scripted win.
+See the [Spark contract](SPARK_INTEGRATION_CONTRACT.md) and
+[upstream credits](CONTRIBUTORS.md).
+
+114 focused checks passed, including the Windows writer. [Measurements and
+pending gameplay](TEST_EVIDENCE.md) cover the new two-session and dedicated
+checks in `9df9771a78`. Keep installed `cde21677d3` until the guarded build,
+campaign sessions and binary discovery pass.
+
 ### Installed Windows x64 cde21677d3
 
 * CE dedicated panel → Rotation → Co-op. Choose a campaign, Difficulty
