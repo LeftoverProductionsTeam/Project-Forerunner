@@ -1,5 +1,20 @@
 # Spark–Forerunner integration contract status
 
+### Ark local difficulty, pending companion patch 8
+
+Require `local_difficulty` on the selected component plus matching
+companion and notices hashes. Base revision 0077d8bb27 alone is
+insufficient. The level 7 release lacks this control. For direct MCC
+Halo 3 Preview story missions and offline MCC ODST, save the profile
+string `launcher.ark_local_difficulty` as easy, normal (default), heroic
+or legendary. Read it back before the next local launch. The launcher
+passes HALO_H3_LOCAL_DIFFICULTY as 0, 1, 2 or 3. Reject other values.
+No sidecar, map rebuild, network or LiveLink write. Excludes cinematics,
+custom games, joins and Nightly. Restart Solo uses saved difficulty.
+ODST left/right changes the campaign or solo Firefight menu separately
+for this session. Check that menu's label for the actual local selection.
+This sets game difficulty, not a Firefight scoring multiplier.
+
 ### Ark frame lighting
 
 Check the selected binary's `--spark-authoring` component for

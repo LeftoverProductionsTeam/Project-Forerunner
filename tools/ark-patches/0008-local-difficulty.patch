@@ -1,0 +1,152 @@
+Subject: Select local Halo 3 campaign and ODST campaign or Firefight difficulty
+Upstream: https://github.com/ChupathingyCE/chupathingyce
+Base-commit: 0077d8bb275c70a923f28a67047b15edc0068d35
+Upstream-License: GPL-3.0-or-later
+
+Forerunner local difficulty control, applied after patch 0007.
+Milenko, https://github.com/ChupathingyCE/chupathingyce/pull/3780
+23a402337e5bb531fb3df6b3c06b51d84b1208dc (ODST local start)
+BirchWoodGod, https://github.com/ChupathingyCE/chupathingyce/pull/3995
+07b66d54af81316f5098be414b344efd9e9477a7 (ODST campaign lobby)
+
+diff --git a/port/linux/game/halo2/h3_menu_basic.c b/port/linux/game/halo2/h3_menu_basic.c
+--- a/port/linux/game/halo2/h3_menu_basic.c
++++ b/port/linux/game/halo2/h3_menu_basic.c
+@@ -635,29 +635,62 @@
+ 			return TRUE;
+ 	return FALSE;
+ }
+ 
+-/* Forerunner direct MCC launches bypass the campaign lobby. Only a
+- * requested local party on a playable campaign map takes this route. */
++/* Forerunner local launches. ODST keeps campaign and arena choices
++ * separate until the process exits. Restart Solo uses the profile instead. */
++static short odst_difficulty(boolean firefight, short step)
++{
++	static short selected[2] = { NONE, NONE };
++	short *current = &selected[firefight ? 1 : 0];
++
++	if (*current == NONE)
++	{
++		char const *value = getenv("HALO_H3_LOCAL_DIFFICULTY");
++
++		*current = value && value[0] >= '0' && value[0] <= '3' && !value[1] ?
++			(short)(value[0] - '0') : _game_difficulty_level_normal;
++	}
++	*current = (short)((*current + 4 + step) % 4);
++	return *current;
++}
++
++/* Called only for an explicit local start. Do not set a campaign
++ * difficulty for a cinematic, a custom match or a network session. */
+ void h3_menu_direct_campaign_players(char const *mission)
+ {
+ 	char const *players = getenv("HALO_H3_COOP_PLAYERS");
+ 	char const *survival = getenv("HALO_H3_SURVIVAL");
+-
+-	if (!players || players[0] < '2' || players[0] > '4' || players[1] ||
+-		(survival && atoi(survival)) || !mission || !mission[0])
+-		return;
++	boolean firefight = survival && atoi(survival);
++
++	if (!mission || !mission[0])
++		return;
++	if (firefight)
++	{
++		short k;
++
++		if (!halo3odst_mode_active())
++			return;
++		for (k = 0; k < BASIC_ODST_ARENAS; k++)
++			if (!strcmp(mission, basic_odst_arenas[k].file))
++			{
++				main_set_difficulty(odst_difficulty(TRUE, 0));
++				return;
++			}
++		return;
++	}
+ 	if (halo3odst_mode_active())
+ 	{
+ 		if (!h3_menu_odst_campaign_file(mission))
+ 			return;
+ 	}
+ 	else if (!h3_coop_campaign_level(mission) || !strcmp(mission, "005_intro") || !strcmp(mission, "130_epilogue"))
+ 		return;
+-	h3_coop_lobby_start();
+-}
+-
+-/* (ODST) a level started from the menu: the campaign's from its start, or a Firefight arena (h3_survival.c), on Normal */
++	if (players && players[0] >= '2' && players[0] <= '4' && !players[1])
++		h3_coop_lobby_start();
++	main_set_difficulty(odst_difficulty(FALSE, 0));
++}
++
+ static void odst_start(char const *file, boolean firefight, short insertion, char const *title)
+ {
+ 	char level[128];
+ 
+@@ -669,9 +702,9 @@
+ 		h3_coop_solo_start();
+ 	else
+ 		h3_coop_lobby_start();
+ 	platform_log("h3 menu: basic: ODST %s: %s (%s)", firefight ? "FIREFIGHT" : "CAMPAIGN", level, title);
+-	main_set_difficulty(_game_difficulty_level_normal);
++	main_set_difficulty(odst_difficulty(firefight, 0));
+ 	main_set_map_name(level);
+ }
+ 
+ static short map_of_file(char const *name)
+@@ -1952,8 +1985,17 @@
+ 		rasterizer_draw_unicode_string(&r, NULL, NULL, 0, wide);
+ 	}
+ }
+ 
++static void odst_difficulty_draw(boolean firefight, float y)
++{
++	static char const *const levels[] = { "Easy", "Normal", "Heroic", "Legendary" };
++	char line[64];
++
++	snprintf(line, sizeof(line), "Difficulty: < %s >   Left / Right", levels[odst_difficulty(firefight, 0)]);
++	text_draw(FALSE, 10.0f, 340.0f, y + 4.0f, UI_ALIGN_LEFT, BASIC_WHITE, line);
++}
++
+ /* a text's width as text_draw draws it (this engine's font: about 0.6 of its size a character) */
+ static float text_width(float size, char const *text)
+ {
+ #if defined(HALO_GAME_BROWSER)
+@@ -2547,9 +2589,11 @@
+ 				basic.focus[basic.screen] = (short)((basic.focus[basic.screen] + 1) % rows);
+ 			break;
+ 		case _basic_left:
+ 		case _basic_right:
+-			if (basic.screen == _basic_screen_lobby && h3_net_is_host())
++			if (basic.screen == _basic_screen_campaign || basic.screen == _basic_screen_firefight)
++				odst_difficulty(basic.screen == _basic_screen_firefight, (short)(input == _basic_left ? -1 : 1));
++			else if (basic.screen == _basic_screen_lobby && h3_net_is_host())
+ 				option_change(basic.focus[basic.screen], (short)(input == _basic_left ? -1 : 1));
+ 			else if (basic.screen == _basic_screen_profile && basic.focus[basic.screen] == _basic_profile_which)
+ 				profile_step((short)(input == _basic_left ? -1 : 1));
+ 			else if (basic.screen == _basic_screen_profile && basic.focus[basic.screen] >= _basic_profile_model)
+@@ -2774,9 +2818,9 @@
+ 	case _basic_screen_campaign:
+ 		if (!basic.odst_level_count)
+ 			text_draw(FALSE, 11.0f, x + 8.0f, y + 4.0f, UI_ALIGN_LEFT, BASIC_DIM, "No campaign levels in your ODST files.");
+ 		list_draw(x, y, 260.0f, basic.odst_level_count, focus, odst_level_row);
+-		text_draw(FALSE, 10.0f, 340.0f, y + 4.0f, UI_ALIGN_LEFT, BASIC_DIM, "Each level starts from its beginning, on Normal.");
++		odst_difficulty_draw(FALSE, y);
+ 		/* (split screen co-op: who plays, h3_coop.c) */
+ 		{
+ 			char line[96];
+ 			short players = h3_coop_lobby_count();
+@@ -2789,9 +2833,10 @@
+ 	case _basic_screen_firefight:
+ 		if (!basic.odst_arena_count)
+ 			text_draw(FALSE, 11.0f, x + 8.0f, y + 4.0f, UI_ALIGN_LEFT, BASIC_DIM, "No Firefight maps in your ODST files.");
+ 		list_draw(x, y, 260.0f, basic.odst_arena_count, focus, odst_arena_row);
+-		text_draw(FALSE, 10.0f, 340.0f, y + 4.0f, UI_ALIGN_LEFT, BASIC_DIM, "Solo, on Normal. Dropships don't fly yet.");
++		odst_difficulty_draw(TRUE, y);
++		text_draw(FALSE, 10.0f, 340.0f, y + 22.0f, UI_ALIGN_LEFT, BASIC_DIM, "Solo. Dropships don't fly yet.");
+ 		break;
+ 	case _basic_screen_matchmaking:
+ 	{
+ 		struct h3_match_view view;

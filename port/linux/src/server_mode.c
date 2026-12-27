@@ -398,6 +398,20 @@ static void print_spark_capabilities(void)
 			server_json_string(&json, "reload", "Next direct mission launch. No map rebuild.");
 			server_json_string(&json, "readback", "Check h3 coop local count in the child debug.txt and the individual HUDs in gameplay.");
 			server_json_object_end(&json);
+			if (ARK_ODST_PATCH_LEVEL >= 8)
+			{
+				server_json_object_begin(&json, "local_difficulty");
+				server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
+				server_json_string(&json, "setting", "launcher.ark_local_difficulty");
+				server_json_string(&json, "default", "normal");
+				server_json_string(&json, "values", "easy|normal|heroic|legendary");
+				server_json_string(&json, "environment", "HALO_H3_LOCAL_DIFFICULTY");
+				server_json_string(&json, "scope", odst ? "Offline campaign and solo Firefight. Left or right changes each menu separately." : "Direct playable MCC campaign missions only.");
+				server_json_string(&json, "reload", "Next local launch. No map edit. Restart Solo keeps its saved difficulty.");
+				server_json_boolean(&json, "live_edit", 0);
+				server_json_boolean(&json, "network", 0);
+				server_json_object_end(&json);
+			}
 			server_json_object_begin(&json, "solo_restart");
 			server_json_string(&json, "component", odst ? "offline_component" : "preview_component");
 			server_json_string(&json, "revision", ARK_ODST_REVISION);
@@ -1060,6 +1074,10 @@ static void print_spark_authoring(void)
 	{
 		if (!info.written)
 			continue;
+#if !defined(ARK_ODST_PATCH_LEVEL) || ARK_ODST_PATCH_LEVEL < 8
+		if (!strcmp(info.name, "launcher.ark_local_difficulty"))
+			continue;
+#endif
 		server_json_object_begin(&json, NULL);
 		server_json_string(&json, "name", info.name);
 		server_json_string(&json, "type", info.type);

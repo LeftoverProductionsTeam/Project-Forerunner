@@ -1,5 +1,15 @@
 # Forerunner upstream feature matrix
 
+### Local mission difficulty, companion source only
+
+Pinned ChupathingyCE 0077d8bb27 uses Normal in odst_start. Forerunner
+patch 0008 uses the native difficulty setter before requesting a map.
+Credits for the upstream start and local roster are in CONTRIBUTORS.md.
+All eight patches applied in order to eight pinned files (2,691,825 bytes
+after patching, 0.72 s). Four focused checks passed in 0.84 s, peak job
+commit 40.8 MiB. No companion link, renderer or gameplay result. The
+current level 7 executable does not advertise this feature.
+
 ### Halo 3 and ODST frame controls
 
 ChupathingyCE #3017, BirchWoodGod, GPL-3.0-or-later. Both pinned builds

@@ -240,6 +240,90 @@ int main(void) {
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_local_difficulty_launch_and_menu(compiler, tmp_path):
+    patch = "0008-local-difficulty.patch"
+    text, select = patched_function(patch, "static short odst_difficulty(")
+    _, direct = patched_function(patch, "void h3_menu_direct_campaign_players(")
+    _, draw = patched_function(patch, "static void odst_difficulty_draw(")
+    assert "main_set_difficulty(odst_difficulty(firefight, 0));" in text
+    assert "odst_difficulty(basic.screen == _basic_screen_firefight" in text
+    assert "odst_difficulty_draw(TRUE, y)" in text and "odst_difficulty_draw(FALSE, y)" in text
+    source, exe = tmp_path / "difficulty.c", tmp_path / "difficulty.exe"
+    source.write_text(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ark_component.h"
+typedef int boolean;
+enum { NONE=-1, FALSE=0, TRUE=1, _game_difficulty_level_normal=1 };
+static const char *difficulty, *players, *survival;
+static int odst, lobby, level;
+static const char *get_setting(const char *key) {
+    if (!strcmp(key,"HALO_H3_LOCAL_DIFFICULTY")) return difficulty;
+    if (!strcmp(key,"HALO_H3_COOP_PLAYERS")) return players;
+    assert(!strcmp(key,"HALO_H3_SURVIVAL")); return survival;
+}
+#define getenv get_setting
+#define halo3odst_mode_active() odst
+#define BASIC_ODST_ARENAS ARK_ODST_ARENA_COUNT
+#define basic_odst_arenas ark_odst_arenas
+#define file id
+static void main_set_difficulty(short d) { level=d; }
+static void h3_coop_lobby_start(void) { ++lobby; }
+static int h3_coop_campaign_level(const char *s) {
+    for (int i=0;i<ARK_H3_MISSION_COUNT;i++) if (!strcmp(ark_h3_missions[i].id,s)) return 1;
+    return 0;
+}
+static int h3_menu_odst_campaign_file(const char *s) {
+    for (int i=0;i<ARK_ODST_MISSION_COUNT;i++) if (!strcmp(ark_odst_missions[i].id,s)) return 1;
+    return 0;
+}
+static char display[64];
+#define text_draw(a,b,c,d,e,f,g) strcpy(display,g)
+""" + select + draw + direct + r"""
+#undef file
+static void check(const char *mission, int expected, int count) {
+    level=-1; lobby=0;
+    h3_menu_direct_campaign_players(mission);
+    assert(level==expected && lobby==count);
+}
+int main(int argc,char **argv) {
+    difficulty=argc==3 ? argv[2] : NULL;
+    int d=atoi(argv[1]);
+    const char *names[]={"Easy","Normal","Heroic","Legendary"};
+    for (int split=0;split<=1;split++) {
+        players=split ? "4" : NULL;
+        odst=0; survival=NULL;
+        check(NULL,-1,0); check("guardian",-1,0);
+        for (int i=0;i<ARK_H3_MISSION_COUNT;i++) {
+            int playable=ark_mission_local_limit(&ark_h3_missions[i])>1;
+            check(ark_h3_missions[i].id,playable ? d : -1,playable && split);
+        }
+        odst=1;
+        for (int i=0;i<ARK_ODST_MISSION_COUNT;i++) check(ark_odst_missions[i].id,d,split);
+        survival="1";
+        check("guardian",-1,0);
+        for (int i=0;i<ARK_ODST_ARENA_COUNT;i++) check(ark_odst_arenas[i].id,d,0);
+    }
+    for (int i=0;i<4;i++) {
+        odst_difficulty_draw(FALSE,0);
+        assert(strstr(display,names[(d+i)%4]));
+        assert(odst_difficulty(FALSE,1)==(d+i+1)%4);
+        assert(odst_difficulty(TRUE,0)==d);
+    }
+    assert(odst_difficulty(TRUE,-1)==(d+3)%4);
+    assert(odst_difficulty(FALSE,0)==d);
+    return 0;
+}
+""")
+    subprocess.run([compiler, "-std=c99", "-I", str(PATCHES.parents[1] / "port/linux/src"),
+                    str(source), "-o", str(exe)], check=True, timeout=30)
+    for value in (None, "", "-1", "4", "02", "3x", "0", "1", "2", "3"):
+        expected = value if value in ("0", "1", "2", "3") else "1"
+        subprocess.run([exe, expected] + ([] if value is None else [value]), check=True, timeout=5)
+
+
 def test_ark_direct_campaign_uses_lobby_for_playable_local_missions(compiler, tmp_path):
     patch = "0005-local-mission-players.patch"
     text, function = patched_function(patch, "void h3_menu_direct_campaign_players(")

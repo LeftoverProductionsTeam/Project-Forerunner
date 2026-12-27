@@ -1743,6 +1743,14 @@ static void build_rows(void)
 							row->cycles = 1;
 							snprintf(row->help, sizeof(row->help), "Direct MCC missions only. 1 for solo, 2-4 for local split screen in Halo 3 Preview or offline ODST.");
 						}
+						if (launcher.ark_odst_available && ARK_ODST_PATCH_LEVEL >= 8)
+						{
+							row = row_add(_action_setting_key, "H3 + ODST DIFFICULTY");
+							snprintf(row->key, sizeof(row->key), "launcher.ark_local_difficulty");
+							settings_key_value(row->key, row->value, sizeof(row->value));
+							row->cycles = 1;
+							snprintf(row->help, sizeof(row->help), "Direct Halo 3 Preview missions and offline ODST starts. Restart Solo uses the saved difficulty.");
+						}
 						row = row_add(_action_ark_arena, "ODST FIREFIGHT");
 						row->argument = game;
 						row->cycles = 1;
@@ -3377,7 +3385,7 @@ static int ark_join_environment(SDL_Environment *env, const char *address)
 		"HALO_CONNECT", "HALO_TITLE_JOIN", "HALO_TITLE_RETURN", "HALO_TITLE_RETURNED",
 		"HALO_DEDICATED", "HALO_H3_START_MISSION", "HALO_H3_SURVIVAL",
 		"HALO_H3_INSERTION", "HALO_H3_SURVIVAL_LIVES", "HALO_H3_BSP", "HALO_H3_ALL_STARTS", "HALO_ODST_START",
-		"HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO",
+		"HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO", "HALO_H3_LOCAL_DIFFICULTY",
 		"HALO_H3_ODST", "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS"
 	};
 	for (int i = 0; i < (int)SDL_arraysize(stale); ++i)
@@ -3435,6 +3443,17 @@ static int ark_reticle_environment(SDL_Environment *env, const char *title, int 
 	}
 	return strcmp(title, "halo3") || !config_boolean("launcher.halo3_center_reticle") ||
 		SDL_SetEnvironmentVariable(env, "HALO_H3_RETICLE", "0", true);
+}
+
+static int ark_local_difficulty_environment(SDL_Environment *env, int patch_level, int odst, int direct_campaign)
+{
+	if (patch_level < 8 || (!odst && !direct_campaign))
+		return 1;
+	const char *value = config_string("launcher.ark_local_difficulty");
+	const char *level = value && !strcmp(value, "easy") ? "0" :
+		value && !strcmp(value, "heroic") ? "2" :
+		value && !strcmp(value, "legendary") ? "3" : "1";
+	return SDL_SetEnvironmentVariable(env, "HALO_H3_LOCAL_DIFFICULTY", level, true);
 }
 
 /* Only direct offline sessions override Ark's own arena picker. These
@@ -3660,6 +3679,8 @@ static void play_ark(int index, int action)
 			(!strcmp(paths[i].variable, "HALO_CONFIG_FILE") && !SDL_SetEnvironmentVariable(env, "HALO_CONFIG_PATH", path, true)))
 			goto done;
 	}
+	if (!ark_local_difficulty_environment(env, corrected ? ARK_ODST_PATCH_LEVEL : 0, odst, mission != NULL))
+		goto done;
 	if (odst && !ark_offline_environment(env))
 		goto done;
 	if (mission)

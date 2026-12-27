@@ -9,6 +9,9 @@
  * Keep the official Ark package for setup and default launches.
  * Build from this base plus tools/ark-patches in order. */
 #define ARK_ODST_REVISION "0077d8bb275c70a923f28a67047b15edc0068d35"
+/* Last numbered patch included in the verified executable pinned below.
+ * Advance only with a qualified companion and matching notices. */
+#define ARK_ODST_PATCH_LEVEL 7
 #define ARK_ODST_EXE "forerunner-odst.exe"
 #define ARK_ODST_NOTICES_SHA256 "710bdd0d8fbebfeb07c9237f91654b8e92bdab23e01db1f73aa876836ba3c63f"
 #define ARK_ODST_SHA256 "293db06ed899a851cd02f115f8c1939c3eebf8368ef6b8e72eba3996f91bea78"

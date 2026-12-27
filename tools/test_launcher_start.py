@@ -437,8 +437,9 @@ def test_ark_odst_filters_starts_and_keeps_campaign_clean(tmp_path):
 #include <string.h>
 #include "ark_component.h"
 #define SDL_arraysize(a) (sizeof(a)/sizeof((a)[0]))
-static const char *lives, *bloom, *exposure;
+static const char *lives, *bloom, *exposure, *difficulty;
 static const char *config_string(const char *key) {
+    if (!strcmp(key, "launcher.ark_local_difficulty")) return difficulty;
     if (!strcmp(key, "launcher.halo3_bloom")) return bloom;
     if (!strcmp(key, "launcher.halo3_exposure")) return exposure;
     assert(!strcmp(key, "launcher.odst_firefight_lives"));
@@ -454,7 +455,7 @@ static const char *keys[] = {
     "HALO_H3_START_MISSION", "HALO_H3_INSERTION", "HALO_H3_SURVIVAL", "HALO_H3_SURVIVAL_LIVES",
     "HALO_ODST_START", "HALO_H3_ALL_STARTS", "HALO_H3_BSP", "HALO_DEDICATED", "HALO_H3_ODST",
     "HALO_H3_RETICLE", "HALO_H3_HUD_WARP", "HALO_CONNECT", "HALO_H3_COOP_PLAYERS", "HALO_H2_COOP_PLAYERS",
-    "HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO"
+    "HALO_H3_FRAME_BLOOM", "HALO_H3_BLOOM_SCALE", "HALO_H3_FRAME_AUTO", "HALO_H3_LOCAL_DIFFICULTY"
 };
 typedef struct { char values[SDL_arraysize(keys)][32]; const char *fail; } SDL_Environment;
 static char *slot(SDL_Environment *env, const char *key) {
@@ -475,6 +476,7 @@ static int SDL_UnsetEnvironmentVariable(SDL_Environment *env, const char *key) {
     return SDL_SetEnvironmentVariable(env, key, "", true);
 }
 """ + body("static int ark_join_environment(SDL_Environment *env, const char *address)") +
+        body("static int ark_local_difficulty_environment(") +
         body("static int ark_frame_environment(SDL_Environment *env, const char *title, int pick)") +
         body("static int ark_reticle_environment(SDL_Environment *env, const char *title, int pick)") +
         body("static const struct ark_mission *ark_campaign_mission(const char *mode, int selection)") +
@@ -486,6 +488,23 @@ int main(void) {
     assert(ark_join_environment(&env, NULL));
     assert(ark_odst_environment(&env, -1));
     for (int i = 0; i < (int)SDL_arraysize(keys); i++) assert(!strcmp(env.values[i], i == 3 ? "7" : ""));
+    const char *names[] = {"easy","normal","heroic","legendary",NULL,"invalid"};
+    for (int level=0;level<6;++level) {
+        difficulty=names[level];
+        for (int patch=7;patch<=8;++patch)
+        for (int offline=0;offline<=1;++offline)
+        for (int campaign=0;campaign<=1;++campaign) {
+            assert(ark_join_environment(&env,NULL));
+            assert(ark_local_difficulty_environment(&env,patch,offline,campaign));
+            const char *v=slot(&env,"HALO_H3_LOCAL_DIFFICULTY");
+            if (patch<8 || (!offline && !campaign)) assert(!*v);
+            else assert(!v[1] && *v=='0'+(level<4 ? level : 1));
+        }
+    }
+    env.fail="HALO_H3_LOCAL_DIFFICULTY";
+    assert(!ark_local_difficulty_environment(&env,8,1,0));
+    env.fail=NULL;
+    assert(ark_join_environment(&env,NULL));
     env.fail = "HALO_H3_COOP_PLAYERS";
     strcpy(slot(&env, env.fail), "4");
     assert(!ark_join_environment(&env, NULL));

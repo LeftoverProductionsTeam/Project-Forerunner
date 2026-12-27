@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Include Ark patch 0008 in the next grouped Win64 companion qualification.
+Keep patch level 7 and both existing pins until the new executable and
+notices are verified together. With the new pins and level 8, check
+Heroic direct MCC solo and split starts, ODST menu difficulty cycling,
+Firefight insertion and spare lives, Restart Solo, and Spark discovery.
+Compare with Nightly and confirm the independent profiles remain intact.
+
 With the next guarded Ark launch, check Select Game → H3 + ODST Bloom
 and Exposure. Save Half and Level, restart, read the profile and Spark
 frame_lighting, compare bright and shaded views, then restore Original

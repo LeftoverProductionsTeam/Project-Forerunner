@@ -309,6 +309,13 @@ def test_authoring_catalog_matches_native_contract(runtime):
                     assert "halo3_profile.txt" in restart["serialization"]
                     for row in component["mcc_campaign"]:
                         assert row["max_local_players"] == (1 if row["scenario"] in ("005_intro", "130_epilogue") else 4)
+                    difficulty = component.get("local_difficulty")
+                    if difficulty:
+                        assert difficulty["setting"] == "launcher.ark_local_difficulty"
+                        assert difficulty["default"] == "normal"
+                        assert difficulty["values"] == "easy|normal|heroic|legendary"
+                        assert not difficulty["live_edit"] and not difficulty["network"]
+                        assert difficulty["environment"] == "HALO_H3_LOCAL_DIFFICULTY"
                     frame = component["frame_lighting"]
                     assert frame["bloom_setting"] == "launcher.halo3_bloom" and frame["bloom_default"] == "original"
                     assert frame["bloom_values"] == "original|half|off"
