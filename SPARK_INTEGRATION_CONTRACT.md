@@ -1,5 +1,15 @@
 # Spark–Forerunner integration contract status
 
+### CE weapon inspect (source only)
+
+Gate on the runtime discovery entry `weapon_inspect`. A native Halo CE
+first-person animation graph can supply its existing posing slot. A
+weapon without that animation has no inspect pose. Rebuild and reopen
+the map for a changed animation. No LiveLink or sidecar field is needed.
+The local keyboard profile stores `controls.inspect` as a string (default
+`I`, read back under Controls Setup > Camera). Host rules, network actions
+and remote animation state are unchanged. Installed acceptance pending.
+
 ### CE co-op campaign regroup (source only)
 
 On builds listing `regroup` in the `network.coop_team_wipe` host settings

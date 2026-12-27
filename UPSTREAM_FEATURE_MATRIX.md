@@ -1,5 +1,15 @@
 # Forerunner upstream feature matrix
 
+### CE weapon inspect
+
+Adapted in source from Paul Hontz, OpenH1/goath1 859a7825c5
+(CONTRIBUTORS.md). Keyboard binding, menu capacity and fixture generation
+checked. Native animation, cancellation and saved profile behavior await
+verification. Separate upstream projectile rotation 5040694bf0 requires
+its fast simulation substeps. Overcharge smoothing fa2c1fc454 assumes its
+frame-phase sampler. Neither patch was applied to Forerunner's existing
+tick-to-tick matrix interpolation.
+
 ### CE campaign regroup
 
 Source integration of erin.cena's OpenH1/goath1 #1518 gameplay changes

@@ -1205,7 +1205,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	"controls.chat_log", "controls.chat", "controls.team_chat", "controls.vote_yes", "controls.vote_no", "controls.voice_channel",
 	"controls.toggle_hud", "controls.use_equipment",
 	"controls.third_person", "controls.free_camera", "controls.theater_controls",
-	"controls.teammate_names",
+	"controls.teammate_names", "controls.inspect",
 };
 
 static const struct
@@ -1484,6 +1484,34 @@ static BOOL keyboard_action_down(const struct platform_input_state *input, int a
 		if (binding_held(input, bindings[action][slot]))
 			return TRUE;
 	return FALSE;
+}
+
+/* Weapon inspect from Paul Hontz, OpenH1/goath1 859a7825c5.
+ * Retain the key level through UI capture to prevent a held key from
+ * triggering when play resumes. No extra bit in the 32-bit action mask. */
+static int inspect_pending, inspect_down;
+
+static void weapon_inspect_input_update(int down, int gameplay)
+{
+	pthread_mutex_lock(&mouse_lock);
+	if (!gameplay)
+		inspect_pending = 0;
+	else if (down && !inspect_down)
+		inspect_pending = 1;
+	inspect_down = down;
+	pthread_mutex_unlock(&mouse_lock);
+}
+
+int halo_weapon_inspect_consume(short local)
+{
+	int pressed;
+	if (local != 0)
+		return 0;
+	pthread_mutex_lock(&mouse_lock);
+	pressed = inspect_pending;
+	inspect_pending = 0;
+	pthread_mutex_unlock(&mouse_lock);
+	return pressed;
 }
 
 /* the actions whose bindings are held (the game's, and the screenshot key's
@@ -4230,6 +4258,8 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 #ifdef HALO_GUIDE
 			gameplay = gameplay && !guide_capture;
 #endif
+			weapon_inspect_input_update(keyboard_action_down(&input, HALO_KEYBOARD_INSPECT),
+				gameplay && !(held & (1UL << HALO_KEYBOARD_SCOREBOARD)));
 #ifndef HALO_CONSOLE_NO_PLAYER_NAMES
 			hud_teammate_names_input(keyboard_action_down(&input, HALO_KEYBOARD_TEAMMATE_NAMES), gameplay);
 #endif

@@ -383,6 +383,13 @@ Fishsticks has zoom on the left trigger and melee on the right stick's
 button, the grenade thrown with the right bumper, crouch on B and grenades
 switched with the pad's left direction (which then does not strafe or turn).
 
+Press **I** on foot to inspect a weapon with a first-person posing
+animation. Walk and look around during the pose. Press again to restart,
+or fire, reload, switch weapons or zoom to interrupt. Rebind Inspect
+Weapon in Controls Setup > Camera (Actions in the alternate controls
+screen). The keyboard setting is `controls.inspect` (`HALO_KEY_INSPECT`).
+Spectator views and tracked hands ignore the shortcut.
+
 Controls Setup (Settings > Controls, or the Xbox and Gearbox menus' pause
 menu's CONTROLS) has
 every device's controls in one list: DEVICE chooses KEYBOARD/MOUSE or

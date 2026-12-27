@@ -497,6 +497,9 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert listing["game"] == "halo1" and listing["live_edit"] is False
     assert listing["coop"] == "network.coop_public" and listing["coop_default"] is False
     assert listing["competitive"] == "network.host_public" and listing["competitive_default"] is True
+    inspect = catalog["weapon_inspect"]
+    assert (inspect["game"], inspect["binding"], inspect["default"]) == ("halo1", "controls.inspect", "I")
+    assert not inspect["live_edit"] and "posing" in inspect["validation"]
     hud = catalog["multiplayer_hud"]
     assert (hud["game"], hud["display"], hud["display_default"]) == ("halo1", "display.kill_feed", False)
     assert (hud["host"], hud["host_default"]) == ("network.kill_feed", True)

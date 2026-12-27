@@ -161,6 +161,7 @@ static struct
 	{ "controls.scoreboard", "SHOW SCORES", 2 },
 	{ "controls.pause", "PAUSE MENU", 2 },
 	{ "controls.toggle_hud", "TOGGLE HUD", 2 },
+	{ "controls.inspect", "INSPECT WEAPON", 2 },
 	{ "controls.chat_all", "CHAT", 3 },
 	{ "controls.chat_team", "TEAM CHAT", 3 },
 	{ "controls.chat_log", "CHAT LOG", 3 },

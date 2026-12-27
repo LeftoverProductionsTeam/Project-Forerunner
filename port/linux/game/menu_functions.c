@@ -4285,6 +4285,7 @@ static struct
 	{ "controls.third_person", L"THIRD PERSON", 5 },
 	{ "controls.free_camera", L"FREE CAMERA", 5 },
 	{ "controls.theater_controls", L"THEATER CONTROLS", 5 },
+	{ "controls.inspect", L"INSPECT WEAPON", 5 },
 };
 
 static struct

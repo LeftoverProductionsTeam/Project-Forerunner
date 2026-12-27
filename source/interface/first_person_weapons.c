@@ -133,6 +133,7 @@ symbols in this file:
 #ifdef HALO_64BIT
 #include "rasterizer/rasterizer_model_types.h"
 #endif
+#include "halo_keyboard.h"
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 #ifdef HALO_OPENXR
 #include <string.h>
@@ -421,6 +422,7 @@ differently with none. The state's current_sound_index holds the sound's
 definition, that the sound was begun. (A stale index, after a saved game is
 loaded, stops nothing: an index names its sound only.) */
 static long first_person_weapon_sound_indices[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+static long inspected_weapon[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 /* Derived from the body and weapon tags, so old save images keep their layout. */
 static long first_person_weapon_hands_models[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 #ifdef HALO_OPENXR
@@ -569,6 +571,8 @@ void first_person_weapons_initialize_for_new_map(
 			&first_person_weapons[local_player_index],
 			0,
 			sizeof(first_person_weapons[local_player_index]));
+		inspected_weapon[local_player_index] = NONE;
+		halo_weapon_inspect_consume(local_player_index);
 		first_person_weapons[local_player_index].unit_index= NONE;
 		/* port: no weapon, not the weapon datum 0 the clear left */
 		first_person_weapons[local_player_index].weapon_index= NONE;
@@ -1266,6 +1270,7 @@ renderer shows the next weapon again) */
 static void first_person_weapon_forget_weapon(
 	short local_player_index)
 {
+	inspected_weapon[local_player_index] = NONE;
 	first_person_weapon_set_visibility(local_player_index, FALSE);
 	first_person_weapon_get(local_player_index)->weapon_index= NONE;
 
@@ -2293,10 +2298,55 @@ static void first_person_weapon_next_state(
 	return;
 }
 
+/* Manual posing adapted from Paul Hontz, OpenH1/goath1 859a7825c5.
+   Native weapon messages still take priority. Only a manual pose can
+   ignore movement, and only for the same visible first-person weapon. */
+static boolean first_person_weapon_inspect(
+	short local,
+	struct first_person_weapon *view,
+	boolean pressed,
+	boolean overheated)
+{
+	boolean posing = view->state == _first_person_weapon_state_posing;
+	boolean active = posing && inspected_weapon[local] == view->weapon_index;
+	boolean allowed;
+
+	if (!active && !pressed)
+	{
+		inspected_weapon[local] = NONE;
+		return FALSE;
+	}
+	allowed = view->visible && !overheated && director_spectator_eyes(local) == NONE &&
+		first_person_view_visible(local, view->unit_index) &&
+		unit_get(view->unit_index)->object.parent_object_index == NONE &&
+		!view->firing_push_back && !view->firing_push_back_velocity;
+#ifdef HALO_OPENXR
+	if (local == 0 && vr_render_hands_tracked())
+		allowed = FALSE;
+#endif
+	if (!allowed)
+	{
+		if (active)
+			first_person_weapon_set_state(local, _first_person_weapon_state_idle, TRUE);
+		inspected_weapon[local] = NONE;
+		return FALSE;
+	}
+	if (pressed && (posing || view->state == _first_person_weapon_state_idle))
+	{
+		first_person_weapon_set_state(local, _first_person_weapon_state_posing, TRUE);
+		active = view->state == _first_person_weapon_state_posing;
+		if (active)
+			view->ticks_until_pose = 0;
+	}
+	inspected_weapon[local] = active ? view->weapon_index : NONE;
+	return active;
+}
+
 static void first_person_weapon_update(
 	short local_player_index)
 {
 	struct first_person_weapon *first_person_weapon= first_person_weapon_get(local_player_index);
+	boolean inspect_pressed = halo_weapon_inspect_consume(local_player_index) != 0;
 
 	if (first_person_weapon->weapon_index!=NONE &&
 		!weapon_try_and_get(first_person_weapon->weapon_index))
@@ -2550,7 +2600,12 @@ static void first_person_weapon_update(
 			}
 		}
 
-		if (player_control_get_autoaim_level(local_player_index)!=0.0f ||
+		if (first_person_weapon_inspect(local_player_index, first_person_weapon, inspect_pressed,
+			TEST_FLAG(weapon->weapon.flags, _weapon_overheated_bit) != 0))
+		{
+			first_person_weapon->ticks_idle = 0;
+		}
+		else if (player_control_get_autoaim_level(local_player_index)!=0.0f ||
 			player_control_get_zoom_level(local_player_index)!=NONE ||
 			first_person_weapon->firing_push_back!=0.0f ||
 			first_person_weapon->position.i!=0.0f ||

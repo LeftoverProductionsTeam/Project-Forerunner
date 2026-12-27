@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Group tools/test_weapon_inspect.py and Spark discovery with the pending
+Win64 checks. During desktop gameplay verify inspect, restart, movement,
+combat cancellation, missing poses, menu capture and saved binding reset.
+Keyboard order, config entry, menu capacity and fixture generation passed.
+No native execution or linked release yet.
+
 For CE REGROUP include the faction placement and placement mutation
 and listen-host continue in tools/test_coop_checkpoint.py plus the
 coop_wipe policy, coop_gate, script_stale_objects and coop_nav_points

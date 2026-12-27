@@ -1553,6 +1553,9 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Save a PNG screenshot beside maps/ (press once per capture)." },
 	{ "controls.toggle_hud", _config_string, "\"Backquote\"", "HALO_KEY_TOGGLE_HUD", _environment_value, _platform_all,
 		"Toggle the gameplay HUD while keeping the first-person weapon visible." },
+	{ "controls.inspect", _config_string, "\"I\"", "HALO_KEY_INSPECT", _environment_value, _platform_all,
+		"Inspect a held weapon with its first-person pose animation when available.\n"
+		"Press again to restart. Fire, reload, switch weapons or zoom to cancel.", _scope_keyboard },
 	{ "controls.teammate_names", _config_string, "\"Alt+H\"", "HALO_KEY_TEAMMATE_NAMES", _environment_value, _platform_all,
 		"Hide or show teammate names above their heads for this session.\n"
 		"Player Names and the host's rules still determine which names can appear." },

@@ -62,6 +62,7 @@ enum halo_keyboard_action
 	 * shortcuts directly from their bindings, outside the game mask. */
 	NUMBER_OF_HALO_KEYBOARD_FLAGS,
 	HALO_KEYBOARD_TEAMMATE_NAMES = NUMBER_OF_HALO_KEYBOARD_FLAGS,
+	HALO_KEYBOARD_INSPECT,
 	NUMBER_OF_HALO_KEYBOARD_ACTIONS
 };
 
@@ -74,6 +75,7 @@ int halo_keyboard_binding_label(int action, int slot, char *shown, unsigned int 
 /* whether voice chat's push to talk is held (controls.push_to_talk), in the
 game and in the menus alike */
 int halo_push_to_talk_held(void);
+int halo_weapon_inspect_consume(short local);
 
 /* the game's button prompts show the keyboard's keys, not the
 controller's buttons (the keyboard or mouse used last, unless

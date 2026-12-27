@@ -833,6 +833,16 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "readback", "Create Game > Internet > Server Setup > Listing after map selection. Reopen setup to verify the next game's default.");
 	server_json_boolean(&json, "live_edit", 0);
 	server_json_object_end(&json);
+	server_json_object_begin(&json, "weapon_inspect");
+	server_json_string(&json, "game", "halo1");
+	server_json_string(&json, "binding", "controls.inspect");
+	server_json_string(&json, "default", "I");
+	server_json_string(&json, "formats", "Native Halo CE first-person animation graphs.");
+	server_json_string(&json, "scope", "Local keyboard player on foot in first person. Excludes tracked hands and spectator views.");
+	server_json_string(&json, "validation", "The weapon needs a posing animation. Combat and zoom take priority.");
+	server_json_string(&json, "readback", "Controls Setup > Camera > Inspect Weapon. Saved with the keyboard profile.");
+	server_json_boolean(&json, "live_edit", 0);
+	server_json_object_end(&json);
 	server_json_object_begin(&json, "multiplayer_hud");
 	server_json_string(&json, "game", "halo1");
 	server_json_string(&json, "formats", "Native multiplayer maps, including CE. Uses existing localized game messages.");
