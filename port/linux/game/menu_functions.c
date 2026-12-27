@@ -12100,6 +12100,7 @@ static struct gametype_option const gametype_options[] =
 		{ "true", "false" } },
 	{ "coop_ally_friendly_fire_spinner", _option_setting, 0, 0, 2, { 0 }, "network.coop_ally_friendly_fire",
 		{ "true", "false" } },
+	{ "coop_script_adaptations_spinner", _option_setting, 0, 0, 2, { 0 }, "network.coop_script_adaptations", { "true", "false" } },
 	{ "coop_vehicle_rescue_spinner", _option_setting, 0, 0, 2, { 0 }, "network.coop_vehicle_rescue", { "true", "false" } },
 	{ "coop_vehicle_riding_spinner", _option_setting, 0, 0, 2, { 0 }, "network.vehicle_riding", { "true", "false" } },
 	/* map sharing's (Server Setup's MAP SHARING: tools/port_settings.py's
@@ -12792,7 +12793,7 @@ static void gametype_option_help(struct widget_instance *list)
 				if (row->visible && !strncmp(row->name, "op_coop_", 8))
 					visible++;
 			if (visible > 1)
-				spacing = MIN(30, (341 - 1 - 73 - 28) / (visible - 1));
+				spacing = MIN(30, (347 - 1 - 73) / visible);
 
 			for (row = list->child; row; row = row->next)
 				if (row->visible && !strncmp(row->name, "op_coop_", 8))

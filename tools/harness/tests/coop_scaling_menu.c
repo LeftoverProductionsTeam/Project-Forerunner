@@ -81,14 +81,7 @@ static short event_controller(struct widget_instance *widget, struct event_recor
 { (void)widget; return event->controller_index; }
 static short main_get_difficulty(void) { return 1; }
 #include "solo_start.inc"
-#define ROWS 10
-static char const *rows[]={"op_coop_friendly_fire","op_coop_extra_enemies","op_coop_extra_pickups","op_coop_extra_vehicles",
- "op_coop_enemies_multiplier","op_coop_enemies_per_player","op_coop_player_collisions","op_coop_ally_friendly_fire",
- "op_coop_team_wipe","op_coop_vehicle_riding"};
-static char const *spinners[]={"coop_friendly_fire_spinner","coop_extra_enemies_spinner","coop_extra_pickups_spinner","coop_extra_vehicles_spinner",
- "coop_enemies_multiplier_spinner","coop_enemies_per_player_spinner","coop_player_collisions_spinner",
- "coop_ally_friendly_fire_spinner","coop_team_wipe_spinner","coop_vehicle_riding_spinner"};
-static short counts[]={4,3,3,3,5,5,2,2,3,2};
+#include "layout.inc"
 static struct widget_instance list,help,row[ROWS],label[ROWS],spinner[ROWS],clone[ROWS];
 static void setup(void)
 {
@@ -146,41 +139,41 @@ int main(int argc,char **argv)
  const char *case_name=argc>1?argv[1]:"";setup();
  CASE("layout") {
   for(int repeat=0;repeat<100;repeat++)for(int mode=0;mode<3;mode++)for(int pickups=0;pickups<3;pickups++)for(int vehicles=0;vehicles<3;vehicles++){
-   spinner[1].parameters.list.selected_index=mode;spinner[2].parameters.list.selected_index=pickups;
-   spinner[3].parameters.list.selected_index=vehicles;
-   list.focused_child=&row[1];gametype_option_help(&list);short y=73;
-   CHECK(row[5].visible==(mode==0||pickups==0||vehicles==0),"per-player visibility");
-   CHECK(row[4].visible==(mode==1||pickups==1||vehicles==1),"multiplier visibility");
-    CHECK(list.focused_child==&row[1],"focus changed");
+   spinner[idx_coop_extra_enemies].parameters.list.selected_index=mode;spinner[idx_coop_extra_pickups].parameters.list.selected_index=pickups;
+   spinner[idx_coop_extra_vehicles].parameters.list.selected_index=vehicles;
+   list.focused_child=&row[idx_coop_extra_enemies];gametype_option_help(&list);short y=73;
+   CHECK(row[idx_coop_enemies_per_player].visible==(mode==0||pickups==0||vehicles==0),"per-player visibility");
+   CHECK(row[idx_coop_enemies_multiplier].visible==(mode==1||pickups==1||vehicles==1),"multiplier visibility");
+    CHECK(list.focused_child==&row[idx_coop_extra_enemies],"focus changed");
     int visible=0;for(int i=0;i<ROWS;i++)visible+=row[i].visible;
-    short spacing=visible==10?26:visible==9?29:30;
-    CHECK(row[9].visible,"riding row hidden");
+    short spacing=visible==13?21:visible==12?22:24;
+    CHECK(row[idx_coop_vehicle_riding].visible,"riding row hidden");
     for(int i=0;i<ROWS;i++){
      if(row[i].visible){CHECK(row[i].vertical_offset==y,"gap or overlap at %s",rows[i]);
-      CHECK(row[i].vertical_offset+28<=340,"rows overlap help area");y+=spacing;}
+      CHECK(row[i].vertical_offset+21<=346,"rows overlap help area");y+=spacing;}
     CHECK(label[i].vertical_offset==4&&spinner[i].vertical_offset==1&&clone[i].vertical_offset==2,
      "relative descendant positions %s",rows[i]);
     CHECK(row[i].next==(i<ROWS-1?&row[i+1]:NULL),"row order changed");
    }
-    CHECK(row[9].vertical_offset==y-spacing,"riding row not last");
+    CHECK(row[idx_coop_vehicle_riding].vertical_offset==y-spacing,"riding row not last");
   }
  } else CASE("help") {
   for(int mode=0;mode<3;mode++)for(int pickups=0;pickups<3;pickups++)for(int vehicles=0;vehicles<3;vehicles++){
-   spinner[1].parameters.list.selected_index=mode;spinner[2].parameters.list.selected_index=pickups;
-   spinner[3].parameters.list.selected_index=vehicles;
+   spinner[idx_coop_extra_enemies].parameters.list.selected_index=mode;spinner[idx_coop_extra_pickups].parameters.list.selected_index=pickups;
+   spinner[idx_coop_extra_vehicles].parameters.list.selected_index=vehicles;
    gametype_option_help(&list);short offset=0;
    for(int i=0;i<ROWS;i++){
     if(row[i].visible)for(int choice=0;choice<counts[i];choice++){
      list.focused_child=&row[i];spinner[i].parameters.list.selected_index=choice;gametype_option_help(&list);
      CHECK(help.parameters.text_box.string_list_index==offset+choice,"wrong help row%d choice%d",i,choice);
-     spinner[1].parameters.list.selected_index=mode;spinner[2].parameters.list.selected_index=pickups;
-     spinner[3].parameters.list.selected_index=vehicles;
+     spinner[idx_coop_extra_enemies].parameters.list.selected_index=mode;spinner[idx_coop_extra_pickups].parameters.list.selected_index=pickups;
+     spinner[idx_coop_extra_vehicles].parameters.list.selected_index=vehicles;
     }
     offset+=counts[i];
    }
   }
  } else CASE("unrelated") {
-  spinner[1].name="unrelated";list.name="other_options";gametype_option_help(&list);
+  spinner[idx_coop_extra_enemies].name="unrelated";list.name="other_options";gametype_option_help(&list);
   for(int i=0;i<ROWS;i++)CHECK(row[i].visible&&row[i].vertical_offset==73+30*i,"unrelated menu altered");
  } else CASE("mode-loop") {
   struct gametype_option option={"coop_firefight_spinner",3,"network.firefight_encounter",{"false","true","false"}};

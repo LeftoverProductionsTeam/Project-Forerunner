@@ -20,7 +20,15 @@ def generated(fault=None):
         function(source, 'gametype_option_setting_write') + '\n' + function(source, 'forerunner_operation_mode')
     if fault:
         code = mutated(code, *fault)
-    return (('under_test.inc', code),
+    options = next(rows for key, _, _, rows in port_settings.COOP_SETUP_SCREENS if key == 'coop_options')
+    layout = '\n'.join([
+        f'#define ROWS {len(options)}',
+        'enum {' + ','.join('idx_' + row[0] for row in options) + '};',
+        'static char const *rows[]={' + ','.join(f'"op_{row[0]}"' for row in options) + '};',
+        'static char const *spinners[]={' + ','.join(f'"{row[0]}_spinner"' for row in options) + '};',
+        'static short counts[]={' + ','.join(str(len(row[2])) for row in options) + '};',
+    ])
+    return (('under_test.inc', code), ('layout.inc', layout),
             ('solo_start.inc', '\n'.join(function(source, name) for name in (
                 'campaign_start', 'difficulty_start', 'pc_menu_solo_extraction_confirm')) + '\n' +
              function(read('source/interface/ui_widget_event_handler_functions.c'), 'switch_from_main_menu_to_single_player')))
@@ -63,7 +71,7 @@ def test_negative_control(fault, case):
 
 
 @pytest.mark.parametrize('control,fault', [
-    ('fixed-thirty', ('spacing = MIN(30, (341 - 1 - 73 - 28) / (visible - 1));', 'spacing = 30;')),
+    ('fixed-thirty', ('spacing = MIN(30, (347 - 1 - 73) / visible);', 'spacing = 30;')),
 ])
 def test_riding_negative_control(control, fault):
     status, output = run(build('coop_scaling_menu', generated(fault)), 'layout')
@@ -81,11 +89,24 @@ def test_team_wipe_generated_screen():
     assert [item.get('text') for item in strings] == ['AUTO', 'REVERT CHECKPOINT', 'RESPAWN ONLY', 'REGROUP']
     menu = widgets[base + 'coop_options_menu']
     rows = [child for child in menu.findall('child') if '/op_coop_' in child.get('widget', '')]
-    assert len(rows) == 11
+    assert len(rows) == 13
+    for key, values in [('coop_script_adaptations', ['ADAPTED', 'NATIVE']), ('coop_vehicle_rescue', ['ON', 'OFF'])]:
+        spinner = widgets[base + key + '_spinner']
+        strings = root.find(f"strings[@name='{spinner.get('string_list')}']")
+        assert [item.get('text') for item in strings] == values
+        line = next(line for line in read('port/linux/game/menu_functions.c').splitlines()
+                    if f'"{key}_spinner", _option_setting' in line)
+        assert f'"network.{key}", {{ "true", "false" }}' in line
     assert any(row.get('widget') == base + 'op_coop_team_wipe' for row in rows)
     help_top = int(widgets[base + 'coop_options_help'].get('top'))
     for row in rows:
-        assert int(row.get('y')) + int(widgets[row.get('widget')].get('height')) < help_top
+        widget = widgets[row.get('widget')]
+        height = int(widget.get('height'))
+        assert int(row.get('y')) + height < help_top
+        for child in widget.findall('child'):
+            control = widgets[child.get('widget')]
+            assert int(child.get('y', 0)) + int(control.get('height')) <= height
+    assert help_top + int(widgets[base + 'coop_options_help'].get('height')) <= 414
     committed = Path(__file__).resolve().parents[3] / 'port/assets/menus/ce' / name
     assert committed.read_text() == text
 

@@ -7,7 +7,7 @@ and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
 Co-op wait scanner after 038410dadd. Fixtures generated, execution
-pending. Include test_hs_gate_scan.py, test_coop_gate.py and
+pending. Include test_coop_scaling_menu.py, test_hs_gate_scan.py, test_coop_gate.py and
 test_script_stale_objects.py in the same post-stream group. During
 campaign acceptance verify a30 retreat orders without partner teleport
 and a10 tunnel gate with a blocked partner. Check native opt-out.

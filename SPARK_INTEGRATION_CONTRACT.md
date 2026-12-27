@@ -4,7 +4,9 @@
 
 `--spark-authoring` → `campaign_coop` → `network.coop_script_adaptations`
 is a host boolean (default true) latched on CE network campaign load.
-Keep the existing map policy and native-action opt-outs. No new tag or
+Under Create Game → Server Setup → Co-op Options → Campaign Scripts,
+Adapted means true and Native means false. Extraction retains native
+actions regardless of this choice. No new tag or
 sidecar field. Compile ordinary HaloScript, reload the map to change it.
 A direct `sleep_until` on `volume_test_objects_all` with the players
 list can release an AI-only retreat on one arrival without relocating

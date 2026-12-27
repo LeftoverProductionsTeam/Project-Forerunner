@@ -2667,6 +2667,10 @@ COOP_SETUP_SCREENS = [
             "Respawn at checkpoint positions after everyone dies.\\nThe world keeps its progress.",
             "Regroup by mission progress, then host preference.\\nThe world stays intact. Regional worlds use\\nindividual respawns.",
         ]),
+        ("coop_script_adaptations", "CAMPAIGN SCRIPTS:", ["ADAPTED", "NATIVE"], [
+            "Help teammates through gates together.\\nAI retreat orders do not pull players back.\\nExtraction uses native scripts.",
+            "Keep exact player lists and individual actions\\nfor authored missions. Gates may require all\\nplayers to arrive together.",
+        ]),
         ("coop_vehicle_rescue", "KEEP VEHICLES:", ["ON", "OFF"], [
             "Try to bring your vehicle and crew through\\nloading zones and rescues. If there is no safe\\nlanding, regroup on foot.",
             "Use the original campaign regroup behavior.\\nThis does not affect seamless crossings.",
@@ -2791,8 +2795,11 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False,
                             ("top", 11), ("width", 500), ("height", 59), ("text", text_title),
                             ("font", "ui\\large_ui"), ("color", "#FFFFFFFF"), ("text_y", 18),
                             ("text_flags", "no_focus_test")], [])
-    lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", 341),
-                                           ("width", 482), ("height", 79), ("string_list", f"{base}/cap_{key}"),
+    # Co-op needs a full 21 pixels per spinner including its one-pixel inset.
+    coop = key == "coop_options"
+    help_top = 347 if coop else 341
+    lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", help_top),
+                                           ("width", 482), ("height", 66 if coop else 79), ("string_list", f"{base}/cap_{key}"),
                                            ("font", "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
     children = ['<data input="game settings lists text update"/>',
                 '<on event="created" run="port setup options init"/>']
@@ -2800,7 +2807,9 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False,
     # and the rows no taller than their spacing: Server Setup's, whose rows are all shown, as
     # OpenCE Options' are not)
     places = len([row_key for row_key, *_ in rows if row_key not in SETUP_OPTION_SAME_PLACE])
-    spacing = min(30, (341 - 1 - 73 - 28) // max(1, places - 1)) if fit else 30
+    spacing = min(30, (help_top - 1 - 73 - 28) // max(1, places - 1)) if fit else 30
+    if coop:
+        spacing = (help_top - 1 - 73) // places
     compact = spacing < 28
     place = -1
     for row_key, *_ in rows:
@@ -2826,7 +2835,7 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False,
                          [f'<child widget="{base}/{row_key}_label"/>',
                           f'<child widget="{base}/{row_key}_spinner" x="286" y="1"/>'])
         lines += _widget(f"{base}/{row_key}_label", [("type", "text"), ("controller", 1), ("width", 300),
-                                                     ("height", 22), ("string_list", f"{base}/{key}_labels"),
+                                                     ("height", 21 if coop else 22), ("string_list", f"{base}/{key}_labels"),
                                                      ("string_index", index), ("font", "ui\\large_ui"),
                                                      ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 1 if compact else 4)], [])
         lines += _widget(f"{base}/{row_key}_spinner",
