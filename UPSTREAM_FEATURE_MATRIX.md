@@ -1,5 +1,18 @@
 # Forerunner upstream feature matrix
 
+### CE effects spanning more than eight bitmap pages
+
+Source integration pending native verification. Milenko's ChupathingyCE
+[1d522d4aaa](https://github.com/ChupathingyCE/chupathingyce/commit/1d522d4aaab144db87f1b2923d7ae20ff0f172f2)
+[#49](https://github.com/ChupathingyCE/chupathingyce/pull/49) and OpenCE
+[fee00e9c79](https://github.com/OpenCommunityEdition/OpenCE/commit/fee00e9c7919d37575068043dbabdc34a2bec6ce)
+document the 56-page case and guard the eight-group limit. The existing MCC
+continuation submits full batches before the CE run's radius is known.
+Forerunner independently groups oversized CE particle runs by page after
+depth partitioning, retaining the existing cut budget and per-batch radius.
+No copy of an upstream renderer or larger game-state pool. Unchanged
+MCC continuation, Xbox particle grouping and other sprite producers.
+
 ### CE sprite reservations, glow placement and weapon depth
 
 Integrated in source. OpenCE #959 (Guven, 39dfc8e93f) and #853 (chestahh,

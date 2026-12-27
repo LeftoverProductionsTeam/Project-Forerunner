@@ -453,17 +453,18 @@ void build_sprite_from_bitmap_group(
 			struct bitmap_data *bitmap;
 			short group_index;
 
-			match_vassert(
-				"c:\\halo\\SOURCE\\render\\render_sprite.c",
-				435,
-				sprite->bitmap_index!=NONE,
-				csprintf(
-					temporary,
-					"the bitmap group %s sequence %d sprite %d references bitmap -1 (tell matt).",
-					tag_get_name(data->bitmap_group_index),
-					sequence_index,
-					sprite_index));
+			if (sprite->bitmap_index < 0 || sprite->bitmap_index >= bitmap_group->bitmaps.count)
+			{
+				static boolean warned_invalid_page;
 
+				if (!warned_invalid_page)
+				{
+					error(_error_silent, "sprite sequence %d frame %d skipped: page %d outside %ld bitmaps",
+						sequence_index, sprite_index, sprite->bitmap_index, (long)bitmap_group->bitmaps.count);
+					warned_invalid_page = TRUE;
+				}
+				return;
+			}
 			bitmap = TAG_BLOCK_GET_ELEMENT(
 				&bitmap_group->bitmaps,
 				sprite->bitmap_index,
@@ -871,10 +872,8 @@ static short build_sprite_get_group(
 		group_index = 0;
 
 #ifdef HALO_CUSTOM_EDITION
-	/* port: a Halo PC map's particle may be drawn from more bitmaps than a
-	call takes (beavercreek_rev_beta's fluid bursts have a bitmap a frame, up
-	to 56), which halted a debug build: its sprites on the others are not
-	drawn, as a release build already did, and it is logged once */
+	/* render_particles splits oversized CE runs by page. Retain the guard
+	for other sprite producers that exceed a single batch. */
 	if (group_index >= data->group_count && data->group_count >= MAXIMUM_BUILD_SPRITE_GROUPS)
 	{
 		static boolean logged;

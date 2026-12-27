@@ -1,5 +1,19 @@
 # Spark–Forerunner integration contract status
 
+### Custom Edition multi-page particle effects (source only)
+
+Applies to the Halo 1 PC Custom Edition cache path after 8e87b58057 with
+the page batching change. Keep the existing particle bitmap, sequence,
+frame and sprite bitmap index fields. A frame must reference a valid
+sequence sprite and a nonnegative page within the bitmap group. The CE
+particle renderer can submit more than eight distinct pages per depth
+part while spare transparent groups and vertex buffers remain. The first
+overflow emits a diagnostic with bitmap ID and page counts. Page count
+alone cannot guarantee visibility under load. Other sprite producers
+retain their existing limits. This is local presentation. No network
+state, new setting, LiveLink write or format change. Rebuild/reload a
+changed cache as usual. Compare rendered frames before advertising support.
+
 ### Halo 1 sprite and glow rendering (source only)
 
 Existing PC Halo 1 caches and authoring formats are unchanged. Two- and

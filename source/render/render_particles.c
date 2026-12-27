@@ -19,6 +19,7 @@ symbols in this file:
 #include "camera/director.h"
 #include "cseries/cseries.h"
 #include "cseries/profile.h"
+#include "cseries/errors.h"
 #include "effects/particles.h"
 #include "game/players.h"
 #include "interface/first_person_weapons.h"
@@ -417,11 +418,107 @@ static short render_particles_maximum_part_count(
 	return maximum_part_count;
 }
 
-/* port: the most transparent groups, and dynamic vertex buffers, one part
-of a run of particles of this definition makes: one a bitmap its sprites
-are on, at most a build_sprites_begin call's (render_sprite.c) */
+/* A CE sequence may have a different bitmap on every frame. Keep the
+existing depth cuts, then group only oversized parts by actual bitmap page.
+The previous links reuse the run keys after the depth sort. The temporary
+tail table uses the signed, nonnegative bitmap index as its key
+and particle + 1 as its link, so only touched slots need clearing. */
+static short render_particles_bitmap_page(
+	struct bitmap_group const *bitmap,
+	struct particle_datum const *particle)
+{
+	struct bitmap_group_sequence const *sequence;
+	struct bitmap_group_sprite const *sprite;
+
+	if (particle->sequence_index < 0 || particle->sequence_index >= bitmap->sequences.count)
+		return NONE;
+	sequence = TAG_BLOCK_GET_ELEMENT(&bitmap->sequences, particle->sequence_index, struct bitmap_group_sequence);
+	if (sequence->first_bitmap_index == NONE || particle->frame_index < 0 ||
+		particle->frame_index >= sequence->sprites.count)
+		return NONE;
+	sprite = TAG_BLOCK_GET_ELEMENT(&sequence->sprites, particle->frame_index, struct bitmap_group_sprite);
+	return sprite->bitmap_index >= 0 && sprite->bitmap_index < bitmap->bitmaps.count ? sprite->bitmap_index : NONE;
+}
+
+static short render_particles_page_runs(
+	struct rendered_particle_datum const *particles,
+	struct bitmap_group const *bitmap,
+	short *order,
+	short *previous,
+	short const *part_ends,
+	short part_count,
+	short *page_ends)
+{
+	static short tails[SHORT_MAX + 1];
+	long first = 0, written = 0, batches = 0;
+	long part;
+
+	for (part = 0; part < part_count; part++)
+	{
+		long end = part_ends[part];
+		long begin = batches, start = written;
+		long i, cursor;
+
+		/* Keep the regular builder's order, centroid and radius when the
+		part fits. A prior part may have skipped invalid references. */
+		if (end - first <= (long)NUMBEROF(((struct build_sprite_data *)0)->groups))
+		{
+			for (i = first; i < end; i++)
+				order[written++] = order[i];
+			page_ends[batches++] = (short)written;
+			first = end;
+			continue;
+		}
+		for (i = first; i < end; i++)
+		{
+			short index = order[i];
+			short page = render_particles_bitmap_page(bitmap, particle_get(particles[index].particle_index));
+
+			if (page == NONE)
+				continue;
+			if (!tails[page])
+				page_ends[batches++] = page;
+			previous[index] = tails[page];
+			tails[page] = index + 1;
+			order[written++] = index;
+		}
+		if (batches - begin <= (long)NUMBEROF(((struct build_sprite_data *)0)->groups))
+		{
+			while (batches > begin)
+				tails[page_ends[--batches]] = 0;
+			if (written > start)
+				page_ends[batches++] = (short)written;
+		}
+		else
+		{
+			/* Walk backwards to preserve first-seen page order and the
+			original order within each page. One reservation per page. */
+			cursor = written;
+			for (i = batches; i > begin;)
+			{
+				short page = page_ends[--i];
+				short link = tails[page];
+
+				tails[page] = 0;
+				page_ends[i] = (short)cursor;
+				while (link)
+				{
+					order[--cursor] = link - 1;
+					link = previous[link - 1];
+				}
+			}
+		}
+		first = end;
+	}
+	return (short)batches;
+}
+
+/* Reserve for all possible pages before spending spare queue space on
+extra depth cuts. A part cannot touch more pages than it has particles. */
 static long render_particles_part_group_bound(
-	struct particle_definition const *definition)
+	struct particle_definition const *definition,
+	short particle_count,
+	boolean extended_pages)
 {
 	long bound = 1;
 
@@ -429,11 +526,35 @@ static long render_particles_part_group_bound(
 	{
 		struct bitmap_group const *bitmap_group = bitmap_group_get(definition->bitmap.index);
 
-		bound = PIN((long)bitmap_group->bitmaps.count, 1,
-			(long)NUMBEROF(((struct build_sprite_data *)0)->groups));
+		long capacity = (long)NUMBEROF(((struct build_sprite_data *)0)->groups);
+
+		if (extended_pages && particle_count > capacity)
+			capacity = particle_count;
+		bound = PIN((long)bitmap_group->bitmaps.count, 1, capacity);
 	}
 
 	return bound;
+}
+
+/* Expanded pages and optional depth cuts share the same surplus. The
+depth planner reserved every page of each part when making multiple
+cuts. An unsplit run may instead take up to its original eight pages
+plus the remaining surplus, without spending later effects' allotment. */
+static short render_particles_page_budget(
+	short batches,
+	short depth_parts,
+	long part_group_bound,
+	long base_groups,
+	long *budget)
+{
+	if (depth_parts > 1)
+		*budget -= depth_parts * part_group_bound - base_groups;
+	else if (batches > base_groups)
+	{
+		batches = (short)MIN((long)batches, base_groups + *budget);
+		*budget -= batches - base_groups;
+	}
+	return batches;
 }
 
 /* OpenCE f79a0320cd (chestahh), adapted to the batched transparent queue. */
@@ -588,11 +709,18 @@ void render_particles(
 					render_particles_depths, NUMBEROF(render_particles_depths));
 				long whole_group_count = 0;
 				long cut_budget;
+#ifdef HALO_CUSTOM_EDITION
+				extern boolean cache_file_tags_are_ce(void);
+				boolean extended_pages = cache_file_tags_are_ce();
+#else
+				boolean extended_pages = FALSE;
+#endif
 
 				for (group_index = 0; group_index < group_count; group_index++)
 				{
 					whole_group_count += render_particles_part_group_bound(
-						particle_definition_get(rendered_particle->definition_index));
+						particle_definition_get(rendered_particle->definition_index),
+						group_particle_counts[group_index], FALSE);
 					rendered_particle += group_particle_counts[group_index];
 				}
 				rendered_particle = rendered_particles;
@@ -605,7 +733,9 @@ void render_particles(
 						particle_definition_get(
 							rendered_particle->definition_index);
 					short particle_count = group_particle_counts[group_index];
-					long part_group_bound = render_particles_part_group_bound(definition);
+					long part_group_bound = render_particles_part_group_bound(definition, particle_count, extended_pages);
+					long base_groups = MIN(part_group_bound, (long)NUMBEROF(sprite_data.groups));
+					short const *batch_ends = render_particles_part_ends;
 					short part_count;
 					short part_index;
 					short run_index;
@@ -633,7 +763,7 @@ void render_particles(
 					}
 					/* port: and the run built in parts, cut where the queue's groups
 					sort among its particles, in as many as the room now allows */
-					whole_group_count -= part_group_bound;
+					whole_group_count -= base_groups;
 					part_count = render_particles_cut_run(
 						render_particles_run_keys,
 						particle_count,
@@ -643,14 +773,36 @@ void render_particles(
 							rasterizer_dynamic_vertex_buffer_free_count(),
 							part_group_bound,
 							whole_group_count,
-							cut_budget),
+							cut_budget - (part_group_bound - base_groups)),
 						render_particles_part_counts,
 						render_particles_run_order,
 						render_particles_part_ends);
-					if (part_count > 1)
+					if (part_group_bound > base_groups)
 					{
-						cut_budget -= (part_count - 1) * part_group_bound;
+						static short page_ends[MAXIMUM_RENDERED_PARTICLES];
+						short depth_parts = part_count;
+
+						part_count = render_particles_page_runs(rendered_particle,
+							bitmap_group_get(definition->bitmap.index), render_particles_run_order,
+							render_particles_run_keys, render_particles_part_ends, part_count, page_ends);
+						batch_ends = page_ends;
+
+						if (depth_parts == 1 && part_count > base_groups + cut_budget)
+						{
+							static boolean warned_page_budget;
+
+							if (!warned_page_budget)
+							{
+								error(_error_silent, "CE particle bitmap %08lx: %d pages, room for %ld this frame",
+									(unsigned long)definition->bitmap.index, part_count, base_groups + cut_budget);
+								warned_page_budget = TRUE;
+							}
+						}
+						part_count = render_particles_page_budget(part_count, depth_parts,
+							part_group_bound, base_groups, &cut_budget);
 					}
+					else if (part_count > 1)
+						cut_budget -= (part_count - 1) * part_group_bound;
 
 					for (part_index = 0; part_index < part_count; part_index++)
 					{
@@ -659,12 +811,12 @@ void render_particles(
 
 						build_sprites_begin(
 							&sprite_data,
-							render_particles_part_ends[part_index] - order_index,
+							batch_ends[part_index] - order_index,
 							definition->bitmap.index,
 							&definition->shader,
 							rendered_particle->sprite_flags);
 
-						for (; order_index < render_particles_part_ends[part_index]; order_index++)
+						for (; order_index < batch_ends[part_index]; order_index++)
 						{
 							short particle_run_index = render_particles_run_order[order_index];
 							struct particle_datum *particle =

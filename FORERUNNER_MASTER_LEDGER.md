@@ -6,6 +6,14 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+CE page batching on top of 8e87b58057. Source fixture extracted. Independent
+planner model matched 500 mixed cases and 9,000 budget cases. Native batch
+admission stopped before launch at 1,517 MiB free commit (4,096 required).
+Do not retry during this pressure window. Add test_particle_pages and
+test_particle_run_cuts to the CE effects group below. Include an authored
+effect with 56 pages and repeats on both sides of a transparent plane.
+Check stable ordering, radius, culling and diagnostics under queue pressure.
+
 CE effects batch pending native verification. Group test_glow_marker_line,
 test_glow_segments, test_first_person_particle_depth and test_sprite_reservations
 with the next guarded checks. In one populated effects session compare the
