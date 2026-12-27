@@ -1,5 +1,14 @@
 # Forerunner test evidence
 
+## CE file rules, local main after 9bc47e24d0
+
+Six latest_queue cases passed including the new multiplayer opt-in case
+(4d7350e8c4). The native team vehicle precedence test passed (dcc663f18d).
+The file editor routing test passed in 0.22 s (b922c6bd5a). These are
+three additional distinct focused checks. No installed gameplay claim.
+The guarded compilation threshold is 4096 MiB each for available physical
+RAM and commit. Available commit fell below admission. No guard override.
+
 ## Win64 Latest 9bc47e24d0, Infection and direct play
 
 Both installed executable names returned the same infection_forms choices

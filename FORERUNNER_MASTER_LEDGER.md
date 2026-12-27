@@ -1,5 +1,13 @@
 # Forerunner engineering checkpoint
 
+## Private CE batch b922c6bd5a
+
+Pending guard admission, run the native file cursor and legacy import
+fixtures and Win64 discovery. Check Custom and Game Setup file selection,
+failed reload and actual host rules with a guest. Include a vehicle-bearing
+map for the SWAT override. Six non-Infection extended bases still need
+gameplay qualification. Leave installed CE unchanged pending validation.
+
 Latest CE 9bc47e24d0 includes Infection combat forms and direct OpenCE
 rule files. A private two-client Infection timeout completed on OpenGL.
 Both installed names passed authoring readback. PC settings saved and
@@ -56,8 +64,10 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 813/813 scoped cases passed across revisions.**
-810 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 816/816 scoped cases passed across revisions.**
+813 distinct focused cases plus three integrated Windows campaign cases.
+New focused coverage includes multiplayer queue opt-in, vehicle precedence
+and file editor routing. The native cursor test remains outside this count.
 Four CE audio import cases cover the classic path, filter response,
 rate and size validation, and channel conversion. The A10 rendered
 guest captured opening mixer events at the later checkpoint. Full

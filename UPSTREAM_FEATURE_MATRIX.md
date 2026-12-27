@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## CE extended host rules, private source
+
+- Team vehicles (dcc663f18d) — native helper test passed for file and
+  rotation precedence, table order, team counts and preserved defaults.
+  Verify actual vehicle spawns on a compatible map before claiming parity.
+- Desktop file picker (b922c6bd5a) — Forerunner extension using the existing
+  credited ChupathingyCE and OpenCE loaders. Source routing passed. Final
+  native compilation and rendered selection remain pending. See CONTRIBUTORS.md.
+
 ## PC CE direct play, 9bc47e24d0
 
 Forerunner now connects the existing desktop file: entry to its existing
