@@ -1165,3 +1165,82 @@ int main(void) {
 """, encoding="utf8")
     subprocess.run([compiler, "-std=c99", str(src), "-o", str(exe)], check=True, timeout=30)
     subprocess.run([exe], check=True, timeout=5)
+
+
+def test_wave_route_progress(tmp_path, compiler):
+    patch = "0019-odst-wave-path.patch"
+    functions = "".join(patched_function(patch, signature)[1] for signature in (
+        "static boolean play_way_reached(", "static void play_way_end(",
+        "static void play_waypoint(", "static boolean play_wave_goal("))
+    source = tmp_path / "wave.c"
+    exe = tmp_path / "wave.exe"
+    source.write_text(r"""
+#include <assert.h>
+typedef int boolean;
+typedef struct { float x, y, z; } real_point3d;
+enum { FALSE, TRUE, NONE = -1, _play_goal_none = 0, _play_goal_squad = 1 };
+static struct { int on; } survival;
+#define h3_survival_state() (&survival)
+static struct { long squad_count, clock; } h3s;
+static struct {
+    int goal_kind, goal_index, path_valid, sub_valid, way_count, way_index;
+    long path_clock, headway_clock;
+    real_point3d goal, sub, way[2];
+    struct { int step_count, step_index; struct { real_point3d point; } steps[2]; } path;
+} h3p;
+static int live[] = {1, 0, 1}, *h3s_wave_member = live, actor_data = 1;
+static float play_distance2d(const real_point3d *a, const real_point3d *b) {
+    float d = a->x - b->x; return d < 0 ? -d : d; /* fixture lies on y=0 */
+}
+static float distance_squared3d(const real_point3d *a, const real_point3d *b) {
+    float d = a->x - b->x, z = a->z - b->z;
+    return d*d + z*z;
+}
+static int play_squad_actor(long i, const real_point3d *here, real_point3d *at) {
+    *at = *here; at->x += i + 1; return 1;
+}
+static void play_goal_set(int kind, long i, const real_point3d *at, const char *why) {
+    if (kind != h3p.goal_kind || i != h3p.goal_index)
+        h3p.headway_clock = h3s.clock;
+    h3p.goal_kind = kind; h3p.goal_index = i; h3p.goal = *at;
+}
+""" + functions + r"""
+int main(void) {
+    real_point3d here = {0}, point;
+    h3s.squad_count = 3;
+    assert(!play_wave_goal(&here));
+    survival.on = 1;
+    assert(play_wave_goal(&here) && h3p.goal_index == 0);
+    h3s.clock = 180;
+    assert(play_wave_goal(&here) && h3p.goal_index == 2);
+    h3s.clock += 45;
+    assert(play_wave_goal(&here) && h3p.goal_index == 2);
+    live[0] = 0;
+    h3s.clock += 180;
+    assert(play_wave_goal(&here) && h3p.goal_index == 2);
+    h3p.path_clock = h3s.clock;
+    h3p.path_valid = h3p.way_count = 1;
+    h3p.way[0].z = 2.6f;
+    play_waypoint(&here, &point);
+    assert(point.z == 2.6f && !h3p.way_index);
+    h3p.way[0].z = 0;
+    play_waypoint(&here, &point);
+    assert(!h3p.path_valid && h3p.path_clock == h3s.clock);
+    h3p.way_count = 0;
+    h3p.path_valid = h3p.path.step_count = 1;
+    h3p.path.steps[0].point.z = 2.6f;
+    play_waypoint(&here, &point);
+    assert(point.z == 2.6f && !h3p.path.step_index);
+    h3s.clock++;
+    play_waypoint(&point, &here);
+    assert(h3p.path_clock == -100000);
+    survival.on = 0;
+    h3p.path.step_index = 0;
+    point.z = 0;
+    play_waypoint(&point, &here);
+    assert(h3p.path.step_index == 1);
+    return 0;
+}
+""", encoding="utf-8")
+    subprocess.run([compiler, str(source), "-o", str(exe)], check=True, timeout=30)
+    subprocess.run([str(exe)], check=True, timeout=5)
