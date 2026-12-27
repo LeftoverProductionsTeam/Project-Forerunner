@@ -25,6 +25,7 @@ static struct network_game { struct { const char *name; } map; } completed_game 
 #define game_in_editor() FALSE
 #define game_in_progress() TRUE
 #define game_connection() main_globals.connection
+#define main_server_mode() (IS("dedicated") || IS("dedicated-scripted"))
 #define extraction_owns_map() FALSE
 #define coop_enemies_firefight_active() FALSE
 #define coop_enemies_authored_round() FALSE
@@ -56,7 +57,11 @@ static struct network_game { struct { const char *name; } map; } completed_game 
 
 static void network_game_server_port_cooperative_won(const char *next, short code)
 {
-    CHECK(next && !strcmp(next, "a10") && code == 10, "wrong finale handoff");
+    CHECK(code == 10, "wrong finale credit");
+    if (main_server_mode())
+        CHECK(!next, "announced a map outside the director's rotation");
+    else
+        CHECK(next && !strcmp(next, IS("coop-scripted") ? "d20" : "a10"), "wrong listen host handoff");
     wins++;
 }
 
@@ -99,7 +104,9 @@ int main(int argc, char **argv)
     strcpy(main_globals.soloplayer_map_name, IS("advance") ? "d20" :
         IS("ce") || IS("pack") || IS("scripted") ? "mission@ce" : "d40");
     if (IS("scripted")) strcpy(main_script_next_level, "sequel@ce");
-    if (IS("coop")) main_globals.connection = _game_connection_network_server;
+    if (IS("coop-scripted") || IS("dedicated-scripted")) strcpy(main_script_next_level, "d20");
+    if (IS("coop") || IS("coop-scripted") || main_server_mode())
+        main_globals.connection = _game_connection_network_server;
     main_globals.won_map = TRUE;
     main_won_map_private();
     CHECK(!main_globals.won_map && !menus && !lookups && !movies, "synchronous campaign exit");
@@ -110,10 +117,11 @@ int main(int argc, char **argv)
         CHECK(completions == IS("advance"), "wrong profile progression");
         return 0;
     }
-    if (IS("coop") || IS("playlist"))
+    if (game_connection() == _game_connection_network_server || IS("playlist"))
     {
         CHECK(!main_globals.want_to_be_at_main_menu && !main_menu_credits_pending, "stole campaign transition");
-        CHECK(wins == IS("coop") && completions == IS("coop"), "wrong network result");
+        CHECK(!main_script_next_level[0], "stale destination");
+        CHECK(wins == !IS("playlist") && completions == !IS("playlist"), "wrong network result");
         return 0;
     }
     CHECK(main_globals.want_to_be_at_main_menu && completions == 1, "lost return or progression");

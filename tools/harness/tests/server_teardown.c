@@ -6,6 +6,7 @@
 #define _error_silent 0
 #define csmemset memset
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
+typedef unsigned short word;
 
 struct network_connection { int unused; };
 struct network_game_server
@@ -38,7 +39,7 @@ static char order[64];
 static int slept, messages, broadcasts, handled, closed, terminated, errors;
 static int new_servers, clients_closed, joins_cleared, variants_cleared;
 static short expected_message;
-static boolean message_fails, send_fails, machines_fail;
+static boolean message_fails, send_fails, machines_fail, notified_before_dispose;
 
 /* These legacy teardown cases have no pending MCC restart. */
 static void mcc_ui_network_server_dispose(struct network_game_server *server) { (void)server; }
@@ -72,7 +73,10 @@ static boolean network_game_server_handle_client_machines(struct network_game_se
 }
 static void network_connection_delete(struct network_connection *connection)
 {
-	CHECK(connection == disposing->connection && handled == 1 && !terminated, "socket cleanup order changed");
+	CHECK(connection == disposing->connection && handled == !notified_before_dispose && !terminated,
+		"socket cleanup order changed");
+	CHECK(!disposing->time_of_first_client_loading_completion && !disposing->sent_start_game_message &&
+		!TEST_FLAG(disposing->flags, _network_game_server_game_open_bit), "server left open during deletion");
 	closed++; note('C');
 }
 static void SleepEx(unsigned long milliseconds, boolean alertable)
@@ -120,6 +124,13 @@ static boolean network_game_start_new_server(struct widget_instance *widget, str
 	new_servers++; note('N'); return TRUE;
 }
 
+static int checkpoint_resets;
+static void network_coop_continue_request(boolean enabled)
+{
+	CHECK(!enabled, "teardown armed a future lobby's checkpoint");
+	checkpoint_resets++;
+}
+
 #include "under_test.inc"
 
 int main(int argc, char **argv)
@@ -143,6 +154,23 @@ int main(int argc, char **argv)
 	CASE("message-failure") { message_fails = TRUE; }
 	CASE("send-failure") { send_fails = TRUE; }
 	CASE("machine-failure") { machines_fail = TRUE; }
+	if (!strncmp(case_name, "quit-", 5))
+	{
+		if (strcmp(case_name, "quit-lobby"))
+		{
+			host.state = _network_game_server_state_postgame;
+			expected_message = _message_server_graceful_game_exit_postgame;
+		}
+		message_fails = !strcmp(case_name, "quit-alloc-failure");
+		send_fails = !strcmp(case_name, "quit-send-failure");
+		notified_before_dispose = !message_fails && !send_fails;
+		CHECK(network_game_server_graceful_shutdown(&host) == notified_before_dispose, "wrong quit result");
+		CHECK(!strcmp(order, message_fails ? "M" : "MB"), "wrong first notice");
+		/* Disposal must retry a failed notice, never a successful one. */
+		messages = broadcasts = 0;
+		order[0] = 0;
+		message_fails = send_fails = FALSE;
+	}
 	CASE("no-server")
 	{
 		bss_004566dc.server = NULL;
@@ -158,14 +186,17 @@ int main(int argc, char **argv)
 		CHECK(ui_widget_port_host(NULL, NULL, &deleted, TRUE), "reopen callback failed");
 	}
 	else network_game_server_dispose(&host);
-	CHECK(slept == EXPECTED_SLEEP && closed == 1 && handled == 1 && terminated == 1, "wrong sleep or incomplete teardown: %s", order);
+	CHECK(checkpoint_resets == (back || reopen), "old lobby retained a pending co-op checkpoint");
+	CHECK(slept == EXPECTED_SLEEP && closed == 1 && handled == !notified_before_dispose && terminated == 1,
+		"wrong sleep or incomplete teardown: %s", order);
 	CHECK(errors == (machines_fail ? 1 : 0), "error handling changed");
-	int expected_messages = strcmp(case_name, "ingame") ? 1 : 0;
+	int expected_messages = !notified_before_dispose && strcmp(case_name, "ingame");
 	CHECK(messages == expected_messages && broadcasts == (message_fails ? 0 : expected_messages), "graceful-exit notice lost");
 	char expected[64] = "";
 	if (back || reopen) strcat(expected, "L");
 	if (expected_messages) strcat(expected, message_fails ? "M" : "MB");
-	strcat(expected, EXPECTED_SLEEP ? "HCSTP" : "HCTP");
+	if (!notified_before_dispose) strcat(expected, "H");
+	strcat(expected, EXPECTED_SLEEP ? "CSTP" : "CTP");
 	if (back) strcat(expected, "JV");
 	if (reopen) strcat(expected, "N");
 	CHECK(!strcmp(order, expected), "cleanup sequence changed: %s != %s", order, expected);

@@ -16,6 +16,7 @@ from harness import build, function, read, run  # noqa: E402
 
 @pytest.mark.parametrize("case", [
     "xbox", "ce", "mcc", "advance", "scripted", "playlist", "coop",
+    "coop-scripted", "dedicated", "dedicated-scripted",
     "credits", "pack", "decoder-failure", "intro", "replaced",
 ])
 def test_campaign_credits(case):

@@ -22,7 +22,8 @@ PLATFORMS = {
 }
 CASES = [(platform, case) for platform in PLATFORMS for case in ('back', 'reopen')]
 CASES += [('windows', case) for case in ('postgame', 'ingame', 'message-failure',
-                                       'send-failure', 'machine-failure', 'no-server')]
+                                       'send-failure', 'machine-failure', 'no-server',
+                                       'quit-lobby', 'quit-postgame', 'quit-alloc-failure', 'quit-send-failure')]
 CASES += [('xbox', case) for case in ('postgame', 'ingame')]
 GUARD = '#ifdef HALO_CONSOLE_SERVER_CLOSE_GRACE'
 CONTROLS = {
@@ -36,7 +37,8 @@ CONTROLS = {
 
 def generated(platform, control=None):
     server = read('source/networking/network_server_manager.c')
-    code = function(server, 'network_game_server_dispose')
+    code = '\n'.join(function(server, name) for name in (
+        'network_game_server_get_state', 'network_game_server_graceful_shutdown', 'network_game_server_dispose'))
     if control:
         before, after, _, _ = CONTROLS[control]
         code = mutated(code, before, after)

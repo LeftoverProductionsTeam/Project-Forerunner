@@ -601,6 +601,7 @@ enum
 {
 	_network_game_server_game_open_bit = 0,
 	_network_game_server_game_valid_bit,
+	_network_game_server_shutdown_sent_bit, /* local to this host instance */
 };
 
 enum
@@ -2013,6 +2014,8 @@ boolean network_game_server_port_change_cooperative_level(
 void network_game_server_dispose(
 	struct network_game_server *server)
 {
+	boolean already_notified;
+
 	mcc_ui_network_server_dispose(server);
 #if defined(HALO_MCC) && HALO_MCC
 	/* (a question about this lobby's map is taken back, and a yes to it
@@ -2047,62 +2050,12 @@ void network_game_server_dispose(
 newer one the legacy table proves is taken: port/linux/src/delta.c) */
 	delta_legacy_hold(FALSE);
 
-	switch (server->state)
-	{
-	case _network_game_server_state_pregame:
-	{
-		/* (the Xbox game sent it uninitialised: stack bytes to every machine) */
-		struct message_server_graceful_game_exit_pregame message_packet = { 0 };
-		struct network_message *message;
-
-		message = create_network_game_message(
-			_message_server_graceful_game_exit_pregame,
-			&message_packet,
-			sizeof(message_packet));
-		if (message != NULL)
-		{
-			if (network_game_server_send_message_to_all_machines(server, message))
-				network_event("notified all clients that we are going down");
-			else
-				network_event("failed to notify all clients that we are going down");
-		}
-		else
-		{
-			network_event(
-				"failed to create a _message_type_server_graceful_game_exit_pregame message");
-		}
-
-		break;
-	}
-
-	case _network_game_server_state_ingame:
-		break;
-
-	case _network_game_server_state_postgame:
-	{
-		struct message_server_graceful_game_exit_postgame message_packet = { 0 };
-		struct network_message *message;
-
-		message = create_network_game_message(
-			_message_server_graceful_game_exit_postgame,
-			&message_packet,
-			sizeof(message_packet));
-		if (message != NULL)
-		{
-			if (network_game_server_send_message_to_all_machines(server, message))
-				network_event("notified all clients that we are going down");
-			else
-				network_event("failed to notify all clients that we are going down");
-		}
-		else
-		{
-			network_event(
-				"failed to create a _message_type_server_graceful_game_exit_postgame message");
-		}
-
-		break;
-	}
-	}
+	/* Forerunner: clients may already have closed after the dedicated
+	   director's successful quit notice. Keep the ordinary send and poll
+	   for other exits and failed notifications. Deletion still flushes. */
+	already_notified = TEST_FLAG(server->flags, _network_game_server_shutdown_sent_bit);
+	if (!already_notified)
+		network_game_server_graceful_shutdown(server);
 
 	/* port: no longer waiting for the machines to load: a machine dropped
 	below, the last the others waited for, or the last to say it has loaded,
@@ -2111,7 +2064,7 @@ newer one the legacy table proves is taken: port/linux/src/delta.c) */
 	server->time_of_first_client_loading_completion = 0;
 	server->sent_start_game_message = FALSE;
 	SET_FLAG(server->flags, _network_game_server_game_open_bit, FALSE);
-	if (!network_game_server_handle_client_machines(server))
+	if (!already_notified && !network_game_server_handle_client_machines(server))
 	{
 		error(
 			_error_silent,
@@ -2958,6 +2911,7 @@ boolean network_game_server_graceful_shutdown(
 		success = network_game_server_send_message_to_all_machines(server, message);
 		if (success == TRUE)
 		{
+			SET_FLAG(server->flags, _network_game_server_shutdown_sent_bit, TRUE);
 			network_event(
 				"server closing down; all client machines were properly informed");
 		}

@@ -3029,14 +3029,19 @@ static void main_won_map_private(
 	if (game_connection() == _game_connection_network_server && network_coop_active())
 	{
 		struct network_game *game = network_game_get_game();
+		char const *next_map = NULL;
 
 		main_globals.won_map = FALSE;
 		level = game ? main_get_solo_level_from_name(game->map.name) : NONE;
 		if (level != NONE)
 			main_credit_coop_campaign_players(level);
-		network_game_server_port_cooperative_won(next[0] ? next : level != NONE ?
-			main_get_solo_level_name((level + 1) % NUMBER_OF_SINGLE_PLAYER_LEVELS) : NULL,
-			main_coop_campaign_completion_code(level));
+		/* Forerunner: the pregame reset sends settings immediately and guests
+		   validate the map before the dedicated director can apply its rotation.
+		   Keep the admitted map until then. A listen host advances directly. */
+		if (!main_server_mode())
+			next_map = next[0] ? next : level != NONE ?
+				main_get_solo_level_name((level + 1) % NUMBER_OF_SINGLE_PLAYER_LEVELS) : NULL;
+		network_game_server_port_cooperative_won(next_map, main_coop_campaign_completion_code(level));
 		return;
 	}
 	main_globals.want_to_be_at_main_menu = TRUE;

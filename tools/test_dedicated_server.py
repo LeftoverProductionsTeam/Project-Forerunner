@@ -305,9 +305,13 @@ def test_second_sigint_exits_130(machines):
 
 # ---------- a rotation played
 
-def run_coop_rotation(work, executable, data_root, n):
+def run_coop_rotation(work, executable, data_root, n, *, scripted_win=False):
     """Run inside net_compare.qa_batch, with a fresh work directory and only the fixture maps in data_root/maps."""
     work = Path(work).resolve()
+    players = ("Tester", "Ranger") if scripted_win else ("Tester",)
+    if scripted_win:
+        # b40 follows b30 in the stock campaign, but is absent from the rotation.
+        assert not any(p.name.lower() == "b40.map" for p in (Path(data_root) / "maps").iterdir())
     with ExitStack() as cleanup:
         def start(name, address, peer, *arguments, **settings):
             copy = n.prepare_copy(work, name, executable, data_root)
@@ -325,11 +329,12 @@ def run_coop_rotation(work, executable, data_root, n):
             cleanup.callback(n.stop, machine.process)
             return machine
 
-        address = CLIENT_ADDRESSES[0]
+        addresses = CLIENT_ADDRESSES[:len(players)]
         port = _free_port()
-        server = start("server", SERVER_ADDRESS, address, "--server", HALO_SERVER_WEB_PORT=port,
+        server = start("server", SERVER_ADDRESS, ",".join(addresses), "--server", HALO_SERVER_WEB_PORT=port,
                        HALO_SERVER_WEB_BIND="127.0.0.1", HALO_SERVER_WEB_PASSWORD=PASSWORD,
                        HALO_SERVER_MASTER_PUBLISH="false", HALO_SERVER_PUBLIC="false", HALO_SERVER_AUTO_UPDATE="off",
+                       HALO_SERVER_MIN_PLAYERS=len(players),
                        HALO_SERVER_LOBBY_SECONDS=3, HALO_SERVER_MAP_VOTE="false", HALO_SERVER_COOP_DIFFICULTY="hard",
                        HALO_SERVER_ROTATION=r"levels\b30\b30:coop+difficulty=easy,levels\a30\a30:coop")
         _until(lambda: "server: ready" in server.text(), 90, "server: ready", server)
@@ -346,41 +351,62 @@ def run_coop_rotation(work, executable, data_root, n):
         entries = api.call("GET", "/api/rotation")[1]["entries"]
         assert [row["coop_difficulty"] for row in entries] == ["easy", "hard"], entries
         assert entries[0]["rules"]["difficulty"] == 0 and "difficulty" not in entries[1]["rules"]
-        guest = start("guest", address, SERVER_ADDRESS, HALO_NETWORK_TEST_NAME="Tester", HALO_TEXT_CHAT="true")
+        guests = {name: start("guest" if i == 0 else "guest2", addresses[i], SERVER_ADDRESS,
+                              HALO_NETWORK_TEST_NAME=name, HALO_TEXT_CHAT="true") for i, name in enumerate(players)}
         receipts = []
         for level, difficulty in (("b30", "easy"), ("a30", "hard")):
-            _until(lambda: f"started: coop on {level}, 1 player" in server.text(), 120, f"playing {level}", server)
-            # Require a new in-game frame on the same guest before sending notices.
-            offset = len(guest.text())
-            tick = _until(lambda: re.search(r"network test: tick (\d+) .*\| local \d+ ", guest.text()[offset:]),
-                          45, f"guest simulation on {level}", guest)
+            _until(lambda: f"started: coop on {level}, {len(players)} player" in server.text(),
+                   120, f"playing {level}", server)
+            # Require a new in-game tick on each original guest, with distinct local players.
+            ticks = {}
+            for name, guest in guests.items():
+                offset = len(guest.text())
+                ticks[name] = _until(lambda: re.search(r"network test: tick (\d+) .*\| local (\d+) ",
+                                                      guest.text()[offset:]), 45, f"{name} on {level}", guest)
+            assert len({tick[2] for tick in ticks.values()}) == len(guests), ticks
             # game_difficulty_get deliberately reports Easy as Normal. Inspect the actual active game instead.
             offset = len(server.text())
             server.send("inspect (game_difficulty_get_real)")
             _until(lambda: re.search(rf"console: {difficulty}$", server.text()[offset:], re.MULTILINE),
                    10, f"actual difficulty {difficulty} on {level}", server)
-            notices = (f"{level} broadcast", f"{level} private")
-            server.send(f"sv_say {notices[0]}")
-            server.send(f"tell Tester {notices[1]}")
-            # Only the receiving machine logs this in the distributed notice handler.
-            _until(lambda: all(f"the host: {text}" in guest.debug() for text in notices),
-                   15, f"guest delivery of {notices}", guest)
-            receipts.append((level, difficulty, int(tick[1]), notices))
+            broadcast = f"{level} broadcast"
+            server.send(f"sv_say {broadcast}")
+            for name, guest in guests.items():
+                notices = (broadcast, f"{level} private {name}" if scripted_win else f"{level} private")
+                server.send(f"tell {name} {notices[1]}")
+                # Only the receiving machine logs this in the distributed notice handler.
+                _until(lambda: all(f"the host: {text}" in guest.debug() for text in notices),
+                       15, f"{name} delivery of {notices}", guest)
+                receipts.append((level, difficulty, int(ticks[name][1]), notices))
             if level == "b30":
-                server.send("sv_end_game")
-                _until(lambda: "ended (command)" in server.text(), 15, "co-op rotation advance", server)
-        offset = len(guest.debug())
+                # An admin end bypasses the campaign's normal next-map selection.
+                server.send("(game_won)" if scripted_win else "sv_end_game")
+                reason = "score" if scripted_win else "command"
+                _until(lambda: f"ended ({reason})" in server.text(), 15, "co-op rotation advance", server)
+        if scripted_win:
+            events = api.events()
+            starts = [e["map"] for e in events if e.get("event") == "game_started"]
+            joined = sorted(e["name"] for e in events if e.get("event") == "player_joined")
+            assert starts == ["b30", "a30"], starts
+            assert joined == sorted(players), joined
+        offsets = {name: len(guest.debug()) for name, guest in guests.items()}
+        host_offset = len(server.debug())
         server.send("quit")
         assert server.wait(15) == 0, server.text()[-3000:]
-        _until(lambda: "the game host is shutting down" in guest.debug()[offset:],
-               10, "orderly shutdown on the guest", guest)
-        _until(lambda: "network client disposed" in guest.debug()[offset:],
-               10, "guest returning to the menu", guest)
-        shutdown = guest.debug()[offset:]
-        report = "\n".join(line for line in shutdown.splitlines() if not line.startswith("chupathingyce:"))[:2000]
-        assert "the host ended the session" in shutdown, report
-        assert "network_game_client_handle_message_server_graceful_game_exit_postgame() failed" not in shutdown, report
-        assert "internal networking error" not in shutdown and "the game host went down" not in shutdown, report
+        host_shutdown = server.debug()[host_offset:]
+        assert "network_connection_idle_client_reliable_endpoint failed" not in host_shutdown, host_shutdown[-3000:]
+        assert "network_connection_idle_server_reliable_endpoint failed" not in host_shutdown, host_shutdown[-3000:]
+        for name, guest in guests.items():
+            offset = offsets[name]
+            _until(lambda: "the game host is shutting down" in guest.debug()[offset:],
+                   10, "orderly shutdown on the guest", guest)
+            _until(lambda: "network client disposed" in guest.debug()[offset:],
+                   10, "guest returning to the menu", guest)
+            shutdown = guest.debug()[offset:]
+            report = "\n".join(line for line in shutdown.splitlines() if not line.startswith("chupathingyce:"))[:2000]
+            assert "the host ended the session" in shutdown, report
+            assert "network_game_client_handle_message_server_graceful_game_exit_postgame() failed" not in shutdown, report
+            assert "internal networking error" not in shutdown and "the game host went down" not in shutdown, report
         return receipts
 
 
@@ -390,6 +416,18 @@ def test_coop_rotation_difficulty_and_notices(tmp_path):
 
     with n.qa_batch(tmp_path, "headless multiplayer"):
         run_coop_rotation(tmp_path, GAME, RETAIL_MAPS.parent, n)
+
+
+def test_coop_scripted_win_rotation(tmp_path):
+    _needs_game("ui", "b30", "a30")
+    import net_compare as n
+
+    with n.qa_batch(tmp_path, "headless multiplayer"):
+        fixture = tmp_path / "fixture"
+        (fixture / "maps").mkdir(parents=True)
+        for name in ("ui.map", "b30.map", "a30.map"):
+            (fixture / "maps" / name).symlink_to(RETAIL_MAPS / name)
+        run_coop_rotation(tmp_path, GAME, fixture, n, scripted_win=True)
 
 
 def test_rotation_moderation_and_shutdown(machines):
