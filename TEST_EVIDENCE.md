@@ -1,5 +1,101 @@
 # Forerunner test evidence
 
+### Campaign rotation, guest notices and Ark solo restart on Windows x64
+
+**Ark Preview and offline ODST.** The first rendered check found that the
+title file shim held the temporary profile in memory. The corrected patch
+stages the write beside the player's real profile on disk. It records the
+mission and active difficulty on the first local gameplay tick. Start each
+MCC story mission in an isolated profile, exit and launch the same title
+again without the start variable. Select **Restart Solo** in its basic menu
+(automated Up, Up, Accept). Both fresh processes read the profile, selected
+the expected mission on Normal and rendered gameplay. The logs include checkpoint tick
+340 in Sierra 117 and 42 in ONI Alpha Site. This tests a mission restart
+from the beginning. Checkpoint recovery and network play are separate.
+
+| Mission | Run | Gameplay frames sampled | FPS | 1% low | P95 / P99 / max ms |
+| --- | --- | ---: | ---: | ---: | --- |
+| 010_jungle | Start | 534 | 30.00 | 29.76 | 33.47 / 33.55 / 33.60 |
+| 010_jungle | Restart | 580 | 30.00 | 28.63 | 33.74 / 33.84 / 34.93 |
+| sc130 | Start | 265 | 30.01 | 28.67 | 34.21 / 34.62 / 34.88 |
+| sc130 | Restart | 308 | 29.99 | 27.97 | 34.69 / 34.93 / 35.76 |
+
+Statistics cover the last 120 mission frames per process at 640x480 with a
+30 FPS limit. These are bounded functional checks. The ODST level worker
+took 18.93 and 18.26 s. Its longest reported game-thread wait was 34 ms in
+both. Final restart frame SHA-256 values were `f5734f6847a20d6b12d2c2a58569fda564800efec7882f3df9efe20170aa8438`
+and `4091be63093a45c6206ea36a818dec4173dd12c524ec6482588ec1759232f994`.
+Peak job commit was 3,034.6 MiB. Desktop VRAM availability fell by up to
+278 MiB. Private game staging peaked at 915,137,242 bytes, including up to
+25,813,018 bytes of capture/cache files in the two sequential profiles.
+
+**Companion build.** ChupathingyCE `0077d8bb275c70a923f28a67047b15edc0068d35`,
+Forerunner patches 0001–0007, SHA-256 `293db06ed899a851cd02f115f8c1939c3eebf8368ef6b8e72eba3996f91bea78`.
+Configuration took 7.53 s and FFmpeg 119.52 s. The companion took 212.33 s,
+then 24.98 s to recompile and relink the save fix. Peak job commit was
+873.3 MiB. The disposable source and dependency stage reached 537,512,674
+bytes during preparation and 1,010,629,105 during the build.
+
+**CE host and guest.** `807696c13d` served the exact admin HTML and JS
+(normalized line endings, 11,561 and 79,599 wire bytes). The discovery and
+native catalog checks passed. The API listed campaigns separately, then
+accepted full Xbox paths with a first-entry Easy override and a server
+default of Heroic. The live Windows guest exposed a false network failure
+on quit. `b0d917e330` corrected the postgame handler's failure return. A
+trace still showed normal shutdown status routed to the generic connection
+error. `cde21677d3` now keeps the reason through the desktop message and
+client disposal. The regression waits for disposal before checking the log.
+
+`tools/test_dedicated_server.py::run_coop_rotation` ran against the final
+Win64 binary with a private headless server and one guest on the same PC.
+The host authenticated the test admin, applied both entries, reported real
+difficulty `easy` on b30 and `hard` on a30, then quit with code 0. The
+same guest reached tick 30 in both, received both broadcast and private
+messages on each, logged "the host ended the session" and disposed cleanly.
+The server still logged two reliable endpoint failures during teardown. The isolated three-map fixture had no Bink
+menu movie. This used `sv_end_game` for the advance, not a scripted mission
+ending. No public network, physical second machine or interactive browser
+claim. The final two-mission check took 25.81 s. Server and guest job peaks
+were 1,619.8 and 1,627.8 MiB commit. Each process had six cache files
+totalling 767,557,632 bytes. Staging peaked at 2,690,801,658 bytes on the
+final run and 2,814,589,873 bytes with the discovery checks included.
+
+**Focused validation.** The 27 server UI tests include out-of-order refresh,
+stale save responses, a changed mission in an open dialog and a custom
+gametype picker. One stale negative control was updated for the new catalog
+implementation and passed. The corrected mission selector, component pin
+and credit checks passed. Eight upstream title and matchmaking checks ran
+offline. Windows skipped one case-sensitive file lookup control.
+
+**One grouped install.** Windows x64 `cde21677d3442fad9a182d923f91b14ac34c833e`.
+`forerunner.exe` and `halo.exe` have SHA-256
+`2455056b26ccccf1bcc74542370986016ee5618d48e96e900de7d1b287450198`.
+Ninja took 10.09 s, 7.28 s and 11.39 s across the integrated build and two
+guest shutdown fixes. The first queue timeout never started a compiler.
+The final CE build peaked at 233.4 MiB job commit. Observed compiler temp
+and Win64 tree peaks were 177,698 and 509,186,520 bytes. The updater took
+73.73 s, including a 0.36 s incremental check and hidden rendered startup
+and simulation checks of MegaWorld Extraction (31.03 s) and the original
+Zombie forest (30.98 s). Both verified map/mode pairs advanced and exited
+normally. No new mission or zombie behavior claim.
+
+Sampled peaks in bytes were 52,022,565 for the companion payload,
+1,310,445,027 for updater staging and 265,330,947 for the promotion
+transaction. Samples across phases are not additive. The disposable
+Ark source/build tree was removed (1,010,332,580 bytes). Final logical
+sizes in bytes were Latest 3,388,885,778, Previous 2,507,067,452,
+playtest-data 1,644,367,318, build/windows64 469,524,985,
+and the whole managed build tree 7,076,301,383 of 34,359,738,368.
+The retained x64 object cache contains 1,327 files (110,319,104 bytes,
+up 23,513). The build tree grew by 63,750 bytes. One grouped promotion
+does not establish the long-term build-frequency reduction.
+
+Both installed names passed Spark discovery and the package, contributor
+and notice checks. Config checksum, Previous executable checksum and
+metadata inventory, map packages, saves and the unchanged Ark files
+matched their pre-install snapshots. See [credits](CONTRIBUTORS.md) and
+[upstream differences](UPSTREAM_FEATURE_MATRIX.md).
+
 ### Blood Gulch Vulkan preparation • Windows x64 e53904baed
 
 **Controlled comparison.** Used installed 352104ffd0 (same shader

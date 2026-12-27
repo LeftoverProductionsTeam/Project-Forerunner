@@ -1,5 +1,24 @@
 # Forerunner engineering checkpoint
 
+### Installed Windows x64 cde21677d3
+
+* CE dedicated panel → Rotation → Co-op. Choose a campaign, Difficulty
+  and Vehicle riding, then Add and Save. Co-op rules edits a saved entry.
+  A Windows LAN guest followed b30 Easy → a30 Heroic on the same host
+  and received private and broadcast notices on each. Normal host exit
+  now has its own desktop message. This was an admin rotation on one PC.
+  Scripted completion and independent online play remain separate.
+* Play → Select Game → Halo 2 + 3 Build → Preview, Halo 3 Menus →
+  Compact. After playing solo, choose Restart Solo for that profile in
+  the title menu. ODST offline has its own profile. Fresh processes
+  restarted Sierra 117 and ONI Alpha Site on Normal from the beginning.
+  Nightly remains separate. Checkpoint recovery is outside this result.
+* Both Windows names passed installed [Spark discovery](SPARK_INTEGRATION_CONTRACT.md).
+  [Measurements](TEST_EVIDENCE.md) include the retained object cache,
+  disposable workspace, update and guest teardown. Keep earlier map and
+  multiplayer evidence. [Upstream credits](CONTRIBUTORS.md) distinguish
+  changes adapted from OpenCE, GoatH1 and the optional Ark component.
+
 ### Installed Windows x64 e53904baed
 
 * CE Video Settings → Frame Rate → Prepare Shaders is on by default.
