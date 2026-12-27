@@ -1717,6 +1717,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Held biofoam treatment seconds, 1 to 30; fixed at map start." },
 	{ "game.revive_bleed_seconds", _config_integer, "30", "HALO_REVIVE_BLEED_SECONDS", _environment_value, _platform_desktop,
 		"Incapacitation seconds before actual native death, 5 to 180; fixed at map start." },
+	{ "campaign.bigger_battles", _config_string, "\"off\"", "HALO_BIGGER_BATTLES", _environment_value, _platform_desktop,
+		"Local Halo CE campaign enemy squads: off, 2x or 3x. Legendary halves extras, rounded up. Saved per level." },
 	{ "game.vehicle_emp", _config_boolean, "false", "HALO_VEHICLE_EMP", _environment_value, _platform_desktop,
 		"Local CE campaign only. EMP damage to a vehicle or rider cuts drive power for four seconds. Mounted guns still work." },
 	{ "game.vehicle_hijack", _config_boolean, "false", "HALO_VEHICLE_HIJACK", _environment_value, _platform_desktop,
@@ -3859,6 +3861,7 @@ static const struct
 		"The Delta Guide, which opens over the menus or a game (F3), and its\n"
 		"party." },
 #endif
+	{ "campaign", 0, "Local campaign rules for new levels." },
 	{ "game", 0,
 		"How games play. The bomb settings are for Bomb and Grifball games you\n"
 		"host." },
@@ -6363,6 +6366,7 @@ static const struct
 	{ "network.coop_friendly_fire", { "off", "on", "shields_only", "explosives_only", NULL }, NULL },
 	{ "network.shield_effects", { "stock", "glow", "light_show", "overshield", "glow_overshield",
 		"light_show_overshield", "players", NULL }, NULL },
+	{ "campaign.bigger_battles", { "off", "2x", "3x", NULL }, "\"off\"" },
 	{ "network.coop_enemies_mode", { "none", "per_player", "multiplier", NULL }, "\"none\"" },
 	{ "crash_reports.upload", { "ask", "yes", "no", NULL }, "\"ask\"" },
 	{ "display.hud_button_style", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern",

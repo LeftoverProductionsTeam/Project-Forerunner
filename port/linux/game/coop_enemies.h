@@ -14,6 +14,7 @@ respawn-only team wipes preserve its progress and shared lives. */
 void coop_enemies_new_game(
 	void);
 void coop_enemies_checkpoint_saved(void);
+boolean coop_enemies_local_checkpoint(long *header, void *storage, long available, boolean restore);
 void coop_enemies_reset(long restored_tick);
 /* FRCOOP02 host record. Validate before accepting the image, then bind
  * to the restored world. Returns consumed bytes or NONE for bad data. */

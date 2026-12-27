@@ -259,6 +259,11 @@ static unsigned long hud_nav_points_checksum(struct hud_nav_point_extension cons
 	return checksum;
 }
 
+unsigned long hud_nav_points_storage_size(void)
+{
+	return sizeof(struct hud_nav_point_extension);
+}
+
 boolean hud_nav_points_capture(void *storage, unsigned long available)
 {
 	struct hud_nav_point_extension *extension = storage;

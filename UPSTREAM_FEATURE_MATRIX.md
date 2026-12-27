@@ -9,8 +9,16 @@ Forerunner tracks each placed unit separately so a scaled swarm member
 cannot hide an authored member sharing its actor.
 Forerunner rebases release delays on each rewind and keeps host rules.
 The FRCOOP02 scalar passenger section is Forerunner-specific. It uses
-the existing atomic profile record instead of a separate file. Solo
-Bigger Battles is outside this adaptation.
+the existing atomic profile record instead of a separate file.
+
+### Local campaign Bigger Battles
+
+Adapted from the same erin.cena change above. Settings > Gameplay exposes
+Off, 2x and 3x for solo and local split-screen. The native actor reserve,
+Monitor exclusion and Legendary reduction are shared with encounter
+placement. Forerunner reuses its own checked queue codec inside the
+checkpoint, avoiding a separate profile file. Source and menu checks only.
+Defer parity claims for crowded encounters that require deferred placement.
 
 ### CE effects spanning more than eight bitmap pages
 

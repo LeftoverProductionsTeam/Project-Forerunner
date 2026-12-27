@@ -193,6 +193,7 @@ static struct test_scenario *global_scenario_get(void) {static struct test_scena
 boolean mcc_cache_tags_loaded(void) {return loaded;}
 /* Marker encoding is the HUD's responsibility. Exercise the actual image
  * dispatch, including both boundaries of the space it lets the HUD use. */
+static boolean game_state_local_battles(void *storage,unsigned long available,boolean restore){return TRUE;}
 static int nav_test,nav_refused,nav_captures,nav_restores;
 static unsigned long nav_available;
 static boolean hud_nav_points_capture(void *storage,unsigned long available) {

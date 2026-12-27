@@ -450,6 +450,8 @@ void game_tick(
 		profile_scope(game_tick_hs_section, hs_update();)
 	profile_scope(game_tick_recorded_animations_section, recorded_animations_update();)
 	HALO_PERF_BEGIN(_halo_perf_tick_objects);
+	if (game_connection() == _game_connection_local)
+		coop_enemies_update();
 	vehicle_hijack_tick();
 	profile_scope(game_tick_objects_section, objects_update();)
 	cheats_forge_update();

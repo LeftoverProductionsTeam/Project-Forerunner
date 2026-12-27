@@ -13,11 +13,13 @@ def generated(fault=None):
         source = mutated(source, *fault)
     riders = read('port/linux/game/coop_enemies.c')
     release = riders[riders.index('static struct coop_enemy_state'):riders.index('static long saved_rider_tick = NONE;') + len('static long saved_rider_tick = NONE;')]
-    release += '\n' + enum_with(riders, 'RIDER_PROFILE_WORDS =')
+    for anchor in ('RIDER_PROFILE_WORDS =', 'LOCAL_BATTLES_SIGNATURE =', '_coop_enemies_none,'):
+        release += '\n' + enum_with(riders, anchor)
     release += '\n' + '\n'.join(function(riders, name) for name in (
-        'coop_enemies_copy_riders', 'coop_enemies_profile_write', 'coop_rider_handle_valid',
+        'coop_enemies_local_campaign', 'coop_enemies_set_battles', 'coop_enemies_on', 'coop_enemies_extra_count',
+        'coop_enemies_copy_riders', 'coop_enemies_queue_write', 'coop_enemies_profile_write', 'coop_rider_handle_valid',
         'coop_enemies_profile_read', 'coop_enemies_checkpoint_saved', 'coop_enemies_restore_riders',
-        'coop_enemies_forget_vehicle', 'coop_enemies_riders_getting_out', 'coop_enemies_update'))
+        'coop_enemies_local_checkpoint', 'coop_enemies_forget_vehicle', 'coop_enemies_riders_getting_out', 'coop_enemies_update'))
     network = read('port/linux/game/network_objects.c')
     end = network.index('} objects_client_unsteered_path[MAXIMUM_TRACKED_OBJECTS];')
     start = network.rindex('static struct', 0, end)
@@ -188,7 +190,7 @@ def test_forge_place(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['retry', 'seated', 'destroyed', 'authority', 'recycled', 'checkpoint', 'discard', 'profile', 'capacity'])
+@pytest.mark.parametrize('case', ['retry', 'seated', 'destroyed', 'authority', 'recycled', 'checkpoint', 'discard', 'profile', 'capacity', 'local', 'scaling'])
 def test_dropship_rider_release(case):
     status, output = run(build('coop_vehicles', generated()), 'riders-' + case)
     assert status == 0, output
@@ -224,6 +226,24 @@ def test_case(case):
 def test_negative_control(fault, case):
     status, output = run(build('coop_vehicles', generated(fault)), case)
     assert status == CHECK_FAILED, output
+
+def test_local_campaign_menu():
+    import port_settings
+    from xml.etree import ElementTree
+    name, lines = next((name, lines) for name, lines in port_settings.settings_files().items()
+                       if name.endswith(".gameplay_settings.xml"))
+    screen = ElementTree.fromstring("\n".join(lines))
+    assert read('port/assets/menus/ce/' + name).splitlines() == "\n".join(lines).splitlines()
+    spinner, = screen.findall(".//widget[@setting='campaign.bigger_battles']")
+    assert spinner.get('values') == 'off|2x|3x'
+    widgets = {w.get('name'): w for w in screen.findall('widget')}
+    bounds = sorted((int(r.get('y')), int(r.get('y')) + int(widgets[r.get('widget')].get('height')))
+                    for r in screen.findall('.//child') if '/op_' in r.get('widget', '') and r.get('y'))
+    assert bounds[-1][1] <= 350 and all(a[1] <= b[0] for a, b in zip(bounds, bounds[1:]))
+    config = read('port/linux/src/port_config.c')
+    assert r'"campaign.bigger_battles", _config_string, "\"off\""' in config
+    assert '"campaign.bigger_battles", { "off", "2x", "3x", NULL }' in config
+
 
 def test_menu():
     import port_settings

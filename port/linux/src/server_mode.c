@@ -950,6 +950,7 @@ static void print_spark_authoring(void)
 	server_json_string(&json, "network.coop_pickups", "none (default), per_player or multiplier. Uses native placements.");
 	server_json_string(&json, "display.on_foot_third_person", "Off by default. Local camera toggle defaults to Alt+V.");
 	server_json_string(&json, "display.passenger_third_person", "Off by default. Local passenger camera.");
+	server_json_string(&json, "campaign.bigger_battles", "Local CE campaign only, solo or split screen. off (default), 2x, 3x at level start. Legendary halves extras rounded up. Checkpoints retain the choice. Excludes Extraction and scripted Firefight. Online uses network.coop_enemies_mode.");
 	server_json_string(&json, "game.vehicle_emp", "Boolean, default false. Local CE campaign only, excludes Extraction. Native damage effect EMP side effect on hull or rider cuts drive power for four seconds. Each hit refreshes. No network rule or live tag edit.");
 	server_json_string(&json, "game.vehicle_hijack", "Boolean, default false. Local CE campaign only, excludes Extraction. Hold Action near an enemy seat. Melee a tank hatch or jump off. No network rule.");
 	server_json_string(&json, "game.ragdolls", "Off by default. Local presentation.");

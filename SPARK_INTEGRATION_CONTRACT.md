@@ -1,5 +1,22 @@
 # Spark–Forerunner integration contract status
 
+### Bigger Battles (source after 2e7d116454)
+
+Halo 1 PC native solo-scenario caches, including local campaign split
+screen. Read `campaign.bigger_battles` from runtime discovery. Settings >
+Gameplay > Bigger Battles accepts `off` (default), `2x` or `3x`. This is
+a local player setting, not a live edit or a map sidecar property. No
+rebuild is required. Start a fresh level to apply the selection.
+
+Hostile squads gain count × (multiplier − 1) extra placements, halved
+and rounded up on Legendary, subject to actor capacity, valid placement
+and the scripted Monitor exemption. Allies, Extraction, Stubbs and
+recognized Firefight round scripts are excluded. Network hosts retain
+Extra Enemies. Saves retain the level choice and pending passengers
+inside the runtime image. Legacy saves use original counts. Verify
+through actual squad sizes before and after Continue. Discovery alone
+cannot verify the effective choice of an existing save.
+
 ### Network campaign checkpoint riders (source only)
 
 Halo 1 PC network campaign. In-session recovery starts at ab21f0d942.

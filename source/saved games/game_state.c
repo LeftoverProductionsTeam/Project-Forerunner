@@ -161,6 +161,7 @@ extern short const hs_external_global_count;
 
 #ifndef HALO_XBOX_CONSOLE
 /* port: hud_nav_points.c owns the extension's format and legacy slots. */
+unsigned long hud_nav_points_storage_size(void);
 boolean hud_nav_points_capture(void *storage, unsigned long available);
 void hud_nav_points_restore(void const *storage, unsigned long available);
 #endif
@@ -424,13 +425,23 @@ static void *game_state_nav_point_storage(
 	return (byte *)game_state_globals.base_address + GAME_STATE_CPU_SIZE;
 }
 
+static boolean game_state_local_battles(void *storage, unsigned long available, boolean restore)
+{
+	unsigned long reserved = hud_nav_points_storage_size();
+	if (game_connection() != _game_connection_local)
+		return TRUE;
+	return coop_enemies_local_checkpoint(game_state_globals.header->unused,
+		storage && available > reserved ? (byte *)storage + reserved : NULL,
+		storage && available > reserved ? (long)(available - reserved) : 0, restore);
+}
+
 static boolean game_state_capture_nav_points(
 	void)
 {
 	unsigned long available;
 	void *storage = game_state_nav_point_storage(&available);
 
-	return hud_nav_points_capture(storage, available);
+	return hud_nav_points_capture(storage, available) && game_state_local_battles(storage, available, FALSE);
 }
 #endif
 
@@ -1107,6 +1118,8 @@ boolean game_state_image_accept(
 		void *storage = game_state_nav_point_storage(&available);
 
 		hud_nav_points_restore(storage, available);
+		if (!game_state_local_battles(storage, available, TRUE))
+			error(_error_silent, "campaign: invalid Bigger Battles data, continuing with original enemy counts");
 	}
 #endif
 	error(_error_silent, "the saved game is taken");

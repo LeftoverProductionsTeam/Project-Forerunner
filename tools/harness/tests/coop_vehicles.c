@@ -276,7 +276,27 @@ static short rider_offsets[4];
 #define object_try_and_get_and_verify_type(index,mask) get(index)
 #define _object_mask_unit 1
 static boolean coop_enemies_host(void) {return connection==2&&coop;}
-static struct { int enabled; } firefight;
+static struct { int enabled,script_owner_checked,scripted_extras; } firefight;
+enum {_game_connection_local=0,_scenario_type_solo=1,_game_difficulty_level_impossible=3,
+      MAXIMUM_ACTORS=512,_game_team_player=0};
+static int difficulty,other_game,other_engine,extraction,scripted;
+static struct {int actual_count;} fixture_actors,*actor_data=&fixture_actors;
+struct encounter_datum {short team_index;};
+static struct encounter_datum team={1};
+static struct encounter_datum *encounter_get(long e){(void)e;return &team;}
+static boolean game_team_is_enemy(short a,short b){return a!=b;}
+static int game_difficulty_level_get(void){return difficulty;}
+static boolean stubbs_mode_active(void){return other_game;}
+static boolean game_engine_running(void){return other_engine;}
+static boolean extraction_owns_map(void){return extraction;}
+static struct scenario *global_scenario_try_and_get(void){return &rider_scenario;}
+static int coop_enemies_authored_round(void){return scripted;}
+static int coop_enemies_player_count(void){return 2;}
+static void platform_log(char const *format,...);
+static void crc_new(unsigned long *v){*v=0;}
+static void crc_checksum_buffer(unsigned long *v,void const *data,long n){
+ const byte *p=data;while(n--)*v=*v*33+*p++;
+}
 static int firefight_groups_bound;
 static void firefight_publish_groups(void) {}
 static void firefight_update(void) {}
@@ -450,6 +470,41 @@ static void rider_release(char const *name) {
  coop_enemies.rider_count=2;
  for(i=0;i<2;i++) {coop_enemies.riders[i].vehicle_index=ship;coop_enemies.riders[i].encounter_index=0x10003;
   coop_enemies.riders[i].squad_index=1;coop_enemies.riders[i].variant_definition_index=5+i;}
+ if(!strcmp(name,"riders-scaling")) {
+  connection=0;rider_scenario.type=_scenario_type_solo;
+  coop_enemies_set_battles(4);CHECK(!coop_enemies_extra_count(0,5),"unknown setting multiplied squad");
+  coop_enemies_set_battles(2);CHECK(coop_enemies_extra_count(0,5)==5,"2x did not double");
+  difficulty=3;CHECK(coop_enemies_extra_count(0,5)==3,"Legendary did not round up");
+  coop_enemies_set_battles(3);CHECK(coop_enemies_extra_count(0,5)==5,"Legendary 3x");
+  connection=2;CHECK(coop_enemies_extra_count(0,5)==10,"online host got local difficulty rule");
+  connection=1;CHECK(!coop_enemies_extra_count(0,5),"client placed extra actors");
+  connection=0;difficulty=0;team.team_index=0;CHECK(!coop_enemies_extra_count(0,5),"allies scaled");
+  team.team_index=1;scripted=1;CHECK(!coop_enemies_extra_count(0,5),"authored FF scaled");
+  scripted=0;extraction=1;CHECK(!coop_enemies_extra_count(0,5),"Extraction scaled");
+  extraction=0;other_game=1;CHECK(!coop_enemies_extra_count(0,5),"Stubbs scaled");
+  other_game=0;other_engine=1;CHECK(!coop_enemies_extra_count(0,5),"competitive mode scaled");
+  other_engine=0;fixture_actors.actual_count=255;CHECK(coop_enemies_extra_count(0,5)==1,"actor reserve breached");
+  return;
+ }
+ if(!strcmp(name,"riders-local")) {
+  long header[7]={0},buf[RIDER_PROFILE_WORDS];
+  connection=0;rider_scenario.type=_scenario_type_solo;now=30;
+  coop_enemies_set_battles(3);coop_enemies_update();now++;
+  CHECK(!coop_enemies_local_checkpoint(header,NULL,0,FALSE),"lost passengers on short save");
+  CHECK(coop_enemies_local_checkpoint(header,buf,sizeof(buf),FALSE),"local save failed");
+  memset(&coop_enemies,0,sizeof(coop_enemies));
+  CHECK(coop_enemies_local_checkpoint(header,buf,sizeof(buf),TRUE)&&coop_enemies.multiplier==3&&
+        coop_enemies.rider_count==1,"local restore lost settings or passengers");
+  now+=RIDER_RELEASE_TICKS-1;coop_enemies_update();
+  CHECK(rider_successes==2&&rider_variants[1]==6,"local resumed passenger missing");
+  buf[0]++;CHECK(!coop_enemies_local_checkpoint(header,buf,sizeof(buf),TRUE)&&
+                  !coop_enemies.rider_count&&coop_enemies.mode==_coop_enemies_none,"corrupt queue accepted");
+  header[0]=0;coop_enemies_set_battles(3);
+  CHECK(coop_enemies_local_checkpoint(header,NULL,0,TRUE)&&coop_enemies.mode==_coop_enemies_none,"legacy save inherited setting");
+  coop_enemies_set_battles(2);
+  CHECK(coop_enemies_local_checkpoint(header,NULL,0,FALSE)&&coop_enemies_local_checkpoint(header,NULL,0,TRUE)&&
+        coop_enemies.multiplier==2,"empty queue required extra storage");return;
+ }
  if(!strcmp(name,"riders-capacity")) {
   long buf[RIDER_PROFILE_WORDS+1],len;short j;
   coop_enemies.vehicle_count=MAXIMUM_RIDING_VEHICLES;

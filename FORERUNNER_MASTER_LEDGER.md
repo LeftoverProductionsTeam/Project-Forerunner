@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Local campaign Bigger Battles after 2e7d116454. Gameplay XML bounds and
+source fixture generation checked. Include local/scaling vehicle cases,
+MCC checkpoint and Spark discovery with the next guarded batch. During
+campaign acceptance compare fresh Off/2x/3x, Legendary rounding, local
+split-screen, old saves, mid-flight Continue and network host independence.
+No native, menu rendering or gameplay claim yet.
+
 Host Extra Enemies script gates after f1f41e18f7. Generated monitor and
 rider fixtures, checked PC unit prefix offsets and all 65,536 squad/extra
 encodings in a model. Run test_coop_monitor.py alongside the passenger

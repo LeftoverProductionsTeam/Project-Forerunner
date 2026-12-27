@@ -564,6 +564,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     for option in ("game.vehicle_emp", "game.vehicle_hijack"):
         assert "default false" in coop[option] and "Local CE campaign only" in coop[option]
     assert "four seconds" in coop["game.vehicle_emp"]
+    assert "off (default), 2x, 3x" in coop["campaign.bigger_battles"]
+    assert "network.coop_enemies_mode" in coop["campaign.bigger_battles"]
     assert "per body" in coop["game.revive"]
     assert "default 5" in coop["game.revive_seconds"]
     assert "default 30" in coop["game.revive_bleed_seconds"]

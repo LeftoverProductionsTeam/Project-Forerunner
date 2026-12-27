@@ -429,6 +429,8 @@ SCREENS = {
              "Campaign. Face an armed ally and hold Action\nto trade weapons. In co-op, enable on both PCs.\nThe host decides.", "desktop"),
             ("VEHICLE HIJACK", "game.vehicle_hijack", ON_OFF,
              "Local campaign only. Hold Action beside an enemy\nseat to board. On a tank, use Melee to hit the hatch\nor Jump to get off.", "desktop"),
+            ("BIGGER BATTLES", "campaign.bigger_battles", [("OFF", "off"), ("2X", "2x"), ("3X", "3x")],
+             "Local campaign. Multiply enemy squads next level.\nLegendary adds half the extras, rounded up.\nSaved games keep their setting.", "desktop"),
             ("VEHICLE EMP", "game.vehicle_emp", ON_OFF,
              "Local campaign only. EMP hits on vehicles or riders\ncut drive power for four seconds. Mounted weapons\nkeep working.", "desktop"),
             ("RAGDOLLS", "game.ragdolls", ON_OFF,

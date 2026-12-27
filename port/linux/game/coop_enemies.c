@@ -40,6 +40,9 @@ Only the host runs the AI, so all of this is the host's.
 #include "ai/ai_scenario_definitions.h"
 #include "ai/encounters.h"
 #include "game/game.h"
+#include "game/game_engine.h"
+#include "memory/crc.h"
+#include "stubbs_mode.h"
 #include "game/game_allegiance.h"
 #include "game/players.h"
 #include "game_modes.h"
@@ -1933,11 +1936,28 @@ static void firefight_update(void)
 	}
 }
 
-/* whether this game has extra enemies (it is a co-op host's, with some
-chosen) */
+/* Local Bigger Battles adapted from erin.cena, OpenH1/goath1
+ * 91ee2090d7e40c8456dd149202e3cbc4668a7afa (AGPL-3.0-or-later).
+ * Local games must never inherit co-op host rules or run the wave director. */
+static boolean coop_enemies_local_campaign(void)
+{
+	return game_connection() == _game_connection_local && !stubbs_mode_active() &&
+		global_scenario_try_and_get() && global_scenario_get()->type == _scenario_type_solo &&
+		!game_engine_running() && !extraction_owns_map();
+}
+
+static void coop_enemies_set_battles(long multiplier)
+{
+	coop_enemies.multiplier = multiplier == 2 || multiplier == 3 ? (short)multiplier : 1;
+	coop_enemies.mode = coop_enemies.multiplier > 1 ? _coop_enemies_multiplier : _coop_enemies_none;
+}
+
 static boolean coop_enemies_on(
 	void)
 {
+	if (game_connection() == _game_connection_local)
+		return coop_enemies.mode != _coop_enemies_none && coop_enemies_local_campaign() &&
+			!coop_enemies_authored_round();
 	/* A startup script can place a squad before the first director tick. */
 	return coop_enemies.mode != _coop_enemies_none && coop_enemies_host() &&
 		(firefight.script_owner_checked || firefight.scripted_extras || !coop_enemies_authored_round());
@@ -2206,6 +2226,12 @@ void coop_enemies_new_game(
 	firefight_groups_bound = FALSE;
 	csmemset(&firefight, 0, sizeof(firefight));
 	csmemset(firefight.respawn_players, NONE, sizeof(firefight.respawn_players));
+	if (game_connection() == _game_connection_local)
+	{
+		char const *choice = config_string("campaign.bigger_battles");
+		coop_enemies_set_battles(choice && !strcmp(choice, "3x") ? 3 : choice && !strcmp(choice, "2x") ? 2 : 1);
+		return;
+	}
 	firefight.enabled = config_boolean("network.firefight_encounter") != 0;
 	firefight.resupply = config_boolean("network.firefight_resupply") != 0;
 	firefight.scripted_extras = config_boolean("network.firefight_scripted_extras") != 0;
@@ -2272,17 +2298,17 @@ void coop_enemies_checkpoint_saved(void)
 enum { RIDER_PROFILE_WORDS = 3 + MAXIMUM_RIDING_VEHICLES * (5 + 2 * MAXIMUM_SEATED_RIDERS)
 	+ 4 * MAXIMUM_KEPT_RIDERS };
 
-long coop_enemies_profile_write(void *out, long capacity, long tick)
+static long coop_enemies_queue_write(struct coop_enemy_state const *state, void *out, long capacity, long tick)
 {
 	long words[RIDER_PROFILE_WORDS], n = 1;
 	short i, j;
-	if (saved_rider_tick == NONE || saved_rider_tick != tick || !coop_enemies_host())
+	if (!state->rider_count)
 		return 0;
-	words[n++] = saved_riders.vehicle_count;
-	words[n++] = saved_riders.rider_count;
-	for (i = 0; i < saved_riders.vehicle_count; ++i)
+	words[n++] = state->vehicle_count;
+	words[n++] = state->rider_count;
+	for (i = 0; i < state->vehicle_count; ++i)
 	{
-		struct coop_riding_vehicle const *v = &saved_riders.vehicles[i];
+		struct coop_riding_vehicle const *v = &state->vehicles[i];
 		words[n++] = v->vehicle_index;
 		words[n++] = v->releasing;
 		words[n++] = v->released_count;
@@ -2294,9 +2320,9 @@ long coop_enemies_profile_write(void *out, long capacity, long tick)
 			words[n++] = v->seat_indices[j];
 		}
 	}
-	for (i = 0; i < saved_riders.rider_count; ++i)
+	for (i = 0; i < state->rider_count; ++i)
 	{
-		struct coop_kept_rider const *r = &saved_riders.riders[i];
+		struct coop_kept_rider const *r = &state->riders[i];
 		words[n++] = r->vehicle_index;
 		words[n++] = r->variant_definition_index;
 		words[n++] = r->encounter_index;
@@ -2308,6 +2334,13 @@ long coop_enemies_profile_write(void *out, long capacity, long tick)
 		return NONE;
 	csmemcpy(out, words, n * sizeof(long));
 	return (long)(n * sizeof(long));
+}
+
+long coop_enemies_profile_write(void *out, long capacity, long tick)
+{
+	if (saved_rider_tick == NONE || saved_rider_tick != tick || !coop_enemies_host())
+		return 0;
+	return coop_enemies_queue_write(&saved_riders, out, capacity, tick);
 }
 
 static boolean coop_rider_handle_valid(long index)
@@ -2322,7 +2355,7 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 	long words[RIDER_PROFILE_WORDS], count, n = 3;
 	short i, j;
 	if (!in || bytes < (long)(3 * sizeof(long)) || tick < 0 || tick > 0x7fffffffL - RIDER_RELEASE_TICKS ||
-		!coop_enemies_host())
+		(!coop_enemies_host() && !coop_enemies_local_campaign()))
 		return NONE;
 	csmemcpy(&count, in, sizeof(count));
 	if (count < 3 || count > RIDER_PROFILE_WORDS || count > bytes / (long)sizeof(long))
@@ -2418,7 +2451,7 @@ static void coop_enemies_restore_riders(long restored_tick)
 	coop_enemies.vehicle_count = 0;
 	coop_enemies.rider_count = 0;
 	if (restored_tick == NONE || restored_tick != saved_rider_tick ||
-		!coop_enemies_host() || firefight.enabled)
+		(!coop_enemies_host() && !coop_enemies_local_campaign()) || firefight.enabled)
 		return;
 
 	/* Preserve current host and script rules. Never shift the snapshot itself
@@ -2433,6 +2466,71 @@ static void coop_enemies_restore_riders(long restored_tick)
 			vehicle->next_release_time = game_time_get() + (remaining > 0 ? remaining : 0);
 		}
 	}
+}
+
+/* Local campaign checkpoints keep the level choice in four reserved header
+ * words. Only pending passengers need storage beyond the HUD extension.
+ * No sidecar, pointer, change to allocation sizes or host profile writes. */
+enum { LOCAL_BATTLES_SIGNATURE = 0x46424231 };
+
+boolean coop_enemies_local_checkpoint(long *header, void *storage, long available, boolean restore)
+{
+	long bytes;
+	unsigned long crc;
+	if (!coop_enemies_local_campaign())
+		return TRUE;
+	if (!restore)
+	{
+		if (coop_enemies.mode == _coop_enemies_none)
+		{
+			if (header[0] == LOCAL_BATTLES_SIGNATURE)
+				header[0] = 0;
+			return TRUE;
+		}
+		bytes = coop_enemies_queue_write(&coop_enemies, storage, available, game_time_get());
+		if (bytes == NONE)
+		{
+			platform_log("campaign: checkpoint too small for waiting passengers, previous checkpoint retained");
+			return FALSE;
+		}
+		header[0] = LOCAL_BATTLES_SIGNATURE;
+		header[1] = coop_enemies.multiplier;
+		header[2] = bytes;
+	}
+	else
+	{
+		/* Older saves had no multiplier, even if the current menu enables it. */
+		coop_enemies_set_battles(1);
+		coop_enemies.vehicle_count = coop_enemies.rider_count = 0;
+		profile_riders_pending = FALSE;
+		saved_rider_tick = NONE;
+		if (header[0] != LOCAL_BATTLES_SIGNATURE)
+			return TRUE;
+		bytes = header[2];
+		if (bytes < 0 || bytes > available || bytes > (long)(RIDER_PROFILE_WORDS * sizeof(long)))
+			return FALSE;
+	}
+	crc_new(&crc);
+	crc_checksum_buffer(&crc, header, 3 * sizeof(long));
+	if (bytes)
+		crc_checksum_buffer(&crc, storage, bytes);
+	if (!restore)
+		header[3] = (long)crc;
+	else
+	{
+		if ((unsigned long)header[3] != crc || (header[1] != 2 && header[1] != 3))
+			return FALSE;
+		if (bytes && coop_enemies_profile_read(storage, bytes, game_time_get(), TRUE) != bytes)
+		{
+			profile_riders_pending = FALSE;
+			saved_rider_tick = NONE;
+			return FALSE;
+		}
+		coop_enemies_set_battles(header[1]);
+		if (bytes)
+			coop_enemies_restore_riders(game_time_get());
+	}
+	return TRUE;
 }
 
 void coop_enemies_reset(long restored_tick)
@@ -2475,7 +2573,11 @@ short coop_enemies_extra_count(
 	if (!game_team_is_enemy(_game_team_player, encounter->team_index))
 		return 0;
 	if (coop_enemies.mode == _coop_enemies_multiplier)
+	{
 		extra = (long)count * (coop_enemies.multiplier - 1);
+		if (game_connection() == _game_connection_local && game_difficulty_level_get() == _game_difficulty_level_impossible)
+			extra = (extra + 1) / 2;
+	}
 	else
 	{
 		players = coop_enemies_player_count();
@@ -2668,10 +2770,13 @@ void coop_enemies_update(
 	long now = game_time_get();
 	short vehicle_number;
 
-	if (!coop_enemies_host())
+	if (coop_enemies_host())
+	{
+		firefight_update();
+		if (firefight.enabled && firefight_groups_bound) firefight_publish_groups();
+	}
+	else if (!coop_enemies.vehicle_count || !coop_enemies_local_campaign())
 		return;
-	firefight_update();
-	if (firefight.enabled && firefight_groups_bound) firefight_publish_groups();
 	for (vehicle_number = coop_enemies.vehicle_count - 1; vehicle_number >= 0; vehicle_number--)
 	{
 		struct coop_riding_vehicle *vehicle = &coop_enemies.vehicles[vehicle_number];
