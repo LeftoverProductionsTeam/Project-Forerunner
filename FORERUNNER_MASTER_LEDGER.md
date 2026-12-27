@@ -8,9 +8,10 @@ Blood Gulch SWAT file override passed locally. Score 37 and two distinct
 Warthogs were present. All six pending file bases ran locally on D3D11.
 Gun Game used its map-derived target of 8. The five other targets matched
 the authored scores. Native selection retained the active settings after
-invalid and missing files and applied a repaired file. Game Setup arrows,
-rendered reload feedback, OpenCE file recovery, match outcomes,
-weapon progression and replication to a guest remain open. Leave installed CE unchanged pending validation.
+invalid and missing files and applied a repaired file. Rendered Game Setup
+selection and OpenCE reload passed. Rejecting 1001 kept Arena 37 and
+repairing the file loaded Arena 41 in place. Match outcomes, weapon
+progression and guest replication remain open. Keep installed CE unchanged.
 
 Latest CE 9bc47e24d0 includes Infection combat forms and direct OpenCE
 rule files. A private two-client Infection timeout completed on OpenGL.

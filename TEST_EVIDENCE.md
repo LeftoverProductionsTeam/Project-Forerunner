@@ -1,5 +1,18 @@
 # Forerunner test evidence
 
+## CE Game Setup file recovery — private d8f9fab524
+
+D3D11 640×480, 30 FPS cap. Opened chupathingy/host/setup_screen directly
+with a temporary hostrules.toml. Game Type left from Slayer selected
+Arena 37 [FILE] and the log confirmed engine 2, score 37. Replaced the file
+with SWAT score 1001 and pressed A. The screen kept Arena 37, reported
+"Reload failed. Previous rules kept. Check the TOML file." and the parser
+logged rejection. Repaired the same file, pressed A, saw Arena 41 [FILE]
+and "Reloaded game type." Log confirmed engine 2, score 41. All three
+frames inspected. Exit 0, 24.30 s, peak job commit 2466.5 MiB. This
+closes the desktop selector and reload check only. No connected server
+or guest. Private rendered checks remain outside the grouped test count.
+
 ## CE native file reload recovery on 02f8c71fb3 runtime sources
 
 test_reload_keeps_last_valid_rules_until_repaired passed in the existing

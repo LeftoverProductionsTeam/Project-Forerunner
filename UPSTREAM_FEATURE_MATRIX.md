@@ -5,7 +5,8 @@
 PC Custom selection rendered Arena 37 [FILE] and read the named SWAT file.
 Six local Blood Gulch sessions verified actual targets and SWAT vehicle
 spawns. The previous Infection two-client result remains separate. See
-TEST_EVIDENCE.md for limits. Lobby reload and guest agreement remain open.
+TEST_EVIDENCE.md for limits. Game Setup file reload passed privately, including failure recovery.
+Guest agreement remains open.
 
 ## Earlier CE extended host rules, source checks
 

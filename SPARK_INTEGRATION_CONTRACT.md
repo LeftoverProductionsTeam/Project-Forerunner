@@ -1,6 +1,6 @@
 # Spark–Forerunner integration contract status
 
-## CE PC file picker, source b922c6bd5a pending Win64 qualification
+## CE PC file picker, private Win64 d8f9fab524
 
 Check custom_mode.opence_file_limits for "Direct play and Create Game".
 Older direct-only builds must still use file: as below. The same seven
@@ -8,8 +8,10 @@ bases, host save folder, multiplayer caches and rule validation apply.
 Write files before the menu loads. Custom lists file rows after saved
 profiles. Game Setup cycles files with the Game Type arrows. Accept on
 a file reloads its rules. Failed reads leave the active rules intact.
-Restart the match to apply changes. Names and previews are from the menu
-scan. Verify the loaded filename, engine and score in the host log.
+Restart the match to apply changes. Custom list names and previews are
+from the menu scan. Game Setup updates the selected name after reload.
+Private D3D11 verification covered SWAT score 37, rejected 1001 and
+repaired score 41 without reopening the screen. Verify the loaded filename, engine and score in the host log.
 No new sidecar, guest install, profile writeback or live edit channel.
 
 Gun Game derives the winning score from the map's available weapon
