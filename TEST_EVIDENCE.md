@@ -1,5 +1,21 @@
 # Forerunner test evidence
 
+## CE Delta Guide, private Windows 974d82456b
+
+Win64 SHA-256 529e69118a42c07b6b73fb98e115c60a0346b6a06fda416ccee3a1cbcd678cbf.
+Grouped build elapsed 106.08 s including lease wait, owned tree 9.94 s
+and peak commit 265 MiB. LNK4217 XML_StopParser warning. Three source
+checks and two new native Guide cases passed. Browser offline policy
+case also passed. Native cases check cursor sound calls, not audible output.
+Isolated Blood Gulch 640x480 capped at 30, exit 0, live tick 240,
+five frames, 2023.4 MiB peak commit. Staged files measured 931202944
+bytes before disposal, not a continuously sampled peak. No FPS claim.
+The underlying game buffer omitted the Guide even with DELTA: opened.
+HALO_SCREENSHOT_WINDOW=1 captured the composed 640x480 window. Reviewed
+Party with "Internet play is off." and no party action rows, PNG SHA-256
+74f917dbb98ca8d0cd13fad711f133509a962237d264740b9c1cb87b571c16a4.
+No release change. Captures and temporary directories disposed.
+
 ## Private ODST 18 — added-floor search verified, Chasm Ten still stalls
 
 f21057de2d, base f901146bd0. Win64 SHA-256

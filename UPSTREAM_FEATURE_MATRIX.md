@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+## CE Delta Guide — private 974d82456b
+
+ChupathingyCE #3362 and #3649 mouse selection and cursor feedback,
+#2808 and #3188 offline sign-in, party and record prompts, #3360 voice
+help. Guide portions only. The local Delta endpoint exception follows
+the browser policy. Compiled and native logic checked. No new authored
+data, protocol, Spark serialization or live-edit requirement. Attribution
+and source revisions in CONTRIBUTORS.md.
+
 ## ODST Firefight navigation — private, partial
 
 Ark f901146bd0, patches 16–18. ChupathingyCE #3699 and #4068 floor
