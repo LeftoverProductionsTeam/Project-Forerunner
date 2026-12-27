@@ -95,7 +95,10 @@ def run_host_continue(work, executable, data_root, net):
                 if None in ticks:
                     continue
                 if baseline is None:
-                    writes = re.findall(marker, text(debug[0]))
+                    host_log = text(debug[0])
+                    refusal = re.search(r"(?:co-op: session checkpoints only|network test: host (?:profile unavailable|has no readable))[^\n]*", host_log)
+                    assert not refusal, refusal[0]
+                    writes = re.findall(marker, host_log)
                     if not writes or not checkpoint.is_file() or not checkpoint.stat().st_size:
                         continue
                     if not continuing:

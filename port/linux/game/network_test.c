@@ -3287,6 +3287,8 @@ void network_test_update(
 						if (last != NONE && player_profile_get(last, &profile))
 							player_ui_set_active_player_profile(0, last, &profile);
 					}
+					platform_log("network test: host profile %s",
+						player_ui_get_active_player_profile_index(0) == NONE ? "unavailable" : "selected");
 					if (config_boolean("debug.network_test_coop_continue") && !config_boolean("network.online"))
 					{
 						char saved_map[256];

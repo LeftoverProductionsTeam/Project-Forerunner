@@ -2623,7 +2623,11 @@ void network_coop_game_started(void)
 	game = network_game_get_game();
 	profile = player_ui_get_active_player_profile_index(0);
 	if (!game || main_get_solo_level_from_name(game->map.name) == NONE || profile == NONE)
+	{
+		error(_error_silent, "co-op: session checkpoints only (%s)",
+			profile == NONE ? "no active profile" : "map outside stock campaign");
 		return;
+	}
 	if (resume)
 	{
 		if (selected != profile || !game_state_port_coop_load())
@@ -2640,6 +2644,7 @@ void network_coop_game_started(void)
 	}
 	coop_continue_profile = profile;
 	coop_allow_profile_save = TRUE;
+	error(_error_silent, "co-op: host profile saves enabled for %s", game->map.name);
 #endif
 }
 

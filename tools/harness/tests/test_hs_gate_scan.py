@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import build, read, run, function, structure, mutated, CHECK_FAILED
+from harness import build, read, run, function, structure, mutated, CHECK_FAILED, enum_with
 
 
 def declared_enum(source, member):
@@ -21,6 +21,8 @@ def generated(fault=None):
     definitions = read('source/hs/hs_scenario_definitions.h')
     hs = read('source/hs/hs.h')
     types = '\n'.join([
+        enum_with(runtime, 'HS_THREAD_STACK_SIZE'),
+        '#define HS_UNION_SLOT(type, name) struct { type name; };',
         declared_enum(runtime, '_hs_thread_type_script'), declared_enum(runtime, '_hs_syntax_node_primitive_bit'),
         declared_enum(hs, '_hs_function_begin'), declared_enum(definitions, '_hs_script_continuous'),
         structure(definitions, 'hs_script'), structure(definitions, 'hs_syntax_node'),
