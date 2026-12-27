@@ -19,7 +19,8 @@ def generated(fault=None):
         'coop_enemies_local_campaign', 'coop_enemies_set_battles', 'coop_enemies_on', 'coop_enemies_extra_count',
         'coop_enemies_copy_riders', 'coop_enemies_queue_write', 'coop_enemies_profile_write', 'coop_rider_handle_valid',
         'coop_enemies_profile_read', 'coop_enemies_checkpoint_saved', 'coop_enemies_restore_riders',
-        'coop_enemies_local_checkpoint', 'coop_enemies_forget_vehicle', 'coop_enemies_riders_getting_out', 'coop_enemies_update'))
+        'coop_enemies_local_checkpoint', 'coop_enemies_wait_for_bsp', 'coop_enemies_place_waiting',
+        'coop_enemies_forget_vehicle', 'coop_enemies_riders_getting_out', 'coop_enemies_update'))
     network = read('port/linux/game/network_objects.c')
     end = network.index('} objects_client_unsteered_path[MAXIMUM_TRACKED_OBJECTS];')
     start = network.rindex('static struct', 0, end)
@@ -92,6 +93,7 @@ def generated(fault=None):
                 '\n' + structure(cheats, 'forge_sidecar_placement') + '\n' + function(cheats, 'forge_sidecar_restore')),
             ('rider_types.inc', enum_with(riders, 'MAXIMUM_KEPT_RIDERS =') + '\n' +
              structure(riders, 'coop_riding_vehicle') + '\n' + structure(riders, 'coop_kept_rider') + '\n' +
+             structure(riders, 'coop_waiting_extra') + '\n' +
              structure(read('source/ai/ai_scenario_definitions.h'), 'actor_starting_location')),
             ('rider_release.inc', release))
 
@@ -190,7 +192,7 @@ def test_forge_place(case):
     assert status == 0, output
 
 
-@pytest.mark.parametrize('case', ['retry', 'seated', 'destroyed', 'authority', 'recycled', 'checkpoint', 'discard', 'profile', 'capacity', 'local', 'scaling'])
+@pytest.mark.parametrize('case', ['retry', 'seated', 'destroyed', 'authority', 'recycled', 'checkpoint', 'discard', 'profile', 'capacity', 'local', 'scaling', 'waiting'])
 def test_dropship_rider_release(case):
     status, output = run(build('coop_vehicles', generated()), 'riders-' + case)
     assert status == 0, output

@@ -266,6 +266,7 @@ static boolean valid_real_vector3d_axes2(real_vector3d const *f,real_vector3d co
 }
 #include "under_test.inc"
 
+enum { MAXIMUM_ACTORS=512 };
 #include "rider_types.inc"
 struct squad_definition {short default_state,initial_state;};
 struct encounter_definition {struct tag_block squads;};
@@ -278,7 +279,7 @@ static short rider_offsets[4];
 static boolean coop_enemies_host(void) {return connection==2&&coop;}
 static struct { int enabled,script_owner_checked,scripted_extras; } firefight;
 enum {_game_connection_local=0,_scenario_type_solo=1,_game_difficulty_level_impossible=3,
-      MAXIMUM_ACTORS=512,_game_team_player=0};
+      _game_team_player=0};
 static int difficulty,other_game,other_engine,extraction,scripted;
 static struct {int actual_count;} fixture_actors,*actor_data=&fixture_actors;
 struct encounter_datum {short team_index;};
@@ -321,6 +322,13 @@ struct tag_iterator {long tag;};
 static void tag_iterator_new(struct tag_iterator *it,long group){CHECK(group==51,"wrong tag group");it->tag=5;}
 static long tag_iterator_next(struct tag_iterator *it){return it->tag<=6?it->tag++:NONE;}
 static boolean encounter_try_and_get(long index){return index==0x10003;}
+static int waiting_scans,waiting_attempts,waiting_ready,waiting_dead;
+static boolean encounter_extra_squad_alive(long e,short s){
+ CHECK(e==0x10003&&s==1,"wrong squad");waiting_scans++;return !waiting_dead;
+}
+static boolean encounter_retry_extra(long e,short s,short n){
+ CHECK(e==0x10003&&s==1&&n==1+waiting_attempts%2,"queue order");waiting_attempts++;return waiting_ready;
+}
 #include "rider_release.inc"
 
 static long reset(void) {
@@ -470,6 +478,27 @@ static void rider_release(char const *name) {
  coop_enemies.rider_count=2;
  for(i=0;i<2;i++) {coop_enemies.riders[i].vehicle_index=ship;coop_enemies.riders[i].encounter_index=0x10003;
   coop_enemies.riders[i].squad_index=1;coop_enemies.riders[i].variant_definition_index=5+i;}
+ if(!strcmp(name,"riders-waiting")) {
+  long buf[RIDER_PROFILE_WORDS],len;
+  memset(&coop_enemies,0,sizeof(coop_enemies));coop_enemies_set_battles(3);
+  coop_enemies_wait_for_bsp(0x10003,1,1);coop_enemies_wait_for_bsp(0x10003,1,2);
+  fixture_actors.actual_count=254;
+  CHECK(!coop_enemies_extra_count(0,4),"waiting actors overbooked reserve");
+  now=15;coop_enemies_update();CHECK(!waiting_attempts&&coop_enemies.waiting_count==2,"reserve breached");
+  fixture_actors.actual_count=0;now++;coop_enemies_update();CHECK(!waiting_attempts,"retried every tick");
+  now=30;coop_enemies_update();CHECK(waiting_attempts==2&&waiting_scans==2,"repeated squad scans");
+  coop_enemies_checkpoint_saved();len=coop_enemies_profile_write(buf,sizeof(buf),now);
+  CHECK(len==7*sizeof(long),"waiting-only checkpoint lost");
+  buf[4]=0;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"zero spawn ordinal accepted");buf[4]=0x10001;
+  coop_enemies.waiting_count=0;
+  CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==len,"waiting profile rejected");
+  coop_enemies_restore_riders(NONE);CHECK(coop_enemies.waiting_count==2,"waiting queue not restored");
+  waiting_ready=1;now=45;connection=1;coop_enemies_update();CHECK(waiting_attempts==2,"guest placed extras");
+  connection=2;coop_enemies_update();now=60;coop_enemies_update();
+  CHECK(waiting_attempts==4&&!coop_enemies.waiting_count&&rider_statuses==1,"lost or duplicated releases");
+  coop_enemies_restore_riders(30);waiting_dead=1;coop_enemies_update();
+  CHECK(!coop_enemies.waiting_count&&waiting_attempts==4,"revived cleared squad");return;
+ }
  if(!strcmp(name,"riders-scaling")) {
   connection=0;rider_scenario.type=_scenario_type_solo;
   coop_enemies_set_battles(4);CHECK(!coop_enemies_extra_count(0,5),"unknown setting multiplied squad");
@@ -520,6 +549,7 @@ static void rider_release(char const *name) {
    coop_enemies.riders[i]=coop_enemies.riders[0];
    coop_enemies.riders[i].vehicle_index=coop_enemies.vehicles[i%MAXIMUM_RIDING_VEHICLES].vehicle_index;
   }
+  for(i=0;i<MAXIMUM_WAITING_EXTRAS;i++)coop_enemies_wait_for_bsp(0x10003,1,(short)(i+1));
   coop_enemies_checkpoint_saved();buf[RIDER_PROFILE_WORDS]=123;
   len=coop_enemies_profile_write(buf,sizeof(buf),now);
   CHECK(len==RIDER_PROFILE_WORDS*sizeof(long)&&buf[RIDER_PROFILE_WORDS]==123,"full queue overran homes");

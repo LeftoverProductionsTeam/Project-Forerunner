@@ -109,6 +109,8 @@ enum
 	MAXIMUM_RIDING_VEHICLES = 32,
 	MAXIMUM_SEATED_RIDERS = 16,
 	MAXIMUM_KEPT_RIDERS = 512,
+	MAXIMUM_WAITING_EXTRAS = MAXIMUM_ACTORS,
+	WAITING_EXTRAS_TICKS = 15,
 	/* a kept rider placed every this many ticks, as the seated ones
 	jumped out */
 	RIDER_RELEASE_TICKS = 4,
@@ -162,7 +164,15 @@ struct coop_riding_vehicle
 	long next_release_time;
 };
 
-/* a rider left without a seat, to place once its vehicle's get out */
+/* The starting location is derived from the same squad and ordinal on retry. */
+struct coop_waiting_extra
+{
+	long encounter_index;
+	short squad_index;
+	short extra_number;
+};
+
+/* A passenger without a seat waits for the seated passengers to exit. */
 struct coop_kept_rider
 {
 	long vehicle_index;
@@ -185,6 +195,8 @@ static struct coop_enemy_state
 	short vehicle_count;
 	struct coop_kept_rider riders[MAXIMUM_KEPT_RIDERS];
 	short rider_count;
+	short waiting_count;
+	struct coop_waiting_extra waiting[MAXIMUM_WAITING_EXTRAS];
 } coop_enemies;
 
 /* Host checkpoint queue. Adapted from erin.cena, OpenH1/goath1
@@ -2275,6 +2287,8 @@ static void coop_enemies_copy_riders(struct coop_enemy_state *to, struct coop_en
 {
 	to->vehicle_count = from->vehicle_count;
 	to->rider_count = from->rider_count;
+	to->waiting_count = from->waiting_count;
+	csmemcpy(to->waiting, from->waiting, from->waiting_count * sizeof(from->waiting[0]));
 	csmemcpy(to->vehicles, from->vehicles, from->vehicle_count * sizeof(from->vehicles[0]));
 	csmemcpy(to->riders, from->riders, from->rider_count * sizeof(from->riders[0]));
 }
@@ -2285,24 +2299,24 @@ void coop_enemies_checkpoint_saved(void)
 	 * supersedes the previous checkpoint, including a save at the same tick. */
 	profile_riders_pending = FALSE;
 	saved_rider_tick = NONE;
-	if (coop_enemies_host() && !firefight.enabled && coop_enemies.rider_count)
+	if (coop_enemies_host() && !firefight.enabled && (coop_enemies.rider_count || coop_enemies.waiting_count))
 	{
 		coop_enemies_copy_riders(&saved_riders, &coop_enemies);
 		saved_rider_tick = game_time_get();
 	}
 }
 
-/* FRCOOP02 puts the active passenger rows before the original vehicle homes.
+/* FRCOOP02 puts active passengers and deferred squads before vehicle homes.
  * Use aligned scalar copies, never actor pointers, padding or unused seats.
  * The host record already covers this section with its payload CRC. */
 enum { RIDER_PROFILE_WORDS = 3 + MAXIMUM_RIDING_VEHICLES * (5 + 2 * MAXIMUM_SEATED_RIDERS)
-	+ 4 * MAXIMUM_KEPT_RIDERS };
+	+ 4 * MAXIMUM_KEPT_RIDERS + 2 * MAXIMUM_WAITING_EXTRAS };
 
 static long coop_enemies_queue_write(struct coop_enemy_state const *state, void *out, long capacity, long tick)
 {
 	long words[RIDER_PROFILE_WORDS], n = 1;
 	short i, j;
-	if (!state->rider_count)
+	if (!state->rider_count && !state->waiting_count)
 		return 0;
 	words[n++] = state->vehicle_count;
 	words[n++] = state->rider_count;
@@ -2328,6 +2342,13 @@ static long coop_enemies_queue_write(struct coop_enemy_state const *state, void 
 		words[n++] = r->encounter_index;
 		/* The low 15 bits are a nonnegative native squad index. */
 		words[n++] = r->squad_index | (r->extra ? 0x8000L : 0);
+	}
+	/* Optional tail within the existing bounded, checksummed section. */
+	for (i = 0; i < state->waiting_count; ++i)
+	{
+		struct coop_waiting_extra const *w = &state->waiting[i];
+		words[n++] = w->encounter_index;
+		words[n++] = ((long)w->squad_index << 16) | w->extra_number;
 	}
 	words[0] = n;
 	if (capacity < (long)(n * sizeof(long)))
@@ -2361,7 +2382,8 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 	if (count < 3 || count > RIDER_PROFILE_WORDS || count > bytes / (long)sizeof(long))
 		return NONE;
 	csmemcpy(words, in, count * sizeof(long));
-	if (words[1] < 1 || words[1] > MAXIMUM_RIDING_VEHICLES || words[2] < 1 || words[2] > MAXIMUM_KEPT_RIDERS)
+	if (words[1] < 0 || words[1] > MAXIMUM_RIDING_VEHICLES || words[2] < 0 || words[2] > MAXIMUM_KEPT_RIDERS ||
+		(words[2] && !words[1]))
 		return NONE;
 	csmemset(&queue, 0, sizeof(queue));
 	queue.vehicle_count = (short)words[1];
@@ -2390,7 +2412,7 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 			v->seat_indices[j] = (short)words[n++];
 		}
 	}
-	if (n + 4 * queue.rider_count != count)
+	if (n + 4 * queue.rider_count > count)
 		return NONE;
 	for (i = 0; i < queue.rider_count; ++i)
 	{
@@ -2424,6 +2446,25 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 				return NONE;
 		}
 	}
+	if ((count - n) % 2 || (count - n) / 2 > MAXIMUM_WAITING_EXTRAS || (!queue.rider_count && n == count))
+		return NONE;
+	while (n < count)
+	{
+		struct coop_waiting_extra *w = &queue.waiting[queue.waiting_count++];
+		struct encounter_definition *definition;
+		long row, packed;
+		w->encounter_index = words[n++];
+		row = DATUM_INDEX_TO_ABSOLUTE_INDEX(w->encounter_index);
+		packed = words[n++];
+		if (!(w->encounter_index >> 16) || !VALID_INDEX(row, global_scenario_get()->ai_encounters.count) ||
+			packed < 0 || packed > 0x7fffffffL || !(packed & 0xffffL) || (packed & 0xffffL) > MAXIMUM_WAITING_EXTRAS)
+			return NONE;
+		definition = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->ai_encounters, row, struct encounter_definition);
+		w->squad_index = (short)(packed >> 16);
+		w->extra_number = (short)(packed & 0xffffL);
+		if (!VALID_INDEX(w->squad_index, definition->squads.count))
+			return NONE;
+	}
 	if (apply)
 	{
 		/* Only the accepted world owns these salted runtime handles. */
@@ -2431,6 +2472,9 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 			return NONE;
 		for (i = 0; i < queue.rider_count; ++i)
 			if (!encounter_try_and_get(queue.riders[i].encounter_index))
+				return NONE;
+		for (i = 0; i < queue.waiting_count; ++i)
+			if (!encounter_try_and_get(queue.waiting[i].encounter_index))
 				return NONE;
 		coop_enemies_copy_riders(&saved_riders, &queue);
 		saved_rider_tick = tick;
@@ -2449,7 +2493,7 @@ static void coop_enemies_restore_riders(long restored_tick)
 		profile_riders_pending = FALSE;
 	}
 	coop_enemies.vehicle_count = 0;
-	coop_enemies.rider_count = 0;
+	coop_enemies.rider_count = coop_enemies.waiting_count = 0;
 	if (restored_tick == NONE || restored_tick != saved_rider_tick ||
 		(!coop_enemies_host() && !coop_enemies_local_campaign()) || firefight.enabled)
 		return;
@@ -2490,7 +2534,7 @@ boolean coop_enemies_local_checkpoint(long *header, void *storage, long availabl
 		bytes = coop_enemies_queue_write(&coop_enemies, storage, available, game_time_get());
 		if (bytes == NONE)
 		{
-			platform_log("campaign: checkpoint too small for waiting passengers, previous checkpoint retained");
+			platform_log("campaign: checkpoint too small for pending reinforcements, previous checkpoint retained");
 			return FALSE;
 		}
 		header[0] = LOCAL_BATTLES_SIGNATURE;
@@ -2501,7 +2545,7 @@ boolean coop_enemies_local_checkpoint(long *header, void *storage, long availabl
 	{
 		/* Older saves had no multiplier, even if the current menu enables it. */
 		coop_enemies_set_battles(1);
-		coop_enemies.vehicle_count = coop_enemies.rider_count = 0;
+		coop_enemies.vehicle_count = coop_enemies.rider_count = coop_enemies.waiting_count = 0;
 		profile_riders_pending = FALSE;
 		saved_rider_tick = NONE;
 		if (header[0] != LOCAL_BATTLES_SIGNATURE)
@@ -2586,7 +2630,7 @@ short coop_enemies_extra_count(
 		extra = ((long)count * coop_enemies.percent * (players - 1) + 50) / 100;
 		extra = MIN(extra, (long)count * (COOP_ENEMIES_MAXIMUM_GROWTH - 1));
 	}
-	room = MAXIMUM_ACTORS - COOP_ENEMIES_LEVEL_ACTORS - actor_data->actual_count;
+	room = MAXIMUM_ACTORS - COOP_ENEMIES_LEVEL_ACTORS - actor_data->actual_count - coop_enemies.waiting_count;
 	return (short)PIN(extra, 0, MAX(room, 0));
 }
 
@@ -2764,6 +2808,50 @@ boolean coop_enemies_rider_unseated(
 	return TRUE;
 }
 
+/* OpenH1/goath1 #829, g0atbutt, d6f9cc269959fe33e7fae7842359b3fd6b666229
+ * (AGPL-3.0-or-later). Group adjacent rows to scan a squad once per pass. */
+void coop_enemies_wait_for_bsp(long encounter_index, short squad_index, short number)
+{
+	if (coop_enemies.waiting_count < MAXIMUM_WAITING_EXTRAS)
+	{
+		struct coop_waiting_extra *w = &coop_enemies.waiting[coop_enemies.waiting_count++];
+		w->encounter_index = encounter_index;
+		w->squad_index = squad_index;
+		w->extra_number = number;
+	}
+}
+
+static void coop_enemies_place_waiting(void)
+{
+	long previous = NONE, changed = NONE;
+	short squad = NONE, i, kept = 0;
+	boolean alive = FALSE;
+	for (i = 0; i < coop_enemies.waiting_count; ++i)
+	{
+		struct coop_waiting_extra w = coop_enemies.waiting[i];
+		if (previous != w.encounter_index || squad != w.squad_index)
+		{
+			previous = w.encounter_index;
+			squad = w.squad_index;
+			alive = encounter_extra_squad_alive(previous, squad);
+		}
+		if (!alive)
+			continue;
+		if (actor_data->actual_count >= MAXIMUM_ACTORS - COOP_ENEMIES_LEVEL_ACTORS ||
+			!encounter_retry_extra(previous, squad, w.extra_number))
+		{
+			coop_enemies.waiting[kept++] = w;
+			continue;
+		}
+		if (changed != NONE && changed != previous)
+			encounter_update_status(changed);
+		changed = previous;
+	}
+	coop_enemies.waiting_count = kept;
+	if (changed != NONE)
+		encounter_update_status(changed);
+}
+
 void coop_enemies_update(
 	void)
 {
@@ -2775,8 +2863,10 @@ void coop_enemies_update(
 		firefight_update();
 		if (firefight.enabled && firefight_groups_bound) firefight_publish_groups();
 	}
-	else if (!coop_enemies.vehicle_count || !coop_enemies_local_campaign())
+	else if ((!coop_enemies.vehicle_count && !coop_enemies.waiting_count) || !coop_enemies_local_campaign())
 		return;
+	if (coop_enemies.waiting_count && now % WAITING_EXTRAS_TICKS == 0)
+		coop_enemies_place_waiting();
 	for (vehicle_number = coop_enemies.vehicle_count - 1; vehicle_number >= 0; vehicle_number--)
 	{
 		struct coop_riding_vehicle *vehicle = &coop_enemies.vehicles[vehicle_number];

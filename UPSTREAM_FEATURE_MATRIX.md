@@ -18,7 +18,13 @@ Off, 2x and 3x for solo and local split-screen. The native actor reserve,
 Monitor exclusion and Legendary reduction are shared with encounter
 placement. Forerunner reuses its own checked queue codec inside the
 checkpoint, avoiding a separate profile file. Source and menu checks only.
-Defer parity claims for crowded encounters that require deferred placement.
+The placement queue adapts g0atbutt's [OpenH1/goath1 #829](https://github.com/OpenH1/goath1/pull/829)
+([d6f9cc2699](https://github.com/OpenH1/goath1/commit/d6f9cc269959fe33e7fae7842359b3fd6b666229)).
+Only scaled placements awaiting campaign ground are deferred. Forerunner
+retains pending rows while the actor reserve is full and checks adjacent
+rows against squad membership once per group. Separate regional residency
+is unchanged. Actor-sized spacing, firing-position fallback and varied
+idle phases from that change are outside this adaptation.
 
 ### CE effects spanning more than eight bitmap pages
 

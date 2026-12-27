@@ -139,6 +139,8 @@ struct encounter_datum *encounter_iterator_next(
 	struct encounter_iterator *iterator);
 void encounter_update_status(
 	long encounter_index);
+boolean encounter_extra_squad_alive(long encounter_index, short squad_index);
+boolean encounter_retry_extra(long encounter_index, short squad_index, short number);
 void encounter_create(
 	long encounter_index,
 	short desired_platoon_index,

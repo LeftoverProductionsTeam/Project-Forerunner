@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Deferred campaign placements after d4a9055a29. Generated source fixtures
+and checked 7,737 independent queue cases and 4,096 row encodings.
+Include monitor wait and vehicle waiting/capacity cases in the same suite.
+In the next scaled campaign pass use a50 with a late switch_bsp, save
+before the switch, then check guest counts, no stacked arrivals and no
+reinforcements from a cleared squad after Continue. Native checks pending.
+
 Local campaign Bigger Battles after 2e7d116454. Gameplay XML bounds and
 source fixture generation checked. Include local/scaling vehicle cases,
 MCC checkpoint and Spark discovery with the next guarded batch. During

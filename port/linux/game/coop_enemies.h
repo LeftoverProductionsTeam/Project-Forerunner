@@ -23,8 +23,9 @@ long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean ap
 
 void coop_enemies_direct_pursuer(long actor_index, boolean wake);
 
-/* encounters.c: how many enemies more a squad placed with `count` gets
-(none but on a co-op host, for an encounter of the players' enemies) */
+/* Local campaign and network host only. Defer scaled placements until
+ * their campaign structure loads. Authored placements stay immediate. */
+void coop_enemies_wait_for_bsp(long encounter_index, short squad_index, short number);
 short coop_enemies_extra_count(
 	long encounter_index,
 	short count);

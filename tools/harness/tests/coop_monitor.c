@@ -20,7 +20,7 @@ struct encounter_definition {char *name;struct block squads,platoons;};
 struct encounter_datum {short unique_leader_count,original_count;};
 struct actor_variant_definition {struct tag_reference actor_reference,major_upgrade_reference;};
 struct actor_definition {short type;};
-struct scenario {struct block ai_encounters,ai_actor_palette;};
+struct scenario {struct block ai_encounters,ai_actor_palette,structure_bsp_references;};
 static struct actor_starting_location locations[2];
 static struct squad_definition squads[2];
 static struct encounter_definition encounters[1];
@@ -59,7 +59,7 @@ static short squad_get_actor_type(struct squad_definition *s);
 enum {_actor_action_obey=2,_swarm_component_obey_bit=1};
 struct unit_datum {struct {long actor_index,swarm_actor_index;unsigned short campaign_extra_marker;} unit;};
 struct actor_datum {
- struct {int swarm,swarm_cache_index;} meta;
+ struct {int swarm,swarm_cache_index,squad_index;} meta;
  struct {int action,last_command_list_time;
   struct {struct {int command_list_index,simple_control,complex_control;} obey;} action_data;
  } state;
@@ -79,6 +79,23 @@ static struct swarm_component_datum *swarm_component_get(long i){return &compone
 static short ai_scripting_command_list_status_internal(long a,long u,int c,int *s,int *x){
  (void)a;(void)u;(void)c;(void)x;return (short)*s;
 }
+struct location {short cluster_index;};
+static int regional,waiting,alive=1;
+static short global_structure_bsp_index;
+static int scenario_uses_regional_gameplay(struct scenario *s){(void)s;return regional;}
+static void scenario_location_from_point(struct location *l,real_point3d const *p){
+ l->cluster_index=p->x==10&&!global_structure_bsp_index?NONE:0;
+}
+static void coop_enemies_wait_for_bsp(long e,short s,short n){
+ CHECK(e==0&&s==0&&n==1+2*waiting,"deferred wrong start");waiting++;
+}
+struct encounter_actor_iterator {int next;};
+static struct encounter_datum *encounter_try_and_get(long i){return i==0?&encounter:NULL;}
+static void encounter_actor_iterator_new(struct encounter_actor_iterator *it,long i){(void)i;it->next=alive;}
+static struct actor_datum *encounter_actor_iterator_next(struct encounter_actor_iterator *it){
+ if(!it->next)return NULL;
+ it->next=0;return &actors[0];
+}
 #include "under_test.inc"
 static short squad_get_actor_type(struct squad_definition *s){return definitions[variants[palette[s->actor_palette_index].index].actor_reference.index].type;}
 
@@ -91,6 +108,19 @@ int main(int argc,char **argv)
  encounters[0].name="fixture";encounters[0].squads=(struct block){1,squads};
  scenario.ai_encounters=(struct block){1,encounters};scenario.ai_actor_palette=(struct block){4,palette};
  CASE("monitor") {squads[0].actor_palette_index=1;encounter_create(0,NONE,NONE);CHECK(placed[1]==1&&!extra_queries,"Monitor squad must retain exactly its authored actor without scaling queries");}
+ else CASE("wait") {
+  scenario.structure_bsp_references.count=2;squads[0].starting_locations.count=2;
+  encounter_create(0,NONE,NONE);
+  CHECK(waiting==2&&placed[0]==2&&extras_placed==1,"authored or loaded start delayed");
+  CHECK(!encounter_retry_extra(0,0,1)&&placed[0]==2,"placed on unavailable ground");
+  CHECK(encounter_extra_squad_alive(0,0)&&!encounter_extra_squad_alive(0,1)&&
+        !encounter_extra_squad_alive(1,0),"wrong encounter or squad");
+  alive=0;CHECK(!encounter_extra_squad_alive(0,0),"empty squad considered alive");
+  global_structure_bsp_index=1;
+  CHECK(encounter_retry_extra(0,0,1)&&placed[0]==3&&extras_placed==2,"did not release at switch");
+  global_structure_bsp_index=0;regional=1;
+  CHECK(!encounter_extra_waits(squads,1),"camera BSP gated independent region");
+ }
  else CASE("script") {
   members[0].unit.actor_index=0;members[1].unit.actor_index=1;
   members[1].unit.campaign_extra_marker=CAMPAIGN_EXTRA_MARKER;

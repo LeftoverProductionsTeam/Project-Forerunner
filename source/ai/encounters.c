@@ -2192,6 +2192,51 @@ void encounter_attach_actor(
 	return;
 }
 
+/* Adapted from g0atbutt, OpenH1/goath1 #829, d6f9cc269959fe33e7fae7842359b3fd6b666229.
+ * A conventional campaign script can place squads before switch_bsp. A
+ * resident remote region has its own placement path, not the camera BSP. */
+static boolean encounter_extra_waits(struct squad_definition const *squad, short number)
+{
+	struct scenario *scenario = global_scenario_get();
+	struct actor_starting_location const *start;
+	struct location location;
+	if (squad->starting_locations.count <= 0 || scenario->structure_bsp_references.count < 2 ||
+		scenario_uses_regional_gameplay(scenario))
+		return FALSE;
+	if (global_structure_bsp_index == NONE)
+		return TRUE;
+	start = TAG_BLOCK_GET_ELEMENT(&squad->starting_locations,
+		(number - 1) % squad->starting_locations.count, struct actor_starting_location);
+	scenario_location_from_point(&location, &start->position);
+	return location.cluster_index == NONE;
+}
+
+boolean encounter_extra_squad_alive(long encounter_index, short squad_index)
+{
+	struct encounter_actor_iterator iterator;
+	struct actor_datum *actor;
+	if (!encounter_try_and_get(encounter_index))
+		return FALSE;
+	encounter_actor_iterator_new(&iterator, encounter_index);
+	while ((actor = encounter_actor_iterator_next(&iterator)) != NULL)
+		if (actor->meta.squad_index == squad_index)
+			return TRUE;
+	return FALSE;
+}
+
+/* Caller has already checked the salted encounter and squad membership. */
+boolean encounter_retry_extra(long encounter_index, short squad_index, short number)
+{
+	struct encounter_definition *definition = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->ai_encounters,
+		DATUM_INDEX_TO_ABSOLUTE_INDEX(encounter_index), struct encounter_definition);
+	struct squad_definition *squad = TAG_BLOCK_GET_ELEMENT(&definition->squads, squad_index, struct squad_definition);
+	if (encounter_extra_waits(squad, number))
+		return FALSE;
+	/* A failed native placement (e.g. a Monitor override) is terminal. */
+	encounter_place_actor(encounter_index, squad_index, 0, FALSE, number);
+	return TRUE;
+}
+
 void encounter_create(
 	long encounter_index,
 	short desired_platoon_index,
@@ -2316,7 +2361,13 @@ void encounter_create(
 				short extra_count = actor_type == _actor_monitor ? 0 : coop_enemies_extra_count(encounter_index, count);
 
 				for (i = 0; i < extra_count; ++i)
-					encounter_place_actor(encounter_index, squad_index, 0, FALSE, (short)(i + 1));
+				{
+					short number = (short)(i + 1);
+					if (encounter_extra_waits(squad_definition, number))
+						coop_enemies_wait_for_bsp(encounter_index, squad_index, number);
+					else
+						encounter_place_actor(encounter_index, squad_index, 0, FALSE, number);
+				}
 			}
 		}
 

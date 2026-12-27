@@ -1256,7 +1256,7 @@ void game_state_port_coop_store(void const *guidance)
 	if (riders == NONE)
 	{
 		free(record);
-		error(_error_silent, "co-op: could not fit dropship passengers. Previous host profile retained.");
+		error(_error_silent, "co-op: could not fit pending reinforcements. Previous host profile retained.");
 		return;
 	}
 	if (riders)
@@ -1336,7 +1336,7 @@ boolean game_state_port_coop_load(void)
 			network_coop_restore_guidance(guidance);
 			coop_vehicles_saved_homes_load(extra + riders, record->home_bytes - riders, global_scenario_get());
 			if (riders && coop_enemies_profile_read(extra, riders, record->tick, TRUE) != riders)
-				error(_error_silent, "co-op: saved passengers no longer match the loaded encounters. Queue discarded.");
+				error(_error_silent, "co-op: saved reinforcements no longer match the loaded encounters. Queue discarded.");
 		}
 		game_state_call_after_load_procs();
 	}

@@ -17,6 +17,21 @@ inside the runtime image. Legacy saves use original counts. Verify
 through actual squad sizes before and after Continue. Discovery alone
 cannot verify the effective choice of an existing save.
 
+### Campaign reinforcements before a BSP switch (source after d4a9055a29)
+
+On native Halo 1 PC multi-BSP campaigns, existing Bigger Battles and
+co-op Extra Enemies use the authored starting locations. A scaled unit
+whose start has no cluster in the current structure waits for loaded
+ground. The simulation owner checks every 15 ticks. If its squad no
+longer has actors, the pending unit is discarded. Pending rows count
+against capacity and survive a checkpoint inside the existing checked
+queue section. No new setting, tag, network message or live edit.
+
+Keep original placements and script timing as authored. A delayed unit
+can miss commands issued before its arrival. Verify the original squad
+before the switch and the scaled members on both peers afterward.
+Independently occupied MCC multiplayer regions use their own admission.
+
 ### Network campaign checkpoint riders (source only)
 
 Halo 1 PC network campaign. In-session recovery starts at ab21f0d942.
@@ -36,7 +51,7 @@ schema changes. Check a fresh scaled encounter because earlier saves
 lack the marker and existing actors retain ordinary command behavior.
 
 The runtime owns serialization. Empty queues retain FRCOOP01. Checkpoints
-with waiting passengers use FRCOOP02 and require an updated runtime.
+with waiting passengers or pending scaled units use FRCOOP02 and require an updated runtime.
 The host validates the tag group and scenario rows before accepting the
 image. If the restored clock or encounter handles disagree, the host logs
 a queue discard. Verify the host Continue tick and actual disembarkation
