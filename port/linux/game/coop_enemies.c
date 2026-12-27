@@ -30,6 +30,7 @@ Only the host runs the AI, so all of this is the host's.
 */
 
 #include "cseries.h"
+#include "cache/cache_files.h"
 #include "ai/actor_placement.h"
 #include "ai/actors.h"
 #include "ai/actor_activation.h"
@@ -182,9 +183,10 @@ static struct coop_enemy_state
 	short rider_count;
 } coop_enemies;
 
-/* Host session checkpoint only. Adapted from erin.cena, OpenH1/goath1
+/* Host checkpoint queue. Adapted from erin.cena, OpenH1/goath1
  * 91ee2090d7e40c8456dd149202e3cbc4668a7afa (AGPL-3.0-or-later). */
 static struct coop_enemy_state saved_riders;
+static boolean profile_riders_pending;
 static long saved_rider_tick = NONE;
 
 /* One host encounter, using existing campaign tags, navigation and co-op
@@ -2197,6 +2199,7 @@ void coop_enemies_new_game(
 	long waves_per_round = config_integer("network.firefight_waves_per_round");
 	long rounds_per_set = config_integer("network.firefight_rounds_per_set");
 
+	profile_riders_pending = FALSE;
 	saved_rider_tick = NONE;
 	csmemset(&coop_enemies, 0, sizeof(coop_enemies));
 	firefight_groups_bound = FALSE;
@@ -2253,6 +2256,7 @@ void coop_enemies_checkpoint_saved(void)
 {
 	/* Commit only after a successful world save. Even an empty queue
 	 * supersedes the previous checkpoint, including a save at the same tick. */
+	profile_riders_pending = FALSE;
 	saved_rider_tick = NONE;
 	if (coop_enemies_host() && !firefight.enabled && coop_enemies.rider_count)
 	{
@@ -2261,9 +2265,151 @@ void coop_enemies_checkpoint_saved(void)
 	}
 }
 
+/* FRCOOP02 puts the active passenger rows before the original vehicle homes.
+ * Use aligned scalar copies, never actor pointers, padding or unused seats.
+ * The host record already covers this section with its payload CRC. */
+enum { RIDER_PROFILE_WORDS = 3 + MAXIMUM_RIDING_VEHICLES * (5 + 2 * MAXIMUM_SEATED_RIDERS)
+	+ 4 * MAXIMUM_KEPT_RIDERS };
+
+long coop_enemies_profile_write(void *out, long capacity, long tick)
+{
+	long words[RIDER_PROFILE_WORDS], n = 1;
+	short i, j;
+	if (saved_rider_tick == NONE || saved_rider_tick != tick || !coop_enemies_host())
+		return 0;
+	words[n++] = saved_riders.vehicle_count;
+	words[n++] = saved_riders.rider_count;
+	for (i = 0; i < saved_riders.vehicle_count; ++i)
+	{
+		struct coop_riding_vehicle const *v = &saved_riders.vehicles[i];
+		words[n++] = v->vehicle_index;
+		words[n++] = v->releasing;
+		words[n++] = v->released_count;
+		words[n++] = v->releasing && v->next_release_time > tick ? v->next_release_time - tick : 0;
+		words[n++] = v->seated_count;
+		for (j = 0; j < v->seated_count; ++j)
+		{
+			words[n++] = v->seated_unit_indices[j];
+			words[n++] = v->seat_indices[j];
+		}
+	}
+	for (i = 0; i < saved_riders.rider_count; ++i)
+	{
+		struct coop_kept_rider const *r = &saved_riders.riders[i];
+		words[n++] = r->vehicle_index;
+		words[n++] = r->variant_definition_index;
+		words[n++] = r->encounter_index;
+		words[n++] = r->squad_index;
+	}
+	words[0] = n;
+	if (capacity < (long)(n * sizeof(long)))
+		return NONE;
+	csmemcpy(out, words, n * sizeof(long));
+	return (long)(n * sizeof(long));
+}
+
+static boolean coop_rider_handle_valid(long index)
+{
+	return index != NONE && (index >> 16) != 0 &&
+		DATUM_INDEX_TO_ABSOLUTE_INDEX(index) < MAXIMUM_OBJECTS_PER_MAP;
+}
+
+long coop_enemies_profile_read(void const *in, long bytes, long tick, boolean apply)
+{
+	struct coop_enemy_state queue;
+	long words[RIDER_PROFILE_WORDS], count, n = 3;
+	short i, j;
+	if (!in || bytes < (long)(3 * sizeof(long)) || tick < 0 || tick > 0x7fffffffL - RIDER_RELEASE_TICKS ||
+		!coop_enemies_host())
+		return NONE;
+	csmemcpy(&count, in, sizeof(count));
+	if (count < 3 || count > RIDER_PROFILE_WORDS || count > bytes / (long)sizeof(long))
+		return NONE;
+	csmemcpy(words, in, count * sizeof(long));
+	if (words[1] < 1 || words[1] > MAXIMUM_RIDING_VEHICLES || words[2] < 1 || words[2] > MAXIMUM_KEPT_RIDERS)
+		return NONE;
+	csmemset(&queue, 0, sizeof(queue));
+	queue.vehicle_count = (short)words[1];
+	queue.rider_count = (short)words[2];
+	for (i = 0; i < queue.vehicle_count; ++i)
+	{
+		struct coop_riding_vehicle *v = &queue.vehicles[i];
+		if (n + 5 > count || !coop_rider_handle_valid(words[n]) ||
+			(words[n+1] != 0 && words[n+1] != 1) || words[n+2] < 0 || words[n+2] > 32767 - queue.rider_count ||
+			words[n+3] < 0 || words[n+3] > RIDER_RELEASE_TICKS ||
+			words[n+4] < 0 || words[n+4] > MAXIMUM_SEATED_RIDERS)
+			return NONE;
+		v->vehicle_index = words[n++];
+		for (j = 0; j < i; ++j)
+			if (queue.vehicles[j].vehicle_index == v->vehicle_index)
+				return NONE;
+		v->releasing = (boolean)words[n++];
+		v->released_count = (short)words[n++];
+		v->next_release_time = tick + words[n++];
+		v->seated_count = (short)words[n++];
+		for (j = 0; j < v->seated_count; ++j)
+		{
+			if (n + 2 > count || !coop_rider_handle_valid(words[n]) || words[n+1] < NONE || words[n+1] > 32767)
+				return NONE;
+			v->seated_unit_indices[j] = words[n++];
+			v->seat_indices[j] = (short)words[n++];
+		}
+	}
+	if (n + 4 * queue.rider_count != count)
+		return NONE;
+	for (i = 0; i < queue.rider_count; ++i)
+	{
+		struct coop_kept_rider *r = &queue.riders[i];
+		struct encounter_definition *encounter;
+		long row;
+		r->vehicle_index = words[n++];
+		r->variant_definition_index = words[n++];
+		r->encounter_index = words[n++];
+		row = DATUM_INDEX_TO_ABSOLUTE_INDEX(r->encounter_index);
+		if (!(r->encounter_index >> 16) || !VALID_INDEX(row, global_scenario_get()->ai_encounters.count))
+			return NONE;
+		encounter = TAG_BLOCK_GET_ELEMENT(&global_scenario_get()->ai_encounters, row, struct encounter_definition);
+		if (!VALID_INDEX(words[n], encounter->squads.count) || words[n] > 32767)
+			return NONE;
+		r->squad_index = (short)words[n++];
+		for (j = 0; j < queue.vehicle_count && queue.vehicles[j].vehicle_index != r->vehicle_index; ++j) {}
+		if (j == queue.vehicle_count)
+			return NONE;
+		for (j = 0; j < i && queue.riders[j].variant_definition_index != r->variant_definition_index; ++j) {}
+		if (j == i)
+		{
+			struct tag_iterator it;
+			long tag;
+			tag_iterator_new(&it, ACTOR_VARIANT_DEFINITION_TAG);
+			while ((tag = tag_iterator_next(&it)) != NONE && tag != r->variant_definition_index) {}
+			if (tag == NONE)
+				return NONE;
+		}
+	}
+	if (apply)
+	{
+		/* Only the accepted world owns these salted runtime handles. */
+		if (tick != game_time_get())
+			return NONE;
+		for (i = 0; i < queue.rider_count; ++i)
+			if (!encounter_try_and_get(queue.riders[i].encounter_index))
+				return NONE;
+		coop_enemies_copy_riders(&saved_riders, &queue);
+		saved_rider_tick = tick;
+		profile_riders_pending = TRUE;
+	}
+	return (long)(n * sizeof(long));
+}
+
 static void coop_enemies_restore_riders(long restored_tick)
 {
 	short i;
+	/* Continue restores the profile before establishing its first session save. */
+	if (profile_riders_pending)
+	{
+		restored_tick = game_time_get();
+		profile_riders_pending = FALSE;
+	}
 	coop_enemies.vehicle_count = 0;
 	coop_enemies.rider_count = 0;
 	if (restored_tick == NONE || restored_tick != saved_rider_tick ||

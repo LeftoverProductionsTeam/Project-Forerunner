@@ -2,11 +2,20 @@
 
 ### Network campaign checkpoint riders (source only)
 
-Existing co-op Extra Enemies settings apply. A host checkpoint can retain
-pending extra passengers on native transports within the same session.
-The release uses the original encounter, squad, actor variant and remaining
-delay. No extra script event or spawning action is required. This does
-not persist the queue through profile Continue or restore Firefight waves.
+Halo 1 PC network campaign. In-session recovery starts at ab21f0d942.
+Host Continue requires the subsequent FRCOOP02 reader and the matching
+native campaign map, difficulty and profile. Existing co-op Extra Enemies
+rules select scaling at map start. No new asset, script call or live edit
+is required. The host retains pending transport passengers by native
+encounter, squad, actor variant, occupied seat history and release delay.
+This does not restore built-in Firefight waves.
+
+The runtime owns serialization. Empty queues retain FRCOOP01. Checkpoints
+with waiting passengers use FRCOOP02 and require an updated runtime.
+The host validates the tag group and scenario rows before accepting the
+image. If the restored clock or encounter handles disagree, the host logs
+a queue discard. Verify the host Continue tick and actual disembarkation
+on both peers. The Continue tick alone cannot confirm the queue.
 
 ### Custom Edition multi-page particle effects (source only)
 

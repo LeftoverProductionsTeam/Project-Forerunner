@@ -216,6 +216,11 @@ static long game_time_get(void){return 400;}
 static long network_coop_guidance_size(void){return 4;}
 static void *global_scenario_get(void){return 0;}
 static long coop_vehicles_saved_homes(void *out,long n,void *base){memcpy(out,"HOME",4);return 4;}
+static long coop_enemies_profile_write(void *out,long n,long tick){
+    assert(tick==400&&n>=4);
+    if(game_state_globals.header->difficulty!=3)return 0;
+    memcpy(out,"SHIP",4);return 4;
+}
 ''' + writer + r'''
 int main(int argc,char **argv){
     char name[256];short difficulty;int lock=-1;
@@ -252,9 +257,10 @@ int main(int argc,char **argv){
     for mode in ("1", "2", "3"):  # worker, conflicting writer, synchronous fallback
         subprocess.run([str(exe), mode], cwd=tmp_path, timeout=10, check=True)
         data = (tmp_path / "coop-host.bin").read_bytes()
-        assert data.endswith(b"\x1fGOALHOME")
+        assert data.startswith(b"FRCOOP02" if mode == "3" else b"FRCOOP01")
+        assert data.endswith(b"\x1fGOALSHIPHOME" if mode == "3" else b"\x1fGOALHOME")
         image = int.from_bytes(data[8:12], "little")
-        header = len(data) - image - 8
+        header = len(data) - image - (12 if mode == "3" else 8)
         assert crc.crc32(data[header:]) == int.from_bytes(data[header-8:header-4], "little")
         assert crc.crc32(data[:header-4]) == int.from_bytes(data[header-4:header], "little")
         digest = hashlib.sha256(data).hexdigest()
@@ -299,8 +305,15 @@ static void game_state_call_before_load_procs(void){before++;}
 static void game_state_call_after_load_procs(void){after++;}
 static void *global_scenario_get(void){return &disk;}
 static int game_state_image_accept(void *bytes,long n){assert(n==GAME_STATE_SIZE);return !((byte *)bytes)[819];}
+static int passengers;
+static long coop_enemies_profile_read(void const *p,long n,long tick,boolean apply){
+    assert(tick==45);
+    if(n<4||memcmp(p,"SHIP",4))return NONE;
+    if(apply){assert(n==4&&homes==2);passengers++;}
+    return 4;
+}
 static void coop_vehicles_saved_homes_load(void const *p,long n,void const *base){
-    assert(n==8&&((byte const *)p)[0]==21&&base==&disk);homes++;
+    assert(n==(homes?4:8)&&((byte const *)p)[0]==21&&base==&disk);homes++;
 }
 /* The guard must check both checksums. This harness supplies a deterministic
    byte sum in place of zlib, which is exercised by the full Windows test. */
@@ -340,7 +353,12 @@ int main(void){
     disk.payload[819]=1;seal();assert(!game_state_port_coop_load());
     assert(before==1&&after==1&&!restored&&!homes);
     disk.payload[819]=0;seal();assert(game_state_port_coop_load());
-    assert(before==2&&after==2&&restored==1&&homes==1);return 0;
+    assert(before==2&&after==2&&restored==1&&homes==1&&!passengers);
+    r->signature[7]='2';seal();assert(!game_state_port_coop_load());
+    assert(before==2&&after==2&&!passengers);
+    memcpy(disk.payload+GAME_STATE_SIZE+16,"SHIP",4);disk.payload[GAME_STATE_SIZE+20]=21;
+    seal();assert(game_state_port_coop_load());
+    assert(before==3&&after==3&&restored==2&&homes==2&&passengers==1);return 0;
 }
 '''
     run_c(tmp_path, source)

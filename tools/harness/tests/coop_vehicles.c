@@ -294,6 +294,11 @@ static long actor_place(long variant,long encounter,long squad,struct actor_star
  return rider_successes++;
 }
 static void encounter_update_status(long encounter) {(void)encounter;rider_statuses++;}
+#define ACTOR_VARIANT_DEFINITION_TAG 51
+struct tag_iterator {long tag;};
+static void tag_iterator_new(struct tag_iterator *it,long group){CHECK(group==51,"wrong tag group");it->tag=5;}
+static long tag_iterator_next(struct tag_iterator *it){return it->tag<=6?it->tag++:NONE;}
+static boolean encounter_try_and_get(long index){return index==0x10003;}
 #include "rider_release.inc"
 
 static long reset(void) {
@@ -443,6 +448,50 @@ static void rider_release(char const *name) {
  coop_enemies.rider_count=2;
  for(i=0;i<2;i++) {coop_enemies.riders[i].vehicle_index=ship;coop_enemies.riders[i].encounter_index=0x10003;
   coop_enemies.riders[i].squad_index=1;coop_enemies.riders[i].variant_definition_index=5+i;}
+ if(!strcmp(name,"riders-capacity")) {
+  long buf[RIDER_PROFILE_WORDS+1],len;short j;
+  coop_enemies.vehicle_count=MAXIMUM_RIDING_VEHICLES;
+  coop_enemies.rider_count=MAXIMUM_KEPT_RIDERS;
+  for(i=0;i<MAXIMUM_RIDING_VEHICLES;i++) {
+   struct coop_riding_vehicle *v=&coop_enemies.vehicles[i];
+   v->vehicle_index=0x10000+i;v->seated_count=MAXIMUM_SEATED_RIDERS;
+   for(j=0;j<MAXIMUM_SEATED_RIDERS;j++) {
+    v->seated_unit_indices[j]=0x10100+i*MAXIMUM_SEATED_RIDERS+j;v->seat_indices[j]=j;
+   }
+  }
+  for(i=0;i<MAXIMUM_KEPT_RIDERS;i++) {
+   coop_enemies.riders[i]=coop_enemies.riders[0];
+   coop_enemies.riders[i].vehicle_index=coop_enemies.vehicles[i%MAXIMUM_RIDING_VEHICLES].vehicle_index;
+  }
+  coop_enemies_checkpoint_saved();buf[RIDER_PROFILE_WORDS]=123;
+  len=coop_enemies_profile_write(buf,sizeof(buf),now);
+  CHECK(len==RIDER_PROFILE_WORDS*sizeof(long)&&buf[RIDER_PROFILE_WORDS]==123,"full queue overran homes");
+  CHECK(coop_enemies_profile_read(buf,sizeof(buf),now,FALSE)==len,"full queue consumed trailing home data");
+  buf[1]++;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"oversize vehicle table");
+  buf[1]--;buf[2]++;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"oversize rider table");return;
+ }
+ if(!strcmp(name,"riders-profile")) {
+  long buf[RIDER_PROFILE_WORDS],len,bad;
+  now=40;coop_enemies_update();now++;
+  coop_enemies_checkpoint_saved();
+  len=coop_enemies_profile_write(buf,sizeof(buf),now);
+  CHECK(len==14*sizeof(long)&&buf[6]==RIDER_RELEASE_TICKS-1,"wrong profile rows or delay");
+  CHECK(coop_enemies_profile_write(buf,len-1,now)==NONE,"short export accepted");
+  memset(&coop_enemies,0,sizeof(coop_enemies));saved_rider_tick=NONE;
+  for(bad=0;bad<len;bad++)CHECK(coop_enemies_profile_read(buf,bad,now,FALSE)==NONE,"truncated passengers");
+  CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==len&&saved_rider_tick==NONE,"preflight mutated session");
+  buf[0]++;CHECK(coop_enemies_profile_read(buf,len+sizeof(long),now,FALSE)==NONE,"consumed vehicle homes");buf[0]--;
+  buf[11]=9;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"wrong tag group");buf[11]=6;
+  buf[13]=2;CHECK(coop_enemies_profile_read(buf,len,now,FALSE)==NONE,"bad squad");buf[13]=1;
+  buf[12]=0x20003;CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==NONE,"stale encounter");buf[12]=0x10003;
+  connection=1;CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==NONE,"guest imported host queue");connection=2;
+  CHECK(coop_enemies_profile_read(buf,len,now,TRUE)==len,"profile import failed");
+  coop_enemies_restore_riders(NONE);coop_enemies_update();
+  CHECK(rider_successes==1&&coop_enemies.rider_count==1,"immediate release on Continue");
+  now+=RIDER_RELEASE_TICKS-1;coop_enemies_update();
+  CHECK(rider_successes==2&&rider_variants[1]==6&&rider_offsets[1]==1,"wrong resumed passenger");
+  coop_enemies_restore_riders(NONE);CHECK(!coop_enemies.rider_count,"profile consumed twice");return;
+ }
  if(!strcmp(name,"riders-checkpoint")) {
   now=80;coop_enemies_update();
   CHECK(rider_successes==1&&rider_variants[0]==5,"first rider did not exit");

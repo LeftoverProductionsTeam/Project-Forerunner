@@ -10,7 +10,12 @@ Host campaign passenger recovery. Production fixture extraction and clock
 ordering checked. Queue test_coop_vehicles.py and test_coop_nav_points.py
 with the next guarded suite. In the next two-peer campaign session, save
 between extra dropship passengers, revert twice and verify one remaining
-release per restored timeline on both peers. No profile restart coverage.
+release per restored timeline on both peers. After ab21f0d942 include
+tools/test_coop_checkpoint.py and the profile/capacity rider cases.
+The host record codec and fixtures passed source parsing and load-order
+checks only. In the same session close and Continue between passengers,
+check remaining release, subsequent wipe, vehicle homes, guest visibility
+and unchanged solo saves. Retain an old FRCOOP01 read case.
 
 CE page batching on top of 8e87b58057. Source fixture extracted. Independent
 planner model matched 500 mixed cases and 9,000 budget cases. Native batch

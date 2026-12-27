@@ -119,6 +119,7 @@ symbols in this file:
 #include <stddef.h>
 void platform_translate_path(char const *xbox_path, char *host_path, unsigned long host_path_size);
 #endif
+#include "coop_enemies.h"
 #include "coop_vehicles.h" /* port: preserve replacement-vehicle homes across reverts */
 #include "network_coop.h" /* port: checkpoint roster restoration and host team-wipe policy */
 #include "game.h"
@@ -1158,7 +1159,8 @@ static unsigned long host_save_header_crc(struct host_save_header const *record)
 
 static boolean host_save_header_valid(struct host_save_header const *record, unsigned long bytes)
 {
-	return !memcmp(record->signature, "FRCOOP01", 8) && record->header_crc == host_save_header_crc(record) &&
+	return (!memcmp(record->signature, "FRCOOP01", 8) || !memcmp(record->signature, "FRCOOP02", 8)) &&
+		record->header_crc == host_save_header_crc(record) &&
 		record->image_bytes == GAME_STATE_SIZE && record->home_bytes >= 0 && record->home_bytes <= HOST_HOME_BYTES &&
 		record->guidance_bytes == network_coop_guidance_size() &&
 		bytes == sizeof(*record) + GAME_STATE_SIZE + record->guidance_bytes + record->home_bytes &&
@@ -1215,6 +1217,8 @@ void game_state_port_coop_store(void const *guidance)
 	struct host_save_header *record;
 	byte *image;
 	long hud_size = network_coop_guidance_size();
+	long riders;
+	byte *extra;
 
 	game_state_port_coop_flush(TRUE);
 	if (!host_save_path(host_write.path))
@@ -1234,7 +1238,17 @@ void game_state_port_coop_store(void const *guidance)
 	image = (byte *)(record + 1);
 	csmemcpy(image, game_state_globals.base_address, GAME_STATE_SIZE);
 	csmemcpy(image + GAME_STATE_SIZE, guidance, hud_size);
-	record->home_bytes = coop_vehicles_saved_homes(image + GAME_STATE_SIZE + hud_size, HOST_HOME_BYTES, global_scenario_get());
+	extra = image + GAME_STATE_SIZE + hud_size;
+	riders = coop_enemies_profile_write(extra, HOST_HOME_BYTES, record->tick);
+	if (riders == NONE)
+	{
+		free(record);
+		error(_error_silent, "co-op: could not fit dropship passengers. Previous host profile retained.");
+		return;
+	}
+	if (riders)
+		record->signature[7] = '2';
+	record->home_bytes = riders + coop_vehicles_saved_homes(extra + riders, HOST_HOME_BYTES - riders, global_scenario_get());
 	host_write.record = record;
 	host_write.written = FALSE;
 	if (!create_thread(FLAG(1), host_save_write, record, &host_write.thread))
@@ -1276,6 +1290,7 @@ boolean game_state_port_coop_load(void)
 	long offset = (byte *)game_state_globals.header - (byte *)game_state_globals.base_address;
 	posix_ulong size;
 	byte *image, *guidance;
+	long riders = 0;
 	boolean loaded = FALSE;
 
 	game_state_port_coop_flush(TRUE);
@@ -1290,13 +1305,25 @@ boolean game_state_port_coop_load(void)
 		record->game.difficulty == game_difficulty_level_get() && game_state_header_valid(&record->game, FALSE) &&
 		network_coop_guidance_valid(guidance))
 	{
+		byte *extra = guidance + record->guidance_bytes;
+		if (record->signature[7] == '2')
+		{
+			riders = coop_enemies_profile_read(extra, record->home_bytes, record->tick, FALSE);
+			if (riders <= 0 || riders > record->home_bytes)
+			{
+				free(record);
+				return FALSE;
+			}
+		}
 		game_state_note_event("host co-op continue");
 		game_state_call_before_load_procs();
 		loaded = game_state_image_accept(image, GAME_STATE_SIZE);
 		if (loaded)
 		{
 			network_coop_restore_guidance(guidance);
-			coop_vehicles_saved_homes_load(guidance + record->guidance_bytes, record->home_bytes, global_scenario_get());
+			coop_vehicles_saved_homes_load(extra + riders, record->home_bytes - riders, global_scenario_get());
+			if (riders && coop_enemies_profile_read(extra, riders, record->tick, TRUE) != riders)
+				error(_error_silent, "co-op: saved passengers no longer match the loaded encounters. Queue discarded.");
 		}
 		game_state_call_after_load_procs();
 	}
