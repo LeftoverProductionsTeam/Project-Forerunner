@@ -200,6 +200,7 @@ static struct coop_enemy_state
 	short mode;
 	short percent;
 	short multiplier;
+	short local_service_scale;
 	struct coop_riding_vehicle vehicles[MAXIMUM_RIDING_VEHICLES];
 	short vehicle_count;
 	struct coop_kept_rider riders[MAXIMUM_KEPT_RIDERS];
@@ -1996,6 +1997,7 @@ static boolean coop_enemies_local_campaign(void)
 
 static void coop_enemies_set_battles(long multiplier)
 {
+	coop_enemies.local_service_scale = 0;
 	coop_enemies.multiplier = multiplier == 2 || multiplier == 3 ? (short)multiplier : 1;
 	coop_enemies.mode = coop_enemies.multiplier > 1 ? _coop_enemies_multiplier : _coop_enemies_none;
 }
@@ -2958,6 +2960,34 @@ void coop_enemies_reset(long restored_tick)
 	firefight.last_status[0] = 0;
 	firefight.status_deadline = 0;
 	csmemset(firefight.killed, 0, sizeof(firefight.killed));
+}
+
+/* Adapted from erin.cena, OpenH1/goath1 e911dcb75b21276419dea849d2cd57abd5237e13.
+ * Do not scan the scenario script table every tick. Local eligibility
+ * lasts until the next map or checkpoint settings restore. */
+short coop_enemies_scale(void)
+{
+	long growth;
+
+	if (coop_enemies.mode == _coop_enemies_none)
+		return 1;
+	if (game_connection() == _game_connection_local)
+	{
+		if (!coop_enemies_local_campaign())
+			return 1;
+		if (!coop_enemies.local_service_scale)
+			coop_enemies.local_service_scale = coop_enemies_authored_round() ? 1 : coop_enemies.multiplier;
+		if (coop_enemies.local_service_scale > 1 && game_difficulty_level_get() == _game_difficulty_level_impossible)
+			return 1 + coop_enemies.local_service_scale / 2;
+		return coop_enemies.local_service_scale;
+	}
+	if (!coop_enemies_on())
+		return 1;
+	if (coop_enemies.mode == _coop_enemies_multiplier)
+		return MAX(coop_enemies.multiplier, 1);
+	growth = (long)coop_enemies.percent * (coop_enemies_player_count() - 1);
+	growth = PIN(growth, 0, 100L * (COOP_ENEMIES_MAXIMUM_GROWTH - 1));
+	return (short)(1 + (growth + 99) / 100);
 }
 
 short coop_enemies_extra_count(

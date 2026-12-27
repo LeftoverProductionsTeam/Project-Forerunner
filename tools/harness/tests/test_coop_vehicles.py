@@ -16,7 +16,7 @@ def generated(fault=None):
     for anchor in ('RIDER_PROFILE_WORDS =', 'LOCAL_BATTLES_SIGNATURE =', '_coop_enemies_none,'):
         release += '\n' + enum_with(riders, anchor)
     release += '\n' + '\n'.join(function(riders, name) for name in (
-        'coop_enemies_local_campaign', 'coop_enemies_set_battles', 'coop_enemies_on', 'coop_enemies_extra_count',
+        'coop_enemies_local_campaign', 'coop_enemies_set_battles', 'coop_enemies_on', 'coop_enemies_scale', 'coop_enemies_extra_count',
         'coop_enemies_copy_riders', 'coop_enemies_queue_write', 'coop_enemies_profile_write', 'coop_rider_handle_valid',
         'coop_enemies_profile_read', 'coop_enemies_checkpoint_saved', 'coop_enemies_restore_riders',
         'coop_enemies_local_checkpoint', 'coop_enemies_wait_for_bsp', 'coop_enemies_place_waiting',
@@ -247,6 +247,66 @@ def test_local_campaign_menu():
     config = read('port/linux/src/port_config.c')
     assert r'"campaign.bigger_battles", _config_string, "\"off\""' in config
     assert '"campaign.bigger_battles", { "off", "2x", "3x", NULL }' in config
+
+
+def test_campaign_timeslices(tmp_path):
+    from test_hud_button_style import run_c
+    actors = read('source/ai/actors.c')
+    service = actors[actors.index('enum\n{', actors.index('/* Scaled campaign service')):
+                     actors.index('static boolean actor_get_timeslice(')]
+    run_c(tmp_path, r'''
+#include <assert.h>
+typedef int boolean;
+enum { FALSE, TRUE, _actor_action_charge, _charge_goal_melee, _charge_goal_melee_leaping,
+       _charge_goal_vehicle_strafing, _charge_goal_vehicle_ramming };
+static struct { short last_highest_service_timer,current_highest_service_timer; boolean time_given_this_frame; }
+    state, *ai_globals=&state;
+static struct actor_datum {
+    struct { short service_timer; boolean timeslice; } meta;
+    struct { short action; struct { struct { short goal; } charge; } action_data; } state;
+} actors[64];
+#define actor_get(i) (&actors[i])
+static short budget;
+#define coop_enemies_scale() budget
+''' + service + function(actors, 'actor_get_timeslice') + r'''
+static void tick(short n) {
+    short i;
+    state.last_highest_service_timer=state.current_highest_service_timer;
+    state.current_highest_service_timer=0;
+    state.time_given_this_frame=FALSE;
+    actor_timeslices_begin();
+    for(i=0;i<n;i++) actor_get_timeslice(i);
+    actor_timeslices_end();
+}
+int main(void) {
+    short i;
+    budget=1;
+    for(i=0;i<64;i++) actors[i].meta.service_timer=15;
+    tick(64);
+    assert(actors[0].meta.timeslice && !actors[1].meta.timeslice && state.current_highest_service_timer==16);
+    budget=3;
+    tick(64);
+    assert(!actors[0].meta.timeslice && actors[1].meta.timeslice && actors[3].meta.timeslice);
+    assert(!actors[4].meta.timeslice && state.current_highest_service_timer==17);
+    tick(0);
+    assert(state.current_highest_service_timer==0);
+    budget=2;
+    for(i=0;i<4;i++) actors[i].meta.service_timer=15;
+    actors[3].meta.service_timer=29;
+    tick(4);
+    assert(state.current_highest_service_timer==16);
+    tick(4);
+    assert(actors[2].meta.timeslice && actors[3].meta.timeslice);
+    tick(0);
+    budget=32;
+    for(i=0;i<64;i++) actors[i].meta.service_timer=15;
+    tick(64);
+    assert(actor_timeslices.given==32 && state.current_highest_service_timer==16);
+    tick(64);
+    for(i=0;i<64;i++) assert(actors[i].meta.timeslice==(i>=32));
+    return 0;
+}
+''')
 
 
 def test_menu():

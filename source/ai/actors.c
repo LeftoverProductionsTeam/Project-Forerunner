@@ -1393,6 +1393,72 @@ static void actor_update_end(
 	return;
 }
 
+/* Scaled campaign service, adapted from erin.cena, OpenH1/goath1
+ * f359d9e357f35f9719ebd06b27fab94637c82c42 and
+ * e911dcb75b21276419dea849d2cd57abd5237e13 (AGPL-3.0-or-later).
+ * Keep the N highest unserved timers for the next tick's cutoff.
+ * Scratch only. The existing regional iterator decides who participates. */
+enum
+{
+	/* (co-op's most: its STATIC MULTIPLIER's 32) */
+	MAXIMUM_ACTOR_TIMESLICES_PER_TICK = 32,
+};
+
+static struct
+{
+	short budget;
+	short given;
+	/* the highest service timers of the actors not served this tick, highest
+	first (the budget's count of them, at most) */
+	short unserved_count;
+	short unserved_highest[MAXIMUM_ACTOR_TIMESLICES_PER_TICK];
+} actor_timeslices = { 1, 0, 0, { 0 } };
+
+static void actor_timeslices_unserved(
+	short service_timer)
+{
+	short index;
+
+	if (actor_timeslices.unserved_count == actor_timeslices.budget)
+	{
+		if (service_timer <= actor_timeslices.unserved_highest[actor_timeslices.budget - 1])
+			return;
+		actor_timeslices.unserved_count--;
+	}
+	for (index = actor_timeslices.unserved_count;
+		index > 0 && actor_timeslices.unserved_highest[index - 1] < service_timer;
+		index--)
+	{
+		actor_timeslices.unserved_highest[index] = actor_timeslices.unserved_highest[index - 1];
+	}
+	actor_timeslices.unserved_highest[index] = service_timer;
+	actor_timeslices.unserved_count++;
+
+	return;
+}
+
+static void actor_timeslices_begin(void)
+{
+	actor_timeslices.budget = coop_enemies_scale();
+	if (actor_timeslices.budget < 1)
+		actor_timeslices.budget = 1;
+	if (actor_timeslices.budget > MAXIMUM_ACTOR_TIMESLICES_PER_TICK)
+		actor_timeslices.budget = MAXIMUM_ACTOR_TIMESLICES_PER_TICK;
+	actor_timeslices.given = 0;
+	actor_timeslices.unserved_count = 0;
+}
+
+static void actor_timeslices_end(void)
+{
+	if (actor_timeslices.budget > 1)
+	{
+		ai_globals->current_highest_service_timer =
+			actor_timeslices.unserved_count == actor_timeslices.budget ?
+			actor_timeslices.unserved_highest[actor_timeslices.budget - 1] :
+			0;
+	}
+}
+
 static boolean actor_get_timeslice(
 	long actor_index)
 {
@@ -1415,7 +1481,23 @@ static boolean actor_get_timeslice(
 
 	actor->meta.service_timer += jumping ? 3 : 1;
 
-	if (!ai_globals->time_given_this_frame &&
+	if (actor_timeslices.budget > 1)
+	{
+		if (actor_timeslices.given < actor_timeslices.budget &&
+			actor->meta.service_timer > ai_globals->last_highest_service_timer &&
+			actor->meta.service_timer > 15)
+		{
+			actor->meta.service_timer = 0;
+			actor_timeslices.given++;
+			ai_globals->time_given_this_frame = TRUE;
+			result = TRUE;
+		}
+		else
+		{
+			actor_timeslices_unserved(actor->meta.service_timer);
+		}
+	}
+	else if (!ai_globals->time_given_this_frame &&
 		actor->meta.service_timer > ai_globals->last_highest_service_timer &&
 		actor->meta.service_timer > 15)
 	{
@@ -4437,6 +4519,7 @@ void actors_update(
 	ai_globals->last_highest_service_timer = ai_globals->current_highest_service_timer;
 	ai_globals->current_highest_service_timer = 0;
 	ai_globals->time_given_this_frame = FALSE;
+	actor_timeslices_begin();
 
 	actor_iterator_new(&iterator, TRUE);
 	while ((actor = actor_iterator_next(&iterator)) != NULL)
@@ -4452,6 +4535,7 @@ void actors_update(
 		}
 	}
 
+	actor_timeslices_end();
 	return;
 }
 

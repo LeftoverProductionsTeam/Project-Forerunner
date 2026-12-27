@@ -1,5 +1,15 @@
 # Forerunner upstream feature matrix
 
+### Campaign AI service
+
+Adapted in source from erin.cena’s OpenH1/goath1 ai-scale-fixes
+f359d9e357 and e911dcb75b (see CONTRIBUTORS.md). The configured enemy
+growth sets the per-tick perception budget. The original single-slot
+branch remains for unscaled play. Forerunner retains its regional
+filter and ignores scripted local Firefight. No additional actor walk.
+The earlier actor-count policy and separate projectile changes are
+excluded. Native timing and gameplay qualification pending.
+
 ### Co-op campaign dropship passengers
 
 Partial adaptation of erin.cena's [OpenH1/goath1 91ee2090d7](https://github.com/OpenH1/goath1/commit/91ee2090d7e40c8456dd149202e3cbc4668a7afa).

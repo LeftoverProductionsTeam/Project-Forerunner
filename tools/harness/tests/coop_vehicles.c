@@ -292,7 +292,8 @@ static boolean game_engine_running(void){return other_engine;}
 static boolean extraction_owns_map(void){return extraction;}
 static struct scenario *global_scenario_try_and_get(void){return &rider_scenario;}
 static int coop_enemies_authored_round(void){return scripted;}
-static int coop_enemies_player_count(void){return 2;}
+static int rider_players=2;
+static int coop_enemies_player_count(void){return rider_players;}
 static void platform_log(char const *format,...);
 static void crc_new(unsigned long *v){*v=0;}
 static void crc_checksum_buffer(unsigned long *v,void const *data,long n){
@@ -502,6 +503,18 @@ static void rider_release(char const *name) {
  }
  if(!strcmp(name,"riders-scaling")) {
   connection=0;rider_scenario.type=_scenario_type_solo;
+  coop_enemies_set_battles(1);CHECK(coop_enemies_scale()==1,"default service");
+  scripted=1;coop_enemies_set_battles(3);CHECK(coop_enemies_scale()==1,"scripted service");
+  scripted=0;coop_enemies_set_battles(3);CHECK(coop_enemies_scale()==3,"local service");
+  difficulty=3;CHECK(coop_enemies_scale()==2,"Legendary service");
+  connection=1;CHECK(coop_enemies_scale()==1,"client service");
+  connection=2;CHECK(coop_enemies_scale()==3,"host service");
+  coop_enemies.mode=_coop_enemies_per_player;coop_enemies.percent=25;
+  rider_players=1;CHECK(coop_enemies_scale()==1,"single host");
+  rider_players=2;CHECK(coop_enemies_scale()==2,"fractional service");
+  rider_players=6;CHECK(coop_enemies_scale()==3,"six player service");
+  rider_players=128;CHECK(coop_enemies_scale()==8,"growth cap");
+  rider_players=2;connection=0;difficulty=0;
   coop_enemies_set_battles(4);CHECK(!coop_enemies_extra_count(0,5),"unknown setting multiplied squad");
   coop_enemies_set_battles(2);CHECK(coop_enemies_extra_count(0,5)==5,"2x did not double");
   difficulty=3;CHECK(coop_enemies_extra_count(0,5)==3,"Legendary did not round up");

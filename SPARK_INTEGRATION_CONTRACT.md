@@ -8,6 +8,14 @@ Gameplay > Bigger Battles accepts `off` (default), `2x` or `3x`. This is
 a local player setting, not a live edit or a map sidecar property. No
 rebuild is required. Start a fresh level to apply the selection.
 
+Source after 5a275e48b8 also derives AI service slots per tick from the
+selected growth, rounded up after the local Legendary reduction. Network
+hosts use their own existing Extra Enemies rule with per-player growth
+capped at 8x or a static multiplier up to 32x. This is a simulation
+consequence of the rule, with no separate serialized property, live
+override or wire change. Verify through the selected rule and host actor
+timing. Installed behavior is pending campaign qualification.
+
 Hostile squads gain count × (multiplier − 1) extra placements, halved
 and rounded up on Legendary, subject to actor capacity, valid placement
 and the scripted Monitor exemption. Allies, Extraction, Stubbs and

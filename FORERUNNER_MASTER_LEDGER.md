@@ -6,6 +6,14 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Campaign AI scheduling after 5a275e48b8. Generated the co-op vehicle,
+timing and regional fixtures. Compared scheduler bodies with OpenH1,
+parsed the timing fixture and checked 5,670 modeled ticks and 22,704
+player/percentage cases. After streaming include test_coop_vehicles.py
+and test_encounter_follow.py in the existing grouped native run. During
+the scaled campaign run compare unscaled and 3x actor service intervals,
+host tick cost and regional exclusions. No native or speed claim yet.
+
 Network boarding after e464ee846f. Delta FHJ1 negotiation in source,
 disabled in ordinary sessions. Group the Delta wire and mixed-room tests with
 the native boarding harness. Verify late join, legacy downgrade,

@@ -26,6 +26,9 @@ void coop_enemies_direct_pursuer(long actor_index, boolean wake);
 /* Local campaign and network host only. Defer scaled placements until
  * their campaign structure loads. Authored placements stay immediate. */
 void coop_enemies_wait_for_bsp(long encounter_index, short squad_index, short number);
+/* One for classic play, otherwise the campaign encounter multiplier
+ * rounded up. This is a per-tick service budget, not a spawn count. */
+short coop_enemies_scale(void);
 short coop_enemies_extra_count(
 	long encounter_index,
 	short count);

@@ -20,6 +20,9 @@ def generated(fault=None):
         candidates = mutated(candidates, 'game_team_is_enemy(encounter->team_index, unit->object.owner_team_index)', 'FALSE')
     definitions = read('source/ai/ai_scenario_definitions.h')
     ai = read('source/ai/ai.c')
+    actors = read('source/ai/actors.c')
+    service = actors[actors.index('enum\n{', actors.index('/* Scaled campaign service')):
+                     actors.index('static void actor_timeslices_unserved(')]
     effects = read('source/effects/effects.c')
     motion = read('source/interface/motion_sensor.c')
     motion = motion[motion.index('/* ---------- constants */'):]
@@ -71,6 +74,8 @@ def generated(fault=None):
          '\n'.join(function(ai, name) for name in (
              'ai_encounter_has_regional_home', 'ai_actor_has_regional_home', 'ai_release_inactive_swarms',
              'compare_potentially_releasable_entities', 'ai_find_inactive_encounters')) + '\n' +
+         '#define coop_enemies_scale() 1\n' + service +
+         function(actors, 'actor_timeslices_begin') + '\n' + function(actors, 'actor_timeslices_end') + '\n' +
          '\n'.join(function(read('source/ai/actors.c'), name) for name in
                    ('actor_simulation_region_live', 'actor_simulation_scene_live', 'actors_update')) + '\n' +
          source[source.index('struct encounter_activation_visibility\n{'):source.index('static unsigned long const *encounter_activation_pvs(')] +
