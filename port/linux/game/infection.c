@@ -40,6 +40,7 @@ request #420 by arisson2001rojas-design.
 #include "units/unit_definitions.h"
 #include "game_modes.h"
 #include "infection.h"
+#include "floodfection_forms.h"
 #include "network_infection.h"
 
 void platform_log(char const *format, ...);
@@ -677,6 +678,15 @@ static void infection_update(
 
 	if (infection.slayer.update)
 		infection.slayer.update();
+	if (floodfection_forms_active())
+	{
+		data_iterator_new(&iterator, player_data);
+		while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+		{
+			struct distributed_infection_player *role = infection_player(iterator.datum_index);
+			floodfection_forms_update(iterator.datum_index, role && role->role == _distributed_infection_role_zombie);
+		}
+	}
 	if (network_game_distributed_client() || infection.state.phase == _distributed_infection_finished)
 		return;
 	csmemset(present, 0, sizeof(present));
@@ -785,6 +795,7 @@ static boolean infection_initialize_for_new_map(
 {
 	struct game_variant *variant = game_engine_get_variant();
 
+	floodfection_forms_reset();
 	csmemset(&infection.state, 0, sizeof(infection.state));
 	csmemset(infection.participant, 0xFF, sizeof(infection.participant));
 	csmemset(infection.equipped_unit, 0xFF, sizeof(infection.equipped_unit));

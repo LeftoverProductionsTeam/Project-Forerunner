@@ -775,6 +775,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "display.viewmodel_shield", _config_boolean, "false", "HALO_VIEWMODEL_SHIELD", _environment_value, _platform_all,
 		"The energy shield's flare on the first-person arms too, as on the body\n"
 		"(the stock game draws it on the body only)." },
+	{ "display.infection_forms", _config_string, "\"classic\"", "HALO_INFECTION_FORMS", _environment_value, _platform_all,
+		"Local Infection appearance using combat forms included in the map. Applies next match." },
 	{ "display.first_person_legs", _config_boolean, "false", "HALO_FIRST_PERSON_LEGS", _environment_value, _platform_all,
 		"Your own legs in first person, seen looking down: your body as others\n"
 		"see it, drawn from the waist down, moving as it moves." },
@@ -6395,6 +6397,7 @@ static const struct
 	{ "display.armor_shoulders", { "classic", "scout", "recon", "commando", NULL }, "classic" },
 	{ "display.armor_chest", { "classic", "scout", "recon", "commando", NULL }, "classic" },
 	{ "display.shield_look", { "classic", "classic_with_sprinkles", NULL }, NULL },
+	{ "display.infection_forms", { "classic", "human", "elite", NULL }, "classic" },
 	{ "display.shield_color", { "default", "white", "black", "red", "blue", "gray", "yellow", "green", "pink",
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },
 	{ "audio.resampler", { "xbox", "sinc", "linear", NULL }, NULL },

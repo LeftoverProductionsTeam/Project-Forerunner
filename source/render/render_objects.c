@@ -678,6 +678,9 @@ static real_matrix4x3 const *avatar_nodes(long index, struct object_datum const 
 	return copy;
 }
 
+#ifdef HALO_GAME_BROWSER
+#include "floodfection_forms.h"
+#endif
 /* port: port/linux/game/first_person_legs.c */
 boolean first_person_legs_wanted(long object_index);
 real_matrix4x3 const *first_person_legs_node_matrices(long object_index, real_matrix4x3 const *nodes, real_matrix4x3 const **sockets);
@@ -1256,6 +1259,7 @@ static void render_object_list(
 		and the overshield finds its own values by their address
 		(overshield_effect.c), so they are not copied again */
 		real const *shown_functions = object->object.outgoing_function_values;
+		byte const *form_regions = NULL;
 
 #if defined(HALO_PRESENTATION_RAGDOLLS) && !defined(HALO_PORT_RAGDOLLS)
 		if (!legs && object->object.type == _object_type_biped &&
@@ -1306,6 +1310,28 @@ static void render_object_list(
 				struct object_definition *definition =
 					object_definition_get(object->definition_index);
 				real level_of_detail_pixels = object_get_level_of_detail_pixels(object_index);
+				long drawn_model = definition->object.model.index;
+#ifdef HALO_GAME_BROWSER
+				if (!legs && object->object.type == _object_type_biped && floodfection_forms_active())
+				{
+					long form_model;
+					real_matrix4x3 const *pose;
+					byte const *regions;
+					if (floodfection_forms_render(object_index, ((struct unit_datum const *)object)->unit.player_index,
+						&form_model, &pose, &regions))
+					{
+						/* Queued parts must outlive the next player's pose evaluation. */
+						real_matrix4x3 const *kept = rasterizer_memory_alloc(pose,
+							model_definition_get(form_model)->nodes.count * sizeof(*pose));
+						if (kept)
+						{
+							drawn_model = form_model;
+							node_matrices = kept;
+							form_regions = regions;
+						}
+					}
+				}
+#endif
 
 				match_assert(
 					"c:\\halo\\SOURCE\\render\\render_objects.c",
@@ -1347,7 +1373,7 @@ static void render_object_list(
 							/* Render-only copy. The first-person body uses a cropped
 							 * pose and cannot supply the full shield attachment set. */
 							if (!legs && object->object.type == _object_type_biped)
-								shield_look_apply(object_index, definition->object.model.index,
+								shield_look_apply(object_index, drawn_model,
 									node_matrices, &model_effect, FALSE);
 						}
 						else
@@ -1425,11 +1451,11 @@ static void render_object_list(
 					}
 
 					render_model(
-						definition->object.model.index,
+						drawn_model,
 						level_of_detail_pixels,
 						node_matrices,
-						player_view_regions(object_index, object, definition->object.model.index),
-						player_view_colors(object_index, object, definition->object.model.index),
+						form_regions ? form_regions : player_view_regions(object_index, object, definition->object.model.index),
+						form_regions ? object_get_change_colors(object_index) : player_view_colors(object_index, object, definition->object.model.index),
 						shown_functions,
 						data->lighting,
 						&object->object.bounding_sphere_center,
@@ -1440,7 +1466,7 @@ static void render_object_list(
 						/* port: record the legs only if the model submits a solid part */
 						(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0) |
 #ifdef FORERUNNER_ARMOR
-						(!legs && object->object.type == _object_type_biped ?
+						(!form_regions && !legs && object->object.type == _object_type_biped ?
 							armor_choice(armor_rank(render.local_player_index, ((struct unit_datum const *)object)->unit.player_index), 1)
 								<< _render_model_helmet_shift : 0) |
 #endif
@@ -1454,10 +1480,10 @@ static void render_object_list(
 				else
 				{
 					render_model(
-						definition->object.model.index,
+						drawn_model,
 						level_of_detail_pixels * 0.3f,
 						node_matrices,
-						player_view_regions(object_index, object, definition->object.model.index),
+						form_regions ? form_regions : player_view_regions(object_index, object, definition->object.model.index),
 						object_get_change_colors(object_index),
 						object->object.outgoing_function_values,
 						data->lighting,
@@ -1477,7 +1503,7 @@ static void render_object_list(
 						only_slot = vr_render_holster_slot(object_index, unit->unit.current_weapon_index);
 #endif
 					/* The leg pass flattens upper nodes. Use the intact skeleton for sockets only. */
-					if (!legs || only_slot != NONE)
+					if (!form_regions && (!legs || only_slot != NONE))
 						render_stowed_weapons(object_index, data, unit, definition->object.model.index,
 							legs ? sockets : node_matrices, only_slot,
 							!data->shadow && model_effect.type == _render_model_effect_type_active_camouflage ?
@@ -1485,7 +1511,7 @@ static void render_object_list(
 				}
 			}
 
-			if (!data->shadow && !legs && object->object.first_widget_index != NONE)
+			if (!form_regions && !data->shadow && !legs && object->object.first_widget_index != NONE)
 			{
 				struct render_animation animation;
 				real widget_functions[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
@@ -1498,7 +1524,7 @@ static void render_object_list(
 				widgets_render(object_index, data->lighting, &animation);
 			}
 
-			if (object->object.first_child_object_index != NONE && !legs)
+			if (!form_regions && object->object.first_child_object_index != NONE && !legs)
 			{
 				render_object_list(
 					data,

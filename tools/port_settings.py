@@ -123,7 +123,7 @@ SCREENS = {
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
         # Keep the last full row above the description and confirmation buttons.
         "spacing": 26,
-        "view_spacing": {"playerhud": 22, "extra_effects": 24},  # keep row bounds above the two-line help
+        "view_spacing": {"playerhud": 22, "extra_effects": 24, "viewmodels": 24},  # keep row bounds above the two-line help
         "help_top": 368,
         "help_height": 40,
         "help_font": "ui\\small_ui",
@@ -309,6 +309,9 @@ SCREENS = {
                  "The energy shield's flare on your first-person\narms too, as on your body.", None),
                 ("LEGS:", "display.first_person_legs", ON_OFF,
                  "Your legs in first person, seen looking down,\nmoving as you run. Your body as others see it.", None),
+                ("INFECTION LOOK:", "display.infection_forms",
+                 [("CLASSIC", "classic"), ("FLOOD HUMAN", "human"), ("FLOOD ELITE", "elite")],
+                 "Prefer this Flood form in Infection if the map\nincludes it. Local only. Applies next match.", "desktop"),
                 ("SHIELD COLOR:", "display.shield_color",
                  [("DEFAULT", "default")] + [(color.upper(), color) for color in SHIELD_COLORS],
                  "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
