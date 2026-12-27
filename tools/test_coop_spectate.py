@@ -265,6 +265,63 @@ int main(void) {
 '''
 
 
+def test_spectator_weapon_and_aim(tmp_path):
+    from harness import function
+    director = (ROOT / "source/camera/director.c").read_text()
+    weapons = (ROOT / "source/interface/first_person_weapons.c").read_text()
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <math.h>
+#include <stddef.h>
+typedef float real;
+typedef int boolean;
+enum {NONE=-1,MAXIMUM_NUMBER_OF_LOCAL_PLAYERS=4,_director_perspective_first_person=1};
+typedef struct {real i,j,k;} real_vector3d;
+struct observer_command {real_vector3d forward,up;};
+static real_vector3d spectator_forward[4];
+static real dot_product3d(real_vector3d *a,real_vector3d *b){return a->i*b->i+a->j*b->j+a->k*b->k;}
+static real normalize3d(real_vector3d *p){
+ real n=sqrt(dot_product3d(p,p));if(n){p->i/=n;p->j/=n;p->k/=n;}return n;
+}
+static void observer_up_from_forward(real_vector3d *p,real_vector3d *up){up->k=1;}
+static long eyes[]={7,NONE,7,8};
+static int valid=1,events[4];
+static long director_spectator_eyes(short i){return eyes[i];}
+static boolean coop_spectate_eyes(short i,long t){return valid&&eyes[i]==t;}
+static struct {struct {int current_zoom_level;} unit;} actor={{NONE}};
+#define unit_get(i) (assert((i)==7),&actor)
+static int director_get_perspective(short i){return i==1;}
+static int player_control_get_zoom_level(short i){assert(i==1);return NONE;}
+struct first_person_weapon {long unit_index,weapon_index;};
+static struct first_person_weapon views[]={{7,42},{7,42},{7,42},{8,43}};
+static struct first_person_weapon *first_person_weapon_get(short i){return &views[i];}
+static void first_person_weapon_message(short i,short m){assert(m==5);events[i]++;}
+''' + function(director, 'spectator_ease_aim') + '\n'.join(function(weapons, name) for name in
+          ('first_person_view_unit', 'first_person_view_visible', 'spectator_weapon_message')) + r'''
+int main(void){
+ struct observer_command cmd={{1,0,0},{0,0,1}};
+ spectator_ease_aim(0,NONE,7,.01f,&cmd);
+ cmd.forward.i=0;cmd.forward.j=1;
+ spectator_ease_aim(0,7,7,.06f,&cmd);
+ assert(cmd.forward.i>.49f&&cmd.forward.i<.52f&&cmd.forward.j>.85f);
+ assert(fabs(dot_product3d(&cmd.forward,&cmd.forward)-1)<.0001f);
+ cmd.forward.i=-1;cmd.forward.j=0;
+ spectator_ease_aim(0,7,8,.01f,&cmd);assert(cmd.forward.i==-1);
+ cmd.forward.i=1;spectator_ease_aim(0,8,8,.01f,&cmd);assert(cmd.forward.i==1);
+ assert(first_person_view_unit(0,NONE)==7&&first_person_view_unit(0,12)==12);
+ assert(first_person_view_visible(0,7)&&first_person_view_visible(1,7));
+ actor.unit.current_zoom_level=0;assert(!first_person_view_visible(0,7));
+ spectator_weapon_message(7,NONE,5);
+ spectator_weapon_message(NONE,42,5);
+ views[2].weapon_index=44;spectator_weapon_message(NONE,42,5);
+ valid=0;spectator_weapon_message(7,NONE,5);
+ assert(first_person_view_unit(0,NONE)==NONE&&!first_person_view_visible(0,7));
+ assert(events[0]==3&&events[1]==0&&events[2]==2&&events[3]==0);
+ return 0;
+}
+''')
+
+
 def test_eye_view_lens_uses_the_watched_weapon(tmp_path):
     from harness import function
     director = (ROOT / "source/camera/director.c").read_text()

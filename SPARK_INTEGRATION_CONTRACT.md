@@ -10,7 +10,9 @@ are `xbox` (default), `body` and `coop_eyes`. Apply in the profile or pause
 menu. No sidecar, package data, LiveLink write or network rule is involved.
 The host retains authority over players and teams. After the initial
 body view, check the selected ally's on-foot view and fallback to the
-external view when seated. Older binaries must omit the new choice.
+external view when seated. Aim smoothing and weapon presentation use the
+selected ally’s replicated state and existing first-person tags. No new
+asset binding is required. Older binaries must omit the new choice.
 
 ### CE campaign checkpoints for returning hosts
 

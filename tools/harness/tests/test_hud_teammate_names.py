@@ -25,7 +25,7 @@ def generated(fault=None):
             ("halo_keyboard.h", read("port/linux/include/halo_keyboard.h")))
 
 
-@pytest.mark.parametrize("case", ["toggle", "settings", "rebind"])
+@pytest.mark.parametrize("case", ["toggle", "settings", "rebind", "spectator"])
 def test_case(case):
     status, output = run(build("hud_teammate_names", generated()), case)
     assert status == 0, output

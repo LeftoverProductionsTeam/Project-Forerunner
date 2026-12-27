@@ -6,8 +6,14 @@ Adapted the teammate view and lens behavior from g0atbutt, GoatH1
 [PR 948](https://github.com/OpenH1/goath1/pull/948), [credit](CONTRIBUTORS.md).
 Forerunner reuses its ally selector and first-person camera, tracks the
 viewed body per viewport and retains the external view for vehicle seats.
-Remote weapon overlays and the separate upstream aim filter are outside
-this adaptation. The active renderer has no matching vehicle sub-step
+The same adaptation now smooths aim per viewport and follows the ally’s
+native weapon animations. Forerunner keeps weapon ownership with the
+player and forwards presentation events to matching spectators. The
+watched ally’s name and marker are hidden only in that view. Two focused
+checks passed for aim, weapon routing and split-screen names using test
+actors. Three changed Win64 C files passed syntax checks. Gameplay is pending.
+
+The active renderer has no matching vehicle sub-step
 `frame_blend` for GoatH1 bcdf5f72b4.
 
 Four focused checks passed covering allied selection, split-view exclusions,

@@ -133,6 +133,7 @@ symbols in this file:
 #include "editor_flying_camera.h"
 #include "first_person_camera.h"
 #include "items/weapons.h"
+#include <math.h>
 #include "flying_camera.h"
 #include "following_camera.h"
 #include "passenger_camera.h" /* port: port/linux/game/passenger_camera.c */
@@ -376,6 +377,32 @@ static real spectator_eye_fov(long index)
 
 /* Per viewport, only while its actual command is an ally's eye view. */
 static long spectator_eyes[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS] = { NONE, NONE, NONE, NONE };
+
+/* g0atbutt, OpenH1/goath1 #948, 1ba05b6c812a56e13387764e3c5c64c35d0f93bb
+ * (AGPL-3.0-or-later). Remote aim updates can span several ticks.
+ * On foot the camera has no roll. Rebuild its up axis after easing. */
+static real_vector3d spectator_forward[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
+
+static void spectator_ease_aim(short local, long previous, long target,
+	real seconds, struct observer_command *command)
+{
+	real_vector3d *last = &spectator_forward[local];
+	real_vector3d aim = command->forward;
+
+	if (previous == target && dot_product3d(last, &aim) > -0.99f)
+	{
+		real fraction = seconds > 0.f ? 1.f - (real)exp(-seconds / 0.06f) : 0.f;
+		aim.i = last->i + (aim.i - last->i) * fraction;
+		aim.j = last->j + (aim.j - last->j) * fraction;
+		aim.k = last->k + (aim.k - last->k) * fraction;
+		if (normalize3d(&aim) > 0.0001f)
+		{
+			command->forward = aim;
+			observer_up_from_forward(&command->forward, &command->up);
+		}
+	}
+	*last = command->forward;
+}
 
 long director_spectator_eyes(short local_player_index)
 {
@@ -1823,6 +1850,8 @@ void director_initialize_for_new_map(
 {
 	short local_player_index;
 
+	csmemset(spectator_eyes, NONE, sizeof(spectator_eyes));
+
 #if defined(HALO_GAME_BROWSER) && !defined(HALO_WEB)
 	forge_flight_unit = NONE;
 	forge_monitor_biped = NONE;
@@ -1861,12 +1890,13 @@ void director_update(
 {
 	short local_player_index;
 
-	csmemset(spectator_eyes, NONE, sizeof(spectator_eyes));
 	director_globals.dtime = time_delta_sec;
 	for (local_player_index = 0;
 		local_player_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS;
 		local_player_index++)
 	{
+		long previous_eyes = spectator_eyes[local_player_index];
+		spectator_eyes[local_player_index] = NONE;
 		if (local_player_get_player_index(local_player_index) != NONE)
 		{
 			boolean switch_camera;
@@ -1895,6 +1925,7 @@ void director_update(
 				if (coop_spectate_eyes(local_player_index, target))
 				{
 					first_person_camera_fake(target, (struct camera_command *)&command);
+					spectator_ease_aim(local_player_index, previous_eyes, target, time_delta_sec, &command);
 					command.field_of_view = spectator_eye_fov(target);
 					spectator_eyes[local_player_index] = target;
 					director->camera_change_pause = 0.f;

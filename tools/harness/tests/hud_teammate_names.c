@@ -44,6 +44,8 @@ static struct player_datum players[] = { { 0, 10 }, { 0, 11 }, { 1, 12 } };
 static struct { short local_player_index; } render;
 static void *player_data;
 static int allies, enemies;
+static long watched = NONE;
+static long director_spectator_eyes(short local) { return local == 0 ? watched : NONE; }
 static long local_player_get_player_index(short index) { (void)index; return 0; }
 static struct player_datum *player_get(long index) { return &players[index]; }
 static boolean game_engine_display_team_indicators(void) { return TRUE; }
@@ -89,6 +91,17 @@ int main(int argc, char **argv)
 	const char *case_name = argc > 1 ? argv[1] : "";
 	int index;
 
+	CASE("spectator")
+	{
+		watched = 11;
+		frame(0, FALSE, TRUE, 0, 1);
+		render.local_player_index = 1;
+		frame(0, FALSE, TRUE, 1, 1);
+		render.local_player_index = 0;
+		watched = NONE;
+		frame(0, FALSE, TRUE, 1, 1);
+		return 0;
+	}
 	CASE("toggle")
 	{
 		frame(0, FALSE, TRUE, 1, 1);

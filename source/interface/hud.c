@@ -1154,7 +1154,8 @@ static void hud_draw_players(
 		while ((player = data_iterator_next(&iterator)) != NULL)
 		{
 			if (player_index != iterator.datum_index &&
-				team_index == player->team_index && !player->quit_out_of_game)
+				team_index == player->team_index && !player->quit_out_of_game &&
+				(player->unit_index == NONE || player->unit_index != director_spectator_eyes(render.local_player_index)))
 			{
 				/* port: never write past the buffer, whatever the player
 				data holds (the original had no bound, safe at 16 players) */
@@ -1517,7 +1518,8 @@ static void hud_draw_player_names(
 		/* (allies as the game's triangles tell them: the same team) */
 		boolean ally = player->team_index == team_index;
 
-		if (iterator.datum_index == player_index || player->unit_index == NONE)
+		if (iterator.datum_index == player_index || player->unit_index == NONE ||
+			player->unit_index == director_spectator_eyes(render.local_player_index))
 			continue;
 		if ((ally && (setting == _player_names_enemies || teammate_names_hidden)) ||
 			(!ally && setting == _player_names_allies) ||

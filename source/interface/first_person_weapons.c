@@ -104,6 +104,7 @@ symbols in this file:
 
 #include "cache/predicted_resources.h"
 #include "camera/director.h"
+#include "coop_spectate.h"
 #include "cseries/cseries.h"
 #include "cseries/errors.h"
 #include "effects/effects.h"
@@ -677,6 +678,45 @@ static boolean first_person_weapon_fists_frame(
 }
 #endif
 
+/* Adapted from g0atbutt, OpenH1/goath1 #948, AGPL-3.0-or-later,
+ * 1ba05b6c812a56e13387764e3c5c64c35d0f93bb. A spectator borrows only
+ * presentation. The owner's weapon index still routes input and audio. */
+static long first_person_view_unit(short local, long own)
+{
+	long target;
+	if (own != NONE)
+		return own;
+	target = director_spectator_eyes(local);
+	return target != NONE && coop_spectate_eyes(local, target) ? target : NONE;
+}
+
+static boolean first_person_view_visible(short local, long unit_index)
+{
+	if (director_spectator_eyes(local) != NONE)
+		return first_person_view_unit(local, NONE) == unit_index &&
+			unit_get(unit_index)->unit.current_zoom_level == NONE;
+	return director_get_perspective(local) == _director_perspective_first_person &&
+		player_control_get_zoom_level(local) == NONE;
+}
+
+static void spectator_weapon_message(long unit_index, long weapon_index, short message_type)
+{
+	short local;
+
+	for (local = 0; local < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS; ++local)
+	{
+		long target = director_spectator_eyes(local);
+		struct first_person_weapon *view;
+
+		if (target == NONE || (unit_index != NONE && target != unit_index))
+			continue;
+		view = first_person_weapon_get(local);
+		if (view->unit_index == target && (weapon_index == NONE || view->weapon_index == weapon_index) &&
+			coop_spectate_eyes(local, target))
+			first_person_weapon_message(local, message_type);
+	}
+}
+
 void first_person_weapon_draw(
 	void)
 {
@@ -692,12 +732,12 @@ void first_person_weapon_draw(
 
 		if (local_player_get_player_index(render.local_player_index)!=NONE)
 		{
-			long unit_index= player_get(
-				local_player_get_player_index(render.local_player_index))->unit_index;
+			long unit_index= first_person_view_unit(render.local_player_index, player_get(
+				local_player_get_player_index(render.local_player_index))->unit_index);
 
 			if (unit_index!=NONE &&
 				first_person_weapon->visible &&
-				first_person_weapon->unit_index!=NONE &&
+				first_person_weapon->unit_index==unit_index &&
 				first_person_weapon->weapon_index!=NONE)
 			{
 				struct unit_datum *unit= unit_get(unit_index);
@@ -968,8 +1008,7 @@ void first_person_weapon_render_update(
 		if (first_person_weapon->unit_index!=NONE &&
 			first_person_weapon->weapon_index!=NONE)
 		{
-			boolean visible= director_get_perspective(render.local_player_index)==_director_perspective_first_person &&
-				player_control_get_zoom_level(render.local_player_index)==NONE &&
+			boolean visible= first_person_view_visible(render.local_player_index, first_person_weapon->unit_index) &&
 				!mcc_skull_active(MCC_SKULL_BLIND); /* port: MCC's Blind skull (mcc_skulls.c) */
 
 #ifdef HALO_OPENXR
@@ -1079,6 +1118,8 @@ void first_person_weapon_message_from_unit(
 {
 	short local_player_index= first_person_weapon_index_from_unit_index(unit_index);
 
+	if (unit_index != NONE)
+		spectator_weapon_message(unit_index, NONE, message_type);
 	first_person_weapon_message(local_player_index, message_type);
 	if (local_player_index==NONE)
 	{
@@ -1113,6 +1154,8 @@ void first_person_weapon_message_from_weapon(
 		return;
 #endif
 
+	if (weapon_index != NONE)
+		spectator_weapon_message(NONE, weapon_index, message_type);
 	first_person_weapon_message(local_player_index, message_type);
 	if (local_player_index==NONE)
 	{
@@ -1168,13 +1211,15 @@ void first_person_weapons_update(
 		if (player_index!=NONE)
 		{
 			struct first_person_weapon *first_person_weapon= first_person_weapon_get(local_player_index);
-			long unit_index= player_get(player_index)->unit_index;
+			long unit_index= first_person_view_unit(local_player_index, player_get(player_index)->unit_index);
 
 			if (first_person_weapon->unit_index!=unit_index)
 			{
 				first_person_weapon_new_unit(local_player_index, unit_index);
 			}
-			if (first_person_weapon->weapon_index==NONE)
+			if (first_person_weapon->weapon_index==NONE ||
+				(unit_index != NONE && director_spectator_eyes(local_player_index) == unit_index &&
+				 first_person_weapon->weapon_index != unit_inventory_get_weapon(unit_index, unit_get(unit_index)->unit.current_weapon_index)))
 			{
 				first_person_weapon_switch_weapons(local_player_index);
 			}
@@ -1940,7 +1985,8 @@ static void first_person_weapon_message(
 
 			case _first_person_weapon_message_reload_while_empty:
 			case _first_person_weapon_message_reload_while_full:
-				player_control_unzoom(first_person_weapon->unit_index);
+				if (director_spectator_eyes(local_player_index) == NONE)
+					player_control_unzoom(first_person_weapon->unit_index);
 				break;
 		}
 
