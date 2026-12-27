@@ -369,8 +369,14 @@ def run_coop_rotation(work, executable, data_root, n):
             if level == "b30":
                 server.send("sv_end_game")
                 _until(lambda: "ended (command)" in server.text(), 15, "co-op rotation advance", server)
+        offset = len(guest.debug())
         server.send("quit")
         assert server.wait(15) == 0, server.text()[-3000:]
+        _until(lambda: "the game host is shutting down" in guest.debug()[offset:],
+               10, "orderly shutdown on the guest", guest)
+        shutdown = guest.debug()[offset:]
+        assert "network_game_client_handle_message_server_graceful_game_exit_postgame() failed" not in shutdown, shutdown
+        assert "internal networking error" not in shutdown, shutdown
         return receipts
 
 

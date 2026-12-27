@@ -2014,6 +2014,8 @@ static boolean network_game_client_handle_message_server_graceful_game_exit_post
 			}
 
 			network_game_client_game_shutdown(client);
+			/* The client already recorded the host shutdown. Do not replace it with an internal network error. */
+			result = TRUE;
 		}
 		else
 		{
