@@ -3748,6 +3748,190 @@ static boolean players_coop_unit_stranded(
 	return driver_index == NONE || unit_get(driver_index)->unit.player_index != NONE;
 }
 
+/* Adapted from erin.cena, OpenH1/goath1 (AGPL-3.0-or-later)
+ * 8b354f38ba744aa3ab7bc855c4247e5c73c0265d and
+ * c27aba1a6f59e5e2b3ed2d21367287f94d729ec0. */
+static short players_coop_bsp_switch_trigger(long unit_index, short destination);
+
+/* port: network co-op: the vehicle the unit rides if it is the players' own
+(a player drives it, or no one does), else NONE: on foot, or riding an AI's
+vehicle (Silent Cartographer's Pelican), which goes where its AI takes it */
+static long players_coop_own_vehicle(
+	long unit_index)
+{
+	long vehicle_index = object_get_ultimate_parent(unit_index);
+	struct unit_datum *rider = unit_try_and_get(unit_index);
+	struct unit_datum *vehicle, *driver;
+
+	if (!rider || rider->object.parent_object_index != vehicle_index || rider->unit.parent_seat_index == NONE ||
+		!object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle))
+		return NONE;
+	vehicle = unit_get(vehicle_index);
+	if (TEST_FLAG(vehicle->object.damage_flags, _object_dead_bit) ||
+		TEST_FLAG(vehicle->unit.flags, _unit_possessed_by_recording_bit))
+		return NONE;
+	if (vehicle->unit.driver_object_index == NONE)
+		return vehicle_index;
+	driver = unit_try_and_get(vehicle->unit.driver_object_index);
+	return driver && driver->unit.player_index != NONE ? vehicle_index : NONE;
+}
+
+/* port: whether the vehicle has room with its middle at `center`: inside the
+loaded BSP, the level clear of that middle for most of its radius in each
+level direction and above, reached from `from` without a wall between, and
+no biped or other vehicle in its way (its own riders aside) */
+static boolean players_coop_vehicle_fits(
+	long vehicle_index,
+	real_point3d const *from,
+	real_point3d const *center,
+	real radius)
+{
+	static real const directions[][2] =
+	{
+		{ 1.f, 0.f }, { 0.70710677f, 0.70710677f }, { 0.f, 1.f }, { -0.70710677f, 0.70710677f },
+		{ -1.f, 0.f }, { -0.70710677f, -0.70710677f }, { 0.f, -1.f }, { 0.70710677f, -0.70710677f }
+	};
+	unsigned long const flags = FLAG(_collision_test_structure_bit) | FLAG(_collision_test_objects_bit) |
+		FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit) |
+		FLAG(_collision_test_front_facing_surfaces_bit) | FLAG(_collision_test_ignore_invisible_surfaces_bit);
+	struct collision_result collision;
+	struct location location;
+	real_vector3d way;
+	long object_indices[16];
+	short object_count;
+	short index;
+
+	scenario_location_from_point(&location, center);
+	if (location.cluster_index == NONE || location.leaf_index == NONE)
+		return FALSE;
+	vector_from_points3d(from, center, &way);
+	if (collision_test_vector(flags, from, &way, vehicle_index, &collision))
+		return FALSE;
+	for (index = 0; index < (short)NUMBEROF(directions); index++)
+	{
+		way.i = 0.75f * radius * directions[index][0];
+		way.j = 0.75f * radius * directions[index][1];
+		way.k = 0.f;
+		if (collision_test_vector(flags, center, &way, vehicle_index, &collision))
+			return FALSE;
+	}
+	way.i = 0.f;
+	way.j = 0.f;
+	way.k = radius;
+	if (collision_test_vector(flags, center, &way, vehicle_index, &collision))
+		return FALSE;
+	object_count = objects_in_sphere(0, _object_mask_biped | _object_mask_vehicle, &location, center, 2.f * radius,
+		object_indices, NUMBEROF(object_indices));
+	/* A full result can hide a blocker. Try another landing instead. */
+	if (object_count == (short)NUMBEROF(object_indices))
+		return FALSE;
+	for (index = 0; index < object_count; index++)
+	{
+		struct object_datum *object = object_get(object_indices[index]);
+		real reach = object->object.type == _object_type_vehicle ?
+			radius + object->object.bounding_sphere_radius : radius + 0.5f;
+
+		if (object_get_ultimate_parent(object_indices[index]) == vehicle_index)
+			continue;
+		if (distance3d(center, &object->object.bounding_sphere_center) < reach)
+			return FALSE;
+	}
+
+	return TRUE;
+}
+
+/* port: network co-op host: a player who must be moved while in their own
+vehicle (players_coop_own_vehicle) is moved in it. Driver, passenger and
+gunner alike: the vehicle goes, with everyone in it, onto the ground at
+`destination` or in rings around it, wherever it has room. Taken out of it
+instead (player_teleport's unit_exit_seat_end), the player would be left on
+foot far from their vehicle, a Scorpion that the level gives only once.
+TRUE if the vehicle is where it must be (also when a rider moved it in
+already this tick); FALSE leaves it where it was, for the caller to move
+the player on foot as before. */
+static boolean players_coop_bring_vehicle(
+	long unit_index,
+	real_point3d const *destination)
+{
+	static real const ring_radius[] = { 0.f, 1.f, 1.75f, 2.5f, 3.25f };
+	static real const ring_direction[][2] =
+	{
+		{ 1.f, 0.f }, { 0.70710677f, 0.70710677f }, { 0.f, 1.f }, { -0.70710677f, 0.70710677f },
+		{ -1.f, 0.f }, { -0.70710677f, -0.70710677f }, { 0.f, -1.f }, { 0.70710677f, -0.70710677f }
+	};
+	long vehicle_index;
+	struct object_datum *vehicle;
+	real center_height;
+	real radius;
+	short radius_index;
+	short direction_index;
+
+	if (!network_coop_active() || game_connection() != _game_connection_network_server || !destination ||
+		extraction_owns_map() || !config_boolean("network.coop_vehicle_rescue"))
+		return FALSE;
+	vehicle_index = players_coop_own_vehicle(unit_index);
+	if (vehicle_index == NONE)
+		return FALSE;
+	vehicle = object_get(vehicle_index);
+	if (vehicle->object.location.cluster_index != NONE && players_coop_bsp_switch_trigger(vehicle_index, NONE) == NONE)
+		return TRUE;
+	radius = MAX(vehicle->object.bounding_sphere_radius, 1.f);
+	center_height = distance3d(&vehicle->object.position, &vehicle->object.bounding_sphere_center);
+	for (radius_index = 0; radius_index < (short)NUMBEROF(ring_radius); radius_index++)
+	{
+		for (direction_index = 0; direction_index < (short)NUMBEROF(ring_direction); direction_index++)
+		{
+			unsigned long const ground_flags = FLAG(_collision_test_structure_bit) |
+				FLAG(_collision_test_front_facing_surfaces_bit) | FLAG(_collision_test_ignore_invisible_surfaces_bit);
+			struct collision_result collision;
+			real_point3d probe;
+			real_vector3d down = { 0.f, 0.f, -(2.f * radius + 6.f) };
+			real_point3d center;
+			real_point3d origin;
+			real_point3d original_origin = vehicle->object.position;
+			real_vector3d original_forward = vehicle->object.forward;
+			real_vector3d original_up = vehicle->object.up;
+			real_vector3d forward;
+
+			if (radius_index == 0 && direction_index > 0)
+				break;
+			probe.x = destination->x + ring_radius[radius_index] * radius * ring_direction[direction_index][0];
+			probe.y = destination->y + ring_radius[radius_index] * radius * ring_direction[direction_index][1];
+			probe.z = destination->z + radius;
+			if (!collision_test_vector(ground_flags, &probe, &down, vehicle_index, &collision) ||
+				collision.plane.n.k < 0.65f)
+				continue;
+			/* (its middle half its radius over the ground: it settles onto
+			its wheels or treads from there) */
+			center = collision.point;
+			center.z += 0.5f * radius;
+			if (!players_coop_vehicle_fits(vehicle_index, destination, &center, radius))
+				continue;
+			/* (its origin that far below its middle, as upright: the fall may
+			have turned the offset) */
+			origin = center;
+			origin.z = MAX(center.z - center_height, collision.point.z + 0.1f);
+			/* (upright, facing the way it faced: a fall may have tipped it) */
+			forward = vehicle->object.forward;
+			forward.k = 0.f;
+			if (normalize3d(&forward) == 0.f)
+				forward = *global_forward3d;
+			object_set_position(vehicle_index, &origin, &forward, NULL);
+			/* (not onto a loading zone, which would switch the BSP straight
+			back) */
+			if (vehicle->object.location.cluster_index != NONE && players_coop_bsp_switch_trigger(vehicle_index, NONE) == NONE)
+			{
+				vehicle->object.translational_velocity = *global_zero_vector3d;
+				vehicle->object.angular_velocity = *global_zero_vector3d;
+				return TRUE;
+			}
+			object_set_position(vehicle_index, &original_origin, &original_forward, &original_up);
+		}
+	}
+
+	return FALSE;
+}
+
 /* How long a player can be stranded outside the BSP (falling, or standing
 on nothing) before being brought back. A BSP switch settles in a tick or
 two; waiting longer avoids moving someone who is only crossing a seam or
@@ -3796,7 +3980,13 @@ static void players_coop_rescue_stranded(
 		teammate_index = players_coop_unit_where(iterator.datum_index, players_coop_unit_grounded);
 		if (teammate_index == NONE)
 			teammate_index = players_coop_unit_where(iterator.datum_index, players_coop_unit_in_structure);
-		if (teammate_index != NONE)
+		if (players_coop_bring_vehicle(player->unit_index, teammate_index != NONE ?
+			&object_get(teammate_index)->object.bounding_sphere_center :
+			players_checkpoint_position(iterator.datum_index)))
+		{
+			rescued = TRUE;
+		}
+		else if (teammate_index != NONE)
 		{
 			struct object_datum const *teammate = object_get(teammate_index);
 
@@ -4832,7 +5022,8 @@ static void player_teleport_on_bsp_switch(
 			{
 				source_biped = biped_get(source_unit_index);
 				if (biped->object.parent_object_index !=
-					source_biped->object.parent_object_index)
+					source_biped->object.parent_object_index &&
+					!players_coop_bring_vehicle(unit_index, position))
 				{
 					unit_exit_seat_end(unit_index);
 				}

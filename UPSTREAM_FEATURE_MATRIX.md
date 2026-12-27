@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### CE campaign occupied vehicle rescue
+
+Adapted in source, native acceptance pending. OpenH1/goath1
+`8b354f38ba` and `c27aba1a6f` by erin.cena (see CONTRIBUTORS.md)
+move the crew together when stranded or gathered at a BSP load.
+Forerunner makes this a host option, checks scenery and machines,
+rejects saturated neighbor queries and restores the prior pose on
+failed placement. Continuous regional transfers remain separate.
+
 ### CE combat and repeatable simulation
 
 OpenH1/goath1 f359d9e357 now also supplies full-pool threat tracking.

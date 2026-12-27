@@ -2667,6 +2667,10 @@ COOP_SETUP_SCREENS = [
             "Respawn at checkpoint positions after everyone dies.\\nThe world keeps its progress.",
             "Regroup by mission progress, then host preference.\\nThe world stays intact. Regional worlds use\\nindividual respawns.",
         ]),
+        ("coop_vehicle_rescue", "KEEP VEHICLES:", ["ON", "OFF"], [
+            "Try to bring your vehicle and crew through\\nloading zones and rescues. If there is no safe\\nlanding, regroup on foot.",
+            "Use the original campaign regroup behavior.\\nThis does not affect seamless crossings.",
+        ]),
         ("coop_vehicle_riding", "VEHICLE RIDING:", ["ON", "OFF"], [VEHICLE_RIDING_HELP] * 2),
     ]),
     ("voice_options", "VOICE AND VOTING", "Voice chat, text chat and votes to kick a player,\\nfor this game.",

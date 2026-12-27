@@ -6,6 +6,13 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+CE campaign Keep Vehicles after 8828379327. Source and menu checks only.
+In the next grouped post-stream run include coop_bsp_switch, Spark
+discovery and host option save/reopen. Check driver and passenger on
+both peers after a fall and a loading-zone gather, no duplicate move
+or return trigger, safe on-foot fallback when blocked, and default-off
+behavior. Combine with the pending host checkpoint session below.
+
 Host Continue after 1c225b681d. Capture homes only after successful
 native saves. Validate vehicle rows and tick before publishing the
 profile and before applying either FRCOOP image. Parsed the two save

@@ -70,10 +70,10 @@ struct player_datum {long unit_index,cluster_index;short local_player_index,iden
 struct object_datum {
     struct {long parent_object_index,first_child_object_index,next_object_index,first_cluster_reference_index;short type;
         real_point3d position,bounding_sphere_center;real bounding_sphere_radius;
-        real_vector3d forward,up;short name_index;
+        real_vector3d forward,up,translational_velocity,angular_velocity;short name_index;
         unsigned long flags,damage_flags;struct location location;} object;
     long definition_index,weapon;short ammunition;
-    struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];} unit;
+    struct {long player_index,driver_object_index,gunner_object_index;short parent_seat_index;long weapon_object_indices[4];unsigned long flags;} unit;
 };
 #define biped_datum object_datum
 #define unit_datum object_datum
@@ -338,6 +338,7 @@ static void object_types_trim_unused_regional_bsps(unsigned long keep_bsps)
 {
     retained_placement_bsps=keep_bsps;
 }
+static boolean players_coop_bring_vehicle(long unit,real_point3d const *point);
 #include "players.inc"
 #undef NUMBEROF
 #undef csmemset
@@ -1371,6 +1372,70 @@ static void setup(short old,short destination)
     players_globals->local_player_count=1;
 }
 
+/* Execute the native rider policy, fit probes and ring search. Model a
+ * flat floor and a landing obstruction without loading a collision BSP. */
+static int rescue_moves,rescue_blocked,rescue_crowded,rescue_steep;
+static real_vector3d rescue_forward={1,0,0},rescue_zero;
+struct rescue_collision {real_point3d point;struct {real_vector3d n;} plane;};
+static real rescue_distance(real_point3d const *a, real_point3d const *b)
+{
+    real x=a->x-b->x,y=a->y-b->y,z=a->z-b->z;
+    return sqrtf(x*x+y*y+z*z);
+}
+static real rescue_normalize(real_vector3d *v)
+{
+    real length=sqrtf(v->i*v->i+v->j*v->j+v->k*v->k);
+    if(length>0){v->i/=length;v->j/=length;v->k/=length;}
+    return length;
+}
+static boolean rescue_collision_test(unsigned long mask,real_point3d const *p,real_vector3d const *v,
+                                     long ignore,struct rescue_collision *hit)
+{
+    CHECK(ignore==units[3]&&(mask&FLAG(_collision_test_structure_bit)),"wrong collision query");
+    if(v->k > -6.f)return rescue_blocked;
+    hit->point=*p;
+    hit->point.z=0;
+    hit->plane.n.k=rescue_steep?0.2f:1.f;
+    return TRUE;
+}
+static void rescue_move(long index,real_point3d const *p,real_vector3d const *forward,real_vector3d const *up)
+{
+    struct object_datum *v=object_get(index);
+    rescue_moves++;
+    v->object.position=*p;
+    v->object.forward=*forward;
+    v->object.up=up?*up:(real_vector3d){0,0,1};
+    v->object.location.cluster_index=p->x<200?0:NONE;
+}
+static short rescue_neighbors(long *out,short capacity)
+{
+    if(rescue_crowded)return capacity;
+    out[0]=units[1];  /* the vehicle's own rider */
+    out[1]=units[0];  /* the teammate at the middle of the search */
+    return 2;
+}
+enum {_unit_possessed_by_recording_bit=0,_collision_test_objects_machines_bit=10};
+static boolean keep_vehicles;
+#define config_boolean(key) (keep_vehicles&&!strcmp(key,"network.coop_vehicle_rescue"))
+#define global_forward3d (&rescue_forward)
+#define global_zero_vector3d (&rescue_zero)
+#define collision_result rescue_collision
+#define collision_test_vector rescue_collision_test
+#define distance3d rescue_distance
+#define normalize3d rescue_normalize
+#define object_set_position rescue_move
+#define objects_in_sphere(a,b,c,d,e,f,g) rescue_neighbors(f,g)
+#include "vehicle_rescue.inc"
+#undef config_boolean
+#undef global_forward3d
+#undef global_zero_vector3d
+#undef collision_result
+#undef collision_test_vector
+#undef distance3d
+#undef normalize3d
+#undef object_set_position
+#undef objects_in_sphere
+
 int main(int argc,char **argv)
 {
     char const *name=argc>1?argv[1]:"";
@@ -1379,6 +1444,74 @@ int main(int argc,char **argv)
     short old=relocated||!strcmp(name,"reverse")||!strcmp(name,"reverse-refused")||!strcmp(name,"connected-reverse")?1:0,destination=1-old;
     struct object_datum before[4];
     setup(old,destination);
+    if(!strcmp(name,"vehicle-rescue")||!strcmp(name,"vehicle-gather")||
+       !strcmp(name,"vehicle-rollback")||!strcmp(name,"vehicle-blocked")||!strcmp(name,"vehicle-exclusions"))
+    {
+        struct object_datum *v=&objects[3];
+        real_point3d const *target=&objects[0].object.bounding_sphere_center;
+        objects[0].object.parent_object_index=NONE;
+        objects[1].unit.parent_seat_index=0;
+        v->unit.driver_object_index=units[1];
+        v->object.location.cluster_index=NONE;
+        v->object.position=(real_point3d){250,0,-5};
+        v->object.bounding_sphere_center=(real_point3d){250,0,-5.25f};
+        v->object.bounding_sphere_radius=1;
+        v->object.forward=(real_vector3d){0,0,1};
+        v->object.up=(real_vector3d){1,0,0};
+        v->object.translational_velocity.k=-1;
+        v->object.angular_velocity.i=2;
+        CHECK(!players_coop_bring_vehicle(units[1],target)&&!rescue_moves,"changed classic default");
+        keep_vehicles=TRUE;
+        if(!strcmp(name,"vehicle-exclusions"))
+        {
+            connection=_game_connection_network_client;
+            CHECK(!players_coop_bring_vehicle(units[1],target),"guest moved vehicle");
+            connection=_game_connection_network_server;operations=TRUE;
+            CHECK(!players_coop_bring_vehicle(units[1],target),"moved operation transport");
+            operations=FALSE;objects[1].unit.player_index=NONE;
+            CHECK(!players_coop_bring_vehicle(units[1],target),"moved AI transport");
+            v->unit.driver_object_index=NONE;v->unit.flags=FLAG(_unit_possessed_by_recording_bit);
+            CHECK(!players_coop_bring_vehicle(units[1],target)&&!rescue_moves,"moved recorded transport");
+            return 0;
+        }
+        if(!strcmp(name,"vehicle-rollback"))
+        {
+            connected=TRUE;
+            CHECK(!players_coop_bring_vehicle(units[1],target)&&rescue_moves>0,"landed on return switch");
+            CHECK(v->object.position.x==250&&v->object.up.i==1&&v->object.forward.k==1&&
+                  v->object.translational_velocity.k==-1&&v->object.angular_velocity.i==2,"rejected move changed pose");
+            return 0;
+        }
+        if(!strcmp(name,"vehicle-blocked"))
+        {
+            rescue_steep=1;
+            CHECK(!players_coop_bring_vehicle(units[1],target),"accepted steep terrain");
+            rescue_steep=0;rescue_crowded=1;
+            CHECK(!players_coop_bring_vehicle(units[1],target),"accepted truncated neighbor list");
+            rescue_crowded=0;rescue_blocked=1;
+            player_teleport_on_bsp_switch(players[1],units[0],target);
+            CHECK(!rescue_moves&&ejections==1&&teleports==1,"blocked vehicle prevented foot recovery");
+            return 0;
+        }
+        if(!strcmp(name,"vehicle-gather"))
+        {
+            v->unit.driver_object_index=NONE;
+            player_teleport_on_bsp_switch(players[1],units[0],target);
+        }
+        else
+        {
+            ticks=1;players_coop_rescue_stranded();
+            CHECK(!rescue_moves,"vehicle moved before grace period");
+            ticks+=2*TICKS_PER_SECOND;players_coop_rescue_stranded();
+        }
+        CHECK(rescue_moves==1&&!teleports&&!ejections&&objects[1].object.parent_object_index==units[3],
+              "vehicle recovery detached crew");
+        CHECK(v->object.position.x>target->x+1&&v->object.position.z==0.25f&&v->object.up.k==1&&
+              v->object.forward.i==1&&!v->object.translational_velocity.k&&!v->object.angular_velocity.i,
+              "landing overlapped teammate or retained tumble");
+        CHECK(players_coop_bring_vehicle(units[1],target)&&rescue_moves==1,"second rider moved vehicle twice");
+        return 0;
+    }
     if (!strcmp(name, "mcc-map-geometry-preflight"))
     {
         struct mcc_cache_bsp checked[] = {

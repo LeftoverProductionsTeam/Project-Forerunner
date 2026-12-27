@@ -2403,6 +2403,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 		"Modes: \"none\", \"per_player\" (coop_enemies percent per extra player),\n"
 		"or \"multiplier\" (coop_enemies_multiplier times as many), up to 8 times\n"
 		"the original pickups. Only safe nearby places receive copies." },
+	{ "network.coop_vehicle_rescue", _config_boolean, "false", "HALO_NET_COOP_VEHICLE_RESCUE", _environment_value,
+		_platform_desktop, "Keep a campaign crew in its vehicle during host rescues and loading-zone gathers when space permits." },
 	{ "network.coop_vehicles", _config_string, "\"none\"", "HALO_NET_COOP_VEHICLES", _environment_value, _platform_all,
 		"Extra campaign vehicles: \"none\", \"per_player\" or \"multiplier\".\n"
 		"After a player clears its unloaded starting place by both bounding\n"

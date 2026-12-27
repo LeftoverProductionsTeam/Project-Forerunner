@@ -1,5 +1,22 @@
 # Spark–Forerunner integration contract status
 
+### Keep Vehicles (PC source after 8828379327, pending native verification)
+
+Discover `campaign_coop` via `--spark-authoring` and require the
+`network.coop_vehicle_rescue` key before offering it on a CE network
+campaign host. Applies to supported CE campaign caches without map
+changes. Serialize a boolean in host configuration (default false,
+environment override `HALO_NET_COOP_VEHICLE_RESCUE`). Configure before
+hosting via Create Game → Server Setup → Co-op Options → Keep Vehicles.
+No mode sidecar, live edit, client override or new network field.
+
+On stranded rescue or BSP gather the host tries to place the crew's
+vehicle upright near the regroup point. Excludes Extraction, dead,
+recorded and AI-driven vehicles. Existing on-foot recovery remains
+available if placement fails. Read back the saved toggle on reopening
+setup. In play verify the same vehicle and seated crew on both peers
+after recovery. Discovery alone does not establish passenger continuity.
+
 ### Bigger Battles (source after 2e7d116454)
 
 Halo 1 PC native solo-scenario caches, including local campaign split

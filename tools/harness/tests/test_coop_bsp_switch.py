@@ -8,6 +8,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
 
+def test_vehicle_rescue_option():
+    """Keep the host control, shipped layout and capability declaration together."""
+    from xml.etree import ElementTree
+    import port_settings
+
+    key = 'main_menu.multiplayer_type_select.server_settings.xml'
+    xml = '\n'.join(port_settings.multiplayer_files()[key])
+    assert xml.splitlines() == read('port/assets/menus/ce/' + key).splitlines()
+    widgets = {w.get('name'): w for w in ElementTree.fromstring(xml).iter('widget')}
+    base = 'main_menu/multiplayer_type_select/server_settings/coop_options/'
+    rows = widgets[base + 'coop_options_menu'].findall('child')
+    assert sum(r.get('widget') == base + 'op_coop_vehicle_rescue' for r in rows) == 1
+    bottom = 0
+    for row in rows:
+        if row.get('widget') == base + 'coop_options_button_bar':
+            continue
+        y = int(row.get('y'))
+        assert y >= bottom
+        bottom = y + int(widgets[row.get('widget')].get('height'))
+    assert bottom <= int(widgets[base + 'coop_options_help'].get('top'))
+    assert '"network.coop_vehicle_rescue", _config_boolean, "false"' in read('port/linux/src/port_config.c')
+    assert '"network.coop_vehicle_rescue", { "true", "false" }' in read('port/linux/game/menu_functions.c')
+    assert '"network.coop_vehicle_rescue", "CE campaign host only, default false' in read('port/linux/src/server_mode.c')
+
+
 def generated(fault=None):
     players = read('source/game/players.c')
     reconnect = function(players, 'players_reconnect_to_structure_bsp')
@@ -126,6 +151,8 @@ def generated(fault=None):
              '_netgame_flag_teleporter_source') + '\n' +
          '\n'.join(function(read('source/game/game_engine.c'), name)
             for name in ('find_netgame_flags_in_structure', 'find_netgame_flags', 'game_engine_find_teleporter'))),
+        ('vehicle_rescue.inc', '\n'.join(function(players, name) for name in (
+            'players_coop_own_vehicle', 'players_coop_vehicle_fits', 'players_coop_bring_vehicle'))),
         ('players.inc', structure(read('source/game/players.h'), 'players_bsp_crossing_clearance') + '\n' +
          '\n'.join(function(players, name) for name in (
             'player_teleport_with_policy', 'player_teleport', 'players_coop_teleport_stacked', 'is_player_in_trigger',
@@ -211,6 +238,7 @@ def generated(fault=None):
     'activation-cluster', 'activation-object', 'activation-destination', 'item-rested-surface-bsp',
     'crowded-stranded', 'crowded-solid',
     'crowded-inside', 'crowded-operation', 'crowded-enemy', 'rescue-crowded', 'rescue-solid',
+    'vehicle-rescue', 'vehicle-gather', 'vehicle-rollback', 'vehicle-blocked', 'vehicle-exclusions',
 ])
 def test_bsp_reconnect(case):
     status, output = run(build('coop_bsp_switch', generated()), case)

@@ -561,6 +561,8 @@ def test_authoring_catalog_matches_native_contract(runtime):
     assert "not mode sidecar overrides" in coop["scope"]
     assert "matching players and machines" in coop["network.coop_team_wipe"]
     assert "regroup" in coop["network.coop_team_wipe"]
+    assert "default false" in coop["network.coop_vehicle_rescue"]
+    assert "host only" in coop["network.coop_vehicle_rescue"]
     for option in ("game.vehicle_emp", "game.vehicle_hijack"):
         assert "default false" in coop[option] and "Local CE campaign only" in coop[option]
     assert "four seconds" in coop["game.vehicle_emp"]
