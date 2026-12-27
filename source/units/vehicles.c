@@ -151,6 +151,11 @@ symbols in this file:
 #include "extraction.h"
 #include "math/real_math.h"
 #include "game/game_globals.h"
+#include "game/game.h"
+#include "game/game_engine.h"
+#include "scenario/scenario_definitions.h"
+#include "stubbs_mode.h"
+int config_boolean(char const *name);
 #include "game/players.h"
 #include "effects/material_effects.h"
 #include "effects/effects.h"
@@ -308,6 +313,64 @@ extern real global_gravity;
 static struct profile_section vehicle_update_section = {"vehicle_update", NONE, TRUE};
 
 /* ---------- code */
+
+/* Adapted from BirchWoodGod, ChupathingyCE #3529, dd8e467c79.
+   CE keeps its own vehicle physics. Only native EMP damage starts the
+   timer, including damage to an occupant. Do not change the save layout. */
+struct vehicle_emp_state
+{
+	long vehicle;
+	unsigned long hit_tick;
+	boolean active;
+};
+
+static struct vehicle_emp_state vehicle_emp[MAXIMUM_OBJECTS_PER_MAP];
+
+void vehicle_emp_reset(void)
+{
+	csmemset(vehicle_emp, 0, sizeof(vehicle_emp));
+}
+
+void vehicle_emp_hit(long object_index)
+{
+	struct object_datum *object;
+	struct vehicle_emp_state *state;
+	long root;
+
+	if (game_connection() != _game_connection_local || game_engine_running() ||
+		!config_boolean("game.vehicle_emp") || stubbs_mode_active() || extraction_owns_map() ||
+		!global_scenario_try_and_get() || global_scenario_get()->type != _scenario_type_solo)
+		return;
+	object = object_try_and_get(object_index);
+	if (!object || (object->object.type != _object_type_vehicle && object->object.type != _object_type_biped))
+		return;
+	root = object_get_ultimate_parent(object_index);
+	if (root == NONE || !vehicle_datum_try_and_get(root))
+		return;
+	state = &vehicle_emp[DATUM_INDEX_TO_ABSOLUTE_INDEX(root)];
+	state->vehicle = root;
+	state->hit_tick = (unsigned long)game_time_get();
+	state->active = TRUE;
+}
+
+/* Run after seat power and the driver's inputs have been applied. Leave
+   all rider controls, the gunner's power and weapon triggers intact. */
+void vehicle_emp_apply(long vehicle_index, struct unit_datum *unit)
+{
+	struct vehicle_emp_state *state = &vehicle_emp[DATUM_INDEX_TO_ABSOLUTE_INDEX(vehicle_index)];
+	if (!state->active)
+		return;
+	if (state->vehicle != vehicle_index ||
+		(unsigned long)game_time_get() - state->hit_tick >= 4 * TICKS_PER_SECOND ||
+		!config_boolean("game.vehicle_emp"))
+	{
+		state->active = FALSE;
+		return;
+	}
+	unit->unit.throttle = *global_zero_vector3d;
+	unit->unit.control_flags &= ~(unsigned long)(FLAG(_unit_control_crouch_modifier_bit) | FLAG(_unit_control_jump_bit));
+	unit->unit.seat_power[0] = 0.f;
+}
 
 void vehicles_initialize(
 	void)

@@ -1,5 +1,17 @@
 # Spark–Forerunner integration contract status
 
+### CE campaign vehicle EMP (source only)
+
+Discover `game.vehicle_emp` under `campaign_coop` on supporting desktop
+builds. This local profile boolean defaults to false. Read it back in
+Settings > Gameplay > Vehicle EMP. No host or mode override. In native
+CE campaign maps use the existing damage effect (`jpt!`) side effect EMP
+(value 3). Rebuild the map for a changed tag. No LiveLink tag update.
+EMP damage to the hull or a rider cuts drive power for four seconds
+from the latest hit. Weapons retain their native controls. Checkpoint
+load clears the timer. No new serialized data. Network, Extraction and
+Stubbs sessions are excluded. Ark uses its own game-specific rules.
+
 ### CE weapon inspect (source only)
 
 Gate on the runtime discovery entry `weapon_inspect`. A native Halo CE

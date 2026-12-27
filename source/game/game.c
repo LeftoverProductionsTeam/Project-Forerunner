@@ -805,6 +805,7 @@ void game_initialize_for_new_map(
 	hs_initialize_for_new_map();
 	recorded_animations_initialize_for_new_map();
 	vehicle_hijack_reset();
+	vehicle_emp_reset();
 	cheats_initialize_for_new_map();
 
 	game_globals->active = TRUE;

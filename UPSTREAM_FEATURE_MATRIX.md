@@ -1,5 +1,14 @@
 # Forerunner upstream feature matrix
 
+### Vehicle EMP
+
+ChupathingyCE #3529 by BirchWoodGod (CONTRIBUTORS.md) is an ancestor
+of Ark source pin 0077d8bb27. Halo 3 gameplay remains unverified here.
+CE source adapts hull and rider EMP hits, refreshed stalls and driver
+power loss to the native campaign vehicle model. No Halo 3 drainer,
+vehicle-specific braking tables, audiovisual assets or network messages
+were imported. Menu and hook ordering checked. Execution pending.
+
 ### CE weapon inspect
 
 Adapted in source from Paul Hontz, OpenH1/goath1 859a7825c5

@@ -6589,6 +6589,9 @@ boolean unit_update(
 		}
 	}
 
+	if (unit->object.type == _object_type_vehicle)
+		vehicle_emp_apply(unit_index, unit);
+
 	if (unit->unit.delayed_damage_timer>0)
 	{
 		unit->unit.delayed_damage_timer--;

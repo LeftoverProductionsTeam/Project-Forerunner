@@ -44,6 +44,9 @@ void vehicle_reset(
 boolean vehicle_new(
 	long object_index);
 
+void vehicle_emp_reset(void);
+void vehicle_emp_hit(long object_index);
+void vehicle_emp_apply(long vehicle_index, struct unit_datum *unit);
 void vehicles_initialize(
 	void);
 void vehicles_initialize_for_new_map(

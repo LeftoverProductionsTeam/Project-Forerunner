@@ -1664,6 +1664,8 @@ void object_cause_damage(
 		damage_was_modified = TRUE;
 	}
 
+	if (damage_definition->side_effect == _damage_side_effect_emp)
+		vehicle_emp_hit(object_index);
 	hatch_blow = vehicle_hijack_hatch_blow(object_index, damage, &total_damage);
 	damaged_object_count = 0;
 	material_effect_recorded = FALSE;

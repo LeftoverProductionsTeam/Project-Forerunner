@@ -427,6 +427,8 @@ SCREENS = {
              "Campaign. Face an armed ally and hold Action\nto trade weapons. In co-op, enable on both PCs.\nThe host decides.", "desktop"),
             ("VEHICLE HIJACK", "game.vehicle_hijack", ON_OFF,
              "Local campaign only. Hold Action beside an enemy\nseat to board. On a tank, use Melee to hit the hatch\nor Jump to get off.", "desktop"),
+            ("VEHICLE EMP", "game.vehicle_emp", ON_OFF,
+             "Local campaign only. EMP hits on vehicles or riders\ncut drive power for four seconds. Mounted weapons\nkeep working.", "desktop"),
             ("RAGDOLLS", "game.ragdolls", ON_OFF,
              "Physics-driven falls for players and AI.\nOff uses the classic death animations.\nThis setting only changes your view.", "desktop"),
             *[(label, "display.armor_" + key,

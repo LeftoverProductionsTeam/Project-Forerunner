@@ -557,6 +557,10 @@ def test_authoring_catalog_matches_native_contract(runtime):
     coop = catalog["campaign_coop"]
     assert "not mode sidecar overrides" in coop["scope"]
     assert "matching players and machines" in coop["network.coop_team_wipe"]
+    assert "regroup" in coop["network.coop_team_wipe"]
+    for option in ("game.vehicle_emp", "game.vehicle_hijack"):
+        assert "default false" in coop[option] and "Local CE campaign only" in coop[option]
+    assert "four seconds" in coop["game.vehicle_emp"]
     assert "per body" in coop["game.revive"]
     assert "default 5" in coop["game.revive_seconds"]
     assert "default 30" in coop["game.revive_bleed_seconds"]

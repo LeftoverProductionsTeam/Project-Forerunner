@@ -139,3 +139,82 @@ int main(void) {
     return 0;
 }
 ''')
+
+
+def test_emp_profile():
+    name, lines = next((k, v) for k, v in port_settings.settings_files().items()
+                       if k.endswith(".gameplay_settings.xml"))
+    screen = ElementTree.fromstring("\n".join(lines))
+    spinner, = screen.findall(".//widget[@setting='game.vehicle_emp']")
+    assert spinner.get("values") == "true|false"
+    definitions = {widget.get("name"): widget for widget in screen.findall("widget")}
+    rows = [row for row in screen.findall(".//child") if "/op_" in row.get("widget", "") and row.get("y")]
+    assert any(row.get("widget").endswith("/op_vehicle_emp") for row in rows)
+    assert max(int(row.get("y")) + int(definitions[row.get("widget")].get("height")) for row in rows) <= 350
+    assert '"game.vehicle_emp", _config_boolean, "false"' in (GAME.parent / "src/port_config.c").read_text()
+
+
+def test_emp_drive_power(tmp_path):
+    from harness import function, read, structure
+    src = read("source/units/vehicles.c")
+    actual = structure(src, "vehicle_emp_state") + "\n"
+    actual += "static struct vehicle_emp_state vehicle_emp[MAXIMUM_OBJECTS_PER_MAP];\n"
+    actual += "\n".join(function(src, name) for name in ("vehicle_emp_reset", "vehicle_emp_hit", "vehicle_emp_apply"))
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+enum {NONE=-1,FALSE=0,TRUE=1,_game_connection_local=0,_scenario_type_solo=1,
+      _object_type_vehicle=2,_object_type_biped=3,_unit_control_crouch_modifier_bit=0,
+      _unit_control_jump_bit=1,TICKS_PER_SECOND=30,MAXIMUM_OBJECTS_PER_MAP=8};
+#define FLAG(i) (1UL<<(i))
+#define csmemset memset
+#define DATUM_INDEX_TO_ABSOLUTE_INDEX(i) ((i)&65535)
+static int online,competitive,stubbs,extraction,enabled;
+static unsigned long tick;
+static struct {int type;} scenario={_scenario_type_solo};
+static struct object_datum {struct {int type;} object;} target;
+static struct unit_datum {struct {int throttle;unsigned long control_flags;float seat_power[2];} unit;} vehicle;
+static long root=0x10002;
+static const int zero=0;
+#define global_zero_vector3d (&zero)
+#define game_connection() online
+#define game_engine_running() competitive
+#define stubbs_mode_active() stubbs
+#define extraction_owns_map() extraction
+#define config_boolean(k) (assert(!strcmp(k,"game.vehicle_emp")),enabled)
+#define global_scenario_try_and_get() (&scenario)
+#define global_scenario_get() (&scenario)
+#define object_try_and_get(i) ((i)==NONE?NULL:&target)
+#define object_get_ultimate_parent(i) root
+#define vehicle_datum_try_and_get(i) ((i)==0x10002?&vehicle:NULL)
+#define game_time_get() tick
+""" + actual + r"""
+static void check(long handle, int stalled) {
+    vehicle.unit.throttle=1; vehicle.unit.control_flags=7;
+    vehicle.unit.seat_power[0]=vehicle.unit.seat_power[1]=1.f;
+    vehicle_emp_apply(handle,&vehicle);
+    assert(vehicle.unit.throttle==!stalled && vehicle.unit.seat_power[0]==!stalled);
+    assert(vehicle.unit.seat_power[1]==1.f && vehicle.unit.control_flags==(stalled?4:7));
+}
+int main(void) {
+    target.object.type=_object_type_vehicle;
+    vehicle_emp_hit(root);check(root,0);
+    enabled=1;
+#define EXCLUDE(flag) do {flag=1;vehicle_emp_hit(root);check(root,0);flag=0;} while(0)
+    EXCLUDE(online);EXCLUDE(competitive);EXCLUDE(stubbs);EXCLUDE(extraction);
+    scenario.type=0;vehicle_emp_hit(root);check(root,0);scenario.type=_scenario_type_solo;
+    vehicle_emp_hit(root);check(root,1);
+    tick=119;check(root,1);
+    target.object.type=_object_type_biped;vehicle_emp_hit(1);
+    tick=120;check(root,1);tick=238;check(root,1);tick=239;check(root,0);
+    root=1;vehicle_emp_hit(1);root=0x10002;check(root,0);
+    target.object.type=5;vehicle_emp_hit(1);check(root,0);
+    target.object.type=_object_type_vehicle;
+    vehicle_emp_hit(root);check(root+65536,0);
+    vehicle_emp_hit(root);vehicle_emp_reset();check(root,0);
+    vehicle_emp_hit(root);enabled=0;check(root,0);enabled=1;check(root,0);
+    tick=0xfffffff0UL;vehicle_emp_hit(root);tick=3;check(root,1);
+    return 0;
+}
+""")

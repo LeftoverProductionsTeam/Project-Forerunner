@@ -6,6 +6,12 @@ Use below-normal priority, one compiler worker, the existing shared lease
 and at most two active subagents per project. Keep GPU work, gameplay,
 benchmarks and release packaging deferred. No repeated admission attempts.
 
+Include tools/test_vehicle_hijack.py in the grouped desktop checks.
+Exercise EMP-tagged damage on a vehicle and a seated rider, repeat at
+three seconds, verify steering and lift recover after expiry, and check
+the gunner retains fire. Compare against default-off and a checkpoint
+reload. Source checks passed for layout and hooks. No native result.
+
 Group tools/test_weapon_inspect.py and Spark discovery with the pending
 Win64 checks. During desktop gameplay verify inspect, restart, movement,
 combat cancellation, missing poses, menu capture and saved binding reset.

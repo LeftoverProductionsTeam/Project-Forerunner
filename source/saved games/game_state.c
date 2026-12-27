@@ -96,6 +96,7 @@ symbols in this file:
 
 #include "cseries.h"
 #include "vehicle_hijack.h"
+#include "units/vehicles.h"
 #include "stubbs_regions.h"
 #include "biped_ragdoll.h"
 #ifdef HALO_PORT_RAGDOLLS
@@ -272,6 +273,7 @@ static game_state_after_load_proc after_load_procs[] =
 	player_control_fix_for_loaded_game_state,
 	first_person_weapons_restore_hands,
 	vehicle_hijack_reset,
+	vehicle_emp_reset,
 	director_initialize_for_saved_game,
 	scripted_hud_messages_clear,
 	stubbs_regions_forget,
