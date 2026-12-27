@@ -14,8 +14,9 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 779/779 scoped cases passed across revisions.**
-777 distinct focused cases plus two integrated Windows campaign cases.
+**Grouped verification counter — 781/781 scoped cases passed across revisions.**
+778 distinct focused cases plus three integrated Windows campaign cases.
+New cases cover cold directory resolution and two-profile host recovery.
 One new native case covers ODST scenario reset and bonus reinforcements.
 Two new controls compare upstream and patched ODST score delivery.
 One new native case covers idle AI health after a dropped update.
@@ -26,8 +27,9 @@ scenarios are recorded separately and do not increase this counter.
 Ark rendered starts remain separate from these scoped tests.
 Counting expanded checks of existing fixtures only once. Rendered medal
 checks are separate backend evidence, excluded from this count.
-Co-op profile ambiguity is covered in the host lifecycle fixture. Interactive
-profile selection and networked recovery with multiple saves remain open.
+Co-op profile ambiguity is covered in the host lifecycle fixture. Remembered-profile
+recovery passed across two fresh Win64 loopback sessions with two profile
+directories. Interactive selection and independent machines remain open.
 Dedicated scripted b30 to a30 rotation passed on c90caf9574. Fresh
 listen-host Continue and rendered guest recovery passed on installed
 33771f4389. See TEST_EVIDENCE.md for the exact limits and release hashes.

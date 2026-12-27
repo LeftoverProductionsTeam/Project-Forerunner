@@ -11,7 +11,7 @@ from test_hud_button_style import run_c
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_host_continue(work, executable, data_root, net, *, scaled=False):
+def run_host_continue(work, executable, data_root, net, *, scaled=False, multiple=False):
     """Two fresh Win64 listen-host sessions inside net_compare.qa_batch(work, "gameplay")."""
     from contextlib import ExitStack
     from forerunner_playtest import complete_native_frame
@@ -38,6 +38,14 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False):
         shutil.copyfile(fixture / file, target)
     solo = host["saves"] / relative / "savegame.bin"
     checkpoint = solo.with_name("coop-host.bin")
+    if multiple:
+        # Distinct save folders with identical player data. The remembered
+        # directory, never display-name matching or list order, owns Continue.
+        other = solo.parent.with_name("000000000001")
+        other.mkdir()
+        for name in ("SaveMeta.xbx", "blam.sav", "savegame.bin"):
+            shutil.copyfile(solo.parent / name, other / name)
+        untouched = {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other.iterdir()}
     solo_hash = hashlib.sha256(solo.read_bytes()).hexdigest()
     frames = root / "guest-frames"
     frames.mkdir()
@@ -126,6 +134,13 @@ def run_host_continue(work, executable, data_root, net, *, scaled=False):
         assert writes and not re.search(marker, text(debug[1])), (phase, writes)
         assert checkpoint.stat().st_size > 0 and not list(guest["saves"].rglob("coop-host.bin"))
         assert hashlib.sha256(solo.read_bytes()).hexdigest() == solo_hash, f"Solo save changed during {phase}"
+        if multiple:
+            catalog = (host["saves"] / "z/saved/hdmu.map").read_bytes()
+            rows = [catalog[i:i+256].split(b"\0", 1)[0].lower().rstrip(b"\\")
+                    for i in range(0, len(catalog), 0x206)]
+            for directory in (other, solo.parent):
+                assert b"u:\\udata\\" + directory.name.lower().encode() + b"\\blam.sav" in rows, rows[:5]
+            assert {f.name: hashlib.sha256(f.read_bytes()).digest() for f in other.iterdir()} == untouched
         samples = []
         for log in logs:
             ticks, _, errors = net.parse_log(log)
@@ -485,6 +500,8 @@ def test_windows_campaign_sessions():
             ROOT, (8 if boarding in ("late", "historical") else 6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
         phases = ("scaled",) if os.environ.get("FORERUNNER_TEST_COOP_SCALED") == "1" else ("rotation", "continue")
+        if os.environ.get("FORERUNNER_TEST_COOP_PROFILES") == "1":
+            phases = ("profiles",)
         if hijack:
             phases = ("hijack" if boarding == "1" else boarding,)
         for phase in phases:
@@ -507,7 +524,8 @@ def test_windows_campaign_sessions():
                                                     revert=phase in ("restore", "restore-loss"),
                                                     lossy=phase == "restore-loss")
                     else:
-                        result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
+                        result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled",
+                                                   multiple=phase == "profiles")
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))
                     result.pop("work")
                 assert build.file_checksum(exe) == binary
@@ -738,6 +756,57 @@ int main(void){
 }
 '''
     run_c(tmp_path, source)
+
+
+def test_remembered_directory_before_profile_list(tmp_path):
+    source = (ROOT / "source/saved games/saved_game_files.c").read_text()
+    lookup = function(source, "saved_game_file_find_profile_index_for_directory_path")
+    run_c(tmp_path, r'''
+#include <assert.h>
+#include <string.h>
+typedef unsigned short word;
+enum { NONE=-1, _memory_unit_hard_drive=0, _saved_game_file_type_player_profile=0 };
+#define match_assert(a,b,c) assert(c)
+#define csstrlen strlen
+#define error(a,b) assert(0)
+#define build_saved_game_file_index(t,u,i,r,v) (i)
+static struct {int memory_units_dirty;} saved_game_files_globals={1};
+struct enumerated_saved_game_file {char path[256];int type;};
+static struct enumerated_saved_game_file files[]={
+    {"u:\\UDATA\\ABCDE1\\blam.sav",0},
+    {"u:\\UDATA\\ABCDE2\\blam.sav",0},
+    {"z:\\saved\\playlists\\default_playlist\\03\\blam.lst",1}
+};
+static int general,map,scans,pos;
+#define take_mutex(a,b) (++general)
+#define release_mutex(a) (--general)
+static void enumerate_memory_units(void){
+    assert(general==1 && !map); scans++; saved_game_files_globals.memory_units_dirty=0;
+}
+static int saved_game_files_take_mapfile_mutex(void){assert(general && !map);return ++map;}
+static void saved_game_files_release_mapfile_mutex(void){assert(map);map--;}
+static int count_enumerated_profiles_in_mapfile(int u){return scans?3:0;}
+static int enumerate_mapfile_start(int u){pos=0;return 1;}
+static void enumerate_mapfile_end(int u){assert(map && general);}
+static int enumerate_saved_game_file_from_mapfile(struct enumerated_saved_game_file *f){
+    *f=files[pos++];return 1;
+}
+''' + lookup + r'''
+#define find saved_game_file_find_profile_index_for_directory_path
+int main(void){
+    assert(find("U:\\udata\\abcde2\\",0)==1);
+    assert(find("u:\\UDATA\\ABCDE1",0)==0);
+    assert(find("u:\\UDATA\\ABCDE",0)==NONE);
+    assert(find("u:\\UDATA\\",0)==NONE);
+    assert(find("",0)==NONE);
+    assert(find("u:\\UDATA\\ABCDE2",1)==NONE);
+    assert(scans==1 && !general && !map);
+    saved_game_files_globals.memory_units_dirty=1;
+    assert(find("z:\\saved\\playlists\\default_playlist\\03\\",1)==2);
+    assert(scans==2 && !general && !map);
+    return 0;
+}
+''')
 
 
 def test_campaign_continue_picker(tmp_path):

@@ -1857,9 +1857,21 @@ long saved_game_file_find_profile_index_for_directory_path(
 		directory_path);
 
 	directory_path_length = csstrlen(directory_path);
+	if (directory_path_length && directory_path[directory_path_length - 1] == '\\')
+		directory_path_length--;
+	/* Both profile and playlist entries include a separator and an
+	 * eight-character filename followed by the terminator. */
+	if (!directory_path_length || directory_path_length + sizeof("\\blam.sav") > sizeof(file.path))
+		return NONE;
 
 	if (take_mutex(saved_game_files_globals.general_mutex, SAVED_GAME_FILES_MUTEX_TIMEOUT))
 	{
+		/* Direct hosts can resolve lastprof before the first profile list.
+		 * Refresh under the same lock order as the list, before looking up
+		 * the directory. The UI caches even a failed first lookup. */
+		if (saved_game_files_globals.memory_units_dirty)
+			enumerate_memory_units();
+
 		if (saved_game_files_take_mapfile_mutex())
 		{
 			long number_of_entries = count_enumerated_profiles_in_mapfile(memory_unit_index);
@@ -1876,7 +1888,10 @@ long saved_game_file_find_profile_index_for_directory_path(
 					}
 
 					if (file.type == type &&
-						!_strnicmp(directory_path, file.path, directory_path_length))
+						!_strnicmp(directory_path, file.path, directory_path_length) &&
+						file.path[directory_path_length] == '\\' &&
+						!_strnicmp(file.path + directory_path_length + 1,
+							type == _saved_game_file_type_player_profile ? "blam.sav" : "blam.lst", sizeof("blam.sav")))
 					{
 						profile_index = build_saved_game_file_index(type,
 							memory_unit_index, entry_index, file.read_only, file.valid);
