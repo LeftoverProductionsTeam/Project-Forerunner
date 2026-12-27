@@ -262,6 +262,9 @@ and with pre-FHJ1 Forerunner 20b7a857 joining twice via discovery.
 The older client independently observed the same driver and seat.
 A scheduled guest departure now cancels boarding during the delay before
 unit retirement. B30 verified driver retention on a normal mid-vault quit.
+On B40, the existing GoatH1 local hatch strike reached the host through
+Forerunner's damage reporting. Two local peers agreed on driver vitality
+after one strike and the host observed the boarder's jump.
 Forerunner's private test adapter offers FHJ1
 only for opted-in Win64 co-op test hosts and direct loopback test guests
 with public listing off. Ordinary rooms still advertise no boarding.

@@ -201,35 +201,79 @@ def check_takeover(host, guest):
         assert all(v == vehicle and s == seat for _, v, s in last), (role, last)
 
 
-def run_hostile_driver(work, exe, data, net):
+def check_tank_hit(host, guest):
+    """A local hatch sound alone does not establish host damage or rider retention."""
+    import re
+    stage = re.search(r"FHJ1 staged driver (\w+) vehicle (\w+) seat (\d+)", host)
+    assert stage
+    rider, vehicle, seat = stage.groups()
+    assert f"FHJ1 setup {vehicle}" in host
+    leap = re.search(fr"unit (\w+) leaps at seat {seat} of vehicle {vehicle}, ridden by unit {rider}", host)
+    assert leap
+    unit = leap.group(1)
+    assert f"vault of unit {unit}" in guest
+    assert f"unit {unit} beats on the hatch of vehicle {vehicle}" in guest
+    data = {}
+    for role, log in (("host", host), ("client", guest)):
+        samples = {}
+        for line in log.splitlines():
+            if "network test: actor " not in line:
+                continue
+            t, side, actor, _, x, y, z, body, shield, dead, parent, place, tracked = line.split("network test: actor ", 1)[1].split()
+            if actor == rider and side == role and parent == vehicle and place == seat and dead == "0":
+                samples[int(t)] = float(body) + float(shield)
+        before = [v for t,v in samples.items() if 1230 <= t <= 1260]
+        after = [v for t,v in samples.items() if 1290 <= t <= 1350]
+        assert before and after and min(after) < min(before) - 0.1, (role, samples)
+        data[role] = (min(before), min(after))
+    assert abs(data["host"][1] - data["client"][1]) < 0.01, data
+    assert f"unit {unit}'s ride on vehicle {vehicle} is over: the jacker jumped off" in host
+    return dict(driver=rider, vehicle=vehicle, boarder=unit, vitality=data)
+
+
+def run_hostile_driver(work, exe, data, net, *, tank=False):
     from types import SimpleNamespace
     from forerunner_playtest import complete_native_frame
 
     host, guest = (net.prepare_copy(work, name, exe, data) for name in ("host", "guest"))
     frames = work / "frames"
     frames.mkdir()
-    args = SimpleNamespace(start=8, skip=0, seconds=50, timeout=32, events=False,
+    args = SimpleNamespace(start=8, skip=0, seconds=49 if tank else 50, timeout=32, events=False,
                            variant="coop", window=True, display=None, address_base="127.0.0.215")
-    shared = ["HALO_VEHICLE_HIJACK=1", "HALO_NETWORK_TEST_VEHICLE=-43", "HALO_NETWORK_TEST_ACTORS=1",
+    shared = ["HALO_VEHICLE_HIJACK=1", f"HALO_NETWORK_TEST_VEHICLE={-40 if tank else -43}",
+              f"HALO_NETWORK_TEST_BOARDING_TANK={int(tank)}", "HALO_NETWORK_TEST_ACTORS=1",
               "HALO_NO_AUDIO=1", "HALO_VR=0", "HALO_NET_COOP_PUBLIC=0", "HALO_NETWORK_TEST_PUBLIC=0"]
+    # Stop unrelated gunfire after the insertion so driver vitality
+    # measures the hatch hit, then resume AI after the jump.
+    if tank:
+        shared += ["HALO_NETWORK_TEST_CUES=37 (ai false)|46 (ai true)"]
     logs = work / "logs"
     server, client, exits = net.play(
-        logs, host, guest, r"levels\b30\b30", args,
+        logs, host, guest, r"levels\b40\b40" if tank else r"levels\b30\b30", args,
         shared + ["HALO_NULL_RENDERER=1", "SDL_VIDEO_DRIVER=dummy", "HALO_TEST_INPUT=", f"HALO_LOG_ROOT={host['folder']}"],
-        shared + ["HALO_NETWORK_TEST=direct:127.0.0.215:5150", "HALO_NETWORK_TEST_NAME=Guest",
+        shared + (["HALO_TEST_INPUT=look:7"] if tank else []) + ["HALO_NETWORK_TEST=direct:127.0.0.215:5150", "HALO_NETWORK_TEST_NAME=Guest",
                   "HALO_RENDERER=vulkan", "HALO_DISPLAY_MODE=windowed", "HALO_FULLSCREEN=0",
                   "HALO_WINDOW_SIZE=640x480", "HALO_MAX_FPS=30", "HALO_NO_VSYNC=1",
                   f"HALO_LOG_ROOT={guest['folder']}", f"HALO_SCREENSHOT_DIR={frames}",
                   "HALO_SCREENSHOT_EVERY=90", "HALO_SCREENSHOT_LIMIT=35"], (7, 7))
     assert not any(code is not None for code in exits), exits
     ticks = [net.latest_tick(path) or 0 for path in (server, client)]
-    assert min(ticks) >= 1500, ticks
+    assert min(ticks) >= (1470 if tank else 1500), ticks
 
     def trace(path, peer):
         return "\n".join(p.read_text(errors="replace") for p in
                          (path, peer["folder"] / "debug.txt", path.with_suffix(".debug.txt")) if p.is_file())
 
-    check_takeover(trace(server, host), trace(client, guest))
+    if tank:
+        h, g = trace(server, host), trace(client, guest)
+        try:
+            print(check_tank_hit(h, g))
+        except AssertionError:
+            for log in (h, g):
+                print([l[:165] for l in log.splitlines() if "hijack:" in l or "cue at tick" in l or "FHJ1 staged" in l][-10:])
+            raise
+    else:
+        check_takeover(trace(server, host), trace(client, guest))
     frame = max(frames.glob("*.bmp"), key=lambda p: p.stat().st_mtime_ns)
     assert complete_native_frame(frame)
     return dict(guest_frame=str(frame), ticks=ticks, work=str(work))
@@ -383,7 +427,7 @@ def test_windows_campaign_sessions():
     qa = ROOT / "playtest-data"
     assert qa.is_dir() and not build.linked_path(qa) and exe.is_file()
     boarding = os.environ.get("FORERUNNER_TEST_HIJACK")
-    hijack = boarding in ("1", "late", "historical", "interrupt")
+    hijack = boarding in ("1", "late", "historical", "interrupt", "tank")
     with net.qa_batch(qa, "multiplayer" if hijack else "gameplay"), build.scratch_admission(
             ROOT, (8 if boarding in ("late", "historical") else 6 if hijack else 5) * build.GIB):
         binary = build.file_checksum(exe)
@@ -395,7 +439,7 @@ def test_windows_campaign_sessions():
                 work = Path(temp)
                 maps = work / "fixture" / "maps"
                 maps.mkdir(parents=True)
-                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b30")):
+                for name in (("ui", "b30", "a30") if phase == "rotation" else ("ui", "b40" if phase == "tank" else "b30")):
                     shutil.copyfile(ROOT / "Latest/maps" / (name + ".map"), maps / (name + ".map"))
                 started = time.monotonic()
                 if phase == "rotation":
@@ -404,8 +448,8 @@ def test_windows_campaign_sessions():
                     if phase in ("late", "historical", "interrupt"):
                         result = run_boarding_session(work, exe, maps.parent, net,
                                                       historical=phase == "historical", interrupt=phase == "interrupt")
-                    elif phase == "hijack":
-                        result = run_hostile_driver(work, exe, maps.parent, net)
+                    elif phase in ("hijack", "tank"):
+                        result = run_hostile_driver(work, exe, maps.parent, net, tank=phase == "tank")
                     else:
                         result = run_host_continue(work, exe, maps.parent, net, scaled=phase == "scaled")
                     result["guest_frame_sha256"] = build.file_checksum(Path(result.pop("guest_frame")))

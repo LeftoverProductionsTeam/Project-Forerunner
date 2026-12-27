@@ -326,6 +326,7 @@ static struct
 	boolean shoot_walls;
 	real vehicle_time;
 	boolean boarding_leave;
+	boolean boarding_tank;
 	real pickup_time;
 	/* debug.network_test_pickup_every, debug.network_test_items; and the
 	game time the host's item spawns were logged at */
@@ -596,6 +597,7 @@ static void network_test_read_settings(
 	snprintf(network_test.cheat, sizeof(network_test.cheat), "%s", config_string("debug.network_test_cheat"));
 	network_test.shoot_walls = config_boolean("debug.network_test_shoot_walls") != 0;
 	network_test.vehicle_time = (real)config_real("debug.network_test_vehicle");
+	network_test.boarding_tank = config_boolean("debug.network_test_boarding_tank");
 	network_test.boarding_leave = config_boolean("debug.network_test_boarding_leave");
 	network_test.pickup_time = (real)config_real("debug.network_test_pickup");
 	network_test.pickup_every = (real)config_real("debug.network_test_pickup_every");
@@ -1640,6 +1642,13 @@ static void network_test_hostile_driver(long elapsed)
 	if (game_connection() != (host ? _game_connection_network_server : _game_connection_network_client) ||
 		(elapsed < 0 && !(host && elapsed == -2 * TICKS_PER_SECOND)) || elapsed > 5 * TICKS_PER_SECOND)
 		return;
+	if (!host && network_test.boarding_tank && elapsed >= 2 * TICKS_PER_SECOND)
+	{
+		test_input_hold_action(FALSE);
+		test_input_hold_melee(elapsed == 2 * TICKS_PER_SECOND);
+		test_input_press(elapsed == 4 * TICKS_PER_SECOND ? 1UL << HALO_CHAT_PAD_A : 0);
+		return;
+	}
 	if (!vehicle_hijack_enabled() || elapsed >= 4 * TICKS_PER_SECOND)
 	{
 		if (!host)
@@ -1670,7 +1679,8 @@ static void network_test_hostile_driver(long elapsed)
 	{
 		struct unit_datum *v = unit_get(vehicles.index);
 		short kind = vehicle_hijack_vehicle_kind(vehicles.index);
-		if ((kind != _vehicle_hijack_kind_jeep && kind != _vehicle_hijack_kind_scout) ||
+		if ((network_test.boarding_tank ? kind != _vehicle_hijack_kind_tank :
+			(kind != _vehicle_hijack_kind_jeep && kind != _vehicle_hijack_kind_scout)) ||
 			TEST_FLAG(v->object.damage_flags, _object_dead_bit) || TEST_FLAG(v->unit.flags, _unit_not_enterable_by_player_bit))
 			continue;
 		for (short s = 0; s < unit_definition_get(v->definition_index)->unit.seats.count; ++s)

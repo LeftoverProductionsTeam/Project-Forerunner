@@ -1,5 +1,13 @@
 # Forerunner test evidence
 
+### Private Win64 Scorpion hatch damage and jump
+
+- FORERUNNER_TEST_COOP=1, FORERUNNER_TEST_HIJACK=tank with FORERUNNER_TEST_EXECUTABLE pointing to private SHA-256 67b6516f77d98eab0a041ed3e06c87f22d2830c2e47b1a102ead3342979a6e9c. Stock Xbox B40 on loopback, non-rendering host and 640x480 Vulkan guest. Both reached tick 1500. Automated frame completeness b749e2d004f8ea3aa3dfcc2a2eb889f10499e48e9ac1be3a1e344e4eff415056.
+- Reposition the map's existing Scorpion and stage a hostile in seat 0. Temporarily suspend AI through the stock cue at 37 seconds to isolate the strike, request resume at 46. Guest e45301e4 vaulted onto e2ab003c and hit the hatch. Both peers reported seated driver e48700e6 vitality 1.000000 to 0.666565. Host logged the guest jumping off. This exercises the existing local hit report and host damage path. No second damage source added.
+- Earlier live combat run lost its driver before the jump, both processes logged the guest taking seat 0. Cause of death not isolated. No lethal melee, public networking or visual quality claim.
+- Incremental Ninja 2.98 s and 177.2 MiB peak commit, 119.11 s including admission. Passing session 63.59 s, host/guest commit peaks 1627.5/2639.6 MiB, minimum available RAM 12896 MiB and commit 17745 MiB, desktop VRAM delta 420 MiB. Staged 2574267888 bytes at exit before disposal. No promotion.
+
+
 ### Private Win64 B30 guest leaves mid-vault
 
 - FORERUNNER_TEST_HIJACK=interrupt uses the normal controller quit request on the first guest frame held by the boarding sequence. Before the fix, 19743d1e11ecdd63dc0debccd24bd86eebcf5f335bd1c7d0cb1227bbe6b9d346 threw e62003a4 out before the departing player retired. Network removal schedules quit_out_of_game_time ahead of the final quit flag.

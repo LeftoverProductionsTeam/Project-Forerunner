@@ -3169,6 +3169,8 @@ entry, which ChupathingyCE fixed in e3bd5a15) */
 	{ "debug.network_test_vehicle", _config_real, "0.0", "HALO_NETWORK_TEST_VEHICLE", _environment_value, _platform_all,
 		"Seconds into a test game to seat the last player in a vehicle. 0 never\n"
 		"does. Negative seconds stage a private two-player co-op hijack attempt on Windows." },
+	{ "debug.network_test_boarding_tank", _config_boolean, "false", "HALO_NETWORK_TEST_BOARDING_TANK", _environment_value, _platform_all,
+		"Exercise a Scorpion hatch strike and jump in the private co-op fixture." },
 	{ "debug.network_test_boarding_leave", _config_boolean, "false", "HALO_NETWORK_TEST_BOARDING_LEAVE", _environment_value, _platform_all,
 		"Leave the private co-op boarding fixture during the guest vault." },
 	{ "debug.network_test_pickup", _config_real, "0.0", "HALO_NETWORK_TEST_PICKUP", _environment_value, _platform_all,
