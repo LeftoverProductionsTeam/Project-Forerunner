@@ -20,7 +20,13 @@ static struct game_variant_options options;
 static boolean map_has[NUMBER_OF_LOADOUT_WEAPONS];
 static boolean client;
 static short draws;
-static struct { byte levels[8]; short level_count; } gun_game;
+static struct {
+ byte levels[8]; short level_count;
+ struct {
+  long (*get_player_score)(long,short);
+  void (*player_killed_player)(long,long,long,boolean);
+ } slayer;
+} gun_game;
 static struct game_variant_options const *game_variant_options_get(void){return &options;}
 static long game_engine_loadout_weapon_definition(byte weapon){return map_has[weapon]?100+weapon:NONE;}
 static boolean network_game_distributed_client(void){return client;}
@@ -30,7 +36,21 @@ static short local_random_range(short lower,short upper){draws++;(void)upper;ret
 /* Hardcore's world: a killer's unit, the host or a client */
 enum { _object_dead_bit = 0, _object_shield_depleted_bit, _object_shield_charging_bit };
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
-struct player_datum { long unit_index; };
+struct player_datum { long unit_index,team_index,multiplayer_special; boolean quit_out_of_game; };
+/* Keep native Slayer kill accounting and Gun Game's callbacks together.
+ * No speed effects or kill-in-order targets in this fixture. */
+#define PIN(value,lo,hi) MIN(MAX(value,lo),hi)
+enum { _get_score_individual };
+static struct player_datum players[2];
+static struct { long team_score[2],individual_score[2]; } slayer_globals;
+static struct { struct { struct { boolean kill_in_order; } slayer; } game_engine_variant; } match;
+static boolean melee;
+static boolean game_modes_killed_by_melee(void){return melee;}
+static struct player_datum *player_get(long i){return &players[i];}
+static long score_of(long i,short mode){(void)mode;return slayer_globals.individual_score[i];}
+#define game_engine_get_variant() (&match)
+#define update_speed_for_score(victim,killer) ((void)0)
+#define find_next_target(killer) ((void)0)
 struct unit_datum { struct { real body_vitality, shield_vitality, maximum_shield_vitality; long damage_flags; } object; };
 static struct player_datum killer_player = { 7 };
 static struct unit_datum killer_unit;
@@ -194,6 +214,39 @@ int main(int argc,char **argv)
   CHECK(!infection_state_valid(&state,3,0),"a score too large");
   state=valid_state();state.players[1].reserved[1]=1;
   CHECK(!infection_state_valid(&state,3,0),"reserved bytes set");
+ } else if (!strcmp(case_name,"gun_game_kills")||!strcmp(case_name,"gun_game_demotion")) {
+  map_with_every_weapon();
+  options.gun_game_order=_gun_game_order_weakest_first;
+  gun_game_levels_build();
+  gun_game.slayer.get_player_score=score_of;
+  gun_game.slayer.player_killed_player=slayer_engine_player_killed_player;
+  players[1].team_index=1;
+  if (!strcmp(case_name,"gun_game_kills")) {
+   for(int kill=0;kill<8;kill++) {
+    CHECK(gun_game.levels[gun_game_player_level(0)]==gun_game_strongest_first[7-kill],"weapon at kill %d",kill);
+    gun_game_player_killed_player(0,NONE,1,FALSE);
+    client=TRUE;
+    gun_game_player_killed_player(0,NONE,1,FALSE);
+    client=FALSE;
+    CHECK(score_of(0,0)==kill+1&&slayer_globals.team_score[0]==kill+1,"count kill once");
+   }
+   CHECK(gun_game_player_level(0)==7,"winning score stays within the weapon list");
+  } else {
+   gun_game_player_killed_player(1,NONE,0,FALSE);
+   melee=TRUE;
+   options.gun_game_melee_demotes=FALSE;
+   gun_game_player_killed_player(0,NONE,1,FALSE);
+   CHECK(gun_game_player_level(1)==1,"demotion disabled");
+   options.gun_game_melee_demotes=TRUE;
+   client=TRUE;
+   gun_game_player_killed_player(0,NONE,1,FALSE);
+   CHECK(gun_game_player_level(1)==1,"client must not demote");
+   client=FALSE;
+   gun_game_player_killed_player(0,NONE,1,FALSE);
+   CHECK(score_of(1,0)==0&&slayer_globals.team_score[1]==0,"host demotes once");
+   gun_game_player_killed_player(1,NONE,1,TRUE);
+   CHECK(score_of(1,0)==0,"suicide at first level");
+  }
  } else CASE("gun_game_order") {
   map_with_every_weapon();memset(&options,0,sizeof(options));
   options.gun_game_order=_gun_game_order_strongest_first;

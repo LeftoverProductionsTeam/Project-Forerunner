@@ -27,6 +27,7 @@ def generated(fault=None):
     modes = read('port/linux/game/game_modes.c')
     infection = read('port/linux/game/infection.c')
     gun_game = read('port/linux/game/gun_game.c')
+    slayer = read('source/game/game_engine_slayer.c')
     defaults = re.search(r'/\* Infection\'s options when a gametype has none.*?\};', modes, re.S).group(0)
     order = re.search(r'static byte const gun_game_strongest_first\[\] =.*?\};', gun_game, re.S).group(0)
     code = '\n'.join([
@@ -39,7 +40,10 @@ def generated(fault=None):
         function(infection, 'infection_round_result'), function(infection, 'infection_objective_result'),
         function(infection, 'infection_state_valid'), order,
         '#define GUN_GAME_MAXIMUM_LEVELS NUMBEROF(gun_game_strongest_first)',
-        function(gun_game, 'gun_game_levels_build')])
+        function(gun_game, 'gun_game_levels_build'),
+        function(slayer, 'slayer_engine_adjust_score'), function(slayer, 'game_engine_slayer_adjust_score'),
+        function(slayer, 'slayer_engine_player_killed_player'),
+        function(gun_game, 'gun_game_player_level'), function(gun_game, 'gun_game_player_killed_player')])
     if fault:
         code = mutated(code, *fault)
     return (('enums.inc', enums), ('structures.inc', structures), ('under_test.inc', code))
@@ -47,7 +51,7 @@ def generated(fault=None):
 
 CASES = ['options_default', 'hardcore_restore', 'hardcore_no_restore', 'sanitize_defaults', 'sanitize_range',
          'sanitize_keeps', 'variant_mode', 'round_result', 'state_valid', 'gun_game_order', 'gun_game_missing',
-         'gun_game_random', 'kind', 'kind_untrusted']
+         'gun_game_random', 'gun_game_kills', 'gun_game_demotion', 'kind', 'kind_untrusted']
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -67,6 +71,7 @@ def test_case(case):
     (('player->reserved[0] || player->reserved[1] || player->reserved[2]', 'player->reserved[0]'), 'state_valid'),
     (('if (game_engine_loadout_weapon_definition(weapon) != NONE)', 'if (TRUE)'), 'gun_game_missing'),
     (('&& !network_game_distributed_client()', ''), 'gun_game_random'),
+    (('game_variant_options_get()->gun_game_melee_demotes &&', ''), 'gun_game_demotion'),
     (('game_engine_index == game_engine_slayer && mode > _game_mode_none', 'mode > _game_mode_none'),
      'kind_untrusted'),
     (('if (!hardcore || game_engine_index', 'if (game_engine_index'), 'kind_untrusted'),

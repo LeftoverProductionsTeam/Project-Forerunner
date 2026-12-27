@@ -1,5 +1,22 @@
 # Forerunner test evidence
 
+## CE Gun Game score progression — isolated native fixture
+
+On 36dcd0f4ec sources the existing game_modes harness compiled the actual
+Slayer score adjustment and kill handlers with gun_game_player_level,
+gun_game_levels_build and gun_game_player_killed_player. Eight host kills
+advanced the weakest-first list from pistol to rocket launcher, with team
+and individual counters incrementing once despite replaying each callback
+as a client. Score 8 still indexed level 7. Melee demotion respected the
+host setting and client guard, and first-level suicide stayed at zero.
+Removing the demotion setting check failed the fixture as expected.
+Three new cases passed in 2.43 s, peak owned commit 41.5 MiB.
+
+The harness supplies map weapon availability, score storage, player records
+and the melee flag. No live inventory replacement, match end or network
+delivery claim. The separate Wizard gameplay batch did not start because
+free commit was 8015 MiB at admission.
+
 ## CE Game Setup file recovery — private d8f9fab524
 
 D3D11 640×480, 30 FPS cap. Opened chupathingy/host/setup_screen directly

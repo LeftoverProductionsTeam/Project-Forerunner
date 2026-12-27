@@ -10,8 +10,9 @@ Gun Game used its map-derived target of 8. The five other targets matched
 the authored scores. Native selection retained the active settings after
 invalid and missing files and applied a repaired file. Rendered Game Setup
 selection and OpenCE reload passed. Rejecting 1001 kept Arena 37 and
-repairing the file loaded Arena 41 in place. Match outcomes, weapon
-progression and guest replication remain open. Keep installed CE unchanged.
+repairing the file loaded Arena 41 in place. Native Slayer and Gun Game
+callbacks passed score progression and demotion checks. Match outcomes,
+live weapon changes and guest replication remain open. Keep installed CE unchanged.
 
 Latest CE 9bc47e24d0 includes Infection combat forms and direct OpenCE
 rule files. A private two-client Infection timeout completed on OpenGL.
@@ -80,14 +81,15 @@ Completion-first mode. One lead, no new features or upstream integrations.
 Keep adaptive workers, below-normal priority and the shared exclusive lease.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification — 820 distinct scoped cases passed across revisions.**
+**Grouped verification — 823 distinct scoped cases passed across revisions.**
 This counts test cases, not completed master requirements. The full
 requirements include open gameplay and installation gates.
-817 distinct focused cases plus three integrated Windows campaign cases.
+820 distinct focused cases plus three integrated Windows campaign cases.
 New focused coverage includes multiplayer queue opt-in, vehicle precedence
 and file editor routing. Three further cases cover native file cycling,
 wave waypoint progress and short pursuit. One more native case covers
-failed file selection and recovery. Existing import, attribution
+failed file selection and recovery. Two native cases and one negative
+control cover Gun Game scoring and demotion. Existing import, attribution
 and discovery cases were not counted again.
 Four CE audio import cases cover the classic path, filter response,
 rate and size validation, and channel conversion. The A10 rendered
