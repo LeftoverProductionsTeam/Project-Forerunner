@@ -94,11 +94,6 @@ static int depleted;
 #define weapon_get_label(i) ((i)==LEFT?"pp":"ar")
 #define unit_definition_get(i) (&biped)
 static struct animation_graph *animation_graph_definition_get(long index) { (void)index; return &graph; }
-#define unit_get_current_weapon_index(i) (unit_get(i)->unit.weapon_object_indices[unit_get(i)->unit.current_weapon_index])
-#define unit_get_desired_weapon_index(i) (unit_get(i)->unit.weapon_object_indices[unit_get(i)->unit.desired_weapon_index])
-#define network_game_distributed_client() client
-#define network_coop_active() client
-#define network_objects_client_has(i) ((i)!=NONE)
 #define unit_get_seat_label(i) "stand"
 #define game_engine_allow_pick_up(u,w) compatible
 static boolean unit_set_or_test_seat_and_weapon_label(long id, const char *seat, const char *label, boolean change)
@@ -175,9 +170,10 @@ int main(int argc, char **argv)
         client=TRUE;
         CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"pp"),"unowned client weapon changed");
         units[1].unit.weapon_object_indices[1]=LEFT;
-        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"hp"),"missing replica pose");
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"pp"),"ordinary NPC received a trade pose");
         enabled=FALSE;
-        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"pp"),"disabled replica pose changed");
+        SET_FLAG(weapon_get(LEFT)->weapon.flags,_weapon_ally_swap_given_bit,TRUE);
+        CHECK(!strcmp(unit_exchange_label(ALLY,LEFT,"stand",FALSE),"hp"),"guest prompt setting overrode host pose");
         return 0;
     }
     if (!strcmp(test,"same-type")) weapons[1].definition_index=weapons[0].definition_index;

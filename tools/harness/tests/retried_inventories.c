@@ -5,6 +5,11 @@ typedef unsigned short word;
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "config.inc"
+#define csmemset memset
+#define csmemcpy memcpy
+#define SET_FLAG(v,b,on) ((v) = (on) ? (v)|FLAG(b) : (v)&~FLAG(b))
+static boolean coop = TRUE;
+static boolean network_coop_active(void) { return coop; }
 
 /* A client's world: the host's objects, each here or not yet (the stream
 makes them, and can trail the host's inventories, which go as datagrams);
@@ -18,7 +23,7 @@ struct weapon_definition { struct { struct tag_block magazines; } weapon; };
 struct weapon_magazine { short rounds_total, rounds_loaded; };
 struct weapon_datum { long definition_index; struct {long parent_object_index,owner_player_index;unsigned long flags;} object;
  struct {unsigned long flags;} item;
- struct { struct weapon_magazine magazines[2]; real age; } weapon; };
+ struct { unsigned flags; struct weapon_magazine magazines[2]; real age; } weapon; };
 struct unit_datum
 {
 	struct { unsigned long damage_flags; } object;
@@ -164,6 +169,44 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argv[1];
 	long unit = OBJECT(1), first = OBJECT(2), second = OBJECT(3);
+	if (!strcmp(case_name, "trade-pose"))
+	{
+		struct distributed_inventory snapshot;
+		reset();
+		arrive(unit, _object_type_biped);
+		arrive(first, _object_type_weapon);
+		arrive(second, _object_type_weapon);
+		units[1].unit.weapon_object_indices[0] = first;
+		units[1].unit.weapon_object_indices[1] = second;
+		weapons[3].weapon.flags = FLAG(_weapon_ally_swap_given_bit);
+		distributed_inventory_from_unit(unit, &snapshot);
+		CHECK(sizeof(snapshot)==64 && (byte *)&snapshot.swap_given-(byte *)&snapshot==7,
+			"CE inventory wire layout changed");
+		CHECK(snapshot.swap_given == 2, "incorrect GoatH1 NPC slot mask");
+		coop = FALSE;
+		struct distributed_inventory classic;
+		distributed_inventory_from_unit(unit, &classic);
+		CHECK(!classic.swap_given, "changed classic inventory");
+		coop = TRUE;
+		reset();
+		weapons[3].weapon.flags = FLAG(_weapon_overheated_bit);
+		arrive(unit, _object_type_biped);
+		arrive(first, _object_type_weapon);
+		receive(snapshot);
+		CHECK(kept(unit) && !TEST_FLAG(weapons[2].weapon.flags,_weapon_ally_swap_given_bit), "wrong early weapon");
+		arrive(second, _object_type_weapon);
+		distributed_client_apply_retried_inventories();
+		CHECK(!kept(unit) && held(unit,1)==second && TEST_FLAG(weapons[3].weapon.flags,_weapon_ally_swap_given_bit), "lost late pose");
+		CHECK(TEST_FLAG(weapons[3].weapon.flags,_weapon_overheated_bit), "changed other weapon flags");
+		receive(classic);
+		now++;
+		distributed_client_apply_retried_inventories();
+		CHECK(!TEST_FLAG(weapons[3].weapon.flags,_weapon_ally_swap_given_bit), "legacy update retained pose");
+		units[1].unit.player_index=7;
+		receive(snapshot);
+		CHECK(!TEST_FLAG(weapons[3].weapon.flags,_weapon_ally_swap_given_bit), "player received pose");
+		return 0;
+	}
 	if (!strncmp(case_name, "ammo-", 5))
 	{
 		struct distributed_inventory snapshot;

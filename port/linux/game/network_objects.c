@@ -64,6 +64,7 @@ same datum index (identifier and all), so that any message can name one:
 #include "units/vehicle_datum.h"
 #include "items/items.h"
 #include "items/weapons.h"
+#include "items/weapon_datum_flags.h"
 #include "items/weapon_definitions.h"
 #include "items/equipment_definitions.h"
 #include "camera/observer.h"
@@ -372,7 +373,10 @@ struct distributed_inventory
 	long unit_index;
 	char grenade_counts[NUMBER_OF_UNIT_GRENADE_TYPES];
 	char current_weapon_index;
-	byte pad;
+	/* Previously zero padding. Adapted from g0atbutt, OpenH1/goath1
+	 * 15216e87e4408a5d2226e98b41a61824be73ec64 (#1761, AGPL-3.0-or-later).
+	 * One bit for each weapon slot given to an ally. */
+	byte swap_given;
 	long weapon_indices[MAXIMUM_WEAPONS_PER_UNIT];
 	/* each weapon's magazines */
 	short rounds_total[MAXIMUM_WEAPONS_PER_UNIT][2];
@@ -2198,6 +2202,9 @@ static void distributed_inventory_from_unit(
 			short magazine;
 
 			inventory->weapon_indices[weapon_slot] = weapon_index;
+			if (TEST_FLAG(weapon->weapon.flags, _weapon_ally_swap_given_bit) &&
+				unit->unit.player_index == NONE && network_coop_active())
+				SET_FLAG(inventory->swap_given, weapon_slot, TRUE);
 			for (magazine = 0; magazine < 2; magazine++)
 			{
 				inventory->rounds_total[weapon_slot][magazine] = weapon->weapon.magazines[magazine].rounds_total;
@@ -4966,6 +4973,11 @@ static void distributed_client_apply_inventory(
 
 		if (!weapon || weapon_index != inventory->weapon_indices[weapon_slot])
 			continue;
+		/* Apply only after slot and object agree, including a late replica.
+		 * Returning a traded weapon or a legacy snapshot clears the pose. */
+		SET_FLAG(weapon->weapon.flags, _weapon_ally_swap_given_bit,
+			TEST_FLAG(inventory->swap_given, weapon_slot) &&
+			unit->unit.player_index == NONE && network_coop_active());
 		predicting = own && own->weapon_indices[weapon_slot] == weapon_index;
 		definition = weapon_definition_get(weapon->definition_index);
 		for (magazine = 0; magazine < 2 && magazine < definition->weapon.magazines.count; magazine++)

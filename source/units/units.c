@@ -2584,14 +2584,8 @@ static char const *unit_exchange_label(long unit_index, long weapon_index, char 
 	if (weapon_index == NONE || unit->unit.player_index != NONE || unit->object.type != _object_type_biped)
 		return label;
 	weapon = weapon_get(weapon_index);
-	/* The original inventory packet carries object IDs, not local weapon flags.
-	 * A co-op replica may resolve a missing pose only for its host-supplied
-	 * weapon, never for a player or a predicted pickup. */
-	if (!offering && !TEST_FLAG(weapon->weapon.flags, _weapon_ally_swap_given_bit) &&
-		!(network_game_distributed_client() && network_coop_active() &&
-		  (unit_get_current_weapon_index(unit_index) == weapon_index || unit_get_desired_weapon_index(unit_index) == weapon_index) &&
-		  network_objects_client_has(unit_index) && network_objects_client_has(weapon_index) &&
-		  config_boolean("network.coop_allied_weapon_exchange") && !extraction_owns_map()))
+	/* Replica flags come from the host inventory, never a local prompt. */
+	if (!offering && !TEST_FLAG(weapon->weapon.flags, _weapon_ally_swap_given_bit))
 		return label;
 	graph = unit_definition_get(unit->definition_index)->object.animation_graph.index;
 	if (graph == NONE)

@@ -5,9 +5,10 @@
 Partially integrated. GoatH1 #1725 and #1761 by g0atbutt informed the
 eligibility checks and AI pose selection (see CONTRIBUTORS.md). Forerunner
 retains its host decision, native inventory objects, same-type trades and
-region checks. No new packet. A replica may substitute a missing pose for
-a host-supplied active or desired NPC weapon when enabled. The inventory
-packet does not identify the original trade. No player pose substitution.
+region checks. The co-op host writes GoatH1 #1761's swap_given mask into
+inventory byte 7. The guest only applies it to matching NPC slots, including
+on deferred delivery. No player substitution or new packet. Wire shape
+and late delivery passed focused checks. Cross-fork play is unverified.
 
 29 focused cases passed across exchange, current weapon and Gameplay
 profile checks. Win64 syntax passed for units and discovery. Native campaign

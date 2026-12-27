@@ -12,6 +12,9 @@ Use ordinary CE solo scenarios and friendly armed bipeds. The host checks
 range, region, sight, weapon state and inventory compatibility. Supply a
 usable weapon animation in the ally's seat. Exact poses take precedence
 over a compatible class. No Extraction, versus, new sidecar or live write.
+For matching builds the host's inventory determines which NPC weapons can
+use substitutes, independently of a guest's prompt preference. Older hosts
+send zero padding and cannot communicate a trade. No additional map tags.
 
 ### Local CE campaign vehicle hijacking
 

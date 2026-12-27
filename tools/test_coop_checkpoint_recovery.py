@@ -96,6 +96,7 @@ def generated(fault=None):
         structure(distributed_h, "distributed_vector"),
         structure(objects, "distributed_object_change"),
         structure(objects, "distributed_object_state"),
+        enum_with(read("source/items/weapon_datum_flags.h"), "_weapon_overheated_bit ="),
         structure(objects, "distributed_inventory"),
         structure(objects, "distributed_object_change_message"),
         structure(objects, "distributed_inventory_message"),

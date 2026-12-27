@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import port_limits, CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
-CASES = ['ammo-shot', 'ammo-correction', 'ammo-own', 'ammo-swap', 'unit-late', 'weapon-late', 'newest', 'full', 'forget', 'expiry', 'ownership-transfer', 'ownership-recipient-late']
+CASES = ['trade-pose', 'ammo-shot', 'ammo-correction', 'ammo-own', 'ammo-swap', 'unit-late', 'weapon-late', 'newest', 'full', 'forget', 'expiry', 'ownership-transfer', 'ownership-recipient-late']
 CONTROLS = [
     ('->after_simulation = TRUE;', '->after_simulation = FALSE;', 'ammo-correction'),
     ('game_time_get() != retried->time', 'TRUE', 'ammo-shot'),
@@ -57,6 +57,7 @@ def generated(fault=None):
         enum_with(units, 'NUMBER_OF_UNIT_GRENADE_TYPES\n'),
         enum_with(units, '_unit_grenade_throw_idle ='),
         enum_with(network, 'EMPTY_INVENTORY_TICKS ='),
+        enum_with(read('source/items/weapon_datum_flags.h'), '_weapon_overheated_bit ='),
         structure(network, 'distributed_inventory'),
     ]) + '\n'
     code = '\n'.join([
@@ -64,6 +65,7 @@ def generated(fault=None):
                     'objects_client_own_inventories[MAXIMUM_LOCAL_PLAYERS];'),
         declaration(network, 'static struct distributed_retried_inventory\n',
                     'static short objects_client_retried_inventory_count;'),
+        function(network, 'distributed_inventory_from_unit'),
         function(network, 'distributed_client_weapon_here'),
         function(network, 'distributed_client_inventory_whole'),
         function(network, 'distributed_client_retry_inventory'),

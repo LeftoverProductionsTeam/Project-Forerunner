@@ -75,7 +75,7 @@ struct object_datum {
         real_vector3d desired_facing_vector,desired_aiming_vector,desired_looking_vector;
         real_vector3d aiming_vector,looking_vector;
     } unit;
-    struct {struct weapon_magazine magazines[2];real age;long game_time_last_fired;} weapon;
+    struct {unsigned flags;struct weapon_magazine magazines[2];real age;long game_time_last_fired;} weapon;
     struct { unsigned long flags; } item;
 };
 struct object_header { short identifier; struct object_datum *datum; };

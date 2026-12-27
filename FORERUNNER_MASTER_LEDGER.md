@@ -9,7 +9,10 @@ benchmarks and release packaging deferred. No repeated admission attempts.
 Combine Ally Weapon Swap with the campaign checks below. Verify the saved
 toggle and Spark discovery, trade a plasma pistol and rifle with a Marine,
 check firing, crouching and returned ammo, then compare host and guest
-ownership and poses in the next co-op run. 29 focused checks passed in
+ownership and poses in the next co-op run. Include late join and a guest
+with prompts off. The 64-byte inventory check, delayed delivery and
+checkpoint batches passed on the final GoatH1 mask layout in 2.09 s.
+For the underlying exchange and settings, 29 focused checks passed in
 2.24 s (44.8 MiB peak job commit). Serial Win64 syntax passed in 1.41 s.
 No linked build, rendered play or installed acceptance for these changes yet.
 
