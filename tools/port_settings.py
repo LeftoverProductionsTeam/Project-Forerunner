@@ -480,7 +480,7 @@ SCREENS = {
                  "Shift stereo sounds' pitch as they come and go,\nas 3D sounds' is. The Xbox played them flat.", None),
                 # (port/linux/src/dsound_sdl.c)
                 ("RESAMPLER:", "audio.resampler", [("XBOX", "xbox"), ("SINC", "sinc"), ("LINEAR", "linear")],
-                 "Xbox models the original sound. Sinc reduces\naliasing; linear gives a brighter sound.",
+                 "Xbox is classic. Linear is brighter. Sinc filters\nplayback and imports. Reload maps for imports.",
                  None),
             ]),
             # (this machine's own: port/linux/game/network_voice.c)

@@ -1135,6 +1135,7 @@ static void fuzz_ce(unsigned char const *data, size_t size)
 int LLVMFuzzerTestOneInput(unsigned char const *data, size_t size)
 {
 #ifdef MAP_FUZZ_VORBIS
+const char *config_string(const char *name) { (void)name; return "xbox"; }
 	{
 		int channels = 0, rate = 0;
 		short *samples = NULL;

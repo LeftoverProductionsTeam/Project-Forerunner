@@ -237,7 +237,7 @@
 		<string text="Room echo, and muffled sound behind walls."/>
 		<string text="Pitch shift of moving sounds, as on the Xbox."/>
 		<string text="Shift stereo sounds' pitch as they come and go,\nas 3D sounds' is. The Xbox played them flat."/>
-		<string text="Xbox models the original sound. Sinc reduces\naliasing; linear gives a brighter sound."/>
+		<string text="Xbox is classic. Linear is brighter. Sinc filters\nplayback and imports. Reload maps for imports."/>
 		<string text="The microphone voice chat listens to."/>
 		<string text="Talk in network games: while PUSH TO TALK is held\n(Controls), whenever you speak, or never."/>
 		<string text="The other players' voices."/>

@@ -1892,8 +1892,7 @@ static void ce_sounds_decode(
 					ce_vorbis_decode(data, size, &channels, &rate, &samples) : -1;
 				if (data)
 					free(data);
-				/* (one at twice the rate it is played at, or half it, brought
-				to it: ce_vorbis_resample, told once a map) */
+				/* A stream at a different rate than its tag. Report once per map. */
 				if (frames > 0 && channels == (encoding ? 2 : 1) && rate != played_rate)
 				{
 					int resampled = ce_vorbis_resample(&samples, frames, channels, rate, played_rate);

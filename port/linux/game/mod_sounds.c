@@ -58,6 +58,10 @@ otherwise) and Ogg Vorbis decoded by ce_vorbis.c.
 #include "sound/sound_manager.h"
 #include "tag_files/tag_groups.h"
 #include "mods.h"
+#ifdef HALO_CUSTOM_EDITION
+#include "ce_resample.h"
+#include "../src/port_config.h"
+#endif
 
 #include <math.h>
 #include <stddef.h>
@@ -494,7 +498,7 @@ static boolean samples_decode(
 
 /* `frames` at `channels` and `rate` (a mono stream fills both channels, a
 stereo one is averaged for mono, and another rate is resampled by the
-nearest frame); FALSE when it comes to nothing */
+nearest frame or the selected sinc low pass); FALSE when it comes to nothing */
 static boolean frames_conform(
 	struct frames *frames,
 	long channels,
@@ -524,6 +528,12 @@ static boolean frames_conform(
 	}
 	count = (long)scaled_count;
 	samples = frames_allocate(count, channels);
+#ifdef HALO_CUSTOM_EDITION
+	if (samples && frames->rate != rate && !strcmp(config_string("audio.resampler"), "sinc"))
+		ce_resample_sinc(frames->samples, frames->count, frames->channels, frames->rate,
+			samples, count, channels, rate);
+	else
+#endif
 	for (frame = 0; samples && frame < count; frame++)
 	{
 		long from = MIN((long)((double)frame * frames->rate / rate), frames->count - 1);

@@ -1,5 +1,14 @@
 # Contributors
 
+## CE import resampling
+
+Adapted the Kaiser-windowed sinc filter by erin.cena in
+[OpenH1/goath1 85847b823eb02454d8a207e4e7dd9e9d0e79f840](https://github.com/OpenH1/goath1/commit/85847b823eb02454d8a207e4e7dd9e9d0e79f840),
+[PR #1156](https://github.com/OpenH1/goath1/pull/1156), AGPL-3.0.
+Forerunner shares the filter between CE Vorbis and mod conversion, using
+the existing resampler choice and native buffer ownership. This portion
+does not introduce the upstream mixer stream format switches.
+
 ## Expire one-shot co-op audio on dedicated hosts and retain pending stops
 
 Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
