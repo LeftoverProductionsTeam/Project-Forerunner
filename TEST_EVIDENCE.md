@@ -1,5 +1,23 @@
 # Forerunner test evidence
 
+## Win64 CE 60b3040da5
+
+Installed forerunner.exe and halo.exe both report 60b3040d, SHA-256
+984e5224f9d8ed419797a46b3504dc9cf8cf828bab494de820f593f3115d0b70.
+Ark verification passed with ODST level 12 unchanged. Native loopback
+tests in test_p2p_host_port.py passed (3), Workshop history and Guide
+checks passed (9). These include three new cases. No broker session
+or interactive Workshop subscription was used.
+
+Four-worker incremental build 8.53 s, peak commit 203.5 MiB. Total update
+77.53 s. Rendered startup and simulation passed for MegaWorld c0837526
+with 3ebc17a6 (30.92 s, 2348.1 MiB peak commit) and forest 941c55ae with
+10ff8461 (30.86 s, 1984.7 MiB). No mission or wave completion claimed.
+Desktop VRAM delta 136 MiB. Bytes after cleanup: Latest 3388405992,
+Previous 2507067452, playtest-data 1644367318, build/windows64 470554035
+including objects 110895044. Build storage 7077305169 before, 7547084869
+observed high, 7077330433 after, budget 34359738368.
+
 ## Installed CE 92d11e1670 and private companion 15
 
 Both Win64 names report 92d11e16, SHA-256

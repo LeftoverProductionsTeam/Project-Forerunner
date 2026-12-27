@@ -1,5 +1,16 @@
 # Spark–Forerunner integration contract status
 
+### CE Win64 60b3040da5 — Workshop Play and Internet binding
+
+For installed MCC Workshop levels use the existing item identity. Only
+one matching catalog level and its focused, enabled native row qualify
+for automatic selection. Packs retain the chooser. The desktop process
+can bind a temporary UDP port if the chosen network.tunnel_port cannot
+bind. A dedicated server keeps its explicit port requirement. Read the
+binding diagnostic for the actual port. Neither change requires a cache
+rebuild or a new sidecar field. No live edits or authority changes.
+Private direct launches keep their existing explicit map and mode.
+
 ### CE Online Games pointer selection (source after 9750485c01)
 
 PC CE listings, all supported cache formats. Moving onto another live row

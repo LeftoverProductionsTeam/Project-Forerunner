@@ -1,5 +1,16 @@
 # Forerunner upstream feature matrix
 
+## CE 60b3040da5
+
+- Integrated ChupathingyCE #3030 desktop bind recovery and #2966/#3620
+  single-map Workshop navigation. See CONTRIBUTORS.md for commits and
+  #2700/#2758 dependencies. Native fixture checks passed. Live use pending.
+- Equivalent source for #3992 (4e59f5bccb) in infection_melee_rider_target.
+  No new live rider melee result.
+- OpenCE through 4eab4cdd41, #985 (c5a673981f, chestahh). Preview heap
+  fix incompatible as a direct transplant. The four affected menu and
+  custom map translation units are absent here.
+
 ## CE Online Games mouse - integrated source
 
 ChupathingyCE #3122 and #3649 list behavior with stale invite rejection.

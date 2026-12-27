@@ -1,6 +1,10 @@
 # Forerunner engineering checkpoint
 
-Latest CE 92d11e1670 includes controller password entry and live row
+Latest CE 60b3040da5 includes Workshop single-map navigation and desktop
+UDP recovery. Installed names, Ark and both rendered startup checks passed.
+Live Workshop controller and Internet broker checks remain open.
+
+Earlier CE 92d11e1670 includes controller password entry and live row
 selection. Installed identities, Ark level 12 and both flagship startup
 checks passed. Private companion 15 still stalled on Chasm Ten and was
 not promoted. See TEST_EVIDENCE.md for per-actor route failures.
@@ -30,8 +34,9 @@ Streaming Mode disabled by Pat. Adaptive workers, below-normal priority,
 the shared exclusive lease and up to three subagents per project apply.
 Historical streaming deferrals below are superseded for the cases exercised.
 
-**Grouped verification counter — 792/792 scoped cases passed across revisions.**
-789 distinct focused cases plus three integrated Windows campaign cases.
+**Grouped verification counter — 795/795 scoped cases passed across revisions.**
+792 distinct focused cases plus three integrated Windows campaign cases.
+Two port conflict cases and one single-map navigation case added.
 Two new native cases cover CE live pointer rows and ODST pursuit selection.
 One CE controller password case checks keyboard handoff and cancellation.
 Two paired cases compare native guard retries against upstream.
