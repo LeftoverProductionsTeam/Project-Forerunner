@@ -1243,8 +1243,15 @@ static boolean vehicle_hijack_room(
 	{
 		return FALSE;
 	}
-	/* (no biped or other vehicle there) */
-	object_count = objects_in_sphere(0, _object_mask_biped | _object_mask_vehicle, &location, spot, radius + 1.0f,
+	/* A nearby dropship's broad-phase sphere can cover open ground.
+	 * Use the vault's model and vehicle physics probes for solid geometry.
+	 * Keep explicit separation from bipeds, including the boarder. */
+	real_point3d origin = *spot;
+	struct object_datum *rider = object_get(rider_index);
+	origin.z -= rider->object.bounding_sphere_center.z - rider->object.position.z;
+	if (!vehicle_hijack_body_clear(&origin, origin.z, vehicle_index, rider_index))
+		return FALSE;
+	object_count = objects_in_sphere(0, _object_mask_biped, &location, spot, radius + 1.0f,
 		object_indices, NUMBEROF(object_indices));
 	for (index = 0; index < object_count; index++)
 	{
@@ -1252,12 +1259,7 @@ static boolean vehicle_hijack_room(
 
 		if (object_indices[index] == rider_index || object_indices[index] == vehicle_index)
 			continue;
-		if (object->object.type == _object_type_vehicle)
-		{
-			if (distance3d(spot, &object->object.bounding_sphere_center) < object->object.bounding_sphere_radius + radius)
-				return FALSE;
-		}
-		else if (distance3d(spot, &object->object.bounding_sphere_center) < 2.0f * radius)
+		if (distance3d(spot, &object->object.bounding_sphere_center) < 2.0f * radius)
 		{
 			return FALSE;
 		}
@@ -1515,7 +1517,7 @@ static boolean vehicle_hijack_holds(
 		if (!player || player->unit_index != sequence->jacker_unit_index)
 			*reason = "the player disconnected";
 	}
-	if (!*reason && !sequence->boarding && !vehicle_hijack_rider_seated(sequence))
+	if (!*reason && sequence->authority && !sequence->boarding && !vehicle_hijack_rider_seated(sequence))
 		*reason = "the rider died or left";
 	return *reason == NULL;
 }
@@ -1805,6 +1807,21 @@ void vehicle_hijack_tick(
 			vehicle_hijack_end(sequence);
 			continue;
 		}
+		/* Delta may deliver the completed attachment before this peer's
+		 * vault ends. Accept only the exact host seat and consume the
+		 * original hold so it cannot immediately exit the vehicle. */
+		if (!sequence->authority && !sequence->boarding)
+		{
+			struct unit_datum *jacker = vehicle_hijack_living_unit(sequence->jacker_unit_index);
+
+			if (jacker && jacker->object.parent_object_index == sequence->vehicle_index &&
+				jacker->unit.parent_seat_index == sequence->seat_index)
+			{
+				vehicle_hijack_await_release(sequence->jacker_unit_index);
+				vehicle_hijack_end(sequence);
+				continue;
+			}
+		}
 		if (!vehicle_hijack_holds(sequence, &reason))
 		{
 			error(_error_log, "hijack: unit %lx's called off: %s", sequence->jacker_unit_index, reason);
@@ -1823,6 +1840,18 @@ void vehicle_hijack_tick(
 		one's, until the throw) */
 		if (sequence->vaulting)
 			vehicle_hijack_vault_place(sequence, age);
+		/* Rider and player snapshots travel independently. Finish only
+		 * the visual arc when the rider has already detached. Never throw
+		 * them twice or predict a seat from their absence. */
+		if (!sequence->authority && !vehicle_hijack_rider_seated(sequence))
+		{
+			if (age >= VEHICLE_HIJACK_YANK_TICKS)
+			{
+				vehicle_hijack_await_release(sequence->jacker_unit_index);
+				vehicle_hijack_end(sequence);
+			}
+			continue;
+		}
 		if (age >= VEHICLE_HIJACK_STRIKE_TICKS && !sequence->struck)
 			vehicle_hijack_strike(sequence);
 		if (age >= VEHICLE_HIJACK_YANK_TICKS)

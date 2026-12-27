@@ -1,5 +1,13 @@
 # Forerunner test evidence
 
+### Private Win64 CE boarding follow-up on 8d9cd30be6 plus the accompanying changes
+
+- Candidate b07bd01fdab33c3f3d23c4c2caefd7074c8fc1f4d748606187d30177e067d98f. Incremental build 7.47 s including admission, 203.3 MiB owned peak commit. No promotion.
+- Same B30 opt-in phase below, this time through test_windows_campaign_sessions. Both peers reached tick 1530. The host recorded the guest vault and enemy ejection without fallback. The guest started the vault without a cancellation or a duplicate throw. The same guest held the same vehicle and seat across the final samples. Vulkan guest frame 0d40bb17a6c2441e3708a7fe563f581004ce39bf72d217befa409b4a74748bd3 passed automated completeness. No human animation review.
+- 64.72 s, process tree peaks 1628.3 and 2682.6 MiB commit, 451 MiB desktop VRAM delta. At least 12933 MiB RAM and 17733 MiB commit headroom remained at samples. 2607573385 bytes staged at exit before disposal. No peak disk claim.
+- Focused native boarding test uses real rider and hold checks for interrupted authority, arrival before local animation completion, and detached rider without a seat grant. The result reader rejected eight negative controls across both slot assignments.
+- Three focused Delta checks passed in 6.60 s. Deterministic in-process sessions covered FHJ1 revocation on an unknown third peer, older peer join, departure and host disable. C89 wire compilation and type 115 validation passed. DELTA_TEST_ITERATIONS=0 excluded unrelated randomized cases. No live third peer tested.
+
 ### Private Win64 CE boarding on 6429f7940b plus the accompanying changes
 
 - Private SHA-256 4466836f8d9f2f3ab3f6ffd0cba237fd71f96e2ce3f8c07818026afd9aed6f3a. Incremental 3.89 s including guard, owned build peak commit 178.1 MiB. No promotion.

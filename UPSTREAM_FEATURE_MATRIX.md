@@ -253,8 +253,9 @@ type 115, validates host, count, tag, length, world and timing, and keeps
 the seat exception scoped to a single validated attachment. Existing seat
 snapshots carry the result. Disconnect and room downgrade cancel the
 sequence. A private two-process B30 run verified guest Warthog takeover
-and converged driver ownership, with animation and ejection clearance
-still open. Forerunner's private test adapter offers FHJ1
+and converged driver ownership. The follow-up also verified guest vault
+start without cancellation and clear host ejection on B30. Animation
+quality has not been reviewed visually. Forerunner's private test adapter offers FHJ1
 only for opted-in Win64 co-op test hosts and direct loopback test guests
 with public listing off. Ordinary rooms still advertise no boarding.
 Neither online play nor interoperability with protocol 31 is verified.

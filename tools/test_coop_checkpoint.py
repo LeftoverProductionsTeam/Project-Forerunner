@@ -188,7 +188,12 @@ def check_takeover(host, guest):
                      r" of vehicle 0*" + vehicle.lstrip("0") + r", ridden by unit 0*" + rider.lstrip("0") + r" \(an AI's\)", host)
     assert leap, "The host did not accept a takeover of the staged AI"
     assert re.search(r"network test: body 129\d " + slot + " 0*" + leap.group(1) + " ", host), "Wrong player initiated takeover"
-    assert "hijack: unit " + rider + " thrown out of vehicle " + vehicle in host
+    ejection = "hijack: unit " + rider + " thrown out of vehicle " + vehicle
+    thrown = [line for line in host.splitlines() if ejection in line]
+    assert thrown and all("no room clear" not in line for line in thrown), thrown
+    assert "hijack: vault of unit " + leap.group(1) + " from " in guest, "Guest did not start its vault"
+    assert "hijack: unit " + leap.group(1) + "'s called off" not in guest, "Guest cancelled a successful takeover"
+    assert ejection not in guest, "Guest repeated the host's AI ejection"
     for role, log in (("host", host), ("guest", guest)):
         samples = re.findall(r"network test: seated (\d+) " + slot + r" ([0-9a-f]+) seat (\d+)", log)
         last = [(int(t), v, s) for t, v, s in samples if int(t) >= 1440]

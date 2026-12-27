@@ -154,11 +154,12 @@ static void network_objects_set_seat(long u,long v,short s) {
 }
 #define vehicle_hijack_launch(q) ((q)->landed=1)
 #define vehicle_hijack_vault_place(q,a) ((void)0)
-#define vehicle_hijack_holds(q,r) valid
+#define vehicle_hijack_upright(v) valid
 #define vehicle_hijack_ride(q,a) assert(0)
 #define vehicle_hijack_strike(q) (strikes++, (q)->struck=1)
 #define vehicle_hijack_throw(q) (throws++)
-''' + ''.join(function(n) for n in ("vehicle_hijack_enter", "vehicle_hijack_yank",
+''' + ''.join(function(n) for n in ("vehicle_hijack_rider_seated", "vehicle_hijack_holds",
+                                  "vehicle_hijack_enter", "vehicle_hijack_yank",
                                   "vehicle_hijack_begin", "vehicle_hijack_held", "vehicle_hijack_heard", "vehicle_hijack_apply_host_seat", "vehicle_hijack_tick")) + r'''
 int main(void) {
     struct vehicle_hijack_seat_facts f = {1,1,1,_vehicle_hijack_kind_jeep,0,1,0,0,0};
@@ -221,6 +222,28 @@ int main(void) {
     now++;vehicle_hijack_heard(10,11,20,0,FALSE);assert(q->start_time==now-1);
     vehicle_hijack_heard(10,11,20,1,TRUE);assert(vehicle_hijack_unit_held(10));
     vehicle_hijack_heard(10,11,20,0,TRUE);assert(!vehicle_hijack_unit_held(10));
+    /* Early rider departure is not an authority grant. Continue the
+       replica arc until either the seat arrives or its normal deadline. */
+    local_unit=10;
+    for(int attached=0;attached<=1;attached++){
+        vehicle_hijack_reset();
+        owner.object.parent_object_index=NONE;passenger.object.parent_object_index=20;
+        vehicle_hijack_heard(10,11,20,0,FALSE);
+        passenger.object.parent_object_index=NONE;
+        now+=VEHICLE_HIJACK_YANK_TICKS-1;vehicle_hijack_tick();
+        assert(vehicle_hijack_unit_held(10) && !replica_seats);
+        if(attached){owner.object.parent_object_index=20;owner.unit.parent_seat_index=0;}
+        else now++;
+        vehicle_hijack_tick();
+        assert(!vehicle_hijack_unit_held(10)&&!replica_seats&&throws==1);
+        a.control_flags=1<<_unit_control_swap_weapons_bit;
+        vehicle_hijack_filter_action(4,&a);assert(!a.control_flags);
+    }
+    /* An unexpected departure still cancels on the authoritative host. */
+    vehicle_hijack_reset();net=_game_connection_network_server;owner.object.parent_object_index=NONE;
+    assert(vehicle_hijack_begin(10,11,20,0,TRUE));
+    vehicle_hijack_tick();assert(cancels==1&&!vehicle_hijack_unit_held(10));
+    cancels=0;net=_game_connection_network_client;passenger.object.parent_object_index=20;
     for(local_unit=9;local_unit<=11;local_unit++){
         vehicle_hijack_reset();owner.object.parent_object_index=NONE;
         vehicle_hijack_heard(10,11,20,0,FALSE);
