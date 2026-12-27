@@ -4246,7 +4246,7 @@ int browser_clip_state(void)
 
 /* Milenko, ChupathingyCE #3222 and #4109, see network_gate.h. A local
 site can run offline. It never opts unrelated requests into internet use. */
-static int site_allowed(void)
+int browser_site_allowed(void)
 {
 	return network_online_allowed() || http_url_on_this_computer(config_string("network.browser_url"));
 }
@@ -4260,7 +4260,7 @@ static void browser_poll(void)
 		usage_checkin_update();
 	if (!config_string("network.browser_url")[0])
 		return;
-	allowed = site_allowed();
+	allowed = browser_site_allowed();
 	if (allowed)
 	{
 #ifdef HALO_DELTA_IDENTITY
@@ -4340,7 +4340,7 @@ static void withdraw_at_exit(void)
 	pthread_t thread;
 	int waited, done = 0;
 
-	if (!site_allowed())
+	if (!browser_site_allowed())
 		return;
 	/* (the browser thread may be mid-request: the listing is withdrawn by
 	whichever of the two gets there) */
@@ -5248,7 +5248,7 @@ int browser_get_games(struct browser_game *games, int maximum_count)
 	int count;
 
 	/* A cached internet list from before the change is not joinable. */
-	if (!site_allowed())
+	if (!browser_site_allowed())
 		return 0;
 	pthread_once(&browser_once, start_thread);
 	pthread_mutex_lock(&browser_lock);
@@ -5359,7 +5359,7 @@ int browser_list_status(void)
 
 	if (!config_string("network.browser_url")[0])
 		return BROWSER_LIST_NONE;
-	if (!site_allowed())
+	if (!browser_site_allowed())
 		return BROWSER_LIST_OFF;
 	pthread_mutex_lock(&browser_lock);
 	status = browser.list_failed ? BROWSER_LIST_FAILED : !browser.list_time && !browser.game_count ?

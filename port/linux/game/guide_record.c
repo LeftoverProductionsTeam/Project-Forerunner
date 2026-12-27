@@ -307,6 +307,8 @@ static void render_site(float x, float y, float width)
 	}
 	if (!message && guide_record.status.has_profile && !site->linked)
 		message = "Not signed in. Sign in under FRIENDS.";
+	if (!browser_site_allowed() && !(guide_record.status.has_profile && site->linked))
+		message = "Internet play is off.";
 	if (message)
 	{
 		ui_style_text(UI_TEXT_LINE, x + 12, at, UI_ALIGN_LEFT, message);

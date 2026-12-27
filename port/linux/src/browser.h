@@ -150,6 +150,9 @@ struct browser_game
 
 /* a listed game's badge as players read it ("Official server"; NULL for none) */
 const char *browser_badge_name(int badge);
+
+/* Delta may use a local site even when Internet play is disabled. */
+int browser_site_allowed(void);
 /* the joined host's badge proof (delta_peer_game.c; proven NULL: none):
 a host that proved none shows no badge from then on, and one that proved
 a badge shows the list's only while it is the same (server_badge.h's

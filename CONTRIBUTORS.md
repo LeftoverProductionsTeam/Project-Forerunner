@@ -1,5 +1,15 @@
 # Contributors
 
+## Bring Delta Guide mouse selection, offline prompts and voice hints to CE
+
+Adapted from Milenko, ChupathingyCE (GPL-3.0-or-later)
+[#3362](https://github.com/ChupathingyCE/chupathingyce/pull/3362) [89971ebc39](https://github.com/ChupathingyCE/chupathingyce/commit/89971ebc3901d4ad1ba06764ee14b00339cc98e0),
+[#3649](https://github.com/ChupathingyCE/chupathingyce/pull/3649) [2159a9e101](https://github.com/ChupathingyCE/chupathingyce/commit/2159a9e101aa45d48ce1eb582e73d74d19bc6b92),
+[#2808](https://github.com/ChupathingyCE/chupathingyce/pull/2808) [dd77a91227](https://github.com/ChupathingyCE/chupathingyce/commit/dd77a91227269a87dd8801a61d1a343f12344e6d),
+[#3188](https://github.com/ChupathingyCE/chupathingyce/pull/3188) [35c7a34131](https://github.com/ChupathingyCE/chupathingyce/commit/35c7a341310f7b7e3b2e08ac08de8370ccd9a6b1),
+[#3360](https://github.com/ChupathingyCE/chupathingyce/pull/3360) [21ba989937](https://github.com/ChupathingyCE/chupathingyce/commit/21ba98993730a9ccc412dabf66d1c01e63b1894e).
+OpenRift reported missing hover audio. Forerunner guards stale sections, modal input and the offline local-site exception. Only the Guide portions are adapted here.
+
 ## CE rejoining and failed join notifications
 
 Milenko, ChupathingyCE, GPL-3.0-or-later.

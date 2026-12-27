@@ -146,7 +146,7 @@ static int automatic, asked, checkins;
 static const char *site = "https://example.org/";
 static const char *config_string(const char *key) { assert(!strcmp(key, "network.browser_url")); return site; }
 static void usage_checkin_update(void) { assert(online && !player_asks); checkins++; }
-""" + stubs + function(browser, "site_allowed") + function(browser, "browser_poll")
+""" + stubs + function(browser, "browser_site_allowed") + function(browser, "browser_poll")
           + function(browser, "browser_list_status") + f"""
 enum {{ JOBS = {len(jobs)}, PLAYER = {len(explicit)} }};
 """ + r"""

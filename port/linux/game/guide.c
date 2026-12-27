@@ -680,6 +680,7 @@ asked for, and what it came to */
 	struct about_view about_view;
 
 	struct guide_target targets[MAXIMUM_TARGETS];
+	short pointer_x, pointer_y, drawn_section;
 	short target_count;
 } guide;
 
@@ -771,7 +772,7 @@ static short sign_in_section(void)
 {
 	short section, count;
 
-	if (!profile_screen_available())
+	if (!profile_screen_available() || !browser_site_allowed())
 		return NONE;
 	count = profile_screen_section_count();
 	for (section = 0; section < count; section++)
@@ -2386,11 +2387,26 @@ static boolean party_voice_shown(void)
 #endif
 }
 
+static boolean party_offline(void)
+{
+	return !guide.party.has && !browser_site_allowed();
+}
+
+static void render_offline(void)
+{
+	ui_style_text(UI_TEXT_LINE, (CONTENT_LEFT + CONTENT_RIGHT) * 0.5f, (BODY_Y + BODY_BOTTOM) * 0.5f - 14,
+		UI_ALIGN_CENTER, "Internet play is off.");
+}
+
 /* PARTY's items: the members (or the party invites), then the buttons,
 VOICE first */
 static short party_items(struct party_item *items)
 {
-	short actions[8], count = 0, index, action_count = party_actions(actions);
+	short actions[8], count = 0, index, action_count;
+
+	if (party_offline())
+		return 0;
+	action_count = party_actions(actions);
 
 	if (guide.party.has)
 	{
@@ -3990,6 +4006,8 @@ static char const *voice_help(short setting)
 		return "The microphone isn't allowed. You can still listen.";
 	if (setting == _setting_voice_chat && voice_microphone() == _voice_microphone_missing)
 		return "No microphone found. You can still listen.";
+	if (setting != _setting_voice_chat && setting != _setting_voice_channel)
+		return "";
 	return "Voice goes through the game's host. Nothing is recorded.";
 }
 
@@ -4468,6 +4486,11 @@ static void render_party(void)
 	char text[96], code[16];
 	boolean any_list = FALSE;
 
+	if (party_offline())
+	{
+		render_offline();
+		return;
+	}
 	/* (the list as it is now, the row on the item it was on, and as drawn
 	for the taps) */
 	party_selection_keep();
@@ -4658,7 +4681,14 @@ static void render_coming(void)
 	float center = (CONTENT_LEFT + CONTENT_RIGHT) * 0.5f, width = 140;
 	float y = (BODY_Y + BODY_BOTTOM) * 0.5f - 24;
 
-	if (friends_signed_in() || sign_in_section() == NONE)
+	if (friends_signed_in())
+		return;
+	if (!browser_site_allowed() && profile_screen_available())
+	{
+		render_offline();
+		return;
+	}
+	if (sign_in_section() == NONE)
 		return;
 	if (guide.signing_in)
 	{
@@ -5642,6 +5672,72 @@ void guide_process(void)
 	handle(presses());
 }
 
+enum { GUIDE_SOUND_CURSOR = 1 };
+
+static void pointer_hover(struct halo_ui_pointer const *pointer)
+{
+	short index;
+
+	if (!pointer->moved || pointer->touch || (pointer->x == guide.pointer_x && pointer->y == guide.pointer_y))
+		return;
+	guide.pointer_x = pointer->x;
+	guide.pointer_y = pointer->y;
+	if (!guide.open || guide.follow_active || guide.code_entry || guide.drawn_section != guide.section ||
+		pointer->left_clicks || pointer->wheel_steps || report_player_step() != _report_step_none ||
+		guide.about || guide.options || guide.recent_options || guide.section == SOCIAL_SECTION_WORKSHOP ||
+		guide_workshop_link_modal() || guide_logs_modal())
+	{
+		return;
+	}
+	for (index = 0; index < guide.target_count; index++)
+	{
+		struct guide_target const *target = &guide.targets[index];
+
+		if (pointer->x < target->x0 || pointer->x >= target->x1 || pointer->y < target->y0 || pointer->y >= target->y1)
+			continue;
+		if (target->kind != _target_row && target->kind != _target_setting)
+			return;
+		if (guide.row[guide.section] == target->index ||
+			target->index < 0 || target->index >= section_rows(guide.section))
+			return;
+		if (target->kind == _target_row && guide.section == SOCIAL_SECTION_PARTY)
+		{
+			party_selection_keep();
+			/* (the list changed since it was drawn: another item's place) */
+			if (!party_tap_lands(target->index))
+			{
+				party_selection_remember();
+				return;
+			}
+			guide.party_armed = NONE;
+			guide.row[guide.section] = target->index;
+			party_selection_remember();
+		}
+		else if (target->kind == _target_row && guide.section == SOCIAL_SECTION_CLAN)
+		{
+			guide.armed = NONE;
+			guide.row[guide.section] = target->index;
+			clan_chosen_remember();
+		}
+		else if (target->kind == _target_row && guide.section == SOCIAL_SECTION_FRIENDS)
+		{
+			guide.armed = NONE;
+			guide.row[guide.section] = target->index;
+			chosen_remember();
+		}
+		else
+		{
+			if (guide.section == SOCIAL_SECTION_RECENT)
+				guide.recent_armed = NONE;
+			guide.row[guide.section] = target->index;
+		}
+		/* (the cursor's sound, as the menus' rows have it: only a change
+		of the choice gets here) */
+		ui_play_audio_feedback_sound(GUIDE_SOUND_CURSOR);
+		return;
+	}
+}
+
 void guide_pointer(struct halo_ui_pointer const *pointer)
 {
 	short index;
@@ -5674,6 +5770,7 @@ void guide_pointer(struct halo_ui_pointer const *pointer)
 		for (step = 0; step < ABS(pointer->wheel_steps); step++)
 			handle(pointer->wheel_steps > 0 ? GUIDE_INPUT_UP : GUIDE_INPUT_DOWN);
 	}
+	pointer_hover(pointer);
 	if (!pointer->left_clicks)
 		return;
 	if (guide.about && guide.about_view.licenses_x1 > guide.about_view.licenses_x0 &&
@@ -5875,6 +5972,7 @@ void guide_render(void)
 		return;
 	}
 	plasma_look();
+	guide.drawn_section = guide.section;
 	guide.target_count = 0;
 	ui_overlay_layer(4);
 	ui_style_clock((unsigned int)system_milliseconds());
